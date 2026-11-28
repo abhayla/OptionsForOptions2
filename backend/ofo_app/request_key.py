@@ -143,6 +143,22 @@ async def begin(store: KeyStore, user_ref: str, key: uuid.UUID, strategy_id: int
     return found
 
 
+async def is_exact_repeat(store: KeyStore, user_ref: str, key: uuid.UUID, strategy_id: int,
+                          body: Mapping[str, Any]) -> bool:
+    """Lane B1b (build failure F-2): True when the key's hint was left by a request of the SAME strategy and the SAME
+    body (the first request crashed or still runs): this request is its exact repeat. A free key is NOT a repeat (the
+    probe's own hint is released again); another strategy, another body or a key store that is down: False (fail
+    closed: the unknown-outcome block then refuses as before)."""
+    try:
+        found = await store.claim(scoped(user_ref, key), pending(strategy_id, body))
+        if found is None:
+            await store.release(scoped(user_ref, key))
+            return False
+    except KeyStoreDown:
+        return False
+    return found.get("strategy_id") == strategy_id and found.get("fp") == fingerprint(body)
+
+
 def done(strategy_id: int, body: Mapping[str, Any], result: Mapping[str, Any]) -> dict[str, Any]:
     return pending(strategy_id, body) | {"state": DONE, "result": dict(result)}
 

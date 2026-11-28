@@ -26,12 +26,14 @@ outcome); ``scenario_mode.misguarded_order_routes`` fails the start-up when one 
 """
 from __future__ import annotations
 
+import asyncio
 import contextlib
 import logging
-from collections.abc import AsyncIterator
+import time
+from collections.abc import AsyncIterator, Awaitable, Callable
 from typing import Annotated, Any
 
-from fastapi import Depends
+from fastapi import Depends, Request
 from ofo.errors import UserFacingError
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
@@ -46,6 +48,9 @@ _LOG = logging.getLogger(__name__)
 #: An open attempt older than this with nothing stored is known not stored: far beyond the 8 s request deadline and
 #: any commit; the unknown-outcome window of the request key is 120 s too.
 SETTLE_SECONDS = 120
+#: How long a request waits for an earlier attempt that may still be RUNNING to close before it is refused as unknown.
+WAIT_SECONDS = 1.5
+POLL_SECONDS = 0.05
 UNKNOWN_TEMPLATE = "order_outcome_unknown"
 STORE_TEMPLATE = "request_key_store_unavailable"
 
@@ -84,14 +89,33 @@ async def _end_transaction(db: Any, commit: bool) -> None:
         _LOG.warning("order outcome: could not end the guard's transaction", exc_info=True)
 
 
-async def open_attempt(db: Any, user_ref: str, strategy_id: int, door: str) -> int:
+#: Answers "is this request an EXACT repeat (same request key AND same body) of the request that left the attempt open?"
+ExactRepeat = Callable[[], Awaitable[bool]]
+
+
+async def _wait_or_adopt(db: Any, earlier_id: int, deadline: float, repeat: ExactRepeat | None) -> int | None:
+    """The earlier attempt is open and nothing says how it ended: an EXACT repeat adopts it (its id); anything else
+    waits a moment (None: ask again) and is refused as unknown once the deadline has passed."""
+    await _end_transaction(db, commit=False)
+    if repeat is not None and await repeat():
+        return int(earlier_id)  # adopted: this request's end closes it by what the database holds
+    if time.monotonic() >= deadline:
+        raise _refused(UNKNOWN_TEMPLATE)
+    await asyncio.sleep(POLL_SECONDS)
+    return None
+
+
+async def open_attempt(db: Any, user_ref: str, strategy_id: int, door: str, repeat: ExactRepeat | None = None) -> int:
     """Opens the strategy's one attempt and returns its id (committed). Refuses (nothing stored) while an earlier
-    attempt's outcome is unknown, or when the table cannot be used."""
+    attempt's outcome is unknown, or when the table cannot be used. An EXACT repeat (``repeat``: same request key and
+    same body, Lane B1b, build failure F-2) is not a new order: it adopts the open attempt and goes on to the request
+    key, whose durable claim answers the first result or places once, never twice."""
     try:
         if (await db.execute(_OWNS, {"u": user_ref, "s": strategy_id})).first() is None:
             await _end_transaction(db, commit=False)  # the door's own answer for a strategy that is not the user's
             raise _refused("user_input_request_not_available", Failure.NOT_FOUND)
-        for _ in range(3):
+        deadline = time.monotonic() + WAIT_SECONDS
+        while True:
             row = (await db.execute(_OPEN, {"u": user_ref, "s": strategy_id, "d": door})).first()
             if row is not None:
                 await db.commit()
@@ -104,17 +128,19 @@ async def open_attempt(db: Any, user_ref: str, strategy_id: int, door: str) -> i
             elif earlier.settled:
                 await db.execute(_CLOSE, {"st": "not_stored", "id": earlier.id})
             else:
-                await _end_transaction(db, commit=False)
-                raise _refused(UNKNOWN_TEMPLATE)
+                # Lane B1b (build failure F-3, 28 Nov): the earlier attempt is either still RUNNING (two identical saves
+                # at one instant: it closes within moments) or its request died (it never closes). Wait a little for the
+                # first; a request that is still open after ``WAIT_SECONDS`` is the unknown outcome, refused as before.
+                adopted = await _wait_or_adopt(db, earlier.id, deadline, repeat)
+                if adopted is not None:
+                    return adopted
+                continue
             await db.commit()
     except StrategyRefused:
         raise
     except (SQLAlchemyError, OSError, TimeoutError):
         await _end_transaction(db, commit=False)
         raise _refused(STORE_TEMPLATE, Failure.UPSTREAM_BUSY) from None
-    await _end_transaction(db, commit=False)
-    raise _refused(UNKNOWN_TEMPLATE)
-
 
 #: An exception that is a clean refusal made by the app before it stored anything it could not undo.
 _CLEAN = (StrategyRefused, UserFacingError)
@@ -147,9 +173,10 @@ async def close_attempt(db: Any, attempt_id: int, error: BaseException | None) -
 
 
 @contextlib.asynccontextmanager
-async def attempt(door: str, strategy_id: int, db: Any, user_ref: str) -> AsyncIterator[None]:
+async def attempt(door: str, strategy_id: int, db: Any, user_ref: str,
+                  repeat: ExactRepeat | None = None) -> AsyncIterator[None]:
     """Opens the strategy's attempt, runs the request, closes the attempt by how the request ended."""
-    attempt_id = await open_attempt(db, user_ref, strategy_id, door)
+    attempt_id = await open_attempt(db, user_ref, strategy_id, door, repeat)
     try:
         yield
     except BaseException as error:
@@ -159,9 +186,11 @@ async def attempt(door: str, strategy_id: int, db: Any, user_ref: str) -> AsyncI
 
 
 async def guard_paper_outcome(strategy_id: int, db: Annotated[Any, Depends(get_db)],
-                              user_ref: Annotated[str, Depends(current_user_ref)]) -> AsyncIterator[None]:
-    """The dependency of every paper order route (``scenario_mode.PAPER_ORDER_ROUTES``)."""
-    async with attempt("paper", strategy_id, db, user_ref):
+                              user_ref: Annotated[str, Depends(current_user_ref)],
+                              request: Request) -> AsyncIterator[None]:
+    """The dependency of every paper order route (``scenario_mode.PAPER_ORDER_ROUTES``). A route with a request key
+    sets ``request.state.exact_repeat`` before this runs (``routes.paper._note_exact_repeat``)."""
+    async with attempt("paper", strategy_id, db, user_ref, getattr(request.state, "exact_repeat", None)):
         yield
 
 

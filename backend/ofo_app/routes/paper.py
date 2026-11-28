@@ -1526,8 +1526,24 @@ async def _refuse_real_position(db: Any, strategy_id: int) -> str:
     return kind
 
 
+async def _note_exact_repeat(strategy_id: int, body: PaperOrdersIn, request: Request,
+                             user_ref: Annotated[str, Depends(current_user_ref)],
+                             keys: Annotated[request_key.KeyStore, Depends(request_key.get_key_store)]) -> None:
+    """Lane B1b (build failure F-2): tells the unknown-outcome block how to recognise an EXACT repeat of this request
+    (same key, same strategy, same orders, the way ``place_paper_orders`` fingerprints them): such a repeat is answered
+    by the request key (the first result, or placed once), never refused for the earlier request's unknown outcome."""
+    key = body.client_request_id
+    if key is None:
+        return
+    sent = body.model_dump(mode="json", exclude={"client_request_id"})
+
+    async def probe() -> bool:
+        return await request_key.is_exact_repeat(keys, user_ref, key, strategy_id, sent)
+    request.state.exact_repeat = probe
+
+
 @router.post("/paper/strategies/{strategy_id}/orders", status_code=201, response_model=PaperBookOut,
-             dependencies=[Depends(_stamp_request), Depends(guard_paper_order),
+             dependencies=[Depends(_stamp_request), Depends(guard_paper_order), Depends(_note_exact_repeat),
                            Depends(guard_paper_outcome, scope="function")])  # IC e2e 5
 async def place_paper_orders(strategy_id: int, body: PaperOrdersIn,  # noqa: PLR0913 - FastAPI dependencies
                              db: Annotated[Any, Depends(get_db)], user_ref: Annotated[str, Depends(current_user_ref)],
