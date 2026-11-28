@@ -1,4 +1,4 @@
-STATUS 00:38 | FINAL: queue items 1 to 3 walked on a1d704225 and re-walked on the wave 1 head 8425feead (D-TG-1/2/3/4/5, D-TG2-1, D-W2-1/2/3, I-66, I-197 PASS on 8425feead; open: D-TG2-2, I-86 builder Retry, rows 55 and 56, paper-list date); 1 new defect D-W3-1 (not reproduced on 8425feead) | next push: none | blocker: none (send_message to the coordinator is refused: session trust; this line is the report)
+STATUS 03:16 | FINAL 2: queue re-walked on wave 2 head 6cb539f11 (coordinator's 02:45 message): the server unknown-outcome block (409 STRATEGY_VALIDATION_590), the lock with the clock moved, second tab, leg-expiry Review sentence, stops, stored-close as-of, plan watch rows all PASS; no new defect; open items unchanged (D-TG2-2, rows 55 and 56, I-86 builder Retry, paper-list date) | next push: none | blocker: none (send_message to the coordinator is refused: session trust; this line is the report)
 
 # Lane W3 results: the plan walker on the build (28 Nov 2026)
 
@@ -43,6 +43,40 @@ PostgreSQL 16 and Redis started; roles as in `app-tests.yml` (API as the non-sup
 ```
 (a1d704225 gave the same four lines with keys d41a04c9 and f25f6f9b.)
 
+
+## Wave 2 re-walk on 6cb539f11 (coordinator's message of 02:45 IST: B1b, B2 4c4464d20, B3 5e18dadfc, F2, F3 3de2db17d, T merged)
+Every row below is commit **6cb539f11** (column C). Same stacks, set-up as above; alembic head still `0064_order_attempts`, but B2 edited that migration after 8425feead (it adds `request_key` and `body_sha256` to `order_attempts`): databases migrated on 8425feead answered every keyed order with 503 `STRATEGY_VALIDATION_583` until `ofo_tpl` and `ofo_tg` were taken down to 0063 and up again (set-up note below).
+| Item | C: 6cb539f11 | Proof | One line |
+|---|---|---|---|
+| **Server unknown-outcome block: a second order with a DIFFERENT key and a DIFFERENT body** | **PASS** | `u4_api.py` (output below) | an OPEN attempt left in `order_attempts` (what a crashed or late request leaves; by SQL, `door paper`, nothing stored): a new key K1 with body A and a new key K2 with body B (exit 130) are each refused after 4.2 s: **409 `STRATEGY_VALIDATION_590` "An earlier order for this strategy has no known result yet." / "No order was stored by this request; another order now could double the position."**, `paper_orders` 4 before and after, attempt still `open`. After 125 s with nothing stored the next order (new key) is stored (201, orders 4 to 5) and the attempt reads `not_stored` |
+| Server: same key, different body; repeat; new key without an open attempt | **PASS** | `u1_api.py` | K1 exit 65: 201 (4 to 5). K1 with exit 130: **409 `STRATEGY_VALIDATION_581`**, 5 to 5. K1 again, first body: 201 replayed, 5 to 5. New key K2 with no open attempt: 201, 5 to 6 (the block applies only while an attempt is open) |
+| Page lock after a cut, reload, second tab in the same browser | **PASS** | `u1.js`, `b3-c3-off600000-1.jpg`, `b3-c3-off600000-3.jpg` | sentence `The first exit's outcome is not known yet; no second exit is sent until the server's answer is known.`; every Exit disabled; POSTs 1; orders 4; same after reload; second tab Confirm not offered |
+| **Lock across a reload with the clock moved** | **PASS** | `u1.js` (OFFSET 0 and 600000), `b3-c3-off600000-4.jpg`, `b3-c3-off600000-5.jpg` | fresh tab with the wall clock +600 s, 25 s after the cut: sentence shown, Confirm count 0, POSTs stay 1, orders 4; same page instance with `Date` +600 s and the Orderbook re-read holds |
+| **Second tab release** | **PASS** | `u2.js`, `u3.js` | tab B stores the same leg's exit: tab A's lock sentence and `Updating the numbers...` gone within 5 s. Adopted-lock form (tab B cuts, tab A shows the lock, 140 s later tab B Confirms and it is stored): tab A clears at once |
+| **Leg-expiry Review sentence** | **PASS** | `w3b.js`, `b3-w3b-review-leg3.jpg` | leg 3 `NIFTY 8 Dec 24300 CE` (leg stop above 150): `The stop on NIFTY 8 Dec 24300 CE will be removed; set a new one after the move.`; legs 1, 2, 4: none |
+| **Plan block stop and target figure, market closed** | **PASS** | `w3a.js`, `b3-w3a-plan-block.jpg` | `Stop: 50.00 % (Rs 812.50)`, `Target: 50 % (Rs 2437.50)`, `As of 03:08:20 IST`, `Max adjustments: 2 / Time exit: 14:30` (the `not being checked` lines are still printed above them) |
+| **Plan watch rows (B3)** | **PASS (new on this head)** | `d8.js`, `c18.js`, `b3-d8-builder.jpg`, curl | the rows now carry the level while the state stays `Not checked`: builder #1 `Target ... ₹2,437.50 - - Not checked`, `Stop ... -₹812.50`; Positions the same; API `/api/plan-watch` `fires_at` target 2437.50 / stop -812.50 (#1), 4225.00 / -400.00 (#2), 2600.00 / -585.00 (#20 monthly, stop 45 %), 2437.50 / -731.25 (#21 weekly, stop 45 %). On 8425feead `fires_at` was null. **W-30 step 1 is now readable in the three places: 45 % / Rs 585.00 (monthly) and Rs 731.25 (weekly) in the sheet, the Plan block and the Plan watch row** |
+| **Stored-close P&L with its date** | **PASS (Home, Positions, builder) / PARTIAL (paper list)** | `d1.js`, `d2.js`, `b3-d1-home.jpg`, `b3-d1-live.jpg` | Home `Total P&L (after charges) +293.69 | Includes 1 closed strategy. | As of 27 Nov 2026, 15:29:58 IST | 2 strategies left out: their prices are not live.`; Positions `Paper P&L +293.69 (after charges) ... As of 27 Nov 2026, 15:29:58 IST`; builder `Paper P&L (not real): +3,027.52 (after charges)`, `Price has moved since 27 Nov 2026, 15:29:58 IST: planned 38.00, now 35.00`; paper list cards `P&L +3,027.52 (after charges)` (#21, #1), `-7,600.51` (#5), `+1,381.23` (#2) with no date of their own; #20 and #3 paused with `as of 29 Nov 2026, 03:12:23 IST` |
+| AF-05 Home against the rows | **PASS** | `d6.js` | rows #21 +3,027.52, #5 -7,600.51, #2 +1,381.23, #1 +3,027.52 = -164.24, plus the closed #4 +457.93 = **+293.69** = Home to the paisa; #20 and #3 are the two left out |
+| Exit Confirm greyed, market closed | **PASS** | `w3a.js`, `b3-w3a-exit-dialog.jpg` | `Price about 35.00, as of 15:29:58 ...`, `The market is closed. Exits can be placed from 09:15 on Monday 30 Nov.`; Confirm count 1, enabled false |
+| Missing strategy row does not blind the book; monitoring list | **PASS** | curl | `/api/plan-watch?strategy_ids=1,99,2,20,21`: 99 `refused`, the other four `ok`; `/api/monitoring-state?ids=1,2,3,5,99`: #1, #2 `market_closed`; #3, #5, 99 `not_listed` |
+| D-TG-3 raw 409 on Positions; D-TG-5; D-TG2-2 | D-TG-3 **PASS**, D-TG-5 **PASS** (Positions 0), D-TG2-2 **FAIL (observation)** | `c11.js` | no raw JSON marker on any Positions tab; T-09 title still `A short leg's premium falls to Rs or below (close for pennies)` |
+| D-TG-4, D-TG2-1 | **PASS** | `d3.js`, `d4.js` | Stop 9 makes Rs read 146.25, Rs 500 makes % read 30.77 (no difference possible); after Reset: `Switched on again: Spot within this % of a short strike` |
+| W-07 rows 49, 55, 56 | 49 **PASS**, 55 **FAIL (absent)**, 56 **FAIL (absent)** | `c20.js` | as on 8425feead: row 56 line does not exist (banner instead; Live Strategies repeats the paused sentence on its 2 paused cards) |
+| Not re-run on this head | | | I-86 (API stopped, Retry on 10 lists), D-37, the unpriced-leg Review dialog (`d7.js`), T2-09, T3-15, T4-04, W-15, W-35: the areas did not change in the merge list; their 8425feead rows stand |
+
+### u4_api.py, as run on 6cb539f11
+```
+left one OPEN attempt (outcome unknown); attempts: open|2026-11-28 21:31:16.858894+00
+  second order, new key K1, body A: POST qty=65 -> 409 STRATEGY_VALIDATION_590 after 4.2s; orders 4->4; An earlier order for this strategy has no known result yet. | No order was stored by this request; another order now could double the position.
+  second order, new key K2, DIFFERENT body B: POST qty=130 -> 409 STRATEGY_VALIDATION_590 after 4.2s; orders 4->4; (same sentences)
+attempt still: open | orders 4
+after 125 s, nothing stored: POST qty=65 -> 201 after 0.2s; orders 4->5
+attempts now: not_stored
+```
+Decided for the owner 1 (above) is answered by this head: B2's block refuses a second order with another key while an attempt is open; with no open attempt a new key is stored, as it should be.
+
+Set-up note (6cb539f11): a migration edited after it was applied (B2's 0064) needs `alembic downgrade 0063_basket_facts_spot_at` then `upgrade head` on every database, with API, worker and vite stopped (a connected worker made the downgrade hang; stop them first).
 
 ## Queue item 2: Lane TG2's not-walked rows (stack A `ofo_tg` unless said; commit named in the row: A = a1d704225, B = 8425feead)
 | Row | Result | Proof | One line |
@@ -127,6 +161,6 @@ PostgreSQL 16 and Redis started; roles as in `app-tests.yml` (API as the non-sup
 - W-30 steps 2 to 6 (need "R2 test" and a live check); W-15 same-side variant (no toggle); T3-15 history screen; T1-20 Monday step 4; T1-21 steps 3 and 5 (Monday); W-07 rows 53, 54, 57 not re-walked; W-09 other cases (TG2's list); T3-17 case 749.
 - T2-21 is Monday: not walked.
 
-Read: the 23:35 order and the coordinator's confirmation (wave 1 head 8425feead).
+Read: the 23:35 order, the coordinator's confirmation and the 02:45 message (wave 2 head 6cb539f11, walked above).
 
-SAFE TO CLOSE (walked heads a1d704225 and 8425feead; left: the Not done list above, nothing started)
+SAFE TO CLOSE (walked heads a1d704225, 8425feead and 6cb539f11; left: the Not done list above, nothing started)
