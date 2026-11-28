@@ -180,6 +180,7 @@ async def _remove_own_rows(admin_engine, contract_ids: list[int], user_ref: str)
             await conn.execute(text("SET LOCAL session_replication_role = replica"))
             await conn.execute(text("DELETE FROM public.strategy_history WHERE strategy_id IN "
                                     "(SELECT id FROM public.strategies WHERE user_ref = :u)"), {"u": user_ref})
+            await conn.execute(text("DELETE FROM public.order_attempts WHERE user_ref = :u"), {"u": user_ref})  # B2 FK
             await conn.execute(text("DELETE FROM public.strategies WHERE user_ref = :u"), {"u": user_ref})
             tables = [r[0] for r in await conn.execute(text(
                 "SELECT table_name FROM information_schema.columns WHERE table_schema = 'public' "

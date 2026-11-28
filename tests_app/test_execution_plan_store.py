@@ -536,6 +536,7 @@ async def _remove_own_rows(admin_engine, contract_ids: list[int], user_ref: str)
                 await conn.execute(text(f'ALTER TABLE public."{table}" DISABLE TRIGGER USER'))
             for table in ("execution_plan_orders", "execution_plans", "strategy_history"):
                 await conn.execute(text(f"DELETE FROM public.{table} WHERE strategy_id IN {mine}"), {"u": user_ref})  # noqa: S608
+            await conn.execute(text("DELETE FROM public.order_attempts WHERE user_ref = :u"), {"u": user_ref})  # B2 FK
             await conn.execute(text("DELETE FROM public.strategies WHERE user_ref = :u"), {"u": user_ref})
             for table in tables:
                 await conn.execute(text(f'DELETE FROM public."{table}" WHERE contract_id = ANY(:ids)'),  # noqa: S608
