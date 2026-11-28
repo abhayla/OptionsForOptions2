@@ -1106,7 +1106,7 @@ _STRATEGY_DRAFT_TEMPLATES: tuple[MessageTemplate, ...] = (
           "Placing these paper orders.", "Press Place again."),
     # Lane RA2 (Opus review of F-3), new wording, pending the owner's read: the stop WAS saved, only the list read after
     # the save failed twice. Never worded as a failure; never an empty list that reads "no stops".
-    _gate("paper_trigger_saved_list_unread", _SV, 590,
+    _gate("paper_trigger_saved_list_unread", _SV, 591,
           "Your stop was saved, but the list of stops could not be read just now.",
           "Nothing was lost and nothing needs to be set again.",
           "Showing the saved stops.", "Reload this page to see the list."),
