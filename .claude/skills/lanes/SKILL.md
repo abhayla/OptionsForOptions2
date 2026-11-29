@@ -169,6 +169,7 @@ Each point has its measured case in
 24. **The coordinator measures its own size and hands over above 300,000 tokens** (owner, 29 Nov): see "The coordinator's own size".
 25. **An owner decision goes to every lane that waits on it, in the same step** (29 Nov: the build lane sat idle 50 min; a lane cannot wake itself): see "The coordinator's own size".
 26. **A lane that changes a sentence or a label greps `frontend/e2e` and `frontend/tests` for the old text and runs every spec that holds it, on both projects, before its push** (29 Nov: two CI failures, 80 to 90 min late): see "Before every pre-push check".
+27. **The sweep checks every actor that holds work, not only child lanes; a PR comment is not delivery** (owner, 29 Nov: the PC sat idle about 4 h): see "The sweep checks every actor".
 Detail and cases for 14 to 22: `coordination-lessons-2026-11-28.md`.
 
 ## The coordinator's own size
@@ -251,3 +252,15 @@ On a failure read only the failing stage's log.
    mistake is unarchived and the mistake logged. After archiving, update the lane table and the board the same sweep.
    Real case: 29 Nov, 17 finished lanes sat idle for hours and the owner archived them by hand because the
    coordinator had listed them "safe to archive" instead of doing it.
+
+## The sweep checks every actor
+Owner, 29 Nov 2026: "Why your half hourly loop was not able to find out that the PC was not working? Analyze the issue and fix it, and update the rules".
+- Check EVERY actor that holds work, not only child lanes. A session that is not a child lane (the PC session, a Remote
+  Control or bridge session) shows in neither a child-session listing nor branch heads: call `get_session <id>` on it
+  every sweep. If it holds work and is idle, send it one direct message with its next step the same sweep.
+- A PR comment is not delivery. An instruction posted as a PR comment is followed the same sweep by a direct message to
+  the actor; the next sweep confirms the actor acted (its state or its reply). No sign by the next sweep means not delivered.
+- A ledger row past its verify time is never just carried: check the actor's state the same sweep. "Not yet" twice is a failure.
+- Real case, 29 Nov 2026: the PC's PR watch stopped on low memory at about 12:43 IST; the round 3 and wave 4 pulls were
+  posted only as PR comments; the PC sat idle about 4 h until a direct message at 16:45; the loop never saw it because it
+  measured child lanes only.
