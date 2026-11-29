@@ -11,6 +11,6 @@ const { chromium } = require('playwright'); const OUT = process.env.OUT || '/tmp
     await page.getByRole('button', { name: /Review/ }).first().click({ timeout: 8000 }).catch(() => console.log('no Review button')); await page.waitForTimeout(9000)
     const d = (await page.getByRole('dialog').first().innerText().catch(() => '<no dialog>')).replace(/\s+/g, ' ')
     console.log(`leg ${leg} options [${opts.join(' / ')}] REVIEW:`, d.slice(0, 650)); console.log('   stop sentence:', (d.match(/The stop on[^.]*\./) || ['<none>'])[0])
-    await page.screenshot({ path: `${OUT}/w3b-review-leg${leg}.jpg`, type: 'jpeg', quality: 55 })
+    await page.screenshot({ path: `${OUT}/w4-2a-r48-review-leg${leg}.jpg`, type: 'jpeg', quality: 55 })
   }
   await browser.close() })()

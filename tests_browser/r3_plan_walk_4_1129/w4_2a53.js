@@ -1,0 +1,16 @@
+// Lane W4 row 53 (ADR-330 (53), W-10): an opportunity is "Acted on" only when a paper order from it is accepted; Cancel leaves it open. Stack B 4174 (ADJ-08).
+const { chromium } = require('playwright'); const OUT = '/home/user/OptionsForOptions2/docs/design/next-batch-2026-11-26/screens-w4'; const M = 'http://127.0.0.1:4174'
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+;(async () => { const b = await chromium.launch(); const p = await (await b.newContext({ viewport: { width: 1366, height: 1000 } })).newPage()
+  const T = async () => (await p.locator('body').innerText()).replace(/\n+/g, ' | '); const st = async () => (await (await p.request.get(`${M}/api/adjustment-opportunities`)).json()).groups.flatMap(g => g.records).map(r => r.outcome + ':' + r.outcome_text).join(',')
+  const btns = async () => JSON.stringify(await p.getByRole('button').evaluateAll(x => x.map(e => e.innerText.trim().replace(/\s+/g, ' ')).filter(Boolean).slice(0, 40)))
+  console.log('0 server outcome:', await st())
+  await p.goto(M + '/positions/adjustment-opportunities'); await sleep(7000); await p.getByText('Compare approaches').first().click(); await sleep(8000)
+  await p.getByText('Exit the whole strategy').first().click(); await sleep(2500); console.log('1 buttons after choosing Exit the whole strategy:', await btns()); await p.screenshot({ path: `${OUT}/w4-2a-r53-choose.jpg`, type: 'jpeg', quality: 45, fullPage: true })
+  await p.getByRole('button', { name: /Open in builder and prepare basket/ }).first().click(); await sleep(7000); console.log('2 url:', p.url().replace(M, ''), '| server outcome after prepare:', await st(), '| buttons:', await btns()); console.log('   text:', (await T()).slice(0, 900)); await p.screenshot({ path: `${OUT}/w4-2a-r53-builder.jpg`, type: 'jpeg', quality: 45, fullPage: true })
+  const rv = p.getByRole('button', { name: /Review and add/ }).first(); await rv.click(); await sleep(3500); const dd = async () => (await p.getByRole('dialog').first().innerText().catch(() => '<no dialog>')).replace(/\s+/g, ' ')
+  console.log('3 dialog:', (await dd()).slice(0, 700)); await p.screenshot({ path: `${OUT}/w4-2a-r53-dialog.jpg`, type: 'jpeg', quality: 45 })
+  await p.getByRole('dialog').getByRole('button', { name: /^Cancel$/ }).first().click(); await sleep(2500); console.log('4 after Cancel: server outcome:', await st(), '| orders on strategy 1:', (await (await p.request.get(`${M}/api/paper/strategies/1`)).json()).positions?.length)
+  await rv.click(); await sleep(3000); const cf = p.getByRole('dialog').getByRole('button', { name: /Confirm|Add to Paper|Place/ }).first(); console.log('5 confirm button text:', await cf.innerText().catch(() => '?'), '| disabled:', await cf.isDisabled().catch(() => '?')); await cf.click(); await sleep(7000)
+  console.log('6 after confirm: server outcome:', await st(), '| page lines:', JSON.stringify((await T()).match(/[^|]*(added|stored|accepted|Acted on|could not)[^|]*/gi)?.slice(0, 4))); await p.screenshot({ path: `${OUT}/w4-2a-r53-after-confirm.jpg`, type: 'jpeg', quality: 45 })
+  await b.close() })()

@@ -1,4 +1,4 @@
-STATUS 10:45 | batch 1 (rows 1a to 1i) walked on 3f0c90a00: 1a PASS, 1b PASS/PARTIAL, 1c PASS, 1d PASS, 1e NOT WALKABLE, 1f PARTIAL, 1g not found, 1h PASS/NOT WALKABLE, 1i PARTIAL | next push 12:00 (item 2) | blocker: none
+STATUS 11:15 | items 1a to 1i and 2a/2b/T3-15 walked on 3f0c90a00 (no FAIL on a money figure); first push late (full gate takes 30 min); W-30 steps 2 to 6 not done | blocker: coordinator messages refused (device trust)
 
 # Lane W4: the unwalked plan rows on the frozen build
 
@@ -24,9 +24,25 @@ Stacks: A = `ofo_tg` (API 8000, worker, vite 4173; seeded as W3: 1090-contract c
 | **1h I-88** | **PASS (View, D-52, D-54, D-58 zero price) / NOT WALKABLE (D-58 quote, time-exit, raw-key)** | D-52: empty builder `Pick strikes, or start from a ready-made shape in the Ready-made tab.`, tab exists. D-54: own playbook seeded by `POST /api/playbooks/3/duplicate` ("W4 own condor playbook"); Adjustments > Playbooks > Iron condor > own playbook: buttons `Make active, Save changes, Delete, Save as new playbook`; Delete shows `Delete this playbook?` with `Delete` and `Cancel`; server list still holds it after the first click and after Cancel; second Delete + confirm: server list holds only `"Iron condor: system default"`; no Test button anywhere (0 matches for `Test (this )?playbook`; tab 7 is `Test on my strategies`). D-58: Stops form (Positions, strategy #6) Above = 0 and a leg stop of 0 both read `A price of 0 cannot be used. Enter 0.05 or more`; old "steps of 0.05" text absent. View button: the closed trade opens read-only (see item 2, row 57). D-58 quote marks, time-exit, raw key need live data: NOT WALKABLE. `w4_1h*.js`, `w4-1h-*.jpg`. |
 | **1i Home sentence (I-32, I-199, I-209)** | **PARTIAL** | Sentence `Paper P&L paused - prices not live, as of <time> IST` with the counts (stack A, #3 and #6 paused, read 10:38 IST): Live Strategies 2 (one per paused card, `as of 29 Nov 2026, 10:38:27 IST`); My Strategies 2 (`10:38:37 IST`); Positions 0 (the two paused cards show `Total P&L \| —` with no sentence; `2 strategies left out: their prices are not live.` is the page's line); Home 0 (`Includes 1 closed strategy. ... 2 strategies left out: their prices are not live.` instead). **The as-of time is the READ time**, not the last price's time: it moved with each reload (10:16:00, 10:16:11, 10:17:27, 10:17:37, 10:18:55, 10:38:27, 10:38:37) while the stored close stays 27 Nov 15:29:58. Builder #3 (paused): the sentence `Paper P&L paused - prices not live` is printed 4 times on the page, none with a time (`Checked at 10:19:28 IST` sits beside the figures). Positions first read at 10:16 (before the API on stack A was restarted at 10:31) printed it three times in #3's card without a time plus `Paper P&L paused - live prices are not connected` under Greeks; not reproduced after the restart (3 runs). `w4_1i.js`, `w4_1i2.js`, `w4_1i3.js`. |
 
-## Item 2
+## Item 2 (commit 3f0c90a00; wave 3 changed PaperConfirmDialog, PaperStrategies, PlanEntry, SaveDraftBar, tracking.js, unknownLocks.js, StrategyBuilderPage.vue)
 
-Not started yet (batch 2).
+| Row | Verdict | Reason and proof |
+|---|---|---|
+| 2a row 53 (Acted on only when a paper order is accepted) | **PASS** | ADJ-08 stack B, one open record (T-07). Compare > `Exit the whole strategy` > `Open in builder and prepare basket`: server outcome still `open:Open`. `Review and add` > `Cancel`: still `open:Open`, orders on strategy 1 still 4. `Review and add` > `Confirm`: the record is `completed:Completed` (all legs stored; `Acted on` count 0 afterwards). `w4_2a53.js`, `w4-2a-r53-*.jpg`. |
+| 2a row 54 (Plan button) | **PASS** | Positions > Paper: the six running cards each list `Plan`, `Stops`, `Exit (0)`; Plan opens the plan sheet (`When tracking starts: this strategy's plan Iron condor Playbook "Iron condor: system default" Target 50 % ...`). `w4_2a.js`. |
+| 2a row 57 (closed trade read-only) | **PARTIAL** | #4 (no plan): `This trade is closed. Its legs and result are shown below; it cannot be changed.`, `No plan was set for this trade. Closed by your exit on 27 Nov at 10:45.`, no Plan watch box. #8 (closed, plan from system default): `Plan: stop not available, target not available. Closed by your exit on 27 Nov at 11:23.` Decision text: `Plan: stop Rs 300, target Rs 800. Closed by your exit at 11:23.` The rupee figures are not shown for a percent plan. `w4_2a.js`, `w4_2a57.js`. |
+| 2a row 59 (Cancel gives the change back) | **PASS** | Builder #1, leg 1 expiry staged (`2 pending changes`; leg 1 Exit disabled `This leg has a change waiting; review or discard it first.` = row 49 PASS). `Exit all`: `Exit all closes every open leg. The change waiting on NIFTY 14 Dec 24000 PE, NIFTY 8 Dec 24000 PE is not sent and will be discarded.` After `Cancel`: `2 pending changes`, leg 1 expiry still 14 Dec. The `was discarded` sentence: Monday. |
+| 2a row 60 (market-closed Exit) | **PASS** | Leg Exit dialog: `The market is closed. Exits can be placed from 09:15 on Monday 30 Nov.`, Confirm disabled; also `The app could not check whether this exit leaves a sold option without protection.` |
+| 2a row 48 | **PASS** | `w3b.js`: only leg 3 (leg stop): `The stop on NIFTY 8 Dec 24300 CE will be removed; set a new one after the move.`; legs 1, 2, 4 none. |
+| 2a row 55 | W3 PASS on 6cb539f11, unchanged by wave 3 | no PaperStops file in `git diff 6cb539f11 3f0c90a00 --stat -- frontend/src backend`. |
+| 2a row 56 | **NOT WALKABLE** | live-feed-stopped case; `lib/priceState.js` not in the wave 3 diff. |
+| 2a rows 62, 63 | **PASS** | as 1b: `Includes 1 closed strategy.`, `2 strategies left out: their prices are not live.`, `As of 27 Nov 2026, 15:29:58 IST`. |
+| 2a rows 46, 47, 50, 51, 52, 58, 61, 64 | **NOT WALKABLE** | the plan's own reason (Monday, live market, rule, real position). |
+| 2b W-35 closed-market half | **PASS** | `POST /paper/strategies/1/orders` with `prices_not_live_confirmed` true and false: both `HTTP 409 MARKET_DATA_102` `The market is closed. Orders can be placed once it opens.`; `paper_orders` 24 before and 24 after. |
+| 2b Entry distance line | **NOT WALKABLE** | `strategy_entry_facts` is empty on both databases (no entry facts written by scenario or SQL orders; door shut when closed). Tick half: Monday. |
+| 2c T3-15 history screen | **PASS** | Path: builder > `More` > `History` (drawer `Strategy history`). Three drafts (#9 to #11) bulk deleted (`Delete 3 strategies?`, `3 strategies deleted.`) and Undone: each history `29 Nov 2026, 10:55:55 IST Restored` and `29 Nov 2026, 10:55:53 IST Deleted`. `w4_2c_t315.js`. |
+| 2c W-30 steps 2 to 6 | **not done** | the plan contains the "R2 test" set-up (plan line 856); not built (context limit). Step 3 (worker log row) NOT WALKABLE with the market closed. |
+| 2c W-15 same-side | **NOT WALKABLE** | no Buy/Sell toggle on a leg row (W3). |
 
 ## Found, not assigned
 
@@ -48,10 +64,11 @@ Not started yet (batch 2).
 ## For the owner lane
 
 - Wording for the owner to read (pending owner read): none new; all sentences quoted above exist on the build.
+- Friction-log row to add (not my file): duplicate API starts overwrote PID files so a stop hit the wrong process; role `ofo_app` has CONNECTION LIMIT 5 in `cloud_services.sh`; `prepush.py` needs `frontend/node_modules` in the main checkout and writes no marker if a tracked file changes during the 30 minute run.
 - Own-trade error (mine, recorded): while probing ADJ-08 I posted one test order (`contract_id 1`, BUY 1 at 1, strategy 1 of the throwaway database); the database was recreated by `reset_dev.sh` before the page read, so no figure above includes it.
 
 ## Not done
 
-Item 2 (rows 2a, 2b, 2c), the second push, anything the coordinator adds.
+W-30 steps 2, 4 to 6; the 55 percent report; anything the coordinator adds. The message to the coordinator was refused (device trust); the I-177 question is open.
 
-SAFE TO CLOSE: not yet. Left: item 2 and batch 2.
+SAFE TO CLOSE (head: the push of this file; left: W-30 steps 2 to 6, the I-177 answer, `git worktree remove ../wt-build`).
