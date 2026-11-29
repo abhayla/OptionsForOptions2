@@ -26,7 +26,7 @@ vi.mock('@/services/api', async (importActual) => {
 import PaperStrategies from '@/components/strategy/PaperStrategies.vue'
 import { resetActiveAlerts } from '@/lib/paperAlerts'
 import { dropExitLock, dropOrderKey, exitLockFor, resetExitLocks } from '@/lib/unknownLocks'
-import { PAPER_PLACED_NOT_REFRESHED_TEXT } from '@/lib/tracking'
+import { PAPER_CHANGED_ELSEWHERE_TEXT, PAPER_PLACED_NOT_REFRESHED_TEXT } from '@/lib/tracking'
 
 const URL = '/paper/strategies/1/orders'
 const clone = () => JSON.parse(JSON.stringify(REAL))
@@ -95,7 +95,8 @@ describe('F1c: no second exit on the old list after another tab decided', () => 
       const w = await show()
       await toStale(w, { dialogOpen })
       expect(exitBtn(w).element.disabled).toBe(true)
-      expect(w.text()).toContain(PAPER_PLACED_NOT_REFRESHED_TEXT)
+      expect(w.text()).toContain(PAPER_CHANGED_ELSEWHERE_TEXT)
+      expect(w.text()).not.toContain(PAPER_PLACED_NOT_REFRESHED_TEXT) // owner 29 Nov: Positions, another tab decided: its own sentence
       const c = w.find('[data-testid="paper-confirm-button"]')
       if (c.exists()) expect(c.element.disabled).toBe(true) // the page closes the dialog at the release; if one is open its Confirm is off
       await exitBtn(w).trigger('click'); await flushPromises(); await press(w)
@@ -150,7 +151,7 @@ describe('F1c: no second exit on the old list after another tab decided', () => 
       await toStale(w, { dialogOpen: false })
       await adv(10 * 60 * 1000)
       expect(exitBtn(w).element.disabled).toBe(true)
-      expect(w.text()).toContain(PAPER_PLACED_NOT_REFRESHED_TEXT)
+      expect(w.text()).toContain(PAPER_CHANGED_ELSEWHERE_TEXT)
       await exitBtn(w).trigger('click'); await flushPromises(); await press(w)
       expect(posts()).toHaveLength(1)
     })
@@ -159,7 +160,7 @@ describe('F1c: no second exit on the old list after another tab decided', () => 
       await toStale(w, { dialogOpen: false })
       releaseRead({ ...clone(), strategies: [] }); await flushPromises()
       expect(w.find('[data-testid="exit-selected-1"]').exists()).toBe(false)
-      expect(w.text()).not.toContain(PAPER_PLACED_NOT_REFRESHED_TEXT)
+      expect(w.text()).not.toContain(PAPER_CHANGED_ELSEWHERE_TEXT)
     })
     it('(f) another storage event while stale: stays stale until a read LANDS', async () => {
       const w = await show()
@@ -210,5 +211,46 @@ describe('F1c: no second exit on the old list after another tab decided', () => 
       await press(w)
       expect(posts()).toHaveLength(1)
     })
+  })
+})
+
+describe('F1c addition (owner 29 Nov): this tab\'s OWN 201 holds the list stale until a read that started after it lands', () => {
+  // reviewer run A1: strategy 1, leg 776, SELL 65: own Exit + Confirm answers 201, the re-read is held, the leg is ticked again, Exit + Confirm
+  async function ownStored(w) {
+    answers[`POST ${URL}`] = { orders: [{ id: 9 }] }
+    holdRead()
+    await openExit(w)
+    await press(w)
+    expect(posts()).toHaveLength(1)
+    await tick(w)
+  }
+  it('before the re-read lands: Exit disabled, own-case sentence, a second Exit + Confirm sends nothing (1 POST)', async () => {
+    const w = await show()
+    await ownStored(w)
+    await exitBtn(w).trigger('click'); await flushPromises(); await press(w)
+    console.log(`F1C-OWN-PROOF POSTs=${posts().length} keys=${JSON.stringify(keys())} exitDisabled=${exitBtn(w).element.disabled}`)
+    expect(posts()).toHaveLength(1)
+    expect(exitBtn(w).element.disabled).toBe(true)
+    expect(w.text()).toContain(PAPER_PLACED_NOT_REFRESHED_TEXT) // true here: this tab placed it
+    expect(w.text()).not.toContain(PAPER_CHANGED_ELSEWHERE_TEXT)
+  })
+  it('a landed read that started after the 201 clears it: Exit live, one more POST on the next Confirm', async () => {
+    const w = await show()
+    await ownStored(w)
+    const d = clone(); d.strategies.find((x) => x.strategy_id === 1).positions.find((p) => p.contract_id === 776).net_quantity = 130
+    releaseRead(d); await flushPromises()
+    expect(exitBtn(w).element.disabled).toBe(false)
+    await openExit(w); await press(w)
+    expect(posts()).toHaveLength(2)
+  })
+  it('a failed re-read keeps it: still disabled, no POST', async () => {
+    const w = await show()
+    await ownStored(w)
+    failRead(); await flushPromises()
+    answers['GET /paper/strategies'] = () => Promise.reject({ message: 'x', status: 503, parts: null })
+    await adv(60000)
+    expect(exitBtn(w).element.disabled).toBe(true)
+    await exitBtn(w).trigger('click'); await flushPromises(); await press(w)
+    expect(posts()).toHaveLength(1)
   })
 })

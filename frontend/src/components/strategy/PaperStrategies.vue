@@ -154,7 +154,7 @@
                 <!-- ADR-330 (54): the Plan button, beside Stops and Exit; the same plan sheet as the builder's Edit plan -->
                 <PlanDoor v-if="g.openCount" :strategy-id="g.id" tag="paper" />
                 <button v-if="g.openCount" type="button" class="rounded border border-line px-2 py-1" :aria-expanded="!!stopsOpen[g.id]" :data-testid="`stops-open-${g.id}`" @click="stopsOpen = { ...stopsOpen, [g.id]: !stopsOpen[g.id] }">Stops</button>
-                <ExitButton v-if="g.openCount" :blocked="(exitGate.blocked.value && !exitGate.notLive.value) || listStale" :reason="exitGate.reason.value ?? (listStale ? PAPER_PLACED_NOT_REFRESHED_TEXT : null) ?? noPriceLine(g) ?? (tickedOpen(g).length ? null : EXIT_TICK_TEXT)" :extra-disabled="!tickedOpen(g).length" class="rounded border border-line px-2 py-1" :data-testid="`exit-selected-${g.id}`" @click="ask(g, tickedOpen(g))">Exit ({{ tickedOpen(g).length }})</ExitButton>
+                <ExitButton v-if="g.openCount" :blocked="(exitGate.blocked.value && !exitGate.notLive.value) || listStale" :reason="exitGate.reason.value ?? (listStale ? staleText : null) ?? noPriceLine(g) ?? (tickedOpen(g).length ? null : EXIT_TICK_TEXT)" :extra-disabled="!tickedOpen(g).length" class="rounded border border-line px-2 py-1" :data-testid="`exit-selected-${g.id}`" @click="ask(g, tickedOpen(g))">Exit ({{ tickedOpen(g).length }})</ExitButton>
                 <p v-if="exitGate.reason.value === NOT_LIVE_EXIT && lastGoodClock" class="text-xs text-ink-muted" data-testid="paper-exit-asof">Last prices: {{ lastGoodClock }} IST.</p>
               </div>
             </div>
@@ -167,7 +167,7 @@
       </template>
     </template>
     <!-- GC-TP step 4b round 2 (REQ-109 AC-4; Sensibull 166-173): every exit goes through the shared confirm list, in lots -->
-    <PaperConfirmDialog :open="!!confirm" :orders="confirm ? confirm.orders : []" :strategy-id="confirm ? confirm.id : ''" :busy="busy" :blocked="exitGate.notLive.value || listStale" :error="dialogError || (confirm && exitGate.notLive.value ? dialogNotLiveText() : '') || (confirm && listStale ? PAPER_PLACED_NOT_REFRESHED_TEXT : '')" :state="dialogState" :locked="!!(confirm && isUnknown(confirm.id))" :locked-at-ms="confirm && isUnknown(confirm.id) ? (exitRec.cur(confirm.id)?.at ?? 0) : 0" @confirm="doExit" @cancel="cancelExit" @orderbook="openOrderbook" />
+    <PaperConfirmDialog :open="!!confirm" :orders="confirm ? confirm.orders : []" :strategy-id="confirm ? confirm.id : ''" :busy="busy" :blocked="exitGate.notLive.value || listStale" :error="dialogError || (confirm && exitGate.notLive.value ? dialogNotLiveText() : '') || (confirm && listStale ? staleText : '')" :state="dialogState" :locked="!!(confirm && isUnknown(confirm.id))" :locked-at-ms="confirm && isUnknown(confirm.id) ? (exitRec.cur(confirm.id)?.at ?? 0) : 0" @confirm="doExit" @cancel="cancelExit" @orderbook="openOrderbook" />
   </section>
 </template>
 
@@ -198,7 +198,7 @@ import { EXIT_TICK_TEXT, exitEndText, exitLegsNotLive, legsNoPrice, usePaperExit
 import ExitButton from '@/components/strategy/ExitButton.vue'
 import { usePaperRefresh } from '@/lib/usePaperRefresh'
 import { EXITED_NOW_LABEL, HELD_TO_EXPIRY_LABEL } from '@/lib/paperDrafts'
-import { PAPER_PLACED_NOT_REFRESHED_TEXT, PAPER_STATE, addToPaper, paperPostOutcome } from '@/lib/tracking'
+import { PAPER_CHANGED_ELSEWHERE_TEXT, PAPER_PLACED_NOT_REFRESHED_TEXT, PAPER_STATE, addToPaper, paperPostOutcome } from '@/lib/tracking'
 import { sameLock, adoptedExitLock, bookOfPositions, decideLock, dropExitLock, dropOrderKey, exitLockFor, exitLockIds, exitUnitsOf, expectedKeyOf, canPersistLocks, lockPersisted, LOCK_STORAGE_REFUSED_TEXT, lockDecidedElsewhere, onExitLocksChanged, orderKeyFor, saveExitLock, sentNow } from '@/lib/unknownLocks'
 import { useRouter } from 'vue-router'
 import { signOf } from '@/lib/chartCard'
@@ -318,6 +318,8 @@ function dialogNotLiveText() {
 // It feeds the gate as `pending` (blocked, no sentence of its own: the page shows PAPER_PLACED_NOT_REFRESHED_TEXT, the builder's line for the same wait), and ask() / doExit() check it themselves: the one path every press passes.
 const listStale = ref(false)
 let staleFrom = 0
+const staleOwn = ref(false) // why: this tab's own 201 ("Placed on paper..." is true) or another tab's decision (owner 29 Nov: its own sentence; the placed words could be false there)
+const staleText = computed(() => (staleOwn.value ? PAPER_PLACED_NOT_REFRESHED_TEXT : PAPER_CHANGED_ELSEWHERE_TEXT))
 const exitGate = usePaperExit({ readFailed: errorParts, held: items, busy: () => busy.value, pending: () => listStale.value, changed: false, notLive: dialogLegsNotLive })
 const loading = ref(true)
 const lastGoodAt = ref(null)
@@ -411,7 +413,7 @@ function show({ data, token }) {
     errorParts.value = NEUTRAL_PARTS // the open dialog stays, blocked with the not-live line (hotfix 27 Nov) // an unreadable answer keeps the last loaded list, like a failed read
   } else {
     items.value = read.groups
-    if (listStale.value && (token?.seq ?? 0) >= staleFrom) listStale.value = false // F1c: a read that started after the release has LANDED: the rows are the book again
+    if (listStale.value && (token?.seq ?? 0) >= staleFrom) { listStale.value = false; staleOwn.value = false } // F1c: a read that started after the release has LANDED: the rows are the book again
     totals.value = read.totals
     today.value = read.today
     errorParts.value = null
@@ -559,7 +561,9 @@ function releaseForeignDecided() {
   for (const id of gone) {
     const rec = exitRec.cur(id)
     if (!lockDecidedElsewhere(id, rec.lock)) { reread = true; continue } // no marker: a wipe or an unknown removal; the held lock waits for a deciding read
-    listStale.value = true // F1c: the book moved or may have moved under these rows: no exit from them until a read that starts now has landed
+    listStale.value = true
+    staleOwn.value = false // another tab decided: a foreign reason wins over an own one
+    // F1c: the book moved or may have moved under these rows: no exit from them until a read that starts now has landed
     staleFrom = readSeq + 1
     if (confirm.value && String(confirm.value.id) === id) endExit('changed', confirm.value.names, null, id)
     else exitRec.drop(id) // another page said it DECIDED this very lock
@@ -669,6 +673,9 @@ async function doExit(orders, _held = null, _ticked = false, dialogKey = null) {
   ticks.value = { ...ticks.value, [c.id]: [] }
   busy.value = false
   exitRec.settle(c.id, attempt, 'placed', exitEndText('done', c.names, { orders: reply?.orders, sent: orders.length }, NEUTRAL_ERROR))
+  if (!listStale.value) staleOwn.value = true // F1c (owner 29 Nov, review finding 2): this tab's own 201: the rows on screen are older than the book until a read that starts now has landed
+  listStale.value = true
+  staleFrom = readSeq + 1
   try { refreshNow() } catch { /* the list says its own read failed */ }
 }
 // the unknown-outcome link: the strategy's builder shows its book (Orderbook) read from the server
