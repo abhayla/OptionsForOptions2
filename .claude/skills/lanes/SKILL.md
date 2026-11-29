@@ -165,6 +165,7 @@ Each point has its measured case in
 20. **After each plan an independent reviewer checks the facts against origin and the finish-time arithmetic** before the owner sees it.
 21. **Wind-down mode.** When the lane count outgrows what can be tracked, the owner may order: no new lanes, no new tasks; lanes finish what they hold and close; new findings are recorded as found, not assigned; the board lists every task per lane and is republished on each status change; the build lane's replacement is the only successor, and it takes no new work. Real case: 28 Nov, 16 lanes, 113 open tasks.
 22. **The coordinator's autonomy boundary (owner, 28 Nov): run the work, do not decide for him.** Without asking: start, replace and close lanes, assign, hold, merge into the build, update the plan, add lessons and checks. Stops for him on: what the product does, a clash between two of his rules, real orders, merging into main, anything outside the repo.
+23. **The coordinator archives finished lanes itself** (owner, 29 Nov): see "Closing a lane", step 5.
 Detail and cases for 14 to 22: `coordination-lessons-2026-11-28.md`.
 
 ## Before every pre-push check
@@ -216,4 +217,15 @@ On a failure read only the failing stage's log.
 2. The lane reports `SAFE TO CLOSE (head <sha>, what is left)`; the coordinator re-reads the branch head on GitHub.
 3. The coordinator files the lane's `To file as deferred issues` list once.
 4. If a related follow-up exists in the same code, queue it in that session; otherwise start a fresh lane.
-5. The owner archives the lane after the push is confirmed.
+5. **The coordinator archives a finished lane itself** (owner, 29 Nov 2026: "whenever a lane needs archiving, then you
+   should do it"), with `archive_session`, in the same sweep that verifies it, and tells the owner which lanes it
+   archived. It never hands archiving to the owner. Ready only when ALL hold: the final commit is on origin (`git
+   ls-remote`, not the lane's message); `get_session` shows unpushed_work false, or RESULTS names what was left on
+   purpose; the lane wrote SAFE TO CLOSE or said plainly what it cannot do; its not-done list is recorded (board or
+   after-run list); no question to it is outstanding.
+   Never archive: a lane holding its own unfinished work; the build lane before the freeze and pull order are done; a
+   lane another lane waits on; a session that is not a child lane (the PC session); anything with unpushed work.
+   Archiving is not deleting: branches stay on origin and `unarchive_session` brings a lane back. A lane archived by
+   mistake is unarchived and the mistake logged. After archiving, update the lane table and the board the same sweep.
+   Real case: 29 Nov, 17 finished lanes sat idle for hours and the owner archived them by hand because the
+   coordinator had listed them "safe to archive" instead of doing it.
