@@ -155,9 +155,12 @@ def status_word(status: str | None, has_order: bool) -> StatusWord:
 
 #: Lane R1: the stored tag (insert-only table, migration 0065); no row = no tag stored yet
 _TAG_SQL = "(SELECT t.tag FROM public.strategy_position_tags t WHERE t.strategy_id = s.id)"
+#: The kinds statement stays BYTE-IDENTICAL to what Lane B3's prefetch copies (``plan_watch_prefetch.ORIGINAL``,
+#: guarded by test_every_statement_copy_equals_the_stores_own); the stored tags have their own small statement.
 _KINDS = text(
-    f"SELECT s.id AS id, {_HAS_ORDER_SQL} AS has_order, {_TAG_SQL} AS tag, {_HELD_SQL} AS held "  # noqa: S608
+    f"SELECT s.id AS id, {_HAS_ORDER_SQL} AS has_order, {_HAS_PAPER_SQL} AS has_paper_order, {_HELD_SQL} AS held "  # noqa: S608
     "FROM public.strategies AS s WHERE s.id = ANY(:ids)")
+_TAGS = text("SELECT strategy_id, tag FROM public.strategy_position_tags WHERE strategy_id = ANY(:ids)")
 #: The ONE write of the tag, first write wins (ON CONFLICT DO NOTHING; the table is insert-only). The value is the one
 #: today's derivation gives (held entry -> real; a paper order -> paper; an execution plan -> real), else ``:fallback``
 #: (NULL = no tag yet: a draft has none). Run under the strategy row lock by ``paper_store.place`` at the first paper
@@ -192,8 +195,9 @@ async def kinds_of(conn: Any, strategy_ids: list[int]) -> dict[int, str]:
     if not ids:
         return {}
     out = dict.fromkeys(ids, position_kind.UNKNOWN)
+    tags = {int(t.strategy_id): t.tag for t in (await conn.execute(_TAGS, {"ids": ids})).all()}
     for r in (await conn.execute(_KINDS, {"ids": ids})).all():
-        tag = r.tag
+        tag = tags.get(int(r.id))
         if tag is None and r.has_order is True and r.held is False:
             tag = await claim_tag(conn, int(r.id))  # a basket sent by Execute: the first read stores its tag, once
         out[int(r.id)] = position_kind.kind_of(r.has_order, tag, r.held)
