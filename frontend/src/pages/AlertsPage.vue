@@ -39,6 +39,7 @@ const exitCode = 'exit'
 // usePaperExit gate + PaperConfirmDialog + the one addToPaper post) for that strategy, here on this page. Nothing exits before the
 // user confirms in it; a flat strategy gets the door's own note; closing it (confirm or cancel) leaves the alert answered.
 const exitFor = ref(null)
+const exitDone = ref('') // the done line of the last exit stored from this page (a real one says it was not sent to Zerodha); cleared when a new Exit opens
 
 // P7 (ADR-330 (2)(b), (33)): a side_closed row. "Add the legs again" stores add_legs then opens that strategy's builder (the builder
 // cannot be told a side: it shows the strategy and the server's notice). "Confirm the new shape" first shows the server's sentence
@@ -88,7 +89,7 @@ async function answer(a, code) {
     if (to) router.push(to)
     return
   }
-  if (code === exitCode && isActionableKind(a)) { exitFor.value = null; await nextTick(); exitFor.value = String(a.strategy_id) }
+  if (code === exitCode && isActionableKind(a)) { exitDone.value = ''; exitFor.value = null; await nextTick(); exitFor.value = String(a.strategy_id) }
 }
 
 async function loadTab() {
@@ -161,6 +162,7 @@ onMounted(loadTab)
     </ul>
     <p v-else-if="isActive && !activeAlerts.loaded" class="text-sm text-ink-muted" data-testid="alerts-loading">Loading...<span v-if="stillLoading" class="block" data-testid="alerts-still-loading">{{ STILL_LOADING_TEXT }}</span></p>
     <EmptyState v-else :message="line" icon="bell" data-testid="alerts-empty" />
-    <PaperStrategies v-if="exitFor !== null" :key="exitFor" :exit-only-for="exitFor" class="mt-3" data-testid="alerts-exit-door" @exit-closed="exitFor = null" />
+    <PaperStrategies v-if="exitFor !== null" :key="exitFor" :exit-only-for="exitFor" class="mt-3" data-testid="alerts-exit-door" @exit-closed="exitFor = null" @exit-done="exitDone = $event" />
+    <p v-if="exitDone" class="mt-3 text-sm font-semibold" role="status" data-testid="alerts-exit-done">{{ exitDone }}</p>
   </section>
 </template>

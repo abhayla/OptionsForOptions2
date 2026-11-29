@@ -297,7 +297,7 @@ export const PAPER_TITLE_BOTH = reviewConfirmTitle('paper')
 export function paperDialogTitle(orders, kind = 'paper') {
   const list = orders ?? []
   const exits = list.filter((o) => o?.kind === 'exit').length
-  if (exits === 0) return PAPER_TITLE_ADD
+  if (exits === 0) return kind === 'real' ? `Add to ${positionKindWord('real')}` : PAPER_TITLE_ADD // owner 28 Nov: a real add is only stored, its title says so
   return exits === list.length ? exitConfirmTitle(kind) : reviewConfirmTitle(kind)
 }
 /** Each row's kind beside B/S ('open' and 'add' both add to the position; D-23: a stop-out and an expiry settlement keep their own

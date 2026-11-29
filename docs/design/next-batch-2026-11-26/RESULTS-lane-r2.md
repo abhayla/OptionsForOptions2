@@ -1,4 +1,4 @@
-STATUS 01:10 | R2 items 1-6 done; browser walk S1-S8 PASS on the real backend (scratch merge of R2 2bcf089d3 + R1 09efab8df), two defects it found fixed (saved-stop spacing, banner); closing | proof level: cloud browser with replay prices, NOT live market, NOT a connected Zerodha session | blocker: none
+STATUS 08:10 Sun | R2 leftovers done: add-only title by kind, builder unknown-outcome for a real book, confirmKind pass-through, Alerts done line; wave 1b 6cb539f11 merged | next: two-press and partial-exit walk after R1 pushes its stop fixes (not started) | blocker: waiting for R1's push; my context is high
 
 # Lane R2 results: real positions get the same screens (frontend), 28 Nov 2026
 
@@ -103,3 +103,10 @@ Defect fixed after the walk: the real Stops panel and the real Exit dialog sat u
 | browser walk S1 to S8 | Sonnet helper | 10 |
 
 SAFE TO CLOSE after this push (open: the two items under Found, not assigned, and the live Zerodha figure check).
+
+## Leftovers (coordinator 29 Nov 07:06), all in my files
+- Add-only dialog title by kind: `paperDialogTitle(add-only, 'real')` = "Add to Real (stored, not sent)"; paper keeps "Add to Paper" (paperDrafts.js).
+- Builder, a lost reply on an exit of a REAL book: no lock, no "Exit placed on paper" (done line passes the kind), the second Confirm re-sends the SAME key (after the dialog's own 5 s hold). Test real-builder-unknown-r2-1128 (the paper book keeps its lock).
+- `confirmKind` passes the kind through unchanged (an unknown kind locks the dialog; no fallback to paper).
+- Alerts page: the done line of a confirmed exit now stays on the page (`alerts-exit-done`; a real one says "Not sent to Zerodha..."); tests alerts-exit-door-w2b (one new) and real-exit-door-r2-1128.
+- NOT done: the two-press / partial-exit walk (needs R1's stop-fix push); then walk it and name the backend commit.

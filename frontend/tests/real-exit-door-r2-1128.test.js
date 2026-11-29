@@ -124,3 +124,21 @@ describe('F6: a lost reply on a real exit', () => {
     w.unmount()
   })
 })
+
+describe('the Alerts door reports its done line', () => {
+  it('a confirmed real exit emits exit-done with "Not sent to Zerodha" and never "placed on paper"', async () => {
+    const r = createRouter({ history: createMemoryHistory(), routes: [{ path: '/:x(.*)*', component: { template: '<div/>' } }] })
+    r.push('/x')
+    await r.isReady()
+    const w = mount(PaperStrategies, { props: { exitOnlyFor: '48' }, global: { plugins: [r, createPinia()] } })
+    await flushPromises()
+    const d = w.findComponent(PaperConfirmDialog)
+    d.vm.$emit('confirm', d.props('orders').map((o) => ({ contract_id: o.contract_id, side: o.side, quantity: o.lots * o.lot_size, price: '0', kind: o.kind })))
+    await flushPromises()
+    const done = w.emitted('exit-done')
+    expect(done).toHaveLength(1)
+    expect(done[0][0]).toContain('Not sent to Zerodha')
+    expect(done[0][0]).not.toContain('placed on paper')
+    w.unmount()
+  })
+})

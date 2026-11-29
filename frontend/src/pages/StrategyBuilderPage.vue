@@ -889,6 +889,15 @@ async function confirmPending(orders, _held = null, notLiveTicked = false, dialo
     if (outcome === PAPER_STATE.REFUSED) { // 4xx: the server stored nothing (one transaction or none)
       paperError.value = refusalText(e?.parts, NEUTRAL_PARTS.what_happened) // F6: every part of the reply
     }
+    if (outcome === PAPER_STATE.UNKNOWN && sendsExit && dialogKind.value === 'real') {
+      // a real exit's answer is always definite (201 + record = stored, a refusal = nothing stored); a lost reply is never decided by legs (they never move):
+      // the lock ends, the order key stays, so Confirm again re-sends the SAME key and the server answers the first result
+      dropExitLock(id, { key, at: outAt })
+      exitRec.drop(EXIT_KEY)
+      paperState.value = outcome
+      paperBusy.value = false
+      return
+    }
     if (outcome === PAPER_STATE.UNKNOWN) {
       if (!sendsExit) saveAddLock(id, { at: Date.now(), out: false, before: addBeforeOf(book), adds: addsOf(orders, book), expected: lockBase.expected, key, sig: lockBase.sig, seen: book ? null : Date.now() }); holdAdd(id) // `at` is now when the client gave up; R5 N1 (a): this page now holds the add in memory
       exitRec.settle(EXIT_KEY, attempt, 'unknown')
@@ -1015,7 +1024,7 @@ function decideUnknownExit(newNet, readId, sentAt = NaN) { // Opus round 2 (R2-6
   } else { // stored (or the trade changed): the book decides
     restoreStaged(newNet)
     if (d.verdict === 'stored') {
-      exitRec.settle(EXIT_KEY, u.attempt, 'placed', exitEndText('done', u.names, { orders: null, sent: 0 }))
+      exitRec.settle(EXIT_KEY, u.attempt, 'placed', exitEndText('done', u.names, { orders: null, sent: 0, kind: dialogKind.value }))
       if (u.lock?.move) stopsReplyUnreadable.value = true // Group A R4: a move stored behind an unknown answer: its reply was never read, so what happened to the stop is not known (the stop-offer block says so)
     }
     else exitRec.put(EXIT_KEY, 'changed', exitEndText('changed', u.names))
