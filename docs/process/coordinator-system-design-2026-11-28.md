@@ -27,8 +27,10 @@ now, built after Monday's live test: the rest.
 ## 2. The coordinator's cycle (a fresh session can follow this once section 9 is applied to SKILL.md)
 
 Run it at every report from a lane or the test machine (SKILL.md: check every lane each time any lane reports). With no
-report for 30 minutes, wake it by one `send_later` of 30 minutes set at the end of the previous cycle (never a
-recurring timer; run-discipline E2).
+report for 30 minutes nothing wakes it: on 28 Nov every scheduled message failed at fire time with "access denied" and the
+coordinator's in-session job died at each worker restart (three gaps, one of three hours). Only a message or a pull-request
+event wakes a session, and a delivered message is read only when the receiving turn ends. So the cycle runs when a lane
+reports or the owner writes; the host must offer a working wake-up before the "every 30 minutes" sweep can be promised.
 
 1. **Start.** Read `CLAUDE.md`, `standing-direction.md`, `SKILL.md` (coordinator section) and the newest hand-over.
    Run `TZ=Asia/Kolkata date`. If `coordinator-state.json` is missing, build it from `state.example.json`, field by field from each

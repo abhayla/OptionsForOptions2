@@ -1,4 +1,4 @@
-STATUS 00:05 | CLOSED: push 1 acef70796 and push 2 3d795c092 on origin, both TOTAL PASS | next push none | blocker: none (send_message to @parent refused: device trust)
+STATUS 07:15 | CLOSED: nothing of the brief open; one correction after the coordinator's 07:06 message (wake-up facts in design and lessons row 9) | next push none | blocker: none (send_message to @parent refused: device trust)
 
 # Lane CC results: the coordinator's core
 
@@ -171,6 +171,12 @@ All from the first real run (23:40 IST view of origin); the coordinator has them
 |---|---|---|
 | 1 | acef70796 | `TOTAL PASS 835.9s (steps sum 2110.4s, jobs 4)`; the first attempt stopped at "TOOLS MISSING" (pinned ruff 0.15.12, requirements, `npm ci` were not installed: installed, then re-run) |
 | 2 | 3d795c092 | `TOTAL PASS 387.1s (steps sum 800.4s, jobs 4)` |
+
+## Correction, 29 Nov 07:15
+
+The coordinator reported: scheduled messages fail at fire time ("access denied") and its in-session job died at each worker
+restart, so no session can wake itself. The design had named `send_later` as the wake-up; section 2 now says nothing wakes
+a session except a message or a pull-request event, and lessons row 9 carries the fact.
 
 ## Not done
 
