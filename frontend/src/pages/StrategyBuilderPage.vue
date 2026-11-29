@@ -34,7 +34,7 @@ import { ADD_TO_PAPER_LABEL, PAPER_PLACED_NOT_REFRESHED_TEXT, PAPER_STATE, addTo
 import PaperConfirmDialog from '@/components/strategy/PaperConfirmDialog.vue'
 import ExitButton from '@/components/strategy/ExitButton.vue'
 import LoadFailed from '@/components/common/LoadFailed.vue'
-import { ADD_UNKNOWN_TEXT, PAPER_REREAD_FAILED_TEXT, UNKNOWN_EXIT_READ_AFTER_MS, closedBannerFor } from '@/lib/sharedStateText'
+import { ADD_UNKNOWN_TEXT, PAPER_REREAD_FAILED_TEXT, RETRY_LABEL, UNKNOWN_EXIT_READ_AFTER_MS, closedBannerFor } from '@/lib/sharedStateText'
 import {
   DISCARD_LABEL, PAPER_BOOK_UNMATCHED, PAPER_BOOK_UNREADABLE, PAPER_MODE_LABEL, PAPER_PENDING_UNREADABLE, PAPER_REREAD_DELAYS_MS, REVIEW_AND_ADD_LABEL, confirmRowsFor, paperOrdersFor, pendingText, readPaperBook,
   legsAfterExit, exitOnlyOrders, paperFillKey, paperLeftOf, paperChargesOf, stagedChangeIds, stagedExitIds,
@@ -45,7 +45,7 @@ import { paperLegsOf, paperPnlBlock, usePaperBookRead } from '@/lib/usePaperBook
 import { notLiveEntryLine, usePriceFreshness } from '@/lib/priceState'
 import { exitEndText, exitLegsNotLive, legsNoPrice, refusalText, usePaperExit } from '@/lib/usePaperExit'
 import { createExitRecords } from '@/lib/exitRecord'
-import { keySigOf, addBeforeOf, addLockFor, addsOf, adoptedAddLock, sameLock, adoptedExitLock, bookOfNet, decideLock, dropAddLock, dropExitLock, dropOrderKey, exitLockFor, exitUnitsOf, expectedKeyOf, onAddLocksChanged, onExitLocksChanged, orderKeyFor, saveAddLock, saveExitLock, sentNow } from '@/lib/unknownLocks'
+import { keySigOf, addBeforeOf, addLockFor, addsOf, adoptedAddLock, sameLock, adoptedExitLock, bookOfNet, decideLock, dropAddLock, dropExitLock, dropOrderKey, exitLockFor, exitUnitsOf, expectedKeyOf, canPersistLocks, lockPersisted, LOCK_STORAGE_REFUSED_TEXT, lockDecidedElsewhere, onAddLocksChanged, onExitLocksChanged, orderKeyFor, saveAddLock, saveExitLock, sentNow } from '@/lib/unknownLocks'
 import PaperStrategies from '@/components/strategy/PaperStrategies.vue'
 import PaperStops from '@/components/strategy/PaperStops.vue'
 import { STOP_OFFER_LABEL, legStopsGone, triggerListOf, triggersPath } from '@/lib/paperTriggers'
@@ -544,7 +544,11 @@ function adoptForeignLock() {
   if (!paper.value) return
   if (exitUnknown.value) {
     const u = exitUnknown.value
-    if (!exitLockFor(u.id)) { // Lane W2 (I-139): another tab DECIDED this lock (its POST answered, or its read decided it) and removed it: the store is the authority, so this tab's unknown state ends at once, not after the window.
+    if (!exitLockFor(u.id) && !lockDecidedElsewhere(u.id, u.lock)) { // Lane F1b item 1 (Opus review): a lock that merely VANISHED (site data cleared) is not a decision and the request key went with it: the lock this page holds stays, and a deciding read ends it (a moved book at once, an unchanged one only past the window)
+      void recheckUnknownExit()
+      return
+    }
+    if (!exitLockFor(u.id)) { // Lane W2 (I-139): another tab DECIDED this lock (its POST answered, or its read decided it, and it wrote its marker) and removed it: this tab's unknown state ends at once, not after the window.
       // What is on screen is old (the exit may have been stored): the dialog closes and the book is read again before anything is offered or sent.
       exitUnknown.value = null
       exitRec.clear(EXIT_KEY)
@@ -623,15 +627,21 @@ function decideAddLock(id, read) {
 // A lock that vanishes from the store while it is held was ended by another actor (another tab's read): the net on screen is then stale, so the book is read again before anything is offered or sent.
 const addUnknown = ref(null)
 let addRun = null
+const safeParse = (t) => { try { return JSON.parse(t) } catch { return [] } }
 function holdAdd(id) {
   const l = addLockFor(id)
   if (l && typeof l.before === 'string' && l.before.startsWith('#')) {
-    if (!addUnknown.value || String(addUnknown.value.id) !== String(id)) { addUnknown.value = { id }; void recheckUnknownAdd() }
+    if (!addUnknown.value || String(addUnknown.value.id) !== String(id)) { addUnknown.value = { id, lock: l }; void recheckUnknownAdd() }
   } else if (addUnknown.value && String(addUnknown.value.id) === String(id)) addUnknown.value = null
 }
 function addEndedElsewhere() { // true (and the book is read again) when a held add lock is gone from the store without this page's own decision
   const u = addUnknown.value
   if (!u || !paper.value || String(u.id) !== String(paper.value.id) || addLockFor(u.id)) return false
+  if (u.lock && !lockDecidedElsewhere(u.id, u.lock, 'add')) { // F1b round 2 (Opus): a lock that VANISHED with no decided marker (site data cleared, no storage event) is not a decision: it is written back with its key and keeps blocking until a read decides it
+    saveAddLock(u.id, u.lock)
+    if (u.lock.key && u.lock.sig) orderKeyFor(u.id, keySigOf(safeParse(u.lock.sig)), u.lock.key, 'add')
+    return false
+  }
   addUnknown.value = null
   paperStale.value = true
   void rereadAfterPlace(paper.value.id, () => {})
@@ -655,7 +665,7 @@ async function recheckUnknownAdd() { // the builder's own reads of its unknown a
     if (leaving || addRun !== run || addUnknown.value !== u) return
     if (read?.kind !== 'paper' || paperBusy.value) continue
     const v = addVerdict(id, read)
-    if (!v) { addEndedElsewhere(); return }
+    if (!v) { if (addEndedElsewhere()) return; continue } // the vanished lock was written back: the loop goes on
     if (v.d.verdict === 'keep') continue
     const edits = keepStaged
     enterDrafts(id, read) // decides (drops the lock and, when over, its key), clears the held add and rebases the legs on the book just read
@@ -856,6 +866,7 @@ async function confirmPending(orders, _held = null, notLiveTicked = false, dialo
     paperState.value = PAPER_STATE.UNKNOWN
     return
   }
+  if (!canPersistLocks()) { exitRec.clear(EXIT_KEY); paperBusy.value = false; paperError.value = LOCK_STORAGE_REFUSED_TEXT; paperState.value = PAPER_STATE.READY; return } // F1b F-E: a lock this browser cannot keep is lost by a reload and the next Confirm would send a second order: nothing is sent
   const check = { id, stops: stopsNow.filter((x) => x.kind === 'leg_stop' && x.state === 'armed'), net: paper.value.net.map((l) => l.contract_id) }
   const sendsExit = orders.some((o) => o?.kind === 'exit')
   // F1 second path (Opus review F1): the lock is written BEFORE the post, so a page left or reloaded while the post is still out is covered; a definite answer removes it
@@ -865,6 +876,12 @@ async function confirmPending(orders, _held = null, notLiveTicked = false, dialo
   const outAt = Date.now() // R5 N5: the identity of this page's own write: a definite answer drops that lock, never another tab's
   if (sendsExit) saveExitLock(id, { at: outAt, out: true, ...lockBase }) // `out`: at = when the post went out; the give-up time replaces it below
   else saveAddLock(id, { at: outAt, out: true, before: addBeforeOf(book), adds: addsOf(orders, book), expected: lockBase.expected, key, sig: lockBase.sig, seen: lockBase.seen }) // Group A R2 (e): an add is locked in the browser too, written BEFORE the post
+  if (!lockPersisted(sendsExit ? 'exit' : 'add', id, key)) { // F1b (Opus review): the real write is the check; a lock or key only this page's memory holds is lost by a reload
+    if (sendsExit) dropExitLock(id, { key, at: outAt }); else dropAddLock(id, { key, at: outAt })
+    dropOrderKey(id, sendsExit ? 'exit' : 'add')
+    exitRec.clear(EXIT_KEY); paperBusy.value = false; paperError.value = LOCK_STORAGE_REFUSED_TEXT; paperState.value = PAPER_STATE.READY
+    return
+  }
   try {
     reply = own || waiting ? await postPaperOrders(api, id, orders, [], null, null, null, false, key) : await postPaperOrders(api, id, orders, actedSuggestionIds.value, preparedBasketLegs.value, null, preparedApproachId.value, notLiveTicked === true, key)
   } catch (e) {
@@ -1016,7 +1033,14 @@ function decideUnknownExit(newNet, readId, sentAt = NaN) { // Opus round 2 (R2-6
   legsBeforeExit = null
   return true
 }
-async function recheckUnknownExit() { // the automatic re-read; a failed or too-early one leaves the lock (the Orderbook link and a reload read again)
+let recheckingExit = null // F1b (Opus review, finding 4): ONE re-read loop per unknown record; a storage event never starts a second one
+async function recheckUnknownExit() {
+  const u = exitUnknown.value
+  if (!u || recheckingExit === u) return
+  recheckingExit = u
+  try { await recheckUnknownExitLoop() } finally { if (recheckingExit === u) recheckingExit = null }
+}
+async function recheckUnknownExitLoop() { // the automatic re-read; a failed or too-early one leaves the lock (the Orderbook link and a reload read again)
   const u = exitUnknown.value
   if (!u || !paper.value) return
   const { id } = paper.value
@@ -1125,6 +1149,12 @@ async function readUrlStrategy() {
     openError.value = e?.parts ?? NEUTRAL_PARTS // not found, unreadable, request failed: the screen stays as it is
     openNotFound.value = e?.error_code === STRATEGY_NOT_FOUND_CODE ? openError.value : null
   }
+}
+// F1b I-86: Retry after a failed open reads the strategy of the URL again, through the same door a fresh load uses
+function retryOpen() {
+  openError.value = null
+  openNotFound.value = null
+  void openFromUrl()
 }
 // F-4: the page stays mounted when only the query changes (App.vue's router-view is unkeyed), so a new ?strategy= / ?draft= is
 // opened here through the same paths a fresh load uses. The ?strategy= the page itself writes after Save names the open strategy
@@ -1700,6 +1730,8 @@ const leaveGuard = useLeaveBuilder({
 
         <LoadFailed v-if="rereadFailed" :text="PAPER_REREAD_FAILED_TEXT" prefix="paper-reread" @retry="retryReread" />
         <ErrorMessage v-if="openError" :parts="openError" compact prefix="open-error" data-testid="open-error" />
+        <!-- F1b I-86 (cloud walker): a strategy that could not be read has a Retry like the other pages; a not-found strategy has its own door below and no Retry -->
+        <button v-if="openError && openError !== openNotFound" type="button" class="mt-2 mr-2 inline-block rounded border border-line bg-surface px-2 py-1 text-sm font-medium text-ink" data-testid="open-error-retry" @click="retryOpen">{{ RETRY_LABEL }}</button>
         <RouterLink v-if="openError && openError === openNotFound" to="/strategies/my-strategies" class="mt-2 inline-block rounded border border-line px-2 py-1 text-sm" data-testid="open-error-my-strategies">Open My Strategies</RouterLink>
         <!-- Region B (UI-104..UI-108) -->
         <!-- GC-TP step 3b1 (Sensibull Drafts Mode 274-279): a paper strategy's legs are its net position, in a dashed frame -->

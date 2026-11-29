@@ -23,21 +23,34 @@ import { UNKNOWN_EXIT_READ_AFTER_MS } from '@/lib/sharedStateText'
 const LOCK_KEY = 'ofo.exitUnknown'
 const ADD_KEY = 'ofo.addUnknown'
 const KEYS_KEY = 'ofo.orderKeys'
-const memory = { [LOCK_KEY]: {}, [ADD_KEY]: {}, [KEYS_KEY]: {} }
+const DONE_KEY = 'ofo.lockDecided' // F1b item 1: the marker a page writes BEFORE it removes a lock it DECIDED; a wipe of storage leaves none (a missing lock alone is never a decision)
+const memory = { [LOCK_KEY]: {}, [ADD_KEY]: {}, [KEYS_KEY]: {}, [DONE_KEY]: {} }
 const UNREADABLE = Symbol('unreadable') // content is there but is not an object of entries: a lock for every strategy, decided by nobody
+const held = { [LOCK_KEY]: new Map(), [ADD_KEY]: new Map() } // F1b (Opus review): the raw lock records THIS page wrote or read, by strategy; a lock that vanishes from the store with no decided marker (a wipe) is written back (restoreVanished), never forgotten
+const nonceOf = () => { const c = globalThis.crypto; try { if (typeof c?.randomUUID === 'function') return c.randomUUID() } catch { /* none */ } return `${Date.now().toString(36)}${Math.random().toString(36).slice(2)}` }
+const garbageReleased = { [LOCK_KEY]: new Set(), [ADD_KEY]: new Set(), [KEYS_KEY]: new Set() } // F1b F-G: strategies whose lock in an UNREADABLE store was decided by a good read: freed on this page instance only, the content is never written over
 const garbageSeen = { [LOCK_KEY]: null, [ADD_KEY]: null, [KEYS_KEY]: null } // R5 N3: when this page first saw a store that cannot be read (it counts the window from there; never written over the content)
-const dirty = { [LOCK_KEY]: false, [ADD_KEY]: false, [KEYS_KEY]: false } // true once a write was refused: then what this page wrote is merged over what storage holds (never instead of it)
+const dirty = { [LOCK_KEY]: false, [ADD_KEY]: false, [KEYS_KEY]: false, [DONE_KEY]: false } // true once a write was refused: then what this page wrote is merged over what storage holds (never instead of it)
 
 const monoNow = () => { try { const n = globalThis.performance?.now?.(); return Number.isFinite(n) ? n : null } catch { return null } }
 const sentMono = new Map() // wall send time -> monotonic time of that send (sentNow); the newest 64
 /** FJ2 F-C (Opus review): the time a read is SENT, in wall ms as before, with the monotonic time of the send remembered for decideLock. Every read that decides a lock takes its `sentAt` here. */
 export function sentNow() {
-  const w = Date.now()
+  let w = Date.now()
   const m = monoNow()
+  while (sentMono.has(w)) w += 0.001 // F1b R2-2 (Opus round 2): one token per read; two reads in one millisecond (a clock stepped back) never share a monotonic send time
   if (m !== null) { sentMono.set(w, m); if (sentMono.size > 64) sentMono.delete(sentMono.keys().next().value) }
   return w
 }
 const stamps = new Map() // `${store}|${id}|${at}` -> monotonic stamp of this page instance (never stored: it means nothing in another page)
+/** F1b: the monotonic age (ms) of the lock whose give-up time is `at`, for a lock this page wrote or first saw (any store); null when this page never saw it. For the dialog's own sentence (never the lock decision). */
+export function monoAgeOfAt(at) {
+  const m = monoNow()
+  if (m === null || !Number.isFinite(at)) return null
+  let best = null
+  for (const [k, v] of stamps) { if (k.endsWith(`|${at}`) && Number.isFinite(v)) best = best === null || v < best ? v : best }
+  return best === null ? null : m - best
+}
 const stampKey = (name, id, at) => `${name}|${id}|${at ?? ''}`
 /** The monotonic stamp of a lock for THIS page instance: taken when the lock is written here or FIRST SEEN here, and always as "age 0 now". The wall age is never trusted, not even once
  *  (Lane W2 D-W2-1, Opus review R2-3: a clock moved forward before a reload released a lock after 46 real seconds). A reloaded page therefore counts the window from its own first sight, by the
@@ -53,6 +66,21 @@ function monoAgeAtSend(stamp, sentAt) {
   return m - stamp - (behind > 0 ? behind : 0)
 }
 
+/** F1b F-E (Opus review): the sentence a page shows when this browser will not keep the lock and request key of an order (private mode, blocked site data, a full quota). NEW WORDING, pending owner read. */
+export const LOCK_STORAGE_REFUSED_TEXT = 'This browser is not letting the page keep its safety record, so nothing was sent. Allow site data for this page, then try again.'
+/** F1b F-E: true when a lock and its key can be written AND read back here. Asked BEFORE any post that needs a lock: a page that cannot keep the lock would lose it (and the request key) on a reload,
+ *  and its Confirm would send a second order. Writes a probe, reads it back, removes it; never throws. */
+export function canPersistLocks() {
+  try {
+    const ls = globalThis.localStorage
+    if (!ls) return false
+    const k = 'ofo.lockProbe'
+    ls.setItem(k, '1')
+    const ok = ls.getItem(k) === '1'
+    ls.removeItem(k)
+    return ok
+  } catch { return false }
+}
 /** What storage holds: an object of entries, UNREADABLE (content that is not one), or undefined (storage itself cannot be read: only the in-page copy exists). */
 function readStored(name) {
   try {
@@ -71,7 +99,19 @@ function readAll(name) {
   const s = readStored(name)
   if (s === undefined) return memory[name]
   if (s === UNREADABLE) return UNREADABLE
-  return dirty[name] ? { ...s, ...memory[name] } : s
+  return dirty[name] ? mergeNewer(s, memory[name]) : s
+}
+/** F1b F-F (Opus review): after a refused write what this page holds is merged with what storage holds PER STRATEGY, the NEWER lock (later `at`) winning, so a lock another tab wrote later is never
+ *  replaced by this page's older copy (and never wiped when this page writes the merged copy back). A tie keeps this page's copy. */
+function mergeNewer(stored, mine) {
+  const out = { ...stored }
+  for (const id of Object.keys(mine ?? {})) {
+    const a = stored[id]
+    const b = mine[id]
+    const at = (x) => (x && typeof x.at === 'number' && Number.isFinite(x.at) ? x.at : -Infinity)
+    out[id] = a === undefined || at(b) >= at(a) ? b : a
+  }
+  return out
 }
 const entriesOf = (name) => { const a = readAll(name); return a === UNREADABLE ? {} : { ...a } } // a writer starts from what can be read
 function writeAll(name, o) {
@@ -206,7 +246,7 @@ export function sameLock(a, b) {
 export const addBeforeOf = (book) => (book ? `#${book.key}` : '#?')
 // ---- the ONE writer (an exit store and an add store of the same shape) ----
 const asLock = (raw, kind) => {
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return { kind, malformed: true, at: null, before: null, expected: null, names: [], units: null, key: null, sig: null, waiting: null, out: false, seen: null, move: false, adds: null }
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return { kind, malformed: true, at: null, before: null, expected: null, names: [], units: null, key: null, sig: null, waiting: null, out: false, seen: null, move: false, adds: null, nonce: null }
   const units = Array.isArray(raw.units) && raw.units.length && raw.units.every((u) => u && isInt(u.id) && isInt(u.units) && u.units !== 0) ? raw.units.map((u) => ({ id: u.id, units: u.units })) : null
   const before = typeof raw.before === 'string' ? raw.before : null
   return {
@@ -214,10 +254,40 @@ const asLock = (raw, kind) => {
     expected: typeof raw.expected === 'string' ? raw.expected : null, names: Array.isArray(raw.names) ? raw.names.filter((n) => typeof n === 'string') : [],
     units, key: typeof raw.key === 'string' ? raw.key : null, sig: typeof raw.sig === 'string' ? raw.sig : null,
     waiting: raw.waiting && typeof raw.waiting === 'object' ? raw.waiting : null, out: raw.out === true,
-    seen: typeof raw.seen === 'number' && Number.isFinite(raw.seen) ? raw.seen : null, move: raw.move === true, adds: validAdds(raw.adds), // `move`: the exit's orders also opened a leg (a move): its reply may have named cancelled stops (Group A R4)
+    seen: typeof raw.seen === 'number' && Number.isFinite(raw.seen) ? raw.seen : null, move: raw.move === true, nonce: typeof raw.nonce === 'string' ? raw.nonce : null, adds: validAdds(raw.adds), // `move`: the exit's orders also opened a leg (a move): its reply may have named cancelled stops (Group A R4)
   }
 }
 const garbageMono = { [LOCK_KEY]: null, [ADD_KEY]: null, [KEYS_KEY]: null }
+/** F1b (Opus review, finding 1): a lock THIS page held that is gone from the store WITHOUT a decided marker was wiped (site data cleared), not decided: it is written back, with its request key,
+ *  and keeps blocking until a read decides it. With a marker another tab decided exactly that lock: the hold ends. Never touches content that cannot be read. */
+function restoreVanished(name) {
+  const kind = name === ADD_KEY ? 'add' : 'exit'
+  const all = readAll(name)
+  if (all === UNREADABLE) return
+  for (const [id, raw] of [...held[name].entries()]) {
+    if (String(id) in all) continue
+    const lock = asLock(raw, kind)
+    if (lockDecidedElsewhere(id, lock, kind)) { held[name].delete(id); continue }
+    const next = entriesOf(name)
+    next[id] = raw
+    writeAll(name, next)
+    if (typeof raw.key === 'string' && raw.key && typeof raw.sig === 'string') {
+      const keys = entriesOf(KEYS_KEY)
+      const slot = kind === 'add' ? `${id}#add` : String(id) // the key slot compares keySigOf text (an entry row's price left out)
+      if (!keys[slot]) { keys[slot] = { sig: ((t) => { try { return keySigOf(JSON.parse(t)) } catch { return t } })(raw.sig), key: raw.key }; writeAll(KEYS_KEY, keys) }
+    }
+  }
+}
+/** F1b (Opus review, finding 2): the REAL write is the check. True when storage now holds the lock of `id` with this request key and, with a key, the key store holds it too. Asked after the writes and
+ *  before the post: a lock or key that only this page's memory holds is lost by a reload, and the next Confirm would send a second order. */
+export function lockPersisted(kind, id, key) {
+  const lk = readStored(kind === 'add' ? ADD_KEY : LOCK_KEY)
+  const e = lk && lk !== UNREADABLE ? lk[String(id)] : undefined
+  if (!e || (typeof key === 'string' && key && e.key !== key)) return false
+  if (typeof key !== 'string' || !key) return true
+  const ks = readStored(KEYS_KEY)
+  return !!ks && ks !== UNREADABLE && ks[kind === 'add' ? `${id}#add` : String(id)]?.key === key
+}
 function makeLocks(name, kind) {
   const atKey = (id, at) => stampKey(name, id, at)
   const seenKey = (id, seen) => stampKey(name, `${id}#seen`, seen)
@@ -238,13 +308,16 @@ function makeLocks(name, kind) {
   }
   const forId = (id) => {
     const all = readAll(name)
+    if (all === UNREADABLE && garbageReleased[name].has(String(id))) return null // F1b F-G: this strategy's lock was decided here; the store itself stays as it is, the others stay locked
     if (all === UNREADABLE) { // content that cannot be read is a lock for every strategy; R5 N3: its first sight is kept in memory, so a good read sent past the window can decide it
       const now = Date.now()
       if (garbageSeen[name] === null) { garbageSeen[name] = now; garbageMono[name] = monoNow() } else if (garbageSeen[name] > now) garbageSeen[name] = now // a clock moved back: counted from now, the monotonic stamp stays
       return { ...asLock(null, kind), seen: garbageSeen[name], seenMono: garbageMono[name] }
     }
     garbageSeen[name] = null
+    garbageReleased[name].clear() // the store reads again
     if (!Object.prototype.hasOwnProperty.call(all, String(id))) return null
+    held[name]?.set(String(id), all[String(id)])
     const l = withStamps(id, asLock(all[String(id)], kind))
     const now = Date.now()
     if (l.seen !== null && l.seen > now) { // a first-sight time in the future (a clock moved back) counts from now too, written back once (the monotonic stamp is carried: a real 130 s still decides)
@@ -264,8 +337,9 @@ function makeLocks(name, kind) {
   }
   const writeLock = (id, rec) => {
     const all = entriesOf(name)
-    all[String(id)] = { at: rec.at ?? null, before: rec.before ?? null, expected: rec.expected ?? null, names: rec.names ?? [], units: rec.units ?? null, key: rec.key ?? null, sig: rec.sig ?? null, waiting: rec.waiting ?? null, out: rec.out === true, seen: rec.seen ?? null, move: rec.move === true, adds: rec.adds ?? null }
+    all[String(id)] = { at: rec.at ?? null, before: rec.before ?? null, expected: rec.expected ?? null, names: rec.names ?? [], units: rec.units ?? null, key: rec.key ?? null, sig: rec.sig ?? null, waiting: rec.waiting ?? null, out: rec.out === true, seen: rec.seen ?? null, move: rec.move === true, adds: rec.adds ?? null, nonce: rec.nonce ?? nonceOf() }
     writeAll(name, all)
+    held[name]?.set(String(id), all[String(id)])
     if (Number.isFinite(rec.at) && !stamps.has(atKey(id, rec.at))) stamps.set(atKey(id, rec.at), stampFor()) // a lock written here: the wall age counts once, then only the monotonic time
     if (Number.isFinite(rec.seen) && !stamps.has(seenKey(id, rec.seen))) stamps.set(seenKey(id, rec.seen), stampFor())
   }
@@ -293,12 +367,14 @@ function makeLocks(name, kind) {
     /** Drops the lock of `id`; with `only` (the lock a reader decided) it drops that lock alone: a newer lock of another tab (other key or `at`) stays. Returns false when a different lock stayed. */
     drop(id, only = null) {
       const all = readAll(name)
+      if (all !== UNREADABLE && (!only || !(String(id) in all) || sameLock(asLock(all[String(id)], kind), only))) held[name]?.delete(String(id)) // this page's own decision ends its hold
       if (all === UNREADABLE) { // R5 N3: content that cannot be read is reset only for the lock a reader DECIDED (a good read sent past the window after its first sight)
-        if (only && only.malformed === true && Number.isFinite(only.seen) && sameLock(asLock(null, kind), only)) { writeAll(name, {}); garbageSeen[name] = null }
+        if (only && only.malformed === true && Number.isFinite(only.seen) && sameLock(asLock(null, kind), only)) garbageReleased[name].add(String(id)) // F1b F-G (Opus review): ONE strategy's decided read frees that strategy on this page; it never writes `{}` over content nobody can read (that freed every other strategy's lock)
         return true
       }
       if (!(String(id) in all)) return true
       if (only && !sameLock(asLock(all[String(id)], kind), only)) return false
+      if (only) markDecided(kind, id, only) // the marker first: another tab that sees the lock vanish releases only when it finds this
       const next = { ...all }
       delete next[String(id)]
       writeAll(name, next)
@@ -307,13 +383,30 @@ function makeLocks(name, kind) {
     ids() { const all = readAll(name); return all === UNREADABLE ? [] : Object.keys(all) },
     changed(fn) {
       if (typeof globalThis.addEventListener !== 'function') return () => {}
-      const h = (e) => { if (e?.key === null || e?.key === name || (name === LOCK_KEY && e?.key === KEYS_KEY)) { try { fn() } catch { /* a listener never breaks the page */ } } }
+      const h = (e) => { if (e?.key === null || e?.key === name || (name === LOCK_KEY && e?.key === KEYS_KEY)) { try { restoreVanished(name) } catch { /* never breaks the page */ } try { fn() } catch { /* a listener never breaks the page */ } } }
       globalThis.addEventListener('storage', h)
       return () => globalThis.removeEventListener('storage', h)
     },
     /** True when the stored content as a whole cannot be read (then every strategy is locked). */
     unreadable() { return readAll(name) === UNREADABLE },
   }
+}
+/** F1b: remember that the lock `lock` of `id` was DECIDED here (one marker per strategy and kind, the newest). */
+function markDecided(kind, id, lock) {
+  if (lock.key === null && !Number.isFinite(lock.at)) return // nothing names the lock: no marker, the other tab keeps waiting for its own read
+  const all = entriesOf(DONE_KEY)
+  all[`${kind}|${id}`] = { key: lock.key ?? null, at: Number.isFinite(lock.at) ? lock.at : null, nonce: lock.nonce ?? null }
+  writeAll(DONE_KEY, all)
+}
+/** F1b item 1 (Opus review): true only when ANOTHER page decided exactly this lock and said so (a marker). A lock that merely vanished (site data cleared) is not decided: the caller keeps it
+ *  and lets a read decide. A marker matches by request key, or by `at` when the lock has no key. */
+export function lockDecidedElsewhere(id, lock, kind = 'exit') {
+  const m = readAll(DONE_KEY)?.[`${kind}|${id}`]
+  if (!m || !lock) return false
+  if (typeof m.nonce === 'string' && typeof lock.nonce === 'string') return m.nonce === lock.nonce // each lock write has its own nonce: a clamped `at` or a reused key never matches another lock
+  if (Number.isFinite(m.at) && Number.isFinite(lock.at) && m.at !== lock.at) return false // a resend keeps the held key but is a new lock (a new give-up time): an old marker never matches it
+  if (m.key !== null && lock.key !== null && lock.key !== undefined) return m.key === lock.key
+  return m.key === null && Number.isFinite(m.at) && m.at === lock.at
 }
 const exitLocks = makeLocks(LOCK_KEY, 'exit')
 const addLocks = makeLocks(ADD_KEY, 'add')
@@ -347,7 +440,7 @@ export function orderKeyFor(id, ordersText, dialogKey, action = 'exit') {
   const slot = keySlot(id, action)
   const all = entriesOf(KEYS_KEY)
   const cur = all[slot]
-  if (cur && cur.sig === ordersText && typeof cur.key === 'string' && cur.key) return cur.key
+  if (cur && (action === 'add' ? sameSig(cur.sig, ordersText) : cur.sig === ordersText) && typeof cur.key === 'string' && cur.key) return cur.key
   if (typeof dialogKey !== 'string' || !dialogKey) return null // no key was made (no crypto): none is sent; the lock still holds
   all[slot] = { sig: ordersText, key: dialogKey }
   writeAll(KEYS_KEY, all)
@@ -355,6 +448,11 @@ export function orderKeyFor(id, ordersText, dialogKey, action = 'exit') {
 }
 /** FJ2 F-B (Opus review): the text a request key is held for. An entry row's price is left out (it moves with every price tick, so a resend of the same add would get a new key the
  *  server cannot de-duplicate); a resend whose body differs under the held key meets the server's 581, which the page treats as unknown (lock and key stay). Exit rows are unchanged. */
+/** F1b R2-7: a key saved by the build before FJ2 F-B holds the orders text WITH the entry price; two texts are the same orders when they agree once an entry row's price is left out. */
+const sameSig = (a, b) => {
+  if (a === b) return true
+  try { const n = (t) => keySigOf(JSON.parse(t)); return n(a) === n(b) } catch { return false }
+}
 export const keySigOf = (orders) => JSON.stringify((Array.isArray(orders) ? orders : []).map((o) => (o && typeof o === 'object' && o.kind !== 'exit' ? { ...o, price: '' } : o)))
 export function dropOrderKey(id, action = 'exit') {
   const slot = keySlot(id, action)
@@ -373,9 +471,11 @@ export const newRequestKey = () => {
 }
 /** Tests: forget every lock and key (memory and storage). */
 export function resetExitLocks() {
-  for (const k of Object.keys(dirty)) { dirty[k] = false; garbageSeen[k] = null }
+  for (const k of Object.keys(dirty)) { dirty[k] = false; garbageSeen[k] = null; garbageReleased[k]?.clear() }
   stamps.clear()
+  held[LOCK_KEY].clear(); held[ADD_KEY].clear()
   writeAll(LOCK_KEY, {})
   writeAll(ADD_KEY, {})
   writeAll(KEYS_KEY, {})
+  writeAll(DONE_KEY, {})
 }

@@ -122,7 +122,7 @@ describe('R3: Execute page (the real basket page; mocked answers only; it calls 
     expect(typeof k1).toBe('string')
     await press(w, 'prepare-exit')
     expect(execPosts(), 'F2 I-182: a press right after an unknown answer sends nothing (the Execute lock)').toHaveLength(1)
-    globalThis.localStorage.removeItem('ofo.addUnknown'); window.dispatchEvent(new StorageEvent('storage', { key: 'ofo.addUnknown' })) // the lock ended (a good read past the window, tested in execute-lock-f2-1128); the request key stays
+    for (const id of L.addLockIds()) L.dropAddLock(id, L.addLockFor(id)); window.dispatchEvent(new StorageEvent('storage', { key: 'ofo.addUnknown' })) // the lock ended (a good read past the window, tested in execute-lock-f2-1128); the request key stays
     live.last.onPush(LIVE_PUSH); await flushPromises()
     await press(w, 'prepare-exit')
     expect(execPosts()).toHaveLength(2)
@@ -145,7 +145,7 @@ describe('R3: Execute page (the real basket page; mocked answers only; it calls 
     live.last.onPush(LIVE_PUSH); await flushPromises()
     await press(w, 'prepare-entry')
     expect(execPosts(), 'F2 I-182: the other button is locked too: the page has one lock').toHaveLength(1)
-    globalThis.localStorage.removeItem('ofo.addUnknown'); window.dispatchEvent(new StorageEvent('storage', { key: 'ofo.addUnknown' })) // the lock ended; the key of the other action is its own
+    for (const id of L.addLockIds()) L.dropAddLock(id, L.addLockFor(id)); window.dispatchEvent(new StorageEvent('storage', { key: 'ofo.addUnknown' })) // the lock ended; the key of the other action is its own
     live.last.onPush(LIVE_PUSH); await flushPromises()
     await press(w, 'prepare-entry')
     expect(execPosts()).toHaveLength(2)
