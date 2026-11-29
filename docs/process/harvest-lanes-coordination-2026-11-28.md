@@ -68,3 +68,19 @@ measured that day unless marked E (estimate). Proposed home: the kit's lanes or 
     and close lanes, assign, hold, merge into the build, update the plan, add lessons and checks. Stop for the owner on:
     what the product does, a clash between two of his rules, real orders, merging into the main branch, anything outside
     the repository.
+
+Proposals added 29 Nov 2026 (owner orders of that day), for the kit's lanes guidance:
+
+23. **The coordinator archives finished lanes itself,** in the same sweep that verifies them, and tells the owner which
+    it archived. Ready only when the final commit is on the remote (checked with `git ls-remote`, not the lane's
+    message), the session shows no unpushed work, the lane said it is safe to close, its not-done list is recorded and
+    no question to it is open. Never archive a lane holding unfinished work, a lane another lane waits on, a session
+    that is not a child lane, or a lane bound to the owner's device. Archiving is not deleting: branches stay and the
+    session can be restored. Case: 29 Nov, 17 finished lanes sat idle for hours because the coordinator listed them
+    "safe to archive" and the owner archived them by hand.
+24. **The coordinator measures its own context size hourly and hands over above a threshold.** Its context is re-read in
+    full at every wake, so size is a cost on every run. Once an hour read the coordinator's own used tokens; above
+    300,000, have a helper write a start file of at most 250 lines, start a fresh coordinator from it at a quiet point
+    and stop the old loop. Meanwhile query open lanes only, keep tool results short, reply in one line when nothing
+    changed, sweep every 30 minutes. Case: 29 Nov, the coordinator reached about 540,000 tokens and had read about 2.5
+    billion cached tokens; the loop measured every lane and never itself.

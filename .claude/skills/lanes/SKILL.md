@@ -72,8 +72,8 @@ A brief names this section on its first line and does not repeat it. Read it bef
   mechanical work (its context is the one thing every lane depends on).
 - A lane does one goal on its own branch and reports in the fixed line (the coordinator reads one line, not a
   transcript).
-- The owner answers business questions, types approvals, and archives finished lanes (only he can for a device-bound
-  lane). Technical and architectural calls are the coordinator's, never the owner's.
+- The coordinator archives finished lanes (see "Closing a lane", step 5); the owner may too, and only he can for a
+  device-bound lane. The owner answers business questions and types approvals. Technical and architectural calls are the coordinator's, never the owner's.
 
 ## Starting a lane (the brief)
 Every brief is self-contained: the lane does not see the coordinator's conversation. Copy `brief-template.md` and fill
@@ -93,8 +93,8 @@ standing rules (more than 15 such lines). A passing example: `examples/brief-lan
 ## Context
 - Give a finished lane a next task in the same session only when it is a related follow-up in the same code.
 - Send an unrelated task to a FRESH lane with a self-contained brief; never stack unrelated work on an old context.
-- A finished lane reports `SAFE TO CLOSE (head <sha>, what is left)` and the owner archives it (archiving deletes the
-  machine, so the push must be confirmed first).
+- A finished lane reports `SAFE TO CLOSE (head <sha>, what is left)` and the coordinator archives it (archiving deletes
+  the machine, so the push must be confirmed first).
 - Queue each lane's next related task before it finishes, so no lane sits idle.
 - Give every item an owner lane; an item without one is never started.
 - Cloud first: class each test-plan check CLOUD or PC ONLY and walk the plan in the cloud before the PC round; see `.claude/rules/project/cloud-first-testing.md`.
@@ -166,7 +166,22 @@ Each point has its measured case in
 21. **Wind-down mode.** When the lane count outgrows what can be tracked, the owner may order: no new lanes, no new tasks; lanes finish what they hold and close; new findings are recorded as found, not assigned; the board lists every task per lane and is republished on each status change; the build lane's replacement is the only successor, and it takes no new work. Real case: 28 Nov, 16 lanes, 113 open tasks.
 22. **The coordinator's autonomy boundary (owner, 28 Nov): run the work, do not decide for him.** Without asking: start, replace and close lanes, assign, hold, merge into the build, update the plan, add lessons and checks. Stops for him on: what the product does, a clash between two of his rules, real orders, merging into main, anything outside the repo.
 23. **The coordinator archives finished lanes itself** (owner, 29 Nov): see "Closing a lane", step 5.
+24. **The coordinator measures its own size and hands over above 300,000 tokens** (owner, 29 Nov): see "The coordinator's own size".
 Detail and cases for 14 to 22: `coordination-lessons-2026-11-28.md`.
+
+## The coordinator's own size
+Owner, 29 Nov 2026: "Sessions size is the main waste ... You are the manager here, you should have taken care of all
+these things." The coordinator's context is re-read in full at every wake, so its size is a cost on every run.
+- Measure yourself, not only the lanes: once an hour call `get_session` with no id and read `context_usage.used_tokens`.
+- Above 300,000 tokens, unasked: one Sonnet helper writes a compact start file (role rules, the owner's standing orders
+  in his words, current state with times, open lanes with session ids and how each reports, what is not done, how to
+  run, known traps; at most 250 lines). Start a fresh coordinator from it at the next quiet point (never mid-wave,
+  mid-freeze or with an owner question open), tell the owner its name, stop the old session's loop.
+- Meanwhile: `get_session` on open lanes only, never the full session list; never paste a long tool result; a helper
+  reads a log and returns under 15 lines; a run with no change replies in one line; sweep every 30 minutes unless a
+  wave is in progress. Finished lanes are archived the same sweep and never woken.
+- Real case, 29 Nov: the coordinator reached about 540,000 tokens and had read about 2.5 billion cached tokens; the loop
+  measured every lane each run and never itself; the owner had to raise it.
 
 ## Before every pre-push check
 1. Once per container: `git fetch --unshallow origin; git fetch origin main` (a cloud clone is shallow; two stages fail late without it).
@@ -187,7 +202,7 @@ On a failure read only the failing stage's log.
 - Bring the owner one paste block per lane, early, never after a failed gate (he can answer once, not after a lost
   35 minutes).
 - After a worker restart, tell the owner to set Auto mode again.
-- Do not try to archive or read the transcript of a device-bound lane: ask for SAFE TO CLOSE and the owner archives.
+- Do not try to archive or read the transcript of a device-bound lane: ask for SAFE TO CLOSE and the owner archives (step 5 of "Closing a lane" never lets the coordinator archive it).
 
 ## Questions to the owner
 - Ask only business or functional questions, one at a time, alone in the message (mixed messages get half answers).
@@ -224,7 +239,8 @@ On a failure read only the failing stage's log.
    purpose; the lane wrote SAFE TO CLOSE or said plainly what it cannot do; its not-done list is recorded (board or
    after-run list); no question to it is outstanding.
    Never archive: a lane holding its own unfinished work; the build lane before the freeze and pull order are done; a
-   lane another lane waits on; a session that is not a child lane (the PC session); anything with unpushed work.
+   lane another lane waits on; a session that is not a child lane (the PC session); a lane bound to the owner's device or waiting on his approval
+   prompt, until he has answered; anything with unpushed work.
    Archiving is not deleting: branches stay on origin and `unarchive_session` brings a lane back. A lane archived by
    mistake is unarchived and the mistake logged. After archiving, update the lane table and the board the same sweep.
    Real case: 29 Nov, 17 finished lanes sat idle for hours and the owner archived them by hand because the
