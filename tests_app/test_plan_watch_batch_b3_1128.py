@@ -353,3 +353,48 @@ def test_a_list_that_repeats_an_id_is_answered_once_per_id():
     pre = pf.Prefetch("owner", {"orders": {1: [row]}})
     got = pf.serve_statement(pre, text(pf.ORIGINAL["orders"]), {"ids": [1, 1], "user_ref": "owner"})
     assert got is not None and got.all() == [row]
+
+
+def slow_link(engine, seconds: float):
+    """Test-only: every statement the engine runs waits ``seconds`` first (the owner's measured round trip is about
+    0.134 s), so the cloud database behaves like his connection. Blocks the loop, which is fine for one request at a
+    time. Returns the function that removes it."""
+    import time  # noqa: PLC0415
+
+    from sqlalchemy import event  # noqa: PLC0415
+
+    def wait(*_a):
+        time.sleep(seconds)
+
+    event.listen(engine.sync_engine, "before_cursor_execute", wait)
+    return lambda: event.remove(engine.sync_engine, "before_cursor_execute", wait)
+
+
+async def test_the_batch_on_a_slow_link_runs_the_same_queries(app_db_url, monkeypatch):  # noqa: F811
+    """Lane B3's cloud speed rig (coordinator, 29 Nov): the same nine rows through an engine that waits per query. The
+    count is what a test may assert (no wall-clock asserts); the elapsed seconds of a run are printed for RESULTS
+    (``pytest -s``): with 0.134 s a query, 10 queries are about 1.3 s of waiting, 219 would have been about 29 s."""
+    from ofo_app import db as app_db  # noqa: PLC0415
+    ids = await seed_rows(app_db_url, monkeypatch)
+    from ofo_app.main import create_app  # noqa: PLC0415
+    from test_adjustment_check import _reset_engine  # noqa: PLC0415
+    _reset_engine()
+    app = create_app()
+    queries = [0]
+    from sqlalchemy import event  # noqa: PLC0415
+    event.listen(app_db.get_engine().sync_engine, "before_cursor_execute",
+                 lambda *_a: queries.__setitem__(0, queries[0] + 1))
+    query = ",".join(str(i) for i in ids)
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://t") as ac:
+        await ac.get(f"/api/plan-watch?strategy_ids={query}")  # warm
+        queries[0] = 0
+        remove = slow_link(app_db.get_engine(), float(LINK_S_PER_QUERY))
+        import time  # noqa: PLC0415
+        started = time.perf_counter()
+        r = await ac.get(f"/api/plan-watch?strategy_ids={query}")
+        elapsed = time.perf_counter() - started
+        remove()
+    await app_db.close_db()
+    assert r.status_code == 200 and [i["state"] for i in r.json()["items"]] == ["ok"] * ROWS  # noqa: PLR2004
+    assert queries[0] <= BATCH_QUERY_CEILING
+    print(f"SLOW LINK nine rows: {queries[0]} queries, {elapsed:.2f} s elapsed at {LINK_S_PER_QUERY} s a query")

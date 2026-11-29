@@ -1,4 +1,4 @@
-STATUS 00:55 | CLOSED: head 79d523174 pushed, TOTAL PASS (wave 1 merged, 8425feead): plan watch for nine rows = 10 QUERIES (was 219; the same 10 for 3 rows), 10 x 134 ms = 1.3 s on the owner's connection (was 88 queries / 11.8 s); fires_at kept on not-checked rows (W-30); rupee profit target now a target at plus its level; duplicate Return template dropped (RA2's used); entries wording question written for the owner | NEW FINDING for the board: the rupee-profit line figures changed (wrong -> right) | O-P-03 FRONTEND FIELD: `paper_strategy_id` on the outcome request | blocker: send_message to @parent refused (elevated_session_untrusted_device); this line is the report
+STATUS 08:20 Sun 29 Nov | head pushed after its check (see git log): cloud speed rig built (nine rows, 10 queries, 1.76 s at 0.134 s a query); W-02 'fixed 12 s' analysed: NOT proven from the cloud, ranked candidates and the one decisive measurement written below; fires_at (W-30) answered: complete for every stop, target, leg stop and index exit, remainder named | CANNOT DO (owner decision or files not mine): the stored close's time on 'Prices are not live' (new wording), the I-202 screenshot (needs a browser walk and the frontend field) | orders batching: DONE (cut 2) | blocker: send_message to @parent refused; this line is the report
 
 # Lane B3 results (28 Nov 2026)
 
@@ -105,6 +105,48 @@ its database is next door, so the statement counts 219 -> 136 were the wrong goa
   recorded under "Found, not assigned" because the brief said checked rows stay unchanged; this row changes from wrong to
   right on purpose); F2 `_serve_many` returned an id's orders twice when the asked list repeated it (`= ANY` returns them
   once; no caller does that today, a position netted twice would double): now once per id.
+
+## Answers for the coordinator (29 Nov, owner's order: finish only the not-done items)
+1. The cloud speed rig with a delay per database query: built. `slow_link(engine, seconds)` in
+   `tests_app/test_plan_watch_batch_b3_1128.py` makes every statement wait first; `test_the_batch_on_a_slow_link_runs_the_same_queries`
+   runs the nine rows through it. MEASURED (cloud, `-s`): nine rows, 10 queries, 1.76 s elapsed at 0.134 s a query (1.34 s of
+   waiting plus about 0.4 s of work). It asserts only the query count (no wall-clock asserts in this repo); the seconds are
+   printed. Before the work the same rows ran 219 queries, 219 x 0.134 = 29 s.
+2. fires_at for not-checked rows (W-30): COMPLETE for what the walker named. A row that is not checked now carries its stored
+   level for: the plan's target, the stops (max loss, credit, margin where the evaluator has an amount) and the rupee loss and
+   profit lines (profit at plus its amount); an armed leg stop whose contract cannot be read; the index exit and a leg stop
+   without a live price already did. REMAINDER, by design: a level the evaluator does not have stays absent (never a guess:
+   a stop with no stop base, a target with no max profit); "already true since tracking started" rows (`not_applicable`) and
+   the percent and clock RULE rows that are not checked carry no level (the evaluator holds no stored level for them).
+   Tests: `tests_app/test_plan_watch_fires_at_b3_1128.py` (8). The head that carries it is on the branch, after the wave 1 merge.
+3. W-02 "the database time is a fixed wait of about 12 s per answer" (PC, 00:59): what the code can and cannot explain.
+   - `db=` on the request log is the sum of the statements' execution times only (`step_timing.install_db_events`: before and
+     after the cursor execute). A wait for a pooled connection (pool size 2, no overflow, `db.py`), the connection set-up and
+     the price, margin and compute steps are NOT in it. So 12 s sits inside statements: round trips, a few heavy statements,
+     or a statement that waits on a lock; or in the event loop being busy while a statement is awaited.
+   - The two PC points (61 queries 10.7 s, 106 queries 13.2 s) fit a straight line of about 7 s fixed plus 55 ms a query;
+     two points cannot prove it, but they say "mostly fixed" is true for about 7 s of the 12.
+   - Ranked candidates for a fixed cost that does not depend on the rows [Likely for 1 and 2, Guessing for 3 and 4]:
+     1. the first call after a quiet time: asyncpg prepares each distinct statement text on first use, so a cold statement
+        costs an extra round trip (the PC's one-strategy first call 14.4 s against the second 7.3 s is that shape);
+     2. the expiry-kind catalogue read of the first row (`stored_kind` -> `load_catalogue(db, underlying)`: the live contracts of
+        one underlying with their broker rows, "a few hundred rows" by its own docstring, on a real catalogue of about 4,700
+        rows with a join): one heavy statement per answer, inside a savepoint;
+     3. a lock wait of a statement against the worker (the check path writes only the stop-base backfill; reads do not wait);
+     4. the event loop busy with compute (chain model, IV) while a statement is awaited: that inflates `db=` by the compute
+        time of whoever ran in between, and grows with the rows, not fixed.
+   - NOT claimed: none of these is measured on the real link; the cloud catalogue holds 936 rows, so it cannot show 2.
+   - The one decisive measurement (a code change in `step_timing.py` / `request_log.py`, not this lane's files): put the
+     3 slowest statements (first 60 characters of their text, and their ms) on the request log line beside `db=`; one PC
+     answer then names the fixed part. In this lane's own file the first-row catalogue read can already be avoided for the
+     batch by taking the expiry kind from the worker's record (`kinds` of `read_tracked`) when the API has it: not built here,
+     it needs the worker's snapshot in the API process.
+
+## Cannot do now (listed per the owner's order)
+- The stored close's time on `outcome_running_not_live`: the sentence is new wording (an owner read), and the no-provider branch
+  has no stored-close reader; needs the owner's wording and a route change that reads the last-close store.
+- The I-202 W1 screenshot: needs a browser walk of a running paper trade with no provider and the frontend sending
+  `paper_strategy_id` on that page (see the O-P-03 field above); not a backend item.
 
 ## Item 3 (I-202, O-P-03): running trade, not a draft
 Real case (plan row I-202): "A running paper trade shows the Draft Live data not connected heading above the monitoring
