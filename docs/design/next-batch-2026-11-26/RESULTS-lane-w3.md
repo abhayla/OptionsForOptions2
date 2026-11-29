@@ -1,4 +1,4 @@
-STATUS 03:16 | FINAL 2: queue re-walked on wave 2 head 6cb539f11 (coordinator's 02:45 message): the server unknown-outcome block (409 STRATEGY_VALIDATION_590), the lock with the clock moved, second tab, leg-expiry Review sentence, stops, stored-close as-of, plan watch rows all PASS; no new defect; open items unchanged (D-TG2-2, rows 55 and 56, I-86 builder Retry, paper-list date) | next push: none | blocker: none (send_message to the coordinator is refused: session trust; this line is the report)
+STATUS 07:25 | FINAL 3: the coordinator's 07:06 list walked on 6cb539f11: D-W2-1, D-TG-2, I-197 PASS, D-TG-1 PASS (PARTIAL on the paper-list date); row 55 PASS (my earlier FAIL was a wrong method), row 56 and D-TG2-2 explained and still open as wording; T1-20, T1-21, T2-06, T2-09, T3-15, T4-04, W-30, W-15 re-walked on 6cb539f11; nothing left that is cloud-walkable | next push: none | blocker: none (send_message refused: session trust; this line is the report)
 
 # Lane W3 results: the plan walker on the build (28 Nov 2026)
 
@@ -78,6 +78,37 @@ Decided for the owner 1 (above) is answered by this head: B2's block refuses a s
 
 Set-up note (6cb539f11): a migration edited after it was applied (B2's 0064) needs `alembic downgrade 0063_basket_facts_spot_at` then `upgrade head` on every database, with API, worker and vite stopped (a connected worker made the downgrade hang; stop them first).
 
+## Final pass on 6cb539f11 (coordinator's message of 29 Nov 07:06 IST; the services were restarted first: PostgreSQL, Redis, both stacks, vite)
+Every row is commit **6cb539f11**.
+**One line each for the four defects still open from wave 0:**
+| Defect | 6cb539f11 | Proof |
+|---|---|---|
+| D-W2-1 clock jump releases the lock | **PASS** | `u1.js` OFFSET=600000, fresh tab 25 s after the cut: sentence shown, Confirm not offered, POSTs 1, orders 4 (wave 2 section above, `b3-c3-off600000-4.jpg`) |
+| D-TG-2 leg-expiry Review line | **PASS** | `w3b.js`: leg 3 (stop above 150) `The stop on NIFTY 8 Dec 24300 CE will be removed; set a new one after the move.`; legs 1, 2, 4 none |
+| I-197 plan block stop and target figure | **PASS** | `w3a.js`: `Stop: 50.00 % (Rs 812.50)`, `Target: 50 % (Rs 2437.50)`; plan watch rows carry `-Rs 812.50` and `Rs 2,437.50` |
+| D-TG-1 stored-close P&L | **PASS** on Home, Positions, builder (`As of 27 Nov 2026, 15:29:58 IST`) / **PARTIAL** on the paper-list cards (figure, no date of its own) | `d1.js`, `d2.js` |
+
+**The open items of your list:**
+| Item | 6cb539f11 | Proof | One line |
+|---|---|---|---|
+| W-07 row 55 (three lines under a leg stop) | **PASS** (my earlier FAIL on a1d704225 and 8425feead is withdrawn: I looked at a saved stop row; the lines are in the Stops form while a stop is typed) | `e2.js`, `b3-e2-row55-three-lines.jpg` | Positions > Paper > card #1 > Stops: Stop price typed on the bought leg NIFTY 8 Dec 24000 PE: `If this stop fires, the sold NIFTY 8 Dec 24100 PE is left without protection.` / `Max loss now: Rs 1,625.` / `Max loss then: Rs 15,61,300.`; on the bought NIFTY 8 Dec 24400 CE: `... the sold NIFTY 8 Dec 24300 CE is left without protection.` / `Max loss now: Rs 1,625.` / `Max loss then: no upper limit (worst case: NIFTY keeps rising).`; on a SOLD leg only `If this stop fires, max loss becomes Rs 14,625.` (the three lines are for a protective leg) |
+| W-07 row 56 (one not-live line) | **PARTIAL / plan fault** | `e1.js`, `lib/priceState.js` `notLiveNotice`, `PriceNotice.vue` | the line `Prices are not live. Figures are as of <time> IST.` exists in the code but `PriceNotice` prints it only when the price kind is not `last_close` (a stored close shows the banner `Market closed. Prices are from 27 Nov 2026, 15:29:58 IST.` instead) and 2 or more strategies are affected: so it cannot show in the cloud with the market closed; it is a live-feed-stopped case (Monday). Separate observation: with 2 affected strategies (#20 and #3) Live Strategies and My Strategies still print the paused sentence on each of the 2 tiles, while `priceScope` says "many: the page notice, tiles with no sentence of their own" |
+| D-TG2-2 T-09 title without its amount | **FAIL (wording, observation)** | `c11.js`, `backend/ofo/adjustment/system_playbooks.json` lines 478, 1229, 1981, 2730, 3485 | the label `A short leg's premium falls to Rs or below (close for pennies)` has no number; the amounts sit in the stages (`3 / 3 / 2 Rs`) and in a `(Rs)` unit column. A copy decision, nothing to walk |
+| Paper-list date | **PARTIAL** | `d1.js`, `b3-d1-live.jpg` | Live Strategies and My Strategies cards print `P&L +3,027.52 (after charges)` with no date of their own; only the page banner carries `27 Nov 2026, 15:29:58 IST` (Home, Positions and the builder print `As of ...` beside the total) |
+
+**TG2's unwalked rows, re-walked on 6cb539f11:**
+| Row | 6cb539f11 | Proof | One line |
+|---|---|---|---|
+| T1-20 steps 1 to 3 | step 1 **PARTIAL**, step 2 **FAIL / plan question**, step 3 **PASS** (no tick box) | `c1.js` | Home `Paper P&L paused - prices not live, as of 29 Nov 2026, 07:10:39 IST` (the read time, not the last price's); the what-if block prints figures from the stored close and no not-live sentence; Add to Paper on an unsaved draft asks for a name first, no tick box |
+| T1-21 | **PASS** (outage and return) / plan fault (Exit stays enabled) | `c9.js` | tick one leg: `Exit (1)` enabled; API stopped 15 s: still enabled, tick kept, `Could not load this list. Nothing was changed.` and the paused sentence; API started: error lines gone 10 s later |
+| T2-06 Greeks tab | **PASS** | `c1.js` | table `Instrument Delta Theta Decay Gamma Vega IV`, four legs and a Total |
+| T2-09 bulk delete, line, Dismiss | **PASS** | `c4.js`, `c5.js` (names UNDOTEST-5/6/7/9) | `3 deleted | Undo | Dismiss` at 3 s and at 32 s, Dismiss removes it; own delete `Strategy deleted. | Undo | Dismiss` at 34 s, Dismiss removes it |
+| T3-15 Delete and Undo history | **PASS** (route) | `c6.js` (names H2-16 to H2-19), curl | `GET /strategies/<id>/history` for the 3 bulk and the 1 own delete: `[(1, Deleted, restorable false), (2, Restored, restorable false)]` |
+| T4-04 Stops side by side, Save scrolls | **PASS** | `c8.js` | the new `armed` row is at y 836 of an 864 px viewport (in view), the page scrolled 6 px |
+| W-30 monthly half | **PASS for step 1** | wave 2 section | sheet, Plan block and Plan watch row all read 45 % (Rs 585.00 monthly, Rs 731.25 weekly) |
+| W-15 builder box | **PASS** (opposite sides) / same side not reachable (no toggle) | `c16.js` | `Legs 1 and 2 are the same contract (NIFTY 8 Dec 24200 PE), one Sell and one Buy.` / `What this means: The draft was not saved or changed.` / `A strategy holds one leg per contract: remove one of them, or change one to a different contract.` |
+Not walked, as your message says: T2-21 (Monday), I-86 builder Retry, anything of F1b, W-07 and W-35 (Lane T).
+
 ## Queue item 2: Lane TG2's not-walked rows (stack A `ofo_tg` unless said; commit named in the row: A = a1d704225, B = 8425feead)
 | Row | Result | Proof | One line |
 |---|---|---|---|
@@ -127,8 +158,9 @@ Set-up note (6cb539f11): a migration edited after it was applied (B2's 0064) nee
 (Coordinator's order of 28 Nov 23:35 IST, read and in force: no new tasks, new findings are recorded here and not fixed.)
 - D-W3-1 (above): Review dialog `Checking...` line on a1d704225; not reproduced on 8425feead.
 - D-TG2-2: T-09 title without its amount (Adjustments, When to look); file: the T-09 label in the playbook copy.
-- W-07 row 55: the three lines under a leg stop are not on Positions > Stops on either build.
-- W-07 row 56: `Prices are not live. Figures are as of <time> IST.` does not exist; Live Strategies repeats the paused sentence per paused card.
+- W-07 row 55: withdrawn (the three lines are in the Stops form; PASS on 6cb539f11).
+- W-07 row 56: the not-live line is a live-feed case (code in `lib/priceState.js`); new observation: with 2 affected strategies the tiles still print their own paused sentence (`PaperStrategies.vue`, `priceScope`).
+- D-TG2-2: the T-09 label lives in `backend/ofo/adjustment/system_playbooks.json` (5 lines).
 - I-86: the builder's `could not be read` box has no Retry button (9 of 10 lists).
 - Paper list cards print the stored-close P&L figure with no date of their own.
 - The Plan block prints `Stop: not being checked: ...` / `Target: not being checked: ...` above the new figure lines.
@@ -163,4 +195,4 @@ Set-up note (6cb539f11): a migration edited after it was applied (B2's 0064) nee
 
 Read: the 23:35 order, the coordinator's confirmation and the 02:45 message (wave 2 head 6cb539f11, walked above).
 
-SAFE TO CLOSE (walked heads a1d704225, 8425feead and 6cb539f11; left: the Not done list above, nothing started)
+SAFE TO CLOSE (walked heads a1d704225, 8425feead and 6cb539f11; final pass 29 Nov 07:25 IST; left: the Not done list above, nothing started)
