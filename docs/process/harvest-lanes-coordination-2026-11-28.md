@@ -84,3 +84,16 @@ Proposals added 29 Nov 2026 (owner orders of that day), for the kit's lanes guid
     and stop the old loop. Meanwhile query open lanes only, keep tool results short, reply in one line when nothing
     changed, sweep every 30 minutes. Case: 29 Nov, the coordinator reached about 540,000 tokens and had read about 2.5
     billion cached tokens; the loop measured every lane and never itself.
+
+Proposals added 29 Nov 2026 (later that day), for the kit's lanes guidance:
+
+25. **An owner decision goes to every lane that waits on it, in the same step.** Lanes cannot wake themselves, so the
+    coordinator keeps a ledger of who waits on what and each wake checks it. Case: 29 Nov, the build lane sat idle about
+    3 hours (a 05:30 push missed) and again 50 minutes (11:31, a decision sent only to the new lane).
+26. **A lane that changes a sentence or a label greps the browser tests for the old text and runs every spec that
+    holds it, on both projects, before its push.** The lanes' own push check runs neither the browser suite nor the
+    database tests, so the failure shows only in CI. Case: 29 Nov, a list label year (02:55) and the unknown-result
+    sentence (10:11), each found 80 to 90 minutes after the push.
+27. **A session restart kills the in-session loop job; every wake starts with CronList and re-creates the job.** A
+    smaller coordinator session restarts less. Durable scheduled messages failed on the account (access denied). Case:
+    29 Nov, about ten restarts and sweep gaps of 80, 64 and 180 minutes.

@@ -167,6 +167,8 @@ Each point has its measured case in
 22. **The coordinator's autonomy boundary (owner, 28 Nov): run the work, do not decide for him.** Without asking: start, replace and close lanes, assign, hold, merge into the build, update the plan, add lessons and checks. Stops for him on: what the product does, a clash between two of his rules, real orders, merging into main, anything outside the repo.
 23. **The coordinator archives finished lanes itself** (owner, 29 Nov): see "Closing a lane", step 5.
 24. **The coordinator measures its own size and hands over above 300,000 tokens** (owner, 29 Nov): see "The coordinator's own size".
+25. **An owner decision goes to every lane that waits on it, in the same step** (29 Nov: the build lane sat idle 50 min; a lane cannot wake itself): see "The coordinator's own size".
+26. **A lane that changes a sentence or a label greps `frontend/e2e` and `frontend/tests` for the old text and runs every spec that holds it, on both projects, before its push** (29 Nov: two CI failures, 80 to 90 min late): see "Before every pre-push check".
 Detail and cases for 14 to 22: `coordination-lessons-2026-11-28.md`.
 
 ## The coordinator's own size
@@ -182,11 +184,15 @@ these things." The coordinator's context is re-read in full at every wake, so it
   wave is in progress. Finished lanes are archived the same sweep and never woken.
 - Real case, 29 Nov: the coordinator reached about 540,000 tokens and had read about 2.5 billion cached tokens; the loop
   measured every lane each run and never itself; the owner had to raise it.
+- A decision from the owner goes to every lane that waits on it in the same step, not only the newest lane. Lanes cannot wake
+  themselves: keep the loop ledger and let each wake check it. Every wake starts with CronList and re-creates the loop job
+  (a session restart kills it). Case, 29 Nov: build lane idle 3 h, then 50 min.
 
 ## Before every pre-push check
 1. Once per container: `git fetch --unshallow origin; git fetch origin main` (a cloud clone is shallow; two stages fail late without it).
 2. Cheap rules first, with `PATH=/usr/local/bin:$PATH`: `ruff check <changed files>`; `python scripts/ruff_ratchet.py`; `python -m pytest tests -m repo_scan -q`; `python -m pytest tests/orchestrator/test_select_app_tests.py tests/test_no_broker_name_in_feature_code.py tests/test_scenario_one_reader.py -q`; for a changed route also `python -m pytest -c pytest-app.ini tests_app/test_reply_inventory.py tests_app/test_openapi_drift.py -q`. A new tests_app file is listed in PR241_SELECTION; a database test reading market data uses `scenario_on`.
 3. Run `prepush.py --jobs 2` in the background with timeout 7200000 (the default 30 minutes kills it).
+4. A changed sentence or label: grep `frontend/e2e` and `frontend/tests` for the old text and run every spec holding it on both projects; the push check does not run the browser suite.
 On a failure read only the failing stage's log.
 
 ## Files and branches
