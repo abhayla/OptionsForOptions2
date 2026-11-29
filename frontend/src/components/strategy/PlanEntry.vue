@@ -82,6 +82,10 @@ const loading = ref(false)
 const failed = ref(false)
 const sheetOpen = ref(false)
 const KNOWN_STATES = ['checked', 'not_checked', 'already_true']
+// the target rows of the rule check: the percent target (T-07) and the rupee target (its rule id and trigger id are both 'plan.rupee_profit'); every other row is a stop
+const isTargetRow = (l) => l.trigger_id === 'T-07' || l.trigger_id === 'plan.rupee_profit' || l.rule_id === 'plan.rupee_profit'
+// the row's reason arrives as the server's catalogue object ({ what_happened, ... }) or as plain text: its sentence, '' when there is none
+const reasonTextOf = (r) => (typeof r === 'string' ? r.trim() : typeof r?.what_happened === 'string' ? r.what_happened.trim() : '')
 // the limit lines as the rule check sent them; null -> could-not-load (a failed read, or a reply that is not the check's shape)
 const limits = computed(() => {
   const c = props.check
@@ -91,7 +95,7 @@ const limits = computed(() => {
   if (!c.limits.length && c.playbook?.source !== 'none') return null
   const rows = c.limits.map((l) => ({ id: l.rule_id, text: KNOWN_STATES.includes(l.state) && typeof l.text === 'string' ? l.text : null,
     muted: l.state === 'already_true', // ADR-296: an already-true line is grey, never red
-    level: l.trigger_id === 'T-07' ? 'target' : 'stop', notChecked: l.state === 'not_checked', reason: typeof l.reason === 'string' ? l.reason.trim() : '' }))
+    level: isTargetRow(l) ? 'target' : 'stop', notChecked: l.state === 'not_checked', reason: reasonTextOf(l.reason) }))
   return { paused: null, rows }
 })
 
@@ -100,12 +104,13 @@ const printed = computed(() => {
   const rows = Array.isArray(props.check?.limits) && props.checkStatus === 'ok' && !props.check?.paused ? props.check.limits : []
   // W-30: a row that says "not being checked" carries the reason, not the figure: the plan's stored figure is still printed beside it
   const has = (l) => (l.state === 'checked' || l.state === 'already_true') && typeof l.text === 'string' && l.text !== ''
-  return { target: rows.some((l) => has(l) && l.trigger_id === 'T-07'), stop: rows.some((l) => has(l) && l.trigger_id !== 'T-07') }
+  return { target: rows.some((l) => has(l) && isTargetRow(l)), stop: rows.some((l) => has(l) && !isTargetRow(l)) }
 })
 // I-197 re-fix (walker W2): the stored figure is always shown and the reason it is not being checked follows it on the SAME line (the server's reason, as sent);
 // the row's own "Stop: not being checked: ..." sentence is then not printed a second time. A not-checked row with no reason keeps its sentence.
+// F-1 (Opus review of df48c25a4): a row is merged only when its level's plan line is actually printed, i.e. no CHECKED row of that level already stands (else its sentence would vanish).
 const reasonOf = (level) => limits.value?.rows.find((r) => r.level === level && r.notChecked && r.text && r.reason)?.reason ?? ''
-const mergedIds = computed(() => new Set((limits.value?.rows ?? []).filter((r) => r.notChecked && r.reason && read.value?.plan && reasonOf(r.level) === r.reason).map((r) => r.id)))
+const mergedIds = computed(() => new Set((limits.value?.rows ?? []).filter((r) => r.notChecked && r.reason && read.value?.plan && !printed.value[r.level] && reasonOf(r.level) === r.reason).map((r) => r.id)))
 const NOT_CHECKED_LEAD = ', not being checked: ' // the server's own phrase for the same state (limit_stop_off)
 const NO_STOP_TEXT = 'No stop is set for this trade.' // pending owner read
 const NO_TARGET_TEXT = 'No target is set for this trade.' // pending owner read

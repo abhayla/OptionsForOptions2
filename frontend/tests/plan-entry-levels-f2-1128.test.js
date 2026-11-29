@@ -96,3 +96,43 @@ describe('W-30 (TG2, weekly trade #1, market closed): "Stop: not being checked" 
   })
 })
 
+describe('walk R2 (29 Nov, build 6cb539f11): the real shapes of the check row', () => {
+  const REASON = 'No adjustment opportunity checked: prices stale or missing.'
+  const obj = { what_happened: REASON, impact: 'x', what_is_blocked: 'y', next_action: 'Wait for fresh prices.' } // the reason as the server sends it: a catalogue object
+  const rows = [
+    { rule_id: 'T-06', trigger_id: 'T-06', state: 'not_checked', reason: obj, text: `Stop: not being checked: ${REASON}` },
+    { rule_id: 'T-07', trigger_id: 'T-07', state: 'not_checked', reason: obj, text: `Target: not being checked: ${REASON}` },
+  ]
+  it('the reason as an object joins the figure on one line; the rows\' own sentences are not printed twice', async () => {
+    const w = await card({ check: { limits: rows, playbook: { source: 'plan' } } }, { ...PLAN, stop: '45', stop_rupees: '731.25', target: '18.46', target_rupees: '900.00' })
+    expect(txt(w, 'plan-entry-stop').text()).toBe(`Stop: 45 % (Rs 731.25), not being checked: ${REASON}`)
+    expect(txt(w, 'plan-entry-target').text()).toBe(`Target: 18.46 % (Rs 900.00), not being checked: ${REASON}`)
+    expect(txt(w, 'plan-entry-limit-T-06').exists()).toBe(false)
+    expect(txt(w, 'plan-entry-limit-T-07').exists()).toBe(false)
+  })
+  it('a rupee target row (rule and trigger id plan.rupee_profit) is the TARGET, never filed as a stop', async () => {
+    const rupeeTarget = { rule_id: 'plan.rupee_profit', trigger_id: 'plan.rupee_profit', state: 'not_checked', reason: obj, text: `Target: not being checked: ${REASON}` }
+    const w = await card({ check: { limits: [rows[0], rupeeTarget], playbook: { source: 'plan' } } }, { ...PLAN, stop: '45', stop_rupees: '731.25', target: null, target_rupees: '900.00' })
+    expect(txt(w, 'plan-entry-stop').text()).toBe(`Stop: 45 % (Rs 731.25), not being checked: ${REASON}`)
+    expect(txt(w, 'plan-entry-target').text()).toBe(`Target (Rs): Rs 900.00, not being checked: ${REASON}`)
+    expect(txt(w, 'plan-entry-limit-plan.rupee_profit').exists()).toBe(false)
+  })
+  it('a CHECKED rupee target row already carries its figure: no second target line', async () => {
+    const checked = { rule_id: 'plan.rupee_profit', trigger_id: 'plan.rupee_profit', state: 'checked', reason: null, text: 'Target: profit of Rs 900.00' }
+    const w = await card({ check: { limits: [checked], playbook: { source: 'plan' } } }, { ...PLAN, target: null, target_rupees: '900.00' })
+    expect(txt(w, 'plan-entry-target').exists()).toBe(false)
+    expect(txt(w, 'plan-entry-limit-plan.rupee_profit').text()).toBe('Target: profit of Rs 900.00')
+  })
+})
+
+describe('Opus review of df48c25a4, F-1 (29 Nov): a not-checked stop beside a CHECKED credit stop keeps its own sentence', () => {
+  const DAYS = 'Days left not available.'
+  it('T-06 not checked (reason object) with stop.credit_x checked: both lines show, the percent stop is never taken as watched', async () => {
+    const t06 = { rule_id: 'T-06', trigger_id: 'T-06', state: 'not_checked', reason: { what_happened: DAYS, impact: 'x', what_is_blocked: 'y', next_action: 'z' }, text: `Stop: not being checked: ${DAYS}` }
+    const credit = { rule_id: 'stop.credit_x', trigger_id: 'stop.credit_x', state: 'checked', reason: null, text: 'Stop: 2x the credit received' }
+    const w = await card({ check: { limits: [t06, credit], playbook: { source: 'plan' } } }, { ...PLAN, stop: '45', stop_rupees: '731.25' })
+    expect(txt(w, 'plan-entry-limit-T-06').text()).toBe(`Stop: not being checked: ${DAYS}`)
+    expect(txt(w, 'plan-entry-limit-stop.credit_x').text()).toBe('Stop: 2x the credit received')
+  })
+})
+
