@@ -198,3 +198,53 @@ class RecordOut(ApiModel):
     stored_at: datetime.datetime
     price: Money
     text: CatalogueText  # the record's one line, e.g. "Exit stored 10:05 at 39.15. Not sent to Zerodha. ..."
+
+
+def open_quantities(base: Mapping[int, tuple[str, int]], records: Sequence[StoredRecord]) -> dict[int, tuple[str, int]]:
+    """THE "still open" rule of a REAL position (review blockers, 29 Nov; ADR-330 (73)), pure: contract id -> (the side
+    that closes it, the units still open), for every contract with units left. ``base`` is the position as the app last
+    read it (``still_open`` builds it). Every ``exit`` and every ``stop_fired`` record takes its units off (never below
+    zero); every ``add`` and ``open`` puts its units on; an armed ``stop`` record changes nothing. The door and the
+    worker both ask this, so a stop never disagrees with an exit."""
+    left = {cid: [side, units] for cid, (side, units) in base.items()}
+    for rec in records:
+        for leg in rec.legs:
+            if rec.action in ("exit", "stop_fired") and leg.contract_id in left:
+                left[leg.contract_id][1] = max(0, left[leg.contract_id][1] - leg.quantity)
+            elif rec.action in ("add", "open"):
+                entry = left.setdefault(leg.contract_id, [closing_side(leg.side), 0])
+                entry[1] += leg.quantity
+    return {cid: (side, units) for cid, (side, units) in left.items() if units > 0}
+
+
+async def still_open(conn: Any, strategy_id: int, saved: Any) -> dict[int, tuple[str, int]]:
+    """The legs of a real position that are still open, by the one rule (``open_quantities``). The base is a held
+    position's own recorded paper legs when it has any (ADR-292 (4): the user records each broker change with the paper
+    forms), else the stored plan's legs "as last read" (Q4 interim: the Zerodha snapshot is not read here). A read that
+    fails PROPAGATES: the caller never reads it as "nothing open"."""
+    from ofo.tracking.orderbook import net_positions  # noqa: PLC0415 - late: keeps this module's import light
+
+    from ofo_app import paper_store  # noqa: PLC0415
+    book = await paper_store.load(conn, strategy_id)
+    base: dict[int, tuple[str, int]] = {}
+    if book:
+        net = {int(p.instrument_id): p.net_quantity
+               for p in net_positions([o.order.as_paper() for o in book], {}).positions if p.net_quantity}
+        base = {cid: (closing_side_of_net(q), abs(q)) for cid, q in net.items()}
+    if not base:
+        base = {cid: (closing_side(leg.action.value), leg.quantity)
+                for cid, leg in zip(saved.contract_ids, saved.definition.legs, strict=True)}
+    return open_quantities(base, await load(conn, strategy_id))
+
+
+async def disarm_closed(conn: Any, strategy_id: int, still: Mapping[int, tuple[str, int]]) -> list[Any]:
+    """Disarms every armed stop of the strategy that no longer applies, in the caller's transaction: with no leg open,
+    every stop (index exits too); otherwise the leg stops of legs that are no longer open. A stop on a leg with units
+    left stays armed. Returns EVERY trigger cancelled (the order answer lists the leg stops, as paper's does)."""
+    from ofo_app import paper_trigger_store  # noqa: PLC0415
+    gone = [r.trigger for r in await paper_trigger_store.list_for(conn, strategy_id)
+            if r.fired_at is None and r.cancelled_at is None
+            and (not still or (r.trigger.kind == "leg_stop" and r.trigger.contract_id not in still))]
+    for trigger in gone:
+        await paper_trigger_store.cancel(conn, strategy_id, trigger.id)
+    return gone

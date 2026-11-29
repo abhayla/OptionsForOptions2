@@ -281,15 +281,15 @@ class PaperMonitor:
 
     async def _real_legs(self, session: Any, armed: Sequence[triggers.ArmedTrigger]) -> dict[int, list[int]]:
         """Lane R1: the contracts of each armed REAL strategy, from its stored plan "as last read" (Q4 interim), for the
-        index exits that watch its legs. A plan that cannot be read leaves its strategy out (leg stops still watch)."""
-        from ofo_app import strategy_store  # noqa: PLC0415 - late: the one stored-plan reader
+        index exits that watch its legs: the legs STILL OPEN by the one rule. A plan that cannot be read leaves its
+        strategy out (leg stops still watch)."""
         out: dict[int, list[int]] = {}
         for a in armed:
             sid = a.trigger.strategy_id
             if sid in self._real_strategies and sid not in out:
                 try:
                     async with session.begin_nested():  # a database error here must not abort the shared reload
-                        out[sid] = list((await strategy_store.load(session, a.user_ref, sid)).saved.contract_ids)
+                        out[sid] = list(await self._closing_legs(session, a))  # the ONE still-open rule
                 except Exception:  # noqa: BLE001 - one unreadable plan never stops the others being watched
                     log.warning("paper monitor: the plan legs of real strategy %s could not be read", sid)
         return out
@@ -709,10 +709,13 @@ class PaperMonitor:
         paper path's (``claim_fire``: once per trigger); a stop another process claimed first stores nothing."""
         from ofo_app import real_action_store  # noqa: PLC0415 - late, like the kind reader
         a, t = w.armed, w.armed.trigger
-        legs = await self._closing_legs(session, a)
+        legs = await self._closing_legs(session, a)  # the legs STILL OPEN: plan minus every exit and fired-stop record
         targets = [t.contract_id] if t.kind == "leg_stop" else sorted(legs)
-        if t.kind == "leg_stop" and t.contract_id not in legs:
-            return {"cancelled": set(await triggers.cancel(session, t.strategy_id, t.id)), "fired": set()}
+        if not legs or (t.kind == "leg_stop" and t.contract_id not in legs):
+            # nothing this stop covers is open any more (the user exited it, or another stop closed it): no record, no
+            # alert; every stop that no longer applies is disarmed, never left to alert for a closed position
+            gone = await real_action_store.disarm_closed(session, t.strategy_id, legs)
+            return {"cancelled": {x.id for x in gone} | {t.id}, "fired": set()}
         found = {c.contract_id: c for c in await tracked_contracts.resolve(session, targets)}
         prices = self._exit_prices(feed, w.armed, w, price, targets, found)
         if isinstance(prices, _NoPrice):  # a contract without a live price: not yet, the trigger stays armed
@@ -732,23 +735,17 @@ class PaperMonitor:
             session, a.user_ref, t.strategy_id, "stop_fired", "stop_fired_note_real", {"body": body}, at=now,
             restore={"body": real_action_store.REAL_ALERT_BODY_TEMPLATES})
         self.fires += 1
-        return {"fired": {t.id}, "cancelled": set()}
+        gone = await real_action_store.disarm_closed(session, t.strategy_id, await self._closing_legs(session, a))
+        return {"fired": {t.id}, "cancelled": {x.id for x in gone}}  # a fire disarms what it closed
 
     @staticmethod
     async def _closing_legs(session: Any, a: triggers.ArmedTrigger) -> dict[int, tuple[str, int]]:
-        """Lane R1: contract id -> (the closing side, the quantity in units) of a REAL position's open legs. A held
-        position's own recorded paper legs when it has any (ADR-292 (4): the user records each broker change); else the
-        stored plan's legs "as last read" (Q4 interim: the broker's own read is not reachable from this process)."""
-        from ofo_app import real_action_store, strategy_store  # noqa: PLC0415 - late: the plan reader, the side map
-        book = await paper_store.load(session, a.trigger.strategy_id)
-        if book:
-            net = {int(p.instrument_id): p.net_quantity
-                   for p in net_positions([o.order.as_paper() for o in book], {}).positions if p.net_quantity}
-            if net:
-                return {c: (real_action_store.closing_side_of_net(q), abs(q)) for c, q in net.items()}
+        """Lane R1: contract id -> (the closing side, the units STILL OPEN) of a REAL position, by the ONE rule the
+        order door uses too (``real_action_store.still_open``): a held position's own recorded paper legs when it has
+        any, else the stored plan's legs "as last read" (Q4 interim), minus every exit and fired-stop record."""
+        from ofo_app import real_action_store, strategy_store  # noqa: PLC0415 - late: the plan reader, the one rule
         saved = (await strategy_store.load(session, a.user_ref, a.trigger.strategy_id)).saved
-        return {c: (real_action_store.closing_side(leg.action.value), leg.quantity)
-                for c, leg in zip(saved.contract_ids, saved.definition.legs, strict=True)}
+        return await real_action_store.still_open(session, a.trigger.strategy_id, saved)
 
     @staticmethod
     async def _kind_in_fire(session: Any, strategy_id: int) -> str:

@@ -1812,7 +1812,7 @@ async def _store_records(db: Any, user_ref: str, strategy_id: int, body: PaperOr
             [real_action_store.Draft(o.contract_id, o.side, o.quantity, exit_prices.get(i, o.price), o.kind, placed_at)
              for i, o in enumerate(body.orders)],
             ctx=ctx, at=placed_at, settings=settings, request_key=stage.get("key"))
-        cancelled = await _cancel_covered_stops(db, strategy_id, stored, body.orders)
+        cancelled = await _cancel_covered_stops(db, strategy_id, stored)
         cancelled_out = await _stops_out(db, stored, {}, cancelled)
         if stage.get("key") is not None:
             await request_key.finish_in_transaction(db, user_ref, stage["key"], {"cancelled_stops": cancelled_out})
@@ -1826,20 +1826,14 @@ async def _store_records(db: Any, user_ref: str, strategy_id: int, body: PaperOr
     return placed_at, cancelled_out
 
 
-async def _cancel_covered_stops(db: Any, strategy_id: int, stored: Any, orders: Sequence[Any]) -> list[Any]:
-    """Lane R1 (review F1; Q2 interim): a stored exit of a REAL position cancels the armed stops it covers, in the
-    same transaction. Every leg exited (the position's own recorded legs, else the stored plan's) cancels every armed
-    stop of the strategy; a partial exit cancels the leg stops of the exited contracts only. Returns the leg stops
-    cancelled (the answer lists them as paper's does)."""
-    exited = {o.contract_id for o in orders if o.kind == "exit"}
-    if not exited:
-        return []
-    still = (set(_open_ids(await paper_store.load(db, strategy_id))) or set(stored.saved.contract_ids)) - exited
-    armed = [r.trigger for r in await paper_trigger_store.list_for(db, strategy_id) if _state(r) == "armed"]
-    covered = [t for t in armed if not still or (t.kind == "leg_stop" and t.contract_id in exited)]
-    for t in covered:
-        await paper_trigger_store.cancel(db, strategy_id, t.id)
-    return [t for t in covered if t.kind == "leg_stop"]
+async def _cancel_covered_stops(db: Any, strategy_id: int, stored: Any) -> list[Any]:
+    """Lane R1 (review F1 and the three blockers; Q2 interim): after a REAL position's record is stored, disarm every
+    stop that no longer applies, in the same transaction, by the ONE still-open rule (``real_action_store.still_open``:
+    the plan's legs minus every exit and fired-stop record, by quantity): no leg open disarms every stop, a leg with no
+    units left disarms its leg stops, a leg with units left keeps its stop. Exit in one press or in several: the same
+    answer. Returns the leg stops cancelled (the answer lists them as paper's does)."""
+    still = await real_action_store.still_open(db, strategy_id, stored.saved)
+    return [t for t in await real_action_store.disarm_closed(db, strategy_id, still) if t.kind == "leg_stop"]
 
 
 class ExitRiskOut(ApiModel):
@@ -2447,7 +2441,8 @@ async def add_paper_triggers(strategy_id: int, body: TriggerIn, db: Annotated[An
     stored = await _load_strategy(db, user_ref, strategy_id)
     kind = await _refuse_real_position(db, strategy_id)  # Lane R1: the ONE kind read; only an unreadable kind refuses
     underlying = stored.saved.definition.underlying
-    real_legs = list(stored.saved.contract_ids) if position_kind.takes_records(kind) else ()  # Q4 interim: plan legs
+    records = position_kind.takes_records(kind)
+    real_legs = list(await real_action_store.still_open(db, strategy_id, stored.saved)) if records else ()
     # ADR-327: the price read (up to 3 s) happens BEFORE the strategy row lock, so a slow feed never holds the lock the
     # monitor's fire waits behind; what the read decided is re-validated under the lock below (D-05: the open legs)
     if crossed := await check_trigger_levels(db, ctx, feed, underlying,
@@ -2456,7 +2451,8 @@ async def add_paper_triggers(strategy_id: int, body: TriggerIn, db: Annotated[An
         raise StrategyRefused(crossed)
     # D-05: two saves at one instant cannot both pass the read below
     await store.lock_strategy(db, user_ref, strategy_id)
-    new = await _validated_triggers(db, strategy_id, body, underlying, real_legs)
+    still = await real_action_store.still_open(db, strategy_id, stored.saved) if records else {}
+    new = await _validated_triggers(db, strategy_id, body, underlying, list(still))
     # ADR-317 (3): the same armed trigger is not stored twice (read under the strategy's row lock taken above)
     armed = {(r.trigger.kind, r.trigger.direction, r.trigger.level, r.trigger.contract_id)
              for r in await paper_trigger_store.list_for(db, strategy_id) if _state(r) == "armed"}
@@ -2466,7 +2462,7 @@ async def add_paper_triggers(strategy_id: int, body: TriggerIn, db: Annotated[An
         for n in fresh:
             trigger_id = await paper_trigger_store.add(db, strategy_id, n)
             if position_kind.takes_records(kind):  # Lane R1: the stop is also a record (nothing is sent)
-                await _record_stop(db, user_ref, stored, n, trigger_id, now())
+                await _record_stop(db, user_ref, stored, n, (trigger_id, now(), still))
         await db.commit()
     except Exception:
         await db.rollback()
@@ -2475,16 +2471,14 @@ async def add_paper_triggers(strategy_id: int, body: TriggerIn, db: Annotated[An
     return await _answer_after_commit(db, strategy_id, already_set=not fresh, already_armed=duplicate, kind=kind)
 
 
-async def _record_stop(db: Any, user_ref: str, stored: Any, new: paper_trigger_store.NewTrigger,  # noqa: PLR0913
-                       trigger_id: int, at: datetime.datetime) -> None:
+async def _record_stop(db: Any, user_ref: str, stored: Any, new: paper_trigger_store.NewTrigger,
+                       facts: tuple[int, datetime.datetime, Mapping[int, tuple[str, int]]]) -> None:
     """Lane R1 (ADR-330 (73)): a stop set on a REAL position is stored as a ``stop`` record: the closing side and the
-    quantity of the leg (a leg stop) or of every leg (an index exit) as the stored plan has them, at the level. The
-    level is a reminder, not a price anyone got."""
-    legs = []
-    for contract_id, leg in zip(stored.saved.contract_ids, stored.saved.definition.legs, strict=True):
-        if new.contract_id is None or new.contract_id == contract_id:
-            legs.append(real_action_store.Leg(contract_id, real_action_store.closing_side(leg.action.value),
-                                              leg.quantity, new.level))
+    units STILL OPEN of the leg (a leg stop) or of every open leg (an index exit), by the one still-open rule, at the
+    level. The level is a reminder, not a price anyone got. ``facts``: the trigger's id, the time, the open legs."""
+    trigger_id, at, still = facts
+    legs = [real_action_store.Leg(contract_id, side, units, new.level)
+            for contract_id, (side, units) in still.items() if new.contract_id in (None, contract_id)]
     if not legs:
         raise StrategyRefused("paper_trigger_leg_not_open")  # fail closed: a leg the stored plan does not have
     await real_action_store.record(db, user_ref=user_ref, strategy_id=stored.id, action="stop", legs=legs,
