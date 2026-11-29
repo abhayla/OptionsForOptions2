@@ -1,4 +1,4 @@
-STATUS 00:10 IST CLOSED again (owner's order of 23:35 read; coordinator confirmed it is theirs): EXIT-DOOR DONE on the wave 1 head 8425feead: cause is NOT the table paper_alerts (it exists) but Lane B2's new table order_attempts (0064): the test's cleanup did not delete its rows before the strategies delete; fixed in the test, test_exit_door.py 37 passed (was 2 failed). Earlier: I-184, I-126, I-204, I-168 (B3 branch), I-170, I-176, CI-1, CI-2, FLAKE-1 all pushed. NOT DONE: walker rows W-07, W-35 and the TG2 hand-over list (budget ended; a walk needs hours of set-up). SAFE TO CLOSE. send_message to the coordinator is refused (device trust): this line is the reply.
+STATUS 07:40 IST Sun 29 Nov: test_exit_door CONFIRMED on wave 2 6cb539f11: both no_deadlock cases and the whole file pass (37 passed) on a database freshly migrated with wave 2's 0064 (see EXIT-DOOR-2). WALKER ROWS NOT WALKED: context above 70 percent after this session, so per the coordinator's rule the walk is listed under Walker rows and stopped; no row is claimed. Everything else of Lane T is pushed (dbb33eb6d) and closed. SAFE TO CLOSE for the test items.
 
 # RESULTS: Lane T (test-only gaps and tooling)
 
@@ -94,11 +94,26 @@ None. No product code was at fault in any run.
 - **Why CI's server job did not report them:** nothing hides them. The job runs the whole `tests_app` with `-m "not full_chain"` and these tests carry no marker; they only fail on a head that has migration 0064, which is wave 1. The CI run on 8425feead is the first that can show it (the coordinator says it is running).
 - **Not run:** the full `tests_app` on the wave 1 head. Other tests that create rows through the exit doors could leave `order_attempts` rows in the same way; I have not looked (not mine to start under the 23:35 order).
 
+## EXIT-DOOR-2: the two test_exit_door no_deadlock tests on wave 2 6cb539f11 (coordinator's one-line confirmation)
+
+- On 6cb539f11 with `OFO_TEST_DB_PER_FILE=1`, after `alembic upgrade head`, the two cases FAILED first with a 503 (`STRATEGY_VALIDATION_583`, "The app could not check whether these orders were already placed."): my test database had been migrated with the OLD content of 0064. Wave 2 edited migration `0064_order_attempts` in place (same revision id, 20 lines changed between 8425feead and 6cb539f11), and `alembic upgrade head` does nothing for a database already stamped 0064.
+- Fix of the database, not of a test: `alembic downgrade 0063_basket_facts_spot_at` then `alembic upgrade head` from the 6cb539f11 tree. Then `tests_app/test_exit_door.py`: **37 passed** (both no_deadlock cases included).
+- Finding for the board (Found, not assigned): a migration edited after it was merged leaves every container that already ran it with the old table or grants and a misleading failure; the plan's "one head" check does not see it. Evidence: 8425feead vs 6cb539f11 diff of 0064.
+
+## Walker rows (third walker, coordinator's order of 29 Nov 07:06)
+
+None walked. Build to walk: integration/weekend-r3-1129 at 6cb539f11 (wave 2). Why not: my context is above 70 percent after the whole session (the coordinator's rule says list and stop), and the set-up is a full stack (database `ofo_tg` seeded, API, worker, vite preview, one Playwright script per item).
+What is handed over, exactly:
+- Set-up: `tests_browser/r3_plan_walk_2_1128/` on origin/test/r3-plan-walk-2-1128 (`env.sh`, `api_start.sh`, `load_cat.py`, `seed_catalogue.py`, `seed_strategies.py`, `seed_orders.sql`, `serve_app.py`); its `BUILD` variable points at `/home/user/build-r3`: point it at a worktree of 6cb539f11. Migrate the database with the 6cb539f11 tree (downgrade 0063 then upgrade head if it was ever migrated by an older 0064). `pip install -r requirements-dev.txt` first (lupa).
+- Rows still open (item id, plan place): W-07 rows with "walk now" nobody has (47 PASS by TG2 W-09; 52 PASS; 53 PARTIAL; 54 PASS; 57 PARTIAL; 56, 62, 63 under W-33 by Lane N); W-35 (plan section "W-35": Add to Paper with "prices are not live" ticked; TG2 got PARTIAL: the market-closed refusal comes first, the sentence is `MARKET_DATA_102`); TG2 hand-over rows: D-TG-2 re-check, T1-20, T1-21, T2-06, T2-09, T3-15, T4-04, W-30 monthly half, W-15 builder Save-draft box (T2-21 is Monday).
+- Result row shape: item id, commit, PASS / FAIL / PARTIAL / PLAN FAULT, proof (screenshot or script name).
+
 ## Found, not assigned
 
 - `.github/workflows/app-tests.yml`, job `frontend`: the Playwright step has no own timeout, so a slow step cancels the whole job and leaves no log (CI-2 above; suggested `timeout-minutes: 15` on that step). Evidence: run 46155059897 (cancelled at 25:19, step ran 16:32).
 - `frontend/e2e/screen-*.spec.ts` (and 3 older specs): 75 tests fail on both attempts on the build (counts per file in CI-2); already sent to Lane F3 by the coordinator, listed here so the board has it.
 - `scripts/orchestrator/prepush.py` tools check: it does not compare the installed packages with `requirements-dev.txt`. After the wave 1 merge added `lupa==2.8`, a container installed before the merge failed `tests_app/test_exit_slot_cleanup_ra2_1128.py` (2 tests, `ResponseError`, `assert False is True`) in the full check, 18 minutes in, instead of a one-line "pip install -r requirements-dev.txt" at the start. Fixed here by installing; no file changed. (Lane RA2's test itself is right: 2 passed with lupa.)
+- Migration `0064_order_attempts` was edited in place after wave 1 (8425feead to 6cb539f11): a container that had already run it keeps the old table and grants, and the failure (503, request key store unavailable) points nowhere near the migration. See EXIT-DOOR-2.
 - `tests_app/conftest.py` per-file database clone: a test database behind the code head gives 18 files of a misleading SQL error (`function public.expire_order_request_keys() does not exist`); a one-line "database at <rev>, code head <rev>: run alembic upgrade head" would have saved about an hour (evidence: I-170 first pass above).
 - `tests_app/conftest.py` `redis_url`: with REDIS_URL unset the fakeredis `TcpFakeServer` drops a reply of about 30 KB when the machine is busy (FLAKE-1). Other tests read whole streams without a count (test_broker_disconnect:180, test_bus_socket:374, test_feed_process_boundary:311, test_feed_user_isolation:301, test_feed_control:454); they passed 12 of 12 under the same load, so not changed.
 
