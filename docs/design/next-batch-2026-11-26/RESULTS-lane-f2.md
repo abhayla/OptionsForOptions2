@@ -1,4 +1,4 @@
-STATUS 01:00 | SAFE TO CLOSE | wave 1 (8425feea) merged, prepush TOTAL PASS 1054.4s on this head (an earlier run failed 2 RA2 tests only for want of lupa in this container; installed, green) | all F2 items done at code level, none walked in a browser | KEEP F2's AdjustPlanSheet.vue and PlanEntry.vue | open for the owner: questions (a), (b) | blocker: none
+STATUS 08:00 Sun 29 Nov | browser walk done on build 6cb539f11 (Sonnet helper, headless Chromium, scenario data, market closed): R1 PASS, R2 FAIL then FIXED (reason arrives as an object, rupee target row mis-filed as a stop; tests red first, green), R3 PASS, R4 PASS, R5 PASS for a rupee stop and FAIL for a percent stop (server sends fires_at null: Found, not assigned), R6 CANNOT | push pending its check (due 10:30 IST) | KEEP F2's AdjustPlanSheet.vue and PlanEntry.vue | blocker: none
 
 # RESULTS Lane F2 (frontend plan screens, Review wording, Execute page), branch fix/r3-frontend-f2-1128
 
@@ -61,10 +61,26 @@ The file held four `it` cases (the coordinator counted three): each is covered b
 - "No target is set for this trade." (PlanEntry)
 - Plan block lines: "Stop: 15.38 % (Rs 400.00)", "Target: 50 % (Rs 1950.00)", "Stop (Rs): Rs 400.00" (the labels are the server's plan-sheet labels; the figures the server's)
 
+## Browser walk (29 Nov, build 6cb539f11; helper: Sonnet, headless Chromium, scenario seed of Lane TG2, market closed; report and screenshots kept outside the repo)
+| Row | Build | Result | Text seen |
+|---|---|---|---|
+| R1 plan sheet pairs (I-208) | 6cb539f11 | PASS, caveat | "Stop and Stop (Rs) show different values." and "Target and Target (Rs) show different values."; nothing saved; a single typed box saves (Stop 40 -> Rs 650.00 filled by the server). Caveat: at normal typing speed the server fills the other box after each keystroke, so the boxes agree and no clash exists; the sentence appears when Save is pressed before that reply (reproduced by holding the reply) |
+| R2 Plan block, weekly #1, market closed | 6cb539f11 | FAIL, fixed in this push | printed "Stop: 45 % (Rs 731.25)" and the three "not being checked" lines separately. Cause: the check row's `reason` arrives as a catalogue OBJECT (my code joined only a string) and the rupee target row (rule and trigger id plan.rupee_profit) was filed as a stop. Fixed (PlanEntry.vue isTargetRow, reasonTextOf), 3 new tests red then green; not re-walked |
+| R2 "No target is set for this trade." | 6cb539f11 | PASS | trade #3 |
+| R2 "No stop is set for this trade." | 6cb539f11 | CANNOT | the sheet cannot save a plan without a stop (clearing both boxes saved the playbook's Stop 50 %) |
+| R3 Reset to playbook (D-TG2-1) | 6cb539f11 | PASS | "Switched on again: Spot within this % of a short strike"; no "triggers.T-01"; Rs 400.00 and 15:15 kept. The marker first paints "a condition of the playbook" for a moment, then the name |
+| R4 closed trade (W-29 step 57) | 6cb539f11 | PASS | no "Plan watch" heading and no "nothing is watched" on the builder or on Positions with show closed; the closed sentence stays |
+| R5 Positions / builder Plan watch row, stop stored in rupees | 6cb539f11 | PASS | Fires at "−₹500.00", state Not checked, Now and Distance dashes |
+| R5 same, stop stored as a percent (45 %) | 6cb539f11 | FAIL (server) | Fires at "—": the server sent `fires_at: null` for that row though B3 a40c2053b is in the build (the evaluator's rupee line is None for a percent stop while prices are stale). Under Found, not assigned |
+| R6 Execute page lock (I-182) | 6cb539f11 | CANNOT | `/features` says order_path off: the Execute page redirects to the builder ("Placing orders from this app is switched off for now.") and there is no live socket in the cloud. Proven in vitest only (execute-lock-f2-1128, 13 tests); a walk needs the PC with orders on and a live market |
+| R7 repeat after reload of R1..R5 | 6cb539f11 | same results | |
+The helper raised the `ofo_app` role's connection limit from 5 to 30 in this container only (two stacks exceeded it). It started no broker call and left the repo clean.
+
 ## Found, not assigned (owner's order of 28 Nov 23:35: written here, not fixed, not handed on)
 - frontend/src/components/strategy/SaveDraftBar.vue:379-387, 400-402 (Lane F1's file): the save bar's add-lock poll goes through EVERY id of the add-lock store, including `execute:<id>`, and reads `/paper/strategies/execute:1` every 5 s (a 422 each time; the timer never stops while any id exists). It cannot release a lock early. Evidence: Opus review finding 8 of item 4 (read from the code, not run).
 - frontend/src/lib/tracking.js:95 `paperPostOutcome`: a 585 answer ("A basket was already prepared for this press", 409, templates.py:1097) is classed REFUSED, so the Execute page frees its lock and key on it; the server's open-plan refusal holds. Evidence: Opus review finding 9, run: unknown -> release -> repeat gets 585 -> third press sends a new key.
 - backend/ofo_app/routes/plan_watch.py:164-169: `lim.state == "not_checked"` rows carry no `fires_at` though `_fires_at` is known (W-30, Positions Plan watch row). Routed by the coordinator to Lane B3 already.
+- backend (Lane B3's a40c2053b, plan_watch.py `_fires_at`): a stop stored as a PERCENT (45 %, Rs 731.25) still comes with `fires_at: null` on a not-checked row while prices are stale, because `lim.amount` is None then; only the rupee stop gets its level (walk R5, 6cb539f11).
 - Without a monotonic clock (`performance.now` absent) the wall clock decides the 130 s rule (documented fallback, unknownLocks.js:19): Opus finding 11.
 
 ## Not done
