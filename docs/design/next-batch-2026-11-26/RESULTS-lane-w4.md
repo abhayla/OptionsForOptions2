@@ -1,4 +1,4 @@
-STATUS 11:15 | items 1a to 1i and 2a/2b/T3-15 walked on 3f0c90a00 (no FAIL on a money figure); first push late (full gate takes 30 min); W-30 steps 2 to 6 not done | blocker: coordinator messages refused (device trust)
+STATUS 12:55 | all queue rows walked on 3f0c90a00 (code of e2ab69bc0 is the same product code); W-30 steps 2 and 6 PASS, 3, 5, 7 NOT WALKABLE, 4 = W3 PASS; no FAIL on a money figure | second and last push now | blocker: coordinator messages refused (device trust)
 
 # Lane W4: the unwalked plan rows on the frozen build
 
@@ -41,7 +41,13 @@ Stacks: A = `ofo_tg` (API 8000, worker, vite 4173; seeded as W3: 1090-contract c
 | 2b W-35 closed-market half | **PASS** | `POST /paper/strategies/1/orders` with `prices_not_live_confirmed` true and false: both `HTTP 409 MARKET_DATA_102` `The market is closed. Orders can be placed once it opens.`; `paper_orders` 24 before and 24 after. |
 | 2b Entry distance line | **NOT WALKABLE** | `strategy_entry_facts` is empty on both databases (no entry facts written by scenario or SQL orders; door shut when closed). Tick half: Monday. |
 | 2c T3-15 history screen | **PASS** | Path: builder > `More` > `History` (drawer `Strategy history`). Three drafts (#9 to #11) bulk deleted (`Delete 3 strategies?`, `3 strategies deleted.`) and Undone: each history `29 Nov 2026, 10:55:55 IST Restored` and `29 Nov 2026, 10:55:53 IST Deleted`. `w4_2c_t315.js`. |
-| 2c W-30 steps 2 to 6 | **not done** | the plan contains the "R2 test" set-up (plan line 856); not built (context limit). Step 3 (worker log row) NOT WALKABLE with the market closed. |
+| 2c W-30 set-up | done | playbook `R2 test` = copy of the Iron Condor system default (id 15), T-06 monthly `30/30/20` (weekly stays `50/50/40`), made active; plans on #6 (monthly 14 Dec) and #7 (weekly 8 Dec) accepted from it (a second `POST adjustment-plan` replaces the plan; `PUT` with another `playbook_id` is refused `USER_INPUT_157`). Expected first-stage stop: monthly 30, weekly 50: **plan #6 `stop 30`, `Rs 1813.50`; plan #7 `stop 50`, `Rs 812.50`**. |
+| 2c W-30 step 2 (change only the Target) | **PASS** | `PUT adjustment-plan {playbook_id 15, target "40"}`: #6 target 50 -> 40 (`Rs 1482.00`), stop stays `30` / `Rs 1813.50`; #7 target 40 (`Rs 1950.00`), stop stays `50` / `Rs 812.50`. Builder #6: `Stop: 30 % (Rs 1813.50), not being checked: ...` and `Target: 40 % (Rs 1482.00)`; builder #7: `Stop: 50 % (Rs 812.50)`; plan watch (`/api/plan-watch`, builder table, Positions) stop level `-1813.50` (#6) and `-812.50` (#7), the same on all three. `w4_w30.js`. |
+| 2c W-30 step 3 (which row the live check used; worker log `adjustment check:`) | **NOT WALKABLE** | the check does not run with the market closed: Plan watch says `Stop: not being checked: No adjustment opportunity checked: prices stale or missing.` (the level 30 % monthly is on the line, the log line needs a live check). |
+| 2c W-30 step 4 (Reset to playbook) | W3 **PASS** on 6cb539f11 (D-TG2-1, `t219.js`, `d4.js`), not repeated | wave 3 did not touch the plan sheet's reset text (`PlanEntry.vue` changed by 11 lines only; no reset text in the diff). |
+| 2c W-30 step 5 (expiry 30 Mar 2027) | **NOT WALKABLE** | the catalogue runs to 14 Dec 2026; no contract expires 30 Mar 2027. |
+| 2c W-30 step 6 (request sent, answer lost, reload) | **PASS** | browser route let `PUT /api/strategies/6/adjustment-plan` reach the server and dropped the answer (`connectionreset`); after reload the server plan is complete: `playbook_id 15, target "35", stop "30", stop_rupees "1813.50", max_adjustments 2, time_exit 14:30`. `w4-w30-step6-reload.jpg`. |
+| 2c W-30 step 7 (contract list not loaded) | **NOT WALKABLE** | needs the catalogue unloaded; W3 recorded that removing catalogue rows breaks every read until an API restart; not forced. |
 | 2c W-15 same-side | **NOT WALKABLE** | no Buy/Sell toggle on a leg row (W3). |
 
 ## Found, not assigned
@@ -69,6 +75,6 @@ Stacks: A = `ofo_tg` (API 8000, worker, vite 4173; seeded as W3: 1090-contract c
 
 ## Not done
 
-W-30 steps 2, 4 to 6; the 55 percent report; anything the coordinator adds. The message to the coordinator was refused (device trust); the I-177 question is open.
+nothing in the queue (the 55 percent line was passed; no new work added). The message to the coordinator was refused (device trust); the I-177 question is open.
 
-SAFE TO CLOSE (head: the push of this file; left: W-30 steps 2 to 6, the I-177 answer, `git worktree remove ../wt-build`).
+SAFE TO CLOSE (head: the push of this file; left: the I-177 answer from the coordinator, `git worktree remove ../wt-build` (refused while build files are untracked), stopping the local stacks).
