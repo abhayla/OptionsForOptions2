@@ -1,4 +1,4 @@
-STATUS 23:55 | all my tasks done (group A on a1d704225, group B on RA2/B3/F2/F3/FJ2/B2/B1b/F1b heads, group C partly); the owner's order of 23:35 read: no new tasks | next push: none after this one | blocker: none | SAFE TO CLOSE
+STATUS 08:30 Sun 29 Nov | the coordinator's list walked on 6cb539f11 (I-41 re-buy, I-182, I-205 missing row, I-91, I-191; rest listed Not done) | next push: none after this one | blocker: none | SAFE TO CLOSE
 
 # Lane W2 results: per-item cloud proofs of the MUST fixes (28 Nov 2026)
 
@@ -96,6 +96,20 @@ The unknown outcome is an OPEN `order_attempts` row for strategy 1 (what a crash
 | unknown-result sentence has no "before trying again" | PASS | `f1b-a-sentence.jpg` | `We could not confirm the order. Check the Orderbook; no second order is sent until the answer is known.` |
 | "Two minutes have passed" follows the lock's clock, wall clock forward | PASS | `f1b-b-fwd.jpg`, `f1b-b-back.jpg` | wall clock +200 s and -200 s after a reload, 20 to 35 s real after the cut: the line is NOT shown, Confirm greyed |
 | builder Retry after a failed read | PASS | `f1b-c-builder-down.jpg` | API stopped: `This strategy's paper position could not be read, so it is not shown. Try again.` and a `Retry` button |
+
+## Sunday 29 Nov: the coordinator's list on the build `6cb539f11` (integration/weekend-r3-1129, migration head `0064_order_attempts`)
+Scenario PATH-01 (stores orders) through the build's own API and frontend; no broker, paper only.
+| Item | Commit | Result | Proof | One line |
+|---|---|---|---|---|
+| I-41 re-buy of a closed contract (#725, #741) | 6cb539f11 | PASS (API figures) | `rebuy.py` | PATH-01 NIFTY 22950 PE (2 lots, bought 60.05): exit of 1 lot at 9.40 -> booked -3,292.25 (= (9.40-60.05) x 65, exact), unbooked 5,531.50 -> 8,823.75 (+3,292.25, the sold lot leaves it); buy of the SAME contract again at 9.40 -> legs back to 130, booked unchanged -3,292.25, unbooked unchanged 8,823.75, charges paid 161.58 -> 185.45, booked after charges -3,477.70 (= -3,292.25 - 185.45) |
+| I-41 D-11 table total follows the Add booked P&L switch | 6cb539f11 | PARTIAL | - | the owner's question O-4 is still open (the table total stays "always includes booked" unless he says otherwise); not judged |
+| I-41 D-14 0DTE figures | - | NOT WALKED | - | needs an expiry-day trade that stores orders; only PATH-01 stores them (Lane TD saw D-14 PASS on ADJ-08) |
+| I-182 Execute page lock after an unknown outcome | 6cb539f11 | NOT WALKABLE | `exe.js`, `exe-probe.jpg` | the page now has the lock (source: `decideLock`, `EXECUTE_UNKNOWN_TEXT`), but `/strategy/2/execute` is guarded: `Placing orders from this app is switched off for now. You can build, save and track strategies.`; the page is unreachable, so only the unit tests prove it |
+| I-205 missing strategy row must not blind the book | 6cb539f11 | PASS (DB test) | `tests_app/test_missing_row_ra2_1128.py` = 3 passed (own database, migrated to head) | not seedable live: every order table has a foreign key to `strategies` |
+| I-91 closed rows, empty cells | 6cb539f11 | PARTIAL | `i91.js`, `i91-positions-closed.jpg` | after exiting all four PATH-01 legs, Positions > Paper > Show closed positions: no empty cell in any row (the only empty cell is the checkbox column); the closed row `B NIFTY 22950 PE (closed) 3 lots 43.17 9.40 (avg of 2) Booked -6,584.50 Unbooked - P&L -` shows a dash in P&L although Booked is a figure |
+| I-191 GET alerts timing | 6cb539f11 | PASS (cloud, empty tables) | curl x3 | `/api/alerts/active` 6 to 11 ms, `/api/alerts/answered` 5 to 8 ms (the 6.5 s PC link is not provable here) |
+| I-188 builder add lock | - | not in the build | - | F1b's fix is not in 6cb539f11, as the coordinator said |
+| I-131, I-200, I-201, I-60, I-177, I-88, the Home-sentence SHOULD/LATER rows | - | NOT WALKED | - | I-131 needs a feed that goes silent (none in the cloud); I-200 and I-201 need dismissed and failing suggestion data; I-60, I-177, I-88 and the Home sentence rows ran out of the lane's context before they could be walked |
 
 ## Defects found
 - **D-W2-1 (I-188, FAIL of the clock-jump walk; commits e2da71f50 and a1d704225).** Steps: scenario PATH-01, Positions > Paper, tick a leg, Exit, Confirm with the request cut before the server; open a second tab, reload it with the browser's wall clock set +200 s (script: `sessionStorage w2off`, `Date.now()` shifted, `performance.now()` not) 46 s of real time after the cut; tick the leg, Exit, Confirm. Seen: Confirm was enabled and a POST went out (`90ff30a6`, the same key as the cut one). Expected: the lock holds until the monotonic window (120 s) has passed (Z2 review T3 in `lib/unknownLocks.js`: "a wall clock set forward never releases a lock early"). Cause (read from the header of `unknownLocks.js`): a fresh page instance has no monotonic stamp, so it trusts the wall age ONCE at first sight, clamped to window + 1 s: a reload with a forward-jumped clock reads as an expired lock. Cost: bounded, because the resend carries the SAME key, so the server answers the first request (see I-138); a different set of orders would be the risk. Screenshot `i188-5-clockjump.jpg`.
