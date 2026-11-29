@@ -33,6 +33,7 @@ from types import SimpleNamespace
 from typing import Annotated, Any, Literal, get_args
 
 from fastapi import APIRouter, Depends, Query, Request
+from ofo import market_calendar
 from ofo.adjustment.approaches import EntryFacts
 from ofo.charges import ChargeRates
 from ofo.charges.paper_charges import PaperFill, charges_sum, paper_charges
@@ -629,14 +630,17 @@ async def _stored_close_snapshot(ctx: MarketContext | None, underlying: str, ids
     a stored figure), else None. Display only: stops, exits and fills read ``leg_price`` and never see this."""
     if ctx is None or not ids:
         return None
+    if market_calendar.market_status(ctx.clock()) is market_calendar.MarketStatus.NO_CALENDAR:
+        return None  # Lane B1b item 4: unknown counts as closed for ORDERS, never as a stored close shown LIVE
     snapshot = await _snapshot(ctx, None, underlying, ids)
     return snapshot if snapshot.market_closed else None
 
 
 def _served(connected: bool, snapshot: Any, prices: dict[int, paper.Price]) -> bool:
     """The books read as served when a session is connected, or when no session is but the stored close prices at
-    least one open contract (the figures then carry the close's own time); else NOT_CONNECTED, as before."""
-    return connected or (snapshot is not None and any(paper.is_live(p) for p in prices.values()))
+    least one open contract WITH a quote time (the figures then carry the close's own time; Lane B1b item 4 backstop: a
+    LIVE book with no session never has an empty ``as_of``); else NOT_CONNECTED, as before."""
+    return connected or (snapshot is not None and any(paper.is_live(p) and p.at is not None for p in prices.values()))
 
 
 def _paper(orders: Sequence[paper_store.StoredOrder]) -> list[PaperOrder]:
@@ -2318,6 +2322,26 @@ async def _triggers_out(db: Any, strategy_id: int, already_set: bool = False,
         for r in rows]})
 
 
+async def _answer_after_commit(db: Any, strategy_id: int, **kwargs: Any) -> TriggersOut:
+    """Lane RA2 (Opus F-3 of Lane RA): the answer of a trigger route is built AFTER its commit. A read that fails then
+    (the list, the contracts, the book) must never report a stop that WAS stored as failed: the answer is built once
+    more on a clean transaction. If that fails too the route says so truthfully: "Your stop was saved, but the list
+    could
+    not be read" (a refusal with that sentence), never an error that reads as "not saved" and never an empty list that
+    reads "no stops" (Opus review). Nothing is stored twice either way: a repeat press is answered ``already_set``."""
+    for attempt in (1, 2):
+        try:
+            return await _triggers_out(db, strategy_id, **kwargs)
+        except Exception:  # noqa: BLE001 - committed; only the reading failed (CancelledError is not caught)
+            _LOG.error("triggers answer of strategy %s after the commit failed (try %s)", strategy_id, attempt,
+                       exc_info=True)
+            try:
+                await db.rollback()
+            except Exception:  # noqa: BLE001 - nothing is pending after the commit; a failed rollback changes nothing
+                _LOG.error("rollback after a failed triggers answer failed", exc_info=True)
+    raise StrategyRefused("paper_trigger_saved_list_unread", Failure.CONFLICT)
+
+
 @router.get("/paper/strategies/{strategy_id}/triggers", response_model=TriggersOut)
 async def list_paper_triggers(strategy_id: int, db: Annotated[Any, Depends(get_db)],
                               user_ref: Annotated[str, Depends(current_user_ref)]) -> TriggersOut:
@@ -2448,7 +2472,7 @@ async def add_paper_triggers(strategy_id: int, body: TriggerIn, db: Annotated[An
         await db.rollback()
         raise
     paper_monitor.notify()
-    return await _triggers_out(db, strategy_id, already_set=not fresh, already_armed=duplicate, kind=kind)
+    return await _answer_after_commit(db, strategy_id, already_set=not fresh, already_armed=duplicate, kind=kind)
 
 
 async def _record_stop(db: Any, user_ref: str, stored: Any, new: paper_trigger_store.NewTrigger,  # noqa: PLR0913
@@ -2489,7 +2513,7 @@ async def cancel_paper_trigger(strategy_id: int, trigger_id: int, db: Annotated[
         await db.rollback()
         raise
     paper_monitor.notify()
-    return await _triggers_out(db, strategy_id, kind=kind)
+    return await _answer_after_commit(db, strategy_id, kind=kind)
 
 
 @router.post("/paper/strategies/{strategy_id}/triggers/{trigger_id}/keep", response_model=TriggersOut,
@@ -2532,7 +2556,7 @@ async def keep_paper_trigger(strategy_id: int, trigger_id: int, db: Annotated[An
         await db.rollback()
         raise
     paper_monitor.notify()
-    return await _triggers_out(db, strategy_id, kind=kind)
+    return await _answer_after_commit(db, strategy_id, kind=kind)
 
 
 async def _alerts_out(db: Any, user_ref: str) -> AlertsOut:
@@ -2624,6 +2648,8 @@ identity = _identity
 open_ids = _open_ids
 connected = _connected
 market_snapshot = _snapshot
+stored_close_snapshot = _stored_close_snapshot
+served = _served
 open_prices = _prices
 exact = _exact
 engine_orders = _paper

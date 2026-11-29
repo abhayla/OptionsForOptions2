@@ -1,4 +1,4 @@
-STATUS (28 Nov, IST): pushed df1f89764 earlier; CI-2 (frontend job cancelled at 25 min) FOUND, see section CI-2: not a hang; 1956 Playwright tests (was 282) of which 75 fail twice (screen-* specs, not in frontend lane's reach from here) ate about 10 of the 16.5 min; timeout line raised 25 -> 40 in app-tests.yml (frontend job only), not yet pushed. CI-1, I-184, I-126, I-170, I-176 done; I-168 green alone; I-204 build re-run waits for wave 0. Messages to the coordinator are refused (device trust); read this line.
+STATUS 00:10 IST CLOSED again (owner's order of 23:35 read; coordinator confirmed it is theirs): EXIT-DOOR DONE on the wave 1 head 8425feead: cause is NOT the table paper_alerts (it exists) but Lane B2's new table order_attempts (0064): the test's cleanup did not delete its rows before the strategies delete; fixed in the test, test_exit_door.py 37 passed (was 2 failed). Earlier: I-184, I-126, I-204, I-168 (B3 branch), I-170, I-176, CI-1, CI-2, FLAKE-1 all pushed. NOT DONE: walker rows W-07, W-35 and the TG2 hand-over list (budget ended; a walk needs hours of set-up). SAFE TO CLOSE. send_message to the coordinator is refused (device trust): this line is the reply.
 
 # RESULTS: Lane T (test-only gaps and tooling)
 
@@ -15,8 +15,8 @@ below is after that step, with `OFO_TEST_DB_PER_FILE=1` and the proxy variables 
 |---|---|---|---|---|
 | I-184 | "Three stale xfail strict markers in tests_app/test_slow_price_source_live_day.py" | grep of `xfail|strict` on the build head: nothing | 10 passed (file alone) | none needed (already clean) |
 | I-126 | "Two plan-watch tests read the real clock and fail Friday after 15:00" | pins 8ed916db, cdce22ce are ancestors of the build | `tests_app/test_plan_watch.py` 13 passed; the two pinned tests are `test_a_hanging_market_read_is_cut_at_the_budget_and_answers_not_live` and `test_a_quote_answering_after_the_market_was_cut_is_not_asked` (they call `_pin_server_clock`) | none needed |
-| I-204 | "Three FE2 DB tests fail on the merged build (F-39)" | build e2da71f50: 3 failed, 2 passed (`real_position_exit_refused`) | fix branch origin/fix/r3-leftovers-1128 (951aa698c, worktree, removed after): 5 passed. Build re-run after wave 0: PENDING | none (fix is a5259db50 on that branch) |
-| I-168 | "Pool-not-held plan-watch tests fail on the unmodified build; test_d36 assumes a fresh database" | first pass (under load, DB behind head): `test_pool_not_held_across_market_wait.py` 3 failed | alone on the r3 build with a database at head: `test_pool_not_held_across_market_wait.py` 5 passed, `test_d36_adjustment_counts.py` 6 passed. Re-run after Lane B3's I-48 lands: PENDING (not on origin) | none (no test change needed) |
+| I-204 | "Three FE2 DB tests fail on the merged build (F-39)" | build e2da71f50: 3 failed, 2 passed (`real_position_exit_refused`) | fix branch origin/fix/r3-leftovers-1128 (951aa698c, worktree, removed after): 5 passed. Build re-run after wave 0 (a1d704225, worktree, removed after): 5 passed. CLOSED | none (fix is a5259db50, now on the build) |
+| I-168 | "Pool-not-held plan-watch tests fail on the unmodified build; test_d36 assumes a fresh database" | first pass (under load, DB behind head): `test_pool_not_held_across_market_wait.py` 3 failed | alone on the r3 build with a database at head: `test_pool_not_held_across_market_wait.py` 5 passed, `test_d36_adjustment_counts.py` 6 passed. On origin/fix/r3-backend-b3-1128 (ecf8e8f99, with I-48 cut 2; worktree, removed after): `test_pool_not_held_across_market_wait.py` 5 passed, `test_d36_adjustment_counts.py` 6 passed. CLOSED on both heads; B3's branch is not in the build yet, so no re-run on the build | none (no test change needed) |
 | CI-1 (coordinator, front of queue) | CI pull 881, job domain-tests, commit a1d70422: `tests/test_alert_kinds.py::test_the_migration_copies_the_table` ModuleNotFoundError: No module named 'alembic' | clean venv (pyyaml, jsonschema, pytest, mypy only): 1 failed, 12 passed | same venv: 13 passed; mutation (an extra answer in the 0054 literal) makes it fail, so the guard still runs; ruff clean | see git log |
 | I-170 | "27 DB tests in 12 files fail on a clean run" | 18 files, 28 tests failed (511 files run one by one, `OFO_TEST_DB_PER_FILE=1`, while the pre-push check used the machine) | the same 18 files alone, database at head 0062: 0 failed, 249 passed | none (no test change needed) |
 | I-176 | "11 of 29 failing tests never named" | all 28 failures named below (`-rf`) | 0 unnamed, 0 failing | none |
@@ -57,6 +57,14 @@ Decided: only the frontend job's `timeout-minutes` line in .github/workflows/app
 
 Suggested (not done): a `timeout-minutes: 15` on the Playwright step itself so a slow step ends red with its log instead of a cancelled job with none.
 
+## FLAKE-1: tests_app/test_feed_control.py "load-flaky" (coordinator's item)
+
+- **Which test:** `test_no_token_or_fingerprint_is_on_the_bus_or_in_any_log_line`. Alone on a quiet machine: 16 passed in 18.7 s. With six busy-loop processes on 4 CPUs: the file failed in 2 of 3 runs; the one test alone failed in 5 of 8 runs, always at the same line (the `xrange` of the whole ticks and control streams): `redis.exceptions.ConnectionError: Connection closed by server` after `IncompleteReadError: 10365 bytes read on a total of 27972 expected bytes` (other runs 28761 of 30914, 32261 of 32588).
+- **Why it depends on load:** with REDIS_URL unset (a lane's machine, the pre-push check) the `redis_url` fixture serves the bus from fakeredis `TcpFakeServer`, a pure-Python server on a non-blocking socket; one reply of about 30 KB is cut part-way when the machine is busy and the client reads slowly. CI uses a real `redis:7` service and is not exposed. Not shared state between tests, not a sleep, not a product timing fault: no product file to name for Lane B1b.
+- **Fix (test side):** a helper `_read_whole_stream` reads the stream 10 entries at a time (exclusive `(id` start) so no reply is large; the secret scan over the same entries is unchanged. Checked equal to a single `XRANGE` for 0, 1, 10, 11 and 250 entries on the stand-in.
+- **Proof:** same load, the same single test: 12 of 12 passed (before: 5 of 8 failed). Ruff clean.
+- **Same class:** other tests that read a whole stream without a count (`test_broker_disconnect`, `test_bus_socket`, `test_feed_process_boundary`, `test_feed_user_isolation`) run 3 times each under the same load: 12 of 12 passed, so they are not changed. Their reads are small; if one of them ever shows the same error, use the same helper.
+
 ## For Lane Z3
 
 (New `*_t_1128.py` files: none so far.)
@@ -77,12 +85,30 @@ None. No product code was at fault in any run.
 
 - Friction row for the coordinator (I1; this lane may not edit docs/process/friction-log.md): "Cloud test database `ofo_test` has no schema at session start: every DB test fails with `relation public.catalogue_contracts does not exist` until `db_run.py . python -m alembic -c backend/ofo_app/alembic.ini upgrade head` is run; a 60 min foreground run of all tests_app was killed at 62 percent by the default background limit. Fix to recommend: cloud_services.sh migrates ofo_test, and the lane brief gives the 7200000 ms limit for a full tests_app run." Status: new.
 
+## EXIT-DOOR: test_exit_door.py no_deadlock cases (coordinator's item, Lane R1's report)
+
+- **Reproduced** on the wave 1 head 8425feead (database migrated to 0064): `tests_app/test_exit_door.py` 2 failed, 35 passed: `test_monitor_and_tracking_exit_at_once_one_wins_no_deadlock[before_claim]` and `[before_place]`. On the earlier build a1d704225 (migrations to 0062) both passed.
+- **Cause (differs from the report):** `paper_alerts` was not removed or renamed (no migration after 0029 touches it; it exists). The first error is `ForeignKeyViolationError: update or delete on table "strategies" violates foreign key constraint "order_attempts_strategy_id_fkey" ... Key (id)=(36) is still referenced from table "order_attempts"`. Lane B2's migration 0064 adds `public.order_attempts` (one row per door call, `strategy_id` keyed to strategies); the test's `_remove_paper_rows` deleted `paper_alerts`, `adjustment_suggestions`, `paper_triggers` and `paper_orders` but not `order_attempts`, so removing the test's strategy failed.
+- **What the tests guard:** a lock order: the monitor's exit and the tracking exit at the same moment, one wins, no deadlock (the assertions are unchanged and still run).
+- **Fix (test side):** `order_attempts` is added to the tables `_remove_paper_rows` empties before the strategies are deleted. After: `tests_app/test_exit_door.py` 37 passed. Ruff clean, ratchet OK.
+- **Why CI's server job did not report them:** nothing hides them. The job runs the whole `tests_app` with `-m "not full_chain"` and these tests carry no marker; they only fail on a head that has migration 0064, which is wave 1. The CI run on 8425feead is the first that can show it (the coordinator says it is running).
+- **Not run:** the full `tests_app` on the wave 1 head. Other tests that create rows through the exit doors could leave `order_attempts` rows in the same way; I have not looked (not mine to start under the 23:35 order).
+
+## Found, not assigned
+
+- `.github/workflows/app-tests.yml`, job `frontend`: the Playwright step has no own timeout, so a slow step cancels the whole job and leaves no log (CI-2 above; suggested `timeout-minutes: 15` on that step). Evidence: run 46155059897 (cancelled at 25:19, step ran 16:32).
+- `frontend/e2e/screen-*.spec.ts` (and 3 older specs): 75 tests fail on both attempts on the build (counts per file in CI-2); already sent to Lane F3 by the coordinator, listed here so the board has it.
+- `scripts/orchestrator/prepush.py` tools check: it does not compare the installed packages with `requirements-dev.txt`. After the wave 1 merge added `lupa==2.8`, a container installed before the merge failed `tests_app/test_exit_slot_cleanup_ra2_1128.py` (2 tests, `ResponseError`, `assert False is True`) in the full check, 18 minutes in, instead of a one-line "pip install -r requirements-dev.txt" at the start. Fixed here by installing; no file changed. (Lane RA2's test itself is right: 2 passed with lupa.)
+- `tests_app/conftest.py` per-file database clone: a test database behind the code head gives 18 files of a misleading SQL error (`function public.expire_order_request_keys() does not exist`); a one-line "database at <rev>, code head <rev>: run alembic upgrade head" would have saved about an hour (evidence: I-170 first pass above).
+- `tests_app/conftest.py` `redis_url`: with REDIS_URL unset the fakeredis `TcpFakeServer` drops a reply of about 30 KB when the machine is busy (FLAKE-1). Other tests read whole streams without a count (test_broker_disconnect:180, test_bus_socket:374, test_feed_process_boundary:311, test_feed_user_isolation:301, test_feed_control:454); they passed 12 of 12 under the same load, so not changed.
+
 ## Not done
 
-- Coordinator messages (send_message to the parent) are refused: "elevated_session_untrusted_device"; the remedy is an owner card (confirm_repository_trust) that also limits this session to trusted devices for good, so it was not raised unasked. Status goes through this file and the push line.
-- I-168 (needs B3's I-48 on origin), I-204 build re-run (needs wave 0).
+- Walker rows W-07, W-35 and the TG2 hand-over list (D-TG-2 re-check, T1-20, T1-21, T2-06, T2-09, T3-15, T4-04, the W-30 monthly half, the W-15 builder box; T2-21 is Monday): no build commit after wave 1 was named to me, the origin build head is still a1d704225, and the 300-minute budget ended at 23:45 IST. No successor is started.
+- I-168 and I-204 re-run on the build after Lane B3's merge (green on B3's branch ecf8e8f99, on the build a1d704225 for I-204).
+- Coordinator messages (send_message to the parent) are refused all through the session ("elevated_session_untrusted_device"); the remedy is an owner card that limits this session to trusted devices for good, so it was not raised unasked. Status went through this file and the push lines.
 
-SAFE TO CLOSE: no (items 4 to 6 open)
+SAFE TO CLOSE: yes (items 1 to 6, CI-1, CI-2 and FLAKE-1 done and pushed; the open points above are listed, none is started)
 
 
 ---

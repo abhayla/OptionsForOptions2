@@ -1,4 +1,4 @@
-STATUS 23:20 | MUST stored-close as-of PUSHED: code commit 45ff71c20 + 9f4f37c1b, gate TOTAL PASS 1139.6s; the build lane merges RA2 (88500c2a9) only together with it | I-66 pushed 937e80bbe | queue empty | blocker: none (send_message to the coordinator refused: elevated_session_untrusted_device; this line is the report)
+STATUS 00:55 IST 29 Nov | PUSHED: CI-2 spec fixes (all 8 screen specs + positions/index-view specs), W-25 D tests, Positions not-connected fix; gate TOTAL PASS 1185.9s on cac25b2fb (wave 1 8425feea merged) | browser specs still failing: 0 by my single run (1652 passed / 0 failed / 20 flaky-on-retry / 2 skipped; real-API files 14 passed / 2 skipped); CI's run on the build decides | Not done: none of my queue | SAFE TO CLOSE
 
 # RESULTS Lane F3 (frontend tail), branch fix/r3-frontend-f3-1128, base origin/integration/weekend-r3-1129 + FJ2 68a46dd62 + RA2 (fix/r3-leftovers-2-1128)
 
@@ -39,6 +39,19 @@ Touched outside my list, as-of lines only (the coordinator allowed it): PaperBoo
 Wording pending owner read: "As of <date, time IST>" (same prefix everywhere).
 For RA2 / backend: `totals_as_of` could include stored-close books; the page computes the oldest itself until then.
 
+## W-25 part D (coordinator 22:55 IST, owner's PC round 2, build 829ff65f): a failed or slow read greys every Exit
+Reproduced on the Positions paper list (PaperStrategies), test first (exit-slow-failed-read-f3-1128, 5 tests): NOT reproduced. After a good read and a failing refresh, with a leg ticked, Exit is enabled, opens the dialog, the dialog says "Prices are not live..." and, with the market closed, also the server's market-closed sentence (ADR-330 (60)); Confirm is off; nothing is sent. With nothing ticked the button is grey with its plain line (that grey is the tick rule, not the read). A failed FIRST read has no list: the error block with Retry and no Exit control; a slow first read shows the loading line and no Exit control (the API client times out at 10 s; the PC's link at ~134 ms per query makes a long page read time out and show the error block). The tests stay as guards.
+What does grey every Exit on a failed read: the builder's book panel (PaperBookPanel: Exit all and each leg's Exit), by the older D-05 / REQ-109 AC-5 rule, with its reason line; exit-gate-d05 pins it. That is the F1b lane's file and a money screen: not changed here.
+Possible clash, so not decided: ADR-330 (60) ("Not chosen: grey the Exit button itself") against D-05 (no exit from old prices, the builder greys Exit on a failed read). They agree on Positions (button open, dialog explains, Confirm off) and differ in the builder's panel.
+
+## CI-2: the failing browser specs (coordinator 17:24 UTC, confirmed 23:44 IST)
+Classification table and the result: `docs/design/next-batch-2026-11-26/ci2-playwright-classification-f3.md` (98 distinct tests failing on my head, (b) stale spec 97 + (c) 1, (a) none, (d) none; every one fixed to the decided behaviour, none skipped or quarantined). Count still failing after this push: 0 (single-run result above; CI's own run on the build decides). One product change rode in: Positions, not connected, keeps a clean four-part server message with a Retry (my own item 3 had dropped its next action).
+Money-path note (Exit): the spec changes for the Exit dialog only re-pin what the product already does (market-state answer asked first, idempotency key in the body, Confirm waits for the re-read after an unknown outcome, a failed read leaves Exit open with the dialog explaining). No Exit code was touched.
+
+## Found, not assigned
+- Builder PaperBookPanel.vue (Lane F1b): Exit all / each leg's Exit greyed while a read has failed (D-05) against ADR-330 (60); see "Question for the owner".
+- CI frontend job time: Playwright with all specs green is about 9 minutes on 4 workers here; the CI runner uses 2 workers (playwright.config.ts): expect 15 to 18 minutes for that step.
+
 ## For the owner lane
 - Lane F1/FJ2, `PaperStrategies.vue` row `paper-closed-leg`: the cells `paper-closed-unbooked` and `paper-closed-pnl` are `pnlText(null)` (a dash). Print `c.unbooked` and `c.pnl` (new fields of readPaperList's closed row), else `c.pnlReason`, when present.
 - Backend (Lane RA2/B2) `backend/ofo_app/routes/paper.py` `_closed_row` (line ~716): add `unbooked_text` and `pnl_text` (a closed lifecycle has nothing left to book: its P&L is its booked) or `pnl_reason_text`. Until then the Positions closed row keeps its dash cells; ClosedRows.vue (P&L table, builder) shows the two columns only when the server sends a figure or reason.
@@ -49,6 +62,7 @@ For RA2 / backend: `totals_as_of` could include stored-close books; the page com
 - A LIVE book with a readable `as_of` is a stored close: "As of <time>" line (RA2 note).
 
 ## Question for the owner
+- W-25 D / builder Exit on a failed read: ADR-330 (60) says the Exit control opens its dialog and the dialog gives the reason ("Not chosen: grey the Exit button itself"); D-05 / REQ-109 AC-5 (tests exit-gate-d05) grey Exit all and each leg's Exit in the builder's book panel while the read has failed. On Positions the two already agree. Real case: PC round 2, ~134 ms per query, read slow/failed: every Exit greyed, the market-closed sentence never reached. Recommendation: make the builder's panel open the same dialog (as Positions does since 28 Nov, FJ r3), which says "Prices are not live" and keeps Confirm off; the same fail-closed result with a reason the user can read. Lane F1b owns PaperBookPanel.vue.
 - W-15 (LegList.vue): the B/S badge of a leg is a plain span; there is no side toggle. Real case: W-15, two identical legs (same expiry, strike and type): the user cannot flip one to the other side in the list, only delete and re-add (TG: "not built"). A toggle changes what the builder lets a user do, so it is a product decision. Recommendation: build it as a click on the B/S badge that flips that leg only, with Undo, in LegList for the builder, after you approve the wording.
 - Does the Real total hide at 90 s (the server's own stale rule, as built) or earlier? OLD_FIGURE_TEXT "The real P&L figure is more than 90 seconds old and is hidden until the next read." is marked pending owner read in source. Recommendation: keep 90 s: the page re-reads every 30 s, so a figure older than 90 s means three reads failed.
 
@@ -69,4 +83,4 @@ ADR-259 (6 Nov 2026): a strategy whose every leg is closed leaves My Strategies'
 |---|---|---|
 | items 1-4 | Sonnet (this session) | 55 |
 
-SAFE TO CLOSE (head = the pushed head of fix/r3-frontend-f3-1128; left: item 4 needs backend `_closed_row` fields and Lane F1's PaperStrategies cells, item 9 W-15 and the 90 s question are owner questions, nothing proved in a browser)
+SAFE TO CLOSE after the push of 29 Nov ~01:00 (head = the pushed head of fix/r3-frontend-f3-1128; left: item 4 needs backend `_closed_row` fields and Lane F1's PaperStrategies cells, item 9 W-15 and the 90 s question are owner questions, nothing proved in a browser)
