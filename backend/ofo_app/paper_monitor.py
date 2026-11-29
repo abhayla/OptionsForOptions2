@@ -87,10 +87,6 @@ EXIT_NOT_RUN_KIND: Final = "stop_fired"
 INDEX_WAIT_SECONDS: Final = 1.0
 
 
-#: Lane FE3 item 6: the wordings of the line of a leg stop that HAS fired (past tense, the figure at the fill), for
-#: reading a stored line back (``actionable_alerts.inform`` ``restore``); the list in ``paper_alert`` is not
-#: this lane's.
-FIRED_LINE_TEMPLATES: Final = ("paper_leg_stop_fired", "paper_leg_stop_fired_unlimited", "paper_leg_stop_fired_unknown")
 #: Lane FE3 item 2: a reload that could not read the book (armed triggers, position kinds, orders) is tried again this
 #: soon, and the last known watch list is kept for at most ``BOOK_UNREAD_MAX_S`` of failure (the same two minutes as the
 #: heartbeat rule, ``monitoring_state.SNAPSHOT_STALE_S``): past it no exit is judged and every trade is reported
@@ -160,10 +156,6 @@ def _contract_text(found: tracked_contracts.TrackedContract) -> ExplanationText:
 _NOT_APPLICABLE_WHY: dict[str, str] = {"real": monitoring_state.EXIT_NOT_APPLICABLE}
 
 
-class BookUnreadError(RuntimeError):
-    """A read of the book (armed triggers, position kinds, orders) answered nothing usable: the last watch is kept."""
-
-
 class PaperMonitor:
     _held_count: int | None = None  # last logged count (class default: tests skip __init__)
     def __init__(self, sessions: Sessions, feed: Callable[[], LiveFeed | None], *,  # noqa: PLR0913 - seams
@@ -193,6 +185,7 @@ class PaperMonitor:
         self._retry_at: dict[int, float] = {}  # trigger id -> monotonic time of its next polled attempt
         self._judged: dict[int, tuple[Decimal, datetime.datetime]] = {}  # trigger id -> the reading it last crossed on
         self._blocked: set[int] = set()  # trigger ids crossed on a reading that did not run (reported not run)
+        self._worker_open: tuple[bool, datetime.datetime] | None = None  # item 6: the worker's answer and its instant
         self._carried: list[NormalizedQuote] = []  # ticks queued on a handle a reload replaced: judged, never lost
         self._exits_publisher: tuple[Any, monitoring_state.ExitsPublisher] | None = None
         self._dirty = True
@@ -285,11 +278,10 @@ class PaperMonitor:
         evaluated or fired: it is left as it is and told once as not applicable. One read for every armed strategy."""
         from ofo_app import position_kind, strategy_store  # noqa: PLC0415 - late: the one kind rule and its reader
         kinds = await strategy_store.kinds_of(session, sorted({a.trigger.strategy_id for a in armed}))
-        if armed and self._ever_loaded and all(k == position_kind.UNKNOWN for k in kinds.values()):
-            # Lane FE3 (review F3): ``kinds_of`` answers "unknown" for every id when its read FAILS (it swallows the
-            # error until Lane FD4 makes it raise); every kind unknown after a list was known is that failure, not a new
-            # fact: the last list is kept (and the age rule applies), never replaced by an empty one
-            raise BookUnreadError("the position kinds of every armed strategy could not be read")
+        # Lane RA2 item 8: a failed read RAISES from ``kinds_of`` (Lane FD4) and the last watch is kept
+        # (``reload`` catches it). "Every kind unknown" was a guess at a failure: it is also what ONE missing
+        # strategy row looks like, and it blinded every reload for ever. A missing row reads unknown for ITS trade
+        # only (not watched, not fired, told once); every other trade keeps its watch.
         keep: list[triggers.ArmedTrigger] = []
         self._na_strategies = {}
         for a in armed:
@@ -416,6 +408,7 @@ class PaperMonitor:
             except Exception as exc:  # noqa: BLE001 - FE3 item 2: the kept watch goes on being judged this pass
                 log.error("paper monitor reload failed: %s", type(exc).__name__)
         fired = 0
+        await self._read_worker_clock()
         carried, self._carried = self._carried, []
         for quote in carried:
             fired += await self.on_quote(quote)
@@ -426,12 +419,30 @@ class PaperMonitor:
             return fired
         return fired + await self._index_pass()
 
+    async def _read_worker_clock(self) -> None:
+        """Lane B1b item 6: once per pass, the worker's market answer from its snapshot (None = use only this clock)."""
+        client = _bus_client()
+        now = self._feed.ctx.clock() if self._feed is not None else datetime.datetime.now(datetime.UTC)
+        self._worker_open = await monitoring_state.read_market_open(client, now) if client is not None else None
+
+    def _market_open(self, ctx: Any, now: datetime.datetime) -> bool:
+        """The ONE market-open answer of this process (#740 ``may_act.market_open``), at the monitor's fresh instant:
+        the close and the open are never delayed by the worker (Opus review F1: a worker "closed" of 09:14:58 must not
+        block a stop at 09:15:01). The worker's answer counts only as a real disagreement about ITS OWN instant: it
+        said closed while this process's rule says OPEN at that same instant (two calendars: strict side wins)."""
+        if not may_act.market_open(ctx, now):
+            return False
+        worker = self._worker_open
+        if worker is None or worker[0]:
+            return True
+        return not may_act.market_open(ctx, worker[1])
+
     async def on_quote(self, quote: NormalizedQuote) -> int:
         watching = self._watch.get(quote.instrument_id)
         if not watching or self._feed is None or self.book_unread_too_long():
             return 0
         now = self._feed.ctx.clock()
-        if not may_act.market_open(self._feed.ctx, now):  # the ONE market rule (the feed's own answer)
+        if not self._market_open(self._feed.ctx, now):  # the ONE market rule (own clock; see ``_market_open``)
             return 0
         try:
             price = paper.price_of(quote, quote.instrument_id)
@@ -527,7 +538,7 @@ class PaperMonitor:
         fired = 0
         if self.book_unread_too_long() or feed is None:  # FE3 item 2: no list that cannot be confirmed is judged
             not_run = self._not_judged()
-        elif may_act.market_open(feed.ctx, now):
+        elif self._market_open(feed.ctx, now):
             judged = list(self._exits)
             client = _bus_client()
             readings = None
@@ -648,7 +659,7 @@ class PaperMonitor:
             await actionable_alerts.inform(
                 session, a.user_ref, t.strategy_id, "stop_fired",
                 "stop_fired_note" if line is None else "stop_fired_note_with_line", values, at=now,
-                restore={"body": ALERT_BODY_TEMPLATES, "line": STOP_LINE_TEMPLATES + FIRED_LINE_TEMPLATES})
+                restore={"body": ALERT_BODY_TEMPLATES, "line": STOP_LINE_TEMPLATES})
         self.fires += 1
         return {"fired": {t.id}, "cancelled": set()}
 

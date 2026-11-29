@@ -119,7 +119,8 @@ import enum
 import functools
 import logging
 import sys
-from collections.abc import Awaitable, Callable, Coroutine, Iterable, Mapping
+import time
+from collections.abc import Awaitable, Callable, Coroutine, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import Any, Final
@@ -161,6 +162,8 @@ from ofo_app.regime_inputs import RegimePerList
 from ofo_app.routes.adjustment import MarketInputs
 
 log = logging.getLogger("ofo_app.background")
+#: the worker log words of a loss rule that is past its line while nothing is alerted (Lane RA2 item 2)
+SILENT_LOSS_RULE: Final = "loss rule true, nothing alerted"
 
 __all__ = ["GATE_POLL", "GATE_REBUILD", "GATE_WRITER", "DbGate"]  # the role's one gate (``db_gate``)
 
@@ -281,6 +284,7 @@ def feed_state(provider: Any, now: datetime.datetime) -> PriceState | None:
     return None if health is DataHealth.AVAILABLE else PriceState.DISCONNECTED
 
 
+START_BEAT_S = 10.0  # the heartbeat while a restart reads the strategy list (the readers wait two minutes)
 MAX_PUBLISHED_READINGS = 2000  # the worker's published-reading memory is pruned beyond this
 REST_INDEX_FEED_ID = "rest-index-quote"  # the feed id of the REST stand-in quote (``rest_index_quote``)
 
@@ -1050,6 +1054,7 @@ class Worker:
         self._speed: Mapping[str, Decimal] | None = None  # the last good speeds per style (a failed read keeps it)
         self._steps: tuple[Decimal, ...] | None = None  # the last good safety-valve steps
         self._want_client = want_client  # a Redis client (the feed bus); None = no wanted-set write
+        self._first_report_pending = True  # W-34: until the first cycle ends, the snapshot is written after EACH check
         self._monitoring = monitoring_state.Publisher(want_client)  # which trades are not watched, why, since when
         self._listed: dict[tuple[int, str], tuple] = {}  # (id(provider), underlying) -> (provider, known listings)
         self._token_maps: dict[int, tuple] = {}  # id(provider) -> (provider, option tokens, id -> token)
@@ -1137,6 +1142,7 @@ class Worker:
                 # its expiry does); the gate memory and queued events of the old position are dropped and the gate
                 # restores from the store (open records included) at the next check
                 self._gate.pop(w.strategy_id, None)
+                self._forget_silence(w.strategy_id)
                 self._gate_events.pop(w.strategy_id, None)
         self._drop_stale_writes(monitors)
         for user in dict.fromkeys(w.user_ref for w in monitors):  # once per user, never per check (finding 3)
@@ -1153,6 +1159,9 @@ class Worker:
         # paused silently and its candle lost); a NEW strategy whose gate read failed waits for the next rebuild
         self.monitors = [w for w in monitors if w.strategy_id in old or w.strategy_id in self._gate_load]
         self._rebuilt_at = self._clock()
+        # RA2 item 3 (F8): the list was read (a failed read raised above): a kept pause start of a strategy that is not
+        # in it (deleted while the worker was down) is dropped; strategies whose own read failed did not leave the list
+        self._monitoring.forget_unlisted({w.strategy_id for w in monitors} | set(getattr(monitors, "unread", ())))
         log.info("background: %s strategies monitored", len(self.monitors))
 
     async def _lapse_expired_all(self, monitors: list[Watched], today: datetime.date) -> None:
@@ -1232,6 +1241,7 @@ class Worker:
             self._gate_load[sid] = load
             if sid in self._gate and self._gate_body.get(sid) != w.body:
                 self._gate.pop(sid, None)  # plan change: restored at the next check against the new ladder
+                self._forget_silence(sid)
             state = self._gate.get(sid)
             if state is None:
                 continue
@@ -1396,6 +1406,15 @@ class Worker:
                 log.error("background: the strike windows of %s exceed the cap of %s; legs and index only", owner,
                           feed_bus.MAX_WANTED_TOKENS)
                 _keep_recent(self.errors, (0, "WindowTooLarge"))
+
+    async def _beat_while_starting(self) -> None:
+        """Lane B1b (W-34): a restart's first list read can take minutes on a slow link (about 34 statements per trade
+        at 134 ms each), and the heartbeat was written only at the start of the first cycle AFTER it, so the readers'
+        two minutes could run out on a worker that IS up ("no worker has reported"). Beat now and every
+        ``START_BEAT_S`` until the list is read; the cycle's own beat takes over."""
+        while True:
+            await self._beat(self._clock())
+            await asyncio.sleep(START_BEAT_S)
 
     async def _beat(self, now: datetime.datetime) -> None:
         """ADR-286 / REQ-115 AC-6: the cycle time, for the API's once-a-minute watcher; never raises."""
@@ -1887,6 +1906,45 @@ class Worker:
             self._gate_events.setdefault(sid, collections.deque()).append(
                 GateBatch(w, tuple(events), now))
             self._write_wake.set()
+        try:  # the log line never affects an alert: after the events are queued, and never raises into the check
+            self._note_silent_loss_rules(w, new, events, readings, now, hold, preset.cooldown)
+        except Exception as exc:  # noqa: BLE001 - a log helper
+            log.warning("background: the silence note of strategy %s failed: %s", sid, type(exc).__name__)
+
+    _silence_told: dict[int, dict[str, str]] | None = None  # strategy -> rule -> the reason already logged
+
+    def _forget_silence(self, sid: int) -> None:
+        """The gate of ``sid`` was reset (position or plan changed): its next silence is told afresh."""
+        if self._silence_told is not None:
+            self._silence_told.pop(sid, None)
+
+    #: loss rules the silence log names besides the plan's own loss stops: T-14 (the repricing loss risk, ic-e2e-paper)
+    _SILENCE_EXTRA_RULES: Final = frozenset({"T-14"})
+
+    def _note_silent_loss_rules(self, w: Watched, state: alert_gate.GateState, events: Sequence[Any],  # noqa: PLR0913
+                                readings: Mapping[str, gate_readings.Reading], now: datetime.datetime,
+                                hold: datetime.datetime | None,
+                                cooldown: datetime.timedelta | None = None) -> None:
+        """Lane RA2 item 2 (issue 876: a loss past its line for 22 minutes and no alert, and the log said nothing
+        per strategy and rule): whenever a loss rule or guard is past its line at this check and this step raised
+        nothing for it, ONE line names the strategy, the rule and why (``alert_gate.silent_reason``). Said again only
+        when the reason changes; said afresh once the rule is back inside its line. No price and no figure of a feed
+        is in it."""
+        sid = w.strategy_id
+        if self._silence_told is None:  # lazy: some tests build the worker without __init__
+            self._silence_told = {}
+        told = self._silence_told.setdefault(sid, {})  # rule -> the reason already logged
+        loss = sl.loss_stop_rule_ids(w.body) | self._SILENCE_EXTRA_RULES
+        spoken = {e.rule_id for e in events if hasattr(e, "rule_id")}
+        for rule_id in sorted(loss & readings.keys()):
+            spec, value = readings[rule_id]
+            why = None if rule_id in spoken else alert_gate.silent_reason(
+                state, rule_id, spec, value, now=now, cooldown=cooldown, entry_hold_until=hold)
+            if why is None:
+                told.pop(rule_id, None)
+            elif told.get(rule_id) != why:
+                told[rule_id] = why
+                log.info("background: strategy %s %s: %s %s", sid, SILENT_LOSS_RULE, rule_id, why)
 
     async def _write_gate_batch(self, sid: int) -> bool:
         """The oldest queued gate step of ``sid`` in one transaction, holding the gate first in its order of service.
@@ -2151,6 +2209,8 @@ class Worker:
                 ran += did
                 if did:
                     checked.add(w.strategy_id)
+                if self._first_report_pending:  # W-34: a badge returns when ITS check ends, not the cycle's
+                    await self._publish_status()
             except Exception as exc:  # REQ-115 AC-9: one strategy's failure never stops the others
                 log.exception("background: strategy %s check failed", w.strategy_id)
                 _keep_recent(self.errors, (w.strategy_id, type(exc).__name__))
@@ -2159,20 +2219,45 @@ class Worker:
         self._cursor = (self._cursor + visited) % n if n else 0
         await self._close_pass(checked)
         await self._publish_rule_values()
+        await self._publish_status()
+        self._first_report_pending = False
+        if self._steps is not None:
+            self.valve.observe(self._clock(), slowest, n - visited, self._steps)
+
+    async def _publish_status(self) -> None:
+        """The monitoring snapshot of this moment (never raises; unchanged = not rewritten, ``Publisher.publish``)."""
         monitored = {w.strategy_id for w in self.monitors}  # FE2 review F2: what is not monitored is never published
         await self._monitoring.publish({k: v for k, v in self.status.items() if k in monitored},
                                        self.paused_reason, self.paused_why, self._clock(),
-                                       self._readings)  # never raises
-        if self._steps is not None:
-            self.valve.observe(self._clock(), slowest, n - visited, self._steps)
+                                       self._readings, self._market_open_now())
+
+    def _market_open_now(self) -> bool | None:
+        """Lane B1b item 6 (FE4 F7): the worker's ONE market answer of this cycle, carried by the snapshot (its ``at``
+        is the instant): open only when no monitored trade's provider says closed (the strict side); None = no trade
+        or a provider that cannot answer (the monitor then uses its own clock)."""
+        now = self._clock()
+        try:
+            owners = {w.feed_owner for w in self.monitors}
+            if not owners:
+                return None
+            return not any(market_closed_for(self._provider_for(o), now) for o in owners)
+        except Exception:  # noqa: BLE001 - the snapshot is still written; no answer is not "open"
+            return None
 
     def stop(self) -> None:
         self._stop = True
 
     async def run(self) -> None:
         await self._monitoring.restore(self._clock())  # FE2 item 4: a restart leaves no old "watched" standing
-        if not self._rebuild_tried:
-            await self._rebuild_safely()
+        began, queries = time.monotonic(), _queries_sent()
+        starting = asyncio.create_task(self._beat_while_starting(), name="background-start-beat")
+        try:
+            if not self._rebuild_tried:
+                await self._rebuild_safely()
+        finally:
+            starting.cancel()
+        log.info("background: start-up: the strategy list was read in %.1f s (%d statements)",
+                 time.monotonic() - began, _queries_sent() - queries)
         rebuilder = asyncio.create_task(self._rebuild_loop(), name="background-rebuild")
         self._watch_writer()
         others = [asyncio.create_task(t(), name=f"background-side-{i}") for i, t in enumerate(self._side_tasks)]
@@ -2186,6 +2271,10 @@ class Worker:
                 except Exception as exc:  # one cycle's failure never ends the role (CancelledError is not one)
                     log.exception("background: a cycle failed; the next cycle runs")
                     _keep_recent(self.errors, (0, type(exc).__name__))
+                if began is not None:  # once: how long a restart took until the first report could be written
+                    log.info("background: start-up: the first cycle ended %.1f s after the start (%d statements)",
+                             time.monotonic() - began, _queries_sent() - queries)
+                    began = None
                 # ADR-233 (6): wake about once a second whatever the setting; ``_check_one`` keeps each strategy to
                 # one check per setting interval. No good speed yet -> 1 s.
                 speeds = self._speed_safely()
@@ -2219,6 +2308,11 @@ class Worker:
                 log.exception("background: a margin refresh pass failed")
                 _keep_recent(self.errors, (0, type(exc).__name__))
             await self._rebuild_sleep(float(WAKE_SECONDS))  # float-ok: asyncio.sleep takes seconds as float
+
+
+def _queries_sent() -> int:
+    from ofo_app import db  # noqa: PLC0415 - late: a test worker has no engine
+    return db.QUERIES_SENT[0]
 
 
 def _keep_recent(kept: list, item: object) -> None:

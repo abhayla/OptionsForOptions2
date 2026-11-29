@@ -24,8 +24,11 @@ not found or another user's -> its 404. Writes nothing. Suggest-only (ADR-003): 
 """
 from __future__ import annotations
 
+import asyncio
+import dataclasses
 import datetime
 import logging
+from collections.abc import Callable, Mapping
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Annotated, Any, Literal
 
@@ -41,7 +44,8 @@ from ofo.strategy.definition import display_contract
 from sqlalchemy.exc import SQLAlchemyError
 
 from ofo_app import adjustment_check as check
-from ofo_app import paper_trigger_store, price_budget, tracked_contracts
+from ofo_app import paper_book, paper_trigger_store, price_budget, tracked_contracts
+from ofo_app.adjustment_readers import Prefetched
 from ofo_app.api_models import ApiModel, CatalogueText, Identifier, Money
 from ofo_app.db import get_db
 from ofo_app.errors import ClosedRoute, Failure
@@ -72,6 +76,73 @@ _PCT_UNIT = "%"
 LineKind = Literal["target", "stop", "credit_stop", "rule", "index_exit", "leg_stop"]
 LineState = Literal["watching", "fired", "not_applicable", "not_computable", "paused"]
 LineUnit = Literal["pnl_rupees", "index_points", "option_price", "percent", "rule_unit"]
+
+
+@dataclasses.dataclass
+class BatchReads:
+    """What the batch route read ONCE for all its rows (Lane B3, I-48), keyed by strategy id or contract id, so a row
+    never takes another row's entry: ``triggers`` (each row's own stored triggers), ``contracts`` (the stored answer
+    of every contract those triggers name, one ``tracked_contracts.resolve``), ``kinds`` (each row's position kind,
+    one ``kinds_of``) and ``expiry_kinds`` ((underlying, nearest expiry) -> expiry kind, the memo ``read_tracked``
+    takes as ``kinds``; filled by the first row that reads it). A key that is absent is read by the row itself, as the
+    single route reads it: the prefetch is never a reason to answer less."""
+
+    triggers: Mapping[int, list[paper_trigger_store.TriggerRow]] = dataclasses.field(default_factory=dict)
+    contracts: Mapping[int, tracked_contracts.TrackedContract] = dataclasses.field(default_factory=dict)
+    kinds: Mapping[int, str] = dataclasses.field(default_factory=dict)
+    expiry_kinds: dict[tuple[str, datetime.date], str] = dataclasses.field(default_factory=dict)
+    #: the rows' paper orders and the answers of every contract they and the triggers name (``read_tracked``'s input)
+    tracked: Prefetched = dataclasses.field(default_factory=Prefetched)
+    #: puts the request's session back as it was (``plan_watch_prefetch.install`` made it answer the check path's
+    #: per-row statements from the batch's set-based reads for the request); a no-op when nothing was installed
+    restore: Callable[[], None] = lambda: None
+
+
+async def prefetch(db: Any, strategy_ids: list[int], user_ref: str) -> BatchReads:
+    """The batch's shared reads, a FIXED number of queries whatever the number of rows (PC round 2 W-02: one round trip
+    costs about 134 ms, 136 statements for nine rows took 18 s): one query per table for all ids
+    (``plan_watch_prefetch.read_all``), the rows' paper orders, ONE contract resolve (orders and triggers) and ONE
+    kind read. A failed read leaves the rows to read for themselves, as the single route does; the session is rolled
+    back first when the failure was a database error."""
+    from ofo_app import strategy_store  # noqa: PLC0415 - late: strategy_store reaches the order modules
+    reads = BatchReads()
+    restore: Callable[[], None] = reads.restore
+    try:
+        # in the try: a changed statement stops the prefetch, not the batch
+        from ofo_app import (  # noqa: PLC0415
+            plan_watch_prefetch,
+        )
+        pre = await plan_watch_prefetch.read_all(db, strategy_ids, user_ref)
+        restore = plan_watch_prefetch.install(db, pre)
+        mine = [sid for sid in strategy_ids if sid in pre.data["strategies"]]  # another's id reads for itself
+        orders = await paper_book.load_owned_many(db, user_ref, mine)  # answered from memory by the installed execute
+        triggers = {}
+        for sid in mine:  # answered from memory too: no query
+            rows = await paper_trigger_store.list_for(db, sid)
+            triggers[sid] = [r for r in reversed(rows) if r.cancelled_at is None]
+        ids = sorted({r.trigger.contract_id for rows in triggers.values() for r in rows
+                      if r.trigger.contract_id is not None}
+                     | {o.order.contract_id for rows in orders.values() for o in rows})
+        found = {c.contract_id: c for c in await tracked_contracts.resolve(db, ids)} if ids else {}
+        with_rows = [sid for sid, rows in triggers.items() if rows]
+        kinds = await strategy_store.kinds_of(db, with_rows) if with_rows else {}
+    except asyncio.CancelledError:  # the request went away between the install and the return: put the session back
+        restore()
+        raise
+    except Exception as exc:  # noqa: BLE001 - the prefetch is only a saving: any failure, each row reads for itself
+        log.warning("plan watch batch: shared reads failed, each row reads for itself: %s", type(exc).__name__)
+        restore()
+        rollback = getattr(db, "rollback", None)
+        if rollback is not None and isinstance(exc, SQLAlchemyError):  # a failed statement leaves the session unusable
+            try:
+                await rollback()
+            except Exception:  # noqa: BLE001 - a broken connection: the rows then refuse one by one, never a whole 500
+                log.warning("plan watch batch: rollback after the shared reads failed too")
+        return reads
+    reads.triggers, reads.contracts, reads.kinds = triggers, found, kinds
+    reads.tracked = Prefetched(orders, found)
+    reads.restore = restore
+    return reads
 
 
 class WatchLineOut(ApiModel):
@@ -158,14 +229,17 @@ def _plan_lines_all(run: CheckRun, live: bool) -> list[dict]:
     pnl = state.pnl if live else None
     for lim, shown in zip(ev.limits, out.limits, strict=True):
         seen.add(lim.rule_id)
-        kind = ("target" if lim.trigger_id == "T-07" else "credit_stop" if lim.rule_id == sl.CREDIT_RULE else "stop")
+        kind = ("target" if lim.trigger_id == "T-07" or lim.rule_id == sl.RUPEE_PROFIT_RULE
+                else "credit_stop" if lim.rule_id == sl.CREDIT_RULE else "stop")
         label = shown.text or render_explanation("adjust_condition_line_id", label=lim.trigger_id)
         if lim.state == "already_true":
             lines.append(_line(lim.trigger_id, kind, "plan", label, "pnl_rupees", "not_applicable"))
             continue
         fires = _fires_at(kind, lim, state)
         if lim.state == "not_checked" or fires is None:
-            lines.append(_line(lim.trigger_id, kind, "plan", label, "pnl_rupees", "not_computable",
+            # W-30: a row that is not checked still carries its level when the evaluator has one (never a guess); the
+            # reason it is not checked travels beside it
+            lines.append(_line(lim.trigger_id, kind, "plan", label, "pnl_rupees", "not_computable", fires=fires,
                                reason=shown.reason))
             continue
         if not live or pnl is None:
@@ -200,6 +274,8 @@ def _fires_at(kind: str, lim: pe.LimitNow, state: pe.StrategyState) -> Decimal |
     """The P&L level, in rupees, at which the limit is reached: the target = its % of max profit; a stop = minus the
     evaluator's own rupee loss line (``LimitNow.amount``); None = not known (never a guess)."""
     if kind == "target":
+        if lim.rule_id == sl.RUPEE_PROFIT_RULE:  # the plan's rupee profit: its amount IS the level (plus, not minus)
+            return lim.amount if isinstance(lim.amount, Decimal) else None
         if isinstance(state.max_profit, Decimal) and isinstance(lim.threshold, Decimal):
             return adjust_money.pct_of(state.max_profit, lim.threshold)
         return None
@@ -231,14 +307,31 @@ async def _is_own(db: Any, user_ref: str, strategy_id: int) -> bool:
     return True
 
 
-async def _armed_lines(db: Any, strategy_id: int, run: CheckRun, live: bool) -> list[dict]:
+async def _armed_reads(db: Any, strategy_id: int, reads: BatchReads | None) -> tuple[list, dict, str]:
+    """(the row's live trigger rows, their contracts by id, the position kind): from the batch's shared read of THIS
+    row when it has one, else read here, as the single route does; a key the batch did not read is read here."""
     from ofo_app import position_kind, strategy_store  # noqa: PLC0415 - late: strategy_store reaches the order modules
+    mine = reads.triggers.get(strategy_id) if reads is not None else None
+    rows = mine if mine is not None else [
+        r for r in reversed(await paper_trigger_store.list_for(db, strategy_id)) if r.cancelled_at is None]
+    ids = sorted({r.trigger.contract_id for r in rows if r.trigger.contract_id is not None})
+    shared = reads.contracts if reads is not None else {}
+    found = {cid: shared[cid] for cid in ids if cid in shared}
+    missing = [cid for cid in ids if cid not in found]
+    if missing:
+        found |= {c.contract_id: c for c in await tracked_contracts.resolve(db, missing)}
+    if not rows:
+        return rows, found, position_kind.UNKNOWN
+    if reads is not None and strategy_id in reads.kinds:
+        return rows, found, reads.kinds[strategy_id]
+    return rows, found, (await strategy_store.kinds_of(db, [strategy_id])).get(strategy_id, position_kind.UNKNOWN)
+
+
+async def _armed_lines(db: Any, strategy_id: int, run: CheckRun, live: bool,
+                       reads: BatchReads | None = None) -> list[dict]:
+    from ofo_app import position_kind  # noqa: PLC0415 - late: position_kind reaches the order modules
     try:
-        rows = [r for r in reversed(await paper_trigger_store.list_for(db, strategy_id)) if r.cancelled_at is None]
-        ids = sorted({r.trigger.contract_id for r in rows if r.trigger.contract_id is not None})
-        found = {c.contract_id: c for c in await tracked_contracts.resolve(db, ids)}
-        kinds = await strategy_store.kinds_of(db, [strategy_id]) if rows else {}
-        kind = kinds.get(strategy_id, position_kind.UNKNOWN)
+        rows, found, kind = await _armed_reads(db, strategy_id, reads)
     except SQLAlchemyError as exc:
         log.warning("plan watch: triggers of strategy %s unreadable: %s", strategy_id, type(exc).__name__)
         raise StrategyRefused(_NOT_AVAILABLE, Failure.UPSTREAM_BUSY) from None
@@ -255,7 +348,7 @@ async def _armed_lines(db: Any, strategy_id: int, run: CheckRun, live: bool) -> 
                 identity = identity_of(found[t.contract_id])
             except (KeyError, RuntimeError):
                 lines.append(_line(f"trigger-{t.id}", "leg_stop", "armed", render_explanation(
-                    "adjust_condition_line_id", label="leg stop"), "option_price", "not_computable"))
+                    "adjust_condition_line_id", label="leg stop"), "option_price", "not_computable", fires=t.level))
                 continue
             leg = display_contract(identity)  # the app's one contract style: "NIFTY 3 Nov 22650 PE", never an ISO date
             unit, price = "option_price", marks.get((identity[1].value, identity[2]))
@@ -289,14 +382,24 @@ def _leg_marks(run: CheckRun) -> dict[tuple[str, Decimal], Decimal | None]:
     return {(x.type, x.strike): check.mark_of(rows.get(x.tradingsymbol)) for x in run.tracked.position.legs}
 
 
+def _remember_kind(reads: BatchReads, run: CheckRun) -> None:
+    """Record the row's non-empty expiry kind under (underlying, nearest open expiry), the key ``read_tracked`` looks
+    up (``_stored_kind_or_empty``); an empty (not known) kind is never recorded, so the next row reads it itself."""
+    position = getattr(run.tracked, "position", None)
+    legs = getattr(position, "legs", None)
+    kind = getattr(position, "expiry_kind", "")
+    if position is not None and legs and kind:
+        reads.expiry_kinds.setdefault((position.underlying, min(x.expiry for x in legs)), kind)
+
+
 async def watch_of(  # noqa: PLR0913 - the route's inputs, passed on
         strategy_id: int, *, db: Any, user_ref: str, tracked_reader: TrackedReader, market_reader: MarketReader,
         rest_reader: RestSpotReader, margin_of: ApproachMargin, ctx: MarketContext | None,
-        rates: ChargeRates | None, prefs: Any, user_values: Any) -> PlanWatchOut:
+        rates: ChargeRates | None, prefs: Any, user_values: Any, reads: BatchReads | None = None) -> PlanWatchOut:
     """ONE strategy's Plan watch: the single route's whole answer, also what the batch route answers per row (same code,
-    so the same lines, wording and refusals; ADR-008)."""
-    from ofo_app.scenario_guard import check_screen_isolation  # noqa: PLC0415 - imports routes.broker
-    await check_screen_isolation(db, user_ref, strategy_id)
+    so the same lines, wording and refusals; ADR-008). ``reads``: what the batch read once for all its rows; None
+    (the single route) reads everything here. The screen-isolation check runs once, first in ``run_check`` (I-48: it
+    used to run here as well, a second identical statement per row)."""
     from ofo_app.adjustment_readers import read_market  # noqa: PLC0415 - imports routes.adjustment
     # Lane J2: the one price budget (ofo_app/price_budget.py), the same wrapper the adjustment-check route uses
     market_reader, rest_reader = price_budget.budgeted(market_reader, rest_reader, not_live_market=read_market)
@@ -313,12 +416,14 @@ async def watch_of(  # noqa: PLR0913 - the route's inputs, passed on
             "strategy_id": strategy_id, "as_of": now, "as_of_text": render_explanation("check_as_of", time=now),
             "plan_state": "no_plan", "no_plan_text": render_explanation("plan_sheet_no_plan"),
             "armed_heading": None, "paused": None, "lines": []})
+    if reads is not None:  # hand the expiry kind this row read to the next rows of the batch (same rule, same request)
+        _remember_kind(reads, run)
     live = run.fresh is not False and run.spot is not None  # unknown health with a spot is read as the check reads it
     out = run.out
     plan = out.playbook.source != "none"
     pause = out.paused
     plan_lines = [] if not plan or pause is not None else _plan_lines(run, live)
-    armed = await _armed_lines(db, strategy_id, run, live and pause is None)
+    armed = await _armed_lines(db, strategy_id, run, live and pause is None, reads)
     return PlanWatchOut.model_validate({
         "strategy_id": strategy_id, "as_of": out.as_of, "as_of_text": out.as_of_text,
         "plan_state": "paused" if plan and pause is not None else "planned" if plan else "no_plan",
