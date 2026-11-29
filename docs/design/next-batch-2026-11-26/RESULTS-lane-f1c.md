@@ -1,4 +1,4 @@
-STATUS 11:50 | item: F2 cure, Fixed, not tested (live) | next push: one push after review + prepush | blocker: none | review: PENDING (see "Review") | not done: see "Not done"
+STATUS 12:20 | item: F2 cure, Fixed, not tested (live) | one push; prepush TOTAL PASS on 2804e2b78 | blocker: none | review: Opus FIX FIRST, findings 1-5 below, none fixed (outside the brief) | not done: see "Not done"
 
 # Lane F1c: Positions paper list, no second exit on a stale list
 
@@ -39,16 +39,23 @@ Note: at (b) the page already closes an open dialog and clears the ticks (`endEx
 | EXIT-17 / EXIT-17b among them | same run, 0 failed |
 
 ## Review
-PENDING at the time of this STATUS line; the verdict is added before the push.
+Opus reviewer (read-only, ran 6 extra attack scenarios): verdict FIX FIRST. The F2 sequence itself is closed (attacks 1-12: no second POST through the foreign-decided path). Findings, none fixed in this push (1 and 3 are wording or fail-closed, 2 is outside the cure; the brief allows only blocker/money fixes inside the cure):
+1. MAJOR wording (in the diff): the flag is set for ANY decision that writes a marker (stored, not_stored, changed, another tab's REFUSED), so `PAPER_PLACED_NOT_REFRESHED_TEXT` ("Placed on paper...") can show when nothing was placed, on every strategy's Exit. The brief forbids changing the sentence: see "Question for the owner". Reviewer's suggestion for a neutral one: "Another tab changed an exit; loading the positions again." (new wording, pending owner read).
+2. MAJOR, same class, on base: after THIS tab's own 201 (PaperStrategies.vue ~666-672) the dialog closes, ticks clear and refreshNow runs, but `listStale` is not set; re-ticking and Exit + Confirm before that read lands sends a second exit with a new key (reviewer run A1: POSTs=2, 2 keys). Fix: set `listStale.value = true; staleFrom = readSeq + 1` just before `refreshNow()`. See "Found, not assigned".
+3. MINOR fail-closed: `?exit=` while stale makes `openExitFromLink` show EXIT_NOTE "no open paper legs" and use up the parameter. Fix: the flag sentence as the fallback.
+4. MINOR tests: nothing reaches the `doExit` guard or the dialog `:blocked || listStale` (only the same-strategy dialog is tested, which the release closes); (g) and (f) have conditional assertions. Missing test = reviewer's scratch A3 (dialog of ANOTHER strategy: Confirm disabled, 0 POSTs, enabled after landing, 1 POST).
+5. MINOR race (reasoned): a lock written and removed before this tab's handler adopted it (or while items is still null) sets no flag; old rows stay exit-able until the next poll.
+Not covered by the review: server read lag, real multi-tab timing, the builder's path.
 
 ## For the owner lane
 None. The cure needed no file outside the May-edit list. (`usePaperExit.js` was not edited: `pending` already gives a blocked gate with no sentence.)
 
 ## Question for the owner
-`PAPER_PLACED_NOT_REFRESHED_TEXT` ("Placed on paper. Loading the position again.") is shown on Positions beside a disabled Exit after ANOTHER tab decided the exit. On the builder it follows our own placed order; here the other tab may have stored the exit or not. It reads as if an exit was placed. Reused as decided; not changed. Does the owner want a different sentence for the Positions case?
+`PAPER_PLACED_NOT_REFRESHED_TEXT` ("Placed on paper. Loading the position again.") is shown on Positions beside a disabled Exit after ANOTHER tab decided the exit. On the builder it follows our own placed order; here the other tab may have stored the exit or not. It reads as if an exit was placed. Reused as decided; not changed. Review finding 1 makes it worse: it also shows when another tab's exit was refused or not stored. Does the owner want a neutral sentence for the Positions case? (Recommended: yes.)
 
 ## Found, not assigned
-(none yet)
+- PaperStrategies.vue ~666-672: the tab's own 201 path does not set `listStale` (review finding 2; a repeated partial exit in the window of one re-read; money path). Evidence: reviewer run A1, POSTs=2 with 2 keys. To file as a deferred issue; one-line fix named above.
+- Review findings 3, 4, 5 above.
 
 ## Not in scope, recorded only
 Review minors N1 to N4, F1 (backend, latent), F3 (a 590 classed REFUSED), the builder page, the save bar, any wording.
