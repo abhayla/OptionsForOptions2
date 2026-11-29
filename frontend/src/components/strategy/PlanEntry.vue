@@ -108,8 +108,9 @@ const printed = computed(() => {
 })
 // I-197 re-fix (walker W2): the stored figure is always shown and the reason it is not being checked follows it on the SAME line (the server's reason, as sent);
 // the row's own "Stop: not being checked: ..." sentence is then not printed a second time. A not-checked row with no reason keeps its sentence.
+// F-1 (Opus review of df48c25a4): a row is merged only when its level's plan line is actually printed, i.e. no CHECKED row of that level already stands (else its sentence would vanish).
 const reasonOf = (level) => limits.value?.rows.find((r) => r.level === level && r.notChecked && r.text && r.reason)?.reason ?? ''
-const mergedIds = computed(() => new Set((limits.value?.rows ?? []).filter((r) => r.notChecked && r.reason && read.value?.plan && reasonOf(r.level) === r.reason).map((r) => r.id)))
+const mergedIds = computed(() => new Set((limits.value?.rows ?? []).filter((r) => r.notChecked && r.reason && read.value?.plan && !printed.value[r.level] && reasonOf(r.level) === r.reason).map((r) => r.id)))
 const NOT_CHECKED_LEAD = ', not being checked: ' // the server's own phrase for the same state (limit_stop_off)
 const NO_STOP_TEXT = 'No stop is set for this trade.' // pending owner read
 const NO_TARGET_TEXT = 'No target is set for this trade.' // pending owner read

@@ -125,3 +125,14 @@ describe('walk R2 (29 Nov, build 6cb539f11): the real shapes of the check row', 
   })
 })
 
+describe('Opus review of df48c25a4, F-1 (29 Nov): a not-checked stop beside a CHECKED credit stop keeps its own sentence', () => {
+  const DAYS = 'Days left not available.'
+  it('T-06 not checked (reason object) with stop.credit_x checked: both lines show, the percent stop is never taken as watched', async () => {
+    const t06 = { rule_id: 'T-06', trigger_id: 'T-06', state: 'not_checked', reason: { what_happened: DAYS, impact: 'x', what_is_blocked: 'y', next_action: 'z' }, text: `Stop: not being checked: ${DAYS}` }
+    const credit = { rule_id: 'stop.credit_x', trigger_id: 'stop.credit_x', state: 'checked', reason: null, text: 'Stop: 2x the credit received' }
+    const w = await card({ check: { limits: [t06, credit], playbook: { source: 'plan' } } }, { ...PLAN, stop: '45', stop_rupees: '731.25' })
+    expect(txt(w, 'plan-entry-limit-T-06').text()).toBe(`Stop: not being checked: ${DAYS}`)
+    expect(txt(w, 'plan-entry-limit-stop.credit_x').text()).toBe('Stop: 2x the credit received')
+  })
+})
+
