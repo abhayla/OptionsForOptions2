@@ -121,16 +121,18 @@ def _row(e: Entry) -> dict[str, Any]:
 
 def encode(entries: Iterable[Entry], at: datetime.datetime,
            readings: Mapping[str, tuple[IndexReading, datetime.datetime]] | None = None,
-           kept: Iterable[Entry] = ()) -> str:
+           kept: Iterable[Entry] = (), market_open: bool | None = None) -> str:
     """The snapshot. ``readings`` (Lane FE): slot ("index:NIFTY", "leg:<instrument id>") -> (the reading, when the
     worker last noted it): the prices a trade was called watched on travel in the SAME write as that call.
     ``kept`` (Lane FE3 item 4, issue 880): the pause starts of trades paused before a restart that the new worker has
     not answered for yet. They are NOT strategies of this snapshot (a reader never sees them: such a trade reads
     "not listed"); a second restart reads them back, so the "since" of a pause survives any number of restarts."""
-    return json.dumps({"at": _aware(at).isoformat(), "strategies": {str(e.strategy_id): _row(e) for e in entries},
-        "kept": {str(e.strategy_id): _row(e) for e in kept},
-        "readings": {slot: _reading_body(r, noted) for slot, (r, noted) in sorted((readings or {}).items())}},
-        sort_keys=True)
+    body = {"at": _aware(at).isoformat(), "strategies": {str(e.strategy_id): _row(e) for e in entries},
+            "kept": {str(e.strategy_id): _row(e) for e in kept},
+            "readings": {slot: _reading_body(r, noted) for slot, (r, noted) in sorted((readings or {}).items())}}
+    if market_open is not None:  # Lane B1b item 6: the worker's market answer AT ``at`` (the one clock)
+        body["market_open"] = market_open
+    return json.dumps(body, sort_keys=True)
 
 
 def _time(raw: Any) -> datetime.datetime | None:
@@ -279,9 +281,10 @@ class Publisher:
         self._written, self._written_at = None, None  # the first real snapshot is written whatever it says
         return True
 
-    async def publish(self, status: Mapping[int, Any], reasons: Mapping[int, Any], whys: Mapping[int, str],
+    async def publish(self, status: Mapping[int, Any], reasons: Mapping[int, Any], whys: Mapping[int, str],  # noqa: PLR0913
                       now: datetime.datetime,
-                      readings: Mapping[str, tuple[IndexReading, datetime.datetime]] | None = None) -> bool:
+                      readings: Mapping[str, tuple[IndexReading, datetime.datetime]] | None = None,
+                      market_open: bool | None = None) -> bool:
         """True when a snapshot was written."""
         if self._client is None:
             return False
@@ -291,12 +294,13 @@ class Publisher:
             self._kept = {}  # a restored pause no check has answered for in a day is not carried any longer
         kept = {sid: e for sid, e in self._kept.items() if sid not in answered}  # FE3 item 4: not forgotten unseen
         seen = [(k, str(r.value), r.at.isoformat(), r.source) for k, (r, _n) in sorted((readings or {}).items())]
-        fingerprint = json.dumps([[(e.strategy_id, e.status, e.reason, e.why) for e in entries], seen])
+        fingerprint = json.dumps([[(e.strategy_id, e.status, e.reason, e.why) for e in entries], seen, market_open])
         due = self._written_at is None or (now - self._written_at).total_seconds() >= REFRESH_S
         if fingerprint == self._written and not due:
             return False
         try:
-            await self._client.set(key(), encode(entries, now, readings, kept.values()), ex=SNAPSHOT_STALE_S)
+            await self._client.set(key(), encode(entries, now, readings, kept.values(), market_open),
+                                    ex=SNAPSHOT_STALE_S)
         except Exception as exc:  # noqa: BLE001 - never stops a cycle; the reader then sees an old snapshot
             log.warning("background: writing the monitoring state failed: %s", type(exc).__name__)
             return False
@@ -471,6 +475,32 @@ async def read_readings(client: Any, now: datetime.datetime) -> Readings | None:
     return Readings(items)
 
 
+MARKET_CLOCK_MAX_AGE_S: Final = 120  # the worker's market answer is used by the monitor only while this young
+
+
+async def read_market_open(client: Any, now: datetime.datetime) -> tuple[bool, datetime.datetime] | None:
+    """Lane B1b item 6 (FE4 F7, RA2's design): the worker's market-open answer and the snapshot's own instant, when
+    the snapshot is under ``MARKET_CLOCK_MAX_AGE_S`` old; None (the reader uses its own clock) when the snapshot is
+    missing, unreadable, not carrying the field, old or ahead of ``now``. Never raises."""
+    if client is None:
+        return None
+    try:
+        raw = await client.get(key())
+    except Exception as exc:  # noqa: BLE001 - a store that cannot answer gives no clock
+        log.warning("paper monitor: the worker's market answer could not be read: %s", type(exc).__name__)
+        return None
+    text = raw.decode("utf-8", "replace") if isinstance(raw, bytes) else raw
+    try:
+        body = json.loads(text) if isinstance(text, str) else None
+    except ValueError:
+        return None
+    at = _time(body.get("at")) if isinstance(body, dict) else None
+    answer = body.get("market_open") if isinstance(body, dict) else None
+    if at is None or not isinstance(answer, bool) or not _current(at, now):
+        return None
+    return (answer, at) if 0 <= (now - at).total_seconds() <= MARKET_CLOCK_MAX_AGE_S else None
+
+
 WRITE_TRIES: Final = 3  # a report write is verified and repeated this often at most (two writers can cross)
 OWNER_KEEP_S: Final = 3600  # a monitor's slot that stopped reporting this long ago is dropped by the next writer
 #: The report key's expiry, renewed by EVERY write (a monitor writes at least every ``REFRESH_S`` while it runs, so the
@@ -484,9 +514,19 @@ def encode_exits(not_run: Mapping[int, str], at: datetime.datetime) -> str:
                       sort_keys=True)
 
 
+def _slot_readable(raw: Any) -> bool:
+    """Whether a stored slot has the shape ``_slots`` reads (the clean-up removes one that has not)."""
+    try:
+        slot = json.loads(_text(raw))
+    except (ValueError, TypeError, AttributeError):
+        return False
+    return (isinstance(slot, dict) and _time(slot.get("at")) is not None and isinstance(slot.get("not_run"), dict)
+            and isinstance(slot.get("watching"), list))
+
+
 def _slots(body: Any) -> dict[str, dict[str, Any]] | None:
     """The monitors' slots of a stored report (FE2 item 1: one slot per monitor, never one shared answer), or None
-    when it is not our shape."""
+    when it is not our shape or ANY slot cannot be read (never dropped: it is not known what it claimed)."""
     owners = body.get("owners") if isinstance(body, dict) else None
     if not isinstance(owners, dict):
         return None
@@ -494,7 +534,9 @@ def _slots(body: Any) -> dict[str, dict[str, Any]] | None:
     for owner, slot in owners.items():
         at = _time(slot.get("at")) if isinstance(slot, dict) else None
         if at is None or not isinstance(slot.get("not_run"), dict) or not isinstance(slot.get("watching"), list):
-            continue  # one bad slot is skipped (it claims nothing); a report with no good slot is unreadable below
+            return None  # Lane RA2 (FE3's deferred issue): a slot that cannot be read may be a monitor that WAS
+            # evaluating index exits: skipping it let its trades read "judged". The whole report is unreadable then
+            # (the caller fails closed: ``state_unreadable``); the next write of a live monitor removes it
         out[str(owner)] = {"at": at, "not_run": slot["not_run"], "watching": slot["watching"]}
     return out
 
@@ -604,8 +646,8 @@ class ExitsPublisher:
                 at = _time(json.loads(_text(raw)).get("at"))
             except (ValueError, TypeError, AttributeError):
                 at = None
-            if at is None or abs((now - at).total_seconds()) > OWNER_KEEP_S:
-                gone.append(owner)
+            if at is None or abs((now - at).total_seconds()) > OWNER_KEEP_S or not _slot_readable(raw):
+                gone.append(owner)  # RA2 (Opus F2): a slot of a shape this reader cannot read goes at the next write
         if gone:
             await self._remove_dead(gone, fields)
         return mine == text
