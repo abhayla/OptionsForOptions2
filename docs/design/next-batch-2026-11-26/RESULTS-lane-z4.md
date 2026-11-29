@@ -39,11 +39,25 @@ Nothing else conflicted. B3 had already dropped its duplicate Return-door templa
 - Code clash 590: the newer, unpushed template took 591 (above).
 - F1b left out rather than editing FJ's tests (not in my edit list; a test is never removed in a merge).
 
-## Pull order (round 3) - draft, final text after the freeze
-Migrations after 0061 (the PC is at 0061):
-| Migration | What it does | Round 2 code runs on the migrated database | Rollback |
+## Pull order (round 3) - FINAL (freeze commit named in the STATUS line)
+Known red at the freeze, left as is by the coordinator's word: ONE browser test, `frontend/e2e/my-strategies.spec.ts` line 59 (a stale year expectation against ADR-330 (19); not a money path; recorded for the owner).
+Not in this round: F1b (its two FJ test pins need the decided marker first), real = paper (independent review failed: stops left armed after a real exit), RA2 beyond dc1aeebd8 except through B1b, the migration 0065_position_tags.
+
+**1. Migrations after 0061 (the PC database is at 0061; `alembic heads` of the build: one line, 0064_order_attempts)**
+| Migration | What it changes | Round 2 code runs on the migrated database | Rollback |
 |---|---|---|---|
-| 0062_order_request_keys_expiry | narrows the INSERT grant of order_request_keys to six columns; adds `expire_order_request_keys()` | yes: round 2 head 829ff65f writes the same six columns (Z3 ran 52 tests of 829ff65f on a database at 0062) | `alembic downgrade 0061_order_request_keys` (drops the function, restores the nine-column grant) |
-| 0063_basket_facts_spot_at | adds nullable `spot_at` to strategy_basket_facts, widens the INSERT column grant | yes by the migration's own text: old code inserts the six columns it always did; NOT run against round 2 code by me | `alembic downgrade 0062_order_request_keys_expiry` (drops the column; stored times are lost) |
-| 0064_order_attempts | one new table `public.order_attempts` with an unknown-outcome record | yes by the migration's own text: old code never reads or writes the table; NOT run against round 2 code by me. Round 3 code on an un-migrated database refuses every order request (fail closed), so migrate before the new API serves orders | `alembic downgrade 0063_basket_facts_spot_at` (drops the table) |
-Steps for the PC (live database, NOT `db_run.py`, which targets the test database): stop the API and the worker; run the migration the way 0059 to 0061 were run on the PC (owner role, `alembic -c backend/ofo_app/alembic.ini upgrade head`, with the live database's owner URL in `ALEMBIC_DATABASE_URL`); check `alembic heads` is one line and `alembic current` says 0064_order_attempts; then start in the order API, worker, feed, then the frontend's own server. Expect the upgrade to take about 1 to 2 minutes on an empty database (measured above; the PC's time on the owner's rows is the PC ONLY check). Route checks: open the Positions page, one paper strategy's Execute screen and the Plan watch page; each must answer without a 5xx; then press nothing that places an order until the PC round starts.
+| 0062_order_request_keys_expiry | INSERT on order_request_keys narrows to six columns; adds `expire_order_request_keys()` | yes: 170 round 2 tests (829ff65f's own code and tests, run in a separate checkout) passed on a database at 0064 (exit door, request keys, paper stops, entry facts files), which covers 0062, 0063 and 0064 together | `alembic downgrade 0061_order_request_keys` |
+| 0063_basket_facts_spot_at | nullable `spot_at` on strategy_basket_facts; INSERT grant widened | yes: same run (entry-facts and basket-facts files included) | `alembic downgrade 0062_order_request_keys_expiry` (drops the column: stored spot times are lost) |
+| 0064_order_attempts | one new table public.order_attempts (request_key and body_sha256 included) | yes: same run; the old code never reads or writes it. ROUND 3 code on a database without 0064 refuses every order request (fail closed): migrate before the new API serves | `alembic downgrade 0063_basket_facts_spot_at` (drops the table: open attempt records are lost) |
+Timings measured here on an empty database: fresh upgrade to 0064 about 110 s; downgrade to 0062 66 s; upgrade 65 s. The PC's time on the owner's rows is a PC ONLY check.
+**Downgrade-to-0062 note:** B2 changed 0064 in place after an earlier build had it (columns request_key and body_sha256 were added). Any database that ran an EARLIER 0064 of this weekend (CI databases and the cloud test database only; NOT the PC, which is at 0061) must run `alembic downgrade 0062_order_request_keys_expiry` and then `upgrade head` once, or the order path answers STRATEGY_VALIDATION_583 (72 DB tests failed that way here before the rebuild). A database that never ran 0064, such as the PC's, needs nothing extra.
+
+**2. The step for the LIVE database (do NOT use `scripts/orchestrator/db_run.py`: it targets the test database)**
+1. Stop the API, the worker and the feed (nothing may place or settle an order during the migration).
+2. Back up the live database the way you did before 0059 to 0061.
+3. With the live database's OWNER role URL in `ALEMBIC_DATABASE_URL` (the same form you used for 0059 to 0061): `alembic -c backend/ofo_app/alembic.ini current` must say `0061_order_request_keys`; then `alembic -c backend/ofo_app/alembic.ini upgrade head`; then `alembic -c backend/ofo_app/alembic.ini heads` must be ONE line, `0064_order_attempts`, and `current` must say the same.
+4. If any migration fails, the transaction rolls back that migration; do not start the new code; report the message. To go back after a success: `alembic downgrade 0061_order_request_keys` (the three downgrades above in turn).
+
+**3. Restart order:** API first, then the worker, then the feed, then the frontend's own server (rebuild the frontend first: `npm ci` and `npm run build` in frontend/).
+
+**4. Route checks (market closed is enough; none places an order):** open Positions; open one paper strategy's Execute screen; open the Plan watch page; open Orders. Each must load without an error banner. In the API log, no "SV_583" and no 5xx. Do not press Confirm on any order until the PC round's plan starts.
