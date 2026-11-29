@@ -1164,7 +1164,7 @@ test.describe('Current positions: Exit (n) and the confirm dialog (REQ-109 AC-4,
     await openPositions(page)
     await openExit(page)
     await page.getByTestId('paper-confirm-button').click()
-    await expect(page.getByTestId('paper-unknown')).toContainText('We could not confirm the order. Check Orderbook before trying again.')
+    await expect(page.getByTestId('paper-unknown')).toContainText('We could not confirm the order. Check the Orderbook; no second order is sent until the answer is known.')
     await expect(page.getByTestId('paper-open-orderbook')).toHaveText('Open Orderbook')
     await expect(page.getByTestId('paper-confirm-button')).toBeDisabled()
     expect(S.count('POST', /\/orders$/)).toBe(1)

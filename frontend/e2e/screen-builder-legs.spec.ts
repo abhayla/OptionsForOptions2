@@ -1002,13 +1002,13 @@ test.describe('Builder running paper trade: edits, Review and add, Exit (REQ-109
     await expect(page.getByTestId('paper-error')).toHaveText(`${SENT} ${REST}`)
   })
 
-  test('PP-11 an answer that does not arrive in a state we know (5xx): "We could not confirm the order. Check Orderbook before trying again." and Open Orderbook', async ({ page }) => {
+  test('PP-11 an answer that does not arrive in a state we know (5xx): "We could not confirm the order. Check the Orderbook; no second order is sent until the answer is known." and Open Orderbook', async ({ page }) => {
     // Spec basis: ADR-018 (submitted is not executed; unknown is said, no auto retry); REQ-109 AC-5
     const S = await stub(page, { orders: (route) => route.fulfill({ status: 500, json: {} }) }); await openPaper(page)
     await rows(page).nth(0).getByTestId('remove-leg').click()
     await page.getByTestId('paper-review').click()
     await page.getByTestId('paper-confirm-button').click()
-    await expect(page.getByTestId('paper-unknown')).toContainText('We could not confirm the order. Check Orderbook before trying again.')
+    await expect(page.getByTestId('paper-unknown')).toContainText('We could not confirm the order. Check the Orderbook; no second order is sent until the answer is known.')
     await expect(page.getByTestId('paper-open-orderbook')).toHaveText('Open Orderbook')
     expect(S.orders).toHaveLength(1) // no automatic retry
     await page.getByTestId('paper-open-orderbook').click()
