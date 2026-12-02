@@ -115,3 +115,11 @@ Process
 
 ## Correction, 29 Nov 18:10 IST
 * Section (b): the 12 s plan watch wait is solved on the real link (PC round 3: 2.8 to 5.1 s); remaining there: 24 to 25 queries per answer against B3's stated 10, and the W-34 re-measure.
+
+## Live day Wed 2 Dec 2026 (build ebfb207b8, paper only) — findings, newest last
+- 09:45 MONEY FAIL F-a (TR register, PC comment 09:43): two Add to Paper presses (strategies 227, 228) ended on a no-answer message while the orders WERE stored (fills 09:37:03 on 227). On 228 the banner read "Nothing was changed and no order was placed." (false). On 227: "The last paper order got no answer and may be stored..." Breaks ADR-330 (74) sentence and ADR-016/017. Owner (09:45): caution today (after any error on Add to Paper or Execute, check Positions before pressing again), no fix today, FIRST on the fix list. Money path: yes.
+- F-b: worker first listed new trades 71 s (227) and 80 s (228) after Confirm; 35 s and 21 s after the plan was set. Over the one-minute check. Money path: yes (unmonitored window).
+- F-c: on 228 the builder read "No plan: nothing is watched" while the plan table under it read "Watching". Money path: yes (protection shown wrongly).
+- F-d: Positions cards still "Loading the rule check..." at 09:43 (re-read pending).
+- F-e: strategy 194 reads "Not being watched: the worker does not list this trade." (open/closed pending).
+- F-f: strategy 210 is a draft in the database yet the worker lists it active; worker list 5 entries at 09:25, 1 at about 09:30; strategy 207 closed 27 Nov 12:57, before the 13:28 time of issue 876 (876 may not be a missed stop; unproven).
