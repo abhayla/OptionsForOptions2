@@ -123,3 +123,9 @@ Process
 - F-d: Positions cards still "Loading the rule check..." at 09:43 (re-read pending).
 - F-e: strategy 194 reads "Not being watched: the worker does not list this trade." (open/closed pending).
 - F-f: strategy 210 is a draft in the database yet the worker lists it active; worker list 5 entries at 09:25, 1 at about 09:30; strategy 207 closed 27 Nov 12:57, before the 13:28 time of issue 876 (876 may not be a missed stop; unproven).
+- 10:07 MONEY M2 (TR-007, PC 10:10): a stop exited 227's 26100 CE at 10:04 (Orderbook "Stop-loss ... crossed above 62.50", History once) but no pop-up and the bell stayed "6 unread". Possible issue 876 class (stop acts, alert missing). Capture requested. Money path: yes.
+- 10:07 MONEY M3: open paper trade 194 "B-N1" shows "Monitoring paused - Health unknown - Not being watched: the worker does not list this trade." and "No plan"; the PC's 09:35 database read had counted 0 open strategies. Money path: yes.
+- 10:07 MONEY M4 (TR-025): strategy 228 P&L in the same minute on five surfaces: Positions -141.86, builder -167.87, P&L Table -128.85, Positions again -154.86, My Strategies -106.09; Home total -61,783.10 vs Positions -61,656.83. Prices were moving; frozen-price re-read after 15:30 decides. Money path: yes (ADR-008 one engine).
+- 10:07 Observability: the worker writes no log file on the PC, so the 876 watch cannot capture worker lines. Money path: indirect.
+- 10:07 Test data: 10 register rows named trades that no longer exist (C3 to C9, 155, 159 to 164); re-targeted to equivalent trades where the check is generic.
+- 10:07 Coordinator calls: third paper trade opened for exit and lot-limit rows; 228 stop tightened to a Rs 150 loss so the stop-alert test can fire today.
