@@ -100,7 +100,11 @@ Step 2, needs no new approval (read-only investigation, coordinator's call): iss
 Step 3, prepare the next live day (coordinator's call, docs only):
   * Test-data setup list to run first next market morning: one monthly trade, one leg with a stop, one adjustment
     idea left to lapse, a fresh draft for delete timing, a trade older than its plan for the 876 shape.
-  * The register for the next live day = the 36 PARTIAL rows' remaining live steps + the 4 NOT RUN + the 876 shape,
+  * Apply `.claude/rules/project/cloud-first-testing.md` (T1 to T7), which today's register did NOT do: class every
+    remaining step CLOUD or PC ONLY with a one-phrase reason. Wording, dialogs, counts, closed-market behaviour and
+    refusals are CLOUD and are proven in a cloud browser before the PC round (a cloud test lane needs the owner's word;
+    ask it together with Step 1). The PC round is the PC ONLY list plus at most ten cloud-proven cross-checks.
+  * The register for the next live day = the PC ONLY part of the 36 PARTIAL rows' remaining live steps + the 4 NOT RUN + the 876 shape,
     money first; reuse the status-page files, reset the actual/result columns.
   * PC start from the template; app started detached FIRST; a background timer instead of waiting turns; PC
     get_session every 30 minutes from the coordinator with its own background timer.
