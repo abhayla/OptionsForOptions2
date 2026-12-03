@@ -72,8 +72,8 @@ A brief names this section on its first line and does not repeat it. Read it bef
   mechanical work (its context is the one thing every lane depends on).
 - A lane does one goal on its own branch and reports in the fixed line (the coordinator reads one line, not a
   transcript).
-- The owner answers business questions, types approvals, and archives finished lanes (only he can for a device-bound
-  lane). Technical and architectural calls are the coordinator's, never the owner's.
+- The coordinator archives finished lanes (see "Closing a lane", step 5); the owner may too, and only he can for a
+  device-bound lane. The owner answers business questions and types approvals. Technical and architectural calls are the coordinator's, never the owner's.
 
 ## Starting a lane (the brief)
 Every brief is self-contained: the lane does not see the coordinator's conversation. Copy `brief-template.md` and fill
@@ -93,8 +93,8 @@ standing rules (more than 15 such lines). A passing example: `examples/brief-lan
 ## Context
 - Give a finished lane a next task in the same session only when it is a related follow-up in the same code.
 - Send an unrelated task to a FRESH lane with a self-contained brief; never stack unrelated work on an old context.
-- A finished lane reports `SAFE TO CLOSE (head <sha>, what is left)` and the owner archives it (archiving deletes the
-  machine, so the push must be confirmed first).
+- A finished lane reports `SAFE TO CLOSE (head <sha>, what is left)` and the coordinator archives it (archiving deletes
+  the machine, so the push must be confirmed first).
 - Queue each lane's next related task before it finishes, so no lane sits idle.
 - Give every item an owner lane; an item without one is never started.
 - Cloud first: class each test-plan check CLOUD or PC ONLY and walk the plan in the cloud before the PC round; see `.claude/rules/project/cloud-first-testing.md`.
@@ -111,10 +111,89 @@ standing rules (more than 15 such lines). A passing example: `examples/brief-lan
   separate pre-check.
 - Create sessions with full history (`clone_depth` high in create_session, for example 100000). A problem seen twice gets its root cause read from the lane's own check output before any second nudge.
 
+## Coordinator: finish line, batches and waves
+Owner's order of 28 Nov 2026 (about 18:40 IST); lessons 11 and 13 were corrected by his later order (about 20:00 IST).
+Each point has its measured case in
+`coordination-lessons-2026-11-28.md` (same folder); read it before you plan a round.
+1. **Finish line before fan-out.** Class every open item MUST / SHOULD / LATER / OWNER, each with what closes it. Every
+   report leads with burn-down: open, proven since the last report, net, new items shown as "added". Case: "passed in
+   cloud" stood at 123 for four runs while the list grew 203 to 210 and reports said "all assigned, waiting 0".
+2. **A lane closing is not work done.** An ETA is for the work, not for the lane. A lane's hand-over list counts as open.
+3. **Batches.** Per item: targeted tests and a local commit. Two pushes per lane: money-path items first, then the rest.
+   A full check is a median 23.6 minutes at `--jobs 2` and about 30 percent fail once. Cost per item: 16.9 check-minutes
+   at 2 items per push, 6.7 at 5. One check covers all commits of the pushed head. There is no unchecked code push.
+4. **Not one push at the very end.** Money-path proof lands 03:20 instead of 01:45, late conflicts were 5 in 8 merges,
+   and a dead container loses everything not pushed.
+5. **The build lane merges in waves,** one combined check per wave, then one push per wave (lesson 13: the draft pull
+   request for the build runs CI on that push). One branch per check cost 5.8 hours for 14 merges.
+6. **Check in the background** while the next item is built in a second worktree. The review runs alongside the check.
+   Reviews on money paths only, two rounds. When several reviews each find one more hole (five on the browser lock),
+   move the guarantee to the one code path every case passes (the server key), not a sixth patch.
+7. **Split lanes by files that do not overlap,** checked against the tree. Every brief names each shared file's single owner.
+8. **Signals.** Lanes report by message at every push, when blocked and at 55 percent of context. Read a lane's last
+   event or message before calling it stalled (a 24-minute check looked like a stall). An accepted build commit goes to
+   the plan lane, the PC and the test lane in the same step (a plan lane sat idle 50 minutes).
+9. **Device trust.** Lanes could not message the coordinator until the owner approved trust per session; afterwards the
+   coordinator cannot read lane events. Messages and origin are the only signals. Say so at session start.
+10. **Quote facts from the source file,** never from memory when passing them between lanes (issue 876: 14 triggers on
+    was passed, the PC said 13 with two guards; three lanes built the wrong shape).
+11. **Lane branches have no pull request and no CI,** because CI runs only on pull requests and main and a pull request
+    per lane would be compared with an old main. The build branch is the exception (lesson 13). Count the merge into
+    main in the plan from the start: main was 11 days old and about 1,700 commits behind, so every check was judged
+    against it (about 15 minutes of waste per push).
+12. **Every new lane gets one line to the owner:** what it finishes that a running lane cannot.
+13. **One draft pull request for the build, CI after every wave (owner, 28 Nov about 20:00 IST: "one lane can have one
+    CI or PR after it completes all the work").** (a) One draft pull request for the BUILD branch into main (this
+    weekend pull 881 for integration/weekend-r3-1129). It exists for CI only; it is never merged and never marked ready
+    before the release decision. (b) CI runs on it after every merge wave. Lanes do not wait for it; it runs on the
+    host's machines while they work. A red result goes to the lane that owns the failing file, as a money-path item if
+    it touches one. Push once per wave, because a newer push cancels the older run. (c) A freeze needs a green CI run
+    on the frozen commit, as well as the local check and the review, before a build is handed to a test round.
+    Unchanged: no pull request per lane; each lane keeps quick tests per item, two full local checks and two pushes;
+    the build lane joins in waves with one combined local check each. Why: the local check is run by the lane that
+    wrote the code, on its own machine, so it marks its own paper; CI also runs what the local check does not (the
+    Execute-screen click-through job and coverage); twelve per-lane pull requests would each be compared with an 11-day-old
+    main, cost a run of one to two hours each and say nothing about the joined build (5 of 8 joins had conflicts on
+    28 Nov); one run per wave checks the build that will be traded on and rehearses the merge into main. On a draft pull request the workflows behave so: `ci.yml` job `lint-and-test` is skipped (`if: github.event_name != 'pull_request' || github.event.pull_request.draft == false`; the local check covers it). `domain-tests.yml` (domain-tests) and `coverage.yml` (coverage) have no draft condition and run. `app-tests.yml` runs when the changed paths match its list, and then its `changes` job picks the jobs: api, frontend and execute-screen-e2e (the Execute-screen click-through) have no draft condition.
+
+14. **A message reaches a lane only when its turn ends.** Count an instruction only once the lane's next line acknowledges it; place every hold at the build lane.
+15. **Before a wave, list every lane's new migration number;** the build lane chains them and the lanes adopt its numbering.
+16. **A cloud speed proof needs the real link's per-query delay;** pin the query COUNT, not the statement text.
+17. **Run the whole browser suite before a wave;** CI's server job takes 80 minutes, so the last code wave is set by CI time, not by the freeze time.
+18. **Two proof columns: "walked on a lane branch" and "proven on the build";** a branch walk never counts as proven.
+19. **Read commit times, not the time of your last look,** before calling a lane silent; lane clocks drift.
+20. **After each plan an independent reviewer checks the facts against origin and the finish-time arithmetic** before the owner sees it.
+21. **Wind-down mode.** When the lane count outgrows what can be tracked, the owner may order: no new lanes, no new tasks; lanes finish what they hold and close; new findings are recorded as found, not assigned; the board lists every task per lane and is republished on each status change; the build lane's replacement is the only successor, and it takes no new work. Real case: 28 Nov, 16 lanes, 113 open tasks.
+22. **The coordinator's autonomy boundary (owner, 28 Nov): run the work, do not decide for him.** Without asking: start, replace and close lanes, assign, hold, merge into the build, update the plan, add lessons and checks. Stops for him on: what the product does, a clash between two of his rules, real orders, merging into main, anything outside the repo.
+23. **The coordinator archives finished lanes itself** (owner, 29 Nov): see "Closing a lane", step 5.
+24. **The coordinator measures its own size and hands over above 300,000 tokens** (owner, 29 Nov): see "The coordinator's own size".
+25. **An owner decision goes to every lane that waits on it, in the same step** (29 Nov: the build lane sat idle 50 min; a lane cannot wake itself): see "The coordinator's own size".
+26. **A lane that changes a sentence or a label greps `frontend/e2e` and `frontend/tests` for the old text and runs every spec that holds it, on both projects, before its push** (29 Nov: two CI failures, 80 to 90 min late): see "Before every pre-push check".
+27. **The sweep checks every actor that holds work, not only child lanes; a PR comment is not delivery** (owner, 29 Nov: the PC sat idle about 4 h): see "The sweep checks every actor".
+Detail and cases for 14 to 22: `coordination-lessons-2026-11-28.md`.
+
+## The coordinator's own size
+Owner, 29 Nov 2026: "Sessions size is the main waste ... You are the manager here, you should have taken care of all
+these things." The coordinator's context is re-read in full at every wake, so its size is a cost on every run.
+- Measure yourself, not only the lanes: once an hour call `get_session` with no id and read `context_usage.used_tokens`.
+- Above 300,000 tokens, unasked: one Sonnet helper writes a compact start file (role rules, the owner's standing orders
+  in his words, current state with times, open lanes with session ids and how each reports, what is not done, how to
+  run, known traps; at most 250 lines). Start a fresh coordinator from it at the next quiet point (never mid-wave,
+  mid-freeze or with an owner question open), tell the owner its name, stop the old session's loop.
+- Meanwhile: `get_session` on open lanes only, never the full session list; never paste a long tool result; a helper
+  reads a log and returns under 15 lines; a run with no change replies in one line; sweep every 30 minutes unless a
+  wave is in progress. Finished lanes are archived the same sweep and never woken.
+- Real case, 29 Nov: the coordinator reached about 540,000 tokens and had read about 2.5 billion cached tokens; the loop
+  measured every lane each run and never itself; the owner had to raise it.
+- A decision from the owner goes to every lane that waits on it in the same step, not only the newest lane. Lanes cannot wake
+  themselves: keep the loop ledger and let each wake check it. Every wake starts with CronList and re-creates the loop job
+  (a session restart kills it). Case, 29 Nov: build lane idle 3 h, then 50 min.
+
 ## Before every pre-push check
 1. Once per container: `git fetch --unshallow origin; git fetch origin main` (a cloud clone is shallow; two stages fail late without it).
 2. Cheap rules first, with `PATH=/usr/local/bin:$PATH`: `ruff check <changed files>`; `python scripts/ruff_ratchet.py`; `python -m pytest tests -m repo_scan -q`; `python -m pytest tests/orchestrator/test_select_app_tests.py tests/test_no_broker_name_in_feature_code.py tests/test_scenario_one_reader.py -q`; for a changed route also `python -m pytest -c pytest-app.ini tests_app/test_reply_inventory.py tests_app/test_openapi_drift.py -q`. A new tests_app file is listed in PR241_SELECTION; a database test reading market data uses `scenario_on`.
 3. Run `prepush.py --jobs 2` in the background with timeout 7200000 (the default 30 minutes kills it).
+4. A changed sentence or label: grep `frontend/e2e` and `frontend/tests` for the old text and run every spec holding it on both projects; the push check does not run the browser suite.
 On a failure read only the failing stage's log.
 
 ## Files and branches
@@ -130,7 +209,7 @@ On a failure read only the failing stage's log.
 - Bring the owner one paste block per lane, early, never after a failed gate (he can answer once, not after a lost
   35 minutes).
 - After a worker restart, tell the owner to set Auto mode again.
-- Do not try to archive or read the transcript of a device-bound lane: ask for SAFE TO CLOSE and the owner archives.
+- Do not try to archive or read the transcript of a device-bound lane: ask for SAFE TO CLOSE and the owner archives (step 5 of "Closing a lane" never lets the coordinator archive it).
 
 ## Questions to the owner
 - Ask only business or functional questions, one at a time, alone in the message (mixed messages get half answers).
@@ -160,4 +239,28 @@ On a failure read only the failing stage's log.
 2. The lane reports `SAFE TO CLOSE (head <sha>, what is left)`; the coordinator re-reads the branch head on GitHub.
 3. The coordinator files the lane's `To file as deferred issues` list once.
 4. If a related follow-up exists in the same code, queue it in that session; otherwise start a fresh lane.
-5. The owner archives the lane after the push is confirmed.
+5. **The coordinator archives a finished lane itself** (owner, 29 Nov 2026: "whenever a lane needs archiving, then you
+   should do it"), with `archive_session`, in the same sweep that verifies it, and tells the owner which lanes it
+   archived. It never hands archiving to the owner. Ready only when ALL hold: the final commit is on origin (`git
+   ls-remote`, not the lane's message); `get_session` shows unpushed_work false, or RESULTS names what was left on
+   purpose; the lane wrote SAFE TO CLOSE or said plainly what it cannot do; its not-done list is recorded (board or
+   after-run list); no question to it is outstanding.
+   Never archive: a lane holding its own unfinished work; the build lane before the freeze and pull order are done; a
+   lane another lane waits on; a session that is not a child lane (the PC session); a lane bound to the owner's device or waiting on his approval
+   prompt, until he has answered; anything with unpushed work.
+   Archiving is not deleting: branches stay on origin and `unarchive_session` brings a lane back. A lane archived by
+   mistake is unarchived and the mistake logged. After archiving, update the lane table and the board the same sweep.
+   Real case: 29 Nov, 17 finished lanes sat idle for hours and the owner archived them by hand because the
+   coordinator had listed them "safe to archive" instead of doing it.
+
+## The sweep checks every actor
+Owner, 29 Nov 2026: "Why your half hourly loop was not able to find out that the PC was not working? Analyze the issue and fix it, and update the rules".
+- Check EVERY actor that holds work, not only child lanes. A session that is not a child lane (the PC session, a Remote
+  Control or bridge session) shows in neither a child-session listing nor branch heads: call `get_session <id>` on it
+  every sweep. If it holds work and is idle, send it one direct message with its next step the same sweep.
+- A PR comment is not delivery. An instruction posted as a PR comment is followed the same sweep by a direct message to
+  the actor; the next sweep confirms the actor acted (its state or its reply). No sign by the next sweep means not delivered.
+- A ledger row past its verify time is never just carried: check the actor's state the same sweep. "Not yet" twice is a failure.
+- Real case, 29 Nov 2026: the PC's PR watch stopped on low memory at about 12:43 IST; the round 3 and wave 4 pulls were
+  posted only as PR comments; the PC sat idle about 4 h until a direct message at 16:45; the loop never saw it because it
+  measured child lanes only.
