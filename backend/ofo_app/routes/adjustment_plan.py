@@ -481,8 +481,8 @@ def _apply_rupee(out: dict, key: str, typed: str | None, percent: str | None,  #
         guards.pop(key, None)
         return False
     if percent:
-        # TR-074 / ADR-330 (5) "either ... or": one level is typed in ONE unit; both boxes given is refused whether or not
-        # the figures agree (no silent substitution, ADR-016/019); the sentence names both boxes
+        # TR-074 / ADR-330 (5) "either ... or": one level is typed in ONE unit; both boxes given is refused whether
+        # or not the figures agree (no silent substitution, ADR-016/019); the sentence names both boxes
         # (the percent box and the rupee box), not only the rupee one
         raise _both_filled(field)
     guards[key] = format(level, "f")  # a rupee level is stored exactly as typed (never the rounded percent)

@@ -1643,7 +1643,8 @@ _PLAYBOOK_TEMPLATES: tuple[MessageTemplate, ...] = (
                                  ("target_rupees", 704, "Target (Rs)"),
                                  ("stop_rupees", 705, "Stop (Rs)"), ("max_adjustments", 706, "Max adjustments"),
                                  ("time_exit", 707, "Time exit"), ("time_exit_on", 708, "Time exit date"))),
-    # both of a level's boxes filled in, agreeing or not (TR-074, ADR-330 (5) "either ... or"; wording pending owner read)
+    # both of a level's boxes filled in, agreeing or not (TR-074, ADR-330 (5) "either ... or"; wording pending owner
+    # read)
     *(_gate(f"plan_sheet_levels_differ_{key}", _UI, number, f"{label} and {label} (Rs) are both filled in.",
             "The plan was not saved; the plan you had is unchanged.", "Saving this plan.",
             "Keep one of the two boxes, clear the other, then save again.")

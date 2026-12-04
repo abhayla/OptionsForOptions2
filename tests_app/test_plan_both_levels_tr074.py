@@ -1,11 +1,21 @@
-"""TR-074 (live paper test 2 Dec, trades 230/231; ADR-330 (5) "either in rupees or in percent", ADR-016/019): a plan save
-(API create and API update) that carries BOTH boxes of one level is refused with a 4xx and stores nothing. Same harness as
-test_plan_save_1127.py (fresh migrated DB, scenario ADJ-02). One file at a time through scripts/orchestrator/db_run.py."""
+"""TR-074 (live paper test 2 Dec, trades 230/231; ADR-330 (5) "either in rupees or in percent", ADR-016/019): a plan
+save (API create and API update) that carries BOTH boxes of one level is refused with a 4xx and stores nothing. Same
+harness as test_plan_save_1127.py (fresh migrated DB, scenario ADJ-02). One file at a time through
+scripts/orchestrator/db_run.py."""
 # ruff: noqa: F811 - the sibling file's fixture is imported by name, as the other tests_app files do
 from __future__ import annotations
 
 import pytest
-from test_adjustment_plan import OK, UNPROCESSABLE, _call, _plan_path, _plan_row, _seeded, _system_ic, app_db_url  # noqa: F401
+from test_adjustment_plan import (  # noqa: F401
+    OK,
+    UNPROCESSABLE,
+    _call,
+    _plan_path,
+    _plan_row,
+    _seeded,
+    _system_ic,
+    app_db_url,
+)
 
 BOTH = [{"stop": "40", "stop_rupees": "1000"}, {"target": "50", "target_rupees": "1000"}]
 
@@ -25,7 +35,8 @@ async def test_both_boxes_of_one_level_are_refused_and_nothing_is_stored(app_db_
     assert (None if before is None else before.body) == (None if after is None else after.body)
 
 
-@pytest.mark.parametrize("query", ["stop=40&stop_rupees=1000", "target=50&target_rupees=1000", "stop=40&stop_rupees=10"])
+@pytest.mark.parametrize(
+    "query", ["stop=40&stop_rupees=1000", "target=50&target_rupees=1000", "stop=40&stop_rupees=10"])
 async def test_the_levels_read_with_both_boxes_of_one_level_gives_the_same_refusal(app_db_url, monkeypatch, query):
     sid = await _seeded(app_db_url, monkeypatch, "ADJ-02")
     status, out = await _call("GET", _plan_path(sid) + f"/levels?{query}")

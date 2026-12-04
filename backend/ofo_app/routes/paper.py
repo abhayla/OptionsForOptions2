@@ -1572,7 +1572,8 @@ async def place_paper_orders(strategy_id: int, body: PaperOrdersIn,  # noqa: PLR
         await db.rollback()
         stops = same_key.result.get("cancelled_stops", [])
         await request_key.finish(keys, user_ref, key, request_key.done(strategy_id, sent, {"cancelled_stops": stops}))
-        return await _read_back_after_store(lambda: _stored_book(db, stored, strategy_id, ctx, feed, now(), rates, stops))
+        return await _read_back_after_store(
+            lambda: _stored_book(db, stored, strategy_id, ctx, feed, now(), rates, stops))
     except BaseException:
         if key is not None and not stage["commit_started"]:  # refused with nothing stored: the key is free again
             await request_key.free(keys, user_ref, key)
@@ -1591,9 +1592,10 @@ class StoredReadBackFailed(RuntimeError):
 
 
 async def _read_back_after_store(build: Callable[[], Awaitable[PaperBookOut]]) -> PaperBookOut:
-    """ADR-016/017, ADR-330 (74): every step after the commit of the order door runs here, so a failure in it (a statement
-    timeout 57014 or a lock wait, which the error door would answer 409 store_busy "nothing was changed") answers as an
-    unknown result, never a refusal 4xx. The raise is outside the ``except`` so the busy-store chain walk finds no DB error."""
+    """ADR-016/017, ADR-330 (74): every step after the commit of the order door runs here, so a failure in it (a
+    statement timeout 57014 or a lock wait, which the error door would answer 409 store_busy "nothing was changed")
+    answers as an unknown result, never a refusal 4xx. The raise is outside the ``except`` so the busy-store chain
+    walk finds no DB error."""
     try:
         return await build()
     except Exception:  # noqa: BLE001 - any failure after the commit, see the docstring
@@ -1604,15 +1606,16 @@ async def _read_back_after_store(build: Callable[[], Awaitable[PaperBookOut]]) -
     raise AssertionError("unreachable")  # pragma: no cover
 
 
-async def _book_of(db: Any, stored: Any, strategy_id: int, ctx: Any, feed: Any, answered_at: datetime.datetime,
+async def _book_of(db: Any, stored: Any, strategy_id: int, ctx: Any, feed: Any, answered_at: datetime.datetime,  # noqa: PLR0913 - one book's context, passed as it is
                    rates: Any, cancelled: Sequence[Mapping[str, Any]]) -> PaperBookOut:
     return await _book(db, stored, await paper_store.load(db, strategy_id), ctx, feed, answered_at, rates,
                        cancelled=cancelled)
 
 
-async def _stored_book(db: Any, stored: Any, strategy_id: int, ctx: Any, feed: Any, answered_at: datetime.datetime,
+async def _stored_book(db: Any, stored: Any, strategy_id: int, ctx: Any, feed: Any, answered_at: datetime.datetime,  # noqa: PLR0913 - one book's context, passed as it is
                        rates: Any, kept: Sequence[Mapping[str, Any]]) -> PaperBookOut:
-    return await _book_of(db, stored, strategy_id, ctx, feed, answered_at, rates, await _replayed_stops(db, stored, kept))
+    return await _book_of(db, stored, strategy_id, ctx, feed, answered_at, rates,
+                          await _replayed_stops(db, stored, kept))
 
 
 async def _replayed_stops(db: Any, stored: Any, kept: Sequence[Mapping[str, Any]]) -> list[dict]:

@@ -72,9 +72,9 @@ def test_both_boxes_with_different_values_are_refused_naming_the_field():
     assert render(err.value.code, **err.value.slots).what_happened == "Stop and Stop (Rs) are both filled in."
 
 
-# TR-074 (live 2 Dec, trades 230/231; ADR-330 (5) "either ... or", ADR-016/019 no silent substitution): a save that carries
-# BOTH boxes of one level is refused, whether the two figures agree (this replaces the F4 "agreeing boxes store the rupee
-# level" test) or not; nothing is stored. Answer states: percent only, rupee only, both, neither, bad values.
+# TR-074 (live 2 Dec, trades 230/231; ADR-330 (5) "either ... or", ADR-016/019 no silent substitution): a save that
+# carries BOTH boxes of one level is refused, whether the two figures agree (this replaces the F4 "agreeing boxes store
+# the rupee level" test) or not; nothing is stored. Answer states: percent only, rupee only, both, neither, bad values.
 LEVELS = [("target", "target_rupees", "plan_sheet_levels_differ_target"),
           ("stop", "stop_rupees", "plan_sheet_levels_differ_stop")]
 
