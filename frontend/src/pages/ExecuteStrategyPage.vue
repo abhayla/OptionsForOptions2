@@ -20,7 +20,7 @@ import { buildDraft } from '@/lib/legPicker'
 import { matchesLegs } from '@/lib/liveMatch'
 import { fetchSavedDraft, plainName } from '@/lib/saveDraft'
 import { createNewestWins, isSuperseded } from '@/lib/newestWins'
-import { EXECUTE_UNKNOWN_TEXT, LIVE_WAIT_MS, NOT_LIVE_PARTS, basketFields, isLiveOutcome } from '@/lib/execute'
+import { EXECUTE_UNKNOWN_BLOCKED, EXECUTE_UNKNOWN_TEXT, LIVE_WAIT_MS, NOT_LIVE_PARTS, basketFields, isLiveOutcome } from '@/lib/execute'
 import { PAPER_STATE, paperPostOutcome } from '@/lib/tracking'
 import { addLockFor, adoptedAddLock, bookOfRead, decideLock, dropAddLock, dropOrderKey, newRequestKey, onAddLocksChanged, orderKeyFor, saveAddLock, sentNow } from '@/lib/unknownLocks'
 
@@ -179,7 +179,7 @@ async function prepare(action) {
     if (!isSuperseded(e) && paperPostOutcome(e) === PAPER_STATE.REFUSED) dropOrderKey(keyId) // a 4xx the server itself answered (a cancelled or lost request keeps its key: it may have been prepared)
     if (isSuperseded(e) || !guard.isNewest('execute', mine)) return // cancelled or older: no error text, no state change
     reply.value = null // a refusal (e.g. 409 "Your plan changed") keeps no plan on screen
-    errorParts.value = e?.parts ?? NEUTRAL_PARTS
+    errorParts.value = e?.parts ?? (paperPostOutcome(e) === PAPER_STATE.UNKNOWN ? { ...NEUTRAL_PARTS, what_is_blocked: EXECUTE_UNKNOWN_BLOCKED } : NEUTRAL_PARTS) // fail closed: no catalogue body on an unknown result never says nothing was changed
     phase.value = liveNow.value ? 'live' : 'not-live' // the socket may have dropped while Execute was answering
     if (e?.status === 409) await rereadAfterConflict()
   } finally {
