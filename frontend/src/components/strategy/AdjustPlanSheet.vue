@@ -21,23 +21,25 @@
           </select>
         </label>
         <p v-if="refilledFrom" class="mt-1 text-xs text-ink-muted" data-testid="plan-refilled">{{ PLAN_REFILLED_TEXT(refilledFrom) }}</p>
+        <p v-if="derived.target || derived.stop" class="mt-1 text-xs text-ink-muted" data-testid="plan-derived-reason">{{ LEVEL_DERIVED_TEXT }}</p>
+        <p v-if="clash" class="mt-1 text-sm" role="alert" data-testid="plan-levels-clash">{{ LEVEL_CLASH_TEXT }}</p>
         <div class="mt-3 grid grid-cols-2 gap-3">
           <label class="block text-sm font-medium">{{ labels.target }}
-            <input v-model="form.target" class="mt-1 h-10 w-full rounded border border-line px-2" inputmode="decimal" data-testid="plan-target" @input="typed('target')" />
+            <input v-model="form.target" class="mt-1 h-10 w-full rounded border border-line px-2" inputmode="decimal" data-testid="plan-target" :disabled="derived.target === 'percent'" @input="typed('target')" />
             <span v-if="form.targetWords" class="mt-1 block text-xs font-normal text-ink-muted" data-testid="plan-target-words">{{ form.targetWords }}</span>
           </label>
           <label class="block text-sm font-medium">{{ labels.target_rupees }}
-            <input v-model="form.targetRupees" class="mt-1 h-10 w-full rounded border border-line px-2" inputmode="decimal" data-testid="plan-target-rupees" @input="typed('target_rupees')" />
+            <input v-model="form.targetRupees" class="mt-1 h-10 w-full rounded border border-line px-2" inputmode="decimal" data-testid="plan-target-rupees" :disabled="derived.target === 'rupees'" @input="typed('target_rupees')" />
             <span v-if="form.targetRupeeWords" class="mt-1 block text-xs font-normal text-ink-muted" data-testid="plan-target-rupee-words">{{ form.targetRupeeWords }}</span>
           </label>
           <label class="block text-sm font-medium">{{ labels.stop }}
-            <input v-model="form.stop" class="mt-1 h-10 w-full rounded border border-line px-2" inputmode="decimal" data-testid="plan-stop" @input="typed('stop')" />
+            <input v-model="form.stop" class="mt-1 h-10 w-full rounded border border-line px-2" inputmode="decimal" data-testid="plan-stop" :disabled="derived.stop === 'percent'" @input="typed('stop')" />
             <span v-if="form.stopWords" class="mt-1 block text-xs font-normal text-ink-muted" data-testid="plan-stop-words">{{ form.stopWords }}</span>
             <!-- F7: the server's reason when no stop can be shown (expiry kind not known); nothing when it sent none -->
             <span v-if="sheet.stopKindReason" class="mt-1 block text-xs font-normal text-ink-muted" data-testid="plan-stop-kind-reason">{{ sheet.stopKindReason }}</span>
           </label>
           <label class="block text-sm font-medium">{{ labels.stop_rupees }}
-            <input v-model="form.stopRupees" class="mt-1 h-10 w-full rounded border border-line px-2" inputmode="decimal" data-testid="plan-stop-rupees" @input="typed('stop_rupees')" />
+            <input v-model="form.stopRupees" class="mt-1 h-10 w-full rounded border border-line px-2" inputmode="decimal" data-testid="plan-stop-rupees" :disabled="derived.stop === 'rupees'" @input="typed('stop_rupees')" />
             <span v-if="form.stopRupeeWords" class="mt-1 block text-xs font-normal text-ink-muted" data-testid="plan-stop-rupee-words">{{ form.stopRupeeWords }}</span>
             <span v-if="form.stopWarning" class="mt-1 block text-xs font-normal text-ink-muted" data-testid="plan-stop-warning">{{ form.stopWarning }}</span>
           </label>
@@ -75,7 +77,7 @@
     <template #actions>
       <button type="button" class="h-10 rounded-lg border border-line px-3 font-medium" data-testid="plan-close" @click="emit('close')">{{ labels.close }}</button>
       <template v-if="sheet && sheet.kind === 'sheet'">
-        <button type="button" class="h-10 rounded-lg border border-line px-3 font-medium disabled:opacity-50" data-testid="plan-save" :disabled="busy" @click="save">{{ labels.save }}</button>
+        <button type="button" class="h-10 rounded-lg border border-line px-3 font-medium disabled:opacity-50" data-testid="plan-save" :disabled="busy || clash" @click="save">{{ labels.save }}</button>
         <button type="button" class="h-10 rounded-lg bg-accent px-3 font-medium text-white disabled:opacity-50" data-testid="plan-use-as-is" :disabled="busy" @click="useAsIs">{{ labels.use_as_is }}</button>
       </template>
     </template>
@@ -197,6 +199,21 @@ async function load(pickId = null, pickName = '') {
     if (id === props.strategyId) loading.value = false
   }
 }
+// TR-074 / ADR-330 (5) "either ... or": a level is typed in ONE box. Once the server has worked out the other box of a pair, that box
+// is read-only (shown, not editable) until the typed box is cleared; two boxes the user typed (server could not reconcile them)
+// block Save with one line. Nothing the user typed is overwritten or emptied by the other box.
+const LEVEL_DERIVED_TEXT = 'A greyed box is worked out from the other box. Clear that box to type here.'
+const LEVEL_CLASH_TEXT = 'Both boxes of one level are filled in. Clear one of them to save.'
+const pairState = (f, typedFlags, last, percent, rupees) => {
+  const reconciled = percent.trim() !== '' && rupees.trim() !== '' && !typedFlags.percent && !typedFlags.rupees
+  return reconciled ? (last === 'rupees' ? 'percent' : 'rupees') : null
+}
+const derived = computed(() => ({
+  target: pairState(form.value, form.value.targetTyped, form.value.targetLast, form.value.target, form.value.targetRupees),
+  stop: pairState(form.value, form.value.stopTyped, form.value.stopLast, form.value.stop, form.value.stopRupees),
+}))
+const clash = computed(() => !!(form.value.targetTyped.percent && form.value.targetTyped.rupees) ||
+  !!(form.value.stopTyped.percent && form.value.stopTyped.rupees))
 const levelsRun = { target: 0, stop: 0 } // per level, only the newest reply is applied (a slow earlier one never overwrites a later one)
 /** ADR-330 (5) / S-12: typing in one box of a percent / rupee pair asks the server for both figures and the hint words;
  *  the other box and the hints are filled from the reply (the browser computes nothing). The typed box is the one saved. */
@@ -219,7 +236,13 @@ async function typed(field) {
   const level = isTarget ? 'target' : 'stop'
   const run = ++levelsRun[level]
   const stamp = saveStamp(props.strategyId)
-  if (own.trim() === '') { f[other] = ''; mine[side] = false; mine[otherSide] = false; words.forEach((k) => { f[k] = '' }); return } // nothing typed: nothing to show
+  const otherTyped = mine[otherSide] // the other box holds what the user typed: it is never emptied or overwritten here
+  if (own.trim() === '') { // nothing typed in this box
+    mine[side] = false
+    if (otherTyped) { if (isTarget) f.targetLast = otherSide; else f.stopLast = otherSide } // the typed box left is the one saved
+    if (!otherTyped) { f[other] = ''; mine[otherSide] = false; words.forEach((k) => { f[k] = '' }) }
+    return
+  }
   try {
     const got = (await fetchLevels(api, props.strategyId, { [field]: own }, f.playbookId, picked.value))[level]
     if (run !== levelsRun[level] || form.value !== f || savedSince(props.strategyId, stamp)) return
@@ -227,6 +250,7 @@ async function typed(field) {
       if (!mine[otherSide]) { f[other] = ''; f[words[rupees ? 0 : 1]] = '' } // a figure the SERVER filled earlier is stale beside the new one (D-TG-4): gone
       return // a box the USER typed stays as typed (both are sent; the server names a clash)
     }
+    if (otherTyped) return // both boxes are the user's: keep both as typed, Save is blocked and says why (TR-074)
     mine.percent = false; mine.rupees = false // the pair now agrees by the server's figures: neither box is an unreconciled typed value
     f[other] = rupees ? got.percent : got.rupees
     f[words[0]] = got.words

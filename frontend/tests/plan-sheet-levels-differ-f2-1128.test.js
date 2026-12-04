@@ -39,44 +39,31 @@ async function sheet() {
   mounted.push(w)
   return w
 }
-const refusal = (what) => ({ __reject: { message: 'x', status: 422, parts: { what_happened: what, what_to_do: 'Change one of them.' } } })
 
 describe('both boxes of a pair typed, the server could not fill either: both are sent and the server names the clash', () => {
-  it('Stop 9 % beside Stop (Rs) 500 -> "Stop and Stop (Rs) show different values." and the typed values stay', async () => {
-    answers[`GET ${PATH}/levels?stop=9&playbook_id=9`] = NONE
-    answers[`GET ${PATH}/levels?stop_rupees=500&playbook_id=9`] = NONE
-    answers[`PUT ${PATH}`] = refusal('Stop and Stop (Rs) show different values.')
-    const w = await sheet()
-    await t(w, 'plan-stop').setValue('9')
-    await flushPromises()
-    await t(w, 'plan-stop-rupees').setValue('500')
-    await flushPromises()
-    await t(w, 'plan-save').trigger('click')
-    await flushPromises()
-    const put = calls.find((c) => c.method === 'PUT')
-    expect(put.body.stop).toBe('9')
-    expect(put.body.stop_rupees).toBe('500')
-    expect(t(w, 'plan-error').text()).toContain('Stop and Stop (Rs) show different values.')
-    expect(t(w, 'plan-stop').element.value).toBe('9')
-    expect(t(w, 'plan-stop-rupees').element.value).toBe('500')
-  })
-
-  it('Target 30 % beside Target (Rs) 900 -> "Target and Target (Rs) show different values."', async () => {
-    answers[`GET ${PATH}/levels?target=30&playbook_id=9`] = NONE
-    answers[`GET ${PATH}/levels?target_rupees=900&playbook_id=9`] = NONE
-    answers[`PUT ${PATH}`] = refusal('Target and Target (Rs) show different values.')
-    const w = await sheet()
-    await t(w, 'plan-target').setValue('30')
-    await flushPromises()
-    await t(w, 'plan-target-rupees').setValue('900')
-    await flushPromises()
-    await t(w, 'plan-save').trigger('click')
-    await flushPromises()
-    const put = calls.find((c) => c.method === 'PUT')
-    expect(put.body.target).toBe('30')
-    expect(put.body.target_rupees).toBe('900')
-    expect(t(w, 'plan-error').text()).toContain('Target and Target (Rs) show different values.')
-  })
+  // TR-074: two boxes of one level the user typed are never sent: Save is blocked with one visible line, both typed values stay
+  for (const [level, pct, rs, p, r] of [['stop', 'plan-stop', 'plan-stop-rupees', '9', '500'], ['target', 'plan-target', 'plan-target-rupees', '30', '900']]) {
+    it(`${level} ${p} % beside ${level} (Rs) ${r} -> Save is blocked with the clash line, the typed values stay, nothing is sent`, async () => {
+      answers[`GET ${PATH}/levels?${level}=${p}&playbook_id=9`] = NONE
+      answers[`GET ${PATH}/levels?${level}_rupees=${r}&playbook_id=9`] = NONE
+      const w = await sheet()
+      await t(w, pct).setValue(p)
+      await flushPromises()
+      await t(w, rs).setValue(r)
+      await flushPromises()
+      expect(t(w, 'plan-levels-clash').text()).toBe('Both boxes of one level are filled in. Clear one of them to save.')
+      expect(t(w, 'plan-save').element.disabled).toBe(true)
+      await t(w, 'plan-save').trigger('click')
+      await flushPromises()
+      expect(calls.find((c) => c.method === 'PUT')).toBeUndefined()
+      expect(t(w, pct).element.value).toBe(p)
+      expect(t(w, rs).element.value).toBe(r)
+      await t(w, pct).setValue('') // clearing one box resolves it: the other typed box stays and is the one sent
+      await flushPromises()
+      expect(t(w, rs).element.value).toBe(r)
+      expect(w.find('[data-testid="plan-levels-clash"]').exists()).toBe(false)
+    })
+  }
 })
 
 describe('a box the server filled in is never sent beside the typed one (unchanged rule)', () => {
@@ -95,21 +82,22 @@ describe('a box the server filled in is never sent beside the typed one (unchang
     expect('stop' in put.body).toBe(false)
   })
 
-  it('percent typed then rupee box typed, the server fills the percent from the rupee: rupee only', async () => {
-    answers[`GET ${PATH}/levels?stop=9&playbook_id=9`] = NONE
-    answers[`GET ${PATH}/levels?stop_rupees=500&playbook_id=9`] = { target: null, stop: { percent: '3.44', rupees: '500.00', per_lot: null,
-      words: '3.44 % of max loss', rupee_words: 'Rs 500.00', warning: null } }
+  it('percent typed (server fills the rupee box): the rupee box is read-only with the one reason line, nothing typed is lost', async () => {
+    answers[`GET ${PATH}/levels?stop=9&playbook_id=9`] = { target: null, stop: { percent: '9.00', rupees: '500.00', per_lot: null,
+      words: '9.00 % of max loss', rupee_words: 'Rs 500.00', warning: null } }
     answers[`PUT ${PATH}`] = ANSWER
     const w = await sheet()
     await t(w, 'plan-stop').setValue('9')
     await flushPromises()
-    await t(w, 'plan-stop-rupees').setValue('500')
-    await flushPromises()
+    expect(t(w, 'plan-stop-rupees').element.value).toBe('500.00')
+    expect(t(w, 'plan-stop-rupees').element.disabled).toBe(true)
+    expect(t(w, 'plan-stop').element.disabled).toBe(false)
+    expect(t(w, 'plan-derived-reason').text()).toBe('A greyed box is worked out from the other box. Clear that box to type here.')
     await t(w, 'plan-save').trigger('click')
     await flushPromises()
     const put = calls.find((c) => c.method === 'PUT')
-    expect(put.body.stop_rupees).toBe('500')
-    expect('stop' in put.body).toBe(false)
+    expect(put.body.stop).toBe('9')
+    expect('stop_rupees' in put.body).toBe(false)
   })
 })
 
@@ -117,7 +105,7 @@ describe('a box the server filled in is never sent beside the typed one (unchang
 // the box the server filled earlier must not stay on screen as if it matched the new figure.
 describe('a server-filled box is not left stale beside a new typed figure the server could not match', () => {
   for (const [level, pct, rs] of [['stop', 'plan-stop', 'plan-stop-rupees'], ['target', 'plan-target', 'plan-target-rupees']]) {
-    it(`${level}: % typed 9 (Rs filled by the server), then Rs typed 500 with no figure: the % box is cleared, Save sends only the Rs box`, async () => {
+    it(`${level}: % typed 9 (Rs filled by the server, read-only), % cleared, then Rs typed 500 with no figure: Save sends only the Rs box`, async () => {
       answers[`GET ${PATH}/levels?${level}=9&playbook_id=9`] = { target: null, stop: null, [level]: { percent: '9.00', rupees: '1309.00', per_lot: '654.50', words: '9.00 %', rupee_words: 'Rs 1309.00' } }
       answers[`GET ${PATH}/levels?${level}_rupees=500&playbook_id=9`] = NONE
       answers[`PUT ${PATH}`] = ANSWER
@@ -125,6 +113,10 @@ describe('a server-filled box is not left stale beside a new typed figure the se
       await t(w, pct).setValue('9')
       await flushPromises()
       expect(t(w, rs).element.value).toBe('1309.00')
+      expect(t(w, rs).element.disabled).toBe(true) // TR-074: the server-filled box is read-only until the typed box is cleared
+      await t(w, pct).setValue('')
+      await flushPromises()
+      expect(t(w, rs).element.value).toBe('')
       await t(w, rs).setValue('500')
       await flushPromises()
       expect(t(w, pct).element.value).toBe('')

@@ -44,6 +44,9 @@ describe('FJ2-5 a pair whose other box the server cannot fill is not left showin
       await t(w, pct).setValue('9')
       await flushPromises()
       expect(t(w, rs).element.value).toBe('1309.00')
+      expect(t(w, rs).element.disabled).toBe(true) // TR-074: the server-filled box is read-only until the typed box is cleared
+      await t(w, pct).setValue('')
+      await flushPromises()
       await t(w, rs).setValue('500')
       await flushPromises()
       expect(t(w, pct).element.value).toBe('') // was "9" (stale) beside Rs 500
