@@ -1194,14 +1194,18 @@ test.describe('Current positions: Exit (n) and the confirm dialog (REQ-109 AC-4,
     await expect(page.getByTestId('paper-confirm-button')).toBeDisabled()
   })
 
-  test('EXIT-18 a stored exit followed by a failed re-read: the dialog closes, an error banner shows, the figures pause', async ({ page }) => {
-    // Spec basis: REQ-109 AC-5; ADR-207 (a stored order is never offered again)
+  test('EXIT-18 a stored exit followed by a failed re-read: the dialog closes, the placed-but-not-loaded line shows (ADR-330 (74)), the figures pause', async ({ page }) => {
+    // Spec basis: REQ-109 AC-5; ADR-207 (a stored order is never offered again); ADR-330 (74), ADR-016/017 (never "nothing was changed" after a stored exit)
     const S = await stubApi(page, { paper: (n) => (n === 1 ? ok(paperOk()) : { status: 500, json: catalogue('Paper strategies could not be read.') }) })
     await openPositions(page)
     await openExit(page)
     await page.getByTestId('paper-confirm-button').click()
     await expect(dialog(page)).toHaveCount(0)
-    await expect(page.getByTestId('paper-error-what')).toHaveText('Paper strategies could not be read.')
+    await expect(page.getByTestId('paper-error-error')).toHaveText('Your paper orders were placed, but the position could not be loaded. Nothing was lost.')
+    await expect(page.getByTestId('paper-error-what')).toHaveCount(0)
+    await expect(page.getByTestId('paper-error')).toHaveCount(0)
+    await expect(page.locator('body')).not.toContainText('Nothing was changed')
+    await expect(page.locator('body')).not.toContainText('no order was placed')
     expect(S.count('POST', /\/orders$/)).toBe(1)
     await expect(exitBtn(page, 171)).toBeDisabled() // no new exit from old prices
   })
