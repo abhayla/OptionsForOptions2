@@ -462,9 +462,8 @@ def _rupee_in(raw: str, field: str) -> Decimal | None:
 def _apply_rupee(out: dict, key: str, typed: str | None, percent: str | None,  # noqa: PLR0913
                  base: Decimal | None, lots: int | None, field: str) -> bool:
     """One level's rupee box. Returns True when the rupee level is the SOURCE (typed, no percent beside it): the caller
-    then switches the percent target off. Both typed -> they must be the same level (else refused naming the rupee
-    field; a base that cannot judge refuses too) and the rupee level is the one stored. A percent typed alone drops the
-    rupee level (the last edited box is the source of truth)."""
+    then switches the percent target off. Both typed -> refused naming both boxes (TR-074), nothing stored. A percent
+    typed alone drops the rupee level (the last edited box is the source of truth)."""
     guards = out.setdefault("guards", {})
     if typed is None:
         if percent is not None:
@@ -476,8 +475,10 @@ def _apply_rupee(out: dict, key: str, typed: str | None, percent: str | None,  #
             raise _bad(field)  # a plan always has a stop: clearing it with no percent would restore a stale T-06
         guards.pop(key, None)
         return False
-    if percent and not figs.agree(Decimal(percent), level, base, lots):
-        # the sentence names both boxes (the percent box and the rupee box), not only the rupee one
+    if percent:
+        # TR-074 / ADR-330 (5) "either ... or": one level is typed in ONE unit; both boxes given is refused whether or not
+        # the figures agree (no silent substitution, ADR-016/019); the sentence names both boxes
+        # (the percent box and the rupee box), not only the rupee one
         both = f"plan_sheet_levels_differ_{field.removesuffix('_rupees')}"
         raise store.PlaybookStoreError(both, f"plan sheet fields {field.removesuffix('_rupees')} and {field}")
     guards[key] = format(level, "f")  # agreeing boxes store the RUPEE level: the rounded percent would move it (F4)
