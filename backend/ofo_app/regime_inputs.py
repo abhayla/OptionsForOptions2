@@ -71,11 +71,36 @@ _LIVE_FETCH = _LiveHistory()
 _LIVE_DAILY = DailyCandles(_LIVE_FETCH)  # one per process: at most one read per index per IST day
 
 
+#: (input, class, text) already told: an input that cannot be read for the same reason is logged ONCE (Lane RA2, W-09: a
+#: scenario with no day candles logged "adx not read" on every cycle)
+_TOLD: set[tuple[str, str, str]] = set()
+
+
+class _OwnReason(ValueError):
+    """A ``ValueError`` of OUR maths (``regime``, ``_bars``), re-raised by ``_own_after``: only its text is logged. Any
+    other error, a ``ValueError`` of another module too, is logged by class only (Opus review F2: http.client puts a
+    whole header value, the Kite token, in its ValueError, and a text that merely STARTS like ours is not ours)."""
+
+
+def _own_after(fetch: Any, calc: Any) -> Any:
+    """The fetch runs as it is (its errors are logged by class); the calculation on what it got is ours."""
+    got = fetch()
+    try:
+        return calc(got)
+    except ValueError as exc:
+        raise _OwnReason(str(exc)) from None
+
+
 def _attempt(what: str, read: Any) -> Any:
     try:
         return read()
     except _READ_ERRORS as exc:
-        log.warning("regime input %s not read: %s", what, type(exc).__name__)
+        name = "ValueError" if isinstance(exc, _OwnReason) else type(exc).__name__
+        text = str(exc) if isinstance(exc, _OwnReason) else ""
+        key = (what, name, text)
+        if key not in _TOLD:
+            _TOLD.add(key)
+            log.warning("regime input %s not read: %s%s", what, name, f": {text}" if text else "")
         return None
 
 
@@ -91,11 +116,11 @@ def read_with(clients: Clients, underlying: str, daily: DailyCandles) -> RegimeI
     pct = adx = None
     if clients.history is not None:
         if underlying == _PERCENTILE_INDEX and vix is not None:
-            pct = _attempt("vix_percentile",
-                           lambda: regime.vix_percentile(vix, [c.close for c in daily.last(VIX_TOKEN)]))
+            pct = _attempt("vix_percentile", lambda: _own_after(
+                lambda: daily.last(VIX_TOKEN), lambda got: regime.vix_percentile(vix, [c.close for c in got])))
         token = INDEX_TOKENS.get(underlying)
         if token is not None:
-            adx = _attempt("adx", lambda: regime.adx(_bars(daily.last(token))))
+            adx = _attempt("adx", lambda: _own_after(lambda: daily.last(token), lambda got: regime.adx(_bars(got))))
     return RegimeInputs(funds, vix, prev, pct, adx)
 
 

@@ -1,0 +1,220 @@
+<title>Live Test Day Status</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a test manager's control sheet for one market day
+   IDEA the planning-office day sheet: a ruled table under a time strip of the session
+   PICTURE the market day 09:15-15:30 as a strip; each planned slot a block, filled by its results
+   COLOUR stone ground, black ink, brick for failures, green for passes, ochre for partial
+   TYPE Schibsted Grotesk 700 for titles and figures, 400 for text
+   LAYOUT title + figures across the top, the day strip full width, then the ruled table by slot; phone stacks */
+:root{color-scheme:light dark;--bg:light-dark(#e7e4df,#171513);--panel:light-dark(#fbfaf8,#211e1b);--ink:light-dark(#141210,#eeeae4);--mute:light-dark(#5f5a53,#a9a39a);--rule:light-dark(#cfcac2,#3a3530);--fail:light-dark(#c8371e,#ff6a4d);--pass:light-dark(#1f7a4a,#5fd398);--part:light-dark(#b07b10,#f0b94a);--none:light-dark(#b9b3aa,#4a443d);--nr:light-dark(#8d877e,#6d665d)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Schibsted Grotesk",system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(20px,3vw,40px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1240px;margin:0 auto}
+.top{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:24px;align-items:end}
+h1{font-size:clamp(30px,4.4vw,46px);line-height:1.05;letter-spacing:-.02em;margin:0 0 6px;font-weight:700}
+.sub{color:var(--mute);margin:0}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(7.5em,1fr));gap:10px;margin-top:20px}
+.fig{background:var(--panel);border:1px solid var(--rule);padding:12px 14px}
+.fig b{display:block;font-size:clamp(26px,3vw,34px);line-height:1.05;font-variant-numeric:tabular-nums}
+.fig span{color:var(--mute);font-size:14px}
+.fig.f b{color:var(--fail)}.fig.p b{color:var(--pass)}.fig.q b{color:var(--part)}
+.strip{position:relative;margin-top:22px;background:var(--panel);border:1px solid var(--rule);padding:14px 14px 10px}
+.axis{position:relative;height:18px;font-size:13px;color:var(--mute)}
+.axis i{position:absolute;transform:translateX(-50%);font-style:normal;white-space:nowrap}
+.lanes{position:relative;height:118px;margin-top:4px}
+.blk{position:absolute;height:34px;display:flex;overflow:hidden;border:1px solid var(--ink);background:var(--none);cursor:pointer}
+.blk>i{display:block;height:100%}
+.blk.on{outline:3px solid var(--ink);outline-offset:1px}
+.lbl{position:absolute;font-size:13px;line-height:1.2;white-space:nowrap}
+.now{position:absolute;top:-4px;bottom:-4px;width:2px;background:var(--fail)}
+.now b{position:absolute;top:-18px;left:4px;font-size:12px;color:var(--fail);white-space:nowrap}
+.key{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:13px;color:var(--mute);margin-top:8px}
+.key i{display:inline-block;width:12px;height:12px;margin-right:5px;vertical-align:-1px;border:1px solid var(--rule)}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:22px 0 12px}
+.chips button{font:inherit;font-size:14px;padding:8px 14px;min-height:40px;border:1px solid var(--ink);background:transparent;color:var(--ink);cursor:pointer}
+.chips button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.chips input{font:inherit;font-size:16px;padding:8px 10px;border:1px solid var(--rule);background:var(--panel);color:var(--ink);flex:1 1 180px}
+h2{font-size:20px;margin:26px 0 6px;letter-spacing:-.01em;display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}
+h2 small{font-weight:400;color:var(--mute);font-size:14px}
+.scroll{overflow-x:auto;background:var(--panel);border:1px solid var(--rule)}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th{text-align:left;font-weight:500;color:var(--mute);border-bottom:2px solid var(--ink);padding:8px 10px;white-space:nowrap}
+td{border-bottom:1px solid var(--rule);padding:9px 10px;vertical-align:top}
+td.id{font-weight:700;white-space:nowrap}
+td.t{white-space:nowrap;font-variant-numeric:tabular-nums}
+.res{display:inline-block;padding:2px 8px;font-size:13px;font-weight:700;white-space:nowrap;border:1px solid currentColor}
+.r-PASS{color:var(--pass)}.r-FAIL{color:var(--fail)}.r-PARTIAL{color:var(--part)}
+.r-NOT-RUN,.r-HELD,.r-IN-PROGRESS{color:var(--mute)}.r-NOT-POSSIBLE,.r-NOT-RUNNABLE{color:var(--nr)}
+.m{color:var(--fail);font-size:12px;font-weight:700;margin-left:4px}
+.ev{color:var(--mute);font-size:13px;margin-top:3px;overflow-wrap:anywhere}
+.empty{padding:20px;color:var(--mute)}
+.foot{color:var(--mute);font-size:13px;margin-top:28px}
+@media(max-width:760px){.top{grid-template-columns:1fr}.lbl{display:none}}
+@media(max-width:600px){.stack thead{display:none}.stack tr{display:grid;padding:10px 4px;border-bottom:1px solid var(--rule)}.stack td{display:flex;gap:12px;border:0;padding:3px 8px}.stack td::before{content:attr(data-l);color:var(--mute);min-width:5.5em;flex:none}}
+.grid{min-width:1180px;table-layout:fixed}
+.grid th{white-space:normal;vertical-align:bottom}
+.grid th:nth-child(1){width:76px}.grid th:nth-child(2){width:14%}.grid th:nth-child(3){width:58px}.grid th:nth-child(4){width:15%}.grid th:nth-child(5){width:84px}.grid th:nth-child(6){width:106px}.grid th:nth-child(7){width:74px}.grid th:nth-child(8){width:17%}.grid th:nth-child(9){width:17%}.grid th:nth-child(10){width:74px}
+.grid td.t{white-space:normal}
+.grid td{font-size:13.5px}
+.grid .ex{color:var(--ink)}
+.clip{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;cursor:pointer;color:var(--mute);font-size:13px;overflow-wrap:anywhere}
+.clip.open{display:block}
+.lt{color:var(--fail);font-weight:700;white-space:nowrap}
+.nowrow td{background:var(--fail);color:#fff;font-weight:700;font-size:13px;padding:4px 10px}
+@media(max-width:900px){.grid{min-width:0}.grid thead{display:none}.grid tr{display:grid;padding:10px 6px;border-bottom:2px solid var(--rule)}.grid td{display:flex;gap:10px;border:0;padding:3px 8px}.grid td::before{flex:0 0 7.5em}.grid td>.v{flex:1 1 auto;min-width:0}.grid{table-layout:auto}.grid td::before{content:attr(data-l);color:var(--mute);font-size:12.5px}.grid .nowrow td{display:block}.grid .nowrow td::before{content:none}}
+</style>
+
+<div class="band"><div class="wrap">
+  <div class="top">
+    <div>
+      <h1 id="headline">Live test day, Wed 2 Dec</h1>
+      <p class="sub" id="sub">Paper only · build ebfb207b8 · tests run on the PC, checked by the coordinator</p>
+    </div>
+    <p class="sub" id="upd">Loading status…</p>
+  </div>
+  <div class="figs" id="figs"></div>
+  <p class="sub" id="groups" style="margin-top:12px"></p>
+
+  <div class="strip" aria-label="The market day by planned slot">
+    <div class="axis" id="axis"></div>
+    <div class="lanes" id="lanes"></div>
+    <div class="key">
+      <span><i style="background:var(--pass)"></i>Pass</span>
+      <span><i style="background:var(--fail)"></i>Fail</span>
+      <span><i style="background:var(--part)"></i>Partial</span>
+      <span><i style="background:var(--nr)"></i>Not possible</span>
+      <span><i style="background:var(--none)"></i>Not run yet</span>
+      <span>Click a block to show only that slot</span>
+    </div>
+  </div>
+
+  <div class="chips" role="group" aria-label="Filter">
+    <button data-f="all" aria-pressed="true">All</button>
+    <button data-f="money" aria-pressed="false">Money tests</button>
+    <button data-f="bad" aria-pressed="false">Fail or partial</button>
+    <button data-f="open" aria-pressed="false">Not run yet</button>
+    <input id="q" type="search" placeholder="Search id, words, issue" aria-label="Search">
+  </div>
+  <div id="list"><p class="empty">Loading the register…</p></div>
+  <p class="foot">Times are IST. "Planned" is the coordinator's 9:30 plan slot; "Tested" is when the PC ran the test. Evidence is the exact words or counts the PC reported. Refreshed every 30 minutes (after each PC progress report) until 15:45. Sorted by planned time; tests not runnable today are at the end.</p>
+</div></div>
+
+<script>
+{
+const SLOTS=[
+ {k:"S0",n:"Setup",a:"09:45",b:"10:15"},
+ {k:"S1",n:"Money tests",a:"10:15",b:"11:30"},
+ {k:"S2",n:"Worker restart",a:"11:30",b:"12:30"},
+ {k:"S3",n:"Server/feed stop",a:"12:30",b:"13:15"},
+ {k:"S4",n:"Remaining walks",a:"12:30",b:"14:30"},
+ {k:"S5",n:"Mop-up",a:"14:30",b:"15:15"},
+ {k:"S6",n:"After close",a:"15:30",b:"15:45"},
+ {k:"NR",n:"Not runnable today",a:"",b:""}];
+const lane={S0:0,S1:0,S2:0,S3:1,S4:2,S5:0,S6:0};
+const mins=t=>{const[h,m]=t.split(":").map(Number);return h*60+m};
+const D0=mins("09:15"),D1=mins("15:45");
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const cls=r=>"r-"+String(r||"NOT RUN").replace(/ /g,"-");
+const slotOf=r=>(r.slot||"").slice(0,2);
+let rows=[],filt="all",slotPick="",q="";
+const col={PASS:"var(--pass)",FAIL:"var(--fail)",PARTIAL:"var(--part)","NOT POSSIBLE":"var(--nr)","NOT RUNNABLE":"var(--nr)"};
+
+function figs(){
+  const c=r=>rows.filter(x=>x.result===r).length;
+  const money=rows.filter(x=>x.money);
+  const mf=money.filter(x=>x.result==="FAIL").length,mp=money.filter(x=>x.result==="PASS").length;
+  const done=rows.filter(x=>!["NOT RUN","HELD","IN PROGRESS"].includes(x.result)).length;
+  document.getElementById("figs").innerHTML=[
+   ["",done+" / "+rows.length,"tests with a result"],
+   ["p",c("PASS"),"passed"],["f",c("FAIL"),"failed"],["q",c("PARTIAL"),"partial"],
+   ["f",mf,"money tests failed"],["p",mp,"money tests passed"]]
+   .map(([k,v,l])=>`<div class="fig ${k}"><b>${esc(v)}</b><span>${esc(l)}</span></div>`).join("");
+  document.getElementById("headline").textContent=mf?`${mf} money failure${mf>1?"s":""} so far; ${rows.length-done} tests still open`:`${rows.length-done} of ${rows.length} tests still open`;
+}
+
+function strip(){
+  const ax=document.getElementById("axis"),ln=document.getElementById("lanes");
+  const pct=t=>((mins(t)-D0)/(D1-D0)*100);
+  ax.innerHTML=["09:15","10:30","11:30","12:30","13:30","14:30","15:30"].map(t=>`<i style="left:${pct(t)}%">${t}</i>`).join("");
+  ln.innerHTML=SLOTS.filter(s=>s.a).map(s=>{
+    const rs=rows.filter(r=>slotOf(r)===s.k),n=rs.length||1;
+    const order=["PASS","FAIL","PARTIAL","NOT POSSIBLE","NOT RUNNABLE"];
+    const segs=order.map(o=>{const k=rs.filter(r=>r.result===o).length;return k?`<i style="width:${k/n*100}%;background:${col[o]}"></i>`:""}).join("");
+    const L=pct(s.a),W=pct(s.b)-L,top=lane[s.k]*40;
+    return `<div class="blk${slotPick===s.k?" on":""}" data-s="${s.k}" title="${esc(s.n)}: ${rs.length} tests" style="left:${L}%;width:${W}%;top:${top}px">${segs}</div>`+
+      `<span class="lbl" style="left:${L}%;top:${top+36}px">${esc(s.n)} · ${rs.length}</span>`}).join("");
+  const now=new Date(Date.now()+330*60000),nm=now.getUTCHours()*60+now.getUTCMinutes();
+  if(nm>=D0&&nm<=D1){const p=(nm-D0)/(D1-D0)*100;ln.insertAdjacentHTML("beforeend",`<div class="now" style="left:${p}%"><b>now</b></div>`)}
+  ln.querySelectorAll(".blk").forEach(b=>b.onclick=()=>{slotPick=slotPick===b.dataset.s?"":b.dataset.s;strip();list()});
+}
+
+function keep(r){
+  if(slotPick&&slotOf(r)!==slotPick)return false;
+  if(filt==="money"&&!r.money)return false;
+  if(filt==="bad"&&!["FAIL","PARTIAL"].includes(r.result))return false;
+  if(filt==="open"&&!["NOT RUN","HELD","IN PROGRESS"].includes(r.result))return false;
+  if(q){const h=[r.id,r.title,r.expected,r.evidence,r.next,r.issue].join(" ").toLowerCase();if(!h.includes(q))return false}
+  return true;
+}
+
+const fmt=m=>String(Math.floor(m/60)).padStart(2,"0")+":"+String(m%60).padStart(2,"0");
+const firstT=v=>{const m=String(v||"").match(/\d{1,2}:\d{2}/);return m?mins(m[0]):null};
+function plan(){
+  SLOTS.filter(s=>s.a).forEach(s=>{
+    const rs=rows.filter(r=>slotOf(r)===s.k).sort((x,y)=>(y.money-x.money)||String(x.id).localeCompare(String(y.id),undefined,{numeric:true}));
+    const A=mins(s.a),B=mins(s.b),n=rs.length;
+    rs.forEach((r,i)=>{r._p=A+Math.floor(i*(B-A)/Math.max(n,1))});
+  });
+  rows.forEach(r=>{if(r._p==null)r._p=null});
+}
+function nowMin(){const d=new Date(Date.now()+330*60000);return d.getUTCHours()*60+d.getUTCMinutes()}
+const OPEN=["NOT RUN","HELD","IN PROGRESS"];
+function late(r){
+  if(r._p==null)return "";
+  const t=firstT(r.actual);
+  if(t!=null){const d=t-r._p;return d===0?"on time":(d>0?"+":"-")+Math.abs(d)+" min"}
+  if(OPEN.includes(r.result)&&nowMin()>r._p)return "overdue "+(nowMin()-r._p)+" min";
+  return "";
+}
+function list(){
+  const sn=k=>(SLOTS.find(s=>s.k===k)||{}).n||"";
+  const rs=rows.filter(keep).slice().sort((x,y)=>(x._p??9999)-(y._p??9999)||String(x.id).localeCompare(String(y.id),undefined,{numeric:true}));
+  if(!rs.length){document.getElementById("list").innerHTML='<p class="empty">No test matches this filter.</p>';return}
+  const nm=nowMin();let nowDone=false;
+  const body=rs.map(r=>{
+    let pre="";
+    if(!nowDone&&r._p!=null&&r._p>nm&&nm>=D0&&nm<=D1){nowDone=true;pre=`<tr class="nowrow"><td colspan="10">Now ${fmt(nm)} IST: tests above should have run</td></tr>`}
+    const L=late(r);
+    return pre+`<tr>
+      <td class="t" data-l="Planned at"><div class="v">${r._p!=null?fmt(r._p):"–"}<div class="ev">${esc(sn(slotOf(r)))}</div></div></td>
+      <td data-l="Test"><div class="v"><b>${esc(r.id)}</b><div>${esc(r.title)}</div></div></td>
+      <td data-l="Money"><div class="v">${r.money?'<span class="m" style="margin:0">Yes</span>':"No"}</div></td>
+      <td data-l="Expected result" class="ex"><div class="v">${esc(r.expected)||"–"}</div></td>
+      <td class="t" data-l="Tested at"><div class="v">${esc(r.actual)||"–"}</div></td>
+      <td data-l="Result"><div class="v"><span class="res ${cls(r.result)}">${esc(r.result||"NOT RUN")}</span>${r.why?`<div class="ev">${esc(r.why)}</div>`:""}</div></td>
+      <td class="t" data-l="Late by"><div class="v"><span class="${/overdue|\+/.test(L)?"lt":""}">${esc(L)||"–"}</span></div></td>
+      <td data-l="Evidence"><div class="v"><div class="clip" title="Click to expand">${esc(r.evidence)||"–"}</div></div></td>
+      <td data-l="Next action"><div class="v">${esc(r.next)||"–"}</div></td>
+      <td data-l="Issue / fix list"><div class="v">${esc(r.issue)||(/fix list/i.test(r.next||"")?"Fix list":"–")}</div></td></tr>`}).join("");
+  document.getElementById("list").innerHTML=`<h2>All tests by planned time <small>${rs.length} shown, planned times are estimates within the 9:30 plan's slots</small></h2>
+   <div class="scroll"><table class="grid"><thead><tr><th>Planned at (est.)</th><th>Test</th><th>Money</th><th>Expected result</th><th>Tested at</th><th>Result</th><th>Late by</th><th>Evidence</th><th>Next action</th><th>Issue / fix list</th></tr></thead><tbody>${body}</tbody></table></div>`;
+  document.querySelectorAll(".clip").forEach(c=>c.onclick=()=>c.classList.toggle("open"));
+}
+
+document.querySelectorAll(".chips button").forEach(b=>b.onclick=()=>{filt=b.dataset.f;document.querySelectorAll(".chips button").forEach(x=>x.setAttribute("aria-pressed",x===b));list()});
+document.getElementById("q").oninput=e=>{q=e.target.value.trim().toLowerCase();list()};
+
+Promise.all([fetch("data.json").then(r=>r.json()),fetch("meta.json").then(r=>r.json()).catch(()=>({}))]).then(([d,m])=>{
+  rows=Array.isArray(d)?d:[];
+  document.getElementById("upd").textContent=m.updated?`Updated ${m.updated} IST · ${m.note||""}`:"";
+  plan();figs();strip();list();
+  if(m.groups){document.getElementById('groups').textContent='Why tests are partial: '+m.groups.map(([k,n])=>k+' '+n).join(' · ')}
+  new ResizeObserver(()=>{}).observe(document.body);
+}).catch(()=>{document.getElementById("list").innerHTML='<p class="empty">The status data could not be loaded. Reload the page.</p>'});
+}
+</script>

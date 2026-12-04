@@ -14,6 +14,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.orm import DeclarativeBase
 
+from ofo_app import step_timing
 from ofo_app.config import get_settings
 
 log = logging.getLogger(__name__)
@@ -34,17 +35,62 @@ class Base(DeclarativeBase):
 @lru_cache
 def get_engine() -> AsyncEngine:
     settings = get_settings()
-    return create_async_engine(
+    engine = create_async_engine(
         settings.DATABASE_URL,
         pool_size=settings.DB_POOL_SIZE,
         max_overflow=settings.DB_MAX_OVERFLOW,
         connect_args={"server_settings": {"jit": "off"}},
     )
+    step_timing.install_db_events(engine.sync_engine)  # per-request db ms / query count on the request log line
+    _install_query_counter(engine.sync_engine)
+    return engine
+
+
+#: Lane B1b (W-34): statements this process has sent, so a start-up line can say how many a slow link paid for
+QUERIES_SENT = [0]
+
+
+def _install_query_counter(engine: object) -> None:
+    """Counts every statement; with ``OFO_TEST_QUERY_DELAY_MS`` set AND ``APP_ENV=test`` also waits that long before
+    each one (a test-only stand-in for a slow link: the PC measured about 134 ms per query). Never active outside a
+    test."""
+    import os  # noqa: PLC0415
+    import time  # noqa: PLC0415
+
+    from sqlalchemy import event  # noqa: PLC0415
+
+    from ofo_app.config import app_env  # noqa: PLC0415
+    try:
+        delay = float(os.environ.get("OFO_TEST_QUERY_DELAY_MS", "0")) / 1000.0 if app_env() == "test" else 0.0
+    except ValueError:
+        delay = 0.0
+
+    echo = app_env() == "test" and os.environ.get("OFO_TEST_QUERY_ECHO") == "1"
+
+    def before(_conn: object, _cursor: object, statement: str, *_args: object) -> None:
+        QUERIES_SENT[0] += 1
+        if echo:  # test only: the statements a start-up pays for, one line each (first 90 characters)
+            log.info("statement #%d: %s", QUERIES_SENT[0], " ".join(statement.split())[:90])
+        if delay > 0:
+            time.sleep(delay)
+    event.listen(engine, "before_cursor_execute", before)
 
 
 @lru_cache
 def get_sessionmaker() -> async_sessionmaker[AsyncSession]:
     return async_sessionmaker(get_engine(), class_=AsyncSession, expire_on_commit=False)
+
+
+async def release_connection(db: object) -> None:
+    """D-36 (c), D-38: end the request session's read-only transaction so its pooled connection goes back BEFORE a
+    live-feed hold or a broker/REST read is waited on (DB_POOL_SIZE is small: a connection held across a wait starves
+    /health and every other DB route). The session stays usable (its next statement starts a new transaction on a
+    fresh checkout; ``expire_on_commit`` is off, so rows read stay readable). A request with no real session (a test
+    double without ``commit``) has nothing to give back. Lane R, 27 Nov: shared; routes call it, a repo_scan test
+    (tests/test_pool_release_before_market_wait.py) checks every route that waits."""
+    commit = getattr(db, "commit", None)
+    if commit is not None:
+        await commit()
 
 
 async def get_db() -> AsyncIterator[AsyncSession]:
