@@ -1118,7 +1118,9 @@ async function openFromBarRead(next, id, revision, name) {
 // GC-TP step 3c: after Add to Paper confirms, the strategy is a paper strategy: re-read the book and enter Drafts Mode through the same
 // enterDrafts as opening ?strategy=N. A failed read is said plainly (the bar keeps Add to Paper locked); the plan is not left live.
 async function onPaperAdded(id) {
-  await rereadAfterPlace(id, () => { openError.value = unreadableParts(null) })
+  // R2 F1: the order is stored, so a failed read of the book never says nothing was changed (NEUTRAL_PARTS / PAPER_BOOK_UNMATCHED both do):
+  // nothing is put in openError; the end of the retries shows PAPER_REREAD_FAILED_TEXT (placed, not loaded) with Retry
+  await rereadAfterPlace(id, null)
 }
 function openFromUrl() {
   if (!STRATEGY_ID.test(String(route.query.strategy ?? ''))) return Promise.resolve()

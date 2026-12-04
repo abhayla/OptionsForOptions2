@@ -26,7 +26,7 @@ import datetime
 import logging
 import time
 import uuid
-from collections.abc import Mapping, Sequence
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass
 from decimal import ROUND_HALF_EVEN, Decimal
 from types import SimpleNamespace
@@ -1557,13 +1557,12 @@ async def place_paper_orders(strategy_id: int, body: PaperOrdersIn,  # noqa: PLR
         # FD3 item 2: the durable record first (the record of truth); Redis is the fast path for "still running"
         recorded = await request_key.lookup(db, user_ref, key, strategy_id, sent)
         if recorded is not None:  # a repeat of a request that committed: its result, nothing stored
-            return await _book(db, stored, await paper_store.load(db, strategy_id), ctx, feed, now(), rates,
-                               cancelled=await _replayed_stops(db, stored, recorded.get("cancelled_stops", [])))
+            return await _read_back_after_store(lambda: _stored_book(db, stored, strategy_id, ctx, feed, now(), rates,
+                                                                    recorded.get("cancelled_stops", [])))
         first = await request_key.begin(keys, user_ref, key, strategy_id, sent)
         if first is not None:  # a repeat: the first result, nothing stored
-            return await _book(db, stored, await paper_store.load(db, strategy_id), ctx, feed, now(), rates,
-                               cancelled=await _replayed_stops(
-                                   db, stored, first.get("result", {}).get("cancelled_stops", [])))
+            return await _read_back_after_store(lambda: _stored_book(
+                db, stored, strategy_id, ctx, feed, now(), rates, first.get("result", {}).get("cancelled_stops", [])))
     stage: dict[str, Any] = {"commit_started": False, "key": key, "sent": sent,
                              "deadline": arrived + COMMIT_DEADLINE_S}
     try:
@@ -1573,18 +1572,47 @@ async def place_paper_orders(strategy_id: int, body: PaperOrdersIn,  # noqa: PLR
         await db.rollback()
         stops = same_key.result.get("cancelled_stops", [])
         await request_key.finish(keys, user_ref, key, request_key.done(strategy_id, sent, {"cancelled_stops": stops}))
-        replayed = await _replayed_stops(db, stored, stops)
-        return await _book(db, stored, await paper_store.load(db, strategy_id), ctx, feed, now(), rates,
-                           cancelled=replayed)
+        return await _read_back_after_store(lambda: _stored_book(db, stored, strategy_id, ctx, feed, now(), rates, stops))
     except BaseException:
         if key is not None and not stage["commit_started"]:  # refused with nothing stored: the key is free again
             await request_key.free(keys, user_ref, key)
         raise  # an unknown commit leaves the key claimed until it expires: a repeat is never placed twice
-    if key is not None:
-        await request_key.finish(keys, user_ref, key,
-                                 request_key.done(strategy_id, sent, {"cancelled_stops": cancelled}))
-    return await _book(db, stored, await paper_store.load(db, strategy_id), ctx, feed, placed_at, rates,
+    async def _answer() -> PaperBookOut:  # everything after the commit, inside the one unknown-result wrapper
+        if key is not None:
+            await request_key.finish(keys, user_ref, key,
+                                     request_key.done(strategy_id, sent, {"cancelled_stops": cancelled}))
+        return await _book_of(db, stored, strategy_id, ctx, feed, placed_at, rates, cancelled)
+    return await _read_back_after_store(_answer)
+
+
+class StoredReadBackFailed(RuntimeError):
+    """The orders are stored (committed) but the answer could not be built. Never a refusal: the 500 answer reaches the
+    page as an unknown result (``paperPostOutcome``: any 5xx), which keeps its lock and key and invites no retry."""
+
+
+async def _read_back_after_store(build: Callable[[], Awaitable[PaperBookOut]]) -> PaperBookOut:
+    """ADR-016/017, ADR-330 (74): every step after the commit of the order door runs here, so a failure in it (a statement
+    timeout 57014 or a lock wait, which the error door would answer 409 store_busy "nothing was changed") answers as an
+    unknown result, never a refusal 4xx. The raise is outside the ``except`` so the busy-store chain walk finds no DB error."""
+    try:
+        return await build()
+    except Exception:  # noqa: BLE001 - any failure after the commit, see the docstring
+        _LOG.error("paper orders stored but the answer could not be built", exc_info=True)
+        failed = True
+    if failed:
+        raise StoredReadBackFailed("the orders were stored; the answer could not be built")
+    raise AssertionError("unreachable")  # pragma: no cover
+
+
+async def _book_of(db: Any, stored: Any, strategy_id: int, ctx: Any, feed: Any, answered_at: datetime.datetime,
+                   rates: Any, cancelled: Sequence[Mapping[str, Any]]) -> PaperBookOut:
+    return await _book(db, stored, await paper_store.load(db, strategy_id), ctx, feed, answered_at, rates,
                        cancelled=cancelled)
+
+
+async def _stored_book(db: Any, stored: Any, strategy_id: int, ctx: Any, feed: Any, answered_at: datetime.datetime,
+                       rates: Any, kept: Sequence[Mapping[str, Any]]) -> PaperBookOut:
+    return await _book_of(db, stored, strategy_id, ctx, feed, answered_at, rates, await _replayed_stops(db, stored, kept))
 
 
 async def _replayed_stops(db: Any, stored: Any, kept: Sequence[Mapping[str, Any]]) -> list[dict]:
