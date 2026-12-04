@@ -22,9 +22,28 @@ from test_catalogue_load_command import AS_OF, _csv, _set_percent
 IST = timezone(timedelta(hours=5, minutes=30))
 STARTED = datetime.datetime(2026, 10, 19, 8, 7, tzinfo=IST)  # Monday: the API's start-up load
 # last_seen_at is the DATABASE clock (cannot be backdated by the app role), so the judging day moves instead: a day
-# before the real load is a session whose list is loaded (current); a day after it (Tue 2026-12-01 12:00, SENSEX has
-# expiries to 2026-12-31) is a session whose list is not loaded yet.
-LOAD_DAY, NEXT_DAY = datetime.date(2026, 9, 28), datetime.date(2026, 12, 1)
+# before the real load is a session whose list is loaded (current); a weekday AFTER the real load (judged at 12:00)
+# is a session whose list is not loaded yet. That day is worked out from the database clock at run time (issue 883:
+# a fixed 2026-12-01 stopped being "after the load" on 2 Dec 2026), and it must still have SENSEX expiries in the
+# test slice, which end on the slice's last SENSEX expiry.
+LOAD_DAY = datetime.date(2026, 9, 28)
+
+
+def _last_sensex_expiry() -> datetime.date:
+    return max(datetime.date.fromisoformat(line.split(",")[5]) for line in _csv().splitlines()
+               if line.split(",")[3:4] == ["SENSEX"])
+
+
+async def _next_session_day(conn) -> datetime.date:
+    """The first weekday after the database's India date: the load in this test is stamped with the database clock,
+    so this day is always after it, whatever the real date is."""
+    day = (await catalogue_picker.database_now(conn)).astimezone(IST).date() + timedelta(days=1)
+    while day.weekday() >= 5:  # noqa: PLR2004 Saturday and Sunday hold no session
+        day += timedelta(days=1)
+    last = _last_sensex_expiry()
+    assert day <= last, (f"the test slice's SENSEX expiries end on {last}; refresh the slice (issue 883) so a session "
+                         f"after the load ({day}) still has contracts to offer")
+    return day
 
 
 class Clock:
@@ -68,10 +87,10 @@ async def test_a_load_that_ends_unloaded_is_logged_with_its_reason(caplog):
 async def test_the_picker_keeps_yesterdays_list_until_todays_has_loaded(app_engine, caplog, today_loaded):
     """today_loaded: the session's list is loaded (current) or not yet (the 08:30 passed, the refresh has not run or
     could not run, e.g. no Kite session): the rows offered are the same; the second case is said in the log."""
-    day = LOAD_DAY if today_loaded else NEXT_DAY
     async with app_engine.connect() as conn:
         trans = await conn.begin()
         try:
+            day = LOAD_DAY if today_loaded else await _next_session_day(conn)
             await _set_percent(conn, "100")
             assert await catalogue_load.run(conn, _csv(), io.StringIO(), as_of=AS_OF) == 0
             with caplog.at_level(logging.WARNING, logger="ofo_app.catalogue_picker"):
