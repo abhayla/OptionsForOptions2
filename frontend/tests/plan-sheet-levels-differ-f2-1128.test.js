@@ -92,7 +92,7 @@ describe('a box the server filled in is never sent beside the typed one (unchang
     expect(t(w, 'plan-stop-rupees').element.value).toBe('500.00')
     expect(t(w, 'plan-stop-rupees').element.disabled).toBe(true)
     expect(t(w, 'plan-stop').element.disabled).toBe(false)
-    expect(t(w, 'plan-derived-reason').text()).toBe('A greyed box is worked out from the other box. Clear that box to type here.')
+    expect(t(w, 'plan-derived-reason').text()).toBe('The greyed box is worked out from the box you typed. To type in it, clear the box you typed.')
     await t(w, 'plan-save').trigger('click')
     await flushPromises()
     const put = calls.find((c) => c.method === 'PUT')

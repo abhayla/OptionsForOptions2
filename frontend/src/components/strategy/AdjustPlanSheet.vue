@@ -202,7 +202,7 @@ async function load(pickId = null, pickName = '') {
 // TR-074 / ADR-330 (5) "either ... or": a level is typed in ONE box. Once the server has worked out the other box of a pair, that box
 // is read-only (shown, not editable) until the typed box is cleared; two boxes the user typed (server could not reconcile them)
 // block Save with one line. Nothing the user typed is overwritten or emptied by the other box.
-const LEVEL_DERIVED_TEXT = 'A greyed box is worked out from the other box. Clear that box to type here.'
+const LEVEL_DERIVED_TEXT = 'The greyed box is worked out from the box you typed. To type in it, clear the box you typed.'
 const LEVEL_CLASH_TEXT = 'Both boxes of one level are filled in. Clear one of them to save.'
 const pairState = (f, typedFlags, last, percent, rupees) => {
   const reconciled = percent.trim() !== '' && rupees.trim() !== '' && !typedFlags.percent && !typedFlags.rupees
