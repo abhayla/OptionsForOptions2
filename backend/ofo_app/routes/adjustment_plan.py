@@ -459,6 +459,11 @@ def _rupee_in(raw: str, field: str) -> Decimal | None:
         raise _bad(field) from None
 
 
+def _both_filled(field: str) -> store.PlaybookStoreError:
+    key = field.removesuffix("_rupees")
+    return store.PlaybookStoreError(f"plan_sheet_levels_differ_{key}", f"plan sheet fields {key} and {field}")
+
+
 def _apply_rupee(out: dict, key: str, typed: str | None, percent: str | None,  # noqa: PLR0913
                  base: Decimal | None, lots: int | None, field: str) -> bool:
     """One level's rupee box. Returns True when the rupee level is the SOURCE (typed, no percent beside it): the caller
@@ -479,9 +484,8 @@ def _apply_rupee(out: dict, key: str, typed: str | None, percent: str | None,  #
         # TR-074 / ADR-330 (5) "either ... or": one level is typed in ONE unit; both boxes given is refused whether or not
         # the figures agree (no silent substitution, ADR-016/019); the sentence names both boxes
         # (the percent box and the rupee box), not only the rupee one
-        both = f"plan_sheet_levels_differ_{field.removesuffix('_rupees')}"
-        raise store.PlaybookStoreError(both, f"plan sheet fields {field.removesuffix('_rupees')} and {field}")
-    guards[key] = format(level, "f")  # agreeing boxes store the RUPEE level: the rounded percent would move it (F4)
+        raise _both_filled(field)
+    guards[key] = format(level, "f")  # a rupee level is stored exactly as typed (never the rounded percent)
     return True
 
 
@@ -814,12 +818,12 @@ def preview_stop_figures(body: dict | None, saved_before: bool, kind: str | None
 
 def _level_out(percent_raw: str | None, rupees_raw: str | None, base: Decimal | None, lots: int | None,  # noqa: PLR0913
                field: str, words_id: str) -> dict[str, Any] | None:
-    """One level from what was typed: percent and/or rupees (ADR-330 (5)); both must agree, else refused naming the
-    rupee field. Nothing typed -> None. The server works both figures out; the browser prints them."""
+    """One level from what was typed: percent or rupees (ADR-330 (5), (77)); both given is refused (same sentence as a
+    plan save), agreeing or not. Nothing typed -> None. The server works both figures out; the browser prints them."""
+    if percent_raw not in (None, "") and rupees_raw not in (None, ""):  # both boxes of one level: refused as on a save
+        raise _both_filled(field)
     pct = None if percent_raw in (None, "") else Decimal(_percent(percent_raw, field.removesuffix("_rupees")))
     level = None if rupees_raw in (None, "") else _rupee_in(rupees_raw, field)
-    if pct is not None and level is not None and not figs.agree(pct, level, base, lots):
-        raise _bad(field)
     if level is not None and pct is None:
         found = figs.from_rupees(level, base, lots)
     elif pct is not None:
@@ -845,7 +849,7 @@ async def read_levels(  # noqa: PLR0913 - FastAPI dependencies, one per input
         playbook_id: Annotated[int | None, Query(ge=1, le=ID_MAX)] = None,
         accept: bool = False) -> LevelsOut:
     """ADR-330 (5) / S-12: both figures of the typed level(s), worked out on the server, the per-lot figure beside the
-    rupees. The last edited box is sent alone; both boxes with different values -> refused naming the rupee field."""
+    rupees. The last edited box is sent alone; both boxes of one level -> refused (ADR-330 (77))."""
     rates = rates if isinstance(rates, ChargeRates) else None
     tracked = await _own_strategy(strategy_id, tracked_reader, rates)
     await release_connection(db)

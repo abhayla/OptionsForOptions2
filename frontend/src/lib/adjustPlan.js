@@ -86,7 +86,7 @@ export function saveBody(form, picked = false) {
   const body = { playbook_id: form.playbookId }
   if (picked) body.accept = true
   const bothTyped = (typed, a, b) => !!typed?.percent && !!typed?.rupees && (a ?? '').trim() !== '' && (b ?? '').trim() !== ''
-  // I-208: both boxes typed by the user and the server could not tie them together: send both, the server names a clash
+  // I-208: both boxes typed by the user: the sheet blocks Save (TR-074); if this is reached anyway both are sent and the server refuses, storing nothing
   if (bothTyped(form.targetTyped, form.target, form.targetRupees)) { body.target = form.target.trim(); body.target_rupees = form.targetRupees.trim() }
   else if (form.targetLast === 'rupees') body.target_rupees = (form.targetRupees ?? '').trim() // "" clears the level
   else body.target = form.target.trim() // ADR-305: an empty Target is sent as "" = no target alert for this trade

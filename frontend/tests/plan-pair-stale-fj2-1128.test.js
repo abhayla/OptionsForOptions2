@@ -58,3 +58,22 @@ describe('FJ2-5 a pair whose other box the server cannot fill is not left showin
     })
   }
 })
+
+describe('TR-074 round 2: a box the user typed is never emptied, even when the levels read fails', () => {
+  for (const [level, pct, rs] of [['stop', 'plan-stop', 'plan-stop-rupees'], ['target', 'plan-target', 'plan-target-rupees']]) {
+    it(`${level}: % typed 9 (server cannot fill Rs), Rs typed 500, the levels read errors: the % box stays 9, the clash line shows, Save is off`, async () => {
+      answers[`GET ${PATH}/levels?${level}=9&playbook_id=9`] = { target: null, stop: null }
+      // no answer for the Rs read: the mock rejects it (an error, not an empty answer)
+      const w = await sheet()
+      await t(w, pct).setValue('9')
+      await flushPromises()
+      await t(w, rs).setValue('500')
+      await flushPromises()
+      expect(t(w, pct).element.value).toBe('9') // was emptied silently
+      expect(t(w, rs).element.value).toBe('500')
+      expect(t(w, 'plan-levels-clash').exists()).toBe(true)
+      expect(t(w, 'plan-save').element.disabled).toBe(true)
+      expect(calls.some((c) => c.method === 'PUT')).toBe(false)
+    })
+  }
+})
