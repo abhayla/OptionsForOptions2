@@ -869,6 +869,7 @@ issues:
   "#878": S6.7  # A strategy dropped from the worker's list can stay ACTIVE
   "#879": S6.7  # Clock skew widens the 2-minute window of the plan check
   "#880": S6.7  # The since_text of a plan alert has no date and resets when the worker restarts
+  "#883": S6.7  # Catalogue carry-over test compared a fixed 2026-12-01 with the real clock; test slice ends 2026-12-31
 
 # Work items whose status is not done.
 work_items:
