@@ -46,8 +46,9 @@ Behaviour (each has a test):
   held while computing);
 - a computation that raises is not cached, affects no other key, and the next request computes again;
 - memory is bounded by TIME and SIZE (#888): every call first drops the entries not used for ``max_age`` seconds
-  (monotonic clock; the instant moves every tick, so nearly every key is new and an old one is never asked again), and a
-  count cap evicts the least recently used beyond it. Eviction only costs a recompute. A newer snapshot instant is simply another key
+  (monotonic clock; the instant moves every tick, so nearly every key is new and an old one is not asked again), and a
+  count cap evicts the least recently used beyond it. Eviction only costs a recompute.
+  A newer snapshot instant is simply another key
   (the instant is in the key), so an older instant's entry is never served for it;
 - per-strategy modules (P&L, risk, rules) never import this module (``tests/marketdata/test_scale_classes.py``).
 

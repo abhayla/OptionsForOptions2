@@ -13,6 +13,7 @@ import pytest
 from ofo.marketdata import shared_compute
 from ofo.marketdata.shared_compute import FeedScope, SharedCompute
 
+HELD_LIMIT, CAP_LIMIT, DEFAULT_WINDOW = 5_000_000, 2_000, 60.0
 IST = datetime.timezone(datetime.timedelta(hours=5, minutes=30))
 T0 = datetime.datetime(2026, 12, 5, 9, 20, tzinfo=IST)
 STRIKES, CALLS, TICK, WINDOW = 300, 4_000, 0.05, 10.0  # 4,000 distinct ticks, 0.05 s apart (200 s), 10 s window
@@ -64,7 +65,7 @@ def test_entries_older_than_the_window_are_gone_and_memory_stays_bounded(clock):
         used = tracemalloc.get_traced_memory()[0]
     finally:
         tracemalloc.stop()
-    assert used < 5_000_000, f"{used} bytes still held"
+    assert used < HELD_LIMIT, f"{used} bytes still held"
 
 
 def test_repeated_identical_key_within_the_window_is_still_a_hit(clock):
@@ -78,6 +79,6 @@ def test_repeated_identical_key_within_the_window_is_still_a_hit(clock):
 
 def test_default_bounds_follow_the_measured_entry_size():
     # a chain-sized entry measured ~365 KB (300 strikes x 4 Decimals): 2,000 of them is ~0.7 GB worst case, not 7 GB
-    assert shared_compute.DEFAULT_MAX_ENTRIES <= 2_000
-    assert shared_compute.DEFAULT_MAX_AGE_SECONDS == 60.0
-    assert SharedCompute()._max_age == 60.0
+    assert shared_compute.DEFAULT_MAX_ENTRIES <= CAP_LIMIT
+    assert shared_compute.DEFAULT_MAX_AGE_SECONDS == DEFAULT_WINDOW
+    assert SharedCompute()._max_age == DEFAULT_WINDOW
