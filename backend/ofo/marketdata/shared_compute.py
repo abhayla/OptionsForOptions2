@@ -45,7 +45,10 @@ Behaviour (each has a test):
 - a slow computation for one key does not block reads or computations of other keys (a lock per key, never a global one
   held while computing);
 - a computation that raises is not cached, affects no other key, and the next request computes again;
-- memory is bounded: a hard cap evicts the least recently used entries. A newer snapshot instant is simply another key
+- memory is bounded by TIME and SIZE (#888): every call first drops the entries not used for ``max_age`` seconds
+  (monotonic clock; the instant moves every tick, so nearly every key is new and an old one is not asked again), and a
+  count cap evicts the least recently used beyond it. Eviction only costs a recompute.
+  A newer snapshot instant is simply another key
   (the instant is in the key), so an older instant's entry is never served for it;
 - per-strategy modules (P&L, risk, rules) never import this module (``tests/marketdata/test_scale_classes.py``).
 
@@ -57,6 +60,7 @@ import dataclasses
 import datetime
 import enum
 import threading
+import time
 import types
 from collections import OrderedDict
 from collections.abc import Callable, Hashable
@@ -66,7 +70,10 @@ from typing import Final, TypeVar
 
 T = TypeVar("T")
 
-DEFAULT_MAX_ENTRIES: Final = 20_000
+# #888: a key carries the whole chain (~365 KB measured for 300 strikes), so 20,000 entries could reach 7 GB. Age is the
+# real bound (the instant moves every tick); the count cap is the backstop: 2,000 x 365 KB is ~0.7 GB worst case.
+DEFAULT_MAX_ENTRIES: Final = 2_000
+DEFAULT_MAX_AGE_SECONDS: Final = 60.0
 
 
 @dataclass(frozen=True)
@@ -190,10 +197,14 @@ class _Slot:
 class SharedCompute:
     """A bounded cache of market-wide results with one computation per key."""
 
-    def __init__(self, max_entries: int = DEFAULT_MAX_ENTRIES) -> None:
+    def __init__(self, max_entries: int = DEFAULT_MAX_ENTRIES, max_age: float = DEFAULT_MAX_AGE_SECONDS) -> None:
         if not isinstance(max_entries, int) or max_entries < 1:
             raise ValueError(f"max_entries must be a positive int, got {max_entries!r}")
+        if isinstance(max_age, bool) or not isinstance(max_age, (int, float)) or max_age <= 0:
+            raise ValueError(f"max_age must be a positive number of seconds, got {max_age!r}")
         self._max = max_entries
+        self._max_age = float(max_age)
+        self._used: dict[SharedKey, float] = {}  # key -> monotonic time of its last use
         self._guard = threading.Lock()  # protects the maps only; never held while a computation runs
         self._slots: OrderedDict[SharedKey, _Slot] = OrderedDict()
         self.computations = 0  # how many times a computation actually ran (the proof counter)
@@ -208,13 +219,21 @@ class SharedCompute:
         if not isinstance(key, SharedKey):
             raise ValueError(f"key must be a SharedKey, got {key!r}")
         with self._guard:
+            now = time.monotonic()
+            # _slots is ordered by last use, so the oldest are at the front: stop at the first one still in the window
+            while self._slots:
+                oldest = next(iter(self._slots))
+                if now - self._used[oldest] <= self._max_age:
+                    break
+                del self._slots[oldest], self._used[oldest]
             slot = self._slots.get(key)
             if slot is None:
                 slot = self._slots[key] = _Slot()
                 while len(self._slots) > self._max:
-                    self._slots.popitem(last=False)
+                    del self._used[self._slots.popitem(last=False)[0]]
             else:
                 self._slots.move_to_end(key)
+            self._used[key] = now
         with slot.lock:
             if slot.done:
                 return slot.value  # type: ignore[return-value]
@@ -225,7 +244,7 @@ class SharedCompute:
             except BaseException:
                 with self._guard:
                     if self._slots.get(key) is slot:
-                        del self._slots[key]
+                        del self._slots[key], self._used[key]
                 raise
             slot.finish(value)
             return value
