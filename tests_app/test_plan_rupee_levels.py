@@ -65,20 +65,54 @@ def test_both_boxes_with_different_values_are_refused_naming_the_field():
     with pytest.raises(playbook_store.PlaybookStoreError) as err:
         edited(target="50", target_rupees="1000")
     assert err.value.code == "plan_sheet_levels_differ_target"
-    assert render(err.value.code, **err.value.slots).what_happened == "Target and Target (Rs) show different values."
+    assert render(err.value.code, **err.value.slots).what_happened == "Target and Target (Rs) are both filled in."
     with pytest.raises(playbook_store.PlaybookStoreError) as err:
         edited(stop="50", stop_rupees="1000")
     assert err.value.code == "plan_sheet_levels_differ_stop"
-    assert render(err.value.code, **err.value.slots).what_happened == "Stop and Stop (Rs) show different values."
+    assert render(err.value.code, **err.value.slots).what_happened == "Stop and Stop (Rs) are both filled in."
 
 
-def test_both_boxes_with_the_same_level_store_the_rupee_level_not_the_rounded_percent():
-    """F4: 25.64 % of 3,900 is 999.96, not 1,000: storing the percent would move the level the user typed."""
-    body = edited(target="25.64", target_rupees="1000")
-    assert body["guards"][sl.RUPEE_PROFIT_KEY] == "1000" and body["guards"]["profit_target_pct_of_max_profit"] == ""
-    body = plan.with_overrides(copy.deepcopy(BODY), plan.PlanIn(playbook_id=3, stop="15.38", stop_rupees="400"),
-                               "weekly", plan.Bases(max_loss=D("2600"), lots=2))
-    assert body["guards"][sl.RUPEE_LOSS_KEY] == "400"
+# TR-074 (live 2 Dec, trades 230/231; ADR-330 (5) "either ... or", ADR-016/019 no silent substitution): a save that
+# carries BOTH boxes of one level is refused, whether the two figures agree (this replaces the F4 "agreeing boxes store
+# the rupee level" test) or not; nothing is stored. Answer states: percent only, rupee only, both, neither, bad values.
+LEVELS = [("target", "target_rupees", "plan_sheet_levels_differ_target"),
+          ("stop", "stop_rupees", "plan_sheet_levels_differ_stop")]
+
+
+@pytest.mark.parametrize(("pct", "rup", "code"), LEVELS)
+@pytest.mark.parametrize("typed", [("40", "1000"), ("25.64", "1000"), ("50", "1000")])
+def test_tr074_both_boxes_are_refused_whether_they_agree_or_not(pct, rup, code, typed):
+    body = copy.deepcopy(BODY)
+    with pytest.raises(playbook_store.PlaybookStoreError) as err:
+        plan.with_overrides(body, plan.PlanIn(playbook_id=3, **{pct: typed[0], rup: typed[1]}), "weekly", BASES)
+    assert err.value.code == code
+    assert body == BODY  # nothing stored: the caller's body is untouched
+    assert "both" in render(err.value.code, **err.value.slots).what_happened.lower()
+
+
+@pytest.mark.parametrize(("pct", "rup", "code"), LEVELS)
+def test_tr074_percent_only_and_rupee_only_store_exactly_that_level(pct, rup, code):
+    key = sl.RUPEE_PROFIT_KEY if rup == "target_rupees" else sl.RUPEE_LOSS_KEY
+    assert key not in edited(**{pct: "30"})["guards"]
+    assert edited(**{rup: "400"})["guards"][key] == "400"
+
+
+def test_tr074_neither_keeps_the_body_as_it_was():
+    assert edited() == plan.with_overrides(copy.deepcopy(BODY), plan.PlanIn(playbook_id=3), "weekly", BASES)
+
+
+@pytest.mark.parametrize(("pct", "rup", "code"), LEVELS)
+@pytest.mark.parametrize(("p", "r"), [("30", "0"), ("30", "-5"), ("30", "abc"), ("101", "400"), ("abc", "400")])
+def test_tr074_bad_values_are_refused(pct, rup, code, p, r):
+    with pytest.raises(playbook_store.PlaybookStoreError):
+        edited(**{pct: p, rup: r})
+
+
+@pytest.mark.parametrize(("pct", "rup", "code"), LEVELS)
+def test_tr074_an_empty_box_beside_a_value_is_one_level_not_both(pct, rup, code):
+    key = sl.RUPEE_PROFIT_KEY if rup == "target_rupees" else sl.RUPEE_LOSS_KEY
+    assert key not in edited(**{pct: "30", rup: ""})["guards"]
+    assert edited(**{rup: "400"})["guards"][key] == "400"  # a percent box left out (a stop is never sent as "")
 
 
 def test_both_boxes_with_no_base_cannot_be_judged_and_are_refused():

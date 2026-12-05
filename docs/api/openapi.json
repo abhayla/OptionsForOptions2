@@ -22076,7 +22076,7 @@
     },
     "/api/strategies/{strategy_id}/adjustment-plan/levels": {
       "get": {
-        "description": "ADR-330 (5) / S-12: both figures of the typed level(s), worked out on the server, the per-lot figure beside the\nrupees. The last edited box is sent alone; both boxes with different values -> refused naming the rupee field.",
+        "description": "ADR-330 (5) / S-12: both figures of the typed level(s), worked out on the server, the per-lot figure beside the\nrupees. The last edited box is sent alone; both boxes of one level -> refused (ADR-330 (77)).",
         "operationId": "read_levels_api_strategies__strategy_id__adjustment_plan_levels_get",
         "parameters": [
           {

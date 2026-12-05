@@ -164,11 +164,13 @@ const snapshot = (legs) => legs.map((l) => ({ ...l })) // the legs a request car
 // an edit makes the "<name> saved." line out of date
 watch(() => sentLegs(props.legs), () => { savedId.value = null })
 
-async function refresh() {
+// afterOrder: the read follows a paper order the server STORED; its failure must never print the neutral "Nothing was changed and no order was
+// placed" (false: the order exists). The list stays as it was; the toast already says the order was added.
+async function refresh(afterOrder = false) {
   try {
     drafts.value = (await api.get('/strategies')).data.strategies
   } catch (e) {
-    errorParts.value = e?.parts ?? NEUTRAL_PARTS
+    if (!afterOrder) errorParts.value = e?.parts ?? NEUTRAL_PARTS
   }
 }
 
@@ -498,7 +500,7 @@ async function confirmPaper(orders, held = null, notLiveTicked = false, dialogKe
     planFor.value = paperTarget.value // GC-ADJ2 step 4 (REQ-161 AC-1): the strategy exists now, so its plan sheet opens
     clearTimeout(paperToastTimer)
     paperToastTimer = setTimeout(() => { paperToast.value = null }, PAPER_TOAST_MS)
-    await refresh() // D-65: the Saved tab's word is read again (an order now exists), so it says what My Strategies says
+    await refresh(true) // D-65: the Saved tab's word is read again (an order now exists), so it says what My Strategies says
     emit('paper-added', paperTarget.value)
   } catch {
     paperOpen.value = true

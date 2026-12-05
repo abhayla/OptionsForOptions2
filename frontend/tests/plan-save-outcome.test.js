@@ -31,7 +31,7 @@ const LABELS = {
 const PLAYBOOKS = [{ id: 9, name: '"Mine"', type: 'ic', type_name: 'Iron condor', is_system: false, draft: false, active: true }]
 const planOf = (stopRupees) => ({ playbook_id: 9, playbook_name: '"Mine"', target: '60', stop: stopRupees, stop_rupees: stopRupees, max_adjustments: 3, time_exit: { hour: 14, minute: 45 } })
 const sheetAnswer = (stopRupees) => ({ strategy_id: 70, type: 'ic', type_name: 'Iron condor', generic: false, generic_text: null, playbooks: PLAYBOOKS,
-  plan: planOf(stopRupees), prefill: { playbook_id: 9, target: '60', stop: '40', stop_rupees: stopRupees, max_adjustments: 3, time_exit: { hour: 14, minute: 45 }, target_words: '', stop_words: '' }, labels: LABELS })
+  plan: planOf(stopRupees), prefill: { playbook_id: 9, target: '60', stop: '40', stop_rupees: stopRupees, stop_source: 'rupees', max_adjustments: 3, time_exit: { hour: 14, minute: 45 }, target_words: '', stop_words: '' }, labels: LABELS })
 const PATH = '/strategies/70/adjustment-plan'
 const t = (w, id) => w.find(`[data-testid="${id}"]`)
 const mounted = []

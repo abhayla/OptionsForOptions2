@@ -6,6 +6,7 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 import StrategyBuilderPage from '@/pages/StrategyBuilderPage.vue'
 import { PAPER_BOOK_UNREADABLE, PAPER_MODE_LABEL, netLegsFromBook } from '@/lib/paperDrafts'
 import { PAPER_ADDED_TEXT } from '@/lib/tracking'
+import { PAPER_REREAD_FAILED_TEXT } from '@/lib/sharedStateText'
 import { resetExitLocks } from '@/lib/unknownLocks'
 import REAL from './fixtures/paper-book-63.json'
 import { confirmPaperName } from './helpers/paperName'
@@ -132,7 +133,34 @@ describe('Add to Paper ends in Drafts Mode', () => {
     await flushPromises()
     expect(posts()).toHaveLength(1)
     expect(t(w, 'paper-mode-label').exists()).toBe(false)
-    expect(w.text()).toContain(PAPER_BOOK_UNREADABLE)
+    // R2 F1: the order was stored; no line on screen (while the re-read retries) may say nothing was changed or no order was placed
+    expect(t(w, 'open-error').exists() ? t(w, 'open-error').text() : '').not.toContain('no order was placed')
+    expect(w.text()).not.toContain(PAPER_BOOK_UNREADABLE)
     expect(t(w, 'add-to-paper').attributes('disabled')).toBeDefined()
+  })
+
+  it('re-read fails to the end: the shared placed-but-not-loaded line, never the false one', async () => {
+    vi.useFakeTimers()
+    const w = await mountPage()
+    await t(w, 'add-to-paper').trigger('click')
+    await flushPromises()
+    await confirmPaperName(w)
+    answers['GET /paper/strategies/70'] = () => Promise.reject(new Error('network'))
+    await confirmList(w)
+    await vi.advanceTimersByTimeAsync(5000)
+    await flushPromises()
+    expect(w.text()).toContain(PAPER_REREAD_FAILED_TEXT)
+    expect(t(w, 'open-error').exists() ? t(w, 'open-error').text() : '').not.toContain('no order was placed')
+  })
+
+  it('re-read answers a book not in the catalogue (unmatched): never the false line', async () => {
+    const w = await mountPage()
+    await t(w, 'add-to-paper').trigger('click')
+    await flushPromises()
+    await confirmPaperName(w)
+    answers['GET /catalogue/NIFTY/contracts?expiry=2026-11-03'] = { underlying: 'NIFTY', contracts: [] }
+    await confirmList(w)
+    await flushPromises()
+    expect(t(w, 'open-error').exists() ? t(w, 'open-error').text() : '').not.toContain('no order was placed')
   })
 })

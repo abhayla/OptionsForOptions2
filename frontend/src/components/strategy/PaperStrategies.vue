@@ -13,7 +13,9 @@
     <p v-for="l in noteLines" :key="l.key" class="mt-2 text-xs text-ink-muted" data-testid="paper-exit-link-note">{{ l.text }}</p>
     <p v-if="loading" class="mt-2" data-testid="paper-loading">Reading your paper strategies.</p>
     <!-- D-05 r3: a failed refresh is a banner above the last loaded list, whose figures are paused (full-page error only when nothing ever loaded), so an open Stops panel and what was typed in it stay -->
-    <ListLoadFailed v-if="!loading && errorParts" class="mt-2" :parts="errorParts" compact prefix="paper-error" @retry="onRetry" />
+    <!-- R2 F1: this tab's own exit was stored (listStale + staleOwn): a failed read of the list never says "Nothing was changed"; the shared placed-but-not-loaded line (with Retry) says it -->
+    <LoadFailed v-if="!loading && errorParts && ownStoredUnread" class="mt-2" :text="PAPER_REREAD_FAILED_TEXT" prefix="paper-error" @retry="onRetry" />
+    <ListLoadFailed v-else-if="!loading && errorParts" class="mt-2" :parts="errorParts" compact prefix="paper-error" @retry="onRetry" />
     <p v-if="pageLine" class="mt-2 text-sm text-ink-muted" role="status" data-testid="paper-paused-notice">{{ pageLine }}</p>
     <p v-if="!exitOnlyFor && !loading && items && !items.length" class="mt-2" data-testid="paper-empty">{{ EMPTY }}</p>
     <template v-else-if="!exitOnlyFor && !loading && items">
@@ -175,10 +177,11 @@
 import { NAME_FLOOR_CLASS } from '@/lib/nameFloor'
 import { strategyListLabel } from '@/lib/saveDraft'
 import { istClock, istStamp } from '@/lib/displayFormat'
-import { QUOTE_TIME_UNAVAILABLE_TEXT } from '@/lib/sharedStateText'
+import { PAPER_REREAD_FAILED_TEXT, QUOTE_TIME_UNAVAILABLE_TEXT } from '@/lib/sharedStateText'
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import api, { NEUTRAL_ERROR, NEUTRAL_PARTS } from '@/services/api'
 import ListLoadFailed from '@/components/common/ListLoadFailed.vue'
+import LoadFailed from '@/components/common/LoadFailed.vue'
 import PaperStops from '@/components/strategy/PaperStops.vue'
 import PlanWatch from '@/components/strategy/PlanWatch.vue'
 import MonitoringBadge from '@/components/common/MonitoringBadge.vue'
@@ -319,6 +322,7 @@ function dialogNotLiveText() {
 const listStale = ref(false)
 let staleFrom = 0
 const staleOwn = ref(false) // why: this tab's own 201 ("Placed on paper..." is true) or another tab's decision (owner 29 Nov: its own sentence; the placed words could be false there)
+const ownStoredUnread = computed(() => listStale.value && staleOwn.value) // this tab's own stored exit whose list read has not landed
 const staleText = computed(() => (staleOwn.value ? PAPER_PLACED_NOT_REFRESHED_TEXT : PAPER_CHANGED_ELSEWHERE_TEXT))
 const exitGate = usePaperExit({ readFailed: errorParts, held: items, busy: () => busy.value, pending: () => listStale.value, changed: false, notLive: dialogLegsNotLive })
 const loading = ref(true)

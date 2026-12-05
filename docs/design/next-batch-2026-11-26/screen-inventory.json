@@ -410,7 +410,7 @@
      "id": "SHARED-16",
      "kind": "dialog",
      "tag": "Modal",
-     "label": "{{PLAN_LOADING_TEXT}} {{sheet.text}} {{loadError}} {{sheet.typeName}} {{labels.playbook}} {{p.name}} {{PLAN_REFILLED_TEXT(refilledFrom)}} {{labels.target}} {{form.targetWords}} {{labels.target_rupees}} {{form.targetRupeeWords}} {{labels.stop}} {{form.stopWords}} {{sheet.stopKindReason}} {{labels.stop_rupees}} {{form.stopRupeeWords}} {{form.stopWarning}} {{labels.max_adjustments}} {{labels.time_exit}} {{labels.time_exit_on}} {{labels.customise}} {{labels.reset}} {{labels.reset_confirm}} {{labels.reset}} Cancel {{labels.reset_put_back_none}} {{labels.reset_put_back}} {{markerNames(resetDone.changed, resetDone.names).join(', ')}} {{labels.reset_put_back_off}} {{markerNames(resetDone.off, resetDone.names).join(', ')}} {{PLAN_NOT_CONFIRMED_TEXT}} {{labels.close}} {{labels.save}} {{labels.use_as_is}}",
+     "label": "{{PLAN_LOADING_TEXT}} {{sheet.text}} {{loadError}} {{sheet.typeName}} {{labels.playbook}} {{p.name}} {{PLAN_REFILLED_TEXT(refilledFrom)}} {{LEVEL_DERIVED_TEXT}} {{LEVEL_CLASH_TEXT}} {{labels.target}} {{form.targetWords}} {{labels.target_rupees}} {{form.targetRupeeWords}} {{labels.stop}} {{form.stopWords}} {{sheet.stopKindReason}} {{labels.stop_rupees}} {{form.stopRupeeWords}} {{form.stopWarning}} {{labels.max_adjustments}} {{labels.time_exit}} {{labels.time_exit_on}} {{labels.customise}} {{labels.reset}} {{labels.reset_confirm}} {{labels.reset}} Cancel {{labels.reset_put_back_none}} {{labels.reset_put_back}} {{markerNames(resetDone.changed, resetDone.names).join(', ')}} {{labels.reset_put_back_off}} {{markerNames(resetDone.off, resetDone.names).join(', ')}} {{PLAN_NOT_CONFIRMED_TEXT}} {{labels.close}} {{labels.save}} {{labels.use_as_is}}",
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "",
@@ -436,7 +436,7 @@
      "labelFrom": "attr",
      "ariaLabel": "",
      "testid": "plan-target",
-     "source": "frontend/src/components/strategy/AdjustPlanSheet.vue:26",
+     "source": "frontend/src/components/strategy/AdjustPlanSheet.vue:28",
      "component": "components/strategy/AdjustPlanSheet.vue"
     },
     {
@@ -447,7 +447,7 @@
      "labelFrom": "attr",
      "ariaLabel": "",
      "testid": "plan-target-rupees",
-     "source": "frontend/src/components/strategy/AdjustPlanSheet.vue:30",
+     "source": "frontend/src/components/strategy/AdjustPlanSheet.vue:32",
      "component": "components/strategy/AdjustPlanSheet.vue"
     },
     {
@@ -458,7 +458,7 @@
      "labelFrom": "attr",
      "ariaLabel": "",
      "testid": "plan-stop",
-     "source": "frontend/src/components/strategy/AdjustPlanSheet.vue:34",
+     "source": "frontend/src/components/strategy/AdjustPlanSheet.vue:36",
      "component": "components/strategy/AdjustPlanSheet.vue"
     },
     {
@@ -469,7 +469,7 @@
      "labelFrom": "attr",
      "ariaLabel": "",
      "testid": "plan-stop-rupees",
-     "source": "frontend/src/components/strategy/AdjustPlanSheet.vue:40",
+     "source": "frontend/src/components/strategy/AdjustPlanSheet.vue:42",
      "component": "components/strategy/AdjustPlanSheet.vue"
     },
     {
@@ -480,7 +480,7 @@
      "labelFrom": "attr",
      "ariaLabel": "",
      "testid": "plan-max",
-     "source": "frontend/src/components/strategy/AdjustPlanSheet.vue:45",
+     "source": "frontend/src/components/strategy/AdjustPlanSheet.vue:47",
      "component": "components/strategy/AdjustPlanSheet.vue"
     },
     {
@@ -491,7 +491,7 @@
      "labelFrom": "attr",
      "ariaLabel": "",
      "testid": "plan-time",
-     "source": "frontend/src/components/strategy/AdjustPlanSheet.vue:48",
+     "source": "frontend/src/components/strategy/AdjustPlanSheet.vue:50",
      "type": "time",
      "component": "components/strategy/AdjustPlanSheet.vue"
     },
@@ -503,7 +503,7 @@
      "labelFrom": "attr",
      "ariaLabel": "",
      "testid": "plan-time-on",
-     "source": "frontend/src/components/strategy/AdjustPlanSheet.vue:51",
+     "source": "frontend/src/components/strategy/AdjustPlanSheet.vue:53",
      "type": "date",
      "component": "components/strategy/AdjustPlanSheet.vue"
     },
@@ -515,7 +515,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "plan-customise",
-     "source": "frontend/src/components/strategy/AdjustPlanSheet.vue:54",
+     "source": "frontend/src/components/strategy/AdjustPlanSheet.vue:56",
      "handlers": [
       "click"
      ],
@@ -530,7 +530,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "plan-reset",
-     "source": "frontend/src/components/strategy/AdjustPlanSheet.vue:55",
+     "source": "frontend/src/components/strategy/AdjustPlanSheet.vue:57",
      "handlers": [
       "click"
      ],
@@ -545,7 +545,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "plan-reset-yes",
-     "source": "frontend/src/components/strategy/AdjustPlanSheet.vue:59",
+     "source": "frontend/src/components/strategy/AdjustPlanSheet.vue:61",
      "handlers": [
       "click"
      ],
@@ -560,7 +560,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "plan-reset-no",
-     "source": "frontend/src/components/strategy/AdjustPlanSheet.vue:60",
+     "source": "frontend/src/components/strategy/AdjustPlanSheet.vue:62",
      "handlers": [
       "click"
      ],
@@ -575,7 +575,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "plan-close",
-     "source": "frontend/src/components/strategy/AdjustPlanSheet.vue:76",
+     "source": "frontend/src/components/strategy/AdjustPlanSheet.vue:78",
      "handlers": [
       "click"
      ],
@@ -590,7 +590,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "plan-save",
-     "source": "frontend/src/components/strategy/AdjustPlanSheet.vue:78",
+     "source": "frontend/src/components/strategy/AdjustPlanSheet.vue:80",
      "handlers": [
       "click"
      ],
@@ -605,7 +605,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "plan-use-as-is",
-     "source": "frontend/src/components/strategy/AdjustPlanSheet.vue:79",
+     "source": "frontend/src/components/strategy/AdjustPlanSheet.vue:81",
      "handlers": [
       "click"
      ],
@@ -771,7 +771,7 @@
      "labelFrom": "attr",
      "ariaLabel": "",
      "testid": "show-closed",
-     "source": "frontend/src/components/strategy/PaperStrategies.vue:44",
+     "source": "frontend/src/components/strategy/PaperStrategies.vue:46",
      "type": "checkbox",
      "component": "components/strategy/PaperStrategies.vue"
     },
@@ -783,7 +783,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "``paper-compact-link-${g.id}``",
-     "source": "frontend/src/components/strategy/PaperStrategies.vue:51",
+     "source": "frontend/src/components/strategy/PaperStrategies.vue:53",
      "to": "{ path: '/positions/current-positions', query: { tab: 'paper', strategy: String(g.id) } }",
      "component": "components/strategy/PaperStrategies.vue"
     },
@@ -795,7 +795,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "``greeks-toggle-${g.id}``",
-     "source": "frontend/src/components/strategy/PaperStrategies.vue:94",
+     "source": "frontend/src/components/strategy/PaperStrategies.vue:96",
      "handlers": [
       "click"
      ],
@@ -810,7 +810,7 @@
      "labelFrom": "aria-label",
      "ariaLabel": "`Select ${p.name}`",
      "testid": "``select-leg-${g.id}-${p.contractId}``",
-     "source": "frontend/src/components/strategy/PaperStrategies.vue:126",
+     "source": "frontend/src/components/strategy/PaperStrategies.vue:128",
      "type": "checkbox",
      "component": "components/strategy/PaperStrategies.vue"
     },
@@ -822,7 +822,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "paper-open-builder",
-     "source": "frontend/src/components/strategy/PaperStrategies.vue:152",
+     "source": "frontend/src/components/strategy/PaperStrategies.vue:154",
      "to": "builderLink(g)",
      "component": "components/strategy/PaperStrategies.vue"
     },
@@ -834,7 +834,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "paper-add-orders",
-     "source": "frontend/src/components/strategy/PaperStrategies.vue:153",
+     "source": "frontend/src/components/strategy/PaperStrategies.vue:155",
      "to": "builderLink(g)",
      "component": "components/strategy/PaperStrategies.vue"
     },
@@ -846,7 +846,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "``stops-open-${g.id}``",
-     "source": "frontend/src/components/strategy/PaperStrategies.vue:156",
+     "source": "frontend/src/components/strategy/PaperStrategies.vue:158",
      "handlers": [
       "click"
      ],
@@ -861,7 +861,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "``exit-selected-${g.id}``",
-     "source": "frontend/src/components/strategy/PaperStrategies.vue:157",
+     "source": "frontend/src/components/strategy/PaperStrategies.vue:159",
      "handlers": [
       "click"
      ],
@@ -1827,7 +1827,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "",
-     "source": "frontend/src/pages/StrategyBuilderPage.vue:1684",
+     "source": "frontend/src/pages/StrategyBuilderPage.vue:1686",
      "component": "pages/StrategyBuilderPage.vue"
     },
     {
@@ -1838,7 +1838,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "draft-replace-yes",
-     "source": "frontend/src/pages/StrategyBuilderPage.vue:1687",
+     "source": "frontend/src/pages/StrategyBuilderPage.vue:1689",
      "handlers": [
       "click"
      ],
@@ -1853,7 +1853,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "draft-replace-cancel",
-     "source": "frontend/src/pages/StrategyBuilderPage.vue:1688",
+     "source": "frontend/src/pages/StrategyBuilderPage.vue:1690",
      "handlers": [
       "click"
      ],
@@ -1868,7 +1868,7 @@
      "labelFrom": "text",
      "ariaLabel": "Underlying",
      "testid": "underlying-select",
-     "source": "frontend/src/pages/StrategyBuilderPage.vue:1710",
+     "source": "frontend/src/pages/StrategyBuilderPage.vue:1712",
      "component": "pages/StrategyBuilderPage.vue"
     },
     {
@@ -1879,7 +1879,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "",
-     "source": "frontend/src/pages/StrategyBuilderPage.vue:1715",
+     "source": "frontend/src/pages/StrategyBuilderPage.vue:1717",
      "handlers": [
       "keydown.esc"
      ],
@@ -1893,7 +1893,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "builder-settings",
-     "source": "frontend/src/pages/StrategyBuilderPage.vue:1716",
+     "source": "frontend/src/pages/StrategyBuilderPage.vue:1718",
      "handlers": [
       "click"
      ],
@@ -1908,7 +1908,7 @@
      "labelFrom": "text",
      "ariaLabel": "Builder settings",
      "testid": "settings-popover",
-     "source": "frontend/src/pages/StrategyBuilderPage.vue:1720",
+     "source": "frontend/src/pages/StrategyBuilderPage.vue:1722",
      "component": "pages/StrategyBuilderPage.vue"
     },
     {
@@ -1919,7 +1919,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "lots-quantity-switch",
-     "source": "frontend/src/pages/StrategyBuilderPage.vue:1722",
+     "source": "frontend/src/pages/StrategyBuilderPage.vue:1724",
      "component": "pages/StrategyBuilderPage.vue"
     },
     {
@@ -1930,7 +1930,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "open-error-retry",
-     "source": "frontend/src/pages/StrategyBuilderPage.vue:1734",
+     "source": "frontend/src/pages/StrategyBuilderPage.vue:1736",
      "handlers": [
       "click"
      ],
@@ -1945,7 +1945,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "open-error-my-strategies",
-     "source": "frontend/src/pages/StrategyBuilderPage.vue:1735",
+     "source": "frontend/src/pages/StrategyBuilderPage.vue:1737",
      "to": "/strategies/my-strategies",
      "component": "pages/StrategyBuilderPage.vue"
     },
@@ -1957,7 +1957,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "stop-offer-open",
-     "source": "frontend/src/pages/StrategyBuilderPage.vue:1746",
+     "source": "frontend/src/pages/StrategyBuilderPage.vue:1748",
      "handlers": [
       "click"
      ],
@@ -1972,7 +1972,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "stop-offer-dismiss",
-     "source": "frontend/src/pages/StrategyBuilderPage.vue:1747",
+     "source": "frontend/src/pages/StrategyBuilderPage.vue:1749",
      "handlers": [
       "click"
      ],
@@ -1987,7 +1987,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "paper-review",
-     "source": "frontend/src/pages/StrategyBuilderPage.vue:1768",
+     "source": "frontend/src/pages/StrategyBuilderPage.vue:1770",
      "handlers": [
       "click"
      ],
@@ -2001,7 +2001,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "paper-discard",
-     "source": "frontend/src/pages/StrategyBuilderPage.vue:1769",
+     "source": "frontend/src/pages/StrategyBuilderPage.vue:1771",
      "handlers": [
       "click"
      ],
@@ -2016,7 +2016,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "add-edit",
-     "source": "frontend/src/pages/StrategyBuilderPage.vue:1776",
+     "source": "frontend/src/pages/StrategyBuilderPage.vue:1778",
      "handlers": [
       "click"
      ],
@@ -2031,7 +2031,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "menu-activity",
-     "source": "frontend/src/pages/StrategyBuilderPage.vue:1779",
+     "source": "frontend/src/pages/StrategyBuilderPage.vue:1781",
      "handlers": [
       "click"
      ],
@@ -2046,7 +2046,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "menu-add-to-paper",
-     "source": "frontend/src/pages/StrategyBuilderPage.vue:1780",
+     "source": "frontend/src/pages/StrategyBuilderPage.vue:1782",
      "handlers": [
       "click"
      ],
@@ -2061,7 +2061,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "",
-     "source": "frontend/src/pages/StrategyBuilderPage.vue:1794",
+     "source": "frontend/src/pages/StrategyBuilderPage.vue:1796",
      "component": "pages/StrategyBuilderPage.vue"
     },
     {
@@ -2072,7 +2072,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "show-editor",
-     "source": "frontend/src/pages/StrategyBuilderPage.vue:1797",
+     "source": "frontend/src/pages/StrategyBuilderPage.vue:1799",
      "handlers": [
       "click"
      ],
@@ -2087,7 +2087,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "show-strikes",
-     "source": "frontend/src/pages/StrategyBuilderPage.vue:1800",
+     "source": "frontend/src/pages/StrategyBuilderPage.vue:1802",
      "handlers": [
       "click"
      ],
@@ -2102,7 +2102,7 @@
      "labelFrom": "attr",
      "ariaLabel": "",
      "testid": "",
-     "source": "frontend/src/pages/StrategyBuilderPage.vue:1804",
+     "source": "frontend/src/pages/StrategyBuilderPage.vue:1806",
      "component": "pages/StrategyBuilderPage.vue"
     },
     {
@@ -3690,7 +3690,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "save-draft",
-     "source": "frontend/src/components/strategy/SaveDraftBar.vue:534",
+     "source": "frontend/src/components/strategy/SaveDraftBar.vue:536",
      "handlers": [
       "click"
      ],
@@ -3705,7 +3705,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "add-to-paper",
-     "source": "frontend/src/components/strategy/SaveDraftBar.vue:537",
+     "source": "frontend/src/components/strategy/SaveDraftBar.vue:539",
      "handlers": [
       "click"
      ],
@@ -3720,7 +3720,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "",
-     "source": "frontend/src/components/strategy/SaveDraftBar.vue:540",
+     "source": "frontend/src/components/strategy/SaveDraftBar.vue:542",
      "handlers": [
       "keydown.esc"
      ],
@@ -3734,7 +3734,7 @@
      "labelFrom": "aria-label",
      "ariaLabel": "More actions",
      "testid": "more-menu",
-     "source": "frontend/src/components/strategy/SaveDraftBar.vue:541",
+     "source": "frontend/src/components/strategy/SaveDraftBar.vue:543",
      "handlers": [
       "click"
      ],
@@ -3749,7 +3749,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "menu-save",
-     "source": "frontend/src/components/strategy/SaveDraftBar.vue:545",
+     "source": "frontend/src/components/strategy/SaveDraftBar.vue:547",
      "handlers": [
       "click"
      ],
@@ -3764,7 +3764,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "save-as",
-     "source": "frontend/src/components/strategy/SaveDraftBar.vue:548",
+     "source": "frontend/src/components/strategy/SaveDraftBar.vue:550",
      "handlers": [
       "click"
      ],
@@ -3779,7 +3779,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "rename-open",
-     "source": "frontend/src/components/strategy/SaveDraftBar.vue:551",
+     "source": "frontend/src/components/strategy/SaveDraftBar.vue:553",
      "handlers": [
       "click"
      ],
@@ -3794,7 +3794,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "name-modal",
-     "source": "frontend/src/components/strategy/SaveDraftBar.vue:566",
+     "source": "frontend/src/components/strategy/SaveDraftBar.vue:568",
      "component": "components/strategy/SaveDraftBar.vue"
     },
     {
@@ -3805,7 +3805,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "name-form",
-     "source": "frontend/src/components/strategy/SaveDraftBar.vue:567",
+     "source": "frontend/src/components/strategy/SaveDraftBar.vue:569",
      "component": "components/strategy/SaveDraftBar.vue"
     },
     {
@@ -3816,7 +3816,7 @@
      "labelFrom": "none",
      "ariaLabel": "",
      "testid": "name-input",
-     "source": "frontend/src/components/strategy/SaveDraftBar.vue:569",
+     "source": "frontend/src/components/strategy/SaveDraftBar.vue:571",
      "type": "text",
      "component": "components/strategy/SaveDraftBar.vue"
     },
@@ -3828,7 +3828,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "name-cancel",
-     "source": "frontend/src/components/strategy/SaveDraftBar.vue:575",
+     "source": "frontend/src/components/strategy/SaveDraftBar.vue:577",
      "handlers": [
       "click"
      ],
@@ -3843,7 +3843,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "name-confirm",
-     "source": "frontend/src/components/strategy/SaveDraftBar.vue:576",
+     "source": "frontend/src/components/strategy/SaveDraftBar.vue:578",
      "type": "submit",
      "component": "components/strategy/SaveDraftBar.vue"
     },
@@ -3855,7 +3855,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "paper-open-builder",
-     "source": "frontend/src/components/strategy/SaveDraftBar.vue:587",
+     "source": "frontend/src/components/strategy/SaveDraftBar.vue:589",
      "handlers": [
       "click"
      ],
@@ -3870,7 +3870,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "paper-open-positions",
-     "source": "frontend/src/components/strategy/SaveDraftBar.vue:588",
+     "source": "frontend/src/components/strategy/SaveDraftBar.vue:590",
      "to": "/positions/current-positions?tab=paper",
      "component": "components/strategy/SaveDraftBar.vue"
     },
@@ -3882,7 +3882,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "save-undo",
-     "source": "frontend/src/components/strategy/SaveDraftBar.vue:592",
+     "source": "frontend/src/components/strategy/SaveDraftBar.vue:594",
      "handlers": [
       "click"
      ],
@@ -3897,7 +3897,7 @@
      "labelFrom": "aria-label",
      "ariaLabel": "Search name or underlying",
      "testid": "saved-search",
-     "source": "frontend/src/components/strategy/SaveDraftBar.vue:602",
+     "source": "frontend/src/components/strategy/SaveDraftBar.vue:604",
      "type": "search",
      "component": "components/strategy/SaveDraftBar.vue"
     },
@@ -3909,7 +3909,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "saved-draft-row",
-     "source": "frontend/src/components/strategy/SaveDraftBar.vue:609",
+     "source": "frontend/src/components/strategy/SaveDraftBar.vue:611",
      "handlers": [
       "keydown.enter.self",
       "click"
@@ -3924,7 +3924,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "``open-draft-${d.id}``",
-     "source": "frontend/src/components/strategy/SaveDraftBar.vue:613",
+     "source": "frontend/src/components/strategy/SaveDraftBar.vue:615",
      "type": "button",
      "component": "components/strategy/SaveDraftBar.vue"
     },
@@ -3936,7 +3936,7 @@
      "labelFrom": "none",
      "ariaLabel": "",
      "testid": "``actions-${d.id}``",
-     "source": "frontend/src/components/strategy/SaveDraftBar.vue:618",
+     "source": "frontend/src/components/strategy/SaveDraftBar.vue:620",
      "handlers": [
       "keydown.enter.stop",
       "click.stop"
@@ -3951,7 +3951,7 @@
      "labelFrom": "aria-label",
      "ariaLabel": "`Rename ${strategyLabel(d, `Draft ${d.id}`)}`",
      "testid": "``rename-draft-${d.id}``",
-     "source": "frontend/src/components/strategy/SaveDraftBar.vue:621",
+     "source": "frontend/src/components/strategy/SaveDraftBar.vue:623",
      "handlers": [
       "click"
      ],
@@ -3966,7 +3966,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "saved-show-all",
-     "source": "frontend/src/components/strategy/SaveDraftBar.vue:627",
+     "source": "frontend/src/components/strategy/SaveDraftBar.vue:629",
      "to": "/strategies/my-strategies",
      "component": "components/strategy/SaveDraftBar.vue"
     },
@@ -6581,7 +6581,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "prepare-entry",
-     "source": "frontend/src/pages/ExecuteStrategyPage.vue:202",
+     "source": "frontend/src/pages/ExecuteStrategyPage.vue:204",
      "handlers": [
       "click"
      ],
@@ -6596,7 +6596,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "prepare-exit",
-     "source": "frontend/src/pages/ExecuteStrategyPage.vue:205",
+     "source": "frontend/src/pages/ExecuteStrategyPage.vue:207",
      "handlers": [
       "click"
      ],

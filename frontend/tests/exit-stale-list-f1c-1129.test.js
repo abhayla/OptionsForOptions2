@@ -26,6 +26,7 @@ vi.mock('@/services/api', async (importActual) => {
 import PaperStrategies from '@/components/strategy/PaperStrategies.vue'
 import { resetActiveAlerts } from '@/lib/paperAlerts'
 import { dropExitLock, dropOrderKey, exitLockFor, resetExitLocks } from '@/lib/unknownLocks'
+import { PAPER_REREAD_FAILED_TEXT } from '@/lib/sharedStateText'
 import { PAPER_CHANGED_ELSEWHERE_TEXT, PAPER_PLACED_NOT_REFRESHED_TEXT } from '@/lib/tracking'
 
 const URL = '/paper/strategies/1/orders'
@@ -252,5 +253,14 @@ describe('F1c addition (owner 29 Nov): this tab\'s OWN 201 holds the list stale 
     expect(exitBtn(w).element.disabled).toBe(true)
     await exitBtn(w).trigger('click'); await flushPromises(); await press(w)
     expect(posts()).toHaveLength(1)
+  })
+  it('R2 F1: the exit was stored and the list read fails: the banner is the placed-but-not-loaded line, never "Nothing was changed"', async () => {
+    const w = await show()
+    await ownStored(w)
+    failRead(); await flushPromises()
+    answers['GET /paper/strategies'] = () => Promise.reject({ message: 'x', status: 503, parts: null })
+    await adv(60000)
+    expect(w.find('[data-testid="paper-error-error"]').text()).toBe(PAPER_REREAD_FAILED_TEXT)
+    expect(w.text()).not.toContain('Nothing was changed')
   })
 })

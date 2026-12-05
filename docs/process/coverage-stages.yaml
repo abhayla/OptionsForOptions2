@@ -870,6 +870,9 @@ issues:
   "#879": S6.7  # Clock skew widens the 2-minute window of the plan check
   "#880": S6.7  # The since_text of a plan alert has no date and resets when the worker restarts
   "#883": S6.7  # Catalogue carry-over test compared a fixed 2026-12-01 with the real clock; test slice ends 2026-12-31
+  "#884": S6.7  # deferred (PR 887 review): another tab's stored exit + failed list read shows 'no order was placed'
+  "#885": S6.7  # deferred (PR 887 review): same-key replay with a failing key lookup answers 583 'No order was stored'
+  "#886": S6.7  # deferred (PR 887 review): cleared percent stop box is not sent; saved stop stays while the box is empty
 
 # Work items whose status is not done.
 work_items:

@@ -179,7 +179,9 @@ async function prepare(action) {
     if (!isSuperseded(e) && paperPostOutcome(e) === PAPER_STATE.REFUSED) dropOrderKey(keyId) // a 4xx the server itself answered (a cancelled or lost request keeps its key: it may have been prepared)
     if (isSuperseded(e) || !guard.isNewest('execute', mine)) return // cancelled or older: no error text, no state change
     reply.value = null // a refusal (e.g. 409 "Your plan changed") keeps no plan on screen
-    errorParts.value = e?.parts ?? NEUTRAL_PARTS
+    // R2 F3: an unknown result (no answer, 5xx, unusable 2xx) may have been prepared: no four-part error (its neutral or server text would say nothing was done, or invite a retry);
+    // the lock note below (EXECUTE_UNKNOWN_TEXT) is the one line. Only a definite 4xx refusal shows its message.
+    errorParts.value = paperPostOutcome(e) === PAPER_STATE.REFUSED ? (e?.parts ?? NEUTRAL_PARTS) : null
     phase.value = liveNow.value ? 'live' : 'not-live' // the socket may have dropped while Execute was answering
     if (e?.status === 409) await rereadAfterConflict()
   } finally {

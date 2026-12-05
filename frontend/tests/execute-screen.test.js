@@ -32,7 +32,7 @@ import { matchesLegs } from '@/lib/liveMatch'
 import ExecuteStrategyPage from '@/pages/ExecuteStrategyPage.vue'
 import ExecutionReturnedPage from '@/pages/ExecutionReturnedPage.vue'
 import BasketForm from '@/components/execution/BasketForm.vue'
-import { KITE_BASKET_URL, LAST_EXECUTED_KEY, NOT_LIVE_PARTS, basketFields, isLiveOutcome, readLastExecuted, rememberExecuted } from '@/lib/execute'
+import { EXECUTE_UNKNOWN_TEXT, KITE_BASKET_URL, LAST_EXECUTED_KEY, NOT_LIVE_PARTS, basketFields, isLiveOutcome, readLastExecuted, rememberExecuted } from '@/lib/execute'
 
 const DATA = '[{"variety": "regular", "tradingsymbol": "NIFTY26O1923650CE", "exchange": "NFO", "transaction_type": "BUY", ' +
   '"order_type": "LIMIT", "product": "NRML", "price": 3.35, "quantity": 65, "readonly": true, "tag": "OFS1V1L0"}]'
@@ -297,7 +297,38 @@ describe('AC-1: live first, then the exact orders and cost, then Kite only on th
     await w.get('[data-testid="prepare-entry"]').trigger('click')
     await flushPromises()
     expect(w.find('[data-testid="basket-form"]').exists()).toBe(false)
-    expect(text(w, 'execute-error-what')).toBe('The page could not get an answer from the server.')
+    // R2 F3: an answer came but is unusable: it may have been prepared, so no "could not get an answer" and no retry line; the lock note is the one line
+    expect(w.find('[data-testid="execute-error-what"]').exists()).toBe(false)
+    expect(text(w, 'execute-unknown-note')).toBe(EXECUTE_UNKNOWN_TEXT)
+  })
+
+  it('1204: a prepare whose answer is unusable (unknown result) never says "Nothing was changed and no order was placed"', async () => {
+    answers['POST /strategies/1/execute'] = ok({ ...REPLY, basket: { ...REPLY.basket, url: 'https://kite.zerodha.com.evil.example/connect/basket' } })
+    const w = await openExecute('1', 10000)
+    live.onPush(LIVE_PUSH)
+    await flushPromises()
+    await w.get('[data-testid="prepare-entry"]').trigger('click')
+    await flushPromises()
+    expect(w.text()).not.toContain('Nothing was changed')
+    expect(w.text()).not.toContain('Try again in a moment')
+    expect(text(w, 'execute-unknown-note')).toBe(EXECUTE_UNKNOWN_TEXT)
+  })
+
+  it.each([
+    ['no answer (network)', () => Promise.reject({ message: 'network', parts: null })],
+    ['a 5xx with a server message', () => Promise.reject({ status: 500, parts: { what_happened: 'An unexpected server error stopped this request.', impact: 'The action you asked for was not completed.', what_is_blocked: 'This request.', next_action: 'Try again in a few minutes.' } })],
+    ['a timeout', () => Promise.reject({ code: 'ECONNABORTED', message: 'timeout of 10000ms exceeded', parts: null })],
+  ])('R2 F3: %s is an unknown result: no error block (no false sentence, no retry line), the lock note only', async (_n, answer) => {
+    answers['POST /strategies/1/execute'] = answer
+    const w = await openExecute('1', 10000)
+    live.onPush(LIVE_PUSH)
+    await flushPromises()
+    await w.get('[data-testid="prepare-entry"]').trigger('click')
+    await flushPromises()
+    expect(w.find('[data-testid="execute-error-what"]').exists()).toBe(false)
+    expect(w.text()).not.toContain('Try again')
+    expect(w.text()).not.toContain('no order was placed')
+    expect(text(w, 'execute-unknown-note')).toBe(EXECUTE_UNKNOWN_TEXT)
   })
 
   it('AC-1: the socket dropping after live shows the not-live message and disables Execute; a live push restores it', async () => {
@@ -347,7 +378,7 @@ describe('AC-1: live first, then the exact orders and cost, then Kite only on th
     expect(w.find('[data-testid="prepare-entry"]').exists()).toBe(false)
   })
 
-  it('AC-1: an Execute reply with an unreadable basket shows the neutral message and no form', async () => {
+  it('AC-1: an Execute reply with an unreadable basket shows the unknown-result note and no form', async () => {
     answers['POST /strategies/1/execute'] = ok({ ...REPLY, basket: { ...REPLY.basket, data: '' } })
     const w = await openExecute('1', 10000)
     live.onPush(LIVE_PUSH)
@@ -356,7 +387,8 @@ describe('AC-1: live first, then the exact orders and cost, then Kite only on th
     await flushPromises()
     expect(w.find('[data-testid="basket-form"]').exists()).toBe(false)
     expect(w.find('[data-testid="execute-orders"]').exists()).toBe(false)
-    expect(text(w, 'execute-error-what')).toBe('The page could not get an answer from the server.')
+    expect(w.find('[data-testid="execute-error-what"]').exists()).toBe(false) // R2 F3: an answer came; never "could not get an answer"
+    expect(text(w, 'execute-unknown-note')).toBe(EXECUTE_UNKNOWN_TEXT)
   })
 
   it('AC-1: a reply whose basket is not exactly {url, api_key, data} gets no form', () => {
