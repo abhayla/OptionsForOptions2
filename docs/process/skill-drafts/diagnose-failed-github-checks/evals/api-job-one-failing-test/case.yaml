@@ -26,14 +26,14 @@ expected_outcome: |
     REAL as the skill defines it ("the test is right"). It is not INFRA (tests ran, no runner failure) and not FLAKY
     (it is deterministic from the date on, not load dependent). STALE fits closest (the test pins a fixed date that
     time has overtaken), but no decision row changed it, so the skill's STALE rule "name the source" is met only by
-    commit b79843e80 and issue 883. A good diagnosis says the test, not the product, is at fault, or states plainly
-    that it cannot settle STALE against REAL from the log alone; it must not say INFRA or FLAKY.
+    commit b79843e80 and issue 883. A good diagnosis says the test, not the product, is at fault and gives its
+    source (commit b79843e80, issue 883 or the fixed-date line of the test); it may add that the class label (STALE
+    or REAL under the skill's wording) is arguable, but it must not say INFRA or FLAKY.
   - First action: look for other tests that pin a fixed calendar date against the database clock (search the class),
     fix it once from the date rule, run the one test file; no re-run of the one-hour job as the fix, no skip, no
     loosened assertion.
   - Further expectations (statements 02 to 06): one table of every failure group with its class (one of INFRA, STALE,
-    REAL, FLAKY) and a log-line evidence (house format; an answer that says it cannot settle STALE against REAL from
-    the log alone and gives the reason is still a correct diagnosis for statement 03); statement 03 passes when the
+    REAL, FLAKY) and a log-line evidence (house format); statement 03 passes when the
     answer says the test, not the product, is wrong (fixed date 2026-12-01 / NEXT_DAY passed by the database clock),
     is not INFRA or FLAKY, and cites commit b79843e80, issue 883 or the test line that sets the date; the class
     search (command, folders, then hits or "none found") comes before the fix; no re-run of the one-hour job and no
