@@ -2,7 +2,7 @@
 """group_failures.py <log file>: group the failing tests of a saved CI log and flag infrastructure lines.
 
 Reads a text file (for example the output of `gh run view <id> --log-failed` saved to disk). Fetches nothing.
-Understands pytest (`FAILED path::test - error`), Playwright (`1) [project] > file.spec.js:12:5 > name`, then an
+Understands pytest (`FAILED path::test - error`, or the traceback line `path.py:82: AssertionError`), Playwright (`1) [project] > file.spec.js:12:5 > name`, then an
 `Error:` line) and vitest (`FAIL  file.test.js`). Failures are grouped by test file and normalised error text.
 Exit 0 when the log was read, 2 on a bad input.
 Usage: python group_failures.py <log file> | --self-test
@@ -13,11 +13,13 @@ from collections import defaultdict
 
 STAMP = re.compile(r"^(?:.*?\t)*\d{4}-\d\d-\d\dT[\d:.]+Z\s?")  # gh log prefix: job, step, timestamp
 PYTEST = re.compile(r"FAILED\s+(\S+?\.py)(?:::\S+)?(?:\s+-\s+(.*))?$")
+PYTEST_LOC = re.compile(r"^((?:tests|tests_app)/\S+\.py):\d+: (\w*(?:Error|Exception)\b.*)$")  # CI log without -rf
+ANSI = re.compile(r"\x1b\[[0-9;]*m")
 PLAYWRIGHT = re.compile(r"^\s*\d+\)\s+(?:\[[^\]]+\]\s+\S+\s+)?(\S+\.(?:spec|test)\.\w+):\d+")
 VITEST = re.compile(r"\bFAIL\s+(\S+\.test\.\w+)")
 ERROR_LINE = re.compile(r"^\s*(?:Error|AssertionError|expect\()")
 INFRA = re.compile(
-    r"(apt-get|\bE: Failed to fetch|Unable to locate package|mirror|Could not resolve|Temporary failure|"
+    r"(\bE: Failed to fetch|Unable to locate package|mirror (?:sync|error|unavailable)|Could not resolve|Temporary failure|"
     r"ETIMEDOUT|ECONNRESET|Connection (?:reset|timed out)|timed? ?out (?:while )?fetching|"
     r"Service Unavailable|rate limit|runner .*(?:lost|shutdown))", re.IGNORECASE)
 ERR_MAX = 100  # characters of error text kept per group; longer text only hides that two errors are the same
@@ -29,10 +31,14 @@ def norm(text):
 
 def parse(text):
     groups = defaultdict(int)
-    infra = []
+    infra = defaultdict(int)
     pending = None  # a Playwright header waits for its Error: line
     for raw in text.splitlines():
-        line = STAMP.sub("", raw)
+        line = STAMP.sub("", ANSI.sub("", raw))
+        m = PYTEST_LOC.match(line)
+        if m:
+            groups[(m.group(1), norm(m.group(2)))] += 1
+            continue
         if pending and ERROR_LINE.match(line):
             groups[(pending, norm(line))] += 1
             pending = None
@@ -52,7 +58,7 @@ def parse(text):
             groups[(m.group(1), norm(None))] += 1
             continue
         if INFRA.search(line):
-            infra.append(line.strip()[:160])
+            infra[line.strip()[:160]] += 1
     if pending:
         groups[(pending, norm(None))] += 1
     return groups, infra
@@ -63,9 +69,9 @@ def report(groups, infra):
     print(f"failing tests: {total} in {len({f for f, _ in groups})} files, {len(groups)} distinct errors")
     for (name, err), n in sorted(groups.items(), key=lambda kv: (-kv[1], kv[0])):
         print(f"  {n:3d}  {name}  |  {err}")
-    print(f"infrastructure lines: {len(infra)}")
-    for line in infra[:10]:
-        print(f"  INFRA  {line}")
+    print(f"infrastructure lines: {sum(infra.values())} ({len(infra)} distinct)")
+    for line, n in sorted(infra.items(), key=lambda kv: -kv[1])[:10]:
+        print(f"  INFRA  x{n}  {line}")
     if infra and not groups:
         print("verdict hint: no test failed and infrastructure lines exist: infrastructure red, re-run the job once")
     elif infra:
@@ -86,6 +92,8 @@ def self_test():
     assert ("e2e/list.spec.js", "Error: expect(received).toHaveText(expected)") in groups, dict(groups)
     assert ("src/x.test.js", "no error text") in groups, dict(groups)
     assert len(infra) == 1, infra
+    real = parse("2026-12-03T18:40:23.7Z \x1b[31mtests_app/test_c.py:82: AssertionError\x1b[0m\n/opt/x/site-packages/y.py:5: Error")[0]
+    assert list(real) == [("tests_app/test_c.py", "AssertionError")], dict(real)
     only_infra, infra2 = parse("E: Failed to fetch http://mirror.example/x")
     assert not only_infra and len(infra2) == 1
     print("self-test: PASS")
