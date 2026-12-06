@@ -30,7 +30,7 @@ ledger, that row's proof files and its evidence. Update a row in the same turn i
 |---|---|---|---|---|---|---|
 | s01 | Start: branch from main or the plan branch, confirm rule I4 | DONE | main session | `python scripts/process/workflow_scan.py --summary` -> Workflow scan: 2 log rows unprocessed (oldest 1 days; 0 repeat by hand), 3 commit shapes repeated 3+ times, 0 file-name shapes repeated 3+ times, 3 drafts awaiting the owner, skills 6 of 15. Run the improve skill. | `docs/process/skill-evals/GC-SKILLS1-proofs/usage.md` | verifier helper (Sonnet), 7 Dec 00:42 IST |
 | s02 | Ledger checker with tests | TODO |  |  |  |  |
-| s03 | Check for skills (--check-skills, --require-evals, --drafts) | TODO |  |  |  |  |
+| s03 | Check for skills (--check-skills, --require-evals, --drafts) | DONE | builder-b helper (Sonnet) | `python -m pytest tests/hooks/test_workflow_scan.py -q -p no:cacheprovider` -> 71 passed in 1.76s | `docs/process/skill-evals/GC-SKILLS1-proofs/s03.txt` | verifier helper (Sonnet), 7 Dec 00:44 IST |
 | s04 | Core proof: one real case with and without the skill, graded, benchmarked, results page | TODO |  |  |  |  |
 | s05 | Trigger test proven safe from a scratch copy | TODO |  |  |  |  |
 | c1 | diagnose-failed-github-checks: Test cases from real dated cases | TODO |  |  |  |  |
