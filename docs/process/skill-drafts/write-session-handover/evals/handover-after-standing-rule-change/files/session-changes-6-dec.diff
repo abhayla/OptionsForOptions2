@@ -1,16 +1,3 @@
-commit c1a405f09a86ac02fdd70b634a5ee9bf55f70513
-Author: Claude <noreply@anthropic.com>
-Date:   Sun Dec 6 16:15:54 2026 +0000
-
-    Standing rule: scan for repeatable workflows and propose skills (owner 6 Dec)
-    
-    Words only: CLAUDE.md bullet, rule improve-proactively I4, improve skill steps, clean-up D-13 in standing-direction.
-    Friction-log row for the owner having to ask; handover lists the unbuilt forcing check and the 58 unprocessed rows.
-    Drafts of skills wait in docs/process/skill-drafts/; nothing enters .claude/skills/ without the owner's yes.
-    
-    Co-Authored-By: Claude <noreply@anthropic.com>
-    Claude-Session: https://claude.ai/code/session_01QaT8YJWAoh7G1YFx4KWmSP
-
 diff --git a/.claude/rules/project/improve-proactively.md b/.claude/rules/project/improve-proactively.md
 index 78646ef28..718f718da 100644
 --- a/.claude/rules/project/improve-proactively.md

@@ -1,4 +1,4 @@
-Whole-branch check, 00:17 (lines as the local logs showed them):
+Whole-branch check results as recorded that night (00:17):
 DB files touched 189 of 189
 D-60 paper duplicate 2 of 2
 python tools/ci_local.py: 16 passed, 0 failed, 5 skipped
