@@ -43,3 +43,14 @@ $ git diff --stat HEAD
  .../skill-evals/write-session-handover/CHANGES.md  | 21 +++++++++++++++++
  .../write-session-handover/cases-and-statements.md | 21 +++++++++++++++++
  18 files changed, 124 insertions(+), 23 deletions(-)
+
+$ python scripts/process/workflow_scan.py --check-drafts
+PASS audit-unmerged-branches
+PASS diagnose-failed-github-checks
+PASS fix-bug-and-all-similar-cases
+PASS merge-parallel-session-branches
+PASS run-live-market-test-day
+PASS write-session-handover
+
+$ python scripts/process/workflow_scan.py --check-skills --require-evals write-session-handover --drafts
+PASS write-session-handover: 3 cases
