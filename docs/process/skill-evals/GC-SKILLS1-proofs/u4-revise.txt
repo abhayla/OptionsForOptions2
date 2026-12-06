@@ -1,0 +1,41 @@
+$ python scripts/process/workflow_scan.py --check-skills --require-evals audit-unmerged-branches --drafts
+PASS audit-unmerged-branches: 3 cases
+
+$ python scripts/process/workflow_scan.py --check-drafts
+PASS audit-unmerged-branches
+PASS diagnose-failed-github-checks
+PASS fix-bug-and-all-similar-cases
+PASS merge-parallel-session-branches
+PASS run-live-market-test-day
+PASS write-session-handover
+
+$ python docs/process/skill-drafts/audit-unmerged-branches/scripts/audit_unmerged.py --self-test
+self-test: PASS
+
+$ python tools/check_control_bytes.py .
+check_control_bytes: ok (6187 tracked files)
+
+$ git diff --stat HEAD
+ .../skill-drafts/audit-unmerged-branches/SKILL.md  |  62 +++---
+ .../case.yaml                                      |   5 +
+ .../copy-refs.txt                                  |  22 +++
+ .../graders/01-category-counts-exact.md            |   7 -
+ .../01-tag-proved-rows-are-on-main-by-content.md   |   7 +
+ .../graders/06-shared-tags-flagged.md              |   2 +-
+ .../07-restore-routes-and-where-they-live.md       |   2 +-
+ .../missed-branches-after-hand-list/case.yaml      |   9 +-
+ .../missed-branches-after-hand-list/copy-refs.txt  |  16 ++
+ .../graders/05-results-only-branch-figures.md      |   2 +-
+ .../graders/07-limits-of-the-check.md              |   2 +-
+ .../graders/08-listed-branch-already-on-main.md    |   7 +
+ .../missed-branches-after-hand-list/prompt.md      |   2 +-
+ .../parked-branches-resume-and-verdict/case.yaml   |   5 +
+ .../copy-refs.txt                                  |  17 ++
+ .../graders/01-five-partial-none-present.md        |   7 -
+ .../graders/01-three-partial-none-present.md       |   7 +
+ .../graders/03-shared-tag-flagged.md               |   2 +-
+ .../scripts/audit_unmerged.py                      | 127 ++++++++++--
+ .../skill-evals/GC-SKILLS1-proofs/u4-revise.txt    |  18 ++
+ .../skill-evals/audit-unmerged-branches/CHANGES.md | 220 +++++++++++++++++++++
+ .../cases-and-statements.md                        |  17 ++
+ 22 files changed, 496 insertions(+), 69 deletions(-)
