@@ -66,7 +66,7 @@ use the path of the folder this file is in. Steps marked `(proposed)` have never
    a comment alone may not reach the session.
 10. A missed read is not skipped: the coordinator reads at once, writes the gap and its length in the next status, and
     if the PC shows no new activity since the last read it sends a direct message and reads again within 5 minutes.
-    Nothing wakes a session at a clock time, so no session ends its turn to "wait for 14:30": it runs a background
+    Nothing wakes a session at a clock time, so no session ends its turn to "wait for a clock time": it runs a background
     timer that ends at that time. That is proven for lanes but no log row confirms it for the PC session, so the
     coordinator's read is the backstop, never the timer. Coordinator timers: `lanes` skill.
 11. (proposed) The coordinator's own session can be lost mid-day. After each 30-minute read it writes the day's state

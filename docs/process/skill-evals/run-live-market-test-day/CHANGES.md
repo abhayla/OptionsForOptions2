@@ -79,6 +79,7 @@ Cut, and why:
 | 19 | 06 (hourly batches, money at once, no green CI) replaced by: who does each regular check, and what a late check or a silent PC triggers. | BM note: "statement 6 passes in both configurations". Friction line 89 is the old statement. Friction line 94: "missing its own 30-minute get_session check". |
 | 20 | 07 (times from a clock read) replaced by: the coordinator session itself restarted or lost, where the day's state is kept, what the replacement does first. | BM note: "statement 7 passes in both configurations". Friction line 44 is the old statement. Friction lines 37, 38. |
 | 21 | `case.yaml` expected_outcome carries the ground truth of the three, with line references; `cases-and-statements.md` says they were replaced after iteration 1 and why; `cases.md` step numbers updated to the new SKILL.md (the 4 Nov live-day line now points to the `lanes` skill). | Brief item 3. |
+| 22 | After iteration 2: the case time 14:30 in the turn-ending rule (step 10) was replaced by "a clock time", because an independent check found it was a fact of a test case. The iteration-2 runs read the older wording; the Haiku pass reads the new wording. | Independent check of SKILL.md found the case fact; the wording change is the only edit in the file. |
 
 Not changed: pc statement 4. The grader called it ambiguous ("'new since round 1' is not defined"), but the brief keeps
 every other statement exactly; the new step 7 defines the phrase in the skill, not in the statement. If iteration 2
