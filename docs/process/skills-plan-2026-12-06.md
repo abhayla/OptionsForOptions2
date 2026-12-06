@@ -36,9 +36,8 @@ Steps 1 and 2 are done (pull request 892 and the research below). This plan is s
 
 ## What you need to do
 
-1. **Decide now: the decisions table (section 7).** Five questions, D1 to D5; D4 is already answered, and D6 is for
-   information only. If you do not answer, the last column says what happens. D1 and D5 safely keep their defaults;
-   D3 keeps "no merge".
+1. **Decisions answered (7 Dec 2026).** D1, D2, D3 and D5 were answered by the owner in chat on 7 Dec 00:06 IST, as
+   recommended (section 7). D4 was answered earlier. What remains is your approval of the plan.
 2. **How to start the run.** Open a new cloud session of this project on the branch that holds these files: `main`
    once pull requests 892 and 893 are merged, otherwise `claude/gc-skills1-plan`. Paste the start prompt below. Before
    you paste it, the session that prepared this plan writes your answers into the contract (section 1 and section 8
@@ -225,11 +224,11 @@ session, and it resumes when you paste the same start prompt again.
 
 | Id | Decision | Recommendation | Why | If you do not answer |
 |---|---|---|---|---|
-| D1 | Go-live: the owner approves each skill from its packet after the run. Alternative: pre-approve the eight now. | Approve each from its packet | Pre-approving before any result exists would go against the rule set on 6 Dec (I4, the improve skill and D-13) that the owner approves each skill | You approve each skill from its packet |
-| D2 | Apply project-owned cuts to the always-loaded text? Listed in section 8 | Yes, items 1 to 3 only | The text is 9,637 bytes against a cap of 8,192; 6 Dec added 385 of that | No cut is made |
-| D3 | May the session merge its own pull request once checks are green? | Yes, as for pull request 892 | Otherwise the packets are not on main when the goal ends | No merge: the pull request waits, ready, for you |
+| D1 | Go-live: the owner approves each skill from its packet after the run. Alternative: pre-approve the eight now. | Approve each from its packet | Pre-approving before any result exists would go against the rule set on 6 Dec (I4, the improve skill and D-13) that the owner approves each skill | You approve each skill from its packet. Decided 7 Dec: as recommended |
+| D2 | Apply project-owned cuts to the always-loaded text? Listed in section 8 | Yes, items 1 to 3 only | The text is 9,637 bytes against a cap of 8,192; 6 Dec added 385 of that | No cut is made. Decided 7 Dec: as recommended |
+| D3 | May the session merge its own pull request once checks are green? | Yes, as for pull request 892 | Otherwise the packets are not on main when the goal ends | No merge: the pull request waits, ready, for you. Decided 7 Dec: as recommended |
 | D4 | Include the `lanes` split and candidates 5, 6, 9 and 10? | **Decided by the owner, 7 Dec: yes** ("Include all these skills in the plan with the new names - 1 to 6, 9, 10") | My earlier recommendation was no. The goal only drafts the two live-skill changes; nothing live is edited | Already decided: yes |
-| D5 | Trigger-test size | 3 rounds, 2 runs per request (about 120 short calls per skill) | Skill-creator's default of 5 rounds and 3 runs is about 300 calls per skill | 3 rounds, 2 runs per request |
+| D5 | Trigger-test size | 3 rounds, 2 runs per request (about 120 short calls per skill) | Skill-creator's default of 5 rounds and 3 runs is about 300 calls per skill | 3 rounds, 2 runs per request. Decided 7 Dec: as recommended |
 | D6 | For information, not a question: candidates 9 and 10 may turn out to be better as plain scripts. If the no-skill comparison shows no gain, they are declined on numbers | None needed | The test decides, not a guess made now | Nothing: no answer needed |
 
 ## What you do after the run

@@ -1,8 +1,7 @@
 # Goal contract GC-SKILLS1: eight project skills built and proven with Anthropic's skill-creator (2026-12-07)
 
-**Status:** DRAFT. Runs after the owner approves `docs/process/skills-plan-2026-12-06.md`. His answers to decisions D1
-to D5 are written into section 1 and section 8 before the first run. A decision still `PENDING` takes the default
-stated in section 1.
+**Status:** DRAFT. D1 to D5 are answered (7 Dec 2026) and written into section 1 and section 8. The run still waits
+for the owner's approval of `docs/process/skills-plan-2026-12-06.md`.
 **Executor:** `/goal` in a fresh cloud session of this project (start prompt in section 9). The run rules below hold
 with or without `/goal`.
 **Standing direction step:** clean-up D-13 (owner, 2026-12-06), beside any step. No product code is touched.
@@ -100,11 +99,11 @@ D4 is answered. D1, D2, D3 and D5 are `PENDING` and take their defaults.
 
 | Id | Decision | Recommendation | Default if PENDING | Owner's answer |
 |---|---|---|---|---|
-| D1 | Go-live: the owner approves each skill from its packet after the run (rule I4, the improve skill and D-13 all say the owner approves each). Alternative: pre-approve the eight now. | Approve each from its packet | Approve each from its packet | PENDING |
-| D2 | Always-loaded text: which cuts of plan section 8 | Items 1 to 3 | None | PENDING |
-| D3 | The session may merge its own pull request when checks are green | Yes | No | PENDING |
+| D1 | Go-live: the owner approves each skill from its packet after the run (rule I4, the improve skill and D-13 all say the owner approves each). Alternative: pre-approve the eight now. | Approve each from its packet | Approve each from its packet | DECIDED (owner, 2026-12-07 00:06 IST): approve each skill from its packet after the run |
+| D2 | Always-loaded text: which cuts of plan section 8 | Items 1 to 3 | None | DECIDED (owner, 2026-12-07 00:06 IST): yes, cuts 1 to 3 of plan section 8 only |
+| D3 | The session may merge its own pull request when checks are green | Yes | No | DECIDED (owner, 2026-12-07 00:06 IST): yes, the session may merge its pull request when checks are green |
 | D4 | Include the `lanes` split and candidates 5, 6, 9 and 10 (eight skills in all). The `lanes` edits happen only after the owner approves. | No | No | **DECIDED**: yes, all of them (owner, 2026-12-06 23:41 IST, section 8) |
-| D5 | Trigger test: 3 rounds, 2 runs per request | Yes | Yes | PENDING |
+| D5 | Trigger test: 3 rounds, 2 runs per request | Yes | Yes | DECIDED (owner, 2026-12-07 00:06 IST): 3 rounds, 2 runs per request |
 
 D2 note: item 5 of the plan's cuts (a shorter model-routing rule) would move text into the live `lanes` skill, which
 this goal never edits. Item 5 can therefore only be chosen for after the run.
@@ -363,7 +362,11 @@ trigger calls used against the caps; the evidence table; the checker's final lin
   10". He also asked that names be "self-explanatory, user-friendly, and easy to understand from their name". Candidates
   1 to 6, 9 and 10 of plan section 2.1 are the eight skills of this goal. **D4 is thereby answered** (yes: the `lanes`
   split and candidates 5, 6, 9 and 10 are included). It overrides the earlier recommendation of three skills.
-- Plan approval and D1, D2, D3, D5: PENDING. Record the owner's words and time here before the first run.
+- Plan approval: PENDING. Record the owner's words and time here before the first run.
+- 2026-12-07 00:06 IST (owner, chat): "Go with your recommendations for D1, D2, D3, D5". D1: the owner approves each
+  skill from its packet. D2: cuts 1 to 3 only, so task s40 runs with those three. D3: the session may merge when
+  checks are green (and see the known cloud merge fault under s60). D5: 3 rounds, 2 runs per request. Approval of the
+  plan as a whole: PENDING until the owner says so.
 - Task s40 runs only on the owner's D2 answer, because it is outside D-13's text.
 - Tasks s50 and s51 record deferred items under run-discipline C4.
 
