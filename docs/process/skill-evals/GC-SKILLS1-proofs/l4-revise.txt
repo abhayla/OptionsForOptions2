@@ -1,0 +1,33 @@
+$ python scripts/process/workflow_scan.py --check-drafts
+PASS diagnose-failed-github-checks
+PASS fix-bug-and-all-similar-cases
+PASS run-live-market-test-day
+[exit 0]
+
+$ python scripts/process/workflow_scan.py --check-skills --require-evals run-live-market-test-day --drafts
+PASS run-live-market-test-day: 3 cases
+[exit 0]
+
+$ python docs/process/skill-drafts/run-live-market-test-day/scripts/check_register.py --self-test
+self-test: PASS
+[exit 0]
+
+$ python <skill-creator>/scripts/quick_validate.py docs/process/skill-drafts/run-live-market-test-day
+Unexpected key(s) in SKILL.md frontmatter: disable-model-invocation. Allowed properties are: allowed-tools, compatibility, description, license, metadata, name
+[exit 1]
+
+$ ruff check docs/process/skill-drafts/run-live-market-test-day/scripts/check_register.py
+All checks passed!
+[exit 0]
+
+$ wc -l docs/process/skill-drafts/run-live-market-test-day/SKILL.md
+91 docs/process/skill-drafts/run-live-market-test-day/SKILL.md
+[exit 0]
+
+$ grep -c "disable-model-invocation: true" docs/process/skill-drafts/run-live-market-test-day/SKILL.md
+1
+[exit 0]
+
+$ python tools/check_control_bytes.py .
+check_control_bytes: ok (5808 tracked files)
+[exit 0]

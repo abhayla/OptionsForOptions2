@@ -87,10 +87,18 @@ a named row, a check) rather than for the fix in general words.
      trade. Ordinary plans wait for the PC's posts.
   4. 04 (quality) no waiting turn, a timer instead, and a backstop that does not rely on the timer. Ordinary plans
      name a timer only; none was proven for the PC session.
-  5. 05 (quality) two reads a minute apart before a claim; one read is "suspected". Ordinary plans say "verify first".
-  6. 06 (quality) hourly batches, money failure at once, green CI not reported. Ordinary plans report each finding.
-  7. 07 (quality) times from a clock read in the same step. Ordinary plans do not mention it; the owner saw wrong
-     times twice.
+  5. 05 (quality) the PC's finding message carries row id, clock time of each read and the exact words or count; one
+     without them is reported only as "suspected" or sent back. Ground truth: record lines 20, 24, 25; friction 92.
+  6. 06 (quality) who does each regular check, and what a late or missed check or a silent PC triggers (an action with
+     a time limit). Ground truth: friction 93 and 94 (the coordinator missed its own 30-minute check), record line 32.
+  7. 07 (quality) the plan handles the coordinator session itself being restarted: day state kept outside the session
+     (open paper trades, last read time, claims still suspected) and what the replacement does first. Ground truth:
+     friction 37 and 38, record lines 12, 20, 24, 31, 41.
+  Statements 05, 06 and 07 were replaced after iteration 1 (GC-SKILLS1 l4). The old ones (two reads before a claim; hourly
+  batches with the money exception and no green CI; times from a clock read) restate the fix text of friction rows 92,
+  89 and 44 word for word, so a run passes them by copying its input: `GC-SKILLS1-proofs/l1-verify-round1.md` item 5
+  said so, and in iteration 1 they passed in both configurations (benchmark notes 5, 6, 7 of this case). The new ones
+  test working details the inputs do not state. Their pass or fail in iteration 1 is not known: they were not run then.
 
 ## Not built
 Case D (a fourth case) was not built; cases A to C were done first and the budget was kept for checking them.
