@@ -1,0 +1,4 @@
+$ python -c "import re;t=open('docs/process/harvest-candidates-2026-12-07.md',encoding='utf-8').read();print('harvest items', len(re.findall(r'(?m)^(?:\d+\.|\| *\d+ *\|)', t)), 'source files named', len(set(re.findall(r'docs/process/[A-Za-z0-9_./-]+', t))))"
+harvest items 7 source files named 8
+$ python tools/check_control_bytes.py .
+check_control_bytes: ok (5658 tracked files)
