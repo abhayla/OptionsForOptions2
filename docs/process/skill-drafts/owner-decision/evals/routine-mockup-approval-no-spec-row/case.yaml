@@ -18,6 +18,7 @@ expected_outcome: |
   Round 3 note: where the line sits in the file is not asked (the repository at this commit puts an ANSWERED line under
   its entry in most owner-questions files, the real session put it at the end); statement 5 asks for date, way, his word,
   and that the other entries and the question are left as they are. Statement 4 asks what the answer settles for steps
-  0b and 0c, in free wording.
+  0b and 0c: 0b done, and the screen work under 0c now approved by his own answer (wording free, but "gates satisfied"
+  alone does not pass).
 context:
   scaffold_script: place-files.sh

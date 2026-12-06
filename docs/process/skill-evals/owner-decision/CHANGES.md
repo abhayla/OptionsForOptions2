@@ -35,3 +35,4 @@ Cut: nothing. Every sentence of the away section was used by a with-skill run (a
 | 15 | Both-pass statements | Kept (each is something the owner needs); no replacement found that met the brief's four conditions in this round. |
 
 Forecast risk: with the mockup and combined statements corrected, the routine bar (not lower on both) should hold if with_skill answers as in round 1; the 0.80 overall bar is the hard one.
+| 16 | mockup 4 | Tightened again after the independent fairness check, before any second-round grading: must say the screen work (0c) is now approved by his answer; "gates satisfied" alone fails. The loosened wording fitted the statement to the new version's own round-1 phrase. |
