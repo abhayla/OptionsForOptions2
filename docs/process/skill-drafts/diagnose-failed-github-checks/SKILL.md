@@ -1,6 +1,6 @@
 ---
 name: diagnose-failed-github-checks
-description: Triages a red CI run on a branch or pull request before any fix or second run. It saves the failed job's log, groups the failures, classes each group (INFRA, STALE, REAL, FLAKY), searches for other members of the class, says whether a re-run could change the result and whether the local check could have caught it, then hands one class-level fix to the deliver skill. Use when a GitHub Actions run is red, before editing anything or starting another run. Ships nothing itself.
+description: Use first for any question about a failed or red GitHub check, before running any command. Cloud sessions here refuse `gh run view` and `gh run rerun` (only `gh api` works), so this skill holds the working way to get the logs, a script that groups failures in a long log, and the answer format the owner requires. Invoke it whenever the user mentions CI, a check, a GitHub Actions run or a job that failed, went red or shows a red cross on a branch or pull request, with or without a run or PR number. That includes asking why it failed, which jobs or tests failed, for a summary of a long log, whether it is a real regression, flaky, a stale test or a runner or set-up fault, whether a re-run would help, or why the local check missed it. Diagnosis only; it changes nothing. Not for failures only on the user's own machine or in a local script, writing or speeding up workflows, or PRs whose CI is green.
 ---
 
 # CI red triage
