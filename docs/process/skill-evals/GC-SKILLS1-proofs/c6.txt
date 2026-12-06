@@ -1,0 +1,6 @@
+$ python scripts/process/goal_ledger_check.py docs/process/GC-SKILLS1-ledger.md
+checker sha256=7f09850bb6a194ff31f9b957b8de094be7d7ac5c10c764f22e84b868f50ff40c
+LEDGER OPEN: DONE=8 DECLINED=0 N/A=0 PARKED=0 BLOCKED-OWNER=0 TODO=74 IN PROGRESS=0 checker=7f09850bb6a194ff31f9b957b8de094be7d7ac5c10c764f22e84b868f50ff40c
+
+$ python -c "import json,glob;d='docs/process/skill-evals/diagnose-failed-github-checks/iteration-3/';b=json.load(open(d+'benchmark.json'))['run_summary'];r={c:[(lambda e:sum(1 for x in e if x['passed'] is True)/len(e))(json.load(open(f))['expectations']) for f in sorted(glob.glob(d+'*/'+c+'/grading.json'))] for c in ('with_skill','without_skill')};w=sum(r['with_skill'])/3;n=sum(r['without_skill'])/3;print('verdict numbers: with_skill', round(w,4), 'without_skill', round(n,4), 'difference', round(w-n,4), 'benchmark', b['with_skill']['pass_rate']['mean'], b['without_skill']['pass_rate']['mean'], 'bar met', w>=0.8-1e-9 and w-n>=0.2-1e-9)"
+verdict numbers: with_skill 0.9444 without_skill 0.4683 difference 0.4762 benchmark 0.9433 0.4667 bar met True

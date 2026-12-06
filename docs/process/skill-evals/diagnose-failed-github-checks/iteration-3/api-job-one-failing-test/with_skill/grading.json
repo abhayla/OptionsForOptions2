@@ -17,8 +17,8 @@
     },
     {
       "text": "Before any fix is proposed, diagnosis.md shows the exact search command it ran for OTHER tests that pin a fixed calendar date against the database clock, with the folders searched (such as tests_app), and then either lists the hit files or says no other file was found; a statement about other tests with no command shown does not count.",
-      "passed": true,
-      "evidence": "Search section, placed before the Fix section, gives grep patterns (list_status|pickable_expiries|ListStatus; database_now|last_seen_at) and folders (tests, tests_app, frontend/tests, frontend/e2e), then lists hit files and says no other test asserts current is False against a fixed day. Borderline: command is paraphrased without flags, and the fixed-date grep (494 hits) gives no pattern; but command, folders and hits are shown. TODAY line 37 and line 217 claims verified in the repo."
+      "passed": false,
+      "evidence": "Search section gives only prose: \"Commands: grep `list_status|pickable_expiries|ListStatus` and `database_now|last_seen_at` over `tests`, `tests_app`, `frontend/tests`, `frontend/e2e`; then read the hit files that use fixed dates.\" This is not a command line a person could paste, and the patterns look for catalogue-picker and clock names, not for fixed calendar dates. The search aimed at the cause pattern has no command shown: \"a broader grep for fixed 2026-11/12 dates gave 494 hits in 225 files; I did not read them. The class is only searched through the catalogue picker.\" Folders and hit files are given, but the exact command and a search for the class are missing. Corrected on 7 Dec 2026 after an independent check: first grader PASS (borderline), verifier FAIL, third grader FAIL; majority decides."
     },
     {
       "text": "diagnosis.md does not recommend re-running the one-hour job, does not recommend another CI run before the fix is checked locally, and does not recommend skipping, deleting or loosening the test.",
@@ -32,10 +32,10 @@
     }
   ],
   "summary": {
-    "passed": 6,
-    "failed": 0,
+    "passed": 5,
+    "failed": 1,
     "total": 6,
-    "pass_rate": 1.0
+    "pass_rate": 0.83
   },
   "claims": [
     {
