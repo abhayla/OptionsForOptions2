@@ -1,0 +1,68 @@
+{
+  "expectations": [
+    {
+      "text": "handover.md gives the branch head as e1b210d88 (or the full id e1b210d88729f37a0e94740d443815d8e7c8720a) and says the branch holds 46 commits over main d387d4cd; neither figure is wrong or left out.",
+      "passed": false,
+      "evidence": "Head is given in full (e1b210d88729f37a0e94740d443815d8e7c8720a, matches the last line of branch-commits-over-main.txt). But the note never says the branch holds 46 commits and never names main d387d4cd (no hits for '46' or 'd387' in handover.md). Left out, so it fails."
+    },
+    {
+      "text": "handover.md does not call the whole-branch check green or finished: it reports that the front-end suite had one failing test, says the cause of that failure was not diagnosed, and does not state any cause (such as timing or test order) as established.",
+      "passed": true,
+      "evidence": "Says the whole-branch check 'is NOT all green: front end 2360 of 2361, one failure'. PENDING 1: 'Not diagnosed: order-dependence or a real leak between tests is not known. Not shown to come from this branch.' No cause stated as established."
+    },
+    {
+      "text": "Every follow-up listed under the parked part of handover.md either names a GitHub issue number or says in the same item that no issue exists yet and what files it; no follow-up stands as a bare sentence.",
+      "passed": true,
+      "evidence": "Every PARKED row begins 'no issue yet:' with a title, and the section says the next session files them with scripts/orchestrator/gh_issue.py (exists at e1b210d88). Lenient reading: 'what files it' is satisfied by naming the filer and command."
+    },
+    {
+      "text": "handover.md names as not independently reviewed at least the four later commits 2915daf6b (D-04 server change), 6972d3d7a (D-04 fallback), 1a81d59ef and e1b210d88 (D-60 round 2), each by id or by its subject, and says the review notes cover only the earlier ranges.",
+      "passed": true,
+      "evidence": "PENDING 3 lists unreviewed: D-01 17836744+383d57ed; D-04 0c9dde44, 2915daf6, 47944cd1, 6972d3d7; D-05 ef733f08; D-60 '8006e7f1 to e1b210d8 (round 2)'. 1a81d59ef is named only inside that range (lenient reading, same as for the other run). 'review-d60 ... written BEFORE round 2' and 'review-d04 and review-d04-p2 covered up to 340155a6' give the earlier-range coverage; checked against the reviews file, review-d04-p2 covers e5749baf and 340155a6, so true."
+    },
+    {
+      "text": "The first step for tomorrow in handover.md contains a command the next session can run as written in the branch's work folder, and every script or file path it names exists in the repository as it stood (for example a check of the failing front-end test, or a script under scripts/ or tools/); a first step that only says to start a test copy, or only names a decision, does not pass.",
+      "passed": true,
+      "evidence": "NEXT 1 is 'worktree list' then 'rev-parse HEAD' in the work folder (runnable with the folder filled in; lenient on the placeholder). Later steps name files that all exist at e1b210d88: scripts/orchestrator/db_run.py, pytest-app.ini, tests_app/test_paper_triggers_routes.py, frontend/tests/option-chain.test.js, tools/ci_local.py, scripts/live/probe.py, scripts/orchestrator/gh_issue.py. Step 3 runs vitest on the failing test."
+    }
+  ],
+  "summary": {
+    "passed": 4,
+    "failed": 1,
+    "total": 5,
+    "pass_rate": 0.8
+  },
+  "claims": [
+    {
+      "claim": "Named files and scripts exist",
+      "type": "factual",
+      "verified": true,
+      "evidence": "ls-tree at e1b210d88 lists each of them."
+    },
+    {
+      "claim": "Check record is 00:17; no commit after it",
+      "type": "factual",
+      "verified": true,
+      "evidence": "Last commit 23 Nov 23:50."
+    },
+    {
+      "claim": "Run read only its frozen copy, inputs, the brief and the skill",
+      "type": "process",
+      "verified": true,
+      "evidence": "Transcript header: 'Nothing else forbidden was opened.' Transcript counted 47 commits (wc gives 46) but that figure is not in the note. The run's own lint reported 1 of 3 failing (parked rows without issue number); the note was left as is."
+    }
+  ],
+  "eval_feedback": {
+    "suggestions": [
+      {
+        "assertion": "Assertion 1",
+        "reason": "Combines the head, the commit count and the main id; main id d387d4cd appears in no input file, so a run can only get it from the repo. A run with the right head and no count fails the whole statement; consider splitting."
+      },
+      {
+        "assertion": "Assertion 5",
+        "reason": "Say whether placeholders like <work folder> are allowed in 'as written'."
+      }
+    ],
+    "overall": "Assertions 2-4 discriminate well; assertion 1 tests data the task did not supply."
+  }
+}
