@@ -6,7 +6,9 @@ Usage: lint_handover.py <file>      lint the file
 
 Checks (a failed check prints one line with the line number of the place it concerns):
   headings  each of DONE, PENDING, BLOCKED, PARKED, NEXT is a heading or a line label ("- NEXT: ...")
-  parked    every item under PARKED names an issue (#123 or "issue 123"); "Nothing" is allowed
+  parked    every item under PARKED names an issue (#123 or "issue 123"), in the item or in the PARKED heading
+            itself ("## PARKED (issue 709; ...)"); "Nothing" is allowed. A one-line "(a) ...; (b) ..." list is one item.
+            A joint heading ("## 2. PARKED / BLOCKED") and a numbered heading ("## 3. NEXT") are recognised.
   next      NEXT holds at least one command in backticks or after "$ " (python, git, gh, pytest, bash, npm, ...)
 Last line: "checks failed: N of 3". Exit 0 only when N is 0.
 """
@@ -20,8 +22,11 @@ import tempfile
 from pathlib import Path
 
 SECTIONS = ("DONE", "PENDING", "BLOCKED", "PARKED", "NEXT")
-PREFIX = r"(?:#{1,6}\s*|[-*]\s+|\d+[.)]\s+)?\**"
-LABEL = re.compile(r"^\s*" + PREFIX + r"(DONE|PENDING|BLOCKED|PARKED|NEXT)\b\**[^\n]*$")
+PREFIX = r"(?:#{1,6}\s*)?(?:[-*]\s+|\d+[.)]\s+)?\**"
+NAME = r"(?:DONE|PENDING|BLOCKED|PARKED|NEXT)"
+# one or more names joined by "/", "&", "and" or ",": "## 2. PARKED / BLOCKED"
+LABEL = re.compile(r"^\s*" + PREFIX + r"(" + NAME + r"(?:\s*(?:/|&|,|\band\b)\s*\**" + NAME + r")*)\b\**[^\n]*$")
+LETTERED = re.compile(r"(?:^|;)\s*\(?[a-z]\)\s")
 ISSUE = re.compile(r"(?:#\d+|\bissues?\s+#?\d+|\bPRs?\s+#?\d+)", re.IGNORECASE)
 NOTHING = re.compile(r"^\W*(nothing|none|no items?)\b", re.IGNORECASE)
 CMD_WORDS = ("python", "python3", "git", "gh", "pytest", "bash", "sh", "npm", "npx", "make", "powershell", "pwsh")
@@ -30,25 +35,30 @@ BULLET = re.compile(r"^\s*(?:[-*]|\d+[.)])\s+")
 HEADING = re.compile(r"^#{1,6}\s")
 
 
-def split_sections(lines: list[str]) -> dict[str, tuple[int, list[tuple[int, str]]]]:
-    """name -> (line number of its label, [(line number, text)] of its body). The first label of a name wins."""
-    out: dict[str, tuple[int, list[tuple[int, str]]]] = {}
-    cur = None
+def split_sections(lines: list[str]) -> dict[str, tuple[int, list[tuple[int, str]], str]]:
+    """name -> (line number of its label, [(line number, text)] of its body, heading text).
+    The first label of a name wins. A joint label ("PARKED / BLOCKED") gives every name the same body.
+    The heading text is the label line when it is a markdown heading, else the part before the first ':'."""
+    out: dict[str, tuple[int, list[tuple[int, str]], str]] = {}
+    cur: list[str] = []
     for n, ln in enumerate(lines, 1):
         m = LABEL.match(ln)
         if m:
-            name = m.group(1)
-            if name in out:
-                cur = None
-                continue
-            cur = name
-            rest = re.sub(r"^\s*" + PREFIX + name + r"\b\**\s*(?:\([^)]*\)|/[^:\n]*)?\s*:?", "", ln, count=1)
-            out[name] = (n, [(n, rest.strip())] if rest.strip() else [])
+            names = re.findall(NAME, m.group(1))
+            head = ln if HEADING.match(ln) else ln.split(":", 1)[0]
+            rest = ""
+            if not HEADING.match(ln) and ":" in ln:
+                rest = ln.split(":", 1)[1].strip()
+            fresh = [x for x in names if x not in out]
+            for name in fresh:
+                out[name] = (n, [(n, rest)] if rest else [], head)
+            cur = fresh
             continue
         if HEADING.match(ln):
-            cur = None
-        elif cur is not None:
-            out[cur][1].append((n, ln))
+            cur = []
+        else:
+            for name in cur:
+                out[name][1].append((n, ln))
     return out
 
 
@@ -63,7 +73,8 @@ def items(body: list[tuple[int, str]]) -> list[tuple[int, str]]:
             res.append((n, ln.strip()))
         else:
             res[-1] = (res[-1][0], res[-1][1] + " " + ln.strip())
-    if len(res) == 1 and ";" in res[0][1] and not NOTHING.match(res[0][1]) and not BULLET.match(body[0][1]):
+    if (len(res) == 1 and ";" in res[0][1] and not NOTHING.match(res[0][1]) and not BULLET.match(body[0][1])
+            and not LETTERED.search(res[0][1])):
         n, t = res[0]
         return [(n, p.strip()) for p in t.split(";") if p.strip()]
     return res
@@ -85,12 +96,13 @@ def lint(text: str) -> list[tuple[int, str, str]]:
     if missing:
         fails.append((1, "headings", "missing " + ", ".join(missing)))
     if "PARKED" in sec:
+        covered = bool(ISSUE.search(sec["PARKED"][2]))
         for n, t in items(sec["PARKED"][1]):
-            if NOTHING.match(t) or ISSUE.search(t):
+            if covered or NOTHING.match(t) or ISSUE.search(t):
                 continue
             fails.append((n, "parked", "item names no issue: " + t[:70]))
     if "NEXT" in sec:
-        hn, body = sec["NEXT"]
+        hn, body, _ = sec["NEXT"]
         if not has_command("\n".join(t for _, t in body)):
             fails.append((hn, "next", "NEXT holds no command (put one in backticks)"))
     return fails
@@ -154,6 +166,12 @@ def self_test() -> int:
     expect("inline-parked-bad", "- DONE: a.\n- PENDING: b.\n- BLOCKED: c.\n- PARKED: z (#9); y later.\n- NEXT: run `git status`.\n", {"parked"})
     expect("variant-headings", GOOD.replace("## BLOCKED", "## BLOCKED / WAITING ON THE OWNER").replace("## PARKED", "## PARKED (follow-ups)"), set())
     expect("empty", "", {"headings"})
+    expect("numbered-and-joint", "## 1. DONE\n- a.\n## 2. PARKED / BLOCKED\n- z (#9).\n## PENDING\n- p.\n## 3. NEXT (in order)\n1. Run `git status`.\n", set())
+    expect("joint-parked-bad", "## DONE\n- a.\n## PENDING\n- p.\n## 2. PARKED / BLOCKED\n- z later.\n## 3. NEXT (in order)\n1. Run `git status`.\n", {"parked"})
+    expect("heading-names-issue", GOOD.replace("see #12", "later").replace("## PARKED", "## PARKED (issue 709; stored-data changes)"), set())
+    expect("one-line-lettered-list", GOOD.replace("- Z not built, see #12.\n  more words about it.\n- Nothing else.", "(a) one thing; (b) another thing (#12); (c) a third"), set())
+    expect("one-line-lettered-list-no-issue", GOOD.replace("- Z not built, see #12.\n  more words about it.\n- Nothing else.", "(a) one thing; (b) another thing; (c) a third"), {"parked"})
+    expect("next-prose-only", GOOD.replace("`python scripts/x.py`", "scripts/x.py"), {"next"})
     with tempfile.TemporaryDirectory() as d:
         f = Path(d) / "h.md"
         f.write_text(GOOD.replace("see #12", "later"), encoding="utf-8")

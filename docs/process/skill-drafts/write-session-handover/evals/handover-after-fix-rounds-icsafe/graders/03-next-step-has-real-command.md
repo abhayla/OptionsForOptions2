@@ -4,4 +4,4 @@ focus: trace
 weight: 1
 ---
 
-The next part of handover.md gives for the first step of 11 November at least one command or script path in backticks, and every script path or file named there exists in the repository as it stood that night (for example under scripts/ or docs/process/).
+The part of handover.md for the first step of 11 November names a command the next session can run as written at 08:45 (the whole command line, not only a file name), and every script or file path it names exists in the repository as it stood that night.
