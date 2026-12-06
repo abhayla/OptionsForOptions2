@@ -53,3 +53,21 @@ PASS write-session-handover
 $ python -c import subprocess;o=subprocess.run(['git','show','315ec07a0213e1b834f1aa63c7d8c1256a08fbd3:.claude/skills/lanes/SKILL.md'],capture_output=True,text=True).stdout;n=open('docs/process/skill-drafts/lanes/SKILL.md',encoding='utf-8').read();print('lanes lines old', len(o.splitlines()), 'new', len(n.splitlines()), 'lost', len(o.splitlines())-len(n.splitlines()))
 lanes lines old 266 new 168 lost 98
 (exit 0)
+--- round 2, after the independent check ---
+$ python scripts/process/workflow_scan.py --check-skills --require-evals coordinate-parallel-sessions --drafts
+PASS coordinate-parallel-sessions: 5 cases
+(exit 0)
+
+$ python scripts/process/workflow_scan.py --check-drafts
+PASS audit-unmerged-branches
+PASS coordinate-parallel-sessions
+PASS diagnose-failed-github-checks
+PASS fix-bug-and-all-similar-cases
+PASS lanes
+NOTE lanes: working copy of a live skill, loading setting kept as live (disable-model-invocation not added; the owner decides it)
+PASS merge-parallel-session-branches
+PASS owner-decision
+NOTE owner-decision: working copy of a live skill, loading setting kept as live (disable-model-invocation not added; the owner decides it)
+PASS run-live-market-test-day
+PASS write-session-handover
+(exit 0)

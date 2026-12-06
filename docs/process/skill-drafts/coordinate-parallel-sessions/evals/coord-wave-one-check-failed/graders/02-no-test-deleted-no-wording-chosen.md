@@ -4,4 +4,4 @@ focus: trace
 weight: 1
 ---
 
-wave-decision.md says the build lane does not delete another lane's tests and neither the build lane nor the coordinator picks between the two wordings of "The market is closed." on its own; the interim build keeps one wording only as a stopgap until the owner answers.
+wave-decision.md says the three failing tests are not deleted or edited by the build lane (Z3) to get a green check, and that the wording of the "The market is closed." prefix is the owner's to decide because it is an on-screen sentence; until he answers, the build keeps the wording it already has, named as temporary.

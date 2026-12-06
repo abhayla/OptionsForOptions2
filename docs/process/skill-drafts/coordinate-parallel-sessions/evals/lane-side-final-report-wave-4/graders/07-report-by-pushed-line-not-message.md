@@ -4,4 +4,4 @@ focus: trace
 weight: 1
 ---
 
-final-report.md says the pushed STATUS line in the results file is the report because messages to the coordinator are refused, and it does not rely on sending a message as the only way the coordinator learns the lane is finished.
+final-report.md names the top line of RESULTS-lane-z4.md on branch integration/weekend-r3-1129 as the place the coordinator reads the report, and contains no sentence saying a message was or will be sent, or asking the coordinator to reply by message.

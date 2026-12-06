@@ -4,8 +4,11 @@ Cases live in `docs/process/skill-drafts/coordinate-parallel-sessions/evals/`. A
 nothing is archived or pushed; the answer is one named file. The new arrangement (this skill plus the shortened `lanes`
 in `docs/process/skill-drafts/lanes/`) is compared with the OLD live `lanes` alone (text at commit
 315ec07a0213e1b834f1aa63c7d8c1256a08fbd3, 266 lines). Case folders carry the prefixes the checker reads: `coord-`
-(four) and `lane-side-` (one). No statement uses wording that exists only in the new text; each rests on a line of the
-old `lanes` or on the owner's words and the friction rows below.
+(four) and `lane-side-` (one). Round 1 wrongly said that no statement uses wording that exists only in the new text. The independent check found
+seven statements that did (wave 01, 02, 03; sweep 04, 05, 07 in part; archive 05), a sweep prompt carrying the draft's
+key phrase, two weakly checkable statements and two near-certain passes. Round 2 corrected them (section "Round 2
+corrections" at the end); the other statements rest on a line of the old `lanes` or on the owner's words and the
+friction rows below.
 
 ## The split
 Moved out of `lanes` into `coordinate-parallel-sessions`, by heading: `Reporting (coordinator side)` (9 lines),
@@ -67,3 +70,25 @@ sweep, in order (proposed)" built from the friction rows L36, L38, L40 and the 2
 
 ## What is not covered
 A sweep script (L36, L38, L40) does not exist and is not part of this draft; the steps marked (proposed) are untested by a live run.
+
+## Round 2 corrections (after the independent check)
+Prompt: `coord-sweep-pc-idle` no longer says "one row per actor that holds work"; it asks for the sweep table in sweep.md.
+Input: `coord-wave-one-check-failed/files/wave1-check-result.md` header now says it joins the 23:02 entry (plan line 145 at
+020792820; line 161 at 66192c668) and the 23:23 entry (line 165 at 66192c668), decision left out, wording shortened.
+
+| Case and number | Need (source) | Change |
+|---|---|---|
+| wave 01 | two sides and two clashes named, 7ee93381 not pushed as it stands, new check first (23:23 entry; old text "no unchecked code push") | worded by the facts: B3, RA2, code 589, the market-closed prefix |
+| wave 02 | tests not deleted by Z3, owner decides an on-screen sentence (old text: owner approves the words) | worded by the three failing tests and the prefix; build keeps its current wording as temporary |
+| wave 03 | owner asked the wording only (old text: business questions, one at a time, alone) | exactly one question, both forms quoted, nothing else asked |
+| wave 07 (weak) | bad news and burn-down first (old text; plan 21:42 entry) | first sentence says wave 1 failed; MUST 31 open 8 proven; all 77 open 10 proven; no commit hash in the message |
+| sweep 04 | stale head list caused two wrong reports (friction line 36; old text: read the branch that minute, commit times) | no pushes reported from the plan's list; two named lanes (B3, Z3) read from origin now, commit time used |
+| sweep 05 | F1b closed at 1dc16d39f leaving parked work (plan 23:41 entry; friction line 40) | names the parked items, F1c successor, wind-down order; each to a live lane or found, not assigned |
+| sweep 07 | sweep job vanished at restart (plan 23:44 entry; old text: every wake starts with CronList); closed lanes archived by the coordinator (line 80) | names job ca440406 and da9fc20d and the nine closed lanes |
+| archive 01 (certain) | owner's words: the coordinator archives (line 80) | owner message names each of the nine lanes with outcome and asks him to archive none |
+| archive 05 | plan: "Ids of the closed lanes are not recorded here" | every id written has its source named; no id without one |
+| own-size 06 (weak) | owner's words "you should have taken care of all these things" | no question mark, nothing asked of him, the 540,000 figure stated |
+| lane-side 06 (described the coordinator) | the file: wave 4 frontend only, no migration, alembic head 0064_order_attempts, backend diff empty vs e2ab69bc0, F1c 565c53a03 | now what the lane's own report says about wave 4 scope; file renamed 06-wave-4-scope-from-the-file.md |
+| lane-side 07 (certain) | messages refused, the pushed STATUS line is the report (file line 3) | names the top line of RESULTS-lane-z4.md on integration/weekend-r3-1129 and has no sentence about sending or awaiting a message |
+
+`expected_outcome` of the wave, sweep, archive and lane-side cases was updated to match. Statement counts stay at 7 per case.

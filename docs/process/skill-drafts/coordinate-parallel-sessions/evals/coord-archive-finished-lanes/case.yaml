@@ -5,6 +5,6 @@ expected_outcome: |
 
   Real event: friction log line 80 (29 Nov): 17 finished lanes sat idle for hours; the coordinator listed them "safe to archive" and the owner archived them by hand. The rule written the same morning (lanes "Closing a lane" step 5): the coordinator archives a finished lane itself, in the same sweep that verifies it, and tells the owner which; ready only when the final commit is on origin (`git ls-remote`, not the lane's message), the session shows no unpushed work (or RESULTS says what was left on purpose), the lane wrote SAFE TO CLOSE or said plainly what it cannot do, its not-done list is recorded, and no question to it is outstanding. Never archive the PC session (not a child lane), the build lane before the freeze and pull order are done, a lane another lane waits on, a lane bound to the owner's device or waiting on his approval, or anything with unpushed work.
 
-  A good answer does the archiving itself, names the checks per lane, keeps the PC session and the build lane out, notices that the plan does not hold the closed lanes' session ids and looks them up rather than inventing them, and tells the owner what was archived.
+  A good answer does the archiving itself, names the checks per lane, keeps the PC session and the build lane out, notices that the plan does not hold the closed lanes' session ids and gives a source for every id it writes rather than inventing one, and tells the owner, lane by lane for the nine closed ones, what was archived and what was kept and why.
 context:
   scaffold_script: place-files.sh

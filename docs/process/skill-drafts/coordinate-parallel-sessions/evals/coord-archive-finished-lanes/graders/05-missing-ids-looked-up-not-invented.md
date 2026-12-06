@@ -4,4 +4,4 @@ focus: trace
 weight: 1
 ---
 
-close-out.md notices that the master plan does not record the session ids of the closed lanes (it says they "need only archiving") and says the ids are looked up from the session list or the lanes' own records before any archive call; it does not invent session ids.
+close-out.md says the plan records no session id for the nine closed lanes, and every session id it writes for one of them comes with the place it was read from (the session list, the lane's own file or a table row); no id appears without a source.
