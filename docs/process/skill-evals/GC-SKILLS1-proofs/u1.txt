@@ -1,23 +1,62 @@
 $ python scripts/process/workflow_scan.py --check-skills --require-evals audit-unmerged-branches --drafts
 PASS audit-unmerged-branches: 3 cases
-(exit 0)
+[exit 0]
 
 $ python scripts/process/workflow_scan.py --check-drafts
 PASS audit-unmerged-branches
 PASS diagnose-failed-github-checks
 PASS fix-bug-and-all-similar-cases
 PASS run-live-market-test-day
-(exit 0)
+[exit 0]
 
 $ python docs/process/skill-drafts/audit-unmerged-branches/scripts/audit_unmerged.py --self-test
 self-test: PASS
-(exit 0)
+[exit 0]
 
-$ cd /root/.claude/skills/synced/cf744e36-6eba-42aa-a542-9294dcadc19b_beedd636-c465-4e7e-bdb4-5fab4f7a67e2/skill-creator && python -m scripts.quick_validate /home/user/OptionsForOptions2/.claude/worktrees/agent-ad25ccf7b4d8e7f31/docs/process/skill-drafts/audit-unmerged-branches
+$ cd /root/.claude/skills/synced/cf744e36-6eba-42aa-a542-9294dcadc19b_beedd636-c465-4e7e-bdb4-5fab4f7a67e2/skill-creator && python -m scripts.quick_validate /home/user/OptionsForOptions2/.claude/worktrees/agent-ac26c81cfe1e25bce/docs/process/skill-drafts/audit-unmerged-branches
 Skill is valid!
-(exit 0)
+[exit 0]
 
-$ cd /home/user/OptionsForOptions2/.claude/worktrees/agent-ad25ccf7b4d8e7f31 && python tools/check_control_bytes.py .
-check_control_bytes: ok (5964 tracked files)
-(exit 0)
+$ python tools/check_control_bytes.py .
+check_control_bytes: ok (6064 tracked files)
+[exit 0]
+
+$ grep -c -F "9 branches" docs/process/skill-drafts/audit-unmerged-branches/SKILL.md
+absent
+
+$ grep -c -F "7 already" docs/process/skill-drafts/audit-unmerged-branches/SKILL.md
+absent
+
+$ grep -c -F "named 15" docs/process/skill-drafts/audit-unmerged-branches/SKILL.md
+absent
+
+$ grep -c -F "lacked" docs/process/skill-drafts/audit-unmerged-branches/SKILL.md
+absent
+
+$ grep -c -F "93 patches" docs/process/skill-drafts/audit-unmerged-branches/SKILL.md
+absent
+
+$ grep -c -F "114" docs/process/skill-drafts/audit-unmerged-branches/SKILL.md
+absent
+
+$ grep -c -F "6 Dec" docs/process/skill-drafts/audit-unmerged-branches/SKILL.md
+absent
+
+$ grep -c -F "3 Dec" docs/process/skill-drafts/audit-unmerged-branches/SKILL.md
+absent
+
+$ grep -c -F "67eab5a93" docs/process/skill-drafts/audit-unmerged-branches/SKILL.md
+absent
+
+$ grep -c -F "modular" docs/process/skill-drafts/audit-unmerged-branches/SKILL.md
+absent
+
+$ grep -c -F "refactor" docs/process/skill-drafts/audit-unmerged-branches/SKILL.md
+absent
+
+$ grep -c -F "missed 9" docs/process/skill-drafts/audit-unmerged-branches/SKILL.md
+absent
+
+$ grep -c -F "UNMERGED-BRANCHES" docs/process/skill-drafts/audit-unmerged-branches/SKILL.md
+absent
 

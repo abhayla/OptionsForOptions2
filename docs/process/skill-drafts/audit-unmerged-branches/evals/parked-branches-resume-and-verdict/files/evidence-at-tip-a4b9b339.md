@@ -20,4 +20,4 @@ Conflict counts are CONFLICT lines from `git merge-tree --write-tree a4b9b339 <b
 | gc6/380-2 (#478) | `routes/execute.py:535` still calls `ep.strategy_blocked`; `reconcile_attribution.py` used only by `routes/positions.py:108` | #380, #605 open | 6 | archive/2026-11-07/gc6/380-2 |
 | build/W-124-a3-chain (#509) | `engine/chain_values.py` copied from it; missing `user_setting_store.py`, per-user strikes setting, chain preview (REQ-031 AC-14), stale-spot tests; its migration 0022 number is taken | — | 12 | archive/2026-11-07/build/W-124-a3-chain |
 | build/c4-row-31b (#557) | REQ-085 exists; no `outcome/warnings.py`, no `unhedged_short`; itself parked (#558, Tier A MAJOR) | #558 open | 13 | archive/2026-11-07/build/c4-row-31b |
-| docs/gclive-2026-10-30 (no PR) | `goal-contract-GC-LIVE-2026-10-30.md` absent; GC-LIVE2 contract lacks its LAND appendix | #606 open | 1 | archive/2026-11-07/docs/gclive-2026-10-30 |
+| docs/gclive-2026-10-30 (no PR) | `goal-contract-GC-LIVE-2026-10-30.md` absent; GC-LIVE2 contract lacks its LAND appendix | #606 open | 1 | archive/2026-11-07/docs/gclive-2026-10-30; **merged** (the two files) in the GC-MERGE1 docs PR |
