@@ -32,3 +32,23 @@ they are readings of the goal contract. No answer is needed for the run to finis
 - Choice made: a `DECLINED` verdict at step 6 needs the same proof, evidence file and independent check as a `DONE`
   one. A declined skill is a result, and a result needs the same proof as a pass.
 - Recommendation: keep it.
+
+## Q4. Known soft spots of the ledger checker, left as they are (noted 7 Dec 2026, 01:00 IST)
+
+Two independent checks attacked the checker (`docs/process/skill-evals/GC-SKILLS1-proofs/s02-verify-round1.md` and
+`s02-verify.md`). Five holes were closed in a second round. Two rounds is the limit (run-discipline B1), so these stay
+open and are listed here instead of being chased:
+
+- A row marked `PARKED` needs only an issue number; the checker cannot see whether the issue exists.
+- The checker reads the files on disk, so a file that is staged but not yet committed counts as tracked.
+- One evidence file could be named on many rows; the checker does not ask for a different file per row.
+- The base commit in the ledger's header is trusted as written; an older commit with a longer `lanes` file would make
+  the line saving for `coordinate-parallel-sessions` look bigger. The header was written at s01 and checked by a helper.
+- The grading files are written by helpers; the checker counts their verdicts but cannot judge them. Step 8 of every
+  skill has an independent helper read two outputs against their statements for that reason.
+- A proof line is matched against the saved output; the command is not run again by the checker.
+
+- Choice made: accept. The final turn also runs `git status` and compares the pushed commit, which covers the second
+  point; the independent check at step 8 covers the fifth.
+- Recommendation: no action for this run. If goal contracts with a ledger are used again, harden the checker once, as
+  shared tooling.
