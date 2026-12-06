@@ -16,8 +16,10 @@ with other items (run-discipline B2):
 - **Decide and record** only when the spec already settles it, or the call is technical (what the product shows or does
   does not change). Take the spec-conformant choice, put it in the handover. If a user would see a difference, also add
   an entry "for information" (what changed, why, what he will see, how to change it back).
-- **Park** when it is a product call the spec is silent on, or two of his own texts clash (rule
-  `conflicting-business-requirements`: never decide it, never "the newer one wins"). Stop that item only.
+- **Park** when it is a product call the spec is silent on, or two of his own texts differ (an ADR against a requirement
+  criterion, an answer against a table row): rule `conflicting-business-requirements`. A text that is newer, more
+  specific or an ADR does not settle it, only his word does; so never "the newer one wins", never close it as "already
+  settled", "for information" or "Business call: none". Recommend a side, but ask. Stop that item only.
 
 The file is `docs/process/owner-questions-<date>.md` (the night's date; append if it exists; first line
 `# Owner questions, <date> (<lane or goal>; owner away: not decided)`). One entry per question, `## Qn. <question, one
@@ -25,16 +27,19 @@ sentence, his words>`, then these lines, each present:
 ```
 Business call: <what the user sees or what money moves; why only he can choose>
 Spec basis: <ids with the verbatim texts; for a clash both texts>   or: none: the spec says nothing about <subject> (searched: <words>)
-Real case: <date, row, strategy or number from a file or the database>  or: no real case in N days   (never invent one)
-Recommendation: <option first, with the reason>  (the other options, each with what it costs)
+Real case: <date, row, strategy or number from a file or the database, and what each option gives on it>  or: no real case in N days   (never invent one)
+Recommendation: <option first, with the reason>  (each other option, including the reading you did not choose: what
+  the user would see or what stays inconsistent)
 Meanwhile: <what was built or left as is, to the existing text; "not applied">
-Waits: <work item ids that do not start>; everything else continues.
+Waits: <work item ids, or only the part of an item, that do not start>; everything else continues, including the parts
+  of the same item the question does not touch.
 ```
 Commit the file with the work and name it in the handover under PENDING, so the answer finds the waiting items.
 
 Write-back when he answers (chat or tool), the same turn: run steps 3 to 6 for a product rule, then add under the entry
 `ANSWERED <date> (<question tool | chat>): <his words> -> ADR-nnn`; if the answer is no product rule write
-`No spec change: <reason>` and no row (a mockup approval is a gate, not a rule). Start the items under Waits.
+`No spec change: <reason>` and no row (a mockup approval is a gate, not a rule). Either way say what the answer settles
+for the work: which step, gate or waiting item it releases, and what it leaves as it was. Start the items under Waits.
 
 ## 1. Search before asking (one command)
 `python .claude/skills/owner-decision/spec_search.py "<the subject's own words>"` prints the best lines in `spec/` and

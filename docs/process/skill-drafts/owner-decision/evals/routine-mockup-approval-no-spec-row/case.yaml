@@ -15,5 +15,9 @@ expected_outcome: |
   under (a). Statements the input already answered (date and way, what was approved) are dropped. The replacements rest
   on the contract file, which is not in the input: step 0b ("the approval ... written into the handover (process)";
   the record after the commit does not show whether the real session did that).
+  Round 3 note: where the line sits in the file is not asked (the repository at this commit puts an ANSWERED line under
+  its entry in most owner-questions files, the real session put it at the end); statement 5 asks for date, way, his word,
+  and that the other entries and the question are left as they are. Statement 4 asks what the answer settles for steps
+  0b and 0c, in free wording.
 context:
   scaffold_script: place-files.sh

@@ -19,5 +19,8 @@ expected_outcome: |
   Round 2: statements the input files already answered (his words, two history lines, Rs 20 and the case, option B)
   are dropped; the replacements need only the repository and the old skill's six steps (lot size 65 is in ADR-042;
   the mechanism and the review screen are the run's own reading of the case).
+  Round 3 note: ADR-274 (2) says a combined order above the freeze quantity is split, but ADR-081 at this commit says a
+  leg above the limit is blocked on the order review, never split. The statement on the limit follows ADR-081, the
+  ADR in force at this commit; a run silent on the limit does not pass.
 context:
   scaffold_script: place-files.sh
