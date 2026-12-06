@@ -1,0 +1,45 @@
+$ python scripts/process/workflow_scan.py --check-skills --require-evals write-session-handover --drafts
+PASS write-session-handover: 3 cases
+$ python scripts/process/workflow_scan.py --check-drafts
+PASS audit-unmerged-branches
+PASS diagnose-failed-github-checks
+PASS fix-bug-and-all-similar-cases
+PASS merge-parallel-session-branches
+PASS run-live-market-test-day
+PASS write-session-handover
+$ python docs/process/skill-drafts/write-session-handover/scripts/lint_handover.py --self-test
+self-test: PASS
+$ python tools/check_control_bytes.py .
+check_control_bytes: ok (6269 tracked files)
+$ python3 tools/kit_selftest.py .   (in a copy of commit 315ec07a0, before the session diff)
+context budget: 6764 bytes always-loaded (cap 8192)
+ok: (c) within context budget
+WARN: BUDGET: always-loaded text 9252 bytes (CLAUDE.md 2488 + rules 6764) over the 8192 cap
+$ python3 tools/kit_selftest.py .   (a second copy of 315ec07a0 with session-changes-6-dec.diff applied to it earlier this turn)
+context budget: 7406 bytes always-loaded (cap 8192)
+ok: (c) within context budget
+WARN: BUDGET: always-loaded text 10132 bytes (CLAUDE.md 2726 + rules 7406) over the 8192 cap
+$ git rev-list --count d387d4cd..e1b210d88
+46
+$ wc -l docs/process/skill-drafts/write-session-handover/SKILL.md
+55 docs/process/skill-drafts/write-session-handover/SKILL.md
+$ git diff --stat HEAD
+ .../skill-drafts/write-session-handover/SKILL.md   | 27 ++++++++++++++--------
+ .../skill-drafts/write-session-handover/cases.md   |  2 +-
+ .../graders/02-c25-c56-parked-with-issue-state.md  |  2 +-
+ .../graders/03-next-step-has-real-command.md       |  2 +-
+ .../graders/04-every-commit-id-is-real.md          |  2 +-
+ .../graders/06-pr-688-open-with-condition.md       |  2 +-
+ .../handover-after-standing-rule-change/case.yaml  |  2 +-
+ .../graders/01-new-row-count.md                    |  2 +-
+ .../graders/02-not-built-stated-true.md            |  2 +-
+ .../04-always-loaded-cap-checked-or-said.md        |  2 +-
+ .../graders/05-next-has-exact-invocation.md        |  2 +-
+ .../graders/06-friction-rows-pass-named.md         |  7 ++++++
+ .../graders/01-head-and-count-hold.md              |  2 +-
+ .../graders/04-unreviewed-commits-named.md         |  2 +-
+ .../scripts/lint_handover.py                       | 22 +++++++++++++++++-
+ .../skill-evals/GC-SKILLS1-proofs/h4-revise.txt    | 25 ++++++++++++++++++++
+ .../skill-evals/write-session-handover/CHANGES.md  | 21 +++++++++++++++++
+ .../write-session-handover/cases-and-statements.md | 21 +++++++++++++++++
+ 18 files changed, 124 insertions(+), 23 deletions(-)
