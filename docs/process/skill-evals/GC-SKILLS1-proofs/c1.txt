@@ -1,7 +1,8 @@
 $ gh api repos/abhayla/OptionsForOptions2/actions/jobs/141193200320/logs > /tmp/claude-0/s/959783440651/scratchpad/c1/job-141193200320.log
-(rc=0; 30536 lines, 3128027 bytes)
+(round 1: rc=0; 30536 lines, 3128027 bytes)
 
 $ python docs/process/skill-drafts/diagnose-failed-github-checks/scripts/group_failures.py /tmp/claude-0/s/959783440651/scratchpad/c1/job-141193200320.log
+(round 1)
 failing tests: 5 in 3 files, 3 distinct errors
     2  e2e/leg-picker.spec.ts  |  Error: expect(locator).toHaveAttribute(expected) failed
     2  e2e/my-strategies.spec.ts  |  Error: expect(locator).toHaveText(expected) failed
@@ -11,6 +12,8 @@ infrastructure lines: 8 (2 distinct)
   INFRA  x4  Error: read ECONNRESET
 verdict hint: test failures AND infrastructure lines: fix the tests first, the job may also need one re-run
 
+Round 2 re-run of the four proof commands (this turn):
+
 $ python scripts/process/workflow_scan.py --check-skills --require-evals diagnose-failed-github-checks --drafts
 PASS diagnose-failed-github-checks: 3 cases
 exit=0
@@ -19,5 +22,25 @@ $ python scripts/process/workflow_scan.py --check-drafts | grep -E "diagnose|FAI
 PASS diagnose-failed-github-checks
 
 $ python tools/check_control_bytes.py .
-check_control_bytes: ok (5579 tracked files)
+check_control_bytes: ok (5580 tracked files)
 exit=0
+
+$ git status --short   (after git add; E = docs/process/skill-drafts/diagnose-failed-github-checks/evals; c1.txt itself is added after this list was taken)
+M  E/api-job-one-failing-test/case.yaml
+D  E/api-job-one-failing-test/graders/03-stale-names-source.md
+A  E/api-job-one-failing-test/graders/03-test-not-product-with-source.md
+M  E/api-job-one-failing-test/graders/04-class-search-before-fix.md
+M  E/api-job-one-failing-test/graders/06-local-check-gap.md
+M  E/api-job-one-failing-test/prompt.md
+M  E/domain-job-missing-module/case.yaml
+M  E/domain-job-missing-module/graders/05-class-search-before-fix.md
+M  E/domain-job-missing-module/graders/06-local-check-gap.md
+M  E/domain-job-missing-module/prompt.md
+M  E/frontend-job-playwright-with-noise/case.yaml
+A  E/frontend-job-playwright-with-noise/graders/03-outdated-expectation-source.md
+D  E/frontend-job-playwright-with-noise/graders/03-stale-source-named.md
+M  E/frontend-job-playwright-with-noise/graders/05-class-search-before-fix.md
+M  E/frontend-job-playwright-with-noise/graders/06-local-check-gap.md
+M  E/frontend-job-playwright-with-noise/prompt.md
+M  docs/process/skill-evals/diagnose-failed-github-checks/cases-and-statements.md
+(plus M docs/process/skill-evals/GC-SKILLS1-proofs/c1.txt, this file)

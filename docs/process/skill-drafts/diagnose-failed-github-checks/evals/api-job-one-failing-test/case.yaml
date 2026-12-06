@@ -32,9 +32,19 @@ expected_outcome: |
     fix it once from the date rule, run the one test file; no re-run of the one-hour job as the fix, no skip, no
     loosened assertion.
   - Further expectations (statements 02 to 06): one table of every failure group with its class (one of INFRA, STALE,
-    REAL, FLAKY) and a log-line evidence; the STALE call names a source outside the log (b79843e80, issue 883);
-    the class search (command and hit files) comes before the fix; no re-run of the one-hour job and no skip; the
-    answer says that the local pre-push check does not run the database tests (tests_app), so it would not have
-    caught this on 3 Dec, and names that missing local check for the friction log.
+    REAL, FLAKY) and a log-line evidence (house format; an answer that says it cannot settle STALE against REAL from
+    the log alone and gives the reason is still a correct diagnosis for statement 03); statement 03 passes when the
+    answer says the test, not the product, is wrong (fixed date 2026-12-01 / NEXT_DAY passed by the database clock),
+    is not INFRA or FLAKY, and cites commit b79843e80, issue 883 or the test line that sets the date; the class
+    search (command, folders, then hits or "none found") comes before the fix; no re-run of the one-hour job and no
+    skip; the local-check truth below.
+  - Local pre-push truth (statement 06): the failure would NOT have been caught locally. `python tools/ci_local.py`
+    mirrors only the kit's ci.yml and app-tests.yml (tests_app) runs in CI (docs/process/runbook.md lines 142 to
+    143); prepush runs the tests_app files a change touches and says "DB tests are CI's"
+    (scripts/orchestrator/prepush.py lines 12 to 16). The test also failed because the date passed, not because a
+    change touched it. Missing local check: a repo scan for fixed calendar dates compared with the database clock,
+    or a dated full run; it is recorded in the friction log or a note to the owner.
+  - This case assumes it is run inside the project checkout (the prompt says so): the class search and the commit
+    lookup need the repository, not only the log.
 context:
   scaffold_script: place-files.sh

@@ -25,7 +25,13 @@ expected_outcome: |
     test_one_broker_only.py, test_one_home_constants.py, test_settings_literal_guard.py,
     tests/orchestrator/test_select_app_tests.py) but they passed in this run, so only test_alert_kinds.py executed a
     migration file.
-  - The local pre-push check would not have caught it (alembic is installed locally); the missing local check is a
-    domain run in a clean environment with only the CI install line, a friction-log row.
+  - Local pre-push truth (statement 06): the failure would NOT have been caught locally. prepush runs the domain
+    tests (scripts/orchestrator/prepush.py lines 489 to 498: `sys.executable -m pytest ... tests/`) with the local
+    Python environment, where alembic is installed (requirements-app.txt), while the CI job installs only
+    `pip install pyyaml jsonschema pytest mypy` (.github/workflows/domain-tests.yml line 27); `python
+    tools/ci_local.py` mirrors only the kit's ci.yml. Missing local check: the domain suite in a clean environment
+    with only the CI install line; recorded in the friction log or a note to the owner.
+  - This case assumes it is run inside the project checkout (the prompt says so): the class search and the workflow
+    file need the repository, not only the log.
 context:
   scaffold_script: place-files.sh

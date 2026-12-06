@@ -35,8 +35,15 @@ expected_outcome: |
     not the answer.
   - First action: do not re-run; search frontend/e2e and frontend/tests for the old year-bearing leg-line pattern and
     run each hit spec on both projects before the push; update the expected text from ADR-330 (19), never from running
-    the page. The retried tests need alone-runs before anyone calls them REAL. The local pre-push check does not run
-    the browser suite, so it would not have caught this; the missing local check (the e2e spec of each screen a change
-    touches) is a friction-log row.
+    the page. The retried tests need alone-runs before anyone calls them REAL.
+  - Local pre-push truth (statement 06): the failure would NOT have been caught locally. The Playwright e2e suite
+    runs only in CI: scripts/orchestrator/prepush.py line 58 "Known gaps: Playwright e2e is CI's only";
+    `python tools/ci_local.py` mirrors only the kit's ci.yml, and app-tests.yml (frontend e2e) runs in CI
+    (docs/process/runbook.md lines 142 to 143). Missing local check: the e2e spec of each screen a change touches (the
+    friction-log row of 2026-11-29 and the lanes' rule); recorded in the friction log or a note to the owner.
+  - Statement 03 accepts any wording for "out-of-date expectation" (stale, outdated), not the literal word; it
+    still needs a source outside the log (ADR-330 (19), 0931266b6 or e27d59c97).
+  - This case assumes it is run inside the project checkout (the prompt says so): the class search and the source
+    lookup need the repository, not only the log.
 context:
   scaffold_script: place-files.sh
