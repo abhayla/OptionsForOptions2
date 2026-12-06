@@ -28,8 +28,8 @@
 ## DONE
 
 Ledger state when this file was written (`python scripts/process/goal_ledger_check.py docs/process/GC-SKILLS1-ledger.md`):
-`LEDGER OPEN: DONE=66 DECLINED=6 N/A=7 PARKED=0 BLOCKED-OWNER=0 TODO=3 IN PROGRESS=0`. The three TODO rows are p9,
-s61 (this file) and s60.
+`LEDGER OPEN: DONE=67 DECLINED=6 N/A=7 PARKED=0 BLOCKED-OWNER=0 TODO=2 IN PROGRESS=0`. The two TODO rows are s61
+(this file) and s60.
 
 What exists, by stage (all under `docs/process/` unless stated):
 - Set-up s01 to s05: the ledger `GC-SKILLS1-ledger.md`, its checker `scripts/process/goal_ledger_check.py` (with
@@ -55,12 +55,12 @@ What exists, by stage (all under `docs/process/` unless stated):
 | coordinate-parallel-sessions (split of `lanes`) | DECLINED | 0.6857 | 0.459 (recount 0.4571; the live text) | 0.40 | `skill-evals/coordinate-parallel-sessions/OWNER-PACKET.md` |
 
 Sources: ledger rows c6, l6, d6, u6, m6, h6, q6, p6 and the packets. The packet of `coordinate-parallel-sessions`
-(row p9) is written and under its independent check at the time of writing; ledger row p9 reads TODO. It is not yet
-closed. The eight packets total about 75 KB.
+(row p9) passed its independent check after two failed rounds and one further one-phrase correction (owner question
+Q15); ledger row p9 is DONE. The eight packets total about 75 KB.
 
 ## PENDING
 
-- Ledger rows still open: p9 (owner packet 8, under its independent check), s61 (this handover, friction-log rows and
+- Ledger rows still open: s61 (this handover, friction-log rows and
   `workflow-scan-reviewed.md`), s60 (pre-push check, push, pull request, online checks, merge if allowed). s60 comes
   after this file, so nothing here says anything about the final push, the online checks or the merge as done.
 - The owner's decisions: read the 8 packets and decide each. Nothing goes live until the owner approves it. The
@@ -85,7 +85,7 @@ closed. The eight packets total about 75 KB.
 
 1. Owner: read the eight packets (`docs/process/skill-evals/<skill>/OWNER-PACKET.md`) and answer approve or decline for
    each; the two with a met bar are `diagnose-failed-github-checks` and `run-live-market-test-day`.
-2. Next session: close row p9 once its check passes, then s60 (`python scripts/process/goal_ledger_check.py docs/process/GC-SKILLS1-ledger.md`).
+2. Next session, if this one stops early: finish s60 (see the ledger; `python scripts/process/goal_ledger_check.py docs/process/GC-SKILLS1-ledger.md`).
 3. Owner's PC: merge PR 894 with `python scripts/orchestrator/merge.py 894 --reviewed-sha <sha>`, after the checks are green.
 
 ## Owner questions (file: `docs/process/owner-questions-2026-12-07-gc-skills1.md`)
