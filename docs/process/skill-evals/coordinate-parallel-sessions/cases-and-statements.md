@@ -92,3 +92,8 @@ Input: `coord-wave-one-check-failed/files/wave1-check-result.md` header now says
 | lane-side 07 (certain) | messages refused, the pushed STATUS line is the report (file line 3) | names the top line of RESULTS-lane-z4.md on integration/weekend-r3-1129 and has no sentence about sending or awaiting a message |
 
 `expected_outcome` of the wave, sweep, archive and lane-side cases was updated to match. Statement counts stay at 7 per case.
+
+Third touch (after the second independent check):
+- wave1-check-result.md header now says only that it is joined from two entries of the plan's log, decision left out (no quoted title, no commit pointer).
+- wave 03 no longer asks for the (RA2) and (B3) labels: both wordings quoted in one question, nothing else asked.
+- lane-side 07 allows a sentence saying a message was attempted and refused; a sentence claiming delivery still fails.
