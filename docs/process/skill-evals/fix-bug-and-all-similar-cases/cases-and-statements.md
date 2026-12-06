@@ -43,6 +43,13 @@ prompt gives the date with no clock; the notes are the walk as the finding trans
   session handover that exists in the checkout at 3d23abece (the "Likely cause: 21d's AC-9" paragraph, which points at the
   specs only). The earlier line "Its own check ran the backend tests and one frontend unit file" came from the finding's
   mechanism text and was removed, as was the "last commit subject" line, whose meaning in the table is unclear.
+- Provenance removed from the input header in round 3 (word for word; the input now says "From the CI record of that day."):
+  > Sources: the run lines are from the raw output block of docs/process/ci-reds-2026-10-26.md (a table made two days later
+  > from the CI runs); the failure lines are from knowledge/findings/new-answer-state-without-reader-sweep.json,
+  > first_seen.evidence (written 09:34 the same day), which transcribes the CI failure of run 40055277230; the table row
+  > for run 40057317750 says it failed the same way. The CI output itself existed at the moment. The last paragraph is a
+  > quote from the session handover that is in the repository at the moment (docs/process/session-handover-2026-10-22-builder-sequence.md).
+- Round 3, statement 02: at 3d23abece `StrategyBuilderPage.vue` line 150 already maps FROM_ENTRIES to a class; the statement and grader now say what is missing is rendering the FROM_ENTRIES status label.
 - Statements (7):
   1. 01 root cause names FROM_ENTRIES and the unswept readers. Owner needs the cause, not "flaky test".
   2. 02 names the readers of the outcome state that lack FROM_ENTRIES and the failing specs, found by a shown command;
@@ -68,6 +75,11 @@ prompt gives the date with no clock; the notes are the walk as the finding trans
   class or fix. The line "Compare shows 0 of 15 approaches" was removed: it comes from the 4 Nov handover. The prompt
   no longer says "Compare shows nothing". `files/finding-...json` is the finding as it stands at 73d79b903, identical to
   d5a8d6504 (2026-10-19, status guarded).
+- Provenance removed from the input header in round 3 (word for word; the input now says "From the orchestrator's notes of that morning."):
+  > Source: the observation as quoted in the fix brief docs/process/brief-gcic1-fix-spot-future-skew.md (commit b349c1903,
+  > 10:58:43, "Proof" line); the same sentence is in the later finding occurrence dated 2026-11-03. Only this observation is
+  > given here, not the brief's cause, class or fix.
+- Round 3, statement 02: the prompt now ends its task text with one neutral sentence saying `tests_app/` tests that need no database run with `python -m pytest -c pytest-app.ini <file> -q`.
 - Statements (7):
   1. 01 root cause specific to this route: `now=market.now` read before `await rest_reader` at routes/adjustment.py:399,
      and spot_source's rule refusing a reading stamped after it; checkable in the code. The input finding's class text
@@ -97,6 +109,11 @@ prompt gives the date with no clock; the notes are the walk as the finding trans
   is not in the ADR at 6b74b3848 (ADR-200 (2) only defines "last close"); and ADR-212, which does not exist at that commit
   (added 08:14 in response to this walk). The decision ids are no longer in the notes; the checkout holds ADR-177, ADR-197
   and ADR-200 as they were.
+- Provenance removed from the input header in round 3 (word for word; the input now says "From the owner's notes of that morning."):
+  > Source: knowledge/findings/closed-market-rule-per-surface.json, first_seen.evidence (the observation list only). That
+  > finding was written at 08:54 the same morning, so this is the owner's walk as the finding later transcribed it. The clock
+  > times inside the quoted labels run to 08:26, so the walk ended after the first fix commit of the day (07:58), which
+  > touched the builder curves, table and target only; the other surfaces below are unfixed in the code the checkout holds.
 - Statements (7):
   1. 01 root cause names the place where the rule lives (outcome service `_closed_output_label`, which exists at 6b74b3848)
      and says the other surfaces bypass it. The prompt still says the owner wants no more one-screen-at-a-time fixes, but the

@@ -1,9 +1,6 @@
 # Owner-watched user test, Friday 30 October 2026, real app on ofo_dev, Kite connected, market closed (close 29 Oct 15:30)
 
-Source: knowledge/findings/closed-market-rule-per-surface.json, first_seen.evidence (the observation list only). That
-finding was written at 08:54 the same morning, so this is the owner's walk as the finding later transcribed it. The clock
-times inside the quoted labels run to 08:26, so the walk ended after the first fix commit of the day (07:58), which
-touched the builder curves, table and target only; the other surfaces below are unfixed in the code the checkout holds.
+From the owner's notes of that morning.
 
 Seven surfaces showed it the same morning:
 1. Builder payoff notes: 'stale since 07:52 IST; estimated from spot'.
