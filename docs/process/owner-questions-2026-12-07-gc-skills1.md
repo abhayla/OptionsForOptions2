@@ -119,3 +119,27 @@ friction-log row did not say). The phrase was corrected as a mechanical edit and
   with-skill and the no-skill run, because the question you care about is whether the new skill adds anything on top
   of the project as it stands today. This makes the no-skill run strong, which is the point.
 - Recommendation: keep it. It may well mean this skill, or part of it, shows little gain: that would be a true result.
+
+## Q9. The method's validator rejects the "manual start only" line the contract requires (noted 7 Dec 2026, 02:35 IST)
+
+- Contract text: row `<S>1`: "For l and m the draft must carry `disable-model-invocation: true`"; row `<S>8`: "run
+  skill-creator's `python -m scripts.quick_validate <skill folder>` and quote its line".
+- The clash: on `run-live-market-test-day` the validator prints `Unexpected key(s) in SKILL.md frontmatter:
+  disable-model-invocation. Allowed properties are: allowed-tools, compatibility, description, license, metadata, name`
+  and exits 1. A scratch copy with only that one line removed prints `Skill is valid!`. So the only objection is the
+  line the contract itself requires. The same will happen for `merge-parallel-session-branches`.
+- Real check that the line works: from a scratch folder holding only the draft, naming the skill loads it (the reply
+  equals its step 1; saved in `GC-SKILLS1-proofs/l8.txt`).
+- Choice made: keep the line (your decision that these two skills start only when named), quote the validator's
+  rejection as it is, and show the second run without the line. Step 8 is recorded with this stated, not hidden.
+- Recommendation: keep it. The validator's list of allowed lines is older than the manual-only setting.
+
+## Q10. One short model call ran on Opus by mistake (noted 7 Dec 2026, 02:35 IST)
+
+- Contract rule: Opus is not used in this goal.
+- What happened: the first "loads when named" test for `run-live-market-test-day` was started by the main session
+  with `claude -p` and no model named. The command line tool's default here is Opus, so that one call ran on
+  `claude-opus-5-5` (35 words of output, about 0.13 US dollars at list price). It was repeated at once with
+  `--model claude-sonnet-5-5`; only the Sonnet call is used as proof.
+- Fix applied: every `claude -p` call from now on names its model; this is added to the friction log at stage E.
+- Nothing for you to decide; this is a disclosure.
