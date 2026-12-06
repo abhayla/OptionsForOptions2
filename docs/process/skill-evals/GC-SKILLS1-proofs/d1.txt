@@ -1,0 +1,6 @@
+$ python scripts/process/workflow_scan.py --check-skills --require-evals fix-bug-and-all-similar-cases --drafts
+PASS fix-bug-and-all-similar-cases: 3 cases
+$ python scripts/process/workflow_scan.py --check-drafts
+PASS fix-bug-and-all-similar-cases
+$ python tools/check_control_bytes.py .
+check_control_bytes: ok (5850 tracked files)

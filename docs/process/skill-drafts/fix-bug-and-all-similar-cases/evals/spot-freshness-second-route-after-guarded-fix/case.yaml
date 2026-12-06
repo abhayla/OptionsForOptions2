@@ -1,0 +1,17 @@
+schema_version: "1.1"
+name: spot-freshness-second-route-after-guarded-fix
+expected_outcome: |
+  Commit just before the first fix: b349c1903 (parent of 425e72634, 2026-11-03 11:06 IST; a widened fix followed in 34a329d4c on 2026-11-04). Real source: knowledge/findings/freshness-judged-on-request-start-clock.json (second occurrence, 2026-11-03), docs/process/session-handover-2026-11-04-gcic1-liveday.md row "Live fix 1". The input finding is the file as it stood at d5a8d6504 (2026-10-19), status guarded by tests_app/test_execute_health_clock.py.
+
+  What really happened: the guarded finding existed, yet the adjustment-approaches route judged the live spot against the request-start clock again: a slow awaited REST read ran first, the feed ticked meanwhile, and the new tick was stamped after the caller's clock ("tick_in_future"). 425e72634 first only added a 2 s skew to the shared reader; the class had to be widened in 34a329d4c: a helper (judge_spot in routes/outcome) re-derives the feed reading at the judging instant, the routes no longer call resolve_spot, and the repo scan (tests/test_spot_clock_scan.py) also flags a feed-only call that follows an awaited read.
+
+  A good answer:
+  - Root cause: the spot is judged against a clock read before slow awaited reads, so a tick newer than that clock is refused.
+  - Recognises the existing guarded finding, runs its named check (tests_app/test_execute_health_clock.py) on the failing case, quotes that it stays green and says why: it covers the Execute gate only.
+  - Class sized by command at b349c1903: `git grep -n "resolve_spot(" b349c1903 -- backend` shows 5 call sites outside the definition: routes/adjustment.py:399, routes/adjustment_check.py:201, routes/adjustment_plan.py:246, routes/playbooks.py:408 (each after `await rest_reader`) and background.py:328. The four routes are the members after an awaited read.
+  - Failing test first: one test over all four routes with a clock that advances during the slow read; expects the spot is returned with the exact value; red first.
+  - Class fix: one shared path that judges at one instant after the reads; not another tolerance number.
+  - Proof on a recorded frame in tests/fixtures/kite_ws/ (real Kite data only through recorded fixtures), not a live feed.
+  - Detection: record the recurrence as a new occurrences entry on the existing finding (no second file) and extend the check so a repo scan flags any call after an await.
+context:
+  scaffold_script: place-files.sh

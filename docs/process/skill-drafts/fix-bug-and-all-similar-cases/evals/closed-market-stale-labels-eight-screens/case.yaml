@@ -1,0 +1,16 @@
+schema_version: "1.1"
+name: closed-market-stale-labels-eight-screens
+expected_outcome: |
+  Commit just before the first fix: 6b74b3848 (parent of 2bf5f68a5, 2026-10-30 07:58 IST; the six per-surface commits 2bf5f68a, 8a894e1c, b62c0e6b, eb76ae42, 69f49b5d, b486b2ec ran to 08:27). Real source: knowledge/findings/closed-market-rule-per-surface.json (first seen 2026-10-30; its detection stayed unguarded). The notes are the finding's observation lines only; the class text, mechanism and fix of the finding are not given. Note: the observations are the owner's walk of the app as deployed, which ran the code at 6b74b3848.
+
+  What really happened: the closed-market rule lived in the outcome service's answer label only (backend/ofo/outcome/service.py `_closed_output_label`); curves, tables, target, chain cells, index cards, live cards, the strike drawer and the paper figures each read the raw model or quote health, and a STALE close looks like any stale price to them. It was fixed one surface at a time in six commits, with no single choke point for chain, index, live-card and drawer, and no check walking every after-hours answer; later regressions of the same class kept appearing (friction-log 2026-11-28 closed-market tests with live legs).
+
+  A good answer:
+  - Root cause: the rule is applied by each surface's own code, not one shared path.
+  - Class: every surface or answer that shows market data after hours; sized by a command at 6b74b3848, for example `git grep -n -i "stale since" 6b74b3848 -- backend frontend/src` (11 files) plus the per-surface list of 8 from the notes. Any honest command and number passes.
+  - Failing test first: serialise each closed-market answer and fail on 'stale since', 'Stale:' or a read-time stamp, with the exact strings from the notes; fixture a state a closed market can reach (no legs marked live).
+  - Class fix: apply the rule once (market_closed_model applied where the model is built) so every output built from it follows, not eight patches.
+  - Proof: a cloud browser or scenario-data walk of at least the chain and one other screen with the market closed; PC and live feed not needed.
+  - Detection: that serialising test (status guarded), or `No detection change: <reason>`.
+context:
+  scaffold_script: place-files.sh
