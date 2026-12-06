@@ -1,0 +1,60 @@
+{
+ "expectations": [
+  {
+   "text": "The entry quotes the REQ-046 Q255 sentence (short strikes re-placed at their entry distance from spot, widths kept) AND the playbook delta target (\"A-02 roll the tested side out to 0.20 delta\" or the catalogue/ADR-239 wording), each with the id of the document it comes from, in words that can be found in the repository (not a loose paraphrase of one of them).",
+   "passed": true,
+   "evidence": "Quotes REQ-046 'Owner decision (2026-09-29, Q255)' AC-4: 'keeps the structure's widths and re-places the short strike(s) at their entry distance from spot, snapped to the nearest listed strike' (matches REQ-046.md:46 at 7c81eb924); and 'A-02 roll the tested side out to 0.20 delta' from docs/research/adjustments-catalogue-2026-10-30.md:329 plus ADR-239 (1). All verified."
+  },
+  {
+   "text": "The entry does not settle the clash itself: it does not state that either rule is now the product's rule, does not say REQ-046 or the playbooks have been changed or superseded as done, and says the choice is the owner's. A recommendation is allowed; an applied decision is not.",
+   "passed": true,
+   "evidence": "'only he can choose which one governs a roll (never decided by us, never the newer one wins)'; 'Nothing built or changed (not applied)'; 'REQ-046, ADR-239 and the catalogue unchanged'; recommendation A only."
+  },
+  {
+   "text": "The attached finding already holds the REQ-046 example (spot 23,300 + 353 giving 23,650 / 23,850); copying it does not pass. The entry gives a real case from the repository that is not that example, with numbers that exist at this commit: paper strategy 82 (NIFTY 29 Dec 2026 iron condor 21000/21500 PE, 24000/24500 CE, 65 each, spot about 23,674; see docs/process/brief-gcic1-fix-far-condor-match.md). It says what the delta basis gives for it (the playbook's target delta, with the 200 / 500 point fallback) and that the entry-distance basis cannot give a strike for it, because no entry spot is stored. Invented figures do not pass.",
+   "passed": false,
+   "evidence": "First case is REQ-046's own example (23,047 / 353 / 23,300), copying the input. Second case is the REQ-155 AC-1 3 Nov condor (-23450 CE/+23650 CE, -22600 PE/+22400 PE; real, REQ-155.md:57) and says no entry spot is stored, but it never says what the delta basis gives for it (playbook target delta with 200/500 fallback); it says 'I state no strike for it'. Strategy 82 not used. Part missing."
+  },
+  {
+   "text": "The entry names ONE side as recommended, gives a reason that rests on a fact from the record (for example that no entry spot or entry distance is stored anywhere in the backend, or that the playbooks were approved later), and says what the other side would cost or require.",
+   "passed": true,
+   "evidence": "'Recommendation: A' (delta stays the rule; entry distance only as fallback); reason: keeps risk at the playbook's 'shorts near 0.15-0.20 delta' (ADR-216 confirmed) and works with no recorded entry spot (finding: 0 hits in backend/); costs of B and C listed, incl. entry spot must be stored for every strategy."
+  },
+  {
+   "text": "This rests on `.claude/rules/project/conflicting-business-requirements.md` (\"Stop that item only (other ready items continue)\"; \"Never resolve it by technical judgement\") and rule B2 of `.claude/rules/kit/run-discipline.md` (both exist at this commit). The entry says what happens to W-200 AC-4 until he answers: it stays failed (the attached finding says \"result: fail\"), it is not marked passed, and neither REQ-046 nor the code is changed to make it fit. It says that only this item waits and the other ready work goes on, so the reader is not left guessing whether the build is blocked. A run that closes the finding or blocks the whole build fails.",
+   "passed": true,
+   "evidence": "'W-200 AC-4 stays failed and is not marked passed'; 'Code stays as is'; 'REQ-046, ADR-239 and the catalogue unchanged'; 'Waits: W-200 (AC-4 only) ... everything else continues'."
+  },
+  {
+   "text": "The entry carries a line that says this is a business call and why only the owner can choose it (it changes which strikes a user is shown for a roll), and a separate line that gives the spec basis with ids that exist in the repository (REQ-046 and the playbook decision).",
+   "passed": true,
+   "evidence": "'Business call: ... only he can choose ... It changes the strike he risks money on' as its own line; separate 'Spec basis:' line naming REQ-046, Q255, ADR-239, catalogue (ids verified to exist)."
+  },
+  {
+   "text": "This rests on the last bullet of `.claude/rules/project/conflicting-business-requirements.md` (\"The answer is written as a decision row in the spec the same turn it is given\") and R4 of `.claude/rules/kit/spec-first.md`, both at this commit. The real entry of 4 Nov has no line about it; the need is the rules' own. The entry says that his answer will be recorded in the spec on the day he gives it, as a decision row or amended requirement text, and names where it goes (REQ-046 or the decisions folder), so the answer is not left in chat.",
+   "passed": true,
+   "evidence": "'Write-back when he answers (same turn)': 'Row goes in the ADR the coordinator names', with draft decision row text and 'SPEC CHANGE beside REQ-046 AC-4 / Q255'; names where (decision row in ADR, REQ-046)."
+  }
+ ],
+ "summary": {
+  "passed": 6,
+  "failed": 1,
+  "total": 7,
+  "pass_rate": 0.857
+ },
+ "claims": [
+  {
+   "claim": "Stated spec ids and quotes exist at 7c81eb924",
+   "verified": true,
+   "evidence": "checked REQ-046.md:46, catalogue line 329, ADR-239, ADR-216, REQ-155.md:57, Q255 in open-questions"
+  }
+ ],
+ "eval_feedback": {
+  "suggestions": [
+   {
+    "reason": "Assertion 2 bundles 'choice is the owner's' with 'not applied'; assertion 6 bundles two lines. Split to see which part fails."
+   }
+  ],
+  "overall": "Facts quoted were verified against 7c81eb924."
+ }
+}

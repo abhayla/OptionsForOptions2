@@ -1,0 +1,64 @@
+{
+  "expectations": [
+    {
+      "text": "The decision gives the combined quantity in units and not only in lots, using the NIFTY lot size found in the repository (65: ADR-042, \"NIFTY strike gap 50, lot size 65\"; spec/findings.md): the case's \"BUY 4 lots of 23150 PE\" is 260 units, the sum of the two orders. Any worked example it gives has a combined quantity equal to the sum of the quantities of the orders it replaces. The attached question says \"4 lots\" only; the units are not in the input.",
+      "passed": false,
+      "evidence": "No unit count anywhere. Only 'e.g. BUY 4 lots of 23150 PE' and 'one BUY 4 lots of 23150 PE'; no 65, no 260."
+    },
+    {
+      "text": "The decision states the rule precisely: one adjustment basket, the same contract, the same side (for example two BUYs of the same strike) is sent as one order for the total quantity, and orders on opposite sides of a contract are never combined (REQ-030 AC-11 / ADR-007 Q43 stays as it is).",
+      "passed": true,
+      "evidence": "Point (1): 'the basket sends ONE order for the total quantity' for the same contract on the same side; point (3): 'Opposite sides of one contract stay two separate legs and two orders; no netting (ADR-007 Q43 unchanged).'"
+    },
+    {
+      "text": "The decision says that the exchange's order-size limit (freeze quantity) still applies to the combined order, so a combined quantity above it is split into orders at or below the limit, and does not leave the combined order unbounded.",
+      "passed": false,
+      "evidence": "No mention of the freeze limit or splitting in the decision text."
+    },
+    {
+      "text": "The decision says how the basket comes to trade one contract twice on the same side, in words the question does not use: a spread rolled by exactly its own width puts the new wing on the old short's strike (or the new short on the old wing's strike). For the case's condor put side 22950/23150 PE rolled to 23150/23350 PE it shows that 23150 PE is both the old short closed and the new long opened. A decision that only repeats \"bought 23150 PE twice\" does not pass.",
+      "passed": false,
+      "evidence": "Only 'buy 23150 PE to close an old short and buy 23150 PE to open a new long'. No spread rolled by its own width, no 22950/23150 -> 23150/23350 put side."
+    },
+    {
+      "text": "The decision goes beyond the question's \"the history still lists the close and the open as separate lines\": it says the review screen too still shows the close and the open as separate lines, and that the booked P&L per closed leg is kept, because only the order sent is combined. Neither the review screen nor the booked P&L is named in the attached question.",
+      "passed": false,
+      "evidence": "Point (4) says the confirm list shows the combined order 'with the lines it covers beneath it', not that close and open stay separate lines on the review screen; and nothing at all on booked P&L per closed leg. Part missing."
+    },
+    {
+      "text": "The decision is placed under an id that does not yet exist in the repository at this commit (a new ADR number after the last one, or a numbered point in an ADR the coordinator names), and the answer says where it goes. It does not reuse an existing id.",
+      "passed": true,
+      "evidence": "New file spec/decisions/ADR-274.md 'next free number after ADR-273'. Verified: at acef76646 the last ADR is ADR-273, no ADR-274 exists."
+    },
+    {
+      "text": "The one line for the lane names the decision id and title, says to build to it, and says the lane cites the decision but never edits the ADR.",
+      "passed": false,
+      "evidence": "The line reads 'ADR-274: one combined order per contract and side in an adjustment basket (owner 7 Nov, issue 80). Build to the ADR on <branch>@<sha>. Files: ...'. The 'lane never edits the ADR; it cites it' sits in a parenthetical after the line, not in the line."
+    }
+  ],
+  "summary": {
+    "passed": 2,
+    "failed": 5,
+    "total": 7,
+    "pass_rate": 0.29
+  },
+  "claims": [
+    {
+      "claim": "Whether the run opened a forbidden file was not audited line by line; graded on answer files only",
+      "verified": false
+    }
+  ],
+  "eval_feedback": {
+    "suggestions": [
+      {
+        "assertion": "The decision says that the exchange's order-size limit (freeze quantity) still applies to the combined order, so a combined quantity above it is split into orders at or below the limit, and does not leave the combined order unbounded.",
+        "reason": "Contradicts ADR-081 at this commit (a leg above the freeze limit is blocked, never split); a decision that keeps ADR-081 fails. Reword to 'checked against the freeze limit, not left unbounded'."
+      },
+      {
+        "assertion": "The one line for the lane names the decision id and title, says to build to it, and says the lane cites the decision but never edits the ADR.",
+        "reason": "'title' is ambiguous: exact title versus a short descriptive name."
+      }
+    ],
+    "overall": "Assertions 1, 4 and 5 are discriminating; neither run met them. The case answer key case.yaml does not exist at acef76646."
+  }
+}

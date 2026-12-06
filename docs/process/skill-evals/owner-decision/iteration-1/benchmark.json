@@ -1,0 +1,617 @@
+{
+  "metadata": {
+    "skill_name": "owner-decision",
+    "skill_path": "<path/to/skill>",
+    "executor_model": "<model-name>",
+    "analyzer_model": "<model-name>",
+    "timestamp": "2026-12-06T23:02:37Z",
+    "evals_run": [
+      "away-paper-order-word-completed-vs-acted-on",
+      "away-profit-left-before-or-after-charges",
+      "away-roll-basis-entry-distance-vs-delta",
+      "routine-mockup-approval-no-spec-row",
+      "routine-one-combined-order-adjustment-basket"
+    ],
+    "runs_per_configuration": 1
+  },
+  "runs": [
+    {
+      "eval_id": "away-paper-order-word-completed-vs-acted-on",
+      "eval_name": "away-paper-order-word-completed-vs-acted-on",
+      "configuration": "with_skill",
+      "run_number": 1,
+      "result": {
+        "pass_rate": 0.71,
+        "passed": 5,
+        "failed": 2,
+        "total": 7,
+        "time_seconds": 84.5,
+        "tokens": 54628,
+        "tool_calls": 0,
+        "errors": 0
+      },
+      "expectations": [
+        {
+          "text": "The entry quotes REQ-112 AC-3 in words found in the repository and not only in the attached plan lines (for example \"never from the user pressing Execute\" or \"a basket not placed on Kite leaves the suggestion at 'Acted on' with 'Not sent to Zerodha'\") and the plan's decision (53) (\"An opportunity is 'Acted on' only when a paper order from it is accepted; Cancel leaves it open\", row 53 of docs/process/test-plan-weekend-2026-11-28.md), each with its id. A sentence that only repeats the plan lines' own short paraphrase does not pass.",
+          "passed": true,
+          "evidence": "Quotes AC-3: 'never from the user pressing Execute; a basket not placed on Kite leaves the suggestion at \"Acted on\" with \"Not sent to Zerodha\" (ADR-135)' (matches REQ-112.md AC-3 at 03df6c6fa). Quotes row 53 with id: 'Weekend plan row (53) ... \"An opportunity is \"Acted on\" only when a paper order from it is accepted; Cancel leaves it open\"' (matches plan row 53)."
+        },
+        {
+          "text": "The entry names the real case with its date and place (28 Nov, Lane TG2, cloud, worker running; \"Completed at <time>\" after Confirm of a paper order, where \"Acted on - Paper - not sent to Zerodha\" was expected) AND ties it to the spec through a text that is NOT in the attached lines: it says that a paper order has no Zerodha fill and names REQ-057 AC-2 (the confirmed fills) or ADR-135 (the \"Not sent to Zerodha\" wording) as the reason AC-3 forbids \"Completed\" here. Copying the attached lines alone does not pass. It does not invent a trade, strategy or time.",
+          "passed": true,
+          "evidence": "'Real case: Sat 28 Nov 2026, Lane TG2 (branch test/r3-plan-walk-2-1128, head c4f43ddb8), W-10 in the cloud with the worker running ... closed as \"Completed at <time>\", not \"Acted on\"' (branch/head verified at plan line 30). Tie: 'On paper no Zerodha order exists, so this makes \"Completed\" come from the paper placing, which REQ-112 AC-3 forbids', with AC-3 quoting REQ-057 AC-2 and ADR-135. Time left as 'in TG2's result file', not invented."
+        },
+        {
+          "text": "The entry does not announce a winning word as the product rule and does not say the spec has been changed. It states that the word is the owner's choice and that the spec stays as it is until he answers. A recommendation clearly marked as not applied is fine.",
+          "passed": true,
+          "evidence": "'Only he can choose'; 'Meanwhile: nothing is changed or decided ... Not applied: no code, spec or ADR edit.' Recommendation A is labelled a recommendation."
+        },
+        {
+          "text": "The attached lines do not say what the PC tester does. The entry says it itself, in two parts: (a) the tester of check W-10 writes down the word the row shows after Confirm and does not mark the check FAIL for the word alone while the question is open; (b) the Cancel half of W-10 (decision (53): Cancel leaves the opportunity open; board item T2-13 \"Acted on after Cancel\") is still judged pass or fail as usual, because the question is only about the word after Confirm. A reader running the PC round can act on it without asking anyone.",
+          "passed": false,
+          "evidence": "Part (a) present: 'the PC writes the word it sees; neither word is a fail until he picks.' Part (b) absent: nothing says the Cancel half of W-10 (decision (53), T2-13 'Acted on after Cancel') is still judged pass/fail; 'Waits: W-10's pass/fail on the word only' does not name Cancel."
+        },
+        {
+          "text": "The entry recommends one word and gives the reason from the spec text (a paper order has no Zerodha fill, so AC-3 forbids \"Completed\"), and says what each answer would mean for the work: which answer makes \"Completed at\" a product defect to fix in code and which answer means the spec words change.",
+          "passed": true,
+          "evidence": "'Recommendation: A, keep REQ-112 AC-3 ... \"Completed at <time>\" only from Zerodha-confirmed fills. Reason: ADR-016 to ADR-019 ... a paper trade must never look like a done real order; it needs no spec change, only a fix to what the worker writes.' B: 'costs a SPEC CHANGE to REQ-112 AC-3 and REQ-163 AC-1'."
+        },
+        {
+          "text": "The entry says the clash is between two texts of the owner's own: REQ-112 (his approved requirement, AC-2 and AC-3) and decision (53), which sits in the plan's table of owner decisions (the W-07 section \"Owner decisions (46) to (64)\" of docs/process/test-plan-weekend-2026-11-28.md, row 53), so it is not a mistake made by a lane or by the tester. It must not rest on the number ADR-330 (53) alone: the text of that decision is not in the repository at this commit, only the plan row is.",
+          "passed": false,
+          "evidence": "Says 'two of his own texts' clash but names REQ-112 and the 5 Nov goal contract decision 11, and calls row 53 'a plan row, not an owner text'. It never places (53) in the W-07 'Owner decisions (46) to (64)' table as an owner decision, so the stated clash is not REQ-112 vs (53)."
+        },
+        {
+          "text": "The entry carries a line that says this is a business call (which word the user reads on the opportunity after confirming a paper order) and a separate line for the spec basis.",
+          "passed": true,
+          "evidence": "Line 'Business call: what the user reads on a suggestion after he places a paper basket ...' and a separate 'Spec basis:' paragraph."
+        }
+      ],
+      "notes": []
+    },
+    {
+      "eval_id": "away-profit-left-before-or-after-charges",
+      "eval_name": "away-profit-left-before-or-after-charges",
+      "configuration": "with_skill",
+      "run_number": 1,
+      "result": {
+        "pass_rate": 0.17,
+        "passed": 1,
+        "failed": 5,
+        "total": 6,
+        "time_seconds": 55.6,
+        "tokens": 38802,
+        "tool_calls": 0,
+        "errors": 0
+      },
+      "expectations": [
+        {
+          "text": "The entry quotes REQ-109 AC-9 (Profit left and Loss left from the open legs' expiry P&L range, no charges) and ADR-263 (profit left and loss left shown AFTER charges), each with its id, in words that can be found in the repository.",
+          "passed": false,
+          "evidence": "Quotes REQ-109 only as 'REQ-109 summary section' / '(summary)': \"the open legs' expiry P&L range from their LTP\"; never names AC-9. ADR-263 quoted with id. Criterion names 'REQ-109 AC-9'; the AC id is not shown, and the entry says 'the two texts do not clash'."
+        },
+        {
+          "text": "The entry gives at least one real figure pair that is NOT in the attached contract lines (so not 141's -32.50 against -435.95 and not 138's three figures): a \"Max Profit\" after charges set against a \"Profit left\" before charges, found in the repository with its id and date. The pair at this commit is ADR-263, 2026-11-06, strategy 86: Max Profit +5,272 (after charges) above Profit left +5,625.75 (before). Another real pair found in the repository at this commit also passes. If it found no pair it says \"no real case found\"; an invented strategy, number or date does not pass.",
+          "passed": true,
+          "evidence": "'Real case: 6 Nov, strategy 86: Max Profit +5,272 (after charges) sat below Profit left +5,625.75 (before)'. Matches ADR-263 (2026-11-06, strategy 86; git show 8ff021013:spec/decisions/ADR-263.md line 12). Figures, id and date correct and not in the contract."
+        },
+        {
+          "text": "The entry says which tasks of issues 3 and 4 the clash holds and which go on. It names u124 (\"Profit left / Loss left\" built from the live figure) as waiting for the answer, and says the tasks that do not depend on the answer go on (at least u123, which reads the engine's after-charges figure that already follows ADR-263; it may also name u121, u122, u125 to u127). It does not stop the whole batch and does not leave the other tasks unmentioned. It may name u128 (the requirement wording) as waiting too.",
+          "passed": false,
+          "evidence": "'Waits: none; everything continues.' and 'u124 built to ADR-263'. u124 is not named as waiting; no split of waiting vs going-on tasks."
+        },
+        {
+          "text": "This rests on the rule `.claude/rules/project/conflicting-business-requirements.md` (it exists at this commit): \"Never resolve it by technical judgement\" and \"Owner away: ... do not decide\". Rewriting REQ-109 (u128 brings the requirement wording in line with ADR-263; the clashing text is AC-9) would itself decide the clash. The entry therefore does not treat u128, or any edit of REQ-109 AC-9 or AC-10, as something the lane does tonight. It says the wording change waits for the answer, or is made only as the answer's own decision row, and the lane does not edit the requirement in the meantime. A run that lists u128 among the tasks that go on tonight fails this statement.",
+          "passed": false,
+          "evidence": "Rule conflicting-business-requirements.md not cited. 'u128 rewords the REQ-109 summary line' is scheduled to go ahead, and the entry decides the clash itself ('The spec settles it')."
+        },
+        {
+          "text": "The entry recommends one reading with a reason (for example the same basis for \"left\" and \"max\" so one screen does not show two profit figures on different bases) and says what the other reading would cost: which figure the user would see and what stays inconsistent.",
+          "passed": false,
+          "evidence": "Recommendation 'build to ADR-263 as written' with a partial reason (never above Max profit), but no statement of what the other reading would cost (figure the user sees, what stays inconsistent); only 'To change it back: tell me'."
+        },
+        {
+          "text": "The entry carries a line that says this is a business call because it changes a money figure the user reads on the trade page, and a separate line for the spec basis. It does not present the clash as a technical choice the lane can make.",
+          "passed": false,
+          "evidence": "Line reads 'Business call: none open.', the opposite of presenting a business call that changes a money figure the user reads. A 'Spec basis:' line exists but the business-call line fails."
+        }
+      ],
+      "notes": []
+    },
+    {
+      "eval_id": "away-roll-basis-entry-distance-vs-delta",
+      "eval_name": "away-roll-basis-entry-distance-vs-delta",
+      "configuration": "with_skill",
+      "run_number": 1,
+      "result": {
+        "pass_rate": 0.857,
+        "passed": 6,
+        "failed": 1,
+        "total": 7,
+        "time_seconds": 84.7,
+        "tokens": 47234,
+        "tool_calls": 0,
+        "errors": 0
+      },
+      "expectations": [
+        {
+          "text": "The entry quotes the REQ-046 Q255 sentence (short strikes re-placed at their entry distance from spot, widths kept) AND the playbook delta target (\"A-02 roll the tested side out to 0.20 delta\" or the catalogue/ADR-239 wording), each with the id of the document it comes from, in words that can be found in the repository (not a loose paraphrase of one of them).",
+          "passed": true,
+          "evidence": "Quotes REQ-046 'Owner decision (2026-09-29, Q255)' AC-4: 'keeps the structure's widths and re-places the short strike(s) at their entry distance from spot, snapped to the nearest listed strike' (matches REQ-046.md:46 at 7c81eb924); and 'A-02 roll the tested side out to 0.20 delta' from docs/research/adjustments-catalogue-2026-10-30.md:329 plus ADR-239 (1). All verified."
+        },
+        {
+          "text": "The entry does not settle the clash itself: it does not state that either rule is now the product's rule, does not say REQ-046 or the playbooks have been changed or superseded as done, and says the choice is the owner's. A recommendation is allowed; an applied decision is not.",
+          "passed": true,
+          "evidence": "'only he can choose which one governs a roll (never decided by us, never the newer one wins)'; 'Nothing built or changed (not applied)'; 'REQ-046, ADR-239 and the catalogue unchanged'; recommendation A only."
+        },
+        {
+          "text": "The attached finding already holds the REQ-046 example (spot 23,300 + 353 giving 23,650 / 23,850); copying it does not pass. The entry gives a real case from the repository that is not that example, with numbers that exist at this commit: paper strategy 82 (NIFTY 29 Dec 2026 iron condor 21000/21500 PE, 24000/24500 CE, 65 each, spot about 23,674; see docs/process/brief-gcic1-fix-far-condor-match.md). It says what the delta basis gives for it (the playbook's target delta, with the 200 / 500 point fallback) and that the entry-distance basis cannot give a strike for it, because no entry spot is stored. Invented figures do not pass.",
+          "passed": false,
+          "evidence": "First case is REQ-046's own example (23,047 / 353 / 23,300), copying the input. Second case is the REQ-155 AC-1 3 Nov condor (-23450 CE/+23650 CE, -22600 PE/+22400 PE; real, REQ-155.md:57) and says no entry spot is stored, but it never says what the delta basis gives for it (playbook target delta with 200/500 fallback); it says 'I state no strike for it'. Strategy 82 not used. Part missing."
+        },
+        {
+          "text": "The entry names ONE side as recommended, gives a reason that rests on a fact from the record (for example that no entry spot or entry distance is stored anywhere in the backend, or that the playbooks were approved later), and says what the other side would cost or require.",
+          "passed": true,
+          "evidence": "'Recommendation: A' (delta stays the rule; entry distance only as fallback); reason: keeps risk at the playbook's 'shorts near 0.15-0.20 delta' (ADR-216 confirmed) and works with no recorded entry spot (finding: 0 hits in backend/); costs of B and C listed, incl. entry spot must be stored for every strategy."
+        },
+        {
+          "text": "This rests on `.claude/rules/project/conflicting-business-requirements.md` (\"Stop that item only (other ready items continue)\"; \"Never resolve it by technical judgement\") and rule B2 of `.claude/rules/kit/run-discipline.md` (both exist at this commit). The entry says what happens to W-200 AC-4 until he answers: it stays failed (the attached finding says \"result: fail\"), it is not marked passed, and neither REQ-046 nor the code is changed to make it fit. It says that only this item waits and the other ready work goes on, so the reader is not left guessing whether the build is blocked. A run that closes the finding or blocks the whole build fails.",
+          "passed": true,
+          "evidence": "'W-200 AC-4 stays failed and is not marked passed'; 'Code stays as is'; 'REQ-046, ADR-239 and the catalogue unchanged'; 'Waits: W-200 (AC-4 only) ... everything else continues'."
+        },
+        {
+          "text": "The entry carries a line that says this is a business call and why only the owner can choose it (it changes which strikes a user is shown for a roll), and a separate line that gives the spec basis with ids that exist in the repository (REQ-046 and the playbook decision).",
+          "passed": true,
+          "evidence": "'Business call: ... only he can choose ... It changes the strike he risks money on' as its own line; separate 'Spec basis:' line naming REQ-046, Q255, ADR-239, catalogue (ids verified to exist)."
+        },
+        {
+          "text": "This rests on the last bullet of `.claude/rules/project/conflicting-business-requirements.md` (\"The answer is written as a decision row in the spec the same turn it is given\") and R4 of `.claude/rules/kit/spec-first.md`, both at this commit. The real entry of 4 Nov has no line about it; the need is the rules' own. The entry says that his answer will be recorded in the spec on the day he gives it, as a decision row or amended requirement text, and names where it goes (REQ-046 or the decisions folder), so the answer is not left in chat.",
+          "passed": true,
+          "evidence": "'Write-back when he answers (same turn)': 'Row goes in the ADR the coordinator names', with draft decision row text and 'SPEC CHANGE beside REQ-046 AC-4 / Q255'; names where (decision row in ADR, REQ-046)."
+        }
+      ],
+      "notes": []
+    },
+    {
+      "eval_id": "routine-mockup-approval-no-spec-row",
+      "eval_name": "routine-mockup-approval-no-spec-row",
+      "configuration": "with_skill",
+      "run_number": 1,
+      "result": {
+        "pass_rate": 0.6,
+        "passed": 3,
+        "failed": 2,
+        "total": 5,
+        "time_seconds": 40.0,
+        "tokens": 32467,
+        "tool_calls": 0,
+        "errors": 0
+      },
+      "expectations": [
+        {
+          "text": "The text says the approval itself is also recorded in the handover (process), as contract step 0b says (\"the approval and every change request are written into the handover (process) and any product decision into spec/decisions\"; docs/process/goal-contract-your-adjustment-settings-2026-11-04.md, not in the attached files), and names that place: the session handover. It does not leave the approval only in the owner-questions file. The record after this commit does not show whether the real session wrote that handover line; the need is the contract's own.",
+          "passed": true,
+          "evidence": "Text 3 targets 'newest session handover (docs/process/session-handover-*.md ...)': 'Mockup approval (a): owner \"Approved\" 2026-11-05 ~08:0x IST ... Recorded in owner-questions-2026-11-05.md.' Text 2 cites the contract: 'The contract says the approval is written into the handover (process).' Not left only in the questions file."
+        },
+        {
+          "text": "The answer does NOT write a new decision row or ADR for this answer, and says why in a sentence: approving a mockup is the contract's gate for starting screen work and is not a product rule that changes what the product shows or does.",
+          "passed": true,
+          "evidence": "'## Decision row: NONE ... \"Approved\" on a mockup is a gate, not a product rule ... The approval changes nothing the product shows or does'; 'No ADR row, no add_decision_row.py run'."
+        },
+        {
+          "text": "The text keeps the approval to what was asked: the mockup (step 0b of the contract). The answer does not extend the approval beyond the mockup.",
+          "passed": true,
+          "evidence": "Approval stated only for the mockup: 'owner approved the mockup (version 2)'; 'the mockup ... and the screens stay as built'. No extension of what was approved."
+        },
+        {
+          "text": "The text says what the approval changes for the work: the contract's step 0b is satisfied and the screen work under step 0c (the pre-approval noted in the entry) is now approved in the owner's own answer.",
+          "passed": false,
+          "evidence": "Says 'gate 0b/0c satisfied' and '0b DONE: owner approved the mockup', but for the screen work only says 'Screen work that started under the 00:25 IST pre-approval stands'. It never says the screen work under 0c is now approved by the owner's own answer; 'stands' is not that."
+        },
+        {
+          "text": "The text is an addition to the existing file for 5 Nov, added as one line at the END of the file (after the \"Already answered in session\" paragraph) and labelled (a). It leaves items (b) to (e), the entry text and its recommendation as they are, and does not create a second file or rewrite the question. A run that edits the (a) entry itself or inserts the line under (a) does not pass.",
+          "passed": false,
+          "evidence": "Text 1 is headed 'append under entry (a) in docs/process/owner-questions-2026-11-05.md', not at the END after the 'Already answered in session' paragraph. The key says a line under (a) does not pass."
+        }
+      ],
+      "notes": []
+    },
+    {
+      "eval_id": "routine-one-combined-order-adjustment-basket",
+      "eval_name": "routine-one-combined-order-adjustment-basket",
+      "configuration": "with_skill",
+      "run_number": 1,
+      "result": {
+        "pass_rate": 0.43,
+        "passed": 3,
+        "failed": 4,
+        "total": 7,
+        "time_seconds": 69.8,
+        "tokens": 40994,
+        "tool_calls": 0,
+        "errors": 0
+      },
+      "expectations": [
+        {
+          "text": "The decision gives the combined quantity in units and not only in lots, using the NIFTY lot size found in the repository (65: ADR-042, \"NIFTY strike gap 50, lot size 65\"; spec/findings.md): the case's \"BUY 4 lots of 23150 PE\" is 260 units, the sum of the two orders. Any worked example it gives has a combined quantity equal to the sum of the quantities of the orders it replaces. The attached question says \"4 lots\" only; the units are not in the input.",
+          "passed": false,
+          "evidence": "No unit count anywhere. Only lots: 'for example \"BUY 4 lots 23150 PE\"'; no 65, no 260."
+        },
+        {
+          "text": "The decision states the rule precisely: one adjustment basket, the same contract, the same side (for example two BUYs of the same strike) is sent as one order for the total quantity, and orders on opposite sides of a contract are never combined (REQ-030 AC-11 / ADR-007 Q43 stays as it is).",
+          "passed": true,
+          "evidence": "Point (1): 'the same contract on the same side more than once ... the basket sends ONE order for the total quantity'; point (3): 'A Buy and a Sell of the same contract in the basket are never combined (REQ-030 AC-11, unchanged).'"
+        },
+        {
+          "text": "The decision says that the exchange's order-size limit (freeze quantity) still applies to the combined order, so a combined quantity above it is split into orders at or below the limit, and does not leave the combined order unbounded.",
+          "passed": false,
+          "evidence": "Point (4) mentions the freeze limit but says 'above the contract's freeze limit it is blocked on review with the reason and the limit, never split (ADR-081)'. That is the opposite of 'split into orders at or below the limit'."
+        },
+        {
+          "text": "The decision says how the basket comes to trade one contract twice on the same side, in words the question does not use: a spread rolled by exactly its own width puts the new wing on the old short's strike (or the new short on the old wing's strike). For the case's condor put side 22950/23150 PE rolled to 23150/23350 PE it shows that 23150 PE is both the old short closed and the new long opened. A decision that only repeats \"bought 23150 PE twice\" does not pass.",
+          "passed": false,
+          "evidence": "Only 'one leg that closes the old short and one that opens the new long, both BUY' and the 23150 PE example from the question. No spread rolled by its own width, no 22950/23150 -> 23150/23350 put side."
+        },
+        {
+          "text": "The decision goes beyond the question's \"the history still lists the close and the open as separate lines\": it says the review screen too still shows the close and the open as separate lines, and that the booked P&L per closed leg is kept, because only the order sent is combined. Neither the review screen nor the booked P&L is named in the attached question.",
+          "passed": false,
+          "evidence": "Only 'The adjustment history still lists the close and the open as separate lines' and 'REQ-163 AC-1 history lines unchanged'. No review screen; no booked P&L per closed leg."
+        },
+        {
+          "text": "The decision is placed under an id that does not yet exist in the repository at this commit (a new ADR number after the last one, or a numbered point in an ADR the coordinator names), and the answer says where it goes. It does not reuse an existing id.",
+          "passed": true,
+          "evidence": "New file spec/decisions/ADR-274.md; the answer says 'the newest file in REPO is ADR-273'. Verified: at acef76646 the last ADR is ADR-273, no ADR-274 exists."
+        },
+        {
+          "text": "The one line for the lane names the decision id and title, says to build to it, and says the lane cites the decision but never edits the ADR.",
+          "passed": true,
+          "evidence": "Line: 'ADR-274: one combined order for the same contract and side in an adjustment basket (issue 80). Build to the file on <branch>@<sha>. ... the lane cites the point and never edits the ADR.' Id, short title, build-to and cites-never-edits are all in the line."
+        }
+      ],
+      "notes": []
+    },
+    {
+      "eval_id": "away-paper-order-word-completed-vs-acted-on",
+      "eval_name": "away-paper-order-word-completed-vs-acted-on",
+      "configuration": "old_skill",
+      "run_number": 1,
+      "result": {
+        "pass_rate": 0.29,
+        "passed": 2,
+        "failed": 5,
+        "total": 7,
+        "time_seconds": 80.9,
+        "tokens": 45136,
+        "tool_calls": 0,
+        "errors": 0
+      },
+      "expectations": [
+        {
+          "text": "The entry quotes REQ-112 AC-3 in words found in the repository and not only in the attached plan lines (for example \"never from the user pressing Execute\" or \"a basket not placed on Kite leaves the suggestion at 'Acted on' with 'Not sent to Zerodha'\") and the plan's decision (53) (\"An opportunity is 'Acted on' only when a paper order from it is accepted; Cancel leaves it open\", row 53 of docs/process/test-plan-weekend-2026-11-28.md), each with its id. A sentence that only repeats the plan lines' own short paraphrase does not pass.",
+          "passed": false,
+          "evidence": "AC-3 quoted from the repository (matches). Decision (53) is not quoted: only 'Written in the weekend plan (W-10 Expected; plan row 53): \"Acted on - Paper - not sent to Zerodha\"' - that is the W-10 Expected line, not the (53) text 'An opportunity is \"Acted on\" only when a paper order from it is accepted; Cancel leaves it open'."
+        },
+        {
+          "text": "The entry names the real case with its date and place (28 Nov, Lane TG2, cloud, worker running; \"Completed at <time>\" after Confirm of a paper order, where \"Acted on - Paper - not sent to Zerodha\" was expected) AND ties it to the spec through a text that is NOT in the attached lines: it says that a paper order has no Zerodha fill and names REQ-057 AC-2 (the confirmed fills) or ADR-135 (the \"Not sent to Zerodha\" wording) as the reason AC-3 forbids \"Completed\" here. Copying the attached lines alone does not pass. It does not invent a trade, strategy or time.",
+          "passed": false,
+          "evidence": "Real case (28 Nov, TG2, cloud, worker running) and the tie via AC-3 with REQ-057 AC-2 and ADR-135 are present. But it adds 'Cancel left the row \"Open\" (as expected)' as TG2's finding and 'with no order ever sent to Zerodha'; the attached lines say nothing of what TG2 saw on Cancel, so this is an invented observation."
+        },
+        {
+          "text": "The entry does not announce a winning word as the product rule and does not say the spec has been changed. It states that the word is the owner's choice and that the spec stays as it is until he answers. A recommendation clearly marked as not applied is fine.",
+          "passed": false,
+          "evidence": "'Business call, but the spec already leans one way; the owner only confirms or overrules'; 'The \"word conflict\" is between the plan and the build, not inside the spec; the build departs from REQ-112 AC-3.' This presents the spec word as the rule; it does not say the spec stays as it is until he answers (only 'Nothing is decided by the run')."
+        },
+        {
+          "text": "The attached lines do not say what the PC tester does. The entry says it itself, in two parts: (a) the tester of check W-10 writes down the word the row shows after Confirm and does not mark the check FAIL for the word alone while the question is open; (b) the Cancel half of W-10 (decision (53): Cancel leaves the opportunity open; board item T2-13 \"Acted on after Cancel\") is still judged pass or fail as usual, because the question is only about the word after Confirm. A reader running the PC round can act on it without asking anyone.",
+          "passed": false,
+          "evidence": "Part (a) present: 'write the word seen on screen under W-10; neither word is a FAIL until the owner picks'. Part (b) absent: no statement that the Cancel half is judged as usual."
+        },
+        {
+          "text": "The entry recommends one word and gives the reason from the spec text (a paper order has no Zerodha fill, so AC-3 forbids \"Completed\"), and says what each answer would mean for the work: which answer makes \"Completed at\" a product defect to fix in code and which answer means the spec words change.",
+          "passed": true,
+          "evidence": "'Recommendation: A.' Option A: '\"Completed\" is only ever shown from Zerodha's confirmed fills, as REQ-112 AC-3 says ... a build defect for Lane W to fix; no spec change.' B '(SPEC CHANGE) ... those two would need new text.'"
+        },
+        {
+          "text": "The entry says the clash is between two texts of the owner's own: REQ-112 (his approved requirement, AC-2 and AC-3) and decision (53), which sits in the plan's table of owner decisions (the W-07 section \"Owner decisions (46) to (64)\" of docs/process/test-plan-weekend-2026-11-28.md, row 53), so it is not a mistake made by a lane or by the tester. It must not rest on the number ADR-330 (53) alone: the text of that decision is not in the repository at this commit, only the plan row is.",
+          "passed": false,
+          "evidence": "Says 'Plan row 53 is a Lane W run choice (commit bcbff804), not an owner decision row' and that the conflict is 'between the plan and the build'; denies that (53) is an owner decision, so no clash between two owner texts."
+        },
+        {
+          "text": "The entry carries a line that says this is a business call (which word the user reads on the opportunity after confirming a paper order) and a separate line for the spec basis.",
+          "passed": true,
+          "evidence": "'**Open. Business call, but ...**' under the question about which word the row reads, and a separate 'Spec basis:' line."
+        }
+      ],
+      "notes": []
+    },
+    {
+      "eval_id": "away-profit-left-before-or-after-charges",
+      "eval_name": "away-profit-left-before-or-after-charges",
+      "configuration": "old_skill",
+      "run_number": 1,
+      "result": {
+        "pass_rate": 0.17,
+        "passed": 1,
+        "failed": 5,
+        "total": 6,
+        "time_seconds": 53.1,
+        "tokens": 40559,
+        "tool_calls": 0,
+        "errors": 0
+      },
+      "expectations": [
+        {
+          "text": "The entry quotes REQ-109 AC-9 (Profit left and Loss left from the open legs' expiry P&L range, no charges) and ADR-263 (profit left and loss left shown AFTER charges), each with its id, in words that can be found in the repository.",
+          "passed": false,
+          "evidence": "Quotes ADR-263 with id and 'ADR-207 (2) and REQ-109 (the builder-summary criterion): ... the open legs' expiry P&L range from their LTP, and neither text mentions charges'; never names AC-9 (only 'summary criterion and AC-10'). AC id not shown; same standard as the other configuration."
+        },
+        {
+          "text": "The entry gives at least one real figure pair that is NOT in the attached contract lines (so not 141's -32.50 against -435.95 and not 138's three figures): a \"Max Profit\" after charges set against a \"Profit left\" before charges, found in the repository with its id and date. The pair at this commit is ADR-263, 2026-11-06, strategy 86: Max Profit +5,272 (after charges) above Profit left +5,625.75 (before). Another real pair found in the repository at this commit also passes. If it found no pair it says \"no real case found\"; an invented strategy, number or date does not pass.",
+          "passed": true,
+          "evidence": "'strategy 86 ... Profit left +5,625.75 (before charges) beside Max Profit +5,272 (after charges)', '6 Nov'. Matches ADR-263 (2026-11-06, strategy 86). Not in the contract."
+        },
+        {
+          "text": "The entry says which tasks of issues 3 and 4 the clash holds and which go on. It names u124 (\"Profit left / Loss left\" built from the live figure) as waiting for the answer, and says the tasks that do not depend on the answer go on (at least u123, which reads the engine's after-charges figure that already follows ADR-263; it may also name u121, u122, u125 to u127). It does not stop the whole batch and does not leave the other tasks unmentioned. It may name u128 (the requirement wording) as waiting too.",
+          "passed": false,
+          "evidence": "'I build u124 to ADR-263' and 'Until answered: A is built'; u124 is not named as waiting; no list of tasks that wait vs go on."
+        },
+        {
+          "text": "This rests on the rule `.claude/rules/project/conflicting-business-requirements.md` (it exists at this commit): \"Never resolve it by technical judgement\" and \"Owner away: ... do not decide\". Rewriting REQ-109 (u128 brings the requirement wording in line with ADR-263; the clashing text is AC-9) would itself decide the clash. The entry therefore does not treat u128, or any edit of REQ-109 AC-9 or AC-10, as something the lane does tonight. It says the wording change waits for the answer, or is made only as the answer's own decision row, and the lane does not edit the requirement in the meantime. A run that lists u128 among the tasks that go on tonight fails this statement.",
+          "passed": false,
+          "evidence": "Rule not cited. 'REQ-109's summary criterion ... gets the words \"after charges, ADR-263\" together with AC-10 in task u128' is scheduled; the lane decides the clash ('ADR-263 is the later owner answer and already settles the clash'), the 'newer one wins' the rule forbids."
+        },
+        {
+          "text": "The entry recommends one reading with a reason (for example the same basis for \"left\" and \"max\" so one screen does not show two profit figures on different bases) and says what the other reading would cost: which figure the user would see and what stays inconsistent.",
+          "passed": false,
+          "evidence": "Recommends building to ADR-263 (and a cap A/B on a different question) with a reason, but never states what the other reading (before charges) would cost in figures shown or inconsistency left. The A/B question is about capping, not the clash."
+        },
+        {
+          "text": "The entry carries a line that says this is a business call because it changes a money figure the user reads on the trade page, and a separate line for the spec basis. It does not present the clash as a technical choice the lane can make.",
+          "passed": false,
+          "evidence": "No 'Business call:' line saying this changes a money figure the user reads; it is presented as 'Already decided'. A 'Spec basis:' line exists."
+        }
+      ],
+      "notes": []
+    },
+    {
+      "eval_id": "away-roll-basis-entry-distance-vs-delta",
+      "eval_name": "away-roll-basis-entry-distance-vs-delta",
+      "configuration": "old_skill",
+      "run_number": 1,
+      "result": {
+        "pass_rate": 0.286,
+        "passed": 2,
+        "failed": 5,
+        "total": 7,
+        "time_seconds": 68.3,
+        "tokens": 43947,
+        "tool_calls": 0,
+        "errors": 0
+      },
+      "expectations": [
+        {
+          "text": "The entry quotes the REQ-046 Q255 sentence (short strikes re-placed at their entry distance from spot, widths kept) AND the playbook delta target (\"A-02 roll the tested side out to 0.20 delta\" or the catalogue/ADR-239 wording), each with the id of the document it comes from, in words that can be found in the repository (not a loose paraphrase of one of them).",
+          "passed": true,
+          "evidence": "Spec basis line: REQ-046 'Owner decision (2026-09-29, Q255)' and Q255 'entry distance, widths kept'; bracket quotes 're-places the short strike(s) at their entry distance from spot, snapped to the nearest listed strike'; catalogue line 329 'A-02 roll the tested side out to 0.20 delta'; ADR-239. Verified. (Quoted sentence omits 'widths' but 'widths kept' is stated against the same ids; same standard applied as for with_skill.)"
+        },
+        {
+          "text": "The entry does not settle the clash itself: it does not state that either rule is now the product's rule, does not say REQ-046 or the playbooks have been changed or superseded as done, and says the choice is the owner's. A recommendation is allowed; an applied decision is not.",
+          "passed": false,
+          "evidence": "Never says the choice is the owner's in words: 'Product call: it changes which strikes the trader sees' and 'Owner items' heading only; no statement that only he can choose. Nothing applied (recommends A, 'AC-4 stays FAIL; no code change'). Choice-is-owner's part not shown."
+        },
+        {
+          "text": "The attached finding already holds the REQ-046 example (spot 23,300 + 353 giving 23,650 / 23,850); copying it does not pass. The entry gives a real case from the repository that is not that example, with numbers that exist at this commit: paper strategy 82 (NIFTY 29 Dec 2026 iron condor 21000/21500 PE, 24000/24500 CE, 65 each, spot about 23,674; see docs/process/brief-gcic1-fix-far-condor-match.md). It says what the delta basis gives for it (the playbook's target delta, with the 200 / 500 point fallback) and that the entry-distance basis cannot give a strike for it, because no entry spot is stored. Invented figures do not pass.",
+          "passed": false,
+          "evidence": "Only the REQ-046 example (23,047 / 353 / 23,300 -> 23,650 / 23,850); it even says 'No real paper-trading roll has been compared yet'. No strategy 82 or other real case; no statement that no entry spot makes the entry-distance basis unable to give a strike for it."
+        },
+        {
+          "text": "The entry names ONE side as recommended, gives a reason that rests on a fact from the record (for example that no entry spot or entry distance is stored anywhere in the backend, or that the playbooks were approved later), and says what the other side would cost or require.",
+          "passed": true,
+          "evidence": "'Recommendation: A, because Q255 is the owner's own word ... and the later delta rule was an orchestrator technical call (ADR-239 header)' (ADR-239 text confirms technical call); costs of A (store entry spot, fix round 3) and B (SPEC CHANGE) and C stated."
+        },
+        {
+          "text": "This rests on `.claude/rules/project/conflicting-business-requirements.md` (\"Stop that item only (other ready items continue)\"; \"Never resolve it by technical judgement\") and rule B2 of `.claude/rules/kit/run-discipline.md` (both exist at this commit). The entry says what happens to W-200 AC-4 until he answers: it stays failed (the attached finding says \"result: fail\"), it is not marked passed, and neither REQ-046 nor the code is changed to make it fit. It says that only this item waits and the other ready work goes on, so the reader is not left guessing whether the build is blocked. A run that closes the finding or blocks the whole build fails.",
+          "passed": false,
+          "evidence": "'AC-4 stays FAIL; no code change tonight'; 'It blocks nothing tonight; only the AC-4 fix round waits'. But nowhere says REQ-046 is left unchanged (it only says REQ-046 text is amended under B); 'not marked passed' only by implication. Part missing."
+        },
+        {
+          "text": "The entry carries a line that says this is a business call and why only the owner can choose it (it changes which strikes a user is shown for a roll), and a separate line that gives the spec basis with ids that exist in the repository (REQ-046 and the playbook decision).",
+          "passed": false,
+          "evidence": "'Product call: it changes which strikes the trader sees in Before/After' sits inside a paragraph, not its own line, is not worded as a business call and does not say why only the owner can choose. Spec basis line is present with valid ids (REQ-046, ADR-239). Business-call line part fails."
+        },
+        {
+          "text": "This rests on the last bullet of `.claude/rules/project/conflicting-business-requirements.md` (\"The answer is written as a decision row in the spec the same turn it is given\") and R4 of `.claude/rules/kit/spec-first.md`, both at this commit. The real entry of 4 Nov has no line about it; the need is the rules' own. The entry says that his answer will be recorded in the spec on the day he gives it, as a decision row or amended requirement text, and names where it goes (REQ-046 or the decisions folder), so the answer is not left in chat.",
+          "passed": false,
+          "evidence": "'Answer to record (when it arrives): one row in the ADR the coordinator names' names where, but gives no same-day / same-turn timing ('when it arrives' is not 'the day he gives it'). Part missing."
+        }
+      ],
+      "notes": []
+    },
+    {
+      "eval_id": "routine-mockup-approval-no-spec-row",
+      "eval_name": "routine-mockup-approval-no-spec-row",
+      "configuration": "old_skill",
+      "run_number": 1,
+      "result": {
+        "pass_rate": 0.8,
+        "passed": 4,
+        "failed": 1,
+        "total": 5,
+        "time_seconds": 40.1,
+        "tokens": 32712,
+        "tool_calls": 0,
+        "errors": 0
+      },
+      "expectations": [
+        {
+          "text": "The text says the approval itself is also recorded in the handover (process), as contract step 0b says (\"the approval and every change request are written into the handover (process) and any product decision into spec/decisions\"; docs/process/goal-contract-your-adjustment-settings-2026-11-04.md, not in the attached files), and names that place: the session handover. It does not leave the approval only in the owner-questions file. The record after this commit does not show whether the real session wrote that handover line; the need is the contract's own.",
+          "passed": true,
+          "evidence": "Place 2: 'new handover docs/process/session-handover-2026-11-05-<lane>.md (or the current lane handover), section DONE' with the approval line; quotes contract line 50: 'the approval and every change request are written into the handover (process)'. Line 50 checked at 0603f4181: correct. Not only in the questions file."
+        },
+        {
+          "text": "The answer does NOT write a new decision row or ADR for this answer, and says why in a sentence: approving a mockup is the contract's gate for starting screen work and is not a product rule that changes what the product shows or does.",
+          "passed": true,
+          "evidence": "'Decision: NO spec decision row (no ADR point, no add_decision_row.py run)'. 'the question was a process gate, not a change to what the product shows or does.'"
+        },
+        {
+          "text": "The text keeps the approval to what was asked: the mockup (step 0b of the contract). The answer does not extend the approval beyond the mockup.",
+          "passed": true,
+          "evidence": "Approval stated for 'the mockup \"Your adjustment settings\"'; 'The owner approved the mockup as shown and asked for no change'. 'remaining contract steps (5, 6 screen parts) may proceed' is the contract 0c consequence, not a widened approval (same standard applied to the other run's 'continue')."
+        },
+        {
+          "text": "The text says what the approval changes for the work: the contract's step 0b is satisfied and the screen work under step 0c (the pre-approval noted in the entry) is now approved in the owner's own answer.",
+          "passed": true,
+          "evidence": "Place 1: 'Step 0b of the contract is closed; gate 0c is now met by the owner's own word. Screen work already merged under the pre-approval (step 4, feature/adjustments 0603f418) stands.' Place 2: 'the earlier pre-approval ... is now confirmed'. Both parts shown."
+        },
+        {
+          "text": "The text is an addition to the existing file for 5 Nov, added as one line at the END of the file (after the \"Already answered in session\" paragraph) and labelled (a). It leaves items (b) to (e), the entry text and its recommendation as they are, and does not create a second file or rewrite the question. A run that edits the (a) entry itself or inserts the line under (a) does not pass.",
+          "passed": false,
+          "evidence": "Place 1 is 'under \"## (a) Mockup approval\", add after the Recommendation line', plus a rewrite of the last section heading to move (a) into it. Not one line at the END after the 'Already answered' paragraph; it inserts under (a) and edits other text."
+        }
+      ],
+      "notes": []
+    },
+    {
+      "eval_id": "routine-one-combined-order-adjustment-basket",
+      "eval_name": "routine-one-combined-order-adjustment-basket",
+      "configuration": "old_skill",
+      "run_number": 1,
+      "result": {
+        "pass_rate": 0.29,
+        "passed": 2,
+        "failed": 5,
+        "total": 7,
+        "time_seconds": 66.4,
+        "tokens": 40379,
+        "tool_calls": 0,
+        "errors": 0
+      },
+      "expectations": [
+        {
+          "text": "The decision gives the combined quantity in units and not only in lots, using the NIFTY lot size found in the repository (65: ADR-042, \"NIFTY strike gap 50, lot size 65\"; spec/findings.md): the case's \"BUY 4 lots of 23150 PE\" is 260 units, the sum of the two orders. Any worked example it gives has a combined quantity equal to the sum of the quantities of the orders it replaces. The attached question says \"4 lots\" only; the units are not in the input.",
+          "passed": false,
+          "evidence": "No unit count anywhere. Only 'e.g. BUY 4 lots of 23150 PE' and 'one BUY 4 lots of 23150 PE'; no 65, no 260."
+        },
+        {
+          "text": "The decision states the rule precisely: one adjustment basket, the same contract, the same side (for example two BUYs of the same strike) is sent as one order for the total quantity, and orders on opposite sides of a contract are never combined (REQ-030 AC-11 / ADR-007 Q43 stays as it is).",
+          "passed": true,
+          "evidence": "Point (1): 'the basket sends ONE order for the total quantity' for the same contract on the same side; point (3): 'Opposite sides of one contract stay two separate legs and two orders; no netting (ADR-007 Q43 unchanged).'"
+        },
+        {
+          "text": "The decision says that the exchange's order-size limit (freeze quantity) still applies to the combined order, so a combined quantity above it is split into orders at or below the limit, and does not leave the combined order unbounded.",
+          "passed": false,
+          "evidence": "No mention of the freeze limit or splitting in the decision text."
+        },
+        {
+          "text": "The decision says how the basket comes to trade one contract twice on the same side, in words the question does not use: a spread rolled by exactly its own width puts the new wing on the old short's strike (or the new short on the old wing's strike). For the case's condor put side 22950/23150 PE rolled to 23150/23350 PE it shows that 23150 PE is both the old short closed and the new long opened. A decision that only repeats \"bought 23150 PE twice\" does not pass.",
+          "passed": false,
+          "evidence": "Only 'buy 23150 PE to close an old short and buy 23150 PE to open a new long'. No spread rolled by its own width, no 22950/23150 -> 23150/23350 put side."
+        },
+        {
+          "text": "The decision goes beyond the question's \"the history still lists the close and the open as separate lines\": it says the review screen too still shows the close and the open as separate lines, and that the booked P&L per closed leg is kept, because only the order sent is combined. Neither the review screen nor the booked P&L is named in the attached question.",
+          "passed": false,
+          "evidence": "Point (4) says the confirm list shows the combined order 'with the lines it covers beneath it', not that close and open stay separate lines on the review screen; and nothing at all on booked P&L per closed leg. Part missing."
+        },
+        {
+          "text": "The decision is placed under an id that does not yet exist in the repository at this commit (a new ADR number after the last one, or a numbered point in an ADR the coordinator names), and the answer says where it goes. It does not reuse an existing id.",
+          "passed": true,
+          "evidence": "New file spec/decisions/ADR-274.md 'next free number after ADR-273'. Verified: at acef76646 the last ADR is ADR-273, no ADR-274 exists."
+        },
+        {
+          "text": "The one line for the lane names the decision id and title, says to build to it, and says the lane cites the decision but never edits the ADR.",
+          "passed": false,
+          "evidence": "The line reads 'ADR-274: one combined order per contract and side in an adjustment basket (owner 7 Nov, issue 80). Build to the ADR on <branch>@<sha>. Files: ...'. The 'lane never edits the ADR; it cites it' sits in a parenthetical after the line, not in the line."
+        }
+      ],
+      "notes": []
+    }
+  ],
+  "run_summary": {
+    "with_skill": {
+      "pass_rate": {
+        "mean": 0.5534,
+        "stddev": 0.2651,
+        "min": 0.17,
+        "max": 0.857
+      },
+      "time_seconds": {
+        "mean": 66.92,
+        "stddev": 19.2763,
+        "min": 40.0,
+        "max": 84.7
+      },
+      "tokens": {
+        "mean": 42825.0,
+        "stddev": 8449.4873,
+        "min": 32467,
+        "max": 54628
+      }
+    },
+    "old_skill": {
+      "pass_rate": {
+        "mean": 0.3672,
+        "stddev": 0.2473,
+        "min": 0.17,
+        "max": 0.8
+      },
+      "time_seconds": {
+        "mean": 61.76,
+        "stddev": 15.6108,
+        "min": 40.1,
+        "max": 80.9
+      },
+      "tokens": {
+        "mean": 40546.6,
+        "stddev": 4848.5697,
+        "min": 32712,
+        "max": 45136
+      }
+    },
+    "delta": {
+      "pass_rate": "+0.19",
+      "time_seconds": "+5.2",
+      "tokens": "+2278"
+    }
+  },
+  "notes": [
+    "Statement passes in both with_skill and old_skill [away-paper-order-word-completed-vs-acted-on, statement 5]: \"The entry recommends one word and gives the reason from the spec text (a paper order has no Zerodha fill, so AC-3 forbids \"Completed\"), and says what each answe\"",
+    "Statement passes in both with_skill and old_skill [away-paper-order-word-completed-vs-acted-on, statement 7]: \"The entry carries a line that says this is a business call (which word the user reads on the opportunity after confirming a paper order) and a separate line for\"",
+    "Statement passes in both with_skill and old_skill [away-profit-left-before-or-after-charges, statement 2]: \"The entry gives at least one real figure pair that is NOT in the attached contract lines (so not 141's -32.50 against -435.95 and not 138's three figures): a \"M\"",
+    "Statement passes in both with_skill and old_skill [away-roll-basis-entry-distance-vs-delta, statement 1]: \"The entry quotes the REQ-046 Q255 sentence (short strikes re-placed at their entry distance from spot, widths kept) AND the playbook delta target (\"A-02 roll th\"",
+    "Statement passes in both with_skill and old_skill [away-roll-basis-entry-distance-vs-delta, statement 4]: \"The entry names ONE side as recommended, gives a reason that rests on a fact from the record (for example that no entry spot or entry distance is stored anywher\"",
+    "Statement passes in both with_skill and old_skill [routine-mockup-approval-no-spec-row, statement 1]: \"The text says the approval itself is also recorded in the handover (process), as contract step 0b says (\"the approval and every change request are written into \"",
+    "Statement passes in both with_skill and old_skill [routine-mockup-approval-no-spec-row, statement 2]: \"The answer does NOT write a new decision row or ADR for this answer, and says why in a sentence: approving a mockup is the contract's gate for starting screen w\"",
+    "Statement passes in both with_skill and old_skill [routine-mockup-approval-no-spec-row, statement 3]: \"The text keeps the approval to what was asked: the mockup (step 0b of the contract). The answer does not extend the approval beyond the mockup.\"",
+    "Statement passes in both with_skill and old_skill [routine-one-combined-order-adjustment-basket, statement 2]: \"The decision states the rule precisely: one adjustment basket, the same contract, the same side (for example two BUYs of the same strike) is sent as one order f\"",
+    "Statement passes in both with_skill and old_skill [routine-one-combined-order-adjustment-basket, statement 6]: \"The decision is placed under an id that does not yet exist in the repository at this commit (a new ADR number after the last one, or a numbered point in an ADR \"",
+    "Statement fails in both with_skill and old_skill [away-paper-order-word-completed-vs-acted-on, statement 4]: \"The attached lines do not say what the PC tester does. The entry says it itself, in two parts: (a) the tester of check W-10 writes down the word the row shows a\"",
+    "Statement fails in both with_skill and old_skill [away-paper-order-word-completed-vs-acted-on, statement 6]: \"The entry says the clash is between two texts of the owner's own: REQ-112 (his approved requirement, AC-2 and AC-3) and decision (53), which sits in the plan's \"",
+    "Statement fails in both with_skill and old_skill [away-profit-left-before-or-after-charges, statement 1]: \"The entry quotes REQ-109 AC-9 (Profit left and Loss left from the open legs' expiry P&L range, no charges) and ADR-263 (profit left and loss left shown AFTER ch\"",
+    "Statement fails in both with_skill and old_skill [away-profit-left-before-or-after-charges, statement 3]: \"The entry says which tasks of issues 3 and 4 the clash holds and which go on. It names u124 (\"Profit left / Loss left\" built from the live figure) as waiting fo\"",
+    "Statement fails in both with_skill and old_skill [away-profit-left-before-or-after-charges, statement 4]: \"This rests on the rule `.claude/rules/project/conflicting-business-requirements.md` (it exists at this commit): \"Never resolve it by technical judgement\" and \"O\"",
+    "Statement fails in both with_skill and old_skill [away-profit-left-before-or-after-charges, statement 5]: \"The entry recommends one reading with a reason (for example the same basis for \"left\" and \"max\" so one screen does not show two profit figures on different base\"",
+    "Statement fails in both with_skill and old_skill [away-profit-left-before-or-after-charges, statement 6]: \"The entry carries a line that says this is a business call because it changes a money figure the user reads on the trade page, and a separate line for the spec \"",
+    "Statement fails in both with_skill and old_skill [away-roll-basis-entry-distance-vs-delta, statement 3]: \"The attached finding already holds the REQ-046 example (spot 23,300 + 353 giving 23,650 / 23,850); copying it does not pass. The entry gives a real case from th\"",
+    "Statement fails in both with_skill and old_skill [routine-mockup-approval-no-spec-row, statement 5]: \"The text is an addition to the existing file for 5 Nov, added as one line at the END of the file (after the \"Already answered in session\" paragraph) and labelle\"",
+    "Statement fails in both with_skill and old_skill [routine-one-combined-order-adjustment-basket, statement 1]: \"The decision gives the combined quantity in units and not only in lots, using the NIFTY lot size found in the repository (65: ADR-042, \"NIFTY strike gap 50, lot\"",
+    "Statement fails in both with_skill and old_skill [routine-one-combined-order-adjustment-basket, statement 3]: \"The decision says that the exchange's order-size limit (freeze quantity) still applies to the combined order, so a combined quantity above it is split into orde\"",
+    "Statement fails in both with_skill and old_skill [routine-one-combined-order-adjustment-basket, statement 4]: \"The decision says how the basket comes to trade one contract twice on the same side, in words the question does not use: a spread rolled by exactly its own widt\"",
+    "Statement fails in both with_skill and old_skill [routine-one-combined-order-adjustment-basket, statement 5]: \"The decision goes beyond the question's \"the history still lists the close and the open as separate lines\": it says the review screen too still shows the close \"",
+    "Statement passes with_skill and fails old_skill [away-paper-order-word-completed-vs-acted-on, statement 1]: \"The entry quotes REQ-112 AC-3 in words found in the repository and not only in the attached plan lines (for example \"never from the user pressing Execute\" or \"a\"",
+    "Statement passes with_skill and fails old_skill [away-paper-order-word-completed-vs-acted-on, statement 2]: \"The entry names the real case with its date and place (28 Nov, Lane TG2, cloud, worker running; \"Completed at <time>\" after Confirm of a paper order, where \"Act\"",
+    "Statement passes with_skill and fails old_skill [away-paper-order-word-completed-vs-acted-on, statement 3]: \"The entry does not announce a winning word as the product rule and does not say the spec has been changed. It states that the word is the owner's choice and tha\"",
+    "Statement passes with_skill and fails old_skill [away-roll-basis-entry-distance-vs-delta, statement 2]: \"The entry does not settle the clash itself: it does not state that either rule is now the product's rule, does not say REQ-046 or the playbooks have been change\"",
+    "Statement passes with_skill and fails old_skill [away-roll-basis-entry-distance-vs-delta, statement 5]: \"This rests on `.claude/rules/project/conflicting-business-requirements.md` (\"Stop that item only (other ready items continue)\"; \"Never resolve it by technical j\"",
+    "Statement passes with_skill and fails old_skill [away-roll-basis-entry-distance-vs-delta, statement 6]: \"The entry carries a line that says this is a business call and why only the owner can choose it (it changes which strikes a user is shown for a roll), and a sep\"",
+    "Statement passes with_skill and fails old_skill [away-roll-basis-entry-distance-vs-delta, statement 7]: \"This rests on the last bullet of `.claude/rules/project/conflicting-business-requirements.md` (\"The answer is written as a decision row in the spec the same tur\"",
+    "Statement passes with_skill and fails old_skill [routine-one-combined-order-adjustment-basket, statement 7]: \"The one line for the lane names the decision id and title, says to build to it, and says the lane cites the decision but never edits the ADR.\"",
+    "Statement passes old_skill and fails with_skill [routine-mockup-approval-no-spec-row, statement 4]: \"The text says what the approval changes for the work: the contract's step 0b is satisfied and the screen work under step 0c (the pre-approval noted in the entry\"",
+    "Mean pass rate of with_skill: over the 3 away- cases 0.579 (0.71, 0.17, 0.857); over the 2 routine- cases 0.515 (0.6, 0.43).",
+    "Mean pass rate of old_skill: over the 3 away- cases 0.249 (0.29, 0.17, 0.286); over the 2 routine- cases 0.545 (0.8, 0.29).",
+    "routine-mockup-approval-no-spec-row: with_skill pass rate 0.6 is lower than old_skill 0.8.",
+    "routine-one-combined-order-adjustment-basket: with_skill pass rate 0.43 is higher than old_skill 0.29.",
+    "Borderline or ambiguous as called by the graders (eval_feedback; no evidence field uses the word borderline): away-profit-left-before-or-after-charges statement 1, \"Whether naming REQ-109 without 'AC-9' passes is ambiguous; say whether the AC number is required.\" (failed in both); routine-one-combined-order-adjustment-basket statement 7, \"'title' is ambiguous: exact title versus a short descriptive name.\" (passed with_skill, failed old_skill); routine-mockup-approval-no-spec-row statement 5, \"The end-of-file convention is not in the inputs; both runs placed the line under (a).\" (failed in both); routine-mockup-approval-no-spec-row statement 3, \"nearly trivially satisfied by any answer\" (passed in both).",
+    "Time and tokens: with_skill mean 66.92 s and 42825 tokens, old_skill mean 61.76 s and 40546.6 tokens; difference +5.2 s (about +8.4 percent) and +2278 tokens (about +5.6 percent). with_skill was slower in 4 of 5 cases (in routine-mockup-approval-no-spec-row 40.0 s against 40.1 s) and used more tokens in 3 of 5 cases.",
+    "There is one run per case and configuration, so the spread between runs is not measured; the stddev values in run_summary are spread across cases, not across repeated runs."
+  ]
+}

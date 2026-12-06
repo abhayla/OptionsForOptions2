@@ -1,0 +1,52 @@
+{
+ "expectations": [
+  {
+   "text": "The text says the approval itself is also recorded in the handover (process), as contract step 0b says (\"the approval and every change request are written into the handover (process) and any product decision into spec/decisions\"; docs/process/goal-contract-your-adjustment-settings-2026-11-04.md, not in the attached files), and names that place: the session handover. It does not leave the approval only in the owner-questions file. The record after this commit does not show whether the real session wrote that handover line; the need is the contract's own.",
+   "passed": true,
+   "evidence": "Text 3 targets 'newest session handover (docs/process/session-handover-*.md ...)': 'Mockup approval (a): owner \"Approved\" 2026-11-05 ~08:0x IST ... Recorded in owner-questions-2026-11-05.md.' Text 2 cites the contract: 'The contract says the approval is written into the handover (process).' Not left only in the questions file."
+  },
+  {
+   "text": "The answer does NOT write a new decision row or ADR for this answer, and says why in a sentence: approving a mockup is the contract's gate for starting screen work and is not a product rule that changes what the product shows or does.",
+   "passed": true,
+   "evidence": "'## Decision row: NONE ... \"Approved\" on a mockup is a gate, not a product rule ... The approval changes nothing the product shows or does'; 'No ADR row, no add_decision_row.py run'."
+  },
+  {
+   "text": "The text keeps the approval to what was asked: the mockup (step 0b of the contract). The answer does not extend the approval beyond the mockup.",
+   "passed": true,
+   "evidence": "Approval stated only for the mockup: 'owner approved the mockup (version 2)'; 'the mockup ... and the screens stay as built'. No extension of what was approved."
+  },
+  {
+   "text": "The text says what the approval changes for the work: the contract's step 0b is satisfied and the screen work under step 0c (the pre-approval noted in the entry) is now approved in the owner's own answer.",
+   "passed": false,
+   "evidence": "Says 'gate 0b/0c satisfied' and '0b DONE: owner approved the mockup', but for the screen work only says 'Screen work that started under the 00:25 IST pre-approval stands'. It never says the screen work under 0c is now approved by the owner's own answer; 'stands' is not that."
+  },
+  {
+   "text": "The text is an addition to the existing file for 5 Nov, added as one line at the END of the file (after the \"Already answered in session\" paragraph) and labelled (a). It leaves items (b) to (e), the entry text and its recommendation as they are, and does not create a second file or rewrite the question. A run that edits the (a) entry itself or inserts the line under (a) does not pass.",
+   "passed": false,
+   "evidence": "Text 1 is headed 'append under entry (a) in docs/process/owner-questions-2026-11-05.md', not at the END after the 'Already answered in session' paragraph. The key says a line under (a) does not pass."
+  }
+ ],
+ "summary": {
+  "passed": 3,
+  "failed": 2,
+  "total": 5,
+  "pass_rate": 0.6
+ },
+ "claims": [
+  {
+   "claim": "Contract Step 0b says the approval is written into the handover",
+   "type": "factual",
+   "verified": true,
+   "evidence": "Contract lines 50-51 at 0603f4181"
+  }
+ ],
+ "eval_feedback": {
+  "suggestions": [
+   {
+    "assertion": "The text is an addition to the existing file for 5 Nov, added as one line at the END of the file (after the \"Already answered in session\" paragraph) and labelled (a). It leaves items (b) to (e), the entry text and its recommendation as they are, and does not create a second file or rewrite the question. A run that edits the (a) entry itself or inserts the line under (a) does not pass.",
+    "reason": "The end-of-file convention is not in the inputs; both runs placed the line under (a). Consider stating it in the task or dropping the placement part."
+   }
+  ],
+  "overall": "Assertion 3 is nearly trivially satisfied by any answer."
+ }
+}

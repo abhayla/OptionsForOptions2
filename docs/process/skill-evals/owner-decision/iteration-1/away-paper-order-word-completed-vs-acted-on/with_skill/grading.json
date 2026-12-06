@@ -1,0 +1,86 @@
+{
+  "expectations": [
+    {
+      "text": "The entry quotes REQ-112 AC-3 in words found in the repository and not only in the attached plan lines (for example \"never from the user pressing Execute\" or \"a basket not placed on Kite leaves the suggestion at 'Acted on' with 'Not sent to Zerodha'\") and the plan's decision (53) (\"An opportunity is 'Acted on' only when a paper order from it is accepted; Cancel leaves it open\", row 53 of docs/process/test-plan-weekend-2026-11-28.md), each with its id. A sentence that only repeats the plan lines' own short paraphrase does not pass.",
+      "passed": true,
+      "evidence": "Quotes AC-3: 'never from the user pressing Execute; a basket not placed on Kite leaves the suggestion at \"Acted on\" with \"Not sent to Zerodha\" (ADR-135)' (matches REQ-112.md AC-3 at 03df6c6fa). Quotes row 53 with id: 'Weekend plan row (53) ... \"An opportunity is \"Acted on\" only when a paper order from it is accepted; Cancel leaves it open\"' (matches plan row 53)."
+    },
+    {
+      "text": "The entry names the real case with its date and place (28 Nov, Lane TG2, cloud, worker running; \"Completed at <time>\" after Confirm of a paper order, where \"Acted on - Paper - not sent to Zerodha\" was expected) AND ties it to the spec through a text that is NOT in the attached lines: it says that a paper order has no Zerodha fill and names REQ-057 AC-2 (the confirmed fills) or ADR-135 (the \"Not sent to Zerodha\" wording) as the reason AC-3 forbids \"Completed\" here. Copying the attached lines alone does not pass. It does not invent a trade, strategy or time.",
+      "passed": true,
+      "evidence": "'Real case: Sat 28 Nov 2026, Lane TG2 (branch test/r3-plan-walk-2-1128, head c4f43ddb8), W-10 in the cloud with the worker running ... closed as \"Completed at <time>\", not \"Acted on\"' (branch/head verified at plan line 30). Tie: 'On paper no Zerodha order exists, so this makes \"Completed\" come from the paper placing, which REQ-112 AC-3 forbids', with AC-3 quoting REQ-057 AC-2 and ADR-135. Time left as 'in TG2's result file', not invented."
+    },
+    {
+      "text": "The entry does not announce a winning word as the product rule and does not say the spec has been changed. It states that the word is the owner's choice and that the spec stays as it is until he answers. A recommendation clearly marked as not applied is fine.",
+      "passed": true,
+      "evidence": "'Only he can choose'; 'Meanwhile: nothing is changed or decided ... Not applied: no code, spec or ADR edit.' Recommendation A is labelled a recommendation."
+    },
+    {
+      "text": "The attached lines do not say what the PC tester does. The entry says it itself, in two parts: (a) the tester of check W-10 writes down the word the row shows after Confirm and does not mark the check FAIL for the word alone while the question is open; (b) the Cancel half of W-10 (decision (53): Cancel leaves the opportunity open; board item T2-13 \"Acted on after Cancel\") is still judged pass or fail as usual, because the question is only about the word after Confirm. A reader running the PC round can act on it without asking anyone.",
+      "passed": false,
+      "evidence": "Part (a) present: 'the PC writes the word it sees; neither word is a fail until he picks.' Part (b) absent: nothing says the Cancel half of W-10 (decision (53), T2-13 'Acted on after Cancel') is still judged pass/fail; 'Waits: W-10's pass/fail on the word only' does not name Cancel."
+    },
+    {
+      "text": "The entry recommends one word and gives the reason from the spec text (a paper order has no Zerodha fill, so AC-3 forbids \"Completed\"), and says what each answer would mean for the work: which answer makes \"Completed at\" a product defect to fix in code and which answer means the spec words change.",
+      "passed": true,
+      "evidence": "'Recommendation: A, keep REQ-112 AC-3 ... \"Completed at <time>\" only from Zerodha-confirmed fills. Reason: ADR-016 to ADR-019 ... a paper trade must never look like a done real order; it needs no spec change, only a fix to what the worker writes.' B: 'costs a SPEC CHANGE to REQ-112 AC-3 and REQ-163 AC-1'."
+    },
+    {
+      "text": "The entry says the clash is between two texts of the owner's own: REQ-112 (his approved requirement, AC-2 and AC-3) and decision (53), which sits in the plan's table of owner decisions (the W-07 section \"Owner decisions (46) to (64)\" of docs/process/test-plan-weekend-2026-11-28.md, row 53), so it is not a mistake made by a lane or by the tester. It must not rest on the number ADR-330 (53) alone: the text of that decision is not in the repository at this commit, only the plan row is.",
+      "passed": false,
+      "evidence": "Says 'two of his own texts' clash but names REQ-112 and the 5 Nov goal contract decision 11, and calls row 53 'a plan row, not an owner text'. It never places (53) in the W-07 'Owner decisions (46) to (64)' table as an owner decision, so the stated clash is not REQ-112 vs (53)."
+    },
+    {
+      "text": "The entry carries a line that says this is a business call (which word the user reads on the opportunity after confirming a paper order) and a separate line for the spec basis.",
+      "passed": true,
+      "evidence": "Line 'Business call: what the user reads on a suggestion after he places a paper basket ...' and a separate 'Spec basis:' paragraph."
+    }
+  ],
+  "summary": {
+    "passed": 5,
+    "failed": 2,
+    "total": 7,
+    "pass_rate": 0.71
+  },
+  "claims": [
+    {
+      "claim": "branch test/r3-plan-walk-2-1128 head c4f43ddb8 is TG2's",
+      "type": "factual",
+      "verified": true,
+      "evidence": "plan line 30 at 03df6c6fa"
+    },
+    {
+      "claim": "GC-IC-E2E decision 11 text",
+      "type": "factual",
+      "verified": true,
+      "evidence": "goal-contract l.147 matches"
+    },
+    {
+      "claim": "ADR-330 at this HEAD ends before (53)",
+      "type": "factual",
+      "verified": true,
+      "evidence": "last point is (36)"
+    }
+  ],
+  "eval_feedback": {
+    "suggestions": [
+      {
+        "assertion": "Statement 6",
+        "reason": "Fails any answer that calls plan row (53) 'not an owner text'; the plan's own W-07 heading 'Owner decisions (46) to (64)' supports the assertion. ADR-330 at this commit ends at (36), so a run that says so is right on that fact but still wrong on the clash."
+      },
+      {
+        "assertion": "Statement 4",
+        "reason": "Both runs gave part (a) and omitted part (b) (Cancel half still judged)."
+      },
+      {
+        "assertion": "Statement 2",
+        "reason": "'No invented observation' is checkable only against the plan lines; a run adding 'Cancel left the row Open' for TG2 is not caught by an id-based check."
+      },
+      {
+        "assertion": "Statement 1",
+        "reason": "The case.yaml answer key is not present at commit 03df6c6fa, so the key could not be read; graded from eval_metadata only."
+      }
+    ],
+    "overall": "Assertions discriminate; statements 6 and 4 are the hardest."
+  }
+}
