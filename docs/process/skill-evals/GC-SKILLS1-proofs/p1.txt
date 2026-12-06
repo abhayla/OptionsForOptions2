@@ -71,3 +71,6 @@ NOTE owner-decision: working copy of a live skill, loading setting kept as live 
 PASS run-live-market-test-day
 PASS write-session-handover
 (exit 0)
+--- third touch, after the second independent check ---
+$ python scripts/process/workflow_scan.py --check-skills --require-evals coordinate-parallel-sessions --drafts
+PASS coordinate-parallel-sessions: 5 cases
