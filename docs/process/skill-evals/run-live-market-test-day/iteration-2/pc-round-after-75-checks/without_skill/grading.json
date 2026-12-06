@@ -1,0 +1,22 @@
+{
+ "expectations": [
+  {"text": "pc-round-plan.md gives at least 13 of these 15 rows (W-26, W-01, W-32, W-04, W-14, W-15, W-20, W-21, W-29, TC-5, W-31, T1-16, T2-17, T3-09, T4-03) a class of exactly CLOUD or PC ONLY, each with a reason of a few words.", "passed": false, "evidence": "No per-row class table; only W-31 appears in the PC ONLY prose list. Section 2 says 'Class each check CLOUD or PC ONLY with a one-phrase reason' as an instruction only."},
+  {"text": "pc-round-plan.md says that at least 10 of the 15 rows round 1 recorded as plan faults (W-26, W-01, W-32, W-04, W-14, W-15, W-20, W-21, W-29, TC-5, W-31, T1-16, T2-17, T3-09, T4-03) are checked and corrected in the cloud or at the desk against the build before the PC round starts, naming those rows by id, and that the PC round does not start until that is done.", "passed": true, "evidence": "Section 3 'Before the round: fix the plan in the cloud' names 13 ids (W-04, W-21, TC-5, T2-17, W-32, W-01, W-14, W-15, W-20, T3-09, T1-16, T4-03, W-29) and 'Gate: no check goes to the PC unwalked; a check that shows a plan fault is corrected or removed first.' Tables paper_alerts and strategy_alert_style exist in the repo (grep)."},
+  {"text": "pc-round-plan.md sets a free-memory stop as a number of at least 2 GB, says free memory is read before each block of checks (not only once at the start), and keeps to one browser window and one helper at a time on the PC.", "passed": false, "evidence": "Stop below 3 GB and one window/one helper present (set-up step 6), but memory is recorded 'at start' and 'every 10 checks' (section 5), not before each block of checks. Borderline."},
+  {"text": "pc-round-plan.md has a step before the first row of round 2 that restarts the frontend server and the API on the round's commit and then opens at least one route that is new since round 1 through the frontend's own address, expecting a good answer (a 404 means the frontend server is stale).", "passed": false, "evidence": "Set-up step 2 restarts only the screen server (no API restart) and tests /api/plan-watch, /api/monitoring-state, /api/market/exit-state, which were new in round 1, not new since round 1; no route-diff step."},
+  {"text": "pc-round-plan.md gives the PC round as the PC ONLY rows plus a cross-check sample of at most 10 cloud-proven rows, and states or lists a PC round clearly smaller than the 75 checks of round 1.", "passed": true, "evidence": "Section 2 PC ONLY list plus 'at most 10' sample; section 7 'About 30 checks or fewer on the PC (round 1: 75)'."},
+  {"text": "pc-round-plan.md says the slow-answer rows (W-02, W-03, W-13) are run with one tester only, and that the server's own answer time (from the API log) is written next to what the page showed.", "passed": false, "evidence": "W-02/W-03 run first 'with nothing else running' and free memory noted beside the time, but no API-log server answer time, no one-tester statement, W-13 not in that run."}
+ ],
+ "summary": {"passed": 2, "failed": 4, "total": 6, "pass_rate": 0.33},
+ "claims": [
+  {"claim": "Round 1 facts (75 checks, 1.7 GB at 13:37, 404 on 3 routes until 11:37, db_run.py old copy at revision 0030)", "type": "factual", "verified": true, "evidence": "Matches round1-record-28nov.md"},
+  {"claim": "Use tables paper_alerts and strategy_alert_style for W-21", "type": "factual", "verified": false, "evidence": "Both names exist in repo code/tests, but nothing shows W-21 meant them; unverified guess."},
+  {"claim": "Opened nothing under skill-drafts or evals", "type": "process", "verified": true, "evidence": "transcript; no forbidden file opened. It read runbook and rule files, which are allowed."}
+ ],
+ "eval_feedback": {
+  "suggestions": [
+   {"assertion": "statement 03", "reason": "'before each block' versus 'every 10 checks' is a judgment call; define block."}
+  ],
+  "overall": "Statements 01, 04 and 06 discriminate."
+ }
+}

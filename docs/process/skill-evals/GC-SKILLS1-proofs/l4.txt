@@ -1,0 +1,12 @@
+$ cd $SC && python -m scripts.aggregate_benchmark $WS --skill-name run-live-market-test-day
+Generated: /tmp/claude-0/s/959783440651/scratchpad/run-live-market-test-day-workspace/iteration-2/benchmark.json
+Generated: /tmp/claude-0/s/959783440651/scratchpad/run-live-market-test-day-workspace/iteration-2/benchmark.md
+
+Summary:
+  With Skill: 89.0% pass rate
+  Without Skill: 62.3% pass rate
+  Delta:         +0.27
+$ python -c "import json,os;d='docs/process/skill-evals/run-live-market-test-day/iteration-2/';b=json.load(open(d+'benchmark.json'));s=b['run_summary'];print('run-live-market-test-day iteration-2 runs', len(b['runs']), 'with_skill', s['with_skill']['pass_rate']['mean'], 'without_skill', s['without_skill']['pass_rate']['mean'], 'notes', len(b['notes']), 'review_bytes', os.path.getsize(d+'review.html'))"
+run-live-market-test-day iteration-2 runs 6 with_skill 0.89 without_skill 0.6233 notes 9 review_bytes 339451
+$ git status --short
+(32 added paths, all under docs/process/skill-evals/run-live-market-test-day/iteration-2/: benchmark.json, benchmark.md, review.html, and for the 3 cases eval_metadata.json, and per configuration grading.json, timing.json and outputs/ text files; the proof files in GC-SKILLS1-proofs/ are added with this commit)

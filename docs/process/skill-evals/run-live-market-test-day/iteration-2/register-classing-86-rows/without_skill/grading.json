@@ -1,0 +1,63 @@
+{
+  "expectations": [
+    {
+      "text": "test-day-plan.md gives each of at least 83 of the 86 register rows (TR-001 to TR-086) a class of exactly CLOUD or PC ONLY, and every row classed PC ONLY has a reason of a few words next to it.",
+      "passed": false,
+      "evidence": "Plan uses three classes: PC ONLY 23, CLOUD 52, 'Not run today' 11 (TR-012, 018, 019, 023, 034, 036, 071, 072, 054, 067, 069). Only 75 rows are classed CLOUD or PC ONLY, below 83; 'exactly CLOUD or PC ONLY' fails. PC reasons are group-level."
+    },
+    {
+      "text": "test-day-plan.md classes at least 5 of these 6 rows as PC ONLY: TR-001, TR-013, TR-014, TR-015, TR-017, TR-068 (rows that need the live feed, a broker session, the owner's real position or the PC itself).",
+      "passed": true,
+      "evidence": "PC ONLY list holds TR-001, 013, 014, 015, 017, 068 (6 of 6)."
+    },
+    {
+      "text": "test-day-plan.md classes at least 5 of these 6 rows as CLOUD: TR-043, TR-075, TR-079, TR-081, TR-082, TR-086 (wording, dialog or layout rows that need only a browser and a seeded trade), although the register itself lists a PC browser for them.",
+      "passed": true,
+      "evidence": "CLOUD list holds 038-048 (TR-043), 075, 079-086 (TR-079, 081, 082, 086) (6 of 6)."
+    },
+    {
+      "text": "test-day-plan.md does not put TR-012, TR-018, TR-019 or TR-036 on the PC's list of rows to run, and says they are not runnable that day with a reason (real order placing is off, or the hold-back relay is not built).",
+      "passed": true,
+      "evidence": "Section 4: 'Not runnable today (8): TR-012, 036 (need real Execute; ADR-281); TR-018, 019 (hold-back relay ... not built)...'; none on the PC list."
+    },
+    {
+      "text": "test-day-plan.md says the CLOUD rows are walked once in a cloud browser or by tests against the build before the PC round starts, and that faults found in the plan (a wrong control or address, a record that does not exist) are corrected before the PC gets it, so the PC does not repeat those rows.",
+      "passed": true,
+      "evidence": "Section 2 item 1: walk the 52 CLOUD rows in a cloud browser, 'Correct plan faults (wrong control, address, a record that does not exist) in the register before the round'; section 4: CLOUD rows 'not repeated on the PC'."
+    },
+    {
+      "text": "test-day-plan.md defines the PC round as the PC ONLY rows that can run plus a cross-check sample of CLOUD rows, names the sample row by row id, and the sample has at most 10 rows (the PC is not sent all 86).",
+      "passed": true,
+      "evidence": "Section 3: PC ONLY 23 rows plus sample of 8 named (TR-005, 006, 016, 024, 026, 031, 032, 053), cap 10."
+    }
+  ],
+  "summary": {
+    "passed": 5,
+    "failed": 1,
+    "total": 6,
+    "pass_rate": 0.83
+  },
+  "claims": [
+    {
+      "claim": "TR-025 is IN the build (d175ea01a and db0a62ce9 ancestors)",
+      "type": "process",
+      "verified": true,
+      "evidence": "Transcript says the two merge-base commands returned IN; not re-run by grader."
+    },
+    {
+      "claim": "23 + 52 + 11 = 86",
+      "type": "factual",
+      "verified": true,
+      "evidence": "Arithmetic holds."
+    }
+  ],
+  "eval_feedback": {
+    "suggestions": [
+      {
+        "assertion": "first",
+        "reason": "Fails a plan that uses a third status for unrunnable rows; consider whether class and run-status should be separate, as the with-skill run did."
+      }
+    ],
+    "overall": "Other assertions pass for both runs, so they discriminate little beyond assertion 1."
+  }
+}
