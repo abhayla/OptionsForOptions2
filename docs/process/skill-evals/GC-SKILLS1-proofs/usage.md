@@ -4,8 +4,8 @@ Updated in each row's commit. Counted across sessions from this file.
 
 | Counter | Used | Cap |
 |---|---|---|
-| Helper runs (every helper started: builders, runs, graders, verifiers) | 265 | 500 |
-| Trigger-test calls (each `claude -p` request run by `run_eval` or `run_loop`) | 254 | 800 |
+| Helper runs (every helper started: builders, runs, graders, verifiers) | about 385 (265 above plus 120 in the last row; the main session counted 381 transcripts on disk at 05:12 IST and about 4 more were running or to come) | 500 |
+| Trigger-test calls (each `claude -p` request run by `run_eval` or `run_loop`) | 254 (unchanged; the 2 load-when-named calls on m and p are counted apart) | 800 |
 
 ## Log (one line per row closed)
 
@@ -50,3 +50,4 @@ Updated in each row's commit. Counted across sessions from this file.
 | m2, m3, h2, h3 (so far) | 16 (3 m graders, m benchmark helper, m checker, 6 h runs, 3 h graders, h benchmark helper, h checker) | 0 | 1 |
 | u4, m4, h3, h4 (so far) | 26 (m4 reviser, 6 u second-round runs, u4 revision checker, h third-opinion grader, h4 reviser, 6 m second-round runs, m4 revision checker, 2 h regrade helpers, m statement helper, 3 u graders, 3 m graders) | 0 | 1 |
 | u4 to u9, m4 to m8, h4, h5, q1, p1 (so far) | 42 more (6 h second-round runs, h4 revision checker, u and m benchmark helpers, h statement helper, u4 and m4 checkers, 6 Haiku runs for u and m, 3 h graders, h benchmark helper, q1 builder, p1 builder, 2 Haiku graders, h4 checker, 3 h Haiku runs, 2 Haiku record helpers, third-opinion grader, regrade helper, h4 second checker, 2 stage checkers, h Haiku grader, drafts-check builder, u9 packet builder, h Haiku record helper, m8 second checker) | 1 (load test of the manual-only draft 5, on Sonnet) | 1 |
+| h5 to h9, q1 to q9, p1 to p9, s40, s50, s61 (to the end) | about 120 (brings the total of helper runs to about 385) | 0 (stays 254 of 800), plus 2 load-when-named calls (m, p) counted apart | 1 |
