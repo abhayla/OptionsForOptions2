@@ -48,17 +48,25 @@ manual work and missing features). The rule is `.claude/rules/project/improve-pr
 Spec basis for any question to the owner still applies (`spec-first.md` R2).
 
 ## Repeated workflows (owner, 6 Dec 2026)
-`python scripts/process/workflow_scan.py` lists the unprocessed log rows, repeated commit shapes, drafts and the skill
-count; `--summary` is the one-line form shown at session start and end. Sources:
-https://code.claude.com/docs/en/skills and https://platform.claude.com/docs/en/agents-and-tools/agent-skills/best-practices.
+`python scripts/process/workflow_scan.py` lists the unprocessed log rows, repeated commit shapes, repeated file-name
+shapes under `docs/process/`, drafts and the skill count; `--summary` is the one-line form. It shows at every session
+start while anything is unprocessed; at session end only in a session over 60 minutes, when (A) no friction row was
+written today, or (B) rows older than 7 days or a draft await and the unprocessed count has not fallen since session
+start (adding rows never silences it; only processing them does: a status of `recommended`, `decided: do`,
+`decided: not now`, `done` or `mitigated`; any other status counts as unprocessed). Shapes you read and judge not a
+workflow go in `docs/process/workflow-scan-reviewed.md` (shape, kind, verdict, date) and drop out of the scan.
+Sources: https://code.claude.com/docs/en/skills and
+https://platform.claude.com/docs/en/agents-and-tools/agent-skills/best-practices.
 1. **Sort first, one remedy each.** The step should not exist: remove it or fix the environment. It must happen every
    time: a hook or a script. A multi-step procedure that needs judgement: a skill.
 2. **Evidence bar for a skill suggestion.** The third occurrence, the count and the minutes lost, and three real past
-   cases (dated) the draft is tried against. Fewer than three cases: not yet.
-3. **Draft standard.** `docs/process/skill-drafts/<name>/SKILL.md` plus `cases.md`. The description says what it does
-   and when, trigger first, third person, at most 1024 characters. Body at most 500 lines: only what the model does not
-   already know, one prescribed way, deterministic steps as a bundled script, references one level deep, nothing that
-   goes stale. It must pass `python scripts/process/workflow_scan.py --check-drafts`.
+   cases (dated, 8+ words each, each with an `Expected with this skill:` line) the draft is tried against. Fewer than
+   three: not yet.
+3. **Draft standard.** `docs/process/skill-drafts/<name>/SKILL.md` plus `cases.md`; nothing enters `.claude/skills/`
+   without the owner's yes. The description says what it does and when, trigger first, third person, at most 1024
+   characters. Body at most 500 lines: only what the model does not already know, one prescribed way, deterministic
+   steps as a bundled script, references one level deep, nothing that goes stale. It must pass
+   `python scripts/process/workflow_scan.py --check-drafts`.
 4. **Manual-only.** A skill that pushes, merges, deploys, touches orders or deletes carries
    `disable-model-invocation: true`.
 5. **Budget.** At most 15 project skills. At each improve pass, name any skill no session used in 30 days as a retire

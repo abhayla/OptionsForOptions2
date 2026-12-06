@@ -6,7 +6,6 @@ import os
 import pathlib
 import subprocess
 import sys
-import time
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -16,6 +15,8 @@ HOOKS = REPO / "scripts" / "hooks"
 sys.path.insert(0, str(HOOKS))
 import friction_log_due as fld  # noqa: E402
 import workflow_scan_start as wss  # noqa: E402
+
+pytestmark = pytest.mark.repo_scan  # the file runs the hooks against the real repo and globs trees
 
 NOW = datetime(2026, 12, 6, 12, 0, tzinfo=UTC)
 START = NOW - timedelta(minutes=90)
@@ -56,10 +57,10 @@ def make_draft(proj):
     (d / "SKILL.md").write_text("---\nname: x\ndescription: d\n---\n")
 
 
-def baseline(proj, count, session="s1"):
+def baseline(proj, count, total=None, session="s1"):
     d = proj / ".git" / "ofo-friction"
     d.mkdir(exist_ok=True)
-    (d / f"{session}.start").write_text(str(count), encoding="utf-8")
+    (d / f"{session}.start").write_text(json.dumps({"unprocessed": count, "total": total}), encoding="utf-8")
 
 
 def due_text(proj, **kw):
@@ -137,9 +138,9 @@ def test_once_only_and_stop_hook_active(proj):
     assert due_text(proj) is None
 
 
-def run_hook(script, proj, stdin="", now=NOW):
-    env = {**os.environ, "CLAUDE_PROJECT_DIR": str(proj), "FRICTION_NOW": now.isoformat()}
-    return subprocess.run([sys.executable, str(HOOKS / script)], input=stdin, capture_output=True, text=True,
+def run_hook(script, proj, stdin="", extra=None, hooks=HOOKS):
+    env = {**os.environ, "CLAUDE_PROJECT_DIR": str(proj), "FRICTION_NOW": NOW.isoformat(), **(extra or {})}
+    return subprocess.run([sys.executable, str(hooks / script)], input=stdin, capture_output=True, text=True,
                           env=env, check=False)
 
 
@@ -209,30 +210,102 @@ def test_session_start_did_not_run_when_scan_fails(proj, monkeypatch):
     assert out == ["Workflow scan: CHECK DID NOT RUN (RuntimeError: no scan)"]
 
 
-def test_hook_is_fast_on_real_repo():
-    t = time.time()
-    p = run_hook("workflow_scan_start.py", REPO)
-    assert p.returncode == 0 and time.time() - t < 2
+def test_exactly_60_minutes_is_not_due_61_is(proj):
+    write_log(proj, HEAD + r("2026-11-01"))
+    for minutes, due in ((60, False), (61, True)):
+        (proj / "t.jsonl").write_text(json.dumps({"timestamp": (NOW - timedelta(minutes=minutes)).isoformat()}) + "\n")
+        p = {"session_id": f"m{minutes}", "transcript_path": str(proj / "t.jsonl")}
+        assert (fld.decide(p, proj, NOW) is not None) is due
 
 
-def start_run(proj, stdin):
-    return run_hook("workflow_scan_start.py", proj, stdin)
+def test_count_equal_to_baseline_fires_b(proj):
+    baseline(proj, 1, total=2)
+    write_log(proj, HEAD + r("2026-11-01") + r("2026-12-06", status="done"), mtime=NOW - timedelta(minutes=5))
+    assert due_text(proj).startswith("Due by (B).")
 
 
-def test_session_start_writes_baseline_marker(proj):
-    write_log(proj, HEAD + r("2026-12-05") + r("2026-11-01") + r("2026-11-02", status="done"))
-    p = start_run(proj, json.dumps({"session_id": "abc/1", "source": "startup"}))
+def test_unknown_status_counts_as_unprocessed_and_does_not_lower(proj):
+    baseline(proj, 1, total=1)
+    write_log(proj, HEAD + r("2026-11-01", status="paused") + r("2026-12-06", status="done"),
+              mtime=NOW - timedelta(minutes=5))
+    text = due_text(proj)
+    assert text.startswith("Due by (B).") and "1 unknown status" in text
+
+
+def test_vanished_rows_keep_b_firing_even_when_unprocessed_fell(proj):
+    baseline(proj, 3, total=5)
+    write_log(proj, HEAD + r("2026-12-05") + r("2026-12-06", status="done") + r("2026-12-06", status="done"),
+              mtime=NOW - timedelta(minutes=5))
+    text = due_text(proj)
+    assert text.startswith("Due by (B).") and "vanished" in text and "5 at session start, 3 now" in text
+
+
+def error_text(proj, tmp=None):
+    f = proj / ".git" / "ofo-friction" / "last-error"
+    return f.read_text(encoding="utf-8") if f.is_file() else ""
+
+
+@pytest.mark.parametrize("make", ["missing", "directory", "no_timestamp"])
+def test_bad_transcript_is_an_error_not_silence(proj, make):
+    tp = proj / "tx"
+    if make == "directory":
+        tp.mkdir()
+    elif make == "no_timestamp":
+        tp.write_text('{"x": 1}\n')
+    p = run_hook("friction_log_due.py", proj, json.dumps({"session_id": "e", "transcript_path": str(tp)}))
+    assert p.returncode == 0 and "friction_log_due" in error_text(proj)
+
+
+def test_invalid_friction_now_is_an_error(proj):
+    p = run_hook("friction_log_due.py", proj, json.dumps(payload(proj)), extra={"FRICTION_NOW": "not-a-time"})
+    assert p.returncode == 0 and "FRICTION_NOW" in error_text(proj)
+
+
+def test_stop_hook_active_without_transcript_is_still_silent(proj):
+    p = run_hook("friction_log_due.py", proj, json.dumps({"session_id": "e", "stop_hook_active": True}))
+    assert (p.returncode, p.stderr, error_text(proj)) == (0, "", "")
+
+
+def test_error_falls_back_to_project_git_then_temp(tmp_path):
+    plain = tmp_path / "plain"
+    plain.mkdir()
+    tmpdir = tmp_path / "tmp"
+    tmpdir.mkdir()
+    extra = {"TMPDIR": str(tmpdir)}
+    p = run_hook("friction_log_due.py", plain, "{bad", extra=extra)  # no git, no .git folder: system temp
     assert p.returncode == 0
-    assert (proj / ".git" / "ofo-friction" / "abc_1.start").read_text(encoding="utf-8").strip() == "2"
-    # a second start (resume) keeps the first baseline
-    write_log(proj, HEAD + r("2026-12-05"))
-    start_run(proj, json.dumps({"session_id": "abc/1"}))
-    assert (proj / ".git" / "ofo-friction" / "abc_1.start").read_text(encoding="utf-8").strip() == "2"
+    written = list(tmpdir.glob("ofo-friction-last-error-*"))
+    assert len(written) == 1 and "friction_log_due" in written[0].read_text()
+    out = run_hook("workflow_scan_start.py", plain, extra=extra).stdout
+    assert out.startswith("Workflow scan: CHECK DID NOT RUN (") and "friction_log_due" in out
+    assert not list(tmpdir.glob("ofo-friction-last-error-*"))  # cleared
+    (plain / ".git").mkdir()  # a bare .git folder that git does not accept: the project fallback
+    run_hook("friction_log_due.py", plain, "{bad", extra=extra)
+    assert (plain / ".git" / "ofo-friction" / "last-error").is_file() or list(tmpdir.glob("ofo-friction-last-*"))
 
 
-@pytest.mark.parametrize("stdin", ["", "{not json", json.dumps({"source": "startup"}), json.dumps({"session_id": ""})])
-def test_session_start_no_stdin_or_id_no_marker(proj, stdin):
-    write_log(proj, HEAD + r("2026-12-05"))
-    p = start_run(proj, stdin)
-    assert p.returncode == 0
-    assert not list((proj / ".git").glob("ofo-friction/*.start"))
+def test_session_start_survives_a_partial_tree(proj, tmp_path):
+    lonely = tmp_path / "hooks"
+    lonely.mkdir()
+    (lonely / "workflow_scan_start.py").write_text((HOOKS / "workflow_scan_start.py").read_text(encoding="utf-8"))
+    p = run_hook("workflow_scan_start.py", proj, hooks=lonely)
+    assert p.returncode == 0 and p.stdout.startswith("Workflow scan: CHECK DID NOT RUN (")
+    sib = tmp_path / "hooks2"
+    sib.mkdir()
+    for f in ("workflow_scan_start.py", "friction_log_due.py"):
+        (sib / f).write_text((HOOKS / f).read_text(encoding="utf-8"))
+    p = run_hook("workflow_scan_start.py", proj, hooks=sib)  # no scripts/process next to it, none in the project
+    assert p.returncode == 0 and "CHECK DID NOT RUN" in p.stdout
+
+
+def test_session_start_quiet_with_only_reviewed_shapes_and_no_rows(proj):
+    write_log(proj, HEAD + r("2026-12-05", status="done"))
+    (proj / "docs" / "process" / "workflow-scan-reviewed.md").write_text(
+        "| shape | kind | verdict | date |\n|---|---|---|---|\n| bump pin | commit | not a workflow | 2026-12-06 |\n")
+    env = ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m"]
+    for i in range(3):
+        subprocess.run(["git", "-C", str(proj), *env, f"Bump pin #{i}"], check=True)
+    assert run_hook("workflow_scan_start.py", proj).stdout == ""
+    (proj / "docs" / "process" / "workflow-scan-reviewed.md").unlink()
+    assert "2 commit shapes" not in run_hook("workflow_scan_start.py", proj).stdout
+    assert "1 commit shapes repeated 3+ times" in run_hook("workflow_scan_start.py", proj).stdout

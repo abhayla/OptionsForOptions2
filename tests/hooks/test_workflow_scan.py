@@ -4,9 +4,11 @@ import json
 import pathlib
 import subprocess
 import sys
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import pytest
+
+pytestmark = pytest.mark.repo_scan  # the file reads the real repo and globs trees
 
 REPO = pathlib.Path(__file__).resolve().parents[2]
 SCRIPT = REPO / "scripts" / "process" / "workflow_scan.py"
@@ -30,14 +32,23 @@ def write_log(root, text):
 def test_every_status_and_text_after_status(tmp_path):
     write_log(tmp_path, "intro\n\n" + HEAD + row(status="new") + row(status="new (owner approval for x)", cls="wait")
               + row(date="2026-12-05", status="recommended") + row(status="decided: do")
-              + row(status="decided: not now") + row(status="done (rule in place)") + row(status="mitigated; later"))
+              + row(status="decided: not now") + row(status="done (rule in place)") + row(status="mitigated; later")
+              + row(status="newish") + row(status="paused") + row(status="new[x]"))
     log = ws.parse_log(tmp_path, NOW)
     assert log["state"] == "stated"
-    assert log["by_status"] == {"new": 2, "recommended": 1, "decided: do": 1, "decided: not now": 1, "done": 1,
-                                "other": 1}
-    assert log["new"] == 2
-    assert log["new_by_class"] == {"repeat by hand": 1, "wait": 1}
+    assert log["by_status"] == {"new": 3, "recommended": 1, "decided: do": 1, "decided: not now": 1, "done": 1,
+                                "mitigated": 1, "unknown status": 2}
+    assert (log["new"], log["unknown"], log["unprocessed"]) == (3, 2, 5)
+    assert log["new_by_class"] == {"repeat by hand": 2, "wait": 1}
     assert log["oldest_new_days"] == 9
+    assert "2 unknown status" in ws.summary_line(ws.scan(tmp_path, NOW))
+
+
+@pytest.mark.parametrize("age,old", [(7, False), (8, True)])
+def test_exactly_seven_days_is_not_old(tmp_path, age, old):
+    d = (NOW.date() - timedelta(days=age)).isoformat()
+    write_log(tmp_path, HEAD + row(date=d))
+    assert ws.scan(tmp_path, NOW)["old_new_rows"] is old
 
 
 def test_unparsed_row_reported_not_dropped(tmp_path):
@@ -173,7 +184,8 @@ def test_skill_cap_states(tmp_path, n, state):
 
 
 GOOD = "---\nname: my-draft\ndescription: Use when the thing happens. Does the thing.\n---\n# Body\nOne step.\n"
-CASES = "- 2026-11-01 case a\n- 2026-11-10 case b\n- 2026-11-20 case c\n"
+CASE_TAIL = "the lane brief was rewritten by hand again. Expected with this skill: one command"
+CASES = "".join(f"- 2026-11-{d} {CASE_TAIL}\n" for d in ("01", "10", "20"))
 
 
 def make_draft(root, text=GOOD, cases=CASES, name="my-draft"):
@@ -199,8 +211,12 @@ def test_draft_pass(tmp_path):
     (GOOD.replace("Use when the thing happens.", "x" * 1100), CASES, "max 1024"),
     (GOOD + "line\n" * 500, CASES, "max 500"),
     (GOOD, None, "cases.md missing"),
-    (GOOD, "- 2026-11-01 only\n- not a date\n", "lists 1 dated"),
+    (GOOD, CASES.split("\n", 1)[0] + "\n- not a date\n" + "Expected with this skill:\n" * 2, "lists 1 real cases"),
+    (GOOD, "".join(f"- 2026-11-0{d} short case text\n" for d in (1, 2, 3)) + "Expected with this skill:\n" * 3,
+     "lists 0 real cases"),
+    (GOOD, CASES.replace("Expected with this skill:", "Result:"), "Expected with this skill:"),
     (GOOD + "Then push the branch.\n", CASES, "disable-model-invocation"),
+    (GOOD.replace("Does the thing.", "Deploys the thing."), CASES, "disable-model-invocation"),
     (GOOD + "See [x](refs/sub/deep.md).\n", CASES, "deeper than one directory"),
 ])
 def test_draft_each_fail_reason(tmp_path, text, cases, needle):
@@ -272,3 +288,72 @@ def test_real_log_counts_match_grep():
     expect = sum(1 for ln in text.split("\n") if ln.startswith("|") and ln.rstrip().rstrip("|").split("|")[-1]
                  .strip().lower().startswith("new"))
     assert log["new"] == expect and log["unparsed"] == 0
+
+
+def test_cases_boundary_two_fail_three_pass(tmp_path):
+    two = "".join(CASES.splitlines(keepends=True)[:2])
+    make_draft(tmp_path, GOOD, two)
+    assert "lists 2 real cases" in ws.check_drafts(tmp_path)[0][1][0] or ws.check_drafts(tmp_path)[0][1]
+    (tmp_path / "docs" / "process" / "skill-drafts" / "my-draft" / "cases.md").write_text(CASES)
+    assert ws.check_drafts(tmp_path) == [("my-draft", [])]
+
+
+@pytest.mark.parametrize("n,ok", [(500, True), (501, False)])
+def test_body_boundary(tmp_path, n, ok):
+    make_draft(tmp_path, "---\nname: my-draft\ndescription: Use when x.\n---\n" + "line\n" * n)
+    assert (ws.check_drafts(tmp_path)[0][1] == []) is ok
+
+
+@pytest.mark.parametrize("text", ["deployed it", "reorder the list", "in order to win", "In Order To win"])
+def test_risky_words_are_whole_words_only(tmp_path, text):
+    make_draft(tmp_path, GOOD + text + "\n")
+    assert ws.check_drafts(tmp_path) == [("my-draft", [])]
+
+
+def test_risky_word_in_description_trips(tmp_path):
+    make_draft(tmp_path, GOOD.replace("Does the thing.", "Merges the thing."))
+    assert "disable-model-invocation" in ws.check_drafts(tmp_path)[0][1][0]
+
+
+@pytest.mark.parametrize("fold", [">", "|", ">-"])
+def test_multiline_description_is_read_in_full(tmp_path, fold):
+    t = (f"---\nname: my-draft\ndescription: {fold}\n  Use when the thing happens.\n"
+         "  It then deletes the thing.\n---\nBody\n")
+    make_draft(tmp_path, t)
+    assert "disable-model-invocation" in ws.check_drafts(tmp_path)[0][1][0]
+    t2 = f"---\nname: my-draft\ndescription: {fold}\n  " + "word " * 300 + "\n---\nBody\n"
+    make_draft(tmp_path / "o2", t2)  # a different root, so the draft folder is made once per tree
+    assert any("max 1024" in w for w in ws.check_drafts(tmp_path / "o2")[0][1])
+
+
+LEDGER = "| shape | kind | verdict | date |\n|---|---|---|---|\n"
+
+
+def test_ledger_hides_reviewed_shapes_everywhere(tmp_path):
+    d = tmp_path / "docs" / "process"
+    d.mkdir(parents=True)
+    for i in range(3):
+        (d / f"brief-W-00{i}.md").write_text("x")
+        (d / f"handover-{i}.md").write_text("x")
+    (d / "workflow-scan-reviewed.md").write_text(
+        LEDGER + "| brief w | file | not a workflow: one brief per work item | 2026-12-06 |\n"
+        "| bump pin | commit | not a workflow | 2026-12-06 |\n")
+    rep = ws.scan(tmp_path, NOW)
+    assert [s for s, _ in rep["files"]["shapes"]] == ["handover"]
+    assert "1 file-name shapes" in ws.summary_line(rep)
+    (d / "workflow-scan-reviewed.md").write_text(LEDGER + "| brief w | file | x | 2026-12-06 |\n"
+                                                  "| handover | file | x | 2026-12-06 |\n")
+    rep = ws.scan(tmp_path, NOW)
+    assert rep["files"]["shapes"] == [] and rep["unprocessed"] is True  # the log is absent: still reported
+    write_log(tmp_path, HEAD + row(status="done"))
+    assert ws.scan(tmp_path, NOW)["unprocessed"] is False
+
+
+def test_ledger_kind_must_match(tmp_path):
+    d = tmp_path / "docs" / "process"
+    d.mkdir(parents=True)
+    for i in range(3):
+        (d / f"brief-W-00{i}.md").write_text("x")
+    (d / "workflow-scan-reviewed.md").write_text(LEDGER + "| brief w | commit | x | 2026-12-06 |\n")
+    assert ws.files_sweep(tmp_path)["shapes"]
+    assert [s for s, _ in ws.scan(tmp_path, NOW)["files"]["shapes"]] == ["brief w"]

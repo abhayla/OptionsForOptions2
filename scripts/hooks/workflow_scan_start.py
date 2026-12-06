@@ -7,25 +7,35 @@ Always exits 0. Shares its code with the Stop hook (`friction_log_due.py`) and `
 """
 from __future__ import annotations
 
+import contextlib
+import importlib
 import json
 import os
 import sys
 from datetime import UTC, datetime
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-import friction_log_due as fld
+HERE = Path(__file__).resolve().parent
+
+
+def load_fld():
+    """Import the sibling module inside a try: a partial tree must give the DID NOT RUN line, not a traceback."""
+    sys.path.insert(0, str(HERE))
+    return importlib.import_module("friction_log_due")
 
 
 def lines(root: Path, now: datetime) -> list[str]:
     out: list[str] = []
     try:
-        common = fld.common_dir(root)
-        err = common / "ofo-friction" / "last-error" if common else None
-        if err is not None and err.is_file():
-            reason = " ".join(err.read_text(encoding="utf-8", errors="replace").split()) or "unknown error"
-            out.append(f"Workflow scan: CHECK DID NOT RUN ({reason})")
-            err.unlink()
+        fld = load_fld()
+    except Exception as e:  # noqa: BLE001
+        return [f"Workflow scan: CHECK DID NOT RUN ({type(e).__name__}: {e})".replace("\n", " ")]
+    try:
+        for err in fld.error_paths(root):
+            if err.is_file():
+                reason = " ".join(err.read_text(encoding="utf-8", errors="replace").split()) or "unknown error"
+                out.append(f"Workflow scan: CHECK DID NOT RUN ({reason})")
+                err.unlink()
     except Exception as e:  # noqa: BLE001
         out.append(f"Workflow scan: CHECK DID NOT RUN (last-error unreadable: {type(e).__name__})")
     try:
@@ -50,17 +60,20 @@ def read_session_id() -> str | None:
 
 
 def write_baseline(root: Path, session: str | None, now: datetime) -> None:
-    """Record the `new` count at session start (first start wins; a resume keeps it). Never raises."""
+    """Record the unprocessed and total row counts at session start (first start wins). Never raises."""
     if not session:
         return
     try:
+        fld = load_fld()
         f = fld.baseline_path(root, session)
         if f is None or f.exists():
             return
+        log = fld.load_scan(root).parse_log(root, now)
         f.parent.mkdir(parents=True, exist_ok=True)
-        f.write_text(str(fld.load_scan(root).parse_log(root, now)["new"]), encoding="utf-8")
+        f.write_text(json.dumps({"unprocessed": log["unprocessed"], "total": log["rows"]}), encoding="utf-8")
     except Exception as e:  # noqa: BLE001
-        fld.record_error(root, e, now)
+        with contextlib.suppress(Exception):
+            load_fld().record_error(root, e, now)
 
 
 def main() -> int:

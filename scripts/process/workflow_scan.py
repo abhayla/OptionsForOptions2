@@ -41,10 +41,17 @@ DESC_MAX = 1024
 BODY_MAX = 500
 CASES_MIN = 3
 MAX_REF_PARTS = 2
+LEDGER_COLUMNS = 4
 CLASSES = ("wait", "repeat by hand", "same mistake twice", "missing tool", "missing feature", "unclear rule",
            "owner time")
 RESERVED_NAMES = {"helper", "utils", "tools", "misc"}
-RISKY = re.compile(r"\b(push|merge|deploy|order|delete)\w*", re.IGNORECASE)
+RISKY = re.compile(r"\b(?:push|pushes|merge|merges|deploy|deploys|order|orders|delete|deletes)\b", re.IGNORECASE)
+IN_ORDER_TO = re.compile(r"\bin\s+order\s+to\b", re.IGNORECASE)
+CASE_LINE = re.compile(r"-\s+20\d\d-\d\d-\d\d\s+(.*)")
+CASE_WORDS_MIN = 8
+EXPECTED_MARK = "Expected with this skill:"
+LEDGER = Path("docs/process/workflow-scan-reviewed.md")
+PROCESSED = ("recommended", "decided: do", "decided: not now", "done", "mitigated")
 MONTHS = "jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec"
 
 
@@ -53,19 +60,16 @@ class ScanError(Exception):
 
 
 # ---------------------------------------------------------------- friction log
+def _starts_with_word(text: str, word: str) -> bool:
+    return re.match(rf"{re.escape(word)}(?=$|[\s(\[;:,.])", text) is not None
+
+
 def status_kind(status: str) -> str:
+    """`new` exactly (or followed by a space or bracket), one of PROCESSED, else `unknown status` (unprocessed)."""
     s = status.strip().lower()
-    if s.startswith("new"):
+    if _starts_with_word(s, "new"):
         return "new"
-    if s.startswith("recommended"):
-        return "recommended"
-    if s.startswith("decided: not now"):
-        return "decided: not now"
-    if s.startswith("decided: do"):
-        return "decided: do"
-    if s.startswith("done"):
-        return "done"
-    return "other"
+    return next((k for k in PROCESSED if _starts_with_word(s, k)), "unknown status")
 
 
 def class_kind(cell: str) -> str:
@@ -92,10 +96,24 @@ def _split_row(ln: str) -> list[str] | None:
     return None if all(re.fullmatch(r":?-{3,}:?", c) for c in cells) else cells
 
 
+def _finish(out: dict, by_status: Counter, by_class: Counter, oldest: int | None) -> dict:
+    out["by_status"] = dict(by_status)
+    out["new"] = by_status.get("new", 0)
+    out["unknown"] = by_status.get("unknown status", 0)
+    out["unprocessed"] = out["new"] + out["unknown"]
+    out["new_by_class"] = dict(by_class)
+    out["oldest_new_days"] = oldest
+    if out["unparsed"]:
+        out["state"] = "ambiguous"
+    elif out["rows"] == 0:
+        out["state"] = "empty"
+    return out
+
+
 def parse_log(root: Path, now: datetime) -> dict:
     """Rows by status; `new` rows by class; age of the oldest `new` row; unparsed rows listed, never dropped."""
-    out = {"state": "stated", "rows": 0, "by_status": {}, "new": 0, "new_by_class": {}, "oldest_new_days": None,
-           "undated": 0, "unparsed": 0, "unparsed_lines": []}
+    out = {"state": "stated", "rows": 0, "by_status": {}, "new": 0, "unknown": 0, "unprocessed": 0,
+           "new_by_class": {}, "oldest_new_days": None, "undated": 0, "unparsed": 0, "unparsed_lines": []}
     f = root / LOG
     if not f.is_file():
         out["state"] = "absent"
@@ -120,23 +138,16 @@ def parse_log(root: Path, now: datetime) -> dict:
         out["rows"] += 1
         kind = status_kind(cells[-1])
         by_status[kind] += 1
-        if kind != "new":
+        if kind not in ("new", "unknown status"):
             continue
-        by_class[class_kind(cells[5])] += 1
+        if kind == "new":
+            by_class[class_kind(cells[5])] += 1
         age = _age_days(cells[0], today)
         if age is None:
             out["undated"] += 1
         else:
             oldest = age if oldest is None else max(oldest, age)
-    out["by_status"] = dict(by_status)
-    out["new"] = by_status.get("new", 0)
-    out["new_by_class"] = dict(by_class)
-    out["oldest_new_days"] = oldest
-    if out["unparsed"]:
-        out["state"] = "ambiguous"
-    elif out["rows"] == 0:
-        out["state"] = "empty"
-    return out
+    return _finish(out, by_status, by_class, oldest)
 
 
 # ------------------------------------------------------------------- git sweep
@@ -219,18 +230,28 @@ def skills_report(root: Path) -> dict:
 
 
 # ---------------------------------------------------------------- draft check
+def _frontmatter_keys(lines: list[str]) -> dict[str, str]:
+    """Top-level `key: value` pairs; indented lines continue the previous value (folded, literal or plain)."""
+    parts: dict[str, list[str]] = {}
+    key = None
+    for ln in lines:
+        m = re.match(r"([A-Za-z0-9_-]+)\s*:\s*(.*)$", ln)
+        if m:
+            key = m.group(1)
+            first = m.group(2).strip()
+            parts[key] = [] if re.fullmatch(r"[>|][+-]?", first) else [first]
+        elif key and ln[:1] in (" ", "\t") and ln.strip():
+            parts[key].append(ln.strip())
+    return {k: " ".join(v).strip().strip("'\"") for k, v in parts.items()}
+
+
 def split_frontmatter(text: str) -> tuple[dict[str, str] | None, str]:
     lines = text.split("\n")
     if not lines or lines[0].strip() != "---":
         return None, text
     for i in range(1, len(lines)):
         if lines[i].strip() == "---":
-            fm: dict[str, str] = {}
-            for ln in lines[1:i]:
-                m = re.match(r"([A-Za-z0-9_-]+)\s*:\s*(.*)$", ln)
-                if m:
-                    fm[m.group(1)] = m.group(2).strip().strip("'\"")
-            return fm, "\n".join(lines[i + 1:])
+            return _frontmatter_keys(lines[1:i]), "\n".join(lines[i + 1:])
     return None, text
 
 
@@ -262,8 +283,14 @@ def _cases_issues(cases: Path) -> list[str]:
     if not cases.is_file():
         return ["cases.md missing"]
     lines = cases.read_text(encoding="utf-8", errors="replace").split("\n")
-    n_cases = sum(1 for ln in lines if ln.startswith("- 20"))
-    return [] if n_cases >= CASES_MIN else [f"cases.md lists {n_cases} dated real cases (need 3)"]
+    why = []
+    n_cases = sum(1 for ln in lines if (m := CASE_LINE.match(ln)) and len(m.group(1).split()) >= CASE_WORDS_MIN)
+    if n_cases < CASES_MIN:
+        why.append(f"cases.md lists {n_cases} real cases with a date and {CASE_WORDS_MIN}+ words (need 3)")
+    n_expected = sum(ln.count(EXPECTED_MARK) for ln in lines)
+    if n_expected < CASES_MIN:
+        why.append(f"cases.md has '{EXPECTED_MARK}' {n_expected} times (need 3)")
+    return why
 
 
 def _reference_issues(body: str) -> list[str]:
@@ -287,7 +314,8 @@ def check_draft(d: Path) -> list[str]:
     if n_lines > BODY_MAX:
         why.append(f"body is {n_lines} lines (max 500)")
     why += _cases_issues(d / "cases.md")
-    if RISKY.search(body) and fm.get("disable-model-invocation", "").lower() != "true":
+    text = IN_ORDER_TO.sub(" ", body + "\n" + fm.get("description", ""))
+    if RISKY.search(text) and fm.get("disable-model-invocation", "").lower() != "true":
         why.append("mentions push/merge/deploy/order/delete: frontmatter needs disable-model-invocation: true")
     return why + _reference_issues(body)
 
@@ -299,21 +327,37 @@ def check_drafts(root: Path) -> list[tuple[str, list[str]]]:
 
 
 # ---------------------------------------------------------------------- report
+def parse_ledger(root: Path) -> set[tuple[str, str]]:
+    """(kind, shape) pairs reviewed and judged not a workflow; empty when the ledger file is absent."""
+    f = root / LEDGER
+    if not f.is_file():
+        return set()
+    out = set()
+    for ln in f.read_text(encoding="utf-8", errors="replace").split("\n"):
+        cells = _split_row(ln)
+        if cells and len(cells) == LEDGER_COLUMNS and cells[1].lower() in ("commit", "file"):
+            out.add((cells[1].lower(), cells[0].strip().lower()))
+    return out
+
+
 def scan(root: Path, now: datetime) -> dict:
     log = parse_log(root, now)
     git = git_sweep(root)
     files = files_sweep(root)
     skills = skills_report(root)
-    n_shapes = len(git["shapes"])
-    actionable = (log["new"] > 0 or log["unparsed"] > 0 or log["state"] in ("absent", "not found")
-                  or n_shapes > 0 or bool(skills["drafts"]) or skills["state"] == "over cap")
+    reviewed = parse_ledger(root)
+    git["shapes"] = [(s, n) for s, n in git["shapes"] if ("commit", s) not in reviewed]
+    files["shapes"] = [(s, n) for s, n in files["shapes"] if ("file", s) not in reviewed]
+    actionable = (log["unprocessed"] > 0 or log["unparsed"] > 0 or log["state"] in ("absent", "not found")
+                  or bool(git["shapes"]) or bool(files["shapes"]) or bool(skills["drafts"])
+                  or skills["state"] == "over cap")
     return {"log": log, "git": git, "files": files, "skills": skills, "unprocessed": actionable,
-            "old_new_rows": _old(log)}
+            "reviewed_shapes": len(reviewed), "old_new_rows": _old(log)}
 
 
 def _old(log: dict) -> bool:
     age = log["oldest_new_days"]
-    return bool(log["new"]) and age is not None and age > OLD_DAYS
+    return bool(log["unprocessed"]) and age is not None and age > OLD_DAYS
 
 
 def summary_line(rep: dict) -> str:
@@ -324,8 +368,9 @@ def summary_line(rep: dict) -> str:
         first = "friction log empty (0 rows)"
     else:
         oldest = f"oldest {log['oldest_new_days']} days; " if log["oldest_new_days"] is not None else ""
-        first = (f"{log['new']} log rows unprocessed ({oldest}"
-                 f"{log['new_by_class'].get('repeat by hand', 0)} repeat by hand)")
+        unknown = f"; {log['unknown']} unknown status" if log["unknown"] else ""
+        first = (f"{log['unprocessed']} log rows unprocessed ({oldest}"
+                 f"{log['new_by_class'].get('repeat by hand', 0)} repeat by hand{unknown})")
         if log["unparsed"]:
             first += f", {log['unparsed']} unparsed rows"
     if git["state"] == "not available":
@@ -345,8 +390,8 @@ def summary_line(rep: dict) -> str:
 def human_table(rep: dict) -> str:
     log, git, sk = rep["log"], rep["git"], rep["skills"]
     out = [f"Friction log: {log['state']} ({log['rows']} rows)"]
-    out.extend(f"  {k:<18}{log['by_status'].get(k, 0)}"
-               for k in ("new", "recommended", "decided: do", "decided: not now", "done", "other"))
+    out.extend(f"  {k:<18}{log['by_status'].get(k, 0)}" for k in ("new", "recommended", "decided: do",
+               "decided: not now", "done", "mitigated", "unknown status"))
     lines_note = f" (lines {log['unparsed_lines']})" if log["unparsed"] else ""
     out.append(f"  {'unparsed':<18}{log['unparsed']}{lines_note}")
     if log["new"]:
@@ -367,6 +412,7 @@ def human_table(rep: dict) -> str:
         out.append(f"File-name shapes (docs/process, {fl['files']} files, seen {SHAPE_MIN}+ times): {fl['state']}, "
                    f"{len(fl['shapes'])} shapes")
         out.extend(f"  {n:>4}  {s}" for s, n in fl["shapes"])
+    out.append(f"Reviewed ledger: {rep['reviewed_shapes']} shapes left out ({LEDGER})")
     out.append(f"Skills: {sk['count']} of {sk['cap']} ({sk['state']})")
     out.append(f"Drafts awaiting the owner: {len(sk['drafts'])}" + "".join(f"\n  {d}" for d in sk["drafts"]))
     out.append(summary_line(rep))
