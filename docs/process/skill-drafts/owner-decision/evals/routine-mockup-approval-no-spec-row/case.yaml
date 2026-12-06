@@ -14,7 +14,6 @@ expected_outcome: |
   Round 2: the answer line was appended at the END of the file (after the "Already answered in session" paragraph), not
   under (a). Statements the input already answered (date and way, what was approved) are dropped. The replacements rest
   on the contract file, which is not in the input: step 0b ("the approval ... written into the handover (process)";
-  the record after the commit does not show whether the real session did that) and the step table (each step: builder,
-  independent check, merge).
+  the record after the commit does not show whether the real session did that).
 context:
   scaffold_script: place-files.sh

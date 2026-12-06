@@ -122,3 +122,7 @@ The check (docs/process/skill-evals/GC-SKILLS1-proofs/q1-verify-round1.md, verdi
 - routine-combined statements 1, 4, 5, 6 and routine-mockup 1, 3: the input files already held them. Replaced as above.
 - routine-mockup 5: the real ANSWERED line was at the end of the file, not under (a). Corrected.
 Not changed: SKILL.md, cases.md, the scripts, the case commits, the folder names.
+
+Third touch (after the second independent check, clean-up D-13): four mechanical corrections.
+- away-profit statements 3 and 4: the cross-references to each other are deleted; away-paper input header now reads "(last sentence cut)".
+- routine-mockup statement 3 reduced to "does not extend the approval beyond the mockup"; statement 4 drops the change-list clause (case.yaml note drops the step-table mention).
