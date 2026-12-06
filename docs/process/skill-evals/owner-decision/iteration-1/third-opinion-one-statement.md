@@ -4,6 +4,12 @@ The grader failed the new version and passed the old one. The independent checke
 
 A second point of the checker is not a grading dispute but a wrong answer key: statement 3 of case routine-one-combined-order-adjustment-basket contradicts ADR-081 at the case's commit. It is corrected in the revision (step 4), not in round 1; with it corrected the new version would score 0.57 on that case instead of 0.43.
 
+## Effect on the pass bar (added after the checker's second look, its figures)
+
+- As graded: new 0.553 overall, 0.579 on the owner-away cases, 0.514 on the routine cases; old 0.365, 0.246, 0.543. The 0.80 part is not met; the 0.20 lead on owner-away cases is met (+0.333); the not-lower part is met on 1 of 2 routine cases.
+- With only the wrong statement corrected: new 0.582 overall, 0.586 on the routine cases; the not-lower part stays at 1 of 2.
+- On the checker's own reading (that correction plus the disputed verdict turned to a pass): new 0.622 overall, 0.686 on the routine cases; the not-lower part would be met; 0.80 is still not met.
+
 ## The third grader's file, as written
 
 # Third opinion, statement 4
