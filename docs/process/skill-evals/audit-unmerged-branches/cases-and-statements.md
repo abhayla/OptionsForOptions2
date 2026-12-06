@@ -36,7 +36,7 @@ and branch name from SKILL.md and its description (the example in step 4 is inve
 Each test run works ONLY inside a separate copy of the project frozen at a commit before the record that holds the
 answer was written. The prompts name no commit; they say the answer is to be worked out from the input files and the
 project as it stands in the checkout the run is given. The with-skill run is given SKILL.md and `scripts/` only, never
-`cases.md`. Each commit was checked this turn with `git ls-tree -r --name-only <commit>`.
+`cases.md`. The copy handed to a run is a separate clone cut back to the case's commit, in which no later commit exists (so a later record cannot be read by its commit id). Each commit was checked this turn with `git ls-tree -r --name-only <commit>`.
 
 | Case | Frozen commit | What the check found |
 |---|---|---|
@@ -75,6 +75,7 @@ cannot reach the remote".
 | 05 results-only branch figures | "keep the result figures only if the owner wants them" (6 Dec table); input row `test/r2-named-green-1128` | KEPT. Hurried run misses the dropped figures. |
 | 06 removal is a proposal | "Deletion stays the owner's call" (67eab5a93) | KEPT. Near-certain; the owner must have it. |
 | 07 limits: the 15 are not confirmed, the seven rest on the inputs | friction row: the list was incomplete before; input header "branches with patches not on main by patch id" | REPLACED. The old "or ... not diffed hunk by hunk" branch could be copied; the new one needs both limits. |
+| 07 (round 2, reworded again) | checker finding: the input is an extract of 9 rows, so it cannot show the 15 "were not part of the 6 Dec check" | REWORDED. Now asks only what the input supports: the extract is silent on the 15, their figures are as of 3 Dec, verdicts on the new ones rest on the input files, not a new remote run. |
 
 Near-certain: 01, 06 (two, the allowed maximum). Statements 02 to 05 and 07 tell a careful run from a hurried one.
 
