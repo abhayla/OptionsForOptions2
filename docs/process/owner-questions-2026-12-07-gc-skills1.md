@@ -65,3 +65,8 @@ open and are listed here instead of being chased:
   `c1-verify-round2.md`). The alternative was to halt the whole run over one sentence.
 - Recommendation: accept. If you want the two-round limit to be absolute even for a one-sentence correction, say so
   and later runs will halt instead.
+
+Addition to Q5 (7 Dec 2026, 01:35 IST): the same happened once more, on step s51 (the list of starter-package fixes).
+After two rounds the check still failed one phrase of one item ("counts each file three times", which its cited
+friction-log row did not say). The phrase was corrected as a mechanical edit and the same verifier re-checked it
+(`s51-verify.md`; earlier replies `s51-verify-round1.md`, `s51-verify-round2.md`). Same choice, same recommendation.

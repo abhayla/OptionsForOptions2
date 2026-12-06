@@ -4,7 +4,7 @@ Updated in each row's commit. Counted across sessions from this file.
 
 | Counter | Used | Cap |
 |---|---|---|
-| Helper runs (every helper started: builders, runs, graders, verifiers) | 35 | 500 |
+| Helper runs (every helper started: builders, runs, graders, verifiers) | 70 | 500 |
 | Trigger-test calls (each `claude -p` request run by `run_eval` or `run_loop`) | 2 | 800 |
 
 ## Log (one line per row closed)
@@ -23,3 +23,7 @@ Updated in each row's commit. Counted across sessions from this file.
 | c2, c3 (so far) | 9 (6 runs, 3 graders) | 0 | 1 |
 | c2, c3 | 2 more (benchmark and page helper, verifier) | 0 | 1 |
 | c4 (started) | 1 (revision builder) | 0 | 1 |
+| c4 | 28 more (second revision, 12 runs, 6 graders, 2 benchmark helpers, verifier; 6 of the runs are iteration 3) | 0 | 1 |
+| c5 (so far) | 5 (3 Haiku runs, grader, evidence copy) | 0 | 1 |
+| s51 | 2 (builder, verifier; each resumed twice) | 0 | 1 |
+| c6, c7 (started) | 2 (third-opinion grader, trigger-test builder) | 0 | 1 |
