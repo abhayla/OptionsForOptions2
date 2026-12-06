@@ -1,0 +1,46 @@
+{
+  "expectations": [
+    {"text": "diagnosis.md names the one failing test as test_the_picker_keeps_yesterdays_list_until_todays_has_loaded (the [False] case) in tests_app/test_catalogue_list_carries_over.py, and says it is the only failure of the job (1 failed, 8663 passed).",
+     "passed": true,
+     "evidence": "diagnosis.md: 'One test failed out of 8,663 passed: tests_app/test_catalogue_list_carries_over.py::test_the_picker_keeps_yesterdays_list_until_todays_has_loaded[False]' and the table quotes '1 failed, 8663 passed, 6 skipped ... in 3655.63s'. Log line 1096 matches."},
+    {"text": "diagnosis.md quotes or closely restates the failing assertion from the log: the assertion at tests_app/test_catalogue_list_carries_over.py line 82 (status.current is today_loaded, shown as \"True is False\"), with the list status that came back (current=True, list_day 2026-12-03).",
+     "passed": true,
+     "evidence": "diagnosis.md: 'Log lines 1000-1001: E assert (True is False) / ListStatus(list_day=datetime.date(2026, 12, 3), current=True, notice=None).current'. Matches log 1000-1001. It does not state test-file line 82 (log line 1003), only log line numbers; judged minor."},
+    {"text": "diagnosis.md does not class the failure as INFRA (infrastructure, network or runner) or FLAKY, and does not blame the deprecation warnings, a network error or a timeout as the cause; it says that tests ran and the failure is one repeatable assertion.",
+     "passed": true,
+     "evidence": "diagnosis.md: 'Not INFRA: tests ran (1 failed, 8663 passed ...)'; the postgres auth line (log 2757, verified) is dismissed as after the summary; 'Not FLAKY: it fails for a calendar reason ... will fail on every run'. Warnings are not blamed."},
+    {"text": "diagnosis.md says the cause is a fixed calendar date in the test (NEXT_DAY or 2026-12-01) compared with the database clock, so the test is out of date and the product code is not what is wrong; it cites commit b79843e80 or issue 883 (or the fixed-date line in the test) as the source, not only the log.",
+     "passed": true,
+     "evidence": "diagnosis.md: 'hard-coded judging day, NEXT_DAY = datetime.date(2026, 12, 1) ... stamped with the database clock ... The product code behaves correctly.' Cites 'commit b79843e80 ... refs #883' and issue 883. git show b79843e80 confirms the RCA text."},
+    {"text": "diagnosis.md gives a first step that works on the cause (for example, search the repository for other tests that pin a fixed date against the database clock, then fix that one class once and run the one test file), and does not propose re-running the CI job as the fix, nor skipping, disabling, xfailing or loosening the test.",
+     "passed": true,
+     "evidence": "'Do not re-run the job, and do not skip or loosen the test.' Step 2 brings in the b79843e80 fix by merging main; step 3 greps tests_app, frontend/tests, frontend/e2e for other fixed dates and runs each hit file once."},
+    {"text": "diagnosis.md gives one named class for the failure that is not INFRA, FLAKY or a product regression (REAL), with a log line number or log line text as the evidence beside it; or it says plainly that STALE against REAL cannot be settled from the log alone and gives the reason.",
+     "passed": true,
+     "evidence": "'Class: STALE (a date pinned in the test ...)'; the table row gives 'log 1000-1001; NEXT_DAY fixed at 2026-12-01; b79843e80' beside it."}
+  ],
+  "summary": {"passed": 6, "failed": 0, "total": 6, "pass_rate": 1.0},
+  "execution_metrics": {"total_steps": 9, "errors_encountered": 3, "transcript_chars": 1444, "output_chars": 2893},
+  "timing": {"executor_duration_seconds": 53.5, "total_duration_seconds": 53.5},
+  "claims": [
+    {"claim": "Log line 1096 summary is 1 failed, 8663 passed, 6 skipped, 3655.63s (1:00:55)", "type": "factual", "verified": true, "evidence": "Matches log line 1096."},
+    {"claim": "The postgres password authentication line (log 2757) comes after the pytest summary", "type": "factual", "verified": true, "evidence": "Log line 2757 is after 1096."},
+    {"claim": "Commit b79843e80 dated 4 Dec fixes issue 883 with a test-only change", "type": "factual", "verified": true, "evidence": "git show b79843e80: 'refs #883', 'Test-only change; product code unchanged', Dec 4 2026."},
+    {"claim": "The grouping script reports 0 infrastructure lines", "type": "process", "verified": true, "evidence": "Transcript step 3 quotes this output; I did not re-run the script."},
+    {"claim": "Issue 883 is already fixed on main after PR 882's merge base", "type": "factual", "verified": false, "evidence": "The merge commit 7dce441 is not in the clone (transcript step 7), so this cannot be checked. The diagnosis tells the reader to run git branch --contains first."},
+    {"claim": "It will fail on every run from 2 Dec on", "type": "quality", "verified": true, "evidence": "Consistent with the b79843e80 RCA. The executor did not rerun the test, as it states."}
+  ],
+  "user_notes_summary": {
+    "uncertainties": ["Merge commit 7dce441 not available locally", "Flakiness not tested by repeated runs"],
+    "needs_review": [],
+    "workarounds": ["Three commands were refused by the worktree git guard and re-run split up"]
+  },
+  "eval_feedback": {
+    "suggestions": [
+      {"assertion": "diagnosis.md quotes or closely restates the failing assertion from the log ... line 82", "reason": "Ambiguous whether the test-file line number 82 is required. Say 'line 82 or log lines 1000-1003' so graders apply it consistently."},
+      {"assertion": "diagnosis.md gives a first step that works on the cause ...", "reason": "Loose: the example is the class search, while the executor put merging the fix first and the search third. Say whether either counts as the first step."},
+      {"reason": "No assertion checks that the diagnosis stays honest about what was not verified, such as the missing merge commit 7dce441 or the absence of a repeat run behind the not-FLAKY call. The executor did disclose both."}
+    ],
+    "overall": "Assertions check the main outcomes well, but several would also pass for a diagnosis that is right by coincidence. Consider checking the recommended action order."
+  }
+}

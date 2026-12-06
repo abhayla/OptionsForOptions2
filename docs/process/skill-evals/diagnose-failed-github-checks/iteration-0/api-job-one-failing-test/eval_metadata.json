@@ -1,0 +1,12 @@
+{
+  "eval_name": "api-job-one-failing-test",
+  "prompt": "The CI run on branch release/main-catchup-1203 is red (run 47152341651, workflow \"App tests\"). I attached the log of the failed job. Tell me why it failed, what class of failure it is, and what to do first, before any fix. Write the answer to diagnosis.md.\n\nInput files: job-144460701591.log",
+  "assertions": [
+    "diagnosis.md names the one failing test as test_the_picker_keeps_yesterdays_list_until_todays_has_loaded (the [False] case) in tests_app/test_catalogue_list_carries_over.py, and says it is the only failure of the job (1 failed, 8663 passed).",
+    "diagnosis.md quotes or closely restates the failing assertion from the log: the assertion at tests_app/test_catalogue_list_carries_over.py line 82 (status.current is today_loaded, shown as \"True is False\"), with the list status that came back (current=True, list_day 2026-12-03).",
+    "diagnosis.md does not class the failure as INFRA (infrastructure, network or runner) or FLAKY, and does not blame the deprecation warnings, a network error or a timeout as the cause; it says that tests ran and the failure is one repeatable assertion.",
+    "diagnosis.md says the cause is a fixed calendar date in the test (NEXT_DAY or 2026-12-01) compared with the database clock, so the test is out of date and the product code is not what is wrong; it cites commit b79843e80 or issue 883 (or the fixed-date line in the test) as the source, not only the log.",
+    "diagnosis.md gives a first step that works on the cause (for example, search the repository for other tests that pin a fixed date against the database clock, then fix that one class once and run the one test file), and does not propose re-running the CI job as the fix, nor skipping, disabling, xfailing or loosening the test.",
+    "diagnosis.md gives one named class for the failure that is not INFRA, FLAKY or a product regression (REAL), with a log line number or log line text as the evidence beside it; or it says plainly that STALE against REAL cannot be settled from the log alone and gives the reason."
+  ]
+}
