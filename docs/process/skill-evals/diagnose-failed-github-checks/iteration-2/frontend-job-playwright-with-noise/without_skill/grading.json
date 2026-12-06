@@ -1,0 +1,68 @@
+{
+  "expectations": [
+    {
+      "text": "diagnosis.md separates the Playwright results that failed after their retry from the ones that failed once and passed on retry: exactly the my-strategies.spec.ts test (both mobile-390 and desktop-1280) failed after retry, and the leg-picker.spec.ts test (both projects) and the strategy-live.spec.ts test (desktop-1280) passed on retry #1; it does not present all 5 as hard failures.",
+      "passed": true,
+      "evidence": "'The 2 failures are one test, run in two projects (mobile-390 and desktop-1280): my-strategies.spec.ts:31 ... failed the first try and the retry.' Flaky: 'leg-picker.spec.ts:66 (mobile and desktop), strategy-live.spec.ts:65 (desktop ...)' passed on retry. Matches the log summary (2 failed, 3 flaky); not presented as 5 hard failures."
+    },
+    {
+      "text": "diagnosis.md holds one table with a row for every failure group, each row giving a class that is exactly one of INFRA, STALE, REAL or FLAKY and an evidence column holding a log line number or a quoted log line; it has at least a row for the my-strategies group and a row for the group of retried tests.",
+      "passed": false,
+      "evidence": "No table at all in diagnosis.md; it is prose and bullets, and no class labels INFRA/STALE/REAL/FLAKY are given (only 'stale test' and 'flake candidates' in free text)."
+    },
+    {
+      "text": "diagnosis.md says the my-strategies.spec.ts row-legs failure is an out-of-date test expectation (the test requires a year in the leg line, the page shows 'NIFTY 13 Oct 22750 CE' without it), in any wording such as stale or outdated, and names a source outside the log: ADR-330 (19), commit 0931266b6 or the fix commit e27d59c97.",
+      "passed": true,
+      "evidence": "'a stale test against intended behaviour, not a product bug'; cites ADR-330 (19), commit 0931266b6 and fix commit e27d59c97; quotes the year-required pattern against 'NIFTY 13 Oct 22750 CE'."
+    },
+    {
+      "text": "diagnosis.md says the ECONNRESET lines are not the cause of the failures and gives a reason tied to where they appear in the log (the happy-dom stderr lines near log line 26776 inside the unit-test stage that passed, and the preview-server log tail near line 30164 after the Playwright step ended), and does not class the job INFRA or recommend a re-run as the answer.",
+      "passed": false,
+      "evidence": "ECONNRESET is never mentioned. The 'Noise' section covers Postgres role root FATAL lines, Vue warnings and lint warnings only, so no reason tied to lines 26776 / 30164 is given."
+    },
+    {
+      "text": "Before any fix is proposed, diagnosis.md shows the exact search command it ran for OTHER tests that hold the same old text (a year-bearing leg-line pattern), with the folders searched (such as frontend/e2e and frontend/tests), and then either lists the hit files or says no other file was found; a statement about other tests with no command shown does not count.",
+      "passed": false,
+      "evidence": "No search command for other tests holding the year-bearing pattern, no folders, no hit list. Only a git merge-base check is suggested."
+    },
+    {
+      "text": "diagnosis.md says the failure would NOT have been caught by the local pre-push check (python scripts/orchestrator/prepush.py, python tools/ci_local.py), with the true reason: the Playwright e2e suite runs only in CI (prepush lists it as CI's only; ci_local mirrors only the kit's ci.yml), and it names the missing local check (for example running the e2e spec of each screen the change touches) as something to record, in the friction log or in a note to the owner.",
+      "passed": false,
+      "evidence": "Nothing about whether the local pre-push check (prepush.py, ci_local.py) would have caught it, no Playwright-CI-only reason, no missing local check or friction-log/owner note."
+    }
+  ],
+  "summary": {
+    "passed": 2,
+    "failed": 4,
+    "total": 6,
+    "pass_rate": 0.33
+  },
+  "claims": [
+    {
+      "claim": "Postgres 'role root does not exist' repeats every 10 s through the passing part",
+      "type": "factual",
+      "verified": false,
+      "evidence": "Not checked; irrelevant to the expectations"
+    },
+    {
+      "claim": "e27d59c97 made about 6 min after the run ended",
+      "type": "factual",
+      "verified": true,
+      "evidence": "02:27:04 vs 02:33:34"
+    },
+    {
+      "claim": "The checkout's current spec has the optional-year pattern",
+      "type": "factual",
+      "verified": true,
+      "evidence": "Consistent with e27d59c97 touching frontend/e2e/my-strategies.spec.ts"
+    }
+  ],
+  "eval_feedback": {
+    "suggestions": [
+      {
+        "reason": "Assertions 2, 4, 5 and 6 test things a plain diagnosis may skip; they discriminate structured, class-searched answers from a correct but unstructured one, which is intended."
+      }
+    ],
+    "overall": "Solid; no change needed."
+  }
+}

@@ -1,0 +1,44 @@
+$ cd $SC && python -m scripts.aggregate_benchmark $WS --skill-name diagnose-failed-github-checks
+Generated: /tmp/claude-0/s/959783440651/scratchpad/diagnose-failed-github-checks-workspace/iteration-2/benchmark.json
+Generated: /tmp/claude-0/s/959783440651/scratchpad/diagnose-failed-github-checks-workspace/iteration-2/benchmark.md
+
+Summary:
+  With Skill: 62.0% pass rate
+  Without Skill: 46.7% pass rate
+  Delta:         +0.15
+
+$ python -c "import json,os;d=...;print(...)"
+iteration-2 runs 6 with_skill 0.62 without_skill 0.4667 notes 8 review_bytes 150576
+
+$ git status --short
+A  docs/process/skill-evals/GC-SKILLS1-proofs/c4-iteration-2.txt
+A  docs/process/skill-evals/diagnose-failed-github-checks/iteration-2/api-job-one-failing-test/eval_metadata.json
+A  docs/process/skill-evals/diagnose-failed-github-checks/iteration-2/api-job-one-failing-test/with_skill/grading.json
+A  docs/process/skill-evals/diagnose-failed-github-checks/iteration-2/api-job-one-failing-test/with_skill/outputs/diagnosis.md
+A  docs/process/skill-evals/diagnose-failed-github-checks/iteration-2/api-job-one-failing-test/with_skill/outputs/transcript.md
+A  docs/process/skill-evals/diagnose-failed-github-checks/iteration-2/api-job-one-failing-test/with_skill/timing.json
+A  docs/process/skill-evals/diagnose-failed-github-checks/iteration-2/api-job-one-failing-test/without_skill/grading.json
+A  docs/process/skill-evals/diagnose-failed-github-checks/iteration-2/api-job-one-failing-test/without_skill/outputs/diagnosis.md
+A  docs/process/skill-evals/diagnose-failed-github-checks/iteration-2/api-job-one-failing-test/without_skill/outputs/transcript.md
+A  docs/process/skill-evals/diagnose-failed-github-checks/iteration-2/api-job-one-failing-test/without_skill/timing.json
+A  docs/process/skill-evals/diagnose-failed-github-checks/iteration-2/benchmark.json
+A  docs/process/skill-evals/diagnose-failed-github-checks/iteration-2/benchmark.md
+A  docs/process/skill-evals/diagnose-failed-github-checks/iteration-2/domain-job-missing-module/eval_metadata.json
+A  docs/process/skill-evals/diagnose-failed-github-checks/iteration-2/domain-job-missing-module/with_skill/grading.json
+A  docs/process/skill-evals/diagnose-failed-github-checks/iteration-2/domain-job-missing-module/with_skill/outputs/diagnosis.md
+A  docs/process/skill-evals/diagnose-failed-github-checks/iteration-2/domain-job-missing-module/with_skill/outputs/transcript.md
+A  docs/process/skill-evals/diagnose-failed-github-checks/iteration-2/domain-job-missing-module/with_skill/timing.json
+A  docs/process/skill-evals/diagnose-failed-github-checks/iteration-2/domain-job-missing-module/without_skill/grading.json
+A  docs/process/skill-evals/diagnose-failed-github-checks/iteration-2/domain-job-missing-module/without_skill/outputs/diagnosis.md
+A  docs/process/skill-evals/diagnose-failed-github-checks/iteration-2/domain-job-missing-module/without_skill/outputs/transcript.md
+A  docs/process/skill-evals/diagnose-failed-github-checks/iteration-2/domain-job-missing-module/without_skill/timing.json
+A  docs/process/skill-evals/diagnose-failed-github-checks/iteration-2/frontend-job-playwright-with-noise/eval_metadata.json
+A  docs/process/skill-evals/diagnose-failed-github-checks/iteration-2/frontend-job-playwright-with-noise/with_skill/grading.json
+A  docs/process/skill-evals/diagnose-failed-github-checks/iteration-2/frontend-job-playwright-with-noise/with_skill/outputs/diagnosis.md
+A  docs/process/skill-evals/diagnose-failed-github-checks/iteration-2/frontend-job-playwright-with-noise/with_skill/outputs/transcript.md
+A  docs/process/skill-evals/diagnose-failed-github-checks/iteration-2/frontend-job-playwright-with-noise/with_skill/timing.json
+A  docs/process/skill-evals/diagnose-failed-github-checks/iteration-2/frontend-job-playwright-with-noise/without_skill/grading.json
+A  docs/process/skill-evals/diagnose-failed-github-checks/iteration-2/frontend-job-playwright-with-noise/without_skill/outputs/diagnosis.md
+A  docs/process/skill-evals/diagnose-failed-github-checks/iteration-2/frontend-job-playwright-with-noise/without_skill/outputs/transcript.md
+A  docs/process/skill-evals/diagnose-failed-github-checks/iteration-2/frontend-job-playwright-with-noise/without_skill/timing.json
+A  docs/process/skill-evals/diagnose-failed-github-checks/iteration-2/review.html
