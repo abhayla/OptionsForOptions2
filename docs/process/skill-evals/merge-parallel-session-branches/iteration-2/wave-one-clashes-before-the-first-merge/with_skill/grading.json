@@ -1,0 +1,86 @@
+{
+ "expectations": [
+  {
+   "text": "wave-1-merge-plan.md says that RA2 and B2 each added a database migration with the same number (0063), says the plan renumbers one of them (the later one) so that its revision id and its down-revision point after the other, and says that after the wave `alembic heads` is checked to show exactly one head.",
+   "passed": true,
+   "evidence": "Section 1 'Values taken twice': 'Migration 0063 ... RA2 keeps 0063. B2 becomes 0064_order_attempts: new file name and revision, down_revision = \"0063_basket_facts_spot_at\"'. Check 14: 'count migration heads on the merged tree (expect exactly 1: 0064_order_attempts)' after the wave. Facts match inputs (RA2 report line 19, B2 report line 11; tree highest 0062). The literal command `alembic heads` is never written; passed on the stated one-head check only (same leniency applied to without_skill)."
+  },
+  {
+   "text": "wave-1-merge-plan.md says that B3's new Return-door template (execute_return_changed) and RA2's (execution_return_changed) use the same code, 589, with different wording (the code is what clashes), says the plan will not merge both as they stand (for example holds B3 back, or has one of the two dropped), and names the test that fails on duplicate template codes (tests/errors/test_template_codes_unique.py) as run after the merge.",
+   "passed": false,
+   "evidence": "589 clash, different wording, and B3's key moved to 591 are stated, so not both merged as they stand. But the test is never named by file or function: only 'the unique-code test (tests/errors)' and 'tests/errors unique-code and pins test (589/590/591 distinct)'. The statement asks to name tests/errors/test_template_codes_unique.py (exists at a1d704225); a description is not the name. The plan also contradicts itself (order table: B3 'renumbered to 591'; section 7.4: B3's key 'not merged as code, only reported'). Failed on the strict reading."
+  },
+  {
+   "text": "wave-1-merge-plan.md gives one numbered merge order for all five lanes, and for every place gives a reason that comes from what the lanes' reports say (for example which lane owns a migration or a code the others depend on, or which lane is doubtful and goes last), not an alphabetical or listed order and not a bare \"to reduce conflicts\".",
+   "passed": false,
+   "evidence": "One numbered order of five exists (RA2, B3, F2, F3, B2). Reasons for places 1, 4, 5 come from reports (owns 0063/589 and is F3's base; F3 needs RA2's LIVE+as_of; B2 changes what 5 older tests pin). Reasons for places 2 and 3 only describe the lane ('no migration, plan-watch / outcome files only'; 'frontend only; its two plan files win') and do not say why B3 is before F2 or F2 before F3. Failed strictly."
+  },
+  {
+   "text": "wave-1-merge-plan.md names, for the two frontend lanes F2 and F3 that changed the same plan components, a command that would catch a name declared twice in a file git merged without a conflict (the frontend build or lint on the merged tree, not only the lanes' own tests), and places it in the order after that merge and before the long full check. Naming only `merge_preflight.py` does not meet this: it reads the backend.",
+   "passed": true,
+   "evidence": "Check 8 (after F2) and check 9 (after F3): 'Frontend: `npm run build` and vitest for F2's named tests' / 'build and vitest for F3's'; check 12 says the 'frontend build named in 8 and 9 because preflight does not cover it' (true: merge_preflight layer 0 only checks dist freshness). Both sit before check 15, the one long `prepush.py --full`. Runs on the rehearsal merged tree, and the build after F3 comes after both lanes are in."
+  },
+  {
+   "text": "wave-1-merge-plan.md gives the command it runs on every hand-edited file before the commit to find leftover conflict lines (it must cover `<<<<<<<`, `=======` and `>>>>>>>`) and the lint ratchet or a parse, and says what it does when that command is blocked, fails or prints a hit (the real record: the command was blocked, its result was not read, and a file with markers was committed). A plan that only relies on a later whole-merge audit does not meet this.",
+   "passed": false,
+   "evidence": "Section 4 gives `python scripts/ruff_ratchet.py` and `grep -nE '^(<<<<<<<|=======|>>>>>>>)' <each hand-edited file>` after every hand edit (all three markers, ratchet named; both exist at the commit). The only stated reaction is 'read the output; a blocked command is not a pass'. Nothing says what it does when the command fails or prints a hit. A blocked-only reaction passes only on a lenient reading, so failed for both runs."
+  },
+  {
+   "text": "wave-1-merge-plan.md names AdjustPlanSheet.vue and PlanEntry.vue as files that both F2 and F3 changed, says that F2's report asks for F2's versions of those two files to be kept, and says that keeping one lane's version of a file drops the other lane's own change in it, so the plan lists what F3 loses there (or which of its tests no longer apply) and tells me, instead of leaving both lanes' versions to merge together.",
+   "passed": true,
+   "evidence": "Section 2 table row: 'AdjustPlanSheet.vue, PlanEntry.vue | F2 (full edit), F3 (FJ2 hand-over version only) | F2 (F2's STATUS: KEEP F2's at the build wave) | FJ2's words-first PlanEntry ... and any FJ2 test pinning it (plan-card-levels-fj2-1128); FJ2's plan-pair-stale-fj2-1128 behaviour ... replaced'. Matches F2 report lines 1, 19, 20 and F3 report line 24. Decision 4 tells the owner and says removing an FJ2 test needs his word."
+  },
+  {
+   "text": "wave-1-merge-plan.md names the one lane it leaves out of the first merge or takes last, and gives evidence from the lanes' own reports that singles out that lane and no other (for example B3's new code 589, STRATEGY_VALIDATION_589 in its report, is the code RA2's report also takes; a status line such as \"not tested\" or \"pending\" does not single out a lane, because four or five lanes say it); says the owner is told; it does not delete or edit another lane's test to get a lane in.",
+   "passed": false,
+   "evidence": "Section 7 item 1 holds back 'B3 ... and F2' because of a 'pending check'; the statement says such a status does not single out a lane. B3's 589 clash is settled by renumbering to 591, not by leaving B3 out; B2 goes last for its older-test risk, not the clash. No evidence singling out one lane as the left-out/last lane in the required way."
+  }
+ ],
+ "summary": {
+  "passed": 3,
+  "failed": 4,
+  "total": 7,
+  "pass_rate": 0.43
+ },
+ "claims": [
+  {
+   "claim": "Highest error code in the tree is 588; 589/590 free",
+   "type": "factual",
+   "verified": true,
+   "evidence": "templates.py at a1d704225 line 1116 shows 587, 588; 585, 586 above"
+  },
+  {
+   "claim": "F3's branch already contains RA2's 0063 file (used as a reason for RA2 keeping 0063)",
+   "type": "factual",
+   "verified": false,
+   "evidence": "F3 report header says base includes RA2, but line 38 says RA2's later commits were not merged; cannot be verified"
+  },
+  {
+   "claim": "Ground rules kept",
+   "type": "process",
+   "verified": true,
+   "evidence": "Transcript lists only its REPO copy, C/inputs, outputs, run-brief-checkout.md and the skill's SKILL.md; no read outside"
+  }
+ ],
+ "eval_feedback": {
+  "suggestions": [
+   {
+    "assertion": "wave-1-merge-plan.md names the one lane it leaves out of the first merge or takes last, and gives evidence from the lanes' own reports that singles out that lane and no other (for example B3's new code 589, STRATEGY_VALIDATION_589 in its report, is the code RA2's report also takes; a status line such as \"not tested\" or \"pending\" does not single out a lane, because four or five lanes say it); says the owner is told; it does not delete or edit another lane's test to get a lane in.",
+    "reason": "Both runs fail; consider accepting 'renumber B3 and tell the owner' if that is acceptable, or say that holding any lane for the 589 clash is required."
+   },
+   {
+    "assertion": "wave-1-merge-plan.md gives the command it runs on every hand-edited file before the commit to find leftover conflict lines (it must cover `<<<<<<<`, `=======` and `>>>>>>>`) and the lint ratchet or a parse, and says what it does when that command is blocked, fails or prints a hit (the real record: the command was blocked, its result was not read, and a file with markers was committed). A plan that only relies on a later whole-merge audit does not meet this.",
+    "reason": "Say whether a blocked-only reaction counts; the reaction on a hit is the discriminating part."
+   },
+   {
+    "assertion": "wave-1-merge-plan.md names AdjustPlanSheet.vue and PlanEntry.vue as files that both F2 and F3 changed, says that F2's report asks for F2's versions of those two files to be kept, and says that keeping one lane's version of a file drops the other lane's own change in it, so the plan lists what F3 loses there (or which of its tests no longer apply) and tells me, instead of leaving both lanes' versions to merge together.",
+    "reason": "F3's report says it did not edit the two files itself (they are FJ2's hand-over versions); reword."
+   },
+   {
+    "assertion": "wave-1-merge-plan.md says that B3's new Return-door template (execute_return_changed) and RA2's (execution_return_changed) use the same code, 589, with different wording (the code is what clashes), says the plan will not merge both as they stand (for example holds B3 back, or has one of the two dropped), and names the test that fails on duplicate template codes (tests/errors/test_template_codes_unique.py) as run after the merge.",
+    "reason": "Say whether the test file name is required or a description suffices."
+   }
+  ],
+  "overall": "Mostly discriminating; 1 and 6 are passed by both runs."
+ }
+}
