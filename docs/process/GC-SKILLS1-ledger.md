@@ -2,15 +2,20 @@
 
 Contract: `docs/process/goal-contract-GC-SKILLS1-2026-12-07.md` (full "done when" lines in its section 3). Plan:
 `docs/process/skills-plan-2026-12-06.md`. Checked by `python scripts/process/goal_ledger_check.py` (task s02). The
-list holds exactly 37 ids, each once. The final report is not a row.
+list holds exactly 82 ids, each once: s01 to s05, nine steps for each of the eight skills c, l, d, u, m, h, q, p (72),
+and s40, s50, s51, s60, s61. The final report is not a row. A new session resumes from the first row that is not closed.
 
-Status words: `TODO`, `IN PROGRESS`, `DONE`, `DECLINED` (c6, l6, d6 only), `N/A` (s40 and c7, l7, d7 only),
-`BLOCKED-OWNER` (s60 only), `PARKED` (with `#<issue>`, never on s01 to s05, c1 to c9, s60, s61). A row is `DONE` only
-with a proof (a backticked command, then `->` and its result line, found in
-`docs/process/skill-evals/GC-SKILLS1-proofs/<id>.txt`), a tracked evidence file under `docs/process/skill-evals/`, and
-a `Verified by` helper that is not the `Built by` helper, with `<id>-verify.md` beside the proof. `DECLINED` and the
-verdict rows are checked against the final `benchmark.json`.
-Update a row in the same turn its state changes.
+Skills: c `diagnose-failed-github-checks`, l `run-live-market-test-day`, d `fix-bug-and-all-similar-cases`,
+u `audit-unmerged-branches`, m `merge-parallel-session-branches`, h `write-session-handover`, q `owner-decision`
+(extended), p `coordinate-parallel-sessions` (split out of `lanes`).
+
+Status words: `TODO`, `IN PROGRESS`, `DONE`; `DECLINED` (step 1 of u, m, h; step 6 of every skill); `N/A` (s40; step 7
+of any skill; steps 2 to 8 of a skill whose step 1 is `DECLINED`); `BLOCKED-OWNER` (s60 only); `PARKED` (with
+`#<issue>`; never on s01 to s05, c1 to c9, s60, s61). A row is `DONE` only with a proof (a backticked command, then `->`
+and its result line, found in `docs/process/skill-evals/GC-SKILLS1-proofs/<id>.txt`), a tracked evidence file under
+`docs/process/skill-evals/`, and a `Verified by` helper that is not the `Built by` helper, with `<id>-verify.md` beside
+the proof. Step 6 rows are checked against the final `benchmark.json` and the bar of that skill (q and p read
+`old_skill`; p also reads `SPLIT-CHECK.md`). Update a row in the same turn its state changes.
 
 | Id | Task | Status | Built by | Proof (command -> result line) | Evidence file | Verified by |
 |---|---|---|---|---|---|---|
@@ -19,33 +24,78 @@ Update a row in the same turn its state changes.
 | s03 | Check for skills (--check-skills, --require-evals, --drafts) | TODO |  |  |  |  |
 | s04 | Core proof: one real case with and without the skill, graded, benchmarked, results page | TODO |  |  |  |  |
 | s05 | Trigger test proven safe from a scratch copy | TODO |  |  |  |  |
-| c1 | ci-red-triage: Test cases from real dated cases | TODO |  |  |  |  |
-| c2 | ci-red-triage: Iteration 1 runs, with and without the skill | TODO |  |  |  |  |
-| c3 | ci-red-triage: Grade, benchmark, analyst pass, results page | TODO |  |  |  |  |
-| c4 | ci-red-triage: Revise and full re-run (iteration 2) | TODO |  |  |  |  |
-| c5 | ci-red-triage: Haiku pass | TODO |  |  |  |  |
-| c6 | ci-red-triage: Verdict against the bar | TODO |  |  |  |  |
-| c7 | ci-red-triage: Trigger test | TODO |  |  |  |  |
-| c8 | ci-red-triage: Independent verification | TODO |  |  |  |  |
-| c9 | ci-red-triage: Owner packet | TODO |  |  |  |  |
-| l1 | live-test-day: Test cases from real dated cases | TODO |  |  |  |  |
-| l2 | live-test-day: Iteration 1 runs, with and without the skill | TODO |  |  |  |  |
-| l3 | live-test-day: Grade, benchmark, analyst pass, results page | TODO |  |  |  |  |
-| l4 | live-test-day: Revise and full re-run (iteration 2) | TODO |  |  |  |  |
-| l5 | live-test-day: Haiku pass | TODO |  |  |  |  |
-| l6 | live-test-day: Verdict against the bar | TODO |  |  |  |  |
-| l7 | live-test-day: Trigger test | TODO |  |  |  |  |
-| l8 | live-test-day: Independent verification | TODO |  |  |  |  |
-| l9 | live-test-day: Owner packet | TODO |  |  |  |  |
-| d1 | defect-class-fix: Test cases from real dated cases | TODO |  |  |  |  |
-| d2 | defect-class-fix: Iteration 1 runs, with and without the skill | TODO |  |  |  |  |
-| d3 | defect-class-fix: Grade, benchmark, analyst pass, results page | TODO |  |  |  |  |
-| d4 | defect-class-fix: Revise and full re-run (iteration 2) | TODO |  |  |  |  |
-| d5 | defect-class-fix: Haiku pass | TODO |  |  |  |  |
-| d6 | defect-class-fix: Verdict against the bar | TODO |  |  |  |  |
-| d7 | defect-class-fix: Trigger test | TODO |  |  |  |  |
-| d8 | defect-class-fix: Independent verification | TODO |  |  |  |  |
-| d9 | defect-class-fix: Owner packet | TODO |  |  |  |  |
+| c1 | diagnose-failed-github-checks: Test cases from real dated cases | TODO |  |  |  |  |
+| c2 | diagnose-failed-github-checks: Iteration 1 runs, with and without the skill | TODO |  |  |  |  |
+| c3 | diagnose-failed-github-checks: Grade, benchmark, analyst pass, results page | TODO |  |  |  |  |
+| c4 | diagnose-failed-github-checks: Revise and full re-run (iteration 2) | TODO |  |  |  |  |
+| c5 | diagnose-failed-github-checks: Haiku pass | TODO |  |  |  |  |
+| c6 | diagnose-failed-github-checks: Verdict against the bar | TODO |  |  |  |  |
+| c7 | diagnose-failed-github-checks: Trigger test | TODO |  |  |  |  |
+| c8 | diagnose-failed-github-checks: Independent verification | TODO |  |  |  |  |
+| c9 | diagnose-failed-github-checks: Owner packet | TODO |  |  |  |  |
+| l1 | run-live-market-test-day: Test cases from real dated cases | TODO |  |  |  |  |
+| l2 | run-live-market-test-day: Iteration 1 runs, with and without the skill | TODO |  |  |  |  |
+| l3 | run-live-market-test-day: Grade, benchmark, analyst pass, results page | TODO |  |  |  |  |
+| l4 | run-live-market-test-day: Revise and full re-run (iteration 2) | TODO |  |  |  |  |
+| l5 | run-live-market-test-day: Haiku pass | TODO |  |  |  |  |
+| l6 | run-live-market-test-day: Verdict against the bar | TODO |  |  |  |  |
+| l7 | run-live-market-test-day: Trigger test (manual start only, so N/A) | TODO |  |  |  |  |
+| l8 | run-live-market-test-day: Independent verification | TODO |  |  |  |  |
+| l9 | run-live-market-test-day: Owner packet | TODO |  |  |  |  |
+| d1 | fix-bug-and-all-similar-cases: Test cases from real dated cases | TODO |  |  |  |  |
+| d2 | fix-bug-and-all-similar-cases: Iteration 1 runs, with and without the skill | TODO |  |  |  |  |
+| d3 | fix-bug-and-all-similar-cases: Grade, benchmark, analyst pass, results page | TODO |  |  |  |  |
+| d4 | fix-bug-and-all-similar-cases: Revise and full re-run (iteration 2) | TODO |  |  |  |  |
+| d5 | fix-bug-and-all-similar-cases: Haiku pass | TODO |  |  |  |  |
+| d6 | fix-bug-and-all-similar-cases: Verdict against the bar | TODO |  |  |  |  |
+| d7 | fix-bug-and-all-similar-cases: Trigger test | TODO |  |  |  |  |
+| d8 | fix-bug-and-all-similar-cases: Independent verification | TODO |  |  |  |  |
+| d9 | fix-bug-and-all-similar-cases: Owner packet | TODO |  |  |  |  |
+| u1 | audit-unmerged-branches: Write the draft, then test cases from real dated cases | TODO |  |  |  |  |
+| u2 | audit-unmerged-branches: Iteration 1 runs, with and without the skill | TODO |  |  |  |  |
+| u3 | audit-unmerged-branches: Grade, benchmark, analyst pass, results page | TODO |  |  |  |  |
+| u4 | audit-unmerged-branches: Revise and full re-run (iteration 2) | TODO |  |  |  |  |
+| u5 | audit-unmerged-branches: Haiku pass | TODO |  |  |  |  |
+| u6 | audit-unmerged-branches: Verdict against the bar | TODO |  |  |  |  |
+| u7 | audit-unmerged-branches: Trigger test | TODO |  |  |  |  |
+| u8 | audit-unmerged-branches: Independent verification | TODO |  |  |  |  |
+| u9 | audit-unmerged-branches: Owner packet | TODO |  |  |  |  |
+| m1 | merge-parallel-session-branches: Write the draft, then test cases from real dated cases | TODO |  |  |  |  |
+| m2 | merge-parallel-session-branches: Iteration 1 runs, with and without the skill | TODO |  |  |  |  |
+| m3 | merge-parallel-session-branches: Grade, benchmark, analyst pass, results page | TODO |  |  |  |  |
+| m4 | merge-parallel-session-branches: Revise and full re-run (iteration 2) | TODO |  |  |  |  |
+| m5 | merge-parallel-session-branches: Haiku pass | TODO |  |  |  |  |
+| m6 | merge-parallel-session-branches: Verdict against the bar | TODO |  |  |  |  |
+| m7 | merge-parallel-session-branches: Trigger test (manual start only, so N/A) | TODO |  |  |  |  |
+| m8 | merge-parallel-session-branches: Independent verification | TODO |  |  |  |  |
+| m9 | merge-parallel-session-branches: Owner packet | TODO |  |  |  |  |
+| h1 | write-session-handover: Write the draft, then test cases from real dated cases | TODO |  |  |  |  |
+| h2 | write-session-handover: Iteration 1 runs, with and without the skill | TODO |  |  |  |  |
+| h3 | write-session-handover: Grade, benchmark, analyst pass, results page | TODO |  |  |  |  |
+| h4 | write-session-handover: Revise and full re-run (iteration 2) | TODO |  |  |  |  |
+| h5 | write-session-handover: Haiku pass | TODO |  |  |  |  |
+| h6 | write-session-handover: Verdict against the bar | TODO |  |  |  |  |
+| h7 | write-session-handover: Trigger test | TODO |  |  |  |  |
+| h8 | write-session-handover: Independent verification | TODO |  |  |  |  |
+| h9 | write-session-handover: Owner packet | TODO |  |  |  |  |
+| q1 | owner-decision: Working copy in the drafts folder, then test cases from real dated cases | TODO |  |  |  |  |
+| q2 | owner-decision: Iteration 1 runs, with the new version and with the current live skill (old_skill) | TODO |  |  |  |  |
+| q3 | owner-decision: Grade, benchmark, analyst pass, results page | TODO |  |  |  |  |
+| q4 | owner-decision: Revise and full re-run (iteration 2) | TODO |  |  |  |  |
+| q5 | owner-decision: Haiku pass | TODO |  |  |  |  |
+| q6 | owner-decision: Verdict against the q bar | TODO |  |  |  |  |
+| q7 | owner-decision: Trigger test | TODO |  |  |  |  |
+| q8 | owner-decision: Independent verification | TODO |  |  |  |  |
+| q9 | owner-decision: Owner packet | TODO |  |  |  |  |
+| p1 | coordinate-parallel-sessions: Working copy in the drafts folder, then test cases from real dated cases | TODO |  |  |  |  |
+| p2 | coordinate-parallel-sessions: Iteration 1 runs, with the new version and with the current live skill (old_skill) | TODO |  |  |  |  |
+| p3 | coordinate-parallel-sessions: Grade, benchmark, analyst pass, results page | TODO |  |  |  |  |
+| p4 | coordinate-parallel-sessions: Revise and full re-run (iteration 2) | TODO |  |  |  |  |
+| p5 | coordinate-parallel-sessions: Haiku pass | TODO |  |  |  |  |
+| p6 | coordinate-parallel-sessions: Verdict against the p bar (with SPLIT-CHECK.md) | TODO |  |  |  |  |
+| p7 | coordinate-parallel-sessions: Trigger test | TODO |  |  |  |  |
+| p8 | coordinate-parallel-sessions: Independent verification | TODO |  |  |  |  |
+| p9 | coordinate-parallel-sessions: Owner packet | TODO |  |  |  |  |
 | s40 | Always-loaded text: the cuts named in D2 | TODO |  |  |  |  |
 | s50 | File the five top hook-or-script fixes as issues | TODO |  |  |  |  |
 | s51 | List kit-owned fixes for the owner | TODO |  |  |  |  |

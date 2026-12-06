@@ -1,5 +1,5 @@
 ---
-name: defect-class-fix
+name: fix-bug-and-all-similar-cases
 description: Carries a found defect from root cause to a recorded finding: checks whether a finding of the same class exists (and whether its check missed), sizes the class, writes the failing test first, fixes the class not the instance, proves it on one real input, adds a detection change and writes the finding file. Use when a defect, regression or owner-reported fault is found, or a CI red turns out to be a real product fault.
 ---
 
@@ -10,7 +10,7 @@ Decision-support wording stays: a fix never makes the product advise.
 
 ## Steps
 1. Search the findings. Pick 3 to 5 words that name the MECHANISM, not the screen, then run:
-   `python docs/process/skill-drafts/defect-class-fix/scripts/find_similar_findings.py <words>`
+   `python docs/process/skill-drafts/fix-bug-and-all-similar-cases/scripts/find_similar_findings.py <words>`
    It prints the top 5; the top 3 with their full class text, detection status and the checks that guard them. Read
    the class text of all three before choosing. A finding matches when the mechanism is the same (what goes wrong
    and why), not when the screen or the words are the same. Zero hits proves only that the words failed: try a
