@@ -1,6 +1,7 @@
 # Plan: eight project skills built and proven with Anthropic's skill-creator (6 Dec 2026, updated 7 Dec)
 
-Status: DRAFT for the owner's review. On 7 Dec the owner chose eight skills (section 2.1) and plain names (section 2.2).
+Status: DRAFT for the owner's review. On 7 Dec the owner chose eight skills (section 2.1) and
+plain names (section 2.1a).
 Nothing in this plan is started. Standing-direction step: clean-up D-13.
 Goal contract that runs it: `docs/process/goal-contract-GC-SKILLS1-2026-12-07.md`.
 Ledger that tracks it: `docs/process/GC-SKILLS1-ledger.md`.
@@ -18,7 +19,10 @@ Ledger that tracks it: `docs/process/GC-SKILLS1-ledger.md`.
 | Compaction | When old chat is shortened to save space |
 | Artifact | A private web page |
 | Pre-push check | The full test run before code is sent to GitHub |
-| Discriminating check | A check that tells the two runs apart |
+| Discriminating check | A check that tells the two runs apart. A check that passes with and without the skill proves nothing |
+| Trigger test | A test of whether Claude starts the skill by itself when it should, and stays quiet when it should not |
+| Helper | A separate AI worker the main session hands a task to. A mid-size AI helper (Sonnet) builds and tests; a small, cheap AI helper (Haiku) does mechanical work |
+| Automatic guards | Checks this project fires by itself on actions such as a push or a message (called hooks in the files) |
 
 ## 1. The intent (owner, confirmed 6 Dec 2026)
 
@@ -29,6 +33,26 @@ Ledger that tracks it: `docs/process/GC-SKILLS1-ledger.md`.
    in the plan with the new names - 1 to 6, 9, 10".
 
 Steps 1 and 2 are done (pull request 892 and the research below). This plan is step 3, for eight skills.
+
+## What you need to do
+
+1. **Decide now: the decisions table (section 7).** Five questions, D1 to D5; D4 is already answered, and D6 is for
+   information only. If you do not answer, the last column says what happens. D1 and D5 safely keep their defaults;
+   D3 keeps "no merge".
+2. **How to start the run.** Open a new cloud session of this project on the branch that holds these files: `main`
+   once pull requests 892 and 893 are merged, otherwise `claude/gc-skills1-plan`. Paste the start prompt below. Before
+   you paste it, the session that prepared this plan writes your answers into the contract (section 1 and section 8
+   of the goal contract). The prompt, copied from section 9 of the contract:
+
+```
+/goal Complete docs/process/goal-contract-GC-SKILLS1-2026-12-07.md. Read that file, docs/process/skills-plan-2026-12-06.md and docs/process/GC-SKILLS1-ledger.md first and follow the contract's run rules (section 0) exactly: the main session only routes and verifies, helpers do the work, every task is tracked in the ledger, and a row is DONE only with a proof command and result line, an evidence file that exists, and a check by a helper that did not build it. The owner is away: never ask the owner and never wait for the owner; write questions to the owner-questions file named in the contract and continue. The goal is met only when, in the final turn, these commands have been run with no pipe and their raw output is in the conversation: the checker command `python scripts/process/goal_ledger_check.py docs/process/GC-SKILLS1-ledger.md && echo EXIT=0` showing LEDGER COMPLETE and EXIT=0; sha256sum of the checker equal to the value recorded in the proofs folder; git rev-parse HEAD equal to the sha from git ls-remote origin claude/gc-skills1; and the final report of section 7 has been given. Printing those words without running the commands does not meet it. Stop instead, with the handover written and the checker's output printed, if a hard stop of section 5 is reached or after 900 turns per session. If this session ends before the ledger is complete, a new session started with this same prompt resumes from the ledger.
+```
+
+3. **What you get at the end.** One final report, eight owner packets (one page each, with the numbers, the results
+   page and a recommendation), a list of issues filed, and a handover.
+4. **What it costs.** A guess, not a measurement: about 300 helper runs, about 720 short trigger-test calls and 14 to 20
+   hours of wall-clock, probably across more than one session. This uses a large amount of your Claude usage allowance
+   over many hours, and no rupee or dollar figure can be given from here.
 
 ## 2. What the research found
 
@@ -94,16 +118,16 @@ The 6 Dec drafts skipped steps 2, 3 and 5. So today nobody knows whether any dra
 
 - Skill-creator's scripts run here: the benchmark and the standalone results page were produced on a test workspace,
   and a one-request trigger test returned `Results: 1/1 passed`. Anthropic's validator `quick_validate` is part of the
-  same folder; it rejects the `when_to_use` field, which the live `owner-decision` skill uses.
-- The trigger test writes a temporary file into the nearest project folder and starts a child session that loads
-  that project's hooks. It must run from a scratch copy, never from the checkout.
+  same folder; Anthropic's format checker rejects one setting our current owner-decision skill uses.
+- The trigger test writes a temporary file into the nearest project folder and starts a second Claude session that
+  fires this project's automatic guards, so it runs in a throw-away copy, never in the checkout.
 - Any change under `.claude/skills/` takes the full pre-push check (about 11 to 14 minutes). Documents under
   `docs/process/` take the short path.
 - Only the three builder helper types can write files; the verifier is read-only.
 - `claude plugin eval` could not be confirmed in this environment. This plan uses skill-creator's own method.
-- Claude Code has a `/goal` command; this project has started 55 goal contracts with `/goal <contract path>`. Its
-  judge reads only the conversation, so "done" must be the printed output of commands the session ran, not its own
-  words.
+- Claude Code has a `/goal` command; this project has started 55 goal contracts with `/goal <contract path>`. `/goal`
+  decides it is finished only from what is printed in the chat, so "done" must be the printed output of commands the
+  session ran, not its own words.
   Whether `/goal` works in a cloud session is not documented; the start prompt carries a fallback.
 
 ## 3. What will be built
@@ -123,15 +147,16 @@ not "no skill". For `owner-decision`: the new version passes at least 0.80, is a
 the owner-away cases, and is not worse than the old one on at least 2 cases of the existing routine. For
 `coordinate-parallel-sessions`: the new skill plus the shortened `lanes` together pass at least 0.80 and are not more
 than 0.05 below today's `lanes`, a helper session that is not the coordinator still passes with the shortened `lanes`,
-and `lanes` gets at least 100 lines shorter. The other six use the table below.
+and `lanes` gets at least 80 lines shorter (the coordinator-only sections of today's `lanes` total 96 lines; the bar
+is 80 because that total is under 130). The other six use the table below.
 
 | Test | Bar | If it fails |
 |---|---|---|
 | Structure | `workflow_scan.py --check-drafts` passes; at least 3 test cases from real dated project cases | Fix; it is not a judgement call |
 | Value | With-skill pass rate at least 0.80 AND at least 0.20 above the no-skill baseline, on the final iteration | `DECLINED`, with the numbers; the draft stays in `docs/process/skill-drafts/` |
-| Statements | All statements are counted in the bar. A statement that passes with and without the skill (not a discriminating check) is named in the analyst notes and replaced for the next run | Replace the statement, re-run |
+| Statements | All statements are counted in the bar. A statement that passes with and without the skill (it proves nothing) is named in the analyst notes and replaced for the next run | Replace the statement, re-run |
 | Second model | One with-skill pass on Haiku, reported | Information only, unless the skill is meant for Haiku helpers |
-| Anthropic's validator | `quick_validate` passes | Fix; if only the `when_to_use` field is rejected, report it |
+| Anthropic's validator | `quick_validate` passes | Fix; if only the one setting our current owner-decision skill uses is rejected, report it |
 | Trigger | Held-out score (on requests the tuning never saw) at least 0.80 after tuning; not for manual-only skills (`run-live-market-test-day`, `merge-parallel-session-branches`) or declined skills | Reported in the owner packet |
 | Independent check | A verifier re-derives the pass rates from the grading files and reads two outputs | Row cannot be `DONE` |
 | Rounds | At most 2 revision rounds per skill | Park with an issue, or decline |
@@ -143,10 +168,10 @@ Full "done when" lines are in the goal contract, section 3. Summary:
 | Id | Task | Model | Done when (short) |
 |---|---|---|---|
 | s01 | Start: branch from main (or the plan branch), confirm rule I4 | main session | Rule I4 found on main, or the plan branch recorded as base; scan summary printed |
-| s02 | Ledger checker with tests | Sonnet builder | Tests green; planted faults (missing id, wrong status word, builder equals verifier, wrong verdict, empty evidence file) turn it red; run on the real ledger |
-| s03 | Skills check (`--check-skills`, with `--require-evals` and `--drafts`) | Sonnet builder | Tests green; real run lists the six existing skills |
-| s04 | Test harness proven on ONE real case (the goal's core proof) | Sonnet builder | One case run with and without the skill, graded, benchmarked, results page produced |
-| s05 | Trigger test proven safe | Sonnet builder | One request run from a scratch copy; the checkout stays clean |
+| s02 | Ledger checker with tests | a mid-size AI helper (Sonnet) | Tests green; planted faults (missing id, wrong status word, builder equals verifier, wrong verdict, empty evidence file) turn it red; run on the real ledger |
+| s03 | Skills check (`--check-skills`, with `--require-evals` and `--drafts`) | a mid-size AI helper (Sonnet) | Tests green; real run lists the six existing skills |
+| s04 | Test harness proven on ONE real case (the goal's core proof) | a mid-size AI helper (Sonnet) | One case run with and without the skill, graded, benchmarked, results page produced |
+| s05 | Trigger test proven safe | a mid-size AI helper (Sonnet) | One request run from a scratch copy; the checkout stays clean |
 | c1 to c9 | `diagnose-failed-github-checks` through the full loop, ending in an owner packet | Sonnet runs, Haiku pass, verifier | See section 4 |
 | l1 to l9 | `run-live-market-test-day` (trigger test not applicable: manual only) | same | See section 4 |
 | d1 to d9 | `fix-bug-and-all-similar-cases` | same | See section 4 |
@@ -155,11 +180,11 @@ Full "done when" lines are in the goal contract, section 3. Summary:
 | h1 to h9 | `write-session-handover` (draft written in step 1) | same | See section 4 |
 | q1 to q9 | `owner-decision`, extended (compared with the live skill) | same | q bar, section 4 |
 | p1 to p9 | `coordinate-parallel-sessions`, split from `lanes` (compared with the live `lanes`) | same | p bar, section 4 |
-| s40 | Always-loaded text: the cuts ticked in D2 | Sonnet builder | Every removed sentence found at its new home; the size line quoted |
+| s40 | Always-loaded text: the cuts ticked in D2 | a mid-size AI helper (Sonnet) | Every removed sentence found at its new home; the size line quoted |
 | s50 | File the top non-skill fixes as issues | Haiku | Issue numbers listed |
 | s51 | List kit-owned fixes for the owner to file | Haiku | File written |
-| s60 | Pre-push check, push, pull request, online checks | Sonnet | `TOTAL PASS`; checks green |
-| s61 | Handover, friction log, reviewed-patterns list | Haiku | Files updated |
+| s61 | Handover, friction log, reviewed-patterns list (before the final push) | Haiku | Files updated |
+| s60 | Final pre-push check, push, pull request ready, online checks green, then one last records commit and the merge | Sonnet | `TOTAL PASS`; checks green on the head commit; at most 2 fix rounds, else `BLOCKED-OWNER` |
 
 The final report is not a task row. The last turn of the run runs the ledger checker and prints its raw output.
 
@@ -190,18 +215,22 @@ gets a short packet saying why.
      status that disagrees with them is rejected.
   4. Every proof is a saved raw output. The proof line must be found in that file.
   5. The builder cannot sign as its own checker.
-  6. The program's fingerprint (sha256) is recorded by the verifier, so the program cannot be quietly changed.
+  6. The program's fingerprint (sha256) is recorded from the verifier's reply, so the program cannot be quietly changed.
+
+Progress is saved after every task: the ledger, that task's proof and its evidence are pushed each time a row closes,
+so a stopped session loses at most one task. A session stops after 900 turns. The run will likely take more than one
+session, and it resumes when you paste the same start prompt again.
 
 ## 7. Decisions for the owner
 
-| Id | Decision | Recommendation | Why |
-|---|---|---|---|
-| D1 | Go-live: the owner approves each skill from its packet after the run. Alternative: pre-approve the eight now. | Approve each from its packet (this is also the default if you do not answer) | Pre-approving before any result exists would go against the rule set on 6 Dec (I4, the improve skill and D-13) that the owner approves each skill |
-| D2 | Apply project-owned cuts to the always-loaded text? Listed in section 8 | Yes, items 1 to 3 only | The text is 9,637 bytes against a cap of 8,192; 6 Dec added 385 of that |
-| D3 | May the session merge its own pull request once checks are green? | Yes, as for pull request 892 | Otherwise the packets are not on main when the goal ends |
-| D4 | Include the `lanes` split and candidates 5, 6, 9 and 10? | **Decided by the owner, 7 Dec: yes** ("Include all these skills in the plan with the new names - 1 to 6, 9, 10") | My earlier recommendation was no. The goal only drafts the two live-skill changes; nothing live is edited |
-| D5 | Trigger-test size | 3 rounds, 2 runs per request (about 120 short calls per skill) | Skill-creator's default of 5 rounds and 3 runs is about 300 calls per skill |
-| D6 | For information, not a question: candidates 9 and 10 may turn out to be better as plain scripts. If the no-skill comparison shows no gain, they are declined on numbers | None needed | The test decides, not a guess made now |
+| Id | Decision | Recommendation | Why | If you do not answer |
+|---|---|---|---|---|
+| D1 | Go-live: the owner approves each skill from its packet after the run. Alternative: pre-approve the eight now. | Approve each from its packet | Pre-approving before any result exists would go against the rule set on 6 Dec (I4, the improve skill and D-13) that the owner approves each skill | You approve each skill from its packet |
+| D2 | Apply project-owned cuts to the always-loaded text? Listed in section 8 | Yes, items 1 to 3 only | The text is 9,637 bytes against a cap of 8,192; 6 Dec added 385 of that | No cut is made |
+| D3 | May the session merge its own pull request once checks are green? | Yes, as for pull request 892 | Otherwise the packets are not on main when the goal ends | No merge: the pull request waits, ready, for you |
+| D4 | Include the `lanes` split and candidates 5, 6, 9 and 10? | **Decided by the owner, 7 Dec: yes** ("Include all these skills in the plan with the new names - 1 to 6, 9, 10") | My earlier recommendation was no. The goal only drafts the two live-skill changes; nothing live is edited | Already decided: yes |
+| D5 | Trigger-test size | 3 rounds, 2 runs per request (about 120 short calls per skill) | Skill-creator's default of 5 rounds and 3 runs is about 300 calls per skill | 3 rounds, 2 runs per request |
+| D6 | For information, not a question: candidates 9 and 10 may turn out to be better as plain scripts. If the no-skill comparison shows no gain, they are declined on numbers | None needed | The test decides, not a guess made now | Nothing: no answer needed |
 
 ## What you do after the run
 
@@ -218,10 +247,10 @@ gets a short packet saying why.
 | # | Cut | Bytes | Where the text goes | Recommended |
 |---|---|---|---|---|
 | 1 | Rule I1 thresholds and I4 detail in `improve-proactively.md` | 545 | The `improve` skill already holds them | Yes |
-| 2 | The `#N` close-keyword hard rule in `CLAUDE.md` | 104 | Enforced by `pr_close_check.py`; one line stays in the runbook | Yes |
+| 2 | The rule about words like Fixes in pull-request text, in `CLAUDE.md` | 104 | Enforced by `pr_close_check.py`; one line stays in the runbook | Yes |
 | 3 | The Commands bullets in `CLAUDE.md` | 242 | The runbook already repeats them | Yes |
 | 4 | The 6 Dec `CLAUDE.md` line on repeated workflows | 115 | Rule I4 says the same | No: the owner asked for this line |
-| 5 | A shorter model-routing rule | about 227 | The `lanes` skill | No: the owner's own 13 Nov wording |
+| 5 | A shorter model-routing rule | about 227 | The `lanes` skill | No: the owner's own 13 Nov wording. It would move text into the live `lanes` skill, which this run never edits, so it can only be chosen for after the run |
 | 6 | Read-first items 4 and 5 in `CLAUDE.md` | 458 | The runbook | Owner's call |
 
 Items 1 to 3 remove 891 bytes: 9,637 becomes about 8,746, still 554 over. Getting under the cap needs item 6 or a
@@ -244,7 +273,7 @@ owners).
 |---|---|
 | Helper runs | About 35 per skill (two rounds of 3 cases, with and without, plus graders, a Haiku pass and a verifier); about 300 in all for eight skills. Cap in the contract: 500 |
 | Trigger-test calls | About 120 short calls for each of the 6 skills Claude starts by itself: about 720. Cap in the contract: 800 |
-| Wall-clock | 14 to 20 hours, likely more than one session, so the goal is written to resume from the ledger; each skill's evidence is pushed after its step 9 |
+| Wall-clock | 14 to 20 hours, likely more than one session (about 1,100 to 1,400 main-session turns in all; a session stops at 900), so the goal is written to resume from the ledger; progress is pushed after every closed row |
 | Owner time | None during the run. Review happens after it: about 15 minutes per owner packet, 8 packets |
 
 | Risk | Handling |
@@ -253,11 +282,11 @@ owners).
 | A skill does not beat the baseline | It is declined on numbers. That is a correct result, not a failure of the goal |
 | All eight skills may be declined | That would mean the project's rules already cover these processes and a skill adds nothing; it is a valid result, and the report says so in its first line |
 | `run-live-market-test-day` cannot be fully proven without a live market | Its test cases are planning tasks on the real 2 Dec register; steps that need a live market stay marked `(proposed)` and are listed for the first live day |
-| The trigger test loads project hooks in a child session | Run from a scratch copy; task s05 proves the checkout stays clean before any real use |
+| The trigger test starts a second Claude session that fires this project's automatic guards | Run from a scratch copy; task s05 proves the checkout stays clean before any real use |
 | Changing two live skills (`lanes` and `owner-decision`) | Nothing live is edited by the goal. The proposed versions sit in the drafts folder and go live only after the owner's yes; they are compared with the live skill, not with no skill |
 | The skill list grows to up to 13 of a cap of 15 | 6 live today plus 6 new (12) plus the split-out `coordinate-parallel-sessions` (13); `owner-decision` and the shortened `lanes` add no folder. The goal checks the count after the owner's yes |
 | More skills means more text read each session (about 100 words each, the description line) | Descriptions are tuned short in step 7; the packet reports the added size |
-| The run is long and a session may end part-way | The ledger is the memory: a new session started with the same prompt resumes from it |
+| The run is long and a session may end part-way | The ledger is the memory, and it is pushed after every closed row, so a lost session costs at most one task. The run will likely need more than one session (a session stops after 900 turns); a new session started with the same prompt resumes from the ledger |
 | Context grows over many hours | Helpers do the work; the ledger and the contract are files, re-read after every compaction (old chat being shortened) |
 
 ## 11. Sources

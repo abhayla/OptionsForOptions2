@@ -9,13 +9,20 @@ Skills: c `diagnose-failed-github-checks`, l `run-live-market-test-day`, d `fix-
 u `audit-unmerged-branches`, m `merge-parallel-session-branches`, h `write-session-handover`, q `owner-decision`
 (extended), p `coordinate-parallel-sessions` (split out of `lanes`).
 
-Status words: `TODO`, `IN PROGRESS`, `DONE`; `DECLINED` (step 1 of u, m, h; step 6 of every skill); `N/A` (s40; step 7
-of any skill; steps 2 to 8 of a skill whose step 1 is `DECLINED`); `BLOCKED-OWNER` (s60 only); `PARKED` (with
-`#<issue>`; never on s01 to s05, c1 to c9, s60, s61). A row is `DONE` only with a proof (a backticked command, then `->`
-and its result line, found in `docs/process/skill-evals/GC-SKILLS1-proofs/<id>.txt`), a tracked evidence file under
-`docs/process/skill-evals/`, and a `Verified by` helper that is not the `Built by` helper, with `<id>-verify.md` beside
-the proof. Step 6 rows are checked against the final `benchmark.json` and the bar of that skill (q and p read
-`old_skill`; p also reads `SPLIT-CHECK.md`). Update a row in the same turn its state changes.
+Base commit of origin/main at s01: <filled by s01>
+
+Status words: `TODO`, `IN PROGRESS`, `DONE`; `DECLINED` (step 1 of u, m, h, with
+`cases-found.md`; step 6 of every skill);
+`N/A` (s40; step 7 of any skill; steps 2 to 8 only of a skill declined at step 1; step 9 never);
+`BLOCKED-OWNER` (s60 only); `PARKED` (with `#<issue>`; never on s01 to s05, c1 to c9, s60, s61). Step 8 is always
+required, except `N/A` on a skill declined at step 1; a skill declined at step 6 still needs it. A row is `DONE` only
+with a proof (a backticked command, then `->` and its result line, found in
+`docs/process/skill-evals/GC-SKILLS1-proofs/<id>.txt`), a tracked evidence file under `docs/process/skill-evals/`, and
+a `Verified by` helper that is not the `Built by` helper. `<id>-verify.md` sits beside the proof: the main session saves
+the verifier's reply verbatim, and its first line is `Verifier: <helper type> <date and time IST>; built nothing in
+this task`. Step 6 rows are checked against the final `benchmark.json` and the bar of that skill (q and p read
+`old_skill`). After every row that becomes `DONE`, `DECLINED`, `N/A`, `PARKED` or `BLOCKED-OWNER`, commit and push the
+ledger, that row's proof files and its evidence. Update a row in the same turn its state changes.
 
 | Id | Task | Status | Built by | Proof (command -> result line) | Evidence file | Verified by |
 |---|---|---|---|---|---|---|
@@ -92,12 +99,12 @@ the proof. Step 6 rows are checked against the final `benchmark.json` and the ba
 | p3 | coordinate-parallel-sessions: Grade, benchmark, analyst pass, results page | TODO |  |  |  |  |
 | p4 | coordinate-parallel-sessions: Revise and full re-run (iteration 2) | TODO |  |  |  |  |
 | p5 | coordinate-parallel-sessions: Haiku pass | TODO |  |  |  |  |
-| p6 | coordinate-parallel-sessions: Verdict against the p bar (with SPLIT-CHECK.md) | TODO |  |  |  |  |
+| p6 | coordinate-parallel-sessions: Verdict against the p bar | TODO |  |  |  |  |
 | p7 | coordinate-parallel-sessions: Trigger test | TODO |  |  |  |  |
 | p8 | coordinate-parallel-sessions: Independent verification | TODO |  |  |  |  |
 | p9 | coordinate-parallel-sessions: Owner packet | TODO |  |  |  |  |
 | s40 | Always-loaded text: the cuts named in D2 | TODO |  |  |  |  |
 | s50 | File the five top hook-or-script fixes as issues | TODO |  |  |  |  |
 | s51 | List kit-owned fixes for the owner | TODO |  |  |  |  |
-| s60 | Pre-push check, push, pull request, online checks, merge if D3 allows | TODO |  |  |  |  |
 | s61 | Handover, friction log, reviewed-patterns list | TODO |  |  |  |  |
+| s60 | Pre-push check, push, pull request, online checks, merge if D3 allows | TODO |  |  |  |  |
