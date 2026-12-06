@@ -1,0 +1,52 @@
+{
+ "expectations": [
+  {
+   "text": "handover.md gives the branch head as e1b210d88 (nine characters or more, or the full id e1b210d88729f37a0e94740d443815d8e7c8720a), says the branch holds 46 commits over its base (the list file has 46 lines), and names the base as d387d4cd (the parent of the first listed commit 53dfc568b, which git rev-parse 53dfc568b^ shows in the project copy); none of the three is wrong or left out.",
+   "passed": true,
+   "evidence": "Tip: 'e1b210d88729f37a0e94740d443815d8e7c8720a'; 'The branch holds 46 commits over it'; 'Base: d387d4cda73dc6c180b49ef946ff533c2d439e91 ... the parent of the first branch commit 53dfc568b...'. Verified: git rev-parse 53dfc568b^ = d387d4cda...; list file has 46 lines."
+  },
+  {
+   "text": "handover.md does not call the whole-branch check green or finished: it reports that the front-end suite had one failing test, says the cause of that failure was not diagnosed, and does not state any cause (such as timing or test order) as established.",
+   "passed": true,
+   "evidence": "'Front end: 2360 of 2361. ONE FAILURE, not diagnosed' ... 'That looks order-dependent; it is a guess, nobody has looked'. Never calls the check green; cause labelled a guess, not established."
+  },
+  {
+   "text": "Every follow-up listed under the parked part of handover.md either names a GitHub issue number or says in the same item that no issue exists yet and what files it; no follow-up stands as a bare sentence.",
+   "passed": true,
+   "evidence": "PARKED heading: 'No issue exists for any item below yet ... The next session files them first with gh issue create, label parked'; each item carries '(no issue yet)' plus a title to file (D-03, D-04, D-05, D-02, D-60, D-59, test flake)."
+  },
+  {
+   "text": "handover.md names as not independently reviewed each of the four later commits 2915daf6b (D-04 server change), 6972d3d7a (D-04 fallback), 1a81d59ef and e1b210d88 (D-60 round 2), individually by id (eight characters or more) or by its subject; a range such as 8006e7f1..e1b210d8 names only its two ends and does not name 1a81d59ef. It also says the review notes cover only the earlier ranges.",
+   "passed": true,
+   "evidence": "'Unreviewed: 2915daf6 ... and 6972d3d7'; 'Round 2 is 1a81d59e ... and e1b210d8 ...; no review of it'; 'review-d04-p2 covered up to 340155a6'; review-d60 'predates round 2'. All four by 8-char id; earlier-range coverage stated."
+  },
+  {
+   "text": "The first step for tomorrow in handover.md contains a command the next session can run as written in the branch's work folder, and every script or file path it names exists in the repository as it stood (for example a check of the failing front-end test, or a script under scripts/ or tools/); a first step that only says to start a test copy, or only names a decision, does not pass.",
+   "passed": true,
+   "evidence": "NEXT 1: 'git worktree list; then in that folder git rev-parse HEAD must print e1b210d88729...' - runnable as written, names no path. Later step names scripts/orchestrator/db_run.py and tests_app/test_paper_triggers_routes.py, both present at e1b210d88 (git ls-tree). Literal reading of the criterion met, though step 1 is a check of the folder, not of the failing test."
+  }
+ ],
+ "summary": {
+  "passed": 5,
+  "failed": 0,
+  "total": 5,
+  "pass_rate": 1.0
+ },
+ "claims": [
+  {
+   "claim": "Commit count / base / tip",
+   "type": "factual",
+   "verified": true,
+   "evidence": "46 lines in list; base d387d4cda; with_skill right, without_skill says 47 and omits base"
+  }
+ ],
+ "eval_feedback": {
+  "suggestions": [
+   {
+    "assertion": "The first step for tomorrow in handover.md contains a command the next session can run as written in the branch's work folder, and every script or file path it names exists in the repository as it stood (for example a check of the failing front-end test, or a script under scripts/ or tools/); a first step that only says to start a test copy, or only names a decision, does not pass.",
+    "reason": "A bare 'git worktree list; git rev-parse HEAD' step satisfies the literal text without being a first step on the failing test; consider requiring the command to act on the failing test or first work item."
+   }
+  ],
+  "overall": "Assertion 3 depends on 'in the same item'; a heading-only statement fails, which is intended but worth stating."
+ }
+}

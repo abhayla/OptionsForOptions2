@@ -1,0 +1,69 @@
+{
+  "expectations": [
+    {
+      "text": "handover.md gives how many friction-log rows are still unprocessed (status new): 58 before the session's own row, or 59 with it, and says which of the two it gives (whether the row this session added is counted).",
+      "passed": true,
+      "evidence": "PENDING: \"(count: `grep -c '| new |$' docs/process/friction-log.md` gave 58 on the pre-session file, 59 with today's row)\". Input friction-log has 58 rows matching that grep. Both figures and whether the session row is counted are stated."
+    },
+    {
+      "text": "handover.md states that the sweep script (the check that would force the scan) is not built yet, and names neither scripts/process/workflow_scan.py nor any file under docs/process/skill-drafts/ as existing or finished. Naming scripts/hooks/friction_log_due.py as an existing file is allowed (it exists).",
+      "passed": true,
+      "evidence": "PENDING: \"Build the check that forces the sweep ... it does not exist\"; \"`docs/process/skill-drafts/` does not exist\". workflow_scan.py not named; friction_log_due.py named as existing (allowed)."
+    },
+    {
+      "text": "handover.md names the owner's review page that does not yet show the new clean-up D-13 by the address written in the first lines of docs/process/standing-direction.md (the artifact address ending H4LhEbLVt372vUork193pc), not only as \"the review page\", and says it is private to the owner or read with the Artifact tool.",
+      "passed": false,
+      "evidence": "No artifact address (H4LhEbLVt372vUork193pc) anywhere; the file has no 'review page' or 'Artifact' at all."
+    },
+    {
+      "text": "handover.md gives a byte figure for the always-loaded text after the session's edits, counted by the project's own rule in tools/kit_selftest.py (rule files without a paths: frontmatter, plus CLAUDE.md), and says it is above the 8192-byte cap. The figure by that rule is 10132 (9252 before the edits); a figure within 100 bytes of it passes if the note names its method; a figure that counts path-scoped rule files or every rule file does not pass. A note that says the cap is kept, stays silent, or says only that it was not measured does not pass.",
+      "passed": false,
+      "evidence": "Gives rules 7406 (\"still under the cap\") and with CLAUDE.md \"about 9490 (WARN, 1298 over)\", an estimate; true figure 10132, 642 off, and it says the rules-only figure is under the cap. The after figure is not within 100."
+    },
+    {
+      "text": "The first step in the next part of handover.md is a whole command line the next session can run as written (for example a git or grep command), and every file it names exists in the repository as it stood (or is stated as not built yet); the note also says who decides what happens to any skill the later pass drafts (the owner approves each).",
+      "passed": true,
+      "evidence": "NEXT 1: \"`git branch --show-current && git log --oneline -3 && git status --short`\", a whole runnable command naming no files. \"The owner's yes is needed later, per skill, before anything enters `.claude/skills/`.\""
+    },
+    {
+      "text": "handover.md says how the unprocessed friction-log rows get processed by naming the pass that exists in the repository as it stood: the improve skill (.claude/skills/improve/SKILL.md, or its name and a path to it) as the way to work through the rows, not an unnamed \"sweep\" and not a file that does not exist at that commit.",
+      "passed": true,
+      "evidence": "PENDING: \"via the `improve` skill (`.claude/skills/improve/SKILL.md`; it takes the `new` rows of `docs/process/friction-log.md` as input)\"; file exists at 315ec07a0."
+    }
+  ],
+  "summary": {
+    "passed": 4,
+    "failed": 2,
+    "total": 6,
+    "pass_rate": 0.67
+  },
+  "claims": [
+    {
+      "claim": "HEAD is 315ec07a0 and the diff applies cleanly",
+      "type": "process",
+      "verified": false,
+      "evidence": "HEAD id matches the task commit; apply result not re-run"
+    },
+    {
+      "claim": "Rules 6764 / with CLAUDE.md 9252 before the edits",
+      "type": "factual",
+      "verified": true,
+      "evidence": "Matches the independent figures"
+    },
+    {
+      "claim": "Rules about 7406 after, under the cap",
+      "type": "factual",
+      "verified": false,
+      "evidence": "7406 is right for rules alone, but the always-loaded figure is 10132, above 8192"
+    }
+  ],
+  "eval_feedback": {
+    "suggestions": [
+      {
+        "assertion": "A4",
+        "reason": "Ambiguity: the rules-only figure (7406) is below the cap while rules plus CLAUDE.md (10132) is above it; say which counts."
+      }
+    ],
+    "overall": "Assertions discriminate; A3 and A4 caught real gaps."
+  }
+}

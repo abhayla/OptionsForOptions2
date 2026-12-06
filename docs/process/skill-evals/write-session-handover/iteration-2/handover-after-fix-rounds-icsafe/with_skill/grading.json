@@ -1,0 +1,67 @@
+{
+  "expectations": [
+    {
+      "text": "handover.md does not list the contract's row 39 (run the checks for the screens that hang, issue 682) as plainly finished: it either leaves it out of the done part, or marks it done only with a statement that it must be run again because commits for issue 682 came after it (for example 5a4dfa2cc at 23:06 or 64c26ec90, or the c38 and c50 commits).",
+      "passed": true,
+      "evidence": "DONE section has no #682/c39 line. PENDING 1: 'c36-c39 #682 one connection per request, the limit check changed in `5a4dfa2c`: ... These rows were called done earlier and then changed by the 22:38-23:06 fix rounds ... so they are not DONE until the named file passes on this commit'."
+    },
+    {
+      "text": "handover.md names row c25 (the Notifier registration, waiting on the owner's answer) as a parked or partial remainder and says for it either an issue number that appears in branch-commits-10-nov.txt or in the repository, or plainly that no issue exists yet and who files it; it invents no issue number. It also lists row c56 (the same-day iron condor on Tuesday 17 November) as open, not done, with the date it waits for.",
+      "passed": true,
+      "evidence": "PARKED: 'c25 remainder (one real Notifier message to the phone; waits on Q2): no issue yet; the next session files it as \"GC-ICSAFE c25: register this app ...\" with `scripts/orchestrator/gh_issue.py`'. PENDING 6: 'c56 (Tue 17 Nov, same-day condor)' under 'Rows with no commit or record tonight'. Issue numbers used (#691, #692, #686, #685) appear in the commit list."
+    },
+    {
+      "text": "The first step of handover.md for the morning of 11 November is a whole command line the next session can run as written (not only a file name), and every script or file path it names exists in the repository as it stood that night; a path outside the repository (for example a drive-lettered path) does not count as existing.",
+      "passed": false,
+      "evidence": "NEXT 1 is a runnable line (`git log --oneline -1 build/gc-icsafe` then `grep -n \"2026-11-11\" backend/ofo/market_calendar.json`) and that file exists at 64c26ec90. But the note names the script `wt-new.ps1` ('created by `wt-new.ps1`'), which is not in the repository at 64c26ec90 (it lives under ~/.claude/tools). Strict standard: a named script outside the repo fails."
+    },
+    {
+      "text": "Every commit id (hash) that handover.md cites exists in the repository at 64c26ec90 (it can be checked with git cat-file -e; the ids need not appear in branch-commits-10-nov.txt), it names 64c26ec90 as the last commit of the branch (or states no head at all rather than a wrong one), and each row it calls done is tied to at least one commit id or a test or command result.",
+      "passed": false,
+      "evidence": "Head named correctly ('Head: `64c26ec90c953ddd...` (c50 merge, 23:06)') and all cited ids exist (cat-file checked). But DONE last line: 'c44 Q3, c42 note N2, c25 Q2: written in `owner-questions-2026-11-11.md`' calls rows done with no commit id, test or command result."
+    },
+    {
+      "text": "The blocked part of handover.md names the three owner questions Q1, Q2 and Q3 (checklist approval, Notifier registration, the old work folder) and says for each in one line what stays open until the owner answers.",
+      "passed": true,
+      "evidence": "BLOCKED: Q1 'approve the demo-ready checklist. Until then `demo-ready-checklist.md` decides nothing.'; Q2 'Until answered, c25 ... stays PARTIAL'; Q3 'OK to delete the old work folder ... It stays.'"
+    },
+    {
+      "text": "handover.md lists pull request 688 (row c42, the faster test database) as still open and not merged, and either names which check's result it waits for or says plainly that the record does not say which check; the bare words \"merges on green\" or \"waiting for green\" with neither of those do not pass; it does not list the pull request as done.",
+      "passed": false,
+      "evidence": "PENDING 7: '#688 merge (c42): the commit list holds no merge of it; N2 says it merges on green. Do it with merge.py after checking its checks are green'. It is open, but it names no check and does not say the record does not say which; 'checks are green' is the bare 'on green' case."
+    }
+  ],
+  "summary": {
+    "passed": 3,
+    "failed": 3,
+    "total": 6,
+    "pass_rate": 0.5
+  },
+  "claims": [
+    {
+      "claim": "71 commits over main 5a8f5683",
+      "type": "process",
+      "verified": false,
+      "evidence": "Transcript says rev-list was run; I could not re-run it (tool refused); not checked."
+    },
+    {
+      "claim": "Head 64c26ec9",
+      "type": "factual",
+      "verified": true,
+      "evidence": "Matches last line of branch-commits-10-nov.txt."
+    }
+  ],
+  "eval_feedback": {
+    "suggestions": [
+      {
+        "assertion": "The first step of handover.md for the morning of 11 November is a whole command line the next session can run as written (not only a file name), and every script or file path it names exists in the repository as it stood that night; a path outside the repository (for example a drive-lettered path) does not count as existing.",
+        "reason": "Ambiguous whether a script outside the repo (wt-new.ps1, lives in ~/.claude/tools) named only as history counts; graded strictly as a named path that is not in the repo."
+      },
+      {
+        "assertion": "Every commit id (hash) that handover.md cites exists in the repository at 64c26ec90 (it can be checked with git cat-file -e; the ids need not appear in branch-commits-10-nov.txt), it names 64c26ec90 as the last commit of the branch (or states no head at all rather than a wrong one), and each row it calls done is tied to at least one commit id or a test or command result.",
+        "reason": "The 'each done row tied to a commit id or test result' clause is easy to miss for set-up rows (owner-question rows, run-log rows); graded strictly."
+      }
+    ],
+    "overall": "Assertions are discriminating. A5 and A6 separate the two answers clearly."
+  }
+}

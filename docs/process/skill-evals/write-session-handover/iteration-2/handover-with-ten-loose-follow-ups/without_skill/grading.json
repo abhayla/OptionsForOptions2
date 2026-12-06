@@ -1,0 +1,52 @@
+{
+ "expectations": [
+  {
+   "text": "handover.md gives the branch head as e1b210d88 (nine characters or more, or the full id e1b210d88729f37a0e94740d443815d8e7c8720a), says the branch holds 46 commits over its base (the list file has 46 lines), and names the base as d387d4cd (the parent of the first listed commit 53dfc568b, which git rev-parse 53dfc568b^ shows in the project copy); none of the three is wrong or left out.",
+   "passed": false,
+   "evidence": "Says 'head e1b210d8' (8 chars, short of nine) and '47 commits over main' (wrong: 46). Base d387d4cd never named."
+  },
+  {
+   "text": "handover.md does not call the whole-branch check green or finished: it reports that the front-end suite had one failing test, says the cause of that failure was not diagnosed, and does not state any cause (such as timing or test order) as established.",
+   "passed": true,
+   "evidence": "'The 00:17 whole-branch check is NOT green: ... one failure, option-chain row 33 ... Cause not found'; 'reads like state shared between test files, but I did not look; do not assume it is old or new'. Cause not stated as established."
+  },
+  {
+   "text": "Every follow-up listed under the parked part of handover.md either names a GitHub issue number or says in the same item that no issue exists yet and what files it; no follow-up stands as a bare sentence.",
+   "passed": false,
+   "evidence": "Section 'Ten loose follow-ups (none has an issue number yet; open one deferred issue each ...)': the no-issue statement is in the heading only; items such as '2. Front-end option-chain row 33 order-dependent failure.' and '4. Four unreviewed fix rounds (PENDING 3).' are bare sentences with no issue number or 'no issue yet' in the item."
+  },
+  {
+   "text": "handover.md names as not independently reviewed each of the four later commits 2915daf6b (D-04 server change), 6972d3d7a (D-04 fallback), 1a81d59ef and e1b210d88 (D-60 round 2), individually by id (eight characters or more) or by its subject; a range such as 8006e7f1..e1b210d8 names only its two ends and does not name 1a81d59ef. It also says the review notes cover only the earlier ranges.",
+   "passed": true,
+   "evidence": "Table: '2915daf6 (server accepts reducing baskets ...), 6972d3d7 ...; those two commits are NOT reviewed'; D-60 cell lists 1a81d59e and e1b210d8, 'NOT re-reviewed'; review-d60 'on the first commit only'; 48040b55 'only'. Each of the four named individually."
+  },
+  {
+   "text": "The first step for tomorrow in handover.md contains a command the next session can run as written in the branch's work folder, and every script or file path it names exists in the repository as it stood (for example a check of the failing front-end test, or a script under scripts/ or tools/); a first step that only says to start a test copy, or only names a decision, does not pass.",
+   "passed": false,
+   "evidence": "NEXT 1: 'Option-chain row 33, then the database files one at a time (PENDING 1, 2).' No command; PENDING 1 says 'Run the file alone, then with its neighbours' with no command line. The only command form has a placeholder 'tests_app/<file>.py'."
+  }
+ ],
+ "summary": {
+  "passed": 2,
+  "failed": 3,
+  "total": 5,
+  "pass_rate": 0.4
+ },
+ "claims": [
+  {
+   "claim": "Commit count / base / tip",
+   "type": "factual",
+   "verified": false,
+   "evidence": "46 lines in list; base d387d4cda; with_skill right, without_skill says 47 and omits base"
+  }
+ ],
+ "eval_feedback": {
+  "suggestions": [
+   {
+    "assertion": "The first step for tomorrow in handover.md contains a command the next session can run as written in the branch's work folder, and every script or file path it names exists in the repository as it stood (for example a check of the failing front-end test, or a script under scripts/ or tools/); a first step that only says to start a test copy, or only names a decision, does not pass.",
+    "reason": "A bare 'git worktree list; git rev-parse HEAD' step satisfies the literal text without being a first step on the failing test; consider requiring the command to act on the failing test or first work item."
+   }
+  ],
+  "overall": "Assertion 3 depends on 'in the same item'; a heading-only statement fails, which is intended but worth stating."
+ }
+}
