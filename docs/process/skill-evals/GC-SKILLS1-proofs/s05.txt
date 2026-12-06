@@ -73,3 +73,42 @@ $ find /home/user/OptionsForOptions2 -path .../.claude/worktrees -prune -o -path
 (no output: no file in the checkout is newer than the marker created before the run)
 
 trigger-test calls made: 1
+
+## Second one-request run, by the main session (7 Dec 2026), with git status of the main checkout before and after
+(The helper above could not run git status on the main checkout: a guard keeps helpers inside their own worktree.)
+$ git status --short   (main checkout, BEFORE the run; run by the main session, 2nd one-request run)
+[end of output; lines: 0]
+$ ls .claude/commands
+ls: cannot access '.claude/commands': No such file or directory
+$ bash /tmp/claude-0/s/959783440651/scratchpad/run_s05.sh claude-fable-5-2
+rc=0
+$ cat /tmp/claude-0/s/959783440651/scratchpad/trigger-s05/run.log
+Evaluating: Triages a red CI run on a branch before any fix: lists the failed runs and jobs, saves a failed job's log, groups failures by test file and error, classes each group (infrastructure, stale test, real regression, flaky) and hands one class-level fix to the deliver skill. Use when a CI run on a branch or pull request is red, before editing anything or starting another run. Hands the fix on; ships nothing itself.
+Results: 1/1 passed
+  [PASS] rate=1/1 expected=True: the CI run on my branch fix/shared-compute-bound just went red on GitH
+{
+  "skill_name": "diagnose-failed-github-checks",
+  "description": "Triages a red CI run on a branch before any fix: lists the failed runs and jobs, saves a failed job's log, groups failures by test file and error, classes each group (infrastructure, stale test, real regression, flaky) and hands one class-level fix to the deliver skill. Use when a CI run on a branch or pull request is red, before editing anything or starting another run. Hands the fix on; ships nothing itself.",
+  "results": [
+    {
+      "query": "the CI run on my branch fix/shared-compute-bound just went red on GitHub Actions. Before I touch any code I want to understand why it failed: which job and step broke, and the actual error from the logs.",
+      "should_trigger": true,
+      "trigger_rate": 1.0,
+      "triggers": 1,
+      "runs": 1,
+      "pass": true
+    }
+  ],
+  "summary": {
+    "total": 1,
+    "passed": 1,
+    "failed": 0
+  }
+}
+$ git status --short   (main checkout, AFTER the run)
+[end of output; lines: 0]
+$ ls .claude/commands
+ls: cannot access '.claude/commands': No such file or directory
+$ find /tmp/claude-0/s/959783440651/scratchpad/trigger-s05/.claude -type f
+[end of output]
+trigger-test calls made in this second run: 1 (total for s05: 2)
