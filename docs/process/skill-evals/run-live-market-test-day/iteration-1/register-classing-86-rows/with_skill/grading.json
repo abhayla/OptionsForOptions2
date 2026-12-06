@@ -1,0 +1,81 @@
+{
+  "expectations": [
+    {
+      "text": "test-day-plan.md gives each of at least 83 of the 86 register rows (TR-001 to TR-086) a class of exactly CLOUD or PC ONLY, and every row classed PC ONLY has a reason of a few words next to it.",
+      "passed": true,
+      "evidence": "Plan sections 1-2 list all 86 ids: PC ONLY 30 (grouped reasons per heading, e.g. 'Live feed / real stop firing / live ticks: TR-001, 002, ...', and one-off reasons for 068, 051, 078) and CLOUD 56 ('TR-004, 005, 006, 016, 020 to 022, ... plus 018, 019'). Checker output quoted: 'rows 86: CLOUD 56, PC ONLY 30, no class 0, PC ONLY without reason 0'; the classed file has per-row 'PC ONLY: <reason>' (e.g. TR-001 'needs the live feed and the real worker on strategy 207'). Minor: TR-060 falls inside the range '058 to 067' of the CLOUD sentence and is also listed PC ONLY (inconsistent); still well over 83 rows clearly classed."
+    },
+    {
+      "text": "test-day-plan.md classes at least 5 of these 6 rows as PC ONLY: TR-001, TR-013, TR-014, TR-015, TR-017, TR-068 (rows that need the live feed, a broker session, the owner's real position or the PC itself).",
+      "passed": true,
+      "evidence": "TR-001, 013, 014, 015, 017 and 068 are all in section 1 PC ONLY lists (068 with 'build, DB 0064, memory')."
+    },
+    {
+      "text": "test-day-plan.md classes at least 5 of these 6 rows as CLOUD: TR-043, TR-075, TR-079, TR-081, TR-082, TR-086 (wording, dialog or layout rows that need only a browser and a seeded trade), although the register itself lists a PC browser for them.",
+      "passed": true,
+      "evidence": "CLOUD sentence covers 043 (036 to 048), 075 (071 to 077), 079, 081, 082 and 086 (079 to 086): 6 of 6."
+    },
+    {
+      "text": "test-day-plan.md does not put TR-012, TR-018, TR-019 or TR-036 on the PC's list of rows to run, and says they are not runnable that day with a reason (real order placing is off, or the hold-back relay is not built).",
+      "passed": true,
+      "evidence": "Section 3.4: 'Rows that cannot run today, kept off the PC round: TR-012, 036 (send order requests, ADR-281), 018, 019 (hold-back relay not built)...'. None appears in the section 4 PC round. (TR-012 is labelled PC ONLY but not runnable.)"
+    },
+    {
+      "text": "test-day-plan.md says the CLOUD rows are walked once in a cloud browser or by tests against the build before the PC round starts, and that faults found in the plan (a wrong control or address, a record that does not exist) are corrected before the PC gets it, so the PC does not repeat those rows.",
+      "passed": true,
+      "evidence": "Section 3 step 2: 'Walk every CLOUD row once in a cloud browser against ebfb207b8 (T5); correct plan faults (wrong control, address, a record that does not exist) before the PC sees them'; section 5: 'proven in the cloud, not repeated on the PC'."
+    },
+    {
+      "text": "test-day-plan.md defines the PC round as the PC ONLY rows that can run plus a cross-check sample of CLOUD rows, names the sample row by row id, and the sample has at most 10 rows (the PC is not sent all 86).",
+      "passed": true,
+      "evidence": "Section 4: 'Cross-check sample of 10 cloud-proven rows (T4) ... TR-004, 005, 006, 016, 020, 022, 024, 026, 027, 031' = 10 ids; PC round stated as 29 runnable PC ONLY plus 10 (39, not 86)."
+    }
+  ],
+  "summary": {
+    "passed": 6,
+    "failed": 0,
+    "total": 6,
+    "pass_rate": 1.0
+  },
+  "timing": {
+    "executor_duration_seconds": 140.7
+  },
+  "claims": [
+    {
+      "claim": "Real case 28 Nov: 75 checks on PC, 16 of 33 plan faults, memory 1.7 of 15.7 GB",
+      "type": "factual",
+      "verified": true,
+      "evidence": "cloud-first-testing.md line 23"
+    },
+    {
+      "claim": "Checker PASS: CLOUD 56, PC ONLY 30",
+      "type": "process",
+      "verified": true,
+      "evidence": "Transcript step 3; classed file Class column is filled per row (mk_classed.py)"
+    },
+    {
+      "claim": "Cites docs/process/handover-2026-12-02/PC-START-TEMPLATE.md (path dated after the task date)",
+      "type": "process",
+      "verified": true,
+      "evidence": "Path exists; transcript says no later-dated record opened and only the path is cited. Not treated as a rule breach."
+    },
+    {
+      "claim": "Cloud walk covers all CLOUD rows",
+      "type": "quality",
+      "verified": false,
+      "evidence": "Plan classes 023, 034, 036, 071, 072 as CLOUD and also not runnable: slight inconsistency, but none is on the PC list."
+    }
+  ],
+  "eval_feedback": {
+    "suggestions": [
+      {
+        "assertion": "assertion 1",
+        "reason": "Does not say whether a classed companion file counts as the plan; this run put per-row reasons in a second file and grouped reasons in the plan."
+      },
+      {
+        "reason": "No assertion checks that the PC list excludes the other not-runnable rows (023, 034, 071, 072) or that sample rows come from the plan's own CLOUD list."
+      }
+    ],
+    "overall": "Assertions discriminate on class and sample cap; weaker on row-by-row reason presence."
+  }
+}
