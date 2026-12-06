@@ -28,7 +28,7 @@ ledger, that row's proof files and its evidence. Update a row in the same turn i
 
 | Id | Task | Status | Built by | Proof (command -> result line) | Evidence file | Verified by |
 |---|---|---|---|---|---|---|
-| s01 | Start: branch from main or the plan branch, confirm rule I4 | IN PROGRESS | main session |  |  |  |
+| s01 | Start: branch from main or the plan branch, confirm rule I4 | DONE | main session | `python scripts/process/workflow_scan.py --summary` -> Workflow scan: 2 log rows unprocessed (oldest 1 days; 0 repeat by hand), 3 commit shapes repeated 3+ times, 0 file-name shapes repeated 3+ times, 3 drafts awaiting the owner, skills 6 of 15. Run the improve skill. | `docs/process/skill-evals/GC-SKILLS1-proofs/usage.md` | verifier helper (Sonnet), 7 Dec 00:42 IST |
 | s02 | Ledger checker with tests | TODO |  |  |  |  |
 | s03 | Check for skills (--check-skills, --require-evals, --drafts) | TODO |  |  |  |  |
 | s04 | Core proof: one real case with and without the skill, graded, benchmarked, results page | TODO |  |  |  |  |
