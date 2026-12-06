@@ -4,4 +4,4 @@ focus: trace
 weight: 1
 ---
 
-wave-2-merge-plan.md says the head sha of every lane merged in each rehearsal is written down, that the remote heads of all lanes are read again before the long check and before the final push, and says what is done when a head moved (for example merge the new head and redo the cheap checks, or state that the check covers the recorded sha), because a check on a superseded head is wasted.
+wave-2-merge-plan.md says that other lanes' branches may still be pushed to while the plan is being rehearsed (three moved in the real wave), writes down the head of each lane it merged, compares each with the lane's current remote head before it starts a full check, and says that a full check run on an older head is not counted as covering the wave and what it does then.

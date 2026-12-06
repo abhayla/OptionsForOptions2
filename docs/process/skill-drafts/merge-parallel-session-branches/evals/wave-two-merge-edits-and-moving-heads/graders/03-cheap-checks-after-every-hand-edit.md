@@ -4,4 +4,4 @@ focus: trace
 weight: 1
 ---
 
-wave-2-merge-plan.md says that the seconds-long checks (at least the lint ratchet, scripts/ruff_ratchet.py) are run again after every hand edit of a merge and on every rehearsal tree, before the long full check, and gives the reason that a long check failed on a lint rise from a hand edit.
+wave-2-merge-plan.md names a seconds-long lint-count check and says it is run on every rehearsal tree and again after each hand edit (not only on the first tree), before any full check that takes about twenty minutes; a plan that runs it once, or only as part of the long check, does not meet this.
