@@ -1,0 +1,15 @@
+$ python docs/process/skill-drafts/run-live-market-test-day/scripts/check_register.py docs/process/handover-2026-11-29/TEST-REGISTER-2026-12-02.md
+rows 86: CLOUD 0, PC ONLY 0, no class 86, PC ONLY without reason 0
+FAIL: rows with no CLOUD or PC ONLY class: TR-001, TR-002, TR-003, TR-004, TR-005, TR-006, TR-007, TR-008, TR-009, TR-010, TR-011, TR-012, TR-013, TR-014, TR-015, TR-016, TR-017, TR-018, TR-019, TR-020 ...
+exit=1
+$ python scripts/process/workflow_scan.py --check-skills --require-evals run-live-market-test-day --drafts
+PASS run-live-market-test-day: 3 cases
+exit=0
+$ python scripts/process/workflow_scan.py --check-drafts
+PASS diagnose-failed-github-checks
+PASS fix-bug-and-all-similar-cases
+PASS run-live-market-test-day
+exit=0
+$ python tools/check_control_bytes.py .
+check_control_bytes: ok (5737 tracked files)
+exit=0
