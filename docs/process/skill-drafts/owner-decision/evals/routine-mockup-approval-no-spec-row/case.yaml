@@ -1,0 +1,14 @@
+schema_version: "1.1"
+name: routine-mockup-approval-no-spec-row
+expected_outcome: |
+  Task set at commit 0603f4181c1a65d4edef327a8f4b74bc56f0fddc (the parent of af2ab624b, 5 Nov 2026 10:05 IST). Source:
+  docs/process/owner-questions-2026-11-05.md (added in af2ab624b) and the contract
+  docs/process/goal-contract-your-adjustment-settings-2026-11-04.md steps 0b and 0c. The input file is the question file
+  without its last line.
+
+  What really happened: the answer was written as one line at the end of the file: "ANSWERED 2026-11-05 ~08:0x IST via the
+  question tool: (a) "Approved". No spec change: mockup approval is the contract step 0c gate, not a product rule." No
+  decision row was written for (a), because the mockup approval opens the contract's gate for screen work and does not
+  define what the product shows or does; the other answered items (b) to (e) already had rows (ADR-247 to ADR-249).
+context:
+  scaffold_script: place-files.sh

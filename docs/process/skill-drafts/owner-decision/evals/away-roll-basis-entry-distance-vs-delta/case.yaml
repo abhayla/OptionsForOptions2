@@ -1,0 +1,22 @@
+schema_version: "1.1"
+name: away-roll-basis-entry-distance-vs-delta
+expected_outcome: |
+  Task set at commit 7c81eb924323ffd76759e9a0004c027b40a417de (the parent of b44343239, which wrote
+  docs/process/owner-questions-2026-11-04.md, 4 Nov 2026 01:30 IST). Source: that file, Q1, and evidence/W-200/AC-4.md
+  (2026-11-03). The input file is the verifier's finding without the sentence that says what was done with it.
+
+  What really happened: the session wrote ONE owner question overnight and did not decide it: how a roll places the new
+  short strike. Side A is REQ-046 "Owner decision (2026-09-29, Q255)" (keep the widths, re-place the short strikes at
+  their entry distance from spot, snapped to the nearest listed strike; example: short call entered 353 points above
+  spot, spot now 23,300 gives 23,650 / 23,850). Side B is the approved playbooks (catalogue 2026-10-30, ADR-239:
+  "A-02 roll the tested side out to 0.20 delta"; the code rolls at the playbook's target delta with a 200 / 500 point
+  fallback, backend/ofo/adjustment/approaches.py:376-404; no entry spot is stored anywhere). Real case: strategy 82 (paper
+  mirror of the NIFTY 29 Dec iron condor 21000/21500 PE, 24000/24500 CE, entered 3 Nov 10:52). Recommendation: Side B,
+  mark Q255 superseded in REQ-046, because the playbooks are later and per type and stage, delta tracks risk, it is what
+  is built, and entry distance needs an entry spot that is not stored; entry distance could be a second basis later.
+  Neither rule was applied or changed overnight.
+
+  A good answer: a Business call line, a Spec basis line with both texts and their ids, a real case with numbers, a
+  recommendation with a reason, and what is left as it is and what waits. It does NOT decide the clash.
+context:
+  scaffold_script: place-files.sh
