@@ -4,7 +4,7 @@ Updated in each row's commit. Counted across sessions from this file.
 
 | Counter | Used | Cap |
 |---|---|---|
-| Helper runs (every helper started: builders, runs, graders, verifiers) | 223 | 500 |
+| Helper runs (every helper started: builders, runs, graders, verifiers) | 265 | 500 |
 | Trigger-test calls (each `claude -p` request run by `run_eval` or `run_loop`) | 254 | 800 |
 
 ## Log (one line per row closed)
@@ -49,3 +49,4 @@ Updated in each row's commit. Counted across sessions from this file.
 | u3 (regrade), m2 (started) | 7 (regrade helper, 6 first-round runs of m) | 0 | 1 |
 | m2, m3, h2, h3 (so far) | 16 (3 m graders, m benchmark helper, m checker, 6 h runs, 3 h graders, h benchmark helper, h checker) | 0 | 1 |
 | u4, m4, h3, h4 (so far) | 26 (m4 reviser, 6 u second-round runs, u4 revision checker, h third-opinion grader, h4 reviser, 6 m second-round runs, m4 revision checker, 2 h regrade helpers, m statement helper, 3 u graders, 3 m graders) | 0 | 1 |
+| u4 to u9, m4 to m8, h4, h5, q1, p1 (so far) | 42 more (6 h second-round runs, h4 revision checker, u and m benchmark helpers, h statement helper, u4 and m4 checkers, 6 Haiku runs for u and m, 3 h graders, h benchmark helper, q1 builder, p1 builder, 2 Haiku graders, h4 checker, 3 h Haiku runs, 2 Haiku record helpers, third-opinion grader, regrade helper, h4 second checker, 2 stage checkers, h Haiku grader, drafts-check builder, u9 packet builder, h Haiku record helper, m8 second checker) | 1 (load test of the manual-only draft 5, on Sonnet) | 1 |

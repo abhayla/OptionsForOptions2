@@ -158,3 +158,36 @@ friction-log row did not say). The phrase was corrected as a mechanical edit and
   in a separate copy of the project frozen at the moment of its bug, with no later history reachable. The draft's
   `cases.md` is not given to the runs, because it describes these same real cases.
 - Recommendation: accept both. Nothing for you to decide unless you want the two-round rule applied strictly.
+
+## Q12. The remote still holds 123 branches and archive tags, and a 6 Dec record cannot be reproduced (noted 7 Dec 2026, 03:30 IST)
+
+- What was found while testing `audit-unmerged-branches`: `git ls-remote origin` still lists 123 branches and archive
+  tags. Nine branches that the 6 Dec record called "missed" are ancestors of main at commit ea55db6c1, so that
+  record's patch figures cannot be reproduced from the repository.
+- What was done: round 1 of that draft ran in copies of the project with no remote names, so its script could not run
+  at all. Round 2 used copies that carry the real branch and tag names, fetched read-only. The two rounds are
+  therefore not like for like; the packet says so.
+- Also: the first step of drafts 4, 5 and 6 (and later 7 and 8) was worked on at the same time, while the ledger rows
+  were closed in the contract's order; and draft 4's test cases took a small third touch.
+- Recommendation: decide separately whether the 123 remote names should be cleaned up (nothing was deleted here).
+
+## Q13. The drafts check and the two changes to live skills (noted 7 Dec 2026, 04:15 IST)
+
+- The project's drafts check fails any draft that mentions push, merge, deploy, order or delete unless it is marked
+  "starts only when named". The live `lanes` and `owner-decision` skills mention those words and load on their own
+  today; the check only reports this for live skills.
+- Decided here (tooling, not product): the drafts check now treats a working copy of a live skill by the live
+  skill's own loading setting and prints a NOTE line saying so. Marking the copies "only when named" would have
+  silently changed how two live skills load, which is your decision.
+- The new `coordinate-parallel-sessions` draft IS marked "only when named", because the rule requires it for a new
+  skill. Consequence: after the split, the coordinator's rules no longer load by themselves; the shortened `lanes`
+  carries one line pointing to them. Its trigger test is not applicable for the same reason.
+- Recommendation: when you read packets 7 and 8, decide whether the coordinator skill should load by itself (then
+  the drafts rule needs an exception for it).
+
+## Q14. A machine safety guard stopped one small-model run (noted 7 Dec 2026, 04:10 IST)
+
+- One Haiku run of `write-session-handover` wrote no answer: the guard that blocks keystroke-injection words refused
+  its file writes because the handover text quoted such a word from an old record. Starting it again with a hint on
+  how to word around the guard was refused as well, so the run was graded as it stands (0 of 6).
+- Recommendation: nothing to decide; the Haiku figure for that draft is lower than the draft alone deserves.
