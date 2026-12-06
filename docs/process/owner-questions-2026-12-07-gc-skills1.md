@@ -200,3 +200,12 @@ friction-log row did not say). The phrase was corrected as a mechanical edit and
   itself wrong. Two one-phrase corrections followed and the same checker passed the result.
 - Why not park: an owner packet with a known untrue phrase is worse than a third small touch.
 - Recommendation: accept. Nothing for you to decide.
+
+## Q16. Keep only the owner-away part of the `owner-decision` change? (noted 7 Dec 2026, 05:10 IST)
+
+- The change to `owner-decision` is declined by the rule: overall 0.54 against a bar of 0.80, and lower than the
+  live version on one of two routine cases.
+- The one part with a measured lead is the owner-away section: 0.56 against 0.30 on the three owner-away cases
+  (one run per case; some statements were shaped by the revision, see the packet).
+- Recommendation: decline the whole change as tested. If you want the owner-away rules, ask for them as a small
+  separate change with fresh cases; nothing was changed in the live skill.
