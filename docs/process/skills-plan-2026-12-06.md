@@ -259,9 +259,9 @@ owners).
 
 ## 9. Not in this goal
 
-- The 22 hook-or-script fixes. The top five (task s50 files them): a stop check for a turn that ends with a
+- The 22 hook-or-script fixes. The top six (task s50 files them): a stop check for a turn that ends with a
   background run pending; one fast pre-check before the first push; an automatic clock stamp; a branches-against-main
-  audit at session start; a coordinator sweep script.
+  audit at session start; a coordinator sweep script. The sixth: a gh api fallback for scripts/orchestrator/merge.py and land.py so a cloud session can merge (friction log, 5 and 6 Dec).
 - Kit-owned fixes (helper definitions that briefs keep restating; the `lupa` package check). This session's GitHub
   access does not cover the kit repository, so task s51 only lists them.
 - Candidates 7 and 8 of section 2.1 (`write-a-goal-contract`, `upgrade-the-starter-package`).
@@ -288,6 +288,7 @@ owners).
 | More skills means more text read each session (about 100 words each, the description line) | Descriptions are tuned short in step 7; the packet reports the added size |
 | The run is long and a session may end part-way | The ledger is the memory, and it is pushed after every closed row, so a lost session costs at most one task. The run will likely need more than one session (a session stops after 900 turns); a new session started with the same prompt resumes from the ledger |
 | Context grows over many hours | Helpers do the work; the ledger and the contract are files, re-read after every compaction (old chat being shortened) |
+| A cloud session cannot merge a pull request today: the project's merge tools use a GitHub command that cloud sessions refuse (seen on pull request 892 on 6 Dec) | The run's last task ends "waiting on the owner" with the pull request number, and you press Merge. A fix to the merge tools is filed as one of the issues in task s50. |
 
 ## 11. Sources
 
