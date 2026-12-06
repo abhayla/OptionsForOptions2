@@ -10,7 +10,7 @@
 - Two declined drafts missed by a hair: `audit-unmerged-branches` 0.7857 and `write-session-handover` 0.7778 (bar 0.80).
   Both clearly beat the plain run; the packets say so.
 - The always-loaded rules are still over the cap: 9637 bytes before this goal, 9029 after, against 8192 (837 over;
-  ledger row s40). Getting under needs cut 6 or a kit change, both the owner's call.
+  ledger row s40). Getting under needs the owner to approve a further, larger trim of the rules (the plan's 'cut 6') or a change to the kit.
 - The merge cannot be done from a cloud session. PR 894 waits for the owner's PC (see BLOCKED).
 - The measurement method is weak, and every verdict should be read with that in mind:
   - One run per case. The unchanged live `lanes` text scored 0.61 in round 1 and 0.39 in round 2 on the same
@@ -32,10 +32,10 @@ Ledger state when this file was written (`python scripts/process/goal_ledger_che
 (this file) and s60.
 
 What exists, by stage (all under `docs/process/` unless stated):
-- Set-up s01 to s05: the ledger `GC-SKILLS1-ledger.md`, its checker `scripts/process/goal_ledger_check.py` (with
+- Set-up (ledger rows s01 to s05, the five preparation steps): the ledger `GC-SKILLS1-ledger.md`, its checker `scripts/process/goal_ledger_check.py` (with
   `tests/hooks/test_goal_ledger_check.py`), the checker hash in `skill-evals/GC-SKILLS1-proofs/checker.sha256`, and the
   method's first trial.
-- Per skill, steps 1 to 9: a draft under `skill-drafts/<skill>/`, test cases, two or three rounds with and without the
+- Per skill, the nine steps of the contract (ledger rows `<letter>1` to `<letter>9`): a draft under `skill-drafts/<skill>/`, test cases, two or three rounds with and without the
   draft, a Haiku pass, a verdict, an independent check, an owner packet. Evidence is under `skill-evals/<skill>/` and
   `skill-evals/GC-SKILLS1-proofs/<row>.txt` with `<row>-verify.md` beside it.
 - Trigger test: done only for `diagnose-failed-github-checks` (held-out 6 of 8 before tuning, 7 of 8 after; a rough
@@ -94,7 +94,7 @@ Q15); ledger row p9 is DONE. The eight packets total about 75 KB.
 - Q2 Exact reading of the `owner-decision` and `coordinate-parallel-sessions` bars. Recommendation: keep.
 - Q3 A declined skill needs the same proof as a pass. Recommendation: keep.
 - Q4 Known soft spots of the ledger checker, left open. Recommendation: no action now; harden once if ledgers return.
-- Q5 A third one-sentence touch on c1 and s51. Recommendation: accept.
+- Q5 A third one-sentence correction to the first test-case step of `diagnose-failed-github-checks` and to the kit-fix list. Recommendation: accept.
 - Q6 The trigger test was started by the main session after a helper was refused. Recommendation: accept.
 - Q7 The trigger test needs other settings and more calls than assumed. Recommendation: accept for this run.
 - Q8 "Without the skill" may use today's rules but not later records. Recommendation: keep.
@@ -106,7 +106,7 @@ Q15); ledger row p9 is DONE. The eight packets total about 75 KB.
 - Q13 The drafts check and two changes to live skills; should the coordinator skill load by itself? Decide when
   reading packets 7 and 8.
 - Q14 A safety guard stopped one Haiku run. Nothing to decide.
-- Q15 Two packets took more than two rounds. Recommendation: accept.
+- Q15 Three packets (`audit-unmerged-branches`, `owner-decision`, `coordinate-parallel-sessions`) took more than two rounds. Recommendation: accept.
 - Q16 Keep only the owner-away part of `owner-decision`? Recommendation: decline the whole change; ask for the
   owner-away rules as a small separate change with fresh cases.
 
@@ -126,7 +126,7 @@ were filed through the REST route.
 
 - Helper runs: about 385 of 500 (the main session counted 381 transcripts on disk at 05:12 IST and about 4 more were
   running or still to come).
-- Trigger-test calls: 254 of 800, unchanged by the last stages, plus 2 load-when-named calls (m, p) counted apart.
+- Trigger-test calls: 254 of 800, unchanged by the last stages, plus 2 load-when-named calls (for `merge-parallel-session-branches` and `coordinate-parallel-sessions`) counted apart.
 - Always-loaded text: 9637 bytes before, 9029 after, cap 8192.
 
 ## Lessons for the next goal contract

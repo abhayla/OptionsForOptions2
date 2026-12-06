@@ -192,7 +192,7 @@ friction-log row did not say). The phrase was corrected as a mechanical edit and
   how to word around the guard was refused as well, so the run was graded as it stands (0 of 6).
 - Recommendation: nothing to decide; the Haiku figure for that draft is lower than the draft alone deserves.
 
-## Q15. Two owner packets took more than two rounds (noted 7 Dec 2026, 04:25 IST)
+## Q15. Three owner packets took more than two rounds (noted 7 Dec 2026, 04:25 IST)
 
 - Contract rule: two rounds per item, then park or decline.
 - What happened on u9 (packet of `audit-unmerged-branches`): round 2 passed everything except two phrases that the
