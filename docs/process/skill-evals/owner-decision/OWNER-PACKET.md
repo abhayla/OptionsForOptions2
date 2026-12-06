@@ -91,4 +91,4 @@ Not recommended. If you did approve anyway, the three files of the draft would r
 
 ## What changes if you decline
 
-Nothing live changes. The draft and its evidence stay on file. Open question for you (Q16 in the owner-questions file), one line: keep the owner-away section only, as a small separate change, since that is the one part with a measured lead (+0.2619, `q6.txt`)? Recommendation: yes, as a small separate change tested on fresh cases (the packet's note about several runs and the two flagged statements is a suggestion, not in Q16). This is not covered by any question in `docs/process/owner-questions-2026-12-07-gc-skills1.md` (Q13 is only about the loading setting); it is new.
+Nothing live changes. The draft and its evidence stay on file. Open question for you (Q16 in the owner-questions file), one line: keep the owner-away section only, as a small separate change, since that is the one part with a measured lead (+0.2619, `q6.txt`)? Recommendation: yes, as a small separate change tested on fresh cases.

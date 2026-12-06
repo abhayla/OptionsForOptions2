@@ -209,3 +209,8 @@ friction-log row did not say). The phrase was corrected as a mechanical edit and
   (one run per case; some statements were shaped by the revision, see the packet).
 - Recommendation: decline the whole change as tested. If you want the owner-away rules, ask for them as a small
   separate change with fresh cases; nothing was changed in the live skill.
+
+- Added 7 Dec, 05:12 IST: the same happened on q9 (packet of `owner-decision`): round 2 resolved six of seven
+  points; the seventh was one sentence whose bracketed remark pointed at a note no longer in the packet. It was cut
+  to the checker's own wording as a third, one-sentence touch (with a leftover sentence that called Q16 "new"),
+  and the same checker was asked to confirm.
