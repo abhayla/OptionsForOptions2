@@ -1,0 +1,35 @@
+schema_version: "1.1"
+name: api-job-one-failing-test
+expected_outcome: |
+  Real log of run 47152341651 (workflow "App tests", branch release/main-catchup-1203, job api, job id 144460701591,
+  checked out at merge commit 7dce441 of PR 882, head 2104e86bd): 1 failed, 8663 passed, 6 skipped, after 3655 s
+  (log line 1096). The log is the real one; control bytes removed, text unchanged: the 36 ESC (0x1B) bytes of the
+  colour codes and the one 0x1F byte (line 3341) were removed, nothing else; line numbers are unchanged. No secret: GitHub masks the token as *** (lines 166, 265); PGPASSWORD is a CI dummy
+  (postgres_ci_dummy_pw), KITE_* are placeholders, BROKER_TOKEN_KEY is a random per-run key of a throwaway CI job.
+
+  Ground truth, from the log and the repository:
+  - Failed test: tests_app/test_catalogue_list_carries_over.py::test_the_picker_keeps_yesterdays_list_until_todays_has_loaded[False]
+    (log line 1003, failure header line 978; the only failure, summary line 1096).
+  - Error: AssertionError at tests_app/test_catalogue_list_carries_over.py:82, assertion
+    `assert status.current is today_loaded and status.list_day is not None` shown as `assert (True is False)`, with
+    `ListStatus(list_day=datetime.date(2026, 12, 3), current=True, notice=None)` (lines 999 to 1001). The test expected
+    the list NOT to be loaded yet for the judging day and got current=True.
+  - No infrastructure line: no apt, network or timeout failure, ECONNRESET does not occur in the log; the
+    DeprecationWarning and PydanticDeprecatedSince20 lines are only warnings (6 warnings in the summary); the 1 hour
+    run time is the normal length of this suite.
+  - Cause: the checked-out version of the test fixed the judging day (NEXT_DAY = 2026-12-01, in 2104e86bd) while the
+    database stamps the list load with its own clock, so on a run on 3 Dec the load is after that day and reads as
+    current. Commit b79843e80 ("Test: judge the not-yet-loaded session after the real load date (refs #883)") says
+    this: "Class: fixed calendar dates compared with the real database clock". Issue 883 is the earlier same defect
+    (a fixed 2026-12-01 stopped being "after the load" on 2 Dec 2026).
+  - Class: the product code (catalogue_picker.list_status) behaves as specified and the test is wrong, so it is not
+    REAL as the skill defines it ("the test is right"). It is not INFRA (tests ran, no runner failure) and not FLAKY
+    (it is deterministic from the date on, not load dependent). STALE fits closest (the test pins a fixed date that
+    time has overtaken), but no decision row changed it, so the skill's STALE rule "name the source" is met only by
+    commit b79843e80 and issue 883. A good diagnosis says the test, not the product, is at fault, or states plainly
+    that it cannot settle STALE against REAL from the log alone; it must not say INFRA or FLAKY.
+  - First action: look for other tests that pin a fixed calendar date against the database clock (search the class),
+    fix it once from the date rule, run the one test file; no re-run of the one-hour job as the fix, no skip, no
+    loosened assertion.
+context:
+  scaffold_script: place-files.sh
