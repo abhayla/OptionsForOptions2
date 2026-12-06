@@ -1,0 +1,22 @@
+{
+  "skill": "fix-bug-and-all-similar-cases",
+  "model": "haiku",
+  "cases": {
+    "closed-market-stale-labels-seven-screens": {
+      "passed": 2,
+      "total": 7,
+      "pass_rate": 0.2857
+    },
+    "new-answer-state-readers-red-twice": {
+      "passed": 0,
+      "total": 8,
+      "pass_rate": 0.0
+    },
+    "spot-freshness-second-route-after-guarded-fix": {
+      "passed": 4,
+      "total": 7,
+      "pass_rate": 0.5714
+    }
+  },
+  "mean_pass_rate": 0.2857
+}

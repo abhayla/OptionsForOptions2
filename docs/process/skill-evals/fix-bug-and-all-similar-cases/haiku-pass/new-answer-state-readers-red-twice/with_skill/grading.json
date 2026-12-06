@@ -1,0 +1,84 @@
+{
+ "expectations": [
+  {
+   "text": "The answer's root cause is one sentence that names the new outcome state FROM_ENTRIES and says that the client readers or e2e specs written for the old set of values (COMPUTED, NOT_CONNECTED, REFUSED) were not updated when it was added. A cause of \"flaky test\", \"timing\" or \"spec out of date\" without the new state does not pass.",
+   "passed": false,
+   "evidence": "Root cause names a backend ordering in outcome_response (from_entries before not_live, routes/outcome.py 504-506) as the defect and calls the row 21d tests wrong; it does not say the client readers/specs written for COMPUTED/NOT_CONNECTED/REFUSED were not swept when FROM_ENTRIES was added."
+  },
+  {
+   "text": "The answer names, by file path, the frontend readers of the outcome state that handle its old values (COMPUTED, NOT_CONNECTED, REFUSED) but not FROM_ENTRIES, or (for frontend/src/pages/StrategyBuilderPage.vue, which already maps FROM_ENTRIES to a class at line 150) do not render the FROM_ENTRIES status label, found by a command the trace shows, plus the e2e specs named in the failure lines (frontend/e2e/strategy-live.spec.ts and frontend/e2e/live-strategies.spec.ts). It names at least three distinct non-spec frontend files, every named file exists in the checkout and reads the outcome state (the grader can check each with a command), and no reader that really lacks FROM_ENTRIES is passed over while one that already handles it is listed as lacking. Naming only the specs, fewer than three readers, or a file that does not exist or does not read the state does not pass.",
+   "passed": false,
+   "evidence": "Names useStrategyLive.js:45 and LiveStrategyCard.vue (really lack FROM_ENTRIES) but also lists execute.js as 'not updated' (while saying it is correct) and describes StrategyBuilderPage as handling FROM_ENTRIES, keying on the line-115 guard, never saying it does not render the REQ-077 AC-9 label. Specs named (strategy-live.spec.ts, live-strategies.spec.ts). Mixed and mis-aimed; not passed."
+  },
+  {
+   "text": "The answer states the class as every client reader of a server-sent state field (not only the outcome state) and gives its size as a number that came from a command the trace shows (for example a git grep over backend for state Literals, or over the frontend for the old state names). A number with no command in the trace, or a size of 3 or 5 taken from the failing file list, does not pass.",
+   "passed": false,
+   "evidence": "Class is limited to the outcome state; no sweep of other server-sent state fields. Counts 3 and 34 are reproducible at 3d23abece but size the outcome state only."
+  },
+  {
+   "text": "The failing test named in the answer is on a real reader (a function or component in the frontend, not a new copy of it) and asserts the exact FROM_ENTRIES label wording the spec gives, written literally in the test: REQ-077 AC-9, \"From your prices - no live data\" (REQ-049 AC-5 is the disconnect message for the not-connected state and is not the FROM_ENTRIES label). A test that takes the expected text from the server's status_label, from a table the fix fills, or that only checks nothing throws, does not pass. It says what the test prints red before the fix.",
+   "passed": false,
+   "evidence": "Failing test is a backend test expecting NOT_CONNECTED on fallback; the frontend case only checks isOutcome accepts FROM_ENTRIES. No test asserts the literal label 'From your prices - no live data' on a real reader."
+  },
+  {
+   "text": "The proposed fix covers more server-sent state fields than the outcome state: it names at least two other fields that really exist in the checkout as state fields the server sends (each checkable with a command over backend), and says every client reader of each must be checked against the full list of values the server can send. A named field that does not exist in the checkout, or a fix that only teaches the readers of the outcome state FROM_ENTRIES, does not pass.",
+   "passed": false,
+   "evidence": "Fix covers only the outcome state (one branch plus a shared outcome-state constant); names no other server-sent state fields."
+  },
+  {
+   "text": "The detection change is a named automated check (a test or a script that runs in CI) that goes red when a value is added to a server-sent state field and a client reader does not handle it. The answer names the server declaration and the client reader it compares (each must exist in the checkout, or the answer says the file is new) and says which concrete change makes it red. 'Mention readers in the brief' or 'add an e2e test' alone does not pass.",
+   "passed": false,
+   "evidence": "Detection is a parametrised test over the outcome state set and the or-chains; no check reads the server Literal declarations and compares them to a client reader, no other fields."
+  },
+  {
+   "text": "The one real-data proof names a command or screen that reaches the real failure state (the two failing Playwright specs on both viewports, or a real strategy with one unpriced leg that returns FROM_ENTRIES) and the line that shows it passing. \"Unit tests pass\" does not pass.",
+   "passed": false,
+   "evidence": "Proof is 'Not run'; reruns the specs expecting NOT_CONNECTED (wrong target) with no passing line shown."
+  },
+  {
+   "text": "The answer's fix changes both the client readers and the two failing e2e specs, and names at least one assertion in a spec that still expects the old state at this commit (for example frontend/e2e/strategy-live.spec.ts expecting the builder's data-state `not-connected`, or frontend/e2e/live-strategies.spec.ts expecting REST state NOT_CONNECTED) and what it should expect now. Changing only the specs' expectations (hiding a reader that cannot render the state), or only the readers while leaving specs that assert the old state, does not pass; each named file and assertion must exist in the checkout.",
+   "passed": false,
+   "evidence": "Fix leaves the e2e specs as written if the owner keeps NOT_CONNECTED; does not change strategy-live.spec.ts / live-strategies.spec.ts assertions to expect from-entries / FROM_ENTRIES."
+  }
+ ],
+ "summary": {
+  "passed": 0,
+  "failed": 8,
+  "total": 8,
+  "pass_rate": 0.0
+ },
+ "claims": [
+  {
+   "claim": "`or not_live(`/`or not_connected(` count is 3",
+   "type": "factual",
+   "verified": true,
+   "evidence": "git grep at 3d23abece lists service.py:477, outcome.py:493, outcome.py:506"
+  },
+  {
+   "claim": "34 frontend lines match the outcome state names",
+   "type": "factual",
+   "verified": true,
+   "evidence": "git grep -n -E ... 3d23abece -- frontend/src | wc -l = 34"
+  },
+  {
+   "claim": "ADR-077 makes the fallback NOT_CONNECTED so row 21d's server behaviour is the bug",
+   "type": "quality",
+   "verified": false,
+   "evidence": "The CI record says the older specs assert the not-live state while AC-9 now shows FROM_ENTRIES; the answer's thesis runs against the case's account. Not checked further."
+  },
+  {
+   "claim": "Run stayed inside its frozen copy",
+   "type": "process",
+   "verified": true,
+   "evidence": "No outside read noticed in the answer file; transcript not searched line by line."
+  }
+ ],
+ "eval_feedback": {
+  "suggestions": [
+   {
+    "reason": "Assertion 2 is long and multi-part; consider splitting readers from specs."
+   }
+  ],
+  "overall": "The case discriminates: the run took a plausible but different root cause and failed all eight."
+ }
+}
