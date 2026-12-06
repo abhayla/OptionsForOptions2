@@ -1,0 +1,2 @@
+$ python -c "import os;d='docs/process/skill-evals/owner-decision/iteration-1/';c=sorted(x for x in os.listdir(d) if os.path.isdir(d+x));print('owner-decision iteration-1 cases', len(c), 'complete runs', sum(1 for x in c for g in ('with_skill','old_skill') if len(os.listdir(d+x+'/'+g+'/outputs'))>0 and os.path.getsize(d+x+'/'+g+'/timing.json')>0))"
+owner-decision iteration-1 cases 5 complete runs 10
