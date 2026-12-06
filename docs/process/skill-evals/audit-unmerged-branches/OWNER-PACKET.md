@@ -34,7 +34,7 @@ Three desk tasks built from the real records of 8 Nov and 6 Dec 2026. Each run w
 
 1. `cleanup-record-what-is-really-on-main` (7 statements): what the 8 Nov branch clean-up record really proved, by branch and by tag.
 2. `missed-branches-after-hand-list` (8 statements): which branches the 3 Dec list misses, and whether real work is on them.
-3. `parked-branches-resume-and-verdict` (7 statements): for 15 parked branches, what is missing at the latest saved state of main (a4b9b339) and how to get it back.
+3. `parked-branches-resume-and-verdict` (7 statements): for 15 parked branches, what is missing at main's newest commit at the time of the 8 Nov audit (a4b9b339, made 7 Nov) and how to get it back.
 
 ## Results
 
@@ -53,7 +53,7 @@ Per case in iteration 2, with against without (from `u8-verify.md` and the bench
 - Not a fresh test. The statements and the script were revised after round 1, so iteration 2 is not an unseen test (`u4-verify.md`, item 8).
 - Graders were lenient, in both columns. The checker re-decided six statements and flipped one more: its strict reading is 0.6488 with the draft and 0.3214 without (`u4-verify.md`). The graders themselves wrote "passed on a lenient reading" on cleanup 1, 5 and 6.
 - The weakest case: missed-branches scored 4 of 8 with the draft. It failed on the 25 Nov base of the refactor branches and on the reason a "nothing missing" verdict is an inference.
-- Statements 2 to 5 of that case rest on a doubtful record. Nine branches that the 6 Dec record called missed are in fact already part of main's history, as of 6 Dec, so that record's counts of changes with no twin on main (93, 63 and so on) cannot be reproduced (`u4-verify-revision.md`; `CHANGES.md`).
+- Statements 2 to 5 of that case rest on a doubtful record. Nine branches that the 6 Dec record called missed are in fact already part of main's history, checked on 6 Dec (the date on `CHANGES.md`) against main as it stood at commit ea55db6c1 (5 Dec), so that record's counts of changes with no twin on main (93, 63 and so on) cannot be reproduced (`u4-verify-revision.md`; `CHANGES.md`).
 - The remote still holds 123 branch heads, plus a separate 50 archive tags (`CHANGES.md`). This matters beyond this skill: any list of left-out work should be checked against the live remote, not the 6 Dec record.
 - Eight statements pass in both columns and four fail in both, so 12 of 22 do not separate the two (benchmark notes). Time is longer with the draft: 146.9 s against 103.9 s; tokens 49354 against 44286.
 - Small defect: `iteration-2/benchmark.md` shows `**Model**: <model-name>` (`u8-verify.md`). No number is affected.
