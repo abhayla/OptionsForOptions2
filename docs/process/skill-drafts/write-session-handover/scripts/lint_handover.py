@@ -7,7 +7,10 @@ Usage: lint_handover.py <file>      lint the file
 Checks (a failed check prints one line with the line number of the place it concerns):
   headings  each of DONE, PENDING, BLOCKED, PARKED, NEXT is a heading or a line label ("- NEXT: ...")
   parked    every item under PARKED names an issue (#123 or "issue 123"), in the item or in the PARKED heading
-            itself ("## PARKED (issue 709; ...)"); "Nothing" is allowed. A one-line "(a) ...; (b) ..." list is one item.
+            itself ("## PARKED (issue 709; ...)"); "Nothing" is allowed. An item may instead say "no issue yet" when
+            it, or the PARKED part as a whole, also names who files it ("the next session files them", "filed by the
+            owner"); "no issue yet" with nobody named, or an item with neither, fails.
+            A one-line "(a) ...; (b) ..." list is one item.
             A joint heading ("## 2. PARKED / BLOCKED") and a numbered heading ("## 3. NEXT") are recognised.
   next      NEXT holds at least one command in backticks or after "$ " (python, git, gh, pytest, bash, npm, ...)
 Last line: "checks failed: N of 3". Exit 0 only when N is 0.
@@ -28,6 +31,9 @@ NAME = r"(?:DONE|PENDING|BLOCKED|PARKED|NEXT)"
 LABEL = re.compile(r"^\s*" + PREFIX + r"(" + NAME + r"(?:\s*(?:/|&|,|\band\b)\s*\**" + NAME + r")*)\b\**[^\n]*$")
 LETTERED = re.compile(r"(?:^|;)\s*\(?[a-z]\)\s")
 ISSUE = re.compile(r"(?:#\d+|\bissues?\s+#?\d+|\bPRs?\s+#?\d+)", re.IGNORECASE)
+NOISSUE = re.compile(r"\bno\s+(?:github\s+)?issues?\b|\bnot\s+(?:yet\s+)?filed\b|\bnone\s+filed\b", re.IGNORECASE)
+# a named filer: "filed by X", or a subject then "files" / "will file" / "must file" ("the next session files them")
+FILER = re.compile(r"\bfiled\s+by\s+\w+|\b(?!it\b|that\b|which\b|this\b|and\b|then\b|not\b|be\b|to\b)\w+\s+(?:files|will\s+file|must\s+file|should\s+file|has\s+to\s+file)\b", re.IGNORECASE)
 NOTHING = re.compile(r"^\W*(nothing|none|no items?)\b", re.IGNORECASE)
 CMD_WORDS = ("python", "python3", "git", "gh", "pytest", "bash", "sh", "npm", "npx", "make", "powershell", "pwsh")
 CMD_TICK = re.compile(r"`([^`\n]+)`")
@@ -97,8 +103,17 @@ def lint(text: str) -> list[tuple[int, str, str]]:
         fails.append((1, "headings", "missing " + ", ".join(missing)))
     if "PARKED" in sec:
         covered = bool(ISSUE.search(sec["PARKED"][2]))
+        whole = sec["PARKED"][2] + "\n" + "\n".join(t for _, t in sec["PARKED"][1])
+        filer_named = bool(FILER.search(whole))
         for n, t in items(sec["PARKED"][1]):
             if covered or NOTHING.match(t) or ISSUE.search(t):
+                continue
+            if FILER.search(t) and not BULLET.match(t):
+                continue  # a lead-in line saying who files the items below
+            if NOISSUE.search(t):
+                if filer_named or FILER.search(t):
+                    continue
+                fails.append((n, "parked", "says no issue yet but names nobody who files it: " + t[:60]))
                 continue
             fails.append((n, "parked", "item names no issue: " + t[:70]))
     if "NEXT" in sec:
@@ -171,6 +186,11 @@ def self_test() -> int:
     expect("heading-names-issue", GOOD.replace("see #12", "later").replace("## PARKED", "## PARKED (issue 709; stored-data changes)"), set())
     expect("one-line-lettered-list", GOOD.replace("- Z not built, see #12.\n  more words about it.\n- Nothing else.", "(a) one thing; (b) another thing (#12); (c) a third"), set())
     expect("one-line-lettered-list-no-issue", GOOD.replace("- Z not built, see #12.\n  more words about it.\n- Nothing else.", "(a) one thing; (b) another thing; (c) a third"), {"parked"})
+    expect("no-issue-yet-filer-in-item", GOOD.replace("see #12", "no issue yet, the owner files it"), set())
+    expect("no-issue-yet-filer-in-part", GOOD.replace("- Z not built, see #12.", "The next session files them with gh.\n- Z not built, no issue yet."), set())
+    expect("no-issue-yet-filed-by", GOOD.replace("see #12", "no issue yet; to be filed by the coordinator"), set())
+    expect("no-issue-yet-nobody", GOOD.replace("see #12", "no issue yet, one is to be filed"), {"parked"})
+    expect("neither-issue-nor-filer", GOOD.replace("see #12", "left for later; it files itself"), {"parked"})
     expect("next-prose-only", GOOD.replace("`python scripts/x.py`", "scripts/x.py"), {"next"})
     with tempfile.TemporaryDirectory() as d:
         f = Path(d) / "h.md"

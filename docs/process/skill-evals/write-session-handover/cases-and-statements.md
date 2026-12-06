@@ -100,3 +100,24 @@ five parts and none with all three checks, so a pass rate of zero is a measured 
 every older note was useless. The three files the independent check tried now give: `2026-10-10` headings (DONE, PENDING
 really absent), parked (item at line 43) and next fail; `2026-10-22-builder-sequence` parked at lines 75 and 79 and next
 fail; `2026-11-15-gc-icfix-p3` next fails only (the six lettered items under `PARKED (issue 709; ...)` pass).
+
+
+## Round 3 (task h4): statement changes after iteration 1
+
+Each line cites the real record that shows the need. Corrections follow the independent checker's reply (items 3, 9, 10, 11, 12) and the code at the frozen commits.
+
+| Case / statement | Change | Real line that shows the need |
+|---|---|---|
+| icsafe 02 | Issue demand kept for c25 only; c56 only has to be listed open with its date (the c56 issue half was a stretch) | commit 2a85274dc parked c25 as #695 and c56 as #694; the night note's own c56 line is "Tue 17 Nov only" |
+| icsafe 03 | First step must be a whole command line, paths in the repository only; a drive-lettered path does not count; "08:45" removed from the wording (the with-skill run wrote 08:30) | real note NEXT of 10 Nov had five steps and no command |
+| icsafe 04 | Reworded: every id cited exists at 64c26ec90, last commit named, rows called done tied to a commit or result. Old text said every id appears in the list file and failed a run for citing real commits (5a8f5683, fec23bbe, 44863868) | the owner needs ids that resolve and a done row he can check; commit list head 64c26ec90 |
+| icsafe 06 | Strict: names the long database check; bare "green" fails | run log at 64c26ec90 / 3eb33881d handover line 44: "PR #688 merges when its long database check is green"; the commit list (89a4d5241) has only "merges on green" |
+| standing-rule 01 | Split: only the count and whether the session's row is counted; the pass over the rows moved to the new 06 | L100/L101 friction rows; the note's "58 unprocessed" line |
+| standing-rule 02 | Draft-skill checker removed (no input mentions it); the ban on `friction_log_due.py` removed (it exists at 315ec07a0); now bans naming `workflow_scan.py` or anything in `skill-drafts/` as existing | at 315ec07a0 `scripts/process/workflow_scan.py` and `skill-drafts/` are absent (`git ls-tree`) |
+| standing-rule 04 | Graded by one rule, kit_selftest's: rules without `paths:` plus CLAUDE.md. Expected 9252 before, 10132 after, computed by running `tools/kit_selftest.py` on a copy of 315ec07a0 before and after applying the diff (shown in the proof file). The real final note's 9637 followed later word cuts | final handover: "9637 bytes against the 8192 cap (it was 9252 before today)" |
+| standing-rule 05 | First step is a runnable command line; the "command for the pass" part moved to 06 because the pass is a skill with no command line | final NEXT "Run (b)" with no command |
+| standing-rule 06 (new) | The note names the improve skill (path or name) as the pass over the unprocessed rows | rule I4 and the session diff name the `improve` skill; the final NEXT only says "Run (b)" |
+| ten-follow-ups 01 | Says exactly: head e1b210d88 (nine characters or more), 46 commits (the list file has 46 lines), base d387d4cd (parent of the first listed commit 53dfc568b; `git rev-list --count d387d4cd..e1b210d88` gives 46) | handover lines 8 to 9 (the head and the count) |
+| ten-follow-ups 04 | A range names only its two ends; each of the four commits must be named alone | item 10 of the real parked list; with-skill answer named 1a81d59ef only inside "8006e7f1 to e1b210d8" |
+
+Kept as they were: icsafe 01, 05; standing-rule 03; ten-follow-ups 02, 03, 05. Icsafe 01 and standing-rule 02 and ten-follow-ups 05 passed in both configurations; they are kept because the owner needs them whether or not a skill exists (a re-run row not called done; a "not built" claim that holds; a first step that can start).
