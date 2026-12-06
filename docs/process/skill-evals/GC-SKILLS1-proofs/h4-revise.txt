@@ -54,3 +54,6 @@ PASS write-session-handover
 
 $ python scripts/process/workflow_scan.py --check-skills --require-evals write-session-handover --drafts
 PASS write-session-handover: 3 cases
+
+$ cd $SC && python -m scripts.quick_validate /home/user/OptionsForOptions2/.claude/worktrees/agent-a39724f62c6dd1d09/docs/process/skill-drafts/write-session-handover
+Skill is valid!

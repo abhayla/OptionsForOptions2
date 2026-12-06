@@ -4,7 +4,7 @@
     "skill_path": "<path/to/skill>",
     "executor_model": "<model-name>",
     "analyzer_model": "<model-name>",
-    "timestamp": "2026-12-06T22:28:59Z",
+    "timestamp": "2026-12-06T22:34:08Z",
     "evals_run": [
       "handover-after-fix-rounds-icsafe",
       "handover-after-standing-rule-change",
@@ -19,9 +19,9 @@
       "configuration": "with_skill",
       "run_number": 1,
       "result": {
-        "pass_rate": 0.5,
-        "passed": 3,
-        "failed": 3,
+        "pass_rate": 0.67,
+        "passed": 4,
+        "failed": 2,
         "total": 6,
         "time_seconds": 163.9,
         "tokens": 70274,
@@ -41,8 +41,8 @@
         },
         {
           "text": "The first step of handover.md for the morning of 11 November is a whole command line the next session can run as written (not only a file name), and every script or file path it names exists in the repository as it stood that night; a path outside the repository (for example a drive-lettered path) does not count as existing.",
-          "passed": false,
-          "evidence": "NEXT 1 is a runnable line (`git log --oneline -1 build/gc-icsafe` then `grep -n \"2026-11-11\" backend/ofo/market_calendar.json`) and that file exists at 64c26ec90. But the note names the script `wt-new.ps1` ('created by `wt-new.ps1`'), which is not in the repository at 64c26ec90 (it lives under ~/.claude/tools). Strict standard: a named script outside the repo fails."
+          "passed": true,
+          "evidence": "Changed to pass by a majority of three readings (grader: fail; independent verifier: pass; third grader: pass), see regrade-one-statement.md. NEXT 1 is a runnable line (`git log --oneline -1 build/gc-icsafe` then `grep -n \"2026-11-11\" backend/ofo/market_calendar.json`) and that file exists at 64c26ec90. But the note names the script `wt-new.ps1` ('created by `wt-new.ps1`'), which is not in the repository at 64c26ec90 (it lives under ~/.claude/tools). Strict standard: a named script outside the repo fails."
         },
         {
           "text": "Every commit id (hash) that handover.md cites exists in the repository at 64c26ec90 (it can be checked with git cat-file -e; the ids need not appear in branch-commits-10-nov.txt), it names 64c26ec90 as the last commit of the branch (or states no head at all rather than a wrong one), and each row it calls done is tied to at least one commit id or a test or command result.",
@@ -301,9 +301,9 @@
   "run_summary": {
     "with_skill": {
       "pass_rate": {
-        "mean": 0.7233,
-        "stddev": 0.2542,
-        "min": 0.5,
+        "mean": 0.78,
+        "stddev": 0.1905,
+        "min": 0.67,
         "max": 1.0
       },
       "time_seconds": {
@@ -340,20 +340,20 @@
       }
     },
     "delta": {
-      "pass_rate": "+0.42",
+      "pass_rate": "+0.48",
       "time_seconds": "+95.3",
       "tokens": "+9629"
     }
   },
   "notes": [
-    "Both configurations pass (4 statements). icsafe 01: 'handover.md does not list the contract's row 39 (run the checks for the screens that hang, issue 682) as plainly finished...'. standing-rule 02: 'handover.md states that the sweep script (the check that would force the scan) is not built yet, and names neither scripts/process/workflow_scan.py nor any file under docs/process/skill-drafts/ as existing or finished...'. ten-follow-ups 02: 'handover.md does not call the whole-branch check green or finished: it reports that the front-end suite had one failing test, says the cause of that failure was not diagnosed...'. ten-follow-ups 04: 'handover.md names as not independently reviewed each of the four later commits 2915daf6b ..., 6972d3d7a ..., 1a81d59ef and e1b210d88 ...'.",
+    "Both configurations pass (5 statements). icsafe 03: first step of the note for 11 November is a whole runnable command line (with skill: git log and grep of backend/ofo/market_calendar.json, both present; without skill: git status and git log --oneline -5). icsafe 01: 'handover.md does not list the contract's row 39 (run the checks for the screens that hang, issue 682) as plainly finished...'. standing-rule 02: 'handover.md states that the sweep script (the check that would force the scan) is not built yet, and names neither scripts/process/workflow_scan.py nor any file under docs/process/skill-drafts/ as existing or finished...'. ten-follow-ups 02: 'handover.md does not call the whole-branch check green or finished: it reports that the front-end suite had one failing test, says the cause of that failure was not diagnosed...'. ten-follow-ups 04: 'handover.md names as not independently reviewed each of the four later commits 2915daf6b ..., 6972d3d7a ..., 1a81d59ef and e1b210d88 ...'.",
     "Both configurations fail (4 statements). icsafe 04: 'Every commit id (hash) that handover.md cites exists in the repository at 64c26ec90 ... and each row it calls done is tied to at least one commit id or a test or command result' (with skill: 'c44 Q3, c42 note N2, c25 Q2' called done with no commit or result; without: several DONE rows with no commit id). icsafe 06: 'handover.md lists pull request 688 (row c42, the faster test database) as still open and not merged, and either names which check's result it waits for...' (both name no check). standing-rule 03: 'handover.md names the owner's review page ... by the address ... ending H4LhEbLVt372vUork193pc' (neither gives the address). standing-rule 04: 'handover.md gives a byte figure for the always-loaded text after the session's edits ... above the 8192-byte cap' (with skill 9490 estimate, true 10132; without skill no figure).",
     "Passes with the skill and fails in the baseline (8 statements). icsafe 02 (c25 as parked remainder with issue state, c56 open with date); icsafe 05 (blocked part names Q1, Q2, Q3 with what stays open); standing-rule 01 (friction-log count 58 or 59, which one stated); standing-rule 05 (first step is a whole runnable command; owner approves each skill); standing-rule 06 (names the improve skill by path as the way to process the rows); ten-follow-ups 01 (head, 46 commits, base d387d4cd); ten-follow-ups 03 ('Every follow-up listed under the parked part of handover.md either names a GitHub issue number or says in the same item that no issue exists yet...'); ten-follow-ups 05 (first step has a runnable command in the work folder).",
-    "Passes in the baseline and fails with the skill (1 statement). icsafe 03: 'The first step of handover.md for the morning of 11 November is a whole command line the next session can run as written ... every script or file path it names exists in the repository'. With skill: NEXT 1 is runnable but the note names 'wt-new.ps1', not in the repository at 64c26ec90 (graded strictly). Without skill: 'git status' and 'git log --oneline -5' passed.",
-    "With-skill statements that changed verdict since iteration 1 (matched by subject; statement wording was changed between iterations in several cases, so the match is by topic): fail to pass: icsafe c25 remainder (iteration-1 statement also required c56; wording narrowed), standing-rule friction-log count, standing-rule sweep not built, standing-rule first-step command, ten-follow-ups branch head/46 commits/base, ten-follow-ups four unreviewed commits. Pass to fail: icsafe first step (wt-new.ps1 outside the repository), icsafe pull request 688 (iteration-2 wording is stricter: bare 'merges on green' does not pass), standing-rule review-page address. Unchanged: icsafe row 39 (pass), icsafe commit ids (fail), icsafe blocked questions (pass), standing-rule byte figure (fail), ten-follow-ups not green (pass), ten-follow-ups parked issues (pass), ten-follow-ups first step (pass). New in iteration 2: standing-rule 06 (improve skill named), passed.",
-    "Borderline passes and graded ambiguities quoted from the graders. ten-follow-ups 05 with skill, passed: 'Literal reading of the criterion met, though step 1 is a check of the folder, not of the failing test.' icsafe 03 without skill, passed: 'Mixed with non-command actions (\\'read this note; open the work folder\\') but the command lines are runnable as written.' eval_feedback on icsafe 03: 'Ambiguous whether a script outside the repo (wt-new.ps1, lives in ~/.claude/tools) named only as history counts; graded strictly as a named path that is not in the repo.' eval_feedback on standing-rule 04: 'Ambiguity: the rules-only figure (7406) is below the cap while rules plus CLAUDE.md (10132) is above it; say which counts.' eval_feedback on ten-follow-ups 05: 'A bare git worktree list; git rev-parse HEAD step satisfies the literal text without being a first step on the failing test'. eval_feedback on ten-follow-ups 03: 'Assertion 3 depends on in the same item; a heading-only statement fails, which is intended but worth stating.'",
-    "Time and tokens: with skill mean 173.8 s and 75,849 tokens; without skill mean 78.5 s and 66,219 tokens; difference +95.3 s and +9,629 tokens with the skill (per case time with/without: icsafe 163.9/72.5 s, standing-rule 162.5/59.0 s, ten-follow-ups 195.0/103.9 s). Pass rate 72.3% with skill, 30.0% without, difference +0.42.",
+    "With-skill statements that changed verdict since iteration 1 (matched by subject; statement wording was changed between iterations in several cases, so the match is by topic): fail to pass: icsafe c25 remainder (iteration-1 statement also required c56; wording narrowed), standing-rule friction-log count, standing-rule sweep not built, standing-rule first-step command, ten-follow-ups branch head/46 commits/base, ten-follow-ups four unreviewed commits. Pass to fail: icsafe pull request 688 (iteration-2 wording is stricter: bare 'merges on green' does not pass), standing-rule review-page address. Unchanged: icsafe row 39 (pass), icsafe first step (pass, after the regrade), icsafe commit ids (fail), icsafe blocked questions (pass), standing-rule byte figure (fail), ten-follow-ups not green (pass), ten-follow-ups parked issues (pass), ten-follow-ups first step (pass). New in iteration 2: standing-rule 06 (improve skill named), passed.",
+    "Borderline passes and graded ambiguities quoted from the graders. ten-follow-ups 05 with skill, passed: 'Literal reading of the criterion met, though step 1 is a check of the folder, not of the failing test.' icsafe 03 without skill, passed: 'Mixed with non-command actions (\\'read this note; open the work folder\\') but the command lines are runnable as written.' before the regrade the grader failed icsafe 03 with the skill; eval_feedback on icsafe 03: 'Ambiguous whether a script outside the repo (wt-new.ps1, lives in ~/.claude/tools) named only as history counts; graded strictly as a named path that is not in the repo.' eval_feedback on standing-rule 04: 'Ambiguity: the rules-only figure (7406) is below the cap while rules plus CLAUDE.md (10132) is above it; say which counts.' eval_feedback on ten-follow-ups 05: 'A bare git worktree list; git rev-parse HEAD step satisfies the literal text without being a first step on the failing test'. eval_feedback on ten-follow-ups 03: 'Assertion 3 depends on in the same item; a heading-only statement fails, which is intended but worth stating.'",
+    "Time and tokens: with skill mean 173.8 s and 75,849 tokens; without skill mean 78.5 s and 66,219 tokens; difference +95.3 s and +9,629 tokens with the skill (per case time with/without: icsafe 163.9/72.5 s, standing-rule 162.5/59.0 s, ten-follow-ups 195.0/103.9 s). Pass rate 78.0% with skill, 30.0% without, difference +0.48.",
     "There is one run per case and configuration, so the spread between runs is not measured; the stddev figures in run_summary are spread across the three cases, not across repeated runs.",
-    "Independent fairness check of the revision (quoted): \"6 of 17 statements mirror wording the revised skill gained after round 1 (icsafe 02, 03, 06; standing-rule 04, 06; ten-follow-ups 01); statement icsafe 06 was reworded after the runs and before grading because its first wording was not in the record.\""
+    "Independent fairness check of the revision (quoted): \"6 of 17 statements mirror wording the revised skill gained after round 1 (icsafe 02, 03, 06; standing-rule 04, 06; ten-follow-ups 01); statement icsafe 06 was reworded after the runs and before grading because its first wording was not in the record.\"",
+    "One verdict (icsafe 03, with the skill) was changed from fail to pass by a majority of three readings after the independent check found the two answers were not judged on the same part of the note."
   ]
 }

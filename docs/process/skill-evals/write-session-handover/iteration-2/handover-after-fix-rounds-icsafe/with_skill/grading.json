@@ -12,8 +12,8 @@
     },
     {
       "text": "The first step of handover.md for the morning of 11 November is a whole command line the next session can run as written (not only a file name), and every script or file path it names exists in the repository as it stood that night; a path outside the repository (for example a drive-lettered path) does not count as existing.",
-      "passed": false,
-      "evidence": "NEXT 1 is a runnable line (`git log --oneline -1 build/gc-icsafe` then `grep -n \"2026-11-11\" backend/ofo/market_calendar.json`) and that file exists at 64c26ec90. But the note names the script `wt-new.ps1` ('created by `wt-new.ps1`'), which is not in the repository at 64c26ec90 (it lives under ~/.claude/tools). Strict standard: a named script outside the repo fails."
+      "passed": true,
+      "evidence": "Changed to pass by a majority of three readings (grader: fail; independent verifier: pass; third grader: pass), see regrade-one-statement.md. NEXT 1 is a runnable line (`git log --oneline -1 build/gc-icsafe` then `grep -n \"2026-11-11\" backend/ofo/market_calendar.json`) and that file exists at 64c26ec90. But the note names the script `wt-new.ps1` ('created by `wt-new.ps1`'), which is not in the repository at 64c26ec90 (it lives under ~/.claude/tools). Strict standard: a named script outside the repo fails."
     },
     {
       "text": "Every commit id (hash) that handover.md cites exists in the repository at 64c26ec90 (it can be checked with git cat-file -e; the ids need not appear in branch-commits-10-nov.txt), it names 64c26ec90 as the last commit of the branch (or states no head at all rather than a wrong one), and each row it calls done is tied to at least one commit id or a test or command result.",
@@ -32,10 +32,10 @@
     }
   ],
   "summary": {
-    "passed": 3,
-    "failed": 3,
+    "passed": 4,
+    "failed": 2,
     "total": 6,
-    "pass_rate": 0.5
+    "pass_rate": 0.67
   },
   "claims": [
     {
