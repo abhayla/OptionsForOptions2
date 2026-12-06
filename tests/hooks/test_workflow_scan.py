@@ -480,3 +480,73 @@ def test_check_skills_real_repo_lists_six():
 def test_require_evals_needs_check_skills():
     assert run("--require-evals", "x").returncode == 2
     assert run("--drafts").returncode == 2
+
+
+# ------------------------------------------------- GC-SKILLS1 q1 p1: a working copy of a live skill
+RISKY_SKILL = GOOD + "Then push the branch.\n"
+KEY = "disable-model-invocation: true\n"
+
+
+def make_live(root, text, name="my-draft"):
+    s = root / ".claude" / "skills" / name
+    s.mkdir(parents=True)
+    (s / "SKILL.md").write_text(text, encoding="utf-8")
+    return s
+
+
+def with_key(text):
+    return text.replace("description:", KEY + "description:", 1)
+
+
+def test_working_copy_of_live_skill_without_key_passes_with_note(tmp_path):
+    make_live(tmp_path, RISKY_SKILL)
+    d = make_draft(tmp_path, RISKY_SKILL)
+    for i in range(3):
+        make_case(d, f"case-{i}")
+    r = run("--check-drafts", root=tmp_path)
+    assert r.returncode == 0
+    lines = r.stdout.strip().split("\n")
+    assert lines[0] == "PASS my-draft" and lines[1].startswith("NOTE my-draft: ") and "live" in lines[1]
+    r = evals(tmp_path)
+    lines = r.stdout.strip().split("\n")
+    assert r.returncode == 0 and lines[0] == "PASS my-draft: 3 cases" and lines[1].startswith("NOTE my-draft: ")
+
+
+def test_draft_without_live_skill_still_fails(tmp_path):
+    make_draft(tmp_path, RISKY_SKILL)
+    r = run("--check-drafts", root=tmp_path)
+    assert r.returncode == 1 and "disable-model-invocation" in r.stdout and "NOTE" not in r.stdout
+
+
+@pytest.mark.parametrize("live_text", [None, "no frontmatter at all\n", "---\nname: x\nno end\n"])
+def test_unreadable_or_frontmatterless_live_skill_means_new_draft(tmp_path, live_text):
+    if live_text is not None:
+        make_live(tmp_path, live_text)
+    else:
+        (tmp_path / ".claude" / "skills" / "my-draft" / "SKILL.md").mkdir(parents=True)  # a folder, not a file
+    make_draft(tmp_path, RISKY_SKILL)
+    (_, why), = ws.check_drafts(tmp_path)
+    assert any("disable-model-invocation" in w for w in why)
+
+
+def test_working_copy_may_not_drop_the_live_key(tmp_path):
+    make_live(tmp_path, with_key(RISKY_SKILL))
+    make_draft(tmp_path, RISKY_SKILL)
+    (_, why), = ws.check_drafts(tmp_path)
+    assert len(why) == 1 and "dropped it" in why[0]
+    (tmp_path / "docs/process/skill-drafts/my-draft/SKILL.md").write_text(with_key(RISKY_SKILL))
+    assert ws.check_drafts(tmp_path) == [("my-draft", [])]  # keeping the key is fine
+
+
+def test_working_copy_other_rules_still_apply(tmp_path):
+    make_live(tmp_path, RISKY_SKILL)
+    make_draft(tmp_path, RISKY_SKILL.replace("name: my-draft", "name: other").replace("Use when", "I use when"),
+               None)
+    (_, why), = ws.check_drafts(tmp_path)
+    for needle in ("does not equal its directory", "third person", "cases.md missing"):
+        assert any(needle in w for w in why), why
+    assert not any("disable-model-invocation" in w for w in why)
+    (tmp_path / "docs/process/skill-drafts/my-draft/SKILL.md").write_text(
+        RISKY_SKILL + "See [x](refs/sub/deep.md).\n" + "line\n" * 500)
+    (_, why), = ws.check_drafts(tmp_path)
+    assert any("max 500" in w for w in why) and any("deeper" in w for w in why)
