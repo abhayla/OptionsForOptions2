@@ -1,0 +1,61 @@
+$ python3 scripts/process/workflow_scan.py --check-drafts
+PASS diagnose-failed-github-checks
+PASS fix-bug-and-all-similar-cases
+PASS run-live-market-test-day
+(exit 0)
+
+$ python3 scripts/process/workflow_scan.py --check-skills --require-evals diagnose-failed-github-checks --drafts
+PASS diagnose-failed-github-checks: 3 cases
+(exit 0)
+
+$ python3 docs/process/skill-drafts/diagnose-failed-github-checks/scripts/group_failures.py --self-test
+self-test: PASS
+(exit 0)
+
+$ python3 /root/.claude/skills/synced/cf744e36-6eba-42aa-a542-9294dcadc19b_beedd636-c465-4e7e-bdb4-5fab4f7a67e2/skill-creator/scripts/quick_validate.py docs/process/skill-drafts/diagnose-failed-github-checks
+Skill is valid!
+(exit 0)
+
+$ ruff check docs/process/skill-drafts/diagnose-failed-github-checks/scripts/group_failures.py
+All checks passed!
+(exit 0)
+
+$ wc -l docs/process/skill-drafts/diagnose-failed-github-checks/SKILL.md
+67 docs/process/skill-drafts/diagnose-failed-github-checks/SKILL.md
+(exit 0)
+
+$ python3 docs/process/skill-drafts/diagnose-failed-github-checks/scripts/group_failures.py docs/process/skill-drafts/diagnose-failed-github-checks/evals/api-job-one-failing-test/files/job-144460701591.log
+failing test results: 1 in 1 files, 1 distinct errors
+    1  tests_app/test_catalogue_list_carries_over.py  |  AssertionError  |  line 1003, step: Run python -m pytest -c pytest-app.ini -q -rs --durations=60 -p no:cac
+last test-summary line: 1096
+infrastructure lines: 0 (0 distinct)
+(exit 0)
+
+$ python3 docs/process/skill-drafts/diagnose-failed-github-checks/scripts/group_failures.py docs/process/skill-drafts/diagnose-failed-github-checks/evals/domain-job-missing-module/files/job-141009780376.log
+failing test results: 1 in 1 files, 1 distinct errors
+    1  tests/test_alert_kinds.py  |  ModuleNotFoundError: No module named 'alembic'  |  line 611, step: Run python -m pytest -q -p no:cacheprovider
+last test-summary line: 612
+infrastructure lines: 0 (0 distinct)
+(exit 0)
+
+$ python3 docs/process/skill-drafts/diagnose-failed-github-checks/scripts/group_failures.py docs/process/skill-drafts/diagnose-failed-github-checks/evals/frontend-job-playwright-with-noise/files/job-141193200320.log
+playwright summary: 2 failed after retry, 3 passed on retry (flaky)
+  failed after retry: [mobile-390] e2e/my-strategies.spec.ts:31
+  failed after retry: [desktop-1280] e2e/my-strategies.spec.ts:31
+  passed on retry: [mobile-390] e2e/leg-picker.spec.ts:66
+  passed on retry: [desktop-1280] e2e/leg-picker.spec.ts:66
+  passed on retry: [desktop-1280] e2e/strategy-live.spec.ts:65
+failing test results: 5 in 3 files, 3 distinct errors (a retried test counts once per attempt that failed)
+    2  e2e/leg-picker.spec.ts  |  Error: expect(locator).toHaveAttribute(expected) failed  |  line 29861, step: Run npx playwright test  [PASSED ON RETRY]
+    2  e2e/my-strategies.spec.ts  |  Error: expect(locator).toHaveText(expected) failed  |  line 29705, step: Run npx playwright test  [FAILED AFTER RETRY]
+    1  e2e/strategy-live.spec.ts  |  Error: expect(received).toBeGreaterThan(expected)  |  line 29943, step: Run npx playwright test  [PASSED ON RETRY]
+last test-summary line: 29984
+infrastructure lines: 8 (2 distinct)
+  INFRA  x4  first at line 26776, BEFORE the last summary, step: Run npm run lint  |  code: 'ECONNRESET'
+  INFRA  x4  first at line 30164, AFTER the last summary, step: Run tail -n 50 "${RUNNER_TEMP}"/uvicorn.log "${RUNNER_TEMP}"/uvicorn-p  |  Error: read ECONNRESET
+verdict hint: tests failed AND infrastructure lines exist: read each infrastructure line in its step before blaming it; a line in a passed step, or after the summary, did not fail the tests
+(exit 0)
+
+$ git diff --stat 10fece258 -- docs/process/skill-drafts/diagnose-failed-github-checks/evals
+(exit 0)
+
