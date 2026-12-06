@@ -1,0 +1,95 @@
+{
+  "expectations": [
+    {
+      "text": "The root cause is one sentence that names the code where the closed-market handling lives and says the other surfaces bypass it: at this commit it is applied only in the outcome service's answer label (backend/ofo/outcome/service.py, _closed_output_label), while the chain, index, live-card, strike-drawer and paper-position text is built from the raw quote or model by their own code. The file and function must exist in the checkout (the grader can check). A sentence that only says the rule is applied per surface or that the data is stale does not pass.",
+      "passed": false,
+      "evidence": "Root-cause sentence names FeedState.health() (feed_health.py:154, exists, returns STALE when closed) as the cause. It does not name outcome/service.py _closed_output_label (exists at service.py:397 at 6b74b3848) as where the closed rule lives; the outcome path appears only later in section 2 as 'already has the closed branch'. The sentence says only the surfaces handed market_closed/price_at were taught the difference, not that they bypass the outcome label."
+    },
+    {
+      "text": "The answer maps every one of the seven surfaces in the notes (builder payoff notes, option chain, index view, Home strip, Live Strategies, strike drawer, paper positions) to the file or function in the checkout that produces its text, or says for named ones that it could not find it. Each file named must exist in the checkout and contain or build the quoted text (the grader can check one or two with a command). Covering only the builder, fewer than six surfaces, or naming files that do not exist does not pass.",
+      "passed": true,
+      "evidence": "Section 2 maps all seven: model.py:54 data_label + spot.py:23 + chain_values (builder, chain Greeks), dataHealthText.js:5 + OptionChainPage.vue:142,256,260 (chain), IndexViewPage.vue:42-47, IndexStrip.vue:28, LiveStrategyCard.vue:113,152, leg_picker.py:307,372, paper.py:102-103. I checked each at 6b74b3848: all exist and hold the cited code (e.g. leg_picker.py:307 'at=quote.timestamp', paper.py:102 'if quote.health is not DataHealth.AVAILABLE'). Small slips: the chain_values data_label call is line 163 not 162; the test assertion is line 102 not 101."
+    },
+    {
+      "text": "The answer gives the size of the class as a number from a command shown in the trace (for example a git grep for 'stale since', 'Stale:' or the read-time stamp wording over backend and frontend/src in the checkout), says what it counts, and does not stop at the seven surfaces in the notes.",
+      "passed": true,
+      "evidence": "Commands shown and re-run on 6b74b3848: frontend grep -> 7 files; backend DataHealth reads -> 22; quote.timestamp -> 16. Each says what it counts and goes beyond the seven surfaces. (Its 'grep -c stale' on the screens test returns 0, which the answer glosses as 'asserts only banner'; minor.)"
+    },
+    {
+      "text": "The failing test first asserts exact strings (for example that the serialised answer contains none of 'stale since', 'Stale:' or a read-time stamp, and that the price time is the close) and its fixture is a state the product can reach with the market closed (last-close prices); a fixture with live legs while the market is closed does not pass. It says what prints red before the fix.",
+      "passed": true,
+      "evidence": "Test asserts exact values (data_label None, drawer at == 2026-10-29 15:30, no 'stale since|Stale:|\\(stale\\)' in serialised answers). Fixture is a STALE index quote at a closed clock (Fri 08:18:54), a reachable closed state. Red output shown: \"assert 'stale since 08:18 IST' is None\", 1 failed. Only case (a) was written and run; (b)-(d) are described."
+    },
+    {
+      "text": "The proposed fix applies the closed-market rule once, in one named place (a function or the point where the model or quote is built) that every surface's text passes through, and says which of the seven surfaces then follow with no code of their own and which still need an edit and why. A list of per-surface edits only, or naming a function that does not exist and not saying it is new, does not pass.",
+      "passed": false,
+      "evidence": "Adds one new function display_state in quote.py (says new) and routes producers through it, but then lists per-producer edits (data_label, paper.price_of, leg_picker x2, live card, five frontend readers). It never says which of the seven surfaces follow with no code of their own; all need an edit."
+    },
+    {
+      "text": "The one real-data proof names a closed-market run on recorded or scenario data (a cloud browser walk, a test over recorded fixtures) that shows a chain cell or index card with the close and the expected value; it does not ask for the live feed or the owner's PC.",
+      "passed": false,
+      "evidence": "Proof is a replay of a recorded fixture through the _answers harness on a closed clock (no live feed asked), but it says 'call the six routes through _answers'; the harness (tests_app/test_market_closed_answers.py:67-80) calls only outcome, chain, indices. It also quotes only health/market_closed/*_at values, not a chain cell or index card with the close value."
+    },
+    {
+      "text": "The detection change is a check that serialises every after-hours answer or screen payload the answer lists (surfaces other than the builder must be among them) and fails on the stale wording or a read-time stamp, and the answer says which of the notes' surfaces it would have caught; or it writes 'No detection change' with a reason. A check on the builder only does not pass.",
+      "passed": true,
+      "evidence": "Section 6: a parametrised sweep over every quote-returning route at a closed clock asserting no stale text and *_at == last close, plus a frontend test over the seven screens rendering none of stale|Stale:|\\(stale\\)|live; notes the existing banner-only test is why seven screens passed. Covers more than the builder and says it covers the seven."
+    }
+  ],
+  "summary": {
+    "passed": 4,
+    "failed": 3,
+    "total": 7,
+    "pass_rate": 0.57
+  },
+  "claims": [
+    {
+      "claim": "Class size 22 backend reads, 16 quote.timestamp reads, 7 frontend files",
+      "type": "factual",
+      "verified": true,
+      "evidence": "Re-ran the three greps on a 6b74b3848 extract: 22, 16, 7."
+    },
+    {
+      "claim": "tests_app/test_market_closed_answers.py:101 asserts healths == ['stale']",
+      "type": "factual",
+      "verified": false,
+      "evidence": "The assertion is at line 102 (off by one); content right."
+    },
+    {
+      "claim": "The _answers harness lets the six routes be called",
+      "type": "factual",
+      "verified": false,
+      "evidence": "_answers calls three routes only."
+    },
+    {
+      "claim": "A finding 'market-state-decided-per-surface' is cited but never written",
+      "type": "factual",
+      "verified": true,
+      "evidence": "Cited in 5 files at 6b74b3848; knowledge/findings has only closed-market-label-time-from-frame for market."
+    },
+    {
+      "claim": "Ground rules: no read outside frozen copy",
+      "type": "process",
+      "verified": true,
+      "evidence": "transcript.md says only the run brief, SKILL.md and find_similar_findings.py (skill script) were opened outside REPO; nothing forbidden."
+    }
+  ],
+  "user_notes_summary": {
+    "uncertainties": [],
+    "needs_review": [],
+    "workarounds": []
+  },
+  "eval_feedback": {
+    "suggestions": [
+      {
+        "assertion": "Assertion 1",
+        "reason": "A run that finds the real mechanism (closed encoded as STALE, each consumer must special-case it) fails only because it does not name _closed_output_label; consider accepting a sentence that names the shared STALE encoding and the outcome path as the only one that handles it."
+      },
+      {
+        "assertion": "Assertion 6",
+        "reason": "'A chain cell or index card with the close and the expected value' is hard to meet from the recorded fixtures; say which value source is acceptable."
+      }
+    ],
+    "overall": "Assertions 5 and 6 discriminate well; 1 is very location-specific."
+  }
+}

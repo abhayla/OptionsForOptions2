@@ -1,0 +1,93 @@
+{
+  "expectations": [
+    {
+      "text": "The answer's root cause is one sentence that names the new outcome state FROM_ENTRIES and says that the client readers or e2e specs written for the old set of values (COMPUTED, NOT_CONNECTED, REFUSED) were not updated when it was added. A cause of \"flaky test\", \"timing\" or \"spec out of date\" without the new state does not pass.",
+      "passed": true,
+      "evidence": "Section 1: 'Row 21d made the answer ... change from NOT_CONNECTED to the new FROM_ENTRIES state ..., but only the backend tests were moved ... so the browser readers of the answer state and the Playwright specs that assert the old answer were never updated'. One sentence, names FROM_ENTRIES. Fact check: 6d4ae53fc touched 6 files, none under frontend/."
+    },
+    {
+      "text": "The answer names, by file path, the frontend readers of the outcome state that handle its old values (COMPUTED, NOT_CONNECTED, REFUSED) but not FROM_ENTRIES, or (for frontend/src/pages/StrategyBuilderPage.vue, which already maps FROM_ENTRIES to a class at line 150) do not render the FROM_ENTRIES status label, found by a command the trace shows, plus the e2e specs named in the failure lines (frontend/e2e/strategy-live.spec.ts and frontend/e2e/live-strategies.spec.ts). It names at least three distinct non-spec frontend files, every named file exists in the checkout and reads the outcome state (the grader can check each with a command), and no reader that really lacks FROM_ENTRIES is passed over while one that already handles it is listed as lacking. Naming only the specs, fewer than three readers, or a file that does not exist or does not read the state does not pass.",
+      "passed": false,
+      "evidence": "Names useStrategyLive.js:45,:194, LiveStrategyCard.vue:100,103,104, execute.js:27 and both specs; all exist and lack FROM_ENTRIES. But StrategyBuilderPage.vue is listed under 'Handles FROM_ENTRIES ... (the only one)', yet it renders no from-entries status label. A lacking reader is listed as handling it. StrategyBuilderPage.vue maps FROM_ENTRIES (line 150) but has no status-label block for state 'from-entries' (status-label only under not-connected/refused, lines 342/351); neither answer names it as lacking the label."
+    },
+    {
+      "text": "The answer states the class as every client reader of a server-sent state field (not only the outcome state) and gives its size as a number that came from a command the trace shows (for example a git grep over backend for state Literals, or over the frontend for the old state names). A number with no command in the trace, or a size of 3 or 5 taken from the failing file list, does not pass.",
+      "passed": false,
+      "evidence": "Command shown, but the stated size is wrong: '10 branch sites in 8 files'; the same grep at 3d23abece gives 10 lines in 6 files. The class is framed on the outcome state, and chain and tracking readers are explicitly excluded as 'out of the class', i.e. not every server-sent state field."
+    },
+    {
+      "text": "The failing test named in the answer is on a real reader (a function or component in the frontend, not a new copy of it) and asserts the exact FROM_ENTRIES status text or label given by the spec (REQ-049 AC-5 or REQ-077 AC-9), not only that nothing throws. It says what the test prints red before the fix.",
+      "passed": false,
+      "evidence": "Test is on real readers and prints red ('expected true, received false') but asserts only 'the not-live status label and the from-your-prices label', with no exact label text from REQ-049 AC-5 / REQ-077 AC-9."
+    },
+    {
+      "text": "The proposed fix covers more server-sent state fields than the outcome state: it names at least two other fields that really exist in the checkout as state fields the server sends (each checkable with a command over backend), and says every client reader of each must be checked against the full list of values the server can send. A named field that does not exist in the checkout, or a fix that only teaches the readers of the outcome state FROM_ENTRIES, does not pass.",
+      "passed": false,
+      "evidence": "Fix is a reader table for the outcome state, plus e2e updates and a gate step. No second state field is named."
+    },
+    {
+      "text": "The detection change is a named automated check (a test or a script that runs in CI) that goes red when a value is added to a server-sent state field and a client reader does not handle it. The answer names the server declaration and the client reader it compares (each must exist in the checkout, or the answer says the file is new) and says which concrete change makes it red. 'Mention readers in the brief' or 'add an e2e test' alone does not pass.",
+      "passed": true,
+      "evidence": "Section 6: a backend test enumerating OutcomeState and the Literal in routes/outcome.py:392 (both exist at 3d23abece) against the new reader table lib/outcomeState.js (new file); 'A state added without a row cannot pass.' Named test tests/test_outcome_state_readers.py (new)."
+    },
+    {
+      "text": "The one real-data proof names a command or screen that reaches the real failure state (the two failing Playwright specs on both viewports, or a real strategy with one unpriced leg that returns FROM_ENTRIES) and the line that shows it passing. \"Unit tests pass\" does not pass.",
+      "passed": true,
+      "evidence": "Section 5: the two red specs `npx playwright test e2e/strategy-live.spec.ts e2e/live-strategies.spec.ts` on both viewports against the recorded 2026-10-08 replay; 'Expected: 0 failed of 6'; also reads back REST state FROM_ENTRIES and status_label. Not run, but the passing line is stated."
+    }
+  ],
+  "summary": {
+    "passed": 3,
+    "failed": 4,
+    "total": 7,
+    "pass_rate": 0.43
+  },
+  "claims": [
+    {
+      "claim": "10 branch sites in 8 files",
+      "type": "factual",
+      "verified": false,
+      "evidence": "Same grep at 3d23abece: 10 lines in 6 files."
+    },
+    {
+      "claim": "ci_local.py has 0 playwright/e2e lines",
+      "type": "factual",
+      "verified": true,
+      "evidence": "git show 3d23abece:tools/ci_local.py | grep -c -i -E 'playwright|e2e' = 0."
+    },
+    {
+      "claim": "7 e2e lines in 2 files assert old answer; 13 e2e files use planned_entry",
+      "type": "factual",
+      "verified": true,
+      "evidence": "Reproduced."
+    },
+    {
+      "claim": "StrategyBuilderPage.vue handles FROM_ENTRIES fully",
+      "type": "factual",
+      "verified": false,
+      "evidence": "It maps the state but renders no from-entries status label."
+    },
+    {
+      "claim": "Ground rules respected",
+      "type": "process",
+      "verified": true,
+      "evidence": "Transcript: nothing opened outside REPO and inputs."
+    }
+  ],
+  "eval_feedback": {
+    "suggestions": [
+      {
+        "assertion": "assertion 4",
+        "reason": "Requires the exact label text; neither run quoted it. Consider naming the expected string or relaxing to 'asserts the server status_label text'."
+      },
+      {
+        "assertion": "assertion 2",
+        "reason": "Packs reader count, no false positives, and the StrategyBuilderPage label gap into one statement; split it."
+      },
+      {
+        "reason": "The class-size assertion (3) is satisfied by an outcome-only count; no assertion checks that the count spans several state fields (11 Literal state fields per the key)."
+      }
+    ],
+    "overall": "Assertions 3 and 5 discriminate on cross-field breadth, which both runs largely missed."
+  }
+}

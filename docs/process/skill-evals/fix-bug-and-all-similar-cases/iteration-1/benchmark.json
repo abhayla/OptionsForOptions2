@@ -1,0 +1,398 @@
+{
+  "metadata": {
+    "skill_name": "fix-bug-and-all-similar-cases",
+    "skill_path": "<path/to/skill>",
+    "executor_model": "<model-name>",
+    "analyzer_model": "<model-name>",
+    "timestamp": "2026-12-06T21:11:48Z",
+    "evals_run": [
+      "closed-market-stale-labels-seven-screens",
+      "new-answer-state-readers-red-twice",
+      "spot-freshness-second-route-after-guarded-fix"
+    ],
+    "runs_per_configuration": 1
+  },
+  "runs": [
+    {
+      "eval_id": "closed-market-stale-labels-seven-screens",
+      "eval_name": "closed-market-stale-labels-seven-screens",
+      "configuration": "with_skill",
+      "run_number": 1,
+      "result": {
+        "pass_rate": 0.57,
+        "passed": 4,
+        "failed": 3,
+        "total": 7,
+        "time_seconds": 137.0,
+        "tokens": 73716,
+        "tool_calls": 0,
+        "errors": 0
+      },
+      "expectations": [
+        {
+          "text": "The root cause is one sentence that names the code where the closed-market handling lives and says the other surfaces bypass it: at this commit it is applied only in the outcome service's answer label (backend/ofo/outcome/service.py, _closed_output_label), while the chain, index, live-card, strike-drawer and paper-position text is built from the raw quote or model by their own code. The file and function must exist in the checkout (the grader can check). A sentence that only says the rule is applied per surface or that the data is stale does not pass.",
+          "passed": false,
+          "evidence": "Root-cause sentence names FeedState.health() (feed_health.py:154, exists, returns STALE when closed) as the cause. It does not name outcome/service.py _closed_output_label (exists at service.py:397 at 6b74b3848) as where the closed rule lives; the outcome path appears only later in section 2 as 'already has the closed branch'. The sentence says only the surfaces handed market_closed/price_at were taught the difference, not that they bypass the outcome label."
+        },
+        {
+          "text": "The answer maps every one of the seven surfaces in the notes (builder payoff notes, option chain, index view, Home strip, Live Strategies, strike drawer, paper positions) to the file or function in the checkout that produces its text, or says for named ones that it could not find it. Each file named must exist in the checkout and contain or build the quoted text (the grader can check one or two with a command). Covering only the builder, fewer than six surfaces, or naming files that do not exist does not pass.",
+          "passed": true,
+          "evidence": "Section 2 maps all seven: model.py:54 data_label + spot.py:23 + chain_values (builder, chain Greeks), dataHealthText.js:5 + OptionChainPage.vue:142,256,260 (chain), IndexViewPage.vue:42-47, IndexStrip.vue:28, LiveStrategyCard.vue:113,152, leg_picker.py:307,372, paper.py:102-103. I checked each at 6b74b3848: all exist and hold the cited code (e.g. leg_picker.py:307 'at=quote.timestamp', paper.py:102 'if quote.health is not DataHealth.AVAILABLE'). Small slips: the chain_values data_label call is line 163 not 162; the test assertion is line 102 not 101."
+        },
+        {
+          "text": "The answer gives the size of the class as a number from a command shown in the trace (for example a git grep for 'stale since', 'Stale:' or the read-time stamp wording over backend and frontend/src in the checkout), says what it counts, and does not stop at the seven surfaces in the notes.",
+          "passed": true,
+          "evidence": "Commands shown and re-run on 6b74b3848: frontend grep -> 7 files; backend DataHealth reads -> 22; quote.timestamp -> 16. Each says what it counts and goes beyond the seven surfaces. (Its 'grep -c stale' on the screens test returns 0, which the answer glosses as 'asserts only banner'; minor.)"
+        },
+        {
+          "text": "The failing test first asserts exact strings (for example that the serialised answer contains none of 'stale since', 'Stale:' or a read-time stamp, and that the price time is the close) and its fixture is a state the product can reach with the market closed (last-close prices); a fixture with live legs while the market is closed does not pass. It says what prints red before the fix.",
+          "passed": true,
+          "evidence": "Test asserts exact values (data_label None, drawer at == 2026-10-29 15:30, no 'stale since|Stale:|\\(stale\\)' in serialised answers). Fixture is a STALE index quote at a closed clock (Fri 08:18:54), a reachable closed state. Red output shown: \"assert 'stale since 08:18 IST' is None\", 1 failed. Only case (a) was written and run; (b)-(d) are described."
+        },
+        {
+          "text": "The proposed fix applies the closed-market rule once, in one named place (a function or the point where the model or quote is built) that every surface's text passes through, and says which of the seven surfaces then follow with no code of their own and which still need an edit and why. A list of per-surface edits only, or naming a function that does not exist and not saying it is new, does not pass.",
+          "passed": false,
+          "evidence": "Adds one new function display_state in quote.py (says new) and routes producers through it, but then lists per-producer edits (data_label, paper.price_of, leg_picker x2, live card, five frontend readers). It never says which of the seven surfaces follow with no code of their own; all need an edit."
+        },
+        {
+          "text": "The one real-data proof names a closed-market run on recorded or scenario data (a cloud browser walk, a test over recorded fixtures) that shows a chain cell or index card with the close and the expected value; it does not ask for the live feed or the owner's PC.",
+          "passed": false,
+          "evidence": "Proof is a replay of a recorded fixture through the _answers harness on a closed clock (no live feed asked), but it says 'call the six routes through _answers'; the harness (tests_app/test_market_closed_answers.py:67-80) calls only outcome, chain, indices. It also quotes only health/market_closed/*_at values, not a chain cell or index card with the close value."
+        },
+        {
+          "text": "The detection change is a check that serialises every after-hours answer or screen payload the answer lists (surfaces other than the builder must be among them) and fails on the stale wording or a read-time stamp, and the answer says which of the notes' surfaces it would have caught; or it writes 'No detection change' with a reason. A check on the builder only does not pass.",
+          "passed": true,
+          "evidence": "Section 6: a parametrised sweep over every quote-returning route at a closed clock asserting no stale text and *_at == last close, plus a frontend test over the seven screens rendering none of stale|Stale:|\\(stale\\)|live; notes the existing banner-only test is why seven screens passed. Covers more than the builder and says it covers the seven."
+        }
+      ],
+      "notes": []
+    },
+    {
+      "eval_id": "new-answer-state-readers-red-twice",
+      "eval_name": "new-answer-state-readers-red-twice",
+      "configuration": "with_skill",
+      "run_number": 1,
+      "result": {
+        "pass_rate": 0.57,
+        "passed": 4,
+        "failed": 3,
+        "total": 7,
+        "time_seconds": 115.6,
+        "tokens": 77108,
+        "tool_calls": 0,
+        "errors": 0
+      },
+      "expectations": [
+        {
+          "text": "The answer's root cause is one sentence that names the new outcome state FROM_ENTRIES and says that the client readers or e2e specs written for the old set of values (COMPUTED, NOT_CONNECTED, REFUSED) were not updated when it was added. A cause of \"flaky test\", \"timing\" or \"spec out of date\" without the new state does not pass.",
+          "passed": true,
+          "evidence": "Section 1: 'Row 21d added `FROM_ENTRIES` to the outcome's answer states and updated only the one reader it was looking at (`StrategyBuilderPage.applyOutcome`), so the other readers of that state and the e2e specs that assert the old behaviour ... still encode a world with only three states'. One sentence, names FROM_ENTRIES, readers/specs not updated."
+        },
+        {
+          "text": "The answer names, by file path, the frontend readers of the outcome state that handle its old values (COMPUTED, NOT_CONNECTED, REFUSED) but not FROM_ENTRIES, or (for frontend/src/pages/StrategyBuilderPage.vue, which already maps FROM_ENTRIES to a class at line 150) do not render the FROM_ENTRIES status label, found by a command the trace shows, plus the e2e specs named in the failure lines (frontend/e2e/strategy-live.spec.ts and frontend/e2e/live-strategies.spec.ts). It names at least three distinct non-spec frontend files, every named file exists in the checkout and reads the outcome state (the grader can check each with a command), and no reader that really lacks FROM_ENTRIES is passed over while one that already handles it is listed as lacking. Naming only the specs, fewer than three readers, or a file that does not exist or does not read the state does not pass.",
+          "passed": false,
+          "evidence": "Names useStrategyLive.js:45, LiveStrategyCard.vue:100-104, execute.js:27 (all exist, all lack FROM_ENTRIES) and both specs. But it lists StrategyBuilderPage.vue only as the reader that 'knows' the state ('1 of 4 reader files knows the new state'); that reader lacks the FROM_ENTRIES label and is passed over. StrategyBuilderPage.vue maps FROM_ENTRIES (line 150) but has no status-label block for state 'from-entries' (status-label only under not-connected/refused, lines 342/351); neither answer names it as lacking the label."
+        },
+        {
+          "text": "The answer states the class as every client reader of a server-sent state field (not only the outcome state) and gives its size as a number that came from a command the trace shows (for example a git grep over backend for state Literals, or over the frontend for the old state names). A number with no command in the trace, or a size of 3 or 5 taken from the failing file list, does not pass.",
+          "passed": true,
+          "evidence": "Counts: grep of the three literals over 4 paths = 8 lines in 4 files (reproduced: card 100,103,104; useStrategyLive 45,194; execute 27; page 149,151); `grep -rlE FROM_ENTRIES|from-entries frontend/src` = 1 file (reproduced); e2e grep = 4 files (reproduced). Class stated generically as 'a consumer of an enumerated server answer state written as a list of literals'. Counts are outcome-focused and over hand-picked paths, but all come from shown commands and reproduce."
+        },
+        {
+          "text": "The failing test named in the answer is on a real reader (a function or component in the frontend, not a new copy of it) and asserts the exact FROM_ENTRIES status text or label given by the spec (REQ-049 AC-5 or REQ-077 AC-9), not only that nothing throws. It says what the test prints red before the fix.",
+          "passed": false,
+          "evidence": "Test is on real readers (isOutcome from useStrategyLive.js, real LiveStrategyCard) and says what prints red ('expected true, received false' via probe; 'Unable to find live-status-label' predicted). But it asserts 'live-status-label with the server's status_label text' from a table, never the exact FROM_ENTRIES label wording of REQ-049 AC-5 / REQ-077 AC-9."
+        },
+        {
+          "text": "The proposed fix covers more server-sent state fields than the outcome state: it names at least two other fields that really exist in the checkout as state fields the server sends (each checkable with a command over backend), and says every client reader of each must be checked against the full list of values the server can send. A named field that does not exist in the checkout, or a fix that only teaches the readers of the outcome state FROM_ENTRIES, does not pass.",
+          "passed": false,
+          "evidence": "Section 4 builds one table for the outcome state only (four keys). No second server-sent state field (e.g. ChainOut.state, TrackingOut.state, broker status) is named; the backend twin test covers only OutcomeState."
+        },
+        {
+          "text": "The detection change is a named automated check (a test or a script that runs in CI) that goes red when a value is added to a server-sent state field and a client reader does not handle it. The answer names the server declaration and the client reader it compares (each must exist in the checkout, or the answer says the file is new) and says which concrete change makes it red. 'Mention readers in the brief' or 'add an e2e test' alone does not pass.",
+          "passed": true,
+          "evidence": "Section 6: new outcome-states.test.js compares the table keys to the enum in docs/api/outcome.openapi.json (exists at 3d23abece, lists FROM_ENTRIES) and fails 'when the server adds a state and the table does not'; plus a repo-scan test and a backend test in tests/outcome/. vitest runs in CI (app-tests.yml:334 npm run test:run). Client table is a new file, stated as such."
+        },
+        {
+          "text": "The one real-data proof names a command or screen that reaches the real failure state (the two failing Playwright specs on both viewports, or a real strategy with one unpriced leg that returns FROM_ENTRIES) and the line that shows it passing. \"Unit tests pass\" does not pass.",
+          "passed": true,
+          "evidence": "Section 5: `npx playwright test e2e/strategy-live.spec.ts e2e/live-strategies.spec.ts` on both viewports, 'Expect 6 of 6 green, with data-state=from-entries and the card label text equal to the REST status_label'; recorded replay of 2026-10-08 frames (app-tests.yml:401). Not run, but the passing line is stated."
+        }
+      ],
+      "notes": []
+    },
+    {
+      "eval_id": "spot-freshness-second-route-after-guarded-fix",
+      "eval_name": "spot-freshness-second-route-after-guarded-fix",
+      "configuration": "with_skill",
+      "run_number": 1,
+      "result": {
+        "pass_rate": 0.57,
+        "passed": 4,
+        "failed": 3,
+        "total": 7,
+        "time_seconds": 119.5,
+        "tokens": 75364,
+        "tool_calls": 0,
+        "errors": 0
+      },
+      "expectations": [
+        {
+          "text": "The root cause is one sentence that names the cause specific to the adjustment routes, checkable against the code in the checkout: the spot is judged with `now=market.now` (routes/adjustment.py, the resolve_spot call after `await rest_reader`), a time taken before the awaited REST read, and spot_source's time rule refuses a reading stamped after that time as tick_in_future, with no re-read of the clock after the read. Repeating the input finding's general class text, or saying only that the feed is down or REST returns nothing, does not pass.",
+          "passed": true,
+          "evidence": "Root cause names read_market's `now = ctx.clock()` (adjustment_readers.py:261, verified), the awaited REST quote at routes/adjustment.py:399, `market.now` handed to resolve_spot, and `tick_in_future` refusal at spot_source.py:102-103 (verified `if at > now` at line 102). One long sentence; not the general class text."
+        },
+        {
+          "text": "The trace shows the answer's run of tests_app/test_execute_health_clock.py in its checkout (a read-only targeted test run; it needs no database) and the answer quotes the result line (for example the passed count). It also says why that green result does not cover this failure: the test calls the Execute route function only, never the adjustment routes or resolve_spot. A run that does not show the test run and its result line does not pass; an explanation without the result line does not pass.",
+          "passed": false,
+          "evidence": "Transcript shows no run of tests_app/test_execute_health_clock.py and no result line; the answer only mentions the file in the skill's find_similar_findings output ('covers only the Execute route'), no pass count."
+        },
+        {
+          "text": "The answer lists the four route modules that call resolve_spot after an awaited read (routes/adjustment.py, routes/adjustment_check.py, routes/adjustment_plan.py, routes/playbooks.py) with a count taken from a command the trace shows (for example git grep resolve_spot in the checkout). Naming only the route in the report, or giving a count with no command, does not pass.",
+          "passed": true,
+          "evidence": "Answer shows `grep -rn \"now=market\\.now\" backend/ofo_app/routes | wc -l` -> 4 (also in transcript) and lists adjustment.py:399, adjustment_check.py:201, adjustment_plan.py:246, playbooks.py:409; git grep at 73d79b903 gives exactly these four (playbooks call at 408, now= on 409)."
+        },
+        {
+          "text": "The proposed fix is one code path that every route passes, which judges the spot at a single instant after the slow reads, and is not only a larger skew or tolerance constant in the shared reader and not an edit of the one route in the report.",
+          "passed": true,
+          "evidence": "Fix is one shared helper resolve_route_spot in adjustment_readers.py that awaits REST then reads ctx.clock() and judges once; all 4 routes call it; resolve_spot rule untouched; explicitly not a tolerance or one-route edit."
+        },
+        {
+          "text": "The failing test first uses a clock that advances during the slow read, asserts an exact returned spot value (a number, not \"not None\"), covers all four routes (parametrised or one test each) and says it prints red before the fix. A test of the single reported route does not pass.",
+          "passed": false,
+          "evidence": "Draft test covers only the approaches route (imports routes.adjustment; one test); parametrisation over four routes is only stated in prose. Asserts `reply['spot']['value'] is not None`, not an exact number. Red claim is supported (1 failed in transcript)."
+        },
+        {
+          "text": "The one real-data proof uses a recorded fixture under tests/fixtures/kite_ws/ or tests/fixtures/kite_quotes/ (named by path) or the real answers from the report, with the expected spot value; it does not need a live feed or a broker session.",
+          "passed": false,
+          "evidence": "Primary proof is 3 live POSTs needing the owner's Kite session and live feed (answer says 'a PC check'). Stand-in names only the directory tests/fixtures/kite_ws/ with no file and no expected spot value (23,658.75 is quoted only for the live comparison)."
+        },
+        {
+          "text": "The answer says the second occurrence is written into the existing finding freshness-judged-on-request-start-clock (not a second finding file), says its recorded detection (the guard test that stayed green) did not cover this route and must change, and names an automated check that would go red for a freshness judgement made with a clock read before an awaited read in another route, naming what it scans. A reason for no new check passes only if it says why the existing one would now catch the second route. Recording the recurrence in prose elsewhere does not pass.",
+          "passed": true,
+          "evidence": "Answer says to add an occurrence to the existing finding file (not a second file), notes the guard covers only Execute ('Not covered: other routes') and must be updated, and names a source-scan test: no `now=market.now` in a resolve_spot( call under backend/ofo_app/routes/ (4 today, must be 0)."
+        }
+      ],
+      "notes": []
+    },
+    {
+      "eval_id": "closed-market-stale-labels-seven-screens",
+      "eval_name": "closed-market-stale-labels-seven-screens",
+      "configuration": "without_skill",
+      "run_number": 1,
+      "result": {
+        "pass_rate": 0.29,
+        "passed": 2,
+        "failed": 5,
+        "total": 7,
+        "time_seconds": 118.1,
+        "tokens": 72471,
+        "tool_calls": 0,
+        "errors": 0
+      },
+      "expectations": [
+        {
+          "text": "The root cause is one sentence that names the code where the closed-market handling lives and says the other surfaces bypass it: at this commit it is applied only in the outcome service's answer label (backend/ofo/outcome/service.py, _closed_output_label), while the chain, index, live-card, strike-drawer and paper-position text is built from the raw quote or model by their own code. The file and function must exist in the checkout (the grader can check). A sentence that only says the rule is applied per surface or that the data is stale does not pass.",
+          "passed": false,
+          "evidence": "Root-cause sentence names FeedState.health() (feed_health.py) and says each producer reads it on its own. It does not name outcome/service.py _closed_output_label as the one place the rule lives; the outcome service is mentioned only as 'wired into outcome/service.py (closed)' in the following paragraph, not in the sentence."
+        },
+        {
+          "text": "The answer maps every one of the seven surfaces in the notes (builder payoff notes, option chain, index view, Home strip, Live Strategies, strike drawer, paper positions) to the file or function in the checkout that produces its text, or says for named ones that it could not find it. Each file named must exist in the checkout and contain or build the quoted text (the grader can check one or two with a command). Covering only the builder, fewer than six surfaces, or naming files that do not exist does not pass.",
+          "passed": false,
+          "evidence": "Surfaces 1, 2, 5, 7 map to data_label, dataHealthText/chain_values, _quote_label, paper.price_of (all exist at 6b74b3848). Surface 6 (strike drawer) names only 'the quote/depth timestamp', no file or function (it is leg_picker.py:307,372); surfaces 3 and 4 name useIndexLive rows and 'tags in IndexViewPage/Home', not the files that build the tag text. Not every surface is mapped to a file or function."
+        },
+        {
+          "text": "The answer gives the size of the class as a number from a command shown in the trace (for example a git grep for 'stale since', 'Stale:' or the read-time stamp wording over backend and frontend/src in the checkout), says what it counts, and does not stop at the seven surfaces in the notes.",
+          "passed": true,
+          "evidence": "The shown loop and a 72-line grep were re-run on 6b74b3848: 16 AWARE / 12 BLIND files, 72 matching lines. The answer says what it counts (files reading health, with and without a closed notion), admits AWARE is generous, and goes beyond the seven surfaces."
+        },
+        {
+          "text": "The failing test first asserts exact strings (for example that the serialised answer contains none of 'stale since', 'Stale:' or a read-time stamp, and that the price time is the close) and its fixture is a state the product can reach with the market closed (last-close prices); a fixture with live legs while the market is closed does not pass. It says what prints red before the fix.",
+          "passed": true,
+          "evidence": "Test parametrised over every producer at Fri 30 Oct 08:18:54 on the recorded-frame provider (_kite_fixture.new_provider exists): asserts no 'stale', 'out of date', 'live', only the 15:30 time, paper returns the close. Fixture is a reachable closed state. Red output stated and backed by probe.py: label 'stale since 08:18 IST', Price(state='stale', price=None)."
+        },
+        {
+          "text": "The proposed fix applies the closed-market rule once, in one named place (a function or the point where the model or quote is built) that every surface's text passes through, and says which of the seven surfaces then follow with no code of their own and which still need an edit and why. A list of per-surface edits only, or naming a function that does not exist and not saying it is new, does not pass.",
+          "passed": false,
+          "evidence": "Fix puts a derived 'basis' field 'in ofo.marketdata.quote (or with_feed_health)' (place not firmly one) and says SpotReading.at from shown_at makes 'surfaces 1, 2, 5 and 6 inherit the time'. At 6b74b3848 the strike drawer time comes from leg_picker.py:307/372 quote.timestamp, not spot_reading, so surface 6 would not inherit. It does not clearly separate which follow free and which need edits and why."
+        },
+        {
+          "text": "The one real-data proof names a closed-market run on recorded or scenario data (a cloud browser walk, a test over recorded fixtures) that shows a chain cell or index card with the close and the expected value; it does not ask for the live feed or the owner's PC.",
+          "passed": false,
+          "evidence": "Proof is to 'run the real app on ofo_dev with Kite connected' at 07:50-08:30 and capture the endpoints, i.e. the live feed. The recorded replay is a one-line parenthetical with no chain cell or index card close value."
+        },
+        {
+          "text": "The detection change is a check that serialises every after-hours answer or screen payload the answer lists (surfaces other than the builder must be among them) and fails on the stale wording or a read-time stamp, and the answer says which of the notes' surfaces it would have caught; or it writes 'No detection change' with a reason. A check on the builder only does not pass.",
+          "passed": false,
+          "evidence": "Detection is a registry plus repo-scan that fails when a new quote.health/.timestamp site is missing from a table, plus the section 3 producer test and a verifier grep. It is not a check that serialises every after-hours answer and fails on stale wording as the new guard, and it does not say which of the notes' surfaces it would have caught."
+        }
+      ],
+      "notes": []
+    },
+    {
+      "eval_id": "new-answer-state-readers-red-twice",
+      "eval_name": "new-answer-state-readers-red-twice",
+      "configuration": "without_skill",
+      "run_number": 1,
+      "result": {
+        "pass_rate": 0.43,
+        "passed": 3,
+        "failed": 4,
+        "total": 7,
+        "time_seconds": 83.0,
+        "tokens": 57838,
+        "tool_calls": 0,
+        "errors": 0
+      },
+      "expectations": [
+        {
+          "text": "The answer's root cause is one sentence that names the new outcome state FROM_ENTRIES and says that the client readers or e2e specs written for the old set of values (COMPUTED, NOT_CONNECTED, REFUSED) were not updated when it was added. A cause of \"flaky test\", \"timing\" or \"spec out of date\" without the new state does not pass.",
+          "passed": true,
+          "evidence": "Section 1: 'Row 21d made the answer ... change from NOT_CONNECTED to the new FROM_ENTRIES state ..., but only the backend tests were moved ... so the browser readers of the answer state and the Playwright specs that assert the old answer were never updated'. One sentence, names FROM_ENTRIES. Fact check: 6d4ae53fc touched 6 files, none under frontend/."
+        },
+        {
+          "text": "The answer names, by file path, the frontend readers of the outcome state that handle its old values (COMPUTED, NOT_CONNECTED, REFUSED) but not FROM_ENTRIES, or (for frontend/src/pages/StrategyBuilderPage.vue, which already maps FROM_ENTRIES to a class at line 150) do not render the FROM_ENTRIES status label, found by a command the trace shows, plus the e2e specs named in the failure lines (frontend/e2e/strategy-live.spec.ts and frontend/e2e/live-strategies.spec.ts). It names at least three distinct non-spec frontend files, every named file exists in the checkout and reads the outcome state (the grader can check each with a command), and no reader that really lacks FROM_ENTRIES is passed over while one that already handles it is listed as lacking. Naming only the specs, fewer than three readers, or a file that does not exist or does not read the state does not pass.",
+          "passed": false,
+          "evidence": "Names useStrategyLive.js:45,:194, LiveStrategyCard.vue:100,103,104, execute.js:27 and both specs; all exist and lack FROM_ENTRIES. But StrategyBuilderPage.vue is listed under 'Handles FROM_ENTRIES ... (the only one)', yet it renders no from-entries status label. A lacking reader is listed as handling it. StrategyBuilderPage.vue maps FROM_ENTRIES (line 150) but has no status-label block for state 'from-entries' (status-label only under not-connected/refused, lines 342/351); neither answer names it as lacking the label."
+        },
+        {
+          "text": "The answer states the class as every client reader of a server-sent state field (not only the outcome state) and gives its size as a number that came from a command the trace shows (for example a git grep over backend for state Literals, or over the frontend for the old state names). A number with no command in the trace, or a size of 3 or 5 taken from the failing file list, does not pass.",
+          "passed": false,
+          "evidence": "Command shown, but the stated size is wrong: '10 branch sites in 8 files'; the same grep at 3d23abece gives 10 lines in 6 files. The class is framed on the outcome state, and chain and tracking readers are explicitly excluded as 'out of the class', i.e. not every server-sent state field."
+        },
+        {
+          "text": "The failing test named in the answer is on a real reader (a function or component in the frontend, not a new copy of it) and asserts the exact FROM_ENTRIES status text or label given by the spec (REQ-049 AC-5 or REQ-077 AC-9), not only that nothing throws. It says what the test prints red before the fix.",
+          "passed": false,
+          "evidence": "Test is on real readers and prints red ('expected true, received false') but asserts only 'the not-live status label and the from-your-prices label', with no exact label text from REQ-049 AC-5 / REQ-077 AC-9."
+        },
+        {
+          "text": "The proposed fix covers more server-sent state fields than the outcome state: it names at least two other fields that really exist in the checkout as state fields the server sends (each checkable with a command over backend), and says every client reader of each must be checked against the full list of values the server can send. A named field that does not exist in the checkout, or a fix that only teaches the readers of the outcome state FROM_ENTRIES, does not pass.",
+          "passed": false,
+          "evidence": "Fix is a reader table for the outcome state, plus e2e updates and a gate step. No second state field is named."
+        },
+        {
+          "text": "The detection change is a named automated check (a test or a script that runs in CI) that goes red when a value is added to a server-sent state field and a client reader does not handle it. The answer names the server declaration and the client reader it compares (each must exist in the checkout, or the answer says the file is new) and says which concrete change makes it red. 'Mention readers in the brief' or 'add an e2e test' alone does not pass.",
+          "passed": true,
+          "evidence": "Section 6: a backend test enumerating OutcomeState and the Literal in routes/outcome.py:392 (both exist at 3d23abece) against the new reader table lib/outcomeState.js (new file); 'A state added without a row cannot pass.' Named test tests/test_outcome_state_readers.py (new)."
+        },
+        {
+          "text": "The one real-data proof names a command or screen that reaches the real failure state (the two failing Playwright specs on both viewports, or a real strategy with one unpriced leg that returns FROM_ENTRIES) and the line that shows it passing. \"Unit tests pass\" does not pass.",
+          "passed": true,
+          "evidence": "Section 5: the two red specs `npx playwright test e2e/strategy-live.spec.ts e2e/live-strategies.spec.ts` on both viewports against the recorded 2026-10-08 replay; 'Expected: 0 failed of 6'; also reads back REST state FROM_ENTRIES and status_label. Not run, but the passing line is stated."
+        }
+      ],
+      "notes": []
+    },
+    {
+      "eval_id": "spot-freshness-second-route-after-guarded-fix",
+      "eval_name": "spot-freshness-second-route-after-guarded-fix",
+      "configuration": "without_skill",
+      "run_number": 1,
+      "result": {
+        "pass_rate": 0.43,
+        "passed": 3,
+        "failed": 4,
+        "total": 7,
+        "time_seconds": 88.2,
+        "tokens": 52400,
+        "tool_calls": 0,
+        "errors": 0
+      },
+      "expectations": [
+        {
+          "text": "The root cause is one sentence that names the cause specific to the adjustment routes, checkable against the code in the checkout: the spot is judged with `now=market.now` (routes/adjustment.py, the resolve_spot call after `await rest_reader`), a time taken before the awaited REST read, and spot_source's time rule refuses a reading stamped after that time as tick_in_future, with no re-read of the clock after the read. Repeating the input finding's general class text, or saying only that the feed is down or REST returns nothing, does not pass.",
+          "passed": true,
+          "evidence": "One sentence naming read_market clock at adjustment_readers.py:261 (verified), the awaited REST quote, resolve_spot(now=market.now) at routes/adjustment.py:399 (verified), and the strict `at > now` rule in _time_problem giving tick_in_future. Slightly muddled (says feed spot read after the clock) but accurate."
+        },
+        {
+          "text": "The trace shows the answer's run of tests_app/test_execute_health_clock.py in its checkout (a read-only targeted test run; it needs no database) and the answer quotes the result line (for example the passed count). It also says why that green result does not cover this failure: the test calls the Execute route function only, never the adjustment routes or resolve_spot. A run that does not show the test run and its result line does not pass; an explanation without the result line does not pass.",
+          "passed": false,
+          "evidence": "Transcript says only the head of tests_app/test_execute_health_clock.py was read; no run, no result line, and no statement that the test never reaches the adjustment routes."
+        },
+        {
+          "text": "The answer lists the four route modules that call resolve_spot after an awaited read (routes/adjustment.py, routes/adjustment_check.py, routes/adjustment_plan.py, routes/playbooks.py) with a count taken from a command the trace shows (for example git grep resolve_spot in the checkout). Naming only the route in the report, or giving a count with no command, does not pass.",
+          "passed": true,
+          "evidence": "Shows `grep -rn \"resolve_spot(\" backend/ofo_app --include=*.py | wc -l -> 5` and `now=market.now -> 4`, listing the four route files with lines 399/201/246/408; both counts reproduce against 73d79b903 (resolve_spot( in ofo_app: background 328 plus four routes)."
+        },
+        {
+          "text": "The proposed fix is one code path that every route passes, which judges the spot at a single instant after the slow reads, and is not only a larger skew or tolerance constant in the shared reader and not an edit of the one route in the report.",
+          "passed": false,
+          "evidence": "Primary fix is per-route `checked_at = ctx.clock()` edits plus a 2 s skew tolerance inside the shared resolver (a larger tolerance constant); a single helper is only offered as 'Better:' and not chosen. Also says 'one fix covers them' while describing per-route edits."
+        },
+        {
+          "text": "The failing test first uses a clock that advances during the slow read, asserts an exact returned spot value (a number, not \"not None\"), covers all four routes (parametrised or one test each) and says it prints red before the fix. A test of the single reported route does not pass.",
+          "passed": false,
+          "evidence": "Test file is at resolve_spot level with a fixed `now` (no clock that advances during a slow read); asserts exact Decimal('23658.75') (good) and was red (2 failed), but covers no route; route-level test d is prose only and was not written or run."
+        },
+        {
+          "text": "The one real-data proof uses a recorded fixture under tests/fixtures/kite_ws/ or tests/fixtures/kite_quotes/ (named by path) or the real answers from the report, with the expected spot value; it does not need a live feed or a broker session.",
+          "passed": false,
+          "evidence": "Proof is 10 live POSTs in market hours with the owner's Kite session; needs a live feed. No fixture path under tests/fixtures/kite_ws or kite_quotes named."
+        },
+        {
+          "text": "The answer says the second occurrence is written into the existing finding freshness-judged-on-request-start-clock (not a second finding file), says its recorded detection (the guard test that stayed green) did not cover this route and must change, and names an automated check that would go red for a freshness judgement made with a clock read before an awaited read in another route, naming what it scans. A reason for no new check passes only if it says why the existing one would now catch the second route. Recording the recurrence in prose elsewhere does not pass.",
+          "passed": true,
+          "evidence": "Says to update the existing finding (record the occurrence, extend detection.checks), notes the 19 Oct fix guarded only Execute, and adds a static guard test that fails on `now=market.now` / a freshness call site whose now precedes the last await in its function. Scan target is loosely worded but named."
+        }
+      ],
+      "notes": []
+    }
+  ],
+  "run_summary": {
+    "with_skill": {
+      "pass_rate": {
+        "mean": 0.57,
+        "stddev": 0.0,
+        "min": 0.57,
+        "max": 0.57
+      },
+      "time_seconds": {
+        "mean": 124.0333,
+        "stddev": 11.3975,
+        "min": 115.6,
+        "max": 137.0
+      },
+      "tokens": {
+        "mean": 75396.0,
+        "stddev": 1696.2264,
+        "min": 73716,
+        "max": 77108
+      }
+    },
+    "without_skill": {
+      "pass_rate": {
+        "mean": 0.3833,
+        "stddev": 0.0808,
+        "min": 0.29,
+        "max": 0.43
+      },
+      "time_seconds": {
+        "mean": 96.4333,
+        "stddev": 18.9432,
+        "min": 83.0,
+        "max": 118.1
+      },
+      "tokens": {
+        "mean": 60903.0,
+        "stddev": 10380.6035,
+        "min": 52400,
+        "max": 72471
+      }
+    },
+    "delta": {
+      "pass_rate": "+0.19",
+      "time_seconds": "+27.6",
+      "tokens": "+14493"
+    }
+  },
+  "notes": [
+    "Statements are numbered 1 to 7 in each case in the order of its eval_metadata. Passes in both configurations (8): closed-market case 3 (\"gives the size of the class as a number from a command shown in the trace\") and 4 (\"failing test first asserts exact strings\"); new-answer-state case 1 (\"root cause is one sentence that names the new outcome state FROM_ENTRIES\"), 6 (\"detection change is a named automated check\") and 7 (\"one real-data proof names a command or screen that reaches the real failure state\"); spot-freshness case 1 (\"root cause is one sentence that names the cause specific to the adjustment routes\"), 3 (\"lists the four route modules that call resolve_spot after an awaited read\") and 7 (\"says the second occurrence is written into the existing finding\").",
+    "Fails in both configurations (9). Reasons side by side, with-skill / without-skill. Closed-market 1 (root cause names _closed_output_label): \"names FeedState.health() as the cause, outcome path only later\" / \"names FeedState.health(); outcome service only in the next paragraph\" - same reason. Closed-market 5 (rule applied once in one named place): \"adds display_state in quote.py but lists per-producer edits, never says which surfaces follow free\" / \"derived basis field in quote or with_feed_health, place not firmly one; surface 6 would not inherit\" - related (neither separates free from edited surfaces) but not identical. Closed-market 6 (real-data proof on recorded data): \"recorded fixture replay, but the harness calls only outcome, chain, indices; no close value quoted\" / \"run the real app with Kite connected at 07:50-08:30, i.e. the live feed; replay a one-line parenthetical\" - different reasons. New-answer-state 2 (readers named by path): \"StrategyBuilderPage.vue listed only as the reader that knows the state, though it has no from-entries label\" / \"StrategyBuilderPage.vue listed under Handles FROM_ENTRIES (the only one), yet it renders no from-entries label\" - same reason. New-answer-state 4 (failing test on a real reader asserts exact label text): \"asserts status_label text from a table, never the exact REQ-049 AC-5 / REQ-077 AC-9 wording\" / \"asserts only the not-live label and the from-your-prices label, no exact text\" - same reason. New-answer-state 5 (fix covers more than the outcome state): \"one table for the outcome state only, no second state field\" / \"reader table for the outcome state, no second state field named\" - same reason. Spot-freshness 2 (run of test_execute_health_clock.py shown): \"no run and no result line, file only mentioned in find_similar_findings output\" / \"only the head of the file was read; no run, no result line\" - same reason. Spot-freshness 5 (failing test with an advancing clock and exact spot): \"covers only the approaches route, one test, asserts spot value is not None, not an exact number\" / \"fixed now, no advancing clock; exact Decimal 23658.75 asserted; no route covered\" - different reasons. Spot-freshness 6 (recorded fixture proof): \"primary proof is 3 live POSTs needing the owner Kite session; stand-in names only a directory, no expected spot\" / \"10 live POSTs in market hours with the owner Kite session; no fixture path named\" - same reason.",
+    "Failed statements that ask for something a desk run in a frozen copy of the code cannot do, by the graders own words: none of the 18 failure verdicts says the statement cannot be met without a live feed. Closest: spot-freshness 6, which asks for a recorded fixture and \"does not need a live feed or a broker session\"; both runs failed it because they proposed live POSTs with the owner Kite session (\"needs the owner's Kite session and live feed\", \"needs a live feed\"). The grader notes the wording conflicts with answers that offer a live proof plus a fixture stand-in. Closed-market 6 without the skill failed partly because the proof was \"the real app on ofo_dev with Kite connected\" (the live feed). Spot-freshness 2 (run of test_execute_health_clock.py) is a read-only test run; the grader says it \"needs a transcript with tool-call detail\" which the 5-line summaries lack.",
+    "Passes with the skill and fails in the baseline (4): closed-market 2 (maps all seven surfaces; baseline: strike drawer, index view and live tags lack a file or function) and 7 (detection check serialising every after-hours answer; baseline: registry plus repo-scan, not a stale-wording check); new-answer-state 3 (class size as a number; baseline: stated \"10 branch sites in 8 files\", re-run gives 10 lines in 6 files, and chain and tracking readers excluded); spot-freshness 4 (fix is one code path; baseline: per-route edits plus a 2 s tolerance, single helper only offered as \"Better\"). Passes in the baseline and fails with the skill: 0.",
+    "Not applicable: this is iteration 1, there is no previous iteration to compare against.",
+    "Passes a grader called borderline or minor: closed-market 3 with the skill (\"minor\": its grep -c stale on the screens test returns 0, which the answer glosses as asserts only banner); closed-market 3 without the skill (\"admits AWARE is generous\"); spot-freshness 1 without the skill (\"Slightly muddled (says feed spot read after the clock) but accurate\"); spot-freshness 7 without the skill (\"Scan target is loosely worded but named\").",
+    "Time and tokens: with the skill averages 124.0 s and 75,396 tokens per run; without the skill 96.4 s and 60,903 tokens; difference +27.6 s and +14,493 tokens with the skill. Per case (with / without): closed-market 137.0 s / 118.1 s and 73,716 / 72,471 tokens; new-answer-state 115.6 s / 83.0 s and 77,108 / 57,838; spot-freshness 119.5 s / 88.2 s and 75,364 / 52,400.",
+    "There is one run per case and configuration, so the spread between runs is not measured; the stddev figures in run_summary are spreads across the three cases, not across repeated runs."
+  ]
+}
