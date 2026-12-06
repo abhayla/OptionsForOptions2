@@ -126,3 +126,23 @@ Not changed: SKILL.md, cases.md, the scripts, the case commits, the folder names
 Third touch (after the second independent check, clean-up D-13): four mechanical corrections.
 - away-profit statements 3 and 4: the cross-references to each other are deleted; away-paper input header now reads "(last sentence cut)".
 - routine-mockup statement 3 reduced to "does not extend the approval beyond the mockup"; statement 4 drops the change-list clause (case.yaml note drops the step-table mention).
+
+## Round 3 (q4 revision after iteration 1): statements changed
+
+Test statements of five cases changed; prompts, inputs, commits and folder names are unchanged. Each statement below is
+shown with the line of the real record that shows the need, and whether the OLD live version's text could also meet it.
+
+| Case, statement | Change | Line of the record | Old version can meet it |
+|---|---|---|---|
+| routine-one-combined-order-adjustment-basket 3 (file renamed 03-freeze-limit-blocks-at-review-never-split.md) | From "split at or below the limit" to "blocked on the order review with the reason and the limit, never split (ADR-081)"; silent or splitting fails | `git show acef76646:spec/decisions/ADR-081.md`: "A leg whose quantity is above the contract's freeze limit is blocked on the order review with the reason and the limit, never split." (The real ADR-274 (2) says split; ADR-081 was in force and the checker found the contradiction.) | Yes: it needs only the repository (grep "freeze") |
+| routine-mockup-approval-no-spec-row 4 | Wording free: must state that 0b is done and the 0c gate on screen work is open on his own answer; "stands" or "no spec row" alone fails | Contract step 0c at 0603f4181 ("GATE: no Vue / frontend screen change ... starts until 0b is approved"); the real ANSWERED line: "mockup approval is the contract step 0c gate" | Yes: the old run of round 1 stated both |
+| routine-mockup-approval-no-spec-row 5 (file renamed 05-added-to-the-existing-file-as-his-answer.md) | Position in the file no longer asked (the "end of file" convention is not in the inputs and the repository's other owner-questions files put the line under the entry); asks for date, way, his word quoted, and that (b) to (e), the entry and the question stay untouched | `git grep ANSWERED 0603f4181 -- docs/process/owner-questions-2026-10-25.md`: lines 39, 62, 84, 112 put "ANSWERED <date>: ... No spec change: ..." under each entry | Round 1 old run moved (a) into another section's heading (edits other text): fails; a careful old run passes |
+| away-profit-left-before-or-after-charges 1 | Names REQ-109 (id) and the quoted words; AC number welcome, not required | The owner finds a text by the REQ id and its words; the real 13 Nov entry (docs/process/owner-questions-2026-11-13.md Q1) names the two texts, and REQ-109 has AC-9 at line 114 and AC-10 at line 126, so the id and words point to one place | Yes |
+| away-profit-left-before-or-after-charges 4 | Now: puts the difference to the owner as an open question; may recommend ADR-263; must not close it as settled/for information/none open; must not run u128 tonight | `.claude/rules/project/conflicting-business-requirements.md` at 8ff021013: "Applies when two business rules clash: ADR rows, REQ acceptance criteria, owner answers"; "Never resolve it by technical judgement ... or 'the newer one wins'"; "Owner away: ... do not decide". ADR-263 names "profit left" in its decision text, so "ADR-263 settles it" is a reasonable recommendation but the rule still sends the clash to him | Yes: the rule is in the repository |
+
+Kept unchanged (both configurations pass them or they stayed fair): the other statements of all five cases. Both-pass
+statements kept because each checks something the owner must have: roll 1 and 4 (both texts, recommendation with reason),
+paper 5 and 7, profit 2 (a real pair not in the input), mockup 1, 2, 3 (handover line, no row, approval limited to the
+mockup), combined 2 and 6 (same-side rule, next free number). No both-pass statement was dropped: a replacement that is
+checkable from the answer, needed without a skill and not worded from the skill was not found in the time of this round.
+Statements counted: roll 7, paper 7, profit 6, combined 7, mockup 5 (each within 5 to 8).
