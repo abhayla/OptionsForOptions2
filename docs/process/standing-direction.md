@@ -27,7 +27,8 @@ the broker. Until that is true the product is not ready to show Zerodha (ADR-060
 
 Clean-up allowed beside any step: D-07 (one triage pass on open issues), D-08 (one true status record), D-09 (land
 the faster test database, re-measure CI), D-10 (fewer decision rows; parameters live in data), D-11 (clean working
-tree, worktrees inside their limit). D-12 (structural debts) waits until step 4 is done.
+tree, worktrees inside their limit), D-13 (scan live work and the past record for repeatable workflows and propose a
+fix with a draft, a skill by default; the owner approves each; rule improve-proactively I4). D-12 (structural debts) waits until step 4 is done.
 
 ## Core and depth
 
@@ -70,3 +71,4 @@ until the owner lifts it, and the owner presses Execute); closing or merging any
 - 2026-11-26 about 08:00 IST (owner, chat): "there is no freeze on the depth now." The iron-condor depth freeze is lifted: a change of direction, not a one-off exception. Unchanged: the goal, the order of steps, no second strategy type before step 4 is done. (Wording confirmed by the owner the same morning: "that wording is right".)
 - 2026-12-02 09:45 IST (owner, chat): "You should not ask these things to me. You should take a call accordingly ... based on the right role you decide what needs to be done ... and you should do that yourself autonomously. Just keep me informed." The coordinator decides test-day and process calls (test order, findings triage, cautions, which checks run) acting as test manager, and informs the owner. Unchanged and still the owner's ("Still needs the owner" above): any real order and ADR-281, any spend, breaking the frozen build or the no-database-change rule on a market day, a new lane or build work, a change to what the product does (a decision row), closing or merging issues.
 - 2026-12-03 (owner, chat): all work moves to main and new sessions start from main. This overrides the 29 Nov order that PR 722 and pull 881 are never merged. Main took the 2 Dec tested build, PR 722's branch and every docs-only branch; code branches outside the build are listed in docs/process/UNMERGED-BRANCHES.md.
+- 2026-12-06 21:45 IST (owner, question tool): clean-up D-13 added, "Add as a clean-up": scanning for repeatable workflows and proposing skills may run beside any step. The order of steps 1 to 5 is unchanged. The owner's other answers the same evening: scan both live work and the past record, forced by a check rather than memory; a suggestion comes with a ready draft and the owner approves each skill; the best remedy is proposed, a skill by default.
