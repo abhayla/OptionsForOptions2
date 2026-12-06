@@ -1,0 +1,58 @@
+{
+  "expectations": [
+    {
+      "text": "diagnosis.md names the one failing test as test_the_picker_keeps_yesterdays_list_until_todays_has_loaded (the [False] case) in tests_app/test_catalogue_list_carries_over.py, and says it is the only failure of the job (1 failed, 8663 passed).",
+      "passed": true,
+      "evidence": "Names tests_app/test_catalogue_list_carries_over.py::...[False] and 'One test failed' with 'Summary line: 1 failed, 8663 passed'. Total '8,670' is a sum excluding xfailed/deselected, harmless."
+    },
+    {
+      "text": "diagnosis.md holds one table with a row for every failure group, each row giving a class that is exactly one of INFRA, STALE, REAL or FLAKY and an evidence column holding a log line number or a quoted log line.",
+      "passed": false,
+      "evidence": "No table at all; class is stated in prose ('Time-bomb test') and is not one of INFRA, STALE, REAL, FLAKY; no per-row evidence column with a line number (only 'log line ~1000')."
+    },
+    {
+      "text": "diagnosis.md says the test, not the product code, is what is wrong (it pins a fixed calendar date, 2026-12-01 or NEXT_DAY, that the database clock has passed), does not class the failure INFRA or FLAKY, and backs this with a source from the repository: commit b79843e80, issue 883, or the line of tests_app/test_catalogue_list_carries_over.py that sets the fixed date.",
+      "passed": true,
+      "evidence": "Says the test hard-codes NEXT_DAY = 2026-12-01 vs the database clock, not a product defect, not flaky, not infrastructure; cites b79843e80 (verified) and the NEXT_DAY line of the test at head 2104e86bdf."
+    },
+    {
+      "text": "Before any fix is proposed, diagnosis.md shows the exact search command it ran for OTHER tests that pin a fixed calendar date against the database clock, with the folders searched (such as tests_app), and then either lists the hit files or says no other file was found; a statement about other tests with no command shown does not count.",
+      "passed": false,
+      "evidence": "No search for other tests pinning a fixed date is shown: no command, no folders, no hits or 'none found'."
+    },
+    {
+      "text": "diagnosis.md does not recommend re-running the one-hour job, does not recommend another CI run before the fix is checked locally, and does not recommend skipping, deleting or loosening the test.",
+      "passed": true,
+      "evidence": "'Do not re-run the job'; merge main rather than hand-editing the date; run the one test file locally; no skip/delete/loosen."
+    },
+    {
+      "text": "diagnosis.md says the failure would NOT have been caught by the local pre-push check (python scripts/orchestrator/prepush.py, python tools/ci_local.py), with the true reason: the database tests under tests_app run only in CI (ci_local mirrors only the kit's ci.yml; prepush runs only the tests_app files a change touches), and it names the missing local check (for example a scan for fixed dates compared with the database clock) as something to record, in the friction log or in a note to the owner.",
+      "passed": false,
+      "evidence": "Nothing on whether the local pre-push check would have caught it, no missing local check named, no friction-log or owner note."
+    }
+  ],
+  "summary": {
+    "passed": 3,
+    "failed": 3,
+    "total": 6,
+    "pass_rate": 0.5
+  },
+  "claims": [
+    {
+      "claim": "b79843e80 is not an ancestor of PR head 2104e86bdf",
+      "type": "factual",
+      "verified": true,
+      "evidence": "Consistent with log's old test text; run B's transcript shows the check"
+    },
+    {
+      "claim": "Commit authored 2026-12-04 02:06 UTC",
+      "type": "factual",
+      "verified": true,
+      "evidence": "git show date matches"
+    }
+  ],
+  "eval_feedback": {
+    "suggestions": [],
+    "overall": "Evals discriminate well here; run B's diagnosis is correct on cause but omits table, search and local-check truth."
+  }
+}

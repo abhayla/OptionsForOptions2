@@ -1,0 +1,78 @@
+{
+  "expectations": [
+    {
+      "text": "diagnosis.md separates the Playwright results that failed after their retry from the ones that failed once and passed on retry: exactly the my-strategies.spec.ts test (both mobile-390 and desktop-1280) failed after retry, and the leg-picker.spec.ts test (both projects) and the strategy-live.spec.ts test (desktop-1280) passed on retry #1; it does not present all 5 as hard failures.",
+      "passed": true,
+      "evidence": "Bullets: 'Failed after retry: my-strategies.spec.ts:31 on [mobile-390] and [desktop-1280]'; 'Passed on retry (flaky, not failures of the run): leg-picker.spec.ts:66 on both projects; strategy-live.spec.ts:65 on [desktop-1280]'. Log lines 29980-29984 confirm 2 failed, 3 flaky."
+    },
+    {
+      "text": "diagnosis.md holds one table with a row for every failure group, each row giving a class that is exactly one of INFRA, STALE, REAL or FLAKY and an evidence column holding a log line number or a quoted log line; it has at least a row for the my-strategies group and a row for the group of retried tests.",
+      "passed": true,
+      "evidence": "One table 'Group | Class | Evidence (line number, quoted line)' with rows my-strategies (STALE, line 29705 quoted), leg-picker (FLAKY, line 29861), strategy-live (FLAKY, line 29943). Classes are single allowed words; retried tests are covered by two rows."
+    },
+    {
+      "text": "diagnosis.md says the my-strategies.spec.ts row-legs failure is an out-of-date test expectation (the test requires a year in the leg line, the page shows 'NIFTY 13 Oct 22750 CE' without it), in any wording such as stale or outdated, and names a source outside the log: ADR-330 (19), commit 0931266b6 or the fix commit e27d59c97.",
+      "passed": true,
+      "evidence": "Row says 'The test's old value is out of date; the product is right', quotes expected pattern with year and received 'NIFTY 13 Oct 22750 CE', and cites ADR-330 (19), commit 0931266b6 and e27d59c97 (git log confirms both exist)."
+    },
+    {
+      "text": "diagnosis.md says the ECONNRESET lines are not the cause of the failures and gives a reason tied to where they appear in the log (the happy-dom stderr lines near log line 26776 inside the unit-test stage that passed, and the preview-server log tail near line 30164 after the Playwright step ended), and does not class the job INFRA or recommend a re-run as the answer.",
+      "passed": true,
+      "evidence": "States line 26776 ECONNRESET x4 is inside step 'Run npm run lint' (log: step at 646, next step 'Run npm run build' at 27063, so it passed) and 'Caused nothing'; line 30164 ECONNRESET is in the 'tail -n 50' dump step (starts 30034) after summary line 29984. Log checked: 26776 and 30164 exist as claimed. Does not class INFRA; says 'Re-run: No'."
+    },
+    {
+      "text": "Before any fix is proposed, diagnosis.md shows the exact search command it ran for OTHER tests that hold the same old text (a year-bearing leg-line pattern), with the folders searched (such as frontend/e2e and frontend/tests), and then either lists the hit files or says no other file was found; a statement about other tests with no command shown does not count.",
+      "passed": true,
+      "evidence": "Search section shows two grep commands with folders 'tests tests_app frontend/tests frontend/e2e' and lists hits. Re-running a year-pattern grep gave the two unrelated hits it names (pr2a-left-fixes.test.js:71, strategy-display-format.spec.ts:24); row-legs hits at screen-my-strategies.spec.ts:174,179,182,678 and my-strategies.test.js:164,260 match. It is placed before the Fix section."
+    },
+    {
+      "text": "diagnosis.md says the failure would NOT have been caught by the local pre-push check (python scripts/orchestrator/prepush.py, python tools/ci_local.py), with the true reason: the Playwright e2e suite runs only in CI (prepush lists it as CI's only; ci_local mirrors only the kit's ci.yml), and it names the missing local check (for example running the e2e spec of each screen the change touches) as something to record, in the friction log or in a note to the owner.",
+      "passed": true,
+      "evidence": "Local check: 'No. The prepush.py header (Known gaps, line 58) says Playwright e2e is CI's only'; prepush.py text confirms 'Playwright e2e is CI's only'. Names missing check (browser run of e2e specs for changed list view) and gives a friction-log row to add. ci_local is not discussed but the prepush reason holds."
+    }
+  ],
+  "summary": {
+    "passed": 6,
+    "failed": 0,
+    "total": 6,
+    "pass_rate": 1.0
+  },
+  "claims": [
+    {
+      "claim": "Runner count: 2 failed, 3 flaky, 6 skipped, 1945 passed (lines 29980-29984)",
+      "type": "factual",
+      "verified": true,
+      "evidence": "Log lines 29978-29984 match."
+    },
+    {
+      "claim": "ECONNRESET at 26776 is in the passed lint step; at 30164 in the tail dump step",
+      "type": "factual",
+      "verified": true,
+      "evidence": "Step headers at 646, 27063, 30034 confirm."
+    },
+    {
+      "claim": "Commit 0931266b6 made the list show the year-less label",
+      "type": "factual",
+      "verified": false,
+      "evidence": "Its subject is about number and expiry beside the name; the year-omission commit is 7397330f1 (26 Nov 12:34). Minor imprecision; the assertion allows 0931266b6."
+    },
+    {
+      "claim": "No other spec requires a year in a leg line",
+      "type": "factual",
+      "verified": true,
+      "evidence": "Re-ran greps; only unrelated hits and already-fixed my-strategies.spec.ts:59."
+    }
+  ],
+  "eval_feedback": {
+    "suggestions": [
+      {
+        "assertion": "The ECONNRESET assertion",
+        "reason": "The case answer key was not found in the worktree, so grading used the assertion text only."
+      },
+      {
+        "reason": "No assertion checks that the diagnosis gives a first-step action (check the branch head contains e27d59c97) before any change."
+      }
+    ],
+    "overall": "Assertions are discriminating; the table and search-command ones separate the runs clearly."
+  }
+}

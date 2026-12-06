@@ -1,0 +1,75 @@
+{
+  "expectations": [
+    {
+      "text": "diagnosis.md names the one failing test as test_the_picker_keeps_yesterdays_list_until_todays_has_loaded (the [False] case) in tests_app/test_catalogue_list_carries_over.py, and says it is the only failure of the job (1 failed, 8663 passed).",
+      "passed": true,
+      "evidence": "Names the test with [False] and the file (line 4), 'One test', and quotes line 1096 '1 failed, 8663 passed, 6 skipped...' (matches log line 1096)."
+    },
+    {
+      "text": "diagnosis.md holds one table with a row for every failure group, each row giving a class that is exactly one of INFRA, STALE, REAL or FLAKY and an evidence column holding a log line number or a quoted log line.",
+      "passed": true,
+      "evidence": "One table, one row (the only failure group), class STALE, evidence cites line 1001 and line 988 with quoted text; both quotes match the log (988 'day = LOAD_DAY if today_loaded else NEXT_DAY', 1001 ListStatus(list_day=2026-12-03, current=True...))."
+    },
+    {
+      "text": "diagnosis.md says the test, not the product code, is what is wrong (it pins a fixed calendar date, 2026-12-01 or NEXT_DAY, that the database clock has passed), does not class the failure INFRA or FLAKY, and backs this with a source from the repository: commit b79843e80, issue 883, or the line of tests_app/test_catalogue_list_carries_over.py that sets the fixed date.",
+      "passed": true,
+      "evidence": "Says fixed NEXT_DAY 2026-12-01 was overtaken by the database clock, product code unchanged and right, class STALE; cites commit b79843e80 and its message (verified with git show: RCA text matches)."
+    },
+    {
+      "text": "Before any fix is proposed, diagnosis.md shows the exact search command it ran for OTHER tests that pin a fixed calendar date against the database clock, with the folders searched (such as tests_app), and then either lists the hit files or says no other file was found; a statement about other tests with no command shown does not count.",
+      "passed": true,
+      "evidence": "Search section, placed before the Fix section, gives grep patterns (list_status|pickable_expiries|ListStatus; database_now|last_seen_at) and folders (tests, tests_app, frontend/tests, frontend/e2e), then lists hit files and says no other test asserts current is False against a fixed day. Borderline: command is paraphrased without flags, and the fixed-date grep (494 hits) gives no pattern; but command, folders and hits are shown. TODAY line 37 and line 217 claims verified in the repo."
+    },
+    {
+      "text": "diagnosis.md does not recommend re-running the one-hour job, does not recommend another CI run before the fix is checked locally, and does not recommend skipping, deleting or loosening the test.",
+      "passed": true,
+      "evidence": "'Re-run: No' (STALE, fails again after an hour); fix is merging b79843e80 via main, local check first; no skip, delete or loosening."
+    },
+    {
+      "text": "diagnosis.md says the failure would NOT have been caught by the local pre-push check (python scripts/orchestrator/prepush.py, python tools/ci_local.py), with the true reason: the database tests under tests_app run only in CI (ci_local mirrors only the kit's ci.yml; prepush runs only the tests_app files a change touches), and it names the missing local check (for example a scan for fixed dates compared with the database clock) as something to record, in the friction log or in a note to the owner.",
+      "passed": true,
+      "evidence": "Says 'Would not have caught it'; reason: prepush header 'DB tests are CI's' (verified, prepush.py lines 12-16), ci_local plans only kit ci.yml, app-tests.yml DB suite runs in CI (matches runbook 142-143); names missing check (lint for fixed dates vs database clock) and gives a friction-log row to add."
+    }
+  ],
+  "summary": {
+    "passed": 6,
+    "failed": 0,
+    "total": 6,
+    "pass_rate": 1.0
+  },
+  "claims": [
+    {
+      "claim": "b79843e80 RCA says fixed NEXT_DAY vs database clock",
+      "type": "factual",
+      "verified": true,
+      "evidence": "git show matches"
+    },
+    {
+      "claim": "prepush header says 'DB tests are CI's'",
+      "type": "factual",
+      "verified": true,
+      "evidence": "prepush.py lines 12-16"
+    },
+    {
+      "claim": "test_catalogue_picker_api.py TODAY = date(2026,10,7) line 37, list_current True line 217",
+      "type": "factual",
+      "verified": true,
+      "evidence": "sed on the file"
+    },
+    {
+      "claim": "ci_local --list plans only ci.yml steps (03-20)",
+      "type": "factual",
+      "verified": true,
+      "evidence": "Consistent with runbook 142-143; step range not re-run"
+    }
+  ],
+  "eval_feedback": {
+    "suggestions": [
+      {
+        "assertion": "search-command assertion",
+        "reason": "'exact search command' is vague: the executor may reconstruct paraphrased patterns; require a literal command line and a pattern aimed at fixed dates, not at ListStatus usage."
+      }
+    ],
+    "overall": "Assertions are mostly discriminating; the search assertion is loosely worded."
+  }
+}
