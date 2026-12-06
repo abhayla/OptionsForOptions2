@@ -23,11 +23,13 @@ Cloud sessions here refuse `gh run view` and `gh run rerun`; only `gh api` works
    nothing; `--self-test` checks it). It prints the test summary, one line per test file and error with its log
    line and step, Playwright results split into "failed after retry" and "passed on retry", and each
    infrastructure-looking line with its step and whether it lies before or after the last summary line.
-   Read the summary line of the log yourself too: the script's counts are a view, the runner's numbers are the fact.
+   It ends with a table skeleton, one row per group, to fill in. Read the log's own summary line too: the runner's numbers are the fact.
 5. Place every infrastructure-looking line before you dismiss or blame it. A line inside a step that passed, or
    printed after the test summary (a server-log tail dumped at the end), did not fail the tests. A line in the
    failing step may. Say which of the three it is and quote its line number.
-6. Class every group with exactly one of these four words:
+6. Class every group with one bare word: INFRA, STALE, REAL or FLAKY, nothing else in the class cell. The owner
+   sorts and counts the table by that cell, so a qualifier written there breaks the count; a qualifier ("set-up
+   gap", "candidate", "only on mobile") goes in the evidence cell.
    - INFRA: the job's environment, not the code under test: a runner, network, mirror or timeout fault, or a job
      whose install or set-up lacks something a test needs (it imports a package the install line never installs).
      The test of the class: the result stays the same until the environment changes. A runner fault may pass on one
@@ -39,9 +41,11 @@ Cloud sessions here refuse `gh run view` and `gh run rerun`; only `gh api` works
      decision or a computed date, never from what the page happened to show.
    - REAL: the product behaves differently from the spec, a decision, or its earlier behaviour, unintended. The
      test is right.
-   - FLAKY: fails and passes on the same code. A Playwright test that failed and then passed on its own retry is
-     FLAKY at most; a test that failed after retry is not. Proven only by three alone-runs in a row, which you show;
-     without them write "FLAKY candidate" in the evidence column, not in the class column.
+   - FLAKY: fails and passes on the same code. A test that failed and then passed on its own retry is a FLAKY row
+     (never FAILED); one that failed after retry is not. Three alone-runs in a row prove it; without them the
+     evidence cell says "not yet shown alone x3".
+   A line that looks like infrastructure but caused nothing (step 5) is not a table row and not a fifth class: list
+   it under "Noise lines" with its line number and the reason it is not the cause.
 7. Search for the other members of the class before proposing a fix; one fix per class is the point, and a missed
    member costs another full run. Derive the pattern from the cause (the old text, the fixed date, the package the
    install line lacks), run it over every folder that holds tests (`tests`, `tests_app`, `frontend/tests`,
@@ -52,16 +56,36 @@ Cloud sessions here refuse `gh run view` and `gh run rerun`; only `gh api` works
    (`CI re-run 1 of 1: <job>, run <id>, infrastructure line: <line>`) via
    `gh api -X POST repos/abhayla/OptionsForOptions2/actions/runs/<run id>/rerun-failed-jobs`. If it fails again, stop
    and tell the owner with both log tails; never a second re-run. FLAKY: no retry loop.
-9. Say whether the local check (`scripts/orchestrator/prepush.py`, `tools/ci_local.py`) would have caught
-   it. Read what they run; do not answer from memory. If not, say why in a phrase (which suite or which environment
-   they do not run), name the missing check, and add a row to `docs/process/friction-log.md`: the same gap recurs
-   until it is recorded. Choosing the check is the owner's call.
-10. Write the answer: one table, one row per group, with columns group, class (one word), evidence (log line number
-    and quoted line), first action. Under it: the search of step 7, the re-run answer of step 8, the local-check
-    answer of step 9, and the one class-level fix handed to the `deliver` skill (REAL goes back as a fix round and
-    follows `fix-bug-and-all-similar-cases`). Say what you did not check.
+9. Say whether the local check would have caught it, from these two reads (cheap, exact; do not answer from memory
+   and do not open the long files whole):
+   `sed -n 1,63p scripts/orchestrator/prepush.py` (the header lists the stages, which tests it selects, "DB tests are
+   CI's" and the "Known gaps" paragraph, e.g. the browser suite) and `python tools/ci_local.py --list` (the plan; it
+   mirrors the kit's `ci.yml` only, every other workflow in `.github/workflows` runs in CI alone). Also ask whether
+   the local Python has packages the job's install line lacks. If it would not have caught it, say why in a phrase,
+   name the missing check, and add a row to `docs/process/friction-log.md`; choosing the check is the owner's call.
+10. Say how the fix is checked locally before any further CI run, because each CI run costs hours: the narrowest
+    command that runs the changed test, plus every hit file of step 7. Logic tests:
+    `python -m pytest tests/<file>.py -k <name>`. A database test, one file only (the host serves production):
+    `python scripts/orchestrator/db_run.py . python -m pytest -c pytest-app.ini tests_app/<file>.py`. Browser spec:
+    the one spec on both projects. If a check cannot run here, say so; CI is then the first proof, not the second.
+11. Write the answer in the sequence the owner reads it (these headings, top to bottom):
+    ```
+    ## What failed      test ids, the runner's own count line, which results passed on retry
+    ## Table           | Group | Class | Evidence (line number, quoted line) | Next step |
+    ## Noise lines     placed lines that caused nothing (or "none")
+    ## Search          exact command, folders, hit files or "none found"
+    ## Re-run          yes or no, and why (step 8)
+    ## Local check     would it have caught it, why, the missing check (step 9)
+    ## Fix             one class-level change for the `deliver` skill; its local check (step 10)
+    ## Not checked
+    ```
+    The search comes before the fix because a fix proposed first covers one member and misses the rest. So the
+    table's "Next step" says "search the class" or "read the log", never "bring in the fix"; the fix appears only
+    under Fix, after the Search. REAL goes back to the builder as a fix round and follows
+    `fix-bug-and-all-similar-cases`.
 
 ## Never
 - Call a group INFRA without a log line that shows it, or blame a line you have not placed (step 5).
 - Count a retried-and-passed test as a failure of the run, or the reverse.
+- Put a fix in the table or before the Search, or a CI run as the first proof of a fix.
 - Report a CI result as fixed before a run on the new head is green.

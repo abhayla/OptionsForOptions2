@@ -161,6 +161,21 @@ def report(res):
     elif infra:
         print("verdict hint: tests failed AND infrastructure lines exist: read each infrastructure line in its step "
               "before blaming it; a line in a passed step, or after the summary, did not fail the tests")
+    skeleton(groups, infra, pw, last)
+
+
+def skeleton(groups, infra, pw, last):
+    """Print the answer table with one row per group; the class is left as ? for the reader to fill with one word."""
+    print("table skeleton (fill the class with one bare word, put every qualifier in the evidence cell):")
+    print("| Group | Class | Evidence (line, quote) | Next step |")
+    print("|---|---|---|---|")
+    for (name, err), (n, first, _step) in sorted(groups.items(), key=lambda kv: kv[1][1]):
+        st = status(name, pw) if pw else ""
+        print(f"| {name}, x{n} | ? | line {first}: {err}" + (f"; {st}" if st else "") + " | ? |")
+    if infra:
+        print("noise lines (not table rows; list them under their own heading with the verdict):")
+        for line, (_n, first, _step) in sorted(infra.items(), key=lambda kv: kv[1][1])[:10]:
+            print(f"  line {first}, {where(first, last)}: {line}")
 
 
 class SelfTestError(Exception):
