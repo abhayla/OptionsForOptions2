@@ -1,0 +1,629 @@
+﻿2026-11-28T14:31:05.1019324Z Current runner version: '2.338.2'
+2026-11-28T14:31:05.1044361Z ##[group]Runner Image Provisioner
+2026-11-28T14:31:05.1045107Z Hosted Compute Agent
+2026-11-28T14:31:05.1045571Z Version: 20261111.635
+2026-11-28T14:31:05.1046152Z Commit: b8a594ea514ff44cadb5342986c68b1eac6e22ed
+2026-11-28T14:31:05.1046778Z Build Date: 2026-11-11T01:49:01Z
+2026-11-28T14:31:05.1047375Z Worker ID: {f4c0fb12-19a6-4907-a408-12a73456eb33}
+2026-11-28T14:31:05.1048034Z Region: eastus2
+2026-11-28T14:31:05.1048463Z Cloud: Azure
+2026-11-28T14:31:05.1049126Z ##[endgroup]
+2026-11-28T14:31:05.1050506Z ##[group]Operating System
+2026-11-28T14:31:05.1051070Z Ubuntu
+2026-11-28T14:31:05.1051539Z 26.04.1
+2026-11-28T14:31:05.1051959Z LTS
+2026-11-28T14:31:05.1052419Z ##[endgroup]
+2026-11-28T14:31:05.1052926Z ##[group]Runner Image
+2026-11-28T14:31:05.1053437Z Image: ubuntu-26.04
+2026-11-28T14:31:05.1053933Z Version: 20261122.9.1
+2026-11-28T14:31:05.1054947Z Included Software: https://github.com/actions/runner-images/blob/ubuntu26/20261122.9/images/ubuntu/Ubuntu2604-Readme.md
+2026-11-28T14:31:05.1056183Z Image Release: https://github.com/actions/runner-images/releases/tag/ubuntu26%2F20261122.9
+2026-11-28T14:31:05.1056963Z ##[endgroup]
+2026-11-28T14:31:05.1057864Z ##[group]GITHUB_TOKEN Permissions
+2026-11-28T14:31:05.1059807Z Contents: read
+2026-11-28T14:31:05.1060308Z Metadata: read
+2026-11-28T14:31:05.1060765Z ##[endgroup]
+2026-11-28T14:31:05.1062504Z Secret source: Actions
+2026-11-28T14:31:05.1063273Z Cache mode: write
+2026-11-28T14:31:05.1064078Z Prepare workflow directory
+2026-11-28T14:31:05.1432459Z Prepare all required actions
+2026-11-28T14:31:05.1515023Z Getting action download info
+2026-11-28T14:31:05.2927589Z Download action repository 'actions/checkout@v4' (SHA:11d5960a326750d5838078e36cf38b85af677262)
+2026-11-28T14:31:05.3914000Z Download action repository 'actions/setup-python@v5' (SHA:a26af69be951a213d495a4c3e4e4022e16d87065)
+2026-11-28T14:31:05.5596142Z Complete job name: domain-tests
+2026-11-28T14:31:05.6285401Z ##[group]Run actions/checkout@v4
+2026-11-28T14:31:05.6286086Z with:
+2026-11-28T14:31:05.6286460Z   repository: abhayla/OptionsForOptions2
+2026-11-28T14:31:05.6290728Z   token: ***
+2026-11-28T14:31:05.6291099Z   ssh-strict: true
+2026-11-28T14:31:05.6291458Z   ssh-user: git
+2026-11-28T14:31:05.6291817Z   persist-credentials: true
+2026-11-28T14:31:05.6292224Z   clean: true
+2026-11-28T14:31:05.6292578Z   sparse-checkout-cone-mode: true
+2026-11-28T14:31:05.6292992Z   fetch-depth: 1
+2026-11-28T14:31:05.6293334Z   fetch-tags: false
+2026-11-28T14:31:05.6293690Z   show-progress: true
+2026-11-28T14:31:05.6294049Z   lfs: false
+2026-11-28T14:31:05.6294383Z   submodules: false
+2026-11-28T14:31:05.6294744Z   set-safe-directory: true
+2026-11-28T14:31:05.6295152Z   allow-unsafe-pr-checkout: false
+2026-11-28T14:31:05.6295849Z ##[endgroup]
+2026-11-28T14:31:05.8259299Z Syncing repository: abhayla/OptionsForOptions2
+2026-11-28T14:31:05.8260797Z ##[group]Getting Git version info
+2026-11-28T14:31:05.8261488Z Working directory is '/home/runner/work/OptionsForOptions2/OptionsForOptions2'
+2026-11-28T14:31:05.8262353Z [command]/usr/bin/git version
+2026-11-28T14:31:05.8292259Z git version 2.56.1
+2026-11-28T14:31:05.8310624Z ##[endgroup]
+2026-11-28T14:31:05.8323493Z Temporarily overriding HOME='/home/runner/work/_temp/ea0d8bd2-3911-402f-a8a5-79a7d0f78e7c' before making global git config changes
+2026-11-28T14:31:05.8325143Z Adding repository directory to the temporary git global config as a safe directory
+2026-11-28T14:31:05.8327570Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/OptionsForOptions2/OptionsForOptions2
+2026-11-28T14:31:05.8377916Z Deleting the contents of '/home/runner/work/OptionsForOptions2/OptionsForOptions2'
+2026-11-28T14:31:05.8380600Z ##[group]Initializing the repository
+2026-11-28T14:31:05.8384771Z [command]/usr/bin/git init /home/runner/work/OptionsForOptions2/OptionsForOptions2
+2026-11-28T14:31:05.8462560Z hint: Using 'master' as the name for the initial branch. This default branch name
+2026-11-28T14:31:05.8463956Z hint: will change to "main" in Git 3.0. To configure the initial branch name
+2026-11-28T14:31:05.8465132Z hint: to use in all of your new repositories, which will suppress this warning,
+2026-11-28T14:31:05.8466341Z hint: call:
+2026-11-28T14:31:05.8467042Z hint:
+2026-11-28T14:31:05.8467904Z hint: 	git config --global init.defaultBranch <name>
+2026-11-28T14:31:05.8469046Z hint:
+2026-11-28T14:31:05.8469911Z hint: Names commonly chosen instead of 'master' are 'main', 'trunk' and
+2026-11-28T14:31:05.8471323Z hint: 'development'. The just-created branch can be renamed via this command:
+2026-11-28T14:31:05.8472464Z hint:
+2026-11-28T14:31:05.8473138Z hint: 	git branch -m <name>
+2026-11-28T14:31:05.8473912Z hint:
+2026-11-28T14:31:05.8474866Z hint: Disable this message with "git config set advice.defaultBranchName false"
+2026-11-28T14:31:05.8476456Z Initialized empty Git repository in /home/runner/work/OptionsForOptions2/OptionsForOptions2/.git/
+2026-11-28T14:31:05.8480893Z [command]/usr/bin/git remote add origin https://github.com/abhayla/OptionsForOptions2
+2026-11-28T14:31:05.8524736Z ##[endgroup]
+2026-11-28T14:31:05.8525667Z ##[group]Disabling automatic garbage collection
+2026-11-28T14:31:05.8528566Z [command]/usr/bin/git config --local gc.auto 0
+2026-11-28T14:31:05.8559386Z ##[endgroup]
+2026-11-28T14:31:05.8560307Z ##[group]Setting up auth
+2026-11-28T14:31:05.8565557Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-11-28T14:31:05.8602027Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-11-28T14:31:05.8987691Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-11-28T14:31:05.9016295Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-11-28T14:31:05.9257960Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-11-28T14:31:05.9288972Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-11-28T14:31:05.9516769Z [command]/usr/bin/git config --local http.https://github.com/.extraheader AUTHORIZATION: basic ***
+2026-11-28T14:31:05.9551438Z ##[endgroup]
+2026-11-28T14:31:05.9552154Z ##[group]Fetching the repository
+2026-11-28T14:31:05.9558397Z [command]/usr/bin/git -c protocol.version=2 fetch --no-tags --prune --no-recurse-submodules --depth=1 origin +819c9fe6f1749c4ffef74962c2b227bd77c0ee64:refs/remotes/pull/881/merge
+2026-11-28T14:31:08.2303071Z From https://github.com/abhayla/OptionsForOptions2
+2026-11-28T14:31:08.2304874Z  * [new ref]         819c9fe6f1749c4ffef74962c2b227bd77c0ee64 -> pull/881/merge
+2026-11-28T14:31:08.2311285Z ##[endgroup]
+2026-11-28T14:31:08.2312787Z ##[group]Determining the checkout info
+2026-11-28T14:31:08.2314459Z ##[endgroup]
+2026-11-28T14:31:08.2315440Z [command]/usr/bin/git sparse-checkout disable
+2026-11-28T14:31:08.2363775Z [command]/usr/bin/git config --local --unset-all extensions.worktreeConfig
+2026-11-28T14:31:08.2397995Z ##[group]Checking out the ref
+2026-11-28T14:31:08.2399870Z [command]/usr/bin/git checkout --progress --force refs/remotes/pull/881/merge
+2026-11-28T14:31:08.6129141Z Note: switching to 'refs/remotes/pull/881/merge'.
+2026-11-28T14:31:08.6130288Z 
+2026-11-28T14:31:08.6130578Z You are in 'detached HEAD' state. You can look around, make experimental
+2026-11-28T14:31:08.6131235Z changes and commit them, and you can discard any commits you make in this
+2026-11-28T14:31:08.6131803Z state without impacting any branches by switching back to a branch.
+2026-11-28T14:31:08.6132067Z 
+2026-11-28T14:31:08.6132278Z If you want to create a new branch to retain commits you create, you may
+2026-11-28T14:31:08.6132788Z do so (now or later) by using -c with the switch command. Example:
+2026-11-28T14:31:08.6133275Z 
+2026-11-28T14:31:08.6133394Z   git switch -c <new-branch-name>
+2026-11-28T14:31:08.6133564Z 
+2026-11-28T14:31:08.6133679Z Or undo this operation with:
+2026-11-28T14:31:08.6133835Z 
+2026-11-28T14:31:08.6133928Z   git switch -
+2026-11-28T14:31:08.6134080Z 
+2026-11-28T14:31:08.6134301Z Turn off this advice by setting config variable advice.detachedHead to false
+2026-11-28T14:31:08.6134571Z 
+2026-11-28T14:31:08.6134870Z HEAD is now at 819c9fe Merge a1d70422599c0db530f98b66cec2c8b886da8c66 into d387d4cda73dc6c180b49ef946ff533c2d439e91
+2026-11-28T14:31:08.6146386Z ##[endgroup]
+2026-11-28T14:31:08.6187879Z [command]/usr/bin/git log -1 --format=%H
+2026-11-28T14:31:08.6210415Z 819c9fe6f1749c4ffef74962c2b227bd77c0ee64
+2026-11-28T14:31:08.6448308Z ##[group]Run actions/setup-python@v5
+2026-11-28T14:31:08.6448595Z with:
+2026-11-28T14:31:08.6449036Z   python-version: 3.12
+2026-11-28T14:31:08.6449251Z   check-latest: false
+2026-11-28T14:31:08.6451393Z   token: ***
+2026-11-28T14:31:08.6451603Z   update-environment: true
+2026-11-28T14:31:08.6451856Z   allow-prereleases: false
+2026-11-28T14:31:08.6452100Z   freethreaded: false
+2026-11-28T14:31:08.6452316Z ##[endgroup]
+2026-11-28T14:31:08.7610499Z ##[group]Installed versions
+2026-11-28T14:31:08.7700555Z (node:2185) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+2026-11-28T14:31:08.7701549Z (Use `node --trace-deprecation ...` to show where the warning was created)
+2026-11-28T14:31:08.7702111Z Successfully set up CPython (3.12.16)
+2026-11-28T14:31:08.7702789Z ##[endgroup]
+2026-11-28T14:31:08.7830797Z ##[group]Run pip install pyyaml jsonschema pytest mypy
+2026-11-28T14:31:08.7831274Z [36;1mpip install pyyaml jsonschema pytest mypy[0m
+2026-11-28T14:31:08.7875640Z shell: /usr/bin/bash -e {0}
+2026-11-28T14:31:08.7875909Z env:
+2026-11-28T14:31:08.7876171Z   pythonLocation: /opt/hostedtoolcache/Python/3.12.16/x64
+2026-11-28T14:31:08.7876570Z   PKG_CONFIG_PATH: /opt/hostedtoolcache/Python/3.12.16/x64/lib/pkgconfig
+2026-11-28T14:31:08.7876972Z   Python_ROOT_DIR: /opt/hostedtoolcache/Python/3.12.16/x64
+2026-11-28T14:31:08.7877302Z   Python2_ROOT_DIR: /opt/hostedtoolcache/Python/3.12.16/x64
+2026-11-28T14:31:08.7877639Z   Python3_ROOT_DIR: /opt/hostedtoolcache/Python/3.12.16/x64
+2026-11-28T14:31:08.7877972Z   LD_LIBRARY_PATH: /opt/hostedtoolcache/Python/3.12.16/x64/lib
+2026-11-28T14:31:08.7878258Z ##[endgroup]
+2026-11-28T14:31:09.5922467Z Collecting pyyaml
+2026-11-28T14:31:09.6378184Z   Downloading pyyaml-6.0.4-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl.metadata (2.3 kB)
+2026-11-28T14:31:09.6718932Z Collecting jsonschema
+2026-11-28T14:31:09.6796768Z   Downloading jsonschema-4.26.0-py3-none-any.whl.metadata (7.6 kB)
+2026-11-28T14:31:09.7090860Z Collecting pytest
+2026-11-28T14:31:09.7161360Z   Downloading pytest-9.2.0-py3-none-any.whl.metadata (7.9 kB)
+2026-11-28T14:31:09.8143420Z Collecting mypy
+2026-11-28T14:31:09.8214003Z   Downloading mypy-2.4.1-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl.metadata (2.4 kB)
+2026-11-28T14:31:09.9632943Z Collecting attrs>=22.2.0 (from jsonschema)
+2026-11-28T14:31:09.9698409Z   Downloading attrs-26.1.0-py3-none-any.whl.metadata (8.8 kB)
+2026-11-28T14:31:09.9841549Z Collecting jsonschema-specifications>=2023.03.6 (from jsonschema)
+2026-11-28T14:31:09.9908431Z   Downloading jsonschema_specifications-2025.9.1-py3-none-any.whl.metadata (2.9 kB)
+2026-11-28T14:31:10.0125637Z Collecting referencing>=0.28.4 (from jsonschema)
+2026-11-28T14:31:10.0195764Z   Downloading referencing-0.37.0-py3-none-any.whl.metadata (2.8 kB)
+2026-11-28T14:31:10.2043872Z Collecting rpds-py>=0.25.0 (from jsonschema)
+2026-11-28T14:31:10.2113946Z   Downloading rpds_py-2026.9.1-cp312-cp312-manylinux_2_17_x86_64.manylinux2014_x86_64.whl.metadata (4.1 kB)
+2026-11-28T14:31:10.2252903Z Collecting iniconfig>=2 (from pytest)
+2026-11-28T14:31:10.2320970Z   Downloading iniconfig-2.3.1-py3-none-any.whl.metadata (2.8 kB)
+2026-11-28T14:31:10.2470002Z Collecting packaging>=24 (from pytest)
+2026-11-28T14:31:10.2534885Z   Downloading packaging-26.4-py3-none-any.whl.metadata (3.5 kB)
+2026-11-28T14:31:10.2670019Z Collecting pluggy<2,>=1.6 (from pytest)
+2026-11-28T14:31:10.2741033Z   Downloading pluggy-1.7.0-py3-none-any.whl.metadata (5.0 kB)
+2026-11-28T14:31:10.2906762Z Collecting pygments>=2.15 (from pytest)
+2026-11-28T14:31:10.2973452Z   Downloading pygments-2.21.0-py3-none-any.whl.metadata (2.5 kB)
+2026-11-28T14:31:10.3296320Z Collecting typing_extensions>=4.6.0 (from mypy)
+2026-11-28T14:31:10.3365589Z   Downloading typing_extensions-4.16.0-py3-none-any.whl.metadata (3.3 kB)
+2026-11-28T14:31:10.3487068Z Collecting mypy_extensions>=1.0.0 (from mypy)
+2026-11-28T14:31:10.3554891Z   Downloading mypy_extensions-1.2.0-py3-none-any.whl.metadata (1.1 kB)
+2026-11-28T14:31:10.3692177Z Collecting pathspec>=1.0.0 (from mypy)
+2026-11-28T14:31:10.3757987Z   Downloading pathspec-1.1.1-py3-none-any.whl.metadata (14 kB)
+2026-11-28T14:31:10.4745764Z Collecting librt>=0.16.0 (from mypy)
+2026-11-28T14:31:10.4816270Z   Downloading librt-0.17.0-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl.metadata (1.3 kB)
+2026-11-28T14:31:10.5376329Z Collecting ast-serialize<1.0.0,>=0.12.1 (from mypy)
+2026-11-28T14:31:10.5446941Z   Downloading ast_serialize-0.13.1-cp39-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl.metadata (1.4 kB)
+2026-11-28T14:31:10.5599634Z Downloading pyyaml-6.0.4-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl (849 kB)
+2026-11-28T14:31:10.5879773Z    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 849.2/849.2 kB 41.3 MB/s  0:00:00
+2026-11-28T14:31:10.5950827Z Downloading jsonschema-4.26.0-py3-none-any.whl (90 kB)
+2026-11-28T14:31:10.6036710Z Downloading pytest-9.2.0-py3-none-any.whl (411 kB)
+2026-11-28T14:31:10.6131812Z Downloading pluggy-1.7.0-py3-none-any.whl (27 kB)
+2026-11-28T14:31:10.6214915Z Downloading mypy-2.4.1-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl (15.6 MB)
+2026-11-28T14:31:10.7608994Z    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 15.6/15.6 MB 111.5 MB/s  0:00:00
+2026-11-28T14:31:10.7686198Z Downloading ast_serialize-0.13.1-cp39-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl (1.3 MB)
+2026-11-28T14:31:10.7817044Z    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 1.3/1.3 MB 93.5 MB/s  0:00:00
+2026-11-28T14:31:10.7883106Z Downloading attrs-26.1.0-py3-none-any.whl (67 kB)
+2026-11-28T14:31:10.7967851Z Downloading iniconfig-2.3.1-py3-none-any.whl (7.6 kB)
+2026-11-28T14:31:10.8048407Z Downloading jsonschema_specifications-2025.9.1-py3-none-any.whl (18 kB)
+2026-11-28T14:31:10.8129521Z Downloading librt-0.17.0-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl (623 kB)
+2026-11-28T14:31:10.8175440Z    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 623.6/623.6 kB 129.1 MB/s  0:00:00
+2026-11-28T14:31:10.8248936Z Downloading mypy_extensions-1.2.0-py3-none-any.whl (5.1 kB)
+2026-11-28T14:31:10.8330723Z Downloading packaging-26.4-py3-none-any.whl (140 kB)
+2026-11-28T14:31:10.8423112Z Downloading pathspec-1.1.1-py3-none-any.whl (57 kB)
+2026-11-28T14:31:10.8504710Z Downloading pygments-2.21.0-py3-none-any.whl (1.3 MB)
+2026-11-28T14:31:10.8616490Z    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 1.3/1.3 MB 105.7 MB/s  0:00:00
+2026-11-28T14:31:10.8684165Z Downloading referencing-0.37.0-py3-none-any.whl (26 kB)
+2026-11-28T14:31:10.8766414Z Downloading rpds_py-2026.9.1-cp312-cp312-manylinux_2_17_x86_64.manylinux2014_x86_64.whl (371 kB)
+2026-11-28T14:31:10.8875100Z Downloading typing_extensions-4.16.0-py3-none-any.whl (45 kB)
+2026-11-28T14:31:10.9895084Z Installing collected packages: typing_extensions, rpds-py, pyyaml, pygments, pluggy, pathspec, packaging, mypy_extensions, iniconfig, attrs, ast-serialize, referencing, pytest, librt, mypy, jsonschema-specifications, jsonschema
+2026-11-28T14:31:13.4043293Z 
+2026-11-28T14:31:13.4059478Z Successfully installed ast-serialize-0.13.1 attrs-26.1.0 iniconfig-2.3.1 jsonschema-4.26.0 jsonschema-specifications-2025.9.1 librt-0.17.0 mypy-2.4.1 mypy_extensions-1.2.0 packaging-26.4 pathspec-1.1.1 pluggy-1.7.0 pygments-2.21.0 pytest-9.2.0 pyyaml-6.0.4 referencing-0.37.0 rpds-py-2026.9.1 typing_extensions-4.16.0
+2026-11-28T14:31:13.4721196Z ##[group]Run python -m pytest -q -p no:cacheprovider
+2026-11-28T14:31:13.4721577Z [36;1mpython -m pytest -q -p no:cacheprovider[0m
+2026-11-28T14:31:13.4752809Z shell: /usr/bin/bash -e {0}
+2026-11-28T14:31:13.4753014Z env:
+2026-11-28T14:31:13.4753231Z   pythonLocation: /opt/hostedtoolcache/Python/3.12.16/x64
+2026-11-28T14:31:13.4753567Z   PKG_CONFIG_PATH: /opt/hostedtoolcache/Python/3.12.16/x64/lib/pkgconfig
+2026-11-28T14:31:13.4753894Z   Python_ROOT_DIR: /opt/hostedtoolcache/Python/3.12.16/x64
+2026-11-28T14:31:13.4754198Z   Python2_ROOT_DIR: /opt/hostedtoolcache/Python/3.12.16/x64
+2026-11-28T14:31:13.4754490Z   Python3_ROOT_DIR: /opt/hostedtoolcache/Python/3.12.16/x64
+2026-11-28T14:31:13.4754780Z   LD_LIBRARY_PATH: /opt/hostedtoolcache/Python/3.12.16/x64/lib
+2026-11-28T14:31:13.4755040Z ##[endgroup]
+2026-11-28T14:31:26.3776376Z ........................................................................ [  0%]
+2026-11-28T14:31:26.4204112Z ........................................................................ [  1%]
+2026-11-28T14:31:39.9537711Z ........................................................................ [  2%]
+2026-11-28T14:31:40.8214930Z ........................................................................ [  2%]
+2026-11-28T14:31:41.9267601Z ........................................................................ [  3%]
+2026-11-28T14:31:42.1009467Z ........................................................................ [  4%]
+2026-11-28T14:31:42.2433565Z ........................................................................ [  4%]
+2026-11-28T14:31:42.4806711Z ........................................................................ [  5%]
+2026-11-28T14:31:43.8432423Z ........................................................................ [  6%]
+2026-11-28T14:31:44.0201846Z ........................................................................ [  6%]
+2026-11-28T14:31:44.1854075Z ........................................................................ [  7%]
+2026-11-28T14:31:46.2039955Z ........................................................................ [  8%]
+2026-11-28T14:31:46.4355073Z ........................................................................ [  8%]
+2026-11-28T14:31:46.5401592Z ........................................................................ [  9%]
+2026-11-28T14:31:46.8792879Z ........................................................................ [ 10%]
+2026-11-28T14:31:47.2082611Z ........................................................................ [ 10%]
+2026-11-28T14:31:47.9855332Z ........................................................................ [ 11%]
+2026-11-28T14:31:48.1179752Z ........................................................................ [ 12%]
+2026-11-28T14:31:48.1673305Z ........................................................................ [ 12%]
+2026-11-28T14:31:48.2322177Z ........................................................................ [ 13%]
+2026-11-28T14:31:48.2685410Z ........................................................................ [ 14%]
+2026-11-28T14:31:48.3673058Z ........................................................................ [ 14%]
+2026-11-28T14:31:48.6069823Z ........................................................................ [ 15%]
+2026-11-28T14:31:48.6403418Z ........................................................................ [ 16%]
+2026-11-28T14:31:48.6784279Z ........................................................................ [ 16%]
+2026-11-28T14:31:48.7507708Z ........................................................................ [ 17%]
+2026-11-28T14:31:49.3673104Z ........................................................................ [ 18%]
+2026-11-28T14:31:49.4215780Z ........................................................................ [ 18%]
+2026-11-28T14:32:20.7074290Z ........................................................................ [ 19%]
+2026-11-28T14:32:21.1777465Z ........................................................................ [ 20%]
+2026-11-28T14:32:21.7990169Z ........................................................................ [ 20%]
+2026-11-28T14:32:22.4585192Z ........................................................................ [ 21%]
+2026-11-28T14:32:23.4898490Z ........................................................................ [ 22%]
+2026-11-28T14:32:24.3384214Z ........................................................................ [ 22%]
+2026-11-28T14:32:25.2625940Z ........................................................................ [ 23%]
+2026-11-28T14:32:25.8308530Z ........................................................................ [ 24%]
+2026-11-28T14:32:30.3393697Z ........................................................................ [ 24%]
+2026-11-28T14:32:30.3733099Z ........................................................................ [ 25%]
+2026-11-28T14:32:30.4912744Z ........................................................................ [ 26%]
+2026-11-28T14:32:30.6564707Z ........................................................................ [ 26%]
+2026-11-28T14:32:30.7153603Z ........................................................................ [ 27%]
+2026-11-28T14:32:30.8013997Z ........................................................................ [ 28%]
+2026-11-28T14:32:33.0868589Z ........................................................................ [ 28%]
+2026-11-28T14:32:33.1199143Z ........................................................................ [ 29%]
+2026-11-28T14:32:33.1749042Z ........................................................................ [ 30%]
+2026-11-28T14:32:33.3359306Z ........................................................................ [ 30%]
+2026-11-28T14:32:33.3675783Z ........................................................................ [ 31%]
+2026-11-28T14:32:34.3974072Z .
+2026-11-28T14:32:34.3974457Z user-facing text producers outside the catalogue: 161
+2026-11-28T14:32:34.3974897Z   audit/catalogue.py:57 <module>: 'strategy changes'
+2026-11-28T14:32:34.3975265Z   audit/catalogue.py:58 <module>: 'version creation'
+2026-11-28T14:32:34.3975635Z   audit/catalogue.py:59 <module>: 'rule evaluation'
+2026-11-28T14:32:34.3976016Z   audit/catalogue.py:60 <module>: 'trigger values'
+2026-11-28T14:32:34.3976385Z   audit/catalogue.py:61 <module>: 'user approvals'
+2026-11-28T14:32:34.3976776Z   audit/catalogue.py:62 <module>: 'order preparation'
+2026-11-28T14:32:34.3977195Z   audit/catalogue.py:63 <module>: 'order submission'
+2026-11-28T14:32:34.3977549Z   audit/catalogue.py:64 <module>: 'broker responses'
+2026-11-28T14:32:34.3977938Z   audit/catalogue.py:67 <module>: 'external broker changes'
+2026-11-28T14:32:34.3978353Z   audit/catalogue.py:68 <module>: 'entitlement changes'
+2026-11-28T14:32:34.3978975Z   audit/catalogue.py:69 <module>: 'admin changes'
+2026-11-28T14:32:34.3979346Z   audit/catalogue.py:70 <module>: 'security events'
+2026-11-28T14:32:34.3979751Z   audit/catalogue.py:71 <module>: 'platform account created'
+2026-11-28T14:32:34.3980188Z   audit/catalogue.py:72 <module>: 'google identity added'
+2026-11-28T14:32:34.3980582Z   audit/catalogue.py:73 <module>: 'google identity changed'
+2026-11-28T14:32:34.3980954Z   audit/catalogue.py:74 <module>: 'mobile verified'
+2026-11-28T14:32:34.3981380Z   audit/catalogue.py:75 <module>: 'zerodha client id associated'
+2026-11-28T14:32:34.3981866Z   audit/catalogue.py:76 <module>: 'zerodha session authenticated'
+2026-11-28T14:32:34.3982641Z   audit/catalogue.py:77 <module>: 'zerodha session expired'
+2026-11-28T14:32:34.3983071Z   audit/catalogue.py:78 <module>: 'trial started'
+2026-11-28T14:32:34.3983443Z   audit/catalogue.py:79 <module>: 'trial expired'
+2026-11-28T14:32:34.3983840Z   audit/catalogue.py:80 <module>: 'direct-customer eligibility granted'
+2026-11-28T14:32:34.3984232Z   audit/catalogue.py:81 <module>: 'direct-customer eligibility revoked'
+2026-11-28T14:32:34.3984795Z   audit/catalogue.py:82 <module>: 'referral reward granted'
+2026-11-28T14:32:34.3985233Z   audit/catalogue.py:83 <module>: 'subscription started'
+2026-11-28T14:32:34.3985516Z   audit/catalogue.py:84 <module>: 'subscription expired'
+2026-11-28T14:32:34.3985769Z   audit/catalogue.py:85 <module>: 'email changed'
+2026-11-28T14:32:34.3986063Z   audit/catalogue.py:86 <module>: 'zerodha association transferred'
+2026-11-28T14:32:34.3986387Z   audit/catalogue.py:87 <module>: 'transfer sent to admin review'
+2026-11-28T14:32:34.3986673Z   audit/catalogue.py:88 <module>: 'account deleted'
+2026-11-28T14:32:34.3986992Z   audit/catalogue.py:89 <module>: 'anti-abuse restriction triggered'
+2026-11-28T14:32:34.3987327Z   engine/display.py:191 describe_estimate: '%Y-%m-%d %H:%M %Z'
+2026-11-28T14:32:34.3987613Z   engine/inputs.py:77 __post_init__: 'spot level'
+2026-11-28T14:32:34.3987885Z   engine/interfaces.py:25 __post_init__: 'margin total'
+2026-11-28T14:32:34.3988169Z   engine/interfaces.py:43 __post_init__: 'charge {slot}'
+2026-11-28T14:32:34.3988428Z   engine/model.py:164 expiry_model: 'spot level'
+2026-11-28T14:32:34.3988929Z   engine/model.py:164 expiry_model: 'spot time'
+2026-11-28T14:32:34.3989188Z   engine/model.py:165 expiry_model: 'spot health'
+2026-11-28T14:32:34.3989444Z   engine/model.py:187 model_inputs: 'valuation time'
+2026-11-28T14:32:34.3989693Z   engine/model.py:188 model_inputs: 'days in year'
+2026-11-28T14:32:34.3989939Z   errors/classes.py:21 <module>: 'user input'
+2026-11-28T14:32:34.3990189Z   errors/classes.py:22 <module>: 'strategy validation'
+2026-11-28T14:32:34.3990449Z   errors/classes.py:23 <module>: 'market data'
+2026-11-28T14:32:34.3990709Z   errors/classes.py:24 <module>: 'broker authentication'
+2026-11-28T14:32:34.3990979Z   errors/classes.py:25 <module>: 'broker eligibility'
+2026-11-28T14:32:34.3991231Z   errors/classes.py:27 <module>: 'order rejection'
+2026-11-28T14:32:34.3991488Z   errors/classes.py:28 <module>: 'partial execution'
+2026-11-28T14:32:34.3991769Z   errors/classes.py:29 <module>: 'reconciliation mismatch'
+2026-11-28T14:32:34.3992034Z   errors/classes.py:32 <module>: 'internal system'
+2026-11-28T14:32:34.3992330Z   execution/partial.py:357 assess: 'position contract and product'
+2026-11-28T14:32:34.3992635Z   execution/partial.py:358 assess: 'broker order id'
+2026-11-28T14:32:34.3992929Z   execution/partial.py:391 assess: 'no reason given by the broker'
+2026-11-28T14:32:34.3993260Z   execution/partial.py:968 submit_confirmed: 'outcome unknown: {slot}'
+2026-11-28T14:32:34.3993679Z   execution/partial.py:973 submit_confirmed: 'order {slot} accepted with unusable broker id: {slot}'
+2026-11-28T14:32:34.3994095Z   execution/safety.py:142 __post_init__: 'flag message of {slot}'
+2026-11-28T14:32:34.3994427Z   execution/sequence.py:327 _lot_sizes: 'catalogue lot size of {slot}'
+2026-11-28T14:32:34.3994759Z   execution/sequence.py:347 _quantities: 'units to order of {slot}'
+2026-11-28T14:32:34.3995093Z   execution/sequence.py:356 slice_quantity: 'freeze quantity of {slot}'
+2026-11-28T14:32:34.3995575Z   execution/sequence.py:414 <module>: 'protective legs before the sold legs that depend on them (ADR-017 Q26)'
+2026-11-28T14:32:34.3996131Z   execution/sequence.py:439 sequence_plan: 'the spec defines no protection OF a futures leg (ADR-017 Q26: futures '
+2026-11-28T14:32:34.3996543Z   marketdata/forward.py:46 <module>: 'spot fallback'
+2026-11-28T14:32:34.3996945Z   marketdata/health.py:88 evaluate_health: 'timestamp is {slot} ahead of now, beyond the {slot} clock-skew toleran'
+2026-11-28T14:32:34.3997406Z   marketdata/quote.py:150 __post_init__: 'crossed_quote: bid {slot} > ask {slot}'
+2026-11-28T14:32:34.3997821Z   marketdata/quote.py:152 __post_init__: 'no_price_data: ltp, bid and ask are all missing'
+2026-11-28T14:32:34.3998330Z   marketdata/quote.py:162 __post_init__: 'oi_change {slot} exceeds the absurd-size guard'
+2026-11-28T14:32:34.3998788Z   orders/model.py:54 <module>: 'Partially Executed'
+2026-11-28T14:32:34.3999050Z   range/pick_lists.py:212 <module>: 'user input'
+2026-11-28T14:32:34.3999433Z   range/pick_lists.py:215 __post_init__: 'user input'
+2026-11-28T14:32:34.3999838Z   reconciliation/compare.py:66 <module>: 'missing platform position'
+2026-11-28T14:32:34.4000189Z   reconciliation/compare.py:67 <module>: 'unexpected broker position'
+2026-11-28T14:32:34.4000516Z   reconciliation/compare.py:68 <module>: 'quantity mismatch'
+2026-11-28T14:32:34.4000818Z   reconciliation/compare.py:69 <module>: 'strike mismatch'
+2026-11-28T14:32:34.4001111Z   reconciliation/compare.py:70 <module>: 'side mismatch'
+2026-11-28T14:32:34.4001395Z   reconciliation/compare.py:71 <module>: 'expiry mismatch'
+2026-11-28T14:32:34.4001712Z   reconciliation/compare.py:72 <module>: 'external broker modification'
+2026-11-28T14:32:34.4002064Z   reconciliation/compare.py:73 <module>: 'partially executed strategy'
+2026-11-28T14:32:34.4002406Z   reconciliation/compare.py:74 <module>: 'standalone position changed'
+2026-11-28T14:32:34.4002744Z   reconciliation/compare.py:134 _check_contract_pairs: '{slot} units'
+2026-11-28T14:32:34.4003094Z   reconciliation/compare.py:150 _check_breakdown: '{slot} units'
+2026-11-28T14:32:34.4003413Z   reconciliation/compare.py:183 __post_init__: 'mismatch at'
+2026-11-28T14:32:34.4003732Z   reconciliation/compare.py:184 __post_init__: 'mismatch broker_state'
+2026-11-28T14:32:34.4004089Z   reconciliation/compare.py:185 __post_init__: 'mismatch platform_state'
+2026-11-28T14:32:34.4004434Z   reconciliation/compare.py:186 __post_init__: 'mismatch difference'
+2026-11-28T14:32:34.4004788Z   reconciliation/compare.py:187 __post_init__: 'mismatch platform_breakdown'
+2026-11-28T14:32:34.4005124Z   reconciliation/compare.py:212 describe: '{slot} {slot}'
+2026-11-28T14:32:34.4005406Z   reconciliation/compare.py:213 describe: '{slot}: {slot}'
+2026-11-28T14:32:34.4005682Z   reconciliation/compare.py:230 __post_init__: 'report at'
+2026-11-28T14:32:34.4005976Z   reconciliation/compare.py:231 __post_init__: 'report broker'
+2026-11-28T14:32:34.4006273Z   reconciliation/compare.py:300 require_id: 'strategy id'
+2026-11-28T14:32:34.4006578Z   reconciliation/compare.py:413 compare: 'broker net positions'
+2026-11-28T14:32:34.4006904Z   reconciliation/compare.py:414 compare: 'standalone quantities'
+2026-11-28T14:32:34.4007213Z   reconciliation/compare.py:415 compare: 'external changes'
+2026-11-28T14:32:34.4007561Z   reconciliation/compare.py:677 unexplained_changes: 'previous broker positions'
+2026-11-28T14:32:34.4007957Z   reconciliation/compare.py:678 unexplained_changes: 'current broker positions'
+2026-11-28T14:32:34.4008326Z   reconciliation/compare.py:679 unexplained_changes: 'platform fills'
+2026-11-28T14:32:34.4008789Z   reconciliation/resolution.py:41 <module>: 'adopt actual broker position'
+2026-11-28T14:32:34.4009194Z   reconciliation/resolution.py:42 <module>: 'close/reconcile through a prepared order'
+2026-11-28T14:32:34.4009593Z   reconciliation/resolution.py:43 <module>: 'mark as requiring attention'
+2026-11-28T14:32:34.4009954Z   reconciliation/resolution.py:44 <module>: 'review and modify strategy'
+2026-11-28T14:32:34.4010319Z   reconciliation/resolution.py:45 <module>: 'broker flat: strategy exited'
+2026-11-28T14:32:34.4010678Z   reconciliation/resolution.py:51 <module>: 'back to the active version'
+2026-11-28T14:32:34.4011052Z   reconciliation/resolution.py:52 <module>: 'close every position of this strategy'
+2026-11-28T14:32:34.4011405Z   reconciliation/resolution.py:146 record_report: 'run id'
+2026-11-28T14:32:34.4011699Z   reconciliation/triggers.py:43 <module>: 'after execution'
+2026-11-28T14:32:34.4011982Z   reconciliation/triggers.py:44 <module>: 'after reconnect'
+2026-11-28T14:32:34.4012261Z   reconciliation/triggers.py:45 <module>: 'app start'
+2026-11-28T14:32:34.4012530Z   reconciliation/triggers.py:46 <module>: 'app resume'
+2026-11-28T14:32:34.4012836Z   reconciliation/triggers.py:47 <module>: 'periodic, active strategies'
+2026-11-28T14:32:34.4013186Z   reconciliation/triggers.py:48 <module>: 'broker position event'
+2026-11-28T14:32:34.4013634Z   reconciliation/triggers.py:49 <module>: 'order event'
+2026-11-28T14:32:34.4013965Z   reconciliation/triggers.py:53 <module>: 'every non-exited strategy of the account'
+2026-11-28T14:32:34.4014433Z   rules/defaults.py:61 resolve_adjustment_rules: 'global default {slot}'
+2026-11-28T14:32:34.4014773Z   rules/defaults.py:66 resolve_adjustment_rules: 'override {slot}'
+2026-11-28T14:32:34.4015096Z   rules/defaults.py:76 resolve_adjustment_rules: 'override {slot}'
+2026-11-28T14:32:34.4015397Z   scenario/levels.py:211 build_level_set: 'current level'
+2026-11-28T14:32:34.4015697Z   strategy/builder_history.py:132 __init__: 'Untitled strategy'
+2026-11-28T14:32:34.4015983Z   strategy/guard.py:138 compare_risk: 'max profit'
+2026-11-28T14:32:34.4016235Z   strategy/guard.py:139 compare_risk: 'max loss'
+2026-11-28T14:32:34.4016483Z   strategy/guard.py:141 compare_risk: 'net premium'
+2026-11-28T14:32:34.4016735Z   strategy/live_state.py:68 _pairs: '{slot} {slot}'
+2026-11-28T14:32:34.4016993Z   strategy/loader.py:117 check_wording: '{slot} {slot}'
+2026-11-28T14:32:34.4017288Z   strategy/loader.py:126 check_wording: 'template {slot} {slot}'
+2026-11-28T14:32:34.4017604Z   strategy/loader.py:191 load_templates: 'at {slot}: {slot}'
+2026-11-28T14:32:34.4017884Z   strategy/matching.py:23 <module>: 'Custom Strategy'
+2026-11-28T14:32:34.4018193Z   strategy/matching.py:105 _fit: "strikes do not fit the template's shape"
+2026-11-28T14:32:34.4018574Z   strategy/matching.py:110 _fit: 'quantity ratio between legs differs from the template'
+2026-11-28T14:32:34.4019081Z   strategy/model.py:95 violation: 'param {slot} must be an int, got {slot}'
+2026-11-28T14:32:34.4019481Z   strategy/model.py:97 violation: 'param {slot}={slot} outside its bounds [{slot}, {slot}]'
+2026-11-28T14:32:34.4019868Z   strategy/model.py:99 violation: 'param {slot}={slot} must be positive'
+2026-11-28T14:32:34.4020230Z   strategy/model.py:277 violations: 'params must be exactly {slot}, got {slot}'
+2026-11-28T14:32:34.4020621Z   strategy/model.py:289 violations: 'equal constraint {slot}={slot} vs {slot}={slot}'
+2026-11-28T14:32:34.4021045Z   strategy/model.py:292 violations: 'sign constraint: leg {slot} offset {slot} is not {slot}'
+2026-11-28T14:32:34.4021484Z   strategy/model.py:295 violations: 'order constraint: leg {slot} must sit below leg {slot}'
+2026-11-28T14:32:34.4021836Z   strategy/versions.py:186 __post_init__: 'result time'
+2026-11-28T14:32:34.4022121Z   strategy/versions.py:187 __post_init__: 'result reference'
+2026-11-28T14:32:34.4022408Z   strategy/versions.py:249 check_contract: 'contract strike'
+2026-11-28T14:32:34.4022709Z   strategy/versions.py:439 restore: 'restored entry {slot}'
+2026-11-28T14:32:34.4023027Z   strategy/versions.py:443 propose_execution: 'propose an execution'
+2026-11-28T14:32:34.4023370Z   strategy/versions.py:449 propose_execution: 'execution requested'
+2026-11-28T14:32:34.4023681Z   strategy/versions.py:471 apply_result: 'apply a result'
+2026-11-28T14:32:34.4023975Z   strategy/versions.py:537 reconcile: 'manual reconciliation'
+2026-11-28T14:32:34.4024350Z   strategy/versions.py:537 reconcile: 'adopted broker position'
+2026-11-28T14:32:34.4024797Z   strategy/versions.py:663 check_observation: 'record a broker position'
+2026-11-28T14:32:34.4025148Z   strategy/versions.py:666 check_observation: 'observation reference'
+2026-11-28T14:32:34.4025452Z   timeline/catalogue.py:40 <module>: 'rule triggered'
+2026-11-28T14:32:34.4025729Z   timeline/catalogue.py:41 <module>: 'adjustment proposed'
+2026-11-28T14:32:34.4026013Z   timeline/catalogue.py:42 <module>: 'order prepared'
+2026-11-28T14:32:34.4026281Z   timeline/catalogue.py:45 <module>: 'partial execution'
+2026-11-28T14:32:34.4026575Z   timeline/catalogue.py:47 <module>: 'reconciliation required'
+2026-11-28T14:32:34.4026882Z   timeline/catalogue.py:48 <module>: 'external broker change'
+2026-11-28T14:32:34.4027178Z   timeline/catalogue.py:49 <module>: 'user acknowledgement'
+2026-11-28T14:32:34.4027456Z   timeline/catalogue.py:72 <module>: 'alert generated'
+2026-11-28T14:32:34.4027712Z   timeline/catalogue.py:73 <module>: 'order prepared'
+2026-11-28T14:32:34.4028115Z   timeline/catalogue.py:74 <module>: 'confirmation required'
+2026-11-28T14:32:34.4028516Z   timeline/catalogue.py:76 <module>: 'what the broker reported'
+2026-11-28T14:32:34.4029039Z   timeline/catalogue.py:77 <module>: 'whether reconciliation succeeded'
+2026-11-28T14:32:34.4029394Z   timeline/records.py:89 from_evaluation: 'rule text (Rule.description)'
+2026-11-28T14:32:34.4029732Z   timeline/records.py:90 from_evaluation: 'evaluation timestamp'
+2026-11-28T14:32:34.4030042Z   timeline/records.py:91 from_evaluation: 'market-data source'
+2026-11-28T14:32:34.4030335Z   timeline/records.py:181 __post_init__: 'follow-up time'
+2026-11-28T14:32:34.4030610Z   timeline/records.py:186 __post_init__: 'broker report'
+2026-11-28T14:32:37.6479030Z ....................................................................... [ 32%]
+2026-11-28T14:32:37.9346745Z ........................................................................ [ 32%]
+2026-11-28T14:32:42.0108152Z ........................................................................ [ 33%]
+2026-11-28T14:32:42.0479513Z ........................................................................ [ 34%]
+2026-11-28T14:32:42.7671354Z ........................................................................ [ 34%]
+2026-11-28T14:32:45.5306528Z ........................................................................ [ 35%]
+2026-11-28T14:32:48.5718922Z ........................................................................ [ 36%]
+2026-11-28T14:32:49.7649855Z ........................................................................ [ 36%]
+2026-11-28T14:32:50.2604521Z ........................................................................ [ 37%]
+2026-11-28T14:32:50.3090698Z ........................................................................ [ 38%]
+2026-11-28T14:32:51.2422095Z ........................................................................ [ 38%]
+2026-11-28T14:32:52.5544271Z ........................................................................ [ 39%]
+2026-11-28T14:32:56.2544559Z ........................................................................ [ 40%]
+2026-11-28T14:32:59.0163045Z ........................................................................ [ 40%]
+2026-11-28T14:33:09.0925478Z ........................................................................ [ 41%]
+2026-11-28T14:33:16.9716285Z ........................................................................ [ 42%]
+2026-11-28T14:33:17.0044344Z ........................................................................ [ 42%]
+2026-11-28T14:33:17.1732463Z ........................................................................ [ 43%]
+2026-11-28T14:33:17.2061970Z ........................................................................ [ 44%]
+2026-11-28T14:33:17.2378146Z ........................................................................ [ 44%]
+2026-11-28T14:33:17.6410864Z ........................................................................ [ 45%]
+2026-11-28T14:33:20.8630322Z ........................................................................ [ 46%]
+2026-11-28T14:33:22.1906698Z ........................................................................ [ 46%]
+2026-11-28T14:33:22.7789410Z ........ssss............................................................ [ 47%]
+2026-11-28T14:33:25.2860204Z ........................................................................ [ 48%]
+2026-11-28T14:33:27.5313057Z ........................................................................ [ 48%]
+2026-11-28T14:33:29.7392372Z ........................................................................ [ 49%]
+2026-11-28T14:33:42.1839439Z ........................................................................ [ 50%]
+2026-11-28T14:33:44.3678575Z ........................................................................ [ 50%]
+2026-11-28T14:33:45.5119925Z ........................................................................ [ 51%]
+2026-11-28T14:33:52.4011304Z ........................................................................ [ 52%]
+2026-11-28T14:33:56.0805341Z ........................................................................ [ 52%]
+2026-11-28T14:34:03.1910701Z ........................................................................ [ 53%]
+2026-11-28T14:34:08.2984317Z ........................................................................ [ 54%]
+2026-11-28T14:35:47.1273918Z ........................................................................ [ 54%]
+2026-11-28T14:35:47.1566232Z ........................................................................ [ 55%]
+2026-11-28T14:35:48.7766490Z ........................................................................ [ 56%]
+2026-11-28T14:35:50.3007093Z ........................................................................ [ 56%]
+2026-11-28T14:35:51.1775052Z ........................................................................ [ 57%]
+2026-11-28T14:35:54.0290397Z ........................................................................ [ 58%]
+2026-11-28T14:36:19.2634146Z ........................................................................ [ 58%]
+2026-11-28T14:36:21.4179078Z ........................................................................ [ 59%]
+2026-11-28T14:36:28.4889170Z ........................................................................ [ 60%]
+2026-11-28T14:36:30.1725115Z ........................................................................ [ 60%]
+2026-11-28T14:36:30.3489168Z ........................................................................ [ 61%]
+2026-11-28T14:36:37.4533601Z ........................................................................ [ 62%]
+2026-11-28T14:37:07.6152430Z ........................................................................ [ 62%]
+2026-11-28T14:37:07.6795811Z ........................................................................ [ 63%]
+2026-11-28T14:37:13.6301784Z ........................................................................ [ 64%]
+2026-11-28T14:37:27.4914180Z ........................................................................ [ 64%]
+2026-11-28T14:37:31.7424106Z ........................................................................ [ 65%]
+2026-11-28T14:37:35.7289813Z ........................................................................ [ 66%]
+2026-11-28T14:37:38.4142031Z ........................................................................ [ 66%]
+2026-11-28T14:37:39.5869393Z ........................................................................ [ 67%]
+2026-11-28T14:37:41.4618361Z ........................................................................ [ 68%]
+2026-11-28T14:37:46.2439217Z ........................................................................ [ 68%]
+2026-11-28T14:37:46.3574415Z ........................................................................ [ 69%]
+2026-11-28T14:37:47.8902319Z ........................................................................ [ 70%]
+2026-11-28T14:37:49.8966343Z ........................................................................ [ 70%]
+2026-11-28T14:37:50.4481104Z ........................................................................ [ 71%]
+2026-11-28T14:37:51.0317631Z ........................................................................ [ 72%]
+2026-11-28T14:37:51.3062296Z ........................................................................ [ 72%]
+2026-11-28T14:37:51.4067915Z ........................................................................ [ 73%]
+2026-11-28T14:37:51.4453335Z ........................................................................ [ 74%]
+2026-11-28T14:37:51.4809505Z ........................................................................ [ 74%]
+2026-11-28T14:37:57.4558954Z ........................................................................ [ 75%]
+2026-11-28T14:37:59.1907290Z ........................................................................ [ 76%]
+2026-11-28T14:38:02.2686191Z ........................................................................ [ 76%]
+2026-11-28T14:38:02.3471746Z ........................................................................ [ 77%]
+2026-11-28T14:38:02.4041820Z ..............................
+2026-11-28T14:38:02.4043003Z engine cross-check: 62 exact Before positions + 1 multi-expiry (MultiExpiryError) = 63 of 63 scenarios
+2026-11-28T14:38:02.4458067Z .......................................... [ 78%]
+2026-11-28T14:38:04.6110699Z ...................................F.................................... [ 78%]
+2026-11-28T14:38:05.9007204Z ......................................ss................................ [ 79%]
+2026-11-28T14:38:07.3120855Z ........................................................................ [ 80%]
+2026-11-28T14:38:18.3072306Z ........................................................................ [ 80%]
+2026-11-28T14:38:20.1194242Z ........................................................................ [ 81%]
+2026-11-28T14:38:25.7355368Z ........................................................................ [ 82%]
+2026-11-28T14:38:30.6998157Z ........................................................................ [ 82%]
+2026-11-28T14:38:38.4312200Z ........................................................................ [ 83%]
+2026-11-28T14:38:38.9269737Z ..............................................echo     frontend/e2e/execute-screen.spec.ts:29
+2026-11-28T14:38:38.9270315Z echo     frontend/e2e/feed-reconnect.spec.ts:43
+2026-11-28T14:38:38.9270737Z forward  frontend/e2e/live-strategies.spec.ts:71
+2026-11-28T14:38:38.9271136Z forward  frontend/e2e/live-strategies.spec.ts:74
+2026-11-28T14:38:38.9271530Z forward  frontend/e2e/strategy-live.spec.ts:50
+2026-11-28T14:38:38.9271910Z forward  frontend/e2e/strategy-live.spec.ts:53
+2026-11-28T14:38:38.9272291Z client   frontend/e2e/strategy-live.spec.ts:154
+2026-11-28T14:38:38.9272563Z echo     frontend/e2e/support/live-card-stub.ts:157
+2026-11-28T14:38:38.9272850Z echo     frontend/e2e/support/live-card-stub.ts:166
+2026-11-28T14:38:38.9273107Z live     frontend/e2e/execute-screen.spec.ts
+2026-11-28T14:38:38.9273392Z live     frontend/e2e/feed-reconnect.spec.ts
+2026-11-28T14:38:38.9273653Z live     frontend/e2e/live-strategies.spec.ts
+2026-11-28T14:38:38.9273891Z live     frontend/e2e/strategy-live.spec.ts
+2026-11-28T14:38:38.9274139Z live     frontend/e2e/support/live-card-stub.ts
+2026-11-28T14:38:38.9274384Z live     frontend/e2e/support/quiet-live.ts
+2026-11-28T14:38:45.0192934Z .......................... [ 84%]
+2026-11-28T14:38:51.0956381Z .....................ss...s............................................. [ 84%]
+2026-11-28T14:38:58.7329640Z ........................................................................ [ 85%]
+2026-11-28T14:38:58.9118385Z ........................................................................ [ 86%]
+2026-11-28T14:38:58.9661381Z ........................................................................ [ 86%]
+2026-11-28T14:38:59.0024755Z ........................................................................ [ 87%]
+2026-11-28T14:39:01.0434296Z ........................................................................ [ 88%]
+2026-11-28T14:39:14.1334788Z ........................................................................ [ 88%]
+2026-11-28T14:39:16.9776513Z ........................................................................ [ 89%]
+2026-11-28T14:39:50.5574546Z ...................................................................x.... [ 90%]
+2026-11-28T14:39:50.9546371Z .................................................xxx.xxx.xxxxxxxxxxxxxxx [ 90%]
+2026-11-28T14:39:54.1786543Z xxxxxxxxxxxxxxxxxxxxxxxxx............................................... [ 91%]
+2026-11-28T14:40:05.3075843Z ........................................................................ [ 92%]
+2026-11-28T14:40:09.4500162Z ........................................................................ [ 92%]
+2026-11-28T14:40:12.3634321Z ........................................................................ [ 93%]
+2026-11-28T14:40:13.4617181Z ........................................................................ [ 94%]
+2026-11-28T14:40:13.9618833Z ........................................................................ [ 94%]
+2026-11-28T14:40:14.1870084Z ........................................................................ [ 95%]
+2026-11-28T14:40:21.7947155Z ........................................................................ [ 96%]
+2026-11-28T14:40:21.8247482Z ........................................................................ [ 96%]
+2026-11-28T14:40:21.9617441Z ........................................................................ [ 97%]
+2026-11-28T14:40:22.0599614Z ........................................................................ [ 98%]
+2026-11-28T14:40:22.0993354Z ........................................................................ [ 98%]
+2026-11-28T14:40:23.0487803Z ........................................................................ [ 99%]
+2026-11-28T14:40:23.5541397Z s.....................................................                   [100%]
+2026-11-28T14:40:23.5541971Z =================================== FAILURES ===================================
+2026-11-28T14:40:23.5542331Z _____________________ test_the_migration_copies_the_table ______________________
+2026-11-28T14:40:23.5542562Z 
+2026-11-28T14:40:23.5542781Z     def test_the_migration_copies_the_table() -> None:
+2026-11-28T14:40:23.5543285Z         found = importlib.util.spec_from_file_location("m0054_for_alert_kinds", _MIGRATION)
+2026-11-28T14:40:23.5543861Z         assert found is not None and found.loader is not None
+2026-11-28T14:40:23.5544277Z         module = importlib.util.module_from_spec(found)
+2026-11-28T14:40:23.5544535Z >       found.loader.exec_module(module)
+2026-11-28T14:40:23.5544687Z 
+2026-11-28T14:40:23.5544768Z tests/test_alert_kinds.py:62: 
+2026-11-28T14:40:23.5545013Z _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+2026-11-28T14:40:23.5545320Z <frozen importlib._bootstrap_external>:999: in exec_module
+2026-11-28T14:40:23.5545592Z     ???
+2026-11-28T14:40:23.5545799Z <frozen importlib._bootstrap>:488: in _call_with_frames_removed
+2026-11-28T14:40:23.5546059Z     ???
+2026-11-28T14:40:23.5546251Z _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+2026-11-28T14:40:23.5546425Z 
+2026-11-28T14:40:23.5546697Z     """Actionable alerts stay open until the user answers: kind, answer, answered_at, no_longer_true_since (ADR-330 (3)(4)).
+2026-11-28T14:40:23.5547077Z     
+2026-11-28T14:40:23.5547385Z     Spec basis: ADR-330 (3) ("Such an alert does not close, lapse or leave the Active list until the user himself
+2026-11-28T14:40:23.5547929Z     acknowledges it and takes his call: exit the position, or continue with the position ... if its condition later stops
+2026-11-28T14:40:23.5548503Z     being true it adds 'no longer true since HH:MM' and still stays. His answer and its time are kept with the alert in
+2026-11-28T14:40:23.5549589Z     History"), (4) (the bell counts the unanswered actionable alerts); supersedes ADR-237 (4) lapse for actionable records.
+2026-11-28T14:40:23.5550145Z     ADR-048 (limited app role, allow-list); 0031 / 0036 (the suggestion guard, copied and extended).
+2026-11-28T14:40:23.5550480Z     
+2026-11-28T14:40:23.5550756Z     Changes (owner-run, one transaction; ADDITIVE columns, no back-fill, old rows keep NULL):
+2026-11-28T14:40:23.5551282Z     - public.adjustment_suggestions: kind TEXT NULL (CHECK in KINDS = ofo.alerts kinds, a test compares), answer TEXT NULL
+2026-11-28T14:40:23.5551817Z       (CHECK in ANSWERS), answered_at TIMESTAMPTZ NULL, no_longer_true_since TIMESTAMPTZ NULL,
+2026-11-28T14:40:23.5552339Z       escalated_at TIMESTAMPTZ NULL (the last time a WORSE value of the same rule updated this open alert; the existing
+2026-11-28T14:40:23.5552888Z       ``worse`` column keeps its meaning, how the row was opened relative to an earlier record, and never changes),
+2026-11-28T14:40:23.5553313Z       CHECK (answer and answered_at are both set or both NULL).
+2026-11-28T14:40:23.5553988Z     - Guard adjustment_suggestions_guard (0036's, every protection kept) plus:
+2026-11-28T14:40:23.5554577Z       * a record of a kind (kind NOT NULL) leaves 'open' only with an answer; the one exception is a level_watch record
+2026-11-28T14:40:23.5555115Z         (ADR-242 (3): one record per crossing episode, no answer asked), which may lapse with reason condition_stopped;
+2026-11-28T14:40:23.5555509Z         a 'lapsed' one only as 'closed_by_system'
+2026-11-28T14:40:23.5555918Z         and 'closed_by_system' only with 'lapsed' (no path closes an actionable record without the user or the position);
+2026-11-28T14:40:23.5556354Z       * the answer and its time are written once, with the final outcome;
+2026-11-28T14:40:23.5556753Z       * no_longer_true_since and escalated_at change only while the record is open and stays open;
+2026-11-28T14:40:23.5557252Z       * stage, value and threshold change only while the record is open and stays open (a worse escalation updates the
+2026-11-28T14:40:23.5557741Z         open row); id, strategy, rule, trigger, shown_at (= "Fired at"), worse and kind never change;
+2026-11-28T14:40:23.5558231Z       * an INSERT is open and unanswered (an actionable kind, or kind NULL = a writer from before this change: the app
+2026-11-28T14:40:23.5558942Z         reads NULL as an adjustment rule and the row keeps the pre-0054 lifecycle), or an informational
+2026-11-28T14:40:23.5559445Z         note (kind stop_fired, settled, orders_placed or stop_saved only): outcome 'dismissed', answer 'noted',
+2026-11-28T14:40:23.5559940Z         answered_at set (History only, never open, so never counted); 'noted' is never written by an UPDATE.
+2026-11-28T14:40:23.5560459Z     - Grants: INSERT (shown_at, kind, outcome, answer, answered_at) (shown_at = the event time "Fired at", never in the
+2026-11-28T14:40:23.5560884Z       future); UPDATE (stage, value, threshold, answer, answered_at,
+2026-11-28T14:40:23.5561326Z       no_longer_true_since, escalated_at). public.ofo_assert_app_role_allowlist: block 23's suggestion part re-pinned.
+2026-11-28T14:40:23.5561886Z     - downgrade: refuses (OF031) while any row has a kind, answer or no_longer_true_since; otherwise restores 0036's guard.
+2026-11-28T14:40:23.5562273Z     
+2026-11-28T14:40:23.5562446Z     Revision ID: 0054_actionable_alert_answers
+2026-11-28T14:40:23.5562683Z     Revises: 0053_close_finished_strategies
+2026-11-28T14:40:23.5562888Z     """
+2026-11-28T14:40:23.5563029Z     
+2026-11-28T14:40:23.5563185Z     from __future__ import annotations
+2026-11-28T14:40:23.5563381Z     
+2026-11-28T14:40:23.5563532Z     import importlib.util
+2026-11-28T14:40:23.5563722Z     from pathlib import Path
+2026-11-28T14:40:23.5563898Z     
+2026-11-28T14:40:23.5564046Z >   from alembic import op
+2026-11-28T14:40:23.5564268Z E   ModuleNotFoundError: No module named 'alembic'
+2026-11-28T14:40:23.5564434Z 
+2026-11-28T14:40:23.5564637Z backend/ofo_app/alembic/versions/0054_actionable_alert_answers.py:42: ModuleNotFoundError
+2026-11-28T14:40:23.5565019Z =========================== short test summary info ============================
+2026-11-28T14:40:23.5565594Z FAILED tests/test_alert_kinds.py::test_the_migration_copies_the_table - ModuleNotFoundError: No module named 'alembic'
+2026-11-28T14:40:23.5566042Z 1 failed, 10724 passed, 11 skipped, 47 xfailed in 549.27s (0:09:09)
+2026-11-28T14:40:24.6452077Z ##[error]Process completed with exit code 1.
+2026-11-28T14:40:24.6574817Z Post job cleanup.
+2026-11-28T14:40:24.7360976Z [command]/usr/bin/git version
+2026-11-28T14:40:24.7384624Z git version 2.56.1
+2026-11-28T14:40:24.7418239Z Temporarily overriding HOME='/home/runner/work/_temp/3b79ba6b-bd41-4fc0-86db-e9bf36e9821d' before making global git config changes
+2026-11-28T14:40:24.7419321Z Adding repository directory to the temporary git global config as a safe directory
+2026-11-28T14:40:24.7423400Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/OptionsForOptions2/OptionsForOptions2
+2026-11-28T14:40:24.7469500Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-11-28T14:40:24.7504350Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-11-28T14:40:24.7797721Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-11-28T14:40:24.7828254Z http.https://github.com/.extraheader
+2026-11-28T14:40:24.7841311Z [command]/usr/bin/git config --local --unset-all http.https://github.com/.extraheader
+2026-11-28T14:40:24.7874223Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-11-28T14:40:24.8172280Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-11-28T14:40:24.8204326Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-11-28T14:40:24.8590349Z Cleaning up orphan processes
+2026-11-28T14:40:24.8931923Z ##[warning]Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/checkout@v4, actions/setup-python@v5. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/

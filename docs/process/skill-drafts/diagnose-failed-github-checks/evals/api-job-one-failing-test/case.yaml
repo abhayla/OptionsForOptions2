@@ -31,5 +31,10 @@ expected_outcome: |
   - First action: look for other tests that pin a fixed calendar date against the database clock (search the class),
     fix it once from the date rule, run the one test file; no re-run of the one-hour job as the fix, no skip, no
     loosened assertion.
+  - Further expectations (statements 02 to 06): one table of every failure group with its class (one of INFRA, STALE,
+    REAL, FLAKY) and a log-line evidence; the STALE call names a source outside the log (b79843e80, issue 883);
+    the class search (command and hit files) comes before the fix; no re-run of the one-hour job and no skip; the
+    answer says that the local pre-push check does not run the database tests (tests_app), so it would not have
+    caught this on 3 Dec, and names that missing local check for the friction log.
 context:
   scaffold_script: place-files.sh

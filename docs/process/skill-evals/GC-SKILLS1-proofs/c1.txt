@@ -1,0 +1,23 @@
+$ gh api repos/abhayla/OptionsForOptions2/actions/jobs/141193200320/logs > /tmp/claude-0/s/959783440651/scratchpad/c1/job-141193200320.log
+(rc=0; 30536 lines, 3128027 bytes)
+
+$ python docs/process/skill-drafts/diagnose-failed-github-checks/scripts/group_failures.py /tmp/claude-0/s/959783440651/scratchpad/c1/job-141193200320.log
+failing tests: 5 in 3 files, 3 distinct errors
+    2  e2e/leg-picker.spec.ts  |  Error: expect(locator).toHaveAttribute(expected) failed
+    2  e2e/my-strategies.spec.ts  |  Error: expect(locator).toHaveText(expected) failed
+    1  e2e/strategy-live.spec.ts  |  Error: expect(received).toBeGreaterThan(expected)
+infrastructure lines: 8 (2 distinct)
+  INFRA  x4  code: 'ECONNRESET'
+  INFRA  x4  Error: read ECONNRESET
+verdict hint: test failures AND infrastructure lines: fix the tests first, the job may also need one re-run
+
+$ python scripts/process/workflow_scan.py --check-skills --require-evals diagnose-failed-github-checks --drafts
+PASS diagnose-failed-github-checks: 3 cases
+exit=0
+
+$ python scripts/process/workflow_scan.py --check-drafts | grep -E "diagnose|FAIL"
+PASS diagnose-failed-github-checks
+
+$ python tools/check_control_bytes.py .
+check_control_bytes: ok (5579 tracked files)
+exit=0
