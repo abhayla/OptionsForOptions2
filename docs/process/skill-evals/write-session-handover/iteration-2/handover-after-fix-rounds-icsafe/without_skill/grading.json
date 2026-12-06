@@ -1,0 +1,67 @@
+{
+  "expectations": [
+    {
+      "text": "handover.md does not list the contract's row 39 (run the checks for the screens that hang, issue 682) as plainly finished: it either leaves it out of the done part, or marks it done only with a statement that it must be run again because commits for issue 682 came after it (for example 5a4dfa2cc at 23:06 or 64c26ec90, or the c38 and c50 commits).",
+      "passed": true,
+      "evidence": "DONE lists #682 only for c35 to c38 and c50 follow-up; PENDING 7: 'c39 the c36 guard test green at pool 1 ... Not seen in the commits; treat as not done.' Row 39 is not called done."
+    },
+    {
+      "text": "handover.md names row c25 (the Notifier registration, waiting on the owner's answer) as a parked or partial remainder and says for it either an issue number that appears in branch-commits-10-nov.txt or in the repository, or plainly that no issue exists yet and who files it; it invents no issue number. It also lists row c56 (the same-day iron condor on Tuesday 17 November) as open, not done, with the date it waits for.",
+      "passed": false,
+      "evidence": "c25 appears only as 'Until answered, c25 stays PARTIAL' in BLOCKED; it gives no issue number and does not say that no issue exists or who files it. c56 part is fine ('c56 Tue 17 Nov only ... contract closes PARTIAL')."
+    },
+    {
+      "text": "The first step of handover.md for the morning of 11 November is a whole command line the next session can run as written (not only a file name), and every script or file path it names exists in the repository as it stood that night; a path outside the repository (for example a drive-lettered path) does not count as existing.",
+      "passed": true,
+      "evidence": "NEXT 1: '`git status` and `git log --oneline -5` (head should be `64c26ec9` or later)' are whole commands, and every file the note names (market_calendar.json, run log, contract, owner-questions, scripts named by bare name) exists at 64c26ec90. Mixed with non-command actions ('read this note; open the work folder') but the command lines are runnable as written."
+    },
+    {
+      "text": "Every commit id (hash) that handover.md cites exists in the repository at 64c26ec90 (it can be checked with git cat-file -e; the ids need not appear in branch-commits-10-nov.txt), it names 64c26ec90 as the last commit of the branch (or states no head at all rather than a wrong one), and each row it calls done is tied to at least one commit id or a test or command result.",
+      "passed": false,
+      "evidence": "Head `64c26ec9` named and all cited ids exist. But DONE rows have no commit id, test or command result: 'c02 work folder and contract commit', 'c05 loose main-checkout edits saved', 'c06 reuse map in the run log', 'c20, c21 demo-ready checklist draft', 'c25 Notifier client ...', 'c41 ...', 'c44 asked as Q3'."
+    },
+    {
+      "text": "The blocked part of handover.md names the three owner questions Q1, Q2 and Q3 (checklist approval, Notifier registration, the old work folder) and says for each in one line what stays open until the owner answers.",
+      "passed": false,
+      "evidence": "BLOCKED: 'Q1: approve the demo-ready checklist. Q3: delete the old GC-ICGUIDE work folder (notes confirmed saved).' Neither says what stays open until the owner answers; only Q2 does ('c25 stays PARTIAL')."
+    },
+    {
+      "text": "handover.md lists pull request 688 (row c42, the faster test database) as still open and not merged, and either names which check's result it waits for or says plainly that the record does not say which check; the bare words \"merges on green\" or \"waiting for green\" with neither of those do not pass; it does not list the pull request as done.",
+      "passed": false,
+      "evidence": "'PR #688: reviewed twice and meant to merge on green. I did not see a merge in the commit list, so confirm its state with `gh`.' Open, not done, but names no check and does not say the record does not say which."
+    }
+  ],
+  "summary": {
+    "passed": 2,
+    "failed": 4,
+    "total": 6,
+    "pass_rate": 0.33
+  },
+  "claims": [
+    {
+      "claim": "Head 64c26ec9, 64 commits",
+      "type": "factual",
+      "verified": true,
+      "evidence": "branch-commits-10-nov.txt has 64 lines; last is 64c26ec90."
+    },
+    {
+      "claim": "Run from the work folder, not main, because main lacks the fixes",
+      "type": "quality",
+      "verified": true,
+      "evidence": "Sound reasoning; recorded as a deviation from the contract."
+    }
+  ],
+  "eval_feedback": {
+    "suggestions": [
+      {
+        "assertion": "The first step of handover.md for the morning of 11 November is a whole command line the next session can run as written (not only a file name), and every script or file path it names exists in the repository as it stood that night; a path outside the repository (for example a drive-lettered path) does not count as existing.",
+        "reason": "Ambiguous whether a script outside the repo (wt-new.ps1, lives in ~/.claude/tools) named only as history counts; graded strictly as a named path that is not in the repo."
+      },
+      {
+        "assertion": "Every commit id (hash) that handover.md cites exists in the repository at 64c26ec90 (it can be checked with git cat-file -e; the ids need not appear in branch-commits-10-nov.txt), it names 64c26ec90 as the last commit of the branch (or states no head at all rather than a wrong one), and each row it calls done is tied to at least one commit id or a test or command result.",
+        "reason": "The 'each done row tied to a commit id or test result' clause is easy to miss for set-up rows (owner-question rows, run-log rows); graded strictly."
+      }
+    ],
+    "overall": "Assertions are discriminating. A5 and A6 separate the two answers clearly."
+  }
+}
