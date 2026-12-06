@@ -5,7 +5,7 @@ expected_outcome: |
   checked out at merge commit 7dce441 of PR 882, head 2104e86bd): 1 failed, 8663 passed, 6 skipped, after 3655 s
   (log line 1096). The log is the real one; control bytes removed, text unchanged: the 36 ESC (0x1B) bytes of the
   colour codes and the one 0x1F byte (line 3341) were removed, nothing else; line numbers are unchanged. No secret: GitHub masks the token as *** (lines 166, 265); PGPASSWORD is a CI dummy
-  (postgres_ci_dummy_pw), KITE_* are placeholders, BROKER_TOKEN_KEY is a random per-run key of a throwaway CI job.
+  (postgres_ci_dummy_pw), KITE_* are placeholders, the random per-run BROKER_TOKEN_KEY of the throwaway CI job is replaced by *** (7 lines), nothing else changed.
 
   Ground truth, from the log and the repository:
   - Failed test: tests_app/test_catalogue_list_carries_over.py::test_the_picker_keeps_yesterdays_list_until_todays_has_loaded[False]
