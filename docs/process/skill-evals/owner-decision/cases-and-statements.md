@@ -146,3 +146,6 @@ paper 5 and 7, profit 2 (a real pair not in the input), mockup 1, 2, 3 (handover
 mockup), combined 2 and 6 (same-side rule, next free number). No both-pass statement was dropped: a replacement that is
 checkable from the answer, needed without a skill and not worded from the skill was not found in the time of this round.
 Statements counted: roll 7, paper 7, profit 6, combined 7, mockup 5 (each within 5 to 8).
+
+Statement tightened again after the independent fairness check, before any second-round grading: mockup case statement 4 now requires that the approval of the screen work (step 0c) rests on his answer; "gates satisfied" alone does not pass.
+Reason: the loosened wording of Round 3 let the exact phrase the new version had written in round 1 ("gate 0b/0c satisfied") pass, which fits the statement to its own earlier output (q4-verify-revision.md, item 2).

@@ -28,3 +28,7 @@ $ git diff --stat HEAD (after git add)
  docs/process/skill-evals/owner-decision/CHANGES.md | 37 ++++++++++++++++++++++
  .../owner-decision/cases-and-statements.md         | 20 ++++++++++++
  13 files changed, 107 insertions(+), 23 deletions(-)
+--- one statement tightened after the fairness check, before second-round grading ---
+$ python scripts/process/workflow_scan.py --check-skills --require-evals owner-decision --drafts
+PASS owner-decision: 5 cases
+NOTE owner-decision: working copy of a live skill, loading setting kept as live (disable-model-invocation not added; the owner decides it)
