@@ -1,0 +1,14 @@
+$ git ls-remote origin claude/gc-skills1   (before s01; empty = branch did not exist)
+$ git rev-parse origin/main
+315ec07a0213e1b834f1aa63c7d8c1256a08fbd3
+$ git cat-file -e origin/main:docs/process/goal-contract-GC-SKILLS1-2026-12-07.md
+fatal: path 'docs/process/goal-contract-GC-SKILLS1-2026-12-07.md' exists on disk, but not in 'origin/main'
+exit=128 (contract is not on main, so the plan branch is the base)
+$ git rev-parse origin/claude/gc-skills1-plan
+c365cc814abe6d6db57fbf3eb80b5d288154c9cf
+$ git merge-base --is-ancestor origin/claude/gc-skills1-plan HEAD; echo $?
+0
+$ grep -c "I4 Repeats" .claude/rules/project/improve-proactively.md   (on the plan-branch base)
+1
+$ python scripts/process/workflow_scan.py --summary
+Workflow scan: 2 log rows unprocessed (oldest 1 days; 0 repeat by hand), 3 commit shapes repeated 3+ times, 0 file-name shapes repeated 3+ times, 3 drafts awaiting the owner, skills 6 of 15. Run the improve skill.

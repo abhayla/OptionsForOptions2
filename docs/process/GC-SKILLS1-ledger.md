@@ -9,7 +9,9 @@ Skills: c `diagnose-failed-github-checks`, l `run-live-market-test-day`, d `fix-
 u `audit-unmerged-branches`, m `merge-parallel-session-branches`, h `write-session-handover`, q `owner-decision`
 (extended), p `coordinate-parallel-sessions` (split out of `lanes`).
 
-Base commit of origin/main at s01: <filled by s01>
+Base commit of origin/main at s01: 315ec07a0213e1b834f1aa63c7d8c1256a08fbd3
+
+Run branch base at s01: `origin/claude/gc-skills1-plan` at `c365cc814abe6d6db57fbf3eb80b5d288154c9cf` (the contract was not on `main`, so the plan branch is the base; recorded 7 Dec 2026 00:45 IST).
 
 Status words: `TODO`, `IN PROGRESS`, `DONE`; `DECLINED` (step 1 of u, m, h, with
 `cases-found.md`; step 6 of every skill);
@@ -26,7 +28,7 @@ ledger, that row's proof files and its evidence. Update a row in the same turn i
 
 | Id | Task | Status | Built by | Proof (command -> result line) | Evidence file | Verified by |
 |---|---|---|---|---|---|---|
-| s01 | Start: branch from main or the plan branch, confirm rule I4 | TODO |  |  |  |  |
+| s01 | Start: branch from main or the plan branch, confirm rule I4 | IN PROGRESS | main session |  |  |  |
 | s02 | Ledger checker with tests | TODO |  |  |  |  |
 | s03 | Check for skills (--check-skills, --require-evals, --drafts) | TODO |  |  |  |  |
 | s04 | Core proof: one real case with and without the skill, graded, benchmarked, results page | TODO |  |  |  |  |
