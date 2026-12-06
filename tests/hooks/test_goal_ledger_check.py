@@ -33,6 +33,10 @@ LANES_BASE_LINES = 200
 GIT_ID = ["-c", "user.email=t@t", "-c", "user.name=t", "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null"]
 
 
+def lanes_draft(n_lines):
+    return "---\nname: lanes\n---\n" + "x\n" * (n_lines - 3)
+
+
 def baseline_of(letter):
     return BASELINE.get(letter, "without_skill")
 
@@ -65,7 +69,7 @@ class Fx:
         self.put(root / ".claude" / "skills" / "lanes" / "SKILL.md", "x\n" * LANES_BASE_LINES)
         self.commit()
         self.sha = self.git("rev-parse", "HEAD").strip()
-        self.put(root / "docs/process/skill-drafts/lanes/SKILL.md", "x\n" * (LANES_BASE_LINES - 100))
+        self.put(root / "docs/process/skill-drafts/lanes/SKILL.md", lanes_draft(LANES_BASE_LINES - 100))
         for i in IDS:
             self.rows[i] = self.done_row(i)
         for letter in "cldumhqp":
@@ -394,11 +398,16 @@ def test_na_step7_when_step6_declined(fx):
     assert code == 0, out
 
 
+CASES_FOUND = "docs/process/skill-evals/{}/cases-found.md"
+
+
 def declined_step1(fx, letter="u", with_cases_found=True):
     name = NAMES[letter]
-    fx.rows[f"{letter}1"]["status"] = "DECLINED"
+    row = fx.rows[f"{letter}1"]
+    row["status"] = "DECLINED"
     if with_cases_found:
-        fx.put(fx.root / EV / name / "cases-found.md", "two cases found\n")
+        fx.put(fx.root / EV / name / "cases-found.md", "two cases found, sources listed here\n" * 10)
+        row["evidence"] += " " + CASES_FOUND.format(name)
     for n in range(2, 9):
         fx.rows[f"{letter}{n}"]["status"] = "N/A"
         fx.rows[f"{letter}{n}"]["proof"] = "declined at step 1 so nothing to do"
@@ -512,20 +521,20 @@ def test_q_routine_cases_worse_misses_bar(fx):
 
 # -- p bar
 def test_p_bar_missed_by_line_loss(fx):
-    fx.put(fx.root / "docs/process/skill-drafts/lanes/SKILL.md", "x\n" * (LANES_BASE_LINES - 79))
+    fx.put(fx.root / "docs/process/skill-drafts/lanes/SKILL.md", lanes_draft(LANES_BASE_LINES - 79))
     fx.finish()
     fault(fx, "disagrees with the bar", "p6")
 
 
 def test_p_bar_line_loss_exactly_80_meets(fx):
-    fx.put(fx.root / "docs/process/skill-drafts/lanes/SKILL.md", "x\n" * (LANES_BASE_LINES - 80))
+    fx.put(fx.root / "docs/process/skill-drafts/lanes/SKILL.md", lanes_draft(LANES_BASE_LINES - 80))
     fx.finish()
     code, out = fx.run()
     assert code == 0, out
 
 
 def test_p_bar_missed_with_declined_is_complete(fx):
-    fx.put(fx.root / "docs/process/skill-drafts/lanes/SKILL.md", "x\n" * (LANES_BASE_LINES - 10))
+    fx.put(fx.root / "docs/process/skill-drafts/lanes/SKILL.md", lanes_draft(LANES_BASE_LINES - 10))
     fx.rows["p6"]["status"] = "DECLINED"
     fx.finish()
     code, out = fx.run()
@@ -594,3 +603,150 @@ def test_checker_ids_constant_matches_contract():
 
     assert list(g.EXPECTED_IDS) == IDS
     assert len(g.EXPECTED_IDS) == 82
+
+
+# -- round 2: weaknesses closed
+def test_declined_step1_needs_the_done_checks(fx):
+    declined_step1(fx)
+    fx.rows["u1"]["verified"] = fx.rows["u1"]["built"]
+    fx.finish()
+    fault(fx, "same", "u1")
+
+
+def test_declined_step1_proof_must_be_in_txt(fx):
+    declined_step1(fx)
+    fx.rows["u1"]["proof"] = "`cmd` -> a line that is nowhere"
+    fx.finish()
+    fault(fx, "not found in", "u1")
+
+
+def test_declined_step1_verify_file_needs_verifier_line(fx):
+    declined_step1(fx)
+    fx.put(fx.root / PROOFS / "u1-verify.md", "no verifier line\n")
+    fx.finish()
+    fault(fx, "first line", "u1")
+
+
+def test_declined_step1_cases_found_must_be_in_evidence_cell(fx):
+    declined_step1(fx)
+    fx.rows["u1"]["evidence"] = f"{EV}/ev/u1.md"
+    fx.finish()
+    fault(fx, "cases-found.md", "u1")
+
+
+def test_declined_step1_cases_found_under_200_bytes(fx):
+    declined_step1(fx)
+    fx.put(fx.root / EV / NAMES["u"] / "cases-found.md", "short\n")
+    fx.finish()
+    fault(fx, "200 bytes", "u1")
+
+
+def test_declined_step1_cases_found_untracked(fx):
+    declined_step1(fx)
+    fx.save()  # cases-found.md written but never committed
+    fault(fx, "not tracked", "u1")
+
+
+def test_proof_result_must_be_a_whole_line(fx):
+    fx.put(fx.root / PROOFS / "s03.txt", "result s03 ok and a lot more on the same line\n")
+    fx.finish()
+    fault(fx, "not found in", "s03")
+
+
+def test_proof_result_whole_line_after_strip_is_fine(fx):
+    fx.put(fx.root / PROOFS / "s03.txt", "head\n   result s03 ok  \n")
+    fx.finish()
+    code, out = fx.run()
+    assert code == 0, out
+
+
+def test_proof_result_under_8_characters(fx):
+    fx.put(fx.root / PROOFS / "s03.txt", "ok\n")
+    fx.rows["s03"]["proof"] = "`cmd` -> ok"
+    fx.finish()
+    fault(fx, "8 characters", "s03")
+
+
+def test_step6_needs_three_cases(fx):
+    cases = dict(list(cases_for("d").items())[:2])
+    shutil.rmtree(fx.root / EV / NAMES["d"] / "iteration-1")
+    shutil.rmtree(fx.root / EV / NAMES["d"] / "iteration-2")
+    fx.set_iter("d", 1, cases)
+    fx.set_iter("d", 2, cases)
+    fx.finish()
+    fault(fx, "at least 3 case folders", "d6")
+
+
+def test_step6_declined_row_also_needs_three_cases(fx):
+    cases = dict(list(cases_for("d", met=False).items())[:2])
+    shutil.rmtree(fx.root / EV / NAMES["d"] / "iteration-2")
+    fx.set_iter("d", 2, cases)
+    fx.rows["d6"]["status"] = "DECLINED"
+    fx.finish()
+    fault(fx, "at least 3 case folders", "d6")
+
+
+def test_step6_case_needs_three_expectations(fx):
+    cases = cases_for("c")
+    cases["case-1"] = {"with_skill": [(2, 2)], "without_skill": [(0, 2)]}
+    fx.set_iter("c", 2, cases)
+    fx.finish()
+    fault(fx, "at least 3 expectations", "c6")
+
+
+def test_step6_later_iteration_cannot_drop_a_case(fx):
+    fx.set_iter("h", 1, {**cases_for("h"), "case-4": cases_for("h")["case-1"]})
+    fx.finish()
+    fault(fx, "case-4", "h6")
+
+
+def test_step6_later_iteration_may_add_cases(fx):
+    fx.set_iter("h", 2, {**cases_for("h"), "case-4": cases_for("h")["case-1"]})
+    fx.finish()
+    code, out = fx.run()
+    assert code == 0, out
+
+
+@pytest.mark.parametrize("name", ["s03.txt", "s03-verify.md"])
+def test_proof_and_verify_files_must_be_tracked(fx, name):
+    fx.git("rm", "-q", "--cached", f"{PROOFS}/{name}")
+    fx.save()
+    fault(fx, "not tracked", "s03", name)
+
+
+def test_lanes_draft_must_be_tracked(fx):
+    fx.git("rm", "-q", "--cached", "docs/process/skill-drafts/lanes/SKILL.md")
+    fault(fx, "not tracked", "p6", "lanes")
+
+
+def test_lanes_draft_needs_front_matter_name(fx):
+    fx.put(fx.root / "docs/process/skill-drafts/lanes/SKILL.md", "x\n" * 100)
+    fx.finish()
+    fault(fx, "front matter", "p6", "lanes")
+
+
+def test_lanes_draft_wrong_name(fx):
+    fx.put(fx.root / "docs/process/skill-drafts/lanes/SKILL.md", "---\nname: other\n---\n" + "x\n" * 200)
+    fx.finish()
+    fault(fx, "front matter", "p6", "lanes")
+
+
+def test_lanes_draft_under_100_lines(fx):
+    fx.put(fx.root / "docs/process/skill-drafts/lanes/SKILL.md", lanes_draft(99))
+    fx.finish()
+    fault(fx, "at least 100 lines", "p6", "lanes")
+
+
+def test_header_sha_must_be_full_40_hex(fx):
+    fx.save()
+    text = fx.ledger.read_text(encoding="utf-8").replace(fx.sha, fx.sha[:12])
+    fx.ledger.write_text(text, encoding="utf-8")
+    fault(fx, "40", "p6")
+
+
+def test_header_sha_must_be_a_commit(fx):
+    fx.save()
+    blob = fx.git("hash-object", "-w", str(fx.ledger)).strip()  # a real object, but a blob
+    text = fx.ledger.read_text(encoding="utf-8").replace(fx.sha, blob)
+    fx.ledger.write_text(text, encoding="utf-8")
+    fault(fx, "commit", "p6")

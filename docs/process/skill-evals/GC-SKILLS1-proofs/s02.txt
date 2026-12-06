@@ -1,12 +1,19 @@
-$ python -m pytest tests/hooks/test_goal_ledger_check.py -q -p no:cacheprovider   (RED, before scripts/process/goal_ledger_check.py existed)
+== Round 1 (red run, before the checker existed) ==
+$ python -m pytest tests/hooks/test_goal_ledger_check.py -q -p no:cacheprovider
 63 failed in 4.86s
+
+== Round 2 (five weaknesses closed) ==
+$ python -m pytest tests/hooks/test_goal_ledger_check.py -q -p no:cacheprovider   (RED: new tests added, checker not yet changed)
+18 failed, 67 passed in 10.06s
 $ python -m pytest tests/hooks/test_goal_ledger_check.py -q -p no:cacheprovider   (GREEN)
-63 passed in 9.81s
+85 passed in 9.81s
 $ python -m pytest tests -m repo_scan -q -k goal_ledger -p no:cacheprovider
-2 passed, 11009 deselected in 9.55s
+2 passed, 11031 deselected in 2.82s
 $ ruff check scripts/process/goal_ledger_check.py tests/hooks/test_goal_ledger_check.py
 All checks passed!
-$ python scripts/process/goal_ledger_check.py docs/process/GC-SKILLS1-ledger.md | cut -c1-200 | head -4; echo "exit=${PIPESTATUS[0]}"
-checker sha256=63396ebfe3c3ba328fe1d7a005953fed536de182e88e4147063ffc2d08bcced8
-LEDGER OPEN: DONE=0 DECLINED=0 N/A=0 PARKED=0 BLOCKED-OWNER=0 TODO=81 IN PROGRESS=1 checker=63396ebfe3c3ba328fe1d7a005953fed536de182e88e4147063ffc2d08bcced8
-exit=1
+$ python scripts/process/goal_ledger_check.py /home/user/OptionsForOptions2/docs/process/GC-SKILLS1-ledger.md --root /home/user/OptionsForOptions2
+checker sha256=7f09850bb6a194ff31f9b957b8de094be7d7ac5c10c764f22e84b868f50ff40c
+LEDGER OPEN: DONE=2 DECLINED=0 N/A=0 PARKED=0 BLOCKED-OWNER=0 TODO=80 IN PROGRESS=0 checker=7f09850bb6a194ff31f9b957b8de094be7d7ac5c10c764f22e84b868f50ff40c
+(exit 1, no FAULT lines)
+$ sha256sum scripts/process/goal_ledger_check.py
+7f09850bb6a194ff31f9b957b8de094be7d7ac5c10c764f22e84b868f50ff40c  scripts/process/goal_ledger_check.py

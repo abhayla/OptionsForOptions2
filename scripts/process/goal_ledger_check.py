@@ -36,6 +36,11 @@ EPS = 1e-9
 BENCH_TOLERANCE = 0.01
 MIN_NA_WORDS = 5
 LINE_LOSS_BAR = 80
+MIN_RESULT_CHARS = 8
+MIN_CASES_BYTES = 200
+MIN_CASES = 3
+MIN_EXPECTATIONS = 3
+MIN_LANES_LINES = 100
 BAR_WITH = 0.80
 BAR_DELTA = 0.20
 P_COORD_SLACK = 0.05
@@ -185,6 +190,8 @@ class Checker:
 
     def check_verify_file(self, rid):
         rel = f"{PROOF_DIR}/{rid}-verify.md"
+        if not self.tracked_nonempty(rid, rel, "verify file"):
+            return
         try:
             text = self.read_text(rel)
         except (OSError, UnicodeDecodeError):
@@ -195,20 +202,27 @@ class Checker:
             self.fault(rid, f"first line of {rel} must be `Verifier: <helper> <date and time IST>; "
                             "built nothing in this task`")
 
+    def check_result_line(self, rid, result):
+        rel = f"{PROOF_DIR}/{rid}.txt"
+        if len(result) < MIN_RESULT_CHARS:
+            self.fault(rid, f"result line {result!r} is shorter than {MIN_RESULT_CHARS} characters")
+        if not self.tracked_nonempty(rid, rel, "proof output file"):
+            return
+        try:
+            lines = [ln.strip() for ln in self.read_text(rel).splitlines()]
+        except (OSError, UnicodeDecodeError):
+            self.fault(rid, f"{rel} missing or unreadable")
+            return
+        if result not in lines:
+            self.fault(rid, f"result line {result!r} not found in {rel} as a whole line")
+
     def check_done_like(self, rid, row):
         _, _, _, built, proof, evidence, verified = row
         m = PROOF_RE.match(proof)
         if not m:
             self.fault(rid, "proof cell must be `<command>` -> <result line>")
         else:
-            result = m.group(2).strip()
-            rel = f"{PROOF_DIR}/{rid}.txt"
-            try:
-                body = self.read_text(rel)
-                if not any(result in ln for ln in body.splitlines()):
-                    self.fault(rid, f"result line {result!r} not found in {rel}")
-            except (OSError, UnicodeDecodeError):
-                self.fault(rid, f"{rel} missing or unreadable")
+            self.check_result_line(rid, m.group(2).strip())
         paths = [p for p in re.split(r"[,\s]+", evidence.replace("`", " ")) if p]
         if not paths:
             self.fault(rid, "evidence file cell is empty")
@@ -222,9 +236,14 @@ class Checker:
             self.fault(rid, "built by and verified by are the same")
         self.check_verify_file(rid)
 
-    def check_declined_step1(self, rid, letter):
-        self.tracked_nonempty(rid, f"{EV_DIR}/{SKILL_NAMES[letter]}/cases-found.md", "cases-found.md")
-        self.check_verify_file(rid)
+    def check_declined_step1(self, rid, letter, evidence):
+        """DECLINED on u1, m1, h1: check_done_like has run; the evidence must also hold cases-found.md."""
+        rel = f"{EV_DIR}/{SKILL_NAMES[letter]}/cases-found.md"
+        paths = [p for p in re.split(r"[,\s]+", evidence.replace("`", " ")) if p]
+        if rel not in paths:
+            self.fault(rid, f"evidence file cell must include {rel}")
+        if self.tracked_nonempty(rid, rel, "cases-found.md") and (self.root / rel).stat().st_size < MIN_CASES_BYTES:
+            self.fault(rid, f"{rel} is shorter than {MIN_CASES_BYTES} bytes")
 
     # ---- rule f
     def check_na_blocked(self, rid, key, proof):
@@ -264,8 +283,9 @@ class Checker:
         try:
             data = json.loads(path.read_text(encoding="utf-8"))
             exps = data["expectations"]
-            if not isinstance(exps, list) or not exps:
-                self.fault(rid, f"{path.relative_to(self.root)}: expectations list is empty or not a list")
+            if not isinstance(exps, list) or len(exps) < MIN_EXPECTATIONS:
+                self.fault(rid, f"{path.relative_to(self.root)}: needs at least {MIN_EXPECTATIONS} expectations "
+                                "in a list")
                 return None
             passed = sum(1 for e in exps if isinstance(e, dict) and e.get("passed") is True)
             return passed / len(exps)
@@ -307,18 +327,33 @@ class Checker:
             return None
         return best[1]
 
+    @staticmethod
+    def case_dirs(it_dir):
+        search = it_dir / "runs" if (it_dir / "runs").is_dir() else it_dir
+        try:
+            entries = sorted(search.iterdir())
+        except OSError:
+            return []
+        configs = ("with_skill", "without_skill", "old_skill")
+        return [d for d in entries
+                if d.is_dir() and ((d / "eval_metadata.json").exists() or any((d / c).is_dir() for c in configs))]
+
+    def check_case_set(self, rid, it_dir):
+        names = {d.name for d in self.case_dirs(it_dir)}
+        if len(names) < MIN_CASES:
+            self.fault(rid, f"final iteration holds {len(names)} case folders, needs at least {MIN_CASES} case folders")
+        first = it_dir.parent / "iteration-1"
+        if first.is_dir() and first != it_dir:
+            dropped = sorted({d.name for d in self.case_dirs(first)} - names)
+            if dropped:
+                self.fault(rid, f"final iteration dropped case folders held by iteration-1: {', '.join(dropped)}")
+
     def load_cases(self, rid, it_dir, baseline):
         """{case: {cfg: [run rates]}} for with_skill and baseline, or None when anything is wrong."""
-        search = it_dir / "runs" if (it_dir / "runs").is_dir() else it_dir
         cfgs = ("with_skill", baseline)
         cases = {}
         ok = True
-        for d in sorted(search.iterdir()):
-            if not d.is_dir():
-                continue
-            is_case = (d / "eval_metadata.json").exists() or any((d / c).is_dir() for c in (*cfgs, "without_skill"))
-            if not is_case:
-                continue
+        for d in self.case_dirs(it_dir):
             per = {}
             for cfg in cfgs:
                 rates = self.config_runs(rid, d, cfg)
@@ -366,14 +401,36 @@ class Checker:
         if not self.base_sha:
             self.fault(rid, "ledger header line `Base commit of origin/main at s01: <sha>` missing")
             return None
-        try:
-            out = git_out(self.root, "show", f"{self.base_sha}:.claude/skills/lanes/SKILL.md")
-            old = len(out.decode("utf-8", "replace").splitlines())
-            new = len(self.read_text("docs/process/skill-drafts/lanes/SKILL.md").splitlines())
-        except (OSError, subprocess.CalledProcessError, UnicodeDecodeError):
-            self.fault(rid, f"cannot read lanes SKILL.md at {self.base_sha} or the shortened lanes draft")
+        if not re.fullmatch(r"[0-9a-f]{40}", self.base_sha.lower()):
+            self.fault(rid, "header sha must be a full 40-hex commit id")
             return None
-        return old - new
+        try:
+            git_out(self.root, "cat-file", "-e", f"{self.base_sha}^{{commit}}")
+            out = git_out(self.root, "show", f"{self.base_sha}:.claude/skills/lanes/SKILL.md")
+        except (OSError, subprocess.CalledProcessError):
+            self.fault(rid, f"header sha {self.base_sha} is not a commit holding .claude/skills/lanes/SKILL.md")
+            return None
+        draft = self.lanes_draft_lines(rid)
+        return None if draft is None else len(out.decode("utf-8", "replace").splitlines()) - draft
+
+    def lanes_draft_lines(self, rid):
+        rel = "docs/process/skill-drafts/lanes/SKILL.md"
+        if self.tracked is None or rel not in self.tracked:
+            self.fault(rid, f"shortened lanes draft {rel} is not tracked by git")
+            return None
+        try:
+            lines = self.read_text(rel).splitlines()
+        except (OSError, UnicodeDecodeError):
+            self.fault(rid, f"shortened lanes draft {rel} cannot be read")
+            return None
+        end = lines.index("---", 1) if lines and lines[0].strip() == "---" and "---" in lines[1:] else 0
+        if not end or "name: lanes" not in [ln.strip() for ln in lines[1:end]]:
+            self.fault(rid, f"shortened lanes draft {rel} needs a `---` front matter block holding `name: lanes`")
+            return None
+        if len(lines) < MIN_LANES_LINES:
+            self.fault(rid, f"shortened lanes draft {rel} must have at least {MIN_LANES_LINES} lines")
+            return None
+        return len(lines)
 
     def bar_met(self, rid, letter, cases):
         """True/False for the skill's bar, or None after a structural fault."""
@@ -407,6 +464,7 @@ class Checker:
         it_dir = self.final_iteration(rid, name)
         if it_dir is None:
             return
+        self.check_case_set(rid, it_dir)
         cases = self.load_cases(rid, it_dir, base)
         if cases is None:
             return
@@ -433,12 +491,12 @@ class Checker:
                 self.fault(rid, f"status {key} not allowed on this row")
                 continue
             letter = self.skill_of(rid)
-            if key == "DONE" or (key == "DECLINED" and letter and self.step_of(rid) == 6):  # noqa: PLR2004
+            if key in ("DONE", "DECLINED"):
                 self.check_done_like(rid, row)
                 if letter and self.step_of(rid) == 6:  # noqa: PLR2004
                     self.check_step6(rid, letter, key)
-            elif key == "DECLINED":
-                self.check_declined_step1(rid, letter)
+                elif key == "DECLINED":
+                    self.check_declined_step1(rid, letter, row[5])
             elif key in ("N/A", "BLOCKED-OWNER"):
                 self.check_na_blocked(rid, key, row[4])
 
