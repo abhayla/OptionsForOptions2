@@ -4,8 +4,8 @@ Updated in each row's commit. Counted across sessions from this file.
 
 | Counter | Used | Cap |
 |---|---|---|
-| Helper runs (every helper started: builders, runs, graders, verifiers) | 71 | 500 |
-| Trigger-test calls (each `claude -p` request run by `run_eval` or `run_loop`) | 126 | 800 |
+| Helper runs (every helper started: builders, runs, graders, verifiers) | 72 | 500 |
+| Trigger-test calls (each `claude -p` request run by `run_eval` or `run_loop`) | 252 | 800 |
 
 ## Log (one line per row closed)
 
@@ -29,3 +29,4 @@ Updated in each row's commit. Counted across sessions from this file.
 | c6, c7 (started) | 2 (third-opinion grader, trigger-test builder) | 0 | 1 |
 | c5, c6 | 1 more (verifier, resumed once) | 0 | 1 |
 | c7 (so far) | 0 more | 124 (3 rounds x 20 requests x 2 runs = 120, 2 description-improvement calls, about 2 in a stopped false start) | 1 |
+| c7, c8 | 1 more (verifier; the c7 builder was resumed twice) | 126 more (4 diagnostic, 122 in the valid second round) | 1 |

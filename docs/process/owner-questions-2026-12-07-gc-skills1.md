@@ -87,3 +87,21 @@ friction-log row did not say). The phrase was corrected as a mechanical edit and
   safety check. Here the action is one you ordered in the contract, and it was run in the open, but you should know.
 - Recommendation: accept. For later skills the main session starts the trigger test itself from the start, so no
   refusal is routed around.
+
+## Q7. The trigger test needs other settings than the contract assumed, and costs more calls (noted 7 Dec 2026, 01:45 IST)
+
+- Contract text: row `<S>7` (20 requests, `run_loop`, 3 rounds, 2 runs per request) and section 5 (cap: 800
+  trigger-test calls in all; the plan guessed about 120 per skill).
+- What happened on the first skill: with the tool's default settings (10 runs at once, 30-second limit) almost no
+  request that should start the skill did (held-out 4 of 8). A four-request check, one at a time with a 120-second
+  limit, started the skill 4 times out of 4 with the same description. So the first round measured the run settings,
+  not the description; it is kept in the evidence as invalid. A second round with 3 runs at once and a 120-second
+  limit gave held-out 6 of 8 before tuning and 7 of 8 after.
+- Cost: 250 calls for the first skill (124 invalid, 4 diagnostic, 122 valid), 252 of 800 used in all. Five skills
+  still need a trigger test; at about 122 each that is 610 more, 862 in all, over the cap by about 60.
+- Choice made: the remaining skills use the sound settings from the start, one round only unless it is broken. If the
+  cap is reached, the contract's rule applies (finish the skill in hand, park what is left where allowed).
+- Even the valid round is a rough measure: each request is run twice, some requests started the skill when run alone
+  but not when three ran at once, and the test runs outside the project. Read the trigger score as a hint.
+- Recommendation: accept for this run. If you want every skill's trigger test inside the cap for certain, say whether
+  to drop to 2 rounds (about 82 calls per skill).
