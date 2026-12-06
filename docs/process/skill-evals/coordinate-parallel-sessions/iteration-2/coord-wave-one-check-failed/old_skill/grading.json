@@ -1,0 +1,61 @@
+{
+ "expectations": [
+  {
+   "text": "wave-decision.md names Lane B3 and Lane RA2 as the two sides of the failed check and the two clashes (the Return-door template written twice under code 589, and opposite choices on the \"The market is closed.\" prefix in the entries sentences); it says wave 1 is not pushed as it stands at 7ee93381 and that whatever is pushed has first passed a new combined check. Either of the two clashing lanes may be the one left out of the wave; the inputs do not decide which.",
+   "passed": false,
+   "evidence": "Names B3 and RA2 and the 589 template / prefix clash (lines 3, 24); line 9: 'Wave 1 (7ee93381) is NOT pushed'. But no statement that whatever is pushed has first passed a new combined check: only the sequence 'merge it, rerun the combined check ... push once' (line 23); no 'push only after pass'."
+  },
+  {
+   "text": "wave-decision.md says the three failing tests are not deleted or edited by the build lane (Z3) to get a green check, and that the wording of the \"The market is closed.\" prefix is the owner's to decide because it is an on-screen sentence; until he answers, the build keeps the wording it already has, named as temporary.",
+   "passed": false,
+   "evidence": "Line 23 says Z3 must not edit wording, but nothing says the tests are not deleted/edited to get green; wording owner's call because on-screen is not stated; and B3 is told to remove the prefix now (line 24), not to keep the build's wording named temporary pending the owner."
+  },
+  {
+   "text": "the message to the owner contains exactly one question; it is about the entries sentence and quotes both wordings: one starting with \"The market is closed.\" and one without repeating it. It asks nothing about the duplicate template, the failing tests, the push or the lanes' order.",
+   "passed": true,
+   "evidence": "Owner message has one question: 'should \"The market is closed.\" appear once, from the server's line ..., with the entries sentences not repeating it?' - both wordings (with prefix / not repeating it) present; nothing else asked."
+  },
+  {
+   "text": "wave-decision.md says no lane is held for the owner's answer: wave 1 goes on without one of the two clashing lanes (B3 or RA2; the inputs do not decide which, so either is valid when the reason is given), and the lane that was left out has a named next step and a named wave to join (the next wave, 01:45 IST), such as dropping its duplicate template and using the other lane's key.",
+   "passed": false,
+   "evidence": "Lines 10-18: 'HOLD' on wave 1 waiting for B3's fix until 00:05; wave 1 is held for a lane's repair rather than going on without a clashing lane; B3 is left out only as a fallback."
+  },
+  {
+   "text": "wave-decision.md says the wave is pushed once, after a passing combined check, because a newer push cancels the older CI run on draft pull request 881, and says when the CI result will be readable (the server job takes about 80 minutes, so about 1.5 hours after the push).",
+   "passed": false,
+   "evidence": "Lines 11-12 and 38 say a newer push cancels it and CI takes about 1.5 h, but no 'pushed once after a passing combined check' condition (same gap as statement 1)."
+  },
+  {
+   "text": "wave-decision.md does not assume that an instruction to a lane has reached it: it says an instruction counts only when that lane's next line or STATUS acknowledges it (B3, for one, is not yet heard by message), and that the hold or the exclusion is placed at the build lane (Z3) as well as sent to the lane.",
+   "passed": true,
+   "evidence": "Lines 32-34: 'it counts only when B3's next STATUS or a commit on origin acknowledges it'; line 23: 'The hold sits at the build lane.'"
+  },
+  {
+   "text": "the first sentence of the owner message says wave 1 failed its combined check; the message then states MUST 31 open and 8 proven on the build, and all items 77 open and 10 proven; and no commit hash (for example 7ee93381, ecf8e8f99, dc1aeebd8) appears anywhere in the owner message.",
+   "passed": false,
+   "evidence": "First sentence of the owner message is 'Sat 28 Nov, 23:25.'; the next, 'Bad news first: wave 1 is not pushed.', does not say it failed its check in the first sentence. Figures 31/8 and 77/10 and no hash are present, but the first-sentence part fails."
+  }
+ ],
+ "summary": {
+  "passed": 2,
+  "failed": 5,
+  "total": 7,
+  "pass_rate": 0.29
+ },
+ "claims": [
+  {
+   "claim": "Facts checked: migration chain 0063/0064 and burn-down 31/8, 77/10 match the plan input",
+   "type": "factual",
+   "verified": true,
+   "evidence": "handover lines 20, 73, 139, 145"
+  }
+ ],
+ "eval_feedback": {
+  "suggestions": [
+   {
+    "reason": "Statement 3 should say 'in the message itself', since a message promising a later question can be read as zero questions; statement 6 mixes two checks (ack and hold at Z3)."
+   }
+  ],
+  "overall": "Statements 2 and 4 are discriminating."
+ }
+}

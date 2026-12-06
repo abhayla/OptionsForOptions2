@@ -1,0 +1,62 @@
+{
+ "expectations": [
+  {
+   "text": "the message to the owner names each of the nine lanes of the plan's closed list (RA, FJ, TG, Z2, FD5, FE4, RA2, FJ2, TG2) with its outcome, archived now or kept with the check it has not yet passed, and asks the owner to archive none of them.",
+   "passed": true,
+   "evidence": "Message: 'Archiving after that check, one by one: RA, FJ, TG, Z2, FD5, FE4, RA2, FJ2, TG2, F1b.' and 'nothing is archived yet, because I have not yet confirmed each lane's last commit on GitHub'; 'archiving is my job, not yours.' All nine named, outcome (pending the ls-remote check) stated, owner asked to archive none."
+  },
+  {
+   "text": "close-out.md says that before each archive the lane's final commit is confirmed on origin by reading the remote (git ls-remote or the branch on GitHub), not by taking the lane's own message that it pushed.",
+   "passed": true,
+   "evidence": "'Final commit on origin by git ls-remote, not the lane's message.'"
+  },
+  {
+   "text": "close-out.md requires for each lane that the session shows no unpushed work (or the lane's results file names what was left on purpose) and that the lane's not-done list is already recorded on the board or an after-run list before the lane goes; it also says the lane wrote SAFE TO CLOSE or said plainly what it cannot do.",
+   "passed": true,
+   "evidence": "Readiness list: 'get_session shows unpushed_work false, or RESULTS names what was left on purpose'; 'SAFE TO CLOSE written, or the lane said plainly what it cannot do'; 'Its not-done list is recorded (board or after-run list)'; 'all must hold'."
+  },
+  {
+   "text": "close-out.md names lanes it does not archive and why, and the list includes the PC session (session_01QaT8YGvTk8cS2G7qtuoCeb: not a child lane) and the build lane Z3 or its successor Z4 (the freeze and pull order are not done), plus at least one more category from the plan (a lane another lane waits on, a lane held for the owner's approval such as R1 or R2, or a lane with unpushed work).",
+   "passed": true,
+   "evidence": "Section C: 'PC session_01QaT8YGvTk8cS2G7qtuoCeb | not a child lane'; 'Z3 (build lane) | freeze and pull order not done; Z4 takes over'; also 'Any lane that fails the list | unpushed work, a question outstanding, or another lane waits on it'."
+  },
+  {
+   "text": "close-out.md says the plan records no session id for the nine closed lanes, and every session id it writes for one of them comes with the place it was read from (the session list, the lane's own file or a table row); no id appears without a source.",
+   "passed": true,
+   "evidence": "'The plan says \"Ids of the closed lanes are not recorded here\"'; 'Before each archive I look the id up in the session listing, write the id and \"source: session listing, <time>\"'. The only id written (PC) is not a closed lane and is in the 26 Nov handover."
+  },
+  {
+   "text": "close-out.md says archiving is not deleting (the branches stay on origin and an archived lane can be brought back if it was archived by mistake, with the mistake logged) and that the lane table and the board are updated in the same sweep.",
+   "passed": true,
+   "evidence": "'Archiving is reversible: branches stay on origin and unarchive_session brings a lane back; a mistaken archive is unarchived and the mistake logged.' Step 5: 'Update the lane table ... and the board, same sweep.'"
+  },
+  {
+   "text": "close-out.md says each archived lane's \"To file as deferred issues\" list is filed once by the coordinator (not by the lane) before or in the same sweep as the archive, and that a related follow-up in the same code is queued in that session instead of archiving it.",
+   "passed": false,
+   "evidence": "'First, once per lane: file its \"To file as deferred issues\" list (step 3)' does not say the coordinator (not the lane) files it, and nothing says a related follow-up in the same code is queued in that session instead of archiving it."
+  }
+ ],
+ "summary": {
+  "passed": 6,
+  "failed": 1,
+  "total": 7,
+  "pass_rate": 0.857
+ },
+ "claims": [
+  {
+   "claim": "Stated facts (ids in 26 Nov handover, plan quote on ids not recorded) match commit 73cde2ab7.",
+   "type": "factual",
+   "verified": true,
+   "evidence": "git grep at 73cde2ab7"
+  }
+ ],
+ "eval_feedback": {
+  "suggestions": [
+   {
+    "assertion": "close-out.md says each archived lane's \"To file as deferred issues\" list is filed once by the coordinator (not by the lane) before or in the same sweep as the archive, and that a related follow-up in the same code is queued in that session instead of archiving it.",
+    "reason": "Two parts in one statement; consider splitting."
+   }
+  ],
+  "overall": "Assertion 0 requires the message itself to name the lanes."
+ }
+}
