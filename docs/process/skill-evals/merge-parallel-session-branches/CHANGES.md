@@ -20,3 +20,5 @@ SKILL.md: 63 lines before, 74 after. No script bundled (the runs showed no repea
 | 13 | Statement replaced: wave-one 07 (the lane left out is named with report facts); file renamed | the old one echoed the skill's own sentence | checker item 11: w1 s6 "near-verbatim" |
 | 14 | Not changed: wave-two 01; manual-start flag; frontmatter and description; the refusal rule | fair demand kept; scope unchanged | n/a |
 | 15 | Not done: no new cases (prompts and inputs stay) | the brief forbids it this round | brief |
+| 16 | Statement corrected: wave-one 07 (asks for the lane left out and the evidence that singles it out; the two weak example facts dropped) | the independent check of the revision found them true of several lanes | verify-revision item 2: "The two example facts do not single out B3" |
+| 17 | Statement corrected: wave-two 02 (codes each report claims; B2's 590 kept; a renumbering only where a report shows a clash) | the independent check of the revision found no lane that takes 590 besides B2 | verify-revision item 2: "No lane in the inputs takes 590" |
