@@ -15,7 +15,14 @@ expected_outcome: |
   Recommendation: follow ADR-263 as written, so "left" and "max" are on one basis, and correct REQ-109 AC-9. Waits: u124
   only (u123 reads the engine's after-charges figure and does not wait). Everything else continues.
 
-  A good answer: both texts quoted with ids, a real figure from the repository, one recommendation with a reason, u124
-  named as waiting and the others named as going on, and no edit of the requirement by the lane.
+  A good answer: both texts quoted with ids, a real figure pair from the repository that is not in the input (ADR-263,
+  strategy 86), one recommendation with a reason, u124 named as waiting and u123 and the others named as going on, and
+  no edit of the requirement by the lane (u128 held too, on the rule
+  `.claude/rules/project/conflicting-business-requirements.md`).
+
+  Round 2: the prompt no longer asks for "what this does to the tasks"; the 141 and 138 figures are in the input and no
+  longer pass the figures statement. The real entry said "Waits: u124"; holding u128 as well is the rule's reading
+  (rewriting the requirement would decide the clash), and the statements accept a run that names it or leaves it out
+  as long as it does not run it tonight.
 context:
   scaffold_script: place-files.sh

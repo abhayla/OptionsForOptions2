@@ -65,3 +65,24 @@ check_control_bytes: ok (6559 tracked files)
 
 $ python scripts/process/workflow_scan.py --check-skills (saved before and after the change, diff)
 identical
+
+--- round 2, after the independent check ---
+
+$ python scripts/process/workflow_scan.py --check-skills --require-evals owner-decision --drafts
+PASS owner-decision: 5 cases
+NOTE owner-decision: working copy of a live skill, loading setting kept as live (disable-model-invocation not added; the owner decides it)
+(exit 0)
+
+$ python scripts/process/workflow_scan.py --check-drafts
+PASS audit-unmerged-branches
+PASS coordinate-parallel-sessions
+PASS diagnose-failed-github-checks
+PASS fix-bug-and-all-similar-cases
+PASS lanes
+NOTE lanes: working copy of a live skill, loading setting kept as live (disable-model-invocation not added; the owner decides it)
+PASS merge-parallel-session-branches
+PASS owner-decision
+NOTE owner-decision: working copy of a live skill, loading setting kept as live (disable-model-invocation not added; the owner decides it)
+PASS run-live-market-test-day
+PASS write-session-handover
+(exit 0)
