@@ -2,17 +2,13 @@
 
 ## Verdict and recommendation
 
-Recommendation: decline. The bar was not met. Nothing live was changed: the folder `.claude/skills/owner-decision/` is untouched (`GC-SKILLS1-proofs/q5.txt`, the `git diff --stat` line printed no output). The change stays a draft in `docs/process/skill-drafts/owner-decision/`.
+Recommendation: decline. The bar was not met. Nothing live was changed: the folder `.claude/skills/owner-decision/` is untouched (`GC-SKILLS1-proofs/q8.txt`, the `git diff --stat` line printed no output). The change stays a draft in `docs/process/skill-drafts/owner-decision/`.
 
 Bad news first, each with its source:
 - The new version scored 0.5438 over all 32 test statements. The bar is 0.80. The live version scored 0.4152 (`GC-SKILLS1-proofs/q6.txt`).
 - The revision did not help. Round 1 was 0.5534 against 0.3672 (`CHANGES.md`, ledger row q3). Round 2 was 0.5438 against 0.4152 (`q6.txt`). The new version did not rise and the gap shrank.
 - On the two everyday (routine) cases the new version is lower on one: 0.4286 against 0.5714 on the combined-order case (`q6.txt`). The checker said this turns on where one clause stands in a line, so it measures layout, not quality (`q4-verify.md`, item 3). The bar still counts it.
-- The second round was tuned on the first round's failures. The fairness check found that 7 statements, and up to 11 of the 32, can be passed just by following a sentence added after round 1. One statement (mockup 4) had been loosened to fit the new version's own wording, and was tightened again before grading (`q4-verify-revision.md`, items 2 and 3; `CHANGES.md` row 16).
-- One run per case and version. How much a score moves between repeat runs was not measured.
-- Before any run, the first checker judged that 5 of the 20 owner-away statements lean on the new section's wording, and that a careful run with the live skill should already pass 4 to 5 of 7 on those cases, because a project rule already forces most of the same lines. So these cases can show only a small gain (`q1-verify.md`, final counts; ledger row q1).
-- No unseen case was tried. All five cases were used to revise the skill.
-- The checker found the transcripts are the helpers' own short reports, so "nothing outside the copy was read" rests on them (`q4-verify.md`, item 2).
+- The second round was tuned on the first round's failures. The fairness check found that 7 statements, and up to 11 of the 32, can be passed just by following a sentence added after round 1. One statement (the fourth statement of the mockup case) had been loosened to fit the new version's own wording, and was tightened again before grading (`q4-verify-revision.md`, items 2 and 3; `CHANGES.md` row 16).
 - The Haiku (smaller model) mean is 0.6057, with one run at 1 of 7 (below).
 - The method's validator rejects the live skill too (below).
 
@@ -22,7 +18,7 @@ You are asked to decide one thing: leave the live skill as it is (decline) or as
 
 ## Purpose
 
-`owner-decision` is the live six-step routine for a product question to you and for recording your answer as a decision row. The proposed change adds a 27-line section for when you are away: when to park a question instead of deciding it, the fixed lines of an entry (Business call, Spec basis, Real case, Recommendation, Meanwhile, Waits), commit and name the file in the handover, and how to write your answer back (`ANSWERED ...` or `No spec change: <reason>`). Round 2 added five general sentences to that section and the write-back (`CHANGES.md`). Steps 1 to 6, the frontmatter and both scripts are unchanged. The file grew from 64 lines (4547 bytes) to 94 lines (7115 bytes) (`q4-verify-revision.md`, item 1). Source: `docs/process/skill-drafts/owner-decision/SKILL.md`.
+`owner-decision` is the live six-step routine for a product question to you and for recording your answer as a decision row. The proposed change adds a section of about 31 lines (32 lines added and 2 removed against the live file) for when you are away: when to park a question instead of deciding it, the fixed lines of an entry (Business call, Spec basis, Real case, Recommendation, Meanwhile, Waits), commit and name the file in the handover, and how to write your answer back (`ANSWERED ...` or `No spec change: <reason>`). Round 2 added five general sentences to that section and the write-back (`CHANGES.md`). Steps 1 to 6, the frontmatter and both scripts are unchanged. The file grew from 64 lines (4547 bytes) to 94 lines (7115 bytes) (`q4-verify-revision.md`, item 1). Source: `docs/process/skill-drafts/owner-decision/SKILL.md`.
 
 ## Cases
 
@@ -60,9 +56,16 @@ The bar for this skill (the branch for letter q in `bar_met`, `scripts/process/g
 
 The checker's own readings did not reach 0.80: with the two disputed statements flipped for the new version it was 0.612, and 0.641 with a third flipped (`q4-verify.md`, item 4). Declined under every reading.
 
+## What the numbers do not show
+
+- One run per case and version. How much a score moves between repeat runs was not measured.
+- Before any run, the first checker judged that 5 of the 20 owner-away statements lean on the new section's wording, and that a careful run with the live skill should already pass 4 to 5 of 6 or 7 on those cases, because a project rule already forces most of the same lines. So these cases can show only a small gain (`q1-verify.md`, final counts; ledger row q1).
+- No unseen case was tried. All five cases were used to revise the skill.
+- The checker found the transcripts are the helpers' own short reports, so "nothing outside the copy was read" rests on them (`q4-verify.md`, item 2).
+
 ## Haiku pass
 
-The new draft run by the smaller Haiku model, one run per case: 3 of 7, 6 of 6, 6 of 7, 3 of 5, 1 of 7; mean 0.6057 (`GC-SKILLS1-proofs/q5.txt`). Not comparable with the figures above. The weakest, 1 of 7 on the combined-order case, failed on content (no units or lot size, no freeze limit, no review screen), per `iteration-2/benchmark.md`. Each run's model was read from its own transcript: claude-haiku-5-5 in every run (`haiku-pass/RUN-RECORD.md`). The same record says the combined-order run tried once to change folder into the main checkout and the machine refused it before anything was read. The record does not say that this stopped the run or caused the 1 of 7.
+The new draft run by the smaller Haiku model, one run per case: paper-order 3 of 7, profit 6 of 6, roll 6 of 7, mockup 3 of 5, combined-order 1 of 7; mean 0.6057 (`GC-SKILLS1-proofs/q5.txt`). Not comparable with the figures above. The weakest, 1 of 7 on the combined-order case, failed on content (no units or lot size, no freeze limit, no review screen), per `iteration-2/benchmark.md`. Each run's model was read from its own transcript: claude-haiku-5-5 in every run (`haiku-pass/RUN-RECORD.md`). The same record says the combined-order run tried once to change folder into the main checkout and the machine refused it before anything was read. The record does not say that this stopped the run or caused the 1 of 7.
 
 ## Trigger test
 
@@ -72,7 +75,7 @@ Not applicable. The skill is declined at step 6, and the contract skips the trig
 
 Anthropic's skill-creator check, on the draft: `Unexpected key(s) in SKILL.md frontmatter: when_to_use. Allowed properties are: allowed-tools, compatibility, description, license, metadata, name` (exit 1). The same line is printed for the live skill, so the key is the live file's own and not caused by this change.
 
-The project's own check: `PASS owner-decision: 5 cases`, with a NOTE that this is a working copy of a live skill and the live loading setting is kept. Source: `GC-SKILLS1-proofs/q5.txt` (the validator lines are as printed there).
+The project's own check: `PASS owner-decision: 5 cases`, with a NOTE that this is a working copy of a live skill and the live loading setting is kept. Source: `GC-SKILLS1-proofs/q8.txt` (the validator lines are as printed there).
 
 ## Results page
 
@@ -88,4 +91,4 @@ Not recommended. If you did approve anyway, the three files of the draft would r
 
 ## What changes if you decline
 
-Nothing live changes. The draft and its evidence stay on file. Open question for you (Q16 in the owner-questions file), one line: keep the owner-away section only, as a small separate change, since that is the one part with a measured lead (+0.2619, `q6.txt`)? Recommendation: yes, try it later with unseen cases and several runs per case, and fix the checker's two flagged statements first (mockup 4 wording, combined 7 layout). This is not covered by any question in `docs/process/owner-questions-2026-12-07-gc-skills1.md` (Q13 is only about the loading setting); it is new.
+Nothing live changes. The draft and its evidence stay on file. Open question for you (Q16 in the owner-questions file), one line: keep the owner-away section only, as a small separate change, since that is the one part with a measured lead (+0.2619, `q6.txt`)? Recommendation: yes, as a small separate change tested on fresh cases (the packet's note about several runs and the two flagged statements is a suggestion, not in Q16). This is not covered by any question in `docs/process/owner-questions-2026-12-07-gc-skills1.md` (Q13 is only about the loading setting); it is new.
