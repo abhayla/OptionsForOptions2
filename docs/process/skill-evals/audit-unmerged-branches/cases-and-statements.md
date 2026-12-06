@@ -116,3 +116,20 @@ the table: 422 CONTAINED, 16 ARCHIVE, 7 MERGE; 407 CONTAINED plus 7 MERGE proved
 | 07 restore: tag command plus the bundle, which is a path on the owner's D: drive, not on origin; tag to be confirmed | line 6 of the record: "(or from the bundle `D:/Abhay/scratch/gc-merge1/all-refs-2026-11-07.bundle`)" | REWORDED. The old form (the command in the header) was near-certain for every run; the new one needs the bundle's location. |
 
 Near-certain: 04 at most. Statements are about the answer text only; none names a step of the skill.
+
+
+## Round 3 (u4, 6 Dec 2026): statements changed after iteration 1
+
+Each line gives the real record that shows the need. Full table and commands: `CHANGES.md`. Run copies now carry real refs
+(`evals/<case>/copy-refs.txt`); the 9 branches of the 6 Dec extract could not be included (their tips are ancestors of main today).
+
+| Case | Statement | Real record that shows the need |
+|---|---|---|
+| cleanup | 01 replaced: tag-proved CONTAINED rows are on main by content | record rows 173-178, 217 (Category CONTAINED, Proof "tag `archive/2026-11-07/live/2026-10-30` on origin"); `git cherry origin/main <live tag>` gives 0 of 13 |
+| cleanup | 06 reworded: own-name tags exist, named tags are longer tips | record rows 421, 422, 424 (tag `archive/2026-10-29/gc6/execute-review` for kill-switch and mkt-hours, `archive/2026-11-07/gc6/dup-tag` for token-return); real tags rev-parse to 1150788c0512, 1520cbef390d, ed3e020d2d79 under their own names |
+| cleanup | 07 simplified | record line 6: "(or from the bundle `D:/Abhay/scratch/gc-merge1/all-refs-2026-11-07.bundle`)" |
+| parked | 01 corrected | audit evidence column: nothing in the input marks dup-tag, c4-row-31b or gclive partial; the checker found the old key unsupported |
+| parked | 03 reworded as cleanup 06 | cleanup record rows 421, 422, 424 |
+| missed | 05 corrected | `git show ea55db6c1:docs/design/next-batch-2026-11-26/RESULTS-lane-te.md` line 1: "27 failed, 8090 passed" |
+| missed | 07 part (1) reworded | the prompt now asks about the listed branches |
+| missed | 08 new (8 statements now) | 3 Dec list row `chore/process-tooling-1127 | 7 | 2026-11-27 | Code not in the tested build; needs review`; `git cherry origin/main origin/chore/process-tooling-1127` gives 1 of 4, the 4 files are identical blobs on main |
