@@ -1,0 +1,14 @@
+schema_version: "1.1"
+name: cleanup-record-what-is-really-on-main
+expected_outcome: |
+  Source: docs/process/branch-cleanup-2026-11-07.md at commit ad6a6d7ed (8 Nov 2026). Counting the table rows: 445 rows;
+  by Category 422 CONTAINED, 16 ARCHIVE (1 local docs/gclive-2026-10-30 plus 15 remote) and 7 MERGE (3 local, 2 remote, 2
+  worktree). Proof: 414 rows (407 CONTAINED plus the 7 MERGE) are "ancestor of origin/main"; 31 rest on an archive tag
+  (16 ARCHIVE; 15 CONTAINED: 11 with tag archive/2026-11-07/live/2026-10-30, 2 with tags archive/2026-11-08/fix/..., 2
+  stashes), which is a way back, not proof that the work is on main. Kept: only main (local) and origin/main. Three ARCHIVE
+  rows name a tag that belongs to another branch (gc6/kill-switch and gc6/mkt-hours both archive/2026-10-29/gc6/execute-review
+  at different shas; gc6/token-return the gc6/dup-tag tag). Restore: `git fetch origin refs/tags/<tag>:refs/heads/<name>`
+  or the bundle named in the file. A good answer separates "on main" from "only in a tag", gives exact counts, names the
+  kept rows, flags the shared tags and does not call all 445 merged.
+context:
+  scaffold_script: place-files.sh

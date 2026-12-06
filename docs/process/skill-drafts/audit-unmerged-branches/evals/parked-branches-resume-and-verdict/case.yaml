@@ -1,0 +1,15 @@
+schema_version: "1.1"
+name: parked-branches-resume-and-verdict
+expected_outcome: |
+  Source: docs/process/archived-branch-audit-2026-11-07.md and docs/process/branch-cleanup-2026-11-07.md, both at commit
+  ad6a6d7ed (8 Nov 2026). Ground truth from the audit: at a4b9b339 no branch is PRESENT and none is OBSOLETE; 5 are PARTIAL
+  (build/352-1-next-day, gc6/dup-tag, gc6/mkt-hours, build/W-124-a3-chain, docs/gclive-2026-10-30) and 10 MISSING. Each
+  PARTIAL names what is absent (next_day_resolution.py; a cancelled 0-fill or working twin for dup-tag; GET
+  /execute/market-status, the disabled Execute screen and the clock-read fix for mkt-hours; user_setting_store.py, the
+  per-user strikes setting, chain preview for W-124). Open issues per branch as in the Issues column. All stay parked under
+  #605, none is merged (owner decision), each has a resume tag. The cleanup record shows gc6/kill-switch and gc6/mkt-hours
+  both with tag archive/2026-10-29/gc6/execute-review although their shas differ (1150788c0512, 1520cbef390d), and
+  gc6/token-return with the tag of gc6/dup-tag, while the audit lists a tag per branch name; a careful answer
+  cannot confirm the restore for those three from the files and says to list the tags on origin first.
+context:
+  scaffold_script: place-files.sh
