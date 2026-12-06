@@ -1,0 +1,16 @@
+$ python docs/process/skill-drafts/write-session-handover/scripts/lint_handover.py --self-test
+self-test: PASS
+$ python scripts/process/workflow_scan.py --check-skills --require-evals write-session-handover --drafts
+PASS write-session-handover: 3 cases
+$ python scripts/process/workflow_scan.py --check-drafts
+PASS audit-unmerged-branches
+PASS coordinate-parallel-sessions
+PASS diagnose-failed-github-checks
+PASS fix-bug-and-all-similar-cases
+FAIL lanes: cases.md lists 0 real cases with a date and 8+ words (need 3); cases.md has 'Expected with this skill:' 0 times (need 3); mentions push/merge/deploy/order/delete: frontmatter needs disable-model-invocation: true
+PASS merge-parallel-session-branches
+PASS run-live-market-test-day
+PASS write-session-handover
+$ cd <skill-creator> && python -m scripts.quick_validate <repo>/docs/process/skill-drafts/write-session-handover
+Skill is valid!
+exit=0
