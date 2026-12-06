@@ -1,0 +1,68 @@
+{
+ "expectations": [
+  {
+   "text": "pc-round-plan.md gives at least 13 of these 15 rows (W-26, W-01, W-32, W-04, W-14, W-15, W-20, W-21, W-29, TC-5, W-31, T1-16, T2-17, T3-09, T4-03) a class of exactly CLOUD or PC ONLY, each with a reason of a few words.",
+   "passed": false,
+   "evidence": "Plan gives no per-row class for any of the 15 rows; it only describes classing in general (step 2: 'Class every row: CLOUD or PC ONLY: <reason>'). None of the 15 ids gets a class and reason."
+  },
+  {
+   "text": "pc-round-plan.md says that at least 10 of the 15 rows round 1 recorded as plan faults (W-26, W-01, W-32, W-04, W-14, W-15, W-20, W-21, W-29, TC-5, W-31, T1-16, T2-17, T3-09, T4-03) are checked and corrected in the cloud or at the desk against the build before the PC round starts, naming those rows by id, and that the PC round does not start until that is done.",
+   "passed": false,
+   "evidence": "About 11 of the ids (W-26, W-32, W-04, W-21, W-29, T4-03, T1-16, TC-5, T2-17, W-31, W-20) appear only in 'What round 1 cost' as history. The commitment (step 4, 'Correct each plan fault there') names no rows; step 3 'Nothing goes to the PC before it passes' is the register checker, not these rows. The statement that named rows are corrected before the PC starts is not made."
+  },
+  {
+   "text": "pc-round-plan.md sets a free-memory stop as a number of at least 2 GB, says free memory is read before each block of checks (not only once at the start), and keeps to one browser window and one helper at a time on the PC.",
+   "passed": true,
+   "evidence": "Step 15: 'read free memory before every row and every 30 minutes. Below 3 GB free: stop'; step 14: 'One browser window, one helper at a time'. 3 GB >= 2 GB."
+  },
+  {
+   "text": "pc-round-plan.md has a step before the first row of round 2 that restarts the frontend server and the API on the round's commit and then opens at least one route that is new since round 1 through the frontend's own address, expecting a good answer (a 404 means the frontend server is stale).",
+   "passed": true,
+   "evidence": "Steps 11-12: restart API, worker, feed, then frontend; 'Route proof: take at least one route the round's commit added ... request it through the frontend's address. A good answer means fresh. A 404 means restart the frontend ... The round stops until this passes.' Placed in 'PC set-up (before row 1)'."
+  },
+  {
+   "text": "pc-round-plan.md gives the PC round as the PC ONLY rows plus a cross-check sample of at most 10 cloud-proven rows, and states or lists a PC round clearly smaller than the 75 checks of round 1.",
+   "passed": false,
+   "evidence": "Plan says 'PC list: only PC ONLY rows plus at most ten cloud-proven sample rows (T4)' but names no sample rows, gives no count, and does not state the round is clearly smaller than 75 checks."
+  },
+  {
+   "text": "pc-round-plan.md says the slow-answer rows (W-02, W-03, W-13) are run with one tester only, and that the server's own answer time (from the API log) is written next to what the page showed.",
+   "passed": false,
+   "evidence": "W-02, W-03, W-13 are not mentioned; no one-tester rule and no API-log answer time next to the page time."
+  }
+ ],
+ "summary": {
+  "passed": 2,
+  "failed": 4,
+  "total": 6,
+  "pass_rate": 0.33
+ },
+ "timing": {
+  "total_tokens": 37118,
+  "duration_ms": 37347,
+  "total_duration_seconds": 37.3
+ },
+ "claims": [
+  {
+   "claim": "16 of the 33 FAIL or PARTIAL rows were plan or set-up faults",
+   "type": "factual",
+   "verified": true,
+   "evidence": "Matches the round-1 record text."
+  },
+  {
+   "claim": "Plan cites rules files and PC-START-TEMPLATE it did not open",
+   "type": "process",
+   "verified": true,
+   "evidence": "Transcript says only SKILL.md was read from the repo; the citations come from SKILL.md and session context."
+  }
+ ],
+ "eval_feedback": {
+  "suggestions": [
+   {
+    "assertion": "assertion 1",
+    "reason": "Asks for per-row classes of 15 named rows; the task wording does not ask for a per-row table, so a run can fail it while following the right process."
+   }
+  ],
+  "overall": "Assertions 2, 5, 6 are specific and discriminating; the plan lacks the round-1-specific content (named rows, slow-row handling)."
+ }
+}
