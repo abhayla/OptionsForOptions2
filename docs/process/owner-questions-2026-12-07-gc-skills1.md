@@ -143,3 +143,18 @@ friction-log row did not say). The phrase was corrected as a mechanical edit and
   `--model claude-sonnet-5-5`; only the Sonnet call is used as proof.
 - Fix applied: every `claude -p` call from now on names its model; this is added to the friction log at stage E.
 - Nothing for you to decide; this is a disclosure.
+
+## Q11. Skill 3's test cases took a small third touch, and its test runs use frozen copies of the project (noted 7 Dec 2026, 02:40 IST)
+
+- Contract rule: two rounds per item, then park or decline.
+- What happened on d1 (test cases of `fix-bug-and-all-similar-cases`): round 1 failed the independent check (one
+  case pointed the run at a commit that already held the fix brief; three input lines came from later records).
+  Round 2 passed. The checker still named leftovers: header lines in the input files that named later records, one
+  statement that misdescribed what was missing, and a missing hint on how to run a test without a database. A helper
+  applied those three mechanical corrections and the same checker passed them (round 3, `d1-verify.md`).
+- Why not park: the leftovers were hints of the answer inside the test inputs. Leaving them in would have made the
+  test easier for both kinds of run and the result less true. Same reasoning as Q5.
+- Also decided: because the main checkout holds the later fixes and findings, each test run of this skill works only
+  in a separate copy of the project frozen at the moment of its bug, with no later history reachable. The draft's
+  `cases.md` is not given to the runs, because it describes these same real cases.
+- Recommendation: accept both. Nothing for you to decide unless you want the two-round rule applied strictly.
