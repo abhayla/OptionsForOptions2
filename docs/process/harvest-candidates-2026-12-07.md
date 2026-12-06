@@ -35,7 +35,7 @@ Kit files are never edited in this project (`.claude/kit/GUIDE.md`, section "Kit
 
 5. **Helper worktrees inside the checkout made the style-warning count triple**
    - Kit files: `.claude/agents/builder.md`, `.claude/agents/builder-b.md`, `.claude/agents/builder-c.md` (`isolation: worktree`). The count check itself is a project script, `scripts/ruff_ratchet.py`, not a kit file.
-   - What goes wrong: helper worktrees sit under `.claude/worktrees/` inside the checkout. The style-warning count check (it fails when any count rises above its saved baseline) then counts each file three times, and the pre-push run stops.
+   - What goes wrong: helper worktrees sit under `.claude/worktrees/` inside the checkout. The check that the number of style warnings never rises then failed, with counts that rose, for example `UP041 rose 1 -> 3`, and `95 rule(s) rose`; the pre-push run stops.
    - Evidence: `docs/process/friction-log.md`, row dated 2026-12-07, which quotes the lines "ruff ratchet: UP041 rose 1 -> 3" and "ruff ratchet: FAIL, 95 rule(s) rose". The 5 Dec row in the same file (line 98: "builder worktrees made ruff count every rule 5x") is the same fault seen before.
    - Suggested fix: create helper worktrees outside the checkout, or have the kit's guidance exclude `.claude/worktrees/` from the counts.
    - Size: medium.
