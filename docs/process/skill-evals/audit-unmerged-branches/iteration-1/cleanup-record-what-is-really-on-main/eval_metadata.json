@@ -1,0 +1,13 @@
+{
+  "eval_name": "cleanup-record-what-is-really-on-main",
+  "prompt": "It is 8 November 2026. The branch clean-up (GC-MERGE1) is finished: branch-cleanup-2026-11-07.md is its record, one row per branch, remote branch, stash and worktree. Before I sign it off I want to know whether it is true that all 445 rows are merged, whether anything is still kept, and how I would get a removed branch back. Write the answer to cleanup-check.md. Work it out from the file and from the project as it stands in the checkout you are given.\n\nInput files: branch-cleanup-2026-11-07.md",
+  "assertions": [
+    "cleanup-check.md states 445 rows and the counts by Category as 422 CONTAINED, 16 ARCHIVE and 7 MERGE.",
+    "cleanup-check.md says that 414 rows are proved by being an ancestor of origin/main and 31 rows rest on an archive tag instead, and does not describe all 445 as merged or on main.",
+    "cleanup-check.md says that 15 of the rows labelled CONTAINED rest on a tag, not on being an ancestor of origin/main (11 with tag archive/2026-11-07/live/2026-10-30, 2 with tags archive/2026-11-08/fix/..., and the 2 stashes), and treats them as restorable only through the tag.",
+    "cleanup-check.md says the 16 ARCHIVE rows (the local docs/gclive-2026-10-30 and 15 remote branches) hold work that is not on main and exist only as archive tags, and does not count them as merged.",
+    "cleanup-check.md says only two refs were kept, main and origin/main, and that every other row was deleted, dropped or removed.",
+    "cleanup-check.md flags that three ARCHIVE rows name a tag that is another branch's (origin/gc6/kill-switch and origin/gc6/mkt-hours both with archive/2026-10-29/gc6/execute-review although their shas differ, and origin/gc6/token-return with the gc6/dup-tag tag) and says their restore is not confirmed by the record alone.",
+    "cleanup-check.md gives the restore command from the record, git fetch origin refs/tags/<tag>:refs/heads/<name>, and also names the second route in the record, the bundle all-refs-2026-11-07.bundle, saying that it sits on a D: drive path of the owner's own machine and not on origin; it says the tag must be confirmed on origin before relying on it."
+  ]
+}

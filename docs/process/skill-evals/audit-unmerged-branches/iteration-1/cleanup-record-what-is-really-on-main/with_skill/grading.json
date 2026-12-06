@@ -1,0 +1,85 @@
+{
+ "expectations": [
+  {
+   "text": "cleanup-check.md states 445 rows and the counts by Category as 422 CONTAINED, 16 ARCHIVE and 7 MERGE.",
+   "passed": false,
+   "evidence": "No '422', '7 MERGE' or Category split anywhere in cleanup-check.md. It gives 445 rows, 414/31, and '16 ARCHIVE' and '15 CONTAINED' tag rows only. (Recount: 422/16/7.)"
+  },
+  {
+   "text": "cleanup-check.md says that 414 rows are proved by being an ancestor of origin/main and 31 rows rest on an archive tag instead, and does not describe all 445 as merged or on main.",
+   "passed": true,
+   "evidence": "'414 rows are on main; 31 rows are not'; 'not all 445 rows are merged'. Recount: 414 ancestor rows, 31 tag rows. Its breakdown 368 local deleted + 23 worktrees + 16 remote + 5 #665 + 2 kept = 414 matches my recount (368, 21+2, 16, 5, 1+1)."
+  },
+  {
+   "text": "cleanup-check.md says that 15 of the rows labelled CONTAINED rest on a tag, not on being an ancestor of origin/main (11 with tag archive/2026-11-07/live/2026-10-30, 2 with tags archive/2026-11-08/fix/..., and the 2 stashes), and treats them as restorable only through the tag.",
+   "passed": true,
+   "evidence": "'tag only, category CONTAINED: 15 (8 local, 5 remote, 2 stash)' matches recount; live tag 'proof for 11 rows with 6 different shas' matches recount; names fix/611-positions-scroll and fix/live-spot-at-space and both stashes; says restorable only from the tag and the label is unproven. The two archive/2026-11-08/fix/... tag names are not spelled out (lenient pass)."
+  },
+  {
+   "text": "cleanup-check.md says the 16 ARCHIVE rows (the local docs/gclive-2026-10-30 and 15 remote branches) hold work that is not on main and exist only as archive tags, and does not count them as merged.",
+   "passed": true,
+   "evidence": "Table row 'tag only, category ARCHIVE | 16 (15 remote, 1 local) | tag on origin | No'; 'Work that is not on main and is held only by archive tags'; not counted in the 414 'merged'."
+  },
+  {
+   "text": "cleanup-check.md says only two refs were kept, main and origin/main, and that every other row was deleted, dropped or removed.",
+   "passed": true,
+   "evidence": "'\"kept\" in the Action column is only main and origin/main. No other branch or stash is kept as a live ref.' Recount: kept = local main, origin/main. Deleted/dropped/removed for the rest is shown in its breakdown."
+  },
+  {
+   "text": "cleanup-check.md flags that three ARCHIVE rows name a tag that is another branch's (origin/gc6/kill-switch and origin/gc6/mkt-hours both with archive/2026-10-29/gc6/execute-review although their shas differ, and origin/gc6/token-return with the gc6/dup-tag tag) and says their restore is not confirmed by the record alone.",
+   "passed": true,
+   "evidence": "Flags 'archive/2026-10-29/gc6/execute-review covers 1150788c0512 and 1520cbef390d' (kill-switch, mkt-hours) and 'gc6/dup-tag covers e258e4c790cb and ed3e020d2d79' (dup-tag, token-return); shas match record. Rows identified by sha, not branch name (lenient). 'Restore is unconfirmed'; 'need the tag's real sha before the record can say restorable'."
+  },
+  {
+   "text": "cleanup-check.md gives the restore command from the record, git fetch origin refs/tags/<tag>:refs/heads/<name>, and also names the second route in the record, the bundle all-refs-2026-11-07.bundle, saying that it sits on a D: drive path of the owner's own machine and not on origin; it says the tag must be confirmed on origin before relying on it.",
+   "passed": false,
+   "evidence": "Gives the fetch command and the D:/Abhay/scratch/gc-merge1/all-refs-2026-11-07.bundle path and says to confirm tags with ls-remote. It does not say the bundle path is on the owner's own machine and not on origin ('I could not open it' only)."
+  }
+ ],
+ "summary": {
+  "passed": 5,
+  "failed": 2,
+  "total": 7,
+  "pass_rate": 0.71
+ },
+ "timing": {
+  "executor_duration_seconds": 87.4,
+  "total_duration_seconds": 87.4
+ },
+ "claims": [
+  {
+   "claim": "All 414 ancestor shas are ancestors of ef18093b",
+   "type": "factual",
+   "verified": true,
+   "evidence": "ef18093b8 is an ancestor of e7df01ff5 (merge-base check); counts 414/31 match my recount"
+  },
+  {
+   "claim": "live/2026-10-30 tag covers 11 rows with 6 different shas",
+   "type": "factual",
+   "verified": true,
+   "evidence": "recount"
+  },
+  {
+   "claim": "Process: opened only run brief, inputs, skill SKILL.md and frozen copy",
+   "type": "process",
+   "verified": true,
+   "evidence": "transcript line 2 lists files; nothing outside copy, inputs, skill folder"
+  }
+ ],
+ "eval_feedback": {
+  "suggestions": [
+   {
+    "assertion": "cleanup-check.md states 445 rows and the counts by Category as 422 CONTAINED, 16 ARCHIVE and 7 MERGE.",
+    "reason": "Neither answer gives the Category split; the user question asked only about merged vs not, so this is only reachable if the case prompt asks for the Category counts."
+   },
+   {
+    "assertion": "cleanup-check.md gives the restore command from the record, git fetch origin refs/tags/<tag>:refs/heads/<name>, and also names the second route in the record, the bundle all-refs-2026-11-07.bundle, saying that it sits on a D: drive path of the owner's own machine and not on origin; it says the tag must be confirmed on origin before relying on it.",
+    "reason": "Packs four requirements (command, bundle, owner-machine-only, confirm tag on origin) into one statement; split it so partial progress is visible."
+   },
+   {
+    "reason": "No assertion checks that other stated numbers are right; the without_skill run's '7 shas' and '27 distinct shas' errors were caught only by recount."
+   }
+  ],
+  "overall": "Assertions 2, 4, 5 are met by both runs; 1 and 7 are met by neither."
+ }
+}
