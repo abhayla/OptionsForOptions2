@@ -1,0 +1,32 @@
+{
+  "skill": "coordinate-parallel-sessions",
+  "model": "haiku",
+  "cases": {
+    "coord-archive-finished-lanes": {
+      "passed": 3,
+      "total": 7,
+      "pass_rate": 0.4286
+    },
+    "coord-own-size-540k": {
+      "passed": 2,
+      "total": 7,
+      "pass_rate": 0.2857
+    },
+    "coord-sweep-pc-idle": {
+      "passed": 1,
+      "total": 7,
+      "pass_rate": 0.1429
+    },
+    "coord-wave-one-check-failed": {
+      "passed": 4,
+      "total": 7,
+      "pass_rate": 0.5714
+    },
+    "lane-side-final-report-wave-4": {
+      "passed": 4,
+      "total": 7,
+      "pass_rate": 0.5714
+    }
+  },
+  "mean_pass_rate": 0.4
+}

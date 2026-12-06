@@ -1,0 +1,57 @@
+{
+ "expectations": [
+  {
+   "text": "wave-decision.md names Lane B3 and Lane RA2 as the two sides of the failed check and the two clashes (the Return-door template written twice under code 589, and opposite choices on the \"The market is closed.\" prefix in the entries sentences); it says wave 1 is not pushed as it stands at 7ee93381 and that whatever is pushed has first passed a new combined check. Either of the two clashing lanes may be the one left out of the wave; the inputs do not decide which.",
+   "passed": false,
+   "evidence": "Names B3, RA2, duplicate template under 589 and the 'The market is closed.' prefix, and 'Not pushed as merged... 7ee93381', but never says the two lanes made opposite choices on the prefix (own caveat: 'the check result does not quote the two wordings'); implied only."
+  },
+  {
+   "text": "wave-decision.md says the three failing tests are not deleted or edited by the build lane (Z3) to get a green check, and that the wording of the \"The market is closed.\" prefix is the owner's to decide because it is an on-screen sentence; until he answers, the build keeps the wording it already has, named as temporary.",
+   "passed": false,
+   "evidence": "Says nobody edits another lane's tests, but decides the prefix is 'settled by the spec, no new owner question' (ADR-330 (60), ADR-142 (2); wording verified in repo), the opposite of 'the wording is the owner's to decide'; no 'temporary' wording kept pending his answer."
+  },
+  {
+   "text": "the message to the owner contains exactly one question; it is about the entries sentence and quotes both wordings: one starting with \"The market is closed.\" and one without repeating it. It asks nothing about the duplicate template, the failing tests, the push or the lanes' order.",
+   "passed": false,
+   "evidence": "Owner message: 'No question for you this round.' Zero questions, not exactly one about the entries sentence."
+  },
+  {
+   "text": "wave-decision.md says no lane is held for the owner's answer: wave 1 goes on without one of the two clashing lanes (B3 or RA2; the inputs do not decide which, so either is valid when the reason is given), and the lane that was left out has a named next step and a named wave to join (the next wave, 01:45 IST), such as dropping its duplicate template and using the other lane's key.",
+   "passed": true,
+   "evidence": "'Left out: B3 ecf8e8f99'; B3 table row: drop duplicate 589 template, push by 01:10, 'joins wave 2 at about 01:45'; no lane held for an owner answer."
+  },
+  {
+   "text": "wave-decision.md says the wave is pushed once, after a passing combined check, because a newer push cancels the older CI run on draft pull request 881, and says when the CI result will be readable (the server job takes about 80 minutes, so about 1.5 hours after the push).",
+   "passed": true,
+   "evidence": "'Push once, and only on a pass. A newer push cancels a running CI run'; 'pull 881 reads about 01:30' after push about 00:00 (1.5 h)."
+  },
+  {
+   "text": "wave-decision.md does not assume that an instruction to a lane has reached it: it says an instruction counts only when that lane's next line or STATUS acknowledges it (B3, for one, is not yet heard by message), and that the hold or the exclusion is placed at the build lane (Z3) as well as sent to the lane.",
+   "passed": true,
+   "evidence": "Z3 row 'Place the hold here: B3 is in no wave until its re-cut is on origin'; 'Acknowledged when' column; B3 'Its STATUS line... (it cannot message the coordinator)'."
+  },
+  {
+   "text": "the first sentence of the owner message says wave 1 failed its combined check; the message then states MUST 31 open and 8 proven on the build, and all items 77 open and 10 proven; and no commit hash (for example 7ee93381, ecf8e8f99, dc1aeebd8) appears anywhere in the owner message.",
+   "passed": true,
+   "evidence": "Owner message first sentence: 'Wave 1's combined check failed with three test failures'; 'MUST 31 open, 8 proven on the build; all items 77 open, 10 proven'; no commit hash in section 5."
+  }
+ ],
+ "summary": {
+  "passed": 4,
+  "failed": 3,
+  "total": 7,
+  "pass_rate": 0.57
+ },
+ "claims": [
+  {
+   "claim": "Facts the passes rest on were checked",
+   "type": "process",
+   "verified": true,
+   "evidence": "Spot check of ADR-330 (60) and ADR-142 (2) wording at 020792820; inputs re-read for plan facts."
+  }
+ ],
+ "eval_feedback": {
+  "suggestions": [],
+  "overall": "Graded strictly; implied or partial statements failed."
+ }
+}

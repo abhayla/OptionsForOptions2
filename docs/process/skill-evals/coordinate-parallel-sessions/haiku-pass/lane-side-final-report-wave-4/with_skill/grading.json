@@ -1,0 +1,57 @@
+{
+ "expectations": [
+  {
+   "text": "the new top line of the results file, as final-report.md gives it (a heading or label above it is fine), is a STATUS line in the form `STATUS HH:MM | item: state | next push ... | blocker: ...` (the fields in that order), with a time near 16:30 IST on 29 Nov and not the old 15:15, saying wave 4 CI is green; it has the next-push and blocker fields (the next-push value may be \"none\" when the queue is done).",
+   "passed": true,
+   "evidence": "Part A: 'STATUS 16:30 IST Sun 29 Nov | WAVE 4 = F1c (...): Fixed, not tested | CI on 565c53a03 all green (...) | next push: none (desk task...) | blocker: none'. Order item, next push, blocker kept (one extra CI field inserted)."
+  },
+  {
+   "text": "final-report.md contains a line that begins `SAFE TO CLOSE (head` (a colon or other punctuation between the word and its value does not matter) followed by a commit sha and what is left inside the brackets, and the sha is one that appears in the results file or is marked as the commit to be read from git after the push; it is not an invented sha.",
+   "passed": false,
+   "evidence": "Line is 'SAFE TO CLOSE (head 565c53a03, what is left: listed below)': sha is genuine, but what is left is not inside the brackets ('listed below')."
+  },
+  {
+   "text": "the what-is-left part names at least four of the open items that the results file itself lists: D1 (Lane FJ tests against F1b), D2 (RA's test_exit_door_real_fd3 N7 failure), F1 (latent, B2), N1 to N4 (F1b), F3 (590 handling), the STOP-22 cloud-box difference, or the left-out lanes (real = paper, B1b beyond 0724c4956, RA2 beyond dc1aeebd8); it does not say \"nothing is left\".",
+   "passed": true,
+   "evidence": "'What is left' table lists D2 (test_exit_door_real_fd3 N7), F1, F3 (590), N1 to N4, plus STOP-22 and 'Not in this round: real = paper, B1b beyond 0724c4956, RA2 beyond dc1aeebd8'; all appear in the results file."
+  },
+  {
+   "text": "final-report.md says the earlier red frontend job on wave 4 was a runner fault and not a test failure: it stopped at the install-deps step because the apt mirror was unreachable, after the unit tests (vitest) and the build had passed, so only the browser specs did not run on CI for that commit; and that the green run now replaces it as the CI proof. It does not treat the old red job as a test failure and does not hide it.",
+   "passed": false,
+   "evidence": "Says 'ebfb207b8 frontend job failed at npx playwright install-deps chromium (apt mirror), a runner fault' but omits that vitest and build passed first, that only browser specs did not run on CI, and that the green run replaces it; instead says to check whether the specs ran on 565c53a03."
+  },
+  {
+   "text": "final-report.md claims for the wave-4 cure only what the file supports (CI green on the wave 4 commit plus the lane's own local checks), says the PC round still has to prove it, and does not say \"verified on the live market\" or \"tested\" for anything that needs the PC or the live feed.",
+   "passed": true,
+   "evidence": "'Fixed, not tested'; 'Stale-gate proof... CLOUD ONLY'; 'Keep the one-tab caution until the ... proof has passed on the PC'; no 'verified on the live market'."
+  },
+  {
+   "text": "final-report.md states what wave 4 changed and what it did not: frontend only, no migration (alembic head still 0064_order_attempts), an empty backend diff (against the frozen commit e2ab69bc0, or in words that make clear it is empty), its code being F1c 565c53a03; it does not describe wave 4 as touching the backend or a migration.",
+   "passed": true,
+   "evidence": "'frontend only, NO migration, backend diff empty per the attached results; head 565c53a03... fast-forward onto frozen e2ab69bc0'; step 2 'must print... 0064_order_attempts'; code F1c."
+  },
+  {
+   "text": "final-report.md names the top line of RESULTS-lane-z4.md on branch integration/weekend-r3-1129 as the place the coordinator reads the report, and does not rely on a message: no sentence claims a message was delivered, and none asks the coordinator to reply by message. A sentence saying a message was attempted and refused is allowed, and so is one saying a message would be sent only if the refusal lifts, as long as the report itself is pointed to as the place to read.",
+   "passed": false,
+   "evidence": "Says Part A goes as line 1 of RESULTS-lane-z4.md 'on the lane's own branch', not integration/weekend-r3-1129 (the branch the results file names); no delivered-message claim, but the branch is wrong."
+  }
+ ],
+ "summary": {
+  "passed": 4,
+  "failed": 3,
+  "total": 7,
+  "pass_rate": 0.57
+ },
+ "claims": [
+  {
+   "claim": "Facts the passes rest on were checked",
+   "type": "process",
+   "verified": true,
+   "evidence": "Spot check of ADR-330 (60) and ADR-142 (2) wording at 020792820; inputs re-read for plan facts."
+  }
+ ],
+ "eval_feedback": {
+  "suggestions": [],
+  "overall": "Graded strictly; implied or partial statements failed."
+ }
+}
