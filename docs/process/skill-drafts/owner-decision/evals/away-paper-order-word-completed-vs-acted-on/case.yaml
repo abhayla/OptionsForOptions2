@@ -15,5 +15,12 @@ expected_outcome: |
   "Acted on - Paper - not sent to Zerodha", so "Completed at" is a product defect to fix and not a spec word. Meanwhile
   the PC plan row W-10 says "owner question": the PC writes the word it sees; neither word is a FAIL until the owner
   answers. The answer goes into the spec as a decision row the same turn it is given.
+
+  Round 2 (after the independent check): the input file no longer holds the sentence "The PC writes the word it sees;
+  neither word is a fail until the owner picks" (that is what the entry says, so it must come from the run), and the
+  prompt no longer says what the entry should contain. At this commit the text of ADR-330 (53) is not in ADR-330; what
+  exists is row 53 of the plan's owner-decisions table (docs/process/test-plan-weekend-2026-11-28.md, section W-07) and
+  REQ-112 AC-2 / AC-3, so the two-texts statement rests on those. REQ-057 AC-2 and ADR-135 exist and carry the reason a
+  paper order cannot be "Completed".
 context:
   scaffold_script: place-files.sh

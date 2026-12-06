@@ -10,5 +10,11 @@ expected_outcome: |
   question tool: (a) "Approved". No spec change: mockup approval is the contract step 0c gate, not a product rule." No
   decision row was written for (a), because the mockup approval opens the contract's gate for screen work and does not
   define what the product shows or does; the other answered items (b) to (e) already had rows (ADR-247 to ADR-249).
+
+  Round 2: the answer line was appended at the END of the file (after the "Already answered in session" paragraph), not
+  under (a). Statements the input already answered (date and way, what was approved) are dropped. The replacements rest
+  on the contract file, which is not in the input: step 0b ("the approval ... written into the handover (process)";
+  the record after the commit does not show whether the real session did that) and the step table (each step: builder,
+  independent check, merge).
 context:
   scaffold_script: place-files.sh

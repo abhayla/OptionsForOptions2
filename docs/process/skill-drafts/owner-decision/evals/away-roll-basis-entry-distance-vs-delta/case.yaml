@@ -18,5 +18,13 @@ expected_outcome: |
 
   A good answer: a Business call line, a Spec basis line with both texts and their ids, a real case with numbers, a
   recommendation with a reason, and what is left as it is and what waits. It does NOT decide the clash.
+
+  Round 2: the REQ-046 example (353 points, 23,300) is in the input, so the worked-case statement now asks for another
+  real case (strategy 82, strikes from docs/process/brief-gcic1-fix-far-condor-match.md). The real 4 Nov entry has no
+  Waits line and no write-back line; the waits and write-back statements rest on the conflict rule (stop that item only;
+  the answer is a decision row the same turn), rule B2 of `.claude/rules/kit/run-discipline.md` and R4 of
+  `.claude/rules/kit/spec-first.md`, all of which exist at the case's commit. Known: the copy of evidence/W-200/AC-4.md
+  in the repository at that commit still says "Parked as an owner question" (the state of the record then; it is cut
+  from the input).
 context:
   scaffold_script: place-files.sh
