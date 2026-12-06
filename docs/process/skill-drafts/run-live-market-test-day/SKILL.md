@@ -1,5 +1,5 @@
 ---
-name: live-test-day
+name: run-live-market-test-day
 description: Runs a live market test day on the owner's test machine (the PC): builds and classes the test register, walks cloud-provable rows first, starts the PC session and a detached app stack, keeps the 30-minute watch, and closes with counts. Use when preparing, running or closing a live test day or a PC test round, because the market window is short and cannot be repeated. Manual only.
 disable-model-invocation: true
 ---
@@ -11,8 +11,8 @@ The PC (the owner's own machine) is needed only for what the cloud cannot prove 
 is about not spending it. Paper only unless the owner says otherwise in words that day. A submitted order is not an
 executed order; never retry one automatically.
 
-Paths: commands name this draft's folder. After approval the folder moves to `.claude/skills/live-test-day/`; use the
-path of the folder this file is in.
+Paths: commands name this draft's folder. After approval the folder moves to
+`.claude/skills/run-live-market-test-day/`; use the path of the folder this file is in.
 
 ## Before the open (evening before, or first hour)
 1. If a register for this day already exists, edit it (add the columns below, reset the result columns); do not
@@ -25,7 +25,7 @@ path of the folder this file is in.
    is CLOUD (T2). Proof level is the highest level a row has reached, one of: cloud test, cloud browser, PC, live
    market (T7). Nothing is called done above its level.
 3. (proposed) Run the checker and fix every row it names:
-   `python docs/process/skill-drafts/live-test-day/scripts/check_register.py <register file>`
+   `python docs/process/skill-drafts/run-live-market-test-day/scripts/check_register.py <register file>`
    Exit 0 and `PASS` mean every row has a class and every PC ONLY row has a reason. Send nothing to the PC before it passes.
 4. Walk every CLOUD row once in a cloud browser against the build. Correct plan faults (wrong control, wrong
    address, a record that does not exist) before the round (T5). Set each row's proof level.

@@ -1,5 +1,5 @@
 ---
-name: ci-red-triage
+name: diagnose-failed-github-checks
 description: Triages a red CI run on a branch before any fix: lists the failed runs and jobs, saves a failed job's log, groups failures by test file and error, classes each group (infrastructure, stale test, real regression, flaky) and hands one class-level fix to the deliver skill. Use when a CI run on a branch or pull request is red, before editing anything or starting another run. Hands the fix on; ships nothing itself.
 ---
 
@@ -20,7 +20,7 @@ on the owner's PC too. (`tools/ci_reds.py` uses `gh run list`: use it only where
 3. Save each failed job's log to a file in the scratchpad folder, never into the repo:
    `gh api repos/abhayla/OptionsForOptions2/actions/jobs/<job id>/logs > <scratchpad>/job-<job id>.log`
 4. Run the grouping script on each saved log (it fetches nothing):
-   `python docs/process/skill-drafts/ci-red-triage/scripts/group_failures.py <scratchpad>/job-<job id>.log`
+   `python docs/process/skill-drafts/diagnose-failed-github-checks/scripts/group_failures.py <scratchpad>/job-<job id>.log`
    It prints one line per test file and error text with a count, and the distinct infrastructure lines with counts.
 5. Class every group, one word each, with the evidence line beside it:
    - INFRA: no test ran, or the only lines are an apt, network or timeout failure from the runner.
@@ -38,7 +38,7 @@ on the owner's PC too. (`tools/ci_reds.py` uses `gh run list`: use it only where
    `frontend/e2e` for the old sentence, label, address or endpoint, and run each hit file once, on both browser
    projects for `frontend/e2e`. Update the expected text from the decision row, never from running the code.
 8. REAL: hand it to the `deliver` skill (a red run goes back to the builder as a fix round) with the grouped log,
-   and follow `defect-class-fix` for the class.
+   and follow `fix-bug-and-all-similar-cases` for the class.
 9. FLAKY: do not retry in a loop. Record it as a friction-log row with the three alone-runs, and give the owner a
    recommendation about the test's load sensitivity.
 10. Write the classification table (group, class, evidence, fix) into the item's results file. One change fixes

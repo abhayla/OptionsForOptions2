@@ -1,4 +1,4 @@
-# live-test-day: cases
+# run-live-market-test-day: cases
 
 Each case is a real past event. Every step of SKILL.md comes from a fix recorded for these cases or from the rule
 named in the step; step 3 (the checker script as a gate) is the log's own proposal and is marked `(proposed)` there.
