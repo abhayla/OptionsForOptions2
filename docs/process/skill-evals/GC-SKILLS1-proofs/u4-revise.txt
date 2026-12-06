@@ -39,3 +39,6 @@ $ git diff --stat HEAD
  .../skill-evals/audit-unmerged-branches/CHANGES.md | 220 +++++++++++++++++++++
  .../cases-and-statements.md                        |  17 ++
  22 files changed, 496 insertions(+), 69 deletions(-)
+$ (added by the main session after the independent check of the revision, 7 Dec 2026) cd <skill-creator> && python -m scripts.quick_validate <repo>/docs/process/skill-drafts/audit-unmerged-branches
+Skill is valid!
+exit=0
