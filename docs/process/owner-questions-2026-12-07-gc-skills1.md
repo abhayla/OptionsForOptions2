@@ -105,3 +105,17 @@ friction-log row did not say). The phrase was corrected as a mechanical edit and
   but not when three ran at once, and the test runs outside the project. Read the trigger score as a hint.
 - Recommendation: accept for this run. If you want every skill's trigger test inside the cap for certain, say whether
   to drop to 2 rounds (about 82 calls per skill).
+
+## Q8. What "without the skill" means when the project's rules already cover part of the task (noted 7 Dec 2026, 02:00 IST)
+
+- Contract text: row `<S>2` (a no-skill helper for every case) and the plan's risk line "All eight skills may be
+  declined: that would mean the project's rules already cover these processes and a skill adds nothing".
+- The gap: the test cases of `run-live-market-test-day` are set on past dates (28 Nov, 2 Dec). The repository today
+  holds later records that show what was really done next, and it also holds today's rules (for example
+  `.claude/rules/project/cloud-first-testing.md`, the runbook, the live `lanes` skill) which were written from those
+  same events. The independent check of the cases advised forbidding all of them to the test runs.
+- Choice made: the runs may not open later RECORDS (plans, registers, handovers, results, friction rows dated after
+  the task's date), because those are the answer. They MAY use today's rules, runbook and live skills, in both the
+  with-skill and the no-skill run, because the question you care about is whether the new skill adds anything on top
+  of the project as it stands today. This makes the no-skill run strong, which is the point.
+- Recommendation: keep it. It may well mean this skill, or part of it, shows little gain: that would be a true result.
