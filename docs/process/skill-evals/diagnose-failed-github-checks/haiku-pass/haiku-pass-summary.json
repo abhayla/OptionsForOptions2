@@ -1,0 +1,22 @@
+{
+  "model": "haiku",
+  "configuration": "with_skill",
+  "cases": {
+    "api-job-one-failing-test": {
+      "passed": 6,
+      "total": 6,
+      "pass_rate": 1.0
+    },
+    "domain-job-missing-module": {
+      "passed": 7,
+      "total": 7,
+      "pass_rate": 1.0
+    },
+    "frontend-job-playwright-with-noise": {
+      "passed": 6,
+      "total": 6,
+      "pass_rate": 1.0
+    }
+  },
+  "mean_pass_rate": 1.0
+}

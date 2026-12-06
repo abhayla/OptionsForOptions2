@@ -1,0 +1,24 @@
+playwright summary: 2 failed after retry, 3 passed on retry (flaky)
+  failed after retry: [mobile-390] e2e/my-strategies.spec.ts:31
+  failed after retry: [desktop-1280] e2e/my-strategies.spec.ts:31
+  passed on retry: [mobile-390] e2e/leg-picker.spec.ts:66
+  passed on retry: [desktop-1280] e2e/leg-picker.spec.ts:66
+  passed on retry: [desktop-1280] e2e/strategy-live.spec.ts:65
+failing test results: 5 in 3 files, 3 distinct errors (a retried test counts once per attempt that failed)
+    2  e2e/leg-picker.spec.ts  |  Error: expect(locator).toHaveAttribute(expected) failed  |  line 29861, step: Run npx playwright test  [PASSED ON RETRY]
+    2  e2e/my-strategies.spec.ts  |  Error: expect(locator).toHaveText(expected) failed  |  line 29705, step: Run npx playwright test  [FAILED AFTER RETRY]
+    1  e2e/strategy-live.spec.ts  |  Error: expect(received).toBeGreaterThan(expected)  |  line 29943, step: Run npx playwright test  [PASSED ON RETRY]
+last test-summary line: 29984
+infrastructure lines: 8 (2 distinct)
+  INFRA  x4  first at line 26776, BEFORE the last summary, step: Run npm run lint  |  code: 'ECONNRESET'
+  INFRA  x4  first at line 30164, AFTER the last summary, step: Run tail -n 50 "${RUNNER_TEMP}"/uvicorn.log "${RUNNER_TEMP}"/uvicorn-p  |  Error: read ECONNRESET
+verdict hint: tests failed AND infrastructure lines exist: read each infrastructure line in its step before blaming it; a line in a passed step, or after the summary, did not fail the tests
+table skeleton (fill the class with one bare word, put every qualifier in the evidence cell):
+| Group | Class | Evidence (line, quote) | Next step |
+|---|---|---|---|
+| e2e/my-strategies.spec.ts, x2 | ? | line 29705: Error: expect(locator).toHaveText(expected) failed; FAILED AFTER RETRY | ? |
+| e2e/leg-picker.spec.ts, x2 | ? | line 29861: Error: expect(locator).toHaveAttribute(expected) failed; PASSED ON RETRY | ? |
+| e2e/strategy-live.spec.ts, x1 | ? | line 29943: Error: expect(received).toBeGreaterThan(expected); PASSED ON RETRY | ? |
+noise lines (not table rows; list them under their own heading with the verdict):
+  line 26776, BEFORE the last summary: code: 'ECONNRESET'
+  line 30164, AFTER the last summary: Error: read ECONNRESET

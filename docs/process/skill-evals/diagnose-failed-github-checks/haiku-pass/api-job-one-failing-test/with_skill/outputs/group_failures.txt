@@ -1,0 +1,8 @@
+failing test results: 1 in 1 files, 1 distinct errors
+    1  tests_app/test_catalogue_list_carries_over.py  |  AssertionError  |  line 1003, step: Run python -m pytest -c pytest-app.ini -q -rs --durations=60 -p no:cac
+last test-summary line: 1096
+infrastructure lines: 0 (0 distinct)
+table skeleton (fill the class with one bare word, put every qualifier in the evidence cell):
+| Group | Class | Evidence (line, quote) | Next step |
+|---|---|---|---|
+| tests_app/test_catalogue_list_carries_over.py, x1 | ? | line 1003: AssertionError | ? |
