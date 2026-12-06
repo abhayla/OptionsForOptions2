@@ -210,6 +210,7 @@ Owner's rule (27 Nov 2026): find the fix for every problem and recommend it with
 - Log friction (a repeat, a long wait, a manual step done 3 times, a workaround): `docs/process/friction-log.md`.
 - Turn the log into ranked recommendations at session end or at a second occurrence: the `improve` skill, `.claude/skills/improve/SKILL.md`.
 - The rule that makes this a duty: `.claude/rules/project/improve-proactively.md` (extends kit `learning.md`).
+- Sweep for unprocessed repeats (log rows, repeated commit shapes, skill drafts, skill count of 15): `python scripts/process/workflow_scan.py [--summary|--json|--check-drafts]`; shown at session start (`scripts/hooks/workflow_scan_start.py`) and in the Stop reminder (`scripts/hooks/friction_log_due.py`). A line `CHECK DID NOT RUN` means a hook failed: read `<git-common-dir>/ofo-friction/last-error`.
 
 ## Reference
 - `docs/reference/chatgpt/`: the two chat transcripts (primary) and handoff files; reference only, never edited;

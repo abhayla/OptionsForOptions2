@@ -12,6 +12,6 @@ Owner: "Find the fix for every problem you face and recommend it, without waitin
   history, lane briefs, handovers, the friction log), any multi-step sequence done a third time gets a log row (class
   "repeat by hand") and a suggestion carrying its evidence (count, minutes) and a ready draft. Default remedy: a skill;
   where a stronger fix exists (remove the step, a script, a check that runs by itself) propose that and say why. Drafts
-  wait in `docs/process/skill-drafts/`; nothing enters `.claude/skills/` without the owner's yes.
+  wait in `docs/process/skill-drafts/`; nothing enters `.claude/skills/` without the owner's yes. Sort first (remove / hook or script / skill); the bar, the draft standard and the 15-skill cap are in the improve skill; `scripts/process/workflow_scan.py` surfaces the backlog at session start and end.
 
 Counter: log rows still `new` after a session ended; repeats found by the owner before a session proposed them.

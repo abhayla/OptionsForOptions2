@@ -4,23 +4,25 @@
 - Five word changes, no code: `CLAUDE.md` (Hard rules bullet), `.claude/rules/project/improve-proactively.md` (I4,
   heading, Counter), `.claude/skills/improve/SKILL.md` (row trigger, step 2, step 5), `docs/process/standing-direction.md`
   (clean-up D-13 and change-log entry), `docs/process/friction-log.md` (one new row).
+- (a) Forcing check built (owner: "Go ahead with all 10 recommendations"): `scripts/process/workflow_scan.py` (sweep,
+  `--summary`, `--json`, `--check-drafts`), `scripts/hooks/friction_log_due.py` (Stop reminder also due on old `new` rows or
+  a draft awaiting the owner; failures written to `last-error`), `scripts/hooks/workflow_scan_start.py` (SessionStart),
+  wired in `.claude/project/hooks.json`, settings regenerated; tests `tests/hooks/test_workflow_scan.py`,
+  `tests/hooks/test_friction_log_due.py`; words in the improve skill, I4, `docs/process/skill-drafts/README.md`, runbook.
 - Owner answers 2026-12-06 (question tool): add as a clean-up (D-13); scan both live work and the past record, forced by
   a check rather than memory; a suggestion comes with a ready draft and the owner approves each skill; the best remedy
   is proposed, a skill by default.
 
 ## PENDING
-- (a) The forcing check is not built: a deterministic sweep script (not under `tools/`, which is kit-owned) listing
-  friction-log rows of class repeat-by-hand still `new` plus sequences repeated 3+ times in git history and lane briefs,
-  surfaced at session start and at session end beside `scripts/hooks/friction_log_due.py`, wired through
-  `.claude/project/hooks.json`.
-- (b) The 58 unprocessed friction-log rows need one `/improve` pass.
+- (b) The 60 unprocessed friction-log rows need one `/improve` pass.
+- Recommendation 10: file a harvest issue in abhayla/Startup-Factory for the scan-sort-draft-approve loop after two weeks of real use, due 2026-12-20 (this session's GitHub access does not cover that repository)
 - (c) The review page named at the top of standing-direction.md does not yet show D-13.
 
 ## BLOCKED
-- Nothing. (a) waits for the owner's go.
+- Nothing.
 
 ## PARKED
 - Nothing.
 
 ## NEXT
-- Build (a) with a Sonnet builder after the owner says go; run (b).
+- Run (b).
