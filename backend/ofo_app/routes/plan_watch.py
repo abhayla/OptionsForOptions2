@@ -27,7 +27,9 @@ from __future__ import annotations
 import asyncio
 import dataclasses
 import datetime
+import functools
 import logging
+import time
 from collections.abc import Callable, Mapping
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Annotated, Any, Literal
@@ -76,6 +78,42 @@ _PCT_UNIT = "%"
 LineKind = Literal["target", "stop", "credit_stop", "rule", "index_exit", "leg_stop"]
 LineState = Literal["watching", "fired", "not_applicable", "not_computable", "paused"]
 LineUnit = Literal["pnl_rupees", "index_points", "option_price", "percent", "rule_unit"]
+
+
+class ExpiryKindMemo(dict):
+    """The single route's expiry-kind memo, kept across calls (the batch route's per-request memo, fix A of the API
+    memory round 2): (underlying, nearest expiry) -> expiry kind, so ``stored_kind`` stops loading the whole stored
+    catalogue on every call. An entry expires after ``ttl`` seconds and the memo holds at most ``limit`` entries (the
+    oldest goes first), so it cannot grow with calls; an empty (not known) kind is never stored, as in the batch."""
+
+    def __init__(self, ttl: float = 600.0, limit: int = 64, clock: Callable[[], float] = time.monotonic) -> None:
+        super().__init__()
+        self._ttl, self._limit, self._clock = ttl, limit, clock
+
+    def get(self, key, default=None):  # type: ignore[override]
+        hit = super().get(key)
+        if hit is None:
+            return default
+        kind, until = hit
+        if self._clock() >= until:
+            self.pop(key, None)
+            return default
+        return kind
+
+    def setdefault(self, key, kind):  # type: ignore[override]
+        if not kind:
+            return kind
+        current = self.get(key)
+        if current is not None:
+            return current
+        while len(self) >= self._limit:
+            self.pop(next(iter(self)))
+        self[key] = (kind, self._clock() + self._ttl)
+        return kind
+
+
+#: the one memo of the single plan-watch route (a process-wide read of the stored catalogue's expiry kinds)
+SINGLE_EXPIRY_KINDS = ExpiryKindMemo()
 
 
 @dataclasses.dataclass
@@ -443,6 +481,11 @@ async def plan_watch(  # noqa: PLR0913 - FastAPI dependencies, one per input
         ctx: Annotated[MarketContext | None, Depends(get_market_context)],
         rates: Annotated[ChargeRates | None, Depends(load_charge_rates)],
         prefs: UserPreferences, user_values: UserValuesIn) -> PlanWatchOut:
+    from ofo_app.adjustment_readers import read_tracked  # noqa: PLC0415 - it imports routes.adjustment
+    reads = None
+    if isinstance(tracked_reader, functools.partial) and tracked_reader.func is read_tracked:  # a test's reader stays
+        reads = BatchReads(expiry_kinds=SINGLE_EXPIRY_KINDS)  # type: ignore[arg-type]
+        tracked_reader = functools.partial(tracked_reader, kinds=SINGLE_EXPIRY_KINDS)
     return await watch_of(strategy_id, db=db, user_ref=user_ref, tracked_reader=tracked_reader,
                           market_reader=market_reader, rest_reader=rest_reader, margin_of=margin_of, ctx=ctx,
-                          rates=rates, prefs=prefs, user_values=user_values)
+                          rates=rates, prefs=prefs, user_values=user_values, reads=reads)
