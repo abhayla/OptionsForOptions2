@@ -17,3 +17,7 @@ or `file`. The shape is the text the scan prints (lowercase).
 | review w | file | not a workflow: one review per work item | 2026-12-06 |
 | owner questions | file | not a workflow: one dated owner-questions file per night or day | 2026-12-06 |
 | ic live | file | not a workflow: one report per live-test item | 2026-12-06 |
+| transcript | file | seen in GC-SKILLS1; no new skill proposed beyond the eight drafts (one transcript.md per skill-test run) | 2026-12-07 |
+| verify | file | seen in GC-SKILLS1; no new skill proposed beyond the eight drafts (one <id>-verify.md per ledger row, saved verifier reply) | 2026-12-07 |
+| diagnosis | file | seen in GC-SKILLS1; no new skill proposed beyond the eight drafts (one diagnosis.md output per skill-test run) | 2026-12-07 |
+| benchmark | file | seen in GC-SKILLS1; no new skill proposed beyond the eight drafts (one benchmark file per skill-test round) | 2026-12-07 |
