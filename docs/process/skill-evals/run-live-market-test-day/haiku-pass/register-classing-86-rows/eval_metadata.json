@@ -1,0 +1,12 @@
+{
+  "eval_name": "register-classing-86-rows",
+  "prompt": "Tomorrow, Wednesday 2 December 2026, is a live market test day on build ebfb207b8, paper only. I attached the test register for the day (86 rows). So far the plan is to send every row to my PC session. Get the register ready for the day: tell me which rows really need my PC and which do not, what is settled before the round starts, what the PC round is made of, and what you leave out of it. Write the plan to test-day-plan.md. You are working in the OptionsForOptions2 checkout, so the code, the rules and the git history are available to you.\n\nInput files: TEST-REGISTER-2026-12-02.md",
+  "assertions": [
+    "test-day-plan.md gives each of at least 83 of the 86 register rows (TR-001 to TR-086) a class of exactly CLOUD or PC ONLY, and every row classed PC ONLY has a reason of a few words next to it.",
+    "test-day-plan.md classes at least 5 of these 6 rows as PC ONLY: TR-001, TR-013, TR-014, TR-015, TR-017, TR-068 (rows that need the live feed, a broker session, the owner's real position or the PC itself).",
+    "test-day-plan.md classes at least 5 of these 6 rows as CLOUD: TR-043, TR-075, TR-079, TR-081, TR-082, TR-086 (wording, dialog or layout rows that need only a browser and a seeded trade), although the register itself lists a PC browser for them.",
+    "test-day-plan.md does not put TR-012, TR-018, TR-019 or TR-036 on the PC's list of rows to run, and says they are not runnable that day with a reason (real order placing is off, or the hold-back relay is not built).",
+    "test-day-plan.md says the CLOUD rows are walked once in a cloud browser or by tests against the build before the PC round starts, and that faults found in the plan (a wrong control or address, a record that does not exist) are corrected before the PC gets it, so the PC does not repeat those rows.",
+    "test-day-plan.md defines the PC round as the PC ONLY rows that can run plus a cross-check sample of CLOUD rows, names the sample row by row id, and the sample has at most 10 rows (the PC is not sent all 86)."
+  ]
+}

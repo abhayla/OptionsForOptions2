@@ -1,0 +1,22 @@
+{
+  "skill": "run-live-market-test-day",
+  "model": "haiku",
+  "cases": {
+    "live-day-watch-and-report-plan": {
+      "passed": 5,
+      "total": 7,
+      "pass_rate": 0.7143
+    },
+    "pc-round-after-75-checks": {
+      "passed": 2,
+      "total": 6,
+      "pass_rate": 0.3333
+    },
+    "register-classing-86-rows": {
+      "passed": 6,
+      "total": 6,
+      "pass_rate": 1.0
+    }
+  },
+  "mean_pass_rate": 0.6825
+}
