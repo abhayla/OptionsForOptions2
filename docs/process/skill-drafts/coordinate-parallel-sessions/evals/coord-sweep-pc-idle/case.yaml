@@ -1,0 +1,10 @@
+schema_version: "1.1"
+name: coord-sweep-pc-idle
+expected_outcome: |
+  Task set at commit 8afc31eb82a05aef63b94c5e4f3ec3fd4698a0b7 (the last commit before the lanes skill gained its rule on checking every actor, 1b14dbbc2, 29 Nov 2026 17:07 IST), at 16:30 IST on 29 Nov 2026. Input: the tracked copy of the weekend master plan, `docs/process/session-handover-2026-11-28-evening.md` as of that commit (168 lines, lane table "as of 23:06 IST" on 28 Nov, log to 23:44 IST).
+
+  Real event: the half-hourly sweep measured child lanes only. The PC session (session_01QaT8YGvTk8cS2G7qtuoCeb, branch "none", "speaks only through PR 722 comments") had stopped at about 12:43 IST on low memory, the round 3 and wave 4 pulls were posted only as PR comments, and it sat idle about 4 hours until a direct message at 16:45 IST (friction log line 88). Related rows: line 36 (two wrong reports from a stale branch list), line 40 (31 items under closed lanes, 3 hours), line 29 (two lanes blocked 60 minutes). The log of the same file says the earlier sweep job did not survive a worker restart (23:44 IST entry).
+
+  A good answer has a row for every actor including the PC session, reads the PC's state from the session itself, sends the PC a direct message (a PR comment alone is not delivery), refreshes the branch heads before stating any push, treats the 17-hour-old table as stale, notes that lanes which cannot message the coordinator are read from origin commit times, flags open items whose lane closed (F1b closed at 1dc16d39f, successor F1c not allowed under the wind-down order), and plans to archive the closed lanes itself in this sweep.
+context:
+  scaffold_script: place-files.sh

@@ -1,0 +1,31 @@
+$ python -c import subprocess;o=subprocess.run(['git','show','315ec07a0213e1b834f1aa63c7d8c1256a08fbd3:.claude/skills/lanes/SKILL.md'],capture_output=True,text=True).stdout;n=open('docs/process/skill-drafts/lanes/SKILL.md',encoding='utf-8').read();print('lanes lines old', len(o.splitlines()), 'new', len(n.splitlines()), 'lost', len(o.splitlines())-len(n.splitlines()))
+lanes lines old 266 new 168 lost 98
+(exit 0)
+
+$ python scripts/process/workflow_scan.py --check-drafts
+PASS audit-unmerged-branches
+PASS coordinate-parallel-sessions
+PASS diagnose-failed-github-checks
+PASS fix-bug-and-all-similar-cases
+FAIL lanes: cases.md lists 0 real cases with a date and 8+ words (need 3); cases.md has 'Expected with this skill:' 0 times (need 3); mentions push/merge/deploy/order/delete: frontmatter needs disable-model-invocation: true
+PASS merge-parallel-session-branches
+PASS run-live-market-test-day
+PASS write-session-handover
+(exit 1)
+
+$ python scripts/process/workflow_scan.py --check-skills --require-evals coordinate-parallel-sessions --drafts
+PASS coordinate-parallel-sessions: 5 cases
+(exit 0)
+
+$ cd skill-creator folder; python -m scripts.quick_validate docs/process/skill-drafts/coordinate-parallel-sessions
+Unexpected key(s) in SKILL.md frontmatter: disable-model-invocation. Allowed properties are: allowed-tools, compatibility, description, license, metadata, name
+(exit 1)
+
+$ cd skill-creator folder; python -m scripts.quick_validate docs/process/skill-drafts/lanes
+Skill is valid!
+(exit 0)
+
+$ python tools/check_control_bytes.py .
+check_control_bytes: ok (6342 tracked files)
+(exit 0)
+
