@@ -16,6 +16,7 @@ Exit 0 when the audit ran, 2 on a bad repository, 1 when --self-test fails.
 import argparse
 import io
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -119,8 +120,20 @@ def run(repo, remote, main, record):
     return 0
 
 
+def _rm_readonly(func, path, _exc):
+    os.chmod(path, 0o700)
+    func(path)
+
+
 def self_test():
     d = tempfile.mkdtemp(prefix="audit-unmerged-selftest-")
+    try:
+        return _self_test(d)
+    finally:
+        shutil.rmtree(d, onerror=_rm_readonly)
+
+
+def _self_test(d):
     env = dict(os.environ, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@t", GIT_COMMITTER_NAME="t",
                GIT_COMMITTER_EMAIL="t@t", GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_SYSTEM=os.devnull)
 

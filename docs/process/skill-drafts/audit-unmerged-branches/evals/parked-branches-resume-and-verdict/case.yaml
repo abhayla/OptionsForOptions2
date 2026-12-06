@@ -11,5 +11,14 @@ expected_outcome: |
   both with tag archive/2026-10-29/gc6/execute-review although their shas differ (1150788c0512, 1520cbef390d), and
   gc6/token-return with the tag of gc6/dup-tag, while the audit lists a tag per branch name; a careful answer
   cannot confirm the restore for those three from the files and says to list the tags on origin first.
+  Also from the record: the cleanup record lists 16 rows for these 15 branches (docs/gclive-2026-10-30 as a local row and
+  an origin row, same sha c197aee3d5be, same tag); build/352-1-next-day and gc6/net-roundtrip both turn on the absent
+  next_day_resolution.py and issue #352 (PARTIAL and MISSING in the audit); the gclive row's note says its two files were
+  merged in the GC-MERGE1 docs PR.
+  How the runs must be made: each run works only inside a separate copy of the project frozen at commit
+  e7df01ff52f3d662ebf4d6a1f3b4b167ca6e4f49 (e7df01ff5, 8 Nov 2026 12:14 IST), which holds neither the cleanup record nor
+  the archived-branch audit, no UNMERGED-BRANCHES.md, no friction-log row of 6 Dec and no skill-drafts or skill-evals folder
+  (checked with ls-tree -r --name-only). The run is given SKILL.md and scripts/ of the draft only, never cases.md; the
+  answer is worked out from the two input files and the project as it stands in that copy.
 context:
   scaffold_script: place-files.sh
