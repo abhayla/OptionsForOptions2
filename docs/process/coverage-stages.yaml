@@ -873,6 +873,7 @@ issues:
   "#884": S6.7  # deferred (PR 887 review): another tab's stored exit + failed list read shows 'no order was placed'
   "#885": S6.7  # deferred (PR 887 review): same-key replay with a failing key lookup answers 583 'No order was stored'
   "#886": S6.7  # deferred (PR 887 review): cleared percent stop box is not sent; saved stop stays while the box is empty
+  "#888": S6.7  # PARKED: API memory grows under moving ticks (192 to 380 MB in 4 min); cause not yet named
 
 # Work items whose status is not done.
 work_items:
