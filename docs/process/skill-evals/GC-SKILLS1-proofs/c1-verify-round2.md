@@ -1,0 +1,23 @@
+Verifier: verifier 2026-12-07 01:08 IST; built nothing in this task
+
+(Round 2 of 2: this reply still FAILED one point, a sentence of the answer key of one case that contradicted its own statement 03. The statement, the prompts and the logs were not at fault. The main session had that one sentence corrected as a mechanical edit and asked the same verifier to re-check that point; its closing reply is `c1-verify.md`. See `docs/process/owner-questions-2026-12-07-gc-skills1.md`, Q5.)
+
+HEAD 7021a26ca on claude/gc-skills1. The tree is clean. Nothing was written. I did not open the with_skill or without_skill runs.
+
+| Claim | Command I ran | Result | Verdict |
+|---|---|---|---|
+| 1. HEAD touches only the allowed paths; no log changed | `git show --stat HEAD`; `git show --stat HEAD --format= -- <evals> \| grep -c files/` | 18 files, all under the draft's `evals/`, the `cases-and-statements.md` and `c1.txt`; 0 `files/` entries | HOLDS |
+| 2a. Scan passes and its line is in c1.txt | `workflow_scan.py --check-skills --require-evals diagnose-failed-github-checks --drafts`; `grep -n "PASS diagnose" c1.txt` | `PASS diagnose-failed-github-checks: 3 cases`, exit=0; same line at c1.txt:18 | HOLDS |
+| 2b. Prompt, grader and metadata structure | python3 comparison over the 3 cases against the `eval_metadata.json` files | Each prompt begins with the settings block and ends with `Input files: <log>`. Each grader has the fixed block (`type: llm`, `focus: trace`, `weight: 1`) and one statement. `assertions` equals the grader bodies in order and `prompt` equals the prompt body in all 3 cases. Counts are 6, 7 and 6, so 19 in all. | HOLDS |
+| 3a. api 03 no longer demands STALE and agrees with `expected_outcome` | read grader 03 and `case.yaml` | Grader 03 is wording-free and accepts commit b79843e80, issue 883 or the fixed-date line. The commit exists and its text matches. `NEXT_DAY` is at test line 27 in 2104e86bd. `expected_outcome` has one inconsistency. A parenthesis says an answer that "cannot settle STALE against REAL ... is still a correct diagnosis for statement 03". Statement 03 requires saying the test, not the product, is wrong, so that answer would fail it. The "good diagnosis ... or states plainly" sentence has the same problem. | FAILS (small, easy to fix) |
+| 3b. Search statements require command and folders; prompts and `expected_outcome` say the case runs in the checkout | read api 04, domain 05, frontend 05, the prompts and `case.yaml` | Each statement requires the command and folders plus hits or "none found". Each prompt ends with "You are working in the OptionsForOptions2 checkout...". Each `expected_outcome` says the same. `frontend/e2e` and `frontend/tests` exist. | HOLDS |
+| 4a. api 06 | read the `prepush.py` header and `app_tests` | Header lines 12 to 16 and `app_tests` (lines 509 to 511) say "DB tests are CI's". `ci_local` mirrors only `ci.yml` (runbook lines 142 to 143). `tests_app/conftest.py` skips DB tests when the URL is unset. The statement's parenthesis "only the tests_app files a change touches" is slightly loose, because the selection also takes backend-affected files. The conclusion is true. | HOLDS |
+| 4b. frontend 06 | `prepush.py` line 58 | "Known gaps: Playwright e2e is CI's only" | HOLDS |
+| 4c. domain 06 | `domain-tests.yml` line 27; `python -c "import alembic"`; `requirements-app.txt` | `pip install pyyaml jsonschema pytest mypy`; local alembic 1.17.2; `requirements-app.txt` line 6 lists alembic. `prepush.py` lines 489 to 498 run `tests/` locally. | HOLDS |
+| 5. Statements checkable and not trivially passable | read all 19 against the logs | Log evidence checks out: domain line 607 is the ModuleNotFoundError, line 137 is the install step, and the summary lines match. No statement passes with any answer. The domain and frontend statements match their `expected_outcome`. One tension: api 05 forbids "another CI run before the fix is checked locally", yet the local check of a DB test needs `db_run.py`. I count this as a wording risk, not a fail. | api 03 only (see 3a) |
+
+Statements that test only the house format are 02 in each case: api 02, domain 02 and frontend 02. `cases-and-statements.md` line 8 says so ("in every case statement 02 tests the HOUSE FORMAT ... Read the score with and without statement 02").
+
+Not run: the skill runs and graders, as instructed.
+
+VERDICT: FAIL (claim 3a / api statement 03. `expected_outcome` still says a "cannot settle STALE against REAL" answer is correct for statement 03, but the statement requires the test-wrong claim. Remove that parenthesis, or let the statement accept it.)

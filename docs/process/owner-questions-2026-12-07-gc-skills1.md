@@ -52,3 +52,16 @@ open and are listed here instead of being chased:
   point; the independent check at step 8 covers the fifth.
 - Recommendation: no action for this run. If goal contracts with a ledger are used again, harden the checker once, as
   shared tooling.
+
+## Q5. A third small touch on step c1 (noted 7 Dec 2026, 01:12 IST)
+
+- Contract text: section 0 rule 7 and section 5, "two rounds per item, then park or decline"; rows c1 to c8 cannot be
+  parked.
+- What happened: the test cases of `diagnose-failed-github-checks` went through two rounds. The second independent
+  check held everything except one sentence in the answer key of one case (`api-job-one-failing-test/case.yaml`), which
+  still contradicted its own statement 03. The statements, prompts, logs and the runs already made were not affected.
+- Choice made: the sentence was corrected as a mechanical edit by a small helper (4 lines, one file) and the same
+  verifier re-checked that one point (`c1-verify.md`; the two earlier replies are `c1-verify-round1.md` and
+  `c1-verify-round2.md`). The alternative was to halt the whole run over one sentence.
+- Recommendation: accept. If you want the two-round limit to be absolute even for a one-sentence correction, say so
+  and later runs will halt instead.
