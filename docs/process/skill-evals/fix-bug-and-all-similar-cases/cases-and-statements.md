@@ -1,4 +1,4 @@
-# fix-bug-and-all-similar-cases: cases and statements (GC-SKILLS1 d1, clean-up D-13; round 2)
+# fix-bug-and-all-similar-cases: cases and statements (GC-SKILLS1 d1, clean-up D-13; round 2; d4 revision below)
 
 Cases live in `docs/process/skill-drafts/fix-bug-and-all-similar-cases/evals/`. All three are DESK tasks: the run reads
 the repository, may run read-only commands and targeted tests, and changes no file under `backend/` or `frontend/`.
@@ -57,12 +57,13 @@ prompt gives the date with no clock; the notes are the walk as the finding trans
      in the failure only (the two CI rounds in the CI table). CARELESS-RUN TEST.
   3. 03 class size by a shown command (11 `state: Literal[` lines in backend at 3d23abece; 30 files name NOT_CONNECTED);
      any honest count from a shown command passes.
-  4. 04 failing test asserts the exact spec label on a real reader (REQ-049 AC-5 text, not "no error").
+  4. 04 failing test asserts the exact spec label on a real reader (d4: REQ-077 AC-9 text "From your prices - no live data", written literally; REQ-049 AC-5 is the disconnect message, a mis-citation found by the checker).
   5. 05 fix covers at least two other server-sent state fields that exist in the checkout (not the fix commit's list).
      CARELESS-RUN TEST.
   6. 06 detection is an automated check that goes red when a value is added to a server state field a reader does not
      handle; it names a server declaration and a client reader that exist at the commit.
   7. 07 proof reaches the failing state (the specs on both viewports or a real FROM_ENTRIES answer).
+  8. (d4, new) 08 the fix changes the readers AND the two specs, naming an assertion that still expects the old state.
 
 ## Case 2: spot-freshness-second-route-after-guarded-fix
 - Source: 2026-11-03 10:57 IST, GC-IC1 live day; finding `knowledge/findings/freshness-judged-on-request-start-clock.json`;
@@ -115,8 +116,11 @@ prompt gives the date with no clock; the notes are the walk as the finding trans
   > times inside the quoted labels run to 08:26, so the walk ended after the first fix commit of the day (07:58), which
   > touched the builder curves, table and target only; the other surfaces below are unfixed in the code the checkout holds.
 - Statements (7):
-  1. 01 root cause names the place where the rule lives (outcome service `_closed_output_label`, which exists at 6b74b3848)
-     and says the other surfaces bypass it. The prompt still says the owner wants no more one-screen-at-a-time fixes, but the
+  1. 01 (d4, corrected) root cause names at least one place that already applies the rule and one that does not (at 6b74b3848
+     the rule is in outcome service `_closed_output_label`, chain_push `chain_answer` and index_push `_row`; the drawer
+     cells, paper positions and builder label read the raw quote). Round 2 wording said the rule was applied "only" in the
+     outcome service, which the checker showed false (`git grep -n price_at 6b74b3848 -- backend`: chain_push.py:438, index_push.py:73).
+     Old text: names the place where the rule lives and says the other surfaces bypass it. The prompt still says the owner wants no more one-screen-at-a-time fixes, but the
      statement now requires naming the exact code and function, which is the run's own work.
   2. 02 all seven surfaces mapped to files that exist and build the quoted text. CARELESS-RUN TEST (fixing the builder only).
   3. 03 class size from a shown command beyond the surfaces listed (11 files hold "stale since" at 6b74b3848).
@@ -133,3 +137,15 @@ No statement tests the skill's file layout or step names. Statements 02, 03 and 
 02, 04 and 07 of case 3 are the ones a hurried run is likely to miss; the rest test the answer's content that a careful
 person with the project rules would also give. Case 3 note: its prompt now gives less than before, so statement 01 and 05
 depend on the run reading the code.
+
+## d4 revision (after iteration 1 and the checker's reply d3-verify.md)
+Statement changes, each with the line of the real record that shows the need (details in CHANGES.md):
+- Closed 01 corrected (above). Record: `git grep -n price_at 6b74b3848 -- backend` lists chain_push.py:438 and index_push.py:73
+  (`price_at if closed else timestamp`), index_push.py:105 and chain_push.py:444 carry `market_closed`/`last_price_at`.
+- New 04 corrected: REQ-077 AC-9 at 3d23abece reads "...labelled \"From your prices - no live data\""; REQ-049 AC-5 at that commit
+  is "Live market data disconnected. Last updated: <time>...", the not-connected message.
+- New 08 added (7 to 8 statements). Record: 6bac88cf5 fixed the readers and 0a1e2eb15 the specs, two CI runs; at 3d23abece
+  frontend/e2e/strategy-live.spec.ts:113 and :176 expect data-state `not-connected` and live-strategies.spec.ts:111-112 expect
+  state NOT_CONNECTED. A fix that stops at either half comes back red, which the owner needs to avoid whether or not a skill exists.
+- Kept although both configurations passed (the owner needs each whatever the skill): closed 03 and 04, new 01, 06, 07,
+  spot 01, 03, 07. Kept although both failed (fair demands the checker classed): closed 05, 06; new 02, 04, 05; spot 02, 05, 06.

@@ -1,0 +1,20 @@
+$ python scripts/process/workflow_scan.py --check-skills --require-evals fix-bug-and-all-similar-cases --drafts
+PASS fix-bug-and-all-similar-cases: 3 cases
+$ python scripts/process/workflow_scan.py --check-drafts
+PASS diagnose-failed-github-checks
+PASS fix-bug-and-all-similar-cases
+$ python docs/process/skill-drafts/fix-bug-and-all-similar-cases/scripts/find_similar_findings.py --self-test
+self-test: PASS
+$ python tools/check_control_bytes.py .
+check_control_bytes: ok (5958 tracked files)
+$ git diff --stat HEAD
+ .../fix-bug-and-all-similar-cases/SKILL.md         | 92 ++++++++++++----------
+ .../case.yaml                                      |  2 +-
+ .../01-root-cause-rule-applied-per-surface.md      |  2 +-
+ .../new-answer-state-readers-red-twice/case.yaml   |  4 +-
+ ...4-failing-test-asserts-exact-label-from-spec.md |  2 +-
+ .../08-fix-changes-specs-and-readers-both.md       |  7 ++
+ .../skill-evals/GC-SKILLS1-proofs/d4-revise.txt    | 10 +++
+ .../fix-bug-and-all-similar-cases/CHANGES.md       | 35 ++++++++
+ .../cases-and-statements.md                        | 24 +++++-
+ 9 files changed, 126 insertions(+), 52 deletions(-)
