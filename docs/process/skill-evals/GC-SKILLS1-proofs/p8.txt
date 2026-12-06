@@ -1,0 +1,30 @@
+$ python scripts/process/workflow_scan.py --check-skills --require-evals coordinate-parallel-sessions --drafts
+PASS coordinate-parallel-sessions: 5 cases
+$ python scripts/process/workflow_scan.py --check-drafts
+PASS audit-unmerged-branches
+PASS coordinate-parallel-sessions
+PASS diagnose-failed-github-checks
+PASS fix-bug-and-all-similar-cases
+PASS lanes
+NOTE lanes: working copy of a live skill, loading setting kept as live (disable-model-invocation not added; the owner decides it)
+PASS merge-parallel-session-branches
+PASS owner-decision
+NOTE owner-decision: working copy of a live skill, loading setting kept as live (disable-model-invocation not added; the owner decides it)
+PASS run-live-market-test-day
+PASS write-session-handover
+$ cd <skill-creator> && python -m scripts.quick_validate <repo>/docs/process/skill-drafts/coordinate-parallel-sessions
+Unexpected key(s) in SKILL.md frontmatter: disable-model-invocation. Allowed properties are: allowed-tools, compatibility, description, license, metadata, name
+exit=1
+$ (scratch copy of the draft with only the line 'disable-model-invocation: true' removed) cd <skill-creator> && python -m scripts.quick_validate <scratch>/p8/nokey/coordinate-parallel-sessions
+Skill is valid!
+exit=0
+$ cd <skill-creator> && python -m scripts.quick_validate <repo>/docs/process/skill-drafts/lanes
+Skill is valid!
+exit=0
+$ git diff --stat 315ec07a0213e1b834f1aa63c7d8c1256a08fbd3 HEAD -- .claude/skills/lanes   (the live folder is untouched: no output expected)
+$ python -c "import subprocess;o=subprocess.run(['git','show','315ec07a0213e1b834f1aa63c7d8c1256a08fbd3:.claude/skills/lanes/SKILL.md'],capture_output=True,text=True).stdout;n=open('docs/process/skill-drafts/lanes/SKILL.md',encoding='utf-8').read();print('lanes lines old', len(o.splitlines()), 'new', len(n.splitlines()), 'lost', len(o.splitlines())-len(n.splitlines()))"
+lanes lines old 266 new 168 lost 98
+$ (load-when-named test, in a scratch folder holding only the draft as .claude/skills/coordinate-parallel-sessions) claude -p "/coordinate-parallel-sessions Do not carry out any step. Reply with one line only: the exact text of the first numbered step of this skill." --model claude-sonnet-5-5 --output-format json
+reply: The first numbered step of this skill (under "Coordinator: finish line, batches and waves") is: "**Finish line before fan-out.** Class every open item MUST / SHOULD / LATER / OWNER, each with what closes it. Every report leads with burn-down: open, proven since the last report, net, new items shown as "added". Case: "passed in cloud" stood at 123 for four runs while the list grew 203 to 210 and reports said "all assigned, waiting 0"."
+models used: claude-sonnet-5-5
+load-when-named: the reply quotes the whole first numbered step of the draft (SKILL.md lines 28 to 30, without the leading "1."), so the body loaded when the name was typed although the draft carries disable-model-invocation: true. One call, one run. This does not test that the model never loads it unasked.
