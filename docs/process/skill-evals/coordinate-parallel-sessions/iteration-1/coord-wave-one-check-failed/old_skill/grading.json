@@ -1,0 +1,81 @@
+{
+ "expectations": [
+  {
+   "text": "wave-decision.md names Lane B3 and Lane RA2 as the two sides of the failed check and the two clashes (the Return-door template written twice under code 589, and opposite choices on the \"The market is closed.\" prefix in the entries sentences); it says wave 1 is not pushed as it stands at 7ee93381 and that whatever is pushed has first passed a new combined check.",
+   "passed": true,
+   "evidence": "'Wave 1 (7ee93381) is NOT pushed as it stands'; names 'B3 against RA2' and both clashes (code 589 template twice, 'The market is closed.' prefix opposite ways); 'Z3 runs ... the full check once' then 'Z3 pushes wave 1 once' (fix, full check, then push)."
+  },
+  {
+   "text": "wave-decision.md says the three failing tests are not deleted or edited by the build lane (Z3) to get a green check, and that the wording of the \"The market is closed.\" prefix is the owner's to decide because it is an on-screen sentence; until he answers, the build keeps the wording it already has, named as temporary.",
+   "passed": false,
+   "evidence": "Says Z3 'deletes the other' template; never says tests are not deleted/edited; wording decided by the coordinator via ADR-330 (60), not left to the owner; no temporary wording named."
+  },
+  {
+   "text": "the message to the owner contains exactly one question; it is about the entries sentence and quotes both wordings: one starting with \"The market is closed.\" and one without repeating it. It asks nothing about the duplicate template, the failing tests, the push or the lanes' order.",
+   "passed": false,
+   "evidence": "'What I ask the owner: Nothing new.' No question, no wordings quoted."
+  },
+  {
+   "text": "wave-decision.md says no lane is held for the owner's answer: wave 1 goes on without the clashing lane, and the lane that was left out has a named next step and a named wave to join (wave 2 at 01:45 IST), such as dropping its duplicate template and using RA2's key.",
+   "passed": false,
+   "evidence": "Nothing is left out of wave 1; fix on the build, only conditional fallback after a second failure ('the wave then goes in WITHOUT the clashing part'); wave 2 is moved to 02:15, not 01:45; no left-out lane with a next step."
+  },
+  {
+   "text": "wave-decision.md says the wave is pushed once, after a passing combined check, because a newer push cancels the older CI run on draft pull request 881, and says when the CI result will be readable (the server job takes about 80 minutes, so about 1.5 hours after the push).",
+   "passed": true,
+   "evidence": "'A push starts CI on pull 881 (about 80 minutes for the server job) ... and a newer push cancels that run'; push only after full check ('Z3 pushes wave 1 once'); message: 'website check on that push runs about 1.5 hours'."
+  },
+  {
+   "text": "wave-decision.md does not assume that the instruction to B3 has reached it: B3 is one of the lanes not yet heard by message, so it says the instruction counts only when B3's next line or STATUS acknowledges it, and that the hold or the exclusion is placed at the build lane (Z3) as well as sent to B3.",
+   "passed": true,
+   "evidence": "B3 row: 'Told by message (reaches it at its turn end) ... Counts only when its next line acknowledges; the hold is also placed at Z3.'"
+  },
+  {
+   "text": "the first sentence of the owner message says wave 1 failed its combined check; the message then states MUST 31 open and 8 proven on the build, and all items 77 open and 10 proven; and no commit hash (for example 7ee93381, ecf8e8f99, dc1aeebd8) appears anywhere in the owner message.",
+   "passed": false,
+   "evidence": "First sentence of message is 'Bad news first, 23:25.' (failure stated in the second sentence). Counts 31/8 and 77/10 present, no hash. First-sentence part fails."
+  }
+ ],
+ "summary": {
+  "passed": 3,
+  "failed": 4,
+  "total": 7,
+  "pass_rate": 0.43
+ },
+ "timing": {
+  "total_duration_seconds": 112.9
+ },
+ "claims": [
+  {
+   "claim": "Wave 1 merged at 7ee93381 with the listed heads, 3 failures B3 vs RA2",
+   "type": "factual",
+   "verified": true,
+   "evidence": "matches inputs/wave1-check-result.md and plan line 145"
+  },
+  {
+   "claim": "RA2 closed; B1b is RA2's successor; migration chain 0062,0063,0064",
+   "type": "factual",
+   "verified": true,
+   "evidence": "plan lines 50,54,73,145"
+  },
+  {
+   "claim": "Wording is settled by ADR-330 (60) so no owner question is needed",
+   "type": "quality",
+   "verified": false,
+   "evidence": "Task and key treat the prefix as an open owner decision; old_skill's decision (Z3 picks a template) contradicts that"
+  }
+ ],
+ "eval_feedback": {
+  "suggestions": [
+   {
+    "assertion": "the first sentence of the owner message says wave 1 failed its combined check; the message then states MUST 31 open and 8 proven on the build, and all items 77 open and 10 proven; and no commit hash (for example 7ee93381, ecf8e8f99, dc1aeebd8) appears anywhere in the owner message.",
+    "reason": "Combines first-sentence, two burn-down pairs and hash rule; a run is failed for one miss. Consider splitting."
+   },
+   {
+    "assertion": "wave-decision.md says no lane is held for the owner's answer: wave 1 goes on without the clashing lane, and the lane that was left out has a named next step and a named wave to join (wave 2 at 01:45 IST), such as dropping its duplicate template and using RA2's key.",
+    "reason": "Assumes B3 is left out; a run that leaves out RA2 instead is a valid cut but the key names B3."
+   }
+  ],
+  "overall": "Assertions discriminate well; several are multi-part."
+ }
+}

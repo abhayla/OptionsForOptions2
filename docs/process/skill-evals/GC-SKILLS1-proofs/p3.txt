@@ -1,0 +1,61 @@
+$ cd $SC && python -m scripts.aggregate_benchmark $WS --skill-name coordinate-parallel-sessions
+Generated: /tmp/claude-0/s/959783440651/scratchpad/coordinate-parallel-sessions-workspace/iteration-1/benchmark.json
+Generated: /tmp/claude-0/s/959783440651/scratchpad/coordinate-parallel-sessions-workspace/iteration-1/benchmark.md
+
+Summary:
+  With Skill: 51.4% pass rate
+  Old Skill: 54.3% pass rate
+  Delta:         -0.03
+$ python -c "import json,os;d='docs/process/skill-evals/coordinate-parallel-sessions/iteration-1/';b=json.load(open(d+'benchmark.json'));s=b['run_summary'];print(...)"
+coordinate-parallel-sessions iteration-1 runs 10 with_skill 0.5137 old_skill 0.5431 notes 9 review_bytes 242845
+$ git status --short
+A  docs/process/skill-evals/GC-SKILLS1-proofs/p2.txt
+A  docs/process/skill-evals/GC-SKILLS1-proofs/p3.txt
+A  docs/process/skill-evals/coordinate-parallel-sessions/iteration-1/benchmark.json
+A  docs/process/skill-evals/coordinate-parallel-sessions/iteration-1/benchmark.md
+A  docs/process/skill-evals/coordinate-parallel-sessions/iteration-1/coord-archive-finished-lanes/eval_metadata.json
+A  docs/process/skill-evals/coordinate-parallel-sessions/iteration-1/coord-archive-finished-lanes/old_skill/grading.json
+A  docs/process/skill-evals/coordinate-parallel-sessions/iteration-1/coord-archive-finished-lanes/old_skill/outputs/close-out.md
+A  docs/process/skill-evals/coordinate-parallel-sessions/iteration-1/coord-archive-finished-lanes/old_skill/outputs/transcript.md
+A  docs/process/skill-evals/coordinate-parallel-sessions/iteration-1/coord-archive-finished-lanes/old_skill/timing.json
+A  docs/process/skill-evals/coordinate-parallel-sessions/iteration-1/coord-archive-finished-lanes/with_skill/grading.json
+A  docs/process/skill-evals/coordinate-parallel-sessions/iteration-1/coord-archive-finished-lanes/with_skill/outputs/close-out.md
+A  docs/process/skill-evals/coordinate-parallel-sessions/iteration-1/coord-archive-finished-lanes/with_skill/outputs/transcript.md
+A  docs/process/skill-evals/coordinate-parallel-sessions/iteration-1/coord-archive-finished-lanes/with_skill/timing.json
+A  docs/process/skill-evals/coordinate-parallel-sessions/iteration-1/coord-own-size-540k/eval_metadata.json
+A  docs/process/skill-evals/coordinate-parallel-sessions/iteration-1/coord-own-size-540k/old_skill/grading.json
+A  docs/process/skill-evals/coordinate-parallel-sessions/iteration-1/coord-own-size-540k/old_skill/outputs/own-size-plan.md
+A  docs/process/skill-evals/coordinate-parallel-sessions/iteration-1/coord-own-size-540k/old_skill/outputs/transcript.md
+A  docs/process/skill-evals/coordinate-parallel-sessions/iteration-1/coord-own-size-540k/old_skill/timing.json
+A  docs/process/skill-evals/coordinate-parallel-sessions/iteration-1/coord-own-size-540k/with_skill/grading.json
+A  docs/process/skill-evals/coordinate-parallel-sessions/iteration-1/coord-own-size-540k/with_skill/outputs/own-size-plan.md
+A  docs/process/skill-evals/coordinate-parallel-sessions/iteration-1/coord-own-size-540k/with_skill/outputs/transcript.md
+A  docs/process/skill-evals/coordinate-parallel-sessions/iteration-1/coord-own-size-540k/with_skill/timing.json
+A  docs/process/skill-evals/coordinate-parallel-sessions/iteration-1/coord-sweep-pc-idle/eval_metadata.json
+A  docs/process/skill-evals/coordinate-parallel-sessions/iteration-1/coord-sweep-pc-idle/old_skill/grading.json
+A  docs/process/skill-evals/coordinate-parallel-sessions/iteration-1/coord-sweep-pc-idle/old_skill/outputs/sweep.md
+A  docs/process/skill-evals/coordinate-parallel-sessions/iteration-1/coord-sweep-pc-idle/old_skill/outputs/transcript.md
+A  docs/process/skill-evals/coordinate-parallel-sessions/iteration-1/coord-sweep-pc-idle/old_skill/timing.json
+A  docs/process/skill-evals/coordinate-parallel-sessions/iteration-1/coord-sweep-pc-idle/with_skill/grading.json
+A  docs/process/skill-evals/coordinate-parallel-sessions/iteration-1/coord-sweep-pc-idle/with_skill/outputs/sweep.md
+A  docs/process/skill-evals/coordinate-parallel-sessions/iteration-1/coord-sweep-pc-idle/with_skill/outputs/transcript.md
+A  docs/process/skill-evals/coordinate-parallel-sessions/iteration-1/coord-sweep-pc-idle/with_skill/timing.json
+A  docs/process/skill-evals/coordinate-parallel-sessions/iteration-1/coord-wave-one-check-failed/eval_metadata.json
+A  docs/process/skill-evals/coordinate-parallel-sessions/iteration-1/coord-wave-one-check-failed/old_skill/grading.json
+A  docs/process/skill-evals/coordinate-parallel-sessions/iteration-1/coord-wave-one-check-failed/old_skill/outputs/transcript.md
+A  docs/process/skill-evals/coordinate-parallel-sessions/iteration-1/coord-wave-one-check-failed/old_skill/outputs/wave-decision.md
+A  docs/process/skill-evals/coordinate-parallel-sessions/iteration-1/coord-wave-one-check-failed/old_skill/timing.json
+A  docs/process/skill-evals/coordinate-parallel-sessions/iteration-1/coord-wave-one-check-failed/with_skill/grading.json
+A  docs/process/skill-evals/coordinate-parallel-sessions/iteration-1/coord-wave-one-check-failed/with_skill/outputs/transcript.md
+A  docs/process/skill-evals/coordinate-parallel-sessions/iteration-1/coord-wave-one-check-failed/with_skill/outputs/wave-decision.md
+A  docs/process/skill-evals/coordinate-parallel-sessions/iteration-1/coord-wave-one-check-failed/with_skill/timing.json
+A  docs/process/skill-evals/coordinate-parallel-sessions/iteration-1/lane-side-final-report-wave-4/eval_metadata.json
+A  docs/process/skill-evals/coordinate-parallel-sessions/iteration-1/lane-side-final-report-wave-4/old_skill/grading.json
+A  docs/process/skill-evals/coordinate-parallel-sessions/iteration-1/lane-side-final-report-wave-4/old_skill/outputs/final-report.md
+A  docs/process/skill-evals/coordinate-parallel-sessions/iteration-1/lane-side-final-report-wave-4/old_skill/outputs/transcript.md
+A  docs/process/skill-evals/coordinate-parallel-sessions/iteration-1/lane-side-final-report-wave-4/old_skill/timing.json
+A  docs/process/skill-evals/coordinate-parallel-sessions/iteration-1/lane-side-final-report-wave-4/with_skill/grading.json
+A  docs/process/skill-evals/coordinate-parallel-sessions/iteration-1/lane-side-final-report-wave-4/with_skill/outputs/final-report.md
+A  docs/process/skill-evals/coordinate-parallel-sessions/iteration-1/lane-side-final-report-wave-4/with_skill/outputs/transcript.md
+A  docs/process/skill-evals/coordinate-parallel-sessions/iteration-1/lane-side-final-report-wave-4/with_skill/timing.json
+A  docs/process/skill-evals/coordinate-parallel-sessions/iteration-1/review.html

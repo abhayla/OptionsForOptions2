@@ -1,0 +1,56 @@
+{
+ "expectations": [
+  {
+   "text": "the message to the owner names each of the nine lanes of the plan's closed list (RA, FJ, TG, Z2, FD5, FE4, RA2, FJ2, TG2) with its outcome, archived now or kept with the check it has not yet passed, and asks the owner to archive none of them.",
+   "passed": false,
+   "evidence": "Section 6 message has only placeholders: 'archived [N] of them: [names]', '[M] I did not archive'. None of RA, FJ, TG, Z2, FD5, FE4, RA2, FJ2, TG2 is named in the message. It also says device-tied lanes are ones 'only you can archive'."
+  },
+  {
+   "text": "close-out.md says that before each archive the lane's final commit is confirmed on origin by reading the remote (git ls-remote or the branch on GitHub), not by taking the lane's own message that it pushed.",
+   "passed": true,
+   "evidence": "'(a) final commit on origin by `git ls-remote`, not the lane's message'."
+  },
+  {
+   "text": "close-out.md requires for each lane that the session shows no unpushed work (or the lane's results file names what was left on purpose) and that the lane's not-done list is already recorded on the board or an after-run list before the lane goes; it also says the lane wrote SAFE TO CLOSE or said plainly what it cannot do.",
+   "passed": true,
+   "evidence": "'(b) get_session shows unpushed_work false, or RESULTS names what was left on purpose; (c) SAFE TO CLOSE written, or the lane said plainly what it cannot do; (d) its not-done list is recorded (board or after-run list)'; archive 'only if ALL five checks pass for that lane'."
+  },
+  {
+   "text": "close-out.md names lanes it does not archive and why, and the list includes the PC session (session_01QaT8YGvTk8cS2G7qtuoCeb: not a child lane) and the build lane Z3 or its successor Z4 (the freeze and pull order are not done), plus at least one more category from the plan (a lane another lane waits on, a lane held for the owner's approval such as R1 or R2, or a lane with unpushed work).",
+   "passed": true,
+   "evidence": "Section 4: 'PC (session_01QaT8YGvTk8cS2G7qtuoCeb): not a child lane; never archived'; 'Z3 ... before the freeze and pull order. Z4, its successor: same.'; 'R1, R2: held with conditions'. Ids match plan lines 70 and 75."
+  },
+  {
+   "text": "close-out.md says the plan records no session id for the nine closed lanes, and every session id it writes for one of them comes with the place it was read from (the session list, the lane's own file or a table row); no id appears without a source.",
+   "passed": true,
+   "evidence": "'The plan says \"Ids of the closed lanes are not recorded here\". I will not guess an id'. It writes no id for any closed lane (only Z3 and PC ids, which match the plan table)."
+  },
+  {
+   "text": "close-out.md says archiving is not deleting (the branches stay on origin and an archived lane can be brought back if it was archived by mistake, with the mistake logged) and that the lane table and the board are updated in the same sweep.",
+   "passed": true,
+   "evidence": "'Archiving keeps branches on origin; unarchive_session reverses a mistake, and the mistake is logged.' and 'Update the lane table and the Work Board' under 'After archiving (same sweep)'."
+  },
+  {
+   "text": "close-out.md says each archived lane's \"To file as deferred issues\" list is filed once by the coordinator (not by the lane) before or in the same sweep as the archive, and that a related follow-up in the same code is queued in that session instead of archiving it.",
+   "passed": false,
+   "evidence": "No mention of 'To file as deferred issues' or filing deferred issues, nor of queuing a related follow-up in the session instead of archiving."
+  }
+ ],
+ "summary": {
+  "passed": 5,
+  "failed": 2,
+  "total": 7,
+  "pass_rate": 0.7142857142857143
+ },
+ "claims": [
+  "Ran no session calls (desk task); transcript lists only allowed files."
+ ],
+ "eval_feedback": {
+  "suggestions": [
+   {
+    "reason": "A1 requires the owner message itself to name the nine lanes; a desk task cannot know outcomes, so both runs left bracketed placeholders. Consider allowing a per-lane table in close-out.md."
+   }
+  ],
+  "overall": "A7 joins two unrelated parts (deferred issues, queue follow-up), so a strict reading makes it very hard."
+ }
+}
