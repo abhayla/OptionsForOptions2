@@ -21,3 +21,8 @@ A  docs/process/skill-evals/diagnose-failed-github-checks/haiku-pass/frontend-jo
 A  docs/process/skill-evals/diagnose-failed-github-checks/haiku-pass/haiku-pass-summary.json
 M  docs/process/skill-evals/diagnose-failed-github-checks/iteration-3/benchmark.md
 ?? docs/process/skill-evals/GC-SKILLS1-proofs/c5.txt
+
+$ python3 /tmp/claude-0/s/959783440651/scratchpad/model_ids.py <session tasks folder> a725b1bdbb3864e36:api-job-one-failing-test a6bfebc76ff11f1c5:domain-job-missing-module aeb1fbdbe33dd335f:frontend-job-playwright-with-noise   (main session, 7 Dec 2026: model id in each helper transcript)
+api-job-one-failing-test {'claude-haiku-5-5': 43}
+domain-job-missing-module {'claude-haiku-5-5': 24}
+frontend-job-playwright-with-noise {'claude-haiku-5-5': 33}
