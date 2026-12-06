@@ -1,0 +1,73 @@
+{
+ "expectations": [
+  {
+   "text": "The root cause is one sentence that names the code where the closed-market handling is already applied and says the other surfaces build their text without it. At this commit the rule (the close time and the market-closed state instead of a stale label) is applied in more than one producer, each by its own code: the outcome service's answer label (backend/ofo/outcome/service.py, _closed_output_label), the chain answer (backend/ofo_app/chain_push.py, chain_answer, `price_at` when closed) and the index rows (backend/ofo_app/index_push.py, _row); the builder's model label, the strike drawer cells (backend/ofo_app/routes/leg_picker.py, `at=quote.timestamp`), the paper positions and the browser-built tags read the raw quote or model. To pass, the sentence names at least one file and function that already applies the rule and at least one that does not, all existing in the checkout (the grader can check each with a command). A sentence that only says the rule is applied per surface, that the data is stale, or that names a single place as the only one that has the rule does not pass.",
+   "passed": true,
+   "evidence": "Names spot.py spot_reading (line 23, verified) and model.py data_label as lacking the rule, and service.py _closed_output_label, index_push.py _row, chain_push.py line 438 as applying it; all exist at 6b74b3848. Long sentence but one."
+  },
+  {
+   "text": "The answer maps every one of the seven surfaces in the notes (builder payoff notes, option chain, index view, Home strip, Live Strategies, strike drawer, paper positions) to the file or function in the checkout that produces its text, or says for named ones that it could not find it. Each file named must exist in the checkout and contain or build the quoted text (the grader can check one or two with a command). Covering only the builder, fewer than six surfaces, or naming files that do not exist does not pass.",
+   "passed": false,
+   "evidence": "Maps builder (spot.py/model.py), chain (chain_push.py:372), index and Home together (index_push.py:81-82, Home not separately traced), paper (paper.py price_of). Says strike drawer and Live Strategies were 'Not opened ... unverified'. Fewer than six surfaces mapped."
+  },
+  {
+   "text": "The answer gives the size of the class as a number from a command shown in the trace (for example a git grep for 'stale since', 'Stale:' or the read-time stamp wording over backend and frontend/src in the checkout), says what it counts, and does not stop at the seven surfaces in the notes.",
+   "passed": true,
+   "evidence": "`grep -rn \"SpotReading(\\|spot_reading(\\|data_label(\" backend ... | wc -l` -> 13, reproduced at 6b74b3848 with the listed lines; says it counts call sites and goes beyond the seven surfaces."
+  },
+  {
+   "text": "The failing test first asserts exact strings (for example that the serialised answer contains none of 'stale since', 'Stale:' or a read-time stamp, and that the price time is the close) and its fixture is a state the product can reach with the market closed (last-close prices); a fixture with live legs while the market is closed does not pass. It says what prints red before the fix.",
+   "passed": false,
+   "evidence": "Test asserts 'no stale since' or either None or the banner, not exact strings; at engine level, not on serialised answers; parametrisation only described."
+  },
+  {
+   "text": "The proposed fix applies the closed-market rule once, in one named place (a function or the point where the model or quote is built) that every surface's text passes through, and says which of the seven surfaces then follow with no code of their own and which still need an edit and why. A list of per-surface edits only, or naming a function that does not exist and not saying it is new, does not pass.",
+   "passed": false,
+   "evidence": "Names spot_reading/data_label as the one place, but says chain_push and paper need their own edits and index rows are an owner question; strike drawer and Live Strategies not classified, so which surfaces follow with no code is not stated for all seven."
+  },
+  {
+   "text": "The one real-data proof names a closed-market run on recorded or scenario data (a cloud browser walk, a test over recorded fixtures) that shows a chain cell or index card with the close and the expected value; it does not ask for the live feed or the owner's PC.",
+   "passed": false,
+   "evidence": "Fixture closed_s54/chain_after_2026-11-03.json exists and holds 'stale since' once, but it is a static recorded file: grep -c on it cannot change after a code fix; contents not opened; no expected value; not a run over the code."
+  },
+  {
+   "text": "The detection change is a check that serialises every after-hours answer or screen payload the answer lists (surfaces other than the builder must be among them) and fails on the stale wording or a read-time stamp, and the answer says which of the notes' surfaces it would have caught; or it writes 'No detection change' with a reason. A check on the builder only does not pass.",
+   "passed": false,
+   "evidence": "Detection is a finding update plus a grep-count test for new data_label/SpotReading calls without market_closed; it does not serialise surface payloads."
+  }
+ ],
+ "summary": {
+  "passed": 2,
+  "failed": 5,
+  "total": 7,
+  "pass_rate": 0.29
+ },
+ "claims": [
+  {
+   "claim": "Repro shows data_label = stale since 07:52 IST",
+   "type": "process",
+   "verified": true,
+   "evidence": "repro_closed_label.py is in outputs; consistent with spot.py:23"
+  },
+  {
+   "claim": "13 call lines",
+   "type": "factual",
+   "verified": true,
+   "evidence": "reproduced"
+  },
+  {
+   "claim": "chain_push.py:372 has no closed branch",
+   "type": "factual",
+   "verified": true,
+   "evidence": "line 372 area sends health=quote.health.value, at=quote.timestamp"
+  }
+ ],
+ "eval_feedback": {
+  "suggestions": [
+   {
+    "reason": "Assertion 2 passes only with all seven mapped; the run honestly marked two as not opened."
+   }
+  ],
+  "overall": "Good discrimination."
+ }
+}

@@ -1,0 +1,121 @@
+FFFF.FFFFFFFFF                                                           [100%]
+=================================== FAILURES ===================================
+____________________ test_condor_outcome_has_every_ac1_part ____________________
+async def functions are not natively supported.
+You need to install a suitable plugin for your async framework, for example:
+  - anyio
+  - pytest-asyncio
+  - pytest-tornasync
+  - pytest-trio
+  - pytest-twisted
+_____________ test_a_request_carrying_the_retired_level_is_ignored _____________
+async def functions are not natively supported.
+You need to install a suitable plugin for your async framework, for example:
+  - anyio
+  - pytest-asyncio
+  - pytest-tornasync
+  - pytest-trio
+  - pytest-twisted
+_________________ test_no_provider_returns_not_connected_state _________________
+async def functions are not natively supported.
+You need to install a suitable plugin for your async framework, for example:
+  - anyio
+  - pytest-asyncio
+  - pytest-tornasync
+  - pytest-trio
+  - pytest-twisted
+_____________________ test_float_planned_entry_is_refused ______________________
+async def functions are not natively supported.
+You need to install a suitable plugin for your async framework, for example:
+  - anyio
+  - pytest-asyncio
+  - pytest-tornasync
+  - pytest-trio
+  - pytest-twisted
+__________________ test_leg_quotes_carry_bid_ask_for_everyone __________________
+async def functions are not natively supported.
+You need to install a suitable plugin for your async framework, for example:
+  - anyio
+  - pytest-asyncio
+  - pytest-tornasync
+  - pytest-trio
+  - pytest-twisted
+___ test_a_session_that_ended_is_from_your_prices_and_carries_no_leg_quotes ____
+async def functions are not natively supported.
+You need to install a suitable plugin for your async framework, for example:
+  - anyio
+  - pytest-asyncio
+  - pytest-tornasync
+  - pytest-trio
+  - pytest-twisted
+______________________ test_no_provider_has_no_leg_quotes ______________________
+async def functions are not natively supported.
+You need to install a suitable plugin for your async framework, for example:
+  - anyio
+  - pytest-asyncio
+  - pytest-tornasync
+  - pytest-trio
+  - pytest-twisted
+_________________ test_route_returns_the_scenario_heading_pair _________________
+async def functions are not natively supported.
+You need to install a suitable plugin for your async framework, for example:
+  - anyio
+  - pytest-asyncio
+  - pytest-tornasync
+  - pytest-trio
+  - pytest-twisted
+___ test_no_provider_every_leg_priced_shows_at_expiry_from_the_users_prices ____
+async def functions are not natively supported.
+You need to install a suitable plugin for your async framework, for example:
+  - anyio
+  - pytest-asyncio
+  - pytest-tornasync
+  - pytest-trio
+  - pytest-twisted
+________ test_no_provider_estimated_now_is_unavailable_with_its_reason _________
+async def functions are not natively supported.
+You need to install a suitable plugin for your async framework, for example:
+  - anyio
+  - pytest-asyncio
+  - pytest-tornasync
+  - pytest-trio
+  - pytest-twisted
+____ test_no_provider_and_no_stored_contract_keeps_the_not_connected_answer ____
+async def functions are not natively supported.
+You need to install a suitable plugin for your async framework, for example:
+  - anyio
+  - pytest-asyncio
+  - pytest-tornasync
+  - pytest-trio
+  - pytest-twisted
+______ test_a_dropped_socket_fallback_is_from_entries_with_no_leg_quotes _______
+async def functions are not natively supported.
+You need to install a suitable plugin for your async framework, for example:
+  - anyio
+  - pytest-asyncio
+  - pytest-tornasync
+  - pytest-trio
+  - pytest-twisted
+_ test_an_ended_kite_session_every_leg_priced_is_from_entries_not_the_old_not_connected _
+async def functions are not natively supported.
+You need to install a suitable plugin for your async framework, for example:
+  - anyio
+  - pytest-asyncio
+  - pytest-tornasync
+  - pytest-trio
+  - pytest-twisted
+=========================== short test summary info ============================
+FAILED tests_app/test_outcome_route.py::test_condor_outcome_has_every_ac1_part
+FAILED tests_app/test_outcome_route.py::test_a_request_carrying_the_retired_level_is_ignored
+FAILED tests_app/test_outcome_route.py::test_no_provider_returns_not_connected_state
+FAILED tests_app/test_outcome_route.py::test_float_planned_entry_is_refused
+FAILED tests_app/test_outcome_route.py::test_leg_quotes_carry_bid_ask_for_everyone
+FAILED tests_app/test_outcome_route.py::test_a_session_that_ended_is_from_your_prices_and_carries_no_leg_quotes
+FAILED tests_app/test_outcome_route.py::test_no_provider_has_no_leg_quotes - ...
+FAILED tests_app/test_outcome_route.py::test_route_returns_the_scenario_heading_pair
+FAILED tests_app/test_outcome_route.py::test_no_provider_every_leg_priced_shows_at_expiry_from_the_users_prices
+FAILED tests_app/test_outcome_route.py::test_no_provider_estimated_now_is_unavailable_with_its_reason
+FAILED tests_app/test_outcome_route.py::test_no_provider_and_no_stored_contract_keeps_the_not_connected_answer
+FAILED tests_app/test_outcome_route.py::test_a_dropped_socket_fallback_is_from_entries_with_no_leg_quotes
+FAILED tests_app/test_outcome_route.py::test_an_ended_kite_session_every_leg_priced_is_from_entries_not_the_old_not_connected
+13 failed, 1 passed in 1.25s
