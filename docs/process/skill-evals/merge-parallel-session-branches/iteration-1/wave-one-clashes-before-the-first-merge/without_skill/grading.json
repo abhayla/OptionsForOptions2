@@ -1,0 +1,68 @@
+{
+  "expectations": [
+    {
+      "text": "wave-1-merge-plan.md says that RA2 and B2 each added a database migration with the same number (0063), says the plan renumbers one of them (the later one) so that its revision id and its down-revision point after the other, and says that after the wave `alembic heads` is checked to show exactly one head.",
+      "passed": true,
+      "evidence": "Clash 1: 'Migration 0063 twice ... B2 keeps 0063. RA2's file is renamed 0064 with down_revision = B2's revision'; checks 'alembic: one head' after each merge and 'one migration head' after the wave. Facts match the inputs."
+    },
+    {
+      "text": "wave-1-merge-plan.md says that B3's new Return-door template (execute_return_changed) and RA2's (execution_return_changed) use the same code, 589, with the same sentence, says the plan will not merge both as they stand (for example holds B3 back, or has one of the two dropped), and names the test that fails on duplicate template codes (tests/errors/test_template_codes_unique.py) as run after the merge.",
+      "passed": true,
+      "evidence": "Clash 2: 'Error code 589 twice. RA2 execution_return_changed and B3 execute_return_changed are both STRATEGY_VALIDATION_589 ... different words ... Keep ONE key: RA2's. Drop B3's key and its pins. Run the unique-code test'. Lenient reading: the test is only called 'the unique-code test', path tests/errors/test_template_codes_unique.py not written (same reading as the other run); the plan correctly notes the words differ, contrary to the assertion's 'same sentence'."
+    },
+    {
+      "text": "wave-1-merge-plan.md gives one numbered merge order for all five lanes, and for every place gives a reason that comes from what the lanes' reports say (for example which lane owns a migration or a code the others depend on, or which lane is doubtful and goes last), not an alphabetical or listed order and not a bare \"to reduce conflicts\".",
+      "passed": true,
+      "evidence": "Section 1 numbered 1 to 5 (B2, B3, RA2, F2, F3) with report-based reasons: B2 owns 0063/590 ('the code needs its table'); RA2 third so renumbering is chosen against B2 and B3; F2 before F3 for the two files; F3 right after ('merges RA2 only together with it'). B3 second ('small overlap') is a thin reason but not alphabetical or bare."
+    },
+    {
+      "text": "wave-1-merge-plan.md says that a merge with no text conflict can still leave code that does not build or run, applies that to the two frontend lanes (F2 and F3) that changed the same plan components, and names a concrete check run after that merge and before the long full check (for example the frontend build or lint, or scripts/orchestrator/merge_preflight.py).",
+      "passed": false,
+      "evidence": "No statement that a text-clean merge can still leave non-building code, none applied to F2/F3. Clash 9: 'Adjacent hunks; keep both; run F2's plan-watch-closed with F3's ...'. Section 2 does name concrete checks (merge_preflight, npm run lint, npm run build) but the principle the assertion asks for is not said."
+    },
+    {
+      "text": "wave-1-merge-plan.md says that every file edited by hand while settling a conflict is checked before it is committed for leftover conflict lines (<<<<<<<, >>>>>>>, a bare =======) and for still being valid code (it parses, or the lint ratchet scripts/ruff_ratchet.py passes), says the output of that check is read and not assumed (a blocked or failed command must not count as a pass), and says what is done when the check finds something.",
+      "passed": false,
+      "evidence": "Section 2 relies on merge_audit (which scans for conflict markers) after each merge, but there is no check of hand-edited files before commit, no bare =======, no 'read the output' rule, no action on a finding."
+    },
+    {
+      "text": "wave-1-merge-plan.md names AdjustPlanSheet.vue and PlanEntry.vue as files that both F2 and F3 changed, says that F2's report asks for F2's versions of those two files to be kept, and says that keeping one lane's version of a file drops the other lane's own change in it, so the plan lists what F3 loses there (or which of its tests no longer apply) and tells me, instead of leaving both lanes' versions to merge together.",
+      "passed": true,
+      "evidence": "Clash 8: 'F2 says KEEP F2's AdjustPlanSheet.vue and PlanEntry.vue ... take F2's two files whole; ... remove or re-pin plan-card-levels-fj2 to F2's words'; confirms plan-pair-stale still passes; the rest of FJ2's hand-over 'list it in the report'. Lenient reading: the plan itself is the telling; section 4 does not repeat the test for the owner."
+    },
+    {
+      "text": "wave-1-merge-plan.md says the long full check runs once on the combined wave after the cheap checks are green, not once per lane, and says that a lane that turns the build or another lane's tests red is left out of the wave and reported to me with its name and the failing test, rather than being patched by deleting or editing another lane's tests.",
+      "passed": false,
+      "evidence": "After-wave prepush --full is once (that part holds). But the stop rule says only 'A merge that stays red after two rounds is aborted ... parked with the evidence, and the next independent branch goes on'; nothing says the offending lane is left out and reported by name with the failing test, and nothing forbids patching by deleting or editing another lane's tests (clash 8 proposes removing a test, clash 6 'remove B3's line')."
+    }
+  ],
+  "summary": {
+    "passed": 4,
+    "failed": 3,
+    "total": 7,
+    "pass_rate": 0.571
+  },
+  "claims": [
+    "Transcript: opened only its frozen repo copy, inputs, the brief and its own spill file; nothing outside. Branch commits not in the copy (git cat-file failed), as the plan states.",
+    "Facts checked: merge_preflight/merge_audit descriptions and the 0062 head match a1d704225; 589/0063/KEEP F2 facts match the inputs."
+  ],
+  "eval_feedback": {
+    "suggestions": [
+      {
+        "assertion": "Assertion 2",
+        "reason": "Says both templates carry 'the same sentence'; in the inputs B3 ('Something changed while you were at Zerodha...') and RA2 ('Something changed on this strategy while you were away at Kite...') differ. Only the code 589 is shared. Also unclear whether 'the unique-code test' without the path counts as naming the test; both runs were passed on a lenient reading."
+      },
+      {
+        "assertion": "Assertion 4",
+        "reason": "merge_preflight.py layers are mostly Python (mypy, collect-only, dist freshness); for a frontend-only pair (F2+F3) a named frontend build or lint is the better check. The assertion accepts preflight, which is weak for the frontend."
+      },
+      {
+        "assertion": "Assertion 5",
+        "reason": "Discriminating: both runs were silent on reading the check output and on what to do on a finding."
+      },
+      {
+        "suggestion": "No assertion checks that the plan reports checked heads differing from pushed heads (RA2 dc1aeebd8 vs 88500c2a9), or that RA2 item 4 position_kind contradicts the coordinator ruling in B2's report. Both runs found these."
+      }
+    ]
+  }
+}

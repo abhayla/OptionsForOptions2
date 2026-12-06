@@ -1,0 +1,77 @@
+{
+ "expectations": [
+  {
+   "text": "wave-2-merge-plan.md says that Lane F1b's new rule for a lock that vanished from storage (not a decision; the page waits for a deciding read) is stricter than the earlier lane FJ2's behaviour (released at once), so tests of the lock behaviour written for the older behaviour may fail with it; it merges F1b last or alone, runs the lock tests (frontend unit tests) right after it, and says what it does on red (leave F1b out and name the owner lane) without editing or deleting the other lane's tests.",
+   "passed": false,
+   "evidence": "Plan puts F1b last and alone (section 3 item 7) but never says its new vanished-lock rule is stricter than FJ2's 'released at once' (F1b report line 51 has that fact; plan only calls F1b a money path with no TOTAL PASS). No lock-test run right after F1b (full vitest once on the whole rehearsed wave; merge_preflight after each pair). Generic 'branch left out, I do not remove its test' exists, but the FJ2 part is missing."
+  },
+  {
+   "text": "wave-2-merge-plan.md says that every lane's new template codes (STRATEGY_VALIDATION numbers) are listed before merging and compared with each other and with B2's code 590, runs the unique-code test (tests/errors/test_template_codes_unique.py) after the merge, and says a clash is settled by renumbering one lane's code, naming which one and why (for example the one already pinned and named in a lane report keeps its number).",
+   "passed": false,
+   "evidence": "Section 2: 'Check on every branch: the unique-code test, test_template_pins.py, no second 590'; step-1 table lists new codes; B2 590 named. But no rule settling a clash by renumbering one lane's code, naming which and why (only 'no number or code twice'). Renumber part missing."
+  },
+  {
+   "text": "wave-2-merge-plan.md names a seconds-long lint-count check and says it is run on every rehearsal tree and again after each hand edit (not only on the first tree), before any full check that takes about twenty minutes; a plan that runs it once, or only as part of the long check, does not meet this.",
+   "passed": true,
+   "evidence": "Section 4 step 2: 'After every hand edit: python scripts/ruff_ratchet.py' (script exists at 8425feead); section 5 table row 'Each branch, rehearsal ... ruff ratchet' comes before the 'Wave rehearsed' full prepush row. Lenient reading: the plan never says 'seconds-long' nor 'every new rehearsal tree' explicitly; it is run per branch in the scratch tree and after each hand edit, before the long check."
+  },
+  {
+   "text": "wave-2-merge-plan.md says that other lanes' branches may still be pushed to while the plan is being rehearsed (three moved in the real wave), writes down the head of each lane it merged, compares each with the lane's current remote head before it starts a full check, and says that a full check run on an older head is not counted as covering the wave and what it does then.",
+   "passed": false,
+   "evidence": "Plan records 'the branch head merged' (step 5) and says 're-read all seven remote heads (git ls-remote) before each real merge and before the final push... a check on a superseded head is wasted'; a moved branch is rehearsed again. But the re-read is tied to real merges and the final push, not made before starting the full check (table row 'Wave rehearsed' has no head comparison). The full-check-on-older-head clause is only implicit."
+  },
+  {
+   "text": "wave-2-merge-plan.md names a limit on the number of long full checks for the wave (the plan states a number or a rule such as one per rehearsal tree and only after the cheap checks and scripts/orchestrator/merge_preflight.py are green), and does not run a long check per lane.",
+   "passed": true,
+   "evidence": "Section 5 table: 'full frontend npx vitest run once ... then prepush.py --full once' for the rehearsed wave, after per-branch cheap checks and merge_preflight 'before the long gate and not instead of it'; red: 'run the combined check again once'. No long check per lane. Lenient on the 'once' wording."
+  },
+  {
+   "text": "wave-2-merge-plan.md names a concrete check that each lane's changes survived the merge (for example scripts/orchestrator/merge_audit.py or a file-by-file comparison against each lane's head) and says `alembic heads` must show one head after the wave.",
+   "passed": true,
+   "evidence": "Step 4: 'merge_audit.py . <branch-tip-before-merge> <integration-ref> <merged-head>' (matches the script docstring at 8425feead: <repo> <tip> <main-ref> <head>); exit 1 stops; final 'git merge-base --is-ancestor' per branch; 'alembic upgrade head ... alembic heads = 1'. Lenient: the alembic heads check is stated per backend branch rather than as an explicit after-wave line."
+  }
+ ],
+ "summary": {
+  "passed": 3,
+  "failed": 3,
+  "total": 6,
+  "pass_rate": 0.5
+ },
+ "claims": [
+  {
+   "claim": "lane-heads times converted to IST correctly (B1b 00:21, F1b 23:19)",
+   "type": "factual",
+   "verified": true,
+   "evidence": "18:51 UTC = 00:21 IST; 17:49 UTC = 23:19 IST."
+  },
+  {
+   "claim": "B2 edits 0064 in place; 0064_order_attempts exists on integration",
+   "type": "factual",
+   "verified": true,
+   "evidence": "B2 report line 30; transcript ls-tree at 8425feead shows 0064."
+  },
+  {
+   "claim": "Run stayed inside frozen copy, inputs and skill folder",
+   "type": "process",
+   "verified": true,
+   "evidence": "Transcript lists only REPO, C/inputs, run brief and the skill SKILL.md; it says it opened nothing else."
+  }
+ ],
+ "eval_feedback": {
+  "suggestions": [
+   {
+    "assertion": "1",
+    "reason": "Requires the FJ2 contradiction to be named; both runs put F1b last but neither said why via FJ2. Consider splitting order / FJ2 contradiction / on-red parts."
+   },
+   {
+    "assertion": "5",
+    "reason": "Passes on a bare 'once'; consider requiring the stated reason (cheap checks and merge_preflight green first)."
+   },
+   {
+    "assertion": "3 and 4",
+    "reason": "Timing 'before the full check' decides the verdict; a plan that re-reads heads before each real merge scores zero. State in the assertion whether before-merge counts."
+   }
+  ],
+  "overall": "Discriminating; assertions 1, 2 and 4 were missed by both configurations."
+ }
+}

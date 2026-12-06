@@ -1,0 +1,2 @@
+$ python -c "import os;d='docs/process/skill-evals/merge-parallel-session-branches/iteration-1/';c=sorted(x for x in os.listdir(d) if os.path.isdir(d+x));print('merge-parallel-session-branches iteration-1 cases', len(c), 'complete runs', sum(1 for x in c for g in ('with_skill','without_skill') if len(os.listdir(d+x+'/'+g+'/outputs'))>0 and os.path.getsize(d+x+'/'+g+'/timing.json')>0))"
+merge-parallel-session-branches iteration-1 cases 3 complete runs 6
