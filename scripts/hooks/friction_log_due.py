@@ -6,9 +6,11 @@ Reads the hook's JSON from stdin ({session_id, transcript_path, stop_hook_active
   2. docs/process/friction-log.md has no row dated today (IST) that was written in this session (the file changed
      after the session started);
   3. this session has not been reminded yet (marker under the git common dir: <common-dir>/ofo-friction/<session>).
-Also due (6 Dec 2026): the workflow scan (`scripts/process/workflow_scan.py`) reports `new` rows older than 7 days or
-a skill draft awaiting the owner, and the log was not changed in this session; the reminder then carries the scan's
-summary line. Then it writes the marker, prints ONE reminder to stderr and exits 2 (the session continues once).
+Also due (condition B, 6 Dec 2026): the workflow scan (`scripts/process/workflow_scan.py`) reports `new` rows older
+than 7 days or a skill draft awaiting the owner, AND the count of `new` rows is not lower than the session-start
+baseline (`<session>.start`, written by `workflow_scan_start.py`; a missing baseline counts as not lower). Adding rows
+never silences it; only processing them does. The reminder names the condition(s) that fired and carries the summary.
+Then it writes the marker, prints ONE reminder to stderr and exits 2 (the session continues once).
 Never blocks twice; exits 0 when `stop_hook_active` is true; fails open (exit 0) on any error, but a failure writes
 one line (time and error) to `<git-common-dir>/ofo-friction/last-error`, which the session-start hook reports. Needs
 no network and reads only the first lines of the transcript, so it finishes in well under a second.
@@ -112,17 +114,37 @@ def load_scan(root: Path):
     return mod
 
 
-def scan_due(root: Path, now: datetime) -> str | None:
-    """The scan's summary line when it reports old `new` rows or a draft awaiting the owner; else None."""
+def baseline_path(root: Path, session: str) -> Path | None:
+    m = marker_path(root, session)
+    return None if m is None else m.with_name(m.name + ".start")
+
+
+def read_baseline(root: Path, session: str) -> int | None:
+    """The `new` count recorded at session start; None when the marker is missing or unreadable."""
+    f = baseline_path(root, session)
+    try:
+        return int(f.read_text(encoding="utf-8").strip()) if f is not None and f.is_file() else None
+    except (OSError, ValueError):
+        return None
+
+
+def scan_due(root: Path, now: datetime, base: int | None) -> str | None:
+    """Condition B: the scan's summary line when it reports old `new` rows or a draft awaiting the owner AND the
+    `new` count is not lower than the session-start baseline (unknown baseline = not lower); else None."""
     ws = load_scan(root)
     rep = ws.scan(root, now)
-    if rep["old_new_rows"] or rep["skills"]["drafts"]:
-        return ws.summary_line(rep)
-    return None
+    if not (rep["old_new_rows"] or rep["skills"]["drafts"]):
+        return None
+    if base is not None and rep["log"]["new"] < base:
+        return None  # the backlog shrank in this session
+    return ws.summary_line(rep)
 
 
 def decide(payload: dict, root: Path, now: datetime) -> str | None:
-    """The reminder text when it is due (and the marker has been written), else None."""
+    """The reminder text when it is due (and the marker has been written), else None.
+
+    (A) no row dated today was written in this session; (B) old `new` rows or a draft await, and the `new` count has
+    not fallen below the session-start baseline. Either makes it due; the text names which fired."""
     if payload.get("stop_hook_active"):
         return None
     tp = payload.get("transcript_path")
@@ -131,24 +153,25 @@ def decide(payload: dict, root: Path, now: datetime) -> str | None:
     start = session_start(Path(tp))
     if start is None or now - start <= timedelta(minutes=MINUTES):
         return None
-    old_due = not row_today_in_session(root, start, now.astimezone(IST).strftime("%Y-%m-%d"))
-    log_changed = (root / LOG).is_file() and datetime.fromtimestamp((root / LOG).stat().st_mtime, UTC) >= start
+    session = str(payload.get("session_id") or Path(tp).stem)
+    cond_a = not row_today_in_session(root, start, now.astimezone(IST).strftime("%Y-%m-%d"))
     summary = None
-    if not log_changed:
-        try:
-            summary = scan_due(root, now)
-        except Exception as e:  # noqa: BLE001  (a broken scan is recorded; the old reminder still works)
-            record_error(root, e, now)
-    if not old_due and summary is None:
+    try:
+        summary = scan_due(root, now, read_baseline(root, session))
+    except Exception as e:  # noqa: BLE001  (a broken scan is recorded; condition A still works)
+        record_error(root, e, now)
+    if not cond_a and summary is None:
         return None
-    marker = marker_path(root, str(payload.get("session_id") or Path(tp).stem))
+    marker = marker_path(root, session)
     if marker is None or marker.exists():
         return None
     marker.parent.mkdir(parents=True, exist_ok=True)
     marker.write_text(now.isoformat(), encoding="utf-8")
-    first = REMINDER.removesuffix(" This reminder is shown once.") if old_due and summary else REMINDER
-    parts = ([first] if old_due else []) + ([SCAN_REMINDER.format(summary=summary)] if summary else [])
-    return " ".join(parts)
+    fired = ("A" if cond_a else "") + (" and " if cond_a and summary else "") + ("B" if summary else "")
+    label = " and ".join(f"({c})" for c in fired.split(" and "))
+    first = REMINDER.removesuffix(" This reminder is shown once.") if cond_a and summary else REMINDER
+    parts = ([first] if cond_a else []) + ([SCAN_REMINDER.format(summary=summary)] if summary else [])
+    return f"Due by {label}. " + " ".join(parts)
 
 
 def main() -> int:

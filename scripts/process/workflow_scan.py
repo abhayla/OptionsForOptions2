@@ -34,6 +34,7 @@ OLD_DAYS = 7
 SHAPE_MIN = 3
 SHAPE_TOP = 10
 SHAPE_WORDS = 6
+FILE_SHAPE_WORDS = 2
 COLUMNS = 7
 NAME_MAX = 64
 DESC_MAX = 1024
@@ -164,20 +165,44 @@ def _git(root: Path, *args: str) -> subprocess.CompletedProcess:
 
 
 def git_sweep(root: Path) -> dict:
+    """Shapes from the last 30 days of subjects. A shallow clone uses the history present, state `partial`."""
+    na = {"state": "not available", "shapes": []}
     try:
         shallow = _git(root, "rev-parse", "--is-shallow-repository")
+        if shallow.returncode != 0:
+            return {**na, "reason": "not a git repository"}
+        if _git(root, "rev-parse", "--verify", "-q", "HEAD").returncode != 0:
+            return {**na, "reason": "no commits"}
+        log = _git(root, "log", "--since=30.days", "--format=%s")
     except (OSError, subprocess.SubprocessError) as e:
-        return {"state": "not available", "reason": f"git cannot run ({type(e).__name__})", "shapes": []}
-    if shallow.returncode != 0:
-        return {"state": "not available", "reason": "not a git repository", "shapes": []}
-    if shallow.stdout.strip() == "true":
-        return {"state": "not available", "reason": "shallow clone", "shapes": []}
-    log = _git(root, "log", "--since=30.days", "--format=%s")
+        return {**na, "reason": f"git cannot run ({type(e).__name__})"}
     if log.returncode != 0:
-        return {"state": "not available", "reason": "git log failed", "shapes": []}
+        return {**na, "reason": "git log failed"}
     subjects = [s for s in log.stdout.split("\n") if s.strip()]
-    state = "stated" if subjects else "empty"
-    return {"state": state, "reason": "", "commits": len(subjects), "shapes": shapes_from(subjects)}
+    is_shallow = shallow.stdout.strip() == "true"
+    state = "partial" if is_shallow else "stated" if subjects else "empty"
+    return {"state": state, "reason": "shallow clone" if is_shallow else "", "commits": len(subjects),
+            "shapes": shapes_from(subjects)}
+
+
+# ------------------------------------------------------------ file-name shapes
+def normalise_filename(name: str) -> str:
+    """Name without extension; words containing a digit dropped (dates, numbers, ids); first 2 words, lowercased."""
+    stem = name.rsplit(".", 1)[0].lower()
+    words = [w for w in re.split(r"[^a-z0-9]+", stem) if w and not re.search(r"\d", w)]
+    return " ".join(words[:FILE_SHAPE_WORDS])
+
+
+def files_sweep(root: Path) -> dict:
+    """Shapes of the `*.md` names under docs/process/ (not depth-dependent, unlike git); 3+ files, top 10."""
+    base = root / "docs" / "process"
+    if not base.is_dir():
+        return {"state": "not available", "reason": "docs/process missing", "files": 0, "shapes": []}
+    names = [p.name for p in base.rglob("*.md") if "skill-drafts" not in p.relative_to(base).parts]
+    count = Counter(normalise_filename(n) for n in names)
+    count.pop("", None)
+    shapes = sorted(((k, n) for k, n in count.items() if n >= SHAPE_MIN), key=lambda kv: (-kv[1], kv[0]))
+    return {"state": "stated" if names else "empty", "reason": "", "files": len(names), "shapes": shapes[:SHAPE_TOP]}
 
 
 # ---------------------------------------------------------------------- skills
@@ -277,11 +302,13 @@ def check_drafts(root: Path) -> list[tuple[str, list[str]]]:
 def scan(root: Path, now: datetime) -> dict:
     log = parse_log(root, now)
     git = git_sweep(root)
+    files = files_sweep(root)
     skills = skills_report(root)
     n_shapes = len(git["shapes"])
     actionable = (log["new"] > 0 or log["unparsed"] > 0 or log["state"] in ("absent", "not found")
                   or n_shapes > 0 or bool(skills["drafts"]) or skills["state"] == "over cap")
-    return {"log": log, "git": git, "skills": skills, "unprocessed": actionable, "old_new_rows": _old(log)}
+    return {"log": log, "git": git, "files": files, "skills": skills, "unprocessed": actionable,
+            "old_new_rows": _old(log)}
 
 
 def _old(log: dict) -> bool:
@@ -301,11 +328,17 @@ def summary_line(rep: dict) -> str:
                  f"{log['new_by_class'].get('repeat by hand', 0)} repeat by hand)")
         if log["unparsed"]:
             first += f", {log['unparsed']} unparsed rows"
-    shapes = (f"{len(git['shapes'])} commit shapes repeated {SHAPE_MIN}+ times" if git["state"] != "not available"
-              else f"commit shapes not available ({git['reason']})")
+    if git["state"] == "not available":
+        shapes = f"commit shapes not available ({git['reason']})"
+    else:
+        part = f" (partial: {git['commits']} commits, {git['reason']})" if git["state"] == "partial" else ""
+        shapes = f"{len(git['shapes'])} commit shapes repeated {SHAPE_MIN}+ times{part}"
+    fl = rep["files"]
+    fshapes = (f"file-name shapes not available ({fl['reason']})" if fl["state"] == "not available"
+               else f"{len(fl['shapes'])} file-name shapes repeated {SHAPE_MIN}+ times")
     note = "" if sk["state"] == "under cap" else f" ({sk['state']})"
     tail = "Run the improve skill." if rep["unprocessed"] else "Nothing waiting."
-    return (f"Workflow scan: {first}, {shapes}, {len(sk['drafts'])} drafts awaiting the owner, "
+    return (f"Workflow scan: {first}, {shapes}, {fshapes}, {len(sk['drafts'])} drafts awaiting the owner, "
             f"skills {sk['count']} of {sk['cap']}{note}. {tail}")
 
 
@@ -323,8 +356,17 @@ def human_table(rep: dict) -> str:
     if git["state"] == "not available":
         out.append(f"Commit shapes (30 days): not available ({git['reason']})")
     else:
-        out.append(f"Commit shapes (30 days, seen {SHAPE_MIN}+ times): {git['state']}, {len(git['shapes'])} shapes")
+        part = f" ({git['reason']}, {git['commits']} commits present)" if git["state"] == "partial" else ""
+        out.append(f"Commit shapes (30 days, seen {SHAPE_MIN}+ times): {git['state']}{part}, "
+                   f"{len(git['shapes'])} shapes")
         out.extend(f"  {n:>4}  {s}" for s, n in git["shapes"])
+    fl = rep["files"]
+    if fl["state"] == "not available":
+        out.append(f"File-name shapes (docs/process): not available ({fl['reason']})")
+    else:
+        out.append(f"File-name shapes (docs/process, {fl['files']} files, seen {SHAPE_MIN}+ times): {fl['state']}, "
+                   f"{len(fl['shapes'])} shapes")
+        out.extend(f"  {n:>4}  {s}" for s, n in fl["shapes"])
     out.append(f"Skills: {sk['count']} of {sk['cap']} ({sk['state']})")
     out.append(f"Drafts awaiting the owner: {len(sk['drafts'])}" + "".join(f"\n  {d}" for d in sk["drafts"]))
     out.append(summary_line(rep))

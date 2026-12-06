@@ -7,6 +7,7 @@ Always exits 0. Shares its code with the Stop hook (`friction_log_due.py`) and `
 """
 from __future__ import annotations
 
+import json
 import os
 import sys
 from datetime import UTC, datetime
@@ -37,6 +38,31 @@ def lines(root: Path, now: datetime) -> list[str]:
     return out
 
 
+def read_session_id() -> str | None:
+    """session_id from the hook's stdin JSON; None with no stdin, bad JSON or no id."""
+    if sys.stdin is None or sys.stdin.isatty():
+        return None
+    try:
+        sid = json.loads(sys.stdin.read() or "{}").get("session_id")
+    except (ValueError, AttributeError, OSError):
+        return None
+    return sid if isinstance(sid, str) and sid.strip() else None
+
+
+def write_baseline(root: Path, session: str | None, now: datetime) -> None:
+    """Record the `new` count at session start (first start wins; a resume keeps it). Never raises."""
+    if not session:
+        return
+    try:
+        f = fld.baseline_path(root, session)
+        if f is None or f.exists():
+            return
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text(str(fld.load_scan(root).parse_log(root, now)["new"]), encoding="utf-8")
+    except Exception as e:  # noqa: BLE001
+        fld.record_error(root, e, now)
+
+
 def main() -> int:
     try:
         root = Path(os.environ.get("CLAUDE_PROJECT_DIR") or os.getcwd())
@@ -44,6 +70,7 @@ def main() -> int:
         now = datetime.fromisoformat(raw.replace("Z", "+00:00")) if raw else datetime.now(UTC)
         if now.tzinfo is None:
             now = now.replace(tzinfo=UTC)
+        write_baseline(root, read_session_id(), now)
         for ln in lines(root, now):
             print(ln)
     except Exception as e:  # noqa: BLE001

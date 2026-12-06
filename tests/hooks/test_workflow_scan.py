@@ -83,18 +83,72 @@ def test_git_not_available_states(tmp_path):
     assert g["state"] == "not available" and g["reason"]
 
 
-def test_git_shallow_clone_is_not_zero(tmp_path):
+def _commit(repo, msg):
+    env = ["-c", "user.name=t", "-c", "user.email=t@t"]
+    subprocess.run(["git", "-C", str(repo), *env, "commit", "-q", "--allow-empty", "-m", msg], check=True)
+
+
+def test_git_shallow_clone_uses_present_history_and_says_partial(tmp_path):
     src, dst = tmp_path / "src", tmp_path / "dst"
     src.mkdir()
-    env = ["-c", "user.name=t", "-c", "user.email=t@t"]
     subprocess.run(["git", "-C", str(src), "init", "-q"], check=True)
-    for i in range(2):
-        (src / "f").write_text(str(i))
-        subprocess.run(["git", "-C", str(src), "add", "f"], check=True)
-        subprocess.run(["git", "-C", str(src), *env, "commit", "-qm", f"c{i}"], check=True)
-    subprocess.run(["git", "clone", "-q", "--depth", "1", f"file://{src}", str(dst)], check=True)
+    for i in range(5):
+        _commit(src, f"Bump pin #{i}")
+    subprocess.run(["git", "clone", "-q", "--depth", "4", f"file://{src}", str(dst)], check=True)
     g = ws.git_sweep(dst)
-    assert (g["state"], g["reason"]) == ("not available", "shallow clone")
+    assert (g["state"], g["reason"], g["commits"]) == ("partial", "shallow clone", 4)
+    assert g["shapes"] == [("bump pin", 4)]
+    rep = {"log": ws.parse_log(dst, NOW), "git": g, "skills": ws.skills_report(dst), "unprocessed": True,
+           "files": ws.files_sweep(dst), "old_new_rows": False}
+    assert "1 commit shapes repeated 3+ times (partial: 4 commits, shallow clone)" in ws.summary_line(rep)
+
+
+def test_git_zero_commits_is_not_available(tmp_path):
+    subprocess.run(["git", "-C", str(tmp_path), "init", "-q"], check=True)
+    g = ws.git_sweep(tmp_path)
+    assert (g["state"], g["reason"]) == ("not available", "no commits")
+
+
+@pytest.mark.parametrize("name,shape", [
+    ("brief-W-071-r2.md", "brief w"),
+    ("session-handover-2026-12-06-workflow-scan.md", "session handover"),
+    ("GC-ICLIVE-A-report-2026-11-24.md", "gc iclive"),
+    ("brief-155.md", "brief"),
+])
+def test_normalise_filename(name, shape):
+    assert ws.normalise_filename(name) == shape
+
+
+def test_file_shapes_on_fixture_tree(tmp_path):
+    d = tmp_path / "docs" / "process"
+    d.mkdir(parents=True)
+    for n in ("brief-W-001.md", "brief-W-002-r2.md", "brief-W-003.md", "session-handover-2026-12-01-a.md",
+              "session-handover-2026-12-02-b.md", "lonely-note.md", "ignored.txt"):
+        (d / n).write_text("x")
+    f = ws.files_sweep(tmp_path)
+    assert f["state"] == "stated" and f["files"] == 6
+    assert f["shapes"] == [("brief w", 3)]  # two handovers are below the threshold of 3
+    (d / "session-handover-2026-12-03-c.md").write_text("x")
+    assert ws.files_sweep(tmp_path)["shapes"] == [("brief w", 3), ("session handover", 3)]
+
+
+def test_file_shapes_empty_and_missing_folder(tmp_path):
+    assert ws.files_sweep(tmp_path) == {"state": "not available", "reason": "docs/process missing", "files": 0,
+                                        "shapes": []}
+    (tmp_path / "docs" / "process").mkdir(parents=True)
+    f = ws.files_sweep(tmp_path)
+    assert (f["state"], f["files"], f["shapes"]) == ("empty", 0, [])
+
+
+def test_file_shapes_in_json_summary_and_table(tmp_path):
+    d = tmp_path / "docs" / "process"
+    d.mkdir(parents=True)
+    for i in range(3):
+        (d / f"brief-W-00{i}.md").write_text("x")
+    j = json.loads(run("--json", root=tmp_path).stdout)
+    assert j["files"]["shapes"] == [["brief w", 3]]
+    assert "1 file-name shapes repeated 3+ times" in run("--summary", root=tmp_path).stdout
+    assert "File-name shapes" in run(root=tmp_path).stdout
 
 
 def test_git_real_history_counts_shapes(tmp_path):

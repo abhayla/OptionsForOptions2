@@ -56,48 +56,85 @@ def make_draft(proj):
     (d / "SKILL.md").write_text("---\nname: x\ndescription: d\n---\n")
 
 
-def test_old_condition_still_due_and_carries_scan_line_for_old_rows(proj):
+def baseline(proj, count, session="s1"):
+    d = proj / ".git" / "ofo-friction"
+    d.mkdir(exist_ok=True)
+    (d / f"{session}.start").write_text(str(count), encoding="utf-8")
+
+
+def due_text(proj, **kw):
+    return fld.decide(payload(proj, **kw), proj, NOW)
+
+
+def test_both_conditions_one_reminder_naming_both(proj):
     write_log(proj, HEAD + r("2026-11-01"))
-    text = fld.decide(payload(proj), proj, NOW)
-    assert text.startswith("Friction log due:")
-    assert "Workflow scan: 1 log rows unprocessed (oldest 35 days;" in text
+    text = due_text(proj)
+    assert text.startswith("Due by (A) and (B).")
+    assert "Friction log due:" in text and "Workflow scan: 1 log rows unprocessed (oldest 35 days;" in text
     assert "sort each: remove the step / hook or script / skill" in text
     assert "or state in one line why not" in text
+    assert due_text(proj) is None  # one reminder per session
 
 
-def test_young_rows_old_condition_only(proj):
+def test_condition_a_alone_young_rows(proj):
     write_log(proj, HEAD + r("2026-12-05"))
-    text = fld.decide(payload(proj), proj, NOW)
-    assert text.startswith("Friction log due:") and "Workflow scan" not in text
+    text = due_text(proj)
+    assert text.startswith("Due by (A).") and "(B)" not in text and "Workflow scan" not in text
 
 
-def test_draft_awaiting_owner_adds_scan_text(proj):
-    write_log(proj, HEAD + r("2026-12-05", status="done"))
+def test_draft_awaiting_owner_is_condition_b(proj):
+    write_log(proj, HEAD + r("2026-12-05", status="done") + r("2026-12-06", status="done"), mtime=NOW)
     make_draft(proj)
-    assert "1 drafts awaiting the owner" in fld.decide(payload(proj), proj, NOW)
+    text = due_text(proj)
+    assert text.startswith("Due by (B).") and "1 drafts awaiting the owner" in text
 
 
-def test_not_due_short_session_or_row_today_in_session(proj):
+def test_adding_a_row_does_not_silence_the_backlog(proj):
+    """Session adds ONE row (log changed, row dated today) while 1 old `new` row stays: due by (B)."""
+    baseline(proj, 1)
+    write_log(proj, HEAD + r("2026-11-01") + r("2026-12-06"), mtime=NOW - timedelta(minutes=5))
+    text = due_text(proj)
+    assert text.startswith("Due by (B).") and "(A)" not in text
+
+
+def test_lowering_the_new_count_silences_b(proj):
+    baseline(proj, 3)
+    write_log(proj, HEAD + r("2026-11-01") + r("2026-11-02") + r("2026-12-06", status="done"),
+              mtime=NOW - timedelta(minutes=5))
+    assert due_text(proj) is None
+
+
+def test_no_old_rows_means_no_b(proj):
+    baseline(proj, 1)
+    write_log(proj, HEAD + r("2026-12-05") + r("2026-12-06"), mtime=NOW - timedelta(minutes=5))
+    assert due_text(proj) is None
+
+
+def test_missing_baseline_counts_as_not_lower(proj):
+    write_log(proj, HEAD + r("2026-11-01") + r("2026-12-06"), mtime=NOW - timedelta(minutes=5))
+    assert due_text(proj).startswith("Due by (B).")
+
+
+def test_baseline_garbage_counts_as_unknown(proj):
+    d = proj / ".git" / "ofo-friction"
+    d.mkdir()
+    (d / "s1.start").write_text("abc")
+    write_log(proj, HEAD + r("2026-11-01") + r("2026-12-06"), mtime=NOW - timedelta(minutes=5))
+    assert due_text(proj).startswith("Due by (B).")
+
+
+def test_not_due_for_a_short_session(proj):
     write_log(proj, HEAD + r("2026-11-01"))
     p = payload(proj)
     (proj / "t.jsonl").write_text(json.dumps({"timestamp": (NOW - timedelta(minutes=30)).isoformat()}) + "\n")
     assert fld.decide(p, proj, NOW) is None
-    # long session, a row dated today written in this session: log changed, no reminder of either kind
-    write_log(proj, HEAD + r("2026-11-01") + r("2026-12-06"), mtime=NOW - timedelta(minutes=5))
-    assert fld.decide(payload(proj), proj, NOW) is None
-
-
-def test_log_changed_in_session_suppresses_scan_clause(proj):
-    write_log(proj, HEAD + r("2026-11-01"), mtime=NOW - timedelta(minutes=5))
-    assert fld.decide(payload(proj), proj, NOW) is not None  # no row dated today: old condition holds
-    assert fld.decide(payload(proj), proj, NOW) is None  # but only once
 
 
 def test_once_only_and_stop_hook_active(proj):
     write_log(proj, HEAD + r("2026-11-01"))
-    assert fld.decide(payload(proj, stop_hook_active=True), proj, NOW) is None
-    assert fld.decide(payload(proj), proj, NOW) is not None
-    assert fld.decide(payload(proj), proj, NOW) is None
+    assert due_text(proj, stop_hook_active=True) is None
+    assert due_text(proj) is not None
+    assert due_text(proj) is None
 
 
 def run_hook(script, proj, stdin="", now=NOW):
@@ -130,7 +167,7 @@ def test_broken_scan_is_recorded_and_old_reminder_still_works(proj, monkeypatch)
     def boom(*_a):
         raise RuntimeError("scan broke")
     monkeypatch.setattr(fld, "scan_due", boom)
-    assert fld.decide(payload(proj), proj, NOW).startswith("Friction log due:")
+    assert fld.decide(payload(proj), proj, NOW).startswith("Due by (A). Friction log due:")
     assert "scan broke" in (proj / ".git" / "ofo-friction" / "last-error").read_text(encoding="utf-8")
 
 
@@ -176,3 +213,26 @@ def test_hook_is_fast_on_real_repo():
     t = time.time()
     p = run_hook("workflow_scan_start.py", REPO)
     assert p.returncode == 0 and time.time() - t < 2
+
+
+def start_run(proj, stdin):
+    return run_hook("workflow_scan_start.py", proj, stdin)
+
+
+def test_session_start_writes_baseline_marker(proj):
+    write_log(proj, HEAD + r("2026-12-05") + r("2026-11-01") + r("2026-11-02", status="done"))
+    p = start_run(proj, json.dumps({"session_id": "abc/1", "source": "startup"}))
+    assert p.returncode == 0
+    assert (proj / ".git" / "ofo-friction" / "abc_1.start").read_text(encoding="utf-8").strip() == "2"
+    # a second start (resume) keeps the first baseline
+    write_log(proj, HEAD + r("2026-12-05"))
+    start_run(proj, json.dumps({"session_id": "abc/1"}))
+    assert (proj / ".git" / "ofo-friction" / "abc_1.start").read_text(encoding="utf-8").strip() == "2"
+
+
+@pytest.mark.parametrize("stdin", ["", "{not json", json.dumps({"source": "startup"}), json.dumps({"session_id": ""})])
+def test_session_start_no_stdin_or_id_no_marker(proj, stdin):
+    write_log(proj, HEAD + r("2026-12-05"))
+    p = start_run(proj, stdin)
+    assert p.returncode == 0
+    assert not list((proj / ".git").glob("ofo-friction/*.start"))
