@@ -1,0 +1,26 @@
+$ python -c "import json;s=json.load(open('docs/process/skill-evals/audit-unmerged-branches/haiku-pass/haiku-pass-summary.json'));print('haiku pass', sorted((k, v['passed'], v['total']) for k, v in s['cases'].items()), 'mean', s['mean_pass_rate'])"
+haiku pass [('cleanup-record-what-is-really-on-main', 3, 7), ('missed-branches-after-hand-list', 2, 8), ('parked-branches-resume-and-verdict', 6, 7)] mean 0.5119
+
+$ git status --short
+A  docs/process/skill-evals/GC-SKILLS1-proofs/u5.txt
+A  docs/process/skill-evals/audit-unmerged-branches/haiku-pass/RUN-RECORD.md
+A  docs/process/skill-evals/audit-unmerged-branches/haiku-pass/cleanup-record-what-is-really-on-main/eval_metadata.json
+A  docs/process/skill-evals/audit-unmerged-branches/haiku-pass/cleanup-record-what-is-really-on-main/with_skill/grading.json
+A  docs/process/skill-evals/audit-unmerged-branches/haiku-pass/cleanup-record-what-is-really-on-main/with_skill/outputs/audit-run.log
+A  docs/process/skill-evals/audit-unmerged-branches/haiku-pass/cleanup-record-what-is-really-on-main/with_skill/outputs/cleanup-check.md
+A  docs/process/skill-evals/audit-unmerged-branches/haiku-pass/cleanup-record-what-is-really-on-main/with_skill/outputs/transcript.md
+A  docs/process/skill-evals/audit-unmerged-branches/haiku-pass/cleanup-record-what-is-really-on-main/with_skill/timing.json
+A  docs/process/skill-evals/audit-unmerged-branches/haiku-pass/haiku-pass-summary.json
+A  docs/process/skill-evals/audit-unmerged-branches/haiku-pass/missed-branches-after-hand-list/eval_metadata.json
+A  docs/process/skill-evals/audit-unmerged-branches/haiku-pass/missed-branches-after-hand-list/with_skill/grading.json
+A  docs/process/skill-evals/audit-unmerged-branches/haiku-pass/missed-branches-after-hand-list/with_skill/outputs/audit.md
+A  docs/process/skill-evals/audit-unmerged-branches/haiku-pass/missed-branches-after-hand-list/with_skill/outputs/per_branch.py
+A  docs/process/skill-evals/audit-unmerged-branches/haiku-pass/missed-branches-after-hand-list/with_skill/outputs/script-run.log
+A  docs/process/skill-evals/audit-unmerged-branches/haiku-pass/missed-branches-after-hand-list/with_skill/outputs/transcript.md
+A  docs/process/skill-evals/audit-unmerged-branches/haiku-pass/missed-branches-after-hand-list/with_skill/timing.json
+A  docs/process/skill-evals/audit-unmerged-branches/haiku-pass/parked-branches-resume-and-verdict/eval_metadata.json
+A  docs/process/skill-evals/audit-unmerged-branches/haiku-pass/parked-branches-resume-and-verdict/with_skill/grading.json
+A  docs/process/skill-evals/audit-unmerged-branches/haiku-pass/parked-branches-resume-and-verdict/with_skill/outputs/audit-run1.log
+A  docs/process/skill-evals/audit-unmerged-branches/haiku-pass/parked-branches-resume-and-verdict/with_skill/outputs/parked-audit.md
+A  docs/process/skill-evals/audit-unmerged-branches/haiku-pass/parked-branches-resume-and-verdict/with_skill/timing.json
+M  docs/process/skill-evals/audit-unmerged-branches/iteration-2/benchmark.md

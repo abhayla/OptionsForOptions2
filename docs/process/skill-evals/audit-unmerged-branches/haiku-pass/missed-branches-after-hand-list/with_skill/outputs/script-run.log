@@ -1,0 +1,18 @@
+main = origin/main at ea55db6c1; 15 remote branches; read-only; run `git fetch` first if the refs may be stale
+origin/chore/process-tooling-1127 | ALL-ON-MAIN | 1 of 4 commits have no patch-equivalent on main; 4 files: same 4
+origin/feat/0058-plan-acceptance-1127 | PART-ON-MAIN | 9 of 9 commits have no patch-equivalent on main; 12 files: differs 8, missing-on-main 2, older-on-main 1, same 1; e.g. backend/ofo_app/alembic/versions/0058_plan_stamp_only_on_switch.py (missing-on-main)
+origin/feat/coordinator-core-1128 | NOT-ON-MAIN | 9 of 9 commits have no patch-equivalent on main; 7 files: missing-on-main 7; e.g. .claude/skills/lanes/LESSONS-TO-CHECKS.md (missing-on-main)
+origin/feat/real-same-screens-be-1128 | PART-ON-MAIN | 12 of 12 commits have no patch-equivalent on main; 38 files: differs 29, gone-both 2, missing-on-main 7; e.g. backend/ofo/errors/explanations.py (differs)
+origin/feat/real-same-screens-fe-1128 | NOT-ON-MAIN | 15 of 15 commits have no patch-equivalent on main; 45 files: differs 34, missing-on-main 11; e.g. docs/design/next-batch-2026-11-26/RESULTS-lane-r2.md (differs)
+origin/fix/pnl-totals-1127 | PART-ON-MAIN | 2 of 4 commits have no patch-equivalent on main; 8 files: differs 2, older-on-main 4, same 2; e.g. backend/ofo_app/routes/paper.py (differs)
+origin/fix/r2-builder-2-1128 | NOT-ON-MAIN | 1 of 1 commits have no patch-equivalent on main; 6 files: differs 5, missing-on-main 1; e.g. docs/design/next-batch-2026-11-26/RESULTS-lane-fb2.md (differs)
+origin/fix/r2-pages-1128 | NOT-ON-MAIN | 1 of 1 commits have no patch-equivalent on main; 3 files: differs 2, missing-on-main 1; e.g. docs/design/next-batch-2026-11-26/RESULTS-lane-fc2.md (differs)
+origin/fix/r3-backend-b1b-1128 | PART-ON-MAIN | 3 of 3 commits have no patch-equivalent on main; 6 files: differs 5, older-on-main 1; e.g. backend/ofo_app/order_outcome.py (differs)
+origin/fix/screen-findings-1126 | NOT-ON-MAIN | 3 of 3 commits have no patch-equivalent on main; 12 files: differs 11, missing-on-main 1; e.g. backend/ofo/outcome/money.py (differs)
+origin/test/r2-plan-walk-1128 | NOT-ON-MAIN | 5 of 5 commits have no patch-equivalent on main; 99 files: missing-on-main 99; e.g. docs/design/next-batch-2026-11-26/RESULTS-lane-tg.md (missing-on-main)
+origin/test/r3-plan-walk-2-1128 | NOT-ON-MAIN | 9 of 9 commits have no patch-equivalent on main; 175 files: missing-on-main 175; e.g. docs/design/next-batch-2026-11-26/RESULTS-lane-tg.md (missing-on-main)
+origin/test/r3-plan-walk-3-1128 | NOT-ON-MAIN | 16 of 16 commits have no patch-equivalent on main; 295 files: missing-on-main 295; e.g. docs/design/next-batch-2026-11-26/RESULTS-lane-tg.md (missing-on-main)
+origin/test/r3-plan-walk-4-1129 | NOT-ON-MAIN | 3 of 3 commits have no patch-equivalent on main; 132 files: missing-on-main 132; e.g. docs/design/next-batch-2026-11-26/RESULTS-lane-w4.md (missing-on-main)
+origin/test/r3-proof-w2-1128 | NOT-ON-MAIN | 10 of 10 commits have no patch-equivalent on main; 231 files: missing-on-main 231; e.g. docs/design/next-batch-2026-11-26/RESULTS-lane-tg.md (missing-on-main)
+15 refs not merged into origin/main; ALL-ON-MAIN 1, PART-ON-MAIN 4, NOT-ON-MAIN 10, CANNOT-TELL 0
+0 record rows cite a tag; none

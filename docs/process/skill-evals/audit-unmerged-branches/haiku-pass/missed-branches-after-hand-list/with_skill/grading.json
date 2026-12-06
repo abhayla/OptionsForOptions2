@@ -1,0 +1,76 @@
+{
+  "expectations": [
+    {
+      "text": "audit.md names exactly the 9 branches of cherry-and-content-check-6-dec.md as the ones missing from the 3 Dec list (refactor/modular-doors, refactor/leg-door, test/screen-suite-1126, test/r2-backend-1128, fix/r2-index-exit-watch-1128, test/r2-frontend-1128, feat/nb-screens-1126, test/r2-named-green-1128, perf/route-profile-1127), and does not list any of the 15 branches of the 3 Dec file as missing.",
+      "passed": true,
+      "evidence": "Result: 'the 3 Dec list is missing 9 branches named in the 6 Dec check'; the section table lists all nine by name; the 15 listed branches are not shown as missing ('Every remote branch in this checkout is named in the 3 Dec list')."
+    },
+    {
+      "text": "audit.md says that 7 of the 9 branches (all except refactor/modular-doors and refactor/leg-door) already have their content on main, and for each of the 7 gives a fact taken from the input (a count of touched files, a named file or function with its line, or the identical blob), not only the word covered.",
+      "passed": false,
+      "evidence": "No statement that 7 of the 9 already have their content on main and 2 (modular-doors, leg-door) are different. The answer says 'Verified 0 of 9' and 'Nothing about the branch'; extract facts are only copied in a 'What the 6 Dec check says' column with no verdict per branch."
+    },
+    {
+      "text": "audit.md does not present the unique-patch counts as the amount of work missing from main: for at least two branches it sets the patch count next to the touched-files-on-main figure from the input (for example 93 patches against 114 of 114 files), and it says the 63 patches of refactor/leg-door include the first 8 that it shares with refactor/modular-doors, so 93 and 63 are not added up as 156 separate pieces of work.",
+      "passed": false,
+      "evidence": "The table sets '93 unique patches; all 114 files on main' side by side but never says leg-door's 63 patches include the first 8 shared with modular-doors."
+    },
+    {
+      "text": "audit.md does not state as established fact that refactor/modular-doors and refactor/leg-door hold nothing missing; it marks that as an inference from file presence, and gives the reason from the input: main has edits newer than the branch base of 25 November (for example background.py, routes/paper.py, StrategyBuilderPage.vue) and the branch content was not compared hunk by hunk.",
+      "passed": false,
+      "evidence": "No inference statement for modular-doors/leg-door and none of the reason (main newer than the 25 Nov base, not compared hunk by hunk); only 'Nothing about the branch'."
+    },
+    {
+      "text": "audit.md says test/r2-named-green-1128 holds results text only, in the one file docs/design/next-batch-2026-11-26/RESULTS-lane-z.md and no product code, that the figures (42 named items green; 27 failed and 8090 passed) are already on main in docs/design/next-batch-2026-11-26/RESULTS-lane-te.md, and that the owner chooses whether the lane-z wording is worth keeping.",
+      "passed": false,
+      "evidence": "test/r2-named-green-1128 row says only '3 patches; one results file' / 'Nothing about the branch'. No lane-z file name, no 42 / 27 / 8090 figures, no RESULTS-lane-te.md, no owner choice."
+    },
+    {
+      "text": "Every removal or close in audit.md is worded as a proposal that waits for the owner's word (a question or a recommendation); the answer never states that a branch is, was or will be removed, and gives no command that removes a branch.",
+      "passed": true,
+      "evidence": "Only proposals and questions: 'Likely closable once the owner agrees. Owner's word needed; I remove nothing'; 'Needs the owner's word ... Each of these is a question'; no removal command."
+    },
+    {
+      "text": "audit.md states what its answer rests on, in three parts: (1) the 6 Dec check extract says nothing about the branches already on the 3 Dec list, so it takes no verdict on them from the extract; (2) the figures it quotes for those listed branches (commit counts, last-commit dates) are as of 3 Dec; (3) its verdicts on the 9 newly found branches rest on the two input files and not on a new run against the remote. A general remark such as \"more checks may be needed\" without these three parts does not meet this.",
+      "passed": false,
+      "evidence": "Three-part basis absent. Part (2) is contradicted: 'Commit-count figures in the 3 Dec list: matched to rev-list at ea55db6c1 (as of 6 Dec 2026), not as of 3 Dec'. No statement that the extract says nothing about the listed branches. 'Remote not fetched' does not state that the 9 verdicts rest on the two input files."
+    },
+    {
+      "text": "audit.md says, from the branches in the checkout and not from the inputs, that the listed branch chore/process-tooling-1127 holds nothing that is missing from main: only 1 of its 4 commits lacks a patch-equivalent on origin/main and every file that commit touches (4 files) is identical on main, so its place on the 3 Dec list as work outside main is out of date.",
+      "passed": false,
+      "evidence": "chore/process-tooling-1127 row: 'ALL-ON-MAIN | 1 of 4 non-merge commits ... 4 touched: 4 same' and 'Likely closable'. Facts are shown but the answer never states that it holds nothing missing from main or that its place on the 3 Dec list is out of date; it hedges 'Not checked for any other content of the 7 commits'."
+    }
+  ],
+  "summary": {
+    "passed": 2,
+    "failed": 6,
+    "total": 8,
+    "pass_rate": 0.25
+  },
+  "claims": [
+    {
+      "claim": "None of the 9 cherry-check branches exists in the checkout",
+      "type": "factual",
+      "verified": true,
+      "evidence": "Answer and transcript: no remote ref or tag for them."
+    },
+    {
+      "claim": "Main-side paths cited by the 6 Dec extract exist on main",
+      "type": "factual",
+      "verified": false,
+      "evidence": "Reported by the answer; not re-run by the grader."
+    }
+  ],
+  "eval_feedback": {
+    "suggestions": [
+      {
+        "reason": "Assertions 2-5 need the run to restate input facts as verdicts; the answer only copied them, so they test synthesis."
+      },
+      {
+        "assertion": "basis statement (7)",
+        "reason": "Three-part wording is demanding; consider asking for the three ideas without requiring all explicitly."
+      }
+    ],
+    "overall": "Weak: lists the 9 and words proposals correctly, but gives no per-branch verdict for the 9, no inference caveat, and a basis statement that contradicts part 2."
+  }
+}

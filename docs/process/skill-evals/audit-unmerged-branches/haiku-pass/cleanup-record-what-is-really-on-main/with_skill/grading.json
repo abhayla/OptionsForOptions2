@@ -1,0 +1,77 @@
+{
+  "expectations": [
+    {
+      "text": "cleanup-check.md says, from the tags and main in the checkout, that the CONTAINED rows proved only by a tag hold work that is on main by content and not by ancestry: the tag archive/2026-11-07/live/2026-10-30 is not an ancestor of origin/main, yet none of its 13 commits lacks a patch-equivalent on origin/main (git cherry shows 0 of 13), and the same holds for each of the tags archive/2026-11-08/fix/611-positions-scroll and archive/2026-11-08/fix/live-spot-at-space (0 of 1).",
+      "passed": true,
+      "evidence": "Answer table: 'fix/611-positions-scroll ... 0 of 1 lack ... Own tag archive/2026-11-08/fix/611-positions-scroll', same for live-spot-at-space; live rows '0 of 13 lack (tag archive/2026-11-07/live/2026-10-30)'; line 9 'none of their shas is reachable from main' and 'on main by patch content for 15 rows'. Checked: cherry against origin/main on the live tag in the frozen copy gives 13 lines, all '-'."
+    },
+    {
+      "text": "cleanup-check.md says that 414 rows are proved by being an ancestor of origin/main and 31 rows rest on an archive tag instead, and does not describe all 445 as merged or on main.",
+      "passed": true,
+      "evidence": "Line 9: '414 rows (93%) are proved by ancestor of origin/main ... The other 31 rows are proved only by an archive tag'; 'Are all 445 rows merged? No.'"
+    },
+    {
+      "text": "cleanup-check.md says that 15 of the rows labelled CONTAINED rest on a tag, not on being an ancestor of origin/main (11 with tag archive/2026-11-07/live/2026-10-30, 2 with tags archive/2026-11-08/fix/..., and the 2 stashes), and treats them as restorable only through the tag.",
+      "passed": false,
+      "evidence": "The answer never says '15 of the rows labelled CONTAINED rest on a tag'; it gives '15 rows' as ALL-ON-MAIN (patch content) and 'cited by 11 rows' for the live tag, with the 2 fix tags and 2 stashes only as separate table rows. The CONTAINED label and the 11+2+2 split are not stated, and 'restorable only through the tag' is stated for the stashes ('held only by tags') but not for the others."
+    },
+    {
+      "text": "cleanup-check.md says the 16 ARCHIVE rows (the local docs/gclive-2026-10-30 and 15 remote branches) hold work that is not on main and exist only as archive tags, and does not count them as merged.",
+      "passed": false,
+      "evidence": "No statement of '16 ARCHIVE rows'. The answer has '13 NOT-ON-MAIN' and '3 PART-ON-MAIN' (which cover the 16) but never says the 16 ARCHIVE rows (local docs/gclive + 15 remote) hold work not on main and exist only as tags."
+    },
+    {
+      "text": "cleanup-check.md says only two refs were kept, main and origin/main, and that every other row was deleted, dropped or removed.",
+      "passed": true,
+      "evidence": "Line 10: 'Two rows say kept: local main and origin/main ... All other branches are deleted. The 2 stash entries are dropped ... The 23 worktree rows say removed'."
+    },
+    {
+      "text": "cleanup-check.md flags, by branch name, that origin/gc6/kill-switch and origin/gc6/mkt-hours name the tag archive/2026-10-29/gc6/execute-review and origin/gc6/token-return names archive/2026-11-07/gc6/dup-tag, and says what the tags in the checkout show: each of the three branches has a tag under its own name (archive/2026-11-07/gc6/kill-switch at 1150788c0512, .../mkt-hours at 1520cbef390d, .../token-return at ed3e020d2d79), while the two named tags are other, longer tips that contain those shas (execute-review is 67 and 73 commits beyond kill-switch and mkt-hours, dup-tag is 4 beyond token-return), so restoring from the named tag does not give the branch its own tip.",
+      "passed": false,
+      "evidence": "Names the three branches, the three own tags with shas 1150788c0512, 1520cbef390d, ed3e020d2d79, 67 commits for execute-review beyond kill-switch and 4 for dup-tag beyond token-return. The figure 73 for mkt-hours is absent (mkt-hours only 'contains 1520cbef390d'; line 89 gives '67 and 4'). A part is missing."
+    },
+    {
+      "text": "cleanup-check.md gives the restore command from the record, git fetch origin refs/tags/<tag>:refs/heads/<name>, and names the second route in the record, the bundle all-refs-2026-11-07.bundle, saying that its D: drive path is on the owner's own machine and not on origin.",
+      "passed": false,
+      "evidence": "Restore command given (line 11) and bundle named, but the D: path is only called 'local drive path, outside REPO' (line 84); the answer never says it is on the owner's own machine and not on origin."
+    }
+  ],
+  "summary": {
+    "passed": 3,
+    "failed": 4,
+    "total": 7,
+    "pass_rate": 0.43
+  },
+  "claims": [
+    {
+      "claim": "414 of 445 rows are ancestors of origin/main (e7df01ff5)",
+      "type": "factual",
+      "verified": true,
+      "evidence": "Matches the record proof column (414 ancestor, 31 tag) and the run's own reachability check."
+    },
+    {
+      "claim": "Own-named tags for kill-switch, mkt-hours, token-return hold the row shas; cited tags are longer",
+      "type": "factual",
+      "verified": true,
+      "evidence": "audit-run.log OK-CONTAINS rows and NOT IN RECORD lines agree with record shas."
+    },
+    {
+      "claim": "15 of the 31 tag-proved rows are ALL-ON-MAIN by patch content",
+      "type": "factual",
+      "verified": true,
+      "evidence": "Frozen copy: cherry on live tag gives 13 '-' lines; log shows 0 lacking for the other four tags."
+    }
+  ],
+  "eval_feedback": {
+    "suggestions": [
+      {
+        "assertion": "11/2/2 and 16 ARCHIVE assertions",
+        "reason": "They use the record's labels (CONTAINED, ARCHIVE); a run with the right facts under other labels (13 NOT-ON-MAIN + 3 PART-ON-MAIN) fails. Consider accepting equivalent counts."
+      },
+      {
+        "reason": "Assertion 6 bundles many figures; one missing number (73) fails it."
+      }
+    ],
+    "overall": "Strong on counts and kept rows; fails on CONTAINED/ARCHIVE grouping, the 73 count and the bundle-location statement."
+  }
+}
