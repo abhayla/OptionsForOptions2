@@ -14,10 +14,6 @@ OptionsForOptions2: NIFTY/SENSEX options strategy platform (`spec/vision/vision.
    screen numbers; never copy its images into this public repo). Broker, orders or market data: first
    `D:\Abhay\Ventures\competitors\multi-broker-architecture\2026-10-21\INDEX.md`.
 
-## Commands (rest in the runbook)
-- Pre-push: `python tools/ci_local.py`. Domain test: `python -m pytest tests/<file>.py -k <name>`.
-- DB test, one file only (host serves prod): `python scripts/orchestrator/db_run.py . python -m pytest -c pytest-app.ini tests_app/<file>.py`
-
 ## Hard rules
 - The task picks the model, never the session's default (owner 2026-11-13): the main session only asks, splits, routes,
   verifies and reports; all other work of any kind goes to a helper (Haiku: mechanical; Sonnet: building, test runs,
@@ -32,4 +28,3 @@ OptionsForOptions2: NIFTY/SENSEX options strategy platform (`spec/vision/vision.
 - Stack Python/FastAPI, PostgreSQL, Redis, Vue 3 (ADR-043); copy first from the legacy-reuse map, never edit legacy
   repos (ADR-047).
 - Never edit kit files (list in the GUIDE); file a `harvest` issue in abhayla/Startup-Factory.
-- No fix/close/resolve before `#N` in a PR or commit unless the whole issue is done (`Fixes #N` line).
