@@ -1,0 +1,29 @@
+Proof file q1 (owner-decision). The two workflow_scan checks print FAIL for owner-decision only because the live skill's own word "push"
+(description, step 6) needs disable-model-invocation: true; no PASS line exists. See the report. quick_validate rejects the live key when_to_use.
+
+$ python3 scripts/process/workflow_scan.py --check-drafts
+PASS audit-unmerged-branches
+PASS diagnose-failed-github-checks
+PASS fix-bug-and-all-similar-cases
+PASS merge-parallel-session-branches
+FAIL owner-decision: mentions push/merge/deploy/order/delete: frontmatter needs disable-model-invocation: true
+PASS run-live-market-test-day
+PASS write-session-handover
+exit=1
+
+$ python3 scripts/process/workflow_scan.py --check-skills --require-evals owner-decision --drafts
+FAIL owner-decision: mentions push/merge/deploy/order/delete: frontmatter needs disable-model-invocation: true
+exit=1
+
+$ python3 -m scripts.quick_validate docs/process/skill-drafts/owner-decision
+Unexpected key(s) in SKILL.md frontmatter: when_to_use. Allowed properties are: allowed-tools, compatibility, description, license, metadata, name
+exit=1
+
+$ python3 -I tools/check_control_bytes.py .
+check_control_bytes: ok (6342 tracked files)
+exit=0
+
+Extra run (not committed): with the line "disable-model-invocation: true" added to the frontmatter, both checks print:
+PASS owner-decision: 5 cases
+PASS owner-decision
+(the line was removed again; the committed SKILL.md has the live frontmatter keys only)
