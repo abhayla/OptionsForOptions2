@@ -1,0 +1,40 @@
+$ python scripts/process/workflow_scan.py --check-skills --require-evals coordinate-parallel-sessions --drafts
+PASS coordinate-parallel-sessions: 5 cases
+(exit 0)
+
+$ python scripts/process/workflow_scan.py --check-drafts
+PASS audit-unmerged-branches
+PASS coordinate-parallel-sessions
+PASS diagnose-failed-github-checks
+PASS fix-bug-and-all-similar-cases
+PASS lanes
+NOTE lanes: working copy of a live skill, loading setting kept as live (disable-model-invocation not added; the owner decides it)
+PASS merge-parallel-session-branches
+PASS owner-decision
+NOTE owner-decision: working copy of a live skill, loading setting kept as live (disable-model-invocation not added; the owner decides it)
+PASS run-live-market-test-day
+PASS write-session-handover
+(exit 0)
+
+$ python -c <line-count command of p1.txt>
+lanes lines old 266 new 168 lost 98
+(exit 0)
+
+$ cmp .claude/skills/lanes/check_brief.py docs/process/skill-drafts/lanes/check_brief.py (no --self-test flag in that script)
+(exit 0)
+
+$ quick_validate coordinate-parallel-sessions
+Unexpected key(s) in SKILL.md frontmatter: disable-model-invocation. Allowed properties are: allowed-tools, compatibility, description, license, metadata, name
+(exit 1)
+
+$ quick_validate lanes
+Skill is valid!
+(exit 0)
+
+$ python tools/check_control_bytes.py .
+check_control_bytes: ok (6713 tracked files)
+(exit 0)
+
+$ git diff --stat HEAD (after git add)
+ 13 files changed, 134 insertions(+), 23 deletions(-)
+ (SKILL.md 46 lines changed, lanes/SKILL.md 4, 8 grader files 2 each, CHANGES.md 47 new, cases-and-statements 8, this file)

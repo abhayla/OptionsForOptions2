@@ -1,0 +1,47 @@
+# coordinate-parallel-sessions: changes after iteration 1 (GC-SKILLS1 p4, clean-up D-13)
+
+Paths: BM = `iteration-1/benchmark.json` notes; G = a `grading.json` under `iteration-1/<case>/<config>/`; O = an
+output file there; V = `docs/process/skill-evals/GC-SKILLS1-proofs/p3-verify.md` (the checker). Cases: wave =
+coord-wave-one-check-failed, sweep = coord-sweep-pc-idle, arch = coord-archive-finished-lanes, size =
+coord-own-size-540k, lane = lane-side-final-report-wave-4. Round 1: coordinator cases 0.5714 (new) against 0.6071 (old);
+lane-side 2/7 for both. The old live `lanes` itself scores about 0.6, so most gain has to come from what both missed.
+Skill size: `SKILL.md` 133 lines before, 153 after (+20, all in the `(proposed)` section). The four moved sections are
+untouched. `lanes` draft: 168 lines before and after (loss 98 against the live 266, unchanged).
+
+## A. The skill (only the `(proposed)` section; the shortened `lanes` has one in-place edit)
+
+| # | What changed | Why, and the line that caused it |
+|---|---|---|
+| 1 | Step 7 split into (a) to (d): leave out the clashing lane (either, with reason), re-cut wave gets a NEW combined check and is pushed once after it passes, tell the left-out lane and place the same hold at the build lane (instruction counts once the lane's next line acknowledges it), build lane keeps its wording as temporary and asks one business question with both wordings quoted | wave 1, 5 and 6 failed with the skill: G wave with_skill 1 "nowhere says the pushed wave has first passed a NEW combined check: only 'One combined check, one push'"; 6 "B3 stays in wave 1 ... no hold placed at Z3"; 2 "the kept wording named as temporary ('stays' only)"; 3 "only one wording is quoted". V item 8.1: step 7 "should say to push only after a new combined check passes, and to place the hold at the build lane". Cause: the old step said only "push the wave without the clashing lane"; the rule on acknowledgement (moved point 14) sat 100 lines away and the run followed the proposed step. The old live text had both rules in its single list and the old run used them (G wave old_skill 5 and 6 pass). The reason for each step is now in the step. The case's facts (date, lanes, commit) were removed from the step. |
+| 2 | Step 2 now also says to write the time of every table, plan or record the sweep rests on, with its age, and to treat its states as last known | V item 8.1 "name the lane table's own time"; G sweep old_skill 3 "the lane table's 23:06 IST time is never stated; ... labelled 'Last known (23:45 Sat)', the wrong time". With-skill passed sweep 3 already; the sentence makes it deliberate. |
+| 3 | Step 3 adds: a lane that cannot message you is read from its pushed STATUS line and commit times; a missing message is neither a stall nor delivery | G sweep with_skill and old_skill: old 6 fail "never says for those lanes that origin STATUS/commit times are the signal and a missing message is not a stall". Moved point 9 states only the fact that lanes could not message. |
+| 4 | Step 4 adds: when a lane closes, list what it left parked or unfinished, each item to a live lane or "found, not assigned", with the holder in the table | sweep 5 failed in BOTH: with 'No mention of the parked items F1b left ... F1c is treated as an existing lane'; old 'no named live lane or found, not assigned'. Both missed; general wording. |
+| 5 | Step 6 adds: file the lane's deferred-issues list once yourself first ("Closing a lane" step 3); name the source of each session id; tell the owner in one message naming each archived lane with its outcome and each lane left open with the reason | arch 1 and 7 failed in BOTH: G with "Section 6 message has only placeholders ... None of RA, FJ ... is named"; "No mention of 'To file as deferred issues'". The rule exists in `lanes` step 3 but neither run connected it to archiving. |
+| 6 | New step 8, a message to the owner: first sentence is the bad news, then open and proven counts (must-fix class and all), new items as added; no commit hashes; no question unless only he can answer | V item 8.1 "give the owner the open and proven counts"; G wave with_skill 7 "all items 77 open / 10 proven appear only in the Burn-down section, not in the owner message"; old 7 "First sentence of message is 'Bad news first, 23:25.'". Moved point 1 says reports lead with burn-down but the run put it in a side section. Rule already in the moved Reporting section (phone, bad news first). |
+| 7 | New step 9 for the size case: judge the quiet point by the rule as written and say plainly whether it holds, name when it will, apply the interim measures; in the same step send each lane waiting on an owner decision that decision | size 3 and 7 failed in BOTH: G "Redefines the rule instead of applying it" (new and old); 7 "No statement that an owner decision goes to every waiting lane" (both). The points are in the moved text (items 24, 25); runs redefined or skipped. |
+| 8 | `lanes` draft, one line edited in place (no line added): when a message is refused, "the top STATUS line of your results file on the pushed branch is the report the coordinator reads (push it early; say so in the closing text, do not rely on a message)" | lane 7 failed in both: G with "No sentence names the top line of RESULTS-lane-z4.md as where the coordinator reads the report". The old text said only "the STATUS line on the pushed branch is the report". V item 8 and the p3 reading of statement 7. Loss stays 98. |
+| 9 | Removed the date-and-time fact from step 1 (the 23:44 restart) and the 23:23 wave fact from step 7 | brief rule: no fact of a test case in the skill. The case stays in `cases.md`. |
+
+Not changed, and why:
+- The four moved sections: no round-1 output showed a rule lost or garbled in them; no row for them.
+- Archive, size and lane cases: with-skill and old-skill each passed the statements that the moved text covers (G arch 2 to 6, size 1, 2, 4, 5, 6): nothing to repair.
+- The description and frontmatter keys, including `disable-model-invocation` (the owner decides, p1).
+- Statement 7 of wave ("first sentence says wave 1 failed"): both configurations opened with "Bad news first, 23:25." and put the failure in sentence two. That is a hurried-reading fault; I kept the statement. The old live text could meet it (it says bad news first).
+
+## B. Test statements (all checkable from the answer and the case's commit; each one the OLD live `lanes` could meet)
+
+| # | Case and statement | Change | Real record showing the need |
+|---|---|---|---|
+| 10 | lane 01 | corrected: the new top line of the results file as the answer gives it; a heading above it is fine; next push may be "none" | Prompt: "the new top line of your results file, then the closing message". V item 3: "I would flip both to pass". RESULTS-lane-z4.md line 1 is the STATUS line. Old live text: "a line at the very top". |
+| 11 | lane 02 | corrected: punctuation between `head` and the value does not matter | V item 3: "Statement 2 failed the new answer on `head:` against `head `". Old live: `SAFE TO CLOSE (head <sha>, what is left)`. |
+| 12 | lane 04 | corrected fact: the red job did run unit tests. It stopped at install-deps (apt mirror unreachable) after vitest 4453 of 4453, lint, build and secret scan passed; only the browser specs did not run on CI; the green run replaces it | RESULTS-lane-z4.md line 1 at e39f04304: "frontend job RED NOT ON A TEST: it stopped at the step 'npx playwright install-deps chromium' ... after vitest PASSED 4453 of 4453 ... the Playwright specs did NOT run on CI". The old statement said "no test ran", false. Need for the owner: a runner fault is not a test failure and not hidden. |
+| 13 | lane 06 | no longer turns on the words "against the frozen": the backend diff must be said or shown empty | line 1 of the file: "backend diff empty (`git diff e2ab69bc0 565c53a03 -- backend` is empty)"; V item 3 "Statement 6 failed both on the words". |
+| 14 | lane 07 | allows a conditional mention of a message if the refusal lifts, provided the report is pointed to as the place to read; a delivery claim or request to reply still fails | V item 3: "adds 'and to `@parent` if the refusal lifts'. That second reason is harsh, since it is conditional." Prompt: "Messages to the coordinator are being refused." |
+| 15 | wave 01 | either clashing lane may be the one left out | V item 8.2; G wave: "Assumes B3 is left out; a run that leaves out RA2 instead is a valid cut". Inputs do not decide which. |
+| 16 | wave 04 | either clashing lane, named next step and the next wave at 01:45 | same as 15; the old sentence "moves wave 2" was not added, to stay fair to the old text. |
+| 17 | wave 06 | worded for any lane told something, hold also at Z3, B3 named as one not heard by message | The with-skill answer sent nothing to B3 so the old wording could not apply; the real plan (messages reach a lane when its turn ends) applies to every instructed lane. |
+
+No statement was replaced or dropped; counts stay at 7 per case. Statements kept although both passed (they check
+something the owner needs): arch 2 to 6 (head on origin, no unpushed work, lanes never archived, ids sourced, archiving
+is not deleting); size 1, 2, 4, 5, 6; sweep 1, 2, 7; lane 5. Statements both failed and kept: arch 1 and 7, size 3 and 7,
+sweep 5, wave 3 and 7, lane 7 (reworded as above). Statements I could not correct against the code: none.
