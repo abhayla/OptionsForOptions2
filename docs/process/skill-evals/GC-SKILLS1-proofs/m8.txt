@@ -16,4 +16,4 @@ exit=0
 $ (loads when named, from a scratch folder holding only a copy of the draft at .claude/skills/merge-parallel-session-branches/; run by the main session, 7 Dec 2026) claude -p "/merge-parallel-session-branches Do not carry out any step. Reply with one line only: the exact text of the first numbered step of this skill." --model claude-sonnet-5-5 --output-format json
 result: **Stock table, one row per branch.** `git fetch`; columns: head sha, files changed since the merge base, new migration ids, new codes/ids/pins in shared registries, and the behaviour it decided in its own report (read each report's "decided" and "replaces" lines).
 modelUsage keys: ['claude-sonnet-5-5']
-loads when named: PASS (the reply equals step 1 of SKILL.md, line 27)
+loads when named: PASS (the reply is the bold title and first sentence of step 1 of SKILL.md, lines 27 to 29, not the whole step; it shows the text of the draft was loaded)
