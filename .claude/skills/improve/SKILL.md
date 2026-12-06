@@ -15,12 +15,15 @@ manual work and missing features). The rule is `.claude/rules/project/improve-pr
 - Any manual step done a THIRD time.
 - Any workaround.
 - Any time the owner had to ask for something the session could have proposed.
+- Any multi-step sequence found a THIRD time in the past record (git history, lane briefs, handovers, this log) at the
+  session-end sweep (rule I4).
 
 ## Steps
 1. **Read** the rows with status `new`. Group them by cause, not by symptom. Add a number to each group (count, minutes).
 2. **Pick the remedy kind**, first one that works: remove the step; a script; a hook or check that runs by itself; a
    skill; a sub-agent definition with the right model; a setting of the cloud environment (set-up script, network); a
-   scheduled task; a rule in words only as the last resort. A rule people must remember is the weakest fix.
+   scheduled task; a rule in words only as the last resort. A rule people must remember is the weakest fix. For a repeated multi-step workflow the default is a skill; pick a
+   stronger kind above it when one works, and say why (owner, 6 Dec 2026).
 3. **Check the current Claude Code documentation before recommending a feature.** Dispatch the `claude-code-guide`
    agent with one narrow question ("can a hook do X?"). Never recommend a feature from memory. Give the
    documentation link in the recommendation.
@@ -35,7 +38,9 @@ manual work and missing features). The rule is `.claude/rules/project/improve-pr
      technical call)
 5. **Present to the owner,** ranked by time or money saved, at most 7 at once, bad news first, plain English.
    Technical calls the session may just do go in a list headed "doing this unless you object". Owner calls are asked
-   one at a time with the question tool, recommended option first.
+   one at a time with the question tool, recommended option first. A skill is always an owner call: present it with
+   its evidence and a ready draft under `docs/process/skill-drafts/<name>/SKILL.md`; it moves into `.claude/skills/`
+   only on the owner's yes (owner, 6 Dec 2026).
 6. **Record the outcome** in the log's status column (`recommended`, `decided: do`, `decided: not now`, `done`). For a
    `decided: do`, write a work item or a lane brief the same turn.
 7. **A declined recommendation is not raised again** unless its log numbers have doubled since the owner declined.
