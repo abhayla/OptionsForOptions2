@@ -27,3 +27,41 @@ Extra run (not committed): with the line "disable-model-invocation: true" added 
 PASS owner-decision: 5 cases
 PASS owner-decision
 (the line was removed again; the committed SKILL.md has the live frontmatter keys only)
+
+--- after the drafts check learned about working copies of live skills ---
+
+$ python scripts/process/workflow_scan.py --check-skills --require-evals owner-decision --drafts
+PASS owner-decision: 5 cases
+NOTE owner-decision: working copy of a live skill, loading setting kept as live (disable-model-invocation not added; the owner decides it)
+(exit 0)
+
+$ python scripts/process/workflow_scan.py --check-drafts
+PASS audit-unmerged-branches
+PASS coordinate-parallel-sessions
+PASS diagnose-failed-github-checks
+PASS fix-bug-and-all-similar-cases
+PASS lanes
+NOTE lanes: working copy of a live skill, loading setting kept as live (disable-model-invocation not added; the owner decides it)
+PASS merge-parallel-session-branches
+PASS owner-decision
+NOTE owner-decision: working copy of a live skill, loading setting kept as live (disable-model-invocation not added; the owner decides it)
+PASS run-live-market-test-day
+PASS write-session-handover
+(exit 0)
+
+$ python -m pytest tests/hooks/test_workflow_scan.py -q
+........................................................................ [ 92%]
+......                                                                   [100%]
+78 passed in 2.03s
+(exit 0)
+
+$ ruff check scripts/process/workflow_scan.py tests/hooks/test_workflow_scan.py
+All checks passed!
+(exit 0)
+
+$ python tools/check_control_bytes.py .
+check_control_bytes: ok (6559 tracked files)
+(exit 0)
+
+$ python scripts/process/workflow_scan.py --check-skills (saved before and after the change, diff)
+identical

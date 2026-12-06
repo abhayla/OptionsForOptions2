@@ -8,6 +8,10 @@
     python scripts/process/workflow_scan.py --check-skills  REPORT line per live skill (never fails); with --drafts
                                                             the drafts; --require-evals <name> checks its evals/
 
+A draft folder named like a live skill under .claude/skills/ is a working copy: it is held to the LIVE skill's
+loading setting (the missing disable-model-invocation key is a NOTE line, not a FAIL; dropping a key the live skill
+has is a FAIL); every other rule applies. A live folder that is absent or unreadable makes it a new draft.
+
 Reads the friction log (rows by status, `new` rows by class, age of the oldest `new` row), the last 30 days of git
 subjects (shapes seen 3+ times), the project skills (count against the cap of 15) and the skill drafts awaiting the
 owner. Stdlib only, no network. Exit 0 on success; exit 3 with ONE stderr line on any internal error.
@@ -306,27 +310,62 @@ def _reference_issues(body: str) -> list[str]:
     return why
 
 
-def check_draft(d: Path, with_cases: bool = True) -> list[str]:
-    """Reasons the draft in directory `d` fails the standard (empty list = PASS). A live skill has no cases.md."""
+LOADING_KEY = "disable-model-invocation"
+
+
+def live_loading(d: Path) -> bool | None:
+    """None unless `d` is a draft folder whose name equals a live skill folder under .claude/skills/ whose SKILL.md
+    is readable with frontmatter (a working copy). Then: does the LIVE skill set disable-model-invocation: true?
+    Folder absent, SKILL.md unreadable or without frontmatter: None (a new draft, fails closed)."""
+    if tuple(d.parent.parts[-len(DRAFTS_DIR.parts):]) != DRAFTS_DIR.parts:
+        return None
+    live = d.parents[len(DRAFTS_DIR.parts)] / SKILLS_DIR / d.name / "SKILL.md"
+    try:
+        fm, _ = split_frontmatter(live.read_text(encoding="utf-8", errors="replace"))
+    except OSError:
+        return None
+    return None if fm is None else fm.get(LOADING_KEY, "").lower() == "true"
+
+
+def _check(d: Path, with_cases: bool) -> tuple[list[str], list[str]]:
+    """(reasons, notes). A working copy of a live skill keeps the live loading setting: it is not failed for the
+    missing key the live skill is excused from (NOTE instead), and may not drop a key the live skill has."""
     fm, body = split_frontmatter((d / "SKILL.md").read_text(encoding="utf-8", errors="replace"))
     if fm is None:
-        return ["no frontmatter"]
+        return ["no frontmatter"], []
     why = _name_issues(fm.get("name", ""), d.name) + _description_issues(fm.get("description", ""))
     n_lines = len(body.strip("\n").split("\n")) if body.strip() else 0
     if n_lines > BODY_MAX:
         why.append(f"body is {n_lines} lines (max 500)")
     if with_cases:
         why += _cases_issues(d / "cases.md")
+    has_key = fm.get(LOADING_KEY, "").lower() == "true"
+    live, notes = live_loading(d), []
+    if live and not has_key:
+        why.append(f"live skill sets {LOADING_KEY}: true, the working copy dropped it")
     text = IN_ORDER_TO.sub(" ", body + "\n" + fm.get("description", ""))
-    if RISKY.search(text) and fm.get("disable-model-invocation", "").lower() != "true":
-        why.append("mentions push/merge/deploy/order/delete: frontmatter needs disable-model-invocation: true")
-    return why + _reference_issues(body)
+    if RISKY.search(text) and not has_key:
+        if live is None:
+            why.append("mentions push/merge/deploy/order/delete: frontmatter needs disable-model-invocation: true")
+        elif not live:
+            notes.append(f"NOTE {d.name}: working copy of a live skill, loading setting kept as live "
+                         f"({LOADING_KEY} not added; the owner decides it)")
+    return why + _reference_issues(body), notes
+
+
+def check_draft(d: Path, with_cases: bool = True) -> list[str]:
+    """Reasons the draft in directory `d` fails the standard (empty list = PASS). A live skill has no cases.md."""
+    return _check(d, with_cases)[0]
+
+
+def check_drafts_noted(root: Path) -> list[tuple[str, list[str], list[str]]]:
+    base = root / DRAFTS_DIR
+    found = sorted(base.glob("*/SKILL.md")) if base.is_dir() else []
+    return [(p.parent.name, *_check(p.parent, True)) for p in found]
 
 
 def check_drafts(root: Path) -> list[tuple[str, list[str]]]:
-    base = root / DRAFTS_DIR
-    found = sorted(base.glob("*/SKILL.md")) if base.is_dir() else []
-    return [(p.parent.name, check_draft(p.parent)) for p in found]
+    return [(n, why) for n, why, _ in check_drafts_noted(root)]
 
 
 # ------------------------------------------------------------- skills / evals
@@ -388,9 +427,11 @@ def require_evals(root: Path, name: str, drafts: bool) -> tuple[bool, str]:
     if not d.is_dir():
         return False, f"FAIL {name}: {where} is not a folder"
     why: list[str] = []
+    notes: list[str] = []
     if (d / "SKILL.md").is_file():
         try:
-            why += check_draft(d, with_cases=False)
+            r, notes = _check(d, with_cases=False)
+            why += r
         except OSError as e:
             why.append(f"SKILL.md unreadable ({type(e).__name__})")
     else:
@@ -409,7 +450,7 @@ def require_evals(root: Path, name: str, drafts: bool) -> tuple[bool, str]:
             why += _case_issues(c)
     if why:
         return False, f"FAIL {name}: " + "; ".join(why)
-    return True, f"PASS {name}: {len(cases)} cases"
+    return True, "\n".join([f"PASS {name}: {len(cases)} cases", *notes])
 
 
 # ---------------------------------------------------------------------- report
@@ -515,6 +556,18 @@ def run_check_skills(root: Path, name: str | None, drafts: bool) -> int:
     return 0
 
 
+def run_check_drafts(root: Path) -> int:
+    res = check_drafts_noted(root)
+    if not res:
+        print("no drafts")
+        return 0
+    for name, why, notes in res:
+        print(f"PASS {name}" if not why else f"FAIL {name}: " + "; ".join(why))
+        if not why:
+            print(*notes, sep="\n", end="\n" if notes else "")
+    return 1 if any(why for _, why, _ in res) else 0
+
+
 def now_from_env() -> datetime:
     raw = os.environ.get("FRICTION_NOW")
     if not raw:
@@ -541,13 +594,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.check_skills:
             return run_check_skills(root, args.require_evals, args.drafts)
         if args.check_drafts:
-            res = check_drafts(root)
-            if not res:
-                print("no drafts")
-                return 0
-            for name, why in res:
-                print(f"PASS {name}" if not why else f"FAIL {name}: " + "; ".join(why))
-            return 1 if any(why for _, why in res) else 0
+            return run_check_drafts(root)
         rep = scan(root, now_from_env())
         if args.summary:
             print(summary_line(rep))
