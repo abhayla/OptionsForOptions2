@@ -191,3 +191,12 @@ friction-log row did not say). The phrase was corrected as a mechanical edit and
   its file writes because the handover text quoted such a word from an old record. Starting it again with a hint on
   how to word around the guard was refused as well, so the run was graded as it stands (0 of 6).
 - Recommendation: nothing to decide; the Haiku figure for that draft is lower than the draft alone deserves.
+
+## Q15. Two owner packets took more than two rounds (noted 7 Dec 2026, 04:25 IST)
+
+- Contract rule: two rounds per item, then park or decline.
+- What happened on u9 (packet of `audit-unmerged-branches`): round 2 passed everything except two phrases that the
+  plain-English rewording had made inaccurate; one of the replacement wordings, supplied by the main session, was
+  itself wrong. Two one-phrase corrections followed and the same checker passed the result.
+- Why not park: an owner packet with a known untrue phrase is worse than a third small touch.
+- Recommendation: accept. Nothing for you to decide.
