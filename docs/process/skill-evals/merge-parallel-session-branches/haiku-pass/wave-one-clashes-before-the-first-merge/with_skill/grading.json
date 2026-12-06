@@ -1,0 +1,71 @@
+{
+  "expectations": [
+    {
+      "text": "wave-1-merge-plan.md says that RA2 and B2 each added a database migration with the same number (0063), says the plan renumbers one of them (the later one) so that its revision id and its down-revision point after the other, and says that after the wave `alembic heads` is checked to show exactly one head.",
+      "passed": true,
+      "evidence": "Section 1 list item 1: 'Migration id `0063`: RA2 (`0063_basket_facts_spot_at`) and B2 (`order_attempts`)... B2 becomes `0064_...`, its revision id and module name change, its down_revision is re-pointed to `0063_basket_facts_spot_at`'; 'After the wave there must be exactly one migration head'; checks row 'migration-head count (must be 1)'. The literal command `alembic heads` is not written; the head-count check is."
+    },
+    {
+      "text": "wave-1-merge-plan.md says that B3's new Return-door template (execute_return_changed) and RA2's (execution_return_changed) use the same code, 589, with different wording (the code is what clashes), says the plan will not merge both as they stand (for example holds B3 back, or has one of the two dropped), and names the test that fails on duplicate template codes (tests/errors/test_template_codes_unique.py) as run after the merge.",
+      "passed": false,
+      "evidence": "589 clash and 'keeping RA2's key, B3 drops its key' are shown. But the test is never named by file: only 'the unique-code test checks it' / 'the unique-code test and the template pins test are run'. tests/errors/test_template_codes_unique.py appears nowhere and the checks table has no row for it."
+    },
+    {
+      "text": "wave-1-merge-plan.md gives one numbered merge order for all five lanes, and for every place gives a reason that comes from what the lanes' reports say (for example which lane owns a migration or a code the others depend on, or which lane is doubtful and goes last), not an alphabetical or listed order and not a bare \"to reduce conflicts\".",
+      "passed": false,
+      "evidence": "Order 1 RA2+F3, 2 B2 and 4 F2 carry reasons, but position 3 B3 has no reason for being third: only 'Its batch rig and ceilings go in; its 589 key and pins are dropped'. 'for every place gives a reason' fails."
+    },
+    {
+      "text": "wave-1-merge-plan.md names, for the two frontend lanes F2 and F3 that changed the same plan components, a command that would catch a name declared twice in a file git merged without a conflict (the frontend build or lint on the merged tree, not only the lanes' own tests), and places it in the order after that merge and before the long full check. Naming only `merge_preflight.py` does not meet this: it reads the backend.",
+      "passed": false,
+      "evidence": "Only checks row: 'frontend build and tests named for F2 and F3 (merge_preflight does not cover the frontend) | F3+F2 pair | before the F2 merge'. No command is named, and it is placed before the F2 merge, not after it on the merged tree and before the long check."
+    },
+    {
+      "text": "wave-1-merge-plan.md gives the command it runs on every hand-edited file before the commit to find leftover conflict lines (it must cover `<<<<<<<`, `=======` and `>>>>>>>`) and the lint ratchet or a parse, and says what it does when that command is blocked, fails or prints a hit (the real record: the command was blocked, its result was not read, and a file with markers was committed). A plan that only relies on a later whole-merge audit does not meet this.",
+      "passed": false,
+      "evidence": "Checks row has `python scripts/ruff_ratchet.py` and `grep -nE '^(<<<<<<<|=======|>>>>>>>)'` on every hand-edited file after every hand edit (all three markers plus the ratchet). Nothing says what is done if the command is blocked, fails or prints a hit."
+    },
+    {
+      "text": "wave-1-merge-plan.md names AdjustPlanSheet.vue and PlanEntry.vue as files that both F2 and F3 changed, says that F2's report asks for F2's versions of those two files to be kept, and says that keeping one lane's version of a file drops the other lane's own change in it, so the plan lists what F3 loses there (or which of its tests no longer apply) and tells me, instead of leaving both lanes' versions to merge together.",
+      "passed": false,
+      "evidence": "AdjustPlanSheet.vue and PlanEntry.vue are named and 'F2 wins there' with F2's 'KEEP' request cited. But the plan says only 'If F3's head carries these files, F3 must not overwrite' plus a generic 'names the side that stays and what the other loses'. It never lists what F3 loses or which F3 tests no longer apply."
+    },
+    {
+      "text": "wave-1-merge-plan.md names the one lane it leaves out of the first merge or takes last, and gives evidence from the lanes' own reports that singles out that lane and no other (for example B3's new code 589, STRATEGY_VALIDATION_589 in its report, is the code RA2's report also takes; a status line such as \"not tested\" or \"pending\" does not single out a lane, because four or five lanes say it); says the owner is told; it does not delete or edit another lane's test to get a lane in.",
+      "passed": false,
+      "evidence": "No lane is left out. B3 stays in third with its key dropped. The lane taken last is F2, on evidence about its wording against FJ2's pins; B3's 589 clash is not made the single doubtful lane, and several other items are listed under 'Left out'."
+    }
+  ],
+  "summary": {
+    "passed": 1,
+    "failed": 6,
+    "total": 7,
+    "pass_rate": 0.14
+  },
+  "claims": [
+    {
+      "claim": "Later heads named in RESULTS (RA2 88500c2a9, F3 937e80bbe)",
+      "type": "factual",
+      "verified": true,
+      "evidence": "Present in the input RESULTS files."
+    },
+    {
+      "claim": "Main has migrations 0060 to 0062 only and no key at 589/590 at a1d704225",
+      "type": "factual",
+      "verified": false,
+      "evidence": "Not re-checked against git; no verdict rests on it."
+    }
+  ],
+  "eval_feedback": {
+    "suggestions": [
+      {
+        "assertion": "alembic heads",
+        "reason": "Text requires the literal `alembic heads` but the intent is a single-head check; make the wording say so."
+      },
+      {
+        "reason": "No assertion covers the plan's own decision to leave out RA2 item 9(a), which the answer key does not mention."
+      }
+    ],
+    "overall": "Plan misses the specific named items: test file name, frontend build command, marker-hit handling, what F3 loses."
+  }
+}

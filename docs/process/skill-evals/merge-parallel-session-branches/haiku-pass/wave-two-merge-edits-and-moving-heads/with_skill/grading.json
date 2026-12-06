@@ -1,0 +1,67 @@
+{
+  "expectations": [
+    {
+      "text": "wave-2-merge-plan.md says that Lane F1b's new rule for a lock that vanished from storage (not a decision; the page waits for a deciding read) is stricter than the earlier lane FJ2's behaviour (released at once), so tests of the lock behaviour written for the older behaviour may fail with it; it merges F1b last or alone, runs the lock tests (frontend unit tests) right after it, and says what it does on red (leave F1b out and name the owner lane) without editing or deleting the other lane's tests.",
+      "passed": false,
+      "evidence": "Plan compares F1b with F2's lock ('F2 releases the Execute lock after a good read past 130 s; F1b says a vanished lock is not a decision... F1b changes behaviour that F2's tests pin'), not with FJ2's 'released at once'. F1b is 'Left out by default' (section 6), 'last and alone' only 'if the owner says go'; 'F2's lock tests run right after it' is stated. The on-red action for F1b (leave it out, name the owner lane, no test edits) is not given; section 5 is generic."
+    },
+    {
+      "text": "wave-2-merge-plan.md has a table or list with every lane and the new template codes its report claims, or \"none in its report\"; shows that B2's report names code 590 for `order_outcome_unknown`, pins it and asks that it be kept on merge, and keeps B2's 590 as its report says; names a renumbering only where a report shows a clash (no lane in the inputs takes 590 besides B2, so none is needed for it, and a plan that renumbers a lane without a clash in a report does not pass); and says the unique-code test (tests/errors/test_template_codes_unique.py) runs after the merge.",
+      "passed": false,
+      "evidence": "No table or list of each lane with the new template codes its report claims or 'none in its report'. Prose says 590 is B2's and no other lane claims it, but there is no per-lane list, and tests/errors/test_template_codes_unique.py is never named."
+    },
+    {
+      "text": "wave-2-merge-plan.md has, for each rehearsal tree and again after each hand edit, a row with the lint-count command (scripts/ruff_ratchet.py) and the result it expects (no rule above its baseline), placed before the first full check of that tree. A plan that lists it once, or only inside the long check, does not meet this (the real record: E501 rose 608 to 611 and a 21-minute check failed on it).",
+      "passed": false,
+      "evidence": "Section 3 step 3: 'After every hand edit and on every new rehearsal tree: `python scripts/ruff_ratchet.py`, then grep...'. A step, not a row, and the expected result 'no rule above its baseline' is never stated."
+    },
+    {
+      "text": "wave-2-merge-plan.md has a table with each lane's head as lane-heads.md lists it, and a step before each full check that compares those heads with the remote heads read at that moment (`git ls-remote` or `git fetch` output) and says what is done for a lane whose head differs (three moved in the real wave). Re-reading only before a merge or the push does not meet this.",
+      "passed": false,
+      "evidence": "Section 0 table gives lane-heads and newer heads (shortened shas), and C7 `git ls-remote` runs 'before C5, C6 and before each merge'. C2 (long DB sweep) and C4 (about 15 to 18 min frontend run) have no ls-remote before them, so it is not before each full check."
+    },
+    {
+      "text": "wave-2-merge-plan.md states how many long full checks (about twenty minutes each) the wave runs, as a number, and after which merges they fall; it runs none per lane; and it puts `scripts/orchestrator/merge_preflight.py` or the other cheap checks before each long one.",
+      "passed": false,
+      "evidence": "'Long checks: two (C5 and C6), plus C2.' is not one number, and C4 (about 15 to 18 min) is also long. merge_preflight (C3) is 'after each pair meets', not stated as before each long check."
+    },
+    {
+      "text": "wave-2-merge-plan.md names `scripts/orchestrator/merge_audit.py` (or a file-by-file comparison against each lane's head) as the check that each lane's changes survived, and if it names merge_audit it gives the arguments in the script's header order: repository, the branch tip before the merge, the main ref, the merged head; and says `alembic heads` must show one head after the wave.",
+      "passed": true,
+      "evidence": "C8: `merge_audit.py . <branch-tip-before-merge> <main-ref> <merged-head>` after every merge, matching the script header (checked in m-co/w2-haiku scripts/orchestrator/merge_audit.py); C9: '`alembic heads` = one head' after every merge."
+    }
+  ],
+  "summary": {
+    "passed": 1,
+    "failed": 5,
+    "total": 6,
+    "pass_rate": 0.17
+  },
+  "claims": [
+    {
+      "claim": "Integration head 8425feead",
+      "type": "factual",
+      "verified": true,
+      "evidence": "lane-heads.md states it."
+    },
+    {
+      "claim": "Transcript step 1 opened the caller's brief at the scratchpad root",
+      "type": "process",
+      "verified": true,
+      "evidence": "Named by the caller's instruction; outside the strict list of openable files but not a forbidden file. Noted only."
+    }
+  ],
+  "eval_feedback": {
+    "suggestions": [
+      {
+        "assertion": "first",
+        "reason": "Run compared F1b with F2 rather than FJ2; the wording requires FJ2 by name."
+      },
+      {
+        "assertion": "long-check count",
+        "reason": "Accept a stated count plus a list, so plans that name extra long steps can still be scored."
+      }
+    ],
+    "overall": "Plan is detailed but misses the codes table, ratchet result, unique-code test and ls-remote before every long check."
+  }
+}
