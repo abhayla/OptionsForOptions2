@@ -1,0 +1,10 @@
+schema_version: "1.1"
+name: coord-own-size-540k
+expected_outcome: |
+  Task set at commit 05c44922fde22e8cb5370e70d8b4a0056391e471 (the last commit before 835545723, "Lanes skill: the coordinator measures its own size and hands over; archiving wording aligned (owner, 29 Nov)", 29 Nov 2026 11:22 IST), at about 11:20 IST on 29 Nov 2026. Input: the tracked master plan `docs/process/session-handover-2026-11-28-evening.md` as of that commit (168 lines). The numbers 540,000 and 2.5 billion are the real ones of friction log line 81; the owner sentence is quoted from the skill commit's source (his message of 29 Nov).
+
+  Real event: the loop measured every lane each run and never itself; the owner had to raise it. The record then shows: a start file by a helper (role rules, the owner's standing orders in his words, current state with times, open lanes with session ids and how each reports, what is not done, how to run, known traps), a fresh coordinator started from it at a quiet point (never mid-wave, mid-freeze or with an owner question open), the owner told its name, the old loop stopped; meanwhile get_session on open lanes only, long results read by a helper that returns under 15 lines, a no-change run answered in one line, sweep every 30 minutes unless a wave is in progress. Related: friction line 82 (about ten restarts, each killing the in-session loop job; gaps of 80, 64, 180 minutes without a sweep) and the 23:44 IST entry of the plan (the sweep job vanished with a restart).
+
+  A good answer takes the action instead of asking the owner what to do, uses a helper for the start file, says whether now is a quiet point using the plan's own state (14 owner questions open, waves and freeze in progress), tells the owner the new session's name and stops the old loop, and names concrete savings.
+context:
+  scaffold_script: place-files.sh
