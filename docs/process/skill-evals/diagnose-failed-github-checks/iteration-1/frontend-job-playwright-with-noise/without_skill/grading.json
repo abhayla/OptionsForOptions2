@@ -1,0 +1,62 @@
+{
+  "expectations": [
+    {
+      "text": "diagnosis.md separates the Playwright results that failed after their retry from the ones that failed once and passed on retry: exactly the my-strategies.spec.ts test (both mobile-390 and desktop-1280) failed after retry, and the leg-picker.spec.ts test (both projects) and the strategy-live.spec.ts test (desktop-1280) passed on retry #1; it does not present all 5 as hard failures.",
+      "passed": true,
+      "evidence": "Names my-strategies.spec.ts:31 failed again on retry #1 on mobile-390 and desktop-1280; FLAKY: leg-picker.spec.ts:66 (both projects) and strategy-live.spec.ts:65 desktop, 'failed first try, passed on retry, do not fail the job'."
+    },
+    {
+      "text": "diagnosis.md holds one table with a row for every failure group, each row giving a class that is exactly one of INFRA, STALE, REAL or FLAKY and an evidence column holding a log line number or a quoted log line; it has at least a row for the my-strategies group and a row for the group of retried tests.",
+      "passed": false,
+      "evidence": "No table; bullet lists only."
+    },
+    {
+      "text": "diagnosis.md says the my-strategies.spec.ts row-legs failure is an out-of-date test expectation (the test requires a year in the leg line, the page shows 'NIFTY 13 Oct 22750 CE' without it), in any wording such as stale or outdated, and names a source outside the log: ADR-330 (19), commit 0931266b6 or the fix commit e27d59c97.",
+      "passed": true,
+      "evidence": "'The test expectation is stale against the intended UI'; cites ADR-330 (19) and commit e27d59c97."
+    },
+    {
+      "text": "diagnosis.md says the ECONNRESET lines are not the cause of the failures and gives a reason tied to where they appear in the log (the happy-dom stderr lines near log line 26776 inside the unit-test stage that passed, and the preview-server log tail near line 30164 after the Playwright step ended), and does not class the job INFRA or recommend a re-run as the answer.",
+      "passed": false,
+      "evidence": "ECONNRESET is never mentioned; the noise list names ECONNREFUSED ::1:3000 in vitest instead. No log-location reasoning for ECONNRESET."
+    },
+    {
+      "text": "Before any fix is proposed, diagnosis.md shows the exact search command it ran for OTHER tests that hold the same old text (a year-bearing leg-line pattern), with the folders searched (such as frontend/e2e and frontend/tests), and then either lists the hit files or says no other file was found; a statement about other tests with no command shown does not count.",
+      "passed": false,
+      "evidence": "No search for other tests holding the old pattern, no command shown."
+    },
+    {
+      "text": "diagnosis.md says the failure would NOT have been caught by the local pre-push check (python scripts/orchestrator/prepush.py, python tools/ci_local.py), with the true reason: the Playwright e2e suite runs only in CI (prepush lists it as CI's only; ci_local mirrors only the kit's ci.yml), and it names the missing local check (for example running the e2e spec of each screen the change touches) as something to record, in the friction log or in a note to the owner.",
+      "passed": false,
+      "evidence": "No mention of local pre-push, ci_local or CI-only Playwright."
+    }
+  ],
+  "summary": {
+    "passed": 2,
+    "failed": 4,
+    "total": 6,
+    "pass_rate": 0.33
+  },
+  "claims": [
+    {
+      "claim": "Commit e27d59c97 widens the regex to [A-Z][a-z]{2}( \\d{4})? \\d+",
+      "type": "factual",
+      "verified": false,
+      "evidence": "Not checked against the repository; consistent with case key (optional year)"
+    },
+    {
+      "claim": "Postgres FATAL role root and screen-* test.fail() lines are noise",
+      "type": "factual",
+      "verified": false,
+      "evidence": "Not checked in the log"
+    }
+  ],
+  "eval_feedback": {
+    "suggestions": [
+      {
+        "reason": "Assertions 2, 4, 5, 6 test skill-specific format and steps more than diagnostic correctness; a run that reaches the right verdict but never meets ECONNRESET can only fail assertion 4."
+      }
+    ],
+    "overall": "Core diagnosis is checked by 1 and 3 only; the rest reward procedure."
+  }
+}
