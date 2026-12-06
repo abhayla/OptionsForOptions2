@@ -1,0 +1,30 @@
+# red (before code)
+11 failed, 60 passed in 1.71s
+# green
+71 passed in 1.76s
+# --check-skills
+REPORT deliver: 117 lines; notes: mentions push/merge/deploy/order/delete: frontmatter needs disable-model-invocation: true
+REPORT improve: 75 lines; notes: mentions push/merge/deploy/order/delete: frontmatter needs disable-model-invocation: true
+REPORT intake: 64 lines; notes: mentions push/merge/deploy/order/delete: frontmatter needs disable-model-invocation: true
+REPORT lanes: 266 lines; notes: mentions push/merge/deploy/order/delete: frontmatter needs disable-model-invocation: true
+REPORT options-math-review: 30 lines
+REPORT owner-decision: 64 lines; notes: mentions push/merge/deploy/order/delete: frontmatter needs disable-model-invocation: true
+exit 0
+# --check-skills --require-evals diagnose-failed-github-checks --drafts
+FAIL diagnose-failed-github-checks: evals/ folder missing
+exit 1
+# --check-skills --drafts
+REPORT diagnose-failed-github-checks: 55 lines
+REPORT fix-bug-and-all-similar-cases: 55 lines
+REPORT run-live-market-test-day: 76 lines
+exit 0
+# --check-drafts
+PASS diagnose-failed-github-checks
+PASS fix-bug-and-all-similar-cases
+PASS run-live-market-test-day
+exit 0
+# --summary
+Workflow scan: 2 log rows unprocessed (oldest 1 days; 0 repeat by hand), 3 commit shapes repeated 3+ times, 0 file-name shapes repeated 3+ times, 3 drafts awaiting the owner, skills 6 of 15. Run the improve skill.
+exit 0
+# ruff
+All checks passed!

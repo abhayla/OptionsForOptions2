@@ -5,6 +5,8 @@
     python scripts/process/workflow_scan.py --summary       exactly one line
     python scripts/process/workflow_scan.py --json          the full report as JSON
     python scripts/process/workflow_scan.py --check-drafts  PASS/FAIL line per skill draft; exit 1 on any FAIL
+    python scripts/process/workflow_scan.py --check-skills  REPORT line per live skill (never fails); with --drafts
+                                                            the drafts; --require-evals <name> checks its evals/
 
 Reads the friction log (rows by status, `new` rows by class, age of the oldest `new` row), the last 30 days of git
 subjects (shapes seen 3+ times), the project skills (count against the cap of 15) and the skill drafts awaiting the
@@ -304,8 +306,8 @@ def _reference_issues(body: str) -> list[str]:
     return why
 
 
-def check_draft(d: Path) -> list[str]:
-    """Reasons the draft in directory `d` fails the standard (empty list = PASS)."""
+def check_draft(d: Path, with_cases: bool = True) -> list[str]:
+    """Reasons the draft in directory `d` fails the standard (empty list = PASS). A live skill has no cases.md."""
     fm, body = split_frontmatter((d / "SKILL.md").read_text(encoding="utf-8", errors="replace"))
     if fm is None:
         return ["no frontmatter"]
@@ -313,7 +315,8 @@ def check_draft(d: Path) -> list[str]:
     n_lines = len(body.strip("\n").split("\n")) if body.strip() else 0
     if n_lines > BODY_MAX:
         why.append(f"body is {n_lines} lines (max 500)")
-    why += _cases_issues(d / "cases.md")
+    if with_cases:
+        why += _cases_issues(d / "cases.md")
     text = IN_ORDER_TO.sub(" ", body + "\n" + fm.get("description", ""))
     if RISKY.search(text) and fm.get("disable-model-invocation", "").lower() != "true":
         why.append("mentions push/merge/deploy/order/delete: frontmatter needs disable-model-invocation: true")
@@ -324,6 +327,89 @@ def check_drafts(root: Path) -> list[tuple[str, list[str]]]:
     base = root / DRAFTS_DIR
     found = sorted(base.glob("*/SKILL.md")) if base.is_dir() else []
     return [(p.parent.name, check_draft(p.parent)) for p in found]
+
+
+# ------------------------------------------------------------- skills / evals
+NOT_CASES = {"results", "mocks", "node_modules", "files"}
+CASE_KEYS = ("schema_version", "name", "expected_outcome")
+GRADERS_MIN = 3
+
+
+def list_skill_dirs(root: Path, drafts: bool) -> list[Path]:
+    base = root / (DRAFTS_DIR if drafts else SKILLS_DIR)
+    return sorted(p.parent for p in base.glob("*/SKILL.md")) if base.is_dir() else []
+
+
+def report_skills(root: Path, drafts: bool) -> list[str]:
+    """One REPORT line per skill (or draft): line count and rule notes. Reported, never failed."""
+    out = []
+    for d in list_skill_dirs(root, drafts):
+        try:
+            n = len((d / "SKILL.md").read_text(encoding="utf-8", errors="replace").splitlines())
+            notes = check_draft(d, with_cases=False)
+        except OSError as e:
+            n, notes = 0, [f"unreadable ({type(e).__name__})"]
+        out.append(f"REPORT {d.name}: {n} lines" + (f"; notes: {'; '.join(notes)}" if notes else ""))
+    return out
+
+
+def _yaml_keys(f: Path) -> set[str]:
+    return {m.group(1) for ln in f.read_text(encoding="utf-8", errors="replace").split("\n")
+            if (m := re.match(r"([A-Za-z0-9_-]+)\s*:", ln))}
+
+
+def _case_issues(case: Path) -> list[str]:
+    why = []
+    if not (case / "prompt.md").is_file():
+        why.append(f"case {case.name}: prompt.md missing")
+    yml = case / "case.yaml"
+    if not yml.is_file():
+        why.append(f"case {case.name}: case.yaml missing")
+    else:
+        try:
+            missing = [k for k in CASE_KEYS if k not in _yaml_keys(yml)]
+        except OSError as e:
+            missing, why = [], [*why, f"case {case.name}: case.yaml unreadable ({type(e).__name__})"]
+        if missing:
+            why.append(f"case {case.name}: case.yaml lacks {', '.join(missing)}")
+    gd = case / "graders"
+    n = len(list(gd.glob("*.md"))) if gd.is_dir() else 0
+    if n < GRADERS_MIN:
+        why.append(f"case {case.name}: {n} grader files (need {GRADERS_MIN})")
+    return why
+
+
+def require_evals(root: Path, name: str, drafts: bool) -> tuple[bool, str]:
+    """(ok, one PASS/FAIL line) for the case structure under <skill folder>/evals/ plus the draft rules."""
+    d = root / (DRAFTS_DIR if drafts else SKILLS_DIR) / name
+    where = f"{DRAFTS_DIR if drafts else SKILLS_DIR}/{name}"
+    if not d.exists():
+        return False, f"FAIL {name}: {where} not found"
+    if not d.is_dir():
+        return False, f"FAIL {name}: {where} is not a folder"
+    why: list[str] = []
+    if (d / "SKILL.md").is_file():
+        try:
+            why += check_draft(d, with_cases=False)
+        except OSError as e:
+            why.append(f"SKILL.md unreadable ({type(e).__name__})")
+    else:
+        why.append("SKILL.md missing")
+    ev = d / "evals"
+    cases: list[Path] = []
+    if not ev.exists():
+        why.append("evals/ folder missing")
+    elif not ev.is_dir():
+        why.append("evals is not a folder")
+    else:
+        cases = sorted(p for p in ev.iterdir() if p.is_dir() and p.name not in NOT_CASES)
+        if len(cases) < CASES_MIN:
+            why.append(f"evals/ has {len(cases)} case folders (need {CASES_MIN})")
+        for c in cases:
+            why += _case_issues(c)
+    if why:
+        return False, f"FAIL {name}: " + "; ".join(why)
+    return True, f"PASS {name}: {len(cases)} cases"
 
 
 # ---------------------------------------------------------------------- report
@@ -419,6 +505,16 @@ def human_table(rep: dict) -> str:
     return "\n".join(out)
 
 
+def run_check_skills(root: Path, name: str | None, drafts: bool) -> int:
+    if name:
+        ok, line = require_evals(root, name, drafts)
+        print(line)
+        return 0 if ok else 1
+    lines = report_skills(root, drafts)
+    print("\n".join(lines) if lines else ("no drafts" if drafts else "no skills"))
+    return 0
+
+
 def now_from_env() -> datetime:
     raw = os.environ.get("FRICTION_NOW")
     if not raw:
@@ -434,9 +530,16 @@ def main(argv: list[str] | None = None) -> int:
     mode.add_argument("--summary", action="store_true")
     mode.add_argument("--json", action="store_true")
     mode.add_argument("--check-drafts", action="store_true")
+    mode.add_argument("--check-skills", action="store_true")
+    ap.add_argument("--require-evals", metavar="NAME")
+    ap.add_argument("--drafts", action="store_true")
     args = ap.parse_args(argv)
+    if (args.require_evals or args.drafts) and not args.check_skills:
+        ap.error("--require-evals and --drafts need --check-skills")
     try:
         root = Path(args.root)
+        if args.check_skills:
+            return run_check_skills(root, args.require_evals, args.drafts)
         if args.check_drafts:
             res = check_drafts(root)
             if not res:

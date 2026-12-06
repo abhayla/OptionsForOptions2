@@ -357,3 +357,126 @@ def test_ledger_kind_must_match(tmp_path):
     (d / "workflow-scan-reviewed.md").write_text(LEDGER + "| brief w | commit | x | 2026-12-06 |\n")
     assert ws.files_sweep(tmp_path)["shapes"]
     assert [s for s, _ in ws.scan(tmp_path, NOW)["files"]["shapes"]] == ["brief w"]
+
+
+# ------------------------------------------------------------ GC-SKILLS1 s03: --check-skills / --require-evals
+def make_case(skill_dir, name, keys=("schema_version", "name", "expected_outcome"), graders=3, prompt=True):
+    c = skill_dir / "evals" / name
+    (c / "graders").mkdir(parents=True)
+    if prompt:
+        (c / "prompt.md").write_text("prompt\n", encoding="utf-8")
+    if keys is not None:
+        (c / "case.yaml").write_text("".join(f"{k}: x\n" for k in keys), encoding="utf-8")
+    for i in range(graders):
+        (c / "graders" / f"0{i}-check.md").write_text("type: llm\n", encoding="utf-8")
+    return c
+
+
+def draft_with_cases(root, n=3, **kw):
+    d = make_draft(root)
+    for i in range(n):
+        make_case(d, f"case-{i}", **kw)
+    return d
+
+
+def evals(root, *extra):
+    return run("--check-skills", "--require-evals", "my-draft", "--drafts", *extra, root=root)
+
+
+def test_evals_valid_three_case_draft_passes(tmp_path):
+    draft_with_cases(tmp_path)
+    (tmp_path / "docs/process/skill-drafts/my-draft/evals/results").mkdir()  # not a case
+    r = evals(tmp_path)
+    assert (r.returncode, r.stdout.strip()) == (0, "PASS my-draft: 3 cases")
+
+
+def test_evals_two_cases_fail(tmp_path):
+    draft_with_cases(tmp_path, n=2)
+    r = evals(tmp_path)
+    assert r.returncode == 1 and r.stdout.startswith("FAIL my-draft: ") and "2 case" in r.stdout
+
+
+def test_evals_case_yaml_keys_missing_fails(tmp_path):
+    d = draft_with_cases(tmp_path)
+    (d / "evals" / "case-1" / "case.yaml").write_text("schema_version: 1\nname: x\n", encoding="utf-8")
+    r = evals(tmp_path)
+    assert r.returncode == 1 and "case-1" in r.stdout and "expected_outcome" in r.stdout
+
+
+def test_evals_case_without_case_yaml_or_prompt_fails(tmp_path):
+    d = draft_with_cases(tmp_path)
+    (d / "evals" / "case-0" / "case.yaml").unlink()
+    (d / "evals" / "case-2" / "prompt.md").unlink()
+    r = evals(tmp_path)
+    assert r.returncode == 1 and "case-0" in r.stdout and "case-2" in r.stdout
+
+
+def test_evals_two_graders_fails(tmp_path):
+    d = draft_with_cases(tmp_path)
+    (d / "evals" / "case-2" / "graders" / "02-check.md").unlink()
+    r = evals(tmp_path)
+    assert r.returncode == 1 and "case-2" in r.stdout and "2 grader" in r.stdout
+
+
+def test_evals_absent_states_fail_without_traceback(tmp_path):
+    r = evals(tmp_path)  # no draft folder
+    assert r.returncode == 1 and r.stdout.startswith("FAIL my-draft: ") and "Traceback" not in r.stderr
+    d = make_draft(tmp_path)
+    r = evals(tmp_path)  # no evals folder
+    assert r.returncode == 1 and "evals" in r.stdout
+    (d / "evals").mkdir()
+    r = evals(tmp_path)  # empty evals folder
+    assert r.returncode == 1 and "0 case" in r.stdout
+    (d / "evals").rmdir()
+    (d / "evals").write_text("a file", encoding="utf-8")  # a file where a folder is expected
+    r = evals(tmp_path)
+    assert r.returncode == 1 and "not a folder" in r.stdout
+
+
+def test_evals_draft_rule_failure_fails(tmp_path):
+    d = draft_with_cases(tmp_path)
+    (d / "SKILL.md").write_text(GOOD.replace("Does the thing.", "Deploys the thing."), encoding="utf-8")
+    r = evals(tmp_path)
+    assert r.returncode == 1 and "disable-model-invocation" in r.stdout
+
+
+def test_evals_on_live_skill_folder(tmp_path):
+    s = tmp_path / ".claude" / "skills" / "my-draft"
+    s.mkdir(parents=True)
+    (s / "SKILL.md").write_text(GOOD, encoding="utf-8")
+    for i in range(3):
+        make_case(s, f"c{i}")
+    r = run("--check-skills", "--require-evals", "my-draft", root=tmp_path)
+    assert (r.returncode, r.stdout.strip()) == (0, "PASS my-draft: 3 cases")
+
+
+def test_check_skills_reports_and_exits_zero(tmp_path):
+    for name, text in (("good", GOOD.replace("my-draft", "good")), ("bad", "no frontmatter\nline two\n")):
+        d = tmp_path / ".claude" / "skills" / name
+        d.mkdir(parents=True)
+        (d / "SKILL.md").write_text(text, encoding="utf-8")
+    r = run("--check-skills", root=tmp_path)
+    assert r.returncode == 0
+    lines = r.stdout.strip().split("\n")
+    assert lines[0].startswith("REPORT bad: 2 lines") and "no frontmatter" in lines[0]
+    assert lines[1].startswith("REPORT good: ") and "lines" in lines[1] and "notes" not in lines[1]
+
+
+def test_check_skills_ignores_missing_cases_md_and_lists_drafts(tmp_path):
+    make_draft(tmp_path, cases=None)
+    r = run("--check-skills", "--drafts", root=tmp_path)
+    assert r.returncode == 0 and r.stdout.startswith("REPORT my-draft: ") and "cases.md" not in r.stdout
+    assert run("--check-skills", root=tmp_path).stdout.strip() == "no skills"
+
+
+def test_check_skills_real_repo_lists_six():
+    r = run("--check-skills")
+    assert r.returncode == 0
+    names = [ln.split()[1].rstrip(":") for ln in r.stdout.strip().split("\n")]
+    assert names == ["deliver", "improve", "intake", "lanes", "options-math-review", "owner-decision"]
+    assert all(" lines" in ln for ln in r.stdout.strip().split("\n"))
+
+
+def test_require_evals_needs_check_skills():
+    assert run("--require-evals", "x").returncode == 2
+    assert run("--drafts").returncode == 2
