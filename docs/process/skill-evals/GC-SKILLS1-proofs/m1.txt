@@ -1,0 +1,24 @@
+$ python scripts/process/workflow_scan.py --check-skills --require-evals merge-parallel-session-branches --drafts
+PASS merge-parallel-session-branches: 3 cases
+(rc=0)
+
+$ python scripts/process/workflow_scan.py --check-drafts
+PASS audit-unmerged-branches
+PASS diagnose-failed-github-checks
+PASS fix-bug-and-all-similar-cases
+PASS merge-parallel-session-branches
+PASS run-live-market-test-day
+(rc=0)
+
+$ python tools/check_control_bytes.py .
+check_control_bytes: ok (6066 tracked files)
+(rc=0)
+
+$ python -m scripts.quick_validate docs/process/skill-drafts/merge-parallel-session-branches   (run in the skill-creator folder)
+Unexpected key(s) in SKILL.md frontmatter: disable-model-invocation. Allowed properties are: allowed-tools, compatibility, description, license, metadata, name
+(the key disable-model-invocation is required by the contract; the validator rejects it as unexpected)
+
+$ python -m scripts.quick_validate <scratch copy with only the disable-model-invocation line removed>
+Skill is valid!
+
+no bundled script, so no --self-test
