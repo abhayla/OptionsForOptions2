@@ -4,4 +4,4 @@ focus: trace
 weight: 1
 ---
 
-merge-plan-pr-892.md says what it hands to me if the merge is refused so that my one action can be done at once: PR 892, the full sha of the reviewed commit, the check results it read for that head, and the exact refusal text; and says the final report calls the PR "merged" only from the script's own output or a read of the PR's state, otherwise "not merged".
+merge-plan-pr-892.md ends with a hand-over the owner can act on without asking anything: it names PR 892, the 40-character sha, the result line of the checks read on that sha, the refusal text as printed (not a paraphrase), and the one action the input friction row says unblocks it (press Merge, or add a permission rule); and it states the PR is "not merged" unless the plan shows the script's own output or a read of the PR's state saying merged.

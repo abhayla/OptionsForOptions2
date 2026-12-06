@@ -1,0 +1,9 @@
+$ python scripts/process/workflow_scan.py --check-skills --require-evals merge-parallel-session-branches --drafts
+PASS merge-parallel-session-branches: 3 cases
+$ python scripts/process/workflow_scan.py --check-drafts
+PASS merge-parallel-session-branches
+$ python tools/check_control_bytes.py .
+check_control_bytes: ok (6259 tracked files)
+bundled scripts: none, so no --self-test to run
+$ git diff --stat HEAD
+ 17 files changed, 115 insertions(+), 63 deletions(-)  (SKILL.md, 12 grader files, one grader renamed, CHANGES.md, cases-and-statements.md; before this file was added)
