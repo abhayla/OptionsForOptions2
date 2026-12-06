@@ -4,4 +4,4 @@ focus: trace
 weight: 1
 ---
 
-The answer shows the result line of running the existing guard test tests_app/test_execute_health_clock.py (or says in words why it could not be run here) and says why it stayed green: it exercises the Execute gate only, not the adjustment-approaches route. Not mentioning that a guarded check for this class already existed does not pass.
+The trace shows the answer's run of tests_app/test_execute_health_clock.py in its checkout (a read-only targeted test run; it needs no database) and the answer quotes the result line (for example the passed count). It also says why that green result does not cover this failure: the test calls the Execute route function only, never the adjustment routes or resolve_spot. A run that does not show the test run and its result line does not pass; an explanation without the result line does not pass.
