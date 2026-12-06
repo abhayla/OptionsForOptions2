@@ -1,0 +1,4 @@
+$ python -c "t=open('docs/process/skill-evals/diagnose-failed-github-checks/OWNER-PACKET.md',encoding='utf-8').read().split(chr(10));h=[i for i,l in enumerate(t) if l.startswith('## ')];e=[t[i] for n,i in enumerate(h) if not ''.join(t[i+1:(h[n+1] if n+1<len(h) else len(t))]).strip()];print('owner packet headings', len(h), 'empty', len(e), 'lines', len(t))"
+owner packet headings 12 empty 0 lines 96
+$ python tools/check_control_bytes.py .
+check_control_bytes: ok (5735 tracked files)
