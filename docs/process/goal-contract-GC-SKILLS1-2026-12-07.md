@@ -1,7 +1,7 @@
 # Goal contract GC-SKILLS1: eight project skills built and proven with Anthropic's skill-creator (2026-12-07)
 
-**Status:** DRAFT. D1 to D5 are answered (7 Dec 2026) and written into section 1 and section 8. The run still waits
-for the owner's approval of `docs/process/skills-plan-2026-12-06.md`.
+**Status:** APPROVED (owner, 2026-12-07 00:23 IST, chat: "Yes, the plan is approved"). D1 to D5 are answered
+(7 Dec 2026) and written into section 1 and section 8. Never run before this version.
 **Executor:** `/goal` in a fresh cloud session of this project (start prompt in section 9). The run rules below hold
 with or without `/goal`.
 **Standing direction step:** clean-up D-13 (owner, 2026-12-06), beside any step. No product code is touched.
@@ -95,7 +95,7 @@ the page here, HALT (section 5): the method this goal rests on does not run.
 
 ## Section 1: Decisions (owner; fill in before the run)
 
-D4 is answered. D1, D2, D3 and D5 are `PENDING` and take their defaults.
+All five decisions are answered (see the last column).
 
 | Id | Decision | Recommendation | Default if PENDING | Owner's answer |
 |---|---|---|---|---|
@@ -362,11 +362,12 @@ trigger calls used against the caps; the evidence table; the checker's final lin
   10". He also asked that names be "self-explanatory, user-friendly, and easy to understand from their name". Candidates
   1 to 6, 9 and 10 of plan section 2.1 are the eight skills of this goal. **D4 is thereby answered** (yes: the `lanes`
   split and candidates 5, 6, 9 and 10 are included). It overrides the earlier recommendation of three skills.
-- Plan approval: PENDING. Record the owner's words and time here before the first run.
+- 2026-12-07 00:23 IST (owner, chat): "Yes, the plan is approved". The plan `docs/process/skills-plan-2026-12-06.md`
+  is approved as written at commit 9306a4fb.
 - 2026-12-07 00:06 IST (owner, chat): "Go with your recommendations for D1, D2, D3, D5". D1: the owner approves each
   skill from its packet. D2: cuts 1 to 3 only, so task s40 runs with those three. D3: the session may merge when
   checks are green (and see the known cloud merge fault under s60). D5: 3 rounds, 2 runs per request. Approval of the
-  plan as a whole: PENDING until the owner says so.
+  plan as a whole: given at 00:23 IST the same night (line above).
 - Task s40 runs only on the owner's D2 answer, because it is outside D-13's text.
 - Tasks s50 and s51 record deferred items under run-discipline C4.
 

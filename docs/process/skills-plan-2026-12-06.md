@@ -1,6 +1,6 @@
 # Plan: eight project skills built and proven with Anthropic's skill-creator (6 Dec 2026, updated 7 Dec)
 
-Status: DRAFT for the owner's review. On 7 Dec the owner chose eight skills (section 2.1) and
+Status: APPROVED by the owner on 7 Dec 2026, 00:23 IST ("Yes, the plan is approved"). On 7 Dec the owner chose eight skills (section 2.1) and
 plain names (section 2.1a).
 Nothing in this plan is started. Standing-direction step: clean-up D-13.
 Goal contract that runs it: `docs/process/goal-contract-GC-SKILLS1-2026-12-07.md`.
@@ -37,7 +37,7 @@ Steps 1 and 2 are done (pull request 892 and the research below). This plan is s
 ## What you need to do
 
 1. **Decisions answered (7 Dec 2026).** D1, D2, D3 and D5 were answered by the owner in chat on 7 Dec 00:06 IST, as
-   recommended (section 7). D4 was answered earlier. What remains is your approval of the plan.
+   recommended (section 7). D4 was answered earlier. The plan was approved on 7 Dec 2026 (00:23 IST); what remains is to start the run (item 2).
 2. **How to start the run.** Open a new cloud session of this project on the branch that holds these files: `main`
    once pull requests 892 and 893 are merged, otherwise `claude/gc-skills1-plan`. Paste the start prompt below. Before
    you paste it, the session that prepared this plan writes your answers into the contract (section 1 and section 8
