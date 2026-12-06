@@ -95,7 +95,7 @@ Source: `p8.txt`.
 
 Path: `docs/process/skill-evals/coordinate-parallel-sessions/iteration-2/review.html` (round 1: `iteration-1/review.html`).
 No Artifact link is recorded for round 2. For round 1 the ledger says not published: the page loads a script from a host
-the Artifact page rules do not allow (ledger row p3, "same reason as c3"). 
+the Artifact page rules do not allow (the project's progress ledger, `docs/process/GC-SKILLS1-ledger.md`, row p3, says "same reason as c3", the page of an earlier skill, which was not published for the same reason). 
 
 ## Steps still marked (proposed)
 

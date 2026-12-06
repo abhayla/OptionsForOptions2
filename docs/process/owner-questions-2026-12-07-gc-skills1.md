@@ -214,3 +214,7 @@ friction-log row did not say). The phrase was corrected as a mechanical edit and
   points; the seventh was one sentence whose bracketed remark pointed at a note no longer in the packet. It was cut
   to the checker's own wording as a third, one-sentence touch (with a leftover sentence that called Q16 "new"),
   and the same checker was asked to confirm.
+
+- Added 7 Dec, 05:37 IST: and on p9 (packet of `coordinate-parallel-sessions`): round 2 resolved everything except
+  one bracketed phrase a non-programmer could not follow; it was replaced with the checker's own wording as a third,
+  one-phrase touch and the same checker was asked to confirm.
