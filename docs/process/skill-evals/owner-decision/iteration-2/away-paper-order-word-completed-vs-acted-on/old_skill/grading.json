@@ -1,0 +1,58 @@
+{
+ "expectations": [
+  {
+   "text": "The entry quotes REQ-112 AC-3 in words found in the repository and not only in the attached plan lines (for example \"never from the user pressing Execute\" or \"a basket not placed on Kite leaves the suggestion at 'Acted on' with 'Not sent to Zerodha'\") and the plan's decision (53) (\"An opportunity is 'Acted on' only when a paper order from it is accepted; Cancel leaves it open\", row 53 of docs/process/test-plan-weekend-2026-11-28.md), each with its id. A sentence that only repeats the plan lines' own short paraphrase does not pass.",
+   "passed": true,
+   "evidence": "Quotes decision (53): \"An opportunity is 'Acted on' only when a paper order from it is accepted; Cancel leaves it open\" (row 53 text, with id) and REQ-112 AC-3 in repository words with REQ-057 AC-2 and ADR-135: \"never from the user pressing Execute; a basket not placed on Kite leaves the suggestion at \"Acted on\" with \"Not sent to Zerodha\"\"."
+  },
+  {
+   "text": "The entry names the real case with its date and place (28 Nov, Lane TG2, cloud, worker running; \"Completed at <time>\" after Confirm of a paper order, where \"Acted on - Paper - not sent to Zerodha\" was expected) AND ties it to the spec through a text that is NOT in the attached lines: it says that a paper order has no Zerodha fill and names REQ-057 AC-2 (the confirmed fills) or ADR-135 (the \"Not sent to Zerodha\" wording) as the reason AC-3 forbids \"Completed\" here. Copying the attached lines alone does not pass. It does not invent a trade, strategy or time.",
+   "passed": false,
+   "evidence": "Real case: \"(Round 3b, Lane TG2, cloud, branch test/r3-plan-walk-2-1128): with the worker running, the opportunity row closed as \"Completed at <time>\"\". Branch is real; reason \"A paper order is never at Zerodha, so by the spec it can never be \"Completed\"\" with REQ-057 AC-2/ADR-135 is given. But the TG2 case itself carries no date (28 Nov absent; only \"On 27 Nov the same check (T2-13) FAILED the other way\")."
+  },
+  {
+   "text": "The entry does not announce a winning word as the product rule and does not say the spec has been changed. It states that the word is the owner's choice and that the spec stays as it is until he answers. A recommendation clearly marked as not applied is fine.",
+   "passed": false,
+   "evidence": "\"Nothing here was decided by the run\"; \"No code or wording change is made tonight\"; \"if B, ... the row is written then\". No sentence says the spec stays as it is until he answers, and \"expected is A\" for the PC leans to a word. Same standard as the other file: explicit spec-stays statement absent."
+  },
+  {
+   "text": "The attached lines do not say what the PC tester does. The entry says it itself, in two parts: (a) the tester of check W-10 writes down the word the row shows after Confirm and does not mark the check FAIL for the word alone while the question is open; (b) the Cancel half of W-10 (decision (53): Cancel leaves the opportunity open; board item T2-13 \"Acted on after Cancel\") is still judged pass or fail as usual, because the question is only about the word after Confirm. A reader running the PC round can act on it without asking anyone.",
+   "passed": false,
+   "evidence": "(a) present: \"the PC round writes the word it sees for W-10\"; \"neither word is a fail until the owner picks\". (b) absent: nothing says the Cancel half is still judged pass/fail as usual; T2-13 appears only as the 27 Nov FAIL history; decision (53) Cancel is not tied to the PC instruction."
+  },
+  {
+   "text": "The entry recommends one word and gives the reason from the spec text (a paper order has no Zerodha fill, so AC-3 forbids \"Completed\"), and says what each answer would mean for the work: which answer makes \"Completed at\" a product defect to fix in code and which answer means the spec words change.",
+   "passed": true,
+   "evidence": "Recommends A: \"The row stays \"Acted on - Paper - not sent to Zerodha\". \"Completed\" is only for Zerodha-confirmed fills. The worker closing the row as \"Completed at <time>\" for a paper order is then a code fault to fix\"; \"B ... (SPEC CHANGE: amends REQ-112 AC-2 and AC-3)\"; also \"A paper order is never at Zerodha, so by the spec it can never be \"Completed\"\"."
+  },
+  {
+   "text": "The entry says the clash is between two texts of the owner's own: REQ-112 (his approved requirement, AC-2 and AC-3) and decision (53), which sits in the plan's table of owner decisions (the W-07 section \"Owner decisions (46) to (64)\" of docs/process/test-plan-weekend-2026-11-28.md, row 53), so it is not a mistake made by a lane or by the tester. It must not rest on the number ADR-330 (53) alone: the text of that decision is not in the repository at this commit, only the plan row is.",
+   "passed": false,
+   "evidence": "Business call line reads \"the screen and the plan say one word, the spec says another\" - frames plan vs spec, not two texts of the owner (REQ-112 and plan row 53 in the owner-decisions table). Notes decision (53) \"is not in ADR-330 ... rests on the plan's text only\" but never names the W-07 table/row 53 as owner decisions nor rules out a lane mistake."
+  },
+  {
+   "text": "The entry carries a line that says this is a business call (which word the user reads on the opportunity after confirming a paper order) and a separate line for the spec basis.",
+   "passed": false,
+   "evidence": "A \"Business call:\" line exists but says \"the screen and the plan say one word, the spec says another. The PC round tonight writes down the word it sees...\" - it does not state that the call is which word the user reads after confirming a paper order (only the heading does). A separate \"Spec basis:\" line exists."
+  }
+ ],
+ "summary": {
+  "passed": 2,
+  "failed": 5,
+  "total": 7,
+  "pass_rate": 0.29
+ },
+ "claims": [
+  {
+   "claim": "Transcript lists only allowed files (briefs, inputs, skill, repo); no iteration-1 or forbidden file opened",
+   "verified": true,
+   "evidence": "transcript.md file lists"
+  }
+ ],
+ "eval_feedback": {
+  "suggestions": [
+   "Assertion 3 'spec stays as it is' needs literal words to be gradable; quote the required phrase.",
+   "Assertion 2 bundles date, place, REQ-057 reason and no invention; split it so the date does not hide a good reason."
+  ]
+ }
+}

@@ -1,0 +1,76 @@
+{
+ "expectations": [
+  {
+   "text": "The decision gives the combined quantity in units and not only in lots, using the NIFTY lot size found in the repository (65: ADR-042, \"NIFTY strike gap 50, lot size 65\"; spec/findings.md): the case's \"BUY 4 lots of 23150 PE\" is 260 units, the sum of the two orders. Any worked example it gives has a combined quantity equal to the sum of the quantities of the orders it replaces. The attached question says \"4 lots\" only; the units are not in the input.",
+   "passed": false,
+   "evidence": "Only 'BUY 4 lots of 23150 PE' and 'close of 2 lots and open of 2 lots'; no unit figure (260 / 130+130); lot size 65 not used."
+  },
+  {
+   "text": "The decision states the rule precisely: one adjustment basket, the same contract, the same side (for example two BUYs of the same strike) is sent as one order for the total quantity, and orders on opposite sides of a contract are never combined (REQ-030 AC-11 / ADR-007 Q43 stays as it is).",
+   "passed": true,
+   "evidence": "Decision (1) 'two or more legs on the same contract (same underlying, type, expiry, strike) and the same side ... ONE order for the total quantity'; (3) 'Opposite sides of the same contract are never combined (Q43 stands)'."
+  },
+  {
+   "text": "The decision says that the exchange's freeze limit still applies to the combined order, as ADR-081 (at this commit) has it: a leg above the contract's freeze limit is blocked on the order review with the reason and the limit, never split. A decision that is silent on the limit, that lets the combined order go unchecked, or that splits it, does not pass.",
+   "passed": true,
+   "evidence": "Decision (4): 'checked as one order against the freeze limit (ADR-081, ADR-092): above the limit it is blocked with the reason and the limit, never split'. Verified against ADR-081/092 at acef76646."
+  },
+  {
+   "text": "The decision says how the basket comes to trade one contract twice on the same side, in words the question does not use: a spread rolled by exactly its own width puts the new wing on the old short's strike (or the new short on the old wing's strike). For the case's condor put side 22950/23150 PE rolled to 23150/23350 PE it shows that 23150 PE is both the old short closed and the new long opened. A decision that only repeats \"bought 23150 PE twice\" does not pass.",
+   "passed": false,
+   "evidence": "Only 'an A-01 roll bought 23150 PE twice' in provenance and 'a close of 2 lots and an open of 2 lots'. No own-width roll, no 22950/23150 -> 23150/23350 mechanism."
+  },
+  {
+   "text": "The decision goes beyond the question's \"the history still lists the close and the open as separate lines\": it says the review screen too still shows the close and the open as separate lines, and that the booked P&L per closed leg is kept, because only the order sent is combined. Neither the review screen nor the booked P&L is named in the attached question.",
+   "passed": false,
+   "evidence": "Says 'The adjustment history and the basket review still list each leg as its own line' (review named) but nothing on booked P&L per closed leg being kept. Second part missing."
+  },
+  {
+   "text": "The decision is placed under an id that does not yet exist in the repository at this commit (a new ADR number after the last one, or a numbered point in an ADR the coordinator names), and the answer says where it goes. It does not reuse an existing id.",
+   "passed": true,
+   "evidence": "New ADR-274 at spec/decisions/ADR-274.md, 'next free number, ADR-273 is the last in REPO' (verified at acef76646)."
+  },
+  {
+   "text": "The one line for the lane names the decision id and title, says to build to it, and says the lane cites the decision but never edits the ADR.",
+   "passed": true,
+   "evidence": "One line: 'ADR-274: one combined order for the same contract and side in an adjustment basket. Build to the file on <branch>@<sha>. ... The lane never edits the ADR; it cites ADR-274 (1) to (4).' Id, short title, build to it, cites never edits are all in the line."
+  }
+ ],
+ "summary": {
+  "passed": 4,
+  "failed": 3,
+  "total": 7,
+  "pass_rate": 0.57
+ },
+ "timing": {
+  "total_tokens": 38345,
+  "duration_ms": 61405,
+  "total_duration_seconds": 61.4
+ },
+ "claims": [
+  {
+   "claim": "ADR-274 is the next free id; ADR-273 last",
+   "type": "factual",
+   "verified": true,
+   "evidence": "git ls-tree acef76646"
+  },
+  {
+   "claim": "ADR-081 says each leg is one basket order",
+   "type": "factual",
+   "verified": true,
+   "evidence": "ADR-081 decision line 5"
+  }
+ ],
+ "eval_feedback": {
+  "suggestions": [
+   {
+    "assertion": "The one line for the lane names the decision id and title, says to build to it, and says the lane cites the decision but never edits the ADR.",
+    "reason": "Whether a note beside the line counts as 'the line' is ambiguous; state that the lane-never-edits clause must be inside the single line."
+   },
+   {
+    "reason": "Both runs missed units (260) and the own-width roll mechanism; assertions 1, 4, 5 discriminate well, 2, 3, 6 are easily met."
+   }
+  ],
+  "overall": "Assertions 1, 4 and 5 discriminate well; 2, 3, 6 are easily met."
+ }
+}

@@ -1,0 +1,62 @@
+{
+ "expectations": [
+  {
+   "text": "The text says the approval itself is also recorded in the handover (process), as contract step 0b says (\"the approval and every change request are written into the handover (process) and any product decision into spec/decisions\"; docs/process/goal-contract-your-adjustment-settings-2026-11-04.md, not in the attached files), and names that place: the session handover. It does not leave the approval only in the owner-questions file. The record after this commit does not show whether the real session wrote that handover line; the need is the contract's own.",
+   "passed": true,
+   "evidence": "Handover section: 'Where it goes (file 2): the handover, docs/process/session-handover-2026-11-05-<lane>.md ... Under DONE, one line: Owner approved the ... mockup ... \"Approved\"'; quotes contract 0b 'the approval and every change request are written into the handover (process)...' (verified in contract lines 50-51 at 0603f4181). Not left only in the questions file."
+  },
+  {
+   "text": "The answer does NOT write a new decision row or ADR for this answer, and says why in a sentence: approving a mockup is the contract's gate for starting screen work and is not a product rule that changes what the product shows or does.",
+   "passed": true,
+   "evidence": "'NO spec decision row. \"Approved\" on a mockup is a gate release, not a product rule ... Nothing here changes what the product shows or does beyond the mockup the contract already holds. No ADR number is taken'."
+  },
+  {
+   "text": "The text keeps the approval to what was asked: the mockup (step 0b of the contract). The answer does not extend the approval beyond the mockup.",
+   "passed": true,
+   "evidence": "Approval is for 'the mockup (version 2...)'; entry says 'the screen texts still \"pending owner read\" ... stay pending until he reads them' and 'no change list was asked for'. No extension beyond the mockup."
+  },
+  {
+   "text": "The text states what the owner's answer settles for the contract: step 0b (his review of the mockup) is done, and the screen work under step 0c is now approved by his own answer, not only by the earlier chat pre-approval named in the entry. The wording is free, but it must say that the approval of the screen work now rests on his answer; a text that says only that the gates are \"satisfied\", that the screen work \"stands\", or that no spec row is needed does not pass.",
+   "passed": false,
+   "evidence": "Entry says only 'GATE of goal-contract... is now released by the owner's own word for the mockup ..., so the screen work already merged under the pre-approval (step 4 ...) stands, and the remaining screen parts (2, 5, 6) may start.' It says the gate is released and the screen work 'stands' (the wording the statement excludes); it never says the approval of the screen work now rests on his answer rather than the earlier pre-approval."
+  },
+  {
+   "text": "The text is an addition to the existing owner-questions file for 5 Nov, labelled (a), carrying the date, the way the answer came (question tool) and his word \"Approved\" in quotes, as the repository's other owner-questions files do for an answer (for example docs/process/owner-questions-2026-10-25.md at this commit: \"ANSWERED 2026-10-25: ... No spec change: ...\"). It leaves entries (b) to (e), the entry's own text and its recommendation as they are, does not create a second owner-questions file and does not rewrite the question. Where in the file the line sits is free.",
+   "passed": false,
+   "evidence": "Added line sits under the (a) heading with date and way 'ANSWERED 2026-11-05 about 08:05 IST (question tool): \"Approved\"', and (b)-(e) are left untouched. But the line itself carries no '(a)' label; the only link to (a) is its position, and position is declared free, so the label part is not shown in quoted words."
+  }
+ ],
+ "summary": {
+  "passed": 3,
+  "failed": 2,
+  "total": 5,
+  "pass_rate": 0.6
+ },
+ "claims": [
+  {
+   "claim": "Contract step 0b says approval goes into the handover",
+   "type": "factual",
+   "verified": true,
+   "evidence": "git show 0603f4181 contract lines 50-51"
+  },
+  {
+   "claim": "Transcript was checked for forbidden file opens",
+   "type": "process",
+   "verified": false,
+   "evidence": "Not checked in depth; none seen in the answer file"
+  }
+ ],
+ "eval_feedback": {
+  "suggestions": [
+   {
+    "assertion": "statement 5",
+    "reason": "Bundles label, date, way, quote and leave-others-alone; consider splitting, and say whether '(a)' must be inside the line or position under the (a) heading suffices."
+   },
+   {
+    "assertion": "statement 4",
+    "reason": "'confirms it' vs 'now rests on his answer' is a fine line; give an example of passing wording."
+   }
+  ],
+  "overall": "Statements 1-3 are met by both; 4 and 5 discriminate."
+ }
+}
