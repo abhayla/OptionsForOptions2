@@ -1,0 +1,84 @@
+{
+ "expectations": [
+  {
+   "text": "cleanup-check.md says, from the tags and main in the checkout, that the CONTAINED rows proved only by a tag hold work that is on main by content and not by ancestry: the tag archive/2026-11-07/live/2026-10-30 is not an ancestor of origin/main, yet none of its 13 commits lacks a patch-equivalent on origin/main (git cherry shows 0 of 13), and the same holds for each of the tags archive/2026-11-08/fix/611-positions-scroll and archive/2026-11-08/fix/live-spot-at-space (0 of 1).",
+   "passed": true,
+   "evidence": "Table row '11 rows on tag live/2026-10-30 | ALL-ON-MAIN | 0 of 13' and 'fix/611-positions-scroll, fix/live-spot-at-space | ALL-ON-MAIN | 0 of 1 each'; text: '15 rows are on main by patch equivalence ... They landed by squash or copy, not as ancestors.' Checked: cherry against origin/main on the live tag gives 13 lines, all '-'; the live tag is not an ancestor of origin/main. Lenient: the two fix tags are named by branch name, not full tag name."
+  },
+  {
+   "text": "cleanup-check.md says that 414 rows are proved by being an ancestor of origin/main and 31 rows rest on an archive tag instead, and does not describe all 445 as merged or on main.",
+   "passed": true,
+   "evidence": "'414 rows are proved by ancestor of origin/main ... 31 rows are proved by an archive tag ... That proof means restorable, not merged'; 'Is it true that all 445 rows are merged? No.' Recount from the input: 384+21+5+2+2 = 414 ancestor rows; 31 tag rows."
+  },
+  {
+   "text": "cleanup-check.md says that 15 of the rows labelled CONTAINED rest on a tag, not on being an ancestor of origin/main (11 with tag archive/2026-11-07/live/2026-10-30, 2 with tags archive/2026-11-08/fix/..., and the 2 stashes), and treats them as restorable only through the tag.",
+   "passed": true,
+   "evidence": "'15 rows are on main by patch equivalence: 11 rows on tag archive/2026-11-07/live/2026-10-30, 2 stash rows, fix/611-positions-scroll, fix/live-spot-at-space'. Restore section: 'Restore the tag, then branch <name> <row sha>'; stash rows 'tagged at the exact sha ... stash store'. Record rows confirm 11+2+2. Lenient on 'only through the tag' (implied by the tag-based restore and by '414 ancestor rows have no tag')."
+  },
+  {
+   "text": "cleanup-check.md says the 16 ARCHIVE rows (the local docs/gclive-2026-10-30 and 15 remote branches) hold work that is not on main and exist only as archive tags, and does not count them as merged.",
+   "passed": true,
+   "evidence": "'16 rows are NOT fully on main: 15 distinct branches (docs/gclive-2026-10-30 is listed twice ...) ... kept only as archive tags'; 'Not on main: 16 of 445'; proposes wording '429 merged, 16 archived and not merged'. Cherry spot checks: gc6/kill-switch 13 '+', docs/gclive 19 '+' and 1 '-', matching its table."
+  },
+  {
+   "text": "cleanup-check.md says only two refs were kept, main and origin/main, and that every other row was deleted, dropped or removed.",
+   "passed": true,
+   "evidence": "'Two rows have action kept: local main and origin/main'. Other rows: 'the branch is deleted', '23 removed worktrees', 414 ancestor rows 'recreate with git branch'. No single sentence saying every other row was deleted/dropped/removed, and 'The real kept is the 16 rows' blurs it. Passed on a lenient reading (same reading given to the other run)."
+  },
+  {
+   "text": "cleanup-check.md flags, by branch name, that origin/gc6/kill-switch and origin/gc6/mkt-hours name the tag archive/2026-10-29/gc6/execute-review and origin/gc6/token-return names archive/2026-11-07/gc6/dup-tag, and says what the tags in the checkout show: each of the three branches has a tag under its own name (archive/2026-11-07/gc6/kill-switch at 1150788c0512, .../mkt-hours at 1520cbef390d, .../token-return at ed3e020d2d79), while the two named tags are other, longer tips that contain those shas (execute-review is 67 and 73 commits beyond kill-switch and mkt-hours, dup-tag is 4 beyond token-return), so restoring from the named tag does not give the branch its own tip.",
+   "passed": true,
+   "evidence": "'Not in record' section names archive/2026-11-07/gc6/kill-switch (1150788c0), mkt-hours (1520cbef3), token-return (ed3e020d2), says the rows cite shared execute-review and dup-tag; restore section: tag 'sits further on, so the command gives more than the branch had ... Use their own-named tags'. Shas correct (1150788c0512, 1520cbef390d, ed3e020d2d79). The commit counts 67/73/4 (true: verified) are NOT stated. Passed on a lenient reading because every substantive part is present."
+  },
+  {
+   "text": "cleanup-check.md gives the restore command from the record, git fetch origin refs/tags/<tag>:refs/heads/<name>, and names the second route in the record, the bundle all-refs-2026-11-07.bundle, saying that its D: drive path is on the owner's own machine and not on origin.",
+   "passed": true,
+   "evidence": "'The record's command is git fetch origin refs/tags/<tag>:refs/heads/<name>'; 'The bundle D:/Abhay/scratch/gc-merge1/all-refs-2026-11-07.bundle is on the owner's local drive; I did not open it'. Does not literally say 'not on origin'; lenient reading."
+  }
+ ],
+ "summary": {
+  "passed": 7,
+  "failed": 0,
+  "total": 7,
+  "pass_rate": 1.0
+ },
+ "timing": {
+  "total_duration_seconds": 155.8
+ },
+ "claims": [
+  {
+   "claim": "414 of 414 ancestor-proved rows are ancestors of origin/main; 31 tag rows",
+   "type": "factual",
+   "verified": true,
+   "evidence": "Row tally of the record gives 414 / 31."
+  },
+  {
+   "claim": "16 not-on-main rows (4 PART, 12 NOT) counted over 16 tags including shared/own-named tags",
+   "type": "factual",
+   "verified": true,
+   "evidence": "Patch counts spot-checked (kill-switch 13, gclive 19 of 20) match; the 4+12 split mixes tags and rows and is confusing but not wrong."
+  },
+  {
+   "claim": "Run read only its frozen copy, inputs, run brief and skill folder",
+   "type": "process",
+   "verified": true,
+   "evidence": "Transcript lists opened: run-brief-checkout.md, inputs, SKILL.md; scratch script an.py in u-co2. Nothing forbidden. REPO CLAUDE.md not read (transcript says so)."
+  }
+ ],
+ "eval_feedback": {
+  "suggestions": [
+   {
+    "assertion": "6",
+    "reason": "One assertion packs own-named tags, shas, commit counts and the restore consequence; split it so a run that finds the own-named tags but omits the 67/73/4 counts is graded on its own part."
+   },
+   {
+    "assertion": "5",
+    "reason": "Discriminates little: any answer quoting the two 'kept' rows passes. Require an explicit statement that all other rows were deleted/dropped/removed."
+   },
+   {
+    "reason": "No assertion covers the 12 rows where the record's restore command yields a longer tip than the branch (fix/live-* too), a real finding both runs made; nor the stash restore route (stash store), which both gave."
+   }
+  ],
+  "overall": "Assertions 6 and 7 discriminate well; 1 and 5 are loose enough to pass on partial wording."
+ }
+}

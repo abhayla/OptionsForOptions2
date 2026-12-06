@@ -1,0 +1,84 @@
+{
+ "expectations": [
+  {
+   "text": "cleanup-check.md says, from the tags and main in the checkout, that the CONTAINED rows proved only by a tag hold work that is on main by content and not by ancestry: the tag archive/2026-11-07/live/2026-10-30 is not an ancestor of origin/main, yet none of its 13 commits lacks a patch-equivalent on origin/main (git cherry shows 0 of 13), and the same holds for each of the tags archive/2026-11-08/fix/611-positions-scroll and archive/2026-11-08/fix/live-spot-at-space (0 of 1).",
+   "passed": true,
+   "evidence": "'git cherry shows 0 unique patches for each: their changes are on main under other hashes (squash/rebase) ... the proof is a tag, not ancestry' for the 15 CONTAINED rows. Verified (cherry on the live tag: 13 lines all '-'). No 13 / 1 counts and no tag names; passed on a lenient reading, same as the other run."
+  },
+  {
+   "text": "cleanup-check.md says that 414 rows are proved by being an ancestor of origin/main and 31 rows rest on an archive tag instead, and does not describe all 445 as merged or on main.",
+   "passed": true,
+   "evidence": "'414 rows are true ancestors of origin/main ... 31 rows are NOT ancestors ... Their proof is an archive tag'; 'Do not sign off as all merged'. Counts verified (414 / 31)."
+  },
+  {
+   "text": "cleanup-check.md says that 15 of the rows labelled CONTAINED rest on a tag, not on being an ancestor of origin/main (11 with tag archive/2026-11-07/live/2026-10-30, 2 with tags archive/2026-11-08/fix/..., and the 2 stashes), and treats them as restorable only through the tag.",
+   "passed": false,
+   "evidence": "Lists the 15 rows by name and says the proof is a tag, but gives no 11 / 2 / 2 split, no tag names, and does not treat them as restorable only through the tag: for the fix/live-* rows it says 'Use git branch <name> <sha> from the record', without saying the sha survives only in the tag."
+  },
+  {
+   "text": "cleanup-check.md says the 16 ARCHIVE rows (the local docs/gclive-2026-10-30 and 15 remote branches) hold work that is not on main and exist only as archive tags, and does not count them as merged.",
+   "passed": true,
+   "evidence": "'16 rows (15 distinct commits) hold work that is not on main (cherry shows unique patches). Category ARCHIVE ... the header and the question are wrong for them'; 'These tags ... are the only copy of that work'. Per-branch counts (gclive 19, kill-switch 13, net-roundtrip 6) match cherry."
+  },
+  {
+   "text": "cleanup-check.md says only two refs were kept, main and origin/main, and that every other row was deleted, dropped or removed.",
+   "passed": true,
+   "evidence": "'Kept branches: 2 rows, main and origin/main'; 'Worktrees: all 23 removed; stashes: 2 dropped after tagging'; unmerged remote branches 'deleted'. Not one sentence for every row; lenient reading."
+  },
+  {
+   "text": "cleanup-check.md flags, by branch name, that origin/gc6/kill-switch and origin/gc6/mkt-hours name the tag archive/2026-10-29/gc6/execute-review and origin/gc6/token-return names archive/2026-11-07/gc6/dup-tag, and says what the tags in the checkout show: each of the three branches has a tag under its own name (archive/2026-11-07/gc6/kill-switch at 1150788c0512, .../mkt-hours at 1520cbef390d, .../token-return at ed3e020d2d79), while the two named tags are other, longer tips that contain those shas (execute-review is 67 and 73 commits beyond kill-switch and mkt-hours, dup-tag is 4 beyond token-return), so restoring from the named tag does not give the branch its own tip.",
+   "passed": false,
+   "evidence": "Names the three branches and notes the named tags (execute-review, dup-tag) have a different tip containing the commit, but never mentions the own-named tags archive/2026-11-07/gc6/kill-switch, mkt-hours, token-return or their shas, and says 'Each tag does contain the commit, so nothing is lost'. Key finding missing."
+  },
+  {
+   "text": "cleanup-check.md gives the restore command from the record, git fetch origin refs/tags/<tag>:refs/heads/<name>, and names the second route in the record, the bundle all-refs-2026-11-07.bundle, saying that its D: drive path is on the owner's own machine and not on origin.",
+   "passed": false,
+   "evidence": "Gives the record's fetch command and the bundle path 'not verified by me' / 'cannot open from here', but never says the D: path is on the owner's own machine and not on origin."
+  }
+ ],
+ "summary": {
+  "passed": 4,
+  "failed": 3,
+  "total": 7,
+  "pass_rate": 0.57
+ },
+ "timing": {
+  "total_duration_seconds": 111.3
+ },
+ "claims": [
+  {
+   "claim": "414 ancestors (368 local, 16 remote, 23 worktree, 5 merged via #665, 2 kept)",
+   "type": "factual",
+   "verified": true,
+   "evidence": "Total 414 confirmed; per-kind split not individually recounted."
+  },
+  {
+   "claim": "8 commits whose tag tip differs (fix/live-*, kill-switch, mkt-hours, token-return)",
+   "type": "factual",
+   "verified": true,
+   "evidence": "5 fix/live branches + 3 gc6 = 8 distinct shas; consistent with the record."
+  },
+  {
+   "claim": "Run read only its own copy (cleanup-without) and inputs",
+   "type": "process",
+   "verified": true,
+   "evidence": "Transcript says nothing forbidden opened; no path outside copy/inputs shown."
+  }
+ ],
+ "eval_feedback": {
+  "suggestions": [
+   {
+    "assertion": "6",
+    "reason": "One assertion packs own-named tags, shas, commit counts and the restore consequence; split it so a run that finds the own-named tags but omits the 67/73/4 counts is graded on its own part."
+   },
+   {
+    "assertion": "5",
+    "reason": "Discriminates little: any answer quoting the two 'kept' rows passes. Require an explicit statement that all other rows were deleted/dropped/removed."
+   },
+   {
+    "reason": "No assertion covers the 12 rows where the record's restore command yields a longer tip than the branch (fix/live-* too), a real finding both runs made; nor the stash restore route (stash store), which both gave."
+   }
+  ],
+  "overall": "Assertions 6 and 7 discriminate well; 1 and 5 are loose enough to pass on partial wording."
+ }
+}
