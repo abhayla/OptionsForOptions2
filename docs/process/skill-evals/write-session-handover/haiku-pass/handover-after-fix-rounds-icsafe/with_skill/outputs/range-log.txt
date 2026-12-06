@@ -1,0 +1,71 @@
+64c26ec9 23:06 GC-ICSAFE c50: merge limit check judges the position before the request's orders; guard test sees settings and rates (5a4dfa2c, #682)
+5a4dfa2c 23:06 GC-ICSAFE c50: the adjustment limit judges the position before the batch; guard test uses the real settings and rates reads and the scenario paper order (#682)
+c875ff70 22:53 GC-ICSAFE c50: merge records carry their adjustment count; lapse survives a worker restart (311d449b, #685 item 3)
+311d449b 22:51 GC-ICSAFE c50: a record stores the adjustment count it opened at; the rebuild lapses records of an earlier count (#685 item 3, restart-safe)
+27f56a3e 22:45 GC-ICSAFE c51: merge warnings rework (alert per change of state, retry, delivered-alert cap, no redirects, not-sent log) (88737a6f)
+88737a6f 22:44 GC-ICSAFE c51: the daily cap counts delivered worker alerts, not attempts; a failed capped notice is retried
+ee7f8af3 22:42 GC-ICSAFE c50: merge worker keeps running without broker settings; dropped-login test (1ac2ea24, #627)
+1ac2ea24 22:41 GC-ICSAFE c50: missing broker settings = T-16 not checked, worker keeps running; test old login is dropped on a failed read
+2ab56687 22:41 GC-ICSAFE c51: one alert per change of worker state, retry until sent, not-sent log, no redirects, secret key, future heartbeat unreadable
+e6f7d47a 22:39 GC-ICSAFE c51: single-point flag, roll-off boundary test, calendar banner re-read, toast dedupe and cap, wider dialog scan
+9ff26153 22:39 GC-ICSAFE c51: failing replay tests first (per-change alerts, retry, not-sent log, no redirects, secret key, guard mismatch)
+c8fd98de 22:38 GC-ICSAFE c51: ADR-286 alert rule is one alert per change of state with a daily cap and retry (Tier A review finding)
+5a633832 21:55 GC-ICSAFE c45: two reply-field comments cite ADR-285 instead of run row numbers
+3e7bcc26 21:54 GC-ICSAFE c38: merge one connection per request for Execute and the Compare route readers (db1f18b9, #682)
+44eb0e80 21:50 GC-ICSAFE: stage row for deferred issue #692 (leftovers of rows c14, c16, c27)
+18adcc04 21:49 GC-ICSAFE c19: toast comments say 'Issue 689' (the token check read '#689' as a hex colour and failed common-components.test.js)
+717bd619 21:49 GC-ICSAFE c16: keep the new lines inside the E501 ratchet
+db1f18b9 21:47 GC-ICSAFE c38: Execute reads the freeze-stale setting on the request's own session
+2ddd31b2 21:47 GC-ICSAFE c38: roll inputs and guards read on the request's own session in adjustment-approaches
+ee05152c 21:46 GC-ICSAFE c16: Max profit that is the payoff at index 0 says so (engine flag, reply field, label) (#685 item 5c)
+3e4ef1ca 21:42 GC-ICSAFE c29: calendar banner on every screen, closed-market banner hidden when the calendar has no dates for the year (ADR-285)
+3d985731 21:39 GC-ICSAFE c15 c16: merge limit in force on the record, Rs format, four trigger labels with migration 0051 (2ecf0d4d, #685 items 4, 5)
+2ecf0d4d 21:16 GC-ICSAFE c16: trigger labels T-09/T-11c/T-14t/T-19 reach an existing database (migration 0051)
+25392527 21:34 GC-ICSAFE c38: guard test also calls adjustment-approaches and Execute at a pool of one (RED)
+4e3f2c04 21:31 GC-ICSAFE c25-c28: merge Notifier client, watcher heartbeat and alerts, calendar alert (999244e2)
+3519bc99 21:31 GC-ICSAFE c13 c14: merge records lapse when the position changes (34013f11, #685 item 3)
+89a4d524 21:31 GC-ICSAFE c42: owner note N2 (PR 688 reviewed twice, real-server proof, merges on green)
+999244e2 21:30 GC-ICSAFE c27: lint fixes (ruff ratchet back to baseline)
+34013f11 21:30 GC-ICSAFE c14: restore the Lister line, index the old monitors by id once
+66dfc617 21:27 GC-ICSAFE c27: the API watches the worker heartbeat once a minute; c28: one calendar-end alert a day
+db8145e4 21:26 GC-ICSAFE c26: the background worker writes a heartbeat each cycle; a pure judge reads its age
+0d41401b 21:25 GC-ICSAFE c14: lapse a strategy's open records when its position changes (position_changed), reusing playbook_store.lapse_all
+24172473 21:23 GC-ICSAFE c36 c37: merge one database connection per request for the two named routes (dba8b07b, #682)
+dba8b07b 21:23 GC-ICSAFE c37: test warms up before timing and asserts no pool timeout is logged
+856c1f8d 21:21 GC-ICSAFE c25: the egress gate also allows the one configured https Notifier address
+e4eba032 21:21 GC-ICSAFE c13: failing tests, records of a position the user has since changed stay open (#685 item 3)
+8a4c3784 21:20 GC-ICSAFE c25: the Notifier client (one POST, named result states, never raises)
+dff3dc25 21:16 GC-ICSAFE c26: ADR-286 (Notifier endpoint in the egress gate; watcher heartbeat in the bus store, 2 minutes per REQ-115 AC-6)
+bd78b819 21:15 GC-ICSAFE c28 c29: merge calendar end warning and no-calendar state, backend (26db4385, #686)
+86e2b670 21:14 GC-ICSAFE c23 c24: merge the worker stored-login fix (1603f29d, #627)
+3912b5eb 21:14 GC-ICSAFE c44: owner question Q3 (old work folder with unsaved notes already saved elsewhere)
+26db4385 21:14 GC-ICSAFE c29: wrap a long template line
+1603f29d 21:10 GC-ICSAFE c24: login-state, answer-state and token-hygiene tests for the worker's margin read; lint clean (#627)
+67cef5c8 21:10 GC-ICSAFE c15: a record prints the limit in force (the check screen's); the gate rung stays its memory
+53f7c524 21:06 GC-ICSAFE c23: the background worker reads T-16's margin with the stored broker login, re-read each margin read (#627)
+89883692 21:05 GC-ICSAFE c37: the tracked-book reader runs on the request's own session
+58f25a6c 21:04 GC-ICSAFE c29: regenerate reply inventory and openapi for the two new indices fields
+83001ed6 21:03 GC-ICSAFE c43: old-branch table, stage row for deferred issue #691, run log and deviations so far
+0f4f9fed 21:02 GC-ICSAFE c29: the withheld reason names the missing market calendar
+bb5569e7 21:01 GC-ICSAFE c25: owner question Q2 (register this app with the shared Notifier; health door answers from this PC)
+db4ea718 20:59 GC-ICSAFE c29: the indices reply names the missing calendar year and the calendar end date
+0320d8c3 20:58 GC-ICSAFE c28: calendar end date and 30-day warning (pure functions)
+859e29a9 20:57 GC-ICSAFE c33: merge the contract-list guard fix (3d12c1cd, #680)
+c1632e93 20:57 GC-ICSAFE c30 c31: ADR-284 (contract-list guard judges by stored expiries still carried), ADR-285 (calendar end warning, no-calendar state), REQ-053 note, owner note N1
+f1661b1a 20:57 GC-ICSAFE c28: failing tests for the calendar end and its 30-day warning
+3d12c1cd 20:56 GC-ICSAFE c33: daily-list guard accepts a strike-grid change, still refuses a cut-off file (#680)
+188ba8fa 20:56 GC-ICSAFE c36: one failing test, both routes at a pool of one connection
+bb20919d 20:54 GC-ICSAFE c32: failing tests on the real 9 Nov list (grid change accepted, cut-off refused)
+702a4e34 20:47 GC-ICSAFE c06 c12: run log, reuse map (three corrections to the contract's map), core proof result
+42bf4981 20:45 GC-ICSAFE c20 c21: demo-ready checklist draft (F-31 ten asks, ADR-060 journey rows) and the owner approval question
+2f4c112d 20:42 GC-ICSAFE c05: loose main-checkout edits (stage row for #689, status page pointer note)
+0fac11d3 20:42 GC-ICSAFE c04: merge 10 Nov notes, handover and PATH-63 January chain (724fbe7e)
+28c9e386 20:42 GC-ICSAFE c04: merge #689 toast fix (853dffe2)
+60d60c39 20:41 Merge remote-tracking branch 'origin/main' into build/gc-icsafe
+fec23bbe 20:41 Merge pull request #690 from abhayla/docs/standing-direction
+d9735310 20:41 GC-ICSAFE c02: goal contract (owner-approved 2026-11-10)
+6d17bab3 13:17 Standing direction (owner-approved 2026-11-10): order of work + CLAUDE.md pointer
+724fbe7e 10:27 GC-ICGUIDE 10 Nov: handover (live day moved to 11 Nov, NSE holiday) and owner-questions notes
+e9137b26 09:54 #689: toasts in the page (Open / Dismiss), never a native confirm that freezes the tab; source check for alert/confirm/prompt calls
+853dffe2 09:54 #689: toasts in the page (Open / Dismiss), never a native confirm that freezes the tab; source check for alert/confirm/prompt calls
+58b49b57 08:54 GC-ICGUIDE task 29 remainder: PATH-63 carries the 25 Jan 2027 chain so A-04 roll Compare can be shown on screen (#685 item 8)

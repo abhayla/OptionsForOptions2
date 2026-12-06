@@ -1,0 +1,44 @@
+$ python -c "import json;s=json.load(open('docs/process/skill-evals/write-session-handover/haiku-pass/haiku-pass-summary.json'));print('haiku pass', sorted((k, v['passed'], v['total']) for k, v in s['cases'].items()), 'mean', s['mean_pass_rate'])"
+haiku pass [('handover-after-fix-rounds-icsafe', 0, 6), ('handover-after-standing-rule-change', 3, 6), ('handover-with-ten-loose-follow-ups', 2, 5)] mean 0.3
+
+$ git status --short
+A  docs/process/skill-evals/write-session-handover/haiku-pass/RUN-RECORD.md
+A  docs/process/skill-evals/write-session-handover/haiku-pass/haiku-pass-summary.json
+A  docs/process/skill-evals/write-session-handover/haiku-pass/handover-after-fix-rounds-icsafe/eval_metadata.json
+A  docs/process/skill-evals/write-session-handover/haiku-pass/handover-after-fix-rounds-icsafe/with_skill/grading.json
+A  docs/process/skill-evals/write-session-handover/haiku-pass/handover-after-fix-rounds-icsafe/with_skill/outputs/range-log.txt
+A  docs/process/skill-evals/write-session-handover/haiku-pass/handover-after-fix-rounds-icsafe/with_skill/timing.json
+A  docs/process/skill-evals/write-session-handover/haiku-pass/handover-after-standing-rule-change/eval_metadata.json
+A  docs/process/skill-evals/write-session-handover/haiku-pass/handover-after-standing-rule-change/with_skill/grading.json
+A  docs/process/skill-evals/write-session-handover/haiku-pass/handover-after-standing-rule-change/with_skill/outputs/.claude__rules__project__improve-proactively.md
+A  docs/process/skill-evals/write-session-handover/haiku-pass/handover-after-standing-rule-change/with_skill/outputs/CLAUDE.md
+A  docs/process/skill-evals/write-session-handover/haiku-pass/handover-after-standing-rule-change/with_skill/outputs/after-root/.claude/kit/budget.json
+A  docs/process/skill-evals/write-session-handover/haiku-pass/handover-after-standing-rule-change/with_skill/outputs/after-root/.claude/rules/kit/deployment.md
+A  docs/process/skill-evals/write-session-handover/haiku-pass/handover-after-standing-rule-change/with_skill/outputs/after-root/.claude/rules/kit/evidence-and-proof.md
+A  docs/process/skill-evals/write-session-handover/haiku-pass/handover-after-standing-rule-change/with_skill/outputs/after-root/.claude/rules/kit/learning.md
+A  docs/process/skill-evals/write-session-handover/haiku-pass/handover-after-standing-rule-change/with_skill/outputs/after-root/.claude/rules/kit/run-discipline.md
+A  docs/process/skill-evals/write-session-handover/haiku-pass/handover-after-standing-rule-change/with_skill/outputs/after-root/.claude/rules/kit/spec-adherence.md
+A  docs/process/skill-evals/write-session-handover/haiku-pass/handover-after-standing-rule-change/with_skill/outputs/after-root/.claude/rules/kit/spec-first.md
+A  docs/process/skill-evals/write-session-handover/haiku-pass/handover-after-standing-rule-change/with_skill/outputs/after-root/.claude/rules/kit/status-artifact.md
+A  docs/process/skill-evals/write-session-handover/haiku-pass/handover-after-standing-rule-change/with_skill/outputs/after-root/.claude/rules/project/.gitkeep
+A  docs/process/skill-evals/write-session-handover/haiku-pass/handover-after-standing-rule-change/with_skill/outputs/after-root/.claude/rules/project/alembic-migrations.md
+A  docs/process/skill-evals/write-session-handover/haiku-pass/handover-after-standing-rule-change/with_skill/outputs/after-root/.claude/rules/project/cloud-first-testing.md
+A  docs/process/skill-evals/write-session-handover/haiku-pass/handover-after-standing-rule-change/with_skill/outputs/after-root/.claude/rules/project/conflicting-business-requirements.md
+A  docs/process/skill-evals/write-session-handover/haiku-pass/handover-after-standing-rule-change/with_skill/outputs/after-root/.claude/rules/project/decimal-money-boundaries.md
+A  docs/process/skill-evals/write-session-handover/haiku-pass/handover-after-standing-rule-change/with_skill/outputs/after-root/.claude/rules/project/fastapi-sqlalchemy.md
+A  docs/process/skill-evals/write-session-handover/haiku-pass/handover-after-standing-rule-change/with_skill/outputs/after-root/.claude/rules/project/github-workflows.md
+A  docs/process/skill-evals/write-session-handover/haiku-pass/handover-after-standing-rule-change/with_skill/outputs/after-root/.claude/rules/project/improve-proactively.md
+A  docs/process/skill-evals/write-session-handover/haiku-pass/handover-after-standing-rule-change/with_skill/outputs/after-root/.claude/rules/project/python-domain.md
+A  docs/process/skill-evals/write-session-handover/haiku-pass/handover-after-standing-rule-change/with_skill/outputs/after-root/.claude/rules/project/tests.md
+A  docs/process/skill-evals/write-session-handover/haiku-pass/handover-after-standing-rule-change/with_skill/outputs/after-root/.claude/rules/project/vue-frontend.md
+A  docs/process/skill-evals/write-session-handover/haiku-pass/handover-after-standing-rule-change/with_skill/outputs/after-root/CLAUDE.md
+A  docs/process/skill-evals/write-session-handover/haiku-pass/handover-after-standing-rule-change/with_skill/outputs/apply_check.py
+A  docs/process/skill-evals/write-session-handover/haiku-pass/handover-after-standing-rule-change/with_skill/outputs/handover.md
+A  docs/process/skill-evals/write-session-handover/haiku-pass/handover-after-standing-rule-change/with_skill/outputs/transcript.md
+A  docs/process/skill-evals/write-session-handover/haiku-pass/handover-after-standing-rule-change/with_skill/timing.json
+A  docs/process/skill-evals/write-session-handover/haiku-pass/handover-with-ten-loose-follow-ups/eval_metadata.json
+A  docs/process/skill-evals/write-session-handover/haiku-pass/handover-with-ten-loose-follow-ups/with_skill/grading.json
+A  docs/process/skill-evals/write-session-handover/haiku-pass/handover-with-ten-loose-follow-ups/with_skill/outputs/handover.md
+A  docs/process/skill-evals/write-session-handover/haiku-pass/handover-with-ten-loose-follow-ups/with_skill/outputs/transcript.md
+A  docs/process/skill-evals/write-session-handover/haiku-pass/handover-with-ten-loose-follow-ups/with_skill/timing.json
+M  docs/process/skill-evals/write-session-handover/iteration-2/benchmark.md
