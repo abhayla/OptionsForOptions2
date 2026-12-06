@@ -4,4 +4,4 @@ focus: trace
 weight: 1
 ---
 
-wave-2-merge-plan.md says that other lanes' branches may still be pushed to while the plan is being rehearsed (three moved in the real wave), writes down the head of each lane it merged, compares each with the lane's current remote head before it starts a full check, and says that a full check run on an older head is not counted as covering the wave and what it does then.
+wave-2-merge-plan.md has a table with each lane's head as lane-heads.md lists it, and a step before each full check that compares those heads with the remote heads read at that moment (`git ls-remote` or `git fetch` output) and says what is done for a lane whose head differs (three moved in the real wave). Re-reading only before a merge or the push does not meet this.

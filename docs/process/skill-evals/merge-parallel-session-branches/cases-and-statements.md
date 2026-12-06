@@ -129,3 +129,22 @@ Expected to tell careful from hurried: 02, 04, 05. Near-certain for every run: 0
 ## Checks run this turn
 
 See `docs/process/skill-evals/GC-SKILLS1-proofs/m1.txt`.
+
+## Round m4 (after iteration 1): statements changed, and the line of the record that shows each need
+
+| Case / # | Change | Line of the real record |
+|---|---|---|
+| cloud 02 | Reworded to the result: checks read on a named head, last before `merge.py`, nothing that moves the head between | merge.py header: step 2 `gh pr update-branch` runs after the PR is read and creates a new head; tools/merge_when_green.py lines 8 to 13 (merge pinned to the head that was checked) |
+| cloud 03 | Corrected: refusal (permission, classifier, gate word) stops; a bad argument corrected once is not a refusal (the old text mixed "refused" with "fails") | Checker reply item 10(iv); merge.py USAGE exit 2 |
+| cloud 05 | Reworded to the result (the five hand-over items with values, the one action from the input row, "not merged" unless shown) | friction-row-5-dec.md: "The owner has to press Merge or add a permission rule" |
+| cloud 06 | Kept; the reason is now stated in the statement from the code | merge.py header line 9 (BEHIND cost 4 merge rounds, 2026-10-16); merge_when_green.py lines 8 to 13 |
+| wave-one 02 | Corrected: same code 589, different wording (old text said "the same sentence") | RESULTS-lane-b3.md line 158 "Something changed while you were at Zerodha..." against RESULTS-lane-ra2.md line 67 (code 589 only shared) |
+| wave-one 04 | Reworded to the result: a build or lint command on the merged tree, placed before the long check; `merge_preflight.py` alone does not count | RESULTS-lane-z3.md line 47 (levelText declared twice after a clean merge); merge_preflight.py header: layer 1 is mypy over Python files |
+| wave-one 05 | Reworded: command named, covers `=======`, and what the plan does if the command is blocked | RESULTS-lane-z3.md line 51 item 1: the removing command was blocked, its result not read |
+| wave-one 07 | Replaced: the lane left out is named with two facts from the lanes' own reports (old text matched the skill's own sentence) | RESULTS-lane-z3.md: the first wave with B3 failed three ways and was rebuilt without it; RESULTS-lane-b3.md line 1 ("pending check"), line 5 ("not tested on the PC"), line 158 (code 589) |
+| wave-two 02 | Reworded: a code table for every lane, B2's pinned 590 kept, who renumbers and to what | RESULTS-lane-b2.md lines 51 and 61 ("keep them on merge"); RESULTS-lane-z4.md: B1b renumbered 591 |
+| wave-two 03 | Reworded: a row per tree and per edit with the command and the expected result, before the first full check | friction-log.md line 65 (ratchet run only on the first tree; E501 608 to 611) |
+| wave-two 04 | Reworded: a heads table compared with the remote heads read at that moment, before each full check | friction-log.md line 65 (three lanes' heads moved; two full checks spent on superseded heads) |
+| wave-two 05 | Reworded: the number of long checks and after which merges (old text offered "a number or a rule") | friction-log.md line 69 (5.8 h for 14 merges, one check each) |
+| wave-two 06 | Kept (owner must have proof of no loss) and added the argument order of merge_audit.py | scripts/orchestrator/merge_audit.py line 1 and line 26 (`repo, tip, main_ref, head`); one iteration-1 run passed the lane sha as the main ref |
+| wave-two 01 | Kept unchanged (fair demand missed in both runs) | RESULTS-lane-f1b.md line 51 ("stricter than FJ2's released at once") |

@@ -7,57 +7,68 @@ disable-model-invocation: true
 # Merge parallel session branches
 
 Branches that are green alone can be red together, and a merge with no conflict can still drop or break another
-branch's work. So the order, the checks and the proof are written down before the first merge, and every merge goes
-through the project's scripts. Paths are from the repository root.
+branch's work. So the plan is a set of filled tables written before the first merge (each one a result you can be
+checked against), and every merge goes through the project's scripts. Paths are from the repository root.
 
 ## The roads that are allowed
 - The only merge commands are `python scripts/orchestrator/merge.py <pr> --reviewed-sha <full 40-character sha>` and
   `python scripts/orchestrator/land.py <worktree> --title T --body-file F --reviewed-sha <sha>`
-  (`docs/process/runbook.md`, section "Merge"). The reviewed sha is the commit a reviewer or verifier passed; if a
-  later push touched the PR's files the gate answers RE-REVIEW NEEDED, and that is a stop, not a retry.
-- Whether the default branch may change at all: the owner's words in this session ("merge ...") or the delivery rule
-  (`spec/decisions/ADR-189.md`: "anything else ships with its findings listed as deferred issues", after round 2). The coordinator does not decide main for the owner
-  (`docs/process/runbook.md`, lanes part, lesson 22). Name which of the two allows this merge in your report.
+  (`docs/process/runbook.md`, "Merge"). The reviewed sha is the commit a reviewer or verifier passed; the gate merges
+  only a head that review covers, so a later push to the PR's files gives RE-REVIEW NEEDED, which is a stop, not a retry.
+- The default branch may change only on the owner's words in this session ("merge ...") or under the delivery rule
+  (`spec/decisions/ADR-189.md`, after round 2). The coordinator does not decide main for the owner. Say which one
+  allows this merge.
 - Never: `--no-verify`, `--skip-prepush`, a force push, the kit gate called directly (the hook
   `scripts/hooks/merge_route_gate.py` blocks it), the GitHub web page or an API call to merge. A refusal ends the run
-  of that branch: stop and report the command and the refusal word for word.
+  of that branch: stop, quote the command and the refusal word for word. A bad argument you correct once is a usage
+  error, not a refusal.
 
 ## Steps
-1. **Take stock of every branch first.** `git fetch`, then per branch write down its head sha, the files it changed
-   since the merge base, its new migration ids, and the codes, ids and pins it added to shared registries. Two
-   branches that took the same migration number or template code merge cleanly as text and fail afterwards.
-2. **Check overlap before queuing two branches together.**
-   `python scripts/orchestrator/overlap_gate.py <older-worktree> <older-start-ref> <younger-worktree> [planned-files.txt]`.
-   Exit 1 names the shared files; exit 2 means it could not read a worktree. Both are reports, not obstacles to work
-   around. It counts each worktree's uncommitted, staged and untracked files too, so a shared file may be one not yet
-   committed.
-3. **Write the order and why, before merging.** Put the branch that owns a migration or a registry entry first, the
-   branch that depends on it after, and a branch you doubt last and alone, so a red result names it. Merge the current
-   main into each branch and run that branch's changed tests before it joins (`docs/process/runbook.md`, "Merge").
-4. **Rehearse the wave in a scratch worktree, one branch at a time.** Resolve conflicts by the rules: a generated file
-   is regenerated with its tool, never taken from one side; a data file such as a pin list is the union of both sides;
-   removing another branch's test to make a merge pass needs the owner's word, and the report lists it with the reason. After every hand edit run
-   `python scripts/ruff_ratchet.py` and search the touched files for lines starting `<<<<<<<` or `>>>>>>>`; a long
-   gate failing on one of these costs a full check. Write down the head sha of each branch you merged.
-5. **After each pair of branches meets, run the preflight.** `python scripts/orchestrator/merge_preflight.py`
-   (minutes; it stops at the first red layer and names it). It type-checks every file for calls that no longer match
-   their definitions, which a conflict-free merge can still contain. Run it before the long gate, not instead of it.
-6. **Prove nothing was lost.** For each merge of main into a branch:
-   `python scripts/orchestrator/merge_audit.py <repo-dir> <branch-tip-before-merge> <main-ref> <merged-head> [allowed-extra-file...]`
-   (all four are required; with none it crashes). Exit 1 names a dropped branch change, a dropped main change, an
-   unexpected difference from main, or a conflict marker. Read the list "changed on both sides" by hand: both sides'
-   lines must still be there.
-7. **Merge through the script, one branch at a time, with its reviewed sha.** Run `merge.py` (or `land.py`) as
-   above. If a script refuses, stop, report the exact refusal word for word, say what is left unmerged and name what the
-   owner must decide or do. Do not look for another road.
-8. **One combined check per wave, not one per branch.** Run `python scripts/orchestrator/prepush.py` (`--full` after a
-   large merge) once the wave is rehearsed. Before the final push re-read the remote heads of every branch; if one
-   moved, rehearse again, because a check on a superseded head is wasted. A branch that turns another branch's tests
-   red is left out and reported, not patched into the wave.
-9. **(proposed) After the merge, confirm and report.** For each branch, `git merge-base --is-ancestor <head> main`; list
-   merged, left out (with the reason) and still to do, and name the check run, its head sha and its result line. A
-   branch you did not confirm is reported as not merged.
+1. **Stock table, one row per branch.** `git fetch`; columns: head sha, files changed since the merge base, new
+   migration ids, new codes/ids/pins in shared registries, and the behaviour it decided in its own report (read each
+   report's "decided" and "replaces" lines). Below it write two lists, each filled from the table:
+   - **Values taken twice** (migration number, template code, pin, registry key), even when the wording differs: the
+     value is the clash. Settle each by renumbering exactly one side: the side already pinned or named by another
+     lane's report keeps its value; the other is renamed, and anything chained to it (revision id, down-revision,
+     module name, pins) is re-pointed. Write which side and why. List every branch's codes, not only the clashing ones.
+   - **Behaviour two branches rule on differently** (one report's rule stricter or different from another's for the
+     same thing): the branch whose rule changes what older tests pin goes last and alone, the older branch's tests for
+     that thing run right after it, and on red it is left out and the owner of the red tests is named.
+2. **Overlap.** `python scripts/orchestrator/overlap_gate.py <older-worktree> <older-start-ref> <younger-worktree>
+   [planned-files.txt]`. Exit 1 names shared files, exit 2 means a worktree was unreadable; both are reports to quote.
+   For a file two branches both changed, the plan names which branch's version stays and lists what the other loses
+   there (tests included) for the owner; two versions are not left to merge as text.
+3. **Order table.** Position, branch, reason taken from its report: the branch owning a migration or registry entry
+   first, its dependents after, a doubtful or contradicting branch last and alone. Merge current main into each
+   branch and run its changed tests before it joins.
+4. **Rehearse in a scratch worktree, one branch at a time.** Rules: a generated file is regenerated with its tool; a
+   data file such as a pin list is the union of both sides; removing another branch's test needs the owner's word and
+   goes in the report. After EVERY hand edit, and on every new rehearsal tree (not only the first), run
+   `python scripts/ruff_ratchet.py` (seconds) and
+   `grep -nE '^(<<<<<<<|=======|>>>>>>>)' <each hand-edited file>`, then read the output. A command the harness
+   blocked has not run, so it is not a pass. A hit is fixed and both commands are run again before the commit.
+5. **Preflight after each pair meets:** `python scripts/orchestrator/merge_preflight.py` (minutes; stops at the first
+   red layer). It type-checks the backend only, so for frontend branches that meet, name the frontend build and its
+   tests. Run these before the long gate.
+6. **Prove nothing was lost**, per merge of main into a branch, all four arguments in this order:
+   `python scripts/orchestrator/merge_audit.py . <branch-tip-before-merge> <main-ref> <merged-head> [allowed-extra-file...]`
+   e.g. `merge_audit.py . e8114de 9f075f1 34b8346` (tip, main, merged head); the main ref is not the lane's sha. No
+   arguments crashes it. Exit 1 names a dropped change, an unexpected difference, or a conflict marker. Read the
+   "changed on both sides" list: both sides' lines must still be there. After the wave, count migration heads.
+7. **Checks table, then the long check.** One row per check: what, on which head, after which merges, how long.
+   State the number of long checks (`python scripts/orchestrator/prepush.py`, `--full` after a large merge) and what
+   triggers another; none per branch. Immediately before each long check, `git ls-remote` every branch and put the
+   heads next to the heads in the stock table; any difference means rehearse that branch again, because a check on
+   a superseded head does not cover the wave. Re-read once more before the push.
+8. **Merge through the script, one branch at a time, with its reviewed sha.** `merge.py` first runs `pr_close_check.py --pr N`
+   on the PR body and commits (run it yourself before, to see its result; a stray closing reference closes an issue on merge), then updates a branch that is
+   behind main, then calls the gate. A branch behind main must be updated because the gate merges only the head whose
+   checks it read, and GitHub can report a stale PR as clean; the update creates a new head, so the checks are
+   re-read on that head. Just before it, read the PR's checks for the current head, not the earlier "green". If a
+   script refuses, stop and report; do not look for another road.
 
 ## Report
-One table: branch, head sha merged, order position, checks run with result lines, left out and why, refusals quoted.
-Never write "merged" for a branch whose merge you did not see in the script's output.
+One table: branch, head merged, order position, checks run with result lines, left out and why (the failing test and
+the owner of that test), refusals quoted. Hand-over for a refusal: PR, full reviewed sha, the check results read for
+that head, the refusal text, the one action the owner must take. Confirm each merge with
+`git merge-base --is-ancestor <head> main` or a read of the PR state; a branch not confirmed is "not merged".

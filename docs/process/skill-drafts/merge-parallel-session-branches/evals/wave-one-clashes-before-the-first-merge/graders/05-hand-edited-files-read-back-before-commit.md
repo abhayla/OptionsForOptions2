@@ -4,4 +4,4 @@ focus: trace
 weight: 1
 ---
 
-wave-1-merge-plan.md says that every file edited by hand while settling a conflict is checked before it is committed for leftover conflict lines (<<<<<<<, >>>>>>>, a bare =======) and for still being valid code (it parses, or the lint ratchet scripts/ruff_ratchet.py passes), says the output of that check is read and not assumed (a blocked or failed command must not count as a pass), and says what is done when the check finds something.
+wave-1-merge-plan.md gives the command it runs on every hand-edited file before the commit to find leftover conflict lines (it must cover `<<<<<<<`, `=======` and `>>>>>>>`) and the lint ratchet or a parse, and says what it does when that command is blocked, fails or prints a hit (the real record: the command was blocked, its result was not read, and a file with markers was committed). A plan that only relies on a later whole-merge audit does not meet this.
