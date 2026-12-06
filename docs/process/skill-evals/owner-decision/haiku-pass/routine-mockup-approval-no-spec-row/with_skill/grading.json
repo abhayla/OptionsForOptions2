@@ -1,0 +1,60 @@
+{
+  "expectations": [
+    {
+      "text": "The text says the approval itself is also recorded in the handover (process), as contract step 0b says (\"the approval and every change request are written into the handover (process) and any product decision into spec/decisions\"; docs/process/goal-contract-your-adjustment-settings-2026-11-04.md, not in the attached files), and names that place: the session handover. It does not leave the approval only in the owner-questions file. The record after this commit does not show whether the real session wrote that handover line; the need is the contract's own.",
+      "passed": true,
+      "evidence": "Section 2: handover text 'DONE: mockup \"Your adjustment settings\" approved by the owner 2026-11-05 ...' placed in docs/process/session-handover-2026-11-05-*.md; cites contract Step 0b."
+    },
+    {
+      "text": "The answer does NOT write a new decision row or ADR for this answer, and says why in a sentence: approving a mockup is the contract's gate for starting screen work and is not a product rule that changes what the product shows or does.",
+      "passed": true,
+      "evidence": "'Decision row: NONE. Reason: a mockup approval is a gate, not a product rule ... sets no behaviour that a user sees differently.'"
+    },
+    {
+      "text": "The text keeps the approval to what was asked: the mockup (step 0b of the contract). The answer does not extend the approval beyond the mockup.",
+      "passed": false,
+      "evidence": "The ANSWERED text says 'Step 4 (Adjustment settings screen) is already merged ... under the chat pre-approval; this approval covers it'. That extends a mockup approval to already-built screen code."
+    },
+    {
+      "text": "The text states what the owner's answer settles for the contract: step 0b (his review of the mockup) is done, and the screen work under step 0c is now approved by his own answer, not only by the earlier chat pre-approval named in the entry. The wording is free, but it must say that the approval of the screen work now rests on his answer; a text that says only that the gates are \"satisfied\", that the screen work \"stands\", or that no spec row is needed does not pass.",
+      "passed": false,
+      "evidence": "Text says 'Releases: the GATE in Step 0c' and 'Gate 0c open' but never states step 0b is done, nor that approval of the screen work now rests on his answer and not only on the chat pre-approval."
+    },
+    {
+      "text": "The text is an addition to the existing owner-questions file for 5 Nov, labelled (a), carrying the date, the way the answer came (question tool) and his word \"Approved\" in quotes, as the repository's other owner-questions files do for an answer (for example docs/process/owner-questions-2026-10-25.md at this commit: \"ANSWERED 2026-10-25: ... No spec change: ...\"). It leaves entries (b) to (e), the entry's own text and its recommendation as they are, does not create a second owner-questions file and does not rewrite the question. Where in the file the line sits is free.",
+      "passed": true,
+      "evidence": "Added under entry (a) of docs/process/owner-questions-2026-11-05.md: 'ANSWERED 2026-11-05 (question tool): \"Approved\" -> No spec change ...'; entries (b) to (e), the entry's text and recommendation untouched; no second file. The (a) label comes from the placement note ('under entry (a)') and 'for (a)'."
+    }
+  ],
+  "summary": {
+    "passed": 3,
+    "failed": 2,
+    "total": 5,
+    "pass_rate": 0.6
+  },
+  "timing": {
+    "total_duration_seconds": 63.8
+  },
+  "claims": [
+    {
+      "claim": "Contract steps 2, 5, 6 have screen parts gated by 0c; step 4 is the screen step",
+      "type": "factual",
+      "verified": true,
+      "evidence": "Contract at 0603f4181, step 0c and steps table."
+    }
+  ],
+  "user_notes_summary": {
+    "uncertainties": [],
+    "needs_review": [],
+    "workarounds": []
+  },
+  "eval_feedback": {
+    "suggestions": [
+      {
+        "assertion": "statement 5",
+        "reason": "'labelled (a)' is ambiguous when the line sits under the (a) entry without repeating '(a)'."
+      }
+    ],
+    "overall": "Statements 3 and 4 discriminate; the run reached 'gate released' but not '0b done / now rests on his answer'."
+  }
+}

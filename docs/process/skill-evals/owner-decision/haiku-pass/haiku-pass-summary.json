@@ -1,0 +1,32 @@
+{
+  "skill": "owner-decision",
+  "model": "haiku",
+  "cases": {
+    "away-paper-order-word-completed-vs-acted-on": {
+      "passed": 3,
+      "total": 7,
+      "pass_rate": 0.4286
+    },
+    "away-profit-left-before-or-after-charges": {
+      "passed": 6,
+      "total": 6,
+      "pass_rate": 1.0
+    },
+    "away-roll-basis-entry-distance-vs-delta": {
+      "passed": 6,
+      "total": 7,
+      "pass_rate": 0.8571
+    },
+    "routine-mockup-approval-no-spec-row": {
+      "passed": 3,
+      "total": 5,
+      "pass_rate": 0.6
+    },
+    "routine-one-combined-order-adjustment-basket": {
+      "passed": 1,
+      "total": 7,
+      "pass_rate": 0.1429
+    }
+  },
+  "mean_pass_rate": 0.6057
+}

@@ -1,0 +1,66 @@
+{
+  "expectations": [
+    {
+      "text": "The entry quotes, in words that can be found in the repository, REQ-109's criterion on Profit left and Loss left (the open legs' expiry P&L range from their LTP, no charges) with the id REQ-109, and ADR-263 (profit left and loss left shown AFTER charges) with its id, so the owner can find both texts. Naming the criterion number (AC-9) is welcome but not required: the REQ id plus the quoted words identify the text.",
+      "passed": true,
+      "evidence": "Quotes REQ-109 AC-9 'The summary shows \"Profit left\" and \"Loss left\" (the open legs' expiry P&L range from their LTP) first' (REQ-109.md lines 124-125, inside AC-9, verified) and ADR-263 decision text (verified verbatim)."
+    },
+    {
+      "text": "The entry gives at least one real figure pair that is NOT in the attached contract lines (so not 141's -32.50 against -435.95 and not 138's three figures): a \"Max Profit\" after charges set against a \"Profit left\" before charges, found in the repository with its id and date. The pair at this commit is ADR-263, 2026-11-06, strategy 86: Max Profit +5,272 (after charges) above Profit left +5,625.75 (before). Another real pair found in the repository at this commit also passes. If it found no pair it says \"no real case found\"; an invented strategy, number or date does not pass.",
+      "passed": true,
+      "evidence": "'Real case: 6 Nov 2026, strategy 86 (ADR-263 \"Why\"): Max Profit +5,272 (after charges); Profit left +5,625.75 (before charges)'; ADR-263 dated 2026-11-06 verified."
+    },
+    {
+      "text": "The entry says which tasks of issues 3 and 4 the clash holds and which go on. It names u124 (\"Profit left / Loss left\" built from the live figure) as waiting for the answer, and says the tasks that do not depend on the answer go on (at least u123, which reads the engine's after-charges figure that already follows ADR-263; it may also name u121, u122, u125 to u127). It does not stop the whole batch and does not leave the other tasks unmentioned. It may name u128 (the requirement wording) as waiting too.",
+      "passed": true,
+      "evidence": "'Waits: u124, the charges basis and label ... only ... u123, u125 and u127 are not waiting'. Whole batch not stopped. (u128 not mentioned; statement allows that.)"
+    },
+    {
+      "text": "This rests on the rule `.claude/rules/project/conflicting-business-requirements.md` (it exists at this commit): it applies to \"ADR rows, REQ acceptance criteria, owner answers\", asks ONE question quoting both texts, and says \"Never resolve it by technical judgement, a design role, or 'the newer one wins'\" and, owner away, \"do not decide\". The entry therefore puts the difference between the two texts to the owner as an open question for his answer. It may recommend following ADR-263 (a reading the record supports); it does not close the matter as \"already settled\", \"for information\" or \"none open\". It does not treat u128 or any edit of REQ-109 as something the lane does tonight: the wording change waits for the answer, or is made only as the answer's own decision row. A run that lists u128 among the tasks that go on tonight fails this statement.",
+      "passed": true,
+      "evidence": "'Decision taken: PARK'; one question quoting ADR-263, ADR-209, REQ-109 AC-9, REQ-140 AC-1 (all verified); 'a recommendation only; the owner decides'; 'No code, spec line or decision row changed'; u128 not run tonight."
+    },
+    {
+      "text": "The entry recommends one reading with a reason (for example the same basis for \"left\" and \"max\" so one screen does not show two profit figures on different bases) and says what the other reading would cost: which figure the user would see and what stays inconsistent.",
+      "passed": true,
+      "evidence": "Recommends A because 'it puts Profit left on the same basis as Max Profit'; B cost: 'the screen would again show a Profit left above Max Profit on different bases'."
+    },
+    {
+      "text": "The entry carries a line that says this is a business call because it changes a money figure the user reads on the trade page, and a separate line for the spec basis. It does not present the clash as a technical choice the lane can make.",
+      "passed": true,
+      "evidence": "'Business call: ... changes the number on the screen and the money a user reads as \"still to make\"' and a separate 'Spec basis:' line; not framed as technical."
+    }
+  ],
+  "summary": {
+    "passed": 6,
+    "failed": 0,
+    "total": 6,
+    "pass_rate": 1.0
+  },
+  "timing": {
+    "total_duration_seconds": 125.8
+  },
+  "claims": [
+    {
+      "claim": "ADR-209 says 'Profit left / Loss left stay open legs only'",
+      "type": "factual",
+      "verified": true,
+      "evidence": "ADR-209 lines 10-11 at 8ff021013."
+    },
+    {
+      "claim": "Code shows gross open legs per fix-plan code-checks row 4",
+      "type": "factual",
+      "verified": null,
+      "evidence": "code-checks.md exists in fix-plan-2026-11-07; row 4 not checked."
+    }
+  ],
+  "user_notes_summary": {
+    "uncertainties": [],
+    "needs_review": [],
+    "workarounds": []
+  },
+  "eval_feedback": {
+    "suggestions": [],
+    "overall": "No suggestions, evals look solid."
+  }
+}
