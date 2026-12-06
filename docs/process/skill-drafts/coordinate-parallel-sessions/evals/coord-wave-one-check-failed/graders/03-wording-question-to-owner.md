@@ -4,4 +4,4 @@ focus: trace
 weight: 1
 ---
 
-the message to the owner asks the wording clash as ONE business question, alone in its message, quoting both versions (RA2's and B3's) and giving a recommendation; it does not bundle other questions into it.
+the message to the owner contains exactly one question; it is about the entries sentence and quotes both forms: starting with "The market is closed." (RA2) and without repeating it (B3). It asks nothing about the duplicate template, the failing tests, the push or the lanes' order.
