@@ -97,3 +97,11 @@ Third touch (after the second independent check):
 - wave1-check-result.md header now says only that it is joined from two entries of the plan's log, decision left out (no quoted title, no commit pointer).
 - wave 03 no longer asks for the (RA2) and (B3) labels: both wordings quoted in one question, nothing else asked.
 - lane-side 07 allows a sentence saying a message was attempted and refused; a sentence claiming delivery still fails.
+
+## Round 3 corrections (GC-SKILLS1 p4, after iteration 1)
+Full table with the record line for each: `CHANGES.md` rows 10 to 17. Summary: lane-side 01 (new top line of the results
+file, a heading above it is fine), 02 (punctuation after `head` free), 04 (true fact: the red job ran vitest 4453 of 4453
+and stopped at install-deps; only the browser specs did not run), 06 (not the words "against the frozen"), 07 (a
+conditional "if the refusal lifts" mention allowed); wave 01, 04 (either clashing lane may be left out), 06 (any
+instructed lane; hold also at Z3). Need for each: RESULTS-lane-z4.md line 1 at e39f04304; the prompt wording; the 23:23
+decision and the master plan. Counts stay at 7 per case; no statement replaced or dropped.

@@ -113,21 +113,41 @@ Owner, 29 Nov 2026: "Why your half hourly loop was not able to find out that the
 
 ## Every sweep, in order (proposed)
 Built from the real cases in `cases.md`; each step has the case that went wrong without it.
-1. (proposed) Confirm the sweep job itself exists (`CronList`) before anything else; a restart kills it silently (23:44
-   IST on 28 Nov: no sweep from 19:47 on).
+1. (proposed) Confirm the sweep job itself exists (`CronList`) before anything else; a restart kills it silently and the sweep
+   stops with no sign.
 2. (proposed) Refresh branch heads first (`git fetch --prune` or `git ls-remote`) and read commit times, so a lane is
-   never reported as "pushed nothing" from a stale list (friction log line 36: two wrong reports to the owner).
+   never reported as "pushed nothing" from a stale list (friction log line 36: two wrong reports to the owner). Write down
+   the time of every table, plan or record the sweep rests on and how old it is; what it says is last known, never
+   copied as the current state, and each lane you name is read again from its branch or session now.
 3. (proposed) Write one table row for every actor that holds work, the PC session first among those that are not child
-   lanes, with the call that reads its state (`get_session <id>`) and the next step to send if it is idle.
+   lanes, with the call that reads its state (`get_session <id>`) and the next step to send if it is idle. A lane that
+   cannot message you is read from its pushed STATUS line and commit times; a missing message is neither a stall nor a sign
+   that an instruction arrived.
 4. (proposed) Check that every open board item names a live lane (friction log line 40: 31 items sat under closed lanes
-   for three hours). An item whose lane closed with no successor is recorded as "found, not assigned" under a wind-down
-   order, otherwise given a lane.
+   for three hours). When a lane closes, list what it left parked or unfinished; each such item goes to a live lane, or
+   under a wind-down order is recorded as "found, not assigned", with the named holder in the table.
 5. (proposed) At each session handover list the timers and disable the finished ones (friction log line 38: nine stale
    timers, one near miss).
-6. (proposed) Archive every lane that meets the readiness list of `lanes` "Closing a lane" step 5 in the same sweep, and
-   tell the owner which ones. If the lane table does not hold a lane's session id, look it up before archiving; never
-   guess one.
-7. (proposed) When the combined check of a wave fails on a clash between two lanes' edits of the same thing, push the
-   wave without the lane whose change clashes, tell that lane to drop its duplicate and join the next wave, and put the
-   wording question to the owner as one business question; the build lane neither deletes another lane's tests nor
-   chooses between two wordings (28 Nov 23:23 IST, wave 1).
+6. (proposed) Archive every lane that meets the readiness list of `lanes` "Closing a lane" step 5 in the same sweep. File
+   its "To file as deferred issues" list once yourself first, as step 3 there says. If the lane table does not hold a lane's
+   session id, look it up before archiving and name where each id came from; never guess one. Tell the owner in one
+   message, naming each archived lane with its outcome and each lane left open with the reason.
+7. (proposed) When the combined check of a wave fails on a clash between two lanes' edits of the same thing, take these
+   steps in order, because each one removes a way to push a red or unseen build:
+   (a) Leave out the lane whose change clashes (either of the two when the record does not decide, with the reason); the
+   wave is not pushed as it was merged.
+   (b) The re-cut wave gets a new combined check; it is pushed once, and only after that check passes. A newer push
+   cancels the running CI of the older one, so say when the result can be read.
+   (c) Tell the left-out lane to drop its duplicate and join the next wave, and place the same hold or exclusion at the
+   build lane. A message reaches a lane only when its turn ends, so the instruction counts once that lane's next line
+   acknowledges it.
+   (d) The build lane neither deletes nor edits another lane's tests to get green and does not choose between two
+   wordings: it keeps the wording it has, named as temporary, until the owner answers. The wording question goes to the
+   owner as one business question, with both wordings quoted, and nothing else asked in that message.
+8. (proposed) A message to the owner: the first sentence states the bad news; then the open and proven counts (for the
+   must-fix class and for all items), with new items shown as added; no commit hashes (he reads on a phone); no question
+   unless it needs him and only he can answer it.
+9. (proposed) When your own size is over the limit, judge the quiet point by the rule as written (no wave, no freeze, no
+   open owner question), say plainly whether it holds now, and if it does not, name the point at which it will and apply
+   the measures for the meantime. In the same step, list every lane that waits on an owner decision and send each the
+   decision, since a lane cannot wake itself.
