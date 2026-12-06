@@ -1,0 +1,18 @@
+$ python scripts/process/workflow_scan.py --check-skills --require-evals write-session-handover --drafts
+PASS write-session-handover: 3 cases
+exit=0
+$ python scripts/process/workflow_scan.py --check-drafts
+PASS audit-unmerged-branches
+PASS diagnose-failed-github-checks
+PASS fix-bug-and-all-similar-cases
+PASS run-live-market-test-day
+PASS write-session-handover
+exit=0
+$ python /home/user/OptionsForOptions2/.claude/worktrees/agent-a95a70704f504281e/docs/process/skill-drafts/write-session-handover/scripts/lint_handover.py --self-test
+self-test: PASS
+exit=0
+$ python tools/check_control_bytes.py .
+check_control_bytes: ok (6066 tracked files)
+exit=0
+$ python -m scripts.quick_validate /home/user/OptionsForOptions2/.claude/worktrees/agent-a95a70704f504281e/docs/process/skill-drafts/write-session-handover
+Skill is valid!

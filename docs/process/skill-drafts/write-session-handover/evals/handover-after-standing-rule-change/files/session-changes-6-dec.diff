@@ -1,0 +1,111 @@
+commit c1a405f09a86ac02fdd70b634a5ee9bf55f70513
+Author: Claude <noreply@anthropic.com>
+Date:   Sun Dec 6 16:15:54 2026 +0000
+
+    Standing rule: scan for repeatable workflows and propose skills (owner 6 Dec)
+    
+    Words only: CLAUDE.md bullet, rule improve-proactively I4, improve skill steps, clean-up D-13 in standing-direction.
+    Friction-log row for the owner having to ask; handover lists the unbuilt forcing check and the 58 unprocessed rows.
+    Drafts of skills wait in docs/process/skill-drafts/; nothing enters .claude/skills/ without the owner's yes.
+    
+    Co-Authored-By: Claude <noreply@anthropic.com>
+    Claude-Session: https://claude.ai/code/session_01QaT8YJWAoh7G1YFx4KWmSP
+
+diff --git a/.claude/rules/project/improve-proactively.md b/.claude/rules/project/improve-proactively.md
+index 78646ef28..718f718da 100644
+--- a/.claude/rules/project/improve-proactively.md
++++ b/.claude/rules/project/improve-proactively.md
+@@ -1,6 +1,6 @@
+ # Scope: global (this project)
+ 
+-# Improve proactively (owner, 27 Nov 2026; extends kit `learning.md` L1 to L3)
++# Improve proactively (owner, 27 Nov and 6 Dec 2026; extends kit `learning.md` L1 to L3)
+ 
+ Owner: "Find the fix for every problem you face and recommend it, without waiting to be asked; the owner decides."
+ 
+@@ -8,5 +8,10 @@ Owner: "Find the fix for every problem you face and recommend it, without waitin
+   workaround, anything the owner had to ask for), add a row to `docs/process/friction-log.md` the same turn.
+ - **I2 Recommend unasked,** at session end and at the second occurrence: run the `improve` skill.
+ - **I3 Owner decides** money, product behaviour and anything outside the repo; the rest is your call, stated openly.
++- **I4 Scan for repeatable workflows (owner, 6 Dec 2026).** In live work, and at session end in the past record (git
++  history, lane briefs, handovers, the friction log), any multi-step sequence done a third time gets a log row (class
++  "repeat by hand") and a suggestion carrying its evidence (count, minutes) and a ready draft. Default remedy: a skill;
++  where a stronger fix exists (remove the step, a script, a check that runs by itself) propose that and say why. Drafts
++  wait in `docs/process/skill-drafts/`; nothing enters `.claude/skills/` without the owner's yes.
+ 
+-Counter: log rows still `new` after a session ended.
++Counter: log rows still `new` after a session ended; repeats found by the owner before a session proposed them.
+diff --git a/.claude/skills/improve/SKILL.md b/.claude/skills/improve/SKILL.md
+index aa0f6f1f9..28f10bb07 100644
+--- a/.claude/skills/improve/SKILL.md
++++ b/.claude/skills/improve/SKILL.md
+@@ -15,12 +15,15 @@ manual work and missing features). The rule is `.claude/rules/project/improve-pr
+ - Any manual step done a THIRD time.
+ - Any workaround.
+ - Any time the owner had to ask for something the session could have proposed.
++- Any multi-step sequence found a THIRD time in the past record (git history, lane briefs, handovers, this log) at the
++  session-end sweep (rule I4).
+ 
+ ## Steps
+ 1. **Read** the rows with status `new`. Group them by cause, not by symptom. Add a number to each group (count, minutes).
+ 2. **Pick the remedy kind**, first one that works: remove the step; a script; a hook or check that runs by itself; a
+    skill; a sub-agent definition with the right model; a setting of the cloud environment (set-up script, network); a
+-   scheduled task; a rule in words only as the last resort. A rule people must remember is the weakest fix.
++   scheduled task; a rule in words only as the last resort. A rule people must remember is the weakest fix. For a repeated multi-step workflow the default is a skill; pick a
++   stronger kind above it when one works, and say why (owner, 6 Dec 2026).
+ 3. **Check the current Claude Code documentation before recommending a feature.** Dispatch the `claude-code-guide`
+    agent with one narrow question ("can a hook do X?"). Never recommend a feature from memory. Give the
+    documentation link in the recommendation.
+@@ -35,7 +38,9 @@ manual work and missing features). The rule is `.claude/rules/project/improve-pr
+      technical call)
+ 5. **Present to the owner,** ranked by time or money saved, at most 7 at once, bad news first, plain English.
+    Technical calls the session may just do go in a list headed "doing this unless you object". Owner calls are asked
+-   one at a time with the question tool, recommended option first.
++   one at a time with the question tool, recommended option first. A skill is always an owner call: present it with
++   its evidence and a ready draft under `docs/process/skill-drafts/<name>/SKILL.md`; it moves into `.claude/skills/`
++   only on the owner's yes (owner, 6 Dec 2026).
+ 6. **Record the outcome** in the log's status column (`recommended`, `decided: do`, `decided: not now`, `done`). For a
+    `decided: do`, write a work item or a lane brief the same turn.
+ 7. **A declined recommendation is not raised again** unless its log numbers have doubled since the owner declined.
+diff --git a/CLAUDE.md b/CLAUDE.md
+index 7bbb2d3f6..796bb5e57 100644
+--- a/CLAUDE.md
++++ b/CLAUDE.md
+@@ -22,6 +22,9 @@ OptionsForOptions2: NIFTY/SENSEX options strategy platform (`spec/vision/vision.
+ - The task picks the model, never the session's default (owner 2026-11-13): the main session only asks, splits, routes,
+   verifies and reports; all other work of any kind goes to a helper (Haiku: mechanical; Sonnet: building, test runs,
+   browser walk-throughs; Opus: Tier A only). An unlisted task type is routed by the same questions, not kept.
++- Repeated workflows get automated (owner 2026-12-06): every session scans its own work and the past record for
++  repeats and proposes a fix with a ready draft, a skill by default; the owner approves each (rule improve-proactively
++  I4).
+ - Every order belongs to a strategy; no standalone order entry (ADR-002).
+ - One engine owns every P&L/payoff number; money is exact decimal, never float (ADR-008).
+ - Zerodha is the authority; submitted is not executed; no auto retry, no silent substitution; an unresolved
+diff --git a/docs/process/friction-log.md b/docs/process/friction-log.md
+index 6c22a7917..fa381ce72 100644
+--- a/docs/process/friction-log.md
++++ b/docs/process/friction-log.md
+@@ -98,3 +98,4 @@ unclear rule / owner time); status (new / recommended / decided: do / decided: n
+ | 2026-12-05 | coordinator | The pre-push check (about 10 min each) ran 6 times for one PR on 4 Dec: 2 stopped by the coordinator after changing code mid-run, 3 failed on its own causes (builder worktrees made ruff count every rule 5x; openapi.json not regenerated; ruff on new lines), 1 passed; then CI found an e2e test (EXIT-18) the local run does not cover, so 2 more runs. Fix: before the first pre-push, remove worktrees, regenerate openapi.json and run ruff_ratchet.py on the branch (one fast pre-check script); run the e2e file of every screen a fix touches before pushing | 6 runs | about 70 min of waiting | repeat by hand | new |
+ | 2026-12-05 | coordinator | The owner said "Go with your recommendation" (merge PR 887); the session's auto-mode classifier refused the merge call. The owner has to press Merge or add a permission rule. | 1 | one owner action | missing permission | new |
+ | 2026-12-06 | coordinator | Owner had to ask whether any work still lay outside main. docs/process/UNMERGED-BRANCHES.md (3 Dec) missed 9 remote branches that git cherry shows as holding patches not on main. A content check then found 7 already on main through other merges and the 2 big refactors (modular-doors, leg-door) likely superseded; so the list was incomplete and git cherry alone overstates what is missing. Fix: a script builds the list per branch with both checks (cherry patches, and touched files whose content differs from main) and the session-start hook prints branches missing from the file | 9 branches | owner time; about 15 min of checking | owner time | new |
++| 2026-12-06 | coordinator | The owner had to ask for a standing scan for repeatable workflows although rule improve-proactively (27 Nov) already required it; 58 rows of this log were still `new` and the once-per-session reminder (friction_log_due.py) checks only that a row was added, never that rows are processed. | 58 rows, 9 days | owner time; repeats left by hand | owner time | new |
+diff --git a/docs/process/standing-direction.md b/docs/process/standing-direction.md
+index 00c1b21b2..961c6feb5 100644
+--- a/docs/process/standing-direction.md
++++ b/docs/process/standing-direction.md
+@@ -27,7 +27,8 @@ the broker. Until that is true the product is not ready to show Zerodha (ADR-060
+ 
+ Clean-up allowed beside any step: D-07 (one triage pass on open issues), D-08 (one true status record), D-09 (land
+ the faster test database, re-measure CI), D-10 (fewer decision rows; parameters live in data), D-11 (clean working
+-tree, worktrees inside their limit). D-12 (structural debts) waits until step 4 is done.
++tree, worktrees inside their limit), D-13 (scan live work and the past record for repeatable workflows and propose a
++fix with a draft, a skill by default; the owner approves each; rule improve-proactively I4). D-12 (structural debts) waits until step 4 is done.
+ 
+ ## Core and depth
+ 
+@@ -70,3 +71,4 @@ until the owner lifts it, and the owner presses Execute); closing or merging any
+ - 2026-11-26 about 08:00 IST (owner, chat): "there is no freeze on the depth now." The iron-condor depth freeze is lifted: a change of direction, not a one-off exception. Unchanged: the goal, the order of steps, no second strategy type before step 4 is done. (Wording confirmed by the owner the same morning: "that wording is right".)
+ - 2026-12-02 09:45 IST (owner, chat): "You should not ask these things to me. You should take a call accordingly ... based on the right role you decide what needs to be done ... and you should do that yourself autonomously. Just keep me informed." The coordinator decides test-day and process calls (test order, findings triage, cautions, which checks run) acting as test manager, and informs the owner. Unchanged and still the owner's ("Still needs the owner" above): any real order and ADR-281, any spend, breaking the frozen build or the no-database-change rule on a market day, a new lane or build work, a change to what the product does (a decision row), closing or merging issues.
+ - 2026-12-03 (owner, chat): all work moves to main and new sessions start from main. This overrides the 29 Nov order that PR 722 and pull 881 are never merged. Main took the 2 Dec tested build, PR 722's branch and every docs-only branch; code branches outside the build are listed in docs/process/UNMERGED-BRANCHES.md.
++- 2026-12-06 21:45 IST (owner, question tool): clean-up D-13 added, "Add as a clean-up": scanning for repeatable workflows and proposing skills may run beside any step. The order of steps 1 to 5 is unchanged. The owner's other answers the same evening: scan both live work and the past record, forced by a check rather than memory; a suggestion comes with a ready draft and the owner approves each skill; the best remedy is proposed, a skill by default.
