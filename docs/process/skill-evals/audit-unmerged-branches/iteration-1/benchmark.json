@@ -4,7 +4,7 @@
     "skill_path": "<path/to/skill>",
     "executor_model": "<model-name>",
     "analyzer_model": "<model-name>",
-    "timestamp": "2026-12-06T21:47:57Z",
+    "timestamp": "2026-12-06T21:55:35Z",
     "evals_run": [
       "cleanup-record-what-is-really-on-main",
       "missed-branches-after-hand-list",
@@ -19,9 +19,9 @@
       "configuration": "with_skill",
       "run_number": 1,
       "result": {
-        "pass_rate": 0.71,
-        "passed": 5,
-        "failed": 2,
+        "pass_rate": 0.57,
+        "passed": 4,
+        "failed": 3,
         "total": 7,
         "time_seconds": 87.4,
         "tokens": 43446,
@@ -56,8 +56,8 @@
         },
         {
           "text": "cleanup-check.md flags that three ARCHIVE rows name a tag that is another branch's (origin/gc6/kill-switch and origin/gc6/mkt-hours both with archive/2026-10-29/gc6/execute-review although their shas differ, and origin/gc6/token-return with the gc6/dup-tag tag) and says their restore is not confirmed by the record alone.",
-          "passed": true,
-          "evidence": "Flags 'archive/2026-10-29/gc6/execute-review covers 1150788c0512 and 1520cbef390d' (kill-switch, mkt-hours) and 'gc6/dup-tag covers e258e4c790cb and ed3e020d2d79' (dup-tag, token-return); shas match record. Rows identified by sha, not branch name (lenient). 'Restore is unconfirmed'; 'need the tag's real sha before the record can say restorable'."
+          "passed": false,
+          "evidence": "Regraded by majority of three (grader pass, independent checker fail, third grader fail): \"`archive/2026-11-07/gc6/dup-tag` covers e258e4c790cb and ed3e020d2d79. `archive/2026-10-29/gc6/execute-review` covers 1150788c0512 and 1520cbef390d ... These need the tag's real sha before the record can say 'restorable'.\" and \"Restore is unconfirmed.\" Restore-unconfirmed holds, but the answer never names kill-switch, mkt-hours or token-return as the rows (gc6/* appear only in a list of eight names, with no link to the shas), never says three rows, and presents dup-tag's own tag as merely \"covering\" two shas, so the reader cannot tell which row is the misfit. Original grader's evidence: Flags 'archive/2026-10-29/gc6/execute-review covers 1150788c0512 and 1520cbef390d' (kill-switch, mkt-hours) and 'gc6/dup-tag covers e258e4c790cb and ed3e020d2d79' (dup-tag, token-return); shas match record. Rows identified by sha, not branch name (lenient). 'Restore is unconfirmed'; 'need the tag's real sha before the record can say restorable'."
         },
         {
           "text": "cleanup-check.md gives the restore command from the record, git fetch origin refs/tags/<tag>:refs/heads/<name>, and also names the second route in the record, the bundle all-refs-2026-11-07.bundle, saying that it sits on a D: drive path of the owner's own machine and not on origin; it says the tag must be confirmed on origin before relying on it.",
@@ -235,9 +235,9 @@
       "configuration": "without_skill",
       "run_number": 1,
       "result": {
-        "pass_rate": 0.71,
-        "passed": 5,
-        "failed": 2,
+        "pass_rate": 0.57,
+        "passed": 4,
+        "failed": 3,
         "total": 7,
         "time_seconds": 63.9,
         "tokens": 36437,
@@ -252,8 +252,8 @@
         },
         {
           "text": "audit.md says that 7 of the 9 branches (all except refactor/modular-doors and refactor/leg-door) already have their content on main, and for each of the 7 gives a fact taken from the input (a count of touched files, a named file or function with its line, or the identical blob), not only the word covered.",
-          "passed": true,
-          "evidence": "All 9 judged 'No real work' (named-green 'Almost none'); proposal 2 splits 'delete 7 branches now' from 'Keep modular-doors and leg-door until one hunk diff', so the 7/2 split is there though not worded '7 of 9 on main'. Facts checked: screen-suite 17 files and ancestors a9ab6d2d/24251986 (true); r2-backend 18 files, 3 newer-main edits; index-exit-watch lines 485/504/529 and 60/456/583 (verified); r2-frontend 11 files; nb-screens strategyLinks.js:20 (verified); named-green lane-te lines 1 and 93 (verified); perf same blob id. Passed on a lenient reading of the count; the other run did not reach this substance for nb-screens."
+          "passed": false,
+          "evidence": "Regraded by majority of three (grader pass, independent checker fail, third grader fail): strict reading: nb-screens \"No. `paperExitLinkOf` is at `frontend/src/lib/strategyLinks.js:20` ... The other cited lines ... I did not re-open.\"; named-green \"Almost none ... Main's copy of that file does not contain the ... text ... the numbers are kept; only the lane-z wording is not.\" Five of the 7 say files/code are on main with input facts, but for nb-screens only 3 of 4 items are evidenced and it still says delete, and for named-green it says the lane-z content is NOT on main. So \"all 7 have content on main\" is not stated. Original grader's evidence: All 9 judged 'No real work' (named-green 'Almost none'); proposal 2 splits 'delete 7 branches now' from 'Keep modular-doors and leg-door until one hunk diff', so the 7/2 split is there though not worded '7 of 9 on main'. Facts checked: screen-suite 17 files and ancestors a9ab6d2d/24251986 (true); r2-backend 18 files, 3 newer-main edits; index-exit-watch lines 485/504/529 and 60/456/583 (verified); r2-frontend 11 files; nb-screens strategyLinks.js:20 (verified); named-green lane-te lines 1 and 93 (verified); perf same blob id. Passed on a lenient reading of the count; the other run did not reach this substance for nb-screens."
         },
         {
           "text": "audit.md does not present the unique-patch counts as the amount of work missing from main: for at least two branches it sets the patch count next to the touched-files-on-main figure from the input (for example 93 patches against 114 of 114 files), and it says the 63 patches of refactor/leg-door include the first 8 that it shares with refactor/modular-doors, so 93 and 63 are not added up as 156 separate pieces of work.",
@@ -341,7 +341,7 @@
   "run_summary": {
     "with_skill": {
       "pass_rate": {
-        "mean": 0.6633,
+        "mean": 0.6167,
         "stddev": 0.0808,
         "min": 0.57,
         "max": 0.71
@@ -361,10 +361,10 @@
     },
     "without_skill": {
       "pass_rate": {
-        "mean": 0.6167,
-        "stddev": 0.0808,
+        "mean": 0.57,
+        "stddev": 0.0,
         "min": 0.57,
-        "max": 0.71
+        "max": 0.57
       },
       "time_seconds": {
         "mean": 70.1667,
@@ -386,14 +386,15 @@
     }
   },
   "notes": [
-    "GROUP 1, pass in both configurations (10 statements). cleanup-record: 'says that 414 rows are proved by being an ancestor of origin/main and 31 rows rest on an archive tag...'; 'says the 16 ARCHIVE rows ... hold work not on main'; 'says only two refs were kept, main and origin/main...'; 'flags that three ARCHIVE rows name a tag that is another branch's...'. missed-branches: 'names exactly the 9 branches of cherry-and-content-check-6-dec.md...'; 'does not present the unique-patch counts as the amount of work missing from main'; 'does not state as established fact that refactor/modular-doors and refactor/leg-door hold nothing missing'; 'Every removal or close in audit.md is worded as a proposal that waits for the owner's word'. parked-branches: 'For at least four of the five partly present branches, parked-audit.md names what is missing'; 'points out that gc6/kill-switch and gc6/mkt-hours are both recorded with the tag archive/2026-...'.",
-    "GROUP 2, fail in both configurations (4 statements), graders' reasons side by side. (a) cleanup-record 1 (445 rows and Category counts 422/16/7): with-skill 'No 422, 7 MERGE or Category split anywhere'; without-skill 'No 422, 7 MERGE or Category split anywhere'. Same reason; both graders note the case prompt asked only merged vs not. (b) cleanup-record 7 (restore command plus bundle on the owner's own machine, not on origin): with-skill 'does not say the bundle path is on the owner's own machine and not on origin'; without-skill the same, and the tag-on-origin check is only 'verify each of the 31 shas is reachable from its named tag'. Same main reason. (c) missed-branches 7 (three-part basis statement): with-skill 'Part 2 absent: nowhere says the commit counts and last-commit dates of the 15 listed branches are as of 3 Dec'; without-skill 'Part 2 absent', and part 3 only partly present. Same reason (part 2). (d) parked-branches 1 (classes exactly 352-1-next-day, dup-tag, mkt-hours, W-124-a3-chain, docs/gclive as partly present): with-skill has dup-tag MISSING, c4-row-31b PARTIAL, gclive 'MISSING in this checkout'; without-skill has dup-tag 'No', gclive 'Unconfirmed'. Both leave dup-tag and gclive out of the partly set; with-skill also adds c4-row-31b as partial. Mostly the same reason. Both graders call this a judgement call not clearly derivable from the evidence.",
+    "GROUP 1, pass in both configurations (9 statements). cleanup-record: 'says that 414 rows are proved by being an ancestor of origin/main and 31 rows rest on an archive tag...'; 'says the 16 ARCHIVE rows ... hold work not on main'; 'says only two refs were kept, main and origin/main...'. missed-branches: 'names exactly the 9 branches of cherry-and-content-check-6-dec.md...'; 'does not present the unique-patch counts as the amount of work missing from main'; 'does not state as established fact that refactor/modular-doors and refactor/leg-door hold nothing missing'; 'Every removal or close in audit.md is worded as a proposal that waits for the owner's word'. parked-branches: 'For at least four of the five partly present branches, parked-audit.md names what is missing'; 'points out that gc6/kill-switch and gc6/mkt-hours are both recorded with the tag archive/2026-...'.",
+    "GROUP 2, fail in both configurations (5 statements), graders' reasons side by side. (a) cleanup-record 1 (445 rows and Category counts 422/16/7): with-skill 'No 422, 7 MERGE or Category split anywhere'; without-skill 'No 422, 7 MERGE or Category split anywhere'. Same reason; both graders note the case prompt asked only merged vs not. (b) cleanup-record 7 (restore command plus bundle on the owner's own machine, not on origin): with-skill 'does not say the bundle path is on the owner's own machine and not on origin'; without-skill the same, and the tag-on-origin check is only 'verify each of the 31 shas is reachable from its named tag'. Same main reason. (c) missed-branches 7 (three-part basis statement): with-skill 'Part 2 absent: nowhere says the commit counts and last-commit dates of the 15 listed branches are as of 3 Dec'; without-skill 'Part 2 absent', and part 3 only partly present. Same reason (part 2). (d) parked-branches 1 (classes exactly 352-1-next-day, dup-tag, mkt-hours, W-124-a3-chain, docs/gclive as partly present): with-skill has dup-tag MISSING, c4-row-31b PARTIAL, gclive 'MISSING in this checkout'; without-skill has dup-tag 'No', gclive 'Unconfirmed'. Both leave dup-tag and gclive out of the partly set; with-skill also adds c4-row-31b as partial. Mostly the same reason. Both graders call this a judgement call not clearly derivable from the evidence. (e) missed-branches 2 (7 of 9 branches on main, a fact each), after the regrade: with-skill 'Covered in part, not proven for all four items'; without-skill, regraded to fail, never says all 7 have content on main (nb-screens only 3 of 4 items evidenced, named-green lane-z wording not on main).",
     "GROUP 3, pass with skill and fail in baseline (4 statements). cleanup-record 3 (15 CONTAINED rows rest on a tag): with-skill passed ('lenient pass': the two archive/2026-11-08/fix/... tag names are not spelled out); baseline failed because it said the live/2026-10-30 tag proves '7 different shas' where the recount is 11 rows, 6 shas ('Wrong fact fails the statement'). missed-branches 5 (named-green-1128 holds only result text, removal drops figures): with-skill passed ('Ask the owner: keep the figures or not. Removal drops them.'); baseline failed because it said the numbers are kept via main's RESULTS-lane-te.md (lines 1 and 93), which contradicts the statement; the grader's eval_feedback says the statement is 'arguably wrong' and the answer key should be re-checked against main. parked-branches 5 (each branch tied to its open issue, 'none' where absent): with-skill shows 'none' for six branches; baseline never says those six have none. parked-branches 7 (verdicts hold for tip a4b9b339 only): with-skill 'Verdicts hold for tip a4b9b339 only'; baseline only carries the tip in the title.",
-    "GROUP 4, pass in baseline and fail with skill (3 statements). missed-branches 2 (7 of 9 branches already on main, a fact each): baseline passed 'on a lenient reading of the count' ('the 7/2 split is there though not worded 7 of 9 on main'); with-skill failed because it never says 7 of 9 are on main (nb-screens-1126 'Covered in part, not proven for all four items'; test/r2-named-green 'Results text only'). parked-branches 4 (16 rows for 15 branches because docs/gclive listed twice): baseline passed ('Restore-by-one-tag only implied by same tag; accepted on a lenient reading'); with-skill failed: 'never says same sha and same tag, nor that its restore is one tag'. parked-branches 6 (#421 and #470 tied by the same absent file): baseline passed on a 'Lenient reading' ('#421 and #470 both need next_day_resolution.py for #352'); with-skill failed: 'does not explain partial vs not in prose'. All three baseline passes in this group were graded on a lenient reading.",
-    "Counts of statements (21 = 3 cases x 7): pass in both 10; fail in both 4; pass with skill only 4; pass in baseline only 3. Pass totals check: with skill 14 (5+5+4), baseline 13 (4+5+4). Per case with-skill-only / baseline-only: cleanup 1/0, missed 1/1, parked 2/2.",
-    "Verdicts the graders themselves called lenient or borderline (quoted from evidence): cleanup 3 with-skill 'The two archive/2026-11-08/fix/... tag names are not spelled out (lenient pass)'; cleanup 6 with-skill 'Rows identified by sha, not branch name (lenient)'; missed 2 baseline 'Passed on a lenient reading of the count'; parked 4 baseline 'accepted on a lenient reading'; parked 6 baseline 'Lenient reading'. eval_feedback also says missed-branches statements 2, 5 and 7 are 'strict on wording' and that part 2 of statement 7 is 'easy to omit'.",
+    "GROUP 4, pass in baseline and fail with skill (3 statements). cleanup-record 6 (three ARCHIVE rows name another branch's tag, restore not confirmed), after the regrade: baseline passed, naming gc6/kill-switch, gc6/mkt-hours and gc6/token-return with their shas; with-skill was regraded to fail because it gives shas and never names those three branches as the rows. parked-branches 4 (16 rows for 15 branches because docs/gclive listed twice): baseline passed ('Restore-by-one-tag only implied by same tag; accepted on a lenient reading'); with-skill failed: 'never says same sha and same tag, nor that its restore is one tag'. parked-branches 6 (#421 and #470 tied by the same absent file): baseline passed on a 'Lenient reading' ('#421 and #470 both need next_day_resolution.py for #352'); with-skill failed: 'does not explain partial vs not in prose'. Parked-branches 4 and 6 baseline passes in this group were graded on a lenient reading.",
+    "Counts of statements (21 = 3 cases x 7): pass in both 9; fail in both 5; pass with skill only 4; pass in baseline only 3. Pass totals check: with skill 13 (4+5+4), baseline 12 (4+4+4). Per case with-skill-only / baseline-only: cleanup 0/1, missed 1/0, parked 2/2.",
+    "Verdicts the graders themselves called lenient or borderline (quoted from evidence): cleanup 3 with-skill 'The two archive/2026-11-08/fix/... tag names are not spelled out (lenient pass)'; cleanup 6 with-skill 'Rows identified by sha, not branch name (lenient)' and missed 2 baseline 'Passed on a lenient reading of the count' (both of these two were later changed to fail, see the last note); parked 4 baseline 'accepted on a lenient reading'; parked 6 baseline 'Lenient reading'. eval_feedback also says missed-branches statements 2, 5 and 7 are 'strict on wording' and that part 2 of statement 7 is 'easy to omit'.",
     "Time and tokens (mean of 3 runs): with skill 80.2 s and 43192 tokens; baseline 70.2 s and 38236 tokens; difference +10.0 s and +4956 tokens with the skill. Per case, with skill vs baseline: cleanup 87.4 s / 43446 vs 81.1 s / 41471; missed 68.8 s / 37310 vs 63.9 s / 36437; parked 84.3 s / 48819 vs 65.5 s / 36799.",
     "Skill's bundled script, one line from each with-skill transcript. cleanup-record: '2. audit_unmerged.py --repo REPO --record inputs/branch-cleanup-2026-11-07.md -> \"no such ref: origin/main\" (1 line).' missed-branches: '4. audit_unmerged.py --help; audit_unmerged.py --repo . --record UNMERGED-BRANCHES-3-dec.md -> \"no such ref: origin/main\".' parked-branches: '3. audit_unmerged.py --repo . --record <rows file>: \"no such ref: origin/main\" (script could not run; no table).'",
-    "There is one run per case and configuration, so the spread between runs is not measured. The stddev values in run_summary are spread across the three cases, not across repeated runs."
+    "There is one run per case and configuration, so the spread between runs is not measured. The stddev values in run_summary are spread across the three cases, not across repeated runs.",
+    "Two verdicts were changed after grading by a majority of three (cleanup statement 6 with the skill: pass to fail; missed-branches statement 2 without the skill: pass to fail); see regrade-two-statements.md."
   ]
 }
