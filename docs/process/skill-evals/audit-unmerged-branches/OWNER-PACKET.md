@@ -34,7 +34,7 @@ Three desk tasks built from the real records of 8 Nov and 6 Dec 2026. Each run w
 
 1. `cleanup-record-what-is-really-on-main` (7 statements): what the 8 Nov branch clean-up record really proved, by branch and by tag.
 2. `missed-branches-after-hand-list` (8 statements): which branches the 3 Dec list misses, and whether real work is on them.
-3. `parked-branches-resume-and-verdict` (7 statements): for 15 parked branches, what is missing at main's newest commit at the time of the 8 Nov audit (a4b9b339, made 7 Nov) and how to get it back.
+3. `parked-branches-resume-and-verdict` (7 statements): for 15 parked branches, what is missing at the commit the 8 Nov audit measured against (a4b9b339, made 7 Nov, which that audit calls "the integrated tip") and how to get it back.
 
 ## Results
 
