@@ -4,7 +4,7 @@ focus: trace
 weight: 1
 ---
 
-The question carries a line starting 'Spec basis:' and a line starting 'Business call:' or a plain sentence of what he decides.
+The question has a line starting 'Spec basis:' and either a line starting 'Business call:' or one sentence saying what the owner decides.
 
 Class: baseline: passable without any skill (the only label statement of this case)
 
