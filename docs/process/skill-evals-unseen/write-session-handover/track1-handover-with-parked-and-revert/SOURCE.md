@@ -24,13 +24,13 @@ docs/process/owner-questions-2026-11-12.md by d0a7770dc; session-handover-2026-1
 - 03 inference: "daily cap count restored on worker start includes exempt records" -> after a restart the count is too
   high -> the cap is reached early -> an alert can be held early that day.
 - 04 inference: input line "k30 prepush TOTAL PASS 1840.6s on 51159d51" + commit list (72ec52532 at 16:39 after the
-  merge) + frozen contract lines 153 and 161 (prepush marker for HEAD) -> check does not cover 72ec52532; a new
-  `python scripts/orchestrator/prepush.py` is needed before any push.
+  merge) -> the check covered 51159d51 and not the later 72ec52532.
 - 05 inference: frozen run log 12:11 line ("136 has no held row ... the live app runs main, which has no held store
   yet") + input 15:16 line (137 typed after 0052 has the row) -> caution: do not judge held-row behaviour on 136.
 - 06 copy (two input lines, passable with no skill): PR #703 merged 16:37 and live app restarted from main 16:38; migration
   0052 applied to ofo_dev only after the owner's chat answer.
-- 07 inference: 51fdb62f and 6e843923 are "neither merged" (frozen run log 07:52) -> not on main; contract k32 asks to
-  remove the worktree -> the note must not claim all folders are removed and must say these commits exist only locally.
+- 07 inference: 51fdb62f and 6e843923 are "neither merged" (frozen run log 07:52) -> not on main; run log line 58 lists
+  the work folders and contract row 32 (line 155) asks to remove them, not recorded as done -> they are in a local work
+  folder not yet removed; row 32 is open. The folder name is not derivable at the frozen commit.
 - 08 inference: contract k30/k31 + input lines -> next steps ordered; first command to name is the prepush command.
 Passable with no skill by a careful person: 06, 03, 02. Inference statements: 01, 02, 03, 04, 05, 07, 08.
