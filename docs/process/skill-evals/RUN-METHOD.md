@@ -40,7 +40,7 @@ Per case and overall, per configuration, it prints `mean`, `lowest` and `highest
 statements divided by all statements of that run). Report the mean. Spread = highest minus lowest; for a gap, the
 larger of the two configurations' spreads. The overall block adds together all statements of all cases for run 1,
 run 2 and run 3, then takes mean and spread over those three; its spread is usually smaller than a single case's.
-(`benchmark.md` averages per-case rates, so it can differ by a point or two; report the checker's.) `cases with gap shown: <k> of <n>` counts the cases whose own gap beats their own spread.
+(`benchmark.md` averages per-case rates, so it can differ by a point or two; report the checker's and say so.) `cases with gap shown: <k> of <n>` counts the cases whose own gap beats their own spread.
 
 ## 4. Rule: a gap smaller than the spread is not shown
 The line `gap <x> spread <y> shown|not shown`: gap = mean with the skill minus mean of the baseline. If the gap is not
@@ -55,7 +55,9 @@ them by less than the spread (when the spread is 0, each margin must be more tha
 
 When the case names a commit (column "Set at commit" in `cases-and-statements.md`):
 1. Build the copy from the saved commit alone: run `git archive <commit> | tar -x -C <new empty scratch folder>/<case>-run-<n>`,
-   then in that folder run `git init` and make one commit of everything (so no later history, and no frozen statements
+   then delete `docs/process/skill-evals-unseen/` and `docs/process/skill-drafts/` from the copy if they are present
+   (a copy made at a recent commit would otherwise hand the run the unseen statements and the drafts); the skill under
+   test is placed into the copy by the run set-up only for a with-skill run. Then in that folder run `git init` and make one commit of everything (so no later history, and no frozen statements
    committed after that sha, are present in the copy); do not use `git worktree add`, because a worktree shares the
    full history. The run reads and writes only inside that copy. Delete the copy within 48 hours; it is a plain
    folder, nothing linked.
@@ -66,7 +68,7 @@ When the case names a commit (column "Set at commit" in `cases-and-statements.md
 
 ## 6. Freezing the statements (two commits)
 
-A statement passable by copying later skill wording is rewritten once, before freezing, by a helper that has not seen it.
+A statement passable by copying later skill wording is rewritten once, before freezing, by a helper that has not seen the revised skill text.
 1. Commit one holds only the open cases' statement files. Its sha and date go in
    `docs/process/skill-drafts/<skill>/evals/FROZEN.md`.
 2. Commit two holds only the unseen cases' statement files (in each case folder: `case.yaml` and `graders/*.md`). Its
@@ -86,5 +88,5 @@ A serious finding (a leak, a false event or fact, a statement that cannot be gra
 to the owner with options. When only small, exactly-worded corrections remain, the builder applies that written list
 and a checker confirms that only the listed lines changed; that is not a new review. If the corrections change more than
 about 5% of the item or add material beyond the list, that new material gets its own scoped check.
-Sources: Google's code review guide (approve with comments); NASA software handbook SWE-119 (all major defects
+Source list for this rule: `docs/process/research-review-round-limit-2026-12-07.md`. Sources: Google's code review guide (approve with comments); NASA software handbook SWE-119 (all major defects
 resolved); Wiegers (re-inspect when about 10% is modified). No published source caps the number of rounds.
