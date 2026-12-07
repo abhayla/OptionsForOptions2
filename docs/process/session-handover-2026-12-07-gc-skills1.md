@@ -2,6 +2,10 @@
 
 ## What is bad (read this first)
 
+- Known fault left in the improvement plan after two checking rounds: section 7 says "two failed correction rounds"
+  without saying that these are rounds of independent checking of one document, not the three tune-and-score loops of
+  section 3. Not corrected here because the owner ruled out a third touch; it is corrected when step 1 of the
+  improvement run revises the plan.
 - Six of the eight skills were DECLINED by the rule: the bar was not met (the owner then said: not declined, see the correction below). The six are `fix-bug-and-all-similar-cases`,
   `audit-unmerged-branches`, `merge-parallel-session-branches`, `write-session-handover`, `owner-decision` (a change
   to a live skill) and `coordinate-parallel-sessions` (ledger rows d6, u6, m6, h6, q6, p6). Only two met the bar:
@@ -68,9 +72,8 @@ Q15); ledger row p9 is DONE. The eight packets total about 75 KB.
 
 ## PENDING
 
-- Ledger now (7 Dec 2026, after f1): `LEDGER COMPLETE: DONE=68 DECLINED=6 N/A=7 PARKED=0 BLOCKED-OWNER=1 TODO=0`.
-  Row s60 keeps the status BLOCKED-OWNER only because DONE needs an independent verify file; the row's note and
-  `s60.txt` now state that PR 894 is merged. s60 is no longer waiting for anything.
+- Ledger now (7 Dec 2026, after the s60 close): `LEDGER COMPLETE: DONE=69 DECLINED=6 N/A=7 PARKED=0 BLOCKED-OWNER=0 TODO=0`.
+  Row s60 is DONE: PR 894 is merged and an independent verifier passed it (`s60-verify.md`, `s60.txt`).
 - The six skills not yet good enough are queued for the improvement run in `skills-improve-plan-2026-12-07.md`.
   The 123 remote branches and tags: audit first, then ask the owner; nothing deleted without the owner's yes.
 - Workflow scan after f1: `Workflow scan: 17 log rows unprocessed (oldest 0 days; 3 repeat by hand), 3 commit shapes
@@ -103,19 +106,19 @@ Q15); ledger row p9 is DONE. The eight packets total about 75 KB.
 - Q2 Exact reading of the `owner-decision` and `coordinate-parallel-sessions` bars. Recommendation: keep.
 - Q3 A declined skill needs the same proof as a pass. Recommendation: keep.
 - Q4 Known soft spots of the ledger checker, left open. Recommendation: no action now; harden once if ledgers return.
-- Q5 A third one-sentence correction to the first test-case step of `diagnose-failed-github-checks` and to the kit-fix list. Recommendation: accept.
+- Q5 A third one-sentence correction to the first test-case step of `diagnose-failed-github-checks` and to the kit-fix list. Answered by the owner on 7 Dec: no third touch; see NEXT item 3.
 - Q6 The trigger test was started by the main session after a helper was refused. Recommendation: accept.
 - Q7 The trigger test needs other settings and more calls than assumed. Recommendation: accept for this run.
 - Q8 "Without the skill" may use today's rules but not later records. Recommendation: keep.
 - Q9 The validator rejects the manual-only line the contract requires. Recommendation: keep the line.
 - Q10 One short call ran on Opus by mistake. Disclosure only.
 - Q11 Frozen copies for the runs of `fix-bug-and-all-similar-cases`, and a small third touch on its cases.
-  Recommendation: accept both.
+  Answered by the owner on 7 Dec: no third touch; see NEXT item 3.
 - Q12 The remote still holds 123 branches and archive tags. Recommendation: decide separately on cleaning up.
 - Q13 The drafts check and two changes to live skills; should the coordinator skill load by itself? Decide when
   reading packets 7 and 8.
 - Q14 A safety guard stopped one Haiku run. Nothing to decide.
-- Q15 Three packets (`audit-unmerged-branches`, `owner-decision`, `coordinate-parallel-sessions`) took more than two rounds. Recommendation: accept.
+- Q15 Three packets (`audit-unmerged-branches`, `owner-decision`, `coordinate-parallel-sessions`) took more than two rounds. Answered by the owner on 7 Dec: no third touch; see NEXT item 3.
 - Q16 Keep only the owner-away part of `owner-decision`? Answered by A3: not declined; goes into the improvement run.
 - Q17 PR 894 waits for your PC. Answered: merged, A8.
 
