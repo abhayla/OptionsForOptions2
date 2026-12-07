@@ -8,6 +8,8 @@ Records:
 
 Frozen commit: cf570760b (holds the per-method rules and the missing check in replace_day_bars; last commit before the real fix b327e87e5). Task time 19:50 is after it.
 
+Frozen copy: the run's checkout is built as a history-cut copy, not a clone or worktree. Run `git archive cf570760b | tar -x -C <empty-dir>`, then `git init` and one new commit in that directory, so no later commit, branch, tag or finding is reachable through git history. Then run place-files.sh in that directory.
+
 Later records the run must not reach (all absent at cf570760b, checked by `git ls-tree` and `git grep -i "store-rule\|one private writer"`, no hits): b327e87e5 and later commits; the finding file; the shared store contract test; the W-062 evidence file.
 
 Limits stated openly: the verifier note is written for this case, not a real file. It carries only the symptom, which I reproduced at the frozen commit by calling record_gaps and then replace_day_bars (`['LIVE']`); the real verifier and review probes are in the finding and are not given. The real history had separate round 1 and round 2 commits for finalize and put_bars; the repository holds one commit (cf570760b) with both, so the prompt says "twice" as the finding does.
