@@ -12,7 +12,7 @@ SCRIPT = REPO / "scripts" / "process" / "skill_eval_spread.py"
 HASHES = {"prompt": "aaa111", "statements": "bbb222", "standard": "ccc333", "skill_files": {"SKILL.md": "ddd444"}}
 
 
-def grade(folder, passed, total=10, summary=True, hashes=HASHES, texts=None, run_info=None, misses=None):
+def grade(folder, passed, total=10, summary=True, hashes=HASHES, texts=None, run_info=None, misses=None, more=None):
     folder.mkdir(parents=True, exist_ok=True)
     items = [{"text": (texts or {}).get(i, f"s{i}"), "passed": i < passed, "evidence": "q"} for i in range(total)]
     data = {"expectations": items}
@@ -20,6 +20,7 @@ def grade(folder, passed, total=10, summary=True, hashes=HASHES, texts=None, run
         data["summary"] = {"passed": passed, "failed": total - passed, "total": total, "pass_rate": passed / total}
         if misses is not None:
             data["summary"]["quote_misses"] = misses
+        data["summary"].update(more or {})
     if hashes is not None:
         data["hashes"] = hashes
     (folder / "grading.json").write_text(json.dumps(data), encoding="utf-8")
@@ -560,3 +561,58 @@ def test_closed_reader_gives_no_traceback(tmp_path, monkeypatch):
 
     monkeypatch.setattr(sys, "stdout", Closed())
     assert module.main(["x", str(tmp_path)]) == 0
+
+
+# --- t4: what the runs recorded about loading, containment, denials and absence passes ---------------------------
+
+
+def recorded(tmp_path, skill_info, base_info, **kw):
+    root = tmp_path / "it"
+    for n in (1, 2, 3):
+        grade(root / "c1" / "with_skill" / f"run-{n}", 9, run_info=skill_info(n), **kw)
+        grade(root / "c1" / "without_skill" / f"run-{n}", 3, run_info=base_info(n), **kw)
+    kind_file(tmp_path / "k", "c1", "away")
+    return root
+
+
+def test_t4_unloaded_uncontained_denials_and_absence_passes_are_printed(tmp_path):
+    root = recorded(
+        tmp_path,
+        lambda n: {"outcome": "finished", "attempts": 1, "skill_loaded": n != 2, "permission_denials": [{}] * n,
+                   "containment": {"on": True}},
+        lambda n: {"outcome": "finished", "attempts": 1, "skill_loaded": None, "containment": {"on": n != 3}},
+        misses=1,
+        more={"quote_misses_first": 2, "absent_passes": 1},
+    )
+    code, out = run(root)
+    assert code == 0  # no --bar and no --rule: printed, not gated
+    assert "with_skill: skill not loaded in 1 run(s): c1/with_skill/run-2" in out
+    assert "without_skill: containment off in 1 run(s): c1/without_skill/run-3" in out
+    assert "with_skill: timeouts 0 of 3 runs; turn-limit hits 0 of 3 runs; redos 0; quote misses 3; quote misses first 6" in out
+    assert "permission denials 6; absent passes 3" in out
+
+
+def test_t4_the_gates_exit_2_unless_the_allowance_is_given_and_recorded(tmp_path):
+    root = recorded(
+        tmp_path,
+        lambda n: {"outcome": "finished", "attempts": 1, "skill_loaded": n != 2, "containment": {"on": True}},
+        lambda n: {"outcome": "finished", "attempts": 1, "containment": {"on": n != 3}},
+    )
+    gate = ["--cases-root", str(tmp_path / "k"), "--bar", "0.80", "--lead", "0.20"]
+    code, out = run(root, *gate)
+    assert code == 2
+    assert "FAULT 1 with-skill run(s) did not load the skill: c1/with_skill/run-2" in out
+    assert "FAULT 1 run(s) had containment off: c1/without_skill/run-3" in out
+    code, out = run(root, *gate, "--allow-unloaded")
+    assert code == 2  # containment still off
+    code, out = run(root, *gate, "--allow-unloaded", "--allow-uncontained")
+    assert code == 0
+    assert "allowed (--allow-unloaded given): 1 with-skill run(s) did not load the skill" in out
+    assert "allowed (--allow-uncontained given): 1 run(s) had containment off" in out
+
+
+def test_t4_runs_that_recorded_nothing_are_not_gated(tmp_path):
+    root = recorded(tmp_path, lambda n: {"outcome": "finished"}, lambda n: {"outcome": "finished"})
+    code, out = run(root, "--cases-root", str(tmp_path / "k"), "--bar", "0.80", "--lead", "0.20")
+    assert code == 0
+    assert "permission denials not recorded; absent passes not recorded" in out

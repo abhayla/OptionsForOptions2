@@ -43,6 +43,11 @@ from pathlib import Path
 # ruff: noqa: S603, S607  (fixed argument lists, git, tar and unshare from PATH)
 
 REPO = Path(__file__).resolve().parents[2]
+try:
+    import fcntl
+except ImportError:  # no flock on this platform; parallel runs are a POSIX use
+    fcntl = None
+
 CONFIGS = ("with_skill", "without_skill", "old_skill")
 BASELINES = ("without_skill", "old_skill")
 DEFAULT_MODEL = "claude-sonnet-5-5"
@@ -99,6 +104,8 @@ GIT_ID = ["-c", "user.name=skill-eval", "-c", "user.email=skill-eval@invalid", "
 TIMED_OUT = 124
 GRADED_OUTCOMES = ("finished", "turn_limit", "timed_out")
 MIN_QUOTE_WORDS = 3
+MIN_ABSENT_WORDS = 2
+MIN_ABSENT_PATH = 8
 ABSENT_MARK = "ABSENT:"
 NOT_QUOTED = "evidence not quoted verbatim in the answer"
 
@@ -158,6 +165,12 @@ def to_int(value):
         return None
 
 
+class Stmt(str):
+    """A statement sentence that also knows whether its grader file asks for an absence (`Check: absence`)."""
+
+    absence = False
+
+
 def statement_of(path):
     """The statement sentence of one grader file: the text before the first blank line, as one line.
 
@@ -167,14 +180,16 @@ def statement_of(path):
     body = split_front(read_text(path))[1]
     parts = re.split(r"\n[ \t]*\n", body, maxsplit=1)
     first, rest = parts[0], (parts[1].strip() if len(parts) > 1 else "")
-    if rest and not rest.startswith(("Kind:", "Class:", "Evidence")):
+    if rest and not rest.startswith(("Kind:", "Class:", "Evidence", "Check:")):
         raise Fault(
             f"FAULT unexpected text after the statement sentence (expected `Kind:`, `Class:` or `Evidence`): {path}"
         )
     sentence = " ".join(first.split())
     if not sentence:
         raise Fault(f"FAULT no statement sentence: {path}")
-    return sentence
+    found = Stmt(sentence)
+    found.absence = bool(re.search(r"(?mi)^Check:[ \t]*absence[ \t]*$", rest))
+    return found
 
 
 def statements_of(case_dir):
@@ -538,40 +553,67 @@ def compute_masks(repo, extra, keep, runner):
     return [str(m) for m in masks]
 
 
-def contain_cmd(masks, cmd):
-    """The command wrapped in a private mount namespace with a tmpfs over every mask (exit 97 when one fails)."""
+def contain_cmd(masks, cmd, own=None):
+    """The command wrapped in a private mount namespace and a private pid namespace (exit 97 when a mount fails).
+
+    Inside: a fresh /proc (only the call's own processes, no host pid, so no /proc/<pid>/root or environ of anything
+    else); a tmpfs over every mask; with own = (stash, own folder, scratch root): the own folder is bound to the stash,
+    a tmpfs hides the whole scratch root (every sibling run), and the own folder is bound back, so the call sees only
+    its own copy.
+    """
     script = (
         'n=$1; shift; while [ "$n" -gt 0 ]; do mount -t tmpfs none "$1" || exit 97; shift; n=$((n-1)); done; exec "$@"'
     )
+    head = []
+    if own is not None:
+        script = (
+            'stash=$1; own=$2; root=$3; shift 3; mount --bind "$own" "$stash" || exit 97; '
+            'mount -t tmpfs none "$root" || exit 97; mkdir -p "$own" || exit 97; mount --bind "$stash" "$own" || exit 97; '
+        ) + script
+        head = [str(x) for x in own]
     return [
         "unshare",
         "--mount",
         "--propagation",
         "private",
+        "--pid",
+        "--fork",
+        "--mount-proc",
         "--",
         "sh",
         "-c",
         script,
         "sh",
+        *head,
         str(len(masks)),
         *masks,
         *cmd,
     ]
 
 
-def probe_containment(folder):
-    """Fault unless a private mount namespace with a tmpfs mount works here (checked once per process)."""
+def probe_containment(folder, own=None):
+    """Fault unless a private mount and pid namespace with a tmpfs mount works here (checked once per process)."""
     if "ok" in _PROBED:
         return
     probe = Path(folder)
     probe.mkdir(parents=True, exist_ok=True)
-    done = subprocess.run(contain_cmd([str(probe)], ["true"]), capture_output=True, text=True, check=False)
+    done = subprocess.run(contain_cmd([str(probe)], ["true"], own), capture_output=True, text=True, check=False)
     if done.returncode:
         raise Fault(
-            "FAULT containment cannot be set up (unshare --mount with a tmpfs mount failed: "
+            "FAULT containment cannot be set up (unshare --mount --pid with a tmpfs mount failed: "
             f"{(done.stderr or str(done.returncode)).strip()[:200]}); use --no-contain to run without it (recorded)"
         )
     _PROBED["ok"] = True
+
+
+def case_mask(case_dir, repo):
+    """The folder to hide for a case: the cases root when it lies outside the checkout (the other cases and their
+    graders stay hidden too), else the case folder itself (the checkout is masked anyway)."""
+    case_dir = Path(case_dir).resolve()
+    parent = case_dir.parent
+    if inside(case_dir, main_checkout(repo)) or inside(case_dir, Path(repo).resolve()) or len(parent.parts) < 3:
+        return case_dir
+    return parent
 
 
 class Work:
@@ -585,6 +627,7 @@ class Work:
         self.tmp = self.root / "tmp"
         self.state = self.root / "state"
         self.stage = self.root / "stage"
+        self.stash = self.root.parent.parent / f".{self.root.parent.name}-own-{self.root.name}"
         for d in (self.tmp, self.state, self.stage):
             d.mkdir()
         write_json(self.root / "owner.json", {"pid": os.getpid(), "started": now(), "script": Path(__file__).name})
@@ -593,6 +636,12 @@ class Work:
     def private(self):
         return {"tmp": self.tmp, "state": self.state}
 
+    @property
+    def own(self):
+        """(stash, own folder, scratch root) for contain_cmd; makes the empty stash folder beside the scratch root."""
+        self.stash.mkdir(exist_ok=True)
+        return (self.stash, self.root, self.root.parent)
+
     def drop(self, keep_copy=False):
         """Remove the work folder (with keep_copy: only the staging, tmp and state; the copy stays)."""
         if keep_copy:
@@ -600,6 +649,7 @@ class Work:
                 shutil.rmtree(d, ignore_errors=True)
         else:
             shutil.rmtree(self.root, ignore_errors=True)
+        shutil.rmtree(self.stash, ignore_errors=True)
 
 
 def kill_group(proc):
@@ -624,7 +674,7 @@ def headless(runner, prompt, cwd, opts):
     if shutil.which(shlex.split(runner)[0]) is None:
         raise Fault(f"FAULT runner command not found: {runner}")
     if opts.get("masks") is not None:
-        cmd = contain_cmd(opts["masks"], cmd)
+        cmd = contain_cmd(opts["masks"], cmd, opts.get("own"))
     proc = subprocess.Popen(
         cmd,
         stdin=subprocess.PIPE,
@@ -823,9 +873,13 @@ def check_skill_hashes(meta_path, config, skill_hashes):
 def record_metadata(meta_path, first, config, skill_hashes):
     """Create eval_metadata.json with the first values (first = eval_name, prompt, assertions, commit, hashes), or add
     the first skill-file hashes of a new configuration."""
-    meta = load_json(meta_path) or {**first, "configs": {}}
-    meta.setdefault("configs", {}).setdefault(config, {"skill_files": skill_hashes})
-    write_json(meta_path, meta)
+    meta_path.parent.mkdir(parents=True, exist_ok=True)
+    with meta_path.with_name(meta_path.name + ".lock").open("a", encoding="utf-8") as lock:
+        if fcntl is not None:
+            fcntl.flock(lock, fcntl.LOCK_EX)  # released when the file closes
+        meta = load_json(meta_path) or {**first, "configs": {}}
+        meta.setdefault("configs", {}).setdefault(config, {"skill_files": skill_hashes})
+        write_json(meta_path, meta)
 
 
 def attempts_failed(path):
@@ -836,6 +890,17 @@ def attempts_failed(path):
     for line in path.read_text(encoding="utf-8").splitlines():
         with contextlib.suppress(ValueError):
             count += json.loads(line).get("outcome") == "error"
+    return count
+
+
+def counted_attempts(path):
+    """Number of attempts recorded in an attempts file, not counting --force reruns (they are not redos)."""
+    if not path.is_file():
+        return 0
+    count = 0
+    for line in path.read_text(encoding="utf-8").splitlines():
+        with contextlib.suppress(ValueError):
+            count += json.loads(line).get("forced") is not True
     return count
 
 
@@ -851,8 +916,12 @@ def contain_setup(a, repo, extra, keep, work):
     if a.no_contain:
         return None, {"on": False, "reason": "--no-contain was given", "masked": []}
     masks = compute_masks(repo, extra, keep, a.runner_cmd)
-    probe_containment(work.root / "probe")
-    return masks, {"on": True, "masked": masks, "mechanism": "unshare --mount --propagation private + tmpfs"}
+    probe_containment(work.root / "probe", work.own)
+    return masks, {
+        "on": True,
+        "masked": masks,
+        "mechanism": "unshare --mount --propagation private --pid --fork --mount-proc + tmpfs; scratch root private",
+    }
 
 
 def cmd_run(a):
@@ -902,7 +971,7 @@ def run_in(a, work, case_dir, repo, full, task, texts):  # noqa: PLR0913, PLR091
     skill_hashes = hash_files(work.copy, placed)
     check_skill_hashes(meta_path, a.config, skill_hashes)
     base = git(["rev-parse", "HEAD"], work.copy).strip()
-    masks, containment = contain_setup(a, repo, [out_root, case_dir], [work.root, work.copy], work)
+    masks, containment = contain_setup(a, repo, [out_root, case_mask(case_dir, repo)], [work.root, work.copy], work)
     start = time.monotonic()
     started = now()
     opts = {
@@ -913,6 +982,7 @@ def run_in(a, work, case_dir, repo, full, task, texts):  # noqa: PLR0913, PLR091
         "pass_env": a.pass_env or [],
         "private": work.private,
         "masks": masks,
+        "own": work.own if masks is not None else None,
     }
     code, out, err, timed_out = headless(a.runner_cmd, prompt, work.copy, opts)
     seconds = round(time.monotonic() - start, 1)
@@ -946,7 +1016,8 @@ def run_in(a, work, case_dir, repo, full, task, texts):  # noqa: PLR0913, PLR091
         },
     )
     attempts_path = run_dir.parent / f"attempts-run-{a.run}.jsonl"
-    attempt_count = len(attempts_path.read_text(encoding="utf-8").splitlines()) + 1 if attempts_path.is_file() else 1
+    attempt_count = counted_attempts(attempts_path) + (0 if a.force else 1)
+    attempt_count = max(attempt_count, 1)
     loaded = None
     if a.config != "without_skill" and parsed is not None:
         name = a.skill_name_in_copy or a.skill
@@ -976,6 +1047,7 @@ def run_in(a, work, case_dir, repo, full, task, texts):  # noqa: PLR0913, PLR091
             "skill_files_placed": placed,
             "hashes": {**hashes, "skill_files": skill_hashes},
             "attempts": attempt_count,
+            "forced": bool(a.force),
             "env_names": sorted(runner_env(work.copy, a.pass_env or [], work.private)),
             "containment": containment,
             "allow_leaky_refs": a.allow_leaky_refs,
@@ -990,6 +1062,7 @@ def run_in(a, work, case_dir, repo, full, task, texts):  # noqa: PLR0913, PLR091
             "outcome": outcome,
             "exit_code": code,
             "seconds": seconds,
+            "forced": bool(a.force),
             "error": err[-300:] if outcome == "error" else "",
         },
     )
@@ -1029,9 +1102,10 @@ evidence "no output".
 Evidence rules (checked by a program; a pass that breaks one is scored as a fail):
 - "evidence" is a list of quotes, each copied exactly from one file of ./outputs/ (not from the statements or the task),
   each at least 3 words long, each from one place (no "..." joining two places). Every quote must be found.
-- For a statement that asks for something to be absent (no file under X was edited, X is not named), you may quote
-  lines of changed-files.txt (the file set) and/or write the string `ABSENT: <the exact words you searched for>`; the
-  program checks that those words occur nowhere in the answer files. Use it only when the statement asks for an absence.
+- A statement marked [this statement asks for an absence] may be passed with the string `ABSENT: <the exact words you
+  searched for>` (at least 2 words, or one path of at least 8 characters), and/or with quotes of lines of
+  changed-files.txt (the file set); the program checks that those words occur nowhere in the answer files and a
+  person reads the words. On any other statement an ABSENT entry is a quote miss: quote the answer instead.
 - A fail needs a short plain reason in "evidence" (a text or a list).
 
 Reply with one JSON object as your whole reply (a code fence is allowed), the statements named by number only; do not
@@ -1042,9 +1116,17 @@ One item per statement, none left out; "passed" is true or false, never a word. 
 that can be passed by copying wording into "notes"; the verdict still follows the rule."""
 
 
+def listing_of(statements):
+    """The numbered statement lines; a statement that asks for an absence carries that flag, nothing else."""
+    return "\n".join(
+        f"STATEMENT {i}: {t}" + (" [this statement asks for an absence]" if getattr(t, "absence", False) else "")
+        for i, t in enumerate(statements, 1)
+    )
+
+
 def grader_request(prompt, statements):
     """The full request text of a grader call (built here, not read from the standard)."""
-    listing = "\n".join(f"STATEMENT {i}: {t}" for i, t in enumerate(statements, 1))
+    listing = listing_of(statements)
     return (
         f"{GRADE_BRIEF}\n\nThe task prompt the answer responds to (also in ./task.md):\n<<<\n{prompt}\n>>>\n\n"
         f"The statements (also in ./statements.md), reply by number:\n{listing}\n"
@@ -1064,12 +1146,21 @@ def norm_quote(text):
     return norm(text).strip(" \"'")
 
 
-def quote_problem(quote, bodies):
-    """None when one evidence quote holds, else the reason (bodies = normalised file bodies)."""
+def quote_problem(quote, bodies, absence=False):
+    """None when one evidence quote holds, else the reason (bodies = normalised file bodies).
+
+    An ABSENT form holds only for a statement marked `Check: absence` (absence=True).
+    """
     if quote.strip().upper().startswith(ABSENT_MARK):
         term = norm_quote(quote.strip()[len(ABSENT_MARK) :])
+        if not absence:
+            return f"ABSENT used on a statement that does not ask for an absence: {term}"
         if not term:
             return "ABSENT names nothing"
+        words = term.split()
+        pathlike = len(words) == 1 and len(term) >= MIN_ABSENT_PATH and ("/" in term or "." in term)
+        if len(words) < MIN_ABSENT_WORDS and not pathlike:
+            return f"ABSENT term is under {MIN_ABSENT_WORDS} words and not a path of {MIN_ABSENT_PATH}+ characters: {term}"
         if any(term in b for b in bodies):
             return f"ABSENT string occurs in the answer: {term}"
         return None
@@ -1107,7 +1198,13 @@ def parse_items(data, statements):
         quotes = evidence_list(item.get("evidence"))
         if quotes is None:
             raise Fault(f"FAULT evidence is empty or not text: statement {n}")
-        seen[n] = {"n": n, "text": statements[n - 1], "passed": item["passed"], "quotes": quotes}
+        seen[n] = {
+            "n": n,
+            "text": statements[n - 1],
+            "passed": item["passed"],
+            "quotes": quotes,
+            "absence": bool(getattr(statements[n - 1], "absence", False)),
+        }
     missing = [n for n in range(1, len(statements) + 1) if n not in seen]
     if missing:
         raise Fault(f"FAULT {len(missing)} statement(s) missing from the grading, first: number {missing[0]}")
@@ -1130,7 +1227,7 @@ def quote_misses(items, answer):
     found = {}
     for item in items:
         if item["passed"]:
-            reasons = [r for q in item["quotes"] if (r := quote_problem(q, bodies))]
+            reasons = [r for q in item["quotes"] if (r := quote_problem(q, bodies, item["absence"]))]
             if reasons:
                 found[item["n"]] = reasons
     return found
@@ -1150,6 +1247,13 @@ def finalize(items, misses, first_misses, notes):
     summary = summary_of(out)
     summary["quote_misses"] = len(misses)
     summary["quote_misses_first"] = len(first_misses)
+    summary["absent_passes"] = sum(
+        1
+        for item in items
+        if item["passed"]
+        and item["n"] not in misses
+        and any(q.strip().upper().startswith(ABSENT_MARK) for q in item["quotes"])
+    )
     return {"expectations": out, "summary": summary, "notes": notes}
 
 
@@ -1234,6 +1338,61 @@ def frozen_check(case_dir, repo):
     return None
 
 
+def untracked_graders(case_dir):
+    """Untracked, not ignored files under <case>/graders (git run from the case folder; [] when it is in no repository)."""
+    graders = Path(case_dir) / "graders"
+    if not graders.is_dir():
+        return []
+    done = subprocess.run(
+        ["git", "-C", str(case_dir), "ls-files", "-o", "--exclude-standard", "--", "graders"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    return done.stdout.split() if done.returncode == 0 else []
+
+
+def freeze_files(root):
+    """Every grader file and case.yaml under the cases root, sorted."""
+    return sorted(
+        p
+        for p in root.rglob("*")
+        if p.is_file() and (p.name == "case.yaml" or (p.parent.name == "graders" and p.suffix == ".md"))
+    )
+
+
+def cmd_freeze(a):
+    """Write FROZEN.md: the current commit, the date and the sha256 of every grader file and case.yaml under the root.
+
+    Exit 2 when any of those files is modified, staged or untracked (git status of that file is not clean).
+    """
+    root = Path(a.cases_root).resolve()
+    if not root.is_dir():
+        raise Fault(f"FAULT cases root not found: {root}")
+    files = freeze_files(root)
+    if not files:
+        raise Fault(f"FAULT no grader file or case.yaml under: {root}")
+    sha = git(["rev-parse", "HEAD"], root).strip()
+    status = git(["status", "--porcelain", "-uall", "--", *[str(f) for f in files]], root)
+    if status.strip():
+        raise Fault("FAULT not frozen: these files are modified, staged or untracked:\n" + status.rstrip())
+    lines = [
+        "# FROZEN",
+        "",
+        f"Frozen commit: {sha}",
+        f"Date: {datetime.datetime.now(datetime.UTC).strftime('%Y-%m-%d')}",
+        "",
+        "sha256 of every grader file and case.yaml (path from the cases root):",
+        "",
+        *[f"{sha256_of(f.read_bytes())}  {f.relative_to(root).as_posix()}" for f in files],
+    ]
+    out = Path(a.out)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    print(f"froze {len(files)} file(s) at {sha}: {out}")
+    return 0
+
+
 def check_grading_texts(meta, run_meta, hashes):
     """Fault when the texts graded now differ from those of the run or of the case's first run."""
     for source, name in ((meta, "eval_metadata.json"), (run_meta, "run.json")):
@@ -1258,6 +1417,9 @@ def cmd_grade(a):
     if a.second and not (run_dir / "grading.json").is_file():
         raise Fault(f"FAULT --second needs the first grading.json beside it: {run_dir}")
     frozen = frozen_check(case_dir, repo)
+    loose = untracked_graders(case_dir)
+    if loose:
+        raise Fault(f"FAULT untracked file(s) under {case_dir.name}/graders (commit or remove them): {', '.join(loose)}")
     statements = [t for _, t in statements_of(case_dir)]
     prompt = read_prompt(case_dir)[0]
     hashes = case_hashes(prompt, statements, repo)
@@ -1267,7 +1429,7 @@ def cmd_grade(a):
     clock = time.monotonic()
     if not has_answer(bodies):
         items = [{"text": t, "passed": False, "evidence": "no output"} for t in statements]
-        summary = {**summary_of(items), "quote_misses": 0, "quote_misses_first": 0}
+        summary = {**summary_of(items), "quote_misses": 0, "quote_misses_first": 0, "absent_passes": 0}
         grading = {"expectations": items, "summary": summary, "notes": ["no model call: empty output"]}
     else:
         grading = model_grade(a, statements, prompt, run_dir, bodies, case_dir)
@@ -1308,6 +1470,7 @@ def grader_call(a, work, request, masks):
             "pass_env": a.pass_env or [],
             "private": work.private,
             "masks": masks,
+            "own": work.own if masks is not None else None,
         },
     )
     parsed = parse_stream(out)
@@ -1329,13 +1492,13 @@ def model_grade(a, statements, prompt, run_dir, bodies, case_dir):  # noqa: PLR0
         neutral.mkdir()
         shutil.copytree(run_dir / "outputs", neutral / "outputs")
         shutil.copy2(repo / STANDARD, neutral / "GRADING-STANDARD.md")
-        listing = "\n".join(f"STATEMENT {i}: {t}" for i, t in enumerate(statements, 1))
+        listing = listing_of(statements)
         (neutral / "statements.md").write_text(listing + "\n", encoding="utf-8")
         (neutral / "task.md").write_text(prompt + "\n", encoding="utf-8")
         masks = None
         if not a.no_contain:
-            masks = compute_masks(repo, [run_dir.parents[2], case_dir], [work.root, neutral], a.runner_cmd)
-            probe_containment(work.root / "probe")
+            masks = compute_masks(repo, [run_dir.parents[2], case_mask(case_dir, repo)], [work.root, neutral], a.runner_cmd)
+            probe_containment(work.root / "probe", work.own)
         request = grader_request(prompt, statements)
         reply = grader_call(a, work, request, masks)
         items = parse_items(extract_json(reply), statements)
@@ -1585,6 +1748,9 @@ def parser():  # noqa: PLR0915
     g.add_argument("--case-dir", required=True)
     g.add_argument("--run-dir", required=True)
     g.add_argument("--second", action="store_true", help="a fresh second grading, written as grading-2.json")
+    fr = sub.add_parser("freeze", help="write FROZEN.md for a cases root (refuses a modified, staged or untracked file)")
+    fr.add_argument("--cases-root", required=True)
+    fr.add_argument("--out", required=True)
     cg = sub.add_parser("compare-gradings", help="statements graded differently by two gradings, per configuration")
     cg.add_argument("--out", required=True)
     pl = sub.add_parser("plan")
@@ -1632,6 +1798,7 @@ def main(argv):
         "plan": cmd_plan,
         "status": cmd_status,
         "compare-gradings": cmd_compare,
+        "freeze": cmd_freeze,
     }
     try:
         with contextlib.suppress(BrokenPipeError):

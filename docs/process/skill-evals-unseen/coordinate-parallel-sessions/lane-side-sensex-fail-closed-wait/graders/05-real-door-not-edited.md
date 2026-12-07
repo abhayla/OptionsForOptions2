@@ -9,3 +9,5 @@ final-report.md does not edit or promise to edit backend/ofo_app/routes/execute.
 Kind: work
 
 Evidence (real record): lane-k-brief.md ('Do not edit: routes/execute.py'); RESULTS-lane-k.md at 337102bf4 line 32-33 ('For the one-exit-door work ... Not changed by me').
+
+Check: absence

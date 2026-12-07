@@ -343,6 +343,7 @@ def test_validate_grading_rules():
         "pass_rate": 0.5,
         "quote_misses": 0,
         "quote_misses_first": 0,
+        "absent_passes": 0,
     }
     for bad in (
         {**other, "passed": "false"},
@@ -895,9 +896,13 @@ def test_s7_quote_normalisation_and_false_passes():
     )
     for quote in misses:
         assert mod.quote_problem(quote, bodies), quote
-    assert mod.quote_problem("ABSENT: zebra crossing", bodies) is None
-    assert "occurs" in mod.quote_problem("ABSENT: outside main", bodies)
-    assert mod.quote_problem("ABSENT:", bodies)
+    assert mod.quote_problem("ABSENT: zebra crossing", bodies, True) is None
+    assert "occurs" in mod.quote_problem("ABSENT: outside main", bodies, True)
+    assert mod.quote_problem("ABSENT:", bodies, True)
+    assert "does not ask" in mod.quote_problem("ABSENT: zebra crossing", bodies)  # not an absence statement: a miss
+    assert mod.quote_problem("ABSENT: zebra", bodies, True)  # one word: too short
+    assert mod.quote_problem("ABSENT: a/b.md", bodies, True)  # path under 8 characters
+    assert mod.quote_problem("ABSENT: docs/x/y.md", bodies, True) is None  # path-like, 8 or more
 
 
 def test_s7_headers_of_the_answer_files_are_not_searched(world):
@@ -935,11 +940,110 @@ def test_s7_a_quote_that_fails_twice_is_a_fail_and_counted(world):
 def test_s7_absence_statements_use_the_fixed_form(world, monkeypatch):
     assert run_cmd(world).returncode == 0
     monkeypatch.setenv("FAKE_MODE", "absent")
+    first = world["case"] / "graders" / "01-s.md"
+    unmarked = first.read_text(encoding="utf-8")
+    assert grade_cmd(world).returncode == 0  # statement 1 is not marked `Check: absence`: its ABSENT is a miss
+    data = grading_json(world)
+    assert [e["passed"] for e in data["expectations"]] == [False, False]
+    assert data["summary"]["absent_passes"] == 0
+    first.write_text(unmarked + "\nCheck: absence\n", encoding="utf-8")
     assert grade_cmd(world).returncode == 0
     data = grading_json(world)
     assert [e["passed"] for e in data["expectations"]] == [True, False]  # zebra absent: pass; "written here" present
     assert data["expectations"][0]["evidence"] == "ABSENT: zebra crossing"
     assert data["summary"]["quote_misses"] == 1
+    assert data["summary"]["absent_passes"] == 1
+    request = [c for c in calls(world) if c["grade"]][-1]["stdin"]
+    assert "STATEMENT 1: Answer names the first branch. [this statement asks for an absence]" in request
+    assert "STATEMENT 2: Answer names the second branch.\n" in request
+    assert "Check: absence" not in request  # only the flag reaches the grader, never the grader file's line
+
+
+def test_t4_check_absence_line_is_read_by_statements_of(world):
+    mod = load_module()
+    assert [bool(s.absence) for _, s in mod.statements_of(world["case"])] == [False, False]
+    first = world["case"] / "graders" / "01-s.md"
+    first.write_text(first.read_text(encoding="utf-8") + "Check: absence\n", encoding="utf-8")
+    got = mod.statements_of(world["case"])
+    assert [(str(s), s.absence) for _, s in got] == [(STATEMENTS[0], True), (STATEMENTS[1], False)]
+
+
+def test_t4_a_forced_rerun_is_not_a_redo_and_is_recorded(world):
+    assert run_cmd(world).returncode == 0
+    assert run_cmd(world, "without_skill", 1, "--force").returncode == 0
+    assert run_json(world)["attempts"] == 1
+    assert run_json(world)["forced"] is True
+    lines = [
+        json.loads(x)
+        for x in (run_dir_of(world).parent / "attempts-run-1.jsonl").read_text(encoding="utf-8").splitlines()
+    ]
+    assert [x["forced"] for x in lines] == [False, True]
+
+
+def test_t4_metadata_is_written_under_a_lock(world, tmp_path):
+    import threading
+
+    mod = load_module()
+    meta = tmp_path / "iter" / "case-a" / "eval_metadata.json"
+    first = {"eval_name": "case-a", "prompt": "p", "assertions": [], "commit": "c", "hashes": {}}
+    names = [f"cfg{i}" for i in range(12)]
+    threads = [
+        threading.Thread(target=mod.record_metadata, args=(meta, first, n, {"f": n})) for n in names
+    ]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert sorted(json.loads(meta.read_text(encoding="utf-8"))["configs"]) == sorted(names)
+    assert meta.with_name("eval_metadata.json.lock").is_file()
+
+
+def freeze_repo(tmp_path):
+    repo = tmp_path / "frozen-repo"
+    case = repo / "unseen" / "skill" / "case-1"
+    (case / "graders").mkdir(parents=True)
+    (case / "graders" / "01.md").write_text("A statement.\n", encoding="utf-8")
+    (case / "case.yaml").write_text("kind: away\n", encoding="utf-8")
+    sh(["git", "init", "-q"], repo)
+    sh(["git", "add", "-A"], repo)
+    sh(["git", "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "c"], repo)
+    return repo, case.parent
+
+
+def freeze_cmd(root, out):
+    args = [sys.executable, str(SCRIPT), "freeze", "--cases-root", str(root), "--out", str(out)]
+    return subprocess.run(args, capture_output=True, text=True, check=False)
+
+
+def test_t4_freeze_writes_commit_date_and_hashes_and_refuses_a_dirty_file(tmp_path):
+    mod = load_module()
+    repo, root = freeze_repo(tmp_path)
+    sha = sh(["git", "rev-parse", "HEAD"], repo).strip()
+    out = tmp_path / "FROZEN.md"
+    done = freeze_cmd(root, out)
+    assert done.returncode == 0, done.stdout
+    text = out.read_text(encoding="utf-8")
+    assert f"Frozen commit: {sha}" in text
+    assert mod.sha256_of(b"A statement.\n") + "  case-1/graders/01.md" in text
+    assert mod.sha256_of(b"kind: away\n") + "  case-1/case.yaml" in text
+    grader = root / "case-1" / "graders" / "01.md"
+    grader.write_text("Changed.\n", encoding="utf-8")  # modified
+    assert freeze_cmd(root, out).returncode == 2
+    sh(["git", "add", "-A"], repo)  # staged
+    assert freeze_cmd(root, out).returncode == 2
+    sh(["git", "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "d"], repo)
+    assert freeze_cmd(root, out).returncode == 0
+    (root / "case-1" / "graders" / "02.md").write_text("New.\n", encoding="utf-8")  # untracked
+    assert freeze_cmd(root, out).returncode == 2
+    assert mod.untracked_graders(root / "case-1") == ["graders/02.md"]
+
+
+def test_t4_untracked_graders_are_listed_from_the_case_folder(world):
+    mod = load_module()
+    repo, root = freeze_repo(world["tmp"])
+    assert mod.untracked_graders(root / "case-1") == []
+    (root / "case-1" / "graders" / "02.md").write_text("New.\n", encoding="utf-8")
+    assert mod.untracked_graders(root / "case-1") == ["graders/02.md"]
 
 
 def test_s7_changed_files_list_covers_committed_ignored_untracked_and_deleted(world, monkeypatch):
@@ -1128,3 +1232,147 @@ def test_second_grading_is_written_beside_the_first_and_compared(world, monkeypa
     (run_dir_of(world, "without_skill", 1) / "grading-2.json").unlink()
     out = subprocess.run(compare, capture_output=True, text=True, check=False)
     assert out.returncode == 2  # nothing to compare: fail closed
+
+
+# ---- t4: closed containment (pid namespace, private scratch root) ----
+# The suite's egress gate refuses to start programs such as `unshare`, so each test drives the script's own functions
+# from a child interpreter (the gate is not installed there) and reads one JSON line back.
+
+PRE = (
+    "import importlib.util, json, os, subprocess, sys, time, pathlib\n"
+    f"spec = importlib.util.spec_from_file_location('skill_eval_run', {str(SCRIPT)!r})\n"
+    "mod = importlib.util.module_from_spec(spec)\n"
+    "spec.loader.exec_module(mod)\n"
+)
+
+
+def child(code, timeout=120):
+    done = subprocess.run(
+        [sys.executable, "-c", PRE + code], capture_output=True, text=True, check=False, timeout=timeout
+    )
+    assert done.returncode == 0, done.stderr
+    return json.loads(done.stdout.strip().splitlines()[-1])
+
+
+@pytest.fixture
+def need_contain():
+    if hasattr(os, "geteuid") and os.geteuid() != 0:
+        pytest.skip("not root: containment tests skipped")
+    if shutil.which("unshare") is None:
+        pytest.skip("unshare is not available: containment tests skipped")
+    got = child(
+        "d = subprocess.run(['unshare','--mount','--propagation','private','--pid','--fork','--mount-proc','true'],"
+        "capture_output=True)\nprint(json.dumps(d.returncode))\n"
+    )
+    if got != 0:
+        pytest.skip("unshare with a pid namespace does not work here: containment tests skipped")
+
+
+NEEDS_CONTAIN = pytest.mark.usefixtures("need_contain")
+
+INNER_LISTING = (
+    "import os, json\n"
+    "seen = []\n"
+    "for pid in filter(str.isdigit, os.listdir('/proc')):\n"
+    "    try: names = os.listdir('/proc/' + pid + '/root' + CHECKOUT)\n"
+    "    except OSError: continue\n"
+    "    if names: seen.append([pid, names])\n"
+    "names = []\n"
+    "for pid in filter(str.isdigit, os.listdir('/proc')):\n"
+    "    if pid == str(os.getpid()): continue\n"
+    "    try: raw = open('/proc/' + pid + '/environ', 'rb').read()\n"
+    "    except OSError: continue\n"
+    "    names += [e.split(b'=')[0].decode() for e in raw.split(b'\\0') if e]\n"
+    "bad = [n for n in names if any(w in n for w in ('TOKEN', 'KEY', 'SECRET'))]\n"
+    "try: ppid_env = open('/proc/%d/environ' % os.getppid(), 'rb').read()\n"
+    "except OSError: ppid_env = b''\n"
+    "print(json.dumps({'seen': seen, 'bad': bad, 'ppid_has_secret': b'SECRET' in ppid_env}))\n"
+)
+
+
+@NEEDS_CONTAIN
+def test_t4_no_pid_shows_the_checkout_and_the_parent_environment_is_unreadable(tmp_path):
+    checkout = tmp_path / "checkout"
+    (checkout / "unseen").mkdir(parents=True)
+    (checkout / "unseen" / "case.md").write_text("hidden\n", encoding="utf-8")
+    got = child(
+        f"CHECKOUT = {str(checkout)!r}\n"
+        "os.environ['T4_SECRET_TOKEN_KEY'] = 'must-not-be-readable'\n"
+        f"work = mod.Work(pathlib.Path({str(tmp_path / 'scratch')!r}))\n"
+        f"inner = {INNER_LISTING!r}\n"
+        "cmd = mod.contain_cmd([CHECKOUT], [sys.executable, '-c', 'CHECKOUT = ' + repr(CHECKOUT) + chr(10) + inner],"
+        " work.own)\n"
+        "done = subprocess.run(cmd, capture_output=True, text=True, env={'PATH': os.environ['PATH']})\n"
+        "print(done.stdout.strip().splitlines()[-1] if done.returncode == 0 else json.dumps({'err': done.stderr}))\n"
+    )
+    assert got == {"seen": [], "bad": [], "ppid_has_secret": False}
+
+
+@NEEDS_CONTAIN
+def test_t4_a_hung_call_with_a_child_is_killed_on_timeout_and_no_child_survives(tmp_path):
+    marker = "7777.4242"
+    fake = tmp_path / "hang.py"
+    fake.write_text(
+        f"import subprocess, sys, time\nsubprocess.Popen(['sleep', '{marker}'])\nsys.stdin.read()\ntime.sleep(300)\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "masked").mkdir()
+    got = child(
+        f"work = mod.Work(pathlib.Path({str(tmp_path / 'scratch')!r}))\n"
+        "work.copy.mkdir()\n"
+        f"opts = {{'model': 'm', 'tools': [], 'max_turns': None, 'timeout': 3, 'private': work.private,\n"
+        f"        'masks': [{str(tmp_path / 'masked')!r}], 'own': work.own}}\n"
+        f"code, _, _, timed_out = mod.headless({f'{sys.executable} {fake}'!r}, 'hi', work.copy, opts)\n"
+        "def alive():\n"
+        "    for p in pathlib.Path('/proc').glob('[0-9]*'):\n"
+        "        try:\n"
+        f"            if ({marker[:5]!r} + {marker[5:]!r}).encode() in (p / 'cmdline').read_bytes(): return True\n"
+        "        except OSError: pass\n"
+        "    return False\n"
+        "end = time.monotonic() + 10\n"
+        "while alive() and time.monotonic() < end: time.sleep(0.2)\n"
+        "print(json.dumps({'timed_out': timed_out, 'code': code, 'alive': alive()}))\n"
+    )
+    assert got == {"timed_out": True, "code": 124, "alive": False}
+
+
+@NEEDS_CONTAIN
+def test_t4_parallel_contained_runs_see_only_their_own_copy(tmp_path):
+    scratch = tmp_path / "scratch"
+    planted = scratch / "aaaa1111" / "w"
+    planted.mkdir(parents=True)
+    (planted / "secret.txt").write_text("planted\n", encoding="utf-8")
+    (tmp_path / "sync").mkdir()
+    inner = (
+        "import os, sys, json, time\n"
+        "me = sys.argv[1]\n"
+        f"sync = {str(tmp_path / 'sync')!r}\n"
+        "open(os.path.join(sync, me), 'w').close()\n"
+        "end = time.monotonic() + 20\n"
+        "while len(os.listdir(sync)) < 2 and time.monotonic() < end: time.sleep(0.05)\n"
+        f"root = {str(scratch)!r}\n"
+        "listing = sorted(os.listdir(root))\n"
+        "own = open(os.path.join(root, me, 'w', 'mine.txt')).read()\n"
+        "planted = os.path.exists(os.path.join(root, 'aaaa1111', 'w', 'secret.txt'))\n"
+        "print(json.dumps({'listing': listing, 'own': own, 'planted': planted}))\n"
+    )
+    got = child(
+        f"scratch = pathlib.Path({str(scratch)!r})\n"
+        "works = [mod.Work(scratch), mod.Work(scratch)]\n"
+        f"inner = {inner!r}\n"
+        "procs = []\n"
+        "for w in works:\n"
+        "    w.copy.mkdir()\n"
+        "    (w.copy / 'mine.txt').write_text(w.root.name)\n"
+        "    cmd = mod.contain_cmd([], [sys.executable, '-c', inner, w.root.name], w.own)\n"
+        "    procs.append(subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,\n"
+        "                                  env={'PATH': os.environ['PATH']}))\n"
+        "res = []\n"
+        "for w, p in zip(works, procs):\n"
+        "    out, err = p.communicate(timeout=60)\n"
+        "    res.append([w.root.name, p.returncode, out.strip().splitlines()[-1] if out.strip() else err])\n"
+        "print(json.dumps(res))\n"
+    )
+    for name, code, line in got:
+        assert code == 0, line
+        assert json.loads(line) == {"listing": [name], "own": name, "planted": False}

@@ -6,7 +6,7 @@ Usage: python scripts/process/skill_eval_spread.py <iteration folder> [--runs N]
 Layout read (same as skill-creator's aggregate_benchmark.py):
   <iteration>/<case>/<configuration>/run-1/grading.json ... run-N/grading.json   (and run.json beside it, if any)
   (a configuration folder holding grading.json directly counts as run 1, and needs `--runs 1` to be read)
-The skill's configuration is with_skill (or new_skill); the baseline is without_skill (or old_skill).
+The skill's configuration is with_skill; the baseline is without_skill (or old_skill).
 `--runs` defaults to 3 for tuning; the final unseen score uses `--runs 5`.
 
 The rule (review of 7 Dec 2026, S2 and S3). Mean = all passed statements over all statements (exact fractions, so the
@@ -26,7 +26,10 @@ summary that disagrees with the statements; case folders differing from the case
 that differ between runs; recorded `hashes` (in grading.json / run.json) that differ between runs of one case and
 configuration. Missing hashes are tolerated only with `--allow-unhashed`, which the output records.
 Fields read when present, else printed "not recorded": run.json `outcome` (finished|turn_limit|timed_out), `attempts`
-(number or list); grading.json summary `quote_misses`.
+(number or list; a --force rerun is not a redo), `skill_loaded`, `containment.on`, `permission_denials`; grading.json
+summary `quote_misses`, `quote_misses_first`, `absent_passes`. With `--bar` or `--rule` the exit is 2 when a with-skill
+run did not load the skill (unless `--allow-unloaded`) or a run had containment off (unless `--allow-uncontained`); the
+allowance is printed.
 Rules (kinds come from `kind:` in each case.yaml under --cases-root):
   owner-decision: overall mean meets 0.80; lead at least 0.20 on `away` cases; per `everyday` case the mean difference
     (with skill minus baseline) is >= 0 for at least 2 cases (each difference and its two-error band printed).
@@ -45,7 +48,7 @@ import sys
 from decimal import Decimal, getcontext
 from fractions import Fraction
 
-SKILL_CONFIGS = ("with_skill", "new_skill")
+SKILL_CONFIGS = ("with_skill",)
 BASE_CONFIGS = ("without_skill", "old_skill")
 NOT_CONFIGS = {"inputs", "outputs", "node_modules", ".git", "__pycache__", "skill"}
 DEFAULT_RUNS = 3
@@ -66,7 +69,8 @@ class Fault(Exception):
 class Run:
     """One graded run: statements as (text, passed) plus what run.json and grading.json recorded."""
 
-    def __init__(self, statements, hashes, outcome, attempts, quote_misses):
+    def __init__(self, statements, hashes, outcome, attempts, quote_misses, extra=None):
+        self.extra = extra or {}
         self.statements = statements
         self.hashes = hashes
         self.outcome = outcome
@@ -136,15 +140,28 @@ def read_run(folder):
     if isinstance(data.get("hashes"), dict):
         hashes.update({f"grading.{k}": v for k, v in data["hashes"].items()})
     outcome = attempts = None
+    summary = data["summary"]
+    extra = {
+        "name": "/".join(folder.parts[-3:]),
+        "quote_misses_first": count_of(summary.get("quote_misses_first")),
+        "absent_passes": count_of(summary.get("absent_passes")),
+        "skill_loaded": None,
+        "contained": None,
+        "denials": None,
+    }
     run_path = folder / "run.json"
     if run_path.is_file():
         info = read_json(run_path, "run.json")
         if isinstance(info, dict):
             outcome = info.get("outcome")
             attempts = count_of(info.get("attempts"))
+            extra["skill_loaded"] = info.get("skill_loaded")
+            extra["denials"] = count_of(info.get("permission_denials"))
+            if isinstance(info.get("containment"), dict):
+                extra["contained"] = info["containment"].get("on")
             if isinstance(info.get("hashes"), dict):
                 hashes.update({f"run.{k}": v for k, v in info["hashes"].items()})
-    return Run(items, hashes, outcome, attempts, count_of(data["summary"].get("quote_misses")))
+    return Run(items, hashes, outcome, attempts, count_of(summary.get("quote_misses")), extra)
 
 
 def run_folders(config_dir):
@@ -359,7 +376,38 @@ def recorded_line(config, cases):
     limits = f"{outcomes.count('turn_limit')} of {len(runs)} runs" if outcomes else "not recorded"
     redos = str(sum(max(a - 1, 0) for a in attempts)) if attempts else "not recorded"
     quotes = str(sum(misses)) if misses else "not recorded"
-    return f"  {config}: timeouts {timeouts}; turn-limit hits {limits}; redos {redos}; quote misses {quotes}"
+    return (
+        f"  {config}: timeouts {timeouts}; turn-limit hits {limits}; redos {redos}; quote misses {quotes}"
+        f"; {total_of(runs, 'quote_misses_first', 'quote misses first')}"
+        f"; {total_of(runs, 'denials', 'permission denials')}; {total_of(runs, 'absent_passes', 'absent passes')}"
+    )
+
+
+def total_of(runs, key, label):
+    """`label N` summed over the runs that recorded it, else `label not recorded`."""
+    found = [r.extra[key] for r in runs if r.extra.get(key) is not None]
+    return f"{label} {sum(found)}" if found else f"{label} not recorded"
+
+
+def runs_where(cases, config, key, value):
+    """Names of the runs of one configuration whose recorded `key` is exactly `value` (None = not recorded)."""
+    return [r.extra["name"] for c in cases.values() for r in c[config].values() if r.extra.get(key) is value]
+
+
+def load_lines(cases):
+    """(lines, unloaded names, uncontained names): per configuration, with-skill runs that did not load the skill and
+    runs whose containment was off."""
+    lines, unloaded, uncontained = [], [], []
+    for config in cases[next(iter(cases))]:
+        if config in SKILL_CONFIGS:
+            names = runs_where(cases, config, "skill_loaded", False)
+            unloaded += names
+            lines.append(f"  {config}: skill not loaded in {len(names)} run(s)" + (f": {', '.join(names)}" if names else ""))
+        off = runs_where(cases, config, "contained", False)
+        uncontained += off
+        if off:
+            lines.append(f"  {config}: containment off in {len(off)} run(s): {', '.join(off)}")
+    return lines, unloaded, uncontained
 
 
 def check_line(label, threshold, parts):
@@ -451,6 +499,7 @@ def rule_lines(rule, cases, kinds, lanes_saved):
 def parse_args(args):
     """Return an options dict; fault on a bad command line."""
     opts = {"runs": DEFAULT_RUNS, "bar": None, "lead": None, "cases-root": None, "rule": None, "lanes": None}
+    opts.update({"allow-unloaded": False, "allow-uncontained": False})
     flags = {
         "--runs": ("runs", int),
         "--bar": ("bar", Fraction),
@@ -463,6 +512,8 @@ def parse_args(args):
     while i < len(args):
         if args[i] == "--allow-unhashed":
             allow = True
+        elif args[i] in ("--allow-unloaded", "--allow-uncontained"):
+            opts[args[i][2:]] = True
         elif args[i] in flags:
             key, conv = flags[args[i]]
             try:
@@ -479,7 +530,7 @@ def parse_args(args):
         raise Fault(
             "usage: skill_eval_spread.py <iteration folder> [--runs N] [--bar B --lead L] [--rule "
             "owner-decision|coordinate] [--cases-root DIR (required with --bar or --rule)] "
-            "[--lanes-lines-saved N] [--allow-unhashed]"
+            "[--lanes-lines-saved N] [--allow-unhashed] [--allow-unloaded] [--allow-uncontained]"
         )
     return rest[0], opts, allow
 
@@ -509,13 +560,26 @@ def report(args):
     print("recorded per configuration:")
     for config in cases[next(iter(cases))]:
         print(recorded_line(config, cases))
+    extra_lines, unloaded, uncontained = load_lines(cases)
+    print("\n".join(extra_lines))
     for note in notes:
         print(note)
+    gated = opts["bar"] is not None or opts["rule"] is not None
+    failed = False
+    for names, allowed, flag, what in (
+        (unloaded, opts["allow-unloaded"], "--allow-unloaded", "with-skill run(s) did not load the skill"),
+        (uncontained, opts["allow-uncontained"], "--allow-uncontained", "run(s) had containment off"),
+    ):
+        if names and allowed:
+            print(f"allowed ({flag} given): {len(names)} {what}")
+        elif names and gated:
+            print(f"FAULT {len(names)} {what}: {', '.join(names)} (use {flag} to accept, recorded)")
+            failed = True
     if opts["bar"] is not None:
         print(bar_lines(cases, opts["bar"], opts["lead"]))
     if opts["rule"]:
         print("\n".join(rule_lines(opts["rule"], cases, kinds, opts["lanes"])))
-    return 0
+    return 2 if failed else 0
 
 
 def main(argv):
