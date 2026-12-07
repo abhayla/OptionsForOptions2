@@ -12,8 +12,8 @@ owner-decision 0.5438, merge 0.5317 (source: handover file, table of 7 Dec).
 
 The first test was too noisy to decide by (the unchanged live `lanes` text scored 0.61, then 0.39). Before any
 rewrite, for each of the six:
-1. Three runs per test case, with the skill and without it. Report the mean and the spread (lowest and highest run)
-   for every case and for the skill as a whole. A gap smaller than the spread is called "not shown".
+1. Three runs per test case, with the skill and without it. Report the mean and its error (from how much the runs vary)
+   for every case and for the skill as a whole. A result that two errors could overturn is called "not shown" (section 4).
 2. Pass statements frozen first. For each case, the list of statements that say what a good answer must contain is
    saved in a single dated save-point that nobody changes afterwards, with its number written in the skill's folder.
    Some statements from the first test could be passed just by following wording added to the skill later (7 to 11 of
@@ -56,10 +56,12 @@ rewrite, for each of the six:
    found in the skill).
 3. Re-score on the open cases: 3 runs per case with the skill. Compare with the earlier mean and spread.
 4. Stop early when the open-case mean reaches 0.80 and is at least 0.20 above the baseline mean, or when a loop
-   gains less than the spread. Never more than 3 loops. Then go to the unseen score.
-5. Final score: unseen cases only, 3 runs each, with the skill and the baseline. This is the go-live verdict.
+   gains less than two errors of the mean (the checker prints the error). Never more than 3 loops. Then go to the unseen score.
+5. Final score: unseen cases only, 5 runs each (not 3: see section 4), with the skill and the baseline. This is the
+   go-live verdict. One run per case per configuration is then graded a second time to measure how often two grader
+   calls disagree (reported as a count of statements graded differently; the first grading stays the one scored).
 
-## 4. Go-live bar (the contract's bars, applied to unseen cases only; one addition marked below)
+## 4. Go-live bar (the contract's bars, applied to unseen cases only; two additions marked below)
 
 - Standard bar (fix-bug, audit, merge, handover): the share of statements passed with the skill is at least 0.80,
   and at least 0.20 higher than without the skill; every statement of every case is counted, none left out.
@@ -68,26 +70,35 @@ rewrite, for each of the six:
 - `coordinate-parallel-sessions` (the contract's "p bar"): the new skill together with the shortened `lanes` passes at
   least 0.80 and is not more than 0.05 below the current `lanes` on the coordinator cases; a case seen from a helper
   session (not the coordinator) still passes with the shortened `lanes`; and `lanes` becomes at least 80 lines shorter.
-- ADDITION to the contract's bars (not in the contract): with only 2 to 4 unseen cases per skill, the mean must also beat the
-  bar by more than the reported spread. If it does not, the packet says "not shown" and the owner decides; the session
-  does not round up. This was decided by the main session under the owner's standing instruction A9.
+- ADDITION 1 to the contract's bars (not in the contract), the two-error rule, replacing the earlier "beat the bar by
+  more than the spread" (a review of 7 Dec found that rule gave a skill truly at 0.90 "bar met" only 1 time in 5 and a
+  skill truly at 0.85 a flat "not met" 1 time in 4). For each bar the checker computes the mean (or the lead) and its
+  error from how much the runs vary. "Bar met": the value minus two errors is still at or above the bar, for the mean
+  and for the lead. "Bar not met": the value plus two errors is still below. Otherwise "not shown" and the owner
+  decides; the session does not round up. Method in `docs/process/skill-evals/RUN-METHOD.md` section 4.
+- ADDITION 2: the final unseen score uses 5 runs per case per configuration (modelled: with 5 runs a skill truly at 0.90
+  is shown met 71 times in 100, against 21 under the earlier rule with 3 runs). The "still passes" for the single helper case (`coordinate-parallel-sessions`)
+  is fixed as: its with-skill mean at least 0.80 (two-error rule). This number was decided by the main session under the owner's
+  instruction A9. Both additions and the bar rule were changed on the findings of the detailed review the owner asked for
+  (A11). The `lanes` line saving is counted by `wc -l` and given to the checker as `--lanes-lines-saved`.
 - Going live is still the owner's yes per skill (the packet). Live `lanes` and `owner-decision` are not edited before it.
 
 ## 5. Estimated helper runs (estimate)
 
 Per skill, counting each run and each grading as one helper run:
 - baseline re-run on the open cases: 3 cases x 3 runs x 2 (run plus grading) = 18
-- baseline on the unseen cases: 2 cases x 3 runs x 2 = 12 (`owner-decision`: 4 cases = 24; `coordinate-parallel-sessions`: 3 cases = 18)
+- baseline on the unseen cases, 5 runs: 2 cases x 5 runs x 2 = 20 (`owner-decision`: 4 cases = 40; `coordinate-parallel-sessions`: 3 cases = 30)
 - one loop: 1 rewrite + 9 runs + 9 gradings = 19; up to 3 loops = 57
-- final score with the skill on the unseen cases: 12 (24 for `owner-decision`, 18 for `coordinate-parallel-sessions`)
+- final score with the skill on the unseen cases, 5 runs: 20 (40 for `owner-decision`, 30 for `coordinate-parallel-sessions`)
 - writing the unseen cases and the saved statements: 3
 - independent check: 2
-Total per standard skill (fix-bug, audit, merge, handover): about 104 at most, about 66 if it stops after one loop.
-`owner-decision` (5 open cases, 4 unseen): baseline on open cases 30, unseen baseline 24, one loop 31 (up to 93), final 24,
-writing 3, checking 2: about 176 at most, 114 after one loop. `coordinate-parallel-sessions` (5 open, 3 unseen): 30 + 18 +
-31 (up to 93) + 18 + 5: about 164 at most, 102 after one loop. Six skills (15 unseen cases in all): about 480 to 756 helper runs
-in all (estimate). The old
-goal's cap was 500; the owner should set the cap for this one.
+- second grading of one run per case per configuration (grader disagreement): 4 (8 for `owner-decision`, 6 for `coordinate-parallel-sessions`)
+Total per standard skill (fix-bug, audit, merge, handover): about 124 at most, about 86 if it stops after one loop.
+`owner-decision` (5 open cases, 4 unseen): baseline on open cases 30, unseen baseline 40, one loop 31 (up to 93), final 40,
+writing 3, checking 2, second grading 8: about 216 at most, 154 after one loop. `coordinate-parallel-sessions` (5 open, 3
+unseen): 30 + 30 + 31 (up to 93) + 30 + 5 + 6: about 194 at most, 132 after one loop. Six skills (15 unseen cases in all):
+about 630 to 906 helper runs in all (estimate). The change to 5 runs adds 60 runs and 60 gradings (120) and the second
+grading adds 30, 150 in all, to the earlier 480 to 756. The old goal's cap was 500; the owner should set the cap for this one.
 
 ## 6. Order of the six (by need and by closeness)
 

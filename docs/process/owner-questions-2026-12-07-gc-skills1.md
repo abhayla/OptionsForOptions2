@@ -274,4 +274,12 @@ Recorded as given. Nothing below was decided by a session.
   confirms only the listed lines changed; this is not a new review. Corrections that change more than about 5% of the
   item or add material beyond the list get their own scoped check. This refines A5 and the third-touch answer above.
 
+- A11. Detailed review (7 Dec 2026). Your words: "Get detailed review done by fable model and incorporate it's
+  findings". The review is `docs/process/skill-evals/REVIEW-2026-12-07.md`. On its findings the main session, under A9,
+  changed the bar rule and the grading standard's wording in three ways: (1) the two-error rule replaces "beat the bar
+  by more than the spread"; (2) the final unseen score uses 5 runs per case per configuration, with a second grading
+  of one run per case per configuration to measure grader disagreement; (3) the grading standard has a row for
+  absence statements (`ABSENT: <the exact thing searched for>`, checked by the script). The single helper case passes
+  at a with-skill mean of 0.80 (a number decided under A9). Numbers: plan sections 4 and 5.
+
 The improvement plan is `docs/process/skills-improve-plan-2026-12-07.md`.

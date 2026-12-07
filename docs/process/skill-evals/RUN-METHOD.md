@@ -1,4 +1,4 @@
-# Run method for skill tests (3 runs per case per configuration)
+# Run method for skill tests (3 runs per case while tuning, 5 for the final unseen score)
 
 Written 7 Dec 2026 (plan section 1). Grading follows `GRADING-STANDARD.md`. Checked against skill-creator's script.
 "Sha" below means the long code that names one saved commit.
@@ -40,27 +40,46 @@ python scripts/process/skill_eval_spread.py docs/process/skill-evals/<skill>/ite
 
 The first writes `benchmark.json` and `benchmark.md` (the viewer reads them). It reads only the `summary` block of
 each `grading.json` (passed, failed, total, pass_rate); with no `summary` it shows 0%. The grader brief writes it.
-The second is the project's check and decides. It expects exactly 3 runs per configuration (`--runs N` changes
-that, `--runs 1` reads an old folder). It exits 2 and names the file when a run folder or `grading.json` is
+The second is the project's check and decides. It expects exactly 3 runs per configuration (`--runs 5` for the final
+unseen score; `--runs 1` reads an old folder). It exits 2 and names the file when a run folder or `grading.json` is
 missing, a run number is skipped, there are more runs than expected, `passed` is not true or false, or `summary` is
 missing or disagrees with the statements.
 
-## 3. Reading mean and spread
+## 3. Reading the numbers
 
-Per case and overall, per configuration, it prints `mean`, `lowest` and `highest` of the run pass rates (passed
-statements divided by all statements of that run). Report the mean. Spread = highest minus lowest; for a gap, the
-larger of the two configurations' spreads. The overall block adds together all statements of all cases for run 1,
-run 2 and run 3, then takes mean and spread over those three; its spread is usually smaller than a single case's.
-(`benchmark.md` averages per-case rates, so it can differ by a point or two; report the checker's and say so.) `cases with gap shown: <k> of <n>` counts the cases whose own gap beats their own spread.
+Per case and overall, per configuration, the checker prints the `mean` (passed statements over all statements, so the
+order or numbering of runs changes nothing), the `lowest` and `highest` run, and an `error`: how far the mean could
+plausibly move if the same runs were repeated. For each case it takes how much that case's run pass rates vary, then
+combines the cases weighted by their share of the statements. The error of a lead (skill mean minus baseline mean) is
+the two configurations' errors combined (square root of the sum of squares). Two errors is the margin used below.
+It also prints a table per statement (runs passed with the skill out of the runs, the same for the baseline) and
+how many statements are better, equal or worse with the skill. `cases with gap shown: <k> of <n>` counts the cases
+whose gap is larger than two errors of that gap. After it come the recorded timeouts, turn-limit hits, redos and quote
+misses per configuration (`not recorded` when the run folders do not hold them) and the hashes it compared.
+It stops with exit 2 when the statement lists, or the recorded hashes of the skill files, prompt, statements and
+grading standard, differ between runs of one case and configuration (`--allow-unhashed` for old folders; it is printed).
+`--cases-root` (the case folders with their `case.yaml`) is required for `--bar` and `--rule`: it stops when the cases
+run differ from the cases there, when a case has no configuration folder, or when cases use different configuration names.
+(`benchmark.md` averages per-case rates, so it can differ by a point or two; report the checker's and say so.)
 
-## 4. Rule: a gap smaller than the spread is not shown
-The line `gap <x> spread <y> shown|not shown`: gap = mean with the skill minus mean of the baseline. If the gap is not
-larger than the spread (equal counts as not larger; the comparison is exact), the packet says "not shown" and never
-rounds up. With only 1 run the spread cannot be measured: always "not shown". Decided rule: when all runs of both
-configurations are identical the spread is 0, and the gap is shown only if it is at least 0.05.
-`--bar 0.80 --lead 0.20` applies the go-live bar to the overall mean: `bar met` only when the mean is at least the bar,
-the lead over the baseline is at least 0.20, and both margins are larger than the spread; `not shown` when it clears
-them by less than the spread (when the spread is 0, each margin must be more than 0.05).
+## 4. The rule: a result counts only when two errors do not change it
+
+A statement such as "the mean is at least 0.80" is `met` when the mean minus two errors is still at least 0.80, `not met`
+when the mean plus two errors is still below it, and `not shown` in between: the runs cannot tell, and the packet says so
+and never rounds up. The same test applies to the lead. The comparison is exact (no rounding): a value exactly two errors
+above the line is `met`. With one run no error exists: `not shown (only 1 run)`.
+Worked example: skill mean 0.90 with error 0.0167 and lead 0.34 with error 0.024. Bar 0.80: 0.90 - 0.033 = 0.867, met.
+Bar 0.95: 0.90 + 0.033 = 0.933 is below 0.95, `not met`. Bar 0.90: 0.867 is below it and 0.933 above, `not shown`.
+`--bar 0.80 --lead 0.20` applies this to the overall mean and the lead. `--rule owner-decision` (overall mean 0.80; lead 0.20
+on `away` cases; at least 2 `everyday` cases whose mean difference is not below 0, each difference and its band printed)
+and `--rule coordinate` (`coordinator` cases: mean 0.80 and lead at least -0.05; `helper` case: with-skill mean 0.80, a
+number the main session fixed under the owner's instruction A9; `--lanes-lines-saved N` at least 80) read `kind:` from each
+case's `case.yaml`. Lines saved are counted by the person: `wc -l` of the live `lanes/SKILL.md` minus the draft's.
+Runs: tuning on open cases uses 3 runs; the final unseen score uses 5 runs per case per configuration (`--runs 5`),
+because a skill truly at 0.90 is shown met about 71 times in 100 with 5 runs against 21 under the earlier rule with 3 (modelled, see `REVIEW-2026-12-07.md`).
+After the 5-run score, one run per case per configuration is graded a second time by another grader call; the report
+gives the count of statements graded differently (the script that runs it belongs to `skill_eval_run.py`; this
+document only requires the count and that the first grading stays the one scored).
 
 ## 5. A run in a frozen copy of the project
 
@@ -127,18 +146,22 @@ them by less than the spread (when the spread is 0, each margin must be more tha
 ## 6. Freezing the statements (two commits)
 
 A statement passable by copying later skill wording is rewritten once, before freezing, by a helper that has not seen the revised skill text.
+The scripts now do the bookkeeping: `skill_eval_run.py` writes `FROZEN.md` and checks that no frozen statement changed,
+and the spread checker compares the recorded hashes. The freeze happens after this change of method, not before.
 1. Commit one holds only the open cases' statement files. Its sha and date go in
    `docs/process/skill-drafts/<skill>/evals/FROZEN.md`.
 2. Commit two holds only the unseen cases' statement files (in each case folder: `case.yaml` and `graders/*.md`). Its
    sha and date go in `docs/process/skill-evals-unseen/<skill>/FROZEN.md`, inside the folder the rewriter may not open.
-3. After each commit, any edit to a frozen statement is a fault. At scoring time `git diff <sha> -- <those files>`
-   must print nothing; if it prints anything the score is void. A needed change becomes a new case, never an edit.
+3. After each commit, any edit to a frozen statement voids the score; a needed change becomes a new case, never an edit.
 
-## 7. What this rule does not measure
+## 7. What this design can and cannot support
 
-- Which cases were picked: 2 to 4 unseen cases per skill is a small sample.
-- Grader disagreement on a borderline statement, even under one standard.
-- The overall pooled number can show a gap that no single case shows; read the per-case lines beside it.
+It supports one claim: on these unseen cases, with this grader, the skill's answers pass more statements than the
+baseline, and by how much across reruns. It cannot support more:
+- Two to four cases do not measure how results differ from case to case; the error covers reruns, not a new case.
+- Statements are coarse: one statement of 16 is 0.0625, so a single statement can move a case by that much.
+- Grader disagreement is not in the error; the second grading above measures it separately.
+- The overall number can show a gap that no single case shows; read the per-case lines beside it.
 
 ## 8. After a second failed check (owner's rule, 7 Dec 2026)
 
