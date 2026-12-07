@@ -69,13 +69,13 @@ class Fault(Exception):
 class Run:
     """One graded run: statements as (text, passed) plus what run.json and grading.json recorded."""
 
-    def __init__(self, statements, hashes, outcome, attempts, quote_misses, extra=None):
+    def __init__(self, statements, hashes, outcome, attempts, extra=None):
         self.extra = extra or {}
         self.statements = statements
         self.hashes = hashes
         self.outcome = outcome
         self.attempts = attempts
-        self.quote_misses = quote_misses
+        self.quote_misses = self.extra.get("quote_misses")
 
     @property
     def passed(self):
@@ -143,6 +143,7 @@ def read_run(folder):
     summary = data["summary"]
     extra = {
         "name": "/".join(folder.parts[-3:]),
+        "quote_misses": count_of(summary.get("quote_misses")),
         "quote_misses_first": count_of(summary.get("quote_misses_first")),
         "absent_passes": count_of(summary.get("absent_passes")),
         "skill_loaded": None,
@@ -161,7 +162,7 @@ def read_run(folder):
                 extra["contained"] = info["containment"].get("on")
             if isinstance(info.get("hashes"), dict):
                 hashes.update({f"run.{k}": v for k, v in info["hashes"].items()})
-    return Run(items, hashes, outcome, attempts, count_of(summary.get("quote_misses")), extra)
+    return Run(items, hashes, outcome, attempts, extra)
 
 
 def run_folders(config_dir):
@@ -402,7 +403,8 @@ def load_lines(cases):
         if config in SKILL_CONFIGS:
             names = runs_where(cases, config, "skill_loaded", False)
             unloaded += names
-            lines.append(f"  {config}: skill not loaded in {len(names)} run(s)" + (f": {', '.join(names)}" if names else ""))
+            named = f": {', '.join(names)}" if names else ""
+            lines.append(f"  {config}: skill not loaded in {len(names)} run(s){named}")
         off = runs_where(cases, config, "contained", False)
         uncontained += off
         if off:

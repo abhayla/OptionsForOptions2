@@ -8,6 +8,7 @@ import pathlib
 import shutil
 import subprocess
 import sys
+import threading
 import time
 
 import pytest
@@ -981,15 +982,11 @@ def test_t4_a_forced_rerun_is_not_a_redo_and_is_recorded(world):
 
 
 def test_t4_metadata_is_written_under_a_lock(world, tmp_path):
-    import threading
-
     mod = load_module()
     meta = tmp_path / "iter" / "case-a" / "eval_metadata.json"
     first = {"eval_name": "case-a", "prompt": "p", "assertions": [], "commit": "c", "hashes": {}}
     names = [f"cfg{i}" for i in range(12)]
-    threads = [
-        threading.Thread(target=mod.record_metadata, args=(meta, first, n, {"f": n})) for n in names
-    ]
+    threads = [threading.Thread(target=mod.record_metadata, args=(meta, first, n, {"f": n})) for n in names]
     for t in threads:
         t.start()
     for t in threads:
@@ -1040,7 +1037,7 @@ def test_t4_freeze_writes_commit_date_and_hashes_and_refuses_a_dirty_file(tmp_pa
 
 def test_t4_untracked_graders_are_listed_from_the_case_folder(world):
     mod = load_module()
-    repo, root = freeze_repo(world["tmp"])
+    _repo, root = freeze_repo(world["tmp"])
     assert mod.untracked_graders(root / "case-1") == []
     (root / "case-1" / "graders" / "02.md").write_text("New.\n", encoding="utf-8")
     assert mod.untracked_graders(root / "case-1") == ["graders/02.md"]

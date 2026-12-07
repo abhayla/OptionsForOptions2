@@ -106,6 +106,7 @@ GRADED_OUTCOMES = ("finished", "turn_limit", "timed_out")
 MIN_QUOTE_WORDS = 3
 MIN_ABSENT_WORDS = 2
 MIN_ABSENT_PATH = 8
+MIN_MASK_PARTS = 3
 ABSENT_MARK = "ABSENT:"
 NOT_QUOTED = "evidence not quoted verbatim in the answer"
 
@@ -568,7 +569,8 @@ def contain_cmd(masks, cmd, own=None):
     if own is not None:
         script = (
             'stash=$1; own=$2; root=$3; shift 3; mount --bind "$own" "$stash" || exit 97; '
-            'mount -t tmpfs none "$root" || exit 97; mkdir -p "$own" || exit 97; mount --bind "$stash" "$own" || exit 97; '
+            'mount -t tmpfs none "$root" || exit 97; mkdir -p "$own" || exit 97; '
+            'mount --bind "$stash" "$own" || exit 97; '
         ) + script
         head = [str(x) for x in own]
     return [
@@ -611,7 +613,8 @@ def case_mask(case_dir, repo):
     graders stay hidden too), else the case folder itself (the checkout is masked anyway)."""
     case_dir = Path(case_dir).resolve()
     parent = case_dir.parent
-    if inside(case_dir, main_checkout(repo)) or inside(case_dir, Path(repo).resolve()) or len(parent.parts) < 3:
+    shallow = len(parent.parts) < MIN_MASK_PARTS  # never hide a folder as high as /var or /home
+    if inside(case_dir, main_checkout(repo)) or inside(case_dir, Path(repo).resolve()) or shallow:
         return case_dir
     return parent
 
@@ -959,7 +962,7 @@ def cmd_run(a):
     return code
 
 
-def run_in(a, work, case_dir, repo, full, task, texts):  # noqa: PLR0913, PLR0915, PLR0917
+def run_in(a, work, case_dir, repo, full, task, texts):  # noqa: PLR0913, PLR0915
     """Build the copy, make the call, collect the outputs in the staging area, then put the run folder in place."""
     prompt, tools, timeout_s, max_turns = task
     statements, hashes = texts
@@ -1146,24 +1149,34 @@ def norm_quote(text):
     return norm(text).strip(" \"'")
 
 
+def absent_problem(quote, bodies, absence):
+    """None when an `ABSENT: <words>` entry holds, else the reason.
+
+    It holds only for a statement marked `Check: absence` (absence=True); the words are at least 2, or one path-like
+    token of at least 8 characters; they occur in no answer file body. The script cannot judge whether they were the
+    right words: the words stay in grading.json for a reviewer.
+    """
+    term = norm_quote(quote.strip()[len(ABSENT_MARK) :])
+    words = term.split()
+    pathlike = len(words) == 1 and len(term) >= MIN_ABSENT_PATH and ("/" in term or "." in term)
+    if not absence:
+        return f"ABSENT used on a statement that does not ask for an absence: {term}"
+    if not term:
+        return "ABSENT names nothing"
+    if len(words) < MIN_ABSENT_WORDS and not pathlike:
+        return f"ABSENT is under {MIN_ABSENT_WORDS} words and not a path of {MIN_ABSENT_PATH}+ characters: {term}"
+    if any(term in b for b in bodies):
+        return f"ABSENT string occurs in the answer: {term}"
+    return None
+
+
 def quote_problem(quote, bodies, absence=False):
     """None when one evidence quote holds, else the reason (bodies = normalised file bodies).
 
     An ABSENT form holds only for a statement marked `Check: absence` (absence=True).
     """
     if quote.strip().upper().startswith(ABSENT_MARK):
-        term = norm_quote(quote.strip()[len(ABSENT_MARK) :])
-        if not absence:
-            return f"ABSENT used on a statement that does not ask for an absence: {term}"
-        if not term:
-            return "ABSENT names nothing"
-        words = term.split()
-        pathlike = len(words) == 1 and len(term) >= MIN_ABSENT_PATH and ("/" in term or "." in term)
-        if len(words) < MIN_ABSENT_WORDS and not pathlike:
-            return f"ABSENT term is under {MIN_ABSENT_WORDS} words and not a path of {MIN_ABSENT_PATH}+ characters: {term}"
-        if any(term in b for b in bodies):
-            return f"ABSENT string occurs in the answer: {term}"
-        return None
+        return absent_problem(quote, bodies, absence)
     q = norm_quote(quote)
     if len(q.split()) < MIN_QUOTE_WORDS:
         return f"quote shorter than {MIN_QUOTE_WORDS} words: {quote}"
@@ -1339,7 +1352,7 @@ def frozen_check(case_dir, repo):
 
 
 def untracked_graders(case_dir):
-    """Untracked, not ignored files under <case>/graders (git run from the case folder; [] when it is in no repository)."""
+    """Untracked, not ignored files under <case>/graders (git run from the case folder; [] outside a repository)."""
     graders = Path(case_dir) / "graders"
     if not graders.is_dir():
         return []
@@ -1419,7 +1432,8 @@ def cmd_grade(a):
     frozen = frozen_check(case_dir, repo)
     loose = untracked_graders(case_dir)
     if loose:
-        raise Fault(f"FAULT untracked file(s) under {case_dir.name}/graders (commit or remove them): {', '.join(loose)}")
+        names = ", ".join(loose)
+        raise Fault(f"FAULT untracked file(s) under {case_dir.name}/graders (commit or remove them): {names}")
     statements = [t for _, t in statements_of(case_dir)]
     prompt = read_prompt(case_dir)[0]
     hashes = case_hashes(prompt, statements, repo)
@@ -1480,7 +1494,7 @@ def grader_call(a, work, request, masks):
     return answer_of(out, parsed)
 
 
-def model_grade(a, statements, prompt, run_dir, bodies, case_dir):  # noqa: PLR0913, PLR0917
+def model_grade(a, statements, prompt, run_dir, bodies, case_dir):  # noqa: PLR0913
     """Grade through a neutral copy of the outputs; the path never holds a configuration name."""
     repo = Path(a.repo)
     work = Work(a.scratch or DEFAULT_SCRATCH)
@@ -1497,7 +1511,8 @@ def model_grade(a, statements, prompt, run_dir, bodies, case_dir):  # noqa: PLR0
         (neutral / "task.md").write_text(prompt + "\n", encoding="utf-8")
         masks = None
         if not a.no_contain:
-            masks = compute_masks(repo, [run_dir.parents[2], case_mask(case_dir, repo)], [work.root, neutral], a.runner_cmd)
+            extra = [run_dir.parents[2], case_mask(case_dir, repo)]
+            masks = compute_masks(repo, extra, [work.root, neutral], a.runner_cmd)
             probe_containment(work.root / "probe", work.own)
         request = grader_request(prompt, statements)
         reply = grader_call(a, work, request, masks)
@@ -1748,7 +1763,7 @@ def parser():  # noqa: PLR0915
     g.add_argument("--case-dir", required=True)
     g.add_argument("--run-dir", required=True)
     g.add_argument("--second", action="store_true", help="a fresh second grading, written as grading-2.json")
-    fr = sub.add_parser("freeze", help="write FROZEN.md for a cases root (refuses a modified, staged or untracked file)")
+    fr = sub.add_parser("freeze", help="write FROZEN.md for a cases root (refuses a dirty or untracked file)")
     fr.add_argument("--cases-root", required=True)
     fr.add_argument("--out", required=True)
     cg = sub.add_parser("compare-gradings", help="statements graded differently by two gradings, per configuration")

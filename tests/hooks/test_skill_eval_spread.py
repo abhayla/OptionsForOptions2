@@ -1,6 +1,6 @@
 """skill_eval_spread: means, two-error verdicts, rules, consistency checks; fail closed with exit 2."""
 
-# ruff: noqa: S603, PLR2004, PLR0913, PLR0917  (tests run python by a fixed argument list; literal rates)
+# ruff: noqa: S603, PLR2004, PLR0913  (tests run python by a fixed argument list; literal rates)
 import importlib.util
 import json
 import pathlib
@@ -578,8 +578,13 @@ def recorded(tmp_path, skill_info, base_info, **kw):
 def test_t4_unloaded_uncontained_denials_and_absence_passes_are_printed(tmp_path):
     root = recorded(
         tmp_path,
-        lambda n: {"outcome": "finished", "attempts": 1, "skill_loaded": n != 2, "permission_denials": [{}] * n,
-                   "containment": {"on": True}},
+        lambda n: {
+            "outcome": "finished",
+            "attempts": 1,
+            "skill_loaded": n != 2,
+            "permission_denials": [{}] * n,
+            "containment": {"on": True},
+        },
         lambda n: {"outcome": "finished", "attempts": 1, "skill_loaded": None, "containment": {"on": n != 3}},
         misses=1,
         more={"quote_misses_first": 2, "absent_passes": 1},
@@ -588,7 +593,8 @@ def test_t4_unloaded_uncontained_denials_and_absence_passes_are_printed(tmp_path
     assert code == 0  # no --bar and no --rule: printed, not gated
     assert "with_skill: skill not loaded in 1 run(s): c1/with_skill/run-2" in out
     assert "without_skill: containment off in 1 run(s): c1/without_skill/run-3" in out
-    assert "with_skill: timeouts 0 of 3 runs; turn-limit hits 0 of 3 runs; redos 0; quote misses 3; quote misses first 6" in out
+    assert "with_skill: timeouts 0 of 3 runs; turn-limit hits 0 of 3 runs; redos 0; quote misses 3" in out
+    assert "; quote misses first 6; " in out
     assert "permission denials 6; absent passes 3" in out
 
 

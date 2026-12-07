@@ -26,7 +26,8 @@ changed, never skill text), `stream.jsonl` (the program's full result stream, no
 missing and faulty steps and exits 1 if any is not done; `compare-gradings --out <iteration>` prints, per configuration,
 how many statements two gradings of the same run scored differently.
 
-The skill folder is called `with_skill` (or `new_skill`); the baseline folder is `without_skill` (no skill) or
+The configuration names the scripts accept are `with_skill`, `without_skill` and `old_skill` (there is no
+`new_skill`). The skill folder is called `with_skill`; the baseline folder is `without_skill` (no skill) or
 `old_skill` (live text: `owner-decision`, `coordinate-parallel-sessions`). The aggregation script quietly accepts a lone folder named `baseline` as the baseline column (labelled 'Baseline');
 only the project's spread checker rejects it. So always use `without_skill` or `old_skill`. A folder with `grading.json` directly inside (no `run-N`) counts as
 one run: that is the old single-run layout of iterations 1 and 2, readable only with `--runs 1`.
@@ -39,7 +40,7 @@ python scripts/process/skill_eval_spread.py docs/process/skill-evals/<skill>/ite
 ```
 
 The first writes `benchmark.json` and `benchmark.md` (the viewer reads them). It reads only the `summary` block of
-each `grading.json` (passed, failed, total, pass_rate); with no `summary` it shows 0%. The grader brief writes it.
+each `grading.json` (passed, failed, total, pass_rate); with no `summary` it shows 0%. The script's own `grade` step writes it, counted from the statements (a summary the grader sends is only checked against it).
 The second is the project's check and decides. It expects exactly 3 runs per configuration (`--runs 5` for the final
 unseen score; `--runs 1` reads an old folder). It exits 2 and names the file when a run folder or `grading.json` is
 missing, a run number is skipped, there are more runs than expected, `passed` is not true or false, or `summary` is
@@ -55,7 +56,12 @@ the two configurations' errors combined (square root of the sum of squares). Two
 It also prints a table per statement (runs passed with the skill out of the runs, the same for the baseline) and
 how many statements are better, equal or worse with the skill. `cases with gap shown: <k> of <n>` counts the cases
 whose gap is larger than two errors of that gap. After it come the recorded timeouts, turn-limit hits, redos and quote
-misses per configuration (`not recorded` when the run folders do not hold them) and the hashes it compared.
+misses per configuration (`not recorded` when the run folders do not hold them; a `--force` rerun is not counted as a redo), then per
+configuration: `quote misses first`, the `permission denials` count, the `absent passes` count (statements passed
+by the `ABSENT:` form, for a person to read), the with-skill runs that did not load the skill (`skill_loaded` false,
+each run named) and the runs with containment off (each named). With `--bar` or `--rule` the exit is 2 when a
+with-skill run did not load the skill (unless `--allow-unloaded`) or a run had containment off (unless
+`--allow-uncontained`); an allowance is printed in the output. Also the hashes it compared.
 It stops with exit 2 when the statement lists, or the recorded hashes of the skill files, prompt, statements and
 grading standard, differ between runs of one case and configuration (`--allow-unhashed` for old folders; it is printed).
 `--cases-root` (the case folders with their `case.yaml`) is required for `--bar` and `--rule`: it stops when the cases
@@ -80,6 +86,8 @@ because a skill truly at 0.90 is shown met about 71 times in 100 with 5 runs aga
 After the 5-run score, one run per case per configuration is graded a second time by another grader call; the report
 gives the count of statements graded differently (the script that runs it belongs to `skill_eval_run.py`; this
 document only requires the count and that the first grading stays the one scored).
+The stop rule "a loop gains less than two errors of the mean" is read by a person from two `spread` outputs (the
+earlier loop and the later one); no script computes it.
 
 ## 5. A run in a frozen copy of the project
 
@@ -92,7 +100,8 @@ document only requires the count and that the first grading stays the one scored
    stops the run. The script takes sha256 of the prompt, the statements and the grading standard; a later run of the
    same case (or `grade`) with a different value stops (exit 2), as does a different set of skill files placed in the
    same case and configuration. `grade` also checks `git diff --quiet <frozen sha> -- <case>/graders` when the case folder
-   or its skill folder holds `FROZEN.md`.
+   or its skill folder holds `FROZEN.md`, and fails when `git ls-files -o --exclude-standard -- <case>/graders`
+   lists an untracked file.
 3. Copy: `git archive <commit> | tar -x` into a new random folder `<scratch>/<8 hex>/w` (default scratch
    `/var/tmp/skill-eval`, outside everything that is hidden; the folder name holds neither case nor configuration; an
    `owner.json` beside it records the process id and start time). Delete `docs/process/skill-evals-unseen/`,
@@ -116,11 +125,16 @@ document only requires the count and that the first grading stays the one scored
    tools and turns from the case, `--output-format stream-json`, `WebFetch` and `WebSearch` off. Environment is an
    allowlist (PATH, HOME, LANG, LC_*, TERM, proxy and certificate variables; names passed with `--pass-env` are recorded);
    TMPDIR and XDG_STATE_HOME point at private folders of the run; no token is passed. Containment: the call (and the
-   grader's call) runs under `unshare --mount --propagation private` with an empty tmpfs mounted over the main checkout,
-   `/tmp/claude-0`, `$HOME/.claude/projects` and the iteration folder, so the run cannot read the other answers, the
-   drafts or the session logs by absolute path (the login still works: checked with one real call on 7 Dec 2026). It
-   does not stop network use. If the namespace cannot be built, or something the call needs lies under a hidden
-   folder, the run stops (exit 2) unless `--no-contain` is given; that choice is recorded in run.json. A call that passes
+   grader's call) runs under `unshare --mount --propagation private --pid --fork --mount-proc`: a private mount
+   namespace and a private pid namespace with its own `/proc`. Hidden by an empty tmpfs: the main checkout, the
+   repository, `/tmp/claude-0`, `$HOME/.claude/projects`, the iteration folder and the cases root (when it lies outside
+   the checkout, so the other cases and their graders too), and the whole scratch root except the run's own work
+   folder (the run's folder is bound to a stash beside the scratch root, the root is hidden, the folder is bound
+   back), so a parallel run's copy cannot be listed. With the pid namespace the call sees only its own processes:
+   `/proc/<pid>/root` of the host and `/proc/<ppid>/environ` (credential names) are gone. Still not hidden: the
+   rest of `$HOME`, and the network (not stopped). If the namespace cannot be built, or something the call needs lies
+   under a hidden folder, the run stops (exit 2) unless `--no-contain` is given; that choice is recorded in run.json
+   (`containment.on`) and `spread` refuses a gated read of it unless `--allow-uncontained`. A call that passes
    the timeout has its whole process group killed.
 8. Outcome class, from the program's own result: `finished` (exit 0, result `success`), `turn_limit` (the program exits 1
    with `error_max_turns`: graded as it stands with the note "run reached its turn limit"), `timed_out` (graded with
@@ -137,17 +151,23 @@ document only requires the count and that the first grading stays the one scored
    quote must be found in the body of an output file (never in the script's file headers) after folding case, `*`, `_`,
    backticks, curly against straight quotes and dashes, and have at least 3 words. A pass with a missing quote is
    asked of the grader once more (the whole reply); a pass still missing is scored as a fail and counted in
-   `summary.quote_misses` (`quote_misses_first` counts the first reply). For a statement that asks for an absence the
-   grader writes `ABSENT: <the exact thing searched for>` (and may also quote lines of `changed-files.txt`); the script
-   checks that the searched-for text occurs nowhere in the answer's file bodies. Empty output (only the changed-files
+   `summary.quote_misses` (`quote_misses_first` counts the first reply). An `ABSENT: <words>` entry counts only for a
+   statement whose grader file carries the line `Check: absence` (the script gives the grader a flag "this statement
+   asks for an absence", never the line); for any other statement it is a quote miss. The words must be at least 2, or
+   one path-like token of at least 8 characters, and occur in no answer file body; the words stay in `grading.json`
+   for a reviewer, and `summary.absent_passes` counts such passes. The script cannot judge whether they were the
+   right words. The grader may also quote lines of `changed-files.txt`. Empty output (only the changed-files
    list) fails all statements. `grade --second` writes `grading-2.json` beside `grading.json`, same rules and a fresh
    call.
 
 ## 6. Freezing the statements (two commits)
 
 A statement passable by copying later skill wording is rewritten once, before freezing, by a helper that has not seen the revised skill text.
-The scripts now do the bookkeeping: `skill_eval_run.py` writes `FROZEN.md` and checks that no frozen statement changed,
-and the spread checker compares the recorded hashes. The freeze happens after this change of method, not before.
+The scripts do the bookkeeping: `skill_eval_run.py` only *checks* `FROZEN.md` (`grade` compares the graders with the
+frozen commit); `skill_eval_run.py freeze --cases-root <folder> --out <FROZEN.md>` writes it: the current commit sha, the
+date and the sha256 of every grader file and `case.yaml` under the root, and it refuses (exit 2) when any of those files
+is modified, staged or untracked. The spread checker compares the recorded hashes. The freeze happens after this change
+of method, not before.
 1. Commit one holds only the open cases' statement files. Its sha and date go in
    `docs/process/skill-drafts/<skill>/evals/FROZEN.md`.
 2. Commit two holds only the unseen cases' statement files (in each case folder: `case.yaml` and `graders/*.md`). Its
