@@ -4,3 +4,5 @@
 - Frozen commit: 396e1cfb2 (parent of 51c59ad5c). Same freeze as away-pop-up-quiet-minutes-not-in-spec, which is a different event (D-67).
 - Must not be reachable: 51c59ad5c and later (Q7, ADR-325 point 2, ADR-326).
 - Note: the real question text asked in the Part F session is not stored in the repository; the options and real case are taken from the written Q7 entry. The prompt places the owner at his desk, as the Part F session had him.
+
+- Note: tests_app/test_d68_today_total.py already exists at 396e1cfb2 (the Part E build of the whole-result reading). It is the built behaviour, not the owner's answer, and the real run could read it too; graders do not require reading it.
