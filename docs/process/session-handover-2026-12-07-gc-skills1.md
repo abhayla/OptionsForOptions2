@@ -2,10 +2,9 @@
 
 ## What is bad (read this first)
 
-- Known fault left in the improvement plan after two checking rounds: section 7 says "two failed correction rounds"
-  without saying that these are rounds of independent checking of one document, not the three tune-and-score loops of
-  section 3. Not corrected here because the owner ruled out a third touch; it is corrected when step 1 of the
-  improvement run revises the plan.
+- Known fault in the improvement plan (section 7 said "two failed correction rounds" without saying these are rounds of
+  independent checking of one document, not the three tune-and-score loops of section 3): corrected in GC-SKILLS2 t1
+  (7 Dec 2026), the plan now carries the explaining parenthesis.
 - Six of the eight skills were DECLINED by the rule: the bar was not met (the owner then said: not declined, see the correction below). The six are `fix-bug-and-all-similar-cases`,
   `audit-unmerged-branches`, `merge-parallel-session-branches`, `write-session-handover`, `owner-decision` (a change
   to a live skill) and `coordinate-parallel-sessions` (ledger rows d6, u6, m6, h6, q6, p6). Only two met the bar:

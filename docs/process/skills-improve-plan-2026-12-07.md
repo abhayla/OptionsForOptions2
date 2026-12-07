@@ -33,7 +33,10 @@ rewrite, for each of the six:
 
 - Open cases are the existing test cases under `docs/process/skill-drafts/<skill>/evals/` (3 each; `owner-decision`
   has 5, `coordinate-parallel-sessions` has 5). The rewriter may read their statements and the graders' notes. Loops tune on these.
-- Unseen cases: about 2 new cases per skill (estimate; 12 in all), written from real dated records by a helper that
+- Decided numbers of unseen cases (7 Dec 2026, GC-SKILLS2 t1): 2 per skill, except `owner-decision` 4 (2 where the
+  owner is away, 2 everyday) and `coordinate-parallel-sessions` 3 (2 coordinator, 1 seen from a helper session),
+  because their bars compare kinds of cases. This replaces "about 2" below.
+- Unseen cases: new cases per skill (the numbers above), written from real dated records by a helper that
   never talks to the rewriter and never sees the draft text. Each gets its statements saved in a dated save-point,
   like the open ones.
 - They live in `docs/process/skill-evals-unseen/<skill>/`. Every brief to the rewriter carries the line: "Never open,
@@ -94,7 +97,7 @@ The order is a proposal; the owner may reorder.
 
 ## 7. If a skill is stuck (owner's answer, point 9)
 
-After two failed correction rounds on one item, or if a skill still misses the bar on unseen cases after 3 loops, the
+After two failed correction rounds (rounds of independent checking of one document or test list; the 3 tune-and-score loops of section 3 do not count as correction rounds) on one item, or if a skill still misses the bar on unseen cases after 3 loops, the
 run does not park it, does not drop it and does not take a quiet third touch. It brings the owner options with a
 recommendation that rests on researched practice, sources cited, no assumptions. Other skills continue meanwhile.
 Removing a skill from the goal is never decided by a session; only the owner does that (A9).
