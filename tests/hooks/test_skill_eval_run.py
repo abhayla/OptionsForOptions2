@@ -1,6 +1,6 @@
 """skill_eval_run: history-cut copy, skill placement, grading validation, resume, containment; the call is a fake."""
 
-# ruff: noqa: S603, PLR2004  (tests run python and git by fixed argument lists; literal counts)
+# ruff: noqa: S603, S105, S108, RUF001, PLR2004  (fixed argument lists; literal counts; curly quotes are the test data)
 import importlib.util
 import json
 import os
@@ -79,7 +79,8 @@ if grade:
     if mode == "differ" and ngrade == 2:
         items[0]["passed"] = False
         items[0]["evidence"] = "not in the answer"
-    summary = {"passed": len(items), "failed": 0, "total": len(items), "pass_rate": 1.0}
+    npass = sum(1 for i in items if i["passed"] is True)
+    summary = {"passed": npass, "failed": len(items) - npass, "total": len(items), "pass_rate": npass / len(items)}
     if mode == "badsummary":
         summary["passed"] = 0
     print("```json\n" + json.dumps({"expectations": items, "summary": summary, "notes": []}) + "\n```")
@@ -285,9 +286,10 @@ def test_skill_is_removed_placed_or_kept_by_configuration(world):
     assert run_cmd(world, "old_skill").returncode == 0
     assert (copy_of(world, "old_skill") / ".claude/skills/demo/SKILL.md").read_text() == "live skill text\n"
     extra = ["--skill-dir", str(world["skill"]), "--skill-name-in-copy", "lanes", "--extra-skill-dir"]
-    assert run_cmd(world, "old_skill", 2, *extra, f"owner={world['skill']}").returncode == 0
-    assert (copy_of(world, "old_skill", 2) / ".claude/skills/lanes/SKILL.md").is_file()
-    assert (copy_of(world, "old_skill", 2) / ".claude/skills/owner/SKILL.md").is_file()
+    other = {**world, "out": world["tmp"] / "iter2"}  # other skill files: another iteration (S6 refuses a mix)
+    assert run_cmd(other, "old_skill", 2, *extra, f"owner={world['skill']}").returncode == 0
+    assert (copy_of(other, "old_skill", 2) / ".claude/skills/lanes/SKILL.md").is_file()
+    assert (copy_of(other, "old_skill", 2) / ".claude/skills/owner/SKILL.md").is_file()
     assert run_cmd(world, "with_skill", 3).returncode == 2  # with_skill without --skill-dir fails closed
 
 
@@ -886,7 +888,7 @@ def test_s7_quote_normalisation_and_false_passes():
         "t",  # one letter
         "outside main",  # fewer than 3 words
         "kept here.",  # a full stop that is not in the text, two words
-        "outside main” – kept here.",  # a full stop at the end
+        "branch is outside main kept",  # quotation marks and dash left out
         "=== a.md ===",  # the script's own header
         "The Branch ... kept here",  # two places joined
         "the branch is unrelated planted",  # a planted word
@@ -946,9 +948,9 @@ def test_s7_changed_files_list_covers_committed_ignored_untracked_and_deleted(wo
     text = (run_dir_of(world) / "outputs" / "changed-files.txt").read_text(encoding="utf-8")
     assert text.splitlines() == [
         "file added by the run: .gitignore",
+        "file deleted by the run: README.md",
         "file added by the run: answer.md",
         "file added by the run: c.md",
-        "file deleted by the run: README.md",
         "file added by the run: secret.log",
     ]
     files = run_dir_of(world) / "outputs" / "files"
@@ -1040,8 +1042,9 @@ def test_m4_a_timed_out_call_leaves_no_children(world, monkeypatch):
     assert run_cmd(world, "without_skill", 1, "--timeout", "3").returncode == 0
     pid = int((world["tmp"] / "kid.pid").read_text())
     time.sleep(0.5)
-    with pytest.raises(ProcessLookupError):
-        os.kill(pid, 0)
+    state = pathlib.Path(f"/proc/{pid}/stat")
+    # gone, or only a zombie that nobody has collected yet (it holds no process and runs nothing)
+    assert not state.exists() or state.read_text().split(") ")[-1].startswith("Z")
 
 
 # ---- S9: containment ----

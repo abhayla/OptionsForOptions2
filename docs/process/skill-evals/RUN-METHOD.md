@@ -15,9 +15,16 @@ docs/process/skill-evals/<skill>/iteration-<n>/
     without_skill/run-1..3/        (or old_skill/run-1..3/ when the baseline is the live skill text)
 ```
 
-`scripts/process/skill_eval_run.py` writes each run folder: `outputs/stdout.txt`, `outputs/files/` (files the run made or
-changed, never skill text), `run.json` (commit, files placed, variable names, refs), `timing.json`, then `grading.json`.
-`status --out <iteration>` lists done, missing and faulty steps and exits 1 if any is not done.
+`scripts/process/skill_eval_run.py` writes each run folder: `outputs/stdout.txt` (the program's answer text),
+`outputs/changed-files.txt` (one line per file the run added, changed or deleted against the frozen copy, such as
+`file changed by the run: docs/x.md`; so "no file was edited" can be quoted), `outputs/files/` (files the run made or
+changed, never skill text), `stream.jsonl` (the program's full result stream, not shown to the grader), `run.json`,
+`timing.json`, then `grading.json` (and `grading-2.json` when a second grading was asked for). Beside the run folder,
+`attempts-run-<n>.jsonl` holds one line per attempt (outcome, exit code, seconds). `run.json` and `grading.json` carry
+`hashes` (sha256 of the prompt, the statement list, the grading standard and every skill file placed; `skill_files` is
+`{}` for a run without a skill); `eval_metadata.json` holds the first values. `status --out <iteration>` lists done,
+missing and faulty steps and exits 1 if any is not done; `compare-gradings --out <iteration>` prints, per configuration,
+how many statements two gradings of the same run scored differently.
 
 The skill folder is called `with_skill` (or `new_skill`); the baseline folder is `without_skill` (no skill) or
 `old_skill` (live text: `owner-decision`, `coordinate-parallel-sessions`). The aggregation script quietly accepts a lone folder named `baseline` as the baseline column (labelled 'Baseline');
@@ -61,28 +68,61 @@ them by less than the spread (when the spread is 0, each margin must be more tha
 1. Commit: from the case (SOURCE.md line "Frozen commit", "Task set at commit", "checkout at" or "Frozen copy for the
    runs: commit"; or `frozen_commit` in case.yaml). `--commit` is only for a case naming none; a differing one stops
    the run (exit 2); `plan --list-commits` lists them.
-2. Copy: `git archive <commit> | tar -x` into a new folder `<scratch>/<case>-<config>-run-<n>` (an existing folder stops
-   the run; it is never deleted). Delete `docs/process/skill-evals-unseen/`, `docs/process/skill-drafts/`, `docs/process/skill-evals/`.
-3. Skill by configuration, never editing the live folder. with_skill: only the allowlist of `--skill-dir` is placed:
-   SKILL.md, `scripts/`, `references/`, `assets/` and files SKILL.md names by relative path; never `cases.md`,
-   `OWNER-PACKET.md`, `evals/`, caches or `.git`. without_skill: the skill's folder is removed from the copy. old_skill:
-   the copy keeps the version in the frozen tree (not today's live text) unless `--skill-dir` gives today's live folder.
-   `--extra-skill-dir name=path` places a second skill. `coordinate-parallel-sessions` must also replace `lanes`, and
-   `owner-decision` (old_skill) needs `--skill-dir`; the script stops otherwise.
-4. The case's `place-files.sh` runs in the copy; then `git init` and ONE commit (no history), branch `main`.
-5. If the case has `copy-refs.txt`: line 1 `main <commit>` must be the frozen commit; each other line is
+2. Texts: the statement of each grader file is the text before its first blank line; what follows must start with
+   `Kind:`, `Class:` or `Evidence` (real-record notes, never shown to a grader or written to a result), anything else
+   stops the run. The script takes sha256 of the prompt, the statements and the grading standard; a later run of the
+   same case (or `grade`) with a different value stops (exit 2), as does a different set of skill files placed in the
+   same case and configuration. `grade` also checks `git diff --quiet <frozen sha> -- <case>/graders` when the case folder
+   or its skill folder holds `FROZEN.md`.
+3. Copy: `git archive <commit> | tar -x` into a new random folder `<scratch>/<8 hex>/w` (default scratch
+   `/var/tmp/skill-eval`, outside everything that is hidden; the folder name holds neither case nor configuration; an
+   `owner.json` beside it records the process id and start time). Delete `docs/process/skill-evals-unseen/`,
+   `docs/process/skill-drafts/`, `docs/process/skill-evals/`.
+4. Skill by configuration, never editing the live folder. with_skill: only the allowlist of `--skill-dir` is placed:
+   SKILL.md, `scripts/`, `references/`, `assets/` and files SKILL.md names by relative path or by repo-root path
+   (`.claude/skills/<x>/...`, `docs/process/skill-drafts/<x>/...`); never `cases.md`, `OWNER-PACKET.md`, `evals/`,
+   caches or `.git`. without_skill: the skill's folder is removed from the copy. old_skill: the copy keeps the version in
+   the frozen tree unless `--skill-dir` gives today's live folder. `--extra-skill-dir name=path` places a second skill;
+   `plan` gives the baseline configurations `--old-extra-skill-dir name=path` instead. Skills that replace a live skill
+   (`coordinate-parallel-sessions` also replaces `lanes`; `owner-decision` replaces itself) are checked by content: a
+   baseline's placed SKILL.md must equal `git show HEAD:.claude/skills/<name>/SKILL.md`, a with-skill one must differ;
+   otherwise exit 2. Skill names are plain names (no `/`, no `..`).
+5. The case's `place-files.sh` runs in the copy; then `git init` and ONE commit (no history), branch `main`: this is
+   the base commit against which changed files are listed.
+6. If the case has `copy-refs.txt`: line 1 `main <commit>` must be the frozen commit; each other line is
    `<ref in the main repository> <ref name in the copy>`; the object is fetched by sha, named, and no remote is left.
    A ref with a commit dated after the frozen commit, or with a frozen folder in its tree, stops the run (exit 2)
    unless `--allow-leaky-refs` is given; the facts per ref are in run.json. Refs bring their own history.
-6. `claude -p` runs inside the copy: prompt on standard input, `--model claude-sonnet-5-5`, tools and turns from the
-   case, `WebFetch` and `WebSearch` off. Environment is an allowlist (PATH, HOME, LANG, LC_*, TERM, TMPDIR, proxy and
-   certificate variables); the names passed are in run.json; no token is passed. The script cannot stop a Bash command
-   from using the network. The copy never holds graders, SOURCE.md or case.yaml.
-7. The copy is deleted at once unless `--keep-copy`. A failed run (exit not 0, not a timeout) is rerun with `--force`
-   and never graded (`grade` exits 2). A timed-out run is graded on what it wrote, with the note "run timed out". A
-   later run whose prompt or commit differs from `eval_metadata.json` stops.
-8. `grade` gives a second Sonnet call the brief, statements, prompt and a neutral copy of `outputs/` (no configuration
-   name in its path); a pass whose evidence is not word for word in the answer counts as a fail; empty output fails all.
+7. `claude -p` runs inside the copy in its own process group: prompt on standard input, `--model claude-sonnet-5-5`,
+   tools and turns from the case, `--output-format stream-json`, `WebFetch` and `WebSearch` off. Environment is an
+   allowlist (PATH, HOME, LANG, LC_*, TERM, proxy and certificate variables; names passed with `--pass-env` are recorded);
+   TMPDIR and XDG_STATE_HOME point at private folders of the run; no token is passed. Containment: the call (and the
+   grader's call) runs under `unshare --mount --propagation private` with an empty tmpfs mounted over the main checkout,
+   `/tmp/claude-0`, `$HOME/.claude/projects` and the iteration folder, so the run cannot read the other answers, the
+   drafts or the session logs by absolute path (the login still works: checked with one real call on 7 Dec 2026). It
+   does not stop network use. If the namespace cannot be built, or something the call needs lies under a hidden
+   folder, the run stops (exit 2) unless `--no-contain` is given; that choice is recorded in run.json. A call that passes
+   the timeout has its whole process group killed.
+8. Outcome class, from the program's own result: `finished` (exit 0, result `success`), `turn_limit` (the program exits 1
+   with `error_max_turns`: graded as it stands with the note "run reached its turn limit"), `timed_out` (graded with
+   the note "run timed out"), or `error` (exit 1 of the script; run it again; every attempt is a line in
+   `attempts-run-<n>.jsonl`, and after 3 failed attempts the script refuses with exit 2). run.json also records whether
+   a with-skill run loaded the skill (`skill_loaded`: a Skill tool call naming it), the skills loaded, and denied tool
+   calls. The outputs are built in a staging folder; a `--force` run replaces the earlier run only after its call returned
+   (an erroring forced run leaves the old one). The copy is deleted at once unless `--keep-copy`. A failed run is never
+   graded (`grade` exits 2).
+9. `grade` gives a second Sonnet call a request built inside the script, with `./statements.md` (statement sentences
+   only), `./task.md`, `./GRADING-STANDARD.md` and a neutral copy of `outputs/` (no configuration name in its path), in
+   the same containment. The grader replies as text, by statement number: `{"expectations": [{"n": 1, "passed": true,
+   "evidence": ["quote", ...]}], "notes": []}`; the script fills in the statement text. Evidence may be a list; each
+   quote must be found in the body of an output file (never in the script's file headers) after folding case, `*`, `_`,
+   backticks, curly against straight quotes and dashes, and have at least 3 words. A pass with a missing quote is
+   asked of the grader once more (the whole reply); a pass still missing is scored as a fail and counted in
+   `summary.quote_misses` (`quote_misses_first` counts the first reply). For a statement that asks for an absence the
+   grader writes `ABSENT: <the exact thing searched for>` (and may also quote lines of `changed-files.txt`); the script
+   checks that the searched-for text occurs nowhere in the answer's file bodies. Empty output (only the changed-files
+   list) fails all statements. `grade --second` writes `grading-2.json` beside `grading.json`, same rules and a fresh
+   call.
 
 ## 6. Freezing the statements (two commits)
 

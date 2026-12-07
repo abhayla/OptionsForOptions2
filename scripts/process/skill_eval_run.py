@@ -83,7 +83,6 @@ SKILL_NEVER_NAMES = ("cases.md", "OWNER-PACKET.md")
 SKILL_NEVER_PARTS = ("evals", "__pycache__", ".git")
 SKILL_PATH_PREFIXES = (re.compile(r"^\.?claude/skills/[^/]+/"), re.compile(r"^docs/process/skill-drafts/[^/]+/"))
 NAME_RE = re.compile(r"^[A-Za-z0-9._-]+$")
-PAIR_NAME_RE = re.compile(r"^[a-z0-9-]+$")
 # skill under test -> the live skills whose text it replaces (the baseline must hold the live text, the skill must not)
 PAIRED_SKILLS = {
     "coordinate-parallel-sessions": ("lanes",),
@@ -340,8 +339,6 @@ def enforce_pairs(a):
     """A skill that changes a live skill comes with its pair, compared by content: the baseline must hold exactly the
     live text (`git show HEAD:.claude/skills/<name>/SKILL.md`), the skill must hold a different text."""
     key = a.skill.strip().lower()
-    if not PAIR_NAME_RE.fullmatch(key):
-        raise Fault(f"FAULT --skill is not a plain skill name (letters, digits, -): {a.skill!r}")
     if key not in PAIRED_SKILLS:
         return
     why = f"FAULT {key} {PAIR_HELP[key]}"
@@ -860,9 +857,9 @@ def contain_setup(a, repo, extra, keep, work):
 
 def cmd_run(a):
     """The run sub-command."""
-    check_name(a.skill, "--skill")
     a.repo = str(Path(a.repo).resolve())
     enforce_pairs(a)
+    check_name(a.skill, "--skill")
     case_dir = Path(a.case_dir).resolve()
     if not case_dir.is_dir():
         raise Fault(f"FAULT case folder not found: {case_dir}")
@@ -1558,7 +1555,7 @@ def grade_state(run_dir, expected=None):
     return "done" if reason is None else f"faulty ({reason})"
 
 
-def parser():
+def parser():  # noqa: PLR0915
     """The argument parser."""
     p = argparse.ArgumentParser(prog="skill_eval_run.py", description=__doc__.split("\n")[0])
     sub = p.add_subparsers(dest="cmd", required=True)
