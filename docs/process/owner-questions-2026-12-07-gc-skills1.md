@@ -170,6 +170,8 @@ friction-log row did not say). The phrase was corrected as a mechanical edit and
 - Also: the first step of drafts 4, 5 and 6 (and later 7 and 8) was worked on at the same time, while the ledger rows
   were closed in the contract's order; and draft 4's test cases took a small third touch.
 - Recommendation: decide separately whether the 123 remote names should be cleaned up (nothing was deleted here).
+- Your answer, 7 Dec 2026 (A7): audit first, then ask you. Nothing is deleted without your yes. The audit is a separate
+  small item in the improvement plan.
 
 ## Q13. The drafts check and the two changes to live skills (noted 7 Dec 2026, 04:15 IST)
 
@@ -209,6 +211,8 @@ friction-log row did not say). The phrase was corrected as a mechanical edit and
   (one run per case; some statements were shaped by the revision, see the packet).
 - Recommendation: decline the whole change as tested. If you want the owner-away rules, ask for them as a small
   separate change with fresh cases; nothing was changed in the live skill.
+- Your answer, 7 Dec 2026 (A3): not declined. Your words: "Don't decline. Plan and Improve those skills as they all are
+  important and needed." The `owner-decision` change goes into the improvement run with the other five.
 
 - Added 7 Dec, 05:12 IST: the same happened on q9 (packet of `owner-decision`): round 2 resolved six of seven
   points; the seventh was one sentence whose bracketed remark pointed at a note no longer in the packet. It was cut
@@ -228,3 +232,32 @@ friction-log row did not say). The phrase was corrected as a mechanical edit and
 - Nothing was merged another way. Ledger row s60 is BLOCKED-OWNER.
 - Recommendation: from the PC run `python scripts/orchestrator/merge.py 894 --reviewed-sha <head sha of the branch>`.
   The last commit on the branch only records this row and this note (documents only).
+- Your answer, 7 Dec 2026 (A8): "merge 894 without the merge script". It was merged that way; nothing is left for your PC.
+  Ledger row s60 keeps the word BLOCKED-OWNER only because DONE needs an independent check file; its note says the merge happened.
+
+## Owner answers, 7 Dec 2026 (given in chat from the mobile app, about 08:45 to 09:10 IST)
+
+Recorded as given. Nothing below was decided by a session.
+
+- A1. `diagnose-failed-github-checks`: go live. Done in follow-up f1: the skill now lives in `.claude/skills/`.
+- A2. `run-live-market-test-day`: go live. It starts only when you name it (the setting `disable-model-invocation: true`
+  stays). Done in follow-up f1.
+- A3. The other six skills (`fix-bug-and-all-similar-cases`, `audit-unmerged-branches`,
+  `merge-parallel-session-branches`, `write-session-handover`, the change to `owner-decision`,
+  `coordinate-parallel-sessions`) are NOT declined. Your words: "Don't decline. Plan and Improve those skills as they
+  all are important and needed."
+- A4. Order of work: first fix the test method (3 runs per test case; the pass statements written down and frozen
+  before any rewrite; one grading standard for everyone), then improve the skills.
+- A5. Your words on the loop: "Understand the scoring criteria, then use that criteria to fix the skills and then
+  score again. This way score can be improved faster. Follow this process upto 3 loops for all skills".
+- A6. How the loops are scored: improve the skills against the open test cases, whose scoring rules the rewriter may
+  read; the go-live verdict comes only from unseen cases the rewriter never sees (about 2 extra cases per skill).
+- A7. The 123 remote branches and tags (Q12): audit first, then ask you; nothing is deleted without your yes.
+- A8. Pull request 894 (Q17): merged into main on 7 Dec 2026 as merge commit 9e4c21ac1590d1140589aac1ee463afb9e0f47b3,
+  by your words "merge 894 without the merge script", through the GitHub interface, at the reviewed head
+  037a4e92c6404601a3a88297b2dc735a9bb716f0, after all online checks were green.
+
+Still open (you did not answer it): whether a one-sentence third touch past the two-round limit is allowed in general
+(Q5, Q11, Q15). Until you say, each such touch is listed and left for you.
+
+The improvement plan is `docs/process/skills-improve-plan-2026-12-07.md`.

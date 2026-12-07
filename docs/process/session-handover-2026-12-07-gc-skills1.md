@@ -11,7 +11,14 @@
   Both clearly beat the plain run; the packets say so.
 - The always-loaded rules are still over the cap: 9637 bytes before this goal, 9029 after, against 8192 (837 over;
   ledger row s40). Getting under needs the owner to approve a further, larger trim of the rules (the plan's 'cut 6') or a change to the kit.
-- The merge cannot be done from a cloud session. PR 894 waits for the owner's PC (see BLOCKED).
+- Correction, 7 Dec 2026 (follow-up f1): PR 894 is merged (merge commit 9e4c21ac1590d1140589aac1ee463afb9e0f47b3,
+  method merge, reviewed head 037a4e92c6404601a3a88297b2dc735a9bb716f0, through the GitHub API after all online checks
+  were green, on the owner's words "merge 894 without the merge script"). The merge script still cannot run from a
+  cloud session (issue #900), but nothing waits for the owner's PC any more.
+- Correction, 7 Dec 2026: the owner answered the packets. `diagnose-failed-github-checks` and `run-live-market-test-day`
+  are LIVE under `.claude/skills/` (the second loads only when named). The other six are NOT declined: "Don't decline.
+  Plan and Improve those skills as they all are important and needed." The word DECLINED in the ledger rows d6, u6,
+  m6, h6, q6, p6 only records that the first test missed the bar; those rows are left as they are.
 - The measurement method is weak, and every verdict should be read with that in mind:
   - One run per case. The unchanged live `lanes` text scored 0.61 in round 1 and 0.39 in round 2 on the same
     coordinator cases (friction-log row dated 2026-12-07).
@@ -23,7 +30,8 @@
   - Even the two passes are thin: `diagnose-failed-github-checks` had no unseen case (all three cases shaped the
     skill); `run-live-market-test-day` gave a 0.89 in round 2 after 0.94 in round 1, and one soft grade flips its
     gap to 0.2143.
-- Nothing goes live on its own. Every packet is a recommendation; the owner decides each.
+- Nothing goes live on its own. Every packet is a recommendation; the owner decides each (answers: see the
+  corrections above and the closing section of the owner-questions file).
 
 ## DONE
 
@@ -60,22 +68,23 @@ Q15); ledger row p9 is DONE. The eight packets total about 75 KB.
 
 ## PENDING
 
-- Ledger rows still open: s61 (this handover, friction-log rows and
-  `workflow-scan-reviewed.md`), s60 (pre-push check, push, pull request, online checks, merge if allowed). s60 comes
-  after this file, so nothing here says anything about the final push, the online checks or the merge as done.
-- The owner's decisions: read the 8 packets and decide each. Nothing goes live until the owner approves it. The
-  drafts stay under `skill-drafts/` and nothing was moved to `.claude/skills/`.
-- Workflow scan now: `Workflow scan: 17 log rows unprocessed (oldest 0 days; 3 repeat by hand), 3 commit shapes
-  repeated 3+ times, 0 file-name shapes repeated 3+ times, 9 drafts awaiting the owner, skills 6 of 15. Run the
-  improve skill.` (the line quoted from `skill-evals/GC-SKILLS1-proofs/s61-scan.txt`, and the fresh run of
-  `python scripts/process/workflow_scan.py --summary` this turn printed the same line).
+- Ledger now (7 Dec 2026, after f1): `LEDGER COMPLETE: DONE=68 DECLINED=6 N/A=7 PARKED=0 BLOCKED-OWNER=1 TODO=0`.
+  Row s60 keeps the status BLOCKED-OWNER only because DONE needs an independent verify file; the row's note and
+  `s60.txt` now state that PR 894 is merged. s60 is no longer waiting for anything.
+- The six skills not yet good enough are queued for the improvement run in `skills-improve-plan-2026-12-07.md`.
+  The 123 remote branches and tags: audit first, then ask the owner; nothing deleted without the owner's yes.
+- Workflow scan after f1: `Workflow scan: 17 log rows unprocessed (oldest 0 days; 3 repeat by hand), 3 commit shapes
+  repeated 3+ times, 0 file-name shapes repeated 3+ times, 9 drafts awaiting the owner, skills 8 of 15. Run the
+  improve skill.` Skills went from 6 to 8. The "9 drafts" is a count of every folder under `skill-drafts/`, including
+  the two that are now live and the two working copies `lanes` and `owner-decision`; the scan has no "went live"
+  notion (a small fix to `scripts/process/workflow_scan.py` is a candidate, not done here).
 - Friction-log rows dated 2026-12-07 are lines 104 to 123 of `friction-log.md`, all status `new` or as written there;
   an improve pass is still due.
 
 ## BLOCKED
 
-- The merge of PR 894. A cloud session cannot do it (friction-log row 103, issue #900). From the owner's PC:
-  `python scripts/orchestrator/merge.py 894 --reviewed-sha <sha>`.
+- Nothing. The merge of PR 894 is done (see the corrections at the top). Kept for the record: the merge script cannot
+  run from a cloud session (friction-log row 103, issue #900).
 
 ## PARKED
 
@@ -83,10 +92,10 @@ Q15); ledger row p9 is DONE. The eight packets total about 75 KB.
 
 ## NEXT
 
-1. Owner: read the eight packets (`docs/process/skill-evals/<skill>/OWNER-PACKET.md`) and answer approve or decline for
-   each; the two with a met bar are `diagnose-failed-github-checks` and `run-live-market-test-day`.
-2. Next session, if this one stops early: finish s60 (see the ledger; `python scripts/process/goal_ledger_check.py docs/process/GC-SKILLS1-ledger.md`).
-3. Owner's PC: merge PR 894 with `python scripts/orchestrator/merge.py 894 --reviewed-sha <sha>`, after the checks are green.
+1. The improvement run for the six skills, exactly as written in `docs/process/skills-improve-plan-2026-12-07.md`
+   (fix the test method first, then up to 3 tune-and-score loops, go-live verdict only from unseen cases).
+2. Separately, the branch audit of the 123 remote branches and tags (report only; then ask the owner).
+3. Owner: still open, whether a one-sentence third touch past the two-round limit is allowed in general (Q5, Q11, Q15).
 
 ## Owner questions (file: `docs/process/owner-questions-2026-12-07-gc-skills1.md`)
 

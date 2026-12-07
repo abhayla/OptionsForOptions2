@@ -1,3 +1,5 @@
+> Went live on 7 Dec 2026 by owner answer (live copy: `.claude/skills/diagnose-failed-github-checks/`). This draft folder stays as the evidence copy.
+
 # Owner packet: diagnose-failed-github-checks
 
 ## Verdict and recommendation
