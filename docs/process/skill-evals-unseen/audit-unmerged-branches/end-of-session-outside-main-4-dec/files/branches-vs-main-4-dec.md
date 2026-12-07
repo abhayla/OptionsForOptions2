@@ -38,5 +38,3 @@ with different content, 3 do not exist on main. The 13 commits, newest first:
 - fbbe1943a TR-074: plan sheet never loses a typed level (read-only derived box, clash line); API test
 - ff2038fb8 TR-074: plan save refuses both boxes of one level (server)
 - f2ac7852a fix: unknown paper/execute results never say 'Nothing was changed and no order was placed'
-
-Not visible from here: any work that exists only on another machine (a local commit never pushed).

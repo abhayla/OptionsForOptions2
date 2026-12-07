@@ -20,5 +20,16 @@ the skill drafts and evals under docs/process/skill-drafts/ and docs/process/ski
 
 Input file made by the case writer on 7 Dec from remote-tracking refs, against main tip d8c952655. The 13 commits are
 `git log d8c952655..4102bde39`. Caveat: the quoted owner sentence in the prompt is from the handover (the owner's
-words), not its answer. Caveat: the 3 Dec list names the 15 older branches under the main before catch-up; counts
-here are against d8c952655 and happen to equal the b089f90a9 counts.
+words), not its answer. Caveat: the 3 Dec list's numbers count commits (git rev-list --count); the input counts patches (git cherry)
+against d8c952655, and these equal the b089f90a9 patch counts.
+
+How the frozen copy must be built: `git archive <frozen sha>` into a new folder, then a fresh `git init` with a single
+commit there. Later commits and today's remote refs are then not present at all; the run takes branch facts from the
+input file.
+
+Open uncertainty: a 6 Dec record says 9 more branches held work not on main. In this repository those 9 are fully
+inside the catch-up tip, so the "15" and "16" of these cases follow the repository, not that record.
+
+Marks (baseline = a careful person without any skill can pass it; lookup = read straight from the input table; work =
+needs finding something beyond the input table):
+01 lookup; 02 lookup, baseline; 03 baseline; 04 work; 05 work; 06 lookup; 07 baseline; 08 work.

@@ -1,7 +1,7 @@
 # Remote branches that still hold patches not on the catch-up tip, 3 Dec 2026
 
 Base: b089f90a9 (tip of release/main-catchup-1203, the main catch-up, before its last docs commit). Every remote
-branch was compared with it. Only branches with at least one patch not on the base are listed (15 of 123).
+branch was compared with it. Only branches with at least one patch not on the base are listed (15 of the remote branches).
 Commands, run in a clone with the remote branches: `git cherry b089f90a9 <tip>` (count of lines starting with +),
 `git merge-base b089f90a9 <tip>`, `git diff --name-only <merge-base> <tip>` for the files the branch's own commits
 touch, then for each such file `git rev-parse b089f90a9:<file>` against `git rev-parse <tip>:<file>`.
@@ -27,5 +27,3 @@ all on the base.
 | test/r3-plan-walk-3-1128 | 0e0a1ea9e | 2026-11-29 | 16 | 406 | 46 | 295 | Lane W3: final pass on 6cb539f11 (coordinator's 07:06 list), row 55 corrected, RESULTS |
 | test/r3-plan-walk-4-1129 | ab8966a25 | 2026-11-29 | 3 | 132 | 0 | 132 | Lane W4: W-30 steps 2 to 6 walked on 3f0c90a00, final STATUS |
 | test/r3-proof-w2-1128 | 4eb860c74 | 2026-11-29 | 10 | 231 | 0 | 231 | Lane W2: Sunday walk on 6cb539f11 (I-41 re-buy, I-182, I-205 missing row, I-91, I-191) |
-
-Not visible from here: any work that exists only on another machine (a local commit never pushed).
