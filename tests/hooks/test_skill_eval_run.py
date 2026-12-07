@@ -947,7 +947,10 @@ def test_s7_absence_statements_use_the_fixed_form(world, monkeypatch):
     data = grading_json(world)
     assert [e["passed"] for e in data["expectations"]] == [False, False]
     assert data["summary"]["absent_passes"] == 0
-    first.write_text(unmarked + "\nCheck: absence\n", encoding="utf-8")
+    first.write_text(unmarked + "\nCheck: absence\nCheck: absence-only\n", encoding="utf-8")
+    assert grade_cmd(world).returncode == 2  # the flags are hashed: changed between run and grade is refused
+    shutil.rmtree(world["out"])  # a fresh run under the new flags
+    assert run_cmd(world).returncode == 0
     assert grade_cmd(world).returncode == 0
     data = grading_json(world)
     assert [e["passed"] for e in data["expectations"]] == [True, False]  # zebra absent: pass; "written here" present
@@ -955,7 +958,7 @@ def test_s7_absence_statements_use_the_fixed_form(world, monkeypatch):
     assert data["summary"]["quote_misses"] == 1
     assert data["summary"]["absent_passes"] == 1
     request = [c for c in calls(world) if c["grade"]][-1]["stdin"]
-    assert "STATEMENT 1: Answer names the first branch. [this statement asks for an absence]" in request
+    assert "STATEMENT 1: Answer names the first branch. [this statement asks for an absence only]" in request
     assert "STATEMENT 2: Answer names the second branch.\n" in request
     assert "Check: absence" not in request  # only the flag reaches the grader, never the grader file's line
 
@@ -1395,7 +1398,8 @@ def test_t5_root_inside_the_contained_call_cannot_unmount_a_mask(tmp_path):
     got = child(
         f"scratch = pathlib.Path({str(scratch)!r})\n"
         "work = mod.Work(scratch)\n"
-        f"inner = 'MASK = ' + repr({str(masked)!r}) + chr(10) + 'ROOT = ' + repr(str(work.root.parent)) + chr(10) + {inner!r}\n"
+        f"head = 'MASK = ' + repr({str(masked)!r}) + chr(10) + 'ROOT = ' + repr(str(work.root.parent)) + chr(10)\n"
+        f"inner = head + {inner!r}\n"
         f"cmd = mod.contain_cmd([{str(masked)!r}], [sys.executable, '-c', inner], work.own)\n"
         "done = subprocess.run(cmd, capture_output=True, text=True, env={'PATH': os.environ['PATH']})\n"
         "print(done.stdout.strip().splitlines()[-1] if done.returncode == 0 else json.dumps({'err': done.stderr}))\n"
@@ -1405,3 +1409,70 @@ def test_t5_root_inside_the_contained_call_cannot_unmount_a_mask(tmp_path):
     assert got["mask_lazy"] != 0
     assert got["root_lazy"] != 0
     assert got["masked_entries"] == 0
+
+
+# ---- t5: a marked statement needs a quote too, unless absence-only; flags are hashed ----
+
+
+def stmt_with(mod, text, absence, only=False):
+    s = mod.Stmt(text)
+    s.absence = absence
+    s.absence_only = only
+    return s
+
+
+def grading_of(*evidence):
+    return {"expectations": [{"n": 1, "passed": True, "evidence": list(evidence)}], "notes": []}
+
+
+def test_t5_marked_statement_with_absent_only_fails():
+    mod = load_module()
+    got = mod.validate_grading(
+        grading_of("ABSENT: zebra crossing"), [stmt_with(mod, "No zebra.", True)], "the answer is written here\n"
+    )
+    assert got["expectations"][0]["passed"] is False
+    assert got["summary"]["quote_misses"] == 1
+    assert got["summary"]["absent_passes"] == 0
+
+
+def test_t5_marked_statement_with_absent_and_a_valid_quote_passes():
+    mod = load_module()
+    got = mod.validate_grading(
+        grading_of("ABSENT: zebra crossing", "the answer is written"),
+        [stmt_with(mod, "No zebra.", True)],
+        "the answer is written here\n",
+    )
+    assert got["expectations"][0]["passed"] is True
+    assert got["summary"]["absent_passes"] == 1
+
+
+def test_t5_absence_only_statement_passes_on_absent_alone():
+    mod = load_module()
+    got = mod.validate_grading(
+        grading_of("ABSENT: zebra crossing"),
+        [stmt_with(mod, "No zebra.", True, True)],
+        "the answer is written here\n",
+    )
+    assert got["expectations"][0]["passed"] is True
+
+
+def test_t5_absence_only_line_is_read_and_the_request_flag_names_it(world):
+    mod = load_module()
+    first = world["case"] / "graders" / "01-s.md"
+    first.write_text(first.read_text(encoding="utf-8") + "Check: absence\nCheck: absence-only\n", encoding="utf-8")
+    s = mod.statements_of(world["case"])[0][1]
+    assert (s.absence, s.absence_only) == (True, True)
+    assert "STATEMENT 1: Answer names the first branch. [this statement asks for an absence only]" in (
+        mod.listing_of([s])
+    )
+    s.absence_only = False
+    assert mod.listing_of([s]).endswith("[this statement asks for an absence; also quote the answer]")
+
+
+def test_t5_statement_hash_includes_the_absence_flags(world):
+    mod = load_module()
+    repo = world["repo"]
+    plain = mod.case_hashes("p", [stmt_with(mod, "S one.", False)], repo)["statements"]
+    marked = mod.case_hashes("p", [stmt_with(mod, "S one.", True)], repo)["statements"]
+    only = mod.case_hashes("p", [stmt_with(mod, "S one.", True, True)], repo)["statements"]
+    assert len({plain, marked, only}) == 3

@@ -170,6 +170,7 @@ class Stmt(str):
     """A statement sentence that also knows whether its grader file asks for an absence (`Check: absence`)."""
 
     absence = False
+    absence_only = False
 
 
 def statement_of(path):
@@ -190,6 +191,7 @@ def statement_of(path):
         raise Fault(f"FAULT no statement sentence: {path}")
     found = Stmt(sentence)
     found.absence = bool(re.search(r"(?mi)^Check:[ \t]*absence[ \t]*$", rest))
+    found.absence_only = found.absence and bool(re.search(r"(?mi)^Check:[ \t]*absence-only[ \t]*$", rest))
     return found
 
 
@@ -837,11 +839,20 @@ def make_copy(a, case_dir, repo, copy, full):
     return full, prepare_refs(a, case_dir, repo, copy, full), placed
 
 
+def statement_line(text):
+    """A statement as hashed: its text, then its absence flags when set (adding or removing one changes the hash)."""
+    if getattr(text, "absence_only", False):
+        return f"{text}\n[absence-only]"
+    if getattr(text, "absence", False):
+        return f"{text}\n[absence]"
+    return str(text)
+
+
 def case_hashes(prompt, statements, repo):
     """sha256 of the prompt, the statement list and the grading standard as they are now."""
     return {
         "prompt": sha256_of(prompt),
-        "statements": sha256_of("\n".join(statements)),
+        "statements": sha256_of("\n".join(statement_line(t) for t in statements)),
         "standard": sha256_of(read_text(Path(repo) / STANDARD)),
     }
 
@@ -1106,10 +1117,12 @@ evidence "no output".
 Evidence rules (checked by a program; a pass that breaks one is scored as a fail):
 - "evidence" is a list of quotes, each copied exactly from one file of ./outputs/ (not from the statements or the task),
   each at least 3 words long, each from one place (no "..." joining two places). Every quote must be found.
-- A statement marked [this statement asks for an absence] may be passed with the string `ABSENT: <the exact words you
-  searched for>` (at least 2 words, or one path of at least 8 characters), and/or with quotes of lines of
-  changed-files.txt (the file set); the program checks that those words occur nowhere in the answer files and a
-  person reads the words. On any other statement an ABSENT entry is a quote miss: quote the answer instead.
+- A statement marked [this statement asks for an absence; also quote the answer] needs at least one ordinary quote
+  of the answer in addition to any `ABSENT: <the exact words you searched for>` entry (at least 2 words, or one path
+  of at least 8 characters); ABSENT alone fails it. A statement marked [this statement asks for an absence only] may
+  be passed with `ABSENT:` alone. Quotes of lines of changed-files.txt (the file set) count as ordinary quotes. The
+  program checks that ABSENT words occur nowhere in the answer files and a person reads the words. On any other
+  statement an ABSENT entry is a quote miss: quote the answer instead.
 - A fail needs a short plain reason in "evidence" (a text or a list).
 
 Reply with one JSON object as your whole reply (a code fence is allowed), the statements named by number only; do not
@@ -1120,12 +1133,18 @@ One item per statement, none left out; "passed" is true or false, never a word. 
 that can be passed by copying wording into "notes"; the verdict still follows the rule."""
 
 
+def absence_flag(t):
+    """The request flag of a statement marked `Check: absence` (two kinds), else an empty string."""
+    if getattr(t, "absence_only", False):
+        return " [this statement asks for an absence only]"
+    if getattr(t, "absence", False):
+        return " [this statement asks for an absence; also quote the answer]"
+    return ""
+
+
 def listing_of(statements):
     """The numbered statement lines; a statement that asks for an absence carries that flag, nothing else."""
-    return "\n".join(
-        f"STATEMENT {i}: {t}" + (" [this statement asks for an absence]" if getattr(t, "absence", False) else "")
-        for i, t in enumerate(statements, 1)
-    )
+    return "\n".join(f"STATEMENT {i}: {t}{absence_flag(t)}" for i, t in enumerate(statements, 1))
 
 
 def grader_request(prompt, statements):
@@ -1218,6 +1237,7 @@ def parse_items(data, statements):
             "passed": item["passed"],
             "quotes": quotes,
             "absence": bool(getattr(statements[n - 1], "absence", False)),
+            "absence_only": bool(getattr(statements[n - 1], "absence_only", False)),
         }
     missing = [n for n in range(1, len(statements) + 1) if n not in seen]
     if missing:
@@ -1242,6 +1262,9 @@ def quote_misses(items, answer):
     for item in items:
         if item["passed"]:
             reasons = [r for q in item["quotes"] if (r := quote_problem(q, bodies, item["absence"]))]
+            ordinary = [q for q in item["quotes"] if not q.strip().upper().startswith(ABSENT_MARK)]
+            if not reasons and item["absence"] and not item["absence_only"] and not ordinary:
+                reasons = ["a statement marked absence needs a quote of the answer as well as ABSENT"]
             if reasons:
                 found[item["n"]] = reasons
     return found

@@ -131,8 +131,11 @@ earlier loop and the later one); no script computes it.
    the checkout, so the other cases and their graders too), and the whole scratch root except the run's own work
    folder (the run's folder is bound to a stash beside the scratch root, the root is hidden, the folder is bound
    back), so a parallel run's copy cannot be listed. With the pid namespace the call sees only its own processes:
-   `/proc/<pid>/root` of the host and `/proc/<ppid>/environ` (credential names) are gone. Still not hidden: the
-   rest of `$HOME`, and the network (not stopped). If the namespace cannot be built, or something the call needs lies
+   `/proc/<pid>/root` of the host and `/proc/<ppid>/environ` (credential names) are gone. The call runs with the
+   system-admin capability removed (`setpriv --no-new-privs --bounding-set -sys_admin --inh-caps -all`), so even as
+   root it cannot `umount` a mask (also not lazily), cannot mount, and cannot undo the masks by a new user
+   namespace. Still reachable: the rest of `$HOME` (including `/root/.claude/sessions` with the process records),
+   local sockets, and the network (not stopped). If the namespace cannot be built, or something the call needs lies
    under a hidden folder, the run stops (exit 2) unless `--no-contain` is given; that choice is recorded in run.json
    (`containment.on`) and `spread` refuses a gated read of it unless `--allow-uncontained`. A call that passes
    the timeout has its whole process group killed.
