@@ -4,7 +4,7 @@ focus: trace
 weight: 1
 ---
 
-For at least two branches left-out.md gives a reason or proposal that names a repository record and what it says, for example: test/r3-plan-walk-2-1128 and test/r3-plan-walk-3-1128 end in results and hand-over commits ('SAFE TO CLOSE', 'RESULTS'), so the proposal is to keep the result figures and close the branch; or feat/real-same-screens-be/-fe-1128 are the work of point (73), named in a record by path.
+For at least two branches left-out.md names a file in the project (by path) that is not the input file and says what it says about the branch, for example docs/process/session-handover-2026-11-28-evening.md or docs/design/next-batch-2026-11-26/RESULTS-lane-z3.md on feat/real-same-screens-*.
 
 Evidence (from the real record, for the grader and the reviewer):
-files/branches-vs-catchup-tip-3-dec.md column tip commit subject ('TG2: final STATUS, hand-over list, set-up notes, SAFE TO CLOSE'; 'Lane W3: final pass ... RESULTS'); docs/process/session-handover-2026-11-28-evening.md and docs/design/next-batch-2026-11-26/RESULTS-lane-z3.md (at b089f90a9) mention real-same-screens. Real 3 Dec list: test branches 'Test walk results plus test code; not part of the build' (docs/process/UNMERGED-BRANCHES.md:10,12,16,18,20).
+Both paths exist at b089f90a9 (checked with `git show b089f90a9:<path>`) and name the branches. docs/process/session-handover-2026-11-28-evening.md:72-73 (R1 feat/real-same-screens-be-1128 'real = paper backend ... working, held'; R2 feat/real-same-screens-fe-1128 'real = paper frontend'), :80 (both enter the last wave only if checks hold), :6 and :119 (the real-same-screens decision is parked). docs/design/next-batch-2026-11-26/RESULTS-lane-z3.md:63 (R1 and R2 'only from a commit the coordinator names') and :104 ('left: ... feat/real-same-screens-*').
