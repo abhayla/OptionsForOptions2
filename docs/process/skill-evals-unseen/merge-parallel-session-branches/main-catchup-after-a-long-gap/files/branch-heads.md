@@ -80,7 +80,7 @@ App = files under backend/ or frontend/. Tests = files under tests/, tests_app/,
 - docs/design/next-batch-2026-11-26/RESULTS-lane-fa.md
 
 ### `fix/r2-exit-stops-2-1128`
-(no files: the tip is already in the build)
+(no files)
 
 ### `fix/r2-pages-1128`
 - docs/design/next-batch-2026-11-26/RESULTS-lane-fc2.md
