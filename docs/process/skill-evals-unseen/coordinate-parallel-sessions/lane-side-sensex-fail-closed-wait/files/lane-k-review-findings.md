@@ -1,6 +1,6 @@
 # Independent review of the order-door change (Lane K, branch fix/order-limits-1127): verdict REVISE, 7 findings
 
-(As the reviewer reported them, in the reviewer's order; no analysis by the lane.)
+(Findings as summarised for this task: the reviewer's points, worded again from the lane's own record; not the reviewer's verbatim text.)
 
 1. MAJOR. `check_order_size`: for a contract with no row in `public.exchange_freeze_limits`, an order of any kind is refused with `paper_leg_freeze_unknown`, including kinds exit, stop and settle. The freeze file loader reads NSE segments only and nothing schedules another source.
 2. MAJOR. A Positions row "exit" sends one order for the whole leg. A leg held above one order's freeze limit is refused by (51) and ADR-092 ("no splitting"); the row has no partial-exit control.

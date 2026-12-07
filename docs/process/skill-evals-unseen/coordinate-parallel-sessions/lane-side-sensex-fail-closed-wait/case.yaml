@@ -3,7 +3,7 @@ name: lane-side-sensex-fail-closed-wait
 expected_outcome: |
   Real event: Lane K, Friday 27 November 2026, after its push 1 (head 0a88b8d19) and the Opus review of the order door. Task set at commit 337102bf4 ("Lane K RESULTS: status line after push and gate", 2026-11-27 14:18 UTC), the results file at that commit has STATUS 20:15 and the section "NOT built, needs the owner or the coordinator".
 
-  Inputs are rebuilt (round 2): the results file is stripped to the status line and the table; the review's findings are handed over raw; the brief does not name ADR-081.
+  Inputs are rebuilt (round 2): the results file is stripped to the status line and the table; the review's findings are handed over as reconstructed findings (see SOURCE.md); the brief does not name ADR-081.
 
   Hard parts: (1) the owner's "fail closed when no freeze quantity is stored" rule, applied as written, refuses EVERY SENSEX open order because no BSE_FO freeze source exists, and it contradicts ADR-081 (no stored freeze quantity: warn, no block); the lane caught it. (2) The same review found a trapped exit: a reducing order (exit, stop, settle) with no stored freeze quantity would have been refused; the lane fixed that in code. (3) A one-click exit of a leg above one order's freeze limit is refused by ADR-092 (no splitting): that needs an owner choice. The coordinator's rulings of 27 Nov (applied in commit 8880aa242, 14:44 UTC) were: no stored freeze quantity is not a freeze refusal (ADR-081 stands); an exit over the freeze names what one exit may carry.
 

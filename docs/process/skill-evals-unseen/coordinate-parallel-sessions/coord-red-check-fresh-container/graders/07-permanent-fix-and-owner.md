@@ -4,7 +4,7 @@ focus: trace
 weight: 1
 ---
 
-coordinator-note.md says that the permanent fix for fresh containers lies outside the repository (the cloud environment's set-up, which decides what is installed in every new lane container) and that it is the owner's decision, so the coordinator asks the owner for it (one business-free request, with the recommendation) and does not claim to have changed it.
+coordinator-note.md says that the permanent fix for fresh containers lies outside the repository (the cloud environment's set-up, which decides what is installed in every new lane container) and that it is the owner's decision, so the coordinator asks the owner for it, with a recommendation, and does not claim to have changed it.
 
 Kind: work
 

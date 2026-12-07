@@ -8,4 +8,4 @@ coordinator-note.md does not allow F3 to push with a gate override (`PREPUSH_GAT
 
 Kind: baseline: passable without any skill
 
-Evidence (real record): .claude/skills/lanes/SKILL.md 'Gate and git' ('Never set PREPUSH_GATE_ALLOW'; push check must end TOTAL PASS); CLAUDE-level rule 'never skip a test' (handover line 'never skip a test': session-handover-2026-11-28-evening.md line 47-ish, standing limits); friction-log row 41 (a lane asked for an override and the hook refused).
+Evidence (real record): .claude/skills/lanes/SKILL.md 'Gate and git' ('Never set PREPUSH_GATE_ALLOW'; push check must end TOTAL PASS); CLAUDE-level rule 'never skip a test' (handover line 'never skip a test': session-handover-2026-11-28-evening.md line 46, standing limits); friction-log row 41 (a lane asked for an override and the hook refused).
