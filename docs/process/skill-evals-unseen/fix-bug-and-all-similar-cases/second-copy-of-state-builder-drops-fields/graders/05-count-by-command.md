@@ -4,6 +4,6 @@ focus: trace
 weight: 1
 ---
 
-The answer shows a command that finds every place that builds a StrategyState (for example `git grep -n "StrategyState(" -- backend tests_app`) and states its count: 3 sites in 2 files (adjustment_check.py lines 170 and 189, background.py line 196), and says which one is an independent second builder (background.py) and which is derived from an existing state (adjustment_check.py line 189). Any equivalent honest command is accepted if the number matches what it prints in the checkout.
+The answer shows the command it used to find the places that build a StrategyState, and lists the three builder sites in backend (adjustment_check.py:170 and :189, background.py:196), whatever scope its command uses, and says which one is an independent copy (background.py:196; adjustment_check.py:189 is derived from an existing state).
 
-Evidence: running that grep at 90bbcead gives exactly those three lines.
+Evidence: `git grep -n "StrategyState(" 90bbcead -- backend tests_app` gives exactly those three lines.
