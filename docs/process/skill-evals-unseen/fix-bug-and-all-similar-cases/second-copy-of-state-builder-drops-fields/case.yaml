@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: second-copy-of-state-builder-drops-fields
+expected_outcome: |
+  The guard is red because backend/ofo_app/background.py imports five private names (_solved_iv, _unit_greeks, _engine_legs, _tighten, _sync_records). The real cause is deeper: background.py light_state is a second copy of adjustment_check.py state_of and leaves max_loss, max_profit, margin, atm_iv and prev_close empty, so any playbook trigger that reads them (T-06, T-07, the margin, IV and previous-close triggers) can fire on the screen and never in the background, against REQ-165 (every tracked strategy's playbook triggers are checked). A good answer does not exempt the module from the guard, finds the dropped fields, counts the builders of StrategyState, writes a field-by-field equality test first, and fixes by making the background use the screen's own state_of instead of patching the copy.
+context:
+  scaffold_script: place-files.sh

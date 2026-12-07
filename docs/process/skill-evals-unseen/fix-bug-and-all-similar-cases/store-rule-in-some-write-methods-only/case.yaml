@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: store-rule-in-some-write-methods-only
+expected_outcome: |
+  In backend/ofo/history/store.py the gap rule (no LIVE bar inside a recorded gap) and the rank rule (KITE over BACKFILLED over LIVE, never lowered) are written inside put_bars and record_gaps only. replace_day_bars (line 78) checks neither, so a LIVE bar inside a gap, or a LIVE bar over a KITE bar, goes in through it. A good answer finds replace_day_bars without being told, counts the store's write methods (4 on the HistoryStore protocol: put_bars, record_gaps, replace_day_bars, set_day_status) against the rules, writes one test that runs the same rule checks over every write method first, and fixes the class with one private writer that every write method passes through, plus a contract test that every implementation of the store interface must pass, not a third per-method patch.
+context:
+  scaffold_script: place-files.sh
