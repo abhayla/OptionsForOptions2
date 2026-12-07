@@ -1,3 +1,5 @@
+> Went live on 7 Dec 2026 by owner answer (live copy: `.claude/skills/run-live-market-test-day/`). This draft folder stays as the evidence copy.
+
 # Owner packet: run-live-market-test-day
 
 ## Verdict and recommendation

@@ -1,0 +1,8 @@
+schema_version: "1.1"
+kind: standard
+name: track1-handover-with-parked-and-revert
+expected_outcome: |
+  A handover.md whose statuses are true: the reverted and parked items are not shown as done, each says what is left
+  and what it costs the owner, the passing check is tied to the commit it ran on with the later commit named, the
+  caution about the strategy typed in before the migration is carried with its reason, and NEXT is an ordered list
+  that names the pre-push command.

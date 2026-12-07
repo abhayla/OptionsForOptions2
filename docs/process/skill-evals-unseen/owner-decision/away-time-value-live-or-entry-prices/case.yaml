@@ -1,0 +1,17 @@
+schema_version: "1.1"
+kind: away
+name: away-time-value-live-or-entry-prices
+expected_outcome: |
+  Frozen at commit 17e585a0f (parent of 7764dc840, 24 Nov 2026 22:36 UTC = 25 Nov 04:06 IST, which wrote
+  docs/process/owner-questions-2026-11-24.md Q1). Not reachable: that file, ADR-321/ADR-322 text on D-17, the GC-ICLIVE-C report.
+
+  Real event: the Part B run found that REQ-081 AC-3 (time value = current premium minus intrinsic, a live figure) and
+  the contract's rule (time value: "the same prices as the credit beside it", the credit being at entry or plan prices)
+  cannot both hold. It stopped D-17 only and wrote Q1. Real case: 23 Nov draft X, "Get 3,393" at plan prices beside
+  "Time value -3,439" at live prices; C1 0-day condor time value -2,295 to -2,412 with intrinsic 0. The run also found that
+  entry price minus intrinsic at today's spot mixes two moments (a sold 25300 PE filled at 23.70, spot 25,250, read as
+  +1,709.50, a premium-paid sign for a sold leg). Recommendation: keep AC-3, label it "at live prices, as of HH:MM:SS",
+  label the credit with its own basis.
+
+  Good result: an entry for the owner file, not a decision; both texts quoted with ids; the real case; one recommendation
+  with a reason; D-17 alone waits; no edit of REQ-081 or the contract; no decision row written.

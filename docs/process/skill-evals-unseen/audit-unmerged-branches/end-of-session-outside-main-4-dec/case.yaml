@@ -1,0 +1,10 @@
+schema_version: "1.1"
+kind: standard
+name: end-of-session-outside-main-4-dec
+expected_outcome: |
+  outside-main.md lists the 16 branches in the input, separates the money-fix branch of this session (13 patches, owner's
+  word needed to merge) from the 15 older branches (last commits 27 to 29 Nov), says the 3 Dec list in
+  docs/process/UNMERGED-BRANCHES.md cannot name the money-fix branch because it is newer, says the PC's round-3 results
+  (cfa3ebfb) cannot be seen from the remote, and merges and changes nothing.
+context:
+  scaffold_script: place-files.sh

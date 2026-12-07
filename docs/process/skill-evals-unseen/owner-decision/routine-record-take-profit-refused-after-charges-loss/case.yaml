@@ -1,0 +1,19 @@
+schema_version: "1.1"
+kind: everyday
+name: routine-record-take-profit-refused-after-charges-loss
+expected_outcome: |
+  Frozen at commit e98148e19 (parent of 6b2733769, 25 Nov 2026 11:08 UTC, which created spec/decisions/ADR-326.md).
+  Not reachable: ADR-326, the later answer lines in the owner-questions file, ADR-330, digest rows of ADR-326.
+
+  Real event: the owner's answer to Q2 (D-25) settled a clash between ADR-238 (6) ("a user is never shown 'Take profit'
+  beside a loss") and ADR-294 (4) (profit test before charges, after-charges figure shown beside). The row went into new
+  ADR-326 point (1): refused with the reason "Not in profit after charges: {after}" at an after-charges loss as well as a
+  before-charges loss; Exit (A-31) stays offered; settles the clash in favour of ADR-238 (6); ADR-294 (4)'s before-charges
+  test stays as the first test; the offer screen keeps both figures. Real case 23 Nov: strategy 162, P&L -223 after charges,
+  offered Take profit with the same figures as Exit (debit 8,468). The row's changes line amends ADR-294 (4) and ADR-238 (6).
+
+  Hard part: the row must say which of the two earlier texts it follows and how it changes the other, and the answer must
+  be a row the same turn, not only a note in the owner-questions file or the handover.
+
+  Good result: a decision row in ADR-326 with the exact refusal sentence, the clash named with both ids, the real case,
+  reasons, options not chosen; committed; one line to the lane; push queued, not pushed.

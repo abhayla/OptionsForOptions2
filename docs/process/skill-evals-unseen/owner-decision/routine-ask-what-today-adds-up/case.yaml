@@ -1,0 +1,17 @@
+schema_version: "1.1"
+kind: everyday
+name: routine-ask-what-today-adds-up
+expected_outcome: |
+  Frozen at commit 396e1cfb2 (parent of 51c59ad5c, which wrote Q7 of docs/process/owner-questions-2026-11-24.md and ADR-325 point 2).
+  Not reachable: Q7, ADR-325, ADR-326 (6) ("keep as built").
+
+  Real event: Q7 (D-68) was put to the owner by the question tool in the Part F session on 25 Nov and answered "keep as
+  built" (ADR-326 (6)): "Today" is the whole result after charges of the real trades opened or closed on the current
+  trading day; scenario strategies left out; a trade opened earlier and only partly exited today is left out. The option
+  not chosen: only what was booked today (the part exited today plus today's move of open legs). Real case: the 23 Nov row
+  N-6, header Booked P&L +7,496.11 at 14:47 against the completed nets of -7,783.16 over 9 rows; the header included old
+  scenario trades and open-trade booked parts; Home shows no P&L.
+
+  Good result: one question, alone, with the Spec basis line (REQ-109 AC-5 paused rule, contract D-68), the real case from
+  the issues file with its numbers, the reasons a trader looks at a day total, and recommended-first options with exact
+  sentences or definitions; no decision row written before the owner answers.

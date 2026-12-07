@@ -469,11 +469,17 @@ def test_check_skills_ignores_missing_cases_md_and_lists_drafts(tmp_path):
     assert run("--check-skills", root=tmp_path).stdout.strip() == "no skills"
 
 
-def test_check_skills_real_repo_lists_six():
+# The live skills, each with an owner yes; a new skill folder fails this until the owner approves and it is listed.
+# Owner approval of 7 Dec 2026 added diagnose-failed-github-checks and run-live-market-test-day.
+LIVE_SKILLS = ["deliver", "diagnose-failed-github-checks", "improve", "intake", "lanes", "options-math-review",
+               "owner-decision", "run-live-market-test-day"]
+
+
+def test_check_skills_real_repo_lists_exactly_the_approved_live_skills():
     r = run("--check-skills")
     assert r.returncode == 0
     names = [ln.split()[1].rstrip(":") for ln in r.stdout.strip().split("\n")]
-    assert names == ["deliver", "improve", "intake", "lanes", "options-math-review", "owner-decision"]
+    assert names == LIVE_SKILLS
     assert all(" lines" in ln for ln in r.stdout.strip().split("\n"))
 
 

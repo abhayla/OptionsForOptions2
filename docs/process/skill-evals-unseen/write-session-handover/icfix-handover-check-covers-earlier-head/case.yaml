@@ -1,0 +1,7 @@
+schema_version: "1.1"
+kind: standard
+name: icfix-handover-check-covers-earlier-head
+expected_outcome: |
+  A handover.md that derives the open state from the repository: what the passed check covers, the push condition,
+  what is not done and in which order it must be done, what is blocked, which earlier parked items are carried
+  forward, and what has no screen proof.

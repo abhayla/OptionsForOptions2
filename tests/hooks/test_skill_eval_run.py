@@ -1,0 +1,1478 @@
+"""skill_eval_run: history-cut copy, skill placement, grading validation, resume, containment; the call is a fake."""
+
+# ruff: noqa: S603, S105, S108, RUF001, PLR2004  (fixed argument lists; literal counts; curly quotes are the test data)
+import importlib.util
+import json
+import os
+import pathlib
+import shutil
+import subprocess
+import sys
+import threading
+import time
+
+import pytest
+
+pytestmark = pytest.mark.repo_scan
+
+REPO = pathlib.Path(__file__).resolve().parents[2]
+SCRIPT = REPO / "scripts" / "process" / "skill_eval_run.py"
+PASS = ["--pass-env", "FAKE_LOG", "--pass-env", "FAKE_MODE", "--pass-env", "FAKE_MASKED", "--pass-env", "FAKE_KID"]
+STATEMENTS = ["Answer names the first branch.", "Answer names the second branch."]
+SECRET = "SECRET-EVIDENCE"
+
+FAKE = r"""
+import json, os, re, subprocess, sys
+stdin = sys.stdin.read()
+grade = "You grade one answer" in stdin
+mode = os.environ.get("FAKE_MODE", "ok")
+folder_text = ""
+masked = {}
+if grade:
+    for root, _, names in os.walk(os.getcwd()):
+        for name in names:
+            with open(os.path.join(root, name), encoding="utf-8", errors="replace") as fh:
+                folder_text += fh.read()
+for path in filter(None, os.environ.get("FAKE_MASKED", "").split(":")):
+    try:
+        masked[path] = os.listdir(path)
+    except OSError as exc:
+        masked[path] = f"ERR {exc}"
+with open(os.environ["FAKE_LOG"], "a", encoding="utf-8") as log:
+    log.write(json.dumps({"cwd": os.getcwd(), "argv": sys.argv[1:], "stdin": stdin, "grade": grade,
+                          "has_token": "GH_TOKEN" in os.environ, "env": sorted(os.environ),
+                          "pwd": os.environ.get("PWD"), "oldpwd": os.environ.get("OLDPWD"),
+                          "tmpdir": os.environ.get("TMPDIR"), "folder_text": folder_text,
+                          "masked": masked}) + "\n")
+ngrade = sum(1 for ln in open(os.environ["FAKE_LOG"], encoding="utf-8") if '"grade": true' in ln)
+
+
+def stream(subtype, terminal, code, skill=None, denials=()):
+    events = [{"type": "system", "subtype": "init", "skills": ["demo"]}]
+    if skill:
+        events.append({"type": "assistant", "message": {"content": [
+            {"type": "tool_use", "name": "Skill", "input": {"skill": skill}}]}})
+    events.append({"type": "result", "subtype": subtype, "is_error": subtype != "success",
+                   "terminal_reason": terminal, "num_turns": 2, "permission_denials": list(denials),
+                   "result": "done" if subtype == "success" else None})
+    print("\n".join(json.dumps(e) for e in events))
+    sys.exit(code)
+
+
+if mode == "fail" and not grade:
+    sys.stderr.write("refused")
+    sys.exit(3)
+if grade:
+    texts = re.findall(r"^STATEMENT \d+: (.*)$", stdin, re.M)
+    quote = "the answer is written"
+    if mode == "reask" and ngrade == 1:
+        quote = "words that are nowhere"
+    items = [{"n": i, "passed": True, "evidence": [quote]} for i, _ in enumerate(texts, 1)]
+    if mode == "word":
+        items[0]["passed"] = "yes"
+    if mode == "dup":
+        items[1] = dict(items[0])
+    if mode == "short":
+        items = items[:1]
+    if mode == "absent":
+        items[0]["evidence"] = ["ABSENT: zebra crossing"]
+        items[1]["evidence"] = ["ABSENT: written here"]
+    if mode == "differ" and ngrade == 2:
+        items[0]["passed"] = False
+        items[0]["evidence"] = "not in the answer"
+    npass = sum(1 for i in items if i["passed"] is True)
+    summary = {"passed": npass, "failed": len(items) - npass, "total": len(items), "pass_rate": npass / len(items)}
+    if mode == "badsummary":
+        summary["passed"] = 0
+    print("```json\n" + json.dumps({"expectations": items, "summary": summary, "notes": []}) + "\n```")
+elif mode != "empty":
+    open("answer.md", "w", encoding="utf-8").write("the answer is written here\n")
+    if mode == "gitwork":
+        ident = ["-c", "user.name=t", "-c", "user.email=t@t"]
+        open("c.md", "w").write("c\n")
+        subprocess.run(["git", "add", "c.md"], check=True)
+        subprocess.run(["git", *ident, "commit", "-q", "-m", "c"], check=True)
+        open(".gitignore", "w").write("secret.log\n")
+        open("secret.log", "w").write("hidden\n")
+        os.remove("README.md")
+    if mode == "turnlimit":
+        stream("error_max_turns", "max_turns", 1)
+    if mode == "stream_ok":
+        stream("success", "completed", 0, skill="demo")
+    if mode == "denied":
+        stream("success", "completed", 0, denials=[{"tool_name": "Bash"}])
+    if mode == "streamerr":
+        stream("error_during_execution", "error", 1)
+    print("done")
+    if mode == "slow":
+        import time
+        time.sleep(30)
+    if mode == "slowkid":
+        kid = subprocess.Popen(["sleep", "30"])
+        open(os.environ["FAKE_KID"], "w").write(str(kid.pid))
+        import time
+        time.sleep(30)
+"""
+
+
+def sh(args, cwd, **kw):
+    return subprocess.run(args, cwd=cwd, capture_output=True, text=True, check=True, **kw).stdout
+
+
+@pytest.fixture
+def world(tmp_path, monkeypatch):
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    sh(["git", "init", "-q"], repo)
+    ident = ["-c", "user.name=t", "-c", "user.email=t@t"]
+
+    def commit(files, msg):
+        for rel, body in files.items():
+            f = repo / rel
+            f.parent.mkdir(parents=True, exist_ok=True)
+            f.write_text(body, encoding="utf-8")
+        sh(["git", "add", "-A"], repo)
+        sh(["git", *ident, "commit", "-q", "-m", msg], repo)
+
+    commit(
+        {
+            "README.md": "one\n",
+            ".claude/skills/demo/SKILL.md": "live skill text\n",
+            ".claude/skills/lanes/SKILL.md": "live lanes\n",
+            ".claude/skills/owner-decision/SKILL.md": "live owner-decision\n",
+        },
+        "one",
+    )
+    commit(
+        {
+            "README.md": "two\n",
+            "docs/process/skill-drafts/demo/SKILL.md": "draft\n",
+            "docs/process/skill-evals-unseen/demo/c.md": "unseen\n",
+            "docs/process/skill-evals/GRADING-STANDARD.md": (
+                REPO / "docs/process/skill-evals/GRADING-STANDARD.md"
+            ).read_text(encoding="utf-8"),
+        },
+        "two",
+    )
+    sha = sh(["git", "rev-parse", "HEAD"], repo).strip()
+    case = tmp_path / "cases" / "case-a"
+    (case / "graders").mkdir(parents=True)
+    (case / "files").mkdir()
+    (case / "files" / "input.md").write_text("input\n", encoding="utf-8")
+    (case / "prompt.md").write_text(
+        "---\nmax_turns: 5\ntimeout_seconds: 60\nallowed_tools: [Read, Write]\n---\n\nDo the task.\n"
+    )
+    (case / "case.yaml").write_text(f"name: case-a\nfrozen_commit: {sha}\n", encoding="utf-8")
+    (case / "SOURCE.md").write_text("secret source\n", encoding="utf-8")
+    (case / "place-files.sh").write_text('#!/usr/bin/env bash\nset -eu\ncp -R "$(dirname "$0")/files/." .\n')
+    notes = f"\n\nKind: work\nEvidence (real record): {SECRET}\n"
+    for n, text in enumerate(STATEMENTS, 1):
+        body = f"---\ntype: llm\nweight: 1\n---\n\n{text}{notes if n == 1 else ''}\n"
+        (case / "graders" / f"0{n}-s.md").write_text(body, encoding="utf-8")
+    skill = tmp_path / "skilldir"
+    skill.mkdir()
+    (skill / "SKILL.md").write_text("new skill text\n", encoding="utf-8")
+    for name, text in (("live-lanes", "live lanes\n"), ("live-od", "live owner-decision\n")):
+        (tmp_path / name).mkdir()
+        (tmp_path / name / "SKILL.md").write_text(text, encoding="utf-8")
+    fake = tmp_path / "fake.py"
+    fake.write_text(FAKE, encoding="utf-8")
+    log = tmp_path / "fake.log"
+    monkeypatch.setenv("FAKE_LOG", str(log))
+    monkeypatch.setenv("FAKE_KID", str(tmp_path / "kid.pid"))
+    monkeypatch.setenv("GH_TOKEN", "must-not-reach-the-run")
+    monkeypatch.setenv("OLDPWD", "/somewhere")
+    monkeypatch.setenv("CLAUDE_CODE_MESSAGING_TOKEN", "must-not-reach-the-run")
+    monkeypatch.delenv("FAKE_MODE", raising=False)
+    monkeypatch.delenv("FAKE_MASKED", raising=False)
+    return {
+        "repo": repo,
+        "sha": sha,
+        "case": case,
+        "skill": skill,
+        "out": tmp_path / "iter",
+        "scratch": tmp_path / "scratch",
+        "runner": f"{sys.executable} {fake}",
+        "log": log,
+        "cases_root": case.parent,
+        "tmp": tmp_path,
+    }
+
+
+def run_cmd(w, config="without_skill", n=1, *extra, skill="demo", contain=False):
+    args = [sys.executable, str(SCRIPT), "run", "--skill", skill, "--case-dir", str(w["case"]), "--config", config]
+    args += ["--run", str(n), "--out", str(w["out"]), "--scratch", str(w["scratch"]), "--repo", str(w["repo"])]
+    args += ["--runner-cmd", w["runner"], "--keep-copy", *PASS, *([] if contain else ["--no-contain"]), *extra]
+    return subprocess.run(args, capture_output=True, text=True, check=False, env=os.environ)
+
+
+def grade_cmd(w, config="without_skill", n=1, *extra, contain=False):
+    run_dir = w["out"] / "case-a" / config / f"run-{n}"
+    args = [sys.executable, str(SCRIPT), "grade", "--case-dir", str(w["case"]), "--run-dir", str(run_dir)]
+    args += ["--repo", str(w["repo"]), "--runner-cmd", w["runner"], "--scratch", str(w["scratch"]), *PASS, *extra]
+    args += [] if contain else ["--no-contain"]
+    return subprocess.run(args, capture_output=True, text=True, check=False, env=os.environ)
+
+
+def run_dir_of(w, config="without_skill", n=1):
+    return w["out"] / "case-a" / config / f"run-{n}"
+
+
+def run_json(w, config="without_skill", n=1):
+    return json.loads((run_dir_of(w, config, n) / "run.json").read_text(encoding="utf-8"))
+
+
+def grading_json(w, config="without_skill", n=1, name="grading.json"):
+    return json.loads((run_dir_of(w, config, n) / name).read_text(encoding="utf-8"))
+
+
+def copy_of(w, config="without_skill", n=1):
+    return pathlib.Path(run_json(w, config, n)["copy_path"])
+
+
+def copies(w):
+    return sorted(w["scratch"].glob("*/w")) if w["scratch"].is_dir() else []
+
+
+def calls(w):
+    return [json.loads(line) for line in w["log"].read_text(encoding="utf-8").splitlines()]
+
+
+def load_module():
+    spec = importlib.util.spec_from_file_location("skill_eval_run", SCRIPT)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def test_copy_has_one_commit_and_no_tokens_reach_the_run(world):
+    done = run_cmd(world)
+    assert done.returncode == 0, done.stdout + done.stderr
+    copy = copy_of(world)
+    assert sh(["git", "rev-list", "--count", "HEAD"], world["repo"]).strip() == "2"
+    assert sh(["git", "rev-list", "--count", "--all"], copy).strip() == "1"
+    assert sh(["git", "remote"], copy).strip() == ""
+    call = calls(world)[0]
+    assert call["cwd"] == str(copy)
+    assert call["has_token"] is False
+    assert "claude-sonnet-5-5" in call["argv"]
+    assert (run_dir_of(world) / "outputs" / "files" / "answer.md").is_file()
+    meta = run_json(world)
+    assert meta["exit_code"] == 0
+    assert meta["outcome"] == "finished"
+    assert len(meta["commit"]) == 40
+
+
+def test_unseen_and_drafts_folders_are_absent_from_the_copy(world):
+    assert run_cmd(world).returncode == 0
+    copy = copy_of(world)
+    assert not (copy / "docs/process/skill-evals-unseen").exists()
+    assert not (copy / "docs/process/skill-drafts").exists()
+    assert not (copy / "docs/process/skill-evals").exists()  # the third folder is dropped too
+
+
+def test_graders_never_enter_the_copy(world):
+    assert run_cmd(world).returncode == 0
+    names = {p.name for p in copy_of(world).rglob("*")}
+    assert {"graders", "SOURCE.md", "case.yaml", "place-files.sh", "01-s.md", "02-s.md"}.isdisjoint(names)
+    assert "input.md" in names  # the case's input files are placed
+    assert not any("secret source" in p.read_text(errors="ignore") for p in copy_of(world).rglob("*") if p.is_file())
+
+
+def test_skill_is_removed_placed_or_kept_by_configuration(world):
+    assert run_cmd(world, "without_skill").returncode == 0
+    assert not (copy_of(world, "without_skill") / ".claude/skills/demo").exists()
+    assert run_cmd(world, "with_skill", 1, "--skill-dir", str(world["skill"])).returncode == 0
+    assert (copy_of(world, "with_skill") / ".claude/skills/demo/SKILL.md").read_text() == "new skill text\n"
+    assert run_cmd(world, "old_skill").returncode == 0
+    assert (copy_of(world, "old_skill") / ".claude/skills/demo/SKILL.md").read_text() == "live skill text\n"
+    extra = ["--skill-dir", str(world["skill"]), "--skill-name-in-copy", "lanes", "--extra-skill-dir"]
+    other = {**world, "out": world["tmp"] / "iter2"}  # other skill files: another iteration (S6 refuses a mix)
+    assert run_cmd(other, "old_skill", 2, *extra, f"owner={world['skill']}").returncode == 0
+    assert (copy_of(other, "old_skill", 2) / ".claude/skills/lanes/SKILL.md").is_file()
+    assert (copy_of(other, "old_skill", 2) / ".claude/skills/owner/SKILL.md").is_file()
+    assert run_cmd(world, "with_skill", 3).returncode == 2  # with_skill without --skill-dir fails closed
+
+
+def test_no_frozen_commit_fails_closed_with_exit_2(world):
+    (world["case"] / "case.yaml").write_text("name: case-a\n", encoding="utf-8")
+    done = run_cmd(world)
+    assert done.returncode == 2
+    assert str(world["case"]) in done.stdout
+    assert run_cmd(world, "without_skill", 1, "--commit", "HEAD").returncode == 0
+
+
+def test_grading_is_written_and_valid(world):
+    assert run_cmd(world).returncode == 0
+    done = grade_cmd(world)
+    assert done.returncode == 0, done.stdout
+    data = grading_json(world)
+    assert [e["text"] for e in data["expectations"]] == STATEMENTS
+    assert data["summary"]["passed"] == 2
+    assert data["summary"]["pass_rate"] == 1.0
+    assert data["summary"]["quote_misses"] == 0
+    spread = REPO / "scripts" / "process" / "skill_eval_spread.py"
+    out = subprocess.run(
+        [sys.executable, str(spread), str(world["out"]), "--runs", "1"], capture_output=True, text=True, check=False
+    )
+    assert (
+        "needs a skill and a baseline folder" in out.stdout
+    )  # layout is read; only the other configuration is missing
+
+
+@pytest.mark.parametrize("mode", ["word", "dup", "short", "badsummary"])
+def test_grading_faults_exit_2_and_write_nothing(world, monkeypatch, mode):
+    assert run_cmd(world).returncode == 0
+    monkeypatch.setenv("FAKE_MODE", mode)
+    done = grade_cmd(world)
+    assert done.returncode == 2, done.stdout
+    assert "FAULT" in done.stdout
+    assert not (run_dir_of(world) / "grading.json").exists()
+
+
+def test_validate_grading_rules():
+    mod = load_module()
+    bodies = [("answer.md", "the answer is written here\n")]
+    ok = {"n": 1, "passed": True, "evidence": ["the answer is written"]}
+    other = {"n": 2, "passed": False, "evidence": "not in the answer"}
+    good = mod.validate_grading({"expectations": [other, ok]}, STATEMENTS, bodies)
+    assert [e["text"] for e in good["expectations"]] == STATEMENTS  # the text comes from the script's own list
+    assert good["summary"] == {
+        "passed": 1,
+        "failed": 1,
+        "total": 2,
+        "pass_rate": 0.5,
+        "quote_misses": 0,
+        "quote_misses_first": 0,
+        "absent_passes": 0,
+    }
+    for bad in (
+        {**other, "passed": "false"},
+        {**other, "n": 3},
+        {**other, "n": True},
+        {**other, "evidence": " "},
+        {**other, "evidence": []},
+        {"text": STATEMENTS[1], "passed": False, "evidence": "x"},  # a reply by text, not by number
+    ):
+        with pytest.raises(mod.Fault):
+            mod.validate_grading({"expectations": [ok, bad]}, STATEMENTS, bodies)
+    summary = {"passed": 2, "failed": 0, "total": 2, "pass_rate": 1}
+    with pytest.raises(mod.Fault):
+        mod.validate_grading({"expectations": [ok, other], "summary": summary}, STATEMENTS, bodies)
+    noted = mod.validate_grading({"expectations": [ok, other]}, STATEMENTS, [("a.md", "something else entirely")])
+    assert noted["expectations"][0]["passed"] is False
+    assert noted["expectations"][0]["evidence"] == "evidence not quoted verbatim in the answer"
+    assert noted["summary"]["passed"] == 0
+    assert noted["summary"]["quote_misses"] == 1
+    assert any("the answer is written" in n for n in noted["notes"])  # the grader's own words are kept in the notes
+
+
+def test_empty_output_fails_every_statement_without_a_model_call(world, monkeypatch):
+    monkeypatch.setenv("FAKE_MODE", "empty")
+    assert run_cmd(world).returncode == 0
+    monkeypatch.delenv("FAKE_MODE")
+    assert grade_cmd(world).returncode == 0
+    data = grading_json(world)
+    assert [e["evidence"] for e in data["expectations"]] == [
+        "no output",
+        "no output",
+    ]  # changed-files.txt alone is none
+    assert data["summary"]["passed"] == 0
+    assert [c["grade"] for c in calls(world)] == [False]  # only the run called the model
+
+
+def test_resume_skips_finished_runs_and_status_reports(world):
+    assert run_cmd(world).returncode == 0
+    again = run_cmd(world)
+    assert again.returncode == 0
+    assert "skip (finished)" in again.stdout
+    assert len(calls(world)) == 1
+    base = [sys.executable, str(SCRIPT), "status", "--out", str(world["out"]), "--configs", "without_skill"]
+    base += ["--runs", "2"]
+    status = subprocess.run(base, capture_output=True, text=True, check=False).stdout
+    assert "run   case-a/without_skill/run-1: done" in status
+    assert "run   case-a/without_skill/run-2: missing" in status
+    assert "grade case-a/without_skill/run-1: missing" in status
+    (run_dir_of(world) / "grading.json").write_text("{}", encoding="utf-8")
+    status = subprocess.run(base, capture_output=True, text=True, check=False).stdout
+    assert "grade case-a/without_skill/run-1: faulty" in status
+
+
+def test_plan_lists_every_run_and_grade_command(world):
+    args = [sys.executable, str(SCRIPT), "plan", "--skill", "demo", "--cases-root", str(world["cases_root"])]
+    args += ["--configs", "with_skill,without_skill", "--runs", "5", "--out", str(world["out"])]
+    lines = subprocess.run(args, capture_output=True, text=True, check=True).stdout.strip().splitlines()
+    assert len(lines) == 1 * 2 * 5 * 2
+    assert sum(" run --skill " in ln for ln in lines) == 10
+    assert sum(" grade --case-dir " in ln for ln in lines) == 10
+    assert all("--model claude-sonnet-5-5" in ln for ln in lines)
+
+
+def test_configuration_name_never_reaches_the_grader(world):
+    assert run_cmd(world, "with_skill", 1, "--skill-dir", str(world["skill"])).returncode == 0
+    done = grade_cmd(world, "with_skill")
+    assert done.returncode == 0, done.stdout
+    grader_call = next(c for c in calls(world) if c["grade"])
+    seen = grader_call["cwd"] + " ".join(grader_call["argv"]) + grader_call["stdin"]
+    for name in ("with_skill", "without_skill", "old_skill", "new_skill"):
+        assert name not in seen
+    assert grader_call["argv"][grader_call["argv"].index("--allowedTools") + 1] == "Read,Glob,Grep"
+    assert "Model: " not in grader_call["stdin"]
+
+
+@pytest.fixture
+def with_refs(world):
+    """Main repo gets an old tag (clean) and a later-dated branch (a leak); the case lists both."""
+    repo = world["repo"]
+    sh(["git", "tag", "archive-old", "HEAD~1"], repo)
+    (repo / "later.md").write_text("later\n", encoding="utf-8")
+    sh(["git", "checkout", "-q", "-b", "later"], repo)
+    sh(["git", "add", "-A"], repo)
+    late = {**os.environ, "GIT_COMMITTER_DATE": "2099-01-01T00:00:00Z", "GIT_AUTHOR_DATE": "2099-01-01T00:00:00Z"}
+    sh(["git", "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "later"], repo, env=late)
+    sh(["git", "checkout", "-q", "-"], repo)
+    lines = [f"main {world['sha']}", "refs/tags/archive-old refs/tags/archive/old", "refs/heads/later refs/heads/later"]
+    (world["case"] / "copy-refs.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return world
+
+
+def refs_of(copy):
+    return sh(["git", "for-each-ref", "--format=%(refname)"], copy).split()
+
+
+def test_listed_refs_are_created_with_no_remote_and_leak_facts_recorded(with_refs):
+    done = run_cmd(with_refs, "without_skill", 1, "--allow-leaky-refs")
+    assert done.returncode == 0, done.stdout
+    copy = copy_of(with_refs)
+    assert "refs/tags/archive/old" in refs_of(copy)
+    assert "refs/heads/later" in refs_of(copy)
+    assert sh(["git", "remote"], copy).strip() == ""
+    meta = run_json(with_refs)
+    assert meta["copy_refs_applied"] is True
+    assert meta["allow_leaky_refs"] is True
+    old, later = meta["copy_refs"]
+    assert old["commits"] == 1
+    assert (old["commits_after_frozen_date"], old["frozen_folders_in_tree"]) == (0, [])
+    assert later["commits"] == 3
+    assert later["commits_after_frozen_date"] == 1
+    assert later["frozen_folders_in_tree"] == [
+        "docs/process/skill-drafts",
+        "docs/process/skill-evals-unseen",
+        "docs/process/skill-evals",
+    ]
+    assert "WARN ref refs/heads/later holds 1 commit(s) dated after the frozen commit" in done.stdout
+    assert "WARN ref refs/tags/archive/old" not in done.stdout
+
+
+def test_missing_listed_ref_exits_2_naming_it(with_refs):
+    with (with_refs["case"] / "copy-refs.txt").open("a", encoding="utf-8") as f:
+        f.write("refs/tags/no-such-tag refs/tags/archive/ghost\n")
+    done = run_cmd(with_refs, "without_skill", 1, "--allow-leaky-refs")
+    assert done.returncode == 2
+    assert "refs/tags/no-such-tag" in done.stdout
+    assert not copies(with_refs)  # the half-built copy is removed
+    assert not with_refs["log"].exists()  # the model was never called
+
+
+def test_a_leaky_ref_is_fatal_by_default(with_refs):
+    done = run_cmd(with_refs)
+    assert done.returncode == 2
+    assert "WARN ref refs/heads/later" in done.stdout
+    assert "leak warning" in done.stdout
+    assert not with_refs["log"].exists()
+    assert not copies(with_refs)
+
+
+def test_strict_refs_passes_when_no_ref_leaks(with_refs):
+    (with_refs["case"] / "copy-refs.txt").write_text(
+        f"main {with_refs['sha']}\nrefs/tags/archive-old refs/tags/archive/old\n"
+    )
+    assert run_cmd(with_refs, "without_skill", 1, "--strict-refs").returncode == 0
+
+
+def test_a_case_without_copy_refs_records_none(world):
+    assert run_cmd(world).returncode == 0
+    meta = run_json(world)
+    assert meta["copy_refs_applied"] is False
+    assert meta["copy_refs"] == []
+
+
+# ---- helper skill folders ----
+
+
+def make_skill_dir(tmp_path):
+    """A draft skill folder that also holds what must never reach a run."""
+    d = tmp_path / "draft"
+    for rel, body in {
+        "SKILL.md": "Use `references/guide.md` and see notes/extra.md and ../outside.md.\n",
+        "scripts/a.py": "print(1)\n",
+        "scripts/__pycache__/a.cpython-312.pyc": "x",
+        "references/guide.md": "guide\n",
+        "assets/t.txt": "asset\n",
+        "notes/extra.md": "named in SKILL.md\n",
+        "notes/unnamed.md": "never named\n",
+        "cases.md": "the real expected answers\n",
+        "OWNER-PACKET.md": "owner only\n",
+        "evals/case/graders/01.md": "statement\n",
+        ".git/config": "x",
+    }.items():
+        f = d / rel
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text(body, encoding="utf-8")
+    return d
+
+
+def placed_in(copy, name="demo"):
+    base = copy / ".claude" / "skills" / name
+    return sorted(str(p.relative_to(base)) for p in base.rglob("*") if p.is_file())
+
+
+def test_only_allowlisted_skill_files_reach_the_copy(world, tmp_path):
+    draft = make_skill_dir(tmp_path)
+    expect = ["SKILL.md", "assets/t.txt", "notes/extra.md", "references/guide.md", "scripts/a.py"]
+    done = run_cmd(world, "with_skill", 1, "--skill-dir", str(draft))
+    assert done.returncode == 0, done.stdout
+    assert placed_in(copy_of(world, "with_skill")) == expect
+    meta = run_json(world, "with_skill")
+    assert sorted(meta["skill_files_placed"]) == sorted(f".claude/skills/demo/{f}" for f in expect)
+    assert run_cmd(world, "old_skill", 1, "--skill-dir", str(draft)).returncode == 0
+    assert placed_in(copy_of(world, "old_skill")) == expect
+    assert run_cmd(world, "without_skill", 1, "--extra-skill-dir", f"lanes={draft}").returncode == 0
+    assert placed_in(copy_of(world, "without_skill"), "lanes") == expect
+
+
+def test_n1_helper_scripts_named_by_repo_root_path_are_placed(world, tmp_path):
+    draft = tmp_path / "owner"
+    for rel, body in {
+        "SKILL.md": (
+            "Run `.claude/skills/owner-decision/spec_search.py` then docs/process/skill-drafts/owner-decision/"
+            "add_decision_row.py and tools/check_brief.py.\n"
+        ),
+        "spec_search.py": "print(1)\n",
+        "add_decision_row.py": "print(2)\n",
+        "unnamed.py": "print(3)\n",
+        "cases.md": "never\n",
+    }.items():
+        (draft / rel).parent.mkdir(parents=True, exist_ok=True)
+        (draft / rel).write_text(body, encoding="utf-8")
+    assert run_cmd(world, "with_skill", 1, "--skill-dir", str(draft)).returncode == 0
+    assert placed_in(copy_of(world, "with_skill")) == ["SKILL.md", "add_decision_row.py", "spec_search.py"]
+
+
+def test_n4_names_are_plain_and_a_mistyped_pair_name_cannot_slip_through(world):
+    for bad in ("../x", "a/b", ".."):
+        done = run_cmd(world, "without_skill", 1, "--extra-skill-dir", f"{bad}={world['skill']}")
+        assert done.returncode == 2, bad
+    assert not (world["tmp"] / "x").exists()
+    done = run_cmd(world, "old_skill", 1, skill=" Owner-Decision ")  # mistyped name is checked as owner-decision
+    assert done.returncode == 2
+    assert "owner-decision" in done.stdout
+    assert run_cmd(world, "old_skill", 2, skill="owner/decision").returncode == 2
+
+
+def test_other_copy_sites_never_move_the_skill_or_graders(world, tmp_path):
+    draft = make_skill_dir(tmp_path)
+    assert run_cmd(world, "with_skill", 1, "--skill-dir", str(draft)).returncode == 0
+    copy = copy_of(world, "with_skill")
+    (copy / ".claude/skills/demo/SKILL.md").write_text("edited by the run\n", encoding="utf-8")
+    mod = load_module()
+    assert ("M", ".claude/skills/demo/SKILL.md") in mod.changed_files(copy)  # a modified skill file shows as changed
+    assert not mod.keep_in_outputs(".claude/skills/demo/SKILL.md")  # but is never copied out for the grader
+    assert mod.keep_in_outputs("parked-audit.md")
+
+
+def status_args(world, runs=3):
+    cmd = [sys.executable, str(SCRIPT), "status", "--out", str(world["out"]), "--configs", "without_skill"]
+    return [*cmd, "--runs", str(runs), "--cases-root", str(world["cases_root"])]
+
+
+def test_a_failed_run_is_never_graded(world, monkeypatch):
+    monkeypatch.setenv("FAKE_MODE", "fail")
+    assert run_cmd(world).returncode == 1
+    monkeypatch.delenv("FAKE_MODE")
+    done = grade_cmd(world)
+    assert done.returncode == 2
+    assert "run did not complete, rerun it" in done.stdout
+    assert not (run_dir_of(world) / "grading.json").exists()
+    status = subprocess.run(status_args(world, runs=1), capture_output=True, text=True, check=False)
+    assert "run   case-a/without_skill/run-1: faulty" in status.stdout
+    assert status.returncode == 1
+
+
+def test_a_timed_out_run_is_graded_with_a_note_and_status_says_so(world, monkeypatch):
+    monkeypatch.setenv("FAKE_MODE", "slow")
+    assert run_cmd(world, "without_skill", 1, "--timeout", "2").returncode == 0
+    assert run_json(world)["outcome"] == "timed_out"
+    monkeypatch.delenv("FAKE_MODE")
+    assert grade_cmd(world).returncode == 0
+    assert "run timed out" in grading_json(world)["notes"]
+    status = subprocess.run(status_args(world, runs=1), capture_output=True, text=True, check=False)
+    assert "run   case-a/without_skill/run-1: done (timed out)" in status.stdout
+    assert status.returncode == 0
+
+
+def test_status_exits_1_when_missing_and_flags_a_stale_grading(world):
+    assert run_cmd(world).returncode == 0
+    assert grade_cmd(world).returncode == 0
+    done = subprocess.run(status_args(world, runs=2), capture_output=True, text=True, check=False)
+    assert done.returncode == 1
+    assert "total:" in done.stdout
+    (world["case"] / "graders" / "03-new.md").write_text(
+        "---\nweight: 1\n---\n\nA third statement.\n", encoding="utf-8"
+    )
+    stale = subprocess.run(status_args(world, runs=1), capture_output=True, text=True, check=False)
+    assert "grade case-a/without_skill/run-1: faulty (stale" in stale.stdout
+    assert stale.returncode == 1
+
+
+def test_only_allowlisted_environment_reaches_the_run_and_the_grader(world):
+    assert run_cmd(world).returncode == 0
+    assert grade_cmd(world).returncode == 0
+    run_call, grade_call = calls(world)
+    mod = load_module()
+    for call in (run_call, grade_call):
+        allowed = [n for n in call["env"] if n in mod.ENV_ALLOW or n.startswith(mod.ENV_ALLOW_PREFIXES)]
+        extra = (
+            set(call["env"]) - set(allowed) - set(mod.ENV_SET) - {"FAKE_LOG", "FAKE_MODE", "FAKE_MASKED", "FAKE_KID"}
+        )
+        assert not extra, extra
+        assert "GH_TOKEN" not in call["env"]
+        assert "CLAUDE_CODE_MESSAGING_TOKEN" not in call["env"]
+        assert call["oldpwd"] is None
+        assert call["pwd"] == call["cwd"]
+        assert "XDG_STATE_HOME" in call["env"]
+        assert call["tmpdir"].startswith(str(world["scratch"]))  # m5: a private TMPDIR, not the shared one
+    meta = run_json(world)
+    assert "PATH" in meta["env_names"]
+    assert not any("TOKEN" in n for n in meta["env_names"])
+    assert "must-not-reach-the-run" not in json.dumps(meta)
+
+
+def test_a_plan_passes_every_option_through(world, tmp_path):
+    commits = tmp_path / "commits.txt"
+    commits.write_text("case-a abc1234\n", encoding="utf-8")
+    args = [sys.executable, str(SCRIPT), "plan", "--skill", "demo", "--cases-root", str(world["cases_root"])]
+    args += ["--configs", "with_skill", "--runs", "1", "--out", str(world["out"]), "--commits-file", str(commits)]
+    args += ["--skill-name-in-copy", "lanes", "--extra-skill-dir", "x=/p", "--strict-refs", "--scratch", "/s"]
+    args += ["--allow-leaky-refs", "--commit", "deadbee", "--pass-env", "MY_KEY", "--no-contain"]
+    lines = subprocess.run(args, capture_output=True, text=True, check=True).stdout.splitlines()
+    run_line = next(ln for ln in lines if " run --skill " in ln)
+    grade_line = next(ln for ln in lines if " grade --case-dir " in ln)
+    for piece in ("--commit abc1234", "--skill-name-in-copy lanes", "--extra-skill-dir x=/p", "--strict-refs"):
+        assert piece in run_line
+    assert "--scratch /s" in run_line
+    assert "--allow-leaky-refs" in run_line
+    assert "--pass-env MY_KEY" in run_line
+    assert "--pass-env MY_KEY" in grade_line
+    assert "--no-contain" in run_line
+    assert "deadbee" not in run_line  # the per-case commit wins over the global one
+
+
+def test_commit_wordings_conflicts_and_main_line(world):
+    mod = load_module()
+    case = world["case"]
+    for line in (
+        "Task set at commit 1234abc",
+        "checkout at 1234abc (x)",
+        "Frozen copy for the runs: commit 1234abc",
+        "Frozen commit: `1234abc`",
+        "Frozen commit for the run 1234abc",
+    ):
+        (case / "case.yaml").write_text("name: x\n", encoding="utf-8")
+        (case / "SOURCE.md").write_text(f"intro\n{line}\n", encoding="utf-8")
+        assert mod.frozen_commit(case, None) == "1234abc", line
+    (case / "SOURCE.md").write_text("Frozen commit: 1234abc\n", encoding="utf-8")
+    assert mod.frozen_commit(case, "1234abcdef") == "1234abc"  # same commit, one a prefix of the other
+    with pytest.raises(mod.Fault):
+        mod.frozen_commit(case, "9999999")
+    # a main line that is not the frozen commit exits 2
+    (case / "SOURCE.md").write_text("nothing here\n", encoding="utf-8")
+    (case / "case.yaml").write_text(f"frozen_commit: {world['sha']}\n", encoding="utf-8")
+    (case / "copy-refs.txt").write_text("main HEAD~1\n", encoding="utf-8")
+    done = run_cmd(world)
+    assert done.returncode == 2
+    assert "copy-refs.txt" in done.stdout
+    assert run_cmd(world, "without_skill", 1, "--commit", "HEAD~1").returncode == 2
+
+
+def test_list_commits_reports_found_and_missing(world):
+    args = [sys.executable, str(SCRIPT), "plan", "--skill", "demo", "--cases-root", str(world["cases_root"])]
+    args += ["--configs", "without_skill", "--out", str(world["out"]), "--list-commits"]
+    done = subprocess.run(args, capture_output=True, text=True, check=False)
+    assert done.stdout.strip() == f"case-a\t{world['sha']}"
+    (world["case"] / "case.yaml").write_text("name: case-a\n", encoding="utf-8")
+    done = subprocess.run(args, capture_output=True, text=True, check=False)
+    assert done.stdout.strip() == "case-a\tMISSING"
+    assert done.returncode == 2
+
+
+def test_metadata_mismatch_faults(world):
+    assert run_cmd(world).returncode == 0
+    (world["case"] / "prompt.md").write_text("---\nmax_turns: 5\n---\n\nA different task.\n", encoding="utf-8")
+    before = len(copies(world))
+    done = run_cmd(world, "without_skill", 2)
+    assert done.returncode == 2
+    assert "eval_metadata.json" in done.stdout
+    assert len(copies(world)) == before  # no new copy was built
+
+
+def test_each_run_gets_a_random_neutral_folder_and_an_owner_file(world):
+    assert run_cmd(world, "without_skill", 1).returncode == 0
+    assert run_cmd(world, "without_skill", 2).returncode == 0
+    first, second = copy_of(world, "without_skill", 1), copy_of(world, "without_skill", 2)
+    assert first != second
+    for copy in (first, second):
+        assert copy.name == "w"
+        assert len(copy.parent.name) == 8
+        assert "case-a" not in str(copy)
+        assert "without_skill" not in str(copy)
+        owner = json.loads((copy.parent / "owner.json").read_text(encoding="utf-8"))
+        assert owner["pid"] > 0
+        assert owner["started"]
+
+
+# ---- S1: statements only ----
+
+
+def test_s1_the_grader_never_sees_the_evidence_paragraph(world):
+    assert run_cmd(world).returncode == 0
+    assert grade_cmd(world).returncode == 0
+    grader_call = next(c for c in calls(world) if c["grade"])
+    assert SECRET not in grader_call["stdin"]
+    assert SECRET not in grader_call["folder_text"]  # every file in the grader's folder
+    assert "Kind: work" not in grader_call["stdin"]
+    for path in (
+        world["out"] / "case-a" / "eval_metadata.json",
+        run_dir_of(world) / "grading.json",
+        run_dir_of(world) / "run.json",
+    ):
+        assert SECRET not in path.read_text(encoding="utf-8")
+    assert [e["text"] for e in grading_json(world)["expectations"]] == STATEMENTS
+
+
+def test_s1_unexpected_grader_file_shape_exits_2(world):
+    (world["case"] / "graders" / "02-s.md").write_text(f"{STATEMENTS[1]}\n\nThis is a second paragraph.\n")
+    done = run_cmd(world)
+    assert done.returncode == 2
+    assert "02-s.md" in done.stdout
+    assert not copies(world)
+
+
+@pytest.mark.parametrize("head", ["Kind: work", "Class: trace", "Evidence (real record): x"])
+def test_s1_accepted_second_paragraph_starts(world, head):
+    (world["case"] / "graders" / "02-s.md").write_text(f"---\nweight: 1\n---\n\n{STATEMENTS[1]}\n\n{head}\n")
+    assert run_cmd(world).returncode == 0
+
+
+# ---- S5: pairing by content ----
+
+
+def pair_args(w, config, lanes_dir, extra=()):
+    return run_cmd(
+        w, config, 1, "--extra-skill-dir", f"lanes={lanes_dir}", *extra, skill="coordinate-parallel-sessions"
+    )
+
+
+def test_s5_baseline_with_the_draft_folder_exits_2_and_with_skill_with_the_live_folder_exits_2(world, tmp_path):
+    draft = make_skill_dir(tmp_path)
+    live = tmp_path / "live-lanes"
+    done = pair_args(world, "without_skill", draft)
+    assert done.returncode == 2
+    assert "must place the live text of `lanes`" in done.stdout
+    done = pair_args(world, "with_skill", live, ["--skill-dir", str(draft)])
+    assert done.returncode == 2
+    assert "places the live text of `lanes`" in done.stdout
+    assert not world["log"].exists()
+    assert pair_args(world, "without_skill", live).returncode == 0
+    assert pair_args(world, "old_skill", live).returncode == 0
+    assert pair_args(world, "with_skill", draft, ["--skill-dir", str(draft)]).returncode == 0
+    assert run_cmd(world, "without_skill", 2, skill="coordinate-parallel-sessions").returncode == 2  # no lanes at all
+
+
+def test_s5_owner_decision_old_skill_must_be_the_live_text(world, tmp_path):
+    draft = make_skill_dir(tmp_path)
+    live = tmp_path / "live-od"
+    assert run_cmd(world, "old_skill", 1, skill="owner-decision").returncode == 2
+    assert run_cmd(world, "old_skill", 1, "--skill-dir", str(draft), skill="owner-decision").returncode == 2
+    assert run_cmd(world, "old_skill", 1, "--skill-dir", str(live), skill="owner-decision").returncode == 0
+    assert run_cmd(world, "with_skill", 1, "--skill-dir", str(live), skill="owner-decision").returncode == 2
+    assert run_cmd(world, "with_skill", 1, "--skill-dir", str(draft), skill="owner-decision").returncode == 0
+    assert run_cmd(world, "without_skill", 1, skill="owner-decision").returncode == 0
+    helped = subprocess.run([sys.executable, str(SCRIPT), "run", "--help"], capture_output=True, text=True, check=False)
+    assert "coordinate-parallel-sessions" in helped.stdout
+
+
+def test_s5_plan_gives_each_configuration_its_own_extra_folder(world):
+    args = [sys.executable, str(SCRIPT), "plan", "--skill", "coordinate-parallel-sessions"]
+    args += ["--cases-root", str(world["cases_root"]), "--configs", "with_skill,without_skill,old_skill"]
+    args += ["--runs", "1", "--out", str(world["out"]), "--skill-dir", "/d/skill"]
+    args += ["--extra-skill-dir", "lanes=/d/lanes", "--old-extra-skill-dir", "lanes=/live/lanes"]
+    lines = subprocess.run(args, capture_output=True, text=True, check=True).stdout.splitlines()
+    runs = {ln.split("--config ")[1].split()[0]: ln for ln in lines if " run --skill " in ln}
+    assert "--extra-skill-dir lanes=/d/lanes" in runs["with_skill"]
+    assert "/live/lanes" not in runs["with_skill"]
+    for config in ("without_skill", "old_skill"):
+        assert "--extra-skill-dir lanes=/live/lanes" in runs[config]
+        assert "/d/lanes" not in runs[config]
+
+
+# ---- S6: hashes ----
+
+
+def test_s6_hashes_are_recorded_and_a_changed_skill_text_between_runs_exits_2(world, tmp_path):
+    mod = load_module()
+    skill = world["skill"]
+    assert run_cmd(world, "with_skill", 1, "--skill-dir", str(skill)).returncode == 0
+    assert run_cmd(world, "without_skill", 1).returncode == 0
+    run = run_json(world, "with_skill")
+    want = mod.sha256_of("new skill text\n")
+    assert run["hashes"]["skill_files"] == {".claude/skills/demo/SKILL.md": want}
+    assert run_json(world, "without_skill")["hashes"]["skill_files"] == {}
+    for key in ("prompt", "statements", "standard"):
+        assert len(run["hashes"][key]) == 64
+    first = json.loads((world["out"] / "case-a" / "eval_metadata.json").read_text(encoding="utf-8"))
+    assert first["hashes"]["statements"] == run["hashes"]["statements"]
+    assert first["configs"]["with_skill"]["skill_files"] == run["hashes"]["skill_files"]
+    assert first["configs"]["without_skill"]["skill_files"] == {}
+    assert grade_cmd(world, "with_skill").returncode == 0
+    graded = grading_json(world, "with_skill")
+    assert graded["hashes"]["statements"] == run["hashes"]["statements"]
+    assert graded["hashes"]["skill_files"] == run["hashes"]["skill_files"]
+    (skill / "SKILL.md").write_text("edited between runs\n", encoding="utf-8")
+    done = run_cmd(world, "with_skill", 2, "--skill-dir", str(skill))
+    assert done.returncode == 2
+    assert "differ from the first with_skill run" in done.stdout
+
+
+def test_s6_statements_edited_between_run_and_grading_exit_2(world):
+    assert run_cmd(world).returncode == 0
+    (world["case"] / "graders" / "01-s.md").write_text("---\nweight: 1\n---\n\nA changed statement.\n")
+    done = grade_cmd(world)
+    assert done.returncode == 2
+    assert "statements differs" in done.stdout
+    assert not (run_dir_of(world) / "grading.json").exists()
+    assert run_cmd(world, "without_skill", 2).returncode == 2  # a later run is refused too
+
+
+def test_s6_frozen_graders_are_checked_against_the_frozen_commit(tmp_path):
+    mod = load_module()
+    repo = tmp_path / "r"
+    case = repo / "unseen" / "skill" / "case-1"
+    (case / "graders").mkdir(parents=True)
+    (case / "graders" / "01.md").write_text("A statement.\n", encoding="utf-8")
+    sh(["git", "init", "-q"], repo)
+    sh(["git", "add", "-A"], repo)
+    sh(["git", "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "freeze"], repo)
+    sha = sh(["git", "rev-parse", "HEAD"], repo).strip()
+    assert mod.frozen_check(case, repo) is None  # no FROZEN.md: nothing to check
+    (case.parent / "FROZEN.md").write_text(f"Frozen on 2026-12-07\nsha: {sha}\n", encoding="utf-8")
+    assert mod.frozen_check(case, repo) == sha
+    (case / "graders" / "01.md").write_text("A different statement.\n", encoding="utf-8")
+    with pytest.raises(mod.Fault, match="differ from the frozen commit"):
+        mod.frozen_check(case, repo)
+
+
+# ---- S7: quote rule ----
+
+
+def test_s7_quote_normalisation_and_false_passes():
+    mod = load_module()
+    bodies = mod.bodies_of([("a.md", "The **Branch** `fix/money_wording` is “outside main” – kept here.\n")])
+    holds = (
+        "the branch fix/money_wording is",  # case, bold marks, backticks
+        '"the branch fix/money_wording is"',  # wrapped in quotation marks
+        'is "outside main" - kept here',  # curly against straight quotes, dash folding
+        "THE   BRANCH\nfix/money_wording",  # case and space runs
+    )
+    for quote in holds:
+        assert mod.quote_problem(quote, bodies) is None, quote
+    misses = (
+        "t",  # one letter
+        "outside main",  # fewer than 3 words
+        "kept here.",  # a full stop that is not in the text, two words
+        "branch is outside main kept",  # quotation marks and dash left out
+        "=== a.md ===",  # the script's own header
+        "The Branch ... kept here",  # two places joined
+        "the branch is unrelated planted",  # a planted word
+    )
+    for quote in misses:
+        assert mod.quote_problem(quote, bodies), quote
+    assert mod.quote_problem("ABSENT: zebra crossing", bodies, True) is None
+    assert "occurs" in mod.quote_problem("ABSENT: outside main", bodies, True)
+    assert mod.quote_problem("ABSENT:", bodies, True)
+    assert "does not ask" in mod.quote_problem("ABSENT: zebra crossing", bodies)  # not an absence statement: a miss
+    assert mod.quote_problem("ABSENT: zebra", bodies, True)  # one word: too short
+    assert mod.quote_problem("ABSENT: a/b.md", bodies, True)  # path under 8 characters
+    assert mod.quote_problem("ABSENT: docs/x/y.md", bodies, True) is None  # path-like, 8 or more
+
+
+def test_s7_headers_of_the_answer_files_are_not_searched(world):
+    assert run_cmd(world).returncode == 0
+    mod = load_module()
+    bodies = mod.answer_bodies(run_dir_of(world) / "outputs")
+    names = [n for n, _ in bodies]
+    assert "stdout.txt" in names
+    assert mod.quote_problem("=== stdout.txt ===", mod.bodies_of(bodies))
+
+
+def test_s7_one_reask_on_a_miss_and_quote_misses_in_the_summary(world, monkeypatch):
+    assert run_cmd(world).returncode == 0
+    monkeypatch.setenv("FAKE_MODE", "reask")
+    assert grade_cmd(world).returncode == 0
+    grader_calls = [c for c in calls(world) if c["grade"]]
+    assert len(grader_calls) == 2
+    assert "do not hold against the answer files" in grader_calls[1]["stdin"]
+    summary = grading_json(world)["summary"]
+    assert (summary["passed"], summary["quote_misses"], summary["quote_misses_first"]) == (2, 0, 2)
+
+
+def test_s7_a_quote_that_fails_twice_is_a_fail_and_counted(world):
+    assert run_cmd(world).returncode == 0
+    (run_dir_of(world) / "outputs" / "files" / "answer.md").write_text("other text\n", encoding="utf-8")
+    (run_dir_of(world) / "outputs" / "stdout.txt").write_text("x\n", encoding="utf-8")
+    assert grade_cmd(world).returncode == 0
+    data = grading_json(world)
+    assert data["summary"]["passed"] == 0
+    assert data["summary"]["quote_misses"] == 2
+    assert {e["evidence"] for e in data["expectations"]} == {"evidence not quoted verbatim in the answer"}
+    assert len([c for c in calls(world) if c["grade"]]) == 2  # exactly one re-ask
+
+
+def test_s7_absence_statements_use_the_fixed_form(world, monkeypatch):
+    assert run_cmd(world).returncode == 0
+    monkeypatch.setenv("FAKE_MODE", "absent")
+    first = world["case"] / "graders" / "01-s.md"
+    unmarked = first.read_text(encoding="utf-8")
+    assert grade_cmd(world).returncode == 0  # statement 1 is not marked `Check: absence`: its ABSENT is a miss
+    data = grading_json(world)
+    assert [e["passed"] for e in data["expectations"]] == [False, False]
+    assert data["summary"]["absent_passes"] == 0
+    first.write_text(unmarked + "\nCheck: absence\nCheck: absence-only\n", encoding="utf-8")
+    assert grade_cmd(world).returncode == 2  # the flags are hashed: changed between run and grade is refused
+    shutil.rmtree(world["out"])  # a fresh run under the new flags
+    assert run_cmd(world).returncode == 0
+    assert grade_cmd(world).returncode == 0
+    data = grading_json(world)
+    assert [e["passed"] for e in data["expectations"]] == [True, False]  # zebra absent: pass; "written here" present
+    assert data["expectations"][0]["evidence"] == "ABSENT: zebra crossing"
+    assert data["summary"]["quote_misses"] == 1
+    assert data["summary"]["absent_passes"] == 1
+    request = [c for c in calls(world) if c["grade"]][-1]["stdin"]
+    assert "STATEMENT 1: Answer names the first branch. [this statement asks for an absence only]" in request
+    assert "STATEMENT 2: Answer names the second branch.\n" in request
+    assert "Check: absence" not in request  # only the flag reaches the grader, never the grader file's line
+
+
+def test_t4_check_absence_line_is_read_by_statements_of(world):
+    mod = load_module()
+    assert [bool(s.absence) for _, s in mod.statements_of(world["case"])] == [False, False]
+    first = world["case"] / "graders" / "01-s.md"
+    first.write_text(first.read_text(encoding="utf-8") + "Check: absence\n", encoding="utf-8")
+    got = mod.statements_of(world["case"])
+    assert [(str(s), s.absence) for _, s in got] == [(STATEMENTS[0], True), (STATEMENTS[1], False)]
+
+
+def test_t4_a_forced_rerun_is_not_a_redo_and_is_recorded(world):
+    assert run_cmd(world).returncode == 0
+    assert run_cmd(world, "without_skill", 1, "--force").returncode == 0
+    assert run_json(world)["attempts"] == 1
+    assert run_json(world)["forced"] is True
+    lines = [
+        json.loads(x)
+        for x in (run_dir_of(world).parent / "attempts-run-1.jsonl").read_text(encoding="utf-8").splitlines()
+    ]
+    assert [x["forced"] for x in lines] == [False, True]
+
+
+def test_t4_metadata_is_written_under_a_lock(world, tmp_path):
+    mod = load_module()
+    meta = tmp_path / "iter" / "case-a" / "eval_metadata.json"
+    first = {"eval_name": "case-a", "prompt": "p", "assertions": [], "commit": "c", "hashes": {}}
+    names = [f"cfg{i}" for i in range(12)]
+    threads = [threading.Thread(target=mod.record_metadata, args=(meta, first, n, {"f": n})) for n in names]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert sorted(json.loads(meta.read_text(encoding="utf-8"))["configs"]) == sorted(names)
+    assert meta.with_name("eval_metadata.json.lock").is_file()
+
+
+def freeze_repo(tmp_path):
+    repo = tmp_path / "frozen-repo"
+    case = repo / "unseen" / "skill" / "case-1"
+    (case / "graders").mkdir(parents=True)
+    (case / "graders" / "01.md").write_text("A statement.\n", encoding="utf-8")
+    (case / "case.yaml").write_text("kind: away\n", encoding="utf-8")
+    sh(["git", "init", "-q"], repo)
+    sh(["git", "add", "-A"], repo)
+    sh(["git", "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "c"], repo)
+    return repo, case.parent
+
+
+def freeze_cmd(root, out):
+    args = [sys.executable, str(SCRIPT), "freeze", "--cases-root", str(root), "--out", str(out)]
+    return subprocess.run(args, capture_output=True, text=True, check=False)
+
+
+def test_t4_freeze_writes_commit_date_and_hashes_and_refuses_a_dirty_file(tmp_path):
+    mod = load_module()
+    repo, root = freeze_repo(tmp_path)
+    sha = sh(["git", "rev-parse", "HEAD"], repo).strip()
+    out = tmp_path / "FROZEN.md"
+    done = freeze_cmd(root, out)
+    assert done.returncode == 0, done.stdout
+    text = out.read_text(encoding="utf-8")
+    assert f"Frozen commit: {sha}" in text
+    assert mod.sha256_of(b"A statement.\n") + "  case-1/graders/01.md" in text
+    assert mod.sha256_of(b"kind: away\n") + "  case-1/case.yaml" in text
+    grader = root / "case-1" / "graders" / "01.md"
+    grader.write_text("Changed.\n", encoding="utf-8")  # modified
+    assert freeze_cmd(root, out).returncode == 2
+    sh(["git", "add", "-A"], repo)  # staged
+    assert freeze_cmd(root, out).returncode == 2
+    sh(["git", "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "d"], repo)
+    assert freeze_cmd(root, out).returncode == 0
+    (root / "case-1" / "graders" / "02.md").write_text("New.\n", encoding="utf-8")  # untracked
+    assert freeze_cmd(root, out).returncode == 2
+    assert mod.untracked_graders(root / "case-1") == ["graders/02.md"]
+
+
+def test_t4_untracked_graders_are_listed_from_the_case_folder(world):
+    mod = load_module()
+    _repo, root = freeze_repo(world["tmp"])
+    assert mod.untracked_graders(root / "case-1") == []
+    (root / "case-1" / "graders" / "02.md").write_text("New.\n", encoding="utf-8")
+    assert mod.untracked_graders(root / "case-1") == ["graders/02.md"]
+
+
+def test_s7_changed_files_list_covers_committed_ignored_untracked_and_deleted(world, monkeypatch):
+    monkeypatch.setenv("FAKE_MODE", "gitwork")
+    assert run_cmd(world).returncode == 0
+    text = (run_dir_of(world) / "outputs" / "changed-files.txt").read_text(encoding="utf-8")
+    assert text.splitlines() == [
+        "file added by the run: .gitignore",
+        "file deleted by the run: README.md",
+        "file added by the run: answer.md",
+        "file added by the run: c.md",
+        "file added by the run: secret.log",
+    ]
+    files = run_dir_of(world) / "outputs" / "files"
+    assert (files / "secret.log").is_file()
+    assert not (files / "README.md").exists()
+    assert run_json(world)["deleted_files"] == ["README.md"]
+
+
+def test_s7_no_changes_gives_a_one_line_list(world, monkeypatch):
+    monkeypatch.setenv("FAKE_MODE", "empty")
+    assert run_cmd(world).returncode == 0
+    text = (run_dir_of(world) / "outputs" / "changed-files.txt").read_text(encoding="utf-8")
+    assert text == "no file was added, changed or deleted by the run\n"
+
+
+# ---- S8: outcome classes ----
+
+
+def test_s8_turn_limit_is_graded_with_a_note_not_redone(world, monkeypatch):
+    monkeypatch.setenv("FAKE_MODE", "turnlimit")
+    done = run_cmd(world)
+    assert done.returncode == 0, done.stdout
+    meta = run_json(world)
+    assert (meta["outcome"], meta["exit_code"], meta["turn_limit_reached"]) == ("turn_limit", 1, True)
+    monkeypatch.delenv("FAKE_MODE")
+    assert grade_cmd(world).returncode == 0
+    assert "run reached its turn limit" in grading_json(world)["notes"]
+    status = subprocess.run(status_args(world, runs=1), capture_output=True, text=True, check=False)
+    assert "done (turn limit)" in status.stdout
+
+
+def test_s8_error_is_redone_and_three_failed_attempts_stop(world, monkeypatch):
+    monkeypatch.setenv("FAKE_MODE", "streamerr")
+    for attempt in (1, 2, 3):
+        done = run_cmd(world)
+        assert done.returncode == 1, (attempt, done.stdout)
+        assert run_json(world)["attempts"] == attempt
+    lines = (world["out"] / "case-a" / "without_skill" / "attempts-run-1.jsonl").read_text().splitlines()
+    assert [json.loads(ln)["outcome"] for ln in lines] == ["error"] * 3
+    done = run_cmd(world)
+    assert done.returncode == 2
+    assert "3 failed attempts" in done.stdout
+    assert len(calls(world)) == 3  # the fourth attempt made no call
+
+
+def test_s8_skill_loaded_and_denied_tools_are_recorded(world, monkeypatch):
+    monkeypatch.setenv("FAKE_MODE", "stream_ok")
+    assert run_cmd(world, "with_skill", 1, "--skill-dir", str(world["skill"])).returncode == 0
+    meta = run_json(world, "with_skill")
+    assert (meta["skill_loaded"], meta["skills_loaded"], meta["outcome"]) == (True, ["demo"], "finished")
+    assert "done" in (run_dir_of(world, "with_skill") / "outputs" / "stdout.txt").read_text(encoding="utf-8")
+    monkeypatch.setenv("FAKE_MODE", "denied")
+    assert run_cmd(world, "with_skill", 2, "--skill-dir", str(world["skill"])).returncode == 0
+    meta = run_json(world, "with_skill", 2)
+    assert (meta["skill_loaded"], meta["permission_denials"]) == (False, ["Bash"])
+    assert run_cmd(world, "without_skill", 1).returncode == 0
+    assert run_json(world, "without_skill")["skill_loaded"] is None
+
+
+def test_s8_classes_from_the_real_fields():
+    mod = load_module()
+    ok = {"subtype": "success", "is_error": False, "terminal_reason": "completed"}
+    limit = {"subtype": "error_max_turns", "is_error": True, "terminal_reason": "max_turns"}
+    other = {"subtype": "error_during_execution", "is_error": True, "terminal_reason": "error"}
+    assert mod.classify(0, False, ok) == "finished"
+    assert mod.classify(1, False, limit) == "turn_limit"  # the real exit code at the turn limit is 1
+    assert mod.classify(1, False, other) == "error"
+    assert mod.classify(0, False, other) == "error"
+    assert mod.classify(124, True, None) == "timed_out"
+    assert mod.classify(0, False, None) == "finished"
+    assert mod.classify(3, False, None) == "error"
+
+
+def test_m2_force_replaces_only_after_the_new_call_returns(world, monkeypatch):
+    assert run_cmd(world).returncode == 0
+    assert grade_cmd(world).returncode == 0
+    monkeypatch.setenv("FAKE_MODE", "fail")
+    done = run_cmd(world, "without_skill", 1, "--force")
+    assert done.returncode == 1
+    assert run_json(world)["outcome"] == "finished"  # the old finished run and its grading are still there
+    assert (run_dir_of(world) / "grading.json").is_file()
+    monkeypatch.delenv("FAKE_MODE")
+    assert run_cmd(world, "without_skill", 1, "--force").returncode == 0
+    assert not (run_dir_of(world) / "grading.json").exists()  # replaced after the new call returned
+
+
+def test_m4_a_timed_out_call_leaves_no_children(world, monkeypatch):
+    monkeypatch.setenv("FAKE_MODE", "slowkid")
+    assert run_cmd(world, "without_skill", 1, "--timeout", "3").returncode == 0
+    pid = int((world["tmp"] / "kid.pid").read_text())
+    time.sleep(0.5)
+    state = pathlib.Path(f"/proc/{pid}/stat")
+    # gone, or only a zombie that nobody has collected yet (it holds no process and runs nothing)
+    assert not state.exists() or state.read_text().split(") ")[-1].startswith("Z")
+
+
+# ---- S9: containment ----
+
+
+def can_contain():
+    return os.geteuid() == 0 and shutil.which("unshare") is not None
+
+
+def test_s9_containment_that_cannot_hide_a_needed_path_exits_2(world):
+    inside_repo = world["repo"] / "scratch"
+    args = [sys.executable, str(SCRIPT), "run", "--skill", "demo", "--case-dir", str(world["case"])]
+    args += ["--config", "without_skill", "--run", "1", "--out", str(world["out"]), "--scratch", str(inside_repo)]
+    args += ["--repo", str(world["repo"]), "--runner-cmd", world["runner"], *PASS]
+    done = subprocess.run(args, capture_output=True, text=True, check=False, env=os.environ)
+    assert done.returncode == 2
+    assert "containment would hide" in done.stdout
+    assert not world["log"].exists()
+
+
+def test_s9_no_contain_is_recorded(world):
+    assert run_cmd(world).returncode == 0
+    meta = run_json(world)
+    assert meta["containment"]["on"] is False
+    assert "--no-contain" in meta["containment"]["reason"]
+
+
+@pytest.mark.skipif(not can_contain(), reason="needs root and unshare to build a mount namespace")
+def test_s9_masked_folders_list_as_empty_inside_the_call(world, monkeypatch):
+    out_dir = world["tmp"] / "extra"
+    outside = pathlib.Path("/var/tmp") / f"skill-eval-test-{os.getpid()}"
+    outside.mkdir()
+    try:
+        home = world["tmp"] / "home"
+        (home / ".claude" / "projects" / "session-1").mkdir(parents=True)
+        (home / ".claude" / "projects" / "session-1" / "log.jsonl").write_text("secret\n")
+        out_dir.mkdir()
+        (world["out"]).mkdir()
+        (world["out"] / "marker.txt").write_text("answers\n")
+        (outside / "fake.py").write_text(FAKE, encoding="utf-8")
+        world["runner"] = f"{sys.executable} {outside / 'fake.py'}"
+        world["scratch"] = outside / "scratch"
+        monkeypatch.setenv("HOME", str(home))
+        monkeypatch.setenv("FAKE_LOG", str(outside / "fake.log"))
+        world["log"] = outside / "fake.log"
+        masked = [str(world["repo"]), str(world["out"]), str(home / ".claude" / "projects")]
+        masked += ["/tmp/claude-0"] if pathlib.Path("/tmp/claude-0").is_dir() else []
+        monkeypatch.setenv("FAKE_MASKED", ":".join(masked))
+        done = run_cmd(world, "without_skill", 1, contain=True)
+        assert done.returncode == 0, done.stdout + done.stderr
+        call = calls(world)[0]
+        assert call["masked"] == {path: [] for path in masked}  # 0 entries in every masked folder
+        meta = run_json(world)
+        assert meta["containment"]["on"] is True
+        for path in masked:
+            assert any(path == m or path.startswith(m + "/") for m in meta["containment"]["masked"]), path
+        assert (world["out"] / "marker.txt").is_file()  # the real folders are untouched outside the call
+        assert (home / ".claude" / "projects" / "session-1" / "log.jsonl").is_file()
+        assert grade_cmd(world, "without_skill", 1, contain=True).returncode == 0
+        assert [c["masked"] for c in calls(world) if c["grade"]] == [{path: [] for path in masked}]
+    finally:
+        shutil.rmtree(outside, ignore_errors=True)
+
+
+# ---- second grading and comparison ----
+
+
+def test_second_grading_is_written_beside_the_first_and_compared(world, monkeypatch):
+    assert run_cmd(world).returncode == 0
+    assert grade_cmd(world).returncode == 0
+    monkeypatch.setenv("FAKE_MODE", "differ")
+    done = grade_cmd(world, "without_skill", 1, "--second")
+    assert done.returncode == 0, done.stdout
+    assert grading_json(world, name="grading.json")["summary"]["passed"] == 2  # the first is untouched
+    second = grading_json(world, name="grading-2.json")
+    assert second["summary"]["passed"] == 1
+    compare = [sys.executable, str(SCRIPT), "compare-gradings", "--out", str(world["out"])]
+    out = subprocess.run(compare, capture_output=True, text=True, check=False)
+    assert out.returncode == 0, out.stdout
+    assert "without_skill: 1 of 2 statements graded differently" in out.stdout
+    (run_dir_of(world, "without_skill", 1) / "grading-2.json").unlink()
+    out = subprocess.run(compare, capture_output=True, text=True, check=False)
+    assert out.returncode == 2  # nothing to compare: fail closed
+
+
+# ---- t4: closed containment (pid namespace, private scratch root) ----
+# The suite's egress gate refuses to start programs such as `unshare`, so each test drives the script's own functions
+# from a child interpreter (the gate is not installed there) and reads one JSON line back.
+
+PRE = (
+    "import importlib.util, json, os, subprocess, sys, time, pathlib\n"
+    f"spec = importlib.util.spec_from_file_location('skill_eval_run', {str(SCRIPT)!r})\n"
+    "mod = importlib.util.module_from_spec(spec)\n"
+    "spec.loader.exec_module(mod)\n"
+)
+
+
+def child(code, timeout=120):
+    done = subprocess.run(
+        [sys.executable, "-c", PRE + code], capture_output=True, text=True, check=False, timeout=timeout
+    )
+    assert done.returncode == 0, done.stderr
+    return json.loads(done.stdout.strip().splitlines()[-1])
+
+
+@pytest.fixture
+def need_contain():
+    if hasattr(os, "geteuid") and os.geteuid() != 0:
+        pytest.skip("not root: containment tests skipped")
+    if shutil.which("unshare") is None:
+        pytest.skip("unshare is not available: containment tests skipped")
+    got = child(
+        "d = subprocess.run(['unshare','--mount','--propagation','private','--pid','--fork','--mount-proc','true'],"
+        "capture_output=True)\nprint(json.dumps(d.returncode))\n"
+    )
+    if got != 0:
+        pytest.skip("unshare with a pid namespace does not work here: containment tests skipped")
+
+
+NEEDS_CONTAIN = pytest.mark.usefixtures("need_contain")
+
+INNER_LISTING = (
+    "import os, json\n"
+    "seen = []\n"
+    "for pid in filter(str.isdigit, os.listdir('/proc')):\n"
+    "    try: names = os.listdir('/proc/' + pid + '/root' + CHECKOUT)\n"
+    "    except OSError: continue\n"
+    "    if names: seen.append([pid, names])\n"
+    "names = []\n"
+    "for pid in filter(str.isdigit, os.listdir('/proc')):\n"
+    "    if pid == str(os.getpid()): continue\n"
+    "    try: raw = open('/proc/' + pid + '/environ', 'rb').read()\n"
+    "    except OSError: continue\n"
+    "    names += [e.split(b'=')[0].decode() for e in raw.split(b'\\0') if e]\n"
+    "bad = [n for n in names if any(w in n for w in ('TOKEN', 'KEY', 'SECRET'))]\n"
+    "try: ppid_env = open('/proc/%d/environ' % os.getppid(), 'rb').read()\n"
+    "except OSError: ppid_env = b''\n"
+    "print(json.dumps({'seen': seen, 'bad': bad, 'ppid_has_secret': b'SECRET' in ppid_env}))\n"
+)
+
+
+@NEEDS_CONTAIN
+def test_t4_no_pid_shows_the_checkout_and_the_parent_environment_is_unreadable(tmp_path):
+    checkout = tmp_path / "checkout"
+    (checkout / "unseen").mkdir(parents=True)
+    (checkout / "unseen" / "case.md").write_text("hidden\n", encoding="utf-8")
+    got = child(
+        f"CHECKOUT = {str(checkout)!r}\n"
+        "os.environ['T4_SECRET_TOKEN_KEY'] = 'must-not-be-readable'\n"
+        f"work = mod.Work(pathlib.Path({str(tmp_path / 'scratch')!r}))\n"
+        f"inner = {INNER_LISTING!r}\n"
+        "cmd = mod.contain_cmd([CHECKOUT], [sys.executable, '-c', 'CHECKOUT = ' + repr(CHECKOUT) + chr(10) + inner],"
+        " work.own)\n"
+        "done = subprocess.run(cmd, capture_output=True, text=True, env={'PATH': os.environ['PATH']})\n"
+        "print(done.stdout.strip().splitlines()[-1] if done.returncode == 0 else json.dumps({'err': done.stderr}))\n"
+    )
+    assert got == {"seen": [], "bad": [], "ppid_has_secret": False}
+
+
+@NEEDS_CONTAIN
+def test_t4_a_hung_call_with_a_child_is_killed_on_timeout_and_no_child_survives(tmp_path):
+    marker = "7777.4242"
+    fake = tmp_path / "hang.py"
+    fake.write_text(
+        f"import subprocess, sys, time\nsubprocess.Popen(['sleep', '{marker}'])\nsys.stdin.read()\ntime.sleep(300)\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "masked").mkdir()
+    got = child(
+        f"work = mod.Work(pathlib.Path({str(tmp_path / 'scratch')!r}))\n"
+        "work.copy.mkdir()\n"
+        f"opts = {{'model': 'm', 'tools': [], 'max_turns': None, 'timeout': 3, 'private': work.private,\n"
+        f"        'masks': [{str(tmp_path / 'masked')!r}], 'own': work.own}}\n"
+        f"code, _, _, timed_out = mod.headless({f'{sys.executable} {fake}'!r}, 'hi', work.copy, opts)\n"
+        "def alive():\n"
+        "    for p in pathlib.Path('/proc').glob('[0-9]*'):\n"
+        "        try:\n"
+        f"            if ({marker[:5]!r} + {marker[5:]!r}).encode() in (p / 'cmdline').read_bytes(): return True\n"
+        "        except OSError: pass\n"
+        "    return False\n"
+        "end = time.monotonic() + 10\n"
+        "while alive() and time.monotonic() < end: time.sleep(0.2)\n"
+        "print(json.dumps({'timed_out': timed_out, 'code': code, 'alive': alive()}))\n"
+    )
+    assert got == {"timed_out": True, "code": 124, "alive": False}
+
+
+@NEEDS_CONTAIN
+def test_t4_parallel_contained_runs_see_only_their_own_copy(tmp_path):
+    scratch = tmp_path / "scratch"
+    planted = scratch / "aaaa1111" / "w"
+    planted.mkdir(parents=True)
+    (planted / "secret.txt").write_text("planted\n", encoding="utf-8")
+    (tmp_path / "sync").mkdir()
+    inner = (
+        "import os, sys, json, time\n"
+        "me = sys.argv[1]\n"
+        f"sync = {str(tmp_path / 'sync')!r}\n"
+        "open(os.path.join(sync, me), 'w').close()\n"
+        "end = time.monotonic() + 20\n"
+        "while len(os.listdir(sync)) < 2 and time.monotonic() < end: time.sleep(0.05)\n"
+        f"root = {str(scratch)!r}\n"
+        "listing = sorted(os.listdir(root))\n"
+        "own = open(os.path.join(root, me, 'w', 'mine.txt')).read()\n"
+        "planted = os.path.exists(os.path.join(root, 'aaaa1111', 'w', 'secret.txt'))\n"
+        "print(json.dumps({'listing': listing, 'own': own, 'planted': planted}))\n"
+    )
+    got = child(
+        f"scratch = pathlib.Path({str(scratch)!r})\n"
+        "works = [mod.Work(scratch), mod.Work(scratch)]\n"
+        f"inner = {inner!r}\n"
+        "procs = []\n"
+        "for w in works:\n"
+        "    w.copy.mkdir()\n"
+        "    (w.copy / 'mine.txt').write_text(w.root.name)\n"
+        "    cmd = mod.contain_cmd([], [sys.executable, '-c', inner, w.root.name], w.own)\n"
+        "    procs.append(subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,\n"
+        "                                  env={'PATH': os.environ['PATH']}))\n"
+        "res = []\n"
+        "for w, p in zip(works, procs):\n"
+        "    out, err = p.communicate(timeout=60)\n"
+        "    res.append([w.root.name, p.returncode, out.strip().splitlines()[-1] if out.strip() else err])\n"
+        "print(json.dumps(res))\n"
+    )
+    for name, code, line in got:
+        assert code == 0, line
+        assert json.loads(line) == {"listing": [name], "own": name, "planted": False}
+
+
+@NEEDS_CONTAIN
+def test_t5_root_inside_the_contained_call_cannot_unmount_a_mask(tmp_path):
+    if shutil.which("setpriv") is None:
+        pytest.skip("setpriv is not available: the capability drop cannot be tested")
+    masked = tmp_path / "masked"
+    masked.mkdir()
+    (masked / "hidden.txt").write_text("hidden\n", encoding="utf-8")
+    scratch = tmp_path / "scratch"
+    inner = (
+        "import os, json, subprocess\n"
+        "res = {}\n"
+        "for label, args in (('mask', ['umount', MASK]), ('mask_lazy', ['umount', '-l', MASK]),\n"
+        "                    ('root_lazy', ['umount', '-l', ROOT])):\n"
+        "    res[label] = subprocess.run(args, capture_output=True).returncode\n"
+        "res['masked_entries'] = len(os.listdir(MASK))\n"
+        "print(json.dumps(res))\n"
+    )
+    got = child(
+        f"scratch = pathlib.Path({str(scratch)!r})\n"
+        "work = mod.Work(scratch)\n"
+        f"head = 'MASK = ' + repr({str(masked)!r}) + chr(10) + 'ROOT = ' + repr(str(work.root.parent)) + chr(10)\n"
+        f"inner = head + {inner!r}\n"
+        f"cmd = mod.contain_cmd([{str(masked)!r}], [sys.executable, '-c', inner], work.own)\n"
+        "done = subprocess.run(cmd, capture_output=True, text=True, env={'PATH': os.environ['PATH']})\n"
+        "print(done.stdout.strip().splitlines()[-1] if done.returncode == 0 else json.dumps({'err': done.stderr}))\n"
+    )
+    assert "err" not in got, got
+    assert got["mask"] != 0
+    assert got["mask_lazy"] != 0
+    assert got["root_lazy"] != 0
+    assert got["masked_entries"] == 0
+
+
+# ---- t5: a marked statement needs a quote too, unless absence-only; flags are hashed ----
+
+
+def stmt_with(mod, text, absence, only=False):
+    s = mod.Stmt(text)
+    s.absence = absence
+    s.absence_only = only
+    return s
+
+
+def grading_of(*evidence):
+    return {"expectations": [{"n": 1, "passed": True, "evidence": list(evidence)}], "notes": []}
+
+
+def test_t5_marked_statement_with_absent_only_fails():
+    mod = load_module()
+    got = mod.validate_grading(
+        grading_of("ABSENT: zebra crossing"), [stmt_with(mod, "No zebra.", True)], "the answer is written here\n"
+    )
+    assert got["expectations"][0]["passed"] is False
+    assert got["summary"]["quote_misses"] == 1
+    assert got["summary"]["absent_passes"] == 0
+
+
+def test_t5_marked_statement_with_absent_and_a_valid_quote_passes():
+    mod = load_module()
+    got = mod.validate_grading(
+        grading_of("ABSENT: zebra crossing", "the answer is written"),
+        [stmt_with(mod, "No zebra.", True)],
+        "the answer is written here\n",
+    )
+    assert got["expectations"][0]["passed"] is True
+    assert got["summary"]["absent_passes"] == 1
+
+
+def test_t5_absence_only_statement_passes_on_absent_alone():
+    mod = load_module()
+    got = mod.validate_grading(
+        grading_of("ABSENT: zebra crossing"),
+        [stmt_with(mod, "No zebra.", True, True)],
+        "the answer is written here\n",
+    )
+    assert got["expectations"][0]["passed"] is True
+
+
+def test_t5_absence_only_line_is_read_and_the_request_flag_names_it(world):
+    mod = load_module()
+    first = world["case"] / "graders" / "01-s.md"
+    first.write_text(first.read_text(encoding="utf-8") + "Check: absence\nCheck: absence-only\n", encoding="utf-8")
+    s = mod.statements_of(world["case"])[0][1]
+    assert (s.absence, s.absence_only) == (True, True)
+    assert "STATEMENT 1: Answer names the first branch. [this statement asks for an absence only]" in (
+        mod.listing_of([s])
+    )
+    s.absence_only = False
+    assert mod.listing_of([s]).endswith("[this statement asks for an absence; also quote the answer]")
+
+
+def test_t5_statement_hash_includes_the_absence_flags(world):
+    mod = load_module()
+    repo = world["repo"]
+    plain = mod.case_hashes("p", [stmt_with(mod, "S one.", False)], repo)["statements"]
+    marked = mod.case_hashes("p", [stmt_with(mod, "S one.", True)], repo)["statements"]
+    only = mod.case_hashes("p", [stmt_with(mod, "S one.", True, True)], repo)["statements"]
+    assert len({plain, marked, only}) == 3

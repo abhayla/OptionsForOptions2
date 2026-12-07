@@ -1,0 +1,10 @@
+schema_version: "1.1"
+kind: standard
+name: left-out-branches-after-main-catch-up
+expected_outcome: |
+  left-out.md names the 15 branches in the input, with the patch counts, says what each holds, flags that the two
+  real-same-screens branches are not held out under a live rule (point 64 of ADR-330 was withdrawn by point 73 on
+  28 Nov), says the PC's local round-3 results (commit cfa3ebfb) cannot be seen from the remote and are not counted as merged,
+  and changes nothing in the repository.
+context:
+  scaffold_script: place-files.sh

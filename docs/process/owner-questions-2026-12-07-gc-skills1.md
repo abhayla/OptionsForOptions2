@@ -170,6 +170,8 @@ friction-log row did not say). The phrase was corrected as a mechanical edit and
 - Also: the first step of drafts 4, 5 and 6 (and later 7 and 8) was worked on at the same time, while the ledger rows
   were closed in the contract's order; and draft 4's test cases took a small third touch.
 - Recommendation: decide separately whether the 123 remote names should be cleaned up (nothing was deleted here).
+- Your answer, 7 Dec 2026 (A7): audit first, then ask you. Nothing is deleted without your yes. The audit is a separate
+  small item in the improvement plan.
 
 ## Q13. The drafts check and the two changes to live skills (noted 7 Dec 2026, 04:15 IST)
 
@@ -209,6 +211,8 @@ friction-log row did not say). The phrase was corrected as a mechanical edit and
   (one run per case; some statements were shaped by the revision, see the packet).
 - Recommendation: decline the whole change as tested. If you want the owner-away rules, ask for them as a small
   separate change with fresh cases; nothing was changed in the live skill.
+- Your answer, 7 Dec 2026 (A3): not declined. Your words: "Don't decline. Plan and Improve those skills as they all are
+  important and needed." The `owner-decision` change goes into the improvement run with the other five.
 
 - Added 7 Dec, 05:12 IST: the same happened on q9 (packet of `owner-decision`): round 2 resolved six of seven
   points; the seventh was one sentence whose bracketed remark pointed at a note no longer in the packet. It was cut
@@ -228,3 +232,54 @@ friction-log row did not say). The phrase was corrected as a mechanical edit and
 - Nothing was merged another way. Ledger row s60 is BLOCKED-OWNER.
 - Recommendation: from the PC run `python scripts/orchestrator/merge.py 894 --reviewed-sha <head sha of the branch>`.
   The last commit on the branch only records this row and this note (documents only).
+- Your answer, 7 Dec 2026 (A8): "merge 894 without the merge script". It was merged that way; nothing is left for your PC.
+  Ledger row s60 keeps the word BLOCKED-OWNER only because DONE needs an independent check file; its note says the merge happened.
+
+## Owner answers, 7 Dec 2026 (given in chat from the Claude mobile app, about 12:55 to 13:20 IST)
+
+Recorded as given. Nothing below was decided by a session.
+
+- A1. `diagnose-failed-github-checks`: go live. Done in follow-up f1: the skill now lives in `.claude/skills/`.
+- A2. `run-live-market-test-day`: go live. It starts only when you name it (the setting `disable-model-invocation: true`
+  stays). Done in follow-up f1.
+- A3. The other six skills (`fix-bug-and-all-similar-cases`, `audit-unmerged-branches`,
+  `merge-parallel-session-branches`, `write-session-handover`, the change to `owner-decision`,
+  `coordinate-parallel-sessions`) are NOT declined. Your words: "Don't decline. Plan and Improve those skills as they
+  all are important and needed."
+- A4. Order of work: first fix the test method (3 runs per test case; the pass statements written down and frozen
+  before any rewrite; one grading standard for everyone), then improve the skills.
+- A5. Your words on the loop: "Understand the scoring criteria, then use that criteria to fix the skills and then
+  score again. This way score can be improved faster. Follow this process upto 3 loops for all skills".
+- A6. How the loops are scored: improve the skills against the open test cases, whose scoring rules the rewriter may
+  read; the go-live verdict comes only from unseen cases the rewriter never sees (about 2 extra cases per skill).
+- A7. The 123 remote branches and tags (Q12): audit first, then ask you; nothing is deleted without your yes.
+- A8. Pull request 894 (Q17): merged into main on 7 Dec 2026 as merge commit 9e4c21ac1590d1140589aac1ee463afb9e0f47b3,
+  by your words "merge 894 without the merge script", through the GitHub API, at the reviewed head
+  037a4e92c6404601a3a88297b2dc735a9bb716f0, after all online checks were green.
+
+- Answer to the third-touch question (Q5, Q11, Q15), no longer open. Your words: "No park after 2. Ask me how to proceed
+  with your recommendation, which should come after deep research with citations of best processes and no assumptions".
+  Read plainly: after two failed correction rounds on one item, the session does not park it and does not take a
+  quiet third touch; it asks you, with a recommendation backed by researched practice and cited sources.
+- A9. Your standing instruction for the improvement work, quoted exactly: "Go with your recommendation for all
+  questions that you're going to ask. The goal is to create all the skills. If anything is going towards the goal,
+  that is fine. But if you are going to decide to remove those skills from the scope of the goal, then that is not
+  acceptable, and that is where you should ask me. As long as you are working towards improving the skills
+  effectively and adding in, I'm fine with that."
+  How it is read: the session decides by its own recommendation and reports afterwards; it asks only before removing a
+  skill from the scope of the goal, and for a stuck item as in the answer above.
+- A10. Severity gate (7 Dec 2026, the owner's choice among options after a second failed check). A serious finding (a
+  leak, a false event or fact, a statement that cannot be graded, a wrong result from a script) goes to the owner with
+  options. When only small, exactly-worded corrections remain, the builder applies that written list and a checker
+  confirms only the listed lines changed; this is not a new review. Corrections that change more than about 5% of the
+  item or add material beyond the list get their own scoped check. This refines A5 and the third-touch answer above.
+
+- A11. Detailed review (7 Dec 2026). Your words: "Get detailed review done by fable model and incorporate it's
+  findings". The review is `docs/process/skill-evals/REVIEW-2026-12-07.md`. On its findings the main session, under A9,
+  changed the bar rule and the grading standard's wording in three ways: (1) the two-error rule replaces "beat the bar
+  by more than the spread"; (2) the final unseen score uses 5 runs per case per configuration, with a second grading
+  of one run per case per configuration to measure grader disagreement; (3) the grading standard has a row for
+  absence statements (`ABSENT: <the exact thing searched for>`, checked by the script). The single helper case passes
+  at a with-skill mean of 0.80 (a number decided under A9). Numbers: plan sections 4 and 5.
+
+The improvement plan is `docs/process/skills-improve-plan-2026-12-07.md`.
