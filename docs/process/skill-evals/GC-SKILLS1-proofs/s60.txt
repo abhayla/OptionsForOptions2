@@ -1,0 +1,22 @@
+$ tail -1 <scratch>/prepush-23.log   (final full pre-push check, run on commit 6727990d78bf4c5b4e0eab46eb631586b48dcf55)
+TOTAL PASS 731.6s (steps sum 1203.8s, jobs 2) marker /home/user/OptionsForOptions2/.git/ofo-prepush/6727990d78bf4c5b4e0eab46eb631586b48dcf55.json
+$ git ls-remote origin claude/gc-skills1
+6727990d78bf4c5b4e0eab46eb631586b48dcf55	refs/heads/claude/gc-skills1
+$ gh api repos/abhayla/OptionsForOptions2/pulls/894 --jq "{draft,state,mergeable,mergeable_state,head:.head.sha}"
+{"draft":false,"head":"6727990d78bf4c5b4e0eab46eb631586b48dcf55","mergeable":true,"mergeable_state":"clean","state":"open"}
+$ gh api "repos/abhayla/OptionsForOptions2/commits/6727990d78bf4c5b4e0eab46eb631586b48dcf55/check-runs?per_page=100" --jq ".check_runs[] ..."   (name, status, conclusion)
+frontend : completed : skipped
+execute-screen-e2e : completed : skipped
+api : completed : success
+changes : completed : success
+lint-and-test : completed : success
+lint-and-test : completed : skipped
+domain-tests : completed : success
+coverage : completed : success
+close-keywords : completed : success
+$ python scripts/orchestrator/merge.py 894 --reviewed-sha 6727990d78bf4c5b4e0eab46eb631586b48dcf55   (tried once, 7 Dec 2026 06:52 IST)
+pr_close_check: cannot read PR input: Command '['gh', 'pr', 'view', '894', '--json', 'body,commits']' returned non-zero exit status 1.
+merge.py: close check failed (exit 2); not merging
+exit=2
+$ gh api repos/abhayla/OptionsForOptions2/pulls/894 --jq "{state,merged}"
+{"merged":false,"state":"open"}

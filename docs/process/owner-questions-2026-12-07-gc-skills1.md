@@ -218,3 +218,13 @@ friction-log row did not say). The phrase was corrected as a mechanical edit and
 - Added 7 Dec, 05:37 IST: and on p9 (packet of `coordinate-parallel-sessions`): round 2 resolved everything except
   one bracketed phrase a non-programmer could not follow; it was replaced with the checker's own wording as a third,
   one-phrase touch and the same checker was asked to confirm.
+
+## Q17. Pull request 894 waits for your PC (noted 7 Dec 2026, 06:55 IST)
+
+- The run is finished and pushed. Every online check on the final tested commit is green or skipped.
+- The merge was tried once from this cloud session, as the contract says, and was refused by the merge script's own
+  close check (`pr_close_check`): it calls a GitHub command a cloud session is not allowed to run. This is the fault
+  already known on 6 Dec; the fix is filed as issue #900 (see `GC-SKILLS1-proofs/s50-issues.md`).
+- Nothing was merged another way. Ledger row s60 is BLOCKED-OWNER.
+- Recommendation: from the PC run `python scripts/orchestrator/merge.py 894 --reviewed-sha <head sha of the branch>`.
+  The last commit on the branch only records this row and this note (documents only).
