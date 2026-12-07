@@ -5,9 +5,9 @@ Read-only audit. Nothing was deleted, pushed, moved or tagged. Tested against `o
 ## Summary
 
 1. GitHub holds 123 branches and 51 tags (`git ls-remote --heads` = 123, `--tags` = 74 lines = 51 names + 23 peeled `^{}` lines). The 123 you quoted is the branch count. Total names: 174. (Plain `git ls-remote origin` prints 685 lines, because it also lists 487 `refs/pull/*` and `HEAD`; those are not branches or tags.)
-2. MERGED: 108 branches, all by ancestry (every commit is in main). None needed the content test.
+2. DEFAULT BRANCH: 1 (`main`, never deleted). MERGED: 107 branches, all by ancestry (every commit is in main). None needed the content test.
 3. UNMERGED WITH WORK: 15 branches (all Lane work of 26 to 29 Nov). ARCHIVE TAG: 51 tags (2 point at a commit in main by ancestry, 8 more are in main by content with cherry +0, 41 hold patches not in main). UNKNOWN: 0.
-4. Safe to delete = the 108 MERGED branches only. Nothing has been deleted.
+4. Safe to delete = the 107 MERGED branches only, minus 2 held back for now (`claude/gc-skills1`, `claude/gc-skills1-plan`), so 105 are offered now. Nothing has been deleted.
 5. The owner must look at the 15 UNMERGED branches. `git cherry` only matches identical patches, so a squash-merged branch also shows `+`. Extra check below: some of the 15 have many files identical to main, but none is fully in main.
 
 ## Tests used
@@ -39,7 +39,10 @@ Read-only audit. Nothing was deleted, pushed, moved or tagged. Tested against `o
 
 ## What I recommend
 
-- Delete list: the 108 branches marked MERGED in the table. Owner approves first; this audit deleted none.
+- Rule: a delete list never contains the default branch, a protected branch, a branch with an open pull request, or the branch a running session is on. The independent check of 7 Dec found no open pull request and `main` is the only protected branch.
+- Delete list: the 107 branches marked MERGED in the table, of which 105 are offered now. Owner approves first; this audit deleted none.
+- Hold back for now: `claude/gc-skills1` (the working branch of the 7 Dec session) and `claude/gc-skills1-plan` (updated 7 Dec). Delete them only after that work is finished.
+- Out of date: docs/process/UNMERGED-BRANCHES.md says 9 branches hold commits not on main. All 9 are now fully inside main: refactor/modular-doors, refactor/leg-door, test/screen-suite-1126, test/r2-backend-1128, fix/r2-index-exit-watch-1128, test/r2-frontend-1128, feat/nb-screens-1126, test/r2-named-green-1128, perf/route-profile-1127. That file was not edited.
 - Keep all 51 tags (archive and backup points; 41 hold patches not in main).
 - Decide each of the 15 UNMERGED branches one by one. Most are "side branch" lane results and walk evidence (RESULTS files, screenshots); some also carry code (backend/frontend) that was never merged. Names ending `SAFE TO CLOSE` in their last commit subject (fix/pnl-totals-1127, test/r2-plan-walk-1128, test/r3-plan-walk-2-1128) are the likeliest to be closed, but the owner decides.
 
@@ -101,7 +104,7 @@ Columns: kind, name, newest commit date, class, evidence (`anc` = ancestor of ma
 | tag | archive/2026-11-07/build/W-023-partial-execution | 2026-09-29 | ARCHIVE TAG | commit 6038e9483 in main by ancestry: no; cherry +0 | spec: Q223 open question for W-023 OD-m (Close lists cancels for own o |
 | tag | archive/2026-11-07/build/W-024-error-catalogue-r3 | 2026-09-29 | ARCHIVE TAG | commit 63e8d08db in main by ancestry: no; cherry +0 | W-024 round 3: redesign around a fixed template catalogue (independent |
 | branch | claude/gc-skills1 | 2026-12-07 | MERGED | anc |  |
-| branch | main | 2026-12-07 | MERGED | anc |  |
+| branch | main | 2026-12-07 | DEFAULT BRANCH: main, never deleted | is origin/main itself |  |
 | branch | claude/gc-skills1-plan | 2026-12-06 | MERGED | anc |  |
 | branch | claude/workflow-scan-standing-rule | 2026-12-06 | MERGED | anc |  |
 | branch | docs/branch-sweep-1206 | 2026-12-06 | MERGED | anc |  |
