@@ -21,4 +21,4 @@ exit=2
 $ gh api repos/abhayla/OptionsForOptions2/pulls/894 --jq "{state,merged}"
 {"merged":false,"state":"open"}
 $ (added 7 Dec 2026, after the owner's words; not part of the original run)
-Pull request 894 was merged into main on 7 Dec 2026 as merge commit 9e4c21ac1590d1140589aac1ee463afb9e0f47b3, merge method "merge", at reviewed head 037a4e92c6404601a3a88297b2dc735a9bb716f0, through the GitHub API, after all online checks were green. Owner's explicit words (chat, mobile app): "merge 894 without the merge script". The merge script was not used (a cloud session cannot run its gh call; issue #900).
+Pull request 894 was merged into main on 7 Dec 2026 as merge commit 9e4c21ac1590d1140589aac1ee463afb9e0f47b3, merge method "merge", at reviewed head 037a4e92c6404601a3a88297b2dc735a9bb716f0, through the GitHub API, after all online checks were green. Owner's explicit words (chat, Claude mobile app, 7 Dec 2026, about 12:55 to 13:20 IST; the merge is stamped 07:28 UTC = 12:58 IST): "merge 894 without the merge script". The merge script was not used (a cloud session cannot run its gh call; issue #900).

@@ -235,7 +235,7 @@ friction-log row did not say). The phrase was corrected as a mechanical edit and
 - Your answer, 7 Dec 2026 (A8): "merge 894 without the merge script". It was merged that way; nothing is left for your PC.
   Ledger row s60 keeps the word BLOCKED-OWNER only because DONE needs an independent check file; its note says the merge happened.
 
-## Owner answers, 7 Dec 2026 (given in chat from the mobile app, about 08:45 to 09:10 IST)
+## Owner answers, 7 Dec 2026 (given in chat from the Claude mobile app, about 12:55 to 13:20 IST)
 
 Recorded as given. Nothing below was decided by a session.
 
@@ -254,10 +254,19 @@ Recorded as given. Nothing below was decided by a session.
   read; the go-live verdict comes only from unseen cases the rewriter never sees (about 2 extra cases per skill).
 - A7. The 123 remote branches and tags (Q12): audit first, then ask you; nothing is deleted without your yes.
 - A8. Pull request 894 (Q17): merged into main on 7 Dec 2026 as merge commit 9e4c21ac1590d1140589aac1ee463afb9e0f47b3,
-  by your words "merge 894 without the merge script", through the GitHub interface, at the reviewed head
+  by your words "merge 894 without the merge script", through the GitHub API, at the reviewed head
   037a4e92c6404601a3a88297b2dc735a9bb716f0, after all online checks were green.
 
-Still open (you did not answer it): whether a one-sentence third touch past the two-round limit is allowed in general
-(Q5, Q11, Q15). Until you say, each such touch is listed and left for you.
+- Answer to the third-touch question (Q5, Q11, Q15), no longer open. Your words: "No park after 2. Ask me how to proceed
+  with your recommendation, which should come after deep research with citations of best processes and no assumptions".
+  Read plainly: after two failed correction rounds on one item, the session does not park it and does not take a
+  quiet third touch; it asks you, with a recommendation backed by researched practice and cited sources.
+- A9. Your standing instruction for the improvement work, quoted exactly: "Go with your recommendation for all
+  questions that you're going to ask. The goal is to create all the skills. If anything is going towards the goal,
+  that is fine. But if you are going to decide to remove those skills from the scope of the goal, then that is not
+  acceptable, and that is where you should ask me. As long as you are working towards improving the skills
+  effectively and adding in, I'm fine with that."
+  How it is read: the session decides by its own recommendation and reports afterwards; it asks only before removing a
+  skill from the scope of the goal, and for a stuck item as in the answer above.
 
 The improvement plan is `docs/process/skills-improve-plan-2026-12-07.md`.

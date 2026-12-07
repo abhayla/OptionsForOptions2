@@ -2,7 +2,7 @@
 
 ## What is bad (read this first)
 
-- Six of the eight skills were DECLINED by the rule: the bar was not met. The six are `fix-bug-and-all-similar-cases`,
+- Six of the eight skills were DECLINED by the rule: the bar was not met (the owner then said: not declined, see the correction below). The six are `fix-bug-and-all-similar-cases`,
   `audit-unmerged-branches`, `merge-parallel-session-branches`, `write-session-handover`, `owner-decision` (a change
   to a live skill) and `coordinate-parallel-sessions` (ledger rows d6, u6, m6, h6, q6, p6). Only two met the bar:
   `diagnose-failed-github-checks` (0.9444 against 0.4683) and `run-live-market-test-day` (0.8889 against 0.627).
@@ -55,12 +55,12 @@ What exists, by stage (all under `docs/process/` unless stated):
 |---|---|---|---|---|---|
 | diagnose-failed-github-checks | bar MET, packet recommends approve with open eyes | 0.9444 | 0.4683 | 1.0 (one run saw answer-key lines by accident) | `skill-evals/diagnose-failed-github-checks/OWNER-PACKET.md` |
 | run-live-market-test-day | bar MET, packet recommends approve as manual-start with three fixes | 0.8889 | 0.627 | 0.6825 | `skill-evals/run-live-market-test-day/OWNER-PACKET.md` |
-| fix-bug-and-all-similar-cases | DECLINED | 0.6012 | 0.4524 | 0.2857 | `skill-evals/fix-bug-and-all-similar-cases/OWNER-PACKET.md` |
-| audit-unmerged-branches | DECLINED | 0.7857 | 0.4167 | 0.5119 | `skill-evals/audit-unmerged-branches/OWNER-PACKET.md` |
-| merge-parallel-session-branches | DECLINED | 0.5317 | 0.3571 | 0.3254 | `skill-evals/merge-parallel-session-branches/OWNER-PACKET.md` |
-| write-session-handover | DECLINED | 0.7778 | 0.30 | 0.30 (one run blocked by a guard, graded 0 of 6) | `skill-evals/write-session-handover/OWNER-PACKET.md` |
-| owner-decision (change to the live skill) | DECLINED | 0.5438 | 0.4152 (live version) | 0.6057 | `skill-evals/owner-decision/OWNER-PACKET.md` |
-| coordinate-parallel-sessions (split of `lanes`) | DECLINED | 0.6857 | 0.459 (recount 0.4571; the live text) | 0.40 | `skill-evals/coordinate-parallel-sessions/OWNER-PACKET.md` |
+| fix-bug-and-all-similar-cases | first test missed the bar; not declined by owner | 0.6012 | 0.4524 | 0.2857 | `skill-evals/fix-bug-and-all-similar-cases/OWNER-PACKET.md` |
+| audit-unmerged-branches | first test missed the bar; not declined by owner | 0.7857 | 0.4167 | 0.5119 | `skill-evals/audit-unmerged-branches/OWNER-PACKET.md` |
+| merge-parallel-session-branches | first test missed the bar; not declined by owner | 0.5317 | 0.3571 | 0.3254 | `skill-evals/merge-parallel-session-branches/OWNER-PACKET.md` |
+| write-session-handover | first test missed the bar; not declined by owner | 0.7778 | 0.30 | 0.30 (one run blocked by a guard, graded 0 of 6) | `skill-evals/write-session-handover/OWNER-PACKET.md` |
+| owner-decision (change to the live skill) | first test missed the bar; not declined by owner | 0.5438 | 0.4152 (live version) | 0.6057 | `skill-evals/owner-decision/OWNER-PACKET.md` |
+| coordinate-parallel-sessions (split of `lanes`) | first test missed the bar; not declined by owner | 0.6857 | 0.459 (recount 0.4571; the live text) | 0.40 | `skill-evals/coordinate-parallel-sessions/OWNER-PACKET.md` |
 
 Sources: ledger rows c6, l6, d6, u6, m6, h6, q6, p6 and the packets. The packet of `coordinate-parallel-sessions`
 (row p9) passed its independent check after two failed rounds and one further one-phrase correction (owner question
@@ -95,7 +95,7 @@ Q15); ledger row p9 is DONE. The eight packets total about 75 KB.
 1. The improvement run for the six skills, exactly as written in `docs/process/skills-improve-plan-2026-12-07.md`
    (fix the test method first, then up to 3 tune-and-score loops, go-live verdict only from unseen cases).
 2. Separately, the branch audit of the 123 remote branches and tags (report only; then ask the owner).
-3. Owner: still open, whether a one-sentence third touch past the two-round limit is allowed in general (Q5, Q11, Q15).
+3. Answered (point 9): no parking after two failed rounds and no quiet third touch; ask the owner with a recommendation from researched, cited practice, no assumptions. A9 (standing): decide by own recommendation and report afterwards; ask only before removing a skill from the goal's scope, and for a stuck item.
 
 ## Owner questions (file: `docs/process/owner-questions-2026-12-07-gc-skills1.md`)
 
@@ -116,8 +116,8 @@ Q15); ledger row p9 is DONE. The eight packets total about 75 KB.
   reading packets 7 and 8.
 - Q14 A safety guard stopped one Haiku run. Nothing to decide.
 - Q15 Three packets (`audit-unmerged-branches`, `owner-decision`, `coordinate-parallel-sessions`) took more than two rounds. Recommendation: accept.
-- Q16 Keep only the owner-away part of `owner-decision`? Recommendation: decline the whole change; ask for the
-  owner-away rules as a small separate change with fresh cases.
+- Q16 Keep only the owner-away part of `owner-decision`? Answered by A3: not declined; goes into the improvement run.
+- Q17 PR 894 waits for your PC. Answered: merged, A8.
 
 ## What was filed (from `skill-evals/GC-SKILLS1-proofs/s50-issues.md`)
 
