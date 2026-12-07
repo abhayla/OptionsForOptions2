@@ -10,6 +10,8 @@ Real event: handover written 15 Nov 2026 11:55 IST (commit 870a31706).
 
 Frozen commit for the run: b3b2911ac36fc0ad7fc9f24eccf2aea1d3921998 (parent of 870a31706).
 
+Frozen copy: `git archive b3b2911ac36fc0ad7fc9f24eccf2aea1d3921998 | tar -x` into an empty folder, then `git init` and one commit, so no later commit and no `skill-evals-unseen` folder is reachable. place-files.sh is run in that copy; it only copies `files/.`.
+
 Later records the run must not reach: session-handover-2026-11-15-gc-icfix-p3.md and later handovers; the findings and
 INDEX change of 870a31706; issues #708 and #709 and their coverage-stages rows.
 
