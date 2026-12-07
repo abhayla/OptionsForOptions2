@@ -35,7 +35,8 @@ rewrite, for each of the six:
   has 5, `coordinate-parallel-sessions` has 5). The rewriter may read their statements and the graders' notes. Loops tune on these.
 - Decided numbers of unseen cases (7 Dec 2026, GC-SKILLS2 t1): 2 per skill, except `owner-decision` 4 (2 where the
   owner is away, 2 everyday) and `coordinate-parallel-sessions` 3 (2 coordinator, 1 seen from a helper session),
-  because their bars compare kinds of cases. This replaces "about 2" below.
+  because their bars compare kinds of cases. This replaces "about 2" below: 15 unseen cases in all (4 skills x 2, plus 4,
+  plus 3). The owner said "about 2"; the 4 and the 3 were decided by the main session under the owner's instruction A9.
 - Unseen cases: new cases per skill (the numbers above), written from real dated records by a helper that
   never talks to the rewriter and never sees the draft text. Each gets its statements saved in a dated save-point,
   like the open ones.
@@ -67,7 +68,7 @@ rewrite, for each of the six:
 - `coordinate-parallel-sessions` (the contract's "p bar"): the new skill together with the shortened `lanes` passes at
   least 0.80 and is not more than 0.05 below the current `lanes` on the coordinator cases; a case seen from a helper
   session (not the coordinator) still passes with the shortened `lanes`; and `lanes` becomes at least 80 lines shorter.
-- ADDITION to the contract's bars (not in the contract): with only about 2 unseen cases, the mean must also beat the
+- ADDITION to the contract's bars (not in the contract): with only 2 to 4 unseen cases per skill, the mean must also beat the
   bar by more than the reported spread. If it does not, the packet says "not shown" and the owner decides; the session
   does not round up. This was decided by the main session under the owner's standing instruction A9.
 - Going live is still the owner's yes per skill (the packet). Live `lanes` and `owner-decision` are not edited before it.
@@ -76,13 +77,16 @@ rewrite, for each of the six:
 
 Per skill, counting each run and each grading as one helper run:
 - baseline re-run on the open cases: 3 cases x 3 runs x 2 (run plus grading) = 18
-- baseline on the unseen cases: 2 cases x 3 runs x 2 = 12
+- baseline on the unseen cases: 2 cases x 3 runs x 2 = 12 (`owner-decision`: 4 cases = 24; `coordinate-parallel-sessions`: 3 cases = 18)
 - one loop: 1 rewrite + 9 runs + 9 gradings = 19; up to 3 loops = 57
-- final score with the skill on the unseen cases: 12
+- final score with the skill on the unseen cases: 12 (24 for `owner-decision`, 18 for `coordinate-parallel-sessions`)
 - writing the unseen cases and the saved statements: 3
 - independent check: 2
-Total about 104 per skill at most, about 70 if a skill stops after one loop. Six skills: about 420 to 660 helper runs
-in all, `owner-decision` and `coordinate-parallel-sessions` costing more (5 open cases each, estimate +20 each). The old
+Total per standard skill (fix-bug, audit, merge, handover): about 104 at most, about 66 if it stops after one loop.
+`owner-decision` (5 open cases, 4 unseen): baseline on open cases 30, unseen baseline 24, one loop 31 (up to 93), final 24,
+writing 3, checking 2: about 176 at most, 114 after one loop. `coordinate-parallel-sessions` (5 open, 3 unseen): 30 + 18 +
+31 (up to 93) + 18 + 5: about 164 at most, 102 after one loop. Six skills (15 unseen cases in all): about 480 to 756 helper runs
+in all (estimate). The old
 goal's cap was 500; the owner should set the cap for this one.
 
 ## 6. Order of the six (by need and by closeness)
