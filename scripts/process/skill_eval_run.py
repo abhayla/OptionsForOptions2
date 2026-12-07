@@ -563,7 +563,8 @@ def contain_cmd(masks, cmd, own=None):
     its own copy.
     """
     script = (
-        'n=$1; shift; while [ "$n" -gt 0 ]; do mount -t tmpfs none "$1" || exit 97; shift; n=$((n-1)); done; exec "$@"'
+        'n=$1; shift; while [ "$n" -gt 0 ]; do mount -t tmpfs none "$1" || exit 97; shift; n=$((n-1)); done; '
+        'exec setpriv --no-new-privs --bounding-set -sys_admin --inh-caps -all -- "$@"'
     )
     head = []
     if own is not None:

@@ -1373,3 +1373,35 @@ def test_t4_parallel_contained_runs_see_only_their_own_copy(tmp_path):
     for name, code, line in got:
         assert code == 0, line
         assert json.loads(line) == {"listing": [name], "own": name, "planted": False}
+
+
+@NEEDS_CONTAIN
+def test_t5_root_inside_the_contained_call_cannot_unmount_a_mask(tmp_path):
+    if shutil.which("setpriv") is None:
+        pytest.skip("setpriv is not available: the capability drop cannot be tested")
+    masked = tmp_path / "masked"
+    masked.mkdir()
+    (masked / "hidden.txt").write_text("hidden\n", encoding="utf-8")
+    scratch = tmp_path / "scratch"
+    inner = (
+        "import os, json, subprocess\n"
+        "res = {}\n"
+        "for label, args in (('mask', ['umount', MASK]), ('mask_lazy', ['umount', '-l', MASK]),\n"
+        "                    ('root_lazy', ['umount', '-l', ROOT])):\n"
+        "    res[label] = subprocess.run(args, capture_output=True).returncode\n"
+        "res['masked_entries'] = len(os.listdir(MASK))\n"
+        "print(json.dumps(res))\n"
+    )
+    got = child(
+        f"scratch = pathlib.Path({str(scratch)!r})\n"
+        "work = mod.Work(scratch)\n"
+        f"inner = 'MASK = ' + repr({str(masked)!r}) + chr(10) + 'ROOT = ' + repr(str(work.root.parent)) + chr(10) + {inner!r}\n"
+        f"cmd = mod.contain_cmd([{str(masked)!r}], [sys.executable, '-c', inner], work.own)\n"
+        "done = subprocess.run(cmd, capture_output=True, text=True, env={'PATH': os.environ['PATH']})\n"
+        "print(done.stdout.strip().splitlines()[-1] if done.returncode == 0 else json.dumps({'err': done.stderr}))\n"
+    )
+    assert "err" not in got, got
+    assert got["mask"] != 0
+    assert got["mask_lazy"] != 0
+    assert got["root_lazy"] != 0
+    assert got["masked_entries"] == 0
