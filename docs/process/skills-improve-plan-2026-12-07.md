@@ -102,8 +102,10 @@ The order is a proposal; the owner may reorder.
 ## 7. If a skill is stuck (owner's answer, point 9)
 
 After two failed correction rounds (rounds of independent checking of one document or test list; the 3 tune-and-score loops of section 3 do not count as correction rounds) on one item, or if a skill still misses the bar on unseen cases after 3 loops, the
-run does not park it, does not drop it and does not take a quiet third touch. It brings the owner options with a
-recommendation that rests on researched practice, sources cited, no assumptions. Other skills continue meanwhile.
+run does not park it and does not drop it. A serious finding (a leak, a false fact, a statement that cannot be graded, a
+wrong script result) goes to the owner with options and a recommendation that rests on researched practice, sources
+cited, no assumptions; when only small, exactly-worded corrections remain, the builder applies that written list and a
+checker confirms only those lines changed (answer A10, "Severity gate"). Other skills continue meanwhile.
 Removing a skill from the goal is never decided by a session; only the owner does that (A9).
 
 ## 8. What is asked of the owner at the end

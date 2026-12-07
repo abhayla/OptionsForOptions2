@@ -268,5 +268,10 @@ Recorded as given. Nothing below was decided by a session.
   effectively and adding in, I'm fine with that."
   How it is read: the session decides by its own recommendation and reports afterwards; it asks only before removing a
   skill from the scope of the goal, and for a stuck item as in the answer above.
+- A10. Severity gate (7 Dec 2026, the owner's choice among options after a second failed check). A serious finding (a
+  leak, a false event or fact, a statement that cannot be graded, a wrong result from a script) goes to the owner with
+  options. When only small, exactly-worded corrections remain, the builder applies that written list and a checker
+  confirms only the listed lines changed; this is not a new review. Corrections that change more than about 5% of the
+  item or add material beyond the list get their own scoped check. This refines A5 and the third-touch answer above.
 
 The improvement plan is `docs/process/skills-improve-plan-2026-12-07.md`.

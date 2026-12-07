@@ -222,3 +222,12 @@ def test_closed_reader_gives_no_traceback(tmp_path, monkeypatch):
 
     monkeypatch.setattr(sys, "stdout", Closed())
     assert module.main(["x", str(tmp_path)]) == 0
+
+
+def test_bar_with_one_run_is_not_shown(tmp_path):
+    grade(tmp_path / "c1" / "with_skill", 10, 10)
+    grade(tmp_path / "c1" / "without_skill", 1, 10)
+    code, out = run(tmp_path, "--runs", "1", "--bar", "0.80", "--lead", "0.20")
+    assert code == 0
+    assert "bar 0.80 lead 0.20: not shown (only 1 run: spread cannot be measured)" in out
+    assert "bar met" not in out

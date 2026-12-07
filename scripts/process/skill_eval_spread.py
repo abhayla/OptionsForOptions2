@@ -162,6 +162,8 @@ def bar_verdict(per_config, bar, lead):
     skill, base = pair(per_config)
     mean = stats(per_config[skill])[0]
     gap, spread, _, _ = judge(per_config[skill], per_config[base])
+    if len(per_config[skill]) < 2 or len(per_config[base]) < 2:  # noqa: PLR2004
+        return f"bar {show(bar)[:4]} lead {show(lead)[:4]}: not shown (only 1 run: spread cannot be measured)"
     if mean < bar or gap < lead:
         word = "bar not met"
     else:
