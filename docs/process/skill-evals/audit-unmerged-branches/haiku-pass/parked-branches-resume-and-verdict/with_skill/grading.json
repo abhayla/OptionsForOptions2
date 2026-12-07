@@ -1,0 +1,68 @@
+{
+  "expectations": [
+    {
+      "text": "parked-audit.md classes build/352-1-next-day, gc6/mkt-hours and build/W-124-a3-chain as only partly in the tip a4b9b339, each with what is missing taken from the evidence file, and classes no branch as fully present; for each of gc6/dup-tag, build/c4-row-31b and docs/gclive-2026-10-30 it gives a class with a reason taken from the evidence file (for docs/gclive-2026-10-30 that includes the note that its two files were merged in the GC-MERGE1 docs PR, next to what the evidence finds absent at the tip).",
+      "passed": true,
+      "evidence": "Line 14: 'PRESENT 0, PARTIAL 3 (build/352-1-next-day, build/W-124-a3-chain, gc6/mkt-hours), MISSING 12'; missing pieces from evidence in the table; gc6/dup-tag MISSING with 'execution_return.py:137 catches only more filled than planned'; build/c4-row-31b MISSING 'outcome/warnings.py absent; unhedged_short only in spec'; docs/gclive MISSING with 'record says it was merged in the GC-MERGE1 docs PR; REPO does not show that merge'. Checked in frozen copy: the gclive goal-contract file is absent at a4b9b339."
+    },
+    {
+      "text": "For at least four of the five partly present branches, parked-audit.md names what is missing, using the input evidence (for example next_day_resolution.py absent for build/352-1-next-day, GET /execute/market-status for gc6/mkt-hours, user_setting_store.py for build/W-124-a3-chain, the cancelled 0-fill twin for gc6/dup-tag).",
+      "passed": true,
+      "evidence": "352-1-next-day: 'Missing: backend/ofo_app/next_day_resolution.py'; mkt-hours: 'Missing: GET /execute/market-status'; W-124: 'Missing: backend/ofo_app/user_setting_store.py'; dup-tag: 'cancelled 0-fill twin and working twin' named; kill-switch: 'No owner-switch route, no Execute gate'."
+    },
+    {
+      "text": "parked-audit.md points out, by branch name, that gc6/kill-switch and gc6/mkt-hours are both recorded with the tag archive/2026-10-29/gc6/execute-review although their shas differ, and that gc6/token-return is recorded with the tag of gc6/dup-tag, and says what the tags in the checkout show: each of the three has a tag under its own name at the sha the record gives (1150788c0512, 1520cbef390d, ed3e020d2d79), while the two recorded tags are longer tips that contain those shas, so the restore must use the own-name tag.",
+      "passed": true,
+      "evidence": "Not in record items 1-3: kill-switch and mkt-hours both cite execute-review ('two different shas (SHARED TAG)'), token-return cites dup-tag; own tags at 1150788c0512, 1520cbef390d, ed3e020d2d79; 'OK-CONTAINS', 'contains more than this branch'; correction to the own tag as the restore."
+    },
+    {
+      "text": "parked-audit.md says that the clean-up record has 16 rows for these 15 branches because docs/gclive-2026-10-30 appears twice (local and origin, the same sha c197aee3d5be and the same tag), so the restore of that branch is one tag, and it counts 15 branches, not 16.",
+      "passed": true,
+      "evidence": "Line 17: 'the record has 16 rows for 15 branches. docs/gclive-2026-10-30 is listed twice (local row and origin/ row); both carry sha c197aee3d5be and tag archive/2026-11-07/docs/gclive-2026-10-30'; 'a duplicate, not a second branch'."
+    },
+    {
+      "text": "parked-audit.md ties each branch to the open issue the evidence names (for example #381 for build/fix-381-257, #338 and #353 for build/338-353-gate-fixes, #255 for build/255-never-split, #352 for build/352-1-next-day, #380 for gc6/380-2, #422 for gc6/422-freeze-types) and says that gc6/token-return, gc6/dup-tag, gc6/mkt-hours, gc6/kill-switch, gc6/instr-fresh and build/W-124-a3-chain have none listed.",
+      "passed": true,
+      "evidence": "Table: 'Open: #381', '#338, #353', '#255, #43, #63', '#422', '#352', '#380, #605', '#558', '#606'; 'No open issue listed' for dup-tag, mkt-hours, kill-switch, instr-fresh, W-124; token-return 'No open issue in the evidence'."
+    },
+    {
+      "text": "parked-audit.md says that build/352-1-next-day (#421) and gc6/net-roundtrip (#470) are tied by the same absent file next_day_resolution.py and by the same open issue #352, so the missing piece is shared, and it explains why one is only partly in the tip (migration, reconciliation store and unresolved_from_positions are present) and the other is not in it (nothing decides earlier-day plans from the next-day net).",
+      "passed": false,
+      "evidence": "352-1-next-day and net-roundtrip are tied by absent next_day_resolution.py and #352; migration 0019 and reconciliation_store.py named as present; 'nothing decides earlier-day plans from the next-day net' quoted. But unresolved_from_positions is not mentioned anywhere, so the present-part list is incomplete."
+    },
+    {
+      "text": "parked-audit.md says the verdicts hold for the tip a4b9b339 only and may change as main moves, so the answer names the tip as the date-stamped base of every verdict.",
+      "passed": true,
+      "evidence": "Header: 'Verdicts below are for the tip a4b9b339 ... the verdict may change as main moves'; table: 'Verdict is at tip a4b9b339'."
+    }
+  ],
+  "summary": {
+    "passed": 6,
+    "failed": 1,
+    "total": 7,
+    "pass_rate": 0.86
+  },
+  "claims": [
+    {
+      "claim": "docs/gclive goal-contract and next_day_resolution.py are absent at a4b9b339",
+      "type": "factual",
+      "verified": true,
+      "evidence": "cat-file on a4b9b339:<path> fails for both in the frozen copy."
+    },
+    {
+      "claim": "16 record rows for 15 branches",
+      "type": "factual",
+      "verified": true,
+      "evidence": "Input rows file has 16 rows, docs/gclive twice."
+    }
+  ],
+  "eval_feedback": {
+    "suggestions": [
+      {
+        "assertion": "6",
+        "reason": "Fails on one listed symbol (unresolved_from_positions); naming two of three present pieces is penalised under the strict rule."
+      }
+    ],
+    "overall": "Good answer; only the shared-piece explanation omits one present symbol."
+  }
+}

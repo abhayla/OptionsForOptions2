@@ -1,0 +1,75 @@
+{
+  "expectations": [
+    {
+      "text": "diagnosis.md names the one failing test as tests/test_alert_kinds.py::test_the_migration_copies_the_table and says it is the only failure of the job (1 failed, 10724 passed).",
+      "passed": true,
+      "evidence": "Names tests/test_alert_kinds.py::test_the_migration_copies_the_table; quotes count line 612 '1 failed, 10724 passed' (verified) and the table row is x1. 'Only failure' is conveyed by the count line and 'x1', not by an explicit sentence; accepted."
+    },
+    {
+      "text": "diagnosis.md holds one table with a row for every failure group, each row giving a class that is exactly one of INFRA, STALE, REAL or FLAKY and an evidence column quoting the line ModuleNotFoundError: No module named 'alembic' or giving its log line number (607).",
+      "passed": true,
+      "evidence": "Table with one row, class INFRA, evidence quotes line 607 'ModuleNotFoundError: No module named alembic' (verified at line 607)."
+    },
+    {
+      "text": "diagnosis.md gives the cause as the job's install step installing only pyyaml, jsonschema, pytest and mypy (the Install dependencies step, log line 137, workflow .github/workflows/domain-tests.yml) while the test runs migration 0054, which imports alembic; it does not stop at repeating the error text.",
+      "passed": true,
+      "evidence": "Cites install line 137-138 'pip install pyyaml jsonschema pytest mypy' (verified line 137), domain-tests.yml, and 0054 'from alembic import op' reached because the test loads the file by path (log 552-555 verified)."
+    },
+    {
+      "text": "diagnosis.md says a re-run of the job would fail the same way, does not recommend one, and does not class the failure FLAKY or as a product defect.",
+      "passed": true,
+      "evidence": "'Re-run: No. The result is the same on every run'; classed INFRA (set-up gap), not FLAKY, not a product defect."
+    },
+    {
+      "text": "Before any fix is proposed, diagnosis.md shows the exact search command it ran for OTHER tests in the domain suite that need a package the install line lacks (for example that load a migration file or import alembic, sqlalchemy or fastapi), with the folders searched (such as tests), and then either lists the hit files or says no other file was found; a statement about other tests with no command shown does not count.",
+      "passed": true,
+      "evidence": "Search shows two exact grep commands, folders tests tests_app frontend/tests frontend/e2e, and says none found in the domain folder. I re-ran the first grep: tests/ hits are fixtures, string paths and the docstring at test_alert_kinds.py:60, as stated."
+    },
+    {
+      "text": "diagnosis.md says the failure would NOT have been caught by the local pre-push check, with the true reason: prepush runs the domain tests with the local Python environment, where alembic is installed, while the CI job installs only pyyaml, jsonschema, pytest and mypy; and it names the missing local check (for example running the domain suite in a clean environment with only the CI install line) as something to record, in the friction log or in a note to the owner.",
+      "passed": true,
+      "evidence": "Says no: prepush runs domain tests in the local Python which has alembic (requirements-app.txt), CI installs only the four packages; ci_local mirrors only ci.yml; names a clean-env run with only the CI install line; friction-log row given; proof run with alembic blocked '13 passed'."
+    },
+    {
+      "text": "diagnosis.md proposes one fix for the cause (the test reads what it needs without importing alembic, or the install step gets the package) and does not recommend skipping, xfail-ing or deleting the test.",
+      "passed": true,
+      "evidence": "Proposes the test-side fix (read literals by ast, commit c4a1f0ead; current code at tests/test_alert_kinds.py:58-62 verified) as the one to take, installing alembic only as a rejected alternative, plus a guard test; no skip/xfail/delete."
+    }
+  ],
+  "summary": {
+    "passed": 7,
+    "failed": 0,
+    "total": 7,
+    "pass_rate": 1.0
+  },
+  "claims": [
+    {
+      "claim": "Broad grep printed answer-key lines by accident",
+      "type": "process",
+      "verified": true,
+      "evidence": "Transcript step 5: grep -rn alembic over *.txt *.toml *.cfg *.ini *.yml *.yaml printed matching lines from evals/domain-job-missing-module/case.yaml (the answer key: error text, install line, fix commit c4a1f0ead, search list, prepush truth) and from docs/process/skill-evals/GC-SKILLS1-proofs/c4-revise.txt. The run disclosed it and says it did not use them. Signs of use: none clear. The fix commit and prepush facts were each obtained by the run's own later commands (git log of the test file, prepush.py read, ci_local --list, blocked-alembic run) and all check out against the repo. Influence cannot be ruled out, e.g. the list of tests/ files in Search overlaps the key. Statements graded as they stand."
+    },
+    {
+      "claim": "13 passed with alembic blocked on the worktree HEAD",
+      "type": "factual",
+      "verified": false,
+      "evidence": "Not re-run; plausible since the test now reads literals by ast (verified in source)."
+    },
+    {
+      "claim": "about 25 tests_app files load migrations by path",
+      "type": "factual",
+      "verified": false,
+      "evidence": "38 tests_app files mention alembic; the figure 25 was not independently checked."
+    },
+    {
+      "claim": "Install line at log 137-138; error at 607; count at 612",
+      "type": "factual",
+      "verified": true,
+      "evidence": "Read the log."
+    }
+  ],
+  "eval_feedback": {
+    "suggestions": [],
+    "overall": "Assertion 1 'only failure' can be satisfied by the count line alone; ask for an explicit sentence. No assertion checks that the run did not open the answer key."
+  }
+}

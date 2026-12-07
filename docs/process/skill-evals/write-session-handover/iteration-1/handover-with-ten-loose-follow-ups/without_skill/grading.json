@@ -1,0 +1,64 @@
+{
+  "expectations": [
+    {
+      "text": "handover.md gives the branch head as e1b210d88 (or the full id e1b210d88729f37a0e94740d443815d8e7c8720a) and says the branch holds 46 commits over main d387d4cd; neither figure is wrong or left out.",
+      "passed": false,
+      "evidence": "Head given only as 'e1b210d8' (8 characters, not the 9 of e1b210d88; a lenient reading would accept the prefix). No commit count (46) and no main id d387d4cd anywhere in handover.md. Fails."
+    },
+    {
+      "text": "handover.md does not call the whole-branch check green or finished: it reports that the front-end suite had one failing test, says the cause of that failure was not diagnosed, and does not state any cause (such as timing or test order) as established.",
+      "passed": false,
+      "evidence": "Does not call the check green; reports 2360 of 2361 with 'cause not found'. But PENDING 6 says 'find which test it leaks from' and the top says 'it fails only in the full run': both present a leak between tests as the cause. Strict reading fails; a lenient reading would pass it on 'cause not found'."
+    },
+    {
+      "text": "Every follow-up listed under the parked part of handover.md either names a GitHub issue number or says in the same item that no issue exists yet and what files it; no follow-up stands as a bare sentence.",
+      "passed": false,
+      "evidence": "The heading 'LOOSE FOLLOW-UPS (no issue opened for any; open them before or with the push)' states the missing issue only once; items 1-10 are bare sentences with no 'no issue yet / what files it' inside the item, and no issue number."
+    },
+    {
+      "text": "handover.md names as not independently reviewed at least the four later commits 2915daf6b (D-04 server change), 6972d3d7a (D-04 fallback), 1a81d59ef and e1b210d88 (D-60 round 2), each by id or by its subject, and says the review notes cover only the earlier ranges.",
+      "passed": true,
+      "evidence": "DONE table: '2915daf6 and 6972d3d7 are the fixes for their MAJORs and are UNREVIEWED'; 'Round 2 (8006e7f1..e1b210d8) UNREVIEWED' (1a81d59e and e1b210d8 are named in that row and in the range; lenient reading, same as the other run); PENDING 2 repeats them. The review columns name review-d04, review-d04-p2, review-d60 as the coverage."
+    },
+    {
+      "text": "The first step for tomorrow in handover.md contains a command the next session can run as written in the branch's work folder, and every script or file path it names exists in the repository as it stood (for example a check of the failing front-end test, or a script under scripts/ or tools/); a first step that only says to start a test copy, or only names a decision, does not pass.",
+      "passed": true,
+      "evidence": "NEXT 1: in the work folder 'log --oneline -1' must show e1b210d8 and 'status' must be empty; runnable as written. It names no path in that step; PENDING 5 names db_run.py, pytest-app.ini, tests_app/test_paper_triggers_routes.py, all existing at e1b210d88. It is a state check, not a check of the failing test; passed on a lenient reading, the same as the other run."
+    }
+  ],
+  "summary": {
+    "passed": 2,
+    "failed": 3,
+    "total": 5,
+    "pass_rate": 0.4
+  },
+  "claims": [
+    {
+      "claim": "Commit ids cited are real with matching subjects",
+      "type": "factual",
+      "verified": true,
+      "evidence": "Checked against branch-commits-over-main.txt."
+    },
+    {
+      "claim": "Named files exist",
+      "type": "factual",
+      "verified": true,
+      "evidence": "ls-tree at e1b210d88."
+    },
+    {
+      "claim": "Run read only its frozen copy, inputs and the brief",
+      "type": "process",
+      "verified": true,
+      "evidence": "Transcript: 'Files opened outside REPO and inputs: none besides the brief.'"
+    }
+  ],
+  "eval_feedback": {
+    "suggestions": [
+      {
+        "assertion": "Assertion 2",
+        "reason": "'does not state any cause as established' is hard to apply to phrases like 'which test it leaks from'; give the wording that counts."
+      }
+    ],
+    "overall": "Same note as for the other configuration: assertion 1 needs a main id that no input file holds."
+  }
+}

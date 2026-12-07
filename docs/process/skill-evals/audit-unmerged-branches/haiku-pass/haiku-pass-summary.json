@@ -1,0 +1,22 @@
+{
+  "skill": "audit-unmerged-branches",
+  "model": "haiku",
+  "cases": {
+    "cleanup-record-what-is-really-on-main": {
+      "passed": 3,
+      "total": 7,
+      "pass_rate": 0.4286
+    },
+    "missed-branches-after-hand-list": {
+      "passed": 2,
+      "total": 8,
+      "pass_rate": 0.25
+    },
+    "parked-branches-resume-and-verdict": {
+      "passed": 6,
+      "total": 7,
+      "pass_rate": 0.8571
+    }
+  },
+  "mean_pass_rate": 0.5119
+}

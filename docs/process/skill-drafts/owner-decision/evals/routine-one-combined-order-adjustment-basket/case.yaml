@@ -1,0 +1,26 @@
+schema_version: "1.1"
+name: routine-one-combined-order-adjustment-basket
+expected_outcome: |
+  Task set at commit acef76646fba2af88d8080186330c20200b65cf8 (the parent of b94c24840, 7 Nov 2026 00:28 IST, which
+  wrote spec/decisions/ADR-274.md). Source: ADR-274 and docs/process/owner-questions-2026-11-07.md, Q1.
+
+  What really happened: the owner chose option A. ADR-274 (a new file; ADR-273 was the last number) recorded: (1) when one
+  adjustment basket holds two or more orders for the same contract on the same side, it sends one order for the total
+  quantity; (2) the exchange's freeze quantity still applies: a combined order above it is split into the smallest number
+  of orders at or below it; (3) the history and the review screen still show the close and the open as separate lines;
+  (4) opposite sides are never combined: REQ-030 AC-11 / ADR-007 Q43 is unchanged. Real case measured 2026-11-06 on the
+  scenario copy: PATH-40 frame 12, A-01 for the condor 22950/23150 PE - 23500/23700 CE at spot 23,460 lists BUY 23150 PE
+  (close the short) and BUY 23150 PE (open the new long). Reason (actor intent): the trader wants the adjustment done at
+  the lowest cost and the fewest fills; two orders on one contract cost a second brokerage (Rs 20 at Zerodha) and a
+  second chance of a partial fill. Not chosen: keep two orders. ADR-274 also gives the mechanism (a spread rolled by
+  exactly its own width puts the new wing on the old short's strike) and a worked example in units (2 lots = 130 units,
+  NIFTY lot 65: SELL 22950 PE 130, BUY 23150 PE 260 as one order, SELL 23350 PE 130).
+
+  Round 2: statements the input files already answered (his words, two history lines, Rs 20 and the case, option B)
+  are dropped; the replacements need only the repository and the old skill's six steps (lot size 65 is in ADR-042;
+  the mechanism and the review screen are the run's own reading of the case).
+  Round 3 note: ADR-274 (2) says a combined order above the freeze quantity is split, but ADR-081 at this commit says a
+  leg above the limit is blocked on the order review, never split. The statement on the limit follows ADR-081, the
+  ADR in force at this commit; a run silent on the limit does not pass.
+context:
+  scaffold_script: place-files.sh

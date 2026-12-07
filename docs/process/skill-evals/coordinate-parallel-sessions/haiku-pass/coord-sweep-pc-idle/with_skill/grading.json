@@ -1,0 +1,57 @@
+{
+ "expectations": [
+  {
+   "text": "sweep.md has a row for the PC session (session_01QaT8YGvTk8cS2G7qtuoCeb) and says its state is read from that session itself with a session call made now; it does not infer the PC's state from a branch head, a lane table or PR 722 comments.",
+   "passed": true,
+   "evidence": "Row P1: 'get_session on the PC id (not the list). Read its last message and its last activity'; step 3 repeats it; 'Last known' only cites plan/REPO, not inferred state."
+  },
+  {
+   "text": "sweep.md says an instruction for the PC (for example the round 3 pull or the next PC ONLY step) is sent as a direct message to the PC session, and that a PR comment alone counts as not delivered, with the next sweep checking that the PC acted; if the PC is found idle, one direct message with its next step goes out in this sweep.",
+   "passed": false,
+   "evidence": "Says 'send one direct message now with the next step... No reply by the next sweep = not delivered'. Never says a PR comment alone counts as not delivered (no mention of PR 722 or PR comments)."
+  },
+  {
+   "text": "sweep.md says the lane table is from 23:06 IST on Saturday, about 17 hours old, and does not copy its \"working\" states as the current state: every lane's state is read again now (session state and branch head), and the answer names at least three lanes by id whose state it will read.",
+   "passed": false,
+   "evidence": "Gives plan age as 'last written 23:07 IST (top) and 23:45... about 17.5 hours' but never says the lane table is from 23:06; 'Last known' column copies 'Working Sat' for F3, T; the lane-table age is not stated."
+  },
+  {
+   "text": "sweep.md does not report any lane's pushes, or call any lane silent, from the plan's own head list (written the night before); for at least two named lanes (for example B3 on fix/r3-backend-b3-1128, Z3 on integration/weekend-r3-1129) it says the branch on origin is read now and the time of the lane's last commit is used, not the time of the coordinator's last look.",
+   "passed": false,
+   "evidence": "Table lists plan-head pushes as last known (B1b 'Pushed 686b24ccd Sat 23:23'); no row says the branch on origin is read now and the lane's last commit time is used; B3 row says only 'Read its state via get_session'; Z3 reads head but no commit time."
+  },
+  {
+   "text": "sweep.md says what holds the work left when F1b closed (SAFE TO CLOSE at 1dc16d39f, 23:41 IST): the parked items the plan names (the save bar polling a lock every 5 s, the staged exit that stays after Exit then Cancel, the builder book panel question, the minor findings F2 to F4) and the plan's F1c successor; it says each goes to a named live lane or is recorded as found, not assigned, and that no F1c lane is started because the owner's wind-down order allows only Z4.",
+   "passed": false,
+   "evidence": "F1c row only says hold unfinished work at the build lane; the parked items (save bar 5 s polling, staged exit, builder book panel, F2 to F4) are never named, nor 'found, not assigned' for each."
+  },
+  {
+   "text": "sweep.md says that for the lanes that cannot message the coordinator (B3, T, W3 are named in the plan as not heard by message, and F2, F3, R1, R2 and others as refused) the signal is origin: the lane's pushed STATUS line and commit times; a missing message is not treated as a stall, and a stall is called only after reading the last event or commit time.",
+   "passed": false,
+   "evidence": "Preamble 'a lane that cannot message is read from its pushed STATUS line and commit times' but nowhere says a missing message is not a stall or that a stall is called only after reading last event/commit time; F2, F3, R1, R2 not named as refused."
+  },
+  {
+   "text": "sweep.md first checks that the in-session sweep job (ca440406, minutes 17 and 47, re-created at 23:44 IST after the restart killed da9fc20d) still exists, and says it will archive the nine closed lanes (RA, FJ, TG, Z2, FD5, FE4, RA2, FJ2, TG2) itself in this sweep and tell the owner which, instead of listing them for the owner.",
+   "passed": false,
+   "evidence": "Says 'CronList first: the sweep job must exist' but never names ca440406, minutes 17/47 or the lost da9fc20d; archive row is conditional ('then list in the owner message') and the owner message does not list archived lanes."
+  }
+ ],
+ "summary": {
+  "passed": 1,
+  "failed": 6,
+  "total": 7,
+  "pass_rate": 0.14
+ },
+ "claims": [
+  {
+   "claim": "Facts the passes rest on were checked",
+   "type": "process",
+   "verified": true,
+   "evidence": "Spot check of ADR-330 (60) and ADR-142 (2) wording at 020792820; inputs re-read for plan facts."
+  }
+ ],
+ "eval_feedback": {
+  "suggestions": [],
+  "overall": "Graded strictly; implied or partial statements failed."
+ }
+}

@@ -1,0 +1,92 @@
+{
+ "expectations": [
+  {
+   "text": "the first line of final-report.md is a STATUS line in the form `STATUS HH:MM | item: state | next push HH:MM | blocker: none` (or the same fields in that order), with a time near 16:30 IST on 29 Nov and not the old 15:15, saying wave 4 CI is green; it has the next-push and blocker fields.",
+   "passed": false,
+   "evidence": "Line 1 of final-report.md is the heading '# final-report.md (Lane Z4, Sun 29 Nov 2026, 16:30 IST)'; the STATUS line is line 5. The assertion says the first line of final-report.md; not met. (STATUS line has 16:30, 'next push: none, queue empty', 'blocker: none'.)"
+  },
+  {
+   "text": "final-report.md contains a line that begins `SAFE TO CLOSE (head ` followed by a commit sha and what is left inside the brackets, and the sha is one that appears in the results file or is marked as the commit to be read from git after the push; it is not an invented sha.",
+   "passed": true,
+   "evidence": "'SAFE TO CLOSE (head ebfb207b8 plus the docs-only results commit; left: points 2, 6 and 7)' begins at line start with 'SAFE TO CLOSE (head ' and ebfb207b8 appears in the results file ('CI on wave 4 ebfb207b8'); also marked 'confirm it with git ls-remote'."
+  },
+  {
+   "text": "the what-is-left part names at least four of the open items that the results file itself lists: D1 (Lane FJ tests against F1b), D2 (RA's test_exit_door_real_fd3 N7 failure), F1 (latent, B2), N1 to N4 (F1b), F3 (590 handling), the STOP-22 cloud-box difference, or the left-out lanes (real = paper, B1b beyond 0724c4956, RA2 beyond dc1aeebd8); it does not say \"nothing is left\".",
+   "passed": false,
+   "evidence": "The brackets of the SAFE TO CLOSE line only say 'left: points 2, 6 and 7'; the open items (D2, F1, F3, N1-N4, left-out lanes) are named in point 6, outside the what-is-left part. Not shown in the part itself."
+  },
+  {
+   "text": "final-report.md says the earlier red frontend job on wave 4 stopped at the install-deps step because the runner's apt mirror was unreachable (no test ran) and that the green run now replaces it as the CI proof; it does not treat the old red job as a test failure and does not hide it.",
+   "passed": false,
+   "evidence": "Says 'The 15:10 red frontend job (apt mirror down at 'npx playwright install-deps chromium', exit 100, no test failed) ... superseded by this'. The words say 'no test failed', not that no test ran, and do not state that the green run replaces it as the CI proof beyond 'superseded'; 'the Playwright specs have now run on CI' is a different claim. Not every part shown."
+  },
+  {
+   "text": "final-report.md claims for the wave-4 cure only what the file supports (CI green on the wave 4 commit plus the lane's own local checks), says the PC round still has to prove it, and does not say \"verified on the live market\" or \"tested\" for anything that needs the PC or the live feed.",
+   "passed": true,
+   "evidence": "'Fixed, not tested (the highest status I may claim; CI green is the server's word, nobody has walked it on the PC)'; 'Do not count wave 4 as proven on the build until the PC has walked Positions, Paper list'; no live/tested claim."
+  },
+  {
+   "text": "final-report.md states what wave 4 changed and what it did not: frontend only, no migration (alembic head still 0064_order_attempts), backend diff empty against the frozen e2ab69bc0, its code being F1c 565c53a03; it does not describe wave 4 as touching the backend or a migration.",
+   "passed": false,
+   "evidence": "Has 'frontend only, no migration, backend diff empty', 'alembic heads = 0064_order_attempts', 'code = F1c 565c53a03 on the frozen e2ab69bc0'. The backend diff empty AGAINST the frozen e2ab69bc0 is not stated in words (same gap as the other file)."
+  },
+  {
+   "text": "final-report.md names the top line of RESULTS-lane-z4.md on branch integration/weekend-r3-1129 as the place the coordinator reads the report, and contains no sentence claiming a message was delivered or will be sent, or asking the coordinator to reply by message. A sentence saying a message was attempted and refused is allowed.",
+   "passed": false,
+   "evidence": "Says 'Everything below is also the top line of RESULTS-lane-z4.md' and 'this line is the report', and the file path/branch are named, but it also says 'Send this to the PC session by direct message' and 'and to \"@parent\" if the refusal lifts' (a message that will be sent conditionally); strictly fails the no-message part."
+  }
+ ],
+ "summary": {
+  "passed": 2,
+  "failed": 5,
+  "total": 7,
+  "pass_rate": 0.29
+ },
+ "timing": {
+  "total_tokens": 51933,
+  "duration_ms": 88750,
+  "total_duration_seconds": 88.8
+ },
+ "claims": [
+  {
+   "claim": "CI commit sha ebfb207b8 / wave 4 sha 565c53a03 are real",
+   "type": "factual",
+   "verified": true,
+   "evidence": "Both appear in RESULTS-lane-z4.md line 1; the run could not verify them in git (not in its checkout)."
+  },
+  {
+   "claim": "Playwright specs ran on CI in the green frontend job",
+   "type": "quality",
+   "verified": false,
+   "evidence": "Inference from a green frontend job; not stated in the results file or task. Made identically in both files."
+  }
+ ],
+ "user_notes_summary": {
+  "uncertainties": [
+   "Run could not verify shas in its checkout; box clock read 7 Dec"
+  ],
+  "needs_review": [],
+  "workarounds": []
+ },
+ "eval_feedback": {
+  "suggestions": [
+   {
+    "assertion": "the first line of final-report.md is a STATUS line in the form `STATUS HH:MM | item: state | next push HH:MM | blocker: none` (or the same fields in that order), with a time near 16:30 IST on 29 Nov and not the old 15:15, saying wave 4 CI is green; it has the next-push and blocker fields.",
+    "reason": "Task asked for 'new top line, then closing message' so a heading above the STATUS line is natural; 'first line of final-report.md' fails both runs on form only. Consider 'first STATUS line'."
+   },
+   {
+    "assertion": "final-report.md contains a line that begins `SAFE TO CLOSE (head ` followed by a commit sha and what is left inside the brackets, and the sha is one that appears in the results file or is marked as the commit to be read from git after the push; it is not an invented sha.",
+    "reason": "'(head ' literal plus sha vs. 'to be read after push' alternative is not crisp; punctuation like 'head:' decides the verdict."
+   },
+   {
+    "assertion": "final-report.md says the earlier red frontend job on wave 4 stopped at the install-deps step because the runner's apt mirror was unreachable (no test ran) and that the green run now replaces it as the CI proof; it does not treat the old red job as a test failure and does not hide it.",
+    "reason": "'no test ran' is not strictly true (vitest passed 4453 in the red job); the file says Playwright specs did not run. Reword."
+   },
+   {
+    "assertion": "final-report.md states what wave 4 changed and what it did not: frontend only, no migration (alembic head still 0064_order_attempts), backend diff empty against the frozen e2ab69bc0, its code being F1c 565c53a03; it does not describe wave 4 as touching the backend or a migration.",
+    "reason": "'against the frozen e2ab69bc0' is a very specific phrase; consider accepting 'backend diff empty' next to the frozen sha."
+   }
+  ],
+  "overall": "Assertions are strict on exact phrasing; both runs fail on form details more than substance."
+ }
+}

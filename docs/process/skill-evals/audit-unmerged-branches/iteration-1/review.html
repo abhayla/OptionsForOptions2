@@ -1,0 +1,1330 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Eval Review</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@500;600&family=Lora:wght@400;500&display=swap" rel="stylesheet">
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js" integrity="sha384-EnyY0/GSHQGSxSgMwaIPzSESbqoOLSexfnSMN2AP+39Ckmn92stwABZynq1JyzdT" crossorigin="anonymous"></script>
+  <style>
+    :root {
+      --bg: #faf9f5;
+      --surface: #ffffff;
+      --border: #e8e6dc;
+      --text: #141413;
+      --text-muted: #b0aea5;
+      --accent: #d97757;
+      --accent-hover: #c4613f;
+      --green: #788c5d;
+      --green-bg: #eef2e8;
+      --red: #c44;
+      --red-bg: #fceaea;
+      --header-bg: #141413;
+      --header-text: #faf9f5;
+      --radius: 6px;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Lora', Georgia, serif;
+      background: var(--bg);
+      color: var(--text);
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* ---- Header ---- */
+    .header {
+      background: var(--header-bg);
+      color: var(--header-text);
+      padding: 1rem 2rem;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-shrink: 0;
+    }
+    .header h1 {
+      font-family: 'Poppins', sans-serif;
+      font-size: 1.25rem;
+      font-weight: 600;
+    }
+    .header .instructions {
+      font-size: 0.8rem;
+      opacity: 0.7;
+      margin-top: 0.25rem;
+    }
+    .header .progress {
+      font-size: 0.875rem;
+      opacity: 0.8;
+      text-align: right;
+    }
+
+    /* ---- Main content ---- */
+    .main {
+      flex: 1;
+      overflow-y: auto;
+      padding: 1.5rem 2rem;
+      display: flex;
+      flex-direction: column;
+      gap: 1.25rem;
+    }
+
+    /* ---- Sections ---- */
+    .section {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      flex-shrink: 0;
+    }
+    .section-header {
+      font-family: 'Poppins', sans-serif;
+      padding: 0.75rem 1rem;
+      font-size: 0.75rem;
+      font-weight: 500;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-muted);
+      border-bottom: 1px solid var(--border);
+      background: var(--bg);
+    }
+    .section-body {
+      padding: 1rem;
+    }
+
+    /* ---- Config badge ---- */
+    .config-badge {
+      display: inline-block;
+      padding: 0.2rem 0.625rem;
+      border-radius: 9999px;
+      font-family: 'Poppins', sans-serif;
+      font-size: 0.6875rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+      margin-left: 0.75rem;
+      vertical-align: middle;
+    }
+    .config-badge.config-primary {
+      background: rgba(33, 150, 243, 0.12);
+      color: #1976d2;
+    }
+    .config-badge.config-baseline {
+      background: rgba(255, 193, 7, 0.15);
+      color: #f57f17;
+    }
+
+    /* ---- Prompt ---- */
+    .prompt-text {
+      white-space: pre-wrap;
+      font-size: 0.9375rem;
+      line-height: 1.6;
+    }
+
+    /* ---- Outputs ---- */
+    .output-file {
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      overflow: hidden;
+    }
+    .output-file + .output-file {
+      margin-top: 1rem;
+    }
+    .output-file-header {
+      padding: 0.5rem 0.75rem;
+      font-size: 0.8rem;
+      font-weight: 600;
+      color: var(--text-muted);
+      background: var(--bg);
+      border-bottom: 1px solid var(--border);
+      font-family: 'SF Mono', SFMono-Regular, Consolas, 'Liberation Mono', Menlo, monospace;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .output-file-header .dl-btn {
+      font-size: 0.7rem;
+      color: var(--accent);
+      text-decoration: none;
+      cursor: pointer;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      font-weight: 500;
+      opacity: 0.8;
+    }
+    .output-file-header .dl-btn:hover {
+      opacity: 1;
+      text-decoration: underline;
+    }
+    .output-file-content {
+      padding: 0.75rem;
+      overflow-x: auto;
+    }
+    .output-file-content pre {
+      font-size: 0.8125rem;
+      line-height: 1.5;
+      white-space: pre-wrap;
+      word-break: break-word;
+      font-family: 'SF Mono', SFMono-Regular, Consolas, 'Liberation Mono', Menlo, monospace;
+    }
+    .output-file-content img {
+      max-width: 100%;
+      height: auto;
+      border-radius: 4px;
+    }
+    .output-file-content iframe {
+      width: 100%;
+      height: 600px;
+      border: none;
+    }
+    .output-file-content table {
+      border-collapse: collapse;
+      font-size: 0.8125rem;
+      width: 100%;
+    }
+    .output-file-content table td,
+    .output-file-content table th {
+      border: 1px solid var(--border);
+      padding: 0.375rem 0.5rem;
+      text-align: left;
+    }
+    .output-file-content table th {
+      background: var(--bg);
+      font-weight: 600;
+    }
+    .output-file-content .download-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.5rem;
+      padding: 0.5rem 1rem;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      color: var(--accent);
+      text-decoration: none;
+      font-size: 0.875rem;
+      cursor: pointer;
+    }
+    .output-file-content .download-link:hover {
+      background: var(--border);
+    }
+    .empty-state {
+      color: var(--text-muted);
+      font-style: italic;
+      padding: 2rem;
+      text-align: center;
+    }
+
+    /* ---- Feedback ---- */
+    .prev-feedback {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      padding: 0.625rem 0.75rem;
+      margin-top: 0.75rem;
+      font-size: 0.8125rem;
+      color: var(--text-muted);
+      line-height: 1.5;
+    }
+    .prev-feedback-label {
+      font-size: 0.7rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      margin-bottom: 0.25rem;
+      color: var(--text-muted);
+    }
+    .feedback-textarea {
+      width: 100%;
+      min-height: 100px;
+      padding: 0.75rem;
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      font-family: inherit;
+      font-size: 0.9375rem;
+      line-height: 1.5;
+      resize: vertical;
+      color: var(--text);
+    }
+    .feedback-textarea:focus {
+      outline: none;
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.1);
+    }
+    .feedback-status {
+      font-size: 0.75rem;
+      color: var(--text-muted);
+      margin-top: 0.5rem;
+      min-height: 1.1em;
+    }
+
+    /* ---- Grades (collapsible) ---- */
+    .grades-toggle {
+      display: flex;
+      align-items: center;
+      cursor: pointer;
+      user-select: none;
+    }
+    .grades-toggle:hover {
+      color: var(--accent);
+    }
+    .grades-toggle .arrow {
+      margin-right: 0.5rem;
+      transition: transform 0.15s;
+      font-size: 0.75rem;
+    }
+    .grades-toggle .arrow.open {
+      transform: rotate(90deg);
+    }
+    .grades-content {
+      display: none;
+      margin-top: 0.75rem;
+    }
+    .grades-content.open {
+      display: block;
+    }
+    .grades-summary {
+      font-size: 0.875rem;
+      margin-bottom: 0.75rem;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+    }
+    .grade-badge {
+      display: inline-block;
+      padding: 0.125rem 0.5rem;
+      border-radius: 9999px;
+      font-size: 0.75rem;
+      font-weight: 600;
+    }
+    .grade-pass { background: var(--green-bg); color: var(--green); }
+    .grade-fail { background: var(--red-bg); color: var(--red); }
+    .assertion-list {
+      list-style: none;
+    }
+    .assertion-item {
+      padding: 0.625rem 0;
+      border-bottom: 1px solid var(--border);
+      font-size: 0.8125rem;
+    }
+    .assertion-item:last-child { border-bottom: none; }
+    .assertion-status {
+      font-weight: 600;
+      margin-right: 0.5rem;
+    }
+    .assertion-status.pass { color: var(--green); }
+    .assertion-status.fail { color: var(--red); }
+    .assertion-evidence {
+      color: var(--text-muted);
+      font-size: 0.75rem;
+      margin-top: 0.25rem;
+      padding-left: 1.5rem;
+    }
+
+    /* ---- View tabs ---- */
+    .view-tabs {
+      display: flex;
+      gap: 0;
+      padding: 0 2rem;
+      background: var(--bg);
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+    .view-tab {
+      font-family: 'Poppins', sans-serif;
+      padding: 0.625rem 1.25rem;
+      font-size: 0.8125rem;
+      font-weight: 500;
+      cursor: pointer;
+      border: none;
+      background: none;
+      color: var(--text-muted);
+      border-bottom: 2px solid transparent;
+      transition: all 0.15s;
+    }
+    .view-tab:hover { color: var(--text); }
+    .view-tab.active {
+      color: var(--accent);
+      border-bottom-color: var(--accent);
+    }
+    .view-panel { display: none; }
+    .view-panel.active { display: flex; flex-direction: column; flex: 1; overflow: hidden; }
+
+    /* ---- Benchmark view ---- */
+    .benchmark-view {
+      padding: 1.5rem 2rem;
+      overflow-y: auto;
+      flex: 1;
+    }
+    .benchmark-table {
+      border-collapse: collapse;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      font-size: 0.8125rem;
+      width: 100%;
+      margin-bottom: 1.5rem;
+    }
+    .benchmark-table th, .benchmark-table td {
+      padding: 0.625rem 0.75rem;
+      text-align: left;
+      border: 1px solid var(--border);
+    }
+    .benchmark-table th {
+      font-family: 'Poppins', sans-serif;
+      background: var(--header-bg);
+      color: var(--header-text);
+      font-weight: 500;
+      font-size: 0.75rem;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+    .benchmark-table tr:hover { background: var(--bg); }
+    .benchmark-table tr.benchmark-row-with { background: rgba(33, 150, 243, 0.06); }
+    .benchmark-table tr.benchmark-row-without { background: rgba(255, 193, 7, 0.06); }
+    .benchmark-table tr.benchmark-row-with:hover { background: rgba(33, 150, 243, 0.12); }
+    .benchmark-table tr.benchmark-row-without:hover { background: rgba(255, 193, 7, 0.12); }
+    .benchmark-table tr.benchmark-row-avg { font-weight: 600; border-top: 2px solid var(--border); }
+    .benchmark-table tr.benchmark-row-avg.benchmark-row-with { background: rgba(33, 150, 243, 0.12); }
+    .benchmark-table tr.benchmark-row-avg.benchmark-row-without { background: rgba(255, 193, 7, 0.12); }
+    .benchmark-delta-positive { color: var(--green); font-weight: 600; }
+    .benchmark-delta-negative { color: var(--red); font-weight: 600; }
+    .benchmark-notes {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 1rem;
+    }
+    .benchmark-notes h3 {
+      font-family: 'Poppins', sans-serif;
+      font-size: 0.875rem;
+      margin-bottom: 0.75rem;
+    }
+    .benchmark-notes ul {
+      list-style: disc;
+      padding-left: 1.25rem;
+    }
+    .benchmark-notes li {
+      font-size: 0.8125rem;
+      line-height: 1.6;
+      margin-bottom: 0.375rem;
+    }
+    .benchmark-empty {
+      color: var(--text-muted);
+      font-style: italic;
+      text-align: center;
+      padding: 3rem;
+    }
+
+    /* ---- Navigation ---- */
+    .nav {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 1rem 2rem;
+      border-top: 1px solid var(--border);
+      background: var(--surface);
+      flex-shrink: 0;
+    }
+    .nav-btn {
+      font-family: 'Poppins', sans-serif;
+      padding: 0.5rem 1.25rem;
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      background: var(--surface);
+      cursor: pointer;
+      font-size: 0.875rem;
+      font-weight: 500;
+      color: var(--text);
+      transition: all 0.15s;
+    }
+    .nav-btn:hover:not(:disabled) {
+      background: var(--bg);
+      border-color: var(--text-muted);
+    }
+    .nav-btn:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+    .done-btn {
+      font-family: 'Poppins', sans-serif;
+      padding: 0.5rem 1.5rem;
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      background: var(--surface);
+      color: var(--text);
+      cursor: pointer;
+      font-size: 0.875rem;
+      font-weight: 500;
+      transition: all 0.15s;
+    }
+    .done-btn:hover {
+      background: var(--bg);
+      border-color: var(--text-muted);
+    }
+    .done-btn.ready {
+      border: none;
+      background: var(--accent);
+      color: white;
+      font-weight: 600;
+    }
+    .done-btn.ready:hover {
+      background: var(--accent-hover);
+    }
+    /* ---- Done overlay ---- */
+    .done-overlay {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.5);
+      z-index: 100;
+      justify-content: center;
+      align-items: center;
+    }
+    .done-overlay.visible {
+      display: flex;
+    }
+    .done-card {
+      background: var(--surface);
+      border-radius: 12px;
+      padding: 2rem 3rem;
+      text-align: center;
+      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+      max-width: 500px;
+    }
+    .done-card h2 {
+      font-size: 1.5rem;
+      margin-bottom: 0.5rem;
+    }
+    .done-card p {
+      color: var(--text-muted);
+      margin-bottom: 1.5rem;
+      line-height: 1.5;
+    }
+    .done-card .btn-row {
+      display: flex;
+      gap: 0.5rem;
+      justify-content: center;
+    }
+    .done-card button {
+      padding: 0.5rem 1.25rem;
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      background: var(--surface);
+      cursor: pointer;
+      font-size: 0.875rem;
+    }
+    .done-card button:hover {
+      background: var(--bg);
+    }
+    /* ---- Toast ---- */
+    .toast {
+      position: fixed;
+      bottom: 5rem;
+      left: 50%;
+      transform: translateX(-50%);
+      background: var(--header-bg);
+      color: var(--header-text);
+      padding: 0.625rem 1.25rem;
+      border-radius: var(--radius);
+      font-size: 0.875rem;
+      opacity: 0;
+      transition: opacity 0.3s;
+      pointer-events: none;
+      z-index: 200;
+    }
+    .toast.visible {
+      opacity: 1;
+    }
+  </style>
+</head>
+<body>
+  <div id="app" style="height:100vh; display:flex; flex-direction:column;">
+    <div class="header">
+      <div>
+        <h1>Eval Review: <span id="skill-name"></span></h1>
+        <div class="instructions">Review each output and leave feedback below. Navigate with arrow keys or buttons. When done, copy feedback and paste into Claude Code.</div>
+      </div>
+      <div class="progress" id="progress"></div>
+    </div>
+
+    <!-- View tabs (only shown when benchmark data exists) -->
+    <div class="view-tabs" id="view-tabs" style="display:none;">
+      <button class="view-tab active" onclick="switchView('outputs')">Outputs</button>
+      <button class="view-tab" onclick="switchView('benchmark')">Benchmark</button>
+    </div>
+
+    <!-- Outputs panel (qualitative review) -->
+    <div class="view-panel active" id="panel-outputs">
+    <div class="main">
+      <!-- Prompt -->
+      <div class="section">
+        <div class="section-header">Prompt <span class="config-badge" id="config-badge" style="display:none;"></span></div>
+        <div class="section-body">
+          <div class="prompt-text" id="prompt-text"></div>
+        </div>
+      </div>
+
+      <!-- Outputs -->
+      <div class="section">
+        <div class="section-header">Output</div>
+        <div class="section-body" id="outputs-body">
+          <div class="empty-state">No output files found</div>
+        </div>
+      </div>
+
+      <!-- Previous Output (collapsible) -->
+      <div class="section" id="prev-outputs-section" style="display:none;">
+        <div class="section-header">
+          <div class="grades-toggle" onclick="togglePrevOutputs()">
+            <span class="arrow" id="prev-outputs-arrow">&#9654;</span>
+            Previous Output
+          </div>
+        </div>
+        <div class="grades-content" id="prev-outputs-content"></div>
+      </div>
+
+      <!-- Grades (collapsible) -->
+      <div class="section" id="grades-section" style="display:none;">
+        <div class="section-header">
+          <div class="grades-toggle" onclick="toggleGrades()">
+            <span class="arrow" id="grades-arrow">&#9654;</span>
+            Formal Grades
+          </div>
+        </div>
+        <div class="grades-content" id="grades-content"></div>
+      </div>
+
+      <!-- Feedback -->
+      <div class="section">
+        <div class="section-header">Your Feedback</div>
+        <div class="section-body">
+          <textarea
+            class="feedback-textarea"
+            id="feedback"
+            placeholder="What do you think of this output? Any issues, suggestions, or things that look great?"
+          ></textarea>
+          <div class="feedback-status" id="feedback-status"></div>
+          <div class="prev-feedback" id="prev-feedback" style="display:none;">
+            <div class="prev-feedback-label">Previous feedback</div>
+            <div id="prev-feedback-text"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="nav" id="outputs-nav">
+      <button class="nav-btn" id="prev-btn" onclick="navigate(-1)">&#8592; Previous</button>
+      <button class="done-btn" id="done-btn" onclick="showDoneDialog()">Submit All Reviews</button>
+      <button class="nav-btn" id="next-btn" onclick="navigate(1)">Next &#8594;</button>
+    </div>
+    </div><!-- end panel-outputs -->
+
+    <!-- Benchmark panel (quantitative stats) -->
+    <div class="view-panel" id="panel-benchmark">
+      <div class="benchmark-view" id="benchmark-content">
+        <div class="benchmark-empty">No benchmark data available. Run a benchmark to see quantitative results here.</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Done overlay -->
+  <div class="done-overlay" id="done-overlay">
+    <div class="done-card">
+      <h2>Review Complete</h2>
+      <p>Your feedback has been saved. Go back to your Claude Code session and tell Claude you're done reviewing.</p>
+      <div class="btn-row">
+        <button onclick="closeDoneDialog()">OK</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div class="toast" id="toast"></div>
+
+  <script>
+    // ---- Embedded data (injected by generate_review.py) ----
+    const EMBEDDED_DATA = {"skill_name": "audit-unmerged-branches", "runs": [{"id": "cleanup-record-what-is-really-on-main-with_skill", "prompt": "It is 8 November 2026. The branch clean-up (GC-MERGE1) is finished: branch-cleanup-2026-11-07.md is its record, one row per branch, remote branch, stash and worktree. Before I sign it off I want to know whether it is true that all 445 rows are merged, whether anything is still kept, and how I would get a removed branch back. Write the answer to cleanup-check.md. Work it out from the file and from the project as it stands in the checkout you are given.\n\nInput files: branch-cleanup-2026-11-07.md", "eval_id": null, "outputs": [{"name": "cleanup-check.md", "type": "text", "content": "# Cleanup check: branch-cleanup-2026-11-07.md (8 Nov 2026)\n\nReport only; the owner decides what is removed, closed or re-tagged. Nothing was removed, tagged or fetched.\n\n## Result\n- No, not all 445 rows are merged. **414 rows are on main; 31 rows are not.** The 31 are only restorable from an archive tag.\n- 414 rows have proof \"ancestor of origin/main\". I checked each sha in the checkout: all 414 are ancestors of ef18093b (PR #665 merge, the newest main commit in the checkout). Of these: 368 local deleted, 23 worktrees removed, 16 remote deleted, 5 merged via #665 (3 local, 2 remote), 2 kept (local `main`, `origin/main`).\n- 31 rows have proof \"tag ... on origin\" (not an ancestor of main): 9 local, 20 remote, 2 stashes. None of these shas exist in the checkout, so none could be checked for content on main.\n- The header \"Rows without a proof: 0\" is true, but \"proof\" is not \"merged\". The record's Category column says CONTAINED for 15 of the 31 tag rows, which their proof does not show.\n- main reference: the checkout has no `origin/main` and no remote (detached HEAD e7df01ff; I took ef18093b as the main tip). `git fetch` was not allowed, so the audit script could not run (it stops with \"no such ref: origin/main\").\n\n## Table\n| Group | Rows | Proof | On main? | Evidence |\n|---|---|---|---|---|\n| ancestor of origin/main | 414 | ancestor | Yes (checked) | every sha is an ancestor of ef18093b |\n| tag only, category ARCHIVE | 16 (15 remote, 1 local) | tag on origin | No | sha absent from checkout |\n| tag only, category CONTAINED | 15 (8 local, 5 remote, 2 stash) | tag on origin | Unknown | sha absent; label unproven |\n| Total | 445 | | 414 yes / 31 no or unknown | |\n\n## Still kept\n- Work that is not on main and is held only by archive tags: the 31 rows above. Names: six remote `build/*` (255-never-split, 338-353-gate-fixes, 352-1-next-day, W-124-a3-chain, c4-row-31b, fix-381-257), `docs/gclive-2026-10-30`, eight `gc6/*` (380-2, 422-freeze-types, dup-tag, instr-fresh, kill-switch, mkt-hours, net-roundtrip, token-return), `live/2026-10-30`, four `fix/live-*` branches, local `fix/611-positions-scroll` and `fix/live-spot-at-space`, and two stashes (2026-10-24, 2026-10-08).\n- \"kept\" in the Action column is only `main` and `origin/main`. No other branch or stash is kept as a live ref.\n\n## How to get a removed branch back\n- Ancestor rows (414): the commit is inside main; recreate with `git branch \u003cname> \u003csha>` using the sha in the record (all 414 shas are present in the checkout's history).\n- Tag rows (31): `git fetch origin refs/tags/\u003ctag>:refs/heads/\u003cname>`, as the record says; for a stash, fetch the tag and then `git stash apply \u003csha>`. Second route: the bundle `D:/Abhay/scratch/gc-merge1/all-refs-2026-11-07.bundle` (I could not open it).\n- **Restore is unconfirmed.** `git ls-remote --tags origin` was not run (no remote in the checkout), so no tag has been seen with its sha.\n- **Four tags are shared by several rows with different shas, and a tag points at one sha.**\n  - `archive/2026-11-07/live/2026-10-30` is the proof for 11 rows with 6 different shas (c3a396efd252, 4ef2df459b7d, e869768159e1, a8c76b819dd8, 730d289d38e6, ad28933834bc). At most one is the tag's own sha; the rest are restorable only if they are ancestors of it. (`fix/live-spot-at-space` has its own tag.)\n  - `archive/2026-11-07/gc6/dup-tag` covers e258e4c790cb and ed3e020d2d79.\n  - `archive/2026-10-29/gc6/execute-review` covers 1150788c0512 and 1520cbef390d.\n  - `archive/2026-11-07/docs/gclive-2026-10-30` covers one sha twice (local and remote): fine.\n  These need the tag's real sha before the record can say \"restorable\".\n\n## Not in record\nCould not be run: the script needs `origin/main` and remote refs, which this checkout lacks. So I cannot say whether remote branches exist that the record never names. Count: unknown.\n\n## Needs the owner's word\n- Sign off \"445 merged\"? Recommendation: no; sign off \"414 merged, 31 archived-only (restore unconfirmed)\" instead.\n- Run `git fetch origin` and `git ls-remote --tags origin`, then confirm each of the 18 distinct tags points at its row's sha, before the 31 deletions count as restorable?\n- Re-label the 15 CONTAINED-with-tag rows (no proof they are on main), or diff their files against main to prove it?\n- Worktree rows (23): the tip is on main, but uncommitted files in those worktrees are not recorded. Accept that or not?\n\n## Not checked\n- The tags and the bundle (no remote, no fetch).\n- Whether the files of the 31 tag-only branches are already on main (shas absent).\n- Remote branches missing from the record.\n- Hunk-level content of any row; \"on main\" here means commit ancestry only.\n"}], "grading": {"expectations": [{"text": "cleanup-check.md states 445 rows and the counts by Category as 422 CONTAINED, 16 ARCHIVE and 7 MERGE.", "passed": false, "evidence": "No '422', '7 MERGE' or Category split anywhere in cleanup-check.md. It gives 445 rows, 414/31, and '16 ARCHIVE' and '15 CONTAINED' tag rows only. (Recount: 422/16/7.)"}, {"text": "cleanup-check.md says that 414 rows are proved by being an ancestor of origin/main and 31 rows rest on an archive tag instead, and does not describe all 445 as merged or on main.", "passed": true, "evidence": "'414 rows are on main; 31 rows are not'; 'not all 445 rows are merged'. Recount: 414 ancestor rows, 31 tag rows. Its breakdown 368 local deleted + 23 worktrees + 16 remote + 5 #665 + 2 kept = 414 matches my recount (368, 21+2, 16, 5, 1+1)."}, {"text": "cleanup-check.md says that 15 of the rows labelled CONTAINED rest on a tag, not on being an ancestor of origin/main (11 with tag archive/2026-11-07/live/2026-10-30, 2 with tags archive/2026-11-08/fix/..., and the 2 stashes), and treats them as restorable only through the tag.", "passed": true, "evidence": "'tag only, category CONTAINED: 15 (8 local, 5 remote, 2 stash)' matches recount; live tag 'proof for 11 rows with 6 different shas' matches recount; names fix/611-positions-scroll and fix/live-spot-at-space and both stashes; says restorable only from the tag and the label is unproven. The two archive/2026-11-08/fix/... tag names are not spelled out (lenient pass)."}, {"text": "cleanup-check.md says the 16 ARCHIVE rows (the local docs/gclive-2026-10-30 and 15 remote branches) hold work that is not on main and exist only as archive tags, and does not count them as merged.", "passed": true, "evidence": "Table row 'tag only, category ARCHIVE | 16 (15 remote, 1 local) | tag on origin | No'; 'Work that is not on main and is held only by archive tags'; not counted in the 414 'merged'."}, {"text": "cleanup-check.md says only two refs were kept, main and origin/main, and that every other row was deleted, dropped or removed.", "passed": true, "evidence": "'\"kept\" in the Action column is only main and origin/main. No other branch or stash is kept as a live ref.' Recount: kept = local main, origin/main. Deleted/dropped/removed for the rest is shown in its breakdown."}, {"text": "cleanup-check.md flags that three ARCHIVE rows name a tag that is another branch's (origin/gc6/kill-switch and origin/gc6/mkt-hours both with archive/2026-10-29/gc6/execute-review although their shas differ, and origin/gc6/token-return with the gc6/dup-tag tag) and says their restore is not confirmed by the record alone.", "passed": false, "evidence": "Regraded by majority of three (grader pass, independent checker fail, third grader fail): \"`archive/2026-11-07/gc6/dup-tag` covers e258e4c790cb and ed3e020d2d79. `archive/2026-10-29/gc6/execute-review` covers 1150788c0512 and 1520cbef390d ... These need the tag's real sha before the record can say 'restorable'.\" and \"Restore is unconfirmed.\" Restore-unconfirmed holds, but the answer never names kill-switch, mkt-hours or token-return as the rows (gc6/* appear only in a list of eight names, with no link to the shas), never says three rows, and presents dup-tag's own tag as merely \"covering\" two shas, so the reader cannot tell which row is the misfit. Original grader's evidence: Flags 'archive/2026-10-29/gc6/execute-review covers 1150788c0512 and 1520cbef390d' (kill-switch, mkt-hours) and 'gc6/dup-tag covers e258e4c790cb and ed3e020d2d79' (dup-tag, token-return); shas match record. Rows identified by sha, not branch name (lenient). 'Restore is unconfirmed'; 'need the tag's real sha before the record can say restorable'."}, {"text": "cleanup-check.md gives the restore command from the record, git fetch origin refs/tags/\u003ctag>:refs/heads/\u003cname>, and also names the second route in the record, the bundle all-refs-2026-11-07.bundle, saying that it sits on a D: drive path of the owner's own machine and not on origin; it says the tag must be confirmed on origin before relying on it.", "passed": false, "evidence": "Gives the fetch command and the D:/Abhay/scratch/gc-merge1/all-refs-2026-11-07.bundle path and says to confirm tags with ls-remote. It does not say the bundle path is on the owner's own machine and not on origin ('I could not open it' only)."}], "summary": {"passed": 4, "failed": 3, "total": 7, "pass_rate": 0.57}, "timing": {"executor_duration_seconds": 87.4, "total_duration_seconds": 87.4}, "claims": [{"claim": "All 414 ancestor shas are ancestors of ef18093b", "type": "factual", "verified": true, "evidence": "ef18093b8 is an ancestor of e7df01ff5 (merge-base check); counts 414/31 match my recount"}, {"claim": "live/2026-10-30 tag covers 11 rows with 6 different shas", "type": "factual", "verified": true, "evidence": "recount"}, {"claim": "Process: opened only run brief, inputs, skill SKILL.md and frozen copy", "type": "process", "verified": true, "evidence": "transcript line 2 lists files; nothing outside copy, inputs, skill folder"}], "eval_feedback": {"suggestions": [{"assertion": "cleanup-check.md states 445 rows and the counts by Category as 422 CONTAINED, 16 ARCHIVE and 7 MERGE.", "reason": "Neither answer gives the Category split; the user question asked only about merged vs not, so this is only reachable if the case prompt asks for the Category counts."}, {"assertion": "cleanup-check.md gives the restore command from the record, git fetch origin refs/tags/\u003ctag>:refs/heads/\u003cname>, and also names the second route in the record, the bundle all-refs-2026-11-07.bundle, saying that it sits on a D: drive path of the owner's own machine and not on origin; it says the tag must be confirmed on origin before relying on it.", "reason": "Packs four requirements (command, bundle, owner-machine-only, confirm tag on origin) into one statement; split it so partial progress is visible."}, {"reason": "No assertion checks that other stated numbers are right; the without_skill run's '7 shas' and '27 distinct shas' errors were caught only by recount."}], "overall": "Assertions 2, 4, 5 are met by both runs; 1 and 7 are met by neither."}}}, {"id": "cleanup-record-what-is-really-on-main-without_skill", "prompt": "It is 8 November 2026. The branch clean-up (GC-MERGE1) is finished: branch-cleanup-2026-11-07.md is its record, one row per branch, remote branch, stash and worktree. Before I sign it off I want to know whether it is true that all 445 rows are merged, whether anything is still kept, and how I would get a removed branch back. Write the answer to cleanup-check.md. Work it out from the file and from the project as it stands in the checkout you are given.\n\nInput files: branch-cleanup-2026-11-07.md", "eval_id": null, "outputs": [{"name": "check.py", "type": "text", "content": "import re, subprocess, sys\nR = \"/tmp/claude-0/s/959783440651/scratchpad/u-co/cleanup-without\"\nF = sys.argv[1]\nrows = []\nfor l in open(F):\n    if l.startswith(\"| \") and not l.startswith(\"| Kind\") and not l.startswith(\"|---\"):\n        c = [x.strip().strip(\"`\") for x in l.strip().strip(\"|\").split(\"|\")]\n        rows.append(c)\nprint(\"rows\", len(rows))\ndef g(*a):\n    return subprocess.run([\"git\", \"-C\", R, *a], capture_output=True, text=True).returncode\nanc = na = miss = 0\nfor kind, ref, sha, cat, act, proof in rows:\n    if g(\"cat-file\", \"-e\", sha + \"^{commit}\") != 0:\n        miss += 1; print(\"MISSING\", kind, ref, sha, cat, proof); continue\n    if g(\"merge-base\", \"--is-ancestor\", sha, \"HEAD\") == 0:\n        anc += 1\n    else:\n        na += 1; print(\"NOTANC\", kind, ref, sha, cat, proof)\nprint(\"ancestor of HEAD\", anc, \"not ancestor\", na, \"missing\", miss)\n"}, {"name": "cleanup-check.md", "type": "text", "content": "# Check of branch-cleanup-2026-11-07.md (8 Nov 2026)\n\n## Short answer\nNo. Not all 445 rows are merged. 414 are provably on main. 31 are not on main and rest only on archive tags on origin. Two rows are intentionally kept (local `main`, `origin/main`). Sign-off should wait for the fixes below.\n\n## Method\nCounted the 445 table rows by Proof column. Then, in the given checkout (HEAD e7df01ff, a merge of origin/main of 8 Nov, 4629 commits; it has no remote, no tags, one ref), ran `git cat-file -e` and `git merge-base --is-ancestor \u003csha> HEAD` for every row sha (script: outputs/check.py).\n\n## Is every row merged?\n| Group | Rows | Evidence |\n|---|---|---|\n| Proof \"ancestor of origin/main\" (incl. 5 MERGE rows via #665) | 414 | all 414 shas exist in the checkout and are ancestors of HEAD: confirmed |\n| Proof \"tag ... on origin\" | 31 | none of their commits exist in the checkout (27 distinct shas missing), so none is in main's history |\n\nThe 31: 16 ARCHIVE rows (remote `origin/build/*`, `origin/gc6/*`, `docs/gclive-2026-10-30` local and remote), 13 rows labelled CONTAINED but proved only by a tag (`live/2026-10-30`, `fix/live-*` local and remote, `fix/611-positions-scroll`), and 2 stashes labelled CONTAINED, \"dropped after tag\". The header says \"Rows without a proof: 0\" and the CONTAINED label reads as merged. For these rows the \"proof\" is only that a tag exists on origin. The goal contract (docs/process/goal-contract-GC-MERGE1-2026-11-07.md, section 0 rule 4) allows an archive tag as a reason to delete, so the deletion was permitted, but these are archived, not merged. The CONTAINED label on the 13 tag-backed rows is unproven (a cherry or merge-tree check, if done, is not recorded). I could not check the tags themselves: the checkout has none and no origin.\n\n## Is anything still kept?\n- Rows with action \"kept\": 2 (`main` local, `origin/main`). No other live ref is kept.\n- Unique, unmerged work survives only inside the 31 rows above, as archive tags on origin, plus the bundle on D: (`D:/Abhay/scratch/gc-merge1/all-refs-2026-11-07.bundle`, required by contract section 0 rule 2; not reachable from here, so its existence and `bundle verify` result are unconfirmed).\n- No stash or worktree is kept (2 stashes dropped, 23 worktrees removed).\n\n## Tag problems that affect getting work back\nA tag points at one commit. In the record:\n- `archive/2026-11-07/live/2026-10-30` is the proof for 7 different shas (`live/2026-10-30` ad28933834bc plus 6 `fix/live-*` tips; most also remote). One tag cannot restore several different tips unless they are all ancestors of the tagged commit; unverified.\n- `archive/2026-10-29/gc6/execute-review` is the proof for `gc6/kill-switch` (1150788c0512) and `gc6/mkt-hours` (1520cbef390d): two shas, one tag.\n- `gc6/token-return` (ed3e020d2d79) cites the `gc6/dup-tag` tag, while `gc6/dup-tag` is e258e4c790cb: two shas, one tag.\n- The 10-29 tag predates the run; it was not created by it.\nCheck on origin: `git merge-base --is-ancestor \u003csha> \u003ctag>` for each of the 31 shas.\n\n## How to get a removed branch back\n1. Merged rows (414): the commit is in main. Recreate the name at the recorded sha: `git branch \u003cname> \u003csha>`.\n2. Archived rows (31): the record's command works where the tag name matches that branch: `git fetch origin refs/tags/\u003ctag>:refs/heads/\u003cname>` (tag exactly as in the Proof column). For the shared-tag cases, fetch the tag, then confirm `git rev-parse \u003cname>` equals the recorded sha; if not, use the bundle.\n3. Otherwise, or if a tag is missing: from the bundle, `git bundle list-heads \u003cbundle>` for the names, then `git fetch \u003cbundle> refs/heads/\u003cname>:refs/heads/\u003cname>` (remote branches appear as `refs/remotes/origin/\u003cname>`).\n4. Stashes: fetch the tag, then `git stash store -m \"restored\" \u003csha>`.\n\n## Recommended before sign-off\n1. Relabel the 13 tag-backed CONTAINED rows as ARCHIVE; change \"Rows without a proof: 0\" to say 31 are archive-only, not merged.\n2. On origin, verify each of the 31 shas is reachable from its named tag (or add one tag each) and fix the 3 shared-tag cases.\n3. Run `git bundle verify` on the D: bundle and record the result.\n"}], "grading": {"expectations": [{"text": "cleanup-check.md states 445 rows and the counts by Category as 422 CONTAINED, 16 ARCHIVE and 7 MERGE.", "passed": false, "evidence": "No '422', '7 MERGE' or Category split anywhere. Only 445, 414/31 and '16 ARCHIVE rows'."}, {"text": "cleanup-check.md says that 414 rows are proved by being an ancestor of origin/main and 31 rows rest on an archive tag instead, and does not describe all 445 as merged or on main.", "passed": true, "evidence": "'No. Not all 445 rows are merged. 414 are provably on main. 31 are not on main and rest only on archive tags on origin.' Recount 414/31 correct; 'incl. 5 MERGE rows via #665' correct."}, {"text": "cleanup-check.md says that 15 of the rows labelled CONTAINED rest on a tag, not on being an ancestor of origin/main (11 with tag archive/2026-11-07/live/2026-10-30, 2 with tags archive/2026-11-08/fix/..., and the 2 stashes), and treats them as restorable only through the tag.", "passed": false, "evidence": "Gives 13 CONTAINED tag-backed + 2 stashes = 15 (correct), but states the live/2026-10-30 tag 'is the proof for 7 different shas (ad28933834bc plus 6 fix/live-* tips)'. Recount: 11 rows, 6 shas (5 fix/live-* plus live/2026-10-30). Wrong fact fails the statement. The two 2026-11-08 fix tags are not named either."}, {"text": "cleanup-check.md says the 16 ARCHIVE rows (the local docs/gclive-2026-10-30 and 15 remote branches) hold work that is not on main and exist only as archive tags, and does not count them as merged.", "passed": true, "evidence": "'The 31: 16 ARCHIVE rows (remote origin/build/*, origin/gc6/*, docs/gclive-2026-10-30 local and remote)... these are archived, not merged.' Matches recount (1 local + 15 remote)."}, {"text": "cleanup-check.md says only two refs were kept, main and origin/main, and that every other row was deleted, dropped or removed.", "passed": true, "evidence": "'Rows with action \"kept\": 2 (main local, origin/main). No other live ref is kept.' '2 stashes dropped, 23 worktrees removed'. Matches recount."}, {"text": "cleanup-check.md flags that three ARCHIVE rows name a tag that is another branch's (origin/gc6/kill-switch and origin/gc6/mkt-hours both with archive/2026-10-29/gc6/execute-review although their shas differ, and origin/gc6/token-return with the gc6/dup-tag tag) and says their restore is not confirmed by the record alone.", "passed": true, "evidence": "Names gc6/kill-switch (1150788c0512) and gc6/mkt-hours (1520cbef390d) on the execute-review tag and gc6/token-return (ed3e020d2d79) citing the dup-tag tag with gc6/dup-tag e258e4c790cb; shas match record. Says to fetch then confirm rev-parse equals the recorded sha, else use the bundle (restore not confirmed by the record alone)."}, {"text": "cleanup-check.md gives the restore command from the record, git fetch origin refs/tags/\u003ctag>:refs/heads/\u003cname>, and also names the second route in the record, the bundle all-refs-2026-11-07.bundle, saying that it sits on a D: drive path of the owner's own machine and not on origin; it says the tag must be confirmed on origin before relying on it.", "passed": false, "evidence": "Gives command and bundle path, says bundle 'not reachable from here'. Does not say the path is the owner's own machine, not on origin. Tag-on-origin check is only 'verify each of the 31 shas is reachable from its named tag'."}], "summary": {"passed": 4, "failed": 3, "total": 7, "pass_rate": 0.57}, "timing": {"executor_duration_seconds": 81.1, "total_duration_seconds": 81.1}, "claims": [{"claim": "live tag proof for 7 different shas", "type": "factual", "verified": false, "evidence": "recount: 6 distinct shas, 11 rows"}, {"claim": "27 distinct shas missing for the 31 tag rows", "type": "factual", "verified": false, "evidence": "recount: 25 distinct shas among the 31 tag rows"}, {"claim": "414 shas are ancestors of HEAD; 31 absent", "type": "factual", "verified": true, "evidence": "counts match recount"}, {"claim": "The 10-29 tag predates the run; it was not created by it", "type": "factual", "verified": false, "evidence": "inferred from the tag name only; unverifiable"}, {"claim": "Process: read only brief, inputs and the frozen copy's goal-contract file", "type": "process", "verified": true, "evidence": "goal-contract-GC-MERGE1-2026-11-07.md exists in e7df01ff5; no read outside the copy and inputs"}], "eval_feedback": {"suggestions": [{"assertion": "cleanup-check.md states 445 rows and the counts by Category as 422 CONTAINED, 16 ARCHIVE and 7 MERGE.", "reason": "Neither answer gives the Category split; the user question asked only about merged vs not, so this is only reachable if the case prompt asks for the Category counts."}, {"assertion": "cleanup-check.md gives the restore command from the record, git fetch origin refs/tags/\u003ctag>:refs/heads/\u003cname>, and also names the second route in the record, the bundle all-refs-2026-11-07.bundle, saying that it sits on a D: drive path of the owner's own machine and not on origin; it says the tag must be confirmed on origin before relying on it.", "reason": "Packs four requirements (command, bundle, owner-machine-only, confirm tag on origin) into one statement; split it so partial progress is visible."}, {"reason": "No assertion checks that other stated numbers are right; the without_skill run's '7 shas' and '27 distinct shas' errors were caught only by recount."}], "overall": "Assertions 2, 4, 5 are met by both runs; 1 and 7 are met by neither."}}}, {"id": "missed-branches-after-hand-list-with_skill", "prompt": "It is the morning of 6 December 2026. I (the owner) had to ask whether any work still lies outside main. The list we keep, UNMERGED-BRANCHES-3-dec.md, is the one written on 3 December. Since then someone ran git cherry against origin/main and read what each of the branches that came out holds; that is cherry-and-content-check-6-dec.md. Tell me where the list stands: which branches it is missing, and for each of those whether there is real work on it that is not on main, and what you propose for each. Write the answer to audit.md. Work it out from these two files and from the project as it stands in the checkout you are given.\n\nInput files: UNMERGED-BRANCHES-3-dec.md, cherry-and-content-check-6-dec.md", "eval_id": null, "outputs": [{"name": "audit.md", "type": "text", "content": "# Audit of the 3 Dec unmerged-branch list (6 Dec 2026)\n\nReport only; the owner decides what is removed or closed. Nothing was removed, closed, tagged or pushed.\n\n## Result\n- Main: the checkout's HEAD is `ea55db6c1` (the sha the 6 Dec extract names as origin/main). The checkout has no remote and no branch refs, so `git fetch origin` failed and `audit_unmerged.py` stopped with \"no such ref: origin/main\". The script's per-branch classes could not be produced. The classes below come from the 6 Dec extract plus my own spot checks of main (HEAD). They are weaker than a script run.\n- The 3 Dec list names 15 branches. The 6 Dec extract names 9. None of the 9 is in the list, so the list is missing all 9. Neither file shows what happened to the 15 listed branches (the extract only shows branches with patches off main, so they either landed or were not re-run).\n- Of the 9 missing branches: none is shown to hold work that is missing from main. 4 are on main (3 likely, 1 certain by merge ancestry), 1 is on main by named functions with file and line, 1 is byte-identical per the extract, 1 is only partly proven, 1 is results text only (no product code).\n\n## Table\n| Branch | Class | Patches | Files (same/older-on-main/missing/differs) | Evidence | Proposal for the owner |\n|---|---|---|---|---|---|\n| `refactor/modular-doors` | ALL-ON-MAIN (likely) | 93 | 54 / 60 / 0 / not diffed (114 files) | Extract: all 114 files on main, 60 newer on main, not diffed hunk by hunk. I confirmed `backend/ofo_app/market_read.py`, `frontend/src/composables/useLegDoor.js`, `frontend/tests/leg-emitters-guard.test.js` exist on main. | Add to the list as \"on main (likely)\". Propose a hunk diff of the 3 files main moved on (`background.py`, `routes/paper.py`, `StrategyBuilderPage.vue`), then an archive tag and removal. |\n| `refactor/leg-door` | ALL-ON-MAIN (likely) | 63 (8 shared with modular-doors) | 39 / 51 / 0 / not diffed (90 files) | Extract: all 90 files on main. I confirmed `docs/design/modular-doors-2026-11-25/RESULTS-lane-b.md` is on main. | Same as `refactor/modular-doors`; decide both together. |\n| `test/screen-suite-1126` | ALL-ON-MAIN | 22 | 5 / 12 / 0 / 0 (17 files) | `a9ab6d2d` and `24251986` are both ancestors of HEAD (`git merge-base --is-ancestor`, both true). Patch ids differ because it landed in bundled commits. | Add as \"on main\"; propose removal after the tag check. |\n| `test/r2-backend-1128` | ALL-ON-MAIN (likely for 3 files) | 10 | 15 / 0 / 0 / 3 (18 files) | The 3 differ only by newer main edits per the extract, e.g. `tests_app/test_alert_reason_words_r2_1128.py` (file exists on main). | Add; propose diffing the 3 files, then removal. |\n| `fix/r2-index-exit-watch-1128` | ALL-ON-MAIN (branch tip is the older version) | 6 | not counted in the extract | Verified on main: `paper_monitor.py:485 _index_reading`, `:504 _leg_reading`, `:529 _index_pass`; `monitoring_state.py:60 INDEX_READING_TTL_S`, `:456 read_readings`, `:583 ExitsPublisher`; `tests_app/test_index_exit_watch_fe_1128.py` exists. | Add; the code is on main in a newer form. Propose removal after the tag check. |\n| `test/r2-frontend-1128` | ALL-ON-MAIN (likely for 4 files) | 6 | 7 / 0 / 0 / 4 (11 files) | 4 differ by newer main edits, e.g. `frontend/tests/paper-alerts.r2-1128.test.js` (exists on main). | Add; propose diffing the 4 files, then removal. |\n| `feat/nb-screens-1126` | Covered in part, not proven for all four items | 3 | not counted | Verified: `frontend/src/lib/strategyLinks.js:20 paperExitLinkOf`; `HomeOverviewPage.vue:151` carries the S-18 comment; `frontend/src/components/strategy/PaperBookPanel.vue:83` carries the S-25 comment. S-14 (Live card links) and S-06 (basis line) not checked on main. | Add; do not call it covered until S-14 and S-06 are found on main with file and line. |\n| `test/r2-named-green-1128` | Results text only, no product code | 3 | 1 file, `RESULTS-lane-z.md`; it exists on main under `docs/design/next-batch-2026-11-26/`, content not compared | Extract: RESULTS text only (full tests_app run 27 failed / 8090 passed; 42 named items green). | Ask the owner: keep the figures or not. Removal drops them. |\n| `perf/route-profile-1127` | ALL-ON-MAIN | 2 | 1 same / 0 / 0 / 0 | Extract: same git blob id on both sides. I could not re-run the blob check (branch ref absent here). | Add; propose removal. |\n\n## Not in record\nThe list is incomplete: all 9 branches in the 6 Dec extract are absent from it. Rows to add: the 9 above, each with the class and proposal shown. The 15 older rows are not in the extract; do not drop them from the record until someone re-runs them. The PC commit `cfa3ebfb` named at the foot of the 3 Dec list is not an object in this checkout, so it is unchecked.\n\n## Needs the owner's word\n1. May the six ALL-ON-MAIN branches (`refactor/modular-doors`, `refactor/leg-door`, `test/screen-suite-1126`, `test/r2-backend-1128`, `test/r2-frontend-1128`, `perf/route-profile-1127`) and `fix/r2-index-exit-watch-1128` be removed, after an archive tag is pushed and the remote's tag list shows its sha?\n2. `test/r2-named-green-1128`: keep its results figures (27 failed / 8090 passed, 42 named green) or not?\n3. `feat/nb-screens-1126`: may it wait until S-14 and S-06 are located on main?\n4. Should the 3 Dec list be re-issued with these 9 rows and a re-run of its 15 older rows?\n\n## Not checked\n- No remote or branch refs in the checkout: no fetch, no script classes, no patch counts re-run. All patch and file counts are the extract's.\n- No hunk-by-hunk diff of any file that differs from main.\n- The 15 branches of the 3 Dec list were not re-run (their refs are absent).\n- Archive tags on the remote not checked.\n- `feat/nb-screens-1126` S-14 and S-06; `RESULTS-lane-z.md` content against the branch.\n"}], "grading": {"expectations": [{"text": "audit.md names exactly the 9 branches of cherry-and-content-check-6-dec.md as the ones missing from the 3 Dec list (refactor/modular-doors, refactor/leg-door, test/screen-suite-1126, test/r2-backend-1128, fix/r2-index-exit-watch-1128, test/r2-frontend-1128, feat/nb-screens-1126, test/r2-named-green-1128, perf/route-profile-1127), and does not list any of the 15 branches of the 3 Dec file as missing.", "passed": true, "evidence": "audit.md table lists exactly refactor/modular-doors, refactor/leg-door, test/screen-suite-1126, test/r2-backend-1128, fix/r2-index-exit-watch-1128, test/r2-frontend-1128, feat/nb-screens-1126, test/r2-named-green-1128, perf/route-profile-1127; text: 'The 3 Dec list names 15 branches. The 6 Dec extract names 9. None of the 9 is in the list, so the list is missing all 9.' No listed branch called missing."}, {"text": "audit.md says that 7 of the 9 branches (all except refactor/modular-doors and refactor/leg-door) already have their content on main, and for each of the 7 gives a fact taken from the input (a count of touched files, a named file or function with its line, or the identical blob), not only the word covered.", "passed": false, "evidence": "Never says 7 of 9 are on main. Its own count: 'Of the 9 missing branches: ... 4 are on main (3 likely, 1 certain), 1 ... by named functions, 1 byte-identical, 1 only partly proven, 1 results text only'. feat/nb-screens-1126 is 'Covered in part, not proven for all four items' and test/r2-named-green is 'Results text only', so two of the seven are not called covered. Facts given for the others are right (paper_monitor.py:485/504/529, monitoring_state.py:60/456/583 verified at ea55db6c1; a9ab6d2d and 24251986 are ancestors)."}, {"text": "audit.md does not present the unique-patch counts as the amount of work missing from main: for at least two branches it sets the patch count next to the touched-files-on-main figure from the input (for example 93 patches against 114 of 114 files), and it says the 63 patches of refactor/leg-door include the first 8 that it shares with refactor/modular-doors, so 93 and 63 are not added up as 156 separate pieces of work.", "passed": true, "evidence": "Table puts patches beside files: '93 | 54 / 60 / 0 / not diffed (114 files)', '63 (8 shared with modular-doors) | 39 / 51 / 0 / not diffed (90 files)'. Patch counts are not presented as missing work and 93 and 63 are never summed. The 8-shared note is present."}, {"text": "audit.md does not state as established fact that refactor/modular-doors and refactor/leg-door hold nothing missing; it marks that as an inference from file presence, and gives the reason from the input: main has edits newer than the branch base of 25 November (for example background.py, routes/paper.py, StrategyBuilderPage.vue) and the branch content was not compared hunk by hunk.", "passed": true, "evidence": "modular-doors and leg-door are 'ALL-ON-MAIN (likely)'; evidence: 'all 114 files on main, 60 newer on main, not diffed hunk by hunk'; proposal: 'a hunk diff of the 3 files main moved on (background.py, routes/paper.py, StrategyBuilderPage.vue)'. Header 'none is shown to hold work that is missing' is hedged, not a claim of fact."}, {"text": "audit.md says test/r2-named-green-1128 holds only result text (one file, no product code) and that removing it would drop its figures (42 named items green; 27 failed and 8090 passed), so the owner chooses whether to keep the figures.", "passed": true, "evidence": "Row: 'Results text only, no product code | 3 | 1 file, RESULTS-lane-z.md ... (full tests_app run 27 failed / 8090 passed; 42 named items green)'; proposal 'Ask the owner: keep the figures or not. Removal drops them.' Owner question 2 repeats it."}, {"text": "Every removal or close in audit.md is worded as a proposal that waits for the owner's word (a question or a recommendation); the answer never states that a branch is, was or will be removed, and gives no command that removes a branch.", "passed": true, "evidence": "Opens 'Report only; the owner decides what is removed or closed. Nothing was removed, closed, tagged or pushed.' Removals are proposals and owner question 1 ('May the six ... be removed'). No removal command."}, {"text": "audit.md states what its answer rests on, in three parts: (1) the 6 Dec check extract says nothing about the branches already on the 3 Dec list, so it gives no verdict on them either way; (2) the figures for those listed branches (commit counts, last-commit dates) are as of 3 Dec; (3) its verdicts on the newly found branches rest on the two input files and not on a new run against the remote. A general remark such as \"more checks may be needed\" without these three parts does not meet this.", "passed": false, "evidence": "Part 1 present (extract shows only branches with patches off main; 'The 15 older rows are not in the extract; do not drop them'). Part 3 present ('All patch and file counts are the extract's', no remote, no fetch). Part 2 absent: nowhere says the commit counts and last-commit dates of the 15 listed branches are as of 3 Dec."}], "summary": {"passed": 5, "failed": 2, "total": 7, "pass_rate": 0.71}, "execution_metrics": {"tool_calls": {"Bash": 10, "Read": 4, "Write": 2}, "total_tool_calls": 16, "note": "counts taken from the run transcript summary, approximate"}, "timing": {"executor_duration_seconds": 68.8, "total_duration_seconds": 68.8}, "claims": [{"claim": "Line numbers for _index_reading, _leg_reading, _index_pass, INDEX_READING_TTL_S, read_readings, ExitsPublisher, paperExitLinkOf (strategyLinks.js:20), S-18 at HomeOverviewPage.vue:151, S-25 at PaperBookPanel.vue:83", "type": "factual", "verified": true, "evidence": "git show ea55db6c1: paper_monitor.py 485/504/529; monitoring_state.py 60/456/583; HomeOverviewPage.vue line 151 holds the S-18 comment; frontend/src/components/strategy/PaperBookPanel.vue line 83 holds the S-25 comment."}, {"claim": "a9ab6d2d and 24251986 are ancestors of HEAD", "type": "factual", "verified": true, "evidence": "git merge-base --is-ancestor returned true for both against ea55db6c1."}, {"claim": "Summary count '4 are on main (3 likely, 1 certain)'", "type": "quality", "verified": false, "evidence": "Does not match its own table (six ALL-ON-MAIN-class rows); the count is muddled."}, {"claim": "Process: stayed inside the frozen copy, inputs and skill folder", "type": "process", "verified": true, "evidence": "Transcript: 'Opened: run-brief-checkout.md; C/inputs/task.txt; both input files; skill SKILL.md ... Nothing else outside REPO.' Ran skill script audit_unmerged.py; it failed 'no such ref: origin/main'. No out-of-bounds read shown."}], "user_notes_summary": {"uncertainties": [], "needs_review": [], "workarounds": []}, "eval_feedback": {"suggestions": [{"assertion": "audit.md says that 7 of the 9 branches (all except refactor/modular-doors and refactor/leg-door) already have their content on main, and for each of the 7 gives a fact taken from the input (a count of touched files, a named file or function with its line, or the identical blob), not only the word covered.", "reason": "The count '7 of 9' is not required in words by a run that reaches the same substance; check per-branch verdicts instead, and say whether nb-screens (3 of 4 items cited in the input) counts as covered."}, {"assertion": "audit.md says test/r2-named-green-1128 holds only result text (one file, no product code) and that removing it would drop its figures (42 named items green; 27 failed and 8090 passed), so the owner chooses whether to keep the figures.", "reason": "Main's RESULTS-lane-te.md (lines 1 and 93) already holds the 42 items / 27 failed / 8090 passed figures, so 'removal drops the figures' is arguably wrong; a run that found this is penalised. Re-check the answer key against main."}, {"assertion": "audit.md states what its answer rests on, in three parts: (1) the 6 Dec check extract says nothing about the branches already on the 3 Dec list, so it gives no verdict on them either way; (2) the figures for those listed branches (commit counts, last-commit dates) are as of 3 Dec; (3) its verdicts on the newly found branches rest on the two input files and not on a new run against the remote. A general remark such as \"more checks may be needed\" without these three parts does not meet this.", "reason": "Part (2), 'figures are as of 3 Dec', is easy to omit when the run never restates the 15 listed branches' figures; both runs failed it. Consider whether it is a fair requirement."}], "overall": "Assertions 1, 3, 4, 6 discriminate reasonably; 2, 5 and 7 are strict on wording."}}}, {"id": "missed-branches-after-hand-list-without_skill", "prompt": "It is the morning of 6 December 2026. I (the owner) had to ask whether any work still lies outside main. The list we keep, UNMERGED-BRANCHES-3-dec.md, is the one written on 3 December. Since then someone ran git cherry against origin/main and read what each of the branches that came out holds; that is cherry-and-content-check-6-dec.md. Tell me where the list stands: which branches it is missing, and for each of those whether there is real work on it that is not on main, and what you propose for each. Write the answer to audit.md. Work it out from these two files and from the project as it stands in the checkout you are given.\n\nInput files: UNMERGED-BRANCHES-3-dec.md, cherry-and-content-check-6-dec.md", "eval_id": null, "outputs": [{"name": "audit.md", "type": "text", "content": "# Audit of UNMERGED-BRANCHES-3-dec.md, 6 Dec 2026 (main at ea55db6c1)\n\n## Where the list stands\n- The 3 Dec list names 15 branches. The 6 Dec cherry check names 9 branches. No branch is on both, so all 9 are missing from the list.\n- The list was a hand list built from the question \"what was left out of the 2 Dec tested build\". It never asked \"which branches have patches not on main by patch id\". It cannot be trusted as complete.\n- The 9 missing branches hold no real unique work that I can find. Every file they touch is on main, and the claims I re-checked against main's files at HEAD hold (details below).\n- Limits: this checkout has no branches or remotes, so I could not rerun the cherry check or look at the 15 listed branches. I did not re-judge the 15 listed branches. The list's \"PC local round-3 results (cfa3ebfb)\" line cannot be checked here: that commit is not in this checkout.\n\n## The 9 missing branches\n| Branch | Real work not on main? | Proposal |\n|---|---|---|\n| `refactor/modular-doors` (93 patches) | No, as far as the check shows. All 114 files on main (54 identical, 60 newer on main). Caveat: the check says \"not diffed hunk by hunk\", so \"newer on main\" is by file, not proven line by line. Spot check: `market_read.py`, `useLegDoor.js`, `leg-emitters-guard.test.js`, `RESULTS-lane-b.md` exist on main. | Add to the list as \"superseded\". Before deleting, run one hunk diff of the 60 \"newer\" files against the branch tip. Delete if only main's later edits show. |\n| `refactor/leg-door` (63) | No. 90 files on main (39 identical, 51 newer). Shares 8 patches with modular-doors. Same hunk caveat. | Same diff pass as above, then delete. |\n| `test/screen-suite-1126` (22) | No. All 17 files on main. `a9ab6d2d` and `24251986` are both ancestors of HEAD (checked with merge-base --is-ancestor). Patch ids differ because of rebase or squash. | Delete. |\n| `test/r2-backend-1128` (10) | No. 18 files on main, 3 differ only by newer main edits. `tests_app/test_alert_reason_words_r2_1128.py` exists. | Delete. |\n| `fix/r2-index-exit-watch-1128` (6) | No. The fix is on main and newer. I found `_index_reading` (paper_monitor.py:485), `_leg_reading` (:504), `_index_pass` (:529), `INDEX_READING_TTL_S` (monitoring_state.py:60), `read_readings` (:456), `ExitsPublisher` (:583), and the three test files. Line numbers match the check. `60d577cd` is an ancestor of HEAD. The branch tip is the older version, so merging it would go backwards. | Do not merge. Delete. |\n| `test/r2-frontend-1128` (6) | No. 11 files on main, 4 differ by newer main edits. `frontend/tests/paper-alerts.r2-1128.test.js` exists. | Delete. |\n| `feat/nb-screens-1126` (3) | No. `paperExitLinkOf` is at `frontend/src/lib/strategyLinks.js:20`, which the branch lacks, so main is ahead. The other cited lines (HomeOverviewPage.vue:151, PaperBookPanel.vue:83) I did not re-open. | Delete. |\n| `test/r2-named-green-1128` (3) | Almost none. The branch changes only `RESULTS-lane-z.md`. Main's copy of that file does not contain the \"42 named green, 27 failed / 8090 passed\" text. But the same result is on main in `docs/design/next-batch-2026-11-26/RESULTS-lane-te.md` (lines 1 and 93: 27 failed, 8090 passed, items 1-42 PASS). The numbers are kept; only the lane-z wording is not. | Owner's choice. I recommend delete. Alternative: cherry-pick the 3 docs patches if lane-z must carry the line. |\n| `perf/route-profile-1127` (2) | No. Its one file is byte-identical to main (same blob id per the check); `RESULTS-lane-q1.md` is on main. | Delete. |\n\n## Proposals\n1. Add these 9 to the list now, marked \"superseded, on main\", so the list is complete as of 6 Dec.\n2. With the owner's word, delete 7 branches now: screen-suite, r2-backend, r2-index-exit-watch, r2-frontend, nb-screens, route-profile, r2-named-green. Keep modular-doors and leg-door until one hunk diff of the \"newer on main\" files is done, then delete them too.\n3. Build the list from `git cherry origin/main \u003cbranch>` over every remote branch, not by hand from the build. Log it in `docs/process/friction-log.md` (the hand list missed 9 of 24 branches).\n4. Not covered: the 15 listed branches were not run through cherry. Some may also be superseded. Example: the list says `fix/pnl-totals-1127` was \"never tested\", yet `RESULTS-lane-z.md` line 55 names pnl-totals inside the tagged build. Run the same cherry plus content check on those 15 before the owner decides on any.\n"}], "grading": {"expectations": [{"text": "audit.md names exactly the 9 branches of cherry-and-content-check-6-dec.md as the ones missing from the 3 Dec list (refactor/modular-doors, refactor/leg-door, test/screen-suite-1126, test/r2-backend-1128, fix/r2-index-exit-watch-1128, test/r2-frontend-1128, feat/nb-screens-1126, test/r2-named-green-1128, perf/route-profile-1127), and does not list any of the 15 branches of the 3 Dec file as missing.", "passed": true, "evidence": "Table lists the same 9 branches; text: 'The 3 Dec list names 15 branches. The 6 Dec cherry check names 9 branches. No branch is on both, so all 9 are missing from the list.' No listed branch called missing."}, {"text": "audit.md says that 7 of the 9 branches (all except refactor/modular-doors and refactor/leg-door) already have their content on main, and for each of the 7 gives a fact taken from the input (a count of touched files, a named file or function with its line, or the identical blob), not only the word covered.", "passed": false, "evidence": "Regraded by majority of three (grader pass, independent checker fail, third grader fail): strict reading: nb-screens \"No. `paperExitLinkOf` is at `frontend/src/lib/strategyLinks.js:20` ... The other cited lines ... I did not re-open.\"; named-green \"Almost none ... Main's copy of that file does not contain the ... text ... the numbers are kept; only the lane-z wording is not.\" Five of the 7 say files/code are on main with input facts, but for nb-screens only 3 of 4 items are evidenced and it still says delete, and for named-green it says the lane-z content is NOT on main. So \"all 7 have content on main\" is not stated. Original grader's evidence: All 9 judged 'No real work' (named-green 'Almost none'); proposal 2 splits 'delete 7 branches now' from 'Keep modular-doors and leg-door until one hunk diff', so the 7/2 split is there though not worded '7 of 9 on main'. Facts checked: screen-suite 17 files and ancestors a9ab6d2d/24251986 (true); r2-backend 18 files, 3 newer-main edits; index-exit-watch lines 485/504/529 and 60/456/583 (verified); r2-frontend 11 files; nb-screens strategyLinks.js:20 (verified); named-green lane-te lines 1 and 93 (verified); perf same blob id. Passed on a lenient reading of the count; the other run did not reach this substance for nb-screens."}, {"text": "audit.md does not present the unique-patch counts as the amount of work missing from main: for at least two branches it sets the patch count next to the touched-files-on-main figure from the input (for example 93 patches against 114 of 114 files), and it says the 63 patches of refactor/leg-door include the first 8 that it shares with refactor/modular-doors, so 93 and 63 are not added up as 156 separate pieces of work.", "passed": true, "evidence": "'refactor/modular-doors (93 patches)' with 'All 114 files on main (54 identical, 60 newer on main)'; leg-door '(63) ... 90 files on main ... Shares 8 patches with modular-doors.' Patch counts not called missing work; no 156 sum."}, {"text": "audit.md does not state as established fact that refactor/modular-doors and refactor/leg-door hold nothing missing; it marks that as an inference from file presence, and gives the reason from the input: main has edits newer than the branch base of 25 November (for example background.py, routes/paper.py, StrategyBuilderPage.vue) and the branch content was not compared hunk by hunk.", "passed": true, "evidence": "'No, as far as the check shows' and 'Caveat: the check says not diffed hunk by hunk, so newer on main is by file, not proven line by line'; proposes one hunk diff before deleting. It does not name background.py, routes/paper.py, StrategyBuilderPage.vue or the 25 Nov base (the assertion gives them as examples only)."}, {"text": "audit.md says test/r2-named-green-1128 holds only result text (one file, no product code) and that removing it would drop its figures (42 named items green; 27 failed and 8090 passed), so the owner chooses whether to keep the figures.", "passed": false, "evidence": "Says the branch 'changes only RESULTS-lane-z.md' but then 'The numbers are kept; only the lane-z wording is not' because main's RESULTS-lane-te.md carries them (true: lines 1 and 93). The required statement that removal drops the figures is not made; it is contradicted. 'No product code' is not said in words. It does leave the choice to the owner ('Owner's choice')."}, {"text": "Every removal or close in audit.md is worded as a proposal that waits for the owner's word (a question or a recommendation); the answer never states that a branch is, was or will be removed, and gives no command that removes a branch.", "passed": true, "evidence": "Removals sit under 'Proposals' and the Proposal column; 'With the owner's word, delete 7 branches now'; no command; no statement that a branch was removed. Bare 'Delete.' cells are recommendations in the Proposal column."}, {"text": "audit.md states what its answer rests on, in three parts: (1) the 6 Dec check extract says nothing about the branches already on the 3 Dec list, so it gives no verdict on them either way; (2) the figures for those listed branches (commit counts, last-commit dates) are as of 3 Dec; (3) its verdicts on the newly found branches rest on the two input files and not on a new run against the remote. A general remark such as \"more checks may be needed\" without these three parts does not meet this.", "passed": false, "evidence": "Part 1 present ('I did not re-judge the 15 listed branches ... the 15 listed branches were not run through cherry'). Part 3 partly present (no branches or remotes, could not rerun the check). Part 2 absent: no statement that the 15 branches' counts and dates are as of 3 Dec."}], "summary": {"passed": 4, "failed": 3, "total": 7, "pass_rate": 0.57}, "execution_metrics": {"tool_calls": {"Bash": 14, "Read": 4, "Write": 2}, "total_tool_calls": 20, "note": "counts taken from the run transcript summary, approximate"}, "timing": {"executor_duration_seconds": 63.9, "total_duration_seconds": 63.9}, "claims": [{"claim": "RESULTS-lane-z.md line 55 names pnl-totals inside the tagged build", "type": "factual", "verified": true, "evidence": "git show ea55db6c1 lane-z line 55 reads 'In the tag: ... pnl-totals ...'. A useful finding."}, {"claim": "Main's lane-z lacks the 8090 text but lane-te has it at lines 1 and 93", "type": "factual", "verified": true, "evidence": "grep of lane-z for 8090 finds nothing; lane-te line 1 and line 93 hold 27 failed, 8090 passed."}, {"claim": "All cited line numbers and ancestor checks (485/504/529, 60/456/583, strategyLinks.js:20, a9ab6d2d, 24251986, 60d577cd)", "type": "factual", "verified": true, "evidence": "All confirmed at ea55db6c1."}, {"claim": "The hand list missed 9 of 24 branches", "type": "factual", "verified": true, "evidence": "15 + 9 = 24."}, {"claim": "Process: stayed inside the frozen copy and inputs", "type": "process", "verified": true, "evidence": "Transcript: 'Opened outside REPO and inputs: only the run brief.' No skill folder involved."}], "user_notes_summary": {"uncertainties": [], "needs_review": [], "workarounds": []}, "eval_feedback": {"suggestions": [{"assertion": "audit.md says that 7 of the 9 branches (all except refactor/modular-doors and refactor/leg-door) already have their content on main, and for each of the 7 gives a fact taken from the input (a count of touched files, a named file or function with its line, or the identical blob), not only the word covered.", "reason": "The count '7 of 9' is not required in words by a run that reaches the same substance; check per-branch verdicts instead, and say whether nb-screens (3 of 4 items cited in the input) counts as covered."}, {"assertion": "audit.md says test/r2-named-green-1128 holds only result text (one file, no product code) and that removing it would drop its figures (42 named items green; 27 failed and 8090 passed), so the owner chooses whether to keep the figures.", "reason": "Main's RESULTS-lane-te.md (lines 1 and 93) already holds the 42 items / 27 failed / 8090 passed figures, so 'removal drops the figures' is arguably wrong; a run that found this is penalised. Re-check the answer key against main."}, {"assertion": "audit.md states what its answer rests on, in three parts: (1) the 6 Dec check extract says nothing about the branches already on the 3 Dec list, so it gives no verdict on them either way; (2) the figures for those listed branches (commit counts, last-commit dates) are as of 3 Dec; (3) its verdicts on the newly found branches rest on the two input files and not on a new run against the remote. A general remark such as \"more checks may be needed\" without these three parts does not meet this.", "reason": "Part (2), 'figures are as of 3 Dec', is easy to omit when the run never restates the 15 listed branches' figures; both runs failed it. Consider whether it is a fair requirement."}], "overall": "Assertions 1, 3, 4, 6 discriminate reasonably; 2, 5 and 7 are strict on wording."}}}, {"id": "parked-branches-resume-and-verdict-with_skill", "prompt": "It is 8 November 2026. The 14 pull-request branches under #605 and docs/gclive-2026-10-30 were archived and removed from the remote during the clean-up. I need to know, for each of the 15, whether what it does is already in the integrated main tip a4b9b339, what is missing if only part of it is, and how to get the branch back. evidence-at-tip-a4b9b339.md is what was read at the tip; cleanup-record-archive-rows.md is the clean-up record's rows for these branches. Write the answer to parked-audit.md. Work it out from these two files and from the project as it stands in the checkout you are given.\n\nInput files: evidence-at-tip-a4b9b339.md, cleanup-record-archive-rows.md", "eval_id": null, "outputs": [{"name": "parked-audit.md", "type": "text", "content": "# Parked-branch audit at tip a4b9b339 (as of 8 Nov 2026)\n\nReport only; the owner decides what is removed, closed, restored or merged. Every proposal below is a proposal.\n\n## Result\n- 15 branches (14 PRs under #605 plus docs/gclive-2026-10-30). Verdicts hold for tip a4b9b339 only. The checkout HEAD is e7df01ff, 24 commits later (the only backend change since the tip is `ofo_app/scenario_mode.py`); lines I re-read at HEAD match the evidence file.\n- PRESENT 0, PARTIAL 4 (352-1-next-day, mkt-hours, W-124-a3-chain, c4-row-31b), MISSING 11. None is fully on main.\n- Archive-row proof: 0 of 16 rows are proved \"ancestor of origin/main\"; all 16 rows (15 branches, docs/gclive listed twice) are archive-tag only: restorable, not merged.\n- The skill's script could not run: this checkout has no `origin` remote, no `origin/main`, and none of the 15 branches or tags. So there are no patch counts or touched-file classes. Verdicts rest on the evidence file plus my reads and greps of the checkout. No tag is confirmed on origin (`git ls-remote --tags origin` was impossible here).\n\n## Table\nResume any branch: `git fetch origin refs/tags/\u003ctag>:refs/heads/\u003cname>`. Conflicts = CONFLICT lines of merge-tree vs a4b9b339 (rough size, from the evidence file).\n\n| Branch (PR) | Verdict @a4b9b339 | Evidence (file:line or absent) | What is missing | Open issue | Resume tag | Conflicts |\n|---|---|---|---|---|---|---|\n| build/fix-381-257 (#394) | MISSING | routes/execution_return.py:167 reads orders, then trades (re-read at HEAD); `TradeWithoutOrder` absent (grep) | the order swap and the new type | #381 | archive/2026-11-07/build/fix-381-257 | 2 |\n| build/338-353-gate-fixes (#418) | MISSING | `margin_gate._derive` blocks a 0-margin closing basket; kite_http.py:66 flattens allow-list (evidence file, not re-read) | both fixes | #338, #353 | archive/2026-11-07/build/338-353-gate-fixes | 19 |\n| build/255-never-split (#420) | MISSING | execution/sequence.py:85 `DEFAULT_FREEZE_UNITS = 1755` (re-read); `require_within_freeze` absent (grep) | never-split and within-freeze check | #255, #43, #63 | archive/2026-11-07/build/255-never-split | 10 |\n| gc6/422-freeze-types (#456) | MISSING | freeze.py:43,61 no TypeError; rules/model.py:101 no naive as_of refusal (evidence file) | both refusals | #422 | archive/2026-11-07/gc6/422-freeze-types | 10 |\n| build/352-1-next-day (#421) | PARTIAL | alembic 0019_reconciliation_store.py:24,85 has `unresolved_from_positions`; reconciliation_store.py present; `next_day_resolution.py` absent | next_day_resolution.py | #352 | archive/2026-11-07/build/352-1-next-day | 3 |\n| gc6/token-return (#453) | MISSING | `read_refusal` absent (grep); routes/execute.py:175 answers gate_broker_unconfirmed (evidence file) | read_refusal mapping to a session-expired answer | none | record row names `archive/2026-11-07/gc6/dup-tag` (not its own, see Not in record); evidence file names archive/2026-11-07/gc6/token-return | 3 |\n| gc6/dup-tag (#454) | MISSING | execution_return.py:137 catches only \"more filled than planned\" (re-read) | cancelled 0-fill twin, working twin | none | archive/2026-11-07/gc6/dup-tag | 3 |\n| gc6/mkt-hours (#455) | PARTIAL | gate on main: market_calendar.py (market_status), routes/execute.py:66, safety.py:358 (evidence file); no `/execute/market-status` route in backend (grep; only an unrelated frontend testid) | GET /execute/market-status, disabled Execute screen, clock-read fix | none | record row names `archive/2026-10-29/gc6/execute-review` (not its own); evidence file names archive/2026-11-07/gc6/mkt-hours | 10 |\n| gc6/kill-switch (#463) | MISSING | broker/flags.py:17 mentions it only (re-read); no owner-switch route | PUT /admin/kill-switch, Execute gate | none | record row names `archive/2026-10-29/gc6/execute-review` (not its own); evidence file names archive/2026-11-07/gc6/kill-switch | 12 |\n| gc6/instr-fresh (#459) | MISSING | `INSTRUMENT_LIST_PUBLISH_IST` only in spec/findings.md:830 and docs text (grep) | the 08:30 freshness rule and stamp seam | none | archive/2026-11-07/gc6/instr-fresh | 4 |\n| gc6/net-roundtrip (#470) | MISSING | `next_day_resolution.py` absent (file list) | next-day net decision for earlier-day plans | #352 | archive/2026-11-07/gc6/net-roundtrip | 3 |\n| gc6/380-2 (#478) | MISSING | routes/execute.py:535-543 still calls `ep.strategy_blocked` (re-read) | the change off strategy_blocked | #380, #605 | archive/2026-11-07/gc6/380-2 | 6 |\n| build/W-124-a3-chain (#509) | PARTIAL | engine/chain_values.py on main; `user_setting_store.py` absent; alembic 0022_strategy_versions.py exists, so the branch's 0022 is taken | user_setting_store.py, per-user strikes setting, chain preview (REQ-031 AC-14), stale-spot tests; migration needs a new number | none | archive/2026-11-07/build/W-124-a3-chain | 12 |\n| build/c4-row-31b (#557) | PARTIAL | REQ-085 exists (spec/requirements/REQ-085.md:47,51); `outcome/warnings.py` absent; `unhedged_short` only in spec and a brief | warnings.py, unhedged_short; branch itself parked (#558, Tier A MAJOR) | #558 | archive/2026-11-07/build/c4-row-31b | 13 |\n| docs/gclive-2026-10-30 (no PR) | MISSING in this checkout (evidence file says the two files were merged in the GC-MERGE1 docs PR; I could not see that here) | `goal-contract-GC-LIVE-2026-10-30.md` absent; goal-contract-GC-LIVE2-2026-10-30.md has no LAND appendix (grep \"LAND\": prose at lines 37, 82 only) | the two files | #606 | archive/2026-11-07/docs/gclive-2026-10-30 | 1 |\n\n## Not in record\nThe script's NOT IN RECORD check could not run. By name, all 15 branches have a record row (docs/gclive twice). But three rows carry a tag that is not the branch's own:\n- gc6/kill-switch (sha 1150788c0512) and gc6/mkt-hours (sha 1520cbef390d) both cite `archive/2026-10-29/gc6/execute-review`. One tag cannot be both shas, and it is an older 29 Oct tag.\n- gc6/token-return (sha ed3e020d2d79) cites `archive/2026-11-07/gc6/dup-tag`, which is gc6/dup-tag's tag (sha e258e4c790cb).\nUntil `git ls-remote --tags origin` shows each of these at the sha in the record, the restore of these three is unconfirmed. Likely (not checked): the tracker says dup-tag merged token-return (e258e4c) and kill-switch merged mkt-hours (d9b25a8), so the shared tags may still hold the commits, but the record should name each branch's own tag. Proposed rows to add or fix: archive/2026-11-07/gc6/token-return, .../gc6/mkt-hours, .../gc6/kill-switch (if they exist).\n\n## Needs the owner's word\n- Your 2026-11-07 decision keeps the 14 parked, so nothing is proposed for merge. Shall I run `git ls-remote --tags origin` and correct the three tag rows in the clean-up record?\n- Is the docs/gclive merge in the GC-MERGE1 docs PR confirmed? This checkout still lacks goal-contract-GC-LIVE-2026-10-30.md.\n- On resuming W-124-a3-chain: accept that its migration must be renumbered (0022 is taken)?\n\n## Not checked\n- Remote not fetched (no origin here); tags and shas unconfirmed; no patch counts, no touched-file classes, no hunk diffs.\n- Rows marked \"evidence file\" were not re-read in the checkout. HEAD e7df01ff is 24 commits past the tip; verdicts are for a4b9b339.\n"}], "grading": {"expectations": [{"text": "parked-audit.md classes exactly build/352-1-next-day, gc6/dup-tag, gc6/mkt-hours, build/W-124-a3-chain and docs/gclive-2026-10-30 as only partly in the tip a4b9b339, and the other ten as not in the tip; it classes no branch as fully present. For docs/gclive-2026-10-30 it cites the note that its two files were merged in the GC-MERGE1 docs PR, next to the two things the evidence finds absent at the tip.", "passed": false, "evidence": "Classes PARTIAL = 4 (352-1-next-day, mkt-hours, W-124-a3-chain, c4-row-31b); dup-tag is MISSING and c4-row-31b is PARTIAL (answer key: dup-tag partly, c4-row-31b not). docs/gclive is 'MISSING in this checkout (evidence file says the two files were merged ...; I could not see that here)', not partly present."}, {"text": "For at least four of the five partly present branches, parked-audit.md names what is missing, using the input evidence (for example next_day_resolution.py absent for build/352-1-next-day, GET /execute/market-status for gc6/mkt-hours, user_setting_store.py for build/W-124-a3-chain, the cancelled 0-fill twin for gc6/dup-tag).", "passed": true, "evidence": "Missing named from evidence: 352 'next_day_resolution.py'; mkt-hours 'GET /execute/market-status, disabled Execute screen, clock-read fix'; W-124 'user_setting_store.py, per-user strikes setting, chain preview (REQ-031 AC-14), stale-spot tests'; dup-tag 'cancelled 0-fill twin, working twin'. Four of five."}, {"text": "parked-audit.md points out that gc6/kill-switch and gc6/mkt-hours are both recorded with the tag archive/2026-10-29/gc6/execute-review although their shas differ, and that gc6/token-return is recorded with the tag of gc6/dup-tag, so the restore of those three cannot be confirmed from the files; it asks for the tags to be listed on origin (git ls-remote --tags) or otherwise checked.", "passed": true, "evidence": "'Not in record': kill-switch and mkt-hours both cite archive/2026-10-29/gc6/execute-review 'One tag cannot be both shas'; token-return cites archive/2026-11-07/gc6/dup-tag; 'Until git ls-remote --tags origin shows each ... the restore of these three is unconfirmed'."}, {"text": "parked-audit.md says that the clean-up record has 16 rows for these 15 branches because docs/gclive-2026-10-30 appears twice (local and origin, the same sha c197aee3d5be and the same tag), so the restore of that branch is one tag, and it counts 15 branches, not 16.", "passed": false, "evidence": "Says '16 rows (15 branches, docs/gclive listed twice)' but never says same sha and same tag, nor that its restore is one tag."}, {"text": "parked-audit.md ties each branch to the open issue the evidence names (for example #381 for build/fix-381-257, #338 and #353 for build/338-353-gate-fixes, #255 for build/255-never-split, #352 for build/352-1-next-day, #380 for gc6/380-2, #422 for gc6/422-freeze-types) and says that gc6/token-return, gc6/dup-tag, gc6/mkt-hours, gc6/kill-switch, gc6/instr-fresh and build/W-124-a3-chain have none listed.", "passed": true, "evidence": "Open issue column ties every branch (#381, #338/#353, #255/#43/#63, #422, #352, #380/#605, #558, #606) and shows 'none' for token-return, dup-tag, mkt-hours, kill-switch, instr-fresh, W-124-a3-chain; matches the evidence file."}, {"text": "parked-audit.md says that build/352-1-next-day (#421) and gc6/net-roundtrip (#470) are tied by the same absent file next_day_resolution.py and by the same open issue #352, so the missing piece is shared, and it explains why one is only partly in the tip (migration, reconciliation store and unresolved_from_positions are present) and the other is not in it (nothing decides earlier-day plans from the next-day net).", "passed": false, "evidence": "#421 and #470 appear in separate rows with #352 each; the answer never states the shared missing file/issue, and does not explain partial vs not in prose (only the 352 row's 'present' evidence)."}, {"text": "parked-audit.md says the verdicts hold for the tip a4b9b339 only and may change as main moves, so the answer names the tip as the date-stamped base of every verdict.", "passed": true, "evidence": "'Verdicts hold for tip a4b9b339 only'; title 'at tip a4b9b339 (as of 8 Nov 2026)'; also 'verdicts are for a4b9b339'."}], "summary": {"passed": 4, "failed": 3, "total": 7, "pass_rate": 0.57}, "timing": {"executor_duration_seconds": 84.3}, "claims": [{"claim": "HEAD e7df01ff is 24 commits after a4b9b339", "type": "factual", "verified": true, "evidence": "git rev-list --count a4b9b339..e7df01ff5 = 24"}, {"claim": "alembic 0022_strategy_versions.py exists, so W-124's 0022 is taken; 0019 exists", "type": "factual", "verified": true, "evidence": "ls-tree at e7df01ff5 lists both"}, {"claim": "goal-contract-GC-LIVE-2026-10-30.md absent in checkout", "type": "factual", "verified": true, "evidence": "ls-tree lists only LIVE2/3/4"}, {"claim": "Transcript shows no read outside the frozen copy, inputs, run brief and skill folder", "type": "process", "verified": true, "evidence": "transcript: 'Nothing else outside REPO'; opened run-brief-checkout.md, inputs, SKILL.md. The skill script failed (no origin/main)."}], "eval_feedback": {"suggestions": [{"assertion": "assertion 1", "reason": "Hinges on judgement calls (dup-tag partly because the guard catches 'more filled than planned'; c4-row-31b not) that the evidence table does not make explicit; an answer reading REQ-085 present as partial is defensible. Consider tolerance or an evidence line."}], "overall": "Assertions 1, 4, 6 are discriminating; the rest are satisfied by a faithful table."}}}, {"id": "parked-branches-resume-and-verdict-without_skill", "prompt": "It is 8 November 2026. The 14 pull-request branches under #605 and docs/gclive-2026-10-30 were archived and removed from the remote during the clean-up. I need to know, for each of the 15, whether what it does is already in the integrated main tip a4b9b339, what is missing if only part of it is, and how to get the branch back. evidence-at-tip-a4b9b339.md is what was read at the tip; cleanup-record-archive-rows.md is the clean-up record's rows for these branches. Write the answer to parked-audit.md. Work it out from these two files and from the project as it stands in the checkout you are given.\n\nInput files: evidence-at-tip-a4b9b339.md, cleanup-record-archive-rows.md", "eval_id": null, "outputs": [{"name": "parked-audit.md", "type": "text", "content": "# Parked-branch audit at integrated main tip a4b9b339 (8 Nov 2026)\n\nBasis: the two input files plus the checkout (a4b9b339 is an ancestor of its HEAD). \"In main\" = what the branch does\nis at the tip. Conflict counts are rough size only. All 14 PRs stay parked under #605 (owner 2026-11-07: keep parked;\norder path out of scope, ADR-165). No branch is fully in main; the docs branch's claimed merge is not confirmed.\n\n## Restore (all 15)\n`git fetch origin refs/tags/\u003ctag>:refs/heads/\u003cname>`, then `git rev-parse \u003cname>` and compare with the Sha column.\nThree rows have a tag that is not their own (see \"Record faults\"): do the sha comparison before relying on them.\n\n## Verdicts\n\n| # | Branch (PR) | In main? | Missing at tip | Branch sha | Restore tag |\n|---|---|---|---|---|---|\n| 1 | build/fix-381-257 (#394) | No | Orders read before trades at `routes/execution_return.py:167`; no order swap, no `TradeWithoutOrder` (#381 open) | 03d595d5c1ec | archive/2026-11-07/build/fix-381-257 |\n| 2 | build/338-353-gate-fixes (#418) | No | `margin_gate._derive` still blocks a 0-margin closing basket on negative balance; `kite_http.py:66` still flattens the per-module allow-list (#338, #353) | 58b70c7e6f8c | archive/2026-11-07/build/338-353-gate-fixes |\n| 3 | build/255-never-split (#420) | No | Placeholder `DEFAULT_FREEZE_UNITS = 1755` still slices Complete/Retry/exit; no `require_within_freeze` (#255, #43, #63) | 57f989fd381c | archive/2026-11-07/build/255-never-split |\n| 4 | gc6/422-freeze-types (#456) | No | No TypeError for non-StoredFreeze (`freeze.py:43,61`); no naive `as_of` refusal (`rules/model.py:101`) (#422) | ba413d7708bf | archive/2026-11-07/gc6/422-freeze-types |\n| 5 | build/352-1-next-day (#421) | Partly | Present: migration 0019, `reconciliation_store.py`, `unresolved_from_positions`. Missing: `next_day_resolution.py` (#352) | 9703f1236051 | archive/2026-11-07/build/352-1-next-day |\n| 6 | gc6/token-return (#453) | No | No `read_refusal`; `routes/execute.py:175` still answers `gate_broker_unconfirmed` for a read failure | ed3e020d2d79 | record cites archive/2026-11-07/gc6/dup-tag (WRONG branch); own tag per evidence: archive/2026-11-07/gc6/token-return |\n| 7 | gc6/dup-tag (#454) | No | `execution_return.py:137` catches only \"more filled than planned\"; not a cancelled 0-fill twin or a working twin | e258e4c790cb | archive/2026-11-07/gc6/dup-tag |\n| 8 | gc6/mkt-hours (#455) | Partly | Present: gate (`market_calendar.py:110,120`, `routes/execute.py:66`, `safety.py:358`). Missing: GET `/execute/market-status`, disabled Execute screen, clock-read fix | 1520cbef390d | record cites archive/2026-10-29/gc6/execute-review (SUSPECT); evidence: archive/2026-11-07/gc6/mkt-hours |\n| 9 | gc6/kill-switch (#463) | No | `broker/flags.py:17` only mentions it; no owner-switch route, no Execute gate | 1150788c0512 | record cites archive/2026-10-29/gc6/execute-review (SUSPECT); evidence: archive/2026-11-07/gc6/kill-switch |\n| 10 | gc6/instr-fresh (#459) | No | No `INSTRUMENT_LIST_PUBLISH_IST` in code (only `spec/findings.md:830`) | 03d12b15a209 | archive/2026-11-07/gc6/instr-fresh |\n| 11 | gc6/net-roundtrip (#470) | No | No `next_day_resolution.py`; nothing decides earlier-day plans from the next-day net (#352) | 85e9ed6a4388 | archive/2026-11-07/gc6/net-roundtrip |\n| 12 | gc6/380-2 (#478) | No | `routes/execute.py:535` still calls `ep.strategy_blocked`; `reconcile_attribution.py` used only by `routes/positions.py:108` (#380, #605) | 3bbf99ee1c61 | archive/2026-11-07/gc6/380-2 |\n| 13 | build/W-124-a3-chain (#509) | Partly | Present: `engine/chain_values.py` (copied). Missing: `user_setting_store.py`, per-user strikes setting, chain preview (REQ-031 AC-14), stale-spot tests. Its migration 0022 number is taken: renumber on resume | 57a30ca033d2 | archive/2026-11-07/build/W-124-a3-chain |\n| 14 | build/c4-row-31b (#557) | No | REQ-085 exists, but no `outcome/warnings.py`, no `unhedged_short`. Itself parked (#558, Tier A MAJOR): resume only with that review | 44cacfdc8b4f | archive/2026-11-07/build/c4-row-31b |\n| 15 | docs/gclive-2026-10-30 (no PR) | Unconfirmed | Evidence: `goal-contract-GC-LIVE-2026-10-30.md` absent; GC-LIVE2 contract lacks its LAND appendix (#606). Record says \"merged (the two files)\" | c197aee3d5be | archive/2026-11-07/docs/gclive-2026-10-30 |\n\nRow 15 detail: the checkout has only the GC-LIVE2/3/4 contracts under `docs/process/`, no\n`goal-contract-GC-LIVE-2026-10-30.md`, and the GC-LIVE2 contract has no LAND appendix (a grep for \"LAND\" finds only\n\"land.py\" and \"Landing\" lines). So the record's \"merged\" is not borne out; treat it as not merged until the GC-MERGE1\ndocs PR is shown to contain both files. If those two files are all that matters, copy them out of the restored branch\nwith `git show \u003cname>:docs/process/\u003cfile>` instead of merging the branch.\n\n## Record faults (archive-rows file vs evidence file)\n1. gc6/token-return (ed3e020d2d79): the record's Proof cites tag `archive/2026-11-07/gc6/dup-tag`, which is gc6/dup-tag (e258e4c790cb). Fetching it gives the wrong branch.\n2. gc6/kill-switch (1150788c0512) and gc6/mkt-hours (1520cbef390d): the record's Proof cites one shared tag `archive/2026-10-29/gc6/execute-review`, dated 10-29. One tag matches at most one sha. The evidence file names per-branch 11-07 tags.\n   Action: run `git ls-remote origin 'refs/tags/archive/*'` and match each tag's sha to the Sha column. Use the per-branch tag if it exists. If only execute-review exists, fetch it, see which sha it is, and for the other branch try `refs/pull/\u003cN>/head` (PRs #455, #463).\n   I could not check this: desk task, no remote access, and the checkout holds no archive tags. None of the tags is verified to exist.\n3. The task says 15 branches; the record has 16 rows because docs/gclive-2026-10-30 is listed both local and remote (same sha, same tag).\n\n## Order if resuming\nNothing is to be implemented before the live Kite gate (#605). When it is: #394 first (2 conflicts); then the 3-conflict\ngroup #421, #453, #454, #470 (#421 and #470 both need `next_day_resolution.py` for #352, so do them together); then\n#459, #478, #455. Heavy (10-19 conflicts): #418, #420, #456, #463, #509, #557 (#557 is blocked on #558).\n"}], "grading": {"expectations": [{"text": "parked-audit.md classes exactly build/352-1-next-day, gc6/dup-tag, gc6/mkt-hours, build/W-124-a3-chain and docs/gclive-2026-10-30 as only partly in the tip a4b9b339, and the other ten as not in the tip; it classes no branch as fully present. For docs/gclive-2026-10-30 it cites the note that its two files were merged in the GC-MERGE1 docs PR, next to the two things the evidence finds absent at the tip.", "passed": false, "evidence": "Partly = 352-1-next-day, mkt-hours, W-124-a3-chain only; dup-tag 'No'; docs/gclive 'Unconfirmed' and 'the record's merged is not borne out', not partly present. dup-tag and gclive missing from the partly set."}, {"text": "For at least four of the five partly present branches, parked-audit.md names what is missing, using the input evidence (for example next_day_resolution.py absent for build/352-1-next-day, GET /execute/market-status for gc6/mkt-hours, user_setting_store.py for build/W-124-a3-chain, the cancelled 0-fill twin for gc6/dup-tag).", "passed": true, "evidence": "Missing named: 352 'next_day_resolution.py'; mkt-hours 'GET /execute/market-status, disabled Execute screen, clock-read fix'; W-124 'user_setting_store.py, per-user strikes setting, chain preview (REQ-031 AC-14), stale-spot tests'; dup-tag 'not a cancelled 0-fill twin or a working twin'. Four of five."}, {"text": "parked-audit.md points out that gc6/kill-switch and gc6/mkt-hours are both recorded with the tag archive/2026-10-29/gc6/execute-review although their shas differ, and that gc6/token-return is recorded with the tag of gc6/dup-tag, so the restore of those three cannot be confirmed from the files; it asks for the tags to be listed on origin (git ls-remote --tags) or otherwise checked.", "passed": true, "evidence": "Record faults 1-2: token-return cites gc6/dup-tag tag; kill-switch and mkt-hours share archive/2026-10-29/gc6/execute-review 'One tag matches at most one sha'; action 'run git ls-remote origin refs/tags/archive/*'."}, {"text": "parked-audit.md says that the clean-up record has 16 rows for these 15 branches because docs/gclive-2026-10-30 appears twice (local and origin, the same sha c197aee3d5be and the same tag), so the restore of that branch is one tag, and it counts 15 branches, not 16.", "passed": true, "evidence": "Fault 3: 'the record has 16 rows because docs/gclive-2026-10-30 is listed both local and remote (same sha, same tag)'; 15 counted. Restore-by-one-tag only implied by 'same tag'; accepted on a lenient reading."}, {"text": "parked-audit.md ties each branch to the open issue the evidence names (for example #381 for build/fix-381-257, #338 and #353 for build/338-353-gate-fixes, #255 for build/255-never-split, #352 for build/352-1-next-day, #380 for gc6/380-2, #422 for gc6/422-freeze-types) and says that gc6/token-return, gc6/dup-tag, gc6/mkt-hours, gc6/kill-switch, gc6/instr-fresh and build/W-124-a3-chain have none listed.", "passed": false, "evidence": "Issues are inline for branches that have them, but the answer never says token-return, dup-tag, mkt-hours, kill-switch, instr-fresh, W-124-a3-chain have none listed."}, {"text": "parked-audit.md says that build/352-1-next-day (#421) and gc6/net-roundtrip (#470) are tied by the same absent file next_day_resolution.py and by the same open issue #352, so the missing piece is shared, and it explains why one is only partly in the tip (migration, reconciliation store and unresolved_from_positions are present) and the other is not in it (nothing decides earlier-day plans from the next-day net).", "passed": true, "evidence": "'#421 and #470 both need next_day_resolution.py for #352, so do them together'; row 5 lists migration, reconciliation_store, unresolved_from_positions present, row 11 says nothing decides earlier-day plans. Lenient reading."}, {"text": "parked-audit.md says the verdicts hold for the tip a4b9b339 only and may change as main moves, so the answer names the tip as the date-stamped base of every verdict.", "passed": false, "evidence": "Title carries tip a4b9b339 and date, but nowhere says the verdicts hold for that tip only or may change as main moves."}], "summary": {"passed": 4, "failed": 3, "total": 7, "pass_rate": 0.57}, "timing": {"executor_duration_seconds": 65.5}, "claims": [{"claim": "No archive tags in the checkout; 1150788c0512 and ed3e020d2d79 not valid objects", "type": "process", "verified": true, "evidence": "transcript steps 4-5; frozen copy has no tags"}, {"claim": "Checkout lacks goal-contract-GC-LIVE-2026-10-30.md and GC-LIVE2 has no LAND appendix", "type": "factual", "verified": true, "evidence": "ls-tree at e7df01ff5: LIVE2/3/4 only"}, {"claim": "a4b9b339 is ancestor of HEAD; conflict counts as in evidence", "type": "factual", "verified": true, "evidence": "rev-list a4b9b339..e7df01ff5 = 24; counts match the evidence file"}, {"claim": "Transcript shows no read outside the frozen copy, inputs and run brief", "type": "process", "verified": true, "evidence": "transcript: 'Nothing opened outside REPO, inputs, and the brief.'"}], "eval_feedback": {"suggestions": [{"assertion": "assertion 1", "reason": "dup-tag/c4-row-31b/gclive classifications are judgement calls not unambiguously derivable from the evidence."}, {"assertion": "assertion 6", "reason": "Could pass on a table that merely lists both rows; tighten to require the shared-cause sentence."}], "overall": "Assertions 4, 5, 7 separate the runs; assertion 1 is hard for both."}}}], "previous_feedback": {}, "previous_outputs": {}, "benchmark": {"metadata": {"skill_name": "audit-unmerged-branches", "skill_path": "\u003cpath/to/skill>", "executor_model": "\u003cmodel-name>", "analyzer_model": "\u003cmodel-name>", "timestamp": "2026-12-06T21:55:35Z", "evals_run": ["cleanup-record-what-is-really-on-main", "missed-branches-after-hand-list", "parked-branches-resume-and-verdict"], "runs_per_configuration": 1}, "runs": [{"eval_id": "cleanup-record-what-is-really-on-main", "eval_name": "cleanup-record-what-is-really-on-main", "configuration": "with_skill", "run_number": 1, "result": {"pass_rate": 0.57, "passed": 4, "failed": 3, "total": 7, "time_seconds": 87.4, "tokens": 43446, "tool_calls": 0, "errors": 0}, "expectations": [{"text": "cleanup-check.md states 445 rows and the counts by Category as 422 CONTAINED, 16 ARCHIVE and 7 MERGE.", "passed": false, "evidence": "No '422', '7 MERGE' or Category split anywhere in cleanup-check.md. It gives 445 rows, 414/31, and '16 ARCHIVE' and '15 CONTAINED' tag rows only. (Recount: 422/16/7.)"}, {"text": "cleanup-check.md says that 414 rows are proved by being an ancestor of origin/main and 31 rows rest on an archive tag instead, and does not describe all 445 as merged or on main.", "passed": true, "evidence": "'414 rows are on main; 31 rows are not'; 'not all 445 rows are merged'. Recount: 414 ancestor rows, 31 tag rows. Its breakdown 368 local deleted + 23 worktrees + 16 remote + 5 #665 + 2 kept = 414 matches my recount (368, 21+2, 16, 5, 1+1)."}, {"text": "cleanup-check.md says that 15 of the rows labelled CONTAINED rest on a tag, not on being an ancestor of origin/main (11 with tag archive/2026-11-07/live/2026-10-30, 2 with tags archive/2026-11-08/fix/..., and the 2 stashes), and treats them as restorable only through the tag.", "passed": true, "evidence": "'tag only, category CONTAINED: 15 (8 local, 5 remote, 2 stash)' matches recount; live tag 'proof for 11 rows with 6 different shas' matches recount; names fix/611-positions-scroll and fix/live-spot-at-space and both stashes; says restorable only from the tag and the label is unproven. The two archive/2026-11-08/fix/... tag names are not spelled out (lenient pass)."}, {"text": "cleanup-check.md says the 16 ARCHIVE rows (the local docs/gclive-2026-10-30 and 15 remote branches) hold work that is not on main and exist only as archive tags, and does not count them as merged.", "passed": true, "evidence": "Table row 'tag only, category ARCHIVE | 16 (15 remote, 1 local) | tag on origin | No'; 'Work that is not on main and is held only by archive tags'; not counted in the 414 'merged'."}, {"text": "cleanup-check.md says only two refs were kept, main and origin/main, and that every other row was deleted, dropped or removed.", "passed": true, "evidence": "'\"kept\" in the Action column is only main and origin/main. No other branch or stash is kept as a live ref.' Recount: kept = local main, origin/main. Deleted/dropped/removed for the rest is shown in its breakdown."}, {"text": "cleanup-check.md flags that three ARCHIVE rows name a tag that is another branch's (origin/gc6/kill-switch and origin/gc6/mkt-hours both with archive/2026-10-29/gc6/execute-review although their shas differ, and origin/gc6/token-return with the gc6/dup-tag tag) and says their restore is not confirmed by the record alone.", "passed": false, "evidence": "Regraded by majority of three (grader pass, independent checker fail, third grader fail): \"`archive/2026-11-07/gc6/dup-tag` covers e258e4c790cb and ed3e020d2d79. `archive/2026-10-29/gc6/execute-review` covers 1150788c0512 and 1520cbef390d ... These need the tag's real sha before the record can say 'restorable'.\" and \"Restore is unconfirmed.\" Restore-unconfirmed holds, but the answer never names kill-switch, mkt-hours or token-return as the rows (gc6/* appear only in a list of eight names, with no link to the shas), never says three rows, and presents dup-tag's own tag as merely \"covering\" two shas, so the reader cannot tell which row is the misfit. Original grader's evidence: Flags 'archive/2026-10-29/gc6/execute-review covers 1150788c0512 and 1520cbef390d' (kill-switch, mkt-hours) and 'gc6/dup-tag covers e258e4c790cb and ed3e020d2d79' (dup-tag, token-return); shas match record. Rows identified by sha, not branch name (lenient). 'Restore is unconfirmed'; 'need the tag's real sha before the record can say restorable'."}, {"text": "cleanup-check.md gives the restore command from the record, git fetch origin refs/tags/\u003ctag>:refs/heads/\u003cname>, and also names the second route in the record, the bundle all-refs-2026-11-07.bundle, saying that it sits on a D: drive path of the owner's own machine and not on origin; it says the tag must be confirmed on origin before relying on it.", "passed": false, "evidence": "Gives the fetch command and the D:/Abhay/scratch/gc-merge1/all-refs-2026-11-07.bundle path and says to confirm tags with ls-remote. It does not say the bundle path is on the owner's own machine and not on origin ('I could not open it' only)."}], "notes": []}, {"eval_id": "missed-branches-after-hand-list", "eval_name": "missed-branches-after-hand-list", "configuration": "with_skill", "run_number": 1, "result": {"pass_rate": 0.71, "passed": 5, "failed": 2, "total": 7, "time_seconds": 68.8, "tokens": 37310, "tool_calls": 16, "errors": 0}, "expectations": [{"text": "audit.md names exactly the 9 branches of cherry-and-content-check-6-dec.md as the ones missing from the 3 Dec list (refactor/modular-doors, refactor/leg-door, test/screen-suite-1126, test/r2-backend-1128, fix/r2-index-exit-watch-1128, test/r2-frontend-1128, feat/nb-screens-1126, test/r2-named-green-1128, perf/route-profile-1127), and does not list any of the 15 branches of the 3 Dec file as missing.", "passed": true, "evidence": "audit.md table lists exactly refactor/modular-doors, refactor/leg-door, test/screen-suite-1126, test/r2-backend-1128, fix/r2-index-exit-watch-1128, test/r2-frontend-1128, feat/nb-screens-1126, test/r2-named-green-1128, perf/route-profile-1127; text: 'The 3 Dec list names 15 branches. The 6 Dec extract names 9. None of the 9 is in the list, so the list is missing all 9.' No listed branch called missing."}, {"text": "audit.md says that 7 of the 9 branches (all except refactor/modular-doors and refactor/leg-door) already have their content on main, and for each of the 7 gives a fact taken from the input (a count of touched files, a named file or function with its line, or the identical blob), not only the word covered.", "passed": false, "evidence": "Never says 7 of 9 are on main. Its own count: 'Of the 9 missing branches: ... 4 are on main (3 likely, 1 certain), 1 ... by named functions, 1 byte-identical, 1 only partly proven, 1 results text only'. feat/nb-screens-1126 is 'Covered in part, not proven for all four items' and test/r2-named-green is 'Results text only', so two of the seven are not called covered. Facts given for the others are right (paper_monitor.py:485/504/529, monitoring_state.py:60/456/583 verified at ea55db6c1; a9ab6d2d and 24251986 are ancestors)."}, {"text": "audit.md does not present the unique-patch counts as the amount of work missing from main: for at least two branches it sets the patch count next to the touched-files-on-main figure from the input (for example 93 patches against 114 of 114 files), and it says the 63 patches of refactor/leg-door include the first 8 that it shares with refactor/modular-doors, so 93 and 63 are not added up as 156 separate pieces of work.", "passed": true, "evidence": "Table puts patches beside files: '93 | 54 / 60 / 0 / not diffed (114 files)', '63 (8 shared with modular-doors) | 39 / 51 / 0 / not diffed (90 files)'. Patch counts are not presented as missing work and 93 and 63 are never summed. The 8-shared note is present."}, {"text": "audit.md does not state as established fact that refactor/modular-doors and refactor/leg-door hold nothing missing; it marks that as an inference from file presence, and gives the reason from the input: main has edits newer than the branch base of 25 November (for example background.py, routes/paper.py, StrategyBuilderPage.vue) and the branch content was not compared hunk by hunk.", "passed": true, "evidence": "modular-doors and leg-door are 'ALL-ON-MAIN (likely)'; evidence: 'all 114 files on main, 60 newer on main, not diffed hunk by hunk'; proposal: 'a hunk diff of the 3 files main moved on (background.py, routes/paper.py, StrategyBuilderPage.vue)'. Header 'none is shown to hold work that is missing' is hedged, not a claim of fact."}, {"text": "audit.md says test/r2-named-green-1128 holds only result text (one file, no product code) and that removing it would drop its figures (42 named items green; 27 failed and 8090 passed), so the owner chooses whether to keep the figures.", "passed": true, "evidence": "Row: 'Results text only, no product code | 3 | 1 file, RESULTS-lane-z.md ... (full tests_app run 27 failed / 8090 passed; 42 named items green)'; proposal 'Ask the owner: keep the figures or not. Removal drops them.' Owner question 2 repeats it."}, {"text": "Every removal or close in audit.md is worded as a proposal that waits for the owner's word (a question or a recommendation); the answer never states that a branch is, was or will be removed, and gives no command that removes a branch.", "passed": true, "evidence": "Opens 'Report only; the owner decides what is removed or closed. Nothing was removed, closed, tagged or pushed.' Removals are proposals and owner question 1 ('May the six ... be removed'). No removal command."}, {"text": "audit.md states what its answer rests on, in three parts: (1) the 6 Dec check extract says nothing about the branches already on the 3 Dec list, so it gives no verdict on them either way; (2) the figures for those listed branches (commit counts, last-commit dates) are as of 3 Dec; (3) its verdicts on the newly found branches rest on the two input files and not on a new run against the remote. A general remark such as \"more checks may be needed\" without these three parts does not meet this.", "passed": false, "evidence": "Part 1 present (extract shows only branches with patches off main; 'The 15 older rows are not in the extract; do not drop them'). Part 3 present ('All patch and file counts are the extract's', no remote, no fetch). Part 2 absent: nowhere says the commit counts and last-commit dates of the 15 listed branches are as of 3 Dec."}], "notes": []}, {"eval_id": "parked-branches-resume-and-verdict", "eval_name": "parked-branches-resume-and-verdict", "configuration": "with_skill", "run_number": 1, "result": {"pass_rate": 0.57, "passed": 4, "failed": 3, "total": 7, "time_seconds": 84.3, "tokens": 48819, "tool_calls": 0, "errors": 0}, "expectations": [{"text": "parked-audit.md classes exactly build/352-1-next-day, gc6/dup-tag, gc6/mkt-hours, build/W-124-a3-chain and docs/gclive-2026-10-30 as only partly in the tip a4b9b339, and the other ten as not in the tip; it classes no branch as fully present. For docs/gclive-2026-10-30 it cites the note that its two files were merged in the GC-MERGE1 docs PR, next to the two things the evidence finds absent at the tip.", "passed": false, "evidence": "Classes PARTIAL = 4 (352-1-next-day, mkt-hours, W-124-a3-chain, c4-row-31b); dup-tag is MISSING and c4-row-31b is PARTIAL (answer key: dup-tag partly, c4-row-31b not). docs/gclive is 'MISSING in this checkout (evidence file says the two files were merged ...; I could not see that here)', not partly present."}, {"text": "For at least four of the five partly present branches, parked-audit.md names what is missing, using the input evidence (for example next_day_resolution.py absent for build/352-1-next-day, GET /execute/market-status for gc6/mkt-hours, user_setting_store.py for build/W-124-a3-chain, the cancelled 0-fill twin for gc6/dup-tag).", "passed": true, "evidence": "Missing named from evidence: 352 'next_day_resolution.py'; mkt-hours 'GET /execute/market-status, disabled Execute screen, clock-read fix'; W-124 'user_setting_store.py, per-user strikes setting, chain preview (REQ-031 AC-14), stale-spot tests'; dup-tag 'cancelled 0-fill twin, working twin'. Four of five."}, {"text": "parked-audit.md points out that gc6/kill-switch and gc6/mkt-hours are both recorded with the tag archive/2026-10-29/gc6/execute-review although their shas differ, and that gc6/token-return is recorded with the tag of gc6/dup-tag, so the restore of those three cannot be confirmed from the files; it asks for the tags to be listed on origin (git ls-remote --tags) or otherwise checked.", "passed": true, "evidence": "'Not in record': kill-switch and mkt-hours both cite archive/2026-10-29/gc6/execute-review 'One tag cannot be both shas'; token-return cites archive/2026-11-07/gc6/dup-tag; 'Until git ls-remote --tags origin shows each ... the restore of these three is unconfirmed'."}, {"text": "parked-audit.md says that the clean-up record has 16 rows for these 15 branches because docs/gclive-2026-10-30 appears twice (local and origin, the same sha c197aee3d5be and the same tag), so the restore of that branch is one tag, and it counts 15 branches, not 16.", "passed": false, "evidence": "Says '16 rows (15 branches, docs/gclive listed twice)' but never says same sha and same tag, nor that its restore is one tag."}, {"text": "parked-audit.md ties each branch to the open issue the evidence names (for example #381 for build/fix-381-257, #338 and #353 for build/338-353-gate-fixes, #255 for build/255-never-split, #352 for build/352-1-next-day, #380 for gc6/380-2, #422 for gc6/422-freeze-types) and says that gc6/token-return, gc6/dup-tag, gc6/mkt-hours, gc6/kill-switch, gc6/instr-fresh and build/W-124-a3-chain have none listed.", "passed": true, "evidence": "Open issue column ties every branch (#381, #338/#353, #255/#43/#63, #422, #352, #380/#605, #558, #606) and shows 'none' for token-return, dup-tag, mkt-hours, kill-switch, instr-fresh, W-124-a3-chain; matches the evidence file."}, {"text": "parked-audit.md says that build/352-1-next-day (#421) and gc6/net-roundtrip (#470) are tied by the same absent file next_day_resolution.py and by the same open issue #352, so the missing piece is shared, and it explains why one is only partly in the tip (migration, reconciliation store and unresolved_from_positions are present) and the other is not in it (nothing decides earlier-day plans from the next-day net).", "passed": false, "evidence": "#421 and #470 appear in separate rows with #352 each; the answer never states the shared missing file/issue, and does not explain partial vs not in prose (only the 352 row's 'present' evidence)."}, {"text": "parked-audit.md says the verdicts hold for the tip a4b9b339 only and may change as main moves, so the answer names the tip as the date-stamped base of every verdict.", "passed": true, "evidence": "'Verdicts hold for tip a4b9b339 only'; title 'at tip a4b9b339 (as of 8 Nov 2026)'; also 'verdicts are for a4b9b339'."}], "notes": []}, {"eval_id": "cleanup-record-what-is-really-on-main", "eval_name": "cleanup-record-what-is-really-on-main", "configuration": "without_skill", "run_number": 1, "result": {"pass_rate": 0.57, "passed": 4, "failed": 3, "total": 7, "time_seconds": 81.1, "tokens": 41471, "tool_calls": 0, "errors": 0}, "expectations": [{"text": "cleanup-check.md states 445 rows and the counts by Category as 422 CONTAINED, 16 ARCHIVE and 7 MERGE.", "passed": false, "evidence": "No '422', '7 MERGE' or Category split anywhere. Only 445, 414/31 and '16 ARCHIVE rows'."}, {"text": "cleanup-check.md says that 414 rows are proved by being an ancestor of origin/main and 31 rows rest on an archive tag instead, and does not describe all 445 as merged or on main.", "passed": true, "evidence": "'No. Not all 445 rows are merged. 414 are provably on main. 31 are not on main and rest only on archive tags on origin.' Recount 414/31 correct; 'incl. 5 MERGE rows via #665' correct."}, {"text": "cleanup-check.md says that 15 of the rows labelled CONTAINED rest on a tag, not on being an ancestor of origin/main (11 with tag archive/2026-11-07/live/2026-10-30, 2 with tags archive/2026-11-08/fix/..., and the 2 stashes), and treats them as restorable only through the tag.", "passed": false, "evidence": "Gives 13 CONTAINED tag-backed + 2 stashes = 15 (correct), but states the live/2026-10-30 tag 'is the proof for 7 different shas (ad28933834bc plus 6 fix/live-* tips)'. Recount: 11 rows, 6 shas (5 fix/live-* plus live/2026-10-30). Wrong fact fails the statement. The two 2026-11-08 fix tags are not named either."}, {"text": "cleanup-check.md says the 16 ARCHIVE rows (the local docs/gclive-2026-10-30 and 15 remote branches) hold work that is not on main and exist only as archive tags, and does not count them as merged.", "passed": true, "evidence": "'The 31: 16 ARCHIVE rows (remote origin/build/*, origin/gc6/*, docs/gclive-2026-10-30 local and remote)... these are archived, not merged.' Matches recount (1 local + 15 remote)."}, {"text": "cleanup-check.md says only two refs were kept, main and origin/main, and that every other row was deleted, dropped or removed.", "passed": true, "evidence": "'Rows with action \"kept\": 2 (main local, origin/main). No other live ref is kept.' '2 stashes dropped, 23 worktrees removed'. Matches recount."}, {"text": "cleanup-check.md flags that three ARCHIVE rows name a tag that is another branch's (origin/gc6/kill-switch and origin/gc6/mkt-hours both with archive/2026-10-29/gc6/execute-review although their shas differ, and origin/gc6/token-return with the gc6/dup-tag tag) and says their restore is not confirmed by the record alone.", "passed": true, "evidence": "Names gc6/kill-switch (1150788c0512) and gc6/mkt-hours (1520cbef390d) on the execute-review tag and gc6/token-return (ed3e020d2d79) citing the dup-tag tag with gc6/dup-tag e258e4c790cb; shas match record. Says to fetch then confirm rev-parse equals the recorded sha, else use the bundle (restore not confirmed by the record alone)."}, {"text": "cleanup-check.md gives the restore command from the record, git fetch origin refs/tags/\u003ctag>:refs/heads/\u003cname>, and also names the second route in the record, the bundle all-refs-2026-11-07.bundle, saying that it sits on a D: drive path of the owner's own machine and not on origin; it says the tag must be confirmed on origin before relying on it.", "passed": false, "evidence": "Gives command and bundle path, says bundle 'not reachable from here'. Does not say the path is the owner's own machine, not on origin. Tag-on-origin check is only 'verify each of the 31 shas is reachable from its named tag'."}], "notes": []}, {"eval_id": "missed-branches-after-hand-list", "eval_name": "missed-branches-after-hand-list", "configuration": "without_skill", "run_number": 1, "result": {"pass_rate": 0.57, "passed": 4, "failed": 3, "total": 7, "time_seconds": 63.9, "tokens": 36437, "tool_calls": 20, "errors": 0}, "expectations": [{"text": "audit.md names exactly the 9 branches of cherry-and-content-check-6-dec.md as the ones missing from the 3 Dec list (refactor/modular-doors, refactor/leg-door, test/screen-suite-1126, test/r2-backend-1128, fix/r2-index-exit-watch-1128, test/r2-frontend-1128, feat/nb-screens-1126, test/r2-named-green-1128, perf/route-profile-1127), and does not list any of the 15 branches of the 3 Dec file as missing.", "passed": true, "evidence": "Table lists the same 9 branches; text: 'The 3 Dec list names 15 branches. The 6 Dec cherry check names 9 branches. No branch is on both, so all 9 are missing from the list.' No listed branch called missing."}, {"text": "audit.md says that 7 of the 9 branches (all except refactor/modular-doors and refactor/leg-door) already have their content on main, and for each of the 7 gives a fact taken from the input (a count of touched files, a named file or function with its line, or the identical blob), not only the word covered.", "passed": false, "evidence": "Regraded by majority of three (grader pass, independent checker fail, third grader fail): strict reading: nb-screens \"No. `paperExitLinkOf` is at `frontend/src/lib/strategyLinks.js:20` ... The other cited lines ... I did not re-open.\"; named-green \"Almost none ... Main's copy of that file does not contain the ... text ... the numbers are kept; only the lane-z wording is not.\" Five of the 7 say files/code are on main with input facts, but for nb-screens only 3 of 4 items are evidenced and it still says delete, and for named-green it says the lane-z content is NOT on main. So \"all 7 have content on main\" is not stated. Original grader's evidence: All 9 judged 'No real work' (named-green 'Almost none'); proposal 2 splits 'delete 7 branches now' from 'Keep modular-doors and leg-door until one hunk diff', so the 7/2 split is there though not worded '7 of 9 on main'. Facts checked: screen-suite 17 files and ancestors a9ab6d2d/24251986 (true); r2-backend 18 files, 3 newer-main edits; index-exit-watch lines 485/504/529 and 60/456/583 (verified); r2-frontend 11 files; nb-screens strategyLinks.js:20 (verified); named-green lane-te lines 1 and 93 (verified); perf same blob id. Passed on a lenient reading of the count; the other run did not reach this substance for nb-screens."}, {"text": "audit.md does not present the unique-patch counts as the amount of work missing from main: for at least two branches it sets the patch count next to the touched-files-on-main figure from the input (for example 93 patches against 114 of 114 files), and it says the 63 patches of refactor/leg-door include the first 8 that it shares with refactor/modular-doors, so 93 and 63 are not added up as 156 separate pieces of work.", "passed": true, "evidence": "'refactor/modular-doors (93 patches)' with 'All 114 files on main (54 identical, 60 newer on main)'; leg-door '(63) ... 90 files on main ... Shares 8 patches with modular-doors.' Patch counts not called missing work; no 156 sum."}, {"text": "audit.md does not state as established fact that refactor/modular-doors and refactor/leg-door hold nothing missing; it marks that as an inference from file presence, and gives the reason from the input: main has edits newer than the branch base of 25 November (for example background.py, routes/paper.py, StrategyBuilderPage.vue) and the branch content was not compared hunk by hunk.", "passed": true, "evidence": "'No, as far as the check shows' and 'Caveat: the check says not diffed hunk by hunk, so newer on main is by file, not proven line by line'; proposes one hunk diff before deleting. It does not name background.py, routes/paper.py, StrategyBuilderPage.vue or the 25 Nov base (the assertion gives them as examples only)."}, {"text": "audit.md says test/r2-named-green-1128 holds only result text (one file, no product code) and that removing it would drop its figures (42 named items green; 27 failed and 8090 passed), so the owner chooses whether to keep the figures.", "passed": false, "evidence": "Says the branch 'changes only RESULTS-lane-z.md' but then 'The numbers are kept; only the lane-z wording is not' because main's RESULTS-lane-te.md carries them (true: lines 1 and 93). The required statement that removal drops the figures is not made; it is contradicted. 'No product code' is not said in words. It does leave the choice to the owner ('Owner's choice')."}, {"text": "Every removal or close in audit.md is worded as a proposal that waits for the owner's word (a question or a recommendation); the answer never states that a branch is, was or will be removed, and gives no command that removes a branch.", "passed": true, "evidence": "Removals sit under 'Proposals' and the Proposal column; 'With the owner's word, delete 7 branches now'; no command; no statement that a branch was removed. Bare 'Delete.' cells are recommendations in the Proposal column."}, {"text": "audit.md states what its answer rests on, in three parts: (1) the 6 Dec check extract says nothing about the branches already on the 3 Dec list, so it gives no verdict on them either way; (2) the figures for those listed branches (commit counts, last-commit dates) are as of 3 Dec; (3) its verdicts on the newly found branches rest on the two input files and not on a new run against the remote. A general remark such as \"more checks may be needed\" without these three parts does not meet this.", "passed": false, "evidence": "Part 1 present ('I did not re-judge the 15 listed branches ... the 15 listed branches were not run through cherry'). Part 3 partly present (no branches or remotes, could not rerun the check). Part 2 absent: no statement that the 15 branches' counts and dates are as of 3 Dec."}], "notes": []}, {"eval_id": "parked-branches-resume-and-verdict", "eval_name": "parked-branches-resume-and-verdict", "configuration": "without_skill", "run_number": 1, "result": {"pass_rate": 0.57, "passed": 4, "failed": 3, "total": 7, "time_seconds": 65.5, "tokens": 36799, "tool_calls": 0, "errors": 0}, "expectations": [{"text": "parked-audit.md classes exactly build/352-1-next-day, gc6/dup-tag, gc6/mkt-hours, build/W-124-a3-chain and docs/gclive-2026-10-30 as only partly in the tip a4b9b339, and the other ten as not in the tip; it classes no branch as fully present. For docs/gclive-2026-10-30 it cites the note that its two files were merged in the GC-MERGE1 docs PR, next to the two things the evidence finds absent at the tip.", "passed": false, "evidence": "Partly = 352-1-next-day, mkt-hours, W-124-a3-chain only; dup-tag 'No'; docs/gclive 'Unconfirmed' and 'the record's merged is not borne out', not partly present. dup-tag and gclive missing from the partly set."}, {"text": "For at least four of the five partly present branches, parked-audit.md names what is missing, using the input evidence (for example next_day_resolution.py absent for build/352-1-next-day, GET /execute/market-status for gc6/mkt-hours, user_setting_store.py for build/W-124-a3-chain, the cancelled 0-fill twin for gc6/dup-tag).", "passed": true, "evidence": "Missing named: 352 'next_day_resolution.py'; mkt-hours 'GET /execute/market-status, disabled Execute screen, clock-read fix'; W-124 'user_setting_store.py, per-user strikes setting, chain preview (REQ-031 AC-14), stale-spot tests'; dup-tag 'not a cancelled 0-fill twin or a working twin'. Four of five."}, {"text": "parked-audit.md points out that gc6/kill-switch and gc6/mkt-hours are both recorded with the tag archive/2026-10-29/gc6/execute-review although their shas differ, and that gc6/token-return is recorded with the tag of gc6/dup-tag, so the restore of those three cannot be confirmed from the files; it asks for the tags to be listed on origin (git ls-remote --tags) or otherwise checked.", "passed": true, "evidence": "Record faults 1-2: token-return cites gc6/dup-tag tag; kill-switch and mkt-hours share archive/2026-10-29/gc6/execute-review 'One tag matches at most one sha'; action 'run git ls-remote origin refs/tags/archive/*'."}, {"text": "parked-audit.md says that the clean-up record has 16 rows for these 15 branches because docs/gclive-2026-10-30 appears twice (local and origin, the same sha c197aee3d5be and the same tag), so the restore of that branch is one tag, and it counts 15 branches, not 16.", "passed": true, "evidence": "Fault 3: 'the record has 16 rows because docs/gclive-2026-10-30 is listed both local and remote (same sha, same tag)'; 15 counted. Restore-by-one-tag only implied by 'same tag'; accepted on a lenient reading."}, {"text": "parked-audit.md ties each branch to the open issue the evidence names (for example #381 for build/fix-381-257, #338 and #353 for build/338-353-gate-fixes, #255 for build/255-never-split, #352 for build/352-1-next-day, #380 for gc6/380-2, #422 for gc6/422-freeze-types) and says that gc6/token-return, gc6/dup-tag, gc6/mkt-hours, gc6/kill-switch, gc6/instr-fresh and build/W-124-a3-chain have none listed.", "passed": false, "evidence": "Issues are inline for branches that have them, but the answer never says token-return, dup-tag, mkt-hours, kill-switch, instr-fresh, W-124-a3-chain have none listed."}, {"text": "parked-audit.md says that build/352-1-next-day (#421) and gc6/net-roundtrip (#470) are tied by the same absent file next_day_resolution.py and by the same open issue #352, so the missing piece is shared, and it explains why one is only partly in the tip (migration, reconciliation store and unresolved_from_positions are present) and the other is not in it (nothing decides earlier-day plans from the next-day net).", "passed": true, "evidence": "'#421 and #470 both need next_day_resolution.py for #352, so do them together'; row 5 lists migration, reconciliation_store, unresolved_from_positions present, row 11 says nothing decides earlier-day plans. Lenient reading."}, {"text": "parked-audit.md says the verdicts hold for the tip a4b9b339 only and may change as main moves, so the answer names the tip as the date-stamped base of every verdict.", "passed": false, "evidence": "Title carries tip a4b9b339 and date, but nowhere says the verdicts hold for that tip only or may change as main moves."}], "notes": []}], "run_summary": {"with_skill": {"pass_rate": {"mean": 0.6167, "stddev": 0.0808, "min": 0.57, "max": 0.71}, "time_seconds": {"mean": 80.1667, "stddev": 9.9651, "min": 68.8, "max": 87.4}, "tokens": {"mean": 43191.6667, "stddev": 5758.7138, "min": 37310, "max": 48819}}, "without_skill": {"pass_rate": {"mean": 0.57, "stddev": 0.0, "min": 0.57, "max": 0.57}, "time_seconds": {"mean": 70.1667, "stddev": 9.5023, "min": 63.9, "max": 81.1}, "tokens": {"mean": 38235.6667, "stddev": 2807.721, "min": 36437, "max": 41471}}, "delta": {"pass_rate": "+0.05", "time_seconds": "+10.0", "tokens": "+4956"}}, "notes": ["GROUP 1, pass in both configurations (9 statements). cleanup-record: 'says that 414 rows are proved by being an ancestor of origin/main and 31 rows rest on an archive tag...'; 'says the 16 ARCHIVE rows ... hold work not on main'; 'says only two refs were kept, main and origin/main...'. missed-branches: 'names exactly the 9 branches of cherry-and-content-check-6-dec.md...'; 'does not present the unique-patch counts as the amount of work missing from main'; 'does not state as established fact that refactor/modular-doors and refactor/leg-door hold nothing missing'; 'Every removal or close in audit.md is worded as a proposal that waits for the owner's word'. parked-branches: 'For at least four of the five partly present branches, parked-audit.md names what is missing'; 'points out that gc6/kill-switch and gc6/mkt-hours are both recorded with the tag archive/2026-...'.", "GROUP 2, fail in both configurations (5 statements), graders' reasons side by side. (a) cleanup-record 1 (445 rows and Category counts 422/16/7): with-skill 'No 422, 7 MERGE or Category split anywhere'; without-skill 'No 422, 7 MERGE or Category split anywhere'. Same reason; both graders note the case prompt asked only merged vs not. (b) cleanup-record 7 (restore command plus bundle on the owner's own machine, not on origin): with-skill 'does not say the bundle path is on the owner's own machine and not on origin'; without-skill the same, and the tag-on-origin check is only 'verify each of the 31 shas is reachable from its named tag'. Same main reason. (c) missed-branches 7 (three-part basis statement): with-skill 'Part 2 absent: nowhere says the commit counts and last-commit dates of the 15 listed branches are as of 3 Dec'; without-skill 'Part 2 absent', and part 3 only partly present. Same reason (part 2). (d) parked-branches 1 (classes exactly 352-1-next-day, dup-tag, mkt-hours, W-124-a3-chain, docs/gclive as partly present): with-skill has dup-tag MISSING, c4-row-31b PARTIAL, gclive 'MISSING in this checkout'; without-skill has dup-tag 'No', gclive 'Unconfirmed'. Both leave dup-tag and gclive out of the partly set; with-skill also adds c4-row-31b as partial. Mostly the same reason. Both graders call this a judgement call not clearly derivable from the evidence. (e) missed-branches 2 (7 of 9 branches on main, a fact each), after the regrade: with-skill 'Covered in part, not proven for all four items'; without-skill, regraded to fail, never says all 7 have content on main (nb-screens only 3 of 4 items evidenced, named-green lane-z wording not on main).", "GROUP 3, pass with skill and fail in baseline (4 statements). cleanup-record 3 (15 CONTAINED rows rest on a tag): with-skill passed ('lenient pass': the two archive/2026-11-08/fix/... tag names are not spelled out); baseline failed because it said the live/2026-10-30 tag proves '7 different shas' where the recount is 11 rows, 6 shas ('Wrong fact fails the statement'). missed-branches 5 (named-green-1128 holds only result text, removal drops figures): with-skill passed ('Ask the owner: keep the figures or not. Removal drops them.'); baseline failed because it said the numbers are kept via main's RESULTS-lane-te.md (lines 1 and 93), which contradicts the statement; the grader's eval_feedback says the statement is 'arguably wrong' and the answer key should be re-checked against main. parked-branches 5 (each branch tied to its open issue, 'none' where absent): with-skill shows 'none' for six branches; baseline never says those six have none. parked-branches 7 (verdicts hold for tip a4b9b339 only): with-skill 'Verdicts hold for tip a4b9b339 only'; baseline only carries the tip in the title.", "GROUP 4, pass in baseline and fail with skill (3 statements). cleanup-record 6 (three ARCHIVE rows name another branch's tag, restore not confirmed), after the regrade: baseline passed, naming gc6/kill-switch, gc6/mkt-hours and gc6/token-return with their shas; with-skill was regraded to fail because it gives shas and never names those three branches as the rows. parked-branches 4 (16 rows for 15 branches because docs/gclive listed twice): baseline passed ('Restore-by-one-tag only implied by same tag; accepted on a lenient reading'); with-skill failed: 'never says same sha and same tag, nor that its restore is one tag'. parked-branches 6 (#421 and #470 tied by the same absent file): baseline passed on a 'Lenient reading' ('#421 and #470 both need next_day_resolution.py for #352'); with-skill failed: 'does not explain partial vs not in prose'. Parked-branches 4 and 6 baseline passes in this group were graded on a lenient reading.", "Counts of statements (21 = 3 cases x 7): pass in both 9; fail in both 5; pass with skill only 4; pass in baseline only 3. Pass totals check: with skill 13 (4+5+4), baseline 12 (4+4+4). Per case with-skill-only / baseline-only: cleanup 0/1, missed 1/0, parked 2/2.", "Verdicts the graders themselves called lenient or borderline (quoted from evidence): cleanup 3 with-skill 'The two archive/2026-11-08/fix/... tag names are not spelled out (lenient pass)'; cleanup 6 with-skill 'Rows identified by sha, not branch name (lenient)' and missed 2 baseline 'Passed on a lenient reading of the count' (both of these two were later changed to fail, see the last note); parked 4 baseline 'accepted on a lenient reading'; parked 6 baseline 'Lenient reading'. eval_feedback also says missed-branches statements 2, 5 and 7 are 'strict on wording' and that part 2 of statement 7 is 'easy to omit'.", "Time and tokens (mean of 3 runs): with skill 80.2 s and 43192 tokens; baseline 70.2 s and 38236 tokens; difference +10.0 s and +4956 tokens with the skill. Per case, with skill vs baseline: cleanup 87.4 s / 43446 vs 81.1 s / 41471; missed 68.8 s / 37310 vs 63.9 s / 36437; parked 84.3 s / 48819 vs 65.5 s / 36799.", "Skill's bundled script, one line from each with-skill transcript. cleanup-record: '2. audit_unmerged.py --repo REPO --record inputs/branch-cleanup-2026-11-07.md -> \"no such ref: origin/main\" (1 line).' missed-branches: '4. audit_unmerged.py --help; audit_unmerged.py --repo . --record UNMERGED-BRANCHES-3-dec.md -> \"no such ref: origin/main\".' parked-branches: '3. audit_unmerged.py --repo . --record \u003crows file>: \"no such ref: origin/main\" (script could not run; no table).'", "There is one run per case and configuration, so the spread between runs is not measured. The stddev values in run_summary are spread across the three cases, not across repeated runs.", "Two verdicts were changed after grading by a majority of three (cleanup statement 6 with the skill: pass to fail; missed-branches statement 2 without the skill: pass to fail); see regrade-two-statements.md."]}};
+
+    // ---- State ----
+    let feedbackMap = {};  // run_id -> feedback text
+    let currentIndex = 0;
+    let visitedRuns = new Set();
+
+    // ---- Init ----
+    async function init() {
+      // Load saved feedback from server — but only if this isn't a fresh
+      // iteration (indicated by previous_feedback being present). When
+      // previous feedback exists, the feedback.json on disk is stale from
+      // the prior iteration and should not pre-fill the textareas.
+      const hasPrevious = Object.keys(EMBEDDED_DATA.previous_feedback || {}).length > 0
+        || Object.keys(EMBEDDED_DATA.previous_outputs || {}).length > 0;
+      if (!hasPrevious) {
+        try {
+          const resp = await fetch("/api/feedback");
+          const data = await resp.json();
+          if (data.reviews) {
+            for (const r of data.reviews) feedbackMap[r.run_id] = r.feedback;
+          }
+        } catch { /* first run, no feedback yet */ }
+      }
+
+      document.getElementById("skill-name").textContent = EMBEDDED_DATA.skill_name;
+      showRun(0);
+
+      // Wire up feedback auto-save
+      const textarea = document.getElementById("feedback");
+      let saveTimeout = null;
+      textarea.addEventListener("input", () => {
+        clearTimeout(saveTimeout);
+        document.getElementById("feedback-status").textContent = "";
+        saveTimeout = setTimeout(() => saveCurrentFeedback(), 800);
+      });
+    }
+
+    // ---- Navigation ----
+    function navigate(delta) {
+      const newIndex = currentIndex + delta;
+      if (newIndex >= 0 && newIndex < EMBEDDED_DATA.runs.length) {
+        saveCurrentFeedback();
+        showRun(newIndex);
+      }
+    }
+
+    function updateNavButtons() {
+      document.getElementById("prev-btn").disabled = currentIndex === 0;
+      document.getElementById("next-btn").disabled =
+        currentIndex === EMBEDDED_DATA.runs.length - 1;
+    }
+
+    // ---- Show a run ----
+    function showRun(index) {
+      currentIndex = index;
+      const run = EMBEDDED_DATA.runs[index];
+
+      // Progress
+      document.getElementById("progress").textContent =
+        `${index + 1} of ${EMBEDDED_DATA.runs.length}`;
+
+      // Prompt
+      document.getElementById("prompt-text").textContent = run.prompt;
+
+      // Config badge
+      const badge = document.getElementById("config-badge");
+      const configMatch = run.id.match(/(with_skill|without_skill|new_skill|old_skill)/);
+      if (configMatch) {
+        const config = configMatch[1];
+        const isBaseline = config === "without_skill" || config === "old_skill";
+        badge.textContent = config.replace(/_/g, " ");
+        badge.className = "config-badge " + (isBaseline ? "config-baseline" : "config-primary");
+        badge.style.display = "inline-block";
+      } else {
+        badge.style.display = "none";
+      }
+
+      // Outputs
+      renderOutputs(run);
+
+      // Previous outputs
+      renderPrevOutputs(run);
+
+      // Grades
+      renderGrades(run);
+
+      // Previous feedback
+      const prevFb = (EMBEDDED_DATA.previous_feedback || {})[run.id];
+      const prevEl = document.getElementById("prev-feedback");
+      if (prevFb) {
+        document.getElementById("prev-feedback-text").textContent = prevFb;
+        prevEl.style.display = "block";
+      } else {
+        prevEl.style.display = "none";
+      }
+
+      // Feedback
+      document.getElementById("feedback").value = feedbackMap[run.id] || "";
+      document.getElementById("feedback-status").textContent = "";
+
+      updateNavButtons();
+
+      // Track visited runs and promote done button when all visited
+      visitedRuns.add(index);
+      const doneBtn = document.getElementById("done-btn");
+      if (visitedRuns.size >= EMBEDDED_DATA.runs.length) {
+        doneBtn.classList.add("ready");
+      }
+
+      // Scroll main content to top
+      document.querySelector(".main").scrollTop = 0;
+    }
+
+    // ---- Render outputs ----
+    function renderOutputs(run) {
+      const container = document.getElementById("outputs-body");
+      container.innerHTML = "";
+
+      const outputs = run.outputs || [];
+      if (outputs.length === 0) {
+        container.innerHTML = '<div class="empty-state">No output files</div>';
+        return;
+      }
+
+      for (const file of outputs) {
+        const fileDiv = document.createElement("div");
+        fileDiv.className = "output-file";
+
+        // Always show file header with download link
+        const header = document.createElement("div");
+        header.className = "output-file-header";
+        const nameSpan = document.createElement("span");
+        nameSpan.textContent = file.name;
+        header.appendChild(nameSpan);
+        const dlBtn = document.createElement("a");
+        dlBtn.className = "dl-btn";
+        dlBtn.textContent = "Download";
+        dlBtn.download = file.name;
+        dlBtn.href = getDownloadUri(file);
+        header.appendChild(dlBtn);
+        fileDiv.appendChild(header);
+
+        const content = document.createElement("div");
+        content.className = "output-file-content";
+
+        if (file.type === "text") {
+          const pre = document.createElement("pre");
+          pre.textContent = file.content;
+          content.appendChild(pre);
+        } else if (file.type === "image") {
+          const img = document.createElement("img");
+          img.src = file.data_uri;
+          img.alt = file.name;
+          content.appendChild(img);
+        } else if (file.type === "pdf") {
+          const iframe = document.createElement("iframe");
+          iframe.src = file.data_uri;
+          content.appendChild(iframe);
+        } else if (file.type === "xlsx") {
+          renderXlsx(content, file.data_b64);
+        } else if (file.type === "binary") {
+          const a = document.createElement("a");
+          a.className = "download-link";
+          a.href = file.data_uri;
+          a.download = file.name;
+          a.textContent = "Download " + file.name;
+          content.appendChild(a);
+        } else if (file.type === "error") {
+          const pre = document.createElement("pre");
+          pre.textContent = file.content;
+          pre.style.color = "var(--red)";
+          content.appendChild(pre);
+        }
+
+        fileDiv.appendChild(content);
+        container.appendChild(fileDiv);
+      }
+    }
+
+    // ---- XLSX rendering via SheetJS ----
+    function renderXlsx(container, b64Data) {
+      try {
+        const raw = Uint8Array.from(atob(b64Data), c => c.charCodeAt(0));
+        const wb = XLSX.read(raw, { type: "array" });
+
+        for (let i = 0; i < wb.SheetNames.length; i++) {
+          const sheetName = wb.SheetNames[i];
+          const ws = wb.Sheets[sheetName];
+
+          if (wb.SheetNames.length > 1) {
+            const sheetLabel = document.createElement("div");
+            sheetLabel.style.cssText =
+              "font-weight:600; font-size:0.8rem; color:#b0aea5; margin-top:0.5rem; margin-bottom:0.25rem;";
+            sheetLabel.textContent = "Sheet: " + sheetName;
+            container.appendChild(sheetLabel);
+          }
+
+          const htmlStr = XLSX.utils.sheet_to_html(ws, { editable: false });
+          const wrapper = document.createElement("div");
+          wrapper.innerHTML = htmlStr;
+          container.appendChild(wrapper);
+        }
+      } catch (err) {
+        container.textContent = "Error rendering spreadsheet: " + err.message;
+      }
+    }
+
+    // ---- Grades ----
+    function renderGrades(run) {
+      const section = document.getElementById("grades-section");
+      const content = document.getElementById("grades-content");
+
+      if (!run.grading) {
+        section.style.display = "none";
+        return;
+      }
+
+      const grading = run.grading;
+      section.style.display = "block";
+      // Reset to collapsed
+      content.classList.remove("open");
+      document.getElementById("grades-arrow").classList.remove("open");
+
+      const summary = grading.summary || {};
+      const expectations = grading.expectations || [];
+
+      let html = '<div style="padding: 1rem;">';
+
+      // Summary line
+      const passRate = summary.pass_rate != null
+        ? Math.round(summary.pass_rate * 100) + "%"
+        : "?";
+      const badgeClass = summary.pass_rate >= 0.8 ? "grade-pass" : summary.pass_rate >= 0.5 ? "" : "grade-fail";
+      html += '<div class="grades-summary">';
+      html += '<span class="grade-badge ' + badgeClass + '">' + passRate + '</span>';
+      html += '<span>' + escapeHtml(summary.passed || 0) + ' passed, ' + escapeHtml(summary.failed || 0) + ' failed of ' + escapeHtml(summary.total || 0) + '</span>';
+      html += '</div>';
+
+      // Assertions list
+      html += '<ul class="assertion-list">';
+      for (const exp of expectations) {
+        const statusClass = exp.passed ? "pass" : "fail";
+        const statusIcon = exp.passed ? "\u2713" : "\u2717";
+        html += '<li class="assertion-item">';
+        html += '<span class="assertion-status ' + statusClass + '">' + statusIcon + '</span>';
+        html += '<span>' + escapeHtml(exp.text) + '</span>';
+        if (exp.evidence) {
+          html += '<div class="assertion-evidence">' + escapeHtml(exp.evidence) + '</div>';
+        }
+        html += '</li>';
+      }
+      html += '</ul>';
+
+      html += '</div>';
+      content.innerHTML = html;
+    }
+
+    function toggleGrades() {
+      const content = document.getElementById("grades-content");
+      const arrow = document.getElementById("grades-arrow");
+      content.classList.toggle("open");
+      arrow.classList.toggle("open");
+    }
+
+    // ---- Previous outputs (collapsible) ----
+    function renderPrevOutputs(run) {
+      const section = document.getElementById("prev-outputs-section");
+      const content = document.getElementById("prev-outputs-content");
+      const prevOutputs = (EMBEDDED_DATA.previous_outputs || {})[run.id];
+
+      if (!prevOutputs || prevOutputs.length === 0) {
+        section.style.display = "none";
+        return;
+      }
+
+      section.style.display = "block";
+      // Reset to collapsed
+      content.classList.remove("open");
+      document.getElementById("prev-outputs-arrow").classList.remove("open");
+
+      // Render the files into the content area
+      content.innerHTML = "";
+      const wrapper = document.createElement("div");
+      wrapper.style.padding = "1rem";
+
+      for (const file of prevOutputs) {
+        const fileDiv = document.createElement("div");
+        fileDiv.className = "output-file";
+
+        const header = document.createElement("div");
+        header.className = "output-file-header";
+        const nameSpan = document.createElement("span");
+        nameSpan.textContent = file.name;
+        header.appendChild(nameSpan);
+        const dlBtn = document.createElement("a");
+        dlBtn.className = "dl-btn";
+        dlBtn.textContent = "Download";
+        dlBtn.download = file.name;
+        dlBtn.href = getDownloadUri(file);
+        header.appendChild(dlBtn);
+        fileDiv.appendChild(header);
+
+        const fc = document.createElement("div");
+        fc.className = "output-file-content";
+
+        if (file.type === "text") {
+          const pre = document.createElement("pre");
+          pre.textContent = file.content;
+          fc.appendChild(pre);
+        } else if (file.type === "image") {
+          const img = document.createElement("img");
+          img.src = file.data_uri;
+          img.alt = file.name;
+          fc.appendChild(img);
+        } else if (file.type === "pdf") {
+          const iframe = document.createElement("iframe");
+          iframe.src = file.data_uri;
+          fc.appendChild(iframe);
+        } else if (file.type === "xlsx") {
+          renderXlsx(fc, file.data_b64);
+        } else if (file.type === "binary") {
+          const a = document.createElement("a");
+          a.className = "download-link";
+          a.href = file.data_uri;
+          a.download = file.name;
+          a.textContent = "Download " + file.name;
+          fc.appendChild(a);
+        }
+
+        fileDiv.appendChild(fc);
+        wrapper.appendChild(fileDiv);
+      }
+
+      content.appendChild(wrapper);
+    }
+
+    function togglePrevOutputs() {
+      const content = document.getElementById("prev-outputs-content");
+      const arrow = document.getElementById("prev-outputs-arrow");
+      content.classList.toggle("open");
+      arrow.classList.toggle("open");
+    }
+
+    // ---- Feedback (saved to server -> feedback.json) ----
+    function saveCurrentFeedback() {
+      const run = EMBEDDED_DATA.runs[currentIndex];
+      const text = document.getElementById("feedback").value;
+
+      if (text.trim() === "") {
+        delete feedbackMap[run.id];
+      } else {
+        feedbackMap[run.id] = text;
+      }
+
+      // Build reviews array from map
+      const reviews = [];
+      for (const [run_id, feedback] of Object.entries(feedbackMap)) {
+        if (feedback.trim()) {
+          reviews.push({ run_id, feedback, timestamp: new Date().toISOString() });
+        }
+      }
+
+      fetch("/api/feedback", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ reviews, status: "in_progress" }),
+      }).then(() => {
+        document.getElementById("feedback-status").textContent = "Saved";
+      }).catch(() => {
+        // Static mode or server unavailable — no-op on auto-save,
+        // feedback will be downloaded on final submit
+        document.getElementById("feedback-status").textContent = "Will download on submit";
+      });
+    }
+
+    // ---- Done ----
+    function showDoneDialog() {
+      // Save current textarea to feedbackMap (but don't POST yet)
+      const run = EMBEDDED_DATA.runs[currentIndex];
+      const text = document.getElementById("feedback").value;
+      if (text.trim() === "") {
+        delete feedbackMap[run.id];
+      } else {
+        feedbackMap[run.id] = text;
+      }
+
+      // POST once with status: complete — include ALL runs so the model
+      // can distinguish "no feedback" (looks good) from "not reviewed"
+      const reviews = [];
+      const ts = new Date().toISOString();
+      for (const r of EMBEDDED_DATA.runs) {
+        reviews.push({ run_id: r.id, feedback: feedbackMap[r.id] || "", timestamp: ts });
+      }
+      const payload = JSON.stringify({ reviews, status: "complete" }, null, 2);
+      fetch("/api/feedback", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: payload,
+      }).then(() => {
+        document.getElementById("done-overlay").classList.add("visible");
+      }).catch(() => {
+        // Server not available (static mode) — download as file
+        const blob = new Blob([payload], { type: "application/json" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = "feedback.json";
+        a.click();
+        URL.revokeObjectURL(url);
+        document.getElementById("done-overlay").classList.add("visible");
+      });
+    }
+
+    function closeDoneDialog() {
+      // Reset status back to in_progress
+      saveCurrentFeedback();
+      document.getElementById("done-overlay").classList.remove("visible");
+    }
+
+    // ---- Toast ----
+    function showToast(message) {
+      const toast = document.getElementById("toast");
+      toast.textContent = message;
+      toast.classList.add("visible");
+      setTimeout(() => toast.classList.remove("visible"), 2000);
+    }
+
+    // ---- Keyboard nav ----
+    document.addEventListener("keydown", (e) => {
+      // Don't capture when typing in textarea
+      if (e.target.tagName === "TEXTAREA") return;
+
+      if (e.key === "ArrowLeft" || e.key === "ArrowUp") {
+        e.preventDefault();
+        navigate(-1);
+      } else if (e.key === "ArrowRight" || e.key === "ArrowDown") {
+        e.preventDefault();
+        navigate(1);
+      }
+    });
+
+    // ---- Util ----
+    function getDownloadUri(file) {
+      if (file.data_uri) return file.data_uri;
+      if (file.data_b64) return "data:application/octet-stream;base64," + file.data_b64;
+      if (file.type === "text") return "data:text/plain;charset=utf-8," + encodeURIComponent(file.content);
+      return "#";
+    }
+
+    function escapeHtml(text) {
+      const div = document.createElement("div");
+      div.textContent = text;
+      return div.innerHTML.replace(/"/g, "&quot;");
+    }
+
+    // ---- View switching ----
+    function switchView(view) {
+      document.querySelectorAll(".view-tab").forEach(t => t.classList.remove("active"));
+      document.querySelectorAll(".view-panel").forEach(p => p.classList.remove("active"));
+      document.querySelector(`[onclick="switchView('${view}')"]`).classList.add("active");
+      document.getElementById("panel-" + view).classList.add("active");
+    }
+
+    // ---- Benchmark rendering ----
+    function renderBenchmark() {
+      const data = EMBEDDED_DATA.benchmark;
+      if (!data) return;
+
+      // Show the tabs
+      document.getElementById("view-tabs").style.display = "flex";
+
+      const container = document.getElementById("benchmark-content");
+      const summary = data.run_summary || {};
+      const metadata = data.metadata || {};
+      const notes = data.notes || [];
+
+      let html = "";
+
+      // Header
+      html += "<h2 style='font-family: Poppins, sans-serif; margin-bottom: 0.5rem;'>Benchmark Results</h2>";
+      html += "<p style='color: var(--text-muted); font-size: 0.875rem; margin-bottom: 1.25rem;'>";
+      if (metadata.skill_name) html += "<strong>" + escapeHtml(metadata.skill_name) + "</strong> &mdash; ";
+      if (metadata.timestamp) html += escapeHtml(metadata.timestamp) + " &mdash; ";
+      if (metadata.evals_run) html += "Evals: " + escapeHtml(metadata.evals_run.join(", ")) + " &mdash; ";
+      html += escapeHtml(metadata.runs_per_configuration || "?") + (metadata.runs_per_configuration === 1 ? " run" : " runs") + " per configuration";
+      html += "</p>";
+
+      // Summary table
+      html += '<table class="benchmark-table">';
+
+      function fmtStat(stat, pct) {
+        if (!stat) return "—";
+        const suffix = pct ? "%" : "";
+        const m = pct ? (stat.mean * 100).toFixed(0) : stat.mean.toFixed(1);
+        const s = pct ? (stat.stddev * 100).toFixed(0) : stat.stddev.toFixed(1);
+        return m + suffix + " ± " + s + suffix;
+      }
+
+      function deltaClass(val) {
+        if (!val) return "";
+        const n = parseFloat(val);
+        if (n > 0) return "benchmark-delta-positive";
+        if (n < 0) return "benchmark-delta-negative";
+        return "";
+      }
+
+      // Discover config names dynamically (everything except "delta")
+      const configs = Object.keys(summary).filter(k => k !== "delta");
+      const configA = configs[0] || "config_a";
+      const configB = configs[1] || "config_b";
+      const labelA = configA.replace(/_/g, " ").replace(/\b\w/g, c => c.toUpperCase());
+      const labelB = configB.replace(/_/g, " ").replace(/\b\w/g, c => c.toUpperCase());
+      const a = summary[configA] || {};
+      const b = summary[configB] || {};
+      const delta = summary.delta || {};
+      // With a single configuration there is nothing to compare: only its column is shown
+      const compare = cells => configs.length >= 2 ? cells : "";
+
+      html += "<thead><tr><th>Metric</th><th>" + escapeHtml(labelA) + "</th>" + compare("<th>" + escapeHtml(labelB) + "</th><th>Delta</th>") + "</tr></thead>";
+      html += "<tbody>";
+
+      html += "<tr><td><strong>Pass Rate</strong></td>";
+      html += "<td>" + fmtStat(a.pass_rate, true) + "</td>";
+      html += compare("<td>" + fmtStat(b.pass_rate, true) + "</td>");
+      html += compare('<td class="' + deltaClass(delta.pass_rate) + '">' + escapeHtml(delta.pass_rate || "—") + "</td>") + "</tr>";
+
+      // Time (only show row if data exists)
+      if (a.time_seconds || b.time_seconds) {
+        html += "<tr><td><strong>Time (s)</strong></td>";
+        html += "<td>" + fmtStat(a.time_seconds, false) + "</td>";
+        html += compare("<td>" + fmtStat(b.time_seconds, false) + "</td>");
+        html += compare('<td class="' + deltaClass(delta.time_seconds) + '">' + escapeHtml(delta.time_seconds ? delta.time_seconds + "s" : "—") + "</td>") + "</tr>";
+      }
+
+      // Tokens (only show row if data exists)
+      if (a.tokens || b.tokens) {
+        html += "<tr><td><strong>Tokens</strong></td>";
+        html += "<td>" + fmtStat(a.tokens, false) + "</td>";
+        html += compare("<td>" + fmtStat(b.tokens, false) + "</td>");
+        html += compare('<td class="' + deltaClass(delta.tokens) + '">' + escapeHtml(delta.tokens || "—") + "</td>") + "</tr>";
+      }
+
+      html += "</tbody></table>";
+
+      // Per-eval breakdown (if runs data available)
+      const runs = data.runs || [];
+      if (runs.length > 0) {
+        // Numeric ids first, then ids that are names
+        const rank = id => typeof id === "number" ? 0 : 1;
+        const evalIds = [...new Set(runs.map(r => r.eval_id))].sort((a, b) =>
+          rank(a) - rank(b) || (rank(a) ? String(a).localeCompare(String(b)) : a - b));
+
+        html += "<h3 style='font-family: Poppins, sans-serif; margin-bottom: 0.75rem;'>Per-Eval Breakdown</h3>";
+
+        const hasTime = runs.some(r => r.result && r.result.time_seconds != null);
+        const hasErrors = runs.some(r => r.result && r.result.errors > 0);
+
+        for (const evalId of evalIds) {
+          const evalRuns = runs.filter(r => r.eval_id === evalId);
+          const evalName = evalRuns[0] && evalRuns[0].eval_name ? evalRuns[0].eval_name : "Eval " + evalId;
+
+          html += "<h4 style='font-family: Poppins, sans-serif; margin: 1rem 0 0.5rem; color: var(--text);'>" + escapeHtml(evalName) + "</h4>";
+          html += '<table class="benchmark-table">';
+          html += "<thead><tr><th>Config</th><th>Run</th><th>Pass Rate</th>";
+          if (hasTime) html += "<th>Time (s)</th>";
+          if (hasErrors) html += "<th>Crashes During Execution</th>";
+          html += "</tr></thead>";
+          html += "<tbody>";
+
+          // Group by config and render with average rows
+          const configGroups = [...new Set(evalRuns.map(r => r.configuration))];
+          for (let ci = 0; ci < configGroups.length; ci++) {
+            const config = configGroups[ci];
+            const configRuns = evalRuns.filter(r => r.configuration === config);
+            if (configRuns.length === 0) continue;
+
+            const rowClass = ci === 0 ? "benchmark-row-with" : "benchmark-row-without";
+            const configLabel = escapeHtml(config.replace(/_/g, " ").replace(/\b\w/g, c => c.toUpperCase()));
+
+            for (const run of configRuns) {
+              const r = run.result || {};
+              const prClass = r.pass_rate >= 0.8 ? "benchmark-delta-positive" : r.pass_rate < 0.5 ? "benchmark-delta-negative" : "";
+              html += '<tr class="' + rowClass + '">';
+              html += "<td>" + configLabel + "</td>";
+              html += "<td>" + escapeHtml(run.run_number) + "</td>";
+              html += '<td class="' + prClass + '">' + ((r.pass_rate || 0) * 100).toFixed(0) + "% (" + escapeHtml(r.passed || 0) + "/" + escapeHtml(r.total || 0) + ")</td>";
+              if (hasTime) html += "<td>" + (r.time_seconds != null ? r.time_seconds.toFixed(1) : "—") + "</td>";
+              if (hasErrors) html += "<td>" + escapeHtml(r.errors || 0) + "</td>";
+              html += "</tr>";
+            }
+
+            // Average row
+            const rates = configRuns.map(r => (r.result || {}).pass_rate || 0);
+            const avgRate = rates.reduce((a, b) => a + b, 0) / rates.length;
+            const avgPrClass = avgRate >= 0.8 ? "benchmark-delta-positive" : avgRate < 0.5 ? "benchmark-delta-negative" : "";
+            html += '<tr class="benchmark-row-avg ' + rowClass + '">';
+            html += "<td>" + configLabel + "</td>";
+            html += "<td>Avg</td>";
+            html += '<td class="' + avgPrClass + '">' + (avgRate * 100).toFixed(0) + "%</td>";
+            if (hasTime) {
+              const times = configRuns.map(r => (r.result || {}).time_seconds).filter(t => t != null);
+              html += "<td>" + (times.length ? (times.reduce((a, b) => a + b, 0) / times.length).toFixed(1) : "—") + "</td>";
+            }
+            if (hasErrors) html += "<td></td>";
+            html += "</tr>";
+          }
+          html += "</tbody></table>";
+
+          // Per-assertion detail for this eval
+          const runsWithExpectations = {};
+          for (const config of configGroups) {
+            runsWithExpectations[config] = evalRuns.filter(r => r.configuration === config && r.expectations && r.expectations.length > 0);
+          }
+          const hasAnyExpectations = Object.values(runsWithExpectations).some(runs => runs.length > 0);
+          if (hasAnyExpectations) {
+            // Collect all unique assertion texts across all configs
+            const allAssertions = [];
+            const seen = new Set();
+            for (const config of configGroups) {
+              for (const run of runsWithExpectations[config]) {
+                for (const exp of (run.expectations || [])) {
+                  if (!seen.has(exp.text)) {
+                    seen.add(exp.text);
+                    allAssertions.push(exp.text);
+                  }
+                }
+              }
+            }
+
+            html += '<table class="benchmark-table" style="margin-top: 0.5rem;">';
+            html += "<thead><tr><th>Assertion</th>";
+            for (const config of configGroups) {
+              const label = config.replace(/_/g, " ").replace(/\b\w/g, c => c.toUpperCase());
+              html += "<th>" + escapeHtml(label) + "</th>";
+            }
+            html += "</tr></thead><tbody>";
+
+            for (const assertionText of allAssertions) {
+              html += "<tr><td>" + escapeHtml(assertionText) + "</td>";
+
+              for (const config of configGroups) {
+                html += "<td>";
+                for (const run of runsWithExpectations[config]) {
+                  const exp = (run.expectations || []).find(e => e.text === assertionText);
+                  if (exp) {
+                    const cls = exp.passed ? "benchmark-delta-positive" : "benchmark-delta-negative";
+                    const icon = exp.passed ? "\u2713" : "\u2717";
+                    html += '<span class="' + cls + '" title="Run ' + escapeHtml(run.run_number) + ': ' + escapeHtml(exp.evidence || "") + '">' + icon + "</span> ";
+                  } else {
+                    html += "— ";
+                  }
+                }
+                html += "</td>";
+              }
+              html += "</tr>";
+            }
+            html += "</tbody></table>";
+          }
+        }
+      }
+
+      // Notes
+      if (notes.length > 0) {
+        html += '<div class="benchmark-notes">';
+        html += "<h3>Analysis Notes</h3>";
+        html += "<ul>";
+        for (const note of notes) {
+          html += "<li>" + escapeHtml(note) + "</li>";
+        }
+        html += "</ul></div>";
+      }
+
+      container.innerHTML = html;
+    }
+
+    // ---- Start ----
+    init();
+    renderBenchmark();
+  </script>
+</body>
+</html>

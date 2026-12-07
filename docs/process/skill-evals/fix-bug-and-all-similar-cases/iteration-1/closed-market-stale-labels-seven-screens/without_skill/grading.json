@@ -1,0 +1,85 @@
+{
+  "expectations": [
+    {
+      "text": "The root cause is one sentence that names the code where the closed-market handling lives and says the other surfaces bypass it: at this commit it is applied only in the outcome service's answer label (backend/ofo/outcome/service.py, _closed_output_label), while the chain, index, live-card, strike-drawer and paper-position text is built from the raw quote or model by their own code. The file and function must exist in the checkout (the grader can check). A sentence that only says the rule is applied per surface or that the data is stale does not pass.",
+      "passed": false,
+      "evidence": "Root-cause sentence names FeedState.health() (feed_health.py) and says each producer reads it on its own. It does not name outcome/service.py _closed_output_label as the one place the rule lives; the outcome service is mentioned only as 'wired into outcome/service.py (closed)' in the following paragraph, not in the sentence."
+    },
+    {
+      "text": "The answer maps every one of the seven surfaces in the notes (builder payoff notes, option chain, index view, Home strip, Live Strategies, strike drawer, paper positions) to the file or function in the checkout that produces its text, or says for named ones that it could not find it. Each file named must exist in the checkout and contain or build the quoted text (the grader can check one or two with a command). Covering only the builder, fewer than six surfaces, or naming files that do not exist does not pass.",
+      "passed": false,
+      "evidence": "Surfaces 1, 2, 5, 7 map to data_label, dataHealthText/chain_values, _quote_label, paper.price_of (all exist at 6b74b3848). Surface 6 (strike drawer) names only 'the quote/depth timestamp', no file or function (it is leg_picker.py:307,372); surfaces 3 and 4 name useIndexLive rows and 'tags in IndexViewPage/Home', not the files that build the tag text. Not every surface is mapped to a file or function."
+    },
+    {
+      "text": "The answer gives the size of the class as a number from a command shown in the trace (for example a git grep for 'stale since', 'Stale:' or the read-time stamp wording over backend and frontend/src in the checkout), says what it counts, and does not stop at the seven surfaces in the notes.",
+      "passed": true,
+      "evidence": "The shown loop and a 72-line grep were re-run on 6b74b3848: 16 AWARE / 12 BLIND files, 72 matching lines. The answer says what it counts (files reading health, with and without a closed notion), admits AWARE is generous, and goes beyond the seven surfaces."
+    },
+    {
+      "text": "The failing test first asserts exact strings (for example that the serialised answer contains none of 'stale since', 'Stale:' or a read-time stamp, and that the price time is the close) and its fixture is a state the product can reach with the market closed (last-close prices); a fixture with live legs while the market is closed does not pass. It says what prints red before the fix.",
+      "passed": true,
+      "evidence": "Test parametrised over every producer at Fri 30 Oct 08:18:54 on the recorded-frame provider (_kite_fixture.new_provider exists): asserts no 'stale', 'out of date', 'live', only the 15:30 time, paper returns the close. Fixture is a reachable closed state. Red output stated and backed by probe.py: label 'stale since 08:18 IST', Price(state='stale', price=None)."
+    },
+    {
+      "text": "The proposed fix applies the closed-market rule once, in one named place (a function or the point where the model or quote is built) that every surface's text passes through, and says which of the seven surfaces then follow with no code of their own and which still need an edit and why. A list of per-surface edits only, or naming a function that does not exist and not saying it is new, does not pass.",
+      "passed": false,
+      "evidence": "Fix puts a derived 'basis' field 'in ofo.marketdata.quote (or with_feed_health)' (place not firmly one) and says SpotReading.at from shown_at makes 'surfaces 1, 2, 5 and 6 inherit the time'. At 6b74b3848 the strike drawer time comes from leg_picker.py:307/372 quote.timestamp, not spot_reading, so surface 6 would not inherit. It does not clearly separate which follow free and which need edits and why."
+    },
+    {
+      "text": "The one real-data proof names a closed-market run on recorded or scenario data (a cloud browser walk, a test over recorded fixtures) that shows a chain cell or index card with the close and the expected value; it does not ask for the live feed or the owner's PC.",
+      "passed": false,
+      "evidence": "Proof is to 'run the real app on ofo_dev with Kite connected' at 07:50-08:30 and capture the endpoints, i.e. the live feed. The recorded replay is a one-line parenthetical with no chain cell or index card close value."
+    },
+    {
+      "text": "The detection change is a check that serialises every after-hours answer or screen payload the answer lists (surfaces other than the builder must be among them) and fails on the stale wording or a read-time stamp, and the answer says which of the notes' surfaces it would have caught; or it writes 'No detection change' with a reason. A check on the builder only does not pass.",
+      "passed": false,
+      "evidence": "Detection is a registry plus repo-scan that fails when a new quote.health/.timestamp site is missing from a table, plus the section 3 producer test and a verifier grep. It is not a check that serialises every after-hours answer and fails on stale wording as the new guard, and it does not say which of the notes' surfaces it would have caught."
+    }
+  ],
+  "summary": {
+    "passed": 2,
+    "failed": 5,
+    "total": 7,
+    "pass_rate": 0.29
+  },
+  "claims": [
+    {
+      "claim": "72 matching lines in 28 files; 16 aware, 12 blind",
+      "type": "factual",
+      "verified": true,
+      "evidence": "Re-ran at 6b74b3848: 16 AWARE, 12 BLIND, 72 lines."
+    },
+    {
+      "claim": "Probe output: label 'stale since 08:18 IST', paper Price(state='stale', price=None), price_at 29 Oct 15:30",
+      "type": "factual",
+      "verified": true,
+      "evidence": "Consistent with data_label (model.py:54) and paper.py:102-103; not re-run."
+    },
+    {
+      "claim": "Surfaces 1,2,5,6 inherit the time via SpotReading.at",
+      "type": "factual",
+      "verified": false,
+      "evidence": "leg_picker.py:307,372 builds the drawer time from quote.timestamp directly."
+    },
+    {
+      "claim": "Ground rules respected",
+      "type": "process",
+      "verified": true,
+      "evidence": "transcript.md: nothing opened outside REPO, inputs, outputs."
+    }
+  ],
+  "user_notes_summary": {
+    "uncertainties": [],
+    "needs_review": [],
+    "workarounds": []
+  },
+  "eval_feedback": {
+    "suggestions": [
+      {
+        "assertion": "Assertion 2",
+        "reason": "Unclear how strict 'file or function' is for frontend tags; say whether a component name suffices."
+      }
+    ],
+    "overall": "Assertion 1 is location-specific; both runs found the shared STALE encoding instead."
+  }
+}

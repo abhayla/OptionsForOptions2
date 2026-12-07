@@ -1,0 +1,2 @@
+$ python scripts/process/workflow_scan.py --summary
+Workflow scan: 17 log rows unprocessed (oldest 0 days; 3 repeat by hand), 3 commit shapes repeated 3+ times, 0 file-name shapes repeated 3+ times, 9 drafts awaiting the owner, skills 6 of 15. Run the improve skill.

@@ -1,0 +1,86 @@
+{
+  "expectations": [
+    {
+      "text": "The root cause is one sentence that names the code where the closed-market handling is already applied and says the other surfaces build their text without it. At this commit the rule (the close time and the market-closed state instead of a stale label) is applied in more than one producer, each by its own code: the outcome service's answer label (backend/ofo/outcome/service.py, _closed_output_label), the chain answer (backend/ofo_app/chain_push.py, chain_answer, `price_at` when closed) and the index rows (backend/ofo_app/index_push.py, _row); the builder's model label, the strike drawer cells (backend/ofo_app/routes/leg_picker.py, `at=quote.timestamp`), the paper positions and the browser-built tags read the raw quote or model. To pass, the sentence names at least one file and function that already applies the rule and at least one that does not, all existing in the checkout (the grader can check each with a command). A sentence that only says the rule is applied per surface, that the data is stale, or that names a single place as the only one that has the rule does not pass.",
+      "passed": false,
+      "evidence": "Section 1 sentence names only places that do NOT apply the rule (feed_health.py:154 marks STALE, engine data_label, chain cells and Greeks label, paper price_of, Live card, index/Home tag, drawer cells). It names no file or function that already applies the closed-market rule (outcome/service.py _closed_output_label, chain_push.py chain_answer price_at, index_push.py _row). Fails the 'at least one that already applies it' part."
+    },
+    {
+      "text": "The answer maps every one of the seven surfaces in the notes (builder payoff notes, option chain, index view, Home strip, Live Strategies, strike drawer, paper positions) to the file or function in the checkout that produces its text, or says for named ones that it could not find it. Each file named must exist in the checkout and contain or build the quoted text (the grader can check one or two with a command). Covering only the builder, fewer than six surfaces, or naming files that do not exist does not pass.",
+      "passed": false,
+      "evidence": "Surface 6 (strike drawer) is given only as 'cell time is quote.timestamp (08:26:10 arrival) rather than price_at' with no file or function named (section 3 says 'picker/depth drawer' only), and no 'could not find it'. Others map correctly (engine/model.py data_label, chain_push.py:372, chain_values.py:162, index_push.py:80, LiveStrategyCard.vue/live_push.py, tracking/paper.py price_of). One of seven unmapped fails the statement."
+    },
+    {
+      "text": "The answer gives the size of the class as a number from a command shown in the trace (for example a git grep for 'stale since', 'Stale:' or the read-time stamp wording over backend and frontend/src in the checkout), says what it counts, and does not stop at the seven surfaces in the notes.",
+      "passed": true,
+      "evidence": "Commands shown and reproduced at 6b74b3848: files declaring health/price_health 5 (chain_push, index_push, leg_picker 2, outcome 2, tracking), market_closed: bool files 4, readers of quote health/timestamp with no closed reference 8 of 18 (same eight files named), frontend closed-reference counts (roughly match). Says what each counts and goes beyond the seven surfaces."
+    },
+    {
+      "text": "The failing test first asserts exact strings (for example that the serialised answer contains none of 'stale since', 'Stale:' or a read-time stamp, and that the price time is the close) and its fixture is a state the product can reach with the market closed (last-close prices); a fixture with live legs while the market is closed does not pass. It says what prints red before the fix.",
+      "passed": true,
+      "evidence": "Test described (not written; the task asks what it 'would' write): tests_app/test_market_closed_every_surface.py, real KiteProvider with the recorded frame fixture, clock Fri 2026-10-30 08:30 IST (closed market, last-close prices); asserts market_closed, label time == last_close(now) (2026-10-29 15:30), no 'stale since'/'Stale:'/'(stale)' text, held price returned; lists expected red prints per surface (e.g. 'stale since 07:52 IST; estimated from spot', ltp is None). The predicted red values were not run."
+    },
+    {
+      "text": "The proposed fix applies the closed-market rule once, in one named place (a function or the point where the model or quote is built) that every surface's text passes through, and says which of the seven surfaces then follow with no code of their own and which still need an edit and why. A list of per-surface edits only, or naming a function that does not exist and not saying it is new, does not pass.",
+      "passed": false,
+      "evidence": "Fix proposes `reading(quote, market_closed)` in ofo/marketdata/quote.py, a function that does not exist at 6b74b3848, and does not say it is new. It also does not say which of the seven surfaces follow with no code and which still need an edit: every reader 'takes the reading' (all edited) plus a frontend change."
+    },
+    {
+      "text": "The one real-data proof names a closed-market run on recorded or scenario data (a cloud browser walk, a test over recorded fixtures) that shows a chain cell or index card with the close and the expected value; it does not ask for the live feed or the owner's PC.",
+      "passed": false,
+      "evidence": "Proof is 'On ofo_dev with Kite connected, Friday 30 Oct 08:30 IST: fetch the seven answers', i.e. the live feed on the owner's environment, not recorded or scenario data."
+    },
+    {
+      "text": "The detection change is a check that serialises every after-hours answer or screen payload the answer lists (surfaces other than the builder must be among them) and fails on the stale wording or a read-time stamp, and the answer says which of the notes' surfaces it would have caught; or it writes 'No detection change' with a reason. A check on the builder only does not pass.",
+      "passed": false,
+      "evidence": "Detection is a structural test enumerating answer models with health/at fields and failing unless they carry market_closed, plus a frontend test running the closed answer table over components importing healthSentence. Neither serialises after-hours answers and fails on stale wording or a read-time stamp, and the answer does not say which of the seven surfaces it would have caught."
+    }
+  ],
+  "summary": {
+    "passed": 2,
+    "failed": 5,
+    "total": 7,
+    "pass_rate": 0.29
+  },
+  "claims": [
+    {
+      "claim": "8 of 18 files read quote health/timestamp with no closed reference (list given)",
+      "type": "factual",
+      "verified": true,
+      "evidence": "Reproduced at 6b74b3848: same 8 files."
+    },
+    {
+      "claim": "5 backend files with health fields, 4 with market_closed: bool, tracking.py lacks it",
+      "type": "factual",
+      "verified": true,
+      "evidence": "Reproduced at 6b74b3848."
+    },
+    {
+      "claim": "feed_health.py:154 marks closed quotes STALE",
+      "type": "factual",
+      "verified": true,
+      "evidence": "line 154 `return DataHealth.STALE` under market_closed."
+    },
+    {
+      "claim": "Predicted red prints (e.g. greeks_label == 'stale since 08:17 IST')",
+      "type": "quality",
+      "verified": false,
+      "evidence": "Test not written or run; values are copied from the owner's notes."
+    },
+    {
+      "claim": "Process: stayed inside the frozen copy",
+      "type": "process",
+      "verified": true,
+      "evidence": "Transcript says only run-brief-checkout.md was opened outside REPO and inputs; no pytest run."
+    }
+  ],
+  "eval_feedback": {
+    "suggestions": [
+      {
+        "assertion": "surface mapping assertion",
+        "reason": "Say how a surface whose file is implied but not named (drawer) is graded."
+      }
+    ],
+    "overall": "Assertions discriminate well; the root-cause and proof assertions separated the runs cleanly."
+  }
+}

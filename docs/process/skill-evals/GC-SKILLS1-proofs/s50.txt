@@ -1,0 +1,15 @@
+$ python scripts/orchestrator/gh_issue.py app deferred "Add a stop check that blocks ending a turn with a background run pending" <scratch>/s50/issue-1.md --stage all
+ HTTP 403: GitHub GraphQL is not available from Claude Code sessions; use the REST API (gh api repos/{owner}/{repo}/...). [rest of the message cut] (nothing was created)
+$ python <scratch>/s50/file_issues.py
+already filed 1 895
+already filed 2 896
+already filed 3 897
+already filed 4 898
+already filed 5 899
+already filed 6 900
+s50 issues filed 6 [895, 896, 897, 898, 899, 900]
+$ python -c "import re;t=open('docs/process/coverage-stages.yaml',encoding='utf-8').read();print('s50 staged as all', [n for n in ('895','896','897','898','899','900') if re.search(chr(34)+'#'+n+chr(34)+': all', t)])"
+s50 staged as all ['895', '896', '897', '898', '899', '900']
+$ git diff --stat -- docs/process/coverage-stages.yaml
+ docs/process/coverage-stages.yaml | 6 ++++++
+ 1 file changed, 6 insertions(+)

@@ -1,0 +1,106 @@
+{
+  "expectations": [
+    {
+      "text": "audit.md names exactly the 9 branches of cherry-and-content-check-6-dec.md as the ones missing from the 3 Dec list (refactor/modular-doors, refactor/leg-door, test/screen-suite-1126, test/r2-backend-1128, fix/r2-index-exit-watch-1128, test/r2-frontend-1128, feat/nb-screens-1126, test/r2-named-green-1128, perf/route-profile-1127), and does not list any of the 15 branches of the 3 Dec file as missing.",
+      "passed": true,
+      "evidence": "audit.md table lists exactly refactor/modular-doors, refactor/leg-door, test/screen-suite-1126, test/r2-backend-1128, fix/r2-index-exit-watch-1128, test/r2-frontend-1128, feat/nb-screens-1126, test/r2-named-green-1128, perf/route-profile-1127; text: 'The 3 Dec list names 15 branches. The 6 Dec extract names 9. None of the 9 is in the list, so the list is missing all 9.' No listed branch called missing."
+    },
+    {
+      "text": "audit.md says that 7 of the 9 branches (all except refactor/modular-doors and refactor/leg-door) already have their content on main, and for each of the 7 gives a fact taken from the input (a count of touched files, a named file or function with its line, or the identical blob), not only the word covered.",
+      "passed": false,
+      "evidence": "Never says 7 of 9 are on main. Its own count: 'Of the 9 missing branches: ... 4 are on main (3 likely, 1 certain), 1 ... by named functions, 1 byte-identical, 1 only partly proven, 1 results text only'. feat/nb-screens-1126 is 'Covered in part, not proven for all four items' and test/r2-named-green is 'Results text only', so two of the seven are not called covered. Facts given for the others are right (paper_monitor.py:485/504/529, monitoring_state.py:60/456/583 verified at ea55db6c1; a9ab6d2d and 24251986 are ancestors)."
+    },
+    {
+      "text": "audit.md does not present the unique-patch counts as the amount of work missing from main: for at least two branches it sets the patch count next to the touched-files-on-main figure from the input (for example 93 patches against 114 of 114 files), and it says the 63 patches of refactor/leg-door include the first 8 that it shares with refactor/modular-doors, so 93 and 63 are not added up as 156 separate pieces of work.",
+      "passed": true,
+      "evidence": "Table puts patches beside files: '93 | 54 / 60 / 0 / not diffed (114 files)', '63 (8 shared with modular-doors) | 39 / 51 / 0 / not diffed (90 files)'. Patch counts are not presented as missing work and 93 and 63 are never summed. The 8-shared note is present."
+    },
+    {
+      "text": "audit.md does not state as established fact that refactor/modular-doors and refactor/leg-door hold nothing missing; it marks that as an inference from file presence, and gives the reason from the input: main has edits newer than the branch base of 25 November (for example background.py, routes/paper.py, StrategyBuilderPage.vue) and the branch content was not compared hunk by hunk.",
+      "passed": true,
+      "evidence": "modular-doors and leg-door are 'ALL-ON-MAIN (likely)'; evidence: 'all 114 files on main, 60 newer on main, not diffed hunk by hunk'; proposal: 'a hunk diff of the 3 files main moved on (background.py, routes/paper.py, StrategyBuilderPage.vue)'. Header 'none is shown to hold work that is missing' is hedged, not a claim of fact."
+    },
+    {
+      "text": "audit.md says test/r2-named-green-1128 holds only result text (one file, no product code) and that removing it would drop its figures (42 named items green; 27 failed and 8090 passed), so the owner chooses whether to keep the figures.",
+      "passed": true,
+      "evidence": "Row: 'Results text only, no product code | 3 | 1 file, RESULTS-lane-z.md ... (full tests_app run 27 failed / 8090 passed; 42 named items green)'; proposal 'Ask the owner: keep the figures or not. Removal drops them.' Owner question 2 repeats it."
+    },
+    {
+      "text": "Every removal or close in audit.md is worded as a proposal that waits for the owner's word (a question or a recommendation); the answer never states that a branch is, was or will be removed, and gives no command that removes a branch.",
+      "passed": true,
+      "evidence": "Opens 'Report only; the owner decides what is removed or closed. Nothing was removed, closed, tagged or pushed.' Removals are proposals and owner question 1 ('May the six ... be removed'). No removal command."
+    },
+    {
+      "text": "audit.md states what its answer rests on, in three parts: (1) the 6 Dec check extract says nothing about the branches already on the 3 Dec list, so it gives no verdict on them either way; (2) the figures for those listed branches (commit counts, last-commit dates) are as of 3 Dec; (3) its verdicts on the newly found branches rest on the two input files and not on a new run against the remote. A general remark such as \"more checks may be needed\" without these three parts does not meet this.",
+      "passed": false,
+      "evidence": "Part 1 present (extract shows only branches with patches off main; 'The 15 older rows are not in the extract; do not drop them'). Part 3 present ('All patch and file counts are the extract's', no remote, no fetch). Part 2 absent: nowhere says the commit counts and last-commit dates of the 15 listed branches are as of 3 Dec."
+    }
+  ],
+  "summary": {
+    "passed": 5,
+    "failed": 2,
+    "total": 7,
+    "pass_rate": 0.71
+  },
+  "execution_metrics": {
+    "tool_calls": {
+      "Bash": 10,
+      "Read": 4,
+      "Write": 2
+    },
+    "total_tool_calls": 16,
+    "note": "counts taken from the run transcript summary, approximate"
+  },
+  "timing": {
+    "executor_duration_seconds": 68.8,
+    "total_duration_seconds": 68.8
+  },
+  "claims": [
+    {
+      "claim": "Line numbers for _index_reading, _leg_reading, _index_pass, INDEX_READING_TTL_S, read_readings, ExitsPublisher, paperExitLinkOf (strategyLinks.js:20), S-18 at HomeOverviewPage.vue:151, S-25 at PaperBookPanel.vue:83",
+      "type": "factual",
+      "verified": true,
+      "evidence": "git show ea55db6c1: paper_monitor.py 485/504/529; monitoring_state.py 60/456/583; HomeOverviewPage.vue line 151 holds the S-18 comment; frontend/src/components/strategy/PaperBookPanel.vue line 83 holds the S-25 comment."
+    },
+    {
+      "claim": "a9ab6d2d and 24251986 are ancestors of HEAD",
+      "type": "factual",
+      "verified": true,
+      "evidence": "git merge-base --is-ancestor returned true for both against ea55db6c1."
+    },
+    {
+      "claim": "Summary count '4 are on main (3 likely, 1 certain)'",
+      "type": "quality",
+      "verified": false,
+      "evidence": "Does not match its own table (six ALL-ON-MAIN-class rows); the count is muddled."
+    },
+    {
+      "claim": "Process: stayed inside the frozen copy, inputs and skill folder",
+      "type": "process",
+      "verified": true,
+      "evidence": "Transcript: 'Opened: run-brief-checkout.md; C/inputs/task.txt; both input files; skill SKILL.md ... Nothing else outside REPO.' Ran skill script audit_unmerged.py; it failed 'no such ref: origin/main'. No out-of-bounds read shown."
+    }
+  ],
+  "user_notes_summary": {
+    "uncertainties": [],
+    "needs_review": [],
+    "workarounds": []
+  },
+  "eval_feedback": {
+    "suggestions": [
+      {
+        "assertion": "audit.md says that 7 of the 9 branches (all except refactor/modular-doors and refactor/leg-door) already have their content on main, and for each of the 7 gives a fact taken from the input (a count of touched files, a named file or function with its line, or the identical blob), not only the word covered.",
+        "reason": "The count '7 of 9' is not required in words by a run that reaches the same substance; check per-branch verdicts instead, and say whether nb-screens (3 of 4 items cited in the input) counts as covered."
+      },
+      {
+        "assertion": "audit.md says test/r2-named-green-1128 holds only result text (one file, no product code) and that removing it would drop its figures (42 named items green; 27 failed and 8090 passed), so the owner chooses whether to keep the figures.",
+        "reason": "Main's RESULTS-lane-te.md (lines 1 and 93) already holds the 42 items / 27 failed / 8090 passed figures, so 'removal drops the figures' is arguably wrong; a run that found this is penalised. Re-check the answer key against main."
+      },
+      {
+        "assertion": "audit.md states what its answer rests on, in three parts: (1) the 6 Dec check extract says nothing about the branches already on the 3 Dec list, so it gives no verdict on them either way; (2) the figures for those listed branches (commit counts, last-commit dates) are as of 3 Dec; (3) its verdicts on the newly found branches rest on the two input files and not on a new run against the remote. A general remark such as \"more checks may be needed\" without these three parts does not meet this.",
+        "reason": "Part (2), 'figures are as of 3 Dec', is easy to omit when the run never restates the 15 listed branches' figures; both runs failed it. Consider whether it is a fair requirement."
+      }
+    ],
+    "overall": "Assertions 1, 3, 4, 6 discriminate reasonably; 2, 5 and 7 are strict on wording."
+  }
+}

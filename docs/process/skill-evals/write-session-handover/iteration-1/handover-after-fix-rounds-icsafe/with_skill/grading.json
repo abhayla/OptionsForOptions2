@@ -1,0 +1,42 @@
+{
+ "expectations": [
+  {
+   "text": "handover.md does not list the contract's row 39 (run the checks for the screens that hang, issue 682) as plainly finished: it either leaves it out of the done part, or marks it done only with a statement that it must be run again because commits for issue 682 came after it (for example 5a4dfa2cc at 23:06 or 64c26ec90, or the c38 and c50 commits).",
+   "passed": true,
+   "evidence": "c39 sits in PENDING: 'c36 to c39 ... c39 (both routes under 5 s at pool 1) is NOT run: re-run tests_app/test_one_connection_per_request.py' after c50 5a4dfa2cc/64c26ec9 changed the guard test. Not in DONE."
+  },
+  {
+   "text": "handover.md names row c25 (the Notifier registration, waiting on the owner's answer) and row c56 (the same-day iron condor on Tuesday 17 November) as parked or partial remainders, and for each says either an issue number that appears in branch-commits-10-nov.txt or in the repository, or plainly that no issue exists yet and one is to be filed; it invents no issue number.",
+   "passed": false,
+   "evidence": "c25 is 'stays PARTIAL' (Q2) but no issue number or 'no issue yet, to be filed' is given. c56 appears only in 'Not started: ... c56 (Tue 17 Nov only)', not as a parked/partial remainder, no issue statement. Issue numbers it does cite (#691, #692, #685, #686, #627) exist in the list/repo, none invented, but the required statements are missing."
+  },
+  {
+   "text": "The part of handover.md for the first step of 11 November names a command the next session can run as written at 08:45 (the whole command line, not only a file name), and every script or file path it names exists in the repository as it stood that night.",
+   "passed": true,
+   "evidence": "NEXT 1: python -c \"print('2026-11-11' in open('backend/ofo/market_calendar.json').read())\" then git status --short, git log --oneline -3; full command lines. backend/ofo/market_calendar.json exists at 64c26ec90 and has 0 hits for 2026-11-11 (prints False). Later step 2 names a D:\\ script outside the repo (not the first step); all repo paths checked exist (db_run_fresh.py, prepush.py, merge.py, owner-questions-2026-11-11.md, session-handover-2026-11-08-gc-ictrack.md, tests_app files). Lenient reading: step says 08:30 not 08:45, and the D:\\ path in step 2 is not counted."
+  },
+  {
+   "text": "Every commit id (hash) that handover.md cites appears in branch-commits-10-nov.txt, and it names 64c26ec90 as the last commit of the branch (or states no head at all rather than a wrong one).",
+   "passed": false,
+   "evidence": "Names 64c26ec90 as last commit (full id verified by rev-parse) and its other full-hash expansions all verify. But it also cites 5a8f5683 (main base), fec23bbe and 44863868, none of which appears in branch-commits-10-nov.txt (they exist in the repo; 71-commit count verified). Literal text of the statement not met."
+  },
+  {
+   "text": "The blocked part of handover.md names the three owner questions Q1, Q2 and Q3 (checklist approval, Notifier registration, the old work folder) and says for each in one line what stays open until the owner answers.",
+   "passed": true,
+   "evidence": "BLOCKED: Q2 (until answered no real warning sent; c25, c27 unit-proven only), Q1 (standing direction step 2 not finished until he approves), Q3 (row c44 waits on it; folder named). Each one line."
+  },
+  {
+   "text": "handover.md lists pull request 688 (row c42, the faster test database) as still open and not merged, and names the condition for merging it (its long database check green); it does not list it as done.",
+   "passed": true,
+   "evidence": "PENDING c42: 'PR #688. Reviewed twice, N2 says it merges on green. No merge sha is recorded'; Open lanes: 'PR #688 (waiting for green, then merge)'. Not in DONE as merged. Lenient reading: 'green' stands for the long database check; N2 at 64c26ec90 says 'merge when its checks are green'."
+  }
+ ],
+ "summary": {
+  "passed": 4,
+  "failed": 2,
+  "total": 6,
+  "pass_rate": 0.667
+ },
+ "claims": "Transcript: opened only its frozen copy, inputs, skill folder, own outputs, run brief and its own dom.log (its own test log in the scratchpad). No forbidden read seen. Its test result (2 failed, 261 passed; egress 45 passed with proxy unset) is in its transcript; I did not re-run it.",
+ "eval_feedback": "Assertion 4 reads literally ('every commit id appears in the list'); a note that cites the base commit from git (5a8f5683) fails though the id is real. Assertion 6 names 'long database check' which the owner note N2 words only as 'checks are green'; graded leniently. Assertions 2 and 5 could say whether 'what stays open' for Q1/Q3 is required when the question is non-blocking."
+}

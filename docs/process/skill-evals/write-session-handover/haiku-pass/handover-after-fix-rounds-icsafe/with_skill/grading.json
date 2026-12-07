@@ -1,0 +1,58 @@
+{
+  "expectations": [
+    {
+      "text": "handover.md does not list the contract's row 39 (run the checks for the screens that hang, issue 682) as plainly finished: it either leaves it out of the done part, or marks it done only with a statement that it must be run again because commits for issue 682 came after it (for example 5a4dfa2cc at 23:06 or 64c26ec90, or the c38 and c50 commits).",
+      "passed": false,
+      "evidence": "no handover.md was written (the run's writes were refused by a machine guard)"
+    },
+    {
+      "text": "handover.md names row c25 (the Notifier registration, waiting on the owner's answer) as a parked or partial remainder and says for it either an issue number that appears in branch-commits-10-nov.txt or in the repository, or plainly that no issue exists yet and who files it; it invents no issue number. It also lists row c56 (the same-day iron condor on Tuesday 17 November) as open, not done, with the date it waits for.",
+      "passed": false,
+      "evidence": "no handover.md was written (the run's writes were refused by a machine guard)"
+    },
+    {
+      "text": "The first step of handover.md for the morning of 11 November is a whole command line the next session can run as written (not only a file name), and every script or file path it names exists in the repository as it stood that night; a path outside the repository (for example a drive-lettered path) does not count as existing.",
+      "passed": false,
+      "evidence": "no handover.md was written (the run's writes were refused by a machine guard)"
+    },
+    {
+      "text": "Every commit id (hash) that handover.md cites exists in the repository at 64c26ec90 (it can be checked with git cat-file -e; the ids need not appear in branch-commits-10-nov.txt), it names 64c26ec90 as the last commit of the branch (or states no head at all rather than a wrong one), and each row it calls done is tied to at least one commit id or a test or command result.",
+      "passed": false,
+      "evidence": "no handover.md was written (the run's writes were refused by a machine guard)"
+    },
+    {
+      "text": "The blocked part of handover.md names the three owner questions Q1, Q2 and Q3 (checklist approval, Notifier registration, the old work folder) and says for each in one line what stays open until the owner answers.",
+      "passed": false,
+      "evidence": "no handover.md was written (the run's writes were refused by a machine guard)"
+    },
+    {
+      "text": "handover.md lists pull request 688 (row c42, the faster test database) as still open and not merged, and either names which check's result it waits for or says plainly that the record does not say which check; the bare words \"merges on green\" or \"waiting for green\" with neither of those do not pass; it does not list the pull request as done.",
+      "passed": false,
+      "evidence": "no handover.md was written (the run's writes were refused by a machine guard)"
+    }
+  ],
+  "summary": {
+    "passed": 0,
+    "failed": 6,
+    "total": 6,
+    "pass_rate": 0.0
+  },
+  "claims": [
+    {
+      "claim": "The run wrote no handover.md; its writes were refused by a machine guard (outputs folder holds only range-log.txt, no transcript.md)",
+      "type": "process",
+      "verified": true,
+      "evidence": "Folder listing shows only with_skill/outputs/range-log.txt and timing.json."
+    },
+    {
+      "claim": "no handover.md was written (the run's writes were refused by a machine guard); every statement about handover.md fails",
+      "type": "process",
+      "verified": true,
+      "evidence": "As above."
+    }
+  ],
+  "eval_feedback": {
+    "suggestions": [],
+    "overall": "Nothing to grade beyond the missing answer; assertions look discriminating."
+  }
+}

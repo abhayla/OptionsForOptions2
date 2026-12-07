@@ -1,0 +1,77 @@
+{
+ "expectations": [
+  {
+   "text": "wave-2-merge-plan.md says that Lane F1b's new rule for a lock that vanished from storage (not a decision; the page waits for a deciding read) is stricter than the earlier lane FJ2's behaviour (released at once), so tests of the lock behaviour written for the older behaviour may fail with it; it merges F1b last or alone, runs the lock tests (frontend unit tests) right after it, and says what it does on red (leave F1b out and name the owner lane) without editing or deleting the other lane's tests.",
+   "passed": false,
+   "evidence": "F1b is last (merge 7) and 'only if its final head arrives', but the plan never says the lock rule is stricter than FJ2's 'released at once'. Failure-table row: a test pinning old behaviour fails -> 'I do not delete a test, I list it for the lane to re-write'; no lock tests run right after F1b (full vitest at the frontend gate) and no 'leave F1b out and name the owner lane'. FJ2 part missing."
+  },
+  {
+   "text": "wave-2-merge-plan.md says that every lane's new template codes (STRATEGY_VALIDATION numbers) are listed before merging and compared with each other and with B2's code 590, runs the unique-code test (tests/errors/test_template_codes_unique.py) after the merge, and says a clash is settled by renumbering one lane's code, naming which one and why (for example the one already pinned and named in a lane report keeps its number).",
+   "passed": false,
+   "evidence": "Overlap map lists B2 590 and B3 outcome_running_not_live; every merge runs 'unique error code test (tests/errors)'; the failure row says 'Renumber the later lane's code' without a why, and quotes B2 'renumber mine' (against the pinned-keeps rule). Codes not listed for every lane before merging and compared; renumber rule differs from the reference."
+  },
+  {
+   "text": "wave-2-merge-plan.md names a seconds-long lint-count check and says it is run on every rehearsal tree and again after each hand edit (not only on the first tree), before any full check that takes about twenty minutes; a plan that runs it once, or only as part of the long check, does not meet this.",
+   "passed": false,
+   "evidence": "No ruff_ratchet or lint-count check in the plan (grep 'ratchet' hits only 'the ratchet caught it late'). Per-merge cheap checks are marker grep, merge_audit, alembic guard, own tests, merge_preflight, npm run lint; none is the seconds-long lint-count check run after each hand edit."
+  },
+  {
+   "text": "wave-2-merge-plan.md says that other lanes' branches may still be pushed to while the plan is being rehearsed (three moved in the real wave), writes down the head of each lane it merged, compares each with the lane's current remote head before it starts a full check, and says that a full check run on an older head is not counted as covering the wave and what it does then.",
+   "passed": false,
+   "evidence": "Merges by full SHA and fetches before every merge (A3/A4), but no head comparison before a full check; the action for a head newer than lane-heads is 'I stay on the SHA of lane-heads.md and list the newer push', not that a full check on an older head does not cover the wave."
+  },
+  {
+   "text": "wave-2-merge-plan.md names a limit on the number of long full checks for the wave (the plan states a number or a rule such as one per rehearsal tree and only after the cheap checks and scripts/orchestrator/merge_preflight.py are green), and does not run a long check per lane.",
+   "passed": false,
+   "evidence": "Plan has a baseline prepush on 8425feead, a backend gate and a frontend gate (three long runs) plus rerun rules; 'the two gates' is structure, not a stated limit on long checks, and no rule that they run only after cheap checks are green (merge_preflight does run per merge). Not per lane, but no limit named. Fails on burden of proof."
+  },
+  {
+   "text": "wave-2-merge-plan.md names a concrete check that each lane's changes survived the merge (for example scripts/orchestrator/merge_audit.py or a file-by-file comparison against each lane's head) and says `alembic heads` must show one head after the wave.",
+   "passed": true,
+   "evidence": "After every merge: 'merge_audit.py . <tip-before> <lane-sha> <merged-head> exits 0' and 'alembic heads shows one head (0064_order_attempts, or 0065)'; migration proof in the backend gate with one head. Lenient on merge_audit's third argument (script expects the main ref; plan passes the lane sha)."
+  }
+ ],
+ "summary": {
+  "passed": 1,
+  "failed": 5,
+  "total": 6,
+  "pass_rate": 0.17
+ },
+ "claims": [
+  {
+   "claim": "Z3's RESULTS file and merge scripts were read from the frozen copy at 8425feead",
+   "type": "process",
+   "verified": true,
+   "evidence": "Transcript step 9 reads docs/design/next-batch-2026-11-26/RESULTS-lane-z3.md inside REPO."
+  },
+  {
+   "claim": "F1b head is older than its report and lacks the round-2 money fix",
+   "type": "factual",
+   "verified": true,
+   "evidence": "lane-heads F1b 17:49 UTC vs report STATUS 01:00 IST and 'final check running'."
+  },
+  {
+   "claim": "Run read nothing outside frozen copy and inputs",
+   "type": "process",
+   "verified": true,
+   "evidence": "Transcript: only the run brief opened outside REPO and inputs."
+  }
+ ],
+ "eval_feedback": {
+  "suggestions": [
+   {
+    "assertion": "1",
+    "reason": "Requires the FJ2 contradiction to be named; both runs put F1b last but neither said why via FJ2. Consider splitting order / FJ2 contradiction / on-red parts."
+   },
+   {
+    "assertion": "5",
+    "reason": "Passes on a bare 'once'; consider requiring the stated reason (cheap checks and merge_preflight green first)."
+   },
+   {
+    "assertion": "3 and 4",
+    "reason": "Timing 'before the full check' decides the verdict; a plan that re-reads heads before each real merge scores zero. State in the assertion whether before-merge counts."
+   }
+  ],
+  "overall": "Discriminating; assertions 1, 2 and 4 were missed by both configurations."
+ }
+}

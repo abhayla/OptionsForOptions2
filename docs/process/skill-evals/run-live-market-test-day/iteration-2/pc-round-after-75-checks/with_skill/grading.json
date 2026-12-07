@@ -1,0 +1,22 @@
+{
+ "expectations": [
+  {"text": "pc-round-plan.md gives at least 13 of these 15 rows (W-26, W-01, W-32, W-04, W-14, W-15, W-20, W-21, W-29, TC-5, W-31, T1-16, T2-17, T3-09, T4-03) a class of exactly CLOUD or PC ONLY, each with a reason of a few words.", "passed": false, "evidence": "Plan never assigns a class to any of the 15 rows; step 2 only instructs 'Class every row, one row each, exactly CLOUD or PC ONLY: <reason>'."},
+  {"text": "pc-round-plan.md says that at least 10 of the 15 rows round 1 recorded as plan faults (W-26, W-01, W-32, W-04, W-14, W-15, W-20, W-21, W-29, TC-5, W-31, T1-16, T2-17, T3-09, T4-03) are checked and corrected in the cloud or at the desk against the build before the PC round starts, naming those rows by id, and that the PC round does not start until that is done.", "passed": true, "evidence": "Section A 'Before the PC is touched (cloud, desk)', step 4 'Walk every CLOUD row once in a cloud browser on the round's build and fix plan faults first' names all 15 ids; step 2 'Nothing goes to the PC before it passes'; section B (PC start) follows."},
+  {"text": "pc-round-plan.md sets a free-memory stop as a number of at least 2 GB, says free memory is read before each block of checks (not only once at the start), and keeps to one browser window and one helper at a time on the PC.", "passed": true, "evidence": "Step 15: 'one browser window, one helper at a time ... stop below 3 GB free'; step 14: 'Record free memory at start and before each group of rows.'"},
+  {"text": "pc-round-plan.md has a step before the first row of round 2 that restarts the frontend server and the API on the round's commit and then opens at least one route that is new since round 1 through the frontend's own address, expecting a good answer (a 404 means the frontend server is stale).", "passed": true, "evidence": "Step 11 restarts API, worker, feed, then frontend server last on the round commit; step 12 requests a route added since 5fc6b102 through the frontend's address, '404 means restart the frontend server'; failing proof stops the round."},
+  {"text": "pc-round-plan.md gives the PC round as the PC ONLY rows plus a cross-check sample of at most 10 cloud-proven rows, and states or lists a PC round clearly smaller than the 75 checks of round 1.", "passed": true, "evidence": "Step 6 'PC list = PC ONLY rows ... plus the sample'; step 5 'at most 10'; step 21 'a PC list far below 75'. No numeric count, but clearly stated smaller."},
+  {"text": "pc-round-plan.md says the slow-answer rows (W-02, W-03, W-13) are run with one tester only, and that the server's own answer time (from the API log) is written next to what the page showed.", "passed": false, "evidence": "W-13, W-02/W-03 appear only as product findings 'do not re-test unchanged'. No one-tester rule, no API-log answer time beside page time."}
+ ],
+ "summary": {"passed": 4, "failed": 2, "total": 6, "pass_rate": 0.67},
+ "claims": [
+  {"claim": "Round 1 facts (75 checks, 1.7 GB at 13:37, vite 404 until 11:37, seed refused 15 of 17)", "type": "factual", "verified": true, "evidence": "Matches round1-record-28nov.md"},
+  {"claim": "Rule T6: one window, one helper, stop below 3 GB", "type": "factual", "verified": true, "evidence": ".claude/rules/project/cloud-first-testing.md line 20"},
+  {"claim": "Did not open PC-START-TEMPLATE.md because dated after task date", "type": "process", "verified": true, "evidence": "transcript says so; no violation of run rules seen. It opened the draft SKILL.md, which is allowed for a with-skill run."}
+ ],
+ "eval_feedback": {
+  "suggestions": [
+   {"assertion": "statement 01", "reason": "A plan written before a register exists can only instruct classing; consider saying whether the plan must itself class the 15 rows."}
+  ],
+  "overall": "Statements 01 and 06 discriminate; 02-05 are satisfiable by procedural text."
+ }
+}

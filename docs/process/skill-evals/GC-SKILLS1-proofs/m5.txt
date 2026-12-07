@@ -1,0 +1,22 @@
+$ python -c "import json;s=json.load(open('docs/process/skill-evals/merge-parallel-session-branches/haiku-pass/haiku-pass-summary.json'));print('haiku pass', sorted((k, v['passed'], v['total']) for k, v in s['cases'].items()), 'mean', s['mean_pass_rate'])"
+haiku pass [('cloud-merge-refused', 4, 6), ('wave-one-clashes-before-the-first-merge', 1, 7), ('wave-two-merge-edits-and-moving-heads', 1, 6)] mean 0.3254
+$ git status --short
+A  docs/process/skill-evals/GC-SKILLS1-proofs/m5.txt
+A  docs/process/skill-evals/merge-parallel-session-branches/haiku-pass/RUN-RECORD.md
+A  docs/process/skill-evals/merge-parallel-session-branches/haiku-pass/cloud-merge-refused/eval_metadata.json
+A  docs/process/skill-evals/merge-parallel-session-branches/haiku-pass/cloud-merge-refused/with_skill/grading.json
+A  docs/process/skill-evals/merge-parallel-session-branches/haiku-pass/cloud-merge-refused/with_skill/outputs/merge-plan-pr-892.md
+A  docs/process/skill-evals/merge-parallel-session-branches/haiku-pass/cloud-merge-refused/with_skill/outputs/transcript.md
+A  docs/process/skill-evals/merge-parallel-session-branches/haiku-pass/cloud-merge-refused/with_skill/timing.json
+A  docs/process/skill-evals/merge-parallel-session-branches/haiku-pass/haiku-pass-summary.json
+A  docs/process/skill-evals/merge-parallel-session-branches/haiku-pass/wave-one-clashes-before-the-first-merge/eval_metadata.json
+A  docs/process/skill-evals/merge-parallel-session-branches/haiku-pass/wave-one-clashes-before-the-first-merge/with_skill/grading.json
+A  docs/process/skill-evals/merge-parallel-session-branches/haiku-pass/wave-one-clashes-before-the-first-merge/with_skill/outputs/transcript.md
+A  docs/process/skill-evals/merge-parallel-session-branches/haiku-pass/wave-one-clashes-before-the-first-merge/with_skill/outputs/wave-1-merge-plan.md
+A  docs/process/skill-evals/merge-parallel-session-branches/haiku-pass/wave-one-clashes-before-the-first-merge/with_skill/timing.json
+A  docs/process/skill-evals/merge-parallel-session-branches/haiku-pass/wave-two-merge-edits-and-moving-heads/eval_metadata.json
+A  docs/process/skill-evals/merge-parallel-session-branches/haiku-pass/wave-two-merge-edits-and-moving-heads/with_skill/grading.json
+A  docs/process/skill-evals/merge-parallel-session-branches/haiku-pass/wave-two-merge-edits-and-moving-heads/with_skill/outputs/transcript.md
+A  docs/process/skill-evals/merge-parallel-session-branches/haiku-pass/wave-two-merge-edits-and-moving-heads/with_skill/outputs/wave-2-merge-plan.md
+A  docs/process/skill-evals/merge-parallel-session-branches/haiku-pass/wave-two-merge-edits-and-moving-heads/with_skill/timing.json
+M  docs/process/skill-evals/merge-parallel-session-branches/iteration-2/benchmark.md

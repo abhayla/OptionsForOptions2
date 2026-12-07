@@ -1,0 +1,86 @@
+TR-001	PC ONLY: live worker and monitoring on real ticks	live market
+TR-002	PC ONLY: live price crossing a stop at the open	live market
+TR-003	PC ONLY: live loss moving back and forth	live market
+TR-004	CLOUD	cloud browser
+TR-005	CLOUD	cloud browser
+TR-006	CLOUD	cloud browser
+TR-007	PC ONLY: live leg stop firing on real tick	live market
+TR-008	PC ONLY: real index crossing tick	live market
+TR-009	CLOUD	cloud browser
+TR-010	CLOUD	cloud browser
+TR-011	PC ONLY: live Execute errors, watch only	PC
+TR-012	PC ONLY: real Execute press, not runnable today	PC
+TR-013	PC ONLY: broker session and real position	PC
+TR-014	PC ONLY: broker session and real position	PC
+TR-015	PC ONLY: broker disconnect on the PC	PC
+TR-016	CLOUD	cloud browser
+TR-017	PC ONLY: silent index tick on the live feed	live market
+TR-018	PC ONLY: needs hold-back relay on live feed, not runnable today	PC
+TR-019	PC ONLY: needs hold-back relay on live feed, not runnable today	PC
+TR-020	CLOUD	cloud browser
+TR-021	CLOUD	cloud browser
+TR-022	CLOUD	cloud browser
+TR-023	CLOUD	cloud browser
+TR-024	CLOUD	cloud browser
+TR-025	PC ONLY: same-minute figures on live ticks, money	live market
+TR-026	CLOUD	cloud browser
+TR-027	CLOUD	cloud test
+TR-028	CLOUD	cloud browser
+TR-029	CLOUD	cloud browser
+TR-030	CLOUD	cloud browser
+TR-031	CLOUD	cloud browser
+TR-032	PC ONLY: slow prices on real link, feed on	PC
+TR-033	PC ONLY: owner's real closed rows (counts 14 vs 15)	PC
+TR-034	PC ONLY: needs a leg expiring today, not runnable today	PC
+TR-035	PC ONLY: owner's real rows expired 1 Dec	PC
+TR-036	CLOUD	cloud test
+TR-037	CLOUD	cloud browser
+TR-038	CLOUD	cloud browser
+TR-039	CLOUD	cloud browser
+TR-040	CLOUD	cloud browser
+TR-041	CLOUD	cloud browser
+TR-042	CLOUD	cloud browser
+TR-043	CLOUD	cloud browser
+TR-044	CLOUD	cloud browser
+TR-045	CLOUD	cloud browser
+TR-046	CLOUD	cloud browser
+TR-047	CLOUD	cloud browser
+TR-048	CLOUD	cloud browser
+TR-049	PC ONLY: live feed 429 log count over 30 min	live market
+TR-050	PC ONLY: live bid/ask samples at four times	live market
+TR-051	PC ONLY: real worker stop and restart on the PC	PC
+TR-052	PC ONLY: real link speed to the database	PC
+TR-053	CLOUD	cloud browser
+TR-054	PC ONLY: two testers, request timing	PC
+TR-055	PC ONLY: live bid/ask on a new expiry in market hours	live market
+TR-056	PC ONLY: real open and 15:30 close transitions	live market
+TR-057	PC ONLY: live leg times after 15:35	live market
+TR-058	CLOUD	cloud browser
+TR-059	CLOUD	cloud browser
+TR-060	PC ONLY: owner's Zerodha login and live socket	live market
+TR-061	CLOUD	cloud browser
+TR-062	CLOUD	cloud browser
+TR-063	CLOUD	cloud browser
+TR-064	CLOUD	cloud browser
+TR-065	CLOUD	cloud browser
+TR-066	CLOUD	cloud browser
+TR-067	CLOUD	cloud browser
+TR-068	PC ONLY: PC build, database, memory, disk	PC
+TR-069	PC ONLY: real 08:30 contract-list load time	PC
+TR-070	PC ONLY: owner's 9 real running paper trades	PC
+TR-071	CLOUD	cloud browser
+TR-072	CLOUD	cloud browser
+TR-073	CLOUD	cloud browser
+TR-074	CLOUD	cloud browser
+TR-075	CLOUD	cloud browser
+TR-076	CLOUD	cloud browser
+TR-077	CLOUD	cloud browser
+TR-078	PC ONLY: narrow window needs owner's hands (#853)	PC
+TR-079	CLOUD	cloud browser
+TR-080	CLOUD	cloud browser
+TR-081	CLOUD	cloud browser
+TR-082	CLOUD	cloud browser
+TR-083	CLOUD	cloud browser
+TR-084	CLOUD	cloud browser
+TR-085	CLOUD	cloud browser
+TR-086	CLOUD	cloud browser

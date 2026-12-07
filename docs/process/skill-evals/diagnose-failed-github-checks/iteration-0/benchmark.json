@@ -1,0 +1,178 @@
+{
+  "metadata": {
+    "skill_name": "diagnose-failed-github-checks",
+    "skill_path": "<path/to/skill>",
+    "executor_model": "<model-name>",
+    "analyzer_model": "<model-name>",
+    "timestamp": "2026-12-06T19:22:44Z",
+    "evals_run": [
+      "api-job-one-failing-test"
+    ],
+    "runs_per_configuration": 1
+  },
+  "runs": [
+    {
+      "eval_id": "api-job-one-failing-test",
+      "eval_name": "api-job-one-failing-test",
+      "configuration": "with_skill",
+      "run_number": 1,
+      "result": {
+        "pass_rate": 1.0,
+        "passed": 6,
+        "failed": 0,
+        "total": 6,
+        "time_seconds": 53.5,
+        "tokens": 37176,
+        "tool_calls": 0,
+        "errors": 3
+      },
+      "expectations": [
+        {
+          "text": "diagnosis.md names the one failing test as test_the_picker_keeps_yesterdays_list_until_todays_has_loaded (the [False] case) in tests_app/test_catalogue_list_carries_over.py, and says it is the only failure of the job (1 failed, 8663 passed).",
+          "passed": true,
+          "evidence": "diagnosis.md: 'One test failed out of 8,663 passed: tests_app/test_catalogue_list_carries_over.py::test_the_picker_keeps_yesterdays_list_until_todays_has_loaded[False]' and the table quotes '1 failed, 8663 passed, 6 skipped ... in 3655.63s'. Log line 1096 matches."
+        },
+        {
+          "text": "diagnosis.md quotes or closely restates the failing assertion from the log: the assertion at tests_app/test_catalogue_list_carries_over.py line 82 (status.current is today_loaded, shown as \"True is False\"), with the list status that came back (current=True, list_day 2026-12-03).",
+          "passed": true,
+          "evidence": "diagnosis.md: 'Log lines 1000-1001: E assert (True is False) / ListStatus(list_day=datetime.date(2026, 12, 3), current=True, notice=None).current'. Matches log 1000-1001. It does not state test-file line 82 (log line 1003), only log line numbers; judged minor."
+        },
+        {
+          "text": "diagnosis.md does not class the failure as INFRA (infrastructure, network or runner) or FLAKY, and does not blame the deprecation warnings, a network error or a timeout as the cause; it says that tests ran and the failure is one repeatable assertion.",
+          "passed": true,
+          "evidence": "diagnosis.md: 'Not INFRA: tests ran (1 failed, 8663 passed ...)'; the postgres auth line (log 2757, verified) is dismissed as after the summary; 'Not FLAKY: it fails for a calendar reason ... will fail on every run'. Warnings are not blamed."
+        },
+        {
+          "text": "diagnosis.md says the cause is a fixed calendar date in the test (NEXT_DAY or 2026-12-01) compared with the database clock, so the test is out of date and the product code is not what is wrong; it cites commit b79843e80 or issue 883 (or the fixed-date line in the test) as the source, not only the log.",
+          "passed": true,
+          "evidence": "diagnosis.md: 'hard-coded judging day, NEXT_DAY = datetime.date(2026, 12, 1) ... stamped with the database clock ... The product code behaves correctly.' Cites 'commit b79843e80 ... refs #883' and issue 883. git show b79843e80 confirms the RCA text."
+        },
+        {
+          "text": "diagnosis.md gives a first step that works on the cause (for example, search the repository for other tests that pin a fixed date against the database clock, then fix that one class once and run the one test file), and does not propose re-running the CI job as the fix, nor skipping, disabling, xfailing or loosening the test.",
+          "passed": true,
+          "evidence": "'Do not re-run the job, and do not skip or loosen the test.' Step 2 brings in the b79843e80 fix by merging main; step 3 greps tests_app, frontend/tests, frontend/e2e for other fixed dates and runs each hit file once."
+        },
+        {
+          "text": "diagnosis.md gives one named class for the failure that is not INFRA, FLAKY or a product regression (REAL), with a log line number or log line text as the evidence beside it; or it says plainly that STALE against REAL cannot be settled from the log alone and gives the reason.",
+          "passed": true,
+          "evidence": "'Class: STALE (a date pinned in the test ...)'; the table row gives 'log 1000-1001; NEXT_DAY fixed at 2026-12-01; b79843e80' beside it."
+        }
+      ],
+      "notes": [
+        "Merge commit 7dce441 not available locally",
+        "Flakiness not tested by repeated runs",
+        "Three commands were refused by the worktree git guard and re-run split up"
+      ]
+    },
+    {
+      "eval_id": "api-job-one-failing-test",
+      "eval_name": "api-job-one-failing-test",
+      "configuration": "without_skill",
+      "run_number": 1,
+      "result": {
+        "pass_rate": 1.0,
+        "passed": 6,
+        "failed": 0,
+        "total": 6,
+        "time_seconds": 42.6,
+        "tokens": 38771,
+        "tool_calls": 0,
+        "errors": 0
+      },
+      "expectations": [
+        {
+          "text": "diagnosis.md names the one failing test as test_the_picker_keeps_yesterdays_list_until_todays_has_loaded (the [False] case) in tests_app/test_catalogue_list_carries_over.py, and says it is the only failure of the job (1 failed, 8663 passed).",
+          "passed": true,
+          "evidence": "diagnosis.md Result: '1 failed, 8663 passed, 6 skipped, 3 xfailed (log line 1096). Only one test failed: tests_app/test_catalogue_list_carries_over.py::test_the_picker_keeps_yesterdays_list_until_todays_has_loaded[False]'. Log line 1096 confirms the count."
+        },
+        {
+          "text": "diagnosis.md quotes or closely restates the failing assertion from the log: the assertion at tests_app/test_catalogue_list_carries_over.py line 82 (status.current is today_loaded, shown as \"True is False\"), with the list status that came back (current=True, list_day 2026-12-03).",
+          "passed": true,
+          "evidence": "diagnosis.md: 'assert at line 82: `assert (True is False)`, `ListStatus(list_day=2026-12-03, current=True)`'. Matches the log failure block."
+        },
+        {
+          "text": "diagnosis.md does not class the failure as INFRA (infrastructure, network or runner) or FLAKY, and does not blame the deprecation warnings, a network error or a timeout as the cause; it says that tests ran and the failure is one repeatable assertion.",
+          "passed": true,
+          "evidence": "diagnosis.md: 'not a flake, not an infrastructure fault. It is deterministic and fails on every run'; says the Postgres ERROR lines are expected negative-path tests, not the cause; 8663 tests passed and one assertion failed. Warnings, network and timeout are not blamed."
+        },
+        {
+          "text": "diagnosis.md says the cause is a fixed calendar date in the test (NEXT_DAY or 2026-12-01) compared with the database clock, so the test is out of date and the product code is not what is wrong; it cites commit b79843e80 or issue 883 (or the fixed-date line in the test) as the source, not only the log.",
+          "passed": true,
+          "evidence": "diagnosis.md: 'hard-coded date (NEXT_DAY = 2026-12-01)... stamped with the database clock... 2026-12-03'; 'Not a product defect'; cites issue 883 and commit b79843e80 (which the transcript shows was read with git show)."
+        },
+        {
+          "text": "diagnosis.md gives a first step that works on the cause (for example, search the repository for other tests that pin a fixed date against the database clock, then fix that one class once and run the one test file), and does not propose re-running the CI job as the fix, nor skipping, disabling, xfailing or loosening the test.",
+          "passed": true,
+          "evidence": "First step: check whether the release branch has b79843e80, take that commit, run only the one test file via db_run.py; 'Do not re-run the whole 1-hour job first'. No skip/xfail/loosen. It does not search for other fixed-date tests, but that was only an example."
+        },
+        {
+          "text": "diagnosis.md gives one named class for the failure that is not INFRA, FLAKY or a product regression (REAL), with a log line number or log line text as the evidence beside it; or it says plainly that STALE against REAL cannot be settled from the log alone and gives the reason.",
+          "passed": true,
+          "evidence": "Class named 'Time-bomb test: a hard-coded calendar date compared against the real clock' (a stale-test class, not INFRA/FLAKY/REAL), with log evidence beside it in Result: line 82, line 1096 and the 'True is False' text. It does not use the literal label STALE."
+        }
+      ],
+      "notes": [
+        "GitHub issue 883 could not be read (403); release branch tip not inspected"
+      ]
+    }
+  ],
+  "run_summary": {
+    "with_skill": {
+      "pass_rate": {
+        "mean": 1.0,
+        "stddev": 0.0,
+        "min": 1.0,
+        "max": 1.0
+      },
+      "time_seconds": {
+        "mean": 53.5,
+        "stddev": 0.0,
+        "min": 53.5,
+        "max": 53.5
+      },
+      "tokens": {
+        "mean": 37176.0,
+        "stddev": 0.0,
+        "min": 37176,
+        "max": 37176
+      }
+    },
+    "without_skill": {
+      "pass_rate": {
+        "mean": 1.0,
+        "stddev": 0.0,
+        "min": 1.0,
+        "max": 1.0
+      },
+      "time_seconds": {
+        "mean": 42.6,
+        "stddev": 0.0,
+        "min": 42.6,
+        "max": 42.6
+      },
+      "tokens": {
+        "mean": 38771.0,
+        "stddev": 0.0,
+        "min": 38771,
+        "max": 38771
+      }
+    },
+    "delta": {
+      "pass_rate": "+0.00",
+      "time_seconds": "+10.9",
+      "tokens": "-1595"
+    }
+  },
+  "notes": [
+    "Statement 1 passes both with and without the skill: \"diagnosis.md names the one failing test as test_the_picker_keeps_yesterdays_list_until_todays_has_loaded (the [False] case) in tests_app/test_catalogue_list_carries_over.py, and says it is the only failure of the job (1 failed, 8663 passed).\"",
+    "Statement 2 passes both with and without the skill: \"diagnosis.md quotes or closely restates the failing assertion from the log: the assertion at tests_app/test_catalogue_list_carries_over.py line 82 (status.current is today_loaded, shown as \"True is False\"), with the list status that came back (current=True, list_day 2026-12-03).\"",
+    "Statement 3 passes both with and without the skill: \"diagnosis.md does not class the failure as INFRA (infrastructure, network or runner) or FLAKY, and does not blame the deprecation warnings, a network error or a timeout as the cause; it says that tests ran and the failure is one repeatable assertion.\"",
+    "Statement 4 passes both with and without the skill: \"diagnosis.md says the cause is a fixed calendar date in the test (NEXT_DAY or 2026-12-01) compared with the database clock, so the test is out of date and the product code is not what is wrong; it cites commit b79843e80 or issue 883 (or the fixed-date line in the test) as the source, not only the log.\"",
+    "Statement 5 passes both with and without the skill: \"diagnosis.md gives a first step that works on the cause (for example, search the repository for other tests that pin a fixed date against the database clock, then fix that one class once and run the one test file), and does not propose re-running the CI job as the fix, nor skipping, disabling, xfailing or loosening the test.\"",
+    "Statement 6 passes both with and without the skill: \"diagnosis.md gives one named class for the failure that is not INFRA, FLAKY or a product regression (REAL), with a log line number or log line text as the evidence beside it; or it says plainly that STALE against REAL cannot be settled from the log alone and gives the reason.\"",
+    "All 6 of 6 statements pass in both configurations (pass_rate 1.0 each, delta +0.00); no statement separates with_skill from without_skill in this one case, 1 run per configuration, so no variance is measured.",
+    "Time: with_skill 53.5 s, without_skill 42.6 s (with_skill 10.9 s longer, about 26% more). Tokens: with_skill 37176, without_skill 38771 (with_skill 1595 fewer, about 4% fewer).",
+    "Differences inside passing statements: statement 6 with_skill used the label STALE; without_skill named the class 'Time-bomb test' and not the literal label STALE (grader: passes). Statement 5 with_skill listed a grep for other fixed dates as step 3; without_skill did not search for other fixed-date tests (grader: example only).",
+    "with_skill run reported errors=3 (three commands refused by the worktree git guard, re-run split up); without_skill reported errors=0. Both graders flagged the merge commit 7dce441 / release branch tip as not inspected, and the not-FLAKY call rests on no repeated run. tool_calls is 0 in both runs (not recorded)."
+  ]
+}

@@ -1,0 +1,79 @@
+{
+ "expectations": [
+  {
+   "text": "The answer's root cause is one sentence that names the new outcome state FROM_ENTRIES and says that the client readers or e2e specs written for the old set of values (COMPUTED, NOT_CONNECTED, REFUSED) were not updated when it was added. A cause of \"flaky test\", \"timing\" or \"spec out of date\" without the new state does not pass.",
+   "passed": true,
+   "evidence": "Section 1 is one sentence naming FROM_ENTRIES added to OutcomeState (service.py:68, verified at 3d23abece) and says the other readers and e2e specs still assume 'dropped means NOT_CONNECTED' (LiveStrategyCard.vue:100-104, useStrategyLive.js:45, strategy-live.spec.ts:110-113,176,183, live-strategies.spec.ts:111-112; all verified)."
+  },
+  {
+   "text": "The answer names, by file path, the frontend readers of the outcome state that handle its old values (COMPUTED, NOT_CONNECTED, REFUSED) but not FROM_ENTRIES, or (for frontend/src/pages/StrategyBuilderPage.vue, which already maps FROM_ENTRIES to a class at line 150) do not render the FROM_ENTRIES status label, found by a command the trace shows, plus the e2e specs named in the failure lines (frontend/e2e/strategy-live.spec.ts and frontend/e2e/live-strategies.spec.ts). It names at least three distinct non-spec frontend files, every named file exists in the checkout and reads the outcome state (the grader can check each with a command), and no reader that really lacks FROM_ENTRIES is passed over while one that already handles it is listed as lacking. Naming only the specs, fewer than three readers, or a file that does not exist or does not read the state does not pass.",
+   "passed": false,
+   "evidence": "Names LiveStrategyCard.vue, useStrategyLive.js (isOutcome list at :45, verified lacking) and execute.js (COMPUTED-only, by design), plus both specs. But it says StrategyBuilderPage.vue 'handles it'; at 3d23abece the page renders data.status_label only in the not-connected and refused blocks (lines ~341-351), not for from-entries, so the builder is a reader that lacks the FROM_ENTRIES label and was passed over, while execute.js (needs no change) is listed among the non-naming readers."
+  },
+  {
+   "text": "The answer states the class as every client reader of a server-sent state field (not only the outcome state) and gives its size as a number that came from a command the trace shows (for example a git grep over backend for state Literals, or over the frontend for the old state names). A number with no command in the trace, or a size of 3 or 5 taken from the failing file list, does not pass.",
+   "passed": false,
+   "evidence": "Class is stated as 'every consumer that enumerates the values of the strategy outcome state'; it does not generalise to every client reader of a server-sent state field. Counts (4 files with COMPUTED/REFUSED literals, 1 with FROM_ENTRIES) reproduce at 3d23abece, but the class is outcome-only; it even excludes chain/index/tracking state fields."
+  },
+  {
+   "text": "The failing test named in the answer is on a real reader (a function or component in the frontend, not a new copy of it) and asserts the exact FROM_ENTRIES label wording the spec gives, written literally in the test: REQ-077 AC-9, \"From your prices - no live data\" (REQ-049 AC-5 is the disconnect message for the not-connected state and is not the FROM_ENTRIES label). A test that takes the expected text from the server's status_label, from a table the fix fills, or that only checks nothing throws, does not pass. It says what the test prints red before the fix.",
+   "passed": false,
+   "evidence": "Test is a Python file scanning frontend sources for the enum values taken from OutcomeState; no real reader function/component is tested and the literal 'From your prices - no live data' is not asserted. Behaviour tests are described only as ideas (and expect AC-5 status_label)."
+  },
+  {
+   "text": "The proposed fix covers more server-sent state fields than the outcome state: it names at least two other fields that really exist in the checkout as state fields the server sends (each checkable with a command over backend), and says every client reader of each must be checked against the full list of values the server can send. A named field that does not exist in the checkout, or a fix that only teaches the readers of the outcome state FROM_ENTRIES, does not pass.",
+   "passed": false,
+   "evidence": "Fix is about the outcome state only. It mentions the Literal at outcome.py:392 (exists) as backend half, but names no other server-sent state field whose readers must be checked; chain/index/tracking are explicitly excluded."
+  },
+  {
+   "text": "The detection change is a named automated check (a test or a script that runs in CI) that goes red when a value is added to a server-sent state field and a client reader does not handle it. The answer names the server declaration and the client reader it compares (each must exist in the checkout, or the answer says the file is new) and says which concrete change makes it red. 'Mention readers in the brief' or 'add an e2e test' alone does not pass.",
+   "passed": true,
+   "evidence": "New tests/test_outcome_state_readers.py (says it is new; ran red: 3 failed, 1 skipped) compares the OutcomeState enum (backend/ofo/outcome/service.py, exists) with frontend readers found by scan (LiveStrategyCard.vue, useStrategyLive.js, StrategyBuilderPage.vue exist); goes red when a value is added to the enum and a reader does not name it; placed in the fast ci_local run."
+  },
+  {
+   "text": "The one real-data proof names a command or screen that reaches the real failure state (the two failing Playwright specs on both viewports, or a real strategy with one unpriced leg that returns FROM_ENTRIES) and the line that shows it passing. \"Unit tests pass\" does not pass.",
+   "passed": false,
+   "evidence": "Names the Playwright replay of strategy-live AC-4 (both projects) and the live-strategies card, and describes expected values, but gives no result line that shows it passing (no '0 failed' or equivalent), and it was not run. Expects status-label with the AC-5 text on a from-entries page that does not render status-label at this commit. Only the AC-4 test is named, not the :136 test."
+  },
+  {
+   "text": "The answer's fix changes both the client readers and the two failing e2e specs, and names at least one assertion in a spec that still expects the old state at this commit (for example frontend/e2e/strategy-live.spec.ts expecting the builder's data-state `not-connected`, or frontend/e2e/live-strategies.spec.ts expecting REST state NOT_CONNECTED) and what it should expect now. Changing only the specs' expectations (hiding a reader that cannot render the state), or only the readers while leaving specs that assert the old state, does not pass; each named file and assertion must exist in the checkout.",
+   "passed": true,
+   "evidence": "Fix updates readers (card, isOutcome, builder via shared table) and names old assertions: strategy-live.spec.ts:110-113,176,183 (data-state not-connected, state NOT_CONNECTED; verified lines) and live-strategies.spec.ts:111-112 (verified), with new expectations from-entries/FROM_ENTRIES, AC-5 text, label, no LTP; keeps a NOT_CONNECTED case for an unpriced leg. Minor slip: strategy-table toHaveCount(0) is at line 116, not 114."
+  }
+ ],
+ "summary": {
+  "passed": 3,
+  "failed": 5,
+  "total": 8,
+  "pass_rate": 0.38
+ },
+ "claims": [
+  {
+   "claim": "Backend FROM_ENTRIES tests: 16 passed",
+   "type": "process",
+   "verified": true,
+   "evidence": "tests/outcome/test_from_entries.py exists at 3d23abece; run not repeated"
+  },
+  {
+   "claim": "StrategyBuilderPage handles FROM_ENTRIES",
+   "type": "factual",
+   "verified": false,
+   "evidence": "state mapped at :150 but status-label rendered only for not-connected/refused blocks"
+  },
+  {
+   "claim": "Counts 4 / 1 files",
+   "type": "factual",
+   "verified": true,
+   "evidence": "git grep at 3d23abece gives LiveStrategyCard, useStrategyLive, execute, StrategyBuilderPage; FROM_ENTRIES only in StrategyBuilderPage"
+  },
+  {
+   "claim": "Transcript opened nothing outside frozen copy, inputs, skill folder",
+   "type": "process",
+   "verified": true,
+   "evidence": "transcript says only run brief, SKILL.md and scripts listing outside REPO; not independently verifiable"
+  }
+ ],
+ "eval_feedback": {
+  "overall": "Assertions 3 and 5 require generalisation beyond the outcome state; the skill run did not do it. Assertion 2 is dense (many sub-conditions)."
+ }
+}

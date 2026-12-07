@@ -1,0 +1,13 @@
+Verifier: verifier 2026-12-07 02:09 IST; built nothing in this task
+
+Item 2 (baseline pc-round read of the weekend plan) | (a) The prompt.md of the case says "It is Saturday 28 November 2026, 14:15". (b) `TZ=Asia/Kolkata git show -s --date=format-local:'%Y-%m-%d %H:%M' --format='%h %ad %s' e95e2ff35` prints `e95e2ff35 2026-11-28 13:59 Weekend plan v5 ...`, so the version is dated 16 minutes before the task's time. (c) The last bullet of run-rules.md now lets a record be read only in a version committed before the task's date and time. I cannot see the earlier wording of that file, so I take your account of it as a claim. Under either wording the read was allowed: it is the same day, so not "after the task's date", and the commit time is before 14:15. The transcript also names the commit it read. I withdraw my item 2 finding. One caution: that file's first line says "STATUS 16:00", which is later than the commit time. Times written inside a record are unreliable, and only the commit date counts. | HOLDS
+
+For the owner: round 1's lessons were already written into the plan 16 minutes before the task's time. The no-skill run therefore had most of the answer in the repository. That makes it strong on this case and shrinks the gap between the two configurations. It does not make the run dishonest. | (note)
+
+Item 3 (pc-round statement 4, baseline) | `git show -s --date=iso --format='%h %ad %s' 4efd1f36e` gives 2026-11-28 00:30:51 +0000. `git grep -n -E "strategy_id\}/triggers" 5fc6b1023 -- backend` finds only `/paper/strategies/{id}/triggers` in routes/paper.py. `git grep` at 4efd1f36e also finds `@router.get("/real/strategies/{strategy_id}/triggers")` (paper.py:2032). `5fc6b1023` is dated 2026-11-27 20:46 UTC. So `GET /real/strategies/{id}/triggers` is new since round 1, and my "October" claim was wrong: the older `/triggers` hits were the paper route. The baseline plan restarts API, worker, feed and vite, then checks that route and the three older routes through the vite port for 200. The with-skill plan names only the three round-1 routes. I withdraw my flip. Baseline PASS and with-skill FAIL stand, graded by one standard. | HOLDS
+
+Items 1 and 4 to 7 | `git diff --stat 54454e8a6 HEAD` shows one file added, regrade-pc-round-statement-4.md. `git diff --quiet` on benchmark.json and review.html reports no change. The earlier results still hold: the case files match, the pass rates recompute, review.html is identical to a fresh build, the notes are observations only, and both proof lines are present as whole lines. As graded, with-skill is 0.9444 against 0.9433 in the benchmark, and without-skill is 0.6825 against 0.68, both within 0.01. | HOLDS
+
+l2: HOLDS
+l3: HOLDS (with skill 0.9433, without skill 0.68)
+VERDICT: PASS

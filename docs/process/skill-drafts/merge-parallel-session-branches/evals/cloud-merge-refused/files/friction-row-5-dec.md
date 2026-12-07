@@ -1,0 +1,1 @@
+| 2026-12-05 | coordinator | The owner said "Go with your recommendation" (merge PR 887); the session's auto-mode classifier refused the merge call. The owner has to press Merge or add a permission rule. | 1 | one owner action | missing permission | recommended (6 Dec improve pass: owner-or-platform) |

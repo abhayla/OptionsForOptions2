@@ -1,0 +1,48 @@
+$ cd $SC && python -m scripts.aggregate_benchmark $WS --skill-name fix-bug-and-all-similar-cases
+Generated: /tmp/claude-0/s/959783440651/scratchpad/fix-bug-and-all-similar-cases-workspace/iteration-1/benchmark.json
+Generated: /tmp/claude-0/s/959783440651/scratchpad/fix-bug-and-all-similar-cases-workspace/iteration-1/benchmark.md
+
+Summary:
+  With Skill: 57.0% pass rate
+  Without Skill: 38.3% pass rate
+  Delta:         +0.19
+
+$ python -c "import json,os;d='docs/process/skill-evals/fix-bug-and-all-similar-cases/iteration-1/';b=json.load(open(d+'benchmark.json'));s=b['run_summary'];print('fix-bug-and-all-similar-cases iteration-1 runs', len(b['runs']), 'with_skill', s['with_skill']['pass_rate']['mean'], 'without_skill', s['without_skill']['pass_rate']['mean'], 'notes', len(b['notes']), 'review_bytes', os.path.getsize(d+'review.html'))"
+fix-bug-and-all-similar-cases iteration-1 runs 6 with_skill 0.57 without_skill 0.3833 notes 8 review_bytes 194307
+
+$ git status --short
+A  docs/process/skill-evals/fix-bug-and-all-similar-cases/iteration-1/benchmark.json
+A  docs/process/skill-evals/fix-bug-and-all-similar-cases/iteration-1/benchmark.md
+A  docs/process/skill-evals/fix-bug-and-all-similar-cases/iteration-1/closed-market-stale-labels-seven-screens/eval_metadata.json
+A  docs/process/skill-evals/fix-bug-and-all-similar-cases/iteration-1/closed-market-stale-labels-seven-screens/with_skill/grading.json
+A  docs/process/skill-evals/fix-bug-and-all-similar-cases/iteration-1/closed-market-stale-labels-seven-screens/with_skill/outputs/defect-answer.md
+A  docs/process/skill-evals/fix-bug-and-all-similar-cases/iteration-1/closed-market-stale-labels-seven-screens/with_skill/outputs/test_closed_market_no_stale_label.py
+A  docs/process/skill-evals/fix-bug-and-all-similar-cases/iteration-1/closed-market-stale-labels-seven-screens/with_skill/outputs/transcript.md
+A  docs/process/skill-evals/fix-bug-and-all-similar-cases/iteration-1/closed-market-stale-labels-seven-screens/with_skill/timing.json
+A  docs/process/skill-evals/fix-bug-and-all-similar-cases/iteration-1/closed-market-stale-labels-seven-screens/without_skill/grading.json
+A  docs/process/skill-evals/fix-bug-and-all-similar-cases/iteration-1/closed-market-stale-labels-seven-screens/without_skill/outputs/defect-answer.md
+A  docs/process/skill-evals/fix-bug-and-all-similar-cases/iteration-1/closed-market-stale-labels-seven-screens/without_skill/outputs/probe.py
+A  docs/process/skill-evals/fix-bug-and-all-similar-cases/iteration-1/closed-market-stale-labels-seven-screens/without_skill/outputs/transcript.md
+A  docs/process/skill-evals/fix-bug-and-all-similar-cases/iteration-1/closed-market-stale-labels-seven-screens/without_skill/timing.json
+A  docs/process/skill-evals/fix-bug-and-all-similar-cases/iteration-1/new-answer-state-readers-red-twice/eval_metadata.json
+A  docs/process/skill-evals/fix-bug-and-all-similar-cases/iteration-1/new-answer-state-readers-red-twice/with_skill/grading.json
+A  docs/process/skill-evals/fix-bug-and-all-similar-cases/iteration-1/new-answer-state-readers-red-twice/with_skill/outputs/defect-answer.md
+A  docs/process/skill-evals/fix-bug-and-all-similar-cases/iteration-1/new-answer-state-readers-red-twice/with_skill/outputs/probe.mjs
+A  docs/process/skill-evals/fix-bug-and-all-similar-cases/iteration-1/new-answer-state-readers-red-twice/with_skill/outputs/transcript.md
+A  docs/process/skill-evals/fix-bug-and-all-similar-cases/iteration-1/new-answer-state-readers-red-twice/with_skill/timing.json
+A  docs/process/skill-evals/fix-bug-and-all-similar-cases/iteration-1/new-answer-state-readers-red-twice/without_skill/grading.json
+A  docs/process/skill-evals/fix-bug-and-all-similar-cases/iteration-1/new-answer-state-readers-red-twice/without_skill/outputs/defect-answer.md
+A  docs/process/skill-evals/fix-bug-and-all-similar-cases/iteration-1/new-answer-state-readers-red-twice/without_skill/outputs/transcript.md
+A  docs/process/skill-evals/fix-bug-and-all-similar-cases/iteration-1/new-answer-state-readers-red-twice/without_skill/timing.json
+A  docs/process/skill-evals/fix-bug-and-all-similar-cases/iteration-1/review.html
+A  docs/process/skill-evals/fix-bug-and-all-similar-cases/iteration-1/spot-freshness-second-route-after-guarded-fix/eval_metadata.json
+A  docs/process/skill-evals/fix-bug-and-all-similar-cases/iteration-1/spot-freshness-second-route-after-guarded-fix/with_skill/grading.json
+A  docs/process/skill-evals/fix-bug-and-all-similar-cases/iteration-1/spot-freshness-second-route-after-guarded-fix/with_skill/outputs/defect-answer.md
+A  docs/process/skill-evals/fix-bug-and-all-similar-cases/iteration-1/spot-freshness-second-route-after-guarded-fix/with_skill/outputs/test_spot_clock_after_slow_reads.py
+A  docs/process/skill-evals/fix-bug-and-all-similar-cases/iteration-1/spot-freshness-second-route-after-guarded-fix/with_skill/outputs/transcript.md
+A  docs/process/skill-evals/fix-bug-and-all-similar-cases/iteration-1/spot-freshness-second-route-after-guarded-fix/with_skill/timing.json
+A  docs/process/skill-evals/fix-bug-and-all-similar-cases/iteration-1/spot-freshness-second-route-after-guarded-fix/without_skill/grading.json
+A  docs/process/skill-evals/fix-bug-and-all-similar-cases/iteration-1/spot-freshness-second-route-after-guarded-fix/without_skill/outputs/defect-answer.md
+A  docs/process/skill-evals/fix-bug-and-all-similar-cases/iteration-1/spot-freshness-second-route-after-guarded-fix/without_skill/outputs/test_spot_after_slow_reads.py
+A  docs/process/skill-evals/fix-bug-and-all-similar-cases/iteration-1/spot-freshness-second-route-after-guarded-fix/without_skill/outputs/transcript.md
+A  docs/process/skill-evals/fix-bug-and-all-similar-cases/iteration-1/spot-freshness-second-route-after-guarded-fix/without_skill/timing.json

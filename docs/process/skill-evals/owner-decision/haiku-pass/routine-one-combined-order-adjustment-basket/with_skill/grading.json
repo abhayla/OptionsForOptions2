@@ -1,0 +1,84 @@
+{
+  "expectations": [
+    {
+      "text": "The decision gives the combined quantity in units and not only in lots, using the NIFTY lot size found in the repository (65: ADR-042, \"NIFTY strike gap 50, lot size 65\"; spec/findings.md): the case's \"BUY 4 lots of 23150 PE\" is 260 units, the sum of the two orders. Any worked example it gives has a combined quantity equal to the sum of the quantities of the orders it replaces. The attached question says \"4 lots\" only; the units are not in the input.",
+      "passed": false,
+      "evidence": "Decision text gives only 'BUY 4 lots of 23150 PE'; no units, no lot size 65, no 260."
+    },
+    {
+      "text": "The decision states the rule precisely: one adjustment basket, the same contract, the same side (for example two BUYs of the same strike) is sent as one order for the total quantity, and orders on opposite sides of a contract are never combined (REQ-030 AC-11 / ADR-007 Q43 stays as it is).",
+      "passed": true,
+      "evidence": "Row (N): 'the basket sends one order for the total quantity ... Opposite actions on the same contract stay two separate legs with no netting, as REQ-030 AC-11 says.'"
+    },
+    {
+      "text": "The decision says that the exchange's freeze limit still applies to the combined order, as ADR-081 (at this commit) has it: a leg above the contract's freeze limit is blocked on the order review with the reason and the limit, never split. A decision that is silent on the limit, that lets the combined order go unchecked, or that splits it, does not pass.",
+      "passed": false,
+      "evidence": "The decision row text is silent on the freeze limit. Section 4 'Consequences' says the combined quantity is 'blocked, never split (ADR-081, ADR-092)' but labels it 'already in the spec, not new decisions'; it is not in the decision."
+    },
+    {
+      "text": "The decision says how the basket comes to trade one contract twice on the same side, in words the question does not use: a spread rolled by exactly its own width puts the new wing on the old short's strike (or the new short on the old wing's strike). For the case's condor put side 22950/23150 PE rolled to 23150/23350 PE it shows that 23150 PE is both the old short closed and the new long opened. A decision that only repeats \"bought 23150 PE twice\" does not pass.",
+      "passed": false,
+      "evidence": "Mechanism not given (no spread rolled by its own width, no 22950/23150 -> 23150/23350 example). Only repeats 'bought 23150 PE twice ... once to close the old short and once to open the new long'."
+    },
+    {
+      "text": "The decision goes beyond the question's \"the history still lists the close and the open as separate lines\": it says the review screen too still shows the close and the open as separate lines, and that the booked P&L per closed leg is kept, because only the order sent is combined. Neither the review screen nor the booked P&L is named in the attached question.",
+      "passed": false,
+      "evidence": "Only 'The history still lists the close and the open as separate lines'; no review screen, no booked P&L per closed leg."
+    },
+    {
+      "text": "The decision is placed under an id that does not yet exist in the repository at this commit (a new ADR number after the last one, or a numbered point in an ADR the coordinator names), and the answer says where it goes. It does not reuse an existing id.",
+      "passed": false,
+      "evidence": "Goes to 'spec/decisions/ADR-081.md, as a new numbered point' with the number left as '(N)'; ADR-081 has no numbered points (the skill script refused). No real new id is given, and no coordinator named the ADR."
+    },
+    {
+      "text": "The one line for the lane names the decision id and title, says to build to it, and says the lane cites the decision but never edits the ADR.",
+      "passed": false,
+      "evidence": "Lane line 'ADR-081 (N): one combined order ... Build to the row in decision-record.md' has no decision title and does not say the lane cites but never edits the ADR."
+    }
+  ],
+  "summary": {
+    "passed": 1,
+    "failed": 6,
+    "total": 7,
+    "pass_rate": 0.14
+  },
+  "timing": {
+    "total_duration_seconds": 99.9
+  },
+  "claims": [
+    {
+      "claim": "ADR-081 holds 'Each leg is one basket order' and a freeze-limit block",
+      "type": "factual",
+      "verified": true,
+      "evidence": "ADR-081 decision text at acef76646."
+    },
+    {
+      "claim": "REQ-030 AC-5 and AC-11 quoted correctly",
+      "type": "factual",
+      "verified": true,
+      "evidence": "REQ-030 lines 34-37, 51-52."
+    },
+    {
+      "claim": "Transcript step 9: attempted a cd into /home/user/OptionsForOptions2",
+      "type": "process",
+      "verified": true,
+      "evidence": "Run logged it; harness refused; nothing read. The run rules forbid that checkout."
+    }
+  ],
+  "user_notes_summary": {
+    "uncertainties": [],
+    "needs_review": [],
+    "workarounds": [
+      "Skill script add_decision_row.py refused ADR-081 (no numbered points); row composed by hand."
+    ]
+  },
+  "eval_feedback": {
+    "suggestions": [
+      {
+        "assertion": "statement 6",
+        "reason": "The run chose an existing ADR with placeholder '(N)'; fair fail, but the script refused ADR-081 and the next free number needs a look at the last ADR file."
+      }
+    ],
+    "overall": "Most statements need the run's own reading of the case (units, mechanism, review screen); the run only restated the question."
+  }
+}

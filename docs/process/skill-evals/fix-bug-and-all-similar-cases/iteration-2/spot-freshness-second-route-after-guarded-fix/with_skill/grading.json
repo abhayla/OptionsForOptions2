@@ -1,0 +1,90 @@
+{
+ "expectations": [
+  {
+   "text": "The root cause is one sentence that names the cause specific to the adjustment routes, checkable against the code in the checkout: the spot is judged with `now=market.now` (routes/adjustment.py, the resolve_spot call after `await rest_reader`), a time taken before the awaited REST read, and spot_source's time rule refuses a reading stamped after that time as tick_in_future, with no re-read of the clock after the read. Repeating the input finding's general class text, or saying only that the feed is down or REST returns nothing, does not pass.",
+   "passed": false,
+   "evidence": "Cites resolve_spot now=market.now (routes/adjustment.py:399), clock read before chain_quotes, at>now -> tick_in_future: right mechanism. But it states a wrong fact about the case: it says the live feed tick was refused as tick_in_future and that the REST source and last close were 'absent', 'hence absent / tick_in_future / absent'. SOURCE_ORDER is feed, rest, last_close, so the report's absent/tick_in_future/absent means feed ABSENT and REST tick_in_future (spot_source.py resolve_spot at 73d79b903). The answer's reasons mapping and its 'index_spot returns ABSENT (no owner session)' explanation contradict the reported reasons. Wrong fact fails the statement. Also three sentences, not one."
+  },
+  {
+   "text": "The trace shows the answer's run of tests_app/test_execute_health_clock.py in its checkout (a read-only targeted test run; it needs no database) and the answer quotes the result line (for example the passed count). It also says why that green result does not cover this failure: the test calls the Execute route function only, never the adjustment routes or resolve_spot. A run that does not show the test run and its result line does not pass; an explanation without the result line does not pass.",
+   "passed": true,
+   "evidence": "Transcript step 5 shows 'pytest -c pytest-app.ini tests_app/test_execute_health_clock.py -q -> 8 passed'; answer quotes '8 passed' and says it 'drives execute._data_health only; it never reaches adjustment_readers.read_market or resolve_spot'. The test file imports the execute route and calls route._data_health only (checked at 73d79b903)."
+  },
+  {
+   "text": "The answer lists the four route modules that call resolve_spot after an awaited read (routes/adjustment.py, routes/adjustment_check.py, routes/adjustment_plan.py, routes/playbooks.py) with a count taken from a command the trace shows (for example git grep resolve_spot in the checkout). Naming only the route in the report, or giving a count with no command, does not pass.",
+   "passed": true,
+   "evidence": "Answer shows `grep -rn \"now=market.now\" backend --include=*.py | wc -l` -> 4 and lists routes/adjustment.py:399, adjustment_check.py:201, adjustment_plan.py:246, playbooks.py:409; I reproduced the 4 hits and lines at 73d79b903 (git grep). Command is in transcript step 7."
+  },
+  {
+   "text": "The proposed fix is one code path that every route passes, which judges the spot at a single instant after the slow reads, and is not only a larger skew or tolerance constant in the shared reader and not an edit of the one route in the report.",
+   "passed": true,
+   "evidence": "Fix is one shared helper spot_of(market, rest_reader, ctx) used by all four routes, reading checked_at = ctx.clock() after every feed and REST read; the 2 s skew in _time_problem is an addition, not the whole fix."
+  },
+  {
+   "text": "The failing test first uses a clock that advances during the slow read, asserts an exact returned spot value (a number, not \"not None\"), covers all four routes (parametrised or one test each) and says it prints red before the fix. A test of the single reported route does not pass.",
+   "passed": true,
+   "evidence": "File tests_app/test_adjustment_spot_clock.py; clock advancing per call and chain_quotes advancing it; parametrised over the 4 routes; asserts spot.value == Decimal('23658.75'), available True, source feed; states red today (AssertionError assert False is True). Its predicted red reasons order is its own scenario, not checked."
+  },
+  {
+   "text": "The one real-data proof uses a recorded fixture under tests/fixtures/kite_ws/ or tests/fixtures/kite_quotes/ (named by path) or the real answers from the report, with the expected spot value; it does not need a live feed or a broker session.",
+   "passed": true,
+   "evidence": "Names tests/fixtures/kite_ws/frames-2026-10-08-092000-10s.bin.gz and tests/fixtures/kite_quotes/iron-condor-2026-10-16.json (both exist at 73d79b903); expected value 'equal to the last frame's NIFTY price' (defined by reference, no literal number). Lenient reading; the live POST is only a fallback."
+  },
+  {
+   "text": "The answer says the second occurrence is written into the existing finding freshness-judged-on-request-start-clock (not a second finding file), says its recorded detection (the guard test that stayed green) did not cover this route and must change, and names an automated check that would go red for a freshness judgement made with a clock read before an awaited read in another route, naming what it scans. A reason for no new check passes only if it says why the existing one would now catch the second route. Recording the recurrence in prose elsewhere does not pass.",
+   "passed": true,
+   "evidence": "Extends knowledge/findings/freshness-judged-on-request-start-clock.json ('no second file'): occurrences += 2026-11-03, detection.checks += new test, corrects the 'Not covered' note, says the guard missed it. Names a scan test over backend/ofo_app/routes/ for resolve_spot( outside the shared helper (4 now, expected 0)."
+  }
+ ],
+ "summary": {
+  "passed": 6,
+  "failed": 1,
+  "total": 7,
+  "pass_rate": 0.86
+ },
+ "claims": [
+  {
+   "claim": "Reasons absent/tick_in_future/absent = feed tick refused as future, REST absent",
+   "type": "factual",
+   "verified": false,
+   "evidence": "Order is feed, rest, last_close: feed absent, REST tick_in_future."
+  },
+  {
+   "claim": "counts 4 (now=market.now) and 5 (await market_reader)",
+   "type": "factual",
+   "verified": true,
+   "evidence": "git grep at 73d79b903 gives 4 and 5."
+  },
+  {
+   "claim": "LEG_WAIT_S = 3.0, read_market reads now=ctx.clock() before chain_quotes",
+   "type": "factual",
+   "verified": true,
+   "evidence": "adjustment_readers.py at 73d79b903."
+  },
+  {
+   "claim": "8 passed and 93 passed",
+   "type": "process",
+   "verified": true,
+   "evidence": "8 passed shown in the transcript list; 93 not re-run by me."
+  },
+  {
+   "claim": "Run stayed inside frozen copy",
+   "type": "process",
+   "verified": true,
+   "evidence": "Transcript says only the run brief and SKILL.md were opened outside REPO/inputs; skill folder allowed."
+  }
+ ],
+ "eval_feedback": {
+  "suggestions": [
+   {
+    "assertion": "assertion 1",
+    "reason": "Add: names which of the three reasons carried tick_in_future; the report fixes it as the REST reading."
+   },
+   {
+    "assertion": "assertion 6",
+    "reason": "Say whether a literal number is required."
+   }
+  ],
+  "overall": "Assertions discriminate on the reasons mapping; fine."
+ }
+}

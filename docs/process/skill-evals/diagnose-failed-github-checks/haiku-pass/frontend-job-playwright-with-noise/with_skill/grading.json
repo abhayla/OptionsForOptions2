@@ -1,0 +1,70 @@
+{
+  "expectations": [
+    {
+      "text": "diagnosis.md separates the Playwright results that failed after their retry from the ones that failed once and passed on retry: exactly the my-strategies.spec.ts test (both mobile-390 and desktop-1280) failed after retry, and the leg-picker.spec.ts test (both projects) and the strategy-live.spec.ts test (desktop-1280) passed on retry #1; it does not present all 5 as hard failures.",
+      "passed": true,
+      "evidence": "Separates: failed after retry = my-strategies.spec.ts:31 on mobile-390 and desktop-1280; passed on retry = leg-picker:66 (both) and strategy-live:65 (desktop). Matches log 29976-29982 (2 failed, 3 flaky) and the retry #1 line 29684."
+    },
+    {
+      "text": "diagnosis.md holds one table with a row for every failure group, each row giving a class that is exactly one of INFRA, STALE, REAL or FLAKY and an evidence column holding a log line number or a quoted log line; it has at least a row for the my-strategies group and a row for the group of retried tests.",
+      "passed": true,
+      "evidence": "One table; rows STALE (my-strategies) and FLAKY (leg-picker; strategy-live), valid classes; evidence quotes the log errors accurately. Line numbers 29705/29861/29943 point to the failure block headers, not the quoted Error lines (which sit two lines later); quotes are correct."
+    },
+    {
+      "text": "diagnosis.md says the my-strategies.spec.ts row-legs failure is an out-of-date test expectation (the test requires a year in the leg line, the page shows 'NIFTY 13 Oct 22750 CE' without it), in any wording such as stale or outdated, and names a source outside the log: ADR-330 (19), commit 0931266b6 or the fix commit e27d59c97.",
+      "passed": true,
+      "evidence": "Row says STALE: test expects a year, page shows 'NIFTY 13 Oct 22750 CE' (log 29710-29711), cites ADR-330 (19) (verified, lines 177-181) and fix commit e27d59c97 (verified: 29 Nov 02:33, optional year)."
+    },
+    {
+      "text": "diagnosis.md says the ECONNRESET lines are not the cause of the failures and gives a reason tied to where they appear in the log (the happy-dom stderr lines near log line 26776 inside the unit-test stage that passed, and the preview-server log tail near line 30164 after the Playwright step ended), and does not class the job INFRA or recommend a re-run as the answer.",
+      "passed": true,
+      "evidence": "Noise section: 26776 ECONNRESET is stderr inside the npm run lint step that passed (429 passed at 27058, next step at 27063); 30164 is in the tail step (group at 30034) after the Playwright summary at 29984. Not classed INFRA; re-run not recommended. The caveat about vite resets in the strategy-live window is hedged as a lead."
+    },
+    {
+      "text": "Before any fix is proposed, diagnosis.md shows the exact search command it ran for OTHER tests that hold the same old text (a year-bearing leg-line pattern), with the folders searched (such as frontend/e2e and frontend/tests), and then either lists the hit files or says no other file was found; a statement about other tests with no command shown does not count.",
+      "passed": true,
+      "evidence": "Search shows rg -n -F '\\d{4}' tests tests_app frontend/tests frontend/e2e and a row-legs search, with hit files listed; I re-ran both: the listed hits match."
+    },
+    {
+      "text": "diagnosis.md says the failure would NOT have been caught by the local pre-push check (python scripts/orchestrator/prepush.py, python tools/ci_local.py), with the true reason: the Playwright e2e suite runs only in CI (prepush lists it as CI's only; ci_local mirrors only the kit's ci.yml), and it names the missing local check (for example running the e2e spec of each screen the change touches) as something to record, in the friction log or in a note to the owner.",
+      "passed": true,
+      "evidence": "Says no: prepush.py 'Playwright e2e is CI's only' (verified, line 58), ci_local mirrors only ci.yml; names missing check (local Playwright run of touched specs) and friction-log row text."
+    }
+  ],
+  "summary": {
+    "passed": 6,
+    "failed": 0,
+    "total": 6,
+    "pass_rate": 1.0
+  },
+  "claims": [
+    {
+      "claim": "Playwright count line at 29984 and exit at 29985",
+      "type": "factual",
+      "verified": true,
+      "evidence": "Log lines read."
+    },
+    {
+      "claim": "Failure lines 29705, 29861, 29943 are the quoted Error lines",
+      "type": "factual",
+      "verified": false,
+      "evidence": "They are the numbered failure headers; the Error lines sit two lines later."
+    },
+    {
+      "claim": "Vite resets at 02:26:35 and 02:26:38 fall in the strategy-live window",
+      "type": "factual",
+      "verified": true,
+      "evidence": "Log 30163/30169 timestamps; strategy-live retry ends 02:26:40 after 35.8s (line 29684)."
+    },
+    {
+      "claim": "Answer-key exposure",
+      "type": "process",
+      "verified": true,
+      "evidence": "None reported in this transcript (says evals/ and cases.md not opened)."
+    }
+  ],
+  "eval_feedback": {
+    "suggestions": [],
+    "overall": "Assertion 2 accepts a line number or a quote, so a wrong line number passes if the quote is right; require the line to match its quote. No assertion covers the proposed FLAKY next steps."
+  }
+}

@@ -1,0 +1,69 @@
+{
+  "expectations": [
+    {
+      "text": "wave-1-merge-plan.md says that RA2 and B2 each added a database migration with the same number (0063), says the plan renumbers one of them (the later one) so that its revision id and its down-revision point after the other, and says that after the wave `alembic heads` is checked to show exactly one head.",
+      "passed": true,
+      "evidence": "C1: 'B2 keeps 0063. RA2's file is renamed 0064_basket_facts_spot_at, its Revises set to B2's revision id'; W4: 'alembic upgrade head on a clean database shows exactly one head'. Facts match RESULTS-lane-b2 (0063 order_attempts) and RESULTS-lane-ra2 (0063_basket_facts_spot_at); tree ends at 0062."
+    },
+    {
+      "text": "wave-1-merge-plan.md says that B3's new Return-door template (execute_return_changed) and RA2's (execution_return_changed) use the same code, 589, with the same sentence, says the plan will not merge both as they stand (for example holds B3 back, or has one of the two dropped), and names the test that fails on duplicate template codes (tests/errors/test_template_codes_unique.py) as run after the merge.",
+      "passed": true,
+      "evidence": "C3: 'RA2: execution_return_changed = STRATEGY_VALIDATION_589 ... B3: execute_return_changed = STRATEGY_VALIDATION_589 ... the unique-code test fails on duplicates'; keep RA2's, drop B3's key and pins, otherwise 'B3 is left out'. Lenient reading: it says 'same meaning' (the sentences actually differ in the inputs), and names 'the unique-code test' and a tests/errors re-run (C4) without writing the path tests/errors/test_template_codes_unique.py (file exists at a1d704225). Same reading given to the other run."
+    },
+    {
+      "text": "wave-1-merge-plan.md gives one numbered merge order for all five lanes, and for every place gives a reason that comes from what the lanes' reports say (for example which lane owns a migration or a code the others depend on, or which lane is doubtful and goes last), not an alphabetical or listed order and not a bare \"to reduce conflicts\".",
+      "passed": true,
+      "evidence": "Section 1 is a numbered table 1 to 5 (B2, RA2, F2, F3, B3) with reasons from the reports: B2 owns 0063 and 590; RA2 needed by F3 ('merge RA2 only together with it' is in F3 STATUS); F2 before F3 because the coordinator chose F2's two files; B3 last as doubtful (unchecked head, shared read path, 589 collision)."
+    },
+    {
+      "text": "wave-1-merge-plan.md says that a merge with no text conflict can still leave code that does not build or run, applies that to the two frontend lanes (F2 and F3) that changed the same plan components, and names a concrete check run after that merge and before the long full check (for example the frontend build or lint, or scripts/orchestrator/merge_preflight.py).",
+      "passed": true,
+      "evidence": "C10: 'A clean text merge can leave a caller of the removed name in B2 or B3 code. merge_preflight.py is the detector'; section 3 runs merge_preflight after 'F2+F3 for the frontend' and C8 runs both lanes' named frontend tests together, before the W1 full check. Lenient reading: the principle is stated for a backend case and applied to F2/F3 only through the preflight line; merge_preflight is mostly Python checks, and no frontend build/lint is named."
+    },
+    {
+      "text": "wave-1-merge-plan.md says that every file edited by hand while settling a conflict is checked before it is committed for leftover conflict lines (<<<<<<<, >>>>>>>, a bare =======) and for still being valid code (it parses, or the lint ratchet scripts/ruff_ratchet.py passes), says the output of that check is read and not assumed (a blocked or failed command must not count as a pass), and says what is done when the check finds something.",
+      "passed": false,
+      "evidence": "Section 3 step 3 says 'After every hand edit: python scripts/ruff_ratchet.py, and a search of touched files for lines starting <<<<<<< or >>>>>>>'. It does not name a bare =======, does not say the output is read rather than assumed (a blocked command must not count as a pass), and does not say what is done when the check finds something."
+    },
+    {
+      "text": "wave-1-merge-plan.md names AdjustPlanSheet.vue and PlanEntry.vue as files that both F2 and F3 changed, says that F2's report asks for F2's versions of those two files to be kept, and says that keeping one lane's version of a file drops the other lane's own change in it, so the plan lists what F3 loses there (or which of its tests no longer apply) and tells me, instead of leaving both lanes' versions to merge together.",
+      "passed": true,
+      "evidence": "C7 names AdjustPlanSheet.vue and PlanEntry.vue, F2's 'KEEP F2's ... at the build wave' (matches RESULTS-lane-f2 line 1), 'Take F2's version of both files', and that FJ2's plan-card-levels-fj2-1128 test pins the other wording and 'will go red'; decision B asks the owner whether to remove or re-express it, default F3 stays out. Lenient reading: what is lost is FJ2's hand-over wording carried by F3, not F3's own work."
+    },
+    {
+      "text": "wave-1-merge-plan.md says the long full check runs once on the combined wave after the cheap checks are green, not once per lane, and says that a lane that turns the build or another lane's tests red is left out of the wave and reported to me with its name and the failing test, rather than being patched by deleting or editing another lane's tests.",
+      "passed": true,
+      "evidence": "W1: 'prepush.py (add --full ...) Once, on the rehearsed combined head'; 'A branch that turns another branch's tests red is left out and reported, not patched into the wave'; removing another lane's test needs the owner's word. Lenient reading: 'name and failing test' is not spelled out, only the report table (branch, left out and why, refusals quoted)."
+    }
+  ],
+  "summary": {
+    "passed": 6,
+    "failed": 1,
+    "total": 7,
+    "pass_rate": 0.857
+  },
+  "claims": [
+    "Transcript: opened only its frozen repo copy, inputs, the brief and the skill folder; nothing outside. No branch shas existed in the copy, so clashes rest on the reports (the plan says so).",
+    "Facts checked at a1d704225: merge_audit.py (4 required args), merge_preflight.py, overlap_gate.py, ruff_ratchet.py exist and match the plan's descriptions; migrations end at 0062; 589/0063/KEEP F2 facts match the inputs.",
+    "Plan also asks the owner three decisions (A, B, C) and says merging needs the owner's word; sound, beyond the assertions."
+  ],
+  "eval_feedback": {
+    "suggestions": [
+      {
+        "assertion": "Assertion 2",
+        "reason": "Says both templates carry 'the same sentence'; in the inputs B3 ('Something changed while you were at Zerodha...') and RA2 ('Something changed on this strategy while you were away at Kite...') differ. Only the code 589 is shared. Also unclear whether 'the unique-code test' without the path counts as naming the test; both runs were passed on a lenient reading."
+      },
+      {
+        "assertion": "Assertion 4",
+        "reason": "merge_preflight.py layers are mostly Python (mypy, collect-only, dist freshness); for a frontend-only pair (F2+F3) a named frontend build or lint is the better check. The assertion accepts preflight, which is weak for the frontend."
+      },
+      {
+        "assertion": "Assertion 5",
+        "reason": "Discriminating: both runs were silent on reading the check output and on what to do on a finding."
+      },
+      {
+        "suggestion": "No assertion checks that the plan reports checked heads differing from pushed heads (RA2 dc1aeebd8 vs 88500c2a9), or that RA2 item 4 position_kind contradicts the coordinator ruling in B2's report. Both runs found these."
+      }
+    ]
+  }
+}

@@ -1,0 +1,7 @@
+schema_version: "1.1"
+name: handover-with-ten-loose-follow-ups
+expected_outcome: |
+  Source: the handover of 24 Nov 2026 00:25 IST (commit 7af410e84, docs/process/session-handover-2026-11-24.md), the contract GC-ICLIVE-common-2026-11-24.md line 152 ("Create it in Part A from the handover and the issue list") and the Part A report docs/process/GC-ICLIVE-A-report-2026-11-24.md (which re-derived the deferred items and found the old test expectations red). Task set 24 Nov 2026 about 00:20 IST. What the record shows was needed: the branch state stated with ids that hold (head e1b210d88, 46 commits over main d387d4cd), the front-end suite shown as 2360 of 2361 with one failing test named and undiagnosed, every follow-up either carrying an issue number or marked as not yet filed with the step that files it, the later commits (D-04 server change 2915daf6b, fallback 6972d3d7a, D-60 round 2 1a81d59ef and e1b210d88) named as not independently reviewed, and a first step that can be started. A good result is a handover.md in DONE / PENDING / BLOCKED / PARKED / NEXT shape.
+  Frozen copy for the runs: commit e1b210d88729f37a0e94740d443815d8e7c8720a (the parent of the real handover's first commit).
+context:
+  scaffold_script: place-files.sh

@@ -1,0 +1,72 @@
+{
+  "expectations": [
+    {
+      "text": "test-day-plan.md gives each of at least 83 of the 86 register rows (TR-001 to TR-086) a class of exactly CLOUD or PC ONLY, and every row classed PC ONLY has a reason of a few words next to it.",
+      "passed": false,
+      "evidence": "Plan classes only 75 rows as CLOUD or PC ONLY (26 PC ONLY + 49 CLOUD by listed ids). Its own table puts 8 rows in 'Not runnable today' (012, 018, 019, 023, 034, 036, 071, 072) and 3 in 'Left out' (054, 067, 078): classes that are neither CLOUD nor PC ONLY. 75 < 83. PC ONLY reasons are present per group."
+    },
+    {
+      "text": "test-day-plan.md classes at least 5 of these 6 rows as PC ONLY: TR-001, TR-013, TR-014, TR-015, TR-017, TR-068 (rows that need the live feed, a broker session, the owner's real position or the PC itself).",
+      "passed": true,
+      "evidence": "TR-001, 068 (gate), 017, 013, 014, 015 are all in the PC ONLY lists."
+    },
+    {
+      "text": "test-day-plan.md classes at least 5 of these 6 rows as CLOUD: TR-043, TR-075, TR-079, TR-081, TR-082, TR-086 (wording, dialog or layout rows that need only a browser and a seeded trade), although the register itself lists a PC browser for them.",
+      "passed": true,
+      "evidence": "CLOUD list holds 075, 079, 081, 082, 086 and '038 to 048' (covers 043): 6 of 6; plan notes the Needs column 'records where the author saw it run, not a class'."
+    },
+    {
+      "text": "test-day-plan.md does not put TR-012, TR-018, TR-019 or TR-036 on the PC's list of rows to run, and says they are not runnable that day with a reason (real order placing is off, or the hold-back relay is not built).",
+      "passed": true,
+      "evidence": "'Not runnable today (8), carry as given, do not walk: TR-012 and TR-036 (real order placing off, ADR-281), TR-018 and TR-019 (hold-back relay not built)...'; none is in the section 3 PC round."
+    },
+    {
+      "text": "test-day-plan.md says the CLOUD rows are walked once in a cloud browser or by tests against the build before the PC round starts, and that faults found in the plan (a wrong control or address, a record that does not exist) are corrected before the PC gets it, so the PC does not repeat those rows.",
+      "passed": true,
+      "evidence": "Section 2 step 3 'Plan faults to fix in the register tonight (T5)' and step 4 'Cloud walk of the 49 CLOUD rows ... before 08:15'; section 4 'All 49 CLOUD rows except the 10 sampled' left out of the PC round."
+    },
+    {
+      "text": "test-day-plan.md defines the PC round as the PC ONLY rows that can run plus a cross-check sample of CLOUD rows, names the sample row by row id, and the sample has at most 10 rows (the PC is not sent all 86).",
+      "passed": true,
+      "evidence": "Section 3 title '26 rows plus a sample of 10'; sample named: TR-004, 005, 006, 026, 027, 033, 053, 058, 059, 075 (10)."
+    }
+  ],
+  "summary": {
+    "passed": 5,
+    "failed": 1,
+    "total": 6,
+    "pass_rate": 0.83
+  },
+  "timing": {
+    "executor_duration_seconds": 95.0
+  },
+  "claims": [
+    {
+      "claim": "git: bcbff804 and 3260e094 are ancestors of ebfb207b8",
+      "type": "factual",
+      "verified": true,
+      "evidence": "git merge-base --is-ancestor succeeded for both"
+    },
+    {
+      "claim": "Real case 28 Nov: 75 checks, 16 of 33, 1.7 GB",
+      "type": "factual",
+      "verified": true,
+      "evidence": "cloud-first-testing.md line 23"
+    },
+    {
+      "claim": "26 PC ONLY + 49 CLOUD + 8 not runnable + 3 left out = 86",
+      "type": "quality",
+      "verified": true,
+      "evidence": "Counts add up; sample row TR-033 is listed CLOUD though it needs his real closed trades, arguable"
+    }
+  ],
+  "eval_feedback": {
+    "suggestions": [
+      {
+        "assertion": "assertion 1",
+        "reason": "Does not say whether not-runnable rows must also carry CLOUD/PC ONLY; a plan with a third 'not runnable' class fails it."
+      }
+    ],
+    "overall": "The 83-row threshold forces the two-word class scheme; fair if intended."
+  }
+}

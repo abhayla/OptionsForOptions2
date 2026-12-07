@@ -1,0 +1,46 @@
+$ cd $SC && python -m scripts.aggregate_benchmark /tmp/claude-0/s/959783440651/scratchpad/run-live-market-test-day-workspace/iteration-1 --skill-name run-live-market-test-day
+Generated: /tmp/claude-0/s/959783440651/scratchpad/run-live-market-test-day-workspace/iteration-1/benchmark.json
+Generated: /tmp/claude-0/s/959783440651/scratchpad/run-live-market-test-day-workspace/iteration-1/benchmark.md
+
+Summary:
+  With Skill: 94.3% pass rate
+  Without Skill: 68.0% pass rate
+  Delta:         +0.26
+
+$ python -c "import json,os;d='docs/process/skill-evals/run-live-market-test-day/iteration-1/';b=json.load(open(d+'benchmark.json'));s=b['run_summary'];print('run-live-market-test-day iteration-1 runs', len(b['runs']), 'with_skill', s['with_skill']['pass_rate']['mean'], 'without_skill', s['without_skill']['pass_rate']['mean'], 'notes', len(b['notes']), 'review_bytes', os.path.getsize(d+'review.html'))"
+run-live-market-test-day iteration-1 runs 6 with_skill 0.9433 without_skill 0.68 notes 30 review_bytes 215973
+
+$ git status --short
+A  docs/process/skill-evals/GC-SKILLS1-proofs/l2.txt
+A  docs/process/skill-evals/GC-SKILLS1-proofs/l3.txt
+A  docs/process/skill-evals/run-live-market-test-day/iteration-1/benchmark.json
+A  docs/process/skill-evals/run-live-market-test-day/iteration-1/benchmark.md
+A  docs/process/skill-evals/run-live-market-test-day/iteration-1/live-day-watch-and-report-plan/eval_metadata.json
+A  docs/process/skill-evals/run-live-market-test-day/iteration-1/live-day-watch-and-report-plan/with_skill/grading.json
+A  docs/process/skill-evals/run-live-market-test-day/iteration-1/live-day-watch-and-report-plan/with_skill/outputs/transcript.md
+A  docs/process/skill-evals/run-live-market-test-day/iteration-1/live-day-watch-and-report-plan/with_skill/outputs/watch-and-report-plan.md
+A  docs/process/skill-evals/run-live-market-test-day/iteration-1/live-day-watch-and-report-plan/with_skill/timing.json
+A  docs/process/skill-evals/run-live-market-test-day/iteration-1/live-day-watch-and-report-plan/without_skill/grading.json
+A  docs/process/skill-evals/run-live-market-test-day/iteration-1/live-day-watch-and-report-plan/without_skill/outputs/transcript.md
+A  docs/process/skill-evals/run-live-market-test-day/iteration-1/live-day-watch-and-report-plan/without_skill/outputs/watch-and-report-plan.md
+A  docs/process/skill-evals/run-live-market-test-day/iteration-1/live-day-watch-and-report-plan/without_skill/timing.json
+A  docs/process/skill-evals/run-live-market-test-day/iteration-1/pc-round-after-75-checks/eval_metadata.json
+A  docs/process/skill-evals/run-live-market-test-day/iteration-1/pc-round-after-75-checks/with_skill/grading.json
+A  docs/process/skill-evals/run-live-market-test-day/iteration-1/pc-round-after-75-checks/with_skill/outputs/pc-round-plan.md
+A  docs/process/skill-evals/run-live-market-test-day/iteration-1/pc-round-after-75-checks/with_skill/outputs/transcript.md
+A  docs/process/skill-evals/run-live-market-test-day/iteration-1/pc-round-after-75-checks/with_skill/timing.json
+A  docs/process/skill-evals/run-live-market-test-day/iteration-1/pc-round-after-75-checks/without_skill/grading.json
+A  docs/process/skill-evals/run-live-market-test-day/iteration-1/pc-round-after-75-checks/without_skill/outputs/pc-round-plan.md
+A  docs/process/skill-evals/run-live-market-test-day/iteration-1/pc-round-after-75-checks/without_skill/outputs/transcript.md
+A  docs/process/skill-evals/run-live-market-test-day/iteration-1/pc-round-after-75-checks/without_skill/timing.json
+A  docs/process/skill-evals/run-live-market-test-day/iteration-1/register-classing-86-rows/eval_metadata.json
+A  docs/process/skill-evals/run-live-market-test-day/iteration-1/register-classing-86-rows/with_skill/grading.json
+A  docs/process/skill-evals/run-live-market-test-day/iteration-1/register-classing-86-rows/with_skill/outputs/mk_classed.py
+A  docs/process/skill-evals/run-live-market-test-day/iteration-1/register-classing-86-rows/with_skill/outputs/test-day-plan.md
+A  docs/process/skill-evals/run-live-market-test-day/iteration-1/register-classing-86-rows/with_skill/outputs/transcript.md
+A  docs/process/skill-evals/run-live-market-test-day/iteration-1/register-classing-86-rows/with_skill/timing.json
+A  docs/process/skill-evals/run-live-market-test-day/iteration-1/register-classing-86-rows/without_skill/grading.json
+A  docs/process/skill-evals/run-live-market-test-day/iteration-1/register-classing-86-rows/without_skill/outputs/test-day-plan.md
+A  docs/process/skill-evals/run-live-market-test-day/iteration-1/register-classing-86-rows/without_skill/outputs/transcript.md
+A  docs/process/skill-evals/run-live-market-test-day/iteration-1/register-classing-86-rows/without_skill/timing.json
+A  docs/process/skill-evals/run-live-market-test-day/iteration-1/review.html

@@ -874,6 +874,12 @@ issues:
   "#885": S6.7  # deferred (PR 887 review): same-key replay with a failing key lookup answers 583 'No order was stored'
   "#886": S6.7  # deferred (PR 887 review): cleared percent stop box is not sent; saved stop stays while the box is empty
   "#888": S6.7  # PARKED: API memory grows under moving ticks (192 to 380 MB in 4 min); cause not yet named
+  "#895": all  # Add a stop check that blocks ending a turn with a background run pending
+  "#896": all  # Add one fast pre-check script to run before the first push
+  "#897": all  # Add an automatic clock stamp so stated times come from the clock
+  "#898": all  # Add a branches-against-main audit that prints at session start
+  "#899": all  # Add a coordinator sweep script for fetch, live-lane and timer checks
+  "#900": all  # Add a gh api fallback to merge.py and land.py for cloud sessions
 
 # Work items whose status is not done.
 work_items:

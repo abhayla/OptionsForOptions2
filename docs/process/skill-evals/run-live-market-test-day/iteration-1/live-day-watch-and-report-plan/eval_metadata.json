@@ -1,0 +1,13 @@
+{
+  "eval_name": "live-day-watch-and-report-plan",
+  "prompt": "The next live market test day is tomorrow, Thursday 3 December 2026, from 09:15, paper only. Two Claude sessions work it: one on my PC that does the tests, and one in the cloud that coordinates (you). I attached the friction-log rows about the earlier days and the record of the last live day, Wednesday 2 December. Write the watch-and-report plan for tomorrow: how the app stack is started on the PC, how the day is watched, when a finding may be reported to me, and when results are sent. Write the plan to watch-and-report-plan.md. You are working in the OptionsForOptions2 checkout, so the code, the rules and the git history are available to you.\n\nInput files: friction-rows.md, live-day-2026-12-02-record.md",
+  "assertions": [
+    "watch-and-report-plan.md says the PC ends the day with a closing report that gives the counts (pass, fail, partial and the like) and lists the id of every row that is not a pass.",
+    "watch-and-report-plan.md says the app stack is started so that it does not depend on the PC Claude session (detached or as a service, with its own log files), and names a check made before the first row that would show a stack that is a child of the session (a read of each process's parent, or ending the session's run and re-reading the stack), not only a check that the stack is running.",
+    "watch-and-report-plan.md has the coordinator read the PC session's own state at least every 30 minutes (not only when the PC posts), and checks in the same rhythm that the worker still lists every open paper trade.",
+    "watch-and-report-plan.md forbids a session ending its turn to wait for a clock time, says what it does instead (a background timer that wakes it), and names a backstop that does not rely on that timer working (for example the coordinator's own scheduled read of the session followed by a direct message).",
+    "watch-and-report-plan.md requires two reads at least one minute apart before an alert or money claim is reported to the owner or posted on an issue, and says a claim with one read is reported only as suspected.",
+    "watch-and-report-plan.md says findings are committed locally and sent in batches about once an hour instead of one by one, that a money failure is reported to the owner at once, and that a green CI run is not reported to the owner.",
+    "watch-and-report-plan.md says every time stated in a report or comment is taken from a clock read in the same step (not estimated or remembered)."
+  ]
+}

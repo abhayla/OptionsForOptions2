@@ -1,0 +1,13 @@
+$ python docs/process/skill-drafts/fix-bug-and-all-similar-cases/scripts/find_similar_findings.py --self-test
+self-test: PASS
+$ python scripts/process/workflow_scan.py --check-drafts
+PASS audit-unmerged-branches
+PASS diagnose-failed-github-checks
+PASS fix-bug-and-all-similar-cases
+PASS run-live-market-test-day
+$ cd <skill-creator> && python -m scripts.quick_validate <repo>/docs/process/skill-drafts/fix-bug-and-all-similar-cases
+Invalid YAML in frontmatter: mapping values are not allowed here
+  in "<unicode string>", line 2, column 74:
+     ... root cause to a recorded finding: checks whether a finding of th ... 
+                                         ^
+exit=1

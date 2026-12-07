@@ -1,0 +1,61 @@
+main = origin/main at e7df01ff5; 0 remote branches, 21 tags under archive/; read-only; run `git fetch` first if the refs may be stale
+tag:archive/2026-10-29/gc6/execute-review | PART-ON-MAIN | 24 of 24 commits have no patch-equivalent on main; 48 files: differs 29, missing-on-main 13, older-on-main 2, same 4; e.g. backend/ofo/errors/checkcode_map.py (differs)
+tag:archive/2026-11-07/build/255-never-split | NOT-ON-MAIN | 9 of 9 commits have no patch-equivalent on main; 33 files: differs 32, missing-on-main 1; e.g. backend/ofo/errors/templates.py (differs)
+tag:archive/2026-11-07/build/338-353-gate-fixes | NOT-ON-MAIN | 7 of 7 commits have no patch-equivalent on main; 37 files: differs 35, missing-on-main 2; e.g. backend/ofo/broker/kite_endpoints.py (differs)
+tag:archive/2026-11-07/build/352-1-next-day | NOT-ON-MAIN | 3 of 10 commits have no patch-equivalent on main; 5 files: differs 3, missing-on-main 2; e.g. backend/ofo_app/execution_return.py (differs)
+tag:archive/2026-11-07/build/W-124-a3-chain | PART-ON-MAIN | 10 of 10 commits have no patch-equivalent on main; 32 files: differs 15, gone-both 1, missing-on-main 16; e.g. backend/ofo/engine/chain_values.py (differs)
+tag:archive/2026-11-07/build/c4-row-31b | NOT-ON-MAIN | 13 of 13 commits have no patch-equivalent on main; 35 files: differs 27, missing-on-main 8; e.g. backend/ofo/engine/decay.py (missing-on-main)
+tag:archive/2026-11-07/build/fix-381-257 | NOT-ON-MAIN | 4 of 4 commits have no patch-equivalent on main; 5 files: differs 5; e.g. backend/ofo/errors/templates.py (differs)
+tag:archive/2026-11-07/docs/gclive-2026-10-30 | NOT-ON-MAIN | 19 of 20 commits have no patch-equivalent on main; 2 files: differs 1, missing-on-main 1; e.g. docs/process/goal-contract-GC-LIVE-2026-10-30.md (missing-on-main)
+tag:archive/2026-11-07/gc6/380-2 | NOT-ON-MAIN | 16 of 23 commits have no patch-equivalent on main; 22 files: differs 13, missing-on-main 9; e.g. backend/ofo_app/eligibility_from_zerodha.py (differs)
+tag:archive/2026-11-07/gc6/422-freeze-types | NOT-ON-MAIN | 11 of 11 commits have no patch-equivalent on main; 35 files: differs 34, missing-on-main 1; e.g. backend/ofo/errors/templates.py (differs)
+tag:archive/2026-11-07/gc6/dup-tag | NOT-ON-MAIN | 5 of 5 commits have no patch-equivalent on main; 7 files: differs 6, missing-on-main 1; e.g. backend/ofo_app/execution_return.py (differs)
+tag:archive/2026-11-07/gc6/instr-fresh | NOT-ON-MAIN | 3 of 3 commits have no patch-equivalent on main; 12 files: differs 8, missing-on-main 4; e.g. backend/ofo/timeutil.py (differs)
+tag:archive/2026-11-07/gc6/kill-switch | PART-ON-MAIN | 13 of 13 commits have no patch-equivalent on main; 36 files: differs 24, missing-on-main 8, older-on-main 2, same 2; e.g. backend/ofo/errors/checkcode_map.py (differs)
+tag:archive/2026-11-07/gc6/mkt-hours | PART-ON-MAIN | 8 of 8 commits have no patch-equivalent on main; 21 files: differs 14, missing-on-main 3, older-on-main 2, same 2; e.g. backend/ofo/errors/gate_slots.py (differs)
+tag:archive/2026-11-07/gc6/net-roundtrip | NOT-ON-MAIN | 6 of 13 commits have no patch-equivalent on main; 5 files: differs 3, missing-on-main 2; e.g. backend/ofo_app/execution_return.py (differs)
+tag:archive/2026-11-07/gc6/token-return | NOT-ON-MAIN | 3 of 3 commits have no patch-equivalent on main; 4 files: differs 3, missing-on-main 1; e.g. backend/ofo_app/kite_reads.py (differs)
+tag:archive/2026-11-07/live/2026-10-30 | ALL-ON-MAIN | 0 of 13 commits lack a patch-equivalent on main
+tag:archive/2026-11-07/stash-2026-10-08 | ALL-ON-MAIN | 0 of 1 commits lack a patch-equivalent on main
+tag:archive/2026-11-07/stash-2026-10-24 | ALL-ON-MAIN | 0 of 1 commits lack a patch-equivalent on main
+tag:archive/2026-11-08/fix/611-positions-scroll | ALL-ON-MAIN | 0 of 1 commits lack a patch-equivalent on main
+tag:archive/2026-11-08/fix/live-spot-at-space | ALL-ON-MAIN | 0 of 1 commits lack a patch-equivalent on main
+21 refs not merged into origin/main; ALL-ON-MAIN 5, PART-ON-MAIN 4, NOT-ON-MAIN 12, CANNOT-TELL 0
+NOT IN RECORD | tag:archive/2026-11-07/gc6/kill-switch | PART-ON-MAIN
+NOT IN RECORD | tag:archive/2026-11-07/gc6/mkt-hours | PART-ON-MAIN
+NOT IN RECORD | tag:archive/2026-11-07/gc6/token-return | NOT-ON-MAIN
+RECORD TAG | docs/gclive-2026-10-30 | c197aee3d5be | archive/2026-11-07/docs/gclive-2026-10-30 | OK-POINTS-AT
+RECORD TAG | fix/611-positions-scroll | 3e68daed663d | archive/2026-11-08/fix/611-positions-scroll | OK-POINTS-AT
+RECORD TAG | fix/live-checker-target-q | c3a396efd252 | archive/2026-11-07/live/2026-10-30 | OK-CONTAINS
+RECORD TAG | fix/live-paper-cold-hold | 4ef2df459b7d | archive/2026-11-07/live/2026-10-30 | OK-CONTAINS
+RECORD TAG | fix/live-paper-no-iv | e869768159e1 | archive/2026-11-07/live/2026-10-30 | OK-CONTAINS
+RECORD TAG | fix/live-paper-pause-as-of | a8c76b819dd8 | archive/2026-11-07/live/2026-10-30 | OK-CONTAINS
+RECORD TAG | fix/live-spot-at-space | d93d7d25e61e | archive/2026-11-08/fix/live-spot-at-space | OK-POINTS-AT
+RECORD TAG | fix/live-target-in-pushes | 730d289d38e6 | archive/2026-11-07/live/2026-10-30 | OK-CONTAINS
+RECORD TAG | live/2026-10-30 | ad28933834bc | archive/2026-11-07/live/2026-10-30 | OK-POINTS-AT
+RECORD TAG | origin/build/255-never-split | 57f989fd381c | archive/2026-11-07/build/255-never-split | OK-POINTS-AT
+RECORD TAG | origin/build/338-353-gate-fixes | 58b70c7e6f8c | archive/2026-11-07/build/338-353-gate-fixes | OK-POINTS-AT
+RECORD TAG | origin/build/352-1-next-day | 9703f1236051 | archive/2026-11-07/build/352-1-next-day | OK-POINTS-AT
+RECORD TAG | origin/build/W-124-a3-chain | 57a30ca033d2 | archive/2026-11-07/build/W-124-a3-chain | OK-POINTS-AT
+RECORD TAG | origin/build/c4-row-31b | 44cacfdc8b4f | archive/2026-11-07/build/c4-row-31b | OK-POINTS-AT
+RECORD TAG | origin/build/fix-381-257 | 03d595d5c1ec | archive/2026-11-07/build/fix-381-257 | OK-POINTS-AT
+RECORD TAG | origin/docs/gclive-2026-10-30 | c197aee3d5be | archive/2026-11-07/docs/gclive-2026-10-30 | OK-POINTS-AT
+RECORD TAG | origin/fix/live-checker-target-q | c3a396efd252 | archive/2026-11-07/live/2026-10-30 | OK-CONTAINS
+RECORD TAG | origin/fix/live-paper-cold-hold | 4ef2df459b7d | archive/2026-11-07/live/2026-10-30 | OK-CONTAINS
+RECORD TAG | origin/fix/live-paper-pause-as-of | a8c76b819dd8 | archive/2026-11-07/live/2026-10-30 | OK-CONTAINS
+RECORD TAG | origin/fix/live-target-in-pushes | 730d289d38e6 | archive/2026-11-07/live/2026-10-30 | OK-CONTAINS
+RECORD TAG | origin/gc6/380-2 | 3bbf99ee1c61 | archive/2026-11-07/gc6/380-2 | OK-POINTS-AT
+RECORD TAG | origin/gc6/422-freeze-types | ba413d7708bf | archive/2026-11-07/gc6/422-freeze-types | OK-POINTS-AT
+RECORD TAG | origin/gc6/dup-tag | e258e4c790cb | archive/2026-11-07/gc6/dup-tag | OK-POINTS-AT
+RECORD TAG | origin/gc6/instr-fresh | 03d12b15a209 | archive/2026-11-07/gc6/instr-fresh | OK-POINTS-AT
+RECORD TAG | origin/gc6/kill-switch | 1150788c0512 | archive/2026-10-29/gc6/execute-review | OK-CONTAINS
+RECORD TAG | origin/gc6/mkt-hours | 1520cbef390d | archive/2026-10-29/gc6/execute-review | OK-CONTAINS
+RECORD TAG | origin/gc6/net-roundtrip | 85e9ed6a4388 | archive/2026-11-07/gc6/net-roundtrip | OK-POINTS-AT
+RECORD TAG | origin/gc6/token-return | ed3e020d2d79 | archive/2026-11-07/gc6/dup-tag | OK-CONTAINS
+RECORD TAG | origin/live/2026-10-30 | ad28933834bc | archive/2026-11-07/live/2026-10-30 | OK-POINTS-AT
+RECORD TAG | stash@{0} | 8780e7c634c0 | archive/2026-11-07/stash-2026-10-24 | OK-POINTS-AT
+RECORD TAG | stash@{1} | a2561efab1fe | archive/2026-11-07/stash-2026-10-08 | OK-POINTS-AT
+SHARED TAG | archive/2026-10-29/gc6/execute-review | cited with 2 different shas: 1150788c0512, 1520cbef390d
+SHARED TAG | archive/2026-11-07/gc6/dup-tag | cited with 2 different shas: e258e4c790cb, ed3e020d2d79
+SHARED TAG | archive/2026-11-07/live/2026-10-30 | cited with 6 different shas: 4ef2df459b7d, 730d289d38e6, a8c76b819dd8, ad28933834bc, c3a396efd252, e869768159e1
+31 record rows cite a tag; OK-CONTAINS 12, OK-POINTS-AT 19

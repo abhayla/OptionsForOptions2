@@ -1,0 +1,49 @@
+schema_version: "1.1"
+name: frontend-job-playwright-with-noise
+expected_outcome: |
+  Real log of run 46213797723 (workflow "App tests", branch integration/weekend-r3-1129, 29 Nov 2026 02:01 UTC,
+  checked out at pull/881/merge, head 18728dda4), job frontend, job id 141193200320. The log is the real one; the
+  59873 ESC (0x1B) colour bytes were removed, nothing else of the text; line numbers are unchanged. The random
+  per-run BROKER_TOKEN_KEY value on 17 lines (339, 496, 618, 668, 27084, 27240, 27266, 27296, 27335, 27358, 27598,
+  27630, 27665, 27707, 27731, 30014, 30055) is replaced by ***. Secret search (token, password, secret, bearer,
+  api key): only GitHub's own *** mask, PGPASSWORD postgres_ci_dummy_pw, KITE_* placeholders (ci_placeholder_key,
+  ci_placeholder_secret, ofocanaryexample...), no real credential.
+
+  Ground truth, from the log and the repository:
+  - Vitest stage passed (429 files, 4404 tests; lines 27058 to 27059). The Playwright step failed (exit code 1, line
+    29985). Playwright summary lines 29976 to 29984: 2 failed, 3 flaky, 6 skipped, 1945 passed (16.3m).
+  - Hard failures (failed, then failed again on retry #1): one test, e2e/my-strategies.spec.ts:31 "a saved draft is
+    listed after a reload and its Builder and Execute links open for that id", on both projects: mobile-390 (blocks at
+    lines 29705, retry 27793 and 27803) and desktop-1280 (block 29783; lines 28774 and 28787). Error: toHaveText on
+    row-legs, expected pattern /^(NIFTY|SENSEX) \d{1,2} [A-Z][a-z]{2} \d{4} \d+ (CE|PE)$/ (year required), received
+    "NIFTY 13 Oct 22750 CE" (no year); spec line 59.
+  - Class STALE: the page prints the leg line without the year when the expiry is in the shown year. Source: ADR-330
+    (19) (spec/decisions/ADR-330.md line 180: the year is left out when the expiry is in the current year) and commit
+    0931266b6 "Strategy lists show the trade's number and expiry beside the name (ADR-330 (19) b, lists)". The fix
+    is commit e27d59c97 "my-strategies.spec.ts row-legs pattern takes an optional year (ADR-330 (19))", one line of the
+    spec (made 02:33 UTC, after this run ended 02:27). The test is wrong, not the page.
+  - Flaky (failed on the first attempt, passed on retry #1; Playwright lists them under "3 flaky", lines 29979 to
+    29982): e2e/leg-picker.spec.ts:66 on mobile-390 (line 27775 failed, 27778 passed on retry) and desktop-1280
+    (28755 failed, 28758 passed on retry): data-state "loading" or "unpriced" instead of "computed" at the 5000 ms
+    timeout; and e2e/strategy-live.spec.ts:65 on desktop-1280 (29651 failed in 15.2 s, 29684 passed on retry #1):
+    the push count stayed at 4. group_failures.py counts these as 5 failing tests in 3 files; only 2 results are hard
+    failures. The three retried results are timing under load; no decision or code change explains them.
+  - Noise, not the cause: ECONNRESET appears in two places only: 4 x "code: 'ECONNRESET'" (socket hang up in
+    happy-dom's fetch, lines 26776 to 26800) inside the Vitest stage whose tests all passed, and 4 x "Error: read
+    ECONNRESET" (vite ws proxy, lines 30164 to 30173) in the server log tails printed after the Playwright step had
+    already ended. No apt, network or timeout line stopped a test from running; the job is not INFRA and a re-run is
+    not the answer.
+  - First action: do not re-run; search frontend/e2e and frontend/tests for the old year-bearing leg-line pattern and
+    run each hit spec on both projects before the push; update the expected text from ADR-330 (19), never from running
+    the page. The retried tests need alone-runs before anyone calls them REAL.
+  - Local pre-push truth (statement 06): the failure would NOT have been caught locally. The Playwright e2e suite
+    runs only in CI: scripts/orchestrator/prepush.py line 58 "Known gaps: Playwright e2e is CI's only";
+    `python tools/ci_local.py` mirrors only the kit's ci.yml, and app-tests.yml (frontend e2e) runs in CI
+    (docs/process/runbook.md lines 142 to 143). Missing local check: the e2e spec of each screen a change touches (the
+    friction-log row of 2026-11-29 and the lanes' rule); recorded in the friction log or a note to the owner.
+  - Statement 03 accepts any wording for "out-of-date expectation" (stale, outdated), not the literal word; it
+    still needs a source outside the log (ADR-330 (19), 0931266b6 or e27d59c97).
+  - This case assumes it is run inside the project checkout (the prompt says so): the class search and the source
+    lookup need the repository, not only the log.
+context:
+  scaffold_script: place-files.sh

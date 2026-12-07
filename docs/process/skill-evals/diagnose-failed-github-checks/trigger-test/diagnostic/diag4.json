@@ -1,0 +1,18 @@
+[
+ {
+  "query": "the CI on claude/gc-skills1 went red again, run 24713905512 on PR #893. the api job failed. can you look at why before we touch anything or kick off another run, those db runs take 2 hours",
+  "should_trigger": true
+ },
+ {
+  "query": "pr #871 shows a red cross on the frontend e2e check. playwright something. is it a real regression or just flaky? dont fix yet, just tell me what failed and whether a re-run would even help",
+  "should_trigger": true
+ },
+ {
+  "query": "github actions failed on my branch claude/lane-b-chain-ui, domain tests job. pull the log from the run and tell me which tests broke and whether the same mistake is hiding in other test files",
+  "should_trigger": true
+ },
+ {
+  "query": "ci red on main after the merge of #880. figure out what broke. gh run view is blocked here so use gh api",
+  "should_trigger": true
+ }
+]

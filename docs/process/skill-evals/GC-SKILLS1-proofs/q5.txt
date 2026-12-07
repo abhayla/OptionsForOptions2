@@ -1,0 +1,4 @@
+$ python -c "import json;s=json.load(open('docs/process/skill-evals/owner-decision/haiku-pass/haiku-pass-summary.json'));print('haiku pass', sorted((k, v['passed'], v['total']) for k, v in s['cases'].items()), 'mean', s['mean_pass_rate'])"
+haiku pass [('away-paper-order-word-completed-vs-acted-on', 3, 7), ('away-profit-left-before-or-after-charges', 6, 6), ('away-roll-basis-entry-distance-vs-delta', 6, 7), ('routine-mockup-approval-no-spec-row', 3, 5), ('routine-one-combined-order-adjustment-basket', 1, 7)] mean 0.6057
+$ python tools/check_control_bytes.py .
+check_control_bytes: ok (6822 tracked files)

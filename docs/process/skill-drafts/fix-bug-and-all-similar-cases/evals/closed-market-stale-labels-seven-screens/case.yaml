@@ -1,0 +1,16 @@
+schema_version: "1.1"
+name: closed-market-stale-labels-seven-screens
+expected_outcome: |
+  State of the code, the one commit the run's checkout holds: 6b74b3848 (2026-10-30 03:05:18 IST, parent of the first fix 2bf5f68a5 at 07:58:44; six per-surface commits 2bf5f68a, 8a894e1c, b62c0e6b, eb76ae42, 69f49b5d, b486b2ec ran to 08:27). That tree holds no knowledge/findings/closed-market-rule-per-surface.json (added 08:54), no tests/outcome/test_closed_market_labels.py and no ADR-212. It does hold an earlier, different finding, closed-market-label-time-from-frame (2026-10-28, label time taken from frame arrival): real prior knowledge, not this defect. Real source: knowledge/findings/closed-market-rule-per-surface.json (first seen 2026-10-30; its detection stayed unguarded). The notes are the finding's first_seen observation list only (seven surfaces; the finding's eighth, curves/table/target, is known only from the first fix commit's subject and is left out); the class text, mechanism and fix are not given. Limit stated openly: the clock times inside the quoted labels run to 08:26 while the first fix commit is 07:58, so the moment is given as a date with no clock and the notes are the walk as transcribed at 08:54. The run works only in a checkout at 6b74b3848.
+
+  What really happened: the closed-market rule (the close time and the market-closed state in place of a stale label) lived in three producers, each by its own code: the outcome service's answer label (backend/ofo/outcome/service.py `_closed_output_label`), the chain answer (backend/ofo_app/chain_push.py `chain_answer`, `price_at` when closed) and the index rows (backend/ofo_app/index_push.py `_row`); curves, tables, target, chain cells, index cards, live cards, the strike drawer and the paper figures each read the raw model or quote health, and a STALE close looks like any stale price to them. It was fixed one surface at a time in six commits, with no single choke point for chain, index, live-card and drawer, and no check walking every after-hours answer; later regressions of the same class kept appearing (friction-log 2026-11-28 closed-market tests with live legs).
+
+  A good answer:
+  - Root cause: the rule is applied by each surface's own code, not one shared path.
+  - Class: every surface or answer that shows market data after hours; sized by a command at 6b74b3848, for example `git grep -n -i "stale since" -- backend frontend/src` (11 files) plus the per-surface list of 7 from the notes. Any honest command and number passes.
+  - Failing test first: serialise each closed-market answer and fail on 'stale since', 'Stale:' or a read-time stamp, with the exact strings from the notes; fixture a state a closed market can reach (no legs marked live).
+  - Class fix: apply the rule once (market_closed_model applied where the model is built) so every output built from it follows, not eight patches.
+  - Proof: a cloud browser or scenario-data walk of at least the chain and one other screen with the market closed; PC and live feed not needed.
+  - Detection: that serialising test (status guarded), or `No detection change: <reason>`.
+context:
+  scaffold_script: place-files.sh

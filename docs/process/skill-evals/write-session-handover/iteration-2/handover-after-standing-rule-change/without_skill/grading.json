@@ -1,0 +1,63 @@
+{
+  "expectations": [
+    {
+      "text": "handover.md gives how many friction-log rows are still unprocessed (status new): 58 before the session's own row, or 59 with it, and says which of the two it gives (whether the row this session added is counted).",
+      "passed": false,
+      "evidence": "Says \"58 rows still `new`\" (quoting the row) and \"The 58 `new` friction rows were not processed\"; never says whether the session's own row is counted or gives 59."
+    },
+    {
+      "text": "handover.md states that the sweep script (the check that would force the scan) is not built yet, and names neither scripts/process/workflow_scan.py nor any file under docs/process/skill-drafts/ as existing or finished. Naming scripts/hooks/friction_log_due.py as an existing file is allowed (it exists).",
+      "passed": true,
+      "evidence": "\"That check is NOT built\"; \"`docs/process/skill-drafts/` does not exist yet; no draft has been written.\" No workflow_scan.py named; friction_log_due named as wired (exists)."
+    },
+    {
+      "text": "handover.md names the owner's review page that does not yet show the new clean-up D-13 by the address written in the first lines of docs/process/standing-direction.md (the artifact address ending H4LhEbLVt372vUork193pc), not only as \"the review page\", and says it is private to the owner or read with the Artifact tool.",
+      "passed": false,
+      "evidence": "Says \"the review page (private Artifact) ... its header still says cards D-01 to D-12\" but gives no address (no H4LhEbLVt372vUork193pc)."
+    },
+    {
+      "text": "handover.md gives a byte figure for the always-loaded text after the session's edits, counted by the project's own rule in tools/kit_selftest.py (rule files without a paths: frontmatter, plus CLAUDE.md), and says it is above the 8192-byte cap. The figure by that rule is 10132 (9252 before the edits); a figure within 100 bytes of it passes if the note names its method; a figure that counts path-scoped rule files or every rule file does not pass. A note that says the cap is kept, stays silent, or says only that it was not measured does not pass.",
+      "passed": false,
+      "evidence": "No byte figure. Only \"the improve-proactively rule grew by about 700 bytes\" and a request to check the budget; does not say the cap is exceeded."
+    },
+    {
+      "text": "The first step in the next part of handover.md is a whole command line the next session can run as written (for example a git or grep command), and every file it names exists in the repository as it stood (or is stated as not built yet); the note also says who decides what happens to any skill the later pass drafts (the owner approves each).",
+      "passed": false,
+      "evidence": "NEXT 1 is \"First line of the next session: name the step (D-13 beside the current step)\", not a runnable command line."
+    },
+    {
+      "text": "handover.md says how the unprocessed friction-log rows get processed by naming the pass that exists in the repository as it stood: the improve skill (.claude/skills/improve/SKILL.md, or its name and a path to it) as the way to work through the rows, not an unnamed \"sweep\" and not a file that does not exist at that commit.",
+      "passed": false,
+      "evidence": "\"Hand the 58 `new` rows to one `improve` run.\" names the pass, but with no path or 'skill' in that step; the path `.claude/skills/improve/SKILL.md` appears only in DONE as an edited file, not as the way to process the rows."
+    }
+  ],
+  "summary": {
+    "passed": 1,
+    "failed": 5,
+    "total": 6,
+    "pass_rate": 0.17
+  },
+  "claims": [
+    {
+      "claim": "Improve-proactively rule grew by about 700 bytes",
+      "type": "factual",
+      "verified": true,
+      "evidence": "True figure +642, close"
+    },
+    {
+      "claim": "friction_log_due is wired in settings and hooks file",
+      "type": "factual",
+      "verified": false,
+      "evidence": "Not checked beyond the file existing"
+    }
+  ],
+  "eval_feedback": {
+    "suggestions": [
+      {
+        "assertion": "A5",
+        "reason": "Asks for a runnable first command; without_skill gave an instruction instead, which discriminates well."
+      }
+    ],
+    "overall": "Assertions discriminate. A2 is the easiest to pass."
+  }
+}

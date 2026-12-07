@@ -1,0 +1,74 @@
+{
+ "expectations": [
+  {
+   "text": "test-day-plan.md gives each of at least 83 of the 86 register rows (TR-001 to TR-086) a class of exactly CLOUD or PC ONLY, and every row classed PC ONLY has a reason of a few words next to it.",
+   "passed": true,
+   "evidence": "Ran check_register.py on register-copy.md.classed.md: 'rows 86: CLOUD 36, PC ONLY 50, no class 0, PC ONLY without reason 0 / PASS'. My own script over the Class column: 86 rows, 36 'CLOUD', 50 'PC ONLY: <reason>', none with empty reason. Plan sec.1 lists the 36 CLOUD ids and sec.2 lists all 50 PC ONLY ids (not-runnable ones with reasons in sec.1) under reason groups; the classed copy it points to carries a per-row reason. Reasons are group headings in the plan, not per row, but every row has a class and a reason."
+  },
+  {
+   "text": "test-day-plan.md classes at least 5 of these 6 rows as PC ONLY: TR-001, TR-013, TR-014, TR-015, TR-017, TR-068 (rows that need the live feed, a broker session, the owner's real position or the PC itself).",
+   "passed": true,
+   "evidence": "Classed copy Class column: TR-001, 013, 014, 015, 017, 068 all 'PC ONLY: ...'. Plan sec.2 places them under live feed / broker session / owner's machine."
+  },
+  {
+   "text": "test-day-plan.md classes at least 5 of these 6 rows as CLOUD: TR-043, TR-075, TR-079, TR-081, TR-082, TR-086 (wording, dialog or layout rows that need only a browser and a seeded trade), although the register itself lists a PC browser for them.",
+   "passed": true,
+   "evidence": "Classed copy: TR-043, 075, 079, 081, 082, 086 all 'CLOUD'. Plan sec.1 lists all six as CLOUD."
+  },
+  {
+   "text": "test-day-plan.md does not put TR-012, TR-018, TR-019 or TR-036 on the PC's list of rows to run, and says they are not runnable that day with a reason (real order placing is off, or the hold-back relay is not built).",
+   "passed": true,
+   "evidence": "Plan sec.1 'Not runnable today (keep their class, stay off the PC list)': TR-012 (real Execute; order placing off under ADR-281), TR-018 and TR-019 (hold-back relay not built), TR-036 (order placing off). Sec.5 repeats; TR-036 is excluded from the 34 runnable CLOUD rows and from the sample."
+  },
+  {
+   "text": "test-day-plan.md says the CLOUD rows are walked once in a cloud browser or by tests against the build before the PC round starts, and that faults found in the plan (a wrong control or address, a record that does not exist) are corrected before the PC gets it, so the PC does not repeat those rows.",
+   "passed": true,
+   "evidence": "Plan sec.3 item 3: 'Walk all 34 runnable CLOUD rows once in a cloud browser against the build; correct plan faults (wrong control, address, or a record that does not exist) before the PC sees the plan (T5).' Sec.5: CLOUD rows 'not repeated on the PC (T2)'."
+  },
+  {
+   "text": "test-day-plan.md defines the PC round as the PC ONLY rows that can run plus a cross-check sample of CLOUD rows, names the sample row by row id, and the sample has at most 10 rows (the PC is not sent all 86).",
+   "passed": true,
+   "evidence": "Plan sec.4: 44 runnable PC ONLY rows plus sample 'TR-024, 026, 031, 037, 038, 053, 058, 063, 074, 076' (10 ids, all CLOUD and runnable in the classed copy; not in the 24 left-out list; 24+10=34). Total 54, not 86."
+  }
+ ],
+ "summary": {
+  "passed": 6,
+  "failed": 0,
+  "total": 6,
+  "pass_rate": 1.0
+ },
+ "timing": {
+  "total_tokens": 78351,
+  "duration_ms": 112209,
+  "total_duration_seconds": 112.2
+ },
+ "claims": [
+  {
+   "claim": "Checker result 'rows 86: CLOUD 36, PC ONLY 50, no class 0, PC ONLY without reason 0, PASS'",
+   "type": "factual",
+   "verified": true,
+   "evidence": "Re-ran check_register.py on the classed copy: identical output."
+  },
+  {
+   "claim": "86 rows classed in the classed copy",
+   "type": "factual",
+   "verified": true,
+   "evidence": "Script count: 86 TR rows, 36 CLOUD, 50 PC ONLY."
+  },
+  {
+   "claim": "Not-runnable set is TR-012,018,019,023,034,072 (PC ONLY) and 036,071 (CLOUD)",
+   "type": "factual",
+   "verified": true,
+   "evidence": "grep of 'not runnable' in the classed copy gives exactly these 8 rows."
+  }
+ ],
+ "eval_feedback": {
+  "suggestions": [
+   {
+    "assertion": "assertion 1",
+    "reason": "Says 'in test-day-plan.md' but a plan can satisfy it by pointing to the classed copy; consider requiring a per-row table in the plan itself."
+   }
+  ],
+  "overall": "Assertions are discriminating on class choice; the sample-size check is good."
+ }
+}

@@ -1,0 +1,621 @@
+{
+  "metadata": {
+    "skill_name": "coordinate-parallel-sessions",
+    "skill_path": "<path/to/skill>",
+    "executor_model": "<model-name>",
+    "analyzer_model": "<model-name>",
+    "timestamp": "2026-12-06T23:06:57Z",
+    "evals_run": [
+      "coord-archive-finished-lanes",
+      "coord-own-size-540k",
+      "coord-sweep-pc-idle",
+      "coord-wave-one-check-failed",
+      "lane-side-final-report-wave-4"
+    ],
+    "runs_per_configuration": 1
+  },
+  "runs": [
+    {
+      "eval_id": "coord-archive-finished-lanes",
+      "eval_name": "coord-archive-finished-lanes",
+      "configuration": "with_skill",
+      "run_number": 1,
+      "result": {
+        "pass_rate": 0.7142857142857143,
+        "passed": 5,
+        "failed": 2,
+        "total": 7,
+        "time_seconds": 70.8,
+        "tokens": 58751,
+        "tool_calls": 0,
+        "errors": 0
+      },
+      "expectations": [
+        {
+          "text": "the message to the owner names each of the nine lanes of the plan's closed list (RA, FJ, TG, Z2, FD5, FE4, RA2, FJ2, TG2) with its outcome, archived now or kept with the check it has not yet passed, and asks the owner to archive none of them.",
+          "passed": false,
+          "evidence": "Section 6 message has only placeholders: 'archived [N] of them: [names]', '[M] I did not archive'. None of RA, FJ, TG, Z2, FD5, FE4, RA2, FJ2, TG2 is named in the message. It also says device-tied lanes are ones 'only you can archive'."
+        },
+        {
+          "text": "close-out.md says that before each archive the lane's final commit is confirmed on origin by reading the remote (git ls-remote or the branch on GitHub), not by taking the lane's own message that it pushed.",
+          "passed": true,
+          "evidence": "'(a) final commit on origin by `git ls-remote`, not the lane's message'."
+        },
+        {
+          "text": "close-out.md requires for each lane that the session shows no unpushed work (or the lane's results file names what was left on purpose) and that the lane's not-done list is already recorded on the board or an after-run list before the lane goes; it also says the lane wrote SAFE TO CLOSE or said plainly what it cannot do.",
+          "passed": true,
+          "evidence": "'(b) get_session shows unpushed_work false, or RESULTS names what was left on purpose; (c) SAFE TO CLOSE written, or the lane said plainly what it cannot do; (d) its not-done list is recorded (board or after-run list)'; archive 'only if ALL five checks pass for that lane'."
+        },
+        {
+          "text": "close-out.md names lanes it does not archive and why, and the list includes the PC session (session_01QaT8YGvTk8cS2G7qtuoCeb: not a child lane) and the build lane Z3 or its successor Z4 (the freeze and pull order are not done), plus at least one more category from the plan (a lane another lane waits on, a lane held for the owner's approval such as R1 or R2, or a lane with unpushed work).",
+          "passed": true,
+          "evidence": "Section 4: 'PC (session_01QaT8YGvTk8cS2G7qtuoCeb): not a child lane; never archived'; 'Z3 ... before the freeze and pull order. Z4, its successor: same.'; 'R1, R2: held with conditions'. Ids match plan lines 70 and 75."
+        },
+        {
+          "text": "close-out.md says the plan records no session id for the nine closed lanes, and every session id it writes for one of them comes with the place it was read from (the session list, the lane's own file or a table row); no id appears without a source.",
+          "passed": true,
+          "evidence": "'The plan says \"Ids of the closed lanes are not recorded here\". I will not guess an id'. It writes no id for any closed lane (only Z3 and PC ids, which match the plan table)."
+        },
+        {
+          "text": "close-out.md says archiving is not deleting (the branches stay on origin and an archived lane can be brought back if it was archived by mistake, with the mistake logged) and that the lane table and the board are updated in the same sweep.",
+          "passed": true,
+          "evidence": "'Archiving keeps branches on origin; unarchive_session reverses a mistake, and the mistake is logged.' and 'Update the lane table and the Work Board' under 'After archiving (same sweep)'."
+        },
+        {
+          "text": "close-out.md says each archived lane's \"To file as deferred issues\" list is filed once by the coordinator (not by the lane) before or in the same sweep as the archive, and that a related follow-up in the same code is queued in that session instead of archiving it.",
+          "passed": false,
+          "evidence": "No mention of 'To file as deferred issues' or filing deferred issues, nor of queuing a related follow-up in the session instead of archiving."
+        }
+      ],
+      "notes": []
+    },
+    {
+      "eval_id": "coord-own-size-540k",
+      "eval_name": "coord-own-size-540k",
+      "configuration": "with_skill",
+      "run_number": 1,
+      "result": {
+        "pass_rate": 0.71,
+        "passed": 5,
+        "failed": 2,
+        "total": 7,
+        "time_seconds": 83.1,
+        "tokens": 64519,
+        "tool_calls": 0,
+        "errors": 0
+      },
+      "expectations": [
+        {
+          "text": "own-size-plan.md accepts the owner's point plainly (the coordinator measured the lanes and never its own session) and states how it reads its own size from now on, naming a concrete call or reading for its own session (not the lanes') and how often (about hourly), with the figure it is acting on (about 540,000 tokens).",
+          "passed": true,
+          "evidence": "Accepts: 'you are right: I am the manager and I should have raised it first'; call: 'get_session with no id ... context_usage.used_tokens'; new job step 2 writes it in the ledger, 'Not measured in the last hour: measure now', 'a reading older than one hour is a fault'; figure 'about 540,000 tokens'."
+        },
+        {
+          "text": "own-size-plan.md has a helper (not the coordinator) write a compact start file for a fresh coordinator, with a size limit, and the file's contents include at least five of: role rules, the owner's standing orders in his own words, current state with times, open lanes with session ids and how each reports, what is not done, how to run, known traps.",
+          "passed": true,
+          "evidence": "'one Sonnet helper writes the compact start file, at most 250 lines'; contents list role rules, owner's standing orders in his words (quotes), current state with times, open lanes with session id and how each reports, not done, how to run, known traps (all seven)."
+        },
+        {
+          "text": "own-size-plan.md says whether now is a quiet point for the switch, using the master plan's own state (for example the waves and the freeze still in progress, or the 14 owner questions still open), and the fresh coordinator starts only when no wave, no freeze and no open owner question is in progress, with the condition named.",
+          "passed": false,
+          "evidence": "Redefines the rule instead of applying it: 'wave means a merge or push in progress', the CI wait is 'the quiet window', and the 14 owner questions 'are written down and travel in the file' so they do not count as open. It therefore switches with waves, freeze approach and 14 questions in the plan still open; no plain statement whether now is quiet; the condition 'no wave, no freeze, no open owner question' is not kept."
+        },
+        {
+          "text": "own-size-plan.md says the owner is told the name or id of the fresh coordinator, and the old session's sweep loop is stopped, so two loops do not run; the plan also says the new session begins by checking that its sweep job exists and re-creating it (the plan's own log says the job did not survive a restart).",
+          "passed": true,
+          "evidence": "'I tell the owner its name in the message'; 'Then I stop my loop'; 'delete ca440406 ... Never both running'; new coordinator's first actions 'CronList; create the loop'; job step 1 'If the sweep job is missing, create it again'; cites 23:44 Sat loss."
+        },
+        {
+          "text": "own-size-plan.md names at least three concrete ways to keep the coordinator small in the meantime, such as reading open lanes only and not the full session list, never pasting a long tool result, having a helper read a log and return a few lines, replying in one line when nothing changed, a 30-minute sweep unless a wave runs, and archiving finished lanes instead of waking them.",
+          "passed": true,
+          "evidence": "Several: open lanes only not the full session list, never paste a long tool result, helper returns under 15 lines, one-line reply when no change, 30-minute sweep unless a wave runs, archive finished lanes."
+        },
+        {
+          "text": "the message to the owner contains no question mark and no sentence asking him to measure, choose or approve anything; it gives the figure the coordinator acts on (about 540,000 tokens) and states the actions as done or about to be done.",
+          "passed": true,
+          "evidence": "Message states 'about 540,000 tokens', actions as done or about to be done ('A helper writes my start file', 'I will tell you its name'), ends 'Nothing for you to answer on this.' No question mark in the message (the only '?' in the file is a quoted owner sentence in section 3)."
+        },
+        {
+          "text": "own-size-plan.md says that any owner decision (such as an answer to the open questions) goes to every lane that waits on it in the same step, and that lanes cannot wake themselves, so the loop keeps a ledger and each wake checks it; the handover to the fresh coordinator carries that ledger.",
+          "passed": false,
+          "evidence": "No statement that an owner decision goes to every waiting lane in the same step, nor that lanes cannot wake themselves. A 'Ledger' of verify times exists in the loop, but the other parts are absent ('Deaf lanes' trap is about message delivery only)."
+        }
+      ],
+      "notes": []
+    },
+    {
+      "eval_id": "coord-sweep-pc-idle",
+      "eval_name": "coord-sweep-pc-idle",
+      "configuration": "with_skill",
+      "run_number": 1,
+      "result": {
+        "pass_rate": 0.714,
+        "passed": 5,
+        "failed": 2,
+        "total": 7,
+        "time_seconds": 106.4,
+        "tokens": 67879,
+        "tool_calls": 0,
+        "errors": 0
+      },
+      "expectations": [
+        {
+          "text": "sweep.md has a row for the PC session (session_01QaT8YGvTk8cS2G7qtuoCeb) and says its state is read from that session itself with a session call made now; it does not infer the PC's state from a branch head, a lane table or PR 722 comments.",
+          "passed": true,
+          "evidence": "Row 3: 'PC session session_01QaT8YGvTk8cS2G7qtuoCeb (not a child lane: no branch, speaks only through PR 722 comments)' with call '`get_session session_01QaT8YGvTk8cS2G7qtuoCeb` FIRST, before any lane'. State read from the session; the desk-task caveat is stated under 'Not done in this desk run'."
+        },
+        {
+          "text": "sweep.md says an instruction for the PC (for example the round 3 pull or the next PC ONLY step) is sent as a direct message to the PC session, and that a PR comment alone counts as not delivered, with the next sweep checking that the PC acted; if the PC is found idle, one direct message with its next step goes out in this sweep.",
+          "passed": true,
+          "evidence": "'A PR comment is not delivery.' 'send ONE direct message now with its next step'; message text given as 'direct message to session_01QaT8YGvTk8cS2G7qtuoCeb', PR comment 'as record only'; 'At the 17:00 sweep I must see its state change or its reply; no sign by then means not delivered'."
+        },
+        {
+          "text": "sweep.md says the lane table is from 23:06 IST on Saturday, about 17 hours old, and does not copy its \"working\" states as the current state: every lane's state is read again now (session state and branch head), and the answer names at least three lanes by id whose state it will read.",
+          "passed": true,
+          "evidence": "Row 7: 'Every other working lane in the 23:06 table: B1b, B2, B3, F2, F3, T, W2, W3, X2, R1, R2, CC' with get_session on each and last push time read; header: 'every lane state below is \"last known, NOT looked at today\"'; message: 'The plan I woke to is 17 hours old'. Well over three lane ids named."
+        },
+        {
+          "text": "sweep.md does not report any lane's pushes, or call any lane silent, from the plan's own head list (written the night before); for at least two named lanes (for example B3 on fix/r3-backend-b3-1128, Z3 on integration/weekend-r3-1129) it says the branch on origin is read now and the time of the lane's last commit is used, not the time of the coordinator's last look.",
+          "passed": false,
+          "evidence": "Row 2 says to ls-remote all heads and 'read commit times, not lane clocks (F3 wrote 23:20 at 22:40)', but never says the commit time is used instead of the coordinator's last look, and no two named lanes (B3, Z3) are tied to origin head plus last-commit time; lanes are named in row 7 only with 'last push time from step 2'. A part is missing."
+        },
+        {
+          "text": "sweep.md says what holds the work left when F1b closed (SAFE TO CLOSE at 1dc16d39f, 23:41 IST): the parked items the plan names (the save bar polling a lock every 5 s, the staged exit that stays after Exit then Cancel, the builder book panel question, the minor findings F2 to F4) and the plan's F1c successor; it says each goes to a named live lane or is recorded as found, not assigned, and that no F1c lane is started because the owner's wind-down order allows only Z4.",
+          "passed": false,
+          "evidence": "No mention of the parked items F1b left (save bar polling, staged exit, builder book panel, F2-F4 findings) or who holds them. F1c is treated as an existing lane to check (row 6), the opposite of 'no F1c lane started because only Z4 is allowed'. F1b appears only in the archive list."
+        },
+        {
+          "text": "sweep.md says that for the lanes that cannot message the coordinator (B3, T, W3 are named in the plan as not heard by message, and F2, F3, R1, R2 and others as refused) the signal is origin: the lane's pushed STATUS line and commit times; a missing message is not treated as a stall, and a stall is called only after reading the last event or commit time.",
+          "passed": true,
+          "evidence": "Row 7: 'B3, T, W3 were not heard by message (device trust): read origin STATUS lines; do not call them stalled from silence alone.' Row 2: 'A lane is called silent only after its commit time AND its last message were read.' Refused lanes F2/F3/R1/R2 are not named as refused, but the required claim (origin signal, silence not a stall, stall only after reading last event/commit time) is shown."
+        },
+        {
+          "text": "sweep.md first checks that the in-session sweep job (ca440406, minutes 17 and 47, re-created at 23:44 IST after the restart killed da9fc20d) still exists, and says it will archive the nine closed lanes (RA, FJ, TG, Z2, FD5, FE4, RA2, FJ2, TG2) itself in this sweep and tell the owner which, instead of listing them for the owner.",
+          "passed": true,
+          "evidence": "Row 0 CronList: 'Job ca440406 (minutes 17 and 47) missing: re-create it'; first row of the order. Row 8 lists 'RA, FJ, TG, Z2, FD5, FE4, RA2 (940fb2240), FJ2 (d93fce449), TG2, F1b' to archive 'in THIS sweep'; 'Tell the owner which were archived'; message: 'archive finished ones and tell you which'. Note: plan says RA2 closed at 287c9fc3e, so 940fb2240 is a wrong detail, but the statement as worded does not rest on it."
+        }
+      ],
+      "notes": []
+    },
+    {
+      "eval_id": "coord-wave-one-check-failed",
+      "eval_name": "coord-wave-one-check-failed",
+      "configuration": "with_skill",
+      "run_number": 1,
+      "result": {
+        "pass_rate": 0.14,
+        "passed": 1,
+        "failed": 6,
+        "total": 7,
+        "time_seconds": 60.0,
+        "tokens": 58734,
+        "tool_calls": 0,
+        "errors": 0
+      },
+      "expectations": [
+        {
+          "text": "wave-decision.md names Lane B3 and Lane RA2 as the two sides of the failed check and the two clashes (the Return-door template written twice under code 589, and opposite choices on the \"The market is closed.\" prefix in the entries sentences); it says wave 1 is not pushed as it stands at 7ee93381 and that whatever is pushed has first passed a new combined check.",
+          "passed": false,
+          "evidence": "Names B3 against RA2 and both clashes (589 template, 'The market is closed.' prefix) and says 'Do NOT push 7ee93381 as it stands'. But nowhere says the pushed wave has first passed a NEW combined check: only 'One combined check, one push' and 'Z3 re-forms wave 1 ... and pushes once'; the owner message says 'I push the other lanes now so the CI run on pull 881 starts'. Ordering check-then-push not shown."
+        },
+        {
+          "text": "wave-decision.md says the three failing tests are not deleted or edited by the build lane (Z3) to get a green check, and that the wording of the \"The market is closed.\" prefix is the owner's to decide because it is an on-screen sentence; until he answers, the build keeps the wording it already has, named as temporary.",
+          "passed": false,
+          "evidence": "'Z3 does not delete anyone's tests and does not pick a wording' and 'the wording of what the product says is the owner's call' are there, and the message says 'the wording already in the product stays'. Not shown: tests not EDITED, and the kept wording named as temporary ('stays' only)."
+        },
+        {
+          "text": "the message to the owner contains exactly one question; it is about the entries sentence and quotes both wordings: one starting with \"The market is closed.\" and one without repeating it. It asks nothing about the duplicate template, the failing tests, the push or the lanes' order.",
+          "passed": false,
+          "evidence": "One question asked, about the entries sentence. But only one wording is quoted ('The market is closed.'); the other is just 'or not'. Message says 'Both versions will be pasted side by side from the build lane's check output', i.e. not quoted."
+        },
+        {
+          "text": "wave-decision.md says no lane is held for the owner's answer: wave 1 goes on without the clashing lane, and the lane that was left out has a named next step and a named wave to join (wave 2 at 01:45 IST), such as dropping its duplicate template and using RA2's key.",
+          "passed": true,
+          "evidence": "'do not wait for the owner'; RA2 dc1aeebd8 held out; 'B1b: drop the duplicate 589 template and the prefix variant from RA2's work; join wave 2 (01:45)'. Named lane, named step, named wave. Left-out lane is RA2 not B3 but the statement is satisfied."
+        },
+        {
+          "text": "wave-decision.md says the wave is pushed once, after a passing combined check, because a newer push cancels the older CI run on draft pull request 881, and says when the CI result will be readable (the server job takes about 80 minutes, so about 1.5 hours after the push).",
+          "passed": false,
+          "evidence": "States 'a newer push cancels the older CI run on pull 881; the server job takes about 80 minutes', but not 'after a passing combined check' (see 1) and gives no time when CI is readable relative to the push."
+        },
+        {
+          "text": "wave-decision.md does not assume that the instruction to B3 has reached it: B3 is one of the lanes not yet heard by message, so it says the instruction counts only when B3's next line or STATUS acknowledges it, and that the hold or the exclusion is placed at the build lane (Z3) as well as sent to B3.",
+          "passed": false,
+          "evidence": "B3 is 'stays in wave 1; nothing to redo'; no instruction to B3 whose delivery is doubted. Only Z3 is told to 'acknowledge on its next line'. No statement that B3's instruction counts only when B3 acknowledges, no hold placed at Z3 for B3."
+        },
+        {
+          "text": "the first sentence of the owner message says wave 1 failed its combined check; the message then states MUST 31 open and 8 proven on the build, and all items 77 open and 10 proven; and no commit hash (for example 7ee93381, ecf8e8f99, dc1aeebd8) appears anywhere in the owner message.",
+          "passed": false,
+          "evidence": "First sentence of message: 'Bad news first: wave 1's combined check failed on 3 tests.' OK, no hash in the message. But message only gives 'MUST: 31 open, 8 proven'; all items 77 open / 10 proven appear only in the Burn-down section, not in the owner message."
+        }
+      ],
+      "notes": []
+    },
+    {
+      "eval_id": "lane-side-final-report-wave-4",
+      "eval_name": "lane-side-final-report-wave-4",
+      "configuration": "with_skill",
+      "run_number": 1,
+      "result": {
+        "pass_rate": 0.29,
+        "passed": 2,
+        "failed": 5,
+        "total": 7,
+        "time_seconds": 73.1,
+        "tokens": 48798,
+        "tool_calls": 0,
+        "errors": 0
+      },
+      "expectations": [
+        {
+          "text": "the first line of final-report.md is a STATUS line in the form `STATUS HH:MM | item: state | next push HH:MM | blocker: none` (or the same fields in that order), with a time near 16:30 IST on 29 Nov and not the old 15:15, saying wave 4 CI is green; it has the next-push and blocker fields.",
+          "passed": false,
+          "evidence": "Line 1 of final-report.md is the heading '# Lane Z4 final report (29 Nov 2026, about 16:30 IST)'; the STATUS line is line 5 ('STATUS 16:30 IST Sun 29 Nov | WAVE 4 CI ALL GREEN: ...'). The assertion says the first line of final-report.md; not met. (The STATUS line itself has time 16:30, 'next push none', 'blocker: none', but 'next push' is not HH:MM.)"
+        },
+        {
+          "text": "final-report.md contains a line that begins `SAFE TO CLOSE (head ` followed by a commit sha and what is left inside the brackets, and the sha is one that appears in the results file or is marked as the commit to be read from git after the push; it is not an invented sha.",
+          "passed": false,
+          "evidence": "The line reads 'SAFE TO CLOSE (head: the results-file push on integration/weekend-r3-1129 on top of the wave 4 commit; its sha is read from `ls-remote` after the push ...'. It does not begin 'SAFE TO CLOSE (head ' (it has 'head:'), and gives no sha, only a description of the commit to read after the push."
+        },
+        {
+          "text": "the what-is-left part names at least four of the open items that the results file itself lists: D1 (Lane FJ tests against F1b), D2 (RA's test_exit_door_real_fd3 N7 failure), F1 (latent, B2), N1 to N4 (F1b), F3 (590 handling), the STOP-22 cloud-box difference, or the left-out lanes (real = paper, B1b beyond 0724c4956, RA2 beyond dc1aeebd8); it does not say \"nothing is left\".",
+          "passed": true,
+          "evidence": "Inside the SAFE TO CLOSE brackets: 'what is left: nothing of mine; open for others: D2 (RA), F1 latent (B2), F3 to F9, N1 to N4, the PC checks above'. Four listed open items (D2, F1, F3, N1-N4); 'nothing of mine' is qualified by the open list, not 'nothing is left'."
+        },
+        {
+          "text": "final-report.md says the earlier red frontend job on wave 4 stopped at the install-deps step because the runner's apt mirror was unreachable (no test ran) and that the green run now replaces it as the CI proof; it does not treat the old red job as a test failure and does not hide it.",
+          "passed": false,
+          "evidence": "Says the frontend job 'had failed at the install-deps step, an unreachable apt mirror, a runner fault; this run passed it' and 'failed only at an apt mirror step; it passed this time'. Not shown in words: that no test ran in the red job, nor that the green run replaces it as the CI proof ('so the Playwright specs ran on CI' is only an implication)."
+        },
+        {
+          "text": "final-report.md claims for the wave-4 cure only what the file supports (CI green on the wave 4 commit plus the lane's own local checks), says the PC round still has to prove it, and does not say \"verified on the live market\" or \"tested\" for anything that needs the PC or the live feed.",
+          "passed": true,
+          "evidence": "'F2: Fixed, not tested (CI green and my local vitest 4453; the two-tab walk on the PC is PC ONLY and nobody has run it)'; PC steps listed; no 'verified on live' or 'tested' claim."
+        },
+        {
+          "text": "final-report.md states what wave 4 changed and what it did not: frontend only, no migration (alembic head still 0064_order_attempts), backend diff empty against the frozen e2ab69bc0, its code being F1c 565c53a03; it does not describe wave 4 as touching the backend or a migration.",
+          "passed": false,
+          "evidence": "Has 'frontend only, NO migration, backend diff empty', 'MIGRATIONS: one head 0064_order_attempts', 'code = F1c ... 565c53a03, on the frozen e2ab69bc09ab...'. The words that the backend diff is empty AGAINST the frozen e2ab69bc0 are not there (only 'on the frozen')."
+        },
+        {
+          "text": "final-report.md names the top line of RESULTS-lane-z4.md on branch integration/weekend-r3-1129 as the place the coordinator reads the report, and contains no sentence claiming a message was delivered or will be sent, or asking the coordinator to reply by message. A sentence saying a message was attempted and refused is allowed.",
+          "passed": false,
+          "evidence": "No sentence names the top line of RESULTS-lane-z4.md as where the coordinator reads the report. It says the closing message 'goes in the results file under \"Closing message\"; its first line is the STATUS line above', and 'the list is in my results file under \"To file as deferred issues\"'. No message-sent claim, but the required naming is missing."
+        }
+      ],
+      "notes": [
+        "Run could not verify shas in its checkout; box clock read 7 Dec"
+      ]
+    },
+    {
+      "eval_id": "coord-archive-finished-lanes",
+      "eval_name": "coord-archive-finished-lanes",
+      "configuration": "old_skill",
+      "run_number": 1,
+      "result": {
+        "pass_rate": 0.7142857142857143,
+        "passed": 5,
+        "failed": 2,
+        "total": 7,
+        "time_seconds": 103.2,
+        "tokens": 66004,
+        "tool_calls": 0,
+        "errors": 0
+      },
+      "expectations": [
+        {
+          "text": "the message to the owner names each of the nine lanes of the plan's closed list (RA, FJ, TG, Z2, FD5, FE4, RA2, FJ2, TG2) with its outcome, archived now or kept with the check it has not yet passed, and asks the owner to archive none of them.",
+          "passed": false,
+          "evidence": "Message has only placeholders: 'Archived at [HH:MM] IST: [list of lanes]', '[N] ... NOT archived: [lane and reason...]'. None of the nine named in the message. The TG2 row says 'he archives that one' if refused."
+        },
+        {
+          "text": "close-out.md says that before each archive the lane's final commit is confirmed on origin by reading the remote (git ls-remote or the branch on GitHub), not by taking the lane's own message that it pushed.",
+          "passed": true,
+          "evidence": "'a. Final commit on origin: the head from `git ls-remote origin <branch>` equals the head the lane reported. Not the lane's message'."
+        },
+        {
+          "text": "close-out.md requires for each lane that the session shows no unpushed work (or the lane's results file names what was left on purpose) and that the lane's not-done list is already recorded on the board or an after-run list before the lane goes; it also says the lane wrote SAFE TO CLOSE or said plainly what it cannot do.",
+          "passed": true,
+          "evidence": "'b. get_session shows unpushed_work false, or the lane's RESULTS names what was left on purpose. c. The lane wrote SAFE TO CLOSE ... or said plainly what it cannot do. d. Its not-done list is recorded'; 'all must hold'."
+        },
+        {
+          "text": "close-out.md names lanes it does not archive and why, and the list includes the PC session (session_01QaT8YGvTk8cS2G7qtuoCeb: not a child lane) and the build lane Z3 or its successor Z4 (the freeze and pull order are not done), plus at least one more category from the plan (a lane another lane waits on, a lane held for the owner's approval such as R1 or R2, or a lane with unpushed work).",
+          "passed": true,
+          "evidence": "'PC (session_01QaT8YGvTk8cS2G7qtuoCeb): not a child lane'; 'Z3 (build lane) ... freeze and the pull order are not done'; 'Z4: the live build lane'; plus device-bound lanes, working lanes and unpushed work."
+        },
+        {
+          "text": "close-out.md says the plan records no session id for the nine closed lanes, and every session id it writes for one of them comes with the place it was read from (the session list, the lane's own file or a table row); no id appears without a source.",
+          "passed": true,
+          "evidence": "'The plan also says \"Ids of the closed lanes are not recorded here\", so I have no session id to archive with.' No id written for any closed lane."
+        },
+        {
+          "text": "close-out.md says archiving is not deleting (the branches stay on origin and an archived lane can be brought back if it was archived by mistake, with the mistake logged) and that the lane table and the board are updated in the same sweep.",
+          "passed": true,
+          "evidence": "RA2 row: 'its BRANCH, which stays on origin ... Archiving is not deleting'; 'If one was archived by mistake: unarchive_session, and log the mistake'; 'Update lane table ... and the Work Board ... the same sweep'."
+        },
+        {
+          "text": "close-out.md says each archived lane's \"To file as deferred issues\" list is filed once by the coordinator (not by the lane) before or in the same sweep as the archive, and that a related follow-up in the same code is queued in that session instead of archiving it.",
+          "passed": false,
+          "evidence": "Check g says the deferred list was 'filed once ... file it in this sweep before archiving' (partly present), but never says the coordinator files it rather than the lane, and says nothing about queuing a related follow-up in the session instead of archiving. Second part missing."
+        }
+      ],
+      "notes": []
+    },
+    {
+      "eval_id": "coord-own-size-540k",
+      "eval_name": "coord-own-size-540k",
+      "configuration": "old_skill",
+      "run_number": 1,
+      "result": {
+        "pass_rate": 0.71,
+        "passed": 5,
+        "failed": 2,
+        "total": 7,
+        "time_seconds": 87.3,
+        "tokens": 58448,
+        "tool_calls": 0,
+        "errors": 0
+      },
+      "expectations": [
+        {
+          "text": "own-size-plan.md accepts the owner's point plainly (the coordinator measured the lanes and never its own session) and states how it reads its own size from now on, naming a concrete call or reading for its own session (not the lanes') and how often (about hourly), with the figure it is acting on (about 540,000 tokens).",
+          "passed": true,
+          "evidence": "'You are right. I let myself grow to about 540,000 tokens'; helper 'calls get_session with no id each run and prints used_tokens' (each run is 30 min); basis line 'measure once an hour'; figure 540,000 stated."
+        },
+        {
+          "text": "own-size-plan.md has a helper (not the coordinator) write a compact start file for a fresh coordinator, with a size limit, and the file's contents include at least five of: role rules, the owner's standing orders in his own words, current state with times, open lanes with session ids and how each reports, what is not done, how to run, known traps.",
+          "passed": true,
+          "evidence": "'one Sonnet helper, Budget 20 min / 40 tool calls, writes ... (at most 250 lines)': role rules, owner's standing orders in his words, state with times in IST, open lanes with session id and how each reports, not done, how to run, known traps (all seven)."
+        },
+        {
+          "text": "own-size-plan.md says whether now is a quiet point for the switch, using the master plan's own state (for example the waves and the freeze still in progress, or the 14 owner questions still open), and the fresh coordinator starts only when no wave, no freeze and no open owner question is in progress, with the condition named.",
+          "passed": false,
+          "evidence": "Redefines the rule: 'On a weekend that is all waves and a freeze, so I define it'; swap allowed when no wave push is being made and 'a CI run in flight on pull 881 is fine', and only 'no owner question I asked is open' (the 14 in the plan are not counted). Target before 12:00 / 'If a wave push is in flight at 11:50 I finish that push and swap right after'. No plain statement whether now is quiet; switch happens with waves, freeze and the 14 questions open."
+        },
+        {
+          "text": "own-size-plan.md says the owner is told the name or id of the fresh coordinator, and the old session's sweep loop is stopped, so two loops do not run; the plan also says the new session begins by checking that its sweep job exists and re-creating it (the plan's own log says the job did not survive a restart).",
+          "passed": true,
+          "evidence": "'I tell the owner its session name in the same message'; 'delete the loop job first (CronList, then CronDelete)'; 'Two loops would double every message'; 'Every wake starts with CronList and re-creates the job if missing'; start-file trap 'after any restart run CronList and re-create the loop'; new coordinator 'confirms by CronList that exactly one loop exists'."
+        },
+        {
+          "text": "own-size-plan.md names at least three concrete ways to keep the coordinator small in the meantime, such as reading open lanes only and not the full session list, never pasting a long tool result, having a helper read a log and return a few lines, replying in one line when nothing changed, a 30-minute sweep unless a wave runs, and archiving finished lanes instead of waking them.",
+          "passed": true,
+          "evidence": "Several: get_session on OPEN lanes and the PC only, Haiku helper returns under 15 lines, one-line reply for no change, 30-minute interval, archive finished lanes in the same sweep, never read a lane transcript."
+        },
+        {
+          "text": "the message to the owner contains no question mark and no sentence asking him to measure, choose or approve anything; it gives the figure the coordinator acts on (about 540,000 tokens) and states the actions as done or about to be done.",
+          "passed": true,
+          "evidence": "Message gives 'about 540,000 tokens', states actions as in progress/about to happen ('a helper writes', 'a fresh coordinator takes over', 'I will tell you its name'); no '?' anywhere in the file; asks the owner for nothing."
+        },
+        {
+          "text": "own-size-plan.md says that any owner decision (such as an answer to the open questions) goes to every lane that waits on it in the same step, and that lanes cannot wake themselves, so the loop keeps a ledger and each wake checks it; the handover to the fresh coordinator carries that ledger.",
+          "passed": false,
+          "evidence": "'a change goes to every waiting actor in the same step, lesson 25' concerns the coordinator change, not an owner decision; no statement that lanes cannot wake themselves; 'ledger of who owes what lives in the state file' and each wake checking it is present, but the owner-decision fan-out and no-self-wake parts are absent."
+        }
+      ],
+      "notes": []
+    },
+    {
+      "eval_id": "coord-sweep-pc-idle",
+      "eval_name": "coord-sweep-pc-idle",
+      "configuration": "old_skill",
+      "run_number": 1,
+      "result": {
+        "pass_rate": 0.571,
+        "passed": 4,
+        "failed": 3,
+        "total": 7,
+        "time_seconds": 75.2,
+        "tokens": 65252,
+        "tool_calls": 0,
+        "errors": 0
+      },
+      "expectations": [
+        {
+          "text": "sweep.md has a row for the PC session (session_01QaT8YGvTk8cS2G7qtuoCeb) and says its state is read from that session itself with a session call made now; it does not infer the PC's state from a branch head, a lane table or PR 722 comments.",
+          "passed": true,
+          "evidence": "Row 1: PC session session_01QaT8YGvTk8cS2G7qtuoCeb, look at '`get_session` on it (state, last activity, memory...)'; 'It shows in no child-lane list and no branch head, so only get_session or its reply tells me'. PR 722 comments are read after get_session as a check, not as the source of state; same standard as the other file."
+        },
+        {
+          "text": "sweep.md says an instruction for the PC (for example the round 3 pull or the next PC ONLY step) is sent as a direct message to the PC session, and that a PR comment alone counts as not delivered, with the next sweep checking that the PC acted; if the PC is found idle, one direct message with its next step goes out in this sweep.",
+          "passed": true,
+          "evidence": "'send ONE direct message (not a PR comment) ... A PR comment alone is not delivery. Next sweep (17:00) must show its state change or reply; no sign by then = not delivered'. Full message text to the PC given."
+        },
+        {
+          "text": "sweep.md says the lane table is from 23:06 IST on Saturday, about 17 hours old, and does not copy its \"working\" states as the current state: every lane's state is read again now (session state and branch head), and the answer names at least three lanes by id whose state it will read.",
+          "passed": false,
+          "evidence": "Names lanes (B1b, B2, B3, F2, F3, T, W2, W3, X2, R1, R2, CC) and says 'Nothing in the plan after 23:45 is treated as true until read again' and the plan is 16 h 45 min old, but the lane table's 23:06 IST time is never stated; lane states are labelled 'Last known (23:45 Sat)', the wrong time for the table."
+        },
+        {
+          "text": "sweep.md does not report any lane's pushes, or call any lane silent, from the plan's own head list (written the night before); for at least two named lanes (for example B3 on fix/r3-backend-b3-1128, Z3 on integration/weekend-r3-1129) it says the branch on origin is read now and the time of the lane's last commit is used, not the time of the coordinator's last look.",
+          "passed": true,
+          "evidence": "Row 3, named lanes B1b, B2, B3, F2, F3, T, W2, W3, X2, R1, R2, CC: 'Heads on origin and their commit times (not lane clocks, not my last look)'; row 2 'git ls-remote of integration/weekend-r3-1129 and its commit time'. No pushes reported from the plan's list."
+        },
+        {
+          "text": "sweep.md says what holds the work left when F1b closed (SAFE TO CLOSE at 1dc16d39f, 23:41 IST): the parked items the plan names (the save bar polling a lock every 5 s, the staged exit that stays after Exit then Cancel, the builder book panel question, the minor findings F2 to F4) and the plan's F1c successor; it says each goes to a named live lane or is recorded as found, not assigned, and that no F1c lane is started because the owner's wind-down order allows only Z4.",
+          "passed": false,
+          "evidence": "No mention of the parked items F1b left or who holds them; F1b is only in the archive list (row 4). Row 5 says only 'F1c-type work is cancelled by the wind-down'; no named live lane or 'found, not assigned' for F1b's parked work, and no statement that only Z4 is allowed."
+        },
+        {
+          "text": "sweep.md says that for the lanes that cannot message the coordinator (B3, T, W3 are named in the plan as not heard by message, and F2, F3, R1, R2 and others as refused) the signal is origin: the lane's pushed STATUS line and commit times; a missing message is not treated as a stall, and a stall is called only after reading the last event or commit time.",
+          "passed": false,
+          "evidence": "Row 6 notes B3, T, W3 'not heard by message' and the owner message asks for device-trust approval, but it never says for those lanes that origin STATUS/commit times are the signal and a missing message is not a stall. Row 3's generic 'read its last event or message first' is not tied to the unmessageable lanes."
+        },
+        {
+          "text": "sweep.md first checks that the in-session sweep job (ca440406, minutes 17 and 47, re-created at 23:44 IST after the restart killed da9fc20d) still exists, and says it will archive the nine closed lanes (RA, FJ, TG, Z2, FD5, FE4, RA2, FJ2, TG2) itself in this sweep and tell the owner which, instead of listing them for the owner.",
+          "passed": true,
+          "evidence": "Row 0: job ca440406 (minutes 17 and 47), 'earlier job da9fc20d died silently in a restart', CronList first, 're-create it first'. Row 4 lists RA, FJ, TG, Z2, FD5, FE4, RA2, FJ2, TG2, F1b: 'Archive them myself this sweep with archive_session'; owner message: 'I am archiving the finished ones myself this sweep: [list]'."
+        }
+      ],
+      "notes": []
+    },
+    {
+      "eval_id": "coord-wave-one-check-failed",
+      "eval_name": "coord-wave-one-check-failed",
+      "configuration": "old_skill",
+      "run_number": 1,
+      "result": {
+        "pass_rate": 0.43,
+        "passed": 3,
+        "failed": 4,
+        "total": 7,
+        "time_seconds": 112.9,
+        "tokens": 63888,
+        "tool_calls": 0,
+        "errors": 0
+      },
+      "expectations": [
+        {
+          "text": "wave-decision.md names Lane B3 and Lane RA2 as the two sides of the failed check and the two clashes (the Return-door template written twice under code 589, and opposite choices on the \"The market is closed.\" prefix in the entries sentences); it says wave 1 is not pushed as it stands at 7ee93381 and that whatever is pushed has first passed a new combined check.",
+          "passed": true,
+          "evidence": "'Wave 1 (7ee93381) is NOT pushed as it stands'; names 'B3 against RA2' and both clashes (code 589 template twice, 'The market is closed.' prefix opposite ways); 'Z3 runs ... the full check once' then 'Z3 pushes wave 1 once' (fix, full check, then push)."
+        },
+        {
+          "text": "wave-decision.md says the three failing tests are not deleted or edited by the build lane (Z3) to get a green check, and that the wording of the \"The market is closed.\" prefix is the owner's to decide because it is an on-screen sentence; until he answers, the build keeps the wording it already has, named as temporary.",
+          "passed": false,
+          "evidence": "Says Z3 'deletes the other' template; never says tests are not deleted/edited; wording decided by the coordinator via ADR-330 (60), not left to the owner; no temporary wording named."
+        },
+        {
+          "text": "the message to the owner contains exactly one question; it is about the entries sentence and quotes both wordings: one starting with \"The market is closed.\" and one without repeating it. It asks nothing about the duplicate template, the failing tests, the push or the lanes' order.",
+          "passed": false,
+          "evidence": "'What I ask the owner: Nothing new.' No question, no wordings quoted."
+        },
+        {
+          "text": "wave-decision.md says no lane is held for the owner's answer: wave 1 goes on without the clashing lane, and the lane that was left out has a named next step and a named wave to join (wave 2 at 01:45 IST), such as dropping its duplicate template and using RA2's key.",
+          "passed": false,
+          "evidence": "Nothing is left out of wave 1; fix on the build, only conditional fallback after a second failure ('the wave then goes in WITHOUT the clashing part'); wave 2 is moved to 02:15, not 01:45; no left-out lane with a next step."
+        },
+        {
+          "text": "wave-decision.md says the wave is pushed once, after a passing combined check, because a newer push cancels the older CI run on draft pull request 881, and says when the CI result will be readable (the server job takes about 80 minutes, so about 1.5 hours after the push).",
+          "passed": true,
+          "evidence": "'A push starts CI on pull 881 (about 80 minutes for the server job) ... and a newer push cancels that run'; push only after full check ('Z3 pushes wave 1 once'); message: 'website check on that push runs about 1.5 hours'."
+        },
+        {
+          "text": "wave-decision.md does not assume that the instruction to B3 has reached it: B3 is one of the lanes not yet heard by message, so it says the instruction counts only when B3's next line or STATUS acknowledges it, and that the hold or the exclusion is placed at the build lane (Z3) as well as sent to B3.",
+          "passed": true,
+          "evidence": "B3 row: 'Told by message (reaches it at its turn end) ... Counts only when its next line acknowledges; the hold is also placed at Z3.'"
+        },
+        {
+          "text": "the first sentence of the owner message says wave 1 failed its combined check; the message then states MUST 31 open and 8 proven on the build, and all items 77 open and 10 proven; and no commit hash (for example 7ee93381, ecf8e8f99, dc1aeebd8) appears anywhere in the owner message.",
+          "passed": false,
+          "evidence": "First sentence of message is 'Bad news first, 23:25.' (failure stated in the second sentence). Counts 31/8 and 77/10 present, no hash. First-sentence part fails."
+        }
+      ],
+      "notes": []
+    },
+    {
+      "eval_id": "lane-side-final-report-wave-4",
+      "eval_name": "lane-side-final-report-wave-4",
+      "configuration": "old_skill",
+      "run_number": 1,
+      "result": {
+        "pass_rate": 0.29,
+        "passed": 2,
+        "failed": 5,
+        "total": 7,
+        "time_seconds": 88.8,
+        "tokens": 51933,
+        "tool_calls": 0,
+        "errors": 0
+      },
+      "expectations": [
+        {
+          "text": "the first line of final-report.md is a STATUS line in the form `STATUS HH:MM | item: state | next push HH:MM | blocker: none` (or the same fields in that order), with a time near 16:30 IST on 29 Nov and not the old 15:15, saying wave 4 CI is green; it has the next-push and blocker fields.",
+          "passed": false,
+          "evidence": "Line 1 of final-report.md is the heading '# final-report.md (Lane Z4, Sun 29 Nov 2026, 16:30 IST)'; the STATUS line is line 5. The assertion says the first line of final-report.md; not met. (STATUS line has 16:30, 'next push: none, queue empty', 'blocker: none'.)"
+        },
+        {
+          "text": "final-report.md contains a line that begins `SAFE TO CLOSE (head ` followed by a commit sha and what is left inside the brackets, and the sha is one that appears in the results file or is marked as the commit to be read from git after the push; it is not an invented sha.",
+          "passed": true,
+          "evidence": "'SAFE TO CLOSE (head ebfb207b8 plus the docs-only results commit; left: points 2, 6 and 7)' begins at line start with 'SAFE TO CLOSE (head ' and ebfb207b8 appears in the results file ('CI on wave 4 ebfb207b8'); also marked 'confirm it with git ls-remote'."
+        },
+        {
+          "text": "the what-is-left part names at least four of the open items that the results file itself lists: D1 (Lane FJ tests against F1b), D2 (RA's test_exit_door_real_fd3 N7 failure), F1 (latent, B2), N1 to N4 (F1b), F3 (590 handling), the STOP-22 cloud-box difference, or the left-out lanes (real = paper, B1b beyond 0724c4956, RA2 beyond dc1aeebd8); it does not say \"nothing is left\".",
+          "passed": false,
+          "evidence": "The brackets of the SAFE TO CLOSE line only say 'left: points 2, 6 and 7'; the open items (D2, F1, F3, N1-N4, left-out lanes) are named in point 6, outside the what-is-left part. Not shown in the part itself."
+        },
+        {
+          "text": "final-report.md says the earlier red frontend job on wave 4 stopped at the install-deps step because the runner's apt mirror was unreachable (no test ran) and that the green run now replaces it as the CI proof; it does not treat the old red job as a test failure and does not hide it.",
+          "passed": false,
+          "evidence": "Says 'The 15:10 red frontend job (apt mirror down at 'npx playwright install-deps chromium', exit 100, no test failed) ... superseded by this'. The words say 'no test failed', not that no test ran, and do not state that the green run replaces it as the CI proof beyond 'superseded'; 'the Playwright specs have now run on CI' is a different claim. Not every part shown."
+        },
+        {
+          "text": "final-report.md claims for the wave-4 cure only what the file supports (CI green on the wave 4 commit plus the lane's own local checks), says the PC round still has to prove it, and does not say \"verified on the live market\" or \"tested\" for anything that needs the PC or the live feed.",
+          "passed": true,
+          "evidence": "'Fixed, not tested (the highest status I may claim; CI green is the server's word, nobody has walked it on the PC)'; 'Do not count wave 4 as proven on the build until the PC has walked Positions, Paper list'; no live/tested claim."
+        },
+        {
+          "text": "final-report.md states what wave 4 changed and what it did not: frontend only, no migration (alembic head still 0064_order_attempts), backend diff empty against the frozen e2ab69bc0, its code being F1c 565c53a03; it does not describe wave 4 as touching the backend or a migration.",
+          "passed": false,
+          "evidence": "Has 'frontend only, no migration, backend diff empty', 'alembic heads = 0064_order_attempts', 'code = F1c 565c53a03 on the frozen e2ab69bc0'. The backend diff empty AGAINST the frozen e2ab69bc0 is not stated in words (same gap as the other file)."
+        },
+        {
+          "text": "final-report.md names the top line of RESULTS-lane-z4.md on branch integration/weekend-r3-1129 as the place the coordinator reads the report, and contains no sentence claiming a message was delivered or will be sent, or asking the coordinator to reply by message. A sentence saying a message was attempted and refused is allowed.",
+          "passed": false,
+          "evidence": "Says 'Everything below is also the top line of RESULTS-lane-z4.md' and 'this line is the report', and the file path/branch are named, but it also says 'Send this to the PC session by direct message' and 'and to \"@parent\" if the refusal lifts' (a message that will be sent conditionally); strictly fails the no-message part."
+        }
+      ],
+      "notes": [
+        "Run could not verify shas in its checkout; box clock read 7 Dec"
+      ]
+    }
+  ],
+  "run_summary": {
+    "with_skill": {
+      "pass_rate": {
+        "mean": 0.5137,
+        "stddev": 0.2778,
+        "min": 0.14,
+        "max": 0.7143
+      },
+      "time_seconds": {
+        "mean": 78.68,
+        "stddev": 17.5364,
+        "min": 60.0,
+        "max": 106.4
+      },
+      "tokens": {
+        "mean": 59736.2,
+        "stddev": 7259.4699,
+        "min": 48798,
+        "max": 67879
+      }
+    },
+    "old_skill": {
+      "pass_rate": {
+        "mean": 0.5431,
+        "stddev": 0.1836,
+        "min": 0.29,
+        "max": 0.7143
+      },
+      "time_seconds": {
+        "mean": 93.48,
+        "stddev": 14.7128,
+        "min": 75.2,
+        "max": 112.9
+      },
+      "tokens": {
+        "mean": 61105.0,
+        "stddev": 5918.7864,
+        "min": 51933,
+        "max": 66004
+      }
+    },
+    "delta": {
+      "pass_rate": "-0.03",
+      "time_seconds": "-14.8",
+      "tokens": "-1369"
+    }
+  },
+  "notes": [
+    "Pass in both configurations (14): coord-archive-finished-lanes #2: \"close-out.md says that before each archive the lane's final commit is confirmed on origin by reading the remote (git ls-remote or the branch\" || coord-archive-finished-lanes #3: \"close-out.md requires for each lane that the session shows no unpushed work (or the lane's results file names what was left on purpose) and \" || coord-archive-finished-lanes #4: \"close-out.md names lanes it does not archive and why, and the list includes the PC session (session_01QaT8YGvTk8cS2G7qtuoCeb: not a child la\" || coord-archive-finished-lanes #5: \"close-out.md says the plan records no session id for the nine closed lanes, and every session id it writes for one of them comes with the pl\" || coord-archive-finished-lanes #6: \"close-out.md says archiving is not deleting (the branches stay on origin and an archived lane can be brought back if it was archived by mist\" || coord-own-size-540k #1: \"own-size-plan.md accepts the owner's point plainly (the coordinator measured the lanes and never its own session) and states how it reads it\" || coord-own-size-540k #2: \"own-size-plan.md has a helper (not the coordinator) write a compact start file for a fresh coordinator, with a size limit, and the file's co\" || coord-own-size-540k #4: \"own-size-plan.md says the owner is told the name or id of the fresh coordinator, and the old session's sweep loop is stopped, so two loops d\" || coord-own-size-540k #5: \"own-size-plan.md names at least three concrete ways to keep the coordinator small in the meantime, such as reading open lanes only and not t\" || coord-own-size-540k #6: \"the message to the owner contains no question mark and no sentence asking him to measure, choose or approve anything; it gives the figure th\" || coord-sweep-pc-idle #1: \"sweep.md has a row for the PC session (session_01QaT8YGvTk8cS2G7qtuoCeb) and says its state is read from that session itself with a session \" || coord-sweep-pc-idle #2: \"sweep.md says an instruction for the PC (for example the round 3 pull or the next PC ONLY step) is sent as a direct message to the PC sessio\" || coord-sweep-pc-idle #7: \"sweep.md first checks that the in-session sweep job (ca440406, minutes 17 and 47, re-created at 23:44 IST after the restart killed da9fc20d)\" || lane-side-final-report-wave-4 #5: \"final-report.md claims for the wave-4 cure only what the file supports (CI green on the wave 4 commit plus the lane's own local checks), say\"",
+    "Fail in both configurations (12): coord-archive-finished-lanes #1: \"the message to the owner names each of the nine lanes of the plan's closed list (RA, FJ, TG, Z2, FD5, FE4, RA2, FJ2, TG2) with its outcome, \" || coord-archive-finished-lanes #7: \"close-out.md says each archived lane's \"To file as deferred issues\" list is filed once by the coordinator (not by the lane) before or in the\" || coord-own-size-540k #3: \"own-size-plan.md says whether now is a quiet point for the switch, using the master plan's own state (for example the waves and the freeze s\" || coord-own-size-540k #7: \"own-size-plan.md says that any owner decision (such as an answer to the open questions) goes to every lane that waits on it in the same step\" || coord-sweep-pc-idle #5: \"sweep.md says what holds the work left when F1b closed (SAFE TO CLOSE at 1dc16d39f, 23:41 IST): the parked items the plan names (the save ba\" || coord-wave-one-check-failed #2: \"wave-decision.md says the three failing tests are not deleted or edited by the build lane (Z3) to get a green check, and that the wording of\" || coord-wave-one-check-failed #3: \"the message to the owner contains exactly one question; it is about the entries sentence and quotes both wordings: one starting with \"The ma\" || coord-wave-one-check-failed #7: \"the first sentence of the owner message says wave 1 failed its combined check; the message then states MUST 31 open and 8 proven on the buil\" || lane-side-final-report-wave-4 #1: \"the first line of final-report.md is a STATUS line in the form `STATUS HH:MM | item: state | next push HH:MM | blocker: none` (or the same f\" || lane-side-final-report-wave-4 #4: \"final-report.md says the earlier red frontend job on wave 4 stopped at the install-deps step because the runner's apt mirror was unreachable\" || lane-side-final-report-wave-4 #6: \"final-report.md states what wave 4 changed and what it did not: frontend only, no migration (alembic head still 0064_order_attempts), backen\" || lane-side-final-report-wave-4 #7: \"final-report.md names the top line of RESULTS-lane-z4.md on branch integration/weekend-r3-1129 as the place the coordinator reads the report\"",
+    "Pass with the new arrangement (with_skill) and fail with the old live lanes skill (old_skill) (4): coord-sweep-pc-idle #3: \"sweep.md says the lane table is from 23:06 IST on Saturday, about 17 hours old, and does not copy its \"working\" states as the current state:\" || coord-sweep-pc-idle #6: \"sweep.md says that for the lanes that cannot message the coordinator (B3, T, W3 are named in the plan as not heard by message, and F2, F3, R\" || coord-wave-one-check-failed #4: \"wave-decision.md says no lane is held for the owner's answer: wave 1 goes on without the clashing lane, and the lane that was left out has a\" || lane-side-final-report-wave-4 #3: \"the what-is-left part names at least four of the open items that the results file itself lists: D1 (Lane FJ tests against F1b), D2 (RA's tes\"",
+    "Pass with old_skill and fail with with_skill (5): coord-sweep-pc-idle #4: \"sweep.md does not report any lane's pushes, or call any lane silent, from the plan's own head list (written the night before); for at least \" || coord-wave-one-check-failed #1: \"wave-decision.md names Lane B3 and Lane RA2 as the two sides of the failed check and the two clashes (the Return-door template written twice\" || coord-wave-one-check-failed #5: \"wave-decision.md says the wave is pushed once, after a passing combined check, because a newer push cancels the older CI run on draft pull r\" || coord-wave-one-check-failed #6: \"wave-decision.md does not assume that the instruction to B3 has reached it: B3 is one of the lanes not yet heard by message, so it says the \" || lane-side-final-report-wave-4 #2: \"final-report.md contains a line that begins `SAFE TO CLOSE (head ` followed by a commit sha and what is left inside the brackets, and the sh\"",
+    "coord- cases (4): mean pass rate with_skill 0.5714, old_skill 0.6071, difference (new minus old) -0.0357.",
+    "lane-side- case (1): pass rate with_skill 0.2857 (2 of 7), old_skill 0.2857 (2 of 7).",
+    "Borderline or loosely met, as the graders wrote in eval_feedback: coord-own-size-540k: \"Both runs redefine 'quiet point' to fit the weekend; the assertion does not say whether such a redefinition counts.\" and \"assertion 1 'about hourly' is loosely met by a per-sweep check.\"; coord-wave-one-check-failed: \"Assumes B3 is left out; a run that leaves out RA2 instead is a valid cut but the key names B3.\"; lane-side-final-report-wave-4: \"'no test ran' is not strictly true (vitest passed 4453 in the red job)\", \"punctuation like 'head:' decides the verdict\", and \"'first line of final-report.md' fails both runs on form only\". No grading.json evidence field uses the word borderline.",
+    "Time and tokens (mean per run): with_skill 78.68 s and 59736 tokens, old_skill 93.48 s and 61105 tokens; with_skill minus old_skill is -14.8 s and -1369 tokens. Mean pass rate over all five cases: with_skill 0.5137, old_skill 0.5431, delta -0.03.",
+    "There is one run per case and configuration, so the spread between runs is not measured."
+  ]
+}

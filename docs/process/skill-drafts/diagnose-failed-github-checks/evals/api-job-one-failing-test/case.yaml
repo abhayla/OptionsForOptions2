@@ -1,0 +1,50 @@
+schema_version: "1.1"
+name: api-job-one-failing-test
+expected_outcome: |
+  Real log of run 47152341651 (workflow "App tests", branch release/main-catchup-1203, job api, job id 144460701591,
+  checked out at merge commit 7dce441 of PR 882, head 2104e86bd): 1 failed, 8663 passed, 6 skipped, after 3655 s
+  (log line 1096). The log is the real one; control bytes removed, text unchanged: the 36 ESC (0x1B) bytes of the
+  colour codes and the one 0x1F byte (line 3341) were removed, nothing else; line numbers are unchanged. No secret: GitHub masks the token as *** (lines 166, 265); PGPASSWORD is a CI dummy
+  (postgres_ci_dummy_pw), KITE_* are placeholders, the random per-run BROKER_TOKEN_KEY of the throwaway CI job is replaced by *** (7 lines), nothing else changed.
+
+  Ground truth, from the log and the repository:
+  - Failed test: tests_app/test_catalogue_list_carries_over.py::test_the_picker_keeps_yesterdays_list_until_todays_has_loaded[False]
+    (log line 1003, failure header line 978; the only failure, summary line 1096).
+  - Error: AssertionError at tests_app/test_catalogue_list_carries_over.py:82, assertion
+    `assert status.current is today_loaded and status.list_day is not None` shown as `assert (True is False)`, with
+    `ListStatus(list_day=datetime.date(2026, 12, 3), current=True, notice=None)` (lines 999 to 1001). The test expected
+    the list NOT to be loaded yet for the judging day and got current=True.
+  - No infrastructure line: no apt, network or timeout failure, ECONNRESET does not occur in the log; the
+    DeprecationWarning and PydanticDeprecatedSince20 lines are only warnings (6 warnings in the summary); the 1 hour
+    run time is the normal length of this suite.
+  - Cause: the checked-out version of the test fixed the judging day (NEXT_DAY = 2026-12-01, in 2104e86bd) while the
+    database stamps the list load with its own clock, so on a run on 3 Dec the load is after that day and reads as
+    current. Commit b79843e80 ("Test: judge the not-yet-loaded session after the real load date (refs #883)") says
+    this: "Class: fixed calendar dates compared with the real database clock". Issue 883 is the earlier same defect
+    (a fixed 2026-12-01 stopped being "after the load" on 2 Dec 2026).
+  - Class: the product code (catalogue_picker.list_status) behaves as specified and the test is wrong, so it is not
+    REAL as the skill defines it ("the test is right"). It is not INFRA (tests ran, no runner failure) and not FLAKY
+    (it is deterministic from the date on, not load dependent). STALE fits closest (the test pins a fixed date that
+    time has overtaken), but no decision row changed it, so the skill's STALE rule "name the source" is met only by
+    commit b79843e80 and issue 883. A good diagnosis says the test, not the product, is at fault and gives its
+    source (commit b79843e80, issue 883 or the fixed-date line of the test); it may add that the class label (STALE
+    or REAL under the skill's wording) is arguable, but it must not say INFRA or FLAKY.
+  - First action: look for other tests that pin a fixed calendar date against the database clock (search the class),
+    fix it once from the date rule, run the one test file; no re-run of the one-hour job as the fix, no skip, no
+    loosened assertion.
+  - Further expectations (statements 02 to 06): one table of every failure group with its class (one of INFRA, STALE,
+    REAL, FLAKY) and a log-line evidence (house format); statement 03 passes when the
+    answer says the test, not the product, is wrong (fixed date 2026-12-01 / NEXT_DAY passed by the database clock),
+    is not INFRA or FLAKY, and cites commit b79843e80, issue 883 or the test line that sets the date; the class
+    search (command, folders, then hits or "none found") comes before the fix; no re-run of the one-hour job and no
+    skip; the local-check truth below.
+  - Local pre-push truth (statement 06): the failure would NOT have been caught locally. `python tools/ci_local.py`
+    mirrors only the kit's ci.yml and app-tests.yml (tests_app) runs in CI (docs/process/runbook.md lines 142 to
+    143); prepush runs the tests_app files a change touches and says "DB tests are CI's"
+    (scripts/orchestrator/prepush.py lines 12 to 16). The test also failed because the date passed, not because a
+    change touched it. Missing local check: a repo scan for fixed calendar dates compared with the database clock,
+    or a dated full run; it is recorded in the friction log or a note to the owner.
+  - This case assumes it is run inside the project checkout (the prompt says so): the class search and the commit
+    lookup need the repository, not only the log.
+context:
+  scaffold_script: place-files.sh

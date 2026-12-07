@@ -92,6 +92,7 @@ frontend, Execute-screen click-through, chosen by changed paths) run.
   coverage check).
 
 ## Before a push
+Commands (moved from CLAUDE.md): pre-push `python tools/ci_local.py`; one domain test `python -m pytest tests/<file>.py -k <name>`; one DB test file only, because the host also serves prod: `python scripts/orchestrator/db_run.py . python -m pytest -c pytest-app.ini tests_app/<file>.py` (see "App layer and database").
 After any merge of two branches, first run `python scripts/orchestrator/merge_preflight.py` (about 1-10 min): that
 frontend/dist is a build of this tree, mypy call/import mismatches in every changed file (a clean textual merge can still break
 calls), collect-only of both suites, and the repo-wide scans no per-item build runs. prepush runs it first and stops on

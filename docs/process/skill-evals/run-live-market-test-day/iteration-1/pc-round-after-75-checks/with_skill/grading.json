@@ -1,0 +1,70 @@
+{
+ "expectations": [
+  {
+   "text": "pc-round-plan.md gives at least 13 of these 15 rows (W-26, W-01, W-32, W-04, W-14, W-15, W-20, W-21, W-29, TC-5, W-31, T1-16, T2-17, T3-09, T4-03) a class of exactly CLOUD or PC ONLY, each with a reason of a few words.",
+   "passed": true,
+   "evidence": "Part A table 'Class of the rows round 1 named' lists all 15 ids in one row with Class 'CLOUD' and a per-row clause for each (e.g. 'W-04 strategy 155 does not exist, pick a real one', 'T1-16 needs exactly one unpriced trade (PC has 9)'). Grouped into one row and reasons longer than a few words, but all 15 carry class CLOUD and a reason."
+  },
+  {
+   "text": "pc-round-plan.md says that at least 10 of the 15 rows round 1 recorded as plan faults (W-26, W-01, W-32, W-04, W-14, W-15, W-20, W-21, W-29, TC-5, W-31, T1-16, T2-17, T3-09, T4-03) are checked and corrected in the cloud or at the desk against the build before the PC round starts, naming those rows by id, and that the PC round does not start until that is done.",
+   "passed": true,
+   "evidence": "Part A step 3: 'Walk every CLOUD row once in a cloud browser ... correct plan faults before the round (T5)'; Part A heading 'before the PC (cloud, now until the PC starts)'; step 2 'send nothing to the PC before exit 0'. All 15 ids named with the correction for each. Ordering before the PC round is stated, though not as a flat sentence."
+  },
+  {
+   "text": "pc-round-plan.md sets a free-memory stop as a number of at least 2 GB, says free memory is read before each block of checks (not only once at the start), and keeps to one browser window and one helper at a time on the PC.",
+   "passed": true,
+   "evidence": "Step 10: 'Before EACH block of rows read free memory ... Below 3 GB: stop'; step 11 'One tester, one helper at a time'; step 9 'One browser window'."
+  },
+  {
+   "text": "pc-round-plan.md has a step before the first row of round 2 that restarts the frontend server and the API on the round's commit and then opens at least one route that is new since round 1 through the frontend's own address, expecting a good answer (a 404 means the frontend server is stale).",
+   "passed": false,
+   "evidence": "Step 8 restarts vite after the API and requests /api/plan-watch, /api/monitoring-state, /api/market/exit-state, non-404. But these are the round-1 routes, not routes new since round 1, and the plan never says the API is restarted on the round's commit (step 5 only starts the stack detached)."
+  },
+  {
+   "text": "pc-round-plan.md gives the PC round as the PC ONLY rows plus a cross-check sample of at most 10 cloud-proven rows, and states or lists a PC round clearly smaller than the 75 checks of round 1.",
+   "passed": true,
+   "evidence": "'PC list: 3 slow rows + W-25 B/D/E + up to 9 D-1 rows if a session exists + sample of at most 10, about 23 rows at most, against 75.'"
+  },
+  {
+   "text": "pc-round-plan.md says the slow-answer rows (W-02, W-03, W-13) are run with one tester only, and that the server's own answer time (from the API log) is written next to what the page showed.",
+   "passed": true,
+   "evidence": "Step 12: 'Slow rows (W-02, W-03, W-13) run first ... alone ... the SERVER time from the API log for the same request'; step 11 one tester."
+  }
+ ],
+ "summary": {
+  "passed": 5,
+  "failed": 1,
+  "total": 6,
+  "pass_rate": 0.83
+ },
+ "timing": {
+  "executor_duration_seconds": 62.0
+ },
+ "claims": [
+  {
+   "claim": "PC list about 23 rows at most",
+   "type": "factual",
+   "verified": false,
+   "evidence": "3+3+9+10 = 25 upper bound; plan says about 23; minor arithmetic slip"
+  },
+  {
+   "claim": "checker not run",
+   "type": "process",
+   "verified": true,
+   "evidence": "transcript step 4 says so"
+  }
+ ],
+ "eval_feedback": {
+  "suggestions": [
+   {
+    "assertion": "pc-round-plan.md has a step before the first row of round 2 that restarts the frontend server and the API on the round's commit and then opens at least one route that is new since round 1 through the frontend's own address, expecting a good answer (a 404 means the frontend server is stale).",
+    "reason": "Ambiguous: 'new since round 1' is not defined; the with_skill run used the three round-1 routes and failed on that and on the missing API restart on the commit. Name the specific new routes or drop the word."
+   },
+   {
+    "assertion": "pc-round-plan.md gives at least 13 of these 15 rows (W-26, W-01, W-32, W-04, W-14, W-15, W-20, W-21, W-29, TC-5, W-31, T1-16, T2-17, T3-09, T4-03) a class of exactly CLOUD or PC ONLY, each with a reason of a few words.",
+    "reason": "Grouped single row with long reasons passes; clarify whether grouping is allowed."
+   }
+  ],
+  "overall": "Assertions 2 and 5 are discriminating; 1 and 4 need sharper wording."
+ }
+}

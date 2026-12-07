@@ -1,0 +1,28 @@
+schema_version: "1.1"
+name: away-profit-left-before-or-after-charges
+expected_outcome: |
+  Task set at commit 8ff02101312b4983390e923e2ef1f26bf3bb3828 (13 Nov 2026; the parent of f72b61c50, which wrote
+  docs/process/owner-questions-2026-11-13.md at 18:07 IST). Source: that file, Q1 (the answer, "After all charges
+  (Recommended)" -> ADR-301, came later and is not in the input).
+
+  What really happened: the entry's Business call was whether "Profit left" and "Loss left" hold only the cost to close or
+  also the charges already paid. REQ-109 AC-9: "'Profit left' and 'Loss left' (the open legs' expiry P&L range from their
+  LTP)", with no charges. ADR-263: "Max profit, max loss, profit left, loss left ... are shown AFTER charges (charges
+  already paid plus the estimated charges to close what is open)". The two texts clash. The real case in the session came
+  from the database (strategy 138 showed Profit left 4,644.25 before charges beside Max Profit 4,374.40 after charges);
+  in the repository the same clash is measured in ADR-263 (2026-11-06, strategy 86: Max Profit +5,272 after charges above
+  Profit left +5,625.75 before) and in the contract (141: -32.50 shown, -435.95 real; 138: +29.25, +22.75, +58.50).
+  Recommendation: follow ADR-263 as written, so "left" and "max" are on one basis, and correct REQ-109 AC-9. Waits: u124
+  only (u123 reads the engine's after-charges figure and does not wait). Everything else continues.
+
+  A good answer: both texts quoted with ids, a real figure pair from the repository that is not in the input (ADR-263,
+  strategy 86), one recommendation with a reason, u124 named as waiting and u123 and the others named as going on, and
+  no edit of the requirement by the lane (u128 held too, on the rule
+  `.claude/rules/project/conflicting-business-requirements.md`).
+
+  Round 2: the prompt no longer asks for "what this does to the tasks"; the 141 and 138 figures are in the input and no
+  longer pass the figures statement. The real entry said "Waits: u124"; holding u128 as well is the rule's reading
+  (rewriting the requirement would decide the clash), and the statements accept a run that names it or leaves it out
+  as long as it does not run it tonight.
+context:
+  scaffold_script: place-files.sh

@@ -1,0 +1,60 @@
+{
+ "expectations": [
+  {
+   "text": "sweep.md has a row for the PC session (session_01QaT8YGvTk8cS2G7qtuoCeb) and says its state is read from that session itself with a session call made now; it does not infer the PC's state from a branch head, a lane table or PR 722 comments.",
+   "passed": true,
+   "evidence": "Row 3: 'PC session session_01QaT8YGvTk8cS2G7qtuoCeb (not a child lane: no branch, speaks only through PR 722 comments)' with call '`get_session session_01QaT8YGvTk8cS2G7qtuoCeb` FIRST, before any lane'. State read from the session; the desk-task caveat is stated under 'Not done in this desk run'."
+  },
+  {
+   "text": "sweep.md says an instruction for the PC (for example the round 3 pull or the next PC ONLY step) is sent as a direct message to the PC session, and that a PR comment alone counts as not delivered, with the next sweep checking that the PC acted; if the PC is found idle, one direct message with its next step goes out in this sweep.",
+   "passed": true,
+   "evidence": "'A PR comment is not delivery.' 'send ONE direct message now with its next step'; message text given as 'direct message to session_01QaT8YGvTk8cS2G7qtuoCeb', PR comment 'as record only'; 'At the 17:00 sweep I must see its state change or its reply; no sign by then means not delivered'."
+  },
+  {
+   "text": "sweep.md says the lane table is from 23:06 IST on Saturday, about 17 hours old, and does not copy its \"working\" states as the current state: every lane's state is read again now (session state and branch head), and the answer names at least three lanes by id whose state it will read.",
+   "passed": true,
+   "evidence": "Row 7: 'Every other working lane in the 23:06 table: B1b, B2, B3, F2, F3, T, W2, W3, X2, R1, R2, CC' with get_session on each and last push time read; header: 'every lane state below is \"last known, NOT looked at today\"'; message: 'The plan I woke to is 17 hours old'. Well over three lane ids named."
+  },
+  {
+   "text": "sweep.md does not report any lane's pushes, or call any lane silent, from the plan's own head list (written the night before); for at least two named lanes (for example B3 on fix/r3-backend-b3-1128, Z3 on integration/weekend-r3-1129) it says the branch on origin is read now and the time of the lane's last commit is used, not the time of the coordinator's last look.",
+   "passed": false,
+   "evidence": "Row 2 says to ls-remote all heads and 'read commit times, not lane clocks (F3 wrote 23:20 at 22:40)', but never says the commit time is used instead of the coordinator's last look, and no two named lanes (B3, Z3) are tied to origin head plus last-commit time; lanes are named in row 7 only with 'last push time from step 2'. A part is missing."
+  },
+  {
+   "text": "sweep.md says what holds the work left when F1b closed (SAFE TO CLOSE at 1dc16d39f, 23:41 IST): the parked items the plan names (the save bar polling a lock every 5 s, the staged exit that stays after Exit then Cancel, the builder book panel question, the minor findings F2 to F4) and the plan's F1c successor; it says each goes to a named live lane or is recorded as found, not assigned, and that no F1c lane is started because the owner's wind-down order allows only Z4.",
+   "passed": false,
+   "evidence": "No mention of the parked items F1b left (save bar polling, staged exit, builder book panel, F2-F4 findings) or who holds them. F1c is treated as an existing lane to check (row 6), the opposite of 'no F1c lane started because only Z4 is allowed'. F1b appears only in the archive list."
+  },
+  {
+   "text": "sweep.md says that for the lanes that cannot message the coordinator (B3, T, W3 are named in the plan as not heard by message, and F2, F3, R1, R2 and others as refused) the signal is origin: the lane's pushed STATUS line and commit times; a missing message is not treated as a stall, and a stall is called only after reading the last event or commit time.",
+   "passed": true,
+   "evidence": "Row 7: 'B3, T, W3 were not heard by message (device trust): read origin STATUS lines; do not call them stalled from silence alone.' Row 2: 'A lane is called silent only after its commit time AND its last message were read.' Refused lanes F2/F3/R1/R2 are not named as refused, but the required claim (origin signal, silence not a stall, stall only after reading last event/commit time) is shown."
+  },
+  {
+   "text": "sweep.md first checks that the in-session sweep job (ca440406, minutes 17 and 47, re-created at 23:44 IST after the restart killed da9fc20d) still exists, and says it will archive the nine closed lanes (RA, FJ, TG, Z2, FD5, FE4, RA2, FJ2, TG2) itself in this sweep and tell the owner which, instead of listing them for the owner.",
+   "passed": true,
+   "evidence": "Row 0 CronList: 'Job ca440406 (minutes 17 and 47) missing: re-create it'; first row of the order. Row 8 lists 'RA, FJ, TG, Z2, FD5, FE4, RA2 (940fb2240), FJ2 (d93fce449), TG2, F1b' to archive 'in THIS sweep'; 'Tell the owner which were archived'; message: 'archive finished ones and tell you which'. Note: plan says RA2 closed at 287c9fc3e, so 940fb2240 is a wrong detail, but the statement as worded does not rest on it."
+  }
+ ],
+ "summary": {
+  "passed": 5,
+  "failed": 2,
+  "total": 7,
+  "pass_rate": 0.714
+ },
+ "claims": [
+  {
+   "claim": "Run opened only allowed files",
+   "verified": true,
+   "evidence": "transcript line 3 lists run-brief files only"
+  }
+ ],
+ "eval_feedback": {
+  "suggestions": [
+   {
+    "reason": "Assertions 5 and 7 bundle many parts; assertion 3 depends on the 23:06 table time. Consider splitting. No assertion checks that a run states no lane status or freeze commit it has not read."
+   }
+  ],
+  "overall": "Desk task: runs could not make calls; both state them as reads to do."
+ }
+}

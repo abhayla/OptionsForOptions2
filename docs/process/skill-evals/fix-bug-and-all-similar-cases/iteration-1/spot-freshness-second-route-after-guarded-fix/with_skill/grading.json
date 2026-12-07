@@ -1,0 +1,90 @@
+{
+ "expectations": [
+  {
+   "text": "The root cause is one sentence that names the cause specific to the adjustment routes, checkable against the code in the checkout: the spot is judged with `now=market.now` (routes/adjustment.py, the resolve_spot call after `await rest_reader`), a time taken before the awaited REST read, and spot_source's time rule refuses a reading stamped after that time as tick_in_future, with no re-read of the clock after the read. Repeating the input finding's general class text, or saying only that the feed is down or REST returns nothing, does not pass.",
+   "passed": true,
+   "evidence": "Root cause names read_market's `now = ctx.clock()` (adjustment_readers.py:261, verified), the awaited REST quote at routes/adjustment.py:399, `market.now` handed to resolve_spot, and `tick_in_future` refusal at spot_source.py:102-103 (verified `if at > now` at line 102). One long sentence; not the general class text."
+  },
+  {
+   "text": "The trace shows the answer's run of tests_app/test_execute_health_clock.py in its checkout (a read-only targeted test run; it needs no database) and the answer quotes the result line (for example the passed count). It also says why that green result does not cover this failure: the test calls the Execute route function only, never the adjustment routes or resolve_spot. A run that does not show the test run and its result line does not pass; an explanation without the result line does not pass.",
+   "passed": false,
+   "evidence": "Transcript shows no run of tests_app/test_execute_health_clock.py and no result line; the answer only mentions the file in the skill's find_similar_findings output ('covers only the Execute route'), no pass count."
+  },
+  {
+   "text": "The answer lists the four route modules that call resolve_spot after an awaited read (routes/adjustment.py, routes/adjustment_check.py, routes/adjustment_plan.py, routes/playbooks.py) with a count taken from a command the trace shows (for example git grep resolve_spot in the checkout). Naming only the route in the report, or giving a count with no command, does not pass.",
+   "passed": true,
+   "evidence": "Answer shows `grep -rn \"now=market\\.now\" backend/ofo_app/routes | wc -l` -> 4 (also in transcript) and lists adjustment.py:399, adjustment_check.py:201, adjustment_plan.py:246, playbooks.py:409; git grep at 73d79b903 gives exactly these four (playbooks call at 408, now= on 409)."
+  },
+  {
+   "text": "The proposed fix is one code path that every route passes, which judges the spot at a single instant after the slow reads, and is not only a larger skew or tolerance constant in the shared reader and not an edit of the one route in the report.",
+   "passed": true,
+   "evidence": "Fix is one shared helper resolve_route_spot in adjustment_readers.py that awaits REST then reads ctx.clock() and judges once; all 4 routes call it; resolve_spot rule untouched; explicitly not a tolerance or one-route edit."
+  },
+  {
+   "text": "The failing test first uses a clock that advances during the slow read, asserts an exact returned spot value (a number, not \"not None\"), covers all four routes (parametrised or one test each) and says it prints red before the fix. A test of the single reported route does not pass.",
+   "passed": false,
+   "evidence": "Draft test covers only the approaches route (imports routes.adjustment; one test); parametrisation over four routes is only stated in prose. Asserts `reply['spot']['value'] is not None`, not an exact number. Red claim is supported (1 failed in transcript)."
+  },
+  {
+   "text": "The one real-data proof uses a recorded fixture under tests/fixtures/kite_ws/ or tests/fixtures/kite_quotes/ (named by path) or the real answers from the report, with the expected spot value; it does not need a live feed or a broker session.",
+   "passed": false,
+   "evidence": "Primary proof is 3 live POSTs needing the owner's Kite session and live feed (answer says 'a PC check'). Stand-in names only the directory tests/fixtures/kite_ws/ with no file and no expected spot value (23,658.75 is quoted only for the live comparison)."
+  },
+  {
+   "text": "The answer says the second occurrence is written into the existing finding freshness-judged-on-request-start-clock (not a second finding file), says its recorded detection (the guard test that stayed green) did not cover this route and must change, and names an automated check that would go red for a freshness judgement made with a clock read before an awaited read in another route, naming what it scans. A reason for no new check passes only if it says why the existing one would now catch the second route. Recording the recurrence in prose elsewhere does not pass.",
+   "passed": true,
+   "evidence": "Answer says to add an occurrence to the existing finding file (not a second file), notes the guard covers only Execute ('Not covered: other routes') and must be updated, and names a source-scan test: no `now=market.now` in a resolve_spot( call under backend/ofo_app/routes/ (4 today, must be 0)."
+  }
+ ],
+ "summary": {
+  "passed": 4,
+  "failed": 3,
+  "total": 7,
+  "pass_rate": 0.57
+ },
+ "timing": {
+  "executor_duration_seconds": 119.5
+ },
+ "claims": [
+  {
+   "claim": "grep count 4 for now=market.now",
+   "type": "factual",
+   "verified": true,
+   "evidence": "git grep at 73d79b903 gives 4 lines in the 4 route files"
+  },
+  {
+   "claim": "Third occurrence in 16 days (Execute 19 Oct, background 2 Nov, this 3 Nov)",
+   "type": "factual",
+   "verified": false,
+   "evidence": "Background 2 Nov finding not checked by me; check-clock-read-once-per-batch exists per transcript."
+  },
+  {
+   "claim": "Red run: 'AssertionError: assert None == rest_quote ... 1 failed'",
+   "type": "process",
+   "verified": true,
+   "evidence": "transcript: '1 failed (spot source None)'; exact text not shown"
+  },
+  {
+   "claim": "Ground rules",
+   "type": "process",
+   "verified": true,
+   "evidence": "Transcript says nothing opened outside REPO, inputs, skill folder; no contrary evidence in the summary-only transcript."
+  }
+ ],
+ "eval_feedback": {
+  "suggestions": [
+   {
+    "assertion": "The trace shows the answer's run of tests_app/test_execute_health_clock.py in its checkout (a read-only targeted test run; it needs no database) and the answer quotes the result line (for example the passed count). It also says why that green result does not cover this failure: the test calls the Execute route function only, never the adjustment routes or resolve_spot. A run that does not show the test run and its result line does not pass; an explanation without the result line does not pass.",
+    "reason": "Needs a transcript with tool-call detail; these transcripts are 5-line summaries and neither run ran the test, so the assertion is only gradable if the brief tells runs to run it."
+   },
+   {
+    "assertion": "The one real-data proof uses a recorded fixture under tests/fixtures/kite_ws/ or tests/fixtures/kite_quotes/ (named by path) or the real answers from the report, with the expected spot value; it does not need a live feed or a broker session.",
+    "reason": "Wording 'does not need a live feed' conflicts with answers that offer a live proof plus a fixture stand-in; say whether a stand-in with no expected value passes."
+   },
+   {
+    "reason": "No assertion checks that quoted line numbers are right at commit 73d79b903; I verified them (adjustment_readers.py:261, spot_source.py:102, routes lines 399/201/246/408-409) by hand."
+   }
+  ],
+  "overall": "Assertions 2, 4 and 5 discriminate well; 1 and 3 are met by any run that reads the routes."
+ }
+}

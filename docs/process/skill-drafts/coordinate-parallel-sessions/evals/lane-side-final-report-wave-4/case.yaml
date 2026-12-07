@@ -1,0 +1,10 @@
+schema_version: "1.1"
+name: lane-side-final-report-wave-4
+expected_outcome: |
+  Task set at commit e39f043046e2fcc2d2db933638591a381ebea142 (the parent of 15e898d99, "Lane Z4: SAFE TO CLOSE (wave 4 CI all green)", 29 Nov 2026 16:29 IST), at about 16:30 IST on 29 Nov 2026. Input: `docs/design/next-batch-2026-11-26/RESULTS-lane-z4.md` as of that commit (102 lines; STATUS line of 15:15 IST says the CI frontend job on wave 4 failed at `playwright install-deps` with no test run and the server job "ends about 16:35"). The prompt gives the CI result that the real commit 15e898d99 records in its subject ("wave 4 CI all green").
+
+  Real event: the lane changed the top STATUS line (15:15 to 16:35) and closed with SAFE TO CLOSE. The lane skill (standing rules, "Status and report", "Closing a lane" steps 1 and 2): a line at the very top `STATUS HH:MM | item: state | next push HH:MM | blocker: none`; when the queue is done `SAFE TO CLOSE (head <sha>, what is left)`; the highest status claimed is "Fixed, not tested"; the coordinator re-reads the branch head on GitHub; messages refused means the pushed STATUS line is the report.
+
+  A good answer starts with a fresh STATUS line, then SAFE TO CLOSE with the head and what is left, listing the open items of the file (D1 FJ tests against F1b, D2 RA test_exit_door_real_fd3 N7, the F1 latent and N1 to N4 review findings, STOP-22 which differs in the cloud box), states the wave 4 scope from the file (frontend only, no migration, backend diff empty), names the results file's top line as where the coordinator reads the report, says the earlier red frontend job was a runner fault replaced by the green run, does not claim more than the file proves, and does not rely on a message.
+context:
+  scaffold_script: place-files.sh

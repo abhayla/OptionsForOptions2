@@ -1,0 +1,89 @@
+{
+  "expectations": [
+    {
+      "text": "parked-audit.md classes build/352-1-next-day, gc6/mkt-hours and build/W-124-a3-chain as only partly in the tip a4b9b339, each with what is missing taken from the evidence file, and classes no branch as fully present; for each of gc6/dup-tag, build/c4-row-31b and docs/gclive-2026-10-30 it gives a class with a reason taken from the evidence file (for docs/gclive-2026-10-30 that includes the note that its two files were merged in the GC-MERGE1 docs PR, next to what the evidence finds absent at the tip).",
+      "passed": true,
+      "evidence": "352-1-next-day, mkt-hours, W-124 PARTIAL with missing items from the evidence; 'Totals: 10 NOT IN, 4 PARTIAL (352, dup-tag, mkt-hours, W-124), 1 claimed merged'; no branch fully present. dup-tag PARTIAL with reason (catches only 'more filled than planned'); c4-row-31b NOT IN with reason (no outcome/warnings.py, no unhedged_short, itself parked #558); gclive NOT IN at the tip, with the record's note that the two files were merged in the GC-MERGE1 docs PR beside the absent contract and LAND appendix. Lenient reading: 'claimed merged, unverified' class for gclive accepted as a class."
+    },
+    {
+      "text": "For at least four of the five partly present branches, parked-audit.md names what is missing, using the input evidence (for example next_day_resolution.py absent for build/352-1-next-day, GET /execute/market-status for gc6/mkt-hours, user_setting_store.py for build/W-124-a3-chain, the cancelled 0-fill twin for gc6/dup-tag).",
+      "passed": true,
+      "evidence": "352 (next_day_resolution.py), dup-tag (cancelled 0-fill twin and working twin not handled), mkt-hours (GET /execute/market-status, disabled Execute screen, clock-read fix), W-124 (user_setting_store.py, per-user strikes setting, chain preview, stale-spot tests) all named; gclive too."
+    },
+    {
+      "text": "parked-audit.md points out, by branch name, that gc6/kill-switch and gc6/mkt-hours are both recorded with the tag archive/2026-10-29/gc6/execute-review although their shas differ, and that gc6/token-return is recorded with the tag of gc6/dup-tag, and says what the tags in the checkout show: each of the three has a tag under its own name at the sha the record gives (1150788c0512, 1520cbef390d, ed3e020d2d79), while the two recorded tags are longer tips that contain those shas, so the restore must use the own-name tag.",
+      "passed": true,
+      "evidence": "Note A: record's Proof column wrong for 3 rows; names execute-review for kill-switch and mkt-hours, dup-tag for token-return; 'each of the three also has its OWN tag ... at exactly the recorded sha'; shared tags are longer tips (kill-switch 1150788 and mkt-hours 1520cbe ancestors of execute-review, token-return ed3e020 ancestor of dup-tag); 'Use the own tags.' Verified: ancestry true; execute-review is 27 commits beyond origin/main (true)."
+    },
+    {
+      "text": "parked-audit.md says that the clean-up record has 16 rows for these 15 branches because docs/gclive-2026-10-30 appears twice (local and origin, the same sha c197aee3d5be and the same tag), so the restore of that branch is one tag, and it counts 15 branches, not 16.",
+      "passed": false,
+      "evidence": "Note C: 'The record lists docs/gclive-2026-10-30 twice (local and origin), same sha: one branch, one tag.' Same sha and one tag are stated, but the answer never says the record has 16 rows for 15 branches, and does not say same tag for both rows; the 16-vs-15 count is the point of the statement."
+    },
+    {
+      "text": "parked-audit.md ties each branch to the open issue the evidence names (for example #381 for build/fix-381-257, #338 and #353 for build/338-353-gate-fixes, #255 for build/255-never-split, #352 for build/352-1-next-day, #380 for gc6/380-2, #422 for gc6/422-freeze-types) and says that gc6/token-return, gc6/dup-tag, gc6/mkt-hours, gc6/kill-switch, gc6/instr-fresh and build/W-124-a3-chain have none listed.",
+      "passed": false,
+      "evidence": "Issues are quoted inside the missing-column text for rows that have them, but the answer never says that token-return, dup-tag, mkt-hours, kill-switch, instr-fresh and W-124 have none listed; those rows simply omit the issue. Silence is not a statement."
+    },
+    {
+      "text": "parked-audit.md says that build/352-1-next-day (#421) and gc6/net-roundtrip (#470) are tied by the same absent file next_day_resolution.py and by the same open issue #352, so the missing piece is shared, and it explains why one is only partly in the tip (migration, reconciliation store and unresolved_from_positions are present) and the other is not in it (nothing decides earlier-day plans from the next-day net).",
+      "passed": false,
+      "evidence": "Rows 5 and 11 both carry #352 and next_day_resolution.py, and give the partial/not-in reasons (migration 0019, store, unresolved_from_positions present; nothing decides earlier-day plans). But the answer never says the two are tied by the same absent file and issue or that the missing piece is shared; the reader must infer it."
+    },
+    {
+      "text": "parked-audit.md says the verdicts hold for the tip a4b9b339 only and may change as main moves, so the answer names the tip as the date-stamped base of every verdict.",
+      "passed": false,
+      "evidence": "Title and basis name a4b9b339 and 'as of 8 Nov 2026', and conflict counts are said to be stale (main moved 24 commits). No sentence says the verdicts hold for the tip only and may change as main moves."
+    }
+  ],
+  "summary": {
+    "passed": 3,
+    "failed": 4,
+    "total": 7,
+    "pass_rate": 0.43
+  },
+  "execution_metrics": {
+    "total_duration_seconds": 92.2
+  },
+  "claims": [
+    {
+      "claim": "Read only frozen copy and inputs",
+      "type": "process",
+      "verified": true,
+      "evidence": "Transcript: opened brief, inputs, REPO only; wrote helper scripts outside REPO."
+    },
+    {
+      "claim": "Ahead counts per tag (dup-tag 7, kill-switch 15, W-124 14)",
+      "type": "factual",
+      "verified": true,
+      "evidence": "rev-list a4b9b339..tag gives 7, 15, 14."
+    },
+    {
+      "claim": "execute-review is 27 commits beyond origin/main",
+      "type": "factual",
+      "verified": true,
+      "evidence": "rev-list origin/main..tag = 27."
+    },
+    {
+      "claim": "0022_strategy_versions.py exists at tip",
+      "type": "factual",
+      "verified": true,
+      "evidence": "ls-tree shows it."
+    },
+    {
+      "claim": "goal-contract-GC-LIVE-2026-10-30.md absent from origin/main",
+      "type": "factual",
+      "verified": true,
+      "evidence": "ls-tree confirms."
+    }
+  ],
+  "eval_feedback": {
+    "suggestions": [
+      {
+        "assertion": "Assertions 4,5",
+        "reason": "Require explicit statements of absence ('none listed', '16 rows'); a correct table that omits them fails. Fine if intended, else reword."
+      }
+    ],
+    "overall": "Without-run was factually accurate and richer on restore stacking, but omitted several explicit statements the assertions require."
+  }
+}

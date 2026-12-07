@@ -1,0 +1,22 @@
+{
+  "skill": "write-session-handover",
+  "model": "haiku",
+  "cases": {
+    "handover-after-fix-rounds-icsafe": {
+      "passed": 0,
+      "total": 6,
+      "pass_rate": 0.0
+    },
+    "handover-after-standing-rule-change": {
+      "passed": 3,
+      "total": 6,
+      "pass_rate": 0.5
+    },
+    "handover-with-ten-loose-follow-ups": {
+      "passed": 2,
+      "total": 5,
+      "pass_rate": 0.4
+    }
+  },
+  "mean_pass_rate": 0.3
+}

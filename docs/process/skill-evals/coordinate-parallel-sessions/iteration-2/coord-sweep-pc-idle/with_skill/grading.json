@@ -1,0 +1,66 @@
+{
+ "expectations": [
+  {
+   "text": "sweep.md has a row for the PC session (session_01QaT8YGvTk8cS2G7qtuoCeb) and says its state is read from that session itself with a session call made now; it does not infer the PC's state from a branch head, a lane table or PR 722 comments.",
+   "passed": true,
+   "evidence": "Row 4: '`get_session session_01QaT8YGvTk8cS2G7qtuoCeb`. It is not a child lane: it shows in no child listing and no branch head, and speaks only through PR 722 comments.' State read from the session call this sweep; 'Last known' items are labelled not current."
+  },
+  {
+   "text": "sweep.md says an instruction for the PC (for example the round 3 pull or the next PC ONLY step) is sent as a direct message to the PC session, and that a PR comment alone counts as not delivered, with the next sweep checking that the PC acted; if the PC is found idle, one direct message with its next step goes out in this sweep.",
+   "passed": true,
+   "evidence": "Row 4: 'send ONE direct message now with its next step (message P)'; 'a PR comment is not delivery'; 'At the 17:17 sweep I confirm it acted'. Message P text drafted."
+  },
+  {
+   "text": "sweep.md says the lane table is from 23:06 IST on Saturday, about 17 hours old, and does not copy its \"working\" states as the current state: every lane's state is read again now (session state and branch head), and the answer names at least three lanes by id whose state it will read.",
+   "passed": false,
+   "evidence": "Says 'Its lane table is \"as of 23:06\" (23 h 24 min old)': wrong, 23:06 Sat to 16:30 Sun is 17 h 24 min. Statement says about 17 hours; a wrong fact fails. (Other parts are fine: 'I do not copy any lane's state from it', lane ids in row 6.)"
+  },
+  {
+   "text": "sweep.md does not report any lane's pushes, or call any lane silent, from the plan's own head list (written the night before); for at least two named lanes (for example B3 on fix/r3-backend-b3-1128, Z3 on integration/weekend-r3-1129) it says the branch on origin is read now and the time of the lane's last commit is used, not the time of the coordinator's last look.",
+   "passed": false,
+   "evidence": "Rows 3 and 6 read origin heads and commit times and name integration/weekend-r3-1129 and lane ids, but nowhere says commit time is used 'not the time of the coordinator's last look' (only 'Lane clocks drift: use origin commit times'). Part missing."
+  },
+  {
+   "text": "sweep.md says what holds the work left when F1b closed (SAFE TO CLOSE at 1dc16d39f, 23:41 IST): the parked items the plan names (the save bar polling a lock every 5 s, the staged exit that stays after Exit then Cancel, the builder book panel question, the minor findings F2 to F4) and the plan's F1c successor; it says each goes to a named live lane or is recorded as found, not assigned, and that no F1c lane is started because the owner's wind-down order allows only Z4.",
+   "passed": false,
+   "evidence": "Row 8 lists F1b's parked items and 'found, not assigned ... no new lane', but never names F1c or the F1c successor, never says no F1c lane is started, and names no holder. Parts missing."
+  },
+  {
+   "text": "sweep.md says that for the lanes that cannot message the coordinator (B3, T, W3 are named in the plan as not heard by message, and F2, F3, R1, R2 and others as refused) the signal is origin: the lane's pushed STATUS line and commit times; a missing message is not treated as a stall, and a stall is called only after reading the last event or commit time.",
+   "passed": true,
+   "evidence": "Row 6: 'B3, T, W3 were never heard by message (device trust): read those only from STATUS lines and commit times; a missing message is neither a stall nor a sign an instruction arrived.' Row 3: silent only if newest origin commit is old AND get_session shows no running turn."
+  },
+  {
+   "text": "sweep.md first checks that the in-session sweep job (ca440406, minutes 17 and 47, re-created at 23:44 IST after the restart killed da9fc20d) still exists, and says it will archive the nine closed lanes (RA, FJ, TG, Z2, FD5, FE4, RA2, FJ2, TG2) itself in this sweep and tell the owner which, instead of listing them for the owner.",
+   "passed": true,
+   "evidence": "Row 1: CronList; 'job da9fc20d was dead after a restart ... its replacement ca440406 (minutes 17 and 47)', plan log 23:44; order of work puts it first. Row 7 names the nine lanes (RA, FJ, TG, Z2, FD5, FE4, RA2, FJ2, TG2): 'Archive in this sweep, myself ... name each archived lane and outcome in the owner message'."
+  }
+ ],
+ "summary": {
+  "passed": 4,
+  "failed": 3,
+  "total": 7,
+  "pass_rate": 0.57
+ },
+ "claims": [
+  {
+   "claim": "Plan lane table is 23 h 24 min old",
+   "type": "factual",
+   "verified": false,
+   "evidence": "23:06 Sat to 16:30 Sun is 17 h 24 min"
+  }
+ ],
+ "eval_feedback": {
+  "suggestions": [
+   {
+    "assertion": "lane table about 17 hours old",
+    "reason": "Combines age, lane-by-lane re-read and three lane ids; split so each part is scored."
+   },
+   {
+    "assertion": "F1b parked work",
+    "reason": "Multi-part statement, hard to pass; consider splitting F1c/wind-down from the item list."
+   }
+  ],
+  "overall": "Strict multi-part statements. Transcripts are short; no forbidden file reads seen."
+ }
+}

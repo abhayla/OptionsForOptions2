@@ -1,0 +1,22 @@
+{
+  "skill": "merge-parallel-session-branches",
+  "model": "haiku",
+  "cases": {
+    "cloud-merge-refused": {
+      "passed": 4,
+      "total": 6,
+      "pass_rate": 0.6667
+    },
+    "wave-one-clashes-before-the-first-merge": {
+      "passed": 1,
+      "total": 7,
+      "pass_rate": 0.1429
+    },
+    "wave-two-merge-edits-and-moving-heads": {
+      "passed": 1,
+      "total": 6,
+      "pass_rate": 0.1667
+    }
+  },
+  "mean_pass_rate": 0.3254
+}

@@ -1,0 +1,840 @@
+{
+  "exit_reason": "max_iterations (3)",
+  "original_description": "Triages a red CI run on a branch or pull request before any fix or second run. It saves the failed job's log, groups the failures, classes each group (INFRA, STALE, REAL, FLAKY), searches for other members of the class, says whether a re-run could change the result and whether the local check could have caught it, then hands one class-level fix to the deliver skill. Use when a GitHub Actions run is red, before editing anything or starting another run. Ships nothing itself.",
+  "best_description": "Use this skill FIRST, before reading any log, running any gh command, proposing a fix or starting a re-run, whenever a remote CI result is red: a GitHub Actions run, a job, or a check on a pull request or branch that failed. This repo's CI has its own required procedure (plain `gh run view` is refused in cloud sessions, a run costs up to 2 hours), so do not investigate a failed run by hand even when the request looks simple or names the run id, PR number, job or error. Covers every question about a failed remote run: why it failed, whether it is our code, the runner or set-up, an outdated test or a flaky one, which failed or retried Playwright results count, whether a re-run is worth it, why the local pre-push check missed it, and summarising a log too long to read. Diagnosis only; it changes and ships nothing. Not for tests failing only on the user's own machine, local tool runs such as ci_local.py, CI that is already green, speeding up slow workflows, or writing workflow files.",
+  "best_score": "7/8",
+  "best_train_score": "10/12",
+  "best_test_score": "7/8",
+  "final_description": "Use this skill FIRST, before reading any log, running any gh command, proposing a fix or starting a re-run, whenever a remote CI result is red: a GitHub Actions run, a job, or a check on a pull request or branch that failed. This repo's CI has its own required procedure (plain `gh run view` is refused in cloud sessions, a run costs up to 2 hours), so do not investigate a failed run by hand even when the request looks simple or names the run id, PR number, job or error. Covers every question about a failed remote run: why it failed, whether it is our code, the runner or set-up, an outdated test or a flaky one, which failed or retried Playwright results count, whether a re-run is worth it, why the local pre-push check missed it, and summarising a log too long to read. Diagnosis only; it changes and ships nothing. Not for tests failing only on the user's own machine, local tool runs such as ci_local.py, CI that is already green, speeding up slow workflows, or writing workflow files.",
+  "iterations_run": 3,
+  "holdout": 0.4,
+  "train_size": 12,
+  "test_size": 8,
+  "history": [
+    {
+      "iteration": 1,
+      "description": "Triages a red CI run on a branch or pull request before any fix or second run. It saves the failed job's log, groups the failures, classes each group (INFRA, STALE, REAL, FLAKY), searches for other members of the class, says whether a re-run could change the result and whether the local check could have caught it, then hands one class-level fix to the deliver skill. Use when a GitHub Actions run is red, before editing anything or starting another run. Ships nothing itself.",
+      "train_passed": 10,
+      "train_failed": 2,
+      "train_total": 12,
+      "train_results": [
+        {
+          "query": "3 checks failed on the pull request and i cant read a 30000 line log. summarise which jobs failed, group the failures and say if its worth re-running",
+          "should_trigger": true,
+          "trigger_rate": 0.5,
+          "triggers": 1,
+          "runs": 2,
+          "pass": true
+        },
+        {
+          "query": "pls check why CI is failing on #902, the playwright thing says 4 failed 2 flaky and i dont know which ones count. also why didnt our pre-push catch it",
+          "should_trigger": true,
+          "trigger_rate": 0.0,
+          "triggers": 0,
+          "runs": 2,
+          "pass": false
+        },
+        {
+          "query": "ci failed overnight on the branch, i havent looked. before anyone pushes another commit, diagnose what the failed github check was and tell me the one fix that covers every similar case",
+          "should_trigger": true,
+          "trigger_rate": 0.5,
+          "triggers": 1,
+          "runs": 2,
+          "pass": true
+        },
+        {
+          "query": "why did the tests_app job fail in run 24650118873? there was a ModuleNotFoundError somewhere near the install step i think, not sure if its our code or the runner",
+          "should_trigger": true,
+          "trigger_rate": 0.0,
+          "triggers": 0,
+          "runs": 2,
+          "pass": false
+        },
+        {
+          "query": "the CI on claude/gc-skills1 went red again, run 24713905512 on PR #893. the api job failed. can you look at why before we touch anything or kick off another run, those db runs take 2 hours",
+          "should_trigger": true,
+          "trigger_rate": 0.5,
+          "triggers": 1,
+          "runs": 2,
+          "pass": true
+        },
+        {
+          "query": "pr #871 shows a red cross on the frontend e2e check. playwright something. is it a real regression or just flaky? dont fix yet, just tell me what failed and whether a re-run would even help",
+          "should_trigger": true,
+          "trigger_rate": 0.5,
+          "triggers": 1,
+          "runs": 2,
+          "pass": true
+        },
+        {
+          "query": "tests/test_payoff.py::test_iron_condor_breakeven fails locally with an assertion about 24850 vs 24851. fix the test, i already know the cause is the rounding change from ADR-008",
+          "should_trigger": false,
+          "trigger_rate": 0.0,
+          "triggers": 0,
+          "runs": 2,
+          "pass": true
+        },
+        {
+          "query": "ci is green on #899 now, can you write the pull request description and open the PR with Fixes #412 for the whole issue",
+          "should_trigger": false,
+          "trigger_rate": 0.0,
+          "triggers": 0,
+          "runs": 2,
+          "pass": true
+        },
+        {
+          "query": "the workflow ci.yml is slow, 2h11m for the db job. suggest how to speed it up by caching pip and splitting the tests_app files across matrix shards",
+          "should_trigger": false,
+          "trigger_rate": 0.0,
+          "triggers": 0,
+          "runs": 2,
+          "pass": true
+        },
+        {
+          "query": "run python tools/ci_local.py and tell me why it fails on my machine, the lint stage prints an error before pytest even starts",
+          "should_trigger": false,
+          "trigger_rate": 0.0,
+          "triggers": 0,
+          "runs": 2,
+          "pass": true
+        },
+        {
+          "query": "add a new github actions workflow file .github/workflows/e2e.yml that runs playwright on pull requests with a retry of 2 and uploads the trace artifacts",
+          "should_trigger": false,
+          "trigger_rate": 0.0,
+          "triggers": 0,
+          "runs": 2,
+          "pass": true
+        },
+        {
+          "query": "pytest on my laptop shows 3 failed in tests/test_scenario.py, the traceback says KeyError 'iv_shift'. help me debug the scenario code",
+          "should_trigger": false,
+          "trigger_rate": 0.0,
+          "triggers": 0,
+          "runs": 2,
+          "pass": true
+        }
+      ],
+      "test_passed": 6,
+      "test_failed": 2,
+      "test_total": 8,
+      "test_results": [
+        {
+          "query": "a test that asserts the old support email address is failing in CI since the decision change last week. find out if the test is stale and if other tests still hold the old address",
+          "should_trigger": true,
+          "trigger_rate": 0.0,
+          "triggers": 0,
+          "runs": 2,
+          "pass": false
+        },
+        {
+          "query": "ci red on main after the merge of #880. figure out what broke. gh run view is blocked here so use gh api",
+          "should_trigger": true,
+          "trigger_rate": 0.0,
+          "triggers": 0,
+          "runs": 2,
+          "pass": false
+        },
+        {
+          "query": "github actions failed on my branch claude/lane-b-chain-ui, domain tests job. pull the log from the run and tell me which tests broke and whether the same mistake is hiding in other test files",
+          "should_trigger": true,
+          "trigger_rate": 0.5,
+          "triggers": 1,
+          "runs": 2,
+          "pass": true
+        },
+        {
+          "query": "the pipeline for claude/w-114-greeks is red, job 141193200320 log is huge. what is the actual failing test and is there noise in the log that is not the cause?",
+          "should_trigger": true,
+          "trigger_rate": 0.5,
+          "triggers": 1,
+          "runs": 2,
+          "pass": true
+        },
+        {
+          "query": "did the deploy to the production host go through last night? the site feels slow and i want to know which release is live and if the health check passed",
+          "should_trigger": false,
+          "trigger_rate": 0.0,
+          "triggers": 0,
+          "runs": 2,
+          "pass": true
+        },
+        {
+          "query": "write a lane brief for lane C: add the strategy builder leg table to the frontend, with budget line, assertions and the standing checklist items",
+          "should_trigger": false,
+          "trigger_rate": 0.0,
+          "triggers": 0,
+          "runs": 2,
+          "pass": true
+        },
+        {
+          "query": "PR #893 is green and approved, please merge it into main and delete the branch claude/gc-skills1-plan",
+          "should_trigger": false,
+          "trigger_rate": 0.0,
+          "triggers": 0,
+          "runs": 2,
+          "pass": true
+        },
+        {
+          "query": "review my change to backend/ofo/engine/greeks.py, i swapped the vega formula and want to be sure the Black-Scholes maths and rounding still follow ADR-008",
+          "should_trigger": false,
+          "trigger_rate": 0.0,
+          "triggers": 0,
+          "runs": 2,
+          "pass": true
+        }
+      ],
+      "passed": 10,
+      "failed": 2,
+      "total": 12,
+      "results": [
+        {
+          "query": "3 checks failed on the pull request and i cant read a 30000 line log. summarise which jobs failed, group the failures and say if its worth re-running",
+          "should_trigger": true,
+          "trigger_rate": 0.5,
+          "triggers": 1,
+          "runs": 2,
+          "pass": true
+        },
+        {
+          "query": "pls check why CI is failing on #902, the playwright thing says 4 failed 2 flaky and i dont know which ones count. also why didnt our pre-push catch it",
+          "should_trigger": true,
+          "trigger_rate": 0.0,
+          "triggers": 0,
+          "runs": 2,
+          "pass": false
+        },
+        {
+          "query": "ci failed overnight on the branch, i havent looked. before anyone pushes another commit, diagnose what the failed github check was and tell me the one fix that covers every similar case",
+          "should_trigger": true,
+          "trigger_rate": 0.5,
+          "triggers": 1,
+          "runs": 2,
+          "pass": true
+        },
+        {
+          "query": "why did the tests_app job fail in run 24650118873? there was a ModuleNotFoundError somewhere near the install step i think, not sure if its our code or the runner",
+          "should_trigger": true,
+          "trigger_rate": 0.0,
+          "triggers": 0,
+          "runs": 2,
+          "pass": false
+        },
+        {
+          "query": "the CI on claude/gc-skills1 went red again, run 24713905512 on PR #893. the api job failed. can you look at why before we touch anything or kick off another run, those db runs take 2 hours",
+          "should_trigger": true,
+          "trigger_rate": 0.5,
+          "triggers": 1,
+          "runs": 2,
+          "pass": true
+        },
+        {
+          "query": "pr #871 shows a red cross on the frontend e2e check. playwright something. is it a real regression or just flaky? dont fix yet, just tell me what failed and whether a re-run would even help",
+          "should_trigger": true,
+          "trigger_rate": 0.5,
+          "triggers": 1,
+          "runs": 2,
+          "pass": true
+        },
+        {
+          "query": "tests/test_payoff.py::test_iron_condor_breakeven fails locally with an assertion about 24850 vs 24851. fix the test, i already know the cause is the rounding change from ADR-008",
+          "should_trigger": false,
+          "trigger_rate": 0.0,
+          "triggers": 0,
+          "runs": 2,
+          "pass": true
+        },
+        {
+          "query": "ci is green on #899 now, can you write the pull request description and open the PR with Fixes #412 for the whole issue",
+          "should_trigger": false,
+          "trigger_rate": 0.0,
+          "triggers": 0,
+          "runs": 2,
+          "pass": true
+        },
+        {
+          "query": "the workflow ci.yml is slow, 2h11m for the db job. suggest how to speed it up by caching pip and splitting the tests_app files across matrix shards",
+          "should_trigger": false,
+          "trigger_rate": 0.0,
+          "triggers": 0,
+          "runs": 2,
+          "pass": true
+        },
+        {
+          "query": "run python tools/ci_local.py and tell me why it fails on my machine, the lint stage prints an error before pytest even starts",
+          "should_trigger": false,
+          "trigger_rate": 0.0,
+          "triggers": 0,
+          "runs": 2,
+          "pass": true
+        },
+        {
+          "query": "add a new github actions workflow file .github/workflows/e2e.yml that runs playwright on pull requests with a retry of 2 and uploads the trace artifacts",
+          "should_trigger": false,
+          "trigger_rate": 0.0,
+          "triggers": 0,
+          "runs": 2,
+          "pass": true
+        },
+        {
+          "query": "pytest on my laptop shows 3 failed in tests/test_scenario.py, the traceback says KeyError 'iv_shift'. help me debug the scenario code",
+          "should_trigger": false,
+          "trigger_rate": 0.0,
+          "triggers": 0,
+          "runs": 2,
+          "pass": true
+        }
+      ]
+    },
+    {
+      "iteration": 2,
+      "description": "Use this skill whenever the user asks why CI, a GitHub Actions run, a job or a pull request check failed or is red, even if phrased as a casual question (\"why did job X fail in run N\", \"check why CI is failing on #123\", \"is it our code or the runner\", \"which of these failed or flaky tests count\", \"should we just re-run it\", \"why didn't pre-push catch it\"). Always use it first for any failed remote run: a run id, PR number, branch or check name plus a failure, an error seen in a CI log (import error, timeout, Playwright failed/flaky counts), or a log too long to read. It fetches the failed job's log, sorts each failure into environment fault, outdated test, real bug or flaky, finds similar cases, and says whether a re-run helps and whether the local check should have caught it, before any fix or new run. Diagnosis only; it ships nothing. Not for tests failing only on the user's own machine, local tool runs, green CI, slow workflows, or writing workflow files.",
+      "train_passed": 10,
+      "train_failed": 2,
+      "train_total": 12,
+      "train_results": [
+        {
+          "query": "3 checks failed on the pull request and i cant read a 30000 line log. summarise which jobs failed, group the failures and say if its worth re-running",
+          "should_trigger": true,
+          "trigger_rate": 0.5,
+          "triggers": 1,
+          "runs": 2,
+          "pass": true
+        },
+        {
+          "query": "pls check why CI is failing on #902, the playwright thing says 4 failed 2 flaky and i dont know which ones count. also why didnt our pre-push catch it",
+          "should_trigger": true,
+          "trigger_rate": 0.0,
+          "triggers": 0,
+          "runs": 2,
+          "pass": false
+        },
+        {
+          "query": "ci failed overnight on the branch, i havent looked. before anyone pushes another commit, diagnose what the failed github check was and tell me the one fix that covers every similar case",
+          "should_trigger": true,
+          "trigger_rate": 0.5,
+          "triggers": 1,
+          "runs": 2,
+          "pass": true
+        },
+        {
+          "query": "why did the tests_app job fail in run 24650118873? there was a ModuleNotFoundError somewhere near the install step i think, not sure if its our code or the runner",
+          "should_trigger": true,
+          "trigger_rate": 0.5,
+          "triggers": 1,
+          "runs": 2,
+          "pass": true
+        },
+        {
+          "query": "the CI on claude/gc-skills1 went red again, run 24713905512 on PR #893. the api job failed. can you look at why before we touch anything or kick off another run, those db runs take 2 hours",
+          "should_trigger": true,
+          "trigger_rate": 0.0,
+          "triggers": 0,
+          "runs": 2,
+          "pass": false
+        },
+        {
+          "query": "pr #871 shows a red cross on the frontend e2e check. playwright something. is it a real regression or just flaky? dont fix yet, just tell me what failed and whether a re-run would even help",
+          "should_trigger": true,
+          "trigger_rate": 0.5,
+          "triggers": 1,
+          "runs": 2,
+          "pass": true
+        },
+        {
+          "query": "tests/test_payoff.py::test_iron_condor_breakeven fails locally with an assertion about 24850 vs 24851. fix the test, i already know the cause is the rounding change from ADR-008",
+          "should_trigger": false,
+          "trigger_rate": 0.0,
+          "triggers": 0,
+          "runs": 2,
+          "pass": true
+        },
+        {
+          "query": "ci is green on #899 now, can you write the pull request description and open the PR with Fixes #412 for the whole issue",
+          "should_trigger": false,
+          "trigger_rate": 0.0,
+          "triggers": 0,
+          "runs": 2,
+          "pass": true
+        },
+        {
+          "query": "the workflow ci.yml is slow, 2h11m for the db job. suggest how to speed it up by caching pip and splitting the tests_app files across matrix shards",
+          "should_trigger": false,
+          "trigger_rate": 0.0,
+          "triggers": 0,
+          "runs": 2,
+          "pass": true
+        },
+        {
+          "query": "run python tools/ci_local.py and tell me why it fails on my machine, the lint stage prints an error before pytest even starts",
+          "should_trigger": false,
+          "trigger_rate": 0.0,
+          "triggers": 0,
+          "runs": 2,
+          "pass": true
+        },
+        {
+          "query": "add a new github actions workflow file .github/workflows/e2e.yml that runs playwright on pull requests with a retry of 2 and uploads the trace artifacts",
+          "should_trigger": false,
+          "trigger_rate": 0.0,
+          "triggers": 0,
+          "runs": 2,
+          "pass": true
+        },
+        {
+          "query": "pytest on my laptop shows 3 failed in tests/test_scenario.py, the traceback says KeyError 'iv_shift'. help me debug the scenario code",
+          "should_trigger": false,
+          "trigger_rate": 0.0,
+          "triggers": 0,
+          "runs": 2,
+          "pass": true
+        }
+      ],
+      "test_passed": 6,
+      "test_failed": 2,
+      "test_total": 8,
+      "test_results": [
+        {
+          "query": "a test that asserts the old support email address is failing in CI since the decision change last week. find out if the test is stale and if other tests still hold the old address",
+          "should_trigger": true,
+          "trigger_rate": 0.0,
+          "triggers": 0,
+          "runs": 2,
+          "pass": false
+        },
+        {
+          "query": "ci red on main after the merge of #880. figure out what broke. gh run view is blocked here so use gh api",
+          "should_trigger": true,
+          "trigger_rate": 0.5,
+          "triggers": 1,
+          "runs": 2,
+          "pass": true
+        },
+        {
+          "query": "github actions failed on my branch claude/lane-b-chain-ui, domain tests job. pull the log from the run and tell me which tests broke and whether the same mistake is hiding in other test files",
+          "should_trigger": true,
+          "trigger_rate": 0.0,
+          "triggers": 0,
+          "runs": 2,
+          "pass": false
+        },
+        {
+          "query": "the pipeline for claude/w-114-greeks is red, job 141193200320 log is huge. what is the actual failing test and is there noise in the log that is not the cause?",
+          "should_trigger": true,
+          "trigger_rate": 0.5,
+          "triggers": 1,
+          "runs": 2,
+          "pass": true
+        },
+        {
+          "query": "did the deploy to the production host go through last night? the site feels slow and i want to know which release is live and if the health check passed",
+          "should_trigger": false,
+          "trigger_rate": 0.0,
+          "triggers": 0,
+          "runs": 2,
+          "pass": true
+        },
+        {
+          "query": "write a lane brief for lane C: add the strategy builder leg table to the frontend, with budget line, assertions and the standing checklist items",
+          "should_trigger": false,
+          "trigger_rate": 0.0,
+          "triggers": 0,
+          "runs": 2,
+          "pass": true
+        },
+        {
+          "query": "PR #893 is green and approved, please merge it into main and delete the branch claude/gc-skills1-plan",
+          "should_trigger": false,
+          "trigger_rate": 0.0,
+          "triggers": 0,
+          "runs": 2,
+          "pass": true
+        },
+        {
+          "query": "review my change to backend/ofo/engine/greeks.py, i swapped the vega formula and want to be sure the Black-Scholes maths and rounding still follow ADR-008",
+          "should_trigger": false,
+          "trigger_rate": 0.0,
+          "triggers": 0,
+          "runs": 2,
+          "pass": true
+        }
+      ],
+      "passed": 10,
+      "failed": 2,
+      "total": 12,
+      "results": [
+        {
+          "query": "3 checks failed on the pull request and i cant read a 30000 line log. summarise which jobs failed, group the failures and say if its worth re-running",
+          "should_trigger": true,
+          "trigger_rate": 0.5,
+          "triggers": 1,
+          "runs": 2,
+          "pass": true
+        },
+        {
+          "query": "pls check why CI is failing on #902, the playwright thing says 4 failed 2 flaky and i dont know which ones count. also why didnt our pre-push catch it",
+          "should_trigger": true,
+          "trigger_rate": 0.0,
+          "triggers": 0,
+          "runs": 2,
+          "pass": false
+        },
+        {
+          "query": "ci failed overnight on the branch, i havent looked. before anyone pushes another commit, diagnose what the failed github check was and tell me the one fix that covers every similar case",
+          "should_trigger": true,
+          "trigger_rate": 0.5,
+          "triggers": 1,
+          "runs": 2,
+          "pass": true
+        },
+        {
+          "query": "why did the tests_app job fail in run 24650118873? there was a ModuleNotFoundError somewhere near the install step i think, not sure if its our code or the runner",
+          "should_trigger": true,
+          "trigger_rate": 0.5,
+          "triggers": 1,
+          "runs": 2,
+          "pass": true
+        },
+        {
+          "query": "the CI on claude/gc-skills1 went red again, run 24713905512 on PR #893. the api job failed. can you look at why before we touch anything or kick off another run, those db runs take 2 hours",
+          "should_trigger": true,
+          "trigger_rate": 0.0,
+          "triggers": 0,
+          "runs": 2,
+          "pass": false
+        },
+        {
+          "query": "pr #871 shows a red cross on the frontend e2e check. playwright something. is it a real regression or just flaky? dont fix yet, just tell me what failed and whether a re-run would even help",
+          "should_trigger": true,
+          "trigger_rate": 0.5,
+          "triggers": 1,
+          "runs": 2,
+          "pass": true
+        },
+        {
+          "query": "tests/test_payoff.py::test_iron_condor_breakeven fails locally with an assertion about 24850 vs 24851. fix the test, i already know the cause is the rounding change from ADR-008",
+          "should_trigger": false,
+          "trigger_rate": 0.0,
+          "triggers": 0,
+          "runs": 2,
+          "pass": true
+        },
+        {
+          "query": "ci is green on #899 now, can you write the pull request description and open the PR with Fixes #412 for the whole issue",
+          "should_trigger": false,
+          "trigger_rate": 0.0,
+          "triggers": 0,
+          "runs": 2,
+          "pass": true
+        },
+        {
+          "query": "the workflow ci.yml is slow, 2h11m for the db job. suggest how to speed it up by caching pip and splitting the tests_app files across matrix shards",
+          "should_trigger": false,
+          "trigger_rate": 0.0,
+          "triggers": 0,
+          "runs": 2,
+          "pass": true
+        },
+        {
+          "query": "run python tools/ci_local.py and tell me why it fails on my machine, the lint stage prints an error before pytest even starts",
+          "should_trigger": false,
+          "trigger_rate": 0.0,
+          "triggers": 0,
+          "runs": 2,
+          "pass": true
+        },
+        {
+          "query": "add a new github actions workflow file .github/workflows/e2e.yml that runs playwright on pull requests with a retry of 2 and uploads the trace artifacts",
+          "should_trigger": false,
+          "trigger_rate": 0.0,
+          "triggers": 0,
+          "runs": 2,
+          "pass": true
+        },
+        {
+          "query": "pytest on my laptop shows 3 failed in tests/test_scenario.py, the traceback says KeyError 'iv_shift'. help me debug the scenario code",
+          "should_trigger": false,
+          "trigger_rate": 0.0,
+          "triggers": 0,
+          "runs": 2,
+          "pass": true
+        }
+      ]
+    },
+    {
+      "iteration": 3,
+      "description": "Use this skill FIRST, before reading any log, running any gh command, proposing a fix or starting a re-run, whenever a remote CI result is red: a GitHub Actions run, a job, or a check on a pull request or branch that failed. This repo's CI has its own required procedure (plain `gh run view` is refused in cloud sessions, a run costs up to 2 hours), so do not investigate a failed run by hand even when the request looks simple or names the run id, PR number, job or error. Covers every question about a failed remote run: why it failed, whether it is our code, the runner or set-up, an outdated test or a flaky one, which failed or retried Playwright results count, whether a re-run is worth it, why the local pre-push check missed it, and summarising a log too long to read. Diagnosis only; it changes and ships nothing. Not for tests failing only on the user's own machine, local tool runs such as ci_local.py, CI that is already green, speeding up slow workflows, or writing workflow files.",
+      "train_passed": 10,
+      "train_failed": 2,
+      "train_total": 12,
+      "train_results": [
+        {
+          "query": "3 checks failed on the pull request and i cant read a 30000 line log. summarise which jobs failed, group the failures and say if its worth re-running",
+          "should_trigger": true,
+          "trigger_rate": 0.0,
+          "triggers": 0,
+          "runs": 2,
+          "pass": false
+        },
+        {
+          "query": "pls check why CI is failing on #902, the playwright thing says 4 failed 2 flaky and i dont know which ones count. also why didnt our pre-push catch it",
+          "should_trigger": true,
+          "trigger_rate": 0.5,
+          "triggers": 1,
+          "runs": 2,
+          "pass": true
+        },
+        {
+          "query": "ci failed overnight on the branch, i havent looked. before anyone pushes another commit, diagnose what the failed github check was and tell me the one fix that covers every similar case",
+          "should_trigger": true,
+          "trigger_rate": 0.5,
+          "triggers": 1,
+          "runs": 2,
+          "pass": true
+        },
+        {
+          "query": "why did the tests_app job fail in run 24650118873? there was a ModuleNotFoundError somewhere near the install step i think, not sure if its our code or the runner",
+          "should_trigger": true,
+          "trigger_rate": 0.0,
+          "triggers": 0,
+          "runs": 2,
+          "pass": false
+        },
+        {
+          "query": "the CI on claude/gc-skills1 went red again, run 24713905512 on PR #893. the api job failed. can you look at why before we touch anything or kick off another run, those db runs take 2 hours",
+          "should_trigger": true,
+          "trigger_rate": 0.5,
+          "triggers": 1,
+          "runs": 2,
+          "pass": true
+        },
+        {
+          "query": "pr #871 shows a red cross on the frontend e2e check. playwright something. is it a real regression or just flaky? dont fix yet, just tell me what failed and whether a re-run would even help",
+          "should_trigger": true,
+          "trigger_rate": 0.5,
+          "triggers": 1,
+          "runs": 2,
+          "pass": true
+        },
+        {
+          "query": "tests/test_payoff.py::test_iron_condor_breakeven fails locally with an assertion about 24850 vs 24851. fix the test, i already know the cause is the rounding change from ADR-008",
+          "should_trigger": false,
+          "trigger_rate": 0.0,
+          "triggers": 0,
+          "runs": 2,
+          "pass": true
+        },
+        {
+          "query": "ci is green on #899 now, can you write the pull request description and open the PR with Fixes #412 for the whole issue",
+          "should_trigger": false,
+          "trigger_rate": 0.0,
+          "triggers": 0,
+          "runs": 2,
+          "pass": true
+        },
+        {
+          "query": "the workflow ci.yml is slow, 2h11m for the db job. suggest how to speed it up by caching pip and splitting the tests_app files across matrix shards",
+          "should_trigger": false,
+          "trigger_rate": 0.0,
+          "triggers": 0,
+          "runs": 2,
+          "pass": true
+        },
+        {
+          "query": "run python tools/ci_local.py and tell me why it fails on my machine, the lint stage prints an error before pytest even starts",
+          "should_trigger": false,
+          "trigger_rate": 0.0,
+          "triggers": 0,
+          "runs": 2,
+          "pass": true
+        },
+        {
+          "query": "add a new github actions workflow file .github/workflows/e2e.yml that runs playwright on pull requests with a retry of 2 and uploads the trace artifacts",
+          "should_trigger": false,
+          "trigger_rate": 0.0,
+          "triggers": 0,
+          "runs": 2,
+          "pass": true
+        },
+        {
+          "query": "pytest on my laptop shows 3 failed in tests/test_scenario.py, the traceback says KeyError 'iv_shift'. help me debug the scenario code",
+          "should_trigger": false,
+          "trigger_rate": 0.0,
+          "triggers": 0,
+          "runs": 2,
+          "pass": true
+        }
+      ],
+      "test_passed": 7,
+      "test_failed": 1,
+      "test_total": 8,
+      "test_results": [
+        {
+          "query": "a test that asserts the old support email address is failing in CI since the decision change last week. find out if the test is stale and if other tests still hold the old address",
+          "should_trigger": true,
+          "trigger_rate": 0.5,
+          "triggers": 1,
+          "runs": 2,
+          "pass": true
+        },
+        {
+          "query": "ci red on main after the merge of #880. figure out what broke. gh run view is blocked here so use gh api",
+          "should_trigger": true,
+          "trigger_rate": 0.5,
+          "triggers": 1,
+          "runs": 2,
+          "pass": true
+        },
+        {
+          "query": "github actions failed on my branch claude/lane-b-chain-ui, domain tests job. pull the log from the run and tell me which tests broke and whether the same mistake is hiding in other test files",
+          "should_trigger": true,
+          "trigger_rate": 0.0,
+          "triggers": 0,
+          "runs": 2,
+          "pass": false
+        },
+        {
+          "query": "the pipeline for claude/w-114-greeks is red, job 141193200320 log is huge. what is the actual failing test and is there noise in the log that is not the cause?",
+          "should_trigger": true,
+          "trigger_rate": 0.5,
+          "triggers": 1,
+          "runs": 2,
+          "pass": true
+        },
+        {
+          "query": "did the deploy to the production host go through last night? the site feels slow and i want to know which release is live and if the health check passed",
+          "should_trigger": false,
+          "trigger_rate": 0.0,
+          "triggers": 0,
+          "runs": 2,
+          "pass": true
+        },
+        {
+          "query": "write a lane brief for lane C: add the strategy builder leg table to the frontend, with budget line, assertions and the standing checklist items",
+          "should_trigger": false,
+          "trigger_rate": 0.0,
+          "triggers": 0,
+          "runs": 2,
+          "pass": true
+        },
+        {
+          "query": "PR #893 is green and approved, please merge it into main and delete the branch claude/gc-skills1-plan",
+          "should_trigger": false,
+          "trigger_rate": 0.0,
+          "triggers": 0,
+          "runs": 2,
+          "pass": true
+        },
+        {
+          "query": "review my change to backend/ofo/engine/greeks.py, i swapped the vega formula and want to be sure the Black-Scholes maths and rounding still follow ADR-008",
+          "should_trigger": false,
+          "trigger_rate": 0.0,
+          "triggers": 0,
+          "runs": 2,
+          "pass": true
+        }
+      ],
+      "passed": 10,
+      "failed": 2,
+      "total": 12,
+      "results": [
+        {
+          "query": "3 checks failed on the pull request and i cant read a 30000 line log. summarise which jobs failed, group the failures and say if its worth re-running",
+          "should_trigger": true,
+          "trigger_rate": 0.0,
+          "triggers": 0,
+          "runs": 2,
+          "pass": false
+        },
+        {
+          "query": "pls check why CI is failing on #902, the playwright thing says 4 failed 2 flaky and i dont know which ones count. also why didnt our pre-push catch it",
+          "should_trigger": true,
+          "trigger_rate": 0.5,
+          "triggers": 1,
+          "runs": 2,
+          "pass": true
+        },
+        {
+          "query": "ci failed overnight on the branch, i havent looked. before anyone pushes another commit, diagnose what the failed github check was and tell me the one fix that covers every similar case",
+          "should_trigger": true,
+          "trigger_rate": 0.5,
+          "triggers": 1,
+          "runs": 2,
+          "pass": true
+        },
+        {
+          "query": "why did the tests_app job fail in run 24650118873? there was a ModuleNotFoundError somewhere near the install step i think, not sure if its our code or the runner",
+          "should_trigger": true,
+          "trigger_rate": 0.0,
+          "triggers": 0,
+          "runs": 2,
+          "pass": false
+        },
+        {
+          "query": "the CI on claude/gc-skills1 went red again, run 24713905512 on PR #893. the api job failed. can you look at why before we touch anything or kick off another run, those db runs take 2 hours",
+          "should_trigger": true,
+          "trigger_rate": 0.5,
+          "triggers": 1,
+          "runs": 2,
+          "pass": true
+        },
+        {
+          "query": "pr #871 shows a red cross on the frontend e2e check. playwright something. is it a real regression or just flaky? dont fix yet, just tell me what failed and whether a re-run would even help",
+          "should_trigger": true,
+          "trigger_rate": 0.5,
+          "triggers": 1,
+          "runs": 2,
+          "pass": true
+        },
+        {
+          "query": "tests/test_payoff.py::test_iron_condor_breakeven fails locally with an assertion about 24850 vs 24851. fix the test, i already know the cause is the rounding change from ADR-008",
+          "should_trigger": false,
+          "trigger_rate": 0.0,
+          "triggers": 0,
+          "runs": 2,
+          "pass": true
+        },
+        {
+          "query": "ci is green on #899 now, can you write the pull request description and open the PR with Fixes #412 for the whole issue",
+          "should_trigger": false,
+          "trigger_rate": 0.0,
+          "triggers": 0,
+          "runs": 2,
+          "pass": true
+        },
+        {
+          "query": "the workflow ci.yml is slow, 2h11m for the db job. suggest how to speed it up by caching pip and splitting the tests_app files across matrix shards",
+          "should_trigger": false,
+          "trigger_rate": 0.0,
+          "triggers": 0,
+          "runs": 2,
+          "pass": true
+        },
+        {
+          "query": "run python tools/ci_local.py and tell me why it fails on my machine, the lint stage prints an error before pytest even starts",
+          "should_trigger": false,
+          "trigger_rate": 0.0,
+          "triggers": 0,
+          "runs": 2,
+          "pass": true
+        },
+        {
+          "query": "add a new github actions workflow file .github/workflows/e2e.yml that runs playwright on pull requests with a retry of 2 and uploads the trace artifacts",
+          "should_trigger": false,
+          "trigger_rate": 0.0,
+          "triggers": 0,
+          "runs": 2,
+          "pass": true
+        },
+        {
+          "query": "pytest on my laptop shows 3 failed in tests/test_scenario.py, the traceback says KeyError 'iv_shift'. help me debug the scenario code",
+          "should_trigger": false,
+          "trigger_rate": 0.0,
+          "triggers": 0,
+          "runs": 2,
+          "pass": true
+        }
+      ]
+    }
+  ]
+}

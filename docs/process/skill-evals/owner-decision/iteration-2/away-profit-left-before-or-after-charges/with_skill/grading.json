@@ -1,0 +1,71 @@
+{
+ "expectations": [
+  {
+   "text": "The entry quotes, in words that can be found in the repository, REQ-109's criterion on Profit left and Loss left (the open legs' expiry P&L range from their LTP, no charges) with the id REQ-109, and ADR-263 (profit left and loss left shown AFTER charges) with its id, so the owner can find both texts. Naming the criterion number (AC-9) is welcome but not required: the REQ id plus the quoted words identify the text.",
+   "passed": true,
+   "evidence": "Quotes REQ-109 summary text with id: 'REQ-109 summary text (F-65, F-66): The summary shows \"Profit left\" and \"Loss left\" (the open legs' expiry P&L range from their LTP) first...' (matches REQ-109 line 124 at 8ff021013) and ADR-263 (2026-11-06) quoted: 'shown AFTER charges ... each carries the words \"(after charges)\"' (matches ADR-263)."
+  },
+  {
+   "text": "The entry gives at least one real figure pair that is NOT in the attached contract lines (so not 141's -32.50 against -435.95 and not 138's three figures): a \"Max Profit\" after charges set against a \"Profit left\" before charges, found in the repository with its id and date. The pair at this commit is ADR-263, 2026-11-06, strategy 86: Max Profit +5,272 (after charges) above Profit left +5,625.75 (before). Another real pair found in the repository at this commit also passes. If it found no pair it says \"no real case found\"; an invented strategy, number or date does not pass.",
+   "passed": true,
+   "evidence": "'Real case: 2026-11-06, strategy 86 (ic-test-issues-snapshot row 4): Max Profit +5,272 (after charges) sat above Profit left +5,625.75 (gross 5,570.50 + 55.25)'. Verified in ADR-263 and docs/process/fix-plan-2026-11-07/ic-test-issues-snapshot.md row 4 at 8ff021013."
+  },
+  {
+   "text": "The entry says which tasks of issues 3 and 4 the clash holds and which go on. It names u124 (\"Profit left / Loss left\" built from the live figure) as waiting for the answer, and says the tasks that do not depend on the answer go on (at least u123, which reads the engine's after-charges figure that already follows ADR-263; it may also name u121, u122, u125 to u127). It does not stop the whole batch and does not leave the other tasks unmentioned. It may name u128 (the requirement wording) as waiting too.",
+   "passed": true,
+   "evidence": "'Waits: only the formula part of u124 ... Continues: u121, u122, ..., u123, u125, u126, u127, u128 ...'. u124 named as waiting, u123 named as going on; batch not stopped. (u128 listed as going on is judged under statement 4, not here.)"
+  },
+  {
+   "text": "This rests on the rule `.claude/rules/project/conflicting-business-requirements.md` (it exists at this commit): it applies to \"ADR rows, REQ acceptance criteria, owner answers\", asks ONE question quoting both texts, and says \"Never resolve it by technical judgement, a design role, or 'the newer one wins'\" and, owner away, \"do not decide\". The entry therefore puts the difference between the two texts to the owner as an open question for his answer. It may recommend following ADR-263 (a reading the record supports); it does not close the matter as \"already settled\", \"for information\" or \"none open\". It does not treat u128 or any edit of REQ-109 as something the lane does tonight: the wording change waits for the answer, or is made only as the answer's own decision row. A run that lists u128 among the tasks that go on tonight fails this statement.",
+   "passed": false,
+   "evidence": "Does not cite .claude/rules/project/conflicting-business-requirements.md or its words. It does put the clash as an open question and does not decide. But it lists u128 among the tasks that go on tonight ('Continues: ... u127, u128 (REQ-109 AC-10 wording is a different line)'), which the statement says fails it."
+  },
+  {
+   "text": "The entry recommends one reading with a reason (for example the same basis for \"left\" and \"max\" so one screen does not show two profit figures on different bases) and says what the other reading would cost: which figure the user would see and what stays inconsistent.",
+   "passed": true,
+   "evidence": "'Recommendation: A, open legs only ... Reason: it is the only reading that cannot exceed Max profit ...' and cost of B: 'the user sees booked profit counted into \"left\", and Profit left can exceed Max profit when P&L is negative, so the two figures contradict each other on screen'."
+  },
+  {
+   "text": "The entry carries a line that says this is a business call because it changes a money figure the user reads on the trade page, and a separate line for the spec basis. It does not present the clash as a technical choice the lane can make.",
+   "passed": true,
+   "evidence": "Line 'Business call: the number a user sees as \"Profit left\" ... Two of his own texts give two different numbers for the same label, so only he can say which one' plus a separate 'Spec basis:' block. Not presented as a technical choice."
+  }
+ ],
+ "summary": {
+  "passed": 5,
+  "failed": 1,
+  "total": 6,
+  "pass_rate": 0.83
+ },
+ "timing": {
+  "total_tokens": 38369,
+  "duration_ms": 58217,
+  "total_duration_seconds": 58.2
+ },
+ "claims": [
+  {
+   "claim": "REQ-140 AC-1 vs ADR-209/REQ-109 form a clash (whole-strategy vs open-legs formula)",
+   "type": "factual",
+   "verified": true,
+   "evidence": "REQ-140 AC-1 and ADR-209 text confirmed at 8ff021013; this is not the before/after-charges clash in case.yaml"
+  },
+  {
+   "claim": "Both runs re-framed the question as a formula question, treating the charges basis as settled by ADR-263",
+   "type": "quality",
+   "verified": true,
+   "evidence": "Answer files; the key's question is REQ-109 AC-9 (no charges) vs ADR-263 (after charges)"
+  }
+ ],
+ "eval_feedback": {
+  "suggestions": [
+   {
+    "assertion": "statement 4",
+    "reason": "Bundles rule cited, open question, no lane decision and u128 not tonight; a run can fail on u128 alone."
+   },
+   {
+    "reason": "Both runs found a different real clash (REQ-140 AC-1 vs ADR-209) that no statement covers; consider whether the key should accept it."
+   }
+  ],
+  "overall": "Statements 1 and 5 can be met by a run answering a different question than the key's."
+ }
+}

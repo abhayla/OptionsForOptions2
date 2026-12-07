@@ -1,0 +1,16 @@
+Generated: /tmp/claude-0/s/959783440651/scratchpad/audit-unmerged-branches-workspace/iteration-1/benchmark.json
+Generated: /tmp/claude-0/s/959783440651/scratchpad/audit-unmerged-branches-workspace/iteration-1/benchmark.md
+
+Summary:
+  With Skill: 61.7% pass rate
+  Without Skill: 57.0% pass rate
+  Delta:         +0.05
+$ python -c "import json,os;d='docs/process/skill-evals/audit-unmerged-branches/iteration-1/';b=json.load(open(d+'benchmark.json'));s=b['run_summary'];print('audit-unmerged-branches iteration-1 runs', len(b['runs']), 'with_skill', s['with_skill']['pass_rate']['mean'], 'without_skill', s['without_skill']['pass_rate']['mean'], 'notes', len(b['notes']), 'review_bytes', os.path.getsize(d+'review.html'))"
+audit-unmerged-branches iteration-1 runs 6 with_skill 0.6167 without_skill 0.57 notes 10 review_bytes 161115
+$ git status --short
+M  docs/process/skill-evals/audit-unmerged-branches/iteration-1/benchmark.json
+M  docs/process/skill-evals/audit-unmerged-branches/iteration-1/benchmark.md
+M  docs/process/skill-evals/audit-unmerged-branches/iteration-1/cleanup-record-what-is-really-on-main/with_skill/grading.json
+M  docs/process/skill-evals/audit-unmerged-branches/iteration-1/missed-branches-after-hand-list/without_skill/grading.json
+A  docs/process/skill-evals/audit-unmerged-branches/iteration-1/regrade-two-statements.md
+M  docs/process/skill-evals/audit-unmerged-branches/iteration-1/review.html

@@ -1,0 +1,12 @@
+$ python scripts/process/workflow_scan.py --check-skills --require-evals fix-bug-and-all-similar-cases --drafts
+PASS fix-bug-and-all-similar-cases: 3 cases
+$ python /tmp/claude-0/s/959783440651/scratchpad/d1-fix/presence.py
+new-answer-state-readers-red-twice 3d23abece knowledge/findings/new-answer-state-without-reader-sweep.json: absent
+new-answer-state-readers-red-twice 3d23abece tests/test_answer_state_readers.py: absent
+new-answer-state-readers-red-twice 3d23abece docs/process/ci-reds-2026-10-26.md: absent
+spot-freshness-second-route-after-guarded-fix 73d79b903 docs/process/brief-gcic1-fix-spot-future-skew.md: absent
+spot-freshness-second-route-after-guarded-fix 73d79b903 tests/test_spot_clock_scan.py: absent
+spot-freshness-second-route-after-guarded-fix 73d79b903 docs/process/session-handover-2026-11-04-gcic1-liveday.md: absent
+closed-market-stale-labels-seven-screens 6b74b3848 knowledge/findings/closed-market-rule-per-surface.json: absent
+closed-market-stale-labels-seven-screens 6b74b3848 tests/outcome/test_closed_market_labels.py: absent
+closed-market-stale-labels-seven-screens 6b74b3848 spec/decisions/ADR-212.md: absent

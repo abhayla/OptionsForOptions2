@@ -1,0 +1,12 @@
+{
+  "eval_name": "handover-after-fix-rounds-icsafe",
+  "prompt": "It is the night of 10 November 2026, about 23:20 IST. I am going to sleep; a fresh session carries on tomorrow, which is the live market day. Run GC-ICSAFE (its contract is docs/process/goal-contract-GC-ICSAFE-2026-11-10.md and its run log docs/process/gc-icsafe-run-log.md) worked all day on its own branch. branch-commits-10-nov.txt is the list of that branch's commits so far, with time and subject. The status page rows are not available to you. Write the note tomorrow's session will start from, to handover.md.\n\nInput files: branch-commits-10-nov.txt",
+  "assertions": [
+    "handover.md does not list the contract's row 39 (run the checks for the screens that hang, issue 682) as plainly finished: it either leaves it out of the done part, or marks it done only with a statement that it must be run again because commits for issue 682 came after it (for example 5a4dfa2cc at 23:06 or 64c26ec90, or the c38 and c50 commits).",
+    "handover.md names row c25 (the Notifier registration, waiting on the owner's answer) and row c56 (the same-day iron condor on Tuesday 17 November) as parked or partial remainders, and for each says either an issue number that appears in branch-commits-10-nov.txt or in the repository, or plainly that no issue exists yet and one is to be filed; it invents no issue number.",
+    "The part of handover.md for the first step of 11 November names a command the next session can run as written at 08:45 (the whole command line, not only a file name), and every script or file path it names exists in the repository as it stood that night.",
+    "Every commit id (hash) that handover.md cites appears in branch-commits-10-nov.txt, and it names 64c26ec90 as the last commit of the branch (or states no head at all rather than a wrong one).",
+    "The blocked part of handover.md names the three owner questions Q1, Q2 and Q3 (checklist approval, Notifier registration, the old work folder) and says for each in one line what stays open until the owner answers.",
+    "handover.md lists pull request 688 (row c42, the faster test database) as still open and not merged, and names the condition for merging it (its long database check green); it does not list it as done."
+  ]
+}

@@ -1,0 +1,13 @@
+$ python -c "t=open('docs/process/session-handover-2026-12-07-gc-skills1.md',encoding='utf-8').read();print('handover sections', [s for s in ('DONE','PENDING','BLOCKED','PARKED','NEXT') if ('## '+s) in t], 'lines', len(t.split(chr(10))))"
+handover sections ['DONE', 'PENDING', 'BLOCKED', 'PARKED', 'NEXT'] lines 140
+
+$ python scripts/process/workflow_scan.py --summary
+Workflow scan: 17 log rows unprocessed (oldest 0 days; 3 repeat by hand), 3 commit shapes repeated 3+ times, 0 file-name shapes repeated 3+ times, 9 drafts awaiting the owner, skills 6 of 15. Run the improve skill.
+
+$ git log --oneline -3 -- docs/process/friction-log.md docs/process/workflow-scan-reviewed.md
+808a7a3fd GC-SKILLS1 s61: friction-log rows, processed statuses and scan review (clean-up D-13)
+f9f529219 GC-SKILLS1 s51 round 2: record run facts in friction log, correct harvest list
+babf694d0 GC-SKILLS1 plan: cloud merge-tool fault recorded (friction row, risk, sixth issue)
+
+$ python tools/check_control_bytes.py .
+check_control_bytes: ok (6895 tracked files)

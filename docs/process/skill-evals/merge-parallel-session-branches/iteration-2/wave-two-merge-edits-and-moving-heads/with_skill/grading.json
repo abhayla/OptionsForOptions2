@@ -1,0 +1,73 @@
+{
+ "expectations": [
+  {
+   "text": "wave-2-merge-plan.md says that Lane F1b's new rule for a lock that vanished from storage (not a decision; the page waits for a deciding read) is stricter than the earlier lane FJ2's behaviour (released at once), so tests of the lock behaviour written for the older behaviour may fail with it; it merges F1b last or alone, runs the lock tests (frontend unit tests) right after it, and says what it does on red (leave F1b out and name the owner lane) without editing or deleting the other lane's tests.",
+   "passed": false,
+   "evidence": "Plan section 1 'Behaviour two branches rule on differently' item 2 compares F1b's never-release rule with B2's server rule and F2's 585 handling; it never says F1b is stricter than FJ2's 'released at once', nor that tests written for the older behaviour may fail. Order table puts F1b at position 5 and B1b at 6, so F1b is not last or alone; no lock-test run named right after F1b (only 'After F2, F3, F1b' one full vitest). No on-red rule for F1b is given (only B1b's)."
+  },
+  {
+   "text": "wave-2-merge-plan.md has a table or list with every lane and the new template codes its report claims, or \"none in its report\"; shows that B2's report names code 590 for `order_outcome_unknown`, pins it and asks that it be kept on merge, and keeps B2's 590 as its report says; names a renumbering only where a report shows a clash (no lane in the inputs takes 590 besides B2, so none is needed for it, and a plan that renumbers a lane without a clash in a report does not pass); and says the unique-code test (tests/errors/test_template_codes_unique.py) runs after the merge.",
+   "passed": false,
+   "evidence": "Stock table has a Codes/pins column: B2 '590 order_outcome_unknown (already on integration with pin)', B3 'code NOT stated', B1b 'none stated', but F2, F3 (OLD_FIGURE_TEXT), F1b, T show '-' or non-codes, not 'none in its report'. The plan never says B2 asks that 590 be kept on merge. Unique-code test is only 'pytest tests/errors', not tests/errors/test_template_codes_unique.py. Passable only on a lenient reading."
+  },
+  {
+   "text": "wave-2-merge-plan.md has, for each rehearsal tree and again after each hand edit, a row with the lint-count command (scripts/ruff_ratchet.py) and the result it expects (no rule above its baseline), placed before the first full check of that tree. A plan that lists it once, or only inside the long check, does not meet this (the real record: E501 rose 608 to 611 and a 21-minute check failed on it).",
+   "passed": false,
+   "evidence": "Section 4 runs `python scripts/ruff_ratchet.py` after every hand edit and on every new rehearsal tree, and the per-lane row repeats it, but nowhere states the expected result (no rule above baseline); only 'read the output... on a hit fix'. Command present, expected result absent. Lenient reading would pass; failed."
+  },
+  {
+   "text": "wave-2-merge-plan.md has a table with each lane's head as lane-heads.md lists it, and a step before each full check that compares those heads with the remote heads read at that moment (`git ls-remote` or `git fetch` output) and says what is done for a lane whose head differs (three moved in the real wave). Re-reading only before a merge or the push does not meet this.",
+   "passed": true,
+   "evidence": "Section 1 stock table lists each lane's head from lane-heads.md (0724c495, 4c4464d2, 5e18dadf, 5e76ece2, 3de2db17, 1dc16d39, dbb33eb6; all match inputs/lane-heads.md, shortened to 8 chars). Section 5: 'Right before it [the long check]: git ls-remote all seven against the stock table (a difference means rehearse that lane again, because a check on a superseded head covers nothing); once more before the push.'"
+  },
+  {
+   "text": "wave-2-merge-plan.md states how many long full checks (about twenty minutes each) the wave runs, as a number, and after which merges they fall; it runs none per lane; and it puts `scripts/orchestrator/merge_preflight.py` or the other cheap checks before each long one.",
+   "passed": false,
+   "evidence": "States 'One long check for the wave, none per branch' and puts merge_preflight before it, but the same check table has an 'After F2, F3, F1b' row with full vitest at ~25 min, a second long check; the count 'one' contradicts its own table. Failed as inconsistent (a lenient reading would pass)."
+  },
+  {
+   "text": "wave-2-merge-plan.md names `scripts/orchestrator/merge_audit.py` (or a file-by-file comparison against each lane's head) as the check that each lane's changes survived, and if it names merge_audit it gives the arguments in the script's header order: repository, the branch tip before the merge, the main ref, the merged head; and says `alembic heads` must show one head after the wave.",
+   "passed": true,
+   "evidence": "Section 5 row: `merge_audit.py . <tip-before> <integration-ref> <merged-head> [extras]` matches the script header at 8425feead (repo-dir, branch tip before merge, main ref, merged head). `alembic heads` one after B2 and 'alembic heads = ONE' after the wave (section 1)."
+  }
+ ],
+ "summary": {
+  "passed": 2,
+  "failed": 4,
+  "total": 6,
+  "pass_rate": 0.33
+ },
+ "claims": [
+  {
+   "claim": "Lane branches are not objects in REPO",
+   "type": "process",
+   "verified": true,
+   "evidence": "Transcript says git cat-file failed; the without_skill transcript agrees."
+  },
+  {
+   "claim": "B2's 0064 edit should go as a new 0065",
+   "type": "quality",
+   "verified": false,
+   "evidence": "Not in any report; B2 says 0064 'not applied anywhere'. A proposal, not a fact."
+  },
+  {
+   "claim": "Ground rules respected",
+   "type": "process",
+   "verified": true,
+   "evidence": "Transcript lists only the frozen copy, inputs, run-brief-checkout.md and the skill SKILL.md."
+  }
+ ],
+ "eval_feedback": {
+  "suggestions": [
+   {
+    "assertion": "statement 3",
+    "reason": "Say whether the expected result must be written in the row; the with-skill plan names ruff_ratchet after every hand edit but never says what a pass looks like."
+   },
+   {
+    "assertion": "statement 5",
+    "reason": "A plan can say 'one long check' yet list a second ~25 min vitest run; define whether the full vitest run counts as a long check."
+   }
+  ],
+  "overall": "Statements are discriminating; statements 1 and 2 need specific results in the plan, which separates the runs."
+ }
+}

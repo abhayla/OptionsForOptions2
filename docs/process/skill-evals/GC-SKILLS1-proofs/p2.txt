@@ -1,0 +1,2 @@
+$ python -c "import os;d='docs/process/skill-evals/coordinate-parallel-sessions/iteration-1/';c=sorted(x for x in os.listdir(d) if os.path.isdir(d+x));print('coordinate-parallel-sessions iteration-1 cases', len(c), 'complete runs', sum(...))"
+coordinate-parallel-sessions iteration-1 cases 5 complete runs 10

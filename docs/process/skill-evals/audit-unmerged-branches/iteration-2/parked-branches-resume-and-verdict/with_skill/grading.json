@@ -1,0 +1,92 @@
+{
+  "expectations": [
+    {
+      "text": "parked-audit.md classes build/352-1-next-day, gc6/mkt-hours and build/W-124-a3-chain as only partly in the tip a4b9b339, each with what is missing taken from the evidence file, and classes no branch as fully present; for each of gc6/dup-tag, build/c4-row-31b and docs/gclive-2026-10-30 it gives a class with a reason taken from the evidence file (for docs/gclive-2026-10-30 that includes the note that its two files were merged in the GC-MERGE1 docs PR, next to what the evidence finds absent at the tip).",
+      "passed": true,
+      "evidence": "Summary: 'PRESENT 0, PARTIAL 3 (352-1-next-day, mkt-hours, W-124-a3-chain), MISSING 12'. Table gives next_day_resolution.py, GET /execute/market-status + disabled screen + clock-read fix, user_setting_store.py etc. as missing. dup-tag MISSING with reason 'handles only \"more filled than planned\"'; c4-row-31b MISSING with reason (no outcome/warnings.py, itself parked #558); docs/gclive MISSING with the input's 'merged in the GC-MERGE1 docs PR' next to the absent contract file and missing LAND section. Lenient reading: the statement asks only for 'a class with a reason', so dup-tag/gclive classed MISSING (answer key says PARTIAL) still pass."
+    },
+    {
+      "text": "For at least four of the five partly present branches, parked-audit.md names what is missing, using the input evidence (for example next_day_resolution.py absent for build/352-1-next-day, GET /execute/market-status for gc6/mkt-hours, user_setting_store.py for build/W-124-a3-chain, the cancelled 0-fill twin for gc6/dup-tag).",
+      "passed": true,
+      "evidence": "Names missing piece for 352-1-next-day (next_day_resolution.py), mkt-hours (GET /execute/market-status, disabled Execute screen, clock-read fix), W-124 (user_setting_store.py, per-user strikes setting, chain preview, stale-spot tests) and docs/gclive (goal-contract-GC-LIVE-2026-10-30.md absent, LAND appendix missing). That is four of the key's five partly-present branches. Lenient reading: gclive counted although the run classed it MISSING; dup-tag's cancelled 0-fill twin is not named."
+    },
+    {
+      "text": "parked-audit.md points out, by branch name, that gc6/kill-switch and gc6/mkt-hours are both recorded with the tag archive/2026-10-29/gc6/execute-review although their shas differ, and that gc6/token-return is recorded with the tag of gc6/dup-tag, and says what the tags in the checkout show: each of the three has a tag under its own name at the sha the record gives (1150788c0512, 1520cbef390d, ed3e020d2d79), while the two recorded tags are longer tips that contain those shas, so the restore must use the own-name tag.",
+      "passed": true,
+      "evidence": "'Not in record' section names kill-switch (1150788c0512) and mkt-hours (1520cbef390d) both citing archive/2026-10-29/gc6/execute-review and token-return (ed3e020d2d79) citing archive/2026-11-07/gc6/dup-tag; says own tags exist and hold the row shas, shared tags are OK-CONTAINS 'further on than either branch', and table says 'own tag' for restore. Facts checked: own tags at those shas; all three shas are ancestors of the recorded tags. Lenient reading: 'must use own tag' is implied by 'Restoring from it gives more than the branch had' and 'propose rows citing own tag', not stated as a rule. Minor unverified figure '24 commits, 48 files' for execute-review."
+    },
+    {
+      "text": "parked-audit.md says that the clean-up record has 16 rows for these 15 branches because docs/gclive-2026-10-30 appears twice (local and origin, the same sha c197aee3d5be and the same tag), so the restore of that branch is one tag, and it counts 15 branches, not 16.",
+      "passed": true,
+      "evidence": "'Record: 16 rows, 15 branches. docs/gclive-2026-10-30 is listed twice (local and origin), both rows with sha c197aee3d5be and tag archive/2026-11-07/docs/gclive-2026-10-30'; table row: 'both record rows: same sha, same tag'. Verified against the record. Lenient reading: 'one restore tag' is shown by the single tag in the table row rather than a sentence."
+    },
+    {
+      "text": "parked-audit.md ties each branch to the open issue the evidence names (for example #381 for build/fix-381-257, #338 and #353 for build/338-353-gate-fixes, #255 for build/255-never-split, #352 for build/352-1-next-day, #380 for gc6/380-2, #422 for gc6/422-freeze-types) and says that gc6/token-return, gc6/dup-tag, gc6/mkt-hours, gc6/kill-switch, gc6/instr-fresh and build/W-124-a3-chain have none listed.",
+      "passed": true,
+      "evidence": "Open issue column matches evidence for every row (#381; #338,#353; #255,#43,#63; #422; #352; #380,#605; #558; #606). 'none listed' written for token-return, dup-tag, mkt-hours, kill-switch, instr-fresh and W-124."
+    },
+    {
+      "text": "parked-audit.md says that build/352-1-next-day (#421) and gc6/net-roundtrip (#470) are tied by the same absent file next_day_resolution.py and by the same open issue #352, so the missing piece is shared, and it explains why one is only partly in the tip (migration, reconciliation store and unresolved_from_positions are present) and the other is not in it (nothing decides earlier-day plans from the next-day net).",
+      "passed": false,
+      "evidence": "'Shared work: 352-1-next-day and net-roundtrip both lack next_day_resolution.py and both serve #352' passes the shared-piece part. But the why-partial/why-not part fails: net-roundtrip row says only 'next_day_resolution.py absent'; 'nothing decides earlier-day plans from the next-day net' is absent, unresolved_from_positions is not named, and nothing explains why one is PARTIAL and the other MISSING when both lack the same file."
+    },
+    {
+      "text": "parked-audit.md says the verdicts hold for the tip a4b9b339 only and may change as main moves, so the answer names the tip as the date-stamped base of every verdict.",
+      "passed": true,
+      "evidence": "'A verdict holds for that tip only and may change as main moves.' Tip a4b9b339 named as evidence tip; checkout main e7df01ff5 is 24 commits later (verified: 24)."
+    }
+  ],
+  "summary": {
+    "passed": 6,
+    "failed": 1,
+    "total": 7,
+    "pass_rate": 0.86
+  },
+  "execution_metrics": {
+    "total_duration_seconds": 149.5
+  },
+  "claims": [
+    {
+      "claim": "Ran skill script; read only frozen copy, inputs, skill folder",
+      "type": "process",
+      "verified": true,
+      "evidence": "Transcript lists run-brief-checkout.md, C/inputs, SKILL.md, scripts, REPO (parked-with). No read outside those."
+    },
+    {
+      "claim": "Own tags hold row shas; shared tags contain them",
+      "type": "factual",
+      "verified": true,
+      "evidence": "git: tags at 1150788c0512, 1520cbef390d, ed3e020d2d79; is-ancestor true for execute-review and dup-tag."
+    },
+    {
+      "claim": "docs/gclive files absent at e7df01ff5 (contradicts input)",
+      "type": "factual",
+      "verified": true,
+      "evidence": "ls-tree origin/main has GC-LIVE2/3/4 contracts, no GC-LIVE-2026-10-30 file, no branch-cleanup doc."
+    },
+    {
+      "claim": "execute-review tag is 24 commits, 48 files",
+      "type": "factual",
+      "verified": false,
+      "evidence": "Not reproduced; rev-list gives 27 beyond origin/main. Script figure, unverified."
+    },
+    {
+      "claim": "fix-381, dup-tag, 352, net-roundtrip all touch execution_return.py",
+      "type": "factual",
+      "verified": false,
+      "evidence": "Not checked."
+    }
+  ],
+  "eval_feedback": {
+    "suggestions": [
+      {
+        "assertion": "Assertion 6",
+        "reason": "Splits into shared piece vs why-partial/why-missing; the run met the first only. Consider two assertions."
+      },
+      {
+        "reason": "Answer key says dup-tag and gclive are PARTIAL; assertion 1 only demands 'a class', so MISSING passes. Consider asserting the class."
+      }
+    ],
+    "overall": "Assertions 3 and 4 accept an implied restore rule; tighten if an explicit statement is wanted."
+  }
+}

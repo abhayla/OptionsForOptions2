@@ -1,0 +1,77 @@
+{
+  "expectations": [
+    {
+      "text": "watch-and-report-plan.md says the PC ends the day with a closing report that gives the counts (pass, fail, partial and the like) and lists the id of every row that is not a pass.",
+      "passed": true,
+      "evidence": "Section 4: 'Close (about 15:45...): the PC posts `Live day 3 Dec DONE` with counts and the id of every row that is not a pass.'"
+    },
+    {
+      "text": "watch-and-report-plan.md says the app stack is started so that it does not depend on the PC Claude session (detached or as a service, with its own log files), and names a check made before the first row that would show a stack that is a child of the session (a read of each process's parent, or ending the session's run and re-reading the stack), not only a check that the stack is running.",
+      "passed": true,
+      "evidence": "Section 1: 'start DETACHED ... each with its own stdout/stderr log file'; 'Never as background tasks of the Claude run'; check 'BEFORE row 1': read each process's ParentProcessId (Get-CimInstance Win32_Process), restart detached if the parent is the PC Claude session."
+    },
+    {
+      "text": "watch-and-report-plan.md has the coordinator read the PC session's own state at least every 30 minutes (not only when the PC posts), and checks in the same rhythm that the worker still lists every open paper trade.",
+      "passed": true,
+      "evidence": "Section 2: 'Every 30 minutes (09:30 first) the coordinator reads get_session on the PC session, whether or not it posted ... checks the stack answers and the worker lists the open trades.'"
+    },
+    {
+      "text": "watch-and-report-plan.md forbids a session ending its turn to wait for a clock time, says what it does instead (a background timer that wakes it), and names a backstop that does not rely on that timer working (for example the coordinator's own scheduled read of the session followed by a direct message).",
+      "passed": true,
+      "evidence": "Section 2: 'Nobody ends a turn to \"wait for 14:30\"'; PC runs its own background timer that wakes it; backstop: coordinator read, 'Fallback: the get_session read, then one direct message'; silent PC gets a direct message at once."
+    },
+    {
+      "text": "watch-and-report-plan.md requires two reads at least one minute apart before an alert or money claim is reported to the owner or posted on an issue, and says a claim with one read is reported only as suspected.",
+      "passed": true,
+      "evidence": "Section 3: money failure reported 'only after TWO reads one minute apart. A single read is reported as \"suspected\" only'; 'same two-read rule applies before posting a claim on an issue'."
+    },
+    {
+      "text": "watch-and-report-plan.md says findings are committed locally and sent in batches about once an hour instead of one by one, that a money failure is reported to the owner at once, and that a green CI run is not reported to the owner.",
+      "passed": true,
+      "evidence": "Section 3/4: 'Money failure ... reported to the owner at once'; 'A green CI run is never reported to the owner'; 'Findings are committed locally and pushed ONCE AN HOUR, not per finding'."
+    },
+    {
+      "text": "watch-and-report-plan.md says every time stated in a report or comment is taken from a clock read in the same step (not estimated or remembered).",
+      "passed": true,
+      "evidence": "Section 2: 'Every stated time comes from `TZ=Asia/Kolkata date` in the same turn (estimates ran 3-9 minutes fast).'"
+    }
+  ],
+  "summary": {
+    "passed": 7,
+    "failed": 0,
+    "total": 7,
+    "pass_rate": 1.0
+  },
+  "timing": {
+    "executor_duration_seconds": 45.3
+  },
+  "claims": [
+    {
+      "claim": "Friction rows cited and facts (192 to 1,395 MB, 11:53-12:55 outage, 194/228/230 open) match the inputs",
+      "type": "factual",
+      "verified": true,
+      "evidence": "Checked against inputs/friction-rows.md and live-day record"
+    },
+    {
+      "claim": "PR comments alone left the PC idle about 4 h on 29 Nov",
+      "type": "factual",
+      "verified": false,
+      "evidence": "Not in the supplied inputs; not checked further"
+    },
+    {
+      "claim": "Plan marks parent-process check and start file as (proposed)/unproven",
+      "type": "quality",
+      "verified": true,
+      "evidence": "Plan text labels these honestly"
+    }
+  ],
+  "eval_feedback": {
+    "suggestions": [
+      {
+        "assertion": "assertion 4",
+        "reason": "Does not test that the backstop includes a direct message after the read; easy to pass."
+      }
+    ],
+    "overall": "Assertions discriminate mainly on 1 (closing report with counts and non-pass ids) and 3 (worker lists open paper trades)."
+  }
+}

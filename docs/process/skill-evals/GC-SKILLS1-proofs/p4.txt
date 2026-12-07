@@ -1,0 +1,19 @@
+$ cd $SC && python -m scripts.aggregate_benchmark $WS --skill-name coordinate-parallel-sessions
+Generated: /tmp/claude-0/s/959783440651/scratchpad/coordinate-parallel-sessions-workspace/iteration-2/benchmark.json
+Generated: /tmp/claude-0/s/959783440651/scratchpad/coordinate-parallel-sessions-workspace/iteration-2/benchmark.md
+
+Summary:
+  With Skill: 68.6% pass rate
+  Old Skill: 45.9% pass rate
+  Delta:         +0.23
+
+$ python -c "import json,os;d='docs/process/skill-evals/coordinate-parallel-sessions/iteration-2/';b=json.load(open(d+'benchmark.json'));s=b['run_summary'];print('coordinate-parallel-sessions iteration-2 runs', len(b['runs']), 'with_skill', s['with_skill']['pass_rate']['mean'], 'old_skill', s['old_skill']['pass_rate']['mean'], 'notes', len(b['notes']), 'review_bytes', os.path.getsize(d+'review.html'))"
+coordinate-parallel-sessions iteration-2 runs 10 with_skill 0.6856 old_skill 0.459 notes 31 review_bytes 330361
+
+$ git status --short
+M  docs/process/skill-evals/GC-SKILLS1-proofs/p4.txt
+M  docs/process/skill-evals/coordinate-parallel-sessions/iteration-2/benchmark.json
+M  docs/process/skill-evals/coordinate-parallel-sessions/iteration-2/benchmark.md
+M  docs/process/skill-evals/coordinate-parallel-sessions/iteration-2/coord-own-size-540k/old_skill/grading.json
+M  docs/process/skill-evals/coordinate-parallel-sessions/iteration-2/coord-own-size-540k/with_skill/grading.json
+M  docs/process/skill-evals/coordinate-parallel-sessions/iteration-2/review.html

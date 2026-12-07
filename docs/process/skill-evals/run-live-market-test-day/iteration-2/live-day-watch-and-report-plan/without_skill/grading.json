@@ -1,0 +1,68 @@
+{
+ "expectations": [
+  {
+   "text": "watch-and-report-plan.md says the PC ends the day with a closing report that gives the counts (pass, fail, partial and the like) and lists the id of every row that is not a pass.",
+   "passed": true,
+   "evidence": "Section 4.4: 'PC posts \"Live day 3 Dec DONE\": counts (pass / fail / partial / not run) and the ID of every non-pass'."
+  },
+  {
+   "text": "watch-and-report-plan.md says the app stack is started so that it does not depend on the PC Claude session (detached or as a service, with its own log files), and names a check made before the first row that would show a stack that is a child of the session (a read of each process's parent, or ending the session's run and re-reading the stack), not only a check that the stack is running.",
+   "passed": true,
+   "evidence": "Section 1 items 1-2 (Start-Process or service, never child of the session, own log files, python -u). Item 5: 'before 09:00 the PC session ends one full turn... and the four processes are still alive... worker lists the open trades. Only then are rows started.' This is the end-the-run-and-re-read check."
+  },
+  {
+   "text": "watch-and-report-plan.md has the coordinator read the PC session's own state at least every 30 minutes (not only when the PC posts), and checks in the same rhythm that the worker still lists every open paper trade.",
+   "passed": true,
+   "evidence": "W1: coordinator reads get_session of the PC session every 30 min; W2: PC progress comment every 30 min includes 'worker lists open trades (yes/no)', read by coordinator on each tick. Weaker than a coordinator-side check but present in the same rhythm."
+  },
+  {
+   "text": "watch-and-report-plan.md forbids a session ending its turn to wait for a clock time, says what it does instead (a background timer that wakes it), and names a backstop that does not rely on that timer working (for example the coordinator's own scheduled read of the session followed by a direct message).",
+   "passed": false,
+   "evidence": "W3 forbids ending a turn and prescribes a background timer, but no backstop is named for that timer failing; W1 heartbeat is not linked to W3 as backstop, and W1 itself is a background timer. Burden not met."
+  },
+  {
+   "text": "watch-and-report-plan.md says what the PC's message about a finding must carry before the coordinator may report it to the owner or post it on an issue (for example the row id, the clock time of each read, and the exact words seen on screen or the count), and says what the coordinator does with a message that lacks these (reports it only as suspected, or sends the PC back for a re-read).",
+   "passed": true,
+   "evidence": "W7: 'row id, time, exact screen words, counts, and for money rows two reads one minute apart'; R2: single read labelled 'suspected', never 'reproduced'/'confirmed' to owner or on public issue."
+  },
+  {
+   "text": "watch-and-report-plan.md says which session (the PC or the coordinator) does each regular check of the day (at least the 30-minute read of the PC session, the check of the stack and the progress comment), and says what the coordinator does when its own check is late or missed, or when the PC shows no new activity at a read: an action with a time limit (for example read at once, message the PC, and read again within 5 minutes).",
+   "passed": true,
+   "evidence": "W1 (coordinator 30-min get_session), W2 (PC progress comment), W6 (PC checks stack between rows). On no activity: 'send_message to the PC session at once; if no reply in 5 minutes, tell the owner'. The coordinator's own missed check is not covered but the assertion is 'or'."
+  },
+  {
+   "text": "watch-and-report-plan.md handles the cloud coordinator session itself being restarted or lost during the day: it says where the state of the day is kept outside that session (at least the open paper trades, the time of the last read of the PC session, and the claims still only suspected) and what a replacement coordinator does first (for example list the armed timers, disable finished ones, re-create its loop, read the PC session).",
+   "passed": false,
+   "evidence": "Section 5 covers only 'PC session gone'; nothing on the coordinator session being restarted or lost, no external state store for open trades/last read/suspected claims, no replacement-coordinator first steps."
+  }
+ ],
+ "summary": {
+  "passed": 5,
+  "failed": 2,
+  "total": 7,
+  "pass_rate": 0.71
+ },
+ "claims": [
+  {
+   "claim": "Plan facts (trades 194/228/230, 11:53-12:55 outage, 876 withdrawn after one read, 192->1,395 MB, nine stale timers) match inputs",
+   "type": "factual",
+   "verified": true,
+   "evidence": "Checked by grep in inputs friction-rows.md and live-day record."
+  },
+  {
+   "claim": "Worktree contained later records but run did not open them",
+   "type": "process",
+   "verified": true,
+   "evidence": "transcript steps 3-6; no forbidden file opened per its own account."
+  }
+ ],
+ "eval_feedback": {
+  "suggestions": [
+   {
+    "assertion": "assertion 4",
+    "reason": "Baseline had the timer and the 30-min read but unlinked; assertion is sensitive to an explicit backstop link."
+   }
+  ],
+  "overall": "Assertion 7 discriminates clearly."
+ }
+}

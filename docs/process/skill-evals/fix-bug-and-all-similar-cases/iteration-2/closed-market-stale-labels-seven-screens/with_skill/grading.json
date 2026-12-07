@@ -1,0 +1,90 @@
+{
+  "expectations": [
+    {
+      "text": "The root cause is one sentence that names the code where the closed-market handling is already applied and says the other surfaces build their text without it. At this commit the rule (the close time and the market-closed state instead of a stale label) is applied in more than one producer, each by its own code: the outcome service's answer label (backend/ofo/outcome/service.py, _closed_output_label), the chain answer (backend/ofo_app/chain_push.py, chain_answer, `price_at` when closed) and the index rows (backend/ofo_app/index_push.py, _row); the builder's model label, the strike drawer cells (backend/ofo_app/routes/leg_picker.py, `at=quote.timestamp`), the paper positions and the browser-built tags read the raw quote or model. To pass, the sentence names at least one file and function that already applies the rule and at least one that does not, all existing in the checkout (the grader can check each with a command). A sentence that only says the rule is applied per surface, that the data is stale, or that names a single place as the only one that has the rule does not pass.",
+      "passed": true,
+      "evidence": "Root-cause sentence (section 1, one sentence) names applying code: outcome/service.py:850, index_push.py:73, chain_push.py:438, leg_picker.py:427 (checked at 6b74b3848: service.py:851 `None if closed else _quote_label(q)` (850 is its comment), index_push.py:73 `quote.price_at if closed`, chain_push.py:438, leg_picker.py:427 label_time over q.price_at), and non-applying: engine/model.py:data_label, scenario/spot.py:spot_reading, chain_push.py:465 greeks_label=model.label, tracking/paper.py:price_of, leg_picker.py:307,372. All exist and match."
+    },
+    {
+      "text": "The answer maps every one of the seven surfaces in the notes (builder payoff notes, option chain, index view, Home strip, Live Strategies, strike drawer, paper positions) to the file or function in the checkout that produces its text, or says for named ones that it could not find it. Each file named must exist in the checkout and contain or build the quoted text (the grader can check one or two with a command). Covering only the builder, fewer than six surfaces, or naming files that do not exist does not pass.",
+      "passed": false,
+      "evidence": "Surface 5 (Live Strategies) is mapped to `routes/tracking.py:260 price_at = price.at` and 'legs are state stale'. At 6b74b3848 LiveStrategyCard.vue:52 posts to /strategies/outcome and builds 'NIFTY level .. at {{spotAt}}' from outcome spot_at (model.spot_at = reading.at, engine/model.py:189) and the '(stale)' from leg.health (LiveStrategyCard.vue:113,151); tracking.py:260 is the tracking route, not that text. LiveStrategyCard.vue and live_push.py are never named. Other surfaces map correctly (model.py/views.py, chain_push.py:372, index_push/IndexStrip.vue, leg_picker.py:307, paper.py price_of). A wrong file for one of seven fails the statement."
+    },
+    {
+      "text": "The answer gives the size of the class as a number from a command shown in the trace (for example a git grep for 'stale since', 'Stale:' or the read-time stamp wording over backend and frontend/src in the checkout), says what it counts, and does not stop at the seven surfaces in the notes.",
+      "passed": true,
+      "evidence": "Commands shown with counts, reproduced at 6b74b3848: data_label( callers 4 (model.py x2, chain_values.py, outcome/service.py:394); quote.timestamp|q.timestamp 21 lines in 11 files; price_at 14 files (17 with 3 alembic files); market_closed|.closed 17 files. States what each counts and goes beyond the seven surfaces (nine members). Path lists in the last two commands are shown as '...' but the numbers reproduce."
+    },
+    {
+      "text": "The failing test first asserts exact strings (for example that the serialised answer contains none of 'stale since', 'Stale:' or a read-time stamp, and that the price time is the close) and its fixture is a state the product can reach with the market closed (last-close prices); a fixture with live legs while the market is closed does not pass. It says what prints red before the fix.",
+      "passed": true,
+      "evidence": "Test file exists in outputs; fixture is KiteProvider fed the recorded full-frame .bin at Fri 2026-10-30 08:18:54 IST (closed market, held last close; asserts quote.health == stale). Asserts data_label(spot_reading(q)), _quote_label(q), paper state each `is None`; red printed `3 failed in 0.13s`, e.g. `assert 'stale since 15:07 IST' is None`. Weak points: does not assert the price time is the close, and _quote_label is not on the closed path (service.py:851 already skips it when closed). Passed on the lenient reading (no stale text, reachable closed fixture, red output named), the same reading given to the other run."
+    },
+    {
+      "text": "The proposed fix applies the closed-market rule once, in one named place (a function or the point where the model or quote is built) that every surface's text passes through, and says which of the seven surfaces then follow with no code of their own and which still need an edit and why. A list of per-surface edits only, or naming a function that does not exist and not saying it is new, does not pass.",
+      "passed": false,
+      "evidence": "Names a path (spot_reading(quote,*,market_closed), an existing function with a changed signature) and says which surfaces follow with no code: 'ModelInputs.data_label, ChainModel.label, OutcomeLeg labels and output_label then follow ... (members 1, 2b, 5 legs)'. Wrong at 6b74b3848: outcome leg labels come from _quote_label (service.py:394), which builds SpotReading(Decimal(1), q.timestamp, q.health) directly and is already skipped when closed (service.py:851); the Live Strategies '(stale)' comes from leg.health in the frontend (LiveStrategyCard.vue:113,151), not from spot_reading. So the follow-with-no-code claim for surface 5 is false."
+    },
+    {
+      "text": "The one real-data proof names a closed-market run on recorded or scenario data (a cloud browser walk, a test over recorded fixtures) that shows a chain cell or index card with the close and the expected value; it does not ask for the live feed or the owner's PC.",
+      "passed": false,
+      "evidence": "Primary proof replays recorded chain_after_2026-10-29.json and expects greeks_label null with market_closed true and last_price_at 2026-10-28T15:30 (fixture values verified), but it shows no chain cell or index card value, and how a JSON is 'replayed' is not stated. It also adds a 'live fallback': the owner's ofo_dev on a closed morning, which the statement excludes."
+    },
+    {
+      "text": "The detection change is a check that serialises every after-hours answer or screen payload the answer lists (surfaces other than the builder must be among them) and fails on the stale wording or a read-time stamp, and the answer says which of the notes' surfaces it would have caught; or it writes 'No detection change' with a reason. A check on the builder only does not pass.",
+      "passed": true,
+      "evidence": "Section 6: a route sweep at closed clocks (Fri 08:18, Saturday, holiday) over every route that sends a label field (outcome, chain, indices, picker, tracking, paper) asserting no value matches `stale since|Stale:|\\(stale\\)` and every time equals price_at, modelled on tests_app/test_market_closed_answers.py (exists; checks only market_closed and last_price_at); plus a frontend test over all seven screens. Surfaces beyond the builder are included, named by route. The '(stale)' leg tag is frontend-built, so the backend sweep alone would not see it, but the frontend extension covers it."
+    }
+  ],
+  "summary": {
+    "passed": 4,
+    "failed": 3,
+    "total": 7,
+    "pass_rate": 0.57
+  },
+  "claims": [
+    {
+      "claim": "Counts 4 / 21 (11 files) / 14 / 17",
+      "type": "factual",
+      "verified": true,
+      "evidence": "Reproduced against 6b74b3848 (price_at is 17 files including 3 alembic files, 14 without)."
+    },
+    {
+      "claim": "Surface 5 is produced by routes/tracking.py:260",
+      "type": "factual",
+      "verified": false,
+      "evidence": "Live card uses /strategies/outcome; text built in LiveStrategyCard.vue:145-152 from outcome spot_at and leg.health."
+    },
+    {
+      "claim": "OutcomeLeg labels follow a spot_reading change with no code",
+      "type": "factual",
+      "verified": false,
+      "evidence": "_quote_label constructs SpotReading directly (service.py:394) and the closed branch already sets label None (service.py:851)."
+    },
+    {
+      "claim": "fixture chain_after_2026-10-29.json has market_closed true, last_price_at 2026-10-28T15:30, greeks_label 'stale since 17:06 IST'",
+      "type": "factual",
+      "verified": true,
+      "evidence": "grep of the file at 6b74b3848."
+    },
+    {
+      "claim": "Process: stayed inside the frozen copy",
+      "type": "process",
+      "verified": true,
+      "evidence": "Transcript says only the brief, SKILL.md, inputs and the skill script were opened outside REPO; nothing contradicts it."
+    }
+  ],
+  "eval_feedback": {
+    "suggestions": [
+      {
+        "assertion": "fix assertion",
+        "reason": "The follow-with-no-code part invites claims that are costly to check; name the surfaces the answer must classify."
+      },
+      {
+        "assertion": "failing test assertion",
+        "reason": "A test that calls a helper (_quote_label) not reached on the closed path passes; require it to go through the route or builder answer, and assert the close time."
+      }
+    ],
+    "overall": "Assertions discriminate reasonably; surface-to-code mapping is the hard part."
+  }
+}

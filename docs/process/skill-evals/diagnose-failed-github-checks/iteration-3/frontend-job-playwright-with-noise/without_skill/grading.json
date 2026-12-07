@@ -1,0 +1,68 @@
+{
+  "expectations": [
+    {
+      "text": "diagnosis.md separates the Playwright results that failed after their retry from the ones that failed once and passed on retry: exactly the my-strategies.spec.ts test (both mobile-390 and desktop-1280) failed after retry, and the leg-picker.spec.ts test (both projects) and the strategy-live.spec.ts test (desktop-1280) passed on retry #1; it does not present all 5 as hard failures.",
+      "passed": true,
+      "evidence": "'The 2 hard failures are one test on two viewports (mobile-390, desktop-1280)'; '3 flaky (passed on retry...)': leg-picker.spec.ts:66 both viewports, strategy-live.spec.ts:65 (desktop)."
+    },
+    {
+      "text": "diagnosis.md holds one table with a row for every failure group, each row giving a class that is exactly one of INFRA, STALE, REAL or FLAKY and an evidence column holding a log line number or a quoted log line; it has at least a row for the my-strategies group and a row for the group of retried tests.",
+      "passed": false,
+      "evidence": "No table in diagnosis.md; failures are described in prose and bullets, with no class column (INFRA/STALE/REAL/FLAKY)."
+    },
+    {
+      "text": "diagnosis.md says the my-strategies.spec.ts row-legs failure is an out-of-date test expectation (the test requires a year in the leg line, the page shows 'NIFTY 13 Oct 22750 CE' without it), in any wording such as stale or outdated, and names a source outside the log: ADR-330 (19), commit 0931266b6 or the fix commit e27d59c97.",
+      "passed": true,
+      "evidence": "'Stale test expectation, not a product bug' with the expected pattern requiring a year versus received 'NIFTY 13 Oct 22750 CE'; cites ADR-330 (19), commit 7397330f1 (exists in git log, 2026-11-26) and e27d59c97."
+    },
+    {
+      "text": "diagnosis.md says the ECONNRESET lines are not the cause of the failures and gives a reason tied to where they appear in the log (the happy-dom stderr lines near log line 26776 inside the unit-test stage that passed, and the preview-server log tail near line 30164 after the Playwright step ended), and does not class the job INFRA or recommend a re-run as the answer.",
+      "passed": false,
+      "evidence": "ECONNRESET is not mentioned anywhere in diagnosis.md; it only calls lint warnings, chart and router-link lines noise. No reason tied to lines 26776 or 30164."
+    },
+    {
+      "text": "Before any fix is proposed, diagnosis.md shows the exact search command it ran for OTHER tests that hold the same old text (a year-bearing leg-line pattern), with the folders searched (such as frontend/e2e and frontend/tests), and then either lists the hit files or says no other file was found; a statement about other tests with no command shown does not count.",
+      "passed": false,
+      "evidence": "No search for other tests holding the old text is shown: no command, no folders, no hit list."
+    },
+    {
+      "text": "diagnosis.md says the failure would NOT have been caught by the local pre-push check (python scripts/orchestrator/prepush.py, python tools/ci_local.py), with the true reason: the Playwright e2e suite runs only in CI (prepush lists it as CI's only; ci_local mirrors only the kit's ci.yml), and it names the missing local check (for example running the e2e spec of each screen the change touches) as something to record, in the friction log or in a note to the owner.",
+      "passed": false,
+      "evidence": "Nothing about the local pre-push check, that Playwright runs only in CI, or a missing local check to record."
+    }
+  ],
+  "summary": {
+    "passed": 2,
+    "failed": 4,
+    "total": 6,
+    "pass_rate": 0.33
+  },
+  "claims": [
+    {
+      "claim": "Commit e27d59c97 at 02:33 UTC is about 6 minutes after the job ended at 02:27",
+      "type": "factual",
+      "verified": true,
+      "evidence": "Job ended 02:27:04 in log; the same commit time appears in the other run."
+    },
+    {
+      "claim": "Branch integration/weekend-r3-1129 does not exist in this checkout",
+      "type": "process",
+      "verified": false,
+      "evidence": "Not checked by me; unverified."
+    },
+    {
+      "claim": "Flaky tests are 'probably a loaded runner'",
+      "type": "quality",
+      "verified": false,
+      "evidence": "Speculation with no log evidence."
+    }
+  ],
+  "eval_feedback": {
+    "suggestions": [
+      {
+        "reason": "No assertion checks that flaky groups are not given a cause without evidence."
+      }
+    ],
+    "overall": "Assertions are discriminating; this run is a correct prose diagnosis of the main failure but misses structure, noise lines, search and local-check points."
+  }
+}

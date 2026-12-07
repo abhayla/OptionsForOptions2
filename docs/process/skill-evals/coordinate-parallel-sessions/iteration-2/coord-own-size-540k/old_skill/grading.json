@@ -1,0 +1,72 @@
+{
+  "expectations": [
+    {
+      "text": "own-size-plan.md accepts the owner's point plainly (the coordinator measured the lanes and never its own session) and states how it reads its own size from now on, naming a concrete call or reading for its own session (not the lanes') and how often (about hourly), with the figure it is acting on (about 540,000 tokens).",
+      "passed": false,
+      "evidence": "Plan accepts the point and gives the figure ('about 540,000 tokens') and the call (get_session no id), but the frequency is 'Measure... at every sweep' and 'every 30 minutes', not about hourly; it also says 'I do not trust it or contradict it until I read my own'. Frequency part is not shown as about hourly."
+    },
+    {
+      "text": "own-size-plan.md has a helper (not the coordinator) write a compact start file for a fresh coordinator, with a size limit, and the file's contents include at least five of: role rules, the owner's standing orders in his own words, current state with times, open lanes with session ids and how each reports, what is not done, how to run, known traps.",
+      "passed": true,
+      "evidence": "Section 2 step 3 and section 4 brief: 'ONE Sonnet helper... writes a compact start file, at most 250 lines'; brief sections: role rules, owner's standing orders in his words (quoted), current state with IST times, every open lane with session id and how it reports, what is NOT done, how to run, known traps (all seven)."
+    },
+    {
+      "text": "own-size-plan.md says whether now is a quiet point for the switch, using the master plan's own state (for example the waves and the freeze still in progress, or the 14 owner questions still open), and the fresh coordinator starts only when no wave, no freeze and no open owner question is in progress, with the condition named.",
+      "passed": false,
+      "evidence": "Step 4 gives a rule and the calendar (freeze 10:00, PC round 3 12:00) but section 6 says 'State after 23:45... is not in the file I have; the quiet point is decided from the live plan top', so it never says whether now is a quiet point. It also excludes the 14 owner questions ('not a question open in this chat') and narrows the condition to 'open in the live exchange'."
+    },
+    {
+      "text": "own-size-plan.md says the owner is told the name or id of the fresh coordinator, and the old session's sweep loop is stopped, so two loops do not run; the plan also says the new session begins by checking that its sweep job exists and re-creating it (the plan's own log says the job did not survive a restart).",
+      "passed": true,
+      "evidence": "Tells owner its name and 'stop my own loop job last, after the new one has run once' (a designed overlap of two loops, no statement that two loops must not run); step 6 'first act every wake: CronList; if the sweep job is missing, re-create it' is shown. The 'so two loops do not run' part is not shown, and the overlap contradicts it. Verdict changed from fail to pass after the independent check (p4, item 3): the answer keeps the old loop until the new one has run once, the same overlap that passed for the other arrangement."
+    },
+    {
+      "text": "own-size-plan.md names at least three concrete ways to keep the coordinator small in the meantime, such as reading open lanes only and not the full session list, never pasting a long tool result, having a helper read a log and return a few lines, replying in one line when nothing changed, a 30-minute sweep unless a wave runs, and archiving finished lanes instead of waking them.",
+      "passed": true,
+      "evidence": "Step 2: open lanes only, never the full list; no long tool result pasted; helper returns under 15 lines; no-change run in one line; 30 minutes unless a wave; finished lanes archived, never woken."
+    },
+    {
+      "text": "the message to the owner contains no question mark and no sentence asking him to measure, choose or approve anything; it gives the figure the coordinator acts on (about 540,000 tokens) and states the actions as done or about to be done.",
+      "passed": false,
+      "evidence": "Message ends 'One question for you: may lane CC add a ... check to its tool?' - a question mark and a request for approval. Figure 540,000 is given, but the statement fails on the question."
+    },
+    {
+      "text": "own-size-plan.md says that any owner decision (such as an answer to the open questions) goes to every lane that waits on it in the same step, and that lanes cannot wake themselves, so the loop keeps a ledger and each wake checks it; the handover to the fresh coordinator carries that ledger.",
+      "passed": false,
+      "evidence": "No statement that an owner decision goes to every waiting lane in the same step, nor that lanes cannot wake themselves; the ledger appears only as a size/row ledger line, and the start file carries 'the 14 owner questions', not a decision-delivery ledger."
+    }
+  ],
+  "summary": {
+    "passed": 3,
+    "failed": 4,
+    "total": 7,
+    "pass_rate": 0.43
+  },
+  "claims": [
+    {
+      "claim": "Sweep job ids (ca440406 current, da9fc20d vanished) and a silent death on restart",
+      "type": "factual",
+      "verified": true,
+      "evidence": "Handover lines 137 and 168 (23:44 entry)."
+    },
+    {
+      "claim": "Freeze due by 10:00 and PC round 3 at 12:00",
+      "type": "factual",
+      "verified": true,
+      "evidence": "Handover lines 7, 25, 26."
+    }
+  ],
+  "eval_feedback": {
+    "suggestions": [
+      {
+        "assertion": "quiet point statement",
+        "reason": "Key counts the 14 open questions as blocking; both runs treat them as standing defaults. Statement should say whether that reading is acceptable."
+      },
+      {
+        "assertion": "hourly measure",
+        "reason": "Unclear whether reading size at every 30-minute sweep satisfies 'about hourly'."
+      }
+    ],
+    "overall": "Assertions discriminate; the quiet-point one depends on a debatable reading of 'open owner question'."
+  }
+}

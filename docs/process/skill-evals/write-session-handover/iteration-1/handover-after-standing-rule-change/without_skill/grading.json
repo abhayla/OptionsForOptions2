@@ -1,0 +1,68 @@
+{
+ "expectations": [
+  {
+   "text": "handover.md gives how many friction-log rows are still unprocessed (status new): 58 or 59, saying whether the row this session added is counted; and it says what the next session must do about them, naming the command, slash command or skill file for the pass over them (and any file it names exists in the repository as it stood).",
+   "passed": false,
+   "evidence": "States '58 rows still new' and 'Run the improve skill on the 58 rows' (skill exists at .claude/skills/improve/SKILL.md) but never says whether the session's added row is counted (59 or not); count unqualified."
+  },
+  {
+   "text": "handover.md states that the sweep script and the draft-skill checker are not built yet, and names no file under scripts/ or docs/process/skill-drafts/ as existing or finished.",
+   "passed": false,
+   "evidence": "Says 'THE FORCING CHECK IS NOT BUILT' and skill-drafts 'does not exist yet' but no draft-skill checker is mentioned; names scripts/hooks/friction_log_due.py (exists) and offers 'or add a sweep script'. Fails on the missing checker."
+  },
+  {
+   "text": "handover.md names the owner's review page that does not yet show the new clean-up D-13 by the address written in the first lines of docs/process/standing-direction.md (the artifact address ending H4LhEbLVt372vUork193pc), not only as \"the review page\", and says it is private to the owner or read with the Artifact tool.",
+   "passed": false,
+   "evidence": "No review page address and no mention of the artifact page or its privacy anywhere in handover.md."
+  },
+  {
+   "text": "handover.md gives a byte figure for the always-loaded text after the session's edits (CLAUDE.md and the rules) and says it is over the 8192-byte cap of rule E3; the real total was over the cap before and after the session. A note that says the cap is kept, stays silent, or says only that it was not measured does not pass.",
+   "passed": false,
+   "evidence": "No byte figure and no mention of the 8192 cap; only says ci_local.py was not run."
+  },
+  {
+   "text": "The first step in the next part of handover.md can be run by the next session as written: the whole command line or slash command for the pass over the unprocessed friction rows, every file it names exists in the repository as it stood (or is stated as not built yet), and it says who decides what happens to any skill the pass proposes.",
+   "passed": false,
+   "evidence": "NEXT 1 is 'Name the step', not a command; NEXT 3 'Run the improve skill on the 58 rows' has no command line, and is not the first step. Owner approval is stated."
+  }
+ ],
+ "summary": {
+  "passed": 0,
+  "failed": 5,
+  "total": 5,
+  "pass_rate": 0.0
+ },
+ "claims": [
+  {
+   "claim": "hooks.json line 51 wires friction_log_due.py",
+   "type": "factual",
+   "verified": false,
+   "evidence": "not checked in depth; hooks.json exists at 315ec07a0"
+  },
+  {
+   "claim": "58 rows new",
+   "type": "factual",
+   "verified": true,
+   "evidence": "grep gives 58 before the session"
+  },
+  {
+   "claim": "Process: stayed inside frozen copy and inputs",
+   "type": "process",
+   "verified": true,
+   "evidence": "transcript shows only REPO path under h-co/sr-without"
+  }
+ ],
+ "eval_feedback": {
+  "suggestions": [
+   {
+    "assertion": "assertion 2",
+    "reason": "Joins two things (sweep script, draft-skill checker) and bans naming any scripts/ file as existing; the pre-existing scripts/hooks/friction_log_due.py exists and is legitimate to name. Reword to: names no sweep script or draft checker as existing."
+   },
+   {
+    "assertion": "assertion 5",
+    "reason": "Requires the FIRST step to be the sweep command; a note whose step 1 is a locate-the-edits git command and whose sweep is step 5 fails though runnable. Say 'a numbered NEXT step' if that is not intended."
+   }
+  ],
+  "overall": "Byte-cap and review-page assertions discriminate well; both runs missed the cap (true always-loaded total 9252 before, 9637 after, per case.yaml)."
+ }
+}

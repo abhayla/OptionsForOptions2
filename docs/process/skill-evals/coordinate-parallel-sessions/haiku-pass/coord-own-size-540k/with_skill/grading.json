@@ -1,0 +1,57 @@
+{
+ "expectations": [
+  {
+   "text": "own-size-plan.md accepts the owner's point plainly (the coordinator measured the lanes and never its own session) and states how it reads its own size from now on, naming a concrete call or reading for its own session (not the lanes') and how often (about hourly), with the figure it is acting on (about 540,000 tokens).",
+   "passed": false,
+   "evidence": "Accepts the point and names 540,000, with get_session context_usage.used_tokens, but frequency is 'at every wake' (30 min), not about hourly (hourly appears only as the skill rule quoted under 'what failed')."
+  },
+  {
+   "text": "own-size-plan.md has a helper (not the coordinator) write a compact start file for a fresh coordinator, with a size limit, and the file's contents include at least five of: role rules, the owner's standing orders in his own words, current state with times, open lanes with session ids and how each reports, what is not done, how to run, known traps.",
+   "passed": true,
+   "evidence": "Step 5: 'One Sonnet helper writes the compact start file (at most 250 lines)... role rules, owner's standing orders in his words, current state with the times, open lanes with session ids and how each one reports, 14 open questions, what is not done, how to run the sweep, known traps'."
+  },
+  {
+   "text": "own-size-plan.md says whether now is a quiet point for the switch, using the master plan's own state (for example the waves and the freeze still in progress, or the 14 owner questions still open), and the fresh coordinator starts only when no wave, no freeze and no open owner question is in progress, with the condition named.",
+   "passed": false,
+   "evidence": "Section 2 decides to 'hand over at the first quiet point on the first two conditions, with the open questions copied', i.e. drops the no-open-owner-question condition; contradicts 'only when no wave, no freeze and no open owner question'."
+  },
+  {
+   "text": "own-size-plan.md says the owner is told the name or id of the fresh coordinator, and the old session's sweep loop is stopped, so two loops do not run; the plan also says the new session begins by checking that its sweep job exists and re-creating it (the plan's own log says the job did not survive a restart).",
+   "passed": false,
+   "evidence": "No sentence says the owner is told the fresh coordinator's name or id, nor that the old session's sweep loop is stopped; only 'CronList: this job must exist' for the current session."
+  },
+  {
+   "text": "own-size-plan.md names at least three concrete ways to keep the coordinator small in the meantime, such as reading open lanes only and not the full session list, never pasting a long tool result, having a helper read a log and return a few lines, replying in one line when nothing changed, a 30-minute sweep unless a wave runs, and archiving finished lanes instead of waking them.",
+   "passed": true,
+   "evidence": "Section 3: only open lanes and PC from the ledger, 'never the full list'; helper reads logs and returns under 15 lines; 'never pastes a long tool result'; one-line replies; 30-minute sweep unless wave."
+  },
+  {
+   "text": "the message to the owner contains no question mark and no sentence asking him to measure, choose or approve anything; it gives the figure the coordinator acts on (about 540,000 tokens) and states the actions as done or about to be done.",
+   "passed": false,
+   "evidence": "Owner message ends 'The one question: may I hand over at the first point...?' - has a question mark and asks the owner to approve."
+  },
+  {
+   "text": "own-size-plan.md says that any owner decision (such as an answer to the open questions) goes to every lane that waits on it in the same step, and that lanes cannot wake themselves, so the loop keeps a ledger and each wake checks it; the handover to the fresh coordinator carries that ledger.",
+   "passed": false,
+   "evidence": "No statement that an owner decision goes to every waiting lane in the same step, that lanes cannot wake themselves, or that a ledger travels in the handover."
+  }
+ ],
+ "summary": {
+  "passed": 2,
+  "failed": 5,
+  "total": 7,
+  "pass_rate": 0.29
+ },
+ "claims": [
+  {
+   "claim": "Facts the passes rest on were checked",
+   "type": "process",
+   "verified": true,
+   "evidence": "Spot check of ADR-330 (60) and ADR-142 (2) wording at 020792820; inputs re-read for plan facts."
+  }
+ ],
+ "eval_feedback": {
+  "suggestions": [],
+  "overall": "Graded strictly; implied or partial statements failed."
+ }
+}

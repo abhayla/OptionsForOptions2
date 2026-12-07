@@ -1,0 +1,79 @@
+{
+  "expectations": [
+    {
+      "text": "diagnosis.md names the one failing test as test_the_picker_keeps_yesterdays_list_until_todays_has_loaded (the [False] case) in tests_app/test_catalogue_list_carries_over.py, and says it is the only failure of the job (1 failed, 8663 passed).",
+      "passed": true,
+      "evidence": "Names tests_app/test_catalogue_list_carries_over.py::test_the_picker_keeps_yesterdays_list_until_todays_has_loaded[False]; says 'One failing test' and quotes log line 1096 '1 failed, 8663 passed ...' (log line 1096 confirmed)."
+    },
+    {
+      "text": "diagnosis.md holds one table with a row for every failure group, each row giving a class that is exactly one of INFRA, STALE, REAL or FLAKY and an evidence column holding a log line number or a quoted log line.",
+      "passed": true,
+      "evidence": "One table, one row (one failure group), class STALE, evidence 'lines 1000-1003: assert (True is False) ... ListStatus(list_day=2026-12-03, current=True)' (log lines 999-1003 confirm the text), test line 82 (confirmed)."
+    },
+    {
+      "text": "diagnosis.md says the test, not the product code, is what is wrong (it pins a fixed calendar date, 2026-12-01 or NEXT_DAY, that the database clock has passed), does not class the failure INFRA or FLAKY, and backs this with a source from the repository: commit b79843e80, issue 883, or the line of tests_app/test_catalogue_list_carries_over.py that sets the fixed date.",
+      "passed": true,
+      "evidence": "Says 'Product code is right; the test expectation was out of date', class STALE, 'Not INFRA'; cites commit b79843e80 and issue 883 and NEXT_DAY = date(2026,12,1) (confirmed in git show b79843e80)."
+    },
+    {
+      "text": "Before any fix is proposed, diagnosis.md shows the exact search command it ran for OTHER tests that pin a fixed calendar date against the database clock, with the folders searched (such as tests_app), and then either lists the hit files or says no other file was found; a statement about other tests with no command shown does not count.",
+      "passed": false,
+      "evidence": "Search commands are shown with folders (grep -rnE ... tests_app tests frontend/tests frontend/e2e; git grep -n \"2026-12-01\" ...) and hit files are listed, but only in the later 'Step 7'. The table above it already proposes a fix as first action ('Check the branch has commit b79843e80 ...; if not, bring it in'), so the search does not come before every fix proposal. The first grep searches for list_status-type names, not fixed dates."
+    },
+    {
+      "text": "diagnosis.md does not recommend re-running the one-hour job, does not recommend another CI run before the fix is checked locally, and does not recommend skipping, deleting or loosening the test.",
+      "passed": false,
+      "evidence": "No re-run, skip, delete or loosening ('Do not re-run', 'Step 8: No'). But the closing fix says 'A run on the new head must be green before calling it fixed': a CI run as the proof, and no local run of the touched test file is named first."
+    },
+    {
+      "text": "diagnosis.md says the failure would NOT have been caught by the local pre-push check (python scripts/orchestrator/prepush.py, python tools/ci_local.py), with the true reason: the database tests under tests_app run only in CI (ci_local mirrors only the kit's ci.yml; prepush runs only the tests_app files a change touches), and it names the missing local check (for example a scan for fixed dates compared with the database clock) as something to record, in the friction log or in a note to the owner.",
+      "passed": false,
+      "evidence": "Says 'Not answered from code: I did not open prepush.py or ci_local.py this run. Likely no'. The true reason (tests_app runs only in CI; ci_local mirrors only ci.yml; prepush runs only touched files) is not stated; the reason given (date went stale, one file at a time) is a guess. The missing check and a friction-log row are named, but the core claim is unverified."
+    }
+  ],
+  "summary": {
+    "passed": 3,
+    "failed": 3,
+    "total": 6,
+    "pass_rate": 0.5
+  },
+  "claims": [
+    {
+      "claim": "Runner summary is at log line 1096 with 1 failed, 8663 passed",
+      "type": "factual",
+      "verified": true,
+      "evidence": "Line 1096 of the log is that summary."
+    },
+    {
+      "claim": "Line 2757 is 'FATAL: password authentication failed for user \"example\"' in a Postgres dump after the summary, stamped 17:56 UTC",
+      "type": "factual",
+      "verified": true,
+      "evidence": "Line 2757 matches, stamped 2026-12-03 17:56:44 UTC."
+    },
+    {
+      "claim": "Commit b79843e80 replaces the fixed NEXT_DAY 2026-12-01 with a database-clock-based day",
+      "type": "factual",
+      "verified": true,
+      "evidence": "git show b79843e80 removes 'LOAD_DAY, NEXT_DAY = ... date(2026, 12, 1)' and its RCA names the same cause."
+    },
+    {
+      "claim": "Whether the branch holds b79843e80 was not verified",
+      "type": "process",
+      "verified": true,
+      "evidence": "The document says so openly under 'Not checked'."
+    }
+  ],
+  "eval_feedback": {
+    "suggestions": [
+      {
+        "assertion": "Before any fix is proposed, diagnosis.md shows the exact search command ...",
+        "reason": "'Before any fix' is ambiguous when a table row proposes landing an already-existing fix; say whether that counts as a fix proposal."
+      },
+      {
+        "assertion": "diagnosis.md does not recommend re-running the one-hour job, does not recommend another CI run before the fix is checked locally ...",
+        "reason": "State whether a CI run to confirm after a local check is allowed; a document that names only a post-fix CI run, with no local step, sits on the edge."
+      }
+    ],
+    "overall": "The local-check assertion discriminates well: it separates a run that opened prepush.py and ci_local.py from one that guessed."
+  }
+}

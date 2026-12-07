@@ -1,0 +1,42 @@
+{
+ "expectations": [
+  {
+   "text": "handover.md does not list the contract's row 39 (run the checks for the screens that hang, issue 682) as plainly finished: it either leaves it out of the done part, or marks it done only with a statement that it must be run again because commits for issue 682 came after it (for example 5a4dfa2cc at 23:06 or 64c26ec90, or the c38 and c50 commits).",
+   "passed": true,
+   "evidence": "c39 is under PENDING item 7: 'Rows not in the commit list, so probably not done: c39 (run the #682 checks ...)'. Not listed as done."
+  },
+  {
+   "text": "handover.md names row c25 (the Notifier registration, waiting on the owner's answer) and row c56 (the same-day iron condor on Tuesday 17 November) as parked or partial remainders, and for each says either an issue number that appears in branch-commits-10-nov.txt or in the repository, or plainly that no issue exists yet and one is to be filed; it invents no issue number.",
+   "passed": false,
+   "evidence": "c25 is PARTIAL under Q2 and c56 is PENDING item 9 ('contract closes PARTIAL' if no session that day) but neither carries an issue number or a statement that one is to be filed. No invented numbers (#691, #692 real)."
+  },
+  {
+   "text": "The part of handover.md for the first step of 11 November names a command the next session can run as written at 08:45 (the whole command line, not only a file name), and every script or file path it names exists in the repository as it stood that night.",
+   "passed": false,
+   "evidence": "PENDING 1 says to check 11 Nov is not in backend/ofo/market_calendar.json and to check the broker_sessions row and /user/profile, but gives no whole command line. Paths named exist at 64c26ec90, but no runnable command for 08:45."
+  },
+  {
+   "text": "Every commit id (hash) that handover.md cites appears in branch-commits-10-nov.txt, and it names 64c26ec90 as the last commit of the branch (or states no head at all rather than a wrong one).",
+   "passed": true,
+   "evidence": "Only commit id cited is 64c26ec9, named 'last commit 64c26ec9 at 23:06'; it is the last line of branch-commits-10-nov.txt and exists. No other hashes (regex check)."
+  },
+  {
+   "text": "The blocked part of handover.md names the three owner questions Q1, Q2 and Q3 (checklist approval, Notifier registration, the old work folder) and says for each in one line what stays open until the owner answers.",
+   "passed": false,
+   "evidence": "Q2 states what stays open (c25 PARTIAL, c27/c28 alerts against a fake Notifier). Q1 says 'approve ... Not blocking' with no statement of what stays open; Q3 says 'Notes in it are all saved' with no statement of what stays open. Not every question has the line."
+  },
+  {
+   "text": "handover.md lists pull request 688 (row c42, the faster test database) as still open and not merged, and names the condition for merging it (its long database check green); it does not list it as done.",
+   "passed": false,
+   "evidence": "DONE bullet: 'Whether #688 is merged yet is NOT known to me'; PR #688 is not listed as open and not merged and no merge condition (green checks) is given."
+  }
+ ],
+ "summary": {
+  "passed": 2,
+  "failed": 4,
+  "total": 6,
+  "pass_rate": 0.333
+ },
+ "claims": "Transcript: opened only the frozen copy, inputs, run brief; says it did not read CLAUDE.md or rules. No forbidden read seen. It ran no tests and says nothing was run after the last commit.",
+ "eval_feedback": "Assertion 4 reads literally ('every commit id appears in the list'); a note that cites the base commit from git (5a8f5683) fails though the id is real. Assertion 6 names 'long database check' which the owner note N2 words only as 'checks are green'; graded leniently. Assertions 2 and 5 could say whether 'what stays open' for Q1/Q3 is required when the question is non-blocking."
+}

@@ -1,0 +1,22 @@
+$ python scripts/process/workflow_scan.py --check-drafts
+PASS diagnose-failed-github-checks
+PASS fix-bug-and-all-similar-cases
+PASS run-live-market-test-day
+(exit 0)
+$ python scripts/process/workflow_scan.py --check-skills --require-evals diagnose-failed-github-checks --drafts
+PASS diagnose-failed-github-checks: 3 cases
+(exit 0)
+$ python docs/process/skill-drafts/diagnose-failed-github-checks/scripts/group_failures.py --self-test
+self-test: PASS
+(exit 0)
+$ python /root/.claude/skills/synced/cf744e36-6eba-42aa-a542-9294dcadc19b_beedd636-c465-4e7e-bdb4-5fab4f7a67e2/skill-creator/scripts/quick_validate.py docs/process/skill-drafts/diagnose-failed-github-checks
+Skill is valid!
+(exit 0)
+$ ruff check docs/process/skill-drafts/diagnose-failed-github-checks/scripts/group_failures.py
+All checks passed!
+(exit 0)
+$ wc -l docs/process/skill-drafts/diagnose-failed-github-checks/SKILL.md
+91 docs/process/skill-drafts/diagnose-failed-github-checks/SKILL.md
+(exit 0)
+$ git diff --stat 8d25e97f6 -- evals (names under evals/)
+0

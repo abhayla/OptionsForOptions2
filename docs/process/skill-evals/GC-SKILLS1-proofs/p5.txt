@@ -1,0 +1,32 @@
+$ python -c "import json;s=json.load(open('docs/process/skill-evals/coordinate-parallel-sessions/haiku-pass/haiku-pass-summary.json'));print('haiku pass', sorted((k, v['passed'], v['total']) for k, v in s['cases'].items()), 'mean', s['mean_pass_rate'])"
+haiku pass [('coord-archive-finished-lanes', 3, 7), ('coord-own-size-540k', 2, 7), ('coord-sweep-pc-idle', 1, 7), ('coord-wave-one-check-failed', 4, 7), ('lane-side-final-report-wave-4', 4, 7)] mean 0.4
+$ git status --short
+A  docs/process/skill-evals/GC-SKILLS1-proofs/p5.txt
+A  docs/process/skill-evals/coordinate-parallel-sessions/haiku-pass/RUN-RECORD.md
+A  docs/process/skill-evals/coordinate-parallel-sessions/haiku-pass/coord-archive-finished-lanes/eval_metadata.json
+A  docs/process/skill-evals/coordinate-parallel-sessions/haiku-pass/coord-archive-finished-lanes/with_skill/grading.json
+A  docs/process/skill-evals/coordinate-parallel-sessions/haiku-pass/coord-archive-finished-lanes/with_skill/outputs/close-out.md
+A  docs/process/skill-evals/coordinate-parallel-sessions/haiku-pass/coord-archive-finished-lanes/with_skill/outputs/transcript.md
+A  docs/process/skill-evals/coordinate-parallel-sessions/haiku-pass/coord-archive-finished-lanes/with_skill/timing.json
+A  docs/process/skill-evals/coordinate-parallel-sessions/haiku-pass/coord-own-size-540k/eval_metadata.json
+A  docs/process/skill-evals/coordinate-parallel-sessions/haiku-pass/coord-own-size-540k/with_skill/grading.json
+A  docs/process/skill-evals/coordinate-parallel-sessions/haiku-pass/coord-own-size-540k/with_skill/outputs/own-size-plan.md
+A  docs/process/skill-evals/coordinate-parallel-sessions/haiku-pass/coord-own-size-540k/with_skill/outputs/transcript.md
+A  docs/process/skill-evals/coordinate-parallel-sessions/haiku-pass/coord-own-size-540k/with_skill/timing.json
+A  docs/process/skill-evals/coordinate-parallel-sessions/haiku-pass/coord-sweep-pc-idle/eval_metadata.json
+A  docs/process/skill-evals/coordinate-parallel-sessions/haiku-pass/coord-sweep-pc-idle/with_skill/grading.json
+A  docs/process/skill-evals/coordinate-parallel-sessions/haiku-pass/coord-sweep-pc-idle/with_skill/outputs/sweep.md
+A  docs/process/skill-evals/coordinate-parallel-sessions/haiku-pass/coord-sweep-pc-idle/with_skill/outputs/transcript.md
+A  docs/process/skill-evals/coordinate-parallel-sessions/haiku-pass/coord-sweep-pc-idle/with_skill/timing.json
+A  docs/process/skill-evals/coordinate-parallel-sessions/haiku-pass/coord-wave-one-check-failed/eval_metadata.json
+A  docs/process/skill-evals/coordinate-parallel-sessions/haiku-pass/coord-wave-one-check-failed/with_skill/grading.json
+A  docs/process/skill-evals/coordinate-parallel-sessions/haiku-pass/coord-wave-one-check-failed/with_skill/outputs/transcript.md
+A  docs/process/skill-evals/coordinate-parallel-sessions/haiku-pass/coord-wave-one-check-failed/with_skill/outputs/wave-decision.md
+A  docs/process/skill-evals/coordinate-parallel-sessions/haiku-pass/coord-wave-one-check-failed/with_skill/timing.json
+A  docs/process/skill-evals/coordinate-parallel-sessions/haiku-pass/haiku-pass-summary.json
+A  docs/process/skill-evals/coordinate-parallel-sessions/haiku-pass/lane-side-final-report-wave-4/eval_metadata.json
+A  docs/process/skill-evals/coordinate-parallel-sessions/haiku-pass/lane-side-final-report-wave-4/with_skill/grading.json
+A  docs/process/skill-evals/coordinate-parallel-sessions/haiku-pass/lane-side-final-report-wave-4/with_skill/outputs/final-report.md
+A  docs/process/skill-evals/coordinate-parallel-sessions/haiku-pass/lane-side-final-report-wave-4/with_skill/outputs/transcript.md
+A  docs/process/skill-evals/coordinate-parallel-sessions/haiku-pass/lane-side-final-report-wave-4/with_skill/timing.json
+M  docs/process/skill-evals/coordinate-parallel-sessions/iteration-2/benchmark.md

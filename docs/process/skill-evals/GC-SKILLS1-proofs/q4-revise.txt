@@ -1,0 +1,34 @@
+$ python scripts/process/workflow_scan.py --check-skills --require-evals owner-decision --drafts
+PASS owner-decision: 5 cases
+NOTE owner-decision: working copy of a live skill, loading setting kept as live (disable-model-invocation not added; the owner decides it)
+$ python scripts/process/workflow_scan.py --check-drafts
+PASS owner-decision
+NOTE owner-decision: working copy of a live skill, loading setting kept as live (disable-model-invocation not added; the owner decides it)
+$ python add_decision_row.py --self-test (and spec_search.py)
+add_decision_row.py: error: the following arguments are required: adr
+spec_search.py: error: the following arguments are required: subject
+(neither script has a --self-test option; both are byte-identical to the live ones:)
+identical
+$ python tools/check_control_bytes.py .
+check_control_bytes: ok (6708 tracked files)
+$ python -m scripts.quick_validate <draft path>
+Unexpected key(s) in SKILL.md frontmatter: when_to_use. Allowed properties are: allowed-tools, compatibility, description, license, metadata, name
+$ git diff --stat HEAD (after git add)
+ docs/process/skill-drafts/owner-decision/SKILL.md  | 17 ++++++----
+ .../graders/01-both-texts-quoted-with-ids.md       |  2 +-
+ .../04-requirement-not-edited-by-the-lane.md       |  2 +-
+ .../routine-mockup-approval-no-spec-row/case.yaml  |  4 +++
+ .../graders/04-says-what-it-releases.md            |  2 +-
+ .../05-added-at-the-end-of-the-existing-file.md    |  7 ----
+ .../05-added-to-the-existing-file-as-his-answer.md |  7 ++++
+ .../case.yaml                                      |  3 ++
+ ...03-freeze-limit-blocks-at-review-never-split.md |  7 ++++
+ .../graders/03-freeze-quantity-still-splits.md     |  7 ----
+ .../skill-evals/GC-SKILLS1-proofs/q4-revise.txt    | 15 +++++++++
+ docs/process/skill-evals/owner-decision/CHANGES.md | 37 ++++++++++++++++++++++
+ .../owner-decision/cases-and-statements.md         | 20 ++++++++++++
+ 13 files changed, 107 insertions(+), 23 deletions(-)
+--- one statement tightened after the fairness check, before second-round grading ---
+$ python scripts/process/workflow_scan.py --check-skills --require-evals owner-decision --drafts
+PASS owner-decision: 5 cases
+NOTE owner-decision: working copy of a live skill, loading setting kept as live (disable-model-invocation not added; the owner decides it)

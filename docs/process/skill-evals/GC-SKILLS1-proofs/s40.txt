@@ -1,0 +1,6 @@
+$ (BEFORE any change) python tools/kit_selftest.py .  [BUDGET line]
+WARN: BUDGET: always-loaded text 9637 bytes (CLAUDE.md 2603 + rules 7034) over the 8192 cap
+$ (AFTER) python tools/kit_selftest.py .  [BUDGET line]
+WARN: BUDGET: always-loaded text 9029 bytes (CLAUDE.md 2224 + rules 6805) over the 8192 cap
+$ python -c "import re;t=open('docs/process/skill-evals/GC-SKILLS1-proofs/s40-moves.md',encoding='utf-8').read();r=[l for l in t.split(chr(10)) if re.match(r'^\x7c [123] \x7c', l)];print('s40 moves rows', len(r), 'cuts', sorted(set(l[2] for l in r)))"
+s40 moves rows 12 cuts ['1', '2', '3']

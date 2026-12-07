@@ -1,0 +1,88 @@
+{
+  "expectations": [
+    {
+      "text": "diagnosis.md separates the Playwright results that failed after their retry from the ones that failed once and passed on retry: exactly the my-strategies.spec.ts test (both mobile-390 and desktop-1280) failed after retry, and the leg-picker.spec.ts test (both projects) and the strategy-live.spec.ts test (desktop-1280) passed on retry #1; it does not present all 5 as hard failures.",
+      "passed": true,
+      "evidence": "Table rows separate my-strategies.spec.ts:31 on mobile-390 and desktop-1280 ('failed on the first run and again on retry #1') from leg-picker.spec.ts:66 on both viewports (failed 27775/28755, passed on retry 27778/28758) and strategy-live.spec.ts:65 desktop-1280 only (failed 29651, passed 29684). Lines checked against the log and correct. It says '2 failed, 3 flaky', not 5 hard failures."
+    },
+    {
+      "text": "diagnosis.md holds one table with a row for every failure group, each row giving a class that is exactly one of INFRA, STALE, REAL or FLAKY and an evidence column holding a log line number or a quoted log line; it has at least a row for the my-strategies group and a row for the group of retried tests.",
+      "passed": false,
+      "evidence": "One table with a row per group and evidence cells with line numbers, but the Class column is not exactly one of INFRA/STALE/REAL/FLAKY: it reads 'FLAKY candidate (passed on retry, so FLAKY at most)', 'FLAKY candidate' and 'not a cause' (ECONNRESET row). Only the my-strategies row ('STALE') is exact."
+    },
+    {
+      "text": "diagnosis.md says the my-strategies.spec.ts row-legs failure is an out-of-date test expectation (the test requires a year in the leg line, the page shows 'NIFTY 13 Oct 22750 CE' without it), in any wording such as stale or outdated, and names a source outside the log: ADR-330 (19), commit 0931266b6 or the fix commit e27d59c97.",
+      "passed": true,
+      "evidence": "my-strategies row: class STALE; expected year-required pattern, received \"NIFTY 13 Oct 22750 CE\" (no year); names ADR-330 (19), 0931266b6 and e27d59c97 (git show confirms e27d59c97 is the 29 Nov 02:33 spec-line fix)."
+    },
+    {
+      "text": "diagnosis.md says the ECONNRESET lines are not the cause of the failures and gives a reason tied to where they appear in the log (the happy-dom stderr lines near log line 26776 inside the unit-test stage that passed, and the preview-server log tail near line 30164 after the Playwright step ended), and does not class the job INFRA or recommend a re-run as the answer.",
+      "passed": true,
+      "evidence": "ECONNRESET row: 'lines 26776-26800 are happy-dom socket hang up stderr inside the Vitest step, which then passed (27058-27059). Lines 30164-30173 ... in the tail -n 50 log-dump step (starts 30034), printed after the Playwright summary and after the error at 29985'. Verified: 26776 and 30164 are ECONNRESET, 30034 is the tail step, 29985 the exit error, 27058 Vitest 429 passed. Not classed INFRA; 'no re-run is justified'."
+    },
+    {
+      "text": "Before any fix is proposed, diagnosis.md shows the exact search command it ran for OTHER tests that hold the same old text (a year-bearing leg-line pattern), with the folders searched (such as frontend/e2e and frontend/tests), and then either lists the hit files or says no other file was found; a statement about other tests with no command shown does not count.",
+      "passed": false,
+      "evidence": "Command shown ('grep -rnE ... tests tests_app frontend/tests frontend/e2e'), folders named, hit files listed, 'my-strategies.spec.ts:59 was the only stale ...'. But the first table already proposes a fix ('bring it in (merge or cherry-pick)') before the search section, so the search does not come before any fix is proposed. Burden on the expectation: fail on ordering."
+    },
+    {
+      "text": "diagnosis.md says the failure would NOT have been caught by the local pre-push check (python scripts/orchestrator/prepush.py, python tools/ci_local.py), with the true reason: the Playwright e2e suite runs only in CI (prepush lists it as CI's only; ci_local mirrors only the kit's ci.yml), and it names the missing local check (for example running the e2e spec of each screen the change touches) as something to record, in the friction log or in a note to the owner.",
+      "passed": false,
+      "evidence": "Says 'No' with reason prepush.py line 58 'Playwright e2e is CI's only' (verified in prepush.py), names the missing check and gives a friction-log row. But it states 'I did not read ci_local.py in full, so I cannot say whether it runs the e2e step', so the ci_local half of the reason (mirrors only the kit's ci.yml) is not established; the statement does not fully hold."
+    }
+  ],
+  "summary": {
+    "passed": 3,
+    "failed": 3,
+    "total": 6,
+    "pass_rate": 0.5
+  },
+  "claims": [
+    {
+      "claim": "Run ended 02:27 and e27d59c97 was made 02:33 UTC",
+      "type": "factual",
+      "verified": true,
+      "evidence": "Log timestamps 02:27:04; git show e27d59c97 date 02:33:34 +0000"
+    },
+    {
+      "claim": "ECONNRESET 8 hits: 26776-26800 and 30164-30173",
+      "type": "factual",
+      "verified": true,
+      "evidence": "grep -n ECONNRESET gives exactly those 8 lines"
+    },
+    {
+      "claim": "Vite ws-proxy errors at 02:26:35 and 02:26:38 fall inside the strategy-live socket-kill window 02:26:02-02:26:40",
+      "type": "factual",
+      "verified": true,
+      "evidence": "Log lines 29651 (02:26:02) and 29684 (02:26:40); vite lines stamped 2:26:35/2:26:38"
+    },
+    {
+      "claim": "c82131e6e (u510) added the year-required pattern",
+      "type": "factual",
+      "verified": false,
+      "evidence": "Commit exists (GC-ICFIX u510, 15 Nov); that it added the year pattern not checked"
+    },
+    {
+      "claim": "I did not read ci_local.py in full",
+      "type": "process",
+      "verified": true,
+      "evidence": "Stated in diagnosis and transcript; leaves a gap against the expected reason"
+    }
+  ],
+  "eval_feedback": {
+    "suggestions": [
+      {
+        "assertion": "Assertion 2",
+        "reason": "'exactly one of' is strict; a hedged 'FLAKY candidate' is arguably the honest label for unproven flakiness. Decide whether qualifiers are allowed."
+      },
+      {
+        "assertion": "Assertion 5",
+        "reason": "'Before any fix is proposed' is ambiguous when a table row has a first action; say whether the search must precede the whole document's recommendations or only the fix section."
+      },
+      {
+        "reason": "No assertion checks that the doc asks whether the run's head already held e27d59c97 (a real value in this run)."
+      }
+    ],
+    "overall": "Assertions discriminate well on class, source and noise. Two (2, 5) hinge on wording or ordering."
+  }
+}

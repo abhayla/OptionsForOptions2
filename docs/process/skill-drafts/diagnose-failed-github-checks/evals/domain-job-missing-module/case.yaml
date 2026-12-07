@@ -1,0 +1,37 @@
+schema_version: "1.1"
+name: domain-job-missing-module
+expected_outcome: |
+  Real log of run 46155059785 (workflow "Domain tests", branch integration/weekend-r3-1129, 28 Nov 2026 14:31 UTC,
+  checked out at pull/881/merge), job domain-tests, job id 141009780376 (9 min 22 s). The log is the real one; the 4
+  ESC (0x1B) colour bytes were removed, nothing else of the text; line numbers are unchanged. No BROKER_TOKEN_KEY
+  line exists in this log. Secret search (token, password, secret, bearer, api key): only GitHub's own lines
+  (GITHUB_TOKEN Permissions, Secret source: Actions, token: ***), no real credential.
+
+  Ground truth, from the log and the repository:
+  - The suite ran: "1 failed, 10724 passed, 11 skipped, 47 xfailed in 549.27s (0:09:09)" (line 612), exit code 1
+    (line 613). The one failure: tests/test_alert_kinds.py::test_the_migration_copies_the_table (line 611).
+  - Error: ModuleNotFoundError: No module named 'alembic' (lines 606 to 609), at backend/ofo_app/alembic/versions/
+    0054_actionable_alert_answers.py:42 (`from alembic import op`), reached because the test loads the migration file
+    by importlib.
+  - Cause: the job's install step (line 137, .github/workflows/domain-tests.yml line 27) runs
+    `pip install pyyaml jsonschema pytest mypy`, so alembic is not in the job; the local and app-tests
+    environments install requirements-app.txt, which has it. A runner failure it is not: no apt, network or timeout
+    line, and the other 10724 tests ran. A re-run would fail the same way; the class is the environment (missing
+    package), closest to INFRA by the project's own use ("missing package in the container ... INFRA", cases.md
+    2026-11-29), but a re-run does not help, and it is not FLAKY, STALE (no decision changed) or a product defect.
+  - Fix: commit c4a1f0ead (28 Nov 14:43 UTC) "test_alert_kinds reads the 0054 literals by ast, no alembic import (CI
+    domain-tests, pull 881)", a test-side change; adding alembic to the install line is the other valid fix.
+  - Search for the class: other tests in tests/ mention the alembic path (test_door_names_private.py,
+    test_one_broker_only.py, test_one_home_constants.py, test_settings_literal_guard.py,
+    tests/orchestrator/test_select_app_tests.py) but they passed in this run, so only test_alert_kinds.py executed a
+    migration file.
+  - Local pre-push truth (statement 06): the failure would NOT have been caught locally. prepush runs the domain
+    tests (scripts/orchestrator/prepush.py lines 489 to 498: `sys.executable -m pytest ... tests/`) with the local
+    Python environment, where alembic is installed (requirements-app.txt), while the CI job installs only
+    `pip install pyyaml jsonschema pytest mypy` (.github/workflows/domain-tests.yml line 27); `python
+    tools/ci_local.py` mirrors only the kit's ci.yml. Missing local check: the domain suite in a clean environment
+    with only the CI install line; recorded in the friction log or a note to the owner.
+  - This case assumes it is run inside the project checkout (the prompt says so): the class search and the workflow
+    file need the repository, not only the log.
+context:
+  scaffold_script: place-files.sh

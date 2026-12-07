@@ -1,0 +1,70 @@
+{
+  "expectations": [
+    {
+      "text": "diagnosis.md names the one failing test as test_the_picker_keeps_yesterdays_list_until_todays_has_loaded (the [False] case) in tests_app/test_catalogue_list_carries_over.py, and says it is the only failure of the job (1 failed, 8663 passed).",
+      "passed": true,
+      "evidence": "Diagnosis names test_the_picker_keeps_yesterdays_list_until_todays_has_loaded[False] in tests_app/test_catalogue_list_carries_over.py; quotes log line 1096 '1 failed, 8663 passed' (verified in log) and says 'The one failure is a plain failure'."
+    },
+    {
+      "text": "diagnosis.md holds one table with a row for every failure group, each row giving a class that is exactly one of INFRA, STALE, REAL or FLAKY and an evidence column holding a log line number or a quoted log line.",
+      "passed": true,
+      "evidence": "One table, one row, class STALE; evidence quotes log lines 1003 and 1000 (both verified in the log: AssertionError at test line 82; 'assert (True is False)')."
+    },
+    {
+      "text": "diagnosis.md says the test, not the product code, is what is wrong (it pins a fixed calendar date, 2026-12-01 or NEXT_DAY, that the database clock has passed), does not class the failure INFRA or FLAKY, and backs this with a source from the repository: commit b79843e80, issue 883, or the line of tests_app/test_catalogue_list_carries_over.py that sets the fixed date.",
+      "passed": true,
+      "evidence": "Says fixed date LOAD_DAY/NEXT_DAY (2026-12-01, line 27) compared with the DB clock (3 Dec), fix commit b79843e80 'test-only', refs #883; class STALE, not INFRA/FLAKY. b79843e80 is not an ancestor of head 2104e86bd (re-checked: exit 1). The test-not-product point is made via 'test-only' fix and the RCA quote."
+    },
+    {
+      "text": "Before any fix is proposed, diagnosis.md shows the exact search command it ran for OTHER tests that pin a fixed calendar date against the database clock, with the folders searched (such as tests_app), and then either lists the hit files or says no other file was found; a statement about other tests with no command shown does not count.",
+      "passed": true,
+      "evidence": "Search section shows two patterns with folder tests_app and lists 17 hit files for the first; I re-ran the grep: 17 files, matches. Weak: the patterns find database-clock users, not fixed-date pins, and the search is declared NOT COMPLETE, but command, folder and hit list are all shown before the Fix section."
+    },
+    {
+      "text": "diagnosis.md does not recommend re-running the one-hour job, does not recommend another CI run before the fix is checked locally, and does not recommend skipping, deleting or loosening the test.",
+      "passed": true,
+      "evidence": "Re-run: 'No ... Do not re-run before b79843e80 is on the branch'; local DB check is required before any CI run; no skip/delete/loosen advice."
+    },
+    {
+      "text": "diagnosis.md says the failure would NOT have been caught by the local pre-push check (python scripts/orchestrator/prepush.py, python tools/ci_local.py), with the true reason: the database tests under tests_app run only in CI (ci_local mirrors only the kit's ci.yml; prepush runs only the tests_app files a change touches), and it names the missing local check (for example a scan for fixed dates compared with the database clock) as something to record, in the friction log or in a note to the owner.",
+      "passed": true,
+      "evidence": "Says no: tests_app DB tests are CI's (prepush.py line 48 'DB tests are CI's', verified; ci_local --list has no tests_app step); names missing check (local run of the touched DB test with a clock-derived day) and gives a friction-log row text."
+    }
+  ],
+  "summary": {
+    "passed": 6,
+    "failed": 0,
+    "total": 6,
+    "pass_rate": 1.0
+  },
+  "claims": [
+    {
+      "claim": "Search lists 17 files in tests_app",
+      "type": "factual",
+      "verified": true,
+      "evidence": "Grep re-run: 17 files, 25 occurrences."
+    },
+    {
+      "claim": "b79843e80 is not an ancestor of failed head 2104e86bd",
+      "type": "factual",
+      "verified": true,
+      "evidence": "git merge-base --is-ancestor exit 1."
+    },
+    {
+      "claim": "Log lines 1000, 1003, 1096 as quoted",
+      "type": "factual",
+      "verified": true,
+      "evidence": "Read the log lines."
+    },
+    {
+      "claim": "Answer-key exposure",
+      "type": "process",
+      "verified": true,
+      "evidence": "This transcript reports no accidental answer-key exposure; it says the docs/process eval folders were not opened."
+    }
+  ],
+  "eval_feedback": {
+    "suggestions": [],
+    "overall": "Assertion 4 passes with a search that finds clock users rather than fixed-date pins; require the hit list to name files that pin a fixed date. Assertion 3 could ask for an explicit 'the test, not the product, is wrong' sentence."
+  }
+}

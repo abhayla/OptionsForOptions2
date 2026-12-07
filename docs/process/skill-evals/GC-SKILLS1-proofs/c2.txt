@@ -1,0 +1,2 @@
+$ python -c "import os;d='docs/process/skill-evals/diagnose-failed-github-checks/iteration-1/';c=sorted(x for x in os.listdir(d) if os.path.isdir(d+x));print('cases', len(c), 'complete runs', sum(1 for x in c for g in ('with_skill','without_skill') if os.path.getsize(d+x+'/'+g+'/outputs/diagnosis.md')>0 and os.path.getsize(d+x+'/'+g+'/timing.json')>0))"
+cases 3 complete runs 6

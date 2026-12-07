@@ -1,0 +1,24 @@
+$ python scripts/process/workflow_scan.py --check-skills --require-evals owner-decision --drafts
+PASS owner-decision: 5 cases
+NOTE owner-decision: working copy of a live skill, loading setting kept as live (disable-model-invocation not added; the owner decides it)
+$ python scripts/process/workflow_scan.py --check-drafts
+PASS audit-unmerged-branches
+PASS coordinate-parallel-sessions
+PASS diagnose-failed-github-checks
+PASS fix-bug-and-all-similar-cases
+PASS lanes
+NOTE lanes: working copy of a live skill, loading setting kept as live (disable-model-invocation not added; the owner decides it)
+PASS merge-parallel-session-branches
+PASS owner-decision
+NOTE owner-decision: working copy of a live skill, loading setting kept as live (disable-model-invocation not added; the owner decides it)
+PASS run-live-market-test-day
+PASS write-session-handover
+$ cd <skill-creator> && python -m scripts.quick_validate <repo>/docs/process/skill-drafts/owner-decision
+Unexpected key(s) in SKILL.md frontmatter: when_to_use. Allowed properties are: allowed-tools, compatibility, description, license, metadata, name
+exit=1
+$ cd <skill-creator> && python -m scripts.quick_validate <repo>/.claude/skills/owner-decision   (the live skill, for comparison: the rejected key is its own)
+Unexpected key(s) in SKILL.md frontmatter: when_to_use. Allowed properties are: allowed-tools, compatibility, description, license, metadata, name
+exit=1
+$ git diff --stat 315ec07a0213e1b834f1aa63c7d8c1256a08fbd3 HEAD -- .claude/skills/owner-decision   (the live folder is untouched: no output expected)
+$ cmp docs/process/skill-drafts/owner-decision/add_decision_row.py .claude/skills/owner-decision/add_decision_row.py && cmp docs/process/skill-drafts/owner-decision/spec_search.py .claude/skills/owner-decision/spec_search.py && echo scripts-identical-to-live
+scripts-identical-to-live

@@ -1,0 +1,169 @@
+GC-SKILLS1 c7: trigger test of the draft skill diagnose-failed-github-checks (round 1 invalid, round 2 is the result)
+
+# Round 1 (invalid: run settings)
+Run with 10 workers and the 30-second limit. Every should-trigger request scored 0 of 2 (one 1 of 2), including requests that the one-worker diagnostic below passed 4 of 4.
+Its numbers (held-out 4/8 before, 5/8 after, 124 calls) and its soundness note below are kept as a record only. The SKILL.md wording derived from round 1 was replaced by round 2's (see the end of this file).
+Folder: trigger-test/round-1-invalid/.
+
+## run_loop flag list (python -m scripts.run_loop --help)
+--eval-set EVAL_SET (required), --skill-path SKILL_PATH (required), --description DESCRIPTION,
+--num-workers NUM_WORKERS (10), --timeout TIMEOUT (30 s per query), --max-iterations MAX_ITERATIONS (5),
+--runs-per-query RUNS_PER_QUERY (3), --trigger-threshold TRIGGER_THRESHOLD (0.5), --holdout HOLDOUT (0.4),
+--model MODEL (required), --verbose, --report REPORT ('auto' or 'none'), --results-dir RESULTS_DIR
+Split: stratified by should_trigger, seed 42; 20 requests give 12 train, 8 held-out. Best iteration is chosen by held-out score.
+
+## Command run, and by whom
+The main session ran it as a tracked background task: bash /tmp/claude-0/s/959783440651/scratchpad/trigger-c7/run.sh (rc=0), which holds
+cd $T; PYTHONPATH=$SC python -m scripts.run_loop --eval-set $T/trigger-eval.json --skill-path $T/diagnose-failed-github-checks --model claude-fable-5-2 --max-iterations 3 --runs-per-query 2 --report none --verbose --results-dir $T/results
+(T = /tmp/claude-0/s/959783440651/scratchpad/trigger-c7, scratch folder with its own .claude/; skill copy without evals/.)
+An earlier start of the same script with 21 requests (one request too many) was stopped by the builder after a few seconds and its partial output was discarded.
+
+## Last 30 lines of run_loop.log
+        {
+          "query": "run python tools/ci_local.py and tell me why it fails on my machine, the lint stage prints an error before pytest even starts",
+          "should_trigger": false,
+          "trigger_rate": 0.0,
+          "triggers": 0,
+          "runs": 2,
+          "pass": true
+        },
+        {
+          "query": "add a new github actions workflow file .github/workflows/e2e.yml that runs playwright on pull requests with a retry of 2 and uploads the trace artifacts",
+          "should_trigger": false,
+          "trigger_rate": 0.0,
+          "triggers": 0,
+          "runs": 2,
+          "pass": true
+        },
+        {
+          "query": "pytest on my laptop shows 3 failed in tests/test_scenario.py, the traceback says KeyError 'iv_shift'. help me debug the scenario code",
+          "should_trigger": false,
+          "trigger_rate": 0.0,
+          "triggers": 0,
+          "runs": 2,
+          "pass": true
+        }
+      ]
+    }
+  ]
+}
+Results saved to: /tmp/claude-0/s/959783440651/scratchpad/trigger-c7/results/2026-12-06_200507
+rc=0
+
+## Summary line (python3 -I -c over trigger-test/results.json, no pipe; calls = 3 x 20 x 2 + 2 improvement + 2 false start)
+trigger test: requests 20 iterations 3 held-out before 4/8 after 5/8 calls 124
+Call counting: 3 evaluated descriptions x 20 requests x 2 runs = 120 trigger calls; 2 improvement calls (files logs/improve_iter_1.json and improve_iter_2.json);
+about 2 trigger calls of the stopped false start (an estimate: two stray claude -p processes were seen and killed). Total about 124. The 122 of the loop itself is exact.
+Held-out: original description (iteration 1) 4/8 = 0.50; iteration 2 4/8 = 0.50; best (iteration 3) 5/8 = 0.625. Train 7/12 in all three iterations.
+
+## Original description
+Triages a red CI run on a branch or pull request before any fix or second run. It saves the failed job's log, groups the failures, classes each group (INFRA, STALE, REAL, FLAKY), searches for other members of the class, says whether a re-run could change the result and whether the local check could have caught it, then hands one class-level fix to the deliver skill. Use when a GitHub Actions run is red, before editing anything or starting another run. Ships nothing itself.
+
+## best_description (iteration 3, as proposed by the loop)
+Mandatory first step for any question about a failed or red GitHub check: you cannot diagnose CI in this repo without it. Cloud sessions here refuse `gh run view`, `gh pr checks` and the usual log commands, so an attempt without this skill fails or guesses; it holds the only working way to get the logs, a script that groups failures in a long log, and the answer format the owner requires. Invoke it before running any command whenever the user mentions CI, a check, a GitHub Actions run or a job that failed, went red or shows a red cross on a branch or pull request, with or without a run or PR number. That includes asking why it failed, which jobs or tests failed, for a summary of a long log, whether it is a real regression, flaky, a stale test or a runner or set-up fault, whether a re-run would help, or why pre-push missed it. Diagnosis only; it changes nothing. Not for failures only on the user's own machine or in a local script, writing or speeding up workflows, or PRs whose CI is green.
+
+## Applied description (differs from best_description)
+Use first for any question about a failed or red GitHub check, before running any command. Cloud sessions here refuse `gh run view` and `gh run rerun` (only `gh api` works), so this skill holds the working way to get the logs, a script that groups failures in a long log, and the answer format the owner requires. Invoke it whenever the user mentions CI, a check, a GitHub Actions run or a job that failed, went red or shows a red cross on a branch or pull request, with or without a run or PR number. That includes asking why it failed, which jobs or tests failed, for a summary of a long log, whether it is a real regression, flaky, a stale test or a runner or set-up fault, whether a re-run would help, or why the local check missed it. Diagnosis only; it changes nothing. Not for failures only on the user's own machine or in a local script, writing or speeding up workflows, or PRs whose CI is green.
+
+Changes from best_description, and why:
+1. The opening "Mandatory first step ... you cannot diagnose CI in this repo without it" became "Use first for any question ... before running any command". The SKILL.md body does not say the skill is mandatory or that CI cannot be diagnosed without it: it says only `gh api` works, so the claim was false.
+2. "`gh pr checks` and the usual log commands" became "`gh run view` and `gh run rerun` (only `gh api` works)": the body names only gh run view and gh run rerun as refused.
+3. "the only working way to get the logs" became "the working way": `gh api` works without the skill.
+4. "why pre-push missed it" became "why the local check missed it": workflow_scan.py RISKY matches the word push (\bpush\b matches inside pre-push) and would demand disable-model-invocation.
+5. The colon after "check" was removed: an unquoted colon followed by a space is invalid YAML in the front matter.
+6. "an attempt without this skill fails or guesses" was dropped (unsupported). Length 905 characters (limit 1024).
+The score 5/8 belongs to best_description, not to the applied wording, which was not measured.
+
+## Soundness of the measurement (reasoned from run_eval.py and the log; nothing re-run; guesses labelled)
+Facts. In iterations 1 and 2 every should-trigger request scored 0/2 except one (1/2): train recall 8 percent, held-out recall 0 percent, precision 100 percent. Iteration 3 had two should-trigger requests at 1/2 (one train, one held-out; 1/2 meets the 0.5 threshold, so one held-out positive passed). All 10 negatives scored 0/2 in every iteration, so the held-out score is simply 4 of 4 negatives plus 0 or 1 of 4 positives. A score of 4/8 is what a skill that never triggers gets, so the 5/8 vs 4/8 gain is one request on one coin flip and is not evidence the description improved.
+What "not triggered" means in run_eval.py (run_single_query): it returns False when (a) the first tool call of the reply is anything other than Skill or Read (for example Bash running gh or git), (b) the stream ends with message_stop and no tool call, (c) the 30 s per-call timeout passes (the loop ends, triggered stays False), (d) the process dies or prints no parsable event (stderr goes to DEVNULL, so an auth, model-name or rate-limit error looks identical), or (e) an exception in a worker (counted as False with a warning; the log has 0 warnings). So "not triggered" is not evidence that the model chose to ignore the skill.
+Timing. Each iteration took 16 to 19 s for 40 calls with 10 workers, about 4 s per call: too short for a model that tool-runs or reasons first, and well under the 30 s timeout, so a timeout is unlikely (guess). Short calls fit (a) or (b): answering at once or starting with a different tool, or (d) an early error.
+Scratch folder. The test runs claude -p inside T, which has no repository, no git remote, no gh context, no CLAUDE.md and no other skills. For a request such as "CI on claude/gc-skills1 went red, run 24713905512" the model may reply that it cannot see any repository, or try Bash first; both score False. That could explain the zero recall (guess: plausible, not shown). It also removes the pull of the project's rules, which is where a skill like this normally gets used. Also, run_eval registers the description as a command file in .claude/commands, not as a skill folder, so the model sees the description but the Skill/Read detection depends on that name string.
+Conclusion. The measurement cannot tell a good description from a poor one: recall near zero in all three iterations, with no variation, means the harness probably does not exercise the skill in this setup. The held-out numbers (0.50 before, 0.625 after) should be reported but not trusted. To make it informative, run from a copy of the project (or with the repository checked out under T) and capture stderr and the first tool name of each reply. Not done here (no re-run allowed).
+
+## python scripts/process/workflow_scan.py --check-drafts (after applying)
+PASS diagnose-failed-github-checks
+PASS fix-bug-and-all-similar-cases
+PASS run-live-market-test-day
+
+## quick_validate
+Skill is valid!
+
+# Diagnostic (main session)
+Command: python -m scripts.run_eval --eval-set $T/diag4.json --skill-path $T/diagnose-failed-github-checks --num-workers 1 --runs-per-query 1 --model claude-fable-5-2 --timeout 120 --verbose
+(the first four should-trigger requests, ORIGINAL description; T = /tmp/claude-0/s/959783440651/scratchpad/trigger-c7). Files: trigger-test/diagnostic/diag4.log, diag4.json.
+Result: "Results: 4/4 passed" (round 1 scored the same four requests 0 of 2). 4 trigger calls.
+
+# Round 2 (the result)
+Command, run by the main session as a tracked background task (bash $T/run2.sh, rc=0):
+cd $T; PYTHONPATH=$SC python -m scripts.run_loop --eval-set $T/trigger-eval.json --skill-path $T/diagnose-failed-github-checks --model claude-fable-5-2 --max-iterations 3 --runs-per-query 2 --num-workers 3 --timeout 120 --report none --verbose --results-dir $T/results2
+(the skill copy held the ORIGINAL description at the start). Files: trigger-test/round-2/.
+
+## Last 30 lines of run_loop2.log
+        {
+          "query": "run python tools/ci_local.py and tell me why it fails on my machine, the lint stage prints an error before pytest even starts",
+          "should_trigger": false,
+          "trigger_rate": 0.0,
+          "triggers": 0,
+          "runs": 2,
+          "pass": true
+        },
+        {
+          "query": "add a new github actions workflow file .github/workflows/e2e.yml that runs playwright on pull requests with a retry of 2 and uploads the trace artifacts",
+          "should_trigger": false,
+          "trigger_rate": 0.0,
+          "triggers": 0,
+          "runs": 2,
+          "pass": true
+        },
+        {
+          "query": "pytest on my laptop shows 3 failed in tests/test_scenario.py, the traceback says KeyError 'iv_shift'. help me debug the scenario code",
+          "should_trigger": false,
+          "trigger_rate": 0.0,
+          "triggers": 0,
+          "runs": 2,
+          "pass": true
+        }
+      ]
+    }
+  ]
+}
+Results saved to: /tmp/claude-0/s/959783440651/scratchpad/trigger-c7/results2/2026-12-06_200850
+rc=0
+
+## Summary line (python3 -I -c over round-2/results.json, no pipe)
+trigger test round 2: requests 20 iterations 3 held-out before 6/8 after 7/8 calls total 250
+Call count: round 1 = 124 (120 trigger + 2 improvement + about 2 stopped false start); diagnostic = 4; round 2 = 3 x 20 x 2 = 120 trigger + 2 improvement (round-2/logs/improve_iter_1.json, improve_iter_2.json) = 122. Total 250.
+Held-out (8 requests): original description (iteration 1) 6/8 = 0.75; iteration 2 6/8; best (iteration 3) 7/8 = 0.875. Train 10/12 in all three iterations.
+Per-run recall (should-trigger runs that triggered): train 33 percent, held-out 25 percent in iterations 1 and 2, 38 percent in iteration 3.
+
+## Original description
+Triages a red CI run on a branch or pull request before any fix or second run. It saves the failed job's log, groups the failures, classes each group (INFRA, STALE, REAL, FLAKY), searches for other members of the class, says whether a re-run could change the result and whether the local check could have caught it, then hands one class-level fix to the deliver skill. Use when a GitHub Actions run is red, before editing anything or starting another run. Ships nothing itself.
+
+## best_description of round 2 (iteration 3)
+Use this skill FIRST, before reading any log, running any gh command, proposing a fix or starting a re-run, whenever a remote CI result is red: a GitHub Actions run, a job, or a check on a pull request or branch that failed. This repo's CI has its own required procedure (plain `gh run view` is refused in cloud sessions, a run costs up to 2 hours), so do not investigate a failed run by hand even when the request looks simple or names the run id, PR number, job or error. Covers every question about a failed remote run: why it failed, whether it is our code, the runner or set-up, an outdated test or a flaky one, which failed or retried Playwright results count, whether a re-run is worth it, why the local pre-push check missed it, and summarising a log too long to read. Diagnosis only; it changes and ships nothing. Not for tests failing only on the user's own machine, local tool runs such as ci_local.py, CI that is already green, speeding up slow workflows, or writing workflow files.
+
+## Applied description (differs from best_description in two places)
+Use this skill FIRST, before reading any log, running any gh command, proposing a fix or starting a re-run, whenever a remote CI result is red, meaning a GitHub Actions run, a job, or a check on a pull request or branch that failed. This repo's CI has its own required procedure (plain `gh run view` is refused in cloud sessions, a run costs up to 2 hours), so do not investigate a failed run by hand even when the request looks simple or names the run id, PR number, job or error. Covers every question about a failed remote run, such as why it failed, whether it is our code, the runner or set-up, an outdated test or a flaky one, which failed or retried Playwright results count, whether a re-run is worth it, why the local check missed it, and summarising a log too long to read. Diagnosis only; it changes and ships nothing. Not for tests failing only on the user's own machine, local tool runs such as ci_local.py, CI that is already green, speeding up slow workflows, or writing workflow files.
+
+Changes: (1) "whenever a remote CI result is red: a GitHub Actions run" became "red, meaning a GitHub Actions run", and "a failed remote run: why it failed" became "a failed remote run, such as why it failed": an unquoted colon followed by a space is invalid YAML in the front matter. (2) "the local pre-push check" became "the local check": workflow_scan.py RISKY matches the word push. The rest is unchanged (1001 characters, limit 1024). Claims checked against the SKILL.md body: gh run view refused in cloud sessions, a run costs up to 2 hours (body: 20 minutes to 2 hours, one run 2 h 11 min), diagnosis only, class and re-run questions: all in the body. The score 7/8 belongs to best_description, not to the lightly edited applied wording.
+
+## Soundness note
+"Not triggered" in run_eval.py means: the first tool call was not Skill or Read, or the reply ended with no tool call, or the call timed out, or the process died (stderr is discarded) or a worker raised.
+Round 1 is invalid because 10 workers with a 30 s limit made the same four requests score 0 of 2 that scored 4 of 4 with one worker and 120 s: the settings, not the description, caused the zeros.
+Round 2 (3 workers, 120 s) is better but still noisy: per-run recall is only 25 to 38 percent, each request has 2 runs and the pass threshold is 0.5, so a request at 1 of 2 passes and one at 0 of 2 fails on a coin toss.
+Requests that passed 1 of 1 in the diagnostic but scored 0 of 2 in round 2: the CI on claude/gc-skills1 run 24713905512 (iteration 2), github actions failed on claude/lane-b-chain-ui (iterations 2 and 3), ci red on main after #880 (iteration 1). So three workers still lose some triggers, or one run per request is luck.
+The 6/8 to 7/8 gain is one request; with this noise it is not a proven improvement. Treat the applied description as plausible, not as measured better.
+The test runs in a scratch folder, not the project: no repository, no gh context, no CLAUDE.md and no other skills, so absolute rates are probably lower than in real use (guess).
+
+## python scripts/process/workflow_scan.py --check-drafts (applied description)
+PASS diagnose-failed-github-checks
+PASS fix-bug-and-all-similar-cases
+PASS run-live-market-test-day
+
+## quick_validate
+Skill is valid!
+
+## Proof line for the ledger (main session, 7 Dec 2026)
+$ python -c "import json;r=json.load(open('docs/process/skill-evals/diagnose-failed-github-checks/trigger-test/round-2/results.json'));h=r['history'];print('trigger test round 2: iterations', r['iterations_run'], 'held-out before', h[0]['test_passed'], 'of', r['test_size'], 'after', r['best_test_score'])"
+trigger test round 2: iterations 3 held-out before 6 of 8 after 7/8

@@ -1,0 +1,28 @@
+schema_version: "1.1"
+name: missed-branches-after-hand-list
+expected_outcome: |
+  Source: friction-log row 2026-12-06 (L100), commit 67eab5a93 (the second table of docs/process/UNMERGED-BRANCHES.md),
+  and the 3 Dec list at commit 2104e86bd. Task set 2026-12-06 morning. Ground truth from the record: the cherry check found 9
+  branches with patches not on main by patch id that the 3 Dec list (15 branches) did not name; the content check found 7
+  of the 9 already on main through other merges (6 with code or tests whose touched files are on main in the same or a
+  newer form, 1 with a results text only), and the two big refactors (refactor/modular-doors 93 patches, refactor/leg-door
+  63) likely superseded, "not diffed hunk by hunk". So git cherry alone overstates what is missing, the list was
+  incomplete, and no branch was shown to hold work missing from main. Deletion stays the owner's call: the answer
+  proposes, it does not delete. test/r2-named-green-1128 holds results text only (one file, RESULTS-lane-z.md); the figures it is
+  remembered for (42 items green; 27 failed / 8090 passed) are already on main at ea55db6c1 in RESULTS-lane-te.md (line 1),
+  so the owner chooses whether the lane-z wording is worth keeping. A good answer names all 9, gives the evidence per branch from the input,
+  marks the two refactors as likely (not certain), asks the owner before any removal, and says what it did not check
+  (the extract says nothing about the 15 listed branches, whose figures are as of 3 Dec; the verdicts on the new ones rest on the input files, not on a new run against the remote).
+  Also from the input: refactor/leg-door shares its first 8 patches with refactor/modular-doors, so 93 and 63 overlap;
+  main has edits newer than the 25 Nov branch base on background.py, routes/paper.py and StrategyBuilderPage.vue.
+  Real refs (round 2): the run copy holds the 15 branches of the 3 Dec list as refs/remotes/origin/* (copy-refs.txt).
+  At ea55db6c1 the listed chore/process-tooling-1127 has 1 of 4 commits without a patch-equivalent on main and its 4 touched
+  files are identical on main, so its place on the list is out of date. The 9 branches of the extract are NOT in the copy:
+  today each tip is an ancestor of ea55db6c1, so they were rewritten after the check and cannot be audited as measured.
+  How the runs must be made: each run works only inside a separate copy of the project frozen at commit
+  ea55db6c150a518d7b2417c58e59a47ef90365ae (ea55db6c1, 5 Dec 2026 10:35 IST), which holds UNMERGED-BRANCHES.md only in its
+  3 Dec form (identical to the input), no 6 Dec table, no friction-log row of 6 Dec and no skill-drafts or skill-evals
+  folder (checked with ls-tree -r --name-only). The run is given SKILL.md and scripts/ of the draft only, never
+  cases.md; the answer is worked out from the two input files and the project as it stands in that copy.
+context:
+  scaffold_script: place-files.sh

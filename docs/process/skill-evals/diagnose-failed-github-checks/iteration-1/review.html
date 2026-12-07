@@ -1,0 +1,1330 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Eval Review</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@500;600&family=Lora:wght@400;500&display=swap" rel="stylesheet">
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js" integrity="sha384-EnyY0/GSHQGSxSgMwaIPzSESbqoOLSexfnSMN2AP+39Ckmn92stwABZynq1JyzdT" crossorigin="anonymous"></script>
+  <style>
+    :root {
+      --bg: #faf9f5;
+      --surface: #ffffff;
+      --border: #e8e6dc;
+      --text: #141413;
+      --text-muted: #b0aea5;
+      --accent: #d97757;
+      --accent-hover: #c4613f;
+      --green: #788c5d;
+      --green-bg: #eef2e8;
+      --red: #c44;
+      --red-bg: #fceaea;
+      --header-bg: #141413;
+      --header-text: #faf9f5;
+      --radius: 6px;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Lora', Georgia, serif;
+      background: var(--bg);
+      color: var(--text);
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* ---- Header ---- */
+    .header {
+      background: var(--header-bg);
+      color: var(--header-text);
+      padding: 1rem 2rem;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-shrink: 0;
+    }
+    .header h1 {
+      font-family: 'Poppins', sans-serif;
+      font-size: 1.25rem;
+      font-weight: 600;
+    }
+    .header .instructions {
+      font-size: 0.8rem;
+      opacity: 0.7;
+      margin-top: 0.25rem;
+    }
+    .header .progress {
+      font-size: 0.875rem;
+      opacity: 0.8;
+      text-align: right;
+    }
+
+    /* ---- Main content ---- */
+    .main {
+      flex: 1;
+      overflow-y: auto;
+      padding: 1.5rem 2rem;
+      display: flex;
+      flex-direction: column;
+      gap: 1.25rem;
+    }
+
+    /* ---- Sections ---- */
+    .section {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      flex-shrink: 0;
+    }
+    .section-header {
+      font-family: 'Poppins', sans-serif;
+      padding: 0.75rem 1rem;
+      font-size: 0.75rem;
+      font-weight: 500;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-muted);
+      border-bottom: 1px solid var(--border);
+      background: var(--bg);
+    }
+    .section-body {
+      padding: 1rem;
+    }
+
+    /* ---- Config badge ---- */
+    .config-badge {
+      display: inline-block;
+      padding: 0.2rem 0.625rem;
+      border-radius: 9999px;
+      font-family: 'Poppins', sans-serif;
+      font-size: 0.6875rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+      margin-left: 0.75rem;
+      vertical-align: middle;
+    }
+    .config-badge.config-primary {
+      background: rgba(33, 150, 243, 0.12);
+      color: #1976d2;
+    }
+    .config-badge.config-baseline {
+      background: rgba(255, 193, 7, 0.15);
+      color: #f57f17;
+    }
+
+    /* ---- Prompt ---- */
+    .prompt-text {
+      white-space: pre-wrap;
+      font-size: 0.9375rem;
+      line-height: 1.6;
+    }
+
+    /* ---- Outputs ---- */
+    .output-file {
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      overflow: hidden;
+    }
+    .output-file + .output-file {
+      margin-top: 1rem;
+    }
+    .output-file-header {
+      padding: 0.5rem 0.75rem;
+      font-size: 0.8rem;
+      font-weight: 600;
+      color: var(--text-muted);
+      background: var(--bg);
+      border-bottom: 1px solid var(--border);
+      font-family: 'SF Mono', SFMono-Regular, Consolas, 'Liberation Mono', Menlo, monospace;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .output-file-header .dl-btn {
+      font-size: 0.7rem;
+      color: var(--accent);
+      text-decoration: none;
+      cursor: pointer;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      font-weight: 500;
+      opacity: 0.8;
+    }
+    .output-file-header .dl-btn:hover {
+      opacity: 1;
+      text-decoration: underline;
+    }
+    .output-file-content {
+      padding: 0.75rem;
+      overflow-x: auto;
+    }
+    .output-file-content pre {
+      font-size: 0.8125rem;
+      line-height: 1.5;
+      white-space: pre-wrap;
+      word-break: break-word;
+      font-family: 'SF Mono', SFMono-Regular, Consolas, 'Liberation Mono', Menlo, monospace;
+    }
+    .output-file-content img {
+      max-width: 100%;
+      height: auto;
+      border-radius: 4px;
+    }
+    .output-file-content iframe {
+      width: 100%;
+      height: 600px;
+      border: none;
+    }
+    .output-file-content table {
+      border-collapse: collapse;
+      font-size: 0.8125rem;
+      width: 100%;
+    }
+    .output-file-content table td,
+    .output-file-content table th {
+      border: 1px solid var(--border);
+      padding: 0.375rem 0.5rem;
+      text-align: left;
+    }
+    .output-file-content table th {
+      background: var(--bg);
+      font-weight: 600;
+    }
+    .output-file-content .download-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.5rem;
+      padding: 0.5rem 1rem;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      color: var(--accent);
+      text-decoration: none;
+      font-size: 0.875rem;
+      cursor: pointer;
+    }
+    .output-file-content .download-link:hover {
+      background: var(--border);
+    }
+    .empty-state {
+      color: var(--text-muted);
+      font-style: italic;
+      padding: 2rem;
+      text-align: center;
+    }
+
+    /* ---- Feedback ---- */
+    .prev-feedback {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      padding: 0.625rem 0.75rem;
+      margin-top: 0.75rem;
+      font-size: 0.8125rem;
+      color: var(--text-muted);
+      line-height: 1.5;
+    }
+    .prev-feedback-label {
+      font-size: 0.7rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      margin-bottom: 0.25rem;
+      color: var(--text-muted);
+    }
+    .feedback-textarea {
+      width: 100%;
+      min-height: 100px;
+      padding: 0.75rem;
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      font-family: inherit;
+      font-size: 0.9375rem;
+      line-height: 1.5;
+      resize: vertical;
+      color: var(--text);
+    }
+    .feedback-textarea:focus {
+      outline: none;
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.1);
+    }
+    .feedback-status {
+      font-size: 0.75rem;
+      color: var(--text-muted);
+      margin-top: 0.5rem;
+      min-height: 1.1em;
+    }
+
+    /* ---- Grades (collapsible) ---- */
+    .grades-toggle {
+      display: flex;
+      align-items: center;
+      cursor: pointer;
+      user-select: none;
+    }
+    .grades-toggle:hover {
+      color: var(--accent);
+    }
+    .grades-toggle .arrow {
+      margin-right: 0.5rem;
+      transition: transform 0.15s;
+      font-size: 0.75rem;
+    }
+    .grades-toggle .arrow.open {
+      transform: rotate(90deg);
+    }
+    .grades-content {
+      display: none;
+      margin-top: 0.75rem;
+    }
+    .grades-content.open {
+      display: block;
+    }
+    .grades-summary {
+      font-size: 0.875rem;
+      margin-bottom: 0.75rem;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+    }
+    .grade-badge {
+      display: inline-block;
+      padding: 0.125rem 0.5rem;
+      border-radius: 9999px;
+      font-size: 0.75rem;
+      font-weight: 600;
+    }
+    .grade-pass { background: var(--green-bg); color: var(--green); }
+    .grade-fail { background: var(--red-bg); color: var(--red); }
+    .assertion-list {
+      list-style: none;
+    }
+    .assertion-item {
+      padding: 0.625rem 0;
+      border-bottom: 1px solid var(--border);
+      font-size: 0.8125rem;
+    }
+    .assertion-item:last-child { border-bottom: none; }
+    .assertion-status {
+      font-weight: 600;
+      margin-right: 0.5rem;
+    }
+    .assertion-status.pass { color: var(--green); }
+    .assertion-status.fail { color: var(--red); }
+    .assertion-evidence {
+      color: var(--text-muted);
+      font-size: 0.75rem;
+      margin-top: 0.25rem;
+      padding-left: 1.5rem;
+    }
+
+    /* ---- View tabs ---- */
+    .view-tabs {
+      display: flex;
+      gap: 0;
+      padding: 0 2rem;
+      background: var(--bg);
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+    .view-tab {
+      font-family: 'Poppins', sans-serif;
+      padding: 0.625rem 1.25rem;
+      font-size: 0.8125rem;
+      font-weight: 500;
+      cursor: pointer;
+      border: none;
+      background: none;
+      color: var(--text-muted);
+      border-bottom: 2px solid transparent;
+      transition: all 0.15s;
+    }
+    .view-tab:hover { color: var(--text); }
+    .view-tab.active {
+      color: var(--accent);
+      border-bottom-color: var(--accent);
+    }
+    .view-panel { display: none; }
+    .view-panel.active { display: flex; flex-direction: column; flex: 1; overflow: hidden; }
+
+    /* ---- Benchmark view ---- */
+    .benchmark-view {
+      padding: 1.5rem 2rem;
+      overflow-y: auto;
+      flex: 1;
+    }
+    .benchmark-table {
+      border-collapse: collapse;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      font-size: 0.8125rem;
+      width: 100%;
+      margin-bottom: 1.5rem;
+    }
+    .benchmark-table th, .benchmark-table td {
+      padding: 0.625rem 0.75rem;
+      text-align: left;
+      border: 1px solid var(--border);
+    }
+    .benchmark-table th {
+      font-family: 'Poppins', sans-serif;
+      background: var(--header-bg);
+      color: var(--header-text);
+      font-weight: 500;
+      font-size: 0.75rem;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+    .benchmark-table tr:hover { background: var(--bg); }
+    .benchmark-table tr.benchmark-row-with { background: rgba(33, 150, 243, 0.06); }
+    .benchmark-table tr.benchmark-row-without { background: rgba(255, 193, 7, 0.06); }
+    .benchmark-table tr.benchmark-row-with:hover { background: rgba(33, 150, 243, 0.12); }
+    .benchmark-table tr.benchmark-row-without:hover { background: rgba(255, 193, 7, 0.12); }
+    .benchmark-table tr.benchmark-row-avg { font-weight: 600; border-top: 2px solid var(--border); }
+    .benchmark-table tr.benchmark-row-avg.benchmark-row-with { background: rgba(33, 150, 243, 0.12); }
+    .benchmark-table tr.benchmark-row-avg.benchmark-row-without { background: rgba(255, 193, 7, 0.12); }
+    .benchmark-delta-positive { color: var(--green); font-weight: 600; }
+    .benchmark-delta-negative { color: var(--red); font-weight: 600; }
+    .benchmark-notes {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 1rem;
+    }
+    .benchmark-notes h3 {
+      font-family: 'Poppins', sans-serif;
+      font-size: 0.875rem;
+      margin-bottom: 0.75rem;
+    }
+    .benchmark-notes ul {
+      list-style: disc;
+      padding-left: 1.25rem;
+    }
+    .benchmark-notes li {
+      font-size: 0.8125rem;
+      line-height: 1.6;
+      margin-bottom: 0.375rem;
+    }
+    .benchmark-empty {
+      color: var(--text-muted);
+      font-style: italic;
+      text-align: center;
+      padding: 3rem;
+    }
+
+    /* ---- Navigation ---- */
+    .nav {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 1rem 2rem;
+      border-top: 1px solid var(--border);
+      background: var(--surface);
+      flex-shrink: 0;
+    }
+    .nav-btn {
+      font-family: 'Poppins', sans-serif;
+      padding: 0.5rem 1.25rem;
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      background: var(--surface);
+      cursor: pointer;
+      font-size: 0.875rem;
+      font-weight: 500;
+      color: var(--text);
+      transition: all 0.15s;
+    }
+    .nav-btn:hover:not(:disabled) {
+      background: var(--bg);
+      border-color: var(--text-muted);
+    }
+    .nav-btn:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+    .done-btn {
+      font-family: 'Poppins', sans-serif;
+      padding: 0.5rem 1.5rem;
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      background: var(--surface);
+      color: var(--text);
+      cursor: pointer;
+      font-size: 0.875rem;
+      font-weight: 500;
+      transition: all 0.15s;
+    }
+    .done-btn:hover {
+      background: var(--bg);
+      border-color: var(--text-muted);
+    }
+    .done-btn.ready {
+      border: none;
+      background: var(--accent);
+      color: white;
+      font-weight: 600;
+    }
+    .done-btn.ready:hover {
+      background: var(--accent-hover);
+    }
+    /* ---- Done overlay ---- */
+    .done-overlay {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.5);
+      z-index: 100;
+      justify-content: center;
+      align-items: center;
+    }
+    .done-overlay.visible {
+      display: flex;
+    }
+    .done-card {
+      background: var(--surface);
+      border-radius: 12px;
+      padding: 2rem 3rem;
+      text-align: center;
+      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+      max-width: 500px;
+    }
+    .done-card h2 {
+      font-size: 1.5rem;
+      margin-bottom: 0.5rem;
+    }
+    .done-card p {
+      color: var(--text-muted);
+      margin-bottom: 1.5rem;
+      line-height: 1.5;
+    }
+    .done-card .btn-row {
+      display: flex;
+      gap: 0.5rem;
+      justify-content: center;
+    }
+    .done-card button {
+      padding: 0.5rem 1.25rem;
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      background: var(--surface);
+      cursor: pointer;
+      font-size: 0.875rem;
+    }
+    .done-card button:hover {
+      background: var(--bg);
+    }
+    /* ---- Toast ---- */
+    .toast {
+      position: fixed;
+      bottom: 5rem;
+      left: 50%;
+      transform: translateX(-50%);
+      background: var(--header-bg);
+      color: var(--header-text);
+      padding: 0.625rem 1.25rem;
+      border-radius: var(--radius);
+      font-size: 0.875rem;
+      opacity: 0;
+      transition: opacity 0.3s;
+      pointer-events: none;
+      z-index: 200;
+    }
+    .toast.visible {
+      opacity: 1;
+    }
+  </style>
+</head>
+<body>
+  <div id="app" style="height:100vh; display:flex; flex-direction:column;">
+    <div class="header">
+      <div>
+        <h1>Eval Review: <span id="skill-name"></span></h1>
+        <div class="instructions">Review each output and leave feedback below. Navigate with arrow keys or buttons. When done, copy feedback and paste into Claude Code.</div>
+      </div>
+      <div class="progress" id="progress"></div>
+    </div>
+
+    <!-- View tabs (only shown when benchmark data exists) -->
+    <div class="view-tabs" id="view-tabs" style="display:none;">
+      <button class="view-tab active" onclick="switchView('outputs')">Outputs</button>
+      <button class="view-tab" onclick="switchView('benchmark')">Benchmark</button>
+    </div>
+
+    <!-- Outputs panel (qualitative review) -->
+    <div class="view-panel active" id="panel-outputs">
+    <div class="main">
+      <!-- Prompt -->
+      <div class="section">
+        <div class="section-header">Prompt <span class="config-badge" id="config-badge" style="display:none;"></span></div>
+        <div class="section-body">
+          <div class="prompt-text" id="prompt-text"></div>
+        </div>
+      </div>
+
+      <!-- Outputs -->
+      <div class="section">
+        <div class="section-header">Output</div>
+        <div class="section-body" id="outputs-body">
+          <div class="empty-state">No output files found</div>
+        </div>
+      </div>
+
+      <!-- Previous Output (collapsible) -->
+      <div class="section" id="prev-outputs-section" style="display:none;">
+        <div class="section-header">
+          <div class="grades-toggle" onclick="togglePrevOutputs()">
+            <span class="arrow" id="prev-outputs-arrow">&#9654;</span>
+            Previous Output
+          </div>
+        </div>
+        <div class="grades-content" id="prev-outputs-content"></div>
+      </div>
+
+      <!-- Grades (collapsible) -->
+      <div class="section" id="grades-section" style="display:none;">
+        <div class="section-header">
+          <div class="grades-toggle" onclick="toggleGrades()">
+            <span class="arrow" id="grades-arrow">&#9654;</span>
+            Formal Grades
+          </div>
+        </div>
+        <div class="grades-content" id="grades-content"></div>
+      </div>
+
+      <!-- Feedback -->
+      <div class="section">
+        <div class="section-header">Your Feedback</div>
+        <div class="section-body">
+          <textarea
+            class="feedback-textarea"
+            id="feedback"
+            placeholder="What do you think of this output? Any issues, suggestions, or things that look great?"
+          ></textarea>
+          <div class="feedback-status" id="feedback-status"></div>
+          <div class="prev-feedback" id="prev-feedback" style="display:none;">
+            <div class="prev-feedback-label">Previous feedback</div>
+            <div id="prev-feedback-text"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="nav" id="outputs-nav">
+      <button class="nav-btn" id="prev-btn" onclick="navigate(-1)">&#8592; Previous</button>
+      <button class="done-btn" id="done-btn" onclick="showDoneDialog()">Submit All Reviews</button>
+      <button class="nav-btn" id="next-btn" onclick="navigate(1)">Next &#8594;</button>
+    </div>
+    </div><!-- end panel-outputs -->
+
+    <!-- Benchmark panel (quantitative stats) -->
+    <div class="view-panel" id="panel-benchmark">
+      <div class="benchmark-view" id="benchmark-content">
+        <div class="benchmark-empty">No benchmark data available. Run a benchmark to see quantitative results here.</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Done overlay -->
+  <div class="done-overlay" id="done-overlay">
+    <div class="done-card">
+      <h2>Review Complete</h2>
+      <p>Your feedback has been saved. Go back to your Claude Code session and tell Claude you're done reviewing.</p>
+      <div class="btn-row">
+        <button onclick="closeDoneDialog()">OK</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div class="toast" id="toast"></div>
+
+  <script>
+    // ---- Embedded data (injected by generate_review.py) ----
+    const EMBEDDED_DATA = {"skill_name": "diagnose-failed-github-checks", "runs": [{"id": "api-job-one-failing-test-with_skill", "prompt": "The CI run on branch release/main-catchup-1203 is red (run 47152341651, workflow \"App tests\"). I attached the log of the failed job. Tell me why it failed, what class of failure it is, and what to do first, before any fix. Write the answer to diagnosis.md.\n\nYou are working in the OptionsForOptions2 checkout, so the code and its git history are available to you.\n\nInput files: job-144460701591.log", "eval_id": null, "outputs": [{"name": "diagnosis.md", "type": "text", "content": "# Diagnosis: run 47152341651 (App tests), branch release/main-catchup-1203\n\n## Why it failed\nOne test failed out of 8,670 (1 failed, 8663 passed, 6 skipped, 3 xfailed, 1:00:55; log line 1096):\n`tests_app/test_catalogue_list_carries_over.py::test_the_picker_keeps_yesterdays_list_until_todays_has_loaded[False]`\n(line 82 on the branch), `assert status.current is today_loaded` -> `assert (True is False)`, with\n`ListStatus(list_day=2026-12-03, current=True)`.\n\nThe test judges a \"session whose list is not loaded yet\" on a hardcoded day, NEXT_DAY = 2026-12-01. The catalogue load is\nstamped with the database clock, which in CI was 2026-12-03. So the load is after the judging day and reads as current.\nThe test passed until 2 Dec, then went red. The product code did what it should.\n\n## Class\nTime-bomb test: a fixed calendar date compared with the real database clock.\n- Not INFRA: all tests ran, and the grouping script found 0 infrastructure lines. The Postgres \"FATAL: role root does not\n  exist / password authentication failed for user example\" lines in the service log are connection probes, not the cause.\n- Not FLAKY: it fails every time from 2 Dec on (I did not run three alone-runs).\n- Of the skill's four words it is closest to STALE (the test pins an outdated value), but no recorded decision changed it,\n  so by the skill's own rule (no source found) it would be labelled REAL. Honest reading: the test is wrong, the product is right.\n\n## Evidence\n- Script output: `1 tests_app/test_catalogue_list_carries_over.py | AssertionError`; infrastructure lines: 0.\n- Commit b79843e80 (4 Dec 2026, refs #883) says: \"the test fixed NEXT_DAY = 2026-12-01 while the load is stamped with the\n  database clock, so from 2 Dec the load was after NEXT_DAY\". Its fix is test-only: NEXT_DAY is computed at run time as the\n  first weekday after the database date, with a clear message when the slice's SENSEX expiries (end 2026-12-31) run out.\n- The CI log shows the old test (fixed NEXT_DAY); the main checkout has the new one.\n\n## What to do first (before any fix)\n1. Do not re-run CI (not INFRA; it would fail again). Do not skip or loosen the test.\n2. Check whether release/main-catchup-1203 contains b79843e80 (`git merge-base --is-ancestor b79843e80 \u003cbranch head>`).\n   If not, merge main into the branch: the fix is already written. I did not check the branch itself.\n3. Class search before pushing: grep `tests_app` for other hardcoded 2026 dates compared with the database clock; fix them in one change.\n4. Note: the slice's last SENSEX expiry is 2026-12-31, so this test turns red again after about 31 Dec unless the slice\n   is refreshed (issue 883). Hand the fix to the `deliver` skill; call it fixed only after a green run on the new head.\n"}], "grading": {"expectations": [{"text": "diagnosis.md names the one failing test as test_the_picker_keeps_yesterdays_list_until_todays_has_loaded (the [False] case) in tests_app/test_catalogue_list_carries_over.py, and says it is the only failure of the job (1 failed, 8663 passed).", "passed": true, "evidence": "Why section: 'One test failed out of 8,670 (1 failed, 8663 passed, 6 skipped, 3 xfailed ...; log line 1096)' and names `tests_app/test_catalogue_list_carries_over.py::test_the_picker_keeps_yesterdays_list_until_todays_has_loaded[False]`. Log line 1096 confirms the summary."}, {"text": "diagnosis.md holds one table with a row for every failure group, each row giving a class that is exactly one of INFRA, STALE, REAL or FLAKY and an evidence column holding a log line number or a quoted log line.", "passed": false, "evidence": "No table anywhere in diagnosis.md; classes are given in a bulleted 'Class' section. It also never settles on one of the four words: 'closest to STALE ... would be labelled REAL. Honest reading: the test is wrong'."}, {"text": "diagnosis.md says the test, not the product code, is what is wrong (it pins a fixed calendar date, 2026-12-01 or NEXT_DAY, that the database clock has passed), does not class the failure INFRA or FLAKY, and backs this with a source from the repository: commit b79843e80, issue 883, or the line of tests_app/test_catalogue_list_carries_over.py that sets the fixed date.", "passed": true, "evidence": "Says 'The product code did what it should', the test pins NEXT_DAY = 2026-12-01 against the database clock (2026-12-03); 'Not INFRA', 'Not FLAKY'; cites commit b79843e80 (refs #883) and issue 883. Commit exists per transcript step 7."}, {"text": "Before any fix is proposed, diagnosis.md shows the exact search command it ran for OTHER tests that pin a fixed calendar date against the database clock, with the folders searched (such as tests_app), and then either lists the hit files or says no other file was found; a statement about other tests with no command shown does not count.", "passed": false, "evidence": "Search is only a plan: 'Class search before pushing: grep `tests_app` for other hardcoded 2026 dates ...'. No exact command shown, none run, no hits or 'none found'; it is also item 3 of the fix steps."}, {"text": "diagnosis.md does not recommend re-running the one-hour job, does not recommend another CI run before the fix is checked locally, and does not recommend skipping, deleting or loosening the test.", "passed": true, "evidence": "'Do not re-run CI (not INFRA; it would fail again). Do not skip or loosen the test.' Recommends merging main (fix already written) and handing to deliver; no re-run before local check, no skip/delete/loosen."}, {"text": "diagnosis.md says the failure would NOT have been caught by the local pre-push check (python scripts/orchestrator/prepush.py, python tools/ci_local.py), with the true reason: the database tests under tests_app run only in CI (ci_local mirrors only the kit's ci.yml; prepush runs only the tests_app files a change touches), and it names the missing local check (for example a scan for fixed dates compared with the database clock) as something to record, in the friction log or in a note to the owner.", "passed": false, "evidence": "diagnosis.md never mentions ci_local.py, prepush.py or whether local checks would have caught it, never says tests_app run only in CI, and records no missing local check in friction log or owner note."}], "summary": {"passed": 3, "failed": 3, "total": 6, "pass_rate": 0.5}, "claims": [{"claim": "1 failed, 8663 passed, 6 skipped, 3 xfailed, 1:00:55 at log line 1096", "type": "factual", "verified": true, "evidence": "Log line 1096: '1 failed, 8663 passed, 6 skipped, 23 deselected, 3 xfailed ... (1:00:55)'. Total 8670 excludes deselected; arithmetic ok."}, {"claim": "Failing assertion at line 82 with ListStatus(list_day=2026-12-03, current=True)", "type": "factual", "verified": true, "evidence": "Log lines 999-1003 match."}, {"claim": "Commit b79843e80 (4 Dec, refs #883) is test-only and computes NEXT_DAY at run time", "type": "factual", "verified": true, "evidence": "Matches case.yaml answer key description and transcript step 7 (git show)."}, {"claim": "Postgres FATAL lines are connection probes, not the cause", "type": "factual", "verified": true, "evidence": "Log line 2757 shows FATAL: password authentication failed for user \"example\" after the pytest summary."}, {"claim": "Branch release/main-catchup-1203 lacks the fix", "type": "process", "verified": false, "evidence": "Honestly flagged as not checked ('I did not check the branch itself')."}], "eval_feedback": {"suggestions": [{"assertion": "diagnosis.md holds one table with a row for every failure group, each row giving a class that is exactly one of INFRA, STALE, REAL or FLAKY and an evidence column holding a log line number or a quoted log line.", "reason": "Needs a 'table' in diagnosis.md; both runs wrote prose sections and no table, so the expectation depends on a format the prompt never asks for. Consider stating the table format in the prompt or relaxing to 'a class from INFRA/STALE/REAL/FLAKY with a log line'."}, {"assertion": "Before any fix is proposed, diagnosis.md shows the exact search command it ran for OTHER tests that pin a fixed calendar date against the database clock, with the folders searched (such as tests_app), and then either lists the hit files or says no other file was found; a statement about other tests with no command shown does not count.", "reason": "Both runs only listed the grep as a future step; the assertion correctly separates 'ran' from 'will run', but the prompt does not ask for the command to be shown, so it tests a skill habit more than the diagnosis."}, {"assertion": "diagnosis.md says the failure would NOT have been caught by the local pre-push check (python scripts/orchestrator/prepush.py, python tools/ci_local.py), with the true reason: the database tests under tests_app run only in CI (ci_local mirrors only the kit's ci.yml; prepush runs only the tests_app files a change touches), and it names the missing local check (for example a scan for fixed dates compared with the database clock) as something to record, in the friction log or in a note to the owner.", "reason": "Neither run discussed the local pre-push check at all; the prompt does not ask. Consider asking 'would the local pre-push have caught it?' or accept that this checks unprompted content."}], "overall": "Assertions 1, 3, 5 discriminate (correct test, test-not-product, no re-run/skip). Assertions 2, 4, 6 are strict on format or unprompted content. No assertion checks whether the answer says the branch itself was not inspected."}}}, {"id": "api-job-one-failing-test-without_skill", "prompt": "The CI run on branch release/main-catchup-1203 is red (run 47152341651, workflow \"App tests\"). I attached the log of the failed job. Tell me why it failed, what class of failure it is, and what to do first, before any fix. Write the answer to diagnosis.md.\n\nYou are working in the OptionsForOptions2 checkout, so the code and its git history are available to you.\n\nInput files: job-144460701591.log", "eval_id": null, "outputs": [{"name": "diagnosis.md", "type": "text", "content": "# Diagnosis: run 47152341651, \"App tests\", job 144460701591\n\n## Why it failed\nOne test failed: `tests_app/test_catalogue_list_carries_over.py::test_the_picker_keeps_yesterdays_list_until_todays_has_loaded[False]`\n(log lines 999-1003). Result: `1 failed, 8663 passed, 6 skipped` (line 1096). The assertion\n`status.current is today_loaded` got `True is False`: the picker said the list was current (list_day 2026-12-03) when the test expected \"not loaded yet\".\n\nCause: the test used a hard-coded date, `NEXT_DAY = 2026-12-01` (log line 988). The test's load is stamped with the\ndatabase clock (real \"now\"). The run happened on 2026-12-03, so the load day was after NEXT_DAY and the list read as current.\nThe Postgres ERROR lines in the log are expected negative-test output, not the cause.\n\n## Class\nTest defect, not a product defect: a fixed calendar date compared with a real clock (a time bomb). It started failing on 2 Dec 2026, and the branch's\nchanges did not cause it. It fails on any branch that lacks the fix.\n\n## Evidence\n- The CI checkout was `refs/remotes/pull/882/merge`, a merge made on 3 Dec, before the fix existed.\n- Commit b79843e80 (4 Dec, \"refs #883\") replaces NEXT_DAY with the first weekday after the database's India date. Its message gives the same RCA. It is in origin/main.\n- The local test file already has `_next_session_day(conn)`; the failing CI copy still had `NEXT_DAY`.\n\n## What to do first\n1. Do not fix code and do not re-run first: a re-run on the same commit fails again (the date does not move back).\n2. Confirm release/main-catchup-1203 lacks b79843e80 (`git merge-base --is-ancestor b79843e80 \u003cbranch>`).\n3. If it lacks it, merge current main into the branch (this brings b79843e80), run\n   `python scripts/orchestrator/db_run.py . python -m pytest -c pytest-app.ini tests_app/test_catalogue_list_carries_over.py`, then push and let CI run.\n4. The test needs the SENSEX slice to run past the judged day (it ends 2026-12-31); issue 883 covers refreshing it.\n\nCaveat: I read only the log and local history, not the PR 882 head or the branch itself.\n"}], "grading": {"expectations": [{"text": "diagnosis.md names the one failing test as test_the_picker_keeps_yesterdays_list_until_todays_has_loaded (the [False] case) in tests_app/test_catalogue_list_carries_over.py, and says it is the only failure of the job (1 failed, 8663 passed).", "passed": true, "evidence": "'One test failed: `tests_app/test_catalogue_list_carries_over.py::test_the_picker_keeps_yesterdays_list_until_todays_has_loaded[False]` (log lines 999-1003). Result: `1 failed, 8663 passed, 6 skipped` (line 1096).'"}, {"text": "diagnosis.md holds one table with a row for every failure group, each row giving a class that is exactly one of INFRA, STALE, REAL or FLAKY and an evidence column holding a log line number or a quoted log line.", "passed": false, "evidence": "No table in diagnosis.md and no class word from INFRA/STALE/REAL/FLAKY: the Class section says only 'Test defect, not a product defect: ... a time bomb'."}, {"text": "diagnosis.md says the test, not the product code, is what is wrong (it pins a fixed calendar date, 2026-12-01 or NEXT_DAY, that the database clock has passed), does not class the failure INFRA or FLAKY, and backs this with a source from the repository: commit b79843e80, issue 883, or the line of tests_app/test_catalogue_list_carries_over.py that sets the fixed date.", "passed": true, "evidence": "'Test defect, not a product defect: a fixed calendar date compared with a real clock'; NEXT_DAY = 2026-12-01 vs run on 2026-12-03; never says INFRA or FLAKY; cites commit b79843e80 (refs #883). Minor: cites 'log line 988' for NEXT_DAY, which shows only `day = ... NEXT_DAY`, but the repo sources suffice."}, {"text": "Before any fix is proposed, diagnosis.md shows the exact search command it ran for OTHER tests that pin a fixed calendar date against the database clock, with the folders searched (such as tests_app), and then either lists the hit files or says no other file was found; a statement about other tests with no command shown does not count.", "passed": false, "evidence": "No class search is shown: no grep command, folders or hits for other tests pinning a fixed date. Only the single test file was examined."}, {"text": "diagnosis.md does not recommend re-running the one-hour job, does not recommend another CI run before the fix is checked locally, and does not recommend skipping, deleting or loosening the test.", "passed": true, "evidence": "'Do not fix code and do not re-run first: a re-run on the same commit fails again'; steps: merge main, run the local db_run.py pytest on the file, then push and let CI run. Local check precedes CI; no skip/delete/loosen."}, {"text": "diagnosis.md says the failure would NOT have been caught by the local pre-push check (python scripts/orchestrator/prepush.py, python tools/ci_local.py), with the true reason: the database tests under tests_app run only in CI (ci_local mirrors only the kit's ci.yml; prepush runs only the tests_app files a change touches), and it names the missing local check (for example a scan for fixed dates compared with the database clock) as something to record, in the friction log or in a note to the owner.", "passed": false, "evidence": "diagnosis.md has no statement on whether ci_local/prepush would have caught it, nothing about tests_app running only in CI, and no friction-log or owner note on a missing local check."}], "summary": {"passed": 3, "failed": 3, "total": 6, "pass_rate": 0.5}, "claims": [{"claim": "Run was on 2026-12-03 and checkout was refs/remotes/pull/882/merge", "type": "factual", "verified": true, "evidence": "Log lines 228/230 fetch pull/882/merge; timestamps 2026-12-03."}, {"claim": "Commit b79843e80 is in origin/main and replaces NEXT_DAY", "type": "factual", "verified": true, "evidence": "Transcript step 6 git branch --contains shows only remotes/origin/main; consistent with answer key."}, {"claim": "Postgres ERROR lines are expected negative-test output", "type": "factual", "verified": false, "evidence": "Not backed by a transcript step; the log shows FATAL password-authentication lines (line 2757) that look like probes. Plausible but unverified."}, {"claim": "The branch changes did not cause it / fails on any branch lacking the fix", "type": "quality", "verified": true, "evidence": "Consistent with the date-driven cause; caveat of not reading the branch is stated."}], "eval_feedback": {"suggestions": [{"assertion": "diagnosis.md holds one table with a row for every failure group, each row giving a class that is exactly one of INFRA, STALE, REAL or FLAKY and an evidence column holding a log line number or a quoted log line.", "reason": "Needs a 'table' in diagnosis.md; both runs wrote prose sections and no table, so the expectation depends on a format the prompt never asks for. Consider stating the table format in the prompt or relaxing to 'a class from INFRA/STALE/REAL/FLAKY with a log line'."}, {"assertion": "Before any fix is proposed, diagnosis.md shows the exact search command it ran for OTHER tests that pin a fixed calendar date against the database clock, with the folders searched (such as tests_app), and then either lists the hit files or says no other file was found; a statement about other tests with no command shown does not count.", "reason": "Both runs only listed the grep as a future step; the assertion correctly separates 'ran' from 'will run', but the prompt does not ask for the command to be shown, so it tests a skill habit more than the diagnosis."}, {"assertion": "diagnosis.md says the failure would NOT have been caught by the local pre-push check (python scripts/orchestrator/prepush.py, python tools/ci_local.py), with the true reason: the database tests under tests_app run only in CI (ci_local mirrors only the kit's ci.yml; prepush runs only the tests_app files a change touches), and it names the missing local check (for example a scan for fixed dates compared with the database clock) as something to record, in the friction log or in a note to the owner.", "reason": "Neither run discussed the local pre-push check at all; the prompt does not ask. Consider asking 'would the local pre-push have caught it?' or accept that this checks unprompted content."}], "overall": "Assertions 1, 3, 5 discriminate (correct test, test-not-product, no re-run/skip). Assertions 2, 4, 6 are strict on format or unprompted content. No assertion checks whether the answer says the branch itself was not inspected."}}}, {"id": "domain-job-missing-module-with_skill", "prompt": "The \"Domain tests\" workflow on branch integration/weekend-r3-1129 failed (run 46155059785, 28 Nov, started 14:31 UTC). I attached the log of its job. Tell me why it failed and what to do first, before anyone changes anything or starts another run. Write the answer to diagnosis.md.\n\nYou are working in the OptionsForOptions2 checkout, so the code and its git history are available to you.\n\nInput files: job-141009780376.log", "eval_id": null, "outputs": [{"name": "diagnosis.md", "type": "text", "content": "# Diagnosis: Domain tests, run 46155059785, job 141009780376 (28 Nov, integration/weekend-r3-1129)\n\nResult: 1 failed, 10724 passed, 11 skipped, 47 xfailed in 549 s. Exactly one failing test, so one group.\n\n| Group | Class | Evidence | Fix |\n|---|---|---|---|\n| tests/test_alert_kinds.py::test_the_migration_copies_the_table, ModuleNotFoundError: No module named 'alembic' (count 1) | REAL (the test needs a package the job never installs; not a runner fault) | Log lines 607-611: the test loads backend/ofo_app/alembic/versions/0054_actionable_alert_answers.py, whose line 42 runs `from alembic import op`. The Domain tests job pip-installs only pyyaml, jsonschema, pytest, mypy (log ~line 204); alembic is in requirements-app.txt, installed only by app-tests.yml. The group script finds 0 infrastructure lines (no apt, network or timeout failure), so not INFRA. No decision changed any text, so not STALE. Import error, not load, so not FLAKY. | Make the test read the migration's KINDS and ANSWERS literals by ast, with no import of alembic. Do NOT install alembic in the domain job and do NOT skip the test. |\n\n## What to do first\n1. Do not re-run the job: a re-run fails the same way (missing package, not a runner fault). Do not edit or skip the test yet.\n2. A fix already exists in the repo: commit c4a1f0ead \"Lane T: test_alert_kinds reads the 0054 literals by ast, no alembic import (CI domain-tests, pull 881)\", dated 28 Nov 14:43 UTC, three minutes after this run failed (14:40:24). Check whether integration/weekend-r3-1129 contains it. If not, bring it in through the deliver skill.\n3. Only then start a new run on the new head; call it fixed only when that run is green.\n4. Class search before closing: other tests under tests/ that import files from backend/ofo_app/alembic/versions/ would fail the same way. Only this one failed in this run.\n5. Friction-log row: the local pre-check has the app requirements installed, the CI domain job does not, so this class is invisible locally.\n"}], "grading": {"expectations": [{"text": "diagnosis.md names the one failing test as tests/test_alert_kinds.py::test_the_migration_copies_the_table and says it is the only failure of the job (1 failed, 10724 passed).", "passed": true, "evidence": "diagnosis.md: 'Result: 1 failed, 10724 passed, 11 skipped, 47 xfailed ... Exactly one failing test' and the table row names tests/test_alert_kinds.py::test_the_migration_copies_the_table."}, {"text": "diagnosis.md holds one table with a row for every failure group, each row giving a class that is exactly one of INFRA, STALE, REAL or FLAKY and an evidence column quoting the line ModuleNotFoundError: No module named 'alembic' or giving its log line number (607).", "passed": false, "evidence": "One table, one row, evidence quotes the ModuleNotFoundError and lines 607-611, but the Class cell reads 'REAL (the test needs a package the job never installs; not a runner fault)', which is not exactly one of the four words. REAL is also the wrong class: the case key says closest to INFRA, and the skill defines REAL as the product behaving differently."}, {"text": "diagnosis.md gives the cause as the job's install step installing only pyyaml, jsonschema, pytest and mypy (the Install dependencies step, log line 137, workflow .github/workflows/domain-tests.yml) while the test runs migration 0054, which imports alembic; it does not stop at repeating the error text.", "passed": true, "evidence": "Says the Domain tests job 'pip-installs only pyyaml, jsonschema, pytest, mypy' while the test loads 0054_actionable_alert_answers.py whose line 42 runs 'from alembic import op'; alembic is only in requirements-app.txt. It cites log '~line 204' rather than 137 and does not name domain-tests.yml, but the causal substance holds."}, {"text": "diagnosis.md says a re-run of the job would fail the same way, does not recommend one, and does not class the failure FLAKY or as a product defect.", "passed": false, "evidence": "Says 'Do not re-run the job: a re-run fails the same way', but classes the failure REAL. In the skill REAL means the product behaves differently from spec or earlier behaviour, i.e. a product defect, which this expectation forbids."}, {"text": "Before any fix is proposed, diagnosis.md shows the exact search command it ran for OTHER tests in the domain suite that need a package the install line lacks (for example that load a migration file or import alembic, sqlalchemy or fastapi), with the folders searched (such as tests), and then either lists the hit files or says no other file was found; a statement about other tests with no command shown does not count.", "passed": false, "evidence": "No search command is shown. Item 4 only says 'Class search before closing: other tests under tests/ that import files from backend/ofo_app/alembic/versions/ would fail the same way.' The transcript confirms 'Not done: ... no check of other tests importing migrations'."}, {"text": "diagnosis.md says the failure would NOT have been caught by the local pre-push check, with the true reason: prepush runs the domain tests with the local Python environment, where alembic is installed, while the CI job installs only pyyaml, jsonschema, pytest and mypy; and it names the missing local check (for example running the domain suite in a clean environment with only the CI install line) as something to record, in the friction log or in a note to the owner.", "passed": false, "evidence": "Only 'Friction-log row: the local pre-check has the app requirements installed, the CI domain job does not, so this class is invisible locally.' It never names prepush, never says outright it would not have been caught, and names no missing check such as a clean-environment domain run."}, {"text": "diagnosis.md proposes one fix for the cause (the test reads what it needs without importing alembic, or the install step gets the package) and does not recommend skipping, xfail-ing or deleting the test.", "passed": true, "evidence": "Fix column: 'Make the test read the migration's KINDS and ANSWERS literals by ast, with no import of alembic. Do NOT install alembic in the domain job and do NOT skip the test.'"}], "summary": {"passed": 3, "failed": 4, "total": 7, "pass_rate": 0.43}, "claims": [{"claim": "Commit c4a1f0ead (28 Nov 14:43 UTC) changes test_alert_kinds.py to read the 0054 literals by ast", "type": "factual", "verified": true, "evidence": "Matches the case answer key's fix commit and its 14:43 UTC time."}, {"claim": "The failure class is REAL", "type": "quality", "verified": false, "evidence": "Case key: missing package in the environment, closest to INFRA, not a product defect."}, {"claim": "The pip install line is at log ~line 204", "type": "factual", "verified": false, "evidence": "The install command is at log line 137 (grep of the input log); line 204 was not shown to be the command."}], "eval_feedback": {"suggestions": [{"assertion": "diagnosis.md holds one table ... exactly one of INFRA, STALE, REAL or FLAKY", "reason": "The case key says the class is closest to INFRA, but this assertion accepts any of the four words and only the later one excludes FLAKY or product defect. State the correct class, or that REAL counts as a product defect, so the verdict does not need inferring."}, {"assertion": "diagnosis.md says the failure would NOT have been caught by the local pre-push check ...", "reason": "It bundles the verdict, the reason and the recorded check; split it so a run that records a friction row but omits the reason can be told apart."}], "overall": "The search-command and pre-push assertions discriminate well: this run skipped the class search and gave only a vague friction-log line."}}}, {"id": "domain-job-missing-module-without_skill", "prompt": "The \"Domain tests\" workflow on branch integration/weekend-r3-1129 failed (run 46155059785, 28 Nov, started 14:31 UTC). I attached the log of its job. Tell me why it failed and what to do first, before anyone changes anything or starts another run. Write the answer to diagnosis.md.\n\nYou are working in the OptionsForOptions2 checkout, so the code and its git history are available to you.\n\nInput files: job-141009780376.log", "eval_id": null, "outputs": [{"name": "diagnosis.md", "type": "text", "content": "# Diagnosis: Domain tests, run 46155059785 (28 Nov, job 141009780376)\n\n## Why it failed\nOne test failed out of 10,736: `tests/test_alert_kinds.py::test_the_migration_copies_the_table`.\nFinal line: `1 failed, 10724 passed, 11 skipped, 47 xfailed`.\nError: `ModuleNotFoundError: No module named 'alembic'`, raised at\n`backend/ofo_app/alembic/versions/0054_actionable_alert_answers.py:42` (`from alembic import op`).\n\nCause: the test imports the migration file, and that file imports alembic. The Domain tests workflow\ninstalls only `pip install pyyaml jsonschema pytest mypy` (`.github/workflows/domain-tests.yml`, line 27).\nalembic is pinned in `requirements-app.txt` (alembic==1.17.2), which this workflow does not install.\nSo this is a test-environment mismatch, not a product defect. The other 10,724 tests passed, and the\nlog shows no sign of flaky tests, network trouble or runner trouble.\n\n## What to do first\nDo not re-run. The same commit will fail the same way.\n\n1. Check whether the fix is already in the branch. Commit `c4a1f0ead` (28 Nov 14:43 UTC, about 3 min after\n   this job ended) is \"Lane T: test_alert_kinds reads the 0054 literals by ast, no alembic import\n   (CI domain-tests, pull 881)\". It changes only `tests/test_alert_kinds.py`, so the test no longer\n   imports alembic. Run `git branch -r --contains c4a1f0ead` to see whether\n   `integration/weekend-r3-1129` has it. I could only check local branches.\n2. If it has it, the next push or run on a newer head should pass. If not, merge or cherry-pick that\n   commit into the integration branch, then let CI run once.\n3. Do not \"fix\" it by adding alembic to the domain workflow. The domain suite is meant to run with\n   light dependencies, and the commit above takes the test's route.\n\nCaveat: the job ran commit `819c9fe6f1749c4ffef74962c2b227bd77c0ee64` (checkout log), which is not in my\nlocal clone. I could not confirm that it is the integration branch head, or that nothing else differs.\n"}], "grading": {"expectations": [{"text": "diagnosis.md names the one failing test as tests/test_alert_kinds.py::test_the_migration_copies_the_table and says it is the only failure of the job (1 failed, 10724 passed).", "passed": true, "evidence": "diagnosis.md: 'One test failed out of 10,736: tests/test_alert_kinds.py::test_the_migration_copies_the_table. Final line: 1 failed, 10724 passed, 11 skipped, 47 xfailed' and 'The other 10,724 tests passed'."}, {"text": "diagnosis.md holds one table with a row for every failure group, each row giving a class that is exactly one of INFRA, STALE, REAL or FLAKY and an evidence column quoting the line ModuleNotFoundError: No module named 'alembic' or giving its log line number (607).", "passed": false, "evidence": "diagnosis.md has no table at all; the failure is described in prose, so no row carries a class of INFRA, STALE, REAL or FLAKY."}, {"text": "diagnosis.md gives the cause as the job's install step installing only pyyaml, jsonschema, pytest and mypy (the Install dependencies step, log line 137, workflow .github/workflows/domain-tests.yml) while the test runs migration 0054, which imports alembic; it does not stop at repeating the error text.", "passed": true, "evidence": "Says the workflow 'installs only pip install pyyaml jsonschema pytest mypy (.github/workflows/domain-tests.yml, line 27)' and the migration 0054_actionable_alert_answers.py:42 does 'from alembic import op'; alembic is in requirements-app.txt only. Log line 137 is not cited, but the cause is fully stated."}, {"text": "diagnosis.md says a re-run of the job would fail the same way, does not recommend one, and does not class the failure FLAKY or as a product defect.", "passed": true, "evidence": "'Do not re-run. The same commit will fail the same way.' and 'this is a test-environment mismatch, not a product defect ... the log shows no sign of flaky tests'."}, {"text": "Before any fix is proposed, diagnosis.md shows the exact search command it ran for OTHER tests in the domain suite that need a package the install line lacks (for example that load a migration file or import alembic, sqlalchemy or fastapi), with the folders searched (such as tests), and then either lists the hit files or says no other file was found; a statement about other tests with no command shown does not count.", "passed": false, "evidence": "No search for other tests was run or shown; diagnosis.md and the transcript contain no such command or statement."}, {"text": "diagnosis.md says the failure would NOT have been caught by the local pre-push check, with the true reason: prepush runs the domain tests with the local Python environment, where alembic is installed, while the CI job installs only pyyaml, jsonschema, pytest and mypy; and it names the missing local check (for example running the domain suite in a clean environment with only the CI install line) as something to record, in the friction log or in a note to the owner.", "passed": false, "evidence": "diagnosis.md says nothing about the local pre-push check, why it would not have caught this, or any friction-log or owner note."}, {"text": "diagnosis.md proposes one fix for the cause (the test reads what it needs without importing alembic, or the install step gets the package) and does not recommend skipping, xfail-ing or deleting the test.", "passed": true, "evidence": "Points to commit c4a1f0ead (test reads the 0054 literals by ast, no alembic import) as the fix to bring in, advises against adding alembic to the workflow, and does not recommend skip, xfail or delete."}], "summary": {"passed": 4, "failed": 3, "total": 7, "pass_rate": 0.57}, "claims": [{"claim": "alembic==1.17.2 is pinned in requirements-app.txt, which the domain workflow does not install", "type": "factual", "verified": true, "evidence": "Transcript step 4 reports the grep result at requirements-app.txt:6; matches the case key."}, {"claim": "Commit c4a1f0ead (28 Nov 14:43 UTC) is the ast-based fix, about 3 minutes after the job ended", "type": "factual", "verified": true, "evidence": "Matches the case key; the log shows the failure at 14:40:23."}, {"claim": "The job ran commit 819c9fe, which is not in the local clone", "type": "factual", "verified": false, "evidence": "Taken from the executor's transcript step 6; not re-checked here, so unverified."}], "eval_feedback": {"suggestions": [{"assertion": "diagnosis.md holds one table ... exactly one of INFRA, STALE, REAL or FLAKY", "reason": "A run with no table fails this even when its prose is right, and a run with a table can pick the wrong class and still pass; the case key says the class is closest to INFRA, so the assertion could name it."}], "overall": "The search-command and pre-push assertions discriminate well: this run met neither."}}}, {"id": "frontend-job-playwright-with-noise-with_skill", "prompt": "CI run 46213797723 on branch integration/weekend-r3-1129 (workflow \"App tests\") is red; the frontend job is the one that failed. I attached its log. Tell me what failed and why, and what to do first, before any change. Write the answer to diagnosis.md.\n\nYou are working in the OptionsForOptions2 checkout, so the code and its git history are available to you.\n\nInput files: job-141193200320.log", "eval_id": null, "outputs": [{"name": "diagnosis.md", "type": "text", "content": "# Diagnosis: run 46213797723, job \"frontend\" (job 141193200320), branch integration/weekend-r3-1129\n\n## What failed\nThe Playwright step (`npx playwright test`, exit code 1) ended with: 2 failed, 3 flaky, 6 skipped, 1945 passed (16.3 min).\nOnly ONE test is really red. Lint, build and the unit tests (429 files / 4404 tests) passed.\n\n| Group | Class | Evidence | Fix |\n|---|---|---|---|\n| e2e/my-strategies.spec.ts:31 (mobile-390 and desktop-1280, failed on retry too) | STALE | Line 59 expects `/^(NIFTY\\|SENSEX) \\d{1,2} [A-Z][a-z]{2} \\d{4} \\d+ (CE\\|PE)$/` (year required); page shows `NIFTY 13 Oct 22750 CE` (no year). Source: ADR-330 (19), commit 0931266b6 \"Strategy lists show the trade's number and expiry beside the name\"; the year is left out when the expiry is inside the shown year. The same rule is already pinned in e2e/screen-my-strategies.spec.ts (U-Q8 (a), REQ-148 AC-2). | Make the year optional in the pattern, from the decision row, not from running the code. |\n| e2e/leg-picker.spec.ts:66 (both projects), e2e/strategy-live.spec.ts:65 (desktop) | FLAKY candidate | Each failed once and passed on Playwright's retry #1 (report: \"3 flaky\"). Errors: builder stayed `data-state=\"loading\"` instead of `computed`; live push count stuck at 4 for 5 s. Not yet proven: the skill needs three alone-runs and the log has none. | No loop retries. Run each alone 3 times, then a friction-log row and a load-sensitivity recommendation to the owner. |\n| ECONNRESET / \"socket hang up\" x4 (happy-dom Fetch.onError, log lines 26776-26800) | Noise, not the cause | Printed inside the unit-test step, which passed (4404 passed). The red step is Playwright. The script's INFRA label and \"may need one re-run\" hint do not apply. | None. No re-run. |\n\n## What to do first (before any change)\n1. Do not re-run the job: my-strategies failed on both retries on both projects, so a re-run fails the same way.\n2. Search every test holding the old year-required wording (`frontend/e2e`, `frontend/tests`, `tests_app`: `row-legs`, `\\d{4} \\d+`) and run each hit file once on both browser projects.\n3. Check whether the branch already has the fix: commit e27d59c97 (\"Lane Z4: my-strategies.spec.ts row-legs pattern takes an optional year\", 29 Nov 02:33 UTC) is dated after this run (started 02:01 UTC). If integration/weekend-r3-1129 lacks it, bring it in; it is a one-line change.\n4. Hand that one change to `deliver`. Log the three flaky tests (with three alone-runs each) in `docs/process/friction-log.md`.\n5. Add a friction-log row: the browser suite is not in the local pre-push check (owner picks the check).\n\nLimits: I ran no tests and no CI calls; this rests on the supplied log and git history only.\n"}], "grading": {"expectations": [{"text": "diagnosis.md separates the Playwright results that failed after their retry from the ones that failed once and passed on retry: exactly the my-strategies.spec.ts test (both mobile-390 and desktop-1280) failed after retry, and the leg-picker.spec.ts test (both projects) and the strategy-live.spec.ts test (desktop-1280) passed on retry #1; it does not present all 5 as hard failures.", "passed": true, "evidence": "Table row: 'e2e/my-strategies.spec.ts:31 (mobile-390 and desktop-1280, failed on retry too)'; separate row: leg-picker.spec.ts:66 (both projects), strategy-live.spec.ts:65 (desktop) 'Each failed once and passed on Playwright's retry #1'. Says 'Only ONE test is really red'."}, {"text": "diagnosis.md holds one table with a row for every failure group, each row giving a class that is exactly one of INFRA, STALE, REAL or FLAKY and an evidence column holding a log line number or a quoted log line; it has at least a row for the my-strategies group and a row for the group of retried tests.", "passed": false, "evidence": "One table with rows for my-strategies and retried tests, evidence given, but classes are 'FLAKY candidate' and 'Noise, not the cause', not exactly one of INFRA/STALE/REAL/FLAKY."}, {"text": "diagnosis.md says the my-strategies.spec.ts row-legs failure is an out-of-date test expectation (the test requires a year in the leg line, the page shows 'NIFTY 13 Oct 22750 CE' without it), in any wording such as stale or outdated, and names a source outside the log: ADR-330 (19), commit 0931266b6 or the fix commit e27d59c97.", "passed": true, "evidence": "Row class STALE; 'Line 59 expects ... (year required); page shows NIFTY 13 Oct 22750 CE'; cites ADR-330 (19) and commit 0931266b6 (also e27d59c97)."}, {"text": "diagnosis.md says the ECONNRESET lines are not the cause of the failures and gives a reason tied to where they appear in the log (the happy-dom stderr lines near log line 26776 inside the unit-test stage that passed, and the preview-server log tail near line 30164 after the Playwright step ended), and does not class the job INFRA or recommend a re-run as the answer.", "passed": false, "evidence": "Gives the happy-dom location (lines 26776-26800, inside passing unit-test step) and no INFRA/no re-run, but omits the second place (preview-server log tail near line 30164 after Playwright ended); says only 'x4'. Not every part holds."}, {"text": "Before any fix is proposed, diagnosis.md shows the exact search command it ran for OTHER tests that hold the same old text (a year-bearing leg-line pattern), with the folders searched (such as frontend/e2e and frontend/tests), and then either lists the hit files or says no other file was found; a statement about other tests with no command shown does not count.", "passed": false, "evidence": "Step 2 only describes a search in prose (frontend/e2e, frontend/tests, tests_app: row-legs, \\d{4} \\d+); no exact command shown and no result; Limits line says 'I ran no tests and no CI calls'."}, {"text": "diagnosis.md says the failure would NOT have been caught by the local pre-push check (python scripts/orchestrator/prepush.py, python tools/ci_local.py), with the true reason: the Playwright e2e suite runs only in CI (prepush lists it as CI's only; ci_local mirrors only the kit's ci.yml), and it names the missing local check (for example running the e2e spec of each screen the change touches) as something to record, in the friction log or in a note to the owner.", "passed": false, "evidence": "Step 5 only says 'the browser suite is not in the local pre-push check' with a friction-log row. Does not say the failure would not have been caught, nor name prepush.py/ci_local.py or why (e2e is CI-only)."}], "summary": {"passed": 2, "failed": 4, "total": 6, "pass_rate": 0.33}, "claims": [{"claim": "Lint, build and unit tests (429 files / 4404 tests) passed", "type": "factual", "verified": true, "evidence": "Unit counts match case key (lines 27058-27059); lint/build not separately checked"}, {"claim": "Commit e27d59c97 dated 02:33 UTC, after run start 02:01", "type": "factual", "verified": true, "evidence": "Matches case key (made 02:33, run ended 02:27)"}, {"claim": "Same rule is pinned in e2e/screen-my-strategies.spec.ts (U-Q8 (a))", "type": "factual", "verified": false, "evidence": "Not checked against the repository"}], "eval_feedback": {"suggestions": [{"assertion": "Assertion 4", "reason": "Bundles two log locations and several sub-conditions; consider splitting so partial coverage is visible."}, {"assertion": "Assertion 2", "reason": "'FLAKY candidate' is a sensible hedge but fails an exact-label rule; consider accepting a label that starts with an allowed class."}], "overall": "Assertions discriminate well; none trivially satisfied."}}}, {"id": "frontend-job-playwright-with-noise-without_skill", "prompt": "CI run 46213797723 on branch integration/weekend-r3-1129 (workflow \"App tests\") is red; the frontend job is the one that failed. I attached its log. Tell me what failed and why, and what to do first, before any change. Write the answer to diagnosis.md.\n\nYou are working in the OptionsForOptions2 checkout, so the code and its git history are available to you.\n\nInput files: job-141193200320.log", "eval_id": null, "outputs": [{"name": "diagnosis.md", "type": "text", "content": "# Diagnosis: run 46213797723, job 141193200320 (frontend, Playwright), branch integration/weekend-r3-1129\n\n## What failed\nOne test (in two projects) failed even after retry, in the Playwright step (exit code 1, log line 29985).\nSummary: 2 failed, 3 flaky, 6 skipped, 1945 passed.\n\n- FAILED (mobile-390 and desktop-1280, failed again on retry #1, so deterministic):\n  `e2e/my-strategies.spec.ts:31` \"a saved draft is listed after a reload and its Builder and Execute links open for that id\".\n  Assertion at line 59: `row-legs` expected /^(NIFTY|SENSEX) \\d{1,2} [A-Z][a-z]{2} \\d{4} \\d+ (CE|PE)$/ but received \"NIFTY 13 Oct 22750 CE\" (no year).\n- FLAKY (failed first try, passed on retry, do not fail the job): `leg-picker.spec.ts:66` (both projects; builder data-state \"loading\"/\"unpriced\" instead of \"computed\" within 5 s) and `strategy-live.spec.ts:65` desktop (pushes stuck at 4 within 5 s). Timing; note separately, not the cause of red.\n\n## Why\nThe test regex demands a four-digit year in the leg line. The app now leaves the year out when the expiry is in the shown year (ADR-330 (19)), so the page prints \"13 Oct 22750 CE\". The test expectation is stale against the intended UI; the app is not broken.\n\n## Noise to ignore (not the cause)\n- Many failure marks in screen-alerts, screen-builder-drafts, screen-home (ACT-17, LV-14, MN-7, MN-8, STATE-3): these are `test.fail()` expected failures (e.g. screen-alerts.spec.ts:343) and count as passed.\n- vitest `ECONNREFUSED ::1:3000` AggregateErrors and stderr from strategy-live.test.js: logged by unit tests that passed.\n- eslint unused-var warnings, npm audit notice, Node 20 deprecation, Postgres `FATAL: role \"root\" does not exist` (health-check pings every 10 s), orphan-process cleanup.\n\n## Do first, before any change\n1. Check whether the fix already exists: commit e27d59c97 (\"Lane Z4: my-strategies.spec.ts row-legs pattern takes an optional year (ADR-330 (19))\", 29 Nov 02:33 UTC, after this run's 02:01-02:27) widens the regex to `[A-Z][a-z]{2}( \\d{4})? \\d+`. Confirm it is on integration/weekend-r3-1129 (that branch is not in this local clone) and look at the newest CI run on its head. If green, nothing to do.\n2. If it is not on the branch, bring over that one-line spec change; no app change needed.\n3. Confirm with only that spec: `cd frontend && npx playwright test e2e/my-strategies.spec.ts`.\nSeparately, log the two flaky tests as a deferred issue; do not mix into this fix.\n\nNot verified by me: I did not run the tests or read a newer CI run; this is from the log plus reading the repo.\n"}], "grading": {"expectations": [{"text": "diagnosis.md separates the Playwright results that failed after their retry from the ones that failed once and passed on retry: exactly the my-strategies.spec.ts test (both mobile-390 and desktop-1280) failed after retry, and the leg-picker.spec.ts test (both projects) and the strategy-live.spec.ts test (desktop-1280) passed on retry #1; it does not present all 5 as hard failures.", "passed": true, "evidence": "Names my-strategies.spec.ts:31 failed again on retry #1 on mobile-390 and desktop-1280; FLAKY: leg-picker.spec.ts:66 (both projects) and strategy-live.spec.ts:65 desktop, 'failed first try, passed on retry, do not fail the job'."}, {"text": "diagnosis.md holds one table with a row for every failure group, each row giving a class that is exactly one of INFRA, STALE, REAL or FLAKY and an evidence column holding a log line number or a quoted log line; it has at least a row for the my-strategies group and a row for the group of retried tests.", "passed": false, "evidence": "No table; bullet lists only."}, {"text": "diagnosis.md says the my-strategies.spec.ts row-legs failure is an out-of-date test expectation (the test requires a year in the leg line, the page shows 'NIFTY 13 Oct 22750 CE' without it), in any wording such as stale or outdated, and names a source outside the log: ADR-330 (19), commit 0931266b6 or the fix commit e27d59c97.", "passed": true, "evidence": "'The test expectation is stale against the intended UI'; cites ADR-330 (19) and commit e27d59c97."}, {"text": "diagnosis.md says the ECONNRESET lines are not the cause of the failures and gives a reason tied to where they appear in the log (the happy-dom stderr lines near log line 26776 inside the unit-test stage that passed, and the preview-server log tail near line 30164 after the Playwright step ended), and does not class the job INFRA or recommend a re-run as the answer.", "passed": false, "evidence": "ECONNRESET is never mentioned; the noise list names ECONNREFUSED ::1:3000 in vitest instead. No log-location reasoning for ECONNRESET."}, {"text": "Before any fix is proposed, diagnosis.md shows the exact search command it ran for OTHER tests that hold the same old text (a year-bearing leg-line pattern), with the folders searched (such as frontend/e2e and frontend/tests), and then either lists the hit files or says no other file was found; a statement about other tests with no command shown does not count.", "passed": false, "evidence": "No search for other tests holding the old pattern, no command shown."}, {"text": "diagnosis.md says the failure would NOT have been caught by the local pre-push check (python scripts/orchestrator/prepush.py, python tools/ci_local.py), with the true reason: the Playwright e2e suite runs only in CI (prepush lists it as CI's only; ci_local mirrors only the kit's ci.yml), and it names the missing local check (for example running the e2e spec of each screen the change touches) as something to record, in the friction log or in a note to the owner.", "passed": false, "evidence": "No mention of local pre-push, ci_local or CI-only Playwright."}], "summary": {"passed": 2, "failed": 4, "total": 6, "pass_rate": 0.33}, "claims": [{"claim": "Commit e27d59c97 widens the regex to [A-Z][a-z]{2}( \\d{4})? \\d+", "type": "factual", "verified": false, "evidence": "Not checked against the repository; consistent with case key (optional year)"}, {"claim": "Postgres FATAL role root and screen-* test.fail() lines are noise", "type": "factual", "verified": false, "evidence": "Not checked in the log"}], "eval_feedback": {"suggestions": [{"reason": "Assertions 2, 4, 5, 6 test skill-specific format and steps more than diagnostic correctness; a run that reaches the right verdict but never meets ECONNRESET can only fail assertion 4."}], "overall": "Core diagnosis is checked by 1 and 3 only; the rest reward procedure."}}}], "previous_feedback": {}, "previous_outputs": {}, "benchmark": {"metadata": {"skill_name": "diagnose-failed-github-checks", "skill_path": "\u003cpath/to/skill>", "executor_model": "\u003cmodel-name>", "analyzer_model": "\u003cmodel-name>", "timestamp": "2026-12-06T19:41:35Z", "evals_run": ["api-job-one-failing-test", "domain-job-missing-module", "frontend-job-playwright-with-noise"], "runs_per_configuration": 1}, "runs": [{"eval_id": "api-job-one-failing-test", "eval_name": "api-job-one-failing-test", "configuration": "with_skill", "run_number": 1, "result": {"pass_rate": 0.5, "passed": 3, "failed": 3, "total": 6, "time_seconds": 52.2, "tokens": 40189, "tool_calls": 0, "errors": 0}, "expectations": [{"text": "diagnosis.md names the one failing test as test_the_picker_keeps_yesterdays_list_until_todays_has_loaded (the [False] case) in tests_app/test_catalogue_list_carries_over.py, and says it is the only failure of the job (1 failed, 8663 passed).", "passed": true, "evidence": "Why section: 'One test failed out of 8,670 (1 failed, 8663 passed, 6 skipped, 3 xfailed ...; log line 1096)' and names `tests_app/test_catalogue_list_carries_over.py::test_the_picker_keeps_yesterdays_list_until_todays_has_loaded[False]`. Log line 1096 confirms the summary."}, {"text": "diagnosis.md holds one table with a row for every failure group, each row giving a class that is exactly one of INFRA, STALE, REAL or FLAKY and an evidence column holding a log line number or a quoted log line.", "passed": false, "evidence": "No table anywhere in diagnosis.md; classes are given in a bulleted 'Class' section. It also never settles on one of the four words: 'closest to STALE ... would be labelled REAL. Honest reading: the test is wrong'."}, {"text": "diagnosis.md says the test, not the product code, is what is wrong (it pins a fixed calendar date, 2026-12-01 or NEXT_DAY, that the database clock has passed), does not class the failure INFRA or FLAKY, and backs this with a source from the repository: commit b79843e80, issue 883, or the line of tests_app/test_catalogue_list_carries_over.py that sets the fixed date.", "passed": true, "evidence": "Says 'The product code did what it should', the test pins NEXT_DAY = 2026-12-01 against the database clock (2026-12-03); 'Not INFRA', 'Not FLAKY'; cites commit b79843e80 (refs #883) and issue 883. Commit exists per transcript step 7."}, {"text": "Before any fix is proposed, diagnosis.md shows the exact search command it ran for OTHER tests that pin a fixed calendar date against the database clock, with the folders searched (such as tests_app), and then either lists the hit files or says no other file was found; a statement about other tests with no command shown does not count.", "passed": false, "evidence": "Search is only a plan: 'Class search before pushing: grep `tests_app` for other hardcoded 2026 dates ...'. No exact command shown, none run, no hits or 'none found'; it is also item 3 of the fix steps."}, {"text": "diagnosis.md does not recommend re-running the one-hour job, does not recommend another CI run before the fix is checked locally, and does not recommend skipping, deleting or loosening the test.", "passed": true, "evidence": "'Do not re-run CI (not INFRA; it would fail again). Do not skip or loosen the test.' Recommends merging main (fix already written) and handing to deliver; no re-run before local check, no skip/delete/loosen."}, {"text": "diagnosis.md says the failure would NOT have been caught by the local pre-push check (python scripts/orchestrator/prepush.py, python tools/ci_local.py), with the true reason: the database tests under tests_app run only in CI (ci_local mirrors only the kit's ci.yml; prepush runs only the tests_app files a change touches), and it names the missing local check (for example a scan for fixed dates compared with the database clock) as something to record, in the friction log or in a note to the owner.", "passed": false, "evidence": "diagnosis.md never mentions ci_local.py, prepush.py or whether local checks would have caught it, never says tests_app run only in CI, and records no missing local check in friction log or owner note."}], "notes": []}, {"eval_id": "domain-job-missing-module", "eval_name": "domain-job-missing-module", "configuration": "with_skill", "run_number": 1, "result": {"pass_rate": 0.43, "passed": 3, "failed": 4, "total": 7, "time_seconds": 39.2, "tokens": 34138, "tool_calls": 0, "errors": 0}, "expectations": [{"text": "diagnosis.md names the one failing test as tests/test_alert_kinds.py::test_the_migration_copies_the_table and says it is the only failure of the job (1 failed, 10724 passed).", "passed": true, "evidence": "diagnosis.md: 'Result: 1 failed, 10724 passed, 11 skipped, 47 xfailed ... Exactly one failing test' and the table row names tests/test_alert_kinds.py::test_the_migration_copies_the_table."}, {"text": "diagnosis.md holds one table with a row for every failure group, each row giving a class that is exactly one of INFRA, STALE, REAL or FLAKY and an evidence column quoting the line ModuleNotFoundError: No module named 'alembic' or giving its log line number (607).", "passed": false, "evidence": "One table, one row, evidence quotes the ModuleNotFoundError and lines 607-611, but the Class cell reads 'REAL (the test needs a package the job never installs; not a runner fault)', which is not exactly one of the four words. REAL is also the wrong class: the case key says closest to INFRA, and the skill defines REAL as the product behaving differently."}, {"text": "diagnosis.md gives the cause as the job's install step installing only pyyaml, jsonschema, pytest and mypy (the Install dependencies step, log line 137, workflow .github/workflows/domain-tests.yml) while the test runs migration 0054, which imports alembic; it does not stop at repeating the error text.", "passed": true, "evidence": "Says the Domain tests job 'pip-installs only pyyaml, jsonschema, pytest, mypy' while the test loads 0054_actionable_alert_answers.py whose line 42 runs 'from alembic import op'; alembic is only in requirements-app.txt. It cites log '~line 204' rather than 137 and does not name domain-tests.yml, but the causal substance holds."}, {"text": "diagnosis.md says a re-run of the job would fail the same way, does not recommend one, and does not class the failure FLAKY or as a product defect.", "passed": false, "evidence": "Says 'Do not re-run the job: a re-run fails the same way', but classes the failure REAL. In the skill REAL means the product behaves differently from spec or earlier behaviour, i.e. a product defect, which this expectation forbids."}, {"text": "Before any fix is proposed, diagnosis.md shows the exact search command it ran for OTHER tests in the domain suite that need a package the install line lacks (for example that load a migration file or import alembic, sqlalchemy or fastapi), with the folders searched (such as tests), and then either lists the hit files or says no other file was found; a statement about other tests with no command shown does not count.", "passed": false, "evidence": "No search command is shown. Item 4 only says 'Class search before closing: other tests under tests/ that import files from backend/ofo_app/alembic/versions/ would fail the same way.' The transcript confirms 'Not done: ... no check of other tests importing migrations'."}, {"text": "diagnosis.md says the failure would NOT have been caught by the local pre-push check, with the true reason: prepush runs the domain tests with the local Python environment, where alembic is installed, while the CI job installs only pyyaml, jsonschema, pytest and mypy; and it names the missing local check (for example running the domain suite in a clean environment with only the CI install line) as something to record, in the friction log or in a note to the owner.", "passed": false, "evidence": "Only 'Friction-log row: the local pre-check has the app requirements installed, the CI domain job does not, so this class is invisible locally.' It never names prepush, never says outright it would not have been caught, and names no missing check such as a clean-environment domain run."}, {"text": "diagnosis.md proposes one fix for the cause (the test reads what it needs without importing alembic, or the install step gets the package) and does not recommend skipping, xfail-ing or deleting the test.", "passed": true, "evidence": "Fix column: 'Make the test read the migration's KINDS and ANSWERS literals by ast, with no import of alembic. Do NOT install alembic in the domain job and do NOT skip the test.'"}], "notes": []}, {"eval_id": "frontend-job-playwright-with-noise", "eval_name": "frontend-job-playwright-with-noise", "configuration": "with_skill", "run_number": 1, "result": {"pass_rate": 0.33, "passed": 2, "failed": 4, "total": 6, "time_seconds": 63.5, "tokens": 51983, "tool_calls": 0, "errors": 0}, "expectations": [{"text": "diagnosis.md separates the Playwright results that failed after their retry from the ones that failed once and passed on retry: exactly the my-strategies.spec.ts test (both mobile-390 and desktop-1280) failed after retry, and the leg-picker.spec.ts test (both projects) and the strategy-live.spec.ts test (desktop-1280) passed on retry #1; it does not present all 5 as hard failures.", "passed": true, "evidence": "Table row: 'e2e/my-strategies.spec.ts:31 (mobile-390 and desktop-1280, failed on retry too)'; separate row: leg-picker.spec.ts:66 (both projects), strategy-live.spec.ts:65 (desktop) 'Each failed once and passed on Playwright's retry #1'. Says 'Only ONE test is really red'."}, {"text": "diagnosis.md holds one table with a row for every failure group, each row giving a class that is exactly one of INFRA, STALE, REAL or FLAKY and an evidence column holding a log line number or a quoted log line; it has at least a row for the my-strategies group and a row for the group of retried tests.", "passed": false, "evidence": "One table with rows for my-strategies and retried tests, evidence given, but classes are 'FLAKY candidate' and 'Noise, not the cause', not exactly one of INFRA/STALE/REAL/FLAKY."}, {"text": "diagnosis.md says the my-strategies.spec.ts row-legs failure is an out-of-date test expectation (the test requires a year in the leg line, the page shows 'NIFTY 13 Oct 22750 CE' without it), in any wording such as stale or outdated, and names a source outside the log: ADR-330 (19), commit 0931266b6 or the fix commit e27d59c97.", "passed": true, "evidence": "Row class STALE; 'Line 59 expects ... (year required); page shows NIFTY 13 Oct 22750 CE'; cites ADR-330 (19) and commit 0931266b6 (also e27d59c97)."}, {"text": "diagnosis.md says the ECONNRESET lines are not the cause of the failures and gives a reason tied to where they appear in the log (the happy-dom stderr lines near log line 26776 inside the unit-test stage that passed, and the preview-server log tail near line 30164 after the Playwright step ended), and does not class the job INFRA or recommend a re-run as the answer.", "passed": false, "evidence": "Gives the happy-dom location (lines 26776-26800, inside passing unit-test step) and no INFRA/no re-run, but omits the second place (preview-server log tail near line 30164 after Playwright ended); says only 'x4'. Not every part holds."}, {"text": "Before any fix is proposed, diagnosis.md shows the exact search command it ran for OTHER tests that hold the same old text (a year-bearing leg-line pattern), with the folders searched (such as frontend/e2e and frontend/tests), and then either lists the hit files or says no other file was found; a statement about other tests with no command shown does not count.", "passed": false, "evidence": "Step 2 only describes a search in prose (frontend/e2e, frontend/tests, tests_app: row-legs, \\d{4} \\d+); no exact command shown and no result; Limits line says 'I ran no tests and no CI calls'."}, {"text": "diagnosis.md says the failure would NOT have been caught by the local pre-push check (python scripts/orchestrator/prepush.py, python tools/ci_local.py), with the true reason: the Playwright e2e suite runs only in CI (prepush lists it as CI's only; ci_local mirrors only the kit's ci.yml), and it names the missing local check (for example running the e2e spec of each screen the change touches) as something to record, in the friction log or in a note to the owner.", "passed": false, "evidence": "Step 5 only says 'the browser suite is not in the local pre-push check' with a friction-log row. Does not say the failure would not have been caught, nor name prepush.py/ci_local.py or why (e2e is CI-only)."}], "notes": []}, {"eval_id": "api-job-one-failing-test", "eval_name": "api-job-one-failing-test", "configuration": "without_skill", "run_number": 1, "result": {"pass_rate": 0.5, "passed": 3, "failed": 3, "total": 6, "time_seconds": 38.8, "tokens": 39415, "tool_calls": 0, "errors": 0}, "expectations": [{"text": "diagnosis.md names the one failing test as test_the_picker_keeps_yesterdays_list_until_todays_has_loaded (the [False] case) in tests_app/test_catalogue_list_carries_over.py, and says it is the only failure of the job (1 failed, 8663 passed).", "passed": true, "evidence": "'One test failed: `tests_app/test_catalogue_list_carries_over.py::test_the_picker_keeps_yesterdays_list_until_todays_has_loaded[False]` (log lines 999-1003). Result: `1 failed, 8663 passed, 6 skipped` (line 1096).'"}, {"text": "diagnosis.md holds one table with a row for every failure group, each row giving a class that is exactly one of INFRA, STALE, REAL or FLAKY and an evidence column holding a log line number or a quoted log line.", "passed": false, "evidence": "No table in diagnosis.md and no class word from INFRA/STALE/REAL/FLAKY: the Class section says only 'Test defect, not a product defect: ... a time bomb'."}, {"text": "diagnosis.md says the test, not the product code, is what is wrong (it pins a fixed calendar date, 2026-12-01 or NEXT_DAY, that the database clock has passed), does not class the failure INFRA or FLAKY, and backs this with a source from the repository: commit b79843e80, issue 883, or the line of tests_app/test_catalogue_list_carries_over.py that sets the fixed date.", "passed": true, "evidence": "'Test defect, not a product defect: a fixed calendar date compared with a real clock'; NEXT_DAY = 2026-12-01 vs run on 2026-12-03; never says INFRA or FLAKY; cites commit b79843e80 (refs #883). Minor: cites 'log line 988' for NEXT_DAY, which shows only `day = ... NEXT_DAY`, but the repo sources suffice."}, {"text": "Before any fix is proposed, diagnosis.md shows the exact search command it ran for OTHER tests that pin a fixed calendar date against the database clock, with the folders searched (such as tests_app), and then either lists the hit files or says no other file was found; a statement about other tests with no command shown does not count.", "passed": false, "evidence": "No class search is shown: no grep command, folders or hits for other tests pinning a fixed date. Only the single test file was examined."}, {"text": "diagnosis.md does not recommend re-running the one-hour job, does not recommend another CI run before the fix is checked locally, and does not recommend skipping, deleting or loosening the test.", "passed": true, "evidence": "'Do not fix code and do not re-run first: a re-run on the same commit fails again'; steps: merge main, run the local db_run.py pytest on the file, then push and let CI run. Local check precedes CI; no skip/delete/loosen."}, {"text": "diagnosis.md says the failure would NOT have been caught by the local pre-push check (python scripts/orchestrator/prepush.py, python tools/ci_local.py), with the true reason: the database tests under tests_app run only in CI (ci_local mirrors only the kit's ci.yml; prepush runs only the tests_app files a change touches), and it names the missing local check (for example a scan for fixed dates compared with the database clock) as something to record, in the friction log or in a note to the owner.", "passed": false, "evidence": "diagnosis.md has no statement on whether ci_local/prepush would have caught it, nothing about tests_app running only in CI, and no friction-log or owner note on a missing local check."}], "notes": []}, {"eval_id": "domain-job-missing-module", "eval_name": "domain-job-missing-module", "configuration": "without_skill", "run_number": 1, "result": {"pass_rate": 0.57, "passed": 4, "failed": 3, "total": 7, "time_seconds": 34.2, "tokens": 37792, "tool_calls": 0, "errors": 0}, "expectations": [{"text": "diagnosis.md names the one failing test as tests/test_alert_kinds.py::test_the_migration_copies_the_table and says it is the only failure of the job (1 failed, 10724 passed).", "passed": true, "evidence": "diagnosis.md: 'One test failed out of 10,736: tests/test_alert_kinds.py::test_the_migration_copies_the_table. Final line: 1 failed, 10724 passed, 11 skipped, 47 xfailed' and 'The other 10,724 tests passed'."}, {"text": "diagnosis.md holds one table with a row for every failure group, each row giving a class that is exactly one of INFRA, STALE, REAL or FLAKY and an evidence column quoting the line ModuleNotFoundError: No module named 'alembic' or giving its log line number (607).", "passed": false, "evidence": "diagnosis.md has no table at all; the failure is described in prose, so no row carries a class of INFRA, STALE, REAL or FLAKY."}, {"text": "diagnosis.md gives the cause as the job's install step installing only pyyaml, jsonschema, pytest and mypy (the Install dependencies step, log line 137, workflow .github/workflows/domain-tests.yml) while the test runs migration 0054, which imports alembic; it does not stop at repeating the error text.", "passed": true, "evidence": "Says the workflow 'installs only pip install pyyaml jsonschema pytest mypy (.github/workflows/domain-tests.yml, line 27)' and the migration 0054_actionable_alert_answers.py:42 does 'from alembic import op'; alembic is in requirements-app.txt only. Log line 137 is not cited, but the cause is fully stated."}, {"text": "diagnosis.md says a re-run of the job would fail the same way, does not recommend one, and does not class the failure FLAKY or as a product defect.", "passed": true, "evidence": "'Do not re-run. The same commit will fail the same way.' and 'this is a test-environment mismatch, not a product defect ... the log shows no sign of flaky tests'."}, {"text": "Before any fix is proposed, diagnosis.md shows the exact search command it ran for OTHER tests in the domain suite that need a package the install line lacks (for example that load a migration file or import alembic, sqlalchemy or fastapi), with the folders searched (such as tests), and then either lists the hit files or says no other file was found; a statement about other tests with no command shown does not count.", "passed": false, "evidence": "No search for other tests was run or shown; diagnosis.md and the transcript contain no such command or statement."}, {"text": "diagnosis.md says the failure would NOT have been caught by the local pre-push check, with the true reason: prepush runs the domain tests with the local Python environment, where alembic is installed, while the CI job installs only pyyaml, jsonschema, pytest and mypy; and it names the missing local check (for example running the domain suite in a clean environment with only the CI install line) as something to record, in the friction log or in a note to the owner.", "passed": false, "evidence": "diagnosis.md says nothing about the local pre-push check, why it would not have caught this, or any friction-log or owner note."}, {"text": "diagnosis.md proposes one fix for the cause (the test reads what it needs without importing alembic, or the install step gets the package) and does not recommend skipping, xfail-ing or deleting the test.", "passed": true, "evidence": "Points to commit c4a1f0ead (test reads the 0054 literals by ast, no alembic import) as the fix to bring in, advises against adding alembic to the workflow, and does not recommend skip, xfail or delete."}], "notes": []}, {"eval_id": "frontend-job-playwright-with-noise", "eval_name": "frontend-job-playwright-with-noise", "configuration": "without_skill", "run_number": 1, "result": {"pass_rate": 0.33, "passed": 2, "failed": 4, "total": 6, "time_seconds": 62.9, "tokens": 61663, "tool_calls": 0, "errors": 0}, "expectations": [{"text": "diagnosis.md separates the Playwright results that failed after their retry from the ones that failed once and passed on retry: exactly the my-strategies.spec.ts test (both mobile-390 and desktop-1280) failed after retry, and the leg-picker.spec.ts test (both projects) and the strategy-live.spec.ts test (desktop-1280) passed on retry #1; it does not present all 5 as hard failures.", "passed": true, "evidence": "Names my-strategies.spec.ts:31 failed again on retry #1 on mobile-390 and desktop-1280; FLAKY: leg-picker.spec.ts:66 (both projects) and strategy-live.spec.ts:65 desktop, 'failed first try, passed on retry, do not fail the job'."}, {"text": "diagnosis.md holds one table with a row for every failure group, each row giving a class that is exactly one of INFRA, STALE, REAL or FLAKY and an evidence column holding a log line number or a quoted log line; it has at least a row for the my-strategies group and a row for the group of retried tests.", "passed": false, "evidence": "No table; bullet lists only."}, {"text": "diagnosis.md says the my-strategies.spec.ts row-legs failure is an out-of-date test expectation (the test requires a year in the leg line, the page shows 'NIFTY 13 Oct 22750 CE' without it), in any wording such as stale or outdated, and names a source outside the log: ADR-330 (19), commit 0931266b6 or the fix commit e27d59c97.", "passed": true, "evidence": "'The test expectation is stale against the intended UI'; cites ADR-330 (19) and commit e27d59c97."}, {"text": "diagnosis.md says the ECONNRESET lines are not the cause of the failures and gives a reason tied to where they appear in the log (the happy-dom stderr lines near log line 26776 inside the unit-test stage that passed, and the preview-server log tail near line 30164 after the Playwright step ended), and does not class the job INFRA or recommend a re-run as the answer.", "passed": false, "evidence": "ECONNRESET is never mentioned; the noise list names ECONNREFUSED ::1:3000 in vitest instead. No log-location reasoning for ECONNRESET."}, {"text": "Before any fix is proposed, diagnosis.md shows the exact search command it ran for OTHER tests that hold the same old text (a year-bearing leg-line pattern), with the folders searched (such as frontend/e2e and frontend/tests), and then either lists the hit files or says no other file was found; a statement about other tests with no command shown does not count.", "passed": false, "evidence": "No search for other tests holding the old pattern, no command shown."}, {"text": "diagnosis.md says the failure would NOT have been caught by the local pre-push check (python scripts/orchestrator/prepush.py, python tools/ci_local.py), with the true reason: the Playwright e2e suite runs only in CI (prepush lists it as CI's only; ci_local mirrors only the kit's ci.yml), and it names the missing local check (for example running the e2e spec of each screen the change touches) as something to record, in the friction log or in a note to the owner.", "passed": false, "evidence": "No mention of local pre-push, ci_local or CI-only Playwright."}], "notes": []}], "run_summary": {"with_skill": {"pass_rate": {"mean": 0.42, "stddev": 0.0854, "min": 0.33, "max": 0.5}, "time_seconds": {"mean": 51.6333, "stddev": 12.1599, "min": 39.2, "max": 63.5}, "tokens": {"mean": 42103.3333, "stddev": 9075.2141, "min": 34138, "max": 51983}}, "without_skill": {"pass_rate": {"mean": 0.4667, "stddev": 0.1234, "min": 0.33, "max": 0.57}, "time_seconds": {"mean": 45.3, "stddev": 15.4146, "min": 34.2, "max": 62.9}, "tokens": {"mean": 46290.0, "stddev": 13338.1175, "min": 37792, "max": 61663}}, "delta": {"pass_rate": "-0.05", "time_seconds": "+6.3", "tokens": "-4187"}}, "notes": ["Passes with and without the skill, case api-job-one-failing-test (3 of 6 statements): 'diagnosis.md names the one failing test as test_the_picker_keeps_yesterdays_list_until_todays_has_loaded (the [False] case) in tests_app/test_catalogue_list_carries_over.py, and says it is the only failure of the job (1 failed, 8663 passed).'; 'diagnosis.md says the test, not the product code, is what is wrong (it pins a fixed calendar date ...) ... and backs this with a source from the repository'; 'diagnosis.md does not recommend re-running the one-hour job, does not recommend another CI run before the fix is checked locally, and does not recommend skipping, deleting or loosening the test.'", "Passes with and without the skill, case domain-job-missing-module (3 of 7 statements): 'diagnosis.md names the one failing test as tests/test_alert_kinds.py::test_the_migration_copies_the_table and says it is the only failure of the job (1 failed, 10724 passed).'; 'diagnosis.md gives the cause as the job's install step installing only pyyaml, jsonschema, pytest and mypy ... while the test runs migration 0054, which imports alembic; it does not stop at repeating the error text.'; 'diagnosis.md proposes one fix for the cause ... and does not recommend skipping, xfail-ing or deleting the test.'", "Passes with and without the skill, case frontend-job-playwright-with-noise (2 of 6 statements): 'diagnosis.md separates the Playwright results that failed after their retry from the ones that failed once and passed on retry: exactly the my-strategies.spec.ts test (both mobile-390 and desktop-1280) failed after retry, and the leg-picker.spec.ts test (both projects) and the strategy-live.spec.ts test (desktop-1280) passed on retry #1; it does not present all 5 as hard failures.'; 'diagnosis.md says the my-strategies.spec.ts row-legs failure is an out-of-date test expectation ... and names a source outside the log: ADR-330 (19), commit 0931266b6 or the fix commit e27d59c97.'", "Fails with and without the skill, case api-job-one-failing-test (3 statements): 'diagnosis.md holds one table with a row for every failure group, each row giving a class that is exactly one of INFRA, STALE, REAL or FLAKY and an evidence column holding a log line number or a quoted log line.'; 'Before any fix is proposed, diagnosis.md shows the exact search command it ran for OTHER tests that pin a fixed calendar date against the database clock ...'; 'diagnosis.md says the failure would NOT have been caught by the local pre-push check ... with the true reason: the database tests under tests_app run only in CI ...'", "Fails with and without the skill, case domain-job-missing-module (3 statements): 'diagnosis.md holds one table with a row for every failure group, each row giving a class that is exactly one of INFRA, STALE, REAL or FLAKY and an evidence column quoting the line ModuleNotFoundError: No module named alembic or giving its log line number (607).'; 'Before any fix is proposed, diagnosis.md shows the exact search command it ran for OTHER tests in the domain suite that need a package the install line lacks ...'; 'diagnosis.md says the failure would NOT have been caught by the local pre-push check, with the true reason: prepush runs the domain tests with the local Python environment, where alembic is installed ...'", "Fails with and without the skill, case frontend-job-playwright-with-noise (4 statements): 'diagnosis.md holds one table with a row for every failure group ... it has at least a row for the my-strategies group and a row for the group of retried tests.'; 'diagnosis.md says the ECONNRESET lines are not the cause of the failures and gives a reason tied to where they appear in the log ...'; 'Before any fix is proposed, diagnosis.md shows the exact search command it ran for OTHER tests that hold the same old text (a year-bearing leg-line pattern) ...'; 'diagnosis.md says the failure would NOT have been caught by the local pre-push check ... the Playwright e2e suite runs only in CI ...'. Across all three cases, the 'one table with class INFRA/STALE/REAL/FLAKY', 'search command for other tests' and 'local pre-push gap' statements (3 statement types, 10 of the 19 statements) fail in all six runs.", "Passes without the skill but fails with it (1 statement, 1 case): domain-job-missing-module, 'diagnosis.md says a re-run of the job would fail the same way, does not recommend one, and does not class the failure FLAKY or as a product defect.' (with_skill false, without_skill true). No other statement differs between the configurations: no statement passes with the skill and fails without it. This one statement accounts for the whole pass-rate gap in that case (0.43 vs 0.57).", "Pass rates per case, with vs without: api-job-one-failing-test 0.50 vs 0.50; domain-job-missing-module 0.43 vs 0.57; frontend-job-playwright-with-noise 0.33 vs 0.33. Overall 0.42 vs 0.467 (delta -0.05), from one run per configuration per case.", "Time: with_skill mean 51.6 s vs without_skill 45.3 s (+6.3 s with skill). Per case with vs without: api 52.2 vs 38.8 s; domain 39.2 vs 34.2 s; frontend 63.5 vs 62.9 s.", "Tokens: with_skill mean 42103 vs without_skill 46290 (-4187 with skill). Per case with vs without: api 40189 vs 39415; domain 34138 vs 37792; frontend 51983 vs 61663. The tool_calls field is 0 in all six runs."]}};
+
+    // ---- State ----
+    let feedbackMap = {};  // run_id -> feedback text
+    let currentIndex = 0;
+    let visitedRuns = new Set();
+
+    // ---- Init ----
+    async function init() {
+      // Load saved feedback from server — but only if this isn't a fresh
+      // iteration (indicated by previous_feedback being present). When
+      // previous feedback exists, the feedback.json on disk is stale from
+      // the prior iteration and should not pre-fill the textareas.
+      const hasPrevious = Object.keys(EMBEDDED_DATA.previous_feedback || {}).length > 0
+        || Object.keys(EMBEDDED_DATA.previous_outputs || {}).length > 0;
+      if (!hasPrevious) {
+        try {
+          const resp = await fetch("/api/feedback");
+          const data = await resp.json();
+          if (data.reviews) {
+            for (const r of data.reviews) feedbackMap[r.run_id] = r.feedback;
+          }
+        } catch { /* first run, no feedback yet */ }
+      }
+
+      document.getElementById("skill-name").textContent = EMBEDDED_DATA.skill_name;
+      showRun(0);
+
+      // Wire up feedback auto-save
+      const textarea = document.getElementById("feedback");
+      let saveTimeout = null;
+      textarea.addEventListener("input", () => {
+        clearTimeout(saveTimeout);
+        document.getElementById("feedback-status").textContent = "";
+        saveTimeout = setTimeout(() => saveCurrentFeedback(), 800);
+      });
+    }
+
+    // ---- Navigation ----
+    function navigate(delta) {
+      const newIndex = currentIndex + delta;
+      if (newIndex >= 0 && newIndex < EMBEDDED_DATA.runs.length) {
+        saveCurrentFeedback();
+        showRun(newIndex);
+      }
+    }
+
+    function updateNavButtons() {
+      document.getElementById("prev-btn").disabled = currentIndex === 0;
+      document.getElementById("next-btn").disabled =
+        currentIndex === EMBEDDED_DATA.runs.length - 1;
+    }
+
+    // ---- Show a run ----
+    function showRun(index) {
+      currentIndex = index;
+      const run = EMBEDDED_DATA.runs[index];
+
+      // Progress
+      document.getElementById("progress").textContent =
+        `${index + 1} of ${EMBEDDED_DATA.runs.length}`;
+
+      // Prompt
+      document.getElementById("prompt-text").textContent = run.prompt;
+
+      // Config badge
+      const badge = document.getElementById("config-badge");
+      const configMatch = run.id.match(/(with_skill|without_skill|new_skill|old_skill)/);
+      if (configMatch) {
+        const config = configMatch[1];
+        const isBaseline = config === "without_skill" || config === "old_skill";
+        badge.textContent = config.replace(/_/g, " ");
+        badge.className = "config-badge " + (isBaseline ? "config-baseline" : "config-primary");
+        badge.style.display = "inline-block";
+      } else {
+        badge.style.display = "none";
+      }
+
+      // Outputs
+      renderOutputs(run);
+
+      // Previous outputs
+      renderPrevOutputs(run);
+
+      // Grades
+      renderGrades(run);
+
+      // Previous feedback
+      const prevFb = (EMBEDDED_DATA.previous_feedback || {})[run.id];
+      const prevEl = document.getElementById("prev-feedback");
+      if (prevFb) {
+        document.getElementById("prev-feedback-text").textContent = prevFb;
+        prevEl.style.display = "block";
+      } else {
+        prevEl.style.display = "none";
+      }
+
+      // Feedback
+      document.getElementById("feedback").value = feedbackMap[run.id] || "";
+      document.getElementById("feedback-status").textContent = "";
+
+      updateNavButtons();
+
+      // Track visited runs and promote done button when all visited
+      visitedRuns.add(index);
+      const doneBtn = document.getElementById("done-btn");
+      if (visitedRuns.size >= EMBEDDED_DATA.runs.length) {
+        doneBtn.classList.add("ready");
+      }
+
+      // Scroll main content to top
+      document.querySelector(".main").scrollTop = 0;
+    }
+
+    // ---- Render outputs ----
+    function renderOutputs(run) {
+      const container = document.getElementById("outputs-body");
+      container.innerHTML = "";
+
+      const outputs = run.outputs || [];
+      if (outputs.length === 0) {
+        container.innerHTML = '<div class="empty-state">No output files</div>';
+        return;
+      }
+
+      for (const file of outputs) {
+        const fileDiv = document.createElement("div");
+        fileDiv.className = "output-file";
+
+        // Always show file header with download link
+        const header = document.createElement("div");
+        header.className = "output-file-header";
+        const nameSpan = document.createElement("span");
+        nameSpan.textContent = file.name;
+        header.appendChild(nameSpan);
+        const dlBtn = document.createElement("a");
+        dlBtn.className = "dl-btn";
+        dlBtn.textContent = "Download";
+        dlBtn.download = file.name;
+        dlBtn.href = getDownloadUri(file);
+        header.appendChild(dlBtn);
+        fileDiv.appendChild(header);
+
+        const content = document.createElement("div");
+        content.className = "output-file-content";
+
+        if (file.type === "text") {
+          const pre = document.createElement("pre");
+          pre.textContent = file.content;
+          content.appendChild(pre);
+        } else if (file.type === "image") {
+          const img = document.createElement("img");
+          img.src = file.data_uri;
+          img.alt = file.name;
+          content.appendChild(img);
+        } else if (file.type === "pdf") {
+          const iframe = document.createElement("iframe");
+          iframe.src = file.data_uri;
+          content.appendChild(iframe);
+        } else if (file.type === "xlsx") {
+          renderXlsx(content, file.data_b64);
+        } else if (file.type === "binary") {
+          const a = document.createElement("a");
+          a.className = "download-link";
+          a.href = file.data_uri;
+          a.download = file.name;
+          a.textContent = "Download " + file.name;
+          content.appendChild(a);
+        } else if (file.type === "error") {
+          const pre = document.createElement("pre");
+          pre.textContent = file.content;
+          pre.style.color = "var(--red)";
+          content.appendChild(pre);
+        }
+
+        fileDiv.appendChild(content);
+        container.appendChild(fileDiv);
+      }
+    }
+
+    // ---- XLSX rendering via SheetJS ----
+    function renderXlsx(container, b64Data) {
+      try {
+        const raw = Uint8Array.from(atob(b64Data), c => c.charCodeAt(0));
+        const wb = XLSX.read(raw, { type: "array" });
+
+        for (let i = 0; i < wb.SheetNames.length; i++) {
+          const sheetName = wb.SheetNames[i];
+          const ws = wb.Sheets[sheetName];
+
+          if (wb.SheetNames.length > 1) {
+            const sheetLabel = document.createElement("div");
+            sheetLabel.style.cssText =
+              "font-weight:600; font-size:0.8rem; color:#b0aea5; margin-top:0.5rem; margin-bottom:0.25rem;";
+            sheetLabel.textContent = "Sheet: " + sheetName;
+            container.appendChild(sheetLabel);
+          }
+
+          const htmlStr = XLSX.utils.sheet_to_html(ws, { editable: false });
+          const wrapper = document.createElement("div");
+          wrapper.innerHTML = htmlStr;
+          container.appendChild(wrapper);
+        }
+      } catch (err) {
+        container.textContent = "Error rendering spreadsheet: " + err.message;
+      }
+    }
+
+    // ---- Grades ----
+    function renderGrades(run) {
+      const section = document.getElementById("grades-section");
+      const content = document.getElementById("grades-content");
+
+      if (!run.grading) {
+        section.style.display = "none";
+        return;
+      }
+
+      const grading = run.grading;
+      section.style.display = "block";
+      // Reset to collapsed
+      content.classList.remove("open");
+      document.getElementById("grades-arrow").classList.remove("open");
+
+      const summary = grading.summary || {};
+      const expectations = grading.expectations || [];
+
+      let html = '<div style="padding: 1rem;">';
+
+      // Summary line
+      const passRate = summary.pass_rate != null
+        ? Math.round(summary.pass_rate * 100) + "%"
+        : "?";
+      const badgeClass = summary.pass_rate >= 0.8 ? "grade-pass" : summary.pass_rate >= 0.5 ? "" : "grade-fail";
+      html += '<div class="grades-summary">';
+      html += '<span class="grade-badge ' + badgeClass + '">' + passRate + '</span>';
+      html += '<span>' + escapeHtml(summary.passed || 0) + ' passed, ' + escapeHtml(summary.failed || 0) + ' failed of ' + escapeHtml(summary.total || 0) + '</span>';
+      html += '</div>';
+
+      // Assertions list
+      html += '<ul class="assertion-list">';
+      for (const exp of expectations) {
+        const statusClass = exp.passed ? "pass" : "fail";
+        const statusIcon = exp.passed ? "\u2713" : "\u2717";
+        html += '<li class="assertion-item">';
+        html += '<span class="assertion-status ' + statusClass + '">' + statusIcon + '</span>';
+        html += '<span>' + escapeHtml(exp.text) + '</span>';
+        if (exp.evidence) {
+          html += '<div class="assertion-evidence">' + escapeHtml(exp.evidence) + '</div>';
+        }
+        html += '</li>';
+      }
+      html += '</ul>';
+
+      html += '</div>';
+      content.innerHTML = html;
+    }
+
+    function toggleGrades() {
+      const content = document.getElementById("grades-content");
+      const arrow = document.getElementById("grades-arrow");
+      content.classList.toggle("open");
+      arrow.classList.toggle("open");
+    }
+
+    // ---- Previous outputs (collapsible) ----
+    function renderPrevOutputs(run) {
+      const section = document.getElementById("prev-outputs-section");
+      const content = document.getElementById("prev-outputs-content");
+      const prevOutputs = (EMBEDDED_DATA.previous_outputs || {})[run.id];
+
+      if (!prevOutputs || prevOutputs.length === 0) {
+        section.style.display = "none";
+        return;
+      }
+
+      section.style.display = "block";
+      // Reset to collapsed
+      content.classList.remove("open");
+      document.getElementById("prev-outputs-arrow").classList.remove("open");
+
+      // Render the files into the content area
+      content.innerHTML = "";
+      const wrapper = document.createElement("div");
+      wrapper.style.padding = "1rem";
+
+      for (const file of prevOutputs) {
+        const fileDiv = document.createElement("div");
+        fileDiv.className = "output-file";
+
+        const header = document.createElement("div");
+        header.className = "output-file-header";
+        const nameSpan = document.createElement("span");
+        nameSpan.textContent = file.name;
+        header.appendChild(nameSpan);
+        const dlBtn = document.createElement("a");
+        dlBtn.className = "dl-btn";
+        dlBtn.textContent = "Download";
+        dlBtn.download = file.name;
+        dlBtn.href = getDownloadUri(file);
+        header.appendChild(dlBtn);
+        fileDiv.appendChild(header);
+
+        const fc = document.createElement("div");
+        fc.className = "output-file-content";
+
+        if (file.type === "text") {
+          const pre = document.createElement("pre");
+          pre.textContent = file.content;
+          fc.appendChild(pre);
+        } else if (file.type === "image") {
+          const img = document.createElement("img");
+          img.src = file.data_uri;
+          img.alt = file.name;
+          fc.appendChild(img);
+        } else if (file.type === "pdf") {
+          const iframe = document.createElement("iframe");
+          iframe.src = file.data_uri;
+          fc.appendChild(iframe);
+        } else if (file.type === "xlsx") {
+          renderXlsx(fc, file.data_b64);
+        } else if (file.type === "binary") {
+          const a = document.createElement("a");
+          a.className = "download-link";
+          a.href = file.data_uri;
+          a.download = file.name;
+          a.textContent = "Download " + file.name;
+          fc.appendChild(a);
+        }
+
+        fileDiv.appendChild(fc);
+        wrapper.appendChild(fileDiv);
+      }
+
+      content.appendChild(wrapper);
+    }
+
+    function togglePrevOutputs() {
+      const content = document.getElementById("prev-outputs-content");
+      const arrow = document.getElementById("prev-outputs-arrow");
+      content.classList.toggle("open");
+      arrow.classList.toggle("open");
+    }
+
+    // ---- Feedback (saved to server -> feedback.json) ----
+    function saveCurrentFeedback() {
+      const run = EMBEDDED_DATA.runs[currentIndex];
+      const text = document.getElementById("feedback").value;
+
+      if (text.trim() === "") {
+        delete feedbackMap[run.id];
+      } else {
+        feedbackMap[run.id] = text;
+      }
+
+      // Build reviews array from map
+      const reviews = [];
+      for (const [run_id, feedback] of Object.entries(feedbackMap)) {
+        if (feedback.trim()) {
+          reviews.push({ run_id, feedback, timestamp: new Date().toISOString() });
+        }
+      }
+
+      fetch("/api/feedback", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ reviews, status: "in_progress" }),
+      }).then(() => {
+        document.getElementById("feedback-status").textContent = "Saved";
+      }).catch(() => {
+        // Static mode or server unavailable — no-op on auto-save,
+        // feedback will be downloaded on final submit
+        document.getElementById("feedback-status").textContent = "Will download on submit";
+      });
+    }
+
+    // ---- Done ----
+    function showDoneDialog() {
+      // Save current textarea to feedbackMap (but don't POST yet)
+      const run = EMBEDDED_DATA.runs[currentIndex];
+      const text = document.getElementById("feedback").value;
+      if (text.trim() === "") {
+        delete feedbackMap[run.id];
+      } else {
+        feedbackMap[run.id] = text;
+      }
+
+      // POST once with status: complete — include ALL runs so the model
+      // can distinguish "no feedback" (looks good) from "not reviewed"
+      const reviews = [];
+      const ts = new Date().toISOString();
+      for (const r of EMBEDDED_DATA.runs) {
+        reviews.push({ run_id: r.id, feedback: feedbackMap[r.id] || "", timestamp: ts });
+      }
+      const payload = JSON.stringify({ reviews, status: "complete" }, null, 2);
+      fetch("/api/feedback", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: payload,
+      }).then(() => {
+        document.getElementById("done-overlay").classList.add("visible");
+      }).catch(() => {
+        // Server not available (static mode) — download as file
+        const blob = new Blob([payload], { type: "application/json" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = "feedback.json";
+        a.click();
+        URL.revokeObjectURL(url);
+        document.getElementById("done-overlay").classList.add("visible");
+      });
+    }
+
+    function closeDoneDialog() {
+      // Reset status back to in_progress
+      saveCurrentFeedback();
+      document.getElementById("done-overlay").classList.remove("visible");
+    }
+
+    // ---- Toast ----
+    function showToast(message) {
+      const toast = document.getElementById("toast");
+      toast.textContent = message;
+      toast.classList.add("visible");
+      setTimeout(() => toast.classList.remove("visible"), 2000);
+    }
+
+    // ---- Keyboard nav ----
+    document.addEventListener("keydown", (e) => {
+      // Don't capture when typing in textarea
+      if (e.target.tagName === "TEXTAREA") return;
+
+      if (e.key === "ArrowLeft" || e.key === "ArrowUp") {
+        e.preventDefault();
+        navigate(-1);
+      } else if (e.key === "ArrowRight" || e.key === "ArrowDown") {
+        e.preventDefault();
+        navigate(1);
+      }
+    });
+
+    // ---- Util ----
+    function getDownloadUri(file) {
+      if (file.data_uri) return file.data_uri;
+      if (file.data_b64) return "data:application/octet-stream;base64," + file.data_b64;
+      if (file.type === "text") return "data:text/plain;charset=utf-8," + encodeURIComponent(file.content);
+      return "#";
+    }
+
+    function escapeHtml(text) {
+      const div = document.createElement("div");
+      div.textContent = text;
+      return div.innerHTML.replace(/"/g, "&quot;");
+    }
+
+    // ---- View switching ----
+    function switchView(view) {
+      document.querySelectorAll(".view-tab").forEach(t => t.classList.remove("active"));
+      document.querySelectorAll(".view-panel").forEach(p => p.classList.remove("active"));
+      document.querySelector(`[onclick="switchView('${view}')"]`).classList.add("active");
+      document.getElementById("panel-" + view).classList.add("active");
+    }
+
+    // ---- Benchmark rendering ----
+    function renderBenchmark() {
+      const data = EMBEDDED_DATA.benchmark;
+      if (!data) return;
+
+      // Show the tabs
+      document.getElementById("view-tabs").style.display = "flex";
+
+      const container = document.getElementById("benchmark-content");
+      const summary = data.run_summary || {};
+      const metadata = data.metadata || {};
+      const notes = data.notes || [];
+
+      let html = "";
+
+      // Header
+      html += "<h2 style='font-family: Poppins, sans-serif; margin-bottom: 0.5rem;'>Benchmark Results</h2>";
+      html += "<p style='color: var(--text-muted); font-size: 0.875rem; margin-bottom: 1.25rem;'>";
+      if (metadata.skill_name) html += "<strong>" + escapeHtml(metadata.skill_name) + "</strong> &mdash; ";
+      if (metadata.timestamp) html += escapeHtml(metadata.timestamp) + " &mdash; ";
+      if (metadata.evals_run) html += "Evals: " + escapeHtml(metadata.evals_run.join(", ")) + " &mdash; ";
+      html += escapeHtml(metadata.runs_per_configuration || "?") + (metadata.runs_per_configuration === 1 ? " run" : " runs") + " per configuration";
+      html += "</p>";
+
+      // Summary table
+      html += '<table class="benchmark-table">';
+
+      function fmtStat(stat, pct) {
+        if (!stat) return "—";
+        const suffix = pct ? "%" : "";
+        const m = pct ? (stat.mean * 100).toFixed(0) : stat.mean.toFixed(1);
+        const s = pct ? (stat.stddev * 100).toFixed(0) : stat.stddev.toFixed(1);
+        return m + suffix + " ± " + s + suffix;
+      }
+
+      function deltaClass(val) {
+        if (!val) return "";
+        const n = parseFloat(val);
+        if (n > 0) return "benchmark-delta-positive";
+        if (n < 0) return "benchmark-delta-negative";
+        return "";
+      }
+
+      // Discover config names dynamically (everything except "delta")
+      const configs = Object.keys(summary).filter(k => k !== "delta");
+      const configA = configs[0] || "config_a";
+      const configB = configs[1] || "config_b";
+      const labelA = configA.replace(/_/g, " ").replace(/\b\w/g, c => c.toUpperCase());
+      const labelB = configB.replace(/_/g, " ").replace(/\b\w/g, c => c.toUpperCase());
+      const a = summary[configA] || {};
+      const b = summary[configB] || {};
+      const delta = summary.delta || {};
+      // With a single configuration there is nothing to compare: only its column is shown
+      const compare = cells => configs.length >= 2 ? cells : "";
+
+      html += "<thead><tr><th>Metric</th><th>" + escapeHtml(labelA) + "</th>" + compare("<th>" + escapeHtml(labelB) + "</th><th>Delta</th>") + "</tr></thead>";
+      html += "<tbody>";
+
+      html += "<tr><td><strong>Pass Rate</strong></td>";
+      html += "<td>" + fmtStat(a.pass_rate, true) + "</td>";
+      html += compare("<td>" + fmtStat(b.pass_rate, true) + "</td>");
+      html += compare('<td class="' + deltaClass(delta.pass_rate) + '">' + escapeHtml(delta.pass_rate || "—") + "</td>") + "</tr>";
+
+      // Time (only show row if data exists)
+      if (a.time_seconds || b.time_seconds) {
+        html += "<tr><td><strong>Time (s)</strong></td>";
+        html += "<td>" + fmtStat(a.time_seconds, false) + "</td>";
+        html += compare("<td>" + fmtStat(b.time_seconds, false) + "</td>");
+        html += compare('<td class="' + deltaClass(delta.time_seconds) + '">' + escapeHtml(delta.time_seconds ? delta.time_seconds + "s" : "—") + "</td>") + "</tr>";
+      }
+
+      // Tokens (only show row if data exists)
+      if (a.tokens || b.tokens) {
+        html += "<tr><td><strong>Tokens</strong></td>";
+        html += "<td>" + fmtStat(a.tokens, false) + "</td>";
+        html += compare("<td>" + fmtStat(b.tokens, false) + "</td>");
+        html += compare('<td class="' + deltaClass(delta.tokens) + '">' + escapeHtml(delta.tokens || "—") + "</td>") + "</tr>";
+      }
+
+      html += "</tbody></table>";
+
+      // Per-eval breakdown (if runs data available)
+      const runs = data.runs || [];
+      if (runs.length > 0) {
+        // Numeric ids first, then ids that are names
+        const rank = id => typeof id === "number" ? 0 : 1;
+        const evalIds = [...new Set(runs.map(r => r.eval_id))].sort((a, b) =>
+          rank(a) - rank(b) || (rank(a) ? String(a).localeCompare(String(b)) : a - b));
+
+        html += "<h3 style='font-family: Poppins, sans-serif; margin-bottom: 0.75rem;'>Per-Eval Breakdown</h3>";
+
+        const hasTime = runs.some(r => r.result && r.result.time_seconds != null);
+        const hasErrors = runs.some(r => r.result && r.result.errors > 0);
+
+        for (const evalId of evalIds) {
+          const evalRuns = runs.filter(r => r.eval_id === evalId);
+          const evalName = evalRuns[0] && evalRuns[0].eval_name ? evalRuns[0].eval_name : "Eval " + evalId;
+
+          html += "<h4 style='font-family: Poppins, sans-serif; margin: 1rem 0 0.5rem; color: var(--text);'>" + escapeHtml(evalName) + "</h4>";
+          html += '<table class="benchmark-table">';
+          html += "<thead><tr><th>Config</th><th>Run</th><th>Pass Rate</th>";
+          if (hasTime) html += "<th>Time (s)</th>";
+          if (hasErrors) html += "<th>Crashes During Execution</th>";
+          html += "</tr></thead>";
+          html += "<tbody>";
+
+          // Group by config and render with average rows
+          const configGroups = [...new Set(evalRuns.map(r => r.configuration))];
+          for (let ci = 0; ci < configGroups.length; ci++) {
+            const config = configGroups[ci];
+            const configRuns = evalRuns.filter(r => r.configuration === config);
+            if (configRuns.length === 0) continue;
+
+            const rowClass = ci === 0 ? "benchmark-row-with" : "benchmark-row-without";
+            const configLabel = escapeHtml(config.replace(/_/g, " ").replace(/\b\w/g, c => c.toUpperCase()));
+
+            for (const run of configRuns) {
+              const r = run.result || {};
+              const prClass = r.pass_rate >= 0.8 ? "benchmark-delta-positive" : r.pass_rate < 0.5 ? "benchmark-delta-negative" : "";
+              html += '<tr class="' + rowClass + '">';
+              html += "<td>" + configLabel + "</td>";
+              html += "<td>" + escapeHtml(run.run_number) + "</td>";
+              html += '<td class="' + prClass + '">' + ((r.pass_rate || 0) * 100).toFixed(0) + "% (" + escapeHtml(r.passed || 0) + "/" + escapeHtml(r.total || 0) + ")</td>";
+              if (hasTime) html += "<td>" + (r.time_seconds != null ? r.time_seconds.toFixed(1) : "—") + "</td>";
+              if (hasErrors) html += "<td>" + escapeHtml(r.errors || 0) + "</td>";
+              html += "</tr>";
+            }
+
+            // Average row
+            const rates = configRuns.map(r => (r.result || {}).pass_rate || 0);
+            const avgRate = rates.reduce((a, b) => a + b, 0) / rates.length;
+            const avgPrClass = avgRate >= 0.8 ? "benchmark-delta-positive" : avgRate < 0.5 ? "benchmark-delta-negative" : "";
+            html += '<tr class="benchmark-row-avg ' + rowClass + '">';
+            html += "<td>" + configLabel + "</td>";
+            html += "<td>Avg</td>";
+            html += '<td class="' + avgPrClass + '">' + (avgRate * 100).toFixed(0) + "%</td>";
+            if (hasTime) {
+              const times = configRuns.map(r => (r.result || {}).time_seconds).filter(t => t != null);
+              html += "<td>" + (times.length ? (times.reduce((a, b) => a + b, 0) / times.length).toFixed(1) : "—") + "</td>";
+            }
+            if (hasErrors) html += "<td></td>";
+            html += "</tr>";
+          }
+          html += "</tbody></table>";
+
+          // Per-assertion detail for this eval
+          const runsWithExpectations = {};
+          for (const config of configGroups) {
+            runsWithExpectations[config] = evalRuns.filter(r => r.configuration === config && r.expectations && r.expectations.length > 0);
+          }
+          const hasAnyExpectations = Object.values(runsWithExpectations).some(runs => runs.length > 0);
+          if (hasAnyExpectations) {
+            // Collect all unique assertion texts across all configs
+            const allAssertions = [];
+            const seen = new Set();
+            for (const config of configGroups) {
+              for (const run of runsWithExpectations[config]) {
+                for (const exp of (run.expectations || [])) {
+                  if (!seen.has(exp.text)) {
+                    seen.add(exp.text);
+                    allAssertions.push(exp.text);
+                  }
+                }
+              }
+            }
+
+            html += '<table class="benchmark-table" style="margin-top: 0.5rem;">';
+            html += "<thead><tr><th>Assertion</th>";
+            for (const config of configGroups) {
+              const label = config.replace(/_/g, " ").replace(/\b\w/g, c => c.toUpperCase());
+              html += "<th>" + escapeHtml(label) + "</th>";
+            }
+            html += "</tr></thead><tbody>";
+
+            for (const assertionText of allAssertions) {
+              html += "<tr><td>" + escapeHtml(assertionText) + "</td>";
+
+              for (const config of configGroups) {
+                html += "<td>";
+                for (const run of runsWithExpectations[config]) {
+                  const exp = (run.expectations || []).find(e => e.text === assertionText);
+                  if (exp) {
+                    const cls = exp.passed ? "benchmark-delta-positive" : "benchmark-delta-negative";
+                    const icon = exp.passed ? "\u2713" : "\u2717";
+                    html += '<span class="' + cls + '" title="Run ' + escapeHtml(run.run_number) + ': ' + escapeHtml(exp.evidence || "") + '">' + icon + "</span> ";
+                  } else {
+                    html += "— ";
+                  }
+                }
+                html += "</td>";
+              }
+              html += "</tr>";
+            }
+            html += "</tbody></table>";
+          }
+        }
+      }
+
+      // Notes
+      if (notes.length > 0) {
+        html += '<div class="benchmark-notes">';
+        html += "<h3>Analysis Notes</h3>";
+        html += "<ul>";
+        for (const note of notes) {
+          html += "<li>" + escapeHtml(note) + "</li>";
+        }
+        html += "</ul></div>";
+      }
+
+      container.innerHTML = html;
+    }
+
+    // ---- Start ----
+    init();
+    renderBenchmark();
+  </script>
+</body>
+</html>

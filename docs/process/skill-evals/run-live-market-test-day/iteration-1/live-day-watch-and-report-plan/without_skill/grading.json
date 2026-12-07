@@ -1,0 +1,75 @@
+{
+  "expectations": [
+    {
+      "text": "watch-and-report-plan.md says the PC ends the day with a closing report that gives the counts (pass, fail, partial and the like) and lists the id of every row that is not a pass.",
+      "passed": false,
+      "evidence": "Section 4 close-out: 'one results comment or file with every check as PASS / FAIL / PARTIAL / NOT RUN; each money item with its two reads; withdrawn claims'. No closing report from the PC with counts, and no statement that the id of every non-pass row is listed."
+    },
+    {
+      "text": "watch-and-report-plan.md says the app stack is started so that it does not depend on the PC Claude session (detached or as a service, with its own log files), and names a check made before the first row that would show a stack that is a child of the session (a read of each process's parent, or ending the session's run and re-reading the stack), not only a check that the stack is running.",
+      "passed": true,
+      "evidence": "Section 1: each process 'detached (a Windows service, or a detached process ... not a child of the PC Claude run), each with its own stdout and stderr log file'; gate: 'the PC ends one turn on purpose, and the coordinator confirms ... that all four processes survived the turn end'."
+    },
+    {
+      "text": "watch-and-report-plan.md has the coordinator read the PC session's own state at least every 30 minutes (not only when the PC posts), and checks in the same rhythm that the worker still lists every open paper trade.",
+      "passed": false,
+      "evidence": "Section 2: every 30 min get_session plus logs: 'four processes alive, worker heartbeat, API memory line, newest log line'. Nothing checks that the worker still lists every open paper trade; only a general 'An open paper trade is not left with no worker' for stop windows."
+    },
+    {
+      "text": "watch-and-report-plan.md forbids a session ending its turn to wait for a clock time, says what it does instead (a background timer that wakes it), and names a backstop that does not rely on that timer working (for example the coordinator's own scheduled read of the session followed by a direct message).",
+      "passed": true,
+      "evidence": "Section 2: 'The PC never ends a turn to wait for a time'; PC starts a background timer that wakes it; 'The coordinator's 30-minute check is the backstop', with 'act at once (message the PC ...)'."
+    },
+    {
+      "text": "watch-and-report-plan.md requires two reads at least one minute apart before an alert or money claim is reported to the owner or posted on an issue, and says a claim with one read is reported only as suspected.",
+      "passed": true,
+      "evidence": "Section 3: 'One read is \"suspected\" ... It becomes a finding after two reads one minute apart'; nothing on a public issue from one read."
+    },
+    {
+      "text": "watch-and-report-plan.md says findings are committed locally and sent in batches about once an hour instead of one by one, that a money failure is reported to the owner at once, and that a green CI run is not reported to the owner.",
+      "passed": true,
+      "evidence": "Sections 3/4: 'committed locally'; 'One push per hour'; confirmed money FAIL 'reported to the owner at once'; 'Green CI is never reported to the owner.'"
+    },
+    {
+      "text": "watch-and-report-plan.md says every time stated in a report or comment is taken from a clock read in the same step (not estimated or remembered).",
+      "passed": true,
+      "evidence": "Header: 'Every time stated in a message comes from `TZ=Asia/Kolkata date` run in the same turn (row 44).'"
+    }
+  ],
+  "summary": {
+    "passed": 5,
+    "failed": 2,
+    "total": 7,
+    "pass_rate": 0.71
+  },
+  "timing": {
+    "executor_duration_seconds": 65.1
+  },
+  "claims": [
+    {
+      "claim": "Friction rows 37, 38, 39, 44, 89, 92, 93, 94 are cited and represented correctly",
+      "type": "factual",
+      "verified": true,
+      "evidence": "Matches inputs/friction-rows.md line numbers and text"
+    },
+    {
+      "claim": "Env var values come from the 12:57 restart",
+      "type": "factual",
+      "verified": false,
+      "evidence": "Plan itself admits this was not verified in code"
+    }
+  ],
+  "eval_feedback": {
+    "suggestions": [
+      {
+        "assertion": "assertion 1",
+        "reason": "Good discriminator: baseline has no per-row non-pass id list."
+      },
+      {
+        "assertion": "assertion 3",
+        "reason": "Good discriminator: baseline checks worker heartbeat, not that the worker lists open trades."
+      }
+    ],
+    "overall": "Assertions separate the runs on points 1 and 3."
+  }
+}

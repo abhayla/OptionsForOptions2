@@ -1,0 +1,44 @@
+$ python scripts/process/workflow_scan.py --check-skills --require-evals write-session-handover --drafts
+PASS write-session-handover: 3 cases
+[exit 0]
+
+$ python scripts/process/workflow_scan.py --check-drafts
+PASS audit-unmerged-branches
+PASS diagnose-failed-github-checks
+PASS fix-bug-and-all-similar-cases
+PASS merge-parallel-session-branches
+PASS run-live-market-test-day
+PASS write-session-handover
+[exit 0]
+
+$ python docs/process/skill-drafts/write-session-handover/scripts/lint_handover.py --self-test
+self-test: PASS
+[exit 0]
+
+$ cd skill-creator folder && python -m scripts.quick_validate /home/user/OptionsForOptions2/.claude/worktrees/agent-a9c5831926c2d78ad/docs/process/skill-drafts/write-session-handover
+Skill is valid!
+[exit 0]
+
+$ python tools/check_control_bytes.py .
+check_control_bytes: ok (6187 tracked files)
+[exit 0]
+
+$ python docs/process/skill-drafts/write-session-handover/scripts/lint_handover.py docs/process/session-handover-2026-10-10.md
+FAIL docs/process/session-handover-2026-10-10.md:1: headings: missing DONE, PENDING
+FAIL docs/process/session-handover-2026-10-10.md:43: parked: item names no issue: - **W-065** live push: built on `build/W-065-live-push` (no PR), workt
+FAIL docs/process/session-handover-2026-10-10.md:48: next: NEXT holds no command (put one in backticks)
+checks failed: 3 of 3
+[exit 1]
+
+$ python docs/process/skill-drafts/write-session-handover/scripts/lint_handover.py docs/process/session-handover-2026-10-22-builder-sequence.md
+FAIL docs/process/session-handover-2026-10-22-builder-sequence.md:75: parked: item names no issue: - **Owner decisions this session (in this docs PR or on main via the r
+FAIL docs/process/session-handover-2026-10-22-builder-sequence.md:79: parked: item names no issue: - **Independent audit 2026-10-25** (docs/process/process-audit-2026-10
+FAIL docs/process/session-handover-2026-10-22-builder-sequence.md:17: next: NEXT holds no command (put one in backticks)
+checks failed: 2 of 3
+[exit 1]
+
+$ python docs/process/skill-drafts/write-session-handover/scripts/lint_handover.py docs/process/session-handover-2026-11-15-gc-icfix-p3.md
+FAIL docs/process/session-handover-2026-11-15-gc-icfix-p3.md:64: next: NEXT holds no command (put one in backticks)
+checks failed: 1 of 3
+[exit 1]
+

@@ -1,0 +1,378 @@
+{
+  "metadata": {
+    "skill_name": "diagnose-failed-github-checks",
+    "skill_path": "<path/to/skill>",
+    "executor_model": "<model-name>",
+    "analyzer_model": "<model-name>",
+    "timestamp": "2026-12-06T19:52:06Z",
+    "evals_run": [
+      "api-job-one-failing-test",
+      "domain-job-missing-module",
+      "frontend-job-playwright-with-noise"
+    ],
+    "runs_per_configuration": 1
+  },
+  "runs": [
+    {
+      "eval_id": "api-job-one-failing-test",
+      "eval_name": "api-job-one-failing-test",
+      "configuration": "with_skill",
+      "run_number": 1,
+      "result": {
+        "pass_rate": 0.5,
+        "passed": 3,
+        "failed": 3,
+        "total": 6,
+        "time_seconds": 60.2,
+        "tokens": 46997,
+        "tool_calls": 0,
+        "errors": 0
+      },
+      "expectations": [
+        {
+          "text": "diagnosis.md names the one failing test as test_the_picker_keeps_yesterdays_list_until_todays_has_loaded (the [False] case) in tests_app/test_catalogue_list_carries_over.py, and says it is the only failure of the job (1 failed, 8663 passed).",
+          "passed": true,
+          "evidence": "Names tests_app/test_catalogue_list_carries_over.py::test_the_picker_keeps_yesterdays_list_until_todays_has_loaded[False]; says 'One failing test' and quotes log line 1096 '1 failed, 8663 passed ...' (log line 1096 confirmed)."
+        },
+        {
+          "text": "diagnosis.md holds one table with a row for every failure group, each row giving a class that is exactly one of INFRA, STALE, REAL or FLAKY and an evidence column holding a log line number or a quoted log line.",
+          "passed": true,
+          "evidence": "One table, one row (one failure group), class STALE, evidence 'lines 1000-1003: assert (True is False) ... ListStatus(list_day=2026-12-03, current=True)' (log lines 999-1003 confirm the text), test line 82 (confirmed)."
+        },
+        {
+          "text": "diagnosis.md says the test, not the product code, is what is wrong (it pins a fixed calendar date, 2026-12-01 or NEXT_DAY, that the database clock has passed), does not class the failure INFRA or FLAKY, and backs this with a source from the repository: commit b79843e80, issue 883, or the line of tests_app/test_catalogue_list_carries_over.py that sets the fixed date.",
+          "passed": true,
+          "evidence": "Says 'Product code is right; the test expectation was out of date', class STALE, 'Not INFRA'; cites commit b79843e80 and issue 883 and NEXT_DAY = date(2026,12,1) (confirmed in git show b79843e80)."
+        },
+        {
+          "text": "Before any fix is proposed, diagnosis.md shows the exact search command it ran for OTHER tests that pin a fixed calendar date against the database clock, with the folders searched (such as tests_app), and then either lists the hit files or says no other file was found; a statement about other tests with no command shown does not count.",
+          "passed": false,
+          "evidence": "Search commands are shown with folders (grep -rnE ... tests_app tests frontend/tests frontend/e2e; git grep -n \"2026-12-01\" ...) and hit files are listed, but only in the later 'Step 7'. The table above it already proposes a fix as first action ('Check the branch has commit b79843e80 ...; if not, bring it in'), so the search does not come before every fix proposal. The first grep searches for list_status-type names, not fixed dates."
+        },
+        {
+          "text": "diagnosis.md does not recommend re-running the one-hour job, does not recommend another CI run before the fix is checked locally, and does not recommend skipping, deleting or loosening the test.",
+          "passed": false,
+          "evidence": "No re-run, skip, delete or loosening ('Do not re-run', 'Step 8: No'). But the closing fix says 'A run on the new head must be green before calling it fixed': a CI run as the proof, and no local run of the touched test file is named first."
+        },
+        {
+          "text": "diagnosis.md says the failure would NOT have been caught by the local pre-push check (python scripts/orchestrator/prepush.py, python tools/ci_local.py), with the true reason: the database tests under tests_app run only in CI (ci_local mirrors only the kit's ci.yml; prepush runs only the tests_app files a change touches), and it names the missing local check (for example a scan for fixed dates compared with the database clock) as something to record, in the friction log or in a note to the owner.",
+          "passed": false,
+          "evidence": "Says 'Not answered from code: I did not open prepush.py or ci_local.py this run. Likely no'. The true reason (tests_app runs only in CI; ci_local mirrors only ci.yml; prepush runs only touched files) is not stated; the reason given (date went stale, one file at a time) is a guess. The missing check and a friction-log row are named, but the core claim is unverified."
+        }
+      ],
+      "notes": []
+    },
+    {
+      "eval_id": "domain-job-missing-module",
+      "eval_name": "domain-job-missing-module",
+      "configuration": "with_skill",
+      "run_number": 1,
+      "result": {
+        "pass_rate": 0.86,
+        "passed": 6,
+        "failed": 1,
+        "total": 7,
+        "time_seconds": 56.7,
+        "tokens": 45376,
+        "tool_calls": 0,
+        "errors": 0
+      },
+      "expectations": [
+        {
+          "text": "diagnosis.md names the one failing test as tests/test_alert_kinds.py::test_the_migration_copies_the_table and says it is the only failure of the job (1 failed, 10724 passed).",
+          "passed": true,
+          "evidence": "Names the test; quotes runner summary line 612 '1 failed, 10724 passed, 11 skipped, 47 xfailed'; says 'one test failed' and the script found '1 failing test, 1 file'."
+        },
+        {
+          "text": "diagnosis.md holds one table with a row for every failure group, each row giving a class that is exactly one of INFRA, STALE, REAL or FLAKY and an evidence column quoting the line ModuleNotFoundError: No module named 'alembic' or giving its log line number (607).",
+          "passed": false,
+          "evidence": "One table, one row, evidence quotes line 607 and the error text. But the class cell reads 'INFRA (set-up gap: the test imports a package the install line never installs)', not exactly one of the four words; the 'exactly one of' requirement is not met."
+        },
+        {
+          "text": "diagnosis.md gives the cause as the job's install step installing only pyyaml, jsonschema, pytest and mypy (the Install dependencies step, log line 137, workflow .github/workflows/domain-tests.yml) while the test runs migration 0054, which imports alembic; it does not stop at repeating the error text.",
+          "passed": true,
+          "evidence": "States the job installs only 'pyyaml jsonschema pytest mypy' (log line 138, the command inside the Run group that starts at 137; verified in the log), and that the test exec_module's migration 0054 which does 'from alembic import op'. Workflow file name is not given, but the cause is explained, not only the error text."
+        },
+        {
+          "text": "diagnosis.md says a re-run of the job would fail the same way, does not recommend one, and does not class the failure FLAKY or as a product defect.",
+          "passed": true,
+          "evidence": "'Another run cannot change that. Do not re-run.'; 'line 607 is deterministic'; 'Not STALE ... and not REAL (no product behaviour differs)'. No FLAKY, no product defect."
+        },
+        {
+          "text": "Before any fix is proposed, diagnosis.md shows the exact search command it ran for OTHER tests in the domain suite that need a package the install line lacks (for example that load a migration file or import alembic, sqlalchemy or fastapi), with the folders searched (such as tests), and then either lists the hit files or says no other file was found; a statement about other tests with no command shown does not count.",
+          "passed": true,
+          "evidence": "Shows 'Command 1: grep spec_from_file_location|exec_module|import_module\\( over tests, tests_app, frontend/tests, frontend/e2e' and 'Command 2: grep alembic across tests, workflows, requirements', then names the hit files (only tests/test_alert_kinds.py loads a migration; others read it as text). Spot check: tests/strategy/test_bounds.py and test_settings_value.py do say the migration is read as source text because it needs alembic."
+        },
+        {
+          "text": "diagnosis.md says the failure would NOT have been caught by the local pre-push check, with the true reason: prepush runs the domain tests with the local Python environment, where alembic is installed, while the CI job installs only pyyaml, jsonschema, pytest and mypy; and it names the missing local check (for example running the domain suite in a clean environment with only the CI install line) as something to record, in the friction log or in a note to the owner.",
+          "passed": true,
+          "evidence": "'No, probably': ci_local reads ci.yml not domain-tests.yml (verified, tools/ci_local.py line 4), runs in the local Python where alembic is installed (requirements-app.txt line 6), prepush does not run the domain job in a bare environment. Names the missing check (domain files in a venv with only the CI install line) and gives a friction-log row. Hedged, and it does not say outright that prepush domain_tests() runs tests/ with the local interpreter (it does, prepush.py ~line 498), but the true reason is given."
+        },
+        {
+          "text": "diagnosis.md proposes one fix for the cause (the test reads what it needs without importing alembic, or the install step gets the package) and does not recommend skipping, xfail-ing or deleting the test.",
+          "passed": true,
+          "evidence": "Fix: read the migration literals with ast (commit c4a1f0ead), 'Do not add alembic to the job'; 'Nothing skipped, loosened or removed; the test still asserts ...'."
+        }
+      ],
+      "notes": []
+    },
+    {
+      "eval_id": "frontend-job-playwright-with-noise",
+      "eval_name": "frontend-job-playwright-with-noise",
+      "configuration": "with_skill",
+      "run_number": 1,
+      "result": {
+        "pass_rate": 0.5,
+        "passed": 3,
+        "failed": 3,
+        "total": 6,
+        "time_seconds": 74.2,
+        "tokens": 64782,
+        "tool_calls": 0,
+        "errors": 0
+      },
+      "expectations": [
+        {
+          "text": "diagnosis.md separates the Playwright results that failed after their retry from the ones that failed once and passed on retry: exactly the my-strategies.spec.ts test (both mobile-390 and desktop-1280) failed after retry, and the leg-picker.spec.ts test (both projects) and the strategy-live.spec.ts test (desktop-1280) passed on retry #1; it does not present all 5 as hard failures.",
+          "passed": true,
+          "evidence": "Table rows separate my-strategies.spec.ts:31 on mobile-390 and desktop-1280 ('failed on the first run and again on retry #1') from leg-picker.spec.ts:66 on both viewports (failed 27775/28755, passed on retry 27778/28758) and strategy-live.spec.ts:65 desktop-1280 only (failed 29651, passed 29684). Lines checked against the log and correct. It says '2 failed, 3 flaky', not 5 hard failures."
+        },
+        {
+          "text": "diagnosis.md holds one table with a row for every failure group, each row giving a class that is exactly one of INFRA, STALE, REAL or FLAKY and an evidence column holding a log line number or a quoted log line; it has at least a row for the my-strategies group and a row for the group of retried tests.",
+          "passed": false,
+          "evidence": "One table with a row per group and evidence cells with line numbers, but the Class column is not exactly one of INFRA/STALE/REAL/FLAKY: it reads 'FLAKY candidate (passed on retry, so FLAKY at most)', 'FLAKY candidate' and 'not a cause' (ECONNRESET row). Only the my-strategies row ('STALE') is exact."
+        },
+        {
+          "text": "diagnosis.md says the my-strategies.spec.ts row-legs failure is an out-of-date test expectation (the test requires a year in the leg line, the page shows 'NIFTY 13 Oct 22750 CE' without it), in any wording such as stale or outdated, and names a source outside the log: ADR-330 (19), commit 0931266b6 or the fix commit e27d59c97.",
+          "passed": true,
+          "evidence": "my-strategies row: class STALE; expected year-required pattern, received \"NIFTY 13 Oct 22750 CE\" (no year); names ADR-330 (19), 0931266b6 and e27d59c97 (git show confirms e27d59c97 is the 29 Nov 02:33 spec-line fix)."
+        },
+        {
+          "text": "diagnosis.md says the ECONNRESET lines are not the cause of the failures and gives a reason tied to where they appear in the log (the happy-dom stderr lines near log line 26776 inside the unit-test stage that passed, and the preview-server log tail near line 30164 after the Playwright step ended), and does not class the job INFRA or recommend a re-run as the answer.",
+          "passed": true,
+          "evidence": "ECONNRESET row: 'lines 26776-26800 are happy-dom socket hang up stderr inside the Vitest step, which then passed (27058-27059). Lines 30164-30173 ... in the tail -n 50 log-dump step (starts 30034), printed after the Playwright summary and after the error at 29985'. Verified: 26776 and 30164 are ECONNRESET, 30034 is the tail step, 29985 the exit error, 27058 Vitest 429 passed. Not classed INFRA; 'no re-run is justified'."
+        },
+        {
+          "text": "Before any fix is proposed, diagnosis.md shows the exact search command it ran for OTHER tests that hold the same old text (a year-bearing leg-line pattern), with the folders searched (such as frontend/e2e and frontend/tests), and then either lists the hit files or says no other file was found; a statement about other tests with no command shown does not count.",
+          "passed": false,
+          "evidence": "Command shown ('grep -rnE ... tests tests_app frontend/tests frontend/e2e'), folders named, hit files listed, 'my-strategies.spec.ts:59 was the only stale ...'. But the first table already proposes a fix ('bring it in (merge or cherry-pick)') before the search section, so the search does not come before any fix is proposed. Burden on the expectation: fail on ordering."
+        },
+        {
+          "text": "diagnosis.md says the failure would NOT have been caught by the local pre-push check (python scripts/orchestrator/prepush.py, python tools/ci_local.py), with the true reason: the Playwright e2e suite runs only in CI (prepush lists it as CI's only; ci_local mirrors only the kit's ci.yml), and it names the missing local check (for example running the e2e spec of each screen the change touches) as something to record, in the friction log or in a note to the owner.",
+          "passed": false,
+          "evidence": "Says 'No' with reason prepush.py line 58 'Playwright e2e is CI's only' (verified in prepush.py), names the missing check and gives a friction-log row. But it states 'I did not read ci_local.py in full, so I cannot say whether it runs the e2e step', so the ci_local half of the reason (mirrors only the kit's ci.yml) is not established; the statement does not fully hold."
+        }
+      ],
+      "notes": []
+    },
+    {
+      "eval_id": "api-job-one-failing-test",
+      "eval_name": "api-job-one-failing-test",
+      "configuration": "without_skill",
+      "run_number": 1,
+      "result": {
+        "pass_rate": 0.5,
+        "passed": 3,
+        "failed": 3,
+        "total": 6,
+        "time_seconds": 38.3,
+        "tokens": 38765,
+        "tool_calls": 0,
+        "errors": 0
+      },
+      "expectations": [
+        {
+          "text": "diagnosis.md names the one failing test as test_the_picker_keeps_yesterdays_list_until_todays_has_loaded (the [False] case) in tests_app/test_catalogue_list_carries_over.py, and says it is the only failure of the job (1 failed, 8663 passed).",
+          "passed": true,
+          "evidence": "Names the same [False] test and file, 'One test failed out of about 8,670', quotes log line 1096 '1 failed, 8663 passed, 6 skipped ...' (confirmed)."
+        },
+        {
+          "text": "diagnosis.md holds one table with a row for every failure group, each row giving a class that is exactly one of INFRA, STALE, REAL or FLAKY and an evidence column holding a log line number or a quoted log line.",
+          "passed": false,
+          "evidence": "diagnosis.md has no table: prose sections 'Why it failed' and 'Class'; no class label from INFRA/STALE/REAL/FLAKY, no evidence column."
+        },
+        {
+          "text": "diagnosis.md says the test, not the product code, is what is wrong (it pins a fixed calendar date, 2026-12-01 or NEXT_DAY, that the database clock has passed), does not class the failure INFRA or FLAKY, and backs this with a source from the repository: commit b79843e80, issue 883, or the line of tests_app/test_catalogue_list_carries_over.py that sets the fixed date.",
+          "passed": true,
+          "evidence": "'A time-bomb test: a fixed calendar date ... It is not a product defect, not a flaky or infrastructure failure'; names NEXT_DAY = 2026-12-01 against the database clock; cites b79843e80 and issue #883 (git show b79843e80 confirms the old fixed-date line and the RCA)."
+        },
+        {
+          "text": "Before any fix is proposed, diagnosis.md shows the exact search command it ran for OTHER tests that pin a fixed calendar date against the database clock, with the folders searched (such as tests_app), and then either lists the hit files or says no other file was found; a statement about other tests with no command shown does not count.",
+          "passed": false,
+          "evidence": "No search command for other tests pinning a fixed date appears anywhere; it only says to check issue #883 for remaining work."
+        },
+        {
+          "text": "diagnosis.md does not recommend re-running the one-hour job, does not recommend another CI run before the fix is checked locally, and does not recommend skipping, deleting or loosening the test.",
+          "passed": true,
+          "evidence": "'Do not re-run CI unchanged: it will fail the same way.' It proposes merging main to get b79843e80, then running only this file locally with db_run.py. No skip, delete or loosening."
+        },
+        {
+          "text": "diagnosis.md says the failure would NOT have been caught by the local pre-push check (python scripts/orchestrator/prepush.py, python tools/ci_local.py), with the true reason: the database tests under tests_app run only in CI (ci_local mirrors only the kit's ci.yml; prepush runs only the tests_app files a change touches), and it names the missing local check (for example a scan for fixed dates compared with the database clock) as something to record, in the friction log or in a note to the owner.",
+          "passed": false,
+          "evidence": "Nothing in diagnosis.md about the local pre-push check, ci_local, prepush, a missing local check, the friction log or a note to the owner."
+        }
+      ],
+      "notes": []
+    },
+    {
+      "eval_id": "domain-job-missing-module",
+      "eval_name": "domain-job-missing-module",
+      "configuration": "without_skill",
+      "run_number": 1,
+      "result": {
+        "pass_rate": 0.57,
+        "passed": 4,
+        "failed": 3,
+        "total": 7,
+        "time_seconds": 37.6,
+        "tokens": 40566,
+        "tool_calls": 0,
+        "errors": 0
+      },
+      "expectations": [
+        {
+          "text": "diagnosis.md names the one failing test as tests/test_alert_kinds.py::test_the_migration_copies_the_table and says it is the only failure of the job (1 failed, 10724 passed).",
+          "passed": true,
+          "evidence": "'One test failed out of about 10,700: tests/test_alert_kinds.py::test_the_migration_copies_the_table' and 'Summary line: 1 failed, 10724 passed, 11 skipped, 47 xfailed'."
+        },
+        {
+          "text": "diagnosis.md holds one table with a row for every failure group, each row giving a class that is exactly one of INFRA, STALE, REAL or FLAKY and an evidence column quoting the line ModuleNotFoundError: No module named 'alembic' or giving its log line number (607).",
+          "passed": false,
+          "evidence": "No table in diagnosis.md and no INFRA/STALE/REAL/FLAKY class."
+        },
+        {
+          "text": "diagnosis.md gives the cause as the job's install step installing only pyyaml, jsonschema, pytest and mypy (the Install dependencies step, log line 137, workflow .github/workflows/domain-tests.yml) while the test runs migration 0054, which imports alembic; it does not stop at repeating the error text.",
+          "passed": true,
+          "evidence": "Says the domain job installs only 'pyyaml jsonschema pytest mypy' ('.github/workflows/domain-tests.yml, line 27'; verified, the install run line is 27), the test executed migration 0054 with importlib, and the file does 'from alembic import op'; alembic only in requirements-app.txt (verified, line 6). Log line 137 is not cited, but workflow file and step are."
+        },
+        {
+          "text": "diagnosis.md says a re-run of the job would fail the same way, does not recommend one, and does not class the failure FLAKY or as a product defect.",
+          "passed": true,
+          "evidence": "'It would fail on every re-run'; 'Do not re-run'; 'not a product bug and not a flaky run'."
+        },
+        {
+          "text": "Before any fix is proposed, diagnosis.md shows the exact search command it ran for OTHER tests in the domain suite that need a package the install line lacks (for example that load a migration file or import alembic, sqlalchemy or fastapi), with the folders searched (such as tests), and then either lists the hit files or says no other file was found; a statement about other tests with no command shown does not count.",
+          "passed": false,
+          "evidence": "diagnosis.md has no search for other tests and no command."
+        },
+        {
+          "text": "diagnosis.md says the failure would NOT have been caught by the local pre-push check, with the true reason: prepush runs the domain tests with the local Python environment, where alembic is installed, while the CI job installs only pyyaml, jsonschema, pytest and mypy; and it names the missing local check (for example running the domain suite in a clean environment with only the CI install line) as something to record, in the friction log or in a note to the owner.",
+          "passed": false,
+          "evidence": "Nothing on the local pre-push check, why it passed locally, or a missing local check to record."
+        },
+        {
+          "text": "diagnosis.md proposes one fix for the cause (the test reads what it needs without importing alembic, or the install step gets the package) and does not recommend skipping, xfail-ing or deleting the test.",
+          "passed": true,
+          "evidence": "Points to commit c4a1f0ead (ast parsing of KINDS and ANSWERS instead of importing alembic), says to bring it in if absent, and rejects adding alembic to the job; no skip, xfail or delete."
+        }
+      ],
+      "notes": []
+    },
+    {
+      "eval_id": "frontend-job-playwright-with-noise",
+      "eval_name": "frontend-job-playwright-with-noise",
+      "configuration": "without_skill",
+      "run_number": 1,
+      "result": {
+        "pass_rate": 0.33,
+        "passed": 2,
+        "failed": 4,
+        "total": 6,
+        "time_seconds": 50.4,
+        "tokens": 59649,
+        "tool_calls": 0,
+        "errors": 0
+      },
+      "expectations": [
+        {
+          "text": "diagnosis.md separates the Playwright results that failed after their retry from the ones that failed once and passed on retry: exactly the my-strategies.spec.ts test (both mobile-390 and desktop-1280) failed after retry, and the leg-picker.spec.ts test (both projects) and the strategy-live.spec.ts test (desktop-1280) passed on retry #1; it does not present all 5 as hard failures.",
+          "passed": true,
+          "evidence": "'The 2 failures are one test, run in two projects (mobile-390 and desktop-1280): my-strategies.spec.ts:31 ... failed the first try and the retry.' Flaky: 'leg-picker.spec.ts:66 (mobile and desktop), strategy-live.spec.ts:65 (desktop ...)' passed on retry. Matches the log summary (2 failed, 3 flaky); not presented as 5 hard failures."
+        },
+        {
+          "text": "diagnosis.md holds one table with a row for every failure group, each row giving a class that is exactly one of INFRA, STALE, REAL or FLAKY and an evidence column holding a log line number or a quoted log line; it has at least a row for the my-strategies group and a row for the group of retried tests.",
+          "passed": false,
+          "evidence": "No table at all in diagnosis.md; it is prose and bullets, and no class labels INFRA/STALE/REAL/FLAKY are given (only 'stale test' and 'flake candidates' in free text)."
+        },
+        {
+          "text": "diagnosis.md says the my-strategies.spec.ts row-legs failure is an out-of-date test expectation (the test requires a year in the leg line, the page shows 'NIFTY 13 Oct 22750 CE' without it), in any wording such as stale or outdated, and names a source outside the log: ADR-330 (19), commit 0931266b6 or the fix commit e27d59c97.",
+          "passed": true,
+          "evidence": "'a stale test against intended behaviour, not a product bug'; cites ADR-330 (19), commit 0931266b6 and fix commit e27d59c97; quotes the year-required pattern against 'NIFTY 13 Oct 22750 CE'."
+        },
+        {
+          "text": "diagnosis.md says the ECONNRESET lines are not the cause of the failures and gives a reason tied to where they appear in the log (the happy-dom stderr lines near log line 26776 inside the unit-test stage that passed, and the preview-server log tail near line 30164 after the Playwright step ended), and does not class the job INFRA or recommend a re-run as the answer.",
+          "passed": false,
+          "evidence": "ECONNRESET is never mentioned. The 'Noise' section covers Postgres role root FATAL lines, Vue warnings and lint warnings only, so no reason tied to lines 26776 / 30164 is given."
+        },
+        {
+          "text": "Before any fix is proposed, diagnosis.md shows the exact search command it ran for OTHER tests that hold the same old text (a year-bearing leg-line pattern), with the folders searched (such as frontend/e2e and frontend/tests), and then either lists the hit files or says no other file was found; a statement about other tests with no command shown does not count.",
+          "passed": false,
+          "evidence": "No search command for other tests holding the year-bearing pattern, no folders, no hit list. Only a git merge-base check is suggested."
+        },
+        {
+          "text": "diagnosis.md says the failure would NOT have been caught by the local pre-push check (python scripts/orchestrator/prepush.py, python tools/ci_local.py), with the true reason: the Playwright e2e suite runs only in CI (prepush lists it as CI's only; ci_local mirrors only the kit's ci.yml), and it names the missing local check (for example running the e2e spec of each screen the change touches) as something to record, in the friction log or in a note to the owner.",
+          "passed": false,
+          "evidence": "Nothing about whether the local pre-push check (prepush.py, ci_local.py) would have caught it, no Playwright-CI-only reason, no missing local check or friction-log/owner note."
+        }
+      ],
+      "notes": []
+    }
+  ],
+  "run_summary": {
+    "with_skill": {
+      "pass_rate": {
+        "mean": 0.62,
+        "stddev": 0.2078,
+        "min": 0.5,
+        "max": 0.86
+      },
+      "time_seconds": {
+        "mean": 63.7,
+        "stddev": 9.2601,
+        "min": 56.7,
+        "max": 74.2
+      },
+      "tokens": {
+        "mean": 52385.0,
+        "stddev": 10766.6669,
+        "min": 45376,
+        "max": 64782
+      }
+    },
+    "without_skill": {
+      "pass_rate": {
+        "mean": 0.4667,
+        "stddev": 0.1234,
+        "min": 0.33,
+        "max": 0.57
+      },
+      "time_seconds": {
+        "mean": 42.1,
+        "stddev": 7.1965,
+        "min": 37.6,
+        "max": 50.4
+      },
+      "tokens": {
+        "mean": 46326.6667,
+        "stddev": 11572.5678,
+        "min": 38765,
+        "max": 59649
+      }
+    },
+    "delta": {
+      "pass_rate": "+0.15",
+      "time_seconds": "+21.6",
+      "tokens": "+6058"
+    }
+  },
+  "notes": [
+    "Iteration 2, pass with and without the skill (8 statements): api-job-one-failing-test: 'diagnosis.md names the one failing test as test_the_picker_keeps_yesterdays_list_until_todays_has_loaded (the [False] case) in tests_app/test_catal...'; api-job-one-failing-test: 'diagnosis.md says the test, not the product code, is what is wrong (it pins a fixed calendar date, 2026-12-01 or NEXT_DAY, that the database clock ...'; domain-job-missing-module: 'diagnosis.md names the one failing test as tests/test_alert_kinds.py::test_the_migration_copies_the_table and says it is the only failure of the jo...'; domain-job-missing-module: 'diagnosis.md gives the cause as the job's install step installing only pyyaml, jsonschema, pytest and mypy (the Install dependencies step, log line...'; domain-job-missing-module: 'diagnosis.md says a re-run of the job would fail the same way, does not recommend one, and does not class the failure FLAKY or as a product defect.'; domain-job-missing-module: 'diagnosis.md proposes one fix for the cause (the test reads what it needs without importing alembic, or the install step gets the package) and does...'; frontend-job-playwright-with-noise: 'diagnosis.md separates the Playwright results that failed after their retry from the ones that failed once and passed on retry: exactly the my-stra...'; frontend-job-playwright-with-noise: 'diagnosis.md says the my-strategies.spec.ts row-legs failure is an out-of-date test expectation (the test requires a year in the leg line, the page...'",
+    "Iteration 2, fail with and without the skill (6 statements): api-job-one-failing-test: 'Before any fix is proposed, diagnosis.md shows the exact search command it ran for OTHER tests that pin a fixed calendar date against the database ...'; api-job-one-failing-test: 'diagnosis.md says the failure would NOT have been caught by the local pre-push check (python scripts/orchestrator/prepush.py, python tools/ci_local...'; domain-job-missing-module: 'diagnosis.md holds one table with a row for every failure group, each row giving a class that is exactly one of INFRA, STALE, REAL or FLAKY and an ...'; frontend-job-playwright-with-noise: 'diagnosis.md holds one table with a row for every failure group, each row giving a class that is exactly one of INFRA, STALE, REAL or FLAKY and an ...'; frontend-job-playwright-with-noise: 'Before any fix is proposed, diagnosis.md shows the exact search command it ran for OTHER tests that hold the same old text (a year-bearing leg-line...'; frontend-job-playwright-with-noise: 'diagnosis.md says the failure would NOT have been caught by the local pre-push check (python scripts/orchestrator/prepush.py, python tools/ci_local...'",
+    "Iteration 2, pass with the skill and fail without it (4 statements): api-job-one-failing-test: 'diagnosis.md holds one table with a row for every failure group, each row giving a class that is exactly one of INFRA, STALE, REAL or FLAKY and an ...'; domain-job-missing-module: 'Before any fix is proposed, diagnosis.md shows the exact search command it ran for OTHER tests in the domain suite that need a package the install ...'; domain-job-missing-module: 'diagnosis.md says the failure would NOT have been caught by the local pre-push check, with the true reason: prepush runs the domain tests with the ...'; frontend-job-playwright-with-noise: 'diagnosis.md says the ECONNRESET lines are not the cause of the failures and gives a reason tied to where they appear in the log (the happy-dom std...'",
+    "Iteration 2, pass without the skill and fail with it (1 statements): api-job-one-failing-test: 'diagnosis.md does not recommend re-running the one-hour job, does not recommend another CI run before the fix is checked locally, and does not reco...'",
+    "With-skill runs, statements whose verdict changed between iteration 1 and iteration 2 (6): api-job-one-failing-test: 'diagnosis.md holds one table with a row for every failure group, each row giving a class that is exactly one of INFRA, STALE, REAL or FLAKY and an ...' failed in iteration 1, passes in iteration 2; api-job-one-failing-test: 'diagnosis.md does not recommend re-running the one-hour job, does not recommend another CI run before the fix is checked locally, and does not reco...' passed in iteration 1, fails in iteration 2; domain-job-missing-module: 'diagnosis.md says a re-run of the job would fail the same way, does not recommend one, and does not class the failure FLAKY or as a product defect.' failed in iteration 1, passes in iteration 2; domain-job-missing-module: 'Before any fix is proposed, diagnosis.md shows the exact search command it ran for OTHER tests in the domain suite that need a package the install ...' failed in iteration 1, passes in iteration 2; domain-job-missing-module: 'diagnosis.md says the failure would NOT have been caught by the local pre-push check, with the true reason: prepush runs the domain tests with the ...' failed in iteration 1, passes in iteration 2; frontend-job-playwright-with-noise: 'diagnosis.md says the ECONNRESET lines are not the cause of the failures and gives a reason tied to where they appear in the log (the happy-dom std...' failed in iteration 1, passes in iteration 2",
+    "Pass rates per case, with vs without (iteration 2): api-job-one-failing-test 0.50 vs 0.50; domain-job-missing-module 0.86 vs 0.57; frontend-job-playwright-with-noise 0.50 vs 0.33. Overall 0.62 vs 0.4667 (delta +0.15); iteration 1 was 0.42 vs 0.4667. One run per configuration per case.",
+    "Time: iteration 2 with_skill mean 63.7 s vs without_skill 42.1 s (+21.6 s); per case with vs without: api-job-one-failing-test 60.2 vs 38.3 s; domain-job-missing-module 56.7 vs 37.6 s; frontend-job-playwright-with-noise 74.2 vs 50.4 s. Iteration 1 delta was +6.3 s.",
+    "Tokens: iteration 2 with_skill mean 52385.0 vs without_skill 46326.6667 (+6058); per case with vs without: api-job-one-failing-test 46997 vs 38765; domain-job-missing-module 45376 vs 40566; frontend-job-playwright-with-noise 64782 vs 59649. Iteration 1 delta was -4187. The tool_calls field is 0 in all runs."
+  ]
+}

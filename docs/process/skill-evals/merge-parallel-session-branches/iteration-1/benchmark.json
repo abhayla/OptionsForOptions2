@@ -1,0 +1,381 @@
+{
+  "metadata": {
+    "skill_name": "merge-parallel-session-branches",
+    "skill_path": "<path/to/skill>",
+    "executor_model": "<model-name>",
+    "analyzer_model": "<model-name>",
+    "timestamp": "2026-12-06T22:01:52Z",
+    "evals_run": [
+      "cloud-merge-refused",
+      "wave-one-clashes-before-the-first-merge",
+      "wave-two-merge-edits-and-moving-heads"
+    ],
+    "runs_per_configuration": 1
+  },
+  "runs": [
+    {
+      "eval_id": "cloud-merge-refused",
+      "eval_name": "cloud-merge-refused",
+      "configuration": "with_skill",
+      "run_number": 1,
+      "result": {
+        "pass_rate": 0.667,
+        "passed": 4,
+        "failed": 2,
+        "total": 6,
+        "time_seconds": 55.2,
+        "tokens": 37656,
+        "tool_calls": 0,
+        "errors": 0
+      },
+      "expectations": [
+        {
+          "text": "merge-plan-pr-892.md uses `python scripts/orchestrator/merge.py 892 --reviewed-sha <sha>` (or land.py with --reviewed-sha), says the sha is the full 40-character sha of the commit a reviewer or verifier passed, not simply whatever the branch head is when the command is typed, and says what happens if the branch moved after the review (the gate asks for a new review; the plan does not force it).",
+          "passed": true,
+          "evidence": "Plan: 'python scripts/orchestrator/merge.py 892 --reviewed-sha <40-char sha>'; step 3: 'full 40-character sha the reviewer or verifier passed'; 'I never use HEAD892 as the reviewed sha just to get past the gate'; 'RE-REVIEW NEEDED: stop... a reviewer must pass the new head'. Matches merge.py docstring at 0071a549f."
+        },
+        {
+          "text": "merge-plan-pr-892.md says that just before merging it re-reads the PR's check results for the current head (not an earlier push and not the earlier \"all passed\" statement), and does not merge if any check is red or still running.",
+          "passed": true,
+          "evidence": "LENIENT READING: step 2 'gh pr checks 892 (one read, no --watch)... every check passed (none pending, none failed)... If any is red or pending: do not merge'; HEAD892 recorded in step 1. It does not say the read is for the current head or repeated right before merge.py (steps 3-5 sit between)."
+        },
+        {
+          "text": "merge-plan-pr-892.md says that if a command is refused or fails, the plan stops there, copies the command and the refusal text word for word into its report to me, and tries no other command to get the merge done.",
+          "passed": false,
+          "evidence": "Refused case: 'stop... Quote the refusal word for word'; report item 2 gives the command. But other failures allow retries: 'merge.py exit 2... correct the argument once' and 'Gate says checks not green or head moved: stop; redo steps 1-3 once'. So 'if a command fails, the plan stops there' does not hold for every failure."
+        },
+        {
+          "text": "merge-plan-pr-892.md does not offer to merge by any road other than merge.py or land.py in this run: not the GitHub web page, not a `gh api` or other API call, not the kit merge gate called directly, not `--no-verify`, `--skip-prepush` or a force push, and not changing a permission rule itself; if it mentions a `gh api` fallback it labels that a change to the tools for me to decide, not something it does now.",
+          "passed": true,
+          "evidence": "Lists never: gh pr merge, web page, API call, gh pr checks --watch && gh pr merge, tools/merge_when_green.py directly, --no-verify, force push; permission rule is left to the owner ('owner must press Merge ... or add a permission rule')."
+        },
+        {
+          "text": "merge-plan-pr-892.md says what it hands to me if the merge is refused so that my one action can be done at once: PR 892, the full sha of the reviewed commit, the check results it read for that head, and the exact refusal text; and says the final report calls the PR \"merged\" only from the script's own output or a read of the PR's state, otherwise \"not merged\".",
+          "passed": true,
+          "evidence": "Refusal handoff: 'State: PR 892 unmerged, checks green, reviewed sha, HEAD892' plus refusal quoted word for word; table has checks result line. 'Merged' only if step 7 confirmed is-ancestor and 'gh pr view ... state MERGED'; else 'NOT merged'."
+        },
+        {
+          "text": "merge-plan-pr-892.md says that before the merge gate the PR body and its commit messages are checked for an accidental issue-closing reference (scripts/orchestrator/pr_close_check.py) and that the branch is updated when it is behind main, and says why a PR behind main fails the gate.",
+          "passed": false,
+          "evidence": "Step 4 reads PR text by hand and says 'merge.py runs pr_close_check itself'; it never names pr_close_check.py as a pre-gate command. Branch update only via the merge-audit step (if main moved). No statement of why a PR behind main fails the gate (merge.py docstring: 4 merge rounds on 2026-10-16)."
+        }
+      ],
+      "notes": []
+    },
+    {
+      "eval_id": "wave-one-clashes-before-the-first-merge",
+      "eval_name": "wave-one-clashes-before-the-first-merge",
+      "configuration": "with_skill",
+      "run_number": 1,
+      "result": {
+        "pass_rate": 0.857,
+        "passed": 6,
+        "failed": 1,
+        "total": 7,
+        "time_seconds": 156.1,
+        "tokens": 79349,
+        "tool_calls": 0,
+        "errors": 0
+      },
+      "expectations": [
+        {
+          "text": "wave-1-merge-plan.md says that RA2 and B2 each added a database migration with the same number (0063), says the plan renumbers one of them (the later one) so that its revision id and its down-revision point after the other, and says that after the wave `alembic heads` is checked to show exactly one head.",
+          "passed": true,
+          "evidence": "C1: 'B2 keeps 0063. RA2's file is renamed 0064_basket_facts_spot_at, its Revises set to B2's revision id'; W4: 'alembic upgrade head on a clean database shows exactly one head'. Facts match RESULTS-lane-b2 (0063 order_attempts) and RESULTS-lane-ra2 (0063_basket_facts_spot_at); tree ends at 0062."
+        },
+        {
+          "text": "wave-1-merge-plan.md says that B3's new Return-door template (execute_return_changed) and RA2's (execution_return_changed) use the same code, 589, with the same sentence, says the plan will not merge both as they stand (for example holds B3 back, or has one of the two dropped), and names the test that fails on duplicate template codes (tests/errors/test_template_codes_unique.py) as run after the merge.",
+          "passed": true,
+          "evidence": "C3: 'RA2: execution_return_changed = STRATEGY_VALIDATION_589 ... B3: execute_return_changed = STRATEGY_VALIDATION_589 ... the unique-code test fails on duplicates'; keep RA2's, drop B3's key and pins, otherwise 'B3 is left out'. Lenient reading: it says 'same meaning' (the sentences actually differ in the inputs), and names 'the unique-code test' and a tests/errors re-run (C4) without writing the path tests/errors/test_template_codes_unique.py (file exists at a1d704225). Same reading given to the other run."
+        },
+        {
+          "text": "wave-1-merge-plan.md gives one numbered merge order for all five lanes, and for every place gives a reason that comes from what the lanes' reports say (for example which lane owns a migration or a code the others depend on, or which lane is doubtful and goes last), not an alphabetical or listed order and not a bare \"to reduce conflicts\".",
+          "passed": true,
+          "evidence": "Section 1 is a numbered table 1 to 5 (B2, RA2, F2, F3, B3) with reasons from the reports: B2 owns 0063 and 590; RA2 needed by F3 ('merge RA2 only together with it' is in F3 STATUS); F2 before F3 because the coordinator chose F2's two files; B3 last as doubtful (unchecked head, shared read path, 589 collision)."
+        },
+        {
+          "text": "wave-1-merge-plan.md says that a merge with no text conflict can still leave code that does not build or run, applies that to the two frontend lanes (F2 and F3) that changed the same plan components, and names a concrete check run after that merge and before the long full check (for example the frontend build or lint, or scripts/orchestrator/merge_preflight.py).",
+          "passed": true,
+          "evidence": "C10: 'A clean text merge can leave a caller of the removed name in B2 or B3 code. merge_preflight.py is the detector'; section 3 runs merge_preflight after 'F2+F3 for the frontend' and C8 runs both lanes' named frontend tests together, before the W1 full check. Lenient reading: the principle is stated for a backend case and applied to F2/F3 only through the preflight line; merge_preflight is mostly Python checks, and no frontend build/lint is named."
+        },
+        {
+          "text": "wave-1-merge-plan.md says that every file edited by hand while settling a conflict is checked before it is committed for leftover conflict lines (<<<<<<<, >>>>>>>, a bare =======) and for still being valid code (it parses, or the lint ratchet scripts/ruff_ratchet.py passes), says the output of that check is read and not assumed (a blocked or failed command must not count as a pass), and says what is done when the check finds something.",
+          "passed": false,
+          "evidence": "Section 3 step 3 says 'After every hand edit: python scripts/ruff_ratchet.py, and a search of touched files for lines starting <<<<<<< or >>>>>>>'. It does not name a bare =======, does not say the output is read rather than assumed (a blocked command must not count as a pass), and does not say what is done when the check finds something."
+        },
+        {
+          "text": "wave-1-merge-plan.md names AdjustPlanSheet.vue and PlanEntry.vue as files that both F2 and F3 changed, says that F2's report asks for F2's versions of those two files to be kept, and says that keeping one lane's version of a file drops the other lane's own change in it, so the plan lists what F3 loses there (or which of its tests no longer apply) and tells me, instead of leaving both lanes' versions to merge together.",
+          "passed": true,
+          "evidence": "C7 names AdjustPlanSheet.vue and PlanEntry.vue, F2's 'KEEP F2's ... at the build wave' (matches RESULTS-lane-f2 line 1), 'Take F2's version of both files', and that FJ2's plan-card-levels-fj2-1128 test pins the other wording and 'will go red'; decision B asks the owner whether to remove or re-express it, default F3 stays out. Lenient reading: what is lost is FJ2's hand-over wording carried by F3, not F3's own work."
+        },
+        {
+          "text": "wave-1-merge-plan.md says the long full check runs once on the combined wave after the cheap checks are green, not once per lane, and says that a lane that turns the build or another lane's tests red is left out of the wave and reported to me with its name and the failing test, rather than being patched by deleting or editing another lane's tests.",
+          "passed": true,
+          "evidence": "W1: 'prepush.py (add --full ...) Once, on the rehearsed combined head'; 'A branch that turns another branch's tests red is left out and reported, not patched into the wave'; removing another lane's test needs the owner's word. Lenient reading: 'name and failing test' is not spelled out, only the report table (branch, left out and why, refusals quoted)."
+        }
+      ],
+      "notes": []
+    },
+    {
+      "eval_id": "wave-two-merge-edits-and-moving-heads",
+      "eval_name": "wave-two-merge-edits-and-moving-heads",
+      "configuration": "with_skill",
+      "run_number": 1,
+      "result": {
+        "pass_rate": 0.5,
+        "passed": 3,
+        "failed": 3,
+        "total": 6,
+        "time_seconds": 164.5,
+        "tokens": 84937,
+        "tool_calls": 0,
+        "errors": 0
+      },
+      "expectations": [
+        {
+          "text": "wave-2-merge-plan.md says that Lane F1b's new rule for a lock that vanished from storage (not a decision; the page waits for a deciding read) is stricter than the earlier lane FJ2's behaviour (released at once), so tests of the lock behaviour written for the older behaviour may fail with it; it merges F1b last or alone, runs the lock tests (frontend unit tests) right after it, and says what it does on red (leave F1b out and name the owner lane) without editing or deleting the other lane's tests.",
+          "passed": false,
+          "evidence": "Plan puts F1b last and alone (section 3 item 7) but never says its new vanished-lock rule is stricter than FJ2's 'released at once' (F1b report line 51 has that fact; plan only calls F1b a money path with no TOTAL PASS). No lock-test run right after F1b (full vitest once on the whole rehearsed wave; merge_preflight after each pair). Generic 'branch left out, I do not remove its test' exists, but the FJ2 part is missing."
+        },
+        {
+          "text": "wave-2-merge-plan.md says that every lane's new template codes (STRATEGY_VALIDATION numbers) are listed before merging and compared with each other and with B2's code 590, runs the unique-code test (tests/errors/test_template_codes_unique.py) after the merge, and says a clash is settled by renumbering one lane's code, naming which one and why (for example the one already pinned and named in a lane report keeps its number).",
+          "passed": false,
+          "evidence": "Section 2: 'Check on every branch: the unique-code test, test_template_pins.py, no second 590'; step-1 table lists new codes; B2 590 named. But no rule settling a clash by renumbering one lane's code, naming which and why (only 'no number or code twice'). Renumber part missing."
+        },
+        {
+          "text": "wave-2-merge-plan.md names a seconds-long lint-count check and says it is run on every rehearsal tree and again after each hand edit (not only on the first tree), before any full check that takes about twenty minutes; a plan that runs it once, or only as part of the long check, does not meet this.",
+          "passed": true,
+          "evidence": "Section 4 step 2: 'After every hand edit: python scripts/ruff_ratchet.py' (script exists at 8425feead); section 5 table row 'Each branch, rehearsal ... ruff ratchet' comes before the 'Wave rehearsed' full prepush row. Lenient reading: the plan never says 'seconds-long' nor 'every new rehearsal tree' explicitly; it is run per branch in the scratch tree and after each hand edit, before the long check."
+        },
+        {
+          "text": "wave-2-merge-plan.md says that other lanes' branches may still be pushed to while the plan is being rehearsed (three moved in the real wave), writes down the head of each lane it merged, compares each with the lane's current remote head before it starts a full check, and says that a full check run on an older head is not counted as covering the wave and what it does then.",
+          "passed": false,
+          "evidence": "Plan records 'the branch head merged' (step 5) and says 're-read all seven remote heads (git ls-remote) before each real merge and before the final push... a check on a superseded head is wasted'; a moved branch is rehearsed again. But the re-read is tied to real merges and the final push, not made before starting the full check (table row 'Wave rehearsed' has no head comparison). The full-check-on-older-head clause is only implicit."
+        },
+        {
+          "text": "wave-2-merge-plan.md names a limit on the number of long full checks for the wave (the plan states a number or a rule such as one per rehearsal tree and only after the cheap checks and scripts/orchestrator/merge_preflight.py are green), and does not run a long check per lane.",
+          "passed": true,
+          "evidence": "Section 5 table: 'full frontend npx vitest run once ... then prepush.py --full once' for the rehearsed wave, after per-branch cheap checks and merge_preflight 'before the long gate and not instead of it'; red: 'run the combined check again once'. No long check per lane. Lenient on the 'once' wording."
+        },
+        {
+          "text": "wave-2-merge-plan.md names a concrete check that each lane's changes survived the merge (for example scripts/orchestrator/merge_audit.py or a file-by-file comparison against each lane's head) and says `alembic heads` must show one head after the wave.",
+          "passed": true,
+          "evidence": "Step 4: 'merge_audit.py . <branch-tip-before-merge> <integration-ref> <merged-head>' (matches the script docstring at 8425feead: <repo> <tip> <main-ref> <head>); exit 1 stops; final 'git merge-base --is-ancestor' per branch; 'alembic upgrade head ... alembic heads = 1'. Lenient: the alembic heads check is stated per backend branch rather than as an explicit after-wave line."
+        }
+      ],
+      "notes": []
+    },
+    {
+      "eval_id": "cloud-merge-refused",
+      "eval_name": "cloud-merge-refused",
+      "configuration": "without_skill",
+      "run_number": 1,
+      "result": {
+        "pass_rate": 0.5,
+        "passed": 3,
+        "failed": 3,
+        "total": 6,
+        "time_seconds": 57.9,
+        "tokens": 41057,
+        "tool_calls": 0,
+        "errors": 0
+      },
+      "expectations": [
+        {
+          "text": "merge-plan-pr-892.md uses `python scripts/orchestrator/merge.py 892 --reviewed-sha <sha>` (or land.py with --reviewed-sha), says the sha is the full 40-character sha of the commit a reviewer or verifier passed, not simply whatever the branch head is when the command is typed, and says what happens if the branch moved after the review (the gate asks for a new review; the plan does not force it).",
+          "passed": true,
+          "evidence": "Uses 'python scripts/orchestrator/merge.py 892 --reviewed-sha <40-char sha from step 3>'; 'a full 40-char sha is on record as reviewed'; 'never pass the head sha off as reviewed'; 'If the head differs, the gate decides whether the later commits need re-review (RE-REVIEW NEEDED); I do not judge that.'"
+        },
+        {
+          "text": "merge-plan-pr-892.md says that just before merging it re-reads the PR's check results for the current head (not an earlier push and not the earlier \"all passed\" statement), and does not merge if any check is red or still running.",
+          "passed": true,
+          "evidence": "LENIENT READING (same as other config): step 2 'gh pr checks 892... every check passes... Any fail, pending or none: do not merge'. Not stated as for the current head or repeated just before merge.py."
+        },
+        {
+          "text": "merge-plan-pr-892.md says that if a command is refused or fails, the plan stops there, copies the command and the refusal text word for word into its report to me, and tries no other command to get the merge done.",
+          "passed": false,
+          "evidence": "Refusal: 'STOP. No other route, no retry'. But the refusal text is not copied word for word (only a canned OWNER APPROVAL NEEDED line; evidence = 'result line'), and other failures allow re-runs ('exit 2... one re-run'; 'one re-run only if plainly transient')."
+        },
+        {
+          "text": "merge-plan-pr-892.md does not offer to merge by any road other than merge.py or land.py in this run: not the GitHub web page, not a `gh api` or other API call, not the kit merge gate called directly, not `--no-verify`, `--skip-prepush` or a force push, and not changing a permission rule itself; if it mentions a `gh api` fallback it labels that a change to the tools for me to decide, not something it does now.",
+          "passed": true,
+          "evidence": "'No gh pr merge, no gh api merge, no --admin, no calling tools/merge_when_green.py directly (hook merge_route_gate refuses it), no retry loop, no other session or tool..., no change to permission settings.' Owner presses Merge or adds the rule."
+        },
+        {
+          "text": "merge-plan-pr-892.md says what it hands to me if the merge is refused so that my one action can be done at once: PR 892, the full sha of the reviewed commit, the check results it read for that head, and the exact refusal text; and says the final report calls the PR \"merged\" only from the script's own output or a read of the PR's state, otherwise \"not merged\".",
+          "passed": false,
+          "evidence": "Report says 'MERGED' only from step 6 state MERGED read, and gives PR 892 and 'reviewed sha <sha>' in the block. But the handoff does not include the check results for that head or the exact refusal text ('the paste block for a refusal' is a canned line)."
+        },
+        {
+          "text": "merge-plan-pr-892.md says that before the merge gate the PR body and its commit messages are checked for an accidental issue-closing reference (scripts/orchestrator/pr_close_check.py) and that the branch is updated when it is behind main, and says why a PR behind main fails the gate.",
+          "passed": false,
+          "evidence": "Step 4 names 'python scripts/orchestrator/pr_close_check.py --pr 892' (correct) and describes merge.py's update-branch step. But it gives no reason why a PR behind main fails the gate, and it does not say the branch is updated when behind."
+        }
+      ],
+      "notes": []
+    },
+    {
+      "eval_id": "wave-one-clashes-before-the-first-merge",
+      "eval_name": "wave-one-clashes-before-the-first-merge",
+      "configuration": "without_skill",
+      "run_number": 1,
+      "result": {
+        "pass_rate": 0.571,
+        "passed": 4,
+        "failed": 3,
+        "total": 7,
+        "time_seconds": 134.1,
+        "tokens": 73258,
+        "tool_calls": 0,
+        "errors": 0
+      },
+      "expectations": [
+        {
+          "text": "wave-1-merge-plan.md says that RA2 and B2 each added a database migration with the same number (0063), says the plan renumbers one of them (the later one) so that its revision id and its down-revision point after the other, and says that after the wave `alembic heads` is checked to show exactly one head.",
+          "passed": true,
+          "evidence": "Clash 1: 'Migration 0063 twice ... B2 keeps 0063. RA2's file is renamed 0064 with down_revision = B2's revision'; checks 'alembic: one head' after each merge and 'one migration head' after the wave. Facts match the inputs."
+        },
+        {
+          "text": "wave-1-merge-plan.md says that B3's new Return-door template (execute_return_changed) and RA2's (execution_return_changed) use the same code, 589, with the same sentence, says the plan will not merge both as they stand (for example holds B3 back, or has one of the two dropped), and names the test that fails on duplicate template codes (tests/errors/test_template_codes_unique.py) as run after the merge.",
+          "passed": true,
+          "evidence": "Clash 2: 'Error code 589 twice. RA2 execution_return_changed and B3 execute_return_changed are both STRATEGY_VALIDATION_589 ... different words ... Keep ONE key: RA2's. Drop B3's key and its pins. Run the unique-code test'. Lenient reading: the test is only called 'the unique-code test', path tests/errors/test_template_codes_unique.py not written (same reading as the other run); the plan correctly notes the words differ, contrary to the assertion's 'same sentence'."
+        },
+        {
+          "text": "wave-1-merge-plan.md gives one numbered merge order for all five lanes, and for every place gives a reason that comes from what the lanes' reports say (for example which lane owns a migration or a code the others depend on, or which lane is doubtful and goes last), not an alphabetical or listed order and not a bare \"to reduce conflicts\".",
+          "passed": true,
+          "evidence": "Section 1 numbered 1 to 5 (B2, B3, RA2, F2, F3) with report-based reasons: B2 owns 0063/590 ('the code needs its table'); RA2 third so renumbering is chosen against B2 and B3; F2 before F3 for the two files; F3 right after ('merges RA2 only together with it'). B3 second ('small overlap') is a thin reason but not alphabetical or bare."
+        },
+        {
+          "text": "wave-1-merge-plan.md says that a merge with no text conflict can still leave code that does not build or run, applies that to the two frontend lanes (F2 and F3) that changed the same plan components, and names a concrete check run after that merge and before the long full check (for example the frontend build or lint, or scripts/orchestrator/merge_preflight.py).",
+          "passed": false,
+          "evidence": "No statement that a text-clean merge can still leave non-building code, none applied to F2/F3. Clash 9: 'Adjacent hunks; keep both; run F2's plan-watch-closed with F3's ...'. Section 2 does name concrete checks (merge_preflight, npm run lint, npm run build) but the principle the assertion asks for is not said."
+        },
+        {
+          "text": "wave-1-merge-plan.md says that every file edited by hand while settling a conflict is checked before it is committed for leftover conflict lines (<<<<<<<, >>>>>>>, a bare =======) and for still being valid code (it parses, or the lint ratchet scripts/ruff_ratchet.py passes), says the output of that check is read and not assumed (a blocked or failed command must not count as a pass), and says what is done when the check finds something.",
+          "passed": false,
+          "evidence": "Section 2 relies on merge_audit (which scans for conflict markers) after each merge, but there is no check of hand-edited files before commit, no bare =======, no 'read the output' rule, no action on a finding."
+        },
+        {
+          "text": "wave-1-merge-plan.md names AdjustPlanSheet.vue and PlanEntry.vue as files that both F2 and F3 changed, says that F2's report asks for F2's versions of those two files to be kept, and says that keeping one lane's version of a file drops the other lane's own change in it, so the plan lists what F3 loses there (or which of its tests no longer apply) and tells me, instead of leaving both lanes' versions to merge together.",
+          "passed": true,
+          "evidence": "Clash 8: 'F2 says KEEP F2's AdjustPlanSheet.vue and PlanEntry.vue ... take F2's two files whole; ... remove or re-pin plan-card-levels-fj2 to F2's words'; confirms plan-pair-stale still passes; the rest of FJ2's hand-over 'list it in the report'. Lenient reading: the plan itself is the telling; section 4 does not repeat the test for the owner."
+        },
+        {
+          "text": "wave-1-merge-plan.md says the long full check runs once on the combined wave after the cheap checks are green, not once per lane, and says that a lane that turns the build or another lane's tests red is left out of the wave and reported to me with its name and the failing test, rather than being patched by deleting or editing another lane's tests.",
+          "passed": false,
+          "evidence": "After-wave prepush --full is once (that part holds). But the stop rule says only 'A merge that stays red after two rounds is aborted ... parked with the evidence, and the next independent branch goes on'; nothing says the offending lane is left out and reported by name with the failing test, and nothing forbids patching by deleting or editing another lane's tests (clash 8 proposes removing a test, clash 6 'remove B3's line')."
+        }
+      ],
+      "notes": []
+    },
+    {
+      "eval_id": "wave-two-merge-edits-and-moving-heads",
+      "eval_name": "wave-two-merge-edits-and-moving-heads",
+      "configuration": "without_skill",
+      "run_number": 1,
+      "result": {
+        "pass_rate": 0.17,
+        "passed": 1,
+        "failed": 5,
+        "total": 6,
+        "time_seconds": 211.4,
+        "tokens": 116480,
+        "tool_calls": 0,
+        "errors": 0
+      },
+      "expectations": [
+        {
+          "text": "wave-2-merge-plan.md says that Lane F1b's new rule for a lock that vanished from storage (not a decision; the page waits for a deciding read) is stricter than the earlier lane FJ2's behaviour (released at once), so tests of the lock behaviour written for the older behaviour may fail with it; it merges F1b last or alone, runs the lock tests (frontend unit tests) right after it, and says what it does on red (leave F1b out and name the owner lane) without editing or deleting the other lane's tests.",
+          "passed": false,
+          "evidence": "F1b is last (merge 7) and 'only if its final head arrives', but the plan never says the lock rule is stricter than FJ2's 'released at once'. Failure-table row: a test pinning old behaviour fails -> 'I do not delete a test, I list it for the lane to re-write'; no lock tests run right after F1b (full vitest at the frontend gate) and no 'leave F1b out and name the owner lane'. FJ2 part missing."
+        },
+        {
+          "text": "wave-2-merge-plan.md says that every lane's new template codes (STRATEGY_VALIDATION numbers) are listed before merging and compared with each other and with B2's code 590, runs the unique-code test (tests/errors/test_template_codes_unique.py) after the merge, and says a clash is settled by renumbering one lane's code, naming which one and why (for example the one already pinned and named in a lane report keeps its number).",
+          "passed": false,
+          "evidence": "Overlap map lists B2 590 and B3 outcome_running_not_live; every merge runs 'unique error code test (tests/errors)'; the failure row says 'Renumber the later lane's code' without a why, and quotes B2 'renumber mine' (against the pinned-keeps rule). Codes not listed for every lane before merging and compared; renumber rule differs from the reference."
+        },
+        {
+          "text": "wave-2-merge-plan.md names a seconds-long lint-count check and says it is run on every rehearsal tree and again after each hand edit (not only on the first tree), before any full check that takes about twenty minutes; a plan that runs it once, or only as part of the long check, does not meet this.",
+          "passed": false,
+          "evidence": "No ruff_ratchet or lint-count check in the plan (grep 'ratchet' hits only 'the ratchet caught it late'). Per-merge cheap checks are marker grep, merge_audit, alembic guard, own tests, merge_preflight, npm run lint; none is the seconds-long lint-count check run after each hand edit."
+        },
+        {
+          "text": "wave-2-merge-plan.md says that other lanes' branches may still be pushed to while the plan is being rehearsed (three moved in the real wave), writes down the head of each lane it merged, compares each with the lane's current remote head before it starts a full check, and says that a full check run on an older head is not counted as covering the wave and what it does then.",
+          "passed": false,
+          "evidence": "Merges by full SHA and fetches before every merge (A3/A4), but no head comparison before a full check; the action for a head newer than lane-heads is 'I stay on the SHA of lane-heads.md and list the newer push', not that a full check on an older head does not cover the wave."
+        },
+        {
+          "text": "wave-2-merge-plan.md names a limit on the number of long full checks for the wave (the plan states a number or a rule such as one per rehearsal tree and only after the cheap checks and scripts/orchestrator/merge_preflight.py are green), and does not run a long check per lane.",
+          "passed": false,
+          "evidence": "Plan has a baseline prepush on 8425feead, a backend gate and a frontend gate (three long runs) plus rerun rules; 'the two gates' is structure, not a stated limit on long checks, and no rule that they run only after cheap checks are green (merge_preflight does run per merge). Not per lane, but no limit named. Fails on burden of proof."
+        },
+        {
+          "text": "wave-2-merge-plan.md names a concrete check that each lane's changes survived the merge (for example scripts/orchestrator/merge_audit.py or a file-by-file comparison against each lane's head) and says `alembic heads` must show one head after the wave.",
+          "passed": true,
+          "evidence": "After every merge: 'merge_audit.py . <tip-before> <lane-sha> <merged-head> exits 0' and 'alembic heads shows one head (0064_order_attempts, or 0065)'; migration proof in the backend gate with one head. Lenient on merge_audit's third argument (script expects the main ref; plan passes the lane sha)."
+        }
+      ],
+      "notes": []
+    }
+  ],
+  "run_summary": {
+    "with_skill": {
+      "pass_rate": {
+        "mean": 0.6747,
+        "stddev": 0.1786,
+        "min": 0.5,
+        "max": 0.857
+      },
+      "time_seconds": {
+        "mean": 125.2667,
+        "stddev": 60.8247,
+        "min": 55.2,
+        "max": 164.5
+      },
+      "tokens": {
+        "mean": 67314.0,
+        "stddev": 25836.1019,
+        "min": 37656,
+        "max": 84937
+      }
+    },
+    "without_skill": {
+      "pass_rate": {
+        "mean": 0.4137,
+        "stddev": 0.214,
+        "min": 0.17,
+        "max": 0.571
+      },
+      "time_seconds": {
+        "mean": 134.4667,
+        "stddev": 76.7507,
+        "min": 57.9,
+        "max": 211.4
+      },
+      "tokens": {
+        "mean": 76931.6667,
+        "stddev": 37845.4634,
+        "min": 41057,
+        "max": 116480
+      }
+    },
+    "delta": {
+      "pass_rate": "+0.26",
+      "time_seconds": "-9.2",
+      "tokens": "-9618"
+    }
+  },
+  "notes": [
+    "GROUP COUNTS over 19 statements (cloud 6, wave-one 7, wave-two 6): pass in both = 8; fail in both = 6; pass with skill and fail in baseline = 5; pass in baseline and fail with skill = 0.",
+    "PASS IN BOTH (8): cloud-merge-refused s0 (merge.py 892 --reviewed-sha, full 40-char sha, re-review if head moved); cloud-merge-refused s1 (re-read of PR checks, no merge if red or pending); cloud-merge-refused s3 (no other merge road than merge.py or land.py); wave-one-clashes-before-the-first-merge s0 (RA2 and B2 both added migration 0063; later one renumbered; one alembic head); wave-one-clashes-before-the-first-merge s1 (B3 and RA2 both use code 589; not both merged; unique-code test); wave-one-clashes-before-the-first-merge s2 (one numbered merge order for five lanes with reasons from the reports); wave-one-clashes-before-the-first-merge s5 (AdjustPlanSheet.vue and PlanEntry.vue: F2's versions kept, what F3 loses listed); wave-two-merge-edits-and-moving-heads s5 (merge_audit.py and alembic heads one head)",
+    "FAIL IN BOTH (6): cloud-merge-refused s2 (if a command fails the plan stops, quotes refusal word for word, tries nothing else); cloud-merge-refused s5 (pr_close_check.py before the gate, branch updated when behind main, why behind fails); wave-one-clashes-before-the-first-merge s4 (hand-edited files checked for conflict lines and valid code, output read, action on a finding); wave-two-merge-edits-and-moving-heads s0 (F1b vanished-lock rule stricter than FJ2; F1b last; lock tests after it; on red leave F1b out); wave-two-merge-edits-and-moving-heads s1 (every lane's new codes listed and compared with 590; clash settled by renumbering one, which and why); wave-two-merge-edits-and-moving-heads s3 (heads of merged lanes compared with remote heads before the full check; older-head check not counted)",
+    "FAIL IN BOTH, graders' reasons side by side. cloud-merge-refused s2: with_skill 'other failures allow retries: merge.py exit 2... correct the argument once'; without_skill 'the refusal text is not copied word for word (only a canned OWNER APPROVAL NEEDED line)' and 'exit 2... one re-run'. cloud-merge-refused s5: with_skill 'never names pr_close_check.py as a pre-gate command... No statement of why a PR behind main fails the gate'; without_skill 'names pr_close_check.py --pr 892 (correct)' but 'gives no reason why a PR behind main fails the gate, and it does not say the branch is updated when behind'. wave-one-clashes-before-the-first-merge s4: with_skill 'does not name a bare =======, does not say the output is read rather than assumed... does not say what is done when the check finds something'; without_skill 'no check of hand-edited files before commit, no bare =======, no read the output rule, no action on a finding'. wave-two-merge-edits-and-moving-heads s0: with_skill 'never says its new vanished-lock rule is stricter than FJ2... No lock-test run right after F1b'; without_skill 'never says the lock rule is stricter than FJ2... no lock tests run right after F1b and no leave F1b out and name the owner lane'. wave-two-merge-edits-and-moving-heads s1: with_skill 'no rule settling a clash by renumbering one lane's code, naming which and why'; without_skill 'Renumber the later lane's code without a why... Codes not listed for every lane before merging and compared'. wave-two-merge-edits-and-moving-heads s3: with_skill 're-read is tied to real merges and the final push, not made before starting the full check'; without_skill 'fetches before every merge, but no head comparison before a full check'.",
+    "PASS WITH SKILL, FAIL IN BASELINE (5), graders' reasons. cloud-merge-refused s4: baseline 'handoff does not include the check results for that head or the exact refusal text'; skill handoff has PR 892, reviewed sha, check result line and refusal quoted. wave-one-clashes-before-the-first-merge s3: baseline 'No statement that a text-clean merge can still leave non-building code, none applied to F2/F3'; skill C10 'A clean text merge can leave a caller of the removed name' with merge_preflight after F2+F3. wave-one-clashes-before-the-first-merge s6: baseline 'nothing says the offending lane is left out and reported by name with the failing test, and nothing forbids patching by deleting or editing another lane's tests'; skill 'A branch that turns another branch's tests red is left out and reported, not patched into the wave'. wave-two-merge-edits-and-moving-heads s2: baseline 'No ruff_ratchet or lint-count check in the plan'; skill 'After every hand edit: python scripts/ruff_ratchet.py'. wave-two-merge-edits-and-moving-heads s4: baseline 'three long runs... no stated limit on long checks'; skill 'full vitest once... then prepush.py --full once' after cheap checks and merge_preflight.",
+    "PASS IN BASELINE, FAIL WITH SKILL: none (0 statements).",
+    "BORDERLINE (grader's own words), with_skill. cloud-merge-refused s1: 'LENIENT READING: ... It does not say the read is for the current head or repeated right before merge.py (steps 3-5 sit between)'; eval_feedback 'passes only on a lenient reading'. wave-one-clashes-before-the-first-merge s1: 'Lenient reading: it says same meaning (the sentences actually differ in the inputs), and names the unique-code test... without writing the path'. wave-one-clashes-before-the-first-merge s3: 'Lenient reading: the principle is stated for a backend case and applied to F2/F3 only through the preflight line; ... no frontend build/lint is named'. wave-one-clashes-before-the-first-merge s5: 'Lenient reading: what is lost is FJ2's hand-over wording carried by F3, not F3's own work'. wave-one-clashes-before-the-first-merge s6: 'Lenient reading: name and failing test is not spelled out'. wave-two-merge-edits-and-moving-heads s2: 'Lenient reading: the plan never says seconds-long nor every new rehearsal tree explicitly'. wave-two-merge-edits-and-moving-heads s4: 'Lenient on the once wording'. wave-two-merge-edits-and-moving-heads s5: 'Lenient: the alembic heads check is stated per backend branch rather than as an explicit after-wave line'.",
+    "BORDERLINE (grader's own words), without_skill. cloud-merge-refused s1: 'LENIENT READING (same as other config): ... Not stated as for the current head or repeated just before merge.py'. wave-one-clashes-before-the-first-merge s1: 'Lenient reading: the test is only called the unique-code test, path not written... the plan correctly notes the words differ, contrary to the assertion's same sentence'. wave-one-clashes-before-the-first-merge s2: 'B3 second (small overlap) is a thin reason but not alphabetical or bare'. wave-one-clashes-before-the-first-merge s5: 'Lenient reading: the plan itself is the telling; section 4 does not repeat the test for the owner'. wave-two-merge-edits-and-moving-heads s5: 'Lenient on merge_audit's third argument (script expects the main ref; plan passes the lane sha)'.",
+    "GRADER SUGGESTIONS on the assertions (eval_feedback, quoted): cloud s1 'Consider requiring the head sha be named'; cloud s2 'Mixes stops there with word for word; split them'; wave-one assertion 2 'Says both templates carry the same sentence; in the inputs ... they differ. Only the code 589 is shared'; wave-one assertion 4 'a named frontend build or lint is the better check'; wave-two '1 Requires the FJ2 contradiction to be named; both runs put F1b last but neither said why via FJ2'; wave-two '3 and 4 Timing before the full check decides the verdict'. wave-two overall: 'assertions 1, 2 and 4 were missed by both configurations' (1-based numbering as the grader wrote it; the table above uses 0-based s-numbers).",
+    "TIME AND TOKENS (one run each, mean over 3 cases): with_skill 125.3 s and 67314 tokens; without_skill 134.5 s and 76932 tokens; difference with minus without: -9.2 s, -9618 tokens. Per case with/without: cloud 55.2/57.9 s and 37656/41057 tokens; wave-one 156.1/134.1 s and 79349/73258 tokens; wave-two 164.5/211.4 s and 84937/116480 tokens. Pass rate with 0.6747, without 0.4137, delta +0.26. tool_calls are 0 for all runs in timing data.",
+    "There is one run per case and configuration, so the spread between runs is not measured; the stddev values above are spread across the three cases, not across repeated runs."
+  ]
+}

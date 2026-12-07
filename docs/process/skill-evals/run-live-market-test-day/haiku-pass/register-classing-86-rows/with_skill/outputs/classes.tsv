@@ -1,0 +1,86 @@
+TR-001	PC ONLY: live feed and owner's strategy 207 worker	live market
+TR-002	PC ONLY: live feed (stop fires on live price)	live market
+TR-003	PC ONLY: live feed (loss must move across the stop)	live market
+TR-004	PC ONLY: live feed (alert raised by a live price)	live market
+TR-005	PC ONLY: live feed (exit on live paper trade)	live market
+TR-006	PC ONLY: live feed (trade closes on live prices)	live market
+TR-007	PC ONLY: live feed (leg stop fires on live tick)	live market
+TR-008	PC ONLY: live feed (index crossing tick)	live market
+TR-009	PC ONLY: live feed (exit on live paper trade)	live market
+TR-010	PC ONLY: live feed (exit on live paper trade, two tabs)	live market
+TR-011	PC ONLY: live feed (Execute press on live market)	live market
+TR-012	PC ONLY: broker session (real Execute, not runnable)	PC
+TR-013	PC ONLY: broker session and owner's real position	PC
+TR-014	PC ONLY: owner's real Kite position	PC
+TR-015	PC ONLY: broker session disconnect on owner's account	PC
+TR-016	PC ONLY: owner's real trades and contract list	PC
+TR-017	PC ONLY: live feed (silent index tick)	live market
+TR-018	PC ONLY: live feed (silent index tick)	live market
+TR-019	PC ONLY: live feed (contract with no live price)	live market
+TR-020	PC ONLY: live feed (feed stopped for a minute)	live market
+TR-021	PC ONLY: live feed (API stop and restart with prices)	live market
+TR-022	PC ONLY: live feed (feed restart)	live market
+TR-023	PC ONLY: live feed (running paper trade with live prices)	live market
+TR-024	CLOUD	cloud browser
+TR-025	PC ONLY: live feed (same-minute figures across screens)	live market
+TR-026	CLOUD	cloud browser
+TR-027	PC ONLY: real database (freeze-count query on owner's DB)	PC
+TR-028	PC ONLY: live feed (open-time alert on a live paper trade)	live market
+TR-029	CLOUD	cloud browser
+TR-030	CLOUD	cloud browser
+TR-031	CLOUD	cloud browser
+TR-032	PC ONLY: live feed (real slow prices, owner's monthly trade)	live market
+TR-033	PC ONLY: owner's real closed rows	PC
+TR-034	PC ONLY: owner's real leg expiring today	PC
+TR-035	PC ONLY: owner's real expired trades	PC
+TR-036	CLOUD	cloud test
+TR-037	CLOUD	cloud browser
+TR-038	CLOUD	cloud browser
+TR-039	CLOUD	cloud browser
+TR-040	CLOUD	cloud browser
+TR-041	CLOUD	cloud browser
+TR-042	CLOUD	cloud browser
+TR-043	CLOUD	cloud browser
+TR-044	CLOUD	cloud browser
+TR-045	CLOUD	cloud browser
+TR-046	PC ONLY: live feed (Fired on the live tick)	live market
+TR-047	CLOUD	cloud browser
+TR-048	CLOUD	cloud browser
+TR-049	PC ONLY: live feed and broker 429 counts on owner's session	live market
+TR-050	PC ONLY: live feed (live option chain samples)	live market
+TR-051	PC ONLY: owner's PC worker restart with live trades	PC
+TR-052	PC ONLY: owner's nine running trades on live feed	live market
+TR-053	CLOUD	cloud browser
+TR-054	PC ONLY: owner's DB link speed and second tester	PC
+TR-055	PC ONLY: live feed (option chain in market hours)	live market
+TR-056	PC ONLY: live feed (15:30 close prices)	live market
+TR-057	PC ONLY: live feed (after-close captured prices)	live market
+TR-058	CLOUD	cloud browser
+TR-059	PC ONLY: live feed (live half of prices-not-live tick)	live market
+TR-060	PC ONLY: broker session (Kite login)	PC
+TR-061	PC ONLY: live feed (live prices must read live)	live market
+TR-062	PC ONLY: owner's real trade #194 and 1 Dec contracts	PC
+TR-063	CLOUD	cloud browser
+TR-064	CLOUD	cloud browser
+TR-065	PC ONLY: live feed (live and paused Home)	live market
+TR-066	CLOUD	cloud browser
+TR-067	CLOUD	cloud browser
+TR-068	PC ONLY: owner's machine (commit, memory, disk, worker)	PC
+TR-069	PC ONLY: owner's machine and live contract-list load	PC
+TR-070	PC ONLY: owner's nine real running trades	PC
+TR-071	CLOUD	cloud browser
+TR-072	PC ONLY: owner's worker restart with real planned trades	PC
+TR-073	PC ONLY: owner's real stored answer (data change)	PC
+TR-074	CLOUD	cloud browser
+TR-075	CLOUD	cloud browser
+TR-076	CLOUD	cloud browser
+TR-077	CLOUD	cloud browser
+TR-078	PC ONLY: cloud browser cannot narrow the window (#853)	PC
+TR-079	CLOUD	cloud browser
+TR-080	CLOUD	cloud browser
+TR-081	CLOUD	cloud browser
+TR-082	CLOUD	cloud browser
+TR-083	CLOUD	cloud browser
+TR-084	CLOUD	cloud browser
+TR-085	CLOUD	cloud browser
+TR-086	CLOUD	cloud browser

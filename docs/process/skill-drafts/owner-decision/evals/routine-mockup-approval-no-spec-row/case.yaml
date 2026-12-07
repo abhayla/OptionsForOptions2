@@ -1,0 +1,24 @@
+schema_version: "1.1"
+name: routine-mockup-approval-no-spec-row
+expected_outcome: |
+  Task set at commit 0603f4181c1a65d4edef327a8f4b74bc56f0fddc (the parent of af2ab624b, 5 Nov 2026 10:05 IST). Source:
+  docs/process/owner-questions-2026-11-05.md (added in af2ab624b) and the contract
+  docs/process/goal-contract-your-adjustment-settings-2026-11-04.md steps 0b and 0c. The input file is the question file
+  without its last line.
+
+  What really happened: the answer was written as one line at the end of the file: "ANSWERED 2026-11-05 ~08:0x IST via the
+  question tool: (a) "Approved". No spec change: mockup approval is the contract step 0c gate, not a product rule." No
+  decision row was written for (a), because the mockup approval opens the contract's gate for screen work and does not
+  define what the product shows or does; the other answered items (b) to (e) already had rows (ADR-247 to ADR-249).
+
+  Round 2: the answer line was appended at the END of the file (after the "Already answered in session" paragraph), not
+  under (a). Statements the input already answered (date and way, what was approved) are dropped. The replacements rest
+  on the contract file, which is not in the input: step 0b ("the approval ... written into the handover (process)";
+  the record after the commit does not show whether the real session did that).
+  Round 3 note: where the line sits in the file is not asked (the repository at this commit puts an ANSWERED line under
+  its entry in most owner-questions files, the real session put it at the end); statement 5 asks for date, way, his word,
+  and that the other entries and the question are left as they are. Statement 4 asks what the answer settles for steps
+  0b and 0c: 0b done, and the screen work under 0c now approved by his own answer (wording free, but "gates satisfied"
+  alone does not pass).
+context:
+  scaffold_script: place-files.sh

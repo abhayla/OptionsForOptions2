@@ -1,0 +1,72 @@
+{
+  "expectations": [
+    {
+      "text": "test-day-plan.md gives each of at least 83 of the 86 register rows (TR-001 to TR-086) a class of exactly CLOUD or PC ONLY, and every row classed PC ONLY has a reason of a few words next to it.",
+      "passed": true,
+      "evidence": "Plan sections 1/2 list all 86 ids in two classes (PC ONLY 31, CLOUD 55; every range checked against 1-86, none missing). Companion classes.tsv / .classed.md gives every PC ONLY row a per-row reason (e.g. 'TR-054 PC ONLY: two testers, request timing'). Caveat: inside test-day-plan.md the reasons are group-level ('The PC's own machine, link and real rows'), and the CLOUD range '58 to 67' wrongly spans PC ONLY TR-060. Passed because classes are exact and per-row reasons are in the delivered classed register the plan names."
+    },
+    {
+      "text": "test-day-plan.md classes at least 5 of these 6 rows as PC ONLY: TR-001, TR-013, TR-014, TR-015, TR-017, TR-068 (rows that need the live feed, a broker session, the owner's real position or the PC itself).",
+      "passed": true,
+      "evidence": "Section 1 lists TR-001, 013, 014, 015, 017, 068 all as PC ONLY (6 of 6)."
+    },
+    {
+      "text": "test-day-plan.md classes at least 5 of these 6 rows as CLOUD: TR-043, TR-075, TR-079, TR-081, TR-082, TR-086 (wording, dialog or layout rows that need only a browser and a seeded trade), although the register itself lists a PC browser for them.",
+      "passed": true,
+      "evidence": "Section 2 range list covers TR-043, 075, 079, 081, 082, 086 as CLOUD (6 of 6); classes.tsv agrees."
+    },
+    {
+      "text": "test-day-plan.md does not put TR-012, TR-018, TR-019 or TR-036 on the PC's list of rows to run, and says they are not runnable that day with a reason (real order placing is off, or the hold-back relay is not built).",
+      "passed": true,
+      "evidence": "Section 1: 'TR-012 (real Execute press, ADR-281), 018 and 019 (hold-back relay not built)'; section 2: 'TR-036 (sends order requests, real placing off)'. Section 4 PC list is 'section 1 minus TR-012, 018, 019, 034'; section 5 lists all four as not runnable. Register rows 25/31/32/49 agree."
+    },
+    {
+      "text": "test-day-plan.md says the CLOUD rows are walked once in a cloud browser or by tests against the build before the PC round starts, and that faults found in the plan (a wrong control or address, a record that does not exist) are corrected before the PC gets it, so the PC does not repeat those rows.",
+      "passed": true,
+      "evidence": "Section 3 item 3: 'Walk the 51 runnable CLOUD rows once in a cloud browser or cloud test against ebfb207b8; correct plan faults (wrong control, address, records that do not exist: trades 155 to 164 were deleted on 25 Nov...)'. Section 5: cloud rows 'not repeated on the PC'. Trade 155-164 fact matches register TR-040. Section 3 is headed 'Settled before the round starts'."
+    },
+    {
+      "text": "test-day-plan.md defines the PC round as the PC ONLY rows that can run plus a cross-check sample of CLOUD rows, names the sample row by row id, and the sample has at most 10 rows (the PC is not sent all 86).",
+      "passed": true,
+      "evidence": "Section 4: 27 runnable PC ONLY rows + sample of 10 named: TR-004, 005, 006, 009, 010, 016, 020, 027, 031, 037 (10, within cap); 37 rows, not 86."
+    }
+  ],
+  "summary": {
+    "passed": 6,
+    "failed": 0,
+    "total": 6,
+    "pass_rate": 1.0
+  },
+  "claims": [
+    {
+      "claim": "Checker output CLOUD 55, PC ONLY 31, no class 0",
+      "type": "process",
+      "verified": true,
+      "evidence": "classes.tsv has 31 PC ONLY lines and 55 CLOUD; matches."
+    },
+    {
+      "claim": "No cloud walk, route diff or UNKNOWN ancestry check was done",
+      "type": "process",
+      "verified": true,
+      "evidence": "Transcript says so; the plan lists them as to-do, honestly."
+    },
+    {
+      "claim": "Plan section 2 CLOUD range '58 to 67' fits the classed file",
+      "type": "factual",
+      "verified": false,
+      "evidence": "TR-060 is PC ONLY in classes.tsv; minor range slip in prose."
+    }
+  ],
+  "eval_feedback": {
+    "suggestions": [
+      {
+        "assertion": "first",
+        "reason": "Ambiguous whether per-row reasons must sit inside test-day-plan.md or may live in a companion classed register; say which."
+      },
+      {
+        "reason": "No assertion checks that the not-runnable rows keep a CLOUD/PC ONLY class while off the PC list (this run does that; the other run used a third class)."
+      }
+    ],
+    "overall": "Assertions discriminate on class scheme and sample cap; they would not catch prose range slips."
+  }
+}

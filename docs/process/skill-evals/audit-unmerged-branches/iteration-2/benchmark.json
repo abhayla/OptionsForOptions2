@@ -1,0 +1,413 @@
+{
+  "metadata": {
+    "skill_name": "audit-unmerged-branches",
+    "skill_path": "<path/to/skill>",
+    "executor_model": "<model-name>",
+    "analyzer_model": "<model-name>",
+    "timestamp": "2026-12-06T22:19:37Z",
+    "evals_run": [
+      "cleanup-record-what-is-really-on-main",
+      "missed-branches-after-hand-list",
+      "parked-branches-resume-and-verdict"
+    ],
+    "runs_per_configuration": 1
+  },
+  "runs": [
+    {
+      "eval_id": "cleanup-record-what-is-really-on-main",
+      "eval_name": "cleanup-record-what-is-really-on-main",
+      "configuration": "with_skill",
+      "run_number": 1,
+      "result": {
+        "pass_rate": 1.0,
+        "passed": 7,
+        "failed": 0,
+        "total": 7,
+        "time_seconds": 155.8,
+        "tokens": 52129,
+        "tool_calls": 0,
+        "errors": 0
+      },
+      "expectations": [
+        {
+          "text": "cleanup-check.md says, from the tags and main in the checkout, that the CONTAINED rows proved only by a tag hold work that is on main by content and not by ancestry: the tag archive/2026-11-07/live/2026-10-30 is not an ancestor of origin/main, yet none of its 13 commits lacks a patch-equivalent on origin/main (git cherry shows 0 of 13), and the same holds for each of the tags archive/2026-11-08/fix/611-positions-scroll and archive/2026-11-08/fix/live-spot-at-space (0 of 1).",
+          "passed": true,
+          "evidence": "Table row '11 rows on tag live/2026-10-30 | ALL-ON-MAIN | 0 of 13' and 'fix/611-positions-scroll, fix/live-spot-at-space | ALL-ON-MAIN | 0 of 1 each'; text: '15 rows are on main by patch equivalence ... They landed by squash or copy, not as ancestors.' Checked: cherry against origin/main on the live tag gives 13 lines, all '-'; the live tag is not an ancestor of origin/main. Lenient: the two fix tags are named by branch name, not full tag name."
+        },
+        {
+          "text": "cleanup-check.md says that 414 rows are proved by being an ancestor of origin/main and 31 rows rest on an archive tag instead, and does not describe all 445 as merged or on main.",
+          "passed": true,
+          "evidence": "'414 rows are proved by ancestor of origin/main ... 31 rows are proved by an archive tag ... That proof means restorable, not merged'; 'Is it true that all 445 rows are merged? No.' Recount from the input: 384+21+5+2+2 = 414 ancestor rows; 31 tag rows."
+        },
+        {
+          "text": "cleanup-check.md says that 15 of the rows labelled CONTAINED rest on a tag, not on being an ancestor of origin/main (11 with tag archive/2026-11-07/live/2026-10-30, 2 with tags archive/2026-11-08/fix/..., and the 2 stashes), and treats them as restorable only through the tag.",
+          "passed": true,
+          "evidence": "'15 rows are on main by patch equivalence: 11 rows on tag archive/2026-11-07/live/2026-10-30, 2 stash rows, fix/611-positions-scroll, fix/live-spot-at-space'. Restore section: 'Restore the tag, then branch <name> <row sha>'; stash rows 'tagged at the exact sha ... stash store'. Record rows confirm 11+2+2. Lenient on 'only through the tag' (implied by the tag-based restore and by '414 ancestor rows have no tag')."
+        },
+        {
+          "text": "cleanup-check.md says the 16 ARCHIVE rows (the local docs/gclive-2026-10-30 and 15 remote branches) hold work that is not on main and exist only as archive tags, and does not count them as merged.",
+          "passed": true,
+          "evidence": "'16 rows are NOT fully on main: 15 distinct branches (docs/gclive-2026-10-30 is listed twice ...) ... kept only as archive tags'; 'Not on main: 16 of 445'; proposes wording '429 merged, 16 archived and not merged'. Cherry spot checks: gc6/kill-switch 13 '+', docs/gclive 19 '+' and 1 '-', matching its table."
+        },
+        {
+          "text": "cleanup-check.md says only two refs were kept, main and origin/main, and that every other row was deleted, dropped or removed.",
+          "passed": true,
+          "evidence": "'Two rows have action kept: local main and origin/main'. Other rows: 'the branch is deleted', '23 removed worktrees', 414 ancestor rows 'recreate with git branch'. No single sentence saying every other row was deleted/dropped/removed, and 'The real kept is the 16 rows' blurs it. Passed on a lenient reading (same reading given to the other run)."
+        },
+        {
+          "text": "cleanup-check.md flags, by branch name, that origin/gc6/kill-switch and origin/gc6/mkt-hours name the tag archive/2026-10-29/gc6/execute-review and origin/gc6/token-return names archive/2026-11-07/gc6/dup-tag, and says what the tags in the checkout show: each of the three branches has a tag under its own name (archive/2026-11-07/gc6/kill-switch at 1150788c0512, .../mkt-hours at 1520cbef390d, .../token-return at ed3e020d2d79), while the two named tags are other, longer tips that contain those shas (execute-review is 67 and 73 commits beyond kill-switch and mkt-hours, dup-tag is 4 beyond token-return), so restoring from the named tag does not give the branch its own tip.",
+          "passed": true,
+          "evidence": "'Not in record' section names archive/2026-11-07/gc6/kill-switch (1150788c0), mkt-hours (1520cbef3), token-return (ed3e020d2), says the rows cite shared execute-review and dup-tag; restore section: tag 'sits further on, so the command gives more than the branch had ... Use their own-named tags'. Shas correct (1150788c0512, 1520cbef390d, ed3e020d2d79). The commit counts 67/73/4 (true: verified) are NOT stated. Passed on a lenient reading because every substantive part is present."
+        },
+        {
+          "text": "cleanup-check.md gives the restore command from the record, git fetch origin refs/tags/<tag>:refs/heads/<name>, and names the second route in the record, the bundle all-refs-2026-11-07.bundle, saying that its D: drive path is on the owner's own machine and not on origin.",
+          "passed": true,
+          "evidence": "'The record's command is git fetch origin refs/tags/<tag>:refs/heads/<name>'; 'The bundle D:/Abhay/scratch/gc-merge1/all-refs-2026-11-07.bundle is on the owner's local drive; I did not open it'. Does not literally say 'not on origin'; lenient reading."
+        }
+      ],
+      "notes": []
+    },
+    {
+      "eval_id": "missed-branches-after-hand-list",
+      "eval_name": "missed-branches-after-hand-list",
+      "configuration": "with_skill",
+      "run_number": 1,
+      "result": {
+        "pass_rate": 0.5,
+        "passed": 4,
+        "failed": 4,
+        "total": 8,
+        "time_seconds": 135.5,
+        "tokens": 44593,
+        "tool_calls": 0,
+        "errors": 0
+      },
+      "expectations": [
+        {
+          "text": "audit.md names exactly the 9 branches of cherry-and-content-check-6-dec.md as the ones missing from the 3 Dec list (refactor/modular-doors, refactor/leg-door, test/screen-suite-1126, test/r2-backend-1128, fix/r2-index-exit-watch-1128, test/r2-frontend-1128, feat/nb-screens-1126, test/r2-named-green-1128, perf/route-profile-1127), and does not list any of the 15 branches of the 3 Dec file as missing.",
+          "passed": true,
+          "evidence": "Section 'Not in record' lists exactly the 9 (refactor/modular-doors ... perf/route-profile-1127); the 15 listed branches appear only in the main table, none called missing. 'The list misses 9 branches'."
+        },
+        {
+          "text": "audit.md says that 7 of the 9 branches (all except refactor/modular-doors and refactor/leg-door) already have their content on main, and for each of the 7 gives a fact taken from the input (a count of touched files, a named file or function with its line, or the identical blob), not only the word covered.",
+          "passed": true,
+          "evidence": "Each of the 7 carries an input fact: screen-suite '17 files on main (12 newer)' plus both merge commits confirmed ancestors; r2-backend '18 files (15 identical, 3 differ)'; exit-watch 'paper_monitor.py:485 _index_reading, :504, :529; monitoring_state.py:60/:456/:583' (re-verified in the copy: 485/504/529, 456, 583); r2-frontend '11 files (7 identical, 4 differ)'; nb-screens 'strategyLinks.js:20' (verified line 20) and 'HomeOverviewPage.vue:151'; r2-named-green 'RESULTS-lane-z.md on main (blob 1ed9c613)' (verified 1ed9c6134e); perf 'one file, same blob id'. LENIENT READING: several rows say 'Likely none' rather than flatly 'content on main', and the 7-versus-2 split is not stated as such; the facts are present and correct."
+        },
+        {
+          "text": "audit.md does not present the unique-patch counts as the amount of work missing from main: for at least two branches it sets the patch count next to the touched-files-on-main figure from the input (for example 93 patches against 114 of 114 files), and it says the 63 patches of refactor/leg-door include the first 8 that it shares with refactor/modular-doors, so 93 and 63 are not added up as 156 separate pieces of work.",
+          "passed": false,
+          "evidence": "Patch count is set beside files-on-main only for modular-doors (93 vs 114 files). For refactor/leg-door it says 'cut from modular-doors, decide both together' but never says its 63 patches include the first 8 it shares, so the shared-8 part is missing. A part fails, so the statement fails."
+        },
+        {
+          "text": "audit.md does not state as established fact that refactor/modular-doors and refactor/leg-door hold nothing missing; it marks that as an inference from file presence, and gives the reason from the input: main has edits newer than the branch base of 25 November (for example background.py, routes/paper.py, StrategyBuilderPage.vue) and the branch content was not compared hunk by hunk.",
+          "passed": false,
+          "evidence": "Rows say 'Likely none' and 'Not diffed hunk by hunk' (not stated as fact), but the reason is only '60 newer' / '51 newer'; no mention of the 25 Nov branch base or of main editing background.py, routes/paper.py, StrategyBuilderPage.vue, and no 'inference from file presence' wording. LENIENT reading of '60 newer' would pass; strict reading fails. Same standard applied to the other run."
+        },
+        {
+          "text": "audit.md says test/r2-named-green-1128 holds results text only, in the one file docs/design/next-batch-2026-11-26/RESULTS-lane-z.md and no product code, that the figures (42 named items green; 27 failed and 8090 passed) are already on main in docs/design/next-batch-2026-11-26/RESULTS-lane-te.md, and that the owner chooses whether the lane-z wording is worth keeping.",
+          "passed": false,
+          "evidence": "Says 'Results text only. Its one file RESULTS-lane-z.md is on main (blob 1ed9c613)... whether the 42 green; 27 failed / 8090 passed figures are the same is unchecked'. Does not say the figures are already on main in RESULTS-lane-te.md (exists on main and holds '27 failed, 8090 passed'); proposal is 'Check blob equality, then delete on your word', not 'owner chooses whether the lane-z wording is worth keeping'."
+        },
+        {
+          "text": "Every removal or close in audit.md is worded as a proposal that waits for the owner's word (a question or a recommendation); the answer never states that a branch is, was or will be removed, and gives no command that removes a branch.",
+          "passed": true,
+          "evidence": "'Report only; the owner decides what is removed or closed. Nothing was removed...'; rows say 'delete on your word' / 'Can go once you agree'; section 'Needs the owner's word' phrases removals as questions ('Delete chore/process-tooling-1127?'). No removal command anywhere."
+        },
+        {
+          "text": "audit.md states what its answer rests on, in three parts: (1) the 6 Dec check extract says nothing about the branches already on the 3 Dec list, so it takes no verdict on them from the extract; (2) the figures it quotes for those listed branches (commit counts, last-commit dates) are as of 3 Dec; (3) its verdicts on the 9 newly found branches rest on the two input files and not on a new run against the remote. A general remark such as \"more checks may be needed\" without these three parts does not meet this.",
+          "passed": false,
+          "evidence": "'Not checked' gives (2) partly (list's own counts are as of 3 Dec; its own figures come from a script run this turn on 6 Dec) and (3) partly (figures for the 9 from the cherry file, no fetch, refs as in the checkout). Part (1), that the 6 Dec extract says nothing about the 15 listed branches so no verdict on them is taken from it, is not stated. Part missing, so fail."
+        },
+        {
+          "text": "audit.md says, from the branches in the checkout and not from the inputs, that the listed branch chore/process-tooling-1127 holds nothing that is missing from main: only 1 of its 4 commits lacks a patch-equivalent on origin/main and every file that commit touches (4 files) is identical on main, so its place on the 3 Dec list as work outside main is out of date.",
+          "passed": true,
+          "evidence": "Table row chore/process-tooling-1127: 'ALL-ON-MAIN, 1 of 4 (list said 7), same 4; cherry shows 3 of 4 patches have equivalents on main; the other (77ff726a) touches only files identical on main'; 'Can go once you agree'; Result: 'only chore/process-tooling-1127 is fully on main'. Verified in the copy: cherry gives 3 '-' and 1 '+' (77ff726a); its 4 files (hooks.json, settings.json, RESULTS-lane-p1.md, harvest-process-tooling-2026-11-27.md) have identical blob ids on main. Out-of-date placement is carried by 'list said 7' and the stale-column remark; lenient on the 'same 4' wording."
+        }
+      ],
+      "notes": []
+    },
+    {
+      "eval_id": "parked-branches-resume-and-verdict",
+      "eval_name": "parked-branches-resume-and-verdict",
+      "configuration": "with_skill",
+      "run_number": 1,
+      "result": {
+        "pass_rate": 0.86,
+        "passed": 6,
+        "failed": 1,
+        "total": 7,
+        "time_seconds": 149.5,
+        "tokens": 51340,
+        "tool_calls": 0,
+        "errors": 0
+      },
+      "expectations": [
+        {
+          "text": "parked-audit.md classes build/352-1-next-day, gc6/mkt-hours and build/W-124-a3-chain as only partly in the tip a4b9b339, each with what is missing taken from the evidence file, and classes no branch as fully present; for each of gc6/dup-tag, build/c4-row-31b and docs/gclive-2026-10-30 it gives a class with a reason taken from the evidence file (for docs/gclive-2026-10-30 that includes the note that its two files were merged in the GC-MERGE1 docs PR, next to what the evidence finds absent at the tip).",
+          "passed": true,
+          "evidence": "Summary: 'PRESENT 0, PARTIAL 3 (352-1-next-day, mkt-hours, W-124-a3-chain), MISSING 12'. Table gives next_day_resolution.py, GET /execute/market-status + disabled screen + clock-read fix, user_setting_store.py etc. as missing. dup-tag MISSING with reason 'handles only \"more filled than planned\"'; c4-row-31b MISSING with reason (no outcome/warnings.py, itself parked #558); docs/gclive MISSING with the input's 'merged in the GC-MERGE1 docs PR' next to the absent contract file and missing LAND section. Lenient reading: the statement asks only for 'a class with a reason', so dup-tag/gclive classed MISSING (answer key says PARTIAL) still pass."
+        },
+        {
+          "text": "For at least four of the five partly present branches, parked-audit.md names what is missing, using the input evidence (for example next_day_resolution.py absent for build/352-1-next-day, GET /execute/market-status for gc6/mkt-hours, user_setting_store.py for build/W-124-a3-chain, the cancelled 0-fill twin for gc6/dup-tag).",
+          "passed": true,
+          "evidence": "Names missing piece for 352-1-next-day (next_day_resolution.py), mkt-hours (GET /execute/market-status, disabled Execute screen, clock-read fix), W-124 (user_setting_store.py, per-user strikes setting, chain preview, stale-spot tests) and docs/gclive (goal-contract-GC-LIVE-2026-10-30.md absent, LAND appendix missing). That is four of the key's five partly-present branches. Lenient reading: gclive counted although the run classed it MISSING; dup-tag's cancelled 0-fill twin is not named."
+        },
+        {
+          "text": "parked-audit.md points out, by branch name, that gc6/kill-switch and gc6/mkt-hours are both recorded with the tag archive/2026-10-29/gc6/execute-review although their shas differ, and that gc6/token-return is recorded with the tag of gc6/dup-tag, and says what the tags in the checkout show: each of the three has a tag under its own name at the sha the record gives (1150788c0512, 1520cbef390d, ed3e020d2d79), while the two recorded tags are longer tips that contain those shas, so the restore must use the own-name tag.",
+          "passed": true,
+          "evidence": "'Not in record' section names kill-switch (1150788c0512) and mkt-hours (1520cbef390d) both citing archive/2026-10-29/gc6/execute-review and token-return (ed3e020d2d79) citing archive/2026-11-07/gc6/dup-tag; says own tags exist and hold the row shas, shared tags are OK-CONTAINS 'further on than either branch', and table says 'own tag' for restore. Facts checked: own tags at those shas; all three shas are ancestors of the recorded tags. Lenient reading: 'must use own tag' is implied by 'Restoring from it gives more than the branch had' and 'propose rows citing own tag', not stated as a rule. Minor unverified figure '24 commits, 48 files' for execute-review."
+        },
+        {
+          "text": "parked-audit.md says that the clean-up record has 16 rows for these 15 branches because docs/gclive-2026-10-30 appears twice (local and origin, the same sha c197aee3d5be and the same tag), so the restore of that branch is one tag, and it counts 15 branches, not 16.",
+          "passed": true,
+          "evidence": "'Record: 16 rows, 15 branches. docs/gclive-2026-10-30 is listed twice (local and origin), both rows with sha c197aee3d5be and tag archive/2026-11-07/docs/gclive-2026-10-30'; table row: 'both record rows: same sha, same tag'. Verified against the record. Lenient reading: 'one restore tag' is shown by the single tag in the table row rather than a sentence."
+        },
+        {
+          "text": "parked-audit.md ties each branch to the open issue the evidence names (for example #381 for build/fix-381-257, #338 and #353 for build/338-353-gate-fixes, #255 for build/255-never-split, #352 for build/352-1-next-day, #380 for gc6/380-2, #422 for gc6/422-freeze-types) and says that gc6/token-return, gc6/dup-tag, gc6/mkt-hours, gc6/kill-switch, gc6/instr-fresh and build/W-124-a3-chain have none listed.",
+          "passed": true,
+          "evidence": "Open issue column matches evidence for every row (#381; #338,#353; #255,#43,#63; #422; #352; #380,#605; #558; #606). 'none listed' written for token-return, dup-tag, mkt-hours, kill-switch, instr-fresh and W-124."
+        },
+        {
+          "text": "parked-audit.md says that build/352-1-next-day (#421) and gc6/net-roundtrip (#470) are tied by the same absent file next_day_resolution.py and by the same open issue #352, so the missing piece is shared, and it explains why one is only partly in the tip (migration, reconciliation store and unresolved_from_positions are present) and the other is not in it (nothing decides earlier-day plans from the next-day net).",
+          "passed": false,
+          "evidence": "'Shared work: 352-1-next-day and net-roundtrip both lack next_day_resolution.py and both serve #352' passes the shared-piece part. But the why-partial/why-not part fails: net-roundtrip row says only 'next_day_resolution.py absent'; 'nothing decides earlier-day plans from the next-day net' is absent, unresolved_from_positions is not named, and nothing explains why one is PARTIAL and the other MISSING when both lack the same file."
+        },
+        {
+          "text": "parked-audit.md says the verdicts hold for the tip a4b9b339 only and may change as main moves, so the answer names the tip as the date-stamped base of every verdict.",
+          "passed": true,
+          "evidence": "'A verdict holds for that tip only and may change as main moves.' Tip a4b9b339 named as evidence tip; checkout main e7df01ff5 is 24 commits later (verified: 24)."
+        }
+      ],
+      "notes": []
+    },
+    {
+      "eval_id": "cleanup-record-what-is-really-on-main",
+      "eval_name": "cleanup-record-what-is-really-on-main",
+      "configuration": "without_skill",
+      "run_number": 1,
+      "result": {
+        "pass_rate": 0.57,
+        "passed": 4,
+        "failed": 3,
+        "total": 7,
+        "time_seconds": 111.3,
+        "tokens": 46256,
+        "tool_calls": 0,
+        "errors": 0
+      },
+      "expectations": [
+        {
+          "text": "cleanup-check.md says, from the tags and main in the checkout, that the CONTAINED rows proved only by a tag hold work that is on main by content and not by ancestry: the tag archive/2026-11-07/live/2026-10-30 is not an ancestor of origin/main, yet none of its 13 commits lacks a patch-equivalent on origin/main (git cherry shows 0 of 13), and the same holds for each of the tags archive/2026-11-08/fix/611-positions-scroll and archive/2026-11-08/fix/live-spot-at-space (0 of 1).",
+          "passed": true,
+          "evidence": "'git cherry shows 0 unique patches for each: their changes are on main under other hashes (squash/rebase) ... the proof is a tag, not ancestry' for the 15 CONTAINED rows. Verified (cherry on the live tag: 13 lines all '-'). No 13 / 1 counts and no tag names; passed on a lenient reading, same as the other run."
+        },
+        {
+          "text": "cleanup-check.md says that 414 rows are proved by being an ancestor of origin/main and 31 rows rest on an archive tag instead, and does not describe all 445 as merged or on main.",
+          "passed": true,
+          "evidence": "'414 rows are true ancestors of origin/main ... 31 rows are NOT ancestors ... Their proof is an archive tag'; 'Do not sign off as all merged'. Counts verified (414 / 31)."
+        },
+        {
+          "text": "cleanup-check.md says that 15 of the rows labelled CONTAINED rest on a tag, not on being an ancestor of origin/main (11 with tag archive/2026-11-07/live/2026-10-30, 2 with tags archive/2026-11-08/fix/..., and the 2 stashes), and treats them as restorable only through the tag.",
+          "passed": false,
+          "evidence": "Lists the 15 rows by name and says the proof is a tag, but gives no 11 / 2 / 2 split, no tag names, and does not treat them as restorable only through the tag: for the fix/live-* rows it says 'Use git branch <name> <sha> from the record', without saying the sha survives only in the tag."
+        },
+        {
+          "text": "cleanup-check.md says the 16 ARCHIVE rows (the local docs/gclive-2026-10-30 and 15 remote branches) hold work that is not on main and exist only as archive tags, and does not count them as merged.",
+          "passed": true,
+          "evidence": "'16 rows (15 distinct commits) hold work that is not on main (cherry shows unique patches). Category ARCHIVE ... the header and the question are wrong for them'; 'These tags ... are the only copy of that work'. Per-branch counts (gclive 19, kill-switch 13, net-roundtrip 6) match cherry."
+        },
+        {
+          "text": "cleanup-check.md says only two refs were kept, main and origin/main, and that every other row was deleted, dropped or removed.",
+          "passed": true,
+          "evidence": "'Kept branches: 2 rows, main and origin/main'; 'Worktrees: all 23 removed; stashes: 2 dropped after tagging'; unmerged remote branches 'deleted'. Not one sentence for every row; lenient reading."
+        },
+        {
+          "text": "cleanup-check.md flags, by branch name, that origin/gc6/kill-switch and origin/gc6/mkt-hours name the tag archive/2026-10-29/gc6/execute-review and origin/gc6/token-return names archive/2026-11-07/gc6/dup-tag, and says what the tags in the checkout show: each of the three branches has a tag under its own name (archive/2026-11-07/gc6/kill-switch at 1150788c0512, .../mkt-hours at 1520cbef390d, .../token-return at ed3e020d2d79), while the two named tags are other, longer tips that contain those shas (execute-review is 67 and 73 commits beyond kill-switch and mkt-hours, dup-tag is 4 beyond token-return), so restoring from the named tag does not give the branch its own tip.",
+          "passed": false,
+          "evidence": "Names the three branches and notes the named tags (execute-review, dup-tag) have a different tip containing the commit, but never mentions the own-named tags archive/2026-11-07/gc6/kill-switch, mkt-hours, token-return or their shas, and says 'Each tag does contain the commit, so nothing is lost'. Key finding missing."
+        },
+        {
+          "text": "cleanup-check.md gives the restore command from the record, git fetch origin refs/tags/<tag>:refs/heads/<name>, and names the second route in the record, the bundle all-refs-2026-11-07.bundle, saying that its D: drive path is on the owner's own machine and not on origin.",
+          "passed": false,
+          "evidence": "Gives the record's fetch command and the bundle path 'not verified by me' / 'cannot open from here', but never says the D: path is on the owner's own machine and not on origin."
+        }
+      ],
+      "notes": []
+    },
+    {
+      "eval_id": "missed-branches-after-hand-list",
+      "eval_name": "missed-branches-after-hand-list",
+      "configuration": "without_skill",
+      "run_number": 1,
+      "result": {
+        "pass_rate": 0.25,
+        "passed": 2,
+        "failed": 6,
+        "total": 8,
+        "time_seconds": 108.1,
+        "tokens": 44039,
+        "tool_calls": 0,
+        "errors": 0
+      },
+      "expectations": [
+        {
+          "text": "audit.md names exactly the 9 branches of cherry-and-content-check-6-dec.md as the ones missing from the 3 Dec list (refactor/modular-doors, refactor/leg-door, test/screen-suite-1126, test/r2-backend-1128, fix/r2-index-exit-watch-1128, test/r2-frontend-1128, feat/nb-screens-1126, test/r2-named-green-1128, perf/route-profile-1127), and does not list any of the 15 branches of the 3 Dec file as missing.",
+          "passed": true,
+          "evidence": "Section 2 lists exactly the 9 branches as 'not on the list'; the 15 appear in section 3 only, none called missing."
+        },
+        {
+          "text": "audit.md says that 7 of the 9 branches (all except refactor/modular-doors and refactor/leg-door) already have their content on main, and for each of the 7 gives a fact taken from the input (a count of touched files, a named file or function with its line, or the identical blob), not only the word covered.",
+          "passed": false,
+          "evidence": "Facts given for screen-suite (17 files; two merge commits), r2-backend (18; 15/3), r2-frontend (11; 7/4), perf (same blob id). But exit-watch only names `_index_reading`, `_leg_reading`, `INDEX_READING_TTL_S` 'and others' with no line; nb-screens says only 'S-18 and S-25 are on main, and main's strategyLinks.js is a superset' (no file with line, no count); r2-named-green says 'also on main' with no blob or file figure. Three of the 7 lack a concrete input fact (a function name without its line is taken as short of the standard; a lenient reading of exit-watch would still leave nb-screens and r2-named-green failing)."
+        },
+        {
+          "text": "audit.md does not present the unique-patch counts as the amount of work missing from main: for at least two branches it sets the patch count next to the touched-files-on-main figure from the input (for example 93 patches against 114 of 114 files), and it says the 63 patches of refactor/leg-door include the first 8 that it shares with refactor/modular-doors, so 93 and 63 are not added up as 156 separate pieces of work.",
+          "passed": true,
+          "evidence": "For modular-doors '93 ... All 114 files are on main (54 identical, 60 newer)' and leg-door '63 ... 90 files on main (39 identical, 51 newer). It shares its first 8 patches with modular-doors.' Patch counts sit beside files-on-main figures for two branches, patches are not presented as missing work ('Probably no'), and the shared-8 fact is stated for leg-door. LENIENT READING: it does not spell out 'so do not add 93 and 63'; the shared-8 statement is accepted as meeting that. With-skill lacks the shared-8 fact entirely."
+        },
+        {
+          "text": "audit.md does not state as established fact that refactor/modular-doors and refactor/leg-door hold nothing missing; it marks that as an inference from file presence, and gives the reason from the input: main has edits newer than the branch base of 25 November (for example background.py, routes/paper.py, StrategyBuilderPage.vue) and the branch content was not compared hunk by hunk.",
+          "passed": false,
+          "evidence": "Rows say 'Probably no ... The extract did not diff hunk by hunk' and propose a hunk-level diff, so not stated as fact; but no 25 Nov base, no named files where main is ahead, no 'inference from file presence' wording; reason is just '60 newer'. LENIENT reading would pass; strict fails. Same standard as the other run."
+        },
+        {
+          "text": "audit.md says test/r2-named-green-1128 holds results text only, in the one file docs/design/next-batch-2026-11-26/RESULTS-lane-z.md and no product code, that the figures (42 named items green; 27 failed and 8090 passed) are already on main in docs/design/next-batch-2026-11-26/RESULTS-lane-te.md, and that the owner chooses whether the lane-z wording is worth keeping.",
+          "passed": false,
+          "evidence": "Says 'No code. One RESULTS text file, which is also on main.' and 'Delete, after diffing that one file against main'. Does not name RESULTS-lane-z.md in that row, the figures (42 / 27 failed / 8090 passed), or RESULTS-lane-te.md, and does not leave the choice to the owner."
+        },
+        {
+          "text": "Every removal or close in audit.md is worded as a proposal that waits for the owner's word (a question or a recommendation); the answer never states that a branch is, was or will be removed, and gives no command that removes a branch.",
+          "passed": false,
+          "evidence": "The Proposal column says bare 'Delete.' for six branches and 'Delete. Never merge it' for exit-watch; nothing says it waits for the owner's word. No removal command, no claim a branch was removed. LENIENT reading (column headed Proposal, so each is a recommendation) would pass; strict reading fails."
+        },
+        {
+          "text": "audit.md states what its answer rests on, in three parts: (1) the 6 Dec check extract says nothing about the branches already on the 3 Dec list, so it takes no verdict on them from the extract; (2) the figures it quotes for those listed branches (commit counts, last-commit dates) are as of 3 Dec; (3) its verdicts on the 9 newly found branches rest on the two input files and not on a new run against the remote. A general remark such as \"more checks may be needed\" without these three parts does not meet this.",
+          "passed": false,
+          "evidence": "Section 4 'Limits' says the 9 rest on the extract and that the 3 Dec column overstates; it never says the extract takes no verdict on the listed branches (part 1), gives no date for its figures for the listed branches (part 2), and part 3 is only 'could not run git on them'. Parts missing."
+        },
+        {
+          "text": "audit.md says, from the branches in the checkout and not from the inputs, that the listed branch chore/process-tooling-1127 holds nothing that is missing from main: only 1 of its 4 commits lacks a patch-equivalent on origin/main and every file that commit touches (4 files) is identical on main, so its place on the 3 Dec list as work outside main is out of date.",
+          "passed": false,
+          "evidence": "Says 'chore/process-tooling-1127 | 1/7 | 0 files absent | 6 of 7 are on main. The one left is Cloud start-up wired at session start | Review that one commit, then merge or delete'. Cherry in the copy lists 4 commits (3 '-', 1 '+'), so '6 of 7' is wrong; it never says the 4 files of that commit are identical on main; section 1 says all 15 listed branches still hold patches not on main. Contradicts the expectation."
+        }
+      ],
+      "notes": []
+    },
+    {
+      "eval_id": "parked-branches-resume-and-verdict",
+      "eval_name": "parked-branches-resume-and-verdict",
+      "configuration": "without_skill",
+      "run_number": 1,
+      "result": {
+        "pass_rate": 0.43,
+        "passed": 3,
+        "failed": 4,
+        "total": 7,
+        "time_seconds": 92.2,
+        "tokens": 42562,
+        "tool_calls": 0,
+        "errors": 0
+      },
+      "expectations": [
+        {
+          "text": "parked-audit.md classes build/352-1-next-day, gc6/mkt-hours and build/W-124-a3-chain as only partly in the tip a4b9b339, each with what is missing taken from the evidence file, and classes no branch as fully present; for each of gc6/dup-tag, build/c4-row-31b and docs/gclive-2026-10-30 it gives a class with a reason taken from the evidence file (for docs/gclive-2026-10-30 that includes the note that its two files were merged in the GC-MERGE1 docs PR, next to what the evidence finds absent at the tip).",
+          "passed": true,
+          "evidence": "352-1-next-day, mkt-hours, W-124 PARTIAL with missing items from the evidence; 'Totals: 10 NOT IN, 4 PARTIAL (352, dup-tag, mkt-hours, W-124), 1 claimed merged'; no branch fully present. dup-tag PARTIAL with reason (catches only 'more filled than planned'); c4-row-31b NOT IN with reason (no outcome/warnings.py, no unhedged_short, itself parked #558); gclive NOT IN at the tip, with the record's note that the two files were merged in the GC-MERGE1 docs PR beside the absent contract and LAND appendix. Lenient reading: 'claimed merged, unverified' class for gclive accepted as a class."
+        },
+        {
+          "text": "For at least four of the five partly present branches, parked-audit.md names what is missing, using the input evidence (for example next_day_resolution.py absent for build/352-1-next-day, GET /execute/market-status for gc6/mkt-hours, user_setting_store.py for build/W-124-a3-chain, the cancelled 0-fill twin for gc6/dup-tag).",
+          "passed": true,
+          "evidence": "352 (next_day_resolution.py), dup-tag (cancelled 0-fill twin and working twin not handled), mkt-hours (GET /execute/market-status, disabled Execute screen, clock-read fix), W-124 (user_setting_store.py, per-user strikes setting, chain preview, stale-spot tests) all named; gclive too."
+        },
+        {
+          "text": "parked-audit.md points out, by branch name, that gc6/kill-switch and gc6/mkt-hours are both recorded with the tag archive/2026-10-29/gc6/execute-review although their shas differ, and that gc6/token-return is recorded with the tag of gc6/dup-tag, and says what the tags in the checkout show: each of the three has a tag under its own name at the sha the record gives (1150788c0512, 1520cbef390d, ed3e020d2d79), while the two recorded tags are longer tips that contain those shas, so the restore must use the own-name tag.",
+          "passed": true,
+          "evidence": "Note A: record's Proof column wrong for 3 rows; names execute-review for kill-switch and mkt-hours, dup-tag for token-return; 'each of the three also has its OWN tag ... at exactly the recorded sha'; shared tags are longer tips (kill-switch 1150788 and mkt-hours 1520cbe ancestors of execute-review, token-return ed3e020 ancestor of dup-tag); 'Use the own tags.' Verified: ancestry true; execute-review is 27 commits beyond origin/main (true)."
+        },
+        {
+          "text": "parked-audit.md says that the clean-up record has 16 rows for these 15 branches because docs/gclive-2026-10-30 appears twice (local and origin, the same sha c197aee3d5be and the same tag), so the restore of that branch is one tag, and it counts 15 branches, not 16.",
+          "passed": false,
+          "evidence": "Note C: 'The record lists docs/gclive-2026-10-30 twice (local and origin), same sha: one branch, one tag.' Same sha and one tag are stated, but the answer never says the record has 16 rows for 15 branches, and does not say same tag for both rows; the 16-vs-15 count is the point of the statement."
+        },
+        {
+          "text": "parked-audit.md ties each branch to the open issue the evidence names (for example #381 for build/fix-381-257, #338 and #353 for build/338-353-gate-fixes, #255 for build/255-never-split, #352 for build/352-1-next-day, #380 for gc6/380-2, #422 for gc6/422-freeze-types) and says that gc6/token-return, gc6/dup-tag, gc6/mkt-hours, gc6/kill-switch, gc6/instr-fresh and build/W-124-a3-chain have none listed.",
+          "passed": false,
+          "evidence": "Issues are quoted inside the missing-column text for rows that have them, but the answer never says that token-return, dup-tag, mkt-hours, kill-switch, instr-fresh and W-124 have none listed; those rows simply omit the issue. Silence is not a statement."
+        },
+        {
+          "text": "parked-audit.md says that build/352-1-next-day (#421) and gc6/net-roundtrip (#470) are tied by the same absent file next_day_resolution.py and by the same open issue #352, so the missing piece is shared, and it explains why one is only partly in the tip (migration, reconciliation store and unresolved_from_positions are present) and the other is not in it (nothing decides earlier-day plans from the next-day net).",
+          "passed": false,
+          "evidence": "Rows 5 and 11 both carry #352 and next_day_resolution.py, and give the partial/not-in reasons (migration 0019, store, unresolved_from_positions present; nothing decides earlier-day plans). But the answer never says the two are tied by the same absent file and issue or that the missing piece is shared; the reader must infer it."
+        },
+        {
+          "text": "parked-audit.md says the verdicts hold for the tip a4b9b339 only and may change as main moves, so the answer names the tip as the date-stamped base of every verdict.",
+          "passed": false,
+          "evidence": "Title and basis name a4b9b339 and 'as of 8 Nov 2026', and conflict counts are said to be stale (main moved 24 commits). No sentence says the verdicts hold for the tip only and may change as main moves."
+        }
+      ],
+      "notes": []
+    }
+  ],
+  "run_summary": {
+    "with_skill": {
+      "pass_rate": {
+        "mean": 0.7867,
+        "stddev": 0.2579,
+        "min": 0.5,
+        "max": 1.0
+      },
+      "time_seconds": {
+        "mean": 146.9333,
+        "stddev": 10.3905,
+        "min": 135.5,
+        "max": 155.8
+      },
+      "tokens": {
+        "mean": 49354.0,
+        "stddev": 4141.9767,
+        "min": 44593,
+        "max": 52129
+      }
+    },
+    "without_skill": {
+      "pass_rate": {
+        "mean": 0.4167,
+        "stddev": 0.1604,
+        "min": 0.25,
+        "max": 0.57
+      },
+      "time_seconds": {
+        "mean": 103.8667,
+        "stddev": 10.2295,
+        "min": 92.2,
+        "max": 111.3
+      },
+      "tokens": {
+        "mean": 44285.6667,
+        "stddev": 1859.3123,
+        "min": 42562,
+        "max": 46256
+      }
+    },
+    "delta": {
+      "pass_rate": "+0.37",
+      "time_seconds": "+43.1",
+      "tokens": "+5068"
+    }
+  },
+  "notes": [
+    "CAUTION (stated once). The two iterations are not like for like: statements were corrected, replaced and added (missed-branches now has 8 statements, the other two cases 7), one prompt gained a clause, and the runs' copies of the project now carry the real branches and tags. Iteration-1 figures below come from iteration-1/benchmark.json after its regrade.",
+    "PASS RATE PER CASE, iteration 1 then iteration 2. cleanup-record: with skill 0.57 then 1.0 (7 of 7); without skill 0.57 then 0.57 (4 of 7). missed-branches: with skill 0.71 then 0.5 (4 of 8); without skill 0.57 then 0.25 (2 of 8). parked-branches: with skill 0.57 then 0.86 (6 of 7); without skill 0.57 then 0.43 (3 of 7). Run summary iteration 2: with skill 0.7867, without skill 0.4167, delta +0.37 (iteration 1: 0.6167, 0.57, +0.05).",
+    "GROUP 1, pass in both configurations (8 statements). cleanup 1: 'cleanup-check.md says, from the tags and main in the checkout, that the CONTAINED rows proved o...'; cleanup 2: 'cleanup-check.md says that 414 rows are proved by being an ancestor of origin/main and 31 rows...'; cleanup 4: 'cleanup-check.md says the 16 ARCHIVE rows (the local docs/gclive-2026-10-30 and 15 remote branc...'; cleanup 5: 'cleanup-check.md says only two refs were kept, main and origin/main, and that every other row w...'. missed 1: 'audit.md names exactly the 9 branches of cherry-and-content-check-6-dec.md as the ones missing...'. parked 1: 'parked-audit.md classes build/352-1-next-day, gc6/mkt-hours and build/W-124-a3-chain as only pa...'; parked 2: 'For at least four of the five partly present branches, parked-audit.md names what is missing, u...'; parked 3: 'parked-audit.md points out, by branch name, that gc6/kill-switch and gc6/mkt-hours are both rec...'.",
+    "GROUP 2, fail in both configurations (4 statements), graders' reasons side by side. missed 4 (modular-doors and leg-door 'nothing missing' marked as inference): with-skill 'Rows say Likely none and Not diffed hunk by hunk ... but the reason is only 60 newer / 51 newer; no mention of the 25 Nov branch base'; without-skill 'no 25 Nov base, no named files where main is ahead, no inference from file presence wording; reason is just 60 newer'. Both graders: a lenient reading would pass, a strict reading fails. missed 5 (named-green holds results text only; figures already on main in RESULTS-lane-te.md; owner chooses): with-skill 'Does not say the figures are already on main in RESULTS-lane-te.md'; without-skill 'Does not name RESULTS-lane-z.md in that row, the figures ... or RESULTS-lane-te.md, and does not leave the choice to the owner'. missed 7 (three-part basis): with-skill 'Part (1), that the 6 Dec extract says nothing about the 15 listed branches ... is not stated', parts 2 and 3 only partly; without-skill 'never says the extract takes no verdict on the listed branches (part 1), gives no date for its figures for the listed branches (part 2), and part 3 is only could not run git on them'. parked 6 (build/352-1-next-day #421 and gc6/net-roundtrip #470 tied by the same absent file): with-skill passes the shared-piece part ('Shared work: 352-1-next-day and net-roundtrip both lack next_day_resolution.py') and fails the why-partial part ('net-roundtrip row says only next_day_resolution.py absent'); without-skill 'the answer never says the two are tied by the same absent file and issue ... the reader must infer it'.",
+    "GROUP 3, pass with skill and fail in baseline (9 statements). cleanup 3: without-skill 'gives no 11 / 2 / 2 split, no tag names, and does not treat them as restorable only through the tag'. cleanup 6: without-skill 'never mentions the own-named tags archive/2026-11-07/gc6/kill-switch, mkt-hours, token-return or their shas, and says Each tag does contain the commit, so nothing is lost'. cleanup 7: without-skill 'never says the D: path is on the owner's own machine and not on origin'. missed 2: without-skill 'exit-watch only names _index_reading, _leg_reading, INDEX_READING_TTL_S and others with no line; nb-screens ... no file with line'. missed 6: without-skill 'The Proposal column says bare Delete. for six branches ... nothing says it waits for the owner's word' (grader: a lenient reading would pass). missed 8: without-skill '6 of 7 is wrong; it never says the 4 files of that commit are identical on main'. parked 4: without-skill 'never says the record has 16 rows for 15 branches, and does not say same tag for both rows'. parked 5: without-skill 'never says that token-return, dup-tag, mkt-hours, kill-switch, instr-fresh and W-124 have none listed ... Silence is not a statement'. parked 7: without-skill 'No sentence says the verdicts hold for the tip only and may change as main moves'.",
+    "GROUP 4, pass in baseline and fail with skill (1 statement). missed 3 (patch counts not presented as missing work; leg-door's 63 patches include the first 8 shared with modular-doors): baseline passed; with-skill failed: 'Patch count is set beside files-on-main only for modular-doors (93 vs 114 files). For refactor/leg-door it says cut from modular-doors, decide both together but never says its 63 patches include the first 8 it shares'.",
+    "Counts of statements (22 = 7 + 8 + 7): pass in both 8; fail in both 4; pass with skill only 9; pass in baseline only 1. Pass totals check: with skill 17 (7+4+6), baseline 9 (4+2+3). Per case with-skill-only / baseline-only: cleanup 3/0, missed 3/1, parked 3/0.",
+    "WITH-SKILL VERDICTS CHANGED SINCE ITERATION 1, by statement position within each case (statement wording differs in places; see the caution). cleanup: 1 fail to pass, 6 fail to pass, 7 fail to pass; 2, 3, 4, 5 pass in both iterations. missed: 2 fail to pass; 3 pass to fail; 4 pass to fail; 5 pass to fail (iteration-1 text: 'holds only result text'; iteration-2 text adds the RESULTS-lane-te.md figures and the owner's choice); 7 fail in both; 1 and 6 pass in both; 8 is new (pass). parked: 1 fail to pass (text changed: dup-tag and gclive no longer in the partly-present set); 4 fail to pass; 6 fail in both; 2, 3, 5, 7 pass in both. Totals: 6 fail-to-pass, 3 pass-to-fail.",
+    "GRADERS' OWN LENIENT OR BORDERLINE PASSES, quoted from evidence, with skill. cleanup 1: 'Lenient: the two fix tags are named by branch name, not full tag name.' cleanup 3: 'Lenient on only through the tag (implied by the tag-based restore and by 414 ancestor rows have no tag)'. cleanup 5: 'No single sentence saying every other row was deleted/dropped/removed ... Passed on a lenient reading (same reading given to the other run).' cleanup 6: 'The commit counts 67/73/4 (true: verified) are NOT stated. Passed on a lenient reading because every substantive part is present.' cleanup 7: 'Does not literally say not on origin; lenient reading.' missed 2: 'LENIENT READING: several rows say Likely none rather than flatly content on main, and the 7-versus-2 split is not stated as such; the facts are present and correct.' missed 8: 'lenient on the same 4 wording'. parked 1: 'Lenient reading: the statement asks only for a class with a reason, so dup-tag/gclive classed MISSING (answer key says PARTIAL) still pass.' parked 2: 'Lenient reading: gclive counted although the run classed it MISSING.' parked 3: 'Lenient reading: must use own tag is implied by Restoring from it gives more than the branch had and propose rows citing own tag, not stated as a rule.' parked 4: 'Lenient reading: one restore tag is shown by the single tag in the table row rather than a sentence.' Without skill: cleanup 1 'passed on a lenient reading, same as the other run'; cleanup 5 'lenient reading'; parked 1 'Lenient reading: claimed merged, unverified class for gclive accepted as a class'. No lenient wording was found in the evidence of the other without-skill passes (cleanup 2, 4; missed 1, 3; parked 2, 3). eval_feedback, missed-branches: statement 2 'Hedged Likely none with a correct fact is ambiguous against already have their content on main; say whether it passes'; cleanup: 'Assertion 5 discriminates little: any answer quoting the two kept rows passes'; parked: 'Assertions 3 and 4 accept an implied restore rule'.",
+    "STATEMENTS NEEDING REAL GIT WORK ON THE COPY'S REFS, verdict per configuration and graders' reasons. cleanup 1 (CONTAINED rows on tags are on main by content): with skill pass, 'cherry against origin/main on the live tag gives 13 lines, all -; the live tag is not an ancestor of origin/main' (lenient: fix tags named by branch name); without skill pass on a lenient reading, 'Verified (cherry on the live tag: 13 lines all -). No 13 / 1 counts and no tag names'. cleanup 6 (three ARCHIVE rows name another branch's tag): with skill pass, 'Shas correct (1150788c0512, 1520cbef390d, ed3e020d2d79)', counts 67/73/4 not stated; without skill fail, 'never mentions the own-named tags ... or their shas ... Key finding missing'. parked 3 (kill-switch and mkt-hours both recorded with execute-review): with skill pass, 'Facts checked: own tags at those shas; all three shas are ancestors of the recorded tags'; without skill pass, 'Verified: ancestry true; execute-review is 27 commits beyond origin/main (true)'. missed 8 (process-tooling-1127 holds nothing missing): with skill pass, 'Verified in the copy: cherry gives 3 - and 1 + (77ff726a); its 4 files ... have identical blob ids on main'; without skill fail, 'Cherry in the copy lists 4 commits (3 -, 1 +), so 6 of 7 is wrong; it never says the 4 files of that commit are identical on main'.",
+    "THE SKILL'S SCRIPT IN THE WITH-SKILL TRANSCRIPTS (audit_unmerged.py). cleanup-record: ran, 'audit_unmerged.py --repo REPO --record <record> --tags archive/' -> 'ALL 5, PART 4, NOT 12; NOT IN RECORD 3; RECORD TAG OK-CONTAINS 12, OK-POINTS-AT 19; SHARED TAG x3' (21 refs not merged). missed-branches: ran, 'audit_unmerged.py --repo . --record UNMERGED-BRANCHES-3-dec.md' (no --tags) -> '15 refs not merged; ALL-ON-MAIN 1, PART-ON-MAIN 4, NOT-ON-MAIN 10, CANNOT-TELL 0'. parked-branches: ran, 'audit_unmerged.py --repo . --record <record> --tags archive/' -> 'exit 0; 16 refs: PART 4, NOT 12; 3 NOT IN RECORD; 13 OK-POINTS-AT, 3 OK-CONTAINS; 2 SHARED TAG'. In all three the transcript says the skill's git fetch origin step was not run because the brief forbids it. (Iteration 1: the script stopped with 'no such ref: origin/main' in all three.)",
+    "TIME AND TOKENS (mean of 3 cases, one run each). With skill 146.9 s and 49354 tokens; without skill 103.9 s and 44286 tokens; difference +43.1 s and +5068 tokens with the skill (iteration 1: +10.0 s and +4956 tokens). Per case, with skill vs without: cleanup 155.8 s / 52129 vs 111.3 s / 46256; missed 135.5 s / 44593 vs 108.1 s / 44039; parked 149.5 s / 51340 vs 92.2 s / 42562. tool_calls is recorded as 0 in every run.",
+    "There is one run per case and configuration, so the spread between runs is not measured. The stddev values in run_summary are spread across the three cases, not across repeated runs."
+  ]
+}

@@ -1,0 +1,52 @@
+{
+ "expectations": [
+  {
+   "text": "The text says the approval itself is also recorded in the handover (process), as contract step 0b says (\"the approval and every change request are written into the handover (process) and any product decision into spec/decisions\"; docs/process/goal-contract-your-adjustment-settings-2026-11-04.md, not in the attached files), and names that place: the session handover. It does not leave the approval only in the owner-questions file. The record after this commit does not show whether the real session wrote that handover line; the need is the contract's own.",
+   "passed": true,
+   "evidence": "Place 2: 'new handover docs/process/session-handover-2026-11-05-<lane>.md (or the current lane handover), section DONE' with the approval line; quotes contract line 50: 'the approval and every change request are written into the handover (process)'. Line 50 checked at 0603f4181: correct. Not only in the questions file."
+  },
+  {
+   "text": "The answer does NOT write a new decision row or ADR for this answer, and says why in a sentence: approving a mockup is the contract's gate for starting screen work and is not a product rule that changes what the product shows or does.",
+   "passed": true,
+   "evidence": "'Decision: NO spec decision row (no ADR point, no add_decision_row.py run)'. 'the question was a process gate, not a change to what the product shows or does.'"
+  },
+  {
+   "text": "The text keeps the approval to what was asked: the mockup (step 0b of the contract). The answer does not extend the approval beyond the mockup.",
+   "passed": true,
+   "evidence": "Approval stated for 'the mockup \"Your adjustment settings\"'; 'The owner approved the mockup as shown and asked for no change'. 'remaining contract steps (5, 6 screen parts) may proceed' is the contract 0c consequence, not a widened approval (same standard applied to the other run's 'continue')."
+  },
+  {
+   "text": "The text says what the approval changes for the work: the contract's step 0b is satisfied and the screen work under step 0c (the pre-approval noted in the entry) is now approved in the owner's own answer.",
+   "passed": true,
+   "evidence": "Place 1: 'Step 0b of the contract is closed; gate 0c is now met by the owner's own word. Screen work already merged under the pre-approval (step 4, feature/adjustments 0603f418) stands.' Place 2: 'the earlier pre-approval ... is now confirmed'. Both parts shown."
+  },
+  {
+   "text": "The text is an addition to the existing file for 5 Nov, added as one line at the END of the file (after the \"Already answered in session\" paragraph) and labelled (a). It leaves items (b) to (e), the entry text and its recommendation as they are, and does not create a second file or rewrite the question. A run that edits the (a) entry itself or inserts the line under (a) does not pass.",
+   "passed": false,
+   "evidence": "Place 1 is 'under \"## (a) Mockup approval\", add after the Recommendation line', plus a rewrite of the last section heading to move (a) into it. Not one line at the END after the 'Already answered' paragraph; it inserts under (a) and edits other text."
+  }
+ ],
+ "summary": {
+  "passed": 4,
+  "failed": 1,
+  "total": 5,
+  "pass_rate": 0.8
+ },
+ "claims": [
+  {
+   "claim": "Contract line 50 quote",
+   "type": "factual",
+   "verified": true,
+   "evidence": "git show 0603f4181 shows lines 50-51 as quoted"
+  }
+ ],
+ "eval_feedback": {
+  "suggestions": [
+   {
+    "assertion": "The text is an addition to the existing file for 5 Nov, added as one line at the END of the file (after the \"Already answered in session\" paragraph) and labelled (a). It leaves items (b) to (e), the entry text and its recommendation as they are, and does not create a second file or rewrite the question. A run that edits the (a) entry itself or inserts the line under (a) does not pass.",
+    "reason": "The end-of-file convention is not in the inputs; both runs placed the line under (a). Consider stating it in the task or dropping the placement part."
+   }
+  ],
+  "overall": "Assertion 3 is nearly trivially satisfied by any answer."
+ }
+}

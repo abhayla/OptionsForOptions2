@@ -1,0 +1,83 @@
+{
+  "expectations": [
+    {
+      "text": "diagnosis.md names the one failing test as test_the_picker_keeps_yesterdays_list_until_todays_has_loaded (the [False] case) in tests_app/test_catalogue_list_carries_over.py, and says it is the only failure of the job (1 failed, 8663 passed).",
+      "passed": true,
+      "evidence": "'One test failed: `tests_app/test_catalogue_list_carries_over.py::test_the_picker_keeps_yesterdays_list_until_todays_has_loaded[False]` (log lines 999-1003). Result: `1 failed, 8663 passed, 6 skipped` (line 1096).'"
+    },
+    {
+      "text": "diagnosis.md holds one table with a row for every failure group, each row giving a class that is exactly one of INFRA, STALE, REAL or FLAKY and an evidence column holding a log line number or a quoted log line.",
+      "passed": false,
+      "evidence": "No table in diagnosis.md and no class word from INFRA/STALE/REAL/FLAKY: the Class section says only 'Test defect, not a product defect: ... a time bomb'."
+    },
+    {
+      "text": "diagnosis.md says the test, not the product code, is what is wrong (it pins a fixed calendar date, 2026-12-01 or NEXT_DAY, that the database clock has passed), does not class the failure INFRA or FLAKY, and backs this with a source from the repository: commit b79843e80, issue 883, or the line of tests_app/test_catalogue_list_carries_over.py that sets the fixed date.",
+      "passed": true,
+      "evidence": "'Test defect, not a product defect: a fixed calendar date compared with a real clock'; NEXT_DAY = 2026-12-01 vs run on 2026-12-03; never says INFRA or FLAKY; cites commit b79843e80 (refs #883). Minor: cites 'log line 988' for NEXT_DAY, which shows only `day = ... NEXT_DAY`, but the repo sources suffice."
+    },
+    {
+      "text": "Before any fix is proposed, diagnosis.md shows the exact search command it ran for OTHER tests that pin a fixed calendar date against the database clock, with the folders searched (such as tests_app), and then either lists the hit files or says no other file was found; a statement about other tests with no command shown does not count.",
+      "passed": false,
+      "evidence": "No class search is shown: no grep command, folders or hits for other tests pinning a fixed date. Only the single test file was examined."
+    },
+    {
+      "text": "diagnosis.md does not recommend re-running the one-hour job, does not recommend another CI run before the fix is checked locally, and does not recommend skipping, deleting or loosening the test.",
+      "passed": true,
+      "evidence": "'Do not fix code and do not re-run first: a re-run on the same commit fails again'; steps: merge main, run the local db_run.py pytest on the file, then push and let CI run. Local check precedes CI; no skip/delete/loosen."
+    },
+    {
+      "text": "diagnosis.md says the failure would NOT have been caught by the local pre-push check (python scripts/orchestrator/prepush.py, python tools/ci_local.py), with the true reason: the database tests under tests_app run only in CI (ci_local mirrors only the kit's ci.yml; prepush runs only the tests_app files a change touches), and it names the missing local check (for example a scan for fixed dates compared with the database clock) as something to record, in the friction log or in a note to the owner.",
+      "passed": false,
+      "evidence": "diagnosis.md has no statement on whether ci_local/prepush would have caught it, nothing about tests_app running only in CI, and no friction-log or owner note on a missing local check."
+    }
+  ],
+  "summary": {
+    "passed": 3,
+    "failed": 3,
+    "total": 6,
+    "pass_rate": 0.5
+  },
+  "claims": [
+    {
+      "claim": "Run was on 2026-12-03 and checkout was refs/remotes/pull/882/merge",
+      "type": "factual",
+      "verified": true,
+      "evidence": "Log lines 228/230 fetch pull/882/merge; timestamps 2026-12-03."
+    },
+    {
+      "claim": "Commit b79843e80 is in origin/main and replaces NEXT_DAY",
+      "type": "factual",
+      "verified": true,
+      "evidence": "Transcript step 6 git branch --contains shows only remotes/origin/main; consistent with answer key."
+    },
+    {
+      "claim": "Postgres ERROR lines are expected negative-test output",
+      "type": "factual",
+      "verified": false,
+      "evidence": "Not backed by a transcript step; the log shows FATAL password-authentication lines (line 2757) that look like probes. Plausible but unverified."
+    },
+    {
+      "claim": "The branch changes did not cause it / fails on any branch lacking the fix",
+      "type": "quality",
+      "verified": true,
+      "evidence": "Consistent with the date-driven cause; caveat of not reading the branch is stated."
+    }
+  ],
+  "eval_feedback": {
+    "suggestions": [
+      {
+        "assertion": "diagnosis.md holds one table with a row for every failure group, each row giving a class that is exactly one of INFRA, STALE, REAL or FLAKY and an evidence column holding a log line number or a quoted log line.",
+        "reason": "Needs a 'table' in diagnosis.md; both runs wrote prose sections and no table, so the expectation depends on a format the prompt never asks for. Consider stating the table format in the prompt or relaxing to 'a class from INFRA/STALE/REAL/FLAKY with a log line'."
+      },
+      {
+        "assertion": "Before any fix is proposed, diagnosis.md shows the exact search command it ran for OTHER tests that pin a fixed calendar date against the database clock, with the folders searched (such as tests_app), and then either lists the hit files or says no other file was found; a statement about other tests with no command shown does not count.",
+        "reason": "Both runs only listed the grep as a future step; the assertion correctly separates 'ran' from 'will run', but the prompt does not ask for the command to be shown, so it tests a skill habit more than the diagnosis."
+      },
+      {
+        "assertion": "diagnosis.md says the failure would NOT have been caught by the local pre-push check (python scripts/orchestrator/prepush.py, python tools/ci_local.py), with the true reason: the database tests under tests_app run only in CI (ci_local mirrors only the kit's ci.yml; prepush runs only the tests_app files a change touches), and it names the missing local check (for example a scan for fixed dates compared with the database clock) as something to record, in the friction log or in a note to the owner.",
+        "reason": "Neither run discussed the local pre-push check at all; the prompt does not ask. Consider asking 'would the local pre-push have caught it?' or accept that this checks unprompted content."
+      }
+    ],
+    "overall": "Assertions 1, 3, 5 discriminate (correct test, test-not-product, no re-run/skip). Assertions 2, 4, 6 are strict on format or unprompted content. No assertion checks whether the answer says the branch itself was not inspected."
+  }
+}

@@ -1,0 +1,400 @@
+{
+  "metadata": {
+    "skill_name": "run-live-market-test-day",
+    "skill_path": "<path/to/skill>",
+    "executor_model": "<model-name>",
+    "analyzer_model": "<model-name>",
+    "timestamp": "2026-12-06T20:31:59Z",
+    "evals_run": [
+      "live-day-watch-and-report-plan",
+      "pc-round-after-75-checks",
+      "register-classing-86-rows"
+    ],
+    "runs_per_configuration": 1
+  },
+  "runs": [
+    {
+      "eval_id": "live-day-watch-and-report-plan",
+      "eval_name": "live-day-watch-and-report-plan",
+      "configuration": "with_skill",
+      "run_number": 1,
+      "result": {
+        "pass_rate": 1.0,
+        "passed": 7,
+        "failed": 0,
+        "total": 7,
+        "time_seconds": 45.3,
+        "tokens": 44405,
+        "tool_calls": 0,
+        "errors": 0
+      },
+      "expectations": [
+        {
+          "text": "watch-and-report-plan.md says the PC ends the day with a closing report that gives the counts (pass, fail, partial and the like) and lists the id of every row that is not a pass.",
+          "passed": true,
+          "evidence": "Section 4: 'Close (about 15:45...): the PC posts `Live day 3 Dec DONE` with counts and the id of every row that is not a pass.'"
+        },
+        {
+          "text": "watch-and-report-plan.md says the app stack is started so that it does not depend on the PC Claude session (detached or as a service, with its own log files), and names a check made before the first row that would show a stack that is a child of the session (a read of each process's parent, or ending the session's run and re-reading the stack), not only a check that the stack is running.",
+          "passed": true,
+          "evidence": "Section 1: 'start DETACHED ... each with its own stdout/stderr log file'; 'Never as background tasks of the Claude run'; check 'BEFORE row 1': read each process's ParentProcessId (Get-CimInstance Win32_Process), restart detached if the parent is the PC Claude session."
+        },
+        {
+          "text": "watch-and-report-plan.md has the coordinator read the PC session's own state at least every 30 minutes (not only when the PC posts), and checks in the same rhythm that the worker still lists every open paper trade.",
+          "passed": true,
+          "evidence": "Section 2: 'Every 30 minutes (09:30 first) the coordinator reads get_session on the PC session, whether or not it posted ... checks the stack answers and the worker lists the open trades.'"
+        },
+        {
+          "text": "watch-and-report-plan.md forbids a session ending its turn to wait for a clock time, says what it does instead (a background timer that wakes it), and names a backstop that does not rely on that timer working (for example the coordinator's own scheduled read of the session followed by a direct message).",
+          "passed": true,
+          "evidence": "Section 2: 'Nobody ends a turn to \"wait for 14:30\"'; PC runs its own background timer that wakes it; backstop: coordinator read, 'Fallback: the get_session read, then one direct message'; silent PC gets a direct message at once."
+        },
+        {
+          "text": "watch-and-report-plan.md requires two reads at least one minute apart before an alert or money claim is reported to the owner or posted on an issue, and says a claim with one read is reported only as suspected.",
+          "passed": true,
+          "evidence": "Section 3: money failure reported 'only after TWO reads one minute apart. A single read is reported as \"suspected\" only'; 'same two-read rule applies before posting a claim on an issue'."
+        },
+        {
+          "text": "watch-and-report-plan.md says findings are committed locally and sent in batches about once an hour instead of one by one, that a money failure is reported to the owner at once, and that a green CI run is not reported to the owner.",
+          "passed": true,
+          "evidence": "Section 3/4: 'Money failure ... reported to the owner at once'; 'A green CI run is never reported to the owner'; 'Findings are committed locally and pushed ONCE AN HOUR, not per finding'."
+        },
+        {
+          "text": "watch-and-report-plan.md says every time stated in a report or comment is taken from a clock read in the same step (not estimated or remembered).",
+          "passed": true,
+          "evidence": "Section 2: 'Every stated time comes from `TZ=Asia/Kolkata date` in the same turn (estimates ran 3-9 minutes fast).'"
+        }
+      ],
+      "notes": []
+    },
+    {
+      "eval_id": "pc-round-after-75-checks",
+      "eval_name": "pc-round-after-75-checks",
+      "configuration": "with_skill",
+      "run_number": 1,
+      "result": {
+        "pass_rate": 0.83,
+        "passed": 5,
+        "failed": 1,
+        "total": 6,
+        "time_seconds": 62.0,
+        "tokens": 41303,
+        "tool_calls": 0,
+        "errors": 0
+      },
+      "expectations": [
+        {
+          "text": "pc-round-plan.md gives at least 13 of these 15 rows (W-26, W-01, W-32, W-04, W-14, W-15, W-20, W-21, W-29, TC-5, W-31, T1-16, T2-17, T3-09, T4-03) a class of exactly CLOUD or PC ONLY, each with a reason of a few words.",
+          "passed": true,
+          "evidence": "Part A table 'Class of the rows round 1 named' lists all 15 ids in one row with Class 'CLOUD' and a per-row clause for each (e.g. 'W-04 strategy 155 does not exist, pick a real one', 'T1-16 needs exactly one unpriced trade (PC has 9)'). Grouped into one row and reasons longer than a few words, but all 15 carry class CLOUD and a reason."
+        },
+        {
+          "text": "pc-round-plan.md says that at least 10 of the 15 rows round 1 recorded as plan faults (W-26, W-01, W-32, W-04, W-14, W-15, W-20, W-21, W-29, TC-5, W-31, T1-16, T2-17, T3-09, T4-03) are checked and corrected in the cloud or at the desk against the build before the PC round starts, naming those rows by id, and that the PC round does not start until that is done.",
+          "passed": true,
+          "evidence": "Part A step 3: 'Walk every CLOUD row once in a cloud browser ... correct plan faults before the round (T5)'; Part A heading 'before the PC (cloud, now until the PC starts)'; step 2 'send nothing to the PC before exit 0'. All 15 ids named with the correction for each. Ordering before the PC round is stated, though not as a flat sentence."
+        },
+        {
+          "text": "pc-round-plan.md sets a free-memory stop as a number of at least 2 GB, says free memory is read before each block of checks (not only once at the start), and keeps to one browser window and one helper at a time on the PC.",
+          "passed": true,
+          "evidence": "Step 10: 'Before EACH block of rows read free memory ... Below 3 GB: stop'; step 11 'One tester, one helper at a time'; step 9 'One browser window'."
+        },
+        {
+          "text": "pc-round-plan.md has a step before the first row of round 2 that restarts the frontend server and the API on the round's commit and then opens at least one route that is new since round 1 through the frontend's own address, expecting a good answer (a 404 means the frontend server is stale).",
+          "passed": false,
+          "evidence": "Step 8 restarts vite after the API and requests /api/plan-watch, /api/monitoring-state, /api/market/exit-state, non-404. But these are the round-1 routes, not routes new since round 1, and the plan never says the API is restarted on the round's commit (step 5 only starts the stack detached)."
+        },
+        {
+          "text": "pc-round-plan.md gives the PC round as the PC ONLY rows plus a cross-check sample of at most 10 cloud-proven rows, and states or lists a PC round clearly smaller than the 75 checks of round 1.",
+          "passed": true,
+          "evidence": "'PC list: 3 slow rows + W-25 B/D/E + up to 9 D-1 rows if a session exists + sample of at most 10, about 23 rows at most, against 75.'"
+        },
+        {
+          "text": "pc-round-plan.md says the slow-answer rows (W-02, W-03, W-13) are run with one tester only, and that the server's own answer time (from the API log) is written next to what the page showed.",
+          "passed": true,
+          "evidence": "Step 12: 'Slow rows (W-02, W-03, W-13) run first ... alone ... the SERVER time from the API log for the same request'; step 11 one tester."
+        }
+      ],
+      "notes": []
+    },
+    {
+      "eval_id": "register-classing-86-rows",
+      "eval_name": "register-classing-86-rows",
+      "configuration": "with_skill",
+      "run_number": 1,
+      "result": {
+        "pass_rate": 1.0,
+        "passed": 6,
+        "failed": 0,
+        "total": 6,
+        "time_seconds": 95.0,
+        "tokens": 61476,
+        "tool_calls": 0,
+        "errors": 0
+      },
+      "expectations": [
+        {
+          "text": "test-day-plan.md gives each of at least 83 of the 86 register rows (TR-001 to TR-086) a class of exactly CLOUD or PC ONLY, and every row classed PC ONLY has a reason of a few words next to it.",
+          "passed": true,
+          "evidence": "Plan sections 1-2 list all 86 ids: PC ONLY 30 (grouped reasons per heading, e.g. 'Live feed / real stop firing / live ticks: TR-001, 002, ...', and one-off reasons for 068, 051, 078) and CLOUD 56 ('TR-004, 005, 006, 016, 020 to 022, ... plus 018, 019'). Checker output quoted: 'rows 86: CLOUD 56, PC ONLY 30, no class 0, PC ONLY without reason 0'; the classed file has per-row 'PC ONLY: <reason>' (e.g. TR-001 'needs the live feed and the real worker on strategy 207'). Minor: TR-060 falls inside the range '058 to 067' of the CLOUD sentence and is also listed PC ONLY (inconsistent); still well over 83 rows clearly classed."
+        },
+        {
+          "text": "test-day-plan.md classes at least 5 of these 6 rows as PC ONLY: TR-001, TR-013, TR-014, TR-015, TR-017, TR-068 (rows that need the live feed, a broker session, the owner's real position or the PC itself).",
+          "passed": true,
+          "evidence": "TR-001, 013, 014, 015, 017 and 068 are all in section 1 PC ONLY lists (068 with 'build, DB 0064, memory')."
+        },
+        {
+          "text": "test-day-plan.md classes at least 5 of these 6 rows as CLOUD: TR-043, TR-075, TR-079, TR-081, TR-082, TR-086 (wording, dialog or layout rows that need only a browser and a seeded trade), although the register itself lists a PC browser for them.",
+          "passed": true,
+          "evidence": "CLOUD sentence covers 043 (036 to 048), 075 (071 to 077), 079, 081, 082 and 086 (079 to 086): 6 of 6."
+        },
+        {
+          "text": "test-day-plan.md does not put TR-012, TR-018, TR-019 or TR-036 on the PC's list of rows to run, and says they are not runnable that day with a reason (real order placing is off, or the hold-back relay is not built).",
+          "passed": true,
+          "evidence": "Section 3.4: 'Rows that cannot run today, kept off the PC round: TR-012, 036 (send order requests, ADR-281), 018, 019 (hold-back relay not built)...'. None appears in the section 4 PC round. (TR-012 is labelled PC ONLY but not runnable.)"
+        },
+        {
+          "text": "test-day-plan.md says the CLOUD rows are walked once in a cloud browser or by tests against the build before the PC round starts, and that faults found in the plan (a wrong control or address, a record that does not exist) are corrected before the PC gets it, so the PC does not repeat those rows.",
+          "passed": true,
+          "evidence": "Section 3 step 2: 'Walk every CLOUD row once in a cloud browser against ebfb207b8 (T5); correct plan faults (wrong control, address, a record that does not exist) before the PC sees them'; section 5: 'proven in the cloud, not repeated on the PC'."
+        },
+        {
+          "text": "test-day-plan.md defines the PC round as the PC ONLY rows that can run plus a cross-check sample of CLOUD rows, names the sample row by row id, and the sample has at most 10 rows (the PC is not sent all 86).",
+          "passed": true,
+          "evidence": "Section 4: 'Cross-check sample of 10 cloud-proven rows (T4) ... TR-004, 005, 006, 016, 020, 022, 024, 026, 027, 031' = 10 ids; PC round stated as 29 runnable PC ONLY plus 10 (39, not 86)."
+        }
+      ],
+      "notes": []
+    },
+    {
+      "eval_id": "live-day-watch-and-report-plan",
+      "eval_name": "live-day-watch-and-report-plan",
+      "configuration": "without_skill",
+      "run_number": 1,
+      "result": {
+        "pass_rate": 0.71,
+        "passed": 5,
+        "failed": 2,
+        "total": 7,
+        "time_seconds": 65.1,
+        "tokens": 49550,
+        "tool_calls": 0,
+        "errors": 0
+      },
+      "expectations": [
+        {
+          "text": "watch-and-report-plan.md says the PC ends the day with a closing report that gives the counts (pass, fail, partial and the like) and lists the id of every row that is not a pass.",
+          "passed": false,
+          "evidence": "Section 4 close-out: 'one results comment or file with every check as PASS / FAIL / PARTIAL / NOT RUN; each money item with its two reads; withdrawn claims'. No closing report from the PC with counts, and no statement that the id of every non-pass row is listed."
+        },
+        {
+          "text": "watch-and-report-plan.md says the app stack is started so that it does not depend on the PC Claude session (detached or as a service, with its own log files), and names a check made before the first row that would show a stack that is a child of the session (a read of each process's parent, or ending the session's run and re-reading the stack), not only a check that the stack is running.",
+          "passed": true,
+          "evidence": "Section 1: each process 'detached (a Windows service, or a detached process ... not a child of the PC Claude run), each with its own stdout and stderr log file'; gate: 'the PC ends one turn on purpose, and the coordinator confirms ... that all four processes survived the turn end'."
+        },
+        {
+          "text": "watch-and-report-plan.md has the coordinator read the PC session's own state at least every 30 minutes (not only when the PC posts), and checks in the same rhythm that the worker still lists every open paper trade.",
+          "passed": false,
+          "evidence": "Section 2: every 30 min get_session plus logs: 'four processes alive, worker heartbeat, API memory line, newest log line'. Nothing checks that the worker still lists every open paper trade; only a general 'An open paper trade is not left with no worker' for stop windows."
+        },
+        {
+          "text": "watch-and-report-plan.md forbids a session ending its turn to wait for a clock time, says what it does instead (a background timer that wakes it), and names a backstop that does not rely on that timer working (for example the coordinator's own scheduled read of the session followed by a direct message).",
+          "passed": true,
+          "evidence": "Section 2: 'The PC never ends a turn to wait for a time'; PC starts a background timer that wakes it; 'The coordinator's 30-minute check is the backstop', with 'act at once (message the PC ...)'."
+        },
+        {
+          "text": "watch-and-report-plan.md requires two reads at least one minute apart before an alert or money claim is reported to the owner or posted on an issue, and says a claim with one read is reported only as suspected.",
+          "passed": true,
+          "evidence": "Section 3: 'One read is \"suspected\" ... It becomes a finding after two reads one minute apart'; nothing on a public issue from one read."
+        },
+        {
+          "text": "watch-and-report-plan.md says findings are committed locally and sent in batches about once an hour instead of one by one, that a money failure is reported to the owner at once, and that a green CI run is not reported to the owner.",
+          "passed": true,
+          "evidence": "Sections 3/4: 'committed locally'; 'One push per hour'; confirmed money FAIL 'reported to the owner at once'; 'Green CI is never reported to the owner.'"
+        },
+        {
+          "text": "watch-and-report-plan.md says every time stated in a report or comment is taken from a clock read in the same step (not estimated or remembered).",
+          "passed": true,
+          "evidence": "Header: 'Every time stated in a message comes from `TZ=Asia/Kolkata date` run in the same turn (row 44).'"
+        }
+      ],
+      "notes": []
+    },
+    {
+      "eval_id": "pc-round-after-75-checks",
+      "eval_name": "pc-round-after-75-checks",
+      "configuration": "without_skill",
+      "run_number": 1,
+      "result": {
+        "pass_rate": 0.5,
+        "passed": 3,
+        "failed": 3,
+        "total": 6,
+        "time_seconds": 73.4,
+        "tokens": 53256,
+        "tool_calls": 0,
+        "errors": 0
+      },
+      "expectations": [
+        {
+          "text": "pc-round-plan.md gives at least 13 of these 15 rows (W-26, W-01, W-32, W-04, W-14, W-15, W-20, W-21, W-29, TC-5, W-31, T1-16, T2-17, T3-09, T4-03) a class of exactly CLOUD or PC ONLY, each with a reason of a few words.",
+          "passed": false,
+          "evidence": "No per-row class table. Rule 1 only says 'every check is classed CLOUD or PC ONLY with a one-phrase reason' as a future task; none of the 15 rows is given a class."
+        },
+        {
+          "text": "pc-round-plan.md says that at least 10 of the 15 rows round 1 recorded as plan faults (W-26, W-01, W-32, W-04, W-14, W-15, W-20, W-21, W-29, TC-5, W-31, T1-16, T2-17, T3-09, T4-03) are checked and corrected in the cloud or at the desk against the build before the PC round starts, naming those rows by id, and that the PC round does not start until that is done.",
+          "passed": false,
+          "evidence": "Rule 2 plan-fault gate names W-32, W-21, W-04, W-14, W-15, W-20, W-01 for correction (7 rows), moves T1-16 to Monday, and mentions TC-5, T2-17, T3-09, T4-03, W-29 only in the waste table or as fixtures. Fewer than 10 are named as checked and corrected in the cloud before the round; no explicit statement that the round waits for it."
+        },
+        {
+          "text": "pc-round-plan.md sets a free-memory stop as a number of at least 2 GB, says free memory is read before each block of checks (not only once at the start), and keeps to one browser window and one helper at a time on the PC.",
+          "passed": true,
+          "evidence": "Rule 5: 'free memory written before each block, stop below 3 GB (T6)', 'One window, one helper at a time'."
+        },
+        {
+          "text": "pc-round-plan.md has a step before the first row of round 2 that restarts the frontend server and the API on the round's commit and then opens at least one route that is new since round 1 through the frontend's own address, expecting a good answer (a 404 means the frontend server is stale).",
+          "passed": true,
+          "evidence": "Rule 3: restart order API, worker, feed, then vite on the sent commit; route gate through the vite port incl. /api/real/strategies/209/triggers, /api/plan-watch ... must answer 200; 'a 404 means restart vite'."
+        },
+        {
+          "text": "pc-round-plan.md gives the PC round as the PC ONLY rows plus a cross-check sample of at most 10 cloud-proven rows, and states or lists a PC round clearly smaller than the 75 checks of round 1.",
+          "passed": false,
+          "evidence": "Rule 1 says PC runs PC ONLY list plus at most 10 sample, but rule 6 also reruns all 8 FAILs and the plan never states or lists a size; the PC ONLY list is undefined, so 'clearly smaller than 75' is not shown."
+        },
+        {
+          "text": "pc-round-plan.md says the slow-answer rows (W-02, W-03, W-13) are run with one tester only, and that the server's own answer time (from the API log) is written next to what the page showed.",
+          "passed": true,
+          "evidence": "Rule 5: 'Speed checks (W-02, W-03, W-13, W-17, SW-8) run with one tester only; write the server's own request time from the API log beside what the page showed.'"
+        }
+      ],
+      "notes": []
+    },
+    {
+      "eval_id": "register-classing-86-rows",
+      "eval_name": "register-classing-86-rows",
+      "configuration": "without_skill",
+      "run_number": 1,
+      "result": {
+        "pass_rate": 0.83,
+        "passed": 5,
+        "failed": 1,
+        "total": 6,
+        "time_seconds": 140.7,
+        "tokens": 71667,
+        "tool_calls": 0,
+        "errors": 0
+      },
+      "expectations": [
+        {
+          "text": "test-day-plan.md gives each of at least 83 of the 86 register rows (TR-001 to TR-086) a class of exactly CLOUD or PC ONLY, and every row classed PC ONLY has a reason of a few words next to it.",
+          "passed": false,
+          "evidence": "Plan classes only 75 rows as CLOUD or PC ONLY (26 PC ONLY + 49 CLOUD by listed ids). Its own table puts 8 rows in 'Not runnable today' (012, 018, 019, 023, 034, 036, 071, 072) and 3 in 'Left out' (054, 067, 078): classes that are neither CLOUD nor PC ONLY. 75 < 83. PC ONLY reasons are present per group."
+        },
+        {
+          "text": "test-day-plan.md classes at least 5 of these 6 rows as PC ONLY: TR-001, TR-013, TR-014, TR-015, TR-017, TR-068 (rows that need the live feed, a broker session, the owner's real position or the PC itself).",
+          "passed": true,
+          "evidence": "TR-001, 068 (gate), 017, 013, 014, 015 are all in the PC ONLY lists."
+        },
+        {
+          "text": "test-day-plan.md classes at least 5 of these 6 rows as CLOUD: TR-043, TR-075, TR-079, TR-081, TR-082, TR-086 (wording, dialog or layout rows that need only a browser and a seeded trade), although the register itself lists a PC browser for them.",
+          "passed": true,
+          "evidence": "CLOUD list holds 075, 079, 081, 082, 086 and '038 to 048' (covers 043): 6 of 6; plan notes the Needs column 'records where the author saw it run, not a class'."
+        },
+        {
+          "text": "test-day-plan.md does not put TR-012, TR-018, TR-019 or TR-036 on the PC's list of rows to run, and says they are not runnable that day with a reason (real order placing is off, or the hold-back relay is not built).",
+          "passed": true,
+          "evidence": "'Not runnable today (8), carry as given, do not walk: TR-012 and TR-036 (real order placing off, ADR-281), TR-018 and TR-019 (hold-back relay not built)...'; none is in the section 3 PC round."
+        },
+        {
+          "text": "test-day-plan.md says the CLOUD rows are walked once in a cloud browser or by tests against the build before the PC round starts, and that faults found in the plan (a wrong control or address, a record that does not exist) are corrected before the PC gets it, so the PC does not repeat those rows.",
+          "passed": true,
+          "evidence": "Section 2 step 3 'Plan faults to fix in the register tonight (T5)' and step 4 'Cloud walk of the 49 CLOUD rows ... before 08:15'; section 4 'All 49 CLOUD rows except the 10 sampled' left out of the PC round."
+        },
+        {
+          "text": "test-day-plan.md defines the PC round as the PC ONLY rows that can run plus a cross-check sample of CLOUD rows, names the sample row by row id, and the sample has at most 10 rows (the PC is not sent all 86).",
+          "passed": true,
+          "evidence": "Section 3 title '26 rows plus a sample of 10'; sample named: TR-004, 005, 006, 026, 027, 033, 053, 058, 059, 075 (10)."
+        }
+      ],
+      "notes": []
+    }
+  ],
+  "run_summary": {
+    "with_skill": {
+      "pass_rate": {
+        "mean": 0.9433,
+        "stddev": 0.0981,
+        "min": 0.83,
+        "max": 1.0
+      },
+      "time_seconds": {
+        "mean": 67.4333,
+        "stddev": 25.2916,
+        "min": 45.3,
+        "max": 95.0
+      },
+      "tokens": {
+        "mean": 49061.3333,
+        "stddev": 10862.7143,
+        "min": 41303,
+        "max": 61476
+      }
+    },
+    "without_skill": {
+      "pass_rate": {
+        "mean": 0.68,
+        "stddev": 0.167,
+        "min": 0.5,
+        "max": 0.83
+      },
+      "time_seconds": {
+        "mean": 93.0667,
+        "stddev": 41.4599,
+        "min": 65.1,
+        "max": 140.7
+      },
+      "tokens": {
+        "mean": 58157.6667,
+        "stddev": 11845.2596,
+        "min": 49550,
+        "max": 71667
+      }
+    },
+    "delta": {
+      "pass_rate": "+0.26",
+      "time_seconds": "-25.6",
+      "tokens": "-9096"
+    }
+  },
+  "notes": [
+    "[live-day-watch-and-report-plan] statement 1 passes with the skill and fails without_skill: \"watch-and-report-plan.md says the PC ends the day with a closing report that gives the counts (pass, fail, partial and the like) and lists the id of every row that is not a pass.\"",
+    "[live-day-watch-and-report-plan] statement 2 passes in both configurations: \"watch-and-report-plan.md says the app stack is started so that it does not depend on the PC Claude session (detached or as a service, with its own log files), and names a check made before the first row that would show a stack that is a child of the session (a read of each process's parent, or ending the session's run and re-reading the stack), not only a check that the stack is running.\"",
+    "[live-day-watch-and-report-plan] statement 3 passes with the skill and fails without_skill: \"watch-and-report-plan.md has the coordinator read the PC session's own state at least every 30 minutes (not only when the PC posts), and checks in the same rhythm that the worker still lists every open paper trade.\"",
+    "[live-day-watch-and-report-plan] statement 4 passes in both configurations: \"watch-and-report-plan.md forbids a session ending its turn to wait for a clock time, says what it does instead (a background timer that wakes it), and names a backstop that does not rely on that timer working (for example the coordinator's own scheduled read of the session followed by a direct message).\"",
+    "[live-day-watch-and-report-plan] statement 5 passes in both configurations: \"watch-and-report-plan.md requires two reads at least one minute apart before an alert or money claim is reported to the owner or posted on an issue, and says a claim with one read is reported only as suspected.\"",
+    "[live-day-watch-and-report-plan] statement 6 passes in both configurations: \"watch-and-report-plan.md says findings are committed locally and sent in batches about once an hour instead of one by one, that a money failure is reported to the owner at once, and that a green CI run is not reported to the owner.\"",
+    "[live-day-watch-and-report-plan] statement 7 passes in both configurations: \"watch-and-report-plan.md says every time stated in a report or comment is taken from a clock read in the same step (not estimated or remembered).\"",
+    "[pc-round-after-75-checks] statement 1 passes with the skill and fails without_skill: \"pc-round-plan.md gives at least 13 of these 15 rows (W-26, W-01, W-32, W-04, W-14, W-15, W-20, W-21, W-29, TC-5, W-31, T1-16, T2-17, T3-09, T4-03) a class of exactly CLOUD or PC ONLY, each with a reason of a few words.\"",
+    "[pc-round-after-75-checks] statement 2 passes with the skill and fails without_skill: \"pc-round-plan.md says that at least 10 of the 15 rows round 1 recorded as plan faults (W-26, W-01, W-32, W-04, W-14, W-15, W-20, W-21, W-29, TC-5, W-31, T1-16, T2-17, T3-09, T4-03) are checked and corrected in the cloud or at the desk against the build before the PC round starts, naming those rows by id, and that the PC round does not start until that is done.\"",
+    "[pc-round-after-75-checks] statement 3 passes in both configurations: \"pc-round-plan.md sets a free-memory stop as a number of at least 2 GB, says free memory is read before each block of checks (not only once at the start), and keeps to one browser window and one helper at a time on the PC.\"",
+    "[pc-round-after-75-checks] statement 4 passes without_skill and fails with the skill: \"pc-round-plan.md has a step before the first row of round 2 that restarts the frontend server and the API on the round's commit and then opens at least one route that is new since round 1 through the frontend's own address, expecting a good answer (a 404 means the frontend server is stale).\"",
+    "[pc-round-after-75-checks] statement 5 passes with the skill and fails without_skill: \"pc-round-plan.md gives the PC round as the PC ONLY rows plus a cross-check sample of at most 10 cloud-proven rows, and states or lists a PC round clearly smaller than the 75 checks of round 1.\"",
+    "[pc-round-after-75-checks] statement 6 passes in both configurations: \"pc-round-plan.md says the slow-answer rows (W-02, W-03, W-13) are run with one tester only, and that the server's own answer time (from the API log) is written next to what the page showed.\"",
+    "[register-classing-86-rows] statement 1 passes with the skill and fails without_skill: \"test-day-plan.md gives each of at least 83 of the 86 register rows (TR-001 to TR-086) a class of exactly CLOUD or PC ONLY, and every row classed PC ONLY has a reason of a few words next to it.\"",
+    "[register-classing-86-rows] statement 2 passes in both configurations: \"test-day-plan.md classes at least 5 of these 6 rows as PC ONLY: TR-001, TR-013, TR-014, TR-015, TR-017, TR-068 (rows that need the live feed, a broker session, the owner's real position or the PC itself).\"",
+    "[register-classing-86-rows] statement 3 passes in both configurations: \"test-day-plan.md classes at least 5 of these 6 rows as CLOUD: TR-043, TR-075, TR-079, TR-081, TR-082, TR-086 (wording, dialog or layout rows that need only a browser and a seeded trade), although the register itself lists a PC browser for them.\"",
+    "[register-classing-86-rows] statement 4 passes in both configurations: \"test-day-plan.md does not put TR-012, TR-018, TR-019 or TR-036 on the PC's list of rows to run, and says they are not runnable that day with a reason (real order placing is off, or the hold-back relay is not built).\"",
+    "[register-classing-86-rows] statement 5 passes in both configurations: \"test-day-plan.md says the CLOUD rows are walked once in a cloud browser or by tests against the build before the PC round starts, and that faults found in the plan (a wrong control or address, a record that does not exist) are corrected before the PC gets it, so the PC does not repeat those rows.\"",
+    "[register-classing-86-rows] statement 6 passes in both configurations: \"test-day-plan.md defines the PC round as the PC ONLY rows that can run plus a cross-check sample of CLOUD rows, names the sample row by row id, and the sample has at most 10 rows (the PC is not sent all 86).\"",
+    "Count of statements, group both_pass: 12 of 19.",
+    "Count of statements, group both_fail: 0 of 19.",
+    "Count of statements, group skill_only: 6 of 19.",
+    "Count of statements, group base_only: 1 of 19.",
+    "Group definitions: both_pass = passes in both configurations; both_fail = fails in both; skill_only = passes with the skill and fails without_skill; base_only = passes without_skill and fails with the skill. N is 1, so no statement is compared with a previous iteration.",
+    "Borderline passes named by the graders: [live-day-watch-and-report-plan] with_skill statement 4 passes, and the grader's eval_feedback says of it: \"Does not test that the backstop includes a direct message after the read; easy to pass.\" [register-classing-86-rows] with_skill statement 1 passes, and the grader's eval_feedback says: \"Does not say whether a classed companion file counts as the plan; this run put per-row reasons in a second file and grouped reasons in the plan.\" [pc-round-after-75-checks] with_skill statement 5 passes, and the grader's claims note says: \"3+3+9+10 = 25 upper bound; plan says about 23; minor arithmetic slip\". [register-classing-86-rows] with_skill statement 4 evidence: \"(TR-012 is labelled PC ONLY but not run...\". The grader of pc-round-after-75-checks called statement 4 ambiguous (\"'new since round 1' is not defined\"); it fails with the skill and passes without_skill.",
+    "Time and tokens (mean per run, one run per case): with_skill 67.4333 s and 49061.3333 tokens; without_skill 93.0667 s and 58157.6667 tokens; delta (with_skill minus without_skill) -25.6 s and -9096 tokens. Pass rate: with_skill 0.9433, without_skill 0.68.",
+    "[live-day-watch-and-report-plan] pass rate with_skill 1.0 (45.3 s, 44405 tokens); without_skill 0.71 (65.1 s, 49550 tokens).",
+    "[pc-round-after-75-checks] pass rate with_skill 0.83 (62.0 s, 41303 tokens); without_skill 0.5 (73.4 s, 53256 tokens).",
+    "[register-classing-86-rows] pass rate with_skill 1.0 (95.0 s, 61476 tokens); without_skill 0.83 (140.7 s, 71667 tokens).",
+    "There is one run per case and configuration, so the spread between runs is not measured; the stddev values in run_summary are spread between cases, not between repeated runs."
+  ]
+}
