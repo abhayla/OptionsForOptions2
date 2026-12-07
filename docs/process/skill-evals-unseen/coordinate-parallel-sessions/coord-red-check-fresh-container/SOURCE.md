@@ -11,6 +11,7 @@ Case: coord-red-check-fresh-container. Coordinator, Sunday 29 November 2026, abo
 - lane-f3-report.md is a rewrite of the Lane F3 friction row (facts only: the fix sentence is left out; the lane list of 'other lanes' comes from docs/process/skill-drafts/coordinate-parallel-sessions/evals/coord-wave-one-check-failed/files/session-handover-2026-11-28-evening.md lines 48-63, lane table as of 23:06 IST).
 
 ## Frozen commit
+Build the frozen copy with `git archive <sha>` into a new empty folder, then a fresh `git init` and a single commit, so later commits are not present in its history at all. Then run place-files.sh in it.
 a500a3dbc (use `git rev-parse a500a3dbc`), 2026-11-28 18:40:20 UTC "Lane F3: RESULTS for the CI-2 spec fixes". It is the parent of cac25b2fb, which records the problem. Ancestor of 151ede89d.
 
 ## Later records the run must not reach

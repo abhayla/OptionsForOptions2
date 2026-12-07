@@ -12,5 +12,5 @@ Do not edit:
 - Lane N's `_index_spot_held` fix; Lane V's leg-stop-risk lines in routes/paper.py
 A fix that needs one of those files: write it under "For the owner lane" in RESULTS, do not edit.
 
-Spec basis: ADR-330 (50), (51), (52); ADR-081 (no freeze quantity stored: the review warns, no block); ADR-092 (no splitting).
+Spec basis: ADR-330 (50), (51), (52); ADR-092 (no splitting).
 The owner's instruction for this lane (27 Nov): an order for a contract with no stored freeze quantity fails closed.
