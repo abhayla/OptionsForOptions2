@@ -313,3 +313,78 @@ def test_configuration_name_never_reaches_the_grader(world):
         assert name not in seen
     assert grader_call["argv"][grader_call["argv"].index("--allowedTools") + 1] == "Read,Glob,Grep"
     assert "Model: " not in grader_call["stdin"]
+
+
+@pytest.fixture
+def with_refs(world):
+    """Main repo gets an old tag (clean) and a later-dated branch (a leak); the case lists both."""
+    repo = world["repo"]
+    sh(["git", "tag", "archive-old", "HEAD~1"], repo)
+    (repo / "later.md").write_text("later\n", encoding="utf-8")
+    sh(["git", "checkout", "-q", "-b", "later"], repo)
+    sh(["git", "add", "-A"], repo)
+    late = {**os.environ, "GIT_COMMITTER_DATE": "2099-01-01T00:00:00Z", "GIT_AUTHOR_DATE": "2099-01-01T00:00:00Z"}
+    sh(["git", "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "later"], repo, env=late)
+    sh(["git", "checkout", "-q", "-"], repo)
+    lines = ["main frozen", "refs/tags/archive-old refs/tags/archive/old", "refs/heads/later refs/heads/later"]
+    (world["case"] / "copy-refs.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return world
+
+
+def refs_of(copy):
+    return sh(["git", "for-each-ref", "--format=%(refname)"], copy).split()
+
+
+def test_listed_refs_are_created_with_no_remote_and_leak_facts_recorded(with_refs):
+    done = run_cmd(with_refs)
+    assert done.returncode == 0, done.stdout
+    copy = copy_of(with_refs)
+    assert "refs/tags/archive/old" in refs_of(copy)
+    assert "refs/heads/later" in refs_of(copy)
+    assert sh(["git", "remote"], copy).strip() == ""
+    meta = json.loads(
+        (with_refs["out"] / "case-a" / "without_skill" / "run-1" / "run.json").read_text(encoding="utf-8")
+    )
+    assert meta["copy_refs_applied"] is True
+    old, later = meta["copy_refs"]
+    assert old["commits"] == 1
+    assert (old["commits_after_frozen_date"], old["frozen_folders_in_tree"]) == (0, [])
+    assert later["commits"] == 3
+    assert later["commits_after_frozen_date"] == 1
+    assert later["frozen_folders_in_tree"] == [
+        "docs/process/skill-drafts",
+        "docs/process/skill-evals-unseen",
+        "docs/process/skill-evals",
+    ]
+    assert "WARN ref refs/heads/later holds 1 commit(s) dated after the frozen commit" in done.stdout
+    assert "WARN ref refs/tags/archive/old" not in done.stdout
+
+
+def test_missing_listed_ref_exits_2_naming_it(with_refs):
+    with (with_refs["case"] / "copy-refs.txt").open("a", encoding="utf-8") as f:
+        f.write("refs/tags/no-such-tag refs/tags/archive/ghost\n")
+    done = run_cmd(with_refs)
+    assert done.returncode == 2
+    assert "refs/tags/no-such-tag" in done.stdout
+    assert not copy_of(with_refs).exists()  # the half-built copy is removed
+    assert not with_refs["log"].exists()  # the model was never called
+
+
+def test_strict_refs_exits_2_on_a_later_dated_ref(with_refs):
+    done = run_cmd(with_refs, "without_skill", 1, "--strict-refs")
+    assert done.returncode == 2
+    assert "WARN ref refs/heads/later" in done.stdout
+    assert "--strict-refs" in done.stdout
+    assert not with_refs["log"].exists()
+
+
+def test_strict_refs_passes_when_no_ref_leaks(with_refs):
+    (with_refs["case"] / "copy-refs.txt").write_text("main frozen\nrefs/tags/archive-old refs/tags/archive/old\n")
+    assert run_cmd(with_refs, "without_skill", 1, "--strict-refs").returncode == 0
+
+
+def test_a_case_without_copy_refs_records_none(world):
+    assert run_cmd(world).returncode == 0
+    meta = json.loads((world["out"] / "case-a" / "without_skill" / "run-1" / "run.json").read_text(encoding="utf-8"))
+    assert meta["copy_refs_applied"] is False
+    assert meta["copy_refs"] == []

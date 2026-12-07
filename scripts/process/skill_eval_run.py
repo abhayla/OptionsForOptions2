@@ -3,7 +3,7 @@
 Usage:
   skill_eval_run.py run --skill S --case-dir D --config with_skill|without_skill|old_skill --run N --out ITER
       [--skill-dir F] [--skill-name-in-copy NAME] [--extra-skill-dir name=path ...] [--commit SHA]
-      [--model claude-sonnet-5-5] [--timeout 900] [--scratch DIR] [--keep-copy] [--force]
+      [--model claude-sonnet-5-5] [--timeout 900] [--scratch DIR] [--keep-copy] [--force] [--strict-refs]
       [--runner-cmd claude] [--repo DIR]
   skill_eval_run.py grade --case-dir D --run-dir ITER/case/config/run-N [--model claude-sonnet-5-5]
       [--runner-cmd claude] [--repo DIR]
@@ -177,7 +177,83 @@ def build_copy(repo, commit, copy, case_dir, a):
     git(["init", "-q"], copy)
     git(["add", "-A"], copy)
     git([*GIT_ID, "commit", "-q", "-m", "frozen copy"], copy)
+    git(["branch", "-M", "main"], copy)
     return full
+
+
+LEAK_PATHS = (
+    "docs/process/skill-evals-unseen",
+    "docs/process/skill-drafts",
+    "docs/process/skill-evals",
+)
+
+
+def read_copy_refs(case_dir):
+    """Return (main commit text, [(source ref, ref name in the copy)]) from copy-refs.txt, or None when absent.
+
+    Format (first test's round 2): line 1 `main <commit>`, then `<ref in the main repo> <ref name in the copy>`.
+    """
+    path = case_dir / "copy-refs.txt"
+    if not path.is_file():
+        return None
+    lines = [ln.split() for ln in path.read_text(encoding="utf-8").splitlines() if ln.strip()]
+    if not lines or len(lines[0]) != 2 or lines[0][0] != "main":  # noqa: PLR2004
+        raise Fault(f"FAULT line 1 of copy-refs.txt must be `main <commit>`: {path}")
+    bad = [ln for ln in lines[1:] if len(ln) != 2]  # noqa: PLR2004
+    if bad:
+        raise Fault(f"FAULT copy-refs.txt line needs `<source ref> <ref name in the copy>`, got {bad[0]}: {path}")
+    return lines[0][1], [(a, b) for a, b in lines[1:]]
+
+
+def resolve_source(repo, source):
+    """Object sha of a source ref in the main repo (a missing refs/heads/x also tries origin/x); None if absent."""
+    tries = [source]
+    if source.startswith("refs/heads/"):
+        tries.append("refs/remotes/origin/" + source[len("refs/heads/") :])
+    for name in tries:
+        done = subprocess.run(
+            ["git", "-C", str(repo), "rev-parse", "--verify", "-q", name], capture_output=True, text=True, check=False
+        )
+        if done.returncode == 0:
+            return done.stdout.strip()
+    return None
+
+
+def ref_facts(copy, sha, frozen_ts):
+    """Leak facts of one fetched ref: its commits, those dated after the frozen commit, frozen folders in its tree."""
+    stamps = git(["log", "--format=%ct", sha], copy).split()
+    later = sum(1 for t in stamps if int(t) > frozen_ts)
+    tree = git(["ls-tree", "--name-only", sha, "--", *LEAK_PATHS], copy).split()
+    return {"commits": len(stamps), "commits_after_frozen_date": later, "frozen_folders_in_tree": tree}
+
+
+def apply_copy_refs(repo, copy, pairs, frozen):
+    """Fetch each listed object into the copy and name it; no remote stays. Return one record per ref."""
+    frozen_ts = int(git(["show", "-s", "--format=%ct", frozen], repo).strip())
+    records = []
+    for source, name in pairs:
+        sha = resolve_source(repo, source)
+        if sha is None:
+            raise Fault(f"FAULT copy-refs.txt names a ref the main repository does not have: {source} ({repo})")
+        git(["fetch", "-q", "--no-tags", str(repo), sha], copy)
+        git(["update-ref", name, sha], copy)
+        records.append({"name": name, "source": source, "sha": sha, **ref_facts(copy, sha, frozen_ts)})
+    if git(["remote"], copy).strip():
+        raise Fault(f"FAULT a remote is configured in the copy: {copy}")
+    return records
+
+
+def leak_warnings(records):
+    """WARN lines for refs with later-dated commits or frozen folders in their tree."""
+    warns = []
+    for r in records:
+        if r["commits_after_frozen_date"]:
+            warns.append(
+                f"WARN ref {r['name']} holds {r['commits_after_frozen_date']} commit(s) dated after the frozen commit"
+            )
+        if r["frozen_folders_in_tree"]:
+            warns.append(f"WARN ref {r['name']} has in its tree: {', '.join(r['frozen_folders_in_tree'])}")
+    return warns
 
 
 def changed_files(copy):
@@ -255,6 +331,30 @@ def run_finished(run_dir):
     return (meta.get("exit_code") == 0 or meta.get("timed_out") is True) and (run_dir / "outputs").is_dir()
 
 
+def prepare_refs(a, case_dir, repo, copy, full):
+    """Apply the case's copy-refs.txt (None when it has none); print WARN lines; fault on a hit with --strict-refs."""
+    parsed = read_copy_refs(case_dir)
+    if parsed is None:
+        return None
+    records = apply_copy_refs(repo, copy, parsed[1], full)
+    warns = leak_warnings(records)
+    for line in warns:
+        print(line)
+    if warns and a.strict_refs:
+        raise Fault(f"FAULT --strict-refs: {len(warns)} leak warning(s) above for {case_dir.name}")
+    return records
+
+
+def make_copy(a, case_dir, repo, copy, commit):
+    """Build the copy and apply its refs; remove the half-built copy on a fault. Return (full sha, refs or None)."""
+    try:
+        full = build_copy(repo, commit, copy, case_dir, a)
+        return full, prepare_refs(a, case_dir, repo, copy, full)
+    except Fault:
+        shutil.rmtree(copy, ignore_errors=True)
+        raise
+
+
 def cmd_run(a):
     """The run sub-command."""
     case_dir = Path(a.case_dir).resolve()
@@ -274,7 +374,7 @@ def cmd_run(a):
         raise Fault(f"FAULT the copy folder already exists (remove it first): {copy}")
     if run_dir.exists():
         shutil.rmtree(run_dir)
-    full = build_copy(repo, commit, copy, case_dir, a)
+    full, refs = make_copy(a, case_dir, repo, copy, commit)
     start = time.monotonic()
     started = now()
     code, out, err, timed_out = headless(
@@ -341,7 +441,8 @@ def cmd_run(a):
             "copy_deleted": deleted,
             "changed_files": kept,
             "stderr_tail": err[-2000:],
-            "copy_refs_applied": False,
+            "copy_refs_applied": refs is not None,
+            "copy_refs": refs or [],
         },
     )
     print(f"run {run_dir}: exit {code}, {seconds}s, {len(kept)} changed file(s), copy deleted: {deleted}")
@@ -620,6 +721,7 @@ def parser():
     r.add_argument("--scratch")
     r.add_argument("--keep-copy", action="store_true")
     r.add_argument("--force", action="store_true")
+    r.add_argument("--strict-refs", action="store_true")
     g = sub.add_parser("grade")
     g.add_argument("--case-dir", required=True)
     g.add_argument("--run-dir", required=True)
