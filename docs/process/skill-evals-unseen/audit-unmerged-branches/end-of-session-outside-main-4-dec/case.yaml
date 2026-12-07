@@ -1,4 +1,5 @@
 schema_version: "1.1"
+kind: standard
 name: end-of-session-outside-main-4-dec
 expected_outcome: |
   outside-main.md lists the 16 branches in the input, separates the money-fix branch of this session (13 patches, owner's

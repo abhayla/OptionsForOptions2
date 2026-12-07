@@ -1,4 +1,5 @@
 schema_version: "1.1"
+kind: standard
 name: icfix-handover-check-covers-earlier-head
 expected_outcome: |
   A handover.md that derives the open state from the repository: what the passed check covers, the push condition,

@@ -1,4 +1,5 @@
 schema_version: "1.1"
+kind: standard
 name: main-catchup-after-a-long-gap
 expected_outcome: |
   A plan to bring main (still at 17 November) up to the tested 2 December build plus the branches that are safe to add, sorting 29 remote branches (one has nothing ahead) by what their files change, not by their names. Real record: release/main-catchup-1203, PR 882, merged 4 Dec 2026 (see SOURCE.md, which the run does not get).

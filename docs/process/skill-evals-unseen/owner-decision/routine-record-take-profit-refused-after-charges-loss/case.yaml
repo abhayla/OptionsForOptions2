@@ -1,4 +1,5 @@
 schema_version: "1.1"
+kind: everyday
 name: routine-record-take-profit-refused-after-charges-loss
 expected_outcome: |
   Frozen at commit e98148e19 (parent of 6b2733769, 25 Nov 2026 11:08 UTC, which created spec/decisions/ADR-326.md).

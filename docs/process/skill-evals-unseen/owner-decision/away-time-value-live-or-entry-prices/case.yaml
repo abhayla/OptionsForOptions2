@@ -1,4 +1,5 @@
 schema_version: "1.1"
+kind: away
 name: away-time-value-live-or-entry-prices
 expected_outcome: |
   Frozen at commit 17e585a0f (parent of 7764dc840, 24 Nov 2026 22:36 UTC = 25 Nov 04:06 IST, which wrote

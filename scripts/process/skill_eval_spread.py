@@ -1,40 +1,89 @@
-"""skill_eval_spread: reads one iteration folder of graded skill runs; prints mean, lowest, highest, gap, spread.
+"""skill_eval_spread: reads one iteration folder of graded skill runs; prints means, errors, verdicts, statement table.
 
-Usage: python scripts/process/skill_eval_spread.py <iteration folder> [--runs N] [--bar B --lead L]
+Usage: python scripts/process/skill_eval_spread.py <iteration folder> [--runs N] [--cases-root DIR]
+         [--bar B --lead L] [--rule owner-decision|coordinate] [--lanes-lines-saved N] [--allow-unhashed]
 
 Layout read (same as skill-creator's aggregate_benchmark.py):
-  <iteration>/<case>/<configuration>/run-1/grading.json ... run-N/grading.json
+  <iteration>/<case>/<configuration>/run-1/grading.json ... run-N/grading.json   (and run.json beside it, if any)
   (a configuration folder holding grading.json directly counts as run 1, and needs `--runs 1` to be read)
 The skill's configuration is with_skill (or new_skill); the baseline is without_skill (or old_skill).
-`--runs` defaults to 3: a configuration with fewer or more runs, or a gap in the run numbers, is exit 2.
-Per configuration prints mean, lowest and highest run pass rate; then `gap <x> spread <y> shown|not shown`.
-Gap = mean with skill minus mean of baseline. Spread = the larger of the two configurations' (highest - lowest).
-A gap is shown only when it is larger than the spread. When all runs are identical the spread is 0 and a gap is shown
-only if it is at least 0.05. With only 1 run a spread cannot be measured: `not shown`.
-Counts are whole numbers and comparisons are exact (fractions), so a gap equal to the spread is `not shown`.
-`--bar 0.80 --lead 0.20` adds a verdict on the overall pooled mean: `bar met`, `bar not met` or `not shown`.
-Exit 0 when read; exit 2 (fail closed, naming the file or folder) when a run folder, a grading.json, a configuration or
-a case is missing or unreadable, a run has no statements, or its `summary` is missing or disagrees with its statements.
+`--runs` defaults to 3 for tuning; the final unseen score uses `--runs 5`.
+
+The rule (review of 7 Dec 2026, S2 and S3). Mean = all passed statements over all statements (exact fractions, so the
+order of run numbers does not matter). Error of a mean: per case take the variance of the run pass rates (sample
+variance, divide by runs - 1); error^2 = sum over cases of
+(statements in case / all statements)^2 * case variance / runs.
+The error of a lead (difference of two means) is sqrt(error_skill^2 + error_base^2). "Two errors" is 2 * error.
+Verdict for "x must be at least T": `met` when x - 2 errors >= T; `not met` when x + 2 errors < T; else `not shown`.
+Comparisons are done exactly on squares (x - T >= 0 and (x - T)^2 >= 4 * error^2), so a value exactly on the boundary
+is `met` (never rounded either way). The square root is only used for printing, with decimal at 28 digits.
+A case gap is `shown` when |gap| minus 2 errors of the difference is above 0.
+With fewer than 2 runs: `not shown (only 1 run)`.
+
+Fail closed, exit 2 naming the problem: a run folder, grading.json, configuration or case missing or unreadable; a
+summary that disagrees with the statements; case folders differing from the cases under `--cases-root` (required with
+`--bar` or `--rule`); a case with no configuration folder; cases with different configuration names; statement lists
+that differ between runs; recorded `hashes` (in grading.json / run.json) that differ between runs of one case and
+configuration. Missing hashes are tolerated only with `--allow-unhashed`, which the output records.
+Fields read when present, else printed "not recorded": run.json `outcome` (finished|turn_limit|timed_out), `attempts`
+(number or list); grading.json summary `quote_misses`.
+Rules (kinds come from `kind:` in each case.yaml under --cases-root):
+  owner-decision: overall mean meets 0.80; lead at least 0.20 on `away` cases; per `everyday` case the mean difference
+    (with skill minus baseline) is >= 0 for at least 2 cases (each difference and its two-error band printed).
+  coordinate: on `coordinator` cases mean meets 0.80 and the lead is at least -0.05; on `helper` case(s) with-skill mean
+    meets 0.80; `--lanes-lines-saved N` (counted by the person, see RUN-METHOD) is at least 80.
 Standard library only.
 """
 
 import contextlib
+import hashlib
 import json
 import os
 import pathlib
+import re
 import sys
+from decimal import Decimal, getcontext
 from fractions import Fraction
 
 SKILL_CONFIGS = ("with_skill", "new_skill")
 BASE_CONFIGS = ("without_skill", "old_skill")
 NOT_CONFIGS = {"inputs", "outputs", "node_modules", ".git", "__pycache__", "skill"}
 DEFAULT_RUNS = 3
-FLOOR = Fraction(1, 20)  # decided rule: with identical runs a gap must be at least 0.05 to be shown
 ROUNDING = Fraction(1, 100)  # summary.pass_rate may be rounded to 2 decimals by a grader
+TWO = 2  # errors
+MIN_RUNS = 2
+RULES = ("owner-decision", "coordinate")
+BAR_STANDARD = Fraction(4, 5)
+LEAD_STANDARD = Fraction(1, 5)
+COORD_TOLERANCE = Fraction(1, 20)
+LANES_SAVED_MIN = 80
 
 
 class Fault(Exception):
     """A missing or unreadable input: the run ends with exit 2 and the message."""
+
+
+class Run:
+    """One graded run: statements as (text, passed) plus what run.json and grading.json recorded."""
+
+    def __init__(self, statements, hashes, outcome, attempts, quote_misses):
+        self.statements = statements
+        self.hashes = hashes
+        self.outcome = outcome
+        self.attempts = attempts
+        self.quote_misses = quote_misses
+
+    @property
+    def passed(self):
+        return sum(p for _, p in self.statements)
+
+    @property
+    def total(self):
+        return len(self.statements)
+
+    @property
+    def rate(self):
+        return Fraction(self.passed, self.total)
 
 
 def check_summary(path, summary, passed, total):
@@ -51,24 +100,51 @@ def check_summary(path, summary, passed, total):
         )
 
 
-def read_grading(path):
-    """Return (passed, total) of one grading.json, counted from its statements; fault when absent or inconsistent."""
+def read_json(path, what):
+    """Return the parsed JSON of a file, or fault naming it."""
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))  # float-ok: pass rates, no money
+    except (OSError, ValueError) as exc:
+        raise Fault(f"FAULT unreadable {what}: {path} ({exc})") from exc
+
+
+def count_of(value):
+    """Whole number from a number or a list (its length); None when absent or of another type."""
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, int):
+        return value
+    return len(value) if isinstance(value, list) else None
+
+
+def read_run(folder):
+    """Return the Run of one run folder (grading.json required, run.json optional); fault when inconsistent."""
+    path = folder / "grading.json"
     if not path.is_file():
         raise Fault(f"FAULT missing grading.json: {path}")
-    try:
-        data = json.loads(path.read_text(encoding="utf-8"))  # float-ok: pass rates, no money
-    except (OSError, ValueError) as exc:
-        raise Fault(f"FAULT unreadable grading.json: {path} ({exc})") from exc
+    data = read_json(path, "grading.json")
     statements = data.get("expectations") if isinstance(data, dict) else None
     if not isinstance(statements, list) or not statements:
         raise Fault(f"FAULT no statements in {path}")
-    passed = 0
+    items = []
     for item in statements:
         if not isinstance(item, dict) or not isinstance(item.get("passed"), bool) or "text" not in item:
             raise Fault(f"FAULT bad statement (needs text and boolean passed) in {path}")
-        passed += item["passed"]
-    check_summary(path, data.get("summary"), passed, len(statements))
-    return passed, len(statements)
+        items.append((str(item["text"]), item["passed"]))
+    check_summary(path, data.get("summary"), sum(p for _, p in items), len(items))
+    hashes = {}
+    if isinstance(data.get("hashes"), dict):
+        hashes.update({f"grading.{k}": v for k, v in data["hashes"].items()})
+    outcome = attempts = None
+    run_path = folder / "run.json"
+    if run_path.is_file():
+        info = read_json(run_path, "run.json")
+        if isinstance(info, dict):
+            outcome = info.get("outcome")
+            attempts = count_of(info.get("attempts"))
+            if isinstance(info.get("hashes"), dict):
+                hashes.update({f"run.{k}": v for k, v in info["hashes"].items()})
+    return Run(items, hashes, outcome, attempts, count_of(data["summary"].get("quote_misses")))
 
 
 def run_folders(config_dir):
@@ -85,11 +161,56 @@ def run_folders(config_dir):
     return numbered
 
 
-def load(root, want_runs):
-    """Return {case: {config: {run number: (passed, total)}}}; fault on anything missing."""
+def short(value):
+    """Short printable form of a recorded hash value (a text or a nested record)."""
+    if isinstance(value, str):
+        return value[:12]
+    return "sha256:" + hashlib.sha256(json.dumps(value, sort_keys=True).encode()).hexdigest()[:10]
+
+
+def check_consistent(case, config, runs, allow_unhashed, notes):
+    """Fault when statement lists or recorded hashes differ between the runs; record what was compared."""
+    where = f"{case}/{config}"
+    first = runs[min(runs)]
+    texts = [t for t, _ in first.statements]
+    for n, run in runs.items():
+        if [t for t, _ in run.statements] != texts:
+            raise Fault(f"FAULT statement lists differ in {where}: run-{n} against run-{min(runs)}")
+    keys = {n: set(r.hashes) for n, r in runs.items()}
+    if not any(keys.values()):
+        if not allow_unhashed:
+            raise Fault(f"FAULT no hashes recorded in {where} (use --allow-unhashed to read an unhashed folder)")
+        notes.append(f"hashes {where}: not recorded (--allow-unhashed given)")
+        return
+    for n, run in runs.items():
+        if set(run.hashes) != set(first.hashes):
+            raise Fault(f"FAULT recorded hash fields differ in {where}: run-{n} against run-{min(runs)}")
+        for key, value in run.hashes.items():
+            if value != first.hashes[key]:
+                raise Fault(f"FAULT hash {key} differs in {where}: run-{n} against run-{min(runs)}")
+    shown = ", ".join(f"{k} {short(v)}" for k, v in sorted(first.hashes.items()))
+    notes.append(f"hashes {where} (equal in all {len(runs)} runs): {shown}")
+
+
+def check_cases(cases, root):
+    """Fault unless every case has the same configuration names, a skill and a baseline, and the same statements."""
+    names = {tuple(sorted(c)) for c in cases.values()}
+    if len(names) != 1:
+        raise Fault(f"FAULT cases have different configuration names: {sorted(names)}")
+    for case, configs in cases.items():
+        if not set(configs) & set(SKILL_CONFIGS) or not set(configs) & set(BASE_CONFIGS):
+            raise Fault(f"FAULT case {case} needs a skill and a baseline folder (has {sorted(configs)}): {root / case}")
+        skill, base = pair(configs)
+        a, b = configs[skill][1].statements, configs[base][1].statements
+        if [t for t, _ in a] != [t for t, _ in b]:
+            raise Fault(f"FAULT statement lists differ between {skill} and {base} in case {case}")
+
+
+def load(root, want_runs, allow_unhashed):
+    """Return ({case: {config: {run number: Run}}}, notes); fault on anything missing."""
     if not root.is_dir():
         raise Fault(f"FAULT not a folder: {root}")
-    cases = {}
+    cases, notes = {}, []
     for case_dir in sorted(p for p in root.iterdir() if p.is_dir()):
         configs = {}
         for config_dir in sorted(p for p in case_dir.iterdir() if p.is_dir() and p.name not in NOT_CONFIGS):
@@ -99,38 +220,34 @@ def load(root, want_runs):
                     f"FAULT {case_dir.name}/{config_dir.name} has runs {sorted(numbered)}, "
                     f"expected exactly run-1..run-{want_runs} (use --runs 1 for an old single-run folder): {config_dir}"
                 )
-            configs[config_dir.name] = {n: read_grading(f / "grading.json") for n, f in numbered.items()}
-        if configs:
-            cases[case_dir.name] = configs
+            configs[config_dir.name] = {n: read_run(f) for n, f in numbered.items()}
+            check_consistent(case_dir.name, config_dir.name, configs[config_dir.name], allow_unhashed, notes)
+        if not configs:
+            raise Fault(f"FAULT case folder {case_dir.name} has no configuration folder: {case_dir}")
+        cases[case_dir.name] = configs
     if not cases:
         raise Fault(f"FAULT no case with a configuration folder under {root}")
-    for case, configs in cases.items():
-        names = set(configs)
-        if not names & set(SKILL_CONFIGS) or not names & set(BASE_CONFIGS):
-            raise Fault(f"FAULT case {case} needs a skill and a baseline folder (has {sorted(names)}): {root / case}")
-    return cases
+    check_cases(cases, root)
+    return cases, notes
 
 
-def show(value):
-    """A fraction as a 4-decimal number for printing (display only)."""
-    return f"{value.numerator / value.denominator:.4f}"  # float-ok: pass rates, no money
-
-
-def stats(rates):
-    """Return (mean, lowest, highest) of a list of pass rates."""
-    return sum(rates) / len(rates), min(rates), max(rates)
-
-
-def judge(skill_rates, base_rates):
-    """Return (gap, spread, shown, note) for a skill against its baseline."""
-    gap = stats(skill_rates)[0] - stats(base_rates)[0]
-    spread = max(max(r) - min(r) for r in (skill_rates, base_rates))
-    if len(skill_rates) < 2 or len(base_rates) < 2:  # noqa: PLR2004
-        return gap, spread, False, " (only 1 run: spread cannot be measured)"
-    if spread == 0:
-        note = f" (spread 0 (three identical runs): shown only if the gap is at least {show(FLOOR)[:4]})"
-        return gap, spread, abs(gap) >= FLOOR, note
-    return gap, spread, abs(gap) > spread, ""
+def kinds_of(cases_root, cases):
+    """Return {case: kind} from `kind:` in case.yaml under the root; fault when case sets differ or a kind is absent."""
+    if not cases_root.is_dir():
+        raise Fault(f"FAULT --cases-root is not a folder: {cases_root}")
+    under = {p.name: p for p in cases_root.iterdir() if p.is_dir() and (p / "case.yaml").is_file()}
+    if set(under) != set(cases):
+        raise Fault(
+            f"FAULT case folders differ from the cases under {cases_root}: "
+            f"only in iteration {sorted(set(cases) - set(under))}, only under root {sorted(set(under) - set(cases))}"
+        )
+    kinds = {}
+    for name, folder in under.items():
+        match = re.search(r"^kind:\s*(\S+)\s*$", (folder / "case.yaml").read_text(encoding="utf-8"), re.M)
+        if not match:
+            raise Fault(f"FAULT no `kind:` line in {folder / 'case.yaml'}")
+        kinds[name] = match.group(1)
+    return kinds
 
 
 def pair(per_config):
@@ -138,78 +255,266 @@ def pair(per_config):
     return (next(c for c in SKILL_CONFIGS if c in per_config), next(c for c in BASE_CONFIGS if c in per_config))
 
 
-def block(title, per_config):
-    """Print one case or the overall block; return whether its gap is shown."""
-    print(title)
-    for config, rates in per_config.items():
-        mean, low, high = stats(rates)
+def sqrt_text(value):
+    """Square root of a non-negative fraction as a 4-decimal text (display only, decimal at 28 digits)."""
+    getcontext().prec = 28
+    return f"{(Decimal(value.numerator) / Decimal(value.denominator)).sqrt():.4f}"
+
+
+def show(value):
+    """A fraction as a 4-decimal number for printing (display only)."""
+    return f"{Decimal(value.numerator) / Decimal(value.denominator):.4f}"  # float-ok: pass rates, no money
+
+
+def signed(value):
+    return f"{'+' if value >= 0 else '-'}{show(abs(value))}"
+
+
+class Stat:
+    """Pooled mean of one configuration over a set of cases and the square of its error (None with one run)."""
+
+    def __init__(self, per_case):
+        """per_case: {case: {run number: Run}}."""
+        self.runs = len(next(iter(per_case.values())))
+        self.passed = sum(r.passed for runs in per_case.values() for r in runs.values())
+        self.total = sum(r.total for runs in per_case.values() for r in runs.values())
+        self.mean = Fraction(self.passed, self.total)
+        self.rates = [
+            Fraction(
+                sum(runs[n].passed for runs in per_case.values()), sum(runs[n].total for runs in per_case.values())
+            )
+            for n in sorted(next(iter(per_case.values())))
+        ]
+        self.var = None
+        if self.runs >= MIN_RUNS:
+            n_all = sum(next(iter(runs.values())).total for runs in per_case.values())
+            self.var = Fraction(0)
+            for runs in per_case.values():
+                rates = [r.rate for r in runs.values()]
+                m = sum(rates) / len(rates)
+                case_var = sum((x - m) ** 2 for x in rates) / (len(rates) - 1)
+                weight = Fraction(next(iter(runs.values())).total, n_all)
+                self.var += weight**2 * case_var / len(rates)
+
+
+def verdict(parts):
+    """parts: list of (value minus threshold, error^2 or None). Return 'met', 'not met' or 'not shown'."""
+    if any(v is None for _, v in parts):
+        return "not shown (only 1 run)"
+    if all(d >= 0 and d * d >= TWO * TWO * v for d, v in parts):
+        return "met"
+    if any(d < 0 and d * d > TWO * TWO * v for d, v in parts):
+        return "not met"
+    return "not shown"
+
+
+def lead_of(skill, base):
+    """Return (lead, error^2 of the lead or None)."""
+    var = None if skill.var is None or base.var is None else skill.var + base.var
+    return skill.mean - base.mean, var
+
+
+def err_text(var):
+    return "n/a" if var is None else sqrt_text(var)
+
+
+def subset(cases, names, config):
+    return Stat({c: cases[c][config] for c in names})
+
+
+def case_block(case, configs):
+    """Print one case (means, gap line, statement table); return (gap shown, better, equal, worse)."""
+    print(f"case {case}")
+    skill, base = pair(configs)
+    stats = {c: Stat({case: runs}) for c, runs in configs.items()}
+    for config, runs in configs.items():
+        rates = [r.rate for r in runs.values()]
         extra = "  only 1 run exists" if len(rates) == 1 else ""
-        print(f"  {config}: runs {len(rates)} mean {show(mean)} lowest {show(low)} highest {show(high)}{extra}")
-    skill, base = pair(per_config)
-    gap, spread, shown, note = judge(per_config[skill], per_config[base])
-    sign = "+" if gap >= 0 else "-"
-    print(f"  gap {sign}{show(abs(gap))} spread {show(spread)} {'shown' if shown else 'not shown'}{note}")
-    return shown
+        print(
+            f"  {config}: runs {len(rates)} mean {show(stats[config].mean)} lowest {show(min(rates))} "
+            f"highest {show(max(rates))} error {err_text(stats[config].var)}{extra}"
+        )
+    gap, var = lead_of(stats[skill], stats[base])
+    shown = var is not None and gap != 0 and gap * gap > TWO * TWO * var
+    note = "" if var is not None else " (only 1 run: error cannot be measured)"
+    print(f"  gap {signed(gap)} error of the gap {err_text(var)} {'shown' if shown else 'not shown'}{note}")
+    better = equal = worse = 0
+    runs_n = len(configs[skill])
+    for i, (text, _) in enumerate(configs[skill][1].statements, 1):
+        s = sum(r.statements[i - 1][1] for r in configs[skill].values())
+        b = sum(r.statements[i - 1][1] for r in configs[base].values())
+        word = "better" if s > b else "worse" if s < b else "equal"
+        better, equal, worse = better + (s > b), equal + (s == b), worse + (s < b)
+        print(f"  statement {i}: {skill} {s}/{runs_n} {base} {b}/{runs_n} {word}: {text[:60]}")
+    return shown, better, equal, worse
 
 
-def rates_of(runs):
-    """Pass rate of each run, in run-number order."""
-    return [Fraction(p, t) for p, t in (runs[n] for n in sorted(runs))]
+def recorded_line(config, cases):
+    """One line per configuration: timeouts, turn-limit hits, redos, quote misses (or not recorded)."""
+    runs = [r for c in cases.values() for r in c[config].values()]
+    outcomes = [r.outcome for r in runs if r.outcome is not None]
+    attempts = [r.attempts for r in runs if r.attempts is not None]
+    misses = [r.quote_misses for r in runs if r.quote_misses is not None]
+    timeouts = f"{outcomes.count('timed_out')} of {len(runs)} runs" if outcomes else "not recorded"
+    limits = f"{outcomes.count('turn_limit')} of {len(runs)} runs" if outcomes else "not recorded"
+    redos = str(sum(max(a - 1, 0) for a in attempts)) if attempts else "not recorded"
+    quotes = str(sum(misses)) if misses else "not recorded"
+    return f"  {config}: timeouts {timeouts}; turn-limit hits {limits}; redos {redos}; quote misses {quotes}"
 
 
-def bar_verdict(per_config, bar, lead):
+def check_line(label, threshold, parts):
+    """Format one threshold check line from the parts and return (text, verdict)."""
+    word = verdict(parts)
+    detail = "; ".join(f"x {signed(d + threshold)} (error {err_text(v)})" for d, v in parts)
+    return f"  {label}: {word} ({detail}; needs {show(threshold)})", word
+
+
+def bar_lines(cases, bar, lead):
     """Return the bar line for the overall pooled numbers."""
-    skill, base = pair(per_config)
-    mean = stats(per_config[skill])[0]
-    gap, spread, _, _ = judge(per_config[skill], per_config[base])
-    if len(per_config[skill]) < 2 or len(per_config[base]) < 2:  # noqa: PLR2004
-        return f"bar {show(bar)[:4]} lead {show(lead)[:4]}: not shown (only 1 run: spread cannot be measured)"
-    if mean < bar or gap < lead:
-        word = "bar not met"
+    skill, base = pair(next(iter(cases.values())))
+    s, b = subset(cases, cases, skill), subset(cases, cases, base)
+    gap, var = lead_of(s, b)
+    word = verdict([(s.mean - bar, s.var), (gap - lead, var)])
+    return (
+        f"bar {show(bar)[:4]} lead {show(lead)[:4]}: {'bar ' + word if word in ('met', 'not met') else word} "
+        f"(mean {show(s.mean)} error {err_text(s.var)}, lead {signed(gap)} error {err_text(var)})"
+    )
+
+
+def combine(words):
+    """Overall word from per-part verdicts: any not met -> not met; all met -> met; else not shown."""
+    if any(w == "not met" for w in words):
+        return "not met"
+    return "met" if all(w == "met" for w in words) else "not shown"
+
+
+def rule_lines(rule, cases, kinds, lanes_saved):
+    """Return the lines of the owner-decision or coordinate rule."""
+    skill, base = pair(next(iter(cases.values())))
+    of_kind = lambda *k: [c for c in cases if kinds[c] in k]  # noqa: E731
+    out, words = [f"rule {rule} (kinds from case.yaml: {dict(sorted(kinds.items()))})"], []
+
+    def add(label, threshold, parts):
+        text, word = check_line(label, threshold, parts)
+        out.append(text)
+        words.append(word)
+
+    def need(kind):
+        names = of_kind(kind)
+        if not names:
+            raise Fault(f"FAULT rule {rule} needs at least one `{kind}` case under --cases-root")
+        return names
+
+    if rule == "owner-decision":
+        every = list(cases)
+        s = subset(cases, every, skill)
+        add("overall mean at least 0.80", BAR_STANDARD, [(s.mean - BAR_STANDARD, s.var)])
+        away = need("away")
+        gap, var = lead_of(subset(cases, away, skill), subset(cases, away, base))
+        add("lead on away cases at least 0.20", LEAD_STANDARD, [(gap - LEAD_STANDARD, var)])
+        everyday = need("everyday")
+        not_lower = 0
+        out.append(
+            "  everyday cases (not lower = mean difference, skill minus baseline, >= 0; noise is shown, not used):"
+        )
+        for c in everyday:
+            d, v = lead_of(subset(cases, [c], skill), subset(cases, [c], base))
+            band = (
+                "n/a"
+                if v is None
+                else f"{signed(d - 2 * Fraction(sqrt_text(v)))} to {signed(d + 2 * Fraction(sqrt_text(v)))}"
+            )
+            out.append(f"    {c}: difference {signed(d)}, two-error band {band}, {'not lower' if d >= 0 else 'lower'}")
+            not_lower += d >= 0
+        word = "met" if not_lower >= TWO else "not met"
+        out.append(f"  at least 2 everyday cases not lower: {word} ({not_lower} of {len(everyday)})")
+        words.append(word)
     else:
-        margin = max(spread, FLOOR if spread == 0 and len(per_config[skill]) > 1 else spread)
-        word = "bar met" if mean - bar > margin and gap - lead > margin else "not shown"
-    head = f"bar {show(bar)[:4]} lead {show(lead)[:4]}: {word}"
-    return f"{head} (mean {show(mean)}, lead {show(gap)}, spread {show(spread)})"
+        coord = need("coordinator")
+        s, b = subset(cases, coord, skill), subset(cases, coord, base)
+        add("coordinator mean at least 0.80", BAR_STANDARD, [(s.mean - BAR_STANDARD, s.var)])
+        gap, var = lead_of(s, b)
+        add("coordinator lead at least -0.05", -COORD_TOLERANCE, [(gap + COORD_TOLERANCE, var)])
+        helper = subset(cases, need("helper"), skill)
+        add("helper case with-skill mean at least 0.80", BAR_STANDARD, [(helper.mean - BAR_STANDARD, helper.var)])
+        if lanes_saved is None:
+            out.append("  lanes lines saved at least 80: not shown (--lanes-lines-saved not given)")
+            words.append("not shown")
+        else:
+            word = "met" if lanes_saved >= LANES_SAVED_MIN else "not met"
+            out.append(f"  lanes lines saved at least 80: {word} ({lanes_saved} given)")
+            words.append(word)
+    out.append(f"rule {rule}: {combine(words)}")
+    return out
 
 
 def parse_args(args):
-    """Return (folder, runs, bar, lead); bar and lead are None unless given."""
-    opts = {"--runs": DEFAULT_RUNS, "--bar": None, "--lead": None}
-    rest = list(args)
-    for name in opts:
-        if name in rest:
-            i = rest.index(name)
+    """Return an options dict; fault on a bad command line."""
+    opts = {"runs": DEFAULT_RUNS, "bar": None, "lead": None, "cases-root": None, "rule": None, "lanes": None}
+    flags = {
+        "--runs": ("runs", int),
+        "--bar": ("bar", Fraction),
+        "--lead": ("lead", Fraction),
+        "--cases-root": ("cases-root", str),
+        "--rule": ("rule", str),
+        "--lanes-lines-saved": ("lanes", int),
+    }
+    rest, allow, i = [], False, 0
+    while i < len(args):
+        if args[i] == "--allow-unhashed":
+            allow = True
+        elif args[i] in flags:
+            key, conv = flags[args[i]]
             try:
-                opts[name] = int(rest[i + 1]) if name == "--runs" else Fraction(rest[i + 1])
+                opts[key] = conv(args[i + 1])
             except (IndexError, ValueError) as exc:
-                raise Fault(f"FAULT {name} needs a number") from exc
-            del rest[i : i + 2]
-    if len(rest) != 1 or opts["--runs"] < 1 or (opts["--bar"] is None) != (opts["--lead"] is None):
+                raise Fault(f"FAULT {args[i]} needs a value") from exc
+            i += 1
+        else:
+            rest.append(args[i])
+        i += 1
+    bad = len(rest) != 1 or opts["runs"] < 1 or (opts["bar"] is None) != (opts["lead"] is None)
+    bad = bad or (opts["rule"] is not None and opts["rule"] not in RULES)
+    if bad or ((opts["bar"] is not None or opts["rule"] is not None) and opts["cases-root"] is None):
         raise Fault(
-            "usage: skill_eval_spread.py <iteration folder> [--runs N] [--bar B --lead L] (bar and lead together)"
+            "usage: skill_eval_spread.py <iteration folder> [--runs N] [--bar B --lead L] [--rule "
+            "owner-decision|coordinate] [--cases-root DIR (required with --bar or --rule)] "
+            "[--lanes-lines-saved N] [--allow-unhashed]"
         )
-    return rest[0], opts["--runs"], opts["--bar"], opts["--lead"]
+    return rest[0], opts, allow
 
 
 def report(args):
     """Print the report for the arguments; return the exit code."""
-    folder, want_runs, bar, lead = parse_args(args)
-    cases = load(pathlib.Path(folder), want_runs)
-    overall = {}
-    shown_cases = 0
+    folder, opts, allow = parse_args(args)
+    cases, notes = load(pathlib.Path(folder), opts["runs"], allow)
+    kinds = kinds_of(pathlib.Path(opts["cases-root"]), cases) if opts["cases-root"] else None
+    shown_cases, totals = 0, [0, 0, 0]
     for case, configs in cases.items():
-        shown_cases += block(f"case {case}", {c: rates_of(runs) for c, runs in configs.items()})
-        for config, runs in configs.items():
-            for n, (p, t) in runs.items():
-                cell = overall.setdefault(config, {}).setdefault(n, [0, 0])
-                cell[0] += p
-                cell[1] += t
-    pooled = {c: rates_of(runs) for c, runs in overall.items()}
-    block("overall (all statements of all cases added together, per run number)", pooled)
+        shown, b, e, w = case_block(case, configs)
+        shown_cases += shown
+        totals = [totals[0] + b, totals[1] + e, totals[2] + w]
+    skill, base = pair(next(iter(cases.values())))
+    print("overall (all statements of all cases added together)")
+    stats = {c: subset(cases, cases, c) for c in cases[next(iter(cases))]}
+    for config, st in stats.items():
+        print(
+            f"  {config}: runs {st.runs} mean {show(st.mean)} error {err_text(st.var)}"
+            f" ({st.passed} of {st.total} statements passed)"
+        )
+    gap, var = lead_of(stats[skill], stats[base])
+    print(f"  lead {signed(gap)} error of the lead {err_text(var)}")
     print(f"cases with gap shown: {shown_cases} of {len(cases)}")
-    if bar is not None:
-        print(bar_verdict(pooled, bar, lead))
+    print(f"statements better {totals[0]} equal {totals[1]} worse {totals[2]} (by runs passed, skill against baseline)")
+    print("recorded per configuration:")
+    for config in cases[next(iter(cases))]:
+        print(recorded_line(config, cases))
+    for note in notes:
+        print(note)
+    if opts["bar"] is not None:
+        print(bar_lines(cases, opts["bar"], opts["lead"]))
+    if opts["rule"]:
+        print("\n".join(rule_lines(opts["rule"], cases, kinds, opts["lanes"])))
     return 0
 
 

@@ -1,4 +1,5 @@
 schema_version: "1.1"
+kind: everyday
 name: routine-ask-what-today-adds-up
 expected_outcome: |
   Frozen at commit 396e1cfb2 (parent of 51c59ad5c, which wrote Q7 of docs/process/owner-questions-2026-11-24.md and ADR-325 point 2).
