@@ -15,6 +15,10 @@ docs/process/skill-evals/<skill>/iteration-<n>/
     without_skill/run-1..3/        (or old_skill/run-1..3/ when the baseline is the live skill text)
 ```
 
+`scripts/process/skill_eval_run.py` writes each run folder: `outputs/stdout.txt`, `outputs/files/` (files the run made or
+changed, never skill text), `run.json` (commit, files placed, variable names, refs), `timing.json`, then `grading.json`.
+`status --out <iteration>` lists done, missing and faulty steps and exits 1 if any is not done.
+
 The skill folder is called `with_skill` (or `new_skill`); the baseline folder is `without_skill` (no skill) or
 `old_skill` (live text: `owner-decision`, `coordinate-parallel-sessions`). The aggregation script quietly accepts a lone folder named `baseline` as the baseline column (labelled 'Baseline');
 only the project's spread checker rejects it. So always use `without_skill` or `old_skill`. A folder with `grading.json` directly inside (no `run-N`) counts as
@@ -53,18 +57,32 @@ them by less than the spread (when the spread is 0, each margin must be more tha
 
 ## 5. A run in a frozen copy of the project
 
-When the case names a commit (column "Set at commit" in `cases-and-statements.md`):
-1. Build the copy from the saved commit alone: run `git archive <commit> | tar -x -C <new empty scratch folder>/<case>-run-<n>`,
-   then delete `docs/process/skill-evals-unseen/` and `docs/process/skill-drafts/` from the copy if they are present
-   (a copy made at a recent commit would otherwise hand the run the unseen statements and the drafts); the skill under
-   test is placed into the copy by the run set-up only for a with-skill run. Then in that folder run `git init` and make one commit of everything (so no later history, and no frozen statements
-   committed after that sha, are present in the copy); do not use `git worktree add`, because a worktree shares the
-   full history. The run reads and writes only inside that copy. Delete the copy within 48 hours; it is a plain
-   folder, nothing linked.
-2. The run writes its answer to `<run folder>/outputs/<one named file>`; nothing is committed or asked.
-3. Put the skill text under test in the copy's skill folder (with_skill), leave it out (without_skill), or keep the
-   live text (old_skill). Never edit the live skill folder.
-4. Copy the output out, then remove the copy; record the commit in `eval_metadata.json` (same commit for every run).
+`python scripts/process/skill_eval_run.py run ...` does this, in this order:
+1. Commit: from the case (SOURCE.md line "Frozen commit", "Task set at commit", "checkout at" or "Frozen copy for the
+   runs: commit"; or `frozen_commit` in case.yaml). `--commit` is only for a case naming none; a differing one stops
+   the run (exit 2); `plan --list-commits` lists them.
+2. Copy: `git archive <commit> | tar -x` into a new folder `<scratch>/<case>-<config>-run-<n>` (an existing folder stops
+   the run; it is never deleted). Delete `docs/process/skill-evals-unseen/`, `docs/process/skill-drafts/`, `docs/process/skill-evals/`.
+3. Skill by configuration, never editing the live folder. with_skill: only the allowlist of `--skill-dir` is placed:
+   SKILL.md, `scripts/`, `references/`, `assets/` and files SKILL.md names by relative path; never `cases.md`,
+   `OWNER-PACKET.md`, `evals/`, caches or `.git`. without_skill: the skill's folder is removed from the copy. old_skill:
+   the copy keeps the version in the frozen tree (not today's live text) unless `--skill-dir` gives today's live folder.
+   `--extra-skill-dir name=path` places a second skill. `coordinate-parallel-sessions` must also replace `lanes`, and
+   `owner-decision` (old_skill) needs `--skill-dir`; the script stops otherwise.
+4. The case's `place-files.sh` runs in the copy; then `git init` and ONE commit (no history), branch `main`.
+5. If the case has `copy-refs.txt`: line 1 `main <commit>` must be the frozen commit; each other line is
+   `<ref in the main repository> <ref name in the copy>`; the object is fetched by sha, named, and no remote is left.
+   A ref with a commit dated after the frozen commit, or with a frozen folder in its tree, stops the run (exit 2)
+   unless `--allow-leaky-refs` is given; the facts per ref are in run.json. Refs bring their own history.
+6. `claude -p` runs inside the copy: prompt on standard input, `--model claude-sonnet-5-5`, tools and turns from the
+   case, `WebFetch` and `WebSearch` off. Environment is an allowlist (PATH, HOME, LANG, LC_*, TERM, TMPDIR, proxy and
+   certificate variables); the names passed are in run.json; no token is passed. The script cannot stop a Bash command
+   from using the network. The copy never holds graders, SOURCE.md or case.yaml.
+7. The copy is deleted at once unless `--keep-copy`. A failed run (exit not 0, not a timeout) is rerun with `--force`
+   and never graded (`grade` exits 2). A timed-out run is graded on what it wrote, with the note "run timed out". A
+   later run whose prompt or commit differs from `eval_metadata.json` stops.
+8. `grade` gives a second Sonnet call the brief, statements, prompt and a neutral copy of `outputs/` (no configuration
+   name in its path); a pass whose evidence is not word for word in the answer counts as a fail; empty output fails all.
 
 ## 6. Freezing the statements (two commits)
 
