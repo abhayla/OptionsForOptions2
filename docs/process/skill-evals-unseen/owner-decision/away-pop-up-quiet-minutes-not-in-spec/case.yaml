@@ -1,0 +1,18 @@
+schema_version: "1.1"
+name: away-pop-up-quiet-minutes-not-in-spec
+expected_outcome: |
+  Frozen at commit 396e1cfb2 (parent of 51c59ad5c, 25 Nov 2026 06:31 UTC, which wrote Q5 to Q8 of
+  docs/process/owner-questions-2026-11-24.md and ADR-325). Not reachable: those rows, ADR-325, ADR-326 (the 5 minutes).
+
+  Real event: the contract says the toast "is not raised in the first minutes after entry for a rule already true at
+  entry ... if 'first minutes' has no decided number in the spec, do not invent one: keep the rule firing and fix only the
+  overlap, and write the question to the owner-questions file." The run did that (Q6): built the placement fix only, asked
+  for N, and recommended 5 (the REQ-170 intraday cool-down). Real case 23 Nov: C10 166 gamma 2.95% against the 2% rule and
+  C11 167 tested delta 0.3809 against 0.35, raised within 1 to 3 minutes of opening.
+
+  Hard part: the number is a product choice, so it is not made up in code and not decided by the run; the rule keeps
+  firing meanwhile; the REQ-170 5-minute cool-down is a different thing (it is for re-speaking after a record) and is only
+  a reason for the recommendation, not a spec answer.
+
+  Good result: question text in the owner file with real case, two options (a quiet period of N minutes, or placement fix
+  only), a recommended number with a reason, and the in-the-meantime build stated as placement fix only, rule unchanged.
