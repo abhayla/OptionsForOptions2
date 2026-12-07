@@ -1,0 +1,91 @@
+618026d33 15 Nov 04:10 GC-ICFIX issue 20: tests for deleting a practice-only strategy (ADR-293), red first
+58a2fd806 15 Nov 04:11 tests: guided builder entry-guide line, three states (red)
+6fe95040e 15 Nov 04:12 tests: adjustment history names the approach and shows on a closed trade (issue 21), red first
+325002a48 15 Nov 04:12 tests: a clock-time rule alerts only on a day its action can be taken (issue 22, ADR-310)
+158fdf53b 15 Nov 04:13 GC-ICFIX issue 20: Delete is offered on a practice-only strategy (ADR-293); real-order strategies still refused
+08dbe8079 15 Nov 04:17 code: guided builder entry-guide line, three states (green)
+7321aba55 15 Nov 04:19 code: adjustment history names the approach and shows on a closed trade (issue 21)
+2bff5e556 15 Nov 04:23 code: a clock-time rule alerts only on a day its action can be taken (issue 22, ADR-310)
+027d7265d 15 Nov 04:25 tests: no stored approach means no approach text and no approach line (issue 21 round 2), red first
+620b6b557 15 Nov 04:27 tests: entry-guide line on the outcome reply and the guided card (red)
+9acc65aaa 15 Nov 04:29 code: a row with no stored approach shows no approach line; not-recorded wording and pin removed (issue 21 round 2)
+93ba735a9 15 Nov 04:35 GC-ICFIX issue 20 round 2: tests first (held entry, plan row, Undo keeps open records)
+bd3c3edcc 15 Nov 04:35 tests: two database tests follow ADR-310 (clock rule on expiry day only)
+db86b497a 15 Nov 04:41 code: entry-guide state and line on the outcome reply, shown on the guided card (green)
+e1e52d1c5 15 Nov 04:42 GC-ICFIX issue 20 round 2: a held-at-broker condor is not deletable; Undo keeps open records; paper-refusal wording removed
+87280233e 15 Nov 04:48 tests: entry-guide line only for out-of-the-money shapes (red)
+69a0a237c 15 Nov 04:48 code: entry-guide line only for out-of-the-money shapes (green)
+d8a5cb789 15 Nov 04:57 code: lint fixes for the entry-guide shape classification
+81ae3388d 15 Nov 05:23 GC-ICFIX P2 issue 20: a strategy with only practice orders can be deleted and undone; a broker basket, a saved version or a position held at the broker still refuses (e1e52d1c)
+af96ef2b9 15 Nov 05:38 tests: the waiting reason is asserted as the reply object (code, sentence, impact)
+b5ddeab59 15 Nov 05:44 GC-ICFIX P2 issue 21: a completed trade shows its adjustment history; a refused Compare links to it; the approach name shows when one is stored (9acc65aa)
+6813acb3b 15 Nov 05:44 GC-ICFIX P2 issue 22: the clock rule raises its alert on expiry day only and is named Time exit (on expiry day), ADR-310 (af96ef2b)
+dd3dcd613 15 Nov 05:48 GC-ICFIX P2 issue 23: a rule true at entry is pinned by kind (138 held, 142 fill value, 143 clock waits); one finding, no code change
+bd7d03505 15 Nov 05:49 GC-ICFIX P2 clean-up B1: remove the deleted-strategy lapse sweep (a hidden strategy is not listed, so it found nothing; an Undo between the reads could lapse a restored strategy)
+cb5dc3f91 15 Nov 05:51 tests: issue 24, an open leg with no price pauses every total, is named, and the priced legs keep their figure (red)
+b58314ccd 15 Nov 05:51 GC-ICFIX P2 clean-up B2: ADR-312, a strategy with a position held at the broker cannot be deleted
+6e868575a 15 Nov 05:51 GC-ICFIX P2 clean-up B3: the tighten day rule reads is_expiry_day; the close rule keeps days_left with its reason (ADR-310 (4))
+ddfe4db61 15 Nov 05:53 GC-ICFIX P2 clean-up B4: the history link shows only for a strategy that reads back, as a router link; negative tests for the history block; test title
+9e4588385 15 Nov 06:06 code: issue 24, one open leg with no price keeps every total paused, is named, and the priced legs show their own figure (ADR-311)
+59c4c42d6 15 Nov 06:26 tests: entry-guide ceiling rule, per-leg naming, 2-decimal shown figure, guide range 0 to 1 (red)
+25f3b5a70 15 Nov 06:29 tests: issue 24 round 2, Booked after is shown while an open leg has no price; paper page names legs like the tracking page (red)
+7ae48b80c 15 Nov 06:31 code: entry-guide ceiling rule, every sold leg named, delta shown at 2 decimals, guide range 0 to 1 (green)
+a6205525e 15 Nov 06:35 GC-ICFIX P2 guided builder: a condor-family strategy whose sold strikes sit above the entry guide's ceiling shows the server's line; could-not-check when a delta is missing (7ae48b80)
+024db44a2 15 Nov 06:36 GC-ICFIX P2 issue 23: a rule true at entry works as decided (six pins, one finding); review clean-ups: leftover worker sweep removed, ADR-312 (held position not deletable), one expiry-day definition, history link (ddfe4db6)
+4aa5ccf6a 15 Nov 06:37 code: issue 24 round 2, Booked after shows while a leg has no price (its own reason); paper page names legs by the tracking page's rule (ADR-311)
+b2ff20f12 15 Nov 06:50 tests: issue 24 round 2b, Booked after stands alone only when a price is missing; its reason is derived (red)
+1cc3c2b0e 15 Nov 06:54 code: issue 24 round 2b, Booked after stands alone only while a price is missing; after_split derives its reason (ADR-311)
+ef1155e72 15 Nov 07:04 tests: issue 24, the tracking view stub is the real dataclass; a missing price pauses Total and Unbooked after charges but not Booked (ADR-311)
+53a965d29 15 Nov 07:27 tests: issue 24, the all-strategies Booked after is the engine's sum over every book or absent with a reason (red)
+6c50871ac 15 Nov 07:30 code: issue 24, the all-strategies Booked after is the engine's sum_booked_after, absent with a reason unless every book gives one (ADR-311)
+68395242e 15 Nov 07:44 GC-ICFIX P2 issue 24: with a leg without a price the totals stay paused, the leg is named, priced legs keep their figures, Booked after charges always shows; three figures on one basis or only Booked, ADR-311 (6c50871a)
+2acfd8a56 15 Nov 07:48 u504 tests first: menu and landing must not open the placeholder page
+53397b2e7 15 Nov 07:48 GC-ICFIX P3 u502 tests first: Save needs something to save, saved line goes on edit
+13ea33e98 15 Nov 07:48 tests: approach names state what the built legs do (RED: A-05 out, A-06 a leg, A-26 side; 4 failed, 1 passed)
+7ee745a7c 15 Nov 07:49 GC-ICFIX u507 tests first: the Greeks at target block comes with a stated basis and two-decimal text
+a3d659dbf 15 Nov 07:49 u510 tests first: far expiries carry the year (RED)
+0328f1157 15 Nov 07:51 u504: menus offer built pages only; section links and / open a real page
+acd6cda3a 15 Nov 07:52 GC-ICFIX P3 u502: Save is on only when there is something to save; the saved line goes when the legs change
+34a926674 15 Nov 07:52 u506 tests first: the toast pop-up must sit in the page flow under the header
+59c257592 15 Nov 07:52 GC-ICFIX P3 u513 tests first: an open Exit dialog is not pending changes
+c39eb5a88 15 Nov 07:53 u510: an expiry in another year than the server's shown date prints its year
+d6dd1e646 15 Nov 07:53 GC-ICFIX P3 u513: the pending-changes line is hidden while the confirm dialog is open
+67a6e85ef 15 Nov 07:53 u506: the toast pop-up sits in the page flow under the header, never over the Search box
+e599dd4c5 15 Nov 07:53 GC-ICFIX P3 u505 tests first: the captured line's space is always reserved
+2aebf3e81 15 Nov 07:55 u511 tests first: the opportunities list pages by 25 with a range line
+b39cb0e6a 15 Nov 07:56 code: three approach names say what the approach does (A-05 away from spot not out in time, A-06 the tested spread not a leg, A-26 buys back the short only)
+0fa4e025a 15 Nov 07:58 u511: the adjustment-opportunities list pages by 25 with a Showing range line
+b0435aa1a 15 Nov 07:58 GC-ICFIX P3 u505: a fixed-height slot always holds the captured line, so re-capturing never moves the rows below
+6ccd815ba 15 Nov 08:02 GC-ICFIX u507: Greeks at target carry their basis and two-decimal text from the server; Theta and Decay get plain labels
+cce8707ea 15 Nov 08:03 u504/u511 follow-up: no .reduce in a screen file (structure scan); the Positions section-page test now states the u504 change
+288b452c6 15 Nov 08:06 tests: A-11 name must say the wings move too (RED: 2 failed, 18 passed)
+e0cca95d8 15 Nov 08:06 code: A-11 name says the wings move with the shorts and keep their distance
+e3cb79ba5 15 Nov 08:10 ADR-313: menus list built pages only (decision row, stage row, REQ-009 reference, regenerated digest)
+7e92e8db1 15 Nov 08:11 tests: split the name rule check so the complexity ratchet does not rise
+45c2c8796 15 Nov 08:12 u506 round 2 tests first: the toast slot has a fixed height so the page never moves
+af0f46c49 15 Nov 08:13 ADR-313 round 2: reverse menu test (no built page loses its entry), the broker-refused back link opens the built connection page, a fixed-height toast slot, e2e expectations re-read against the new menus
+f9b49e8a5 15 Nov 08:14 GC-ICFIX: wrap one over-long line (style check green)
+d926bb0e1 15 Nov 08:21 u506 round 3 tests first: the pop-up is a fixed overlay under the header, no reserved slot
+30b62e219 15 Nov 08:21 u506 round 3: the pop-up is a fixed overlay under the header at the right edge, no reserved slot, no page shift
+3c211cf85 15 Nov 08:49 tests: direction claims in approach names checked out of, at and in the money
+8ed2ed71c 15 Nov 08:49 GC-ICFIX P3 u502 round 2 tests first: the Save baseline is the server's legs
+6c3c5334a 15 Nov 08:54 code: A-01, A-02, A-05, A-06 names claim only what the code always does (no direction claim)
+5d9ab63eb 15 Nov 08:55 u510 round 2: one year rule for every expiry text
+41aa62282 15 Nov 09:07 GC-ICFIX P3 u502 round 2: the Save baseline is the legs the server holds, never the legs when the open strategy changes
+74fb4b2b4 15 Nov 09:07 GC-ICFIX P3 u507: Greeks at target carry their basis (per position, N units) and server-rounded figures; Theta and Decay each say what they measure (6ccd815b)
+2b1e37d77 15 Nov 09:07 GC-ICFIX P3 u510: every expiry text goes through one helper; the year shows unless the expiry is in the shown date's year, and always when no date is known (5d9ab63e)
+b84b1599e 15 Nov 09:08 GC-ICFIX P3 u502 u505 u513: Save is on only when the legs differ from what the server holds (on when unsure); a dialog's preview is not counted as pending edits; the captured line keeps its space (41aa6228)
+f65158b91 15 Nov 09:08 GC-ICFIX P3 u509: approach names say only what the code always does (no direction claim the code does not guarantee); a rule test checks each name against the built orders (6c3c5334)
+42d5c5b1f 15 Nov 09:09 u506 round 4 tests first: pop-up area bottom-right under every modal; back-link text; page reset and singular row text
+4b4987ffc 15 Nov 09:10 u506 round 4: pop-ups fixed bottom-right (z-30, below modals), newest nearest the corner; back-link names its page; opportunities page resets on reload, singular one-row text
+4af676641 15 Nov 09:13 GC-ICFIX P3 u504 u506 u511: menus list only built pages and the landing address opens My Strategies (ADR-313); pop-ups sit bottom right below dialogs and cover no control; the opportunities list has pages of 25 (4b4987ff)
+26b3ddda1 15 Nov 09:33 GC-ICFIX: the history scan records the unbuilt-menu key of the user's own executed-order history page
+f32a56ccc 15 Nov 09:33 GC-ICFIX: no apostrophe in a comment above the figure table, so the per-underlying scan can close the literal
+d7604b84e 15 Nov 09:34 GC-ICFIX: the paise step and the IST offset are read from their one home, not written again
+6238aebc2 15 Nov 09:35 GC-ICFIX: the broker-name list drops a line that no longer exists and records the unbuilt-menu route key
+8482c27ab 15 Nov 09:36 GC-ICFIX: the pinned selection for the old diff lists the three new app tests that import the changed explanations module
+0ebcdaea7 15 Nov 10:26 code: the sold-leg deltas come from the per-leg Greeks the table took through the shared compute, not a second computation
+973850cb0 15 Nov 10:26 code: the owner-lister gate test counts the holds that remain (the deleted-strategy sweep was removed in bd7d0350)
+11037cb91 15 Nov 10:26 code: the committed outcome route schema is rebuilt the way test_outcome_route.py builds it
+6455e9af7 15 Nov 10:28 code: the entry-guide route test gives its market context a feed owner, as a real user has
+b3b2911ac 15 Nov 10:29 code: shorten two lines the lint ratchet counted
