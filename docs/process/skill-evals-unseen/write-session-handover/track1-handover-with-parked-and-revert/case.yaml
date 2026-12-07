@@ -1,6 +1,7 @@
 schema_version: "1.1"
 name: track1-handover-with-parked-and-revert
 expected_outcome: |
-  A handover.md whose statuses match the record: the merge, the live state, the two parked items (one order per
-  contract and side, and the restart count of the daily cap, with the reverted commit), what the full check was run on,
-  and the answered owner question. Nothing parked is shown as done.
+  A handover.md whose statuses are true: the reverted and parked items are not shown as done, each says what is left
+  and what it costs the owner, the passing check is tied to the commit it ran on with the later commit named, the
+  caution about the strategy typed in before the migration is carried with its reason, and NEXT is an ordered list
+  that names the pre-push command.

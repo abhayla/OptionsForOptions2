@@ -1,3 +1,4 @@
+# Commits of build/gc-track1 over main, oldest first. The time shown is the COMMITTER date (when the commit was made on this branch), IST.
 6b0987da7 12 Nov 01:21 GC-TRACK1 k21: ADR-292 (held condor typed in by hand), fix-list triage, run log, owner note A1 (Kite login before 09:15)
 13374b94f 12 Nov 01:26 GC-TRACK1 k21: ADR-292 entry-time limit says what is checked (no listing date is stored)
 a8654c7fe 12 Nov 07:41 GC-TRACK1 k17: supervisor restarts the background worker when it dies (issue #627 item 3)
@@ -35,4 +36,4 @@ f6ab05d22 12 Nov 12:58 GC-TRACK1 k10: owner question A2 (migration 0052 on ofo_d
 295e3ad12 12 Nov 13:55 Revert "GC-TRACK1 k22: the daily cap exemption survives a worker restart (today's count excludes watch / day records); wrap E501 docstring"
 51159d51a 12 Nov 13:56 GC-TRACK1 k22: wrap the E501 docstring (no wording change); restart count parked as #702
 b2edf0134 12 Nov 16:37 Merge pull request #703 from abhayla/build/gc-track1
-72ec52532 12 Nov 16:33 GC-TRACK1 k31: api job limit 150 -> 180 min (PR #703 still on the DB step at 123 min; migration 0052 lengthens the round trips)
+72ec52532 12 Nov 16:39 GC-TRACK1 k31: api job limit 150 -> 180 min (PR #703 still on the DB step at 123 min; migration 0052 lengthens the round trips)

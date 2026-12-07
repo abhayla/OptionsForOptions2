@@ -1,3 +1,4 @@
+# Commits of fix/gc-icfix since the earlier handover of 15 Nov, oldest first. The time shown is the COMMITTER date, IST.
 618026d33 15 Nov 04:10 GC-ICFIX issue 20: tests for deleting a practice-only strategy (ADR-293), red first
 58a2fd806 15 Nov 04:11 tests: guided builder entry-guide line, three states (red)
 6fe95040e 15 Nov 04:12 tests: adjustment history names the approach and shows on a closed trade (issue 21), red first
