@@ -214,7 +214,7 @@ def test_t9_every_run_must_be_finished_and_proven_loaded(tmp_path):
     assert "use not proven" in both(tmp_path / "q", after={"old1": runs}).stderr
 
 
-# --- GC-SKILLS2 t9: capture refuses unseen folders however the path is spelled -----------------------------------------
+# --- GC-SKILLS2 t9: capture refuses unseen folders however the path is spelled -------------------------------
 
 
 def fake_unseen(tmp_path, name="skill-evals-unseen"):
@@ -254,7 +254,7 @@ def test_t9_inputs_folder_holding_a_link_to_unseen_is_refused(tmp_path):
     (inputs / "sneaky").symlink_to(d)
     r = run(*capture_args(root, f["task"], f["what"], f["should"], "--inputs", str(inputs)))
     assert r.returncode == 2 and "unseen" in r.stderr
-    assert not list((root / "docs/process/skill-drafts/demo").glob("evals/*"))
+    assert not (root / "docs/process/skill-drafts/demo/evals").exists()
 
 
 def test_t9_case_variant_and_separator_variant_names_are_refused(tmp_path):

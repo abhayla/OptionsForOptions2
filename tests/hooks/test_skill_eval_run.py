@@ -116,7 +116,8 @@ elif mode != "empty":
         print(json.dumps({"type": "user", "message": {"content": [{"type": "text", "text": "# Demo heading\nbody"}]}}))
         stream("success", "completed", 0)
     if mode == "name_readonly":
-        print(json.dumps({"type": "user", "message": {"content": [{"type": "tool_result", "content": "# Demo heading"}]}}))
+        block = {"type": "tool_result", "content": "# Demo heading"}
+        print(json.dumps({"type": "user", "message": {"content": [block]}}))
         stream("success", "completed", 0)
     if mode == "name_plain":
         stream("success", "completed", 0)
@@ -2592,7 +2593,8 @@ def manual_skill(tmp_path, manual=True):
     d = tmp_path / ("manual" if manual else "auto")
     d.mkdir()
     flag = "disable-model-invocation: true\n" if manual else ""
-    (d / "SKILL.md").write_text(f"---\nname: demo\ndescription: d\n{flag}---\n\n# Demo heading\n\nbody\n", encoding="utf-8")
+    text = f"---\nname: demo\ndescription: d\n{flag}---\n\n# Demo heading\n\nbody\n"
+    (d / "SKILL.md").write_text(text, encoding="utf-8")
     return d
 
 

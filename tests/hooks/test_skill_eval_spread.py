@@ -61,7 +61,7 @@ def lines_with(out, *words):
     return [ln for ln in out.splitlines() if all(w in ln for w in words)]
 
 
-# --- per case and overall numbers ---------------------------------------------------------------------------------
+# --- per case and overall numbers -----------------------------------------------------------------------
 
 
 def test_case_gap_larger_than_two_errors_is_shown(tmp_path):
@@ -146,7 +146,7 @@ def test_statement_worse_is_counted(tmp_path):
     assert "statements better 0 equal 1 worse 1" in out
 
 
-# --- the two-error bar rule, exact on the boundary ----------------------------------------------------------------
+# --- the two-error bar rule, exact on the boundary ------------------------------------------------------
 
 
 def bar_run(tmp_path, bar, lead="0.60"):
@@ -204,7 +204,7 @@ def test_bar_without_lead_or_without_cases_root_is_exit_2(tmp_path):
     assert run(tmp_path, "--rule", "nonsense", "--cases-root", str(kdir(tmp_path)))[0] == 2
 
 
-# --- cases-root, configuration names ------------------------------------------------------------------------------
+# --- cases-root, configuration names --------------------------------------------------------------------
 
 
 def test_case_folders_must_equal_the_cases_under_the_root(tmp_path):
@@ -247,7 +247,7 @@ def test_mixed_baseline_names_across_cases_is_exit_2(tmp_path):
     assert "different configuration names" in out
 
 
-# --- same texts in every run --------------------------------------------------------------------------------------
+# --- same texts in every run ----------------------------------------------------------------------------
 
 
 def test_statement_lists_that_differ_between_runs_are_exit_2(tmp_path):
@@ -323,7 +323,7 @@ def test_hashes_present_in_some_runs_only_is_exit_2(tmp_path):
     assert "recorded hash fields differ" in out
 
 
-# --- what the run recorded ----------------------------------------------------------------------------------------
+# --- what the run recorded ------------------------------------------------------------------------------
 
 
 def test_outcomes_attempts_and_quote_misses_are_printed_or_not_recorded(tmp_path):
@@ -353,7 +353,7 @@ def test_t7_permission_denials_are_printed_per_case_and_configuration(tmp_path):
     assert "  without_skill permission denials: not recorded" in out
 
 
-# --- the rules ----------------------------------------------------------------------------------------------------
+# --- the rules ------------------------------------------------------------------------------------------
 
 OD_GOOD = {
     "away-1": ("away", [10, 10, 10], [2, 2, 2]),
@@ -463,7 +463,7 @@ def test_coordinate_needs_a_helper_case(tmp_path):
     assert "needs at least one `helper` case" in out
 
 
-# --- fail closed on bad input (kept from the first version) ---------------------------------------------------------
+# --- fail closed on bad input (kept from the first version) -----------------------------------------------
 
 
 def test_single_run_layout_needs_runs_1_and_says_only_one_run(tmp_path):
@@ -653,7 +653,7 @@ def test_t4_runs_that_recorded_nothing_are_not_gated(tmp_path):
     assert "permission denials not recorded; absent passes not recorded" in out
 
 
-# --- t6: runs where the skill did not load are never folded into a lead ----------------------------------------------
+# --- t6: runs where the skill did not load are never folded into a lead ------------------------------------
 
 
 def build_loaded(root, loaded_flags, skill_runs, base_runs, case="c1"):
@@ -697,7 +697,7 @@ def test_t6_old_and_new_listed_keys_are_both_read(tmp_path):
     assert lines_with(out, "with_skill not loaded:", "in the program list in 3 of 3")
 
 
-# --- GC-SKILLS2 t9: a by-name run with no proof of use is not proven, so no lead -----------------------------------------
+# --- GC-SKILLS2 t9: a by-name run with no proof of use is not proven, so no lead -------------------------------
 
 
 def test_t9_unproven_use_gives_no_lead_and_is_printed(tmp_path):

@@ -1366,6 +1366,19 @@ def started_by_name(a, copy):
     return split_front(read_text(md))[0].get("disable-model-invocation", "").lower() == "true"
 
 
+def skill_loaded_of(a, parsed, by_name):
+    """True, False or None (not known) for a with-skill run. A run started by name is loaded only on proof in the
+    stream (expansion marker, Skill tool call, or the skill body in a user or system event); no proof is None."""
+    if a.config == "without_skill":
+        return None
+    loaded = None
+    if parsed is not None:
+        name = a.skill_name_in_copy or a.skill
+        loaded = any(s == name or s.endswith(":" + name) for s in parsed["skills_loaded"])
+        loaded = loaded or parsed["skill_expanded"] or (by_name and parsed["skill_body_seen"])
+    return None if by_name and not loaded else loaded
+
+
 def run_in(a, work, case_dir, repo, full, task, texts):  # noqa: PLR0913, PLR0915
     """Build the copy, make the call, collect the outputs in the staging area, then put the run folder in place."""
     prompt, tools, timeout_s, max_turns = task
@@ -1433,17 +1446,7 @@ def run_in(a, work, case_dir, repo, full, task, texts):  # noqa: PLR0913, PLR091
     attempts_path = run_dir.parent / f"attempts-run-{a.run}.jsonl"
     attempt_count = counted_attempts(attempts_path) + (0 if a.force else 1)
     attempt_count = max(attempt_count, 1)
-    loaded = None
-    if a.config != "without_skill":
-        name = a.skill_name_in_copy or a.skill
-        if parsed is not None:
-            loaded = any(s == name or s.endswith(":" + name) for s in parsed["skills_loaded"])
-            loaded = loaded or parsed["skill_expanded"]
-            if by_name:
-                loaded = loaded or parsed["skill_body_seen"]
-        # a run started by name is loaded only on proof in the stream; no proof is null, never True
-        if by_name and not loaded:
-            loaded = None
+    loaded = skill_loaded_of(a, parsed, by_name)
     write_json(
         new / "run.json",
         {
