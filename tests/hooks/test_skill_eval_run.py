@@ -129,8 +129,16 @@ elif mode != "empty":
 """
 
 
+FIXED_GIT_ENV = {
+    "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t", "GIT_AUTHOR_DATE": "2026-01-01T00:00:00Z",
+    "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t", "GIT_COMMITTER_DATE": "2026-01-01T00:00:00Z",
+}
+
+
 def sh(args, cwd, **kw):
-    return subprocess.run(args, cwd=cwd, capture_output=True, text=True, check=True, **kw).stdout
+    """Run a command; git commits get a fixed identity and date so hashes (and short ids) are stable."""
+    env = {**os.environ, **FIXED_GIT_ENV, **(kw.pop("env", None) or {})}
+    return subprocess.run(args, cwd=cwd, capture_output=True, text=True, check=True, env=env, **kw).stdout
 
 
 @pytest.fixture
@@ -1642,6 +1650,8 @@ def test_i4a_facts_lines_say_yes_or_no_at_the_frozen_commit(world):
     repo, frozen = world["repo"], world["sha"]
     later = _later_commit(repo)
     first = sh(["git", "rev-parse", "HEAD~2"], repo).strip()
+    for name, sha in (("first", first), ("later", later)):
+        assert not sha[:9].isdigit(), f"fixed test commit {name} {sha[:9]} is all digits; digit-id rule would apply"
     answer = [
         (
             "stdout.txt",
