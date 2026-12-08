@@ -148,6 +148,7 @@ def read_run(folder):  # noqa: C901
         "absent_passes": count_of(summary.get("absent_passes")),
         "skill_loaded": None,
         "unproven": False,
+        "commit": None,
         "listed": None,
         "contained": None,
         "denials": None,
@@ -159,6 +160,7 @@ def read_run(folder):  # noqa: C901
             outcome = info.get("outcome")
             attempts = count_of(info.get("attempts"))
             extra["skill_loaded"] = info.get("skill_loaded")
+            extra["commit"] = info.get("commit")
             extra["unproven"] = info.get("skill_use_unproven") is True and info.get("skill_loaded") is None
             # renamed in t6; runs written before it hold the old key
             extra["listed"] = info.get("skill_in_program_list", info.get("skill_listed_in_session"))

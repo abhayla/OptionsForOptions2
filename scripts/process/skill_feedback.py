@@ -11,10 +11,12 @@ source: feedback, files/, graders/ with a TODO: statements are written by someon
 appends a friction-log row. It refuses any path under skill-evals-unseen (unseen cases stay unseen).
 
 gate compares the `with_skill` runs of two iterations (before = the live skill, after = the candidate), case by case.
-PASS only when (a) the new case's mean rises, (b) no other case's mean falls by more than two errors of the
-difference (the error of a case mean is the spread tool's: sample variance of the run pass rates / runs; the error
-of a difference is the root of the two squared errors; compared exactly on squares), and (c) no statement that
-passed in every run before fails in any run after. Exit 0 PASS, 1 FAIL, 2 unreadable or inconsistent input.
+PASS only when (a) the new case's mean rises by more than two errors of the difference (the error of a case mean is
+the spread tool's: sample variance of the run pass rates / runs; the error of a difference is the root of the two
+squared errors; compared on squares), (b) no other case's mean falls at all (owner rule: keep every old case at least
+as good; no noise allowance), and (c) no statement that passed in every run before fails in any run after. Exit 2
+(not decided) unless every case has equal run counts of at least 3 in both iterations, identical statement texts in
+every run, equal frozen commit and grading hashes, and every run finished with skill_loaded true. Exit 0 PASS, 1 FAIL.
 Standard library only.
 """
 
@@ -34,7 +36,7 @@ ROOT = HERE.parents[1]
 UNSEEN = "skill-evals-unseen"
 NAME = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 TWO = 2
-MIN_RUNS = 2
+MIN_RUNS = 3
 SLUG_WORDS = 6
 SLUG_MAX = 40
 
@@ -135,6 +137,33 @@ def capture(args):
     return 0
 
 
+SKIPPED_HASHES = frozenset({"facts", "skill_files"})  # per answer, or differing by design between before and after
+
+
+def check_runs(case, side, runs):
+    """Fault unless every run finished, proved the skill was used, and agrees with the first run (commit, hashes,
+    statement texts). Returns the first run."""
+    first = next(iter(runs.values()))
+    texts = [t for t, _ in first.statements]
+    for n, r in runs.items():
+        where = f"{case} {side} run-{n}"
+        if r.outcome != "finished":
+            raise Fault(f"FAULT {where} outcome is {r.outcome!r}, not finished")
+        if r.extra.get("skill_loaded") is not True:
+            raise Fault(f"FAULT {where}: use not proven (skill_loaded {r.extra.get('skill_loaded')!r}, needs true)")
+        if not r.extra.get("commit"):
+            raise Fault(f"FAULT {where} records no frozen commit")
+        if [t for t, _ in r.statements] != texts:
+            raise Fault(f"FAULT statement text lists differ inside {case} {side} (run-{n} against the first run)")
+        if guarded_hashes(r) != guarded_hashes(first) or r.extra["commit"] != first.extra["commit"]:
+            raise Fault(f"FAULT frozen commit or grading hashes differ inside {case} {side} (run-{n})")
+    return first
+
+
+def guarded_hashes(run):
+    return {k: v for k, v in run.hashes.items() if k.rsplit(".", 1)[-1] not in SKIPPED_HASHES}
+
+
 def load_iteration(path, mod):
     """{case: {run number: Run}} for the with_skill folders of one iteration."""
     root = Path(path)
@@ -151,7 +180,7 @@ def load_iteration(path, mod):
         except mod.Fault as exc:
             raise Fault(str(exc)) from exc
         if len(cases[case_dir.name]) < MIN_RUNS:
-            raise Fault(f"FAULT {case_dir.name} has fewer than {MIN_RUNS} runs; the error needs at least {MIN_RUNS}")
+            raise Fault(f"FAULT {case_dir.name} has fewer than {MIN_RUNS} runs; the gate needs at least {MIN_RUNS}")
     if not cases:
         raise Fault(f"FAULT no case under {root}")
     return cases
@@ -175,6 +204,13 @@ def statement_counts(runs):
 
 
 def gate(args):
+    try:
+        return gate_checked(args)
+    except (IndexError, KeyError, TypeError, ValueError, AttributeError) as exc:
+        raise Fault(f"FAULT input has an unexpected shape: {type(exc).__name__}: {exc}") from exc
+
+
+def gate_checked(args):  # noqa: C901
     mod = spread()
     before, after = load_iteration(args.before, mod), load_iteration(args.after, mod)
     if set(before) != set(after):
@@ -187,9 +223,16 @@ def gate(args):
     reasons, lines = [], []
     for case in sorted(before):
         b_runs, a_runs = before[case], after[case]
-        b_texts = [t for t, _ in next(iter(b_runs.values())).statements]
-        if b_texts != [t for t, _ in next(iter(a_runs.values())).statements]:
+        if len(b_runs) != len(a_runs):
+            raise Fault(f"FAULT run count differs in case {case}: before {len(b_runs)}, after {len(a_runs)}")
+        b_first, a_first = check_runs(case, "before", b_runs), check_runs(case, "after", a_runs)
+        b_texts = [t for t, _ in b_first.statements]
+        if b_texts != [t for t, _ in a_first.statements]:
             raise Fault(f"FAULT statement lists differ between before and after in case {case}")
+        if b_first.extra["commit"] != a_first.extra["commit"]:
+            raise Fault(f"FAULT frozen commit differs between before and after in case {case}")
+        if guarded_hashes(b_first) != guarded_hashes(a_first):
+            raise Fault(f"FAULT grading hashes differ between before and after in case {case}")
         mb, vb = mean_and_err2(b_runs)
         ma, va = mean_and_err2(a_runs)
         diff = ma - mb
@@ -200,8 +243,10 @@ def gate(args):
         if case == args.new_case:
             if diff <= 0:
                 reasons.append(f"{case}: new case not improved (before {pct(mb)}, after {pct(ma)})")
-        elif diff < 0 and diff * diff > 4 * (vb + va):
-            reasons.append(f"{case}: mean dropped from {pct(mb)} to {pct(ma)}, beyond two errors")
+            elif diff * diff <= 4 * (vb + va):
+                reasons.append(f"{case}: rise within noise (rise {pct(diff)}, two errors {pct(_two_err(vb + va))})")
+        elif diff < 0:
+            reasons.append(f"{case}: mean dropped from {pct(mb)} to {pct(ma)} (no drop of an old case is allowed)")
         bc, bn = statement_counts(b_runs)
         ac, an = statement_counts(a_runs)
         reasons.extend(

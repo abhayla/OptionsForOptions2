@@ -71,12 +71,19 @@ def test_capture_refuses_unseen_path_and_existing_case(tmp_path):
     assert again.returncode == 2 and "exists" in again.stderr
 
 
-def grade(folder, flags):
+def grade(folder, flags, run_info=None, hashes=None, names=None):
     folder.mkdir(parents=True)
-    items = [{"text": f"s{i}", "passed": ok, "evidence": "q"} for i, ok in enumerate(flags)]
+    info = {"outcome": "finished", "skill_loaded": True, "commit": "c" * 40, "hashes": {"prompt": "h1"}}
+    info.update(run_info or {})
+    (folder / "run.json").write_text(json.dumps(info), encoding="utf-8")
+    items = [
+        {"text": (names or [f"s{i}" for i in range(len(flags))])[i], "passed": ok, "evidence": "q"}
+        for i, ok in enumerate(flags)
+    ]
     p = sum(flags)
     summ = {"passed": p, "failed": len(flags) - p, "total": len(flags), "pass_rate": p / len(flags)}
-    (folder / "grading.json").write_text(json.dumps({"expectations": items, "summary": summ}), encoding="utf-8")
+    data = {"expectations": items, "summary": summ, **({"hashes": hashes} if hashes else {})}
+    (folder / "grading.json").write_text(json.dumps(data), encoding="utf-8")
 
 
 def iteration(root, spec):
@@ -130,3 +137,78 @@ def test_gate_exit_2_on_missing_case_or_folder(tmp_path):
     assert r.returncode == 2
     r = run("gate", "--skill", "demo", "--before", str(b), "--after", str(b), "--new-case", "zzz")
     assert r.returncode == 2
+
+
+# --- GC-SKILLS2 t9: the gate keeps every old case at least as good (owner rule), with no noise allowance -------------
+
+
+def custom(tmp_path, side, case, runs):
+    """Write one case of one side; runs is a list of (flags, kwargs for grade)."""
+    for n, (flags, kw) in enumerate(runs, 1):
+        grade(tmp_path / side / case / "with_skill" / f"run-{n}", flags, **kw)
+
+
+def both(tmp_path, before=None, after=None):
+    """The OLD iteration and a better-or-equal after, with chosen cases replaced (case -> list of (flags, kw))."""
+    for side, repl in (("before", before or {}), ("after", after or {})):
+        for case, flags in (dict(OLD) if side == "before" else {**OLD, "new": [[T, T, T, T]] * 3}).items():
+            if case not in repl:
+                custom(tmp_path, side, case, [(f, {}) for f in flags])
+        for case, runs in repl.items():
+            custom(tmp_path, side, case, runs)
+    return run("gate", "--skill", "demo", "--before", str(tmp_path / "before"), "--after", str(tmp_path / "after"),
+               "--new-case", "new")
+
+
+def test_t9_any_drop_of_an_old_case_fails_even_inside_noise(tmp_path):
+    noisy_before = [([T, T, T, T], {}), ([F, F, F, F], {}), ([T, T, T, T], {})]
+    noisy_after = [([T, T, T, T], {}), ([F, F, F, F], {}), ([T, T, T, F], {})]
+    r = both(tmp_path, {"old1": noisy_before}, {"old1": noisy_after})
+    assert r.returncode == 1 and "old1" in r.stdout and "dropped" in r.stdout
+
+
+def test_t9_run_counts_and_minimum_runs(tmp_path):
+    r = both(tmp_path, after={"old1": [([T, T, F, F], {})] * 4})
+    assert r.returncode == 2 and "run count" in r.stderr
+    r = both(tmp_path / "x", {"old1": [([T, T, F, F], {})] * 2}, {"old1": [([T, T, F, F], {})] * 2})
+    assert r.returncode == 2 and "at least 3" in r.stderr
+
+
+def test_t9_statement_text_must_match_across_all_runs(tmp_path):
+    odd = [([T, T, F, F], {})] * 2 + [([T, T, F, F], {"names": ["s0", "s1", "s2", "other"]})]
+    r = both(tmp_path, after={"old1": odd})
+    assert r.returncode == 2 and "statement" in r.stderr
+    r = both(tmp_path / "y", before={"old1": odd})
+    assert r.returncode == 2 and "statement" in r.stderr
+
+
+def test_t9_a_run_with_a_different_statement_count_is_exit_2_not_a_traceback(tmp_path):
+    short = [([T, T, F, F], {})] * 2 + [([T, T], {})]
+    r = both(tmp_path, after={"old1": short})
+    assert r.returncode == 2 and "Traceback" not in r.stderr
+
+
+def test_t9_new_case_rise_within_noise_fails(tmp_path):
+    before = [([F, F, F, F], {}), ([T, T, T, T], {}), ([F, F, F, F], {})]
+    after = [([T, T, T, T], {}), ([F, F, F, F], {}), ([T, T, T, T], {})]
+    r = both(tmp_path, {"new": before}, {"new": after})
+    assert r.returncode == 1 and "rise within noise" in r.stdout
+
+
+def test_t9_commit_and_hashes_must_be_equal(tmp_path):
+    other = [([T, T, F, F], {"run_info": {"commit": "d" * 40}})] * 3
+    r = both(tmp_path, after={"old1": other})
+    assert r.returncode == 2 and "commit" in r.stderr
+    other = [([T, T, F, F], {"hashes": {"prompt": "zzz"}})] * 3
+    r = both(tmp_path / "z", after={"old1": other})
+    assert r.returncode == 2 and "hash" in r.stderr
+
+
+def test_t9_every_run_must_be_finished_and_proven_loaded(tmp_path):
+    for n, info in enumerate(({"skill_loaded": None}, {"skill_loaded": False}, {"outcome": "turn_limit"})):
+        runs = [([T, T, F, F], {})] * 2 + [([T, T, F, F], {"run_info": info})]
+        r = both(tmp_path / str(n), after={"old1": runs})
+        assert r.returncode == 2, (info, r.stdout)
+    assert "use not proven" in r.stderr or "finished" in r.stderr
+    runs = [([T, T, F, F], {})] * 2 + [([T, T, F, F], {"run_info": {"skill_loaded": None}})]
+    assert "use not proven" in both(tmp_path / "q", after={"old1": runs}).stderr

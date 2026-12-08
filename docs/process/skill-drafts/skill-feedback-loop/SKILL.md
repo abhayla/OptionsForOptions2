@@ -25,11 +25,14 @@ open cases, old and new, 3 runs each (`skill_eval_run.py`), into a new iteration
 `python scripts/process/skill_feedback.py gate --skill <name> --before <iteration-live> --after <iteration-candidate>
 --new-case <fb case>`. Exit 1 (FAIL): discard the candidate, record the reasons in the friction row; at most 2 drafts
 per case, then park it with the evidence (rule B1). Exit 2: fix the input; the gate did not decide.
-Exit 0 (PASS): the new case rose and nothing was lost; go to step 4.
+Exit 0 (PASS): the new case's mean rose by more than two errors of the difference, and no old case's mean fell at all
+(any drop, however small, is a FAIL; no noise allowance). Exit 2 when the runs do not allow that claim: fewer than 3
+runs per case, unequal run counts, statement texts differing between runs, a different frozen commit or grading hash,
+a run not finished, or a run whose use of the skill is not proven (`skill_loaded` not true). Then go to step 4.
 
 ## 4. Owner approval
 Nothing goes live on PASS alone. Send the owner this message, with the numbers from the gate output:
-"Skill <name>: fix ready. Failure: <one line>. New case: <before> to <after>. Old cases: <n> checked, none worse
+"Skill <name>: fix ready. Failure: <one line>. New case: <before> to <after>. Old cases: <n> checked, no old case's mean lower, not even slightly
 (largest change <case> <+/-x.xxx>). Change: <one line of the general rule added>. Files: <path of the candidate>.
 Approve to make it live? Yes / No."
 Only after the owner's yes: copy the candidate into the live skill folder and set the friction row to done. On No, keep

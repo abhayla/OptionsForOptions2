@@ -271,9 +271,11 @@ improving". Accepted in a gated form; tool `scripts/process/skill_feedback.py`, 
 2. Draft: a helper drafts a fix from general rules only (never the case's figures, names or ids) and the candidate is
    run on all the skill's open cases, old and new, `--runs 3`, into a new iteration.
 3. Gate: `skill_feedback.py gate --before <iteration of the live skill> --after <iteration of the candidate>
-   --new-case <case>`. FAIL (exit 1) discards the candidate when the new case does not rise, an old case's mean falls
-   by more than two errors of the difference (the error definition of section 4), or a statement that passed in every
-   run now fails in any. PASS (exit 0) only sends the candidate to the owner; it goes live after the owner's yes.
+   --new-case <case>`. FAIL (exit 1) discards the candidate when the new case's mean does not rise by more than two errors
+   of the difference (the error definition of section 4), when any old case's mean falls at all (owner rule: keep every
+   old case at least as good; no noise allowance), or when a statement that passed in every run now fails in any. Exit 2
+   when a case has fewer than 3 runs or unequal run counts, statement texts differ between runs, the frozen commit or
+   grading hashes differ, a run did not finish, or `skill_loaded` is not true ("use not proven"). PASS (exit 0) only sends the candidate to the owner; it goes live after the owner's yes.
 4. Unseen cases are untouched: never read, never used to draft or gate; they give verdicts only (section 7). The tool
    refuses any path under `skill-evals-unseen`. A case from feedback joins the open set only, so the open set grows
    and the unseen set stays as frozen.
