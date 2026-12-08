@@ -18,8 +18,14 @@ Usage: python audit_unmerged.py [--repo DIR] [--remote origin] [--main origin/ma
                  different shas.
   --tags PREFIX  also audit every tag under refs/tags/PREFIX (e.g. archive/) as if it were a branch: a deleted branch
                  often survives only as an archive tag.
-Exit 0 when the audit ran, 2 on a bad repository, 3 when there is nothing to audit (no remote branches and no tags
-matched: an empty audit is not a clean one), 1 when --self-test fails.
+Also printed: "RECORD ROWS" (rows per label and proof, "could not parse" when the table differs), "RECORD TAGS" (rows
+per tag), "OWN TAG" (another tag sits exactly at a row's sha), "tag is N commits beyond the row's sha" (OK-CONTAINS),
+and "SHARED PATCHES | a | b | K" (K commits with no patch-equivalent on main that both audited refs carry, so their
+patch counts must not be added). A ref with no merge base with main, or more than MAX_UNIQUE commits not on main, is
+CANNOT-TELL "no common history" at once.
+Exit codes: 0 the audit ran; 1 --self-test failed; 2 bad repository or unreadable record; 3 nothing to audit (no remote
+branches and no tags matched: an empty audit is not a clean one); 4 partial: main is missing, so no branch was
+audited, but the record checks (RECORD TAG, SHARED TAG, RECORD ROWS, RECORD TAGS) still ran.
 """
 import argparse
 import io
@@ -29,8 +35,12 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 from contextlib import redirect_stdout
 
+MAX_UNIQUE = 2000  # more unique commits than this: no useful comparison, answer CANNOT-TELL
+EXIT_BAD = 2
+EXIT_PARTIAL = 4
 HIST_MAX = 400  # commits of a path's history on main searched for the branch's version
 
 
@@ -59,14 +69,21 @@ def file_state(repo, main, tip, path):
 
 
 def audit_branch(repo, main, ref):
+    """(class, evidence, set of commits with no patch-equivalent on main)"""
+    nohist = f"no common history with main (no merge base, or more than {MAX_UNIQUE} commits not on main)"
+    if git(repo, "merge-base", main, ref)[0] != 0:
+        return "CANNOT-TELL", nohist, set()
+    rc, out = git(repo, "rev-list", "--count", f"{main}..{ref}")
+    if rc != 0 or int(out.strip() or 0) > MAX_UNIQUE:
+        return "CANNOT-TELL", nohist, set()
     rc, out = git(repo, "cherry", main, ref)
     if rc != 0:
-        return "CANNOT-TELL", "git cherry failed (no common history?)"
+        return "CANNOT-TELL", "git cherry failed", set()
     rows = [ln.split() for ln in out.splitlines() if ln.strip()]
     unique = [r[1] for r in rows if r[0] == "+"]
     total = len(rows)
     if not unique:
-        return "ALL-ON-MAIN", f"0 of {total} commits lack a patch-equivalent on main"
+        return "ALL-ON-MAIN", f"0 of {total} commits lack a patch-equivalent on main", set()
     files = []
     for sha in unique:
         rc, o = git(repo, "diff-tree", "--no-commit-id", "--name-only", "-r", "--root", "-m", sha)
@@ -74,7 +91,7 @@ def audit_branch(repo, main, ref):
     files = sorted(set(files))
     head = f"{len(unique)} of {total} commits have no patch-equivalent on main"
     if not files:
-        return "CANNOT-TELL", f"{head}; they touch no file (empty or merge commits)"
+        return "CANNOT-TELL", f"{head}; they touch no file (empty or merge commits)", set(unique)
     counts, first_bad = {}, None
     for f in files:
         st = file_state(repo, main, ref, f)
@@ -87,7 +104,7 @@ def audit_branch(repo, main, ref):
         on = sum(counts.get(k, 0) for k in ("same", "gone-both", "older-on-main"))
         cls = "ALL-ON-MAIN" if on == len(files) else ("NOT-ON-MAIN" if on == 0 else "PART-ON-MAIN")
     detail = ", ".join(f"{k} {v}" for k, v in sorted(counts.items()))
-    return cls, f"{head}; {len(files)} files: {detail}" + (f"; e.g. {first_bad}" if first_bad else "")
+    return cls, f"{head}; {len(files)} files: {detail}" + (f"; e.g. {first_bad}" if first_bad else ""), set(unique)
 
 
 ROW = re.compile(r"^\|[^|]*\|\s*`([^`]+)`\s*\|\s*([0-9a-f]{7,40})\s*\|[^`]*tag `([^`]+)`")
@@ -99,30 +116,73 @@ def tag_commit(repo, tag):
 
 
 def check_record_tags(repo, text):
-    """One line per record row that cites a tag: does the tag hold the row's sha? Then tags shared by different shas."""
+    """One line per record row that cites a tag: does the tag hold the row's sha? Then tags shared by different shas.
+    Returns the set of tags that sit exactly at some row's sha (a restore route under the branch's own sha)."""
     rows = [m.groups() for m in (ROW.match(ln) for ln in text.splitlines()) if m]
-    counts, by_tag = {}, {}
+    counts, by_tag, own = {}, {}, set()
     for ref, sha, tag in rows:
         by_tag.setdefault(tag, set()).add(sha)
         tip = tag_commit(repo, tag)
+        full, extra = None, ""
+        rc, o = git(repo, "rev-parse", "--verify", "-q", f"{sha}^{{commit}}")
+        if rc == 0:
+            full = o.strip()
         if tip is None:
             st = "TAG-MISSING"
         elif tip.startswith(sha):
             st = "OK-POINTS-AT"
+        elif full is None:
+            st = "SHA-UNKNOWN"
+        elif git(repo, "merge-base", "--is-ancestor", full, tip)[0] == 0:
+            st = "OK-CONTAINS"
+            n = git(repo, "rev-list", "--count", f"{full}..{tip}")[1].strip()
+            extra = f" (tag is {n} commits beyond the row's sha)"
         else:
-            rc, full = git(repo, "rev-parse", "--verify", "-q", f"{sha}^{{commit}}")
-            if rc != 0:
-                st = "SHA-UNKNOWN"
-            elif git(repo, "merge-base", "--is-ancestor", full.strip(), tip)[0] == 0:
-                st = "OK-CONTAINS"
-            else:
-                st = "WRONG-TAG"
+            st = "WRONG-TAG"
+            extra = f" (tag is at {tip[:12]})"
         counts[st] = counts.get(st, 0) + 1
-        print(f"RECORD TAG | {ref} | {sha} | {tag} | {st}" + (f" (tag is at {tip[:12]})" if tip and st == "WRONG-TAG" else ""))
+        print(f"RECORD TAG | {ref} | {sha} | {tag} | {st}{extra}")
+        if full and st != "OK-POINTS-AT":
+            for other in git(repo, "tag", "--points-at", full)[1].split():
+                if other != tag:
+                    own.add(other)
+                    print(f"OWN TAG | {ref} | {other}")
     for tag, shas in sorted(by_tag.items()):
         if len(shas) > 1:
             print(f"SHARED TAG | {tag} | cited with {len(shas)} different shas: {', '.join(sorted(shas))}")
-    print(f"{len(rows)} record rows cite a tag; " + (", ".join(f"{k} {v}" for k, v in sorted(counts.items())) or "none"))
+    summary = ", ".join(f"{k} {v}" for k, v in sorted(counts.items())) or "none"
+    print(f"{len(rows)} record rows cite a tag; {summary}")
+    return own
+
+
+GENERIC = re.compile(r"^\|[^|]*\|\s*`[^`]+`\s*\|\s*[0-9a-f]{7,40}\s*\|\s*([^|]*?)\s*\|[^|]*\|\s*(.*?)\s*\|?\s*$")
+
+
+def summarize_record(text):
+    """Rows per label and proof, rows per tag. Says so when the table does not have the expected columns."""
+    by, tags, bad = {}, {}, 0
+    for ln in text.splitlines():
+        if not ln.startswith("|") or "`" not in ln:
+            continue
+        m = GENERIC.match(ln)
+        if not m:
+            bad += 1
+            continue
+        label, proof = m.groups()
+        t = re.search(r"tag `([^`]+)`", proof)
+        kind = "tag" if t else ("ancestor" if "ancestor" in proof else (proof[:30] or "no proof"))
+        by[f"{label}/{kind}"] = by.get(f"{label}/{kind}", 0) + 1
+        if t:
+            tags[t.group(1)] = tags.get(t.group(1), 0) + 1
+    n = sum(by.values())
+    if not n:
+        print("RECORD ROWS | could not parse: no table rows of the form | kind | `ref` | sha | label | action | proof |"
+              + (f" ({bad} table lines did not parse)" if bad else ""))
+        return
+    print(f"RECORD ROWS | {n} rows | " + ", ".join(f"{k} {v}" for k, v in sorted(by.items())))
+    if bad:
+        print(f"RECORD ROWS | {bad} table lines did not parse")
+    print("RECORD TAGS | " + (", ".join(f"{k} {v}" for k, v in sorted(tags.items())) or "no row cites a tag"))
 
 
 def run(repo, remote, main, record, tags=None):
@@ -130,8 +190,11 @@ def run(repo, remote, main, record, tags=None):
         print(f"not a git repository: {repo}", file=sys.stderr)
         return 2
     if git(repo, "rev-parse", "--verify", "-q", main)[0] != 0:
-        print(f"no such ref: {main}", file=sys.stderr)
-        return 2
+        print(f"MAIN MISSING: no such ref: {main}. No branch was audited; fetch it, or answer from the inputs and say "
+              "they were not re-checked here. The record checks below do not need main.")
+        if record and check_record(repo, record, []) == EXIT_BAD:
+            return EXIT_BAD
+        return EXIT_PARTIAL
     shallow = git(repo, "rev-parse", "--is-shallow-repository")[1].strip() == "true"
     out = git(repo, "for-each-ref", "--format=%(refname)", f"refs/remotes/{remote}/")[1]
     refs = [r for r in out.split() if r not in (f"refs/remotes/{main}", f"refs/remotes/{remote}/HEAD")]
@@ -149,28 +212,40 @@ def run(repo, remote, main, record, tags=None):
     for ref in refs + tagrefs:
         if git(repo, "merge-base", "--is-ancestor", f"{ref}^{{commit}}", main)[0] == 0:
             continue  # merged: nothing to audit
-        cls, ev = audit_branch(repo, main, f"{ref}^{{commit}}")
+        cls, ev, uniq = audit_branch(repo, main, f"{ref}^{{commit}}")
         if shallow and cls != "ALL-ON-MAIN":
             cls = "CANNOT-TELL"
         label = "tag:" + ref[len("refs/tags/"):] if ref.startswith("refs/tags/") else ref[len("refs/remotes/"):]
-        rows.append((label, cls, ev))
+        rows.append((label, cls, ev, uniq))
         print(f"{label} | {cls} | {ev}")
     print(f"{len(rows)} refs not merged into {main}; "
           + ", ".join(f"{c} {sum(1 for r in rows if r[1] == c)}" for c in
                       ("ALL-ON-MAIN", "PART-ON-MAIN", "NOT-ON-MAIN", "CANNOT-TELL")))
-    if record:
-        try:
-            with open(record, encoding="utf-8", errors="replace") as f:
-                text = f.read()
-        except OSError as e:
-            print(f"cannot read record {record}: {e}", file=sys.stderr)
-            return 2
-        for label, cls, _ in rows:
-            short = label[len("tag:"):] if label.startswith("tag:") else (label.split("/", 1)[1] if "/" in label else label)
-            if cls != "ALL-ON-MAIN" and short not in text:
-                print(f"NOT IN RECORD | {label} | {cls}")
-        check_record_tags(repo, text)
+    ordered = sorted(rows)
+    for i, (a, _, _, ua) in enumerate(ordered):
+        for b, _, _, ub in ordered[i + 1:]:
+            if ua & ub:
+                print(f"SHARED PATCHES | {a} | {b} | {len(ua & ub)}")
+    if record and check_record(repo, record, rows) == EXIT_BAD:
+        return EXIT_BAD
     return 3 if not refs and not tagrefs else 0
+
+
+def check_record(repo, record, rows):
+    """Record checks; they need no main. Returns 2 when the record cannot be read."""
+    try:
+        with open(record, encoding="utf-8", errors="replace") as f:
+            text = f.read()
+    except OSError as e:
+        print(f"cannot read record {record}: {e}", file=sys.stderr)
+        return 2
+    summarize_record(text)
+    own = check_record_tags(repo, text)
+    for label, cls, _, _ in rows:
+        short = label[len("tag:"):] if label.startswith("tag:") else (label.split("/", 1)[1] if "/" in label else label)
+        if cls != "ALL-ON-MAIN" and short not in text and short not in own:
+            print(f"NOT IN RECORD | {label} | {cls}")
+    return 0
 
 
 def _rm_readonly(func, path, _exc):
@@ -212,6 +287,8 @@ def _self_test(d):
                         ("part", [("e.txt", "e\n"), ("f.txt", "f\n")]), ("none", [("g.txt", "g\n")])):
         g("checkout", "-q", "-b", name, base)
         tips[name] = commit(f"{name} work", *files)
+    g("checkout", "-q", "-b", "child", tips["part"])  # cut from "part": repeats its commit
+    tips["child"] = commit("child work", ("child.txt", "c\n"))
     g("checkout", "-q", "-b", "empty", base)
     g("commit", "-q", "--allow-empty", "-m", "empty work")
     tips["empty"] = g("rev-parse", "HEAD")
@@ -231,6 +308,7 @@ def _self_test(d):
     g("checkout", "-q", "-b", "side2", base)
     commit("lone work", ("lone.txt", "z\n"))
     g("tag", "archive/y/lone")
+    g("tag", "archive/z/own", gone)  # a second tag exactly at the sha of a record row, named in no record
     g("tag", "archive/x/landed", tips["merged"])  # a tag on a merged tip: nothing to audit
     g("checkout", "-q", "trunk")
     g("branch", "-q", "-D", "side", "side2")
@@ -244,6 +322,7 @@ def _self_test(d):
         f.write(row.format("miss", gone[:12], "archive/x/nope"))      # tag does not exist
         f.write(row.format("other", tips["none"][:12], "archive/x/gone"))  # tag holds another commit, shared tag
         f.write(row.format("unk", "deadbeefdead", "archive/x/gone"))  # sha not in the repository
+        f.write(f"| local | `anc` | {base[:12]} | CONTAINED | deleted | ancestor of origin/main |\n")
     buf = io.StringIO()
     with redirect_stdout(buf):
         code = run(d, "origin", "origin/main", rec, "archive/")
@@ -272,6 +351,54 @@ def _self_test(d):
             problems.append(f"record tag check: {who} should be {st}")
     if "SHARED TAG | archive/x/gone | cited with 3 different shas" not in out:
         problems.append("shared tag not flagged")
+    for line in ("tag is 1 commits beyond the row's sha", "OWN TAG | origin/sub | archive/x/gone"):
+        if not any(line in ln for ln in out.splitlines()):
+            problems.append(f"record tag line missing: {line}")
+    if "NOT IN RECORD | tag:archive/z/own" in out or "NOT IN RECORD | tag:archive/y/lone" not in out:
+        problems.append("own tag still called unrecorded, or a lone tag no longer reported")
+    for line in ("RECORD ROWS | 6 rows | CONTAINED/ancestor 1, CONTAINED/tag 5",
+                 "RECORD TAGS | archive/x/gone 3, archive/x/gone2 1, archive/x/nope 1", "1 table lines did not parse"):
+        if line not in out:
+            problems.append(f"record summary missing: {line}")
+    if "SHARED PATCHES | origin/child | origin/part | 1" not in out:
+        problems.append("shared patches not printed")
+    bad = io.StringIO()
+    odd = os.path.join(d, ".git", "odd.md")
+    with open(odd, "w", encoding="utf-8") as f:
+        f.write("| a | b |\n| 1 | 2 |\n")
+    with redirect_stdout(bad):
+        run(d, "origin", "origin/main", odd)
+    if "RECORD ROWS | could not parse" not in bad.getvalue():
+        problems.append("odd record table not reported as unparsed")
+    # a main with no common history must answer at once, not walk thousands of commits
+    g("checkout", "-q", "--orphan", "orph")
+    g("rm", "-rq", "-f", ".")
+    g("commit", "-q", "--allow-empty", "-m", "unrelated main")
+    g("update-ref", "refs/remotes/other/main", g("rev-parse", "HEAD"))
+    g("checkout", "-q", "-f", "trunk")
+    g("branch", "-q", "-D", "orph")
+    t0 = time.monotonic()  # (ref removed again below)
+    nohist = io.StringIO()
+    with redirect_stdout(nohist):
+        run(d, "origin", "other/main", None)
+    if time.monotonic() - t0 > 5 or "| CANNOT-TELL | no common history" not in nohist.getvalue():
+        problems.append("history-less main: not CANNOT-TELL 'no common history' within 5 s")
+    g("update-ref", "-d", "refs/remotes/other/main")
+    global MAX_UNIQUE
+    keep, MAX_UNIQUE = MAX_UNIQUE, 0
+    try:
+        too = audit_branch(d, "origin/main", "origin/part")
+    finally:
+        MAX_UNIQUE = keep
+    if too[0] != "CANNOT-TELL" or "no common history" not in too[1]:
+        problems.append("more than MAX_UNIQUE commits not refused")
+    # main missing: say so, still run the record checks, exit with the partial code
+    miss = io.StringIO()
+    with redirect_stdout(miss):
+        code3 = run(d, "origin", "origin/nomain", rec, "archive/")
+    text3 = miss.getvalue()
+    if code3 != EXIT_PARTIAL or "MAIN MISSING" not in text3 or "RECORD TAG | origin/gone" not in text3:
+        problems.append(f"main missing: exit {code3}, record checks not run")
     nothing = io.StringIO()
     with redirect_stdout(nothing):
         code2 = run(d, "nosuchremote", "origin/main", None)
