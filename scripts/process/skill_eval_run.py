@@ -692,6 +692,25 @@ LOGIN_FILES = ("/home/claude/.claude/remote/.oauth_token",)  # read-only; holds 
 SETPRIV_DROP = 'exec setpriv --no-new-privs --bounding-set -all --inh-caps -all --ambient-caps -all -- "$@"'
 DEV_NODES = ("null", "zero", "random", "urandom", "tty", "full")  # the only device nodes the call sees
 SCAN_SECONDS = 30
+SCAN_ENV = "SKILL_EVAL_SCAN_SECONDS"  # overrides SCAN_SECONDS (a slow or loaded host may need more)
+SCAN_TIMED_OUT = "124"  # exit status of `timeout` when the cap is hit
+SCAN_INFO = {}  # the last scan: {"seconds_cap", "seconds_used", "roots"}; contain_setup copies it into run.json
+
+
+class ScanTimeout(Fault):
+    """The scan hit its time cap: an explicit refusal (never a clean result, never None)."""
+
+
+def scan_cap(seconds=None):
+    """The cap in seconds: the argument, else the environment variable, else SCAN_SECONDS. Fault on a bad value."""
+    raw = seconds if seconds is not None else os.environ.get(SCAN_ENV) or SCAN_SECONDS
+    try:
+        cap = float(raw)
+    except (TypeError, ValueError):
+        cap = 0.0
+    if cap <= 0:
+        raise Fault(f"FAULT the scan time cap must be a positive number of seconds, got {raw!r}")
+    return int(cap) if cap == int(cap) else cap
 
 
 def interpreter_of(path):
@@ -836,30 +855,36 @@ def contain_cmd(masks, cmd, own=None, broad=None, drop=True):
     ]
 
 
-def scan_find(own_copy):
+def scan_find(own_copy, roots=("/",), seconds=None):
     """The `find` command line of the scan: every git repository, grader or unseen name, bundle or matching tar.
 
-    Looks everywhere (only /proc and /sys are pruned) and skips only the .git of the run's own copy. Matches: a `.git`
+    Looks under roots (default everywhere; only /proc and /sys are pruned)
+    and skips only the .git of the run's own copy. Matches: a `.git`
     dir or file; a bare repository (a HEAD file whose folder holds objects and refs); names grader* and
     skill?evals?unseen* in any case, as folders, files or links; *.bundle files; *.tar* files named like the repository.
     """
     skip = shlex.quote(f"{own_copy}/.git")
+    start = " ".join(shlex.quote(str(r)) for r in roots)
     named = "-iname 'grader*' -o -iname 'skill?evals?unseen*' -o -iname '*optionsforoptions*.tar*'"
     bare = "\\( -name HEAD -type f -execdir test -d objects -a -d refs \\; \\)"
     return (
-        f"timeout {SCAN_SECONDS} find / \\( -path /proc -o -path /sys -o -path {skip} \\) -prune -o "
+        f"timeout {scan_cap(seconds)} find {start} \\( -path /proc -o -path /sys -o -path {skip} \\) -prune -o "
         f"\\( {named} -o -name .git -o -name '*.bundle' -o {bare} \\) -print"
     )
 
 
-def scan_inside(masks, own, broad, cwd):
+def scan_inside(masks, own, broad, cwd, roots=("/",), seconds=None):  # noqa: PLR0913 (one scan, two test knobs)
     """Paths the call can see that point at another repository or at graders (see scan_find); cwd is the run's own
     copy folder (its own .git is the only repository allowed).
 
     Runs one `find` inside the same namespace the call gets. Any exit status of the scan but 0 is a Fault (it could
-    not run, could not read something, or did not finish); the stderr is kept in the FAULT text.
+    not run, could not read something, or did not finish); the stderr is kept in the FAULT text. A scan that hits
+    its cap raises ScanTimeout ("did not finish in N s"), never a hit list. roots limits the scan (tests); seconds
+    or the SKILL_EVAL_SCAN_SECONDS variable sets the cap. SCAN_INFO keeps the cap and the time used.
     """
-    find = f"{scan_find(cwd)}; echo SCAN-END $?"
+    cap = scan_cap(seconds)
+    find = f"{scan_find(cwd, roots, cap)}; echo SCAN-END $?"
+    started = time.monotonic()
     done = subprocess.run(
         contain_cmd(masks, ["sh", "-c", find], own, broad, drop=False),
         cwd=cwd,
@@ -867,10 +892,14 @@ def scan_inside(masks, own, broad, cwd):
         text=True,
         check=False,
     )
+    used = round(time.monotonic() - started, 2)
+    SCAN_INFO.update(seconds_cap=cap, seconds_used=used, roots=[str(r) for r in roots])
     lines = done.stdout.splitlines()
     err = (done.stderr or "").strip()[:300]
     if done.returncode or not lines or not lines[-1].startswith("SCAN-END"):
         raise Fault(f"FAULT the containment scan could not run ({(err or done.stdout.strip())[:300]})")
+    if lines[-1].split()[-1] == SCAN_TIMED_OUT:
+        raise ScanTimeout(f"FAULT the containment scan did not finish in {cap} s (refused; raise {SCAN_ENV})")
     if lines[-1].split()[-1] != "0":
         raise Fault(f"FAULT the containment scan failed or did not finish ({lines[-1]}; stderr: {err})")
     return lines[:-1]
@@ -1313,6 +1342,7 @@ def contain_setup(a, repo, extra, keep, work):
         "masked": masks,
         "broad_plan": broad,
         "scan_clean": True,
+        "scan": dict(SCAN_INFO),
         "mechanism": "unshare --mount --propagation private --pid --fork --mount-proc + tmpfs; scratch root private; "
         + " ".join(BROAD_MASKS)
         + " replaced by tmpfs with only the own folder and the call's needs bound back; /dev minimal tmpfs; "

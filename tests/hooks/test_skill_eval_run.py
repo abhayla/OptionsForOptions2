@@ -1513,7 +1513,7 @@ def test_t4_no_pid_shows_the_checkout_and_the_parent_environment_is_unreadable(t
 
 @NEEDS_CONTAIN
 def test_t4_a_hung_call_with_a_child_is_killed_on_timeout_and_no_child_survives(tmp_path):
-    marker = "7777.4242"
+    marker = f"7777.{os.getpid()}"  # unique per pytest process: a parallel run's sleep must not count as ours
     fake = tmp_path / "hang.py"
     fake.write_text(
         f"import subprocess, sys, time\nsubprocess.Popen(['sleep', '{marker}'])\nsys.stdin.read()\ntime.sleep(300)\n",
@@ -2354,16 +2354,24 @@ SCAN_CHILD = (
     "broad = mod.broad_plan([work.root], sys.executable, ())\n"
     "broad = [b for b in broad if b[0] not in {skip!r}]\n"
     "try:\n"
-    "    out = mod.scan_inside([], work.own, broad, work.copy)\n"
-    "    print(json.dumps({{'hits': out, 'fault': None}}))\n"
+    "    out = mod.scan_inside([], work.own, broad, work.copy, roots={roots!r}, seconds={seconds!r})\n"
+    "    print(json.dumps({{'hits': out, 'fault': None, 'info': mod.SCAN_INFO}}))\n"
     "except mod.Fault as exc:\n"
-    "    print(json.dumps({{'hits': None, 'fault': str(exc)}}))\n"
+    "    print(json.dumps({{'hits': None, 'fault': str(exc), 'timeout': isinstance(exc, mod.ScanTimeout),"
+    " 'info': mod.SCAN_INFO}}))\n"
 )
 
 
-def t7_scan(base, skip=("/srv", "/mnt")):
-    """Scan with the masks of the decoy folders left out, so the scan itself is what is tested."""
-    return child(SCAN_CHILD.format(scratch=str(base / "scratch"), skip=tuple(skip)))
+def t7_scan(base, skip=("/srv", "/mnt"), roots=None, seconds=120):
+    """Scan with the masks of the decoy folders left out, so the scan itself is what is tested.
+
+    The scan covers a bounded set of roots (the test's own folder and the two decoy parents), not the whole host, so
+    the result does not depend on machine load. roots=("/",) is the whole host (used by one test only).
+    """
+    roots = tuple(roots) if roots is not None else (str(base), "/srv", "/mnt")
+    return child(
+        SCAN_CHILD.format(scratch=str(base / "scratch"), skip=tuple(skip), roots=roots, seconds=seconds), timeout=300
+    )
 
 
 def t7_tiny_repo(path):
@@ -2399,7 +2407,7 @@ def test_t7_scan_is_clean_when_only_the_own_copy_repo_is_visible():
     base = t6_base()
     try:
         got = t7_scan(base, skip=())
-        assert got == {"hits": [], "fault": None}, got
+        assert (got["hits"], got["fault"]) == ([], None), got
     finally:
         shutil.rmtree(base, ignore_errors=True)
 
@@ -2438,7 +2446,8 @@ def test_t7_the_masks_hide_a_decoy_clone_in_srv_and_mnt(t7_decoy):
         t7_tiny_repo(base / "src")
         subprocess.run(["git", "clone", "-q", "--bare", str(base / "src"), str(bare)], check=True)
         t7_tiny_repo(plain)
-        assert t7_scan(base, skip=()) == {"hits": [], "fault": None}
+        clean = t7_scan(base, skip=())
+        assert (clean["hits"], clean["fault"]) == ([], None), clean
         assert t7_scan(base)["hits"]
     finally:
         shutil.rmtree(base, ignore_errors=True)
@@ -2481,11 +2490,51 @@ def test_t7_scan_treats_a_find_error_as_a_refusal_and_keeps_stderr():
     base = t6_base()
     try:
         got = child(
-            "mod.scan_find = lambda own: 'find /nonexistent-t7-dir -print'\n"
-            + SCAN_CHILD.format(scratch=str(base / "scratch"), skip=())
+            "mod.scan_find = lambda own, *a: 'find /nonexistent-t7-dir -print'\n"
+            + SCAN_CHILD.format(scratch=str(base / "scratch"), skip=(), roots=("/",), seconds=30)
         )
         assert got["hits"] is None
         assert got["fault"].startswith("FAULT") and "nonexistent-t7-dir" in got["fault"], got
+    finally:
+        shutil.rmtree(base, ignore_errors=True)
+
+
+@NEEDS_CONTAIN
+def test_t12_a_scan_that_hits_its_cap_is_an_explicit_timeout_refusal():
+    base = t6_base()
+    try:
+        got = t7_scan(base, skip=(), roots=("/",), seconds=0.05)
+        assert got["hits"] is None, got
+        assert got["timeout"] is True, got
+        assert "did not finish in 0.05 s" in got["fault"], got
+        assert got["info"]["seconds_cap"] == 0.05 and got["info"]["seconds_used"] >= 0, got
+    finally:
+        shutil.rmtree(base, ignore_errors=True)
+
+
+def test_t12_the_cap_comes_from_the_argument_then_the_environment_and_must_be_positive(monkeypatch):
+    mod = load_module()
+    monkeypatch.delenv(mod.SCAN_ENV, raising=False)
+    assert mod.scan_cap() == mod.SCAN_SECONDS
+    monkeypatch.setenv(mod.SCAN_ENV, "7")
+    assert mod.scan_cap() == 7
+    assert mod.scan_cap(3) == 3
+    for bad in ("0", "-1", "x"):
+        monkeypatch.setenv(mod.SCAN_ENV, bad)
+        with pytest.raises(mod.Fault):
+            mod.scan_cap()
+
+
+@NEEDS_CONTAIN
+def test_t12_the_whole_host_scan_finishes_or_refuses_with_the_timeout_reason():
+    """The one test that scans the real /. Under load the only accepted non-clean answer is the timeout refusal."""
+    base = t6_base()
+    try:
+        got = t7_scan(base, skip=(), roots=("/",), seconds=120)
+        if got["hits"] is None:
+            assert got["timeout"] is True and "did not finish in 120 s" in got["fault"], got
+        else:
+            assert got["hits"] == [] and got["info"]["seconds_used"] >= 0, got
     finally:
         shutil.rmtree(base, ignore_errors=True)
 
