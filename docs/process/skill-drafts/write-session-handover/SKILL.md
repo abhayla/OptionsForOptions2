@@ -33,7 +33,7 @@ Output: write the note to the file the request names. Only when it names none, u
 2b. Fact inventory, before you write or trim anything: list every fact the record holds that a next session needs:
    each open item, each decision, each id, each count, each address, each check result, each statement the owner or
    a reviewer made. The record is the brief, the ledgers, the review notes and the command output of this turn. Keep
-   the list; the note is checked against it in step 13a.
+   the list; the note is checked against it in step 14.
 
 ## Write
 3. For every row you would call done, ask whether any commit touched its code after its check ran. If so, the row
@@ -77,18 +77,17 @@ Output: write the note to the file the request names. Only when it names none, u
 13. Remainder sweep, after the draft: list every row not fully done (PARTIAL, waits on the owner, waits for a date,
     not started). Each carries `#N`, or "no issue yet; <who> files it; title ...", in its own line, wherever it
     sits (DONE, PENDING, BLOCKED or PARKED). A heading note ("no issue yet" above a list) covers no item.
-14. Read the first 10 lines of each file this session edited. A copy named there (review page, published view,
-    generated digest) that you did not update goes under PENDING with its full address and how it is read, copied
-    from that file.
-
-13a. Fact check: walk the step 2b list and find each fact in the note. A fact the note lacks is added, in the part
+14. Fact check: walk the step 2b list and find each fact in the note. A fact the note lacks is added, in the part
     where it belongs, as one line with its address. The five parts and the header order facts; they never drop
     them. A longer note that holds every fact is correct; a shorter one that lost a fact is not. Do not merge,
     summarise or cut items to make the note fit a size you expected.
+15. Read the first 10 lines of each file this session edited. A copy named there (review page, published view,
+    generated digest) that you did not update goes under PENDING with its full address and how it is read, copied
+    from that file.
 
 ## Lint
-15. Run `python scripts/lint_handover.py --repo <repository the note is about> <handover file>` from this skill's
+16. Run `python scripts/lint_handover.py --repo <repository the note is about> <handover file>` from this skill's
     folder (read-only; it checks the shape and that every commit id exists, not whether the content is true) and fix every FAIL line, each prints wording that passes, until it exits 0.
     Quote its last line.
-16. If the session goes on after the note is written, edit the same file again before the last commit and re-run
-    step 15. End your report with the lint's last line and the commands you ran for step 2.
+17. If the session goes on after the note is written, edit the same file again before the last commit and re-run
+    step 16. End your report with the lint's last line and the commands you ran for step 2.
