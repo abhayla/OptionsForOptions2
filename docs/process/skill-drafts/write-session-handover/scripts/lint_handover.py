@@ -12,8 +12,17 @@ Checks (a failed check prints one line with the line number of the place it conc
             owner"); "no issue yet" with nobody named, or an item with neither, fails.
             A one-line "(a) ...; (b) ..." list is one item.
             A joint heading ("## 2. PARKED / BLOCKED") and a numbered heading ("## 3. NEXT") are recognised.
-  next      NEXT holds at least one command in backticks or after "$ " (python, git, gh, pytest, bash, npm, ...)
-Last line: "checks failed: N of 3". Exit 0 only when N is 0.
+  next      the first item under NEXT (or the first fenced block) is a command in backticks or after "$ " (python,
+            git, gh, pytest, bash, npm, patch, ...), with nothing above it: a lead-in line or a decision first fails.
+            The command holds no placeholder (<like this>), no "../" folder, no /tmp or /var/tmp path, no drive letter.
+  remainder every item in any part that holds the word PARTIAL names "#N" (or "issue N"), or says "no issue yet"
+            with a named filer; a filer or issue number in the PARKED heading covers the items under it
+  pr        every pull request the note names has a line "PR #N: open | merged | closed (how seen); waits for:
+            <check name | the record does not say which check>" ("waits for: nothing" when merged)
+  ids       no 7-character commit id in the text; the header's "Head" line holds an id of 9 or more characters
+            A file under 400 bytes prints a WARN line (a pointer is not a note); the WARN does not count.
+Every FAIL line ends with "Passes with: ..." giving wording that passes.
+Last line: "checks failed: N of 6". Exit 0 only when N is 0.
 """
 from __future__ import annotations
 
@@ -35,7 +44,20 @@ NOISSUE = re.compile(r"\bno\s+(?:github\s+)?issues?\b|\bnot\s+(?:yet\s+)?filed\b
 # a named filer: "filed by X", or a subject then "files" / "will file" / "must file" ("the next session files them")
 FILER = re.compile(r"\bfiled\s+by\s+\w+|\b(?!it\b|that\b|which\b|this\b|and\b|then\b|not\b|be\b|to\b)\w+\s+(?:files|will\s+file|must\s+file|should\s+file|has\s+to\s+file)\b", re.IGNORECASE)
 NOTHING = re.compile(r"^\W*(nothing|none|no items?)\b", re.IGNORECASE)
-CMD_WORDS = ("python", "python3", "git", "gh", "pytest", "bash", "sh", "npm", "npx", "make", "powershell", "pwsh")
+CMD_WORDS = ("python", "python3", "git", "gh", "pytest", "bash", "sh", "npm", "npx", "make", "powershell",
+             "pwsh", "patch")
+PLACEHOLDER = re.compile(r"<[A-Za-z][A-Za-z0-9 _-]*>")
+BAD_PATH = re.compile(r"\.\./|(?:^|[\s\"'=:])/(?:var/)?tmp\b|\b[A-Za-z]:[\\/]")
+PARTIAL = re.compile(r"\bPARTIAL\b")
+PR_LIST = re.compile(r"\b(?:PRs?|pull\s+requests?)\s+#?\d+(?:\s*(?:,|/|and|&)\s*#?\d+)*", re.IGNORECASE)
+PR_LINE = re.compile(r"\bPR\s+#?(\d+)\s*:\s*(?:open|merged|closed)\b[^\n]*?;\s*waits\s+for\s*:\s*([^\n]*)",
+                     re.IGNORECASE)
+GENERIC_CHECK = re.compile(r"^\W*(?:green|checks?|the\s+checks?|ci|all\s+green|checks?\s+(?:are\s+)?green)\W*$",
+                           re.IGNORECASE)
+SMALL_FILE = 400
+HEX_ID = re.compile(r"\b(?=[0-9a-f]*\d)(?=[0-9a-f]*[a-f])[0-9a-f]{7}\b")
+HEAD_LINE = re.compile(r"^\W*\**Head\b[^\n]*$", re.IGNORECASE | re.MULTILINE)
+FENCE = re.compile(r"^\s*(?:```|~~~)")
 CMD_TICK = re.compile(r"`([^`\n]+)`")
 BULLET = re.compile(r"^\s*(?:[-*]|\d+[.)])\s+")
 HEADING = re.compile(r"^#{1,6}\s")
@@ -94,6 +116,38 @@ def has_command(text: str) -> bool:
     return bool(re.search(r"(?m)^\s*\$\s+\S", text))
 
 
+def first_command_problem(body: list[tuple[int, str]]) -> str | None:
+    """None when item 1 of NEXT (or the first fenced block) is a clean command; else why it is not."""
+    lines = [(n, ln) for n, ln in body if ln.strip()]
+    if not lines:
+        return "NEXT is empty. Passes with: `1. Run `git status` ...` (a whole command in backticks as item 1)"
+    if FENCE.match(lines[0][1]):
+        inner = []
+        for _, ln in lines[1:]:
+            if FENCE.match(ln):
+                break
+            inner.append(ln.strip())
+        first = re.sub(r"^\$\s+", "", inner[0]) if inner else ""
+        span = first
+        probe = "`" + first + "`" if first else ""
+    else:
+        span = items(lines)[0][1]
+        probe = span
+    if not has_command(probe):
+        return ("item 1 under NEXT holds no command (a lead-in line or a decision comes first). Passes with: "
+                "`1. Run `git status` ...`, the command in backticks as the first line under NEXT; "
+                "the decision goes under BLOCKED")
+    cmds = CMD_TICK.findall(span) if not FENCE.match(lines[0][1]) else [span]
+    for c in cmds:
+        if PLACEHOLDER.search(c):
+            return ("the first command holds a placeholder " + PLACEHOLDER.search(c).group(0)
+                    + ". Passes with: a command that runs as written, or item 1 `git worktree list` to find the folder")
+        if BAD_PATH.search(c):
+            return ("the first command names a folder you did not see this turn or a session-only path (../, /tmp, "
+                    "/var/tmp, drive letter). Passes with: a path from the repository root, checked with `ls`")
+    return None
+
+
 def lint(text: str) -> list[tuple[int, str, str]]:
     lines = text.split("\n")
     sec = split_sections(lines)
@@ -102,7 +156,7 @@ def lint(text: str) -> list[tuple[int, str, str]]:
     if missing:
         fails.append((1, "headings", "missing " + ", ".join(missing)))
     if "PARKED" in sec:
-        covered = bool(ISSUE.search(sec["PARKED"][2]))
+        covered = bool(ISSUE.search(sec["PARKED"][2]) or FILER.search(sec["PARKED"][2]))
         whole = sec["PARKED"][2] + "\n" + "\n".join(t for _, t in sec["PARKED"][1])
         filer_named = bool(FILER.search(whole))
         for n, t in items(sec["PARKED"][1]):
@@ -118,9 +172,56 @@ def lint(text: str) -> list[tuple[int, str, str]]:
             fails.append((n, "parked", "item names no issue: " + t[:70]))
     if "NEXT" in sec:
         hn, body, _ = sec["NEXT"]
-        if not has_command("\n".join(t for _, t in body)):
-            fails.append((hn, "next", "NEXT holds no command (put one in backticks)"))
+        why = first_command_problem(body)
+        if why:
+            fails.append((hn, "next", why))
+    fails.extend(remainder_fails(sec))
+    fails.extend(pr_fails(text))
+    fails.extend(id_fails(text))
     return fails
+
+
+def remainder_fails(sec: dict[str, tuple[int, list[tuple[int, str]], str]]) -> list[tuple[int, str, str]]:
+    out: list[tuple[int, str, str]] = []
+    seen: set[int] = set()
+    for name, (_, body, head) in sec.items():
+        covered = name == "PARKED" and bool(ISSUE.search(head) or FILER.search(head))
+        for n, t in items(body):
+            if n in seen or not PARTIAL.search(t):
+                continue
+            seen.add(n)
+            if covered or ISSUE.search(t) or (NOISSUE.search(t) and FILER.search(t)):
+                continue
+            out.append((n, "remainder", "a PARTIAL item names no issue: " + t[:60]
+                        + ". Passes with: `#N` in the same item, or `no issue yet; <who> files it; title ...`"))
+    return out
+
+
+def pr_fails(text: str) -> list[tuple[int, str, str]]:
+    named: dict[str, int] = {}
+    for n, ln in enumerate(text.split("\n"), 1):
+        for m in PR_LIST.finditer(ln):
+            for num in re.findall(r"\d+", m.group(0)):
+                named.setdefault(num, n)
+    lines_ok: dict[str, bool] = {}
+    for m in PR_LINE.finditer(text):
+        named_check = not GENERIC_CHECK.match(m.group(2).strip().rstrip("."))
+        lines_ok[m.group(1)] = lines_ok.get(m.group(1), False) or named_check
+    return [(n, "pr", f"PR #{num} has no line naming its state and the check it waits for. Passes with: "
+             f"`PR #{num}: open (gh pr view {num}); waits for: <check name | the record does not say which check>`")
+            for num, n in named.items() if not lines_ok.get(num)]
+
+
+def id_fails(text: str) -> list[tuple[int, str, str]]:
+    out: list[tuple[int, str, str]] = []
+    for n, ln in enumerate(text.split("\n"), 1):
+        out.extend((n, "ids", f"7-character id {m.group(0)}. Passes with: the id cut to 8 or more characters "
+                    "(copy 9 from `git rev-parse --short=9 <id>`)") for m in HEX_ID.finditer(ln))
+    heads = HEAD_LINE.findall(text)
+    if not any(re.search(r"\b[0-9a-f]{9,40}\b", h, re.IGNORECASE) for h in heads):
+        out.append((1, "ids", "the header's Head line holds no id of 9 or more characters. Passes with: "
+                    "`Head: <40 characters from git rev-parse HEAD>`"))
+    return out
 
 
 def main(argv: list[str]) -> int:
@@ -133,19 +234,23 @@ def main(argv: list[str]) -> int:
         text = Path(argv[0]).read_text(encoding="utf-8")
     except (OSError, UnicodeDecodeError) as e:
         print(f"FAIL {argv[0]}:0: unreadable: {type(e).__name__}")
-        print("checks failed: 3 of 3")
+        print("checks failed: 6 of 6")
         return 2
     fails = lint(text)
+    if len(text.encode("utf-8")) < SMALL_FILE:
+        print(f"WARN {argv[0]}:0: under 400 bytes: a pointer file, not a note. Write the whole note in this file")
     for n, check, why in fails:
         print(f"FAIL {argv[0]}:{n}: {check}: {why}")
-    print(f"checks failed: {len({c for _, c, _ in fails})} of 3")
+    print(f"checks failed: {len({c for _, c, _ in fails})} of 6")
     return 0 if not fails else 1
 
+
+HEAD = "Head: 0123456789abcdef0123456789abcdef01234567\n"
 
 GOOD = """# Handover
 
 ## DONE
-- Built X (commit abc1234).
+- Built X (commit abc123456).
 
 ## PENDING
 - Y.
@@ -163,11 +268,46 @@ GOOD = """# Handover
 """
 
 
+def new_rows(expect) -> None:
+    """Rows for the first-command, remainder, pull-request and ids checks (each was written to fail first)."""
+    nx = "## DONE\n- a.\n## PENDING\n- p.\n## BLOCKED\n- Nothing.\n## PARKED\n- Nothing.\n## NEXT\n"
+    expect("first-lead-in-line", nx + "Do these in order:\n1. Run `git status`.\n", {"next"})
+    expect("first-is-a-decision", nx + "1. Decide the scope.\n2. Run `git status`.\n", {"next"})
+    expect("first-placeholder", nx + "1. Run `git -C <work folder> status`.\n", {"next"})
+    expect("first-guessed-sibling", nx + "1. Run `git -C ../OptionsForOptions2-x status`.\n", {"next"})
+    expect("first-var-tmp", nx + "1. Run `bash /var/tmp/x/run.sh`.\n", {"next"})
+    expect("first-drive-letter", nx + "1. Run `python C:\\x\\run.py`.\n", {"next"})
+    expect("first-patch-redirect-passes", nx + "1. Run `patch -p1 < x.diff`.\n", set())
+    expect("first-fenced-passes", nx + "```\ngit status\n```\n", set())
+    expect("first-fenced-placeholder", nx + "```\ngit checkout <branch>\n```\n", {"next"})
+    expect("partial-no-issue", GOOD.replace("- Y.", "- Y is PARTIAL, waits on the owner."), {"remainder"})
+    expect("partial-with-issue", GOOD.replace("- Y.", "- Y is PARTIAL, issue #7."), set())
+    expect("partial-no-issue-yet-filer", GOOD.replace("- Y.", "- Y is PARTIAL; no issue yet; the owner files it."),
+           set())
+    expect("partial-no-issue-yet-nobody", GOOD.replace("- Y.", "- Y is PARTIAL; no issue yet."), {"remainder"})
+    expect("filer-in-parked-heading",
+           GOOD.replace("## PARKED", "## PARKED (no issue yet; the owner files them)").replace("see #12", "later"),
+           set())
+    expect("pr-no-line", GOOD.replace("- Y.", "- PR #5 merges on green."), {"pr"})
+    prl = "- PR #5: open (gh pr view 5); waits for: "
+    expect("pr-line-ok", GOOD.replace("- Y.", prl + "ci_local."), set())
+    expect("pr-line-generic-check", GOOD.replace("- Y.", prl + "green."), {"pr"})
+    expect("pr-line-record-silent", GOOD.replace("- Y.", prl + "the record does not say which check."), set())
+    expect("pr-merged-nothing", GOOD.replace("- Y.", "- PR #5: merged (gh pr view 5); waits for: nothing."), set())
+    expect("id-7-chars", GOOD.replace("abc123456", "abc1234"), {"ids"})
+    expect("id-8-chars-ok", GOOD.replace("abc123456", "abc12345"), set())
+    expect("head-8-chars", "Head: 0123abcd\n" + GOOD, {"ids"})
+    expect("head-missing", GOOD.replace("Head", "Tip"), {"ids"})
+    expect("seven-digit-number-ok", GOOD.replace("- Y.", "- Y costs 1234567 rupees."), set())
+
+
 def self_test() -> int:
     ok = True
 
     def expect(name: str, text: str, want: set[str]) -> None:
         nonlocal ok
+        if "Head" not in text and not name.startswith("head-"):
+            text = HEAD + text
         got = {c for _, c, _ in lint(text)}
         if got != want:
             ok = False
@@ -192,13 +332,22 @@ def self_test() -> int:
     expect("no-issue-yet-nobody", GOOD.replace("see #12", "no issue yet, one is to be filed"), {"parked"})
     expect("neither-issue-nor-filer", GOOD.replace("see #12", "left for later; it files itself"), {"parked"})
     expect("next-prose-only", GOOD.replace("`python scripts/x.py`", "scripts/x.py"), {"next"})
+    new_rows(expect)
+    with tempfile.TemporaryDirectory() as d:
+        f = Path(d) / "tiny.md"
+        f.write_text("# x\n", encoding="utf-8")
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            main([str(f)])
+        if "WARN" not in out.getvalue():
+            ok = False
+            print("self-test tiny file: expected a WARN line for a pointer file")
     with tempfile.TemporaryDirectory() as d:
         f = Path(d) / "h.md"
-        f.write_text(GOOD.replace("see #12", "later"), encoding="utf-8")
+        f.write_text(HEAD + GOOD.replace("see #12", "later"), encoding="utf-8")
         before = f.read_bytes()
         with contextlib.redirect_stdout(io.StringIO()) as out:
             rc = main([str(f)])
-        if "checks failed: 1 of 3" not in out.getvalue():
+        if "checks failed: 1 of 6" not in out.getvalue():
             ok = False
             print("self-test file run: expected the count line")
         if rc != 1 or f.read_bytes() != before:

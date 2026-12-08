@@ -10,46 +10,68 @@ item with no issue is lost, and a first step with no command costs a search. Rul
 `.claude/rules/kit/run-discipline.md` sets the shape: one session per goal, a DONE / PENDING / BLOCKED / PARKED /
 NEXT handover, and an item with a parked remainder stays PARTIAL and names its issue.
 
-## Steps
+Output: write the note to the file the request names. Only when it names none, use
+`docs/process/session-handover-<date>-<topic>.md`. One file: no second copy, no pointer.
+
+## Gather
 1. Read rule B3, the contract or brief of the goal, and the newest `docs/process/session-handover-*.md`. The old
    note is a base to check, not a source of facts: every figure you carry over is re-measured in step 2.
-2. Gather the state with commands run this turn: the branch and its last commit (`git log --oneline -5`), the work
-   tree (`git status --short`), the commits over main, open pull requests, and the rows of the ledger or status list.
-   Write each command and its result line beside the claim it supports. Reason: a claim without a command is
-   what the next session ends up re-checking.
+2. Gather the state with commands run this turn, in one call: the branch and its last commit (`git log --oneline
+   -5`), the work tree (`git status --short`), the commits over main, open pull requests, and the rows of the
+   ledger or status list. Write each command and its result line beside the claim it supports. Base =
+   `git rev-parse <first listed commit>^` (the first commit over main: `git log --format=%h <main>..HEAD | tail -1`). Branch not in this checkout: head = last
+   id of the list you were given, count = its lines; say so. Cite an id only if it is in that list or
+   `git cat-file -e <id>` passed this turn; never the HEAD of a checkout that is not the branch.
+
+## Write
 3. For every row you would call done, ask whether any commit touched its code after its check ran. If so, the row
    goes to PENDING with the commit it must be run on, not to DONE.
-4. Write the five parts of rule B3 as headings, each present even when empty ("Nothing."). Put the goal, branch and
-   full commit id at the top, with the number of commits the branch holds over its base and the base's id (the next
-   session checks the branch out by these, so count them with a command, not by eye).
+4. Copy this header, then the five parts of rule B3 as headings, each present even when empty ("Nothing."):
+   ```
+   Goal: <one line>          Standing-direction step: <name it>          Branch: <name>
+   Head: <40 characters, git rev-parse HEAD>
+   Commits over base: <N> (<command>, or "counted from the list")
+   Base: <id> (<command>), or "not readable here; read it with <command>"
+   ```
+   The next session checks the branch out by these, so count with a command, not by eye. A count this session
+   changed is given before and after, and says whether this session's own row is in it. Commit ids in the body are
+   8 or more characters, never cut shorter.
 5. DONE: only what step 2 shows, with the commit, test count or line that proves it. A result that is red, partly
    run or not diagnosed is reported as that, with its name (the failing test, the count), never as green.
-6. PENDING: each item says what is left, who does it and what triggers it (a date, an answer, a named check
-   passing: say which check, since "green" alone does not tell the next session what to wait for).
+6. PENDING: each item says what is left, who does it (with what: the existing script or skill by path, or "no tool
+   exists"), who approves the result, and what triggers it (a date, an answer, a named check passing). If the
+   record names no check, write: the record does not say which check. Each pull request the note names gets one
+   line: `PR #N: open | merged | closed (how seen); waits for: <check name | the record does not say which check>`.
 7. BLOCKED: each item names who must act, the question file or `spec/open-questions.md` row that holds the question,
    and what stays open until the answer. List every open question, not only the newest.
 8. PARKED: every item names an issue number. If none exists yet, file it now (rule B1); write "no issue yet" only
-   when the tracker cannot be reached, and then name who files it and with what title or text. The same holds for
-   any remainder that cannot finish this session, whatever the note calls it (partial, waiting, not started): it is
-   parked work, and an item with no issue and no filer is lost. A row with a parked remainder is PARTIAL and names
-   that issue (B3).
-9. NEXT: the first step is a command in backticks that the next session can run cold, with the time or market
-   condition beside it. A script or file you name must exist (check with `ls` or `git ls-tree`); if the start
-   commands live outside the repository, say where. When the work to do is a skill or slash command with no command
-   line, name the skill by its file path and say what it takes as input. A decision the owner must take comes
-   before the command, not instead of it.
+   when the tracker cannot be reached, and then name who files it and with what title or text. A row with a parked
+   remainder is PARTIAL and names that issue (B3).
+9. NEXT: item 1 is the command; nothing above it. It runs from the repository root as written: no placeholder, no
+   folder you did not see this turn, no absolute path of this session. If you do not know the work folder, item 1 is
+   the command that finds it (`git worktree list`). Check each path in it with `ls`. The standing-direction step
+   goes in the header; an owner decision goes under BLOCKED. Put the time or market condition beside the command.
+   When the work is a skill or slash command with no command line, name the skill by its file path and say what it
+   takes as input.
 10. Name things by address: file path, branch, full commit id, issue or pull request number, URL. "The earlier
     file" or "that branch" is not an address.
 11. Say what you did not measure or diagnose. If the session edited files that count toward a size cap or budget
     (rules, the project's instruction file), run the project's own check for that cap (find it with `grep` in
-    `tools/` and the CI script; the rule that sets the cap names it) and write the figure after the edits, and
-    before when you can. Count by that check's rule: its own idea of what is always loaded, not a sum of every file.
-12. List timers, background jobs and open lanes that are still armed, and disable the finished ones. (proposed.)
-13. Run `python scripts/lint_handover.py <handover file>` from this skill's folder (read-only; it checks the shape
-    only, not whether the content is true) and fix every FAIL line until it exits 0. Quote its last line.
-14. If the session goes on after the note is written, edit the same file again before the last commit and
-    re-run step 13. A note written early and left alone describes a session that no longer exists.
+    `tools/` and the CI script) and write the figure after the edits, and before when you can. If the check prints
+    more than one figure, give each; lead with the one over the cap.
+12. List timers, background jobs and open lanes that are still armed, and disable the finished ones.
 
-## Output
-One markdown file `docs/process/session-handover-<date>-<topic>.md`. End your report with the lint's last line and
-the list of commands you ran for step 2.
+## Sweep
+13. Remainder sweep, after the draft: list every row not fully done (PARTIAL, waits on the owner, waits for a date,
+    not started). Each carries `#N`, or "no issue yet; <who> files it; title ...", in its own line, wherever it
+    sits (DONE, PENDING, BLOCKED or PARKED).
+14. Read the first 10 lines of each file this session edited. A copy named there (review page, published view,
+    generated digest) that you did not update goes under PENDING with its full address and how it is read, copied
+    from that file.
+
+## Lint
+15. Run `python scripts/lint_handover.py <handover file>` from this skill's folder (read-only; it checks the shape,
+    not whether the content is true) and fix every FAIL line, each prints wording that passes, until it exits 0.
+    Quote its last line.
+16. If the session goes on after the note is written, edit the same file again before the last commit and re-run
+    step 15. End your report with the lint's last line and the commands you ran for step 2.

@@ -1,3 +1,4 @@
+base (main): d387d4cda, parent of the first commit below
 53dfc568b807b09493101c02ff2d1fd644b705a4 23 Nov 15:53 Tests: paper baskets list every BUY before every SELL (red) (REQ-159 AC-6)
 7f649dbbc1e0ba062d31b46562500597a8805cfe 23 Nov 15:55 Fix: paperOrdersFor lists BUY exits, BUY adds, SELL exits, SELL adds (REQ-159 AC-6)
 391cec9c754d1470da18d0afcc8ccbd7b05c055d 23 Nov 15:56 Tests: the Compare row never shows a used count above the plan maximum (red)
