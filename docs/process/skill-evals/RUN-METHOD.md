@@ -116,7 +116,15 @@ earlier loop and the later one); no script computes it.
    baseline's placed SKILL.md must equal `git show HEAD:.claude/skills/<name>/SKILL.md`, a with-skill one must differ;
    otherwise exit 2. Skill names are plain names (no `/`, no `..`).
 5. The case's `place-files.sh` runs in the copy; then `git init` and ONE commit (no history), branch `main`: this is
-   the base commit against which changed files are listed.
+   the base commit against which changed files are listed. A case that has `copy-refs.txt` gets a copy with history
+   instead: the frozen commit and everything before it is fetched into the copy as `refs/remotes/origin/main`, and
+   `main` is a child of it. The child commit holds the placed files and the deletion of the hidden folders, so
+   `main` = `origin/main` plus the placed files, `git merge-base main origin/main` is the frozen commit, and `git cherry
+   origin/main <ref>` works. Guard, before the child commit is made: if any commit in the frozen commit's history touches
+   `docs/process/skill-evals-unseen/`, `docs/process/skill-drafts/` or `docs/process/skill-evals/`, the run stops (exit
+   2) and names the first such commit. run.json records `history: {origin_main: <sha>, commits: <n>, guard: ok}`
+   (`null` for a case without copy-refs.txt). The refs of step 6 are still checked on their own. The cost is a larger
+   copy (about 80 to 150 MB for the audit cases, against a few MB without history).
 6. If the case has `copy-refs.txt`: line 1 `main <commit>` must be the frozen commit; each other line is
    `<ref in the main repository> <ref name in the copy>`; the object is fetched by sha, named, and no remote is left.
    A ref with a commit dated after the frozen commit, or with a frozen folder in its tree, stops the run (exit 2)
@@ -138,8 +146,11 @@ earlier loop and the later one); no script computes it.
    local sockets, and the network (not stopped). If the namespace cannot be built, or something the call needs lies
    under a hidden folder, the run stops (exit 2) unless `--no-contain` is given; that choice is recorded in run.json
    (`containment.on`) and `spread` refuses a gated read of it unless `--allow-uncontained`. A call that passes
-   the timeout has its whole process group killed.
-8. Outcome class, from the program's own result: `finished` (exit 0, result `success`), `turn_limit` (the program exits 1
+   the timeout has its whole process group killed. Once the stream's result event has arrived the timeout no longer
+   applies: the call and any leftover process it started get 10 s (`--result-grace`), then the whole process group is
+   killed, and the outcome comes from the result event (step 8), not from the exit.
+8. Outcome class, from the program's own result: `finished` (result `success`, whatever the exit code: a leftover
+   child that kept the process alive does not turn it into `timed_out`), `turn_limit` (the program exits 1
    with `error_max_turns`: graded as it stands with the note "run reached its turn limit"), `timed_out` (graded with
    the note "run timed out"), or `error` (exit 1 of the script; run it again; every attempt is a line in
    `attempts-run-<n>.jsonl`, and after 3 failed attempts the script refuses with exit 2). run.json also records whether

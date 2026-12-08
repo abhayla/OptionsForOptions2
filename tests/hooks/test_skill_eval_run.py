@@ -107,6 +107,13 @@ elif mode != "empty":
     if mode == "slow":
         import time
         time.sleep(30)
+    if mode == "resultkid":
+        kid = subprocess.Popen(["sleep", "30"])
+        open(os.environ["FAKE_KID"], "w").write(str(kid.pid))
+        print(json.dumps({"type": "result", "subtype": "success", "is_error": False, "terminal_reason": "completed",
+                          "num_turns": 1, "permission_denials": [], "result": "done"}), flush=True)
+        import time
+        time.sleep(30)
     if mode == "slowkid":
         kid = subprocess.Popen(["sleep", "30"])
         open(os.environ["FAKE_KID"], "w").write(str(kid.pid))
@@ -425,6 +432,14 @@ def with_refs(world):
     """Main repo gets an old tag (clean) and a later-dated branch (a leak); the case lists both."""
     repo = world["repo"]
     sh(["git", "tag", "archive-old", "HEAD~1"], repo)
+    # the frozen commit of a case with copy-refs has a history that touches no hidden folder (the guard needs it)
+    sh(["git", "checkout", "-q", "-b", "frozenline", "HEAD~1"], repo)
+    (repo / "frozen.md").write_text("frozen\n", encoding="utf-8")
+    sh(["git", "add", "-A"], repo)
+    sh(["git", "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "frozen line"], repo)
+    world["sha"] = sh(["git", "rev-parse", "HEAD"], repo).strip()
+    sh(["git", "checkout", "-q", "-"], repo)
+    (world["case"] / "case.yaml").write_text(f"name: case-a\nfrozen_commit: {world['sha']}\n", encoding="utf-8")
     (repo / "later.md").write_text("later\n", encoding="utf-8")
     sh(["git", "checkout", "-q", "-b", "later"], repo)
     sh(["git", "add", "-A"], repo)
@@ -434,6 +449,47 @@ def with_refs(world):
     lines = [f"main {world['sha']}", "refs/tags/archive-old refs/tags/archive/old", "refs/heads/later refs/heads/later"]
     (world["case"] / "copy-refs.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
     return world
+
+
+def test_copy_with_copy_refs_is_a_child_of_origin_main(with_refs):
+    done = run_cmd(with_refs, "without_skill", 1, "--allow-leaky-refs")
+    assert done.returncode == 0, done.stdout
+    copy = copy_of(with_refs)
+    frozen = with_refs["sha"]
+    assert sh(["git", "rev-parse", "origin/main"], copy).strip() == frozen
+    assert sh(["git", "merge-base", "main", "origin/main"], copy).strip() == frozen
+    assert sh(["git", "rev-parse", "main^"], copy).strip() == frozen
+    assert sh(["git", "remote"], copy).strip() == ""
+    # a fetched ref compares against origin/main: the later commit is one patch origin/main does not have
+    cherry = sh(["git", "cherry", "origin/main", "refs/heads/later"], copy).split("\n")
+    assert [ln[:2] for ln in cherry if ln] == ["+ ", "+ "]  # `two` and `later`, neither is on origin/main
+    # the hidden folders are deleted in the child commit, the placed file is added there
+    changed = sh(["git", "diff", "--name-status", "origin/main", "main"], copy).splitlines()
+    assert "A\tinput.md" in changed
+    assert not (copy / "docs/process/skill-evals-unseen").exists()
+    assert run_json(with_refs)["history"] == {"origin_main": frozen, "commits": 2, "guard": "ok"}
+
+
+def test_history_touching_a_hidden_folder_exits_2_naming_the_commit(world):
+    (world["case"] / "copy-refs.txt").write_text(f"main {world['sha']}\n", encoding="utf-8")
+    done = run_cmd(world)
+    assert done.returncode == 2
+    assert "touching a hidden folder" in done.stdout
+    two = sh(["git", "log", "-1", "--format=%h", world["sha"]], world["repo"]).strip()
+    assert f"first: {two} two" in done.stdout
+    assert not world["log"].exists()
+    assert not copies(world)
+
+
+def test_a_case_without_copy_refs_has_no_history_record(world):
+    assert run_cmd(world).returncode == 0
+    assert run_json(world)["history"] is None
+    probe = subprocess.run(
+        ["git", "rev-parse", "--verify", "-q", "origin/main"],  # noqa: S607
+        cwd=copy_of(world),
+        check=False,
+    )
+    assert probe.returncode != 0
 
 
 def refs_of(copy):
@@ -1148,6 +1204,21 @@ def test_m4_a_timed_out_call_leaves_no_children(world, monkeypatch):
     time.sleep(0.5)
     state = pathlib.Path(f"/proc/{pid}/stat")
     # gone, or only a zombie that nobody has collected yet (it holds no process and runs nothing)
+    assert not state.exists() or state.read_text().split(") ")[-1].startswith("Z")
+
+
+def test_the_result_event_decides_the_outcome_and_leftovers_are_killed(world, monkeypatch):
+    monkeypatch.setenv("FAKE_MODE", "resultkid")
+    done = run_cmd(world, "without_skill", 1, "--timeout", "25", "--result-grace", "1")
+    assert done.returncode == 0, done.stdout + done.stderr
+    meta = run_json(world)
+    assert meta["outcome"] == "finished"
+    assert meta["timed_out"] is False
+    timing = json.loads((run_dir_of(world) / "timing.json").read_text(encoding="utf-8"))
+    assert timing["total_duration_seconds"] < 10  # result at once: not the 25 s timeout, not the child's 30 s
+    pid = int((world["tmp"] / "kid.pid").read_text())
+    time.sleep(0.5)
+    state = pathlib.Path(f"/proc/{pid}/stat")
     assert not state.exists() or state.read_text().split(") ")[-1].startswith("Z")
 
 

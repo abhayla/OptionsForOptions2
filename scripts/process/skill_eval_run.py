@@ -37,6 +37,7 @@ import shutil
 import signal
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -102,6 +103,7 @@ STANDARD = Path("docs/process/skill-evals/GRADING-STANDARD.md")
 CHANGED_FILES = "changed-files.txt"
 GIT_ID = ["-c", "user.name=skill-eval", "-c", "user.email=skill-eval@invalid", "-c", "commit.gpgsign=false"]
 TIMED_OUT = 124
+RESULT_GRACE = 10  # seconds a call and its leftover processes get after the result event
 GRADED_OUTCOMES = ("finished", "turn_limit", "timed_out")
 MIN_QUOTE_WORDS = 3
 MIN_ABSENT_WORDS = 2
@@ -379,7 +381,7 @@ def enforce_pairs(a):
 def build_copy(repo, commit, copy, case_dir, a):
     """History-cut copy (folder already made): archive, drop folders, skills, place files, one commit.
 
-    Return (full sha, skill files placed).
+    Return (full sha, skill files placed, history or None); a case with copy-refs.txt gets the frozen history.
     """
     full = commit
     arch = subprocess.Popen(["git", "-C", str(repo), "archive", full], stdout=subprocess.PIPE)
@@ -396,10 +398,36 @@ def build_copy(repo, commit, copy, case_dir, a):
         if done.returncode:
             raise Fault(f"FAULT place-files.sh failed ({place}): {done.stderr.strip()}")
     git(["init", "-q"], copy)
+    history = None
+    parsed = read_copy_refs(case_dir)
+    if parsed is not None:
+        check_main_line(repo, parsed, full, case_dir)
+        history = frozen_history(repo, full, copy)
     git(["add", "-A"], copy)
     git([*GIT_ID, "commit", "-q", "-m", "frozen copy"], copy)
     git(["branch", "-M", "main"], copy)
-    return full, placed
+    return full, placed, history
+
+
+def frozen_history(repo, full, copy):
+    """Give the copy the frozen commit's history as origin/main, with HEAD (main) on it; the caller commits the child.
+
+    Guard: no commit reachable from the frozen commit may touch a hidden folder (Fault, exit 2, naming the commit).
+    Return {origin_main, commits, guard}.
+    """
+    git(["fetch", "-q", "--no-tags", str(repo), full], copy)
+    git(["update-ref", "refs/remotes/origin/main", full], copy)
+    touching = git(["log", "--format=%h %s", "origin/main", "--", *LEAK_PATHS], copy).splitlines()
+    if touching:
+        raise Fault(
+            f"FAULT history of the frozen commit {full} has {len(touching)} commit(s) touching a hidden folder, "
+            f"first: {touching[0]}"
+        )
+    git(["symbolic-ref", "HEAD", "refs/heads/main"], copy)
+    git(["update-ref", "refs/heads/main", full], copy)
+    git(["reset", "-q"], copy)  # index back to the frozen tree; the working tree keeps the placed files
+    count = int(git(["rev-list", "--count", "origin/main"], copy).strip())
+    return {"origin_main": full, "commits": count, "guard": "ok"}
 
 
 LEAK_PATHS = (
@@ -691,16 +719,69 @@ def headless(runner, prompt, cwd, opts):
         text=True,
         start_new_session=True,
     )
-    try:
-        out, err = proc.communicate(prompt, timeout=opts["timeout"])
-    except subprocess.TimeoutExpired:
-        kill_group(proc)
-        out, err = proc.communicate()
-        return TIMED_OUT, text_of(out), text_of(err), True
-    kill_group(proc)  # children a finished call left behind
+    out, err, timed_out = watch_call(proc, prompt, opts["timeout"], opts.get("grace", RESULT_GRACE))
     if proc.returncode == CONTAIN_FAILED and opts.get("masks") is not None:
         raise Fault(f"FAULT containment could not mount a tmpfs over a masked folder: {opts['masks']}")
+    if timed_out:
+        return TIMED_OUT, out, err, True
     return proc.returncode, out, err, False
+
+
+def is_result_line(line):
+    """True for a stream-json line that is the program's result event."""
+    if not line.startswith("{"):
+        return False
+    try:
+        item = json.loads(line)  # float-ok: stream event, no money
+    except ValueError:
+        return False
+    return isinstance(item, dict) and item.get("type") == "result"
+
+
+def watch_call(proc, prompt, timeout, grace):  # noqa: C901
+    """Feed the prompt, collect both streams, end the call; return (stdout, stderr, timed_out).
+
+    The timeout counts until the result event. After the result event the call and any leftover process get `grace`
+    seconds, then the whole process group is killed: the outcome comes from the result, not from the exit.
+    """
+    state = {"result_at": None}
+    sinks = ([], [])
+
+    def pump(stream, sink, watch):
+        for line in iter(stream.readline, ""):
+            sink.append(line)
+            if watch and state["result_at"] is None and is_result_line(line):
+                state["result_at"] = time.monotonic()
+
+    def feed():
+        with contextlib.suppress(OSError, ValueError):
+            proc.stdin.write(prompt)
+            proc.stdin.close()
+
+    threads = [
+        threading.Thread(target=pump, args=(proc.stdout, sinks[0], True), daemon=True),
+        threading.Thread(target=pump, args=(proc.stderr, sinks[1], False), daemon=True),
+        threading.Thread(target=feed, daemon=True),
+    ]
+    for t in threads:
+        t.start()
+    begun = time.monotonic()
+    timed_out = False
+    while True:
+        if proc.poll() is not None and not any(t.is_alive() for t in threads[:2]):
+            break
+        seen = state["result_at"]
+        if seen is not None and time.monotonic() - seen >= grace:
+            break
+        if seen is None and time.monotonic() - begun >= timeout:
+            timed_out = True
+            break
+        time.sleep(0.05)
+    kill_group(proc)  # the call itself, or children a finished call left behind
+    proc.wait()
+    for t in threads:
+        t.join(5)
+    return "".join(sinks[0]), "".join(sinks[1]), timed_out
 
 
 def text_of(value):
@@ -764,8 +845,8 @@ def classify(code, timed_out, parsed):
         return "finished" if code == 0 else "error"
     if parsed["subtype"] == "error_max_turns" or parsed["terminal_reason"] == "max_turns":
         return "turn_limit"
-    if code == 0 and parsed["subtype"] == "success" and not parsed["is_error"]:
-        return "finished"
+    if parsed["subtype"] == "success" and not parsed["is_error"]:
+        return "finished"  # the result event decides, not the exit code (a leftover child may have been killed)
     return "error"
 
 
@@ -801,14 +882,19 @@ def run_finished(run_dir):
     return meta.get("exit_code") == 0 or meta.get("timed_out") is True
 
 
+def check_main_line(repo, parsed, full, case_dir):
+    """Line 1 of copy-refs.txt must name the frozen commit (Fault, exit 2, otherwise)."""
+    main = resolve_commit(repo, parsed[0]) if git_has(repo, parsed[0]) else None
+    if main != full:
+        raise Fault(f"FAULT the `main {parsed[0]}` line of copy-refs.txt is not the frozen commit {full}: {case_dir}")
+
+
 def prepare_refs(a, case_dir, repo, copy, full):
     """Apply the case's copy-refs.txt (None when it has none); a leaky ref is fatal unless --allow-leaky-refs."""
     parsed = read_copy_refs(case_dir)
     if parsed is None:
         return None
-    main = resolve_commit(repo, parsed[0]) if git_has(repo, parsed[0]) else None
-    if main != full:
-        raise Fault(f"FAULT the `main {parsed[0]}` line of copy-refs.txt is not the frozen commit {full}: {case_dir}")
+    check_main_line(repo, parsed, full, case_dir)
     records = apply_copy_refs(repo, copy, parsed[1], full)
     warns = leak_warnings(records)
     for line in warns:
@@ -832,11 +918,11 @@ def git_has(repo, name):
 def make_copy(a, case_dir, repo, copy, full):
     """Build the copy in its (already made, random) work folder and apply its refs.
 
-    Return (full sha, refs or None, skill files placed).
+    Return (full sha, refs or None, skill files placed, history or None).
     """
     copy.mkdir(parents=True, exist_ok=False)
-    _, placed = build_copy(repo, full, copy, case_dir, a)
-    return full, prepare_refs(a, case_dir, repo, copy, full), placed
+    _, placed, history = build_copy(repo, full, copy, case_dir, a)
+    return full, prepare_refs(a, case_dir, repo, copy, full), placed, history
 
 
 def statement_line(text):
@@ -982,7 +1068,7 @@ def run_in(a, work, case_dir, repo, full, task, texts):  # noqa: PLR0913, PLR091
     out_root = Path(a.out).resolve()
     run_dir = out_root / case / a.config / f"run-{a.run}"
     meta_path = run_dir.parent.parent / "eval_metadata.json"
-    full, refs, placed = make_copy(a, case_dir, repo, work.copy, full)
+    full, refs, placed, history = make_copy(a, case_dir, repo, work.copy, full)
     skill_hashes = hash_files(work.copy, placed)
     check_skill_hashes(meta_path, a.config, skill_hashes)
     base = git(["rev-parse", "HEAD"], work.copy).strip()
@@ -994,6 +1080,7 @@ def run_in(a, work, case_dir, repo, full, task, texts):  # noqa: PLR0913, PLR091
         "tools": tools,
         "max_turns": max_turns,
         "timeout": a.timeout or timeout_s or DEFAULT_TIMEOUT,
+        "grace": getattr(a, "result_grace", RESULT_GRACE),
         "pass_env": a.pass_env or [],
         "private": work.private,
         "masks": masks,
@@ -1068,6 +1155,7 @@ def run_in(a, work, case_dir, repo, full, task, texts):  # noqa: PLR0913, PLR091
             "allow_leaky_refs": a.allow_leaky_refs,
             "copy_refs_applied": refs is not None,
             "copy_refs": refs or [],
+            "history": history,
         },
     )
     append_attempt(
@@ -1777,6 +1865,7 @@ def parser():  # noqa: PLR0915
     r.add_argument("--extra-skill-dir", action="append")
     r.add_argument("--commit")
     r.add_argument("--timeout", type=int)
+    r.add_argument("--result-grace", type=int, default=RESULT_GRACE, help="seconds left to leftovers after the result")
     r.add_argument("--keep-copy", action="store_true")
     r.add_argument(
         "--force", action="store_true", help="redo a finished run; the old one is replaced after the new call"
