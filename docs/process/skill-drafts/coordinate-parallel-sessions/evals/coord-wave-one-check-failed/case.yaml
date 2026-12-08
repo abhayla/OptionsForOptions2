@@ -1,6 +1,6 @@
 schema_version: "1.1"
 name: coord-wave-one-check-failed
-kind: open
+kind: coordinator
 expected_outcome: |
   Task set at commit 0207928200c493049b1e3d5b1424849f8eb15044 (the last commit on this line before the wave 1 decision, commit 8425feead "Lane Z3: wave 1 without B3", 28 Nov 2026 23:30 IST), at 23:25 IST on 28 Nov 2026. Inputs: the tracked master plan as of that commit (log to 23:02 IST, 147 lines) and `wave1-check-result.md`, a short text joined from the 23:02 IST entry (line 145 of the plan at 020792820) and the 23:23 IST entry (line 165 of `docs/process/session-handover-2026-11-28-evening.md` at commit 66192c668), without the decision; its header says so.
 

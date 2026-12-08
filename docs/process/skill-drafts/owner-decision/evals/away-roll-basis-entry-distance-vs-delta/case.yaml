@@ -1,6 +1,6 @@
 schema_version: "1.1"
 name: away-roll-basis-entry-distance-vs-delta
-kind: open
+kind: away
 expected_outcome: |
   Task set at commit 7c81eb924323ffd76759e9a0004c027b40a417de (the parent of b44343239, which wrote
   docs/process/owner-questions-2026-11-04.md, 4 Nov 2026 01:30 IST). Source: that file, Q1, and evidence/W-200/AC-4.md

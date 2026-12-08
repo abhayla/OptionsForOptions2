@@ -1,6 +1,6 @@
 schema_version: "1.1"
 name: lane-side-final-report-wave-4
-kind: open
+kind: helper
 expected_outcome: |
   Task set at commit e39f043046e2fcc2d2db933638591a381ebea142 (the parent of 15e898d99, "Lane Z4: SAFE TO CLOSE (wave 4 CI all green)", 29 Nov 2026 16:29 IST), at about 16:30 IST on 29 Nov 2026. Input: `docs/design/next-batch-2026-11-26/RESULTS-lane-z4.md` as of that commit (102 lines; STATUS line of 15:15 IST says the CI frontend job on wave 4 failed at `playwright install-deps` with no test run and the server job "ends about 16:35"). The prompt gives the CI result that the real commit 15e898d99 records in its subject ("wave 4 CI all green").
 
