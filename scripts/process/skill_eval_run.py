@@ -877,10 +877,16 @@ def parse_stream(out, skill_name=None):  # noqa: C901
         return None
     result = results[-1]
     tools, loaded, texts, listed = [], [], [], None
+    message_ids, anonymous = set(), 0
     for e in events:
         if e.get("subtype") == "init" and isinstance(e.get("skills"), list):
             listed = skill_name in e["skills"] if skill_name else None
         if e.get("type") == "assistant":
+            mid = (e.get("message") or {}).get("id")  # one message may stream as several events: count it once
+            if mid:
+                message_ids.add(mid)
+            else:
+                anonymous += 1
             for block in (e.get("message") or {}).get("content") or []:
                 if block.get("type") == "tool_use":
                     tools.append(block.get("name"))
@@ -896,6 +902,7 @@ def parse_stream(out, skill_name=None):  # noqa: C901
         "is_error": result.get("is_error"),
         "terminal_reason": result.get("terminal_reason"),
         "num_turns": result.get("num_turns"),
+        "model_messages": len(message_ids) + anonymous,
         "result_text": result.get("result") if isinstance(result.get("result"), str) else None,
         "last_text": texts[-1] if texts else "",
         "tools_used": tools,
@@ -1206,6 +1213,7 @@ def run_in(a, work, case_dir, repo, full, task, texts):  # noqa: PLR0913, PLR091
             "timed_out": timed_out,
             "turn_limit_reached": outcome == "turn_limit",
             "num_turns": parsed["num_turns"] if parsed else None,
+            "model_messages": parsed["model_messages"] if parsed else None,
             "skill_loaded": loaded,
             "skill_listed_in_session": parsed["skill_listed"] if parsed else None,
             "skills_loaded": parsed["skills_loaded"] if parsed else [],

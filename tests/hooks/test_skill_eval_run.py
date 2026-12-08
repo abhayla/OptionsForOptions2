@@ -1865,3 +1865,26 @@ def test_i5b_grader_copy_holds_only_the_answer_files(tmp_path):
     root = tmp_path / "neutral" / "outputs"
     kept = sorted(p.relative_to(root).as_posix() for p in (tmp_path / "neutral").rglob("*") if p.is_file())
     assert kept == ["answer.md"]
+
+
+def test_t1_model_messages_counts_assistant_messages_beside_num_turns():
+    mod = load_module()
+
+    def asst(mid, *blocks):
+        return json.dumps({"type": "assistant", "message": {"id": mid, "content": list(blocks)}})
+
+    text = {"type": "text", "text": "hi"}
+    tool = {"type": "tool_use", "name": "Read", "input": {}}
+    result = json.dumps({"type": "result", "subtype": "success", "num_turns": 2, "result": "x"})
+    out = "\n".join([asst("m1", text), asst("m1", tool), asst("m2", text), result])  # m1 streamed twice: counted once
+    parsed = mod.parse_stream(out)
+    assert (parsed["num_turns"], parsed["model_messages"]) == (2, 2)
+    no_ids = "\n".join([asst(None, text), asst(None, text), result])
+    assert mod.parse_stream(no_ids)["model_messages"] == 2
+
+
+def test_t1_run_json_records_model_messages(world, monkeypatch):
+    monkeypatch.setenv("FAKE_MODE", "stream_ok")
+    assert run_cmd(world, "with_skill", 1, "--skill-dir", str(world["skill"])).returncode == 0
+    meta = run_json(world, "with_skill")
+    assert (meta["num_turns"], meta["model_messages"]) == (2, 1)

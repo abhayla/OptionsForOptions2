@@ -157,7 +157,9 @@ earlier loop and the later one); no script computes it.
    the timeout has its whole process group killed. Once the stream's result event has arrived the timeout no longer
    applies: the call and any leftover process it started get 10 s (`--result-grace`), then the whole process group is
    killed, and the outcome comes from the result event (step 8), not from the exit.
-8. Outcome class, from the program's own result: `finished` (result `success`, whatever the exit code: a leftover
+8. The turn cap (`max_turns`, `--max-turns`) counts model messages (assistant messages in the stream), not tool
+   round trips; run.json records both `num_turns` (the program's count) and `model_messages` (counted from the stream).
+   Outcome class, from the program's own result: `finished` (result `success`, whatever the exit code: a leftover
    child that kept the process alive does not turn it into `timed_out`), `turn_limit` (the program exits 1
    with `error_max_turns`: graded as it stands with the note "run reached its turn limit"), `timed_out` (graded with
    the note "run timed out"), or `error` (exit 1 of the script; run it again; every attempt is a line in
