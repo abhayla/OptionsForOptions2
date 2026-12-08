@@ -42,21 +42,31 @@ LETTERED = re.compile(r"(?:^|;)\s*\(?[a-z]\)\s")
 ISSUE = re.compile(r"(?:#\d+|\bissues?\s+#?\d+|\bPRs?\s+#?\d+)", re.IGNORECASE)
 NOISSUE = re.compile(r"\bno\s+(?:github\s+)?issues?\b|\bnot\s+(?:yet\s+)?filed\b|\bnone\s+filed\b", re.IGNORECASE)
 # a named filer: "filed by X", or a subject then "files" / "will file" / "must file" ("the next session files them")
-FILER = re.compile(r"\bfiled\s+by\s+\w+|\b(?!it\b|that\b|which\b|this\b|and\b|then\b|not\b|be\b|to\b)\w+\s+(?:files|will\s+file|must\s+file|should\s+file|has\s+to\s+file)\b", re.IGNORECASE)
+FILER = re.compile(r"\bfiled\s+by\s+\w+|\b(?!it\b|that\b|which\b|this\b|and\b|then\b|not\b|be\b|to\b|need\b|needs\b|want\b|have\b|how\b|where\b|when\b)\w+\s+(?:files|will\s+file|must\s+file|should\s+file|has\s+to\s+file|to\s+file)\b", re.IGNORECASE)
 NOTHING = re.compile(r"^\W*(nothing|none|no items?)\b", re.IGNORECASE)
 CMD_WORDS = ("python", "python3", "git", "gh", "pytest", "bash", "sh", "npm", "npx", "make", "powershell",
              "pwsh", "patch")
 PLACEHOLDER = re.compile(r"<[A-Za-z][A-Za-z0-9 _-]*>")
-BAD_PATH = re.compile(r"\.\./|(?:^|[\s\"'=:])/(?:var/)?tmp\b|\b[A-Za-z]:[\\/]")
-PARTIAL = re.compile(r"\bPARTIAL\b")
+BAD_PATH = re.compile(r"\.\./|(?:^|[\s\"'=:])/(?:var/)?tmp\b|\b[A-Za-z]:[\\/]"
+                      r"|(?:^|[\s\"'=:])(?:/home/|/Users/|/root/|~(?:/|\s|$))|\$[A-Za-z_{(]")
+DECISION = re.compile(r"\b(?:decide|decides|choose|pick|ask|confirm|whether|then|after|once|if|before|agree|approve)\b",
+                      re.IGNORECASE)
+PLAIN_WORD = re.compile(r"^[a-z][a-z0-9_.+-]*$")
+NOT_COMMANDS = {"the", "a", "an", "this", "that", "it", "these", "those", "your", "my", "our", "its", "any", "each",
+                "all", "some", "no", "not", "one", "scope", "decision", "owner", "item", "step", "next"}
+PARTIAL = re.compile(r"\bPARTIAL\b", re.IGNORECASE)
+NOT_ISSUE = re.compile(r"\b(?:PRs?|pull\s+requests?|steps?)\s+#?\d+(?:\s*(?:,|/|and|&)\s*#?\d+)*", re.IGNORECASE)
+REAL_ISSUE = re.compile(r"#\d+|\bissues?\s+#?\d+", re.IGNORECASE)
 PR_LIST = re.compile(r"\b(?:PRs?|pull\s+requests?)\s+#?\d+(?:\s*(?:,|/|and|&)\s*#?\d+)*", re.IGNORECASE)
-PR_LINE = re.compile(r"\bPR\s+#?(\d+)\s*:\s*(?:open|merged|closed)\b[^\n]*?;\s*waits\s+for\s*:\s*([^\n]*)",
+PR_LINE = re.compile(r"\bPR[ \t]+#?(\d+)[ \t]*:[ \t]*(open|merged|closed)\b[^\n]*?;[ \t]*waits[ \t]+for[ \t]*:[ \t]*([^\n]*)",
                      re.IGNORECASE)
-GENERIC_CHECK = re.compile(r"^\W*(?:green|checks?|the\s+checks?|ci|all\s+green|checks?\s+(?:are\s+)?green)\W*$",
-                           re.IGNORECASE)
+RECORD_SILENT = "the record does not say which check"
+GENERIC_WORDS = {"green", "check", "checks", "the", "all", "ci", "its", "it", "their", "merges", "merge", "on", "when",
+                 "are", "is", "pass", "passes", "passing", "passed", "to", "be", "for", "and", "a", "of", "tests",
+                 "test", "build", "builds", "pipeline", "workflow", "workflows", "run", "runs", "finish", "finishes"}
 SMALL_FILE = 400
 HEX_ID = re.compile(r"\b(?=[0-9a-f]*\d)(?=[0-9a-f]*[a-f])[0-9a-f]{7}\b")
-HEAD_LINE = re.compile(r"^\W*\**Head\b[^\n]*$", re.IGNORECASE | re.MULTILINE)
+HEAD_LINE = re.compile(r"\bHead\b[^\n]*", re.IGNORECASE)
 FENCE = re.compile(r"^\s*(?:```|~~~)")
 CMD_TICK = re.compile(r"`([^`\n]+)`")
 BULLET = re.compile(r"^\s*(?:[-*]|\d+[.)])\s+")
@@ -69,7 +79,14 @@ def split_sections(lines: list[str]) -> dict[str, tuple[int, list[tuple[int, str
     The heading text is the label line when it is a markdown heading, else the part before the first ':'."""
     out: dict[str, tuple[int, list[tuple[int, str]], str]] = {}
     cur: list[str] = []
+    in_fence = False
     for n, ln in enumerate(lines, 1):
+        if FENCE.match(ln):
+            in_fence = not in_fence
+        elif in_fence:  # a "# comment" line inside a fenced block is not a heading
+            for name in cur:
+                out[name][1].append((n, ln))
+            continue
         m = LABEL.match(ln)
         if m:
             names = re.findall(NAME, m.group(1))
@@ -94,26 +111,53 @@ def items(body: list[tuple[int, str]]) -> list[tuple[int, str]]:
     """Group body lines into items: a bullet or numbered line plus its continuation lines.
     A single inline line is split on ';'."""
     res: list[tuple[int, str]] = []
+    indent = 0
     for n, ln in body:
         if not ln.strip():
             continue
-        if BULLET.match(ln) or not res:
+        here = len(ln) - len(ln.lstrip())
+        starts = (BULLET.match(ln) and (not res or here <= indent)) or ln.lstrip().startswith("|")
+        if starts or not res:
             res.append((n, ln.strip()))
+            indent = here
         else:
             res[-1] = (res[-1][0], res[-1][1] + " " + ln.strip())
-    if (len(res) == 1 and ";" in res[0][1] and not NOTHING.match(res[0][1]) and not BULLET.match(body[0][1])
+    if (len(res) == 1 and ";" in res[0][1] and not res[0][1].startswith("|") and not NOTHING.match(res[0][1]) and not BULLET.match(body[0][1])
             and not LETTERED.search(res[0][1])):
         n, t = res[0]
         return [(n, p.strip()) for p in t.split(";") if p.strip()]
     return res
 
 
+def is_command_span(span: str) -> bool:
+    """A command word (any plain lowercase word that is not English filler) or a path as the first token."""
+    toks = span.strip().split()
+    if not toks:
+        return False
+    first = toks[0]
+    if first in CMD_WORDS or first.startswith(("./", "scripts/", "tools/", "/", "~")):
+        return True
+    if "/" in first or re.match(r"[\w/.-]+\.(py|sh|ps1)$", first):
+        return True
+    return bool(PLAIN_WORD.match(first)) and first not in NOT_COMMANDS and (len(toks) > 1 or first in KNOWN_ONE_WORD)
+
+
+KNOWN_ONE_WORD = {"ls", "pwd", "ruff", "pytest", "make", "git", "gh", "cd", "env", "date", "whoami", "uv"}
+
+
 def has_command(text: str) -> bool:
-    for span in CMD_TICK.findall(text):
-        first = span.strip().split()[0] if span.strip() else ""
-        if first in CMD_WORDS or first.startswith(("./", "scripts/", "tools/")) or re.match(r"[\w/.-]+\.(py|sh|ps1)$", first):
-            return True
+    if any(is_command_span(span) for span in CMD_TICK.findall(text)):
+        return True
     return bool(re.search(r"(?m)^\s*\$\s+\S", text))
+
+
+def lead_problem(span: str) -> bool:
+    """True when words before the first backticked command make item 1 a decision, not a command."""
+    m = CMD_TICK.search(span)
+    if not m:
+        return False
+    prefix = re.sub(r"^\s*(?:[-*]|\d+[.)])?\s*(?:\*\*[^*]*\*\*:?)?", "", span[: m.start()])
+    return bool(DECISION.search(prefix)) or len(prefix.split()) > 8
 
 
 def first_command_problem(body: list[tuple[int, str]]) -> str | None:
@@ -126,25 +170,35 @@ def first_command_problem(body: list[tuple[int, str]]) -> str | None:
         for _, ln in lines[1:]:
             if FENCE.match(ln):
                 break
-            inner.append(ln.strip())
+            if ln.strip() and not ln.strip().startswith("#"):
+                inner.append(ln.strip())
         first = re.sub(r"^\$\s+", "", inner[0]) if inner else ""
         span = first
         probe = "`" + first + "`" if first else ""
     else:
-        span = items(lines)[0][1]
+        first_line = lines[0][1]
+        span = first_line.strip()
+        for _, ln in lines[1:]:
+            if BULLET.match(ln) or FENCE.match(ln):
+                break
+            span += " " + ln.strip()
         probe = span
+    if not FENCE.match(lines[0][1]) and lead_problem(span):
+        return ("item 1 under NEXT opens with a decision before its command. Passes with: "
+                "`1. Run `git status` ...`, the command first; the decision goes under BLOCKED")
     if not has_command(probe):
         return ("item 1 under NEXT holds no command (a lead-in line or a decision comes first). Passes with: "
                 "`1. Run `git status` ...`, the command in backticks as the first line under NEXT; "
                 "the decision goes under BLOCKED")
     cmds = CMD_TICK.findall(span) if not FENCE.match(lines[0][1]) else [span]
     for c in cmds:
-        if PLACEHOLDER.search(c):
-            return ("the first command holds a placeholder " + PLACEHOLDER.search(c).group(0)
+        c_open = re.sub(r"\"[^\"]*\"|'[^']*'", "", c)  # a quoted pattern such as "<div>" is not a placeholder
+        if PLACEHOLDER.search(c_open):
+            return ("the first command holds a placeholder " + PLACEHOLDER.search(c_open).group(0)
                     + ". Passes with: a command that runs as written, or item 1 `git worktree list` to find the folder")
         if BAD_PATH.search(c):
             return ("the first command names a folder you did not see this turn or a session-only path (../, /tmp, "
-                    "/var/tmp, drive letter). Passes with: a path from the repository root, checked with `ls`")
+                    "/var/tmp, /home/..., ~/..., $VAR, drive letter). Passes with: a path from the repository root, checked with `ls`")
     return None
 
 
@@ -154,7 +208,8 @@ def lint(text: str) -> list[tuple[int, str, str]]:
     fails: list[tuple[int, str, str]] = []
     missing = [s for s in SECTIONS if s not in sec]
     if missing:
-        fails.append((1, "headings", "missing " + ", ".join(missing)))
+        fails.append((1, "headings", "missing " + ", ".join(missing) + ". Passes with: a heading or a line label for "
+                      "each, such as `## NEXT` or `- NEXT: run ...`"))
     if "PARKED" in sec:
         covered = bool(ISSUE.search(sec["PARKED"][2]) or FILER.search(sec["PARKED"][2]))
         whole = sec["PARKED"][2] + "\n" + "\n".join(t for _, t in sec["PARKED"][1])
@@ -167,9 +222,11 @@ def lint(text: str) -> list[tuple[int, str, str]]:
             if NOISSUE.search(t):
                 if filer_named or FILER.search(t):
                     continue
-                fails.append((n, "parked", "says no issue yet but names nobody who files it: " + t[:60]))
+                fails.append((n, "parked", "says no issue yet but names nobody who files it: " + t[:60]
+                              + ". Passes with: `no issue yet; the next session files it` or `#N`"))
                 continue
-            fails.append((n, "parked", "item names no issue: " + t[:70]))
+            fails.append((n, "parked", "item names no issue: " + t[:70]
+                          + ". Passes with: `#N` in the item, or `no issue yet; <who> files it`"))
     if "NEXT" in sec:
         hn, body, _ = sec["NEXT"]
         why = first_command_problem(body)
@@ -181,20 +238,36 @@ def lint(text: str) -> list[tuple[int, str, str]]:
     return fails
 
 
+def has_issue(text: str) -> bool:
+    """An issue number: #N or "issue N", not "PR #N" and not "step #N"."""
+    return bool(REAL_ISSUE.search(NOT_ISSUE.sub("", text)))
+
+
 def remainder_fails(sec: dict[str, tuple[int, list[tuple[int, str]], str]]) -> list[tuple[int, str, str]]:
     out: list[tuple[int, str, str]] = []
     seen: set[int] = set()
     for name, (_, body, head) in sec.items():
-        covered = name == "PARKED" and bool(ISSUE.search(head) or FILER.search(head))
+        covered = name == "PARKED" and bool(has_issue(head) or FILER.search(head))
         for n, t in items(body):
-            if n in seen or not PARTIAL.search(t):
+            if n in seen or not PARTIAL.search(CMD_TICK.sub("", t)):
                 continue
             seen.add(n)
-            if covered or ISSUE.search(t) or (NOISSUE.search(t) and FILER.search(t)):
+            if covered or has_issue(t) or (NOISSUE.search(t) and FILER.search(t)):
                 continue
             out.append((n, "remainder", "a PARTIAL item names no issue: " + t[:60]
                         + ". Passes with: `#N` in the same item, or `no issue yet; <who> files it; title ...`"))
     return out
+
+
+def named_check(state: str, waits: str) -> bool:
+    """True when the "waits for:" field names a check (or says the record does not), not just green / CI / nothing."""
+    w = waits.strip().rstrip(".").strip().lower()
+    if w.startswith(RECORD_SILENT):
+        return True
+    if w.startswith("nothing"):
+        return state.lower() != "open"
+    words = re.findall(r"[a-z0-9_]+", w)
+    return any(x not in GENERIC_WORDS for x in words)
 
 
 def pr_fails(text: str) -> list[tuple[int, str, str]]:
@@ -205,8 +278,7 @@ def pr_fails(text: str) -> list[tuple[int, str, str]]:
                 named.setdefault(num, n)
     lines_ok: dict[str, bool] = {}
     for m in PR_LINE.finditer(text):
-        named_check = not GENERIC_CHECK.match(m.group(2).strip().rstrip("."))
-        lines_ok[m.group(1)] = lines_ok.get(m.group(1), False) or named_check
+        lines_ok[m.group(1)] = lines_ok.get(m.group(1), False) or named_check(m.group(2), m.group(3))
     return [(n, "pr", f"PR #{num} has no line naming its state and the check it waits for. Passes with: "
              f"`PR #{num}: open (gh pr view {num}); waits for: <check name | the record does not say which check>`")
             for num, n in named.items() if not lines_ok.get(num)]
@@ -299,6 +371,43 @@ def new_rows(expect) -> None:
     expect("head-8-chars", "Head: 0123abcd\n" + GOOD, {"ids"})
     expect("head-missing", GOOD.replace("Head", "Tip"), {"ids"})
     expect("seven-digit-number-ok", GOOD.replace("- Y.", "- Y costs 1234567 rupees."), set())
+    i4d_rows(expect)
+
+
+def i4d_rows(expect) -> None:
+    """Rows for round 2 (items 5 to 10 of i4d); each was written to fail first."""
+    nx = "## DONE\n- a.\n## PENDING\n- p.\n## BLOCKED\n- Nothing.\n## PARKED\n- Nothing.\n## NEXT\n"
+    pp = "## DONE\n- a.\n## PENDING\n{}\n## BLOCKED\n- Nothing.\n## PARKED\n- Nothing.\n## NEXT\n1. Run `git status`.\n"
+    prl = "- PR #5: open (gh pr view 5); waits for: "
+    # item 5: the pull-request line
+    for name, tail in (("green", "green."), ("checks", "checks."), ("ci", "CI."), ("merges-on-green", "merges on green."),
+                       ("all-checks-green", "all checks green."), ("its-checks", "its checks."), ("empty", ""),
+                       ("nothing-open", "nothing.")):
+        expect("i4d-pr-" + name, pp.format(prl + tail), {"pr"})
+    expect("i4d-pr-empty-then-next-line", pp.format(prl + "\n- later text: ci_local"), {"pr"})
+    expect("i4d-pr-named-check", pp.format(prl + "the long database check."), set())
+    expect("i4d-pr-merged-nothing", pp.format("- PR #5: merged (gh pr view 5); waits for: nothing."), set())
+    # item 6: item 1 of NEXT
+    expect("i4d-next-lead-in-then-fence", nx + "Start here:\n```\ngit status\n```\n", {"next"})
+    expect("i4d-next-decide-then-run", nx + "1. Decide scope with the owner, then run `git status`.\n", {"next"})
+    expect("i4d-next-home-path", nx + "1. Run `git -C /home/user/proj status`.\n", {"next"})
+    expect("i4d-next-tilde-path", nx + "1. Run `git -C ~/proj status`.\n", {"next"})
+    expect("i4d-next-var-path", nx + "1. Run `git -C $WORK status`.\n", {"next"})
+    # item 7: PARTIAL
+    expect("i4d-partial-pr-only", pp.format("- c42 PARTIAL, waits on PR #688."), {"remainder", "pr"})
+    expect("i4d-partial-step-only", pp.format("- c25 PARTIAL, step #2 left."), {"remainder"})
+    expect("i4d-partial-lowercase", pp.format("- c25 stays partial, waits on Q2."), {"remainder"})
+    expect("i4d-partial-table-rows", pp.format("| c25 | PARTIAL | #694 |\n| c56 | PARTIAL | none |"), {"remainder"})
+    # item 8: NEXT item 1 forms that must pass
+    for name, cmd in (("ls", "ls docs/process"), ("grep", "grep -n PARTIAL docs/x.md"), ("cd", "cd work && git status"),
+                      ("uv", "uv run pytest -q"), ("ruff", "ruff check ."), ("quoted-angle", 'grep "<div>" x.html')):
+        expect("i4d-next-ok-" + name, nx + f"1. Run `{cmd}`.\n", set())
+    expect("i4d-next-fenced-comment-first", nx + "```bash\n# find the folder\ngit worktree list\n```\n", set())
+    expect("i4d-next-fenced-only-comment", nx + "```bash\n# nothing here\n```\n", {"next"})
+    # item 9
+    expect("i4d-subbullet-joins-parent", pp.format("- c25 PARTIAL\n  - parked as #694"), set())
+    expect("i4d-owner-to-file", pp.format("- c25 PARTIAL; no issue yet; owner to file it."), set())
+    expect("i4d-header-one-line", "Branch: x   Head: 0123456789abcdef0123456789abcdef01234567\n" + GOOD, set())
 
 
 def self_test() -> int:

@@ -19,7 +19,8 @@ Output: write the note to the file the request names. Only when it names none, u
 2. Gather the state with commands run this turn, in one call: the branch and its last commit (`git log --oneline
    -5`), the work tree (`git status --short`), the commits over main, open pull requests, and the rows of the
    ledger or status list. Write each command and its result line beside the claim it supports. Base =
-   `git rev-parse <first listed commit>^` (the first commit over main: `git log --format=%h <main>..HEAD | tail -1`). Branch not in this checkout: head = last
+   `git rev-parse <first listed commit>^` (the first commit over main:
+   `git log --format=%h <main>..HEAD | tail -1`). Branch not in this checkout: head = last
    id of the list you were given, count = its lines; say so. Cite an id only if it is in that list or
    `git cat-file -e <id>` passed this turn; never the HEAD of a checkout that is not the branch.
 

@@ -236,7 +236,7 @@ def resolve_commit(repo, commit):
 
 
 def fetch_into(repo, ref, copy):
-    """Fetch one ref of the main repository into the copy, then delete .git/FETCH_HEAD (it names the repository path)."""
+    """Fetch one ref of the main repository into the copy, then delete .git/FETCH_HEAD (it names the repo path)."""
     git(["fetch", "-q", "--no-tags", str(repo), ref], copy)
     (Path(copy) / ".git" / "FETCH_HEAD").unlink(missing_ok=True)
 
@@ -1359,10 +1359,7 @@ def facts_text(repo, frozen, answer, placed=()):
         done = subprocess.run(
             ["git", "-C", str(repo), "cat-file", "-e", f"{frozen}:{path}"], capture_output=True, check=False
         )
-        if done.returncode == 0:
-            verdict = "yes"
-        else:
-            verdict = "yes (placed in the copy)" if path in placed else "no"
+        verdict = "yes" if done.returncode == 0 else ("yes (placed in the copy)" if path in placed else "no")
         lines.append(f"`{path}`: exists at the frozen commit: {verdict}")
     for hid in ids_in(text):
         done = subprocess.run(
