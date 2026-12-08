@@ -1964,10 +1964,10 @@ def test_t4_backticked_symbols_are_checked_with_git_grep_as_argv(t4_repo, monkey
     text = mod.facts_text(repo, frozen, answer)
     assert "`push_frame` defined at the frozen commit: yes" in text
     assert "`renderChart` defined at the frozen commit: yes" in text
-    assert "`ghost` defined at the frozen commit: no" in text
+    assert "`ghost`" not in text
     greps = [c for c, _ in seen if "grep" in c]
     assert greps and all(isinstance(c, list) and not kw.get("shell") for c, kw in seen)
-    assert any("def ghost\\b|function ghost\\b|const ghost\\b" in " ".join(c) for c in greps)
+    assert any("ghost" in " ".join(c) and ":(exclude)docs/process/skill-evals-unseen" in c for c in greps)
 
 
 def test_t4_symbol_and_suffix_values_with_control_characters_never_reach_git(t4_repo, monkeypatch):
@@ -1979,7 +1979,7 @@ def test_t4_symbol_and_suffix_values_with_control_characters_never_reach_git(t4_
     monkeypatch.setattr(mod, "symbols_in", lambda text: ["bad\x00name", "push_frame"])
     text = mod.facts_text(repo, frozen, [("stdout.txt", "`a\x00b/c.py` `push_frame(`")])
     assert "`push_frame` defined at the frozen commit: yes" in text
-    assert "bad\\x00name` defined at the frozen commit: no" in text
+    assert "bad" not in text
     assert "\x00" not in text
     assert all("\x00" not in part for cmd in seen for part in cmd)
 
@@ -2083,3 +2083,73 @@ def test_t1_run_json_records_model_messages(world, monkeypatch):
     assert run_cmd(world, "with_skill", 1, "--skill-dir", str(world["skill"])).returncode == 0
     meta = run_json(world, "with_skill")
     assert (meta["num_turns"], meta["model_messages"]) == (2, 1)
+
+
+# ---- t2 round 3: facts never list hidden paths or symbols; wider symbol forms, yes-only ----
+
+
+@pytest.fixture
+def hidden_repo(tmp_path):
+    repo = tmp_path / "hiddenrepo"
+    files = {
+        "docs/process/skill-evals-unseen/s1/helper_unseen.py": "def hidden_fn():\n    return 1\n",
+        "docs/process/skill-evals/c1/graders/g1.md": "def grader_only_fn():\n",
+        "docs/process/skill-evals/c1/SOURCE.md": "def source_only_fn():\n",
+        "docs/process/skill-drafts/d1/draft.py": "def draft_only_fn():\n",
+        "src/both.py": "x = 1\n",
+        "docs/process/skill-evals-unseen/s1/both.py": "x = 2\n",
+        "src/models.py": "class Widget:\n    pass\n",
+        "web/app.js": "class Chart {}\nlet counter = 1\nvar legacy = 2\n",
+        "web/View.vue": "export default {\n  methods: {\n    async onSave(ev) {\n    },\n  },\n}\n",
+    }
+    for rel, body in files.items():
+        (repo / rel).parent.mkdir(parents=True, exist_ok=True)
+        (repo / rel).write_text(body, encoding="utf-8")
+    sh(["git", "init", "-q"], repo)
+    sh(["git", "add", "-A"], repo)
+    sh(["git", "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "c"], repo)
+    return repo, sh(["git", "rev-parse", "HEAD"], repo).strip()
+
+
+def test_t2r3_s1_suffix_match_only_in_hidden_places_is_no(hidden_repo):
+    mod = load_module()
+    repo, frozen = hidden_repo
+    text = mod.facts_text(repo, frozen, [("stdout.txt", "`helper_unseen.py` and `g1.md`")])
+    assert "`helper_unseen.py`: exists at the frozen commit: no" in text
+    assert "`g1.md`: exists at the frozen commit: no" in text
+    assert "ambiguous" not in text
+    assert "skill-evals" not in text
+    assert "graders" not in text
+
+
+def test_t2r3_s1_one_visible_and_one_hidden_match_is_yes_as_visible(hidden_repo):
+    mod = load_module()
+    repo, frozen = hidden_repo
+    text = mod.facts_text(repo, frozen, [("stdout.txt", "`both.py`")])
+    assert "`both.py`: exists at the frozen commit: yes, as src/both.py" in text
+    assert "unseen" not in text
+
+
+def test_t2r3_s2_symbol_defined_only_in_hidden_places_is_not_yes(hidden_repo):
+    mod = load_module()
+    repo, frozen = hidden_repo
+    text = mod.facts_text(
+        repo,
+        frozen,
+        [("stdout.txt", "`hidden_fn(` `grader_only_fn(` `source_only_fn(` `draft_only_fn(`")],
+    )
+    assert "defined at the frozen commit: yes" not in text
+    for name in ("hidden_fn", "grader_only_fn", "source_only_fn", "draft_only_fn"):
+        assert not mod.symbol_defined(repo, frozen, name)
+
+
+def test_t2r3_s3_class_let_var_and_method_forms_are_yes_and_absent_names_print_no_line(hidden_repo):
+    mod = load_module()
+    repo, frozen = hidden_repo
+    answer = [("stdout.txt", "`class Widget` `class Chart` `let counter` `var legacy` `onSave(ev)` `len(x)` `ghost(`")]
+    text = mod.facts_text(repo, frozen, answer)
+    for name in ("Widget", "Chart", "counter", "legacy", "onSave"):
+        assert f"`{name}` defined at the frozen commit: yes" in text
+    assert "`len`" not in text
+    assert "`ghost`" not in text
+    assert "defined at the frozen commit: no" not in text

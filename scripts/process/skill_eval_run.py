@@ -1316,7 +1316,8 @@ PATH_BAD = re.compile(r"[<>$*?{}|;=,()\[\]\\]|^-|^https?:|^~")
 LINE_SUFFIX = re.compile(r"(?::\d+(?:-\d+)?){1,2}$")  # :line, :line-line, :line:col
 DIGIT_ID = re.compile(r"(?<![\w/.\-])\d{8,40}(?![\w/\-]|\.\w)")
 SYMBOL_CALL = re.compile(r"(?<![\w])([A-Za-z_]\w*)\s*\(")
-SYMBOL_DEF = re.compile(r"(?:^|\s)(?:def|function|async function)\s+([A-Za-z_]\w*)")
+SYMBOL_DEF = re.compile(r"(?:^|\s)(?:def|function|async function|class|const|let|var)\s+([A-Za-z_]\w*)")
+KEYWORD_CALLS = frozenset({"if", "for", "while", "switch", "catch", "with", "return", "function", "def", "class"})
 
 
 def never_listed(path):
@@ -1405,11 +1406,30 @@ def tree_suffix_matches(repo, frozen, path):
     return [f for f in done.stdout.splitlines() if f == path or f.endswith("/" + path)]
 
 
+def never_listed_excludes():
+    """git pathspecs excluding every place never_listed refuses: the hidden folders, graders folders, SOURCE.md."""
+    return [
+        *(f":(exclude){p}" for p in LEAK_PATHS),
+        ":(exclude,glob)**/graders/**",
+        ":(exclude,glob)**/SOURCE.md",
+        ":(exclude,glob)SOURCE.md",
+        ":(exclude,glob)graders/**",
+    ]
+
+
 def symbol_defined(repo, frozen, name):
-    """True when `def name`, `function name` or `const name` occurs in the frozen tree (git grep, argv only)."""
-    pattern = f"def {name}\\b|function {name}\\b|const {name}\\b"
+    """True when `name` is defined in the visible frozen tree: def, function, class, const, let, var or a method form
+    `name(...) {` (git grep, argv only; hidden folders, graders and SOURCE.md excluded)."""
+    if name in KEYWORD_CALLS:
+        return False
+    pattern = (
+        f"(def|function|class|const|let|var)[[:space:]]+{name}\\b"
+        f"|^[[:space:]]*(async[[:space:]]+)?{name}[[:space:]]*\\([^)]*\\)[[:space:]]*\\{{"
+    )
     done = subprocess.run(
-        ["git", "-C", str(repo), "grep", "-n", "-E", "-e", pattern, frozen, "--"], capture_output=True, check=False
+        ["git", "-C", str(repo), "grep", "-n", "-E", "-e", pattern, frozen, "--", ".", *never_listed_excludes()],
+        capture_output=True,
+        check=False,
     )
     return done.returncode == 0
 
@@ -1435,7 +1455,7 @@ def facts_text(repo, frozen, answer, placed=()):  # noqa: C901, PLR0912
         if done.returncode == 0:
             verdict = "yes"
         else:
-            found = tree_suffix_matches(repo, frozen, path)
+            found = [f for f in tree_suffix_matches(repo, frozen, path) if not never_listed(f)]
             if len(found) == 1:
                 verdict = f"yes, as {shown(found[0])}"
             elif found:
@@ -1445,9 +1465,9 @@ def facts_text(repo, frozen, answer, placed=()):  # noqa: C901, PLR0912
         lines.append(f"`{path}`: exists at the frozen commit: {verdict}")
     for name in symbols_in(text):
         if has_control(name, frozen):
-            lines.append(f"`{shown(name)}` defined at the frozen commit: no")
-            continue
-        lines.append(f"`{name}` defined at the frozen commit: {'yes' if symbol_defined(repo, frozen, name) else 'no'}")
+            continue  # never passed to git; absence of a line means not confirmed
+        if symbol_defined(repo, frozen, name):
+            lines.append(f"`{name}` defined at the frozen commit: yes")
     for hid in ids_in(text):
         if has_control(hid, frozen):
             lines.append(f"`{shown(hid)}`: exists at the frozen commit: no")
