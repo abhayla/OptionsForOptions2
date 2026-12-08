@@ -1,28 +1,34 @@
 #!/usr/bin/env python3
 """Lint one session handover file. Read-only.
 
-Usage: lint_handover.py <file>      lint the file
+Usage: lint_handover.py [--repo DIR] <file>   lint the file (DIR = the repository the note is about, default cwd)
        lint_handover.py --self-test
 
 Checks (a failed check prints one line with the line number of the place it concerns):
   headings  each of DONE, PENDING, BLOCKED, PARKED, NEXT is a heading or a line label ("- NEXT: ...")
-  parked    every item under PARKED names an issue (#123 or "issue 123"), in the item or in the PARKED heading
-            itself ("## PARKED (issue 709; ...)"); "Nothing" is allowed. An item may instead say "no issue yet" when
-            it, or the PARKED part as a whole, also names who files it ("the next session files them", "filed by the
-            owner"); "no issue yet" with nobody named, or an item with neither, fails.
+  parked    every item under PARKED names an issue (#123 or "issue 123") on that same item; "Nothing" is allowed.
+            An item may instead say "no issue yet" when it also names who files it ("the next session files it",
+            "filed by the owner"); a heading or lead-in line does not cover its items. "no issue yet" with nobody
+            named, or an item with neither, fails.
             A one-line "(a) ...; (b) ..." list is one item.
             A joint heading ("## 2. PARKED / BLOCKED") and a numbered heading ("## 3. NEXT") are recognised.
   next      the first item under NEXT (or the first fenced block) is a command in backticks or after "$ " (python,
             git, gh, pytest, bash, npm, patch, ...), with nothing above it: a lead-in line or a decision first fails.
             The command holds no placeholder (<like this>), no "../" folder, no /tmp or /var/tmp path, no drive letter.
   remainder every item in any part that holds the word PARTIAL names "#N" (or "issue N"), or says "no issue yet"
-            with a named filer; a filer or issue number in the PARKED heading covers the items under it
+            with a named filer, on that same item
+  followup  every item (list line or table row) under PENDING or BLOCKED carries "#N", or "no issue yet; <who> files
+            it" (or a filer), on that item; a "PR #N: ..." line is checked by the pr check instead
+  done      every item under DONE carries a commit id (8+ characters) or a test result ("12 passed", "3 of 5", "exit 0")
+  blocked   every item under BLOCKED carries "stays open: <what waits for the answer>"
   pr        every pull request the note names has a line "PR #N: open | merged | closed (how seen); waits for:
             <check name | the record does not say which check>" ("waits for: nothing" when merged)
-  ids       no 7-character commit id in the text; the header's "Head" line holds an id of 9 or more characters
+  ids       no 7-character commit id in the text; the header's "Head" line holds an id of 9 or more characters;
+            every commit-like id (8 to 40 characters) must resolve with `git cat-file -e <id>^{commit}` in --repo
+            ("id <x> not found: remove it or check it"). Ids inside a fenced block opened with ```output are skipped.
             A file under 400 bytes prints a WARN line (a pointer is not a note); the WARN does not count.
 Every FAIL line ends with "Passes with: ..." giving wording that passes.
-Last line: "checks failed: N of 6". Exit 0 only when N is 0.
+Last line: "checks failed: N of 9". Exit 0 only when N is 0.
 """
 from __future__ import annotations
 
@@ -67,6 +73,7 @@ GENERIC_WORDS = {"green", "check", "checks", "the", "all", "ci", "its", "it", "t
                  "are", "is", "pass", "passes", "passing", "passed", "to", "be", "for", "and", "a", "of", "tests",
                  "test", "build", "builds", "pipeline", "workflow", "workflows", "run", "runs", "finish", "finishes"}
 SMALL_FILE = 400
+N_CHECKS = 9
 HEX_ID = re.compile(r"\b(?=[0-9a-f]*\d)(?=[0-9a-f]*[a-f])[0-9a-f]{6,7}\b", re.IGNORECASE)
 FLOAT_TOKEN = re.compile(r"\d+e\d+", re.IGNORECASE)
 VAGUE = {"green", "passing", "everything", "approval"}
@@ -215,7 +222,8 @@ def first_command_problem(body: list[tuple[int, str]]) -> str | None:
     return None
 
 
-def lint(text: str) -> list[tuple[int, str, str]]:
+def lint(text: str, resolve=None) -> list[tuple[int, str, str]]:
+    """resolve(id) -> bool tells whether a commit id exists; None skips the existence check."""
     lines = text.split("\n")
     sec = split_sections(lines)
     fails: list[tuple[int, str, str]] = []
@@ -224,16 +232,11 @@ def lint(text: str) -> list[tuple[int, str, str]]:
         fails.append((1, "headings", "missing " + ", ".join(missing) + ". Passes with: a heading or a line label for "
                       "each, such as `## NEXT` or `- NEXT: run ...`"))
     if "PARKED" in sec:
-        covered = bool(ISSUE.search(sec["PARKED"][2]) or FILER.search(sec["PARKED"][2]))
-        whole = sec["PARKED"][2] + "\n" + "\n".join(t for _, t in sec["PARKED"][1])
-        filer_named = bool(FILER.search(whole))
         for n, t in items(sec["PARKED"][1]):
-            if covered or NOTHING.match(t) or ISSUE.search(t):
+            if NOTHING.match(t) or ISSUE.search(t):
                 continue
-            if FILER.search(t) and not BULLET.match(t):
-                continue  # a lead-in line saying who files the items below
             if NOISSUE.search(t):
-                if filer_named or FILER.search(t):
+                if FILER.search(t):
                     continue
                 fails.append((n, "parked", "says no issue yet but names nobody who files it: " + t[:60]
                               + ". Passes with: `no issue yet; the next session files it` or `#N`"))
@@ -246,8 +249,10 @@ def lint(text: str) -> list[tuple[int, str, str]]:
         if why:
             fails.append((hn, "next", why))
     fails.extend(remainder_fails(sec))
+    fails.extend(item_fails(sec))
     fails.extend(pr_fails(text))
     fails.extend(id_fails(text))
+    fails.extend(exists_fails(text, resolve))
     return fails
 
 
@@ -265,15 +270,128 @@ def remainder_fails(sec: dict[str, tuple[int, list[tuple[int, str]], str]]) -> l
     out: list[tuple[int, str, str]] = []
     seen: set[int] = set()
     for name, (_, body, head) in sec.items():
-        covered = name == "PARKED" and bool(has_issue(head) or FILER.search(head))
         for n, t in items(body):
             if n in seen or not is_partial(CMD_TICK.sub("", t)):
                 continue
             seen.add(n)
-            if covered or has_issue(t) or (NOISSUE.search(t) and FILER.search(t)):
+            if has_issue(t) or (NOISSUE.search(t) and FILER.search(t)):
                 continue
             out.append((n, "remainder", "a PARTIAL item names no issue: " + t[:60]
                         + ". Passes with: `#N` in the same item, or `no issue yet; <who> files it; title ...`"))
+    return out
+
+
+TABLE_SEP = re.compile(r"^\|[\s|:-]+\|?$")
+PR_ITEM = re.compile(r"^(?:[-*]\s+|\d+[.)]\s+)?\**PR\s+#?\d+\s*:", re.IGNORECASE)
+STAYS_OPEN = re.compile(r"\bstays?\s+open\s*:", re.IGNORECASE)
+TEST_RESULT = re.compile(r"\b\d+\s+(?:passed|failed|green|tests?|checks?)\b|\b\d+\s+of\s+\d+\b|\bexit(?:ed)?\s+(?:code\s+)?\d\b"
+                         r"|\bchecks\s+failed\s*:|\b(?:PASS|FAIL)\b|\bpass(?:ed|es)\s+\d+|\b\d+\s*/\s*\d+\b")
+# 8 to 40 hex characters with at least one digit; all-digit runs count too (a cited id can be all digits)
+COMMIT_ID = re.compile(r"(?<![0-9A-Za-z_.,/$-])(?=[0-9a-f]*\d)[0-9a-f]{8,40}(?![0-9A-Za-z_]|[.,]\d)", re.IGNORECASE)
+DATE_LIKE = re.compile(r"20\d{6}")
+
+
+def real_items(body: list[tuple[int, str]]) -> list[tuple[int, str]]:
+    """items() without "Nothing", table separator rows and the header row above a separator."""
+    its = [(n, t) for n, t in items(body) if not NOTHING.match(t)]
+    if len(its) > 1 and not BULLET.match(its[0][1]) and not its[0][1].startswith("|") \
+            and any(BULLET.match(t) or t.startswith("|") for _, t in its[1:]):
+        its = its[1:]  # a lead-in sentence above the list is not an item
+    out = []
+    for i, (n, t) in enumerate(its):
+        if TABLE_SEP.match(t):
+            continue
+        if t.startswith("|") and i + 1 < len(its) and TABLE_SEP.match(its[i + 1][1]):
+            continue
+        out.append((n, t))
+    return out
+
+
+def item_fails(sec: dict[str, tuple[int, list[tuple[int, str]], str]]) -> list[tuple[int, str, str]]:
+    out: list[tuple[int, str, str]] = []
+    for name in ("PENDING", "BLOCKED"):
+        if name not in sec:
+            continue
+        if name == "BLOCKED" and "PARKED" in sec and sec["PARKED"][0] == sec["BLOCKED"][0]:
+            continue  # a joint "PARKED / BLOCKED" body is checked by the parked check
+        for n, t in real_items(sec[name][1]):
+            if PR_ITEM.match(t) or is_partial(CMD_TICK.sub("", t)):
+                continue  # the pr check and the remainder check own these
+            if has_issue(t) or FILER.search(t):
+                continue
+            how = ("says no issue yet but names nobody who files it" if NOISSUE.search(t)
+                   else "item carries no issue number and no filer")
+            out.append((n, "followup", f"{name}: {how}: " + t[:60] + ". Passes with: `#N` in the same item, or "
+                        "`no issue yet; <who> files it`; a heading note does not cover its items"))
+    if "DONE" in sec:
+        for n, t in real_items(sec["DONE"][1]):
+            if COMMIT_ID.search(t) or TEST_RESULT.search(CMD_TICK.sub(lambda m: " " + m.group(1) + " ", t)):
+                continue
+            out.append((n, "done", "DONE item carries no commit id and no test result: " + t[:60]
+                        + ". Passes with: the commit id (8+ characters) or the test result line that proves it"))
+    if "BLOCKED" in sec:
+        shared = [k for k, v in sec.items() if v[0] == sec["BLOCKED"][0] and k != "BLOCKED"]
+        if not shared:
+            for n, t in real_items(sec["BLOCKED"][1]):
+                if not STAYS_OPEN.search(t):
+                    out.append((n, "blocked", "BLOCKED item has no `stays open:` clause: " + t[:60]
+                                + ". Passes with: `stays open: <what cannot proceed until the answer>`"))
+    return out
+
+
+def output_free_lines(text: str) -> list[tuple[int, str]]:
+    """(line number, line) for every line not inside a fenced block opened with ```output."""
+    res: list[tuple[int, str]] = []
+    skip = False
+    in_fence = False
+    for n, ln in enumerate(text.split("\n"), 1):
+        if FENCE.match(ln):
+            if not in_fence:
+                in_fence = True
+                skip = ln.strip().lstrip("`~").strip().lower().startswith("output")
+            else:
+                in_fence = False
+                skip = False
+            continue
+        if not skip:
+            res.append((n, ln))
+    return res
+
+
+def git_resolver(repo: str):
+    """Returns (resolve, usable). resolve(id) runs `git cat-file -e <id>^{commit}` in repo."""
+    import subprocess
+    cache: dict[str, bool] = {}
+
+    def run(args: list[str]) -> int:
+        try:
+            return subprocess.run(["git", "-C", repo, *args], capture_output=True, timeout=30).returncode
+        except (OSError, subprocess.SubprocessError):
+            return 128
+
+    usable = run(["rev-parse", "--git-dir"]) == 0
+
+    def resolve(cid: str) -> bool:
+        if cid not in cache:
+            cache[cid] = run(["cat-file", "-e", cid + "^{commit}"]) == 0
+        return cache[cid]
+    return resolve, usable
+
+
+def exists_fails(text: str, resolve) -> list[tuple[int, str, str]]:
+    if resolve is None:
+        return []
+    out: list[tuple[int, str, str]] = []
+    seen: set[str] = set()
+    for n, ln in output_free_lines(text):
+        for m in COMMIT_ID.finditer(ln):
+            cid = m.group(0)
+            if DATE_LIKE.fullmatch(cid) or cid in seen:
+                continue
+            seen.add(cid)
+            if not resolve(cid.lower()):
+                out.append((n, "ids", f"id {cid} not found: remove it or check it. Passes with: an id that "
+                            "`git cat-file -e <id>^{commit}` accepts in the repository, or no id"))
     return out
 
 
@@ -321,6 +439,9 @@ def id_fails(text: str) -> list[tuple[int, str, str]]:
 def main(argv: list[str]) -> int:
     if argv == ["--self-test"]:
         return self_test()
+    repo = "."
+    if len(argv) == 3 and argv[0] == "--repo":
+        repo, argv = argv[1], argv[2:]
     if len(argv) != 1 or argv[0].startswith("-"):
         print(__doc__)
         return 2
@@ -328,14 +449,18 @@ def main(argv: list[str]) -> int:
         text = Path(argv[0]).read_text(encoding="utf-8")
     except (OSError, UnicodeDecodeError) as e:
         print(f"FAIL {argv[0]}:0: unreadable: {type(e).__name__}")
-        print("checks failed: 6 of 6")
+        print(f"checks failed: {N_CHECKS} of {N_CHECKS}")
         return 2
-    fails = lint(text)
+    resolve, usable = git_resolver(repo)
+    fails = lint(text, resolve if usable else None)
+    if not usable:
+        fails.append((0, "ids", f"{repo} is not a git repository: ids cannot be checked. Passes with: "
+                      "`--repo <the repository the note is about>`"))
     if len(text.encode("utf-8")) < SMALL_FILE:
         print(f"WARN {argv[0]}:0: under 400 bytes: a pointer file, not a note. Write the whole note in this file")
     for n, check, why in fails:
         print(f"FAIL {argv[0]}:{n}: {check}: {why}")
-    print(f"checks failed: {len({c for _, c, _ in fails})} of 6")
+    print(f"checks failed: {len({c for _, c, _ in fails})} of {N_CHECKS}")
     return 0 if not fails else 1
 
 
@@ -344,10 +469,10 @@ HEAD = "Head: 0123456789abcdef0123456789abcdef01234567\n"
 GOOD = """# Handover
 
 ## DONE
-- Built X (commit abc123456).
+- Built X (commit abc123456, 12 passed).
 
 ## PENDING
-- Y.
+- Y (#3).
 
 ## BLOCKED
 - Nothing.
@@ -364,7 +489,7 @@ GOOD = """# Handover
 
 def new_rows(expect) -> None:
     """Rows for the first-command, remainder, pull-request and ids checks (each was written to fail first)."""
-    nx = "## DONE\n- a.\n## PENDING\n- p.\n## BLOCKED\n- Nothing.\n## PARKED\n- Nothing.\n## NEXT\n"
+    nx = "## DONE\n- a (commit abc123456).\n## PENDING\n- p (#3).\n## BLOCKED\n- Nothing.\n## PARKED\n- Nothing.\n## NEXT\n"
     expect("first-lead-in-line", nx + "Do these in order:\n1. Run `git status`.\n", {"next"})
     expect("first-is-a-decision", nx + "1. Decide the scope.\n2. Run `git status`.\n", {"next"})
     expect("first-placeholder", nx + "1. Run `git -C <work folder> status`.\n", {"next"})
@@ -374,40 +499,40 @@ def new_rows(expect) -> None:
     expect("first-patch-redirect-passes", nx + "1. Run `patch -p1 < x.diff`.\n", set())
     expect("first-fenced-passes", nx + "```\ngit status\n```\n", set())
     expect("first-fenced-placeholder", nx + "```\ngit checkout <branch>\n```\n", {"next"})
-    expect("partial-no-issue", GOOD.replace("- Y.", "- Y is PARTIAL, waits on the owner."), {"remainder"})
-    expect("partial-with-issue", GOOD.replace("- Y.", "- Y is PARTIAL, issue #7."), set())
-    expect("partial-no-issue-yet-filer", GOOD.replace("- Y.", "- Y is PARTIAL; no issue yet; the owner files it."),
+    expect("partial-no-issue", GOOD.replace("- Y (#3).", "- Y is PARTIAL, waits on the owner."), {"remainder"})
+    expect("partial-with-issue", GOOD.replace("- Y (#3).", "- Y is PARTIAL, issue #7."), set())
+    expect("partial-no-issue-yet-filer", GOOD.replace("- Y (#3).", "- Y is PARTIAL; no issue yet; the owner files it."),
            set())
-    expect("partial-no-issue-yet-nobody", GOOD.replace("- Y.", "- Y is PARTIAL; no issue yet."), {"remainder"})
-    expect("filer-in-parked-heading",
+    expect("partial-no-issue-yet-nobody", GOOD.replace("- Y (#3).", "- Y is PARTIAL; no issue yet."), {"remainder"})
+    expect("filer-in-parked-heading-does-not-cover",
            GOOD.replace("## PARKED", "## PARKED (no issue yet; the owner files them)").replace("see #12", "later"),
-           set())
-    expect("pr-no-line", GOOD.replace("- Y.", "- PR #5 merges on green."), {"pr"})
+           {"parked"})
+    expect("pr-no-line", GOOD.replace("- Y (#3).", "- PR #5 merges on green."), {"pr", "followup"})
     prl = "- PR #5: open (gh pr view 5); waits for: "
-    expect("pr-line-ok", GOOD.replace("- Y.", prl + "ci_local."), set())
-    expect("pr-line-generic-check", GOOD.replace("- Y.", prl + "green."), {"pr"})
-    expect("pr-line-record-silent", GOOD.replace("- Y.", prl + "the record does not say which check."), set())
-    expect("pr-merged-nothing", GOOD.replace("- Y.", "- PR #5: merged (gh pr view 5); waits for: nothing."), set())
+    expect("pr-line-ok", GOOD.replace("- Y (#3).", prl + "ci_local."), set())
+    expect("pr-line-generic-check", GOOD.replace("- Y (#3).", prl + "green."), {"pr"})
+    expect("pr-line-record-silent", GOOD.replace("- Y (#3).", prl + "the record does not say which check."), set())
+    expect("pr-merged-nothing", GOOD.replace("- Y (#3).", "- PR #5: merged (gh pr view 5); waits for: nothing."), set())
     expect("id-7-chars", GOOD.replace("abc123456", "abc1234"), {"ids"})
     expect("id-8-chars-ok", GOOD.replace("abc123456", "abc12345"), set())
     expect("head-8-chars", "Head: 0123abcd\n" + GOOD, {"ids"})
     expect("head-missing", GOOD.replace("Head", "Tip"), {"ids"})
-    expect("seven-digit-number-ok", GOOD.replace("- Y.", "- Y costs 1234567 rupees."), set())
+    expect("seven-digit-number-ok", GOOD.replace("- Y (#3).", "- Y costs 1234567 rupees (#3)."), set())
     i4d_rows(expect)
     i4e_rows(expect)
 
 
 def i4d_rows(expect) -> None:
     """Rows for round 2 (items 5 to 10 of i4d); each was written to fail first."""
-    nx = "## DONE\n- a.\n## PENDING\n- p.\n## BLOCKED\n- Nothing.\n## PARKED\n- Nothing.\n## NEXT\n"
-    pp = "## DONE\n- a.\n## PENDING\n{}\n## BLOCKED\n- Nothing.\n## PARKED\n- Nothing.\n## NEXT\n1. Run `git status`.\n"
+    nx = "## DONE\n- a (commit abc123456).\n## PENDING\n- p (#3).\n## BLOCKED\n- Nothing.\n## PARKED\n- Nothing.\n## NEXT\n"
+    pp = "## DONE\n- a (commit abc123456).\n## PENDING\n{}\n## BLOCKED\n- Nothing.\n## PARKED\n- Nothing.\n## NEXT\n1. Run `git status`.\n"
     prl = "- PR #5: open (gh pr view 5); waits for: "
     # item 5: the pull-request line
     for name, tail in (("green", "green."), ("checks", "checks."), ("ci", "CI."), ("merges-on-green", "merges on green."),
                        ("all-checks-green", "all checks green."), ("its-checks", "its checks."), ("empty", ""),
                        ("nothing-open", "nothing.")):
         expect("i4d-pr-" + name, pp.format(prl + tail), {"pr"})
-    expect("i4d-pr-empty-then-next-line", pp.format(prl + "\n- later text: ci_local"), {"pr"})
+    expect("i4d-pr-empty-then-next-line", pp.format(prl + "\n- later text: ci_local"), {"pr", "followup"})
     expect("i4d-pr-named-check", pp.format(prl + "the long database check."), set())
     expect("i4d-pr-merged-nothing", pp.format("- PR #5: merged (gh pr view 5); waits for: nothing."), set())
     # item 6: item 1 of NEXT
@@ -435,8 +560,8 @@ def i4d_rows(expect) -> None:
 
 def i4e_rows(expect) -> None:
     """Rows for i4e (small corrections 1 to 8); each was written to fail first."""
-    nx = "## DONE\n- a.\n## PENDING\n- p.\n## BLOCKED\n- Nothing.\n## PARKED\n- Nothing.\n## NEXT\n"
-    pp = "## DONE\n- a.\n## PENDING\n{}\n## BLOCKED\n- Nothing.\n## PARKED\n- Nothing.\n## NEXT\n1. Run `git status`.\n"
+    nx = "## DONE\n- a (commit abc123456).\n## PENDING\n- p (#3).\n## BLOCKED\n- Nothing.\n## PARKED\n- Nothing.\n## NEXT\n"
+    pp = "## DONE\n- a (commit abc123456).\n## PENDING\n{}\n## BLOCKED\n- Nothing.\n## PARKED\n- Nothing.\n## NEXT\n1. Run `git status`.\n"
     prl = "- PR #5: open (gh pr view 5); waits for: "
     # 1: vague short "waits for" field
     for name, tail in (("being-green", "the checks being green."), ("everything", "everything."),
@@ -444,7 +569,7 @@ def i4e_rows(expect) -> None:
         expect("i4e-1-" + name, pp.format(prl + tail), {"pr"})
     expect("i4e-1-backticked-ok", pp.format(prl + "`ci_local` being green."), set())
     # 2: other ways to name a pull request
-    expect("i4e-2-pull-slash", pp.format("- see pull/688 for it."), {"pr"})
+    expect("i4e-2-pull-slash", pp.format("- see pull/688 for it."), {"pr", "followup"})
     expect("i4e-2-paren-hash", pp.format("- merged earlier (#688)."), set())
     # 3: PARTIALLY
     expect("i4e-3-partially", pp.format("- c25 partially done."), {"remainder"})
@@ -461,14 +586,76 @@ def i4e_rows(expect) -> None:
     expect("i4e-6-indented-fence", nx + "1. Run:\n   ```\n   git status\n   ```\n", set())
     expect("i4e-6-indented-fence-placeholder", nx + "1. Run:\n   ```\n   git checkout <b>\n   ```\n", {"next"})
     # 7: negated PARTIAL
-    expect("i4e-7-no-longer", pp.format("- c25 is no longer PARTIAL, merged."), set())
-    expect("i4e-7-not", pp.format("- c25 is not PARTIAL."), set())
+    expect("i4e-7-no-longer", pp.format("- c25 is no longer PARTIAL, merged (#3)."), set())
+    expect("i4e-7-not", pp.format("- c25 is not PARTIAL (#3)."), set())
     # 8: a float such as 1e10000 is not an id
-    expect("i4e-8-float", GOOD.replace("- Y.", "- Y waited 1e10000 s."), set())
+    expect("i4e-8-float", GOOD.replace("- Y (#3).", "- Y waited 1e10000 s (#3)."), set())
+
+
+def i4g_rows(expect_ids) -> None:
+    """Rows for loop 2 of skill 4 (i4g): per-item issue, ids exist, DONE evidence, BLOCKED stays open."""
+    top = "## DONE\n{d}\n## PENDING\n{p}\n## BLOCKED\n{b}\n## PARKED\n{k}\n## NEXT\n1. Run `git status`.\n"
+    ok = dict(d="- a (commit abc123456).", p="- p (#3).", b="- Nothing.", k="- Nothing.")
+
+    def doc(**kw):
+        return top.format(**{**ok, **kw})
+    cases = [
+        ("i4g-base-ok", doc(), set()),
+        # (a) every item under PARKED, PENDING, BLOCKED or PARTIAL carries its own issue or filer
+        ("i4g-a-pending-bare", doc(p="- p, the next session does it."), {"followup"}),
+        ("i4g-a-pending-one-of-two-bare", doc(p="- p (#3).\n- q waits on a date."), {"followup"}),
+        ("i4g-a-pending-no-issue-yet-nobody", doc(p="- p, no issue yet."), {"followup"}),
+        ("i4g-a-pending-no-issue-yet-filer", doc(p="- p, no issue yet; the next session files it."), set()),
+        ("i4g-a-pending-heading-note-no-cover", doc(p="(no issue yet; the owner files them)\n- p.\n- q."), {"followup"}),
+        ("i4g-a-pending-table-row-bare", doc(p="| item | who |\n|---|---|\n| p | the owner |"), {"followup"}),
+        ("i4g-a-pending-table-row-ok", doc(p="| item | who |\n|---|---|\n| p | #4 |"), set()),
+        ("i4g-a-lead-in-line-not-an-item", doc(p="These are open.\n- p (#3)."), set()),
+        ("i4g-a-pending-pr-line-exempt", doc(p="- PR #5: merged (gh pr view 5); waits for: nothing."), set()),
+        ("i4g-a-blocked-bare", doc(b="- Q1 owner decides; stays open: the push."), {"followup"}),
+        ("i4g-a-blocked-ok", doc(b="- Q1 owner decides (#8); stays open: the push."), set()),
+        ("i4g-a-parked-bare", doc(k="- z left."), {"parked"}),
+        ("i4g-a-parked-two-items-one-bare", doc(k="- z, see #9.\n- y left."), {"parked"}),
+        ("i4g-a-partial-row-bare", doc(d="- c25 PARTIAL, commit abc123456."), {"remainder"}),
+        ("i4g-a-partial-row-filer", doc(d="- c25 PARTIAL, commit abc123456; no issue yet; the owner files it."), set()),
+        # (c) DONE evidence
+        ("i4g-c-done-no-evidence", doc(d="- built the thing."), {"done"}),
+        ("i4g-c-done-test-result", doc(d="- built the thing; `pytest -q` 12 passed."), set()),
+        ("i4g-c-done-of-n", doc(d="- built the thing, 7 of 7 rows pass."), set()),
+        ("i4g-c-done-table-row-bare", doc(d="| row | state |\n|---|---|\n| c20 | done |"), {"done"}),
+        ("i4g-c-done-table-row-id", doc(d="| row | state |\n|---|---|\n| c20 | done at abc123456 |"), set()),
+        # (d) BLOCKED stays open
+        ("i4g-d-blocked-no-stays-open", doc(b="- Q3 old folder, owner answers (#9)."), {"blocked"}),
+        ("i4g-d-blocked-stays-open", doc(b="- Q3 old folder, owner answers (#9); stays open: its removal."), set()),
+        ("i4g-d-blocked-nothing", doc(b="- None."), set()),
+    ]
+    for name, text, want in cases:
+        expect_ids(name, text, want, None)
+    # (b) ids must exist
+    real = {"abc123456", "0123456789abcdef0123456789abcdef01234567"}
+    ex = lambda cid: cid in real  # noqa: E731
+    expect_ids("i4g-b-real-ids-ok", doc(), set(), ex)
+    expect_ids("i4g-b-unknown-id", doc(d="- a (commit 9e8d7c6b5, 4 passed)."), {"ids"}, ex)
+    expect_ids("i4g-b-digits-only-id", doc(d="- a (merge 241724738, 4 passed)."), {"ids"}, ex)
+    expect_ids("i4g-b-eight-digit-id", doc(d="- a (merge 24173874, 4 passed)."), {"ids"}, ex)
+    expect_ids("i4g-b-date-not-an-id", doc(d="- a (commit abc123456) on 20261123."), set(), ex)
+    expect_ids("i4g-b-number-with-comma-not-an-id", doc(d="- a (commit abc123456) costs 12,345,678."), set(), ex)
+    expect_ids("i4g-b-output-fence-skipped",
+               doc(d="- a (commit abc123456).\n```output\n9e8d7c6b5 old commit\n```"), set(), ex)
+    expect_ids("i4g-b-plain-fence-checked",
+               doc(d="- a (commit abc123456).\n```\n9e8d7c6b5 old commit\n```"), {"ids"}, ex)
+    msg = [w for _, c, w in lint(HEAD + doc(d="- a (commit 9e8d7c6b5, 4 passed)."), ex) if c == "ids"]
+    expect_ids("i4g-b-message-wording", "- x\n" if not (msg and msg[0].startswith("id 9e8d7c6b5 not found: remove it or check it")) else doc(), set(), ex)
 
 
 def self_test() -> int:
     ok = True
+
+    def expect_ids(name: str, text: str, want: set[str], resolve) -> None:
+        nonlocal ok
+        got = {c for _, c, _ in lint(HEAD + text, resolve)}
+        if got != want:
+            ok = False
+            print(f"self-test {name}: want {sorted(want)} got {sorted(got)}")
 
     def expect(name: str, text: str, want: set[str]) -> None:
         nonlocal ok
@@ -483,22 +670,23 @@ def self_test() -> int:
     expect("no-parked-heading", GOOD.replace("## PARKED", "## LATER"), {"headings"})
     expect("parked-no-issue", GOOD.replace("see #12", "later"), {"parked"})
     expect("next-no-command", GOOD.replace("`python scripts/x.py`", "the script"), {"next"})
-    expect("inline-form", "- DONE: a.\n- PENDING: b.\n- BLOCKED: c.\n- PARKED: z, see #9; y (issue 4).\n- NEXT: run `git status`.\n", set())
-    expect("inline-parked-bad", "- DONE: a.\n- PENDING: b.\n- BLOCKED: c.\n- PARKED: z, see #9; y later.\n- NEXT: run `git status`.\n", {"parked"})
+    expect("inline-form", "- DONE: a (commit abc123456).\n- PENDING: b (#3).\n- BLOCKED: c (#3), stays open: d.\n- PARKED: z, see #9; y (issue 4).\n- NEXT: run `git status`.\n", set())
+    expect("inline-parked-bad", "- DONE: a (commit abc123456).\n- PENDING: b (#3).\n- BLOCKED: c (#3), stays open: d.\n- PARKED: z, see #9; y later.\n- NEXT: run `git status`.\n", {"parked"})
     expect("variant-headings", GOOD.replace("## BLOCKED", "## BLOCKED / WAITING ON THE OWNER").replace("## PARKED", "## PARKED (follow-ups)"), set())
     expect("empty", "", {"headings"})
-    expect("numbered-and-joint", "## 1. DONE\n- a.\n## 2. PARKED / BLOCKED\n- z, see #9.\n## PENDING\n- p.\n## 3. NEXT (in order)\n1. Run `git status`.\n", set())
-    expect("joint-parked-bad", "## DONE\n- a.\n## PENDING\n- p.\n## 2. PARKED / BLOCKED\n- z later.\n## 3. NEXT (in order)\n1. Run `git status`.\n", {"parked"})
-    expect("heading-names-issue", GOOD.replace("see #12", "later").replace("## PARKED", "## PARKED (issue 709; stored-data changes)"), set())
+    expect("numbered-and-joint", "## 1. DONE\n- a (commit abc123456).\n## 2. PARKED / BLOCKED\n- z, see #9.\n## PENDING\n- p (#3).\n## 3. NEXT (in order)\n1. Run `git status`.\n", set())
+    expect("joint-parked-bad", "## DONE\n- a (commit abc123456).\n## PENDING\n- p (#3).\n## 2. PARKED / BLOCKED\n- z later.\n## 3. NEXT (in order)\n1. Run `git status`.\n", {"parked"})
+    expect("heading-names-issue-does-not-cover", GOOD.replace("see #12", "later").replace("## PARKED", "## PARKED (issue 709; stored-data changes)"), {"parked"})
     expect("one-line-lettered-list", GOOD.replace("- Z not built, see #12.\n  more words about it.\n- Nothing else.", "(a) one thing; (b) another thing, see #12; (c) a third"), set())
     expect("one-line-lettered-list-no-issue", GOOD.replace("- Z not built, see #12.\n  more words about it.\n- Nothing else.", "(a) one thing; (b) another thing; (c) a third"), {"parked"})
     expect("no-issue-yet-filer-in-item", GOOD.replace("see #12", "no issue yet, the owner files it"), set())
-    expect("no-issue-yet-filer-in-part", GOOD.replace("- Z not built, see #12.", "The next session files them with gh.\n- Z not built, no issue yet."), set())
+    expect("lead-in-filer-does-not-cover", GOOD.replace("- Z not built, see #12.", "The next session files them with gh.\n- Z not built, no issue yet."), {"parked"})
     expect("no-issue-yet-filed-by", GOOD.replace("see #12", "no issue yet; to be filed by the coordinator"), set())
     expect("no-issue-yet-nobody", GOOD.replace("see #12", "no issue yet, one is to be filed"), {"parked"})
     expect("neither-issue-nor-filer", GOOD.replace("see #12", "left for later; it files itself"), {"parked"})
     expect("next-prose-only", GOOD.replace("`python scripts/x.py`", "scripts/x.py"), {"next"})
     new_rows(expect)
+    i4g_rows(expect_ids)
     with tempfile.TemporaryDirectory() as d:
         f = Path(d) / "tiny.md"
         f.write_text("# x\n", encoding="utf-8")
@@ -511,9 +699,14 @@ def self_test() -> int:
         f = Path(d) / "h.md"
         f.write_text(HEAD + GOOD.replace("see #12", "later"), encoding="utf-8")
         before = f.read_bytes()
-        with contextlib.redirect_stdout(io.StringIO()) as out:
-            rc = main([str(f)])
-        if "checks failed: 1 of 6" not in out.getvalue():
+        real = globals()["git_resolver"]
+        globals()["git_resolver"] = lambda repo: (lambda cid: True, True)
+        try:
+            with contextlib.redirect_stdout(io.StringIO()) as out:
+                rc = main([str(f)])
+        finally:
+            globals()["git_resolver"] = real
+        if "checks failed: 1 of 9" not in out.getvalue():
             ok = False
             print("self-test file run: expected the count line")
         if rc != 1 or f.read_bytes() != before:

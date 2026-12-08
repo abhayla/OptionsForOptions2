@@ -23,6 +23,11 @@ Output: write the note to the file the request names. Only when it names none, u
    `git log --format=%h <main>..HEAD | tail -1`). Branch not in this checkout: head = last
    id of the list you were given, count = its lines; say so. Cite an id only if it is in that list or
    `git cat-file -e <id>` passed this turn; never the HEAD of a checkout that is not the branch.
+   Copy, verbatim, the address of every review page (URL or artifact link) and every byte or size figure the
+   session measured, with the command that printed it; do not retype or round them.
+2a. Review coverage: for each review note, write the commit range it covers. Run `git log --oneline
+   <last-reviewed>..HEAD` and name every commit after the last reviewed one, each by id, as "not independently
+   reviewed"; then say the review notes cover only the earlier ranges. A range does not name its middle commits.
 
 ## Write
 3. For every row you would call done, ask whether any commit touched its code after its check ran. If so, the row
@@ -37,15 +42,15 @@ Output: write the note to the file the request names. Only when it names none, u
    The next session checks the branch out by these, so count with a command, not by eye. A count this session
    changed is given before and after, and says whether this session's own row is in it. Commit ids in the body are
    8 or more characters, never cut shorter.
-5. DONE: only what step 2 shows, with the commit, test count or line that proves it. A result that is red, partly
+5. DONE: only what step 2 shows; each item carries the commit id or the test result line that proves it. A result that is red, partly
    run or not diagnosed is reported as that, with its name (the failing test, the count), never as green.
-6. PENDING: each item says what is left, who does it (with what: the existing script or skill by path, or "no tool
+6. PENDING: each item ends with `#N` or "no issue yet; <who> files it"; it says what is left, who does it (with what: the existing script or skill by path, or "no tool
    exists"), who approves the result, and what triggers it (a date, an answer, a named check passing). If the
    record names no check, write: the record does not say which check. Each pull request the note names gets one
    line: `PR #N: open | merged | closed (how seen); waits for: <check name | the record does not say which check>`.
 7. BLOCKED: each item names who must act, the question file or `spec/open-questions.md` row that holds the question,
-   and what stays open until the answer. List every open question, not only the newest.
-8. PARKED: every item names an issue number. If none exists yet, file it now (rule B1); write "no issue yet" only
+   and a clause `stays open: <what cannot proceed until the answer>`; also `#N` or "no issue yet; <who> files it". List every open question, not only the newest.
+8. PARKED: every item names, on its own line, an issue number. If none exists yet, file it now (rule B1); write "no issue yet" only
    when the tracker cannot be reached, and then name who files it and with what title or text. A row with a parked
    remainder is PARTIAL and names that issue (B3).
 9. NEXT: item 1 is the command; nothing above it. It runs from the repository root as written: no placeholder, no
@@ -65,14 +70,14 @@ Output: write the note to the file the request names. Only when it names none, u
 ## Sweep
 13. Remainder sweep, after the draft: list every row not fully done (PARTIAL, waits on the owner, waits for a date,
     not started). Each carries `#N`, or "no issue yet; <who> files it; title ...", in its own line, wherever it
-    sits (DONE, PENDING, BLOCKED or PARKED).
+    sits (DONE, PENDING, BLOCKED or PARKED). A heading note ("no issue yet" above a list) covers no item.
 14. Read the first 10 lines of each file this session edited. A copy named there (review page, published view,
     generated digest) that you did not update goes under PENDING with its full address and how it is read, copied
     from that file.
 
 ## Lint
-15. Run `python scripts/lint_handover.py <handover file>` from this skill's folder (read-only; it checks the shape,
-    not whether the content is true) and fix every FAIL line, each prints wording that passes, until it exits 0.
+15. Run `python scripts/lint_handover.py --repo <repository the note is about> <handover file>` from this skill's
+    folder (read-only; it checks the shape and that every commit id exists, not whether the content is true) and fix every FAIL line, each prints wording that passes, until it exits 0.
     Quote its last line.
 16. If the session goes on after the note is written, edit the same file again before the last commit and re-run
     step 15. End your report with the lint's last line and the commands you ran for step 2.
