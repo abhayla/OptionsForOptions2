@@ -124,7 +124,7 @@ def audit_branch(repo, main, ref):
         cls = "ALL-ON-MAIN" if on == len(files) else ("NOT-ON-MAIN" if on == 0 else "PART-ON-MAIN")
     detail = ", ".join(f"{k} {v}" for k, v in sorted(counts.items()))
     kind = content_kind(files)
-    return cls, f"{head}; {len(files)} files: {detail}; {kind}" + (f"; e.g. {first_bad}" if first_bad else ""), set(unique)
+    return cls, f"{head}; {len(files)} {'file' if len(files) == 1 else 'files'}: {detail}; {kind}" + (f"; e.g. {first_bad}" if first_bad else ""), set(unique)
 
 
 ROW = re.compile(r"^\|[^|]*\|\s*`([^`]+)`\s*\|\s*([0-9a-f]{7,40})\s*\|[^`]*tag `([^`]+)`")

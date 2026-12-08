@@ -42,7 +42,7 @@ he can act on, evidence in it. This skill reports. It removes, closes and tags n
    - LIKELY ON MAIN: files differ and nobody compared them line by line; name the files main changed since the base.
    - NOT ON MAIN or PART: name the files that are not on main.
    - CANNOT TELL: empty commits, shallow clone, no common history; read the branch by hand.
-5. Every row names its content kind: product code, or results text only (name the file and its figures; check
+5. Every row names its content kind: product code, results text only, images only, or text and images (use the script's content line; for results text, name the file and its figures; check
    main for the same figures). Give exact counts ("3 of 5"), never "most" or "several".
    Counts: "N of M on main, K likely, J not", then one fact for every branch, also those on main (a file count, a file
    and line, or an identical blob). List NOT IN RECORD refs first and propose the rows to add.
