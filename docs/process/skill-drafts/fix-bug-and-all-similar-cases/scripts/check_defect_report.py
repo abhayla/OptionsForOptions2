@@ -38,12 +38,13 @@ NEW_FILE = re.compile(r"\b(?:new(?: test)? file|will create|to be created|to add
 BACKTICKED = re.compile(r"`([^`\n]+)`")
 COUNT = re.compile(r"\b\d+\s+(?:passed|failed|tests?|ok)\b|\bpassed\b", re.I)
 FIRST_SENTENCE = re.compile(r"^(.*?[.!?])(?:\s|$)", re.S)
-FUNC_WORD = re.compile(r"\b(?:function|method|composable|handler|component|computed|route|helper|constructor|hook)\b", re.I)
+FILE_NAME = re.compile(r"\.(?:py|js|ts|mjs|vue|json|md|txt|toml|ya?ml|sql|sh|html|css)$", re.I)  # a bare file name is no function
 SENDER = re.compile(r"\b(?:server|backend|api|endpoint|payload|openapi|schema|serializer)\b", re.I)
 RECEIVER = re.compile(r"\b(?:frontend|client|page|screen|card|vue|browser|reader|consumer)s?\b", re.I)
 VERDICT = re.compile(r"\b(?:shows?|ignores?|ignored|does not show|not shown|handles?)\b", re.I)
+READER = re.compile(r"\b(?:reads|renders|shows|calls|uses)\b", re.I)
 LINEREF = re.compile(r"(?::\d+|\bline\s+\d+|\bL\d+)", re.I)
-OUTPUT_WORD = re.compile(r"\b(?:render(?:s|ed|ing)?|serialis\w+|serializ\w+|every payload|each payload|output)\b", re.I)
+OUTPUT_WORD = re.compile(r"\b(?:render(?:s|ed|ing)?|serialis\w+|serializ\w+|every payload|each payload|output|response|body)\b", re.I)
 EXPECTED = re.compile(r"(?:expect|value|shows?|reads?|equals?|=)[^\n]{0,80}(?:\d|['\"`‘“])", re.I)
 
 
@@ -110,11 +111,11 @@ def check(text, root="."):
         fail("root-path", "the root-cause part names no file path in backticks",
              "`backend/<file>.py:<line>` where the fault is")
     if "root" in parts and PATH.search(root_text):
-        m1 = FIRST_SENTENCE.match(root_text.strip())
+        m1 = FIRST_SENTENCE.match(re.sub(r"^(?:\d+[.)]|[-*+])\s+", "", root_text.strip()))
         first = m1.group(1) if m1 else root_text.strip()
         toks = [t for t in BACKTICKED.findall(first) if not PATH.fullmatch("`" + t + "`")]
-        has_func = any(re.fullmatch(r"[A-Za-z_][\w.]*(?:\(.*\))?", t.strip()) and "/" not in t for t in toks) and (
-            any("(" in t for t in toks) or FUNC_WORD.search(first))
+        has_func = any(re.fullmatch(r"[A-Za-z_][\w.]*(?:\(.*\))?", t.strip()) and "/" not in t
+                       and not FILE_NAME.search(t.strip()) for t in toks)
         if not PATH.search(first) or not has_func:
             fail("root-sentence", "the first sentence of the root cause does not hold both a backticked file path and the name of the function at fault",
                  "one sentence such as \"`parse_row()` in `backend/x.py` runs before `clock_now()` is read, so ...\" (path, function, and the call order when timing matters)")
@@ -134,7 +135,8 @@ def check(text, root="."):
             fail("class-interface", "the fault crosses a sender/receiver boundary but the class part has no `Interface:` line",
                  "`Interface: <what the sender sends>; receiving side: <every reader of every field of the same shape>` or `Interface: none (<why no boundary>)`")
         for row in cls.splitlines():
-            if row.lstrip().startswith("|") and PATH.search(row) and not re.fullmatch(r"[\s|:\-]*", row):
+            if row.lstrip().startswith("|") and PATH.search(row) and not re.fullmatch(r"[\s|:\-]*", row) \
+                    and (re.search(r":\d+", row) or READER.search(row)):
                 if not VERDICT.search(row) or not LINEREF.search(row):
                     fail("member-verdict", f"a member table row has no render-site verdict with a line: \"{row.strip()[:60]}\"",
                          "end the row with `shows (path:line)`, `sets but does not show (path:line)` or `ignores on purpose (why)`, read at the render or use site")
@@ -242,7 +244,11 @@ Would have caught: caller a, caller b - each showed the rounded value.
 
 
 def self_test():
-    root = tempfile.mkdtemp(prefix="chk-")
+    with tempfile.TemporaryDirectory(prefix="chk-") as root:
+        return _self_test(root)
+
+
+def _self_test(root):
     for rel in ("backend/x.py", "tests/test_x.py", "tests/fixtures/f/frame.json", "tests/unit/checks.py", "pkg/x_test.py",
                 "tests/fixtures/f/live_frame.json", "frontend/src/components/live/PlanCard.vue"):
         full = os.path.join(root, rel)
@@ -334,6 +340,15 @@ def self_test():
         ("detect no output word", lambda t: t.replace("renders the output of", "walks"), "detect-output"),
         ("detect no surfaces line", lambda t: t.replace("Would have caught: caller a", "Callers: caller a"), "detect-surfaces"),
         ("detect none ok", lambda t: t.replace("A scan test renders the output of every caller in the failing state and asserts the bad value never appears.\nWould have caught: caller a, caller b - each showed the rounded value.", "No detection change: the class is closed."), None),
+        ("root function bare name ok", lambda t: t.replace("`round_value()` in", "`round_value` in"), None),
+        ("root list marker number ok", lambda t: t.replace("`round_value()` in `backend/x.py` rounds", "1. `round_value()` in `backend/x.py` rounds"), None),
+        ("root list marker dash ok", lambda t: t.replace("`round_value()` in `backend/x.py` rounds", "- `round_value` in `backend/x.py` rounds"), None),
+        ("root bare file name is no function", lambda t: t.replace("`round_value()` in `backend/x.py`", "The code in `backend/x.py` and `x.py`"), "root-sentence"),
+        ("member plain count table ok", lambda t: t.replace("Siblings:", "| `backend/x.py` | 3 | 4 |\nSiblings:"), None),
+        ("member reader word no line fails", lambda t: t.replace("Siblings:", "| `backend/x.py` | reads it | yes |\nSiblings:"), "member-verdict"),
+        ("member line ref no verdict fails", lambda t: t.replace("Siblings:", "| `backend/x.py:3` | 4 |\nSiblings:"), "member-verdict"),
+        ("detect response word ok", lambda t: t.replace("renders the output of", "walks the response of"), None),
+        ("detect body word ok", lambda t: t.replace("renders the output of", "walks the body of"), None),
         ("root without path", lambda t: t.replace("`round_value()` in `backend/x.py`", "`round_value()`"), "root-path"),
     ]
     bad = 0

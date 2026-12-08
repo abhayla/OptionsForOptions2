@@ -1,6 +1,6 @@
 ---
 name: fix-bug-and-all-similar-cases
-description: Use when asked to fix a bug, work out why a check or CI is red (especially red twice or "again"), or when the same fault comes back, a regression or an owner-reported fault is found, or a new value or state was added and something still fails. Carries the defect from root cause to a recorded finding: looks for a finding of the same class, sizes the class, writes the failing test first, fixes the class not the instance, proves it on one real input, adds an output-level detection change and writes the finding file.
+description: Use when asked to fix a bug, work out why a check or CI is red (especially a repeat failure), or when the same fault comes back, a regression or an owner-reported fault is found, or a new value or state was added and something still fails. Carries the defect from root cause to a recorded finding: looks for a finding of the same class, sizes the class, writes the failing test first, fixes the class not the instance, proves it on one real input, adds an output-level detection change and writes the finding file.
 ---
 
 # Defect class fix (kit rule E5, `.claude/rules/kit/evidence-and-proof.md`)
@@ -33,7 +33,7 @@ says what you will do next is not an answer. Write every path from the repositor
    area, a shape it does not cover), extend the check until it fails on the defect, then fix the code. Record the
    recurrence as a new `occurrences` entry on the existing finding; do not write a second file.
 4. Write the root cause as ONE sentence (the checker reads the first sentence): why it happened, not what was seen, with
-   the backticked file path and the function at fault in that sentence, and the line or call order when timing matters.
+   the backticked file path and the backticked function name in that sentence, and the line or call order when timing matters.
    Where the right behaviour already exists in some places, the file and function that have it and
    those that go around it; the reader should see the divergence, not a general statement.
 5. Class, in two parts.
@@ -75,7 +75,7 @@ says what you will do next is not an answer. Write every path from the repositor
 9. Detection change: add or extend the check that would catch the next member, or write `No detection change: <reason>`.
    The check exercises outputs, not structure: render or serialise every payload of the affected surfaces in the failing
    state and assert the bad output never appears. Add `Would have caught: <each surface by name>`. The real-data proof
-   (step 8) shows the final user-visible output (the cell or card text), not an intermediate value.
+   (step 8) shows the final user-visible output (the cell or card text, or the response field for a non-UI fault), not an intermediate value.
    `detection.status` is `guarded` only when a named check covers the class. Finding file
    `knowledge/findings/<slug>.json` (model: any existing file there): `id`, `scope`, `class`, `mechanism`, `first_seen`
    (`date`, `where`, `evidence`), `fix`, `detection` (`status`, `checks`, `note`), `spec_ref` (`[]` only when none, said
