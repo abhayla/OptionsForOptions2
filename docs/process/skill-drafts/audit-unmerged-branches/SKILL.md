@@ -41,8 +41,8 @@ he can act on, evidence in it. This skill reports. It removes, closes and tags n
      at file:line, proved at a named main sha (the input's or the script's; say which). If the proof is only at an older
      sha, write "ON MAIN as of <sha>; main has moved since". No proof at any named sha: not ON MAIN (LIKELY, or CANNOT TELL).
    - LIKELY ON MAIN: files differ and nobody compared them line by line; name the files main changed since the base.
-   - A verdict drawn only from a file's presence (the name exists, content not compared) is written "inferred from file
-     presence", never ON MAIN; name the check that would settle it.
+   - A verdict drawn only from a file's presence (the name exists, content not compared) is CANNOT TELL, with "inferred
+     from file presence" in the reason; never ON MAIN or LIKELY ON MAIN. Name the check that would settle it.
    - NOT ON MAIN or PART: name the files that are not on main. For each PART say what is missing (files, or the part of
      the work) and why it differs from a branch judged fully present: what a fully present branch shows that this one
      lacks. Never one shared sentence for all PART rows.
@@ -57,8 +57,9 @@ he can act on, evidence in it. This skill reports. It removes, closes and tags n
    numbers, and propose removing the row.
 8. Keep verdicts at the evidence's tip. Date every verdict to the main sha it rests on. When the verdicts rest on
    input files taken at a stated tip, the closing line names THAT tip, not the checkout's: run the script with
-   `--evidence-tip <tip from the inputs>` and copy its two lines: "Script check against <main> at <sha> (checkout, not
-   the evidence tip)" as a separate, labelled line, then the answer's last line "Verdicts hold for <tip>; re-run when
+   `--evidence-tip <tip from the inputs>` and copy the three lines ("Script check against <main> at <sha> (checkout, not
+   the evidence tip)", the "Evidence tip" line, then the closing line); if the tip line says NOT VERIFIED, say so in
+   "Not checked". Then the answer's last line "Verdicts hold for <tip>; re-run when
    main moves." Without input files at a tip, the script's closing line names the checkout's main. If the script exits
    4, write the closing line with the tip from the inputs and "not re-checked".
 9. Write the answer with these headings:
@@ -81,9 +82,10 @@ he can act on, evidence in it. This skill reports. It removes, closes and tags n
 - A row resting only on a tag is "unproved by the record, restorable only via tag <sha>". Never write "on main by
   content" for it unless the branch itself is ALL-ON-MAIN.
 - When several rows share one status, give the breakdown by sub-class with counts that sum to the total ("<n> rows:
-  a <x> / b <y> / c <z>", x+y+z = n), and say the tag-resting ones are restorable only via the tag.
-- When the record says some refs were kept, also say every other ref was deleted (from the record), with that count;
-  kept plus deleted equals the refs the record covers. Say "deleted" only as the record's claim, not checked here.
+  a <x> / b <y> / c <z>", x+y+z = n), and say the tag-resting ones are restorable only via the tag where RECORD TAG shows the tag holds the row's sha; the others: restore fails.
+- When the record says some refs were kept, write "the record says <n> other refs were deleted" (never "deleted" alone;
+  not checked here); kept plus deleted must equal the refs the record covers, else say the count does not add up; a ref
+  the record calls deleted that the script still lists is "listed as deleted, still on the remote".
 - Duplicate or shared tags: give each tag's sha. If the tag is not at the row's sha and no OWN TAG exists, write
   "restoring from this tag does not give the branch's own tip: restore fails".
 - A tag is a restore route only if RECORD TAG shows it holds the row's sha. For OK-CONTAINS give the distance and the
@@ -91,10 +93,11 @@ he can act on, evidence in it. This skill reports. It removes, closes and tags n
 - A restore route off the remote (a drive path, another machine): say whose machine, "not on the remote", "not opened".
 
 ## Checklist: parked or archived branches
-- Verdict PRESENT, PARTIAL or MISSING at a named tip, a line of reason, evidence as `file:line` or "absent", the open
+- Verdict PRESENT, PARTIAL or MISSING at a named tip (use the step 9 verdict words in the table; PRESENT = ON MAIN,
+  PARTIAL = PART, MISSING = NOT ON MAIN), a line of reason, evidence as `file:line` or "absent", the open
   issue, the resume tag. PARTIAL names what is missing and why it differs from a PRESENT branch.
 - Every branch row carries its own open issue from the evidence, or says "no issue listed" in that row. A group
-  sentence or a separate issue list does not replace it.
+  sentence or a separate issue list does not replace it. For parked or archived branches add an "Issue" column.
 - Verdicts are dated to the main tip used and may change as main moves; say so, and use the closing line.
 - Say when two branches miss the same file or issue: one piece of work serves both.
 

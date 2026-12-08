@@ -279,8 +279,12 @@ def run(repo, remote, main, record, tags=None, evidence_tip=None):
     if record and check_record(repo, record, rows, main) == EXIT_BAD:
         return EXIT_BAD
     here = git(repo, 'rev-parse', '--short', main)[1].strip()
-    if evidence_tip:
+    if evidence_tip is not None:
+        rc, full = git(repo, "rev-parse", "--verify", "-q", "--end-of-options", f"{evidence_tip}^{{commit}}")
+        state = (f"commit {full.strip()[:9]} found in this checkout" if rc == 0 and evidence_tip.strip()
+                 else "NOT VERIFIED: not a commit in this checkout; taken from the inputs as stated")
         print(f"Script check against {main} at {here} (checkout, not the evidence tip)")
+        print(f"Evidence tip {evidence_tip!r}: {state}")
         print(f"Verdicts hold for {evidence_tip}; re-run when main moves.")
     else:
         print(f"Verdicts hold for {main} at {here}; re-run when main moves.")
@@ -481,6 +485,16 @@ def _self_test(d):
     if evl[-1] != "Verdicts hold for abc1234; re-run when main moves." or not any(
             re.match(r"Script check against origin/main at [0-9a-f]+ \(checkout, not the evidence tip\)", ln) for ln in evl):
         problems.append("evidence tip: closing line not the given tip, or checkout line not separate")
+    for tip, want in (("abc1234", "NOT VERIFIED"), ("HEAD", "found in this checkout"), ("", "NOT VERIFIED")):
+        tb = io.StringIO()
+        with redirect_stdout(tb):
+            run(d, "origin", "origin/main", None, evidence_tip=tip)
+        tl = [ln for ln in tb.getvalue().splitlines() if ln.strip()]
+        tipline = [ln for ln in tl if ln.startswith("Evidence tip ")]
+        if len(tipline) != 1 or want not in tipline[0] or (want == "found in this checkout") != ("NOT VERIFIED" not in tipline[0]):
+            problems.append(f"evidence tip {tip!r}: tip line does not say {want!r}")
+        if not tl[-1].startswith("Verdicts hold for"):
+            problems.append(f"evidence tip {tip!r}: closing line not last")
     nothing = io.StringIO()
     with redirect_stdout(nothing):
         code2 = run(d, "nosuchremote", "origin/main", None)
