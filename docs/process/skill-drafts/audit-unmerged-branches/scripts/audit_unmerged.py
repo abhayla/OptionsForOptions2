@@ -41,7 +41,8 @@ from contextlib import redirect_stdout
 MAX_UNIQUE = 2000  # more unique commits than this: no useful comparison, answer CANNOT-TELL
 EXIT_BAD = 2
 EXIT_PARTIAL = 4
-TEXT_EXT = (".md", ".txt", ".rst", ".csv", ".json", ".html")  # a branch with only these holds text, not code
+TEXT_EXT = (".md", ".txt", ".rst", ".csv")  # a branch with only these holds text, not code (.json, .html are product code)
+MEDIA_EXT = (".png", ".jpg", ".jpeg", ".gif", ".svg", ".webp", ".pdf")  # images and documents, not code
 HIST_MAX = 400  # commits of a path's history on main searched for the branch's version
 
 
@@ -67,6 +68,23 @@ def file_state(repo, main, tip, path):
     if b in seen:  # a version main's own history went through (b None: main removed the file later)
         return "older-on-main"
     return "missing-on-main" if m is None else "differs"
+
+
+def content_kind(files):
+    """Content line: code A of M files, text B, images C; wording for the no-code cases."""
+    low = [f.lower() for f in files]
+    text = sum(1 for f in low if f.endswith(TEXT_EXT))
+    img = sum(1 for f in low if f.endswith(MEDIA_EXT))
+    a, m = len(files) - text - img, len(files)
+    noun = "1 file" if m == 1 else f"{m} files"
+    tail = f"text {text}, images {img}"
+    if a:
+        return f"content: code {a} of {noun}, {tail}"
+    if img == 0:
+        return f"content: text only, no product code ({noun}, {tail})"
+    if text == 0:
+        return f"content: images only ({noun}, {tail})"
+    return f"content: text and images, no product code ({noun}, {tail})"
 
 
 def audit_branch(repo, main, ref):
@@ -105,8 +123,7 @@ def audit_branch(repo, main, ref):
         on = sum(counts.get(k, 0) for k in ("same", "gone-both", "older-on-main"))
         cls = "ALL-ON-MAIN" if on == len(files) else ("NOT-ON-MAIN" if on == 0 else "PART-ON-MAIN")
     detail = ", ".join(f"{k} {v}" for k, v in sorted(counts.items()))
-    code = [f for f in files if not f.lower().endswith(TEXT_EXT)]
-    kind = f"content: code {len(code)} of {len(files)} files" if code else f"content: text only, no product code ({len(files)} files)"
+    kind = content_kind(files)
     return cls, f"{head}; {len(files)} files: {detail}; {kind}" + (f"; e.g. {first_bad}" if first_bad else ""), set(unique)
 
 
@@ -135,10 +152,11 @@ def check_record_tags(repo, text, main=None):
     """One line per record row that cites a tag: does the tag hold the row's sha? Then tags shared by different shas.
     Returns the set of tags that sit exactly at some row's sha (a restore route under the branch's own sha)."""
     rows = [m.groups() for m in (ROW.match(ln) for ln in text.splitlines()) if m]
-    counts, by_tag, own, refs_of, facts = {}, {}, set(), {}, set()
+    counts, by_tag, own, refs_of, facts, sha_of = {}, {}, set(), {}, set(), {}
     for ref, sha, tag in rows:
         by_tag.setdefault(tag, set()).add(sha)
         refs_of.setdefault(tag, set()).add(ref)
+        sha_of.setdefault((tag, ref), set()).add(sha)
         tip = tag_commit(repo, tag)
         if tag not in facts:
             facts.add(tag)
@@ -175,6 +193,11 @@ def check_record_tags(repo, text, main=None):
         if len(shas) > 1:
             print(f"SHARED TAG | {tag} | cited with {len(shas)} different shas: {', '.join(sorted(shas))}")
     for tag, refs in sorted(refs_of.items()):
+        # one branch under a local and a remote name (the remote name is "<remote>/<local>") with one sha is not a duplicate
+        canon = {(r.split("/", 1)[1] if "/" in r and r.split("/", 1)[1] in refs else r) for r in refs}
+        shas = {x[:7] for r in refs for x in sha_of[(tag, r)]}
+        if len(canon) == 1 and len(shas) == 1:
+            continue
         if len(refs) > 1:
             print(f"DUPLICATE TAG | {tag} | cited by {len(refs)} branches: {', '.join(sorted(refs))}; one tip cannot be each branch's own")
     summary = ", ".join(f"{k} {v}" for k, v in sorted(counts.items())) or "none"
@@ -350,6 +373,8 @@ def _self_test(d):
         f.write(row.format("miss", gone[:12], "archive/x/nope"))      # tag does not exist
         f.write(row.format("other", tips["none"][:12], "archive/x/gone"))  # tag holds another commit, shared tag
         f.write(row.format("unk", "deadbeefdead", "archive/x/gone"))  # sha not in the repository
+        f.write(row.format("dupb", gone[:12], "archive/z/own").replace("remote", "local"))   # same branch, local name
+        f.write(row.format("origin/dupb", gone[:12], "archive/z/own"))   # same branch, remote name, same sha
         f.write(f"| local | `anc` | {base[:12]} | CONTAINED | deleted | ancestor of origin/main |\n")
     buf = io.StringIO()
     with redirect_stdout(buf):
@@ -384,8 +409,8 @@ def _self_test(d):
             problems.append(f"record tag line missing: {line}")
     if "NOT IN RECORD | tag:archive/z/own" in out or "NOT IN RECORD | tag:archive/y/lone" not in out:
         problems.append("own tag still called unrecorded, or a lone tag no longer reported")
-    for line in ("RECORD ROWS | 6 rows | CONTAINED/ancestor 1, CONTAINED/tag 5",
-                 "RECORD TAGS | archive/x/gone 3, archive/x/gone2 1, archive/x/nope 1", "1 table lines did not parse"):
+    for line in ("RECORD ROWS | 8 rows | CONTAINED/ancestor 1, CONTAINED/tag 7",
+                 "RECORD TAGS | archive/x/gone 3, archive/x/gone2 1, archive/x/nope 1, archive/z/own 2", "1 table lines did not parse"):
         if line not in out:
             problems.append(f"record summary missing: {line}")
     for pat in (r"TAG FACTS \| archive/x/gone \| [0-9a-f]{12} \| ancestor of origin/main: no \| cherry count \d+ of \d+",
@@ -393,6 +418,17 @@ def _self_test(d):
                 r"content: text only, no product code", r"Verdicts hold for origin/main at [0-9a-f]+; re-run when main moves\."):
         if not re.search(pat, out):
             problems.append(f"mechanical line missing: {pat}")
+    if "DUPLICATE TAG | archive/z/own" in out:
+        problems.append("DUPLICATE TAG printed for one branch under a local and a remote name")
+    for files, want in ((["a.py"], "content: code 1 of 1 file, text 0, images 0"),
+                        (["a.json", "b.html", "c.md"], "content: code 2 of 3 files, text 1, images 0"),
+                        (["a.md", "b.csv"], "content: text only, no product code (2 files, text 2, images 0)"),
+                        (["a.png"], "content: images only (1 file, text 0, images 1)"),
+                        (["a.PNG", "b.pdf", "c.svg"], "content: images only (3 files, text 0, images 3)"),
+                        (["a.md", "b.png"], "content: text and images, no product code (2 files, text 1, images 1)"),
+                        (["a.py", "b.md", "c.png"], "content: code 1 of 3 files, text 1, images 1")):
+        if content_kind(files) != want:
+            problems.append(f"content_kind({files}): got {content_kind(files)!r} want {want!r}")
     if "SHARED PATCHES | origin/child | origin/part | 1" not in out:
         problems.append("shared patches not printed")
     bad = io.StringIO()

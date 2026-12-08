@@ -31,11 +31,14 @@ he can act on, evidence in it. This skill reports. It removes, closes and tags n
      TAG-MISSING, SHA-UNKNOWN); OWN TAG: a tag exactly at the sha; SHARED TAG: one tag cited with different shas.
    - TAG FACTS: per cited tag its sha, "ancestor of main yes/no", "cherry count N of M". DUPLICATE TAG: one tag cited
      by several branches. RESTORE FAILS: the tag is not the row's sha and no other tag is.
-   - Content kind (end of a class line): "code N of M files" or "text only, no product code".
+   - Content kind (end of a class line): "code A of M files, text B, images C"; "text only, no product code" when A and
+     C are 0; "images only" when only images; "text and images, no product code" when A is 0 and B, C are above 0.
+     .json and .html count as code. "1 file" is singular.
    - RECORD ROWS / RECORD TAGS: rows per label and proof, rows per tag ("could not parse": count by hand, say so).
 4. One verdict word per branch, the reason in the same row:
    - ON MAIN: identical files, or main's history passed through the branch's version, or a named commit, or a function
-     at file:line, proved at the named main sha. No proof at that tip: not ON MAIN (LIKELY, or CANNOT TELL).
+     at file:line, proved at a named main sha (the input's or the script's; say which). If the proof is only at an older
+     sha, write "ON MAIN as of <sha>; main has moved since". No proof at any named sha: not ON MAIN (LIKELY, or CANNOT TELL).
    - LIKELY ON MAIN: files differ and nobody compared them line by line; name the files main changed since the base.
    - NOT ON MAIN or PART: name the files that are not on main.
    - CANNOT TELL: empty commits, shallow clone, no common history; read the branch by hand.
@@ -49,7 +52,8 @@ he can act on, evidence in it. This skill reports. It removes, closes and tags n
    numbers, and propose removing the row.
 8. Keep verdicts at the evidence's tip. Give the script's result as a second line with its own sha. Date every
    verdict to the main sha used, and end the answer with exactly: "Verdicts hold for origin/main at <sha>; re-run when
-   main moves." (the script prints it; copy it with the sha you used).
+   main moves." (the script prints it unless it exits 4; then write the line with the sha from the inputs and "not
+   re-checked"; copy it with the sha you used).
 9. Write the answer with these headings:
    ```
    ## Result      counts per verdict, main sha, "report only"
@@ -65,7 +69,8 @@ he can act on, evidence in it. This skill reports. It removes, closes and tags n
   patch-equivalent" means on main by content, not by ancestry. Anything else is work not on main. Give both groups
   with counts, as the script's RECORD ROWS lines show.
 - For each cited tag write one line: "tag <sha>: ancestor of origin/main yes/no; cherry count N of M" (TAG FACTS).
-  A tag that is not an ancestor holds its work by content only; say so.
+  A tag that is not an ancestor and has cherry count 0 holds its work on main by content only; with cherry count N above
+  0, N of M commits are not on main, say so.
 - A row resting only on a tag is "unproved by the record, restorable only via tag <sha>". Never write "on main by
   content" for it unless the branch itself is ALL-ON-MAIN.
 - Duplicate or shared tags: give each tag's sha. If the tag is not at the row's sha and no OWN TAG exists, write
