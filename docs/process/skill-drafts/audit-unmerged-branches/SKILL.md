@@ -58,9 +58,8 @@ he can act on, evidence in it. This skill reports. It removes, closes and tags n
 8. Keep verdicts at the evidence's tip. Date every verdict to the main sha it rests on. When the verdicts rest on
    input files taken at a stated tip, the closing line names THAT tip, not the checkout's: run the script with
    `--evidence-tip <tip from the inputs>` and copy the three lines ("Script check against <main> at <sha> (checkout, not
-   the evidence tip)", the "Evidence tip" line, then the closing line); if the tip line says NOT VERIFIED, say so in
-   "Not checked". Then the answer's last line "Verdicts hold for <tip>; re-run when
-   main moves." Without input files at a tip, the script's closing line names the checkout's main. If the script exits
+   the evidence tip)", the "Evidence tip" line, and the closing line "Verdicts hold for <tip>; re-run when main moves." as the third); if the tip line says NOT VERIFIED, say so in
+   "Not checked". Without input files at a tip, the script's closing line names the checkout's main. If the script exits
    4, write the closing line with the tip from the inputs and "not re-checked".
 9. Write the answer with these headings:
    ```
@@ -79,7 +78,7 @@ he can act on, evidence in it. This skill reports. It removes, closes and tags n
 - For each cited tag write one line: "tag <sha>: ancestor of origin/main yes/no; cherry count N of M" (TAG FACTS).
   A tag that is not an ancestor and has cherry count 0 holds its work on main by content only; with cherry count N above
   0, N of M commits are not on main, say so.
-- A row resting only on a tag is "unproved by the record, restorable only via tag <sha>". Never write "on main by
+- A row resting only on a tag is "unproved by the record, restorable only via tag <sha>" where RECORD TAG shows the tag holds the row's sha; else restore fails. Never write "on main by
   content" for it unless the branch itself is ALL-ON-MAIN.
 - When several rows share one status, give the breakdown by sub-class with counts that sum to the total ("<n> rows:
   a <x> / b <y> / c <z>", x+y+z = n), and say the tag-resting ones are restorable only via the tag where RECORD TAG shows the tag holds the row's sha; the others: restore fails.

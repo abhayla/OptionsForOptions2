@@ -19,7 +19,7 @@ PARTS = (  # (key, heading pattern, heading wording that passes); the first patt
     ("fix", r"\bfix", "## 4. Fix"),
     ("class", r"class", "## 2. Class and size"),
 )
-UNFINISHED = re.compile(r"^\W*(?:not yet\b|next command:|TODO\b)", re.I)  # a line that STARTS with a placeholder
+UNFINISHED = re.compile(r"^\W*(?:not yet\s*[:.]?\s*$|not yet:|next command:|TODO\b)", re.I)  # a line that STARTS with a placeholder
 HEADING = re.compile(r"^\s{0,3}(?:#{1,6}\s+(.{1,100})|\*\*([^*:]{1,100})\*\*\s*)$")  # "## title" or a whole-line bold title
 PATH = re.compile(r"`([A-Za-z0-9_.\-]+(?:/[A-Za-z0-9_.\-]+)+)(?::\d+(?:[-:]\d+)*)?`")
 SPEC_ID = re.compile(r"\b(?:REQ|ADR|AC|OD|OQ)-\d+")
@@ -49,12 +49,14 @@ def split_parts(text):
         if not m:
             continue
         title = (m.group(1) or m.group(2)).lower()
-        for key, pat, _ in PARTS:
-            if re.search(pat, title):
-                if key not in found:
-                    found[key] = i
-                    order.append(i)
-                break
+        first = re.sub(r"^\s*\d+[.)]?\s*", "", title).split(" ")[0] if title.strip() else ""
+        # the title's first word (after an optional number) routes before the substring search
+        routed = next((key for key, pat, _ in PARTS if first and re.search(pat, first)), None)
+        if routed is None:
+            routed = next((key for key, pat, _ in PARTS if re.search(pat, title)), None)
+        if routed is not None and routed not in found:
+            found[routed] = i
+            order.append(i)
     out = {}
     for key, start in found.items():
         later = [j for j in order if j > start]
@@ -161,7 +163,7 @@ def check(text, root="."):
             if optional:
                 continue
             plain = BACKTICKED.sub(" ", plain)
-            plain = re.sub(r"no live|not live|without a live|live strategies", " ", plain)
+            plain = re.sub(r"\b(?:no|not|never|without|nothing|none|n't)\b[^.;\n]{0,40}?\blive\b|live strategies|live[-_ ]feed adapter|\b[\w./-]*/live/[\w./-]*", " ", plain)
             if re.search(r"\blive\b|kite session", plain):
                 fail("proof-live", f"a proof line leans on live data: \"{line.strip()[:60]}\"",
                      "start that line with `Optional second check:`; the proof itself is the recorded fixture")
@@ -265,6 +267,21 @@ def self_test():
          lambda t: t.replace('`git grep -c "round_value(" -- backend | wc -l`', 'git grep -c "round_value(" -- backend | wc -l'),
          "class-command"),
         ("test red as substring", lambda t: t.replace("predicted red: assert 0 == 1275.5.", "It was ignored."), "test-red"),
+        ("sl 5a does not use live ok", lambda t: t.replace("Optional second", "The proof does not use live data; it reads the recorded frame.\n\nOptional second"), None),
+        ("sl 5a not against a live feed ok", lambda t: t.replace("Optional second", "It runs offline against the recorded frame, not against a live feed.\n\nOptional second"), None),
+        ("sl 5a nothing touches live ok", lambda t: t.replace("Optional second", "Nothing here touches the live feed.\n\nOptional second"), None),
+        ("sl 5a live-feed adapter ok", lambda t: t.replace("Optional second", "The live-feed adapter is untouched; the recorded frame is the proof.\n\nOptional second"), None),
+        ("sl 5a bare live folder path ok", lambda t: t.replace("Optional second", "See frontend/src/components/live/PlanCard.vue for the card.\n\nOptional second"), None),
+        ("sl 5a proof live feed still fails", lambda t: t.replace("Optional second", "Proof: run it against the live feed.\n\nOptional second"), "proof-live"),
+        ("sl 5b not yet covered ok", lambda t: t.replace("One path", "Not yet covered by any test: the label is picked from the plan. One path"), None),
+        ("sl 5b wrapped not yet ok", lambda t: t.replace("One path for every caller,", "One path for every caller;\nnot yet read wins over the rest,"), None),
+        ("sl 5b bare not yet fails", lambda t: t.replace("One path for every caller, through the helper.", "not yet"), "unfinished"),
+        ("sl 5b Not yet colon fails", lambda t: t.replace("One path for every caller, through the helper.", "Not yet:"), "unfinished"),
+        ("sl 5b next command fails", lambda t: t.replace("One path for every caller, through the helper.", "next command: grep"), "unfinished"),
+        ("sl 5c long class heading routes to class",
+         lambda t: t.replace("## 2. Class and size", "## 2. Class and size of the root cause"), None),
+        ("sl 5c long class heading keeps root",
+         lambda t: t.replace("## 2. Class and size", "## 2. Class and size of the root cause").replace("## 1. Root cause\n", "## 1. Cause\n"), "parts"),
         ("root without path", lambda t: t.replace("The helper in `backend/x.py`", "The helper"), "root-path"),
     ]
     bad = 0

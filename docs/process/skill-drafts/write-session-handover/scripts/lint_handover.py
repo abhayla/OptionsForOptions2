@@ -286,13 +286,33 @@ TABLE_SEP = re.compile(r"^\|[\s|:-]+\|?$")
 PR_ITEM = re.compile(r"^(?:[-*]\s+|\d+[.)]\s+)?\**PR\s+#?\d+\s*:", re.IGNORECASE)
 STAYS_OPEN = re.compile(r"\bstays?\s+open\s*:", re.IGNORECASE)
 EMPTY_STAYS_OPEN = re.compile(r"\bstays?\s+open\s*:\s*(?:nothing|none|n/a|-)?\s*[.;)]*\s*$", re.IGNORECASE)
+EMPTY_CLAUSE = re.compile(r"(?i)^(none|nothing|n/a)\.?$")
+STAYS_OPEN_MARK = re.compile(r"\bstays?\s+open\s*(?:\*+|_+)?\s*:\s*(?:\*+|_+)?", re.IGNORECASE)
+
+
+def empty_stays_open(t: str) -> bool:
+    """True when every `stays open:` clause in the item is empty: the clause text (markup and closing punctuation
+    stripped, cut at the next semicolon) is none / nothing / n/a. Markup such as **...:** or `none` does not hide it."""
+    clauses = []
+    for m in STAYS_OPEN_MARK.finditer(t):
+        c = re.split(r"[;\n]", t[m.end():], maxsplit=1)[0]
+        c = re.sub(r"^[\s*_`]+|[\s*_`.);]+$", "", c)
+        if EMPTY_CLAUSE.match(c + "."):
+            c = c.rstrip(".")
+        clauses.append(c)
+    return bool(clauses) and all(c in ("", "-") or EMPTY_CLAUSE.match(c) for c in clauses)
 TEST_RESULT = re.compile(r"\b\d+\s+(?:passed|failed|green|tests?|checks?)\b|\b\d+\s+of\s+\d+\b|\bexit(?:ed)?\s+(?:code\s+)?\d\b"
                          r"|\bchecks\s+failed\s*:|\b(?:PASS|FAIL)\b|\bpass(?:ed|es)\s+\d+|\b\d+\s*/\s*\d+\s+(?:passed|tests?|checks?)\b"
                          r"|\bchecks?\s+passed\b|\bexit\s+status\s+\d\b|All checks passed")
 # 8 to 40 hex characters with at least one digit; all-digit runs count too (a cited id can be all digits)
 COMMIT_ID = re.compile(r"(?<![0-9A-Za-z_$])(?=[0-9a-f]*\d)[0-9a-f]{8,40}(?![0-9A-Za-z_]|[.,]\d)", re.IGNORECASE)
 DATE_LIKE = re.compile(r"20\d{6}")
-CUE = re.compile(r"(?i)\b(?:commit|merge[ds]?|sha|id|rev|head|base|at|revert(?:s|ed)?|cherry-picked|fixup)\W{0,3}$")
+CUE = re.compile(r"(?i)\b(?:commits?|committed|merge[ds]?|sha|id|rev|head|base|revert(?:s|ed)?|cherry-picked|fixup)\b(?:\s+(?:is|of|was|id))?\W{0,3}$")
+# 8+ character tokens right after a cue word are checked even with no digit ("fix deadbeef")
+CUE_HEX = re.compile(r"(?i)\b(?:commits?|committed|merge[ds]?|sha|id|rev|head|base|revert(?:s|ed)?|cherry-picked|fixup|fix(?:es|ed)?)"
+                     r"\b(?:\s+(?:is|of|was|id))?\W{0,3}$")
+COMMIT_ID_ANY = re.compile(r"(?<![0-9A-Za-z_$])[0-9a-f]{8,40}(?![0-9A-Za-z_]|[.,]\d)", re.IGNORECASE)
+COMMIT_URL_SEG = re.compile(r"https?://[^\s]*/commit/$")
 UNIT_AFTER = re.compile(r"\s*(?:bytes?|B|ms|s|KB|MB)\b")
 UUID_SHAPE = re.compile(r"(?i)[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 URL_SPAN = re.compile(r"https?://\S+")
@@ -321,6 +341,10 @@ def item_fails(sec: dict[str, tuple[int, list[tuple[int, str]], str]]) -> list[t
         if name not in sec:
             continue
         if name == "BLOCKED" and "PARKED" in sec and sec["PARKED"][0] == sec["BLOCKED"][0]:
+            for n, t in real_items(sec[name][1]):
+                if STAYS_OPEN.search(t) and empty_stays_open(t):
+                    out.append((n, "blocked", "item has an empty `stays open:` clause: " + t[:60]
+                                + ". Passes with: `stays open: <what cannot proceed until the answer>`"))
             continue  # a joint "PARKED / BLOCKED" body is checked by the parked check
         for n, t in real_items(sec[name][1]):
             if PR_ITEM.match(t) or is_partial(CMD_TICK.sub("", t)):
@@ -341,7 +365,7 @@ def item_fails(sec: dict[str, tuple[int, list[tuple[int, str]], str]]) -> list[t
         shared = [k for k, v in sec.items() if v[0] == sec["BLOCKED"][0] and k != "BLOCKED"]
         if not shared:
             for n, t in real_items(sec["BLOCKED"][1]):
-                if not STAYS_OPEN.search(t) or EMPTY_STAYS_OPEN.search(t):
+                if not STAYS_OPEN.search(t) or EMPTY_STAYS_OPEN.search(t) or empty_stays_open(t):
                     out.append((n, "blocked", "BLOCKED item has no `stays open:` clause: " + t[:60]
                                 + ". Passes with: `stays open: <what cannot proceed until the answer>`"))
     return out
@@ -394,13 +418,18 @@ def exists_fails(text: str, resolve) -> list[tuple[int, str, str]]:
     for n, ln in output_free_lines(text):
         skip = [m.span() for m in URL_SPAN.finditer(ln)] + [m.span() for m in UUID_SHAPE.finditer(ln)]
         from_list = bool(FROM_LIST.search(ln))
-        for m in COMMIT_ID.finditer(ln):
+        for m in COMMIT_ID_ANY.finditer(ln):
             cid = m.group(0)
-            if DATE_LIKE.fullmatch(cid) or cid in seen:
+            before = ln[:m.start()]
+            url_seg = bool(COMMIT_URL_SEG.search(before))  # the segment after /commit/ in an https URL
+            cued = bool(CUE.search(before))
+            if not re.search(r"\d", cid) and not CUE_HEX.search(before) and not url_seg:
+                continue  # no digit and no cue word right before: an ordinary word
+            if (DATE_LIKE.fullmatch(cid) and not cued and not url_seg) or cid in seen:
                 continue
-            if any(a <= m.start() and m.end() <= b for a, b in skip):
+            if not url_seg and any(a <= m.start() and m.end() <= b for a, b in skip):
                 continue
-            if cid.isdigit() and not CUE.search(ln[:m.start()]):
+            if cid.isdigit() and not cued and not url_seg:
                 continue  # a figure (bytes, epoch, phone), not a cited commit
             if UNIT_AFTER.match(ln[m.end():]):
                 continue
@@ -409,7 +438,7 @@ def exists_fails(text: str, resolve) -> list[tuple[int, str, str]]:
                 if from_list:
                     continue  # an id copied from a given input list: "(from <list file>)" on the same line
                 out.append((n, "ids", f"id {cid} not found: if it is a commit, check it with "
-                            f"`git cat-file -e {cid}^{{commit}}`; if it is a figure (bytes, date, count), keep it"))
+                            f"`git cat-file -e {cid}^{{commit}}`; if it is a figure, write it with its unit or drop the word id"))
     return out
 
 
@@ -713,6 +742,44 @@ def i4h_rows(expect_ids) -> None:
             expect_ids("i4h-repo-after-file", "- x\n", set(), ex)
 
 
+def i4i_rows(expect_ids) -> None:
+    """Rows for the second check of skill 4 (sl): cue words, 8+ character tokens, URLs, dates, empty stays open."""
+    top = "## DONE\n{d}\n## PENDING\n- p (#3).\n## BLOCKED\n{b}\n## PARKED\n- Nothing.\n## NEXT\n1. Run `git status`.\n"
+
+    def doc(d="- a (commit abc123456, 4 passed).", b="- Nothing."):
+        return top.format(d=d, b=b)
+    real = {"abc123456", "0123456789abcdef0123456789abcdef01234567"}
+    ex = lambda cid: cid in real  # noqa: E731
+    # 4a: cue "at" dropped; "is"/"of"/"was" between cue and token allowed
+    for i, f in enumerate(["the commit is 99999999", "commits 99999999", "merge of 318274659", "the sha was 123456789"]):
+        expect_ids(f"sl-4a-fail-{i}", doc(d=f"- a (commit abc123456, 4 passed); {f}."), {"ids"}, ex)
+    expect_ids("sl-4a-at-ok", doc(d="- a (commit abc123456, 4 passed); started at 1733644800."), set(), ex)
+    # 4b: the id cue counts; the FAIL text names the limitation
+    msg = [w for _, c, w in lint(HEAD + doc(d="- a (commit abc123456); user id 1234567890."), ex) if c == "ids"]
+    ok_msg = bool(msg) and "if it is a figure, write it with its unit or drop the word id" in msg[0]
+    expect_ids("sl-4b-id-limitation-text", doc() if ok_msg else "- x\n", set(), ex)
+    # 4c: 8+ characters right after a cue word are checked without the digit lookahead
+    expect_ids("sl-4c-fix-deadbeef", doc(d="- a (commit abc123456); fix deadbeef."), {"ids"}, ex)
+    expect_ids("sl-4c-commit-abcdefab", doc(d="- a (commit abc123456); commit abcdefab."), {"ids"}, ex)
+    expect_ids("sl-4c-cueless-ok", doc(d="- a (commit abc123456); see deadbeef here."), set(), ex)
+    expect_ids("sl-4c-short-ok", doc(d="- a (commit abc123456); fix deadbee."), set(), ex)
+    # 4d: the segment after /commit/ in an https URL is checked
+    expect_ids("sl-4d-url-commit-bad", doc(d="- a (commit abc123456); https://github.com/o/r/commit/9e8d7c6b5 here."), {"ids"}, ex)
+    expect_ids("sl-4d-url-commit-ok", doc(d="- a (commit abc123456); https://github.com/o/r/commit/abc123456 here."), set(), ex)
+    expect_ids("sl-4d-url-other-ok", doc(d="- a (commit abc123456); https://x.io/c/9e8d7c6b5 here."), set(), ex)
+    # 4e: a date-shaped token right after a cue word is checked
+    expect_ids("sl-4e-commit-date", doc(d="- a (commit abc123456); commit 20261208."), {"ids"}, ex)
+    expect_ids("sl-4e-date-ok", doc(d="- a (commit abc123456); dated 20261208."), set(), ex)
+    # 4f: an empty stays open clause fails blocked, whatever the markup or the heading
+    for i, b in enumerate(["- Q1 (#8); stays open: none.", "- Q1 (#8); stays open: Nothing.", "- Q1 (#8); stays open: n/a",
+                           "- Q1 (#8); **stays open:** none.", "- Q1 (#8); stays open: `none`.",
+                           "- Q1 (#8); stays open: *nothing*."]):
+        expect_ids(f"sl-4f-empty-{i}", doc(b=b), {"blocked"}, ex)
+    expect_ids("sl-4f-joint-heading", "## DONE\n- a (commit abc123456, 4 passed).\n## PENDING\n- p (#3).\n"
+               "## PARKED / BLOCKED\n- Q1 (#8); stays open: none.\n## NEXT\n1. Run `git status`.\n", {"blocked"}, ex)
+    expect_ids("sl-4f-real-clause-ok", doc(b="- Q1 (#8); stays open: none of the pushes."), set(), ex)
+
+
 def self_test() -> int:
     ok = True
 
@@ -754,6 +821,7 @@ def self_test() -> int:
     new_rows(expect)
     i4g_rows(expect_ids)
     i4h_rows(expect_ids)
+    i4i_rows(expect_ids)
     with tempfile.TemporaryDirectory() as d:
         f = Path(d) / "tiny.md"
         f.write_text("# x\n", encoding="utf-8")
