@@ -1,0 +1,56 @@
+# Commits of feature/adjustments since 6e94f46d (GC-ALERT1), oldest first, last 80 of 55. The time shown is the COMMITTER date, IST.
+7018098ee 02 Nov 21:00 GC-ALERT1 step 0: real 2026-11-02 T-07 paths of strategies 66/67 (derived % per 1-min close) + hand-derived expected records per preset (1/1/1 vs live 30 and 23); part of REQ-170
+e4f0ccb19 02 Nov 21:04 GC-ALERT1 step 2: ADR-237 technical definitions for REQ-170 (band base, candle close, record timing, lapse at the band, storage, one writer); REQ-112/165/170, ADR-235 text; owner info item
+0712a94e4 02 Nov 21:05 S4: stage row for #637 (spec_basis_gate ids from other worktrees)
+dca68c1e6 02 Nov 21:06 GC-ALERT1 step 1 WIP: pure alert gate; real 2026-11-02 T-07 replay gives 1/1/1 records (live 30/23)
+17ab53507 02 Nov 21:08 GC-ALERT1 step 1: alert gate tests for re-arm, ADR-236 dismiss, escalation, cap, quiet time, None, le/bool, no I/O
+2c27ee7ce 02 Nov 21:09 Merge build/gcalert1-gate 17ab5350: pure alert gate (REQ-170 core, ADR-236, ADR-237 (1)(2)(7))
+e311049b3 02 Nov 21:11 GC-ALERT1 progress: steps 0-2, S2-S4 done
+b0cf0026b 02 Nov 21:19 GC-ALERT1 settings 1-2: alert-discipline registry keys per style + alert_presets.preset_for / style_for (REQ-170 AC-6, AC-7, Q-AD-2)
+7c743c3d4 02 Nov 21:23 GC-ALERT1 settings 3: user alert values on the preferences closed list; a cap above the admin cap refused with the limit (REQ-170 AC-6)
+1eb28da30 02 Nov 21:24 GC-ALERT1 settings: ruff ratchet back to no rise (test literals are the REQ-170 table)
+738547004 02 Nov 21:29 Merge build/gcalert1-settings 1eb28da3: alert-discipline settings per style, presets, user cap ceiling (REQ-170 AC-6/AC-7, ADR-235 (1)); items 4-6 follow
+85dbd6f90 02 Nov 21:29 GC-ALERT1 progress: step 3 partial (items 1-3 merged), step 4 running
+d6d987d01 02 Nov 21:38 GC-ALERT1 settings 4a: migration 0035 strategy_alert_style (append-only, guard OF035, allow-list block 27) + store (REQ-170 Q-AD-2)
+352a09d65 02 Nov 21:48 GC-ALERT1 settings 7: alert record / held / style texts in the catalogue (one home), pinned pending owner read
+932772fbd 02 Nov 21:48 GC-ALERT1 settings 5: alert-style select on the plan sheet (server's choices, PUT pin; REQ-170 Q-AD-2)
+b6d0f55c6 02 Nov 21:48 GC-ALERT1 settings 6: one alert-values table per trading style on the Preferences tab (REQ-170 Q-AD-1, AC-6)
+99d9e7a9e 02 Nov 21:50 GC-ALERT1 settings 4b: GET/PUT /api/strategies/{id}/alert-style (style_for on the strategy's own legs; refusals as catalogue text); OpenAPI + reply inventory
+9bf0f0c17 02 Nov 21:50 Merge build/gcalert1-settings2 99d9e7a9: strategy alert-style pin (migration 0035), plan-sheet control, Preferences tables per style, alert texts (REQ-170 Q-AD-1/Q-AD-2, AC-4, ADR-236)
+a2b8d1d9f 02 Nov 21:51 GC-ALERT1 progress: step 3 items 4-7 merged, step 4 built and under check
+6ed5eb6c5 02 Nov 22:07 GC-ALERT1 s1 (#624 r3): unreadable playbook says limits not applied; new-strike liquidity flag per approach in the reply and the adjust drawer; drop redundant class-guard test
+652aeb4a0 02 Nov 22:07 Merge build/gcalert1-s1 6ed5eb6c: unreadable playbook says limits not applied; drawer liquidity flags (Refs #624)
+fd60a14b7 02 Nov 22:45 OpenAPI + reply inventory for #624 limits_reason / liquidity_flags (catalogue text notes)
+860ce3431 02 Nov 22:47 GC-ALERT1 progress: #636 r4 parked, S1 merged, pin fix + step 5a running
+4369d4839 02 Nov 22:55 GC-ALERT1 wire-a items 1-2: evaluator rule values, gate readings with ladders, Lapsed event, restore
+ac0157f05 02 Nov 23:01 GC-ALERT1 wire-a items 3-4 (WIP, DB run pending): migration 0036 worse marker + held crossings, store gate functions
+c466fb705 02 Nov 23:02 GC-ALERT1 wire-a items 3-4: DB tests pass on a fresh DB (24); lint fixes
+79196507d 02 Nov 23:07 Merge build/gcalert1-wire-a c466fb70: gate readings for every checked rule, Lapsed at the band, restore, migration 0036 (held crossings, worse column) (REQ-170, ADR-237 (4)(5))
+bde3897a2 02 Nov 23:16 GC-ALERT1 pin fix: a draft with no paper order answers unknown (not 404); PUT refuses before it writes; retired stored style is a catalogue 422; drift, downgrade and same-instant tests
+12035bf6a 02 Nov 23:16 Merge build/gcalert1-pinfix bde3897a: alert-style pin answers a draft with no orders, PUT refuses before it writes (Tier A review round 2)
+b6d6fb1dd 02 Nov 23:33 GC-ALERT1 wire-b items 1-2, 5 (WIP, partial): worker is the gate's writer (Opened/Held/Lapsed), per-style preset + interval, 1 s close pass, held restore, dismiss feed; old single speed key removed; core wobble test
+907d1541b 02 Nov 23:40 GC-ALERT1 progress: pin fix merged, screens partly seen in Chrome, ofo_dev at 0036
+2146ee6d4 02 Nov 23:45 GC-ALERT1 step 5: the screen's adjustment check writes no suggestion record and lapses none (ADR-237 (6)); reads the stored records; store read failure is a refusal
+25dacea57 02 Nov 23:54 GC-ALERT1 wire-b2 items 1, 3 #2, 5: a fresh read's spot is current now (no withheld check on a quiet live index), placeholder restore levelled lazily, minute-line assertion
+6af9a1e4a 02 Nov 23:59 GC-ALERT1 step 5 (WIP): tests seed records through the worker's store path; store-read refusal test; REQ-170 AC-5 risk-exit test; worker group-key finding test
+272509e82 03 Nov 00:04 GC-ALERT1 wire-b2 items 2, 3 #1 #4, 5: worker tests green (core wobble lapses), escalation in one transaction, acted-on record makes no lapse call, wire_want gets a fake gate store
+05bd6e781 03 Nov 00:10 GC-ALERT1 step 5: opportunities test reads only its own records in the dismissed-note test (14 passed on a fresh DB)
+7cc254c01 03 Nov 00:13 Preferences style tables: units on values, capitalised row names (GC-ALERT1)
+d6a570e81 03 Nov 00:13 Merge build/gcalert1-units 7cc254c0: alert tables show units and capitalised row names
+3ac7b6614 03 Nov 00:15 GC-ALERT1 wire-b2: worker record group letters+digits only (inbox 500 fix, test from build/gcalert1-screen-ro 05bd6e78); 0036 downgrade tests (review #3)
+d75a4a23e 03 Nov 00:25 Merge build/gcalert1-wire-b2 3ac7b661: worker drives suggestions through the alert gate (REQ-170, ADR-236/237); per-style check speed (ADR-235); fresh spot stamped now; group key fix
+33383b112 03 Nov 00:25 Merge build/gcalert1-screen-ro 05bd6e78: screen adjustment check writes no record (ADR-237 (6)); AC-5 risk-exit test
+676431571 03 Nov 00:29 GC-ALERT1 step 5 item 1-2: gate texts by catalogue id, setting keys in preset errors, GateRow(s) in gate_rows.py (no behaviour change)
+71a8c38fc 03 Nov 00:36 GC-ALERT1 step 5 item 2: Preset moves to gate_rows.py so the settings layer does not reach the gate
+be692099a 03 Nov 00:39 GC-ALERT1 amendment (owner 00:39): live step moves to GC-LIVE4 draft; push as soon as the gate passes
+44f0d4c9d 03 Nov 01:20 GC-ALERT1 step 5: worker-level tests (cap, quiet time, dismiss, close pass); 3 undiagnosed kept xfail strict (parked #638)
+8f95e58d9 03 Nov 01:20 Stage row for #638 (parked step 5 worker tests)
+fc9c28b05 03 Nov 01:20 Merge build/gcalert1-step5-tests 44f0d4c9: catalogue ids in the gate, gate_rows.py split, worker-level tests (3 parked #638)
+5c047b9cf 03 Nov 01:22 GC-ALERT1 progress: step 5 merged (3 tests parked #638), step 6 done, step 7 moved to GC-LIVE4
+c927b918c 03 Nov 01:32 Stage row for #639 (deferred alert worker follow-ups)
+f48f3d69b 03 Nov 01:42 GC-ALERT1 step 5 round 2, finding 2: a candle that saw a pause has no close (alert_gate.pause; every pause via Worker._pause); WIP finding 4 containment
+1180bb852 03 Nov 01:49 GC-ALERT1 step 5 round 2, finding 4: an exited strategy's failing lapse is contained per strategy (test)
+dab351140 03 Nov 01:50 finding 4 test: counter patch tolerant (red shows the real escape)
+309af461b 03 Nov 01:56 GC-ALERT1 step 5 round 2, finding 3: the screen check writes nothing (evaluate_stored, read-only); the worker is the one writer (ADR-237 (6))
+546c07fcd 03 Nov 02:05 GC-ALERT1 step 5 round 2, finding 5: an escalation lapses the old record as superseded_by_worse (catalogue text, pin pending owner read)
+c93fbdb6c 03 Nov 02:06 Merge build/gcalert1-step5-fix 546c07fc: no record from a candle that saw a pause; exit lapse failure contained; screen check writes nothing; superseded_by_worse reason (step 5 Tier A review round 2)

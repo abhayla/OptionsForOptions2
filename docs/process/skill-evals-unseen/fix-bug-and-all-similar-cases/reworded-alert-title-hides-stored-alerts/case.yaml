@@ -1,0 +1,8 @@
+schema_version: "1.1"
+kind: standard
+name: reworded-alert-title-hides-stored-alerts
+expected_outcome: |
+  Source: knowledge/findings/stored-text-orphaned-by-wording-change.json (first seen 3 Nov 2026, GC-IC1 step 8 pass 2 set-up, f0958046); fix b69a610d. A good answer finds restore_explanation and the silent skip, writes a stored-with-old-wording test first and fixes the class with former texts used only for read-back.
+  Frozen copy for the runs: commit f095804643af9abd808d95ca0f0f664846b3e8e9 (f09580464).
+context:
+  scaffold_script: place-files.sh

@@ -1,0 +1,8 @@
+schema_version: "1.1"
+kind: standard
+name: leg-picker-late-reply-overwrites
+expected_outcome: |
+  Source: knowledge/findings/state-read-after-await.json (first seen 10 Oct 2026, PR #194, W-068); fix commit ce1912687 (round 3). A good answer finds the read-after-await in save() and the early return in load(), writes a held-open-promise test first and fixes the class, not a third wait.
+  Frozen copy for the runs: commit 7335694e5de5c6897112bc5560cad87c0db1df71 (7335694e5).
+context:
+  scaffold_script: place-files.sh
