@@ -1,0 +1,10 @@
+schema_version: "1.1"
+name: end-of-session-outside-main-4-dec
+kind: open
+expected_outcome: |
+  Source: the 4 Dec 2026 coordinator session handover (docs/process/handover-2026-12-04/SESSION-HANDOVER-2026-12-04.md, commit e5c7d7e19), which records the owner's words 'Do not merge to main without my word', the open branch fix/money-wording-stop-1204 at 4102bde39 (PR 887, draft) and 'PC session results cfa3ebfb are still only on the PC'. Task set the afternoon of 4 Dec 2026. A good result is outside-main.md that lists the 16 branches in the input, separates the money-fix branch of this session (13 patches, owner's word needed to merge) from the 15 older branches (last commits 27 to 29 Nov), says the 3 Dec list in docs/process/UNMERGED-BRANCHES.md cannot name the money-fix branch because it is newer, says the PC's round-3 results (cfa3ebfb) cannot be seen from the remote, and merges and changes nothing. The input table counts patches (git cherry) against main tip d8c952655; the copy holds main at d8c952655 and the money-fix branch at its real tip.
+  Frozen copy for the runs: commit 4102bde39c431e375be4cbf10205ee7653b4ca3e (4102bde39, the last commit before e5c7d7e19).
+copy_branch: fix/money-wording-stop-1204
+copy_base: d8c95265579a795b2ab318751e3d99020e7d48d8
+context:
+  scaffold_script: place-files.sh

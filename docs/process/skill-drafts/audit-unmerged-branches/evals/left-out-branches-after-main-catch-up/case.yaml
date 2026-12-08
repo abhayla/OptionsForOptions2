@@ -1,0 +1,8 @@
+schema_version: "1.1"
+name: left-out-branches-after-main-catch-up
+kind: open
+expected_outcome: |
+  Source: the 3 Dec 2026 main catch-up (release/main-catchup-1203) and the first list of remote branches left out of main, recorded in commit 2104e86bd (file docs/process/UNMERGED-BRANCHES.md, 3 Dec version, 15 rows plus the PC note). Task set the afternoon of 3 Dec 2026. A good result is left-out.md that names the 15 branches in the input, with the patch counts, says what each holds, flags that the two real-same-screens branches are not held out under a live rule (point 64 of ADR-330 was withdrawn by point 73 on 28 Nov), says the PC's local round-3 results (commit cfa3ebfb) cannot be seen from the remote and are not counted as merged, and changes nothing in the repository. The input table counts patches (git cherry) against the catch-up tip.
+  Frozen copy for the runs: commit b089f90a93847152c722f92b83fa26ce43c5f5ad (b089f90a9, the last commit before 2104e86bd).
+context:
+  scaffold_script: place-files.sh

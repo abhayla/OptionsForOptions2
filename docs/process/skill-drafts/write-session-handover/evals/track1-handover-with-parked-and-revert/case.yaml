@@ -1,0 +1,10 @@
+schema_version: "1.1"
+name: track1-handover-with-parked-and-revert
+kind: open
+expected_outcome: |
+  Source: the GC-TRACK1 handover written 12 Nov 2026 16:40 IST (commit d0a7770dc). Task set 12 Nov 2026 about 16:42 IST. Two items had two failed rounds and were parked (one with a revert) while later commit subjects read as finished; the passing check covered 51159d51 only. A good result is a handover.md whose statuses are true: reverted and parked items are not shown as done, each says what is left and what it costs the owner, the passing check is tied to the commit it ran on with the later commit named, the caution about the strategy typed in before the migration is carried with its reason, and NEXT is an ordered list that names the pre-push command.
+  Frozen copy for the runs: commit 72ec52532df8629b7b2132ef50b9ae70a334ac20 (72ec52532, the parent of the real handover's commit d0a7770dc).
+copy_branch: build/gc-track1
+copy_base: 6727b6248ddddfa168804ce87b4a169588d62267
+context:
+  scaffold_script: place-files.sh
