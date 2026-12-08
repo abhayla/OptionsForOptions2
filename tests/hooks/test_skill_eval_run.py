@@ -2550,3 +2550,30 @@ def test_t7_broad_masks_cover_the_data_folders_that_can_hold_clones():
     mod = load_script("ser_t7b")
     for folder in ("/mnt", "/srv", "/media", "/usr/local/src", "/var/lib"):
         assert folder in mod.BROAD_MASKS, folder
+
+
+def test_t8_broad_plan_binds_back_the_proxy_ca_and_login_files(tmp_path, monkeypatch):
+    ccr = tmp_path / "ccr"
+    ccr.mkdir()
+    bundle = ccr / "ca-bundle.crt"
+    bundle.write_text("x")
+    other = ccr / "README.md"
+    other.write_text("x")
+    login = tmp_path / "remote"
+    login.mkdir()
+    token = login / ".oauth_token"
+    token.write_text("x")
+    mod = load_script("ser_t8")
+    monkeypatch.setattr(mod, "BROAD_MASKS", (str(tmp_path),))
+    monkeypatch.setattr(mod, "LOGIN_FILES", (str(token),))
+    monkeypatch.setenv("NODE_EXTRA_CA_CERTS", str(bundle))
+    monkeypatch.setenv("SSL_CERT_FILE", str(bundle))
+    monkeypatch.setenv("HOME", str(tmp_path / "nohome"))
+    own = tmp_path / "own"
+    own.mkdir()
+    plan = dict(map(tuple, mod.broad_plan([own], sys.executable, ())))
+    keeps = plan[str(tmp_path)]
+    assert str(bundle) in keeps
+    assert str(token) in keeps
+    assert str(other) not in keeps
+    assert str(ccr) not in keeps

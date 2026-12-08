@@ -685,6 +685,10 @@ CLAUDE_CONFIG_FILES = (  # the only files of ~/.claude bound back (settings, cre
     "remote-settings.json.synced-at",
     "launcher-settings.json",
 )
+# t8: the proxy CA bundle is read from the file the CA variables name (e.g. /root/.ccr/ca-bundle.crt: only that file,
+# not the folder), and the headless call reads its login token from a fixed path (found by strace, 8 Dec 2026).
+CA_ENV_NAMES = ("NODE_EXTRA_CA_CERTS", "SSL_CERT_FILE")
+LOGIN_FILES = ("/home/claude/.claude/remote/.oauth_token",)  # read-only; holds no repo or grader
 SETPRIV_DROP = 'exec setpriv --no-new-privs --bounding-set -all --inh-caps -all --ambient-caps -all -- "$@"'
 DEV_NODES = ("null", "zero", "random", "urandom", "tty", "full")  # the only device nodes the call sees
 SCAN_SECONDS = 30
@@ -719,6 +723,9 @@ def runner_needs(runner):
     home = Path(os.environ.get("HOME") or Path.home())
     needs += [p for p in (home / ".claude" / n for n in CLAUDE_CONFIG_FILES) if p.exists()]
     needs += [p for p in (home / ".claude.json",) if p.exists()]
+    ca_files = [os.environ.get(n) for n in CA_ENV_NAMES]
+    login = [*LOGIN_FILES, str(home / ".claude" / "remote" / ".oauth_token")]
+    needs += [Path(p).resolve() for p in (*ca_files, *login) if p and Path(p).is_file()]
     return needs
 
 

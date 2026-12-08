@@ -166,7 +166,12 @@ earlier loop and the later one); no script computes it.
    `projects`, `sessions`, `session-env`, history, `skills` and `plugins` are not there): `$HOME/.claude.json` and
    `$HOME/.claude/` `settings.json`, `settings.local.json`, `.credentials.json`, `policy-limits.json` (with its
    `.signature.json` and `.stamp.json`), `remote-settings.json` (with `.synced-at`) and `launcher-settings.json`
-   (`CLAUDE_CONFIG_FILES`). `claude --version` opens none of them; the list is the settings, credentials and policy
+   (`CLAUDE_CONFIG_FILES`). t8 adds two more read-only file binds (the first real run failed in 0.8 s with
+   "Not logged in" and "Ignoring extra certs ... No such file"): the CA bundle file named by `NODE_EXTRA_CA_CERTS` /
+   `SSL_CERT_FILE` (`/root/.ccr/ca-bundle.crt`; the file only, not `/root/.ccr`) because the proxy's certificate is
+   checked from it, and the login token `/home/claude/.claude/remote/.oauth_token` (`LOGIN_FILES`; found with
+   `strace`, the CLI opens it at start, `.api_key` is absent; `.session_ingress_token` is not needed). Neither
+   holds a repo or grader, so the scan still passes. `claude --version` opens none of them; the list is the settings, credentials and policy
    files a headless call reads, and the call creates its other state fresh on the tmpfs. Likewise t7 replaces `/mnt`,
    `/srv`, `/media`, `/usr/local/src` and `/var/lib` (only `/var/lib/ca-certificates` and `/var/lib/ccr-ca-store`
    come back) by empty tmpfs. So a full clone under `/var/tmp/<name>` or `/tmp/<name>` (graders, the unseen folder)
