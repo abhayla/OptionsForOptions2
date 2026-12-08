@@ -1824,3 +1824,44 @@ def test_i5a_id_and_frozen_with_nul_never_reach_git(world, monkeypatch):
     assert "abc1234\\x00ff" in text and "\x00" not in text
     mod.facts_text(world["repo"], "ab\x00cd", [("stdout.txt", "`README.md`")])
     assert all("\x00" not in part for cmd in calls for part in cmd)
+
+
+# ---- i5b: answer files skip binaries and __pycache__ (one collector for facts, quotes and the grader's copy) ----
+
+
+def _junk_outputs(root):
+    out = root / "outputs"
+    (out / "__pycache__").mkdir(parents=True)
+    (out / "files" / "pkg" / "__pycache__").mkdir(parents=True)
+    junk = b"\x00\x01`zzjunk/q.py` `abcdef1` \xff\xfe`junk/other.md`\x00"
+    (out / "__pycache__" / "m.cpython-312.pyc").write_bytes(junk)
+    (out / "files" / "pkg" / "__pycache__" / "n.pyc").write_bytes(b"`textonly/n.md`")  # text, but __pycache__
+    (out / "blob.bin").write_bytes(b"`nul/blob.md`\x00")
+    (out / "latin.txt").write_bytes(b"`bad/utf8.md` \xe9")
+    (out / "answer.md").write_text("see `README.md` now", encoding="utf-8")
+    return out
+
+
+def test_i5b_answer_bodies_skip_pycache_nul_and_bad_utf8(tmp_path):
+    mod = load_module()
+    out = _junk_outputs(tmp_path)
+    assert [n for n, _ in mod.answer_bodies(out)] == ["answer.md"]
+    assert [n for n, _ in mod.answer_files(out)] == ["answer.md"]
+
+
+def test_i5b_facts_hold_only_the_md_tokens(world, tmp_path):
+    mod = load_module()
+    out = _junk_outputs(tmp_path)
+    text = mod.facts_text(world["repo"], world["sha"], mod.answer_bodies(out))
+    assert "`README.md`: exists at the frozen commit: yes" in text
+    for junk in ("zzjunk", "abcdef1", "junk/other", "textonly", "nul/blob", "bad/utf8", "\\x"):
+        assert junk not in text
+
+
+def test_i5b_grader_copy_holds_only_the_answer_files(tmp_path):
+    mod = load_module()
+    out = _junk_outputs(tmp_path)
+    mod.copy_answer_files(out, tmp_path / "neutral" / "outputs")
+    root = tmp_path / "neutral" / "outputs"
+    kept = sorted(p.relative_to(root).as_posix() for p in (tmp_path / "neutral").rglob("*") if p.is_file())
+    assert kept == ["answer.md"]

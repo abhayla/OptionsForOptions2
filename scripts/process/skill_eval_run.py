@@ -1587,15 +1587,38 @@ def summary_of(items):
     return {"passed": passed, "failed": total - passed, "total": total, "pass_rate": round(passed / total, 4)}
 
 
-def answer_bodies(outputs):
-    """[(relative name, body)] of the non-empty text files under outputs/; bodies only, no headers."""
-    parts = []
+def answer_files(outputs):
+    """[(relative name, text)] of every answer file under outputs/: the one place answer files are collected.
+
+    Skipped: any path with a __pycache__ part, and any file whose bytes hold a NUL or are not strict UTF-8.
+    """
+    found = []
     for f in sorted(outputs.rglob("*")) if outputs.is_dir() else []:
-        if f.is_file():
-            body = f.read_text(encoding="utf-8", errors="replace")
-            if body.strip():
-                parts.append((f.relative_to(outputs).as_posix(), body))
-    return parts
+        rel = f.relative_to(outputs)
+        if not f.is_file() or "__pycache__" in rel.parts:
+            continue
+        data = f.read_bytes()
+        if b"\x00" in data:
+            continue
+        try:
+            found.append((rel.as_posix(), data.decode("utf-8")))
+        except UnicodeDecodeError:
+            continue
+    return found
+
+
+def copy_answer_files(outputs, dest):
+    """Copy the answer files (answer_files) into dest, for the grader's neutral folder; nothing else is copied."""
+    dest.mkdir(parents=True, exist_ok=True)
+    for name, body in answer_files(outputs):
+        target = dest / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(body.encode("utf-8"))
+
+
+def answer_bodies(outputs):
+    """[(relative name, body)] of the non-empty answer files under outputs/; bodies only, no headers."""
+    return [(name, body) for name, body in answer_files(outputs) if body.strip()]
 
 
 def has_answer(bodies):
@@ -1789,7 +1812,7 @@ def model_grade(a, statements, prompt, run_dir, bodies, case_facts):  # noqa: PL
             raise Fault(f"FAULT the neutral grading folder path holds a configuration name {bad}: {work.copy}")
         neutral = work.copy
         neutral.mkdir()
-        shutil.copytree(run_dir / "outputs", neutral / "outputs")
+        copy_answer_files(run_dir / "outputs", neutral / "outputs")
         shutil.copy2(repo / STANDARD, neutral / "GRADING-STANDARD.md")
         listing = listing_of(statements)
         (neutral / "statements.md").write_text(listing + "\n", encoding="utf-8")
