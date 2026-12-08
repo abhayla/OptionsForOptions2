@@ -256,3 +256,22 @@ and a checker confirms that only the listed lines changed; that is not a new rev
 about 5% of the item or add material beyond the list, that new material gets its own scoped check.
 Source list for this rule: `docs/process/research-review-round-limit-2026-12-07.md`. Sources: Google's code review guide (approve with comments); NASA software handbook SWE-119 (all major defects
 resolved); Wiegers (re-inspect when about 10% is modified). No published source caps the number of rounds.
+
+## 9. Feedback loop (owner, 8 Dec 2026)
+
+Owner: "approve the skill as it is, and whenever a new issue comes we can use that to update the skill and keep on
+improving". Accepted in a gated form; tool `scripts/process/skill_feedback.py`, draft skill
+`docs/process/skill-drafts/skill-feedback-loop/SKILL.md`.
+1. Capture: a live skill that fails in real use (owner correction, a red check, a wrong output) becomes a new open case
+   `docs/process/skill-drafts/<skill>/evals/fb-<date>-<slug>/` (`kind: open`, `source: feedback`, task prompt, inputs in
+   `files/`, what happened and what should have happened in `expected_outcome`, the frozen commit). A friction-log row
+   is added. Its `graders/` holds a TODO: the statements are written by someone who does not shape the skill.
+2. Draft: a helper drafts a fix from general rules only (never the case's figures, names or ids) and the candidate is
+   run on all the skill's open cases, old and new, `--runs 3`, into a new iteration.
+3. Gate: `skill_feedback.py gate --before <iteration of the live skill> --after <iteration of the candidate>
+   --new-case <case>`. FAIL (exit 1) discards the candidate when the new case does not rise, an old case's mean falls
+   by more than two errors of the difference (the error definition of section 4), or a statement that passed in every
+   run now fails in any. PASS (exit 0) only sends the candidate to the owner; it goes live after the owner's yes.
+4. Unseen cases are untouched: never read, never used to draft or gate; they give verdicts only (section 7). The tool
+   refuses any path under `skill-evals-unseen`. A case from feedback joins the open set only, so the open set grows
+   and the unseen set stays as frozen.
