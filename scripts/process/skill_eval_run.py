@@ -1869,6 +1869,7 @@ def cmd_grade(a):
             "summary": summary,
             "notes": ["no model call: empty output"],
             "parse_retries": 0,
+            "shape_retries": 0,
         }
     else:
         grading = model_grade(a, statements, prompt, run_dir, bodies, (case_dir, facts))
@@ -1948,18 +1949,20 @@ def model_grade(a, statements, prompt, run_dir, bodies, case_facts):  # noqa: PL
         reply = grader_call(a, work, request, masks)
         retries = 0
         try:
-            extract_json(reply)
-        except Fault as exc:  # one re-ask with the parse error, counted in grading.json as parse_retries
+            parse_items(extract_json(reply), statements)
+        except Fault as exc:  # one re-ask on any parse or shape fault
             retries = 1
             reply = grader_call(
                 a,
                 work,
-                f"{request}\nYour previous reply could not be read: {exc}\nYour previous reply:\n<<<\n{reply.strip()}\n"
-                ">>>\n\nPlease reply with only the JSON object (no text around it, no trailing commas).",
+                f"{request}\nYour previous reply could not be used: {exc}\nYour previous reply:\n<<<\n{reply.strip()}\n"
+                f">>>\n\nPlease reply with only the JSON object (no text around it, no trailing commas) holding "
+                f"one entry for each of statements 1..{len(statements)}, each with n, passed and evidence.",
                 masks,
             )
         grading = grade_reply(a, work, (request, reply), (statements, bodies), masks)
         grading["parse_retries"] = retries
+        grading["shape_retries"] = retries
         return grading
     finally:
         work.drop()

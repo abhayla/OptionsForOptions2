@@ -80,6 +80,11 @@ if grade:
     if mode == "differ" and ngrade == 2:
         items[0]["passed"] = False
         items[0]["evidence"] = "not in the answer"
+    if mode in ("noexp", "noexp2") and (mode == "noexp2" or ngrade == 1):
+        print(json.dumps({"result": "graded", "notes": []}))
+        sys.exit(0)
+    if mode in ("short1", "short1x2") and (mode == "short1x2" or ngrade == 1):
+        items = items[:-1]
     npass = sum(1 for i in items if i["passed"] is True)
     summary = {"passed": npass, "failed": len(items) - npass, "total": len(items), "pass_rate": npass / len(items)}
     if mode == "badsummary":
@@ -1056,6 +1061,30 @@ def test_i5c_two_invalid_replies_fault_cleanly_with_no_grading(world, monkeypatc
     done = grade_cmd(world)
     assert done.returncode == 2
     assert "not valid JSON" in done.stdout
+    assert len([c for c in calls(world) if c["grade"]]) == 2
+    assert not (run_dir_of(world) / "grading.json").exists()
+
+
+@pytest.mark.parametrize("mode", ["noexp", "short1"])
+def test_t5_a_shape_fault_is_asked_again_once_with_the_fault_and_all_numbers(world, monkeypatch, mode):
+    assert run_cmd(world).returncode == 0
+    monkeypatch.setenv("FAKE_MODE", mode)
+    assert grade_cmd(world).returncode == 0
+    grader_calls = [c for c in calls(world) if c["grade"]]
+    assert len(grader_calls) == 2
+    again = grader_calls[1]["stdin"]
+    assert "FAULT" in again and "one entry for each of statements 1..2" in again
+    grading = grading_json(world)
+    assert grading["parse_retries"] == 1 and grading["shape_retries"] == 1
+    assert grading["summary"]["passed"] == 2
+
+
+@pytest.mark.parametrize("mode", ["noexp2", "short1x2"])
+def test_t5_two_shape_faults_fault_cleanly_with_no_grading(world, monkeypatch, mode):
+    assert run_cmd(world).returncode == 0
+    monkeypatch.setenv("FAKE_MODE", mode)
+    done = grade_cmd(world)
+    assert done.returncode == 2
     assert len([c for c in calls(world) if c["grade"]]) == 2
     assert not (run_dir_of(world) / "grading.json").exists()
 
