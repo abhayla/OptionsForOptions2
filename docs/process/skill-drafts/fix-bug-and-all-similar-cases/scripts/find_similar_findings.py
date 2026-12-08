@@ -50,11 +50,11 @@ def load(folder):
 
 def self_test():
     data = [
-        {"id": "second-state-builder-drops-fields", "class": "A second code path rebuilds state", "mechanism": "copy"},
-        {"id": "closed-market-rule-per-surface", "class": "market data after hours", "mechanism": "each surface"},
+        {"id": "copied-table-misses-new-row", "class": "A second code path copies a table", "mechanism": "copy"},
+        {"id": "unit-label-set-per-page", "class": "labels on each page", "mechanism": "each surface"},
     ]
-    hit = search(data, [stem(w) for w in ["second", "state", "paths"]])
-    assert hit and hit[0][1]["id"] == "second-state-builder-drops-fields", hit
+    hit = search(data, [stem(w) for w in ["second", "table", "paths"]])
+    assert hit and hit[0][1]["id"] == "copied-table-misses-new-row", hit
     assert search(data, ["zzzz"]) == []
     assert stem("Fixtures,") == "fixture" and stem("is") == "is"
     print("self-test: PASS")

@@ -10,6 +10,11 @@ Every statement you make about code is a claim: before you write that a file, re
 the line and read it. A name that matches a grep only mentions the thing; it may not do what you are about to say.
 
 ## Steps
+Budget: you have about 20 messages. Put independent reads and greps in one message. By your 8th message create the
+report file with the six parts as headings (root cause, class and size, failing test, fix, real-data proof, detection)
+and fill each part as you learn it; a part not yet known says `next command: <the command>`. A last message that
+says what you will do next is not an answer. Write every path from the repository root.
+
 1. Search the findings. Pick 3 to 5 words that name the MECHANISM, not the screen, then run the script in this skill's
    own folder, from the repository root (it reads `knowledge/findings/` of the working directory):
    `python <this skill folder>/scripts/find_similar_findings.py <words>`
@@ -17,45 +22,60 @@ the line and read it. A name that matches a grep only mentions the thing; it may
    when the mechanism is the same (what goes wrong and why), not when the screen or the words are the same. Zero hits
    proves only that the words failed: try a second word set. If the folder or script is missing, say so and go on.
 2. Run the existing tests nearest the defect before you theorise: the check a matching finding names in
-   `detection.checks`, and the test file for the code where the fault showed. Quote each result line (counts). If
-   it is green on the failing input, say what it exercises and what it never reaches; that gap is where the new test
-   goes. If a test cannot run here (needs a database, a service), say that and why.
-3. If a finding matches and is `unguarded`, extend it (step 9: add an `occurrences` entry) and still do steps 4 to 8.
-   If it is `guarded` and the defect still happened, the check missed: using step 2, say why (a blind spot, a shape it
-   does not cover), extend the check until it fails on the defect, then fix the code. Record the recurrence as a new
-   `occurrences` entry on the existing finding; do not write a second file.
+   `detection.checks`, and the test file for the code where the fault showed. Run the finding's named check by itself,
+   one file in one command, and quote its own result line (a count for that file alone). Open that test and write:
+   it calls `<function>`; it never calls `<function at fault>`. Do not give a reason you have not read in the test. If a
+   test cannot run here (needs a database, a service), say that and why. Write `Existing check: <one test file>, <its
+   result line>`.
+3. If the report or the task names a finding, that is the one you extend (add an `occurrences` entry in step 9) and you
+   still do steps 4 to 8. If two findings match, extend the one whose named check should have caught this, and name the
+   other in its note. If that finding is `guarded` and the defect still happened, the check missed: say why (a blind
+   area, a shape it does not cover), extend the check until it fails on the defect, then fix the code. Record the
+   recurrence as a new `occurrences` entry on the existing finding; do not write a second file.
 4. Write the root cause in one sentence: why it happened, not what was seen. Name the file and function where the
    fault lives, and, where the right behaviour already exists in some places, the file and function that have it and
    those that go around it; the reader should see the divergence, not a general statement.
-5. Write the class: the population stated generically, with its size from a command you re-run (a grep, query or
-   repo scan), counted before the fix. Paste the command and its printed number; say what it counts (lines, files,
-   routes), because `grep -c` counts lines and `grep -l` files, and quote the number the command printed, not one you
-   estimated. Then climb one level: the same mistake may sit in sibling fields, routes or screens of the same kind, not
-   only the one reported. Find them with a command and list each by name; keep those that exist in the code. Open each
-   listed member and confirm what you say it does (reads the value, handles each value, renders it).
+5. Class, in two parts.
+   5a. The population stated generically, with its size from a command you re-run (a grep, query or repo scan),
+   counted before the fix. Paste the command and its printed number; say what it counts (lines, files, routes), because
+   `grep -c` counts lines and `grep -l` files, and quote the number the command printed, not one you estimated.
+   5b. One level up. Name the KIND of thing the reported member is (a field of this shape, a route that calls this
+   helper, a screen that prints this value). Count every declaration of that kind on the producing side with one
+   command, and paste it with its number. Write `Siblings: <each by name>`; say for each whether the same fault can
+   reach it. The class is the kind, not the reported member; the fix (step 7) and the check (step 9) name at least the
+   siblings the fault can reach, or say why they stay out.
+   List the members in a table: path from the repository root | reads the value at line N | handles the new or failing
+   case: yes, no, or sets it but does not show or act on it (line N of the template or caller). A member that ignores
+   it on purpose is not a miss: say why. Open the render or call site, not only the branch.
 6. Write the failing test first, on the real function or entry point, and run it; quote its red result
    (`.claude/rules/project/tests.md` if present). The expected value is the spec's own: find the requirement or decision
    that defines the text or number (grep the spec for the label) and write it literally in the test; a value copied
-   from the code or a table the fix will fill is the code under test. Cover every member of the class from step 5, one
-   parametrised case each, with the state that exposes the fault (for a time fault, a clock that moves during the
-   slow step). A test of the reported member alone is the instance fix again. Use only states the product can reach:
-   check the spec for what is allowed in that state, and real data only through recorded fixtures.
+   from the code or a table the fix will fill is the code under test. An assert on "available", "not None" or "no error"
+   is not an expected value: write the number or the text. If two spec lines define what must show, assert each as its
+   own literal. Cover every member of the class from step 5, one parametrised case each, with the state that exposes
+   the fault (for a time fault, a clock that moves during the slow step). A test of the reported member alone is the
+   instance fix again. Use only states the product can reach: check the spec for what is allowed in that state. In a
+   desk task write `predicted red:` and the line you expect.
 7. Fix the class: one code path that every member passes, in preference to another detector or a wider tolerance. Then
    say, for each member of the class, whether it follows from that path with no code of its own or needs its own edit,
    and why; a member that needs an edit is a reason to ask whether the path is really shared.
-8. Run the count command again; the class size after is the proof of the class fix. Then ONE real-data proof. First
-   list the recorded fixtures under `tests/fixtures/` with a command and name the file and the expected value you would
-   see; a live feed, broker session or the owner's own data is the fallback for what no fixture can show
-   (`.claude/rules/project/cloud-first-testing.md` T2, T3, T5). Quote the output. Before you say what a harness
-   or script covers, open it.
+8. Run the count command again; the class size after is the proof of the class fix. Then ONE real-data proof. The proof
+   is a recorded fixture replayed through the fixed path. The fixture gives the real values; your test clock gives the
+   state (market closed, a clock that moves, a dropped socket). "No fixture shows this state" is never a reason to go
+   live. List `tests/fixtures/` (every folder) in one command, open the file you choose, and write its path from the
+   root and the literal value you expect to see, read from the file or from the report. A live feed, a broker session
+   or the owner's machine is at most a second, optional check, labelled "Optional second check", written after the
+   proof, never as the proof. Before you say what a harness or script covers, open it.
 9. Detection change: add or extend the check that would catch the next member, or write `No detection change: <reason>`.
-   `detection.status` is `guarded` only when a named check covers the class. Write `knowledge/findings/<slug>.json`
-   (model: any existing file there) with `id` (the slug), `scope`, `class`, `mechanism`, `first_seen` (`date`, `where`,
-   `evidence`), `fix`, `detection` (`status`, `checks`, `note`), `spec_ref` (`[]` only when none, said in
-   `detection.note`). Then `python scripts/orchestrator/regen.py . --only build_findings_index.py` and
-   `python tools/build_findings_index.py --check`, when those files exist.
-10. Report with the E4 table, one row per claim: `| Claim | Evidence (command run this turn + result line) |`,
-    covering the RCA, the class sizes before and after, the red then green test, the real-data proof and the detection
-    change.
-11. Hand the change to the `deliver` skill; this skill does not ship it. A defect outside the item's done list
-    becomes a `deferred` issue with its evidence (run-discipline C4).
+   `detection.status` is `guarded` only when a named check covers the class. Finding file
+   `knowledge/findings/<slug>.json` (model: any existing file there): `id`, `scope`, `class`, `mechanism`, `first_seen`
+   (`date`, `where`, `evidence`), `fix`, `detection` (`status`, `checks`, `note`), `spec_ref` (`[]` only when none, said
+   in `detection.note`); then `python scripts/orchestrator/regen.py . --only build_findings_index.py` and
+   `python tools/build_findings_index.py --check`, when those files exist. If the task forbids changes, write the
+   finding entry, the check and the hand-over as text in the report; change no file.
+10. Report with the E4 table, one row per claim: `| Claim | Evidence (command run this turn + result line) |`
+    (root cause, class sizes before and after, red then green test, real-data proof, detection change). Hand the change
+    to the `deliver` skill; this skill does not ship it. A defect outside the item's done list becomes a `deferred`
+    issue with its evidence (run-discipline C4).
+11. Last step before your final message: `python <this skill folder>/scripts/check_defect_report.py <report file>`.
+    Fix every FAIL it prints (each FAIL says the wording that passes) and run it again until it prints 0 FAIL.
