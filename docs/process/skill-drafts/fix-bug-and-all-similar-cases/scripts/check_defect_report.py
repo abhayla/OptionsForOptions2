@@ -37,6 +37,13 @@ TEST_DIR = re.compile(r"(?:^|/)tests?/")
 NEW_FILE = re.compile(r"\b(?:new(?: test)? file|will create|to be created|to add|I would add|would create)\b", re.I)
 BACKTICKED = re.compile(r"`([^`\n]+)`")
 COUNT = re.compile(r"\b\d+\s+(?:passed|failed|tests?|ok)\b|\bpassed\b", re.I)
+FIRST_SENTENCE = re.compile(r"^(.*?[.!?])(?:\s|$)", re.S)
+FUNC_WORD = re.compile(r"\b(?:function|method|composable|handler|component|computed|route|helper|constructor|hook)\b", re.I)
+SENDER = re.compile(r"\b(?:server|backend|api|endpoint|payload|openapi|schema|serializer)\b", re.I)
+RECEIVER = re.compile(r"\b(?:frontend|client|page|screen|card|vue|browser|reader|consumer)s?\b", re.I)
+VERDICT = re.compile(r"\b(?:shows?|ignores?|ignored|does not show|not shown|handles?)\b", re.I)
+LINEREF = re.compile(r"(?::\d+|\bline\s+\d+|\bL\d+)", re.I)
+OUTPUT_WORD = re.compile(r"\b(?:render(?:s|ed|ing)?|serialis\w+|serializ\w+|every payload|each payload|output)\b", re.I)
 EXPECTED = re.compile(r"(?:expect|value|shows?|reads?|equals?|=)[^\n]{0,80}(?:\d|['\"`‘“])", re.I)
 
 
@@ -102,6 +109,15 @@ def check(text, root="."):
     if "root" in parts and not PATH.search(root_text):
         fail("root-path", "the root-cause part names no file path in backticks",
              "`backend/<file>.py:<line>` where the fault is")
+    if "root" in parts and PATH.search(root_text):
+        m1 = FIRST_SENTENCE.match(root_text.strip())
+        first = m1.group(1) if m1 else root_text.strip()
+        toks = [t for t in BACKTICKED.findall(first) if not PATH.fullmatch("`" + t + "`")]
+        has_func = any(re.fullmatch(r"[A-Za-z_][\w.]*(?:\(.*\))?", t.strip()) and "/" not in t for t in toks) and (
+            any("(" in t for t in toks) or FUNC_WORD.search(first))
+        if not PATH.search(first) or not has_func:
+            fail("root-sentence", "the first sentence of the root cause does not hold both a backticked file path and the name of the function at fault",
+                 "one sentence such as \"`parse_row()` in `backend/x.py` runs before `clock_now()` is read, so ...\" (path, function, and the call order when timing matters)")
     cls = parts.get("class", "")
     if "class" in parts:
         if not any(CMD.search(sp) for sp in BACKTICKED.findall(cls)):
@@ -113,6 +129,16 @@ def check(text, root="."):
         if not re.search(r"^\W*Siblings\W*:", cls, re.M | re.I):
             fail("siblings", "no `Siblings:` line in the class part",
                  "`Siblings: <name>, <name> - the same fault can reach <name> because <reason>`")
+    if "class" in parts:
+        if SENDER.search(root_text) and RECEIVER.search(root_text) and not re.search(r"^\W*Interface\W*:\s*\S{3,}", cls, re.M | re.I):
+            fail("class-interface", "the fault crosses a sender/receiver boundary but the class part has no `Interface:` line",
+                 "`Interface: <what the sender sends>; receiving side: <every reader of every field of the same shape>` or `Interface: none (<why no boundary>)`")
+        for row in cls.splitlines():
+            if row.lstrip().startswith("|") and PATH.search(row) and not re.fullmatch(r"[\s|:\-]*", row):
+                if not VERDICT.search(row) or not LINEREF.search(row):
+                    fail("member-verdict", f"a member table row has no render-site verdict with a line: \"{row.strip()[:60]}\"",
+                         "end the row with `shows (path:line)`, `sets but does not show (path:line)` or `ignores on purpose (why)`, read at the render or use site")
+                    break
     seen = set()
     for line in text.splitlines():
         for m in PATH.finditer(line):
@@ -167,6 +193,14 @@ def check(text, root="."):
             if re.search(r"\blive\b|kite session", plain):
                 fail("proof-live", f"a proof line leans on live data: \"{line.strip()[:60]}\"",
                      "start that line with `Optional second check:`; the proof itself is the recorded fixture")
+    det = parts.get("detect", "")
+    if "detect" in parts and not re.search(r"no detection change\s*:", det, re.I):
+        if not OUTPUT_WORD.search(det):
+            fail("detect-output", "the detection part never says it renders or serialises the outputs",
+                 "the check renders or serialises every payload of the affected surfaces in the failing state and asserts the bad output never appears")
+        if not re.search(r"^\W*(?:Would have caught|Surfaces caught)\W*:\s*\S{3,}", det, re.M | re.I):
+            fail("detect-surfaces", "no `Would have caught:` line naming the surfaces",
+                 "`Would have caught: <each affected surface by name> - <what the check shows on it>`")
     ex = [ln for ln in text.splitlines() if re.match(r"^\W*Existing check\W*:", ln, re.I)]
     if not ex:
         fail("existing-check", "no `Existing check:` line",
@@ -183,7 +217,7 @@ def check(text, root="."):
 GOOD = """# Defect report
 
 ## 1. Root cause
-The helper in `backend/x.py` rounds the value before it is summed.
+`round_value()` in `backend/x.py` rounds the value before it is summed.
 
 Existing check: `tests/test_x.py`, 5 passed in 0.4s. It calls run(); it never calls round_value().
 
@@ -202,7 +236,8 @@ One path for every caller, through the helper.
 Optional second check: a live session on the owner's machine.
 
 ## 6. Detection
-A scan test that fails on any new caller.
+A scan test renders the output of every caller in the failing state and asserts the bad value never appears.
+Would have caught: caller a, caller b - each showed the rounded value.
 """
 
 
@@ -216,7 +251,7 @@ def self_test():
             fh.write("x")
     rows = [  # (name, edit of GOOD, rule that must fire, or None for no FAIL at all)
         ("good", lambda t: t, None),
-        ("part missing", lambda t: t.replace("## 6. Detection\nA scan test that fails on any new caller.\n", ""), "parts"),
+        ("part missing", lambda t: t.split("## 6. Detection")[0], "parts"),
         ("class no command",
          lambda t: t.replace('`git grep -c "round_value(" -- backend | wc -l` -> 4 (files).', "about four."), "class-command"),
         ("class no number", lambda t: t.replace("-> 4 (files)", "(files)"), "class-number"),
@@ -282,7 +317,24 @@ def self_test():
          lambda t: t.replace("## 2. Class and size", "## 2. Class and size of the root cause"), None),
         ("sl 5c long class heading keeps root",
          lambda t: t.replace("## 2. Class and size", "## 2. Class and size of the root cause").replace("## 1. Root cause\n", "## 1. Cause\n"), "parts"),
-        ("root without path", lambda t: t.replace("The helper in `backend/x.py`", "The helper"), "root-path"),
+        ("root first sentence no function", lambda t: t.replace("`round_value()` in `backend/x.py`", "The helper in `backend/x.py`"), "root-sentence"),
+        ("root function after first sentence still fails",
+         lambda t: t.replace("`round_value()` in `backend/x.py` rounds", "The summing step in `backend/x.py` rounds").replace("summed.", "summed. See `round_value()`."), "root-sentence"),
+        ("root function word ok", lambda t: t.replace("`round_value()` in", "The `round_value` function in"), None),
+        ("interface fault without Interface line",
+         lambda t: t.replace("rounds the value", "rounds the value the server sends to each page"), "class-interface"),
+        ("interface fault with Interface line ok",
+         lambda t: t.replace("rounds the value", "rounds the value the server sends to each page").replace("Siblings:", "Interface: every field of the payload; receiving side: each page.\nSiblings:"), None),
+        ("interface none ok",
+         lambda t: t.replace("rounds the value", "rounds the value the server sends to each page").replace("Siblings:", "Interface: none (one process).\nSiblings:"), None),
+        ("member row without verdict",
+         lambda t: t.replace("Siblings:", "| `backend/x.py` | reads at 3 | yes |\nSiblings:"), "member-verdict"),
+        ("member row with render verdict ok",
+         lambda t: t.replace("Siblings:", "| `backend/x.py:3` | sets but does not show (`tests/test_x.py:9`) |\nSiblings:"), None),
+        ("detect no output word", lambda t: t.replace("renders the output of", "walks"), "detect-output"),
+        ("detect no surfaces line", lambda t: t.replace("Would have caught: caller a", "Callers: caller a"), "detect-surfaces"),
+        ("detect none ok", lambda t: t.replace("A scan test renders the output of every caller in the failing state and asserts the bad value never appears.\nWould have caught: caller a, caller b - each showed the rounded value.", "No detection change: the class is closed."), None),
+        ("root without path", lambda t: t.replace("`round_value()` in `backend/x.py`", "`round_value()`"), "root-path"),
     ]
     bad = 0
     for name, edit, want in rows:

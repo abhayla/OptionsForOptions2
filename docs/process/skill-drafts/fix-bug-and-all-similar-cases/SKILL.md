@@ -1,6 +1,6 @@
 ---
 name: fix-bug-and-all-similar-cases
-description: Carries a found defect from root cause to a recorded finding: checks whether a finding of the same class exists (and whether its check missed), sizes the class, writes the failing test first, fixes the class not the instance, proves it on one real input, adds a detection change and writes the finding file. Use when a defect, regression or owner-reported fault is found, or a CI red turns out to be a real product fault.
+description: Use when asked to fix a bug, work out why a check or CI is red (especially red twice or "again"), or when the same fault comes back, a regression or an owner-reported fault is found, or a new value or state was added and something still fails. Carries the defect from root cause to a recorded finding: looks for a finding of the same class, sizes the class, writes the failing test first, fixes the class not the instance, proves it on one real input, adds an output-level detection change and writes the finding file.
 ---
 
 # Defect class fix (kit rule E5, `.claude/rules/kit/evidence-and-proof.md`)
@@ -32,8 +32,9 @@ says what you will do next is not an answer. Write every path from the repositor
    other in its note. If that finding is `guarded` and the defect still happened, the check missed: say why (a blind
    area, a shape it does not cover), extend the check until it fails on the defect, then fix the code. Record the
    recurrence as a new `occurrences` entry on the existing finding; do not write a second file.
-4. Write the root cause in one sentence: why it happened, not what was seen. Name the file and function where the
-   fault lives, and, where the right behaviour already exists in some places, the file and function that have it and
+4. Write the root cause as ONE sentence (the checker reads the first sentence): why it happened, not what was seen, with
+   the backticked file path and the function at fault in that sentence, and the line or call order when timing matters.
+   Where the right behaviour already exists in some places, the file and function that have it and
    those that go around it; the reader should see the divergence, not a general statement.
 5. Class, in two parts.
    5a. The population stated generically, with its size from a command you re-run (a grep, query or repo scan),
@@ -44,9 +45,14 @@ says what you will do next is not an answer. Write every path from the repositor
    command, and paste it with its number. Write `Siblings: <each by name>`; say for each whether the same fault can
    reach it. The class is the kind, not the reported member; the fix (step 7) and the check (step 9) name at least the
    siblings the fault can reach, or say why they stay out.
-   List the members in a table: path from the repository root | reads the value at line N | handles the new or failing
-   case: yes, no, or sets it but does not show or act on it (line N of the template or caller). A member that ignores
-   it on purpose is not a miss: say why. Open the render or call site, not only the branch.
+   Interface rule: when one side sends a value and another reads it, the class is every reader on the RECEIVING side of
+   every field of the same shape in that interface (every state or status field the sender emits), not the one enum's
+   readers. Write `Interface: <what is sent>; receiving side: <the readers>`, or `Interface: none (<why>)`. Fix and
+   guard cover all those fields; the guard compares the sender's list of values with what each reader handles and goes
+   red when a reader misses a value.
+   List the members in a table, one row per reader: `path:line` where it reads the value | verdict: `shows` (the
+   render or use line), `sets but does not show` (line), or `ignores on purpose` (why). Naming the value is not
+   handling it: open the render or use site of every row and record what it shows, with the line.
 6. Write the failing test first, on the real function or entry point, and run it; quote its red result
    (`.claude/rules/project/tests.md` if present). The expected value is the spec's own: find the requirement or decision
    that defines the text or number (grep the spec for the label) and write it literally in the test; a value copied
@@ -67,6 +73,9 @@ says what you will do next is not an answer. Write every path from the repositor
    or the owner's machine is at most a second, optional check, labelled "Optional second check", written after the
    proof, never as the proof. Before you say what a harness or script covers, open it.
 9. Detection change: add or extend the check that would catch the next member, or write `No detection change: <reason>`.
+   The check exercises outputs, not structure: render or serialise every payload of the affected surfaces in the failing
+   state and assert the bad output never appears. Add `Would have caught: <each surface by name>`. The real-data proof
+   (step 8) shows the final user-visible output (the cell or card text), not an intermediate value.
    `detection.status` is `guarded` only when a named check covers the class. Finding file
    `knowledge/findings/<slug>.json` (model: any existing file there): `id`, `scope`, `class`, `mechanism`, `first_seen`
    (`date`, `where`, `evidence`), `fix`, `detection` (`status`, `checks`, `note`), `spec_ref` (`[]` only when none, said
