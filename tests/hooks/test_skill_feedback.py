@@ -11,8 +11,8 @@ SCRIPT = REPO / "scripts" / "process" / "skill_feedback.py"
 HEADER = "| Date | Who | What happened | How often / long | Cost | Class | Status |\n|---|---|---|---|---|---|---|\n"
 
 
-def run(*args):
-    return subprocess.run([sys.executable, str(SCRIPT), *args], capture_output=True, text=True, check=False)
+def run(*args, cwd=None):
+    return subprocess.run([sys.executable, str(SCRIPT), *args], capture_output=True, text=True, check=False, cwd=cwd)
 
 
 def repo(tmp_path):
@@ -212,3 +212,54 @@ def test_t9_every_run_must_be_finished_and_proven_loaded(tmp_path):
     assert "use not proven" in r.stderr or "finished" in r.stderr
     runs = [([T, T, F, F], {})] * 2 + [([T, T, F, F], {"run_info": {"skill_loaded": None}})]
     assert "use not proven" in both(tmp_path / "q", after={"old1": runs}).stderr
+
+
+# --- GC-SKILLS2 t9: capture refuses unseen folders however the path is spelled -----------------------------------------
+
+
+def fake_unseen(tmp_path, name="skill-evals-unseen"):
+    d = tmp_path / "somewhere" / name / "case"
+    d.mkdir(parents=True)
+    for n in ("task", "what", "should"):
+        (d / f"{n}.txt").write_text("text\n", encoding="utf-8")
+    return d
+
+
+def capture_args(root, task, what, should, *more):
+    return ["capture", "--skill", "demo", "--task", str(task), "--what-happened", str(what), "--should", str(should),
+            "--root", str(root), "--date", "2026-12-08", "--commit", "abc1234", *more]
+
+
+def test_t9_relative_path_from_inside_an_unseen_folder_is_refused(tmp_path):
+    root, f = repo(tmp_path), texts(tmp_path)
+    d = fake_unseen(tmp_path)
+    r = run(*capture_args(root, "task.txt", f["what"], f["should"]), cwd=d)
+    assert r.returncode == 2 and "unseen" in r.stderr
+
+
+def test_t9_link_to_an_unseen_folder_is_refused(tmp_path):
+    root, f = repo(tmp_path), texts(tmp_path)
+    d = fake_unseen(tmp_path)
+    (tmp_path / "innocent").symlink_to(d)
+    r = run(*capture_args(root, tmp_path / "innocent" / "task.txt", f["what"], f["should"]))
+    assert r.returncode == 2 and "unseen" in r.stderr
+
+
+def test_t9_inputs_folder_holding_a_link_to_unseen_is_refused(tmp_path):
+    root, f = repo(tmp_path), texts(tmp_path)
+    d = fake_unseen(tmp_path)
+    inputs = tmp_path / "inp"
+    inputs.mkdir()
+    (inputs / "ok.txt").write_text("x", encoding="utf-8")
+    (inputs / "sneaky").symlink_to(d)
+    r = run(*capture_args(root, f["task"], f["what"], f["should"], "--inputs", str(inputs)))
+    assert r.returncode == 2 and "unseen" in r.stderr
+    assert not list((root / "docs/process/skill-drafts/demo").glob("evals/*"))
+
+
+def test_t9_case_variant_and_separator_variant_names_are_refused(tmp_path):
+    root, f = repo(tmp_path), texts(tmp_path)
+    for n, name in enumerate(("Skill-Evals-Unseen", "skill_evals_unseen", "SKILLEVALSUNSEEN")):
+        d = fake_unseen(tmp_path / str(n), name)
+        r = run(*capture_args(root, d / "task.txt", f["what"], f["should"]))
+        assert r.returncode == 2 and "unseen" in r.stderr, name

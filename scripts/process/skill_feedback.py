@@ -23,6 +23,7 @@ Standard library only.
 import argparse
 import datetime
 import importlib.util
+import os
 import re
 import shutil
 import subprocess
@@ -34,6 +35,7 @@ from zoneinfo import ZoneInfo
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 UNSEEN = "skill-evals-unseen"
+UNSEEN_FLAT = "skillevalsunseen"
 NAME = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 TWO = 2
 MIN_RUNS = 3
@@ -54,10 +56,36 @@ def spread():
     return mod
 
 
+def is_unseen_part(part):
+    """True for a path part that is the unseen folder's name in any case, with or without - and _."""
+    return part.casefold().replace("-", "").replace("_", "") == UNSEEN_FLAT
+
+
 def refuse_unseen(*values):
+    """Refuse every value that names the unseen folder, however spelled: each value is also resolved (relative paths,
+    links) and the working folder is checked too."""
     for v in values:
-        if UNSEEN in str(v).replace("\\", "/"):
+        text = str(v)
+        parts = [p for p in re.split(r"[\\/]", text) if p]
+        if v and (any(is_unseen_part(p) for p in parts) or UNSEEN in text.replace("\\", "/")):
             raise Fault(f"FAULT refused: {v} is under {UNSEEN}; unseen cases stay unseen")
+        if v:
+            resolved = Path(text).resolve()
+            if any(is_unseen_part(p) for p in resolved.parts):
+                raise Fault(f"FAULT refused: {v} resolves to {resolved}, under {UNSEEN}; unseen cases stay unseen")
+    cwd = Path.cwd().resolve()
+    if any(is_unseen_part(p) for p in cwd.parts):
+        raise Fault(f"FAULT refused: the working folder {cwd} is under {UNSEEN}; unseen cases stay unseen")
+
+
+def refuse_unseen_inside(folder):
+    """Refuse a folder holding any link, or any entry that resolves under the unseen folder."""
+    for dirpath, dirnames, filenames in os.walk(folder):
+        for name in (*dirnames, *filenames):
+            entry = Path(dirpath) / name
+            if entry.is_symlink():
+                raise Fault(f"FAULT refused: {entry} is a link; --inputs may hold no links (unseen cases stay unseen)")
+            refuse_unseen(entry)
 
 
 def read_text(path, what):
@@ -108,6 +136,8 @@ def capture(args):
     inputs = Path(args.inputs) if args.inputs else None
     if inputs is not None and not inputs.is_dir():
         raise Fault(f"FAULT --inputs is not a folder: {inputs}")
+    if inputs is not None:
+        refuse_unseen_inside(inputs)
     (case / "files").mkdir(parents=True)
     (case / "graders").mkdir()
     front = "---\ntags: [skill-creator, feedback]\nmax_turns: 20\ntimeout_seconds: 600\n"
@@ -120,7 +150,7 @@ def capture(args):
     )
     (case / "case.yaml").write_text(yaml, encoding="utf-8")
     if inputs is not None:
-        shutil.copytree(inputs, case / "files", dirs_exist_ok=True)
+        shutil.copytree(inputs, case / "files", symlinks=True, dirs_exist_ok=True)
     (case / "graders" / "00-TODO-statements.md").write_text(
         "TODO: statements for this case, one file each (type, focus, weight front matter as in the other cases).\n"
         "Written by someone who does not shape the skill; the drafting helper never writes or edits them.\n",
