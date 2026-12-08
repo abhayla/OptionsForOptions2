@@ -125,6 +125,14 @@ earlier loop and the later one); no script computes it.
    2) and names the first such commit. run.json records `history: {origin_main: <sha>, commits: <n>, guard: ok}`
    (`null` for a case without copy-refs.txt). The refs of step 6 are still checked on their own. The cost is a larger
    copy (about 80 to 150 MB for the audit cases, against a few MB without history).
+   A case whose frozen commit is the tip of a branch can instead set two keys in `case.yaml`: `copy_branch: <name>`
+   and `copy_base: <sha>`. The copy then has the real history and no made-up commit: HEAD is the real frozen commit
+   checked out under the branch name, `main` is the real base commit, and so `git rev-list --count main..HEAD` is the
+   real number of commits on the branch. The placed files (case inputs, the skill) stay untracked in the working tree,
+   and the list of changed files leaves them out, so only the run's own work is listed. Only one key, `main` as the
+   branch name, a base that is not an ancestor of the frozen commit, or the keys together with `copy-refs.txt` stop the
+   run (exit 2). The hidden-folder guard above covers every commit reachable in the copy. run.json records
+   `history: {branch, base, commits, base_tree, guard: ok}`. Without the keys, the behaviour above stays.
 6. If the case has `copy-refs.txt`: line 1 `main <commit>` must be the frozen commit; each other line is
    `<ref in the main repository> <ref name in the copy>`; the object is fetched by sha, named, and no remote is left.
    A ref with a commit dated after the frozen commit, or with a frozen folder in its tree, stops the run (exit 2)
@@ -160,7 +168,12 @@ earlier loop and the later one); no script computes it.
    graded (`grade` exits 2).
 9. `grade` gives a second Sonnet call a request built inside the script, with `./statements.md` (statement sentences
    only), `./task.md`, `./GRADING-STANDARD.md` and a neutral copy of `outputs/` (no configuration name in its path), in
-   the same containment. The grader replies as text, by statement number: `{"expectations": [{"n": 1, "passed": true,
+   the same containment. Before the call the script also writes `./facts.md` into that folder: for each backticked
+   path and each hex id of 7 to 40 characters in the answer files, one line "exists at the frozen commit: yes | no"
+   (a path is looked up in the frozen commit's tree, an id must be an ancestor of the frozen commit; an unknown id is
+   "no"; the check only reads the main repository). It lists nothing later than the frozen commit and never the case's
+   graders, SOURCE.md or the hidden folders. The grader brief says to use it for any clause about whether a path or
+   commit exists, and its hash is stored in `grading.json` under `hashes.facts`. The grader replies as text, by statement number: `{"expectations": [{"n": 1, "passed": true,
    "evidence": ["quote", ...]}], "notes": []}`; the script fills in the statement text. Evidence may be a list; each
    quote must be found in the body of an output file (never in the script's file headers) after folding case, `*`, `_`,
    backticks, curly against straight quotes and dashes, and have at least 3 words. A pass with a missing quote is

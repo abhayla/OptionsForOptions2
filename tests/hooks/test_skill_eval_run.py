@@ -1547,3 +1547,155 @@ def test_t5_statement_hash_includes_the_absence_flags(world):
     marked = mod.case_hashes("p", [stmt_with(mod, "S one.", True)], repo)["statements"]
     only = mod.case_hashes("p", [stmt_with(mod, "S one.", True, True)], repo)["statements"]
     assert len({plain, marked, only}) == 3
+
+
+# ---- i4a change 1: facts.md for the grader ----
+
+
+def _later_commit(repo):
+    (repo / "later.md").write_text("later\n", encoding="utf-8")
+    sh(["git", "add", "-A"], repo)
+    sh(["git", "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "later"], repo)
+    return sh(["git", "rev-parse", "HEAD"], repo).strip()
+
+
+def test_i4a_facts_lines_say_yes_or_no_at_the_frozen_commit(world):
+    mod = load_module()
+    repo, frozen = world["repo"], world["sha"]
+    later = _later_commit(repo)
+    first = sh(["git", "rev-parse", "HEAD~2"], repo).strip()
+    answer = [
+        (
+            "stdout.txt",
+            f"See `README.md` and `nope/missing.py` and `later.md` and `docs/process/skill-evals-unseen/demo/c.md` "
+            f"and `SOURCE.md`. Commits {first[:9]}, {later[:9]} and deadbee1234 and {frozen}. "
+            "Also `docs/x/graders/01-s.md`.",
+        )
+    ]
+    text = mod.facts_text(repo, frozen, answer)
+    assert "`README.md`: exists at the frozen commit: yes" in text
+    assert "`nope/missing.py`: exists at the frozen commit: no" in text
+    assert "`later.md`: exists at the frozen commit: no" in text
+    assert f"`{first[:9]}`: exists at the frozen commit: yes" in text
+    assert f"`{later[:9]}`: exists at the frozen commit: no" in text
+    assert "`deadbee1234`: exists at the frozen commit: no" in text
+    assert f"`{frozen}`: exists at the frozen commit: yes" in text
+    for hidden in ("skill-evals-unseen", "SOURCE.md", "graders"):
+        assert hidden not in text
+    assert mod.facts_text(repo, frozen, answer) == text
+
+
+def test_i4a_grader_folder_holds_facts_md_and_its_hash_is_recorded(world):
+    assert run_cmd(world).returncode == 0
+    (run_dir_of(world) / "outputs" / "stdout.txt").write_text(
+        "the answer is written; see `README.md` and `nope/missing.py`\n", encoding="utf-8"
+    )
+    done = grade_cmd(world)
+    assert done.returncode == 0, done.stdout
+    grader_call = next(c for c in calls(world) if c["grade"])
+    assert "`README.md`: exists at the frozen commit: yes" in grader_call["folder_text"]
+    assert "`nope/missing.py`: exists at the frozen commit: no" in grader_call["folder_text"]
+    assert "Use ./facts.md for any clause about whether a path or commit exists; do not guess." in grader_call["stdin"]
+    h = grading_json(world)["hashes"]
+    assert len(h["facts"]) == 64
+    (run_dir_of(world) / "outputs" / "stdout.txt").write_text("the answer is written; `README.md`\n", encoding="utf-8")
+    assert grade_cmd(world).returncode == 0
+    assert grading_json(world)["hashes"]["facts"] != h["facts"]
+
+
+def test_i4a_the_standard_carries_the_same_brief_line():
+    mod = load_module()
+    line = "Use ./facts.md for any clause about whether a path or commit exists; do not guess."
+    assert line in mod.GRADE_BRIEF
+    assert line in (REPO / "docs/process/skill-evals/GRADING-STANDARD.md").read_text(encoding="utf-8")
+
+
+# ---- i4a change 2: real branch history (copy_branch, copy_base) ----
+
+
+@pytest.fixture
+def branchy(world):
+    repo = world["repo"]
+    base = sh(["git", "rev-parse", "HEAD~1"], repo).strip()
+    world["tip"] = sh(["git", "rev-parse", "HEAD"], repo).strip()
+    sh(["git", "checkout", "-q", "-b", "feature-x", base], repo)
+    for n in (1, 2):
+        (repo / f"f{n}.md").write_text(f"f{n}\n", encoding="utf-8")
+        sh(["git", "add", "-A"], repo)
+        sh(["git", "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", f"f{n}"], repo)
+    world["sha"] = sh(["git", "rev-parse", "HEAD"], repo).strip()
+    world["base"] = base
+    sh(["git", "checkout", "-q", "-"], repo)
+    world["write_yaml"] = lambda extra: (world["case"] / "case.yaml").write_text(
+        f"name: case-a\nfrozen_commit: {world['sha']}\n{extra}", encoding="utf-8"
+    )
+    world["write_yaml"](f"copy_branch: feature-x\ncopy_base: {base}\n")
+    return world
+
+
+def test_i4a_branch_copy_has_the_real_history_and_untracked_placed_files(branchy):
+    w = branchy
+    done = run_cmd(w)
+    assert done.returncode == 0, done.stdout
+    copy = copy_of(w)
+    assert sh(["git", "rev-parse", "HEAD"], copy).strip() == w["sha"]
+    assert sh(["git", "symbolic-ref", "--short", "HEAD"], copy).strip() == "feature-x"
+    assert sh(["git", "rev-parse", "main"], copy).strip() == w["base"]
+    real = sh(["git", "rev-list", "--count", f"{w['base']}..{w['sha']}"], w["repo"]).strip()
+    assert real == "2"
+    assert sh(["git", "rev-list", "--count", "main..HEAD"], copy).strip() == real
+    objs = sh(["git", "cat-file", "--batch-all-objects", "--batch-check"], copy).splitlines()
+    commits = [ln.split()[0] for ln in objs if ln.split()[1] == "commit"]
+    assert commits
+    for c in commits:
+        sh(["git", "cat-file", "-e", c], w["repo"])  # raises when the main repository lacks it
+    sh(["git", "reset", "-q"], copy)  # the run's file listing staged everything; back to the committed state
+    assert "input.md" not in sh(["git", "ls-tree", "-r", "--name-only", "HEAD"], copy).split()
+    assert "?? input.md" in sh(["git", "status", "--porcelain"], copy)
+    assert sh(["git", "remote"], copy).strip() == ""
+    # placed files are not the run's work
+    assert run_json(w)["changed_files"] == ["answer.md"]  # the fake run's own file only
+    assert "input.md" not in (run_dir_of(w) / "outputs" / "changed-files.txt").read_text(encoding="utf-8")
+    assert run_json(w)["history"]["branch"] == "feature-x"
+
+
+def test_i4a_branch_copy_still_lists_the_runs_own_changes(branchy, monkeypatch):
+    monkeypatch.setenv("FAKE_MODE", "gitwork")
+    assert run_cmd(branchy).returncode == 0
+    assert "c.md" in run_json(branchy)["changed_files"]
+    assert "input.md" not in run_json(branchy)["changed_files"]
+
+
+def test_i4a_branch_history_touching_a_hidden_folder_exits_2(branchy):
+    repo = branchy["repo"]
+    sh(["git", "checkout", "-q", "feature-x"], repo)
+    hidden = repo / "docs/process/skill-evals/x.md"
+    hidden.parent.mkdir(parents=True, exist_ok=True)
+    hidden.write_text("x\n", encoding="utf-8")
+    sh(["git", "add", "-A"], repo)
+    sh(["git", "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "touch hidden"], repo)
+    sha = sh(["git", "rev-parse", "HEAD"], repo).strip()
+    sh(["git", "checkout", "-q", "-"], repo)
+    (branchy["case"] / "case.yaml").write_text(
+        f"name: case-a\nfrozen_commit: {sha}\ncopy_branch: feature-x\ncopy_base: {branchy['base']}\n", encoding="utf-8"
+    )
+    done = run_cmd(branchy)
+    assert done.returncode == 2
+    assert "touching a hidden folder" in done.stdout
+    assert "touch hidden" in done.stdout
+    assert not copies(branchy)
+
+
+@pytest.mark.parametrize(
+    "extra", ["copy_branch: feature-x\n", "copy_base: {base}\n", "copy_branch: main\ncopy_base: {base}\n"]
+)
+def test_i4a_incomplete_or_bad_keys_exit_2(branchy, extra):
+    branchy["write_yaml"](extra.format(base=branchy["base"]))
+    assert run_cmd(branchy).returncode == 2
+
+
+def test_i4a_a_base_that_is_not_an_ancestor_exits_2(branchy):
+    branchy["write_yaml"](f"copy_branch: feature-x\ncopy_base: {branchy['tip']}\n")
+    done = run_cmd(branchy)
+    assert done.returncode == 2
+    assert "ancestor" in done.stdout
