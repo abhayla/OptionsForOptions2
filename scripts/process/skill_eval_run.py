@@ -1344,6 +1344,19 @@ def placed_names(case_dir, run_meta, bodies):
     return sorted(names)
 
 
+CONTROL = re.compile(r"[\x00-\x1f\x7f]")
+
+
+def has_control(*values):
+    """True when any value holds a NUL or other control character (such a value never reaches a subprocess argument)."""
+    return any(CONTROL.search(str(v)) for v in values)
+
+
+def shown(token):
+    """A token printable in facts.md: control characters written as \\xNN escapes."""
+    return CONTROL.sub(lambda m: f"\\x{ord(m.group()):02x}", token)
+
+
 def facts_text(repo, frozen, answer, placed=()):
     """The text of facts.md for an answer ([(name, body)]): one `exists at the frozen commit: yes | no` line each.
 
@@ -1356,12 +1369,18 @@ def facts_text(repo, frozen, answer, placed=()):
     for path in paths_in(text):
         if never_listed(path):
             continue
+        if has_control(path, frozen):  # binary junk read as text (a .pyc): answered "no", never passed to git
+            lines.append(f"`{shown(path)}`: exists at the frozen commit: no")
+            continue
         done = subprocess.run(
             ["git", "-C", str(repo), "cat-file", "-e", f"{frozen}:{path}"], capture_output=True, check=False
         )
         verdict = "yes" if done.returncode == 0 else ("yes (placed in the copy)" if path in placed else "no")
         lines.append(f"`{path}`: exists at the frozen commit: {verdict}")
     for hid in ids_in(text):
+        if has_control(hid, frozen):
+            lines.append(f"`{shown(hid)}`: exists at the frozen commit: no")
+            continue
         done = subprocess.run(
             ["git", "-C", str(repo), "merge-base", "--is-ancestor", hid, frozen], capture_output=True, check=False
         )

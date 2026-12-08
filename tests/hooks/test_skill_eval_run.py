@@ -1790,3 +1790,37 @@ def test_i4d_fetch_head_is_deleted_after_a_branch_fetch(branchy):
 def test_i4d_fetch_head_is_deleted_after_main_line_and_ref_fetches(with_refs):
     assert run_cmd(with_refs, "without_skill", 1, "--allow-leaky-refs").returncode == 0
     assert not (copy_of(with_refs) / ".git" / "FETCH_HEAD").exists()
+
+
+# ---- i5a: facts lookups never pass a NUL or control character to git ----
+
+
+def test_i5a_path_with_nul_is_answered_no_and_does_not_crash(world):
+    mod = load_module()
+    answer = [("stdout.txt", "binary junk `\x00M/\x00\x00` then `README.md` and `a\x00b/c.py`")]
+    text = mod.facts_text(world["repo"], world["sha"], answer)
+    assert "`README.md`: exists at the frozen commit: yes" in text
+    assert "\\x00" in text and ": exists at the frozen commit: no" in text
+    assert "\x00" not in text
+
+
+def test_i5a_path_with_other_control_char_is_answered_no_and_does_not_crash(world):
+    mod = load_module()
+    answer = [("stdout.txt", "see `docs/a\x1bb/c.py` and `x\x7f/y.md` and `README.md`")]
+    text = mod.facts_text(world["repo"], world["sha"], answer)
+    assert "`README.md`: exists at the frozen commit: yes" in text
+    assert text.count(": exists at the frozen commit: no") == 2
+    assert not any((ord(c) < 32 and c != "\n") or ord(c) == 127 for c in text)
+
+
+def test_i5a_id_and_frozen_with_nul_never_reach_git(world, monkeypatch):
+    mod = load_module()
+    calls = []
+    real = mod.subprocess.run
+    monkeypatch.setattr(mod.subprocess, "run", lambda cmd, **kw: (calls.append(cmd), real(cmd, **kw))[1])
+    monkeypatch.setattr(mod, "ids_in", lambda text: ["abc1234\x00ff", "abc1234"])
+    text = mod.facts_text(world["repo"], world["sha"], [("stdout.txt", "x")])
+    assert "`abc1234`: exists at the frozen commit: no" in text
+    assert "abc1234\\x00ff" in text and "\x00" not in text
+    mod.facts_text(world["repo"], "ab\x00cd", [("stdout.txt", "`README.md`")])
+    assert all("\x00" not in part for cmd in calls for part in cmd)
