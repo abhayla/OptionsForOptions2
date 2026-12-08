@@ -121,7 +121,7 @@ def count_of(value):
     return len(value) if isinstance(value, list) else None
 
 
-def read_run(folder):
+def read_run(folder):  # noqa: C901
     """Return the Run of one run folder (grading.json required, run.json optional); fault when inconsistent."""
     path = folder / "grading.json"
     if not path.is_file():

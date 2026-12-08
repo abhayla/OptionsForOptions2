@@ -867,7 +867,7 @@ def text_of(value):
     return value.decode(errors="replace") if isinstance(value, bytes) else value
 
 
-def parse_stream(out, skill_name=None):  # noqa: C901
+def parse_stream(out, skill_name=None):  # noqa: C901, PLR0912
     """What the headless program's stream-json output says: final result fields, tools used, skill loaded.
 
     Returns None when the output holds no result line (a plain-text runner).
@@ -1944,7 +1944,7 @@ def model_grade(a, statements, prompt, run_dir, bodies, case_facts):  # noqa: PL
 
 
 def grade_reply(a, work, asked, texts, masks):
-    """Parse one reply, re-ask once when quotes miss, validate. asked = (request, reply); texts = (statements, bodies)."""
+    """Parse a reply, re-ask once when quotes miss, validate. asked = (request, reply); texts = (statements, bodies)"""
     request, reply = asked
     statements, bodies = texts
     items = parse_items(extract_json(reply), statements)

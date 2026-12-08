@@ -1988,8 +1988,9 @@ def _digit_commit(repo):
     """A commit whose id starts with 9 decimal digits (found by varying the commit date)."""
     tree = sh(["git", "rev-parse", "HEAD^{tree}"], repo).strip()
     for n in range(20000):
-        env = {**os.environ, "GIT_COMMITTER_DATE": f"{1700000000 + n} +0000", "GIT_AUTHOR_DATE": f"{1700000000 + n} +0000",
-               "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t", "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t"}
+        date = f"{1700000000 + n} +0000"
+        env = {**os.environ, "GIT_COMMITTER_DATE": date, "GIT_AUTHOR_DATE": date}
+        env.update(GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@t", GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@t")
         sha = sh(["git", "commit-tree", tree, "-m", f"d{n}"], repo, env=env).strip()
         if sha[:9].isdigit():
             return sha
