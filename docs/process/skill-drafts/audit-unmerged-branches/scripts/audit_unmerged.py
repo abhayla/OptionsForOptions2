@@ -235,7 +235,7 @@ def summarize_record(text):
     print("RECORD TAGS | " + (", ".join(f"{k} {v}" for k, v in sorted(tags.items())) or "no row cites a tag"))
 
 
-def run(repo, remote, main, record, tags=None):
+def run(repo, remote, main, record, tags=None, evidence_tip=None):
     if git(repo, "rev-parse", "--git-dir")[0] != 0:
         print(f"not a git repository: {repo}", file=sys.stderr)
         return 2
@@ -278,7 +278,12 @@ def run(repo, remote, main, record, tags=None):
                 print(f"SHARED PATCHES | {a} | {b} | {len(ua & ub)}")
     if record and check_record(repo, record, rows, main) == EXIT_BAD:
         return EXIT_BAD
-    print(f"Verdicts hold for {main} at {git(repo, 'rev-parse', '--short', main)[1].strip()}; re-run when main moves.")
+    here = git(repo, 'rev-parse', '--short', main)[1].strip()
+    if evidence_tip:
+        print(f"Script check against {main} at {here} (checkout, not the evidence tip)")
+        print(f"Verdicts hold for {evidence_tip}; re-run when main moves.")
+    else:
+        print(f"Verdicts hold for {main} at {here}; re-run when main moves.")
     return 3 if not refs and not tagrefs else 0
 
 
@@ -468,6 +473,14 @@ def _self_test(d):
     text3 = miss.getvalue()
     if code3 != EXIT_PARTIAL or "MAIN MISSING" not in text3 or "RECORD TAG | origin/gone" not in text3:
         problems.append(f"main missing: exit {code3}, record checks not run")
+    # evidence tip: the closing line names the inputs' tip; the checkout's main is a separate, labelled line
+    ev = io.StringIO()
+    with redirect_stdout(ev):
+        run(d, "origin", "origin/main", None, evidence_tip="abc1234")
+    evl = [ln for ln in ev.getvalue().splitlines() if ln.strip()]
+    if evl[-1] != "Verdicts hold for abc1234; re-run when main moves." or not any(
+            re.match(r"Script check against origin/main at [0-9a-f]+ \(checkout, not the evidence tip\)", ln) for ln in evl):
+        problems.append("evidence tip: closing line not the given tip, or checkout line not separate")
     nothing = io.StringIO()
     with redirect_stdout(nothing):
         code2 = run(d, "nosuchremote", "origin/main", None)
@@ -490,9 +503,12 @@ def main():
     ap.add_argument("--main", default="origin/main")
     ap.add_argument("--record")
     ap.add_argument("--tags", metavar="PREFIX", help="also audit tags under refs/tags/PREFIX as if they were branches")
+    ap.add_argument("--evidence-tip", metavar="SHA",
+                    help="the main tip the input files were taken at; the closing line names it, the checkout's main "
+                         "is printed as a separate line")
     ap.add_argument("--self-test", action="store_true")
     a = ap.parse_args()
-    return self_test() if a.self_test else run(a.repo, a.remote, a.main, a.record, a.tags)
+    return self_test() if a.self_test else run(a.repo, a.remote, a.main, a.record, a.tags, a.evidence_tip)
 
 
 if __name__ == "__main__":

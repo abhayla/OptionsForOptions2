@@ -22,7 +22,8 @@ he can act on, evidence in it. This skill reports. It removes, closes and tags n
    fails, say so and go on. Run the script once, in the foreground; start nothing in the background. Write the answer
    file as soon as the inputs and the script output are read; improve it by edits.
 3. `python <skill folder>/scripts/audit_unmerged.py --repo <checkout> --record <list or record>` (add `--tags <prefix>/`
-   for archive tags; `--self-test` proves it). Exit 0 ran; 2 bad repo or record; 3 NOTHING TO AUDIT; 4 partial (main
+   for archive tags; add `--evidence-tip <sha>` when the verdicts rest on input files taken at a stated main tip;
+   `--self-test` proves it). Exit 0 ran; 2 bad repo or record; 3 NOTHING TO AUDIT; 4 partial (main
    missing: only the record checks ran). On 2, 3 or 4: say so, answer from the inputs labelled "not re-checked here",
    never point the script at another ref. Copy the script's lines unchanged. Legend:
    - Class line: commits with no patch-equivalent, files as same / older-on-main / missing-on-main / differs.
@@ -40,7 +41,11 @@ he can act on, evidence in it. This skill reports. It removes, closes and tags n
      at file:line, proved at a named main sha (the input's or the script's; say which). If the proof is only at an older
      sha, write "ON MAIN as of <sha>; main has moved since". No proof at any named sha: not ON MAIN (LIKELY, or CANNOT TELL).
    - LIKELY ON MAIN: files differ and nobody compared them line by line; name the files main changed since the base.
-   - NOT ON MAIN or PART: name the files that are not on main.
+   - A verdict drawn only from a file's presence (the name exists, content not compared) is written "inferred from file
+     presence", never ON MAIN; name the check that would settle it.
+   - NOT ON MAIN or PART: name the files that are not on main. For each PART say what is missing (files, or the part of
+     the work) and why it differs from a branch judged fully present: what a fully present branch shows that this one
+     lacks. Never one shared sentence for all PART rows.
    - CANNOT TELL: empty commits, shallow clone, no common history; read the branch by hand.
 5. Every row names its content kind: product code, results text only, images only, or text and images (use the script's content line; for results text, name the file and its figures; check
    main for the same figures). Give exact counts ("3 of 5"), never "most" or "several".
@@ -50,10 +55,12 @@ he can act on, evidence in it. This skill reports. It removes, closes and tags n
    keep the branch's own wording or drop it. Main holding the figures does not answer that.
 7. A listed branch the script classes ALL-ON-MAIN: write "the list is out of date for this row", with the script's
    numbers, and propose removing the row.
-8. Keep verdicts at the evidence's tip. Give the script's result as a second line with its own sha. Date every
-   verdict to the main sha used, and end the answer with exactly: "Verdicts hold for origin/main at <sha>; re-run when
-   main moves." (the script prints it unless it exits 4; then write the line with the sha from the inputs and "not
-   re-checked"; copy it with the sha you used).
+8. Keep verdicts at the evidence's tip. Date every verdict to the main sha it rests on. When the verdicts rest on
+   input files taken at a stated tip, the closing line names THAT tip, not the checkout's: run the script with
+   `--evidence-tip <tip from the inputs>` and copy its two lines: "Script check against <main> at <sha> (checkout, not
+   the evidence tip)" as a separate, labelled line, then the answer's last line "Verdicts hold for <tip>; re-run when
+   main moves." Without input files at a tip, the script's closing line names the checkout's main. If the script exits
+   4, write the closing line with the tip from the inputs and "not re-checked".
 9. Write the answer with these headings:
    ```
    ## Result      counts per verdict, main sha, "report only"
@@ -73,6 +80,10 @@ he can act on, evidence in it. This skill reports. It removes, closes and tags n
   0, N of M commits are not on main, say so.
 - A row resting only on a tag is "unproved by the record, restorable only via tag <sha>". Never write "on main by
   content" for it unless the branch itself is ALL-ON-MAIN.
+- When several rows share one status, give the breakdown by sub-class with counts that sum to the total ("<n> rows:
+  a <x> / b <y> / c <z>", x+y+z = n), and say the tag-resting ones are restorable only via the tag.
+- When the record says some refs were kept, also say every other ref was deleted (from the record), with that count;
+  kept plus deleted equals the refs the record covers. Say "deleted" only as the record's claim, not checked here.
 - Duplicate or shared tags: give each tag's sha. If the tag is not at the row's sha and no OWN TAG exists, write
   "restoring from this tag does not give the branch's own tip: restore fails".
 - A tag is a restore route only if RECORD TAG shows it holds the row's sha. For OK-CONTAINS give the distance and the
@@ -81,7 +92,9 @@ he can act on, evidence in it. This skill reports. It removes, closes and tags n
 
 ## Checklist: parked or archived branches
 - Verdict PRESENT, PARTIAL or MISSING at a named tip, a line of reason, evidence as `file:line` or "absent", the open
-  issue (or "none listed"), the resume tag. PARTIAL names what is missing.
+  issue, the resume tag. PARTIAL names what is missing and why it differs from a PRESENT branch.
+- Every branch row carries its own open issue from the evidence, or says "no issue listed" in that row. A group
+  sentence or a separate issue list does not replace it.
 - Verdicts are dated to the main tip used and may change as main moves; say so, and use the closing line.
 - Say when two branches miss the same file or issue: one piece of work serves both.
 
