@@ -30,6 +30,10 @@ Output: write the note to the file the request names. Only when it names none, u
    <last-reviewed>..HEAD` and name every commit after the last reviewed one, each by id, as "not independently
    reviewed"; then say the review notes cover only the earlier ranges. A range does not name its middle commits.
    If no review note exists, write "no review note; no commit independently reviewed" and skip this command.
+2b. Fact inventory, before you write or trim anything: list every fact the record holds that a next session needs:
+   each open item, each decision, each id, each count, each address, each check result, each statement the owner or
+   a reviewer made. The record is the brief, the ledgers, the review notes and the command output of this turn. Keep
+   the list; the note is checked against it in step 13a.
 
 ## Write
 3. For every row you would call done, ask whether any commit touched its code after its check ran. If so, the row
@@ -76,6 +80,11 @@ Output: write the note to the file the request names. Only when it names none, u
 14. Read the first 10 lines of each file this session edited. A copy named there (review page, published view,
     generated digest) that you did not update goes under PENDING with its full address and how it is read, copied
     from that file.
+
+13a. Fact check: walk the step 2b list and find each fact in the note. A fact the note lacks is added, in the part
+    where it belongs, as one line with its address. The five parts and the header order facts; they never drop
+    them. A longer note that holds every fact is correct; a shorter one that lost a fact is not. Do not merge,
+    summarise or cut items to make the note fit a size you expected.
 
 ## Lint
 15. Run `python scripts/lint_handover.py --repo <repository the note is about> <handover file>` from this skill's
