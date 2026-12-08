@@ -61,7 +61,7 @@ says what you will do next is not an answer. Write every path from the repositor
    and why; a member that needs an edit is a reason to ask whether the path is really shared.
 8. Run the count command again; the class size after is the proof of the class fix. Then ONE real-data proof. The proof
    is a recorded fixture replayed through the fixed path. The fixture gives the real values; your test clock gives the
-   state (market closed, a clock that moves, a dropped socket). "No fixture shows this state" is never a reason to go
+   state (for example a closed market or a clock that moves). "No fixture shows this state" is never a reason to go
    live. List `tests/fixtures/` (every folder) in one command, open the file you choose, and write its path from the
    root and the literal value you expect to see, read from the file or from the report. A live feed, a broker session
    or the owner's machine is at most a second, optional check, labelled "Optional second check", written after the
@@ -77,5 +77,5 @@ says what you will do next is not an answer. Write every path from the repositor
     (root cause, class sizes before and after, red then green test, real-data proof, detection change). Hand the change
     to the `deliver` skill; this skill does not ship it. A defect outside the item's done list becomes a `deferred`
     issue with its evidence (run-discipline C4).
-11. Last step before your final message: `python <this skill folder>/scripts/check_defect_report.py <report file>`.
+11. Last step before your final message: `python <this skill folder>/scripts/check_defect_report.py <report file>`, from the repository root.
     Fix every FAIL it prints (each FAIL says the wording that passes) and run it again until it prints 0 FAIL.

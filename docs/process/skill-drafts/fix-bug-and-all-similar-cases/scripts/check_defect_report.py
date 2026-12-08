@@ -14,13 +14,13 @@ import tempfile
 PARTS = (  # (key, heading pattern, heading wording that passes); the first pattern that matches a heading wins
     ("root", r"root", "## 1. Root cause"),
     ("proof", r"proof|real[- ]data", "## 5. Real-data proof"),
-    ("detect", r"detect", "## 6. Detection"),
+    ("detect", r"detect|caught|next one", "## 6. Detection"),
     ("test", r"test", "## 3. Failing test"),
     ("fix", r"\bfix", "## 4. Fix"),
     ("class", r"class", "## 2. Class and size"),
 )
-UNFINISHED = ("not yet", "cannot give", "did not list", "still to be read", "next command:")
-HEADING = re.compile(r"^\s{0,3}(?:#{1,6}\s+|\*\*)(.{1,100})$")
+UNFINISHED = re.compile(r"^\W*(?:not yet\b|next command:|TODO\b)", re.I)  # a line that STARTS with a placeholder
+HEADING = re.compile(r"^\s{0,3}(?:#{1,6}\s+(.{1,100})|\*\*([^*:]{1,100})\*\*\s*)$")  # "## title" or a whole-line bold title
 PATH = re.compile(r"`([A-Za-z0-9_.\-]+(?:/[A-Za-z0-9_.\-]+)+)(?::\d+(?:[-:]\d+)*)?`")
 SPEC_ID = re.compile(r"\b(?:REQ|ADR|AC|OD|OQ)-\d+")
 CMD = re.compile(r"\b(?:git\s+grep|grep|rg|git\s+ls-files|find|wc|python3?|pytest|sed|awk|ls)\b")
@@ -32,7 +32,10 @@ LITERAL = re.compile(
     r"(?:assert|expect|asserts)[^\n]*?(?:['\"`‘“][^'\"`\n]{2,}['\"`’”]|(?<![\w\-])\d+(?:\.\d+)?\b)", re.I
 )
 WEAK = re.compile(r"(?:assert|expect|asserts)[^\n]*(?:not None|no error|nothing throws|does not throw|is available)", re.I)
-TEST_FILE = re.compile(r"[\w./\-]*(?:test_[\w\-]+\.py|[\w\-]+\.(?:test|spec)\.(?:js|ts|mjs))")
+TEST_FILE = re.compile(r"[\w./\-]*(?:test_[\w\-]+\.py|[\w\-]+_test\.py|[\w\-]+\.(?:test|spec)\.(?:js|ts|mjs))")
+TEST_DIR = re.compile(r"(?:^|/)tests?/")
+NEW_FILE = re.compile(r"\b(?:new(?: test)? file|will create|to be created|to add|I would add|would create)\b", re.I)
+BACKTICKED = re.compile(r"`([^`\n]+)`")
 COUNT = re.compile(r"\b\d+\s+(?:passed|failed|tests?|ok)\b|\bpassed\b", re.I)
 EXPECTED = re.compile(r"(?:expect|value|shows?|reads?|equals?|=)[^\n]{0,80}(?:\d|['\"`‘“])", re.I)
 
@@ -45,7 +48,7 @@ def split_parts(text):
         m = HEADING.match(line)
         if not m:
             continue
-        title = m.group(1).lower()
+        title = (m.group(1) or m.group(2)).lower()
         for key, pat, _ in PARTS:
             if re.search(pat, title):
                 if key not in found:
@@ -84,15 +87,23 @@ def check(text, root="."):
     for key, _, wording in PARTS:
         if key not in parts:
             fail("parts", f"no heading for the {key} part", f"a heading line such as `{wording}`, and the part under it")
-    low = text.lower()
-    for phrase in UNFINISHED:
-        if phrase in low:
-            fail("unfinished", f"the report says \"{phrase}\"",
+    for line in text.splitlines():
+        m = UNFINISHED.match(line)
+        if m:
+            fail("unfinished", f"a line starts with the placeholder \"{m.group(0).strip()}\"",
                  "fill the part: run the command, paste its line, and delete the placeholder")
+            break
+    for key, body in parts.items():
+        if len(re.sub(r"\s", "", body)) < 20:
+            fail("part-body", f"the {key} part holds under 20 characters", "write what you found, in a sentence or two")
+    root_text = "\n".join(ln for ln in parts.get("root", "").splitlines() if not re.match(r"^\W*Existing check\W*:", ln, re.I))
+    if "root" in parts and not PATH.search(root_text):
+        fail("root-path", "the root-cause part names no file path in backticks",
+             "`backend/<file>.py:<line>` where the fault is")
     cls = parts.get("class", "")
     if "class" in parts:
-        if not CMD.search(cls):
-            fail("class-command", "the class part shows no command",
+        if not any(CMD.search(sp) for sp in BACKTICKED.findall(cls)):
+            fail("class-command", "the class part shows no command in backticks",
                  "`git grep -c \"<pattern>\" -- <folder> | wc -l` pasted in the class part")
         if not PRINTED.search(cls):
             fail("class-number", "the class part holds no number the command printed",
@@ -109,7 +120,7 @@ def check(text, root="."):
             seen.add(rel)
             if "." not in os.path.basename(rel) and not rel.startswith(("tests/", "backend/", "frontend/")):
                 continue  # a division like a/b or a unit, not a path
-            if os.path.exists(os.path.join(root, rel)) or re.search(r"\b(?:new file|will create|to be created)\b", line, re.I):
+            if os.path.exists(os.path.join(root, rel)) or NEW_FILE.search(line):
                 continue
             near = suggest(root, rel)
             fail("path", f"`{rel}` does not exist from the repository root",
@@ -128,28 +139,40 @@ def check(text, root="."):
         if not SPEC_ID.search(tst) and "no spec line (searched:" not in tst.lower():
             fail("test-spec", "the test part names no spec line",
                  "`(REQ-nnn AC-n)` or `no spec line (searched: <the words you grepped>)`")
-        if "red" not in tst.lower():
+        if not re.search(r"\bred\b", tst, re.I):
             fail("test-red", "the test part says nothing about red",
                  "`predicted red: <the line you expect>` in a desk task, or the red result you ran")
     prf = parts.get("proof", "")
     if "proof" in parts:
         fixtures = [p for p in PATH.findall(prf) if p.startswith("tests/fixtures/")]
         if not any(os.path.isfile(os.path.join(root, p)) for p in fixtures):
-            fail("proof-fixture", "the proof part names no existing file under tests/fixtures/",
+            fail("proof-fixture", "the proof part names no existing file in backticks under tests/fixtures/",
                  "`tests/fixtures/<folder>/<file>` found with `ls -R tests/fixtures`, and the value you expect in it")
         if not EXPECTED.search(prf):
             fail("proof-value", "the proof part gives no expected value", "`expected <literal read from that file>`")
+        optional = False  # an "Optional second check:" paragraph is exempt up to the next blank line
         for line in prf.splitlines():
             plain = re.sub(r"^[\s>*\-\d.#]+", "", line).replace("**", "").strip().lower()
-            if re.search(r"\blive\b|kite session|\bowner\b", plain) and not plain.startswith("optional second check"):
-                fail("proof-live", f"a proof line leans on live data or the owner: \"{line.strip()[:60]}\"",
+            if not plain:
+                optional = False
+                continue
+            if plain.startswith("optional second check"):
+                optional = True
+            if optional:
+                continue
+            plain = BACKTICKED.sub(" ", plain)
+            plain = re.sub(r"no live|not live|without a live|live strategies", " ", plain)
+            if re.search(r"\blive\b|kite session", plain):
+                fail("proof-live", f"a proof line leans on live data: \"{line.strip()[:60]}\"",
                      "start that line with `Optional second check:`; the proof itself is the recorded fixture")
     ex = [ln for ln in text.splitlines() if re.match(r"^\W*Existing check\W*:", ln, re.I)]
     if not ex:
         fail("existing-check", "no `Existing check:` line",
              "`Existing check: <one test file>, <its own result line>` or `Existing check: none (<why no test runs here>)`")
     elif not re.search(r":\s*none\s*\(", ex[0], re.I):
-        if len(set(TEST_FILE.findall(ex[0]))) != 1 or not COUNT.search(ex[0]):
+        files = set(TEST_FILE.findall(ex[0])) | {
+            p for p in PATH.findall(ex[0]) if TEST_DIR.search(p) or re.search(r"(?:_test\.py|\.test\.ts|\.spec\.js)$", p)}
+        if len(files) != 1 or not COUNT.search(ex[0]):
             fail("existing-check", "the `Existing check:` line must hold one test file and its own count",
                  "`Existing check: tests/test_x.py, 5 passed in 0.4s` (that file alone)")
     return fails
@@ -158,41 +181,42 @@ def check(text, root="."):
 GOOD = """# Defect report
 
 ## 1. Root cause
-The helper in `backend/x.py` judges the value before the slow read.
+The helper in `backend/x.py` rounds the value before it is summed.
 
-Existing check: `tests/test_x.py`, 5 passed in 0.4s. It calls run(); it never calls judge().
+Existing check: `tests/test_x.py`, 5 passed in 0.4s. It calls run(); it never calls round_value().
 
 ## 2. Class and size
-Command: `git grep -c "judge(" -- backend | wc -l` -> 4 (files).
+Command: `git grep -c "round_value(" -- backend | wc -l` -> 4 (files).
 Siblings: a, b - the same fault reaches both.
 
 ## 3. Failing test
 `tests/test_x.py` asserts value == 1275.5 per REQ-900 AC-2. predicted red: assert 0 == 1275.5.
 
 ## 4. Fix
-One path.
+One path for every caller, through the helper.
 
 ## 5. Real-data proof
-`tests/fixtures/f/frame.json` replayed through judge(); expected value 1275.5.
+`tests/fixtures/f/frame.json` replayed through round_value(); expected value 1275.5.
 Optional second check: a live session on the owner's machine.
 
 ## 6. Detection
-A scan test.
+A scan test that fails on any new caller.
 """
 
 
 def self_test():
     root = tempfile.mkdtemp(prefix="chk-")
-    for rel in ("backend/x.py", "tests/test_x.py", "tests/fixtures/f/frame.json"):
+    for rel in ("backend/x.py", "tests/test_x.py", "tests/fixtures/f/frame.json", "tests/unit/checks.py", "pkg/x_test.py",
+                "tests/fixtures/f/live_frame.json", "frontend/src/components/live/PlanCard.vue"):
         full = os.path.join(root, rel)
         os.makedirs(os.path.dirname(full), exist_ok=True)
         with open(full, "w") as fh:
             fh.write("x")
     rows = [  # (name, edit of GOOD, rule that must fire, or None for no FAIL at all)
         ("good", lambda t: t, None),
-        ("part missing", lambda t: t.replace("## 6. Detection\nA scan test.\n", ""), "parts"),
+        ("part missing", lambda t: t.replace("## 6. Detection\nA scan test that fails on any new caller.\n", ""), "parts"),
         ("class no command",
-         lambda t: t.replace('`git grep -c "judge(" -- backend | wc -l` -> 4 (files).', "about four."), "class-command"),
+         lambda t: t.replace('`git grep -c "round_value(" -- backend | wc -l` -> 4 (files).', "about four."), "class-command"),
         ("class no number", lambda t: t.replace("-> 4 (files)", "(files)"), "class-number"),
         ("no siblings", lambda t: t.replace("Siblings:", "Others:"), "siblings"),
         ("path missing", lambda t: t.replace("`backend/x.py`", "`src/x.py`"), "path"),
@@ -206,13 +230,42 @@ def self_test():
          lambda t: t.replace("tests/fixtures/f/frame.json", "tests/fixtures/f/gone.json"), "proof-fixture"),
         ("proof no value", lambda t: t.replace("; expected value 1275.5", ""), "proof-value"),
         ("proof live",
-         lambda t: t.replace("replayed through judge();", "replayed through judge(); also a live feed check;"), "proof-live"),
+         lambda t: t.replace("replayed through round_value();", "replayed through round_value(); also a live feed check;"), "proof-live"),
         ("existing check missing",
          lambda t: t.replace("Existing check: `tests/test_x.py`, 5 passed in 0.4s.", "The check ran."), "existing-check"),
         ("existing check no count", lambda t: t.replace("5 passed in 0.4s", "it ran"), "existing-check"),
         ("existing check none ok",
          lambda t: t.replace("`tests/test_x.py`, 5 passed in 0.4s", "none (needs a database)"), None),
-        ("unfinished", lambda t: t.replace("One path.", "not yet: next command"), "unfinished"),
+        ("unfinished", lambda t: t.replace("One path for every caller, through the helper.", "not yet: next command"), "unfinished"),
+        ("unfinished TODO", lambda t: t.replace("One path for every", "TODO one path for every"), "unfinished"),
+        ("unfinished did-not-list ok", lambda t: t.replace("One path", "The grep did not list any test of the adjustment routes. One path"), None),
+        ("unfinished cannot-yet ok", lambda t: t.replace("One path", "The page cannot yet render the label. One path"), None),
+        ("proof live feed", lambda t: t.replace("Optional second", "Proof: run it against the live feed.\n\nOptional second"), "proof-live"),
+        ("proof live backticked ok",
+         lambda t: t.replace("Optional second", "Also `tests/fixtures/f/live_frame.json` read.\n\nOptional second"), None),
+        ("proof no live ok", lambda t: t.replace("Optional second", "No live feed is used.\n\nOptional second"), None),
+        ("proof Live Strategies ok",
+         lambda t: t.replace("Optional second", "It is the Live Strategies card path.\n\nOptional second"), None),
+        ("proof live folder path ok",
+         lambda t: t.replace("Optional second", "Read `frontend/src/components/live/PlanCard.vue` first.\n\nOptional second"), None),
+        ("proof owner word ok", lambda t: t.replace("Optional second", "It shows the same figure the owner saw.\n\nOptional second"), None),
+        ("proof optional paragraph ok",
+         lambda t: t.replace("a live session on", "a live session\nwith the live broker feed on"), None),
+        ("bold heading line", lambda t: t.replace("## 5. Real-data proof", "**5. Real-data proof**"), None),
+        ("bold line with colon is no heading",
+         lambda t: t.replace("One path for every", "**Real-data note:** one path for every"), None),
+        ("detect heading caught", lambda t: t.replace("## 6. Detection", "## 6. How the next one is caught"), None),
+        ("new test file ok", lambda t: t.replace("`backend/x.py`", "`backend/new_one.py` (new test file)"), None),
+        ("I would add ok", lambda t: t.replace("`backend/x.py`", "I would add `backend/new_one.py`"), None),
+        ("existing check tests folder ok",
+         lambda t: t.replace("`tests/test_x.py`, 5 passed", "`tests/unit/checks.py`, 5 passed"), None),
+        ("existing check _test.py ok", lambda t: t.replace("`tests/test_x.py`, 5 passed", "`pkg/x_test.py`, 5 passed"), None),
+        ("part body thin", lambda t: t.replace("One path for every caller, through the helper.", "Done."), "part-body"),
+        ("class command not in backticks",
+         lambda t: t.replace('`git grep -c "round_value(" -- backend | wc -l`', 'git grep -c "round_value(" -- backend | wc -l'),
+         "class-command"),
+        ("test red as substring", lambda t: t.replace("predicted red: assert 0 == 1275.5.", "It was ignored."), "test-red"),
+        ("root without path", lambda t: t.replace("The helper in `backend/x.py`", "The helper"), "root-path"),
     ]
     bad = 0
     for name, edit, want in rows:
@@ -222,6 +275,11 @@ def self_test():
         print(f"  {'ok   ' if ok else 'WRONG'} {name}: expected {want or 'no FAIL'}, got {sorted(got) or 'no FAIL'}")
     for _, msg in check(GOOD.replace("Siblings:", "Others:"), root):
         assert "Passing wording:" in msg, msg
+    for rule, msg in check(GOOD.replace("tests/fixtures/f/frame.json", "tests/fixtures/f/gone.json"), root):
+        if rule == "proof-fixture":
+            if "in backticks" not in msg:
+                bad += 1
+                print("  WRONG fixture FAIL text lacks \"in backticks\"")
     print("self-test: " + ("PASS" if not bad else f"FAIL ({bad} rows wrong)"))
     return 1 if bad else 0
 
