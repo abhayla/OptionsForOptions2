@@ -1458,9 +1458,9 @@ def facts_text(repo, frozen, answer, placed=()):  # noqa: C901, PLR0912
         lines.append(f"`{hid}`: exists at the frozen commit: {'yes' if done.returncode == 0 else 'no'}")
     for tok in digit_ids_in(text):
         if tok in ids_in(text) or has_control(tok, frozen):
-            continue  # a backticked one has its line above; a plain number with no commit gets no line
+            continue  # backticked: line above; not an ancestor of the frozen commit: no line
         done = subprocess.run(
-            ["git", "-C", str(repo), "cat-file", "-e", f"{tok}^{{commit}}"], capture_output=True, check=False
+            ["git", "-C", str(repo), "merge-base", "--is-ancestor", tok, frozen], capture_output=True, check=False
         )
         if done.returncode == 0:
             lines.append(f"`{tok}`: commit exists at the frozen commit: yes")

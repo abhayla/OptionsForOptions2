@@ -1984,14 +1984,15 @@ def test_t4_symbol_and_suffix_values_with_control_characters_never_reach_git(t4_
     assert all("\x00" not in part for cmd in seen for part in cmd)
 
 
-def _digit_commit(repo):
-    """A commit whose id starts with 9 decimal digits (found by varying the commit date)."""
+def _digit_commit(repo, parent=None):
+    """A commit whose id starts with 9 decimal digits (found by varying the commit date); parent optional."""
     tree = sh(["git", "rev-parse", "HEAD^{tree}"], repo).strip()
     for n in range(20000):
         date = f"{1700000000 + n} +0000"
         env = {**os.environ, "GIT_COMMITTER_DATE": date, "GIT_AUTHOR_DATE": date}
         env.update(GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@t", GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@t")
-        sha = sh(["git", "commit-tree", tree, "-m", f"d{n}"], repo, env=env).strip()
+        up = ["-p", parent] if parent else []
+        sha = sh(["git", "commit-tree", tree, *up, "-m", f"d{n}"], repo, env=env).strip()
         if sha[:9].isdigit():
             return sha
     raise AssertionError("no digit-only id found")
@@ -2001,12 +2002,26 @@ def test_i5c_digit_only_commit_id_that_resolves_gets_a_line_and_a_plain_number_d
     mod = load_module()
     repo, frozen = t4_repo
     sha = _digit_commit(repo)
+    frozen = sh(["git", "commit-tree", sh(["git", "rev-parse", "HEAD^{tree}"], repo).strip(), "-p", sha, "-m", "f"],
+                repo, env={**os.environ, "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t",
+                           "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t"}).strip()
     tok = sha[:9]
     answer = [("stdout.txt", f"The fix landed in {tok}; the count is 123456789 and the date 20261208.")]
     text = mod.facts_text(repo, frozen, answer)
     assert f"`{tok}`: commit exists at the frozen commit: yes" in text
     assert "123456789" not in text
     assert "20261208" not in text
+
+
+def test_i5c_facts_ids_of_a_commit_after_the_frozen_one_get_no_yes(t4_repo):
+    mod = load_module()
+    repo, frozen = t4_repo
+    later = _digit_commit(repo, parent=frozen)  # B: a child of the frozen commit A
+    tok = later[:9]
+    text = mod.facts_text(repo, frozen, [("stdout.txt", f"digits {tok} and hex `{later[:12]}`")])
+    assert f"`{tok}`: commit exists at the frozen commit: yes" not in text
+    assert f"`{later[:12]}`: exists at the frozen commit: yes" not in text
+    assert f"`{later[:12]}`: exists at the frozen commit: no" in text
 
 
 def test_i5c_grader_quote_with_a_full_hash_passes():
