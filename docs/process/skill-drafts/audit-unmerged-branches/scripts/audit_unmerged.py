@@ -41,6 +41,7 @@ from contextlib import redirect_stdout
 MAX_UNIQUE = 2000  # more unique commits than this: no useful comparison, answer CANNOT-TELL
 EXIT_BAD = 2
 EXIT_PARTIAL = 4
+TEXT_EXT = (".md", ".txt", ".rst", ".csv", ".json", ".html")  # a branch with only these holds text, not code
 HIST_MAX = 400  # commits of a path's history on main searched for the branch's version
 
 
@@ -104,7 +105,9 @@ def audit_branch(repo, main, ref):
         on = sum(counts.get(k, 0) for k in ("same", "gone-both", "older-on-main"))
         cls = "ALL-ON-MAIN" if on == len(files) else ("NOT-ON-MAIN" if on == 0 else "PART-ON-MAIN")
     detail = ", ".join(f"{k} {v}" for k, v in sorted(counts.items()))
-    return cls, f"{head}; {len(files)} files: {detail}" + (f"; e.g. {first_bad}" if first_bad else ""), set(unique)
+    code = [f for f in files if not f.lower().endswith(TEXT_EXT)]
+    kind = f"content: code {len(code)} of {len(files)} files" if code else f"content: text only, no product code ({len(files)} files)"
+    return cls, f"{head}; {len(files)} files: {detail}; {kind}" + (f"; e.g. {first_bad}" if first_bad else ""), set(unique)
 
 
 ROW = re.compile(r"^\|[^|]*\|\s*`([^`]+)`\s*\|\s*([0-9a-f]{7,40})\s*\|[^`]*tag `([^`]+)`")
@@ -115,14 +118,31 @@ def tag_commit(repo, tag):
     return out.strip() if rc == 0 else None
 
 
-def check_record_tags(repo, text):
+def tag_facts(repo, main, tag, tip):
+    """One mechanical line per cited tag: its sha, whether it is an ancestor of main, and the cherry count."""
+    if tip is None:
+        return f"TAG FACTS | {tag} | tag missing"
+    if main is None:
+        return f"TAG FACTS | {tag} | {tip[:12]} | main not available: ancestry and cherry not checked"
+    anc = "yes" if git(repo, "merge-base", "--is-ancestor", tip, main)[0] == 0 else "no"
+    rc, out = git(repo, "cherry", main, tip)
+    marks = [ln.split()[0] for ln in out.splitlines() if ln.strip()] if rc == 0 else []
+    cherry = f"cherry count {marks.count('+')} of {len(marks)}" if rc == 0 else "cherry failed"
+    return f"TAG FACTS | {tag} | {tip[:12]} | ancestor of {main}: {anc} | {cherry}"
+
+
+def check_record_tags(repo, text, main=None):
     """One line per record row that cites a tag: does the tag hold the row's sha? Then tags shared by different shas.
     Returns the set of tags that sit exactly at some row's sha (a restore route under the branch's own sha)."""
     rows = [m.groups() for m in (ROW.match(ln) for ln in text.splitlines()) if m]
-    counts, by_tag, own = {}, {}, set()
+    counts, by_tag, own, refs_of, facts = {}, {}, set(), {}, set()
     for ref, sha, tag in rows:
         by_tag.setdefault(tag, set()).add(sha)
+        refs_of.setdefault(tag, set()).add(ref)
         tip = tag_commit(repo, tag)
+        if tag not in facts:
+            facts.add(tag)
+            print(tag_facts(repo, main, tag, tip))
         full, extra = None, ""
         rc, o = git(repo, "rev-parse", "--verify", "-q", f"{sha}^{{commit}}")
         if rc == 0:
@@ -142,14 +162,21 @@ def check_record_tags(repo, text):
             extra = f" (tag is at {tip[:12]})"
         counts[st] = counts.get(st, 0) + 1
         print(f"RECORD TAG | {ref} | {sha} | {tag} | {st}{extra}")
+        owned = []
         if full and st != "OK-POINTS-AT":
             for other in git(repo, "tag", "--points-at", full)[1].split():
                 if other != tag:
                     own.add(other)
+                    owned.append(other)
                     print(f"OWN TAG | {ref} | {other}")
+        if st in ("WRONG-TAG", "TAG-MISSING", "SHA-UNKNOWN") and not owned:
+            print(f"RESTORE FAILS | {ref} | {sha} | tag {tag} does not give the branch its own tip, and no other tag sits at it")
     for tag, shas in sorted(by_tag.items()):
         if len(shas) > 1:
             print(f"SHARED TAG | {tag} | cited with {len(shas)} different shas: {', '.join(sorted(shas))}")
+    for tag, refs in sorted(refs_of.items()):
+        if len(refs) > 1:
+            print(f"DUPLICATE TAG | {tag} | cited by {len(refs)} branches: {', '.join(sorted(refs))}; one tip cannot be each branch's own")
     summary = ", ".join(f"{k} {v}" for k, v in sorted(counts.items())) or "none"
     print(f"{len(rows)} record rows cite a tag; {summary}")
     return own
@@ -226,12 +253,13 @@ def run(repo, remote, main, record, tags=None):
         for b, _, _, ub in ordered[i + 1:]:
             if ua & ub:
                 print(f"SHARED PATCHES | {a} | {b} | {len(ua & ub)}")
-    if record and check_record(repo, record, rows) == EXIT_BAD:
+    if record and check_record(repo, record, rows, main) == EXIT_BAD:
         return EXIT_BAD
+    print(f"Verdicts hold for {main} at {git(repo, 'rev-parse', '--short', main)[1].strip()}; re-run when main moves.")
     return 3 if not refs and not tagrefs else 0
 
 
-def check_record(repo, record, rows):
+def check_record(repo, record, rows, main=None):
     """Record checks; they need no main. Returns 2 when the record cannot be read."""
     try:
         with open(record, encoding="utf-8", errors="replace") as f:
@@ -240,7 +268,7 @@ def check_record(repo, record, rows):
         print(f"cannot read record {record}: {e}", file=sys.stderr)
         return 2
     summarize_record(text)
-    own = check_record_tags(repo, text)
+    own = check_record_tags(repo, text, main)
     for label, cls, _, _ in rows:
         short = label[len("tag:"):] if label.startswith("tag:") else (label.split("/", 1)[1] if "/" in label else label)
         if cls != "ALL-ON-MAIN" and short not in text and short not in own:
@@ -360,6 +388,11 @@ def _self_test(d):
                  "RECORD TAGS | archive/x/gone 3, archive/x/gone2 1, archive/x/nope 1", "1 table lines did not parse"):
         if line not in out:
             problems.append(f"record summary missing: {line}")
+    for pat in (r"TAG FACTS \| archive/x/gone \| [0-9a-f]{12} \| ancestor of origin/main: no \| cherry count \d+ of \d+",
+                r"RESTORE FAILS \| origin/other \|", r"DUPLICATE TAG \| archive/x/gone \| cited by \d+ branches",
+                r"content: text only, no product code", r"Verdicts hold for origin/main at [0-9a-f]+; re-run when main moves\."):
+        if not re.search(pat, out):
+            problems.append(f"mechanical line missing: {pat}")
     if "SHARED PATCHES | origin/child | origin/part | 1" not in out:
         problems.append("shared patches not printed")
     bad = io.StringIO()

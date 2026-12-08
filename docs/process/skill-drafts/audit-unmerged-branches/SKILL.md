@@ -29,20 +29,27 @@ he can act on, evidence in it. This skill reports. It removes, closes and tags n
    - NOT IN RECORD: ref not fully on main that the record never names. SHARED PATCHES | a | b | K: K commits both carry.
    - RECORD TAG: does the cited tag hold the row's sha (OK-POINTS-AT, OK-CONTAINS "tag is N commits beyond", WRONG-TAG,
      TAG-MISSING, SHA-UNKNOWN); OWN TAG: a tag exactly at the sha; SHARED TAG: one tag cited with different shas.
+   - TAG FACTS: per cited tag its sha, "ancestor of main yes/no", "cherry count N of M". DUPLICATE TAG: one tag cited
+     by several branches. RESTORE FAILS: the tag is not the row's sha and no other tag is.
+   - Content kind (end of a class line): "code N of M files" or "text only, no product code".
    - RECORD ROWS / RECORD TAGS: rows per label and proof, rows per tag ("could not parse": count by hand, say so).
 4. One verdict word per branch, the reason in the same row:
    - ON MAIN: identical files, or main's history passed through the branch's version, or a named commit, or a function
-     at file:line.
+     at file:line, proved at the named main sha. No proof at that tip: not ON MAIN (LIKELY, or CANNOT TELL).
    - LIKELY ON MAIN: files differ and nobody compared them line by line; name the files main changed since the base.
    - NOT ON MAIN or PART: name the files that are not on main.
    - CANNOT TELL: empty commits, shallow clone, no common history; read the branch by hand.
-5. Counts: "N of M on main, K likely, J not", then one fact for every branch, also those on main (a file count, a file
+5. Every row names its content kind: product code, or results text only (name the file and its figures; check
+   main for the same figures). Give exact counts ("3 of 5"), never "most" or "several".
+   Counts: "N of M on main, K likely, J not", then one fact for every branch, also those on main (a file count, a file
    and line, or an identical blob). List NOT IN RECORD refs first and propose the rows to add.
 6. A results-only branch: search main for the figures, not the file name. Say file and line. Then still ask the owner:
    keep the branch's own wording or drop it. Main holding the figures does not answer that.
 7. A listed branch the script classes ALL-ON-MAIN: write "the list is out of date for this row", with the script's
    numbers, and propose removing the row.
-8. Keep verdicts at the evidence's tip. Give the script's result as a second line with its own sha.
+8. Keep verdicts at the evidence's tip. Give the script's result as a second line with its own sha. Date every
+   verdict to the main sha used, and end the answer with exactly: "Verdicts hold for origin/main at <sha>; re-run when
+   main moves." (the script prints it; copy it with the sha you used).
 9. Write the answer with these headings:
    ```
    ## Result      counts per verdict, main sha, "report only"
@@ -57,6 +64,12 @@ he can act on, evidence in it. This skill reports. It removes, closes and tags n
 - A tag-proved row is not proved on main by the record. Check it with `--tags`. "0 of N commits lack a
   patch-equivalent" means on main by content, not by ancestry. Anything else is work not on main. Give both groups
   with counts, as the script's RECORD ROWS lines show.
+- For each cited tag write one line: "tag <sha>: ancestor of origin/main yes/no; cherry count N of M" (TAG FACTS).
+  A tag that is not an ancestor holds its work by content only; say so.
+- A row resting only on a tag is "unproved by the record, restorable only via tag <sha>". Never write "on main by
+  content" for it unless the branch itself is ALL-ON-MAIN.
+- Duplicate or shared tags: give each tag's sha. If the tag is not at the row's sha and no OWN TAG exists, write
+  "restoring from this tag does not give the branch's own tip: restore fails".
 - A tag is a restore route only if RECORD TAG shows it holds the row's sha. For OK-CONTAINS give the distance and the
   own-name tag (OWN TAG). More rows than branches: say which branch is listed twice, and whether sha and tag agree.
 - A restore route off the remote (a drive path, another machine): say whose machine, "not on the remote", "not opened".
@@ -64,6 +77,7 @@ he can act on, evidence in it. This skill reports. It removes, closes and tags n
 ## Checklist: parked or archived branches
 - Verdict PRESENT, PARTIAL or MISSING at a named tip, a line of reason, evidence as `file:line` or "absent", the open
   issue (or "none listed"), the resume tag. PARTIAL names what is missing.
+- Verdicts are dated to the main tip used and may change as main moves; say so, and use the closing line.
 - Say when two branches miss the same file or issue: one piece of work serves both.
 
 ## Checklist: answering from inputs only
