@@ -1061,11 +1061,14 @@ def parse_stream(out, skill_name=None):  # noqa: C901, PLR0912
     if not results:
         return None
     result = results[-1]
-    tools, loaded, texts, listed = [], [], [], None
+    tools, loaded, texts, listed, expanded = [], [], [], None, False
     message_ids, anonymous = set(), 0
     for e in events:
         if e.get("subtype") == "init" and isinstance(e.get("skills"), list):
             listed = skill_name in e["skills"] if skill_name else None
+        if e.get("type") == "user" and skill_name:
+            mark = r"<command-name>/?" + re.escape(skill_name) + r"</command-name>"
+            expanded = expanded or bool(re.search(mark, json.dumps(e)))
         if e.get("type") == "assistant":
             mid = (e.get("message") or {}).get("id")  # one message may stream as several events: count it once
             if mid:
@@ -1093,6 +1096,7 @@ def parse_stream(out, skill_name=None):  # noqa: C901, PLR0912
         "tools_used": tools,
         "skills_loaded": loaded,
         "skill_listed": listed,
+        "skill_expanded": expanded,
         "permission_denials": denials,
     }
 
@@ -1330,6 +1334,17 @@ def cmd_run(a):
     return code
 
 
+def started_by_name(a, copy):
+    """True for a with-skill run whose placed SKILL.md has `disable-model-invocation: true` (manual-start skill)."""
+    if a.config == "without_skill":
+        return False
+    name = a.skill_name_in_copy or a.skill
+    md = copy / ".claude" / "skills" / name / "SKILL.md"
+    if not md.is_file():
+        return False
+    return split_front(read_text(md))[0].get("disable-model-invocation", "").lower() == "true"
+
+
 def run_in(a, work, case_dir, repo, full, task, texts):  # noqa: PLR0913, PLR0915
     """Build the copy, make the call, collect the outputs in the staging area, then put the run folder in place."""
     prompt, tools, timeout_s, max_turns = task
@@ -1357,6 +1372,9 @@ def run_in(a, work, case_dir, repo, full, task, texts):  # noqa: PLR0913, PLR091
         "own": work.own if masks is not None else None,
         "broad": containment.get("broad_plan"),
     }
+    by_name = started_by_name(a, work.copy)
+    if by_name:
+        prompt = f"/{a.skill_name_in_copy or a.skill} {prompt}"
     code, out, err, timed_out = headless(a.runner_cmd, prompt, work.copy, opts)
     seconds = round(time.monotonic() - start, 1)
     ended = now()
@@ -1392,9 +1410,13 @@ def run_in(a, work, case_dir, repo, full, task, texts):  # noqa: PLR0913, PLR091
     attempt_count = counted_attempts(attempts_path) + (0 if a.force else 1)
     attempt_count = max(attempt_count, 1)
     loaded = None
-    if a.config != "without_skill" and parsed is not None:
+    if a.config != "without_skill":
         name = a.skill_name_in_copy or a.skill
-        loaded = any(s == name or s.endswith(":" + name) for s in parsed["skills_loaded"])
+        if parsed is not None:
+            loaded = any(s == name or s.endswith(":" + name) for s in parsed["skills_loaded"])
+            loaded = loaded or parsed["skill_expanded"]
+        # a run started by name expanded the skill text itself: that is the load (RUN-METHOD.md, started by name)
+        loaded = True if by_name else loaded
     write_json(
         new / "run.json",
         {
@@ -1410,6 +1432,7 @@ def run_in(a, work, case_dir, repo, full, task, texts):  # noqa: PLR0913, PLR091
             "num_turns": parsed["num_turns"] if parsed else None,
             "model_messages": parsed["model_messages"] if parsed else None,
             "skill_loaded": loaded,
+            "skill_started_by_name": by_name,
             "skill_in_program_list": parsed["skill_listed"] if parsed else None,
             "skills_loaded": parsed["skills_loaded"] if parsed else [],
             "permission_denials": parsed["permission_denials"] if parsed else [],

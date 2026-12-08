@@ -2577,3 +2577,40 @@ def test_t8_broad_plan_binds_back_the_proxy_ca_and_login_files(tmp_path, monkeyp
     assert str(token) in keeps
     assert str(other) not in keeps
     assert str(ccr) not in keeps
+# ---- manual-start skills are started by name (Q2, 8 Dec 2026) ----
+
+
+def manual_skill(tmp_path, manual=True):
+    d = tmp_path / ("manual" if manual else "auto")
+    d.mkdir()
+    flag = "disable-model-invocation: true\n" if manual else ""
+    (d / "SKILL.md").write_text(f"---\nname: demo\ndescription: d\n{flag}---\n\nbody\n", encoding="utf-8")
+    return d
+
+
+def test_manual_start_skill_prompt_begins_with_slash_name(world, tmp_path):
+    assert run_cmd(world, "with_skill", 1, "--skill-dir", str(manual_skill(tmp_path))).returncode == 0
+    assert calls(world)[-1]["stdin"].startswith("/demo Do the task.")
+    meta = run_json(world, "with_skill")
+    assert (meta["skill_started_by_name"], meta["skill_loaded"]) == (True, True)
+
+
+def test_auto_skill_and_without_skill_prompts_have_no_slash(world, tmp_path):
+    assert run_cmd(world, "with_skill", 1, "--skill-dir", str(manual_skill(tmp_path, manual=False))).returncode == 0
+    assert calls(world)[-1]["stdin"].startswith("Do the task.")
+    assert run_json(world, "with_skill")["skill_started_by_name"] is False
+    assert run_cmd(world, "without_skill", 1).returncode == 0
+    assert calls(world)[-1]["stdin"].startswith("Do the task.")
+    assert run_json(world, "without_skill")["skill_started_by_name"] is False
+
+
+def test_slash_expansion_in_stream_counts_as_loaded():
+    mod = load_module()
+    events = [
+        {"type": "system", "subtype": "init", "skills": ["demo"]},
+        {"type": "user", "message": {"content": [{"type": "text", "text": "<command-name>/demo</command-name>"}]}},
+        {"type": "result", "subtype": "success", "is_error": False, "num_turns": 1, "result": "x"},
+    ]
+    out = "\n".join(json.dumps(e) for e in events)
+    assert mod.parse_stream(out, "demo")["skill_expanded"] is True
+    assert mod.parse_stream(out, "other")["skill_expanded"] is False

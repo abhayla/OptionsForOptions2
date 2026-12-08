@@ -195,8 +195,13 @@ earlier loop and the later one); no script computes it.
    with `error_max_turns`: graded as it stands with the note "run reached its turn limit"), `timed_out` (graded with
    the note "run timed out"), or `error` (exit 1 of the script; run it again; every attempt is a line in
    `attempts-run-<n>.jsonl`, and after 3 failed attempts the script refuses with exit 2). run.json also records whether
-   a with-skill run loaded the skill (`skill_loaded`: a Skill tool call naming it), the skills loaded, and denied tool
-   calls. The outputs are built in a staging folder; a `--force` run replaces the earlier run only after its call returned
+   a with-skill run loaded the skill (`skill_loaded`: a Skill tool call naming it, or a `<command-name>` expansion of it in
+   the stream), the skills loaded, and denied tool calls. Manual-start skills (SKILL.md front matter
+   `disable-model-invocation: true`) are started by name (owner, 8 Dec 2026, Q2): the prompt on stdin begins with
+   `/<skill-name> ` followed by the case prompt, run.json records `skill_started_by_name: true` and treats `skill_loaded` as
+   true. No real stream with a slash-command expansion has been seen yet (the first smoke run, 8 Dec 2026, ended at
+   `no_credential` before any model call), so the expansion marker is a guess; until one is seen, the started-by-name flag
+   is the only evidence that the skill text was used. Other skills and without_skill runs get the case prompt as it is. The outputs are built in a staging folder; a `--force` run replaces the earlier run only after its call returned
    (an erroring forced run leaves the old one). The copy is deleted at once unless `--keep-copy`. A failed run is never
    graded (`grade` exits 2).
 9. `grade` gives a second Sonnet call a request built inside the script, with `./statements.md` (statement sentences
