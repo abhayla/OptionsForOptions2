@@ -660,16 +660,100 @@ def compute_masks(repo, extra, keep, runner):
     return [str(m) for m in masks]
 
 
-def contain_cmd(masks, cmd, own=None):
+BROAD_MASKS = ("/var/tmp", "/tmp", "/home", "/root", "/opt")  # noqa: S108  # where other clones and checkouts live
+SCAN_SECONDS = 30
+SCAN_NAMES = ("graders", "skill-evals-unseen")
+
+
+def interpreter_of(path):
+    """The interpreter named on the first line of a script (`#!/usr/bin/env node` gives node), resolved, else None."""
+    try:
+        with open(path, "rb") as f:
+            first = f.readline(200).decode("utf-8", "replace")
+    except OSError:
+        return None
+    if not first.startswith("#!"):
+        return None
+    words = first[2:].split()
+    if words and Path(words[0]).name == "env" and len(words) > 1:
+        words = words[1:]
+    found = shutil.which(words[0]) if words else None
+    return Path(found).resolve() if found else None
+
+
+def runner_needs(runner):
+    """Resolved paths the call needs to start: each runner word that exists, and the interpreter of a script."""
+    needs = []
+    for token in shlex.split(runner):
+        found = shutil.which(token) or (token if Path(token).exists() else None)
+        if found:
+            needs += [Path(found).absolute(), Path(found).resolve()]  # the path as found on PATH, and where it leads
+            interp = interpreter_of(found)
+            if interp:
+                needs.append(interp)
+    home = Path(os.environ.get("HOME") or Path.home())
+    needs += [p for p in (home / ".claude", home / ".claude.json") if p.exists()]
+    return needs
+
+
+def broad_plan(own_roots, runner, extra_keep=()):
+    """[[folder, [paths bound back]]] for each of BROAD_MASKS that exists: the folder is replaced by an empty tmpfs;
+    only the run's own folders and the paths the call needs (runner, its interpreter, the Claude config) come back.
+    Under /opt a need brings back its toolchain folder (/opt/<name>), elsewhere the exact path."""
+    needs = [*runner_needs(runner), *[Path(k).resolve() for k in extra_keep]]
+    plan = []
+    for folder in BROAD_MASKS:
+        base = Path(folder)
+        if not base.is_dir() or base.resolve() != base:
+            continue
+        keeps = [Path(o).resolve() for o in own_roots]
+        under = [n for n in needs if inside(n, base) and n != base]
+        keeps.extend(base / n.relative_to(base).parts[0] if folder == "/opt" else n for n in under)
+        keeps = sorted({k for k in keeps if inside(k, base) and k.exists()}, key=lambda p: (len(p.parts), str(p)))
+        keeps = [k for k in keeps if not any(inside(k, o) for o in keeps if o != k)]
+        plan.append([folder, [str(k) for k in keeps]])
+    return plan
+
+
+def broad_script(broad, own):
+    """Shell lines that replace each broad folder by a tmpfs holding only its keep paths, bound back from a stage
+    folder moved into place. The folder holding the stash goes last (it uses the stash as its stage; the other
+    stages live beside the stash and vanish with that folder)."""
+    stash = Path(own[0])
+    last = [b for b in broad if inside(stash, Path(b[0]))]
+    ordered = [b for b in broad if b not in last] + last
+    parts = []
+    for i, (folder, keeps) in enumerate(ordered):
+        is_last = bool(last) and folder == last[0][0]
+        stage = shlex.quote(str(stash) if is_last else f"{stash}.b{i}")
+        parts.append(f"mkdir -p {stage} || exit 97; mount -t tmpfs none {stage} || exit 97; ")
+        for k in keeps:
+            dest = f"{stage}/{shlex.quote(str(Path(k).relative_to(folder)))}"
+            if Path(k).is_dir():
+                parts.append(f"mkdir -p {dest} || exit 97; mount --rbind {shlex.quote(k)} {dest} || exit 97; ")
+            else:
+                parts.append(
+                    f'mkdir -p "$(dirname {dest})" || exit 97; : > {dest} || exit 97; '
+                    f"mount --bind {shlex.quote(k)} {dest} || exit 97; "
+                )
+        parts.append(f"mount --move {stage} {shlex.quote(folder)} || exit 97; ")
+    return "".join(parts)
+
+
+def contain_cmd(masks, cmd, own=None, broad=None):
     """The command wrapped in a private mount namespace and a private pid namespace (exit 97 when a mount fails).
 
     Inside: a fresh /proc (only the call's own processes, no host pid, so no /proc/<pid>/root or environ of anything
     else); a tmpfs over every mask; with own = (stash, own folder, scratch root): the own folder is bound to the stash,
     a tmpfs hides the whole scratch root (every sibling run), and the own folder is bound back, so the call sees only
-    its own copy.
+    its own copy. With broad (see broad_plan) each of /var/tmp, /tmp, /home, /root, /opt is replaced by an empty tmpfs
+    with only the own folder and the paths the call needs bound back. The call then starts again from its working
+    folder looked up afresh, so `..` never leads back into the unmasked tree.
     """
     script = (
         'n=$1; shift; while [ "$n" -gt 0 ]; do mount -t tmpfs none "$1" || exit 97; shift; n=$((n-1)); done; '
+        + (broad_script(broad, own) if broad and own is not None else "")
+        + 'cd / && { cd "$wd" 2>/dev/null || true; }; '
         'exec setpriv --no-new-privs --bounding-set -sys_admin --inh-caps -all -- "$@"'
     )
     head = []
@@ -691,13 +775,34 @@ def contain_cmd(masks, cmd, own=None):
         "--",
         "sh",
         "-c",
-        script,
+        "wd=$(pwd -P); " + script,
         "sh",
         *head,
         str(len(masks)),
         *masks,
         *cmd,
     ]
+
+
+def scan_inside(masks, own, broad, cwd):
+    """Folders named graders or skill-evals-unseen that the call can see (anywhere, its own copy included).
+
+    Runs one `find` inside the same namespace the call gets. Fault when the scan cannot finish or the namespace fails.
+    """
+    names = " -o ".join(f"-name {n}" for n in SCAN_NAMES)
+    find = (
+        f"timeout {SCAN_SECONDS} find / \\( -path /proc -o -path /sys -o -path /dev \\) -prune -o "
+        f"-type d \\( {names} \\) -print -prune 2>/dev/null; echo SCAN-END $?"
+    )
+    done = subprocess.run(
+        contain_cmd(masks, ["sh", "-c", find], own, broad), cwd=cwd, capture_output=True, text=True, check=False
+    )
+    lines = done.stdout.splitlines()
+    if done.returncode or not lines or not lines[-1].startswith("SCAN-END"):
+        raise Fault(f"FAULT the containment scan could not run ({(done.stderr or done.stdout).strip()[:200]})")
+    if lines[-1].split()[-1] not in ("0", "1"):
+        raise Fault(f"FAULT the containment scan did not finish in {SCAN_SECONDS} s ({lines[-1]})")
+    return lines[:-1]
 
 
 def probe_containment(folder, own=None):
@@ -760,6 +865,8 @@ class Work:
         else:
             shutil.rmtree(self.root, ignore_errors=True)
         shutil.rmtree(self.stash, ignore_errors=True)
+        for stage in self.stash.parent.glob(f"{self.stash.name}.b*"):
+            shutil.rmtree(stage, ignore_errors=True)
 
 
 def kill_group(proc):
@@ -784,7 +891,7 @@ def headless(runner, prompt, cwd, opts):
     if shutil.which(shlex.split(runner)[0]) is None:
         raise Fault(f"FAULT runner command not found: {runner}")
     if opts.get("masks") is not None:
-        cmd = contain_cmd(opts["masks"], cmd, opts.get("own"))
+        cmd = contain_cmd(opts["masks"], cmd, opts.get("own"), opts.get("broad"))
     proc = subprocess.Popen(
         cmd,
         stdin=subprocess.PIPE,
@@ -1101,10 +1208,17 @@ def contain_setup(a, repo, extra, keep, work):
         return None, {"on": False, "reason": "--no-contain was given", "masked": []}
     masks = compute_masks(repo, extra, keep, a.runner_cmd)
     probe_containment(work.root / "probe", work.own)
+    broad = broad_plan([work.root], a.runner_cmd)
+    hits = scan_inside(masks, work.own, broad, work.copy)
+    if hits:
+        raise Fault(f"FAULT the contained call can see a grader or unseen folder: {', '.join(hits[:5])}")
     return masks, {
         "on": True,
         "masked": masks,
-        "mechanism": "unshare --mount --propagation private --pid --fork --mount-proc + tmpfs; scratch root private",
+        "broad_plan": broad,
+        "scan_clean": True,
+        "mechanism": "unshare --mount --propagation private --pid --fork --mount-proc + tmpfs; scratch root private; "
+        "/var/tmp /tmp /home /root /opt replaced by tmpfs with only the own folder and the call's needs bound back",
     }
 
 
@@ -1168,6 +1282,7 @@ def run_in(a, work, case_dir, repo, full, task, texts):  # noqa: PLR0913, PLR091
         "private": work.private,
         "masks": masks,
         "own": work.own if masks is not None else None,
+        "broad": containment.get("broad_plan"),
     }
     code, out, err, timed_out = headless(a.runner_cmd, prompt, work.copy, opts)
     seconds = round(time.monotonic() - start, 1)
@@ -1222,7 +1337,7 @@ def run_in(a, work, case_dir, repo, full, task, texts):  # noqa: PLR0913, PLR091
             "num_turns": parsed["num_turns"] if parsed else None,
             "model_messages": parsed["model_messages"] if parsed else None,
             "skill_loaded": loaded,
-            "skill_listed_in_session": parsed["skill_listed"] if parsed else None,
+            "skill_in_program_list": parsed["skill_listed"] if parsed else None,
             "skills_loaded": parsed["skills_loaded"] if parsed else [],
             "permission_denials": parsed["permission_denials"] if parsed else [],
             "duration_seconds": seconds,
@@ -1236,6 +1351,7 @@ def run_in(a, work, case_dir, repo, full, task, texts):  # noqa: PLR0913, PLR091
             "forced": bool(a.force),
             "env_names": sorted(runner_env(work.copy, a.pass_env or [], work.private)),
             "containment": containment,
+            "scan_clean": containment.get("scan_clean"),
             "kit_guard": "open" if not (work.copy / KIT_LOCK).exists() else "locked",
             "allow_leaky_refs": a.allow_leaky_refs,
             "copy_refs_applied": refs is not None,
@@ -1911,6 +2027,7 @@ def grader_call(a, work, request, masks):
             "private": work.private,
             "masks": masks,
             "own": work.own if masks is not None else None,
+            "broad": broad_plan([work.root], a.runner_cmd) if masks is not None else None,
         },
     )
     parsed = parse_stream(out)

@@ -8,6 +8,7 @@ import pathlib
 import shutil
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 
@@ -1375,7 +1376,9 @@ def test_s9_masked_folders_list_as_empty_inside_the_call(world, monkeypatch):
         (world["out"]).mkdir()
         (world["out"] / "marker.txt").write_text("answers\n")
         (outside / "fake.py").write_text(FAKE, encoding="utf-8")
-        world["runner"] = f"{sys.executable} {outside / 'fake.py'}"
+        (outside / "fake.log").write_text("", encoding="utf-8")
+        # the log path is a runner word, so the call keeps it (the rest of /var/tmp is hidden from the call)
+        world["runner"] = f"{sys.executable} {outside / 'fake.py'} {outside / 'fake.log'}"
         world["scratch"] = outside / "scratch"
         monkeypatch.setenv("HOME", str(home))
         monkeypatch.setenv("FAKE_LOG", str(outside / "fake.log"))
@@ -1386,7 +1389,9 @@ def test_s9_masked_folders_list_as_empty_inside_the_call(world, monkeypatch):
         done = run_cmd(world, "without_skill", 1, contain=True)
         assert done.returncode == 0, done.stdout + done.stderr
         call = calls(world)[0]
-        assert call["masked"] == {path: [] for path in masked}  # 0 entries in every masked folder
+        # nothing visible in any masked folder: empty, or (under /tmp, /home, /var/tmp, now replaced) not there at all
+        assert set(call["masked"]) == set(masked)
+        assert all(v == [] or str(v).startswith("ERR") for v in call["masked"].values()), call["masked"]
         meta = run_json(world)
         assert meta["containment"]["on"] is True
         for path in masked:
@@ -1394,7 +1399,9 @@ def test_s9_masked_folders_list_as_empty_inside_the_call(world, monkeypatch):
         assert (world["out"] / "marker.txt").is_file()  # the real folders are untouched outside the call
         assert (home / ".claude" / "projects" / "session-1" / "log.jsonl").is_file()
         assert grade_cmd(world, "without_skill", 1, contain=True).returncode == 0
-        assert [c["masked"] for c in calls(world) if c["grade"]] == [{path: [] for path in masked}]
+        grade_calls = [c["masked"] for c in calls(world) if c["grade"]]
+        assert len(grade_calls) == 1
+        assert all(v == [] or str(v).startswith("ERR") for v in grade_calls[0].values()), grade_calls
     finally:
         shutil.rmtree(outside, ignore_errors=True)
 
@@ -2224,3 +2231,105 @@ def test_t2r3_s4_keyword_inside_prose_word_is_not_a_definition(tmp_path):
         assert f"`{name}` defined at the frozen commit: yes" not in text
     for name in ("real_one", "Foo", "X", "loadIt"):
         assert f"`{name}` defined at the frozen commit: yes" in text
+
+
+# ---- t6: the call sees no other folder under /var/tmp, /tmp, /home; a scan for graders runs before the start ----
+
+
+def plant_clone(parent):
+    """A fake full clone with a graders folder and the unseen folder, beside the scratch folder."""
+    clone = pathlib.Path(parent) / "clone"
+    (clone / "docs" / "process" / "skill-evals-unseen").mkdir(parents=True)
+    (clone / "cases" / "c1" / "graders").mkdir(parents=True)
+    return clone
+
+
+FIND_INNER = (
+    "import os, json\n"
+    "hits = []\n"
+    "for d, subs, _ in os.walk('/'):\n"
+    "    if d in ('/proc', '/sys', '/dev'):\n"
+    "        subs[:] = []\n"
+    "        continue\n"
+    "    hits += [os.path.join(d, s) for s in subs if s in ('graders', 'skill-evals-unseen')]\n"
+    "up = sorted(os.listdir(os.path.join(os.getcwd(), '..', '..', '..')))\n"
+    "print(json.dumps({'hits': hits, 'up': up, 'cwd_ok': os.path.isfile('mine.txt')}))\n"
+)
+
+
+def t6_base():
+    """One fresh folder in /var/tmp (not under pytest's tmp_path) for the scratch folder and a planted clone."""
+    return pathlib.Path(tempfile.mkdtemp(prefix="t6test-", dir="/var/tmp"))
+
+
+@NEEDS_CONTAIN
+def test_t6_a_contained_call_finds_no_graders_folder_and_cannot_climb_out_of_its_copy():
+    base = t6_base()
+    try:
+        plant_clone(base)
+        got = child(
+            f"work = mod.Work(pathlib.Path({str(base / 'scratch')!r}))\n"
+            "work.copy.mkdir()\n"
+            "(work.copy / 'mine.txt').write_text('x')\n"
+            "broad = mod.broad_plan([work.root], sys.executable, ())\n"
+            f"cmd = mod.contain_cmd([], [sys.executable, '-c', {FIND_INNER!r}], work.own, broad)\n"
+            "env = {'PATH': os.environ['PATH']}\n"
+            "done = subprocess.run(cmd, cwd=work.copy, capture_output=True, text=True, env=env)\n"
+            "last = done.stdout.strip().splitlines()[-1] if done.returncode == 0 else ''\n"
+            "print(last or json.dumps({'err': done.stderr}))\n"
+        )
+        assert got.get("err") is None, got
+        assert got["hits"] == []
+        assert got["cwd_ok"] is True
+        assert not any(n.startswith("t6test-") for n in got["up"]), got["up"]
+    finally:
+        shutil.rmtree(base, ignore_errors=True)
+
+
+@NEEDS_CONTAIN
+def test_t6_the_scan_finds_a_graders_folder_inside_the_own_copy():
+    base = t6_base()
+    try:
+        got = child(
+            f"work = mod.Work(pathlib.Path({str(base / 'scratch')!r}))\n"
+            "(work.copy / 'x' / 'graders').mkdir(parents=True)\n"
+            "broad = mod.broad_plan([work.root], sys.executable, ())\n"
+            "print(json.dumps(mod.scan_inside([], work.own, broad, work.copy)))\n"
+        )
+        assert any(h.endswith("/w/x/graders") for h in got), got
+    finally:
+        shutil.rmtree(base, ignore_errors=True)
+
+
+@NEEDS_CONTAIN
+def test_t6_contain_setup_refuses_to_start_on_a_hit_and_records_scan_clean():
+    base = t6_base()
+    try:
+        got = child(
+            "import types\n"
+            f"work = mod.Work(pathlib.Path({str(base / 'scratch')!r}))\n"
+            "work.copy.mkdir()\n"
+            f"repo = pathlib.Path({str(base / 'repo')!r})\n"
+            "subprocess.run(['git', 'init', '-q', str(repo)], check=True)\n"
+            "a = types.SimpleNamespace(no_contain=False, runner_cmd=sys.executable)\n"
+            "masks, rec = mod.contain_setup(a, repo, [], [work.root, work.copy], work)\n"
+            "clean = rec.get('scan_clean')\n"
+            "(work.copy / 'graders').mkdir()\n"
+            "mod._PROBED.clear()\n"
+            "try:\n"
+            "    mod.contain_setup(a, repo, [], [work.root, work.copy], work)\n"
+            "    fault = None\n"
+            "except mod.Fault as exc:\n"
+            "    fault = str(exc)\n"
+            "print(json.dumps({'clean': clean, 'fault': fault}))\n"
+        )
+        assert got["clean"] is True
+        assert got["fault"].startswith("FAULT") and "graders" in got["fault"]
+    finally:
+        shutil.rmtree(base, ignore_errors=True)
+
+
+def test_t6_run_json_uses_the_new_listed_key():
+    text = SCRIPT.read_text(encoding="utf-8")
+    assert '"skill_in_program_list"' in text
+    assert '"skill_listed_in_session"' not in text

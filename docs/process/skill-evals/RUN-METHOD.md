@@ -157,6 +157,17 @@ earlier loop and the later one); no script computes it.
    the timeout has its whole process group killed. Once the stream's result event has arrived the timeout no longer
    applies: the call and any leftover process it started get 10 s (`--result-grace`), then the whole process group is
    killed, and the outcome comes from the result event (step 8), not from the exit.
+   Broad mask (t6): inside the namespace `/var/tmp`, `/tmp`, `/home`, `/root` and `/opt` are each replaced by an
+   empty tmpfs; only these come back (bound from a stage folder moved into place): the run's own work folder, the
+   runner command and its interpreter (under `/opt` the whole toolchain folder, e.g. `/opt/node22`,
+   `/opt/claude-code`), and `$HOME/.claude` and `$HOME/.claude.json`. So a full clone under `/var/tmp/<name>` or
+   `/tmp/<name>` (graders, the unseen folder) is not there to find. The call starts again from its work folder looked
+   up afresh, so `..` cannot lead back into the unmasked tree. Before the call a scan inside the same namespace
+   (`find /`, 30 s cap, `/proc` `/sys` `/dev` skipped) looks for folders named `graders` or `skill-evals-unseen`
+   anywhere, the run's own copy included; any hit stops the run with a FAULT line, and a scan that cannot finish also
+   stops it. run.json records `scan_clean: true` (null with `--no-contain`). A clone under `/root` or in any other
+   folder that is neither masked nor bound back is not hidden: the scan finds it and the run refuses to start.
+   run.json also names the setting `skill_in_program_list` (was `skill_listed_in_session`; `spread` reads both).
 8. The turn cap (`max_turns`, `--max-turns`) counts model messages (assistant messages in the stream), not tool
    round trips; run.json records both `num_turns` (the program's count) and `model_messages` (counted from the stream).
    Outcome class, from the program's own result: `finished` (result `success`, whatever the exit code: a leftover

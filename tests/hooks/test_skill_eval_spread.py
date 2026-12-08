@@ -651,3 +651,47 @@ def test_t4_runs_that_recorded_nothing_are_not_gated(tmp_path):
     code, out = run(root, "--cases-root", str(tmp_path / "k"), "--bar", "0.80", "--lead", "0.20")
     assert code == 0
     assert "permission denials not recorded; absent passes not recorded" in out
+
+
+# --- t6: runs where the skill did not load are never folded into a lead ----------------------------------------------
+
+
+def build_loaded(root, loaded_flags, skill_runs, base_runs, case="c1"):
+    for n, (p, flag) in enumerate(zip(skill_runs, loaded_flags, strict=True), 1):
+        grade(root / case / "with_skill" / f"run-{n}", p, run_info={"skill_loaded": flag, "outcome": "ok"})
+    for n, p in enumerate(base_runs, 1):
+        grade(root / case / "without_skill" / f"run-{n}", p, run_info={"outcome": "ok"})
+
+
+def test_t6_no_gap_or_lead_when_a_with_skill_run_did_not_load_the_skill(tmp_path):
+    build_loaded(tmp_path, [True, True, False], [9, 9, 2], [3, 4, 5])
+    code, out = run(tmp_path)
+    assert code == 0
+    assert not lines_with(out, "gap +"), out
+    assert not lines_with(out, "gap -"), out
+    assert not lines_with(out, "  lead "), out
+    assert lines_with(out, "with_skill loaded:", "runs 2", "mean 0.9000")
+    assert lines_with(out, "with_skill not loaded:", "runs 1", "mean 0.2000")
+    assert "cases with gap shown: 0 of 1" in out
+
+
+def test_t6_gap_is_still_printed_when_every_with_skill_run_loaded(tmp_path):
+    build_loaded(tmp_path, [True, True, True], [9, 9, 10], [3, 4, 5])
+    code, out = run(tmp_path)
+    assert code == 0
+    assert "gap +0.5333 error of the gap 0.0667 shown" in out
+    assert lines_with(out, "  lead +")
+    assert not lines_with(out, "not loaded:")
+
+
+def test_t6_old_and_new_listed_keys_are_both_read(tmp_path):
+    for n, key in enumerate(("skill_listed_in_session", "skill_in_program_list", "skill_in_program_list"), 1):
+        grade(
+            tmp_path / "c1" / "with_skill" / f"run-{n}",
+            9,
+            run_info={"skill_loaded": False, key: True, "outcome": "ok"},
+        )
+        grade(tmp_path / "c1" / "without_skill" / f"run-{n}", 4, run_info={"outcome": "ok"})
+    code, out = run(tmp_path)
+    assert code == 0
+    assert lines_with(out, "with_skill not loaded:", "in the program list in 3 of 3")

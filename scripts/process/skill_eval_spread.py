@@ -147,6 +147,7 @@ def read_run(folder):  # noqa: C901
         "quote_misses_first": count_of(summary.get("quote_misses_first")),
         "absent_passes": count_of(summary.get("absent_passes")),
         "skill_loaded": None,
+        "listed": None,
         "contained": None,
         "denials": None,
     }
@@ -157,6 +158,8 @@ def read_run(folder):  # noqa: C901
             outcome = info.get("outcome")
             attempts = count_of(info.get("attempts"))
             extra["skill_loaded"] = info.get("skill_loaded")
+            # renamed in t6; runs written before it hold the old key
+            extra["listed"] = info.get("skill_in_program_list", info.get("skill_listed_in_session"))
             extra["denials"] = count_of(info.get("permission_denials"))
             if isinstance(info.get("permission_denials"), list):
                 extra["denial_names"] = [str(d) for d in info["permission_denials"]]
@@ -359,6 +362,43 @@ def denial_text(runs):
     return "; ".join(parts) if parts else "not recorded"
 
 
+def load_split(case, runs):
+    """(loaded runs, not-loaded runs) of a with-skill configuration when any run has skill_loaded false, else None."""
+    not_loaded = [r for r in runs.values() if r.extra.get("skill_loaded") is False]
+    if not not_loaded:
+        return None
+    return [r for r in runs.values() if r.extra.get("skill_loaded") is not False], not_loaded
+
+
+def listed_text(runs):
+    """`, in the program list in K of N` over the runs that recorded the key (empty when none did)."""
+    found = [r.extra["listed"] for r in runs if isinstance(r.extra.get("listed"), bool)]
+    return f", in the program list in {sum(found)} of {len(found)}" if found else ""
+
+
+def print_split(config, split, listed, case=None):
+    """Print the loaded and the not-loaded group of a with-skill configuration apart."""
+    for label, group, tail in (("loaded", split[0], ""), ("not loaded", split[1], listed)):
+        if group:
+            per_case = {case: dict(enumerate(group, 1))} if case else {r.extra["name"]: {1: r} for r in group}
+            st = Stat(per_case)
+            print(f"  {config} {label}: runs {len(group)} mean {show(st.mean)} error {err_text(st.var)}{tail}")
+
+
+def print_lead(cases, stats, pair_names):
+    """The overall lead line, or (when a with-skill run did not load the skill) the two groups apart."""
+    skill, base = pair_names
+    every = [r for c in cases.values() for r in c[skill].values()]
+    not_loaded = [r for r in every if r.extra.get("skill_loaded") is False]
+    if not_loaded:
+        print(f"  no lead computed: {len(not_loaded)} with-skill run(s) did not load the skill")
+        loaded = [r for r in every if r.extra.get("skill_loaded") is not False]
+        print_split(skill, (loaded, not_loaded), listed_text(not_loaded))
+    else:
+        gap, var = lead_of(stats[skill], stats[base])
+        print(f"  lead {signed(gap)} error of the lead {err_text(var)}")
+
+
 def case_block(case, configs):
     """Print one case (means, gap line, statement table); return (gap shown, better, equal, worse)."""
     print(f"case {case}")
@@ -373,10 +413,16 @@ def case_block(case, configs):
         )
     for config, runs in configs.items():
         print(f"  {config} permission denials: {denial_text(runs)}")
-    gap, var = lead_of(stats[skill], stats[base])
-    shown = var is not None and gap != 0 and gap * gap > TWO * TWO * var
-    note = "" if var is not None else " (only 1 run: error cannot be measured)"
-    print(f"  gap {signed(gap)} error of the gap {err_text(var)} {'shown' if shown else 'not shown'}{note}")
+    split = load_split(case, configs[skill])
+    if split:
+        shown = False
+        print(f"  no gap computed: {len(split[1])} with-skill run(s) did not load the skill")
+        print_split(skill, split, listed_text(split[1]), case)
+    else:
+        gap, var = lead_of(stats[skill], stats[base])
+        shown = var is not None and gap != 0 and gap * gap > TWO * TWO * var
+        note = "" if var is not None else " (only 1 run: error cannot be measured)"
+        print(f"  gap {signed(gap)} error of the gap {err_text(var)} {'shown' if shown else 'not shown'}{note}")
     better = equal = worse = 0
     runs_n = len(configs[skill])
     for i, (text, _) in enumerate(configs[skill][1].statements, 1):
@@ -576,8 +622,7 @@ def report(args):
             f"  {config}: runs {st.runs} mean {show(st.mean)} error {err_text(st.var)}"
             f" ({st.passed} of {st.total} statements passed)"
         )
-    gap, var = lead_of(stats[skill], stats[base])
-    print(f"  lead {signed(gap)} error of the lead {err_text(var)}")
+    print_lead(cases, stats, (skill, base))
     print(f"cases with gap shown: {shown_cases} of {len(cases)}")
     print(f"statements better {totals[0]} equal {totals[1]} worse {totals[2]} (by runs passed, skill against baseline)")
     print("recorded per configuration:")
