@@ -54,10 +54,12 @@ DECISION = re.compile(r"\b(?:decide|decides|choose|pick|ask|confirm|whether|then
 PLAIN_WORD = re.compile(r"^[a-z][a-z0-9_.+-]*$")
 NOT_COMMANDS = {"the", "a", "an", "this", "that", "it", "these", "those", "your", "my", "our", "its", "any", "each",
                 "all", "some", "no", "not", "one", "scope", "decision", "owner", "item", "step", "next"}
-PARTIAL = re.compile(r"\bPARTIAL\b", re.IGNORECASE)
+PARTIAL = re.compile(r"\b(?i:PARTIAL(?:LY)?)\b")
+NEGATED = re.compile(r"(?:\bnot|\bno\s+longer)\s+$", re.IGNORECASE)
 NOT_ISSUE = re.compile(r"\b(?:PRs?|pull\s+requests?|steps?)\s+#?\d+(?:\s*(?:,|/|and|&)\s*#?\d+)*", re.IGNORECASE)
 REAL_ISSUE = re.compile(r"#\d+|\bissues?\s+#?\d+", re.IGNORECASE)
-PR_LIST = re.compile(r"\b(?:PRs?|pull\s+requests?)\s+#?\d+(?:\s*(?:,|/|and|&)\s*#?\d+)*", re.IGNORECASE)
+PR_LIST = re.compile(r"\b(?:PRs?|pull\s+requests?)\s+#?\d+(?:\s*(?:,|/|and|&)\s*#?\d+)*|pull/(\d+)|\(#(\d+)\)",
+                     re.IGNORECASE)
 PR_LINE = re.compile(r"\bPR[ \t]+#?(\d+)[ \t]*:[ \t]*(open|merged|closed)\b[^\n]*?;[ \t]*waits[ \t]+for[ \t]*:[ \t]*([^\n]*)",
                      re.IGNORECASE)
 RECORD_SILENT = "the record does not say which check"
@@ -65,7 +67,9 @@ GENERIC_WORDS = {"green", "check", "checks", "the", "all", "ci", "its", "it", "t
                  "are", "is", "pass", "passes", "passing", "passed", "to", "be", "for", "and", "a", "of", "tests",
                  "test", "build", "builds", "pipeline", "workflow", "workflows", "run", "runs", "finish", "finishes"}
 SMALL_FILE = 400
-HEX_ID = re.compile(r"\b(?=[0-9a-f]*\d)(?=[0-9a-f]*[a-f])[0-9a-f]{7}\b")
+HEX_ID = re.compile(r"\b(?=[0-9a-f]*\d)(?=[0-9a-f]*[a-f])[0-9a-f]{6,7}\b", re.IGNORECASE)
+FLOAT_TOKEN = re.compile(r"\d+e\d+", re.IGNORECASE)
+VAGUE = {"green", "passing", "everything", "approval"}
 HEAD_LINE = re.compile(r"\bHead\b[^\n]*", re.IGNORECASE)
 FENCE = re.compile(r"^\s*(?:```|~~~)")
 CMD_TICK = re.compile(r"`([^`\n]+)`")
@@ -178,6 +182,15 @@ def first_command_problem(body: list[tuple[int, str]]) -> str | None:
     else:
         first_line = lines[0][1]
         span = first_line.strip()
+        if (len(lines) > 1 and FENCE.match(lines[1][1]) and not CMD_TICK.search(span)
+                and len(lines[1][1]) - len(lines[1][1].lstrip()) > len(first_line) - len(first_line.lstrip())):
+            for _, ln in lines[2:]:  # an indented fence belongs to its item: its first command is the item's command
+                if FENCE.match(ln):
+                    break
+                if ln.strip() and not ln.strip().startswith("#"):
+                    span += " `" + re.sub(r"^\$\s+", "", ln.strip()) + "`"
+                    break
+            lines = lines[:1]
         for _, ln in lines[1:]:
             if BULLET.match(ln) or FENCE.match(ln):
                 break
@@ -243,13 +256,18 @@ def has_issue(text: str) -> bool:
     return bool(REAL_ISSUE.search(NOT_ISSUE.sub("", text)))
 
 
+def is_partial(text: str) -> bool:
+    """PARTIAL or PARTIALLY, unless the word before it is "not" or "no longer"."""
+    return any(not NEGATED.search(text[: m.start()]) for m in PARTIAL.finditer(text))
+
+
 def remainder_fails(sec: dict[str, tuple[int, list[tuple[int, str]], str]]) -> list[tuple[int, str, str]]:
     out: list[tuple[int, str, str]] = []
     seen: set[int] = set()
     for name, (_, body, head) in sec.items():
         covered = name == "PARKED" and bool(has_issue(head) or FILER.search(head))
         for n, t in items(body):
-            if n in seen or not PARTIAL.search(CMD_TICK.sub("", t)):
+            if n in seen or not is_partial(CMD_TICK.sub("", t)):
                 continue
             seen.add(n)
             if covered or has_issue(t) or (NOISSUE.search(t) and FILER.search(t)):
@@ -267,7 +285,11 @@ def named_check(state: str, waits: str) -> bool:
     if w.startswith("nothing"):
         return state.lower() != "open"
     words = re.findall(r"[a-z0-9_]+", w)
-    return any(x not in GENERIC_WORDS for x in words)
+    if not any(x not in GENERIC_WORDS for x in words):
+        return False
+    if len(words) <= 4 and VAGUE & set(words) and "`" not in waits and not any(re.search(r"[_.\d-]", x) for x in w.split()):
+        return False
+    return True
 
 
 def pr_fails(text: str) -> list[tuple[int, str, str]]:
@@ -287,11 +309,11 @@ def pr_fails(text: str) -> list[tuple[int, str, str]]:
 def id_fails(text: str) -> list[tuple[int, str, str]]:
     out: list[tuple[int, str, str]] = []
     for n, ln in enumerate(text.split("\n"), 1):
-        out.extend((n, "ids", f"7-character id {m.group(0)}. Passes with: the id cut to 8 or more characters "
-                    "(copy 9 from `git rev-parse --short=9 <id>`)") for m in HEX_ID.finditer(ln))
+        out.extend((n, "ids", f"6 or 7-character id {m.group(0)}. Passes with: the id cut to 8 or more characters "
+                    "(copy 9 from `git rev-parse --short=9 <id>`)") for m in HEX_ID.finditer(ln) if not FLOAT_TOKEN.fullmatch(m.group(0)))
     heads = HEAD_LINE.findall(text)
-    if not any(re.search(r"\b[0-9a-f]{9,40}\b", h, re.IGNORECASE) for h in heads):
-        out.append((1, "ids", "the header's Head line holds no id of 9 or more characters. Passes with: "
+    if not any(re.search(r"(?<![0-9a-f])[0-9a-f]{40}(?![0-9a-f])", h, re.IGNORECASE) for h in heads):
+        out.append((1, "ids", "the header's Head line holds no 40-character id. Passes with: "
                     "`Head: <40 characters from git rev-parse HEAD>`"))
     return out
 
@@ -372,6 +394,7 @@ def new_rows(expect) -> None:
     expect("head-missing", GOOD.replace("Head", "Tip"), {"ids"})
     expect("seven-digit-number-ok", GOOD.replace("- Y.", "- Y costs 1234567 rupees."), set())
     i4d_rows(expect)
+    i4e_rows(expect)
 
 
 def i4d_rows(expect) -> None:
@@ -410,6 +433,40 @@ def i4d_rows(expect) -> None:
     expect("i4d-header-one-line", "Branch: x   Head: 0123456789abcdef0123456789abcdef01234567\n" + GOOD, set())
 
 
+def i4e_rows(expect) -> None:
+    """Rows for i4e (small corrections 1 to 8); each was written to fail first."""
+    nx = "## DONE\n- a.\n## PENDING\n- p.\n## BLOCKED\n- Nothing.\n## PARKED\n- Nothing.\n## NEXT\n"
+    pp = "## DONE\n- a.\n## PENDING\n{}\n## BLOCKED\n- Nothing.\n## PARKED\n- Nothing.\n## NEXT\n1. Run `git status`.\n"
+    prl = "- PR #5: open (gh pr view 5); waits for: "
+    # 1: vague short "waits for" field
+    for name, tail in (("being-green", "the checks being green."), ("everything", "everything."),
+                       ("approval", "approval.")):
+        expect("i4e-1-" + name, pp.format(prl + tail), {"pr"})
+    expect("i4e-1-backticked-ok", pp.format(prl + "`ci_local` being green."), set())
+    # 2: other ways to name a pull request
+    expect("i4e-2-pull-slash", pp.format("- see pull/688 for it."), {"pr"})
+    expect("i4e-2-paren-hash", pp.format("- merged earlier (#688)."), {"pr"})
+    # 3: PARTIALLY
+    expect("i4e-3-partially", pp.format("- c25 partially done."), {"remainder"})
+    expect("i4e-3-partially-issue", pp.format("- c25 partially done, issue #7."), set())
+    # 4: Head line holds exactly 40 hex characters
+    expect("head-nine-digits", "Head: 123456789\n" + GOOD, {"ids"})
+    expect("head-unknown-see", "Head: unknown (see abc123def)\n" + GOOD, {"ids"})
+    expect("head-39-hex", "Head: " + "0123456789abcdef" * 2 + "0123456\n" + GOOD, {"ids"})
+    expect("head-41-hex", "Head: " + "0123456789abcdef" * 2 + "012345678\n" + GOOD, {"ids"})
+    # 5: 6 to 7 character ids, any case
+    expect("i4e-5-upper-7", GOOD.replace("abc123456", "ABC1234"), {"ids"})
+    expect("i4e-5-six", GOOD.replace("abc123456", "abc12d"), {"ids"})
+    # 6: item 1 with an indented fence below it
+    expect("i4e-6-indented-fence", nx + "1. Run:\n   ```\n   git status\n   ```\n", set())
+    expect("i4e-6-indented-fence-placeholder", nx + "1. Run:\n   ```\n   git checkout <b>\n   ```\n", {"next"})
+    # 7: negated PARTIAL
+    expect("i4e-7-no-longer", pp.format("- c25 is no longer PARTIAL, merged."), set())
+    expect("i4e-7-not", pp.format("- c25 is not PARTIAL."), set())
+    # 8: a float such as 1e10000 is not an id
+    expect("i4e-8-float", GOOD.replace("- Y.", "- Y waited 1e10000 s."), set())
+
+
 def self_test() -> int:
     ok = True
 
@@ -426,14 +483,14 @@ def self_test() -> int:
     expect("no-parked-heading", GOOD.replace("## PARKED", "## LATER"), {"headings"})
     expect("parked-no-issue", GOOD.replace("see #12", "later"), {"parked"})
     expect("next-no-command", GOOD.replace("`python scripts/x.py`", "the script"), {"next"})
-    expect("inline-form", "- DONE: a.\n- PENDING: b.\n- BLOCKED: c.\n- PARKED: z (#9); y (issue 4).\n- NEXT: run `git status`.\n", set())
-    expect("inline-parked-bad", "- DONE: a.\n- PENDING: b.\n- BLOCKED: c.\n- PARKED: z (#9); y later.\n- NEXT: run `git status`.\n", {"parked"})
+    expect("inline-form", "- DONE: a.\n- PENDING: b.\n- BLOCKED: c.\n- PARKED: z, see #9; y (issue 4).\n- NEXT: run `git status`.\n", set())
+    expect("inline-parked-bad", "- DONE: a.\n- PENDING: b.\n- BLOCKED: c.\n- PARKED: z, see #9; y later.\n- NEXT: run `git status`.\n", {"parked"})
     expect("variant-headings", GOOD.replace("## BLOCKED", "## BLOCKED / WAITING ON THE OWNER").replace("## PARKED", "## PARKED (follow-ups)"), set())
     expect("empty", "", {"headings"})
-    expect("numbered-and-joint", "## 1. DONE\n- a.\n## 2. PARKED / BLOCKED\n- z (#9).\n## PENDING\n- p.\n## 3. NEXT (in order)\n1. Run `git status`.\n", set())
+    expect("numbered-and-joint", "## 1. DONE\n- a.\n## 2. PARKED / BLOCKED\n- z, see #9.\n## PENDING\n- p.\n## 3. NEXT (in order)\n1. Run `git status`.\n", set())
     expect("joint-parked-bad", "## DONE\n- a.\n## PENDING\n- p.\n## 2. PARKED / BLOCKED\n- z later.\n## 3. NEXT (in order)\n1. Run `git status`.\n", {"parked"})
     expect("heading-names-issue", GOOD.replace("see #12", "later").replace("## PARKED", "## PARKED (issue 709; stored-data changes)"), set())
-    expect("one-line-lettered-list", GOOD.replace("- Z not built, see #12.\n  more words about it.\n- Nothing else.", "(a) one thing; (b) another thing (#12); (c) a third"), set())
+    expect("one-line-lettered-list", GOOD.replace("- Z not built, see #12.\n  more words about it.\n- Nothing else.", "(a) one thing; (b) another thing, see #12; (c) a third"), set())
     expect("one-line-lettered-list-no-issue", GOOD.replace("- Z not built, see #12.\n  more words about it.\n- Nothing else.", "(a) one thing; (b) another thing; (c) a third"), {"parked"})
     expect("no-issue-yet-filer-in-item", GOOD.replace("see #12", "no issue yet, the owner files it"), set())
     expect("no-issue-yet-filer-in-part", GOOD.replace("- Z not built, see #12.", "The next session files them with gh.\n- Z not built, no issue yet."), set())
