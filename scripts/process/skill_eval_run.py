@@ -57,6 +57,7 @@ DEFAULT_SCRATCH = Path("/var/tmp/skill-eval")  # noqa: S108  # outside every mas
 HARNESS_SCRATCH_ROOT = Path("/tmp/claude-0")  # noqa: S108  # the session scratchpad root: always hidden from a contained call
 MAX_FAILED_ATTEMPTS = 3
 CONTAIN_FAILED = 97
+KIT_LOCK = Path("." + "factory") / ("factory" + ".lock")  # the lock file kit_file_guard looks for
 DROP_FROM_COPY = ("docs/process/skill-evals-unseen", "docs/process/skill-drafts", "docs/process/skill-evals")
 # Environment of the headless call: an ALLOWLIST (names only, never printed). Found by experiment on 7 Dec 2026 with one
 # real call ("say OK", model claude-sonnet-5-5, 1 turn, 3 calls): the call worked with only PATH, HOME, TERM,
@@ -398,6 +399,11 @@ def build_copy(repo, commit, copy, case_dir, a):
         raise Fault(f"FAULT git archive of {full} failed into {copy}: {tar.stderr.decode(errors='replace').strip()}")
     for rel in DROP_FROM_COPY:
         shutil.rmtree(copy / rel, ignore_errors=True)
+    # The copy's own kit_file_guard hook (loaded from the copy's settings) refuses writes to kit-owned paths such as
+    # the skill under test; by its documented rule "no lock file: allow every call" it fails open without the lock.
+    # Only the lock file goes, before the frozen commit is made (so it shows in no changed-files list); every other
+    # hook and the containment stay as they are. The copy is thrown away after the call.
+    (copy / KIT_LOCK).unlink(missing_ok=True)
     placed = arrange_skills(copy, a)
     place = case_dir / "place-files.sh"
     if place.is_file():
@@ -1230,6 +1236,7 @@ def run_in(a, work, case_dir, repo, full, task, texts):  # noqa: PLR0913, PLR091
             "forced": bool(a.force),
             "env_names": sorted(runner_env(work.copy, a.pass_env or [], work.private)),
             "containment": containment,
+            "kit_guard": "open" if not (work.copy / KIT_LOCK).exists() else "locked",
             "allow_leaky_refs": a.allow_leaky_refs,
             "copy_refs_applied": refs is not None,
             "copy_refs": refs or [],
@@ -1306,7 +1313,10 @@ FACTS_HEAD = "Facts at the frozen commit (checked read-only against the reposito
 HEX_ID = re.compile(r"(?<![\w/.\-])[0-9a-f]{7,40}(?![\w/\-]|\.\w)")
 PATH_EXT = re.compile(r"\.[A-Za-z][A-Za-z0-9]{0,5}$")
 PATH_BAD = re.compile(r"[<>$*?{}|;=,()\[\]\\]|^-|^https?:|^~")
-LINE_SUFFIX = re.compile(r":\d+(?:-\d+)?$")
+LINE_SUFFIX = re.compile(r"(?::\d+(?:-\d+)?){1,2}$")  # :line, :line-line, :line:col
+DIGIT_ID = re.compile(r"(?<![\w/.\-])\d{8,40}(?![\w/\-]|\.\w)")
+SYMBOL_CALL = re.compile(r"(?<![\w])([A-Za-z_]\w*)\s*\(")
+SYMBOL_DEF = re.compile(r"(?:^|\s)(?:def|function|async function)\s+([A-Za-z_]\w*)")
 
 
 def never_listed(path):
@@ -1366,7 +1376,45 @@ def shown(token):
     return CONTROL.sub(lambda m: f"\\x{ord(m.group()):02x}", token)
 
 
-def facts_text(repo, frozen, answer, placed=()):
+def symbols_in(text):
+    """Names of backticked `name(` calls and `def name` / `function name` tokens, in order of first appearance."""
+    found = []
+    for span in re.findall(r"`([^`\n]+)`", text):
+        for name in [*SYMBOL_CALL.findall(span), *SYMBOL_DEF.findall(span)]:
+            if name not in found:
+                found.append(name)
+    return found
+
+
+def digit_ids_in(text):
+    """Tokens of 8 to 40 decimal digits (bare or backticked), in order, without repeats."""
+    found = []
+    for hit in DIGIT_ID.findall(text):
+        if hit not in found:
+            found.append(hit)
+    return found
+
+
+def tree_suffix_matches(repo, frozen, path):
+    """Files of the frozen tree equal to `path` or ending in `/path` (git ls-tree -r --name-only, argv only)."""
+    done = subprocess.run(
+        ["git", "-C", str(repo), "ls-tree", "-r", "--name-only", frozen], capture_output=True, text=True, check=False
+    )
+    if done.returncode:
+        return []
+    return [f for f in done.stdout.splitlines() if f == path or f.endswith("/" + path)]
+
+
+def symbol_defined(repo, frozen, name):
+    """True when `def name`, `function name` or `const name` occurs in the frozen tree (git grep, argv only)."""
+    pattern = f"def {name}\\b|function {name}\\b|const {name}\\b"
+    done = subprocess.run(
+        ["git", "-C", str(repo), "grep", "-n", "-E", "-e", pattern, frozen, "--"], capture_output=True, check=False
+    )
+    return done.returncode == 0
+
+
+def facts_text(repo, frozen, answer, placed=()):  # noqa: C901, PLR0912
     """The text of facts.md for an answer ([(name, body)]): one `exists at the frozen commit: yes | no` line each.
 
     Paths: git cat-file -e <frozen>:<path>; ids: git merge-base --is-ancestor <id> <frozen> (unknown = no).
@@ -1384,8 +1432,22 @@ def facts_text(repo, frozen, answer, placed=()):
         done = subprocess.run(
             ["git", "-C", str(repo), "cat-file", "-e", f"{frozen}:{path}"], capture_output=True, check=False
         )
-        verdict = "yes" if done.returncode == 0 else ("yes (placed in the copy)" if path in placed else "no")
+        if done.returncode == 0:
+            verdict = "yes"
+        else:
+            found = tree_suffix_matches(repo, frozen, path)
+            if len(found) == 1:
+                verdict = f"yes, as {shown(found[0])}"
+            elif found:
+                verdict = f"ambiguous ({len(found)} matches)"
+            else:
+                verdict = "yes (placed in the copy)" if path in placed else "no"
         lines.append(f"`{path}`: exists at the frozen commit: {verdict}")
+    for name in symbols_in(text):
+        if has_control(name, frozen):
+            lines.append(f"`{shown(name)}` defined at the frozen commit: no")
+            continue
+        lines.append(f"`{name}` defined at the frozen commit: {'yes' if symbol_defined(repo, frozen, name) else 'no'}")
     for hid in ids_in(text):
         if has_control(hid, frozen):
             lines.append(f"`{shown(hid)}`: exists at the frozen commit: no")
@@ -1394,6 +1456,14 @@ def facts_text(repo, frozen, answer, placed=()):
             ["git", "-C", str(repo), "merge-base", "--is-ancestor", hid, frozen], capture_output=True, check=False
         )
         lines.append(f"`{hid}`: exists at the frozen commit: {'yes' if done.returncode == 0 else 'no'}")
+    for tok in digit_ids_in(text):
+        if tok in ids_in(text) or has_control(tok, frozen):
+            continue  # a backticked one has its line above; a plain number with no commit gets no line
+        done = subprocess.run(
+            ["git", "-C", str(repo), "cat-file", "-e", f"{tok}^{{commit}}"], capture_output=True, check=False
+        )
+        if done.returncode == 0:
+            lines.append(f"`{tok}`: commit exists at the frozen commit: yes")
     return "\n".join([FACTS_HEAD, *(lines or ["no path or commit id found in the answer"])]) + "\n"
 
 
@@ -1581,13 +1651,27 @@ def _close(given, counted):
 
 def extract_json(text):
     """The JSON object in a reply (fences and chatter around it allowed); fault when none."""
-    start, end = text.find("{"), text.rfind("}")
-    if start < 0 or end < start:
+    if "{" not in text:
         raise Fault("FAULT the grader reply holds no JSON object")
-    try:
-        return json.loads(text[start : end + 1])  # float-ok: pass rates, no money
-    except ValueError as exc:
-        raise Fault(f"FAULT the grader reply is not valid JSON ({exc})") from exc
+    decoder = json.JSONDecoder()
+    found, first_error = [], None
+    pos = text.find("{")
+    while pos >= 0:  # the first balanced object that parses at each "{"; chatter and stray braces are skipped
+        try:
+            value, end = decoder.raw_decode(text, pos)  # float-ok: pass rates, no money
+        except ValueError as exc:
+            first_error = first_error or exc
+            pos = text.find("{", pos + 1)
+            continue
+        if isinstance(value, dict):
+            found.append(value)
+        pos = text.find("{", end)
+    for value in found:
+        if "expectations" in value:
+            return value
+    if found:
+        return found[0]
+    raise Fault(f"FAULT the grader reply is not valid JSON ({first_error})")
 
 
 def summary_of(items):
@@ -1758,7 +1842,12 @@ def cmd_grade(a):
     if not has_answer(bodies):
         items = [{"text": t, "passed": False, "evidence": "no output"} for t in statements]
         summary = {**summary_of(items), "quote_misses": 0, "quote_misses_first": 0, "absent_passes": 0}
-        grading = {"expectations": items, "summary": summary, "notes": ["no model call: empty output"]}
+        grading = {
+            "expectations": items,
+            "summary": summary,
+            "notes": ["no model call: empty output"],
+            "parse_retries": 0,
+        }
     else:
         grading = model_grade(a, statements, prompt, run_dir, bodies, (case_dir, facts))
     if meta.get("outcome") == "timed_out" or meta.get("timed_out") is True:
@@ -1835,21 +1924,42 @@ def model_grade(a, statements, prompt, run_dir, bodies, case_facts):  # noqa: PL
             probe_containment(work.root / "probe", work.own)
         request = grader_request(prompt, statements)
         reply = grader_call(a, work, request, masks)
-        items = parse_items(extract_json(reply), statements)
-        first = quote_misses(items, bodies)
-        if not first:
-            return validate_grading(extract_json(reply), statements, bodies)
-        again = (
-            f"{request}\nYour previous reply:\n<<<\n{reply.strip()}\n>>>\n\nThe quotes of statement(s) "
-            f"{', '.join(str(n) for n in sorted(first))} do not hold against the answer files "
-            f"({'; '.join(r[0] for r in first.values())}). "
-            "Reply again with the whole JSON object; every quote must be copied exactly from one file of ./outputs/ "
-            "(at least 3 words), or fail the statement."
-        )
-        second = extract_json(grader_call(a, work, again, masks))
-        return validate_grading(second, statements, bodies, first)
+        retries = 0
+        try:
+            extract_json(reply)
+        except Fault as exc:  # one re-ask with the parse error, counted in grading.json as parse_retries
+            retries = 1
+            reply = grader_call(
+                a,
+                work,
+                f"{request}\nYour previous reply could not be read: {exc}\nYour previous reply:\n<<<\n{reply.strip()}\n"
+                ">>>\n\nPlease reply with only the JSON object (no text around it, no trailing commas).",
+                masks,
+            )
+        grading = grade_reply(a, work, (request, reply), (statements, bodies), masks)
+        grading["parse_retries"] = retries
+        return grading
     finally:
         work.drop()
+
+
+def grade_reply(a, work, asked, texts, masks):
+    """Parse one reply, re-ask once when quotes miss, validate. asked = (request, reply); texts = (statements, bodies)."""
+    request, reply = asked
+    statements, bodies = texts
+    items = parse_items(extract_json(reply), statements)
+    first = quote_misses(items, bodies)
+    if not first:
+        return validate_grading(extract_json(reply), statements, bodies)
+    again = (
+        f"{request}\nYour previous reply:\n<<<\n{reply.strip()}\n>>>\n\nThe quotes of statement(s) "
+        f"{', '.join(str(n) for n in sorted(first))} do not hold against the answer files "
+        f"({'; '.join(r[0] for r in first.values())}). "
+        "Reply again with the whole JSON object; every quote must be copied exactly from one file of ./outputs/ "
+        "(at least 3 words), or fail the statement."
+    )
+    second = extract_json(grader_call(a, work, again, masks))
+    return validate_grading(second, statements, bodies, first)
 
 
 def case_dirs(root):

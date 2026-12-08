@@ -158,6 +158,8 @@ def read_run(folder):
             attempts = count_of(info.get("attempts"))
             extra["skill_loaded"] = info.get("skill_loaded")
             extra["denials"] = count_of(info.get("permission_denials"))
+            if isinstance(info.get("permission_denials"), list):
+                extra["denial_names"] = [str(d) for d in info["permission_denials"]]
             if isinstance(info.get("containment"), dict):
                 extra["contained"] = info["containment"].get("on")
             if isinstance(info.get("hashes"), dict):
@@ -347,6 +349,16 @@ def subset(cases, names, config):
     return Stat({c: cases[c][config] for c in names})
 
 
+def denial_text(runs):
+    """`run-1 Bash, Write; run-2 none` (tool names denied per run), or `not recorded` when no run.json lists them."""
+    parts = []
+    for key in sorted(runs):
+        names = runs[key].extra.get("denial_names")
+        if names is not None:
+            parts.append(f"run-{key} {', '.join(names) if names else 'none'}")
+    return "; ".join(parts) if parts else "not recorded"
+
+
 def case_block(case, configs):
     """Print one case (means, gap line, statement table); return (gap shown, better, equal, worse)."""
     print(f"case {case}")
@@ -359,6 +371,8 @@ def case_block(case, configs):
             f"  {config}: runs {len(rates)} mean {show(stats[config].mean)} lowest {show(min(rates))} "
             f"highest {show(max(rates))} error {err_text(stats[config].var)}{extra}"
         )
+    for config, runs in configs.items():
+        print(f"  {config} permission denials: {denial_text(runs)}")
     gap, var = lead_of(stats[skill], stats[base])
     shown = var is not None and gap != 0 and gap * gap > TWO * TWO * var
     note = "" if var is not None else " (only 1 run: error cannot be measured)"

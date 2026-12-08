@@ -343,6 +343,16 @@ def test_outcomes_attempts_and_quote_misses_are_printed_or_not_recorded(tmp_path
     assert "without_skill: timeouts not recorded" in out
 
 
+def test_t7_permission_denials_are_printed_per_case_and_configuration(tmp_path):
+    build(tmp_path, [9, 9, 9], [3, 3, 3])
+    grade(tmp_path / "c1" / "with_skill" / "run-1", 9, run_info={"permission_denials": ["Bash", "Write"]})
+    grade(tmp_path / "c1" / "with_skill" / "run-2", 9, run_info={"permission_denials": []})
+    grade(tmp_path / "c1" / "with_skill" / "run-3", 9, run_info={"permission_denials": ["Bash"]})
+    _, out = run(tmp_path)
+    assert "  with_skill permission denials: run-1 Bash, Write; run-2 none; run-3 Bash" in out
+    assert "  without_skill permission denials: not recorded" in out
+
+
 # --- the rules ----------------------------------------------------------------------------------------------------
 
 OD_GOOD = {

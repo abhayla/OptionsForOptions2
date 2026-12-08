@@ -84,6 +84,13 @@ if grade:
     summary = {"passed": npass, "failed": len(items) - npass, "total": len(items), "pass_rate": npass / len(items)}
     if mode == "badsummary":
         summary["passed"] = 0
+    if mode == "badjson2" or (mode == "badjson" and ngrade == 1):
+        print('Here is my grading: {"expectations": [{"n": 1 "passed": true}')
+        sys.exit(0)
+    if mode == "fencedprose":
+        print("Verdict follows {n} per statement.\n```json\n" + json.dumps({"expectations": items, "summary": summary,
+              "notes": []}) + "\n```\nHope that helps {end}")
+        sys.exit(0)
     print("```json\n" + json.dumps({"expectations": items, "summary": summary, "notes": []}) + "\n```")
 elif mode != "empty":
     open("answer.md", "w", encoding="utf-8").write("the answer is written here\n")
@@ -1010,6 +1017,49 @@ def test_s7_one_reask_on_a_miss_and_quote_misses_in_the_summary(world, monkeypat
     assert (summary["passed"], summary["quote_misses"], summary["quote_misses_first"]) == (2, 0, 2)
 
 
+def test_i5c_extract_json_handles_fences_prose_and_braces_in_prose_and_faults_on_broken():
+    mod = load_module()
+    obj = {"expectations": [{"n": 1, "passed": True, "evidence": ["a b c"]}], "notes": []}
+    body = json.dumps(obj)
+    assert mod.extract_json(f"```json\n{body}\n```") == obj
+    assert mod.extract_json(f"Sure, here it is:\n{body}\nDone.") == obj
+    assert mod.extract_json(f"Per {{n}} statement: {body} and a stray }} here") == obj
+    assert mod.extract_json(f'{{"note": "x"}} then {body}') == obj  # the object with the expectations wins
+    for broken in ('{"expectations": [{"n": 1 "passed": true}', "no json at all", '{"expectations": [1,]}'):
+        with pytest.raises(mod.Fault):
+            mod.extract_json(broken)
+
+
+def test_i5c_invalid_json_reply_is_asked_again_once_and_counted(world, monkeypatch):
+    assert run_cmd(world).returncode == 0
+    monkeypatch.setenv("FAKE_MODE", "badjson")
+    assert grade_cmd(world).returncode == 0
+    grader_calls = [c for c in calls(world) if c["grade"]]
+    assert len(grader_calls) == 2
+    assert "reply with only the JSON object" in grader_calls[1]["stdin"]
+    grading = grading_json(world)
+    assert grading["parse_retries"] == 1
+    assert grading["summary"]["passed"] == 2
+
+
+def test_i5c_two_invalid_replies_fault_cleanly_with_no_grading(world, monkeypatch):
+    assert run_cmd(world).returncode == 0
+    monkeypatch.setenv("FAKE_MODE", "badjson2")
+    done = grade_cmd(world)
+    assert done.returncode == 2
+    assert "not valid JSON" in done.stdout
+    assert len([c for c in calls(world) if c["grade"]]) == 2
+    assert not (run_dir_of(world) / "grading.json").exists()
+
+
+def test_i5c_fenced_reply_with_prose_grades_with_no_retry(world, monkeypatch):
+    assert run_cmd(world).returncode == 0
+    monkeypatch.setenv("FAKE_MODE", "fencedprose")
+    assert grade_cmd(world).returncode == 0
+    assert len([c for c in calls(world) if c["grade"]]) == 1
+    assert grading_json(world)["parse_retries"] == 0
+
+
 def test_s7_a_quote_that_fails_twice_is_a_fail_and_counted(world):
     assert run_cmd(world).returncode == 0
     (run_dir_of(world) / "outputs" / "files" / "answer.md").write_text("other text\n", encoding="utf-8")
@@ -1865,6 +1915,123 @@ def test_i5b_grader_copy_holds_only_the_answer_files(tmp_path):
     root = tmp_path / "neutral" / "outputs"
     kept = sorted(p.relative_to(root).as_posix() for p in (tmp_path / "neutral").rglob("*") if p.is_file())
     assert kept == ["answer.md"]
+
+
+@pytest.fixture
+def t4_repo(tmp_path):
+    repo = tmp_path / "t4repo"
+    files = {
+        "backend/ofo_app/live_push.py": "def push_frame(x):\n    return x\n",
+        "backend/ofo_app/feed_health.py": "const helperFn = 2\n",
+        "a/dup.py": "x = 1\n",
+        "b/dup.py": "x = 2\n",
+        "web/app.js": "function renderChart() {}\n",
+        "README.md": "hi\n",
+    }
+    for rel, body in files.items():
+        (repo / rel).parent.mkdir(parents=True, exist_ok=True)
+        (repo / rel).write_text(body, encoding="utf-8")
+    sh(["git", "init", "-q"], repo)
+    sh(["git", "add", "-A"], repo)
+    sh(["git", "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "c"], repo)
+    return repo, sh(["git", "rev-parse", "HEAD"], repo).strip()
+
+
+def test_t4_short_path_is_looked_up_as_a_suffix_of_the_frozen_tree(t4_repo):
+    mod = load_module()
+    repo, frozen = t4_repo
+    answer = [
+        (
+            "stdout.txt",
+            "See `ofo_app/live_push.py:120` and `live_push.py:12:5` and `dup.py` and `README.md` and `zzz/none.py`.",
+        )
+    ]
+    text = mod.facts_text(repo, frozen, answer)
+    assert "`ofo_app/live_push.py`: exists at the frozen commit: yes, as backend/ofo_app/live_push.py" in text
+    assert "`live_push.py`: exists at the frozen commit: yes, as backend/ofo_app/live_push.py" in text
+    assert "`dup.py`: exists at the frozen commit: ambiguous (2 matches)" in text
+    assert "`README.md`: exists at the frozen commit: yes\n" in text
+    assert "`zzz/none.py`: exists at the frozen commit: no" in text
+
+
+def test_t4_backticked_symbols_are_checked_with_git_grep_as_argv(t4_repo, monkeypatch):
+    mod = load_module()
+    repo, frozen = t4_repo
+    seen = []
+    real = mod.subprocess.run
+    monkeypatch.setattr(mod.subprocess, "run", lambda cmd, **kw: (seen.append((cmd, kw)), real(cmd, **kw))[1])
+    answer = [("stdout.txt", "Call `push_frame(x)` and `def renderChart` and `function renderChart` and `ghost()`.")]
+    text = mod.facts_text(repo, frozen, answer)
+    assert "`push_frame` defined at the frozen commit: yes" in text
+    assert "`renderChart` defined at the frozen commit: yes" in text
+    assert "`ghost` defined at the frozen commit: no" in text
+    greps = [c for c, _ in seen if "grep" in c]
+    assert greps and all(isinstance(c, list) and not kw.get("shell") for c, kw in seen)
+    assert any("def ghost\\b|function ghost\\b|const ghost\\b" in " ".join(c) for c in greps)
+
+
+def test_t4_symbol_and_suffix_values_with_control_characters_never_reach_git(t4_repo, monkeypatch):
+    mod = load_module()
+    repo, frozen = t4_repo
+    seen = []
+    real = mod.subprocess.run
+    monkeypatch.setattr(mod.subprocess, "run", lambda cmd, **kw: (seen.append(cmd), real(cmd, **kw))[1])
+    monkeypatch.setattr(mod, "symbols_in", lambda text: ["bad\x00name", "push_frame"])
+    text = mod.facts_text(repo, frozen, [("stdout.txt", "`a\x00b/c.py` `push_frame(`")])
+    assert "`push_frame` defined at the frozen commit: yes" in text
+    assert "bad\\x00name` defined at the frozen commit: no" in text
+    assert "\x00" not in text
+    assert all("\x00" not in part for cmd in seen for part in cmd)
+
+
+def _digit_commit(repo):
+    """A commit whose id starts with 9 decimal digits (found by varying the commit date)."""
+    tree = sh(["git", "rev-parse", "HEAD^{tree}"], repo).strip()
+    for n in range(20000):
+        env = {**os.environ, "GIT_COMMITTER_DATE": f"{1700000000 + n} +0000", "GIT_AUTHOR_DATE": f"{1700000000 + n} +0000",
+               "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t", "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t"}
+        sha = sh(["git", "commit-tree", tree, "-m", f"d{n}"], repo, env=env).strip()
+        if sha[:9].isdigit():
+            return sha
+    raise AssertionError("no digit-only id found")
+
+
+def test_i5c_digit_only_commit_id_that_resolves_gets_a_line_and_a_plain_number_does_not(t4_repo):
+    mod = load_module()
+    repo, frozen = t4_repo
+    sha = _digit_commit(repo)
+    tok = sha[:9]
+    answer = [("stdout.txt", f"The fix landed in {tok}; the count is 123456789 and the date 20261208.")]
+    text = mod.facts_text(repo, frozen, answer)
+    assert f"`{tok}`: commit exists at the frozen commit: yes" in text
+    assert "123456789" not in text
+    assert "20261208" not in text
+
+
+def test_i5c_grader_quote_with_a_full_hash_passes():
+    mod = load_module()
+    sha = "e1b210d88729f37a0e94740d443815d8e7c8720a"
+    bodies = mod.bodies_of([("a.md", f"Head: {sha}\n")])
+    assert mod.quote_problem(f"Head: {sha}", bodies) is None
+
+
+def test_t7_copy_has_no_kit_lock_file_and_run_json_says_kit_guard_open(world):
+    repo = world["repo"]
+    lock = repo / (".fact" + "ory") / ("fact" + "ory.lock")
+    lock.parent.mkdir()
+    lock.write_text("files: []\n", encoding="utf-8")
+    sh(["git", "add", "-A"], repo)
+    sh(["git", "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "with lock"], repo)
+    sha = sh(["git", "rev-parse", "HEAD"], repo).strip()
+    (world["case"] / "case.yaml").write_text(f"name: case-a\nfrozen_commit: {sha}\n", encoding="utf-8")
+    assert run_cmd(world, "without_skill", 1, "--keep-copy").returncode == 0
+    meta = run_json(world)
+    copy = pathlib.Path(meta["copy_path"])
+    assert not (copy / lock.relative_to(repo)).exists()
+    assert (copy / "README.md").is_file()  # the rest of the copy is untouched
+    assert meta["kit_guard"] == "open"
+    assert all("fact" + "ory" not in f for f in meta["changed_files"] + meta["deleted_files"])
+    assert meta["containment"]  # containment is still recorded: only the kit lock was dropped
 
 
 def test_t6_file_line_quote_of_25_chars_passes_and_12_chars_fails():
