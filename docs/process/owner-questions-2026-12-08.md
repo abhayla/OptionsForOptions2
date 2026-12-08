@@ -40,3 +40,17 @@ and the recommendation. Nothing below changes a product behaviour.
   without the exact count; keep the 6 names and the per-branch fact.
 - Other options: keep it and add a skill line "sort branches into verified and inferred and state both counts"; or
   leave both as they are.
+
+## Answers (8 Dec 2026, night, in chat)
+
+- **Q1** Owner, verbatim: "Yes, go with your recommendation". Means: build a gated feedback loop. Failures are captured
+  automatically as new test cases; a drafted fix must improve the new case and keep every old case at least as good;
+  then the owner approves. Skills 3 and 5 go live into it now; skill 4 after one fix so it stops cutting content;
+  skills 6 to 8 after their first measured run.
+- **Q2** Owner, verbatim: "Go with your recommendation". Means: manual-start skills stay manual
+  (`disable-model-invocation: true` is kept); the scoring tool and the loop start them by name (`/<skill-name> ` before
+  the case prompt). Done in `scripts/process/skill_eval_run.py` (commit 232c99800).
+- **Q3** Owner, verbatim: "A". Means: reword skill-3 statement 2 of missed-branches-after-hand-list to check the
+  per-branch evidence and that the 3 hedged branches get less confidence, without the exact count.
+- **Q4** Owner, verbatim: "A". Means: overnight, apply only changes that both reviews mark general; one-sided,
+  case-fitted or test-case changes wait for the owner; nothing goes live or merges without the owner.
