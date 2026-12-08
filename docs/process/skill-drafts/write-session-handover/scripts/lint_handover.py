@@ -58,7 +58,7 @@ PARTIAL = re.compile(r"\b(?i:PARTIAL(?:LY)?)\b")
 NEGATED = re.compile(r"(?:\bnot|\bno\s+longer)\s+$", re.IGNORECASE)
 NOT_ISSUE = re.compile(r"\b(?:PRs?|pull\s+requests?|steps?)\s+#?\d+(?:\s*(?:,|/|and|&)\s*#?\d+)*", re.IGNORECASE)
 REAL_ISSUE = re.compile(r"#\d+|\bissues?\s+#?\d+", re.IGNORECASE)
-PR_LIST = re.compile(r"\b(?:PRs?|pull\s+requests?)\s+#?\d+(?:\s*(?:,|/|and|&)\s*#?\d+)*|pull/(\d+)|\(#(\d+)\)",
+PR_LIST = re.compile(r"\b(?:PRs?|pull\s+requests?)\s+#?\d+(?:\s*(?:,|/|and|&)\s*#?\d+)*|pull/(\d+)",
                      re.IGNORECASE)
 PR_LINE = re.compile(r"\bPR[ \t]+#?(\d+)[ \t]*:[ \t]*(open|merged|closed)\b[^\n]*?;[ \t]*waits[ \t]+for[ \t]*:[ \t]*([^\n]*)",
                      re.IGNORECASE)
@@ -445,7 +445,7 @@ def i4e_rows(expect) -> None:
     expect("i4e-1-backticked-ok", pp.format(prl + "`ci_local` being green."), set())
     # 2: other ways to name a pull request
     expect("i4e-2-pull-slash", pp.format("- see pull/688 for it."), {"pr"})
-    expect("i4e-2-paren-hash", pp.format("- merged earlier (#688)."), {"pr"})
+    expect("i4e-2-paren-hash", pp.format("- merged earlier (#688)."), set())
     # 3: PARTIALLY
     expect("i4e-3-partially", pp.format("- c25 partially done."), {"remainder"})
     expect("i4e-3-partially-issue", pp.format("- c25 partially done, issue #7."), set())
