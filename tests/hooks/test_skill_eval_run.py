@@ -1,6 +1,7 @@
 """skill_eval_run: history-cut copy, skill placement, grading validation, resume, containment; the call is a fake."""
 
 # ruff: noqa: S603, S607, S105, S108, RUF001, PLR2004  (fixed argument lists; literal counts; curly quotes are the test data)
+import hashlib
 import importlib.util
 import json
 import os
@@ -2598,27 +2599,79 @@ def manual_skill(tmp_path, manual=True):
     return d
 
 
-def test_manual_start_skill_prompt_begins_with_slash_name(world, tmp_path):
+def sha(text):
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def test_manual_start_skill_body_is_injected_before_the_case_prompt(world, tmp_path):
     assert run_cmd(world, "with_skill", 1, "--skill-dir", str(manual_skill(tmp_path))).returncode == 0
-    assert calls(world)[-1]["stdin"].startswith("/demo Do the task.")
+    sent = calls(world)[-1]["stdin"]
+    expect = (
+        "The user started the skill /demo. Its instructions follow between the markers.\n"
+        "<<<SKILL demo\n# Demo heading\n\nbody\nSKILL>>>\n\nDo the task."
+    )
+    assert sent == expect
+    assert "disable-model-invocation" not in sent
+    assert not sent.startswith("/demo")
     meta = run_json(world, "with_skill")
-    # plain output with no stream proves nothing: null, not True (GC-SKILLS2 t9)
-    assert (meta["skill_started_by_name"], meta["skill_loaded"], meta["skill_use_unproven"]) == (True, None, True)
+    assert meta["skill_start"] == "injected"
+    assert meta["skill_injected_sha256"] == sha("# Demo heading\n\nbody")
+    assert (meta["skill_loaded"], meta["skill_loaded_evidence"]) == (True, "injected by the tool")
+    assert meta["sent_prompt_sha256"] == sha(expect)
+    assert "skill_use_unproven" not in meta
 
 
-def by_name_meta(world, tmp_path, monkeypatch, mode):
-    monkeypatch.setenv("FAKE_MODE", mode)
-    assert run_cmd(world, "with_skill", 1, "--skill-dir", str(manual_skill(tmp_path))).returncode == 0
-    return run_json(world, "with_skill")
+def test_extra_manual_skills_are_injected_in_order(world, tmp_path):
+    extra = tmp_path / "xs"
+    extra.mkdir()
+    (extra / "SKILL.md").write_text("---\nname: lanes\ndisable-model-invocation: true\n---\n# Lanes\n", "utf-8")
+    auto = tmp_path / "au"
+    auto.mkdir()
+    (auto / "SKILL.md").write_text("---\nname: other\n---\n# Other\n", "utf-8")
+    done = run_cmd(
+        world, "with_skill", 1, "--skill-dir", str(manual_skill(tmp_path)),
+        "--extra-skill-dir", f"lanes={extra}", "--extra-skill-dir", f"other={auto}",
+    )
+    assert done.returncode == 0
+    sent = calls(world)[-1]["stdin"]
+    assert sent.index("<<<SKILL demo") < sent.index("<<<SKILL lanes")
+    assert "<<<SKILL other" not in sent
+    assert sent.endswith("SKILL>>>\n\nDo the task.")
+    meta = run_json(world, "with_skill")
+    assert [x["name"] for x in meta["skill_injected"]] == ["demo", "lanes"]
 
 
-@pytest.mark.parametrize(("mode", "loaded"), [("name_body", True), ("stream_ok", True), ("name_plain", None),
-                                              ("name_readonly", None)])
-def test_by_name_loaded_only_with_proof_in_stream(world, tmp_path, monkeypatch, mode, loaded):
-    meta = by_name_meta(world, tmp_path, monkeypatch, mode)
-    assert meta["skill_loaded"] is loaded
-    assert meta.get("skill_use_unproven", False) is (loaded is None)
-    assert meta["skill_started_by_name"] is True
+def test_metadata_passes_across_configs_with_different_sent_prompts_and_reruns(world, tmp_path):
+    manual = str(manual_skill(tmp_path))
+    assert run_cmd(world, "with_skill", 1, "--skill-dir", manual).returncode == 0
+    for config, n in (("with_skill", 2), ("with_skill", 3), ("old_skill", 1), ("without_skill", 1)):
+        args = ("--skill-dir", manual) if config != "without_skill" else ()
+        done = run_cmd(world, config, n, *args)
+        assert done.returncode == 0, done.stdout + done.stderr
+    meta = json.loads((world["out"] / "case-a" / "eval_metadata.json").read_text(encoding="utf-8"))
+    assert meta["prompt"] == "Do the task."
+    sent = {run_json(world, c, n)["sent_prompt_sha256"] for c, n in (("with_skill", 1), ("without_skill", 1))}
+    assert len(sent) == 2
+
+
+def test_metadata_faults_on_changed_case_prompt(world, tmp_path):
+    manual = str(manual_skill(tmp_path))
+    assert run_cmd(world, "with_skill", 1, "--skill-dir", manual).returncode == 0
+    prompt = world["case"] / "prompt.md"
+    prompt.write_text("Do another task.", encoding="utf-8")
+    done = run_cmd(world, "without_skill", 1)
+    assert done.returncode != 0
+    assert "differs" in done.stdout + done.stderr
+
+
+def test_unit_check_metadata_compares_the_case_prompt_and_commit(tmp_path):
+    mod = load_module()
+    meta = tmp_path / "eval_metadata.json"
+    meta.write_text(json.dumps({"prompt": "P", "commit": "c1", "hashes": {}}), encoding="utf-8")
+    mod.check_metadata(meta, "P", "c1", {})
+    for prompt, commit in (("Q", "c1"), ("P", "c2")):
+        with pytest.raises(mod.Fault):
+            mod.check_metadata(meta, prompt, commit, {})
 
 
 def test_stream_shape_of_a_real_run_has_no_command_marker():
@@ -2644,6 +2697,7 @@ def test_auto_skill_and_without_skill_prompts_have_no_slash(world, tmp_path):
     assert run_cmd(world, "with_skill", 1, "--skill-dir", str(manual_skill(tmp_path, manual=False))).returncode == 0
     assert calls(world)[-1]["stdin"].startswith("Do the task.")
     assert run_json(world, "with_skill")["skill_started_by_name"] is False
+    assert "skill_start" not in run_json(world, "with_skill")
     assert run_cmd(world, "without_skill", 1).returncode == 0
     assert calls(world)[-1]["stdin"].startswith("Do the task.")
     assert run_json(world, "without_skill")["skill_started_by_name"] is False

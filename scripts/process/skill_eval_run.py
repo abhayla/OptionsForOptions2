@@ -1355,20 +1355,37 @@ def cmd_run(a):
     return code
 
 
-def started_by_name(a, copy):
-    """True for a with-skill run whose placed SKILL.md has `disable-model-invocation: true` (manual-start skill)."""
+def manual_start_skills(a, copy):
+    """[(name, body)] of the manual-start skills of a with-skill/old-skill run, in order: the skill under test, then
+    each --extra-skill-dir skill whose placed SKILL.md has `disable-model-invocation: true`."""
     if a.config == "without_skill":
-        return False
-    name = a.skill_name_in_copy or a.skill
-    md = copy / ".claude" / "skills" / name / "SKILL.md"
-    if not md.is_file():
-        return False
-    return split_front(read_text(md))[0].get("disable-model-invocation", "").lower() == "true"
+        return []
+    names = [a.skill_name_in_copy or a.skill] + [n for n, _ in extra_items(a)]
+    found = []
+    for name in names:
+        md = copy / ".claude" / "skills" / name / "SKILL.md"
+        if md.is_file():
+            settings, body = split_front(read_text(md))
+            if settings.get("disable-model-invocation", "").lower() == "true":
+                found.append((name, body))
+    return found
+
+
+def injected_prompt(skills, case_prompt):
+    """The prompt a manual-start run sends: what the slash command does in an interactive session, each skill body
+    in a fixed wrapper before the case prompt."""
+    blocks = "".join(
+        f"The user started the skill /{name}. Its instructions follow between the markers.\n"
+        f"<<<SKILL {name}\n{body}\nSKILL>>>\n\n"
+        for name, body in skills
+    )
+    return blocks + case_prompt
 
 
 def skill_loaded_of(a, parsed, by_name):
     """True, False or None (not known) for a with-skill run. A run started by name is loaded only on proof in the
-    stream (expansion marker, Skill tool call, or the skill body in a user or system event); no proof is None."""
+    stream (expansion marker, Skill tool call, or the skill body in a user or system event); no proof is None.
+    Old run.json files only; the tool now injects manual-start skills (skill_start "injected")."""
     if a.config == "without_skill":
         return None
     loaded = None
@@ -1406,16 +1423,13 @@ def run_in(a, work, case_dir, repo, full, task, texts):  # noqa: PLR0913, PLR091
         "own": work.own if masks is not None else None,
         "broad": containment.get("broad_plan"),
     }
-    by_name = started_by_name(a, work.copy)
-    if by_name:
-        prompt = f"/{a.skill_name_in_copy or a.skill} {prompt}"
-    code, out, err, timed_out = headless(a.runner_cmd, prompt, work.copy, opts)
+    injected = manual_start_skills(a, work.copy)
+    by_name = bool(injected)
+    sent = injected_prompt(injected, prompt) if injected else prompt  # `prompt` stays the CASE prompt
+    code, out, err, timed_out = headless(a.runner_cmd, sent, work.copy, opts)
     seconds = round(time.monotonic() - start, 1)
     ended = now()
-    marker = None
-    if by_name:
-        marker = skill_body_marker(work.copy / ".claude" / "skills" / (a.skill_name_in_copy or a.skill) / "SKILL.md")
-    parsed = parse_stream(out, a.skill_name_in_copy or a.skill, marker if by_name else None)
+    parsed = parse_stream(out, a.skill_name_in_copy or a.skill)
     outcome = classify(code, timed_out, parsed)
     new = work.stage / "run"
     outputs = new / "outputs"
@@ -1446,7 +1460,17 @@ def run_in(a, work, case_dir, repo, full, task, texts):  # noqa: PLR0913, PLR091
     attempts_path = run_dir.parent / f"attempts-run-{a.run}.jsonl"
     attempt_count = counted_attempts(attempts_path) + (0 if a.force else 1)
     attempt_count = max(attempt_count, 1)
-    loaded = skill_loaded_of(a, parsed, by_name)
+    loaded = True if injected else skill_loaded_of(a, parsed, False)
+    injection = (
+        {
+            "skill_start": "injected",
+            "skill_injected_sha256": sha256_of("\n".join(b for _, b in injected)),
+            "skill_injected": [{"name": n, "sha256": sha256_of(b)} for n, b in injected],
+            "skill_loaded_evidence": "injected by the tool",
+        }
+        if injected
+        else {}
+    )
     write_json(
         new / "run.json",
         {
@@ -1463,7 +1487,8 @@ def run_in(a, work, case_dir, repo, full, task, texts):  # noqa: PLR0913, PLR091
             "model_messages": parsed["model_messages"] if parsed else None,
             "skill_loaded": loaded,
             "skill_started_by_name": by_name,
-            **({"skill_use_unproven": True} if by_name and loaded is None else {}),
+            **injection,
+            "sent_prompt_sha256": sha256_of(sent),
             "skill_in_program_list": parsed["skill_listed"] if parsed else None,
             "skills_loaded": parsed["skills_loaded"] if parsed else [],
             "permission_denials": parsed["permission_denials"] if parsed else [],

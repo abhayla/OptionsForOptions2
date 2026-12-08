@@ -197,13 +197,17 @@ earlier loop and the later one); no script computes it.
    `attempts-run-<n>.jsonl`, and after 3 failed attempts the script refuses with exit 2). run.json also records whether
    a with-skill run loaded the skill (`skill_loaded`: a Skill tool call naming it, or a `<command-name>` expansion of it in
    the stream), the skills loaded, and denied tool calls. Manual-start skills (SKILL.md front matter
-   `disable-model-invocation: true`) are started by name (owner, 8 Dec 2026, Q2): the prompt on stdin begins with
-   `/<skill-name> ` followed by the case prompt. The run counts as loaded only on proof in the stream: a `<command-name>`
-   expansion, a Skill tool call for it, or the placed SKILL.md's first body heading in a user text or system event (not a
-   tool result). Otherwise run.json records `skill_loaded: null`, `skill_started_by_name: true`, `skill_use_unproven: true`,
-   and `skill_eval_spread` prints "use not proven" and computes no lead. A real headless stream (7 Dec 2026) does not echo
-   the prompt and has no `<command-name>` event: the skill name appears only in the init event's `skills` and
-   `slash_commands` lists, so a by-name run is often unproven. Other skills and without_skill runs get the case prompt as it is. The outputs are built in a staging folder; a `--force` run replaces the earlier run only after its call returned
+   `disable-model-invocation: true`) are injected by the tool (owner, 8 Dec 2026, Q2; GC-SKILLS2 t10), because `/name`
+   does nothing in a headless run (a real stream, 8 Dec 2026, shows no expansion, no Skill call). The tool does what the slash
+   command does interactively: it puts the SKILL.md body (front matter removed) before the case prompt, in a fixed wrapper:
+   `The user started the skill /<name>. Its instructions follow between the markers.\n<<<SKILL <name>\n<body>\nSKILL>>>\n\n<case prompt>`.
+   This applies to with_skill and old_skill runs, for the skill under test and then each manual-start `--extra-skill-dir`
+   skill, in order. run.json records `skill_start: "injected"`, `skill_injected_sha256` (hash of the injected body; the
+   per-skill hashes are in `skill_injected`), `skill_loaded: true`, `skill_loaded_evidence: "injected by the tool"`, and
+   `sent_prompt_sha256` (hash of what was sent, every run). Old run.json fields (`skill_started_by_name`,
+   `skill_use_unproven`) are still read by `skill_eval_spread`. eval_metadata.json holds the CASE prompt (prompt.md text)
+   and commit; every run, whatever it sends, is compared to that, so configs with different sent prompts do not fault and
+   a changed prompt.md or commit does. Auto skills and without_skill runs get the case prompt as it is. The outputs are built in a staging folder; a `--force` run replaces the earlier run only after its call returned
    (an erroring forced run leaves the old one). The copy is deleted at once unless `--keep-copy`. A failed run is never
    graded (`grade` exits 2).
 9. `grade` gives a second Sonnet call a request built inside the script, with `./statements.md` (statement sentences
