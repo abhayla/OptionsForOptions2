@@ -270,6 +270,25 @@ def test_hashes_that_differ_between_runs_are_exit_2(tmp_path):
     assert "hash grading.skill_files differs in c1/with_skill: run-3 against run-1" in out
 
 
+def test_per_answer_facts_hash_may_differ_between_runs(tmp_path):
+    build(tmp_path, [9, 9, 9], [3, 3, 3])
+    for n in (1, 2, 3):
+        grade(tmp_path / "c1" / "with_skill" / f"run-{n}", 9, hashes={**HASHES, "facts": f"fff{n}"})
+    code, out = run(tmp_path)
+    assert code == 0, out
+    assert "FAULT" not in out
+
+
+def test_differing_statements_hash_still_faults_when_facts_also_differ(tmp_path):
+    build(tmp_path, [9, 9, 9], [3, 3, 3])
+    grade(tmp_path / "c1" / "with_skill" / "run-1", 9, hashes={**HASHES, "facts": "f1"})
+    grade(tmp_path / "c1" / "with_skill" / "run-2", 9, hashes={**HASHES, "facts": "f2", "statements": "zzz"})
+    grade(tmp_path / "c1" / "with_skill" / "run-3", 9, hashes={**HASHES, "facts": "f3"})
+    code, out = run(tmp_path)
+    assert code == 2
+    assert "hash grading.statements differs in c1/with_skill: run-2 against run-1" in out
+
+
 def test_run_json_hashes_are_compared_too(tmp_path):
     build(tmp_path, [9, 9, 9], [3, 3, 3])
     for n, h in enumerate(["p1", "p1", "p2"], 1):

@@ -186,6 +186,9 @@ def short(value):
     return "sha256:" + hashlib.sha256(json.dumps(value, sort_keys=True).encode()).hexdigest()[:10]
 
 
+PER_ANSWER_HASHES = frozenset({"facts"})  # not compared across runs
+
+
 def check_consistent(case, config, runs, allow_unhashed, notes):
     """Fault when statement lists or recorded hashes differ between the runs; record what was compared."""
     where = f"{case}/{config}"
@@ -204,9 +207,13 @@ def check_consistent(case, config, runs, allow_unhashed, notes):
         if set(run.hashes) != set(first.hashes):
             raise Fault(f"FAULT recorded hash fields differ in {where}: run-{n} against run-{min(runs)}")
         for key, value in run.hashes.items():
+            if key.rsplit(".", 1)[-1] in PER_ANSWER_HASHES:
+                continue  # facts.md is written per answer, so its hash differs between runs by design
             if value != first.hashes[key]:
                 raise Fault(f"FAULT hash {key} differs in {where}: run-{n} against run-{min(runs)}")
-    shown = ", ".join(f"{k} {short(v)}" for k, v in sorted(first.hashes.items()))
+    shown = ", ".join(
+        f"{k} {short(v)}" for k, v in sorted(first.hashes.items()) if k.rsplit(".", 1)[-1] not in PER_ANSWER_HASHES
+    )
     notes.append(f"hashes {where} (equal in all {len(runs)} runs): {shown}")
 
 
