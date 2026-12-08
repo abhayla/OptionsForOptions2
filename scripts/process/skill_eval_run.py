@@ -235,6 +235,12 @@ def resolve_commit(repo, commit):
     return git(["rev-parse", "--verify", commit + "^{commit}"], repo).strip()
 
 
+def fetch_into(repo, ref, copy):
+    """Fetch one ref of the main repository into the copy, then delete .git/FETCH_HEAD (it names the repository path)."""
+    git(["fetch", "-q", "--no-tags", str(repo), ref], copy)
+    (Path(copy) / ".git" / "FETCH_HEAD").unlink(missing_ok=True)
+
+
 def git(args, cwd, **kw):
     """Run git; fault with its message on failure."""
     done = subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True, check=False, **kw)
@@ -418,7 +424,7 @@ def frozen_history(repo, full, copy):
     Guard: no commit reachable from the frozen commit may touch a hidden folder (Fault, exit 2, naming the commit).
     Return {origin_main, commits, guard}.
     """
-    git(["fetch", "-q", "--no-tags", str(repo), full], copy)
+    fetch_into(repo, full, copy)
     git(["update-ref", "refs/remotes/origin/main", full], copy)
     refuse_hidden(copy, full, "origin/main")
     git(["symbolic-ref", "HEAD", "refs/heads/main"], copy)
@@ -487,7 +493,7 @@ def branch_history(repo, full, copy, name, base):
     The placed files stay untracked. The guard (exit 2) covers every commit reachable from either branch.
     Return {branch, base, commits, base_tree, guard}; base_tree is the tree of the copy as the run starts it.
     """
-    git(["fetch", "-q", "--no-tags", str(repo), full], copy)
+    fetch_into(repo, full, copy)
     git(["update-ref", f"refs/heads/{name}", full], copy)
     git(["update-ref", "refs/heads/main", base], copy)
     refuse_hidden(copy, full, f"refs/heads/{name}", "refs/heads/main")
@@ -547,7 +553,7 @@ def apply_copy_refs(repo, copy, pairs, frozen):
         sha = resolve_source(repo, source)
         if sha is None:
             raise Fault(f"FAULT copy-refs.txt names a ref the main repository does not have: {source} ({repo})")
-        git(["fetch", "-q", "--no-tags", str(repo), sha], copy)
+        fetch_into(repo, sha, copy)
         git(["update-ref", name, sha], copy)
         records.append({"name": name, "source": source, "sha": sha, **ref_facts(copy, sha, frozen_ts)})
     if git(["remote"], copy).strip():
@@ -1305,7 +1311,8 @@ def paths_in(text):
     found = []
     for span in re.findall(r"`([^`\n]+)`", text):
         for raw in span.split():
-            tok = LINE_SUFFIX.sub("", raw.strip("\"',.;:")).removeprefix("./").rstrip("/")
+            tok = raw.lstrip("\"'").removeprefix("./")  # a leading "." belongs to the name (.claude, .github)
+            tok = LINE_SUFFIX.sub("", tok.rstrip("\"',.;:")).rstrip("/")
             if not tok or PATH_BAD.search(tok) or not ("/" in tok or PATH_EXT.search(tok)):
                 continue
             if HEX_ID.fullmatch(tok) or tok in found:
@@ -1315,18 +1322,33 @@ def paths_in(text):
 
 
 def ids_in(text):
-    """Hex ids of 7 to 40 characters: a digit is required (so plain words such as `defaced` are not ids)."""
+    """Hex ids of 7 to 40 characters: a digit is required (so plain words such as `defaced` are not ids), and a hex
+    letter a-f too unless the token is in backticks (so a bare number such as 1234567 is not an id)."""
     found = []
     for hit in HEX_ID.findall(text):
-        if re.search(r"\d", hit) and hit not in found:
+        ticked = f"`{hit}`" in text
+        if re.search(r"\d", hit) and (ticked or re.search(r"[a-f]", hit)) and hit not in found:
             found.append(hit)
     return found
 
 
-def facts_text(repo, frozen, answer):
+def placed_names(case_dir, run_meta, bodies):
+    """Paths that exist only in the copy: the case's files/, the skill files placed, the answer files the run kept."""
+    names = set((run_meta or {}).get("skill_files_placed") or [])
+    files = Path(case_dir) / "files"
+    if files.is_dir():
+        names.update(f.relative_to(files).as_posix() for f in files.rglob("*") if f.is_file())
+    for name, _ in bodies:
+        if name.startswith("files/"):
+            names.add(name[len("files/") :])
+    return sorted(names)
+
+
+def facts_text(repo, frozen, answer, placed=()):
     """The text of facts.md for an answer ([(name, body)]): one `exists at the frozen commit: yes | no` line each.
 
     Paths: git cat-file -e <frozen>:<path>; ids: git merge-base --is-ancestor <id> <frozen> (unknown = no).
+    A path not in the frozen tree but in `placed` gets "yes (placed in the copy)".
     Read-only, main repository; the case's graders, SOURCE.md and hidden folders are never listed.
     """
     text = "\n".join(body for _, body in answer)
@@ -1337,7 +1359,11 @@ def facts_text(repo, frozen, answer):
         done = subprocess.run(
             ["git", "-C", str(repo), "cat-file", "-e", f"{frozen}:{path}"], capture_output=True, check=False
         )
-        lines.append(f"`{path}`: exists at the frozen commit: {'yes' if done.returncode == 0 else 'no'}")
+        if done.returncode == 0:
+            verdict = "yes"
+        else:
+            verdict = "yes (placed in the copy)" if path in placed else "no"
+        lines.append(f"`{path}`: exists at the frozen commit: {verdict}")
     for hid in ids_in(text):
         done = subprocess.run(
             ["git", "-C", str(repo), "merge-base", "--is-ancestor", hid, frozen], capture_output=True, check=False
@@ -1676,7 +1702,7 @@ def cmd_grade(a):
     hashes = case_hashes(prompt, statements, repo)
     check_grading_texts(load_json(run_dir.parent.parent / "eval_metadata.json"), meta, hashes)
     bodies = answer_bodies(run_dir / "outputs")
-    facts = facts_text(repo, meta.get("commit") or frozen, bodies)
+    facts = facts_text(repo, meta.get("commit") or frozen, bodies, placed_names(case_dir, meta, bodies))
     hashes["facts"] = sha256_of(facts)
     started = now()
     clock = time.monotonic()

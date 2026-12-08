@@ -1727,3 +1727,66 @@ def test_i4a_a_base_that_is_not_an_ancestor_exits_2(branchy):
     done = run_cmd(branchy)
     assert done.returncode == 2
     assert "ancestor" in done.stdout
+
+
+# ---- i4d: test tool facts (leading-dot paths, placed files, bare numbers) and FETCH_HEAD ----
+
+
+def test_i4d_leading_dot_paths_keep_their_dot():
+    mod = load_module()
+    text = "See `./CLAUDE.md`, `.claude/rules/kit/spec-first.md`, `.github/workflows` and `cat ./x/y.txt,`."
+    assert mod.paths_in(text) == [
+        "CLAUDE.md",
+        ".claude/rules/kit/spec-first.md",
+        ".github/workflows",
+        "x/y.txt",
+    ]
+
+
+def test_i4d_leading_dot_paths_are_found_at_the_frozen_commit(world):
+    mod = load_module()
+    repo = world["repo"]
+    (repo / ".claude" / "rules").mkdir(parents=True)
+    (repo / ".claude" / "rules" / "r.md").write_text("r\n", encoding="utf-8")
+    (repo / "CLAUDE.md").write_text("c\n", encoding="utf-8")
+    sh(["git", "add", "-A"], repo)
+    sh(["git", "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "dot"], repo)
+    frozen = sh(["git", "rev-parse", "HEAD"], repo).strip()
+    text = mod.facts_text(repo, frozen, [("stdout.txt", "`./CLAUDE.md` and `.claude/rules/r.md`")])
+    assert "`CLAUDE.md`: exists at the frozen commit: yes\n" in text
+    assert "`.claude/rules/r.md`: exists at the frozen commit: yes\n" in text
+
+
+def test_i4d_placed_paths_are_yes_placed_in_the_copy(world):
+    mod = load_module()
+    answer = [("stdout.txt", "Run `cat branch-commits-over-main.txt`, then open `handover.md` and `nope/x.py`.")]
+    text = mod.facts_text(world["repo"], world["sha"], answer, ["branch-commits-over-main.txt", "handover.md"])
+    assert "`branch-commits-over-main.txt`: exists at the frozen commit: yes (placed in the copy)" in text
+    assert "`handover.md`: exists at the frozen commit: yes (placed in the copy)" in text
+    assert "`nope/x.py`: exists at the frozen commit: no" in text
+
+
+def test_i4d_placed_names_cover_case_files_skill_files_and_kept_answer_files(tmp_path):
+    mod = load_module()
+    case = tmp_path / "case"
+    (case / "files").mkdir(parents=True)
+    (case / "files" / "a.txt").write_text("a\n", encoding="utf-8")
+    names = mod.placed_names(case, {"skill_files_placed": [".claude/skills/s/SKILL.md"]}, [("files/handover.md", "x")])
+    assert names == [".claude/skills/s/SKILL.md", "a.txt", "handover.md"]
+
+
+def test_i4d_bare_numbers_are_not_ids_but_hex_and_backticked_are():
+    mod = load_module()
+    assert mod.ids_in("It cost 1234567 rupees and 20261108 too.") == []
+    assert mod.ids_in("commit abc1234 and 1234567890ab") == ["abc1234", "1234567890ab"]
+    assert mod.ids_in("the number `1234567` in backticks") == ["1234567"]
+
+
+def test_i4d_fetch_head_is_deleted_after_a_branch_fetch(branchy):
+    assert run_cmd(branchy).returncode == 0
+    assert not (copy_of(branchy) / ".git" / "FETCH_HEAD").exists()
+
+
+def test_i4d_fetch_head_is_deleted_after_main_line_and_ref_fetches(with_refs):
+    assert run_cmd(with_refs, "without_skill", 1, "--allow-leaky-refs").returncode == 0
+    assert not (copy_of(with_refs) / ".git" / "FETCH_HEAD").exists()
