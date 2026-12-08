@@ -1424,7 +1424,6 @@ def run_in(a, work, case_dir, repo, full, task, texts):  # noqa: PLR0913, PLR091
         "broad": containment.get("broad_plan"),
     }
     injected = manual_start_skills(a, work.copy)
-    by_name = bool(injected)
     sent = injected_prompt(injected, prompt) if injected else prompt  # `prompt` stays the CASE prompt
     code, out, err, timed_out = headless(a.runner_cmd, sent, work.copy, opts)
     seconds = round(time.monotonic() - start, 1)
@@ -1460,13 +1459,15 @@ def run_in(a, work, case_dir, repo, full, task, texts):  # noqa: PLR0913, PLR091
     attempts_path = run_dir.parent / f"attempts-run-{a.run}.jsonl"
     attempt_count = counted_attempts(attempts_path) + (0 if a.force else 1)
     attempt_count = max(attempt_count, 1)
-    loaded = True if injected else skill_loaded_of(a, parsed, False)
+    # Loaded by injection only when the skill under test itself was injected; an injected extra proves nothing.
+    under_test_injected = (a.skill_name_in_copy or a.skill) in {n for n, _ in injected}
+    loaded = True if under_test_injected else skill_loaded_of(a, parsed, False)
     injection = (
         {
             "skill_start": "injected",
             "skill_injected_sha256": sha256_of("\n".join(b for _, b in injected)),
             "skill_injected": [{"name": n, "sha256": sha256_of(b)} for n, b in injected],
-            "skill_loaded_evidence": "injected by the tool",
+            **({"skill_loaded_evidence": "injected by the tool"} if under_test_injected else {}),
         }
         if injected
         else {}
@@ -1486,7 +1487,6 @@ def run_in(a, work, case_dir, repo, full, task, texts):  # noqa: PLR0913, PLR091
             "num_turns": parsed["num_turns"] if parsed else None,
             "model_messages": parsed["model_messages"] if parsed else None,
             "skill_loaded": loaded,
-            "skill_started_by_name": by_name,
             **injection,
             "sent_prompt_sha256": sha256_of(sent),
             "skill_in_program_list": parsed["skill_listed"] if parsed else None,

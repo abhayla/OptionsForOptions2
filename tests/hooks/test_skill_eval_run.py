@@ -2693,14 +2693,29 @@ def test_stream_shape_of_a_real_run_has_no_command_marker():
     assert mod.parse_stream(out, "demo", "# Demo heading")["skill_body_seen"] is True
 
 
+def test_loaded_only_when_the_skill_under_test_itself_was_injected(world, tmp_path):
+    """An injected extra must not mark an auto skill under test as loaded; the stream decides (t11)."""
+    extra = tmp_path / "xs"
+    extra.mkdir()
+    (extra / "SKILL.md").write_text("---\nname: lanes\ndisable-model-invocation: true\n---\n# Lanes\n", "utf-8")
+    auto = manual_skill(tmp_path, manual=False)
+    done = run_cmd(world, "with_skill", 1, "--skill-dir", str(auto), "--extra-skill-dir", f"lanes={extra}")
+    assert done.returncode == 0, done.stdout + done.stderr
+    meta = run_json(world, "with_skill")
+    assert [x["name"] for x in meta["skill_injected"]] == ["lanes"]
+    assert meta["skill_loaded"] is not True
+    assert meta.get("skill_loaded_evidence") != "injected by the tool"
+    assert "skill_started_by_name" not in meta
+
+
 def test_auto_skill_and_without_skill_prompts_have_no_slash(world, tmp_path):
     assert run_cmd(world, "with_skill", 1, "--skill-dir", str(manual_skill(tmp_path, manual=False))).returncode == 0
     assert calls(world)[-1]["stdin"].startswith("Do the task.")
-    assert run_json(world, "with_skill")["skill_started_by_name"] is False
+    assert "skill_started_by_name" not in run_json(world, "with_skill")
     assert "skill_start" not in run_json(world, "with_skill")
     assert run_cmd(world, "without_skill", 1).returncode == 0
     assert calls(world)[-1]["stdin"].startswith("Do the task.")
-    assert run_json(world, "without_skill")["skill_started_by_name"] is False
+    assert "skill_started_by_name" not in run_json(world, "without_skill")
 
 
 def test_slash_expansion_in_stream_counts_as_loaded():
