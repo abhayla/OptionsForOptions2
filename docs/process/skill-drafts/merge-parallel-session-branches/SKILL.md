@@ -26,14 +26,18 @@ checked against), and every merge goes through the project's scripts. Paths are 
 ## Steps
 1. **Stock table, one row per branch.** `git fetch`; columns: head sha, files changed since the merge base, new
    migration ids, new codes/ids/pins in shared registries, and the behaviour it decided in its own report (read each
-   report's "decided" and "replaces" lines). Below it write two lists, each filled from the table:
+   report's "decided" and "replaces" lines). Every cell is filled: a value or "none"; one line per branch for each
+   registry, "none" included. Below it write two lists, each filled from the table:
    - **Values taken twice** (migration number, template code, pin, registry key), even when the wording differs: the
      value is the clash. Settle each by renumbering exactly one side: the side already pinned or named by another
      lane's report keeps its value; the other is renamed, and anything chained to it (revision id, down-revision,
      module name, pins) is re-pointed. Write which side and why. List every branch's codes, not only the clashing ones.
    - **Behaviour two branches rule on differently** (one report's rule stricter or different from another's for the
-     same thing): the branch whose rule changes what older tests pin goes last and alone, the older branch's tests for
-     that thing run right after it, and on red it is left out and the owner of the red tests is named.
+     same thing). Compare each branch's decided behaviour with every other branch of the wave AND with what is already
+     on the target branch (a report's "replaces", "stricter than" and "changes" lines name earlier work). For a branch
+     that changes earlier behaviour the order table carries three cells: the older tests that run right after it, by
+     name; on red it is left out; the owner of the red tests is named and their tests are not edited. The branch whose
+     rule changes what older tests pin goes last and alone.
 2. **Overlap.** `python scripts/orchestrator/overlap_gate.py <older-worktree> <older-start-ref> <younger-worktree>
    [planned-files.txt]`. Exit 1 names shared files, exit 2 means a worktree was unreadable; both are reports to quote.
    For a file two branches both changed, the plan names which branch's version stays and lists what the other loses
@@ -44,8 +48,8 @@ checked against), and every merge goes through the project's scripts. Paths are 
 4. **Rehearse in a scratch worktree, one branch at a time.** Rules: a generated file is regenerated with its tool; a
    data file such as a pin list is the union of both sides; removing another branch's test needs the owner's word and
    goes in the report. After EVERY hand edit, and on every new rehearsal tree (not only the first), run
-   `python scripts/ruff_ratchet.py` (seconds) and
-   `grep -nE '^(<<<<<<<|=======|>>>>>>>)' <each hand-edited file>`, then read the output. A command the harness
+   `python scripts/ruff_ratchet.py` (seconds; it passes when it exits 0 and no rule is above its baseline) and
+   `grep -nE '^(<<<<<<<|=======|>>>>>>>)' <each hand-edited file>`, then read the output (the marker search passes when it prints nothing). A command the harness
    blocked has not run, so it is not a pass. A hit is fixed and both commands are run again before the commit.
 5. **Preflight after each pair meets:** `python scripts/orchestrator/merge_preflight.py` (minutes; stops at the first
    red layer). It type-checks the backend only, so for frontend branches that meet, name the frontend build and its
@@ -54,7 +58,8 @@ checked against), and every merge goes through the project's scripts. Paths are 
    `python scripts/orchestrator/merge_audit.py . <branch-tip-before-merge> <main-ref> <merged-head> [allowed-extra-file...]`
    e.g. `merge_audit.py . e8114de 9f075f1 34b8346` (tip, main, merged head); the main ref is not the lane's sha. No
    arguments crashes it. Exit 1 names a dropped change, an unexpected difference, or a conflict marker. Read the
-   "changed on both sides" list: both sides' lines must still be there. After the wave, count migration heads.
+   "changed on both sides" list: both sides' lines must still be there. After the wave, `alembic heads` prints one line. For each shared registry name its uniqueness test by path (search
+   the tests folder for it) and run it after the merge that brings the second writer in.
 7. **Checks table, then the long check.** One row per check: what, on which head, after which merges, how long.
    State the number of long checks (`python scripts/orchestrator/prepush.py`, `--full` after a large merge) and what
    triggers another; none per branch. Immediately before each long check, `git ls-remote` every branch and put the
@@ -69,6 +74,7 @@ checked against), and every merge goes through the project's scripts. Paths are 
 
 ## Report
 One table: branch, head merged, order position, checks run with result lines, left out and why (the failing test and
-the owner of that test), refusals quoted. Hand-over for a refusal: PR, full reviewed sha, the check results read for
+the owner of that test), refusals quoted. When asked for a plan before anything has run, the hand-over is the same list with a slot per item and the command
+whose output fills it; never invent a sha, a result line or a refusal text. Hand-over for a refusal: PR, full reviewed sha, the check results read for
 that head, the refusal text, the one action the owner must take. Confirm each merge with
 `git merge-base --is-ancestor <head> main` or a read of the PR state; a branch not confirmed is "not merged".
