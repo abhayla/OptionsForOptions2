@@ -2,8 +2,9 @@
 
 Goal: improve the six not-yet-good skills and the runner that scores them (`docs/process/skills-improve-plan-2026-12-07.md`)
 Standing-direction step: skill improvement as set in `docs/process/standing-direction.md`
-Branch: claude/gc-skills2-improve (draft PR #903); this note is committed on gc-skills2-h2 (not pushed)
-Head: c0d29fb34 (`git rev-parse c0d29fb34`; PR #903 head; CI green on it, as reported by the main session)
+Branch: claude/gc-skills2-improve (draft PR #903); this note is committed on gc-skills2-h2 and again on gc-skills2-h3 (not pushed)
+Head: c0d29fb344cacae4034d4606f8abe03b037c4d20 (`git rev-parse c0d29fb34`; PR #903 head; the handover commit sits on top of it; CI green on it, as reported by the main session)
+PR #903: open, draft (gh pr view 903); waits for: the owner's answers in docs/process/owner-questions-2026-12-09.md; CI green on c0d29fb34 (api, domain-tests, coverage, changes, close-keywords)
 Commits since the first handover: 17 (`git log --oneline 0f906f052..c0d29fb34`)
 Earlier handover: `docs/process/session-handover-2026-12-08-gc-skills2.md`; questions: `docs/process/owner-questions-2026-12-09.md`
 
@@ -28,18 +29,18 @@ Earlier handover: `docs/process/session-handover-2026-12-08-gc-skills2.md`; ques
 ## DONE
 
 - PR #903 (draft), head c0d29fb34, CI green on it. Nothing went live and nothing was merged tonight.
-- Skills 1 and 2 are live on main (unchanged).
-- Scores, recounted from the grading files. open = tuning cases; unseen = new cases written by an independent auditor
+- Skills 1 and 2 are live on main (unchanged by the commits in `0f906f052..c0d29fb34`).
+- Scores (commit c0d29fb34), recounted from the grading files. open = tuning cases; unseen = new cases written by an independent auditor
   from real sessions. Columns: with the skill / live skill (or old) / without.
 
 | skill | open (with / live-old / without) | unseen (with / live-old / without) | reading |
 |---|---|---|---|
-| 3 audit-unmerged-branches | 0.82 / - / 0.39 | unseen-v2 0.69 / - / 0.67 | lead not shown |
+| 3 audit-unmerged-branches | 0.82 / - / 0.39 | unseen-v2 0.69 / - / 0.67 | lead not shown; unseen cases fixed in a235cb9e3 |
 | 4 write-session-handover | 0.70 / - / 0.58 (5 cases) | unseen-v2 0.73 / - / 0.82 | worse than no skill; 30 of 30 first writes refused by a hook |
-| 5 fix-bug-and-all-similar-cases | 0.74 / - / 0.48 | unseen-v1 (5 cases) 0.41 / - / 0.38 | lead not shown |
+| 5 fix-bug-and-all-similar-cases | 0.74 / - / 0.48 | unseen-v1 (5 cases) 0.41 / - / 0.38 | lead not shown; new cases in df96700d9 |
 | 6 merge-parallel-session-branches | 0.81 / - / 0.39 (manual-start, injected) | unseen-v1 0.44 / - / 0.38 | lead not shown; 1 of 2 cases shown |
 | 7 owner-decision (draft) | 0.77 / 0.51 live / 0.47 | unseen-v1 0.79 / 0.74 live / 0.70 | lead over none +0.08 (+-0.036) shown; better than live on 3 of 4 cases; rule not met (0.79 < 0.80; away lead +0.14 < 0.20) |
-| 8 coordinate-parallel-sessions | 0.59 / 0.44 live lanes / 0.38 | unseen-v1 0.45 / 0.47 / 0.55 | worse than no skill; comparison unfair (Fable review) |
+| 8 coordinate-parallel-sessions | 0.59 / 0.44 live lanes / 0.38 | unseen-v1 0.45 / 0.47 / 0.55 | worse than no skill; comparison unfair (Fable review); runner fix 1b604989e |
 
 - Tool work tonight (`git log --oneline 0f906f052..c0d29fb34`; 17 commits):
   - 30eacd270 GC-SKILLS2 t8: contained runs get the proxy CA and login files they need (the containment login fix)
@@ -68,7 +69,7 @@ Earlier handover: `docs/process/session-handover-2026-12-08-gc-skills2.md`; ques
 
 ## PENDING
 
-- Owner answers Q1 to Q9 in `docs/process/owner-questions-2026-12-09.md`. Triggered by: the owner reading it. Approved by: the owner.
+- Owner answers Q1 to Q9 in `docs/process/owner-questions-2026-12-09.md`. Triggered by: the owner reading it. Approved by: the owner. No issue yet; the main session files it.
 - Worktree and scratch cleanup (TTL 48h, F1), carried from the 8 Dec handover: the `gc-skills2-*` worktrees under `.claude/worktrees/` and `eval-pin-*`; scratch under `/var/tmp`. Remove links first; count tracked files before and after. No issue yet; the main session files it.
 - Friction rows of 8 and 9 Dec for the `improve` skill pass. No issue yet; the main session files it.
 - Harvest issue for the kit gate verifier_inflight_gate in abhayla/Startup-Factory (carried; kit files are never edited here).
@@ -76,13 +77,13 @@ Earlier handover: `docs/process/session-handover-2026-12-08-gc-skills2.md`; ques
 
 ## BLOCKED
 
-- Everything that would make a skill live or merge PR #903: the owner (Q1 to Q4 of `docs/process/owner-questions-2026-12-09.md`).
-- Skill 4 audit fixes (Q9) and any new skill 3, 4, 5 tuning: wait for the owner and for new unseen cases.
-- Older owner items, still open (no new question): delete the 105 merged branches offered (`docs/process/branch-audit-2026-12-07.md`); decide the 15 unmerged branches; issue #902 (scenario tests fail during market hours); Cloudflare token rotation (no record found where this is written).
+- Everything that would make a skill live or merge PR #903: the owner (Q1 to Q4 of `docs/process/owner-questions-2026-12-09.md`). stays open: every skill go-live and the PR #903 merge until the owner answers. No issue yet; the main session files it.
+- Skill 4 audit fixes (Q9) and any new skill 3, 4, 5 tuning: wait for the owner and for new unseen cases. stays open: skill 4 fixes and skill 3, 4, 5 tuning until Q9 is answered and new unseen cases exist. No issue yet; the main session files it.
+- Older owner items, still open (no new question): delete the 105 merged branches offered (`docs/process/branch-audit-2026-12-07.md`); decide the 15 unmerged branches; issue #902 (scenario tests fail during market hours); Cloudflare token rotation (no record found where this is written). stays open: each of these until the owner decides it.
 
 ## PARKED
 
-- Tuning of skills 3, 4, 5, 6 and 8 until Q1, Q3, Q4 and Q8 are answered (rule B1). Skill 5 stays PARTIAL. No issue yet; the main session files it as "Skills 3 to 8 tuning parked until owner answers 9 Dec questions".
+- Tuning of skills 3, 4, 5, 6 and 8 until Q1, Q3, Q4 and Q8 are answered (rule B1). Skill 5 stays PARTIAL. no issue yet, the main session files it, title Skills 3 to 8 tuning parked until owner answers 9 Dec questions.
 
 ## NEXT
 
