@@ -1,0 +1,16 @@
+main b089f90a93847152c722f92b83fa26ce43c5f5ad
+refs/remotes/origin/chore/process-tooling-1127 refs/remotes/origin/chore/process-tooling-1127
+refs/remotes/origin/feat/0058-plan-acceptance-1127 refs/remotes/origin/feat/0058-plan-acceptance-1127
+refs/remotes/origin/feat/coordinator-core-1128 refs/remotes/origin/feat/coordinator-core-1128
+refs/remotes/origin/feat/real-same-screens-be-1128 refs/remotes/origin/feat/real-same-screens-be-1128
+refs/remotes/origin/feat/real-same-screens-fe-1128 refs/remotes/origin/feat/real-same-screens-fe-1128
+refs/remotes/origin/fix/pnl-totals-1127 refs/remotes/origin/fix/pnl-totals-1127
+refs/remotes/origin/fix/r2-builder-2-1128 refs/remotes/origin/fix/r2-builder-2-1128
+refs/remotes/origin/fix/r2-pages-1128 refs/remotes/origin/fix/r2-pages-1128
+refs/remotes/origin/fix/r3-backend-b1b-1128 refs/remotes/origin/fix/r3-backend-b1b-1128
+refs/remotes/origin/fix/screen-findings-1126 refs/remotes/origin/fix/screen-findings-1126
+refs/remotes/origin/test/r2-plan-walk-1128 refs/remotes/origin/test/r2-plan-walk-1128
+refs/remotes/origin/test/r3-plan-walk-2-1128 refs/remotes/origin/test/r3-plan-walk-2-1128
+refs/remotes/origin/test/r3-plan-walk-3-1128 refs/remotes/origin/test/r3-plan-walk-3-1128
+refs/remotes/origin/test/r3-plan-walk-4-1129 refs/remotes/origin/test/r3-plan-walk-4-1129
+refs/remotes/origin/test/r3-proof-w2-1128 refs/remotes/origin/test/r3-proof-w2-1128
