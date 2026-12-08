@@ -437,7 +437,7 @@ LEAK_PATHS = (
 
 def refuse_hidden(copy, full, *revs):
     """Guard: no commit reachable from the given revisions may touch a hidden folder (Fault naming the first)."""
-    touching = git(["log", "--format=%h %s", *revs, "--", *LEAK_PATHS], copy).splitlines()
+    touching = git(["log", "--full-history", "--format=%h %s", *revs, "--", *LEAK_PATHS], copy).splitlines()
     if touching:
         raise Fault(
             f"FAULT history of the frozen commit {full} has {len(touching)} commit(s) touching a hidden folder, "

@@ -481,6 +481,34 @@ def test_history_touching_a_hidden_folder_exits_2_naming_the_commit(world):
     assert not copies(world)
 
 
+def test_side_branch_commit_touching_a_hidden_folder_is_caught_after_a_merge_drops_it(world):
+    repo = world["repo"]
+    ident = ["git", "-c", "user.name=t", "-c", "user.email=t@t"]
+    home = sh(["git", "branch", "--show-current"], repo).strip()
+    sh(["git", "checkout", "-q", "-b", "clean", "HEAD~1"], repo)
+    sh(["git", "checkout", "-q", "-b", "side"], repo)
+    hidden = repo / "docs/process/skill-evals-unseen/leak.md"
+    hidden.parent.mkdir(parents=True, exist_ok=True)
+    hidden.write_text("leak\n", encoding="utf-8")
+    sh(["git", "add", "-A"], repo)
+    sh([*ident, "commit", "-q", "-m", "side leak"], repo)
+    sh(["git", "checkout", "-q", "clean"], repo)
+    (repo / "mainline.md").write_text("m\n", encoding="utf-8")
+    sh(["git", "add", "-A"], repo)
+    sh([*ident, "commit", "-q", "-m", "mainline"], repo)
+    sh([*ident, "merge", "-q", "-s", "ours", "--no-ff", "-m", "merge drops side", "side"], repo)
+    sha = sh(["git", "rev-parse", "HEAD"], repo).strip()
+    sh(["git", "checkout", "-q", home], repo)  # back to the world's branch: the standard file is read from the checkout
+    # the merge's tree has no hidden file: without --full-history the side commit is simplified away
+    assert "leak.md" not in sh(["git", "ls-tree", "-r", "--name-only", sha], repo)
+    (world["case"] / "case.yaml").write_text(f"name: case-a\nfrozen_commit: {sha}\n", encoding="utf-8")
+    (world["case"] / "copy-refs.txt").write_text(f"main {sha}\n", encoding="utf-8")
+    done = run_cmd(world)
+    assert done.returncode == 2, done.stdout
+    assert "touching a hidden folder" in done.stdout
+    assert "2 commit(s) touching a hidden folder" in done.stdout  # the merge and the dropped side commit
+
+
 def test_a_case_without_copy_refs_has_no_history_record(world):
     assert run_cmd(world).returncode == 0
     assert run_json(world)["history"] is None
