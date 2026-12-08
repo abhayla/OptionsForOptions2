@@ -695,3 +695,18 @@ def test_t6_old_and_new_listed_keys_are_both_read(tmp_path):
     code, out = run(tmp_path)
     assert code == 0
     assert lines_with(out, "with_skill not loaded:", "in the program list in 3 of 3")
+
+
+# --- GC-SKILLS2 t9: a by-name run with no proof of use is not proven, so no lead -----------------------------------------
+
+
+def test_t9_unproven_use_gives_no_lead_and_is_printed(tmp_path):
+    unproven = {"skill_loaded": None, "skill_started_by_name": True, "skill_use_unproven": True}
+    for n, extra in enumerate(({"skill_loaded": True}, {"skill_loaded": True}, unproven), 1):
+        grade(tmp_path / "c1" / "with_skill" / f"run-{n}", 9, run_info={**extra, "outcome": "ok"})
+        grade(tmp_path / "c1" / "without_skill" / f"run-{n}", 4, run_info={"outcome": "ok"})
+    code, out = run(tmp_path)
+    assert code == 0
+    assert not lines_with(out, "  lead "), out
+    assert "no lead computed: 1 with-skill run(s) use not proven" in out
+    assert lines_with(out, "with_skill use not proven:", "runs 1")

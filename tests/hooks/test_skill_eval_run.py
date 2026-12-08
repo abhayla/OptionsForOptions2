@@ -112,6 +112,14 @@ elif mode != "empty":
         stream("error_max_turns", "max_turns", 1)
     if mode == "stream_ok":
         stream("success", "completed", 0, skill="demo")
+    if mode == "name_body":
+        print(json.dumps({"type": "user", "message": {"content": [{"type": "text", "text": "# Demo heading\nbody"}]}}))
+        stream("success", "completed", 0)
+    if mode == "name_readonly":
+        print(json.dumps({"type": "user", "message": {"content": [{"type": "tool_result", "content": "# Demo heading"}]}}))
+        stream("success", "completed", 0)
+    if mode == "name_plain":
+        stream("success", "completed", 0)
     if mode == "denied":
         stream("success", "completed", 0, denials=[{"tool_name": "Bash"}])
     if mode == "streamerr":
@@ -2584,7 +2592,7 @@ def manual_skill(tmp_path, manual=True):
     d = tmp_path / ("manual" if manual else "auto")
     d.mkdir()
     flag = "disable-model-invocation: true\n" if manual else ""
-    (d / "SKILL.md").write_text(f"---\nname: demo\ndescription: d\n{flag}---\n\nbody\n", encoding="utf-8")
+    (d / "SKILL.md").write_text(f"---\nname: demo\ndescription: d\n{flag}---\n\n# Demo heading\n\nbody\n", encoding="utf-8")
     return d
 
 
@@ -2592,7 +2600,42 @@ def test_manual_start_skill_prompt_begins_with_slash_name(world, tmp_path):
     assert run_cmd(world, "with_skill", 1, "--skill-dir", str(manual_skill(tmp_path))).returncode == 0
     assert calls(world)[-1]["stdin"].startswith("/demo Do the task.")
     meta = run_json(world, "with_skill")
-    assert (meta["skill_started_by_name"], meta["skill_loaded"]) == (True, True)
+    # plain output with no stream proves nothing: null, not True (GC-SKILLS2 t9)
+    assert (meta["skill_started_by_name"], meta["skill_loaded"], meta["skill_use_unproven"]) == (True, None, True)
+
+
+def by_name_meta(world, tmp_path, monkeypatch, mode):
+    monkeypatch.setenv("FAKE_MODE", mode)
+    assert run_cmd(world, "with_skill", 1, "--skill-dir", str(manual_skill(tmp_path))).returncode == 0
+    return run_json(world, "with_skill")
+
+
+@pytest.mark.parametrize(("mode", "loaded"), [("name_body", True), ("stream_ok", True), ("name_plain", None),
+                                              ("name_readonly", None)])
+def test_by_name_loaded_only_with_proof_in_stream(world, tmp_path, monkeypatch, mode, loaded):
+    meta = by_name_meta(world, tmp_path, monkeypatch, mode)
+    assert meta["skill_loaded"] is loaded
+    assert meta.get("skill_use_unproven", False) is (loaded is None)
+    assert meta["skill_started_by_name"] is True
+
+
+def test_stream_shape_of_a_real_run_has_no_command_marker():
+    """Shape of a real headless stream (7 Dec 2026): the prompt is not echoed as a user event, the skill name is only
+    in the init skills list, user events hold tool results. No marker, no tool call: not proven."""
+    mod = load_module()
+    events = [
+        {"type": "system", "subtype": "init", "skills": ["demo"], "slash_commands": ["demo"]},
+        {"type": "system", "subtype": "informational", "content": "hook says something"},
+        {"type": "assistant", "message": {"id": "m1", "content": [{"type": "text", "text": "I will look."}]}},
+        {"type": "user", "message": {"content": [{"type": "tool_result", "content": "# Demo heading"}]}},
+        {"type": "result", "subtype": "success", "is_error": False, "num_turns": 1, "result": "x"},
+    ]
+    out = "\n".join(json.dumps(e) for e in events)
+    got = mod.parse_stream(out, "demo", "# Demo heading")
+    assert (got["skill_expanded"], got["skill_body_seen"], got["skills_loaded"]) == (False, False, [])
+    events.insert(3, {"type": "user", "message": {"content": "# Demo heading\ntext"}})
+    out = "\n".join(json.dumps(e) for e in events)
+    assert mod.parse_stream(out, "demo", "# Demo heading")["skill_body_seen"] is True
 
 
 def test_auto_skill_and_without_skill_prompts_have_no_slash(world, tmp_path):

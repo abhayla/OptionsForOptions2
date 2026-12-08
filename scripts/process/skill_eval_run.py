@@ -1045,7 +1045,25 @@ def text_of(value):
     return value.decode(errors="replace") if isinstance(value, bytes) else value
 
 
-def parse_stream(out, skill_name=None):  # noqa: C901, PLR0912
+def event_prose(event):
+    """Text a user or system event carries, leaving out tool results (a model reading the file is not an expansion)."""
+    if event.get("type") == "system":
+        return json.dumps({k: v for k, v in event.items() if k in ("content", "output", "message")})
+    content = (event.get("message") or {}).get("content")
+    if isinstance(content, str):
+        return content
+    return "\n".join(str(b.get("text", "")) for b in content or [] if isinstance(b, dict) and b.get("type") == "text")
+
+
+def skill_body_marker(md):
+    """First heading line of a placed SKILL.md body: the distinctive line looked for in the stream."""
+    for line in split_front(read_text(md))[1].splitlines():
+        if line.startswith("#"):
+            return line.strip()
+    return None
+
+
+def parse_stream(out, skill_name=None, body_marker=None):  # noqa: C901, PLR0912
     """What the headless program's stream-json output says: final result fields, tools used, skill loaded.
 
     Returns None when the output holds no result line (a plain-text runner).
@@ -1061,7 +1079,7 @@ def parse_stream(out, skill_name=None):  # noqa: C901, PLR0912
     if not results:
         return None
     result = results[-1]
-    tools, loaded, texts, listed, expanded = [], [], [], None, False
+    tools, loaded, texts, listed, expanded, body_seen = [], [], [], None, False, False
     message_ids, anonymous = set(), 0
     for e in events:
         if e.get("subtype") == "init" and isinstance(e.get("skills"), list):
@@ -1069,6 +1087,8 @@ def parse_stream(out, skill_name=None):  # noqa: C901, PLR0912
         if e.get("type") == "user" and skill_name:
             mark = r"<command-name>/?" + re.escape(skill_name) + r"</command-name>"
             expanded = expanded or bool(re.search(mark, json.dumps(e)))
+        if body_marker and e.get("type") in ("user", "system") and e.get("subtype") != "init":
+            body_seen = body_seen or body_marker in event_prose(e)
         if e.get("type") == "assistant":
             mid = (e.get("message") or {}).get("id")  # one message may stream as several events: count it once
             if mid:
@@ -1097,6 +1117,7 @@ def parse_stream(out, skill_name=None):  # noqa: C901, PLR0912
         "skills_loaded": loaded,
         "skill_listed": listed,
         "skill_expanded": expanded,
+        "skill_body_seen": body_seen,
         "permission_denials": denials,
     }
 
@@ -1378,7 +1399,10 @@ def run_in(a, work, case_dir, repo, full, task, texts):  # noqa: PLR0913, PLR091
     code, out, err, timed_out = headless(a.runner_cmd, prompt, work.copy, opts)
     seconds = round(time.monotonic() - start, 1)
     ended = now()
-    parsed = parse_stream(out, a.skill_name_in_copy or a.skill)
+    marker = None
+    if by_name:
+        marker = skill_body_marker(work.copy / ".claude" / "skills" / (a.skill_name_in_copy or a.skill) / "SKILL.md")
+    parsed = parse_stream(out, a.skill_name_in_copy or a.skill, marker if by_name else None)
     outcome = classify(code, timed_out, parsed)
     new = work.stage / "run"
     outputs = new / "outputs"
@@ -1415,8 +1439,11 @@ def run_in(a, work, case_dir, repo, full, task, texts):  # noqa: PLR0913, PLR091
         if parsed is not None:
             loaded = any(s == name or s.endswith(":" + name) for s in parsed["skills_loaded"])
             loaded = loaded or parsed["skill_expanded"]
-        # a run started by name expanded the skill text itself: that is the load (RUN-METHOD.md, started by name)
-        loaded = True if by_name else loaded
+            if by_name:
+                loaded = loaded or parsed["skill_body_seen"]
+        # a run started by name is loaded only on proof in the stream; no proof is null, never True
+        if by_name and not loaded:
+            loaded = None
     write_json(
         new / "run.json",
         {
@@ -1433,6 +1460,7 @@ def run_in(a, work, case_dir, repo, full, task, texts):  # noqa: PLR0913, PLR091
             "model_messages": parsed["model_messages"] if parsed else None,
             "skill_loaded": loaded,
             "skill_started_by_name": by_name,
+            **({"skill_use_unproven": True} if by_name and loaded is None else {}),
             "skill_in_program_list": parsed["skill_listed"] if parsed else None,
             "skills_loaded": parsed["skills_loaded"] if parsed else [],
             "permission_denials": parsed["permission_denials"] if parsed else [],

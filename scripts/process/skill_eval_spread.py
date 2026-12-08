@@ -147,6 +147,7 @@ def read_run(folder):  # noqa: C901
         "quote_misses_first": count_of(summary.get("quote_misses_first")),
         "absent_passes": count_of(summary.get("absent_passes")),
         "skill_loaded": None,
+        "unproven": False,
         "listed": None,
         "contained": None,
         "denials": None,
@@ -158,6 +159,7 @@ def read_run(folder):  # noqa: C901
             outcome = info.get("outcome")
             attempts = count_of(info.get("attempts"))
             extra["skill_loaded"] = info.get("skill_loaded")
+            extra["unproven"] = info.get("skill_use_unproven") is True and info.get("skill_loaded") is None
             # renamed in t6; runs written before it hold the old key
             extra["listed"] = info.get("skill_in_program_list", info.get("skill_listed_in_session"))
             extra["denials"] = count_of(info.get("permission_denials"))
@@ -362,12 +364,28 @@ def denial_text(runs):
     return "; ".join(parts) if parts else "not recorded"
 
 
+def is_not_proven(run):
+    """A with-skill run that did not load the skill, or whose use is not proven (a by-name run with no sign of use)."""
+    return run.extra.get("skill_loaded") is False or run.extra.get("unproven") is True
+
+
+def not_proven_text(runs):
+    """`N with-skill run(s) did not load the skill` and/or `N with-skill run(s) use not proven`."""
+    unproven = sum(1 for r in runs if r.extra.get("unproven") is True)
+    parts = []
+    if len(runs) - unproven:
+        parts.append(f"{len(runs) - unproven} with-skill run(s) did not load the skill")
+    if unproven:
+        parts.append(f"{unproven} with-skill run(s) use not proven")
+    return "; ".join(parts)
+
+
 def load_split(case, runs):
     """(loaded runs, not-loaded runs) of a with-skill configuration when any run has skill_loaded false, else None."""
-    not_loaded = [r for r in runs.values() if r.extra.get("skill_loaded") is False]
+    not_loaded = [r for r in runs.values() if is_not_proven(r)]
     if not not_loaded:
         return None
-    return [r for r in runs.values() if r.extra.get("skill_loaded") is not False], not_loaded
+    return [r for r in runs.values() if not is_not_proven(r)], not_loaded
 
 
 def listed_text(runs):
@@ -378,7 +396,13 @@ def listed_text(runs):
 
 def print_split(config, split, listed, case=None):
     """Print the loaded and the not-loaded group of a with-skill configuration apart."""
-    for label, group, tail in (("loaded", split[0], ""), ("not loaded", split[1], listed)):
+    gone = [r for r in split[1] if r.extra.get("unproven") is not True]
+    unproven = [r for r in split[1] if r.extra.get("unproven") is True]
+    for label, group, tail in (
+        ("loaded", split[0], ""),
+        ("not loaded", gone, listed),
+        ("use not proven", unproven, ""),
+    ):
         if group:
             per_case = {case: dict(enumerate(group, 1))} if case else {r.extra["name"]: {1: r} for r in group}
             st = Stat(per_case)
@@ -389,10 +413,10 @@ def print_lead(cases, stats, pair_names):
     """The overall lead line, or (when a with-skill run did not load the skill) the two groups apart."""
     skill, base = pair_names
     every = [r for c in cases.values() for r in c[skill].values()]
-    not_loaded = [r for r in every if r.extra.get("skill_loaded") is False]
+    not_loaded = [r for r in every if is_not_proven(r)]
     if not_loaded:
-        print(f"  no lead computed: {len(not_loaded)} with-skill run(s) did not load the skill")
-        loaded = [r for r in every if r.extra.get("skill_loaded") is not False]
+        print(f"  no lead computed: {not_proven_text(not_loaded)}")
+        loaded = [r for r in every if not is_not_proven(r)]
         print_split(skill, (loaded, not_loaded), listed_text(not_loaded))
     else:
         gap, var = lead_of(stats[skill], stats[base])
@@ -416,7 +440,7 @@ def case_block(case, configs):
     split = load_split(case, configs[skill])
     if split:
         shown = False
-        print(f"  no gap computed: {len(split[1])} with-skill run(s) did not load the skill")
+        print(f"  no gap computed: {not_proven_text(split[1])}")
         print_split(skill, split, listed_text(split[1]), case)
     else:
         gap, var = lead_of(stats[skill], stats[base])
