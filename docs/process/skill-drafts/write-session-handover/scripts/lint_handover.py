@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Lint one session handover file. Read-only.
 
-Usage: lint_handover.py [--repo DIR] <file>   lint the file (DIR = the repository the note is about, default cwd)
+Usage: lint_handover.py [--repo DIR] <file>   lint the file (DIR = the repository the note is about, default cwd;
+                                              --repo may also follow the file)
        lint_handover.py --self-test
 
 Checks (a failed check prints one line with the line number of the place it concerns):
@@ -284,11 +285,18 @@ def remainder_fails(sec: dict[str, tuple[int, list[tuple[int, str]], str]]) -> l
 TABLE_SEP = re.compile(r"^\|[\s|:-]+\|?$")
 PR_ITEM = re.compile(r"^(?:[-*]\s+|\d+[.)]\s+)?\**PR\s+#?\d+\s*:", re.IGNORECASE)
 STAYS_OPEN = re.compile(r"\bstays?\s+open\s*:", re.IGNORECASE)
+EMPTY_STAYS_OPEN = re.compile(r"\bstays?\s+open\s*:\s*(?:nothing|none|n/a|-)?\s*[.;)]*\s*$", re.IGNORECASE)
 TEST_RESULT = re.compile(r"\b\d+\s+(?:passed|failed|green|tests?|checks?)\b|\b\d+\s+of\s+\d+\b|\bexit(?:ed)?\s+(?:code\s+)?\d\b"
-                         r"|\bchecks\s+failed\s*:|\b(?:PASS|FAIL)\b|\bpass(?:ed|es)\s+\d+|\b\d+\s*/\s*\d+\b")
+                         r"|\bchecks\s+failed\s*:|\b(?:PASS|FAIL)\b|\bpass(?:ed|es)\s+\d+|\b\d+\s*/\s*\d+\s+(?:passed|tests?|checks?)\b"
+                         r"|\bchecks?\s+passed\b|\bexit\s+status\s+\d\b|All checks passed")
 # 8 to 40 hex characters with at least one digit; all-digit runs count too (a cited id can be all digits)
-COMMIT_ID = re.compile(r"(?<![0-9A-Za-z_.,/$-])(?=[0-9a-f]*\d)[0-9a-f]{8,40}(?![0-9A-Za-z_]|[.,]\d)", re.IGNORECASE)
+COMMIT_ID = re.compile(r"(?<![0-9A-Za-z_$])(?=[0-9a-f]*\d)[0-9a-f]{8,40}(?![0-9A-Za-z_]|[.,]\d)", re.IGNORECASE)
 DATE_LIKE = re.compile(r"20\d{6}")
+CUE = re.compile(r"(?i)\b(?:commit|merge[ds]?|sha|id|rev|head|base|at|revert(?:s|ed)?|cherry-picked|fixup)\W{0,3}$")
+UNIT_AFTER = re.compile(r"\s*(?:bytes?|B|ms|s|KB|MB)\b")
+UUID_SHAPE = re.compile(r"(?i)[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
+URL_SPAN = re.compile(r"https?://\S+")
+FROM_LIST = re.compile(r"\(from\s+[^)\s][^)]*\)", re.IGNORECASE)
 
 
 def real_items(body: list[tuple[int, str]]) -> list[tuple[int, str]]:
@@ -333,7 +341,7 @@ def item_fails(sec: dict[str, tuple[int, list[tuple[int, str]], str]]) -> list[t
         shared = [k for k, v in sec.items() if v[0] == sec["BLOCKED"][0] and k != "BLOCKED"]
         if not shared:
             for n, t in real_items(sec["BLOCKED"][1]):
-                if not STAYS_OPEN.search(t):
+                if not STAYS_OPEN.search(t) or EMPTY_STAYS_OPEN.search(t):
                     out.append((n, "blocked", "BLOCKED item has no `stays open:` clause: " + t[:60]
                                 + ". Passes with: `stays open: <what cannot proceed until the answer>`"))
     return out
@@ -384,14 +392,24 @@ def exists_fails(text: str, resolve) -> list[tuple[int, str, str]]:
     out: list[tuple[int, str, str]] = []
     seen: set[str] = set()
     for n, ln in output_free_lines(text):
+        skip = [m.span() for m in URL_SPAN.finditer(ln)] + [m.span() for m in UUID_SHAPE.finditer(ln)]
+        from_list = bool(FROM_LIST.search(ln))
         for m in COMMIT_ID.finditer(ln):
             cid = m.group(0)
             if DATE_LIKE.fullmatch(cid) or cid in seen:
                 continue
+            if any(a <= m.start() and m.end() <= b for a, b in skip):
+                continue
+            if cid.isdigit() and not CUE.search(ln[:m.start()]):
+                continue  # a figure (bytes, epoch, phone), not a cited commit
+            if UNIT_AFTER.match(ln[m.end():]):
+                continue
             seen.add(cid)
             if not resolve(cid.lower()):
-                out.append((n, "ids", f"id {cid} not found: remove it or check it. Passes with: an id that "
-                            "`git cat-file -e <id>^{commit}` accepts in the repository, or no id"))
+                if from_list:
+                    continue  # an id copied from a given input list: "(from <list file>)" on the same line
+                out.append((n, "ids", f"id {cid} not found: if it is a commit, check it with "
+                            f"`git cat-file -e {cid}^{{commit}}`; if it is a figure (bytes, date, count), keep it"))
     return out
 
 
@@ -442,6 +460,8 @@ def main(argv: list[str]) -> int:
     repo = "."
     if len(argv) == 3 and argv[0] == "--repo":
         repo, argv = argv[1], argv[2:]
+    elif len(argv) == 3 and argv[1] == "--repo":
+        repo, argv = argv[2], argv[:1]
     if len(argv) != 1 or argv[0].startswith("-"):
         print(__doc__)
         return 2
@@ -635,8 +655,8 @@ def i4g_rows(expect_ids) -> None:
     ex = lambda cid: cid in real  # noqa: E731
     expect_ids("i4g-b-real-ids-ok", doc(), set(), ex)
     expect_ids("i4g-b-unknown-id", doc(d="- a (commit 9e8d7c6b5, 4 passed)."), {"ids"}, ex)
-    expect_ids("i4g-b-digits-only-id", doc(d="- a (merge 241724738, 4 passed)."), {"ids"}, ex)
-    expect_ids("i4g-b-eight-digit-id", doc(d="- a (merge 24173874, 4 passed)."), {"ids"}, ex)
+    expect_ids("i4g-b-digits-only-id", doc(d="- a (merge 318274659, 4 passed)."), {"ids"}, ex)
+    expect_ids("i4g-b-eight-digit-id", doc(d="- a (merge 31827465, 4 passed)."), {"ids"}, ex)
     expect_ids("i4g-b-date-not-an-id", doc(d="- a (commit abc123456) on 20261123."), set(), ex)
     expect_ids("i4g-b-number-with-comma-not-an-id", doc(d="- a (commit abc123456) costs 12,345,678."), set(), ex)
     expect_ids("i4g-b-output-fence-skipped",
@@ -644,7 +664,53 @@ def i4g_rows(expect_ids) -> None:
     expect_ids("i4g-b-plain-fence-checked",
                doc(d="- a (commit abc123456).\n```\n9e8d7c6b5 old commit\n```"), {"ids"}, ex)
     msg = [w for _, c, w in lint(HEAD + doc(d="- a (commit 9e8d7c6b5, 4 passed)."), ex) if c == "ids"]
-    expect_ids("i4g-b-message-wording", "- x\n" if not (msg and msg[0].startswith("id 9e8d7c6b5 not found: remove it or check it")) else doc(), set(), ex)
+    expect_ids("i4g-b-message-wording", "- x\n" if not (msg and msg[0].startswith("id 9e8d7c6b5 not found:")) else doc(), set(), ex)
+
+
+def i4h_rows(expect_ids) -> None:
+    """Rows for loop 2b of skill 4 (i4h): digit figures are not ids, and small gaps."""
+    top = "## DONE\n{d}\n## PENDING\n- p (#3).\n## BLOCKED\n{b}\n## PARKED\n- Nothing.\n## NEXT\n1. Run `git status`.\n"
+
+    def doc(d="- a (commit abc123456, 4 passed).", b="- Nothing."):
+        return top.format(d=d, b=b)
+    real = {"abc123456", "0123456789abcdef0123456789abcdef01234567"}
+    ex = lambda cid: cid in real  # noqa: E731
+    figs = ["the file is 1234567890 bytes", "size 12345678 bytes", "size 100000000 bytes", "4294967296 bytes",
+            "epoch 1733644800", "epoch 1234567890123", "stamp 202612081030", "phone 9876543210",
+            "phone 08123456789", "count 99999999", "uuid 123e4567-e89b-12d3-a456-426614174000",
+            "took 12345678 ms", "took 12345678s", "size 12345678 KB"]
+    for i, f in enumerate(figs):
+        expect_ids(f"i4h-fig-{i}", doc(d=f"- a (commit abc123456, 4 passed); {f}."), set(), ex)
+    expect_ids("i4h-invented-merge", doc(d="- a (commit abc123456); merge 318274659."), {"ids"}, ex)
+    expect_ids("i4h-hex-bytes-skipped", doc(d="- a (commit abc123456); 9e8d7c6b5 bytes."), set(), ex)
+    msg = [w for _, c, w in lint(HEAD + doc(d="- a (commit 9e8d7c6b5, 4 passed)."), ex) if c == "ids"]
+    want = "id 9e8d7c6b5 not found: if it is a commit, check it with `git cat-file -e 9e8d7c6b5^{commit}`; if it is a figure"
+    expect_ids("i4h-new-wording", doc() if msg and msg[0].startswith(want) else "- x\n", set(), ex)
+    # small gaps
+    expect_ids("i4h-stays-open-nothing", doc(b="- Q1 owner (#8); stays open: nothing."), {"blocked"}, ex)
+    expect_ids("i4h-stays-open-none", doc(b="- Q1 owner (#8); stays open: none."), {"blocked"}, ex)
+    for pre in "/-.,":
+        expect_ids(f"i4h-prefix-{pre}", doc(d=f"- a (commit abc123456); see x{pre}9e8d7c6b5 here."), {"ids"}, ex)
+    expect_ids("i4h-url-skipped", doc(d="- a (commit abc123456); see https://x.io/c/9e8d7c6b5 here."), set(), ex)
+    expect_ids("i4h-done-bare-fraction", doc(d="- built it, step 3/5."), {"done"}, ex)
+    expect_ids("i4h-done-fraction-passed", doc(d="- built it, 3/5 passed."), set(), ex)
+    expect_ids("i4h-done-checks-passed", doc(d="- built it, checks passed."), set(), ex)
+    expect_ids("i4h-done-exit-status", doc(d="- built it, exit status 0."), set(), ex)
+    expect_ids("i4h-done-all-checks", doc(d="- built it, All checks passed."), set(), ex)
+    expect_ids("i4h-from-list", doc(d="- a (commit abc123456); b 9e8d7c6b5 (from ids.txt)."), set(), ex)
+    expect_ids("i4h-no-from-list", doc(d="- a (commit abc123456); b 9e8d7c6b5."), {"ids"}, ex)
+    with tempfile.TemporaryDirectory() as d:
+        f = Path(d) / "h.md"
+        f.write_text(HEAD + doc(), encoding="utf-8")
+        real_r = globals()["git_resolver"]
+        globals()["git_resolver"] = lambda repo: (lambda cid: True, True)
+        try:
+            with contextlib.redirect_stdout(io.StringIO()) as out:
+                rc = main([str(f), "--repo", d])
+        finally:
+            globals()["git_resolver"] = real_r
+        if rc == 2:
+            expect_ids("i4h-repo-after-file", "- x\n", set(), ex)
 
 
 def self_test() -> int:
@@ -687,6 +753,7 @@ def self_test() -> int:
     expect("next-prose-only", GOOD.replace("`python scripts/x.py`", "scripts/x.py"), {"next"})
     new_rows(expect)
     i4g_rows(expect_ids)
+    i4h_rows(expect_ids)
     with tempfile.TemporaryDirectory() as d:
         f = Path(d) / "tiny.md"
         f.write_text("# x\n", encoding="utf-8")

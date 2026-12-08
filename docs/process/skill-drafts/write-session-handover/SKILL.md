@@ -23,11 +23,13 @@ Output: write the note to the file the request names. Only when it names none, u
    `git log --format=%h <main>..HEAD | tail -1`). Branch not in this checkout: head = last
    id of the list you were given, count = its lines; say so. Cite an id only if it is in that list or
    `git cat-file -e <id>` passed this turn; never the HEAD of a checkout that is not the branch.
+   An id the lint cannot resolve, taken from a list you were given, is allowed when its line says "(from <list file>)".
    Copy, verbatim, the address of every review page (URL or artifact link) and every byte or size figure the
    session measured, with the command that printed it; do not retype or round them.
 2a. Review coverage: for each review note, write the commit range it covers. Run `git log --oneline
    <last-reviewed>..HEAD` and name every commit after the last reviewed one, each by id, as "not independently
    reviewed"; then say the review notes cover only the earlier ranges. A range does not name its middle commits.
+   If no review note exists, write "no review note; no commit independently reviewed" and skip this command.
 
 ## Write
 3. For every row you would call done, ask whether any commit touched its code after its check ran. If so, the row
@@ -50,8 +52,8 @@ Output: write the note to the file the request names. Only when it names none, u
    line: `PR #N: open | merged | closed (how seen); waits for: <check name | the record does not say which check>`.
 7. BLOCKED: each item names who must act, the question file or `spec/open-questions.md` row that holds the question,
    and a clause `stays open: <what cannot proceed until the answer>`; also `#N` or "no issue yet; <who> files it". List every open question, not only the newest.
-8. PARKED: every item names, on its own line, an issue number. If none exists yet, file it now (rule B1); write "no issue yet" only
-   when the tracker cannot be reached, and then name who files it and with what title or text. A row with a parked
+8. PARKED: every item names, on its own line, an issue number. If none exists yet, file it now (rule B1); write "no issue yet; <who> files it"
+   when no issue exists, naming who files it and with what title or text. A row with a parked
    remainder is PARTIAL and names that issue (B3).
 9. NEXT: item 1 is the command; nothing above it. It runs from the repository root as written: no placeholder, no
    folder you did not see this turn, no absolute path of this session. If you do not know the work folder, item 1 is
