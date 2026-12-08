@@ -1867,6 +1867,18 @@ def test_i5b_grader_copy_holds_only_the_answer_files(tmp_path):
     assert kept == ["answer.md"]
 
 
+def test_t6_file_line_quote_of_25_chars_passes_and_12_chars_fails():
+    mod = load_module()
+    long_q = "livepushmodulexxyz.py:120"
+    assert len(long_q) == 25
+    bodies = mod.bodies_of([("a.md", f"cited {long_q} and twelve_ch.py and a/b.py here\n")])
+    assert mod.quote_problem(long_q, bodies) is None
+    assert len("twelve_ch.py") == 12
+    assert "shorter" in mod.quote_problem("twelve_ch.py", bodies)  # 2 parts, under 20 characters
+    assert mod.quote_problem("a/b.py here", bodies) is None  # 4 parts split on / and .
+    assert "not found" in mod.quote_problem("livepushmodulexxyw.py:120", bodies)  # long enough, still verbatim only
+
+
 def test_t1_model_messages_counts_assistant_messages_beside_num_turns():
     mod = load_module()
 

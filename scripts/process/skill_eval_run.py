@@ -106,6 +106,7 @@ TIMED_OUT = 124
 RESULT_GRACE = 10  # seconds a call and its leftover processes get after the result event
 GRADED_OUTCOMES = ("finished", "turn_limit", "timed_out")
 MIN_QUOTE_WORDS = 3
+MIN_QUOTE_CHARS = 20
 MIN_ABSENT_WORDS = 2
 MIN_ABSENT_PATH = 8
 MIN_MASK_PARTS = 3
@@ -1461,8 +1462,9 @@ def quote_problem(quote, bodies, absence=False):
     if quote.strip().upper().startswith(ABSENT_MARK):
         return absent_problem(quote, bodies, absence)
     q = norm_quote(quote)
-    if len(q.split()) < MIN_QUOTE_WORDS:
-        return f"quote shorter than {MIN_QUOTE_WORDS} words: {quote}"
+    parts = [w for w in re.split(r"[ /.:,]+", q) if w]  # a path or file:line counts by its parts
+    if len(parts) < MIN_QUOTE_WORDS and len(q) < MIN_QUOTE_CHARS:
+        return f"quote shorter than {MIN_QUOTE_WORDS} words and {MIN_QUOTE_CHARS} characters: {quote}"
     if not any(q in b for b in bodies):
         return f"quote not found in the answer: {quote}"
     return None

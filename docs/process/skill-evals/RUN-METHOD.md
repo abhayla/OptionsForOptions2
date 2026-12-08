@@ -178,7 +178,7 @@ earlier loop and the later one); no script computes it.
    commit exists, and its hash is stored in `grading.json` under `hashes.facts`. The grader replies as text, by statement number: `{"expectations": [{"n": 1, "passed": true,
    "evidence": ["quote", ...]}], "notes": []}`; the script fills in the statement text. Evidence may be a list; each
    quote must be found in the body of an output file (never in the script's file headers) after folding case, `*`, `_`,
-   backticks, curly against straight quotes and dashes, and have at least 3 words. A pass with a missing quote is
+   backticks, curly against straight quotes and dashes, and have at least 3 words (split on spaces and `/ . : ,`, so `a/b.py:3` is 4) or be 20 or more characters long. A pass with a missing quote is
    asked of the grader once more (the whole reply); a pass still missing is scored as a fail and counted in
    `summary.quote_misses` (`quote_misses_first` counts the first reply). An `ABSENT: <words>` entry counts only for a
    statement whose grader file carries the line `Check: absence` (the script gives the grader a flag "this statement
