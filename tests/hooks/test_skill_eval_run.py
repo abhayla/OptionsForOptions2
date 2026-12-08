@@ -1,6 +1,6 @@
 """skill_eval_run: history-cut copy, skill placement, grading validation, resume, containment; the call is a fake."""
 
-# ruff: noqa: S603, S105, S108, RUF001, PLR2004  (fixed argument lists; literal counts; curly quotes are the test data)
+# ruff: noqa: S603, S607, S105, S108, RUF001, PLR2004  (fixed argument lists; literal counts; curly quotes are the test data)
 import importlib.util
 import json
 import os
@@ -534,7 +534,7 @@ def test_a_case_without_copy_refs_has_no_history_record(world):
     assert run_cmd(world).returncode == 0
     assert run_json(world)["history"] is None
     probe = subprocess.run(
-        ["git", "rev-parse", "--verify", "-q", "origin/main"],  # noqa: S607
+        ["git", "rev-parse", "--verify", "-q", "origin/main"],
         cwd=copy_of(world),
         check=False,
     )
@@ -2333,3 +2333,220 @@ def test_t6_run_json_uses_the_new_listed_key():
     text = SCRIPT.read_text(encoding="utf-8")
     assert '"skill_in_program_list"' in text
     assert '"skill_listed_in_session"' not in text
+
+
+# ---- t7: the scan refuses any other repository; every capability dropped; minimal /dev; narrower masks ----
+
+SCAN_CHILD = (
+    "work = mod.Work(pathlib.Path({scratch!r}))\n"
+    "work.copy.mkdir()\n"
+    "subprocess.run(['git', 'init', '-q', str(work.copy)], check=True)\n"
+    "broad = mod.broad_plan([work.root], sys.executable, ())\n"
+    "broad = [b for b in broad if b[0] not in {skip!r}]\n"
+    "try:\n"
+    "    out = mod.scan_inside([], work.own, broad, work.copy)\n"
+    "    print(json.dumps({{'hits': out, 'fault': None}}))\n"
+    "except mod.Fault as exc:\n"
+    "    print(json.dumps({{'hits': None, 'fault': str(exc)}}))\n"
+)
+
+
+def t7_scan(base, skip=("/srv", "/mnt")):
+    """Scan with the masks of the decoy folders left out, so the scan itself is what is tested."""
+    return child(SCAN_CHILD.format(scratch=str(base / "scratch"), skip=tuple(skip)))
+
+
+def t7_tiny_repo(path):
+    """A tiny repository made for the test (never the real one)."""
+    path.mkdir(parents=True)
+    env = {**os.environ, "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@x", "GIT_COMMITTER_NAME": "t"}
+    env["GIT_COMMITTER_EMAIL"] = "t@x"
+    subprocess.run(["git", "init", "-q", str(path)], check=True, env=env)
+    (path / "a.txt").write_text("x")
+    subprocess.run(["git", "-C", str(path), "add", "."], check=True, env=env)
+    subprocess.run(["git", "-C", str(path), "commit", "-q", "-m", "m"], check=True, env=env)
+
+
+@pytest.fixture
+def t7_decoy():
+    made = []
+
+    def make(root, name):
+        top = pathlib.Path(root)
+        if not top.is_dir():
+            pytest.skip(f"{root} does not exist here")
+        target = top / f"{name}-{os.getpid()}"
+        made.append(target)
+        return target
+
+    yield make
+    for p in made:
+        shutil.rmtree(p, ignore_errors=True)
+
+
+@NEEDS_CONTAIN
+def test_t7_scan_is_clean_when_only_the_own_copy_repo_is_visible():
+    base = t6_base()
+    try:
+        got = t7_scan(base, skip=())
+        assert got == {"hits": [], "fault": None}, got
+    finally:
+        shutil.rmtree(base, ignore_errors=True)
+
+
+@NEEDS_CONTAIN
+def test_t7_scan_refuses_a_bare_clone_in_an_unmasked_path(t7_decoy):
+    base = t6_base()
+    decoy = t7_decoy("/srv", "decoy-bare")
+    try:
+        t7_tiny_repo(base / "src")
+        subprocess.run(["git", "clone", "-q", "--bare", str(base / "src"), str(decoy)], check=True)
+        got = t7_scan(base)
+        assert any(h.startswith(str(decoy)) for h in got["hits"]), got
+    finally:
+        shutil.rmtree(base, ignore_errors=True)
+
+
+@NEEDS_CONTAIN
+def test_t7_scan_refuses_a_plain_clone_without_graders(t7_decoy):
+    base = t6_base()
+    decoy = t7_decoy("/mnt", "decoy-plain")
+    try:
+        t7_tiny_repo(decoy)
+        got = t7_scan(base)
+        assert f"{decoy}/.git" in got["hits"], got
+    finally:
+        shutil.rmtree(base, ignore_errors=True)
+
+
+@NEEDS_CONTAIN
+def test_t7_the_masks_hide_a_decoy_clone_in_srv_and_mnt(t7_decoy):
+    base = t6_base()
+    bare = t7_decoy("/srv", "decoy-hidden")
+    plain = t7_decoy("/mnt", "decoy-hidden")
+    try:
+        t7_tiny_repo(base / "src")
+        subprocess.run(["git", "clone", "-q", "--bare", str(base / "src"), str(bare)], check=True)
+        t7_tiny_repo(plain)
+        assert t7_scan(base, skip=()) == {"hits": [], "fault": None}
+        assert t7_scan(base)["hits"]
+    finally:
+        shutil.rmtree(base, ignore_errors=True)
+
+
+@NEEDS_CONTAIN
+def test_t7_scan_refuses_name_variants_and_archives(t7_decoy):
+    base = t6_base()
+    top = t7_decoy("/srv", "decoy-names")
+    try:
+        top.mkdir()
+        (top / "Graders-old").mkdir()
+        (top / "Skill_Evals_Unseen.txt").write_text("x")
+        (top / "GRADER-notes.md").write_text("x")
+        (top / "x.bundle").write_text("x")
+        (top / "skill-evals-unseen.tar.gz").write_text("x")
+        got = t7_scan(base)
+        found = {pathlib.Path(h).name for h in got["hits"] if h.startswith(str(top))}
+        want = {"Graders-old", "Skill_Evals_Unseen.txt", "GRADER-notes.md", "x.bundle", "skill-evals-unseen.tar.gz"}
+        assert want <= found, found
+    finally:
+        shutil.rmtree(base, ignore_errors=True)
+
+
+@NEEDS_CONTAIN
+def test_t7_scan_refuses_a_dangling_link_named_like_a_grader(t7_decoy):
+    base = t6_base()
+    top = t7_decoy("/srv", "decoy-link")
+    try:
+        top.mkdir()
+        os.symlink("/nonexistent-target", top / "graders")
+        got = t7_scan(base)
+        assert f"{top}/graders" in got["hits"], got
+    finally:
+        shutil.rmtree(base, ignore_errors=True)
+
+
+@NEEDS_CONTAIN
+def test_t7_scan_treats_a_find_error_as_a_refusal_and_keeps_stderr():
+    base = t6_base()
+    try:
+        got = child(
+            "mod.scan_find = lambda own: 'find /nonexistent-t7-dir -print'\n"
+            + SCAN_CHILD.format(scratch=str(base / "scratch"), skip=())
+        )
+        assert got["hits"] is None
+        assert got["fault"].startswith("FAULT") and "nonexistent-t7-dir" in got["fault"], got
+    finally:
+        shutil.rmtree(base, ignore_errors=True)
+
+
+CAPS_INNER = (
+    "import os, json\n"
+    "st = dict(l.split(':', 1) for l in open('/proc/self/status').read().splitlines() if ':' in l)\n"
+    "def opens(p):\n"
+    "    try:\n"
+    "        open(p, 'rb').read(1)\n"
+    "        return True\n"
+    "    except OSError:\n"
+    "        return False\n"
+    "print(json.dumps({'bnd': st['CapBnd'].strip(), 'inh': st['CapInh'].strip(), 'amb': st['CapAmb'].strip(),\n"
+    "  'eff': st['CapEff'].strip(), 'nnp': st['NoNewPrivs'].strip(), 'dev': sorted(os.listdir('/dev')),\n"
+    "  'vda': opens('/dev/vda'), 'null': opens('/dev/null'), 'urandom': opens('/dev/urandom')}))\n"
+)
+
+DEV_MINIMAL = {"null", "zero", "random", "urandom", "tty", "full"}
+
+
+@NEEDS_CONTAIN
+def test_t7_the_call_has_no_capability_and_a_minimal_dev():
+    base = t6_base()
+    try:
+        got = child(
+            f"work = mod.Work(pathlib.Path({str(base / 'scratch')!r}))\n"
+            "work.copy.mkdir()\n"
+            "broad = mod.broad_plan([work.root], sys.executable, ())\n"
+            f"cmd = mod.contain_cmd([], [sys.executable, '-c', {CAPS_INNER!r}], work.own, broad)\n"
+            "env = {'PATH': os.environ['PATH']}\n"
+            "done = subprocess.run(cmd, cwd=work.copy, capture_output=True, text=True, env=env)\n"
+            "last = done.stdout.strip().splitlines()[-1] if done.returncode == 0 else ''\n"
+            "print(last or json.dumps({'err': done.stderr}))\n"
+        )
+        assert got.get("err") is None, got
+        zero = "0000000000000000"
+        assert (got["bnd"], got["inh"], got["amb"], got["eff"]) == (zero, zero, zero, zero), got
+        assert got["nnp"] == "1"
+        assert set(got["dev"]) >= DEV_MINIMAL
+        assert set(got["dev"]) <= DEV_MINIMAL | {"fd", "stdin", "stdout", "stderr", "shm"}, got["dev"]
+        assert got["vda"] is False and got["null"] is True and got["urandom"] is True
+    finally:
+        shutil.rmtree(base, ignore_errors=True)
+
+
+def load_script(name):
+    spec = importlib.util.spec_from_file_location(name, SCRIPT)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def test_t7_only_the_needed_claude_config_is_bound_back(tmp_path, monkeypatch):
+    home = tmp_path / "home"
+    (home / ".claude" / "projects").mkdir(parents=True)
+    (home / ".claude" / "skills").mkdir()
+    (home / ".claude" / "settings.json").write_text("{}")
+    (home / ".claude" / ".credentials.json").write_text("{}")
+    (home / ".claude" / "history.jsonl").write_text("secret")
+    (home / ".claude.json").write_text("{}")
+    monkeypatch.setenv("HOME", str(home))
+    needs = {str(p) for p in load_script("ser_t7").runner_needs(sys.executable)}
+    assert str(home / ".claude" / "settings.json") in needs
+    assert str(home / ".claude" / ".credentials.json") in needs
+    assert str(home / ".claude.json") in needs
+    assert str(home / ".claude") not in needs
+    assert not any("history.jsonl" in n or "projects" in n or "skills" in n for n in needs)
+
+
+def test_t7_broad_masks_cover_the_data_folders_that_can_hold_clones():
+    mod = load_script("ser_t7b")
+    for folder in ("/mnt", "/srv", "/media", "/usr/local/src", "/var/lib"):
+        assert folder in mod.BROAD_MASKS, folder

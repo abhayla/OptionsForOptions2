@@ -660,9 +660,34 @@ def compute_masks(repo, extra, keep, runner):
     return [str(m) for m in masks]
 
 
-BROAD_MASKS = ("/var/tmp", "/tmp", "/home", "/root", "/opt")  # noqa: S108  # where other clones and checkouts live
+# where other clones and checkouts live or can be mounted; each becomes an empty tmpfs with only the needs bound back
+BROAD_MASKS = (
+    "/var/tmp",  # noqa: S108
+    "/tmp",  # noqa: S108
+    "/home",
+    "/root",
+    "/opt",
+    "/mnt",
+    "/srv",
+    "/media",
+    "/usr/local/src",
+    "/var/lib",
+)
+VAR_LIB_KEEP = ("ca-certificates", "ccr-ca-store")  # the only /var/lib folders bound back (certificate stores)
+CLAUDE_CONFIG_FILES = (  # the only files of ~/.claude bound back (settings, credentials and the policy files)
+    "settings.json",
+    "settings.local.json",
+    ".credentials.json",
+    "policy-limits.json",
+    "policy-limits.json.signature.json",
+    "policy-limits.json.stamp.json",
+    "remote-settings.json",
+    "remote-settings.json.synced-at",
+    "launcher-settings.json",
+)
+SETPRIV_DROP = 'exec setpriv --no-new-privs --bounding-set -all --inh-caps -all --ambient-caps -all -- "$@"'
+DEV_NODES = ("null", "zero", "random", "urandom", "tty", "full")  # the only device nodes the call sees
 SCAN_SECONDS = 30
-SCAN_NAMES = ("graders", "skill-evals-unseen")
 
 
 def interpreter_of(path):
@@ -692,7 +717,8 @@ def runner_needs(runner):
             if interp:
                 needs.append(interp)
     home = Path(os.environ.get("HOME") or Path.home())
-    needs += [p for p in (home / ".claude", home / ".claude.json") if p.exists()]
+    needs += [p for p in (home / ".claude" / n for n in CLAUDE_CONFIG_FILES) if p.exists()]
+    needs += [p for p in (home / ".claude.json",) if p.exists()]
     return needs
 
 
@@ -707,6 +733,8 @@ def broad_plan(own_roots, runner, extra_keep=()):
         if not base.is_dir() or base.resolve() != base:
             continue
         keeps = [Path(o).resolve() for o in own_roots]
+        if folder == "/var/lib":
+            keeps += [base / n for n in VAR_LIB_KEEP]
         under = [n for n in needs if inside(n, base) and n != base]
         keeps.extend(base / n.relative_to(base).parts[0] if folder == "/opt" else n for n in under)
         keeps = sorted({k for k in keeps if inside(k, base) and k.exists()}, key=lambda p: (len(p.parts), str(p)))
@@ -740,21 +768,38 @@ def broad_script(broad, own):
     return "".join(parts)
 
 
-def contain_cmd(masks, cmd, own=None, broad=None):
+def dev_script():
+    """Shell lines that replace /dev by a tmpfs with only DEV_NODES bound from the host (and the fd links, an empty
+    /dev/shm). The stage is a folder under the first of /mnt /srv /media that exists (a mask, so a tmpfs by then)."""
+    stage = next((d for d in ("/mnt", "/srv", "/media") if Path(d).is_dir()), "/srv")
+    st = shlex.quote(f"{stage}/.dev-stage-{secrets.token_hex(4)}")  # unique: parallel calls share a host folder
+    parts = [f"mkdir -p {st} || exit 97; mount -t tmpfs none {st} || exit 97; chmod 755 {st}; mkdir {st}/shm; "]
+    parts += [f": > {st}/{n} || exit 97; mount --bind /dev/{n} {st}/{n} || exit 97; " for n in DEV_NODES]
+    parts.append(f"ln -s /proc/self/fd {st}/fd; ln -s /proc/self/fd/0 {st}/stdin; ")
+    parts.append(f"ln -s /proc/self/fd/1 {st}/stdout; ln -s /proc/self/fd/2 {st}/stderr; ")
+    parts.append(f"mount -t tmpfs none {st}/shm || exit 97; mount --move {st} /dev || exit 97; ")
+    parts.append(f"rmdir {st} 2>/dev/null; ")
+    return "".join(parts)
+
+
+def contain_cmd(masks, cmd, own=None, broad=None, drop=True):
     """The command wrapped in a private mount namespace and a private pid namespace (exit 97 when a mount fails).
 
     Inside: a fresh /proc (only the call's own processes, no host pid, so no /proc/<pid>/root or environ of anything
     else); a tmpfs over every mask; with own = (stash, own folder, scratch root): the own folder is bound to the stash,
     a tmpfs hides the whole scratch root (every sibling run), and the own folder is bound back, so the call sees only
-    its own copy. With broad (see broad_plan) each of /var/tmp, /tmp, /home, /root, /opt is replaced by an empty tmpfs
-    with only the own folder and the paths the call needs bound back. The call then starts again from its working
-    folder looked up afresh, so `..` never leads back into the unmasked tree.
+    its own copy. With broad (see broad_plan) each of BROAD_MASKS is replaced by an empty tmpfs with only the own
+    folder and the paths the call needs bound back. /dev is replaced by a tmpfs holding only DEV_NODES (bound from the
+    host) and the standard fd links. The call then starts again from its working folder looked up afresh, so `..`
+    never leads back into the unmasked tree, and runs with every capability dropped (bounding, inheritable, ambient)
+    unless drop is False (only the scan: root keeps its read-anything power there, so it sees all the call can).
     """
     script = (
         'n=$1; shift; while [ "$n" -gt 0 ]; do mount -t tmpfs none "$1" || exit 97; shift; n=$((n-1)); done; '
         + (broad_script(broad, own) if broad and own is not None else "")
+        + dev_script()
         + 'cd / && { cd "$wd" 2>/dev/null || true; }; '
-        'exec setpriv --no-new-privs --bounding-set -sys_admin --inh-caps -all -- "$@"'
+        + (SETPRIV_DROP if drop else 'exec "$@"')
     )
     head = []
     if own is not None:
@@ -784,24 +829,43 @@ def contain_cmd(masks, cmd, own=None, broad=None):
     ]
 
 
-def scan_inside(masks, own, broad, cwd):
-    """Folders named graders or skill-evals-unseen that the call can see (anywhere, its own copy included).
+def scan_find(own_copy):
+    """The `find` command line of the scan: every git repository, grader or unseen name, bundle or matching tar.
 
-    Runs one `find` inside the same namespace the call gets. Fault when the scan cannot finish or the namespace fails.
+    Looks everywhere (only /proc and /sys are pruned) and skips only the .git of the run's own copy. Matches: a `.git`
+    dir or file; a bare repository (a HEAD file whose folder holds objects and refs); names grader* and
+    skill?evals?unseen* in any case, as folders, files or links; *.bundle files; *.tar* files named like the repository.
     """
-    names = " -o ".join(f"-name {n}" for n in SCAN_NAMES)
-    find = (
-        f"timeout {SCAN_SECONDS} find / \\( -path /proc -o -path /sys -o -path /dev \\) -prune -o "
-        f"-type d \\( {names} \\) -print -prune 2>/dev/null; echo SCAN-END $?"
+    skip = shlex.quote(f"{own_copy}/.git")
+    named = "-iname 'grader*' -o -iname 'skill?evals?unseen*' -o -iname '*optionsforoptions*.tar*'"
+    bare = "\\( -name HEAD -type f -execdir test -d objects -a -d refs \\; \\)"
+    return (
+        f"timeout {SCAN_SECONDS} find / \\( -path /proc -o -path /sys -o -path {skip} \\) -prune -o "
+        f"\\( {named} -o -name .git -o -name '*.bundle' -o {bare} \\) -print"
     )
+
+
+def scan_inside(masks, own, broad, cwd):
+    """Paths the call can see that point at another repository or at graders (see scan_find); cwd is the run's own
+    copy folder (its own .git is the only repository allowed).
+
+    Runs one `find` inside the same namespace the call gets. Any exit status of the scan but 0 is a Fault (it could
+    not run, could not read something, or did not finish); the stderr is kept in the FAULT text.
+    """
+    find = f"{scan_find(cwd)}; echo SCAN-END $?"
     done = subprocess.run(
-        contain_cmd(masks, ["sh", "-c", find], own, broad), cwd=cwd, capture_output=True, text=True, check=False
+        contain_cmd(masks, ["sh", "-c", find], own, broad, drop=False),
+        cwd=cwd,
+        capture_output=True,
+        text=True,
+        check=False,
     )
     lines = done.stdout.splitlines()
+    err = (done.stderr or "").strip()[:300]
     if done.returncode or not lines or not lines[-1].startswith("SCAN-END"):
-        raise Fault(f"FAULT the containment scan could not run ({(done.stderr or done.stdout).strip()[:200]})")
-    if lines[-1].split()[-1] not in ("0", "1"):
-        raise Fault(f"FAULT the containment scan did not finish in {SCAN_SECONDS} s ({lines[-1]})")
+        raise Fault(f"FAULT the containment scan could not run ({(err or done.stdout.strip())[:300]})")
+    if lines[-1].split()[-1] != "0":
+        raise Fault(f"FAULT the containment scan failed or did not finish ({lines[-1]}; stderr: {err})")
     return lines[:-1]
 
 
@@ -1211,14 +1275,16 @@ def contain_setup(a, repo, extra, keep, work):
     broad = broad_plan([work.root], a.runner_cmd)
     hits = scan_inside(masks, work.own, broad, work.copy)
     if hits:
-        raise Fault(f"FAULT the contained call can see a grader or unseen folder: {', '.join(hits[:5])}")
+        raise Fault(f"FAULT the contained call can see another repository or a grader name: {', '.join(hits[:5])}")
     return masks, {
         "on": True,
         "masked": masks,
         "broad_plan": broad,
         "scan_clean": True,
         "mechanism": "unshare --mount --propagation private --pid --fork --mount-proc + tmpfs; scratch root private; "
-        "/var/tmp /tmp /home /root /opt replaced by tmpfs with only the own folder and the call's needs bound back",
+        + " ".join(BROAD_MASKS)
+        + " replaced by tmpfs with only the own folder and the call's needs bound back; /dev minimal tmpfs; "
+        "all capabilities dropped (setpriv bounding, inheritable, ambient); no-new-privs",
     }
 
 

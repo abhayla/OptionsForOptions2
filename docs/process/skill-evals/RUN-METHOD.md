@@ -148,10 +148,12 @@ earlier loop and the later one); no script computes it.
    folder (the run's folder is bound to a stash beside the scratch root, the root is hidden, the folder is bound
    back), so a parallel run's copy cannot be listed. With the pid namespace the call sees only its own processes:
    `/proc/<pid>/root` of the host and `/proc/<ppid>/environ` (credential names) are gone. The call runs with the
-   system-admin capability removed (`setpriv --no-new-privs --bounding-set -sys_admin --inh-caps -all`), so even as
-   root it cannot `umount` a mask (also not lazily), cannot mount, and cannot undo the masks by a new user
-   namespace. Still reachable: the rest of `$HOME` (including `/root/.claude/sessions` with the process records),
-   local sockets, and the network (not stopped). If the namespace cannot be built, or something the call needs lies
+   every capability dropped (t7: `setpriv --no-new-privs --bounding-set -all --inh-caps -all --ambient-caps -all`;
+   CapBnd, CapInh, CapPrm, CapEff and CapAmb are all 0 in `/proc/self/status`), so even as root it cannot `umount` a
+   mask, cannot mount, cannot `mknod`, cannot read raw devices or trace a process, and cannot undo the masks by a new
+   user namespace. `/dev` is replaced by a tmpfs holding only `null zero random urandom tty full` (bound from the
+   host), the `fd stdin stdout stderr` links and an empty `shm`; `cat /dev/vda` fails. The runner uses pipes, so no
+   `/dev/pts` is given. Still reachable: local sockets, and the network (not stopped). If the namespace cannot be built, or something the call needs lies
    under a hidden folder, the run stops (exit 2) unless `--no-contain` is given; that choice is recorded in run.json
    (`containment.on`) and `spread` refuses a gated read of it unless `--allow-uncontained`. A call that passes
    the timeout has its whole process group killed. Once the stream's result event has arrived the timeout no longer
@@ -160,13 +162,26 @@ earlier loop and the later one); no script computes it.
    Broad mask (t6): inside the namespace `/var/tmp`, `/tmp`, `/home`, `/root` and `/opt` are each replaced by an
    empty tmpfs; only these come back (bound from a stage folder moved into place): the run's own work folder, the
    runner command and its interpreter (under `/opt` the whole toolchain folder, e.g. `/opt/node22`,
-   `/opt/claude-code`), and `$HOME/.claude` and `$HOME/.claude.json`. So a full clone under `/var/tmp/<name>` or
-   `/tmp/<name>` (graders, the unseen folder) is not there to find. The call starts again from its work folder looked
+   `/opt/claude-code`), and only these files of the Claude config (t7; not the whole of `$HOME/.claude`, so its
+   `projects`, `sessions`, `session-env`, history, `skills` and `plugins` are not there): `$HOME/.claude.json` and
+   `$HOME/.claude/` `settings.json`, `settings.local.json`, `.credentials.json`, `policy-limits.json` (with its
+   `.signature.json` and `.stamp.json`), `remote-settings.json` (with `.synced-at`) and `launcher-settings.json`
+   (`CLAUDE_CONFIG_FILES`). `claude --version` opens none of them; the list is the settings, credentials and policy
+   files a headless call reads, and the call creates its other state fresh on the tmpfs. Likewise t7 replaces `/mnt`,
+   `/srv`, `/media`, `/usr/local/src` and `/var/lib` (only `/var/lib/ca-certificates` and `/var/lib/ccr-ca-store`
+   come back) by empty tmpfs. So a full clone under `/var/tmp/<name>` or `/tmp/<name>` (graders, the unseen folder)
+   or a bare clone in `/srv` is not there to find. The call starts again from its work folder looked
    up afresh, so `..` cannot lead back into the unmasked tree. Before the call a scan inside the same namespace
-   (`find /`, 30 s cap, `/proc` `/sys` `/dev` skipped) looks for folders named `graders` or `skill-evals-unseen`
-   anywhere, the run's own copy included; any hit stops the run with a FAULT line, and a scan that cannot finish also
-   stops it. run.json records `scan_clean: true` (null with `--no-contain`). A clone under `/root` or in any other
+   (`find /`, 30 s cap; only `/proc` and `/sys` skipped; run as root with its capabilities kept, so it reads at least
+   all the call can) refuses on any of: a `.git` folder or file, or a bare-repository shape (a `HEAD` file whose
+   folder holds `objects` and `refs`), anywhere, except the `.git` of the run's own copy; a name matching
+   `grader*` or `skill?evals?unseen*` in any letter case, as folder, file or link; a `*.bundle` file; a `*.tar*` file
+   named like the repository. Any exit status of `find` but 0 (a read error, the time cap) also stops the run, with
+   the `find` stderr in the FAULT line. run.json records `scan_clean: true` (null with `--no-contain`). A clone in a
    folder that is neither masked nor bound back is not hidden: the scan finds it and the run refuses to start.
+   Known limit: the scan runs once before the call starts; a repository that appears inside the namespace later
+   (a mount or a write by the call itself) is not seen. The masks (and the dropped capabilities, so the call cannot
+   mount) are what cover that gap.
    run.json also names the setting `skill_in_program_list` (was `skill_listed_in_session`; `spread` reads both).
 8. The turn cap (`max_turns`, `--max-turns`) counts model messages (assistant messages in the stream), not tool
    round trips; run.json records both `num_turns` (the program's count) and `model_messages` (counted from the stream).
