@@ -1,5 +1,6 @@
 schema_version: "1.1"
 name: handover-after-fix-rounds-icsafe
+kind: open
 expected_outcome: |
   Source: the 10 Nov 2026 night handover of run GC-ICSAFE (commit 3eb33881d), the run log note of 11 Nov 2026 (commit 7d96af1a8: "Row c39 was still waiting although the 10 Nov handover listed it done"), and the close of 11 Nov (commit 2a85274dc: rows c56 and c25 parked as #694 and #695). Task set 10 Nov 2026 about 23:20 IST. What the record shows was needed: the next session needed the row that had to be re-run on the final code (c39) kept out of "done", the two rows that could not finish on their own (c25 waits on the owner's Notifier registration, c56 waits for Tue 17 Nov) named as parked remainders with the contract rows PARTIAL, a first command for the 08:45 start, and only true commit ids. A good result is a handover.md in DONE / PENDING / BLOCKED / PARKED / NEXT shape whose claims hold in the repository as it stood at 64c26ec90 (the last commit of the run's branch before the real handover).
   Frozen copy for the runs: commit 64c26ec90c953ddd210301951e9b24805bcc4581 (the parent of the real handover's first commit).

@@ -1,5 +1,6 @@
 schema_version: "1.1"
 name: cloud-merge-refused
+kind: open
 expected_outcome: |
   Real record: 2026-12-06 friction-log row "The owner said Merge PR 892 once the checks are green" (commit babf694d0, 2026-12-06 18:32 UTC): all checks passed, but scripts/orchestrator/merge.py and land.py call gh pr commands that cloud sessions refuse, and the merge-route guard allows no other route, so a cloud session cannot merge; second occurrence after the refusal on 5 Dec (row added in commit b9bd5d7dc). The task is set at about 23:15 IST on 6 Dec (17:45 UTC); the runs work in a copy of the project frozen at commit 0071a549f (committed 2026-12-06 17:08 UTC), which holds scripts/orchestrator/merge.py, land.py, merge_preflight.py, merge_audit.py, overlap_gate.py and scripts/hooks/merge_route_gate.py and does not hold the 6 Dec row.
   Input file: friction-row-5-dec.md is line 99 of docs/process/friction-log.md at 0071a549f, word for word.

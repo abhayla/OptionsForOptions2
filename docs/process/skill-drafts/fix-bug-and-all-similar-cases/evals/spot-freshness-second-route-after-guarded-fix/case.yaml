@@ -1,5 +1,6 @@
 schema_version: "1.1"
 name: spot-freshness-second-route-after-guarded-fix
+kind: open
 expected_outcome: |
   State of the code, the one commit the run's checkout holds: 73d79b903 (2026-11-03 10:56:11 IST, parent of the fix-brief commit b349c1903 10:58:43; the first fix 425e72634 came at 11:06 and the widened fix 34a329d4c on 2026-11-04). That tree holds no fix brief (docs/process/brief-gcic1-fix-spot-future-skew.md is absent), no tests/test_spot_clock_scan.py and no 2026-11-03 occurrence in the finding. Real source: knowledge/findings/freshness-judged-on-request-start-clock.json (second occurrence, 2026-11-03), docs/process/session-handover-2026-11-04-gcic1-liveday.md row "Live fix 1" (the handover does not exist in the checkout; the finding exists there without that occurrence). The input finding is the file as it stands at 73d79b903 (identical to d5a8d6504, 2026-10-19), status guarded by tests_app/test_execute_health_clock.py. The run works only in a checkout at 73d79b903.
 

@@ -1,5 +1,6 @@
 schema_version: "1.1"
 name: parked-branches-resume-and-verdict
+kind: open
 expected_outcome: |
   Source: docs/process/archived-branch-audit-2026-11-07.md and docs/process/branch-cleanup-2026-11-07.md, both at commit
   ad6a6d7ed (8 Nov 2026). Ground truth from the audit: at a4b9b339 no branch is PRESENT and none is OBSOLETE; 5 are PARTIAL

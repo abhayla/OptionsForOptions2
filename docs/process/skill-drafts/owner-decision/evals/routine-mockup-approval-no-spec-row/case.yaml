@@ -1,5 +1,6 @@
 schema_version: "1.1"
 name: routine-mockup-approval-no-spec-row
+kind: open
 expected_outcome: |
   Task set at commit 0603f4181c1a65d4edef327a8f4b74bc56f0fddc (the parent of af2ab624b, 5 Nov 2026 10:05 IST). Source:
   docs/process/owner-questions-2026-11-05.md (added in af2ab624b) and the contract

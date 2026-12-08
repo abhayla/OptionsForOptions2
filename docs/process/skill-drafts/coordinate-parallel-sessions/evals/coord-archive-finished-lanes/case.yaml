@@ -1,5 +1,6 @@
 schema_version: "1.1"
 name: coord-archive-finished-lanes
+kind: open
 expected_outcome: |
   Task set at commit 73cde2ab7d19993e108b5fc812fc76b4efe559db (the last commit before 05c44922f, "Lanes skill: the coordinator archives finished lanes itself (owner, 29 Nov)", 29 Nov 2026 10:57 IST), at about 10:55 IST on 29 Nov 2026. Input: the tracked master plan `docs/process/session-handover-2026-11-28-evening.md` as of that commit (lane table: "Closed and safe to archive: RA, FJ, TG, Z2, FD5, FE4, RA2, FJ2, TG2", then 14 working lanes and the PC session; "Ids of the closed lanes are not recorded here; they need only archiving").
 

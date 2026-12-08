@@ -1,5 +1,6 @@
 schema_version: "1.1"
 name: away-paper-order-word-completed-vs-acted-on
+kind: open
 expected_outcome: |
   Task set at commit 03df6c6fa78d3d74d8eadd5ae9bb4f12087641bf (28 Nov 2026 19:35 IST; the parent of c565502e3, which
   wrote docs/process/owner-questions-2026-11-28.md at 20:15 IST). Source: that file, Q1 (written by Lane X2; owner away:

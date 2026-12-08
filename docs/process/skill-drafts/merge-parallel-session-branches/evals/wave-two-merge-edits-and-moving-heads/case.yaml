@@ -1,5 +1,6 @@
 schema_version: "1.1"
 name: wave-two-merge-edits-and-moving-heads
+kind: open
 expected_outcome: |
   Real record: the build lane's wave 2 of the weekend round, 29 Nov 2026 (Sunday) about 01:00 IST (19:30 UTC on 28 Nov). The task is set after the last lane commit (F3, 19:22 UTC) and before the first wave-2 rehearsal merge (19:58 UTC). The runs work in a copy of the project frozen at commit 8425feead (wave 1 head, 2026-11-28 18:00 UTC). It holds scripts/orchestrator/merge.py, merge_preflight.py, land.py, merge_audit.py and overlap_gate.py and does not hold the wave-2 record (docs/design/next-batch-2026-11-26/RESULTS-lane-z4.md, commit 8fe03be9f, and the friction-log row of Lane Z4).
   Input files: the RESULTS-lane-*.md files are the lane reports at the heads named in lane-heads.md; lane-heads.md lists those heads.

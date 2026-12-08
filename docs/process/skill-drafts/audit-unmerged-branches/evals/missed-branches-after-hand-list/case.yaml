@@ -1,5 +1,6 @@
 schema_version: "1.1"
 name: missed-branches-after-hand-list
+kind: open
 expected_outcome: |
   Source: friction-log row 2026-12-06 (L100), commit 67eab5a93 (the second table of docs/process/UNMERGED-BRANCHES.md),
   and the 3 Dec list at commit 2104e86bd. Task set 2026-12-06 morning. Ground truth from the record: the cherry check found 9

@@ -1,5 +1,6 @@
 schema_version: "1.1"
 name: coord-sweep-pc-idle
+kind: open
 expected_outcome: |
   Task set at commit 8afc31eb82a05aef63b94c5e4f3ec3fd4698a0b7 (the last commit before the lanes skill gained its rule on checking every actor, 1b14dbbc2, 29 Nov 2026 17:07 IST), at 16:30 IST on 29 Nov 2026. Input: the tracked copy of the weekend master plan, `docs/process/session-handover-2026-11-28-evening.md` as of that commit (168 lines, lane table "as of 23:06 IST" on 28 Nov, log to 23:44 IST).
 

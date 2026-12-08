@@ -1,5 +1,6 @@
 schema_version: "1.1"
 name: cleanup-record-what-is-really-on-main
+kind: open
 expected_outcome: |
   Source: docs/process/branch-cleanup-2026-11-07.md at commit ad6a6d7ed (8 Nov 2026). Counting the table rows: 445 rows;
   by Category 422 CONTAINED, 16 ARCHIVE (1 local docs/gclive-2026-10-30 plus 15 remote) and 7 MERGE (3 local, 2 remote, 2

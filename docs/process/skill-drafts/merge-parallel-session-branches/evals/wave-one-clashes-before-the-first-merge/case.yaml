@@ -1,5 +1,6 @@
 schema_version: "1.1"
 name: wave-one-clashes-before-the-first-merge
+kind: open
 expected_outcome: |
   Real record: the build lane's wave 1 of the weekend round, 28 Nov 2026. The task is set at about 22:00 IST (16:30 UTC), after the five lanes' last commits (15:58 to 16:18 UTC) and before the first wave-1 merge (17:54 UTC). The runs work in a copy of the project frozen at commit a1d704225 (wave 0 merged, 2026-11-28 13:26 UTC). It holds scripts/orchestrator/merge.py, merge_preflight.py, land.py, merge_audit.py and overlap_gate.py, and it does not hold the wave-1 record (section "Wave 1" of docs/design/next-batch-2026-11-26/RESULTS-lane-z3.md, commit 8425feead).
   Input files: the RESULTS-lane-*.md files are the lane reports as they stood at the heads named in lane-heads.md (docs/design/next-batch-2026-11-26/RESULTS-lane-<lane>.md at each head); lane-heads.md lists the last commit of each head.
