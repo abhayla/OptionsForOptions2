@@ -1423,11 +1423,13 @@ def symbol_defined(repo, frozen, name):
     if name in KEYWORD_CALLS:
         return False
     pattern = (
+        f"^[[:space:]]*((export|default|async|static|public|private|protected)[[:space:]]+)*"
         f"(def|function|class|const|let|var)[[:space:]]+{name}\\b"
         f"|^[[:space:]]*(async[[:space:]]+)?{name}[[:space:]]*\\([^)]*\\)[[:space:]]*\\{{"
     )
+    code = ["*.py", "*.js", "*.mjs", "*.cjs", "*.ts", "*.tsx", "*.jsx", "*.vue", "*.sql", "*.sh"]
     done = subprocess.run(
-        ["git", "-C", str(repo), "grep", "-n", "-E", "-e", pattern, frozen, "--", ".", *never_listed_excludes()],
+        ["git", "-C", str(repo), "grep", "-n", "-E", "-e", pattern, frozen, "--", *code, *never_listed_excludes()],
         capture_output=True,
         check=False,
     )

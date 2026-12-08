@@ -2153,3 +2153,35 @@ def test_t2r3_s3_class_let_var_and_method_forms_are_yes_and_absent_names_print_n
     assert "`len`" not in text
     assert "`ghost`" not in text
     assert "defined at the frozen commit: no" not in text
+
+
+def test_t2r3_s4_keyword_inside_prose_word_is_not_a_definition(tmp_path):
+    repo = tmp_path / "proserepo"
+    files = {
+        "README.md": "this function parse the input, see subclass SubK, undef prefixed\nclass Quote is prose here\n",
+        "src/real.py": "def real_one():\n    return 1\n",
+        "web/foo.ts": "export default class Foo extends Bar {\n}\n",
+        "web/loader.js": "export const X = 1\n",
+        "web/View.vue": "export default {\n  methods: {\n  async loadIt(a) {\n  },\n  },\n}\n",
+    }
+    for rel, body in files.items():
+        (repo / rel).parent.mkdir(parents=True, exist_ok=True)
+        (repo / rel).write_text(body, encoding="utf-8")
+    sh(["git", "init", "-q"], repo)
+    sh(["git", "add", "-A"], repo)
+    sh(["git", "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "c"], repo)
+    frozen = sh(["git", "rev-parse", "HEAD"], repo).strip()
+    mod = load_module()
+    for name in ("parse", "SubK", "prefixed", "Quote"):
+        assert not mod.symbol_defined(repo, frozen, name), name
+    for name in ("real_one", "Foo", "X", "loadIt"):
+        assert mod.symbol_defined(repo, frozen, name), name
+    text = mod.facts_text(
+        repo,
+        frozen,
+        [("stdout.txt", "`parse(` `SubK(` `prefixed(` `Quote(` `def real_one` `class Foo` `const X` `loadIt(`")],
+    )
+    for name in ("parse", "SubK", "prefixed", "Quote"):
+        assert f"`{name}` defined at the frozen commit: yes" not in text
+    for name in ("real_one", "Foo", "X", "loadIt"):
+        assert f"`{name}` defined at the frozen commit: yes" in text
