@@ -1,7 +1,7 @@
 ---
 name: owner-decision
-description: The six steps from "the owner must decide something" to "the decision row is written, the lane told, committed and queued to push". Use when about to ask the owner a product question, when an owner answer arrives, or when asked to record a decision (ADR point). Holds the search command, the question shape, the row shape and a script that writes the row.
-when_to_use: A product question for the owner (what the product shows or does); an owner answer in chat or the question tool; "record this decision"; "add a point to ADR-330".
+description: Use when an owner-only product question comes up or two of his texts differ (an ADR against a requirement, an answer against a table row), whether he is here (ask him) or away or asleep (write the entry for the dated owner-questions file), when an owner answer arrives, or when asked to record a decision (ADR point). Use before writing any owner-questions entry. Holds the search command, the entry and question shape, the row shape and a script that writes the row; product questions only, technical ones go in the handover.
+when_to_use: A product question for the owner (what the product shows or does); write an owner question entry; two texts do not agree, or a decision and a requirement differ; he is away with a product point open; an owner answer in chat or the question tool; "record this decision"; "add a point to ADR-330".
 ---
 
 # Owner decision: ask once, record the same turn
@@ -28,16 +28,24 @@ sentence, his words>`, then these lines, each present:
 Business call: <what the user sees or what money moves; why only he can choose>
 Spec basis: <ids with the verbatim texts; for a clash both texts>   or: none: the spec says nothing about <subject> (searched: <words>)
 Real case: <date, row, strategy or number from a file or the database, and what each option gives on it>  or: no real case in N days   (never invent one)
+  Not the example printed in the clashing texts or in the finding: look for a row with an id in `evidence/`, the
+  briefs, the test records and the earlier owner-questions files. For each option say what it gives on that row, or
+  "cannot be computed: <what is not stored>".
 Recommendation: <option first, with the reason>  (each other option, including the reading you did not choose: what
   the user would see or what stays inconsistent)
-Meanwhile: <what was built or left as is, to the existing text; "not applied">
+Meanwhile: <what was built or left as is, to the existing text; "not applied">, and what anyone whose work touches it (a
+  tester, another lane) does until he answers, so they can act without asking; the parts of their check the question
+  does not touch are judged as usual
 Waits: <work item ids, or only the part of an item, that do not start>; everything else continues, including the parts
   of the same item the question does not touch.
+On his answer: <recorded the same turn as a decision row in <the ADR, or the requirement it amends>, or "No spec change:
+  <reason>">; the ANSWERED line goes under this entry and the items under Waits start
 ```
 Commit the file with the work and name it in the handover under PENDING, so the answer finds the waiting items.
 
-Write-back when he answers (chat or tool), the same turn: run steps 3 to 6 for a product rule, then add under the entry
-`ANSWERED <date> (<question tool | chat>): <his words> -> ADR-nnn`; if the answer is no product rule write
+Write-back when he answers (chat or tool), the same turn: run steps 3 to 6 for a product rule, then add exactly one new line under the
+entry, `ANSWERED <date> (<question tool | chat>): <his words> -> ADR-nnn`; the entry's heading and text, and the other
+entries, stay as they are; if the answer is no product rule write
 `No spec change: <reason>` and no row (a mockup approval is a gate, not a rule). Either way say what the answer settles
 for the work: which step, gate or waiting item it releases, and what it leaves as it was. Start the items under Waits.
 
@@ -82,8 +90,8 @@ python .claude/skills/owner-decision/add_decision_row.py spec/decisions/ADR-330.
 exact sentences. Plain English, no em dashes. New on-screen sentences are "pending owner read" in the lane's RESULTS.
 
 ## 4. Tell the lane that owns the code
-One `send_message` line to the lane (or, where refused, a line in the handover): `ADR-330 (N): <title>. Build to the
-row on <branch>@<sha>. Files: <its files>.` The lane never edits the ADR; it cites the point.
+One `send_message` line to the lane (or, where refused, a line in the handover), exactly this block:
+`ADR-330 (N): <title>. Build to the row on <branch>@<sha>. Files: <its files>. Cite the point; do not edit the ADR.`
 
 ## 5. Commit
 `git add spec/decisions/<ADR>.md`, then `git commit` (separate calls): `ADR-330 (N): <the decision in 12 words>`. If

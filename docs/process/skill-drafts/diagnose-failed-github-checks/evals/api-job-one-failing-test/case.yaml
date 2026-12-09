@@ -1,5 +1,6 @@
 schema_version: "1.1"
 name: api-job-one-failing-test
+kind: open
 expected_outcome: |
   Real log of run 47152341651 (workflow "App tests", branch release/main-catchup-1203, job api, job id 144460701591,
   checked out at merge commit 7dce441 of PR 882, head 2104e86bd): 1 failed, 8663 passed, 6 skipped, after 3655 s

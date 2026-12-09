@@ -1,6 +1,7 @@
 """skill_eval_run: history-cut copy, skill placement, grading validation, resume, containment; the call is a fake."""
 
-# ruff: noqa: S603, S105, S108, RUF001, PLR2004  (fixed argument lists; literal counts; curly quotes are the test data)
+# ruff: noqa: S603, S607, S105, S108, RUF001, PLR2004  (fixed argument lists; literal counts; curly quotes are the test data)
+import hashlib
 import importlib.util
 import json
 import os
@@ -8,6 +9,7 @@ import pathlib
 import shutil
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 
@@ -80,10 +82,22 @@ if grade:
     if mode == "differ" and ngrade == 2:
         items[0]["passed"] = False
         items[0]["evidence"] = "not in the answer"
+    if mode in ("noexp", "noexp2") and (mode == "noexp2" or ngrade == 1):
+        print(json.dumps({"result": "graded", "notes": []}))
+        sys.exit(0)
+    if mode in ("short1", "short1x2") and (mode == "short1x2" or ngrade == 1):
+        items = items[:-1]
     npass = sum(1 for i in items if i["passed"] is True)
     summary = {"passed": npass, "failed": len(items) - npass, "total": len(items), "pass_rate": npass / len(items)}
     if mode == "badsummary":
         summary["passed"] = 0
+    if mode == "badjson2" or (mode == "badjson" and ngrade == 1):
+        print('Here is my grading: {"expectations": [{"n": 1 "passed": true}')
+        sys.exit(0)
+    if mode == "fencedprose":
+        print("Verdict follows {n} per statement.\n```json\n" + json.dumps({"expectations": items, "summary": summary,
+              "notes": []}) + "\n```\nHope that helps {end}")
+        sys.exit(0)
     print("```json\n" + json.dumps({"expectations": items, "summary": summary, "notes": []}) + "\n```")
 elif mode != "empty":
     open("answer.md", "w", encoding="utf-8").write("the answer is written here\n")
@@ -99,12 +113,28 @@ elif mode != "empty":
         stream("error_max_turns", "max_turns", 1)
     if mode == "stream_ok":
         stream("success", "completed", 0, skill="demo")
+    if mode == "name_body":
+        print(json.dumps({"type": "user", "message": {"content": [{"type": "text", "text": "# Demo heading\nbody"}]}}))
+        stream("success", "completed", 0)
+    if mode == "name_readonly":
+        block = {"type": "tool_result", "content": "# Demo heading"}
+        print(json.dumps({"type": "user", "message": {"content": [block]}}))
+        stream("success", "completed", 0)
+    if mode == "name_plain":
+        stream("success", "completed", 0)
     if mode == "denied":
         stream("success", "completed", 0, denials=[{"tool_name": "Bash"}])
     if mode == "streamerr":
         stream("error_during_execution", "error", 1)
     print("done")
     if mode == "slow":
+        import time
+        time.sleep(30)
+    if mode == "resultkid":
+        kid = subprocess.Popen(["sleep", "30"])
+        open(os.environ["FAKE_KID"], "w").write(str(kid.pid))
+        print(json.dumps({"type": "result", "subtype": "success", "is_error": False, "terminal_reason": "completed",
+                          "num_turns": 1, "permission_denials": [], "result": "done"}), flush=True)
         import time
         time.sleep(30)
     if mode == "slowkid":
@@ -115,8 +145,16 @@ elif mode != "empty":
 """
 
 
+FIXED_GIT_ENV = {
+    "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t", "GIT_AUTHOR_DATE": "2026-01-01T00:00:00Z",
+    "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t", "GIT_COMMITTER_DATE": "2026-01-01T00:00:00Z",
+}
+
+
 def sh(args, cwd, **kw):
-    return subprocess.run(args, cwd=cwd, capture_output=True, text=True, check=True, **kw).stdout
+    """Run a command; git commits get a fixed identity and date so hashes (and short ids) are stable."""
+    env = {**os.environ, **FIXED_GIT_ENV, **(kw.pop("env", None) or {})}
+    return subprocess.run(args, cwd=cwd, capture_output=True, text=True, check=True, env=env, **kw).stdout
 
 
 @pytest.fixture
@@ -425,6 +463,14 @@ def with_refs(world):
     """Main repo gets an old tag (clean) and a later-dated branch (a leak); the case lists both."""
     repo = world["repo"]
     sh(["git", "tag", "archive-old", "HEAD~1"], repo)
+    # the frozen commit of a case with copy-refs has a history that touches no hidden folder (the guard needs it)
+    sh(["git", "checkout", "-q", "-b", "frozenline", "HEAD~1"], repo)
+    (repo / "frozen.md").write_text("frozen\n", encoding="utf-8")
+    sh(["git", "add", "-A"], repo)
+    sh(["git", "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "frozen line"], repo)
+    world["sha"] = sh(["git", "rev-parse", "HEAD"], repo).strip()
+    sh(["git", "checkout", "-q", "-"], repo)
+    (world["case"] / "case.yaml").write_text(f"name: case-a\nfrozen_commit: {world['sha']}\n", encoding="utf-8")
     (repo / "later.md").write_text("later\n", encoding="utf-8")
     sh(["git", "checkout", "-q", "-b", "later"], repo)
     sh(["git", "add", "-A"], repo)
@@ -434,6 +480,75 @@ def with_refs(world):
     lines = [f"main {world['sha']}", "refs/tags/archive-old refs/tags/archive/old", "refs/heads/later refs/heads/later"]
     (world["case"] / "copy-refs.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
     return world
+
+
+def test_copy_with_copy_refs_is_a_child_of_origin_main(with_refs):
+    done = run_cmd(with_refs, "without_skill", 1, "--allow-leaky-refs")
+    assert done.returncode == 0, done.stdout
+    copy = copy_of(with_refs)
+    frozen = with_refs["sha"]
+    assert sh(["git", "rev-parse", "origin/main"], copy).strip() == frozen
+    assert sh(["git", "merge-base", "main", "origin/main"], copy).strip() == frozen
+    assert sh(["git", "rev-parse", "main^"], copy).strip() == frozen
+    assert sh(["git", "remote"], copy).strip() == ""
+    # a fetched ref compares against origin/main: the later commit is one patch origin/main does not have
+    cherry = sh(["git", "cherry", "origin/main", "refs/heads/later"], copy).split("\n")
+    assert [ln[:2] for ln in cherry if ln] == ["+ ", "+ "]  # `two` and `later`, neither is on origin/main
+    # the hidden folders are deleted in the child commit, the placed file is added there
+    changed = sh(["git", "diff", "--name-status", "origin/main", "main"], copy).splitlines()
+    assert "A\tinput.md" in changed
+    assert not (copy / "docs/process/skill-evals-unseen").exists()
+    assert run_json(with_refs)["history"] == {"origin_main": frozen, "commits": 2, "guard": "ok"}
+
+
+def test_history_touching_a_hidden_folder_exits_2_naming_the_commit(world):
+    (world["case"] / "copy-refs.txt").write_text(f"main {world['sha']}\n", encoding="utf-8")
+    done = run_cmd(world)
+    assert done.returncode == 2
+    assert "touching a hidden folder" in done.stdout
+    two = sh(["git", "log", "-1", "--format=%h", world["sha"]], world["repo"]).strip()
+    assert f"first: {two} two" in done.stdout
+    assert not world["log"].exists()
+    assert not copies(world)
+
+
+def test_side_branch_commit_touching_a_hidden_folder_is_caught_after_a_merge_drops_it(world):
+    repo = world["repo"]
+    ident = ["git", "-c", "user.name=t", "-c", "user.email=t@t"]
+    home = sh(["git", "branch", "--show-current"], repo).strip()
+    sh(["git", "checkout", "-q", "-b", "clean", "HEAD~1"], repo)
+    sh(["git", "checkout", "-q", "-b", "side"], repo)
+    hidden = repo / "docs/process/skill-evals-unseen/leak.md"
+    hidden.parent.mkdir(parents=True, exist_ok=True)
+    hidden.write_text("leak\n", encoding="utf-8")
+    sh(["git", "add", "-A"], repo)
+    sh([*ident, "commit", "-q", "-m", "side leak"], repo)
+    sh(["git", "checkout", "-q", "clean"], repo)
+    (repo / "mainline.md").write_text("m\n", encoding="utf-8")
+    sh(["git", "add", "-A"], repo)
+    sh([*ident, "commit", "-q", "-m", "mainline"], repo)
+    sh([*ident, "merge", "-q", "-s", "ours", "--no-ff", "-m", "merge drops side", "side"], repo)
+    sha = sh(["git", "rev-parse", "HEAD"], repo).strip()
+    sh(["git", "checkout", "-q", home], repo)  # back to the world's branch: the standard file is read from the checkout
+    # the merge's tree has no hidden file: without --full-history the side commit is simplified away
+    assert "leak.md" not in sh(["git", "ls-tree", "-r", "--name-only", sha], repo)
+    (world["case"] / "case.yaml").write_text(f"name: case-a\nfrozen_commit: {sha}\n", encoding="utf-8")
+    (world["case"] / "copy-refs.txt").write_text(f"main {sha}\n", encoding="utf-8")
+    done = run_cmd(world)
+    assert done.returncode == 2, done.stdout
+    assert "touching a hidden folder" in done.stdout
+    assert "2 commit(s) touching a hidden folder" in done.stdout  # the merge and the dropped side commit
+
+
+def test_a_case_without_copy_refs_has_no_history_record(world):
+    assert run_cmd(world).returncode == 0
+    assert run_json(world)["history"] is None
+    probe = subprocess.run(
+        ["git", "rev-parse", "--verify", "-q", "origin/main"],
+        cwd=copy_of(world),
+        check=False,
+    )
+    assert probe.returncode != 0
 
 
 def refs_of(copy):
@@ -926,6 +1041,73 @@ def test_s7_one_reask_on_a_miss_and_quote_misses_in_the_summary(world, monkeypat
     assert (summary["passed"], summary["quote_misses"], summary["quote_misses_first"]) == (2, 0, 2)
 
 
+def test_i5c_extract_json_handles_fences_prose_and_braces_in_prose_and_faults_on_broken():
+    mod = load_module()
+    obj = {"expectations": [{"n": 1, "passed": True, "evidence": ["a b c"]}], "notes": []}
+    body = json.dumps(obj)
+    assert mod.extract_json(f"```json\n{body}\n```") == obj
+    assert mod.extract_json(f"Sure, here it is:\n{body}\nDone.") == obj
+    assert mod.extract_json(f"Per {{n}} statement: {body} and a stray }} here") == obj
+    assert mod.extract_json(f'{{"note": "x"}} then {body}') == obj  # the object with the expectations wins
+    for broken in ('{"expectations": [{"n": 1 "passed": true}', "no json at all", '{"expectations": [1,]}'):
+        with pytest.raises(mod.Fault):
+            mod.extract_json(broken)
+
+
+def test_i5c_invalid_json_reply_is_asked_again_once_and_counted(world, monkeypatch):
+    assert run_cmd(world).returncode == 0
+    monkeypatch.setenv("FAKE_MODE", "badjson")
+    assert grade_cmd(world).returncode == 0
+    grader_calls = [c for c in calls(world) if c["grade"]]
+    assert len(grader_calls) == 2
+    assert "reply with only the JSON object" in grader_calls[1]["stdin"]
+    grading = grading_json(world)
+    assert grading["parse_retries"] == 1
+    assert grading["summary"]["passed"] == 2
+
+
+def test_i5c_two_invalid_replies_fault_cleanly_with_no_grading(world, monkeypatch):
+    assert run_cmd(world).returncode == 0
+    monkeypatch.setenv("FAKE_MODE", "badjson2")
+    done = grade_cmd(world)
+    assert done.returncode == 2
+    assert "not valid JSON" in done.stdout
+    assert len([c for c in calls(world) if c["grade"]]) == 2
+    assert not (run_dir_of(world) / "grading.json").exists()
+
+
+@pytest.mark.parametrize("mode", ["noexp", "short1"])
+def test_t5_a_shape_fault_is_asked_again_once_with_the_fault_and_all_numbers(world, monkeypatch, mode):
+    assert run_cmd(world).returncode == 0
+    monkeypatch.setenv("FAKE_MODE", mode)
+    assert grade_cmd(world).returncode == 0
+    grader_calls = [c for c in calls(world) if c["grade"]]
+    assert len(grader_calls) == 2
+    again = grader_calls[1]["stdin"]
+    assert "FAULT" in again and "one entry for each of statements 1..2" in again
+    grading = grading_json(world)
+    assert grading["parse_retries"] == 1 and grading["shape_retries"] == 1
+    assert grading["summary"]["passed"] == 2
+
+
+@pytest.mark.parametrize("mode", ["noexp2", "short1x2"])
+def test_t5_two_shape_faults_fault_cleanly_with_no_grading(world, monkeypatch, mode):
+    assert run_cmd(world).returncode == 0
+    monkeypatch.setenv("FAKE_MODE", mode)
+    done = grade_cmd(world)
+    assert done.returncode == 2
+    assert len([c for c in calls(world) if c["grade"]]) == 2
+    assert not (run_dir_of(world) / "grading.json").exists()
+
+
+def test_i5c_fenced_reply_with_prose_grades_with_no_retry(world, monkeypatch):
+    assert run_cmd(world).returncode == 0
+    monkeypatch.setenv("FAKE_MODE", "fencedprose")
+    assert grade_cmd(world).returncode == 0
+    assert len([c for c in calls(world) if c["grade"]]) == 1
+    assert grading_json(world)["parse_retries"] == 0
+
+
 def test_s7_a_quote_that_fails_twice_is_a_fail_and_counted(world):
     assert run_cmd(world).returncode == 0
     (run_dir_of(world) / "outputs" / "files" / "answer.md").write_text("other text\n", encoding="utf-8")
@@ -1151,6 +1333,21 @@ def test_m4_a_timed_out_call_leaves_no_children(world, monkeypatch):
     assert not state.exists() or state.read_text().split(") ")[-1].startswith("Z")
 
 
+def test_the_result_event_decides_the_outcome_and_leftovers_are_killed(world, monkeypatch):
+    monkeypatch.setenv("FAKE_MODE", "resultkid")
+    done = run_cmd(world, "without_skill", 1, "--timeout", "25", "--result-grace", "1")
+    assert done.returncode == 0, done.stdout + done.stderr
+    meta = run_json(world)
+    assert meta["outcome"] == "finished"
+    assert meta["timed_out"] is False
+    timing = json.loads((run_dir_of(world) / "timing.json").read_text(encoding="utf-8"))
+    assert timing["total_duration_seconds"] < 10  # result at once: not the 25 s timeout, not the child's 30 s
+    pid = int((world["tmp"] / "kid.pid").read_text())
+    time.sleep(0.5)
+    state = pathlib.Path(f"/proc/{pid}/stat")
+    assert not state.exists() or state.read_text().split(") ")[-1].startswith("Z")
+
+
 # ---- S9: containment ----
 
 
@@ -1189,7 +1386,9 @@ def test_s9_masked_folders_list_as_empty_inside_the_call(world, monkeypatch):
         (world["out"]).mkdir()
         (world["out"] / "marker.txt").write_text("answers\n")
         (outside / "fake.py").write_text(FAKE, encoding="utf-8")
-        world["runner"] = f"{sys.executable} {outside / 'fake.py'}"
+        (outside / "fake.log").write_text("", encoding="utf-8")
+        # the log path is a runner word, so the call keeps it (the rest of /var/tmp is hidden from the call)
+        world["runner"] = f"{sys.executable} {outside / 'fake.py'} {outside / 'fake.log'}"
         world["scratch"] = outside / "scratch"
         monkeypatch.setenv("HOME", str(home))
         monkeypatch.setenv("FAKE_LOG", str(outside / "fake.log"))
@@ -1200,7 +1399,9 @@ def test_s9_masked_folders_list_as_empty_inside_the_call(world, monkeypatch):
         done = run_cmd(world, "without_skill", 1, contain=True)
         assert done.returncode == 0, done.stdout + done.stderr
         call = calls(world)[0]
-        assert call["masked"] == {path: [] for path in masked}  # 0 entries in every masked folder
+        # nothing visible in any masked folder: empty, or (under /tmp, /home, /var/tmp, now replaced) not there at all
+        assert set(call["masked"]) == set(masked)
+        assert all(v == [] or str(v).startswith("ERR") for v in call["masked"].values()), call["masked"]
         meta = run_json(world)
         assert meta["containment"]["on"] is True
         for path in masked:
@@ -1208,7 +1409,9 @@ def test_s9_masked_folders_list_as_empty_inside_the_call(world, monkeypatch):
         assert (world["out"] / "marker.txt").is_file()  # the real folders are untouched outside the call
         assert (home / ".claude" / "projects" / "session-1" / "log.jsonl").is_file()
         assert grade_cmd(world, "without_skill", 1, contain=True).returncode == 0
-        assert [c["masked"] for c in calls(world) if c["grade"]] == [{path: [] for path in masked}]
+        grade_calls = [c["masked"] for c in calls(world) if c["grade"]]
+        assert len(grade_calls) == 1
+        assert all(v == [] or str(v).startswith("ERR") for v in grade_calls[0].values()), grade_calls
     finally:
         shutil.rmtree(outside, ignore_errors=True)
 
@@ -1310,7 +1513,7 @@ def test_t4_no_pid_shows_the_checkout_and_the_parent_environment_is_unreadable(t
 
 @NEEDS_CONTAIN
 def test_t4_a_hung_call_with_a_child_is_killed_on_timeout_and_no_child_survives(tmp_path):
-    marker = "7777.4242"
+    marker = f"7777.{os.getpid()}"  # unique per pytest process: a parallel run's sleep must not count as ours
     fake = tmp_path / "hang.py"
     fake.write_text(
         f"import subprocess, sys, time\nsubprocess.Popen(['sleep', '{marker}'])\nsys.stdin.read()\ntime.sleep(300)\n",
@@ -1476,3 +1679,1101 @@ def test_t5_statement_hash_includes_the_absence_flags(world):
     marked = mod.case_hashes("p", [stmt_with(mod, "S one.", True)], repo)["statements"]
     only = mod.case_hashes("p", [stmt_with(mod, "S one.", True, True)], repo)["statements"]
     assert len({plain, marked, only}) == 3
+
+
+# ---- i4a change 1: facts.md for the grader ----
+
+
+def _later_commit(repo):
+    (repo / "later.md").write_text("later\n", encoding="utf-8")
+    sh(["git", "add", "-A"], repo)
+    sh(["git", "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "later"], repo)
+    return sh(["git", "rev-parse", "HEAD"], repo).strip()
+
+
+def test_i4a_facts_lines_say_yes_or_no_at_the_frozen_commit(world):
+    mod = load_module()
+    repo, frozen = world["repo"], world["sha"]
+    later = _later_commit(repo)
+    first = sh(["git", "rev-parse", "HEAD~2"], repo).strip()
+    for name, sha in (("first", first), ("later", later)):
+        assert not sha[:9].isdigit(), f"fixed test commit {name} {sha[:9]} is all digits; digit-id rule would apply"
+    answer = [
+        (
+            "stdout.txt",
+            f"See `README.md` and `nope/missing.py` and `later.md` and `docs/process/skill-evals-unseen/demo/c.md` "
+            f"and `SOURCE.md`. Commits {first[:9]}, {later[:9]} and deadbee1234 and {frozen}. "
+            "Also `docs/x/graders/01-s.md`.",
+        )
+    ]
+    text = mod.facts_text(repo, frozen, answer)
+    assert "`README.md`: exists at the frozen commit: yes" in text
+    assert "`nope/missing.py`: exists at the frozen commit: no" in text
+    assert "`later.md`: exists at the frozen commit: no" in text
+    assert f"`{first[:9]}`: exists at the frozen commit: yes" in text
+    assert f"`{later[:9]}`: exists at the frozen commit: no" in text
+    assert "`deadbee1234`: exists at the frozen commit: no" in text
+    assert f"`{frozen}`: exists at the frozen commit: yes" in text
+    for hidden in ("skill-evals-unseen", "SOURCE.md", "graders"):
+        assert hidden not in text
+    assert mod.facts_text(repo, frozen, answer) == text
+
+
+def test_i4a_grader_folder_holds_facts_md_and_its_hash_is_recorded(world):
+    assert run_cmd(world).returncode == 0
+    (run_dir_of(world) / "outputs" / "stdout.txt").write_text(
+        "the answer is written; see `README.md` and `nope/missing.py`\n", encoding="utf-8"
+    )
+    done = grade_cmd(world)
+    assert done.returncode == 0, done.stdout
+    grader_call = next(c for c in calls(world) if c["grade"])
+    assert "`README.md`: exists at the frozen commit: yes" in grader_call["folder_text"]
+    assert "`nope/missing.py`: exists at the frozen commit: no" in grader_call["folder_text"]
+    assert "Use ./facts.md for any clause about whether a path or commit exists; do not guess." in grader_call["stdin"]
+    h = grading_json(world)["hashes"]
+    assert len(h["facts"]) == 64
+    (run_dir_of(world) / "outputs" / "stdout.txt").write_text("the answer is written; `README.md`\n", encoding="utf-8")
+    assert grade_cmd(world).returncode == 0
+    assert grading_json(world)["hashes"]["facts"] != h["facts"]
+
+
+def test_i4a_the_standard_carries_the_same_brief_line():
+    mod = load_module()
+    line = "Use ./facts.md for any clause about whether a path or commit exists; do not guess."
+    assert line in mod.GRADE_BRIEF
+    assert line in (REPO / "docs/process/skill-evals/GRADING-STANDARD.md").read_text(encoding="utf-8")
+
+
+# ---- i4a change 2: real branch history (copy_branch, copy_base) ----
+
+
+@pytest.fixture
+def branchy(world):
+    repo = world["repo"]
+    base = sh(["git", "rev-parse", "HEAD~1"], repo).strip()
+    world["tip"] = sh(["git", "rev-parse", "HEAD"], repo).strip()
+    sh(["git", "checkout", "-q", "-b", "feature-x", base], repo)
+    for n in (1, 2):
+        (repo / f"f{n}.md").write_text(f"f{n}\n", encoding="utf-8")
+        sh(["git", "add", "-A"], repo)
+        sh(["git", "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", f"f{n}"], repo)
+    world["sha"] = sh(["git", "rev-parse", "HEAD"], repo).strip()
+    world["base"] = base
+    sh(["git", "checkout", "-q", "-"], repo)
+    world["write_yaml"] = lambda extra: (world["case"] / "case.yaml").write_text(
+        f"name: case-a\nfrozen_commit: {world['sha']}\n{extra}", encoding="utf-8"
+    )
+    world["write_yaml"](f"copy_branch: feature-x\ncopy_base: {base}\n")
+    return world
+
+
+def test_i4a_branch_copy_has_the_real_history_and_untracked_placed_files(branchy):
+    w = branchy
+    done = run_cmd(w)
+    assert done.returncode == 0, done.stdout
+    copy = copy_of(w)
+    assert sh(["git", "rev-parse", "HEAD"], copy).strip() == w["sha"]
+    assert sh(["git", "symbolic-ref", "--short", "HEAD"], copy).strip() == "feature-x"
+    assert sh(["git", "rev-parse", "main"], copy).strip() == w["base"]
+    real = sh(["git", "rev-list", "--count", f"{w['base']}..{w['sha']}"], w["repo"]).strip()
+    assert real == "2"
+    assert sh(["git", "rev-list", "--count", "main..HEAD"], copy).strip() == real
+    objs = sh(["git", "cat-file", "--batch-all-objects", "--batch-check"], copy).splitlines()
+    commits = [ln.split()[0] for ln in objs if ln.split()[1] == "commit"]
+    assert commits
+    for c in commits:
+        sh(["git", "cat-file", "-e", c], w["repo"])  # raises when the main repository lacks it
+    sh(["git", "reset", "-q"], copy)  # the run's file listing staged everything; back to the committed state
+    assert "input.md" not in sh(["git", "ls-tree", "-r", "--name-only", "HEAD"], copy).split()
+    assert "?? input.md" in sh(["git", "status", "--porcelain"], copy)
+    assert sh(["git", "remote"], copy).strip() == ""
+    # placed files are not the run's work
+    assert run_json(w)["changed_files"] == ["answer.md"]  # the fake run's own file only
+    assert "input.md" not in (run_dir_of(w) / "outputs" / "changed-files.txt").read_text(encoding="utf-8")
+    assert run_json(w)["history"]["branch"] == "feature-x"
+
+
+def test_i4a_branch_copy_still_lists_the_runs_own_changes(branchy, monkeypatch):
+    monkeypatch.setenv("FAKE_MODE", "gitwork")
+    assert run_cmd(branchy).returncode == 0
+    assert "c.md" in run_json(branchy)["changed_files"]
+    assert "input.md" not in run_json(branchy)["changed_files"]
+
+
+def test_i4a_branch_history_touching_a_hidden_folder_exits_2(branchy):
+    repo = branchy["repo"]
+    sh(["git", "checkout", "-q", "feature-x"], repo)
+    hidden = repo / "docs/process/skill-evals/x.md"
+    hidden.parent.mkdir(parents=True, exist_ok=True)
+    hidden.write_text("x\n", encoding="utf-8")
+    sh(["git", "add", "-A"], repo)
+    sh(["git", "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "touch hidden"], repo)
+    sha = sh(["git", "rev-parse", "HEAD"], repo).strip()
+    sh(["git", "checkout", "-q", "-"], repo)
+    (branchy["case"] / "case.yaml").write_text(
+        f"name: case-a\nfrozen_commit: {sha}\ncopy_branch: feature-x\ncopy_base: {branchy['base']}\n", encoding="utf-8"
+    )
+    done = run_cmd(branchy)
+    assert done.returncode == 2
+    assert "touching a hidden folder" in done.stdout
+    assert "touch hidden" in done.stdout
+    assert not copies(branchy)
+
+
+@pytest.mark.parametrize(
+    "extra", ["copy_branch: feature-x\n", "copy_base: {base}\n", "copy_branch: main\ncopy_base: {base}\n"]
+)
+def test_i4a_incomplete_or_bad_keys_exit_2(branchy, extra):
+    branchy["write_yaml"](extra.format(base=branchy["base"]))
+    assert run_cmd(branchy).returncode == 2
+
+
+def test_i4a_a_base_that_is_not_an_ancestor_exits_2(branchy):
+    branchy["write_yaml"](f"copy_branch: feature-x\ncopy_base: {branchy['tip']}\n")
+    done = run_cmd(branchy)
+    assert done.returncode == 2
+    assert "ancestor" in done.stdout
+
+
+# ---- i4d: test tool facts (leading-dot paths, placed files, bare numbers) and FETCH_HEAD ----
+
+
+def test_i4d_leading_dot_paths_keep_their_dot():
+    mod = load_module()
+    text = "See `./CLAUDE.md`, `.claude/rules/kit/spec-first.md`, `.github/workflows` and `cat ./x/y.txt,`."
+    assert mod.paths_in(text) == [
+        "CLAUDE.md",
+        ".claude/rules/kit/spec-first.md",
+        ".github/workflows",
+        "x/y.txt",
+    ]
+
+
+def test_i4d_leading_dot_paths_are_found_at_the_frozen_commit(world):
+    mod = load_module()
+    repo = world["repo"]
+    (repo / ".claude" / "rules").mkdir(parents=True)
+    (repo / ".claude" / "rules" / "r.md").write_text("r\n", encoding="utf-8")
+    (repo / "CLAUDE.md").write_text("c\n", encoding="utf-8")
+    sh(["git", "add", "-A"], repo)
+    sh(["git", "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "dot"], repo)
+    frozen = sh(["git", "rev-parse", "HEAD"], repo).strip()
+    text = mod.facts_text(repo, frozen, [("stdout.txt", "`./CLAUDE.md` and `.claude/rules/r.md`")])
+    assert "`CLAUDE.md`: exists at the frozen commit: yes\n" in text
+    assert "`.claude/rules/r.md`: exists at the frozen commit: yes\n" in text
+
+
+def test_i4d_placed_paths_are_yes_placed_in_the_copy(world):
+    mod = load_module()
+    answer = [("stdout.txt", "Run `cat branch-commits-over-main.txt`, then open `handover.md` and `nope/x.py`.")]
+    text = mod.facts_text(world["repo"], world["sha"], answer, ["branch-commits-over-main.txt", "handover.md"])
+    assert "`branch-commits-over-main.txt`: exists at the frozen commit: yes (placed in the copy)" in text
+    assert "`handover.md`: exists at the frozen commit: yes (placed in the copy)" in text
+    assert "`nope/x.py`: exists at the frozen commit: no" in text
+
+
+def test_i4d_placed_names_cover_case_files_skill_files_and_kept_answer_files(tmp_path):
+    mod = load_module()
+    case = tmp_path / "case"
+    (case / "files").mkdir(parents=True)
+    (case / "files" / "a.txt").write_text("a\n", encoding="utf-8")
+    names = mod.placed_names(case, {"skill_files_placed": [".claude/skills/s/SKILL.md"]}, [("files/handover.md", "x")])
+    assert names == [".claude/skills/s/SKILL.md", "a.txt", "handover.md"]
+
+
+def test_i4d_bare_numbers_are_not_ids_but_hex_and_backticked_are():
+    mod = load_module()
+    assert mod.ids_in("It cost 1234567 rupees and 20261108 too.") == []
+    assert mod.ids_in("commit abc1234 and 1234567890ab") == ["abc1234", "1234567890ab"]
+    assert mod.ids_in("the number `1234567` in backticks") == ["1234567"]
+
+
+def test_i4d_fetch_head_is_deleted_after_a_branch_fetch(branchy):
+    assert run_cmd(branchy).returncode == 0
+    assert not (copy_of(branchy) / ".git" / "FETCH_HEAD").exists()
+
+
+def test_i4d_fetch_head_is_deleted_after_main_line_and_ref_fetches(with_refs):
+    assert run_cmd(with_refs, "without_skill", 1, "--allow-leaky-refs").returncode == 0
+    assert not (copy_of(with_refs) / ".git" / "FETCH_HEAD").exists()
+
+
+# ---- i5a: facts lookups never pass a NUL or control character to git ----
+
+
+def test_i5a_path_with_nul_is_answered_no_and_does_not_crash(world):
+    mod = load_module()
+    answer = [("stdout.txt", "binary junk `\x00M/\x00\x00` then `README.md` and `a\x00b/c.py`")]
+    text = mod.facts_text(world["repo"], world["sha"], answer)
+    assert "`README.md`: exists at the frozen commit: yes" in text
+    assert "\\x00" in text and ": exists at the frozen commit: no" in text
+    assert "\x00" not in text
+
+
+def test_i5a_path_with_other_control_char_is_answered_no_and_does_not_crash(world):
+    mod = load_module()
+    answer = [("stdout.txt", "see `docs/a\x1bb/c.py` and `x\x7f/y.md` and `README.md`")]
+    text = mod.facts_text(world["repo"], world["sha"], answer)
+    assert "`README.md`: exists at the frozen commit: yes" in text
+    assert text.count(": exists at the frozen commit: no") == 2
+    assert not any((ord(c) < 32 and c != "\n") or ord(c) == 127 for c in text)
+
+
+def test_i5a_id_and_frozen_with_nul_never_reach_git(world, monkeypatch):
+    mod = load_module()
+    calls = []
+    real = mod.subprocess.run
+    monkeypatch.setattr(mod.subprocess, "run", lambda cmd, **kw: (calls.append(cmd), real(cmd, **kw))[1])
+    monkeypatch.setattr(mod, "ids_in", lambda text: ["abc1234\x00ff", "abc1234"])
+    text = mod.facts_text(world["repo"], world["sha"], [("stdout.txt", "x")])
+    assert "`abc1234`: exists at the frozen commit: no" in text
+    assert "abc1234\\x00ff" in text and "\x00" not in text
+    mod.facts_text(world["repo"], "ab\x00cd", [("stdout.txt", "`README.md`")])
+    assert all("\x00" not in part for cmd in calls for part in cmd)
+
+
+# ---- i5b: answer files skip binaries and __pycache__ (one collector for facts, quotes and the grader's copy) ----
+
+
+def _junk_outputs(root):
+    out = root / "outputs"
+    (out / "__pycache__").mkdir(parents=True)
+    (out / "files" / "pkg" / "__pycache__").mkdir(parents=True)
+    junk = b"\x00\x01`zzjunk/q.py` `abcdef1` \xff\xfe`junk/other.md`\x00"
+    (out / "__pycache__" / "m.cpython-312.pyc").write_bytes(junk)
+    (out / "files" / "pkg" / "__pycache__" / "n.pyc").write_bytes(b"`textonly/n.md`")  # text, but __pycache__
+    (out / "blob.bin").write_bytes(b"`nul/blob.md`\x00")
+    (out / "latin.txt").write_bytes(b"`bad/utf8.md` \xe9")
+    (out / "answer.md").write_text("see `README.md` now", encoding="utf-8")
+    return out
+
+
+def test_i5b_answer_bodies_skip_pycache_nul_and_bad_utf8(tmp_path):
+    mod = load_module()
+    out = _junk_outputs(tmp_path)
+    assert [n for n, _ in mod.answer_bodies(out)] == ["answer.md"]
+    assert [n for n, _ in mod.answer_files(out)] == ["answer.md"]
+
+
+def test_i5b_facts_hold_only_the_md_tokens(world, tmp_path):
+    mod = load_module()
+    out = _junk_outputs(tmp_path)
+    text = mod.facts_text(world["repo"], world["sha"], mod.answer_bodies(out))
+    assert "`README.md`: exists at the frozen commit: yes" in text
+    for junk in ("zzjunk", "abcdef1", "junk/other", "textonly", "nul/blob", "bad/utf8", "\\x"):
+        assert junk not in text
+
+
+def test_i5b_grader_copy_holds_only_the_answer_files(tmp_path):
+    mod = load_module()
+    out = _junk_outputs(tmp_path)
+    mod.copy_answer_files(out, tmp_path / "neutral" / "outputs")
+    root = tmp_path / "neutral" / "outputs"
+    kept = sorted(p.relative_to(root).as_posix() for p in (tmp_path / "neutral").rglob("*") if p.is_file())
+    assert kept == ["answer.md"]
+
+
+@pytest.fixture
+def t4_repo(tmp_path):
+    repo = tmp_path / "t4repo"
+    files = {
+        "backend/ofo_app/live_push.py": "def push_frame(x):\n    return x\n",
+        "backend/ofo_app/feed_health.py": "const helperFn = 2\n",
+        "a/dup.py": "x = 1\n",
+        "b/dup.py": "x = 2\n",
+        "web/app.js": "function renderChart() {}\n",
+        "README.md": "hi\n",
+    }
+    for rel, body in files.items():
+        (repo / rel).parent.mkdir(parents=True, exist_ok=True)
+        (repo / rel).write_text(body, encoding="utf-8")
+    sh(["git", "init", "-q"], repo)
+    sh(["git", "add", "-A"], repo)
+    sh(["git", "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "c"], repo)
+    return repo, sh(["git", "rev-parse", "HEAD"], repo).strip()
+
+
+def test_t4_short_path_is_looked_up_as_a_suffix_of_the_frozen_tree(t4_repo):
+    mod = load_module()
+    repo, frozen = t4_repo
+    answer = [
+        (
+            "stdout.txt",
+            "See `ofo_app/live_push.py:120` and `live_push.py:12:5` and `dup.py` and `README.md` and `zzz/none.py`.",
+        )
+    ]
+    text = mod.facts_text(repo, frozen, answer)
+    assert "`ofo_app/live_push.py`: exists at the frozen commit: yes, as backend/ofo_app/live_push.py" in text
+    assert "`live_push.py`: exists at the frozen commit: yes, as backend/ofo_app/live_push.py" in text
+    assert "`dup.py`: exists at the frozen commit: ambiguous (2 matches)" in text
+    assert "`README.md`: exists at the frozen commit: yes\n" in text
+    assert "`zzz/none.py`: exists at the frozen commit: no" in text
+
+
+def test_t4_backticked_symbols_are_checked_with_git_grep_as_argv(t4_repo, monkeypatch):
+    mod = load_module()
+    repo, frozen = t4_repo
+    seen = []
+    real = mod.subprocess.run
+    monkeypatch.setattr(mod.subprocess, "run", lambda cmd, **kw: (seen.append((cmd, kw)), real(cmd, **kw))[1])
+    answer = [("stdout.txt", "Call `push_frame(x)` and `def renderChart` and `function renderChart` and `ghost()`.")]
+    text = mod.facts_text(repo, frozen, answer)
+    assert "`push_frame` defined at the frozen commit: yes" in text
+    assert "`renderChart` defined at the frozen commit: yes" in text
+    assert "`ghost`" not in text
+    greps = [c for c, _ in seen if "grep" in c]
+    assert greps and all(isinstance(c, list) and not kw.get("shell") for c, kw in seen)
+    assert any("ghost" in " ".join(c) and ":(exclude)docs/process/skill-evals-unseen" in c for c in greps)
+
+
+def test_t4_symbol_and_suffix_values_with_control_characters_never_reach_git(t4_repo, monkeypatch):
+    mod = load_module()
+    repo, frozen = t4_repo
+    seen = []
+    real = mod.subprocess.run
+    monkeypatch.setattr(mod.subprocess, "run", lambda cmd, **kw: (seen.append(cmd), real(cmd, **kw))[1])
+    monkeypatch.setattr(mod, "symbols_in", lambda text: ["bad\x00name", "push_frame"])
+    text = mod.facts_text(repo, frozen, [("stdout.txt", "`a\x00b/c.py` `push_frame(`")])
+    assert "`push_frame` defined at the frozen commit: yes" in text
+    assert "bad" not in text
+    assert "\x00" not in text
+    assert all("\x00" not in part for cmd in seen for part in cmd)
+
+
+def _digit_commit(repo, parent=None):
+    """A commit whose id starts with 9 decimal digits (found by varying the commit date); parent optional."""
+    tree = sh(["git", "rev-parse", "HEAD^{tree}"], repo).strip()
+    for n in range(20000):
+        date = f"{1700000000 + n} +0000"
+        env = {**os.environ, "GIT_COMMITTER_DATE": date, "GIT_AUTHOR_DATE": date}
+        env.update(GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@t", GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@t")
+        up = ["-p", parent] if parent else []
+        sha = sh(["git", "commit-tree", tree, *up, "-m", f"d{n}"], repo, env=env).strip()
+        if sha[:9].isdigit():
+            return sha
+    raise AssertionError("no digit-only id found")
+
+
+def test_i5c_digit_only_commit_id_that_resolves_gets_a_line_and_a_plain_number_does_not(t4_repo):
+    mod = load_module()
+    repo, frozen = t4_repo
+    sha = _digit_commit(repo)
+    frozen = sh(["git", "commit-tree", sh(["git", "rev-parse", "HEAD^{tree}"], repo).strip(), "-p", sha, "-m", "f"],
+                repo, env={**os.environ, "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t",
+                           "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t"}).strip()
+    tok = sha[:9]
+    answer = [("stdout.txt", f"The fix landed in {tok}; the count is 123456789 and the date 20261208.")]
+    text = mod.facts_text(repo, frozen, answer)
+    assert f"`{tok}`: commit exists at the frozen commit: yes" in text
+    assert "123456789" not in text
+    assert "20261208" not in text
+
+
+def test_i5c_facts_ids_of_a_commit_after_the_frozen_one_get_no_yes(t4_repo):
+    mod = load_module()
+    repo, frozen = t4_repo
+    later = _digit_commit(repo, parent=frozen)  # B: a child of the frozen commit A
+    tok = later[:9]
+    text = mod.facts_text(repo, frozen, [("stdout.txt", f"digits {tok} and hex `{later[:12]}`")])
+    assert f"`{tok}`: commit exists at the frozen commit: yes" not in text
+    assert f"`{later[:12]}`: exists at the frozen commit: yes" not in text
+    assert f"`{later[:12]}`: exists at the frozen commit: no" in text
+
+
+def test_i5c_grader_quote_with_a_full_hash_passes():
+    mod = load_module()
+    sha = "e1b210d88729f37a0e94740d443815d8e7c8720a"
+    bodies = mod.bodies_of([("a.md", f"Head: {sha}\n")])
+    assert mod.quote_problem(f"Head: {sha}", bodies) is None
+
+
+def test_t7_copy_has_no_kit_lock_file_and_run_json_says_kit_guard_open(world):
+    repo = world["repo"]
+    lock = repo / (".fact" + "ory") / ("fact" + "ory.lock")
+    lock.parent.mkdir()
+    lock.write_text("files: []\n", encoding="utf-8")
+    sh(["git", "add", "-A"], repo)
+    sh(["git", "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "with lock"], repo)
+    sha = sh(["git", "rev-parse", "HEAD"], repo).strip()
+    (world["case"] / "case.yaml").write_text(f"name: case-a\nfrozen_commit: {sha}\n", encoding="utf-8")
+    assert run_cmd(world, "without_skill", 1, "--keep-copy").returncode == 0
+    meta = run_json(world)
+    copy = pathlib.Path(meta["copy_path"])
+    assert not (copy / lock.relative_to(repo)).exists()
+    assert (copy / "README.md").is_file()  # the rest of the copy is untouched
+    assert meta["kit_guard"] == "open"
+    assert all("fact" + "ory" not in f for f in meta["changed_files"] + meta["deleted_files"])
+    assert meta["containment"]  # containment is still recorded: only the kit lock was dropped
+
+
+def test_t6_file_line_quote_of_25_chars_passes_and_12_chars_fails():
+    mod = load_module()
+    long_q = "livepushmodulexxyz.py:120"
+    assert len(long_q) == 25
+    bodies = mod.bodies_of([("a.md", f"cited {long_q} and twelve_ch.py and a/b.py here\n")])
+    assert mod.quote_problem(long_q, bodies) is None
+    assert len("twelve_ch.py") == 12
+    assert "shorter" in mod.quote_problem("twelve_ch.py", bodies)  # 2 parts, under 20 characters
+    assert mod.quote_problem("a/b.py here", bodies) is None  # 4 parts split on / and .
+    assert "not found" in mod.quote_problem("livepushmodulexxyw.py:120", bodies)  # long enough, still verbatim only
+
+
+def test_t1_model_messages_counts_assistant_messages_beside_num_turns():
+    mod = load_module()
+
+    def asst(mid, *blocks):
+        return json.dumps({"type": "assistant", "message": {"id": mid, "content": list(blocks)}})
+
+    text = {"type": "text", "text": "hi"}
+    tool = {"type": "tool_use", "name": "Read", "input": {}}
+    result = json.dumps({"type": "result", "subtype": "success", "num_turns": 2, "result": "x"})
+    out = "\n".join([asst("m1", text), asst("m1", tool), asst("m2", text), result])  # m1 streamed twice: counted once
+    parsed = mod.parse_stream(out)
+    assert (parsed["num_turns"], parsed["model_messages"]) == (2, 2)
+    no_ids = "\n".join([asst(None, text), asst(None, text), result])
+    assert mod.parse_stream(no_ids)["model_messages"] == 2
+
+
+def test_t1_run_json_records_model_messages(world, monkeypatch):
+    monkeypatch.setenv("FAKE_MODE", "stream_ok")
+    assert run_cmd(world, "with_skill", 1, "--skill-dir", str(world["skill"])).returncode == 0
+    meta = run_json(world, "with_skill")
+    assert (meta["num_turns"], meta["model_messages"]) == (2, 1)
+
+
+# ---- t2 round 3: facts never list hidden paths or symbols; wider symbol forms, yes-only ----
+
+
+@pytest.fixture
+def hidden_repo(tmp_path):
+    repo = tmp_path / "hiddenrepo"
+    files = {
+        "docs/process/skill-evals-unseen/s1/helper_unseen.py": "def hidden_fn():\n    return 1\n",
+        "docs/process/skill-evals/c1/graders/g1.md": "def grader_only_fn():\n",
+        "docs/process/skill-evals/c1/SOURCE.md": "def source_only_fn():\n",
+        "docs/process/skill-drafts/d1/draft.py": "def draft_only_fn():\n",
+        "src/both.py": "x = 1\n",
+        "docs/process/skill-evals-unseen/s1/both.py": "x = 2\n",
+        "src/models.py": "class Widget:\n    pass\n",
+        "web/app.js": "class Chart {}\nlet counter = 1\nvar legacy = 2\n",
+        "web/View.vue": "export default {\n  methods: {\n    async onSave(ev) {\n    },\n  },\n}\n",
+    }
+    for rel, body in files.items():
+        (repo / rel).parent.mkdir(parents=True, exist_ok=True)
+        (repo / rel).write_text(body, encoding="utf-8")
+    sh(["git", "init", "-q"], repo)
+    sh(["git", "add", "-A"], repo)
+    sh(["git", "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "c"], repo)
+    return repo, sh(["git", "rev-parse", "HEAD"], repo).strip()
+
+
+def test_t2r3_s1_suffix_match_only_in_hidden_places_is_no(hidden_repo):
+    mod = load_module()
+    repo, frozen = hidden_repo
+    text = mod.facts_text(repo, frozen, [("stdout.txt", "`helper_unseen.py` and `g1.md`")])
+    assert "`helper_unseen.py`: exists at the frozen commit: no" in text
+    assert "`g1.md`: exists at the frozen commit: no" in text
+    assert "ambiguous" not in text
+    assert "skill-evals" not in text
+    assert "graders" not in text
+
+
+def test_t2r3_s1_one_visible_and_one_hidden_match_is_yes_as_visible(hidden_repo):
+    mod = load_module()
+    repo, frozen = hidden_repo
+    text = mod.facts_text(repo, frozen, [("stdout.txt", "`both.py`")])
+    assert "`both.py`: exists at the frozen commit: yes, as src/both.py" in text
+    assert "unseen" not in text
+
+
+def test_t2r3_s2_symbol_defined_only_in_hidden_places_is_not_yes(hidden_repo):
+    mod = load_module()
+    repo, frozen = hidden_repo
+    text = mod.facts_text(
+        repo,
+        frozen,
+        [("stdout.txt", "`hidden_fn(` `grader_only_fn(` `source_only_fn(` `draft_only_fn(`")],
+    )
+    assert "defined at the frozen commit: yes" not in text
+    for name in ("hidden_fn", "grader_only_fn", "source_only_fn", "draft_only_fn"):
+        assert not mod.symbol_defined(repo, frozen, name)
+
+
+def test_t2r3_s3_class_let_var_and_method_forms_are_yes_and_absent_names_print_no_line(hidden_repo):
+    mod = load_module()
+    repo, frozen = hidden_repo
+    answer = [("stdout.txt", "`class Widget` `class Chart` `let counter` `var legacy` `onSave(ev)` `len(x)` `ghost(`")]
+    text = mod.facts_text(repo, frozen, answer)
+    for name in ("Widget", "Chart", "counter", "legacy", "onSave"):
+        assert f"`{name}` defined at the frozen commit: yes" in text
+    assert "`len`" not in text
+    assert "`ghost`" not in text
+    assert "defined at the frozen commit: no" not in text
+
+
+def test_t2r3_s4_keyword_inside_prose_word_is_not_a_definition(tmp_path):
+    repo = tmp_path / "proserepo"
+    files = {
+        "README.md": "this function parse the input, see subclass SubK, undef prefixed\nclass Quote is prose here\n",
+        "src/real.py": "def real_one():\n    return 1\n",
+        "web/foo.ts": "export default class Foo extends Bar {\n}\n",
+        "web/loader.js": "export const X = 1\n",
+        "web/View.vue": "export default {\n  methods: {\n  async loadIt(a) {\n  },\n  },\n}\n",
+    }
+    for rel, body in files.items():
+        (repo / rel).parent.mkdir(parents=True, exist_ok=True)
+        (repo / rel).write_text(body, encoding="utf-8")
+    sh(["git", "init", "-q"], repo)
+    sh(["git", "add", "-A"], repo)
+    sh(["git", "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "c"], repo)
+    frozen = sh(["git", "rev-parse", "HEAD"], repo).strip()
+    mod = load_module()
+    for name in ("parse", "SubK", "prefixed", "Quote"):
+        assert not mod.symbol_defined(repo, frozen, name), name
+    for name in ("real_one", "Foo", "X", "loadIt"):
+        assert mod.symbol_defined(repo, frozen, name), name
+    text = mod.facts_text(
+        repo,
+        frozen,
+        [("stdout.txt", "`parse(` `SubK(` `prefixed(` `Quote(` `def real_one` `class Foo` `const X` `loadIt(`")],
+    )
+    for name in ("parse", "SubK", "prefixed", "Quote"):
+        assert f"`{name}` defined at the frozen commit: yes" not in text
+    for name in ("real_one", "Foo", "X", "loadIt"):
+        assert f"`{name}` defined at the frozen commit: yes" in text
+
+
+# ---- t6: the call sees no other folder under /var/tmp, /tmp, /home; a scan for graders runs before the start ----
+
+
+def plant_clone(parent):
+    """A fake full clone with a graders folder and the unseen folder, beside the scratch folder."""
+    clone = pathlib.Path(parent) / "clone"
+    (clone / "docs" / "process" / "skill-evals-unseen").mkdir(parents=True)
+    (clone / "cases" / "c1" / "graders").mkdir(parents=True)
+    return clone
+
+
+FIND_INNER = (
+    "import os, json\n"
+    "hits = []\n"
+    "for d, subs, _ in os.walk('/'):\n"
+    "    if d in ('/proc', '/sys', '/dev'):\n"
+    "        subs[:] = []\n"
+    "        continue\n"
+    "    hits += [os.path.join(d, s) for s in subs if s in ('graders', 'skill-evals-unseen')]\n"
+    "up = sorted(os.listdir(os.path.join(os.getcwd(), '..', '..', '..')))\n"
+    "print(json.dumps({'hits': hits, 'up': up, 'cwd_ok': os.path.isfile('mine.txt')}))\n"
+)
+
+
+def t6_base():
+    """One fresh folder in /var/tmp (not under pytest's tmp_path) for the scratch folder and a planted clone."""
+    return pathlib.Path(tempfile.mkdtemp(prefix="t6test-", dir="/var/tmp"))
+
+
+@NEEDS_CONTAIN
+def test_t6_a_contained_call_finds_no_graders_folder_and_cannot_climb_out_of_its_copy():
+    base = t6_base()
+    try:
+        plant_clone(base)
+        got = child(
+            f"work = mod.Work(pathlib.Path({str(base / 'scratch')!r}))\n"
+            "work.copy.mkdir()\n"
+            "(work.copy / 'mine.txt').write_text('x')\n"
+            "broad = mod.broad_plan([work.root], sys.executable, ())\n"
+            f"cmd = mod.contain_cmd([], [sys.executable, '-c', {FIND_INNER!r}], work.own, broad)\n"
+            "env = {'PATH': os.environ['PATH']}\n"
+            "done = subprocess.run(cmd, cwd=work.copy, capture_output=True, text=True, env=env)\n"
+            "last = done.stdout.strip().splitlines()[-1] if done.returncode == 0 else ''\n"
+            "print(last or json.dumps({'err': done.stderr}))\n"
+        )
+        assert got.get("err") is None, got
+        assert got["hits"] == []
+        assert got["cwd_ok"] is True
+        assert not any(n.startswith("t6test-") for n in got["up"]), got["up"]
+    finally:
+        shutil.rmtree(base, ignore_errors=True)
+
+
+@NEEDS_CONTAIN
+def test_t6_the_scan_finds_a_graders_folder_inside_the_own_copy():
+    base = t6_base()
+    try:
+        got = child(
+            f"work = mod.Work(pathlib.Path({str(base / 'scratch')!r}))\n"
+            "(work.copy / 'x' / 'graders').mkdir(parents=True)\n"
+            "broad = mod.broad_plan([work.root], sys.executable, ())\n"
+            "print(json.dumps(mod.scan_inside([], work.own, broad, work.copy)))\n"
+        )
+        assert any(h.endswith("/w/x/graders") for h in got), got
+    finally:
+        shutil.rmtree(base, ignore_errors=True)
+
+
+@NEEDS_CONTAIN
+def test_t6_contain_setup_refuses_to_start_on_a_hit_and_records_scan_clean():
+    base = t6_base()
+    try:
+        got = child(
+            "import types\n"
+            f"work = mod.Work(pathlib.Path({str(base / 'scratch')!r}))\n"
+            "work.copy.mkdir()\n"
+            f"repo = pathlib.Path({str(base / 'repo')!r})\n"
+            "subprocess.run(['git', 'init', '-q', str(repo)], check=True)\n"
+            "a = types.SimpleNamespace(no_contain=False, runner_cmd=sys.executable)\n"
+            "masks, rec = mod.contain_setup(a, repo, [], [work.root, work.copy], work)\n"
+            "clean = rec.get('scan_clean')\n"
+            "(work.copy / 'graders').mkdir()\n"
+            "mod._PROBED.clear()\n"
+            "try:\n"
+            "    mod.contain_setup(a, repo, [], [work.root, work.copy], work)\n"
+            "    fault = None\n"
+            "except mod.Fault as exc:\n"
+            "    fault = str(exc)\n"
+            "print(json.dumps({'clean': clean, 'fault': fault}))\n"
+        )
+        assert got["clean"] is True
+        assert got["fault"].startswith("FAULT") and "graders" in got["fault"]
+    finally:
+        shutil.rmtree(base, ignore_errors=True)
+
+
+def test_t6_run_json_uses_the_new_listed_key():
+    text = SCRIPT.read_text(encoding="utf-8")
+    assert '"skill_in_program_list"' in text
+    assert '"skill_listed_in_session"' not in text
+
+
+# ---- t7: the scan refuses any other repository; every capability dropped; minimal /dev; narrower masks ----
+
+SCAN_CHILD = (
+    "work = mod.Work(pathlib.Path({scratch!r}))\n"
+    "work.copy.mkdir()\n"
+    "subprocess.run(['git', 'init', '-q', str(work.copy)], check=True)\n"
+    "broad = mod.broad_plan([work.root], sys.executable, ())\n"
+    "broad = [b for b in broad if b[0] not in {skip!r}]\n"
+    "try:\n"
+    "    out = mod.scan_inside([], work.own, broad, work.copy, roots={roots!r}, seconds={seconds!r})\n"
+    "    print(json.dumps({{'hits': out, 'fault': None, 'info': mod.SCAN_INFO}}))\n"
+    "except mod.Fault as exc:\n"
+    "    print(json.dumps({{'hits': None, 'fault': str(exc), 'timeout': isinstance(exc, mod.ScanTimeout),"
+    " 'info': mod.SCAN_INFO}}))\n"
+)
+
+
+def t7_scan(base, skip=("/srv", "/mnt"), roots=None, seconds=120):
+    """Scan with the masks of the decoy folders left out, so the scan itself is what is tested.
+
+    The scan covers a bounded set of roots (the test's own folder and the two decoy parents), not the whole host, so
+    the result does not depend on machine load. roots=("/",) is the whole host (used by one test only).
+    """
+    roots = tuple(roots) if roots is not None else (str(base), "/srv", "/mnt")
+    return child(
+        SCAN_CHILD.format(scratch=str(base / "scratch"), skip=tuple(skip), roots=roots, seconds=seconds), timeout=300
+    )
+
+
+def t7_tiny_repo(path):
+    """A tiny repository made for the test (never the real one)."""
+    path.mkdir(parents=True)
+    env = {**os.environ, "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@x", "GIT_COMMITTER_NAME": "t"}
+    env["GIT_COMMITTER_EMAIL"] = "t@x"
+    subprocess.run(["git", "init", "-q", str(path)], check=True, env=env)
+    (path / "a.txt").write_text("x")
+    subprocess.run(["git", "-C", str(path), "add", "."], check=True, env=env)
+    subprocess.run(["git", "-C", str(path), "commit", "-q", "-m", "m"], check=True, env=env)
+
+
+@pytest.fixture
+def t7_decoy():
+    made = []
+
+    def make(root, name):
+        top = pathlib.Path(root)
+        if not top.is_dir():
+            pytest.skip(f"{root} does not exist here")
+        target = top / f"{name}-{os.getpid()}"
+        made.append(target)
+        return target
+
+    yield make
+    for p in made:
+        shutil.rmtree(p, ignore_errors=True)
+
+
+@NEEDS_CONTAIN
+def test_t7_scan_is_clean_when_only_the_own_copy_repo_is_visible():
+    base = t6_base()
+    try:
+        got = t7_scan(base, skip=())
+        assert (got["hits"], got["fault"]) == ([], None), got
+    finally:
+        shutil.rmtree(base, ignore_errors=True)
+
+
+@NEEDS_CONTAIN
+def test_t7_scan_refuses_a_bare_clone_in_an_unmasked_path(t7_decoy):
+    base = t6_base()
+    decoy = t7_decoy("/srv", "decoy-bare")
+    try:
+        t7_tiny_repo(base / "src")
+        subprocess.run(["git", "clone", "-q", "--bare", str(base / "src"), str(decoy)], check=True)
+        got = t7_scan(base)
+        assert any(h.startswith(str(decoy)) for h in got["hits"]), got
+    finally:
+        shutil.rmtree(base, ignore_errors=True)
+
+
+@NEEDS_CONTAIN
+def test_t7_scan_refuses_a_plain_clone_without_graders(t7_decoy):
+    base = t6_base()
+    decoy = t7_decoy("/mnt", "decoy-plain")
+    try:
+        t7_tiny_repo(decoy)
+        got = t7_scan(base)
+        assert f"{decoy}/.git" in got["hits"], got
+    finally:
+        shutil.rmtree(base, ignore_errors=True)
+
+
+@NEEDS_CONTAIN
+def test_t7_the_masks_hide_a_decoy_clone_in_srv_and_mnt(t7_decoy):
+    base = t6_base()
+    bare = t7_decoy("/srv", "decoy-hidden")
+    plain = t7_decoy("/mnt", "decoy-hidden")
+    try:
+        t7_tiny_repo(base / "src")
+        subprocess.run(["git", "clone", "-q", "--bare", str(base / "src"), str(bare)], check=True)
+        t7_tiny_repo(plain)
+        clean = t7_scan(base, skip=())
+        assert (clean["hits"], clean["fault"]) == ([], None), clean
+        assert t7_scan(base)["hits"]
+    finally:
+        shutil.rmtree(base, ignore_errors=True)
+
+
+@NEEDS_CONTAIN
+def test_t7_scan_refuses_name_variants_and_archives(t7_decoy):
+    base = t6_base()
+    top = t7_decoy("/srv", "decoy-names")
+    try:
+        top.mkdir()
+        (top / "Graders-old").mkdir()
+        (top / "Skill_Evals_Unseen.txt").write_text("x")
+        (top / "GRADER-notes.md").write_text("x")
+        (top / "x.bundle").write_text("x")
+        (top / "skill-evals-unseen.tar.gz").write_text("x")
+        got = t7_scan(base)
+        found = {pathlib.Path(h).name for h in got["hits"] if h.startswith(str(top))}
+        want = {"Graders-old", "Skill_Evals_Unseen.txt", "GRADER-notes.md", "x.bundle", "skill-evals-unseen.tar.gz"}
+        assert want <= found, found
+    finally:
+        shutil.rmtree(base, ignore_errors=True)
+
+
+@NEEDS_CONTAIN
+def test_t7_scan_refuses_a_dangling_link_named_like_a_grader(t7_decoy):
+    base = t6_base()
+    top = t7_decoy("/srv", "decoy-link")
+    try:
+        top.mkdir()
+        os.symlink("/nonexistent-target", top / "graders")
+        got = t7_scan(base)
+        assert f"{top}/graders" in got["hits"], got
+    finally:
+        shutil.rmtree(base, ignore_errors=True)
+
+
+@NEEDS_CONTAIN
+def test_t7_scan_treats_a_find_error_as_a_refusal_and_keeps_stderr():
+    base = t6_base()
+    try:
+        got = child(
+            "mod.scan_find = lambda own, *a: 'find /nonexistent-t7-dir -print'\n"
+            + SCAN_CHILD.format(scratch=str(base / "scratch"), skip=(), roots=("/",), seconds=30)
+        )
+        assert got["hits"] is None
+        assert got["fault"].startswith("FAULT") and "nonexistent-t7-dir" in got["fault"], got
+    finally:
+        shutil.rmtree(base, ignore_errors=True)
+
+
+@NEEDS_CONTAIN
+def test_t12_a_scan_that_hits_its_cap_is_an_explicit_timeout_refusal():
+    base = t6_base()
+    try:
+        got = t7_scan(base, skip=(), roots=("/",), seconds=0.05)
+        assert got["hits"] is None, got
+        assert got["timeout"] is True, got
+        assert "did not finish in 0.05 s" in got["fault"], got
+        assert got["info"]["seconds_cap"] == 0.05 and got["info"]["seconds_used"] >= 0, got
+    finally:
+        shutil.rmtree(base, ignore_errors=True)
+
+
+def test_t12_the_cap_comes_from_the_argument_then_the_environment_and_must_be_positive(monkeypatch):
+    mod = load_module()
+    monkeypatch.delenv(mod.SCAN_ENV, raising=False)
+    assert mod.scan_cap() == mod.SCAN_SECONDS
+    monkeypatch.setenv(mod.SCAN_ENV, "7")
+    assert mod.scan_cap() == 7
+    assert mod.scan_cap(3) == 3
+    for bad in ("0", "-1", "x"):
+        monkeypatch.setenv(mod.SCAN_ENV, bad)
+        with pytest.raises(mod.Fault):
+            mod.scan_cap()
+
+
+@NEEDS_CONTAIN
+def test_t12_the_whole_host_scan_finishes_or_refuses_with_the_timeout_reason():
+    """The one test that scans the real /. Under load the only accepted non-clean answer is the timeout refusal."""
+    base = t6_base()
+    try:
+        got = t7_scan(base, skip=(), roots=("/",), seconds=120)
+        if got["hits"] is None:
+            assert got["timeout"] is True and "did not finish in 120 s" in got["fault"], got
+        else:
+            assert got["hits"] == [] and got["info"]["seconds_used"] >= 0, got
+    finally:
+        shutil.rmtree(base, ignore_errors=True)
+
+
+CAPS_INNER = (
+    "import os, json\n"
+    "st = dict(l.split(':', 1) for l in open('/proc/self/status').read().splitlines() if ':' in l)\n"
+    "def opens(p):\n"
+    "    try:\n"
+    "        open(p, 'rb').read(1)\n"
+    "        return True\n"
+    "    except OSError:\n"
+    "        return False\n"
+    "print(json.dumps({'bnd': st['CapBnd'].strip(), 'inh': st['CapInh'].strip(), 'amb': st['CapAmb'].strip(),\n"
+    "  'eff': st['CapEff'].strip(), 'nnp': st['NoNewPrivs'].strip(), 'dev': sorted(os.listdir('/dev')),\n"
+    "  'vda': opens('/dev/vda'), 'null': opens('/dev/null'), 'urandom': opens('/dev/urandom')}))\n"
+)
+
+DEV_MINIMAL = {"null", "zero", "random", "urandom", "tty", "full"}
+
+
+@NEEDS_CONTAIN
+def test_t7_the_call_has_no_capability_and_a_minimal_dev():
+    base = t6_base()
+    try:
+        got = child(
+            f"work = mod.Work(pathlib.Path({str(base / 'scratch')!r}))\n"
+            "work.copy.mkdir()\n"
+            "broad = mod.broad_plan([work.root], sys.executable, ())\n"
+            f"cmd = mod.contain_cmd([], [sys.executable, '-c', {CAPS_INNER!r}], work.own, broad)\n"
+            "env = {'PATH': os.environ['PATH']}\n"
+            "done = subprocess.run(cmd, cwd=work.copy, capture_output=True, text=True, env=env)\n"
+            "last = done.stdout.strip().splitlines()[-1] if done.returncode == 0 else ''\n"
+            "print(last or json.dumps({'err': done.stderr}))\n"
+        )
+        assert got.get("err") is None, got
+        zero = "0000000000000000"
+        assert (got["bnd"], got["inh"], got["amb"], got["eff"]) == (zero, zero, zero, zero), got
+        assert got["nnp"] == "1"
+        assert set(got["dev"]) >= DEV_MINIMAL
+        assert set(got["dev"]) <= DEV_MINIMAL | {"fd", "stdin", "stdout", "stderr", "shm"}, got["dev"]
+        assert got["vda"] is False and got["null"] is True and got["urandom"] is True
+    finally:
+        shutil.rmtree(base, ignore_errors=True)
+
+
+def load_script(name):
+    spec = importlib.util.spec_from_file_location(name, SCRIPT)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def test_t7_only_the_needed_claude_config_is_bound_back(tmp_path, monkeypatch):
+    home = tmp_path / "home"
+    (home / ".claude" / "projects").mkdir(parents=True)
+    (home / ".claude" / "skills").mkdir()
+    (home / ".claude" / "settings.json").write_text("{}")
+    (home / ".claude" / ".credentials.json").write_text("{}")
+    (home / ".claude" / "history.jsonl").write_text("secret")
+    (home / ".claude.json").write_text("{}")
+    monkeypatch.setenv("HOME", str(home))
+    needs = {str(p) for p in load_script("ser_t7").runner_needs(sys.executable)}
+    assert str(home / ".claude" / "settings.json") in needs
+    assert str(home / ".claude" / ".credentials.json") in needs
+    assert str(home / ".claude.json") in needs
+    assert str(home / ".claude") not in needs
+    assert not any("history.jsonl" in n or "projects" in n or "skills" in n for n in needs)
+
+
+def test_t7_broad_masks_cover_the_data_folders_that_can_hold_clones():
+    mod = load_script("ser_t7b")
+    for folder in ("/mnt", "/srv", "/media", "/usr/local/src", "/var/lib"):
+        assert folder in mod.BROAD_MASKS, folder
+
+
+def test_t8_broad_plan_binds_back_the_proxy_ca_and_login_files(tmp_path, monkeypatch):
+    ccr = tmp_path / "ccr"
+    ccr.mkdir()
+    bundle = ccr / "ca-bundle.crt"
+    bundle.write_text("x")
+    other = ccr / "README.md"
+    other.write_text("x")
+    login = tmp_path / "remote"
+    login.mkdir()
+    token = login / ".oauth_token"
+    token.write_text("x")
+    mod = load_script("ser_t8")
+    monkeypatch.setattr(mod, "BROAD_MASKS", (str(tmp_path),))
+    monkeypatch.setattr(mod, "LOGIN_FILES", (str(token),))
+    monkeypatch.setenv("NODE_EXTRA_CA_CERTS", str(bundle))
+    monkeypatch.setenv("SSL_CERT_FILE", str(bundle))
+    monkeypatch.setenv("HOME", str(tmp_path / "nohome"))
+    own = tmp_path / "own"
+    own.mkdir()
+    plan = dict(map(tuple, mod.broad_plan([own], sys.executable, ())))
+    keeps = plan[str(tmp_path)]
+    assert str(bundle) in keeps
+    assert str(token) in keeps
+    assert str(other) not in keeps
+    assert str(ccr) not in keeps
+# ---- manual-start skills are started by name (Q2, 8 Dec 2026) ----
+
+
+def manual_skill(tmp_path, manual=True):
+    d = tmp_path / ("manual" if manual else "auto")
+    d.mkdir()
+    flag = "disable-model-invocation: true\n" if manual else ""
+    text = f"---\nname: demo\ndescription: d\n{flag}---\n\n# Demo heading\n\nbody\n"
+    (d / "SKILL.md").write_text(text, encoding="utf-8")
+    return d
+
+
+def sha(text):
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def test_manual_start_skill_body_is_injected_before_the_case_prompt(world, tmp_path):
+    assert run_cmd(world, "with_skill", 1, "--skill-dir", str(manual_skill(tmp_path))).returncode == 0
+    sent = calls(world)[-1]["stdin"]
+    expect = (
+        "The user started the skill /demo. Its instructions follow between the markers.\n"
+        "<<<SKILL demo\n# Demo heading\n\nbody\nSKILL>>>\n\nDo the task."
+    )
+    assert sent == expect
+    assert "disable-model-invocation" not in sent
+    assert not sent.startswith("/demo")
+    meta = run_json(world, "with_skill")
+    assert meta["skill_start"] == "injected"
+    assert meta["skill_injected_sha256"] == sha("# Demo heading\n\nbody")
+    assert (meta["skill_loaded"], meta["skill_loaded_evidence"]) == (True, "injected by the tool")
+    assert meta["sent_prompt_sha256"] == sha(expect)
+    assert "skill_use_unproven" not in meta
+
+
+def test_extra_manual_skills_are_injected_in_order(world, tmp_path):
+    extra = tmp_path / "xs"
+    extra.mkdir()
+    (extra / "SKILL.md").write_text("---\nname: lanes\ndisable-model-invocation: true\n---\n# Lanes\n", "utf-8")
+    auto = tmp_path / "au"
+    auto.mkdir()
+    (auto / "SKILL.md").write_text("---\nname: other\n---\n# Other\n", "utf-8")
+    done = run_cmd(
+        world, "with_skill", 1, "--skill-dir", str(manual_skill(tmp_path)),
+        "--extra-skill-dir", f"lanes={extra}", "--extra-skill-dir", f"other={auto}",
+    )
+    assert done.returncode == 0
+    sent = calls(world)[-1]["stdin"]
+    assert sent.index("<<<SKILL demo") < sent.index("<<<SKILL lanes")
+    assert "<<<SKILL other" not in sent
+    assert sent.endswith("SKILL>>>\n\nDo the task.")
+    meta = run_json(world, "with_skill")
+    assert [x["name"] for x in meta["skill_injected"]] == ["demo", "lanes"]
+
+
+def test_metadata_passes_across_configs_with_different_sent_prompts_and_reruns(world, tmp_path):
+    manual = str(manual_skill(tmp_path))
+    assert run_cmd(world, "with_skill", 1, "--skill-dir", manual).returncode == 0
+    for config, n in (("with_skill", 2), ("with_skill", 3), ("old_skill", 1), ("without_skill", 1)):
+        args = ("--skill-dir", manual) if config != "without_skill" else ()
+        done = run_cmd(world, config, n, *args)
+        assert done.returncode == 0, done.stdout + done.stderr
+    meta = json.loads((world["out"] / "case-a" / "eval_metadata.json").read_text(encoding="utf-8"))
+    assert meta["prompt"] == "Do the task."
+    sent = {run_json(world, c, n)["sent_prompt_sha256"] for c, n in (("with_skill", 1), ("without_skill", 1))}
+    assert len(sent) == 2
+
+
+def test_metadata_faults_on_changed_case_prompt(world, tmp_path):
+    manual = str(manual_skill(tmp_path))
+    assert run_cmd(world, "with_skill", 1, "--skill-dir", manual).returncode == 0
+    prompt = world["case"] / "prompt.md"
+    prompt.write_text("Do another task.", encoding="utf-8")
+    done = run_cmd(world, "without_skill", 1)
+    assert done.returncode != 0
+    assert "differs" in done.stdout + done.stderr
+
+
+def test_unit_check_metadata_compares_the_case_prompt_and_commit(tmp_path):
+    mod = load_module()
+    meta = tmp_path / "eval_metadata.json"
+    meta.write_text(json.dumps({"prompt": "P", "commit": "c1", "hashes": {}}), encoding="utf-8")
+    mod.check_metadata(meta, "P", "c1", {})
+    for prompt, commit in (("Q", "c1"), ("P", "c2")):
+        with pytest.raises(mod.Fault):
+            mod.check_metadata(meta, prompt, commit, {})
+
+
+def test_stream_shape_of_a_real_run_has_no_command_marker():
+    """Shape of a real headless stream (7 Dec 2026): the prompt is not echoed as a user event, the skill name is only
+    in the init skills list, user events hold tool results. No marker, no tool call: not proven."""
+    mod = load_module()
+    events = [
+        {"type": "system", "subtype": "init", "skills": ["demo"], "slash_commands": ["demo"]},
+        {"type": "system", "subtype": "informational", "content": "hook says something"},
+        {"type": "assistant", "message": {"id": "m1", "content": [{"type": "text", "text": "I will look."}]}},
+        {"type": "user", "message": {"content": [{"type": "tool_result", "content": "# Demo heading"}]}},
+        {"type": "result", "subtype": "success", "is_error": False, "num_turns": 1, "result": "x"},
+    ]
+    out = "\n".join(json.dumps(e) for e in events)
+    got = mod.parse_stream(out, "demo", "# Demo heading")
+    assert (got["skill_expanded"], got["skill_body_seen"], got["skills_loaded"]) == (False, False, [])
+    events.insert(3, {"type": "user", "message": {"content": "# Demo heading\ntext"}})
+    out = "\n".join(json.dumps(e) for e in events)
+    assert mod.parse_stream(out, "demo", "# Demo heading")["skill_body_seen"] is True
+
+
+def test_loaded_only_when_the_skill_under_test_itself_was_injected(world, tmp_path):
+    """An injected extra must not mark an auto skill under test as loaded; the stream decides (t11)."""
+    extra = tmp_path / "xs"
+    extra.mkdir()
+    (extra / "SKILL.md").write_text("---\nname: lanes\ndisable-model-invocation: true\n---\n# Lanes\n", "utf-8")
+    auto = manual_skill(tmp_path, manual=False)
+    done = run_cmd(world, "with_skill", 1, "--skill-dir", str(auto), "--extra-skill-dir", f"lanes={extra}")
+    assert done.returncode == 0, done.stdout + done.stderr
+    meta = run_json(world, "with_skill")
+    assert [x["name"] for x in meta["skill_injected"]] == ["lanes"]
+    assert meta["skill_loaded"] is not True
+    assert meta.get("skill_loaded_evidence") != "injected by the tool"
+    assert "skill_started_by_name" not in meta
+
+
+def test_auto_skill_and_without_skill_prompts_have_no_slash(world, tmp_path):
+    assert run_cmd(world, "with_skill", 1, "--skill-dir", str(manual_skill(tmp_path, manual=False))).returncode == 0
+    assert calls(world)[-1]["stdin"].startswith("Do the task.")
+    assert "skill_started_by_name" not in run_json(world, "with_skill")
+    assert "skill_start" not in run_json(world, "with_skill")
+    assert run_cmd(world, "without_skill", 1).returncode == 0
+    assert calls(world)[-1]["stdin"].startswith("Do the task.")
+    assert "skill_started_by_name" not in run_json(world, "without_skill")
+
+
+def test_slash_expansion_in_stream_counts_as_loaded():
+    mod = load_module()
+    events = [
+        {"type": "system", "subtype": "init", "skills": ["demo"]},
+        {"type": "user", "message": {"content": [{"type": "text", "text": "<command-name>/demo</command-name>"}]}},
+        {"type": "result", "subtype": "success", "is_error": False, "num_turns": 1, "result": "x"},
+    ]
+    out = "\n".join(json.dumps(e) for e in events)
+    assert mod.parse_stream(out, "demo")["skill_expanded"] is True
+    assert mod.parse_stream(out, "other")["skill_expanded"] is False

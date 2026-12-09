@@ -1,5 +1,6 @@
 schema_version: "1.1"
 name: routine-one-combined-order-adjustment-basket
+kind: everyday
 expected_outcome: |
   Task set at commit acef76646fba2af88d8080186330c20200b65cf8 (the parent of b94c24840, 7 Nov 2026 00:28 IST, which
   wrote spec/decisions/ADR-274.md). Source: ADR-274 and docs/process/owner-questions-2026-11-07.md, Q1.
