@@ -118,3 +118,7 @@ Evidence: `docs/process/session-handover-2026-12-09-gc-skills2-night.md` (score 
 - Cloudflare token rotation (no record found where it is written).
 
 No spec change: process and tooling questions only; Q5 waits for the owner.
+
+## Answers (9 Dec 2026, morning, in chat)
+
+Q1 Owner: 'C'. Means: skills 3 (audit-unmerged-branches), 4 (write-session-handover) and 5 (fix-bug-and-all-similar-cases) retired; drafts and their open and unseen test cases deleted in the commit titled "GC-SKILLS2: retire skills 3, 4, 5 (owner, 9 Dec Q1 C)" (branch gc-skills2-rt1).

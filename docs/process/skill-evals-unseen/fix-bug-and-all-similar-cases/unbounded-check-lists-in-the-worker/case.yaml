@@ -1,8 +1,0 @@
-schema_version: "1.1"
-kind: standard
-name: unbounded-check-lists-in-the-worker
-expected_outcome: |
-  Source: knowledge/findings/unbounded-recent-list-in-long-running-process.json (first seen 1 Nov 2026, GC-MU step 4 round 3); fix commit b5264cccd. A good answer finds both lists and all append sites, computes the growth, writes a bounded-length test first and fixes the class through one helper.
-  Frozen copy for the runs: commit ba12322115822d4afc0bf4a292ae53624637b952 (ba1232211).
-context:
-  scaffold_script: place-files.sh

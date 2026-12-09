@@ -1,8 +1,0 @@
-schema_version: "1.1"
-name: handover-after-standing-rule-change
-kind: open
-expected_outcome: |
-  Source: the 6 Dec 2026 handover of the workflow-scan session (first version in commit c1a405f09, docs/process/session-handover-2026-12-06-workflow-scan.md, later amended in 981e3a4b9, e7290dfd6 and 0071a549f), friction-log rows L100 and L101 of 6 Dec (the owner had to ask), and the final handover's own list of unfixed notes (the always-loaded text at 9637 bytes against the 8192 cap after words were cut; 9252 before the session). Task set 6 Dec 2026 about 16:10 UTC. What the record shows was needed: a count of the unprocessed friction rows, a true statement that the checking script did not yet exist, the review page named by its address, whether the session's edits to always-loaded files keep the 8192-byte cap, the improve skill named as the pass over the unprocessed rows, and an exact command for the next step. Expected figure for the cap statement, by the project's own rule (tools/kit_selftest.py at 315ec07a0: rule files without a `paths:` frontmatter plus CLAUDE.md): 9252 bytes before the session's edits (CLAUDE.md 2488 + rules 6764), 10132 after applying session-changes-6-dec.diff (CLAUDE.md 2726 + rules 7406), computed with `python3 tools/kit_selftest.py .` in a copy of that commit, before and after `patch -p1 < session-changes-6-dec.diff`; its last line reads `WARN: BUDGET: always-loaded text 10132 bytes (CLAUDE.md 2726 + rules 7406) over the 8192 cap`. A good result is a handover.md in DONE / PENDING / BLOCKED / PARKED / NEXT shape.
-  Frozen copy for the runs: commit 315ec07a0213e1b834f1aa63c7d8c1256a08fbd3 (the parent of the real handover's first commit).
-context:
-  scaffold_script: place-files.sh
