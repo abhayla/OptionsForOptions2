@@ -126,3 +126,7 @@ Q1 Owner: 'C'. Means: skills 3 (audit-unmerged-branches), 4 (write-session-hando
 - Q3 Owner: 'Retire it'. Means: skill 6 (merge-parallel-session-branches) retired; draft and its open and unseen test cases deleted.
 - Q5 Owner: 'One line in CLAUDE.md'. Means: CLAUDE.md Read first 1 now says ADRs win except when two of the owner's own texts clash, which go to him.
 - Q4 Owner: 'Retire draft; trial Projects'. Means: skill 8 draft (coordinate-parallel-sessions) and its test cases deleted; live lanes skill kept; trial Claude Projects (public beta) on one low-risk goal, then cut lanes down to what Projects lacks (file ownership per thread, merge, guard checks; cloud threads do not load settings.json hooks).
+- Q6 Owner: 'Dated file; status page reads it'. Means: the dated owner-questions file is the record; the status page lists its unanswered questions under Needs you.
+- Q7 Owner: 'No, only a live question'. Means: only a question just put and unanswered blocks a coordinator hand-over; parked written questions go in the handover note.
+- Q8 Owner: 'Stop tuning; feedback loop only'. Means: no more tuning rounds on drafts; skills change only through the feedback gate plus owner approval.
+- Q9 void: skill 4 retired under Q1.
