@@ -122,3 +122,6 @@ No spec change: process and tooling questions only; Q5 waits for the owner.
 ## Answers (9 Dec 2026, morning, in chat)
 
 Q1 Owner: 'C'. Means: skills 3 (audit-unmerged-branches), 4 (write-session-handover) and 5 (fix-bug-and-all-similar-cases) retired; drafts and their open and unseen test cases deleted in the commit titled "GC-SKILLS2: retire skills 3, 4, 5 (owner, 9 Dec Q1 C)" (branch gc-skills2-rt1).
+- Q2 Owner: 'Keep live as is'. Means: live owner-decision unchanged; the draft stays a draft until it scores 0.80 or more on unseen cases.
+- Q3 Owner: 'Retire it'. Means: skill 6 (merge-parallel-session-branches) retired; draft and its open and unseen test cases deleted.
+- Q5 Owner: 'One line in CLAUDE.md'. Means: CLAUDE.md Read first 1 now says ADRs win except when two of the owner's own texts clash, which go to him.

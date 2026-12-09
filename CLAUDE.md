@@ -5,7 +5,8 @@ OptionsForOptions2: NIFTY/SENSEX options strategy platform (`spec/vision/vision.
 ## Read first
 0. `docs/process/standing-direction.md` (owner, 2026-11-10) sets the order of work. Name its step before starting;
    start nothing outside it. Only the owner's explicit words change it.
-1. `spec/decisions/ADR-*.md` win over everything; `views/spec-digest.md` lists them.
+1. `spec/decisions/ADR-*.md` win over everything, except when two of the owner's own texts clash: then ask him
+   (`.claude/rules/project/conflicting-business-requirements.md`); `views/spec-digest.md` lists them.
 2. Newest `docs/process/session-handover-*.md`, then `docs/HANDOVER.md`; open items in `spec/open-questions.md`.
 3. `knowledge/findings/` before designing a mechanism.
 4. How to build, test, brief, merge: `docs/process/runbook.md` (delivery per ADR-189). Before pushing or touching
