@@ -125,3 +125,4 @@ Q1 Owner: 'C'. Means: skills 3 (audit-unmerged-branches), 4 (write-session-hando
 - Q2 Owner: 'Keep live as is'. Means: live owner-decision unchanged; the draft stays a draft until it scores 0.80 or more on unseen cases.
 - Q3 Owner: 'Retire it'. Means: skill 6 (merge-parallel-session-branches) retired; draft and its open and unseen test cases deleted.
 - Q5 Owner: 'One line in CLAUDE.md'. Means: CLAUDE.md Read first 1 now says ADRs win except when two of the owner's own texts clash, which go to him.
+- Q4 Owner: 'Retire draft; trial Projects'. Means: skill 8 draft (coordinate-parallel-sessions) and its test cases deleted; live lanes skill kept; trial Claude Projects (public beta) on one low-risk goal, then cut lanes down to what Projects lacks (file ownership per thread, merge, guard checks; cloud threads do not load settings.json hooks).
