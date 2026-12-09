@@ -881,6 +881,8 @@ issues:
   "#898": all  # Add a branches-against-main audit that prints at session start
   "#899": all  # Add a coordinator sweep script for fetch, live-lane and timer checks
   "#900": all  # Add a gh api fallback to merge.py and land.py for cloud sessions
+  "#904": all  # deferred: eval runner containment, small gaps after the vt7 check
+  "#905": S6.7  # deferred: 20 tests_app adjustment-approaches tests fail by date
 
 # Work items whose status is not done.
 work_items:
