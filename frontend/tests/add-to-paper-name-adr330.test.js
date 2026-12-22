@@ -10,6 +10,7 @@ vi.mock('@/services/api', async (importActual) => {
   const actual = await importActual()
   const respond = (method, url, body) => {
     calls.push({ method, url, body })
+    if (method === 'GET' && url === '/market/exit-state') return Promise.resolve({ data: { closed: false, sentence: null, next_open_at: null } })
     if (method === 'GET' && url === '/strategies') return Promise.resolve({ data: { strategies: [] } })
     if (method === 'POST' && url === '/strategies') return Promise.resolve({ data: { id: 172, revision: 1, name: `"${body.name}"` } })
     return Promise.reject(new Error(`unmocked ${method} ${url}`))
