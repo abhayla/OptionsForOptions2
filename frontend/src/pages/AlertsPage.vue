@@ -40,7 +40,7 @@ const exitCode = 'exit'
 // PaperConfirmDialog + the one addToPaper post) for that strategy, here on this page. Nothing exits before the user confirms in it,
 // and the alert is answered only when that exit order is accepted: Cancel, a refusal or an unknown result leave it open.
 const exitFor = ref(null)
-let exitAlert = null // the alert the open door belongs to
+const exitAlert = ref(null) // the alert the open door belongs to
 
 // P7 (ADR-330 (2)(b), (33)): a side_closed row. "Add the legs again" stores add_legs then opens that strategy's builder (the builder
 // cannot be told a side: it shows the strategy and the server's notice). "Confirm the new shape" first shows the server's sentence
@@ -67,7 +67,7 @@ async function answer(a, code) {
     answerError.value = { ...answerError.value, [a.id]: null }
     exitFor.value = null
     await nextTick()
-    exitAlert = a.id
+    exitAlert.value = a.id
     exitFor.value = String(a.strategy_id)
     return
   }
@@ -76,8 +76,8 @@ async function answer(a, code) {
 
 /** The exit order of the open door was accepted: now the alert is answered (ADR-330 (78)(b)). */
 function exitPlaced() {
-  const id = exitAlert
-  exitAlert = null
+  const id = exitAlert.value
+  exitAlert.value = null
   const a = activeAlerts.alerts.find((x) => x.id === id) ?? (id === null ? null : { id })
   if (a) void store(a, exitCode, true)
 }
@@ -181,6 +181,6 @@ onMounted(loadTab)
     </ul>
     <p v-else-if="isActive && !activeAlerts.loaded" class="text-sm text-ink-muted" data-testid="alerts-loading">Loading...<span v-if="stillLoading" class="block" data-testid="alerts-still-loading">{{ STILL_LOADING_TEXT }}</span></p>
     <EmptyState v-else :message="line" icon="bell" data-testid="alerts-empty" />
-    <PaperStrategies v-if="exitFor !== null" :key="exitFor" :exit-only-for="exitFor" class="mt-3" data-testid="alerts-exit-door" @exit-placed="exitPlaced" @exit-closed="exitFor = null" />
+    <PaperStrategies v-if="exitFor !== null" :key="exitFor" :exit-only-for="exitFor" :exit-alert-id="exitAlert" class="mt-3" data-testid="alerts-exit-door" @exit-placed="exitPlaced" @exit-closed="exitFor = null" />
   </section>
 </template>

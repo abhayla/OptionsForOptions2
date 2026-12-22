@@ -10161,6 +10161,19 @@
             ],
             "title": "Client Request Id"
           },
+          "exit_alert_id": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "maximum": 2147483647.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exit Alert Id"
+          },
           "held": {
             "anyOf": [
               {

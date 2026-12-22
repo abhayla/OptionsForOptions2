@@ -219,7 +219,7 @@ const compactReasons = (g) => {
   const keep = pausedOnce(out.map((o) => o.text))
   return out.filter((o) => !quiet(o.text)).filter((o, i) => keep.includes(o.text) && out.findIndex((x) => x.text === o.text) === i)
 }
-const props = defineProps({ compact: { type: Boolean, default: false }, headlineAbove: { type: Boolean, default: false }, exitOnlyFor: { type: String, default: null }, noticeUp: { type: Boolean, default: false } })
+const props = defineProps({ compact: { type: Boolean, default: false }, headlineAbove: { type: Boolean, default: false }, exitOnlyFor: { type: String, default: null }, exitAlertId: { type: Number, default: null }, noticeUp: { type: Boolean, default: false } })
 const emit = defineEmits(['summary', 'exit-closed', 'exit-placed'])
 let exitForPending = props.exitOnlyFor
 // GC-TRACK1 k27: the OPEN leg count; an unreadable open_count shows nothing (never the total). "open" only when closed ones exist.
@@ -676,7 +676,7 @@ async function doExit(orders, _held = null, _ticked = false, dialogKey = null) {
   // written BEFORE the post goes out (`out`: `at` is when it went out): a list left, reloaded or opened in a second tab meanwhile is covered too; a definite answer removes it
   let reply = null
   try {
-    reply = await addToPaper(api, c.id, orders, [], null, null, null, false, key) // no suggestion ids: the body is { orders, client_request_id }
+    reply = await addToPaper(api, c.id, orders, [], null, null, null, false, key, props.exitAlertId) // no suggestion ids: { orders, client_request_id } plus exit_alert_id from the Alerts door
   } catch (e) {
     const outcome = paperPostOutcome(e)
     dialogState.value = outcome

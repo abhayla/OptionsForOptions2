@@ -305,15 +305,35 @@ async def note_condition(conn: Any, user_ref: str, alert_id: int, *, still_true:
 
 async def answer(conn: Any, user_ref: str, alert_id: int, answer: str | None, at: datetime) -> Alert:
     """The user's call on an open alert, stored with its time. The outcome is derived: exit / add_legs -> acted_on,
-    continue / confirm_new_shape -> dismissed. Never exits a position: the Exit button opens the usual confirmation."""
+    continue / confirm_new_shape -> dismissed. Never exits a position: the Exit button opens the usual confirmation.
+    A repeat of "exit" on a row already answered "exit" answers that row and writes nothing: the accepted exit order
+    stored it first (``answer_by_exit``)."""
     _aware(at)
     async with conn.begin_nested():
+        stored = await _get(conn, user_ref, alert_id)
+        if answer == kinds.EXIT == stored.answer:
+            return stored
         current = await _get_open(conn, user_ref, alert_id)
         allowed = kinds.allowed_answers(current.kind) if current.kind else (kinds.EXIT, kinds.CONTINUE)
         if not isinstance(answer, str) or answer not in allowed:
             raise AlertAnswerRefused(f"{answer!r} is not one of {allowed} for {current.kind or 'this alert'}")
         await pb.close_suggestion(conn, user_ref, alert_id, _OUTCOME_OF[answer], None, answer=answer, answered_at=at)
         return await _get(conn, user_ref, alert_id)
+
+
+async def answer_by_exit(conn: Any, user_ref: str, strategy_id: int, alert_id: int, at: datetime) -> None:
+    """ADR-330 (78)(b): an exit order started from this alert is accepted: in the order's own transaction, before the
+    system closes what is left on a flat trade, the alert takes the user's answer "exit". An alert that is not an open
+    one of this trade offering "exit" (answered elsewhere, gone, another trade's) is left as it is; the exit stands."""
+    try:
+        if (await _get(conn, user_ref, alert_id)).strategy_id != strategy_id:
+            return
+        await answer(conn, user_ref, alert_id, kinds.EXIT, at)
+    except AlertAnswerRefused:
+        return
+    except strategy_store.StrategyStoreError as gone:
+        if gone.code not in (pb.SUGGESTION_NOT_OPEN, pb.SUGGESTION_NOT_FOUND):
+            raise
 
 
 async def dismiss(conn: Any, user_ref: str, alert_id: int, reason: str | None = None) -> Any:

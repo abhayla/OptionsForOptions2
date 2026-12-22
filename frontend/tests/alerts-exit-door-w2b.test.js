@@ -85,6 +85,7 @@ describe('W2-B Alerts Exit opens the shared exit confirmation', () => {
     await flushPromises()
     expect(exitPosts()).toHaveLength(1)
     expect(exitPosts()[0].url).toBe('/paper/strategies/7/orders')
+    expect(exitPosts()[0].body.exit_alert_id).toBe(1) // the server answers this alert in the exit's own transaction
     expect(posts().at(-1)).toEqual({ method: 'POST', url: '/alerts/1/answer', body: { answer: 'exit' } })
     expect(w.findComponent(PaperConfirmDialog).exists()).toBe(false)
   })
