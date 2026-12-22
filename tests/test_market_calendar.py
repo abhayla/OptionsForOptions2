@@ -1,6 +1,7 @@
 """REQ-056 AC-12 / ADR-119: the market is open only 09:15 to 15:30 IST on an NSE trading day.
 
-Expected values come from NSE's published F&O holiday list (fetched 2026-10-19, in ofo/market_calendar.json) and the
+Expected values come from NSE's published F&O holiday list (2026 fetched 2026-10-19, 2027 on 2026-12-22, in
+ofo/market_calendar.json) and the
 ADR: Tue 2026-10-20 is Dussehra (closed), Wed 2026-10-21 is a trading day, Sat/Sun are weekends."""
 from __future__ import annotations
 
@@ -59,8 +60,8 @@ def test_ac12_a_utc_instant_is_judged_in_ist() -> None:
 
 
 def test_ac12_year_without_data_is_closed_with_its_own_reason() -> None:
-    """AC-12: 2027 has no holiday data -> NO_CALENDAR, not open (fail closed), and no next-open guess."""
-    when = datetime.datetime(2027, 1, 5, 10, 0, tzinfo=IST)
+    """AC-12: 2028 has no holiday data -> NO_CALENDAR, not open (fail closed), and no next-open guess."""
+    when = datetime.datetime(2028, 1, 5, 10, 0, tzinfo=IST)
     assert market_status(when) is MarketStatus.NO_CALENDAR
     assert is_market_open(when) is False
     assert next_open(when) is None
@@ -77,8 +78,8 @@ def test_ac12_next_open_after_the_holiday_and_over_the_weekend() -> None:
 
 
 def test_ac12_next_open_into_a_missing_year_is_unknown() -> None:
-    """AC-12: Thu 31 Dec 2026 16:00 -> the next trading day is in 2027, which has no data -> None."""
-    assert next_open(at(31, 16, month=12)) is None
+    """AC-12: Fri 31 Dec 2027 16:00 -> the next trading day is in 2028, which has no data -> None."""
+    assert next_open(datetime.datetime(2027, 12, 31, 16, 0, tzinfo=IST)) is None
 
 
 def test_ac12_naive_time_is_refused() -> None:
@@ -90,7 +91,7 @@ def test_ac12_naive_time_is_refused() -> None:
 def test_ac12_data_file_names_source_date_and_the_two_named_holidays() -> None:
     """AC-12 / step 1: the data file carries its source URL, fetch date and each holiday's name."""
     raw = json.loads(DATA_FILE.read_text(encoding="utf-8"))
-    assert raw["source"].startswith("https://www.nseindia.com/") and raw["fetched"] == "2026-10-19"
+    assert raw["source"].startswith("https://www.nseindia.com/") and raw["fetched"] == "2026-12-22"
     named = dict(raw["holidays"]["2026"])
     assert named["2026-10-20"] == "Dussehra" and named["2026-11-10"] == "Diwali-Balipratipada"
 
@@ -110,36 +111,36 @@ def test_last_close_is_the_mirror_of_next_open(when, expected) -> None:
 
 
 def test_last_close_and_price_time_without_calendar_data_are_none() -> None:
-    jan = datetime.datetime(2027, 1, 4, 7, 46, tzinfo=IST)
+    jan = datetime.datetime(2028, 1, 3, 7, 46, tzinfo=IST)
     assert last_close(jan) is None and price_time(jan) is None
     assert price_time(at(28, 10)) == at(28, 10)  # in hours: the time itself
 
 
 # ---- GC-ICSAFE c28 / c29 (issue #686): the calendar warns before it runs out, and names a year it lacks ------------
-END_2026 = datetime.date(2026, 12, 31)
+END_2027 = datetime.date(2027, 12, 31)
 
 
 def test_c28_the_real_calendar_ends_on_the_last_day_of_its_last_year() -> None:
-    assert last_covered_date() == END_2026
+    assert last_covered_date() == END_2027
 
 
 @pytest.mark.parametrize(("today", "warns"), [
-    (datetime.date(2026, 11, 11), False),
-    (datetime.date(2026, 11, 30), False),  # 31 days before the end
-    (datetime.date(2026, 12, 1), True),  # exactly 30 days before the end
-    (datetime.date(2026, 12, 2), True),
-    (END_2026, True),
-    (datetime.date(2027, 1, 1), True),  # past the end: still answers
-    (datetime.date(2027, 1, 4), True),
+    (datetime.date(2026, 12, 31), False),  # 2027 is loaded: the 2026 year end no longer warns
+    (datetime.date(2027, 11, 30), False),  # 31 days before the end
+    (datetime.date(2027, 12, 1), True),  # exactly 30 days before the end
+    (datetime.date(2027, 12, 2), True),
+    (END_2027, True),
+    (datetime.date(2028, 1, 1), True),  # past the end: still answers
+    (datetime.date(2028, 1, 3), True),
 ])
 def test_c28_warning_window_boundaries(today: datetime.date, warns: bool) -> None:
-    assert calendar_end_warning(today) == (END_2026 if warns else None)
+    assert calendar_end_warning(today) == (END_2027 if warns else None)
 
 
 def test_c28_an_empty_calendar_has_no_end_and_does_not_raise() -> None:
     """No years listed: no end to warn about (every date already reads NO_CALENDAR)."""
     assert last_covered_date({}) is None
-    assert calendar_end_warning(datetime.date(2026, 12, 2), {}) is None
+    assert calendar_end_warning(datetime.date(2027, 12, 2), {}) is None
 
 
 def test_c28_an_unreadable_calendar_file_has_no_end_and_does_not_raise(monkeypatch, tmp_path) -> None:
@@ -147,12 +148,40 @@ def test_c28_an_unreadable_calendar_file_has_no_end_and_does_not_raise(monkeypat
     market_calendar._load.cache_clear()
     try:
         assert last_covered_date() is None
-        assert calendar_end_warning(datetime.date(2026, 12, 2)) is None
+        assert calendar_end_warning(datetime.date(2027, 12, 2)) is None
     finally:
         market_calendar._load.cache_clear()
 
 
 def test_c29_a_date_after_the_listed_year_reads_no_calendar_not_closed() -> None:
-    when = datetime.datetime(2027, 1, 4, 11, 30, tzinfo=IST)
+    when = datetime.datetime(2028, 1, 3, 11, 30, tzinfo=IST)
     assert market_status(when) is MarketStatus.NO_CALENDAR
     assert market_status(when) is not MarketStatus.CLOSED_HOLIDAY
+
+
+# ---- issue #686: the 2027 list (NSE circular of 22 Dec 2026, FAOP78112) ----------------------------------------------
+SATURDAY = 5  # date.weekday()
+HOLIDAYS_2027_WEEKDAYS = ("01-26", "03-10", "03-22", "03-26", "04-14", "04-15", "04-19", "05-17", "06-16", "10-29")
+
+
+def test_686_monday_4_january_2027_is_open() -> None:
+    when = datetime.datetime(2027, 1, 4, 11, 30, tzinfo=IST)
+    assert market_status(when) is MarketStatus.OPEN
+
+
+@pytest.mark.parametrize("day", HOLIDAYS_2027_WEEKDAYS)
+def test_686_each_weekday_holiday_of_2027_is_closed(day: str) -> None:
+    when = datetime.datetime.combine(datetime.date.fromisoformat(f"2027-{day}"), datetime.time(11, 30), IST)
+    assert when.weekday() < SATURDAY
+    assert market_status(when) is MarketStatus.CLOSED_HOLIDAY
+
+
+def test_686_2027_has_exactly_these_weekday_holidays() -> None:
+    raw = json.loads(DATA_FILE.read_text(encoding="utf-8"))
+    weekdays = [d[5:] for d, _ in raw["holidays"]["2027"] if datetime.date.fromisoformat(d).weekday() < SATURDAY]
+    assert tuple(weekdays) == HOLIDAYS_2027_WEEKDAYS
+
+
+def test_686_next_open_crosses_the_year_end() -> None:
+    """Thu 31 Dec 2026 16:00 -> Fri 1 Jan 2027 09:15 (NSE lists no 1 January holiday)."""
+    assert next_open(at(31, 16, month=12)) == datetime.datetime(2027, 1, 1, 9, 15, tzinfo=IST)

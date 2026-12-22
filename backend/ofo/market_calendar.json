@@ -1,8 +1,8 @@
 {
-  "source": "https://www.nseindia.com/api/holiday-master?type=trading (the data behind https://www.nseindia.com/resources/exchange-communication-holidays), key FO = Equity Derivatives (F&O) trading holidays",
-  "fetched": "2026-10-19",
+  "source": "https://www.nseindia.com/api/holiday-master?type=trading (the data behind https://www.nseindia.com/resources/exchange-communication-holidays), key FO = Equity Derivatives (F&O) trading holidays; 2026 rows fetched 2026-10-19; 2027: NSE F&O circular of 2026-12-22, https://nsearchives.nseindia.in/content/circulars/FAOP78112.pdf",
+  "fetched": "2026-12-22",
   "segment": "FO",
-  "note": "Weekends are closed by the code, not listed here. The Sunday Diwali Laxmi Pujan 2026-11-08 is listed by NSE with an asterisk (Muhurat trading session, timing announced later); no special session is opened by this file (ADR-119). Add a year by adding its key with the NSE list; a year with no key makes Execute refuse (fail closed).",
+  "note": "Weekends are closed by the code, not listed here. The Sunday Diwali Laxmi Pujan 2026-11-08 is listed by NSE with an asterisk (Muhurat trading session, timing announced later); no special session is opened by this file (ADR-119); the same holds for the 2027 Muhurat session on Friday 2027-10-29. Add a year by adding its key with the NSE list; a year with no key makes Execute refuse (fail closed).",
   "holidays": {
     "2026": [
       ["2026-01-15", "Municipal Corporation Election - Maharashtra"],
@@ -25,6 +25,27 @@
       ["2026-11-10", "Diwali-Balipratipada"],
       ["2026-11-24", "Prakash Gurpurb Sri Guru Nanak Dev"],
       ["2026-12-25", "Christmas"]
+    ],
+    "2027": [
+      ["2027-01-26", "Republic Day"],
+      ["2027-03-06", "Mahashivratri"],
+      ["2027-03-10", "Id-Ul-Fitr (Ramadan Eid)"],
+      ["2027-03-22", "Holi"],
+      ["2027-03-26", "Good Friday"],
+      ["2027-04-14", "Dr. Baba Saheb Ambedkar Jayanti"],
+      ["2027-04-15", "Shri Ram Navami"],
+      ["2027-04-19", "Shri Mahavir Jayanti"],
+      ["2027-05-01", "Maharashtra Day"],
+      ["2027-05-17", "Bakri Id"],
+      ["2027-06-16", "Muharram"],
+      ["2027-08-15", "Independence Day"],
+      ["2027-09-04", "Ganesh Chaturthi"],
+      ["2027-10-02", "Mahatma Gandhi Jayanti"],
+      ["2027-10-09", "Dussehra"],
+      ["2027-10-29", "Diwali Laxmi Pujan"],
+      ["2027-10-30", "Diwali-Balipratipada"],
+      ["2027-11-14", "Prakash Gurpurb Sri Guru Nanak Dev"],
+      ["2027-12-25", "Christmas"]
     ]
   }
 }
