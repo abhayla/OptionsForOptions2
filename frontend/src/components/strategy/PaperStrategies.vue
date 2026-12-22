@@ -96,7 +96,7 @@
               <button type="button" class="rounded border border-line px-2 py-1" :aria-pressed="!!greeksOpen[g.id]" :data-testid="`greeks-toggle-${g.id}`" @click="greeksOpen = { ...greeksOpen, [g.id]: !greeksOpen[g.id] }">Greeks</button>
             </dl>
             <div v-if="greeksOpen[g.id]" class="mt-2" :data-testid="`paper-greeks-${g.id}`">
-              <p v-if="stale || !g.greeks" class="text-xs text-ink-muted" data-testid="paper-greeks-reason">{{ PAPER_NO_FIGURE }} {{ stale ? pausedNow : quiet(g.greeksReason) ? '' : g.greeksReason }}</p>
+              <p v-if="stale || !g.greeks" class="text-xs text-ink-muted" data-testid="paper-greeks-reason">{{ PAPER_NO_FIGURE }} {{ stale || quiet(g.greeksReason) ? '' : g.greeksReason }}</p>
               <table v-else class="w-full text-left">
                 <thead><tr><th>Instrument</th><th v-for="c in GREEK_COLUMNS" :key="c.key">{{ c.key === 'theta' && g.decayLeftToday ? DECAY_LEFT_TODAY_HEADING : c.label }}</th></tr></thead>
                 <tbody>
@@ -215,7 +215,7 @@ import { signOf } from '@/lib/chartCard'
 const compactReasons = (g) => {
   const out = []
   if (!stale.value && g.totalAfter.reason) out.push({ id: 'paper-total-reason', text: g.totalAfter.reason })
-  if (stale.value || g.totalAfter.text === null) out.push({ id: 'paper-compact-reason', text: stale.value ? pausedNow.value : g.stateText || NO_TOTAL })
+  if (!stale.value && g.totalAfter.text === null) out.push({ id: 'paper-compact-reason', text: g.stateText || NO_TOTAL }) // TR-071: a failed refresh says so once, on top
   const keep = pausedOnce(out.map((o) => o.text))
   return out.filter((o) => !quiet(o.text)).filter((o, i) => keep.includes(o.text) && out.findIndex((x) => x.text === o.text) === i)
 }
@@ -263,7 +263,7 @@ const totalFigures = [
 const TODAY_FIGURE = { id: 'today', field: 'total', label: 'Today' } // D-68
 const AFTER_OF = { total: 'totalAfter', booked: 'bookedAfter', unbooked: 'unbookedAfter' } // u124: Booked / Unbooked follow the same rule
 const shownFig = (src, f) => {
-  if (stale.value) return { label: f.label, text: null, reason: pausedNow.value, breakdown: null }
+  if (stale.value) return { label: f.label, text: null, reason: null, breakdown: null } // TR-071: the dash here, the sentence once (pageLine)
   if (AFTER_OF[f.field]) {
     const a = src[AFTER_OF[f.field]]
     return { label: `${f.label} ${a.label}`.trim(), text: a.text, reason: quiet(a.reason) ? null : a.reason, breakdown: a.breakdown }
@@ -292,6 +292,8 @@ const many = computed(() => !stale.value && scope.value.scope === 'many')
 const quiet = (t) => many.value && typeof t === 'string' && (t.includes(PAPER_PAUSED) || t.includes(PAPER_NOT_CONNECTED))
 // FJ2-1 (TG D-TG-5): a strategy with no broker session (NOT_CONNECTED) counts too, and the server words its reasons "prices not live": the page prints the paused sentence once, with its time.
 const pageLine = computed(() => {
+  // TR-071: a failed refresh pauses every figure; the sentence is said once: by the totals strip above this list (headlineAbove), else here
+  if (stale.value) return props.headlineAbove || props.exitOnlyFor ? null : pausedNow.value
   if (!many.value || props.noticeUp) return null
   const lines = pausedOnce(shown.value.filter((g) => scope.value.ids.has(g.id)).flatMap((g) => [g.stateText, g.pauseReason]))
   return lines.find((l) => l.includes(PAPER_PAUSED)) ?? lines[0] ?? PAPER_PAUSED
