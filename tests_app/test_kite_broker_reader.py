@@ -16,6 +16,7 @@ import inspect
 import json
 import logging
 import pathlib
+import socket
 import urllib.request
 from decimal import Decimal as D
 
@@ -180,10 +181,15 @@ def test_each_profile_read_calls_kite_again() -> None:
     assert len(fake.calls) == TWO_READS
 
 
-def test_attack2_user_profile_outside_the_door_is_refused_by_the_egress_gate() -> None:
+def test_attack2_user_profile_outside_the_door_is_refused_by_the_egress_gate(monkeypatch: pytest.MonkeyPatch) -> None:
     """AC-1 attack 2: a bare urllib call to /user/profile from test code (not a door) never connects."""
+    # No proxy and no DNS, whatever the machine has: through a loopback proxy the gate sees only 127.0.0.1, which it
+    # allows. The name resolves to a documentation address (RFC 5737), so nothing can reach Kite.
+    stub = [(socket.AF_INET, socket.SOCK_STREAM, socket.IPPROTO_TCP, "", ("203.0.113.1", 443))]
+    monkeypatch.setattr(socket, "getaddrinfo", lambda *_args, **_kwargs: stub)
+    bare = urllib.request.build_opener(urllib.request.ProxyHandler({}))
     with pytest.raises(EgressRefused):
-        urllib.request.urlopen(f"{BASE}/user/profile", timeout=2)  # noqa: S310
+        bare.open(f"{BASE}/user/profile", timeout=2)
 
 
 def test_attack7_allow_list_gains_exactly_the_profile_read() -> None:
