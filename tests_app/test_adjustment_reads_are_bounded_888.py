@@ -21,21 +21,31 @@ from test_adjustment_check import app_db_url  # noqa: F401 - the database fixtur
 LEG = datetime.date(2026, 11, 3)
 
 
+class _Rollback(Exception):
+    """Ends the test's transaction without a commit: the futures never reach the shared database."""
+
+
 async def test_the_expiry_kind_read_builds_only_the_futures(app_db_url, monkeypatch):  # noqa: F811
     await load_library(app_db_url)
-    async with app_db_url.begin() as conn:  # the scenario library lists no future; Zerodha's real list does
-        await catalogue_store.apply_update(conn, library_contracts() + _futures(), as_of=CATALOGUE_AS_OF, force=True,
-                                           reason="test: two index futures", actor="test",
-                                           max_delist_percent=MAX_DELIST)
     built: list[str] = []
     real = catalogue_store._stored_row
+    kind = None
+    try:
+        # The write and the read share one transaction, which is rolled back: the catalogue's guard trigger forbids
+        # deleting rows, so a committed test future would leak into every later test on this database.
+        async with app_db_url.begin() as conn:  # the scenario library lists no future; Zerodha's real list does
+            await catalogue_store.apply_update(conn, library_contracts() + _futures(), as_of=CATALOGUE_AS_OF,
+                                               force=True, reason="test: two index futures", actor="test",
+                                               max_delist_percent=MAX_DELIST)
 
-    def counted(rows):
-        built.append(rows[0].instrument_type)
-        return real(rows)
-    monkeypatch.setattr(catalogue_store, "_stored_row", counted)
-    async with app_db_url.connect() as conn:
-        kind = await adjustment_readers.stored_kind(conn, "NIFTY", LEG)
+            def counted(rows):
+                built.append(rows[0].instrument_type)
+                return real(rows)
+            monkeypatch.setattr(catalogue_store, "_stored_row", counted)
+            kind = await adjustment_readers.stored_kind(conn, "NIFTY", LEG)
+            raise _Rollback
+    except _Rollback:
+        pass
     assert kind in ("weekly", "monthly")
     assert built and set(built) == {"FUT"}, f"{len(built)} contracts built, types {sorted(set(built))}"
 
