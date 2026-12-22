@@ -1691,6 +1691,9 @@ async def _place_orders(  # noqa: C901, PLR0912, PLR0913, PLR0915
         for suggestion_id in dict.fromkeys(body.suggestion_ids):  # REQ-163 AC-1: same transaction, or nothing
             await playbook_store.link_orders(db, user_ref, strategy_id, suggestion_id, new_ids,
                                            body.basket_legs)
+        # TR-006: the screens' exit button comes through here. AFTER the links, so the alert a basket answers reads
+        # "acted on"; whatever is still open on a trade with no leg left is closed by the system, in this transaction
+        await paper_exit.close_alerts_if_flat(db, user_ref, strategy_id, book, placed_at)
         # ADR-283 (1): the market at this basket's fill = every rule's starting point, in this transaction
         from ofo_app.adjustment_readers import record_basket_facts  # noqa: PLC0415 - the readers import the routes
         await record_basket_facts(db, ctx, feed, strategy_id, (
