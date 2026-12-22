@@ -294,6 +294,7 @@ async def test_m_a_rupee_stop_typed_on_a_trade_the_worker_already_watches_raises
     then the loss crosses."""
     c = await chain_for("PATH-90")
     await c.seed(monkeypatch, plan=False)
+    await c.type_plan(guards={})  # a plan with no stop: a trade with no plan at all is not watched (ADR-330 (11))
     c.start_worker()
     await c.go_to(0)
     await c.go_to(1)

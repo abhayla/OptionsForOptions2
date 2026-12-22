@@ -69,7 +69,8 @@ _UPDATE_FACTS = text(
     "'at', CAST(:at AS TIMESTAMPTZ), 'event', 'worse', 'value', CAST(:value_text AS TEXT), "
     "'threshold', CAST(:threshold_text AS TEXT))) WHERE g.id = :id AND g.outcome = 'open'")
 #: FOR SHARE: the last exit holds the strategy's row lock until it commits, so this read waits for it and then answers
-#: 'closed'; a write that got the lock first is committed before the exit's own closing pass, which then closes it
+#: 'closed'; a write that got the lock first is committed before the exit's closing pass
+#: (``paper_exit.close_alerts_if_flat``), which then closes it
 _TRADE_STATUS = text("SELECT status FROM public.strategies WHERE id = :id AND user_ref = :user_ref FOR SHARE")
 _SET_STOPPED = text(
     "UPDATE public.adjustment_suggestions AS g SET no_longer_true_since = CAST(:at AS TIMESTAMPTZ), "

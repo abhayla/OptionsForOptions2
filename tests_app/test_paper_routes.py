@@ -20,7 +20,7 @@ import pytest
 from ofo.charges import ChargeRates
 from ofo.charges.round_trip import round_trip_charges
 from ofo.engine.legs import Action, Instrument, Leg
-from ofo_app import paper_store
+from ofo_app import actionable_alerts, paper_store
 from ofo_app.routes.outcome import load_charge_rates
 from sqlalchemy import text
 from test_strategy_store import _client
@@ -717,3 +717,22 @@ async def test_f1_a_list_row_the_engine_cannot_price_keeps_its_reason_and_the_li
     for reply in (body, row):
         assert reply["total_after"] is None and reply["after_charges_reason"] == "prices_not_live"
     assert totals["total_after"] is None
+
+
+async def test_the_screens_exit_route_closes_the_open_alerts_of_the_trade_it_closes(db):
+    """The exit button on the screens posts to the orders route, not the tracking exit: its last leg must close the
+    trade's open alerts too, at once (the worker may be down)."""
+    app, stored, *_ = await _setup(db)
+    c0 = stored.saved.contract_ids[0]
+    url = f"/paper/strategies/{stored.id}/orders"
+    async with _client(app) as c:
+        opened = await c.post(url, json={"orders": [_order(c0, "SELL", 65, "100.00")]})
+        assert opened.status_code == HTTPStatus.CREATED, opened.text
+        at = (await db.execute(text("SELECT clock_timestamp()"))).scalar_one()
+        await actionable_alerts.raise_actionable(db, stored.user_ref, stored.id, "T-06", "adjustment_rule", at=at,
+                                                 value=D("1"), threshold=D("1"))
+        reply = await c.post(url, json={"orders": [_order(c0, "BUY", 65, "80.00", "exit")]})
+    assert reply.status_code == HTTPStatus.CREATED, reply.text
+    rows = (await db.execute(text("SELECT outcome, answer FROM public.adjustment_suggestions WHERE strategy_id = :s"),
+                             {"s": stored.id})).all()
+    assert [tuple(r) for r in rows] == [("lapsed", "closed_by_system")]
