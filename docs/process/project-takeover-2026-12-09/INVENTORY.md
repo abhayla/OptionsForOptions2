@@ -1,3 +1,5 @@
+> True on 9 Dec 2026, 16:30 IST. What changed since: `docs/process/session-handover-2026-12-23-project-move.md`.
+
 # OptionsForOptions2 takeover inventory
 
 Run: Wed 2026-12-09 16:30 IST (`TZ=Asia/Kolkata date`). Read-only. Sources: `git fetch origin --prune`, `git show origin/<ref>:<path>`, `gh api repos/abhayla/optionsforoptions2/...`, session and scheduled-task listings. "inferred" marks anything not read directly.
