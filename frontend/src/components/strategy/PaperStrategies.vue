@@ -202,7 +202,7 @@ import ExitButton from '@/components/strategy/ExitButton.vue'
 import { usePaperRefresh } from '@/lib/usePaperRefresh'
 import { EXITED_NOW_LABEL, HELD_TO_EXPIRY_LABEL } from '@/lib/paperDrafts'
 import { PAPER_CHANGED_ELSEWHERE_TEXT, PAPER_PLACED_NOT_REFRESHED_TEXT, PAPER_STATE, PAPER_UNKNOWN_TEXT, addToPaper, paperPostOutcome } from '@/lib/tracking'
-import { addLockIds, sameLock, adoptedExitLock, bookOfPositions, decideLock, dropExitLock, dropOrderKey, exitLockFor, exitLockIds, exitUnitsOf, expectedKeyOf, canPersistLocks, lockPersisted, LOCK_STORAGE_REFUSED_TEXT, lockDecidedElsewhere, onExitLocksChanged, orderKeyFor, saveExitLock, sentNow } from '@/lib/unknownLocks'
+import { addLockIds, onAddLocksChanged, sameLock, adoptedExitLock, bookOfPositions, decideLock, dropExitLock, dropOrderKey, exitLockFor, exitLockIds, exitUnitsOf, expectedKeyOf, canPersistLocks, lockPersisted, LOCK_STORAGE_REFUSED_TEXT, lockDecidedElsewhere, onExitLocksChanged, orderKeyFor, saveExitLock, sentNow } from '@/lib/unknownLocks'
 import { useRouter } from 'vue-router'
 import { signOf } from '@/lib/chartCard'
 
@@ -325,10 +325,14 @@ const staleOwn = ref(false) // why: this tab's own 201 ("Placed on paper..." is 
 const staleText = computed(() => (staleOwn.value ? PAPER_PLACED_NOT_REFRESHED_TEXT : PAPER_CHANGED_ELSEWHERE_TEXT))
 // #884: what a failed read says when the page may not claim "nothing was changed": this tab's stored exit, another tab's decision (ADR-330 (75)),
 // or an order of unknown result, held by this page or by this browser (ADR-330 (74)). '' = the usual failed-list message.
+const lockTick = ref(0) // the browser's locks are not reactive: bumped when another tab writes one and on every failed read
 const unreadOrderLine = computed(() => {
   if (listStale.value) return staleOwn.value ? PAPER_REREAD_FAILED_TEXT : PAPER_CHANGED_ELSEWHERE_TEXT
-  const unknown = Object.values(exitRec.recs).some((r) => r.state === 'unknown') || (errorParts.value && (exitLockIds().length || addLockIds().length))
-  return unknown ? PAPER_UNKNOWN_TEXT : ''
+  if (Object.values(exitRec.recs).some((r) => r.state === 'unknown')) return PAPER_UNKNOWN_TEXT
+  if (!errorParts.value || lockTick.value < 0) return ''
+  // only an order of a strategy this list holds (all of them when nothing loaded): never a basket preparation (`execute:<id>`) or a strategy no longer listed
+  const listed = items.value === null ? null : new Set(items.value.map((g) => String(g.id)))
+  return [...exitLockIds(), ...addLockIds()].some((id) => (listed ? listed.has(String(id)) : /^\d+$/.test(String(id)))) ? PAPER_UNKNOWN_TEXT : ''
 })
 const exitGate = usePaperExit({ readFailed: errorParts, held: items, busy: () => busy.value, pending: () => listStale.value, changed: false, notLive: dialogLegsNotLive })
 const loading = ref(true)
@@ -487,6 +491,7 @@ function fail(e) {
   takeExitFor()
   takeExitParam() // one-shot: a failed first read consumes the parameter and opens nothing
   errorParts.value = e?.parts ?? NEUTRAL_PARTS
+  lockTick.value++
   loading.value = false
 }
 
@@ -582,15 +587,18 @@ function releaseForeignDecided() {
   if (reread) { try { refreshNow() } catch { /* the list says its own read failed */ } }
 }
 let offLocks = null
+let offAddLocks = null
 onMounted(() => {
+  offAddLocks = onAddLocksChanged(() => { lockTick.value++ })
   offLocks = onExitLocksChanged(() => { // another tab of this browser wrote a lock: it holds here too, an open dialog of that strategy turns to the unknown sentence at once
+    lockTick.value++
     if (!items.value) return
     adoptLocks(items.value, readSeq + 1)
     if (confirm.value && isUnknown(confirm.value.id)) dialogState.value = PAPER_STATE.UNKNOWN
     releaseForeignDecided()
   })
 })
-onBeforeUnmount(() => { offLocks?.() })
+onBeforeUnmount(() => { offLocks?.(); offAddLocks?.() })
 watch(confirm, (now, was) => { if (was && !now && props.exitOnlyFor) emit('exit-closed') })
 // Hotfix 27 Nov (ADR-016..019, ADR-328 (4), owner T1-02): endExit is the ONE door of an Exit that ends without an order or with a
 // refusal; it always leaves a sentence naming the leg(s). 'changed': the legs really changed (or the group cannot be read): the dialog

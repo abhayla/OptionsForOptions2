@@ -20,7 +20,7 @@ vi.mock('@/services/api', async (importActual) => {
 })
 import PaperStrategies from '@/components/strategy/PaperStrategies.vue'
 import { resetActiveAlerts } from '@/lib/paperAlerts'
-import { dropExitLock, dropOrderKey, exitLockFor, resetExitLocks } from '@/lib/unknownLocks'
+import { dropExitLock, dropOrderKey, exitLockFor, resetExitLocks, saveAddLock } from '@/lib/unknownLocks'
 import { PAPER_CHANGED_ELSEWHERE_TEXT, PAPER_STATE, PAPER_UNKNOWN_TEXT, paperPostOutcome } from '@/lib/tracking'
 
 const URL = '/paper/strategies/1/orders'
@@ -94,6 +94,21 @@ describe('884: a failed list read never says nothing changed while an exit is st
     await adv(10000)
     expect(text()).toContain(PAPER_UNKNOWN_TEXT)
     expect(text()).not.toMatch(NOTHING)
+  })
+  it('another tab\'s add ends unknown while the list is already failing: the line follows at once', async () => {
+    answers['GET /paper/strategies'] = fail
+    await show()
+    saveAddLock(1, { at: Date.now(), out: false, before: '', key: 'k', sig: 's' })
+    window.dispatchEvent(new StorageEvent('storage', { key: 'ofo.addUnknown' }))
+    await flushPromises()
+    expect(text()).toContain(PAPER_UNKNOWN_TEXT)
+    expect(text()).not.toMatch(NOTHING)
+  })
+  it('a basket preparation lock is not an order: the usual line stays', async () => {
+    saveAddLock('execute:7', { at: Date.now(), out: false, before: '', key: 'k', sig: 's' })
+    answers['GET /paper/strategies'] = fail
+    await show()
+    expect(text()).not.toContain(PAPER_UNKNOWN_TEXT)
   })
   it('no order outstanding: the usual failed-list line stays', async () => {
     answers['GET /paper/strategies'] = fail
