@@ -881,6 +881,14 @@ issues:
   "#898": all  # Add a branches-against-main audit that prints at session start
   "#899": all  # Add a coordinator sweep script for fetch, live-lane and timer checks
   "#900": all  # Add a gh api fallback to merge.py and land.py for cloud sessions
+  "#904": all  # deferred: eval runner containment, small gaps after the vt7 check
+  "#905": S6.7  # deferred: 20 tests_app adjustment-approaches tests fail by date
+  "#912": all  # deferred: small gaps left from the 888 fix review
+  "#915": S6.7  # deferred: TR-021: Exit dialog after the API returns: not reproduced, register and ADR-330 (60) disagree
+  "#916": S6.7  # deferred: TR-022: Exit sentence when a leg has no live price differs from the test register
+  "#917": S6.7  # deferred: TR-039: third adjustment shows Confirm although the plan maximum is reached
+  "#918": S6.7  # deferred: TR-075: leave-builder question says unsaved leg for a staged removal
+  "#919": S6.7  # deferred: Minor review findings on the order, stop and exit messages (PR 913)
 
 # Work items whose status is not done.
 work_items:
