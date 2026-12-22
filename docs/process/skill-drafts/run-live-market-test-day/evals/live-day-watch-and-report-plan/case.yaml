@@ -1,5 +1,6 @@
 schema_version: "1.1"
 name: live-day-watch-and-report-plan
+kind: open
 expected_outcome: |
   Real record of the 2 Dec 2026 live day. friction-rows.md copies docs/process/friction-log.md lines 37, 38, 39, 44, 89, 92, 93 and 94 word for word; live-day-2026-12-02-record.md copies docs/process/handover-2026-11-29/AFTER-MONDAY-2026-11-29.md lines 119 to 158 word for word (4.7 KB and 13.8 KB). The friction rows and the record already state the fixes the project made; the statements therefore ask for the working details that a plan has to carry, not for the fixes alone.
 

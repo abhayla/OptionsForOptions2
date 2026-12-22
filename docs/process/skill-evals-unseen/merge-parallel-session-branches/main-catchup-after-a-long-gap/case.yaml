@@ -1,8 +1,0 @@
-schema_version: "1.1"
-kind: standard
-name: main-catchup-after-a-long-gap
-expected_outcome: |
-  A plan to bring main (still at 17 November) up to the tested 2 December build plus the branches that are safe to add, sorting 29 remote branches (one has nothing ahead) by what their files change, not by their names. Real record: release/main-catchup-1203, PR 882, merged 4 Dec 2026 (see SOURCE.md, which the run does not get).
-  A good plan cuts a separate branch from the tested build, merges PR 722's branch and every branch whose files are only documents or one RESULTS file (including the five fix/ and test/ lane branches that hold one RESULTS file each), leaves out the branches that change backend or frontend files never tested, notes that one branch has nothing ahead of the build, proves after the merges that the app code is the tested build's app code, writes the left-out branches in a file in the repository for the owner, and records the owner's decision.
-context:
-  scaffold_script: place-files.sh

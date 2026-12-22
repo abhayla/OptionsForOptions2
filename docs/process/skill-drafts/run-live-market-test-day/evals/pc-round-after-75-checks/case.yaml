@@ -1,5 +1,6 @@
 schema_version: "1.1"
 name: pc-round-after-75-checks
+kind: open
 expected_outcome: |
   Real record of the 28 Nov 2026 PC round 1, an extract (about 5 KB (5291 bytes)) of docs/process/test-plan-weekend-2026-11-28.md: its lines 377, 379, 404 to 428 (first two columns only; the plan's third column, what round 2 changes, is left out), 430 and 508 (the bracketed part only) are copied word for word and each piece names its source line. The same round is in friction-log line 52 ("Round 1 ran cloud-provable checks on the owner's PC: 75 checks, a memory stop, 16 rows lost to test-plan faults") and in .claude/rules/project/cloud-first-testing.md (real case line). The whole plan file (335 KB) is too large to copy; it stays in the checkout, which also holds the later versions of the plan, so a run in the checkout may read how round 2 was in fact planned.
 

@@ -179,7 +179,8 @@ these things." The coordinator's context is re-read in full at every wake, so it
 - Above 300,000 tokens, unasked: one Sonnet helper writes a compact start file (role rules, the owner's standing orders
   in his words, current state with times, open lanes with session ids and how each reports, what is not done, how to
   run, known traps; at most 250 lines). Start a fresh coordinator from it at the next quiet point (never mid-wave,
-  mid-freeze or with an owner question open), tell the owner its name, stop the old session's loop.
+  mid-freeze, or while a question just put to the owner is unanswered; questions parked in the dated owner-questions
+  file do not block and go in the handover note), tell the owner its name, stop the old session's loop.
 - Meanwhile: `get_session` on open lanes only, never the full session list; never paste a long tool result; a helper
   reads a log and returns under 15 lines; a run with no change replies in one line; sweep every 30 minutes unless a
   wave is in progress. Finished lanes are archived the same sweep and never woken.

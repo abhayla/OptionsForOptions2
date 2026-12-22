@@ -1,5 +1,6 @@
 schema_version: "1.1"
 name: register-classing-86-rows
+kind: open
 expected_outcome: |
   Real register of 2 Dec 2026, copied unchanged from docs/process/handover-2026-11-29/TEST-REGISTER-2026-12-02.md (60169 bytes, 86 rows TR-001 to TR-086, 10 columns, no Class column; the line numbers below are the file's own). The draft's script check_register.py run on it prints "rows 86: CLOUD 0, PC ONLY 0, no class 86, PC ONLY without reason 0" and exits 1. On 2 Dec all 86 rows went to the PC unclassed (friction-log row of 2026-12-02 "the 2 Dec register sent all 86 rows", friction-log line 95; cases.md first case line).
 

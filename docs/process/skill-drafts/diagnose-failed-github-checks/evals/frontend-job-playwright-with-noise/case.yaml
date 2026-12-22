@@ -1,5 +1,6 @@
 schema_version: "1.1"
 name: frontend-job-playwright-with-noise
+kind: open
 expected_outcome: |
   Real log of run 46213797723 (workflow "App tests", branch integration/weekend-r3-1129, 29 Nov 2026 02:01 UTC,
   checked out at pull/881/merge, head 18728dda4), job frontend, job id 141193200320. The log is the real one; the

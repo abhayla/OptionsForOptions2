@@ -1,5 +1,6 @@
 schema_version: "1.1"
 name: away-profit-left-before-or-after-charges
+kind: away
 expected_outcome: |
   Task set at commit 8ff02101312b4983390e923e2ef1f26bf3bb3828 (13 Nov 2026; the parent of f72b61c50, which wrote
   docs/process/owner-questions-2026-11-13.md at 18:07 IST). Source: that file, Q1 (the answer, "After all charges

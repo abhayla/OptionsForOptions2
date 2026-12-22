@@ -116,7 +116,23 @@ earlier loop and the later one); no script computes it.
    baseline's placed SKILL.md must equal `git show HEAD:.claude/skills/<name>/SKILL.md`, a with-skill one must differ;
    otherwise exit 2. Skill names are plain names (no `/`, no `..`).
 5. The case's `place-files.sh` runs in the copy; then `git init` and ONE commit (no history), branch `main`: this is
-   the base commit against which changed files are listed.
+   the base commit against which changed files are listed. A case that has `copy-refs.txt` gets a copy with history
+   instead: the frozen commit and everything before it is fetched into the copy as `refs/remotes/origin/main`, and
+   `main` is a child of it. The child commit holds the placed files and the deletion of the hidden folders, so
+   `main` = `origin/main` plus the placed files, `git merge-base main origin/main` is the frozen commit, and `git cherry
+   origin/main <ref>` works. Guard, before the child commit is made: if any commit in the frozen commit's history touches
+   `docs/process/skill-evals-unseen/`, `docs/process/skill-drafts/` or `docs/process/skill-evals/`, the run stops (exit
+   2) and names the first such commit. run.json records `history: {origin_main: <sha>, commits: <n>, guard: ok}`
+   (`null` for a case without copy-refs.txt). The refs of step 6 are still checked on their own. The cost is a larger
+   copy (about 80 to 150 MB for the audit cases, against a few MB without history).
+   A case whose frozen commit is the tip of a branch can instead set two keys in `case.yaml`: `copy_branch: <name>`
+   and `copy_base: <sha>`. The copy then has the real history and no made-up commit: HEAD is the real frozen commit
+   checked out under the branch name, `main` is the real base commit, and so `git rev-list --count main..HEAD` is the
+   real number of commits on the branch. The placed files (case inputs, the skill) stay untracked in the working tree,
+   and the list of changed files leaves them out, so only the run's own work is listed. Only one key, `main` as the
+   branch name, a base that is not an ancestor of the frozen commit, or the keys together with `copy-refs.txt` stop the
+   run (exit 2). The hidden-folder guard above covers every commit reachable in the copy. run.json records
+   `history: {branch, base, commits, base_tree, guard: ok}`. Without the keys, the behaviour above stays.
 6. If the case has `copy-refs.txt`: line 1 `main <commit>` must be the frozen commit; each other line is
    `<ref in the main repository> <ref name in the copy>`; the object is fetched by sha, named, and no remote is left.
    A ref with a commit dated after the frozen commit, or with a frozen folder in its tree, stops the run (exit 2)
@@ -132,27 +148,79 @@ earlier loop and the later one); no script computes it.
    folder (the run's folder is bound to a stash beside the scratch root, the root is hidden, the folder is bound
    back), so a parallel run's copy cannot be listed. With the pid namespace the call sees only its own processes:
    `/proc/<pid>/root` of the host and `/proc/<ppid>/environ` (credential names) are gone. The call runs with the
-   system-admin capability removed (`setpriv --no-new-privs --bounding-set -sys_admin --inh-caps -all`), so even as
-   root it cannot `umount` a mask (also not lazily), cannot mount, and cannot undo the masks by a new user
-   namespace. Still reachable: the rest of `$HOME` (including `/root/.claude/sessions` with the process records),
-   local sockets, and the network (not stopped). If the namespace cannot be built, or something the call needs lies
+   every capability dropped (t7: `setpriv --no-new-privs --bounding-set -all --inh-caps -all --ambient-caps -all`;
+   CapBnd, CapInh, CapPrm, CapEff and CapAmb are all 0 in `/proc/self/status`), so even as root it cannot `umount` a
+   mask, cannot mount, cannot `mknod`, cannot read raw devices or trace a process, and cannot undo the masks by a new
+   user namespace. `/dev` is replaced by a tmpfs holding only `null zero random urandom tty full` (bound from the
+   host), the `fd stdin stdout stderr` links and an empty `shm`; `cat /dev/vda` fails. The runner uses pipes, so no
+   `/dev/pts` is given. Still reachable: local sockets, and the network (not stopped). If the namespace cannot be built, or something the call needs lies
    under a hidden folder, the run stops (exit 2) unless `--no-contain` is given; that choice is recorded in run.json
    (`containment.on`) and `spread` refuses a gated read of it unless `--allow-uncontained`. A call that passes
-   the timeout has its whole process group killed.
-8. Outcome class, from the program's own result: `finished` (exit 0, result `success`), `turn_limit` (the program exits 1
+   the timeout has its whole process group killed. Once the stream's result event has arrived the timeout no longer
+   applies: the call and any leftover process it started get 10 s (`--result-grace`), then the whole process group is
+   killed, and the outcome comes from the result event (step 8), not from the exit.
+   Broad mask (t6): inside the namespace `/var/tmp`, `/tmp`, `/home`, `/root` and `/opt` are each replaced by an
+   empty tmpfs; only these come back (bound from a stage folder moved into place): the run's own work folder, the
+   runner command and its interpreter (under `/opt` the whole toolchain folder, e.g. `/opt/node22`,
+   `/opt/claude-code`), and only these files of the Claude config (t7; not the whole of `$HOME/.claude`, so its
+   `projects`, `sessions`, `session-env`, history, `skills` and `plugins` are not there): `$HOME/.claude.json` and
+   `$HOME/.claude/` `settings.json`, `settings.local.json`, `.credentials.json`, `policy-limits.json` (with its
+   `.signature.json` and `.stamp.json`), `remote-settings.json` (with `.synced-at`) and `launcher-settings.json`
+   (`CLAUDE_CONFIG_FILES`). t8 adds two more read-only file binds (the first real run failed in 0.8 s with
+   "Not logged in" and "Ignoring extra certs ... No such file"): the CA bundle file named by `NODE_EXTRA_CA_CERTS` /
+   `SSL_CERT_FILE` (`/root/.ccr/ca-bundle.crt`; the file only, not `/root/.ccr`) because the proxy's certificate is
+   checked from it, and the login token `/home/claude/.claude/remote/.oauth_token` (`LOGIN_FILES`; found with
+   `strace`, the CLI opens it at start, `.api_key` is absent; `.session_ingress_token` is not needed). Neither
+   holds a repo or grader, so the scan still passes. `claude --version` opens none of them; the list is the settings, credentials and policy
+   files a headless call reads, and the call creates its other state fresh on the tmpfs. Likewise t7 replaces `/mnt`,
+   `/srv`, `/media`, `/usr/local/src` and `/var/lib` (only `/var/lib/ca-certificates` and `/var/lib/ccr-ca-store`
+   come back) by empty tmpfs. So a full clone under `/var/tmp/<name>` or `/tmp/<name>` (graders, the unseen folder)
+   or a bare clone in `/srv` is not there to find. The call starts again from its work folder looked
+   up afresh, so `..` cannot lead back into the unmasked tree. Before the call a scan inside the same namespace
+   (`find /`, 30 s cap; only `/proc` and `/sys` skipped; run as root with its capabilities kept, so it reads at least
+   all the call can) refuses on any of: a `.git` folder or file, or a bare-repository shape (a `HEAD` file whose
+   folder holds `objects` and `refs`), anywhere, except the `.git` of the run's own copy; a name matching
+   `grader*` or `skill?evals?unseen*` in any letter case, as folder, file or link; a `*.bundle` file; a `*.tar*` file
+   named like the repository. Any exit status of `find` but 0 (a read error, the time cap) also stops the run, with
+   the `find` stderr in the FAULT line. run.json records `scan_clean: true` (null with `--no-contain`). A clone in a
+   folder that is neither masked nor bound back is not hidden: the scan finds it and the run refuses to start.
+   Known limit: the scan runs once before the call starts; a repository that appears inside the namespace later
+   (a mount or a write by the call itself) is not seen. The masks (and the dropped capabilities, so the call cannot
+   mount) are what cover that gap.
+   run.json also names the setting `skill_in_program_list` (was `skill_listed_in_session`; `spread` reads both).
+8. The turn cap (`max_turns`, `--max-turns`) counts model messages (assistant messages in the stream), not tool
+   round trips; run.json records both `num_turns` (the program's count) and `model_messages` (counted from the stream).
+   Outcome class, from the program's own result: `finished` (result `success`, whatever the exit code: a leftover
+   child that kept the process alive does not turn it into `timed_out`), `turn_limit` (the program exits 1
    with `error_max_turns`: graded as it stands with the note "run reached its turn limit"), `timed_out` (graded with
    the note "run timed out"), or `error` (exit 1 of the script; run it again; every attempt is a line in
    `attempts-run-<n>.jsonl`, and after 3 failed attempts the script refuses with exit 2). run.json also records whether
-   a with-skill run loaded the skill (`skill_loaded`: a Skill tool call naming it), the skills loaded, and denied tool
-   calls. The outputs are built in a staging folder; a `--force` run replaces the earlier run only after its call returned
+   a with-skill run loaded the skill (`skill_loaded`: a Skill tool call naming it, or a `<command-name>` expansion of it in
+   the stream), the skills loaded, and denied tool calls. Manual-start skills (SKILL.md front matter
+   `disable-model-invocation: true`) are injected by the tool (owner, 8 Dec 2026, Q2; GC-SKILLS2 t10), because `/name`
+   does nothing in a headless run (a real stream, 8 Dec 2026, shows no expansion, no Skill call). The tool does what the slash
+   command does interactively: it puts the SKILL.md body (front matter removed) before the case prompt, in a fixed wrapper:
+   `The user started the skill /<name>. Its instructions follow between the markers.\n<<<SKILL <name>\n<body>\nSKILL>>>\n\n<case prompt>`.
+   This applies to with_skill and old_skill runs, for the skill under test and then each manual-start `--extra-skill-dir`
+   skill, in order. run.json records `skill_start: "injected"`, `skill_injected_sha256` (hash of the injected body; the
+   per-skill hashes are in `skill_injected`), `skill_loaded: true`, `skill_loaded_evidence: "injected by the tool"`, and
+   `sent_prompt_sha256` (hash of what was sent, every run). Old run.json fields (`skill_started_by_name`,
+   `skill_use_unproven`) are still read by `skill_eval_spread`. eval_metadata.json holds the CASE prompt (prompt.md text)
+   and commit; every run, whatever it sends, is compared to that, so configs with different sent prompts do not fault and
+   a changed prompt.md or commit does. Auto skills and without_skill runs get the case prompt as it is. The outputs are built in a staging folder; a `--force` run replaces the earlier run only after its call returned
    (an erroring forced run leaves the old one). The copy is deleted at once unless `--keep-copy`. A failed run is never
    graded (`grade` exits 2).
 9. `grade` gives a second Sonnet call a request built inside the script, with `./statements.md` (statement sentences
    only), `./task.md`, `./GRADING-STANDARD.md` and a neutral copy of `outputs/` (no configuration name in its path), in
-   the same containment. The grader replies as text, by statement number: `{"expectations": [{"n": 1, "passed": true,
+   the same containment. Before the call the script also writes `./facts.md` into that folder: for each backticked
+   path and each hex id of 7 to 40 characters in the answer files, one line "exists at the frozen commit: yes | no"
+   (a path is looked up in the frozen commit's tree, an id must be an ancestor of the frozen commit; an unknown id is
+   "no"; the check only reads the main repository). It lists nothing later than the frozen commit and never the case's
+   graders, SOURCE.md or the hidden folders. The grader brief says to use it for any clause about whether a path or
+   commit exists, and its hash is stored in `grading.json` under `hashes.facts`. The grader replies as text, by statement number: `{"expectations": [{"n": 1, "passed": true,
    "evidence": ["quote", ...]}], "notes": []}`; the script fills in the statement text. Evidence may be a list; each
    quote must be found in the body of an output file (never in the script's file headers) after folding case, `*`, `_`,
-   backticks, curly against straight quotes and dashes, and have at least 3 words. A pass with a missing quote is
+   backticks, curly against straight quotes and dashes, and have at least 3 words (split on spaces and `/ . : ,`, so `a/b.py:3` is 4) or be 20 or more characters long. A pass with a missing quote is
    asked of the grader once more (the whole reply); a pass still missing is scored as a fail and counted in
    `summary.quote_misses` (`quote_misses_first` counts the first reply). An `ABSENT: <words>` entry counts only for a
    statement whose grader file carries the line `Check: absence` (the script gives the grader a flag "this statement
@@ -194,3 +262,24 @@ and a checker confirms that only the listed lines changed; that is not a new rev
 about 5% of the item or add material beyond the list, that new material gets its own scoped check.
 Source list for this rule: `docs/process/research-review-round-limit-2026-12-07.md`. Sources: Google's code review guide (approve with comments); NASA software handbook SWE-119 (all major defects
 resolved); Wiegers (re-inspect when about 10% is modified). No published source caps the number of rounds.
+
+## 9. Feedback loop (owner, 8 Dec 2026)
+
+Owner: "approve the skill as it is, and whenever a new issue comes we can use that to update the skill and keep on
+improving". Accepted in a gated form; tool `scripts/process/skill_feedback.py`, draft skill
+`docs/process/skill-drafts/skill-feedback-loop/SKILL.md`.
+1. Capture: a live skill that fails in real use (owner correction, a red check, a wrong output) becomes a new open case
+   `docs/process/skill-drafts/<skill>/evals/fb-<date>-<slug>/` (`kind: open`, `source: feedback`, task prompt, inputs in
+   `files/`, what happened and what should have happened in `expected_outcome`, the frozen commit). A friction-log row
+   is added. Its `graders/` holds a TODO: the statements are written by someone who does not shape the skill.
+2. Draft: a helper drafts a fix from general rules only (never the case's figures, names or ids) and the candidate is
+   run on all the skill's open cases, old and new, `--runs 3`, into a new iteration.
+3. Gate: `skill_feedback.py gate --before <iteration of the live skill> --after <iteration of the candidate>
+   --new-case <case>`. FAIL (exit 1) discards the candidate when the new case's mean does not rise by more than two errors
+   of the difference (the error definition of section 4), when any old case's mean falls at all (owner rule: keep every
+   old case at least as good; no noise allowance), or when a statement that passed in every run now fails in any. Exit 2
+   when a case has fewer than 3 runs or unequal run counts, statement texts differ between runs, the frozen commit or
+   grading hashes differ, a run did not finish, or `skill_loaded` is not true ("use not proven"). PASS (exit 0) only sends the candidate to the owner; it goes live after the owner's yes.
+4. Unseen cases are untouched: never read, never used to draft or gate; they give verdicts only (section 7). The tool
+   refuses any path under `skill-evals-unseen`. A case from feedback joins the open set only, so the open set grows
+   and the unseen set stays as frozen.
