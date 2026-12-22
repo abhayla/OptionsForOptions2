@@ -57,6 +57,26 @@ def _fresh_kite_limiter():
         yield
 
 
+@functools.cache
+def _real_server_now() -> object:
+    """``outcome.server_now`` as imported: first read before any test has run, so before any patch."""
+    from ofo_app.routes import outcome  # noqa: PLC0415 - import order: env placeholders are set at this module's top
+
+    return outcome.server_now
+
+
+@pytest.fixture(autouse=True)
+def _server_clock_restored() -> Iterator[None]:
+    """#905 / #902: ``client_for`` (the scenario client) sets ``outcome.server_now`` to the scenario's clock; every
+    test starts and ends on the real one. Set at BOTH ends: a test that patches after ``client_for`` has
+    ``monkeypatch`` put the scenario clock back after this fixture's teardown."""
+    from ofo_app.routes import outcome  # noqa: PLC0415
+
+    outcome.server_now = _real_server_now()
+    yield
+    outcome.server_now = _real_server_now()
+
+
 @pytest.fixture(autouse=True)
 def _no_charge_rates_by_default(monkeypatch):
     """W-075: the outcome route and the live push load the charge rates in force from the database, cached in
@@ -188,6 +208,7 @@ _REPOINTED = ("TEST_DATABASE_URL", "TEST_ADMIN_DATABASE_URL", "ALEMBIC_DATABASE_
 _clone_seq = itertools.count(1)
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "scripts", "orchestrator"))
 import db_run_fresh as _db_run_fresh  # noqa: E402 - the one NAME_RE, not a copy
+
 CLONES_MADE: list[str] = []  # in order; read by tests_app/test_db_per_file_guard.py
 
 
