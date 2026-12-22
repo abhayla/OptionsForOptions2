@@ -879,6 +879,7 @@ issues:
   "#896": all  # Add one fast pre-check script to run before the first push
   "#897": all  # Add an automatic clock stamp so stated times come from the clock
   "#898": all  # Add a branches-against-main audit that prints at session start
+  "#912": all  # deferred: small gaps left from the 888 fix review
   "#899": all  # Add a coordinator sweep script for fetch, live-lane and timer checks
   "#900": all  # Add a gh api fallback to merge.py and land.py for cloud sessions
   "#904": all  # deferred: eval runner containment, small gaps after the vt7 check
