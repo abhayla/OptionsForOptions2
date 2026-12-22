@@ -59,10 +59,12 @@ def type_of(legs: Sequence[Leg], spot: Decimal | None, strike_gap: Decimal | Non
 def strike_gap_of(listed: Iterable, underlying: str, expiries: Iterable[date]) -> Decimal | None:
     """The near-the-money strike gap by ``Catalogue.strike_gap`` (the one rule) over the listed contracts a market
     context holds: the smallest over the legs' expiries; None when it cannot be derived (no strikes, no expiry)."""
+    wanted = set(expiries)
     cat = Catalogue()
     try:
-        cat.load([lc for lc in listed if lc.contract.name == underlying])
-        gaps = [cat.strike_gap(underlying, e) for e in set(expiries)]
+        # only the legs' expiries are loaded: this runs on every check, and the whole list is thousands of rows (#888)
+        cat.load([lc for lc in listed if lc.contract.name == underlying and lc.contract.expiry in wanted])
+        gaps = [cat.strike_gap(underlying, e) for e in wanted]
     except ValueError:
         return None
     return min(gaps) if gaps else None

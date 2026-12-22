@@ -406,7 +406,7 @@ async def test_f_a_failing_catalogue_read_keeps_the_claim_and_stores_orders_with
 
     async def broken(_db, _name=None):
         raise OperationalError("SELECT", {}, Exception("catalogue read failed"))
-    monkeypatch.setattr(readers, "load_catalogue", broken)
+    monkeypatch.setattr(readers, "load_futures", broken)
     before = await _count(db, stored)
     _, orders = _prices(stored)
     key = uuid.uuid4()

@@ -64,7 +64,7 @@ class _Cat:
 def _catalogue(monkeypatch, futures):
     async def load(_db, _name=None):
         return _Cat([_Row("NIFTY", d, True) for d in futures] + [_Row("NIFTY", base.EXPIRY, False)])
-    monkeypatch.setattr(readers, "load_catalogue", load, raising=False)
+    monkeypatch.setattr(readers, "load_futures", load, raising=False)
 
 
 def _weekly_monthly_body() -> dict:
@@ -129,7 +129,7 @@ def test_a_kind_that_cannot_be_known_checks_no_stop_and_never_reads_weekly(seams
 def test_a_catalogue_read_that_fails_leaves_the_kind_empty(seams, monkeypatch):
     async def broken(_db, _name=None):
         raise RuntimeError("database down")
-    monkeypatch.setattr(readers, "load_catalogue", broken, raising=False)
+    monkeypatch.setattr(readers, "load_futures", broken, raising=False)
     seams.plan = base._plan(body=_weekly_monthly_body())
     assert base._read(seams, base.ENTRY).position.expiry_kind == ""
 
@@ -140,7 +140,7 @@ def test_the_kind_is_read_for_the_nearest_leg_not_the_first_one_ordered(monkeypa
 
     async def load(_db, _name=None):
         return _Cat([_Row("NIFTY", d, True) for d in FUTURES])
-    monkeypatch.setattr(readers, "load_catalogue", load, raising=False)
+    monkeypatch.setattr(readers, "load_futures", load, raising=False)
     far, near = SimpleNamespace(expiry=F2), SimpleNamespace(expiry=datetime.date(2026, 12, 2))
     # the far long leg was bought first: it is legs[0]; the check counts days to the nearest leg (2 Dec = weekly)
     assert asyncio.run(readers._stored_kind_or_empty(None, "NIFTY", (far, near))) == "weekly"
