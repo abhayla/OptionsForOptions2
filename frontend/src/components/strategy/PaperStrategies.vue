@@ -13,8 +13,8 @@
     <p v-for="l in noteLines" :key="l.key" class="mt-2 text-xs text-ink-muted" data-testid="paper-exit-link-note">{{ l.text }}</p>
     <p v-if="loading" class="mt-2" data-testid="paper-loading">Reading your paper strategies.</p>
     <!-- D-05 r3: a failed refresh is a banner above the last loaded list, whose figures are paused (full-page error only when nothing ever loaded), so an open Stops panel and what was typed in it stay -->
-    <!-- R2 F1: this tab's own exit was stored (listStale + staleOwn): a failed read of the list never says "Nothing was changed"; the shared placed-but-not-loaded line (with Retry) says it -->
-    <LoadFailed v-if="!loading && errorParts && ownStoredUnread" class="mt-2" :text="PAPER_REREAD_FAILED_TEXT" prefix="paper-error" @retry="onRetry" />
+    <!-- R2 F1, #884: while an order is stored but unread, or its result is unknown, a failed read of the list never says "Nothing was changed" (unreadOrderLine, with Retry) -->
+    <LoadFailed v-if="!loading && errorParts && unreadOrderLine" class="mt-2" :text="unreadOrderLine" prefix="paper-error" @retry="onRetry" />
     <ListLoadFailed v-else-if="!loading && errorParts" class="mt-2" :parts="errorParts" compact prefix="paper-error" @retry="onRetry" />
     <p v-if="pageLine" class="mt-2 text-sm text-ink-muted" role="status" data-testid="paper-paused-notice">{{ pageLine }}</p>
     <p v-if="!exitOnlyFor && !loading && items && !items.length" class="mt-2" data-testid="paper-empty">{{ EMPTY }}</p>
@@ -201,8 +201,8 @@ import { EXIT_TICK_TEXT, exitEndText, exitLegsNotLive, legsNoPrice, usePaperExit
 import ExitButton from '@/components/strategy/ExitButton.vue'
 import { usePaperRefresh } from '@/lib/usePaperRefresh'
 import { EXITED_NOW_LABEL, HELD_TO_EXPIRY_LABEL } from '@/lib/paperDrafts'
-import { PAPER_CHANGED_ELSEWHERE_TEXT, PAPER_PLACED_NOT_REFRESHED_TEXT, PAPER_STATE, addToPaper, paperPostOutcome } from '@/lib/tracking'
-import { sameLock, adoptedExitLock, bookOfPositions, decideLock, dropExitLock, dropOrderKey, exitLockFor, exitLockIds, exitUnitsOf, expectedKeyOf, canPersistLocks, lockPersisted, LOCK_STORAGE_REFUSED_TEXT, lockDecidedElsewhere, onExitLocksChanged, orderKeyFor, saveExitLock, sentNow } from '@/lib/unknownLocks'
+import { PAPER_CHANGED_ELSEWHERE_TEXT, PAPER_PLACED_NOT_REFRESHED_TEXT, PAPER_STATE, PAPER_UNKNOWN_TEXT, addToPaper, paperPostOutcome } from '@/lib/tracking'
+import { addLockIds, sameLock, adoptedExitLock, bookOfPositions, decideLock, dropExitLock, dropOrderKey, exitLockFor, exitLockIds, exitUnitsOf, expectedKeyOf, canPersistLocks, lockPersisted, LOCK_STORAGE_REFUSED_TEXT, lockDecidedElsewhere, onExitLocksChanged, orderKeyFor, saveExitLock, sentNow } from '@/lib/unknownLocks'
 import { useRouter } from 'vue-router'
 import { signOf } from '@/lib/chartCard'
 
@@ -322,8 +322,14 @@ function dialogNotLiveText() {
 const listStale = ref(false)
 let staleFrom = 0
 const staleOwn = ref(false) // why: this tab's own 201 ("Placed on paper..." is true) or another tab's decision (owner 29 Nov: its own sentence; the placed words could be false there)
-const ownStoredUnread = computed(() => listStale.value && staleOwn.value) // this tab's own stored exit whose list read has not landed
 const staleText = computed(() => (staleOwn.value ? PAPER_PLACED_NOT_REFRESHED_TEXT : PAPER_CHANGED_ELSEWHERE_TEXT))
+// #884: what a failed read says when the page may not claim "nothing was changed": this tab's stored exit, another tab's decision (ADR-330 (75)),
+// or an order of unknown result, held by this page or by this browser (ADR-330 (74)). '' = the usual failed-list message.
+const unreadOrderLine = computed(() => {
+  if (listStale.value) return staleOwn.value ? PAPER_REREAD_FAILED_TEXT : PAPER_CHANGED_ELSEWHERE_TEXT
+  const unknown = Object.values(exitRec.recs).some((r) => r.state === 'unknown') || (errorParts.value && (exitLockIds().length || addLockIds().length))
+  return unknown ? PAPER_UNKNOWN_TEXT : ''
+})
 const exitGate = usePaperExit({ readFailed: errorParts, held: items, busy: () => busy.value, pending: () => listStale.value, changed: false, notLive: dialogLegsNotLive })
 const loading = ref(true)
 const lastGoodAt = ref(null)
@@ -664,7 +670,7 @@ async function doExit(orders, _held = null, _ticked = false, dialogKey = null) {
       saveExitLock(c.id, gave)
       exitRec.settle(c.id, attempt, 'unknown', '', { readSeq, at: gaveUp, lock: exitLockFor(c.id) ?? gave })
     }
-    if (outcome === PAPER_STATE.REFUSED) { // a definite answer (a 4xx, 580 / 583 too; a 581 is UNKNOWN, see paperPostOutcome): nothing stored, the lock and the key end; the next attempt is a new action
+    if (outcome === PAPER_STATE.REFUSED) { // a definite answer (a 4xx, 580 too; 581 and 583 are UNKNOWN, see paperPostOutcome): nothing stored, the lock and the key end; the next attempt is a new action
       dropExitLock(c.id, { key, at: lock.at }); dropOrderKey(c.id, 'exit')
       exitRec.settle(c.id, attempt, 'refused', exitEndText('refused', c.names, e?.parts, NEUTRAL_ERROR)) // all four parts + the legs
     }
