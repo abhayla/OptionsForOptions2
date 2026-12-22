@@ -79,12 +79,22 @@ def test_r1_a_spelling_the_old_scan_missed() -> None:
         raw.create_connection((TEST_NET, 443), timeout=2)
 
 
+@pytest.fixture
+def no_proxy_opener(monkeypatch: pytest.MonkeyPatch) -> None:
+    """``urlopen`` without the machine's proxy: through a loopback proxy the gate sees only 127.0.0.1, which it allows.
+    The targets are TEST-NET, so nothing is routed anywhere."""
+    import urllib.request  # noqa: PLC0415
+    monkeypatch.setattr(urllib.request, "_opener", urllib.request.build_opener(urllib.request.ProxyHandler({})))
+
+
+@pytest.mark.usefixtures("no_proxy_opener")
 def test_r4_percent_encoded_host_from_a_non_door_module() -> None:
     import urllib.request as request  # a non-door module; urllib resolves the %2E host to the TEST-NET address  # noqa: PLC0415, PLR0402
     with pytest.raises(EgressRefused):
         request.urlopen("https://192%2E0%2E2%2E1/orders/regular", data=b"x", timeout=2)
 
 
+@pytest.mark.usefixtures("no_proxy_opener")
 def test_r5_bare_urllib_then_request_urlopen() -> None:
     import urllib.request  # noqa: PLC0415
     with pytest.raises(EgressRefused):
