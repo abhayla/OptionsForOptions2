@@ -169,7 +169,7 @@
       </template>
     </template>
     <!-- GC-TP step 4b round 2 (REQ-109 AC-4; Sensibull 166-173): every exit goes through the shared confirm list, in lots -->
-    <PaperConfirmDialog :open="!!confirm" :orders="confirm ? confirm.orders : []" :strategy-id="confirm ? confirm.id : ''" :busy="busy" :blocked="exitGate.notLive.value || listStale" :error="dialogError || (confirm && exitGate.notLive.value ? dialogNotLiveText() : '') || (confirm && listStale ? staleText : '')" :state="dialogState" :locked="!!(confirm && isUnknown(confirm.id))" :locked-at-ms="confirm && isUnknown(confirm.id) ? (exitRec.cur(confirm.id)?.at ?? 0) : 0" @confirm="doExit" @cancel="cancelExit" @orderbook="openOrderbook" />
+    <PaperConfirmDialog :open="!!confirm" :orders="confirm ? confirm.orders : []" :strategy-id="confirm ? confirm.id : ''" :busy="busy" :blocked="exitGate.notLive.value || listStale" :error="dialogError || (confirm && exitGate.notLive.value ? dialogNotLiveText() : '') || (confirm && listStale ? staleText : '')" :state="dialogState" :locked="!!(confirm && isUnknown(confirm.id))" :locked-at-ms="confirm && isUnknown(confirm.id) ? (exitRec.cur(confirm.id)?.at ?? 0) : 0" @confirm="doExit" @cancel="userCancelExit" @orderbook="openOrderbook" />
   </section>
 </template>
 
@@ -618,6 +618,11 @@ function endExit(reason, legNames, parts = null, key = confirm.value?.id ?? '*')
 function closeByPage() {
   const c = confirm.value
   if (c) ticks.value = { ...ticks.value, [c.id]: [] }
+  cancelExit()
+}
+// ADR-330 (78)(b): through a page's Exit door, Cancel waits for the reply of a sent exit: closing would lose the accepted answer the page stores
+function userCancelExit() {
+  if (busy.value && props.exitOnlyFor) return
   cancelExit()
 }
 function cancelExit() {

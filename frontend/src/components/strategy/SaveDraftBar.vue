@@ -437,7 +437,7 @@ async function saveForPaper() {
     const revision = done(res.data)
     paperTarget.value = res.data.id
     emit('saved', res.data.id, revision, savedName.value, legs)
-    await refresh()
+    await refresh(true) // the order comes next: a failed list read here must not say that nothing was changed
     return res.data.id
   } catch (e) {
     paperError.value = refusalText(e?.parts, NEUTRAL_PARTS.what_happened)
@@ -445,7 +445,16 @@ async function saveForPaper() {
   }
 }
 
+// ADR-330 (78)(c): Confirm saves the draft before it sends, so a Cancel or a page change can land in that wait: nothing is sent then (ADR-016..019)
+let dialogSeq = 0
+function cancelPaper() {
+  dialogSeq++
+  paperOpen.value = false
+}
+onBeforeUnmount(() => { dialogSeq++ })
+
 function openPaperDialog(id) {
+  dialogSeq++
   paperTarget.value = id
   paperOrders.value = tickedLegs.value.map((l, i) => ({
     key: l.id ?? `leg-${i}`, contract_id: l.contract_id, side: l.action, text: contractName(l), lots: l.lots, lot_size: l.lot_size,
@@ -471,9 +480,10 @@ async function confirmPaper(orders, held = null, notLiveTicked = false, dialogKe
     if (!canPersistLocks()) { paperError.value = LOCK_STORAGE_REFUSED_TEXT; return }
     paperBusy.value = true
     paperError.value = ''
+    const mine = dialogSeq
     target = await saveForPaper()
     paperBusy.value = false
-    if (target === null) return
+    if (target === null || mine !== dialogSeq) return
   }
   if (lockedAdd(target)) return // Opus review F1: an add of unknown outcome (or one whose post is out, or a lock that cannot be read) is not sent again, whichever button asks
   if (!canPersistLocks()) { paperError.value = LOCK_STORAGE_REFUSED_TEXT; return } // F1b F-E: a lock this browser cannot keep is lost by a reload and the next Confirm would send a second order: nothing is sent
@@ -601,10 +611,10 @@ id="strategy-name" ref="nameInput" v-model="nameText" data-testid="name-input" d
       </form>
       <template #actions>
         <button type="button" data-testid="name-cancel" class="h-10 rounded-lg border border-line px-3 font-medium" @click="cancelName">Cancel</button>
-        <button type="submit" form="strategy-name-form" data-testid="name-confirm" class="h-10 rounded-lg bg-accent px-3 font-medium text-white disabled:opacity-50" :disabled="busy">{{ asking === 'paper' ? ADD_TO_PAPER_LABEL : 'Save' }}</button>
+        <button type="submit" form="strategy-name-form" data-testid="name-confirm" class="h-10 rounded-lg bg-accent px-3 font-medium text-white disabled:opacity-50" :disabled="busy || (asking === 'paper' && !nameText.trim())">{{ asking === 'paper' ? ADD_TO_PAPER_LABEL : 'Save' }}</button>
       </template>
     </Modal>
-    <PaperConfirmDialog first-basket :open="paperOpen" :orders="paperOrders" :busy="paperBusy" :locked="paperTarget !== null && lockedAdd(paperTarget)" :error="paperError" :state="paperState" :not-live-line="notLiveLine" @confirm="confirmPaper" @cancel="paperOpen = false" @orderbook="openPaperOrderbook" />
+    <PaperConfirmDialog first-basket :open="paperOpen" :orders="paperOrders" :busy="paperBusy" :locked="paperTarget !== null && lockedAdd(paperTarget)" :error="paperError" :state="paperState" :not-live-line="notLiveLine" @confirm="confirmPaper" @cancel="cancelPaper" @orderbook="openPaperOrderbook" />
     <AdjustPlanSheet :open="planFor !== null" :strategy-id="planFor" @close="planFor = null" />
     <!-- GC-TP step 3b2 (R-6): the toast is FIXED to the viewport (bottom centre), not inline under the action row. Inline it sat inside
          the left column's own scroll (sticky, overflow-y-auto at 1100 px and up; `contents` below), so after the save-first path

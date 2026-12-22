@@ -4,6 +4,7 @@
      answer. The alert only informs and asks: it never exits by itself. History = the answered rows (GET /alerts/answered) plus D-22 /
      D-71 every fired stop and every expiry settlement (GET /paper/alerts/records). Notification settings stays an honest empty state. -->
 <script setup>
+import { EXIT_DONE_TEXT } from '@/lib/usePaperExit'
 import ListLoadFailed from '@/components/common/ListLoadFailed.vue'
 import { KIND_UNREAD_LINE, isPaperKind } from '@/lib/positionKind'
 import PageHeader from '@/components/common/PageHeader.vue'
@@ -78,16 +79,20 @@ function exitPlaced() {
   const id = exitAlert
   exitAlert = null
   const a = activeAlerts.alerts.find((x) => x.id === id) ?? (id === null ? null : { id })
-  if (a) void store(a, exitCode)
+  if (a) void store(a, exitCode, true)
 }
 
-async function store(a, code) {
+async function store(a, code, afterExit = false) {
   busy.value = true
   answerError.value = { ...answerError.value, [a.id]: null }
   try {
     await answerAlert(a.id, code)
   } catch (e) {
-    answerError.value = { ...answerError.value, [a.id]: e?.parts ?? NEUTRAL_PARTS }
+    // after an accepted exit the shared "no order was placed" parts would be false: say what is true, in sentences the app already has
+    const parts = afterExit
+      ? { text: `${EXIT_DONE_TEXT}. ${(e?.parts ?? NEUTRAL_PARTS).what_happened}` }
+      : e?.parts ?? NEUTRAL_PARTS
+    answerError.value = { ...answerError.value, [a.id]: parts }
     busy.value = false
     // ADR-330 (3): a refusal 404 / 409 means the server's list moved on (answered elsewhere, gone): re-read Active at once so the row and bell follow it
     if (e?.status === 404 || e?.status === 409) {
@@ -168,7 +173,10 @@ onMounted(loadTab)
             <button type="button" class="rounded border border-line px-2 py-1 text-sm" :disabled="busy" data-testid="side-closed-confirm-no" @click="confirming = null">Cancel</button>
           </div>
         </div>
-        <div v-if="answerError[a.id]" class="mt-2" data-testid="alert-answer-error"><ErrorMessage :parts="answerError[a.id]" compact prefix="alert-answer" /></div>
+        <div v-if="answerError[a.id]" class="mt-2" data-testid="alert-answer-error">
+          <p v-if="answerError[a.id].text" role="alert" class="rounded-md border-l-4 border-error bg-error-soft p-2 text-[13px] font-semibold text-ink" data-testid="alert-answer-what">{{ answerError[a.id].text }}</p>
+          <ErrorMessage v-else :parts="answerError[a.id]" compact prefix="alert-answer" />
+        </div>
       </li>
     </ul>
     <p v-else-if="isActive && !activeAlerts.loaded" class="text-sm text-ink-muted" data-testid="alerts-loading">Loading...<span v-if="stillLoading" class="block" data-testid="alerts-still-loading">{{ STILL_LOADING_TEXT }}</span></p>
