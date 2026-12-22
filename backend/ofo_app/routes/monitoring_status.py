@@ -20,6 +20,7 @@ from typing import Annotated, Any, Literal
 from fastapi import APIRouter, Depends
 from ofo.errors.explanations import EXPLANATIONS, render_explanation
 from ofo.timeutil import IST
+from sqlalchemy import text
 
 from ofo_app import feed_bus, feed_mode, settings_store
 from ofo_app import monitoring_state as ms
@@ -27,7 +28,6 @@ from ofo_app.api_models import ApiModel, CatalogueText, Identifier
 from ofo_app.db import get_db
 from ofo_app.errors import ClosedRoute
 from ofo_app.routes.broker import current_user_ref
-from sqlalchemy import text
 
 log = logging.getLogger(__name__)
 router = APIRouter(route_class=ClosedRoute)
@@ -109,7 +109,7 @@ def parse_ids(raw: str) -> list[int]:
     return sorted(out)[:MAX_IDS]
 
 
-# Read here, not through playbook_store: that module reaches the order code, which this route must not (test_order_closure_all_routes).
+# Read here, not through playbook_store: it reaches the order code, which this route must not.
 _HAS_PLAN = text("SELECT 1 FROM public.strategy_adjustment_plans p JOIN public.strategies s ON s.id = p.strategy_id "
                  "WHERE p.strategy_id = :strategy_id AND s.user_ref = :user_ref AND s.deleted_at IS NULL")
 
