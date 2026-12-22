@@ -38,8 +38,8 @@ describe('ADR-330 (19) (a): Add to Paper asks for a name', () => {
     expect(saves()).toHaveLength(0)
     w.unmount()
   })
-  it('typing a name and confirming saves under that name, then opens the paper confirm', async () => {
-    const w = await mountBar({})
+  it('typing a name opens the paper confirm and saves nothing; its Confirm saves under that name (ADR-330 (78)(c))', async () => {
+    const w = await mountBar({ pricesLive: true })
     await t(w, 'add-to-paper').trigger('click')
     await flushPromises()
     const input = document.querySelector('[data-testid="name-input"]')
@@ -48,10 +48,13 @@ describe('ADR-330 (19) (a): Add to Paper asks for a name', () => {
     await flushPromises()
     document.querySelector('[data-testid="name-confirm"]').click()
     await flushPromises()
+    expect(saves()).toHaveLength(0) // the name box saves no draft
+    expect(document.querySelector('[data-testid="paper-confirm-button"]')).not.toBeNull()
+    document.querySelector('[data-testid="paper-confirm-button"]').click()
+    await flushPromises()
     expect(saves()).toHaveLength(1)
     expect(saves()[0].body.name).toBe('IC Dec wk1')
     expect(w.emitted('saved')[0][0]).toBe(172)
-    expect(document.querySelector('[data-testid="paper-confirm-button"]')).not.toBeNull()
     w.unmount()
   })
   it('Cancel adds nothing', async () => {

@@ -306,6 +306,12 @@ async function confirmName() {
   if (props.paperMode || busy.value || !asking.value || !canSaveLegs(props.legs)) return
   if (asking.value === 'paper' && paperRecorded.value) return
   const mode = asking.value
+  if (mode === 'paper') { // ADR-330 (78)(c): the name box saves no draft; the draft is saved on the paper dialog's Confirm
+    paperName = nameText.value
+    asking.value = null
+    openPaperDialog(null)
+    return
+  }
   const legs = snapshot(props.legs)
   busy.value = true
   savedId.value = null
@@ -314,12 +320,6 @@ async function confirmName() {
     const res = await api.post('/strategies', buildSaveBody(legs, props.rulesRef, nameText.value))
     const revision = done(res.data)
     asking.value = null
-    if (mode === 'paper') {
-      emit('saved', res.data.id, revision, savedName.value, legs)
-      await refresh()
-      openPaperDialog(res.data.id)
-      return
-    }
     if (mode === 'save-as') emit('open', legs, res.data.id, revision, savedName.value)
     else emit('saved', res.data.id, revision, savedName.value, legs)
     await refresh()
@@ -427,6 +427,24 @@ function startPaper() {
   openPaperDialog(props.current.id)
 }
 
+let paperName = '' // the name typed for a strategy not saved yet (paperTarget is null until Confirm saves it)
+/** ADR-330 (78)(c): saves the draft of a never-saved strategy on Confirm; its id, or null (the dialog says why; no order is sent). */
+async function saveForPaper() {
+  if (!canSaveLegs(props.legs)) return null
+  const legs = snapshot(props.legs)
+  try {
+    const res = await api.post('/strategies', buildSaveBody(legs, props.rulesRef, paperName))
+    const revision = done(res.data)
+    paperTarget.value = res.data.id
+    emit('saved', res.data.id, revision, savedName.value, legs)
+    await refresh()
+    return res.data.id
+  } catch (e) {
+    paperError.value = refusalText(e?.parts, NEUTRAL_PARTS.what_happened)
+    return null
+  }
+}
+
 function openPaperDialog(id) {
   paperTarget.value = id
   paperOrders.value = tickedLegs.value.map((l, i) => ({
@@ -448,7 +466,15 @@ const notLiveLine = computed(() => (!props.marketClosed && (!props.pricesLive ||
   ? notLiveEntryLine(oldestCapture(tickedLegs.value) ?? (props.priceAsOf || null)) : ''))
 async function confirmPaper(orders, held = null, notLiveTicked = false, dialogKey = null) {
   if (paperBusy.value) return
-  const target = paperTarget.value
+  let target = paperTarget.value
+  if (target === null) {
+    if (!canPersistLocks()) { paperError.value = LOCK_STORAGE_REFUSED_TEXT; return }
+    paperBusy.value = true
+    paperError.value = ''
+    target = await saveForPaper()
+    paperBusy.value = false
+    if (target === null) return
+  }
   if (lockedAdd(target)) return // Opus review F1: an add of unknown outcome (or one whose post is out, or a lock that cannot be read) is not sent again, whichever button asks
   if (!canPersistLocks()) { paperError.value = LOCK_STORAGE_REFUSED_TEXT; return } // F1b F-E: a lock this browser cannot keep is lost by a reload and the next Confirm would send a second order: nothing is sent
   paperBusy.value = true
@@ -575,7 +601,7 @@ id="strategy-name" ref="nameInput" v-model="nameText" data-testid="name-input" d
       </form>
       <template #actions>
         <button type="button" data-testid="name-cancel" class="h-10 rounded-lg border border-line px-3 font-medium" @click="cancelName">Cancel</button>
-        <button type="submit" form="strategy-name-form" data-testid="name-confirm" class="h-10 rounded-lg bg-accent px-3 font-medium text-white disabled:opacity-50" :disabled="busy">Save</button>
+        <button type="submit" form="strategy-name-form" data-testid="name-confirm" class="h-10 rounded-lg bg-accent px-3 font-medium text-white disabled:opacity-50" :disabled="busy">{{ asking === 'paper' ? ADD_TO_PAPER_LABEL : 'Save' }}</button>
       </template>
     </Modal>
     <PaperConfirmDialog first-basket :open="paperOpen" :orders="paperOrders" :busy="paperBusy" :locked="paperTarget !== null && lockedAdd(paperTarget)" :error="paperError" :state="paperState" :not-live-line="notLiveLine" @confirm="confirmPaper" @cancel="paperOpen = false" @orderbook="openPaperOrderbook" />
