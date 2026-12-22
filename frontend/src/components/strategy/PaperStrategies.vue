@@ -14,7 +14,7 @@
     <p v-if="loading" class="mt-2" data-testid="paper-loading">Reading your paper strategies.</p>
     <!-- D-05 r3: a failed refresh is a banner above the last loaded list, whose figures are paused (full-page error only when nothing ever loaded), so an open Stops panel and what was typed in it stay -->
     <!-- R2 F1: this tab's own exit was stored (listStale + staleOwn): a failed read of the list never says "Nothing was changed"; the shared placed-but-not-loaded line (with Retry) says it -->
-    <LoadFailed v-if="!loading && errorParts && ownStoredUnread" class="mt-2" :text="PAPER_REREAD_FAILED_TEXT" prefix="paper-error" @retry="onRetry" />
+    <LoadFailed v-if="!loading && errorParts && ownStoredUnread" class="mt-2" :text="staleReal ? REAL_STORED_NOT_REFRESHED_TEXT : PAPER_REREAD_FAILED_TEXT" prefix="paper-error" @retry="onRetry" />
     <ListLoadFailed v-else-if="!loading && errorParts" class="mt-2" :parts="errorParts" compact prefix="paper-error" @retry="onRetry" />
     <p v-if="pageLine" class="mt-2 text-sm text-ink-muted" role="status" data-testid="paper-paused-notice">{{ pageLine }}</p>
     <div v-if="realStops && !exitOnlyFor" class="mt-3 rounded-lg border border-line p-3" data-testid="real-stops-panel" :data-strategy="realStops.id">
@@ -210,7 +210,7 @@ import { EXIT_TICK_TEXT, exitEndText, exitLegsNotLive, legsNoPrice, usePaperExit
 import ExitButton from '@/components/strategy/ExitButton.vue'
 import { usePaperRefresh } from '@/lib/usePaperRefresh'
 import { EXITED_NOW_LABEL, HELD_TO_EXPIRY_LABEL } from '@/lib/paperDrafts'
-import { KIND_UNREAD_LINE, REAL_ROW_TEXT, isActionableKind, recordLineOf } from '@/lib/positionKind'
+import { KIND_UNREAD_LINE, REAL_ROW_TEXT, REAL_STORED_NOT_REFRESHED_TEXT, isActionableKind, recordLineOf } from '@/lib/positionKind'
 import { PAPER_CHANGED_ELSEWHERE_TEXT, PAPER_PLACED_NOT_REFRESHED_TEXT, PAPER_STATE, addToPaper, paperPostOutcome } from '@/lib/tracking'
 import { sameLock, adoptedExitLock, bookOfPositions, decideLock, dropExitLock, dropOrderKey, exitLockFor, exitLockIds, exitUnitsOf, expectedKeyOf, canPersistLocks, lockPersisted, LOCK_STORAGE_REFUSED_TEXT, lockDecidedElsewhere, onExitLocksChanged, orderKeyFor, saveExitLock, sentNow } from '@/lib/unknownLocks'
 import { useRouter } from 'vue-router'
@@ -256,6 +256,7 @@ async function readKinds() {
 const hasReal = computed(() => (items.value ?? []).some((g) => g.readable && gk(g) === 'real'))
 // the kind is taken when the dialog opens (ask) and kept on `confirm`, so a later list read cannot re-word an exit in flight; no fallback to paper
 const kindOfId = (id) => (confirm.value && String(confirm.value.id) === String(id) ? confirm.value.kind : gk((items.value ?? []).find((g) => g.readable && String(g.id) === String(id)) ?? {})) ?? 'unknown'
+const heldOfId = (id) => !!(items.value ?? []).find((g) => g.readable && String(g.id) === String(id))?.held
 const confirmKind = computed(() => (confirm.value ? confirm.value.kind ?? 'unknown' : 'paper')) // the kind passes through unchanged: an unknown kind locks the dialog (no fallback to paper)
 const EMPTY = 'No paper strategies yet. Build a strategy, then press Add to Paper.'
 const figures = [
@@ -348,9 +349,11 @@ function dialogNotLiveText() {
 // It feeds the gate as `pending` (blocked, no sentence of its own: the page shows PAPER_PLACED_NOT_REFRESHED_TEXT, the builder's line for the same wait), and ask() / doExit() check it themselves: the one path every press passes.
 const listStale = ref(false)
 let staleFrom = 0
+const staleReal = ref(false) // this tab's own stored action was a REAL position's: never "placed" wording
 const staleOwn = ref(false) // why: this tab's own 201 ("Placed on paper..." is true) or another tab's decision (owner 29 Nov: its own sentence; the placed words could be false there)
 const ownStoredUnread = computed(() => listStale.value && staleOwn.value) // this tab's own stored exit whose list read has not landed
-const staleText = computed(() => (staleOwn.value ? PAPER_PLACED_NOT_REFRESHED_TEXT : PAPER_CHANGED_ELSEWHERE_TEXT))
+const ownNotReadText = computed(() => (staleReal.value ? REAL_STORED_NOT_REFRESHED_TEXT : PAPER_PLACED_NOT_REFRESHED_TEXT))
+const staleText = computed(() => (staleOwn.value ? ownNotReadText.value : PAPER_CHANGED_ELSEWHERE_TEXT))
 const exitGate = usePaperExit({ readFailed: errorParts, held: items, busy: () => busy.value, pending: () => listStale.value, changed: false, notLive: dialogLegsNotLive })
 const loading = ref(true)
 const lastGoodAt = ref(null)
@@ -580,7 +583,7 @@ function decideUnresolved(now, seq, sentAt = NaN) {
     const open = !!confirm.value && String(confirm.value.id) === id
     if (d.verdict === 'stored') {
       dropExitLock(id, r.lock); dropOrderKey(id, 'exit') // the server's book decided it: the action is over, its key with it
-      exitRec.settle(id, r.id, 'placed', exitEndText('done', r.names, { kind: kindOfId(id) }, NEUTRAL_ERROR))
+      exitRec.settle(id, r.id, 'placed', exitEndText('done', r.names, { kind: kindOfId(id), held: heldOfId(id) }, NEUTRAL_ERROR))
       if (open) { ticks.value = { ...ticks.value, [id]: [] }; cancelExit() }
     } else if (r.state === 'unknown' && d.verdict === 'not_stored') {
       // Lane FJ item 1: unchanged proves "not stored" only for a read SENT more than UNKNOWN_EXIT_READ_AFTER_MS after the client gave up (the first request can still commit);
@@ -678,7 +681,7 @@ function ask(g, rows) {
   if (orders === null || !orders.length) return endExit('changed', names, null, g.id)
   exitRec.clear(g.id)
   dialogState.value = isUnknown(g.id) ? PAPER_STATE.UNKNOWN : PAPER_STATE.READY // an unresolved unknown outcome shows its sentence again, Confirm off
-  confirm.value = { id: g.id, kind: gk(g), orders, names, units: rows.map((p) => ({ id: p.contractId, units: p.units })) }
+  confirm.value = { id: g.id, kind: gk(g), held: !!g.held, orders, names, units: rows.map((p) => ({ id: p.contractId, units: p.units })) }
 }
 
 // the dialog posts the rows as edited (lots x lot size, the typed price); a refusal stays in the dialog with the server's text
@@ -737,11 +740,12 @@ async function doExit(orders, _held = null, _ticked = false, dialogKey = null) {
   if (confirm.value && String(confirm.value.id) === String(c.id)) confirm.value = null
   ticks.value = { ...ticks.value, [c.id]: [] }
   busy.value = false
-  const doneText = exitEndText('done', c.names, { orders: reply?.orders, sent: orders.length, kind: c.kind ?? 'unknown' }, NEUTRAL_ERROR)
+  const doneText = exitEndText('done', c.names, { orders: reply?.orders, sent: orders.length, kind: c.kind ?? 'unknown', held: !!c.held }, NEUTRAL_ERROR)
   exitRec.settle(c.id, attempt, 'placed', doneText)
   if (props.exitOnlyFor) emit('exit-done', doneText) // the Alerts page keeps the done line after this door closes (a real exit says "Not sent to Zerodha")
   if (!listStale.value) staleOwn.value = true // F1c (owner 29 Nov, review finding 2): this tab's own 201: the rows on screen are older than the book until a read that starts now has landed
   listStale.value = true
+  staleReal.value = c.kind === 'real'
   staleFrom = readSeq + 1
   try { refreshNow() } catch { /* the list says its own read failed */ }
 }

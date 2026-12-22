@@ -19,6 +19,8 @@ export const REAL_UNKNOWN_AFTER_WINDOW_TEXT = 'The record is still not confirmed
 export const REAL_STORING_TEXT = 'Storing in the app...' // while the post runs; never reads as done, never "placing"
 export const REAL_STORED_NOT_REFRESHED_TEXT = 'Stored in the app. Not sent to Zerodha. Place it in Kite. Loading the position again.'
 export const REAL_EXIT_STORED_TEXT = 'Exit stored. Not sent to Zerodha. Place it in Kite. This position stays open here until Zerodha shows it closed.'
+// A position held at the broker keeps its own book here (ADR-292 (4)), so a stored exit does close it in the app: no 'stays open' clause.
+export const REAL_HELD_EXIT_STORED_TEXT = 'Exit stored. Not sent to Zerodha. Place it in Kite.'
 export const REAL_STOPS_TEXT = 'Stop stored for this real position. When it is reached you get an alert. Nothing is sent to Zerodha. Place the exit in Kite.'
 export const REAL_ROW_TEXT = 'Real position. Zerodha shows its quantity and P&L. Exits and stops you store here are not sent. Place them in Kite.'
 
