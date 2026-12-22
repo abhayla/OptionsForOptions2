@@ -35,10 +35,11 @@ const line = computed(() => (route.path.endsWith('/notification-settings') ? NO_
 const answerError = ref({})
 const busy = ref(false)
 const exitCode = 'exit'
-// W2-B (ADR-330 (3), (12)): after the answer is stored, Exit opens the ONE shared paper exit confirmation (the Paper list's door:
-// usePaperExit gate + PaperConfirmDialog + the one addToPaper post) for that strategy, here on this page. Nothing exits before the
-// user confirms in it; a flat strategy gets the door's own note; closing it (confirm or cancel) leaves the alert answered.
+// W2-B (ADR-330 (3), (12), (78)(b)): Exit opens the ONE shared paper exit confirmation (the Paper list's door: usePaperExit gate +
+// PaperConfirmDialog + the one addToPaper post) for that strategy, here on this page. Nothing exits before the user confirms in it,
+// and the alert is answered only when that exit order is accepted: Cancel, a refusal or an unknown result leave it open.
 const exitFor = ref(null)
+let exitAlert = null // the alert the open door belongs to
 
 // P7 (ADR-330 (2)(b), (33)): a side_closed row. "Add the legs again" stores add_legs then opens that strategy's builder (the builder
 // cannot be told a side: it shows the strategy and the server's notice). "Confirm the new shape" first shows the server's sentence
@@ -61,6 +62,26 @@ async function answer(a, code) {
     return
   }
   confirming.value = null
+  if (code === exitCode && isPaperKind(a)) {
+    answerError.value = { ...answerError.value, [a.id]: null }
+    exitFor.value = null
+    await nextTick()
+    exitAlert = a.id
+    exitFor.value = String(a.strategy_id)
+    return
+  }
+  await store(a, code)
+}
+
+/** The exit order of the open door was accepted: now the alert is answered (ADR-330 (78)(b)). */
+function exitPlaced() {
+  const id = exitAlert
+  exitAlert = null
+  const a = activeAlerts.alerts.find((x) => x.id === id) ?? (id === null ? null : { id })
+  if (a) void store(a, exitCode)
+}
+
+async function store(a, code) {
   busy.value = true
   answerError.value = { ...answerError.value, [a.id]: null }
   try {
@@ -84,7 +105,6 @@ async function answer(a, code) {
     if (to) router.push(to)
     return
   }
-  if (code === exitCode && isPaperKind(a)) { exitFor.value = null; await nextTick(); exitFor.value = String(a.strategy_id) }
 }
 
 async function loadTab() {
@@ -153,6 +173,6 @@ onMounted(loadTab)
     </ul>
     <p v-else-if="isActive && !activeAlerts.loaded" class="text-sm text-ink-muted" data-testid="alerts-loading">Loading...<span v-if="stillLoading" class="block" data-testid="alerts-still-loading">{{ STILL_LOADING_TEXT }}</span></p>
     <EmptyState v-else :message="line" icon="bell" data-testid="alerts-empty" />
-    <PaperStrategies v-if="exitFor !== null" :key="exitFor" :exit-only-for="exitFor" class="mt-3" data-testid="alerts-exit-door" @exit-closed="exitFor = null" />
+    <PaperStrategies v-if="exitFor !== null" :key="exitFor" :exit-only-for="exitFor" class="mt-3" data-testid="alerts-exit-door" @exit-placed="exitPlaced" @exit-closed="exitFor = null" />
   </section>
 </template>
