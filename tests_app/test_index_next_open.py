@@ -4,7 +4,8 @@ dialog's "Exits can be placed from 09:15 on <next trading day>" needs no calenda
 
 Answer states: closed after hours (Fri 27 Nov 2026 16:00 -> Mon 30 Nov 09:15); weekend; the eve of a holiday (Mon 23 Nov
 16:00, Tue 24 Nov is Prakash Gurpurb -> Wed 25 Nov 09:15); the year crossing (31 Dec 2026 16:00 -> 1 Jan 2027 09:15);
-the calendar's last covered day (31 Dec 2027 16:00: the next open is in a year the calendar lacks -> null); past the calendar (2031 -> null); market open -> null (nothing to wait
+the calendar's last covered day (31 Dec 2027 16:00: the next open is in a year the
+calendar lacks -> null); past the calendar (2031 -> null); market open -> null (nothing to wait
 for)."""
 from __future__ import annotations
 

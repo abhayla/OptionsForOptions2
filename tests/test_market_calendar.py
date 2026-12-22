@@ -160,6 +160,7 @@ def test_c29_a_date_after_the_listed_year_reads_no_calendar_not_closed() -> None
 
 
 # ---- issue #686: the 2027 list (NSE circular of 22 Dec 2026, FAOP78112) ----------------------------------------------
+SATURDAY = 5  # date.weekday()
 HOLIDAYS_2027_WEEKDAYS = ("01-26", "03-10", "03-22", "03-26", "04-14", "04-15", "04-19", "05-17", "06-16", "10-29")
 
 
@@ -171,13 +172,13 @@ def test_686_monday_4_january_2027_is_open() -> None:
 @pytest.mark.parametrize("day", HOLIDAYS_2027_WEEKDAYS)
 def test_686_each_weekday_holiday_of_2027_is_closed(day: str) -> None:
     when = datetime.datetime.combine(datetime.date.fromisoformat(f"2027-{day}"), datetime.time(11, 30), IST)
-    assert when.weekday() < 5
+    assert when.weekday() < SATURDAY
     assert market_status(when) is MarketStatus.CLOSED_HOLIDAY
 
 
 def test_686_2027_has_exactly_these_weekday_holidays() -> None:
     raw = json.loads(DATA_FILE.read_text(encoding="utf-8"))
-    weekdays = [d[5:] for d, _ in raw["holidays"]["2027"] if datetime.date.fromisoformat(d).weekday() < 5]
+    weekdays = [d[5:] for d, _ in raw["holidays"]["2027"] if datetime.date.fromisoformat(d).weekday() < SATURDAY]
     assert tuple(weekdays) == HOLIDAYS_2027_WEEKDAYS
 
 
