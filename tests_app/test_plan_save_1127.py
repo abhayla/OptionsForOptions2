@@ -223,9 +223,9 @@ async def test_the_stored_kind_is_the_one_rule_over_the_stored_catalogue(monkeyp
         "underlying": "NIFTY", "legs": (type("L", (), {"expiry": leg_day})(),)})()})()
 
     def stored(entries):
-        async def load(db):
+        async def load(db, _name):
             return _Cat(entries)
-        monkeypatch.setattr(route, "load_catalogue", load)
+        monkeypatch.setattr(readers, "load_futures", load)
     stored([_Entry(leg_day, True), _Entry(leg_day, False), _Entry(other, False)])
     assert await route._stored_kind(None, tracked) == "monthly"
     later = datetime.date(2027, 1, 26)

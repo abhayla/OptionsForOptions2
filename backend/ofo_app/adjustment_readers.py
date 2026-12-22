@@ -56,7 +56,7 @@ from ofo_app import (
     tracked_book,
     tracked_contracts,
 )
-from ofo_app.catalogue_store import StoredContract, load_catalogue, load_contracts
+from ofo_app.catalogue_store import StoredContract, load_contracts, load_futures
 from ofo_app.db import get_sessionmaker
 from ofo_app.errors import Failure
 from ofo_app.outcome_oi import oi_of
@@ -930,7 +930,7 @@ async def stored_kind(db: Any, underlying: str, expiry: datetime.date, *, scn: A
     scn = _scenario() if scn is None else scn
 
     async def listed() -> list[Any]:
-        catalogue = await (load(db) if load is not None else load_catalogue(db, underlying))  # FD5 item 4: one name
+        catalogue = await (load(db) if load is not None else load_futures(db, underlying))  # #888: futures only
         return [e for e in catalogue.all_entries()
                 if e.currently_listed and e.contract.name == underlying and e.contract.expiry is not None]
     try:
@@ -943,7 +943,7 @@ async def stored_kind(db: Any, underlying: str, expiry: datetime.date, *, scn: A
         log.warning("expiry kind: catalogue not read", exc_info=True)
         raise CatalogueUnreadable from exc
     futures = frozenset(e.contract.expiry for e in entries if e.contract.is_future())
-    return expiry_kind_of(expiry, [e for e in entries if e.contract.is_option()], futures, scn)
+    return expiry_kind_of(expiry, [], futures, scn)  # the rule reads the futures alone
 
 
 async def atm_iv_now(ctx: Any, underlying: str, expiry: datetime.date, spot: Decimal) -> Decimal | None:
