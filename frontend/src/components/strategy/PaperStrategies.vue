@@ -9,7 +9,7 @@
 <template>
   <section class="rounded-lg border-2 border-dashed border-accent text-sm" :class="compact ? 'p-2' : 'p-3'" data-testid="paper-strategies">
     <p class="mb-2 rounded bg-accent-soft px-2 py-1 text-xs font-semibold text-accent" data-testid="paper-mode-header">Paper mode</p>
-    <p class="rounded bg-amber-50 px-2 py-1 font-medium" data-testid="paper-banner">{{ BANNER }}</p>
+    <p class="rounded bg-amber-50 px-2 py-1 font-medium" data-testid="paper-banner">{{ hasReal || realStops || confirmKind === 'real' ? MIXED_BANNER : BANNER }}</p>
     <p v-for="l in noteLines" :key="l.key" class="mt-2 text-xs text-ink-muted" data-testid="paper-exit-link-note">{{ l.text }}</p>
     <p v-if="loading" class="mt-2" data-testid="paper-loading">Reading your paper strategies.</p>
     <!-- D-05 r3: a failed refresh is a banner above the last loaded list, whose figures are paused (full-page error only when nothing ever loaded), so an open Stops panel and what was typed in it stay -->
@@ -17,6 +17,10 @@
     <LoadFailed v-if="!loading && errorParts && ownStoredUnread" class="mt-2" :text="PAPER_REREAD_FAILED_TEXT" prefix="paper-error" @retry="onRetry" />
     <ListLoadFailed v-else-if="!loading && errorParts" class="mt-2" :parts="errorParts" compact prefix="paper-error" @retry="onRetry" />
     <p v-if="pageLine" class="mt-2 text-sm text-ink-muted" role="status" data-testid="paper-paused-notice">{{ pageLine }}</p>
+    <div v-if="realStops && !exitOnlyFor" class="mt-3 rounded-lg border border-line p-3" data-testid="real-stops-panel" :data-strategy="realStops.id">
+      <p class="font-semibold" data-testid="real-stops-title"><span class="mr-1 rounded bg-surface-muted px-1 text-xs font-semibold" data-testid="paper-real-tag">REAL</span>Stops, strategy {{ realStops.id }}</p>
+      <PaperStops :kind="'real'" :strategy-id="realStops.id" :underlying="realStops.underlying" :legs="realStops.legs" :leg-names="realStops.legNames" :good-read-token="goodReadToken" />
+    </div>
     <p v-if="!exitOnlyFor && !loading && items && !items.length" class="mt-2" data-testid="paper-empty">{{ EMPTY }}</p>
     <template v-else-if="!exitOnlyFor && !loading && items">
       <!-- Sensibull 050-053: the totals sit above the rows. A figure the reply omits is a dash with the server's reason. -->
@@ -70,7 +74,8 @@
             <div class="flex flex-wrap items-start justify-between gap-3">
               <div>
                 <!-- ADR-330 (10): every paper group in the one Positions list is tagged PAPER -->
-                <span class="mr-1 rounded bg-accent-soft px-1 text-xs font-semibold text-accent" data-testid="paper-tag">PAPER</span>
+                <span v-if="gk(g) === 'real'" class="mr-1 rounded bg-surface-muted px-1 text-xs font-semibold" data-testid="paper-real-tag">REAL</span>
+                <span v-else-if="gk(g) === 'paper'" class="mr-1 rounded bg-accent-soft px-1 text-xs font-semibold text-accent" data-testid="paper-tag">PAPER</span>
                 <h2 class="font-semibold" data-testid="paper-group-name">{{ groupLabel(g) }}</h2>
                 <span class="text-ink-muted" data-testid="paper-group-underlying">{{ g.underlying }}</span>{{ ' ' }}<span v-if="g.statusWord" class="text-xs text-ink-muted" data-testid="paper-status-word">{{ g.statusWord }}</span>
                 <p class="text-xs text-ink-muted" data-testid="paper-count">{{ g.openCount }} of {{ g.positionCount }} positions</p>
@@ -84,6 +89,10 @@
                 </div>
               </dl>
             </div>
+            <!-- owner 28 Nov: a REAL group is the same card; its row line says the actions are only stored, and a stored action says it was not sent. It never changes a figure above. -->
+            <p v-if="gk(g) === 'real'" class="mt-1 text-xs text-ink-muted" data-testid="paper-real-line">{{ g.positionKindText ?? REAL_ROW_TEXT }}</p>
+            <p v-else-if="gk(g) === 'unknown'" class="mt-1 text-xs text-ink-muted" data-testid="paper-unknown-kind-line">{{ g.positionKindText ?? KIND_UNREAD_LINE }}</p>
+            <p v-if="gk(g) === 'real' && groupRecordLine(g)" class="mt-1 text-sm font-semibold" role="status" data-testid="paper-record-line">{{ groupRecordLine(g) }}</p>
             <!-- GC-TP R-19b (Sensibull 090): Breakeven, Max Profit and Max Loss on the card, and a Greeks toggle (off) with per-leg and
                  net Greeks. All server texts; a figure the reply lacks is a dash with its reason, never 0. -->
             <dl class="mt-2 flex flex-wrap items-start gap-6" data-testid="paper-summary">
@@ -155,27 +164,27 @@
                 <RouterLink v-if="g.statusWord !== 'Completed'" :to="builderLink(g)" class="rounded border border-line px-2 py-1 text-center text-accent" data-testid="paper-add-orders">Add orders</RouterLink>
                 <!-- ADR-330 (54): the Plan button, beside Stops and Exit; the same plan sheet as the builder's Edit plan -->
                 <PlanDoor v-if="g.openCount" :strategy-id="g.id" tag="paper" />
-                <button v-if="g.openCount" type="button" class="rounded border border-line px-2 py-1" :aria-expanded="!!stopsOpen[g.id]" :data-testid="`stops-open-${g.id}`" @click="stopsOpen = { ...stopsOpen, [g.id]: !stopsOpen[g.id] }">Stops</button>
-                <ExitButton v-if="g.openCount" :blocked="(exitGate.blocked.value && !exitGate.notLive.value) || listStale" :reason="exitGate.reason.value ?? (listStale ? staleText : null) ?? noPriceLine(g) ?? (tickedOpen(g).length ? null : EXIT_TICK_TEXT)" :extra-disabled="!tickedOpen(g).length" class="rounded border border-line px-2 py-1" :data-testid="`exit-selected-${g.id}`" @click="ask(g, tickedOpen(g))">Exit ({{ tickedOpen(g).length }})</ExitButton>
+                <button v-if="g.openCount && isActionableKind({ position_kind: gk(g) })" type="button" class="rounded border border-line px-2 py-1" :aria-expanded="!!stopsOpen[g.id]" :data-testid="`stops-open-${g.id}`" @click="stopsOpen = { ...stopsOpen, [g.id]: !stopsOpen[g.id] }">Stops</button>
+                <ExitButton v-if="g.openCount && isActionableKind({ position_kind: gk(g) })" :blocked="(exitGate.blocked.value && !exitGate.notLive.value) || listStale" :reason="exitGate.reason.value ?? (listStale ? staleText : null) ?? noPriceLine(g) ?? (tickedOpen(g).length ? null : EXIT_TICK_TEXT)" :extra-disabled="!tickedOpen(g).length" class="rounded border border-line px-2 py-1" :data-testid="`exit-selected-${g.id}`" @click="ask(g, tickedOpen(g))">Exit ({{ tickedOpen(g).length }})</ExitButton>
                 <p v-if="exitGate.reason.value === NOT_LIVE_EXIT && lastGoodClock" class="text-xs text-ink-muted" data-testid="paper-exit-asof">Last prices: {{ lastGoodClock }} IST.</p>
               </div>
             </div>
             <!-- P10 (ADR-330 (13)): the Plan watch of an open strategy; it re-reads on this list's own good-read token -->
             <MonitoringBadge v-if="g.openCount" :entry="monitoring.entryOf(g.id)" class="mt-2" />
             <PlanWatch :strategy-id="g.id" :read-tick="goodReadToken" :stale="stale" :view="g.openCount ? planViews.get(String(g.id)) ?? null : undefined" :closed="!g.openCount" compact class="mt-2" />
-            <PaperStops v-if="stopsOpen[g.id]" :strategy-id="g.id" :underlying="g.underlying" :legs="stopLegs(g)" :leg-names="legNamesOf(g)" :good-read-token="goodReadToken" @changed="onStopsChanged" />
+            <PaperStops v-if="stopsOpen[g.id] && isActionableKind({ position_kind: gk(g) })" :kind="gk(g)" :strategy-id="g.id" :underlying="g.underlying" :legs="stopLegs(g)" :leg-names="legNamesOf(g)" :good-read-token="goodReadToken" @changed="onStopsChanged" />
           </template>
         </div>
       </template>
     </template>
     <!-- GC-TP step 4b round 2 (REQ-109 AC-4; Sensibull 166-173): every exit goes through the shared confirm list, in lots -->
-    <PaperConfirmDialog :open="!!confirm" :orders="confirm ? confirm.orders : []" :strategy-id="confirm ? confirm.id : ''" :busy="busy" :blocked="exitGate.notLive.value || listStale" :error="dialogError || (confirm && exitGate.notLive.value ? dialogNotLiveText() : '') || (confirm && listStale ? staleText : '')" :state="dialogState" :locked="!!(confirm && isUnknown(confirm.id))" :locked-at-ms="confirm && isUnknown(confirm.id) ? (exitRec.cur(confirm.id)?.at ?? 0) : 0" @confirm="doExit" @cancel="cancelExit" @orderbook="openOrderbook" />
+    <PaperConfirmDialog :open="!!confirm" :kind="confirmKind" :orders="confirm ? confirm.orders : []" :strategy-id="confirm ? confirm.id : ''" :busy="busy" :blocked="exitGate.notLive.value || listStale" :error="dialogError || (confirm && exitGate.notLive.value ? dialogNotLiveText() : '') || (confirm && listStale ? staleText : '')" :state="dialogState" :locked="!!(confirm && isUnknown(confirm.id))" :locked-at-ms="confirm && isUnknown(confirm.id) ? (exitRec.cur(confirm.id)?.at ?? 0) : 0" @confirm="doExit" @cancel="cancelExit" @orderbook="openOrderbook" />
   </section>
 </template>
 
 <script setup>
 import { NAME_FLOOR_CLASS } from '@/lib/nameFloor'
-import { strategyListLabel } from '@/lib/saveDraft'
+import { fetchSavedDraft, strategyListLabel } from '@/lib/saveDraft'
 import { istClock, istStamp } from '@/lib/displayFormat'
 import { PAPER_REREAD_FAILED_TEXT, QUOTE_TIME_UNAVAILABLE_TEXT } from '@/lib/sharedStateText'
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
@@ -193,7 +202,7 @@ import AfterChargesTap from '@/components/common/AfterChargesTap.vue'
 import PaperConfirmDialog from '@/components/strategy/PaperConfirmDialog.vue'
 import HeldNote from '@/components/strategy/HeldNote.vue'
 import { PRICE_GREYED_CLASS, pausedOnce, pausedText, priceScope } from '@/lib/priceState'
-import { ALL_CLOSED_TEXT, DECAY_LEFT_TODAY_HEADING, GREEK_COLUMNS, PAPER_NO_FIGURE, PAPER_NOT_CONNECTED, PAPER_PAUSED, SHOW_CLOSED_LABEL, exitRowsFor, isOpenGroup, readPaperList, visibleGroups } from '@/lib/paperList'
+import { ALL_CLOSED_TEXT, DECAY_LEFT_TODAY_HEADING, GREEK_COLUMNS, PAPER_NO_FIGURE, PAPER_NOT_CONNECTED, PAPER_PAUSED, SHOW_CLOSED_LABEL, exitRowsFor, isOpenGroup, realExitRowsFor, readPaperList, visibleGroups } from '@/lib/paperList'
 import { usePriceFreshness } from '@/lib/priceState'
 import { createExitRecords } from '@/lib/exitRecord'
 import { NOT_LIVE_EXIT } from '@/lib/priceState'
@@ -201,6 +210,7 @@ import { EXIT_TICK_TEXT, exitEndText, exitLegsNotLive, legsNoPrice, usePaperExit
 import ExitButton from '@/components/strategy/ExitButton.vue'
 import { usePaperRefresh } from '@/lib/usePaperRefresh'
 import { EXITED_NOW_LABEL, HELD_TO_EXPIRY_LABEL } from '@/lib/paperDrafts'
+import { KIND_UNREAD_LINE, REAL_ROW_TEXT, isActionableKind, recordLineOf } from '@/lib/positionKind'
 import { PAPER_CHANGED_ELSEWHERE_TEXT, PAPER_PLACED_NOT_REFRESHED_TEXT, PAPER_STATE, addToPaper, paperPostOutcome } from '@/lib/tracking'
 import { sameLock, adoptedExitLock, bookOfPositions, decideLock, dropExitLock, dropOrderKey, exitLockFor, exitLockIds, exitUnitsOf, expectedKeyOf, canPersistLocks, lockPersisted, LOCK_STORAGE_REFUSED_TEXT, lockDecidedElsewhere, onExitLocksChanged, orderKeyFor, saveExitLock, sentNow } from '@/lib/unknownLocks'
 import { useRouter } from 'vue-router'
@@ -220,7 +230,7 @@ const compactReasons = (g) => {
   return out.filter((o) => !quiet(o.text)).filter((o, i) => keep.includes(o.text) && out.findIndex((x) => x.text === o.text) === i)
 }
 const props = defineProps({ compact: { type: Boolean, default: false }, headlineAbove: { type: Boolean, default: false }, exitOnlyFor: { type: String, default: null }, noticeUp: { type: Boolean, default: false } })
-const emit = defineEmits(['summary', 'exit-closed'])
+const emit = defineEmits(['summary', 'exit-closed', 'exit-done'])
 let exitForPending = props.exitOnlyFor
 // GC-TRACK1 k27: the OPEN leg count; an unreadable open_count shows nothing (never the total). "open" only when closed ones exist.
 const legsText = (g) => {
@@ -231,6 +241,22 @@ const legsText = (g) => {
 }
 const NO_TOTAL = 'No paper total yet: prices are not live'
 const BANNER = 'Paper trades - not real money'
+const MIXED_BANNER = 'Paper trades are not real money. A real position here only stores your actions; nothing is sent to Zerodha.' // pending owner read
+const groupRecordLine = (g) => recordLineOf({ stored_not_sent: g.storedNotSent, record: g.record })
+// R1's contract keeps `position_kind` off GET /paper/strategies: a group without the field takes its kind from the strategy list (GET /strategies), else unknown (fail closed)
+const kindsById = ref(new Map())
+const kindWord = (k) => (k === 'paper' || k === 'real' ? k : 'unknown')
+const gk = (g) => (g?.positionKind != null ? g.positionKind : kindWord(kindsById.value.get(String(g?.id))?.position_kind))
+async function readKinds() {
+  try {
+    const rows = (await api.get('/strategies')).data?.strategies
+    kindsById.value = new Map(Array.isArray(rows) ? rows.map((r) => [String(r.id), r]) : [])
+  } catch { kindsById.value = new Map() } // unreadable: every group without its own field reads unknown
+}
+const hasReal = computed(() => (items.value ?? []).some((g) => g.readable && gk(g) === 'real'))
+// the kind is taken when the dialog opens (ask) and kept on `confirm`, so a later list read cannot re-word an exit in flight; no fallback to paper
+const kindOfId = (id) => (confirm.value && String(confirm.value.id) === String(id) ? confirm.value.kind : gk((items.value ?? []).find((g) => g.readable && String(g.id) === String(id)) ?? {})) ?? 'unknown'
+const confirmKind = computed(() => (confirm.value ? confirm.value.kind ?? 'unknown' : 'paper')) // the kind passes through unchanged: an unknown kind locks the dialog (no fallback to paper)
 const EMPTY = 'No paper strategies yet. Build a strategy, then press Add to Paper.'
 const figures = [
   { field: 'total', label: 'Total P&L', testid: 'paper-total', reason: 'pauseReason', reasonId: 'paper-total-reason' },
@@ -302,6 +328,7 @@ const greyOf = (g) => (many.value && scope.value.ids.has(g.id) ? PRICE_GREYED_CL
 const dialogLegsNotLive = () => {
   const c = confirm.value
   if (!c) return false
+  if (c.kind === 'real') return false // a real position has no paper legs to price: the server stores the record and refuses a closed market (ADR-330 (60)) before it stores anything
   const g = (items.value ?? []).find((x) => String(x.id) === String(c.id))
   return exitLegsNotLive(g?.state, g?.positions?.map((p) => ({ id: p.contractId, live: p.live })), c.orders.map((o) => o.contract_id))
 }
@@ -424,9 +451,10 @@ function show({ data, token }) {
     if (dialogState.value === PAPER_STATE.REFUSED) dialogState.value = PAPER_STATE.READY // a good read unlocks a refused, unchanged Confirm; the server's text stays
     lastGoodAt.value = typeof data?.answered_at === 'string' ? data.answered_at : null // UX-A01: the time of the prices the page still shows
     goodReadToken.value = token // the token travels with the answer from the read that made it
-    settle(items.value, token?.seq ?? 0, token?.sentAt ?? NaN) // Opus round 2 (R2-6): no send time = no decision (decideLock keeps the lock), never the answer's time
-    openExitFromLink(exitId)
-    if (!hadExit && !props.exitOnlyFor) openStopsFromLink()
+    settle(items.value, token?.seq ?? 0, token?.sentAt ?? NaN) // Opus round 2 (R2-6, Lane F3): no send time = no decision (decideLock keeps the lock), never the answer's time
+    const act = () => { openExitFromLink(exitId); if (!hadExit && !props.exitOnlyFor) openStopsFromLink() }
+    if (read.groups.some((g) => g.readable && g.positionKind === null) || exitId !== null || router?.currentRoute.value.query.strategy !== undefined) readKinds().then(act, act) // the exit link of a real position names no paper group: its kind comes from the same read
+    else act()
   }
   loading.value = false
 }
@@ -455,7 +483,7 @@ function openStopsFromLink() {
   const q = router.currentRoute.value.query.strategy
   const id = q === undefined ? null : String(Array.isArray(q) ? q[0] : q)
   const g = id === null ? null : (items.value ?? []).find((x) => x.readable && x.openCount && String(x.id) === id) // Stops is drawn only for open legs
-  if (!g) return
+  if (!g) { if (id !== null) openRealStops(id); return } // a REAL position has no paper group: its Stops panel is drawn from its saved legs
   stopsOpen.value = { ...stopsOpen.value, [g.id]: true }
   scrollTo.value = g.id
 }
@@ -468,10 +496,38 @@ function openExitFromLink(id) {
   if (confirm.value || busy.value) return
   try {
     const g = (items.value ?? []).find((x) => isOpenGroup(x) && String(x.id) === id)
+    if (!g) { openRealExit(id); return } // no open paper group: a REAL position has no paper book, its legs are its saved plan's (R1: the exit is stored as a record)
+    if (g && !isActionableKind({ position_kind: gk(g) })) { exitRec.note(id, g.positionKindText ?? KIND_UNREAD_LINE); return } // fail closed: the link and the alert door obey the same gate as the buttons
     const rows = g ? g.positions.filter(canExit) : []
     if (!rows.length) exitRec.note(id, EXIT_NOTE)
     else if (exitGate.blocked.value && !exitGate.notLive.value) exitRec.note(id, exitGate.reason.value ?? EXIT_NOTE)
     else ask(g, rows)
+  } catch {
+    exitRec.note(id, EXIT_NOTE)
+  }
+}
+const realStops = ref(null) // { id, underlying, legs, legNames } of the REAL position whose Stops panel is open (no paper group to hang it on)
+async function openRealStops(id) {
+  try {
+    const row = kindsById.value.get(String(id))
+    if (!row || row.position_kind !== 'real') return // paper with no open legs, unknown, none, missing: nothing is drawn (fail closed)
+    const legs = realExitRowsFor((await fetchSavedDraft(api, row.id)).legs, row.underlying)
+    if (legs === null) return
+    realStops.value = { id: row.id, underlying: row.underlying, legs: legs.map((o) => ({ index: o.contract_id, label: o.text, contractId: String(o.contract_id) })), legNames: Object.fromEntries(legs.map((o) => [o.contract_id, o.text])) }
+  } catch { realStops.value = null }
+}
+async function openRealExit(id) {
+  try {
+    const row = kindsById.value.get(String(id))
+    if (!row || row.position_kind !== 'real') { exitRec.note(id, EXIT_NOTE); return } // paper with no open legs, unknown, none, missing: nothing to offer (fail closed)
+    if (exitGate.blocked.value && !exitGate.notLive.value) { exitRec.note(id, exitGate.reason.value ?? EXIT_NOTE); return }
+    const saved = await fetchSavedDraft(api, row.id)
+    const orders = realExitRowsFor(saved.legs, row.underlying)
+    if (orders === null) { exitRec.note(id, EXIT_NOTE); return }
+    if (confirm.value || busy.value) return
+    exitRec.clear(id)
+    dialogState.value = isUnknown(row.id) ? PAPER_STATE.UNKNOWN : PAPER_STATE.READY
+    confirm.value = { id: row.id, kind: 'real', orders, names: orders.map((o) => o.text), units: [] }
   } catch {
     exitRec.note(id, EXIT_NOTE)
   }
@@ -524,7 +580,7 @@ function decideUnresolved(now, seq, sentAt = NaN) {
     const open = !!confirm.value && String(confirm.value.id) === id
     if (d.verdict === 'stored') {
       dropExitLock(id, r.lock); dropOrderKey(id, 'exit') // the server's book decided it: the action is over, its key with it
-      exitRec.settle(id, r.id, 'placed', exitEndText('done', r.names, {}, NEUTRAL_ERROR))
+      exitRec.settle(id, r.id, 'placed', exitEndText('done', r.names, { kind: kindOfId(id) }, NEUTRAL_ERROR))
       if (open) { ticks.value = { ...ticks.value, [id]: [] }; cancelExit() }
     } else if (r.state === 'unknown' && d.verdict === 'not_stored') {
       // Lane FJ item 1: unchanged proves "not stored" only for a read SENT more than UNKNOWN_EXIT_READ_AFTER_MS after the client gave up (the first request can still commit);
@@ -622,7 +678,7 @@ function ask(g, rows) {
   if (orders === null || !orders.length) return endExit('changed', names, null, g.id)
   exitRec.clear(g.id)
   dialogState.value = isUnknown(g.id) ? PAPER_STATE.UNKNOWN : PAPER_STATE.READY // an unresolved unknown outcome shows its sentence again, Confirm off
-  confirm.value = { id: g.id, orders, names, units: rows.map((p) => ({ id: p.contractId, units: p.units })) }
+  confirm.value = { id: g.id, kind: gk(g), orders, names, units: rows.map((p) => ({ id: p.contractId, units: p.units })) }
 }
 
 // the dialog posts the rows as edited (lots x lot size, the typed price); a refusal stays in the dialog with the server's text
@@ -658,7 +714,12 @@ async function doExit(orders, _held = null, _ticked = false, dialogKey = null) {
   } catch (e) {
     const outcome = paperPostOutcome(e)
     dialogState.value = outcome
-    if (outcome === PAPER_STATE.UNKNOWN) {
+    if (outcome === PAPER_STATE.UNKNOWN && c.kind === 'real') {
+      // a real exit's answer is always definite (201 + record = stored, a refusal = nothing stored); a lost reply is NEVER decided by the legs (they never move):
+      // the lock ends, the order key stays, so Confirm again re-sends the SAME key and the server answers the first result (R1)
+      dropExitLock(c.id, { key, at: lock.at })
+      exitRec.drop(c.id)
+    } else if (outcome === PAPER_STATE.UNKNOWN) {
       const gaveUp = Date.now()
       const gave = { ...lock, at: gaveUp, out: false, seen: book ? null : gaveUp } // `at` is now when the client gave up
       saveExitLock(c.id, gave)
@@ -676,7 +737,9 @@ async function doExit(orders, _held = null, _ticked = false, dialogKey = null) {
   if (confirm.value && String(confirm.value.id) === String(c.id)) confirm.value = null
   ticks.value = { ...ticks.value, [c.id]: [] }
   busy.value = false
-  exitRec.settle(c.id, attempt, 'placed', exitEndText('done', c.names, { orders: reply?.orders, sent: orders.length }, NEUTRAL_ERROR))
+  const doneText = exitEndText('done', c.names, { orders: reply?.orders, sent: orders.length, kind: c.kind ?? 'unknown' }, NEUTRAL_ERROR)
+  exitRec.settle(c.id, attempt, 'placed', doneText)
+  if (props.exitOnlyFor) emit('exit-done', doneText) // the Alerts page keeps the done line after this door closes (a real exit says "Not sent to Zerodha")
   if (!listStale.value) staleOwn.value = true // F1c (owner 29 Nov, review finding 2): this tab's own 201: the rows on screen are older than the book until a read that starts now has landed
   listStale.value = true
   staleFrom = readSeq + 1

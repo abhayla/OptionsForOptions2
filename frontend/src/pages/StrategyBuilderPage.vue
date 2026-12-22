@@ -396,6 +396,19 @@ const openStrategy = ref(heldBack?.openStrategy ?? null)
 // ADR-330 (58): the saved strategy whose orders are real (the server says Running and it has no paper book); only the page's own read of THIS strategy sets it
 const realTradeId = ref(null)
 const tradeMode = computed(() => (!paper.value && realTradeId.value !== null && realTradeId.value === savedId.value ? 'real' : 'paper'))
+// the dialog's kind: 'real' when the server's book says so (a held entry's book), else the trade mode; 'real' reads the stored-only wording
+// the book route carries no kind (R1's contract): the page asks the strategy list once per book it opens; no answer = 'unknown' = the dialog opens with Confirm off (fail closed)
+const bookKinds = ref({})
+async function readBookKind(id) {
+  try {
+    const row = ((await api.get('/strategies')).data?.strategies ?? []).find((r) => String(r.id) === String(id))
+    bookKinds.value = { ...bookKinds.value, [id]: row?.position_kind }
+  } catch { bookKinds.value = { ...bookKinds.value, [id]: undefined } }
+}
+const dialogKind = computed(() => {
+  const k = paper.value?.book?.position_kind ?? bookKinds.value[paper.value?.id]
+  return k === 'paper' || k === 'real' ? k : 'unknown'
+})
 const openError = ref(null) // the catalogue message when ?strategy= cannot be opened; the screen is kept
 const openNotFound = ref(null) // the openError that said "strategy not found" (the Open My Strategies button shows only while it is the one on screen)
 // REQ-134 AC-5: the URL names the strategy (?strategy=<id>) so a reload opens it again; a `draft` link is dropped from it.
@@ -516,6 +529,7 @@ function enterDrafts(id, read) {
   paperStale.value = false
   decideAddLock(id, read) // Group A R2 (e): the builder's add lock (stored in the browser) is decided by this read: orders moved the book = stored; unchanged only for a read sent past the window
   paper.value = { id, book: read.book, net: read.net }
+  readBookKind(id)
   openSaved(copyLegs(read.net), id, null, read.book.name ?? null)
   restoreExitLock(id, read)
 }
@@ -892,6 +906,15 @@ async function confirmPending(orders, _held = null, notLiveTicked = false, dialo
     if (outcome === PAPER_STATE.REFUSED) { // 4xx: the server stored nothing (one transaction or none)
       paperError.value = refusalText(e?.parts, NEUTRAL_PARTS.what_happened) // F6: every part of the reply
     }
+    if (outcome === PAPER_STATE.UNKNOWN && sendsExit && dialogKind.value === 'real') {
+      // a real exit's answer is always definite (201 + record = stored, a refusal = nothing stored); a lost reply is never decided by legs (they never move):
+      // the lock ends, the order key stays, so Confirm again re-sends the SAME key and the server answers the first result
+      dropExitLock(id, { key, at: outAt })
+      exitRec.drop(EXIT_KEY)
+      paperState.value = outcome
+      paperBusy.value = false
+      return
+    }
     if (outcome === PAPER_STATE.UNKNOWN) {
       if (!sendsExit) saveAddLock(id, { at: Date.now(), out: false, before: addBeforeOf(book), adds: addsOf(orders, book), expected: lockBase.expected, key, sig: lockBase.sig, seen: book ? null : Date.now() }); holdAdd(id) // `at` is now when the client gave up; R5 N1 (a): this page now holds the add in memory
       exitRec.settle(EXIT_KEY, attempt, 'unknown')
@@ -924,7 +947,7 @@ async function confirmPending(orders, _held = null, notLiveTicked = false, dialo
   }
   if (sendsExit) dropExitLock(id, { key, at: outAt }) // the server answered: the lock of this request key ends (another tab's lock of another key stays)
   else dropAddLock(id, { key, at: outAt })
-  exitRec.settle(EXIT_KEY, attempt, 'placed', wasExit ? exitEndText('done', names, { orders: reply?.orders, sent: orders.length }) : '') // the server answered: placed replaces a page-side guess
+  exitRec.settle(EXIT_KEY, attempt, 'placed', wasExit ? exitEndText('done', names, { orders: reply?.orders, sent: orders.length, kind: dialogKind.value }) : '') // the server answered: placed replaces a page-side guess
   paperStale.value = true
   exitAllWaiting.value = null // cleared at once (Opus review): a later throw or a new Exit all during the re-read must not meet a stale value
   if (own) { exitOrigin.value = false; legsBeforeExit = null } // ADR-330 (49): what is left is no Exit edit; the other legs' edits are put back by restoreStaged
@@ -1018,7 +1041,7 @@ function decideUnknownExit(newNet, readId, sentAt = NaN) { // Opus round 2 (R2-6
   } else { // stored (or the trade changed): the book decides
     restoreStaged(newNet)
     if (d.verdict === 'stored') {
-      exitRec.settle(EXIT_KEY, u.attempt, 'placed', exitEndText('done', u.names, { orders: null, sent: 0 }))
+      exitRec.settle(EXIT_KEY, u.attempt, 'placed', exitEndText('done', u.names, { orders: null, sent: 0, kind: dialogKind.value }))
       if (u.lock?.move) stopsReplyUnreadable.value = true // Group A R4: a move stored behind an unknown answer: its reply was never read, so what happened to the stop is not known (the stop-offer block says so)
     }
     else exitRec.put(EXIT_KEY, 'changed', exitEndText('changed', u.names))
@@ -1772,7 +1795,7 @@ const leaveGuard = useLeaveBuilder({
         </div>
         <PaperBookPanel v-if="paper" :book="paper.book" :net="paper.net" :changed-ids="stagedChangeIds(paper.net, legs)" :read-failed="paperBookFailed" :contracts-changed="paperContractsChanged" :exit-unresolved="!!exitUnknown" :show-orders="showOrdersTick" @exit="exitPaper" @exit-all="exitAllPaper" />
         </div>
-        <PaperConfirmDialog :open="paperDialog" :orders="paperRows" :strategy-id="route.query.strategy" :busy="paperBusy" :blocked="exitBlocked" :note="exitAllWaiting ? DISCARD_WARNING(exitAllWaiting.names) : ''" :locked="!!exitUnknown" :locked-at-ms="exitUnknown ? exitUnknown.at : 0" :cancelled-stops="cancelledStops" :stops-reply-unreadable="stopsReplyUnreadable" :error="paperError || paperNotLiveLine" :state="paperState" :not-live-line="paperEntryNotLiveLine" @confirm="confirmPending" @cancel="userCancelPaperDialog" @orderbook="openPaperOrderbook" />
+        <PaperConfirmDialog :open="paperDialog" :kind="dialogKind" :orders="paperRows" :strategy-id="route.query.strategy" :busy="paperBusy" :blocked="exitBlocked" :note="exitAllWaiting ? DISCARD_WARNING(exitAllWaiting.names) : ''" :locked="!!exitUnknown" :locked-at-ms="exitUnknown ? exitUnknown.at : 0" :cancelled-stops="cancelledStops" :stops-reply-unreadable="stopsReplyUnreadable" :error="paperError || paperNotLiveLine" :state="paperState" :not-live-line="paperEntryNotLiveLine" @confirm="confirmPending" @cancel="userCancelPaperDialog" @orderbook="openPaperOrderbook" />
         <SaveDraftBar v-show="!(opening && !legs.length)" ref="barRef" :legs="legs" :rules-ref="String(route.query.rules_ref || '')" :current="openStrategy" :shown-name="shapeName ?? ''" :paper-mode="paper !== null" :live-price-by-id="livePriceById" :prices-live="pricesLive" :market-closed="pricesNow.kind === 'last_close'" :price-as-of="pricesNow.at ?? ''" class="max-[1099px]:contents" @open="openFromBar" @saved="onSaved" @paper-added="onPaperAdded" @renamed="onRenamed" @deleted="onDeleted">
           <template #add-edit>
             <button v-if="!paperCompleted" type="button" class="h-10 flex-1 basis-0 rounded-lg border border-line font-medium" aria-haspopup="dialog" :aria-expanded="pickerOpen ? 'true' : 'false'" data-testid="add-edit" :disabled="exitBlocked" :title="exitBlocked ? exitGate.reason.value : undefined" @click="pickerOpen = !pickerOpen">Add/Edit</button>
