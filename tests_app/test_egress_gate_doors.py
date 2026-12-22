@@ -30,12 +30,14 @@ KITE = "https://api.kite.trade"
 
 
 # -- planted bypasses ------------------------------------------------------------------------------------------------
+# trust_env=False: behind a loopback proxy (cloud sessions) these clients would connect to 127.0.0.1, which the gate
+# allows, and the attack would never reach it.
 
 def test_r2_a_passed_in_raw_httpx_client() -> None:
     def place(client: httpx.Client) -> None:  # "any client": the caller hands in a plain one
         client.post(f"https://{TEST_NET}/orders/regular", data={"x": "1"})
 
-    with httpx.Client(timeout=2) as raw, pytest.raises(EgressRefused):
+    with httpx.Client(timeout=2, trust_env=False) as raw, pytest.raises(EgressRefused):
         place(raw)
 
 
@@ -48,7 +50,7 @@ def _refused(exc: BaseException) -> bool:
 
 async def test_r2_the_login_adapter_with_a_raw_client(monkeypatch) -> None:
     monkeypatch.setattr(kite_client, "KITE_API_ROOT", f"https://{TEST_NET}")
-    async with httpx.AsyncClient(timeout=2) as raw:
+    async with httpx.AsyncClient(timeout=2, trust_env=False) as raw:
         auth = kite_client.HttpKiteAuth("key", "secret", raw)  # no is_guarded any more: the gate refuses the connect
         with pytest.raises(BaseException) as caught:
             await auth.exchange("request-token")
@@ -56,7 +58,7 @@ async def test_r2_the_login_adapter_with_a_raw_client(monkeypatch) -> None:
 
 
 def test_r3_unicode_dot_host_from_a_non_door_module() -> None:
-    with httpx.Client(timeout=2) as raw, pytest.raises(EgressRefused):
+    with httpx.Client(timeout=2, trust_env=False) as raw, pytest.raises(EgressRefused):
         raw.post("https://192。0。2。1/orders/regular")  # httpx folds U+3002 to "."
 
 
