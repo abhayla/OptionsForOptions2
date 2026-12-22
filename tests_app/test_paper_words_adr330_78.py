@@ -42,7 +42,7 @@ def test_a_failed_plan_read_claims_nothing(monkeypatch):
     async def boom(*_args):
         raise OSError("down")
 
-    monkeypatch.setattr(route.playbook_store, "plan_for", boom)
+    monkeypatch.setattr(route, "has_plan", boom)
     found = {1: ms.Entry(1, ms.PAUSED, ms.NOT_LISTED, "", None)}
     assert asyncio.run(route.unplanned_of(None, "u", found, [1])) == frozenset()
 
@@ -53,7 +53,7 @@ def test_only_ids_the_worker_does_not_list_are_looked_up(monkeypatch):
     async def none(_db, _user, sid):
         asked.append(sid)
 
-    monkeypatch.setattr(route.playbook_store, "plan_for", none)
+    monkeypatch.setattr(route, "has_plan", none)
     found = {1: ms.Entry(1, ms.ACTIVE, "", "", None), 2: ms.Entry(2, ms.PAUSED, ms.NOT_LISTED, "", None)}
     assert asyncio.run(route.unplanned_of(None, "u", found, [1, 2])) == frozenset({2})
     assert asked == [2]

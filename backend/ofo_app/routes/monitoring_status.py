@@ -21,12 +21,13 @@ from fastapi import APIRouter, Depends
 from ofo.errors.explanations import EXPLANATIONS, render_explanation
 from ofo.timeutil import IST
 
-from ofo_app import feed_bus, feed_mode, playbook_store, settings_store
+from ofo_app import feed_bus, feed_mode, settings_store
 from ofo_app import monitoring_state as ms
 from ofo_app.api_models import ApiModel, CatalogueText, Identifier
 from ofo_app.db import get_db
 from ofo_app.errors import ClosedRoute
 from ofo_app.routes.broker import current_user_ref
+from sqlalchemy import text
 
 log = logging.getLogger(__name__)
 router = APIRouter(route_class=ClosedRoute)
@@ -108,6 +109,15 @@ def parse_ids(raw: str) -> list[int]:
     return sorted(out)[:MAX_IDS]
 
 
+# Read here, not through playbook_store: that module reaches the order code, which this route must not (test_order_closure_all_routes).
+_HAS_PLAN = text("SELECT 1 FROM public.strategy_adjustment_plans p JOIN public.strategies s ON s.id = p.strategy_id "
+                 "WHERE p.strategy_id = :strategy_id AND s.user_ref = :user_ref AND s.deleted_at IS NULL")
+
+
+async def has_plan(db: Any, user_ref: str, strategy_id: int) -> bool:
+    return (await db.execute(_HAS_PLAN, {"strategy_id": strategy_id, "user_ref": user_ref})).first() is not None
+
+
 async def unplanned_of(db: Any, user_ref: str, found: Mapping[int, ms.Entry], ids: list[int]) -> frozenset[int]:
     """Of the ids the worker does not list, those with no plan. A failed read names none: the sentence then stays
     "the worker does not list this trade", never a guessed "No plan"."""
@@ -115,7 +125,7 @@ async def unplanned_of(db: Any, user_ref: str, found: Mapping[int, ms.Entry], id
     try:
         for sid in ids:
             e = found.get(sid)
-            if (e is None or e.reason == ms.NOT_LISTED) and await playbook_store.plan_for(db, user_ref, sid) is None:
+            if (e is None or e.reason == ms.NOT_LISTED) and not await has_plan(db, user_ref, sid):
                 out.add(sid)
     except Exception:  # noqa: BLE001 - any failed read: claim nothing about a plan
         log.warning("monitoring state: the plans could not be read", exc_info=True)
