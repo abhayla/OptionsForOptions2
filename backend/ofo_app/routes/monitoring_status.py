@@ -21,11 +21,12 @@ from fastapi import APIRouter, Depends
 from ofo.errors.explanations import EXPLANATIONS, render_explanation
 from ofo.timeutil import IST
 
-from ofo_app import feed_bus, feed_mode, settings_store
+from ofo_app import feed_bus, feed_mode, playbook_store, settings_store
 from ofo_app import monitoring_state as ms
 from ofo_app.api_models import ApiModel, CatalogueText, Identifier
 from ofo_app.db import get_db
 from ofo_app.errors import ClosedRoute
+from ofo_app.routes.broker import current_user_ref
 
 log = logging.getLogger(__name__)
 router = APIRouter(route_class=ClosedRoute)
@@ -47,8 +48,10 @@ class MonitoringListOut(ApiModel):
     strategies: list[MonitoringOut]
 
 
-def compose(found: Mapping[int, ms.Entry], ids: list[int], now: datetime.datetime) -> list[MonitoringOut]:
-    """One answer per asked id, in order; an id with no entry, or an entry not clearly active, is paused."""
+def compose(found: Mapping[int, ms.Entry], ids: list[int], now: datetime.datetime,
+            unplanned: frozenset[int] = frozenset()) -> list[MonitoringOut]:
+    """One answer per asked id, in order; an id with no entry, or an entry not clearly active, is paused. ``unplanned``:
+    the asked ids with no plan; one the worker does not list reads the no-plan line (ADR-330 (11), (78)(d))."""
     out = []
     for sid in ids:
         e = found.get(sid) or ms.Entry(sid, ms.PAUSED, ms.NOT_LISTED, "", None)
@@ -62,6 +65,8 @@ def compose(found: Mapping[int, ms.Entry], ids: list[int], now: datetime.datetim
         code = ms.sentence_code(e)  # RA item 2 (N2): the why, else the reason, else unknown
         if f"monitoring_why_{code}" not in EXPLANATIONS:  # FD2 item 4: a code with no catalogue sentence yet
             code = "unknown"
+        if code == ms.NOT_LISTED and sid in unplanned:
+            code = "no_plan"
         reason = e.reason if _SAFE.fullmatch(e.reason or "") else "unknown"
         out.append(MonitoringOut(strategy_id=sid, watch_state="paused", reason=reason,
                                  badge_text=render_explanation("monitoring_badge"),
@@ -103,9 +108,28 @@ def parse_ids(raw: str) -> list[int]:
     return sorted(out)[:MAX_IDS]
 
 
+async def unplanned_of(db: Any, user_ref: str, found: Mapping[int, ms.Entry], ids: list[int]) -> frozenset[int]:
+    """Of the ids the worker does not list, those with no plan. A failed read names none: the sentence then stays
+    "the worker does not list this trade", never a guessed "No plan"."""
+    out = set()
+    try:
+        for sid in ids:
+            e = found.get(sid)
+            if (e is None or e.reason == ms.NOT_LISTED) and await playbook_store.plan_for(db, user_ref, sid) is None:
+                out.add(sid)
+    except Exception:  # noqa: BLE001 - any failed read: claim nothing about a plan
+        log.warning("monitoring state: the plans could not be read", exc_info=True)
+        return frozenset()
+    return frozenset(out)
+
+
 @router.get("/api/monitoring-state", response_model=MonitoringListOut)
 async def monitoring_state(db: Annotated[Any, Depends(get_db)], reader: Annotated[Reader, Depends(get_reader)],
+                           user_ref: Annotated[str, Depends(current_user_ref)],
                            ids: str = "") -> MonitoringListOut:
     ask = parse_ids(ids)
+    if not ask:
+        return MonitoringListOut(strategies=[])
     now = await settings_store.database_now(db)
-    return MonitoringListOut(strategies=compose(await reader(ask, now), ask, now) if ask else [])
+    found = await reader(ask, now)
+    return MonitoringListOut(strategies=compose(found, ask, now, await unplanned_of(db, user_ref, found, ask)))
