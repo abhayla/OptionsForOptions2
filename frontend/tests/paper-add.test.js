@@ -181,16 +181,16 @@ describe('Add to Paper: answer states of the POST', () => {
 })
 
 describe('Add to Paper: unsaved strategy, toast, old path', () => {
-  it('an UNSAVED strategy is saved first under its shown name, then the list posts to the new id', async () => {
+  it('an UNSAVED strategy is saved on Confirm under its shown name, then the list posts to the new id (ADR-330 (78)(c))', async () => {
     answers['POST /strategies'] = { id: 12, revision: 1, name: '"Iron Condor"' }
     answers['POST /paper/strategies/12/orders'] = { ...BOOK, strategy_id: 12 }
     const w = await bar({ current: null, shownName: 'Iron Condor' })
     await openList(w)
-    expect(calls.filter((c) => c.method === 'POST').map((c) => c.url)).toEqual(['/strategies'])
-    expect(calls.find((c) => c.url === '/strategies' && c.method === 'POST').body.name).toBe('Iron Condor')
-    expect(w.emitted('saved')[0].slice(0, 2)).toEqual([12, 1])
+    expect(calls.filter((c) => c.method === 'POST')).toHaveLength(0) // the name box saves no draft
     await t(w, 'paper-confirm-button').trigger('click')
     await flushPromises()
+    expect(calls.find((c) => c.url === '/strategies' && c.method === 'POST').body.name).toBe('Iron Condor')
+    expect(w.emitted('saved')[0].slice(0, 2)).toEqual([12, 1])
     expect(posts().map((c) => c.url)).toEqual(['/paper/strategies/12/orders'])
     w.unmount()
   })
@@ -198,9 +198,10 @@ describe('Add to Paper: unsaved strategy, toast, old path', () => {
     answers['POST /strategies'] = () => Promise.reject({ status: 422, parts: { what_happened: 'Give the strategy a name.' } })
     const w = await bar({ current: null })
     await openList(w)
-    expect(w.find('[data-testid="paper-confirm"]').exists()).toBe(false)
+    await t(w, 'paper-confirm-button').trigger('click')
+    await flushPromises()
     expect(posts()).toHaveLength(0)
-    expect(t(w, 'save-error').text()).toContain('Give the strategy a name.')
+    expect(t(w, 'paper-error').text()).toContain('Give the strategy a name.')
     w.unmount()
   })
   it('"Open in Builder" reloads this strategy', async () => {

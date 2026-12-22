@@ -138,21 +138,21 @@ describe('ADR-017: an unknown-outcome exit is never sent twice', () => {
 })
 
 describe('Tier A round 1 findings', () => {
-  it('F1: exit, Cancel, Review and add, 503: the second dialog is locked too (the click path does not matter)', async () => {
+  it('F1: exit, 503, Cancel, Exit again: the second dialog is locked too', async () => {
     const w = await builder()
     answers['POST /paper/strategies/86/orders'] = () => Promise.reject({ status: 503, message: 'x', parts: null })
     answers['GET /paper/strategies/86'] = orderbookGone
     S(w).exitPaper(OPEN_IDS[0], 1)
     await flushPromises()
-    await t(w, 'paper-cancel').trigger('click')
-    S(w).reviewPending(false)
-    await flushPromises()
     await t(w, 'paper-confirm-button').trigger('click')
     await flushPromises()
     await vi.advanceTimersByTimeAsync(6000)
     await flushPromises()
-    await t(w, 'paper-confirm-button').trigger('click')
+    await t(w, 'paper-cancel').trigger('click')
     await flushPromises()
+    S(w).exitPaper(OPEN_IDS[0], 1)
+    await flushPromises()
+    expect(t(w, 'paper-confirm').exists()).toBe(false) // blocked: the second Exit opens nothing
     expect(orderPosts()).toHaveLength(1)
     expect(S(w).exitBlocked).toBe(true)
   })

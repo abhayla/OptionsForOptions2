@@ -99,7 +99,7 @@ describe('F3: a later escalation announces once more', () => {
 })
 
 describe('M6: Alerts page', () => {
-  it('a 409 refusal re-reads Active at once and Exit does not navigate', async () => {
+  it('a 409 refusal re-reads Active at once and nothing navigates', async () => {
     let list = active(row(1), row(2))
     answers['GET /alerts/active'] = () => list()
     answers['POST /alerts/1/answer'] = () => {
@@ -108,7 +108,7 @@ describe('M6: Alerts page', () => {
     }
     vi.useRealTimers()
     const page = await mountAt('/alerts/active', AlertsPage)
-    await page.get('[data-testid="alert-answer-exit"]').trigger('click')
+    await page.get('[data-testid="alert-answer-continue"]').trigger('click')
     await flushPromises()
     expect(page.findAll('[data-testid="alert-row"]')).toHaveLength(1)
     expect(r.currentRoute.value.path).toBe('/alerts/active')

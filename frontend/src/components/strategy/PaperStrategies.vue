@@ -13,8 +13,8 @@
     <p v-for="l in noteLines" :key="l.key" class="mt-2 text-xs text-ink-muted" data-testid="paper-exit-link-note">{{ l.text }}</p>
     <p v-if="loading" class="mt-2" data-testid="paper-loading">Reading your paper strategies.</p>
     <!-- D-05 r3: a failed refresh is a banner above the last loaded list, whose figures are paused (full-page error only when nothing ever loaded), so an open Stops panel and what was typed in it stay -->
-    <!-- R2 F1: this tab's own exit was stored (listStale + staleOwn): a failed read of the list never says "Nothing was changed"; the shared placed-but-not-loaded line (with Retry) says it -->
-    <LoadFailed v-if="!loading && errorParts && ownStoredUnread" class="mt-2" :text="PAPER_REREAD_FAILED_TEXT" prefix="paper-error" @retry="onRetry" />
+    <!-- R2 F1, #884: while an order is stored but unread, or its result is unknown, a failed read of the list never says "Nothing was changed" (unreadOrderLine, with Retry) -->
+    <LoadFailed v-if="!loading && errorParts && unreadOrderLine" class="mt-2" :text="unreadOrderLine" prefix="paper-error" @retry="onRetry" />
     <ListLoadFailed v-else-if="!loading && errorParts" class="mt-2" :parts="errorParts" compact prefix="paper-error" @retry="onRetry" />
     <p v-if="pageLine" class="mt-2 text-sm text-ink-muted" role="status" data-testid="paper-paused-notice">{{ pageLine }}</p>
     <p v-if="!exitOnlyFor && !loading && items && !items.length" class="mt-2" data-testid="paper-empty">{{ EMPTY }}</p>
@@ -96,7 +96,7 @@
               <button type="button" class="rounded border border-line px-2 py-1" :aria-pressed="!!greeksOpen[g.id]" :data-testid="`greeks-toggle-${g.id}`" @click="greeksOpen = { ...greeksOpen, [g.id]: !greeksOpen[g.id] }">Greeks</button>
             </dl>
             <div v-if="greeksOpen[g.id]" class="mt-2" :data-testid="`paper-greeks-${g.id}`">
-              <p v-if="stale || !g.greeks" class="text-xs text-ink-muted" data-testid="paper-greeks-reason">{{ PAPER_NO_FIGURE }} {{ stale ? pausedNow : quiet(g.greeksReason) ? '' : g.greeksReason }}</p>
+              <p v-if="stale || !g.greeks" class="text-xs text-ink-muted" data-testid="paper-greeks-reason">{{ PAPER_NO_FIGURE }} {{ stale || quiet(g.greeksReason) ? '' : g.greeksReason }}</p>
               <table v-else class="w-full text-left">
                 <thead><tr><th>Instrument</th><th v-for="c in GREEK_COLUMNS" :key="c.key">{{ c.key === 'theta' && g.decayLeftToday ? DECAY_LEFT_TODAY_HEADING : c.label }}</th></tr></thead>
                 <tbody>
@@ -169,7 +169,7 @@
       </template>
     </template>
     <!-- GC-TP step 4b round 2 (REQ-109 AC-4; Sensibull 166-173): every exit goes through the shared confirm list, in lots -->
-    <PaperConfirmDialog :open="!!confirm" :orders="confirm ? confirm.orders : []" :strategy-id="confirm ? confirm.id : ''" :busy="busy" :blocked="exitGate.notLive.value || listStale" :error="dialogError || (confirm && exitGate.notLive.value ? dialogNotLiveText() : '') || (confirm && listStale ? staleText : '')" :state="dialogState" :locked="!!(confirm && isUnknown(confirm.id))" :locked-at-ms="confirm && isUnknown(confirm.id) ? (exitRec.cur(confirm.id)?.at ?? 0) : 0" @confirm="doExit" @cancel="cancelExit" @orderbook="openOrderbook" />
+    <PaperConfirmDialog :open="!!confirm" :orders="confirm ? confirm.orders : []" :strategy-id="confirm ? confirm.id : ''" :busy="busy" :blocked="exitGate.notLive.value || listStale" :error="dialogError || (confirm && exitGate.notLive.value ? dialogNotLiveText() : '') || (confirm && listStale ? staleText : '')" :state="dialogState" :locked="!!(confirm && isUnknown(confirm.id))" :locked-at-ms="confirm && isUnknown(confirm.id) ? (exitRec.cur(confirm.id)?.at ?? 0) : 0" @confirm="doExit" @cancel="userCancelExit" @orderbook="openOrderbook" />
   </section>
 </template>
 
@@ -201,8 +201,8 @@ import { EXIT_TICK_TEXT, exitEndText, exitLegsNotLive, legsNoPrice, usePaperExit
 import ExitButton from '@/components/strategy/ExitButton.vue'
 import { usePaperRefresh } from '@/lib/usePaperRefresh'
 import { EXITED_NOW_LABEL, HELD_TO_EXPIRY_LABEL } from '@/lib/paperDrafts'
-import { PAPER_CHANGED_ELSEWHERE_TEXT, PAPER_PLACED_NOT_REFRESHED_TEXT, PAPER_STATE, addToPaper, paperPostOutcome } from '@/lib/tracking'
-import { sameLock, adoptedExitLock, bookOfPositions, decideLock, dropExitLock, dropOrderKey, exitLockFor, exitLockIds, exitUnitsOf, expectedKeyOf, canPersistLocks, lockPersisted, LOCK_STORAGE_REFUSED_TEXT, lockDecidedElsewhere, onExitLocksChanged, orderKeyFor, saveExitLock, sentNow } from '@/lib/unknownLocks'
+import { PAPER_CHANGED_ELSEWHERE_TEXT, PAPER_PLACED_NOT_REFRESHED_TEXT, PAPER_STATE, PAPER_UNKNOWN_TEXT, addToPaper, paperPostOutcome } from '@/lib/tracking'
+import { addLockIds, onAddLocksChanged, sameLock, adoptedExitLock, bookOfPositions, decideLock, dropExitLock, dropOrderKey, exitLockFor, exitLockIds, exitUnitsOf, expectedKeyOf, canPersistLocks, lockPersisted, LOCK_STORAGE_REFUSED_TEXT, lockDecidedElsewhere, onExitLocksChanged, orderKeyFor, saveExitLock, sentNow } from '@/lib/unknownLocks'
 import { useRouter } from 'vue-router'
 import { signOf } from '@/lib/chartCard'
 
@@ -215,12 +215,12 @@ import { signOf } from '@/lib/chartCard'
 const compactReasons = (g) => {
   const out = []
   if (!stale.value && g.totalAfter.reason) out.push({ id: 'paper-total-reason', text: g.totalAfter.reason })
-  if (stale.value || g.totalAfter.text === null) out.push({ id: 'paper-compact-reason', text: stale.value ? pausedNow.value : g.stateText || NO_TOTAL })
+  if (!stale.value && g.totalAfter.text === null) out.push({ id: 'paper-compact-reason', text: g.stateText || NO_TOTAL }) // TR-071: a failed refresh says so once, on top
   const keep = pausedOnce(out.map((o) => o.text))
   return out.filter((o) => !quiet(o.text)).filter((o, i) => keep.includes(o.text) && out.findIndex((x) => x.text === o.text) === i)
 }
 const props = defineProps({ compact: { type: Boolean, default: false }, headlineAbove: { type: Boolean, default: false }, exitOnlyFor: { type: String, default: null }, noticeUp: { type: Boolean, default: false } })
-const emit = defineEmits(['summary', 'exit-closed'])
+const emit = defineEmits(['summary', 'exit-closed', 'exit-placed'])
 let exitForPending = props.exitOnlyFor
 // GC-TRACK1 k27: the OPEN leg count; an unreadable open_count shows nothing (never the total). "open" only when closed ones exist.
 const legsText = (g) => {
@@ -263,7 +263,7 @@ const totalFigures = [
 const TODAY_FIGURE = { id: 'today', field: 'total', label: 'Today' } // D-68
 const AFTER_OF = { total: 'totalAfter', booked: 'bookedAfter', unbooked: 'unbookedAfter' } // u124: Booked / Unbooked follow the same rule
 const shownFig = (src, f) => {
-  if (stale.value) return { label: f.label, text: null, reason: pausedNow.value, breakdown: null }
+  if (stale.value) return { label: f.label, text: null, reason: null, breakdown: null } // TR-071: the dash here, the sentence once (pageLine)
   if (AFTER_OF[f.field]) {
     const a = src[AFTER_OF[f.field]]
     return { label: `${f.label} ${a.label}`.trim(), text: a.text, reason: quiet(a.reason) ? null : a.reason, breakdown: a.breakdown }
@@ -292,6 +292,8 @@ const many = computed(() => !stale.value && scope.value.scope === 'many')
 const quiet = (t) => many.value && typeof t === 'string' && (t.includes(PAPER_PAUSED) || t.includes(PAPER_NOT_CONNECTED))
 // FJ2-1 (TG D-TG-5): a strategy with no broker session (NOT_CONNECTED) counts too, and the server words its reasons "prices not live": the page prints the paused sentence once, with its time.
 const pageLine = computed(() => {
+  // TR-071: a failed refresh pauses every figure; the sentence is said once: by the totals strip above this list (headlineAbove), else here
+  if (stale.value) return props.headlineAbove || props.exitOnlyFor ? null : pausedNow.value
   if (!many.value || props.noticeUp) return null
   const lines = pausedOnce(shown.value.filter((g) => scope.value.ids.has(g.id)).flatMap((g) => [g.stateText, g.pauseReason]))
   return lines.find((l) => l.includes(PAPER_PAUSED)) ?? lines[0] ?? PAPER_PAUSED
@@ -322,8 +324,18 @@ function dialogNotLiveText() {
 const listStale = ref(false)
 let staleFrom = 0
 const staleOwn = ref(false) // why: this tab's own 201 ("Placed on paper..." is true) or another tab's decision (owner 29 Nov: its own sentence; the placed words could be false there)
-const ownStoredUnread = computed(() => listStale.value && staleOwn.value) // this tab's own stored exit whose list read has not landed
 const staleText = computed(() => (staleOwn.value ? PAPER_PLACED_NOT_REFRESHED_TEXT : PAPER_CHANGED_ELSEWHERE_TEXT))
+// #884: what a failed read says when the page may not claim "nothing was changed": this tab's stored exit, another tab's decision (ADR-330 (75)),
+// or an order of unknown result, held by this page or by this browser (ADR-330 (74)). '' = the usual failed-list message.
+const lockTick = ref(0) // the browser's locks are not reactive: bumped when another tab writes one and on every failed read
+const unreadOrderLine = computed(() => {
+  if (listStale.value) return staleOwn.value ? PAPER_REREAD_FAILED_TEXT : PAPER_CHANGED_ELSEWHERE_TEXT
+  if (Object.values(exitRec.recs).some((r) => r.state === 'unknown')) return PAPER_UNKNOWN_TEXT
+  if (!errorParts.value || lockTick.value < 0) return ''
+  // only an order of a strategy this list holds (all of them when nothing loaded): never a basket preparation (`execute:<id>`) or a strategy no longer listed
+  const listed = items.value === null ? null : new Set(items.value.map((g) => String(g.id)))
+  return [...exitLockIds(), ...addLockIds()].some((id) => (listed ? listed.has(String(id)) : /^\d+$/.test(String(id)))) ? PAPER_UNKNOWN_TEXT : ''
+})
 const exitGate = usePaperExit({ readFailed: errorParts, held: items, busy: () => busy.value, pending: () => listStale.value, changed: false, notLive: dialogLegsNotLive })
 const loading = ref(true)
 const lastGoodAt = ref(null)
@@ -481,6 +493,7 @@ function fail(e) {
   takeExitFor()
   takeExitParam() // one-shot: a failed first read consumes the parameter and opens nothing
   errorParts.value = e?.parts ?? NEUTRAL_PARTS
+  lockTick.value++
   loading.value = false
 }
 
@@ -525,6 +538,7 @@ function decideUnresolved(now, seq, sentAt = NaN) {
     if (d.verdict === 'stored') {
       dropExitLock(id, r.lock); dropOrderKey(id, 'exit') // the server's book decided it: the action is over, its key with it
       exitRec.settle(id, r.id, 'placed', exitEndText('done', r.names, {}, NEUTRAL_ERROR))
+      if (props.exitOnlyFor === id) emit('exit-placed') // the Alerts door answers its alert now (ADR-330 (78)(b))
       if (open) { ticks.value = { ...ticks.value, [id]: [] }; cancelExit() }
     } else if (r.state === 'unknown' && d.verdict === 'not_stored') {
       // Lane FJ item 1: unchanged proves "not stored" only for a read SENT more than UNKNOWN_EXIT_READ_AFTER_MS after the client gave up (the first request can still commit);
@@ -576,15 +590,18 @@ function releaseForeignDecided() {
   if (reread) { try { refreshNow() } catch { /* the list says its own read failed */ } }
 }
 let offLocks = null
+let offAddLocks = null
 onMounted(() => {
+  offAddLocks = onAddLocksChanged(() => { lockTick.value++ })
   offLocks = onExitLocksChanged(() => { // another tab of this browser wrote a lock: it holds here too, an open dialog of that strategy turns to the unknown sentence at once
+    lockTick.value++
     if (!items.value) return
     adoptLocks(items.value, readSeq + 1)
     if (confirm.value && isUnknown(confirm.value.id)) dialogState.value = PAPER_STATE.UNKNOWN
     releaseForeignDecided()
   })
 })
-onBeforeUnmount(() => { offLocks?.() })
+onBeforeUnmount(() => { offLocks?.(); offAddLocks?.() })
 watch(confirm, (now, was) => { if (was && !now && props.exitOnlyFor) emit('exit-closed') })
 // Hotfix 27 Nov (ADR-016..019, ADR-328 (4), owner T1-02): endExit is the ONE door of an Exit that ends without an order or with a
 // refusal; it always leaves a sentence naming the leg(s). 'changed': the legs really changed (or the group cannot be read): the dialog
@@ -603,6 +620,11 @@ function endExit(reason, legNames, parts = null, key = confirm.value?.id ?? '*')
 function closeByPage() {
   const c = confirm.value
   if (c) ticks.value = { ...ticks.value, [c.id]: [] }
+  cancelExit()
+}
+// ADR-330 (78)(b): through a page's Exit door, Cancel waits for the reply of a sent exit: closing would lose the accepted answer the page stores
+function userCancelExit() {
+  if (busy.value && props.exitOnlyFor) return
   cancelExit()
 }
 function cancelExit() {
@@ -664,7 +686,7 @@ async function doExit(orders, _held = null, _ticked = false, dialogKey = null) {
       saveExitLock(c.id, gave)
       exitRec.settle(c.id, attempt, 'unknown', '', { readSeq, at: gaveUp, lock: exitLockFor(c.id) ?? gave })
     }
-    if (outcome === PAPER_STATE.REFUSED) { // a definite answer (a 4xx, 580 / 583 too; a 581 is UNKNOWN, see paperPostOutcome): nothing stored, the lock and the key end; the next attempt is a new action
+    if (outcome === PAPER_STATE.REFUSED) { // a definite answer (a 4xx, 580 too; 581 and 583 are UNKNOWN, see paperPostOutcome): nothing stored, the lock and the key end; the next attempt is a new action
       dropExitLock(c.id, { key, at: lock.at }); dropOrderKey(c.id, 'exit')
       exitRec.settle(c.id, attempt, 'refused', exitEndText('refused', c.names, e?.parts, NEUTRAL_ERROR)) // all four parts + the legs
     }
@@ -673,6 +695,7 @@ async function doExit(orders, _held = null, _ticked = false, dialogKey = null) {
   }
   dropExitLock(c.id, { key, at: lock.at }); dropOrderKey(c.id, 'exit') // stored (a repeat of the same key answered 201 too): the action is over
   // STORED (201): the server answered, so the order exists: placed replaces whatever the page guessed meanwhile (unknown / not stored / changed)
+  if (props.exitOnlyFor) emit('exit-placed')
   if (confirm.value && String(confirm.value.id) === String(c.id)) confirm.value = null
   ticks.value = { ...ticks.value, [c.id]: [] }
   busy.value = false

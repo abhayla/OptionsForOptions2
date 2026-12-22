@@ -115,6 +115,7 @@ import { istClock, istStamp } from '@/lib/displayFormat'
 import { openRecords, settledRecords } from '@/lib/paperAlerts'
 import { said } from '@/lib/playbookEditor'
 import { usePaperRefresh } from '@/lib/usePaperRefresh'
+import { saveStamp, savedSince } from '@/lib/planSaveClock'
 import { armedIndexExits, realTriggersPath, triggerListOf, triggersPath } from '@/lib/paperTriggers'
 
 const props = defineProps({
@@ -202,11 +203,12 @@ async function readCheck(id, background = false) {
   if (background && checkReading) return
   checkReading = true
   if (!background) checkStatus.value = 'loading'
+  const stamp = saveStamp(id) // TR-032: an answer to a read begun before a save of this strategy is the OLD plan's: dropped
   try {
     const { data } = await api.get(`/strategies/${id}/adjustment-check`)
-    if (id === props.savedId) { check.value = data; checkStatus.value = 'ok'; checkStale.value = false; checkRefusal.value = '' }
+    if (id === props.savedId && !savedSince(id, stamp)) { check.value = data; checkStatus.value = 'ok'; checkStale.value = false; checkRefusal.value = '' }
   } catch (e) {
-    if (id !== props.savedId) return
+    if (id !== props.savedId || savedSince(id, stamp)) return
     checkRefusal.value = e?.parts?.what_happened ?? ''
     if (background && check.value) checkStale.value = true
     else if (!background) { check.value = null; checkStatus.value = 'failed' }
@@ -230,6 +232,15 @@ async function readExits(id) {
   }
 }
 const retryCheck = () => readCheck(props.savedId)
+// TR-032: the check's lines (the plan's stop and target among them) were worked out from the plan before this save: they go at
+// once and the check is read again, so no old level stays beside the saved plan until the next refresh.
+watch(() => [props.savedId, saveStamp(props.savedId)], ([id, saves], [oldId, oldSaves]) => {
+  if (id !== oldId || saves === oldSaves || status.value !== 'tracked') return // another strategy is load()'s business
+  check.value = null
+  checkStale.value = false
+  checkRefusal.value = ''
+  readCheck(id)
+})
 function onDismissed({ ids }) {
   dismissed.value = [...dismissed.value, ...ids]
   closeDrawer()

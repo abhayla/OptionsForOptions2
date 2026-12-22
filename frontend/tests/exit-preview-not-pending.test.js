@@ -63,13 +63,13 @@ describe('u513: an open Exit dialog is not "pending changes"', () => {
     expect(rowsOf(w).length).toBeGreaterThan(0)
     expect(w.text()).not.toMatch(/\d+ pending change/)
   })
-  it('Cancel on the dialog: the exits the user chose stay as edits, counted and discardable', async () => {
+  it('Cancel on the dialog clears the exits it staged (ADR-330 (78)(e)): nothing pending', async () => {
     const w = await openBuilder()
     await t(w, 'paper-exit-all').trigger('click')
     await flushPromises()
     dialog(w).vm.$emit('cancel')
     await flushPromises()
-    expect(t(w, 'paper-pending-count').text()).toBe(`${OPEN.length} pending changes`)
-    expect(t(w, 'paper-discard').exists()).toBe(true)
+    expect(t(w, 'paper-pending-count').text()).toBe('0 pending changes')
+    expect(t(w, 'paper-discard').exists()).toBe(false)
   })
 })

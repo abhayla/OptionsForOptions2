@@ -151,17 +151,17 @@ async def test_acted_on_a_record_with_paper_orders_under_its_suggestion_id_shows
     _counts_follow_the_records(body)
 
 
-async def test_completed_when_every_leg_of_the_prepared_basket_was_placed(app_engine, monkeypatch, cleanup):
+async def test_a_paper_basket_with_every_leg_placed_reads_acted_on_paper_never_completed(app_engine, monkeypatch, cleanup):
     body, rid, _ = await _walk(app_engine, monkeypatch, place="all", legs="given")
     rec = _find(body, rid)
-    assert rec["outcome"] == "completed" and rec["outcome_text"] == "Completed", rec
+    assert rec["outcome"] == "acted_on" and rec["outcome_text"] == "Acted on - Paper - not sent to Zerodha", rec  # ADR-330 (78)(a)
     _counts_follow_the_records(body)
 
 
-async def test_partly_completed_when_one_leg_is_missing(app_engine, monkeypatch, cleanup):  # attack 1
+async def test_a_paper_basket_with_one_leg_missing_reads_acted_on_paper(app_engine, monkeypatch, cleanup):  # attack 1
     body, rid, _ = await _walk(app_engine, monkeypatch, place="first", legs="given")
     rec = _find(body, rid)
-    assert rec["outcome"] == "partly_completed" and rec["outcome_text"] == "Partly completed", rec
+    assert rec["outcome"] == "acted_on" and rec["outcome_text"] == "Acted on - Paper - not sent to Zerodha", rec
     _counts_follow_the_records(body)
 
 
@@ -173,7 +173,7 @@ async def test_acted_on_with_zero_orders_stays_acted_on(app_engine, monkeypatch,
 
 async def test_two_records_on_one_strategy_each_count_their_own_orders_only(app_engine, monkeypatch, cleanup):  # attacks 2, 5
     body, rid, other = await _walk(app_engine, monkeypatch, place="all", legs="given", second=True)
-    assert _find(body, rid)["outcome"] == "completed"
+    assert _find(body, rid)["outcome"] == "acted_on"  # paper: never "completed" (ADR-330 (78)(a))
     assert _find(body, other)["outcome"] == "acted_on"  # the other record's basket placed nothing under ITS id
     assert await b3._timeline_orders(other) == []
 

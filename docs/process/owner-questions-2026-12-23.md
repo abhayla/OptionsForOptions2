@@ -36,3 +36,13 @@ Recommendation: keep 2 minutes. A shorter window can show "paused" when the watc
 slow under load on 2 December (issue 888). Look again after the slowdown fix has had one live day.
 
 Spec basis: REQ-115 AC-6 ("no heartbeat for 2 minutes"), ADR-286.
+
+## Q5 (order-messages thread). What should a list say when it cannot be loaded?
+**Today:** "Could not load this list. Nothing was changed." On Positions the real-position part can show this right after a paper exit was stored.
+**Recommendation:** "Could not load this list." and drop "Nothing was changed."
+**Spec basis:** none (searched: list failed, Nothing was changed, LIST_FAILED_TEXT); ADR-017 covers orders only.
+
+## Q6 (order-messages thread). The server's message when it cannot check for a repeated order
+**Today:** "No order was stored; ..." (code 583). On a repeat of the same press that can be false. The order screens no longer print it.
+**Recommendation:** "The app could not check whether these orders were already placed. Read the Orderbook before you try again."
+**Spec basis:** ADR-017 (no second order while the result is unknown); the sentence itself has no row (searched: 583, request key).

@@ -152,7 +152,7 @@ describe('ADR-330 (49): Exit of an untouched leg exits that leg only', () => {
     expect(S(w).legs.find((l) => l.contract_id === OPEN_IDS[1]).lots).toBe(2)
   })
 
-  it('the user\'s Cancel of the dialog posts nothing; the exit and leg 2\'s change stay as edits (u513), still two pending', async () => {
+  it('the user\'s Cancel of the dialog posts nothing; its exit is cleared (ADR-330 (78)(e)) and leg 2\'s change stays, one pending', async () => {
     const w = await builder()
     await stageLeg2(w)
     S(w).exitPaper(OPEN_IDS[0], 1)
@@ -160,7 +160,7 @@ describe('ADR-330 (49): Exit of an untouched leg exits that leg only', () => {
     await t(w, 'paper-cancel').trigger('click')
     await flushPromises()
     expect(orderPosts()).toHaveLength(0)
-    expect(S(w).pendingOrders).toHaveLength(2)
+    expect(S(w).pendingOrders).toHaveLength(1)
   })
 })
 

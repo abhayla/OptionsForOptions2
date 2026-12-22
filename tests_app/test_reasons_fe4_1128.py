@@ -81,7 +81,7 @@ def test_every_code_sentence_sentence_key_exists_in_the_catalogue():
 
 def test_every_why_sentence_in_the_catalogue_is_known_to_sentence_code():
     """Review F4: a new ``monitoring_why_*`` sentence nobody listed would fall back to the generic reason."""
-    known = ms.SENTENCE_WHYS | ms.SENTENCE_REASONS | {"unknown"}
+    known = ms.SENTENCE_WHYS | ms.SENTENCE_REASONS | {"unknown", "no_plan"}  # no_plan: ADR-330 (78)(d)
     for key in EXPLANATIONS:
         if key.startswith("monitoring_why_"):
             assert key.removeprefix("monitoring_why_") in known, key
