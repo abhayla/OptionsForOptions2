@@ -64,3 +64,28 @@ describe('useMonitoringState asks for the ids it shows', () => {
     vi.doUnmock('@/services/api')
   })
 })
+
+// TR-051 (live paper test, 2 Dec): the server calls a trade paused 2 minutes after the worker's last beat (REQ-115
+// AC-6); the screen must not keep its last "active" for half a minute more on top of that.
+describe('useMonitoringState re-reads soon enough', () => {
+  it('shows a trade paused within 10 seconds of the server saying so', async () => {
+    const { vi } = await import('vitest')
+    vi.useFakeTimers()
+    vi.resetModules()
+    let status = 'active'
+    vi.doMock('@/services/api', () => ({ default: { get: () => Promise.resolve({ data: { strategies: [{ strategy_id: 2, watch_state: status, reason: status }] } }) } }))
+    const { useMonitoringState } = await import('@/lib/monitoringState')
+    const { mount } = await import('@vue/test-utils')
+    const { defineComponent } = await import('vue')
+    let m
+    const w = mount(defineComponent({ setup() { m = useMonitoringState(() => [2]); return () => null } }))
+    await vi.advanceTimersByTimeAsync(0)
+    expect(m.entryOf(2).watch_state).toBe('active')
+    status = 'paused'
+    await vi.advanceTimersByTimeAsync(10000)
+    expect(m.entryOf(2).watch_state).toBe('paused')
+    w.unmount()
+    vi.doUnmock('@/services/api')
+    vi.useRealTimers()
+  })
+})

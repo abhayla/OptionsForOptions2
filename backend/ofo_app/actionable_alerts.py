@@ -68,6 +68,9 @@ _UPDATE_FACTS = text(
     "no_longer_true_since = NULL, escalated_at = CAST(:at AS TIMESTAMPTZ), timeline = g.timeline || jsonb_build_array(jsonb_build_object("
     "'at', CAST(:at AS TIMESTAMPTZ), 'event', 'worse', 'value', CAST(:value_text AS TEXT), "
     "'threshold', CAST(:threshold_text AS TEXT))) WHERE g.id = :id AND g.outcome = 'open'")
+#: FOR SHARE: the last exit holds the strategy's row lock until it commits, so this read waits for it and then answers
+#: 'closed'; a write that got the lock first is committed before the exit's own closing pass, which then closes it
+_TRADE_STATUS = text("SELECT status FROM public.strategies WHERE id = :id AND user_ref = :user_ref FOR SHARE")
 _SET_STOPPED = text(
     "UPDATE public.adjustment_suggestions AS g SET no_longer_true_since = CAST(:at AS TIMESTAMPTZ), "
     "timeline = g.timeline || jsonb_build_array(jsonb_build_object('at', CAST(:at AS TIMESTAMPTZ), "
@@ -240,19 +243,30 @@ def _is_worse(old: Decimal | None, new: Decimal | None, cmp: str | None) -> bool
     return new < old if cmp in _LESS_IS_WORSE else new > old
 
 
+async def trade_closed(conn: Any, user_ref: str, strategy_id: int) -> bool:
+    """TR-006: the trade is closed (its last leg is gone), so nothing more is asked or recorded about its rules. The
+    strategy row stays share-locked until the caller's transaction ends. A missing strategy answers False: the writes
+    refuse it themselves (not found)."""
+    row = (await conn.execute(_TRADE_STATUS, {"id": strategy_id, "user_ref": user_ref})).one_or_none()
+    return row is not None and row[0] == "closed"
+
+
 async def raise_actionable(conn: Any, user_ref: str, strategy_id: int, rule_id: str, kind: str, *,  # noqa: PLR0913
                            at: datetime, value: Decimal | None, threshold: Decimal | None,
-                           trigger_id: str | None = None, stage: str | None = None, **facts: Any) -> Alert:
+                           trigger_id: str | None = None, stage: str | None = None, **facts: Any) -> Alert | None:
     """The one way an actionable alert is raised: ``kind`` is the condition that was met, the rest its facts (``facts``
     go to ``playbook_store.open_suggestion``: group, source, cmp, label, unit, approach, ..., target).
 
     One open row per (strategy, rule): a second call returns the same row; a WORSE value updates value / threshold /
     stage, sets ``escalated_at`` and adds one timeline entry, keeping ``fired_at``; the condition being true again clears
-    ``no_longer_true_since`` (one timeline entry); an equal or better value writes nothing. Never closes anything."""
+    ``no_longer_true_since`` (one timeline entry); an equal or better value writes nothing. Never closes anything.
+    A closed trade gets nothing: None (``trade_closed``)."""
     if kind not in kinds.KINDS or not (kinds.is_actionable(kind) or kind == kinds.LEVEL_WATCH):
         raise ValueError(f"{kind!r} is not an actionable alert kind")
     _aware(at)
     async with conn.begin_nested():
+        if await trade_closed(conn, user_ref, strategy_id):
+            return None
         existing = (await conn.execute(_OPEN_OF_RULE, {"user_ref": user_ref, "strategy_id": strategy_id,
                                                        "rule_id": rule_id})).one_or_none()
         if existing is None:
@@ -366,7 +380,9 @@ async def note_rule_condition(conn: Any, user_ref: str, strategy_id: int, rule_i
 
 async def record_held(conn: Any, user_ref: str, strategy_id: int, rule_id: str, **facts: Any) -> Any:
     """A capped or quiet-time crossing (REQ-170 AC-4): a stored row that is never an alert and never counted; written
-    here so that no other module writes alert-table rows."""
+    here so that no other module writes alert-table rows. None for a closed trade."""
+    if await trade_closed(conn, user_ref, strategy_id):
+        return None
     return await pb.record_held(conn, user_ref, strategy_id, rule_id, **facts)
 
 
