@@ -58,6 +58,17 @@ def _fresh_kite_limiter():
 
 
 @pytest.fixture(autouse=True)
+def _server_clock_restored() -> Iterator[None]:
+    """#905 / #902: ``client_for`` (the scenario client) sets ``outcome.server_now`` to the scenario's clock; the real
+    one is back after every test, so no scenario clock reaches the next test."""
+    from ofo_app.routes import outcome  # noqa: PLC0415 - import order: env placeholders are set at this module's top
+
+    real = outcome.server_now
+    yield
+    outcome.server_now = real
+
+
+@pytest.fixture(autouse=True)
 def _no_charge_rates_by_default(monkeypatch):
     """W-075: the outcome route and the live push load the charge rates in force from the database, cached in
     ``ofo_app.routes.outcome._rates_cache``. Tests that do not care get a cached "no rate set" (never a connection
