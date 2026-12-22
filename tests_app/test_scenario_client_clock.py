@@ -7,7 +7,7 @@ import datetime
 
 from ofo.timeutil import IST
 from ofo_app.routes import outcome
-from test_adjustment_approaches_route import client_for, load
+from test_adjustment_approaches_route import _REAL_SERVER_NOW, client_for, load
 
 
 def test_905_client_for_judges_on_the_scenario_clock() -> None:
@@ -32,7 +32,7 @@ def test_905_a_test_that_set_its_own_clock_keeps_it(monkeypatch) -> None:
 
 def test_905_the_real_clock_is_back_after_a_scenario_test() -> None:
     """Runs after the tests above (file order): the patch never outlives its test."""
-    assert abs(outcome.server_now() - datetime.datetime.now(datetime.UTC)) < datetime.timedelta(seconds=5)
+    assert outcome.server_now is _REAL_SERVER_NOW
 
 
 def test_905_patching_after_the_client_leaves_the_scenario_clock_behind_at_teardown(monkeypatch) -> None:
@@ -43,4 +43,4 @@ def test_905_patching_after_the_client_leaves_the_scenario_clock_behind_at_teard
 
 def test_905_the_next_test_still_reads_the_real_clock() -> None:
     """Runs after the test above (file order)."""
-    assert abs(outcome.server_now() - datetime.datetime.now(datetime.UTC)) < datetime.timedelta(seconds=5)
+    assert outcome.server_now is _REAL_SERVER_NOW
