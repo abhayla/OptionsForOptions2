@@ -1,13 +1,8 @@
 # Owner questions, 23 December 2026 (written at night instead of asked)
 
-## Q1. May cloud threads run the pre-push check with the proxy setting removed for that one command?
-- Recommendation: yes, for this command only. `docs/process/runbook.md` (Before a push) already says to do it.
-- Why it is asked: the cloud session's own rules say not to remove that setting, so a thread will not do it unasked.
-- Without it: 1 of 256 app tests fails (`test_attack2_user_profile_outside_the_door_is_refused_by_the_egress_gate`),
-  the check never says TOTAL PASS, and no thread can push.
-- Spec basis: none (searched: proxy, pre-push).
-
-**Withdrawn 23 Dec:** the failing test was fixed (pull request 908) and the full check passed with the proxy unchanged.
+## Q1. Withdrawn. May cloud threads run the pre-push check with the proxy setting removed?
+- No answer is needed. The one test behind it was fixed (PR 908, same change in PR 910), and the full pre-push check
+  passed with the proxy setting unchanged.
 
 ## Q2. The demo checklist asks for a real order, but the app places none. Which one stands?
 - Checklist row B5 (approved as written, ADR-287, 11 Nov): "The strategy goes to the broker as a real order: basket to
