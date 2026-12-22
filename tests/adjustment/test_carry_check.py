@@ -25,7 +25,7 @@ FRI = datetime.date(2026, 10, 30)  # a session; Saturday 31 Oct follows
 WED = datetime.date(2026, 10, 28)  # Thursday 29 Oct is a normal session
 MON_BEFORE_HOLIDAY = datetime.date(2026, 11, 23)  # Tuesday 24 Nov: Prakash Gurpurb (NSE F&O list)
 HOLIDAY_ITSELF = datetime.date(2026, 11, 24)
-LAST_2026 = datetime.date(2026, 12, 31)  # Thursday: Friday 1 Jan 2027 has no holiday data
+LAST_2027 = datetime.date(2027, 12, 31)  # Friday: 2028 has no holiday data
 #: a test table: Friday 6 Nov 2026 listed as a holiday, so Thursday 5 Nov is before a holiday AND before a weekend
 THU_BEFORE_FRI_HOLIDAY = datetime.date(2026, 11, 5)
 TABLE_FRI_HOLIDAY = {2026: frozenset({datetime.date(2026, 11, 6)})}
@@ -70,8 +70,8 @@ def test_carry_day_kinds_from_the_calendar(today, holidays, kinds):
 
 
 def test_carry_day_kinds_year_missing_is_not_known():
-    assert pe.carry_day_kinds(LAST_2026) is None  # 1 Jan 2027: no data, never assumed a session
-    assert pe.carry_day_kinds(datetime.date(2027, 1, 4)) is None
+    assert pe.carry_day_kinds(LAST_2027) is None  # 2028: no data, never assumed a session
+    assert pe.carry_day_kinds(datetime.date(2028, 1, 3)) is None
 
 
 def test_core_friday_1500_reads_true_through_the_gate():
@@ -100,7 +100,7 @@ def test_monday_before_a_listed_holiday_reads_the_holiday_rule_only():
 
 
 def test_attack1_year_missing_never_fires_and_says_holiday_list_not_known():
-    ev = pe.evaluate(_ic(), _state(LAST_2026), gap_until=GAP)
+    ev = pe.evaluate(_ic(), _state(LAST_2027), gap_until=GAP)
     for rid in (WEEKEND, HOLIDAY):
         got = _result(ev, rid)
         assert len(got) == 1 and isinstance(got[0], pe.NotChecked), got
@@ -110,7 +110,7 @@ def test_attack1_year_missing_never_fires_and_says_holiday_list_not_known():
 
 
 def test_year_missing_before_1500_is_silent():
-    ev = pe.evaluate(_ic(), _state(LAST_2026, hhmm="14:59"), gap_until=GAP)
+    ev = pe.evaluate(_ic(), _state(LAST_2027, hhmm="14:59"), gap_until=GAP)
     assert _result(ev, WEEKEND) == [] and _result(ev, HOLIDAY) == []
 
 
@@ -131,7 +131,7 @@ def test_carry_due_only_from_the_time_on_a_matching_day():
     assert pe.carry_due(body, _state()) is True
     assert pe.carry_due(body, _state(hhmm="14:59")) is False
     assert pe.carry_due(body, _state(WED)) is False
-    assert pe.carry_due(body, _state(LAST_2026)) is False
+    assert pe.carry_due(body, _state(LAST_2027)) is False
 
 
 def test_carry_figures_ride_on_the_rule_value():
