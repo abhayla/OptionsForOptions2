@@ -125,7 +125,7 @@ async def _refuse_off_paper(conn: Any, strategy_id: int, paper: Sequence[Any]) -
     """The one door every paper order passes (ADR-330 (64), (58)).
 
     FD5 N1: a real position (a basket sent and no paper order) or one whose kind cannot be read takes no paper order of
-    any kind (it would turn the kind from real to paper); a held entry refuses only an exit
+    any kind (it would turn the kind from real to paper); a held entry takes every user order
     (``strategy_store.paper_order_refused``). An empty book (kind none) and a paper book pass.
 
     RA G1 (ADR-292 (4)): a ``stop`` is the monitor's, never a user order, and it is never stored on a real, held or
@@ -134,7 +134,7 @@ async def _refuse_off_paper(conn: Any, strategy_id: int, paper: Sequence[Any]) -
     a fact, not an action on the real position). An empty book has nothing to stop: the reducing rule answers it."""
     from ofo_app import position_kind, strategy_store  # noqa: PLC0415 - it reaches the order modules
     if any(o.kind not in _SERVER_KINDS for o in paper) and await strategy_store.paper_order_refused(
-            conn, strategy_id, [o.kind for o in paper]):
+            conn, strategy_id):
         raise StrategyRefused(position_kind.refusal_code(o.kind for o in paper), Failure.CONFLICT)
     if any(o.kind == "stop" for o in paper):
         kind = (await strategy_store.kinds_of(conn, [strategy_id])).get(strategy_id, position_kind.UNKNOWN)

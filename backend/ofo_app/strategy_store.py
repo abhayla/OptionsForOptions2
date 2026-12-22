@@ -171,7 +171,7 @@ _CLAIM_TAG = text(
     "WHEN EXISTS (SELECT 1 FROM public.strategy_held_entries h WHERE h.strategy_id = s.id) THEN 'real' "
     "WHEN EXISTS (SELECT 1 FROM public.paper_orders o WHERE o.strategy_id = s.id) THEN 'paper' "
     "WHEN EXISTS (SELECT 1 FROM public.execution_plans p WHERE p.strategy_id = s.id) THEN 'real' "
-    "ELSE CAST(:fallback AS TEXT) END AS tag FROM public.strategies s WHERE s.id = :id) d "
+    "ELSE CAST(:fallback AS TEXT) END AS tag FROM public.strategies s WHERE s.id = ANY(CAST(:ids AS BIGINT[]))) d "
     "WHERE d.tag IS NOT NULL ON CONFLICT (strategy_id) DO NOTHING")
 _READ_TAG = text("SELECT tag FROM public.strategy_position_tags WHERE strategy_id = :id")
 
@@ -181,8 +181,22 @@ async def claim_tag(conn: Any, strategy_id: int, fallback: str | None = None) ->
     None when nothing is stored (a draft). ``fallback`` ('paper') is what the caller's own first order makes it when no
     held entry, paper order or execution plan says otherwise. A write or read that fails PROPAGATES (fail closed)."""
     async with conn.begin_nested():
-        await conn.execute(_CLAIM_TAG, {"id": strategy_id, "fallback": fallback})
+        await conn.execute(_CLAIM_TAG, {"ids": [strategy_id], "fallback": fallback})
         return (await conn.execute(_READ_TAG, {"id": strategy_id})).scalar()
+
+
+_CLAIM_READ_TAGS = text(
+    f"WITH claimed AS ({_CLAIM_TAG.text} RETURNING strategy_id, tag) "  # noqa: S608 constant statement
+    "SELECT strategy_id, tag FROM claimed UNION ALL "
+    "SELECT strategy_id, tag FROM public.strategy_position_tags WHERE strategy_id = ANY(CAST(:ids AS BIGINT[]))")
+
+
+async def _claim_read_tags(conn: Any, strategy_ids: list[int]) -> dict[int, str]:
+    """The same first-read claim for many strategies, in ONE statement however many they are (a basket sent by Execute
+    has no tag until its first read, and that read may list every strategy). A row another transaction claimed at the
+    same instant can be missing from this answer: it reads unknown this once (fail closed)."""
+    rows = await conn.execute(_CLAIM_READ_TAGS, {"ids": strategy_ids, "fallback": None})
+    return {int(t.strategy_id): t.tag for t in rows.all()}
 
 
 async def kinds_of(conn: Any, strategy_ids: list[int]) -> dict[int, str]:
@@ -196,21 +210,23 @@ async def kinds_of(conn: Any, strategy_ids: list[int]) -> dict[int, str]:
         return {}
     out = dict.fromkeys(ids, position_kind.UNKNOWN)
     tags = {int(t.strategy_id): t.tag for t in (await conn.execute(_TAGS, {"ids": ids})).all()}
-    for r in (await conn.execute(_KINDS, {"ids": ids})).all():
-        tag = tags.get(int(r.id))
-        if tag is None and r.has_order is True and r.held is False:
-            tag = await claim_tag(conn, int(r.id))  # a basket sent by Execute: the first read stores its tag, once
-        out[int(r.id)] = position_kind.kind_of(r.has_order, tag, r.held)
+    rows = (await conn.execute(_KINDS, {"ids": ids})).all()
+    # a basket sent by Execute: the first read stores its tag, once
+    untagged = [int(r.id) for r in rows if int(r.id) not in tags and r.has_order is True and r.held is False]
+    if untagged:
+        tags |= await _claim_read_tags(conn, untagged)
+    for r in rows:
+        out[int(r.id)] = position_kind.kind_of(r.has_order, tags.get(int(r.id)), r.held)
     return out
 
 
-async def paper_order_refused(conn: Any, strategy_id: int, order_kinds: Iterable[str]) -> bool:
-    """FD5 N1 (ADR-330 (64), (58)): True when a USER paper order of these kinds must be refused for this strategy. An
-    unreadable kind (or a strategy not found) always refuses (fail closed); a REAL position that is not held at a
-    broker (a basket was sent and no paper order exists) takes no paper order of any kind, because the order would
-    turn its kind from real to paper; a held entry (ADR-292 (4): the user records each broker change with the paper
-    forms) refuses only an exit (ADR-330 (64): no exit here), and its kind stays real whatever is recorded. A read
-    that fails answers the not-available refusal (nothing stored)."""
+async def paper_order_refused(conn: Any, strategy_id: int) -> bool:
+    """FD5 N1 (ADR-330 (73), (58)): True when a USER paper order must be refused for this strategy. An unreadable
+    kind (or a strategy not found) always refuses (fail closed); a REAL position that is not held at a broker (a basket
+    was sent and no paper order exists) takes no paper order of any kind, because the order would turn its kind from
+    real to paper. A held entry takes every user order, the exit too (ADR-292 (4): the user records each broker change
+    with the paper forms; ADR-330 (73) withdraws (64)'s "no exit here"), and its kind stays real whatever is recorded.
+    A read that fails answers the not-available refusal (nothing stored)."""
     from sqlalchemy.exc import SQLAlchemyError  # noqa: PLC0415 - only this answer needs it
 
     try:
@@ -223,8 +239,7 @@ async def paper_order_refused(conn: Any, strategy_id: int, order_kinds: Iterable
         return True
     if kind != "real":
         return False
-    held = bool((await conn.execute(_HELD, {"id": strategy_id})).scalar())
-    return not held or "exit" in set(order_kinds)
+    return not bool((await conn.execute(_HELD, {"id": strategy_id})).scalar())
 
 
 async def is_held(conn: Any, strategy_id: int) -> bool:
@@ -869,17 +884,14 @@ async def version_saved(conn: Any, version: StoredVersion) -> sf.SavedDefinition
 
 async def list_strategies(conn: Any, user_ref: str) -> list[StrategySummary]:
     rows = (await conn.execute(_LIST, {"user_ref": user_ref})).all()
+    # a basket sent by Execute has no stored tag until first read: claimed for all such rows at once (never per row)
+    untagged = [int(r.id) for r in rows
+                if r.position_tag is None and r.has_order is True and r.held_at_broker is False]
+    claimed = await _claim_read_tags(conn, untagged) if untagged else {}
     return [StrategySummary(int(r.id), r.underlying, r.status, r.created_at, r.updated_at, r.name,
                             len(r.legs), _first_leg(r.legs), r.can_delete is True, r.scenario_id,
                             r.has_paper_order is True, r.has_order is True, r.held_at_broker is True,
-                            await _tag_of_row(conn, r), int(r.revision)) for r in rows]
-
-
-async def _tag_of_row(conn: Any, r: Any) -> str | None:
-    """The stored tag of a list row; an order, no tag and no held entry: it is stored now (``claim_tag``)."""
-    if r.position_tag is None and r.has_order is True and r.held_at_broker is False:
-        return await claim_tag(conn, int(r.id))
-    return r.position_tag
+                            r.position_tag or claimed.get(int(r.id)), int(r.revision)) for r in rows]
 
 
 def _first_leg(legs: Sequence[Mapping[str, Any]]) -> FirstLeg:

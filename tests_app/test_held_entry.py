@@ -250,11 +250,9 @@ async def test_an_add_order_with_a_held_block_is_422(db):
 
 
 # ---- GC-TRACK1 k09: broker changes are recorded with the existing exit and add forms (no new code) ----
-async def test_add_orders_on_a_held_condor_move_the_figures_and_an_exit_is_a_record_and_the_held_row_stays(db):
-    """GC-TRACK1 k09 (ADR-292 (4)) records a broker ADD with the paper form; ADR-330 (64) (owner 27 Nov: a real position
-    has no exit in the app, I-158) refused the EXIT form for a held condor. Lane R1 (ADR-330 (73)) rewrites that: the
-    exit is stored as a RECORD (201, ``stored_not_sent``), never a paper order, so the book and the held row are
-    unchanged; the add stays a paper order (Q3 interim)."""
+async def test_add_and_exit_on_a_held_condor_move_the_figures_are_noted_not_sent_and_the_held_row_stays(db):
+    """GC-TRACK1 k09 (ADR-292 (4)): the user records a broker ADD and EXIT with the paper forms. ADR-330 (73) withdraws
+    (64)'s "no exit here": both are written to the held book and noted "Not sent to Zerodha"; nothing is sent."""
     app, stored, *_ = await _setup(db)
     assert (await _post(app, stored, _held_body(stored, {"entry_at": ENTERED.isoformat(), "broker": "Upstox"}))
             ).status_code == HTTPStatus.CREATED
@@ -264,11 +262,13 @@ async def test_add_orders_on_a_held_condor_move_the_figures_and_an_exit_is_a_rec
     out = await _post(app, stored, {"orders": [{"contract_id": sold_call, "kind": "exit", "price": "1.00", **leg}]})
     assert out.status_code == HTTPStatus.CREATED, out.text
     assert out.json()["stored_not_sent"] is True and out.json()["record"]["action"] == "exit"
-    assert await _stored(db, stored.id) == (4, held_before)  # four legs; the exit is a record, not an order
+    assert await _stored(db, stored.id) == (5, held_before)  # four legs + the exit
+    assert {p["contract_id"]: p["net_quantity"] for p in out.json()["positions"]}.get(sold_call, 0) == 0
     added = await _post(app, stored, {"orders": [{"contract_id": bought_call, "kind": "add", "price": "13.00",
                                                   **leg}]})
     assert added.status_code == HTTPStatus.CREATED, added.text
     assert {p["contract_id"]: p["net_quantity"] for p in added.json()["positions"]}[bought_call] == 130  # noqa: PLR2004
     assert added.json()["orders"][-1]["price"] == "13.00"  # the typed price is the stored price
-    assert await _stored(db, stored.id) == (5, held_before)  # four legs + the add; the held row is unchanged
+    assert added.json()["record"]["action"] == "add"
+    assert await _stored(db, stored.id) == (6, held_before)  # the held row is unchanged
     assert added.json()["held"]["broker"] is not None

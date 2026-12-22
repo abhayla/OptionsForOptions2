@@ -142,7 +142,7 @@ async def _orders(db, stored) -> int:
                              {"i": stored.id})).scalar_one()
 
 
-async def test_877_an_exit_for_a_real_position_is_stored_as_a_record_and_no_paper_order(db, notified):
+async def test_877_an_exit_for_a_held_position_is_written_to_its_book_and_noted_not_sent(db, notified):
     from test_paper_armed_exits import _order as _body_of  # noqa: PLC0415
     from test_paper_routes import _new  # noqa: PLC0415
     app, stored, ids = await _held(db)
@@ -152,7 +152,7 @@ async def test_877_an_exit_for_a_real_position_is_stored_as_a_record_and_no_pape
                              json={"orders": [_body_of(_new(ids[0], "BUY", 65, "30", "exit"))]})
     assert reply.status_code == HTTPStatus.CREATED, reply.text
     assert reply.json()["stored_not_sent"] is True and reply.json()["record"]["action"] == "exit"
-    assert await _orders(db, stored) == before  # a record, never a paper order
+    assert await _orders(db, stored) == before + 1  # ADR-292 (4): the held book records the exit; nothing is sent
 
 
 async def test_877_a_stop_for_a_real_position_on_the_paper_route_is_stored_armed_and_recorded(db, notified):

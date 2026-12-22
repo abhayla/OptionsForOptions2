@@ -357,6 +357,7 @@ LINES: dict[str, tuple[str, ...]] = {
         "export const REAL_ADD_DIALOG_TEXT = 'This stores your add in the app as a record and a reminder. It does not place an order and does not change your Zerodha position. Place it in Kite.'",
         "export const REAL_STORED_NOT_REFRESHED_TEXT = 'Stored in the app. Not sent to Zerodha. Place it in Kite. Loading the position again.'",
         "export const REAL_EXIT_STORED_TEXT = 'Exit stored. Not sent to Zerodha. Place it in Kite. This position stays open here until Zerodha shows it closed.'",
+        "export const REAL_HELD_EXIT_STORED_TEXT = 'Exit stored. Not sent to Zerodha. Place it in Kite.'",
         "export const REAL_STOPS_TEXT = 'Stop stored for this real position. When it is reached you get an alert. Nothing is sent to Zerodha. Place the exit in Kite.'",
         "export const REAL_ROW_TEXT = 'Real position. Zerodha shows its quantity and P&L. Exits and stops you store here are not sent. Place them in Kite.'",
     ),

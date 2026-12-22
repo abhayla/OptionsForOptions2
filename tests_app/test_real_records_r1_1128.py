@@ -89,7 +89,10 @@ async def test_an_unreadable_kind_refuses_every_order_and_stores_nothing(db, not
     assert await _records(db, stored.id) == [] and await _count(db, stored.id) == 0
 
 
-async def test_a_held_position_stores_its_exit_as_a_record_and_its_add_stays_a_paper_order(db, notified):
+async def test_a_held_position_writes_its_exit_and_add_to_its_own_book_and_notes_each_as_a_record(db, notified):
+    """ADR-292 (4) + ADR-330 (73): a held position's book is the app's record of what is held, so an exit closes there
+    as an add opens there; each action is also one record (the "Not sent to Zerodha" line). Replaces Lane R1's Q3
+    interim (held exit a record only), under which an exited held leg stayed open for ever."""
     import datetime as _dt  # noqa: PLC0415
 
     from ofo.marketdata.kite_provider import IST  # noqa: PLC0415
@@ -98,12 +101,14 @@ async def test_a_held_position_stores_its_exit_as_a_record_and_its_add_stays_a_p
     app, stored, ids = await _book(db, max_adjustments=None)  # no plan maximum: the add below is not the limit's test
     await held_entry_store.record(db, stored.id, _dt.datetime(2026, 11, 27, 10, 0, tzinfo=IST), "Zerodha")
     before = await _count(db, stored.id)
-    reply = await _post(app, stored.id, [_new(ids[0], "BUY", 65, "30", "exit")])
+    reply = await _post(app, stored.id, [_new(ids[2], "BUY", 65, "30", "exit")])
     assert reply.status_code == HTTPStatus.CREATED, reply.text[:300]
-    assert [r[0] for r in await _records(db, stored.id)] == ["exit"] and await _count(db, stored.id) == before
-    reply = await _post(app, stored.id, [_new(ids[2], "SELL", 65, "82.75", "add")])  # Q3 interim: as before
+    assert reply.json()["stored_not_sent"] is True
+    assert [r[0] for r in await _records(db, stored.id)] == ["exit"] and await _count(db, stored.id) == before + 1
+    reply = await _post(app, stored.id, [_new(ids[3], "BUY", 65, "82.75", "add")])
     assert reply.status_code == HTTPStatus.CREATED, reply.text[:300]
-    assert await _count(db, stored.id) == before + 1 and len(await _records(db, stored.id)) == 1
+    assert await _count(db, stored.id) == before + 2
+    assert [r[0] for r in await _records(db, stored.id)] == ["exit", "add"]
 
 
 async def test_a_paper_strategy_is_unchanged_it_stores_orders_and_carries_no_record(db, notified):
@@ -244,7 +249,7 @@ async def test_the_paper_list_names_a_real_row_with_its_newest_record(db, notifi
     await held_entry_store.record(db, stored.id, _dt.datetime(2026, 11, 27, 10, 0, tzinfo=IST), "Zerodha")
     first = (await _paper_list(app))[stored.id]
     assert (first["position_kind"], first["stored_not_sent"], first["record"]) == ("real", True, None)
-    reply = await _post(app, stored.id, [_new(ids[0], "BUY", 65, "30", "exit")])
+    reply = await _post(app, stored.id, [_new(ids[2], "BUY", 65, "30", "exit")])  # legs 0 and 1 are already exited
     assert reply.status_code == HTTPStatus.CREATED, reply.text[:300]
     row = (await _paper_list(app))[stored.id]
     assert row["position_kind"] == "real" and row["stored_not_sent"] is True

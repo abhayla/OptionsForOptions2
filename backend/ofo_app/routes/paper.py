@@ -1571,20 +1571,26 @@ async def _refuse_real_position(db: Any, strategy_id: int) -> str:
     return kind
 
 
-async def _records_door(db: Any, strategy_id: int, kind: str, orders: Sequence[Any]) -> bool:
-    """Lane R1: whether this basket is stored as RECORDS (a real position's action) and not as paper orders. A real
-    position that is not held: always. A held position (ADR-292 (4), Q3 interim: its add and open stay paper orders):
-    only a basket of exits; an exit mixed with other kinds is refused (one basket, one place)."""
+async def _records_door(db: Any, strategy_id: int, kind: str) -> bool:
+    """Lane R1: whether this basket is stored as RECORDS only (no book to write). A real position sent from the app has
+    no book: always. A held position (ADR-292 (4): the user records each broker change, exit included, with the paper
+    forms) writes its own book, so any basket (an adjustment's exit + add too) takes the book's path and is ALSO noted
+    as records (``_note_records``). Nothing is sent to a broker on either path (ADR-281)."""
     if not position_kind.takes_records(kind):
         return False
-    if not await store.is_held(db, strategy_id):
-        return True
-    exits = [o.kind == "exit" for o in orders]
-    if exits and all(exits):
-        return True
-    if any(exits):
-        raise StrategyRefused("user_input_request_not_available", Failure.CONFLICT)
-    return False
+    return not await store.is_held(db, strategy_id)
+
+
+async def _note_records(db: Any, user_ref: str, strategy_id: int, orders: Sequence[Any], facts: tuple) -> None:
+    """A held position's action, already written to its own book in this transaction, is also noted as one record per
+    action: the row's "Not sent to Zerodha" line (ADR-330 (73)). ``facts``: the server's exit prices, the time, the
+    request key."""
+    exit_prices, at, key = facts
+    for action in dict.fromkeys(o.kind for o in orders):
+        legs = [real_action_store.Leg(o.contract_id, o.side, o.quantity, exit_prices.get(i, o.price))
+                for i, o in enumerate(orders) if o.kind == action]
+        await real_action_store.record(db, user_ref=user_ref, strategy_id=strategy_id, action=action, legs=legs,
+                                       stored_at=at, request_key=key)
 
 
 async def _real_fields(db: Any, strategy_id: int, user_ref: str, kind: str | None, key: Any = None) -> dict[str, Any]:
@@ -1627,7 +1633,7 @@ async def place_paper_orders(strategy_id: int, body: PaperOrdersIn,  # noqa: PLR
     arrived = getattr(getattr(request, "state", None), "arrived_at", entered)  # RA F-1: before the dependencies
     stored = await _load_strategy(db, user_ref, strategy_id)
     kind = await _refuse_real_position(db, strategy_id)  # Lane R1: the ONE kind read; before any key is claimed
-    to_records = await _records_door(db, strategy_id, kind, body.orders)  # a real action: a record, not an order
+    to_records = await _records_door(db, strategy_id, kind)  # a sent basket: a record, not an order
     shown = "paper" if kind == "none" else kind  # the first paper order makes it paper (the store writes the tag)
     key = body.client_request_id
     sent = {} if key is None else body.model_dump(mode="json", exclude={"client_request_id"})
@@ -1643,6 +1649,7 @@ async def place_paper_orders(strategy_id: int, body: PaperOrdersIn,  # noqa: PLR
                 db, stored, user_ref, shown, key, (ctx, feed, now(), rates),
                 first.get("result", {}).get("cancelled_stops", [])))
     stage: dict[str, Any] = {"commit_started": False, "key": key, "sent": sent, "records": to_records,
+                             "noted": position_kind.takes_records(kind) and not to_records,
                              "deadline": arrived + COMMIT_DEADLINE_S}
     try:
         placed_at, cancelled = await _place_orders(db, strategy_id, stored, body, (
@@ -1707,8 +1714,6 @@ async def _answer(db: Any, stored: Any, user_ref: str, kind: str, key: Any, deps
     out = (await _book(db, stored, orders, ctx, feed, at, rates, cancelled=cancelled) if orders
            else _no_paper_book(stored, at, cancelled))
     fields = await _real_fields(db, stored.id, user_ref, kind, key)
-    if position_kind.takes_records(kind):
-        fields["status_word"] = store.status_word(stored.status, True)
     kept = {name: value for name, value in out if name in out.model_fields_set}  # rebuilt by validation (frozen)
     return PaperBookOut.model_validate({**kept, **fields})
 
@@ -1807,6 +1812,8 @@ async def _place_orders(  # noqa: C901, PLR0912, PLR0913, PLR0915
         if body.held is not None and len(book) != len(body.orders):  # the store's own first-fill view, under its lock
             raise StrategyRefused("held_entry_not_a_first_open_basket")  # rolled back below: nothing stored
         await _record_held(db, strategy_id, body.held)  # ADR-292: the held row and its first basket: one transaction
+        if stage.get("noted"):
+            await _note_records(db, user_ref, strategy_id, body.orders, (exit_prices, placed_at, stage.get("key")))
         cancelled_out = await _stops_out(db, stored, state, cancelled)
         if stage.get("key") is not None:
             await request_key.finish_in_transaction(db, user_ref, stage["key"], {"cancelled_stops": cancelled_out})

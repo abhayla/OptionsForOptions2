@@ -187,7 +187,7 @@ async def refuse_real_position(db: Any, strategy_id: int, orders: Sequence[Any])
     if all(o.kind in SERVER_KINDS for o in orders):
         return
     from ofo_app import position_kind, strategy_store  # noqa: PLC0415
-    if await strategy_store.paper_order_refused(db, strategy_id, [o.kind for o in orders]):
+    if await strategy_store.paper_order_refused(db, strategy_id):
         raise StrategyRefused(position_kind.refusal_code(o.kind for o in orders), Failure.CONFLICT)
 
 

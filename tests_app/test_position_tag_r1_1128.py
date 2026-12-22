@@ -61,7 +61,7 @@ async def test_an_order_with_no_tag_and_no_derivation_fails_closed(db, monkeypat
 
     async def refused(*_a, **_k):
         raise DBAPIError("x", {}, Exception("no"))
-    monkeypatch.setattr(strategy_store, "claim_tag", refused)
+    monkeypatch.setattr(strategy_store, "_claim_read_tags", refused)
     with pytest.raises(DBAPIError):
         await strategy_store.kinds_of(db, [stored.id])
 

@@ -58,22 +58,22 @@ async def test_i158_an_unknown_kind_is_refused_at_the_tracking_exit(db, monkeypa
     assert await _count(db, stored.id) == before
 
 
-async def test_i158_place_checked_refuses_a_user_exit_on_a_held_strategy_but_not_a_server_stop(db):
-    """The write itself (not the route) refuses; a server-written kind is never refused."""
+async def test_i158_the_write_refuses_a_user_exit_on_a_sent_basket_and_takes_it_on_a_held_strategy(db):
+    """ADR-330 (73) withdraws (64)'s "no exit" for a held position (ADR-292 (4): he records it); a basket sent from the
+    app still takes no paper order (it would turn the kind paper); a server-written kind is never refused here."""
     import pytest  # noqa: PLC0415
     from ofo_app import paper_limit, paper_store  # noqa: PLC0415
     from ofo_app.strategy_refused import StrategyRefused  # noqa: PLC0415
-    _app, stored, _ids = await _held_book(db)
-    rows = await paper_store.load(db, stored.id)
-    cid = rows[0].order.contract_id
-    new = paper_store.NewOrder(cid, "BUY", rows[0].order.quantity, rows[0].order.price, "exit",
+    _app, sent, ids = await _sent_basket(db)
+    new = paper_store.NewOrder(ids[0], "BUY", 65, Decimal("30"), "exit",
                                datetime.datetime(2026, 11, 27, 11, 0, tzinfo=IST))
     with pytest.raises(StrategyRefused) as err:
-        await paper_limit.place_checked(db, "u", stored.id, [new], entry=None, ctx=None, at=new.placed_at,
-                                        reader=None, rates=None, settings={})
+        await paper_limit.refuse_real_exit(db, sent.id, [new])
     assert str(err.value) == "real_position_exit_refused"
-    stop = paper_store.NewOrder(cid, "BUY", rows[0].order.quantity, rows[0].order.price, "stop", new.placed_at)
-    assert await paper_limit.refuse_real_exit(db, stored.id, [stop]) is None
+    stop = paper_store.NewOrder(ids[0], "BUY", 65, Decimal("30"), "stop", new.placed_at)
+    assert await paper_limit.refuse_real_exit(db, sent.id, [stop]) is None
+    _app, held, _ids = await _held_book(db)
+    assert await paper_limit.refuse_real_exit(db, held.id, [new]) is None
 
 
 async def test_item3_a_failing_kinds_read_propagates_and_is_never_no_kinds(db):
@@ -131,19 +131,18 @@ async def _kind(db, stored) -> str:
     return (await strategy_store.kinds_of(db, [stored.id]))[stored.id]
 
 
-async def test_n1_a_held_entry_records_an_add_and_an_open_but_refuses_an_exit_and_keeps_its_kind(db):
-    """ADR-292 (4): the user records a broker change on a held position with the paper forms; ADR-330 (64): no exit
-    (I-158, above). The kind stays real: the held row, not the order, makes it real."""
-    import pytest  # noqa: PLC0415
+async def test_n1_a_held_entry_takes_an_add_an_open_and_an_exit_and_keeps_its_kind(db):
+    """ADR-292 (4): the user records every broker change on a held position with the paper forms, the exit too
+    (ADR-330 (73) withdraws (64)). The kind stays real: the held row, not the order, makes it real."""
     from ofo_app import paper_limit, paper_store  # noqa: PLC0415
-    from ofo_app.strategy_refused import StrategyRefused  # noqa: PLC0415
     _app, stored, _ids = await _held_book(db)
-    first = (await paper_store.load(db, stored.id))[0].order
+    first = (await paper_store.load(db, stored.id))[2].order  # legs 0 and 1 are already exited in this book
     before = await _count(db, stored.id)
-    exit_ = paper_store.NewOrder(first.contract_id, "BUY", first.quantity, first.price, "exit", _ADD_AT)
-    with pytest.raises(StrategyRefused):
-        await paper_store.place(db, stored.user_ref, stored.id, [exit_])
-    assert await _count(db, stored.id) == before
+    closing = "BUY" if first.side == "SELL" else "SELL"
+    exit_ = paper_store.NewOrder(first.contract_id, closing, first.quantity, first.price, "exit", _ADD_AT)
+    await paper_store.place(db, stored.user_ref, stored.id, [exit_])
+    assert await _count(db, stored.id) == before + 1
+    before += 1
     add = paper_store.NewOrder(first.contract_id, first.side, first.quantity, first.price, "add", _ADD_AT)
     await paper_store.place(db, stored.user_ref, stored.id, [add])
     assert await _count(db, stored.id) == before + 1
