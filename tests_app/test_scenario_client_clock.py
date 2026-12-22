@@ -33,3 +33,14 @@ def test_905_a_test_that_set_its_own_clock_keeps_it(monkeypatch) -> None:
 def test_905_the_real_clock_is_back_after_a_scenario_test() -> None:
     """Runs after the tests above (file order): the patch never outlives its test."""
     assert abs(outcome.server_now() - datetime.datetime.now(datetime.UTC)) < datetime.timedelta(seconds=5)
+
+
+def test_905_patching_after_the_client_leaves_the_scenario_clock_behind_at_teardown(monkeypatch) -> None:
+    """Review finding: ``monkeypatch`` is undone after the restore fixture, and it saved the scenario clock as "old"."""
+    client_for(load("ADJ-02"))
+    monkeypatch.setattr(outcome, "server_now", lambda: datetime.datetime(2030, 1, 7, 12, 0, tzinfo=IST))
+
+
+def test_905_the_next_test_still_reads_the_real_clock() -> None:
+    """Runs after the test above (file order)."""
+    assert abs(outcome.server_now() - datetime.datetime.now(datetime.UTC)) < datetime.timedelta(seconds=5)
