@@ -1788,6 +1788,8 @@ _EXPLANATIONS: tuple[ExplanationTemplate, ...] = (
                         {"label": PlaybookTriggerLabel, "value": PlaybookField, "threshold": PlaybookField,
                          "approach": ApproachLabel, "cost": Rupees, "count": Count}),
     ExplanationTemplate("plan_target_words", "values_seen", "{pct} % of max profit", {"pct": PlaybookField}),
+    ExplanationTemplate("plan_target_words_at_zero", "values_seen",
+                        "{pct} % of max profit (if the index falls to 0)", {"pct": PlaybookField}),
     ExplanationTemplate("plan_stop_words_loss", "values_seen", "{pct} % of max loss", {"pct": PlaybookField}),
     ExplanationTemplate("plan_stop_words_margin", "values_seen", "{margin} % of margin", {"margin": PlaybookField}),
     ExplanationTemplate("plan_stop_words_either", "values_seen",

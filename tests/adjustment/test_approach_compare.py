@@ -39,6 +39,7 @@ from ofo.adjustment.compare import (
     leaders,
 )
 from ofo.adjustment.preferences import from_values as _prefs_from
+from ofo.adjustment.what_changes import block
 from ofo.engine.adjust_money import closed_booked, stand_in_basket_margin
 from ofo.engine.black_scholes import Greeks
 from ofo.engine.legs import Action, Instrument, Leg
@@ -472,3 +473,38 @@ def test_d04_a_strategy_with_no_open_leg_counts_nothing_it_does_not_trade():
     empty = replace(cols[0], built=replace(cols[0].built, trades=(), after=(), closed=()))
     adj = row(compare([empty], replace(ctx, adjustments_used=2, adjustments_max=2)), "adjustments")
     assert adj.values["A-36"].text == "2 of 2"
+
+
+def _long_put_column():
+    """A column whose whole trade is one long put: its max profit is only the payoff with the index at 0."""
+    _sc, cols, ctx = build_columns("ADJ-02")
+    put = next(x for x in cols[0].built.after if x.type == "PE")
+    after = (replace(put, side="BUY"),)
+    long_put = Strategy((Leg(Action.BUY, Instrument.PE, put.strike, put.expiry, 75, D("80")),))
+    whole = whole_trade_after(long_put, booked_pnl=D(0), paid_charges=D(0), adjustment_charges=D(0),
+                              open_exit_charges=D(0))
+    return replace(cols[0], whole=whole, built=replace(cols[0].built, after=after)), cols[0], ctx
+
+
+def test_fresh_cell_says_when_its_profit_is_the_value_at_index_zero():
+    flagged, plain, ctx = _long_put_column()
+    from test_compare_cost_rows import RATES  # noqa: PLC0415 - that module imports this one
+
+    ctx = replace(ctx, rates=RATES)
+    assert _Rows(flagged, ctx).fresh().at_index_zero is True
+    assert _Rows(plain, ctx).fresh().at_index_zero is False
+
+
+def test_change_in_max_profit_says_when_either_figure_is_the_value_at_index_zero():
+    flagged, plain, ctx = _long_put_column()
+    top = plain.whole.after_charges.max_profit
+    assert _Rows(flagged, ctx, top).max_profit_change().at_index_zero is True
+    assert _Rows(plain, ctx, top, True).max_profit_change().at_index_zero is True
+    assert _Rows(plain, ctx, top).max_profit_change().at_index_zero is False
+
+
+def test_what_changes_max_profit_row_says_which_side_is_the_value_at_index_zero():
+    flagged, plain, ctx = _long_put_column()
+    rows = {r.id: r for r in block(flagged, ctx, plain).rows}
+    assert (rows["max_profit"].before_at_zero, rows["max_profit"].after_at_zero) == (False, True)
+    assert all(not r.before_at_zero and not r.after_at_zero for r in rows.values() if r.id != "max_profit")

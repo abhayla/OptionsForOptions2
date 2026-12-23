@@ -359,21 +359,27 @@ class Bases:
     max_profit: Decimal | None = None
     max_loss: Decimal | None = None
     lots: int | None = None
+    max_profit_at_zero: bool = False  # #692: max_profit is only the value with the index at 0
 
 
 def bases_of(tracked: Any, market: Any, rates: Any) -> Bases:
     base = getattr(tracked, "stop_base", None)
     loss = getattr(base, "max_loss", None)
-    profit = None
+    profit, at_zero = None, False
     if market is not None:
         try:
-            profit = check.max_profit_of(tracked, market, rates)
+            profit, at_zero = check.max_profit_base(tracked, market, rates)
         except Exception:  # noqa: BLE001 - an optional display figure: unknown, never a guess; logged
             log.warning("adjustment plan: max profit not worked out for the rupee figures", exc_info=True)
     legs = getattr(getattr(tracked, "position", None), "legs", None) or ()
     counts = {x.lots for x in legs}  # LP-3: the per-lot figure only when every leg has the same lot count
     return Bases(profit, loss if isinstance(loss, Decimal) and loss.is_finite() else None,
-                 counts.pop() if len(counts) == 1 else None)
+                 counts.pop() if len(counts) == 1 else None, at_zero)
+
+
+def _target_words_id(at_zero: bool) -> str:
+    """#692: the target's words say when the max profit under it is only the value with the index at 0."""
+    return "plan_target_words_at_zero" if at_zero else "plan_target_words"
 
 
 def _rupee_guard(guards: dict, key: str) -> Decimal | None:
@@ -422,11 +428,13 @@ def with_rupee_figures(values: dict[str, Any], body: dict, bases: Bases, *, kind
         target = figs.from_rupees(level, bases.max_profit, bases.lots)
         out["target"] = target.percent
         out["target_words"] = None if target.percent is None else render_explanation(
-            "plan_target_words", pct=format(target.percent, "f"))
+            _target_words_id(bases.max_profit_at_zero), pct=format(target.percent, "f"))
     elif values.get("target") is None:
         target = figs.NONE
     else:
         target = figs.from_percent(values["target"], bases.max_profit, bases.lots)
+    if bases.max_profit_at_zero and out.get("target") is not None and target.rupees is not None:
+        out["target_words"] = render_explanation("plan_target_words_at_zero", pct=format(Decimal(out["target"]), "f"))
     level = _rupee_guard(guards, sl.RUPEE_LOSS_KEY)
     out["stop_source"] = SOURCE_PERCENT if level is None else SOURCE_RUPEES
     out["stop_warning"] = _stop_warning(level, bases.max_loss)
@@ -816,7 +824,8 @@ def preview_stop_figures(body: dict | None, saved_before: bool, kind: str | None
 
 
 def _level_out(percent_raw: str | None, rupees_raw: str | None, base: Decimal | None, lots: int | None,  # noqa: PLR0913
-               field: str, words_id: str) -> dict[str, Any] | None:
+               field: str, words_id: str, *,
+               at_zero: bool = False) -> dict[str, Any] | None:
     """One level from what was typed: percent or rupees (ADR-330 (5), (77)); both given is refused (same sentence as a
     plan save), agreeing or not. Nothing typed -> None. The server works both figures out; the browser prints them."""
     if percent_raw not in (None, "") and rupees_raw not in (None, ""):  # both boxes of one level: refused as on a save
@@ -829,6 +838,8 @@ def _level_out(percent_raw: str | None, rupees_raw: str | None, base: Decimal | 
         found = figs.from_percent(pct, base, lots)
     else:
         return None
+    if at_zero:
+        words_id = _target_words_id(True)
     words = None if found.percent is None else render_explanation(words_id, pct=format(found.percent, "f"))
     return {"percent": found.percent, "rupees": found.rupees, "per_lot": found.per_lot, "words": words,
             "rupee_words": _rupee_words(found)}
@@ -856,7 +867,7 @@ async def read_levels(  # noqa: PLR0913 - FastAPI dependencies, one per input
     bases = bases_of(tracked, market, rates)
     try:
         reply = {"target": _level_out(target, target_rupees, bases.max_profit, bases.lots, "target_rupees",
-                                      "plan_target_words"),
+                                      "plan_target_words", at_zero=bases.max_profit_at_zero),
                  "stop": _level_out(stop, stop_rupees, bases.max_loss, bases.lots, "stop_rupees",
                                     "plan_stop_words_loss")}
         if reply["stop"] is not None:  # the one stop sentence of the saved plan, for the level typed (ADR-330 (5)/LP-2)

@@ -211,6 +211,7 @@ Every platform message template, as written. `{name}` is a typed slot filled at 
 | `rule_observation` | values_seen | {input} {value} {op} {threshold} |
 | `plan_no_exit_rule` | rule | No exit rule is defined. This strategy is still monitored, but no exit alert of yours will fire. You may want to consider defining an exit condition. |
 | `plan_no_adjustment_rule` | rule | No adjustment rule is defined. This strategy is still monitored; the platform may point out an adjustment opportunity, but no rule of yours will trigger. |
+| `plan_target_words_at_zero` | values_seen | {pct} % of max profit (if the index falls to 0) |
 | `scenario_estimated_unavailable` | values_seen | Estimated Now is unavailable: no implied volatility for {legs} |
 | `scenario_caption` | values_seen | {underlying} at expiry | You make/lose |
 | `strike_none` | values_seen | '' |

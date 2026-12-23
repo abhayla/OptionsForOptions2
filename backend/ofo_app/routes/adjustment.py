@@ -893,7 +893,8 @@ def _what_changes_out(b: what_changes.Block) -> dict:
     return {"title": b.title, "reason_line": b.reason_line,
             "rows": [{"id": r.id, "label": r.label, "before_text": r.before_text, "after_text": r.after_text,
                       "direction": r.direction, "direction_text": r.direction_text,
-                      "unavailable_reason": r.unavailable_reason} for r in b.rows]}
+                      "unavailable_reason": r.unavailable_reason, "before_at_zero": r.before_at_zero,
+                      "after_at_zero": r.after_at_zero} for r in b.rows]}
 
 
 def _margin_read(block: Mapping[str, Any]) -> MarginRead:
