@@ -1,4 +1,4 @@
-// Issue #951 (ADR-335 proposed; ADR-321 (3), ADR-330 (17)): every card that shows breakevens beside an after-charges Max
+// Issue #951 (ADR-337 proposed; ADR-321 (3), ADR-330 (17)): every card that shows breakevens beside an after-charges Max
 // Loss says which figures are before / after charges, with the plan summary's own sentence (one wording home).
 import { describe, it, expect } from 'vitest'
 import { planBasisText, PLAN_BASIS_AFTER_CHARGES_TEXT, PLAN_BASIS_BEFORE_CHARGES_TEXT } from '@/lib/targetBlock'

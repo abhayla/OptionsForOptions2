@@ -148,7 +148,7 @@ export const PAPER_PNL_PREFIX = 'Paper P&L (not real): '
 export const UNREADABLE_TEXT = 'Paper P&L is not available right now.'
 export const CONDITION_TEXT = Object.freeze({
   near_short_strike: 'Index is near a short strike',
-  // #951 (ADR-335, pending owner read): the server watches the open legs at their entry prices, before charges
+  // #951 (ADR-337, pending owner read): the server watches the open legs at their entry prices, before charges
   near_breakeven: "Index is near the open legs' breakeven before charges",
 })
 

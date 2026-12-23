@@ -53,7 +53,7 @@ calculation engine.
   when negative, else 0. Charges (ADR-082 (2)) come off `min_pnl` before that floor, never on top of it (issue #948):
   BUY 75 × 23,000 CE @ 50, SELL 75 × 23,200 CE @ 60 has `min_pnl` +₹750, so with ₹47.71 of charges max loss is ₹0
   (not ₹47.71), and with ₹800 it is ₹50. Breakevens and loss regions are those of the payoff before charges, so an
-  answer that no level loses always names the charges it leaves out (issue #951, ADR-335 proposed). Breakevens are
+  answer that no level loses always names the charges it leaves out (issue #951, ADR-337 proposed). Breakevens are
   reported only above 0. Every derived level (breakevens, after-charges breakevens, loss-region edges) is rounded half-even to 0.01 points at its one producer, so no level finer than
   paise reaches a later calculation (F-75).
 

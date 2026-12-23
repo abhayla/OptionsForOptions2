@@ -262,8 +262,8 @@ Every platform message template, as written. `{name}` is a typed slot filled at 
 | `summary_start_regions` | values_seen | If {index} ends {regions} at expiry. (regions: "at X", "below X", "between X and Y", "above X", each followed by " (except exactly Z)" when single zero points split that region's loss, joined "a, b or c"; ADR-072, issue #172. Example: "If NIFTY ends between 22,000 and 22,800 (except exactly 22,400) at expiry.") |
 | `summary_start_touch` | values_seen | At every level except exactly {levels} at expiry. ({levels}: "X", "X and Y", "X, Y and Z"; ADR-072, issue #172) |
 | `labels:level_region` | label table | the region and list parts above: `at {lo}`, `below {hi}`, `above {lo}`, `between {lo} and {hi}`, `{region} (except exactly {levels})`, `{rest} and {last}`, `{rest} or {last}` - pending owner read (W-066 round 7) |
-| `summary_start_never` | values_seen | At no level at expiry, before charges and taxes. (issue #951, ADR-335 proposed) - pending owner read |
-| `summary_start_never_with_charges` | values_seen | At no level at expiry, before about {charges} of charges and taxes. (issue #951, ADR-335 proposed) - pending owner read |
+| `summary_start_never` | values_seen | At no level at expiry, before charges and taxes. (issue #951, ADR-337 proposed) - pending owner read |
+| `summary_start_never_with_charges` | values_seen | At no level at expiry, before about {charges} of charges and taxes. (issue #951, ADR-337 proposed) - pending owner read |
 | `summary_start_everywhere` | values_seen | At every level at expiry. (ADR-072: no claim about breakevens) |
 | `scenario_view_label` | values_seen | {view} |
 | `table_column_label` | values_seen | {column} |
@@ -293,7 +293,7 @@ Every platform message template, as written. `{name}` is a typed slot filled at 
 | `table_reason_not_all_ltp` | values_seen | not every leg has an LTP |
 | `table_reason_max_loss_multi_expiry` | values_seen | max loss is exact only for a single-expiry strategy |
 | `table_reason_max_loss_unlimited` | values_seen | max loss is unlimited |
-| `table_reason_max_loss_zero` | values_seen | max loss before charges is zero (issue #951, ADR-335 proposed) - pending owner read |
+| `table_reason_max_loss_zero` | values_seen | max loss before charges is zero (issue #951, ADR-337 proposed) - pending owner read |
 | `table_reason_not_all_iv` | values_seen | not every leg has an implied volatility |
 | `table_reason_futures_notional` | values_seen | a premium and a futures notional cannot be added |
 | `table_reason_no_lower_be` | values_seen | no lower breakeven |
@@ -316,4 +316,4 @@ Every platform message template, as written. `{name}` is a typed slot filled at 
 | scenario_view | At Expiry; Estimated Now (estimate) |
 | health | Healthy; Watch; Adjustment opportunity; Exit condition reached |
 | column | Leg; Action; Instrument; Expiry; Strike; Quantity; Entry Price; LTP; Entry Value; Current Value; Unrealized P&L; P&L %; IV; Delta; Gamma; Theta; Vega; Lower Breakeven; Upper Breakeven; Status |
-| table_reason | not applicable; not available; no LTP for this leg; entry value is zero; no implied volatility for this leg; a futures leg has no strike; a futures leg has no implied volatility; no scenario view is available; no status was given for this leg; not every leg has an LTP; max loss is exact only for a single-expiry strategy; max loss is unlimited; max loss before charges is zero (issue #951, ADR-335 proposed, pending owner read); not every leg has an implied volatility; a premium and a futures notional cannot be added; no lower breakeven; no upper breakeven; no strategy health was given |
+| table_reason | not applicable; not available; no LTP for this leg; entry value is zero; no implied volatility for this leg; a futures leg has no strike; a futures leg has no implied volatility; no scenario view is available; no status was given for this leg; not every leg has an LTP; max loss is exact only for a single-expiry strategy; max loss is unlimited; max loss before charges is zero (issue #951, ADR-337 proposed, pending owner read); not every leg has an implied volatility; a premium and a futures notional cannot be added; no lower breakeven; no upper breakeven; no strategy health was given |
