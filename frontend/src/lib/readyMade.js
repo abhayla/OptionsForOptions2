@@ -5,6 +5,8 @@
  *  `ids` is the card order of the group; a template this list does not name (Covered Call, Cash-Secured Put, ...) still
  *  shows, after the listed ones, in the first group that lists any of its catalogue views (Others when none does).
  *  The catalogue `views` are not changed: the Learn page and shape detection (RD-096) keep reading them. */
+import { newLegId } from '@/lib/legIds'
+
 export const VIEW_GROUPS = [
   { key: 'bullish', title: 'Bullish', views: ['bullish'], ids: ['buy_call', 'sell_put_atm', 'bull_call_spread', 'bull_put_spread', 'ratio_backspread_call',
     'calendar_spread', 'bull_condor', 'butterfly_spread', 'range_forward', 'synthetic_long', 'buy_future'] },
@@ -47,9 +49,9 @@ export function replacePrompt(count) {
 }
 
 /** A server answer leg -> a builder leg (ordinary, editable; no planned entry until the user prices it). */
-export function builderLeg(leg, underlying, index) {
+export function builderLeg(leg, underlying) {
   return {
-    id: `ready-made-${index}`,
+    id: newLegId('ready-made'),
     underlying,
     instrument_id: leg.instrument_id,
     symbol: leg.symbol,

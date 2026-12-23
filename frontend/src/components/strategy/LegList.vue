@@ -7,7 +7,7 @@
      edit and the page draws the server's reply; nothing is computed here (ADR-008). The Lots / Quantity choice is the page's
      (Settings popover, UI-103). -->
 <script setup>
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, nextTick, reactive, ref, watch } from 'vue'
 import { sameContract } from '@/lib/legDoor'
 import { istClock } from '@/lib/displayFormat'
 import ErrorMessage from '@/components/common/ErrorMessage.vue'
@@ -67,9 +67,13 @@ const props = defineProps({
   stagedExitIds: { type: Array, default: () => [] }, // D-48: contract ids of the legs that have an Exit waiting (Drafts Mode): their Change expiry is off
 })
 // GC-UI 3a D-A07: 'include-all' asks the page to run the existing per-leg include edit for every leg that differs
-const emit = defineEmits(['edit', 'add-leg', 'pick-chain', 'remove', 'edit-leg', 'clear-all', 'undo-clear', 'include-all'])
+const emit = defineEmits(['typing', 'edit', 'add-leg', 'pick-chain', 'remove', 'edit-leg', 'clear-all', 'undo-clear', 'include-all'])
 
-const multiplier = ref(1)
+// Issue 953: what the legs HOLD (lots over base lots, the same for every leg), never what was last chosen; null = no one multiplier
+const multiplier = computed(() => {
+  const times = new Set(props.legs.map((l) => l.lots / (l.base_lots ?? l.lots)))
+  return times.size === 1 ? [...times][0] : null
+})
 const confirmingClear = ref(false) // REQ-135 AC-1: the 'Remove all N legs?' question is open
 const typedText = ref({}) // the text in each row's price field, by index: sent as typed, never parsed here
 const depthFor = ref(null) // the leg whose depth popover is open
@@ -138,9 +142,16 @@ fetchHeldFeatureOn('platform_strikes').then((on) => { readyMadeTab.value = on })
 const cardName = computed(() => plainName(props.strategyName) || 'New Strategy')
 // D-A14: the price box shows the planned entry as its value until the user types; only typed text is ever sent
 // The typed text is kept by the leg's identity, so it never shows on the leg that takes its row
-const boxKey = (i) => props.legs[i]?.id ?? i
+// (identity AND contract: text typed for one contract never shows on, or is sent for, another)
+const keyOf = (l, i) => `${l?.id ?? i}|${l?.instrument_id}`
+const boxKey = (i) => keyOf(props.legs[i], i)
 const priceText = (l, i) => typedText.value[boxKey(i)] ?? l.planned_entry ?? ''
-const unsent = new Set() // legs whose box holds text not sent yet
+const unsent = reactive(new Set()) // legs whose box holds text not sent yet
+watch(() => unsent.size > 0, (on) => emit('typing', on))
+watch(() => props.legs.map(keyOf).join(), () => {
+  const here = new Set(props.legs.map(keyOf))
+  for (const key of [...unsent]) if (!here.has(key)) unsent.delete(key)
+})
 const onPriceInput = (i, text) => {
   unsent.add(boxKey(i))
   typedText.value = { ...typedText.value, [boxKey(i)]: text }
@@ -218,7 +229,13 @@ const multiplierList = computed(() => multiplierChoices(multiplierMax.value))
 function setMultiplier(index) {
   const choice = multiplierList.value[index] // chosen from the fixed list: nothing is parsed from text
   if (choice !== undefined) emit('edit', { control: 'multiplier', multiplier: choice })
+  nextTick(showMultiplier) // the box goes on showing what the legs hold until the reply moves them
 }
+const multiplierBox = ref(null)
+function showMultiplier() {
+  if (multiplierBox.value) multiplierBox.value.selectedIndex = multiplierList.value.indexOf(multiplier.value)
+}
+watch([multiplier, multiplierList, multiplierBox], showMultiplier, { flush: 'post' })
 </script>
 
 <template>
@@ -381,7 +398,7 @@ function setMultiplier(index) {
       </div>
       <div class="flex min-h-10 items-center justify-between gap-3 max-[639px]:flex-wrap border-t border-line py-2" :style="cardPadding" data-testid="money-row">
         <label class="flex items-center gap-2" :title="`Strategy multiplier (${MULTIPLIER_MIN} to ${multiplierMax ?? '...'})`">Multiplier
-          <select v-model="multiplier" class="rounded border border-line px-1" data-testid="multiplier" :disabled="locked" :title="locked ? lockReason : undefined" @change="setMultiplier($event.target.selectedIndex)">
+          <select ref="multiplierBox" class="rounded border border-line px-1" data-testid="multiplier" :disabled="locked" :title="locked ? lockReason : undefined" @change="setMultiplier($event.target.selectedIndex)">
             <option v-for="n in multiplierList" :key="n" :value="n">{{ n }}</option>
           </select>
         </label>

@@ -41,7 +41,7 @@ import { isCompleted, strategyStatusWord } from '@/lib/strategyStatus'
 import { ADD_UNKNOWN_TEXT, RUNNING_TAB_EMPTY_MESSAGE, RUNNING_TAB_EMPTY_TITLE } from '@/lib/sharedStateText'
 import { refusalText } from '@/lib/usePaperExit'
 import {
-  STRATEGY_NAME_DEFAULT, STRATEGY_NAME_MAX, buildSaveBody, nameLimitText, noMatchText, buildUpdateBody, canSaveLegs, fetchSavedDraft, legsLine, plainName, renameStrategy, saveAsName, strategyLabel,
+  STRATEGY_NAME_DEFAULT, STRATEGY_NAME_MAX, buildSaveBody, nameLimitText, noMatchText, buildUpdateBody, canSaveLegs, fetchSavedDraft, legsLine, plainName, renameStrategy, saveAsName, savedSignature as sentLegs, strategyLabel,
 } from '@/lib/saveDraft'
 
 const props = defineProps({
@@ -55,6 +55,7 @@ const props = defineProps({
   // Paper are not offered and refuse to run: an edit reaches the server only as the reviewed paper orders, never as a plan.
   paperMode: { type: Boolean, default: false },
   editsPending: { type: Boolean, default: false }, // issue 953: a leg edit has not landed: nothing that records the legs runs
+  typing: { type: Boolean, default: false }, // issue 953: a price box holds text not sent yet: nothing is called saved
   pricesLive: { type: Boolean, default: true }, // ADR-330 (28): the page's price state through priceState (live or not); false adds the tick-to-confirm line
   marketClosed: { type: Boolean, default: false }, // ADR-212: outside market hours the server refuses every entry (gate_market_closed): no tick is offered, the refusal's own sentence shows
   priceAsOf: { type: String, default: '' }, // the page's price time (priceNow.at): the line's "as of" when no leg carries a capture time
@@ -136,7 +137,6 @@ function dropSaveUndo() {
 }
 // Any new leg list (an edit, a restore, an open) supersedes the Undo: it can never restore over newer legs. "New" means different legs
 // as a save would send them; the Builder's own read of the shape name replaces the array with the same legs and must not drop it.
-const sentLegs = (legs) => JSON.stringify(legs.map((l) => [l.contract_id, l.action, l.lots, l.lot_size, l.planned_entry ?? null, l.captured_at ?? null, l.typed === true]))
 watch(() => sentLegs(props.legs), dropSaveUndo)
 onBeforeUnmount(() => {
   dropSaveUndo()
@@ -176,6 +176,10 @@ async function refresh(afterOrder = false) {
   }
 }
 
+// issue 953: a reply that comes after the legs changed: nothing is called saved (the page keeps the strategy, unsaved)
+const changedSince = (sent) => sentLegs(props.legs) !== sentLegs(sent)
+// a NEW strategy's reply is taken only while the screen still holds the strategy it was sent from
+const stillNew = (sent) => !props.current && props.legs.some((l) => sent.some((x) => x.id === l.id))
 function done(data) {
   if (!Number.isInteger(data?.id)) throw new Error('unreadable answer') // fail closed: not a saved draft
   savedId.value = data.id
@@ -200,9 +204,12 @@ async function save() {
   try {
     const before = await newestSeq(api, id) // null = unreadable: no Undo is offered
     const res = await api.put(`/strategies/${id}`, buildUpdateBody(sent, props.rulesRef, revision))
+    if (props.current?.id !== id) { await refresh(); return } // another strategy is on screen now
     const next = done(res.data)
+    const stale = changedSince(sent)
+    if (stale) savedId.value = null
     emit('saved', res.data.id, next, savedName.value, sent)
-    await offerUndo(id, before, next)
+    if (!stale) await offerUndo(id, before, next)
     await refresh()
   } catch (e) {
     errorParts.value = e?.parts ?? NEUTRAL_PARTS
@@ -315,6 +322,7 @@ async function confirmName() {
     return
   }
   const legs = snapshot(props.legs)
+  const openId = props.current?.id
   busy.value = true
   savedId.value = null
   errorParts.value = null
@@ -322,7 +330,11 @@ async function confirmName() {
     const res = await api.post('/strategies', buildSaveBody(legs, props.rulesRef, nameText.value))
     const revision = done(res.data)
     asking.value = null
-    if (mode === 'save-as') emit('open', legs, res.data.id, revision, savedName.value)
+    const moved = props.current?.id !== openId || (!props.current && !stillNew(legs))
+    const stale = moved || props.editsPending || props.typing || changedSince(legs)
+    if (stale) savedId.value = null
+    // Save As opens the copy only when the screen is still what was sent; else the screen stays and the copy is held unsaved
+    if (moved) { /* another strategy is on screen now: it is not touched */ } else if (mode === 'save-as' && !stale) emit('open', legs, res.data.id, revision, savedName.value)
     else emit('saved', res.data.id, revision, savedName.value, legs)
     await refresh()
   } catch (e) {
@@ -439,7 +451,9 @@ async function saveForPaper() {
   try {
     const res = await api.post('/strategies', buildSaveBody(legs, props.rulesRef, paperName))
     const revision = done(res.data)
+    if (!stillNew(legs)) return null // another strategy is on screen now: nothing is sent
     paperTarget.value = res.data.id
+    if (changedSince(legs)) savedId.value = null
     emit('saved', res.data.id, revision, savedName.value, legs)
     await refresh(true) // the order comes next: a failed list read here must not say that nothing was changed
     return res.data.id
@@ -466,7 +480,9 @@ async function saveChangesForPaper() {
     dropSaveUndo()
     const res = await api.put(`/strategies/${id}`, buildUpdateBody(sent, props.rulesRef, revision))
     if (!stillOpen()) return false
-    emit('saved', res.data.id, done(res.data), savedName.value, sent)
+    const next = done(res.data)
+    if (changedSince(sent)) savedId.value = null
+    emit('saved', res.data.id, next, savedName.value, sent)
     await refresh(true) // the order comes next: a failed list read here must not say that nothing was changed
     return true
   } catch (e) {
@@ -483,8 +499,18 @@ function cancelPaper() {
 }
 onBeforeUnmount(() => { dialogSeq++ })
 
+// issue 953: an order goes only while the legs on screen are the ones the dialog listed, however long a save before it took
+let listedSig = ''
+const asListed = () => !props.editsPending && sentLegs(tickedLegs.value) === listedSig
+const LEGS_CHANGED_TEXT = 'The legs changed, so no order was sent. Check the list and confirm again.'
+function stopChanged() {
+  if (paperTarget.value === null || (props.current && props.current.id !== paperTarget.value)) return cancelPaper() // another strategy
+  openPaperDialog(paperTarget.value)
+  paperError.value = LEGS_CHANGED_TEXT
+}
 function openPaperDialog(id) {
   dialogSeq++
+  listedSig = sentLegs(tickedLegs.value)
   paperTarget.value = id
   paperOrders.value = tickedLegs.value.map((l, i) => ({
     key: l.id ?? `leg-${i}`, contract_id: l.contract_id, side: l.action, text: contractName(l), lots: l.lots, lot_size: l.lot_size,
@@ -508,6 +534,7 @@ const notLiveLine = computed(() => (!props.marketClosed && (!props.pricesLive ||
   ? notLiveEntryLine(oldestCapture(tickedLegs.value) ?? (props.priceAsOf || null)) : ''))
 async function confirmPaper(orders, held = null, notLiveTicked = false, dialogKey = null) {
   if (paperBusy.value || props.editsPending) return
+  if (!asListed()) return stopChanged()
   let target = paperTarget.value
   if (target === null) {
     if (!canPersistLocks()) { paperError.value = LOCK_STORAGE_REFUSED_TEXT; return }
@@ -516,7 +543,9 @@ async function confirmPaper(orders, held = null, notLiveTicked = false, dialogKe
     const mine = dialogSeq
     target = await saveForPaper()
     paperBusy.value = false
-    if (target === null || mine !== dialogSeq) return
+    if (mine !== dialogSeq) return
+    if (target === null) return paperError.value ? undefined : stopChanged()
+    if (!asListed()) return stopChanged()
   }
   if (lockedAdd(target)) return // Opus review F1: an add of unknown outcome (or one whose post is out, or a lock that cannot be read) is not sent again, whichever button asks
   if (!canPersistLocks()) { paperError.value = LOCK_STORAGE_REFUSED_TEXT; return } // F1b F-E: a lock this browser cannot keep is lost by a reload and the next Confirm would send a second order: nothing is sent
@@ -527,7 +556,10 @@ async function confirmPaper(orders, held = null, notLiveTicked = false, dialogKe
     const mine = dialogSeq
     const saved = await saveChangesForPaper()
     paperBusy.value = false
-    if (!saved || mine !== dialogSeq || lockedAdd(target)) return // cancelled, refused or locked while saving: nothing is sent
+    if (mine !== dialogSeq) return
+    if (!saved && !paperError.value) return stopChanged()
+    if (!saved || lockedAdd(target)) return // refused or locked while saving: nothing is sent
+    if (!asListed()) return stopChanged()
   }
   paperBusy.value = true
   paperError.value = ''
@@ -638,7 +670,7 @@ v-if="current" type="button" role="menuitem" data-testid="rename-open"
     </div>
     <!-- the confirmation has its own line under the buttons, so it never squeezes the row (Add to Paper stayed on one line) -->
     <p class="mt-1 min-h-[1.25rem] truncate px-1 text-sm" aria-live="polite">
-      <span v-if="savedId" data-testid="save-status" :data-saved-id="savedId">{{ strategyLabel({ name: savedName }, `Draft ${savedId}`) }} saved.</span>
+      <span v-if="savedId && !editsPending && !typing" data-testid="save-status" :data-saved-id="savedId">{{ strategyLabel({ name: savedName }, `Draft ${savedId}`) }} saved.</span>
       <span v-else data-testid="save-status" data-saved-id=""></span>
     </p>
     <p v-if="addLocked" class="mt-1 text-sm text-red-700" role="status" data-testid="add-unknown-note">{{ ADD_UNKNOWN_TEXT }}</p>
@@ -668,7 +700,7 @@ id="strategy-name" ref="nameInput" v-model="nameText" data-testid="name-input" d
       <button type="button" class="font-semibold text-accent-soft underline" data-testid="paper-open-builder" @click="openInBuilder">Open in Builder</button>
       <router-link :to="toastHeld ? '/positions/current-positions' : '/positions/current-positions?tab=paper'" class="font-semibold text-accent-soft underline" data-testid="paper-open-positions">{{ toastHeld ? 'Open position' : 'Open Paper positions' }}</router-link>
     </p>
-    <p v-if="saveUndo" class="mt-2 flex items-center gap-2 text-sm" data-testid="save-undo-toast">
+    <p v-if="saveUndo && !editsPending && !typing" class="mt-2 flex items-center gap-2 text-sm" data-testid="save-undo-toast">
       <span>Saved.</span>
       <button type="button" class="underline" :disabled="busy" data-testid="save-undo" @click="undoSave">Undo</button>
     </p>

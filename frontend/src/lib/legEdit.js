@@ -134,8 +134,12 @@ export function applyEditReply(prev, reply) {
   return reply.legs.map((r, i) => {
     const old = prev[i] ?? {}
     const same = old.instrument_id === r.instrument_id
+    // a capture is out for ONE contract: on another one (or once a price is in) nobody will answer it, so the leg is released
+    // eslint-disable-next-line no-unused-vars
+    const { capturing, ...released } = old
+    const kept = same && r.planned_entry == null ? old : released
     return {
-      ...old,
+      ...kept,
       id: old.id ?? `edit-${i}`,
       underlying: old.underlying,
       instrument_id: r.instrument_id,

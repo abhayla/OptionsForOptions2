@@ -1,5 +1,6 @@
 // Save Draft / reopen helpers (W-071; REQ-038 AC-5, ADR-057, ADR-068 item 1, ADR-075, ADR-008). Pure functions.
 // Adapted from the legacy strategy save/load calls only (legacy-reuse row 146): no client P&L, no price fallback.
+import { newLegId } from '@/lib/legIds'
 import { CONTRACT_UNAVAILABLE, contractName, expiryText } from '@/lib/displayFormat'
 // Strings stay strings: a planned entry and a capture time are sent and shown exactly as the API gave them.
 
@@ -135,13 +136,13 @@ export function expiriesOf(definition) {
 export function legsFromSaved(definition, contracts) {
   const byId = new Map(contracts.map((c) => [c.contract_id, c]))
   const out = []
-  for (const [i, l] of definition.legs.entries()) {
+  for (const l of definition.legs) {
     if (l.contract_state !== 'live') {
       // Issue #500: the server gives a leg that is no longer live no segment and token, only its state. It is shown with
       // that reason, from the saved leg's own terms, and never priced (no instrument id; buildDraft sends nothing).
       if (!l.contract_state || l.exchange_segment != null || l.exchange_token != null) return null // unknown shape
       out.push({
-        id: `saved-${i}`,
+        id: newLegId('saved'),
         underlying: definition.underlying,
         instrument_id: null,
         contract_id: l.contract_id,
@@ -164,7 +165,7 @@ export function legsFromSaved(definition, contracts) {
     if (!c || c.exchange_segment !== l.exchange_segment || c.exchange_token !== l.exchange_token) return null
     if (!Number.isInteger(l.quantity) || l.quantity % c.lot_size !== 0) return null
     out.push({
-      id: `saved-${i}`,
+      id: newLegId('saved'),
       underlying: definition.underlying,
       instrument_id: `${l.exchange_segment}:${l.exchange_token}`,
       contract_id: l.contract_id,
@@ -211,3 +212,6 @@ export async function draftFromReply(client, body) {
 
 /** ADR-330 (34), LR-Q16: the one line under the builder's unsaved-legs bar. Remove with its use when REQ-154 (unsaved strategy kept across a reload) ships. */
 export const UNSAVED_RELOAD_NOTE = 'Unsaved legs are not kept if you reload or close this page. Save to keep them.'
+
+/** The legs as a Save or an order records them, for comparing what was sent or listed with what is on screen now (issue 953). */
+export const savedSignature = (legs) => JSON.stringify(legs.map((l) => [l.contract_id, l.action, l.lots, l.lot_size, l.planned_entry ?? null, l.captured_at ?? null, l.typed === true]))
