@@ -4,10 +4,9 @@
 
 One line per decision, requirement and spec section. Read it before asking the owner anything; cite the ids you rely on in a `Spec basis:` line, or write `Spec basis: none (searched: <terms>)`.
 
-## Decisions (318)
+## Decisions (319)
 
-- Older decisions: 278 rows, ADR-1..ADR-291 (oldest first). Read spec/decisions/*.md, or find one by meaning: python tools/spec_similar.py . "<text>"
-- ADR-292 2026-11-12: How ADR-290 (2) works for the one user of ADR-291, as approved with the GC-TRACK1 contract (owner 2… [adds the held_elsewhere source to the strategy st…]
+- Older decisions: 279 rows, ADR-1..ADR-292 (oldest first). Read spec/decisions/*.md, or find one by meaning: python tools/spec_similar.py . "<text>"
 - ADR-293 2026-11-13: Owner decision 2026-11-13 ~09:15 IST (question tool, picked "Allow delete for paper (Recommended)"). [supersedes ADR-271 parts (1), (2) and (3); ADR-27…]
 - ADR-294 2026-11-13: Owner decision 2026-11-13 (planning session, answer D1: profit target = before charges). [extends ADR-238 (6) (names the basis of "in profi…]
 - ADR-295 2026-11-13: Owner decision 2026-11-13 (planning session, answer D2: a trade may have no plan, but the page must… [answers the open owner question in ADR-214 conseq…]
@@ -47,6 +46,7 @@ One line per decision, requirement and spec section. Read it before asking the o
 - ADR-329 2026-11-25: Owner decided 25 Nov 2026 (about 22:35 IST) in the orchestrating cloud session; he first answered "… [Settles finding S-08 of the 25 Nov live screen te…]
 - ADR-330 2026-11-25: Owner decided 25 Nov 2026 (night, chat in the orchestrating cloud session; the question tool is clo… [Refines ADR-247 and ADR-230: the base of the "% o…]
 - ADR-335 2026-12-23: PENDING OWNER READ. [amends ADR-072; extends ADR-071, ADR-321, ADR-330]
+- ADR-336 2026-12-23: PENDING OWNER READ. [extends ADR-072, ADR-209, ADR-263]
 
 ## Requirements (161)
 

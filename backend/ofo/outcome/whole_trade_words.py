@@ -1,0 +1,82 @@
+"""Issue #957 (ADR-336 proposed): the plain-language answers and the Reward/Risk ratio of a WHOLE paper trade.
+
+With "Add Booked P&L" on, the Builder's Max Profit, Max Loss and Breakeven are the paper book's: booked P&L in, the
+charges off (ADR-207 (2), ADR-263). The sentences and the ratio beside them are built here from those same engine
+figures (``extremes_charges.max_after_charges``, ``extremes.book_breakevens``), never from the open legs' summary. Every
+sentence with a figure ends with the booked amount it includes.
+
+Answer states: charges priced -> the figures and levels are after them and say so; charges not priced (no rates, a
+futures leg, a price not live) -> before charges and the sentence says that, with no ratio; legs on more than one
+expiry -> the "cannot be estimated" sentences; nothing open -> the closed result; an unlimited side -> the "no fixed
+limit" sentence. A sentence that names no loss level also carries the exercise STT line when an option is bought: that
+tax is not inside the charges and can still make a loss.
+"""
+from __future__ import annotations
+
+from collections.abc import Mapping
+from dataclasses import dataclass, fields
+from decimal import Decimal
+from typing import Any
+
+from ofo.engine.extremes import MULTI_EXPIRY, UNLIMITED, BookExtremes, ContractTerms, book_breakevens
+from ofo.engine.legs import Instrument
+from ofo.engine.metrics import loss_magnitude
+from ofo.engine.orderbook import BookView
+from ofo.errors.explanations import ExplanationText, join_explanations, render_explanation
+from ofo.outcome.money import reward_risk
+from ofo.outcome.summary_words import lose_words, make_words
+
+
+@dataclass(frozen=True)
+class WholeTradeWords:
+    what_can_i_make: ExplanationText
+    what_can_i_lose: ExplanationText
+    where_do_i_start_losing: ExplanationText
+    reward_risk: Any
+    risk_reward: Any
+    reward_risk_reason: ExplanationText | None
+
+    def reply_fields(self) -> dict[str, Any]:
+        return {f.name: getattr(self, f.name) for f in fields(self)}
+
+
+def closed_words(text: ExplanationText) -> WholeTradeWords:
+    """Nothing is open: the one answer to every question is the closed result (ADR-306 (5))."""
+    return WholeTradeWords(text, text, text, None, None, text)
+
+
+def _start(regions: Any, index: str, charges: Decimal | None) -> ExplanationText:
+    """Where the whole trade's P&L, booked in and the same ``charges`` off, is below zero (the breakevens beside it)."""
+    suffix, tail = ("", {}) if charges is None else ("_with_charges", {"charges": charges})
+    if not regions:
+        return render_explanation("whole_start_never_with_charges" if tail else "summary_start_never", **tail)
+    if regions == ((None, None),):
+        return render_explanation(f"whole_start_everywhere{suffix}", **tail)
+    if len(regions) == 1 and regions[0][:2] == (None, None):
+        return render_explanation(f"whole_start_touch{suffix}", levels=regions[0][2], **tail)
+    return render_explanation(f"whole_start_regions{suffix}", index=index, regions=regions, **tail)
+
+
+def whole_trade_words(index: str, view: BookView, terms: Mapping[str, ContractTerms], got: BookExtremes,
+                      charges: Decimal | None) -> WholeTradeWords:
+    """``got`` = the book's maximums as shown, with ``charges`` inside them (None: before charges). ``view`` has at
+    least one open contract; a closed book uses :func:`closed_words`."""
+    if got.max_profit is None or got.max_loss is None or got.reason == MULTI_EXPIRY:
+        ratio = reward_risk(None, None, single_expiry=False, charges_priced=charges is not None)
+        return WholeTradeWords(render_explanation("summary_make_mixed_expiry"),
+                               render_explanation("mixed_expiry_worst_case"),
+                               render_explanation("summary_start_mixed_expiry"), None, None, ratio.reason)
+    top = None if got.max_profit is UNLIMITED else got.max_profit
+    worst = None if got.max_loss is UNLIMITED else loss_magnitude(got.max_loss)  # type: ignore[arg-type]
+    bought = any(p.net_quantity > 0 and terms[p.instrument_id].instrument is not Instrument.FUT for p in view.positions)
+    stt = render_explanation("summary_lose_exercise_stt_note") if bought else None
+    regions = book_breakevens(view, terms, charges or Decimal(0)).loss_regions
+    start = [_start(regions, index, charges), *([stt] if stt is not None and not regions else [])]
+    basis = render_explanation("whole_trade_booked", amount=view.booked)
+    ratio = reward_risk(top, worst, charges_priced=charges is not None)
+
+    def said(*parts: ExplanationText) -> ExplanationText:
+        return join_explanations([*parts, basis], " ")
+
+    return WholeTradeWords(said(make_words(top, index, charges)), said(lose_words(worst, index, charges, stt)),
+                           said(*start), ratio.reward_risk, ratio.risk_reward, ratio.reason)

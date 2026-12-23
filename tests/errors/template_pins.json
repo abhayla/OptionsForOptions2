@@ -1207,6 +1207,38 @@
     "sha256": "cf5e60abbc5c480964f0192c67a191b46b101d05a6993288d6f3faba1e3c22ca",
     "reviewed": "owner read 2026-11-02 (accepted after independent screen, not read line by line)"
   },
+  "explanation:whole_start_regions_with_charges": {
+    "sha256": "8ddc8aaae9b86f0805ab2e891d1528b8b26e2616f107d07830b9642ba8f664c0",
+    "reviewed": "pending owner read"
+  },
+  "explanation:whole_start_regions": {
+    "sha256": "82fb4fa606d303a46f7e9524f02c13e857fcd84dc2704e3fb4294c8831670275",
+    "reviewed": "pending owner read"
+  },
+  "explanation:whole_start_touch_with_charges": {
+    "sha256": "2c0acb641cd9364a47d283c9c8e7a2aa7bab35a62d49291b4a0b87802c828172",
+    "reviewed": "pending owner read"
+  },
+  "explanation:whole_start_touch": {
+    "sha256": "63ef91f1b9b0268c311a44aada41f394c73279d61f78ef4968bd929d05699442",
+    "reviewed": "pending owner read"
+  },
+  "explanation:whole_start_everywhere_with_charges": {
+    "sha256": "ec13c897c3cdc4f16c8f575a90a7b8921fff540c8f66c37458e937d7f42772f3",
+    "reviewed": "pending owner read"
+  },
+  "explanation:whole_start_everywhere": {
+    "sha256": "1d010af11bad8536ea782de9bdb4ff90feff071d09a027c918d9d083642d6c92",
+    "reviewed": "pending owner read"
+  },
+  "explanation:whole_start_never_with_charges": {
+    "sha256": "80dae8c4493205df24b9cee557f3755055930cb47e2d639f5fb23e6e6319253a",
+    "reviewed": "pending owner read"
+  },
+  "explanation:whole_trade_booked": {
+    "sha256": "b4f4b65d194bb27c8d46f6ecfac8cb6c00319b7d93561085d0365e8b3ac29602",
+    "reviewed": "pending owner read"
+  },
   "explanation:scenario_view_label": {
     "sha256": "c7bc8f4b265b86160169c45859a00cbcd406b803f9f8ad2f66466840f702de44",
     "reviewed": "owner read 2026-11-02 (accepted after independent screen, not read line by line)"
