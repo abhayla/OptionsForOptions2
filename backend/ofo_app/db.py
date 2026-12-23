@@ -89,6 +89,15 @@ def _apply_options_before_begin(dialect: Any) -> None:
     dialect.set_deferrable = dropping_begin(dialect.set_deferrable)
 
 
+def guard_engine(engine: AsyncEngine) -> None:
+    """A link gone silent never leaves a caller of ``engine`` waiting for ever: a pooled connection is tested when
+    checked out (never ``pool_pre_ping``), one with an unanswered operation is aborted. The engine's own
+    ``command_timeout`` is what ends such an operation. Every pooled engine of the app goes through here."""
+    event.listen(engine.sync_engine, "checkout", _test_on_checkout)
+    event.listen(engine.sync_engine, "handle_error", _abort_unanswered)
+    _apply_options_before_begin(engine.sync_engine.dialect)
+
+
 @lru_cache
 def get_engine() -> AsyncEngine:
     settings = get_settings()
@@ -99,9 +108,7 @@ def get_engine() -> AsyncEngine:
         connect_args={"server_settings": {"jit": "off"}, "timeout": CONNECT_TIMEOUT_S,
                       "command_timeout": COMMAND_TIMEOUT_S},
     )
-    event.listen(engine.sync_engine, "checkout", _test_on_checkout)
-    event.listen(engine.sync_engine, "handle_error", _abort_unanswered)
-    _apply_options_before_begin(engine.sync_engine.dialect)
+    guard_engine(engine)
     step_timing.install_db_events(engine.sync_engine)  # per-request db ms / query count on the request log line
     _install_query_counter(engine.sync_engine)
     return engine

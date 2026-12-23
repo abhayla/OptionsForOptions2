@@ -170,7 +170,7 @@ def test_the_client_limit_is_above_the_server_statement_limit():
     """It must never fire before the app role's own ``statement_timeout`` (alembic 0001) would."""
     baseline = Path(db.__file__).parent / "alembic" / "versions" / "0001_baseline_ledger_clock.py"
     server = re.search(r'^APP_ROLE_STATEMENT_TIMEOUT = "(\d+)s"$', baseline.read_text(encoding="utf-8"), re.M)
-    assert db.COMMAND_TIMEOUT_S > int(server.group(1))
+    assert int(server.group(1)) < db.COMMAND_TIMEOUT_S
 
 
 async def _trips(proxy: Proxy, work) -> list[bytes]:
