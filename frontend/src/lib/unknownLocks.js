@@ -273,7 +273,7 @@ function restoreVanished(name) {
     writeAll(name, next)
     if (typeof raw.key === 'string' && raw.key && typeof raw.sig === 'string') {
       const keys = entriesOf(KEYS_KEY)
-      const slot = kind === 'add' ? `${id}#add` : String(id) // the key slot compares keySigOf text (an entry row's price left out)
+      const slot = kind === 'add' ? `${id}#add` : String(id) // the key slot compares keySigOf text (the price left out)
       if (!keys[slot]) { keys[slot] = { sig: ((t) => { try { return keySigOf(JSON.parse(t)) } catch { return t } })(raw.sig), key: raw.key }; writeAll(KEYS_KEY, keys) }
     }
   }
@@ -440,20 +440,24 @@ export function orderKeyFor(id, ordersText, dialogKey, action = 'exit') {
   const slot = keySlot(id, action)
   const all = entriesOf(KEYS_KEY)
   const cur = all[slot]
-  if (cur && (action === 'add' ? sameSig(cur.sig, ordersText) : cur.sig === ordersText) && typeof cur.key === 'string' && cur.key) return cur.key
+  if (cur && sameSig(cur.sig, ordersText) && typeof cur.key === 'string' && cur.key) return cur.key
   if (typeof dialogKey !== 'string' || !dialogKey) return null // no key was made (no crypto): none is sent; the lock still holds
   all[slot] = { sig: ordersText, key: dialogKey }
   writeAll(KEYS_KEY, all)
   return dialogKey
 }
-/** FJ2 F-B (Opus review): the text a request key is held for. An entry row's price is left out (it moves with every price tick, so a resend of the same add would get a new key the
- *  server cannot de-duplicate); a resend whose body differs under the held key meets the server's 581, which the page treats as unknown (lock and key stay). Exit rows are unchanged. */
-/** F1b R2-7: a key saved by the build before FJ2 F-B holds the orders text WITH the entry price; two texts are the same orders when they agree once an entry row's price is left out. */
+/** FJ2 F-B (Opus review): the text a request key is held for. No row's price is part of it, add or exit: an entry's price moves with every tick and a held exit's price is typed
+ *  (ADR-330 (79)), so a retry with another price text ("41.05", or "41" for "41.00") would get a new key the server cannot de-duplicate and be booked twice. A resend whose body
+ *  differs under the held key meets the server's 581, which the page treats as unknown (lock and key stay). Every other exit's price is the server's, so nothing is lost by it. */
+export const keySigOf = (orders) => JSON.stringify((Array.isArray(orders) ? orders : []).map((o) => (o && typeof o === 'object' ? { ...o, price: '' } : o)))
+/** F1b R2-7: a key saved by an earlier build holds the orders text WITH the price; two texts are the same orders when they agree once every row's price is left out. */
 const sameSig = (a, b) => {
   if (a === b) return true
-  try { const n = (t) => keySigOf(JSON.parse(t)); return n(a) === n(b) } catch { return false }
+  try { // only an order LIST has prices to leave out; any other text (the Execute page's action and revision) is compared as it is, never folded into "no orders"
+    const n = (t) => { const o = JSON.parse(t); return Array.isArray(o) ? keySigOf(o) : t }
+    return n(a) === n(b)
+  } catch { return false }
 }
-export const keySigOf = (orders) => JSON.stringify((Array.isArray(orders) ? orders : []).map((o) => (o && typeof o === 'object' && o.kind !== 'exit' ? { ...o, price: '' } : o)))
 export function dropOrderKey(id, action = 'exit') {
   const slot = keySlot(id, action)
   const all = entriesOf(KEYS_KEY)

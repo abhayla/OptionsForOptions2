@@ -912,7 +912,7 @@ async function confirmPending(orders, _held = null, notLiveTicked = false, dialo
     return
   }
   try {
-    reply = own || waiting ? await postPaperOrders(api, id, orders, [], null, null, null, false, key) : await postPaperOrders(api, id, orders, actedSuggestionIds.value, preparedBasketLegs.value, null, preparedApproachId.value, notLiveTicked === true, key)
+    reply = own || waiting ? await postPaperOrders(api, id, orders, [], null, null, null, notLiveTicked === true, key) : await postPaperOrders(api, id, orders, actedSuggestionIds.value, preparedBasketLegs.value, null, preparedApproachId.value, notLiveTicked === true, key)
   } catch (e) {
     const outcome = paperPostOutcome(e)
     if (outcome === PAPER_STATE.REFUSED) dropOrderKey(id, sendsExit ? 'exit' : 'add') // the server itself refused (580 too; 581 and 583 are UNKNOWN, see paperPostOutcome): nothing stored, the key is free
