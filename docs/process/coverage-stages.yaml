@@ -495,6 +495,7 @@ decisions:
   ADR-332: S6.7         # a paper trade keeps the plan it was opened with (owner 23 Dec)
   ADR-337: 4b           # "at no level" and "max loss is 0" name the charges they leave out (#951, proposed, pending owner read)
   ADR-338: 4b           # with Add Booked P&L on, the sentences and the ratio describe the whole trade (#957, proposed, pending owner read)
+  ADR-341: 4b           # Max Loss when the worst case is a profit: 0 while building, signed once placed (#959, owner 23 Dec)
 
 questions:
   Q210: 4a              # external: Zerodha's written answer; ADR-051 covers the owner's own account
