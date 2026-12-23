@@ -70,7 +70,7 @@ const reachedGone = (match) => {
   const at = mine.filter((t) => t.state === 'fired').map((t) => t.fired_at).sort().pop()
   return at ? istClock(at) : null
 }
-const legGone = (l) => reachedGone((t) => t.kind === 'leg_stop' && t.contract_id === l.contractId)
+const legGone = (l) => reachedGone((t) => t.kind === 'leg_stop' && String(t.contract_id) === String(l.contractId))
 const exitGone = computed(() => reachedGone((t) => t.kind === 'conditional_exit'))
 
 // W2-B (ADR-330 (6), ADR-008): while a leg and a valid level are typed, ask the server what the trade becomes if this stop fires and

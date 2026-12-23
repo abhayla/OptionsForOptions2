@@ -11,9 +11,9 @@ vi.mock('@/services/api', async (importActual) => {
 import PaperStops from '@/components/strategy/PaperStops.vue'
 
 const FIRED = '2026-12-23T04:45:00Z' // 10:15:00 IST
-const trig = (over = {}) => ({ id: 7, strategy_id: 48, kind: 'leg_stop', direction: 'above', level: '100.00', level_text: '100.00', contract_id: 'C1',
+const trig = (over = {}) => ({ id: 7, strategy_id: 48, kind: 'leg_stop', direction: 'above', level: '100.00', level_text: '100.00', contract_id: 46,
   contract_text: 'NIFTY 24500 CE', underlying: 'NIFTY', state: 'fired', fired_at: FIRED, created_at: FIRED, cancelled_at: null, ...over })
-const legs = [{ index: 0, label: 'Sell 24500 CE', contractId: 'C1' }, { index: 1, label: 'Buy 24700 CE', contractId: 'C2' }]
+const legs = [{ index: 0, label: 'Sell 24500 CE', contractId: '46' }, { index: 1, label: 'Buy 24700 CE', contractId: '47' }]
 const open = async (kind) => {
   const w = mount(PaperStops, { props: { strategyId: 48, underlying: 'NIFTY', legs, kind } })
   await flushPromises()
