@@ -31,11 +31,13 @@ from __future__ import annotations
 
 import contextlib
 import logging
+from collections.abc import AsyncIterator, Callable, Iterable
 from typing import Annotated, Any
 
 from fastapi import Depends, Request
 from pydantic import TypeAdapter, ValidationError
 from sqlalchemy import text
+from starlette.routing import compile_path
 
 from ofo_app import scenario_mode
 from ofo_app.db import get_db
@@ -104,14 +106,22 @@ def _id_of(raw: object) -> int | None:
     return value if 1 <= value <= _ID_MAX else None
 
 
-async def _named(request: Request) -> list[tuple[str, int]]:
+def _local_path(request: Request) -> str:
+    """The requested path below any deployment prefix: what the route templates above are written against."""
+    return request.url.path.removeprefix(request.base_url.path.rstrip("/"))
+
+
+def _is_one_of(path: str, templates: Iterable[str]) -> bool:
+    return any(compile_path(template)[0].match(path) for template in templates)
+
+
+async def _named(request: Request, path: str) -> list[tuple[str, int]]:
     """``(marker read, id)`` for every stored strategy this mutating request names."""
-    path = getattr(request.scope.get("route"), "path", None)
-    if request.method not in scenario_mode.MUTATING_METHODS or path in READ_ROUTES:
+    if request.method not in scenario_mode.MUTATING_METHODS or _is_one_of(path, READ_ROUTES):
         return []
     found = [(sql, _id_of(request.path_params[name])) for name, sql in _BY_PATH_ID.items()
              if name in request.path_params]
-    if path in BULK_ROUTES:
+    if _is_one_of(path, BULK_ROUTES):
         try:
             body = await request.json()  # already read and kept by the framework
             found += [(_MARKER, _id_of(item["id"])) for item in body["items"]]
@@ -120,21 +130,29 @@ async def _named(request: Request) -> list[tuple[str, int]]:
     return [(sql, ident) for sql, ident in found if ident is not None]
 
 
-async def guard_strategy_isolation(request: Request) -> None:
+async def session_source() -> Callable[[], AsyncIterator[Any]]:
+    """The session dependency ``guard_strategy_isolation`` opens, only once a request names a strategy: resolving
+    ``get_db`` itself would open a session on every route, before the order-path refusal too. The app assembly
+    (``main.create_app``) overrides this so that whatever replaces ``get_db`` there is what gets opened."""
+    return get_db
+
+
+async def guard_strategy_isolation(
+        request: Request, user_ref: Annotated[str, Depends(current_user_ref)],
+        sessions: Annotated[Callable[[], AsyncIterator[Any]], Depends(session_source)]) -> None:
     """Refuses a write across the live / scenario line (#659) before the endpoint runs. It reads on its own short
     session (closed before the route takes one), so a route that names no strategy costs no database work. One
     isolated item refuses a whole bulk delete: nothing is deleted."""
-    named = await _named(request)
+    path = _local_path(request)
+    named = await _named(request, path)
     if not named:
         return
-    path = getattr(request.scope.get("route"), "path", "")
-    current = scenario_mode.current_id()
-    if (request.method, path) in scenario_mode.ORDER_ROUTES:
+    order_paths = [template for method, template in scenario_mode.ORDER_ROUTES if method == request.method]
+    if _is_one_of(path, order_paths):
         return  # real: its own door checks; paper: guard_paper_order, which runs after the route's arrival stamp
-    overrides = request.app.dependency_overrides
-    user_ref = overrides.get(current_user_ref, current_user_ref)()
+    current = scenario_mode.current_id()
     try:
-        async with contextlib.asynccontextmanager(overrides.get(get_db, get_db))() as db:
+        async with contextlib.asynccontextmanager(sessions)() as db:
             refused = False
             for sql, ident in named:
                 row = (await db.execute(text(sql), {"id": ident, "user_ref": user_ref})).first()

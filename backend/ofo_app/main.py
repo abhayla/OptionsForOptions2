@@ -36,7 +36,7 @@ from ofo_app import (
 )
 from ofo_app.broker_config import BrokerConfig, load_broker_config
 from ofo_app.config import Settings, app_env
-from ofo_app.db import close_db, verify_pool_budget
+from ofo_app.db import close_db, get_db, verify_pool_budget
 from ofo_app.routes import (
     adjustment,
     adjustment_check,
@@ -187,6 +187,11 @@ def create_app(broker_config: BrokerConfig | None = None) -> FastAPI:
                   dependencies=[Depends(scenario_guard.guard_strategy_isolation)], **docs)
     app.router.route_class = errors.ClosedRoute  # every route added on the app itself goes through the response door
     errors.install(app)
+
+    async def isolation_sessions() -> object:  # the isolation guard opens what replaces get_db here, and only if needed
+        return app.dependency_overrides.get(get_db, get_db)
+
+    app.dependency_overrides[scenario_guard.session_source] = isolation_sessions
     errors.set_frontend_origin(config.frontend_origin)  # write-once (#159)
     if scenario_mode.scenario_requested():  # first: scenario test data and the real Kite feed never run together
         scenario_mode.require_no_live_market(live_market.live_requested())
