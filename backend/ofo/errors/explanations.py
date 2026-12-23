@@ -2012,7 +2012,7 @@ _EXPLANATIONS: tuple[ExplanationTemplate, ...] = (
     ExplanationTemplate("summary_make_unlimited", "values_seen",
                         "Your profit has no fixed limit if {index} rises far enough by expiry.", {"index": UnderlyingName}),
     ExplanationTemplate("summary_make_none", "values_seen", "This strategy cannot make money at expiry."),
-    # issue #713 (ADR-346 proposed): a Max Profit at or below zero only because of the charges says so, with both amounts
+    # issue #713 (ADR-346 proposed): a Max Profit at or below zero only because of the charges says so, both amounts named
     ExplanationTemplate("summary_make_none_after_charges", "values_seen",
                         "Charges and taxes of about {charges} use up all of the {before} this strategy can make at "
                         "expiry.", {"charges": Rupees, "before": Rupees}),
@@ -2204,6 +2204,12 @@ _EXPLANATIONS: tuple[ExplanationTemplate, ...] = (
     # ADR-330 (55): a leg stop that leaves a sold option bare is three short lines, each fact on its own line
     ExplanationTemplate("paper_leg_stop_bare_one", "values_seen",
                         "If this stop fires, the sold {leg} is left without protection.", {"leg": Explained}),
+    # issue #825 (ADR-347 proposed): a sold leg that keeps part of its cover
+    ExplanationTemplate("paper_leg_stop_bare_part", "values_seen",
+                        "If this stop fires, the sold {leg} has {bare} of {sold} lots without protection.",
+                        {"leg": Explained, "bare": Count, "sold": Count}),
+    ExplanationTemplate("paper_leg_stop_less_cover_one", "values_seen",
+                        "If this stop fires, the sold {leg} is left with less protection.", {"leg": Explained}),
     ExplanationTemplate("paper_leg_stop_bare_many", "values_seen",
                         "If this stop fires, these sold options are left with less protection: {legs}.",
                         {"legs": Explained}),

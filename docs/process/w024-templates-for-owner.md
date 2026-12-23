@@ -259,6 +259,8 @@ Every platform message template, as written. `{name}` is a typed slot filled at 
 | `summary_make_unlimited` | values_seen | Your profit has no fixed limit if {index} rises far enough by expiry. |
 | `summary_make_none` | values_seen | This strategy cannot make money at expiry. |
 | `summary_make_none_after_charges` | values_seen | Charges and taxes of about {charges} use up all of the {before} this strategy can make at expiry. (issue #713, ADR-346 proposed) - pending owner read |
+| `paper_leg_stop_bare_part` | values_seen | If this stop fires, the sold {leg} has {bare} of {sold} lots without protection. (issue #825, ADR-347 proposed) - pending owner read |
+| `paper_leg_stop_less_cover_one` | values_seen | If this stop fires, the sold {leg} is left with less protection. (issue #825, ADR-347 proposed) - pending owner read |
 | `summary_make_at_most` | values_seen | At most {amount} at expiry, before charges and taxes. |
 | `summary_start_regions` | values_seen | If {index} ends {regions} at expiry. (regions: "at X", "below X", "between X and Y", "above X", each followed by " (except exactly Z)" when single zero points split that region's loss, joined "a, b or c"; ADR-072, issue #172. Example: "If NIFTY ends between 22,000 and 22,800 (except exactly 22,400) at expiry.") |
 | `summary_start_touch` | values_seen | At every level except exactly {levels} at expiry. ({levels}: "X", "X and Y", "X, Y and Z"; ADR-072, issue #172) |

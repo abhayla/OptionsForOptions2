@@ -4,10 +4,9 @@
 
 One line per decision, requirement and spec section. Read it before asking the owner anything; cite the ids you rely on in a `Spec basis:` line, or write `Spec basis: none (searched: <terms>)`.
 
-## Decisions (320)
+## Decisions (321)
 
-- Older decisions: 280 rows, ADR-1..ADR-293 (oldest first). Read spec/decisions/*.md, or find one by meaning: python tools/spec_similar.py . "<text>"
-- ADR-294 2026-11-13: Owner decision 2026-11-13 (planning session, answer D1: profit target = before charges). [extends ADR-238 (6) (names the basis of "in profi…]
+- Older decisions: 281 rows, ADR-1..ADR-294 (oldest first). Read spec/decisions/*.md, or find one by meaning: python tools/spec_similar.py . "<text>"
 - ADR-295 2026-11-13: Owner decision 2026-11-13 (planning session, answer D2: a trade may have no plan, but the page must… [answers the open owner question in ADR-214 conseq…]
 - ADR-296 2026-11-13: Owner decision 2026-11-13 (planning session, answer D3: after the user adjusts a stopped trade the… [extends ADR-258 to the stop (ADR-258 says each ru…]
 - ADR-297 2026-11-13: Owner decision 2026-11-13 (planning session, answer D4: at the adjustment limit, exit and reduce on… [extends ADR-240 (2) (rule S-11 "only exit and red…]
@@ -47,6 +46,7 @@ One line per decision, requirement and spec section. Read it before asking the o
 - ADR-337 2026-12-23: PENDING OWNER READ. [amends ADR-072; extends ADR-071, ADR-321, ADR-330]
 - ADR-338 2026-12-23: PENDING OWNER READ. [extends ADR-072, ADR-209, ADR-263]
 - ADR-346 2026-12-23: PENDING OWNER READ. [extends ADR-082, ADR-263, ADR-338]
+- ADR-347 2026-12-23: PENDING OWNER READ. [extends ADR-330 (55)]
 
 ## Requirements (161)
 

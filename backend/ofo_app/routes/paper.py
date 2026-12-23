@@ -2002,6 +2002,18 @@ def _stop_line(before: Decimal, after: Decimal | str) -> str:
     return render_explanation("paper_leg_stop_widens_loss", before=-before, after=-figure)
 
 
+def _bare_one_line(risk: ExitRisk, leg: Any, lot: int | None) -> Any:
+    """#825 (ADR-347 proposed): the first line for the one sold leg whose cover shrinks. "Without protection" only when
+    no unit of it keeps a cover; a partly covered leg says how many of its lots are bare (the engine's units, in lots);
+    units that are not whole lots name no count."""
+    if risk.bare is None or risk.bare[0] >= risk.bare[1]:
+        return render_explanation("paper_leg_stop_bare_one", leg=leg)
+    bare, sold = risk.bare
+    if not lot or not is_lot_aligned(bare, lot) or not is_lot_aligned(sold, lot):
+        return render_explanation("paper_leg_stop_less_cover_one", leg=leg)
+    return render_explanation("paper_leg_stop_bare_part", leg=leg, bare=bare // lot, sold=sold // lot)
+
+
 def leg_stop_lines(risk: ExitRisk, names: Mapping[str, Any], terms: Mapping[str, Any],
                    underlying: str, at_zero: Decimal | None = None) -> list[Any] | None:
     """ADR-330 (55), ADR-008: the three lines for a stop that leaves a sold option bare, from the engine's figures
@@ -2016,7 +2028,7 @@ def leg_stop_lines(risk: ExitRisk, names: Mapping[str, Any], terms: Mapping[str,
     joined = legs[0]
     for other in legs[1:]:
         joined = render_explanation("paper_alert_legs", rest=joined, leg=other)
-    first = (render_explanation("paper_leg_stop_bare_one", leg=joined) if len(legs) == 1
+    first = (_bare_one_line(risk, joined, terms[risk.exposed[0]].lot_size) if len(legs) == 1
              else render_explanation("paper_leg_stop_bare_many", legs=joined))
     before, after = risk.max_loss_before, risk.max_loss_after
     if before is UNLIMITED:
@@ -2156,7 +2168,7 @@ async def names_and_terms(db: Any, underlying: str, booked: Sequence[Any]) -> tu
             # REQ-151: the screens' form ("NIFTY 1 Dec 25750 PE"), the same text the fired-stop body uses
             # (paper_monitor._contract_text); never the ISO record form (Lane M: "2028-12-01" read on screen 27 Nov)
             names[str(cid)] = display_contract((underlying, instrument, strike, expiry))
-            terms[str(cid)] = ContractTerms(instrument, strike, expiry)
+            terms[str(cid)] = ContractTerms(instrument, strike, expiry, one.stored.listed.contract.lot_size)
     return names, terms
 
 
@@ -2187,9 +2199,9 @@ def leg_stop_answer(booked: Sequence[Any], net: int, contract_id: int, level: De
     if risk.state == "yes" and risk.exposed:
         # ADR-330 (55): a bare sold option gets three lines from the engine's own figures as they are: an unlimited
         # or absent figure is said as such, never replaced by the exit judge's hidden ones
-        risk = ExitRisk("yes", loss0, loss1, risk.exposed)
+        risk = ExitRisk("yes", loss0, loss1, risk.exposed, risk.bare)
     elif isinstance(loss0, Decimal) and (loss1 is UNLIMITED or isinstance(loss1, Decimal)):
-        risk = ExitRisk("yes", loss0, loss1, risk.exposed)
+        risk = ExitRisk("yes", loss0, loss1, risk.exposed, risk.bare)
     elif risk.state != "yes":
         return _exit_risk_answer(risk.state)
     return _exit_warning(risk, names, leg_stop=True, terms=terms, underlying=underlying,

@@ -5127,6 +5127,14 @@
     "sha256": "8e63436111c1c08cd125791449da5cd93489346de4677c6c5d90cbd7d64d6532",
     "reviewed": "pending owner read"
   },
+  "explanation:paper_leg_stop_bare_part": {
+    "sha256": "040269644516e98130c2a2d6199e6634ba41be3a1c8b8bd9a0d564508efa2079",
+    "reviewed": "pending owner read"
+  },
+  "explanation:paper_leg_stop_less_cover_one": {
+    "sha256": "5487e5cdc914a8f7ebd4d530a52451ce729a45557db11b722e34ba9fc21c0803",
+    "reviewed": "pending owner read"
+  },
   "explanation:paper_leg_stop_bare_many": {
     "sha256": "46a8349fb29e79e7843794d223218e79f85176f421c0755d907587e581ca865c",
     "reviewed": "pending owner read"
