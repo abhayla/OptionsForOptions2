@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import datetime
 import json
+import logging
 from collections import Counter
 from typing import Callable, Iterable, Sequence
 
@@ -19,6 +20,7 @@ from ofo.engine.executable_price import Depth, depth_from_levels
 from ofo.engine.legs import Instrument
 from ofo.instruments.models import BSE_FO, BSE_INDEX, INDEX_ROWS, NSE_FO, NSE_INDEX, ZERODHA, ListedContract
 from ofo.market_calendar import is_market_open, last_close
+from ofo.marketdata.health import CLOCK_SKEW_TOLERANCE
 from ofo.marketdata.feed_health import FeedState, QuoteBook
 from ofo.marketdata.kite_frames import RawTick, day_stats_of, parse_frame
 from ofo.marketdata.provider import (
@@ -45,10 +47,14 @@ def _ist(epoch_seconds: int) -> datetime.datetime:
     return datetime.datetime.fromtimestamp(epoch_seconds, IST)
 
 
+log = logging.getLogger(__name__)
+
+
 def _after_close(at: datetime.datetime) -> bool:
-    """True after the close of a trading day, until midnight (IST)."""
+    """True after the close of a trading day (15:30:00 itself is not after it), until midnight (IST)."""
     close = last_close(at)
-    return close is not None and not is_market_open(at) and close.date() == at.astimezone(close.tzinfo).date()
+    return close is not None and at > close and not is_market_open(at) \
+        and close.date() == at.astimezone(close.tzinfo).date()
 
 
 class KiteProvider(MarketDataProvider):
@@ -117,9 +123,15 @@ class KiteProvider(MarketDataProvider):
             if quote is None:
                 self.counters["unmapped_token"] += 1
                 continue
-            if not tick.exchange_ts and _after_close(received_at):
-                # #771, ADR-200 (2): its arrival time is not a price time and it carries no other, so it is no price
-                self.counters["untimed_after_close"] += 1
+            ahead = bool(tick.exchange_ts) and quote.timestamp - received_at > CLOCK_SKEW_TOLERANCE
+            if ahead:  # #773: in market hours the health rule refuses it; counted and said, a slow PC clock shows here
+                if not self.counters["future_stamp"]:
+                    log.warning("a price is stamped ahead of this computer's clock: check the clock")
+                self.counters["future_stamp"] += 1
+            if (ahead or not tick.exchange_ts) and _after_close(received_at):
+                # #771 / #773, ADR-200 (2): after the close neither its arrival time nor a time that has not happened
+                # is a price time, so it is no price
+                self.counters["untimed_after_close" if not ahead else "future_after_close"] += 1
                 continue
             depth = self._depth_of(tick)  # never raises: a bad depth is counted and the quote still lands
             day = day_stats_of(tick)

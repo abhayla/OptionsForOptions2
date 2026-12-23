@@ -97,3 +97,34 @@ def test_773_a_stamp_beyond_the_clock_skew_is_not_available_and_one_within_it_is
         provider.on_connected(now)
         provider.on_frame(packet("100.10", now + datetime.timedelta(seconds=ahead)), now)
         assert provider.book.get(OPTION_ID, now).health is health, ahead
+
+
+# ---- found by the independent review ------------------------------------------------------------------------------
+def test_817_legs_all_older_than_the_index_read_their_own_day_not_the_indexs():
+    for legs in ([_q(at(OCT7, 15, 29, 59))], [_q(at(OCT7, 15, 29, 59)), _q(at(OCT7, 15, 29, 59))],
+                 [_q(at(OCT7, 15, 31, 5))]):
+        out = closed_label(CLOSED, legs, SPOT)
+        assert (out.text, out.last_price_at) == (None, legs[0].timestamp)
+
+
+def test_771_an_untimed_frame_at_exactly_the_close_is_still_taken():
+    provider = provider_with()
+    close = at(TUE, 15, 30)
+    provider.on_frame(packet("100.10", datetime.datetime.fromtimestamp(0, datetime.UTC)), close)
+    assert provider.book.get(OPTION_ID, close).price_at == close
+
+
+def test_773_after_close_a_future_stamp_is_no_price():
+    provider = provider_with()
+    provider.on_frame(packet("100.10", at(TUE, 15, 51)), at(TUE, 15, 31))
+    assert provider.book.get(OPTION_ID, at(TUE, 15, 31)) is None
+    assert provider.counters["future_stamp"] == 1
+
+
+def test_773_a_reader_holding_an_older_clock_reading_does_not_call_a_fresh_quote_future():
+    """A route reads ``now``, waits up to seconds for something else, then reads the book: the frame that arrived in
+    between is not a future stamp (it arrived when it says it did)."""
+    provider = provider_with()
+    provider.on_connected(at(TUE, 11))
+    provider.on_frame(packet("100.10", at(TUE, 11, 0, 3)), at(TUE, 11, 0, 3))
+    assert provider.book.get(OPTION_ID, at(TUE, 11)).health is DataHealth.AVAILABLE

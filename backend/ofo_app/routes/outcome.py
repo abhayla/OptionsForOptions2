@@ -307,17 +307,17 @@ def closed_label(state: MarketState, leg_quotes: Iterable[NormalizedQuote | None
     lead = [t for t in closed_legs if t.astimezone(IST).date() == lead_day]
     if lead:
         rest = [*later, *(t for t in closed_legs if t.astimezone(IST).date() != lead_day)]
-        if not rest:
-            return ClosedLabel(label_time(state, all_times))
         if spot is not None and _aware(spot.price_at) and made_by_the_close(spot) \
                 and spot.price_at.astimezone(IST).date() == lead_day:
             lead.append(spot.price_at)
         frozen_at = max(lead)
+        if not rest:  # the legs' own day, even when the index is from a newer one
+            return ClosedLabel(frozen_at)
     else:  # every leg first priced after the close: the earliest time labels the group, only newer legs are "as of"
         frozen_at = min(later, default=None)
         rest = [t for t in later if t > frozen_at]
-        if not rest:
-            return ClosedLabel(label_time(state, all_times))
+        if not rest:  # the legs' one shared time; with no leg at all, the index's
+            return ClosedLabel(label_time(state, all_times) if frozen_at is None else frozen_at)
     by_day: dict[datetime.date, list[datetime.datetime]] = {}
     for t in rest:
         by_day.setdefault(t.astimezone(IST).date(), []).append(t)
