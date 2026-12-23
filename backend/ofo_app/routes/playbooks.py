@@ -46,7 +46,14 @@ from ofo.strategy.stored_form import shown_name
 from pydantic import BaseModel, ConfigDict
 
 from ofo_app import adjustment_check as check
-from ofo_app import entry_facts_store, paper_store, scenario_mode, strategy_store, user_preferences_store
+from ofo_app import (
+    entry_facts_store,
+    paper_store,
+    scenario_mode,
+    settings_in_force,
+    strategy_store,
+    user_preferences_store,
+)
 from ofo_app import playbook_store as store
 from ofo_app.api_models import ApiModel, CatalogueText, Identifier
 from ofo_app.db import get_db, release_connection
@@ -169,8 +176,7 @@ async def carry_gap_words(db: Any, user_ref: str, plan_body: object = None) -> A
     try:
         async with db.begin_nested():
             values = await user_preferences_store.values_for(db, user_ref)
-        admin = check.admin_of(values, layers.CARRY_GAP_PERCENT)
-        gap = check.carry_gap_of(admin, values, layers.strategy_layer(plan_body)).value
+        gap = settings_in_force.carry_gap_in_force(values, layers.strategy_layer(plan_body)).value
     except Exception:  # noqa: BLE001 - whatever failed, the words carry no figure
         log.warning("playbook rule words: the carry gap could not be read", exc_info=True)
         gap = None
