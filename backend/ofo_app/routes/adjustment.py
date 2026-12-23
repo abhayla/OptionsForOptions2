@@ -578,9 +578,13 @@ def _leg_out(x: Any) -> dict:
     return dataclasses.asdict(x)
 
 
-def _funds_first(margin_of: ApproachMargin) -> None:
-    """This request reads several baskets: a failed funds read sends none of them (a seam without one: nothing)."""
-    if (funds := getattr(margin_of, "funds", None)) is not None:
+def _funds_first(margin_of: ApproachMargin, built_list: Sequence[tuple[str, ApproachLegs | None]]) -> None:
+    """With MORE THAN ONE basket to read, the funds are read first, so a failed read sends none of them (a seam without
+    ``funds``: nothing). One basket alone runs together with the funds, inside the browser's limit (issue 807). The
+    baskets: each built approach with legs left open, and the current legs' when "No change" is not one of them."""
+    built = [b for _a, b in built_list if b is not None and b.refusal_message is None]
+    baskets = sum(1 for b in built if b.after) + (not any(is_no_change(b) for b in built))
+    if baskets > 1 and (funds := getattr(margin_of, "funds", None)) is not None:
         funds.first = True
 
 
@@ -603,7 +607,6 @@ async def adjustment_approaches(  # noqa: PLR0913, PLR0915 - FastAPI dependencie
         roll_inputs: Annotated[RollInputsReader, Depends(get_roll_inputs_reader)],
         db: Annotated[Any, Depends(get_db)]) -> AdjustApproachesOut:
     started = time.perf_counter()
-    _funds_first(margin_of)
     from ofo_app import adjustment_check as check  # noqa: PLC0415 - it imports this module's dataclasses
     from ofo_app.adjustment_readers import TrackedUnreadable  # noqa: PLC0415 - as above
     try:
@@ -674,6 +677,7 @@ async def adjustment_approaches(  # noqa: PLR0913, PLR0915 - FastAPI dependencie
         # D-36 (c): every database read of this request is done; the request's session gives its connection back
         # BEFORE the broker is waited on (the pool is small: a held connection is a 503 for the next request)
         await release_connection(db)
+        _funds_first(margin_of, built_list)
         margins = await _margins_of(built_list, margin_of, market)  # D-36 (d): the independent reads together
         for a, built in built_list:
             item = _approach_item(a, built, priced, pop_on, margins.get(a))
