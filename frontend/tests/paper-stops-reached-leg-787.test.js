@@ -53,6 +53,13 @@ describe('a reached stop on a real position', () => {
     expect(w.get('[data-testid="stop-gone-0"]').text()).toBe('No stop on this leg now. It is set again once you continue (or after 5 minutes) and the price is below 100.00.')
     w.unmount()
   })
+  it('a waiting stop has a Cancel button, a stop that only fired does not', async () => {
+    list = [trig({ waiting: true }), trig({ id: 8, contract_id: 47 })]
+    const w = await open('real')
+    expect(w.find('[data-testid="trigger-cancel-7"]').exists()).toBe(true)
+    expect(w.find('[data-testid="trigger-cancel-8"]').exists()).toBe(false)
+    w.unmount()
+  })
   it('a paper position shows neither line', async () => {
     list = [trig(), trig({ id: 9, kind: 'conditional_exit', contract_id: null })]
     const w = await open('paper')

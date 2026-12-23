@@ -2608,14 +2608,23 @@ async def cancel_paper_trigger(strategy_id: int, trigger_id: int, db: Annotated[
     rows = {r.trigger.id: r for r in await paper_trigger_store.list_for(db, strategy_id)}
     if trigger_id not in rows:
         raise StrategyRefused("user_input_request_not_available", Failure.NOT_FOUND)
-    if rows[trigger_id].fired_at is not None:
+    row, waiting = rows[trigger_id], False
+    if row.fired_at is not None or row.cancelled_at is not None:  # ADR-333 (proposed): it may wait to be set again
+        await store.lock_strategy(db, user_ref, strategy_id)  # the monitor sets it under the same lock
+        waiting = any(w.armed.trigger.id == trigger_id for w in await real_action_store.waiting(db))
+    if row.fired_at is not None and not waiting:
         raise StrategyRefused("paper_trigger_already_fired", Failure.CONFLICT)
     try:  # RA N7 (Opus F-2): the kind is read BEFORE the commit; a failed read refuses with nothing changed
         kind = (await store.kinds_of(db, [strategy_id])).get(strategy_id, "unknown")
     except SQLAlchemyError:
         raise StrategyRefused("user_input_request_not_available", Failure.UPSTREAM_BUSY) from None
     try:
-        await paper_trigger_store.cancel(db, strategy_id, trigger_id)  # already cancelled: nothing to change
+        target = trigger_id
+        if waiting:  # nothing is armed to cancel: the same stop, saved and cancelled in one step, ends the wait
+            t = row.trigger
+            target = await paper_trigger_store.add(db, strategy_id, paper_trigger_store.NewTrigger(
+                t.kind, t.direction, t.level, contract_id=t.contract_id, underlying=t.underlying))
+        await paper_trigger_store.cancel(db, strategy_id, target)  # already cancelled: nothing to change
         await db.commit()
     except Exception:
         await db.rollback()

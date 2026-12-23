@@ -325,7 +325,7 @@ async function keep(t) {
           <span data-testid="trigger-level">{{ t.level_text }}</span>
           <span class="rounded bg-surface-muted px-1" data-testid="trigger-state">{{ t.state }}</span>
           <span v-if="t.stored_not_sent === true" class="w-full text-xs font-semibold" data-testid="trigger-not-sent">{{ recordLineOf(t) }}</span>
-          <button v-if="t.state === 'armed'" type="button" class="rounded border border-line px-2 py-0.5" :disabled="busy" :data-testid="`trigger-cancel-${t.id}`" @click="cancel(t)">Cancel</button>
+          <button v-if="t.state === 'armed' || t.waiting === true" type="button" class="rounded border border-line px-2 py-0.5" :disabled="busy" :data-testid="`trigger-cancel-${t.id}`" @click="cancel(t)">Cancel</button>
           <template v-if="t.state === 'armed' && t.set_before_adjustment">
             <span class="rounded bg-surface-muted px-1 text-xs font-medium" data-testid="trigger-adjusted">set before the last adjustment</span>
             <button type="button" class="rounded border border-line px-2 py-0.5" :disabled="busy" :data-testid="`trigger-keep-${t.id}`" @click="keep(t)">Keep this level</button>

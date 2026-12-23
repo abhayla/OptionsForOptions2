@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import datetime
 from decimal import Decimal
+from http import HTTPStatus
 
 from ofo_app import actionable_alerts as aa
 from ofo_app import paper_trigger_store as triggers
@@ -173,3 +174,31 @@ async def test_exit_on_a_later_alert_ends_the_earlier_wait_too(db, notified, bro
     newest = max(await aa.unanswered(db, stored.user_ref), key=lambda a: a.id)
     await aa.answer(db, stored.user_ref, newest.id, "exit", market.at)
     assert await real_action_store.waiting(db) == [], second
+
+
+async def test_a_waiting_stop_can_be_cancelled_like_an_armed_one(db, notified, broker):  # noqa: F811
+    app, stored, _ids, first, market, keys, monitor = await _fired(db)
+    start = market.at
+    async with _client(app) as c:
+        answer = await c.delete(f"/paper/strategies/{stored.id}/triggers/{first}")
+    assert answer.status_code == HTTPStatus.OK, answer.text
+    assert not any(r["waiting"] for r in answer.json()["triggers"])
+    await _tick(market, monitor, keys[0], "119.00", start + 10 * MINUTE)
+    assert await _stops(db, stored.id) == []
+
+
+async def test_cancelling_one_waiting_stop_keeps_the_other_on_the_same_leg(db, notified, broker):  # noqa: F811
+    app, stored, ids = await _position(db, "held")
+    await _leg_stop(app, stored.id, ids[0])
+    higher = await _leg_stop(app, stored.id, ids[0], "150.00")
+    market, keys, monitor = await _watch(db, ids)
+    market.tick(keys[0], "121.00")
+    assert await monitor.step() == 1
+    start = market.at
+    async with _client(app) as c:  # a disarmed sibling, not the one that was reached
+        answer = await c.delete(f"/paper/strategies/{stored.id}/triggers/{higher}")
+    assert answer.status_code == HTTPStatus.OK, answer.text
+    await _answer(db, stored, "continue", start)
+    await _tick(market, monitor, keys[0], "119.00", start + MINUTE)
+    await _tick(market, monitor, keys[0], "119.00", start + 2 * MINUTE)
+    assert [r.trigger.level for r in await _stops(db, stored.id)] == [Decimal("120.00")]
