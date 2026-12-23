@@ -2,6 +2,8 @@
 
 ## Held condor exit: whose price is recorded?
 
+**Answered by the owner, 23 Dec 2026: the typed price, for a held position only. ADR-330 (79).**
+
 Two rules disagree for a position "Held at my broker".
 
 - ADR-292 (4): "The user records each change with the existing paper order and exit forms at their own typed price (REQ-109)."
@@ -72,6 +74,8 @@ Spec basis: REQ-115 AC-6 ("no heartbeat for 2 minutes"), ADR-286.
 
 ## Q7. "Held at my broker": how should Positions total it?
 
+**Answered by the owner, 23 Dec 2026: the recommendation. ADR-330 (80).**
+
 The paper wording that needed no new words is gone from a held position (ADR-330 (73)). The figures are unchanged.
 **Example (made up):** you hold one condor at your broker, up 1,200.00, and have no paper trade. Positions reads
 "Real P&L —" and "Paper P&L +1,200.00", and the filter "Real" hides the condor.
@@ -80,6 +84,8 @@ held positions. The server sends the three totals.
 **Spec basis:** ADR-330 (10) and (73); ADR-292 (4). No row says which total a held position is in.
 
 ## Q8. "Held at my broker": paper words that need a new sentence to replace them
+
+**Answered by the owner, 23 Dec 2026: the recommended words. ADR-330 (81); the filter button with Q7, ADR-330 (80).**
 
 Still shown for a held position (made-up condor in each case):
 
@@ -96,6 +102,8 @@ Still shown for a held position (made-up condor in each case):
 for these places. ADR-330 (78) fixes the "Acted on - Paper - ..." words for a paper order only.
 
 ## Q9. Adjustment history of a held position: which line per row?
+
+**Answered by the owner, 23 Dec 2026: keep the short words on every row. ADR-330 (81).**
 
 Each row now reads "Not sent to Zerodha" (it read "Paper - not sent to Zerodha").
 **Example:** the first row is the condor you already hold; "Place it in Kite." there could make you place it twice.
