@@ -39,3 +39,14 @@ async def test_each_open_alert_shows_only_its_own_record_line(db, notified, brok
     mine = sorted((a for a in rows if a["strategy_id"] == stored.id), key=lambda a: a["id"])
     assert [(a["record"]["action"], a["record"]["price"]) for a in mine] == [
         ("stop_fired", "125.00"), ("stop_fired", "155.00")]
+
+
+async def test_one_jump_over_both_levels_gives_two_alerts(db, notified, broker):  # noqa: F811
+    app, stored, ids = await _position(db, "held")
+    await _leg_stop(app, stored.id, ids[0])
+    await _leg_stop(app, stored.id, ids[0], "150.00")
+    market, keys, monitor = await _watch(db, ids)
+    market.tick(keys[0], "155.00")
+    assert await monitor.step() > 1
+    mine = [a for a in await aa.unanswered(db, stored.user_ref) if a.strategy_id == stored.id]
+    assert len({a.rule_id for a in mine}) == len(mine) > 1
