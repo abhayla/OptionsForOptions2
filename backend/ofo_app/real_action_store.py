@@ -240,6 +240,60 @@ async def still_open(conn: Any, strategy_id: int, saved: Any) -> dict[int, tuple
     return open_quantities(base, records)
 
 
+#: ADR-330 (70), ADR-331 (proposed): the reached stops to be set again, read from what is already stored (no column of
+#: its own). ``f`` = the fired stop whose alert is unanswered or answered continue; ``t`` = that stop and the ones the
+#: same fire disarmed (``_USED``: cancelled within seconds of it). The wait ends when: the user answered exit on any
+#: reached stop of the strategy since; the leg (for an index exit, every leg) is closed; or a stop of the same kind, leg
+#: and direction was saved after the fire, unless it is only another of this fire's own levels set again. ``since`` is
+#: the record's time, the monitor's own clock.
+_USED = "(t.id = f.id OR t.cancelled_at BETWEEN f.fired_at AND f.fired_at + INTERVAL '5 seconds')"
+_SAME = ("{n}.strategy_id = t.strategy_id AND {n}.kind = t.kind AND {n}.direction = t.direction "
+         "AND {n}.contract_id IS NOT DISTINCT FROM t.contract_id")
+_WAITING_SQL = (
+    "SELECT DISTINCT t.id, t.strategy_id, t.kind, t.direction, "  # noqa: S608 - constants only; values are bound
+    "t.level, t.contract_id, t.underlying, "
+    "s.user_ref, s.name, s.underlying AS strategy_underlying, "
+    "r.stored_at AS since, COALESCE(g.answer = 'continue', FALSE) AS continued "
+    "FROM public.paper_triggers AS f "
+    "JOIN public.real_action_records AS r ON r.trigger_id = f.id AND r.action = 'stop_fired' "
+    "JOIN public.adjustment_suggestions AS g ON g.strategy_id = f.strategy_id "
+    "AND g.kind = 'real_stop_fired' AND g.rule_id = 'stop.' || f.id "
+    f"JOIN public.paper_triggers AS t ON t.strategy_id = f.strategy_id AND {_USED} "
+    "JOIN public.strategies AS s ON s.id = f.strategy_id "
+    "WHERE f.fired_at IS NOT NULL AND (g.answer IS NULL OR g.answer = 'continue') AND s.deleted_at IS NULL "
+    "AND NOT EXISTS (SELECT 1 FROM public.adjustment_suggestions AS x WHERE x.strategy_id = f.strategy_id "
+    "AND x.kind = 'real_stop_fired' AND x.answer = 'exit' AND x.answered_at >= r.stored_at) "
+    "AND EXISTS (SELECT 1 FROM public.paper_orders AS o WHERE o.strategy_id = f.strategy_id "
+    "AND (t.contract_id IS NULL OR o.contract_id = t.contract_id) GROUP BY o.contract_id "
+    "HAVING SUM(CASE o.side WHEN 'BUY' THEN o.quantity ELSE -o.quantity END) <> 0) "
+    "AND NOT EXISTS (SELECT 1 FROM public.paper_triggers AS n WHERE " + _SAME.format(n="n") + " "
+    "AND n.created_at > f.fired_at AND (n.level = t.level OR NOT EXISTS (SELECT 1 FROM public.paper_triggers AS u "
+    "WHERE " + _SAME.format(n="u") + " AND u.level = n.level AND u.id < n.id "
+    "AND (u.id = f.id OR u.cancelled_at BETWEEN f.fired_at AND f.fired_at + INTERVAL '5 seconds')))) "
+    "AND {scope} ORDER BY t.id")
+
+
+@dataclasses.dataclass(frozen=True)
+class WaitingTrigger:
+    armed: Any  # paper_trigger_store.ArmedTrigger
+    since: datetime.datetime  # when it was reached
+    continued: bool  # the user answered "continue": only the price is waited for
+
+
+async def waiting(conn: Any) -> list[WaitingTrigger]:
+    """The reached stops to be set again (the record store's read: it names the record table; no quantity or price)."""
+    from ofo.tracking.stops import Trigger  # noqa: PLC0415
+
+    from ofo_app import paper_trigger_store  # noqa: PLC0415
+    from ofo_app.scenario_mode import scope_clause  # noqa: PLC0415 - the one isolation helper
+    clause, params = scope_clause("s")
+    rows = (await conn.execute(text(_WAITING_SQL.format(scope=clause)), params)).all()
+    return [WaitingTrigger(paper_trigger_store.ArmedTrigger(
+        Trigger(int(r.id), int(r.strategy_id), r.kind, r.direction, Decimal(r.level),
+                None if r.contract_id is None else int(r.contract_id), r.underlying),
+        r.user_ref, r.name, r.strategy_underlying), r.since, bool(r.continued)) for r in rows]
+
+
 async def disarm_closed(conn: Any, strategy_id: int, still: Mapping[int, tuple[str, int]]) -> list[Any]:
     """Disarms every armed stop of the strategy that no longer applies, in the caller's transaction: with no leg open,
     every stop (index exits too); otherwise the leg stops of legs that are no longer open. A stop on a leg with units

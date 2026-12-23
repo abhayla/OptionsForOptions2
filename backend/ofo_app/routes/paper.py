@@ -2404,7 +2404,7 @@ async def _triggers_out(db: Any, strategy_id: int, already_set: bool = False,
                 for rec in await real_action_store.load(db, strategy_id):
                     if rec.trigger_id is not None:
                         recs[rec.trigger_id] = rec
-                again = {x.armed.trigger.id for x in await paper_trigger_store.waiting(db)
+                again = {x.armed.trigger.id for x in await real_action_store.waiting(db)
                          if x.armed.trigger.strategy_id == strategy_id}
         except SQLAlchemyError:
             _LOG.warning("records of strategy %s could not be read for the stops answer", strategy_id, exc_info=True)

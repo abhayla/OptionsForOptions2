@@ -246,7 +246,7 @@ class PaperMonitor:
         feed = self._feed_source()
         async with self._sessions() as session:
             armed = await self._paper_only(session, await triggers.armed(session))
-            waiting = await triggers.waiting(session)
+            waiting = await self._waiting_stops(session)
             orders = await triggers.orders_of(session, sorted({a.trigger.strategy_id for a in armed}))
             open_ids = {sid: _open(o) for sid, o in orders.items()}
             for sid, legs in (await self._real_legs(session, armed)).items():  # Lane R1: no paper book
@@ -471,13 +471,18 @@ class PaperMonitor:
             return True
         return not may_act.market_open(ctx, worker[1])
 
+    @staticmethod
+    async def _waiting_stops(session: Any) -> list[Any]:
+        from ofo_app import real_action_store  # noqa: PLC0415 - late, like the fire
+        return await real_action_store.waiting(session)
+
     async def _set_again(self, a: triggers.ArmedTrigger) -> None:
         """One transaction under the strategy lock; what still waits is read again there."""
         from ofo_app import strategy_store  # noqa: PLC0415 - late, like the fire
         t = a.trigger
         async with self._sessions() as session, session.begin():
             await strategy_store.lock_strategy(session, a.user_ref, t.strategy_id)
-            if all(x.armed.trigger.id != t.id for x in await triggers.waiting(session)):
+            if all(x.armed.trigger.id != t.id for x in await self._waiting_stops(session)):
                 return  # answered "exit", closed, replaced or set elsewhere meanwhile
             await triggers.add(session, t.strategy_id, triggers.NewTrigger(
                 t.kind, t.direction, t.level, contract_id=t.contract_id, underlying=t.underlying))

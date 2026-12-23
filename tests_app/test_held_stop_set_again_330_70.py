@@ -8,6 +8,7 @@ from decimal import Decimal
 
 from ofo_app import actionable_alerts as aa
 from ofo_app import paper_trigger_store as triggers
+from ofo_app import real_action_store
 from test_paper_triggers_routes import notified  # noqa: F401 - fixture
 from test_real_held_condor_1222 import (  # noqa: F401 - fixture
     INDEX,
@@ -156,9 +157,9 @@ async def test_two_stops_on_one_leg_both_come_back(db, notified, broker):  # noq
 
 async def test_a_closed_leg_waits_for_nothing(db, notified, broker):  # noqa: F811
     app, stored, ids, *_ = await _fired(db)
-    assert [w.armed.trigger.strategy_id for w in await triggers.waiting(db)] == [stored.id]
+    assert [w.armed.trigger.strategy_id for w in await real_action_store.waiting(db)] == [stored.id]
     await _post_orders(app, stored.id, [_order(stored, ids, 0, "exit")])
-    assert await triggers.waiting(db) == []
+    assert await real_action_store.waiting(db) == []
 
 
 async def test_exit_on_a_later_alert_ends_the_earlier_wait_too(db, notified, broker):  # noqa: F811
@@ -171,4 +172,4 @@ async def test_exit_on_a_later_alert_ends_the_earlier_wait_too(db, notified, bro
     assert await monitor.step() == 1
     newest = max(await aa.unanswered(db, stored.user_ref), key=lambda a: a.id)
     await aa.answer(db, stored.user_ref, newest.id, "exit", market.at)
-    assert await triggers.waiting(db) == [], second
+    assert await real_action_store.waiting(db) == [], second
