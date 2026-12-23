@@ -5,6 +5,7 @@ from __future__ import annotations
 
 from decimal import Decimal
 
+from ofo.engine.metrics import profit_used_by_charges
 from ofo.errors.explanations import ExplanationText, join_explanations, render_explanation
 
 
@@ -20,13 +21,13 @@ def lose_words(max_loss: Decimal | None, index: str, charges: Decimal | None,
 
 
 def no_profit_words(max_profit: Decimal | None, charges: Decimal | None) -> ExplanationText | None:
-    """Issue #713 (ADR-346 proposed): why a Max Profit is not above zero, or ``None`` when it is (or has no fixed limit).
-    ``max_profit`` is the figure shown, ``charges`` the charges inside it. When there was a profit before the charges the
+    """Issue #713 (ADR-346 proposed): why a Max Profit is not above zero, or ``None`` when it is (or has no limit).
+    ``max_profit`` is the figure shown, ``charges`` the charges inside it. When there was a profit before them the
     sentence names both amounts; otherwise the position cannot make money at any level."""
     if max_profit is None or max_profit > 0:
         return None
-    before = max_profit if charges is None else max_profit + charges
-    if charges is None or before <= 0:
+    before = profit_used_by_charges(max_profit, charges)
+    if before is None:
         return render_explanation("summary_make_none")
     return render_explanation("summary_make_none_after_charges", charges=charges, before=before)
 

@@ -21,7 +21,7 @@ from ofo.outcome.summary_words import make_words, no_profit_words
 from ofo.outcome.whole_trade_words import whole_trade_words
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "charges"))
-from test_rates_reproduce_kite import rates  # noqa: E402 - the published rates the charges tests use
+from test_rates_reproduce_kite import rates
 
 EXPIRY = datetime.date(2026, 11, 17)
 AT = datetime.datetime(2026, 11, 16, 10, 0, tzinfo=datetime.UTC)
@@ -50,7 +50,8 @@ def test_core_a_thin_credit_condor_gives_the_first_cards_minus_35_01_and_says_wh
     1.18 = 0.78158...; sum 191.0037 -> 191.01 rounded up. 156.00 - 191.01 = -35.01."""
     orders = _condor(65, "2.75", "3.90", "4.45", "3.20")
     # paid = the four entry orders: 94.40 + 0.0015 x 542.75 + 0.00003 x 386.75 + 0.0003563 x 929.50 x 1.18
-    paid = D("94.40") + D("0.0015") * D("542.75") + D("0.00003") * D("386.75") + D("0.0003563") * D("929.50") * D("1.18")
+    paid = (D("94.40") + D("0.0015") * D("542.75") + D("0.00003") * D("386.75")
+            + D("0.0003563") * D("929.50") * D("1.18"))
     live = {"1": D("2.75"), "2": D("3.90"), "3": D("4.45"), "4": D("3.20")}
     view, got, charges = _figures(orders, str(paid), live)
     assert (got.max_profit, charges) == (D("-35.01"), D("191.01"))
@@ -65,8 +66,9 @@ def test_the_path_31_card_is_ten_orders_at_five_paise_with_no_credit():
     leg, one lot of the call spread closed, the rest still to close: 4 + 2 + 4 = 10 orders, 520 units (premium 26.00)
     each way: 236.00 + 0.0015 x 26 + 0.00003 x 26 + 0.0003563 x 52 x 1.18 = 236.0616... -> 236.07; 0 - 236.07."""
     orders = [*_condor(130, "0.05", "0.05", "0.05", "0.05"),
-              PaperOrder("3", "BUY", 65, D("0.05"), "exit", AT), PaperOrder("4", "SELL", 65, D("0.05"), "exit", AT)]
-    paid = 6 * D("23.60") + D("0.0015") * D("16.25") + D("0.00003") * D("16.25") + D("0.0003563") * D("32.50") * D("1.18")
+              PaperOrder("3", "BUY", 65, D("0.05"), "exit", AT),
+              PaperOrder("4", "SELL", 65, D("0.05"), "exit", AT)]
+    paid = 6 * D("23.60") + (D("0.0015") + D("0.00003")) * D("16.25") + D("0.0003563") * D("32.50") * D("1.18")
     view, got, charges = _figures(orders, str(paid), dict.fromkeys("1234", D("0.05")))
     assert (got.max_profit, charges) == (D("-236.07"), D("236.07"))
     note = whole_trade_words("NIFTY", view, TERMS, got, charges).max_profit_note_text
@@ -74,8 +76,7 @@ def test_the_path_31_card_is_ten_orders_at_five_paise_with_no_credit():
 
 
 @pytest.mark.parametrize(("net", "charges", "said"), [
-    ("0", "191.01", "Charges and taxes of about ₹191.01 use up all of the ₹191.01 this strategy can make at expiry."),
-    ("-0.01", "191.01", "Charges and taxes of about ₹191.01 use up all of the ₹191.00 this strategy can make at expiry."),
+    ("0", "191.01", EATEN.replace("156.00", "191.01")), ("-0.01", "191.01", EATEN.replace("156.00", "191.00")),
     ("-191.01", "191.01", NONE), ("-300", "191.01", NONE), ("-5", None, NONE), ("0", None, NONE),
     ("0.01", "191.01", None), ("100", None, None), (None, "191.01", None)])
 def test_every_answer_state(net, charges, said):

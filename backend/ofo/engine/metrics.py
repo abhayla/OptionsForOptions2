@@ -244,6 +244,14 @@ def maximums_after_charges(metrics: StrategyMetrics, charges: Decimal | None
             loss_magnitude(metrics.min_pnl if isinstance(metrics.min_pnl, _Unlimited) else metrics.min_pnl - charges))
 
 
+def profit_used_by_charges(max_profit: Decimal, charges: Decimal | None) -> Decimal | None:
+    """#713: for a ``max_profit`` after ``charges`` (the figure shown) that is not above zero, the profit before them;
+    None when a profit is left, the charges are not in the figure, or there was no profit before them either."""
+    if max_profit > 0 or charges is None or max_profit + charges <= 0:
+        return None
+    return max_profit + charges
+
+
 def pnl_percent_of_maximums(pnl: Decimal, metrics: StrategyMetrics) -> tuple[Decimal | None, Decimal | None]:
     """(``pnl`` as a percent of max profit, the loss as a positive percent of max loss), unrounded: the two rule inputs
     of ADR-011. A profit gives a negative percent of max loss, a loss a negative percent of max profit. None for a side

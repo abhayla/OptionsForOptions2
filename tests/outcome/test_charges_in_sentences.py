@@ -229,13 +229,16 @@ def test_guard_no_rates_keeps_the_old_phrase_flags_it_and_never_shows_zero_charg
     assert "₹0.00 of charges" not in s.what_can_i_lose
 
 
-def test_guard_charges_that_wipe_out_the_profit_read_cannot_make_money(replayed):
+def test_guard_charges_that_wipe_out_the_profit_say_so_with_both_amounts(replayed):
+    """#713 (ADR-346 proposed): was "This strategy cannot make money at expiry.", silent on the charges."""
     huge = ChargeRates(brokerage_per_order=D("1000"), stt_sell_rate=D("0.0015"), stt_exercise_rate=D("0.0015"),
                        transaction_rates=RATES.transaction_rates, sebi_rate=D("0.000001"),
                        stamp_buy_rate=D("0.00003"), gst_rate=D("0.18"), read_on=date(2026, 10, 15),
                        source_url="https://zerodha.com/charges")
     _, out = outcome_of(replayed, huge)
-    assert out.summary.what_can_i_make == "This strategy cannot make money at expiry."
+    said = "Charges and taxes of about ₹9,466.30 use up all of the ₹4,754.75 this strategy can make at expiry."
+    assert out.summary.what_can_i_make == out.summary.max_profit_note_text == said
+    assert outcome_of(replayed, RATES)[1].summary.max_profit_note_text is None  # the real rates leave a profit
 
 
 # --- round 2: a leg the rate table cannot price falls back to ADR-071's phrase and never shows zero charges ----------
