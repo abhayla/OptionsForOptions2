@@ -65,6 +65,7 @@ from pydantic import (
     model_validator,
 )
 
+from ofo_app import unchecked_strategy
 from ofo_app.api_models import ApiModel, CatalogueText, Identifier, InstrumentId, Money, echo_seq
 from ofo_app.errors import ClosedRoute
 from ofo_app.live_push import LiveFeed
@@ -200,7 +201,8 @@ async def _edit_state_now() -> tuple:
     loop = asyncio.get_running_loop()
     flight = _edit_state.flight
     if flight is None or flight.done() or flight.get_loop() is not loop:
-        flight = loop.create_task(_load_edit_state())
+        # every user's answer, cached: never refused because one request's strategy marker could not be read (#659)
+        flight = loop.create_task(_load_edit_state(), context=unchecked_strategy.unmarked_context())
         _edit_state.flight = flight
     return await asyncio.shield(flight)
 
