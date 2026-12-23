@@ -202,7 +202,7 @@ class TrackingOut(AfterCharges, UnpricedFields):
     as_of: datetime.datetime | None
     answered_at: datetime.datetime
     legs: list[TrackingLegOut]
-    earlier_legs: list[TrackingEarlierLegOut] = []  # #780: contracts closed and opened again; oldest close first
+    earlier_legs: list[TrackingEarlierLegOut] = Field(default_factory=list)  # #780: closes before a reopening, in order
     index: TrackingIndexOut | None
     breakevens: list[Money] | None
     detections: list[DetectionOut]
@@ -226,7 +226,7 @@ class TrackedStrategyOut(AfterCharges, UnpricedFields):
     booked_text: CatalogueText | None
     unbooked_text: CatalogueText | None
     legs: list[TrackingLegOut]
-    earlier_legs: list[TrackingEarlierLegOut] = []  # #780: contracts closed and opened again; oldest close first
+    earlier_legs: list[TrackingEarlierLegOut] = Field(default_factory=list)  # #780: closes before a reopening, in order
 
 
 class TrackingListOut(ApiModel):
@@ -329,15 +329,15 @@ def _book_figures(bk: _Book, view: paper.TrackingView | None
     prices = {} if view is None else {
         leg.instrument_id: view.legs[i] for i, leg in enumerate(bk.legs) if not leg.exited}
     money = strategy_money_view(bk.orders, prices, totals_priced=view is not None and not view.paused)
-    # #725, #780 (ADR-328 (3), ADR-321 (6)): a leg's figure is the legs table's: the engine's total of the contract since
-    # it was last opened (a partial exit's booked part is in it), at the legs that have a price (ADR-311); None while the
-    # open contract is unpriced; an exited leg's total is its booked. What closed before a reopening is its own row.
+    # #725, #780 (ADR-328 (3), ADR-321 (6)): a leg's figure is the legs table's: the engine's total of the contract
+    # since it was last opened (a partial exit's booked part is in it), at the legs that have a price (ADR-311); None
+    # while the open contract is unpriced; an exited leg's total is its booked. What closed before a reopening is a row.
     split = money.lifecycle()
     by_id = {p.instrument_id: p for p in split.positions}
     last_close = {c.instrument_id: c for c in split.closed if by_id[c.instrument_id].net_quantity == 0}
     earlier = [c for c in split.closed if last_close.get(c.instrument_id) is not c]
     pnls: list[Decimal | None] = [by_id[leg.instrument_id].total for leg in bk.legs]
-    return money.book, pnls, earlier, money.live  # every TOTAL (and the after-charges figures) stays paused, never a mix
+    return money.book, pnls, earlier, money.live  # every TOTAL (and the after-charges ones) stays paused, never a mix
 
 
 def _earlier_rows(earlier: list[ClosedLeg], bk: _Book, legs: list[paper.TrackedLeg], underlying: str) -> list[dict]:
