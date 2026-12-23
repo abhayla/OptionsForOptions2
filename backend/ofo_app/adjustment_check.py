@@ -901,7 +901,7 @@ def _own_unit_line(trigger_id: str, unit: str | None, label: str, value: str, th
     if trigger_id == "T-02":  # GC-ICFIX H: says what the figure is (expiry profit or loss against zero)
         return render_explanation("adjust_condition_line_t02", label=label, value=Decimal(value),
                                   threshold=Decimal(threshold))
-    if trigger_id in RUPEE_TRIGGERS or unit == "Rs":
+    if trigger_id in RUPEE_TRIGGERS or trigger_id in pe.sl.RUPEE_RULES or unit == "Rs":
         return render_explanation("adjust_condition_line_rupees", label=label, value=Decimal(value),
                                   threshold=Decimal(threshold))
     if trigger_id in COUNT_TRIGGERS:

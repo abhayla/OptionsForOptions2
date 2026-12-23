@@ -6,8 +6,10 @@ from __future__ import annotations
 
 import json
 import pathlib
+from datetime import date
 from decimal import Decimal as D
 
+import pytest
 from ofo.adjustment import playbook_eval as pe
 from ofo_app.routes import adjustment_check as route
 
@@ -84,3 +86,29 @@ def test_a_losing_rupee_profit_target_reads_in_words_without_a_raw_id():
         rows = _watched(body, _state("0.129", pnl=pnl))
         assert len(rows) == 2
         assert not any("plan." in line or "rupee_" in line for line in _words(rows)), _words(rows)
+
+
+@pytest.mark.parametrize("kind", ["all_of", "any_of"])
+def test_a_rule_with_a_member_that_reads_met_but_did_not_fire_is_not_listed(kind):
+    body = _body()
+    body["guards"]["time_exit"] = {"at": "10:00", "on": "2026-12-23"}  # dated later than the check
+    body["rules"] = [{"id": "R-time", kind: ["T-10b", "T-11"]}]
+    state = _state("0.14" if kind == "all_of" else "0.129", today=date(2026, 12, 21), expiry=date(2026, 12, 29))
+    assert _watched(body, state) == []
+
+
+def test_an_all_of_rule_stays_listed_when_its_met_member_fired_and_the_other_reads_unmet():
+    body = _body()
+    body["guards"]["time_exit"] = {"at": "12:00", "on": "2026-12-23"}
+    body["rules"] = [{"id": "R-time", "all_of": ["T-10b", "T-11"]}]
+    rows = _watched(body, _state("0.14", today=date(2026, 12, 21), expiry=date(2026, 12, 29)))
+    assert [r["rule_id"] for r in rows] == ["R-time"]
+
+
+def test_the_typed_rupee_stop_and_target_lines_show_the_rupee_sign():
+    body = _body()
+    body["guards"] |= {"profit_target_rupees": "5000", "loss_stop_rupees": "8000"}
+    assert _words(_watched(body, _state("0.129", pnl=D("-500")))) == [
+        "Plan loss stop: ₹500.00 (rule ₹8,000.00)", "Plan rupee target: \u2212₹500.00 (rule ₹5,000.00)"]
+    body["rules"] = [{"id": "R-mixed", "all_of": ["T-06", "T-11"]}]
+    assert "Plan loss stop: ₹500.00 (rule ₹8,000.00)" in _words(_watched(body, _state("0.129", pnl=D("-500"))))

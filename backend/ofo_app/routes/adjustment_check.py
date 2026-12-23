@@ -16,7 +16,7 @@ from __future__ import annotations
 import datetime
 import logging
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from decimal import ROUND_CEILING, ROUND_FLOOR, ROUND_HALF_UP, Decimal
 from typing import Annotated, Any, Literal
 
@@ -238,7 +238,7 @@ def _quiet_line(rule_id: str, hit: pe.Hit, body: Mapping | None, cheapest: tuple
         below = (value <= limit) if hit.cmp == "le" else (value < limit)  # which side of the limit the value is on
         value = value.quantize(places, rounding=ROUND_FLOOR if below else ROUND_CEILING)
         limit = limit.quantize(places, rounding=ROUND_CEILING if below else ROUND_FLOOR)
-        if rule_id == sl.RUPEE_LOSS_RULE:  # a profit is no loss (the credit stop's own max(-pnl, 0))
+        if sl.RUPEE_LOSS_RULE in (rule_id, hit.trigger_id):  # a profit is no loss (the credit stop's own max(-pnl, 0))
             value = max(value, Decimal("0.00"))
     label, unit = check.trigger_words(body, hit.trigger_id)
     if hit.trigger_id == "T-19" and cheapest is not None:
@@ -246,11 +246,19 @@ def _quiet_line(rule_id: str, hit: pe.Hit, body: Mapping | None, cheapest: tuple
     return check.condition_line(hit.trigger_id, label, unit, str(value), str(limit), hit.beyond, None, hit.side)
 
 
+def _as_shown(hit: pe.Hit, body: Mapping | None) -> pe.Hit:
+    """ADR-330 (5)(a): inside a mixed rule T-06 is answered from the plan's rupee loss stop, so it reads as that line."""
+    if hit.trigger_id == sl.TRIGGER_MAX_LOSS and body is not None and sl.rupee_loss_is_the_stop(body):
+        return replace(hit, trigger_id=sl.RUPEE_LOSS_RULE)
+    return hit
+
+
 def watched_out(ev: pe.Evaluation, results: Any, body: Mapping | None,
                 cheapest: tuple[str, Decimal, int] | None) -> list[dict]:
     """Item 88: the rules this evaluation read as clear, from its own values (ADR-008: nothing is worked out again).
-    Left out: a rule shown as anything but not-checked (a fired record held over a clear check), and a yes/no rule
-    whose two figures read as met although it did not fire (a time exit dated later: the figures cannot say why)."""
+    Left out: a rule shown as anything but not-checked (a fired record held over a clear check), and a rule with ANY
+    member whose figures read as met although it did not fire (a time exit dated later: the figures cannot say why),
+    alone or beside others, so no listed rule reads as triggered."""
     shown = {r.rule_id for r in results if not isinstance(r, pe.NotChecked)}
     all_of = {r["id"] for r in (body or {}).get("rules", []) if len(r.get("all_of") or ()) > 1}
     out = []
@@ -258,10 +266,10 @@ def watched_out(ev: pe.Evaluation, results: Any, body: Mapping | None,
         if v.fired or v.rule_id not in ev.clear or v.rule_id in shown:
             continue
         hits = v.hits or (pe.Hit(v.trigger_id, v.value, v.threshold, v.cmp, v.fired, v.beyond),)
-        if len(hits) == 1 and _met(hits[0].value, hits[0].cmp, hits[0].threshold):
+        if any(not h.fired and _met(h.value, h.cmp, h.threshold) for h in hits):
             continue
         out.append({"rule_id": v.rule_id, "trigger_id": v.trigger_id, "needs_all": v.rule_id in all_of,
-                    "conditions": [_quiet_line(v.rule_id, h, body, cheapest) for h in hits]})
+                    "conditions": [_quiet_line(v.rule_id, _as_shown(h, body), body, cheapest) for h in hits]})
     return out
 
 
