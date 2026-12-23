@@ -18,14 +18,19 @@ from moved_money_cases import EDGE_STRATEGIES, EXPIRY, FIXTURES, all_strategies,
 from ofo.charges.calculator import ChargeOrder
 from ofo.engine import UNLIMITED, Strategy, strategy_metrics
 from ofo.engine.black_scholes import GREEK_STEP, Greeks
+from ofo.engine.extremes import BookExtremes
+from ofo.engine.extremes_charges import with_charges
 from ofo.engine.inputs import LegInput, SpotReading, StrategyInput
 from ofo.engine.legs import Action, Instrument, Leg, live_pnl
+from ofo.engine.metrics import maximums_after_charges
 from ofo.engine.model import leg_greeks_unrounded, model_inputs
+from ofo.engine.whole_trade import whole_trade_after
 from ofo.execution.cost import basket_cost, signed_premium
 from ofo.execution.margin_gate import basket_requirement, required_from_basket_reply
 from ofo.marketdata.forward import spot_fallback_forward
 from ofo.money import zerodha_paise
 from ofo.orders.model import FillEvent, realised_pnl
+from ofo.outcome.money import CHECKED, funds_share
 from ofo.outcome.service import _summary
 from ofo.rules.inputs import DataHealth, InputName, snapshot_from_strategy
 from ofo.table import ColumnId, build_table
@@ -118,8 +123,13 @@ CHARGES = (None, D("0"), D("0.00"), D("47.71"), D("236.98"), D("23.6980820035"),
 
 
 def _old_maximums(metrics, charges) -> tuple[object, object]:
+    """The old formula, except where it was wrong (#948): it added the charges to a max loss already floored at 0, so a
+    position whose worst result is a profit showed the charges as its loss. The signed worst result takes them."""
     profit_unl, loss_unl = metrics.max_profit is UNLIMITED, metrics.max_loss is UNLIMITED
     max_loss = metrics.max_loss if loss_unl or charges is None else metrics.max_loss + charges
+    if not loss_unl and charges is not None and metrics.min_pnl >= 0:
+        # no loss is always the digits "0", as without charges (the old sum wrote 0 + 0.00 as "0.00", the same value)
+        max_loss = charges - metrics.min_pnl if charges > metrics.min_pnl else D(0)
     max_profit = metrics.max_profit if profit_unl or charges is None else metrics.max_profit - charges
     return None if profit_unl else max_profit, None if loss_unl else max_loss
 
@@ -153,11 +163,50 @@ def test_maximums_after_charges_equal_the_old_formula_on_every_position():
     ("unlimited_loss_short_call", "47.71", "5899.79", None),  # 91.5 x 65 - 47.71
     ("unlimited_profit_long_call", "47.71", None, "5995.21"),  # 91.50 x 65 + 47.71
     ("zero_max_loss", "47.71", "14952.29", "47.71"),
+    # #948: credit (60 - 50) x 75 = 750 is the worst result. It pays 47.71 or 750 of charges in full, so there is no
+    # loss (this read 47.71, the charges themselves, before the fix); 800 of charges leave a loss of 50.
+    ("cannot_lose", None, "15750", "0"),
+    ("cannot_lose", "47.71", "15702.29", "0"),
+    ("cannot_lose", "750", "15000", "0"),
+    ("cannot_lose", "800", "14950", "50"),
 ])
 def test_maximums_after_charges_by_hand(name, charges, profit, loss):
     shown = _shown_summary(EDGE_STRATEGIES[name], None if charges is None else D(charges))
     assert shown.max_profit == (None if profit is None else D(profit))
     assert shown.max_loss == (None if loss is None else D(loss))
+
+
+def test_every_after_charges_figure_agrees_on_every_position():
+    """#948, the class: the Builder summary, the adjustment review (``whole_trade_after``) and the trade page (the
+    signed ``with_charges``) state one max loss and max profit for the same legs and charges."""
+    paisa_charges = [D("0"), D("47.71"), D("236.98"), D("25000")]  # the review takes whole paise only
+    compared = no_loss = 0
+    for strategy in all_strategies():
+        if not strategy.is_single_expiry:
+            continue
+        metrics = strategy_metrics(strategy)
+        for charges in paisa_charges:
+            shown = maximums_after_charges(metrics, charges)
+            review = whole_trade_after(strategy, booked_pnl=D(0), paid_charges=charges, adjustment_charges=D(0),
+                                       open_exit_charges=D(0)).after_charges
+            page = with_charges(BookExtremes(None, None, metrics.max_profit, metrics.min_pnl, None), charges)
+            assert shown == (review.max_profit, review.max_loss)
+            assert shown[0] == page.max_profit
+            assert shown[1] == (UNLIMITED if page.max_loss is UNLIMITED else max(-page.max_loss, D(0)))
+            compared += 1
+            no_loss += shown[1] == 0
+    assert compared > 300 * len(paisa_charges) and no_loss > 0
+
+
+def test_a_position_that_ends_above_zero_after_charges_reads_no_loss_everywhere_in_the_summary():
+    """#948: the sentence (ADR-071: a zero amount reads the same way), the ratio (REQ-081) and % of margin needed."""
+    shown = _shown_summary(EDGE_STRATEGIES["cannot_lose"], D("47.71"))
+    assert str(shown.what_can_i_lose).startswith(
+        "At most \u20b90.00 at expiry, including about \u20b947.71 of charges and taxes.")
+    assert (shown.reward_risk, shown.risk_reward) == (None, None)
+    assert str(shown.reward_risk_reason) == "max loss is 0"
+    margin = SimpleNamespace(needed=D("61163"), checked_at=NOW, state=CHECKED)
+    assert funds_share(shown.max_profit, shown.max_loss, margin).max_loss_percent == 0
 
 
 # ---- live P&L as a percent of max profit / max loss (ofo.rules.inputs, ADR-011) ------------------------------------

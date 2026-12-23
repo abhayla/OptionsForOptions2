@@ -892,6 +892,7 @@ issues:
   "#925": S6.7  # Watcher: leftovers from the two-expiry review
   "#927": S6.4  # Database link: what a silent tunnel can still break after #631
   "#948": 4b  # A position that cannot lose after charges shows the charges as its max loss
+  "#951": 4b  # Where losses start says 'At no level' while charges make a loss possible
 
 # Work items whose status is not done.
 work_items:

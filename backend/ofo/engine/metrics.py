@@ -199,6 +199,15 @@ def _loss_regions(points: list[Decimal], values: list[Decimal], upper_slope: int
     return tuple((lo, hi, tuple(ex)) if ex else (lo, hi) for lo, hi, ex in out)
 
 
+def loss_magnitude(worst: Decimal | _Unlimited) -> Decimal | _Unlimited:
+    """THE one step from a signed worst result to a max loss (§3): its magnitude when below zero, else 0; UNLIMITED
+    stays. Every flat amount (charges, booked P&L) goes into ``worst`` first: added to a max loss already floored at 0,
+    it would read as a loss on a position whose worst result is still a profit (#948)."""
+    if isinstance(worst, _Unlimited):
+        return worst
+    return -worst if worst < 0 else Decimal(0)
+
+
 def strategy_metrics(strategy: Strategy) -> StrategyMetrics:
     """Exact max profit, min P&L, max loss and breakevens of a single-expiry strategy's at-expiry payoff."""
     if not strategy.is_single_expiry:
@@ -214,13 +223,10 @@ def strategy_metrics(strategy: Strategy) -> StrategyMetrics:
 
     max_profit: Decimal | _Unlimited = UNLIMITED if upper_slope > 0 else max(values)
     min_pnl: Decimal | _Unlimited = UNLIMITED if upper_slope < 0 else min(values)
-    if min_pnl is UNLIMITED:
-        max_loss: Decimal | _Unlimited = UNLIMITED
-    else:
-        max_loss = -min_pnl if min_pnl < 0 else Decimal(0)
     zeros = _breakevens(points, values, upper_slope)
     breakevens = _breakeven_levels(zeros)
-    return StrategyMetrics(max_profit=max_profit, min_pnl=min_pnl, max_loss=max_loss, breakevens=breakevens,
+    return StrategyMetrics(max_profit=max_profit, min_pnl=min_pnl, max_loss=loss_magnitude(min_pnl),
+                           breakevens=breakevens,
                            loss_regions=_loss_regions(points, values, upper_slope, zeros),
                            max_profit_at_zero=max_profit is not UNLIMITED and (len(values) > 1 or upper_slope < 0)
                            and all(values[0] > v for v in values[1:]))
@@ -228,13 +234,14 @@ def strategy_metrics(strategy: Strategy) -> StrategyMetrics:
 
 def maximums_after_charges(metrics: StrategyMetrics, charges: Decimal | None
                            ) -> tuple[Decimal | _Unlimited, Decimal | _Unlimited]:
-    """ADR-082 (2): (max profit, max loss) with the round-trip ``charges`` inside: the profit less them, the loss plus
-    them. An UNLIMITED side stays UNLIMITED; ``charges`` None (not priced) leaves both as they are. Max profit is
-    signed: below zero when the charges are more than the strategy can make."""
+    """ADR-082 (2): (max profit, max loss) with the round-trip ``charges`` inside: both the best and the
+    worst result move down by them. An UNLIMITED side stays UNLIMITED; ``charges`` None (not priced) leaves both as they
+    are. Max profit is signed: below zero when the charges are more than the strategy can make. Max loss is 0 when the
+    worst result is still not below zero after the charges (#948: worst +750 less 47.71 is no loss, not 47.71)."""
     if charges is None:
         return metrics.max_profit, metrics.max_loss
     return (metrics.max_profit if isinstance(metrics.max_profit, _Unlimited) else metrics.max_profit - charges,
-            metrics.max_loss if isinstance(metrics.max_loss, _Unlimited) else metrics.max_loss + charges)
+            loss_magnitude(metrics.min_pnl if isinstance(metrics.min_pnl, _Unlimited) else metrics.min_pnl - charges))
 
 
 def pnl_percent_of_maximums(pnl: Decimal, metrics: StrategyMetrics) -> tuple[Decimal | None, Decimal | None]:

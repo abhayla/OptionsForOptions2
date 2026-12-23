@@ -48,6 +48,7 @@ from ofo.engine.metrics import (
     MultiExpiryError,
     _Unlimited,
     breakevens_with_shift,
+    loss_magnitude,
     loss_regions_after_charges,
     strategy_metrics,
 )
@@ -93,11 +94,7 @@ def _figures(strategy: Strategy, shift: Decimal) -> WholeTradeFigures:
     metrics = strategy_metrics(strategy)
     top, low = metrics.max_profit, metrics.min_pnl
     max_profit: Decimal | _Unlimited = top + shift if isinstance(top, Decimal) else UNLIMITED
-    if not isinstance(low, Decimal):
-        max_loss: Decimal | _Unlimited = UNLIMITED
-    else:
-        low += shift
-        max_loss = -low if low < 0 else Decimal(0)
+    max_loss = loss_magnitude(low + shift if isinstance(low, Decimal) else UNLIMITED)
     # a flat shift of +s is a charge of -s: the same region walk as the outcome's net-of-charges P&L
     return WholeTradeFigures(max_profit, max_loss, breakevens_with_shift(strategy, shift),
                              loss_regions_after_charges(strategy, -shift), metrics.max_profit_at_zero)
@@ -107,7 +104,7 @@ def _flat(amount: Decimal) -> WholeTradeFigures:
     """No open leg: the trade's P&L is ``amount`` at every level. Max profit is that amount (signed), max loss its
     magnitude when below zero; no breakeven; a loss everywhere when below zero, nowhere otherwise."""
     loss: tuple[LossRegion, ...] = ((None, None),) if amount < 0 else ()  # type: ignore[assignment]
-    return WholeTradeFigures(amount, -amount if amount < 0 else Decimal(0), (), loss)
+    return WholeTradeFigures(amount, loss_magnitude(amount), (), loss)
 
 
 def _signed_paise(value: object, name: str) -> Decimal:
