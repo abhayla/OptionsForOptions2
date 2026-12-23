@@ -240,7 +240,7 @@ async def still_open(conn: Any, strategy_id: int, saved: Any) -> dict[int, tuple
     return open_quantities(base, records)
 
 
-#: ADR-330 (70), ADR-331 (proposed): the reached stops to be set again, read from what is already stored (no column of
+#: ADR-330 (70), ADR-333 (proposed): the reached stops to be set again, read from what is already stored (no column of
 #: its own). ``f`` = the fired stop whose alert is unanswered or answered continue; ``t`` = that stop and the ones the
 #: same fire disarmed (``_USED``: cancelled within seconds of it). The wait ends when: the user answered exit on any
 #: reached stop of the strategy since; the leg (for an index exit, every leg) is closed; or a stop of the same kind, leg

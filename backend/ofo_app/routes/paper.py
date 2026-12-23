@@ -1517,7 +1517,7 @@ def _charges_total(strategies: Sequence[dict]) -> dict:
 
 def _check_price(price: Decimal, *, held: bool = False) -> None:
     """REQ-109 AC-1: above 0, a multiple of 0.05, within the column (the reason text is the catalogue's). ``held``: a
-    position held at the user's broker takes the broker's average price, at most two decimals (ADR-332, proposed)."""
+    position held at the user's broker takes the broker's average price, at most two decimals (ADR-334, proposed)."""
     if not (is_average_price(price) if held else is_typed_price(price)):
         raise StrategyRefused("paper_price_invalid")
 
@@ -1811,7 +1811,7 @@ async def _place_orders(  # noqa: C901, PLR0912, PLR0913, PLR0915
     # ADR-330 (79): a position held at the user's broker (ADR-292) books the price the user typed for an exit too (and
     # the exit half of a roll). Every other exit's price is the server's (C10).
     held_position = bool(stage.get("noted"))
-    held = held_position or body.held is not None  # ADR-332: typed prices of a held position are averages
+    held = held_position or body.held is not None  # ADR-334: typed prices of a held position are averages
     for order in body.orders:
         if held_position and order.kind == "exit":
             _check_price(order.price, held=True)  # required, above 0: never a silent server price

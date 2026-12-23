@@ -1,4 +1,4 @@
-// #673, ADR-332 (proposed): held positions take the broker's average; paper keeps the 0.05 step.
+// #673, ADR-334 (proposed): held positions take the broker's average; paper keeps the 0.05 step.
 import { describe, expect, it } from 'vitest'
 import { paperPriceOk, paperPriceReason } from '@/lib/tracking'
 

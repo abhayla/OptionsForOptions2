@@ -1,4 +1,4 @@
-"""#673, ADR-332 (proposed): a position held at the user's broker takes the broker's average price, like 115.73. A paper
+"""#673, ADR-334 (proposed): a position held at the user's broker takes the broker's average price, like 115.73. A paper
 order keeps the 0.05 step."""
 from __future__ import annotations
 

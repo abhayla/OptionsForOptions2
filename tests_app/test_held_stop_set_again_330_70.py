@@ -1,4 +1,4 @@
-"""ADR-330 (70) / ADR-331 (proposed): a reached stop on a held position is set again, once the waiting time is over
+"""ADR-330 (70) / ADR-333 (proposed): a reached stop on a held position is set again, once the waiting time is over
 (5 minutes, or the user's "continue") and the price is back on the safe side. Numbers: a sold leg, stop above 120.00,
 reached at 121.00."""
 from __future__ import annotations

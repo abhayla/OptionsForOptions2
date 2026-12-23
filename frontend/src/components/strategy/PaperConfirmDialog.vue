@@ -163,7 +163,7 @@ const ageLine = computed(() => (marketState.value === 'closed' || props.blocked 
 const title = computed(() => (kindLocked.value ? 'Exit positions' : heldActive.value ? HELD_ADD_LABEL : paperDialogTitle(props.orders, props.kind))) // an unreadable kind has no kind word (positionKindWord throws on purpose); the title stays neutral
 const isReal = computed(() => props.kind === 'real')
 const realDialogText = computed(() => (rows.value.some((r) => r.kind === 'exit') ? REAL_EXIT_DIALOG_TEXT : REAL_ADD_DIALOG_TEXT))
-// ADR-332 (proposed): a held position's typed prices are the broker's averages
+// ADR-334 (proposed): a held position's typed prices are the broker's averages
 const heldPrices = computed(() => props.heldPosition || heldActive.value)
 const reasons = computed(() => rows.value.map((r) => (!paperLotsOk(r.lots) ? PAPER_LOTS_REASON : ((r.kind !== 'exit' || props.heldPosition) && !paperPriceOk(r.price, heldPrices.value)) ? paperPriceReason(r.price, heldPrices.value) : '')))
 const notLiveAck = ref(false)

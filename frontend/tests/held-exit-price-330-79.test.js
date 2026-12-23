@@ -61,7 +61,7 @@ describe('held exit: the typed price', () => {
     const box = w.get('[data-testid="paper-price"]')
     expect(box.element.value).toBe('')
     expect(confirmButton(w).element.disabled).toBe(true)
-    await box.setValue('41.023') // ADR-332 (proposed): a held average takes two decimals, never three
+    await box.setValue('41.023') // ADR-334 (proposed): a held average takes two decimals, never three
     expect(confirmButton(w).element.disabled).toBe(true)
     await box.setValue('41.00')
     await confirmButton(w).trigger('click')

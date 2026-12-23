@@ -60,7 +60,7 @@ def is_typed_price(value: Decimal) -> bool:
 
 def is_average_price(value: Decimal) -> bool:
     """Whether ``value`` is a price a user may type for a position held at their broker: the broker's AVERAGE price,
-    which need not be on the exchange step (ADR-332, proposed): above 0, at most two decimals."""
+    which need not be on the exchange step (ADR-334, proposed): above 0, at most two decimals."""
     return (type(value) is Decimal and value.is_finite() and 0 < value <= TYPED_PRICE_MAX
             and value % HUNDREDTH == 0)
 

@@ -499,7 +499,7 @@ class PaperMonitor:
                 await self._rearm_if_back(w, reading.value, now)
 
     async def _rearm_if_back(self, w: _Watch, value: Decimal, now: datetime.datetime) -> None:
-        """ADR-330 (70), ADR-331 (proposed): set the reached stop again, at the same level, once the waiting time is
+        """ADR-330 (70), ADR-333 (proposed): set the reached stop again, at the same level, once the waiting time is
         over and the price is back on the safe side (a price still past it would fire at once, over and over)."""
         a, t = w.armed, w.armed.trigger
         if stops.crossed(t, paper.Price(w.key, paper.LIVE, value, now)):

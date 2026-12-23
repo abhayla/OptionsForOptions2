@@ -31,7 +31,7 @@ export const HELD_ADDED_TEXT = 'Stored in the app' // ADR-330 (81)
 // the text alone, no number is formed (ADR-008).
 const PRICE_TEXT = /^\d{1,7}(?:\.\d[05]?)?$/
 const ZERO_TEXT = /^0+(?:\.0+)?$/
-// ADR-332 (proposed): a position held at the user's broker takes the broker's average price, at most two decimals
+// ADR-334 (proposed): a position held at the user's broker takes the broker's average price, at most two decimals
 const AVERAGE_TEXT = /^\d{1,7}(?:\.\d{1,2})?$/
 export const HELD_PRICE_REASON = 'Enter a price with at most two decimals'
 export const HELD_PRICE_ZERO_REASON = 'A price of 0 cannot be used. Enter 0.01 or more'
