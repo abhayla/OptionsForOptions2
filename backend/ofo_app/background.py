@@ -1587,7 +1587,7 @@ class Worker:
         """One check at ``now`` of a strategy the user has not paused."""
         sid = w.strategy_id
         provider = self._provider_for(w.feed_owner)
-        early = feed_state(provider, now)
+        early = feed_state(provider, now) or (PriceState.LEG_MISSING if w.tracked.contract_gone else None)  # #126
         if early is None:
             tick = self._tick_key(provider, w, now)
             if tick is not None and tick == self._tick.get(sid) and not self._plan_changed(w):

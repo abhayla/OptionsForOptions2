@@ -124,6 +124,9 @@ class Tracked:
     stop_base: Any = None
     #: the same figures worked out NOW from the entry orders only (source "entry"): what a plan save or edit stores
     entry_stop_base: Any = None
+    #: #126 (ADR-058): an open leg's contract is no longer live (delisted, retired, its token reassigned), so a quote
+    #: matched to it by type, strike and expiry is not its price: the worker and the check treat prices as absent
+    contract_gone: bool = False
 
 
 @dataclasses.dataclass(frozen=True)

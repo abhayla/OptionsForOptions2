@@ -187,11 +187,13 @@ async def _tracked_on(db: Any, strategy_id: int, rates: ChargeRates | None,
         raise TrackedExited("no open option leg", closed_at=closed_at_of(orders))
     fresh = entry_stop_base(orders, found, _ENTRY_SOURCE)  # ADR-330 (1): from the entry orders only
     kind = await _stored_kind_or_empty(db, underlying, legs, kinds)  # R3: "" = not known; read BEFORE the backfill
+    gone = any(found[int(p.instrument_id)].state != tracked_contracts.LIVE
+               for p in book.positions if p.net_quantity != 0)  # #126: _legs_of has proven each open leg is stored
     base = await stop_base_in_force(db, strategy_id, fresh)  # (a failed catalogue read rolls the session back)
     if real:  # paid charges and adjustments used before the app saw it: not readable yet ("not checked", ADR-276 (4))
         return Tracked(Position(underlying, lot, kind, datetime.date.min, tuple(legs)), book.booked, None,
                        adjustments_used=None, entered_at=entered_at(orders), real_book=True, stop_base=base,
-                       entry_stop_base=fresh)
+                       entry_stop_base=fresh, contract_gone=gone)
     paid, paid_exact = paid_of(orders, found, underlying, rates) if rates is not None else (None, None)
     booked = book.booked  # the same paper orders ``read_booked`` would read again on a second session
     # expiry kind and today are set by the route from the market reader (the calendar and clock live there)
@@ -201,7 +203,8 @@ async def _tracked_on(db: Any, strategy_id: int, rates: ChargeRates | None,
                          and found[cid].stored.listed.contract.instrument_type in _OPTION_TYPES)
     return Tracked(Position(underlying, lot, kind, datetime.date.min, tuple(legs)), booked, paid,
                    adjustments_used=used, entered_at=entered_at(orders), paid_exact=paid_exact,
-                   entry_position=entry_position_of(orders, found), stop_base=base, entry_stop_base=fresh)
+                   entry_position=entry_position_of(orders, found), stop_base=base, entry_stop_base=fresh,
+                   contract_gone=gone)
 
 
 async def _stored_kind_or_empty(db: Any, underlying: str, legs: Any,
