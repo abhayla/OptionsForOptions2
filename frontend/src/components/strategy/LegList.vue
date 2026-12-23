@@ -7,7 +7,7 @@
      edit and the page draws the server's reply; nothing is computed here (ADR-008). The Lots / Quantity choice is the page's
      (Settings popover, UI-103). -->
 <script setup>
-import { computed, nextTick, ref } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { sameContract } from '@/lib/legDoor'
 import { istClock } from '@/lib/displayFormat'
 import ErrorMessage from '@/components/common/ErrorMessage.vue'
@@ -63,6 +63,7 @@ const props = defineProps({
   paperFills: { type: Array, default: () => [] },
   oldestQuoteAt: { type: String, default: null }, // the reply's oldest_quote_at: picked by the server, null when any leg quote has no time (D-18)
   quoteAtById: { type: Object, default: () => ({}) }, // the outcome reply's leg_quotes[].quote_at by instrument id: each leg's OWN quote time (D-18)
+  editsSettled: { type: Number, default: 0 }, // issue 953: bumped by the page each time its queue of leg edits empties
   stagedExitIds: { type: Array, default: () => [] }, // D-48: contract ids of the legs that have an Exit waiting (Drafts Mode): their Change expiry is off
 })
 // GC-UI 3a D-A07: 'include-all' asks the page to run the existing per-leg include edit for every leg that differs
@@ -136,12 +137,28 @@ fetchHeldFeatureOn('platform_strikes').then((on) => { readyMadeTab.value = on })
 // D-A06: the card title is the same plain name the action row used (no literal quote marks)
 const cardName = computed(() => plainName(props.strategyName) || 'New Strategy')
 // D-A14: the price box shows the planned entry as its value until the user types; only typed text is ever sent
-const priceText = (l, i) => typedText.value[i] ?? l.planned_entry ?? ''
-const unsent = new Set() // rows whose box holds text not sent yet
+// The typed text is kept by the leg's identity, so it never shows on the leg that takes its row
+const boxKey = (i) => props.legs[i]?.id ?? i
+const priceText = (l, i) => typedText.value[boxKey(i)] ?? l.planned_entry ?? ''
+const unsent = new Set() // legs whose box holds text not sent yet
 const onPriceInput = (i, text) => {
-  unsent.add(i)
-  typedText.value = { ...typedText.value, [i]: text }
+  unsent.add(boxKey(i))
+  typedText.value = { ...typedText.value, [boxKey(i)]: text }
 }
+const forget = (key) => {
+  const rest = { ...typedText.value }
+  delete rest[key]
+  typedText.value = rest
+  unsent.delete(key)
+}
+// Issue 953: once the edits have settled (landed, refused or dropped) a box shows the price its leg holds, never a sent text that
+// is not it; text still being typed stays. A refused or dropped tick goes back to what the leg is.
+const root = ref(null)
+watch(() => props.editsSettled, async () => {
+  typedText.value = Object.fromEntries(Object.entries(typedText.value).filter(([k]) => [...unsent].some((u) => String(u) === k)))
+  await nextTick()
+  root.value?.querySelectorAll('[data-testid="leg-tick"]').forEach((el, i) => { el.checked = props.legs[i]?.included !== false })
+})
 // D-A12 kept (REQ-076 AC-8): a small visible "H" (named Hedge) sits inside the strike box, and Hedge is also in the strike's tooltip; D-A16: the strike opens that leg in the drawer
 const isHedge = (l) => l.hedge === true && !someLeftOut.value
 const strikeTitle = (l) => (isHedge(l) ? 'Hedge. Edit this leg' : 'Edit this leg')
@@ -172,22 +189,22 @@ function confirmClear() {
 }
 // Enter and Set price always send (a retry after a lost reply); leaving the box sends only what neither has sent
 function leaveBox(index) {
-  if (unsent.has(index)) sendTyped(index)
+  if (unsent.has(boxKey(index))) sendTyped(index)
 }
 function sendTyped(index) {
-  unsent.delete(index)
-  const text = typedText.value[index]
-  if (typeof text === 'string' && text.trim() !== '') emit('edit', { control: 'price', index, price: text.trim() })
+  const key = boxKey(index)
+  unsent.delete(key)
+  const text = typedText.value[key]
+  if (typeof text !== 'string') return
+  if (text.trim() === '') return forget(key) // a cleared box shows the price the leg keeps
+  emit('edit', { control: 'price', index, price: text.trim() })
 }
 function setPrice(index) {
   sendTyped(index)
   closeMenu()
 }
 function resetLeg(index) {
-  const rest = { ...typedText.value }
-  delete rest[index] // the box shows the planned entry again, never blank
-  typedText.value = rest
-  unsent.delete(index)
+  forget(boxKey(index)) // the box shows the planned entry again, never blank
   closeMenu()
   emit('edit', { control: 'reset_leg', index })
 }
@@ -207,7 +224,7 @@ function setMultiplier(index) {
 <template>
   <!-- N-34 (F-46): a strategy being opened has no legs yet; the card is the loading line, never an empty "New Strategy" shell -->
   <div v-if="opening && !legs.length" class="rounded-t-lg border border-b-0 border-line bg-surface py-6 text-center text-sm" :style="cardPadding" data-testid="opening-card">{{ LEG_WORKING_TEXT }}</div>
-  <div v-else class="rounded-t-lg border border-b-0 border-line bg-surface text-sm" data-testid="leg-edit-list" :data-updating="updating ? 'true' : 'false'">
+  <div v-else ref="root" class="rounded-t-lg border border-b-0 border-line bg-surface text-sm" data-testid="leg-edit-list" :data-updating="updating ? 'true' : 'false'">
     <div class="flex h-12 items-center justify-between border-b border-line" :style="cardPadding" data-testid="strategy-card-header">
       <p role="heading" aria-level="2" class="truncate text-base font-semibold" :class="NAME_FLOOR_CLASS" :title="cardName" data-testid="strategy-card-name">{{ cardName }}</p>
       <span v-if="legs.length" class="flex items-center gap-2">

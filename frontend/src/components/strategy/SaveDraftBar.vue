@@ -54,6 +54,7 @@ const props = defineProps({
   // GC-TP step 3b1 (ADR-207 (2), F-65): the builder shows a paper strategy's NET position (Drafts Mode). Save, Save As and Add to
   // Paper are not offered and refuse to run: an edit reaches the server only as the reviewed paper orders, never as a plan.
   paperMode: { type: Boolean, default: false },
+  editsPending: { type: Boolean, default: false }, // issue 953: a leg edit has not landed: nothing that records the legs runs
   pricesLive: { type: Boolean, default: true }, // ADR-330 (28): the page's price state through priceState (live or not); false adds the tick-to-confirm line
   marketClosed: { type: Boolean, default: false }, // ADR-212: outside market hours the server refuses every entry (gate_market_closed): no tick is offered, the refusal's own sentence shows
   priceAsOf: { type: String, default: '' }, // the page's price time (priceNow.at): the line's "as of" when no leg carries a capture time
@@ -145,7 +146,7 @@ onBeforeUnmount(() => {
 const hasLegs = computed(() => !props.paperMode && canSaveLegs(props.legs)) // Save / Save As need legs that can be saved
 // The "..." button is disabled only when the menu would be empty (nothing to save, no saved strategy); each item shows by its own condition.
 const hasMenu = computed(() => hasLegs.value || !!props.current)
-const canSave = computed(() => !props.paperMode && !busy.value && canSaveLegs(props.legs))
+const canSave = computed(() => !props.paperMode && !props.editsPending && !busy.value && canSaveLegs(props.legs))
 // FB2 F9: Save As of a strategy whose add has no answer would give an unlocked copy of the same legs (a second add of what may be stored): off while the lock stands
 const canSaveAs = computed(() => canSave.value && !addLocked.value)
 // GC-ICFIX P3 u502 (REQ-134 AC-2): Save is on only when there is something to save. The comparison is against the legs the SERVER holds
@@ -304,7 +305,7 @@ async function confirmRename() {
 
 async function confirmName() {
   if (asking.value === 'rename' && props.current && !busy.value) return confirmRename()
-  if (props.paperMode || busy.value || !asking.value || !canSaveLegs(props.legs)) return
+  if (props.paperMode || props.editsPending || busy.value || !asking.value || !canSaveLegs(props.legs)) return
   if (asking.value === 'paper' && paperRecorded.value) return
   const mode = asking.value
   if (mode === 'paper') { // ADR-330 (78)(c): the name box saves no draft; the draft is saved on the paper dialog's Confirm
@@ -413,7 +414,7 @@ onBeforeUnmount(() => { clearInterval(unknownTimer); unknownTimer = null; offLoc
 const refusedLists = new Map() // FJ r3 (FB2 F6): `${id}|${sig}` -> the refusal sentence, for EVERY refused list that was sent unedited (not only the last one)
 const refusalKey = (id, rows) => `${id}|${rowSig(rows)}`
 const rowSig = (rows) => JSON.stringify(rows.map((r) => [r.contract_id, r.side, String(r.lots)]))
-const canAddToPaper = computed(() => !props.paperMode && !paperRecorded.value && !addLocked.value && !busy.value && !paperBusy.value && canSaveLegs(props.legs) && tickedLegs.value.length > 0)
+const canAddToPaper = computed(() => !props.paperMode && !props.editsPending && !paperRecorded.value && !addLocked.value && !busy.value && !paperBusy.value && canSaveLegs(props.legs) && tickedLegs.value.length > 0)
 
 // ADR-330 (19): an UNSAVED strategy asks for its name first (the name dialog, prefilled with the shape name); Confirm saves it under
 // that name and goes on to the paper confirm, Cancel adds nothing. A strategy already saved asks nothing: the code cannot tell a name
@@ -496,6 +497,9 @@ function openPaperDialog(id) {
   paperOpen.value = true
 }
 
+// issue 953: legs that change under an open, unsent dialog (a late entry capture or edit) are listed again, never left as they were
+watch(() => sentLegs(tickedLegs.value), () => { if (paperOpen.value && !paperBusy.value && paperState.value === PAPER_STATE.READY) openPaperDialog(paperTarget.value) })
+
 // ADR-330 (28) + F-32: the line is for market hours with prices not live: the page says so, or the server's index-age rule did
 // (paper_index_price_unavailable, STRATEGY_VALIDATION_511) on the last try. Outside market hours no tick is offered (gate_market_closed refuses).
 const INDEX_AGE_REFUSAL = 'STRATEGY_VALIDATION_511'
@@ -503,7 +507,7 @@ const serverNotLive = ref(false)
 const notLiveLine = computed(() => (!props.marketClosed && (!props.pricesLive || serverNotLive.value)
   ? notLiveEntryLine(oldestCapture(tickedLegs.value) ?? (props.priceAsOf || null)) : ''))
 async function confirmPaper(orders, held = null, notLiveTicked = false, dialogKey = null) {
-  if (paperBusy.value) return
+  if (paperBusy.value || props.editsPending) return
   let target = paperTarget.value
   if (target === null) {
     if (!canPersistLocks()) { paperError.value = LOCK_STORAGE_REFUSED_TEXT; return }
@@ -650,10 +654,10 @@ id="strategy-name" ref="nameInput" v-model="nameText" data-testid="name-input" d
       </form>
       <template #actions>
         <button type="button" data-testid="name-cancel" class="h-10 rounded-lg border border-line px-3 font-medium" @click="cancelName">Cancel</button>
-        <button type="submit" form="strategy-name-form" data-testid="name-confirm" class="h-10 rounded-lg bg-accent px-3 font-medium text-white disabled:opacity-50" :disabled="busy || (asking === 'paper' && !nameText.trim())">{{ asking === 'paper' ? ADD_TO_PAPER_LABEL : 'Save' }}</button>
+        <button type="submit" form="strategy-name-form" data-testid="name-confirm" class="h-10 rounded-lg bg-accent px-3 font-medium text-white disabled:opacity-50" :disabled="busy || (editsPending && asking !== 'rename') || (asking === 'paper' && !nameText.trim())">{{ asking === 'paper' ? ADD_TO_PAPER_LABEL : 'Save' }}</button>
       </template>
     </Modal>
-    <PaperConfirmDialog first-basket :open="paperOpen" :orders="paperOrders" :busy="paperBusy" :locked="paperTarget !== null && lockedAdd(paperTarget)" :error="paperError" :state="paperState" :not-live-line="notLiveLine" @confirm="confirmPaper" @cancel="cancelPaper" @orderbook="openPaperOrderbook" @held-ticked="heldTicked = $event" />
+    <PaperConfirmDialog first-basket :open="paperOpen" :orders="paperOrders" :busy="paperBusy" :blocked="editsPending" :locked="paperTarget !== null && lockedAdd(paperTarget)" :error="paperError" :state="paperState" :not-live-line="notLiveLine" @confirm="confirmPaper" @cancel="cancelPaper" @orderbook="openPaperOrderbook" @held-ticked="heldTicked = $event" />
     <AdjustPlanSheet :open="planFor !== null" :strategy-id="planFor" @close="planFor = null" />
     <!-- GC-TP step 3b2 (R-6): the toast is FIXED to the viewport (bottom centre), not inline under the action row. Inline it sat inside
          the left column's own scroll (sticky, overflow-y-auto at 1100 px and up; `contents` below), so after the save-first path
