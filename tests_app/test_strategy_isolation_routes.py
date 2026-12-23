@@ -6,6 +6,8 @@ Spec basis: IC e2e paper contract design decision 4 (isolation both ways); the r
 """
 from __future__ import annotations
 
+import contextlib
+import contextvars
 import re
 from types import SimpleNamespace
 
@@ -13,8 +15,10 @@ import pytest
 from httpx import ASGITransport, AsyncClient
 from ofo.errors import render
 from ofo_app import db as app_db
-from ofo_app import scenario_mode
-from sqlalchemy import text
+from ofo_app import scenario_mode, unchecked_strategy
+from ofo_app.strategy_refused import StrategyRefused
+from sqlalchemy import create_engine, event, text
+from sqlalchemy.engine import Engine
 from test_adjustment_plan import _call, _reset_engine, _seeded, _system_ic
 from test_strategy_alert_style import app_db_url  # noqa: F401 - the shared fixture
 
@@ -25,6 +29,7 @@ ISOLATED = render("scenario_strategy_isolated").code
 NO_ORDERS = render("scenario_no_orders").code
 UNCHECKED = render("internal_system_service_unavailable").code  # the marker could not be read: try again
 UNAVAILABLE = 503
+INVALID = 422
 
 #: Mutating routes that reach a stored strategy through another id: (method, path) -> the JSON body to send.
 BY_OTHER_ID = {
@@ -102,32 +107,131 @@ def test_every_mutating_route_is_guarded_or_listed_as_touching_no_strategy(monke
     assert len(_strategy_routes(app)) == 26  # noqa: PLR2004 - the size of the class
 
 
+# ---- an unreadable marker: refused at the first statement, so a refusal made before the database stays as it was -----
+_BROKEN = "SELECT no_such_column FROM public.strategies WHERE id = :id AND user_ref = :user_ref"
+
+
+def _break_marker_reads(monkeypatch) -> None:
+    """Only the guards' marker reads fail; the database itself answers every other statement."""
+    from ofo_app import scenario_guard  # noqa: PLC0415
+    monkeypatch.setattr(scenario_guard, "_MARKER", _BROKEN)
+    for name in scenario_guard._BY_PATH_ID:
+        monkeypatch.setitem(scenario_guard._BY_PATH_ID, name, _BROKEN)
+
+
+@contextlib.contextmanager
+def _statements_run():
+    """Every statement any engine completes while the block runs."""
+    ran: list[str] = []
+
+    def after(_conn, _cursor, statement, *_args):
+        ran.append(statement)
+
+    event.listen(Engine, "after_cursor_execute", after)
+    try:
+        yield ran
+    finally:
+        event.remove(Engine, "after_cursor_execute", after)
+
+
 @pytest.mark.parametrize("mode", [None, MODE])
-async def test_an_unreadable_marker_refuses_every_strategy_route(monkeypatch, mode):
-    """No reachable database: the marker read fails -> refused (fail closed), in both modes, and said as "could not
-    check, try again", never as "another mode"."""
+async def test_an_unreadable_marker_refuses_every_strategy_route(
+        app_db_url, monkeypatch, mode):  # noqa: F811
+    """No strategy route runs one statement when the marker cannot be read, in both modes: it is refused as "could not
+    check, try again" (never as "another mode"), or by its own input check made before the database."""
+    sid = await _seeded(app_db_url, monkeypatch, MODE)
     monkeypatch.setenv("OFO_ORDER_PATH", "1")
-    app = _app(monkeypatch, mode)
-    wrong = []
+    app = _app(monkeypatch, mode, None)
+    _break_marker_reads(monkeypatch)
+    wrong, unchecked = [], 0
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://t") as ac:
         for method, path in _strategy_routes(app):
             if mode is None and (method, path) in scenario_mode.REAL_ORDER_ROUTES:
                 continue  # checked on the strategy the route loads (the real-row test below)
-            r = await ac.request(method, _url(path, 1), json=BY_OTHER_ID.get((method, path), {}))
-            want = (CONFLICT, NO_ORDERS) if mode and (method, path) in scenario_mode.ORDER_ROUTES else (
-                UNAVAILABLE, UNCHECKED)
-            if (r.status_code, r.json().get("code")) != want:
-                wrong.append((method, path, r.status_code, r.json().get("code")))
+            with _statements_run() as ran:
+                r = await ac.request(method, _url(path, sid), json=BY_OTHER_ID.get((method, path), {}))
+            got = (r.status_code, r.json().get("code"))
+            if mode and (method, path) in scenario_mode.ORDER_ROUTES:
+                allowed = [(CONFLICT, NO_ORDERS)]
+            else:
+                allowed = [(UNAVAILABLE, UNCHECKED)]
+                unchecked += got == allowed[0]
+                if got[0] == INVALID:  # the route's own input check: before the database, as without the guard
+                    allowed.append(got)
+            if got not in allowed or ran:
+                wrong.append((method, path, *got, ran))
+    await app_db.close_db()
     assert wrong == []
+    assert unchecked >= 10  # noqa: PLR2004 - the routes whose request is complete enough to reach the database
+
+
+_STATE = text("SELECT name, revision, deleted_at, definition::text FROM public.strategies WHERE id = :id")
+
+
+async def test_an_unreadable_marker_writes_nothing_and_the_next_request_is_served(
+        app_db_url, admin_engine, monkeypatch):  # noqa: F811
+    sid = await _seeded(app_db_url, monkeypatch, MODE)
+    async with admin_engine.begin() as conn:  # a live strategy in the live app: only the failed read refuses it
+        await conn.execute(_SET, {"marker": None, "id": sid})
+    async with app_db_url.connect() as conn:
+        before = (await conn.execute(_STATE, {"id": sid})).one()
+    app = _app(monkeypatch, None, None)
+    rev = before.revision
+    body = {"underlying": "NIFTY", "expected_revision": rev,
+            "legs": [{"contract_id": 1, "action": "BUY", "quantity": 75}]}
+    calls = [("PUT", f"/strategies/{sid}", body),
+             ("PATCH", f"/strategies/{sid}/name", {"name": "renamed unchecked", "expected_revision": rev}),
+             ("PUT", f"/api/strategies/{sid}/monitoring-pause", {"until": "today"}),
+             ("DELETE", f"/strategies/{sid}?expected_revision={rev}", None)]
+    answers = []
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://t") as ac:
+        with monkeypatch.context() as broken:
+            _break_marker_reads(broken)
+            for method, path, sent in calls:
+                r = await ac.request(method, path, json=sent)
+                answers.append((method, path, r.status_code, r.json().get("code")))
+            unfinished = await ac.put(f"/strategies/{sid}", json={})  # refused by the route before any statement
+        async with app_db_url.connect() as conn:  # this task's own statement runs: the mark did not outlive a request
+            after = (await conn.execute(_STATE, {"id": sid})).one()
+        renamed = await ac.patch(f"/strategies/{sid}/name", json={"name": "renamed", "expected_revision": rev})
+    await app_db.close_db()
+    assert [a for a in answers if a[2:] != (UNAVAILABLE, UNCHECKED)] == []
+    assert unfinished.status_code == INVALID, unfinished.text  # the answer it gives without the guard
+    assert after == before
+    assert renamed.status_code == 200, renamed.text  # noqa: PLR2004
+
+
+def test_a_marked_request_runs_no_statement_on_any_engine_and_the_mark_ends_with_it():
+    engine = create_engine("sqlite://")
+    with engine.connect() as conn:
+        with unchecked_strategy.blocked():
+            shared = unchecked_strategy.unmarked_context()
+            late = contextvars.copy_context()  # a task started inside the request, still running after it
+            with pytest.raises(StrategyRefused):
+                conn.execute(text("SELECT 1"))
+            assert shared.run(lambda: conn.execute(text("SELECT 1")).scalar_one()) == 1  # a load shared by all users
+        assert conn.execute(text("SELECT 1")).scalar_one() == 1
+        assert late.run(lambda: conn.execute(text("SELECT 1")).scalar_one()) == 1
+    engine.dispose()
+
+
+async def test_the_shared_charge_rates_load_is_not_refused_by_one_marked_request(app_db_url):  # noqa: F811
+    from ofo_app.routes import outcome  # noqa: PLC0415
+    outcome._rates_cache.update(until=0.0, value=None, flight=None)
+    with unchecked_strategy.blocked():
+        rates = await outcome.load_charge_rates()
+    outcome._rates_cache.update(until=0.0, value=None, flight=None)
+    await app_db.close_db()
+    assert rates is not None
 
 
 @pytest.mark.parametrize("raw", ["7.0", "%207%20", "+7"])
 async def test_every_spelling_the_route_reads_as_an_id_is_checked(monkeypatch, caplog, raw):
-    app = _app(monkeypatch, None)
-    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://t") as ac:
+    app = _app(monkeypatch, None)  # no reachable database: the marker read fails and is logged
+    async with AsyncClient(transport=ASGITransport(app=app, raise_app_exceptions=False), base_url="http://t") as ac:
         r = await ac.delete(f"/strategies/{raw}?expected_revision=1")
-    assert r.status_code == UNAVAILABLE and r.json()["code"] == UNCHECKED, r.text  # the marker was asked for
-    assert "scenario marker could not be read" in caplog.text
+    assert r.status_code >= 500, r.text  # noqa: PLR2004 -  # refused: nothing was deleted
+    assert "scenario marker could not be read" in caplog.text  # the marker was asked for
 
 
 # ---- real database: each marker state in each mode ---------------------------------------------------------------

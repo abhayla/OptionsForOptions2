@@ -16,7 +16,8 @@ Every other answer of the marker read refuses with 409 ``scenario_no_orders`` be
 mutating route reaching a stored strategy (``READ_ROUTES`` excepted): ``{strategy_id}`` in the path, an alert or
 suggestion id in the path (its strategy), or the ids of a bulk delete. It refuses with 409
 ``scenario_strategy_isolated``; a marker that cannot be read refuses too, as 503
-``internal_system_service_unavailable`` (try again), with a log line. The two REAL order routes are the exception,
+``internal_system_service_unavailable`` (try again), with a log line, at the first statement the endpoint would run
+(``unchecked_strategy``). The two REAL order routes are the exception,
 so their order-path refusal still runs before any database use: they call ``check_screen_isolation``, Execute as the
 first step of ``order_outcome.guard_real_outcome`` (before the attempt row is committed and before Zerodha is read),
 the Return door after its load. The paper order routes are left to ``guard_paper_order``, which
@@ -39,14 +40,14 @@ from pydantic import TypeAdapter, ValidationError
 from sqlalchemy import text
 from starlette.routing import compile_path
 
-from ofo_app import scenario_mode
+from ofo_app import scenario_mode, unchecked_strategy
 from ofo_app.db import get_db
 from ofo_app.errors import Failure
 from ofo_app.routes.broker import current_user_ref
 from ofo_app.strategy_refused import StrategyRefused
 
 ISOLATED_TEMPLATE = "scenario_strategy_isolated"
-UNCHECKED_TEMPLATE = "internal_system_service_unavailable"
+UNCHECKED_TEMPLATE = unchecked_strategy.TEMPLATE
 log = logging.getLogger(__name__)
 _MARKER = "SELECT scenario_id FROM public.strategies WHERE id = :id AND user_ref = :user_ref"
 
@@ -71,10 +72,15 @@ async def read_marker(db: Any, user_ref: str, strategy_id: int) -> object:
     return _ABSENT if row is None else row[0]
 
 
+def _log_unread() -> None:
+    """Call it from the ``except`` block: the log line carries the cause."""
+    log.warning("isolation: the strategy's scenario marker could not be read; the request is refused", exc_info=True)
+
+
 def _unchecked() -> StrategyRefused:
     """The marker could not be read: refused, and said as such (never "another mode", which nothing showed). Call it
-    from the ``except`` block: the log line carries the cause."""
-    log.warning("isolation: the strategy's scenario marker could not be read; the request is refused", exc_info=True)
+    from the ``except`` block."""
+    _log_unread()
     return StrategyRefused(UNCHECKED_TEMPLATE, Failure.UPSTREAM_BUSY)
 
 
@@ -139,17 +145,29 @@ async def session_source() -> Callable[[], AsyncIterator[Any]]:
 
 async def guard_strategy_isolation(
         request: Request, user_ref: Annotated[str, Depends(current_user_ref)],
-        sessions: Annotated[Callable[[], AsyncIterator[Any]], Depends(session_source)]) -> None:
+        sessions: Annotated[Callable[[], AsyncIterator[Any]], Depends(session_source)]) -> AsyncIterator[None]:
     """Refuses a write across the live / scenario line (#659) before the endpoint runs. It reads on its own short
     session (closed before the route takes one), so a route that names no strategy costs no database work. One
-    isolated item refuses a whole bulk delete: nothing is deleted."""
+    isolated item refuses a whole bulk delete: nothing is deleted. A marker that cannot be read lets the endpoint
+    start with every database statement refused (``unchecked_strategy``): its own checks that need no database answer
+    as before, and nothing is read or written for the strategy."""
+    if await _marker_unread(request, user_ref, sessions):
+        with unchecked_strategy.blocked():
+            yield
+    else:
+        yield
+
+
+async def _marker_unread(request: Request, user_ref: str, sessions: Callable[[], AsyncIterator[Any]]) -> bool:
+    """True when a strategy this request names has a marker that could not be read; raises 409 for one across the
+    line."""
     path = _local_path(request)
     named = await _named(request, path)
     if not named:
-        return
+        return False
     order_paths = [template for method, template in scenario_mode.ORDER_ROUTES if method == request.method]
     if _is_one_of(path, order_paths):
-        return  # real: its own door checks; paper: guard_paper_order, which runs after the route's arrival stamp
+        return False  # real: its own door checks; paper: guard_paper_order, which runs after the route's arrival stamp
     current = scenario_mode.current_id()
     try:
         async with contextlib.asynccontextmanager(sessions)() as db:
@@ -158,9 +176,13 @@ async def guard_strategy_isolation(
                 row = (await db.execute(text(sql), {"id": ident, "user_ref": user_ref})).first()
                 refused = refused or isolation_refusal(_ABSENT if row is None else row[0], current)
     except Exception:  # noqa: BLE001 - an unreadable marker is never "the same side" (fail closed)
-        raise _unchecked() from None
+        if _is_one_of(path, BULK_ROUTES):  # it answers each item's failure inside a 200: refused here, as a whole
+            raise _unchecked() from None
+        _log_unread()
+        return True
     if refused:
         raise StrategyRefused(ISOLATED_TEMPLATE, Failure.CONFLICT)
+    return False
 
 
 async def _rollback(db: Any) -> None:
