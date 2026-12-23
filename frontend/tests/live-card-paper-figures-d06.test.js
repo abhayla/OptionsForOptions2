@@ -96,4 +96,9 @@ describe('D-06: the card of a paper trade reads the paper reply', () => {
     expect(c.get('[data-testid="live-max-profit"]').text()).toBe('-')
     expect(c.get('[data-testid="live-figures-reason"]').text()).toBe('Legs on more than one expiry.')
   })
+  it('#692 item 1: the paper reply flags a max profit reached only at index 0, and the card says so', async () => {
+    bookAnswer = book({ max_profit_at_zero: true })
+    const c = await mountCard()
+    expect(c.text()).toContain('Max Profit (if the index falls to 0): +2,380.32')
+  })
 })

@@ -111,12 +111,13 @@ async def _trigger_state(db, tid: int) -> tuple[bool, bool]:
 
 
 async def _alerts(db, sid: int) -> list[tuple]:
-    """W2-A: a fired stop is ONE informational History row (kind stop_fired) of the one alert module, no longer a
-    paper_alerts row: (the row's title = the strategy label, the message text)."""
+    """W2-A: a fired stop is ONE row of the one alert module, no longer a paper_alerts row: (the row's title = the
+    strategy label, the message text). Paper (exit done): an informational History row, kind stop_fired. REAL (nothing
+    exited, ADR-330 (65), (70)): kind real_stop_fired, in Active until answered."""
     user = (await db.execute(text("SELECT user_ref FROM public.strategies WHERE id = :s"), {"s": sid})).scalar_one()
     out = []
-    for a in await aa.history(db, user):
-        if a.strategy_id == sid and a.kind == "stop_fired":
+    for a in [*await aa.unanswered(db, user), *await aa.history(db, user)]:
+        if a.strategy_id == sid and a.kind in ("stop_fired", "real_stop_fired"):
             template_id, values = a.note
             title = (await alert_title.labels(db, [(sid, a.strategy_name)]))[sid]
             out.append((str(title), str(render_explanation(template_id, **values))))

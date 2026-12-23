@@ -743,9 +743,17 @@ def _may_wait(ctx: MarketContext) -> bool:
     return ctx.provider.status().connected and not market_state(ctx, ctx.clock()).closed
 
 
+def _wait_left(feed: LiveFeed, instrument_id: str, now: float) -> float:
+    """How long a read may still wait for this contract: ``market_read.READ_WAIT_S`` counted from when it was FIRST held
+    (by any read), never longer; 0 after that."""
+    since = read_lease().first_held(feed, instrument_id)
+    return market_read.READ_WAIT_S if since is None else max(0.0, since + market_read.READ_WAIT_S - now)
+
+
 async def hold_for_spot(feed: LiveFeed | None, ctx: MarketContext | None, underlying: str) -> None:
-    """Hold the index through the one read door until it has a live price or ``market_read.READ_WAIT_S`` passes.
-    Only a NEW hold waits: a repeat read of a held index renews it and returns at once, spot or no spot.
+    """Hold the index through the one read door until it has a live price or ``market_read.READ_WAIT_S`` has passed
+    since it was first held: a read arriving while the first one still waits (or after it was cancelled, or
+    while another read holds the index) waits for what is left; later reads answer at once, spot or no spot.
     Answer states: already priced -> no wait; nothing arrives -> the bound, then the caller's own no-spot answer; no
     feed, no context, unknown index, market closed or disconnected -> no wait (the caller reads the book as it is).
     Shared by the strikes read and leg-edit; ready-made has its own bounded hold (``routes.ready_made``)."""
@@ -758,37 +766,46 @@ async def hold_for_spot(feed: LiveFeed | None, ctx: MarketContext | None, underl
     def priced_index(quote: NormalizedQuote | None) -> bool:
         return quote is not None and quote.ltp is not None and is_live_price(quote.ltp)
 
-    wait_s = 0.0 if read_lease().holds(feed, index_id) else market_read.READ_WAIT_S
     await read_quotes(feed, [index_id], lambda: ctx.provider.underlying_quote(underlying), priced_index,
-                      lambda: ctx.provider.status().connected, wait_s)
+                      lambda: ctx.provider.status().connected,
+                      _wait_left(feed, index_id, asyncio.get_running_loop().time()))
 
 
 async def hold_for_window(feed: LiveFeed | None, underlying: str, expiry: datetime.date, width: int,
                           catalogue: ChainCatalogue) -> None:
     """Issue 615: before the strikes read answers, wait (ONE deadline) for the spot, then for a quote of every contract
     of the window around it. A quote that arrived with no price counts as answered (an illiquid strike must not make
-    every read wait); a contract the provider does not know is not waited for. Only contracts this read newly takes are
-    waited for: a repeat read of a held set answers at once. No spot at the deadline: no window wait
-    (the list is then '-' everywhere, AC-5). Catalogue not readable for this expiry: nothing to wait for."""
+    every read wait); a contract the provider does not know is not waited for. A contract is waited for only until
+    ``READ_WAIT_S`` after it was first held: later reads of a held set answer at once. The window is held even when the
+    spot already was. No spot at the deadline: no window wait (the list is then '-' everywhere, AC-5). Catalogue not
+    readable for this expiry: nothing to wait for."""
     if feed is None or _catalogue_reason(catalogue, expiry) is not None:
         return
     ctx = feed.ctx
     if not _may_wait(ctx):
         return
     loop = asyncio.get_running_loop()
-    deadline = loop.time() + market_read.READ_WAIT_S
+    start = loop.time()
+    deadline = start + market_read.READ_WAIT_S
     await hold_for_spot(feed, ctx, underlying)
     grid = strike_grid(catalogue)
     centre = _centre_of(grid, _index_quote(ctx, underlying))
     if centre.spot is None:
         return
     ids = [c.instrument_id for c in _window_contracts(catalogue, window_around(grid, centre.anchor, width))]
-    new = frozenset(i for i in ids if not read_lease().holds(feed, i))  # a held contract is never waited for again
+    now = loop.time()
+    left = {i: _wait_left(feed, i, now) for i in ids}
+    waited = frozenset(i for i in ids if left[i] > 0)
+    taken = [i for i in ids if read_lease().first_held(feed, i) is None]
 
-    await read_quotes(feed, ids,
-                      lambda: {q.instrument_id for q in ctx.provider.option_chain_snapshot(underlying, expiry)},
-                      lambda arrived: arrived.issuperset(new), lambda: ctx.provider.status().connected,
-                      max(0.0, deadline - loop.time()), done_known=lambda arrived, known: known & new <= arrived)
+    try:
+        await read_quotes(feed, ids,
+                          lambda: {q.instrument_id for q in ctx.provider.option_chain_snapshot(underlying, expiry)},
+                          lambda arrived: arrived.issuperset(waited), lambda: ctx.provider.status().connected,
+                          max(0.0, min(deadline - now, max((left[i] for i in waited), default=0.0))),
+                          done_known=lambda arrived, known: known & waited <= arrived)
+    finally:  # also on cancellation: this request's deadline is these contracts' bound
+        read_lease().count_from(feed, taken, start)
 
 
 @router.get(STRIKES_PATH, response_model=StrikesOut)

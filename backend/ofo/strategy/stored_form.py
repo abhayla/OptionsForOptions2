@@ -49,6 +49,8 @@ from ofo.strategy import live_state as _live_state
 from ofo.strategy.definition import (
     DefinitionError,
     MAX_CHANGE_ITEMS,
+    BAD_LEG,
+    SAME_CONTRACT,
     render_change_items,
     DefinitionLeg,
     StrategyDefinition,
@@ -119,10 +121,12 @@ INVALID_PLANNED_ENTRY = "invalid_planned_entry"  # ADR-075: not a positive paise
 class StoredFormError(ValueError):
     """A stored or submitted strategy form was refused. ``code`` is one of the fixed codes above."""
 
-    def __init__(self, code: str, detail: str, slots: Mapping[str, Any] | None = None) -> None:
+    def __init__(self, code: str, detail: str, slots: Mapping[str, Any] | None = None,
+                 cause: str | None = None) -> None:
         self.code = code
         self.detail = detail
-        self.slots = dict(slots or {})  # typed values of the refusal's own sentence (DUPLICATE_LEG); else empty
+        self.slots = dict(slots or {})  # typed values of the refusal's own sentence; else empty
+        self.cause = cause  # INVALID_DEFINITION only: the definition module's cause constant (issue 805)
         super().__init__(": ".join((code, detail)))
 
 
@@ -240,7 +244,7 @@ class SavedDefinition:
                 raise StoredFormError(MISSING_CONTRACT_ID,
                                       f"a contract id is an integer in 1..{MAX_CONTRACT_ID}, got {contract_id!r}")
         if len(set(ids)) != len(ids):
-            raise StoredFormError(INVALID_DEFINITION, "two legs on the same catalogue contract")
+            raise StoredFormError(INVALID_DEFINITION, "two legs on the same catalogue contract", cause=SAME_CONTRACT)
         # Every path to or from the stored form builds a SavedDefinition, so this is the one place the named maps are
         # checked: a risk limit or preference named like live market data (ltp, spot, iv, ...) is refused.
         check_map_names(risk_limits=[n for n, _ in self.definition.risk_limits],
@@ -268,7 +272,13 @@ def check_map_names(**named: Sequence[str]) -> None:
 def _definition_refused(exc: DefinitionError, where: str = "") -> StoredFormError:
     code = (UNKNOWN_NAME if isinstance(exc, UnknownNameError)
             else VALUE_NOT_ALLOWED if isinstance(exc, ValueRefusedError) else INVALID_DEFINITION)
-    return StoredFormError(code, f"{where}{exc}")
+    return StoredFormError(code, f"{where}{exc}", exc.slots, exc.cause)
+
+
+def _leg_refused(exc: DefinitionError, number: int) -> StoredFormError:
+    """A leg's own refusal, naming the leg as the screen numbers it."""
+    return StoredFormError(INVALID_DEFINITION, f"leg {number}: {exc}", {"leg": number, **exc.slots},
+                           exc.cause or BAD_LEG)
 
 
 # ----------------------------------------------------------------------------------------------------------------
@@ -472,7 +482,7 @@ def from_document(doc: Any, resolve: Resolver) -> SavedDefinition:
                                       _date_from(raw["expiry"], f"{where}.expiry"),
                                       _int_from(raw["quantity"], f"{where}.quantity")))
         except DefinitionError as exc:
-            raise StoredFormError(INVALID_DEFINITION, f"{where}: {exc}") from None
+            raise _leg_refused(exc, i + 1) from None
         ids.append(contract_id)
     limits = doc["risk_limits"]
     prefs = doc["preferences"]
@@ -577,7 +587,7 @@ def build_from_catalogue(underlying: str, choices: Sequence[LegChoice], resolve:
         try:
             legs.append(DefinitionLeg(choice.action, terms.instrument, terms.strike, terms.expiry, choice.quantity))
         except DefinitionError as exc:
-            raise StoredFormError(INVALID_DEFINITION, f"leg {i + 1}: {exc}") from None
+            raise _leg_refused(exc, i + 1) from None
         if choice.entry is not None and not isinstance(choice.entry, LegEntry):
             raise StoredFormError(INVALID_PLANNED_ENTRY, f"leg {i + 1}: entry must be a LegEntry or None")
         ids.append(choice.contract_id)

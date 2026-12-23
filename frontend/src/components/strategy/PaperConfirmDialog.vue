@@ -81,6 +81,7 @@
         <button v-if="!isReal" type="button" class="ml-1 font-semibold text-accent underline" data-testid="paper-open-orderbook" @click="emit('orderbook')">{{ PAPER_OPEN_ORDERBOOK_LABEL }}</button>
       </p>
       <p v-else-if="marketLine" class="text-sm text-red-700" role="alert" data-testid="paper-market-closed">{{ marketLine }}</p>
+      <p v-else-if="adjustmentLine" class="text-sm text-red-700" role="alert" data-testid="paper-adjustment-limit">{{ adjustmentLine }}</p>
       <p v-else-if="error" class="text-sm text-red-700" role="alert" data-testid="paper-error">{{ error }}</p>
       <!-- Lane FA2 item 1 (ADR-330 (48)): the stops the move cancelled, told from the order reply alone (pending owner read) -->
       <ul v-if="stopLines.length" class="mt-1 text-sm font-medium text-warn" role="status" data-testid="paper-cancelled-stops">
@@ -127,6 +128,7 @@ const props = defineProps({
   firstBasket: { type: Boolean, default: false }, // GC-TRACK1 k10: offer "Held at my broker" (the strategy's first basket only)
   strategyId: { type: [Number, String], default: '' }, // GC-ICFIX Issue 10: with it, exit rows ask the server whether the exit widens the maximum loss
   note: { type: String, default: '' }, // ADR-330 (59): the page's one line about a staged change an Exit all will discard (pending owner read)
+  adjustmentBlock: { type: Object, default: null }, // D-04: the book reply's adjustment_block {message, allowed_kinds}; the server's rule, only shown here
   notLiveLine: { type: String, default: '' }, // ADR-330 (28): set while the page's prices are not live; Confirm waits for the tick
   nowMs: { type: Number, default: 0 }, // I-17: the clock the price age is told against (tests); 0 = the browser's, read when the dialog opens
   cancelledStops: { type: Array, default: null }, // FA2 item 1: the order reply's `cancelled_stops`; null = the reply had none / an old reply
@@ -166,7 +168,9 @@ const ageLine = computed(() => (marketState.value === 'closed' || props.blocked 
 const title = computed(() => (kindLocked.value ? 'Exit positions' : heldActive.value ? HELD_ADD_LABEL : paperDialogTitle(props.orders, props.kind))) // an unreadable kind has no kind word (positionKindWord throws on purpose); the title stays neutral
 const isReal = computed(() => props.kind === 'real')
 const realDialogText = computed(() => (rows.value.some((r) => r.kind === 'exit') ? REAL_EXIT_DIALOG_TEXT : REAL_ADD_DIALOG_TEXT))
-const reasons = computed(() => rows.value.map((r) => (!paperLotsOk(r.lots) ? PAPER_LOTS_REASON : ((r.kind !== 'exit' || props.heldPosition) && !paperPriceOk(r.price)) ? paperPriceReason(r.price) : '')))
+// ADR-334 (proposed): a held position's typed prices are the broker's averages
+const heldPrices = computed(() => props.heldPosition || heldActive.value)
+const reasons = computed(() => rows.value.map((r) => (!paperLotsOk(r.lots) ? PAPER_LOTS_REASON : ((r.kind !== 'exit' || props.heldPosition) && !paperPriceOk(r.price, heldPrices.value)) ? paperPriceReason(r.price, heldPrices.value) : '')))
 const notLiveAck = ref(false)
 // FA2 item 2: reset on the OPENING only; the line's text carries "as of HH:MM" and changes every minute, which must not un-tick the box
 watch(() => props.open, () => { notLiveAck.value = false }) // each opening asks again
@@ -231,7 +235,7 @@ async function askExitRisk() {
   if (!basket.length) { exitState.value = ''; exitWarning.value = ''; return }
   // FJ2-4 (D-TG-2): a row not yet valid (an Add with no usable price: a leg moved to another expiry has no live or planned price) means no judgment can be asked yet;
   // the row's own reason says what to fix and Confirm is off by `ready`, so the dialog says nothing here instead of "Checking..." for ever
-  if (basket.some((r) => !paperLotsOk(r.lots) || (r.kind !== 'exit' && !paperPriceOk(r.price)))) { exitState.value = ''; exitWarning.value = ''; return }
+  if (basket.some((r) => !paperLotsOk(r.lots) || (r.kind !== 'exit' && !paperPriceOk(r.price, heldPrices.value)))) { exitState.value = ''; exitWarning.value = ''; return }
   exitState.value = 'checking'
   let state = 'unchecked'
   let line = ''
@@ -260,7 +264,7 @@ const ARMED_ASK_TICK = '0.05'
 const armedSigOf = (list) => list.map((r) => `${r.contract_id}|${r.side}|${String(r.lots).trim()}|${r.kind}`).join(';')
 const armedSigNow = computed(() => armedSigOf(rows.value))
 const armedSigAsked = ref('')
-const armedOrderOf = (r) => ({ ...askOrderOf(r), price: r.kind === 'exit' ? '0' : paperPriceOk(r.price) ? String(r.price).trim() : ARMED_ASK_TICK })
+const armedOrderOf = (r) => ({ ...askOrderOf(r), price: r.kind === 'exit' ? '0' : paperPriceOk(r.price, heldPrices.value) ? String(r.price).trim() : ARMED_ASK_TICK })
 const armedShown = computed(() => (armedSigAsked.value === armedSigNow.value ? armedLines.value : []))
 const armedUncheckedShown = computed(() => armedUnchecked.value && armedSigAsked.value === armedSigNow.value)
 async function askArmedExits() {
@@ -325,8 +329,13 @@ watch(() => [props.state, props.error], async ([s, e]) => {
   statusSlot.value?.scrollIntoView?.({ block: 'nearest' })
 })
 const kindLocked = computed(() => props.kind !== 'paper' && props.kind !== 'real') // fail closed: a kind nobody could read opens the dialog with Confirm off and the plain reason
+// D-04 (TR-039): a list holding an order of a kind the server no longer takes is not offered; the words are the server's
+const adjustmentLine = computed(() => {
+  const b = props.adjustmentBlock
+  return b && rows.value.some((r) => !b.allowed_kinds.includes(r.kind)) ? `${b.message.what_happened} ${b.message.next_action}` : ''
+})
 const canConfirm = computed(() => {
-  if (kindLocked.value) return false
+  if (kindLocked.value || adjustmentLine.value) return false
   if (props.busy || props.blocked || marketState.value === 'checking' || marketState.value === 'closed' || marketState.value === 'unreadable' || exitState.value === 'checking' || (props.notLiveLine && !notLiveAck.value) || !ready.value || props.state === 'placed' || held.value || props.locked) return false
   return !(props.state === 'refused' && refusedSet.value.has(snapshot()))
 })
