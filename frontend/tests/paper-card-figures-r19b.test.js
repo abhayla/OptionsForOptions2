@@ -95,6 +95,17 @@ describe('the card figures (the real reply)', () => {
     expect(q(card(w, open(reply).strategy_id), 'paper-max-profit-basis').text()).toBe(BEFORE)
   })
 
+  it('#713: a Max Profit that is not above zero has the server sentence beside it; a profit has none', async () => {
+    const note = 'Charges and taxes of about ₹191.01 use up all of the ₹156.00 this strategy can make at expiry.'
+    const reply = clone(PAUSED)
+    Object.assign(open(reply), { max_profit_text: '−35.01', max_profit_note_text: note })
+    answers['GET /paper/strategies'] = ok(reply)
+    const id = open(reply).strategy_id
+    expect(q(card(await show(), id), 'paper-max-profit-note').text()).toBe(note)
+    answers['GET /paper/strategies'] = ok(PAUSED)
+    expect(card(await show(), id).find('[data-testid="paper-max-profit-note"]').exists()).toBe(false)
+  })
+
   it('prices not live: Max Profit and Breakeven stay (they need no price); Greeks are a dash with the paused sentence', async () => {
     answers['GET /paper/strategies'] = ok(PAUSED)
     const s = open(PAUSED)

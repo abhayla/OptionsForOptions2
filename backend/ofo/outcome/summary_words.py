@@ -19,11 +19,24 @@ def lose_words(max_loss: Decimal | None, index: str, charges: Decimal | None,
     return join_explanations([said, *filter(None, [stt_line])], " ")
 
 
+def no_profit_words(max_profit: Decimal | None, charges: Decimal | None) -> ExplanationText | None:
+    """Issue #713 (ADR-346 proposed): why a Max Profit is not above zero, or ``None`` when it is (or has no fixed limit).
+    ``max_profit`` is the figure shown, ``charges`` the charges inside it. When there was a profit before the charges the
+    sentence names both amounts; otherwise the position cannot make money at any level."""
+    if max_profit is None or max_profit > 0:
+        return None
+    before = max_profit if charges is None else max_profit + charges
+    if charges is None or before <= 0:
+        return render_explanation("summary_make_none")
+    return render_explanation("summary_make_none_after_charges", charges=charges, before=before)
+
+
 def make_words(max_profit: Decimal | None, index: str, charges: Decimal | None) -> ExplanationText:
     if max_profit is None:
         return render_explanation("summary_make_unlimited", index=index)
-    if max_profit <= 0:
-        return render_explanation("summary_make_none")
+    none = no_profit_words(max_profit, charges)
+    if none is not None:
+        return none
     if charges is None:
         return render_explanation("summary_make_at_most", amount=max_profit)
     return render_explanation("summary_make_at_most_with_charges", amount=max_profit, charges=charges)

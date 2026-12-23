@@ -56,7 +56,9 @@ calculation engine.
   answer that no level loses always names the charges it leaves out (issue #951, ADR-337 proposed). A paper trade shown with its booked P&L is one
   P&L everywhere: booked in, its charges off (ADR-263), so its maximums, breakevens, loss regions, sentences and
   Reward/Risk all move by the same flat amount (issue #957, ADR-338 proposed): that spread @ 50/50 with −₹5,000 booked
-  and ₹47.71 of charges loses at most ₹5,047.71, below 23,067.30, not "at no level". Breakevens are
+  and ₹47.71 of charges loses at most ₹5,047.71, below 23,067.30, not "at no level". Max profit is
+  signed: below zero when the charges are more than the position can make, and the figure then says so with both amounts
+  (issue #713, ADR-346 proposed): credit ₹156.00 less ₹191.01 of charges is −₹35.01. Breakevens are
   reported only above 0. Every derived level (breakevens, after-charges breakevens, loss-region edges) is rounded half-even to 0.01 points at its one producer, so no level finer than
   paise reaches a later calculation (F-75).
 

@@ -376,6 +376,7 @@ class PaperExtremes(ApiModel):
     reward_risk: Money | None = None
     risk_reward: Money | None = None
     reward_risk_reason: CatalogueText | None = None
+    max_profit_note_text: CatalogueText | None = None  # #713 (ADR-346 proposed): why Max Profit is not above zero
     # D-10 (ADR-306 (5)): a fully closed book: "Closed: result Rs X." beside (in place of) the two equal maxima
     closed_text: CatalogueText | None = None
     # ADR-330 (57): a fully closed book also says what its plan was and how it ended (None while any leg is open)

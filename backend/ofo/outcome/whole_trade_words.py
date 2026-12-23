@@ -24,7 +24,7 @@ from ofo.engine.metrics import loss_magnitude
 from ofo.engine.orderbook import BookView
 from ofo.errors.explanations import ExplanationText, join_explanations, render_explanation
 from ofo.outcome.money import reward_risk
-from ofo.outcome.summary_words import lose_words, make_words
+from ofo.outcome.summary_words import lose_words, make_words, no_profit_words
 
 
 @dataclass(frozen=True)
@@ -35,11 +35,13 @@ class WholeTradeWords:
     reward_risk: Any
     risk_reward: Any
     reward_risk_reason: ExplanationText | None
+    max_profit_note_text: ExplanationText | None = None  # #713: why Max Profit is not above zero; None when it is
 
     def reply_fields(self) -> dict[str, Any]:
         return {"what_can_i_make": self.what_can_i_make, "what_can_i_lose": self.what_can_i_lose,
                 "where_do_i_start_losing": self.where_do_i_start_losing, "reward_risk": self.reward_risk,
-                "risk_reward": self.risk_reward, "reward_risk_reason": self.reward_risk_reason}
+                "risk_reward": self.risk_reward, "reward_risk_reason": self.reward_risk_reason,
+                "max_profit_note_text": self.max_profit_note_text}
 
 
 def closed_words(text: ExplanationText) -> WholeTradeWords:
@@ -75,10 +77,11 @@ def whole_trade_words(index: str, view: BookView, terms: Mapping[str, ContractTe
     regions = book_breakevens(view, terms, charges or Decimal(0)).loss_regions
     start = [_start(regions, index, charges), *([stt] if stt is not None and not regions else [])]
     basis = render_explanation("whole_trade_booked", amount=view.booked)
-    ratio = reward_risk(top, worst, charges_priced=charges is not None)
+    note = no_profit_words(top, charges)
+    ratio = reward_risk(top, worst, charges_priced=charges is not None, no_profit=note)
 
     def said(*parts: ExplanationText) -> ExplanationText:
         return join_explanations([*parts, basis], " ")
 
     return WholeTradeWords(said(make_words(top, index, charges)), said(lose_words(worst, index, charges, stt)),
-                           said(*start), ratio.reward_risk, ratio.risk_reward, ratio.reason)
+                           said(*start), ratio.reward_risk, ratio.risk_reward, ratio.reason, note)

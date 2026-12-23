@@ -304,6 +304,7 @@ def outcome_to_dict(out: Outcome, today: datetime.date | None = None) -> dict[st
             "what_can_i_lose": s.what_can_i_lose, "what_can_i_make": s.what_can_i_make,
             "where_do_i_start_losing": s.where_do_i_start_losing, "max_profit": _s(s.max_profit),
             "max_profit_display": _whole(s.max_profit, signed=True),
+            "max_profit_note_text": s.max_profit_note_text,
             "max_loss": _s(s.max_loss),
             "max_loss_display": None if s.max_loss is None else _whole(-s.max_loss, signed=True),
             "breakevens_display": breakevens_display(s.breakevens, out.spot_level),

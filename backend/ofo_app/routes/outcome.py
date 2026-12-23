@@ -941,6 +941,7 @@ class SummaryOut(ApiModel):
     # absent/unlimited (the reason or the unlimited flag is beside it); the exact value stays in the field above
     max_profit_display: CatalogueText | None = None
     max_loss_display: CatalogueText | None = None
+    max_profit_note_text: CatalogueText | None = None  # #713 (ADR-346 proposed): why Max Profit is not above zero
     breakevens_display: list[CatalogueText] = []  # REQ-153 AC-1: "22,688 (−0.1%)", same order as ``breakevens``
     max_profit_unlimited: bool
     max_loss_unlimited: bool

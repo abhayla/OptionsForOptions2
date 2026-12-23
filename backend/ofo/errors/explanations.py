@@ -2012,6 +2012,10 @@ _EXPLANATIONS: tuple[ExplanationTemplate, ...] = (
     ExplanationTemplate("summary_make_unlimited", "values_seen",
                         "Your profit has no fixed limit if {index} rises far enough by expiry.", {"index": UnderlyingName}),
     ExplanationTemplate("summary_make_none", "values_seen", "This strategy cannot make money at expiry."),
+    # issue #713 (ADR-346 proposed): a Max Profit at or below zero only because of the charges says so, with both amounts
+    ExplanationTemplate("summary_make_none_after_charges", "values_seen",
+                        "Charges and taxes of about {charges} use up all of the {before} this strategy can make at "
+                        "expiry.", {"charges": Rupees, "before": Rupees}),
     # G-065 (REQ-148 AC-4/AC-6, ADR-143 (1), REQ-083 AC-3): legs on more than one expiry have no exact at-expiry payoff;
     # the worst-case line is ADR-143's own words, also the At Expiry chart's reason
     ExplanationTemplate("mixed_expiry_worst_case", "values_seen",

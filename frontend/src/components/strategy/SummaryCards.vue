@@ -68,6 +68,7 @@
             </div>
           </div>
         </div>
+        <p v-if="maxProfitNote && !held" class="mt-1 max-w-xs text-xs text-ink-muted" data-testid="max-profit-note">{{ maxProfitNote }}</p>
         <p v-if="left?.extremes?.text" class="mt-1 max-w-xs text-xs text-ink-muted" data-testid="extremes-charges-text">{{ left.extremes.text }}</p>
         <div class="mt-2 flex flex-wrap items-center gap-2" data-testid="breakeven-row">
           <span class="text-xs text-ink-muted">Breakeven</span>
@@ -147,6 +148,7 @@ import { PLAN_BASIS_AFTER_CHARGES_TEXT, PLAN_BASIS_BEFORE_CHARGES_TEXT } from '@
 const props = defineProps({
   maxProfit: { type: String, default: '-' }, // summaryFigure(summary, 'profit'): the server's display string
   maxLoss: { type: String, default: '-' },
+  maxProfitNote: { type: String, default: null }, // #713: the server's sentence when Max Profit is not above zero
   maxProfitExact: { type: String, default: null }, // summary.max_profit as sent, for the "?" (REQ-152 AC-3)
   maxLossExact: { type: String, default: null },
   breakevens: { type: Array, default: () => [] }, // summary.breakevens_display as sent ("22,688 (−0.1%)")

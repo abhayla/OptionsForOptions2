@@ -9192,6 +9192,15 @@
             ],
             "title": "Max Profit Hold Text"
           },
+          "max_profit_note_text": {
+            "anyOf": [
+              {},
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Profit Note Text"
+          },
           "max_profit_text": {
             "anyOf": [
               {},
@@ -10864,6 +10873,15 @@
               }
             ],
             "title": "Max Profit Hold Text"
+          },
+          "max_profit_note_text": {
+            "anyOf": [
+              {},
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Profit Note Text"
           },
           "max_profit_text": {
             "anyOf": [
@@ -19513,6 +19531,15 @@
           "time_value": {
             "anyOf": [
               {
+          "max_profit_note_text": {
+            "anyOf": [
+              {},
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Profit Note Text"
+          },
                 "type": "string"
               },
               {

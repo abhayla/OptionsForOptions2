@@ -175,6 +175,21 @@ describe('A3 (ADR-177, ADR-212): the one market-closed banner comes from the pag
   })
 })
 
+describe('#713: a Max Profit that is not above zero says why', () => {
+  it('the server sentence is on the card; a reply without it (a profit) has no line', async () => {
+    const note = 'Charges and taxes of about ₹191.01 use up all of the ₹156.00 this strategy can make at expiry.'
+    const w = await mountPage()
+    openAll()
+    const line = () => cards(w)[0].find('[data-testid="live-max-profit-note"]')
+    FakeSocket.all[0].serverPush(computed({ summary: { ...computed().summary, max_profit: '-35.01', max_profit_note_text: note } }))
+    await flushPromises()
+    expect(line().text()).toBe(note)
+    FakeSocket.all[0].serverPush(computed({ summary: { ...computed().summary, max_profit: '120.00', max_profit_note_text: null } }))
+    await flushPromises()
+    expect(line().exists()).toBe(false)
+  })
+})
+
 describe('#951: a card without a paper book says its breakevens are before charges', () => {
   it('the maximums are after charges, the breakevens before: one line says so; an unpriced reply says all are before', async () => {
     const summary = { ...computed().summary, max_loss: '47.71', breakevens_display: ['23,000 (-0.5%)'] }

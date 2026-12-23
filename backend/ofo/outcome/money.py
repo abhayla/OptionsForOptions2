@@ -117,11 +117,12 @@ class RewardRisk:
 
 
 def reward_risk(max_profit: Any, max_loss: Any, *, single_expiry: bool = True,
-                charges_priced: bool = True) -> RewardRisk:
+                charges_priced: bool = True, no_profit: ExplanationText | None = None) -> RewardRisk:
     """Both maximums come from the Summary (already including charges, ADR-082); ``None`` = Unlimited. Absent with a
     reason when either side is Unlimited, the loss is 0, there is no profit, or the legs are on different expiries.
     ``charges_priced`` False (no rate set, a futures leg): no ratio from figures without charges (REQ-081 AC-4), and
-    a loss of 0 before charges is never given as the reason (issue #951)."""
+    a loss of 0 before charges is never given as the reason (issue #951). ``no_profit``: the caller's own sentence for a
+    Max Profit not above zero (``summary_words.no_profit_words``, issue #713), so both places say the same thing."""
     if not single_expiry:
         return RewardRisk(None, None, render_explanation("money_reward_risk_multi_expiry"))
     if max_profit is None or max_loss is None:
@@ -129,7 +130,7 @@ def reward_risk(max_profit: Any, max_loss: Any, *, single_expiry: bool = True,
     if max_loss <= 0 and charges_priced:
         return RewardRisk(None, None, render_explanation("money_reward_risk_zero_loss"))
     if max_profit <= 0:
-        return RewardRisk(None, None, render_explanation("summary_make_none"))
+        return RewardRisk(None, None, no_profit or render_explanation("summary_make_none"))
     if not charges_priced:
         return RewardRisk(None, None, render_explanation("money_reward_risk_no_charges"))
     ratio, inverse = engine.reward_risk_ratios(max_profit, max_loss)
