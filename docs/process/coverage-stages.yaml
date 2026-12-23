@@ -892,6 +892,7 @@ issues:
   "#925": S6.7  # Watcher: leftovers from the two-expiry review
   "#927": S6.4  # Database link: what a silent tunnel can still break after #631
   "#938": S6.7  # A partial exit is refused while the adjustment plan cannot be read
+  "#930": S6.7  # deferred: Test-data session still shares playbooks and some lists with real strategies
 
 # Work items whose status is not done.
 work_items:

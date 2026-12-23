@@ -775,15 +775,24 @@ async def reset_plan(conn: Any, user_ref: str, strategy_id: int, stop_base: dict
 
 _BACKFILL_STOP_BASE = text("UPDATE public.strategy_adjustment_plans SET stop_base = CAST(:value AS JSONB) "
                            "WHERE strategy_id = :strategy_id AND stop_base IS NULL")
+_ON_THIS_SIDE = "SELECT 1 FROM public.strategies s WHERE s.id = :strategy_id AND "
 
 
 async def backfill_stop_base(conn: Any, strategy_id: int, value: dict) -> bool:
-    """ADR-330 (1), a plan saved before the stop base existed: store ``value`` ONCE, only where nothing is stored (the
+    """The one write a READ reaches, so it keeps the live / scenario line itself (#659, IC e2e decision 4): a strategy
+    outside the process's side (``scenario_mode.scope_clause``, the SQL twin of ``in_scope``) is never written.
+
+    ADR-330 (1), a plan saved before the stop base existed: store ``value`` ONCE, only where nothing is stored (the
     first writer wins; True = this call stored it). Written on the CALLER's connection (a request uses ONE connection,
     #682; the worker never holds two) inside a savepoint, so a failed write cannot poison the caller's transaction.
     It is kept when the caller commits; a caller that does not commit loses only the write, and the next read works
     out the same figure again from the (never changing) entry orders."""
+    from ofo_app.scenario_mode import scope_clause  # noqa: PLC0415 - the one isolation helper
+
     async with conn.begin_nested():
+        clause, bound = scope_clause("s")
+        if (await conn.execute(text(_ON_THIS_SIDE + clause), {"strategy_id": strategy_id, **bound})).first() is None:
+            return False
         done = (await conn.execute(_BACKFILL_STOP_BASE, {"strategy_id": strategy_id, "value": _dump(value)})).rowcount
     return done == 1
 

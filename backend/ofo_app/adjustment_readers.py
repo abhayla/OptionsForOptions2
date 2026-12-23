@@ -305,7 +305,8 @@ async def stop_base_in_force(db: Any, strategy_id: int, fresh: Any) -> Any:
         if await playbook_store.backfill_stop_base(db, strategy_id, filled.to_json()):
             return filled
         again = await playbook_store.plan_for(db, current_user_ref(), strategy_id)
-        return sif.stop_base_from_json(getattr(again, "stop_base", None)) if again is not None else filled
+        kept = getattr(again, "stop_base", None)  # nothing stored: another mode's strategy (read, never written)
+        return filled if kept is None else sif.stop_base_from_json(kept)
     except Exception:  # noqa: BLE001 - a failed write must not stop the check; the figure is still the entry's
         log.warning("stop base: the backfill could not be stored (strategy %s)", strategy_id, exc_info=True)
         return filled
