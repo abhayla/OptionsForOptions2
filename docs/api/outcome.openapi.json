@@ -2371,6 +2371,11 @@
             "type": "boolean",
             "title": "Max Loss Unlimited"
           },
+          "max_profit_at_zero": {
+            "type": "boolean",
+            "title": "Max Profit At Zero",
+            "default": false
+          },
           "breakevens": {
             "items": {
               "type": "string"

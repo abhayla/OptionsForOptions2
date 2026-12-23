@@ -205,6 +205,7 @@ class Summary:
     # paper fill prices"), and for a paper trade the plan's own credit as one line. Set by the route from the request.
     price_basis_text: ExplanationText | None = None
     plan_line: ExplanationText | None = None
+    max_profit_at_zero: bool = False  # ``max_profit`` is the value with the index at 0 only (#692 item 1)
 
 
 @dataclass(frozen=True)
@@ -537,7 +538,7 @@ def _summary(metrics: StrategyMetrics | None, level_set: LevelSet, inputs: Model
     profit_unl, loss_unl = metrics.max_profit is UNLIMITED, metrics.max_loss is UNLIMITED
     max_profit, max_loss = maximums_after_charges(metrics, charges)  # ADR-082 (2), ADR-008
     lose = lose_words(None if loss_unl else max_loss, idx, charges, exercise_stt_line(inputs.strategy.legs))
-    make = make_words(None if profit_unl else max_profit, idx, charges)
+    make = make_words(None if profit_unl else max_profit, idx, charges, metrics.max_profit_at_zero)
     lo, up = level_set.lower_be, level_set.upper_be
     start = _start_losing(metrics.loss_regions, idx, charges)
     legs = inputs.strategy.legs
@@ -554,7 +555,8 @@ def _summary(metrics: StrategyMetrics | None, level_set: LevelSet, inputs: Model
                    lo, up, level_set.risk_boundaries, charges, charges_unavailable,
                    reward_risk=ratio.reward_risk, reward_risk_reason=ratio.reason, time_value=split.time,
                    intrinsic_value=split.intrinsic, risk_reward=ratio.risk_reward,
-                   net_premium=money.net_premium(legs), value_label=split.label, value_reason=split.reason)
+                   net_premium=money.net_premium(legs), value_label=split.label, value_reason=split.reason,
+                   max_profit_at_zero=metrics.max_profit_at_zero)
 
 
 def _refused(definition, reason: ExplanationText, legs, message=None) -> Outcome:

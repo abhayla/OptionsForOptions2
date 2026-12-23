@@ -101,6 +101,8 @@ def exit_not_run_rule(trigger_id: int) -> str:
     message only when no stored row of this id falls in the India day of the tick, so a restart cannot repeat it."""
     return f"info:exit_not_run:{trigger_id}"
 
+#: ADR-330 (70): how long an unanswered reached stop waits before it is set again
+REARM_AFTER = datetime.timedelta(minutes=5)
 
 @dataclass(frozen=True)
 class _NoPrice:
@@ -182,6 +184,7 @@ class PaperMonitor:
         self._standing_feed: LiveFeed | None = None
         self._standing: list[int] = []  # the standing hold's fan-out handles (open paper legs + their indexes)
         self._watch: dict[str, list[_Watch]] = {}
+        self._waiting: list[tuple[_Watch, datetime.datetime]] = []  # reached stops to set again
         self._exits: list[_Watch] = []  # every armed index exit, whether or not a feed holds its index
         self._index_age: datetime.timedelta | None = None  # the index age rule in force
         self._index_age_at: float | None = None  # monotonic time it was last read
@@ -243,12 +246,14 @@ class PaperMonitor:
         feed = self._feed_source()
         async with self._sessions() as session:
             armed = await self._paper_only(session, await triggers.armed(session))
+            waiting = await self._waiting_stops(session)
             orders = await triggers.orders_of(session, sorted({a.trigger.strategy_id for a in armed}))
             open_ids = {sid: _open(o) for sid, o in orders.items()}
             for sid, legs in (await self._real_legs(session, armed)).items():  # Lane R1: no paper book
                 if not open_ids.get(sid):  # a held position's recorded paper legs win; a sent basket has none
                     open_ids[sid] = legs
             ids = sorted({a.trigger.contract_id for a in armed if a.trigger.contract_id is not None}
+                         | {x.armed.trigger.contract_id for x in waiting if x.armed.trigger.contract_id is not None}
                          | {c for a in armed if a.trigger.kind == "conditional_exit"
                             for c in open_ids[a.trigger.strategy_id]})
             found = {c.contract_id: c for c in await tracked_contracts.resolve(session, ids)}
@@ -269,6 +274,12 @@ class PaperMonitor:
                 if key is not None:
                     watch.setdefault(key, []).append(_Watch(a, key))
             self._watch = watch
+            # a waiting stop is priced but never judged as a stop: it makes no trade read "watched"
+            # due at once after "continue", else REARM_AFTER past the fire
+            self._waiting = [] if feed is None else [
+                (_Watch(x.armed, self._key_of(feed, x.armed, found)),
+                 x.since if x.continued else x.since + REARM_AFTER) for x in waiting]
+            extra.update(w.key for w, _ in self._waiting if w.key)
             self._exits = [_Watch(a, self._key_of(feed, a, found)) for a in armed]  # index exits AND leg stops
             live_ids = {w.armed.trigger.id for w in self._exits}
             self._judged = {k: v for k, v in self._judged.items() if k in live_ids}
@@ -460,9 +471,53 @@ class PaperMonitor:
             return True
         return not may_act.market_open(ctx, worker[1])
 
+    @staticmethod
+    async def _waiting_stops(session: Any) -> list[Any]:
+        from ofo_app import real_action_store  # noqa: PLC0415 - late, like the fire
+        return await real_action_store.waiting(session)
+
+    async def _set_again(self, a: triggers.ArmedTrigger) -> None:
+        """One transaction under the strategy lock; what still waits is read again there."""
+        from ofo_app import strategy_store  # noqa: PLC0415 - late, like the fire
+        t = a.trigger
+        async with self._sessions() as session, session.begin():
+            await strategy_store.lock_strategy(session, a.user_ref, t.strategy_id)
+            if all(x.armed.trigger.id != t.id for x in await self._waiting_stops(session)):
+                return  # answered "exit", closed, replaced or set elsewhere meanwhile
+            await triggers.add(session, t.strategy_id, triggers.NewTrigger(
+                t.kind, t.direction, t.level, contract_id=t.contract_id, underlying=t.underlying))
+
+    async def _rearm_pass(self, feed: LiveFeed, now: datetime.datetime) -> None:
+        """The polled reading of each reached stop whose waiting time is over (a tick is judged in ``on_quote``)."""
+        for w, after in tuple(self._waiting):
+            if now < after:
+                continue
+            t = w.armed.trigger
+            reading = await (self._index_reading(feed, w.armed.underlying, now, None)
+                             if t.kind == "conditional_exit" else self._leg_reading(feed, w.key, now, None))
+            if reading is not None:
+                await self._rearm_if_back(w, reading.value, now)
+
+    async def _rearm_if_back(self, w: _Watch, value: Decimal, now: datetime.datetime) -> None:
+        """ADR-330 (70), ADR-333 (proposed): set the reached stop again, at the same level, once the waiting time is
+        over and the price is back on the safe side (a price still past it would fire at once, over and over)."""
+        a, t = w.armed, w.armed.trigger
+        if stops.crossed(t, paper.Price(w.key, paper.LIVE, value, now)):
+            return
+        try:  # bounded like a fire: a held row lock never stalls the judging of every other stop
+            await asyncio.wait_for(self._set_again(a), FIRE_TIMEOUT_SECONDS)
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:  # noqa: BLE001 - rolled back: still waiting, tried again on the next reading
+            log.error("paper trigger %s not set again: %s", t.id, type(exc).__name__)
+            return
+        self._waiting = [(x, after) for x, after in self._waiting if x.armed.trigger.id != t.id]
+        self._dirty = True
+
     async def on_quote(self, quote: NormalizedQuote) -> int:
-        watching = self._watch.get(quote.instrument_id)
-        if not watching or self._feed is None or self.book_unread_too_long():
+        watching = self._watch.get(quote.instrument_id) or []
+        waiting = [(w, after) for w, after in self._waiting if w.key == quote.instrument_id]
+        if not (watching or waiting) or self._feed is None or self.book_unread_too_long():
             return 0
         now = self._feed.ctx.clock()
         if not self._market_open(self._feed.ctx, now):  # the ONE market rule (own clock; see ``_market_open``)
@@ -473,6 +528,9 @@ class PaperMonitor:
             return 0
         if price.price is None:  # a stale or missing price is not a reading
             return 0
+        for w, after in waiting:
+            if now >= after:
+                await self._rearm_if_back(w, price.price, now)
         # a tick is one reading: the same judge as the polled reading (index exits and leg stops alike)
         return await self._exits_with_reading(watching, _Reading(price.price, quote.timestamp, "feed"), now,
                                               polled=False)
@@ -580,6 +638,7 @@ class PaperMonitor:
                 elif reading.source != OWN_FEED:  # this feed's own quote is judged tick by tick (``on_quote``), once
                     fired += await self._exits_with_reading(group, reading, now, polled=True)
             self._report_blocked(judged, not_run)
+            await self._rearm_pass(feed, now)
         self._report_not_applicable(not_run)  # FE4 (N3): the one place, whatever the branch (open, closed, no feed)
         await self._report_exits(judged, not_run, now)
         return fired
@@ -679,7 +738,11 @@ class PaperMonitor:
             # D-02: the stored (buys first) order
             recorded = [o.order.contract_id for o in stored if o.order.trigger_id == t.id]
             body = alert_body(reason, [(texts[c], prices[c]) for c in recorded], names_contract=t.kind == "leg_stop")
-            line = await self._max_loss_line(session, a, t, book, open_net, prices, now, texts)
+            # #757: judged on the book the door exited (read under the lock), not on the look before it
+            held_then = [o for o in done.book if o.order.trigger_id != t.id]
+            net_then = {int(p.instrument_id): p.net_quantity
+                        for p in net_positions([o.order.as_paper() for o in held_then], {}).positions if p.net_quantity}
+            line = await self._max_loss_line(session, a, t, held_then, net_then, prices, now, texts)
             # ADR-330 (3b), owner Q2: the fired exit is an informational message (History + pop-up, never the bell),
             # raised through the one alert module in this same transaction
             values: dict[str, Any] = {"body": body} if line is None else {"body": body, "line": line}
@@ -734,8 +797,9 @@ class PaperMonitor:
             stored_at=now, reason=str(reason), trigger_id=t.id)
         body = real_action_store.alert_body(reason, [(texts[c], prices[c]) for c in targets],
                                             names_contract=t.kind == "leg_stop")
-        await actionable_alerts.inform(
-            session, a.user_ref, t.strategy_id, "stop_fired", "stop_fired_note_real", {"body": body}, at=now,
+        # ADR-330 (65), (70): nothing was exited, so the alert asks and stays on the bell until the user answers
+        await actionable_alerts.raise_stop_reached(
+            session, a.user_ref, t.strategy_id, t.id, "stop_fired_note_real", {"body": body}, at=now,
             restore={"body": real_action_store.REAL_ALERT_BODY_TEMPLATES})
         self.fires += 1
         # what THIS fire closed: its leg stops (all of them for an index exit) no longer apply. A held book still lists

@@ -80,5 +80,6 @@ def whole_trade_words(index: str, view: BookView, terms: Mapping[str, ContractTe
     def said(*parts: ExplanationText) -> ExplanationText:
         return join_explanations([*parts, basis], " ")
 
-    return WholeTradeWords(said(make_words(top, index, charges)), said(lose_words(worst, index, charges, stt)),
-                           said(*start), ratio.reward_risk, ratio.risk_reward, ratio.reason)
+    return WholeTradeWords(said(make_words(top, index, charges, got.max_profit_at_zero)),
+                           said(lose_words(worst, index, charges, stt)), said(*start), ratio.reward_risk,
+                           ratio.risk_reward, ratio.reason)

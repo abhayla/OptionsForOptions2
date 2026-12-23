@@ -513,17 +513,18 @@ async def run_check(  # noqa: PLR0913 - the route's inputs, passed on
         "playbook": {"source": resolved.source, "id": resolved.playbook_id, "status": resolved.status,
                      "draft": resolved.draft},
         "stage": {"name": None, "index": None}, "withheld": None, "results": []}
+    fresh = False if tracked.contract_gone else check.prices_fresh(ctx)  # #126: a gone contract has no live price
     reply["paused"] = await pause_in_force(db, user_ref, strategy_id, market.now)
     if resolved.body is None or reply["paused"] is not None:  # A-38: paused -> shown with its end, not evaluated
         return CheckRun(AdjustmentCheckOut.model_validate(reply), body=resolved.body, tracked=tracked, market=market,
-                        spot=spot.value if spot.available else None, fresh=check.prices_fresh(ctx))
+                        spot=spot.value if spot.available else None, fresh=fresh)
     # D-36 (c): the reads above are done; give the request's connection back BEFORE the broker is waited on (the next
     # statement below starts a new transaction on a fresh checkout; rows read so far stay readable, no expiry on commit)
     await release_connection(db)
     margin = await current_margin(margin_of, tracked, market)
     # ADR-245: the carry gap in force (plan, else the user's own, else the admin default) is resolved inside state_of
     # ADR-243: the roll basis in force is resolved inside state_of too, from the same layers and the stored entry facts
-    state = check.state_of(tracked, market, spot, margin, rates, check.prices_fresh(ctx), resolved.body,
+    state = check.state_of(tracked, market, spot, margin, rates, fresh, resolved.body,
                            config=prefs.approach, user_values=user_values, strategy_layer=resolved.strategy_layer,
                            entry_facts=await entry_facts_in(db, strategy_id), resolved=resolved)
     # read-only (review round 2, finding 3): evaluated against the stored rule memory, NOTHING written; the background
@@ -546,4 +547,4 @@ async def run_check(  # noqa: PLR0913 - the route's inputs, passed on
                           for r in shown],
               "limits": limits_out(ev.limits, target_unset)}
     return CheckRun(AdjustmentCheckOut.model_validate(reply), state, ev, resolved.body, tracked, market,
-                    spot.value if spot.available else None, check.prices_fresh(ctx))
+                    spot.value if spot.available else None, fresh)

@@ -31,6 +31,7 @@ vi.mock('@/services/api', async (importActual) => {
   const actual = await importActual()
   return { ...actual, default: { get: (u) => reply(u), post: (u) => reply(u), delete: (u) => reply(u) } }
 })
+import MyStrategiesPage from '@/pages/MyStrategiesPage.vue'
 import LiveStrategiesPage from '@/pages/LiveStrategiesPage.vue'
 import AlertsPage from '@/pages/AlertsPage.vue'
 import PositionsPage from '@/pages/PositionsPage.vue'
@@ -59,7 +60,7 @@ const count = (u) => calls.filter((c) => c === u).length
 describe('ListLoadFailed', () => {
   it('no parts: the shared sentence and Retry', async () => {
     const w = mount(ListLoadFailed, { props: { parts: null, prefix: 'x' } })
-    expect(w.get('[data-testid="x-error"]').text()).toBe(LIST_FAILED_TEXT)
+    expect(w.get('[data-testid="x-error"]').text()).toBe('Could not load this list.') // ADR-330 (85)
     expect(w.get('[data-testid="x-retry"]').text()).toBe('Retry')
     await w.get('[data-testid="x-retry"]').trigger('click')
     expect(w.emitted('retry')).toHaveLength(1)
@@ -69,6 +70,16 @@ describe('ListLoadFailed', () => {
     expect(w.get('[data-testid="x-what"]').text()).toBe(FOUR.what_happened)
     expect(w.find('[data-testid="x-error"]').exists()).toBe(false)
     expect(w.find('[data-testid="x-retry"]').exists()).toBe(true)
+  })
+})
+
+describe('My Strategies', () => {
+  it('a failed list says the same one sentence (ADR-330 (85))', async () => {
+    failsLeft = 1
+    const w = await open(MyStrategiesPage, '/strategies/my-strategies')
+    expect(w.text()).toContain('Could not load this list.')
+    expect(w.text()).not.toContain('Nothing was changed')
+    expect(w.text()).not.toContain('Could not load your strategies')
   })
 })
 

@@ -490,6 +490,9 @@ decisions:
   ADR-328: S6.7         # owner 25 Nov evening: modular-doors phases 3-8 (opposite-side step, Add Selected, per-leg P&L, stale Exit, 446 wording)
   ADR-329: S6.7         # owner 25 Nov late evening: unsaved builder legs kept for the chain trip, Add Selected adds, leaving elsewhere asks
   ADR-330: S6.7         # owner decisions of 25 Nov night on the open choices of the live screen test (S-21 and following)
+  ADR-333: S6.7         # proposed: a reached stop on a held position is set again once the price is back
+  ADR-334: S6.7         # proposed: a held position takes the broker's average price
+  ADR-332: S6.7         # a paper trade keeps the plan it was opened with (owner 23 Dec)
   ADR-337: 4b           # "at no level" and "max loss is 0" name the charges they leave out (#951, proposed, pending owner read)
   ADR-338: 4b           # with Add Booked P&L on, the sentences and the ratio describe the whole trade (#957, proposed, pending owner read)
 
@@ -898,6 +901,10 @@ issues:
   "#957": 4b  # With Add Booked P&L on, the Builder's '?' sentences describe only the open legs
   "#959": 4b  # deferred: Max Loss tile positive while its sentence says At most 0 (booked profit exceeds open risk)
   "#964": 4b  # deferred: Breakeven numbers still show while the other figures are being updated
+  "#938": S6.7  # A partial exit is refused while the adjustment plan cannot be read
+  "#930": S6.7  # deferred: Test-data session still shares playbooks and some lists with real strategies
+  "#934": S6.7  # deferred: Live data sockets do not check which website is connecting
+  "#935": 4b  # deferred: A delisted contract in a running strategy does not raise a reconciliation block (ADR-058, ADR-018)
 
 # Work items whose status is not done.
 work_items:

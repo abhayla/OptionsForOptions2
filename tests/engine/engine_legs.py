@@ -1,5 +1,5 @@
-"""The §6 Iron Condor as full engine inputs, valued 10 days before expiry. A module of its own name, so a test never
-imports from ``conftest``: tests/table has one too, and a run given a file list holds only the last one loaded."""
+"""The §6 Iron Condor's values and leg builder for the engine tests. Its own module: ``from conftest import`` takes
+whichever ``conftest`` pytest loaded last when files of two test folders are named on one command line."""
 import datetime
 from decimal import Decimal as D
 

@@ -19,7 +19,7 @@ from datetime import timedelta, timezone
 from decimal import Decimal
 
 import pytest
-from ofo_app import catalogue_load, catalogue_picker, catalogue_refresh, main
+from ofo_app import catalogue_load, catalogue_picker, catalogue_refresh, main, notifier
 from ofo_app.catalogue_refresh import BUSY, FAILED, LOADED, REFUSED, TIMED_OUT, RefreshScheduler
 from sqlalchemy import text
 from test_catalogue_load_command import AS_OF, TABLE, _count, _csv, _lines_where, _set_percent
@@ -400,3 +400,85 @@ async def test_an_old_list_loaded_today_offers_no_expired_contract(app_engine):
             assert await catalogue_picker.pickable_expiries(conn, "NIFTY", datetime.date(2099, 1, 1)) == []
         finally:
             await trans.rollback()
+
+
+# ---- issue #126: a refused list alerts the platform owner, once a day (ADR-058 "an alert raised") -----------------
+
+
+class Notified:
+    def __init__(self, *answers) -> None:
+        self.calls: list[tuple[tuple, dict]] = []
+        self.answers = list(answers)
+
+    async def __call__(self, *args, **kwargs):
+        self.calls.append((args, kwargs))
+        answer = self.answers.pop(0) if self.answers else notifier.SENT
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+
+def _codes(*codes):
+    left = list(codes)
+
+    async def load() -> int:
+        return left.pop(0) if left else 1
+    return load
+
+
+@fail_fast
+async def test_a_refused_list_alerts_once_a_day_in_fixed_words(monkeypatch):
+    notified, clock = Notified(), Clock(MONDAY)
+    monkeypatch.setattr(notifier, "notify", notified)
+    scheduler = _scheduler(_codes(1, 1, 1), clock)
+    for _ in range(2):
+        assert await scheduler.attempt() == REFUSED
+    [(args, kwargs)] = notified.calls
+    assert args == ("warning", "Instrument list refused",
+                    "Zerodha's instrument list was refused by a guard and nothing was written. "
+                    "The previous list stays in use.")
+    assert kwargs == {"type": "catalogue-refused", "dedupe_key": "catalogue-refused-2026-10-19"}
+    clock.at = MONDAY + timedelta(days=1)
+    await scheduler.attempt()
+    assert [k["dedupe_key"] for _, k in notified.calls] == ["catalogue-refused-2026-10-19",
+                                                            "catalogue-refused-2026-10-20"]
+
+
+@pytest.mark.parametrize("answer", [notifier.UNREACHABLE, notifier.SERVER_ERROR, RuntimeError("boom")])
+@fail_fast
+async def test_a_notifier_failure_never_stops_the_next_refresh_and_is_tried_again(monkeypatch, answer):
+    notified = Notified(answer)
+    monkeypatch.setattr(notifier, "notify", notified)
+    scheduler = _scheduler(_codes(1, 1, 0), Clock(MONDAY))
+    assert [await scheduler.attempt() for _ in range(3)] == [REFUSED, REFUSED, LOADED]
+    assert len(notified.calls) == 2  # noqa: PLR2004 - the failed one, then the one that went out
+
+
+@fail_fast
+async def test_a_loaded_failed_or_timed_out_run_alerts_nothing(monkeypatch):
+    notified = Notified()
+    monkeypatch.setattr(notifier, "notify", notified)
+
+    async def broken() -> int:
+        raise OSError("down")
+
+    assert await _scheduler(_codes(0), Clock(MONDAY)).attempt() == LOADED
+    assert await _scheduler(broken, Clock(MONDAY)).attempt() == FAILED
+    assert notified.calls == []
+
+
+@pytest.mark.parametrize(("code", "alerts"), [(1, 1), (0, 0)])
+async def test_the_one_shot_command_alerts_on_a_refusal_too(monkeypatch, code, alerts):
+    notified = Notified()
+    monkeypatch.setattr(notifier, "notify", notified)
+
+    async def load_once() -> int:
+        return code
+
+    async def close_db() -> None:
+        return None
+
+    monkeypatch.setattr(catalogue_load, "load_once", load_once)
+    monkeypatch.setattr("ofo_app.db.close_db", close_db)
+    assert await catalogue_load.main() == code
+    assert len(notified.calls) == alerts

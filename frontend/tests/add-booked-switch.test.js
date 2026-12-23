@@ -206,3 +206,18 @@ describe('D-11: the tiles follow the switch', () => {
     outcome = base
   })
 })
+
+describe('D-15 the builder shows the opening plan line the server sends for a paper trade', () => {
+  const LINE = 'Plan: Get ₹1,550.25 at plan prices'
+  it('prints the reply plan line under the Get', async () => {
+    outcome = () => Promise.resolve({ data: { ...plain, summary: { ...plain.summary, plan_line: LINE } } })
+    const w = await openDrafts()
+    await settle()
+    expect(t(w, 'plan-line').text()).toBe(LINE)
+  })
+  it('a reply without one prints none', async () => {
+    const w = await openDrafts()
+    await settle()
+    expect(t(w, 'plan-line').exists()).toBe(false)
+  })
+})

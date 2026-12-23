@@ -5,6 +5,7 @@
      this card's socket is down or gave up. No order or execute control exists here (ADR-002).
      States: queued, loading, ready, unpriced (no leg carries a planned entry), error (the saved strategy would not load). -->
 <script setup>
+import { maxProfitLabel } from '@/lib/adjustCompare'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import api, { NEUTRAL_PARTS } from '@/services/api'
 import ErrorMessage from '@/components/common/ErrorMessage.vue'
@@ -188,6 +189,8 @@ const moneyLine = (side) => data.value?.summary?.[`max_${side}_display`] ?? maxL
 const dash = '-'
 const serverText = (v) => (typeof v === 'string' && v.trim() !== '' ? v.trim() : v && typeof v === 'object' && typeof v.what_happened === 'string' ? v.what_happened : null)
 const maxProfit = computed(() => (paperBook.value ? (bookFailed.value ? dash : paperBook.value.max_profit_text ?? dash) : moneyLine('profit')))
+// #692 item 1: from the same reply the figure is from
+const maxProfitAtZero = computed(() => (paperBook.value ? !bookFailed.value && paperBook.value.max_profit_at_zero : data.value?.summary?.max_profit_at_zero) === true)
 const maxLoss = computed(() => (paperBook.value ? (bookFailed.value ? dash : paperBook.value.max_loss_text ?? dash) : moneyLine('loss')))
 // the paper reply's own basis sentences and the reason beside a dash (builder tile = this card: one source)
 const figuresReason = computed(() => (!paperBook.value ? null : bookFailed.value ? PAPER_BOOK_UNREADABLE
@@ -274,7 +277,7 @@ class="rounded border border-line bg-surface p-4" :class="greyed ? PRICE_GREYED_
         <p class="mt-2 text-sm">{{ data.underlying }} <span class="font-semibold" data-testid="live-spot">{{ data.spot_level ?? '-' }}</span>
           <template v-if="!closed">{{ ' ' }}at <span data-testid="live-spot-at">{{ spotAt }}</span></template></p>
         <p class="mt-1 text-xs text-ink-muted">
-          <template v-if="breakevens"><span data-testid="live-breakevens">Breakeven: {{ breakevens }}</span> · </template>Max Profit: <span class="text-profit" data-testid="live-max-profit">{{ maxProfit }}</span> · Max Loss: <span class="text-loss" data-testid="live-max-loss">{{ maxLoss }}</span>
+          <template v-if="breakevens"><span data-testid="live-breakevens">Breakeven: {{ breakevens }}</span> · </template>{{ maxProfitLabel('Max Profit', maxProfitAtZero) }}: <span class="text-profit" data-testid="live-max-profit">{{ maxProfit }}</span> · Max Loss: <span class="text-loss" data-testid="live-max-loss">{{ maxLoss }}</span>
         </p>
         <p v-if="figuresReason" class="text-xs text-ink-muted" data-testid="live-figures-reason">{{ figuresReason }}</p>
         <p v-for="line in figuresBasis" :key="line" class="text-xs text-ink-muted" data-testid="live-figures-basis">{{ line }}</p>

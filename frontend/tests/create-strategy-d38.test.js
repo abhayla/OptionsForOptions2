@@ -103,6 +103,20 @@ describe('D-38 Create Strategy step 4: requests counted', () => {
   })
 })
 
+describe('#692 item 1: a max profit that is only the value at index 0 says so', () => {
+  it('the card labels it; an unflagged card reads "Max profit:"', async () => {
+    const w = await mountPage()
+    await toResults(w)
+    expect(w.find('[data-testid="card-max-profit-label"]').text()).toBe('Max profit:')
+    SUMMARY.max_profit_at_zero = true
+    try {
+      const again = await mountPage()
+      await toResults(again)
+      expect(again.find('[data-testid="card-max-profit-label"]').text()).toBe('Max profit (if the index falls to 0):')
+    } finally { delete SUMMARY.max_profit_at_zero }
+  })
+})
+
 describe('D-38 a step that timed out says so and keeps what was picked', () => {
   it('a planned-entry call that hit the client limit says it took too long; the view, expiry and cards stay', async () => {
     plannedFails = { message: 'x', parts: null, status: null, code: 'ECONNABORTED' }

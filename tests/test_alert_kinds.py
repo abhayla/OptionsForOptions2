@@ -12,12 +12,13 @@ from ofo.errors.explanations import EXPLANATIONS, LABEL_TABLES
 
 _MIGRATION = Path(__file__).resolve().parents[1] / "backend" / "ofo_app" / "alembic" / "versions" \
     / "0054_actionable_alert_answers.py"
+_KINDS_NOW = _MIGRATION.with_name("0067_real_stop_alert_kind.py")
 
 
 def test_actionable_and_informational_kinds_are_exactly_the_decided_ones() -> None:
     assert {k for k, v in alerts.KINDS.items() if v.actionable} == {
         "plan_loss_stop", "plan_profit_target", "plan_rupee_loss", "plan_rupee_profit", "plan_time_exit",
-        "adjustment_rule", "side_closed"}
+        "adjustment_rule", "side_closed", "real_stop_fired"}
     assert {k for k, v in alerts.KINDS.items() if not v.actionable} == {
         "level_watch", "stop_fired", "settled", "orders_placed", "stop_saved"}
     # ADR-242 (3): a watched level is not actionable and not a History note: its own one-record-per-episode lifecycle
@@ -68,6 +69,6 @@ def _literals(path: Path, *names: str) -> dict[str, object]:
 
 
 def test_the_migration_copies_the_table() -> None:
-    copy = _literals(_MIGRATION, "KINDS", "ANSWERS")
-    assert tuple(alerts.KINDS) == copy["KINDS"]
+    copy = _literals(_MIGRATION, "ANSWERS")
+    assert tuple(alerts.KINDS) == _literals(_KINDS_NOW, "KINDS")["KINDS"]
     assert copy["ANSWERS"] == alerts.ANSWERS

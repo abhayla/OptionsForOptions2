@@ -336,9 +336,10 @@ def _move_level(spot: Decimal, percent: Decimal) -> Decimal:
 class _Rows:
     """Every cell of one column."""
 
-    def __init__(self, col: Column, ctx: Context, before_top: object = None) -> None:
+    def __init__(self, col: Column, ctx: Context, before_top: object = None, before_at_zero: bool = False) -> None:
         self.col, self.ctx, self.b = col, ctx, col.built
         self.before_top = before_top  # the current legs' max profit after charges; None: not worked out
+        self.before_at_zero = before_at_zero  # ... and whether that figure is only the value at index 0 (#692)
         self.lot = ctx.position.lot
         self.rows = {(r.expiry, r.type, r.strike): r for r in ctx.chain}
 
@@ -392,8 +393,12 @@ class _Rows:
         if (single := self._no_single("summary_make_mixed_expiry")) is not None:
             return _dash(single)
         after = None if self._after_reason() is not None else self.col.whole.after_charges.max_profit  # type: ignore[union-attr]
-        return _from(compare_cost_rows.max_profit_change(after, self.before_top, self._after_reason(),
+        cell = _from(compare_cost_rows.max_profit_change(after, self.before_top, self._after_reason(),
                                                          self.before_top is not None))
+        if cell.value is None:  # a dash states no figure
+            return cell
+        at_zero = self.before_at_zero or self.col.whole.after_charges.max_profit_at_zero  # type: ignore[union-attr]
+        return replace(cell, at_index_zero=at_zero)
 
     def margin_change(self) -> Cell:
         before, after = self.ctx.before_margin, self.col.margin
@@ -605,7 +610,8 @@ class _Rows:
                 render_explanation("adjust_cmp_rupees", amount=v)
 
         rank = None if loss is UNLIMITED else loss
-        return Cell(render_explanation("adjust_cmp_fresh", profit=shown(top), loss=shown(loss)), rank, None, rank)  # type: ignore[arg-type]
+        return Cell(render_explanation("adjust_cmp_fresh", profit=shown(top), loss=shown(loss)), rank, None, rank,  # type: ignore[arg-type]
+                    at_index_zero=w.after_charges.max_profit_at_zero)
 
 
 Rows = _Rows  # D-21: see ``pnl_at`` above
@@ -649,7 +655,8 @@ def compare(columns: Sequence[Column], ctx: Context, before: WholeTradeAfter | N
     cells: dict[str, dict[str, Cell]] = {r: {} for r, _, _ in ROWS}
     before_top = before.after_charges.max_profit if before is not None and before_charges_known else None
     for a in order:
-        r = _Rows(by_id[a], ctx, before_top)
+        r = _Rows(by_id[a], ctx, before_top,
+                  before_top is not None and before.after_charges.max_profit_at_zero)  # type: ignore[union-attr]
         cells["cost_pct"][a], cells["max_profit_change"][a] = r.cost_pct(), r.max_profit_change()
         cells["credit"][a], cells["cost"][a], cells["margin_change"][a] = r.credit(), r.cost(), r.margin_change()
         cells["max_loss"][a] = r.max_loss()

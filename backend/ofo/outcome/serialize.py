@@ -319,6 +319,7 @@ def outcome_to_dict(out: Outcome, today: datetime.date | None = None) -> dict[st
             "risk_reward": _s(s.risk_reward), "value_label": s.value_label, "value_reason": s.value_reason,
             "net_premium": _net_premium(s.net_premium), "funds_share": _funds_share(s.funds_share),
             **_basis_fields(s),
+            **({"max_profit_at_zero": True} if s.max_profit_at_zero else {}),  # #692 item 1: said only when true
         }
     if out.table is not None:
         table = _table(out.table, out.visible_columns)

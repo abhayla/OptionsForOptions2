@@ -109,6 +109,7 @@ def downgrade() -> None:
         DO $do$
         DECLARE n BIGINT;
         BEGIN
+            LOCK TABLE {TABLE} IN ACCESS EXCLUSIVE MODE;
             SELECT count(*) INTO n FROM {TABLE} WHERE {COLUMN} > 0;
             IF n > 0 THEN
                 RAISE EXCEPTION 'refusing downgrade: % rule state rows started after an adjustment', n

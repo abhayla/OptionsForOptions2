@@ -53,7 +53,7 @@ const catalogue = {
   what_happened: 'Saved strategies could not be read.', impact: 'The list is missing.',
   what_is_blocked: 'Nothing else is blocked.', next_action: 'Try again shortly.',
 }
-const LIST_FAILED = 'Could not load this list. Nothing was changed.' // D-TD-2 / I-86 (FC2): no server message = ONE sentence and a Retry; pending owner read
+const LIST_FAILED = 'Could not load this list.' // D-TD-2 / I-86 (FC2), ADR-330 (85): no server message = ONE sentence and a Retry
 const NEUTRAL = {
   what: 'The page could not get an answer from the server.',
   impact: 'The numbers on this page are not shown, so none of them can be mistaken for current values.',

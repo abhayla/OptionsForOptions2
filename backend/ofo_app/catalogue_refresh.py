@@ -14,7 +14,9 @@ runs the load too; Zerodha's list is the same that day and the load is harmless.
 Each run is ``catalogue_load.load_once`` unchanged, so every guard of ``apply_update`` applies (truncated-list refusal
 per index and per expiry, identity rules, retirement). A failed or refused run keeps the previous list (nothing is
 written), logs a CODE only (never a message, a URL or a row) and the next run retries on schedule. That is a reload of
-a public list, not an order retry. Time-budgeted: a run has ``RUN_TIMEOUT_SECONDS``; the download is a thread and the
+a public list, not an order retry. A REFUSED run also alerts the platform owner once a day
+(``catalogue_load.alert_refused``, issue #126). Time-budgeted: a run has ``RUN_TIMEOUT_SECONDS``; the
+download is a thread and the
 database work is async, so a slow or hung load never blocks the live feed or a request. Two runs never overlap.
 """
 
@@ -101,6 +103,7 @@ class RefreshScheduler:
         self._interval = interval
         self._lock = asyncio.Lock()
         self._last_started: datetime.datetime | None = None
+        self._alerted_on: datetime.date | None = None
 
     async def attempt(self) -> str:
         """One run now; ``BUSY`` (nothing started) when another run is still going."""
@@ -109,7 +112,19 @@ class RefreshScheduler:
         async with self._lock:
             self._last_started = self._now()
             self._last_outcome = outcome = await self._run()
+            if outcome == REFUSED:
+                await self._alert_refused()
             return outcome
+
+    async def _alert_refused(self) -> None:
+        """Once a day; an answer that can change (not delivered) is tried again with the next refused run."""
+        from ofo_app import catalogue_load, notifier  # noqa: PLC0415 - late, as in start()
+        today = self._now().astimezone(IST).date()
+        if self._alerted_on == today:
+            return
+        answer = await catalogue_load.alert_refused(today)
+        if answer not in {notifier.REFUSED, notifier.SERVER_ERROR, notifier.UNREACHABLE}:
+            self._alerted_on = today
 
     async def _run(self) -> str:
         try:

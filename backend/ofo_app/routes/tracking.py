@@ -437,7 +437,7 @@ async def _answer(db: Any, stored, bk: _Book, ctx: MarketContext | None,  # noqa
     legs = entry[0]
     open_today = [{"net_quantity": 1, "expiry": leg.expiry} for i, leg in enumerate(legs) if i not in bk.exit_prices]
     from ofo_app.routes.paper import settle_line_after_close  # noqa: PLC0415 - routes.paper imports routes.strategies
-    extra = await settle_line_after_close(db, answered_at, {"positions": open_today})
+    extra = await settle_line_after_close(db, answered_at, {"positions": open_today}, _connected(ctx))
     return await _answer_core(db, stored, bk, ctx, feed, threshold, answered_at, rates, extra, entry)
 
 
@@ -578,10 +578,12 @@ async def exit_tracking(strategy_id: int, body: TrackingExitIn,  # noqa: PLR0913
     by_leg = {bk.contract_ids[i]: live[legs[i].instrument_id] for i in body.legs}  # type: ignore[index] - live: dict
 
     async def exit_orders() -> Sequence[paper_store.StoredOrder]:
+        await store.lock_strategy(db, user_ref, strategy_id)
+        stamped = now()  # #776: read under the lock, so no add committed before it is stamped later than its exit
         done = await paper_exit.exit_strategy(
             db, user_ref=user_ref, strategy_id=strategy_id, kind="exit",
             prices={c: p.price for c, p in by_leg.items()},  # type: ignore[misc] - live: price set
-            placed_at=answered, only=_locked_ids(ids),  # #726: the time the route answers, never the quote time
+            placed_at=stamped, only=_locked_ids(ids),  # #726: the server's clock, never the quote time
             write=lambda orders: paper_limit.place_checked(db, user_ref, strategy_id, orders, entry=None, ctx=ctx,
                                                           at=answered, reader=tracked_reader, rates=rates,
                                                           settings=settings))  # an exit

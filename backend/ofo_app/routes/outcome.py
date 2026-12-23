@@ -68,7 +68,7 @@ from ofo.settings import value_of as registry_value_of
 from ofo.timeutil import IST
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, StrictBool, StrictInt, model_validator
 
-from ofo_app import charge_rates_store, db, settings_store
+from ofo_app import charge_rates_store, db, settings_store, unchecked_strategy
 from ofo_app.api_models import ApiModel, CatalogueText, Identifier, InstrumentId, Money, echo_seq
 from ofo_app.errors import ClosedRoute, refuse_request
 from ofo_app.outcome_margin import OutcomeMargin, PlannedOrderIn, margin_answer
@@ -114,7 +114,8 @@ async def load_charge_rates() -> ChargeRates | None:
     loop = asyncio.get_running_loop()
     flight = _rates_cache.get("flight")
     if flight is None or flight.done() or flight.get_loop() is not loop:
-        flight = loop.create_task(_load_rates_once())
+        # every user's answer, cached: never refused because one request's strategy marker could not be read (#659)
+        flight = loop.create_task(_load_rates_once(), context=unchecked_strategy.unmarked_context())
         _rates_cache["flight"] = flight
     return await asyncio.shield(flight)
 
@@ -944,6 +945,7 @@ class SummaryOut(ApiModel):
     breakevens_display: list[CatalogueText] = []  # REQ-153 AC-1: "22,688 (−0.1%)", same order as ``breakevens``
     max_profit_unlimited: bool
     max_loss_unlimited: bool
+    max_profit_at_zero: bool = False  # #692 item 1: max_profit is the value with the index at 0 only
     breakevens: list[Money]
     lower_be: Money | None
     upper_be: Money | None

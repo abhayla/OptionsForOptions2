@@ -1,6 +1,7 @@
-"""Shared engine fixture: the §6 Iron Condor as full engine inputs (data in ``engine_fixtures``)."""
+"""Shared engine fixture: the §6 Iron Condor as full engine inputs, valued 10 days before expiry."""
 import pytest
-from engine_fixtures import IRON_CONDOR, RATE, SPOT, VALUATION, leg_input
+from engine_legs import IRON_CONDOR, RATE, SPOT, VALUATION, leg_input
+
 from ofo.engine.inputs import SpotReading, StrategyInput
 from ofo.rules.inputs import DataHealth
 

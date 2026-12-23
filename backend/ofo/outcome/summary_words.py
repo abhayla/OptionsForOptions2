@@ -19,11 +19,18 @@ def lose_words(max_loss: Decimal | None, index: str, charges: Decimal | None,
     return join_explanations([said, *filter(None, [stt_line])], " ")
 
 
-def make_words(max_profit: Decimal | None, index: str, charges: Decimal | None) -> ExplanationText:
+def make_words(max_profit: Decimal | None, index: str, charges: Decimal | None,
+               at_zero: bool = False) -> ExplanationText:
+    """``at_zero`` = the figure is the value with the index at 0 only (#692 item 1), and the sentence says so."""
     if max_profit is None:
         return render_explanation("summary_make_unlimited", index=index)
     if max_profit <= 0:
         return render_explanation("summary_make_none")
+    if at_zero:
+        if charges is None:
+            return render_explanation("summary_make_at_most_at_zero", amount=max_profit, index=index)
+        return render_explanation("summary_make_at_most_at_zero_with_charges", amount=max_profit, index=index,
+                                  charges=charges)
     if charges is None:
         return render_explanation("summary_make_at_most", amount=max_profit)
     return render_explanation("summary_make_at_most_with_charges", amount=max_profit, charges=charges)
