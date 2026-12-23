@@ -292,6 +292,7 @@ export const reviewConfirmTitle = (kind) => `Review ${positionKindWord(kind)} or
 /** The confirm list's title by what it holds: only adds (an `open` is the first add) -> Add to Paper; only exits ->
  *  exitConfirmTitle; both -> reviewConfirmTitle. */
 export const PAPER_TITLE_ADD = 'Add to Paper'
+export const HELD_ADD_LABEL = 'Add position' // ADR-330 (81): the add button and dialog title once "Held at my broker" is ticked
 export const PAPER_TITLE_EXIT = exitConfirmTitle('paper')
 export const PAPER_TITLE_BOTH = reviewConfirmTitle('paper')
 export function paperDialogTitle(orders, kind = 'paper') {

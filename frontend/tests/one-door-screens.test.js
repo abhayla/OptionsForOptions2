@@ -25,7 +25,7 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative, sep } from 'node:path'
 import { describe, it, expect } from 'vitest'
-import { PAUSED_TEXT, NOT_CONNECTED_TEXT, NOT_LIVE_EXIT, CHANGED_ELSEWHERE_EXIT } from '@/lib/priceState'
+import { HELD_NOT_CONNECTED_TEXT, HELD_PAUSED_TEXT, PAUSED_TEXT, NOT_CONNECTED_TEXT, NOT_LIVE_EXIT, CHANGED_ELSEWHERE_EXIT } from '@/lib/priceState'
 
 const SRC = join(process.cwd(), 'src')
 
@@ -37,9 +37,9 @@ const DUP_DIALOG_HOME = 'src/components/strategy/DuplicateLegDialog.vue'
 const LEG_DOOR_HOME = 'src/lib/legDoor.js'
 
 // The exported not-live texts, pinned here and checked against the real exports below (a new export fails the test that compares).
-const NOT_LIVE_TEXTS = [PAUSED_TEXT, NOT_CONNECTED_TEXT, NOT_LIVE_EXIT, CHANGED_ELSEWHERE_EXIT]
+const NOT_LIVE_TEXTS = [PAUSED_TEXT, NOT_CONNECTED_TEXT, HELD_PAUSED_TEXT, HELD_NOT_CONNECTED_TEXT, NOT_LIVE_EXIT, CHANGED_ELSEWHERE_EXIT]
 // The same words typed again in another sentence (NO_TOTAL says "prices are not live" with other words around it).
-const NOT_LIVE_WORDS = /prices (?:are )?not live|live prices are not connected|paper p&l paused|changed elsewhere\. reload/i
+const NOT_LIVE_WORDS = /prices (?:are )?not live|live prices are not connected|p&l paused|changed elsewhere\. reload/i
 
 const CATEGORIES = ['own_process', 'display', 'real_path']
 

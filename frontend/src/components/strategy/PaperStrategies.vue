@@ -171,7 +171,7 @@
             </div>
             <!-- P10 (ADR-330 (13)): the Plan watch of an open strategy; it re-reads on this list's own good-read token -->
             <MonitoringBadge v-if="g.openCount" :entry="monitoring.entryOf(g.id)" class="mt-2" />
-            <PlanWatch :strategy-id="g.id" :read-tick="goodReadToken" :stale="stale" :view="g.openCount ? planViews.get(String(g.id)) ?? null : undefined" :closed="!g.openCount" compact class="mt-2" />
+            <PlanWatch :held="!!g.held" :strategy-id="g.id" :read-tick="goodReadToken" :stale="stale" :view="g.openCount ? planViews.get(String(g.id)) ?? null : undefined" :closed="!g.openCount" compact class="mt-2" />
             <PaperStops v-if="stopsOpen[g.id] && isActionableKind({ position_kind: gk(g) })" :kind="gk(g)" :strategy-id="g.id" :underlying="g.underlying" :legs="stopLegs(g)" :leg-names="legNamesOf(g)" :good-read-token="goodReadToken" @changed="onStopsChanged" />
           </template>
         </div>
@@ -201,7 +201,7 @@ import PlanDoor from '@/components/strategy/PlanDoor.vue'
 import AfterChargesTap from '@/components/common/AfterChargesTap.vue'
 import PaperConfirmDialog from '@/components/strategy/PaperConfirmDialog.vue'
 import HeldNote from '@/components/strategy/HeldNote.vue'
-import { PRICE_GREYED_CLASS, notLiveEntryLine, pausedOnce, pausedText, priceScope } from '@/lib/priceState'
+import { HELD_NOT_CONNECTED_TEXT, HELD_PAUSED_TEXT, PRICE_GREYED_CLASS, notLiveEntryLine, pausedOnce, pausedText, priceScope } from '@/lib/priceState'
 import { ALL_CLOSED_TEXT, DECAY_LEFT_TODAY_HEADING, GREEK_COLUMNS, PAPER_NO_FIGURE, PAPER_NOT_CONNECTED, PAPER_PAUSED, SHOW_CLOSED_LABEL, exitRowsFor, isOpenGroup, realExitRowsFor, readPaperList, visibleGroups } from '@/lib/paperList'
 import { usePriceFreshness } from '@/lib/priceState'
 import { createExitRecords } from '@/lib/exitRecord'
@@ -325,14 +325,17 @@ const stale = computed(() => !readOk.value)
 // sentence. One paused strategy: its own tile carries the line (unchanged). A failed refresh (stale) keeps its own banner and rules.
 const scope = computed(() => priceScope(shown.value.filter((g) => g.readable && g.openCount > 0), (g) => g.state === 'PAUSED' || g.state === 'NOT_CONNECTED'))
 const many = computed(() => !stale.value && scope.value.scope === 'many')
-const quiet = (t) => many.value && typeof t === 'string' && (t.includes(PAPER_PAUSED) || t.includes(PAPER_NOT_CONNECTED))
+const quiet = (t) => many.value && typeof t === 'string' && (t.includes(HELD_PAUSED_TEXT) || t.includes(HELD_NOT_CONNECTED_TEXT)) // the paper lines contain the held ones
 // FJ2-1 (TG D-TG-5): a strategy with no broker session (NOT_CONNECTED) counts too, and the server words its reasons "prices not live": the page prints the paused sentence once, with its time.
 const pageLine = computed(() => {
   // TR-071: a failed refresh pauses every figure; the sentence is said once: by the totals strip above this list (headlineAbove), else here
-  if (stale.value) return props.headlineAbove || props.exitOnlyFor ? null : pausedNow.value
+  // ADR-330 (81): a page line that speaks for a held position carries no "Paper"
+  const forHeld = shown.value.some((g) => g.held && (stale.value || scope.value.ids.has(g.id)))
+  const unpapered = (l) => (forHeld && typeof l === 'string' ? l.replace(/^Paper (?=P&L paused)/, '') : l)
+  if (stale.value) return props.headlineAbove || props.exitOnlyFor ? null : unpapered(pausedNow.value)
   if (!many.value || props.noticeUp) return null
   const lines = pausedOnce(shown.value.filter((g) => scope.value.ids.has(g.id)).flatMap((g) => [g.stateText, g.pauseReason]))
-  return lines.find((l) => l.includes(PAPER_PAUSED)) ?? lines[0] ?? PAPER_PAUSED
+  return unpapered(lines.find((l) => l.includes(HELD_PAUSED_TEXT)) ?? lines[0] ?? PAPER_PAUSED)
 })
 const greyOf = (g) => (many.value && scope.value.ids.has(g.id) ? PRICE_GREYED_CLASS : '')
 // Phase 4 (F2): the Exit gate of the page, the same one as the builder's book panel (no contracts-changed mark on this list)
@@ -395,6 +398,7 @@ const summary = computed(() => ({
   storedAsOf: totals.value ? totals.value.storedAsOf ?? null : null, // F3 MUST: the oldest stored-close time, with its date, for the totals strip
   stale: stale.value || (!loading.value && !!errorParts.value), // a failed FIRST read (no list held) is paused too, with the same reason as the list (ADR-330 (10))
   pausedLine: pausedNow.value, // FJ2-1: the paused sentence with the time of the last good prices, for the totals strip
+  heldPausedLine: pausedText(lastGoodAt.value, true), // ADR-330 (81): the same for the held total
   loaded: !loading.value && items.value !== null,
   affected: scope.value.count, // ADR-330 (56): the page's price notice decides by this count
   hasNotPaper: hasNotPaper.value,

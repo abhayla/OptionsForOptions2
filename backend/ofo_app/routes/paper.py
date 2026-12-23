@@ -1135,12 +1135,15 @@ async def _book(db: Any, stored: Any, orders: Sequence[paper_store.StoredOrder],
     figures |= await settle_line_after_close(db, answered_at, figures)
     figures["plan_final_text"] = await _plan_final(db, stored, orders, figures,
                                                        _book_day(_day_snapshot(snapshot, connected), answered_at))
+    held = _held_out((await held_entry_store.read_many(db, [stored.id])).get(stored.id))
+    if held is not None:
+        figures = _held_words(figures)
     return PaperBookOut.model_validate(figures | {
         "strategy_id": stored.id, "name": sf.shown_name(stored.name), "underlying": underlying,
         "answered_at": answered_at, "orders": _order_rows(orders, found),
         "cancelled_stops": list(cancelled),
         "status_word": _paper_word(stored.status, figures["positions"]),
-        "held": _held_out((await held_entry_store.read_many(db, [stored.id])).get(stored.id))})
+        "held": held})
 
 
 async def _plan_final(db: Any, stored: Any, orders: Sequence[paper_store.StoredOrder], figures: Mapping[str, Any],
@@ -1217,6 +1220,7 @@ async def list_paper_strategies(db: Annotated[Any, Depends(get_db)],  # noqa: PL
         charges = _charges(b.orders, found, b.underlying, rates)
         figures |= charges | summary | _after(b.orders, found, prices, charges, b.underlying, rates)
         figures |= await settle_line_after_close(db, answered, figures)
+        figures = _held_words(figures) if b.strategy_id in held_rows else figures  # ADR-330 (81)
         out.append(figures | {"strategy_id": b.strategy_id, "name": sf.shown_name(b.name), "underlying": b.underlying,
                               "held": _held_out(held_rows.get(b.strategy_id)),
                               "status_word": _paper_word(b.status, figures["positions"]),
@@ -1370,6 +1374,18 @@ def _totals(strategies: Sequence[dict], decays: Sequence[paper_decay.Decay], exp
             **_charges_total(strategies), **_after_total(strategies)}
 
 
+def _held_words(value: Any) -> Any:
+    """ADR-330 (81): a held position's reply says "P&L paused - prices not live", never "Paper P&L ...". The one place:
+    every ``*_text`` field of a held reply that carries the paper pause sentence gets the held one."""
+    if isinstance(value, Mapping):
+        paper_line = reason_text(paper.PRICES_NOT_LIVE)
+        return {k: (render_explanation("held_reason_prices_not_live")
+                    if k.endswith("_text") and v == paper_line else _held_words(v)) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_held_words(v) for v in value]
+    return value
+
+
 def _list_totals(strategies: Sequence[dict], decays: Sequence[paper_decay.Decay]) -> dict:
     """One group's header totals: D-40 (expired open contracts left out), AC-R06 (ADR-324) and ADR-330 (62) (unpriced
     books left out and counted), ADR-330 (15) (how many closed strategies are included)."""
@@ -1400,7 +1416,7 @@ def _totals_by_kind(strategies: Sequence[dict], decays: Sequence[paper_decay.Dec
     totals = _list_totals(*paper_rows)
     if any(s["strategy_id"] not in held_ids and s["position_kind"] == position_kind.UNKNOWN for s in strategies):
         totals |= dict.fromkeys(_TOTAL_FIGURES) | {"closed_count": 0, "closed_text": None}
-    return totals, _list_totals(*held) if held[0] else None
+    return totals, _held_words(_list_totals(*held)) if held[0] else None
 
 
 @dataclass(frozen=True)

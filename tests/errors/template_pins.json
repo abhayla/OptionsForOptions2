@@ -5442,5 +5442,13 @@
   "explanation:real_add_stored": {
     "sha256": "a57972f61f3954085b651369ba27086cecdcef410b43e218b00b729028614973",
     "reviewed": "pending owner read"
+  },
+  "explanation:held_reason_prices_not_live": {
+    "sha256": "02fce7784814041ad95e4b2f9f76a341b50a10410ce794ccf07dfcd0fb31dc62",
+    "reviewed": "pending owner read"
+  },
+  "explanation:suggestion_outcome_acted_on_held": {
+    "sha256": "316b8cd95553376dfdb46ce1dfcc364e6c671481d9cb38734cfb81ac7a9db2c8",
+    "reviewed": "pending owner read"
   }
 }

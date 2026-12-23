@@ -8,6 +8,7 @@
 <script setup>
 import { computed } from 'vue'
 import { PAPER_NO_FIGURE, PAPER_PAUSED } from '@/lib/paperList'
+import { HELD_PAUSED_TEXT } from '@/lib/priceState'
 import { signOf } from '@/lib/chartCard'
 import AfterChargesTap from '@/components/common/AfterChargesTap.vue'
 
@@ -34,7 +35,7 @@ const paperFig = computed(() => {
 const heldFig = computed(() => {
   const p = props.paper
   if (!p?.held) return null
-  if (p.stale) return { text: NO_FIGURE, reason: p.pausedLine ?? PAPER_PAUSED, basis: null }
+  if (p.stale) return { text: NO_FIGURE, reason: p.heldPausedLine ?? HELD_PAUSED_TEXT, basis: null }
   const a = p.held.totalAfter
   if (!a || a.text === null || a.text === undefined) return { text: NO_FIGURE, reason: a?.reason ?? null, basis: null }
   return { text: a.text, reason: a.reason ?? null, basis: a.label || null, breakdown: a.breakdown ?? null }

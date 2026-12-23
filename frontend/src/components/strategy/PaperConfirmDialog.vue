@@ -102,7 +102,7 @@ import {
   PAPER_EXIT_CHECKING_TEXT, PAPER_EXIT_PRICED_BY_SERVER_TEXT, PAPER_EXIT_UNCHECKED_TEXT, PAPER_EXIT_UNCHECKED_SHORT_TEXT, PAPER_NOT_REAL_TEXT, PAPER_OPEN_ORDERBOOK_LABEL, PAPER_PLACED_NOT_REFRESHED_TEXT, PAPER_LOTS_REASON, PAPER_UNKNOWN_HOLD_MS,
   PAPER_UNKNOWN_TEXT, HELD_LABEL, STOP_REPLY_UNREADABLE_TEXT, cancelledStopLines, EXIT_UNKNOWN_WINDOW_MS, EXIT_UNKNOWN_AFTER_WINDOW_TEXT, heldBlock, paperLotsOk, paperPriceOk, paperPriceReason,
 } from '@/lib/tracking'
-import { paperDialogTitle, paperKindLabel } from '@/lib/paperDrafts'
+import { HELD_ADD_LABEL, paperDialogTitle, paperKindLabel } from '@/lib/paperDrafts'
 import { KIND_UNREAD_LINE, REAL_UNKNOWN_AFTER_WINDOW_TEXT, REAL_UNKNOWN_TEXT, REAL_ADD_DIALOG_TEXT, REAL_EXIT_DIALOG_TEXT, REAL_STORED_NOT_REFRESHED_TEXT, REAL_STORING_TEXT } from '@/lib/positionKind'
 import api from '@/services/api'
 import { EXIT_PLACING_TEXT } from '@/lib/usePaperExit'
@@ -130,7 +130,7 @@ const props = defineProps({
   stopsReplyUnreadable: { type: Boolean, default: false }, // FA2 item 1: the reply could not be read, so what happened to the stop is unknown
   kind: { type: String, default: 'paper' }, // ADR-330 (10): 'paper' | 'real'; names what an exit confirmation exits, via paperDrafts.exitConfirmTitle
 })
-const emit = defineEmits(['confirm', 'cancel', 'orderbook'])
+const emit = defineEmits(['confirm', 'cancel', 'orderbook', 'held-ticked'])
 
 const rows = ref([])
 const stopLines = computed(() => cancelledStopLines(props.cancelledStops))
@@ -160,7 +160,7 @@ const ageNowMs = computed(() => props.nowMs || clockReadingMs(serverClock.value,
 const ageLine = computed(() => (marketState.value === 'closed' || props.blocked || props.heldPosition ? { state: '', text: '' } : priceAgeLine(rows.value, { nowMs: ageNowMs.value, notLive: !!props.notLiveLine })))
 
 // GC-TP step 3b2: the title says what the list holds (adds, exits or both)
-const title = computed(() => (kindLocked.value ? 'Exit positions' : paperDialogTitle(props.orders, props.kind))) // an unreadable kind has no kind word (positionKindWord throws on purpose); the title stays neutral
+const title = computed(() => (kindLocked.value ? 'Exit positions' : heldActive.value ? HELD_ADD_LABEL : paperDialogTitle(props.orders, props.kind))) // an unreadable kind has no kind word (positionKindWord throws on purpose); the title stays neutral
 const isReal = computed(() => props.kind === 'real')
 const realDialogText = computed(() => (rows.value.some((r) => r.kind === 'exit') ? REAL_EXIT_DIALOG_TEXT : REAL_ADD_DIALOG_TEXT))
 const reasons = computed(() => rows.value.map((r) => (!paperLotsOk(r.lots) ? PAPER_LOTS_REASON : ((r.kind !== 'exit' || props.heldPosition) && !paperPriceOk(r.price)) ? paperPriceReason(r.price) : '')))
@@ -171,6 +171,7 @@ const heldOn = ref(false)
 const heldAt = ref('')
 const heldBroker = ref('')
 const heldActive = computed(() => props.firstBasket && heldOn.value && rows.value.every((r) => r.kind === 'open'))
+watch(() => props.open && heldActive.value, (ticked) => emit('held-ticked', ticked)) // ADR-330 (81): the add button follows
 const ready = computed(() => rows.value.length > 0 && reasons.value.every((r) => r === '') && (!heldActive.value || heldAt.value !== ''))
 
 // the quantity is a count of units (whole lots x the lot size the order carries), not money

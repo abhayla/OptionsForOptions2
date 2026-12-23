@@ -8,7 +8,7 @@ import { contractName, nameFromPool, CONTRACT_UNAVAILABLE } from '@/lib/displayF
 import { UNREADABLE_TEXT, EXITED_TEXT, afterFigure } from '@/lib/tracking'
 import { isoMillis, istTime, noteShownDate } from '@/lib/displayFormat'
 import { LAST_CLOSE_LABEL } from '@/lib/paperDrafts'
-import { PAUSED_TEXT as PAPER_PAUSED, NOT_CONNECTED_TEXT as PAPER_NOT_CONNECTED, listIsStale } from '@/lib/priceState'
+import { HELD_NOT_CONNECTED_TEXT, HELD_PAUSED_TEXT, PAUSED_TEXT as PAPER_PAUSED, NOT_CONNECTED_TEXT as PAPER_NOT_CONNECTED, listIsStale } from '@/lib/priceState'
 
 const WORDS = ['Draft', 'Running', 'Completed']
 const STATES = new Set(['LIVE', 'PAUSED', 'NOT_CONNECTED', 'EXITED'])
@@ -130,8 +130,8 @@ export function readPaperStrategy(s, index = 0) {
   const closed = (Array.isArray(s.closed) ? s.closed : []).map((c) => readClosed(c, s.underlying))
   if (closed.some((c) => c === null)) return bad(id)
   let stateText = ''
-  if (s.state === 'PAUSED') stateText = withAsOf(PAPER_PAUSED, s.as_of)
-  else if (s.state === 'NOT_CONNECTED') stateText = PAPER_NOT_CONNECTED
+  if (s.state === 'PAUSED') stateText = withAsOf(s.held ? HELD_PAUSED_TEXT : PAPER_PAUSED, s.as_of) // ADR-330 (81)
+  else if (s.state === 'NOT_CONNECTED') stateText = s.held ? HELD_NOT_CONNECTED_TEXT : PAPER_NOT_CONNECTED
   else if (s.state === 'EXITED') stateText = EXITED_TEXT
   const storedAsOf = s.state === 'LIVE' && typeof s.as_of === 'string' && istTime(s.as_of).endsWith('IST') ? s.as_of : null // a stored close: the time of its prices, with its date
   if (storedAsOf !== null) stateText = `${STORED_CLOSE_PREFIX} ${istTime(storedAsOf)}`
@@ -172,10 +172,10 @@ export function readPaperStrategy(s, index = 0) {
   }
 }
 
-function readTotals(t) {
+function readTotals(t, held = false) {
   if (!t || typeof t !== 'object') return null
   // REQ-109 AC-5: a paused total always says so, with the time of the last price: ONE sentence for Positions and Home (pnlFigure reads it)
-  const totalReason = withAsOf(text(t.totals_reason_text) ?? (t.after_charges_reason === 'prices_not_live' ? PAPER_PAUSED : null), t.totals_as_of)
+  const totalReason = withAsOf(text(t.totals_reason_text) ?? (t.after_charges_reason === 'prices_not_live' ? (held ? HELD_PAUSED_TEXT : PAPER_PAUSED) : null), t.totals_as_of)
   return {
     totalAfter: afterFigure(t, text(t.total_text), totalReason), // GC-ICFIX u123: one total from the engine's sum, never a partial one
     bookedAfter: afterFigure(t, text(t.booked_text), totalReason, 'booked_after_text', ['paid']),
@@ -203,10 +203,10 @@ export function readPaperList(data) {
   noteShownDate(data) // ADR-330 (19): before any group label is written
   const groups = data.strategies.map(readPaperStrategy)
   // ADR-330 (80): two totals, each tied to its own rows: Paper P&L (paper rows) and Held at my broker P&L (absent when none is held)
-  const totalsOf = (raw, rows) => withStoredClose(tieClosedLine(readTotals(raw), raw, rows), rows)
+  const totalsOf = (raw, rows, isHeld = false) => withStoredClose(tieClosedLine(readTotals(raw, isHeld), raw, rows), rows)
   const held = groups.filter((g) => !g.readable || g.held)
   const paper = groups.filter((g) => !g.readable || (!g.held && g.positionKind !== 'real'))
-  return { groups, totals: totalsOf(data.totals, paper), heldTotals: data.held_totals ? totalsOf(data.held_totals, held) : null, today: readToday(data.today) }
+  return { groups, totals: totalsOf(data.totals, paper), heldTotals: data.held_totals ? totalsOf(data.held_totals, held, true) : null, today: readToday(data.today) }
 }
 
 /** Stored close (Lane RA2 / F3 MUST): the total of books priced from a stored close says so, with the OLDEST of their times and its date

@@ -20,11 +20,11 @@ export const FIGURE_READ_FAILED_TEXT = 'Could not be read right now.' // pending
 
 /** One P&L figure as the screen shows it. `fig` is an `afterFigure` result ({kind, text, label, reason}) from readPaperList, or null
  *  (not readable). `notLive`: the list itself is old (a failed refresh) or the strategy's state says prices are not live. */
-export function pnlFigure(fig, notLive = false, asOf = null) {
+export function pnlFigure(fig, notLive = false, asOf = null, held = false) {
   if (!fig) return { kind: 'failed', text: PAPER_NO_FIGURE, label: '', note: UNREADABLE_TEXT }
   // FJ2-1 (T1-20): the paused sentence always says when the prices were last read, as Positions does: the server's own time when it sent one, else the answer's
-  if (notLive) return { kind: 'paused', text: PAPER_NO_FIGURE, label: '', note: pausedText(asOf) }
-  if (fig.kind === 'paused') return { kind: 'paused', text: PAPER_NO_FIGURE, label: '', note: fig.reason && fig.reason !== PAPER_PAUSED ? fig.reason : pausedText(asOf) } // the list's own sentence, with its as-of time (REQ-109 AC-5)
+  if (notLive) return { kind: 'paused', text: PAPER_NO_FIGURE, label: '', note: pausedText(asOf, held) } // ADR-330 (81): no "Paper" on a held row
+  if (fig.kind === 'paused') return { kind: 'paused', text: PAPER_NO_FIGURE, label: '', note: fig.reason && fig.reason !== PAPER_PAUSED ? fig.reason : pausedText(asOf, held) } // the list's own sentence, with its as-of time (REQ-109 AC-5)
   if (fig.text === null) return { kind: 'failed', text: PAPER_NO_FIGURE, label: '', note: fig.reason ?? UNREADABLE_TEXT }
   return { kind: 'value', text: fig.text, label: fig.label, note: fig.reason }
 }
@@ -65,7 +65,7 @@ export function usePaperPnl() {
     const g = list.value.groups.find((x) => x.id === id)
     if (!g) return { kind: 'none' }
     if (!g.readable) return pnlFigure(null)
-    return pnlFigure(g.totalAfter, stale.value, answeredAt.value)
+    return pnlFigure(g.totalAfter, stale.value, answeredAt.value, !!g.held)
   }
   /** The total over every paper strategy (the Positions totals strip). */
   const totalCell = computed(() => {

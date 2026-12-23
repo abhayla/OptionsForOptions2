@@ -1697,6 +1697,8 @@ _EXPLANATIONS: tuple[ExplanationTemplate, ...] = (
     ExplanationTemplate("suggestion_outcome_dismissed", "values_seen", "You dismissed this"),
     ExplanationTemplate("suggestion_outcome_acted_on", "values_seen", "Acted on"),
     ExplanationTemplate("suggestion_outcome_acted_on_paper", "values_seen", "Acted on - Paper - not sent to Zerodha"),
+    # ADR-330 (81): the same two states of a position held at the user's broker carry no "Paper"
+    ExplanationTemplate("suggestion_outcome_acted_on_held", "values_seen", "Acted on - Not sent to Zerodha"),
     ExplanationTemplate("suggestion_outcome_completed", "values_seen", "Completed"),
     ExplanationTemplate("suggestion_outcome_partly_completed", "values_seen", "Partly completed"),
     ExplanationTemplate("suggestion_outcome_lapsed", "values_seen", "Lapsed"),
@@ -2408,6 +2410,7 @@ _EXPLANATIONS: tuple[ExplanationTemplate, ...] = (
                         "Stale: this target figure uses prices older than expected and may be out of date."),
     # words that were already in the product (moved from the browser, unchanged): the paused book and the extremes
     ExplanationTemplate("paper_reason_prices_not_live", "values_seen", "Paper P&L paused - prices not live"),
+    ExplanationTemplate("held_reason_prices_not_live", "values_seen", "P&L paused - prices not live"),
     # ADR-311: an open leg with no live price - its cell, and the line naming it (an expired contract is called expired)
     ExplanationTemplate("leg_no_price", "values_seen", "no price"),
     ExplanationTemplate("unpriced_leg", "values_seen", "{contract}", {"contract": Explained}),
