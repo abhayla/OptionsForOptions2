@@ -112,6 +112,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import bisect
 import collections
 import dataclasses
 import datetime
@@ -334,7 +335,9 @@ def read_prices(provider: Any, watched: Watched, now: datetime.datetime,  # noqa
     if state is not None:
         return PriceRead(state)
     position = watched.tracked.position
-    expiries = {x.expiry for x in position.legs}
+    if known is None:
+        known = catalogue_of(provider, position.underlying)
+    expiries = {x.expiry for x in position.legs} | {_later_expiry(known[0], position)} - {None}
     chains = {e: tuple(provider.option_chain_snapshot(position.underlying, e)) for e in expiries}
     spot = provider.underlying_quote(position.underlying)
     why, cause = "", _index_quote_problem(spot) or ""
@@ -350,8 +353,6 @@ def read_prices(provider: Any, watched: Watched, now: datetime.datetime,  # noqa
     needed = {"spot": spot, **{str(i): q for i, q in legs.items()}}
     if strategy_monitoring_status(needed) is MonitoringStatus.PAUSED:
         return PriceRead(PriceState.STALE, why=why, cause=cause)
-    if known is None:
-        known = catalogue_of(provider, position.underlying)
     return PriceRead(PriceState.FRESH, spot, legs, chains, *known, provider.latest_day_stats(spot.instrument_id, now))
 
 
@@ -366,6 +367,26 @@ def primary_expiry(position: Any) -> datetime.date:
     #863; the kind was always read for the nearest leg, the chain for the first listed one: a calendar trade listed far
     leg first priced its market from the far chain)."""
     return min(x.expiry for x in position.legs)
+
+
+def _later_expiry(listed: Iterable[Any], position: Any) -> datetime.date | None:
+    """The next expiry A-04 rolls into, the screen's own rule (#642); None = none listed."""
+    from ofo_app.adjustment_readers import next_expiry  # noqa: PLC0415 - the screen's rule
+    return next_expiry(listed, position.underlying, primary_expiry(position))
+
+
+def _expiry_model(shared: FeedScope, read: PriceRead, expiry: datetime.date,
+                  values: Mapping[str, Decimal]) -> tuple[Any, Any, Any, datetime.datetime]:
+    """(chain, model, forward, snapshot instant) of one expiry; no forward (spot or chain refused) -> None, None."""
+    chain = tuple(sorted(read.chains.get(expiry, ()), key=lambda q: q.instrument_id))
+    instant = _snapshot_instant(read, expiry)
+    rate, quality = value_of(values, RISK_FREE_RATE), settings_calc.forward_quality(values)  # in force
+    try:
+        fwd = shared.call((read.spot.underlying, expiry, instant, None), parity_forward, chain, read.spot, expiry,
+                          instant, rate, quality)
+        return chain, expiry_model(spot_reading(read.spot), fwd), fwd, instant
+    except (ValueError, ArithmeticError):  # ForwardUnavailable / SpotRefused are ValueErrors: no model figures
+        return chain, None, None, instant
 
 
 def _snapshot_instant(read: PriceRead, expiry: datetime.date) -> datetime.datetime:
@@ -435,23 +456,24 @@ def market_inputs(watched: Watched, read: PriceRead, shared: FeedScope, now: dat
     )
     position = watched.tracked.position
     expiry = primary_expiry(position)
-    chain = tuple(sorted(read.chains.get(expiry, ()), key=lambda q: q.instrument_id))
-    instant = _snapshot_instant(read, expiry)
-    em = fwd = None
-    rate, quality = value_of(values, RISK_FREE_RATE), settings_calc.forward_quality(values)  # the settings in force
-    try:
-        fwd = shared.call((read.spot.underlying, expiry, instant, None), parity_forward, chain, read.spot, expiry,
-                          instant, rate, quality)
-        em = expiry_model(spot_reading(read.spot), fwd)
-    except (ValueError, ArithmeticError):  # ForwardUnavailable / SpotRefused are ValueErrors: no model figures
-        em = fwd = None
+    chain, em, fwd, instant = _expiry_model(shared, read, expiry, values)
     at = (read.spot.underlying, expiry, instant)
 
-    def shared_greeks(_iid: str, q: Any) -> Greeks | None:  # the shared per-option figures (REQ-166 AC-2)
-        return None if em is None or q is None else _figures(shared, at, q, em)[1]
-    # the screen's own row builder over every listed contract of the expiry (the screen: see RESULTS-lane-fe2)
-    rows, ids, leg_greeks = chain_rows(read.listed, expiry, {q.instrument_id: q for q in chain}, shared_greeks,
-                                       scenario_mode.current())
+    def chain_of(expiry: datetime.date, chain: tuple, em: Any, at: tuple) -> tuple[tuple, dict, dict]:
+        def shared_greeks(_iid: str, q: Any) -> Greeks | None:  # the shared per-option figures (REQ-166 AC-2)
+            return None if em is None or q is None else _figures(shared, at, q, em)[1]
+        # the screen's own row builder over every listed contract of the expiry (the screen: see RESULTS-lane-fe2)
+        return chain_rows(read.listed, expiry, {q.instrument_id: q for q in chain}, shared_greeks,
+                          scenario_mode.current())
+    rows, ids, leg_greeks = chain_of(expiry, chain, em, at)
+    later = _later_expiry(read.listed, position)  # A-04's expiry, read as the screen reads it (#642)
+    later_model: tuple = ((), None, None)
+    later_rows: tuple = ()
+    if later is not None:  # that expiry's OWN forward and time
+        later_chain, later_em, _fwd, later_instant = _expiry_model(shared, read, later, values)
+        later_model = (later_chain, later_em, (read.spot.underlying, later, later_instant))
+        later_rows, later_ids, later_greeks = chain_of(later, *later_model)
+        ids, leg_greeks = {**ids, **later_ids}, {**later_greeks, **leg_greeks}
     vol = None
     if em is not None and fwd is not None:
         calls = sorted((q for q in chain if q.instrument_type is Instrument.CE and q.strike is not None),
@@ -469,12 +491,16 @@ def market_inputs(watched: Watched, read: PriceRead, shared: FeedScope, now: dat
     last = read_last_close(read.spot, False, scenario_mode.current(), now)  # a check runs only with the market open
     own = {x.tradingsymbol for x in position.legs}
     by_id = {q.instrument_id: q for q in chain}
+    by_id |= {q.instrument_id: q for q in later_model[0]}
     leg_ivs = {}  # GC-IC1 1b: each own leg's IV, the same shared per-option figure as its Greeks
-    if em is not None:
-        for sym, iid in ids.items():
-            if sym in own and iid in by_id and (iv := _figures(shared, at, by_id[iid], em)[0]) is not None:
-                leg_ivs[sym] = iv
-    return MarketInputs(tuple(rows), ids, None if fwd is None else fwd.forward, years, vol, feed, last, now,
+    later_at = {q.instrument_id for q in later_model[0]}
+    for sym, iid in ids.items():
+        where, model = (later_model[2], later_model[1]) if iid in later_at else (at, em)
+        if model is not None and sym in own and iid in by_id \
+                and (iv := _figures(shared, where, by_id[iid], model)[0]) is not None:
+            leg_ivs[sym] = iv
+    return MarketInputs(tuple(rows) + tuple(later_rows), ids, None if fwd is None else fwd.forward, years, vol, feed,
+                        last, now,
                         expiry_kind_of(expiry, read.listed, read.futures,
                                        scenario_mode.current()), leg_greeks,
                         fwd, leg_ivs, index_day_open(read.day, now),
@@ -1081,6 +1107,7 @@ class Worker:
         self._memory: dict[int, tuple[int, dict]] = {}
         self._written: dict[int, tuple] = {}  # strategy -> ``_write_key`` of its last write
         self._grids: dict[tuple, tuple] = {}  # (id(provider), underlying, expiry) -> (provider, strike grid)
+        self._later_tokens: dict[int, tuple[tuple, set[int]]] = {}  # strategy -> (key, next-expiry tokens)
         self._outcomes: dict[str, int] = {}  # evaluation outcome (withheld / not checked reason) -> count this minute
         self._loss_seen: dict[tuple[int, str], str] = {}  # RA 876: (strategy, loss rule) -> its last silent outcome
         #: the ONE database gate of the role: rebuild, writer and settings poll hold it, so the role opens at
@@ -1357,7 +1384,8 @@ class Worker:
             return set()
 
     def _window_tokens_of(self, w: Watched) -> set[int]:
-        """The calls and puts of the strike window of the strategy's nearest leg expiry (``primary_expiry``, the expiry
+        """The next expiry's window and roll strikes (A-04, #642) plus the calls and puts of the strike window of
+        the strategy's nearest leg expiry (``primary_expiry``, the expiry
         the forward and ATM IV are read from; the SCREEN's ``read_market`` reads the first leg's until the owner lane
         makes it the same, RESULTS-lane-fe2): ``chain_push.strike_window`` around
         ``chain_push.atm_strike`` of the live spot, ``limits.chain_strikes_each_side`` (the chain screen's default)
@@ -1366,15 +1394,28 @@ class Worker:
         if self._values is None:
             return set()
         provider = self._provider_for(w.feed_owner)
-        options, _by_id = self._tokens_of(provider)
+        options, by_id = self._tokens_of(provider)
         position = w.tracked.position
         expiry = primary_expiry(position)
         spot = provider.underlying_quote(position.underlying)
         grid = self._grid_of(provider, options, position.underlying, expiry)
         each = settings_calc.chain_strikes_each_side(self._values)
-        window = window_strikes(grid, None if spot is None else spot.ltp, each)
-        return {t for k in window for side in ("CE", "PE")
-                if (t := options.get((position.underlying, expiry, k, side))) is not None}
+        ltp = None if spot is None else spot.ltp
+        window = window_strikes(grid, ltp, each)
+        tokens = {t for k in window for side in ("CE", "PE")
+                  if (t := options.get((position.underlying, expiry, k, side))) is not None}
+        if not tokens:
+            return tokens  # no window (no live spot, not listed): legs and index only, for either expiry
+        # #642: the same contracts change only when the window moves or spot crosses a strike, so they are rebuilt
+        # only then (this runs for every strategy on every wake)
+        key = (provider, position.legs, frozenset(window), bisect.bisect_left(grid, ltp), bisect.bisect(grid, ltp))
+        kept = self._later_tokens.get(w.strategy_id)
+        if kept is None or kept[0] != key:
+            from ofo_app.adjustment_readers import later_ids  # noqa: PLC0415 - A-04's contracts, as the screen
+            listed = self._known_of(provider, position.underlying)[0]
+            wanted = later_ids(listed, position, ltp, _later_expiry(listed, position), each)
+            kept = self._later_tokens[w.strategy_id] = (key, {by_id[i] for i in wanted if i in by_id})
+        return tokens | kept[1]
 
     def _hold(self, wanted: dict[str, set[int]]) -> None:
         """The provider holds exactly the wanted tokens (its own subscription, as the API's provider does): only a
@@ -1607,7 +1648,10 @@ class Worker:
         self._fresh_read(sid)
         self._leg_ids[sid] = (w.tracked.position.legs,
                               (read.spot.instrument_id, *(read.legs[i].instrument_id for i in sorted(read.legs))))
-        tick = self._tick_key(provider, w, now)  # read with the prices, before any await (a later tick is new)
+        # read with the prices, before any await (a later tick is new). #829: a REST stand-in is not in the held
+        # quotes the key is made of, so it keeps no key and is read again next cycle (the shared read caps calls)
+        stand_in = read.spot.source.feed_id == REST_INDEX_FEED_ID
+        tick = None if stand_in else self._tick_key(provider, w, now)
         sig = read.signature(now)
         self._note_index(w, read, now)  # Lane FE: the reading that made it watched is the exits' reading
         changed = self._plan_changed(w)

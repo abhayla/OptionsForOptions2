@@ -113,6 +113,8 @@ def test_m3_legs_frozen_on_different_days_group_by_day_the_latest_leads_the_olde
     assert str(out.text) == "Market closed. Prices are from 15:29:59; 1 leg as of 30 Nov, 15:29:59."
     assert out.last_price_at == tue
     two = closed_label(state, [_q(mon), _q(_on(27, 15, 29, 0)), _q(tue)], _q(tue, index=True))
-    assert str(two.text) == "Market closed. Prices are from 15:29:59; 2 legs as of 27 Nov, 15:29:00."
+    # #817: one clause per day, so the 30 Nov leg is never printed under 27 Nov
+    assert str(two.text) == ("Market closed. Prices are from 15:29:59; 1 leg as of 30 Nov, 15:29:59; "
+                             "1 leg as of 27 Nov, 15:29:00.")
     same = closed_label(state, [_q(tue), _q(tue)], _q(tue, index=True))
     assert (same.text, same.last_price_at) == (None, tue)  # one day: unchanged

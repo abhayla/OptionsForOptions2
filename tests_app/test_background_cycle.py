@@ -428,6 +428,9 @@ async def test_one_strategy_failing_does_not_stop_the_others(scn):
 
 
 # ---- REQ-166 AC-2 / REQ-165 AC-3: no full table, per-option figures once for every holder --------------------
+AGE = 3600.0  # seconds: longer than any run of the test below
+
+
 async def test_1000_strategies_make_no_full_table_call_and_share_each_option_figure(scn, monkeypatch):
     def refused(*_a, **_k):
         raise AssertionError("the full table was called from a background check")
@@ -445,6 +448,9 @@ async def test_1000_strategies_make_no_full_table_call_and_share_each_option_fig
     await one.cycle()
     many_calls = Calls()
     many = _worker(prov, _watched(scn, MANY), now, many_calls, max_per_cycle=MANY)
+    # The shared cache drops a figure unused for 60 s of real time (#888). A 1000-strategy cycle on a loaded machine
+    # can take longer than that, so this count would depend on the machine's speed: age is taken out of this test.
+    one.cache._max_age = many.cache._max_age = AGE
     await many.cycle()
     assert len(many_calls.states) == MANY and many.errors == [] and len(priced) == 1 + MANY
     assert many.cache.computations == one.cache.computations > 0  # once per option, not once per strategy

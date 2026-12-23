@@ -49,6 +49,7 @@ from ofo.timeutil import IST
 ExpiryKind = Literal["weekly", "monthly"]
 Cmp = Literal["le", "ge", "lt"]
 UNLIMITED: Final = "UNLIMITED"
+CMP_WORDS: Final = ("le", "ge")  # the comparisons a trigger can make (``pnl_percent``)
 #: T-14 (goal contract ic-e2e-paper, design decision 8): the worst whole-position P&L change from repricing at spot
 #: x 1.01 and x 0.99 (same IV, same clock) through the engine (``ofo.adjustment.gamma``), as a % of the margin blocked.
 #: Evaluated ONLY in scenario mode (B2 review F1): the one choke point is ``adjustment_check.with_gamma``, which fills
@@ -77,6 +78,7 @@ class ShortLeg:
     abs_delta: Decimal | None
     ltp: Decimal | None
     kind: str | None = None  # "CE" / "PE" (ADR-268: T-01 breached side); None = unknown, no breach check
+    expiry: datetime.date | None = None  # this leg's own expiry (#640: day rules judge it); None = not stated
 
 
 @dataclass(frozen=True)
@@ -487,7 +489,7 @@ def _limit(c: _Ctx, tid: str) -> Decimal | str:
         raise _Missing(f"{P}no_stage_value", stage=stage_words(c.stage_name))
     if tid == "T-10b":
         return raw
-    return _tightened(c, tid, Decimal(raw), t["cmp"])
+    return _tightened(c, tid, Decimal(raw), t.get("cmp", "le"))
 
 
 def _tighten_of(c: _Ctx, tid: str) -> Decimal | None:
@@ -515,10 +517,14 @@ def _exact(tid: str, num: Decimal, den: Decimal, lim: Decimal, cmp: Cmp) -> Hit:
     return Hit(tid, value, lim, cmp, fired)
 
 
-def _compare(c: _Ctx, tid: str, num: Decimal, den: Decimal = Decimal(1)) -> Hit:
+def _compare(c: _Ctx, tid: str, num: Decimal, den: Decimal = Decimal(1), *, breached: bool = False) -> Hit:
     """value = num / den (den > 0) against this stage's limit, exact and inclusive."""
-    lim = _limit(c, tid)
-    return _exact(tid, num, den, lim, c.body["triggers"][tid]["cmp"])  # type: ignore[arg-type]
+    cmp = c.body["triggers"][tid].get("cmp")
+    if cmp not in CMP_WORDS:  # #764: never "checked, not met" on a word unknown
+        if not breached:  # ADR-268: a breached short is never "not checked"; T-01 reads "within", so "le"
+            raise _Missing(f"{P}not_evaluated")
+        cmp = "le"
+    return _exact(tid, num, den, _limit(c, tid), cmp)  # type: ignore[arg-type]
 
 
 def _shorts(s: StrategyState) -> tuple[ShortLeg, ...]:
@@ -552,9 +558,10 @@ def short_breached(spot: Decimal, shorts: tuple[ShortLeg, ...]) -> ShortLeg | No
 
 def _t01(c: _Ctx) -> Hit:
     spot = _need(c.state.spot, "spot")
-    hit = dataclasses.replace(_compare(c, "T-01", *short_gap_pct(spot, _shorts(c.state))),
-                              side=nearest_short_side(spot, c.state.shorts))
-    b = short_breached(spot, c.state.shorts)
+    shorts = _shorts(c.state)
+    b = short_breached(spot, shorts)
+    hit = dataclasses.replace(_compare(c, "T-01", *short_gap_pct(spot, shorts), breached=b is not None),
+                              side=nearest_short_side(spot, shorts))
     if b is None:
         return hit
     beyond = (str(b.kind), b.strike, abs(spot - b.strike))
@@ -1448,10 +1455,13 @@ def _expiry_close(t09: tuple[Decimal, Cmp] | None, rule: Mapping, rid: str,  # n
         return DayAnswer(rid, DAY_ACTION_PREPARE_EXIT, reason=f"{P}missing_spot")
     if not state.shorts:
         return DayAnswer(rid, DAY_ACTION_PREPARE_EXIT, reason=f"{P}no_short_leg")
-    hit = _exact(rid, *short_gap_pct(state.spot, state.shorts), pct, "le")  # T-01's measure: nearest short within
-    if not hit.fired:
-        return DayAnswer(rid, DAY_ACTION_PREPARE_EXIT, hit)
-    far = _far_short_named(t09, state, pct)
+    # #640: days_left is the NEAREST leg's, so only the shorts expiring with it can fire. None of them (rolled to a
+    # later week): the rule reads "not met", a real reading, so an alert it opened before the roll clears
+    due = tuple(x for x in state.shorts if x.expiry is None or state.expiry is None or x.expiry == state.expiry)
+    hit = _exact(rid, *short_gap_pct(state.spot, due or state.shorts), pct, "le")  # T-01's measure: nearest short
+    if not (due and hit.fired):
+        return DayAnswer(rid, DAY_ACTION_PREPARE_EXIT, dataclasses.replace(hit, fired=False))
+    far = _far_short_named(t09, dataclasses.replace(state, shorts=due), pct)
     return DayAnswer(rid, DAY_ACTION_PREPARE_EXIT, hit, approaches=(TESTED_SPREAD, *((FAR_SHORT,) if far else ())))
 
 
@@ -1605,7 +1615,7 @@ _SATURDAY: Final = 5
 
 def _status(day: datetime.date, holidays: mc.Holidays | None) -> mc.MarketStatus:
     """The day-level status (read at noon, inside the session hours)."""
-    return mc.market_status(datetime.datetime.combine(day, _NOON, IST), holidays)
+    return mc.session_status(datetime.datetime.combine(day, _NOON, IST), holidays)
 
 
 def carry_day_kinds(today: datetime.date, holidays: mc.Holidays | None = None) -> frozenset[str] | None:

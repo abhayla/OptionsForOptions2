@@ -34,3 +34,34 @@ describe('D-63 round 3: charges lines on the P&L Table', () => {
     expect(w.find('[data-testid="pnl-charges-close"]').exists()).toBe(false)
   })
 })
+
+// D-11 / ADR-321 (3): with "Add Booked P&L" OFF the P&L Table shows the open legs only. The TOTAL is the server's own open-leg
+// figure (Unbooked after charges, ADR-303: open-leg P&L less the estimated cost to close), never a sum made here.
+describe('D-11: the P&L Table TOTAL follows the Add Booked P&L switch', () => {
+  const whole = { ...book, unbooked_text: '₹750.00', unbooked_after_text: '₹730.00' }
+  const closed = [{ contract_id: 9, contract_text: 'NIFTY 25400 PE', side: 'SELL', opened_at: '2026-11-23T05:00:00Z', quantity: 65, average_entry_text: '20.00', average_exit_text: '10.10', booked_text: '+643.50' }]
+  const off = (b) => mount(ChartCard, { attachTo: document.body, props: { points: real.payoff.points, spot: real.spot_level, table: real.table, legs: real.legs, paperTotal: sharedTotal(b), charges: charges(b), closed, includeBooked: false } })
+  const total = (w) => t(w, 'panel-pnl').find('[data-row="TOTAL"]').text()
+  it('ON: the whole-trade total and the closed rows', () => {
+    const w = mount(ChartCard, { attachTo: document.body, props: { points: real.payoff.points, spot: real.spot_level, table: real.table, legs: real.legs, paperTotal: sharedTotal(whole), charges: charges(whole), closed } })
+    expect(total(w)).toContain('₹1,333.50')
+    expect(t(w, 'panel-pnl').text()).toContain('+643.50')
+  })
+  it('OFF: the open-leg total, only the cost to close beside it, no closed row and no booked money', () => {
+    const w = off(whole)
+    expect(total(w)).toContain('₹730.00 (after charges)')
+    expect(total(w)).not.toContain('₹1,333.50')
+    expect(t(w, 'pnl-charges-close').text()).toContain('₹20.00')
+    expect(t(w, 'pnl-charges-paid').exists()).toBe(false)
+    expect(t(w, 'panel-pnl').text()).not.toContain('+643.50')
+  })
+  it('OFF with charges unknown: the open-leg figure before charges, labelled', () => {
+    const w = off({ state: 'LIVE', total_text: '₹1,393.50', unbooked_text: '₹750.00', total_after_text: null, unbooked_after_text: null, after_charges_reason: 'rates_unavailable' })
+    expect(total(w)).toContain('₹750.00 (before charges)')
+    expect(total(w)).not.toContain('₹1,393.50')
+  })
+  it('OFF with no open-leg figure sent: a dash, never the total that includes booked', () => {
+    const w = off({ ...book })
+    expect(total(w)).not.toContain('₹1,3')
+  })
+})

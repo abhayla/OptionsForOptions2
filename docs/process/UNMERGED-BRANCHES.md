@@ -10,8 +10,8 @@ Main took the 2 Dec tested build (integration/weekend-r3-1129 at ebfb207b8), PR 
 | `test/r3-plan-walk-3-1128` | 19 | 2026-11-29 | Test walk results plus test code; not part of the build |
 | `fix/r2-pages-1128` | 1 | 2026-11-28 | Code not in the tested build; needs review |
 | `test/r2-plan-walk-1128` | 9 | 2026-11-28 | Test walk results plus test code; not part of the build |
-| `feat/real-same-screens-be-1128` | 15 | 2026-11-29 | Real = paper (R1/R2): kept out of the build by the owner's rule (ADR-330 (64)) |
-| `feat/real-same-screens-fe-1128` | 19 | 2026-11-29 | Real = paper (R1/R2): kept out of the build by the owner's rule (ADR-330 (64)) |
+| `feat/real-same-screens-be-1128` | 15 | 2026-11-29 | Merged 2026-12-22 onto `claude/project-thread-odbt2o` for ADR-330 (73) (standing direction step 4); not on main until that branch is merged |
+| `feat/real-same-screens-fe-1128` | 19 | 2026-11-29 | Merged 2026-12-22 onto `claude/project-thread-odbt2o` for ADR-330 (73) (standing direction step 4); not on main until that branch is merged |
 | `fix/r2-builder-2-1128` | 1 | 2026-11-28 | Code not in the tested build; needs review |
 | `test/r3-plan-walk-2-1128` | 12 | 2026-11-28 | Test walk results plus test code; not part of the build |
 | `fix/r3-backend-b1b-1128` | 4 | 2026-11-28 | Code not in the tested build; needs review |

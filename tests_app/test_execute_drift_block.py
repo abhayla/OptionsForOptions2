@@ -15,6 +15,8 @@ from contextlib import asynccontextmanager
 from decimal import Decimal as D
 
 import pytest
+from ofo import market_calendar
+from ofo.timeutil import IST
 from ofo_app.execute_replay import AT, RecordedKite, recorded_text
 from test_execute_route import (
     RATES,
@@ -172,3 +174,27 @@ async def test_ac6_an_unreadable_row_of_ours_is_the_catalogued_refusal_never_a_5
         for action in ("ENTRY", "EXIT"):
             await _refused_with(app, sid, action, "Zerodha")
         assert await stored() == 1
+
+
+@pytest.mark.usefixtures("app_engine")
+async def test_530_execute_is_refused_inside_a_special_session(app_engine, admin_engine, monkeypatch, tmp_path):
+    """Issue #530 / ADR-119: the muhurat shape (a holiday with a special session) on the replay's own instant. The
+    market reads live, and the same EXIT that works on a normal day (the test above) is refused; nothing is stored."""
+    async with _world(app_engine, admin_engine, monkeypatch, close="filled", filled={TAG: 65}) as (
+            app, sid, use, stored):
+        use(_replay(_real_rows()))
+        raw = json.loads(market_calendar.DATA_FILE.read_text(encoding="utf-8"))
+        day, local = AT.astimezone(IST).date(), AT.astimezone(IST)
+        raw["holidays"][str(day.year)].append([day.isoformat(), "test holiday"])
+        raw["special_sessions"] = [{"date": day.isoformat(), "open": f"{local.hour:02d}:00",
+                                    "close": f"{local.hour + 1:02d}:00", "source": "test"}]
+        path = tmp_path / "market_calendar.json"
+        path.write_text(json.dumps(raw), encoding="utf-8")
+        monkeypatch.setattr(market_calendar, "DATA_FILE", path)
+        market_calendar._load.cache_clear()
+        try:
+            assert market_calendar.is_market_open(AT) is True
+            await _refused_with(app, sid, "EXIT", "market is closed")
+            assert await stored() == 1
+        finally:
+            market_calendar._load.cache_clear()

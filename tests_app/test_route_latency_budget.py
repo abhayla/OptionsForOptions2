@@ -50,8 +50,14 @@ LINE = re.compile(r"request (\w+) (\S+) (\d+) ([\d.]+)ms(?: db=([\d.]+)ms/(\d+)q
 # Lane B3 (I-48): plan-watch 27 -> 26: the screen-isolation read ran twice per request (``watch_of`` and ``run_check``);
 # it now runs once, in ``run_check``. The batch of NINE rows has its own ceiling in test_plan_watch_batch_b3_1128.py
 # (219 -> 162 statements).
+# Lane R1 (ADR-330 (73)): plan-watch 26 -> 27 and the batch 10 -> 11: the kind of a strategy with an order is the STORED
+# position tag, read by ONE statement beside the kinds read (``strategy_store._TAGS``; the kinds statement itself is
+# unchanged so Lane B3's prefetch copy still matches). MEASURED: with the tag folded into the kinds statement the counts
+# stayed 26 and 10 (that statement is what the prefetch copies), so the tag read is the only added statement. Needed
+# for correctness ("the tag never changes"), so the ceilings rise by one: a second added statement still fails. Lane
+# B3 can win it back by prefetching ``_TAGS`` in its batch.
 CEILINGS = {  # route -> most statements one request may run: today's counts, an N+1 regression guard
-    "plan-watch": 26,
+    "plan-watch": 27,
     "adjustment-check": 22,
     "adjustment-plan": 21,
     "paper/strategies/{id}": 11,
