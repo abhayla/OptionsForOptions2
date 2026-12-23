@@ -369,7 +369,7 @@ async def test_core_saturday_10am_backoff_reads_market_closed_with_the_banner_te
     (_ist(21, 8, 0), "live_feed_market_closed"),  # closed by hours
     (_ist(21, 16, 0), "live_feed_market_closed"),
     (WEDNESDAY_10, "live_feed_reconnecting"),   # open day: backing off IS a fault
-    (datetime.datetime(2027, 1, 5, 10, 0, tzinfo=IST), "live_feed_market_closed"),  # no calendar data: never open
+    (datetime.datetime(2028, 1, 5, 10, 0, tzinfo=IST), "live_feed_market_closed"),  # no calendar data: never open
 ])
 async def test_a_backing_off_socket_reads_by_the_calendar_in_every_answer_state(market, provider, clock, at, fix):
     """Standing item (d): open / closed by hours / weekend / holiday / a date with no calendar data."""

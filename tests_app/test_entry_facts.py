@@ -184,10 +184,7 @@ def test_paper_route_entry_facts_carry_the_entry_atm_iv(monkeypatch):
 
 def _reply(monkeypatch, own_basis, facts):
     import test_adjustment_approaches_route as harness  # noqa: PLC0415
-    from ofo_app.routes import outcome  # noqa: PLC0415
 
-    # the harness's own clock seam (its autouse fixture): spot judged at the scenario's clock
-    monkeypatch.setattr(outcome, "server_now", lambda: harness._SCENARIO_NOW[0])
     async def values(_session, _user, at=None):
         return _values(own_basis)
 

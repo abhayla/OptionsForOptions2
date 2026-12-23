@@ -1,0 +1,48 @@
+# Owner questions, 23 December 2026 (written at night instead of asked)
+
+## Q1. Withdrawn. May cloud threads run the pre-push check with the proxy setting removed?
+- No answer is needed. The one test behind it was fixed (PR 908, same change in PR 910), and the full pre-push check
+  passed with the proxy setting unchanged.
+
+## Q2. The demo checklist asks for a real order, but the app places none. Which one stands?
+- Checklist row B5 (approved as written, ADR-287, 11 Nov): "The strategy goes to the broker as a real order: basket to
+  Kite, the user presses Execute, the app reads back what was executed". Row B7 asks for "One adjustment and one close
+  on the B5 position".
+- ADR-290 (11 Nov, later the same day): "No real order is placed through the app: ADR-289 part (2) (one real 1-lot iron
+  condor on the owner's account) is withdrawn and ADR-281's paper-only hold stays in force for everything."
+- What this blocks: ADR-287 says you reapply to Zerodha only when every row is ticked. B5 can never be ticked today.
+- Recommendation: keep ADR-290 and change the checklist. B5 becomes: "A condor already placed at the broker is typed in,
+  and the app tracks it to the exit." B7 becomes: "One adjustment and one exit are recorded in the app and match what
+  was done at the broker." Row A1's proof drops the Kite basket and Execute. These are new words for approved rows, so
+  only you can say them. The risk: Zerodha then sees a product that places no order.
+- Spec basis: ADR-287, ADR-290, ADR-281, ADR-289 (withdrawn part).
+
+## Q3. Should the app refuse to start in live mode from 1 December if next year's holiday list is missing?
+- Recommendation: no. Keep a warning 30 days before the listed year ends. A missing year already blocks Execute
+  (ADR-119), and refusing to start would also stop the screens you use to look at what you hold.
+- The cost of "no": if the warning is missed, every day of the new year reads as closed, so rule checks, paper fills and
+  alerts stop, not only Execute. The finding `market-calendar-runs-out-at-year-end` proposes the refusal for that reason.
+- Today neither the warning nor the refusal is in the code on main (the finding marks it unguarded).
+- Spec basis: ADR-119; knowledge/findings/market-calendar-runs-out-at-year-end.json.
+
+## Q4 (tracking-truth thread). Keep the 2-minute wait before a trade reads "Monitoring paused"?
+
+If the background watcher dies, a trade can still read "active" for up to about 2 minutes and 10 seconds. The 2 minutes
+is your decided window; the other 10 seconds is how often the screen re-reads (it was 30, now 10).
+
+Example (2 December): the watcher was stopped at 11:30:12 and every trade read "active" until about 11:32.
+
+Recommendation: keep 2 minutes. A shorter window can show "paused" when the watcher is only slow, and the server was
+slow under load on 2 December (issue 888). Look again after the slowdown fix has had one live day.
+
+Spec basis: REQ-115 AC-6 ("no heartbeat for 2 minutes"), ADR-286.
+
+## Q5 (order-messages thread). What should a list say when it cannot be loaded?
+**Today:** "Could not load this list. Nothing was changed." On Positions the real-position part can show this right after a paper exit was stored.
+**Recommendation:** "Could not load this list." and drop "Nothing was changed."
+**Spec basis:** none (searched: list failed, Nothing was changed, LIST_FAILED_TEXT); ADR-017 covers orders only.
+
+## Q6 (order-messages thread). The server's message when it cannot check for a repeated order
+**Today:** "No order was stored; ..." (code 583). On a repeat of the same press that can be false. The order screens no longer print it.
+**Recommendation:** "The app could not check whether these orders were already placed. Read the Orderbook before you try again."
+**Spec basis:** ADR-017 (no second order while the result is unknown); the sentence itself has no row (searched: 583, request key).

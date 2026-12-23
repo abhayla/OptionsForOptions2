@@ -180,15 +180,15 @@ describe('UX-A01 ticks and the reason beside a greyed Exit', () => {
 
 // O-1 / board I-157 (TD walk): the paused line carries the as-of date and time, through the one formatter (priceState.pausedText).
 describe('O-1 the paused line has its as-of time', () => {
-  it('a failed read after a good one: totals and the card say "... paused ..., as of 27 Nov 2026, 15:27:00 IST" (the last good prices)', async () => {
+  it('a failed read after a good one: the page says, once, "... paused ..., as of 27 Nov 2026, 15:27:00 IST" (the last good prices)', async () => {
     let fail = false
     answers['GET /paper/strategies'] = () => (fail ? Promise.reject({ message: 'x', status: 500, parts: null }) : Promise.resolve({ data: { ...clone(), answered_at: '2026-11-27T09:57:00Z' } }))
     const w = await show()
     fail = true
     await vi.advanceTimersByTimeAsync(5000)
     await flushPromises()
-    expect(w.get('[data-testid="totals-reason"]').text()).toBe(`${PAUSED}, as of 27 Nov 2026, 15:27:00 IST`)
-    expect(w.get('[data-testid="paper-group"][data-strategy="1"]').get('[data-testid="paper-total-reason"]').text()).toBe(`${PAUSED}, as of 27 Nov 2026, 15:27:00 IST`)
+    expect(w.get('[data-testid="paper-paused-notice"]').text()).toBe(`${PAUSED}, as of 27 Nov 2026, 15:27:00 IST`) // TR-071, ADR-330 (56): once, on top
+    expect(w.text().split(PAUSED).length - 1).toBe(1)
   })
   it('no good read ever (nothing to date it by): the sentence alone, never a made-up time', async () => {
     answers['GET /paper/strategies'] = () => Promise.reject({ message: 'x', status: 500, parts: null })

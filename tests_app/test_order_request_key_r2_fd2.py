@@ -116,7 +116,7 @@ async def test_a_pending_hint_with_no_durable_row_lets_the_repeat_place_once(db,
     _, orders = _prices(stored)
     key = uuid.uuid4()
     body = _body(orders, key)
-    sent = PaperOrdersIn.model_validate(body).model_dump(mode="json", exclude={"client_request_id"})
+    sent = PaperOrdersIn.model_validate(body).model_dump(mode="json", exclude={"client_request_id", "exit_alert_id"})
     claimed = await keys.claim(request_key.scoped(stored.user_ref, key), request_key.pending(stored.id, sent))
     assert claimed is None
     reply = await _post(app, stored, body)  # the first is "in flight" in Redis only: the table has no row

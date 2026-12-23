@@ -158,6 +158,10 @@ def test_an_older_record_without_figures_keeps_its_percent_line_and_a_non_target
     assert check_route.target_record("T-03", _state()) == {} and check_route.target_record("T-07", None) == {}
 
 
+async def _still_open(db, user_ref, strategy_id) -> bool:
+    return False
+
+
 class _Db:
     async def commit(self) -> None:
         return None
@@ -180,6 +184,7 @@ async def test_the_worker_stores_both_figures_with_the_record(monkeypatch):
         return SimpleNamespace(id=1)
 
     monkeypatch.setattr(actionable_alerts, "raise_actionable", raise_actionable)
+    monkeypatch.setattr(actionable_alerts, "trade_closed", _still_open)  # TR-006: no database here
     monkeypatch.setattr(app_db, "get_sessionmaker", lambda: _Session)
     monkeypatch.setattr(check_route, "cheapest", lambda state: None)
     rv = SimpleNamespace(rule_id="T-07", trigger_id="T-07", value=D("1.7700"), threshold=D("1.0000"), cmp="ge",
@@ -343,6 +348,7 @@ async def test_the_record_takes_its_fields_from_the_confirming_check(monkeypatch
         return SimpleNamespace(id=1)
 
     monkeypatch.setattr(actionable_alerts, "raise_actionable", raise_actionable)
+    monkeypatch.setattr(actionable_alerts, "trade_closed", _still_open)  # TR-006: no database here
     monkeypatch.setattr(app_db, "get_sessionmaker", lambda: _Session)
     first = _ctx("A", "Early", 1, ("A-27", "61.75", "CE", "100"))
     later = _ctx("B", "Late", 2, ("A-28", "99.00", "PE", "5"))

@@ -4,8 +4,9 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import api from '@/services/api'
 
-export const MONITORING_REFRESH_MS = 30000
-export const MONITORING_MAX_AGE_MS = 90000 // an answer older than three refresh cycles is not used
+// TR-051: this is time ADDED to the 2 minutes the server waits for the worker's beat (REQ-115 AC-6), so it is short
+export const MONITORING_REFRESH_MS = 10000
+export const MONITORING_MAX_AGE_MS = 90000 // an answer older than this is not used
 // pending owner read: the words used only when the server could not answer at all
 export const MONITORING_UNREAD_BADGE = 'Monitoring paused'
 export const MONITORING_UNREAD_HEALTH = 'Health unknown'
