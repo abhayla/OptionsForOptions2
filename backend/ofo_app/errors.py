@@ -666,6 +666,11 @@ def refuse_request(loc: tuple[str, ...], kind: str, value: object = None) -> NoR
     raise RequestValidationError([{"type": kind, "loc": loc, "msg": kind, "input": value}])
 
 
+def refuse_cross_site() -> NoReturn:
+    """Refuse a request another website's page made (``ofo_app.cross_site``): the fixed 403 catalogue answer."""
+    raise StarletteHTTPException(403)
+
+
 def _validation_problems(exc: RequestValidationError) -> list[tuple[tuple[object, ...], str]]:
     """Each problem's location and type only: `input`, `ctx` and `msg` can hold the request's values."""
     return [(tuple(e.get("loc", ())), str(e.get("type", ""))) for e in exc.errors()]
@@ -736,6 +741,10 @@ async def handle_error(request: Request, exc: Exception) -> ClosedResponse:
     return _internal_response(exc, request)
 
 
+#: (method, headers, host:port the request was sent to) -> True when the request must not reach a route.
+RefusedRequest = Callable[[str, Mapping[str, str], str], bool]
+
+
 class _Boundary:
     """Inner ASGI middleware: an exception the framework's own middleware did not answer is answered here, through
     `handle_error`, and NOT re-raised, so no server logger ever receives the raw exception.
@@ -744,9 +753,11 @@ class _Boundary:
     or a sealed redirect; anything else (a raw Response, a mounted app, a framework default) is dropped, whole, and
     answered with the internal-system message. `exempt` is a set of exact (method, path) pairs."""
 
-    def __init__(self, app: ASGIApp, exempt: frozenset[tuple[str, str]] = frozenset()) -> None:
+    def __init__(self, app: ASGIApp, exempt: frozenset[tuple[str, str]] = frozenset(),
+                 refused: RefusedRequest | None = None) -> None:
         self.app = app
         self.exempt = exempt
+        self.refused = refused
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] != "http":
@@ -783,6 +794,10 @@ class _Boundary:
             await send(message)
 
         try:
+            if self.refused is not None:
+                request = Request(scope)
+                if self.refused(scope["method"], request.headers, request.url.netloc):
+                    refuse_cross_site()
             await self.app(scope, receive, tracking_send)
         except Exception as exc:
             response = await handle_error(Request(scope), exc)
@@ -794,13 +809,14 @@ class _Boundary:
             await response(scope, receive, send)
 
 
-def install(app: FastAPI) -> None:
+def install(app: FastAPI, refused: RefusedRequest | None = None) -> None:
     """Route every error through `handle_error`: the framework's own HTTP and validation handlers are replaced too,
-    so their default bodies (which echo `detail` and the request's values) never reach a user."""
+    so their default bodies (which echo `detail` and the request's values) never reach a user. ``refused`` is the
+    app-wide request check (``ofo_app.cross_site``), run by the boundary before anything else sees the request."""
     install_redaction()
     for exc_type in (Exception, StarletteHTTPException, RequestValidationError):
         app.add_exception_handler(exc_type, handle_error)
     docs = {("GET", url) for url in (app.docs_url, app.redoc_url, app.openapi_url,
                                       app.swagger_ui_oauth2_redirect_url if app.docs_url else None) if url}
-    app.add_middleware(_Boundary, exempt=frozenset(docs))
+    app.add_middleware(_Boundary, exempt=frozenset(docs), refused=refused)
     app.add_middleware(RequestLog)  # outermost (added last): one INFO line per request (route template, status, ms)

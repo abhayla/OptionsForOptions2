@@ -7,6 +7,7 @@ its global handler (main.py:293-307), no handler here returns str(exc): every er
 
 from __future__ import annotations
 
+import functools
 import logging
 import os
 from collections.abc import AsyncIterator
@@ -18,6 +19,7 @@ from ofo.broker import rate_limit as _rate_limit
 
 from ofo_app import (
     catalogue_refresh,
+    cross_site,
     errors,
     event_loop,
     execute_replay_switch,
@@ -183,7 +185,8 @@ def create_app(broker_config: BrokerConfig | None = None) -> FastAPI:
         "docs_url": None, "redoc_url": None, "openapi_url": None}
     app = FastAPI(title="OptionsForOptions2 API", version="0.1.0", lifespan=_lifespan, redirect_slashes=False, **docs)
     app.router.route_class = errors.ClosedRoute  # every route added on the app itself goes through the response door
-    errors.install(app)
+    # issue #401: every state-changing route, present and future, refuses another website's page
+    errors.install(app, refused=functools.partial(cross_site.refuses_change, frontend_origin=config.frontend_origin))
     errors.set_frontend_origin(config.frontend_origin)  # write-once (#159)
     if scenario_mode.scenario_requested():  # first: scenario test data and the real Kite feed never run together
         scenario_mode.require_no_live_market(live_market.live_requested())
