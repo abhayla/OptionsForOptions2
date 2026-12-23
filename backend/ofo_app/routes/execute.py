@@ -98,7 +98,6 @@ from ofo_app.return_book import read_book
 from ofo_app.routes.broker import current_user_ref
 from ofo_app.routes.outcome import RequestSeq, get_settings_reader, load_charge_rates
 from ofo_app.routes.strategies import StrategyRefused
-from ofo_app.scenario_guard import check_screen_isolation
 
 #: R9 (as the paper door's ``COMMIT_DEADLINE_S``): the page gives up at 10 s and may press again, so a request that only
 #: reaches its commit after 8 s refuses ``order_request_too_slow`` with nothing stored and its key freed. B2 item 3: the
@@ -451,8 +450,6 @@ class _Held:
 
 async def _execute(req: _Request, stored: Any) -> ExecuteOut:
     plan_number, order_rows = await _reserve_number(req)
-    # #659: before any plan is stored or basket built; a marker that cannot be read raises, so nothing is answered
-    await check_screen_isolation(req.db, req.user_ref, req.strategy_id)
     history = await plans.plans_for(req.db, req.user_ref, req.strategy_id)
     adopted = await books.adopted_for(req.db, req.user_ref, req.strategy_id)
     units = ep.held_units(history, adopted)  # ADR-096

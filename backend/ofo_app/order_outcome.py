@@ -224,7 +224,10 @@ async def guard_paper_outcome(strategy_id: int, db: Annotated[Any, Depends(get_d
 async def guard_real_outcome(strategy_id: int, db: Annotated[Any, Depends(get_db)],
                              user_ref: Annotated[str, Depends(current_user_ref)],
                              request: Request) -> AsyncIterator[None]:
-    """The dependency of the real Execute door (the Return door records an outcome and is not guarded)."""
+    """The dependency of the real Execute door (the Return door records an outcome and is not guarded). #659: the live /
+    scenario line is checked first, so a refused strategy gets no attempt row and Zerodha is not read."""
+    from ofo_app.scenario_guard import check_screen_isolation  # noqa: PLC0415 - it imports the broker route
+    await check_screen_isolation(db, user_ref, strategy_id)
     async with attempt("real", strategy_id, db, user_ref, request):
         yield
 

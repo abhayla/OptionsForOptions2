@@ -16,9 +16,10 @@ Every other answer of the marker read refuses with 409 ``scenario_no_orders`` be
 mutating route reaching a stored strategy (``READ_ROUTES`` excepted): ``{strategy_id}`` in the path, an alert or
 suggestion id in the path (its strategy), or the ids of a bulk delete. It refuses with 409
 ``scenario_strategy_isolated``; a marker that cannot be read refuses too, as 503
-``internal_system_service_unavailable`` (try again), with a log line. The two REAL order routes are the exception:
-they call ``check_screen_isolation`` inside their own door (before anything is committed or returned), so their
-order-path refusal still runs before any database use. The paper order routes are left to ``guard_paper_order``, which
+``internal_system_service_unavailable`` (try again), with a log line. The two REAL order routes are the exception,
+so their order-path refusal still runs before any database use: they call ``check_screen_isolation``, Execute as the
+first step of ``order_outcome.guard_real_outcome`` (before the attempt row is committed and before Zerodha is read),
+the Return door after its load. The paper order routes are left to ``guard_paper_order``, which
 runs after the route's arrival stamp, so the commit deadline counts its database wait.
 
 ``check_screen_isolation`` is the screen check's cross-case refusal (decision 4): a scenario strategy in live mode and

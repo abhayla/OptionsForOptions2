@@ -135,6 +135,7 @@ _SET = text("UPDATE public.strategies SET scenario_id = :marker WHERE id = :id")
 _ROW = text("SELECT name, revision, deleted_at FROM public.strategies WHERE id = :id")
 _ALERT = text("INSERT INTO public.adjustment_suggestions (strategy_id, rule_id, kind, outcome, shown_at) "
               "VALUES (:id, 'r' || gen_random_uuid(), NULL, 'open', now()) RETURNING id")
+_ATTEMPTS = text("SELECT count(*) FROM public.order_attempts WHERE strategy_id = :id")
 _ALERT_ROW = text("SELECT outcome, answer FROM public.adjustment_suggestions WHERE id = :id")
 
 
@@ -150,12 +151,16 @@ async def test_each_marker_state_on_real_rows(  # noqa: PLR0913
     async with app_db_url.begin() as conn:
         alert = (await conn.execute(_ALERT, {"id": sid})).scalar_one()
         before = (await conn.execute(_ROW, {"id": sid})).one()
+        attempts = (await conn.execute(_ATTEMPTS, {"id": sid})).scalar_one()
     app = _app(monkeypatch, mode, None)
     from ofo_app.routes import execute, execution_return  # noqa: PLC0415
     for door in (execute, execution_return):  # a session is there, so only the marker stands between it and a basket
         app.dependency_overrides[door.get_kite_session] = lambda: object()  # noqa: PLW0108
 
-    async def numbered(_req):  # Zerodha's book read, the step before the door's own check
+    book_reads: list[int] = []
+
+    async def numbered(_req):  # Zerodha's book read
+        book_reads.append(1)
         return 1, []
 
     monkeypatch.setattr(execute, "_reserve_number", numbered)
@@ -180,9 +185,11 @@ async def test_each_marker_state_on_real_rows(  # noqa: PLR0913
     async with app_db_url.connect() as conn:
         after = (await conn.execute(_ROW, {"id": sid})).one()
         alert_after = (await conn.execute(_ALERT_ROW, {"id": alert})).one()
+        attempts_after = (await conn.execute(_ATTEMPTS, {"id": sid})).scalar_one()
     if refused:
         assert [a for a in answers if a[2:] != (CONFLICT, ISOLATED)] == []
         assert after == before and tuple(alert_after) == ("open", None)
+        assert (attempts_after, book_reads) == (attempts, [])  # refused before the attempt row and Zerodha's book
     else:
         assert [a for a in answers if a[3] == ISOLATED] == []  # a real or same-scenario strategy passes the guard
 
