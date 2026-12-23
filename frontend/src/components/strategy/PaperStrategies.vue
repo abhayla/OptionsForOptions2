@@ -178,7 +178,7 @@
       </template>
     </template>
     <!-- GC-TP step 4b round 2 (REQ-109 AC-4; Sensibull 166-173): every exit goes through the shared confirm list, in lots -->
-    <PaperConfirmDialog :open="!!confirm" :kind="confirmKind" :orders="confirm ? confirm.orders : []" :strategy-id="confirm ? confirm.id : ''" :busy="busy" :blocked="exitGate.notLive.value || listStale" :error="dialogError || (confirm && exitGate.notLive.value ? dialogNotLiveText() : '') || (confirm && listStale ? staleText : '')" :state="dialogState" :locked="!!(confirm && isUnknown(confirm.id))" :locked-at-ms="confirm && isUnknown(confirm.id) ? (exitRec.cur(confirm.id)?.at ?? 0) : 0" @confirm="doExit" @cancel="userCancelExit" @orderbook="openOrderbook" />
+    <PaperConfirmDialog :open="!!confirm" :held-position="!!confirm?.held" :not-live-line="heldNotLiveLine" :kind="confirmKind" :orders="confirm ? confirm.orders : []" :strategy-id="confirm ? confirm.id : ''" :busy="busy" :blocked="exitGate.notLive.value || listStale" :error="dialogError || (confirm && exitGate.notLive.value ? dialogNotLiveText() : '') || (confirm && listStale ? staleText : '')" :state="dialogState" :locked="!!(confirm && isUnknown(confirm.id))" :locked-at-ms="confirm && isUnknown(confirm.id) ? (exitRec.cur(confirm.id)?.at ?? 0) : 0" @confirm="doExit" @cancel="userCancelExit" @orderbook="openOrderbook" />
   </section>
 </template>
 
@@ -201,7 +201,7 @@ import PlanDoor from '@/components/strategy/PlanDoor.vue'
 import AfterChargesTap from '@/components/common/AfterChargesTap.vue'
 import PaperConfirmDialog from '@/components/strategy/PaperConfirmDialog.vue'
 import HeldNote from '@/components/strategy/HeldNote.vue'
-import { PRICE_GREYED_CLASS, pausedOnce, pausedText, priceScope } from '@/lib/priceState'
+import { PRICE_GREYED_CLASS, notLiveEntryLine, pausedOnce, pausedText, priceScope } from '@/lib/priceState'
 import { ALL_CLOSED_TEXT, DECAY_LEFT_TODAY_HEADING, GREEK_COLUMNS, PAPER_NO_FIGURE, PAPER_NOT_CONNECTED, PAPER_PAUSED, SHOW_CLOSED_LABEL, exitRowsFor, isOpenGroup, realExitRowsFor, readPaperList, visibleGroups } from '@/lib/paperList'
 import { usePriceFreshness } from '@/lib/priceState'
 import { createExitRecords } from '@/lib/exitRecord'
@@ -333,6 +333,7 @@ const greyOf = (g) => (many.value && scope.value.ids.has(g.id) ? PRICE_GREYED_CL
 const dialogLegsNotLive = () => {
   const c = confirm.value
   if (!c) return false
+  if (c.held) return false // ADR-330 (79): the user types a held exit's price, so no live leg price is waited for
   if (c.kind === 'real') return false // a real position has no paper legs to price: the server stores the record and refuses a closed market (ADR-330 (60)) before it stores anything
   const g = (items.value ?? []).find((x) => String(x.id) === String(c.id))
   return exitLegsNotLive(g?.state, g?.positions?.map((p) => ({ id: p.contractId, live: p.live })), c.orders.map((o) => o.contract_id))
@@ -341,7 +342,7 @@ const dialogLegsNotLive = () => {
 const noPriceIdsOf = (g, ids) => (stale.value ? null : legsNoPrice(g?.state, g?.positions?.map((p) => ({ id: p.contractId, live: p.live })), ids))
 const namesOfIds = (g, ids) => ids.map((id) => g.positions.find((p) => p.contractId === id)?.name).filter(Boolean)
 const noPriceNames = (g) => { const ids = noPriceIdsOf(g, tickedOpen(g).map((p) => p.contractId)); return ids ? namesOfIds(g, ids) : null }
-const noPriceLine = (g) => { const n = noPriceNames(g); return n ? exitEndText('no_price', n) : null }
+const noPriceLine = (g) => { const n = g.held ? null : noPriceNames(g); return n ? exitEndText('no_price', n) : null } // a held exit needs no app price (ADR-330 (79))
 function dialogNotLiveText() {
   const c = confirm.value
   const g = (items.value ?? []).find((x) => String(x.id) === String(c?.id))
@@ -367,6 +368,14 @@ const unreadOrderLine = computed(() => {
   // only an order of a strategy this list holds (all of them when nothing loaded): never a basket preparation (`execute:<id>`) or a strategy no longer listed
   const listed = items.value === null ? null : new Set(items.value.map((g) => String(g.id)))
   return [...exitLockIds(), ...addLockIds()].some((id) => (listed ? listed.has(String(id)) : /^\d+$/.test(String(id)))) ? PAPER_UNKNOWN_TEXT : ''
+})
+// ADR-330 (79), (28): a held exit is saved like a held entry: with prices not live the user ticks the line first (a roll or a
+// part exit stores the index value the app last held; the server refuses it without the tick)
+const heldNotLiveLine = computed(() => {
+  const c = confirm.value
+  if (!c?.held) return ''
+  const g = (items.value ?? []).find((x) => String(x.id) === String(c.id))
+  return g && g.state !== 'LIVE' ? notLiveEntryLine(lastGoodAt.value) : ''
 })
 const exitGate = usePaperExit({ readFailed: errorParts, held: items, busy: () => busy.value, pending: () => listStale.value, changed: false, notLive: dialogLegsNotLive })
 const loading = ref(true)
@@ -712,7 +721,7 @@ function ask(g, rows) {
 // the dialog posts the rows as edited (lots x lot size, the typed price); a refusal stays in the dialog with the server's text
 // Lane FJ item 1: ONE key rule (lib/unknownLocks.js orderKeyFor): the key is the dialog's, made at this Confirm press; the same orders of the same strategy while their
 // record is open (unknown, or "not stored") send the key already held; a lock of an undecided exit (this tab, another tab, an earlier instance) sends nothing.
-async function doExit(orders, _held = null, _ticked = false, dialogKey = null) {
+async function doExit(orders, _held = null, ticked = false, dialogKey = null) {
   const c = confirm.value
   if (!c) return endExit('changed', [])
   if (busy.value) return endExit('busy', c.names)
@@ -738,7 +747,7 @@ async function doExit(orders, _held = null, _ticked = false, dialogKey = null) {
   // written BEFORE the post goes out (`out`: `at` is when it went out): a list left, reloaded or opened in a second tab meanwhile is covered too; a definite answer removes it
   let reply = null
   try {
-    reply = await addToPaper(api, c.id, orders, [], null, null, null, false, key, props.exitAlertId) // no suggestion ids: { orders, client_request_id } plus exit_alert_id from the Alerts door
+    reply = await addToPaper(api, c.id, orders, [], null, null, null, c.held && ticked, key, props.exitAlertId) // no suggestion ids: { orders, client_request_id } plus exit_alert_id from the Alerts door
   } catch (e) {
     const outcome = paperPostOutcome(e)
     dialogState.value = outcome

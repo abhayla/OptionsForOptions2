@@ -12,9 +12,10 @@ goes out as an exact Decimal string beside the server's own text).
   ofo_app.tracked_contracts.resolve (a stored contract id reaches a feed key only there). A contract that is not live,
   or whose price is stale or missing, has no unbooked figure, and the strategy's unbooked and total are absent with
   the pause reason (AC-5). Booked is always known.
-- POST takes typed prices (AC-1): each must be above 0 and a multiple of 0.05; an exit may not exceed the open
-  quantity; only the kinds open, add and exit are accepted from a request (settle and stop are server-only). All
-  orders of one call are stored in one transaction (paper_store.place) or none are.
+- POST takes typed prices (AC-1): each must be above 0 and a multiple of 0.05; an exit is priced by the server,
+  except on a position held at the user's broker, whose typed exit price is booked (ADR-330 (79)); an exit may not
+  exceed the open quantity; only the kinds open, add and exit are accepted from a request (settle and stop are
+  server-only). All orders of one call are stored in one transaction (paper_store.place) or none are.
 - Answer states: no such strategy or another user's -> 404; a strategy with no orders -> 404 on GET; an empty order
   list, a bad price or kind -> 422 with the reason text.
 - This module imports nothing from the order path (tests_app/test_paper_order_door.py walks its import graph).
@@ -1587,8 +1588,8 @@ async def _records_door(db: Any, strategy_id: int, kind: str) -> bool:
 
 async def _note_records(db: Any, user_ref: str, strategy_id: int, orders: Sequence[Any], facts: tuple) -> None:
     """A held position's action, already written to its own book in this transaction, is also noted as one record per
-    action: the row's "Not sent to Zerodha" line (ADR-330 (73)). ``facts``: the server's exit prices, the time, the
-    request key."""
+    action: the row's "Not sent to Zerodha" line (ADR-330 (73)). ``facts``: the server's exit prices (empty for a held
+    position: its typed price stands, ADR-330 (79)), the time, the request key."""
     exit_prices, at, key = facts
     for action in dict.fromkeys(o.kind for o in orders):
         legs = [real_action_store.Leg(o.contract_id, o.side, o.quantity, exit_prices.get(i, o.price))
@@ -1752,8 +1753,13 @@ async def _place_orders(  # noqa: C901, PLR0912, PLR0913, PLR0915
     cancelled (read in the transaction that cancelled them); ``stage['commit_started']`` is set just before the commit
     (from there the outcome is unknown to the caller until it returns)."""
     user_ref, ctx, feed, now, rates, tracked_reader, settings = deps
+    # ADR-330 (79): a position held at the user's broker (ADR-292) books the price the user typed for an exit too (and
+    # the exit half of a roll). Every other exit's price is the server's (C10).
+    held_position = bool(stage.get("noted"))
     for order in body.orders:
-        if order.kind != "exit" and order.price > 0:  # C10: exit prices are the server's; 0 or less: below
+        if held_position and order.kind == "exit":
+            _check_price(order.price)  # required, above 0, on the 0.05 step: never a silent server price
+        elif order.kind != "exit" and order.price > 0:  # 0 or less: below
             _check_price(order.price)
     contracts = await tracked_contracts.resolve(db, sorted({o.contract_id for o in body.orders}))
     state = {c.contract_id: c for c in contracts}
@@ -1773,7 +1779,9 @@ async def _place_orders(  # noqa: C901, PLR0912, PLR0913, PLR0915
     placed_at = now()
     may_act.refuse_unless_allowed(ctx, "place", placed_at)  # ADR-212: before any price read
     await release_connection(db)  # only reads so far (the strategy row lock is taken in place_checked, below)
-    exit_prices = await _server_exit_prices(ctx, feed, stored.saved.definition.underlying, body.orders, state)
+    # ADR-330 (79): a held exit reads no leg price, as the held entry door reads none; {} = the typed price is booked
+    exit_prices = ({} if held_position else
+                   await _server_exit_prices(ctx, feed, stored.saved.definition.underlying, body.orders, state))
     # only a strategy with no paper order yet can be at its first fill (a book never shrinks): a later fill reads no IV
     records = stage.get("records", False)  # Lane R1: a real action is stored as a record, never a paper order
     if records and body.held is not None:

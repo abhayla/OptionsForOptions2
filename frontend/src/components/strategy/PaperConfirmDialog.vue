@@ -19,10 +19,11 @@
           <input v-model="row.lots" :disabled="state === 'placed' || marketState === 'checking'" type="text" inputmode="numeric" class="h-9 w-14 rounded border border-line px-2 text-right" :aria-label="`Lots for ${row.text}`" data-testid="paper-lots" />
         </label>
         <!-- GC-ICGUIDE g21 (audit C10): the server prices an exit (live price, or the last close after hours), so it is text here -->
-        <span v-if="row.kind === 'exit'" class="flex items-center gap-1" data-testid="paper-exit-price">
+        <span v-if="row.kind === 'exit' && !heldPosition" class="flex items-center gap-1" data-testid="paper-exit-price">
           <span class="text-ink-muted">Price</span>
           <span class="text-xs text-ink-muted">{{ row.price ? `about ${row.price}${quoteClock(row) ? ', as of ' + quoteClock(row) : ''}, ` : '' }}{{ PAPER_EXIT_PRICED_BY_SERVER_TEXT }}</span>
         </span>
+        <!-- ADR-330 (79): a position held at the user's broker books the price he types, for an exit too; the box starts empty -->
         <label v-else class="flex items-center gap-1">
           <span class="text-ink-muted">Price</span>
           <input v-model="row.price" :disabled="state === 'placed'" type="text" inputmode="decimal" class="h-9 w-24 rounded border border-line px-2 text-right" :aria-label="`Price for ${row.text}`" data-testid="paper-price" />
@@ -119,6 +120,7 @@ const props = defineProps({
   holdMs: { type: Number, default: PAPER_UNKNOWN_HOLD_MS },
   locked: { type: Boolean, default: false }, // Lane U r1 (ADR-016/017/019): an unknown outcome is unresolved: Confirm stays off until the page's re-read decides (never a timer)
   lockedAtMs: { type: Number, default: 0 }, // #870 page half: when the unknown reply came (ms); the 120 s window counts from then, not from this opening. 0 = from when the lock is first seen
+  heldPosition: { type: Boolean, default: false }, // ADR-330 (79): the position is held at the user's broker: every exit row takes his typed price
   firstBasket: { type: Boolean, default: false }, // GC-TRACK1 k10: offer "Held at my broker" (the strategy's first basket only)
   strategyId: { type: [Number, String], default: '' }, // GC-ICFIX Issue 10: with it, exit rows ask the server whether the exit widens the maximum loss
   note: { type: String, default: '' }, // ADR-330 (59): the page's one line about a staged change an Exit all will discard (pending owner read)
@@ -132,8 +134,10 @@ const emit = defineEmits(['confirm', 'cancel', 'orderbook'])
 
 const rows = ref([])
 const stopLines = computed(() => cancelledStopLines(props.cancelledStops))
-watch(() => [props.open, props.orders], () => {
-  if (props.open) rows.value = props.orders.map((o) => ({ ...o, lots: String(o.lots), price: String(o.price ?? '') }))
+// ADR-330 (79): a held exit's box starts empty (never a price the user did not type), with no note about the app's own price
+const typedExit = (o) => o.kind === 'exit' && props.heldPosition
+watch(() => [props.open, props.orders, props.heldPosition], () => {
+  if (props.open) rows.value = props.orders.map((o) => ({ ...o, lots: String(o.lots), price: typedExit(o) ? '' : String(o.price ?? ''), price_note: typedExit(o) ? '' : o.price_note }))
 }, { immediate: true })
 
 // D-09: the time of the quote an exit row shows (its own quote time from the book, India time); '' when the server gave none
@@ -153,13 +157,13 @@ function noteServerTime(data) {
 }
 const ageNowMs = computed(() => props.nowMs || clockReadingMs(serverClock.value, openedAtMs.value))
 // FJ2-9 (O-P-01): a blocked exit says the page's one reason; FJ2-6 (ADR-330 (60), (63)): with the market closed the dialog says ONE thing, the server's closed line; "the server prices the exit when you confirm" would promise a confirm that cannot happen
-const ageLine = computed(() => (marketState.value === 'closed' || props.blocked ? { state: '', text: '' } : priceAgeLine(rows.value, { nowMs: ageNowMs.value, notLive: !!props.notLiveLine })))
+const ageLine = computed(() => (marketState.value === 'closed' || props.blocked || props.heldPosition ? { state: '', text: '' } : priceAgeLine(rows.value, { nowMs: ageNowMs.value, notLive: !!props.notLiveLine })))
 
 // GC-TP step 3b2: the title says what the list holds (adds, exits or both)
 const title = computed(() => (kindLocked.value ? 'Exit positions' : paperDialogTitle(props.orders, props.kind))) // an unreadable kind has no kind word (positionKindWord throws on purpose); the title stays neutral
 const isReal = computed(() => props.kind === 'real')
 const realDialogText = computed(() => (rows.value.some((r) => r.kind === 'exit') ? REAL_EXIT_DIALOG_TEXT : REAL_ADD_DIALOG_TEXT))
-const reasons = computed(() => rows.value.map((r) => (!paperLotsOk(r.lots) ? PAPER_LOTS_REASON : (r.kind !== 'exit' && !paperPriceOk(r.price)) ? paperPriceReason(r.price) : '')))
+const reasons = computed(() => rows.value.map((r) => (!paperLotsOk(r.lots) ? PAPER_LOTS_REASON : ((r.kind !== 'exit' || props.heldPosition) && !paperPriceOk(r.price)) ? paperPriceReason(r.price) : '')))
 const notLiveAck = ref(false)
 // FA2 item 2: reset on the OPENING only; the line's text carries "as of HH:MM" and changes every minute, which must not un-tick the box
 watch(() => props.open, () => { notLiveAck.value = false }) // each opening asks again
@@ -171,7 +175,8 @@ const ready = computed(() => rows.value.length > 0 && reasons.value.every((r) =>
 
 // the quantity is a count of units (whole lots x the lot size the order carries), not money
 const unitsOf = (r) => r.lots * r.lot_size
-const orderOf = (r) => ({ contract_id: r.contract_id, side: r.side, quantity: unitsOf(r), price: r.kind === 'exit' ? '0' : String(r.price).trim(), kind: r.kind }) // price: as typed; an exit's is the server's (ignored)
+const orderOf = (r) => ({ contract_id: r.contract_id, side: r.side, quantity: unitsOf(r), price: r.kind === 'exit' && !props.heldPosition ? '0' : String(r.price).trim(), kind: r.kind }) // price: as typed; a paper exit's is the server's (ignored)
+const askOrderOf = (r) => (r.kind === 'exit' ? { ...orderOf(r), price: '0' } : orderOf(r)) // the read-only risk questions judge an exit's contract and units, never its price
 
 // GC-ICFIX Issue 10 (ADR-256): the screen compares nothing; it shows the server's line when `widens` is true. Fail closed: a read that fails or answers
 // something unusable shows "could not check" (exitState 'unchecked'); while it runs, 'checking'; no exit row: '' (nothing).
@@ -227,7 +232,7 @@ async function askExitRisk() {
   let state = 'unchecked'
   let line = ''
   try {
-    const { data } = await api.get(`/paper/strategies/${props.strategyId}/exit-risk`, { params: { orders: JSON.stringify(basket.map(orderOf)) } })
+    const { data } = await api.get(`/paper/strategies/${props.strategyId}/exit-risk`, { params: { orders: JSON.stringify(basket.map(askOrderOf)) } })
     noteServerTime(data)
     if (data?.state === 'no') state = ''
     else if (data?.state === 'yes' && typeof data.warning_text === 'string' && data.warning_text) { state = 'risk'; line = data.warning_text }
@@ -251,7 +256,7 @@ const ARMED_ASK_TICK = '0.05'
 const armedSigOf = (list) => list.map((r) => `${r.contract_id}|${r.side}|${String(r.lots).trim()}|${r.kind}`).join(';')
 const armedSigNow = computed(() => armedSigOf(rows.value))
 const armedSigAsked = ref('')
-const armedOrderOf = (r) => ({ ...orderOf(r), price: r.kind === 'exit' ? '0' : paperPriceOk(r.price) ? String(r.price).trim() : ARMED_ASK_TICK })
+const armedOrderOf = (r) => ({ ...askOrderOf(r), price: r.kind === 'exit' ? '0' : paperPriceOk(r.price) ? String(r.price).trim() : ARMED_ASK_TICK })
 const armedShown = computed(() => (armedSigAsked.value === armedSigNow.value ? armedLines.value : []))
 const armedUncheckedShown = computed(() => armedUnchecked.value && armedSigAsked.value === armedSigNow.value)
 async function askArmedExits() {
