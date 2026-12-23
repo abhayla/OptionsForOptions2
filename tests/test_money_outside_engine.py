@@ -65,10 +65,6 @@ KNOWN_ON_MAIN: dict[str, tuple[str, ...]] = {
     "backend/ofo/outcome/service.py": (
         'times += list(snapshot.ended_times.values())  # ADR-077: times kept after the subscription ended',
     ),
-    "backend/ofo/rules/inputs.py": (
-        'values[InputName.PNL_PCT_OF_MAX_PROFIT] = pnl * 100 / metrics.max_profit',
-        'values[InputName.PNL_PCT_OF_MAX_LOSS] = -pnl * 100 / metrics.max_loss',
-    ),
     "backend/ofo/table/model.py": (
         'return value * sign * quantity',
         'entry_value = core.entry_price * core.quantity',

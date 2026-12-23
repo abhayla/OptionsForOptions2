@@ -237,6 +237,15 @@ def maximums_after_charges(metrics: StrategyMetrics, charges: Decimal | None
             metrics.max_loss if isinstance(metrics.max_loss, _Unlimited) else metrics.max_loss + charges)
 
 
+def pnl_percent_of_maximums(pnl: Decimal, metrics: StrategyMetrics) -> tuple[Decimal | None, Decimal | None]:
+    """(``pnl`` as a percent of max profit, the loss as a positive percent of max loss), unrounded: the two rule inputs
+    of ADR-011. A profit gives a negative percent of max loss, a loss a negative percent of max profit. None for a side
+    that is UNLIMITED or not above zero: no percent of it exists."""
+    profit, loss = metrics.max_profit, metrics.max_loss
+    return (None if isinstance(profit, _Unlimited) or profit <= 0 else pnl * 100 / profit,
+            None if isinstance(loss, _Unlimited) or loss <= 0 else -pnl * 100 / loss)
+
+
 def loss_regions_after_charges(strategy: Strategy, charges: Decimal) -> tuple[LossRegion, ...]:
     """W-125 (REQ-082 AC-2): the loss regions of a single-expiry strategy's expiry P&L LESS ``charges`` (a flat amount
     taken off every level, ADR-082). Same region logic as ``strategy_metrics`` (a region is found by walking the pieces,

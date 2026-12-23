@@ -20,6 +20,7 @@ from ofo.engine.legs import Action
 from ofo.money import zerodha_paise
 from ofo.orders.model import FillEvent, realised_pnl
 from ofo.outcome.service import _summary
+from ofo.rules.inputs import DataHealth, InputName, snapshot_from_strategy
 
 AT = datetime.datetime(2026, 10, 16, 10, 0, tzinfo=datetime.UTC)
 OTHER = {Action.BUY: Action.SELL, Action.SELL: Action.BUY}
@@ -148,3 +149,52 @@ def test_maximums_after_charges_by_hand(name, charges, profit, loss):
     shown = _shown_summary(EDGE_STRATEGIES[name], None if charges is None else D(charges))
     assert shown.max_profit == (None if profit is None else D(profit))
     assert shown.max_loss == (None if loss is None else D(loss))
+
+
+# ---- live P&L as a percent of max profit / max loss (ofo.rules.inputs, ADR-011) ------------------------------------
+
+
+NOW = datetime.datetime(2026, 10, 17, 11, 15, tzinfo=datetime.UTC)
+
+
+def _old_percents(strategy) -> tuple[object, object]:
+    """(PNL_PCT_OF_MAX_PROFIT, PNL_PCT_OF_MAX_LOSS); None = the input is left missing."""
+    if not strategy.is_single_expiry or any(leg.ltp is None for leg in strategy.legs):
+        return None, None
+    metrics, pnl = strategy_metrics(strategy), strategy.live_pnl()
+    of_profit = of_loss = None
+    if metrics.max_profit is not UNLIMITED and metrics.max_profit > 0:
+        of_profit = pnl * 100 / metrics.max_profit
+    if metrics.max_loss is not UNLIMITED and metrics.max_loss > 0:
+        of_loss = -pnl * 100 / metrics.max_loss
+    return of_profit, of_loss
+
+
+def _rule_percents(strategy) -> tuple[object, object]:
+    snapshot = snapshot_from_strategy(strategy, underlying_level=D("23200"), as_of=NOW,
+                                      data_health=DataHealth.AVAILABLE)
+    return snapshot.get(InputName.PNL_PCT_OF_MAX_PROFIT), snapshot.get(InputName.PNL_PCT_OF_MAX_LOSS)
+
+
+def test_rule_percents_equal_the_old_formula_on_every_position():
+    results = [(_rule_percents(s), _old_percents(s)) for s in all_strategies()]
+    for new, old in results:
+        assert tuple(map(exact, new)) == tuple(map(exact, old))
+    stated = [v for _, old in results for v in old if v is not None]
+    assert len(results) > 300 and len(stated) > 300
+    assert any(v < 0 for v in stated) and any(v > 0 for v in stated) and any(v == 0 for v in stated)
+
+
+@pytest.mark.parametrize("name, of_profit, of_loss", [
+    ("golden_condor", "20", "-16.69724770642201834862385321"),  # 1,365 / 6,825; -1,365 / 8,175, to 28 digits
+    ("unlimited_loss_short_call", "-31.20218579234972677595628415", None),  # -(28.55 / 91.50)
+    ("unlimited_profit_long_call", None, "96.61202185792349726775956284"),  # 88.40 / 91.50
+    ("zero_pnl", None, "0"),
+    ("zero_max_loss", "5", None),  # (5 + 5) / 200; no loss to be a percent of
+    ("cannot_win", None, "2.380952380952380952380952381"),  # -(-10 + 5) x 75 / (210 x 75)
+    ("no_ltp_on_one_leg", None, None),
+    ("calendar", None, None),
+])
+def test_rule_percents_by_hand(name, of_profit, of_loss):
+    got = _rule_percents(EDGE_STRATEGIES[name])
+    assert got == (None if of_profit is None else D(of_profit), None if of_loss is None else D(of_loss))
