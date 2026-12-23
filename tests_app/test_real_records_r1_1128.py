@@ -314,3 +314,12 @@ async def test_a_record_refused_by_the_market_closed_rule_leaves_no_open_attempt
     reply = await _post(app, stored.id, [_new(ids[0], "BUY", 65, "30", "exit")])
     assert reply.status_code >= HTTPStatus.BAD_REQUEST, reply.text[:300]
     assert "open" not in await _attempt_states(db, stored.id)  # a clean refusal: nothing was stored, nothing is unknown
+
+
+async def test_an_app_sent_real_exit_ignores_the_clients_price(db, notified):
+    """ADR-330 (79): only a position held at the user's broker books a typed price. A position sent from the app (not
+    held) records the server's own price, whatever the request says."""
+    app, stored, ids = await _sent_basket(db)
+    reply = await _post(app, stored.id, [_new(ids[0], "BUY", 65, "30", "exit")])
+    assert reply.status_code == HTTPStatus.CREATED, reply.text[:300]
+    assert reply.json()["record"]["price"] == "39.15"
