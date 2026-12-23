@@ -129,9 +129,12 @@ def _other(side):
     return "BUY" if side == "SELL" else "SELL"
 
 
+IRON_CONDOR_LEGS = 4
+
+
 async def test_the_plan_is_read_while_every_leg_is_held_as_planned(db, monkeypatch):
     plan = await _read_plan_after(db, monkeypatch, lambda c, s, q: [])
-    assert plan is not None and len(plan) == 4
+    assert plan is not None and len(plan) == IRON_CONDOR_LEGS
     assert {price for _, _, price in plan.values()} == {Decimal("10.00")}
 
 
