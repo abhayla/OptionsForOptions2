@@ -215,6 +215,10 @@ async def refuse_alert_over_roll(db: Any, user_ref: str, body: object, *, before
     conflict = next((c for c in found if c not in had), None)
     if conflict is None:
         return
+    if conflict.points is not None:
+        raise StrategyRefused("playbook_points_alert_over_roll", Failure.CONFLICT, message=render(
+            "playbook_points_alert_over_roll", points=conflict.points.normalize(), alert=conflict.alert,
+            value=conflict.value))
     template = ("playbook_alert_over_roll_distance" if conflict.basis == ROLL_MARKET_PERCENT
                 else "playbook_alert_under_roll_delta")
     raise StrategyRefused(template, Failure.CONFLICT,

@@ -165,10 +165,12 @@ async def _write(db: AsyncSession, user: str, key: str, raw: str | None, note: s
         if found is not None:
             await db.rollback()
             conflict, on_trade = found
-            template = ("adjust_preference_refused_roll_alert" if conflict.basis == ROLL_MARKET_PERCENT
-                        else "adjust_preference_refused_roll_delta") + ("_trade" if on_trade else "")
+            template = ("adjust_preference_refused_roll_delta" if conflict.basis != ROLL_MARKET_PERCENT
+                        else "adjust_preference_refused_roll_alert" if conflict.points is None
+                        else "adjust_preference_refused_roll_points") + ("_trade" if on_trade else "")
+            slots = {} if conflict.points is None else {"points": format(conflict.points.normalize(), "f")}
             return respond(RefusedOut(reason=render_explanation(template, alert=format(conflict.alert, "f"),
-                                                                value=format(conflict.value, "f"))), 422)
+                                                                value=format(conflict.value, "f"), **slots)), 422)
         await db.commit()
     except SettingRefused as exc:
         await db.rollback()

@@ -38,6 +38,8 @@ from ofo.adjustment import liquidity, what_changes
 from ofo.adjustment.approaches import (
     APPROACH_IDS,
     NO_CHANGE,
+    ROLL_ENTRY_DISTANCE,
+    ROLL_MARKET_PERCENT,
     AlertLines,
     ApproachLegs,
     ChainRow,
@@ -872,6 +874,20 @@ async def _margins_of(built_list: Sequence[tuple[str, ApproachLegs | None]], mar
     return {a: block for (a, _b), block in zip(todo, blocks, strict=True)}
 
 
+_ROLL_WORDS = {"delta": "adjust_roll_by_delta", "points": "adjust_roll_by_points",
+               ROLL_MARKET_PERCENT: "adjust_roll_by_percent", ROLL_ENTRY_DISTANCE: "adjust_roll_by_entry"}
+
+
+def _setting_words(built: ApproachLegs) -> str | None:
+    """Which setting picked a roll's strike and whose it is; None for a refused roll or an approach with no roll."""
+    words = _ROLL_WORDS.get(built.step_basis)
+    if words is None or built.step_value is None or built.refusal_message is not None \
+            or built.basis_source not in ("strategy", "user", "default"):
+        return None
+    return render_explanation(words, value=format(built.step_value, "f"),
+                              source=render_explanation(f"adjust_roll_source_{built.basis_source}"))
+
+
 def _approach_item(a: str, built: ApproachLegs | None, priced: Mapping[str, Priced], pop_on: bool,
                    margin: dict | None) -> dict[str, Any]:
     """One approach of the reply: unknown id -> refused by name (attack 2); refused -> its reason; else the full
@@ -882,6 +898,7 @@ def _approach_item(a: str, built: ApproachLegs | None, priced: Mapping[str, Pric
                             "kind": built.kind, "side": built.side, "step_basis": built.step_basis,
                             "step_value": None if built.step_value is None else _money(built.step_value),
                             "basis_source": built.basis_source,  # ADR-243: the basis's source per roll
+                            "setting_words": _setting_words(built),  # ADR-331 (7)
                             "refusal": built.refusal_message, "warnings": list(built.warning_messages)}
     if built.refusal_message is None:
         item |= {"trades": [_leg_out(t) for t in built.trades], "after_legs": [_leg_out(x) for x in built.after],

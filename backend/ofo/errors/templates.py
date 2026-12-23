@@ -1490,6 +1490,11 @@ _ADJUSTMENT_TEMPLATES: tuple[MessageTemplate, ...] = (
           "This delta alert fires at {alert}, so your roll target delta of {value} would set it off again at once.",
           "Nothing was saved.", "This save.", "Enter an alert of {value} or more, or first lower your target delta.",
           {"alert": PlainNumber, "value": PlainNumber}),
+    _gate("playbook_points_alert_over_roll", _UI, 207,
+          "This alert fires within {points} points of a sold strike, {alert}% of NIFTY's last close, so your roll "
+          "distance of {value}% would set it off again at once.", "Nothing was saved.", "This save.",
+          "Enter a smaller alert, or first widen your roll distance.",
+          {"points": PlainNumber, "alert": PlainNumber, "value": PlainNumber}),
     _gate("adjust_roll_would_cross", _UI, 109,
           "Moving {leg} to {strikes} would cross the other short leg at {other}.",
           _ADJ_REFUSED, _ADJ_BLOCKED, _ADJ_PICK_OTHER, {"leg": LegRef, "strikes": Strikes, "other": Strikes}),

@@ -2737,6 +2737,29 @@ _EXPLANATIONS: tuple[ExplanationTemplate, ...] = (
                         "{value} on that trade would set it off again at once. Change that trade's alert first, or "
                         "keep the target delta at {alert} or less.",
                         {"alert": Recorded, "value": Recorded}),
+    ExplanationTemplate("adjust_preference_refused_roll_points", "rule",
+                        "Not saved. Your points alert fires within {points} points of a sold strike, which is {alert}% "
+                        "of NIFTY's last close, so a roll to {value}% would set it off again at once.",
+                        {"points": Recorded, "alert": Recorded, "value": Recorded}),
+    ExplanationTemplate("adjust_preference_refused_roll_points_trade", "rule",
+                        "Not saved. One of your open trades has its own points alert at {points} points, which is "
+                        "{alert}% of NIFTY's last close, so a roll to {value}% on that trade would set it off again at "
+                        "once.", {"points": Recorded, "alert": Recorded, "value": Recorded}),
+    ExplanationTemplate("adjust_roll_by_delta", "rule",
+                        "Picked by target delta, {value} or less. Roll method: {source}.",
+                        {"value": Recorded, "source": Explained}),
+    ExplanationTemplate("adjust_roll_by_percent", "rule",
+                        "Picked {value}% from the market. Roll method: {source}.",
+                        {"value": Recorded, "source": Explained}),
+    ExplanationTemplate("adjust_roll_by_entry", "rule",
+                        "Picked at the distance from the market at entry, {value} points. Roll method: {source}.",
+                        {"value": Recorded, "source": Explained}),
+    ExplanationTemplate("adjust_roll_by_points", "rule",
+                        "No delta in the price list, so picked {value} points from the market. Roll method: {source}.",
+                        {"value": Recorded, "source": Explained}),
+    ExplanationTemplate("adjust_roll_source_strategy", "rule", "this trade's own setting", {}),
+    ExplanationTemplate("adjust_roll_source_user", "rule", "your setting", {}),
+    ExplanationTemplate("adjust_roll_source_default", "rule", "the standard setting", {}),
     # GC-ALERT1 (REQ-170 AC-4, ADR-236 (2)): an alert record's words and a held alert's reason (pending owner read);
     # the alert gate's constants are tested equal to these texts (tests/strategy/test_alert_texts.py)
     ExplanationTemplate("alert_record_worse_than_last", "what_triggered", "Worse than the last one"),

@@ -13,6 +13,7 @@ preference and settings tables are insert-only, a committed row would stay for e
 from __future__ import annotations
 
 import hashlib
+import json
 import pathlib
 import sys
 from decimal import Decimal
@@ -294,3 +295,26 @@ async def test_the_save_checks_playbook_read_equals_the_stores_active_one_for_ev
         for tid in ("T-01", "T-03"):
             assert [str(x) for x in got[tid]["weekly"]] == [str(x) for x in want[tid]["weekly"]], (kind, tid)
             assert got[tid]["on"] == want[tid]["on"], (kind, tid)
+
+
+async def test_a_points_alert_is_checked_at_niftys_last_close_on_save(db):
+    """ADR-331 (7): 300 points at 23,400 is 1.29 %, so a 1.0 % roll would set it off again; refused, nothing written."""
+    from sqlalchemy import text  # noqa: PLC0415
+
+    from ofo_app import playbook_store  # noqa: PLC0415
+
+    app, _stored, _body = await _untyped(db)
+    user = next(iter(_users(app)))
+    await db.execute(text("INSERT INTO public.last_close (instrument_id, trade_date, price, price_at, source) "
+                          "VALUES ('NSE_INDEX:1001', DATE '2026-11-02', 23400, TIMESTAMPTZ '2026-11-02 15:30+05:30', 'seed') ON CONFLICT DO NOTHING"))
+    own = json.loads(json.dumps(dict((await playbook_store.active_for(db, user, "ic")).body), default=str))
+    own["triggers"]["T-01b"] = {**own["triggers"]["T-01b"], "on": True, "weekly": ["300"] * 3}
+    made = await playbook_store.create(db, user, "ic", "Points", own)
+    await playbook_store.make_active(db, user, made.id)
+    await db.commit()
+    async with _client(app) as c:
+        refused = await c.post(f"{PREFS}/adjustments.roll_percent_weekly", json={"value": "1.0"})
+        wide = await c.post(f"{PREFS}/adjustments.roll_percent_weekly", json={"value": "1.3"})
+    assert refused.status_code == HTTPStatus.UNPROCESSABLE_ENTITY, refused.json()
+    assert "300 points" in refused.json()["reason"] and "1.29%" in refused.json()["reason"]
+    assert wide.status_code == HTTPStatus.OK, wide.json()

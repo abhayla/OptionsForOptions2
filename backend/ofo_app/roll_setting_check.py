@@ -65,23 +65,33 @@ def _effective(values: Mapping, body: Mapping) -> dict:
     return out
 
 
-def _in_force(values: Mapping, body: Mapping) -> list[roll_check.Conflict]:
+def _in_force(values: Mapping, body: Mapping, level: Decimal | None) -> list[roll_check.Conflict]:
     """Every conflict between one set of alerts and the roll setting actually in force over it."""
     values = _effective(values, body)
     basis = BASIS_CODES.get(values[prefs.ROLL_BASIS])
     if basis is None:
         return []
-    return roll_check.conflicts(basis, _percent(values), _delta(values), roll_check.alerts_of([body]))
+    return roll_check.conflicts(basis, _percent(values), _delta(values), roll_check.alerts_of([body], level=level))
 
 
-def _trade_conflict(values: Mapping, body: Mapping, key: str) -> roll_check.Conflict | None:
+def _trade_conflict(values: Mapping, body: Mapping, key: str, level: Decimal | None) -> roll_check.Conflict | None:
     """What a just-written preference ``key`` does to one trade's own rules: nothing when the trade has its own value
     of that key, or has its own alerts only and the key is the no-playbook alert distance."""
     if key in _own(body) or key == prefs.NEAR_LEVEL_PERCENT:
         return None
     wanted = ((ROLL_MARKET_PERCENT, _PERCENT[key]) if key in _PERCENT
               else (ROLL_TARGET_DELTA, _DELTA[key]) if key in _DELTA else None)  # one number: its own basis and kind
-    return next((c for c in _in_force(values, body) if wanted in (None, (c.basis, c.kind))), None)
+    return next((c for c in _in_force(values, body, level) if wanted in (None, (c.basis, c.kind))), None)
+
+
+# The level the points alert is compared at: NIFTY's last stored close (the lower index, so the stricter of the two).
+_LEVEL = text("SELECT price FROM public.last_close WHERE instrument_id = 'NSE_INDEX:1001' "
+              "ORDER BY trade_date DESC LIMIT 1")
+
+
+async def index_level(db: Any) -> Decimal | None:
+    """None: no close stored yet, so a points alert cannot be compared (the roll itself still clears it)."""
+    return (await db.execute(_LEVEL)).scalar_one_or_none()
 
 
 _PERCENT = {prefs.ROLL_PERCENT_WEEKLY: "weekly", prefs.ROLL_PERCENT_MONTHLY: "monthly"}
@@ -106,7 +116,8 @@ async def preference_conflict(db: Any, user_ref: str, key: str) -> tuple[roll_ch
         return None
     values = await user_preferences_store.values_for(db, user_ref)
     bodies = [await active_body(db, user_ref, t) for t in SHOWN_NAMES]
-    alerts = roll_check.alerts_of(bodies, values[prefs.NEAR_LEVEL_PERCENT])
+    level = await index_level(db)
+    alerts = roll_check.alerts_of(bodies, values[prefs.NEAR_LEVEL_PERCENT], level)
     percent, delta = _percent(values), _delta(values)
     basis = BASIS_CODES.get(values[prefs.ROLL_BASIS])
     if key in _PERCENT:
@@ -118,7 +129,7 @@ async def preference_conflict(db: Any, user_ref: str, key: str) -> tuple[roll_ch
         return found, False
     values = await user_preferences_store.values_for(db, user_ref)
     for (raw,) in (await db.execute(_PLANS, {"user_ref": user_ref})).all():
-        found = _trade_conflict(values, json.loads(raw, parse_float=str), key)
+        found = _trade_conflict(values, json.loads(raw, parse_float=str), key, level)
         if found is not None:
             return found, True
     return None
@@ -127,4 +138,4 @@ async def preference_conflict(db: Any, user_ref: str, key: str) -> tuple[roll_ch
 async def playbook_conflicts(db: Any, user_ref: str, body: Mapping) -> list[roll_check.Conflict]:
     """Every conflict between the alerts of a playbook (or a trade's own rules) being saved and the roll setting in
     force over them (a trade's own settings before the user's)."""
-    return _in_force(await user_preferences_store.values_for(db, user_ref), body)
+    return _in_force(await user_preferences_store.values_for(db, user_ref), body, await index_level(db))

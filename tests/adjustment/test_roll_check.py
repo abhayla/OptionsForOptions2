@@ -35,10 +35,48 @@ def test_a_target_delta_above_the_delta_alert_is_refused_and_equal_is_not():
 
 def test_an_alert_that_is_off_or_unreadable_binds_nothing():
     off = {"triggers": {"T-01": {"on": False, "weekly": ["5"]}, "T-03": {"on": True, "weekly": ["x", ""]}}}
-    assert rc.alerts_of([off, {}]) == rc.Alerts({"weekly": None, "monthly": None}, {"weekly": None, "monthly": None})
+    none = {"weekly": None, "monthly": None}
+    assert rc.alerts_of([off, {}]) == rc.Alerts(none, none, none)
 
 
 def test_the_strictest_of_two_stages_is_the_one_a_roll_must_clear():
     a, b = AlertLines(D("0.5"), None, D("0.30")), AlertLines(D("2.5"), D(100), D("0.28"))
     assert strictest(a, b) == AlertLines(D("2.5"), D(100), D("0.28"))
     assert strictest(a, AlertLines()) == a
+
+
+def _body(t01b=None, tighten=None) -> dict:
+    body = {"triggers": {"T-01": {"on": True, "weekly": ["0.75", "0.5", "0.9"], "monthly": ["1.5"], "cmp": "le"},
+                         "T-03": {"on": True, "weekly": ["0.40", "0.35", "0.40"], "monthly": ["0.40"], "cmp": "ge"}},
+            "tightened": ["T-01", "T-03"], "day_rules": []}
+    if t01b:
+        body["triggers"]["T-01b"] = {"on": True, "weekly": [t01b] * 3, "monthly": [t01b], "cmp": "le"}
+    if tighten:
+        body["day_rules"] = [{"on": True, "when": "expiry", "at": "13:00", "action": 4,
+                              "percent": tighten}]
+    return body
+
+
+def test_a_points_alert_is_compared_at_the_index_level():
+    """200 points at 23,400 is 0.86 %: a 0.8 % roll sits inside it, 0.9 % does not; no level, not compared."""
+    alerts = rc.alerts_of([_body(t01b="200")], level=D("23400"))
+    pick = {"weekly": D("0.8")}
+    assert rc.conflicts(ROLL_MARKET_PERCENT, {"weekly": D("0.91")}, {}, alerts) == []
+    [found] = rc.conflicts(ROLL_MARKET_PERCENT, {"monthly": D("1.6"), **pick}, {}, alerts)[:1]
+    assert (found.kind, found.alert, found.points) == ("weekly", D("0.9"), None)  # the 0.9 % percent alert first
+    body = _body(t01b="300")
+    [found] = rc.conflicts(ROLL_MARKET_PERCENT, {"weekly": D("1.0")}, {}, rc.alerts_of([body], level=D("23400")))
+    assert (found.alert, found.points) == (D("1.29"), D("300"))
+    assert rc.conflicts(ROLL_MARKET_PERCENT, {"weekly": D("1.0")}, {}, rc.alerts_of([body])) == []
+
+
+def test_the_expiry_day_tightening_widens_the_last_stage_alerts():
+    """Last weekly stage 0.9 % tightened 20 % fires within 1.08 %: a 1.0 % roll is refused only with the rule on."""
+    roll = {"weekly": D("1.0")}
+    assert rc.conflicts(ROLL_MARKET_PERCENT, roll, {}, rc.alerts_of([_body()])) == []
+    [found] = rc.conflicts(ROLL_MARKET_PERCENT, roll, {}, rc.alerts_of([_body(tighten="20")]))
+    assert found.alert == D("1.08")
+    delta = {"weekly": D("0.35")}
+    assert rc.conflicts(ROLL_TARGET_DELTA, {}, delta, rc.alerts_of([_body()])) == []
+    [found] = rc.conflicts(ROLL_TARGET_DELTA, {}, delta, rc.alerts_of([_body(tighten="20")]))
+    assert found.alert == D("0.32")
