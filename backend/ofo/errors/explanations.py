@@ -1194,7 +1194,7 @@ TABLE_REASON_TEXT: Mapping[str, str] = MappingProxyType({
     "not_all_ltp": "not every leg has an LTP",
     "max_loss_multi_expiry": "max loss is exact only for a single-expiry strategy",
     "max_loss_unlimited": "max loss is unlimited",
-    "max_loss_zero": "max loss is zero",
+    "max_loss_zero": "max loss before charges is zero",  # #951 (ADR-335): the table's basis (pending owner read)
     "not_all_iv": "not every leg has an implied volatility",
     "futures_notional": "a premium and a futures value cannot be added",
     "no_lower_be": "no lower breakeven",
@@ -2073,7 +2073,11 @@ _EXPLANATIONS: tuple[ExplanationTemplate, ...] = (
     ExplanationTemplate("summary_start_touch_with_charges", "values_seen",
                         "At every level except exactly {levels} at expiry, before about {charges} of charges and "
                         "taxes.", {"levels": ExceptLevels, "charges": Rupees}),
-    ExplanationTemplate("summary_start_never", "values_seen", "At no level at expiry."),
+    # #951 (ADR-335 proposed, pending owner read): this answer is about the payoff before charges (ADR-072), and charges
+    # can turn it into a loss, so it always names them: the amount when priced, the plain phrase when it was not
+    ExplanationTemplate("summary_start_never", "values_seen", "At no level at expiry, before charges and taxes."),
+    ExplanationTemplate("summary_start_never_with_charges", "values_seen",
+                        "At no level at expiry, before about {charges} of charges and taxes.", {"charges": Rupees}),
     ExplanationTemplate("summary_start_everywhere", "values_seen",
                         "At every level at expiry."),
     ExplanationTemplate("scenario_view_label", "values_seen", "{view}", {"view": ScenarioViewLabel}),
@@ -2686,8 +2690,9 @@ _EXPLANATIONS: tuple[ExplanationTemplate, ...] = (
     ExplanationTemplate("adjust_near_short_strike_line", "values_seen",
                         "Index {index} is within {threshold}% of the short strike {level} ({distance}% away).",
                         {"index": Recorded, "threshold": Recorded, "level": Recorded, "distance": Recorded}),
+    # #951 (ADR-335) (pending owner read): the watched level is the entry prices' breakeven, before charges
     ExplanationTemplate("adjust_near_breakeven_line", "values_seen",
-                        "Index {index} is within {threshold}% of the breakeven {level} ({distance}% away).",
+                        "Index {index} is within {threshold}% of the breakeven before charges {level} ({distance}% away).",
                         {"index": Recorded, "threshold": Recorded, "level": Recorded, "distance": Recorded}),
     ExplanationTemplate("adjust_preference_refused_unknown", "rule", "There is no adjustment preference with that name."),
     # GC-ALERT1 (REQ-170 AC-6): a user may lower an alert daily limit, never raise it above the admin's

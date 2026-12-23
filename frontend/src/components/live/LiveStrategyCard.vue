@@ -15,6 +15,7 @@ import PnlLine from '@/components/live/PnlLine.vue'
 import { CARD_LEGS_AS_SAVED_TEXT, CARD_QUEUED_TEXT } from '@/lib/sharedStateText'
 import { isRunning, strategyStatusWord } from '@/lib/strategyStatus'
 import { builderLinkOf, paperExitLinkOf, paperStopsLinkOf } from '@/lib/strategyLinks'
+import { planBasisText } from '@/lib/targetBlock'
 import { istTime, maxLine, nameFromPool, TIME_UNAVAILABLE } from '@/lib/displayFormat'
 import { RouterLink } from 'vue-router'
 import Chip from '@/components/common/Chip.vue'
@@ -191,7 +192,8 @@ const maxLoss = computed(() => (paperBook.value ? (bookFailed.value ? dash : pap
 // the paper reply's own basis sentences and the reason beside a dash (builder tile = this card: one source)
 const figuresReason = computed(() => (!paperBook.value ? null : bookFailed.value ? PAPER_BOOK_UNREADABLE
   : paperBook.value.max_profit_text == null ? serverText(paperBook.value.extremes_reason_text) : null))
-const figuresBasis = computed(() => (!paperBook.value || bookFailed.value ? [] : [serverText(paperBook.value.extremes_charges_text), serverText(paperBook.value.breakevens_basis_text)].filter(Boolean)))
+// #951: without a paper book the figures are the outcome reply's: maximums after charges, breakevens before (S-06 sentence)
+const figuresBasis = computed(() => (!paperBook.value ? [planBasisText(data.value?.summary)].filter(Boolean) : bookFailed.value ? [] : [serverText(paperBook.value.extremes_charges_text), serverText(paperBook.value.breakevens_basis_text)].filter(Boolean)))
 // ADR-177 / ADR-200 (2): a closed market is one banner with the price's own time; the fetch time and the stale noise are not shown
 const closed = computed(() => data.value?.market_closed === true)
 // User test 2026-10-30: the page shows ONE market-closed banner (ADR-177); the card reports the closed state and price time

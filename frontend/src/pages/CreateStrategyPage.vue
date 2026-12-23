@@ -13,6 +13,7 @@ import ErrorMessage from '@/components/common/ErrorMessage.vue'
 import PageHeader from '@/components/common/PageHeader.vue'
 import MarketClosedBanner from '@/components/states/MarketClosedBanner.vue'
 import { UNDERLYINGS } from '@/lib/legPicker'
+import { planBasisText } from '@/lib/targetBlock'
 import { setShownDate } from '@/lib/displayFormat'
 import { useSettingsValues } from '@/stores/settingsValues'
 import {
@@ -325,6 +326,8 @@ v-for="c in shownCards" :key="c.id" class="flex flex-col rounded-lg border borde
               <p class="mt-3 flex justify-between border-t border-line pt-2 text-sm"><span class="text-ink-muted">Max profit:</span> <span class="num font-medium" data-testid="card-max-profit">{{ money(c.summary.max_profit_display, c.summary.max_profit, c.summary.max_profit_unlimited) }}</span></p>
               <p class="mt-1 flex justify-between text-sm"><span class="text-ink-muted">Max loss:</span> <span class="num font-medium" data-testid="card-max-loss">{{ money(c.summary.max_loss_display, c.summary.max_loss, c.summary.max_loss_unlimited) }}</span></p>
               <p class="mt-1 flex justify-between gap-3 text-sm"><span class="text-ink-muted">Breakevens:</span> <span class="num text-right font-medium" data-testid="card-breakevens">{{ levels(c.summary) }}</span></p>
+              <!-- #951: Max loss is after charges, breakevens before: the builder summary's own basis sentence (S-06) -->
+              <p v-if="planBasisText(c.summary)" class="mt-1 text-xs text-ink-muted" data-testid="card-basis">{{ planBasisText(c.summary) }}</p>
               <!-- ADR-300: the server's own line (breaks the entry guide / could not check); none when within. Never blocks. -->
               <p v-if="c.entryGuideLine" class="mt-1 text-xs text-warn" data-testid="card-entry-guide">{{ c.entryGuideLine }}</p>
               <button

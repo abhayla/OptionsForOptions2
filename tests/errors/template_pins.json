@@ -1196,8 +1196,12 @@
     "reviewed": "owner read 2026-11-02 (accepted after independent screen, not read line by line)"
   },
   "explanation:summary_start_never": {
-    "sha256": "2ef3e8064375a232c29418e5de261816c6dcc5395d44aef231ee780d81569196",
-    "reviewed": "owner read 2026-11-02 (accepted after independent screen, not read line by line)"
+    "sha256": "fbbaae99b00a5316ac1db67b7a12b21133010e35b296db4a7f033b4f6d7bfad7",
+    "reviewed": "pending owner read"
+  },
+  "explanation:summary_start_never_with_charges": {
+    "sha256": "e6c7a34194db122f7c78576d6d26d17743af8a4acd19fd9257c5b4236073129b",
+    "reviewed": "pending owner read"
   },
   "explanation:summary_start_everywhere": {
     "sha256": "cf5e60abbc5c480964f0192c67a191b46b101d05a6993288d6f3faba1e3c22ca",
@@ -1332,8 +1336,8 @@
     "reviewed": "owner read 2026-11-02 (accepted after independent screen, not read line by line)"
   },
   "explanation:table_reason_max_loss_zero": {
-    "sha256": "d6440d48cbcfbe9780866533ee2081837b98d155400ddbeed7b3a685f0a5be32",
-    "reviewed": "owner read 2026-11-02 (accepted after independent screen, not read line by line)"
+    "sha256": "916dd238a0c38ae20b25eede2a518e1d2ea8043b2fb3edb224a4c0e52bd9acd9",
+    "reviewed": "pending owner read"
   },
   "explanation:table_reason_not_all_iv": {
     "sha256": "3711c0b808bcf80e87bb2dd32f5141e29e1d2ac25e9e4fdce2e3476a0b3d4273",
@@ -1360,8 +1364,8 @@
     "reviewed": "owner read 2026-11-02 (decided in session under owner delegation, independent screen)"
   },
   "labels:table_reason": {
-    "sha256": "e05557525465867ef68ef0fc79b9a34ba0c84095f0f93fe261bf915462890670",
-    "reviewed": "owner read 2026-11-02 (decided in session under owner delegation, independent screen)"
+    "sha256": "0d02cde884cf982bafcc96d593e3ee672b1db923cd82c929fb730420c230a03c",
+    "reviewed": "pending owner read"
   },
   "labels:level_region": {
     "sha256": "20de76b36deaaf2ca6f19bde3b6a4866af72bfe9f2284576daa993133b3013bd",
@@ -3776,8 +3780,8 @@
     "reviewed": "owner read 2026-11-02 (accepted after independent screen, not read line by line)"
   },
   "explanation:adjust_near_breakeven_line": {
-    "sha256": "0cc9f1ee90dee63f7a5f554e74f19d5a80f949853b4e7175ed280fb130b19b28",
-    "reviewed": "owner read 2026-11-02 (accepted after independent screen, not read line by line)"
+    "sha256": "df1f77b2b4167d4537864596409d1a2db27448b32736aba40323a797b32adfef",
+    "reviewed": "pending owner read"
   },
   "explanation:adjust_preference_refused_unknown": {
     "sha256": "9a49080710bf4750cf2ee15a8c43c51229e5e914959c6e54b6e2d6675cf2bbbc",
