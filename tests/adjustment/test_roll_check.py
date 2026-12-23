@@ -93,8 +93,18 @@ def test_the_tightened_stage_is_the_one_covering_expiry_day_whatever_the_order()
 
 
 def test_absurd_numbers_neither_crash_nor_pass():
-    silly = rc.alerts_of([_body(tighten="150")])
-    assert silly.delta["weekly"] == D("0.35")  # a tightening of 150 % is no tightening
+    silly = rc.alerts_of([_body(tighten="150")])  # the worker applies it, so the check does too
+    assert silly.delta["weekly"] < 0
+    [stated] = rc.conflicts(ROLL_TARGET_DELTA, {}, {"weekly": D("0.30")}, silly)
+    assert stated.alert == 0  # never a negative figure in a message
     [found] = rc.conflicts(ROLL_MARKET_PERCENT, {"weekly": D("1.0")}, {},
                            rc.alerts_of([_body(t01b="1" + "0" * 31)], level=D("23400")))
     assert found.points == D("1000000")
+
+
+def test_a_rule_the_worker_never_reaches_does_not_widen_the_alert():
+    body = _body(tighten="5")  # 13:00; a later rule listed below it never acts
+    body["day_rules"].append(dict(body["day_rules"][0], at="15:00", percent="50"))
+    assert rc.alerts_of([body]).percent["weekly"] == D("0.945")
+    body["day_rules"].reverse()  # listed first, the later rule waits and the earlier one acts until then: both count
+    assert rc.alerts_of([body]).percent["weekly"] == D("1.35")

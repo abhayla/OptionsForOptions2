@@ -1482,16 +1482,16 @@ _ADJUSTMENT_TEMPLATES: tuple[MessageTemplate, ...] = (
           "Change your alert or your roll setting if you want another strike.", {"leg": LegRef, "strikes": Strikes}),
     # ADR-331 (3): the same check when alerts are saved (a playbook or one trade's rules)
     _gate("playbook_alert_over_roll_distance", _UI, 205,
-          "This alert fires within {alert}% of a sold strike, so your roll distance of {value}% would set it off again "
-          "at once.", "Nothing was saved.", "This save.",
+          "Counting any expiry-day tightening, this alert fires within {alert}% of a sold strike, so your roll "
+          "distance of {value}% would set it off again at once.", "Nothing was saved.", "This save.",
           "Change the alert or the expiry-day tightening, or first widen your roll distance.",
           {"alert": PlainNumber, "value": PlainNumber}),
     _gate("playbook_alert_under_roll_delta", _UI, 206,
-          "This delta alert fires at {alert}, so your roll target delta of {value} would set it off again at once.",
+          "Counting any expiry-day tightening, this delta alert fires at {alert}, so your roll target delta of {value} would set it off again at once.",
           "Nothing was saved.", "This save.", "Change the alert or the expiry-day tightening, or first lower your target delta.",
           {"alert": PlainNumber, "value": PlainNumber}),
     _gate("playbook_points_alert_over_roll", _UI, 207,
-          "This alert fires within {points} points of a sold strike, {alert}% of NIFTY's last close, so your roll "
+          "Counting any expiry-day tightening, this alert fires within {points} points of a sold strike, {alert}% of NIFTY's last close, so your roll "
           "distance of {value}% would set it off again at once.", "Nothing was saved.", "This save.",
           "Change the alert or the expiry-day tightening, or first widen your roll distance.",
           {"points": PlainNumber, "alert": PlainNumber, "value": PlainNumber}),

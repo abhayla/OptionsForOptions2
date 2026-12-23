@@ -19,6 +19,7 @@ KINDS = ("weekly", "monthly")
 _HUNDRED = Decimal(100)
 _PAISA = Decimal("0.01")
 _PLACES = 4
+_NONE = Decimal(0)
 _SHOWN = Decimal("0.0001")
 _FARTHEST = Decimal(1_000_000)  # points: beyond any index level; a larger typed number compares and reads as this
 
@@ -52,17 +53,26 @@ def _number(raw: object) -> Decimal | None:
 
 
 def _tighten(body: Mapping, trigger: str) -> Decimal | None:
-    """The largest X % of an armed expiry-day "tighten every trigger" rule that covers ``trigger``; else None. The
-    worker acts on a rule only with a time; which of several acts depends on the clock, so the largest is taken."""
+    """The largest X % among the expiry-day "tighten every trigger" rules that can ever act on ``trigger``; else None.
+    The worker takes the first listed rule that is due, so a rule acts only when it is earlier than every rule
+    listed above it."""
+    widest: Decimal | None = None
+    first = None
     try:
         if trigger not in body.get("tightened", ()):
             return None
-        found = [_number(rule.get("percent")) for rule in body.get("day_rules", [])
-                 if rule.get("on") and pe.day_rule_acts(rule) and rule.get("action") == pe.DAY_ACTION_TIGHTEN
-                 and rule.get("when") == "expiry" and rule.get("at")]
+        for rule in body.get("day_rules", []):
+            at = rule.get("at")
+            if not (rule.get("on") and pe.day_rule_acts(rule) and rule.get("action") == pe.DAY_ACTION_TIGHTEN
+                    and rule.get("when") == "expiry" and rule.get("percent") and at) or (first and at >= first):
+                continue
+            first = at
+            x = _number(rule["percent"])
+            if x is not None and x > 0 and (widest is None or x > widest):
+                widest = x
     except (TypeError, AttributeError):
         return None
-    return max((x for x in found if x is not None and 0 < x < _HUNDRED), default=None)
+    return widest
 
 
 def _on_expiry_day(body: Mapping, kind: str, raw: list) -> Decimal | None:
@@ -113,15 +123,21 @@ def _shown(value: Decimal, rounding: str) -> Decimal:
     return value.quantize(_SHOWN, rounding).normalize() if isinstance(exponent, int) and exponent < -_PLACES else value
 
 
+def _stated(value: Decimal, rounding: str) -> Decimal:
+    """An alert figure as a message can state it: never below zero (a tightening of 100 % or more) or absurdly large."""
+    return _shown(min(max(value, _NONE), _FARTHEST), rounding)
+
+
 def _inside(kind: str, roll: Decimal, alerts: Alerts) -> Conflict | None:
     """The distance alert a percent roll would set off again: the percent one, else the points one at the level."""
     alert = alerts.percent.get(kind)
     if alert is not None and roll <= alert:
-        return Conflict(ROLL_MARKET_PERCENT, kind, roll, _shown(min(alert, _FARTHEST), ROUND_CEILING))
+        return Conflict(ROLL_MARKET_PERCENT, kind, roll, _stated(alert, ROUND_CEILING))
     points, level = alerts.points.get(kind), alerts.level
     if points is None or not level or roll * level > points * _HUNDRED:
         return None
-    return Conflict(ROLL_MARKET_PERCENT, kind, roll, (points * _HUNDRED / level).quantize(_PAISA, ROUND_CEILING), points)
+    return Conflict(ROLL_MARKET_PERCENT, kind, roll, (points * _HUNDRED / level).quantize(_PAISA, ROUND_CEILING),
+                    _shown(points, ROUND_CEILING))
 
 
 def conflicts(basis: str, percent: Mapping[str, Decimal], delta: Mapping[str, Decimal],
@@ -130,6 +146,6 @@ def conflicts(basis: str, percent: Mapping[str, Decimal], delta: Mapping[str, De
     if basis == ROLL_MARKET_PERCENT:
         return [found for k in KINDS if k in percent and (found := _inside(k, percent[k], alerts)) is not None]
     if basis == ROLL_TARGET_DELTA:
-        return [Conflict(basis, k, delta[k], _shown(alerts.delta[k], ROUND_FLOOR)) for k in KINDS
+        return [Conflict(basis, k, delta[k], _stated(alerts.delta[k], ROUND_FLOOR)) for k in KINDS
                 if k in delta and alerts.delta.get(k) is not None and delta[k] > alerts.delta[k]]
     return []
