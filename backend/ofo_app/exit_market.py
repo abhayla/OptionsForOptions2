@@ -22,14 +22,15 @@ from ofo.errors.explanations import ExplanationText, render_explanation
 from ofo.market_calendar import next_open
 from ofo.timeutil import IST
 
-from ofo_app.routes.outcome import MarketContext, market_state
+from ofo_app import may_act
+from ofo_app.routes.outcome import MarketContext
 
 
 def exit_market_answer(
         ctx: MarketContext | None, at: datetime.datetime,
 ) -> tuple[bool, ExplanationText | None, datetime.datetime | None]:
     """(closed, the one sentence, the next open) at ``at``."""
-    if not market_state(ctx, at).closed:
+    if may_act.market_open(ctx, at):  # the gate the exit itself passes (ADR-119, ADR-212)
         return False, None, None
     opens = next_open(at)
     if opens is None:

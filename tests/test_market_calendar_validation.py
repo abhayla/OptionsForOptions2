@@ -42,6 +42,16 @@ def _mutations() -> dict[str, object]:
         "date-not-iso": with_(lambda r: _first(r).__setitem__(0, "15 Jan 2026")),
         "date-outside-its-year": with_(lambda r: _first(r).__setitem__(0, "2027-01-14")),
         "duplicate-date": with_(lambda r: r["holidays"]["2026"].append(list(_first(r)))),
+        "special-not-a-list": with_(lambda r: r.update(special_sessions={})),
+        "special-not-object": with_(lambda r: r["special_sessions"].append(["2026-11-08", "14:20", "15:40"])),
+        "special-without-source": with_(lambda r: r["special_sessions"][0].pop("source")),
+        "special-blank-source": with_(lambda r: r["special_sessions"][0].update(source="")),
+        "special-unknown-key": with_(lambda r: r["special_sessions"][0].update(extra="x")),
+        "special-bad-date": with_(lambda r: r["special_sessions"][0].update(date="8 Nov 2026")),
+        "special-year-not-listed": with_(lambda r: r["special_sessions"][0].update(date="2031-11-08")),
+        "special-bad-time": with_(lambda r: r["special_sessions"][0].update(open="2 pm")),
+        "special-close-before-open": with_(lambda r: r["special_sessions"][0].update(close="14:00")),
+        "special-overlap": with_(lambda r: r["special_sessions"].append(dict(r["special_sessions"][0]))),
     }
 
 

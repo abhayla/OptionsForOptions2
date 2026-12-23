@@ -194,3 +194,11 @@ def test_entries_sentence_has_no_day_past_the_calendar_and_never_builds_text_her
     monkeypatch.setattr(exit_market, "render_explanation", broken)
     with pytest.raises(ValueError, match="needs slots"):
         exit_market.entries_sentence(opens)  # a real fault is never hidden as "not landed"
+
+
+def test_530_the_exit_dialog_keeps_confirm_closed_in_the_muhurat_session() -> None:
+    """The dialog answers the gate the exit passes: the session is live, an exit is still refused (ADR-119)."""
+    at = datetime.datetime(2026, 11, 8, 14, 30, tzinfo=IST)
+    closed, _sentence, opens = exit_market_answer(_ctx(at), at)
+    assert closed is True
+    assert opens == datetime.datetime(2026, 11, 9, 9, 15, tzinfo=IST)

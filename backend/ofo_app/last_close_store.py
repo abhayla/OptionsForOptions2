@@ -337,6 +337,8 @@ class CloseWriter:
         close = last_close(now)
         if close is None or now < close + GRACE or now > close + WINDOW or is_market_open(now):
             return None
+        if close.astimezone(IST).time() > SESSION_CLOSE:  # #530: a special close; the table's CHECK stops at 15:30
+            return None
         day = close.astimezone(IST).date()
         if self._done == day or book is None:
             return None
