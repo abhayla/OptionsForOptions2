@@ -67,7 +67,7 @@ from ofo_app.chain_push import (
 from ofo_app.errors import ClosedRoute, refuse_request
 from ofo_app.live_push import LiveFeed
 from ofo_app.outcome_oi import oi_of, price_counts
-from ofo_app.read_door import read_quotes
+from ofo_app.read_door import read_lease, read_quotes
 from ofo_app.routes import live
 from ofo_app.routes.broker import V1_OWNER_REF, current_user_ref
 from ofo_app.routes.outcome import (
@@ -752,6 +752,7 @@ def _may_wait(ctx: MarketContext) -> bool:
 
 async def hold_for_spot(feed: LiveFeed | None, ctx: MarketContext | None, underlying: str) -> None:
     """Hold the index through the one read door until it has a live price or ``market_read.READ_WAIT_S`` passes.
+    Only a NEW hold waits: a repeat read of a held index renews it and returns at once, spot or no spot.
     Answer states: already priced -> no wait; nothing arrives -> the bound, then the caller's own no-spot answer; no
     feed, no context, unknown index, market closed or disconnected -> no wait (the caller reads the book as it is).
     Shared by the strikes read and leg-edit; ready-made has its own bounded hold (``routes.ready_made``)."""
@@ -764,15 +765,17 @@ async def hold_for_spot(feed: LiveFeed | None, ctx: MarketContext | None, underl
     def priced_index(quote: NormalizedQuote | None) -> bool:
         return quote is not None and quote.ltp is not None and is_live_price(quote.ltp)
 
+    wait_s = 0.0 if read_lease().holds(feed, index_id) else market_read.READ_WAIT_S
     await read_quotes(feed, [index_id], lambda: ctx.provider.underlying_quote(underlying), priced_index,
-                      lambda: ctx.provider.status().connected, market_read.READ_WAIT_S)
+                      lambda: ctx.provider.status().connected, wait_s)
 
 
 async def hold_for_window(feed: LiveFeed | None, underlying: str, expiry: datetime.date, width: int,
                           catalogue: ChainCatalogue) -> None:
     """Issue 615: before the strikes read answers, wait (ONE deadline) for the spot, then for a quote of every contract
     of the window around it. A quote that arrived with no price counts as answered (an illiquid strike must not make
-    every read wait); a contract the provider does not know is not waited for. No spot at the deadline: no window wait
+    every read wait); a contract the provider does not know is not waited for. Only contracts this read newly takes are
+    waited for: a repeat read of a held set answers at once. No spot at the deadline: no window wait
     (the list is then '-' everywhere, AC-5). Catalogue not readable for this expiry: nothing to wait for."""
     if feed is None or _catalogue_reason(catalogue, expiry) is not None:
         return
@@ -787,11 +790,12 @@ async def hold_for_window(feed: LiveFeed | None, underlying: str, expiry: dateti
     if centre.spot is None:
         return
     ids = [c.instrument_id for c in _window_contracts(catalogue, window_around(grid, centre.anchor, width))]
+    new = frozenset(i for i in ids if not read_lease().holds(feed, i))  # a held contract is never waited for again
 
     await read_quotes(feed, ids,
                       lambda: {q.instrument_id for q in ctx.provider.option_chain_snapshot(underlying, expiry)},
-                      lambda arrived: arrived.issuperset(ids), lambda: ctx.provider.status().connected,
-                      max(0.0, deadline - loop.time()), done_known=lambda arrived, known: known <= arrived)
+                      lambda arrived: arrived.issuperset(new), lambda: ctx.provider.status().connected,
+                      max(0.0, deadline - loop.time()), done_known=lambda arrived, known: known & new <= arrived)
 
 
 @router.get(STRIKES_PATH, response_model=StrikesOut)

@@ -932,15 +932,17 @@ def test_d18_round3_a_used_quote_without_a_price_time_gives_no_prices_at_not_a_5
 
 LATE_AFTER = 0.15  # seconds after the hold that the first frames arrive
 SHORT_WAIT = 0.3  # the bound used by the never-arrives case
+REPEAT_WAIT = 1.0  # a bound far above an answer that does not wait
 
 
 class LateProvider(FakeProvider):
     """A cold feed: nothing in the book until ``LATE_AFTER`` after a contract is first subscribed (the vendor's first
     frame). ``never`` keeps the book empty for good."""
 
-    def __init__(self, never: bool = False) -> None:
+    def __init__(self, never: bool = False, silent: frozenset[str] = frozenset()) -> None:
         super().__init__()
         self.never = never
+        self.silent = silent  # these ids never get a frame
 
     def subscribe(self, ids) -> None:
         super().subscribe(ids)
@@ -949,6 +951,8 @@ class LateProvider(FakeProvider):
 
     def _arrive(self, ids) -> None:
         for i in ids:
+            if i in self.silent:
+                continue
             if i == NIFTY_ID:
                 self.quotes[i] = quote(i, None, None, "22533.25")
                 continue
@@ -1016,3 +1020,20 @@ def test_issue_582_item_5_each_cell_carries_zerodhas_permission_and_an_unknown_o
     assert (row.pe.permitted, row.pe.unavailable_reason) == (False, "restricted")
     other = answer(feed, cat=catalogue(permissions=perms)).rows[0].ce
     assert (other.permitted, other.unavailable_reason) == (False, "unknown")
+
+
+@pytest.mark.parametrize("silent", [cid("22500", "CE"), NIFTY_ID])
+def test_issue_615_only_the_cold_read_waits_a_repeat_read_answers_at_once(monkeypatch, silent):
+    """One strike (or the spot itself) never ticks: the first read pays the bound once, the next one does not."""
+    read_door.read_lease().release()
+    monkeypatch.setattr(market_read, "READ_WAIT_S", REPEAT_WAIT)
+    _, feed = make_feed(LateProvider(silent=frozenset({silent})))
+    with _app_client(feed, catalogue(), futures_catalogue()) as client:  # one event loop for both reads
+        took = []
+        for _ in range(2):
+            started = time.monotonic()
+            r = client.get(leg_picker.STRIKES_PATH, params={"underlying": "NIFTY", "expiry": EXPIRY.isoformat()})
+            took.append(time.monotonic() - started)
+            assert r.status_code == HTTP_OK, r.text
+    assert took[0] >= REPEAT_WAIT > took[1], took
+    read_door.read_lease().release()

@@ -10,6 +10,7 @@ from __future__ import annotations
 import asyncio
 import datetime
 import pathlib
+import time
 from decimal import Decimal
 
 import pytest
@@ -23,7 +24,7 @@ from ofo.rules.inputs import DataHealth
 from ofo.settings import defaults as settings_defaults
 from ofo.strategy import stored_form
 from ofo.strategy.definition import DefinitionLeg, StrategyDefinition
-from ofo_app import read_door
+from ofo_app import market_read, read_door
 from ofo_app.main import create_app
 from ofo_app.replay_mode import build_replay_context
 from ofo_app.routes import execute, leg_edit, strategies
@@ -1078,4 +1079,19 @@ def test_issue_615_leg_edit_waits_for_a_cold_index_before_it_reads_the_shape():
                           ctx=feed.ctx, feed=feed)
     assert status == HTTP_OK and provider.underlying_quote("NIFTY") is not None
     assert NIFTY_ID in provider.vendor_subscribed
+    read_door.read_lease().release()
+
+
+def test_issue_615_leg_edit_does_not_wait_again_for_an_index_it_already_holds(monkeypatch):
+    """A spot that stays missing costs the bound once (the new subscription), never on every read."""
+    wait = 1.0
+    monkeypatch.setattr(market_read, "READ_WAIT_S", wait)
+    _, feed = make_feed(LateProvider(never=True))
+    read_door.read_lease().release()
+    took = []
+    for _ in range(2):
+        started = time.monotonic()
+        post({"legs": legs(planned_entry=None, captured_at=None), "edit": {"control": "read"}}, ctx=feed.ctx, feed=feed)
+        took.append(time.monotonic() - started)
+    assert took[0] >= wait > took[1], took
     read_door.read_lease().release()
