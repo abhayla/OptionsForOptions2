@@ -14,6 +14,7 @@
     <div v-show="screenTab === 'playbooks'" id="adj-panel-playbooks" role="tabpanel" aria-labelledby="adj-tab-playbooks">
     <header v-if="tradeId" class="rounded-lg border border-line bg-surface p-3">
       <p v-if="current" class="text-sm font-medium" data-testid="pb-trade-note">{{ current.name }}</p>
+      <MonitoringBadge :entry="monitoring.entryOf(+tradeId)" class="mt-1" />
     </header>
     <header v-else class="flex flex-wrap items-end gap-3 rounded-lg border border-line bg-surface p-3">
       <label class="flex flex-col gap-1 text-xs font-medium text-ink-muted">Strategy type
@@ -170,6 +171,8 @@
 </template>
 
 <script setup>
+import MonitoringBadge from '@/components/common/MonitoringBadge.vue'
+import { useMonitoringState } from '@/lib/monitoringState'
 import { computed, onMounted, ref } from 'vue'
 import LoadFailed from '@/components/common/LoadFailed.vue'
 import { LIST_FAILED_TEXT } from '@/lib/listFailed'
@@ -189,6 +192,7 @@ const route = useRoute()
 const tradeQuery = route?.query?.trade
 const tradeId = typeof tradeQuery === 'string' && /^[0-9]+$/.test(tradeQuery) ? tradeQuery : null
 const tradeRules = () => `/strategies/${tradeId}/adjustment-plan/rules`
+const monitoring = useMonitoringState(() => (tradeId ? [+tradeId] : [])) // REQ-115 AC-6 (issue 627)
 const SCREEN_TABS =[{ key: 'playbooks', label: 'Playbooks' }, { key: 'preferences', label: 'Adjustment settings' }]
 const screenTab = ref('playbooks')
 const types = ref([])
