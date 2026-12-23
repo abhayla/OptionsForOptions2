@@ -65,7 +65,7 @@ describe('D-68 the Today total in the header', () => {
     await vi.advanceTimersByTimeAsync(TRACKING_REFRESH_MS + 50)
     await flushPromises()
     expect(t(w, 'totals-today').text()).toBe('—')
-    expect(t(w, 'totals-today-reason').text()).toContain('prices not live')
+    expect(t(w, 'paper-paused-notice').text()).toContain('prices not live') // TR-071: said once, on top, not under each figure
   })
   it('a reply with no Today block (older server) shows no Today figure and no crash', async () => {
     answers['GET /paper/strategies'] = ok(reply(undefined))

@@ -57,12 +57,13 @@ describe('R-6: the "Added to Paper" toast after the save-first path', () => {
     await t(w, 'add-to-paper').trigger('click')
     await flushPromises()
     await confirmPaperName(w)
-    expect(router.currentRoute.value.query.strategy).toBe('70') // saved first, the URL names it
-    expect(calls.filter((c) => c.method === 'POST' && c.url === '/strategies')).toHaveLength(1)
+    expect(calls.filter((c) => c.method === 'POST' && c.url === '/strategies')).toHaveLength(0) // ADR-330 (78)(c): no draft yet
     vi.useFakeTimers()
     await tickNotLive(w)
     await t(w, 'paper-confirm-button').trigger('click')
     await flushPromises()
+    expect(router.currentRoute.value.query.strategy).toBe('70') // saved on Confirm, the URL names it
+    expect(calls.filter((c) => c.method === 'POST' && c.url === '/strategies')).toHaveLength(1)
     expect(calls.filter((c) => c.url === '/paper/strategies/70/orders')).toHaveLength(1)
     expect(t(w, 'paper-toast-message').text()).toBe(PAPER_ADDED_TEXT)
     // fixed to the viewport: never inside the left column's own scroll, where it could be in the page but off screen

@@ -898,6 +898,10 @@ class DbGateStore:
         source = playbook_store.SOURCE_SYSTEM if w.is_system else playbook_store.SOURCE_OWN
         opened: dict[str, int] = {}
         async with get_sessionmaker()() as db:
+            # TR-006: the worker's list can still hold a trade that was just exited. Asked (and share-locked) FIRST, so
+            # the whole step waits for a running exit and takes no lock in the other order
+            if await actionable_alerts.trade_closed(db, w.user_ref, w.strategy_id):
+                return opened
             for e in events:
                 if isinstance(e, alert_gate.Lapsed) and e.rule_id.startswith(level_watch.RULE_PREFIX):
                     # ADR-242 (3): the level cleared at a close: that episode's watch record closes (lapsed)
@@ -926,7 +930,8 @@ class DbGateStore:
                     source=source, cmp=f.cmp, label=f.label, unit=f.unit, worse=e.worse, beyond=f.beyond,
                     limit=_quantized(e.limit),
                     adjustments=_count_of(w.tracked) if f.adjustments is None else f.adjustments, **f.extra)
-                opened[e.rule_id] = rec.id
+                if rec is not None:
+                    opened[e.rule_id] = rec.id
             await db.commit()
         return opened
 

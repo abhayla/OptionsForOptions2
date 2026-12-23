@@ -306,6 +306,12 @@ async function confirmName() {
   if (props.paperMode || busy.value || !asking.value || !canSaveLegs(props.legs)) return
   if (asking.value === 'paper' && paperRecorded.value) return
   const mode = asking.value
+  if (mode === 'paper') { // ADR-330 (78)(c): the name box saves no draft; the draft is saved on the paper dialog's Confirm
+    paperName = nameText.value
+    asking.value = null
+    openPaperDialog(null)
+    return
+  }
   const legs = snapshot(props.legs)
   busy.value = true
   savedId.value = null
@@ -314,12 +320,6 @@ async function confirmName() {
     const res = await api.post('/strategies', buildSaveBody(legs, props.rulesRef, nameText.value))
     const revision = done(res.data)
     asking.value = null
-    if (mode === 'paper') {
-      emit('saved', res.data.id, revision, savedName.value, legs)
-      await refresh()
-      openPaperDialog(res.data.id)
-      return
-    }
     if (mode === 'save-as') emit('open', legs, res.data.id, revision, savedName.value)
     else emit('saved', res.data.id, revision, savedName.value, legs)
     await refresh()
@@ -427,7 +427,34 @@ function startPaper() {
   openPaperDialog(props.current.id)
 }
 
+let paperName = '' // the name typed for a strategy not saved yet (paperTarget is null until Confirm saves it)
+/** ADR-330 (78)(c): saves the draft of a never-saved strategy on Confirm; its id, or null (the dialog says why; no order is sent). */
+async function saveForPaper() {
+  if (!canSaveLegs(props.legs)) return null
+  const legs = snapshot(props.legs)
+  try {
+    const res = await api.post('/strategies', buildSaveBody(legs, props.rulesRef, paperName))
+    const revision = done(res.data)
+    paperTarget.value = res.data.id
+    emit('saved', res.data.id, revision, savedName.value, legs)
+    await refresh(true) // the order comes next: a failed list read here must not say that nothing was changed
+    return res.data.id
+  } catch (e) {
+    paperError.value = refusalText(e?.parts, NEUTRAL_PARTS.what_happened)
+    return null
+  }
+}
+
+// ADR-330 (78)(c): Confirm saves the draft before it sends, so a Cancel or a page change can land in that wait: nothing is sent then (ADR-016..019)
+let dialogSeq = 0
+function cancelPaper() {
+  dialogSeq++
+  paperOpen.value = false
+}
+onBeforeUnmount(() => { dialogSeq++ })
+
 function openPaperDialog(id) {
+  dialogSeq++
   paperTarget.value = id
   paperOrders.value = tickedLegs.value.map((l, i) => ({
     key: l.id ?? `leg-${i}`, contract_id: l.contract_id, side: l.action, text: contractName(l), lots: l.lots, lot_size: l.lot_size,
@@ -448,7 +475,16 @@ const notLiveLine = computed(() => (!props.marketClosed && (!props.pricesLive ||
   ? notLiveEntryLine(oldestCapture(tickedLegs.value) ?? (props.priceAsOf || null)) : ''))
 async function confirmPaper(orders, held = null, notLiveTicked = false, dialogKey = null) {
   if (paperBusy.value) return
-  const target = paperTarget.value
+  let target = paperTarget.value
+  if (target === null) {
+    if (!canPersistLocks()) { paperError.value = LOCK_STORAGE_REFUSED_TEXT; return }
+    paperBusy.value = true
+    paperError.value = ''
+    const mine = dialogSeq
+    target = await saveForPaper()
+    paperBusy.value = false
+    if (target === null || mine !== dialogSeq) return
+  }
   if (lockedAdd(target)) return // Opus review F1: an add of unknown outcome (or one whose post is out, or a lock that cannot be read) is not sent again, whichever button asks
   if (!canPersistLocks()) { paperError.value = LOCK_STORAGE_REFUSED_TEXT; return } // F1b F-E: a lock this browser cannot keep is lost by a reload and the next Confirm would send a second order: nothing is sent
   paperBusy.value = true
@@ -475,7 +511,7 @@ async function confirmPaper(orders, held = null, notLiveTicked = false, dialogKe
     if (outcome === PAPER_STATE.REFUSED) paperError.value = refusalText(e?.parts, NEUTRAL_PARTS.what_happened) // 4xx: nothing stored; F6: every part of the reply
     if (outcome === PAPER_STATE.REFUSED && e?.error_code === INDEX_AGE_REFUSAL) serverNotLive.value = true // F-32: the dialog now asks for the tick; the user sends again (one action, one request)
     paperState.value = outcome
-    if (outcome === PAPER_STATE.REFUSED) dropOrderKey(target, 'add') // F1b: the strategy this post went to, whatever the dialog target reads now; a definite refusal (580 / 583 too; a 581 is UNKNOWN, see paperPostOutcome): nothing stored, the key is free
+    if (outcome === PAPER_STATE.REFUSED) dropOrderKey(target, 'add') // F1b: the strategy this post went to, whatever the dialog target reads now; a definite refusal (580 too; 581 and 583 are UNKNOWN, see paperPostOutcome): nothing stored, the key is free
     if (outcome === PAPER_STATE.UNKNOWN) { saveAddLock(target, { at: Date.now(), out: false, before: '', key, sig }); startUnknownTimer() } // `at` is now when the client gave up
     else dropAddLock(target, { key, at: outAt }) // a definite refusal: nothing stored, the lock ends with the answer
     addTick.value++
@@ -575,10 +611,10 @@ id="strategy-name" ref="nameInput" v-model="nameText" data-testid="name-input" d
       </form>
       <template #actions>
         <button type="button" data-testid="name-cancel" class="h-10 rounded-lg border border-line px-3 font-medium" @click="cancelName">Cancel</button>
-        <button type="submit" form="strategy-name-form" data-testid="name-confirm" class="h-10 rounded-lg bg-accent px-3 font-medium text-white disabled:opacity-50" :disabled="busy">Save</button>
+        <button type="submit" form="strategy-name-form" data-testid="name-confirm" class="h-10 rounded-lg bg-accent px-3 font-medium text-white disabled:opacity-50" :disabled="busy || (asking === 'paper' && !nameText.trim())">{{ asking === 'paper' ? ADD_TO_PAPER_LABEL : 'Save' }}</button>
       </template>
     </Modal>
-    <PaperConfirmDialog first-basket :open="paperOpen" :orders="paperOrders" :busy="paperBusy" :locked="paperTarget !== null && lockedAdd(paperTarget)" :error="paperError" :state="paperState" :not-live-line="notLiveLine" @confirm="confirmPaper" @cancel="paperOpen = false" @orderbook="openPaperOrderbook" />
+    <PaperConfirmDialog first-basket :open="paperOpen" :orders="paperOrders" :busy="paperBusy" :locked="paperTarget !== null && lockedAdd(paperTarget)" :error="paperError" :state="paperState" :not-live-line="notLiveLine" @confirm="confirmPaper" @cancel="cancelPaper" @orderbook="openPaperOrderbook" />
     <AdjustPlanSheet :open="planFor !== null" :strategy-id="planFor" @close="planFor = null" />
     <!-- GC-TP step 3b2 (R-6): the toast is FIXED to the viewport (bottom centre), not inline under the action row. Inline it sat inside
          the left column's own scroll (sticky, overflow-y-auto at 1100 px and up; `contents` below), so after the save-first path

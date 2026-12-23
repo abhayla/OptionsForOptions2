@@ -1023,9 +1023,10 @@ test.describe('Builder running paper trade: edits, Review and add, Exit (REQ-109
     await expect(page.getByTestId('paper-confirm')).toContainText('Exit Paper positions')
     await expect(page.getByTestId('paper-order')).toHaveCount(4)
     await expect(page.getByTestId('paper-order-kind')).toHaveText(['Exit', 'Exit', 'Exit', 'Exit'])
+    // ADR-330 (78)(e): Cancel clears the exit this dialog staged, the four legs are back
     await page.getByTestId('paper-cancel').click()
-    await expect(page.getByTestId('paper-pending-count')).toHaveText('4 pending changes')
-    await expect(rows(page)).toHaveCount(0)
+    await expect(page.getByTestId('paper-pending-count')).toHaveText('0 pending changes')
+    await expect(rows(page)).toHaveCount(4)
   })
 
   test('PP-13 a per-leg Exit takes the lots from its box: 1 lot of 1 stages that leg only (BUILD-66, 67)', async ({ page }) => {
@@ -1099,9 +1100,9 @@ test.describe('Builder running paper trade: edits, Review and add, Exit (REQ-109
   test('PP-20 N-05 a blocked Review and add must look disabled: with an Exit staged and the book unreadable the button is disabled', async ({ page }) => {
     // Spec basis: owner N-05; ADR-328 (4) (no exit built from old prices; the panel says why)
     const S = await stub(page); await openPaper(page)
-    await page.getByTestId('paper-exit-all').click()
-    await page.getByTestId('paper-cancel').click()
-    await expect(page.getByTestId('paper-pending-count')).toHaveText('4 pending changes')
+    // ADR-330 (78)(e): Cancel clears an exit the dialog staged, so the staged exit here is a removed leg
+    await rows(page).nth(0).getByTestId('remove-leg').click()
+    await expect(page.getByTestId('paper-pending-count')).toHaveText('1 pending change')
     S.setBook({ abort: true })
     await expect(page.getByTestId('paper-exit-reason')).toHaveText(openBlockedReason, { timeout: 20000 })
     await shot(page, 'N-05')

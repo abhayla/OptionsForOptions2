@@ -37,6 +37,10 @@ def test_an_older_record_without_a_stored_limit_prints_its_threshold_as_before()
     assert "0.3500" in str(condition_text(_record()))
 
 
+async def _still_open(db, user_ref, strategy_id) -> bool:
+    return False
+
+
 class _Db:
     async def commit(self) -> None:
         return None
@@ -59,6 +63,7 @@ async def test_the_worker_stamps_the_limit_in_force_beside_the_gate_rung(monkeyp
         return SimpleNamespace(id=1)
 
     monkeypatch.setattr(actionable_alerts, "raise_actionable", raise_actionable)
+    monkeypatch.setattr(actionable_alerts, "trade_closed", _still_open)  # TR-006: no database here
     monkeypatch.setattr(app_db, "get_sessionmaker", lambda: _Session)
     monkeypatch.setattr(check_route, "cheapest", lambda state: None)
     monkeypatch.setattr(check_route, "t19_record", lambda trigger, cheap: {})
@@ -90,6 +95,7 @@ async def test_an_event_with_no_check_still_stores_the_writers_adjustment_count(
         return SimpleNamespace(id=1)
 
     monkeypatch.setattr(actionable_alerts, "raise_actionable", raise_actionable)
+    monkeypatch.setattr(actionable_alerts, "trade_closed", _still_open)  # TR-006: no database here
     monkeypatch.setattr(app_db, "get_sessionmaker", lambda: _Session)
     watched = SimpleNamespace(user_ref="owner", strategy_id=123, body={}, is_system=True,
                               tracked=SimpleNamespace(adjustments_used=BOOKED))
