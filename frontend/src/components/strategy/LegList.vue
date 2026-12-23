@@ -7,7 +7,7 @@
      edit and the page draws the server's reply; nothing is computed here (ADR-008). The Lots / Quantity choice is the page's
      (Settings popover, UI-103). -->
 <script setup>
-import { computed, nextTick, ref } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { sameContract } from '@/lib/legDoor'
 import { istClock } from '@/lib/displayFormat'
 import ErrorMessage from '@/components/common/ErrorMessage.vue'
@@ -138,8 +138,10 @@ const cardName = computed(() => plainName(props.strategyName) || 'New Strategy')
 // D-A14: the price box shows the planned entry as its value until the user types; only typed text is ever sent
 const priceText = (l, i) => typedText.value[i] ?? l.planned_entry ?? ''
 const unsent = new Set() // rows whose box holds text not sent yet
+const sentOnLeave = new Set() // rows whose text leaving the box has just sent: the Set price that made the user leave must not send it again
 const onPriceInput = (i, text) => {
   unsent.add(i)
+  sentOnLeave.delete(i)
   typedText.value = { ...typedText.value, [i]: text }
 }
 // D-A12 kept (REQ-076 AC-8): a small visible "H" (named Hedge) sits inside the strike box, and Hedge is also in the strike's tooltip; D-A16: the strike opens that leg in the drawer
@@ -170,17 +172,26 @@ function confirmClear() {
   confirmingClear.value = false
   emit('clear-all')
 }
-// Enter and Set price always send (a retry after a lost reply); leaving the box sends only what neither has sent
+// Enter always sends (a retry after a lost reply); leaving the box sends only what is not sent yet. Opening the price menu
+// leaves the box, so the Set price that follows sends nothing more, unless that price was refused or failed
+watch(() => [props.errorParts, props.errorIndex], ([parts, i]) => { if (parts && i !== null) sentOnLeave.delete(i) })
 function leaveBox(index) {
-  if (unsent.has(index)) sendTyped(index)
+  if (!unsent.has(index)) return
+  sendTyped(index)
+  sentOnLeave.add(index)
 }
 function sendTyped(index) {
   unsent.delete(index)
+  sentOnLeave.delete(index)
   const text = typedText.value[index]
   if (typeof text === 'string' && text.trim() !== '') emit('edit', { control: 'price', index, price: text.trim() })
 }
-function setPrice(index) {
+function enterPrice(index) {
   sendTyped(index)
+  closeMenu()
+}
+function setPrice(index) {
+  if (!sentOnLeave.delete(index)) sendTyped(index)
   closeMenu()
 }
 function resetLeg(index) {
@@ -188,12 +199,14 @@ function resetLeg(index) {
   delete rest[index] // the box shows the planned entry again, never blank
   typedText.value = rest
   unsent.delete(index)
+  sentOnLeave.delete(index)
   closeMenu()
   emit('edit', { control: 'reset_leg', index })
 }
 function resetPrices() {
   typedText.value = {}
   unsent.clear()
+  sentOnLeave.clear()
   emit('edit', { control: 'reset_prices' })
 }
 const multiplierMax = computed(() => props.multiplierMax) // REQ-167 AC-5: the served limits.multiplier_max; null until read
@@ -307,7 +320,7 @@ function setMultiplier(index) {
               <input
                 :value="priceText(leg, i)" type="text" inputmode="decimal" class="num h-full w-[8ch] min-w-0 flex-1 bg-transparent px-1 text-right text-ink"
                 :title="isPaperFill(leg) ? fillLabel : leg.planned_entry != null && leg.captured_at != null ? `${entryLabel(leg)}, ${capturedText(leg)}` : undefined"
-                :aria-label="`Your price for leg ${i + 1}`" data-testid="price-input" :disabled="locked" @input="onPriceInput(i, $event.target.value)" @keydown.enter="setPrice(i)" @blur="leaveBox(i)"
+                :aria-label="`Your price for leg ${i + 1}`" data-testid="price-input" :disabled="locked" @input="onPriceInput(i, $event.target.value)" @keydown.enter="enterPrice(i)" @blur="leaveBox(i)"
               />
               <button
                 :ref="(el) => (menuButtons[i] = el)" type="button" class="px-0.5" aria-haspopup="menu" :aria-expanded="menuFor === i ? 'true' : 'false'" :aria-label="`Price options for leg ${i + 1}`"
