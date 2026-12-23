@@ -43,7 +43,7 @@
         </div>
         <!-- D-14 (ADR-320 (2)): on the trade's expiry day only, Max profit and Profit left twice, each labelled; server texts as sent -->
         <dl v-if="left?.expiryPair" class="mb-2 grid grid-cols-[auto_auto_auto] gap-x-3 text-xs" data-testid="expiry-pair">
-          <dt></dt><dt class="text-ink-muted">Max profit</dt><dt class="text-ink-muted">{{ PROFIT_LEFT_LABEL }}</dt>
+          <dt></dt><dt class="text-ink-muted">{{ maxProfitLabel('Max profit', maxProfitAtZero) }}</dt><dt class="text-ink-muted">{{ PROFIT_LEFT_LABEL }}</dt>
           <template v-for="row in [['held', HELD_TO_EXPIRY_LABEL], ['exited', EXITED_NOW_LABEL]]" :key="row[0]">
             <dt class="text-ink-muted" :data-testid="`expiry-pair-${row[0]}-label`">{{ row[1] }}</dt>
             <dd class="num font-semibold" :data-testid="`expiry-pair-${row[0]}-max`">{{ left.expiryPair[row[0]].maxProfit ?? '-' }}</dd>
@@ -54,7 +54,7 @@
              second line INSIDE its pill, so each pill is only as wide as its figure -->
         <div class="flex flex-nowrap items-start gap-x-3" data-testid="summary-pills-row">
           <div class="min-w-0">
-            <span class="flex items-center text-xs text-ink-muted">Max Profit<span v-if="left?.extremes?.after" class="ml-1" data-testid="max-profit-basis">{{ AFTER_CHARGES }}</span><FigureHint id="max_profit" :lines="[whatCanIMake, fundsLine, exactLine(maxProfitExact)]" /></span>
+            <span class="flex flex-wrap items-center text-xs text-ink-muted"><span data-testid="max-profit-label">{{ maxProfitLabel('Max Profit', maxProfitAtZero) }}</span><span v-if="left?.extremes?.after" class="ml-1" data-testid="max-profit-basis">{{ AFTER_CHARGES }}</span><FigureHint id="max_profit" :lines="[whatCanIMake, fundsLine, exactLine(maxProfitExact)]" /></span>
             <div class="mt-0.5 inline-flex max-w-full flex-col items-start break-words rounded bg-profit-soft px-1.5 py-0.5 leading-tight text-profit" data-testid="max-profit-pill">
               <span class="num text-sm font-semibold" data-testid="max-profit">{{ held ? UPDATING_NUMBERS_TEXT : maxProfit }}</span>
               <span v-if="fundsShare?.max_profit_text" class="text-[11px]">(<span data-testid="max-profit-percent">{{ fundsShare.max_profit_text }}</span>)</span>
@@ -141,6 +141,7 @@ import FigureHint from '@/components/common/FigureHint.vue'
 import Tooltip from '@/components/common/Tooltip.vue'
 import { EXITED_NOW_LABEL, HELD_TO_EXPIRY_LABEL, LOSS_LEFT_LABEL, PROFIT_LEFT_LABEL } from '@/lib/paperDrafts'
 import { AFTER_CHARGES } from '@/lib/tracking'
+import { maxProfitLabel } from '@/lib/adjustCompare'
 import { MAX_NOT_AVAILABLE } from '@/lib/displayFormat'
 import { UPDATING_NUMBERS_TEXT } from '@/lib/sharedStateText'
 import { PLAN_BASIS_AFTER_CHARGES_TEXT, PLAN_BASIS_BEFORE_CHARGES_TEXT } from '@/lib/targetBlock'
@@ -149,6 +150,7 @@ const props = defineProps({
   maxLoss: { type: String, default: '-' },
   maxProfitExact: { type: String, default: null }, // summary.max_profit as sent, for the "?" (REQ-152 AC-3)
   maxLossExact: { type: String, default: null },
+  maxProfitAtZero: { type: Boolean, default: false }, // the server's max_profit_at_zero (#692 item 1)
   breakevens: { type: Array, default: () => [] }, // summary.breakevens_display as sent ("22,688 (−0.1%)")
   breakevensExact: { type: Array, default: () => [] }, // summary.breakevens as sent
   whatCanIMake: { type: String, default: '' },

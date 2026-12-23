@@ -48,6 +48,7 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from ofo.errors import CATALOGUE, ErrorClass, UserFacingError, render, user_message_of
 from ofo_app.api_models import ApiModel, DoorRefused, Emitted, emit, emit_message
+from ofo_app import cross_site
 from ofo_app.broker_config import validate_frontend_origin
 from ofo_app.redaction import install_redaction, keep_public_codes
 from ofo_app.request_log import RequestLog
@@ -429,9 +430,10 @@ class ClosedSocket:
 
 class ClosedWebSocketRoute(APIWebSocketRoute):
     """The only WebSocket route class of the API. Its endpoint is ``async def endpoint(socket: ClosedSocket)``; the door
-    accepts the connection, hands the endpoint a `ClosedSocket` limited to ``message_models`` (closed `ApiModel`s), and
-    closes the connection when the endpoint returns. An exception inside the endpoint is logged by class name only and
-    the connection closes with 1011; no exception text ever reaches the client."""
+    refuses another website's page (`cross_site`), accepts the connection, hands the endpoint a `ClosedSocket` limited
+    to ``message_models`` (closed `ApiModel`s), and closes the connection when the endpoint returns. An exception inside
+    the endpoint is logged by class name only and the connection closes with 1011; no exception text ever reaches the
+    client."""
 
     def __init__(self, path: str, endpoint: Callable[..., object], *, message_models: tuple[type, ...],
                  **kwargs: object) -> None:
@@ -441,6 +443,10 @@ class ClosedWebSocketRoute(APIWebSocketRoute):
         models = self.message_models
 
         async def door(websocket: WebSocket) -> None:
+            # issue #934: another website's page is closed before the handshake is accepted (uvicorn answers 403)
+            if cross_site.from_another_site(websocket.headers, websocket.url, _frontend_origin):
+                await websocket.close(1008)
+                return
             await websocket.accept()
             code = 1000
             try:
@@ -615,12 +621,20 @@ def _reference() -> str:
     return "ERR-" + secrets.token_hex(4).upper()
 
 
+def _path(request: Request) -> str:
+    """The path for a log line. A malformed ``Host`` makes ``request.url`` unreadable, and logging never raises."""
+    try:
+        return request.url.path
+    except ValueError:
+        return "(unreadable URL)"
+
+
 def _internal_response(exc: BaseException, request: Request) -> ClosedResponse:
     if busy_database_error(exc):  # S-02: the one door every unhandled error passes (see BUSY_SQLSTATES)
-        log.warning("store busy (%s) on %s %s", type(exc).__name__, request.method, request.url.path)
+        log.warning("store busy (%s) on %s %s", type(exc).__name__, request.method, _path(request))
         return _body(render("store_busy"), Failure.CONFLICT.status)
     reference = _reference()
-    log.error("unhandled error %s on %s %s", reference, request.method, request.url.path, exc_info=exc)
+    log.error("unhandled error %s on %s %s", reference, request.method, _path(request), exc_info=exc)
     return _body(render("internal_system_request_failed", reference=reference), 500)
 
 
@@ -666,6 +680,11 @@ def refuse_request(loc: tuple[str, ...], kind: str, value: object = None) -> NoR
     raise RequestValidationError([{"type": kind, "loc": loc, "msg": kind, "input": value}])
 
 
+def refuse_cross_site() -> NoReturn:
+    """Refuse a request another website's page made (``ofo_app.cross_site``): the fixed 403 catalogue answer."""
+    raise StarletteHTTPException(403)
+
+
 def _validation_problems(exc: RequestValidationError) -> list[tuple[tuple[object, ...], str]]:
     """Each problem's location and type only: `input`, `ctx` and `msg` can hold the request's values."""
     return [(tuple(e.get("loc", ())), str(e.get("type", ""))) for e in exc.errors()]
@@ -673,7 +692,7 @@ def _validation_problems(exc: RequestValidationError) -> list[tuple[tuple[object
 
 def _http_response(exc: StarletteHTTPException, request: Request) -> ClosedResponse:
     status = exc.status_code
-    log.info("http %s on %s %s", status, request.method, request.url.path)  # never `detail`
+    log.info("http %s on %s %s", status, request.method, _path(request))  # never `detail`
     if status == 401:  # the WWW-Authenticate value is the constant, minted by the door; the exception's is discarded
         return _body(render("entitlement_access_sign_in_required"), 401)
     if status == 503:
@@ -682,7 +701,7 @@ def _http_response(exc: StarletteHTTPException, request: Request) -> ClosedRespo
         allow = _allowed_methods(exc) if status == 405 else None
         return _body(render("user_input_request_not_available"), status, allow=allow)
     reference = _reference()
-    log.error("http %s %s on %s %s", status, reference, request.method, request.url.path)
+    log.error("http %s %s on %s %s", status, reference, request.method, _path(request))
     return _body(render("internal_system_request_failed", reference=reference), status if 500 <= status <= 599 else 500)
 
 
@@ -718,7 +737,7 @@ async def handle_error(request: Request, exc: Exception) -> ClosedResponse:
     """The single exception handler: registered for every exception type the framework routes to a handler."""
     message = user_message_of(exc)
     if message is not None:
-        log.info("user-facing error %s on %s %s", message.code, request.method, request.url.path)
+        log.info("user-facing error %s on %s %s", message.code, request.method, _path(request))
         failure = getattr(exc, "failure", None)
         clear = getattr(exc, "clear_cookie", None)  # e.g. a refused Zerodha login drops its login-state cookie
         cookie = replace(clear, value=None, max_age=None) if isinstance(clear, RedirectCookie) else None
@@ -729,11 +748,15 @@ async def handle_error(request: Request, exc: Exception) -> ClosedResponse:
         refused = refusal_of(exc.errors())  # an underlying outside the supported set: its catalogue message (W-129)
         if refused is not None:
             return _body(refused, STATUS_BY_CLASS[refused.error_class])
-        log.info("request not valid on %s %s: %s", request.method, request.url.path, _validation_problems(exc))
+        log.info("request not valid on %s %s: %s", request.method, _path(request), _validation_problems(exc))
         return _body(render("user_input_request_invalid"), 422)
     if isinstance(exc, StarletteHTTPException):
         return _http_response(exc, request)
     return _internal_response(exc, request)
+
+
+#: (method, headers, host:port the request was sent to) -> True when the request must not reach a route.
+RefusedRequest = Callable[[str, Mapping[str, str], str], bool]
 
 
 class _Boundary:
@@ -744,9 +767,11 @@ class _Boundary:
     or a sealed redirect; anything else (a raw Response, a mounted app, a framework default) is dropped, whole, and
     answered with the internal-system message. `exempt` is a set of exact (method, path) pairs."""
 
-    def __init__(self, app: ASGIApp, exempt: frozenset[tuple[str, str]] = frozenset()) -> None:
+    def __init__(self, app: ASGIApp, exempt: frozenset[tuple[str, str]] = frozenset(),
+                 refused: RefusedRequest | None = None) -> None:
         self.app = app
         self.exempt = exempt
+        self.refused = refused
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] != "http":
@@ -783,6 +808,10 @@ class _Boundary:
             await send(message)
 
         try:
+            if self.refused is not None:
+                request = Request(scope)
+                if self.refused(scope["method"], request.headers, request.url):
+                    refuse_cross_site()
             await self.app(scope, receive, tracking_send)
         except Exception as exc:
             response = await handle_error(Request(scope), exc)
@@ -794,13 +823,14 @@ class _Boundary:
             await response(scope, receive, send)
 
 
-def install(app: FastAPI) -> None:
+def install(app: FastAPI, refused: RefusedRequest | None = None) -> None:
     """Route every error through `handle_error`: the framework's own HTTP and validation handlers are replaced too,
-    so their default bodies (which echo `detail` and the request's values) never reach a user."""
+    so their default bodies (which echo `detail` and the request's values) never reach a user. ``refused`` is the
+    app-wide request check (``ofo_app.cross_site``), run by the boundary before anything else sees the request."""
     install_redaction()
     for exc_type in (Exception, StarletteHTTPException, RequestValidationError):
         app.add_exception_handler(exc_type, handle_error)
     docs = {("GET", url) for url in (app.docs_url, app.redoc_url, app.openapi_url,
                                       app.swagger_ui_oauth2_redirect_url if app.docs_url else None) if url}
-    app.add_middleware(_Boundary, exempt=frozenset(docs))
+    app.add_middleware(_Boundary, exempt=frozenset(docs), refused=refused)
     app.add_middleware(RequestLog)  # outermost (added last): one INFO line per request (route template, status, ms)

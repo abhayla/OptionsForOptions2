@@ -115,3 +115,11 @@ def test_n28_two_exits_read_the_average_with_the_count_one_exit_the_bare_price()
         D("174.73"), "174.73 (avg of 2)", 2)
     one = _figures(C1)["closed"][0]
     assert (one["average_exit_text"], one["exit_fills"]) == ("115.71", 1)
+
+
+def test_692_a_lone_bought_put_says_its_max_profit_is_the_value_at_index_zero():
+    got = P._extremes([_order(0, "BUY", 75, "50.00", "open")], {7: _found(7)}, {}, "NIFTY", RATES)
+    assert got["max_profit_at_zero"] is True
+    sold = P._extremes([_order(0, "SELL", 75, "50.00", "open")], {7: _found(7)}, {}, "NIFTY", RATES)
+    assert sold["max_profit_at_zero"] is False  # a sold put's maximum is the premium, not the value at 0
+    assert P._ABSENT["max_profit_at_zero"] is False

@@ -45,13 +45,14 @@ from ofo_app.db import get_db, release_connection
 from ofo_app.errors import ClosedRoute, Failure
 from ofo_app.kite_reads import KiteReadError, unconfirmed_template
 from ofo_app.kite_replies import ContractIndex, KiteReplyError, log_ignored, positions_from_reply
+from ofo_app.live_push import LiveFeed
 from ofo_app.order_path_switch import require_order_path
 from ofo_app.routes.broker import current_user_ref
 from ofo_app.routes.execute import KiteSession, get_execute_clock, get_kite_session
-from ofo_app.live_push import LiveFeed
 from ofo_app.routes.outcome import MarketContext, get_market_context
 from ofo_app.routes.planned_entry import get_live_feed
 from ofo_app.routes.strategies import StrategyRefused
+from ofo_app.scenario_guard import check_screen_isolation
 
 router = APIRouter(route_class=ClosedRoute, dependencies=[Depends(require_order_path)])  # W-121: runs first
 
@@ -146,6 +147,7 @@ async def return_from_kite(  # noqa: PLR0913 - FastAPI dependencies
         stored = await store.load(db, user_ref, strategy_id)  # 404 before anything else
         if session is None:
             raise _refuse("gate_broker_not_connected")
+        await check_screen_isolation(db, user_ref, strategy_id)  # #659: never a return on a scenario strategy
         req = _Request(db, user_ref, strategy_id, session, clocks.now(), await clocks.today_of(db), market, feed)
         underlying = stored.saved.definition.underlying
         # FD3 item 4: every Zerodha and market wait comes BEFORE the lock, with no connection held; the lock is taken

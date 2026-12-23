@@ -234,15 +234,18 @@ async def test_cancelling_the_first_of_two_fires_keeps_the_second_waiting(db, no
     assert [w.armed.trigger.level for w in await real_action_store.waiting(db)] == [Decimal("150.00")]
 
 
-async def test_a_stop_saved_at_a_disarmed_level_replaces_the_waiting_one(db, notified, broker):  # noqa: F811
+async def test_saving_the_other_armed_stop_again_keeps_the_reached_one_waiting(db, notified, broker):  # noqa: F811
     app, stored, ids = await _position(db, "held")
     await _leg_stop(app, stored.id, ids[0])
     await _leg_stop(app, stored.id, ids[0], "150.00")
     market, keys, monitor = await _watch(db, ids)
     market.tick(keys[0], "121.00")
     assert await monitor.step() == 1
-    await _leg_stop(app, stored.id, ids[0], "150.00")
-    assert await real_action_store.waiting(db) == []
+    async with _client(app) as c:  # ADR-336: 150 never stopped watching, so this is "already set", not a new stop
+        again = await c.post(f"/paper/strategies/{stored.id}/triggers", json={
+            "kind": "leg_stop", "contract_id": ids[0], "direction": "above", "level": "150.00"})
+    assert again.json()["already_set"] is True
+    assert [w.armed.trigger.level for w in await real_action_store.waiting(db)] == [Decimal("120.00")]
 
 
 async def test_a_stop_cancelled_just_after_another_fires_stays_cancelled(db, notified, broker):  # noqa: F811

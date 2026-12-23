@@ -229,8 +229,11 @@ async def test_the_stored_kind_is_the_one_rule_over_the_stored_catalogue(monkeyp
     stored([_Entry(leg_day, True), _Entry(leg_day, False), _Entry(other, False)])
     assert await route._stored_kind(None, tracked) == "monthly"
     later = datetime.date(2027, 1, 26)
-    stored([_Entry(other, True), _Entry(later, True), _Entry(leg_day, False)])  # a future on both sides: weekly
+    month_end = datetime.date(2026, 12, 31)  # the future of the leg's own month, after the leg day: weekly
+    stored([_Entry(other, True), _Entry(month_end, True), _Entry(leg_day, False)])
     assert await route._stored_kind(None, tracked) == "weekly"
+    stored([_Entry(other, True), _Entry(later, True), _Entry(leg_day, False)])  # #912: own month missing: not judged
+    assert await route._stored_kind(None, tracked) is None
     stored([_Entry(other, True), _Entry(leg_day, False)])  # far month: its own future is not listed -> cannot judge
     assert await route._stored_kind(None, tracked) is None
     stored([_Entry(leg_day, False), _Entry(other, False)])

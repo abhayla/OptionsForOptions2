@@ -109,6 +109,7 @@ function readSummary(s) {
     breakevens: hasBe ? s.breakevens_display.map((t) => t.trim()) : null,
     breakevensReason: hasBe ? null : (Array.isArray(s.breakevens) && s.breakevens.length === 0 ? null : absent(s.breakevens_reason_text)),
     maxProfit: profit.text, maxProfitReason: profit.reason,
+    maxProfitAtZero: s.max_profit_at_zero === true, // #692 item 1
     // D-14 round 2: the server's sentence on whether charges are inside Max Profit / Max Loss (before charges when they could not be priced)
     extremesBasis: text(s.extremes_charges_text),
     // D-14 (ADR-320 (2)): on the trade's expiry day only, the server's "If held to expiry" Max profit; null other days

@@ -191,6 +191,12 @@ async def latest_many(conn: Any, strategy_ids: Sequence[int]) -> dict[int, Store
     return {int(r.strategy_id): _row(r) for r in (await conn.execute(_LATEST_MANY, {"ids": ids})).all()}
 
 
+async def reached_many(conn: Any, strategy_ids: Sequence[int]) -> dict[int, StoredRecord]:
+    """stop id -> the record of that stop being reached (an alert shows its own line, never the position's newest)."""
+    return {r.trigger_id: r for sid in sorted(set(strategy_ids)) for r in await load(conn, sid)
+            if r.action == "stop_fired" and r.trigger_id is not None}
+
+
 class RecordOut(ApiModel):
     """Lane R1: the stored record of a real position's action (ADR-330 (73)): what was stored, when and at what price.
     Nothing was sent to the broker; the price is a reminder, never a fill."""
@@ -241,12 +247,15 @@ async def still_open(conn: Any, strategy_id: int, saved: Any) -> dict[int, tuple
 
 
 #: ADR-330 (70), ADR-333 (proposed): the reached stops to be set again, read from what is already stored (no column of
-#: its own). ``f`` = the fired stop whose alert is unanswered or answered continue; ``t`` = that stop and the ones the
-#: same fire disarmed (``_USED``: cancelled within seconds of it). The wait ends when: the user answered exit on any
-#: reached stop of the strategy since; the leg (for an index exit, every leg) is closed; or a stop of the same kind, leg
-#: and direction was saved after the fire, unless it is only another of this fire's own levels set again. ``since`` is
-#: the record's time, the monitor's own clock.
-_USED = "(t.id = f.id OR t.cancelled_at BETWEEN f.fired_at AND f.fired_at + INTERVAL '5 seconds')"
+#: its own). ``f`` = the fired stop whose alert is unanswered or answered continue; ``t`` = that stop and, after an
+#: index exit, the ones the same fire disarmed (``_USED``: cancelled within seconds of it; ADR-336: a leg stop disarms
+#: no other stop of a position that has its own book). The wait ends when: the user answered exit on any reached
+#: stop of the strategy since; the leg (for an index exit, any leg) is closed; or a stop of the same kind, leg and
+#: direction was saved after the fire: by the user (it has a "stop" record), or a copy at the same level (set again, or
+#: cancelled).
+#: ``since`` is the record's time, the monitor's own clock.
+_USED = ("(t.id = f.id OR (f.kind = 'conditional_exit' AND "
+         "t.cancelled_at BETWEEN f.fired_at AND f.fired_at + INTERVAL '5 seconds'))")
 _SAME = ("{n}.strategy_id = t.strategy_id AND {n}.kind = t.kind AND {n}.direction = t.direction "
          "AND {n}.contract_id IS NOT DISTINCT FROM t.contract_id")
 _WAITING_SQL = (
