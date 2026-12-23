@@ -227,15 +227,20 @@ def test_shortfall_compares_the_figures_shown(needed, available, shown, short) -
     assert (str(m.needed), str(m.available)) == shown and m.shortfall is short
 
 
-async def test_the_owner_client_bounds_each_call_at_the_read_timeout(monkeypatch) -> None:
+@pytest.mark.parametrize(("reader", "limit"), [("serial", outcome_margin.CALL_TIMEOUT_SECONDS),
+                                             ("outcome", outcome_margin.READ_TIMEOUT_SECONDS)])
+async def test_807_only_the_outcome_read_has_the_whole_limit_per_call(monkeypatch, reader, limit) -> None:
+    """Issue 807: the outcome read runs its two calls together, so each has 8 s. Serial readers (Execute reads funds,
+    then the basket, inside the browser's 10 s) keep 4 s a call."""
     async def stored(_config):
         return FAKE_ACCESS
 
     monkeypatch.setattr(live_market, "_current", SimpleNamespace(_config=SimpleNamespace(api_key="key"),
                                                                  _stored_token=stored))
-    client = await live_market.owner_margin_client()
-    timeout = client._call.keywords["timeout"]
-    assert timeout == outcome_margin.READ_TIMEOUT_SECONDS  # #807: the calls run together, each has the whole limit
+    open_client = (live_market.owner_margin_client if reader == "serial"
+                   else live_market.margin_source()._open)
+    client = await open_client()
+    assert client._call.keywords["timeout"] == limit
     seen = {}
 
     def door(_url, *, method="GET", data=None, headers=None, timeout=None):  # W-080: every send goes via the door
@@ -245,7 +250,7 @@ async def test_the_owner_client_bounds_each_call_at_the_read_timeout(monkeypatch
     monkeypatch.setattr("ofo_app.kite_margin.kite_open_url", door)
     with pytest.raises(KiteMarginError):  # the transport's own failure; only the timeout is asserted
         client._call("GET", "https://api.kite.trade/user/margins", {}, None)
-    assert seen["timeout"] == timeout
+    assert seen["timeout"] == limit
 
 
 async def test_099_kites_float_noise_is_not_a_shortfall_on_the_screen() -> None:
@@ -741,6 +746,24 @@ async def test_807_when_both_calls_fail_the_funds_failure_is_the_one_shown() -> 
             return HTTPStatus.INTERNAL_SERVER_ERROR, "{}"
 
     assert await margin_answer(source(Both()), CTX, plan()) == MARGIN
+
+
+async def test_807_a_funds_read_already_failed_sends_no_basket() -> None:
+    """The request's one funds read has failed: a later basket read of that request calls Zerodha for nothing."""
+    from ofo_app.outcome_margin import RequestFunds  # noqa: PLC0415
+
+    class NoFunds(Transport):
+        def __call__(self, method, url, headers, body):
+            reply = super().__call__(method, url, headers, body)
+            return (HTTPStatus.INTERNAL_SERVER_ERROR, "{}") if url.endswith("/user/margins") else reply
+
+    t = NoFunds()
+    src, request = source(t), RequestFunds(first=True)
+    first = await src.margin_for(OWNER_SESSION, outcome_margin.basket_orders(CTX.provider, plan()), request)
+    sent = t.baskets()
+    later = await src.margin_for(OWNER_SESSION, outcome_margin.basket_orders(CTX.provider, plan(ce_lots=2)), request)
+    assert later == first == outcome_margin.margin_unreadable()
+    assert t.baskets() == sent and request.reads == 1
 
 
 async def test_d36_round2_the_login_is_opened_once_for_a_request_not_once_per_basket() -> None:

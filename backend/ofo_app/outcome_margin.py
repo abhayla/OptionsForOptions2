@@ -116,9 +116,12 @@ def _read_basket(client: KiteMargin, orders: tuple[BasketOrder, ...]) -> tuple[D
 
 async def _read_together(client: KiteMargin, orders: tuple[BasketOrder, ...], limit: float,
                          funds: RequestFunds | None) -> tuple[Decimal, Decimal, Decimal, Decimal]:
-    """Zerodha's available funds and this basket's margin, read at the same time, each under its own ``limit`` (issue
-    807): (available, our required total, Zerodha's own figure, the ADR-094 top-up). ``funds`` (D-36): the request's
-    one funds read. When both fail the funds failure is raised, whichever answered first. No call is retried."""
+    """Zerodha's available funds and this basket's margin, each under its own ``limit`` (issue 807): (available, our
+    required total, Zerodha's own figure, the ADR-094 top-up). The two are read at the same time, except when
+    ``funds`` (D-36, the request's one funds read) says ``first``: then it is awaited before the basket, so a failed
+    one sends no basket. When both fail the funds failure is raised. No call is retried."""
+    if funds is not None and funds.first:  # several baskets share it: a failed read sends none of them
+        await funds.value(client)
     available = (asyncio.wait_for(asyncio.to_thread(client.fetch_available_funds), limit) if funds is None
                  else funds.value(client))
     got = await asyncio.gather(available, asyncio.wait_for(asyncio.to_thread(_read_basket, client, orders), limit),
@@ -135,7 +138,8 @@ class RequestFunds:
     (the object is made per request); the first reader starts the one read, the others wait on it; a failed read is
     the same failure for all of them and is NOT tried again (ADR-016 to ADR-019: no automatic retry)."""
 
-    def __init__(self, limit: float = READ_TIMEOUT_SECONDS) -> None:
+    def __init__(self, limit: float = READ_TIMEOUT_SECONDS, *, first: bool = False) -> None:
+        self.first = first  # await the funds before any basket (set by a request that reads several baskets)
         self._flight: asyncio.Future | None = None
         self._opening: asyncio.Future | None = None
         self._limit = limit

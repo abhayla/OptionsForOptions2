@@ -315,6 +315,7 @@ def get_approach_margin(ctx: Annotated[MarketContext | None, Depends(get_market_
 
     async def read(legs: list[PlannedOrderIn]) -> Margin:
         return await margin_answer(source, ctx, legs, funds)
+    read.funds = funds
     return read
 
 
@@ -577,6 +578,12 @@ def _leg_out(x: Any) -> dict:
     return dataclasses.asdict(x)
 
 
+def _funds_first(margin_of: ApproachMargin) -> None:
+    """This request reads several baskets: a failed funds read sends none of them (a seam without one: nothing)."""
+    if (funds := getattr(margin_of, "funds", None)) is not None:
+        funds.first = True
+
+
 # ---- route --------------------------------------------------------------------------------------------------------
 
 @router.post("/api/strategies/{strategy_id}/adjustment-approaches", response_model=AdjustApproachesOut)
@@ -596,6 +603,7 @@ async def adjustment_approaches(  # noqa: PLR0913, PLR0915 - FastAPI dependencie
         roll_inputs: Annotated[RollInputsReader, Depends(get_roll_inputs_reader)],
         db: Annotated[Any, Depends(get_db)]) -> AdjustApproachesOut:
     started = time.perf_counter()
+    _funds_first(margin_of)
     from ofo_app import adjustment_check as check  # noqa: PLC0415 - it imports this module's dataclasses
     from ofo_app.adjustment_readers import TrackedUnreadable  # noqa: PLC0415 - as above
     try:
