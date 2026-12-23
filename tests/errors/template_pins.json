@@ -2143,6 +2143,14 @@
     "sha256": "acfd7acaaeae7ad9da5804f51eccb93a001e32678c59453de61a0f500da377eb",
     "reviewed": "pending owner read"
   },
+  "explanation:stop_past_last_close": {
+    "sha256": "e4ad00c91c162c3a0ddb1b6a4cbcecd4e2e49c075dd034debc8a5e3000a79363",
+    "reviewed": "pending owner read"
+  },
+  "explanation:stop_past_last_close_real": {
+    "sha256": "7c140eaff73b9a0fd88c1d1e000e84a6da788efe023ce8e03c9cabf840400031",
+    "reviewed": "pending owner read"
+  },
   "explanation:expired_awaiting_settlement": {
     "sha256": "8c61f15ac00f746eebec9bfd84274e17ebaaadcc3d41480a61afe6973a2c6f8c",
     "reviewed": "pending owner read"

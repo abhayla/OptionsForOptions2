@@ -27,7 +27,7 @@ import datetime
 import logging
 import time
 import uuid
-from collections.abc import Awaitable, Callable, Collection, Mapping, Sequence
+from collections.abc import Awaitable, Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from decimal import ROUND_HALF_EVEN, Decimal
 from types import SimpleNamespace
@@ -2314,6 +2314,8 @@ class TriggersOut(ApiModel):
     already_set: bool = False  # D-05: true only on a save that stored NOTHING new (the identical trigger was armed)
     # D-05 r3: directions of the submitted levels NOT stored (an identical armed trigger existed)
     already_armed: list[Direction] = Field(default_factory=list)
+    #: ADR-335: set only on a save made with the market closed, when the level is already past the last closing price
+    last_close_warning_text: CatalogueText | None = None
 
 
 class AlertOut(ApiModel):
@@ -2386,8 +2388,9 @@ async def _adjustment_marks(db: Any, orders: Sequence[paper_store.StoredOrder],
     return out
 
 
-async def _triggers_out(db: Any, strategy_id: int, already_set: bool = False,
-                        already_armed: Sequence[Direction] = (), *, kind: str | None = None) -> TriggersOut:
+async def _triggers_out(db: Any, strategy_id: int, already_set: bool = False,  # noqa: PLR0913
+                        already_armed: Sequence[Direction] = (), *, kind: str | None = None,
+                        past_close: bool = False) -> TriggersOut:
     rows = list(reversed(await paper_trigger_store.list_for(db, strategy_id)))
     ids = sorted({r.trigger.contract_id for r in rows if r.trigger.contract_id is not None})
     found = {c.contract_id: c for c in await tracked_contracts.resolve(db, ids)}
@@ -2413,6 +2416,9 @@ async def _triggers_out(db: Any, strategy_id: int, already_set: bool = False,
             _LOG.warning("records of strategy %s could not be read for the stops answer", strategy_id, exc_info=True)
     return TriggersOut.model_validate({
         "already_set": already_set, "already_armed": list(already_armed),
+        # ADR-335: a position whose stops send nothing gets the sentence that says so
+        "last_close_warning_text": None if not past_close else render_explanation(
+            "stop_past_last_close_real" if position_kind.takes_records(kind) else "stop_past_last_close"),
         "position_kind": kind, "position_kind_text": position_kind.line_of(kind),
         "stored_not_sent": position_kind.takes_records(kind) or None,
         "record": real_action_store.record_out(max(recs.values(), key=lambda x: x.id) if recs else None),
@@ -2537,6 +2543,56 @@ def _judge_levels(new: Sequence[paper_trigger_store.NewTrigger], read: market_re
     return decision.reason if isinstance(decision, may_act.Refused) else None
 
 
+async def _past_last_close(db: Any, ctx: MarketContext | None, strategy_id: int, underlying: str,  # noqa: PLR0913
+                           new: Sequence[paper_trigger_store.NewTrigger], real_legs: Sequence[int] = ()) -> bool:
+    """ADR-335 (refines ADR-317 (2), ADR-327 (3)): with the market CLOSED, is any level already at or past the last
+    closing price the book holds? It informs only, the save goes ahead. No context, market open, no price from the
+    last session or a read that fails: False, so nothing is claimed about a price that was not read. Display only,
+    nothing fires from it. An index exit on legs that have all expired has nothing left to close: False."""
+    if ctx is None or market_calendar.market_status(ctx.clock()) is market_calendar.MarketStatus.NO_CALENDAR:
+        return False
+    closed_at = market_calendar.last_close(ctx.clock())
+    if may_act.market_open(ctx, ctx.clock()) or closed_at is None:
+        return False
+    try:
+        open_ids = _open_ids(await paper_store.load(db, strategy_id)) or list(real_legs)
+        found = {c.contract_id: c for c in await tracked_contracts.resolve(
+            db, sorted({*open_ids, *(n.contract_id for n in new if n.contract_id is not None)}))}
+        if _all_expired(found.values(), closed_at.date()):
+            return False
+        keys = {cid: c.feed_key for cid, c in found.items()}
+        await release_connection(db)  # read-only so far; both callers run this before the strategy row lock
+        snapshot = await _snapshot(ctx, None, underlying, sorted(
+            {keys[n.contract_id] for n in new if n.contract_id is not None and keys[n.contract_id] is not None}))
+        return snapshot.market_closed and any(
+            _past_close(snapshot, underlying, n, keys, closed_at.date()) for n in new)
+    except Exception:  # noqa: BLE001 - a warning that cannot be worked out never blocks a save
+        _LOG.exception("last close read for a stop warning failed")
+        try:  # a failed statement leaves the transaction unusable; both callers have only read so far
+            await db.rollback()
+        except Exception:  # noqa: BLE001 - the save that follows reports its own failure
+            _LOG.error("rollback after a failed last close read failed", exc_info=True)
+    return False
+
+
+def _all_expired(contracts: Iterable[Any], day: datetime.date) -> bool:
+    expiries = [None if c.stored is None else c.stored.listed.contract.expiry for c in contracts]
+    return all(x is not None and x <= day for x in expiries)
+
+
+def _past_close(snapshot: Any, underlying: str, n: paper_trigger_store.NewTrigger,
+                keys: Mapping[int, str | None], day: datetime.date) -> bool:
+    """One level against its own figure, which must be from the session of ``day`` (the latest close)."""
+    if n.contract_id is None:  # the panel shows the held index even after a session ended: judge that figure
+        price = paper.closing_price(snapshot.spot, underlying) or paper.price_of(snapshot.spot, underlying)
+    else:
+        price = paper.display_price(snapshot, keys[n.contract_id] or "")
+    if price.price is None or price.at is None or price.at.astimezone(IST).date() < day:
+        return False
+    return stops.crossed(stops.Trigger(0, 0, n.kind, n.direction, n.level, n.contract_id, n.underlying),  # type: ignore[arg-type]
+                         paper.Price(price.instrument_id, paper.LIVE, price.price, price.at))
+
+
 async def _validated_triggers(db: Any, strategy_id: int, body: TriggerIn, underlying: str,
                               real_legs: Sequence[int] = ()) -> list[paper_trigger_store.NewTrigger]:
     """``real_legs``: for a real position with no paper book (a sent basket) the legs of its stored plan, "as last
@@ -2566,6 +2622,8 @@ async def add_paper_triggers(strategy_id: int, body: TriggerIn, db: Annotated[An
                                              await _validated_triggers(db, strategy_id, body, underlying, real_legs),
                                              now):
         raise StrategyRefused(crossed)
+    past_close = await _past_last_close(db, ctx, strategy_id, underlying, await _validated_triggers(
+        db, strategy_id, body, underlying, real_legs), real_legs)
     # D-05: two saves at one instant cannot both pass the read below
     await store.lock_strategy(db, user_ref, strategy_id)
     still = await real_action_store.still_open(db, strategy_id, stored.saved) if records else {}
@@ -2585,7 +2643,8 @@ async def add_paper_triggers(strategy_id: int, body: TriggerIn, db: Annotated[An
         await db.rollback()
         raise
     paper_monitor.notify()
-    return await _answer_after_commit(db, strategy_id, already_set=not fresh, already_armed=duplicate, kind=kind)
+    return await _answer_after_commit(db, strategy_id, already_set=not fresh, already_armed=duplicate, kind=kind,
+                                      past_close=past_close)
 
 
 async def _record_stop(db: Any, user_ref: str, stored: Any, new: paper_trigger_store.NewTrigger,
@@ -2653,11 +2712,13 @@ async def keep_paper_trigger(strategy_id: int, trigger_id: int, db: Annotated[An
     stored = await _load_strategy(db, user_ref, strategy_id)
     kind = await _refuse_real_position(db, strategy_id)  # Lane R1: the ONE kind read; only an unreadable kind refuses
     current = {r.trigger.id: r for r in await paper_trigger_store.list_for(db, strategy_id)}.get(trigger_id)
+    past_close = False
     if current is not None and current.trigger.kind == "conditional_exit" and _state(current) == "armed":
         again = paper_trigger_store.NewTrigger("conditional_exit", current.trigger.direction, current.trigger.level,
                                                underlying=current.trigger.underlying)
         if refusal := await check_trigger_levels(db, ctx, feed, stored.saved.definition.underlying, [again], now):
             raise StrategyRefused(refusal)
+        past_close = await _past_last_close(db, ctx, strategy_id, stored.saved.definition.underlying, [again])
     try:
         await store.lock_strategy(db, user_ref, strategy_id)
         rows = {r.trigger.id: r for r in await paper_trigger_store.list_for(db, strategy_id)}
@@ -2677,7 +2738,7 @@ async def keep_paper_trigger(strategy_id: int, trigger_id: int, db: Annotated[An
         await db.rollback()
         raise
     paper_monitor.notify()
-    return await _answer_after_commit(db, strategy_id, kind=kind)
+    return await _answer_after_commit(db, strategy_id, kind=kind, past_close=past_close)
 
 
 async def _alerts_out(db: Any, user_ref: str) -> AlertsOut:
