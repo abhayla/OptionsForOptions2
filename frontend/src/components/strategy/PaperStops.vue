@@ -144,6 +144,9 @@ watch(stop, () => {
 onBeforeUnmount(() => Object.values(riskTimers).forEach((t) => clearTimeout(t.id)))
 
 // ADR-335, ADR-343: the warnings of the last save; they go together
+// two level texts are the same level when they differ only in trailing decimal zeros (text only, no number is formed: ADR-008)
+const levelKey = (v) => { const t = typed(v); return t.includes('.') ? t.replace(/0+$/, '').replace(/\.$/, '') : t }
+const sameLevel = (a, b) => levelKey(a) === levelKey(b)
 let warnedFor = null // a row of the list is a stop the last save's warnings are about
 function clearWarnings() {
   pastClose.value = ''
@@ -238,7 +241,7 @@ async function saveExit() {
   if (typed(below.value)) body.below = typed(below.value)
   const data = await run(() => api.post(path, body), true, true)
   if (data) {
-    warnedFor = (x) => x.kind === 'conditional_exit' && ['above', 'below'].some((d) => body[d] && x.direction === d && Number(x.level) === Number(body[d]))
+    warnedFor = (x) => x.kind === 'conditional_exit' && ['above', 'below'].some((d) => body[d] && x.direction === d && sameLevel(x.level, body[d]))
     // D-05 r3: the line is built only from the server's answer: already_armed names the submitted levels it did NOT store
     const dupDirs = data.already_set ? ['above', 'below'] : (data.already_armed ?? [])
     const lv = [['above', body.above], ['below', body.below]].filter(([, v]) => v).map(([d, v]) => ({ d, v, dup: dupDirs.includes(d) }))
@@ -257,7 +260,7 @@ async function saveStop(leg) {
   const data = await run(() => api.post(path, { kind: 'leg_stop', contract_id: leg.contractId, direction: s.direction, level: typed(s.level) }), true, true)
   if (data) {
     saved.value = `${data.already_set || data.already_armed?.length ? 'Already set' : 'Saved'}: stop ${s.direction} ${levelShown(typed(s.level))}`
-    warnedFor = (x) => x.kind === 'leg_stop' && String(x.contract_id) === String(leg.contractId) && x.direction === s.direction && Number(x.level) === Number(typed(s.level))
+    warnedFor = (x) => x.kind === 'leg_stop' && String(x.contract_id) === String(leg.contractId) && x.direction === s.direction && sameLevel(x.level, typed(s.level))
     setStop(leg.index, { level: '' })
     showSaved((x) => x.kind === 'leg_stop' && String(x.contract_id) === String(leg.contractId) && x.direction === s.direction)
   }
