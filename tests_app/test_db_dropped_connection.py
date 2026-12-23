@@ -152,6 +152,59 @@ async def test_a_caller_that_gives_up_during_a_statement_on_a_silent_link_gets_i
     await _assert_slot_free_and_next_use_works()
 
 
+_LOCK_KEY = 927_631
+_FREED_WITHIN = 10  # well under the role's 30 s statement limit, which would free the lock by itself
+
+
+async def _lock_is_freed(direct) -> bool:
+    """Polls from a connection of its own until the advisory lock can be taken, or _FREED_WITHIN has passed."""
+    async with direct.connect() as other:
+        for _ in range(_FREED_WITHIN * 10):
+            if (await other.execute(text("SELECT pg_try_advisory_xact_lock(:k)"), {"k": _LOCK_KEY})).scalar_one():
+                return True
+            await other.rollback()
+            await asyncio.sleep(0.1)
+    return False
+
+
+@pytest.mark.parametrize("how", ["cancel", "client timeout"])
+async def test_an_abandoned_statement_on_a_healthy_link_is_cancelled_on_the_server(proxied, app_engine, monkeypatch,
+                                                                                   how):
+    """Aborting at once drops asyncpg's cancel request: the server would run on, keeping its locks and role slot."""
+    if how == "client timeout":
+        monkeypatch.setattr(db, "COMMAND_TIMEOUT_S", 1)
+
+    async def work():
+        async with db.get_sessionmaker()() as session:
+            await session.execute(text("SELECT pg_advisory_xact_lock(:k)"), {"k": _LOCK_KEY})
+            slow = session.execute(text("SELECT pg_sleep(25)"))
+            if how == "cancel":
+                async with asyncio.timeout(1):
+                    await slow
+            else:
+                await slow
+
+    assert isinstance(await _bounded(work()), TimeoutError)
+    assert await _lock_is_freed(app_engine), "the abandoned statement still holds its lock"
+    await _assert_slot_free_and_next_use_works()
+
+
+async def test_a_second_cancel_while_the_connection_is_being_given_up_still_frees_the_slot(proxied):
+    async def work():
+        async with db.get_sessionmaker()() as session:
+            await session.execute(text("SELECT 1"))
+            proxied.blackhole()
+            await session.execute(text("SELECT 2"))
+
+    task = asyncio.ensure_future(work())
+    for _ in range(2):  # the second one arrives while the close waits on the silent link
+        await asyncio.sleep(0.3)
+        task.cancel()
+    done, _ = await asyncio.wait({task}, timeout=HELD_SECONDS)
+    assert done and task.cancelled()
+    await _assert_slot_free_and_next_use_works()
+
+
 async def test_a_large_catalogue_write_is_sent_in_bounded_batches(monkeypatch):
     """asyncpg times a whole batch as one operation, the server each row: an unsplit first load of the catalogue could
     pass the client limit on a slow link while the server is content."""

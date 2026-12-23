@@ -121,8 +121,8 @@ def test_925_a_switched_on_rule_that_compares_a_value_is_not_saved_without_a_wor
     assert playbook_store.check_body(body, "ic") is body
 
 
-@pytest.mark.parametrize("tid", ["T-02", "T-18", "T-20", "T-21"])
-def test_925_a_count_rule_is_saved_switched_on_with_no_word(tid):
+@pytest.mark.parametrize("tid", ["T-02", "T-06", "T-10b", "T-16", "T-18", "T-20", "T-21"])
+def test_925_a_rule_that_reads_no_word_is_saved_switched_on_with_no_word(tid):
     body = _system_body("ic")
     body["triggers"][tid] |= {"on": True, "cmp": ""}
     assert playbook_store.check_body(body, "ic") is body

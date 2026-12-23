@@ -507,8 +507,9 @@ def _check_day_rule_times(day_rules: object) -> None:
             raise _bad(f"day_rules.{i}.at")
 
 
-#: the count rules: their evaluator reads no comparison word
-_NO_WORD_TRIGGERS = frozenset({"T-02", "T-18", "T-20", "T-21"})
+#: rules whose evaluator reads no comparison word: the count rules, the clock exit (T-10b) and the loss stops (T-06,
+#: T-16, answered from the stop lines)
+_NO_WORD_TRIGGERS = frozenset({"T-02", "T-18", "T-20", "T-21", "T-06", "T-10b", "T-16"})
 
 
 def _check_switch_and_word(tid: str, trig: dict) -> None:
