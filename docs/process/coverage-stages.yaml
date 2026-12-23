@@ -493,6 +493,7 @@ decisions:
   ADR-333: S6.7         # proposed: a reached stop on a held position is set again once the price is back
   ADR-334: S6.7         # proposed: a held position takes the broker's average price
   ADR-332: S6.7         # a paper trade keeps the plan it was opened with (proposed)
+  ADR-332: S6.7         # a paper trade keeps the plan it was opened with (owner 23 Dec)
 
 questions:
   Q210: 4a              # external: Zerodha's written answer; ADR-051 covers the owner's own account
