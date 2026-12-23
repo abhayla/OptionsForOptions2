@@ -976,14 +976,15 @@ class RulesIn(_In):
     body: dict[str, Any]
 
 
-def _rules_out(stype: str, body: dict, at: datetime.datetime) -> Any:
+async def _rules_out(db: Any, user_ref: str, stype: str, body: dict, at: datetime.datetime) -> Any:
     """The trade's own rules in the editor's shape. ``id`` is 0 on purpose: this is no playbook row, so nothing
     can address a shared playbook through it (issue 7)."""
     return pb_routes.PlaybookFullOut.model_validate({
         "id": 0, "name": render_explanation("plan_rules_name", type=SHOWN_NAMES[stype]), "type": stype,
         "type_name": render_explanation("adjust_check_type_name", name=SHOWN_NAMES[stype]), "is_system": False,
         "status": None, "draft": False, "active": False, "version": 1, "updated_at": at,
-        "body": PlaybookBody.of(body), "situation_kinds": pb_routes.situation_kinds(body)})
+        "body": PlaybookBody.of(body), "situation_kinds": pb_routes.situation_kinds(body),
+        "carry_gap_words": await pb_routes.carry_gap_words(db, user_ref, body)})
 
 
 def _t07_of(body: Any) -> Any:
@@ -1040,9 +1041,9 @@ async def read_rules(  # noqa: PLR0913 - FastAPI dependencies, one per input
 
     async def work() -> Any:
         if plan is not None:  # the applied view: what the rule check reads (ADR-304), via the one function
-            return _rules_out(stype, dict(check.with_plan_target(plan.body)), plan.accepted_at)
+            return await _rules_out(db, user_ref, stype, dict(check.with_plan_target(plan.body)), plan.accepted_at)
         active = await store.active_for(db, user_ref, stype)
-        return _rules_out(stype, active.body, active.updated_at)
+        return await _rules_out(db, user_ref, stype, active.body, active.updated_at)
     return await _run(db, work)
 
 
@@ -1070,7 +1071,7 @@ async def save_rules(  # noqa: PLR0913 - FastAPI dependencies, one per input
         saved = await store.accept_plan(
             db, user_ref, strategy_id, source_id, _rules_to_save(base, data.body, plan is not None),
             _base_json(tracked))
-        return _rules_out(stype, dict(check.with_plan_target(saved.body)), saved.accepted_at)
+        return await _rules_out(db, user_ref, stype, dict(check.with_plan_target(saved.body)), saved.accepted_at)
     return await _run(db, work)
 
 

@@ -133,3 +133,8 @@ export function testRow(r, body) {
   return { key: `${r.rule_id}-${r.trigger_id}`, kind: r.kind, kindText: kind, label: t.label ?? r.trigger_id, unit: t.unit && t.unit !== 'time' ? t.unit : '',
     value: r.value, threshold: r.threshold, reason: said(r.reason) }
 }
+
+/** Issue 658: a situation rule as shown. Where the stored sentence speaks of the carry gap ("your carry gap", or the
+ *  older fixed "+/-2% gap" kept in copies and saved plans) the server's words for the value in force are shown;
+ *  without them, "your carry gap", never a figure. The stored text is not changed. */
+export const ruleWords = (rule, gapWords) => String(rule ?? '').replace(/\+\/-2% gap|your carry gap/g, () => gapWords || 'your carry gap')

@@ -13117,6 +13117,9 @@
             "title": "Body",
             "type": "object"
           },
+          "carry_gap_words": {
+            "title": "Carry Gap Words"
+          },
           "draft": {
             "title": "Draft",
             "type": "boolean"
@@ -13184,7 +13187,8 @@
           "version",
           "updated_at",
           "body",
-          "situation_kinds"
+          "situation_kinds",
+          "carry_gap_words"
         ],
         "title": "PlaybookFullOut",
         "type": "object"
