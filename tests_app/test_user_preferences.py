@@ -17,7 +17,9 @@ import json
 import pathlib
 import sys
 from decimal import Decimal
+from functools import partial
 from http import HTTPStatus
+from types import SimpleNamespace
 
 import pytest
 from sqlalchemy import text
@@ -27,12 +29,15 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tests"))
 sys.path.insert(0, str(ROOT / "tests_app"))
 
+from ofo.adjustment import playbook_eval, roll_check  # noqa: E402
 from ofo.settings import SettingRefused  # noqa: E402
 from ofo_app import settings_store  # noqa: E402
 from ofo_app import user_preferences_store as store  # noqa: E402
 from ofo_app.main import create_app  # noqa: E402
+from ofo_app.roll_setting_check import _found  # noqa: E402
 from ofo_app.routes import adjustment_preferences as prefs_routes  # noqa: E402
 from ofo_app.routes import tracking as tracking_routes  # noqa: E402
+from ofo_app.routes.adjustment import _number_owners, _setting_words  # noqa: E402
 from ofo_app.settings_store import SettingsError  # noqa: E402
 from test_strategy_store import _client  # noqa: E402
 from test_strategy_tracking import _paper_body, _setup  # noqa: E402
@@ -299,9 +304,8 @@ async def test_the_save_checks_playbook_read_equals_the_stores_active_one_for_ev
 
 async def test_a_points_alert_is_checked_at_niftys_last_close_on_save(db):
     """ADR-331 (7): 300 points at 23,400 is 1.29 %, so a 1.0 % roll would set it off again; refused, nothing written."""
-    from sqlalchemy import text  # noqa: PLC0415
-
     from ofo_app import playbook_store  # noqa: PLC0415
+    from sqlalchemy import text  # noqa: PLC0415
 
     app, _stored, _body = await _untyped(db)
     user = next(iter(_users(app)))
@@ -318,3 +322,23 @@ async def test_a_points_alert_is_checked_at_niftys_last_close_on_save(db):
     assert refused.status_code == HTTPStatus.UNPROCESSABLE_ENTITY, refused.json()
     assert "300 points" in refused.json()["reason"] and "1.29%" in refused.json()["reason"]
     assert wide.status_code == HTTPStatus.OK, wide.json()
+
+
+def test_the_roll_line_says_whose_number_picked_the_strike():
+    """ADR-331 (7): the user's own distance is never worded as the standard one, whoever chose the method."""
+    mine = SimpleNamespace(own={"adjustments.short_delta_weekly": Decimal("0.2")})
+    owners = _number_owners(mine, "weekly", "NIFTY")
+    assert owners == {"delta": "user", "market_percent": "default", "points": "default"}
+    built = SimpleNamespace(refusal_message=None, step_basis="delta", step_value=Decimal("0.2"), basis_source="default")
+    assert _setting_words(built, owners) == (
+        "Picked by target delta, 0.2 or less (your number). Roll method: the standard setting.")
+    assert _setting_words(built, _number_owners(None, "weekly", "NIFTY")) is None
+    body = {"triggers": {"T-01": {"on": True, "cmp": "le", "weekly": ["1.0"]}},
+            "stages": {"weekly": [{"from": 0, "to": None}]}, "tightened": ["T-01"],
+            "day_rules": [{"on": True, "action": playbook_eval.DAY_ACTION_TIGHTEN, "when": "expiry", "at": "09:15",
+                           "percent": "50"}]}
+    [found] = _found("market_percent", {"weekly": Decimal("1.2")}, {}, partial(roll_check.alerts_of, [body]))
+    assert found.expiry_day and found.alert == Decimal("1.5")
+    untightened = dict(body, day_rules=[])
+    [plain] = _found("market_percent", {"weekly": Decimal("0.8")}, {}, partial(roll_check.alerts_of, [untightened]))
+    assert not plain.expiry_day

@@ -5,9 +5,11 @@ and the user's active playbook of every type. The arithmetic is ``ofo.adjustment
 """
 from __future__ import annotations
 
+import dataclasses
 import json
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from decimal import Decimal, InvalidOperation
+from functools import partial
 from typing import Any
 
 from ofo.adjustment import preferences as prefs
@@ -71,7 +73,16 @@ def _in_force(values: Mapping, body: Mapping, level: Decimal | None) -> list[rol
     basis = BASIS_CODES.get(values[prefs.ROLL_BASIS])
     if basis is None:
         return []
-    return roll_check.conflicts(basis, _percent(values), _delta(values), roll_check.alerts_of([body], level=level))
+    return _found(basis, _percent(values), _delta(values), partial(roll_check.alerts_of, [body], level=level))
+
+
+def _found(basis: str, percent: Mapping, delta: Mapping,
+           alerts_for: Callable[..., roll_check.Alerts]) -> list[roll_check.Conflict]:
+    """The conflicts with these alerts, each marked when only the expiry-day tightening makes it."""
+    def at(tighten: bool) -> list[roll_check.Conflict]:
+        return roll_check.conflicts(basis, percent, delta, alerts_for(tighten=tighten))
+    plain = {(c.kind, c.alert) for c in at(False)}
+    return [dataclasses.replace(c, expiry_day=(c.kind, c.alert) not in plain) for c in at(True)]
 
 
 def _trade_conflict(values: Mapping, body: Mapping, key: str, level: Decimal | None) -> roll_check.Conflict | None:
@@ -117,14 +128,14 @@ async def preference_conflict(db: Any, user_ref: str, key: str) -> tuple[roll_ch
     values = await user_preferences_store.values_for(db, user_ref)
     bodies = [await active_body(db, user_ref, t) for t in SHOWN_NAMES]
     level = await index_level(db)
-    alerts = roll_check.alerts_of(bodies, values[prefs.NEAR_LEVEL_PERCENT], level)
     percent, delta = _percent(values), _delta(values)
     basis = BASIS_CODES.get(values[prefs.ROLL_BASIS])
     if key in _PERCENT:
         basis, percent = ROLL_MARKET_PERCENT, {_PERCENT[key]: values[key]}
     elif key in _DELTA:
         basis, delta = ROLL_TARGET_DELTA, {_DELTA[key]: values[key]}
-    found = None if basis is None else next(iter(roll_check.conflicts(basis, percent, delta, alerts)), None)
+    alerts_for = partial(roll_check.alerts_of, bodies, values[prefs.NEAR_LEVEL_PERCENT], level)
+    found = None if basis is None else next(iter(_found(basis, percent, delta, alerts_for)), None)
     if found is not None:
         return found, False
     values = await user_preferences_store.values_for(db, user_ref)

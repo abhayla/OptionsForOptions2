@@ -31,7 +31,7 @@ from fastapi import APIRouter, Depends
 from ofo import settings as registry_mod
 from ofo.adjustment import preferences as prefs_mod
 from ofo.adjustment.approaches import ROLL_MARKET_PERCENT
-from ofo.errors.explanations import ExplanationText, render_explanation
+from ofo.errors.explanations import ExplanationText, join_explanations, render_explanation
 from ofo.settings import SettingRefused
 from pydantic import BaseModel, ConfigDict, StrictStr
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -169,8 +169,11 @@ async def _write(db: AsyncSession, user: str, key: str, raw: str | None, note: s
                         else "adjust_preference_refused_roll_alert" if conflict.points is None
                         else "adjust_preference_refused_roll_points") + ("_trade" if on_trade else "")
             slots = {} if conflict.points is None else {"points": format(conflict.points.normalize(), "f")}
-            return respond(RefusedOut(reason=render_explanation(template, alert=format(conflict.alert, "f"),
-                                                                value=format(conflict.value, "f"), **slots)), 422)
+            reason = render_explanation(template, alert=format(conflict.alert, "f"),
+                                        value=format(conflict.value, "f"), **slots)
+            if conflict.expiry_day:
+                reason = join_explanations([reason, render_explanation("adjust_roll_tighten_note")], " ")
+            return respond(RefusedOut(reason=reason), 422)
         await db.commit()
     except SettingRefused as exc:
         await db.rollback()

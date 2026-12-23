@@ -5544,11 +5544,11 @@
     "reviewed": "pending owner read"
   },
   "playbook_alert_over_roll_distance": {
-    "sha256": "6e93def0305ec9dd2ea321fe34f6fdeb3b6d47dff26935aca84276913ffc5d73",
+    "sha256": "66cc69c542f5eebfd1cef2e91093da78bcbd54c4f0eaf98027989d8e1ffa0db1",
     "reviewed": "pending owner read"
   },
   "playbook_alert_under_roll_delta": {
-    "sha256": "7ab01c327434ed7da4f83a055858389bd53d00b800482e0754c6da32abf1e0f7",
+    "sha256": "2a64f4ac25e89e3631cf68e4c71a672ff548d9bdb91d97e51678e8761ec540b9",
     "reviewed": "pending owner read"
   },
   "explanation:adjust_preference_refused_roll_alert": {
@@ -5568,7 +5568,7 @@
     "reviewed": "pending owner read"
   },
   "playbook_points_alert_over_roll": {
-    "sha256": "aa045e89518d7ef2d9b52812062f59b9b81f2c426f3fd8d6dc2d5348746662eb",
+    "sha256": "c3929a76c50dd3cf631cca6583cc8301b6e56ff2a04debaedaa7b6f15bfdfd29",
     "reviewed": "pending owner read"
   },
   "explanation:adjust_preference_refused_roll_points": {
@@ -5580,11 +5580,11 @@
     "reviewed": "pending owner read"
   },
   "explanation:adjust_roll_by_delta": {
-    "sha256": "ca30b95ccf3d1c24e566353c35d792232b4672ce950a21e67105fcf050bb8854",
+    "sha256": "6cf5ec93775b0dce40c5811a89de5f0a2a5c8c31c83ab10d37c1c4124a11300c",
     "reviewed": "pending owner read"
   },
   "explanation:adjust_roll_by_percent": {
-    "sha256": "e310a81d01f77d0895439e31e4b618f37b0f0e1c48cbf4148104a29bfb0fa79f",
+    "sha256": "79d5166a4201c761064f4d2961afcf48fbbd51630886bc3d05c9af01a7c94d2b",
     "reviewed": "pending owner read"
   },
   "explanation:adjust_roll_by_entry": {
@@ -5592,7 +5592,7 @@
     "reviewed": "pending owner read"
   },
   "explanation:adjust_roll_by_points": {
-    "sha256": "90800d32a0778ff7ada619cbf9c8d622f9f239fb171d1b4794f9a5805da817fd",
+    "sha256": "8c4fe37c5c138f4719ef4ca7fce330127a6f86aadfa161b6c49124d9a0c9be08",
     "reviewed": "pending owner read"
   },
   "explanation:adjust_roll_source_strategy": {
@@ -5605,6 +5605,18 @@
   },
   "explanation:adjust_roll_source_default": {
     "sha256": "58d987569208e7709af0287b88951b4c5c1b27707535b0a1f1886bbf0a45f8d3",
+    "reviewed": "pending owner read"
+  },
+  "explanation:adjust_roll_tighten_note": {
+    "sha256": "a9047c4c8a07f5ce7fe1dcc4e9cc36cd074f829af64cfc47d8a2de0aeef8df9e",
+    "reviewed": "pending owner read"
+  },
+  "explanation:adjust_roll_value_user": {
+    "sha256": "de00ee019f4879cec90d276dbc113085ca1a4b30ca5a63bc675175304329dac9",
+    "reviewed": "pending owner read"
+  },
+  "explanation:adjust_roll_value_default": {
+    "sha256": "188db8202348bf90c654ef4ec3eecf2afc4210bc2c8fde79a2d752b473a99079",
     "reviewed": "pending owner read"
   }
 }

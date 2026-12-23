@@ -203,7 +203,7 @@
     "value": null
    },
    "refusal": null,
-   "setting_words": "Picked by target delta, 0.30 or less. Roll method: the standard setting.",
+   "setting_words": "Picked by target delta, 0.30 or less (the standard number). Roll method: the standard setting.",
    "side": "put",
    "step_basis": "delta",
    "step_value": "0.30",

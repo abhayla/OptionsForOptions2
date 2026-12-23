@@ -48,7 +48,9 @@ def test_the_strictest_of_two_stages_is_the_one_a_roll_must_clear():
 def _body(t01b=None, tighten=None) -> dict:
     body = {"triggers": {"T-01": {"on": True, "weekly": ["0.75", "0.5", "0.9"], "monthly": ["1.5"], "cmp": "le"},
                          "T-03": {"on": True, "weekly": ["0.40", "0.35", "0.40"], "monthly": ["0.40"], "cmp": "ge"}},
-            "tightened": ["T-01", "T-03"], "day_rules": []}
+            "tightened": ["T-01", "T-03"], "day_rules": [],
+            "stages": {"weekly": [{"from": 5, "to": 9}, {"from": 2, "to": 4}, {"from": 0, "to": 1}],
+                       "monthly": [{"from": 0, "to": None}]}}
     if t01b:
         body["triggers"]["T-01b"] = {"on": True, "weekly": [t01b] * 3, "monthly": [t01b], "cmp": "le"}
     if tighten:
@@ -80,3 +82,19 @@ def test_the_expiry_day_tightening_widens_the_last_stage_alerts():
     assert rc.conflicts(ROLL_TARGET_DELTA, {}, delta, rc.alerts_of([_body()])) == []
     [found] = rc.conflicts(ROLL_TARGET_DELTA, {}, delta, rc.alerts_of([_body(tighten="20")]))
     assert found.alert == D("0.32")
+
+
+def test_the_tightened_stage_is_the_one_covering_expiry_day_whatever_the_order():
+    body = _body(tighten="20")
+    body["stages"]["weekly"] = [{"from": 0, "to": 1}, {"from": 2, "to": 4}, {"from": 5, "to": 9}]
+    body["triggers"]["T-01"]["weekly"] = ["0.9", "0.5", "0.3"]
+    [found] = rc.conflicts(ROLL_MARKET_PERCENT, {"weekly": D("1.0")}, {}, rc.alerts_of([body]))
+    assert found.alert == D("1.08")
+
+
+def test_absurd_numbers_neither_crash_nor_pass():
+    silly = rc.alerts_of([_body(tighten="150")])
+    assert silly.delta["weekly"] == D("0.35")  # a tightening of 150 % is no tightening
+    [found] = rc.conflicts(ROLL_MARKET_PERCENT, {"weekly": D("1.0")}, {},
+                           rc.alerts_of([_body(t01b="1" + "0" * 31)], level=D("23400")))
+    assert found.points == D("1000000")

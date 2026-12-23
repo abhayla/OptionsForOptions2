@@ -2745,21 +2745,25 @@ _EXPLANATIONS: tuple[ExplanationTemplate, ...] = (
                         "Not saved. One of your open trades has its own points alert at {points} points, which is "
                         "{alert}% of NIFTY's last close, so a roll to {value}% on that trade would set it off again at "
                         "once.", {"points": Recorded, "alert": Recorded, "value": Recorded}),
+    ExplanationTemplate("adjust_roll_tighten_note", "rule",
+                        "That alert figure includes your expiry-day tightening.", {}),
     ExplanationTemplate("adjust_roll_by_delta", "rule",
-                        "Picked by target delta, {value} or less. Roll method: {source}.",
-                        {"value": Recorded, "source": Explained}),
+                        "Picked by target delta, {value} or less ({whose}). Roll method: {source}.",
+                        {"value": Recorded, "whose": Explained, "source": Explained}),
     ExplanationTemplate("adjust_roll_by_percent", "rule",
-                        "Picked {value}% from the market. Roll method: {source}.",
-                        {"value": Recorded, "source": Explained}),
+                        "Picked {value}% from the market ({whose}). Roll method: {source}.",
+                        {"value": Recorded, "whose": Explained, "source": Explained}),
     ExplanationTemplate("adjust_roll_by_entry", "rule",
                         "Picked at the distance from the market at entry, {value} points. Roll method: {source}.",
                         {"value": Recorded, "source": Explained}),
     ExplanationTemplate("adjust_roll_by_points", "rule",
-                        "No delta in the price list, so picked {value} points from the market. Roll method: {source}.",
-                        {"value": Recorded, "source": Explained}),
+                        "No delta in the price list, so picked {value} points from the market ({whose}). Roll method: "
+                        "{source}.", {"value": Recorded, "whose": Explained, "source": Explained}),
     ExplanationTemplate("adjust_roll_source_strategy", "rule", "this trade's own setting", {}),
     ExplanationTemplate("adjust_roll_source_user", "rule", "your setting", {}),
     ExplanationTemplate("adjust_roll_source_default", "rule", "the standard setting", {}),
+    ExplanationTemplate("adjust_roll_value_user", "rule", "your number", {}),
+    ExplanationTemplate("adjust_roll_value_default", "rule", "the standard number", {}),
     # GC-ALERT1 (REQ-170 AC-4, ADR-236 (2)): an alert record's words and a held alert's reason (pending owner read);
     # the alert gate's constants are tested equal to these texts (tests/strategy/test_alert_texts.py)
     ExplanationTemplate("alert_record_worse_than_last", "what_triggered", "Worse than the last one"),
