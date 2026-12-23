@@ -401,7 +401,8 @@ def apply_latest(provider, latest: Latest, now: datetime.datetime) -> int:
     return taken
 
 
-async def seed_once(provider, store, now: datetime.datetime) -> int | None:
+async def seed_once(provider, store, now: datetime.datetime,
+                    *, clock: Callable[[], datetime.datetime] | None = None) -> int | None:
     """One seed attempt for THIS book (m7: only ``read_latest`` runs in a worker thread). None = not asked (market open
     or no book): nothing is read. Otherwise the attempt always ENDS the book's wait (``seed_attempted``), whether the
     database answered, had nothing, or failed: a screen is never held back by a dead database (M1)."""
@@ -411,7 +412,8 @@ async def seed_once(provider, store, now: datetime.datetime) -> int | None:
     taken = 0
     try:
         latest = await asyncio.to_thread(store.read_latest, None)
-        taken = apply_latest(provider, latest, now)
+        # judged at the time the read RETURNED: a read that crossed the open applies nothing (#845)
+        taken = apply_latest(provider, latest, now if clock is None else clock())
     except Exception as exc:  # noqa: BLE001 - a dead database or a bad row: logged, the A2 rule then serves
         log.error("last close seed failed: %s", type(exc).__name__)
     finally:
@@ -439,7 +441,7 @@ async def run_forever(market, store, *, sleep=asyncio.sleep) -> None:
                 book = getattr(provider, "book", None)
                 if spell is not None and book is not None and (seeded is None or seeded[0] is not book
                                                                or seeded[1] != spell):
-                    taken = await seed_once(provider, store, now)
+                    taken = await seed_once(provider, store, now, clock=market.feed.ctx.clock)
                     if taken is not None:
                         seeded = (book, spell)
                         log.info("last close: %d stored closes seeded into the book", taken)

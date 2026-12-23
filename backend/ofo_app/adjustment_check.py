@@ -370,7 +370,7 @@ def state_of(tracked: Tracked, market: MarketInputs, spot: SpotAnswer, margin: M
     priced = all(v is not None for v in ltp.values())
     value = spot.value if spot.available else None
     shorts = tuple(pe.ShortLeg(x.strike, _abs_delta(market, x, ltp[x.tradingsymbol], value), ltp[x.tradingsymbol],
-                               x.type) for x in position.legs if x.side == Action.SELL.value)
+                               x.type, x.expiry) for x in position.legs if x.side == Action.SELL.value)
     qty = {x.tradingsymbol: x.lots * position.lot for x in position.legs}
     booked = tracked.booked
     pnl = None if booked is None or not priced else adjust_money.pnl_now(

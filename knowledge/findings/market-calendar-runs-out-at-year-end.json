@@ -8,11 +8,16 @@
   "where": "GC-ICGUIDE task 30, test data PATH-64 (NIFTY monthly 25 Jan 2027), strategy 126",
   "evidence": "GET /api/market/indices at scenario clock 2027-01-04T11:30+05:30 -> {\"state\":\"NOT_CONNECTED\",...,\"market_closed\":true}; adjustment check withheld 'prices stale or missing' at 2027-01-04 11:00 and 11:30; 2026-12-16 11:00 on the same path checked normally (T-01 1.4015%)."
  },
- "fix": "Not fixed in GC-ICGUIDE (deferred issue). Proposed: load the next year's NSE list when published (December); a daily check warns 30 days before the last listed date and the app refuses to start in live mode on or after 1 Dec without the next year's list.",
+ "fix": "ADR-285 (1): from 30 days before the last listed date a banner on the screens and, where the background worker runs (live market, feed on the bus), one log line and one owner alert a day. The 2027 list was loaded on 2026-12-22. The proposed refusal to start is not built by decision: ADR-285 (4), ADR-330 (83).",
  "detection": {
-  "status": "unguarded",
-  "checks": [],
-  "note": "No check reads how far the calendar reaches. Unguarded until the 30-day warning and the start-up refusal exist with tests."
+  "status": "guarded",
+  "checks": [
+   "tests/test_market_calendar.py::test_c28_warning_window_boundaries",
+   "tests_app/test_worker_watch.py::test_the_calendar_warning_is_one_alert_a_day_inside_30_days_and_none_before",
+   "tests_app/test_index_closed_market.py::test_within_thirty_days_of_the_calendar_end_the_answer_carries_the_end_date",
+   "frontend/tests/calendar-banner.test.js"
+  ],
+  "note": "The warning is checked at the boundary days, including a calendar that already lists the next year. Loading each new year's list stays a manual step (ADR-285 (5))."
  },
  "spec_ref": [
   "spec/findings.md"
