@@ -607,8 +607,10 @@ def _t03(c: _Ctx) -> Hit:
 
 def _finite(value, what: str) -> Decimal:
     value = _need(value, what)
-    if value in (UNLIMITED, 0):
+    if value == UNLIMITED:
         raise _Missing(f"{P}{what}_not_finite")
+    if value == 0:  # ADR-350: zero is its own reason, never "unlimited"
+        raise _Missing(f"{P}{what}_zero")
     return value
 
 

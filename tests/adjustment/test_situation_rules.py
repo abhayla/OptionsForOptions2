@@ -184,6 +184,7 @@ def test_s12_against_max_profit_not_max_loss():
     ({"today": None}, f"{pe.P}missing_clock"),
     ({"max_profit": None}, f"{pe.P}missing_max_profit"),
     ({"max_profit": pe.UNLIMITED}, f"{pe.P}max_profit_not_finite"),
+    ({"max_profit": D(0)}, f"{pe.P}max_profit_zero"),
     ({"pnl": None}, f"{pe.P}missing_pnl"),
 ])
 def test_s12_answer_states_read_none_with_a_reason(change, code):

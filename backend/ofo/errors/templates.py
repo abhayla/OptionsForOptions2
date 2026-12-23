@@ -1525,6 +1525,9 @@ _TRIGGER_TEMPLATES: tuple[MessageTemplate, ...] = (
     _trig("missing_max_profit", 124, "Max profit not available."),
     _trig("max_loss_not_finite", 125, "Max loss not finite (unlimited or multi-expiry)."),
     _trig("max_profit_not_finite", 126, "Max profit not finite (unlimited or multi-expiry)."),
+    # ADR-350 (proposed): zero is not "unlimited", and it has its own reason
+    _trig("max_loss_zero", 713, "Max loss is zero, so % of max loss cannot be computed."),
+    _trig("max_profit_zero", 714, "Max profit is zero, so % of max profit cannot be computed."),
     _trig("missing_margin", 127, "Margin not available."),
     _trig("margin_not_positive", 128, "Margin not positive."),
     _trig("missing_premium_left", 129, "Premium left not available (a leg unpriced)."),
