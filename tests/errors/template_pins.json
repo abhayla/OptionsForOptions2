@@ -1251,6 +1251,10 @@
     "sha256": "fa5358f0790bb41f16b74b36f0d71fcf1bfdadd41002fea4c5a464728cc3904a",
     "reviewed": "pending owner read"
   },
+  "explanation:placed_worst_result": {
+    "sha256": "44083b56ce4d4daea956d40d3b85803165b96e87d553c5ecbe4bd5a71716ccb1",
+    "reviewed": "pending owner read"
+  },
   "explanation:placed_reward_risk_worst_above_zero": {
     "sha256": "4ea7fe7fc2bb650d6a74c79b3acf3af127515eb958678df326077ec53fed95a1",
     "reviewed": "pending owner read"

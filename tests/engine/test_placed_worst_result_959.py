@@ -10,8 +10,8 @@ from decimal import Decimal as D
 
 import pytest
 from ofo.engine import Action, Instrument, Leg, Strategy, strategy_metrics
-from ofo.engine.extremes import UNLIMITED, BookExtremes, ContractTerms, book_extremes
-from ofo.engine.extremes_charges import placed_maximums, with_charges
+from ofo.engine.extremes import UNLIMITED, ContractTerms, book_extremes
+from ofo.engine.extremes_charges import with_charges
 from ofo.engine.metrics import maximums_after_charges, worst_after_charges
 from ofo.engine.orderbook import PaperOrder, net_positions
 from ofo.outcome.whole_trade_words import whole_trade_words
@@ -40,7 +40,7 @@ def _book(booked: str):
 
 def _shown(booked: str, charges: D | None):
     view = _book(booked)
-    got = placed_maximums(with_charges(book_extremes(view, TERMS, {}), charges), charges)
+    got = with_charges(book_extremes(view, TERMS, {}), charges)
     return got.max_loss, whole_trade_words("NIFTY", view, TERMS, got, charges)
 
 
@@ -63,10 +63,10 @@ def test_the_signed_worst_is_absent_when_not_priced_and_unlimited_when_uncapped(
     ("30", "30", "0.00", "At most ₹0.00 at expiry, including about ₹30.00 of charges and taxes. ", "max loss is 0"),
     ("30", "47.71", "-17.71", "At most ₹17.71 at expiry, including about ₹47.71 of charges and taxes. ", None),
     ("-5000", "47.71", "-5047.71", "At most ₹5,047.71 at expiry, including about ₹47.71 of charges and taxes. ", None),
-    # not priced: +30 before charges is really -17.71, so no positive figure is shown as the worst result
-    ("30", None, "0", "At most ₹0.00 at expiry, before charges and taxes. ",
+    # not priced: the signed figure as the book gives it, and the sentence says it is before charges
+    ("30", None, "30.00", "Worst result at expiry: +Rs 30.00, before charges and taxes. ",
      "the charges could not be priced, so the ratio is not shown"),
-    ("5000", None, "0", "At most ₹0.00 at expiry, before charges and taxes. ",
+    ("5000", None, "5000.00", "Worst result at expiry: +Rs 5,000.00, before charges and taxes. ",
      "the charges could not be priced, so the ratio is not shown"),
     ("-5000", None, "-5000.00", "At most ₹5,000.00 at expiry, before charges and taxes. ",
      "the charges could not be priced, so the ratio is not shown"),
@@ -85,10 +85,3 @@ def test_tile_sentence_and_ratio_reason_say_one_result(booked, charges, tile, se
 def test_a_bought_option_still_names_the_exercise_tax_that_is_not_in_the_worst_result():
     assert "Holding a bought option to expiry in the money adds STT on its value." in str(
         _shown("5000", CHARGES)[1].what_can_i_lose)
-
-
-def test_an_unread_figure_and_no_fixed_limit_pass_through():
-    absent = BookExtremes(None, None, None, None, "multi_expiry")
-    assert placed_maximums(absent, None) == absent
-    uncapped = BookExtremes(None, None, D(10), UNLIMITED, None)
-    assert placed_maximums(uncapped, None).max_loss is UNLIMITED

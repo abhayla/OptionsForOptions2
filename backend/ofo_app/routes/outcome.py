@@ -1338,6 +1338,16 @@ def _is_fill(leg: Any, fills: Mapping[str, tuple[int, Decimal]]) -> bool:
     return side_ok and abs(net) == leg.quantity and shown_price(average) == leg.planned_entry
 
 
+def _is_whole_book(legs: Any, booked: Booked) -> bool:
+    """ADR-341, ADR-342 (proposed): the legs shown are exactly the paper book's open positions: the same contracts, each
+    once, with the same signed quantity (a repeated leg never stands in for one not shown). False when the switch asked
+    for the booked P&L and it could not be read: the open legs' profit is then not known to be the trade's."""
+    if booked.fills is None or booked.unreadable:
+        return False
+    shown = sorted((x.instrument_id, x.quantity if x.action is Action.BUY else -x.quantity) for x in legs)
+    return shown == sorted((i, net) for i, (net, _) in booked.fills.items())
+
+
 def _is_running(booked: Booked | None) -> bool:
     """I-202: the strategy has open paper orders (a paper id and a readable book with an open position): not a draft."""
     return booked is not None and booked.paper and bool(booked.fills)
@@ -1360,7 +1370,7 @@ def _with_price_basis(out: Outcome, booked: Booked | None) -> Outcome:
             text = money_module.basis_text(money_module.PAPER_FILLS, fills=fills, total=len(held))
             if fills == len(held):
                 line = _plan_line_of(held, booked)
-                if len(held) == len(booked.fills):  # ADR-341: the legs shown are the whole open book, so a placed trade
+                if _is_whole_book(held, booked):
                     out = with_placed_worst(out)
     summary = dataclasses.replace(out.summary, price_basis_text=text, plan_line=line)
     return dataclasses.replace(out, summary=summary)

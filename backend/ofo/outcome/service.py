@@ -566,9 +566,10 @@ def _summary(metrics: StrategyMetrics | None, level_set: LevelSet, inputs: Model
 
 
 def with_placed_worst(out: Outcome) -> Outcome:
-    """ADR-341: ``out`` as the page of a PLACED trade says it. When the open legs' worst result after charges is above
-    zero, Max Loss, its sentence and the ratio's reason give that signed result; every other answer is unchanged. The
-    caller decides that the trade is placed; a plan and an edited leg set never come here and keep 0."""
+    """ADR-341, ADR-342 (proposed): ``out`` as the page of a PLACED paper trade says it for its open legs. When their
+    worst result after charges is above zero, Max Loss, its sentence and the ratio's reason give that signed result;
+    every other answer is unchanged. The caller decides that the legs are the placed paper book; a plan, an edited leg
+    set and a real position keep 0."""
     s = out.summary
     if s is None or s.worst_result is None or s.worst_result <= 0:
         return out

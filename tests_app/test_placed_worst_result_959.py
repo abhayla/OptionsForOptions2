@@ -28,7 +28,7 @@ from test_outcome_price_basis_d15 import _fills_of, _post, replayed  # noqa: E40
 REASON = "the worst result at expiry is above zero"
 
 
-def _paper_reply(last: str, rates):
+def _paper_reply(last: str, rates, *, paused: bool = False):
     """The D-13 iron condor's book (credit 7.45 x 65 = 484.25, wings 100 wide: worst 484.25 - 6,500 = -6,015.75) plus 65
     units of a fifth contract bought at 100.00 and sold at ``last``."""
     orders, found, prices = _book()
@@ -38,6 +38,8 @@ def _paper_reply(last: str, rates):
         as_paper = PaperOrder("5", side, 65, price, kind, T0)
         orders.append(SimpleNamespace(order=SimpleNamespace(
             contract_id=5, kind=kind, side=side, quantity=65, price=price, placed_at=T0, as_paper=lambda p=as_paper: p)))
+    if paused:  # one open leg has no live price
+        prices = {c: p for c, p in prices.items() if c != 1}
     return route._extremes(orders, found, prices, "NIFTY", rates)
 
 
@@ -52,10 +54,12 @@ def test_a_placed_trade_whose_booked_profit_is_above_its_risk_says_one_signed_re
     assert (got["reward_risk"], got["reward_risk_reason"]) == (None, REASON)
 
 
-def test_charges_that_were_not_read_never_make_the_max_loss_a_profit():
-    got = _paper_reply("300", None)
-    assert (got["max_loss"], got["max_loss_text"], got["extremes_charges"]) == (D(0), "0.00", None)
-    assert got["what_can_i_lose"].startswith("At most \u20b90.00 at expiry, before charges and taxes. ")
+@pytest.mark.parametrize("missing", ["rates", "one_paused_leg_price"])
+def test_charges_that_were_not_priced_keep_the_signed_figure_and_say_before_charges(missing):
+    """Booked 13,000 less 6,015.75 = +6,984.25; one open leg without a live price is enough for no charges figure."""
+    got = _paper_reply("300", None if missing == "rates" else RATES, paused=missing != "rates")
+    assert (got["max_loss"], got["max_loss_text"], got["extremes_charges"]) == (D("6984.25"), "+6,984.25", None)
+    assert got["what_can_i_lose"].startswith("Worst result at expiry: +Rs 6,984.25, before charges and taxes. ")
     assert "before charges" in got["extremes_charges_text"]
     assert got["reward_risk_reason"] == "the charges could not be priced, so the ratio is not shown"
 
@@ -118,3 +122,31 @@ async def test_the_outcome_stays_at_0_unless_the_legs_are_the_placed_book_and_pr
     assert got["max_loss_display"] == "0" and "worst_result_text" not in got
     assert got["what_can_i_lose"].startswith("At most \u20b90.00 at expiry, ")
     assert got["reward_risk_reason"] != REASON
+
+
+async def test_a_repeated_leg_never_passes_as_the_whole_book(replayed, monkeypatch):  # noqa: F811
+    """Four legs, each a fill, and four open contracts: but one contract is sent twice and another is not shown."""
+    seed(monkeypatch, None)
+    fills, _ = await _cases(replayed)
+    seed(monkeypatch, RATES)
+    body = _rich_body(replayed, paper_strategy_id=7, include_booked=False)
+    bought = next(n for n, x in enumerate(body["legs"]) if x["action"] == "BUY")
+    sold = next(n for n, x in enumerate(body["legs"]) if x["action"] == "SELL")
+    body["legs"][sold] = dict(body["legs"][bought])
+    got = await _summary(replayed, body, fills)
+    assert got["price_basis_text"] == "At paper fill prices"  # every leg sent is a fill, so only the set can tell
+    assert got["max_loss_display"] == "0" and "worst_result_text" not in got
+    assert got["reward_risk_reason"] != REASON
+
+
+async def test_booked_profit_and_loss_that_was_not_read_never_reads_as_a_profit(replayed, monkeypatch):  # noqa: F811
+    """The switch is on and the booked P&L could not be read: the open legs' profit is not the trade's worst result."""
+    seed(monkeypatch, None)
+    fills, _ = await _cases(replayed)
+    seed(monkeypatch, RATES)
+    body = _rich_body(replayed, paper_strategy_id=7, include_booked=True)
+    reply = json.loads((await _post(replayed, body, fills)).text)
+    assert "could not be read" in reply["curve_booked_unreadable_text"]
+    got = reply["summary"]
+    assert got["max_loss_display"] == "0" and "worst_result_text" not in got
+    assert got["what_can_i_lose"].startswith("At most \u20b90.00 at expiry, ")

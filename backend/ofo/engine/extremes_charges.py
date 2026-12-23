@@ -21,8 +21,7 @@ from ofo.engine.legs import Instrument
 from ofo.engine.orderbook import BookView
 
 __all__ = ["AfterSplit", "BookAfterCharges", "after_split", "book_after_charges", "expiry_hold", "max_after_charges",
-           "open_exit_charges", "open_round_trip_charges", "placed_maximums",
-           "review_charge_lines", "sum_after_charges",
+           "open_exit_charges", "open_round_trip_charges", "review_charge_lines", "sum_after_charges",
            "sum_booked_after", "with_charges"]
 
 RATES_UNAVAILABLE = "rates_unavailable"
@@ -167,15 +166,6 @@ def with_charges(got: BookExtremes, charges: Decimal | None) -> BookExtremes:
         return value if value is None or value is UNLIMITED else value - charges  # type: ignore[operator]
 
     return replace(got, max_profit=net(got.max_profit), max_loss=net(got.max_loss))
-
-
-def placed_maximums(got: BookExtremes, charges: Decimal | None) -> BookExtremes:
-    """ADR-341: the maximums a PLACED trade's page shows. Max Loss is the signed worst result (+702.29 when even the
-    worst case ends above zero). ``charges`` None = not priced, so ``got`` is before them: a worst result above zero is then
-    not known to be one, and Max Loss stays 0 (beside its "before charges" words), never a profit."""
-    if charges is None and isinstance(got.max_loss, Decimal) and got.max_loss > 0:
-        return replace(got, max_loss=Decimal(0))
-    return got
 
 
 def max_after_charges(  # noqa: PLR0913 - the book, its terms, live prices, underlying, rates and the exact paid

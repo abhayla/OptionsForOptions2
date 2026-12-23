@@ -4,10 +4,9 @@
 
 One line per decision, requirement and spec section. Read it before asking the owner anything; cite the ids you rely on in a `Spec basis:` line, or write `Spec basis: none (searched: <terms>)`.
 
-## Decisions (323)
+## Decisions (324)
 
-- Older decisions: 283 rows, ADR-1..ADR-296 (oldest first). Read spec/decisions/*.md, or find one by meaning: python tools/spec_similar.py . "<text>"
-- ADR-297 2026-11-13: Owner decision 2026-11-13 (planning session, answer D4: at the adjustment limit, exit and reduce on… [extends ADR-240 (2) (rule S-11 "only exit and red…]
+- Older decisions: 284 rows, ADR-1..ADR-297 (oldest first). Read spec/decisions/*.md, or find one by meaning: python tools/spec_similar.py . "<text>"
 - ADR-298 2026-11-13: Owner decision 2026-11-13 (planning session, answer D5: practice behaves exactly like a real trade). [confirms ADR-202 (4) for practice trades; adds th…]
 - ADR-299 2026-11-13: Owner decision 2026-11-13 (planning session, answer D6: status words Draft / Running / Completed). [names the status words for ADR-259 (Completed Str…]
 - ADR-300 2026-11-13: Decided by the assistant on 2026-11-13 under the owner's standing rule that strategy calls are not… [applies ADR-216 (entry guide numbers) to the disp…]
@@ -46,7 +45,8 @@ One line per decision, requirement and spec section. Read it before asking the o
 - ADR-334 2026-12-23: PENDING OWNER READ. [Refines REQ-109 AC-1 for held positions (ADR-292).]
 - ADR-337 2026-12-23: PENDING OWNER READ. [amends ADR-072; extends ADR-071, ADR-321, ADR-330]
 - ADR-338 2026-12-23: PENDING OWNER READ. [extends ADR-072, ADR-209, ADR-263]
-- ADR-341 2026-12-23: When the worst result at expiry, after charges, is above zero: (1) while building (a plan, an edite… [refines ADR-082 (2) and ADR-263; extends ADR-338]
+- ADR-341 2026-12-23: If a trade ends in profit even in its worst case, Max Loss shows 0 while the trade is being built a… [refines ADR-082 (2) and ADR-263]
+- ADR-342 2026-12-23: PENDING OWNER READ. [extends ADR-341, ADR-338, ADR-209]
 
 ## Requirements (161)
 

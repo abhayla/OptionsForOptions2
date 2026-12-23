@@ -57,9 +57,14 @@ calculation engine.
   P&L everywhere: booked in, its charges off (ADR-263), so its maximums, breakevens, loss regions, sentences and
   Reward/Risk all move by the same flat amount (issue #957, ADR-338 proposed): that spread @ 50/50 with −₹5,000 booked
   and ₹47.71 of charges loses at most ₹5,047.71, below 23,067.30, not "at no level". When the worst result
-  after charges is above zero, Max Loss is 0 while building and in the adjustment review, and the signed worst result on
-  a placed trade's page (ADR-341): the ₹50 / ₹60 spread above shows 0, then **+702.29** once placed; the tile, its
-  sentence and the Reward/Risk reason all say that result. With the charges not priced it stays 0, before charges. Breakevens are
+  is above zero, Max Loss is 0 while building and the signed worst result after the trade is placed (ADR-341): the
+  ₹50 / ₹60 spread above shows 0, then **+702.29**. As built, "placed" is a paper trade; a real position has no paper
+  book and keeps 0. Proposed, pending owner read (ADR-342): the adjustment review shows 0; the sentence and the
+  Reward/Risk reason beside a placed trade's Max Loss say the same signed result; when the charges are not priced (one
+  open leg without a live price is enough) the figure stays signed and the sentence says "before charges and taxes";
+  with "Add Booked P&L" off the open legs follow the same rule only while they are exactly the open paper fills and
+  their charges are priced, else 0; with it on, an edited leg set still shows the saved trade's figure; booked P&L that
+  could not be read never makes Max Loss a profit. Breakevens are
   reported only above 0. Every derived level (breakevens, after-charges breakevens, loss-region edges) is rounded half-even to 0.01 points at its one producer, so no level finer than
   paise reaches a later calculation (F-75).
 

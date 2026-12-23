@@ -276,8 +276,9 @@ Every platform message template, as written. `{name}` is a typed slot filled at 
 | `whole_start_everywhere` | values_seen | At every level at expiry, before charges and taxes. (issue #957, ADR-338 proposed) - pending owner read |
 | `whole_start_never_with_charges` | values_seen | At no level at expiry, after about {charges} of charges and taxes. (issue #957, ADR-338 proposed) - pending owner read |
 | `whole_trade_booked` | values_seen | Whole trade: the booked P&L of {amount} is included. (issue #957, ADR-338 proposed) - pending owner read |
-| `placed_worst_result_with_charges` | values_seen | Worst result at expiry: {amount}, after about {charges} of charges and taxes. (issue #959, ADR-341) - pending owner read |
-| `placed_reward_risk_worst_above_zero` | values_seen | the worst result at expiry is above zero (issue #959, ADR-341) - pending owner read |
+| `placed_worst_result_with_charges` | values_seen | Worst result at expiry: {amount}, after about {charges} of charges and taxes. (issue #959, ADR-342 proposed) - pending owner read |
+| `placed_worst_result` | values_seen | Worst result at expiry: {amount}, before charges and taxes. (issue #959, ADR-342 proposed) - pending owner read |
+| `placed_reward_risk_worst_above_zero` | values_seen | the worst result at expiry is above zero (issue #959, ADR-342 proposed) - pending owner read |
 | `scenario_view_label` | values_seen | {view} |
 | `table_column_label` | values_seen | {column} |
 | `scenario_header_plain` | values_seen | {level} |
