@@ -752,8 +752,8 @@ def _wait_left(feed: LiveFeed, instrument_id: str, now: float) -> float:
 
 async def hold_for_spot(feed: LiveFeed | None, ctx: MarketContext | None, underlying: str) -> None:
     """Hold the index through the one read door until it has a live price or ``market_read.READ_WAIT_S`` has passed
-    since it was first held: a read arriving while the first one still waits (or after it was cancelled, or while another
-    read holds the index) waits for what is left; later reads answer at once, spot or no spot.
+    since it was first held: a read arriving while the first one still waits (or after it was cancelled, or
+    while another read holds the index) waits for what is left; later reads answer at once, spot or no spot.
     Answer states: already priced -> no wait; nothing arrives -> the bound, then the caller's own no-spot answer; no
     feed, no context, unknown index, market closed or disconnected -> no wait (the caller reads the book as it is).
     Shared by the strikes read and leg-edit; ready-made has its own bounded hold (``routes.ready_made``)."""

@@ -37,10 +37,10 @@ from ofo.marketdata.quote import NormalizedQuote, SourceMetadata
 from ofo.rules.inputs import DataHealth
 from ofo.settings import defaults as registry_defaults
 from ofo.settings.calc import chain_strikes_each_side
+from ofo_app import market_read, read_door
 from ofo_app.catalogue_picker import PickableContract
 from ofo_app.chain_push import ChainCatalogue
 from ofo_app.live_push import LiveFeed
-from ofo_app import market_read, read_door
 from ofo_app.routes import leg_picker, outcome
 from ofo_app.routes.leg_picker import (
     FuturesCatalogue,

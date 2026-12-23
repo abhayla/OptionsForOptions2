@@ -334,7 +334,8 @@ def test_typed_price_off_tick_is_refused_and_on_tick_is_marked_typed():
 def test_a_control_without_its_fields_or_a_smuggled_leg_key_is_a_plain_validation_error():
     """A step with no index, a price with no price, an include with no tick, a leg with an unknown key: 422."""
     for bad in ({"control": "step", "direction": 1}, {"control": "step", "index": 0}, {"control": "price", "index": 1},
-                {"control": "include", "index": 1}, {"control": "include"}, {"control": "multiplier"}, {"control": "nudge", "direction": 1},
+                {"control": "include", "index": 1},
+                {"control": "include"}, {"control": "multiplier"}, {"control": "nudge", "direction": 1},
                 {"control": "shift"}, {"control": "width"}, {"control": "hedge"}):
         status, reply = post({"legs": legs(), "edit": bad})
         assert status == HTTP_UNPROCESSABLE and "no further" not in str(reply)
