@@ -96,3 +96,43 @@ describe('after and during the exit post', () => {
     w.unmount()
   })
 })
+
+// Issue 761 (ADR-330 (3), (12); ADR-019): one open exit per strategy until the first answers.
+describe('#761: a second alert cannot open a second exit', () => {
+  const two = () => Promise.resolve({ data: { count: 2, alerts: [alertRow(1), alertRow(2)] } })
+  const exits = (w) => w.findAll('[data-testid="alert-answer-exit"]')
+  it('while the first door is loading, and while its post is out, the other alert\'s Exit is off; the first is still answered', async () => {
+    answers['GET /alerts/active'] = two
+    let list = null
+    answers['GET /paper/strategies'] = () => new Promise((resolve) => { list = () => resolve(paperList(strat())()) })
+    let accept = null
+    answers['POST /paper/strategies/7/orders'] = () => new Promise((resolve) => { accept = () => resolve({ status: 201, data: { orders: [] } }) })
+    const w = await mountPage()
+    await exits(w)[0].trigger('click')
+    await flushPromises()
+    expect(exits(w)[1].attributes('disabled')).toBeDefined() // the door has not opened yet
+    list()
+    await flushPromises()
+    await confirm(w)
+    expect(exits(w)[1].attributes('disabled')).toBeDefined() // the post is out
+    await exits(w)[1].trigger('click')
+    await flushPromises()
+    accept()
+    await flushPromises()
+    expect(exitPosts()).toHaveLength(1)
+    expect(answerPosts()).toHaveLength(1)
+    w.unmount()
+  })
+  it.each([
+    ['the list read fails', () => Promise.reject({ parts: null, status: null })],
+    ['the strategy has no open leg', paperList()],
+    ['the list is unreadable', () => Promise.resolve({ data: {} })],
+  ])('a door that never opens a dialog frees the Exit buttons: %s', async (_name, reply) => {
+    answers['GET /paper/strategies'] = reply
+    answers['GET /strategies'] = () => Promise.resolve({ data: { strategies: [] } })
+    const w = await mountPage()
+    await clickExit(w)
+    expect(exits(w)[0].attributes('disabled')).toBeUndefined()
+    w.unmount()
+  })
+})
