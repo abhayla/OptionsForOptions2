@@ -43,8 +43,10 @@ def _test_on_checkout(dbapi_connection: Any, _record: Any, _proxy: Any) -> None:
     a silent link, so the connection is aborted here (``terminate``) and every older pooled one is replaced too."""
     try:
         dbapi_connection.run_async(lambda c: asyncio.wait_for(c.execute("SELECT 1"), PING_TIMEOUT_S))
-    except Exception as e:
+    except BaseException as e:  # a caller's own shorter limit (a cancel) too: a graceful close would never return
         dbapi_connection.driver_connection.terminate()
+        if not isinstance(e, Exception):
+            raise
         raise exc.InvalidatePoolError(f"pooled database connection is dead ({type(e).__name__})") from e
 
 

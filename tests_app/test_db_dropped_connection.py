@@ -96,3 +96,14 @@ async def test_two_pooled_connections_that_both_went_silent_do_not_fail_a_reques
     started = time.monotonic()
     assert await _read() == 1 and await _read() == 1
     assert time.monotonic() - started < HELD_SECONDS
+
+
+async def test_a_request_given_up_during_the_test_of_a_dead_connection_frees_its_slot(proxied):
+    """A caller with a shorter limit than the ping (the app's 2 s catalogue read) must not hang on the dead link."""
+    assert await _read() == 1
+    proxied.blackhole()
+    started = time.monotonic()
+    with pytest.raises(TimeoutError):
+        await asyncio.wait_for(_read(), 1)
+    assert time.monotonic() - started < HELD_SECONDS
+    assert db.get_engine().pool.checkedout() == 0 and await _read() == 1
