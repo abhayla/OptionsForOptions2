@@ -102,6 +102,8 @@ def post(body: dict, cat=CAT, limits=None, today=TODAY, capture=fake_capture, **
     app.dependency_overrides[get_move_eligibility] = lambda: seams.get("tradable", all_tradable)
     app.dependency_overrides[get_edit_catalogue] = lambda: cat
     app.dependency_overrides[get_edit_today] = lambda: today
+    if "shown" in seams:  # #685 item 1: the date days-left are shown from, when it is not the database date
+        app.dependency_overrides[leg_edit.get_edit_shown_date] = lambda: seams["shown"]
     app.dependency_overrides[get_freeze_limits] = lambda: limits or {}
     app.dependency_overrides[get_market_context] = lambda: seams.get("ctx")
     app.dependency_overrides[get_margin_source] = lambda: None
@@ -152,6 +154,16 @@ def test_core_step_recaptures_only_the_stepped_leg_with_a_new_capture_time():
         "2026-10-01T09:20:00", "2026-10-01T09:20:00", "2026-10-01T09:21:28", "2026-10-01T09:20:00"]
     assert reply["legs"][2]["price_source"] == "captured"
     assert [leg["planned_entry"] for leg in reply["outcome"]["legs"]] == ["42.50", "86.00", "88.00", "44.00"]
+
+
+def test_days_left_count_from_the_shown_date_while_expiry_judgements_keep_the_database_date():
+    """#685 item 1 (#681 remainder): the saved leg rows show days from the scenario clock, like the expiry picker."""
+    body = {"legs": legs(), "edit": {"control": "step", "index": 2, "direction": 1}}
+    _, plain = post(body)
+    days = plain["legs"][0]["days_to_expiry"]
+    status, later = post(body, shown=TODAY + datetime.timedelta(days=days))
+    assert status == HTTP_OK and [leg["days_to_expiry"] for leg in later["legs"]] == [0] * len(later["legs"])
+    assert days > 0 and strikes(later) == strikes(plain)
 
 
 def test_ac_1_the_last_listed_strike_a_futures_leg_and_a_forged_index_are_refused():

@@ -45,7 +45,7 @@ def test_same_contract_opposite_sides_is_said_truthfully():
     assert "same contract and side" not in m.what_happened
 
 
-def test_other_invalid_definitions_still_get_the_generic_sentence():
+def test_a_refusal_no_request_can_cause_keeps_the_generic_sentence():  # issue 805: every other cause has its own
     with pytest.raises(sf.StoredFormError) as err:
-        sf.build_from_catalogue("NIFTY", [], _resolve)  # no legs
+        sf.build_from_catalogue("NIFTY", ["not a leg choice"], _resolve)  # a caller's programming error
     assert refused_answer(err.value, 422).message.what_happened == GENERIC

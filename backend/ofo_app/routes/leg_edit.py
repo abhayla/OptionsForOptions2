@@ -217,6 +217,12 @@ async def get_edit_today() -> datetime.date:
     return (await _edit_state_now())[1]
 
 
+async def get_edit_shown_date(today: Annotated[datetime.date, Depends(get_edit_today)]) -> datetime.date:
+    """The date a leg's days left are SHOWN from: the database date; scenario mode overrides it with the scenario clock
+    (#681, #685 item 1). Expiry judgements keep ``get_edit_today``. No query of its own."""
+    return today
+
+
 async def get_list_current() -> bool:
     """AC-10 (ADR-104): whether today's instrument list is loaded (the latest load is at or after this session's publish
     time, database clock). False = Shift / Width / Hedge are off, never computed from yesterday's list. Tests
@@ -661,6 +667,7 @@ def _freeze_blocks(cat: Catalogue, underlying: str, legs: list[EditLeg],
 async def leg_edit(req: LegEditIn,  # noqa: PLR0913 - FastAPI dependencies, one per input
                    cat: Annotated[Catalogue, Depends(get_edit_catalogue)],
                    today: Annotated[datetime.date, Depends(get_edit_today)],
+                   shown_date: Annotated[datetime.date, Depends(get_edit_shown_date)],
                    limits: Annotated[dict[ContractKey, tuple[int, datetime.date]], Depends(get_freeze_limits)],
                    ctx: Annotated[MarketContext | None, Depends(get_market_context)],
                    feed: Annotated[LiveFeed | None, Depends(get_live_feed)],
@@ -721,7 +728,7 @@ async def leg_edit(req: LegEditIn,  # noqa: PLR0913 - FastAPI dependencies, one 
         "instrument_id": ids[i], "contract_id": stored_ids.get(ids[i]), "lot_size": entries_of[i].contract.lot_size,
         "action": x.leg.action.value, "instrument": x.leg.instrument.value,
         "strike": x.leg.strike, "expiry": x.leg.expiry,
-        "days_to_expiry": days_to_expiry(x.leg.expiry, today), "lots": x.lots, "base_lots": x.base_lots,
+        "days_to_expiry": days_to_expiry(x.leg.expiry, shown_date), "lots": x.lots, "base_lots": x.base_lots,
         "quantity": x.leg.quantity, "planned_entry": None if i in unpriced else x.leg.entry_price.quantize(PAISE),
         "planned_entry_display": None if i in unpriced else price_text(x.leg.entry_price),
         "captured_at": None if i in unpriced else stamps[i],
