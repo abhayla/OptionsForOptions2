@@ -29,18 +29,18 @@ KINDS = ("plan_loss_stop", "plan_profit_target", "plan_rupee_loss", "plan_rupee_
          "orders_placed", "stop_saved")
 
 
-def _replace_check(kinds: tuple[str, ...]) -> None:
+def _check_sql(kinds: tuple[str, ...]) -> str:
     listed = ", ".join(f"'{k}'" for k in kinds)  # constants of this file only
-    op.execute(f"ALTER TABLE {_TABLE} DROP CONSTRAINT {_CHECK}, "
-               f"ADD CONSTRAINT {_CHECK} CHECK (kind IS NULL OR kind IN ({listed}))")
+    return (f"ALTER TABLE {_TABLE} DROP CONSTRAINT {_CHECK}, "
+            f"ADD CONSTRAINT {_CHECK} CHECK (kind IS NULL OR kind IN ({listed}))")
 
 
 def upgrade() -> None:
-    _replace_check(KINDS)
+    op.execute(_check_sql(KINDS))
 
 
 def downgrade() -> None:
     op.execute(
         f"DO $$ BEGIN IF EXISTS (SELECT 1 FROM {_TABLE} WHERE kind = 'real_stop_fired') THEN "  # noqa: S608
         "RAISE EXCEPTION '0067 downgrade refused: reached-stop alerts exist'; END IF; END $$")
-    _replace_check(tuple(k for k in KINDS if k != "real_stop_fired"))
+    op.execute(_check_sql(tuple(k for k in KINDS if k != "real_stop_fired")))
