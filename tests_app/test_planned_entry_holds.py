@@ -140,11 +140,30 @@ async def test_a_contract_held_and_live_by_another_is_priced_and_stays_held(fast
 async def test_a_contract_held_by_another_with_no_quote_yet_releases_only_its_own_hold(fast_wait):
     rig = Rig()
     other = rig.fanout.subscribe(lambda q: None, [LEGS[0]])  # held, but Kite has not sent a tick yet
-    rig.ticks = {LEGS[0]: "44.90"}
-    asyncio.get_running_loop().call_later(0.1, lambda: rig.provider.on_frame(
-        _frame(rig.provider, LEGS[0], "44.90"), rig.clock.now))
+
+    route_holds = asyncio.Event()
+    real = rig.fanout.subscribe
+
+    def subscribe(*args, **kwargs):
+        handle = real(*args, **kwargs)
+        route_holds.set()
+        return handle
+
+    rig.fanout.subscribe = subscribe
+
+    async def tick_once_the_route_holds() -> None:
+        # The tick follows the route's own hold, never a timer: a tick that beat the route's first read left the route
+        # nothing to hold, so the holder count depended on how fast the app was built.
+        await route_holds.wait()
+        rig.provider.on_frame(_frame(rig.provider, LEGS[0], "44.90"), rig.clock.now)
+
+    ticker = asyncio.ensure_future(tick_once_the_route_holds())
     entries = await rig.post([LEGS[0]])
+    await asyncio.wait_for(ticker, 1)
     assert entries[0]["planned_entry"] == "44.90"
+    # hotfix 27 Nov: a read holds on a standing lease (read door), beside the other holder
+    assert rig.fanout.subscriber_count(LEGS[0]) == 2 and rig.wanted(LEGS) == [LEGS[0]]  # noqa: PLR2004 - two holders
+    _lease_ends()
     assert rig.fanout.subscriber_count(LEGS[0]) == 1 and rig.wanted(LEGS) == [LEGS[0]]  # the other hold survived
     rig.fanout.unsubscribe(other)
     assert rig.wanted(LEGS) == []
