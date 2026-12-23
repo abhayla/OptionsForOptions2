@@ -41,6 +41,7 @@ from ofo.adjustment.playbook_eval import (
     validate_body,
 )
 from ofo.adjustment.playbook_types import BODY_SCHEMA, NAME_MAX, SHOWN_NAMES
+from ofo.adjustment.playbook_eval import DELTA_TAKEN
 from ofo.alerts import CONTINUE as ANSWER_CONTINUE  # ADR-330 (3): Dismiss and Act on both leave the position as is
 from ofo.checks import pnl_amount as rupee
 from ofo.errors.explanations import render_explanation
@@ -194,7 +195,7 @@ class Suggestion:
     def beyond(self) -> tuple[str, Decimal, Decimal] | None:
         """ADR-268 (2): (kind, strike, points) when the flag's short was at or beyond its strike (None otherwise)."""
         raw = self.timeline[0].get("beyond") if self.timeline else None
-        if not isinstance(raw, dict) or raw.get("kind") not in ("CE", "PE"):
+        if not isinstance(raw, dict) or raw.get("kind") not in ("CE", "PE", DELTA_TAKEN):
             return None
         try:
             return raw["kind"], Decimal(raw["strike"]), Decimal(raw["points"])

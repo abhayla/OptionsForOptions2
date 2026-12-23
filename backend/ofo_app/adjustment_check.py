@@ -271,6 +271,14 @@ def _abs_delta(market: MarketInputs, leg: Any, ltp: Decimal | None, spot: Decima
     return delta_at_intrinsic(Instrument(leg.type), leg.strike, spot, ltp, INTRINSIC_TICK)
 
 
+def _short_leg(market: MarketInputs, leg: Any, ltp: Decimal | None, spot: Decimal | None) -> pe.ShortLeg:
+    """The check's view of one sold leg; ``delta_taken`` marks a delta that came from the intrinsic price."""
+    delta = _abs_delta(market, leg, ltp, spot)
+    g = market.leg_greeks.get(leg.tradingsymbol)
+    return pe.ShortLeg(leg.strike, delta, ltp, leg.type, leg.expiry,
+                       delta_taken=delta is not None and (g is None or g.delta is None))
+
+
 class PlaybookGuards(dict):
     """A playbook's guards (a plain mapping for every existing reader) that also carry the body they came from, so the
     approaches route reads T-09 for A-27 (ADR-238 (4)) from the SAME playbook read, never a second one."""
@@ -369,8 +377,8 @@ def state_of(tracked: Tracked, market: MarketInputs, spot: SpotAnswer, margin: M
     ltp = {x.tradingsymbol: mark_of(rows.get(x.tradingsymbol)) for x in position.legs}
     priced = all(v is not None for v in ltp.values())
     value = spot.value if spot.available else None
-    shorts = tuple(pe.ShortLeg(x.strike, _abs_delta(market, x, ltp[x.tradingsymbol], value), ltp[x.tradingsymbol],
-                               x.type, x.expiry) for x in position.legs if x.side == Action.SELL.value)
+    shorts = tuple(_short_leg(market, x, ltp[x.tradingsymbol], value) for x in position.legs
+                   if x.side == Action.SELL.value)
     qty = {x.tradingsymbol: x.lots * position.lot for x in position.legs}
     booked = tracked.booked
     pnl = None if booked is None or not priced else adjust_money.pnl_now(
@@ -934,6 +942,8 @@ def condition_line(trigger_id: str, label: str | None, unit: str | None, value: 
     except (TypeError, ValueError, ArithmeticError):  # a refused figure: the percent line (fail visible)
         sentence = None
     line = sentence if sentence is not None else _percent_line(trigger_id, label, unit, value, threshold, beyond)
+    if beyond is not None and beyond[0] == pe.DELTA_TAKEN:  # ADR-268 (1): the line says the delta was taken as 1
+        return render_explanation("adjust_condition_line_delta_taken", line=line)
     if trigger_id != "T-01" or beyond is not None or side not in ("CE", "PE"):  # D-58: a plain T-01 line, known side
         return line
     try:

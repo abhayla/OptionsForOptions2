@@ -53,6 +53,9 @@ async def test_round_trip_adds_marker_and_key_and_downgrade_restores_0031(admin_
 
 async def test_downgrade_is_refused_with_a_count_while_a_marked_row_exists(admin_engine):
     own_down, _ = own_step_sql(MIGRATION)
+    # as 0036: no marked row may be written between the count and the column drop
+    assert 0 <= own_down[0].find("LOCK TABLE public.adjustment_rule_state IN ACCESS EXCLUSIVE MODE") \
+        < own_down[0].find("SELECT count(*)")
     user = _user()
     async with admin_engine.connect() as conn:
         trans = await conn.begin()

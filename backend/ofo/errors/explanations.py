@@ -1754,6 +1754,9 @@ _EXPLANATIONS: tuple[ExplanationTemplate, ...] = (
     # a clock trigger (unit "time", T-10b): its value and threshold are clock times, no unit word
     ExplanationTemplate("adjust_condition_line_time", "values_seen", "{label}: {value} (rule {threshold})",
                         {"label": PlaybookTriggerLabel, "value": ClockTime, "threshold": ClockTime}),
+    # ADR-268 (1): the decided words, after the rule line
+    ExplanationTemplate("adjust_condition_line_delta_taken", "values_seen",
+                        "{line}; delta taken as 1: the option trades at intrinsic value", {"line": Explained}),
     # ADR-268 (2): a T-01 short at or beyond its strike: no % gap is left to show, the line says how far past it is
     ExplanationTemplate("adjust_condition_line_t01_beyond_ce", "values_seen",
                         "{label}: spot is beyond the sold {strike} CE by {points} points",

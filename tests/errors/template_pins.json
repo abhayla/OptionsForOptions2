@@ -5051,6 +5051,10 @@
     "sha256": "41d93db276e6470ff8c7c4e19336b33417adb1df3398c95b99159298827d0a88",
     "reviewed": "pending owner read"
   },
+  "explanation:adjust_condition_line_delta_taken": {
+    "sha256": "139eda1b81e292e262075439b94a9ff1dcaede72c09966ea1a764cdd44ec94ef",
+    "reviewed": "pending owner read"
+  },
   "plan_sheet_invalid_target": {
     "sha256": "bfc47cbd50569843f1e68339f8de14d02a16a5dffd8398672c145c81d3b270d7",
     "reviewed": "pending owner read"
