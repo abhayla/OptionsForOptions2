@@ -114,6 +114,7 @@ import argparse
 import asyncio
 import bisect
 import collections
+import copy
 import dataclasses
 import datetime
 import enum
@@ -440,17 +441,73 @@ def feed_spot(read: PriceRead, now: datetime.datetime) -> SourceReading:
     return feed_reading(read.spot, now, feed_live=True)
 
 
-def market_inputs(watched: Watched, read: PriceRead, shared: FeedScope, now: datetime.datetime,
-                  values: Mapping[str, Decimal]) -> MarketInputs:
+#: the most (feed owner, underlying, expiry) row sets kept; a memory bound, not a business number (beyond it the least
+#: recently used is dropped and built again when asked)
+CHAIN_ROWS_KEPT: Final = 64
+
+
+class ChainRowsStore:
+    """The last chain rows built for each (feed owner, underlying, expiry). The screen's row builder reads the listed
+    contracts, the chain's quotes, the expiry's model and instant and the scenario's rows, never the strategy, so every
+    strategy on one market reads one build. An entry is reused only while ALL of those are EQUAL to what it was built
+    from (compared, never hashed; a quote can change without moving the newest time). The feed owner is in the key: one
+    user's feed never serves another's (ADR-053). Kept by the worker; used on its event loop only."""
+
+    def __init__(self) -> None:
+        #: (feed owner, underlying, expiry) -> (inputs, the build from them)
+        self._entries: collections.OrderedDict[tuple, tuple[tuple, tuple]] = collections.OrderedDict()
+
+    def __len__(self) -> int:
+        return len(self._entries)
+
+    def rows(self, key: tuple[str, str, datetime.date], inputs: tuple,
+             build: Callable[[], tuple[tuple, dict, dict]]) -> tuple[tuple, dict, dict]:
+        """(rows, ids, per-unit Greeks) for ``inputs``; the two mappings are the caller's own copies (rows, each row
+        and each Greeks are immutable). ``inputs``' last item is the scenario's rows (None = no scenario), which can
+        change in place, so it is copied when kept."""
+        kept = self._entries.get(key)
+        if kept is None or kept[0] != inputs:
+            kept = self._entries[key] = ((*inputs[:-1], copy.deepcopy(inputs[-1])), build())
+            while len(self._entries) > CHAIN_ROWS_KEPT:
+                self._entries.popitem(last=False)
+        self._entries.move_to_end(key)
+        rows, ids, leg_greeks = kept[1]
+        return rows, dict(ids), dict(leg_greeks)
+
+
+def _rows_of(shared: FeedScope, read: PriceRead, at: tuple, chain: tuple, em: Any,  # noqa: PLR0913
+             kept: ChainRowsStore | None) -> tuple[tuple, dict, dict]:
+    """The chain rows of one expiry (``at`` = underlying, expiry, snapshot instant), from ``kept`` when its inputs are
+    the ones an earlier check built from."""
+    from ofo_app import scenario_mode  # noqa: PLC0415 - read at check time (the screen's own scenario switch)
+    from ofo_app.adjustment_readers import chain_rows  # noqa: PLC0415 - the screen's own row builder
+    underlying, expiry, instant = at
+    scn = scenario_mode.current()
+
+    def shared_greeks(_iid: str, q: Any) -> Greeks | None:  # the shared per-option figures (REQ-166 AC-2)
+        return None if em is None or q is None else _figures(shared, at, q, em)[1]
+
+    def build() -> tuple[tuple, dict, dict]:
+        # the screen's own row builder over every listed contract of the expiry (the screen: see RESULTS-lane-fe2)
+        return chain_rows(read.listed, expiry, {q.instrument_id: q for q in chain}, shared_greeks, scn)
+    if kept is None:
+        return build()
+    inputs = (read.listed, chain, None if em is None else em.key_fields(), instant,
+              None if scn is None else scn.rows_by_id)
+    return kept.rows((shared.feed_owner, underlying, expiry), inputs, build)
+
+
+def market_inputs(watched: Watched, read: PriceRead, shared: FeedScope, now: datetime.datetime,  # noqa: PLR0913
+                  values: Mapping[str, Decimal], *, kept: ChainRowsStore | None = None) -> MarketInputs:
     """The screen's ``MarketInputs`` (``adjustment_readers.read_market``) from a fresh price read, every per-option
     figure from the shared cache instead of a whole-chain model: the nearest leg's expiry, the legs' rows, the same ATM
     IV rule (the IV of the call nearest the forward that the model prices), the same last close. Valued at the
     snapshot instant (the price's own time), so a figure is shared per price update; the screen values at its clock,
     so the two agree exactly when the clock reads the price's time (named in the module docstring).
-    Not available -> None, as on the screen: no forward (spot or chain refused) -> no Greeks, no ATM IV, no forward."""
+    Not available -> None, as on the screen: no forward (spot or chain refused) -> no Greeks, no ATM IV, no forward.
+    ``kept``: the worker's ``ChainRowsStore``; None = the rows are built for this call."""
     from ofo_app import scenario_mode  # noqa: PLC0415 - read at check time (the screen's own scenario switch)
-    from ofo_app.adjustment_readers import (  # noqa: PLC0415 - the screen's own row builder, kind and last close
-        chain_rows,
+    from ofo_app.adjustment_readers import (  # noqa: PLC0415 - the screen's own kind and last close
         expiry_kind_of,
         read_last_close,
     )
@@ -459,20 +516,14 @@ def market_inputs(watched: Watched, read: PriceRead, shared: FeedScope, now: dat
     chain, em, fwd, instant = _expiry_model(shared, read, expiry, values)
     at = (read.spot.underlying, expiry, instant)
 
-    def chain_of(expiry: datetime.date, chain: tuple, em: Any, at: tuple) -> tuple[tuple, dict, dict]:
-        def shared_greeks(_iid: str, q: Any) -> Greeks | None:  # the shared per-option figures (REQ-166 AC-2)
-            return None if em is None or q is None else _figures(shared, at, q, em)[1]
-        # the screen's own row builder over every listed contract of the expiry (the screen: see RESULTS-lane-fe2)
-        return chain_rows(read.listed, expiry, {q.instrument_id: q for q in chain}, shared_greeks,
-                          scenario_mode.current())
-    rows, ids, leg_greeks = chain_of(expiry, chain, em, at)
+    rows, ids, leg_greeks = _rows_of(shared, read, at, chain, em, kept)
     later = _later_expiry(read.listed, position)  # A-04's expiry, read as the screen reads it (#642)
     later_model: tuple = ((), None, None)
     later_rows: tuple = ()
     if later is not None:  # that expiry's OWN forward and time
         later_chain, later_em, _fwd, later_instant = _expiry_model(shared, read, later, values)
         later_model = (later_chain, later_em, (read.spot.underlying, later, later_instant))
-        later_rows, later_ids, later_greeks = chain_of(later, *later_model)
+        later_rows, later_ids, later_greeks = _rows_of(shared, read, later_model[2], later_chain, later_em, kept)
         ids, leg_greeks = {**ids, **later_ids}, {**later_greeks, **leg_greeks}
     vol = None
     if em is not None and fwd is not None:
@@ -1059,6 +1110,7 @@ class Worker:
         self._values: Mapping[str, Decimal] | None = None  # the last good settings read (a failed read keeps it)
         self._recorder, self._max, self._sleep = recorder, max_per_cycle, sleep
         self.cache = cache if cache is not None else SharedCompute()
+        self.chain_rows = ChainRowsStore()  # each owner's rows of an expiry, built once for all its strategies
         self.valve = calc_speeds.Valve()
         self.monitors: list[Watched] = []
         self.status: dict[int, MonitoringStatus] = {}
@@ -1674,7 +1726,7 @@ class Worker:
         if load is None or user_values is None:  # no gate read / no alert values: paused, never a default preset
             self._pause(sid, PriceState.CHECK_FAILED, now)
             return self._skipped(sid, "no_gate_read" if load is None else "no_alert_values")
-        market = market_inputs(w, read, FeedScope(self.cache, w.feed_owner), now, self._values)
+        market = market_inputs(w, read, FeedScope(self.cache, w.feed_owner), now, self._values, kept=self.chain_rows)
         self._record_kind(w, market)
         self._queue_daily_iv(daily_iv_of(w, read, market, now))
         # ADR-245: the carry gap in force (plan, else the user's own, else the admin default) is resolved inside
