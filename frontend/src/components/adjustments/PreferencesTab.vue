@@ -16,7 +16,8 @@ import { computed, onMounted, reactive, ref, watch } from 'vue'
 import api from '@/services/api'
 import { istTime } from '@/lib/displayFormat'
 import ErrorMessage from '@/components/common/ErrorMessage.vue'
-import { ALERT_KEY, CHIPS, GROUPS, OPEN_BY_DEFAULT, groupOf, isYours, matches, sourceWord } from '@/lib/settingsGroups'
+import RollLanding from '@/components/adjustments/RollLanding.vue'
+import { ALERT_KEY, CHIPS, GROUPS, OPEN_BY_DEFAULT, ROLL_KEYS, groupOf, isYours, matches, sourceWord } from '@/lib/settingsGroups'
 import { fetchPlan, saveBody, sendPlan } from '@/lib/adjustPlan'
 import { saveStamp, savedSince } from '@/lib/planSaveClock'
 import { planSaveResult } from '@/lib/planSaveResult'
@@ -52,8 +53,9 @@ function when(iso) {
 }
 const hasValue = (p) => p.value !== null && p.value !== undefined && p.value !== ''
 
-async function load() {
-  state.value = 'loading'
+// a refresh after a save keeps the screen (and the block that saved) in place; only the first read shows "Loading"
+async function load({ quiet = false } = {}) {
+  if (!quiet) state.value = 'loading'
   try {
     const list = (await api.get('/adjustments/preferences')).data?.preferences
     if (!Array.isArray(list)) throw new Error('unreadable answer') // fail closed: no list, no value shown
@@ -219,7 +221,8 @@ function jump(id) {
 
 const visible = computed(() => prefs.value.filter((p) => matches(p, search.value, pressed)))
 const inGroup = (id) => visible.value.filter((p) => groupOf(p.key) === id)
-const general = (id) => inGroup(id).filter((p) => !ALERT_KEY.test(p.key))
+// ADR-331: unfiltered, the roll choice and its values are one block (RollLanding); a search or chip shows the plain rows
+const general = (id) => inGroup(id).filter((p) => !ALERT_KEY.test(p.key) && (filtering.value || !ROLL_KEYS.includes(p.key)))
 const changedIn = (id) => prefs.value.filter((p) => groupOf(p.key) === id && isYours(p.source))
 // Groups with no server preference of their own (the exits table, plan values, playbook, orders, the admin list) show
 // while no filter is on; with a filter, only the groups holding a matching preference show.
@@ -313,7 +316,7 @@ v-for="c in CHIPS" :key="c.id" type="button" class="chip" :class="pressed[c.id] 
     <div v-else-if="state === 'unavailable'" class="mt-3" data-testid="prefs-unavailable">
       <ErrorMessage v-if="error?.parts" :parts="error.parts" />
       <p v-else>The settings could not be read, so no value is shown.</p>
-      <button type="button" class="mt-2 underline" data-testid="prefs-retry" @click="load">Try again</button>
+      <button type="button" class="mt-2 underline" data-testid="prefs-retry" @click="load()">Try again</button>
     </div>
     <div v-else class="mt-3 md:grid md:grid-cols-[12rem_minmax(0,1fr)] md:gap-4">
       <nav class="mb-3 md:sticky md:top-2 md:mb-0 md:self-start" aria-label="Setting groups" data-testid="settings-rail">
@@ -438,6 +441,8 @@ type="button" class="flex min-h-11 w-full items-center justify-between px-3 py-2
               </ul>
             </template>
 
+            <RollLanding v-if="g.id === 'g-land' && !filtering && prefs.length" :prefs="prefs" @changed="load({ quiet: true })" />
+
             <!-- the server's preferences in this group, one row each -->
             <ul v-if="general(g.id).length" class="divide-y divide-line">
               <li v-for="p in general(g.id)" :key="p.key" class="grid grid-cols-1 gap-x-4 gap-y-1 py-2 sm:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]" :data-testid="`pref-${p.key}`">
@@ -531,7 +536,7 @@ v-if="hasValue(p)" type="button" class="underline" data-testid="pref-edit" :aria
               <p v-if="!styleTables.length" class="text-sm text-ink-muted">No alert value came back from the server.</p>
             </template>
 
-            <p v-if="['g-land', 'g-size', 'g-tell', 'g-disp'].includes(g.id) && !general(g.id).length" class="text-sm text-ink-muted">No setting here.</p>
+            <p v-if="['g-land', 'g-size', 'g-tell', 'g-disp'].includes(g.id) && !general(g.id).length && (g.id !== 'g-land' || filtering)" class="text-sm text-ink-muted">No setting here.</p>
 
             <div v-if="!STATIC.includes(g.id)" class="mt-2 flex flex-wrap items-center gap-2">
               <button type="button" class="btn btn-sm" :disabled="!changedIn(g.id).length || groupReset.busy === g.id" :data-testid="`group-reset-${g.id}`" @click="resetGroup(g.id)">Reset this group to the defaults</button>
