@@ -62,9 +62,6 @@ KNOWN_ON_MAIN: dict[str, tuple[str, ...]] = {
     "backend/ofo/marketdata/forward.py": (
         'atm = min(strikes, key=lambda k: abs(k - spot.ltp))',
     ),
-    "backend/ofo/orders/model.py": (
-        'cash -= f.price * signed',
-    ),
     "backend/ofo/outcome/service.py": (
         'times += list(snapshot.ended_times.values())  # ADR-077: times kept after the subscription ended',
         'max_loss = metrics.max_loss if loss_unl or charges is None else metrics.max_loss + charges  # ADR-082 (2)',
