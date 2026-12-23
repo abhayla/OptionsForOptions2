@@ -116,7 +116,7 @@
           <h2 class="h2">Approaches to show</h2>
           <ul class="space-y-1 text-sm">
             <li v-for="id in allApproaches" :key="id"><label class="flex items-center gap-2"><input type="checkbox" class="h-4 w-4 accent-accent" :checked="approaches.applicable.includes(id)" @change="flipApproach(id)"> {{ labels.approaches[id] ?? id }}</label></li>
-            <li v-for="g in approaches.greyed" :key="g.id" class="greyed">{{ labels.approaches[g.id] ?? g.id }} <small class="why">{{ g.reason }}</small></li>
+            <li v-for="g in approaches.greyed.filter((x) => notRetired(x.id))" :key="g.id" class="greyed">{{ labels.approaches[g.id] ?? g.id }} <small class="why">{{ g.reason }}</small></li>
           </ul>
         </template>
 
@@ -183,7 +183,7 @@ import { PLAYBOOK_DELETE_CONFIRM_TEXT, PLAYBOOK_TEST_OUT_OF_V1_TEXT } from '@/li
 import { PLAN_SAVE_TIMEOUT_MS } from '@/lib/adjustPlan'
 import { planSaveResult } from '@/lib/planSaveResult'
 import { STEPS, EXPIRY_KINDS, addStage, clone, dayRuleNotChecked, isDirty, labelMaps, refusalText, removeStage, ruleMembers, ruleWords, said, stagesOf, summaryLines,
-  valuesOf } from '@/lib/playbookEditor'
+  valuesOf, notRetired } from '@/lib/playbookEditor'
 
 const route = useRoute()
 const tradeQuery = route?.query?.trade
@@ -220,7 +220,7 @@ const approaches = computed(() => {
   const a = work.value?.approaches ?? {}
   return { applicable: a.applicable ?? [], off_in_playbook: a.off_in_playbook ?? [], greyed: a.greyed ?? [] }
 })
-const allApproaches = computed(() => [...approaches.value.applicable, ...approaches.value.off_in_playbook].sort())
+const allApproaches = computed(() => [...approaches.value.applicable, ...approaches.value.off_in_playbook].filter(notRetired).sort())
 const fail = (err) => { refusal.value = refusalText(err) ?? err?.message ?? null }
 // D-TD-2 (R2 FC2, board I-86): a failed LOAD (types, list, labels) says the one shared sentence with a Retry when the server sent no text of
 // its own; with the server's text its line stays and Retry sits beside it. A refused SAVE or DELETE is not a load and keeps its line.

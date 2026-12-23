@@ -1230,35 +1230,6 @@
    "take_profit": null,
    "trades": null,
    "warnings": []
-  },
-  {
-   "after": null,
-   "after_legs": null,
-   "after_reason": null,
-   "basis_source": null,
-   "charges": null,
-   "closed_legs": null,
-   "id": "A-06",
-   "kind": "roll",
-   "liquidity_flags": [],
-   "margin": null,
-   "name": "Shift the tested spread by N strikes: a call spread up, a put spread down",
-   "pop": null,
-   "refusal": {
-    "code": "USER_INPUT_176",
-    "error_class": "USER_INPUT",
-    "external_text": null,
-    "impact": "This approach was not built; the other approaches still show.",
-    "next_action": "Compare the other approaches, or change the legs in the Builder.",
-    "what_happened": "This roll costs \u20b91,352 net, which is more than the \u20b9572.65 your playbook allows for one roll.",
-    "what_is_blocked": "This approach."
-   },
-   "side": "call",
-   "step_basis": null,
-   "step_value": null,
-   "take_profit": null,
-   "trades": null,
-   "warnings": []
   }
  ],
  "available": [
@@ -1419,22 +1390,6 @@
     "impact": "This approach was not built; the other approaches still show.",
     "next_action": "Compare the other approaches, or change the legs in the Builder.",
     "what_happened": "This roll costs \u20b91,878.50 net, which is more than the \u20b9572.65 your playbook allows for one roll.",
-    "what_is_blocked": "This approach."
-   }
-  },
-  {
-   "applicable": false,
-   "explanation": "Move the short and wing of the side spot is pressing on by your set number of listed strikes away from spot.",
-   "id": "A-06",
-   "liquidity_flags": [],
-   "name": "Shift the tested spread by N strikes: a call spread up, a put spread down",
-   "reason": {
-    "code": "USER_INPUT_176",
-    "error_class": "USER_INPUT",
-    "external_text": null,
-    "impact": "This approach was not built; the other approaches still show.",
-    "next_action": "Compare the other approaches, or change the legs in the Builder.",
-    "what_happened": "This roll costs \u20b91,352 net, which is more than the \u20b9572.65 your playbook allows for one roll.",
     "what_is_blocked": "This approach."
    }
   }

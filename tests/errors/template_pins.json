@@ -5526,5 +5526,45 @@
   "strategy_named_values_invalid": {
     "sha256": "ba40c920d0362bde9663c31c9fa230be19150984e127e72f4cb721dd2ba3562f",
     "reviewed": "pending owner read"
+  },
+  "adjust_roll_setting_not_beyond": {
+    "sha256": "95028e1ed112f670fa70de5c7245b16657d84ada5c656f1e9d1e6b55faf66277",
+    "reviewed": "pending owner read"
+  },
+  "adjust_roll_setting_not_inside": {
+    "sha256": "bc49378aabde111cebfd276ca2b28c502b5303296db45a1fa6ce314a8f7d5031",
+    "reviewed": "pending owner read"
+  },
+  "adjust_no_strike_that_far": {
+    "sha256": "a218d5278fde386e9b6942edf477f24d579ec174b3924cf709e993386967b943",
+    "reviewed": "pending owner read"
+  },
+  "adjust_roll_cleared_alert": {
+    "sha256": "327de84c5c8e51a02a2eae5cd10ed62d6a7c88dedb63a831833655f9360b72d3",
+    "reviewed": "pending owner read"
+  },
+  "playbook_alert_over_roll_distance": {
+    "sha256": "6e93def0305ec9dd2ea321fe34f6fdeb3b6d47dff26935aca84276913ffc5d73",
+    "reviewed": "pending owner read"
+  },
+  "playbook_alert_under_roll_delta": {
+    "sha256": "7ab01c327434ed7da4f83a055858389bd53d00b800482e0754c6da32abf1e0f7",
+    "reviewed": "pending owner read"
+  },
+  "explanation:adjust_preference_refused_roll_alert": {
+    "sha256": "f49d5159a77a467c799e69d6a0f89c844295a10b4124187774c75548bcca7aaf",
+    "reviewed": "pending owner read"
+  },
+  "explanation:adjust_preference_refused_roll_delta": {
+    "sha256": "f32449f25c76a1b8c4cecf6aa3f5754320013195a87ff79b9928e51081779444",
+    "reviewed": "pending owner read"
+  },
+  "explanation:adjust_preference_refused_roll_alert_trade": {
+    "sha256": "d25746caef4a6611dd0fe0af1cfd9204e0253da35fb5c6f6b347b0e391742b24",
+    "reviewed": "pending owner read"
+  },
+  "explanation:adjust_preference_refused_roll_delta_trade": {
+    "sha256": "d8d6fd8a7b8e54d7f8d9e20c2edc2758d47bf6ed04a09f2c68972bf33ba94725",
+    "reviewed": "pending owner read"
   }
 }

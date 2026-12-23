@@ -239,3 +239,58 @@ async def test_a_back_dated_raw_insert_is_refused(db):
                                   "effective_from) VALUES ('user-a', :k, 1, clock_timestamp() - interval '1 minute')"),
                              {"k": KEY})
     assert getattr(info.value.orig, "sqlstate", None) == "OF033"
+
+
+# ---- ADR-331 (3): a roll setting never lands inside the user's own alert --------------------------------------------
+
+PERCENT = "adjustments.roll_percent_weekly"
+ALERT_REFUSAL = ("Not saved. Your alert fires within 0.75% of a sold strike, so a roll to 0.5% would set it off again "
+                 "at once. The roll distance must be more than 0.75%.")
+
+
+async def test_a_roll_distance_inside_the_alert_and_a_delta_above_it_are_refused_and_write_nothing(db):
+    app, _stored, _body = await _untyped(db)
+    user = next(iter(_users(app)))
+    async with _client(app) as c:
+        near = await c.post(f"{PREFS}/{PERCENT}", json={"value": "0.5"})
+        delta = await c.post(f"{PREFS}/adjustments.short_delta_weekly", json={"value": "0.35"})
+        wide = await c.post(f"{PREFS}/{PERCENT}", json={"value": "0.8"})
+    assert (near.status_code, near.json()["reason"]) == (HTTPStatus.UNPROCESSABLE_ENTITY, ALERT_REFUSAL)
+    assert delta.status_code == HTTPStatus.UNPROCESSABLE_ENTITY and "delta 0.35" in delta.json()["reason"]
+    assert wide.status_code == HTTPStatus.OK, wide.text
+    history = await store.history(db, user)
+    assert history["adjustments.short_delta_weekly"] == [] and [r.value for r in history[PERCENT]] == [D("0.8")]
+
+
+async def test_the_same_check_runs_when_the_alert_side_changes(db):
+    app, _stored, _body = await _untyped(db)
+    async with _client(app) as c:
+        wide_alert = await c.post(f"{PREFS}/{KEY}", json={"value": "1.2"})  # target delta basis: allowed
+        assert wide_alert.status_code == HTTPStatus.OK, wide_alert.text
+        assert (await c.post(f"{PREFS}/{KEY}/reset", json={})).status_code == HTTPStatus.OK
+        assert (await c.post(f"{PREFS}/adjustments.roll_basis", json={"value": "3"})).status_code == HTTPStatus.OK
+        refused = await c.post(f"{PREFS}/{KEY}", json={"value": "1.2"})
+        standard = (await c.get("/api/playbooks", params={"type": "ic"})).json()["playbooks"][0]
+        body = (await c.get(f"/api/playbooks/{standard['id']}")).json()["body"]
+        body["triggers"]["T-01"]["weekly"] = ["1.25", "0.5", "0.3"]
+        own = await c.post("/api/playbooks", json={"type": "ic", "name": "Wide alert", "body": body})
+    assert refused.status_code == HTTPStatus.UNPROCESSABLE_ENTITY
+    assert "within 1.2% of a sold strike" in refused.json()["reason"]
+    assert own.status_code == HTTPStatus.CONFLICT, own.text
+    assert "This alert fires within 1.25% of a sold strike" in own.json()["what_happened"]
+
+
+async def test_the_save_checks_playbook_read_equals_the_stores_active_one_for_every_type(db):
+    """The check reads playbooks with its own queries (the order-closure wall): they answer as ``active_for``."""
+    from ofo.adjustment.playbook_types import SHOWN_NAMES  # noqa: PLC0415
+    from ofo_app import playbook_store, roll_setting_check  # noqa: PLC0415
+
+    own = dict((await playbook_store.active_for(db, "owner", "ic")).body)
+    made = await playbook_store.create(db, "owner", "ic", "Mine", own)
+    await playbook_store.make_active(db, "owner", made.id)
+    for kind in SHOWN_NAMES:
+        want = (await playbook_store.active_for(db, "owner", kind)).body["triggers"]
+        got = (await roll_setting_check.active_body(db, "owner", kind))["triggers"]
+        for tid in ("T-01", "T-03"):
+            assert [str(x) for x in got[tid]["weekly"]] == [str(x) for x in want[tid]["weekly"]], (kind, tid)
+            assert got[tid]["on"] == want[tid]["on"], (kind, tid)

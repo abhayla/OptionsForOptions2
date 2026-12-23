@@ -752,10 +752,34 @@
       "unit": "choice",
       "type": "integer",
       "min": "1",
-      "max": "2",
+      "max": "3",
       "default": "1",
-      "what_it_changes": "Where a roll places the new short strike: 1 = Target delta (the first listed strike at or under the playbook's target delta; the default), 2 = Entry distance from spot (the short keeps the distance from spot it had at entry, snapped to a listed strike; spread widths are kept). Each strategy's plan can override it.",
-      "source": "ADR-243, REQ-046 Q255; was never typed in code (new in ADR-243: rolls were fixed at the target delta)"
+      "what_it_changes": "Where a roll places the new short strike: 1 = Target delta (the first listed strike at or under the playbook's target delta; the default), 2 = Entry distance from spot (the short keeps the distance from spot it had at entry, snapped to a listed strike), 3 = Distance from the market as a percent. Every one is measured from the market, never from the old strike; spread widths are kept. Each strategy's plan can override it.",
+      "source": "ADR-243, ADR-331, REQ-046 Q255; was never typed in code (new in ADR-243: rolls were fixed at the target delta)"
+    },
+    {
+      "key": "adjustments.roll_percent_weekly",
+      "group": "Adjustment defaults",
+      "label": "Roll distance from the market (weekly)",
+      "unit": "percent",
+      "type": "decimal",
+      "min": "0.1",
+      "max": "10",
+      "default": "1.0",
+      "what_it_changes": "How far from the market, in percent of the index level, a roll places the new short strike on a weekly expiry when the roll basis is 'Distance from the market'; each user can set their own.",
+      "source": "ADR-331 (1); was never typed in code (new)"
+    },
+    {
+      "key": "adjustments.roll_percent_monthly",
+      "group": "Adjustment defaults",
+      "label": "Roll distance from the market (monthly)",
+      "unit": "percent",
+      "type": "decimal",
+      "min": "0.1",
+      "max": "10",
+      "default": "2.0",
+      "what_it_changes": "How far from the market, in percent of the index level, a roll places the new short strike on a monthly expiry when the roll basis is 'Distance from the market'; each user can set their own.",
+      "source": "ADR-331 (1); was never typed in code (new)"
     },
     {
       "key": "adjustments.iron_fly_min_days",
@@ -804,18 +828,6 @@
       "default": "80",
       "what_it_changes": "How far, in percent of its entry price, the short leg of the side spot is moving away from must have fallen before the close-the-untested-side approach is built (80 means it now costs 20% of its entry or less); each user can set their own.",
       "source": "ADR-238 (3), REQ-168 AC-1; catalogue A-26, 80 to 90 percent; was never typed in code (new in ADR-238)"
-    },
-    {
-      "key": "adjustments.shift_strikes",
-      "group": "Adjustment defaults",
-      "label": "Strikes to shift a spread by",
-      "unit": "count",
-      "type": "integer",
-      "min": "1",
-      "max": "10",
-      "default": "1",
-      "what_it_changes": "How many listed strikes the shift approach moves the short and wing of the side spot is pressing on, away from spot (1 moves them to the next listed strike); each user can set their own.",
-      "source": "ADR-239 (3), REQ-168 AC-1; catalogue A-06 one-click step; was never typed in code (new in ADR-239)"
     },
     {
       "key": "adjustments.near_level_percent",

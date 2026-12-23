@@ -986,6 +986,18 @@ def _context(body: Mapping, state: StrategyState) -> _Ctx:
     return _Ctx(body, state, stage, name)
 
 
+def limit_in_force(body: Mapping, state: StrategyState, tid: str) -> Decimal | None:
+    """ADR-331 (5): the value ``tid`` acts on at ``state``'s stage, tightened as the check tightens it, for a reader
+    outside the check. The trigger off, or no value that can be read -> None."""
+    try:
+        if not body["triggers"][tid]["on"]:
+            return None
+        value = _limit(_context(body, state), tid)
+    except (_Missing, KeyError, TypeError, IndexError, ArithmeticError):
+        return None
+    return value if isinstance(value, Decimal) else None
+
+
 def _withheld(state: StrategyState) -> str | None:
     if state.today is not None and _status(state.today, None) is mc.MarketStatus.NO_CALENDAR:
         return f"{P}withheld_no_calendar"  # before the stale reason: a year the calendar lacks reads stale too

@@ -38,6 +38,7 @@ from ofo.adjustment import liquidity, what_changes
 from ofo.adjustment.approaches import (
     APPROACH_IDS,
     NO_CHANGE,
+    AlertLines,
     ApproachLegs,
     ChainRow,
     Config,
@@ -515,6 +516,7 @@ def with_basis(config: Config, roll_basis: RollBasis) -> Config:
 
 def priced_approach(a: str, tracked: Tracked, market: MarketInputs, spot: Decimal,  # noqa: PLR0913 - the preferences value is a required parameter (GC-SET)
                     rates: ChargeRates | None, config: Config, *, roll_basis: RollBasis,
+                    alerts: Mapping[datetime.date, AlertLines],
                     limits: liquidity.Limits | None = None, max_profit: Decimal | None = None,
                     exits: ExitInputs | None = None) -> tuple[ApproachLegs | None, Priced | None]:
     """One approach as the approaches route and the Compare build and price it (the ONE build path; the playbook
@@ -527,7 +529,7 @@ def priced_approach(a: str, tracked: Tracked, market: MarketInputs, spot: Decima
     if a not in APPROACH_IDS:
         return None, None
     position = tracked.position
-    config = with_basis(config, roll_basis)
+    config = dataclasses.replace(with_basis(config, roll_basis), alerts=alerts)
     built = build_approach(position, market.chain, spot, a, config, None, limits, max_profit, exits)
     if built.refusal is not None:
         return built, None
@@ -654,12 +656,16 @@ async def adjustment_approaches(  # noqa: PLR0913, PLR0915 - FastAPI dependencie
         reply["limit"] = limit_notice(guards, tracked.adjustments_used)  # ADR-297: the sentence
         exits = check.exit_inputs_of(guards, position, market.now)  # ADR-238: the same playbook read
 
+        # ADR-331 (5): what a roll must clear, on the market it is built on
+        alerts_of = functools.partial(check.alert_lines_of, getattr(guards, "body", None), position, config=cfg)
+
         def price_all(m: MarketInputs) -> tuple[Priced, liquidity.Limits | None, Decimal | None, list]:
             b = price_after(position.legs, position, tracked.booked, tracked.paid_charges, (), rates, m,
                             tracked.paid_exact)
             lim, mp = liquidity_inputs(guards, b)  # no playbook, no limits
             return b, lim, mp, [(a, priced_approach(a, tracked, m, spot.value, rates,  # type: ignore[arg-type]
                                                     cfg, roll_basis=basis, limits=lim, max_profit=mp,
+                                                    alerts=alerts_of(market=m),
                                                     exits=exits))
                                 for a in asked]
         before, limits, max_profit, answers = price_all(market)
@@ -697,6 +703,7 @@ async def adjustment_approaches(  # noqa: PLR0913, PLR0915 - FastAPI dependencie
         reply["current"] = adjust_current.block(position, market, before, out)
         reply |= await _compare_reply(columns, tracked, spot.value, market, rates, pop_on, before,  # type: ignore[arg-type]
                                       margin_of, prefs, limits, guards)
+        cfg = dataclasses.replace(cfg, alerts=alerts_of(market=market))  # the list below builds what the Compare builds
     _state_prices(reply, market)
     reply["available"] = _available(position, market.chain, spot.value if spot.available else None, dict(built_list),
                                     cfg, limits, max_profit, exits)
@@ -829,7 +836,8 @@ async def refuse_take_profit_at_loss(approach_id: str | None, strategy_id: int, 
     spot = await index_spot_of(market, get_rest_spot_reader(), tracked.position.underlying, ctx)
     if not spot.available:
         raise StrategyRefused("adjust_take_profit_charges_unknown")
-    built, _ = priced_approach(approach_id, tracked, market, spot.value, rates, prefs.approach, roll_basis=roll_basis)
+    built, _ = priced_approach(approach_id, tracked, market, spot.value, rates, prefs.approach, roll_basis=roll_basis,
+                               alerts={})  # A-24 / A-25 close legs; no strike is picked
     if built is not None and built.refusal_message is not None:
         raise StrategyRefused("adjust_take_profit_charges_unknown", Failure.CONFLICT, message=built.refusal_message)
 
