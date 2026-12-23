@@ -171,7 +171,7 @@ NOT_A_ZERODHA_RULE: dict[str, str] = {
             "ofo_app.kite_reads:_BUSY", "ofo_app.kite_reads:_DENIED", "ofo_app.kite_reads:_OK",
             "ofo_app.kite_reads:_SERVER_ERROR", "ofo_app.kite_replies:_OPTION_TYPES", "ofo_app.kite_replies:_SIDES",
             "ofo_app.kite_margin:_SIDES", "ofo_app.kite_replies:_WORKING_STATUS_WORDS", "ofo_app.kite_ws:SESSION_ENDED",
-            "ofo_app.kite_ws:STOPPED", "ofo.execution.cost:_SIGN", "ofo.execution.partial:_SEND_KIND",
+            "ofo_app.kite_ws:STOPPED", "ofo.execution.partial:_SEND_KIND",
             "ofo.execution.partial:IN_FLIGHT", "ofo.execution.partial:NEEDS_FRESH_READ",
             "ofo.execution.partial:WAITING", "ofo.execution.safety:BAND_UNKNOWN_ON_EXIT",
             "ofo.execution.safety:FUTURES_ENTRY_UNKNOWN", "ofo.execution.safety:MULTI_EXPIRY_PRO",
