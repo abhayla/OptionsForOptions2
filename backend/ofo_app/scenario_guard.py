@@ -50,7 +50,8 @@ _BY_SUGGESTION = ("SELECT s.scenario_id FROM public.adjustment_suggestions g JOI
                   "ON s.id = g.strategy_id WHERE g.id = :id AND s.user_ref = :user_ref")
 _BY_PATH_ID = {"strategy_id": _MARKER, "alert_id": _BY_SUGGESTION, "suggestion_id": _BY_SUGGESTION}
 BULK_ROUTES = frozenset({"/strategies/bulk-delete"})  # the ids are in the body: items[].id
-#: A POST by shape, a read by contract (REQ-155: suggest-only, writes no strategy): not guarded here.
+#: A POST by shape, a read by contract (REQ-155, suggest-only): not guarded here. The one write it reaches, the stop
+#: base backfill every tracked read can make, keeps the line itself (``playbook_store.backfill_stop_base``).
 READ_ROUTES = frozenset({"/api/strategies/{strategy_id}/adjustment-approaches"})
 _ID_MAX = 9_223_372_036_854_775_807  # BIGSERIAL: a larger number is simply not there
 _AS_INT = TypeAdapter(int)  # the SAME reading of an id as the route's own parameter ("7.0" and " 7 " are 7)

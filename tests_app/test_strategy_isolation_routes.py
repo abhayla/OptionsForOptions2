@@ -14,7 +14,7 @@ from ofo.errors import render
 from ofo_app import db as app_db
 from ofo_app import scenario_mode
 from sqlalchemy import text
-from test_adjustment_plan import _reset_engine, _seeded
+from test_adjustment_plan import _call, _reset_engine, _seeded, _system_ic
 from test_strategy_alert_style import app_db_url  # noqa: F401 - the shared fixture
 
 DB = "postgresql+asyncpg://example@127.0.0.1:1/x"
@@ -37,7 +37,7 @@ NO_STORED_STRATEGY = {
     ("PATCH", "/api/playbooks/{playbook_id}"), ("PUT", "/api/playbooks/{playbook_id}"),
     ("DELETE", "/api/playbooks/{playbook_id}"), ("POST", "/api/playbooks/{playbook_id}/activate"),
     ("POST", "/api/playbooks/test"),  # reads only (its own scope: #678)
-    ("POST", "/api/strategies/{strategy_id}/adjustment-approaches"),  # a read by contract (REQ-155, suggest-only)
+    ("POST", "/api/strategies/{strategy_id}/adjustment-approaches"),  # a read (REQ-155); its backfill: see below
     ("POST", "/paper/alerts/read"),  # marks every alert of the user read, no one strategy
     ("POST", "/api/strategies/leg-edit"), ("POST", "/api/strategies/outcome"),  # engine reads
     ("POST", "/api/strategies/planned-entry"), ("POST", "/api/strategies/load-template"),
@@ -201,3 +201,39 @@ async def test_bulk_delete_with_one_isolated_item_deletes_nothing(app_db_url, mo
     async with app_db_url.connect() as conn:
         assert (await conn.execute(_ROW, {"id": first})).one().deleted_at is None
     assert r.status_code == CONFLICT and r.json()["code"] == ISOLATED, r.text
+
+
+# ---- a read must not write either: the one write a read reaches is the stop base backfill (ADR-330 (1)) ------------
+_CLEAR_BASE = text("UPDATE public.strategy_adjustment_plans SET stop_base = NULL WHERE strategy_id = :id")
+_BASE = text("SELECT stop_base IS NOT NULL FROM public.strategy_adjustment_plans WHERE strategy_id = :id")
+
+
+@pytest.mark.parametrize(("mode", "marker", "stored"), [
+    (None, None, True), (None, MODE, False), (MODE, MODE, True), (MODE, None, False), (MODE, "ADJ-02", False),
+])
+async def test_a_read_stores_the_stop_base_only_on_its_own_side(  # noqa: PLR0913
+        app_db_url, admin_engine, monkeypatch, mode, marker, stored):  # noqa: F811
+    sid = await _seeded(app_db_url, monkeypatch, MODE)
+    plan = f"/api/strategies/{sid}/adjustment-plan"
+    async with admin_engine.begin() as conn:  # the seed reuses its row: an earlier case may have moved the marker
+        await conn.execute(_SET, {"marker": MODE, "id": sid})
+    status, out = await _call("POST", plan, json={"playbook_id": (await _system_ic(app_db_url)).id})
+    assert status == 200, out  # noqa: PLR2004
+    async with admin_engine.begin() as conn:
+        await conn.execute(_SET, {"marker": marker, "id": sid})
+    reads = [("GET", plan, None), ("GET", plan + "/levels", None), ("GET", plan + "/rules", None),
+             ("GET", f"/api/strategies/{sid}/adjustment-check", None),
+             ("POST", f"/api/strategies/{sid}/adjustment-approaches", {})]
+    wrong = []
+    for method, path, body in reads:
+        async with admin_engine.begin() as conn:
+            await conn.execute(_CLEAR_BASE, {"id": sid})
+        app = _app(monkeypatch, mode, None)
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://t") as ac:
+            r = await ac.request(method, path, json=body)
+        await app_db.close_db()
+        async with app_db_url.connect() as conn:
+            found = (await conn.execute(_BASE, {"id": sid})).scalar_one()
+        if found is not stored:
+            wrong.append((method, path, r.status_code, found))
+    assert wrong == []
