@@ -89,6 +89,15 @@ describe('W2-B Alerts Exit opens the shared exit confirmation', () => {
     expect(posts().at(-1)).toEqual({ method: 'POST', url: '/alerts/1/answer', body: { answer: 'exit' } })
     expect(w.findComponent(PaperConfirmDialog).exists()).toBe(false)
   })
+  it('after Confirm the page keeps the done line (it was only in the closed door before)', async () => {
+    answers['GET /paper/strategies'] = paperList(strat())
+    answers['POST /paper/strategies/7/orders'] = () => Promise.resolve({ data: { stored: true } })
+    const w = await mountPage()
+    await clickExit(w)
+    dialog(w).vm.$emit('confirm', dialog(w).props('orders'))
+    await flushPromises()
+    expect(w.get('[data-testid="alerts-exit-done"]').text()).toContain('Exit placed on paper')
+  })
   it('cancelled: nothing exited, no answer stored, the alert stays open, the dialog is gone', async () => {
     answers['GET /paper/strategies'] = paperList(strat())
     const w = await mountPage()

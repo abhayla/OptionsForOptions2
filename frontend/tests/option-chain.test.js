@@ -633,3 +633,33 @@ describe('D-TD-2: the Option Chain after a failed expiries read', () => {
     expect(w.find('[data-testid="catalogue-unreadable"]').exists()).toBe(false)
   })
 })
+
+// Issue 597 (ADR-199 (4)): the chain opens on the server's default expiry, never on list position.
+describe('issue 597: the chain opens on the server default expiry', () => {
+  const SPENT = '2026-10-20'
+  const open = async (over) => {
+    script({ chain: () => Promise.reject(new Error('down')) })
+    const base = restAnswer
+    restAnswer = (url, params) => (url.startsWith('/catalogue/') ? Promise.resolve({ data: { underlying: 'NIFTY', expiries: [SPENT, EXPIRY], ...over } }) : base(url, params))
+    const w = await mountPage()
+    sock()?.serverOpen()
+    await flushPromises()
+    return w
+  }
+  const select = (w) => w.get('[data-testid="expiry-select"]')
+
+  it('default given: opens on it, the spent expiry stays listed', async () => {
+    const w = await open({ default_expiry: EXPIRY })
+    expect(select(w).element.value).toBe(EXPIRY)
+    expect(select(w).findAll('option').map((o) => o.element.value)).toContain(SPENT)
+  })
+
+  it.each([
+    ['null', { default_expiry: null }],
+    ['absent', {}],
+    ['not in the list', { default_expiry: '2026-11-24' }],
+  ])('default %s: falls back to the first listed', async (_n, over) => {
+    const w = await open(over)
+    expect(select(w).element.value).toBe(SPENT)
+  })
+})

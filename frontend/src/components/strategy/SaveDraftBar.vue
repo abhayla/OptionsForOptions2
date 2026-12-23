@@ -26,11 +26,12 @@ import { useHeldFeature } from '@/lib/heldFeatures'
 import DraftDelete from '@/components/strategy/DraftDelete.vue'
 import DraftDeleteStatus from '@/components/strategy/DraftDeleteStatus.vue'
 import PaperConfirmDialog from '@/components/strategy/PaperConfirmDialog.vue'
+import { HELD_ADD_LABEL } from '@/lib/paperDrafts'
 import AdjustPlanSheet from '@/components/strategy/AdjustPlanSheet.vue'
 import { contractName, istTime } from '@/lib/displayFormat'
 import { readPaperBook } from '@/lib/paperDrafts'
 import { notLiveEntryLine, oldestCapture } from '@/lib/priceState'
-import { ADD_TO_PAPER_LABEL, PAPER_ADDED_TEXT, PAPER_STATE, addToPaper, entryPriceFor, paperPostOutcome } from '@/lib/tracking'
+import { ADD_TO_PAPER_LABEL, HELD_ADDED_TEXT, PAPER_ADDED_TEXT, PAPER_STATE, addToPaper, entryPriceFor, paperPostOutcome } from '@/lib/tracking'
 import { addLockFor, exitLockFor, onExitLocksChanged, canPersistLocks, lockPersisted, LOCK_STORAGE_REFUSED_TEXT, addLockIds, adoptedAddLock, bookOfRead, decideLock, dropAddLock, dropOrderKey, keySigOf, onAddLocksChanged, orderKeyFor, saveAddLock, sentNow } from '@/lib/unknownLocks'
 import { useRouter } from 'vue-router'
 import { CLEAR_UNDO_SECONDS_KEY } from '@/lib/legEdit'
@@ -360,6 +361,8 @@ const paperState = ref(PAPER_STATE.READY) // fix/paper-dialog-safe: the dialog's
 const router = useRouter()
 const paperTarget = ref(null)
 const paperToast = ref(null) // the strategy id the toast's "Open in Builder" reopens, or null
+const toastHeld = ref(false) // ADR-330 (81): the saved basket was "Held at my broker": the toast and its link carry no "Paper"
+const heldTicked = ref(false) // ADR-330 (81): the dialog's "Held at my broker" box is ticked: the add button says "Add position"
 let paperToastTimer = null
 const tickedLegs = computed(() => props.legs.filter((l) => l.included !== false))
 // GC-TP step 3c: once the orders are recorded this plan must not record them again; the page enters Drafts Mode (paperMode) after
@@ -532,6 +535,7 @@ async function confirmPaper(orders, held = null, notLiveTicked = false, dialogKe
   try {
     picked.value = 'tracked' // issue 18: the builder reopens on the Paper tab after practice orders
     paperOpen.value = false
+    toastHeld.value = held !== null
     paperToast.value = paperTarget.value
     planFor.value = paperTarget.value // GC-ADJ2 step 4 (REQ-161 AC-1): the strategy exists now, so its plan sheet opens
     clearTimeout(paperToastTimer)
@@ -574,7 +578,7 @@ v-if="!paperMode" type="button" data-testid="save-draft" class="h-10 flex-1 basi
               :disabled="!canSaveNow" @click="save">Save</button>
       <button
 v-if="!paperMode" type="button" data-testid="add-to-paper" class="h-10 flex-1 basis-0 rounded-lg border border-line px-3 font-medium disabled:opacity-50"
-              :disabled="!canAddToPaper" @click="startPaper">{{ ADD_TO_PAPER_LABEL }}</button>
+              :disabled="!canAddToPaper" @click="startPaper">{{ heldTicked ? HELD_ADD_LABEL : ADD_TO_PAPER_LABEL }}</button>
       <span ref="menuRoot" class="relative" @keydown.esc="closeMenu">
         <button
 ref="menuButton" type="button" class="flex h-10 w-12 shrink-0 items-center justify-center rounded-lg border border-line" aria-haspopup="menu" :aria-expanded="menuOpen ? 'true' : 'false'"
@@ -614,16 +618,16 @@ id="strategy-name" ref="nameInput" v-model="nameText" data-testid="name-input" d
         <button type="submit" form="strategy-name-form" data-testid="name-confirm" class="h-10 rounded-lg bg-accent px-3 font-medium text-white disabled:opacity-50" :disabled="busy || (asking === 'paper' && !nameText.trim())">{{ asking === 'paper' ? ADD_TO_PAPER_LABEL : 'Save' }}</button>
       </template>
     </Modal>
-    <PaperConfirmDialog first-basket :open="paperOpen" :orders="paperOrders" :busy="paperBusy" :locked="paperTarget !== null && lockedAdd(paperTarget)" :error="paperError" :state="paperState" :not-live-line="notLiveLine" @confirm="confirmPaper" @cancel="cancelPaper" @orderbook="openPaperOrderbook" />
+    <PaperConfirmDialog first-basket :open="paperOpen" :orders="paperOrders" :busy="paperBusy" :locked="paperTarget !== null && lockedAdd(paperTarget)" :error="paperError" :state="paperState" :not-live-line="notLiveLine" @confirm="confirmPaper" @cancel="cancelPaper" @orderbook="openPaperOrderbook" @held-ticked="heldTicked = $event" />
     <AdjustPlanSheet :open="planFor !== null" :strategy-id="planFor" @close="planFor = null" />
     <!-- GC-TP step 3b2 (R-6): the toast is FIXED to the viewport (bottom centre), not inline under the action row. Inline it sat inside
          the left column's own scroll (sticky, overflow-y-auto at 1100 px and up; `contents` below), so after the save-first path
          it could be in the page but outside the visible area; its state lives here and survives the ?strategy=N route change
          (tests/paper-toast-save-first.test.js). -->
     <p v-if="paperToast !== null" role="status" class="fixed bottom-6 left-1/2 z-40 flex max-w-[calc(100vw-2rem)] -translate-x-1/2 flex-wrap items-center gap-3 rounded-lg bg-ink-overlay px-4 py-2.5 text-sm text-surface shadow" data-testid="paper-toast" data-placement="viewport">
-      <span data-testid="paper-toast-message">{{ PAPER_ADDED_TEXT }}</span>
+      <span data-testid="paper-toast-message">{{ toastHeld ? HELD_ADDED_TEXT : PAPER_ADDED_TEXT }}</span>
       <button type="button" class="font-semibold text-accent-soft underline" data-testid="paper-open-builder" @click="openInBuilder">Open in Builder</button>
-      <router-link to="/positions/current-positions?tab=paper" class="font-semibold text-accent-soft underline" data-testid="paper-open-positions">Open Paper positions</router-link>
+      <router-link :to="toastHeld ? '/positions/current-positions' : '/positions/current-positions?tab=paper'" class="font-semibold text-accent-soft underline" data-testid="paper-open-positions">{{ toastHeld ? 'Open position' : 'Open Paper positions' }}</router-link>
     </p>
     <p v-if="saveUndo" class="mt-2 flex items-center gap-2 text-sm" data-testid="save-undo-toast">
       <span>Saved.</span>

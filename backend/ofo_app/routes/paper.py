@@ -12,9 +12,10 @@ goes out as an exact Decimal string beside the server's own text).
   ofo_app.tracked_contracts.resolve (a stored contract id reaches a feed key only there). A contract that is not live,
   or whose price is stale or missing, has no unbooked figure, and the strategy's unbooked and total are absent with
   the pause reason (AC-5). Booked is always known.
-- POST takes typed prices (AC-1): each must be above 0 and a multiple of 0.05; an exit may not exceed the open
-  quantity; only the kinds open, add and exit are accepted from a request (settle and stop are server-only). All
-  orders of one call are stored in one transaction (paper_store.place) or none are.
+- POST takes typed prices (AC-1): each must be above 0 and a multiple of 0.05; an exit is priced by the server,
+  except on a position held at the user's broker, whose typed exit price is booked (ADR-330 (79)); an exit may not
+  exceed the open quantity; only the kinds open, add and exit are accepted from a request (settle and stop are
+  server-only). All orders of one call are stored in one transaction (paper_store.place) or none are.
 - Answer states: no such strategy or another user's -> 404; a strategy with no orders -> 404 on GET; an empty order
   list, a bad price or kind -> 422 with the reason text.
 - This module imports nothing from the order path (tests_app/test_paper_order_door.py walks its import graph).
@@ -26,7 +27,7 @@ import datetime
 import logging
 import time
 import uuid
-from collections.abc import Awaitable, Callable, Mapping, Sequence
+from collections.abc import Awaitable, Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass
 from decimal import ROUND_HALF_EVEN, Decimal
 from types import SimpleNamespace
@@ -101,6 +102,7 @@ from ofo_app import (
     plan_ending,
     playbook_store,
     position_kind,
+    real_action_store,
     request_key,
     tracked_contracts,
 )
@@ -119,6 +121,7 @@ from ofo_app.paper_reasons import (
     unpriced_text,
 )
 from ofo_app.read_door import NO_TOKEN, read_quotes
+from ofo_app.real_action_store import RecordOut
 from ofo_app.routes.adjustment import TrackedReader, get_tracked_reader
 from ofo_app.routes.broker import current_user_ref
 from ofo_app.routes.catalogue import get_shown_date
@@ -478,6 +481,12 @@ class PaperBookOut(PaperFigures, PaperExtremes, PaperBreakevens, PaperGreeksBloc
     status_word: Literal["Draft", "Running", "Completed", "Unknown"]  # ADR-299 (D-28): the same word /strategies says
     held: HeldEntryOut | None = None  # GC-TRACK1 k07
     cancelled_stops: list[CancelledStopOut] = []  # noqa: RUF012 - pydantic copies the default per instance
+    # Lane R1 (ADR-330 (73)): the frozen field contract. ``stored_not_sent`` is true ONLY for a real position's stored
+    # action (nothing was sent to the broker); ``record`` is the latest record the answer is about (real only).
+    position_kind: Literal["paper", "real", "unknown", "none"] | None = None
+    position_kind_text: CatalogueText | None = None
+    stored_not_sent: Literal[True] | None = None
+    record: RecordOut | None = None
 
 
 class PaperStrategyOut(PaperFigures, PaperExtremes, PaperBreakevens, PaperGreeksBlock):
@@ -488,6 +497,13 @@ class PaperStrategyOut(PaperFigures, PaperExtremes, PaperBreakevens, PaperGreeks
     held: HeldEntryOut | None = None  # GC-TRACK1 k07
     open_count: int  # GC-TP step 4a: positions with a non-zero net quantity ("N of M positions")
     position_count: int
+    # Lane R1 (ADR-330 (73)): the frozen field contract on EVERY list row (never missing): the stored tag, the row's one
+    # sentence, true for a REAL position (nothing is sent), and the newest stored record. An unreadable kind reads
+    # "unknown" (the page then locks Exit and Stops: fail closed).
+    position_kind: Literal["paper", "real", "unknown", "none"]
+    position_kind_text: CatalogueText | None = None
+    stored_not_sent: Literal[True] | None = None
+    record: RecordOut | None = None
 
 
 TotalsReason = paper.PauseReason | paper_decay.DecayReason
@@ -510,8 +526,8 @@ class PaperTotalsOut(ApiModel):
     booked_after_reason_text: CatalogueText | None = None
     unbooked_after: Money | None = None
     unbooked_after_text: CatalogueText | None = None
-    booked: Money
-    booked_text: CatalogueText
+    booked: Money | None  # None only when a row's kind is unknown (ADR-330 (80): the paper sum would be partial)
+    booked_text: CatalogueText | None
     unbooked: Money | None  # None (never a partial sum) when any strategy's unbooked is absent (REQ-109 AC-5)
     unbooked_text: CatalogueText | None
     total: Money | None
@@ -545,7 +561,8 @@ class PaperTodayOut(PaperTotalsOut):
 
 class PaperListOut(ApiModel):
     strategies: list[PaperStrategyOut]  # newest strategy first (first order time, then id)
-    totals: PaperTotalsOut
+    totals: PaperTotalsOut  # ADR-330 (80): paper rows only ("Paper P&L")
+    held_totals: PaperTotalsOut | None = None  # "Held at my broker P&L": the held rows; None when none is held
     today: PaperTodayOut | None = None
     answered_at: datetime.datetime
     # the server's shown date: a list label leaves the year off inside this year (ADR-330 (19))
@@ -1118,12 +1135,15 @@ async def _book(db: Any, stored: Any, orders: Sequence[paper_store.StoredOrder],
     figures |= await settle_line_after_close(db, answered_at, figures)
     figures["plan_final_text"] = await _plan_final(db, stored, orders, figures,
                                                        _book_day(_day_snapshot(snapshot, connected), answered_at))
+    held = _held_out((await held_entry_store.read_many(db, [stored.id])).get(stored.id))
+    if held is not None:
+        figures = _held_words(figures)
     return PaperBookOut.model_validate(figures | {
         "strategy_id": stored.id, "name": sf.shown_name(stored.name), "underlying": underlying,
         "answered_at": answered_at, "orders": _order_rows(orders, found),
         "cancelled_stops": list(cancelled),
         "status_word": _paper_word(stored.status, figures["positions"]),
-        "held": _held_out((await held_entry_store.read_many(db, [stored.id])).get(stored.id))})
+        "held": held})
 
 
 async def _plan_final(db: Any, stored: Any, orders: Sequence[paper_store.StoredOrder], figures: Mapping[str, Any],
@@ -1185,6 +1205,8 @@ async def list_paper_strategies(db: Annotated[Any, Depends(get_db)],  # noqa: PL
             if (stored := await _stored_close_snapshot(ctx, underlying, wanted)) is not None:  # RA2 item 1
                 snapshots[underlying] = stored
     held_rows = await held_entry_store.read_many(db, [b.strategy_id for b in books])
+    kinds = await _list_kinds(db, [b.strategy_id for b in books])
+    newest = await _list_records(db, kinds)
     out, decays = [], []
     for b in sorted(books, key=_newest_first, reverse=True):
         snapshot = snapshots.get(b.underlying)
@@ -1198,20 +1220,43 @@ async def list_paper_strategies(db: Annotated[Any, Depends(get_db)],  # noqa: PL
         charges = _charges(b.orders, found, b.underlying, rates)
         figures |= charges | summary | _after(b.orders, found, prices, charges, b.underlying, rates)
         figures |= await settle_line_after_close(db, answered, figures)
+        figures = _held_words(figures) if b.strategy_id in held_rows else figures  # ADR-330 (81)
         out.append(figures | {"strategy_id": b.strategy_id, "name": sf.shown_name(b.name), "underlying": b.underlying,
                               "held": _held_out(held_rows.get(b.strategy_id)),
                               "status_word": _paper_word(b.status, figures["positions"]),
-                              "open_count": open_legs, "position_count": len(figures["positions"])})
+                              "open_count": open_legs, "position_count": len(figures["positions"]),
+                              "position_kind": kinds[b.strategy_id],
+                              "position_kind_text": position_kind.line_of(kinds[b.strategy_id]),
+                              "stored_not_sent": position_kind.takes_records(kinds[b.strategy_id]) or None,
+                              "record": real_action_store.record_out(newest.get(b.strategy_id))})
     live = [i for i, s in enumerate(out) if not _expired_open(s)]  # D-40: not expired
-    kept = _priced(live, [out[i] for i in live], booked_alone=True)  # AC-R06 (ADR-324), ADR-330 (62)
-    expired = len(out) - len(live)
-    totals = _totals([out[i] for i in kept], [decays[i] for i in kept], expired, len(live) - len(kept),
-                     sum(1 for s in out if s["open_count"] == 0 or s["state"] == "EXITED"))  # ADR-330 (15)
+    totals, held_totals = _totals_by_kind(out, decays, held_rows.keys())
     sorted_books = sorted(books, key=_newest_first, reverse=True)
     day = today_day([_day_snapshot(snapshots.get(b.underlying), connected) for b in sorted_books], answered)
     today = today_totals([_today_item(out[i], decays[i], sorted_books[i]) for i in live], day)
-    return PaperListOut.model_validate({"strategies": out, "totals": totals, "today": today, "answered_at": now(),
-                                       "shown_date": shown_date})
+    return PaperListOut.model_validate({"strategies": out, "totals": totals, "held_totals": held_totals,
+                                       "today": today, "answered_at": now(), "shown_date": shown_date})
+
+
+async def _list_kinds(db: Any, strategy_ids: Sequence[int]) -> dict[int, str]:
+    """Lane R1: the kind of every row of a list, one read; a read that fails answers "unknown" for EVERY row (never a
+    missing field, never a 5xx for a list the user only looks at): the page then offers no Exit and no Stops."""
+    try:
+        read = await store.kinds_of(db, list(strategy_ids))
+    except SQLAlchemyError:
+        _LOG.warning("position kinds of the paper list could not be read; every row reads unknown", exc_info=True)
+        read = {}
+    return {sid: read.get(sid, position_kind.UNKNOWN) for sid in strategy_ids}
+
+
+async def _list_records(db: Any, kinds: Mapping[int, str]) -> dict[int, Any]:
+    """The newest stored record of each REAL row (a failed read leaves the rows without their record line)."""
+    try:
+        return await real_action_store.latest_many(db, [sid for sid, k in kinds.items()
+                                                        if position_kind.takes_records(k)])
+    except SQLAlchemyError:
+        _LOG.warning("records of the paper list could not be read", exc_info=True)
+        return {}
 
 
 async def settle_line_after_close(db: Any, now: datetime.datetime, figures: Mapping[str, Any]) -> dict[str, Any]:
@@ -1327,6 +1372,53 @@ def _totals(strategies: Sequence[dict], decays: Sequence[paper_decay.Decay], exp
             "left_out_count": expired + unpriced, "left_out_text": _left_out_text(expired, unpriced),
             "closed_count": closed, "closed_text": _closed_text(closed),
             **_charges_total(strategies), **_after_total(strategies)}
+
+
+def _held_words(value: Any) -> Any:
+    """ADR-330 (81): a held position's reply says "P&L paused - prices not live", never "Paper P&L ...". The one place:
+    every ``*_text`` field of a held reply that carries the paper pause sentence gets the held one."""
+    if isinstance(value, Mapping):
+        paper_line = reason_text(paper.PRICES_NOT_LIVE)
+        return {k: (render_explanation("held_reason_prices_not_live")
+                    if k.endswith("_text") and v == paper_line else _held_words(v)) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_held_words(v) for v in value]
+    return value
+
+
+def _list_totals(strategies: Sequence[dict], decays: Sequence[paper_decay.Decay]) -> dict:
+    """One group's header totals: D-40 (expired open contracts left out), AC-R06 (ADR-324) and ADR-330 (62) (unpriced
+    books left out and counted), ADR-330 (15) (how many closed strategies are included)."""
+    live = [i for i, s in enumerate(strategies) if not _expired_open(s)]
+    kept = _priced(live, [strategies[i] for i in live], booked_alone=True)
+    return _totals([strategies[i] for i in kept], [decays[i] for i in kept], len(strategies) - len(live),
+                   len(live) - len(kept),
+                   sum(1 for s in strategies if s["open_count"] == 0 or s["state"] == "EXITED"))
+
+
+#: the figures that are absent when the paper group cannot be told apart (every other field of the totals is a count)
+_TOTAL_FIGURES = tuple(name for name in PaperTotalsOut.model_fields
+                       if name not in ("left_out_count", "left_out_text", "closed_count", "closed_text"))
+
+
+def _totals_by_kind(strategies: Sequence[dict], decays: Sequence[paper_decay.Decay],
+                    held_ids: Collection[int]) -> tuple[dict, dict | None]:
+    """ADR-330 (80): (Paper P&L, Held at my broker P&L). Held = a stored held entry (ADR-292), so it needs no kind
+    read; paper = a row whose kind is exactly "paper". A row of unknown kind that is not held is never counted as
+    paper, and then no paper figure is stated at all (never a partial sum, REQ-109 AC-5). The held totals are None when
+    nothing is held."""
+    def group(chosen: Callable[[dict], bool]) -> tuple[list[dict], list[paper_decay.Decay]]:
+        picked = [(s, d) for s, d in zip(strategies, decays, strict=True) if chosen(s)]
+        return [s for s, _ in picked], [d for _, d in picked]
+
+    held = group(lambda s: s["strategy_id"] in held_ids)
+    paper_rows = group(lambda s: s["strategy_id"] not in held_ids and position_kind.is_paper(s["position_kind"]))
+    totals = _list_totals(*paper_rows)
+    if any(s["strategy_id"] not in held_ids and s["position_kind"] == position_kind.UNKNOWN for s in strategies):
+        totals |= dict.fromkeys(_TOTAL_FIGURES) | {"closed_count": 0, "closed_text": None,
+                                                   # the reviewed sentence of an unreadable kind: no bare dash
+                                                   "totals_reason_text": position_kind.line_of(position_kind.UNKNOWN)}
+    return totals, _held_words(_list_totals(*held)) if held[0] else None
 
 
 @dataclass(frozen=True)
@@ -1516,22 +1608,63 @@ async def _refuse_take_profit_at_loss(db: Any, user_ref: str, strategy_id: int, 
 
 #: ADR-330 (64), the stated exception to (58): the position kinds that offer no paper exit and no paper stop (the one
 #: rule, ``position_kind.kind_of``, names them)
-_NO_PAPER_ACTION_KINDS = frozenset({"real", "unknown"})  # unknown: fail closed (ADR-016 to ADR-019)
+_NO_PAPER_ACTION_KINDS = frozenset({"unknown"})  # Lane R1 (73): real is no longer here; unknown: fail closed
 
 
 async def _refuse_real_position(db: Any, strategy_id: int) -> str:
-    """#877 (ADR-330 (64), (58)): a real position (a held entry, or an order and no paper order) has no stop and no exit
-    in the app: an exit or stop request for it reaches this paper route only by a wrong link, and would run a PAPER
-    action the trader could take for a real exit. Refused by name (nothing is stored); every other kind goes on, an
-    unreadable one too (fail closed). Returns the kind it read (RA N7, Opus F-2: the trigger routes read it BEFORE
-    their commit and pass it on, so the answer built after the commit never depends on a second read)."""
+    """Lane R1 (ADR-330 (73), withdraws (64)): the ONE kind read of a door, BEFORE its commit; that read decides and the
+    answer built after the commit reuses it (RA N7). A real position takes the same exit, stop and orders as paper (they
+    are stored as records, nothing is sent); only a kind that could not be read is refused (fail closed: 503, nothing
+    stored). Returns the kind it read."""
     try:
         kind = (await store.kinds_of(db, [strategy_id])).get(strategy_id)
     except SQLAlchemyError:  # FD5 D (F4): a failed kind read refuses with a catalogue sentence (nothing stored)
         raise StrategyRefused("user_input_request_not_available", Failure.UPSTREAM_BUSY) from None
-    if kind in _NO_PAPER_ACTION_KINDS:
-        raise StrategyRefused(position_kind.EXIT_REFUSED, Failure.CONFLICT)
+    if not position_kind.is_known(kind):
+        raise StrategyRefused("user_input_request_not_available", Failure.UPSTREAM_BUSY)
     return kind
+
+
+async def _records_door(db: Any, strategy_id: int, kind: str) -> bool:
+    """Lane R1: whether this basket is stored as RECORDS only (no book to write). A real position sent from the app has
+    no book: always. A held position (ADR-292 (4): the user records each broker change, exit included, with the paper
+    forms) writes its own book, so any basket (an adjustment's exit + add too) takes the book's path and is ALSO noted
+    as records (``_note_records``). Nothing is sent to a broker on either path (ADR-281)."""
+    if not position_kind.takes_records(kind):
+        return False
+    return not await store.is_held(db, strategy_id)
+
+
+async def _note_records(db: Any, user_ref: str, strategy_id: int, orders: Sequence[Any], facts: tuple) -> None:
+    """A held position's action, already written to its own book in this transaction, is also noted as one record per
+    action: the row's "Not sent to Zerodha" line (ADR-330 (73)). ``facts``: the server's exit prices (empty for a held
+    position: its typed price stands, ADR-330 (79)), the time, the request key."""
+    exit_prices, at, key = facts
+    for action in dict.fromkeys(o.kind for o in orders):
+        legs = [real_action_store.Leg(o.contract_id, o.side, o.quantity, exit_prices.get(i, o.price))
+                for i, o in enumerate(orders) if o.kind == action]
+        await real_action_store.record(db, user_ref=user_ref, strategy_id=strategy_id, action=action, legs=legs,
+                                       stored_at=at, request_key=key)
+
+
+async def _real_fields(db: Any, strategy_id: int, user_ref: str, kind: str | None, key: Any = None) -> dict[str, Any]:
+    """Lane R1: the contract fields of an answer (``position_kind``, ``position_kind_text``, ``stored_not_sent``,
+    ``record``) from the kind the door read BEFORE its commit (no second kind read here). ``record`` is the newest
+    record of the request key when the request had one, else the strategy's newest. A failed records read leaves
+    ``record`` out (the action is still reported as stored): never a 5xx after a commit."""
+    out: dict[str, Any] = {"position_kind": kind, "position_kind_text": position_kind.line_of(kind or "unknown")}
+    if not position_kind.takes_records(kind):
+        return out
+    out["stored_not_sent"] = True
+    try:
+        async with db.begin_nested():
+            keyed = await real_action_store.for_key(db, user_ref, str(key)) if key is not None else ()
+            newest = keyed[-1] if keyed else await real_action_store.latest(db, strategy_id)
+    except SQLAlchemyError:
+        _LOG.warning("records of strategy %s could not be read for the answer", strategy_id, exc_info=True)
+        return out
+    out["record"] = real_action_store.record_out(newest)
+    return out
 
 
 @router.post("/paper/strategies/{strategy_id}/orders", status_code=201, response_model=PaperBookOut,
@@ -1553,21 +1686,24 @@ async def place_paper_orders(strategy_id: int, body: PaperOrdersIn,  # noqa: PLR
     entered = _monotonic()  # FD5 N5: the deadline counts from the request's entry, not after the key lookup
     arrived = getattr(getattr(request, "state", None), "arrived_at", entered)  # RA F-1: before the dependencies
     stored = await _load_strategy(db, user_ref, strategy_id)
-    if any(o.kind == "exit" for o in body.orders):
-        await _refuse_real_position(db, strategy_id)  # #877: before any key is claimed
+    kind = await _refuse_real_position(db, strategy_id)  # Lane R1: the ONE kind read; before any key is claimed
+    to_records = await _records_door(db, strategy_id, kind)  # a sent basket: a record, not an order
+    shown = "paper" if kind == "none" else kind  # the first paper order makes it paper (the store writes the tag)
     key = body.client_request_id
     sent = {} if key is None else body.model_dump(mode="json", exclude={"client_request_id", "exit_alert_id"})
     if key is not None:
         # FD3 item 2: the durable record first (the record of truth); Redis is the fast path for "still running"
         recorded = await request_key.lookup(db, user_ref, key, strategy_id, sent)
         if recorded is not None:  # a repeat of a request that committed: its result, nothing stored
-            return await _read_back_after_store(lambda: _stored_book(db, stored, strategy_id, ctx, feed, now(), rates,
-                                                                    recorded.get("cancelled_stops", [])))
+            return await _read_back_after_store(lambda: _stored_answer(
+                db, stored, user_ref, shown, key, (ctx, feed, now(), rates), recorded.get("cancelled_stops", [])))
         first = await request_key.begin(keys, user_ref, key, strategy_id, sent)
         if first is not None:  # a repeat: the first result, nothing stored
-            return await _read_back_after_store(lambda: _stored_book(
-                db, stored, strategy_id, ctx, feed, now(), rates, first.get("result", {}).get("cancelled_stops", [])))
-    stage: dict[str, Any] = {"commit_started": False, "key": key, "sent": sent,
+            return await _read_back_after_store(lambda: _stored_answer(
+                db, stored, user_ref, shown, key, (ctx, feed, now(), rates),
+                first.get("result", {}).get("cancelled_stops", [])))
+    stage: dict[str, Any] = {"commit_started": False, "key": key, "sent": sent, "records": to_records,
+                             "noted": position_kind.takes_records(kind) and not to_records,
                              "deadline": arrived + COMMIT_DEADLINE_S}
     try:
         placed_at, cancelled = await _place_orders(db, strategy_id, stored, body, (
@@ -1577,17 +1713,18 @@ async def place_paper_orders(strategy_id: int, body: PaperOrdersIn,  # noqa: PLR
         stops = same_key.result.get("cancelled_stops", [])
         await request_key.finish(keys, user_ref, key, request_key.done(strategy_id, sent, {"cancelled_stops": stops}))
         return await _read_back_after_store(
-            lambda: _stored_book(db, stored, strategy_id, ctx, feed, now(), rates, stops))
+            lambda: _stored_answer(db, stored, user_ref, shown, key, (ctx, feed, now(), rates), stops))
     except BaseException:
         if key is not None and not stage["commit_started"]:  # refused with nothing stored: the key is free again
             await request_key.free(keys, user_ref, key)
         raise  # an unknown commit leaves the key claimed until it expires: a repeat is never placed twice
-    async def _answer() -> PaperBookOut:  # everything after the commit, inside the one unknown-result wrapper
+
+    async def _finish() -> PaperBookOut:  # everything after the commit, inside the one unknown-result wrapper
         if key is not None:
             await request_key.finish(keys, user_ref, key,
                                      request_key.done(strategy_id, sent, {"cancelled_stops": cancelled}))
-        return await _book_of(db, stored, strategy_id, ctx, feed, placed_at, rates, cancelled)
-    return await _read_back_after_store(_answer)
+        return await _answer(db, stored, user_ref, shown, key, (ctx, feed, placed_at, rates), cancelled)
+    return await _read_back_after_store(_finish)
 
 
 class StoredReadBackFailed(RuntimeError):
@@ -1610,16 +1747,35 @@ async def _read_back_after_store(build: Callable[[], Awaitable[PaperBookOut]]) -
     raise AssertionError("unreachable")  # pragma: no cover
 
 
-async def _book_of(db: Any, stored: Any, strategy_id: int, ctx: Any, feed: Any, answered_at: datetime.datetime,  # noqa: PLR0913 - one book's context, passed as it is
-                   rates: Any, cancelled: Sequence[Mapping[str, Any]]) -> PaperBookOut:
-    return await _book(db, stored, await paper_store.load(db, strategy_id), ctx, feed, answered_at, rates,
-                       cancelled=cancelled)
+def _no_paper_book(stored: Any, at: datetime.datetime, cancelled: Sequence[Mapping[str, Any]]) -> PaperBookOut:
+    """Lane R1: the answer for a REAL position that has no paper book (a sent basket): no figure of the app's own (the
+    quantity and P&L are the broker's), the state PAUSED, the one status word. Every required figure is absent."""
+    required = {k: None for k, f in PaperBookOut.model_fields.items() if f.is_required()}
+    return PaperBookOut.model_validate(required | {
+        "strategy_id": stored.id, "name": sf.shown_name(stored.name), "underlying": stored.saved.definition.underlying,
+        "answered_at": at, "orders": [], "positions": [], "status_word": store.status_word(stored.status, True),
+        "state": "PAUSED", "booked": Decimal(0), "booked_text": render_explanation("cell_dash"),
+        "cancelled_stops": list(cancelled), "held": None})
 
 
-async def _stored_book(db: Any, stored: Any, strategy_id: int, ctx: Any, feed: Any, answered_at: datetime.datetime,  # noqa: PLR0913 - one book's context, passed as it is
-                       rates: Any, kept: Sequence[Mapping[str, Any]]) -> PaperBookOut:
-    return await _book_of(db, stored, strategy_id, ctx, feed, answered_at, rates,
-                          await _replayed_stops(db, stored, kept))
+async def _answer(db: Any, stored: Any, user_ref: str, kind: str, key: Any, deps: tuple,  # noqa: PLR0913
+                  cancelled: Sequence[Mapping[str, Any]]) -> PaperBookOut:
+    """The order door's answer: the paper book as it stands plus the contract fields (Lane R1). For a real position the
+    book is whatever paper orders exist (none for a sent basket): the shown quantity and P&L are never changed by a
+    record; the word is the one status word (an order exists): Running until the broker shows it closed."""
+    ctx, feed, at, rates = deps
+    orders = await paper_store.load(db, stored.id)
+    out = (await _book(db, stored, orders, ctx, feed, at, rates, cancelled=cancelled) if orders
+           else _no_paper_book(stored, at, cancelled))
+    fields = await _real_fields(db, stored.id, user_ref, kind, key)
+    kept = {name: value for name, value in out if name in out.model_fields_set}  # rebuilt by validation (frozen)
+    return PaperBookOut.model_validate({**kept, **fields})
+
+
+async def _stored_answer(db: Any, stored: Any, user_ref: str, kind: str, key: Any, deps: tuple,  # noqa: PLR0913
+                         kept: Sequence[Mapping[str, Any]]) -> PaperBookOut:
+    """A repeat of a stored request: the first request's cancelled stops, then the same answer."""
+    return await _answer(db, stored, user_ref, kind, key, deps, await _replayed_stops(db, stored, kept))
 
 
 async def _replayed_stops(db: Any, stored: Any, kept: Sequence[Mapping[str, Any]]) -> list[dict]:
@@ -1646,8 +1802,13 @@ async def _place_orders(  # noqa: C901, PLR0912, PLR0913, PLR0915
     cancelled (read in the transaction that cancelled them); ``stage['commit_started']`` is set just before the commit
     (from there the outcome is unknown to the caller until it returns)."""
     user_ref, ctx, feed, now, rates, tracked_reader, settings = deps
+    # ADR-330 (79): a position held at the user's broker (ADR-292) books the price the user typed for an exit too (and
+    # the exit half of a roll). Every other exit's price is the server's (C10).
+    held_position = bool(stage.get("noted"))
     for order in body.orders:
-        if order.kind != "exit" and order.price > 0:  # C10: exit prices are the server's; 0 or less: below
+        if held_position and order.kind == "exit":
+            _check_price(order.price)  # required, above 0, on the 0.05 step: never a silent server price
+        elif order.kind != "exit" and order.price > 0:  # 0 or less: below
             _check_price(order.price)
     contracts = await tracked_contracts.resolve(db, sorted({o.contract_id for o in body.orders}))
     state = {c.contract_id: c for c in contracts}
@@ -1667,9 +1828,14 @@ async def _place_orders(  # noqa: C901, PLR0912, PLR0913, PLR0915
     placed_at = now()
     may_act.refuse_unless_allowed(ctx, "place", placed_at)  # ADR-212: before any price read
     await release_connection(db)  # only reads so far (the strategy row lock is taken in place_checked, below)
-    exit_prices = await _server_exit_prices(ctx, feed, stored.saved.definition.underlying, body.orders, state)
+    # ADR-330 (79): a held exit reads no leg price, as the held entry door reads none; {} = the typed price is booked
+    exit_prices = ({} if held_position else
+                   await _server_exit_prices(ctx, feed, stored.saved.definition.underlying, body.orders, state))
     # only a strategy with no paper order yet can be at its first fill (a book never shrinks): a later fill reads no IV
-    first = not await paper_store.tracked_ids(db, [strategy_id])
+    records = stage.get("records", False)  # Lane R1: a real action is stored as a record, never a paper order
+    if records and body.held is not None:
+        raise StrategyRefused("held_entry_not_a_first_open_basket")  # a held block is a first paper basket's
+    first = not records and not await paper_store.tracked_ids(db, [strategy_id])
     _check_held(body.held, first, body.orders, state, placed_at)
     await release_connection(db)  # I-47: tracked_ids above checked a connection out again; the entry IV read waits
     entry = (await entry_facts(ctx, stored.saved.definition.underlying, body.orders, state,
@@ -1679,6 +1845,9 @@ async def _place_orders(  # noqa: C901, PLR0912, PLR0913, PLR0915
     await store.lock_strategy(db, user_ref, strategy_id)
     if stage.get("key") is not None:  # FD3 item 2: the durable claim, in THIS transaction (commits with the orders)
         await request_key.claim_in_transaction(db, user_ref, stage["key"], strategy_id, stage["sent"], "paper")
+    if records:  # before the orphan sweep below: a real position has no paper book, so every stop of it looks orphaned
+        return await _store_records(db, user_ref, strategy_id, body, (ctx, settings, placed_at, exit_prices, stored),
+                                    stage)
     armed_before = await _armed_leg_stops(db, strategy_id)  # F3: the stops this request may cancel
     swept: list[int] = []  # FD5 2a: the ids the stale-stop sweep inside the fill cancels
     try:
@@ -1709,6 +1878,8 @@ async def _place_orders(  # noqa: C901, PLR0912, PLR0913, PLR0915
         if body.held is not None and len(book) != len(body.orders):  # the store's own first-fill view, under its lock
             raise StrategyRefused("held_entry_not_a_first_open_basket")  # rolled back below: nothing stored
         await _record_held(db, strategy_id, body.held)  # ADR-292: the held row and its first basket: one transaction
+        if stage.get("noted"):
+            await _note_records(db, user_ref, strategy_id, body.orders, (exit_prices, placed_at, stage.get("key")))
         cancelled_out = await _stops_out(db, stored, state, cancelled)
         if stage.get("key") is not None:
             await request_key.finish_in_transaction(db, user_ref, stage["key"], {"cancelled_stops": cancelled_out})
@@ -1727,6 +1898,45 @@ async def _place_orders(  # noqa: C901, PLR0912, PLR0913, PLR0915
         await db.rollback()
         raise
     return placed_at, cancelled_out
+
+
+async def _store_records(db: Any, user_ref: str, strategy_id: int, body: PaperOrdersIn, deps: tuple,  # noqa: PLR0913
+                         stage: dict) -> tuple[datetime.datetime, list[dict]]:
+    """Lane R1 (ADR-330 (73), ADR-281): the real position's branch of ``_place_orders``. The same checks, then ONE
+    record per action in ``real_action_records`` (never a paper order, never a broker call), the request key's own
+    result in the same transaction, the same deadline and the same commit rules. A stored exit cancels the stops it
+    covers (review F1: a stop left armed after the user closed the leg would alert "place it in Kite" for a position
+    that is gone); it links no suggestion (those read the paper book, which a real position does not have). Returns the
+    time and the leg stops it cancelled."""
+    ctx, settings, placed_at, exit_prices, stored = deps
+    try:
+        await paper_limit.record_checked(
+            db, user_ref, strategy_id,
+            [real_action_store.Draft(o.contract_id, o.side, o.quantity, exit_prices.get(i, o.price), o.kind, placed_at)
+             for i, o in enumerate(body.orders)],
+            ctx=ctx, at=placed_at, settings=settings, request_key=stage.get("key"))
+        cancelled = await _cancel_covered_stops(db, strategy_id, stored)
+        cancelled_out = await _stops_out(db, stored, {}, cancelled)
+        if stage.get("key") is not None:
+            await request_key.finish_in_transaction(db, user_ref, stage["key"], {"cancelled_stops": cancelled_out})
+        if _monotonic() > stage["deadline"]:  # R9: the page has given up by now; a late commit would surprise the user
+            raise StrategyRefused("order_request_too_slow", Failure.CONFLICT)
+        stage["commit_started"] = True
+        await db.commit()
+    except Exception:
+        await db.rollback()
+        raise
+    return placed_at, cancelled_out
+
+
+async def _cancel_covered_stops(db: Any, strategy_id: int, stored: Any) -> list[Any]:
+    """Lane R1 (review F1 and the three blockers; Q2 interim): after a REAL position's record is stored, disarm every
+    stop that no longer applies, in the same transaction, by the ONE still-open rule (``real_action_store.still_open``:
+    the plan's legs minus every exit and fired-stop record, by quantity): no leg open disarms every stop, a leg with no
+    units left disarms its leg stops, a leg with units left keeps its stop. Exit in one press or in several: the same
+    answer. Returns the leg stops cancelled (the answer lists them as paper's does)."""
+    still = await real_action_store.still_open(db, strategy_id, stored.saved)
+    return [t for t in await real_action_store.disarm_closed(db, strategy_id, still) if t.kind == "leg_stop"]
 
 
 class ExitRiskOut(ApiModel):
@@ -2080,10 +2290,16 @@ class TriggerOut(ApiModel):
     #: R6 (ADR-330 (64)): an old armed paper stop on a REAL (or unreadable) position stays stored but is never live: its
     #: state is "not_applicable" and this carries the position-kind sentence ("Real position: exit and protect it ...")
     not_applicable_text: CatalogueText | None = None
+    stored_not_sent: Literal[True] | None = None  # Lane R1: a REAL position's stop is stored here and nothing is sent
+    record: RecordOut | None = None  # Lane R1: the stop's record (action stop, or stop_fired once it was reached)
 
 
 class TriggersOut(ApiModel):
     triggers: list[TriggerOut]  # newest first
+    position_kind: Literal["paper", "real", "unknown", "none"] | None = None  # Lane R1: the frozen field contract
+    position_kind_text: CatalogueText | None = None
+    stored_not_sent: Literal[True] | None = None
+    record: RecordOut | None = None  # the newest record among the rows
     already_set: bool = False  # D-05: true only on a save that stored NOTHING new (the identical trigger was armed)
     # D-05 r3: directions of the submitted levels NOT stored (an identical armed trigger existed)
     already_armed: list[Direction] = Field(default_factory=list)
@@ -2167,12 +2383,26 @@ async def _triggers_out(db: Any, strategy_id: int, already_set: bool = False,
     marks = await _adjustment_marks(db, await paper_store.load(db, strategy_id), rows)
     try:
         if kind is None:  # the list routes (no commit before them); the trigger routes pass the kind read before it
-            kind = (await store.kinds_of(db, [strategy_id])).get(strategy_id, "unknown") if rows else "paper"
+            kind = (await store.kinds_of(db, [strategy_id])).get(strategy_id, "unknown")  # Lane R1: always (the fields)
     except SQLAlchemyError:  # FD5 N7: this answer is built AFTER the commit; a stop that was stored or cancelled is
         _LOG.warning("triggers answer: the position kind could not be read; its lines read unknown", exc_info=True)
         kind = "unknown"  # answered as success, the lines fail closed (no live paper stop)
-    off = kind in _NO_PAPER_ACTION_KINDS  # R6: a real or unreadable position has no live paper stop
-    return TriggersOut.model_validate({"already_set": already_set, "already_armed": list(already_armed), "triggers": [{
+    off = kind in _NO_PAPER_ACTION_KINDS  # R6: an unreadable position has no live stop (a real one has: Lane R1)
+    recs: dict[int, Any] = {}
+    if position_kind.takes_records(kind):  # Lane R1: the stop's record, by trigger (a failed read: none)
+        try:
+            async with db.begin_nested():
+                for rec in await real_action_store.load(db, strategy_id):
+                    if rec.trigger_id is not None:
+                        recs[rec.trigger_id] = rec
+        except SQLAlchemyError:
+            _LOG.warning("records of strategy %s could not be read for the stops answer", strategy_id, exc_info=True)
+    return TriggersOut.model_validate({
+        "already_set": already_set, "already_armed": list(already_armed),
+        "position_kind": kind, "position_kind_text": position_kind.line_of(kind),
+        "stored_not_sent": position_kind.takes_records(kind) or None,
+        "record": real_action_store.record_out(max(recs.values(), key=lambda x: x.id) if recs else None),
+        "triggers": [{
         "id": r.trigger.id, "strategy_id": r.trigger.strategy_id, "kind": r.trigger.kind,
         "direction": r.trigger.direction, "level": r.trigger.level,
         "level_text": render_explanation("paper_trigger_level", level=r.trigger.level),
@@ -2183,7 +2413,9 @@ async def _triggers_out(db: Any, strategy_id: int, already_set: bool = False,
         "state": "not_applicable" if off and _state(r) == "armed" else _state(r), "created_at": r.created_at,
         "fired_at": r.fired_at, "cancelled_at": r.cancelled_at,
         "set_before_adjustment": r.trigger.id in marks, "adjustment_note": marks.get(r.trigger.id),
-        "not_applicable_text": position_kind.line_of(kind) if off and _state(r) == "armed" else None}
+        "not_applicable_text": position_kind.line_of(kind) if off and _state(r) == "armed" else None,
+        "stored_not_sent": position_kind.takes_records(kind) or None,
+        "record": real_action_store.record_out(recs.get(r.trigger.id))}
         for r in rows]})
 
 
@@ -2291,9 +2523,11 @@ def _judge_levels(new: Sequence[paper_trigger_store.NewTrigger], read: market_re
     return decision.reason if isinstance(decision, may_act.Refused) else None
 
 
-async def _validated_triggers(db: Any, strategy_id: int, body: TriggerIn,
-                              underlying: str) -> list[paper_trigger_store.NewTrigger]:
-    open_ids = _open_ids(await paper_store.load(db, strategy_id))
+async def _validated_triggers(db: Any, strategy_id: int, body: TriggerIn, underlying: str,
+                              real_legs: Sequence[int] = ()) -> list[paper_trigger_store.NewTrigger]:
+    """``real_legs``: for a real position with no paper book (a sent basket) the legs of its stored plan, "as last
+    read" (Lane R1, Q4 interim): the broker's own open legs are not read here."""
+    open_ids = _open_ids(await paper_store.load(db, strategy_id)) or list(real_legs)
     if not open_ids:
         raise StrategyRefused("paper_trigger_nothing_open")
     return _new_triggers(body, underlying, open_ids)
@@ -2308,16 +2542,20 @@ async def add_paper_triggers(strategy_id: int, body: TriggerIn, db: Annotated[An
                              feed: Annotated[LiveFeed | None, Depends(get_live_feed)],
                              now: Annotated[AnswerClock, Depends(get_answer_clock)]) -> TriggersOut:
     stored = await _load_strategy(db, user_ref, strategy_id)
-    kind = await _refuse_real_position(db, strategy_id)  # #877: a stop for a real position is set in Kite, not here
+    kind = await _refuse_real_position(db, strategy_id)  # Lane R1: the ONE kind read; only an unreadable kind refuses
     underlying = stored.saved.definition.underlying
+    records = position_kind.takes_records(kind)
+    real_legs = list(await real_action_store.still_open(db, strategy_id, stored.saved)) if records else ()
     # ADR-327: the price read (up to 3 s) happens BEFORE the strategy row lock, so a slow feed never holds the lock the
     # monitor's fire waits behind; what the read decided is re-validated under the lock below (D-05: the open legs)
     if crossed := await check_trigger_levels(db, ctx, feed, underlying,
-                                             await _validated_triggers(db, strategy_id, body, underlying), now):
+                                             await _validated_triggers(db, strategy_id, body, underlying, real_legs),
+                                             now):
         raise StrategyRefused(crossed)
     # D-05: two saves at one instant cannot both pass the read below
     await store.lock_strategy(db, user_ref, strategy_id)
-    new = await _validated_triggers(db, strategy_id, body, underlying)
+    still = await real_action_store.still_open(db, strategy_id, stored.saved) if records else {}
+    new = await _validated_triggers(db, strategy_id, body, underlying, list(still))
     # ADR-317 (3): the same armed trigger is not stored twice (read under the strategy's row lock taken above)
     armed = {(r.trigger.kind, r.trigger.direction, r.trigger.level, r.trigger.contract_id)
              for r in await paper_trigger_store.list_for(db, strategy_id) if _state(r) == "armed"}
@@ -2325,13 +2563,29 @@ async def add_paper_triggers(strategy_id: int, body: TriggerIn, db: Annotated[An
     duplicate = [n.direction for n in new if n not in fresh]
     try:
         for n in fresh:
-            await paper_trigger_store.add(db, strategy_id, n)
+            trigger_id = await paper_trigger_store.add(db, strategy_id, n)
+            if position_kind.takes_records(kind):  # Lane R1: the stop is also a record (nothing is sent)
+                await _record_stop(db, user_ref, stored, n, (trigger_id, now(), still))
         await db.commit()
     except Exception:
         await db.rollback()
         raise
     paper_monitor.notify()
     return await _answer_after_commit(db, strategy_id, already_set=not fresh, already_armed=duplicate, kind=kind)
+
+
+async def _record_stop(db: Any, user_ref: str, stored: Any, new: paper_trigger_store.NewTrigger,
+                       facts: tuple[int, datetime.datetime, Mapping[int, tuple[str, int]]]) -> None:
+    """Lane R1 (ADR-330 (73)): a stop set on a REAL position is stored as a ``stop`` record: the closing side and the
+    units STILL OPEN of the leg (a leg stop) or of every open leg (an index exit), by the one still-open rule, at the
+    level. The level is a reminder, not a price anyone got. ``facts``: the trigger's id, the time, the open legs."""
+    trigger_id, at, still = facts
+    legs = [real_action_store.Leg(contract_id, side, units, new.level)
+            for contract_id, (side, units) in still.items() if new.contract_id in (None, contract_id)]
+    if not legs:
+        raise StrategyRefused("paper_trigger_leg_not_open")  # fail closed: a leg the stored plan does not have
+    await real_action_store.record(db, user_ref=user_ref, strategy_id=stored.id, action="stop", legs=legs,
+                                   stored_at=at, reason=new.kind, trigger_id=trigger_id)
 
 
 @router.delete("/paper/strategies/{strategy_id}/triggers/{trigger_id}", response_model=TriggersOut,
@@ -2373,7 +2627,7 @@ async def keep_paper_trigger(strategy_id: int, trigger_id: int, db: Annotated[An
     (``check_trigger_levels``) runs first, before the lock (the price read may wait up to 3 s): a level the live price
     has already reached is refused and the old exit stays as it is."""
     stored = await _load_strategy(db, user_ref, strategy_id)
-    kind = await _refuse_real_position(db, strategy_id)  # #877 (review F2): keeping an exit stores a stop again
+    kind = await _refuse_real_position(db, strategy_id)  # Lane R1: the ONE kind read; only an unreadable kind refuses
     current = {r.trigger.id: r for r in await paper_trigger_store.list_for(db, strategy_id)}.get(trigger_id)
     if current is not None and current.trigger.kind == "conditional_exit" and _state(current) == "armed":
         again = paper_trigger_store.NewTrigger("conditional_exit", current.trigger.direction, current.trigger.level,

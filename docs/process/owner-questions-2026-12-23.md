@@ -1,4 +1,29 @@
-# Owner questions, 23 December 2026 (written at night instead of asked)
+# Owner questions, 23 Dec 2026
+
+## Held condor exit: whose price is recorded?
+
+**Answered by the owner, 23 Dec 2026: the typed price, for a held position only. ADR-330 (79).**
+
+Two rules disagree for a position "Held at my broker".
+
+- ADR-292 (4): "The user records each change with the existing paper order and exit forms at their own typed price (REQ-109)."
+- The exit form that exists today (C10, REQ-109 AC-4) does not take a price. The server uses the live price it reads
+  at that moment. The branch `claude/project-thread-odbt2o` does the same for a held position.
+
+Effect, with a made-up example: you exit a sold call at 41.00 at your broker and record it ten minutes later when the
+live price is 48.00. The app books 48.00, so the booked profit is wrong by 7.00 per unit. Outside market hours there
+is no live price and the exit cannot be recorded.
+
+**Recommendation:** for a held position only, the exit (and the exit half of a roll) takes your typed fill price.
+Paper trades keep the server price.
+
+Spec basis: ADR-292 (4), ADR-330 (73), REQ-109 AC-1 and AC-4.
+
+## New wording to read
+
+After a held exit the screen reads: "Exit stored. Not sent to Zerodha. Place it in Kite."
+Spec basis: ADR-330 (73).
+
 
 ## Q1. Withdrawn. May cloud threads run the pre-push check with the proxy setting removed?
 - No answer is needed. The one test behind it was fixed (PR 908, same change in PR 910), and the full pre-push check
@@ -46,3 +71,53 @@ Spec basis: REQ-115 AC-6 ("no heartbeat for 2 minutes"), ADR-286.
 **Today:** "No order was stored; ..." (code 583). On a repeat of the same press that can be false. The order screens no longer print it.
 **Recommendation:** "The app could not check whether these orders were already placed. Read the Orderbook before you try again."
 **Spec basis:** ADR-017 (no second order while the result is unknown); the sentence itself has no row (searched: 583, request key).
+
+## Q7. "Held at my broker": how should Positions total it?
+
+**Answered by the owner, 23 Dec 2026: the recommendation. ADR-330 (80).**
+
+The paper wording that needed no new words is gone from a held position (ADR-330 (73)). The figures are unchanged.
+**Example (made up):** you hold one condor at your broker, up 1,200.00, and have no paper trade. Positions reads
+"Real P&L —" and "Paper P&L +1,200.00", and the filter "Real" hides the condor.
+**Recommendation:** a third total, "Held at my broker P&L"; "Paper P&L" sums paper trades only; the "Real" filter shows
+held positions. The server sends the three totals.
+**Spec basis:** ADR-330 (10) and (73); ADR-292 (4). No row says which total a held position is in.
+
+## Q8. "Held at my broker": paper words that need a new sentence to replace them
+
+**Answered by the owner, 23 Dec 2026: the recommended words. ADR-330 (81); the filter button with Q7, ADR-330 (80).**
+
+Still shown for a held position (made-up condor in each case):
+
+| Where | Shown today | Recommended words |
+|---|---|---|
+| Builder total when prices stop | "Paper P&L paused - prices not live" | "P&L paused - prices not live" |
+| Same, no live connection | "Paper P&L paused - live prices are not connected" | "P&L paused - live prices are not connected" |
+| Button and dialog title while adding it | "Add to Paper" | "Add position" once the box is ticked |
+| Message after saving it | "Added to Paper" and the link "Open Paper position" | "Stored in the app" and "Open position" |
+| Positions filter button | "Paper" (the held condor is under it) | decided with Q7 |
+| Idea closed after an order | "Acted on - Paper - not sent to Zerodha" | "Acted on - Not sent to Zerodha" |
+
+**Spec basis:** ADR-330 (73) ("the same screens", the real tag and the "Not sent to Zerodha" line); it gives no words
+for these places. ADR-330 (78) fixes the "Acted on - Paper - ..." words for a paper order only.
+
+## Q9. Adjustment history of a held position: which line per row?
+
+**Answered by the owner, 23 Dec 2026: keep the short words on every row. ADR-330 (81).**
+
+Each row now reads "Not sent to Zerodha" (it read "Paper - not sent to Zerodha").
+**Example:** the first row is the condor you already hold; "Place it in Kite." there could make you place it twice.
+**Recommendation:** keep the short words on every row.
+**Spec basis:** ADR-330 (73) ("as in" the line with "Place it in Kite."), ADR-292 (4).
+
+## Q10. "Today": should held money and paper money be added together?
+**Today:** the "Today" figure adds held positions and paper trades into one number, and it shows under the "Paper" filter.
+**Example (made up):** a held condor is up 1,200.00 today and a paper trade is down 200.00. "Today" reads +1,000.00
+under "Paper", where only -200.00 is paper.
+**Recommendation:** "Today" is paper only, plus a separate held figure for today, or held positions are left out of it.
+**Spec basis:** ADR-330 (10), (80); ADR-326 (6).
+
+## Q11. The tick line on a held exit when prices are not live
+**Today:** "Prices are not live; the entry is the last captured price." It shows on an exit too, where no entry is made.
+**Recommendation:** on a held exit: "Prices are not live. The price is the one you typed."
+**Spec basis:** ADR-330 (28), (79).

@@ -128,8 +128,8 @@ const emit = defineEmits(['exit', 'exit-all'])
 // `contractsChanged`: the new reply's open contracts differ from the shown ones (it is taken; the net legs need a reload).
 // the paused sentence (REQ-109 AC-5) from the book's as_of; a failed read says the same with the last good answer's time
 const asOfLine = computed(() => {
-  if (props.readFailed) return pausedText(props.book.answered_at ?? null)
-  if (bookNotLive(props.book)) return pausedText(props.book.as_of ?? null)
+  if (props.readFailed) return pausedText(props.book.answered_at ?? null, !!props.book.held)
+  if (bookNotLive(props.book)) return pausedText(props.book.as_of ?? null, !!props.book.held)
   // F3 MUST (RA2 stored close): a LIVE book with an as_of is priced from the stored close: its time, with its date, beside the P&L
   const at = props.book.as_of
   return props.book.state === 'LIVE' && typeof at === 'string' && istTime(at) !== TIME_UNAVAILABLE ? `${STORED_CLOSE_PREFIX} ${istTime(at)}` : null

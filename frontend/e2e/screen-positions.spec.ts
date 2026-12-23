@@ -39,6 +39,8 @@ const leg = (id: number, text: string, strike: string, instrument: string, net: 
   booked_text: '0.00', unbooked_text: unb, total_text: unb, ...extra,
 })
 const book = (id: number, name: string | null, underlying: string, positions: object[], extra: object = {}) => ({
+  // ADR-330 (73): the server sends the stored tag on EVERY list row (routes/paper.py PaperStrategyOut); without it the page fails closed
+  position_kind: 'paper', position_kind_text: null,
   strategy_id: id, name, underlying, state: 'LIVE', status_word: 'Running', open_count: positions.length, position_count: positions.length,
   total_text: '+448.50', total_after_text: '+400.00', booked_text: '0.00', unbooked_text: '+448.50', charges_text: '48.50',
   after_charges_reason: null, positions, ...extra,

@@ -1,14 +1,13 @@
-"""ADR-330 (64): is a strategy's position REAL or PAPER, in one place (owner 27 Nov evening).
+"""Is a strategy's position REAL or PAPER, in one place (ADR-330 (73), owner 28 Nov 2026; (64) withdrawn).
 
-While real order placing is on hold (ADR-281) a real position has no stop, no watcher and no exit in the app, so its row
-shows its P&L and ONE line (position_kind_real: "Real position: exit and protect it in Kite. Stops and alerts here
-cover paper trades only.") and offers no Exit and no Stops; an alert never offers "Exit the position" for it. A stated
-exception to ADR-330 (58) until one door for paper and real exists.
+Paper and real are one rule with one tag: a real position gets the same Exit, Stops, Add, Open and alerts on the same
+screens as a paper trade; what the user stores for it is a record in the app (``real_action_records``) and nothing is
+sent to the broker. The row shows the broker's quantity and P&L and ONE line (position_kind_real).
 
-The tag is the stored fact, never the name: a held entry exists (ADR-292: a condor held at the broker is a REAL position
-stored as practice orders) -> real; an order exists and no paper order -> real (a basket was sent); a paper order and
-no held entry -> paper; no order -> none (a draft: no row to protect); any fact that could not be read -> unknown
-(fail closed: neither Exit nor Stops, and the line says why).
+The tag is the STORED fact (``strategy_position_tags``, migration 0065; written once at the first order, never
+updated), never the name: a held entry (ADR-292: a condor held at the broker is a REAL position stored as practice
+orders) -> real; else the stored tag, paper or real; no order -> none (a draft: no row to protect); an order and no
+stored tag, or any fact that could not be read -> unknown (fail closed: no action is stored, and the line says why).
 """
 from __future__ import annotations
 
@@ -24,14 +23,38 @@ NONE: Final = "none"
 UNKNOWN: Final = "unknown"
 
 
-def kind_of(has_order: bool | None, has_paper_order: bool | None, held_at_broker: bool | None) -> PositionKind:
-    if has_order is None or has_paper_order is None or held_at_broker is None:
+def kind_of(has_order: bool | None, position_tag: str | None, held_at_broker: bool | None) -> PositionKind:
+    """Lane R1: the kind is the STORED tag (``strategy_position_tags``, written once, never updated). A held entry
+    (ADR-292) is a real position whatever else is stored (it is stored in the transaction of the first paper basket,
+    after the tag is first written). No order -> none (a draft); an order and no stored tag, or any fact that could not
+    be read, or a tag that is neither paper nor real -> unknown (fail closed)."""
+    if has_order is None or held_at_broker is None:
         return UNKNOWN
     if held_at_broker:
         return REAL
-    if not has_order:
-        return NONE
-    return PAPER if has_paper_order else REAL
+    if position_tag in (PAPER, REAL):
+        return position_tag  # type: ignore[return-value]
+    return NONE if position_tag is None and not has_order else UNKNOWN
+
+
+def takes_records(kind: str | None) -> bool:
+    """Whether this kind's user actions are stored as records (ADR-330 (73)): the tag decision lives HERE, once, so no
+    order-door file branches on a tag's name (tests/test_order_door_parity_live_day.py)."""
+    return kind == REAL
+
+
+def is_judged(kind: str | None) -> bool:
+    """Whether a stop of this kind is judged by the worker (paper and real alike; an unreadable kind never is)."""
+    return kind in (PAPER, REAL)
+
+
+def is_known(kind: str | None) -> bool:
+    """Whether a door may act on this kind (fail closed: an unreadable kind is refused)."""
+    return kind in (PAPER, REAL, NONE)
+
+
+def is_paper(kind: str | None) -> bool:
+    return kind == PAPER
 
 
 def line_of(kind: str) -> ExplanationText | None:
