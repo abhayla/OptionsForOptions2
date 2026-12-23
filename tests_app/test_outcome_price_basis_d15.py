@@ -2,7 +2,8 @@
 
 Core: the replay condor. With no paper strategy the summary says plan prices. With a paper strategy whose open positions
 match every leg (contract, side, quantity, entry = the book's average) it says paper fill prices and carries the plan's
-credit as one line (hand: two SELL legs planned 0.10 above their fills = +2 x 0.10 x 65 = +13.00). An edited leg at a
+credit as one line only while every plan leg is still held
+(hand: two SELL legs planned 0.10 above their fills = +2 x 0.10 x 65 = +13.00). An edited leg at a
 live price, a book that cannot be read, a plan with other lots and a client-sent basis are each their own answer.
 """
 from __future__ import annotations
@@ -82,30 +83,51 @@ async def _units_of(provider):
     return {x["instrument_id"]: x["quantity"] for x in json.loads(resp.text)["legs"]}
 
 
-async def test_every_leg_a_fill_says_paper_fill_prices_and_serves_no_plan_line(replayed):
-    fills = await _fills_of(replayed)
-    units = await _units_of(replayed)
-    body = _paper_body(replayed)
+async def _held_case(provider):
+    """Every plan leg held as planned: (fills, request body, plan); plan SELL prices 0.10 above the fills."""
+    fills = await _fills_of(provider)
+    units = await _units_of(provider)
+    body = _paper_body(provider)
     plan = {x["instrument_id"]: (x["action"], units[x["instrument_id"]],
                                  Decimal(x["planned_entry"]) + (Decimal("0.10") if x["action"] == "SELL" else 0))
             for x in body["legs"]}
+    return fills, body, plan
+
+
+async def test_every_plan_leg_still_held_states_the_plan_credit_from_the_stored_plan(replayed):
+    fills, body, plan = await _held_case(replayed)
+    base = json.loads((await _post(replayed, _body(replayed), None)).text)
+    credit = Decimal(base["summary"]["net_premium"]["amount"])
     s = json.loads((await _post(replayed, body, fills, plan)).text)["summary"]
     assert s["price_basis_text"] == "At paper fill prices"
-    assert s["plan_line"] is None  # D-15 parked: the plan credit line is withdrawn
+    assert s["plan_line"] == f"Plan: Get ₹{credit + Decimal('13.00'):,} at plan prices"
 
 
 async def test_an_exited_plan_leg_never_prices_the_held_subset_as_the_plan_credit(replayed):
     """Plan has one more leg than the book holds (the 23 Nov exited-wing case): no plan line, no made-up credit."""
-    fills = await _fills_of(replayed)
-    units = await _units_of(replayed)
-    body = _paper_body(replayed)
-    plan = {x["instrument_id"]: (x["action"], units[x["instrument_id"]], Decimal(x["planned_entry"]))
-            for x in body["legs"]}
-    held_ids = list(fills)
-    assert len(held_ids) > 1
-    plan_all = {**plan, "NSE_FO:EXITED-WING": ("BUY", 65, Decimal("1.00"))}  # a planned leg no longer on the book
+    fills, body, plan = await _held_case(replayed)
+    plan_all = {**plan, "NSE_FO:EXITED-WING": ("BUY", 65, Decimal("1.00"))}
     s = json.loads((await _post(replayed, body, fills, plan_all)).text)["summary"]
-    assert s["plan_line"] is None
+    assert s["price_basis_text"] == "At paper fill prices" and s["plan_line"] is None
+
+
+@pytest.mark.parametrize("change", ["added_leg", "moved_leg", "leg_left_out_of_the_request", "units", "side"])
+async def test_the_plan_line_is_withheld_unless_book_request_and_plan_name_the_same_legs(replayed, change):
+    fills, body, plan = await _held_case(replayed)
+    first = body["legs"][0]["instrument_id"]
+    action, units, price = plan[first]
+    if change == "added_leg":
+        fills = {**fills, "NSE_FO:ADDED": (65, Decimal("1.00"))}  # held, not planned
+    elif change == "moved_leg":
+        plan = {("NSE_FO:OLD" if k == first else k): v for k, v in plan.items()}
+    elif change == "leg_left_out_of_the_request":
+        body = {**body, "legs": body["legs"][1:]}
+    elif change == "units":
+        plan = {**plan, first: (action, units * 2, price)}
+    else:
+        plan = {**plan, first: ("BUY" if action == "SELL" else "SELL", units, price)}
+    s = json.loads((await _post(replayed, body, fills, plan)).text)["summary"]
+    assert s["price_basis_text"].startswith("At paper fill prices") and s["plan_line"] is None
 
 
 async def test_a_client_sent_plan_figure_is_refused_not_read(replayed):
