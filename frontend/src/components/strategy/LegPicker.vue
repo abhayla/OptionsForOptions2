@@ -15,7 +15,6 @@ import { DRAFT_HOLDS_TEXT, lotsRangeText, sameLegs } from '@/lib/legDoor'
 import DepthPopup from '@/components/strategy/DepthPopup.vue'
 import MarketClosedBanner from '@/components/states/MarketClosedBanner.vue'
 import { capturedCaption, contractName, daysByExpiry, expiryText, expiryWithDays, istClock, istTime, setShownDate, strikeLabel } from '@/lib/displayFormat'
-import { UNAVAILABLE_LABEL, isPermitted, reasonLine } from '@/lib/chainUnavailable'
 import { marketClosedText } from '@/lib/sharedStateText'
 import { healthSentence } from '@/lib/dataHealthText'
 import { oiBarMax, oiBarWidth as barWidthOf } from '@/lib/oiBars'
@@ -318,7 +317,6 @@ const cancelTab = () => { pendingTab.value = null }
 
 /** Pick a set of cells as THE selection of a Straddles / Strangles tab (it replaces the earlier picks of that type). */
 function pickSet(cells, side) {
-  if (!cells.every(isPermitted)) return // REQ-030 AC-16: never pick a contract Zerodha has not confirmed
   const next = {}
   const contractsNow = {}
   for (const cell of cells) {
@@ -364,10 +362,7 @@ async function quickSelect(distance) {
     const legs = Array.isArray(res?.data?.legs) ? res.data.legs : []
     if (und !== underlying.value) return
     if (!legs.length) { quickError.value = 'No strangle could be made at this distance, so nothing was picked.'; return }
-    const cells = legs.map((l) => cellOf(l.instrument_id) ?? { instrument_id: l.instrument_id }) // not in the list: unchecked
-    const blocked = cells.find((c) => !isPermitted(c)) // REQ-030 AC-16, fail closed
-    if (blocked) { quickError.value = `${UNAVAILABLE_LABEL}. ${reasonLine(blocked)} Nothing was picked.`; return }
-    pickSet(cells, typeSide.value)
+    pickSet(legs.map((l) => ({ instrument_id: l.instrument_id })), typeSide.value)
   } catch {
     quickError.value = 'The quick select could not be read right now, so nothing was picked.'
   }
@@ -449,10 +444,7 @@ onMounted(() => {
 onBeforeUnmount(() => clearInterval(timer))
 
 /** Buy or Sell on a cell selects that contract with that side; the same button again unselects it. */
-/** REQ-030 AC-16: may this contract be picked? Only a cell the server marked permitted (the option chain's rule). */
-const cellOf = (id) => (strikesData.value?.rows ?? []).flatMap((r) => [r.ce, r.pe]).find((c) => c?.instrument_id === id)
 function choose(id, side) {
-  if (picked.value[id] !== side && !isPermitted(cellOf(id))) return // un-picking is always allowed
   const next = { ...picked.value }
   if (next[id] === side) delete next[id]
   else next[id] = side
@@ -840,9 +832,7 @@ defineExpose({ startEdit, showStrikes })
                           ? (sd[0] === 'BUY' ? 'bg-buy text-white' : 'bg-sell text-white')
                           : (sd[0] === 'BUY' ? 'bg-buy-soft text-buy' : 'bg-sell-soft text-sell')"
                         :data-testid="sd[0] === 'BUY' ? 'cell-buy' : 'cell-sell'" :aria-pressed="picked[row[side].instrument_id] === sd[0]"
-                        :aria-label="`${sd[2]} ${strikeLabel(row.strike)} ${side.toUpperCase()}`"
-                        :title="isPermitted(row[side]) ? `${sd[2]} ${strikeLabel(row.strike)} ${side.toUpperCase()}` : `${UNAVAILABLE_LABEL}. ${reasonLine(row[side])}`"
-                        :disabled="!isPermitted(row[side]) && picked[row[side].instrument_id] !== sd[0]"
+                        :aria-label="`${sd[2]} ${strikeLabel(row.strike)} ${side.toUpperCase()}`" :title="`${sd[2]} ${strikeLabel(row.strike)} ${side.toUpperCase()}`"
                         @click="choose(row[side].instrument_id, sd[0])"
                       >{{ sd[1] }}</button>
                     </span>
@@ -911,19 +901,19 @@ defineExpose({ startEdit, showStrikes })
             <label class="flex items-center justify-end gap-1 pr-1">
               <span data-testid="type-ce-ltp">{{ row.ce ? cellShown(row.ce.ltp) : OI_MISSING }}</span>
               <input
-                v-if="tab === 'strangles' && row.ce && choicesFor(row.ce).length" type="radio" name="strangle-ce" :checked="strangleLeg('ce') === row.strike" :disabled="!isPermitted(row.ce)"
+                v-if="tab === 'strangles' && row.ce && choicesFor(row.ce).length" type="radio" name="strangle-ce" :checked="strangleLeg('ce') === row.strike"
                 :aria-label="`Call ${strikeLabel(row.strike)}`" data-testid="strangle-ce" @change="pickStrangleSide(row, 'ce')"
               />
             </label>
             <label class="flex items-center justify-center gap-1">
               <input
-                v-if="tab === 'straddles'" type="radio" name="straddle" :checked="straddleStrike === row.strike" :disabled="!(isPermitted(row.ce) && isPermitted(row.pe))"
+                v-if="tab === 'straddles'" type="radio" name="straddle" :checked="straddleStrike === row.strike" :disabled="!(row.ce && row.pe)"
                 :aria-label="`Straddle ${strikeLabel(row.strike)}`" data-testid="straddle-radio" @change="pickStraddle(row)"
               />{{ strikeLabel(row.strike) }}
             </label>
             <label class="flex items-center justify-start gap-1 pl-1">
               <input
-                v-if="tab === 'strangles' && row.pe && choicesFor(row.pe).length" type="radio" name="strangle-pe" :checked="strangleLeg('pe') === row.strike" :disabled="!isPermitted(row.pe)"
+                v-if="tab === 'strangles' && row.pe && choicesFor(row.pe).length" type="radio" name="strangle-pe" :checked="strangleLeg('pe') === row.strike"
                 :aria-label="`Put ${strikeLabel(row.strike)}`" data-testid="strangle-pe" @change="pickStrangleSide(row, 'pe')"
               />
               <span data-testid="type-pe-ltp">{{ row.pe ? cellShown(row.pe.ltp) : OI_MISSING }}</span>

@@ -44,7 +44,7 @@ const BANNER = marketClosedText('8 Oct 2026, 15:29:58 IST')
 const GRID = ['22500.00', '22550.00']
 const tok = (i, side) => 44000 + 2 * i + (side === 'pe' ? 1 : 0)
 const cell = (i, side) => ({ instrument_id: `NSE_FO:${tok(i, side)}`, lot_size: 65, ltp: '151.30', oi: 3218475,
-  iv_percent: '11.34', permitted: true, delta: '0.5730', health: 'stale', at: QUOTE_AT })
+  iv_percent: '11.34', delta: '0.5730', health: 'stale', at: QUOTE_AT })
 const strikesAnswer = (over = {}) => ({
   state: 'LIVE', reason: null, underlying: 'NIFTY', expiry: '2026-10-13', width: 10, spot: '22533.25', spot_at: QUOTE_AT,
   centre: 'LAST_KNOWN_SPOT', atm_strike: '22550.00', answered_at: AFTER_CLOSE, market_closed: true, last_price_at: QUOTE_AT,

@@ -29,7 +29,7 @@ const CONTRACTS = {
 // STORED catalogue on the database clock, where 13-Oct-2026 has expired, so its grid is answered here like the catalogue
 // above (same StrikesOut shape as routes/leg_picker.py; no price in it). Prices still come from the real planned-entry route.
 const GRID_CELL = (token: number) => ({
-  instrument_id: `NSE_FO:${token}`, lot_size: 65, ltp: null, oi: null, iv_percent: null, permitted: true, delta: null, health: 'unavailable', at: null,
+  instrument_id: `NSE_FO:${token}`, lot_size: 65, ltp: null, oi: null, iv_percent: null, delta: null, health: 'unavailable', at: null,
 })
 const GRID = {
   state: 'NOT_LIVE', reason: 'NOT_CONNECTED', underlying: 'NIFTY', expiry: '2026-10-13', width: 10, spot: null, spot_at: null,
@@ -124,7 +124,7 @@ test('without live data the leg is added with no price and the not-connected wor
 // capture is the REAL route of the plain API: no provider, so each leg comes back unpriced and asks for a reprice.
 const NOW = '2026-10-08T09:20:09+05:30'
 const pickerCell = (token: number) => ({
-  instrument_id: `NSE_FO:${token}`, lot_size: 65, ltp: null, oi: null, iv_percent: null, permitted: true, delta: null, health: 'unavailable', at: null,
+  instrument_id: `NSE_FO:${token}`, lot_size: 65, ltp: null, oi: null, iv_percent: null, delta: null, health: 'unavailable', at: null,
 })
 const STRIKES = {
   state: 'NOT_LIVE', reason: 'NOT_CONNECTED', underlying: 'NIFTY', expiry: '2026-10-13', width: 10, spot: null, spot_at: null,

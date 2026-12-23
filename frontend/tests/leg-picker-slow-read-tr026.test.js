@@ -11,7 +11,7 @@ const slow = (data) => new Promise((resolve, reject) => setTimeout(() => (fail ?
 const STRIKES = {
   state: 'LIVE', centre: 'LIVE_SPOT', spot: '22533.25', answered_at: '2026-10-08T09:20:09+05:30', prices_at: '2026-10-08T09:20:09+05:30',
   widths: [10], default_width: 10,
-  rows: [{ strike: '22400.00', is_atm: true, ce: null, pe: { instrument_id: 'NSE_FO:44604', ltp: '80.00', permitted: true, delta: null, oi: null, iv_percent: null } }],
+  rows: [{ strike: '22400.00', is_atm: true, ce: null, pe: { instrument_id: 'NSE_FO:44604', ltp: '80.00', delta: null, oi: null, iv_percent: null } }],
 }
 const FUTURES = { state: 'LIVE', reason: null, spot: '22533.25', futures: [], forwards: [] }
 vi.mock('@/services/api', async (importActual) => ({

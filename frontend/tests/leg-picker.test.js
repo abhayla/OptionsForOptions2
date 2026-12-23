@@ -88,7 +88,7 @@ function mountPicker(initial = []) {
 // GC-UI step 2 (D-C31): a leg is added only through the strike table's B / S buttons and Done; the by-contract form is
 // the Edit / Reprice path only. These strikes are the four recorded NIFTY 13-Oct contracts of NIFTY_13 above.
 const PK_ROWS = [['22200.00', 'PE', 44595], ['22400.00', 'PE', 44604], ['22800.00', 'CE', 44624], ['23000.00', 'CE', 44632]]
-const pkCell = (token) => ({ instrument_id: `NSE_FO:${token}`, lot_size: 65, ltp: null, oi: null, iv_percent: null, permitted: true, delta: null, health: 'unavailable', at: null })
+const pkCell = (token) => ({ instrument_id: `NSE_FO:${token}`, lot_size: 65, ltp: null, oi: null, iv_percent: null, delta: null, health: 'unavailable', at: null })
 const pkStrikes = () => ({
   state: 'LIVE', reason: null, underlying: 'NIFTY', expiry: '2026-10-13', width: 10, spot: '22533.25', spot_at: AT, centre: 'LIVE_SPOT',
   atm_strike: '22800.00', answered_at: AT, market_closed: false,
@@ -634,12 +634,12 @@ describe('a futures leg without a planned entry captures on Reprice then Save le
 const GRID = ['22450.00', '22500.00', '22550.00', '22600.00']
 const tok = (i, side) => 44000 + 2 * i + (side === 'pe' ? 1 : 0)
 const cell = (i, side, extra = {}, lot = 65) => ({
-  instrument_id: `NSE_FO:${tok(i, side)}`, lot_size: lot, ltp: null, oi: null, iv_percent: null, permitted: true, delta: null,
+  instrument_id: `NSE_FO:${tok(i, side)}`, lot_size: lot, ltp: null, oi: null, iv_percent: null, delta: null,
   health: 'unavailable', at: null, ...extra,
 })
 const PRICED = {
-  1: { ce: { ltp: '151.30', oi: 3218475, iv_percent: '11.34', permitted: true, delta: '0.5730', health: 'available', at: AT } },
-  2: { pe: { ltp: '145.10', oi: 4022200, iv_percent: '13.65', permitted: true, delta: '-0.4920', health: 'available', at: AT } },
+  1: { ce: { ltp: '151.30', oi: 3218475, iv_percent: '11.34', delta: '0.5730', health: 'available', at: AT } },
+  2: { pe: { ltp: '145.10', oi: 4022200, iv_percent: '13.65', delta: '-0.4920', health: 'available', at: AT } },
 }
 const strikesAnswer = (over = {}) => ({
   state: 'LIVE', reason: 'SOME_PRICES_MISSING', underlying: 'NIFTY', expiry: '2026-10-13', width: 10, widths: [10, 20, 30, 40], default_width: 10, quick_pick_distances: [50, 100, 150, 200], spot: '22533.25',
@@ -2002,26 +2002,5 @@ describe('D-47 strike picker clarity', () => {
     const btns = w.findAll('[data-testid="cell-buy"], [data-testid="cell-sell"]')
     expect(btns.length).toBeGreaterThan(0)
     for (const b of btns) expect(b.classes().join(' ')).not.toContain('opacity-0')
-  })
-})
-
-describe('issue 582 item 5 (REQ-030 AC-16): the drawer refuses a contract Zerodha has not confirmed', () => {
-  it('disables B and S with the reason, and only for that cell; a missing field is refused too', async () => {
-    const answer = strikesAnswer()
-    const row = answer.rows.find((r) => r.strike === '22500.00')
-    row.ce = { ...row.ce, permitted: false, unavailable_reason: 'restricted' }
-    const { permitted: _gone, ...pe } = row.pe
-    row.pe = pe
-    answers[STRIKES_URL()] = answer
-    const w = mountPicker()
-    await flushPromises()
-    for (const side of ['ce', 'pe']) {
-      const buy = sideOf(w, '22500.00', side).find('[data-testid="cell-buy"]')
-      expect(buy.element.disabled).toBe(true)
-      expect(sideOf(w, '22500.00', side).find('[data-testid="cell-sell"]').element.disabled).toBe(true)
-      expect(buy.attributes('title')).toContain('Currently unavailable on Zerodha.')
-    }
-    expect(sideOf(w, '22500.00', 'ce').find('[data-testid="cell-buy"]').attributes('title')).toContain('Zerodha limits trading in this strike.')
-    expect(sideOf(w, '22550.00', 'ce').find('[data-testid="cell-buy"]').element.disabled).toBe(false)
   })
 })

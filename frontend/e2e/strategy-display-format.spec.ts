@@ -33,7 +33,7 @@ const PARTS = {
 // STORED catalogue on the database clock, where 13-Oct-2026 has expired, so its grid is answered here like the catalogue
 // above (same StrikesOut shape as routes/leg_picker.py; no price in it). Prices still come from the real planned-entry route.
 const GRID_CELL = (token: number) => ({
-  instrument_id: `NSE_FO:${token}`, lot_size: 65, ltp: null, oi: null, iv_percent: null, permitted: true, delta: null, health: 'unavailable', at: null,
+  instrument_id: `NSE_FO:${token}`, lot_size: 65, ltp: null, oi: null, iv_percent: null, delta: null, health: 'unavailable', at: null,
 })
 const GRID = {
   state: 'NOT_LIVE', reason: 'NOT_CONNECTED', underlying: 'NIFTY', expiry: '2026-10-13', width: 10, spot: null, spot_at: null,

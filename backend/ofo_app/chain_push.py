@@ -355,7 +355,7 @@ def _given_money(value: Decimal | None) -> Decimal | None:
     return value.quantize(PAISE) if value is not None and is_live_price(value) else None
 
 
-def permission_of_cell(catalogue: ChainCatalogue, contract: PickableContract) -> tuple[bool, UnavailableReason | None]:
+def _permission(catalogue: ChainCatalogue, contract: PickableContract) -> tuple[bool, UnavailableReason | None]:
     """(permitted, reason) of one cell. Permitted only on an explicit "permitted"; a missing or odd value is unknown."""
     value = catalogue.permissions.get(contract.instrument_id)
     if value == "permitted":
@@ -412,7 +412,7 @@ def _cell(contract: PickableContract, quote: NormalizedQuote | None, slow: SlowV
           catalogue: ChainCatalogue, model: ChainModel | None, *, market_closed: bool = False,
           last_trade_at: datetime.datetime | None = None, previous_close: Decimal | None = None,
           known: bool = False) -> ChainCellOut:
-    permitted, reason = permission_of_cell(catalogue, contract)
+    permitted, reason = _permission(catalogue, contract)
     if quote is None:  # held, but no quote yet, or a contract the provider does not know: shown as such
         # #748 / REQ-133 AC-3: a contract the provider knows and holds, with no first tick yet, is WAITING: health None
         # (no health word is claimed; the screen says it waits for the first price). Unknown stays "unavailable".
