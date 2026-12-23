@@ -2690,9 +2690,9 @@ _EXPLANATIONS: tuple[ExplanationTemplate, ...] = (
     ExplanationTemplate("adjust_near_short_strike_line", "values_seen",
                         "Index {index} is within {threshold}% of the short strike {level} ({distance}% away).",
                         {"index": Recorded, "threshold": Recorded, "level": Recorded, "distance": Recorded}),
-    # #951 (ADR-335) (pending owner read): the watched level is the entry prices' breakeven, before charges
+    # #951 (ADR-335) (pending owner read): the watched level is the open legs' breakeven at entry prices, before charges
     ExplanationTemplate("adjust_near_breakeven_line", "values_seen",
-                        "Index {index} is within {threshold}% of the breakeven before charges {level} ({distance}% away).",
+                        "Index {index} is within {threshold}% of the open legs' breakeven before charges {level} ({distance}% away).",
                         {"index": Recorded, "threshold": Recorded, "level": Recorded, "distance": Recorded}),
     ExplanationTemplate("adjust_preference_refused_unknown", "rule", "There is no adjustment preference with that name."),
     # GC-ALERT1 (REQ-170 AC-6): a user may lower an alert daily limit, never raise it above the admin's

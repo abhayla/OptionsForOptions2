@@ -1,8 +1,9 @@
-"""Issue #951 (ADR-335 proposed, on ADR-072 / ADR-082 / ADR-330 (17)): no sentence that says where losses start, or
-that there is no loss, stays silent about charges when charges can change that answer.
+"""Issue #951 (ADR-335 proposed, on ADR-072 / ADR-082 / ADR-330 (17)): the "at no level" sentence, a missing ratio's
+reason, the table's "max loss is zero" reason and the near-breakeven watch line name their charges basis.
 
 The class: a payoff that is never below zero before charges and is below zero once they are taken off. The levels and
-figures are unchanged; the sentence names its basis in the words its sibling sentences already use.
+figures are unchanged. Not covered: the sentences that name a loss ("At every level except exactly X at expiry." and
+the others) keep their old words, so with unread charges they carry no charges phrase (ADR-071, ADR-335).
 """
 # ruff: noqa: PLR2004 - exact expected amounts and case counts are the assertions
 from __future__ import annotations
@@ -105,9 +106,9 @@ def test_the_table_reason_names_its_before_charges_max_loss():
     assert str(_r("max_loss_zero")) == "max loss before charges is zero"
 
 
-def test_the_near_breakeven_alert_line_says_its_level_is_before_charges():
-    """The watch compares with the breakevens at the entry prices (``tracking.paper.entry_breakevens``), while the paper
-    card's breakevens are after charges (ADR-263): the line names which one it used."""
+def test_the_near_breakeven_alert_line_names_the_open_legs_and_that_it_is_before_charges():
+    """The watch compares with the breakevens of the open legs at their entry prices (``tracking.paper.entry_breakevens``),
+    while the paper card's breakevens carry the booked P&L and charges (ADR-263): the line names which one it used."""
     assert str(render_explanation("adjust_near_breakeven_line", index="22950.00", threshold="0.5", level="22909.00",
                                   distance="0.18")) == (
-        "Index 22950.00 is within 0.5% of the breakeven before charges 22909.00 (0.18% away).")
+        "Index 22950.00 is within 0.5% of the open legs' breakeven before charges 22909.00 (0.18% away).")

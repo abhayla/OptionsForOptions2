@@ -16,7 +16,7 @@ sentence said "At no level at expiry." In fact you lose if NIFTY ends below abou
 **Recommendation:** A. No figure changes, and none of the 310 recorded positions gets a different sentence.
 
 The same answer approves four small wordings: the ratio's reason when charges cannot be priced, "max loss before charges
-is zero" in the table, "the breakeven before charges" in the watch line, and the "breakevens are before charges" line on
+is zero" in the table, "the open legs' breakeven before charges" in the watch line (server line and screen; after a partial exit it is the open legs' own level), and the "breakevens are before charges" line on
 the Create Strategy and Live Strategies cards.
 
 Spec basis: ADR-072 (the sentence is about the payoff before charges); ADR-082 (2) (max loss includes charges); ADR-330

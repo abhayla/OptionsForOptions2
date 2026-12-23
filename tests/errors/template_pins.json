@@ -3780,7 +3780,7 @@
     "reviewed": "owner read 2026-11-02 (accepted after independent screen, not read line by line)"
   },
   "explanation:adjust_near_breakeven_line": {
-    "sha256": "df1f77b2b4167d4537864596409d1a2db27448b32736aba40323a797b32adfef",
+    "sha256": "dd6a8319e2d9bc6c6ddb4860c236d173755e064e7eb3027edf1b629efd3875f8",
     "reviewed": "pending owner read"
   },
   "explanation:adjust_preference_refused_unknown": {
