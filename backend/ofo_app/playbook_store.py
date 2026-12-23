@@ -34,6 +34,7 @@ from ofo.adjustment import stop_lines as sl
 from ofo.adjustment.cap_scope import count_capped
 from ofo.adjustment.gate_rows import GateRow, GateRows
 from ofo.adjustment.playbook_eval import (
+    CMP_WORDS,
     LEGACY_SITUATION_RULE_PREFIX,
     SITUATION_RULE_PREFIX,
     is_day_rule_id,
@@ -501,14 +502,20 @@ def _check_day_rule_times(day_rules: object) -> None:
             raise _bad(f"day_rules.{i}.at")
 
 
+def _check_switch_and_word(tid: str, trig: dict) -> None:
+    if type(trig.get("on")) is not bool:
+        raise _bad(f"triggers.{tid}.on")
+    if trig.get("cmp", "") not in ("", *CMP_WORDS):  # #764; "" = a count rule, no comparison word
+        raise _bad(f"triggers.{tid}.cmp")
+
+
 def _check_triggers(triggers: object, counts: dict[str, int]) -> dict:
     if not isinstance(triggers, dict):
         raise _bad("triggers")
     for tid, trig in triggers.items():
         if not isinstance(tid, str) or not _ID.fullmatch(tid) or not isinstance(trig, dict):
             raise _bad("triggers")
-        if type(trig.get("on")) is not bool:
-            raise _bad(f"triggers.{tid}.on")
+        _check_switch_and_word(tid, trig)
         for kind, count in counts.items():
             values = trig.get(kind)
             if values is None and kind in trig:  # no values for this expiry kind (1B: adjust_trigger_no_expiry_values)

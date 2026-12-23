@@ -13,7 +13,8 @@ import PageHeader from '@/components/common/PageHeader.vue'
 import { istTime, noteShownDate } from '@/lib/displayFormat'
 import { plainName, strategyListLabel } from '@/lib/saveDraft'
 import { isRunning, strategyStatusWord } from '@/lib/strategyStatus'
-import { FIGURE_READ_FAILED_TEXT, HOME_PNL_LABEL, HOME_RUNNING_LABEL, HOME_UNREAD_LABEL, usePaperPnl } from '@/lib/paperPnl'
+import { recordLineOf } from '@/lib/positionKind'
+import { FIGURE_READ_FAILED_TEXT, HOME_HELD_PNL_LABEL, HOME_PNL_LABEL, HOME_RUNNING_LABEL, HOME_UNREAD_LABEL, usePaperPnl } from '@/lib/paperPnl'
 import { activeAlerts, bellCount, dropActive, readActive, takeActive } from '@/lib/paperAlerts'
 import { PAPER_NO_FIGURE } from '@/lib/paperList'
 import { SECTIONS } from '@/router/nav'
@@ -56,15 +57,15 @@ const unreadCell = computed(() => {
   if (activeAlerts.parts) return { text: PAPER_NO_FIGURE, note: FIGURE_READ_FAILED_TEXT }
   return { text: String(bellCount()), note: null } // the bell badge's own number (the server's count of unanswered actionable alerts)
 })
-const pnlCell = computed(() => {
-  const c = pnl.totalCell.value
+const moneyCell = (c) => {
   if (c.kind === 'loading') return { text: PAPER_NO_FIGURE, note: null }
   return { text: c.text, suffix: c.label, note: c.note, leftOut: c.leftOut ?? null, closedNote: c.closedNote ?? null, storedAsOf: c.storedAsOf ?? null } // c.label is the charges suffix, never the figure's name
-})
+}
 const figures = computed(() => [
   { id: 'running', label: HOME_RUNNING_LABEL, ...runningCell.value },
   { id: 'unread', label: HOME_UNREAD_LABEL, ...unreadCell.value },
-  { id: 'pnl', label: HOME_PNL_LABEL, ...pnlCell.value },
+  { id: 'pnl', label: HOME_PNL_LABEL, ...moneyCell(pnl.totalCell.value) },
+  ...(pnl.heldCell.value ? [{ id: 'held-pnl', label: HOME_HELD_PNL_LABEL, ...moneyCell(pnl.heldCell.value) }] : []), // ADR-330 (80): held money has its own figure
 ])
 async function loadHome() {
   errorParts.value = null
@@ -149,6 +150,7 @@ onBeforeUnmount(() => { clearInterval(rereadTimer); window.removeEventListener('
             <span class="min-w-0 truncate text-ink-muted">{{ s.underlying }}, {{ strategyStatusWord(s) }}, last saved {{ istTime(s.updated_at) }}</span>
             <router-link v-if="builderLinkOf(s.id)" :to="builderLinkOf(s.id)" class="text-accent hover:underline" :data-testid="`recent-open-${s.id}`">Open in Strategy Builder</router-link>
             <span v-else aria-hidden="true"></span><!-- S-18: no usable id, no link; the grid cell stays -->
+            <p v-if="s.position_kind === 'real' && recordLineOf(s)" class="col-span-full text-xs font-semibold" data-testid="recent-record-line">{{ recordLineOf(s) }}</p>
           </li>
         </ul>
       </Card>

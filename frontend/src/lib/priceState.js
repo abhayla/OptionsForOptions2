@@ -9,6 +9,9 @@ import { computed, toValue } from 'vue'
 import { TIME_UNAVAILABLE, isoMillis, istClock, istStamp, istTime } from '@/lib/displayFormat'
 import { marketClosedText } from '@/lib/sharedStateText'
 
+// ADR-330 (81): a position held at the user's broker reads the same two lines with no "Paper"
+export const HELD_PAUSED_TEXT = 'P&L paused - prices not live'
+export const HELD_NOT_CONNECTED_TEXT = 'P&L paused - live prices are not connected'
 export const PAUSED_TEXT = 'Paper P&L paused - prices not live'
 export const NOT_CONNECTED_TEXT = 'Paper P&L paused - live prices are not connected'
 export const NOT_LIVE_EXIT = 'Prices are not live; try again when they update' // REQ-109 AC-5
@@ -21,15 +24,15 @@ export const asOfClause = (asOf) => {
   return t === TIME_UNAVAILABLE ? '' : `, as of ${t}`
 }
 /** REQ-109 AC-5's paused text, with the time of the last price when it is known. */
-export const pausedText = (asOf) => `${PAUSED_TEXT}${asOfClause(asOf)}`
+export const pausedText = (asOf, held = false) => `${held ? HELD_PAUSED_TEXT : PAUSED_TEXT}${asOfClause(asOf)}`
 
 /** D-11 (R2 FC2): of several lines that each say the book is paused, print one (the longest, which carries the "as of" time). */
 export const pausedOnce = (lines) => {
   const kept = (lines ?? []).filter((l) => typeof l === 'string' && l !== '')
-  const paused = kept.filter((l) => l.includes(PAUSED_TEXT))
+  const paused = kept.filter((l) => l.includes(HELD_PAUSED_TEXT)) // the held line is the paper line without its first word
   if (paused.length < 2) return kept
   const best = [...paused].sort((a, b) => b.length - a.length)[0]
-  return kept.filter((l) => !l.includes(PAUSED_TEXT) || l === best).filter((l, i, a) => a.indexOf(l) === i)
+  return kept.filter((l) => !l.includes(HELD_PAUSED_TEXT) || l === best).filter((l, i, a) => a.indexOf(l) === i)
 }
 
 /** ADR-330 (56): the ONE not-live notice of a screen, "Prices are not live. Figures are as of <HH:MM:SS> IST." The time is the last

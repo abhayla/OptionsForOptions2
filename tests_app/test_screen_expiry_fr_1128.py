@@ -43,7 +43,8 @@ async def test_core_screen_and_worker_read_one_expiry_for_a_far_first_calendar(s
     ctx = ctx_in_force(MarketContext(prov, lambda: at, RATE), DEFAULTS)
     screen = await adjustment_readers.read_market(w.tracked, ctx)
     print("WORKER expiry", sorted(worker_expiry), "SCREEN expiry", sorted(set(asked)))
-    assert worker_expiry == {NEAR}
+    # #642: the worker reads A-04's next listed expiry too, as the screen does; the far leg's never
+    assert NEAR in worker_expiry and FAR not in worker_expiry
     # the later rows (A-04: the next listed expiry after the nearest) are read too; the far leg's 28 Dec never is
     assert asked[0] == NEAR and FAR not in asked, "the screen must read the nearest leg's expiry, as the worker does"
     assert screen.vol == worker.vol and screen.expiry_kind == worker.expiry_kind
