@@ -65,7 +65,7 @@ from ofo.execution.freeze import freeze_check
 from ofo.execution.safety import check_pre_execution
 from ofo.instruments.models import ZERODHA, InstrumentId
 from ofo.limits import INTEGER_MAX
-from ofo.market_calendar import is_market_open as market_open  # the one shared market-hours check (ADR-119 calendar)
+from ofo.market_calendar import is_order_session_open as market_open  # ADR-119: never a special session
 from ofo.marketdata.health import HealthThresholds
 from ofo.money import PAISE
 from ofo.settings import calc

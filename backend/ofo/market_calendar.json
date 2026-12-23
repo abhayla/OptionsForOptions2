@@ -2,7 +2,11 @@
   "source": "https://www.nseindia.com/api/holiday-master?type=trading (the data behind https://www.nseindia.com/resources/exchange-communication-holidays), key FO = Equity Derivatives (F&O) trading holidays; 2026 rows fetched 2026-10-19; 2027: NSE F&O circular of 2026-12-22, https://nsearchives.nseindia.in/content/circulars/FAOP78112.pdf",
   "fetched": "2026-12-22",
   "segment": "FO",
-  "note": "Weekends are closed by the code, not listed here. The Sunday Diwali Laxmi Pujan 2026-11-08 is listed by NSE with an asterisk (Muhurat trading session, timing announced later); no special session is opened by this file (ADR-119); the same holds for the 2027 Muhurat session on Friday 2027-10-29. Add a year by adding its key with the NSE list; a year with no key makes Execute refuse (fail closed).",
+  "note": "Weekends are closed by the code, not listed here. The Sunday Diwali Laxmi Pujan 2026-11-08 is listed by NSE with an asterisk (Muhurat trading session): its timing is in special_sessions below. No timing is published yet for the 2027 Muhurat session on Friday 2027-10-29, so none is listed. A special session reads the market open for prices and screens only; it never opens Execute or any order gate (ADR-119). Add a year by adding its key with the NSE list; a year with no key makes Execute refuse (fail closed).",
+  "special_sessions": [
+    {"date": "2026-11-08", "open": "14:20", "close": "15:40",
+     "source": "NSE F&O circular NSE/FAOP/76940 dated 2026-10-19 (Muhurat, normal market), https://nsearchives.nseindia.com/content/circulars/FAOP76940.pdf"}
+  ],
   "holidays": {
     "2026": [
       ["2026-01-15", "Municipal Corporation Election - Maharashtra"],

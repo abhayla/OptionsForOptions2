@@ -26,6 +26,7 @@ export const PAPER_PRICE_REASON = 'Enter a price in steps of 0.05'
 export const PAPER_PRICE_ZERO_REASON = 'A price of 0 cannot be used. Enter 0.05 or more' // pending owner read (D-58): a zero is not a step problem
 export const PAPER_LOTS_REASON = 'Enter whole lots, 1 or more'
 export const PAPER_ADDED_TEXT = 'Added to Paper'
+export const HELD_ADDED_TEXT = 'Stored in the app' // ADR-330 (81)
 // a typed price: digits with at most two decimals whose last decimal is 0 or 5 (a multiple of 0.05), and not zero. Judged on
 // the text alone, no number is formed (ADR-008).
 const PRICE_TEXT = /^\d{1,7}(?:\.\d[05]?)?$/
@@ -209,15 +210,17 @@ export const CONTRACTS_CHANGED_TEXT = 'The open contracts changed, so the screen
 export function sharedTotal(book, failed = false) {
   if (!book || typeof book !== 'object') return null
   const notLive = bookNotLive(book)
-  const shown = afterFigure(book, serverText(book.total_text), pausedText(book.as_of ?? null))
+  const shown = afterFigure(book, serverText(book.total_text), pausedText(book.as_of ?? null, !!book.held))
   // ADR-330 (56): a price time is the PRICE's (the reply's last_price_at); the time of the read is only ever labelled "Checked at"
   const priceAt = istClock(book.last_price_at ?? null)
   const at = priceAt ?? istClock(book.answered_at ?? null)
   const atLabel = priceAt ? 'As of' : 'Checked at'
   const closedLine = serverText(book.after_close_text) // D-64: after the close the server's sentence says why, in place of "prices not live"
-  const line = failed ? pausedText(book.answered_at ?? null) : closedLine !== null && notLive ? closedLine : notLive ? pausedText(book.as_of ?? null) : at === null ? null : `${atLabel} ${at} IST`
+  const line = failed ? pausedText(book.answered_at ?? null, !!book.held) : closedLine !== null && notLive ? closedLine : notLive ? pausedText(book.as_of ?? null, !!book.held) : at === null ? null : `${atLabel} ${at} IST`
   // ADR-311: the legs that pause the total, named by the server (null when none); a paused total is never a number
-  return { kind: shown.kind, text: shown.text, label: shown.label, reason: shown.reason, breakdown: shown.breakdown, line, unpriced: closedLine !== null ? null : serverText(book.unpriced_text) }
+  // D-11 (ADR-321 (3)): the open legs alone, for the P&L Table with "Add Booked P&L" off: Unbooked after (open-leg P&L less the cost to close, ADR-303)
+  const openOnly = afterFigure(book, serverText(book.unbooked_text), pausedText(book.as_of ?? null), 'unbooked_after_text', ['close'])
+  return { kind: shown.kind, text: shown.text, label: shown.label, reason: shown.reason, breakdown: shown.breakdown, line, unpriced: closedLine !== null ? null : serverText(book.unpriced_text), open: { kind: openOnly.kind, text: openOnly.text, label: openOnly.label } }
 }
 
 const STATES = new Set(['LIVE', 'PAUSED', 'NOT_CONNECTED', 'EXITED'])

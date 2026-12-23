@@ -48,7 +48,7 @@ from ofo.tracking import book, paper
 from ofo.tracking.orderbook import PaperOrder
 from pydantic import BaseModel, ConfigDict, Field
 
-from ofo_app import may_act, paper_exit, paper_limit, paper_reasons
+from ofo_app import may_act, paper_exit, paper_limit, paper_reasons, position_kind
 from ofo_app import paper_store, tracked_contracts
 from ofo_app import strategy_store as store
 from ofo_app.api_models import ApiModel, CatalogueText, InstrumentId, Money
@@ -551,6 +551,10 @@ async def exit_tracking(strategy_id: int, body: TrackingExitIn,  # noqa: PLR0913
     # I-158 (64) / F5: a real or unknown position is refused FIRST, before any book read: a strategy with only execution
     # plans (a real position, no paper order) has no paper book and would otherwise answer the 404 of an empty book
     await paper_limit.refuse_real_exit(db, strategy_id, [SimpleNamespace(kind="exit")])
+    # a HELD position exits through its row (POST /paper/strategies/{id}/orders), which stores the "Not sent to
+    # Zerodha" record with the exit (ADR-330 (73)); this door writes no record, so it stays closed to it
+    if await store.is_held(db, strategy_id):
+        raise StrategyRefused(position_kind.EXIT_REFUSED, Failure.CONFLICT)
     bk = await _load_book(db, strategy_id)
     if bk is None:
         raise StrategyRefused("user_input_request_not_available", Failure.NOT_FOUND)

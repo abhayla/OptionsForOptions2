@@ -206,7 +206,7 @@ def approach_text(approach_id: str | None) -> Any:
         return None
 
 
-def _row(r: ah.HistoryRow, found: dict, records: list[playbook_store.Suggestion]) -> dict:
+def _row(r: ah.HistoryRow, found: dict, records: list[playbook_store.Suggestion], is_paper: bool) -> dict:
     # shortcut: no applied approach is stored with a placed basket yet (ADR-273 write side, parked): always None here;
     # pass the stored id once the placement stores it.
     approach = approach_text(None) if r.step == "adjustment" else None
@@ -219,7 +219,10 @@ def _row(r: ah.HistoryRow, found: dict, records: list[playbook_store.Suggestion]
             "booked": paper.exact(r.booked), "booked_text": _money_text(r.booked),
             "booked_pending": render_explanation("adjust_history_pending") if r.booked is None else None,
             "charges": paper.exact(r.charges), "rule_id": r.rule_id, **_why(records), "approach_text": approach,
-            "fill": r.fill, "fill_text": render_explanation(FILL_TEXT[r.fill])}
+            "fill": r.fill,
+            # ADR-330 (73): a held (real) or unreadable position is never worded as paper
+            "fill_text": render_explanation("adjust_history_held_fill" if r.fill == "paper" and not is_paper
+                                            else FILL_TEXT[r.fill])}
 
 
 @router.get("/api/strategies/{strategy_id}/adjustment-history", response_model=AdjustmentHistoryOut)
@@ -240,6 +243,8 @@ async def adjustment_history(  # noqa: PLR0913 - FastAPI dependencies, one per i
     open_ids = paper.open_ids(orders)
     plan_max = await _plan_max(db, user_ref, strategy_id, (tracked_reader, rates), ctx)
     links = await playbook_store.placed_links(db, user_ref, strategy_id)  # order id -> every record that placed it
+    from ofo_app import position_kind, strategy_store  # noqa: PLC0415 - late: strategy_store reaches the order modules
+    is_paper = position_kind.is_paper((await strategy_store.kinds_of(db, [strategy_id])).get(strategy_id))
     await release_connection(db)  # D-36 (c): every database read is done; the feed hold below waits on the market
     snapshot = None
     keys = [k for k in (found[c].feed_key for c in open_ids) if k is not None]
@@ -295,7 +300,7 @@ async def adjustment_history(  # noqa: PLR0913 - FastAPI dependencies, one per i
     return AdjustmentHistoryOut.model_validate({"strategy_id": strategy_id,
                                                 "fill_column_text": render_explanation("adjust_history_col_fill"),
                                                 "rows": [_row(r, found, [] if r.step in ah.OWN_KINDS else
-                                                              list(by_batch.get(r.at, {}).values()))
+                                                              list(by_batch.get(r.at, {}).values()), is_paper)
                                                          for r in history.rows], "totals": totals})
 
 

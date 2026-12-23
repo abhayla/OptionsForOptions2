@@ -28,6 +28,7 @@ from decimal import Decimal
 
 from ofo.engine.executable_price import Depth
 from ofo.market_calendar import is_market_open, last_close, price_time
+from ofo.marketdata.health import CLOCK_SKEW_TOLERANCE
 from ofo.marketdata.provider import (
     FEED_NOT_HEALTHY,
     NOT_HELD,
@@ -236,6 +237,10 @@ class FeedState:
         as a whole is live (F-32: option frames keep arriving while the index sat silent). Options keep the feed's
         word (a quiet contract is not stale). Closed market: the feed already says STALE; ADR-330 (36) applies."""
         health = self.health(now)
+        # "now" is never older than the last frame's arrival: a caller may hold a reading taken before a slow wait
+        heard = now if self._last_activity is None else max(now, self._last_activity)
+        if health is DataHealth.AVAILABLE and quote.timestamp - heard > CLOCK_SKEW_TOLERANCE:
+            return DataHealth.UNHEALTHY  # #773: a stamp ahead of the clock is no current price, for any instrument
         if (health is DataHealth.AVAILABLE and quote.instrument_type is None
                 and now - quote.timestamp > self.windows.index_quote_max_age):
             return DataHealth.STALE

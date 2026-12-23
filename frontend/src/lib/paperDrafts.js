@@ -279,8 +279,8 @@ export const NET_POSITIONS_LABEL = 'Net Positions'
 export const ORDERBOOK_LABEL = 'Orderbook'
 
 /** ADR-330 (10): every exit confirmation names what it exits in its title. The ONE place the word is spelled: 'Paper', or
- *  'Real (Zerodha order)' for a real exit (none is rendered today, ADR-281). Anything but 'real' reads Paper (fail closed). */
-const KIND_WORDS = { paper: 'Paper', real: 'Real (Zerodha order)' }
+ *  'Real (stored, not sent)' for a real position (owner 28 Nov: its exit is only stored in the app, never a Zerodha order; ADR-281). Anything but 'real' reads Paper (fail closed). */
+const KIND_WORDS = { paper: 'Paper', real: 'Real (stored, not sent)' }
 /** Only exactly 'paper' or 'real' is accepted; anything else THROWS (fail closed: a wrong word on a confirmation is worse than none). */
 export const positionKindWord = (kind) => {
   if (kind !== 'paper' && kind !== 'real') throw new Error(`positionKindWord: unknown kind ${String(kind)}`)
@@ -292,12 +292,13 @@ export const reviewConfirmTitle = (kind) => `Review ${positionKindWord(kind)} or
 /** The confirm list's title by what it holds: only adds (an `open` is the first add) -> Add to Paper; only exits ->
  *  exitConfirmTitle; both -> reviewConfirmTitle. */
 export const PAPER_TITLE_ADD = 'Add to Paper'
+export const HELD_ADD_LABEL = 'Add position' // ADR-330 (81): the add button and dialog title once "Held at my broker" is ticked
 export const PAPER_TITLE_EXIT = exitConfirmTitle('paper')
 export const PAPER_TITLE_BOTH = reviewConfirmTitle('paper')
 export function paperDialogTitle(orders, kind = 'paper') {
   const list = orders ?? []
   const exits = list.filter((o) => o?.kind === 'exit').length
-  if (exits === 0) return PAPER_TITLE_ADD
+  if (exits === 0) return kind === 'real' ? `Add to ${positionKindWord('real')}` : PAPER_TITLE_ADD // owner 28 Nov: a real add is only stored, its title says so
   return exits === list.length ? exitConfirmTitle(kind) : reviewConfirmTitle(kind)
 }
 /** Each row's kind beside B/S ('open' and 'add' both add to the position; D-23: a stop-out and an expiry settlement keep their own

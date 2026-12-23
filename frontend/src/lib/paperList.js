@@ -4,11 +4,11 @@
 // re-grouped: no sum, no product, no difference is formed here. The only arithmetic is on units (an integer count) when an
 // exit order is built, and its price is the reply's own ltp string.
 import { plainName } from '@/lib/saveDraft'
-import { contractName, CONTRACT_UNAVAILABLE } from '@/lib/displayFormat'
+import { contractName, nameFromPool, CONTRACT_UNAVAILABLE } from '@/lib/displayFormat'
 import { UNREADABLE_TEXT, EXITED_TEXT, afterFigure } from '@/lib/tracking'
 import { isoMillis, istTime, noteShownDate } from '@/lib/displayFormat'
 import { LAST_CLOSE_LABEL } from '@/lib/paperDrafts'
-import { PAUSED_TEXT as PAPER_PAUSED, NOT_CONNECTED_TEXT as PAPER_NOT_CONNECTED, listIsStale } from '@/lib/priceState'
+import { HELD_NOT_CONNECTED_TEXT, HELD_PAUSED_TEXT, PAUSED_TEXT as PAPER_PAUSED, NOT_CONNECTED_TEXT as PAPER_NOT_CONNECTED, listIsStale } from '@/lib/priceState'
 
 const WORDS = ['Draft', 'Running', 'Completed']
 const STATES = new Set(['LIVE', 'PAUSED', 'NOT_CONNECTED', 'EXITED'])
@@ -130,8 +130,8 @@ export function readPaperStrategy(s, index = 0) {
   const closed = (Array.isArray(s.closed) ? s.closed : []).map((c) => readClosed(c, s.underlying))
   if (closed.some((c) => c === null)) return bad(id)
   let stateText = ''
-  if (s.state === 'PAUSED') stateText = withAsOf(PAPER_PAUSED, s.as_of)
-  else if (s.state === 'NOT_CONNECTED') stateText = PAPER_NOT_CONNECTED
+  if (s.state === 'PAUSED') stateText = withAsOf(s.held ? HELD_PAUSED_TEXT : PAPER_PAUSED, s.as_of) // ADR-330 (81)
+  else if (s.state === 'NOT_CONNECTED') stateText = s.held ? HELD_NOT_CONNECTED_TEXT : PAPER_NOT_CONNECTED
   else if (s.state === 'EXITED') stateText = EXITED_TEXT
   const storedAsOf = s.state === 'LIVE' && typeof s.as_of === 'string' && istTime(s.as_of).endsWith('IST') ? s.as_of : null // a stored close: the time of its prices, with its date
   if (storedAsOf !== null) stateText = `${STORED_CLOSE_PREFIX} ${istTime(storedAsOf)}`
@@ -143,6 +143,11 @@ export function readPaperStrategy(s, index = 0) {
     expiries: positions.map((p) => p.expiry).filter((e) => e !== null), // ADR-330 (19): the dates the group label may show
     underlying: s.underlying,
     state: s.state,
+    // owner 28 Nov, fail closed: only exactly 'paper' or 'real' is a kind; 'none' or an odd tag reads 'unknown' (no Exit, no Stops, no PAPER tag)
+    positionKind: s.position_kind === undefined ? null : s.position_kind === 'paper' || s.position_kind === 'real' ? s.position_kind : 'unknown', // null = the field is absent: the page fills it from GET /strategies (R1's contract keeps it off this list), else unknown
+    positionKindText: text(s.position_kind_text),
+    storedNotSent: s.stored_not_sent === true,
+    record: s.record && typeof s.record === 'object' ? s.record : null,
     statusWord: WORDS.includes(s.status_word) ? s.status_word : null, // ADR-299 (4): the server's word, never derived here
     stateText,
     storedAsOf,
@@ -167,10 +172,10 @@ export function readPaperStrategy(s, index = 0) {
   }
 }
 
-function readTotals(t) {
+function readTotals(t, held = false) {
   if (!t || typeof t !== 'object') return null
   // REQ-109 AC-5: a paused total always says so, with the time of the last price: ONE sentence for Positions and Home (pnlFigure reads it)
-  const totalReason = withAsOf(text(t.totals_reason_text) ?? (t.after_charges_reason === 'prices_not_live' ? PAPER_PAUSED : null), t.totals_as_of)
+  const totalReason = withAsOf(text(t.totals_reason_text) ?? (t.after_charges_reason === 'prices_not_live' ? (held ? HELD_PAUSED_TEXT : PAPER_PAUSED) : null), t.totals_as_of)
   return {
     totalAfter: afterFigure(t, text(t.total_text), totalReason), // GC-ICFIX u123: one total from the engine's sum, never a partial one
     bookedAfter: afterFigure(t, text(t.booked_text), totalReason, 'booked_after_text', ['paid']),
@@ -192,12 +197,16 @@ function readToday(t) {
     totalAfter: afterFigure(t, text(t.total_text), reason) }
 }
 
-/** The whole reply: {groups, totals, today}, or null when it does not read (the caller shows the neutral error, no figure). */
+/** The whole reply: {groups, totals, heldTotals, today}, or null when it does not read (the caller shows the neutral error, no figure). */
 export function readPaperList(data) {
   if (!data || !Array.isArray(data.strategies)) return null
   noteShownDate(data) // ADR-330 (19): before any group label is written
   const groups = data.strategies.map(readPaperStrategy)
-  return { groups, totals: withStoredClose(tieClosedLine(readTotals(data.totals), data.totals, groups), groups), today: readToday(data.today) }
+  // ADR-330 (80): two totals, each tied to its own rows: Paper P&L (paper rows) and Held at my broker P&L (absent when none is held)
+  const totalsOf = (raw, rows, isHeld = false) => withStoredClose(tieClosedLine(readTotals(raw, isHeld), raw, rows), rows)
+  const held = groups.filter((g) => !g.readable || g.held)
+  const paper = groups.filter((g) => !g.readable || (!g.held && g.positionKind !== 'real'))
+  return { groups, totals: totalsOf(data.totals, paper), heldTotals: data.held_totals ? totalsOf(data.held_totals, held, true) : null, today: readToday(data.today) }
 }
 
 /** Stored close (Lane RA2 / F3 MUST): the total of books priced from a stored close says so, with the OLDEST of their times and its date
@@ -242,5 +251,18 @@ export function exitRowsFor(positions) {
     lots: p.lots, lot_size: p.lotSize, price: p.ltpText ?? '', price_at: p.ltpText ? p.priceAt ?? null : null, kind: 'exit', price_note: p.ltpText ? '' : LAST_CLOSE_LABEL,
   }))
   // D-02 (REQ-159 AC-6): buy-backs of shorts before sales of longs, the order the server records; stable (ES2019)
+  return rows.sort((a, b) => (a.side === 'BUY' ? 0 : 1) - (b.side === 'BUY' ? 0 : 1))
+}
+
+/** A REAL position has no paper book, so its Exit rows come from its saved legs (GET /strategies/{id}, the plan "as last read"): the
+ *  opposite side, all lots, the server sets the price (R1: the exit is a stored record). Legs that are not live or not in whole lots
+ *  make the whole list null (fail closed: no exit is offered from a plan that cannot be read). Buy-backs first, like paperList. */
+export function realExitRowsFor(legs, underlying) {
+  if (!Array.isArray(legs) || !legs.length) return null
+  if (legs.some((l) => !l || l.not_live || !Number.isInteger(l.contract_id) || !Number.isInteger(l.lots) || l.lots <= 0 || !Number.isInteger(l.lot_size) || (l.action !== 'BUY' && l.action !== 'SELL'))) return null
+  const rows = legs.map((l, i) => ({
+    key: `exit-${l.contract_id}-${i}`, contract_id: l.contract_id, side: l.action === 'BUY' ? 'SELL' : 'BUY', text: nameFromPool(l, [], underlying),
+    lots: l.lots, lot_size: l.lot_size, price: '', price_at: null, kind: 'exit', price_note: '',
+  }))
   return rows.sort((a, b) => (a.side === 'BUY' ? 0 : 1) - (b.side === 'BUY' ? 0 : 1))
 }
