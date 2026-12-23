@@ -12,7 +12,7 @@ import inspect
 from datetime import date, datetime, timedelta, timezone
 
 from ofo_app import scenario_mode
-from ofo_app.routes import catalogue
+from ofo_app.routes import catalogue, leg_edit
 from ofo_app.routes.outcome import get_answer_clock
 from test_catalogue_picker_api import _picker_client
 from test_strategy_planned_entry import _body, _catalogue, _client, _user
@@ -85,3 +85,10 @@ async def test_expiry_days_in_live_mode_count_from_the_database_date(monkeypatch
 
 def test_scenario_overrides_install_the_shown_now_seam():
     assert "catalogue.get_shown_now" in inspect.getsource(scenario_mode.overrides)
+
+
+async def test_scenario_overrides_show_the_leg_edit_days_from_the_scenario_date():
+    """#685 item 1: without this override the leg-edit reply counted days from the real database date."""
+    scn = scenario_mode.load("PATH-60")
+    shown = scenario_mode.overrides(scn)[leg_edit.get_edit_shown_date]
+    assert await shown() == scn.clock().astimezone(IST).date()
