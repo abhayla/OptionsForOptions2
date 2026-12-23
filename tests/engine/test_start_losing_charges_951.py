@@ -107,7 +107,7 @@ def test_the_table_reason_names_its_before_charges_max_loss():
 
 
 def test_the_near_breakeven_alert_line_names_the_open_legs_and_that_it_is_before_charges():
-    """The watch compares with the breakevens of the open legs at their entry prices (``tracking.paper.entry_breakevens``),
+    """The watch compares with the open legs' breakevens at their entry prices (``tracking.paper.entry_breakevens``),
     while the paper card's breakevens carry the booked P&L and charges (ADR-263): the line names which one it used."""
     assert str(render_explanation("adjust_near_breakeven_line", index="22950.00", threshold="0.5", level="22909.00",
                                   distance="0.18")) == (
