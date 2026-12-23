@@ -57,7 +57,6 @@ import { computed, onBeforeUnmount, onMounted, nextTick, ref, watch } from 'vue'
 import { PLAN_WATCH_COMPACT_READ_GAP_MS, PLAN_WATCH_MIN_READ_GAP_MS, readPlanWatch } from '@/lib/planWatch'
 import { cancelPlanWatchRead, submitPlanWatchRead } from '@/lib/planWatchQueue'
 import { rupeesText } from '@/lib/displayFormat'
-import { HELD_PAUSED_TEXT, PAUSED_TEXT } from '@/lib/priceState'
 import { CHECK_STALE_TEXT } from '@/lib/sharedStateText'
 import { PAPER_NO_FIGURE } from '@/lib/paperList'
 import { saveStamp, savedSince } from '@/lib/planSaveClock'
@@ -68,7 +67,6 @@ const props = defineProps({
   strategyId: { type: [Number, String], required: true },
   readTick: { type: null, default: null },
   stale: { type: Boolean, default: false },
-  held: { type: Boolean, default: false }, // ADR-330 (81): a position held at the user's broker: no "Paper" in the not-live line
   compact: { type: Boolean, default: false },
   // Lane Y item 2 (Lane H's batch route): when the host passes `view` (null while its one batch read is out) this box reads nothing itself
   view: { type: Object, default: undefined },
@@ -221,6 +219,7 @@ const distanceText = (l) => {
 }
 // A not-checked line shows the server's own sentence and its next step, placed, never composed. When the line's label already carries the
 // sentence ("Stop: not being checked: <what_happened>") it is not repeated: only the next step goes under it.
-const reasonOf = (l) => (props.stale ? (props.held ? HELD_PAUSED_TEXT : PAUSED_TEXT) : l.reason && l.label.includes(l.reason) ? null : l.reason)
+// TR-071: a host with a failed read says the paused sentence once for the page; no line repeats it (its figures are dashes)
+const reasonOf = (l) => (props.stale || (l.reason && l.label.includes(l.reason)) ? null : l.reason)
 const nextOf = (l) => (props.stale ? null : l.reasonNext)
 </script>

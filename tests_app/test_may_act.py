@@ -111,3 +111,15 @@ def test_prices_ok_is_the_price_half_alone():
     assert door.prices_ok("exit", ["live", "stale"]) == door.Refused(EXIT_NOT_LIVE, Failure.CONFLICT)
     assert door.prices_ok("set_trigger", ["missing"]) == door.Refused(UNREADABLE, None)
     assert door.prices_ok("place", ["missing"]) == door.Allowed(market_open=True)
+
+
+MUHURAT = datetime.datetime(2026, 11, 8, 14, 30, tzinfo=IST)  # Sunday; NSE/FAOP/76940: 14:20 to 15:40
+
+
+def test_530_the_muhurat_session_reads_live_but_refuses_every_order(ctx):
+    """ADR-119: the feed reads the market open; a paper place, an exit and a trigger are still refused or unjudged."""
+    assert market_state(ctx, MUHURAT).closed is False
+    assert door.market_open(ctx, MUHURAT) is False
+    for action in ("place", "exit"):
+        assert door.may_act(ctx, action, MUHURAT, ["live"]) == door.Refused(CLOSED, Failure.CONFLICT)
+    assert door.may_act(ctx, "set_trigger", MUHURAT, ["live"]) == door.Allowed(market_open=False)

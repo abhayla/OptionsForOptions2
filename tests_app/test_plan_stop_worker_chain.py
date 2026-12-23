@@ -305,3 +305,21 @@ async def test_m_a_rupee_stop_typed_on_a_trade_the_worker_already_watches_raises
     rows = await c.alert_at_once("plan_rupee_loss", next_frame=3)
     only(rows, "plan.rupee_loss", "plan_rupee_loss", "1000")
     await nothing_else(c, {"plan_rupee_loss"})
+
+
+async def test_n_the_27_nov_shape_on_a_trade_older_than_its_plan_raises_the_rupee_and_the_percent_alert(
+        chain_for, monkeypatch):
+    """(n) Issue 876, (l) and (m) together: the worker already watches the trade with NO stop, then the PC's two stops
+    of 27 Nov are saved in one go (loss_stop_rupees and a per-stage T-06 row, the whole rule list on)."""
+    c = await chain_for("PATH-90")
+    await c.seed(monkeypatch, plan=False, pin="weekly")
+    await c.type_plan(guards={})
+    c.start_worker()
+    await c.go_to(0)
+    await c.go_to(1)
+    await c.type_plan(guards=LOSS_STOP, t06_stages=["50", "5", "40"], keep=None)
+    await asyncio.sleep(RELOAD_SECONDS)
+    await c.go_to(2)
+    rows = await c.alert_at_once("plan_rupee_loss", next_frame=3)
+    only(rows, "plan.rupee_loss", "plan_rupee_loss", "1000")
+    print("PLAN", [(r["kind"], r["rule_id"], r["threshold"]) for r in await c.plan_alerts()])

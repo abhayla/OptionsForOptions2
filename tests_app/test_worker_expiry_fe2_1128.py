@@ -62,8 +62,9 @@ def test_chain_forward_and_rows_use_the_nearest_leg_not_the_first_one_listed(scn
     print("ASKED", asked)
     assert {x.expiry for x in w.tracked.position.legs} == {NEAR, FAR}
     assert set(asked["kind"]) == {NEAR}
-    assert set(asked["forward"]) == {NEAR}, "the forward must come from the chain of the expiry the kind is read for"
-    assert set(asked["rows"]) == {NEAR}
+    # #642: after the nearest, A-04's next listed expiry is read for its own rows and forward; the far leg's never is
+    assert asked["forward"][0] == NEAR, "the forward must come from the chain of the expiry the kind is read for"
+    assert asked["rows"][0] == NEAR and FAR not in asked["forward"] + asked["rows"]
 
 
 def test_the_daily_iv_row_is_taken_for_the_nearest_leg_of_a_far_first_trade(scn, monkeypatch):  # noqa: F811

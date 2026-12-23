@@ -770,8 +770,7 @@ class PaperMonitor:
         ``stop_fired`` record. It writes no paper order and calls no broker endpoint: the position, its quantity and its
         P&L stay the broker's figure. The legs are the stored plan's, "as last read" (Q4 interim). The claim is the
         paper path's (``claim_fire``: once per trigger); a stop another process claimed first stores nothing."""
-        from ofo_app import real_action_store  # noqa: PLC0415 - late, like the kind reader
-        from ofo_app import strategy_store  # noqa: PLC0415 - late, like the kind reader
+        from ofo_app import real_action_store, strategy_store  # noqa: PLC0415 - late, like the kind reader
         a, t = w.armed, w.armed.trigger
         # the strategy row lock FIRST, as the paper door (``paper_exit.exit_strategy``): the legs and records are read
         # under it, so an exit or a roll in flight is seen whole, and no trigger row is claimed before the lock

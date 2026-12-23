@@ -10,7 +10,7 @@ import logging
 import pytest
 from ofo.instruments.models import ZERODHA
 from ofo.settings import calc as settings_calc
-from ofo_app import background, chain_push, feed_bus, monitoring_state, rule_readings, scenario_mode
+from ofo_app import adjustment_readers, background, chain_push, feed_bus, monitoring_state, rule_readings, scenario_mode
 from redis.exceptions import ConnectionError as RedisConnectionError
 
 from tests_app.test_background_cycle import DEFAULTS, Calls, FakeGate, Prov, _prefs, _settings, _watched
@@ -76,7 +76,19 @@ def _expected(prov, tracked) -> set[int]:
     index = prov.real.index_id("NIFTY")
     out |= {int(lc.ref(ZERODHA).broker_token) for lc in prov.instrument_master()
             if f"{lc.contract.exchange_segment}:{lc.contract.exchange_token}" == index}
-    return out | _window(prov, tracked)
+    return out | _window(prov, tracked) | _next_expiry(prov, tracked)
+
+
+def _next_expiry(prov, tracked) -> set[int]:
+    """#642: the next expiry's contracts A-04 prices from, exactly the set the screen holds (``later_ids``)."""
+    listed = adjustment_readers.listed_options(prov, tracked.position.underlying)
+    later = adjustment_readers.next_expiry(listed, tracked.position.underlying, tracked.position.legs[0].expiry)
+    by_id = {f"{lc.contract.exchange_segment}:{lc.contract.exchange_token}": int(lc.ref(ZERODHA).broker_token)
+             for lc in listed}
+    each = settings_calc.chain_strikes_each_side(DEFAULTS)
+    out = {by_id[i] for i in adjustment_readers.later_ids(listed, tracked.position, prov.spot.ltp, later, each)}
+    assert out  # ADJ-02 lists a next week
+    return out
 
 
 def _unlisted(w):
@@ -108,8 +120,10 @@ async def test_core_no_snapshot_the_relay_wants_exactly_the_legs_and_the_index(s
     await _worker(prov, watched, now, client).cycle()
     assert feed_bus.want_key(OWNER) not in client.data
     got = await _relay_wants(client)
-    # ADJ-02: 4 legs, the index and the strike window the worker holds for the chain screen
-    assert got == sorted(_expected(prov, watched[0].tracked)) and len(got) == LEGS_INDEX_AND_WINDOW
+    # ADJ-02: 4 legs, the index, the strike window and (#642) the next week's contracts
+    expected = _expected(prov, watched[0].tracked)
+    assert got == sorted(expected)
+    assert len(expected - _next_expiry(prov, watched[0].tracked)) == LEGS_INDEX_AND_WINDOW
 
 
 async def test_no_monitored_strategy_writes_an_empty_snapshot_only_for_a_written_owner(scn):

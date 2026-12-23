@@ -237,13 +237,14 @@ describe('PlanWatch.vue', () => {
     await later(GAP * 4)
     expect(calls).toHaveLength(1)
   })
-  it('the host stale flag pauses every figure with the one not-live wording', async () => {
+  it('the host stale flag pauses every figure; the host says the not-live sentence once, no line repeats it (TR-071)', async () => {
     replies = [ok(SERVER())]
     const w = mountIt({ stale: true })
     await flushPromises()
     expect(t(w, 'pw-now').text()).toBe('—')
     expect(t(w, 'pw-distance').text()).toBe('—')
-    expect(t(w, 'pw-reason').text()).toMatch(/not live/i)
+    expect(t(w, 'pw-reason').exists()).toBe(false)
+    expect(w.text()).not.toContain('Paper P&L paused')
   })
   it('a newer strategy id drops the old answer', async () => {
     replies = [ok(SERVER()), ok(SERVER({ strategy_id: 8, lines: [line({ now: '10.00', distance_rs: '1190.00', distance_pct: '99.17' })] }))]
