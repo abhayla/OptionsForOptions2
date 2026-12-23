@@ -109,3 +109,15 @@ Each row now reads "Not sent to Zerodha" (it read "Paper - not sent to Zerodha")
 **Example:** the first row is the condor you already hold; "Place it in Kite." there could make you place it twice.
 **Recommendation:** keep the short words on every row.
 **Spec basis:** ADR-330 (73) ("as in" the line with "Place it in Kite."), ADR-292 (4).
+
+## Q10. "Today": should held money and paper money be added together?
+**Today:** the "Today" figure adds held positions and paper trades into one number, and it shows under the "Paper" filter.
+**Example (made up):** a held condor is up 1,200.00 today and a paper trade is down 200.00. "Today" reads +1,000.00
+under "Paper", where only -200.00 is paper.
+**Recommendation:** "Today" is paper only, plus a separate held figure for today, or held positions are left out of it.
+**Spec basis:** ADR-330 (10), (80); ADR-326 (6).
+
+## Q11. The tick line on a held exit when prices are not live
+**Today:** "Prices are not live; the entry is the last captured price." It shows on an exit too, where no entry is made.
+**Recommendation:** on a held exit: "Prices are not live. The price is the one you typed."
+**Spec basis:** ADR-330 (28), (79).
