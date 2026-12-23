@@ -46,7 +46,7 @@ One line per decision, requirement and spec section. Read it before asking the o
 - ADR-332 2026-12-23: The plan of a paper trade is the definition saved at its first paper order: the legs and their plan… [refines ADR-075 and ADR-321 (8)]
 - ADR-333 2026-12-23: PENDING OWNER READ. [Refines ADR-330 (70).]
 - ADR-334 2026-12-23: PENDING OWNER READ. [Refines REQ-109 AC-1 for held positions (ADR-292).]
-- ADR-350 2026-12-23: PENDING OWNER READ. [Adds two not-checked reasons to the adjustment ru…]
+- ADR-350 2026-12-23: PENDING OWNER READ. [Adds four not-checked reasons to the adjustment r…]
 
 ## Requirements (161)
 

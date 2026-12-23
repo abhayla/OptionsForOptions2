@@ -2767,6 +2767,14 @@
     "sha256": "7a010050ddb4d026b48d101c42898ce619dcf92d1399c9021893ca034285f183",
     "reviewed": "owner read 2026-10-31 (accepted after independent screen, not read line by line)"
   },
+  "adjust_trigger_max_loss_negative": {
+    "sha256": "1df5130331a7210398a3314410b932aa4944f4d9c5ee4f959eebdf1e3e79aead",
+    "reviewed": "pending owner read"
+  },
+  "adjust_trigger_max_profit_negative": {
+    "sha256": "5d2c684c2be8a073e24ee0a3de896f06e4214e9bf94e2cfee54a29dcac26754f",
+    "reviewed": "pending owner read"
+  },
   "adjust_trigger_max_loss_zero": {
     "sha256": "c853395374e5d4c067926f5f80b3c0c57c8422fb6b190fbe76bd581b19f286d0",
     "reviewed": "pending owner read"

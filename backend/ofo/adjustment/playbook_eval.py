@@ -613,6 +613,8 @@ def _finite(value, what: str) -> Decimal:
         raise _Missing(f"{P}{what}_not_finite")
     if value == 0:  # ADR-350: zero is its own reason, never "unlimited"
         raise _Missing(f"{P}{what}_zero")
+    if value < 0:  # ADR-350: the ratios refuse a negative denominator (an uncaught ValueError before)
+        raise _Missing(f"{P}{what}_negative")
     return value
 
 
@@ -880,8 +882,6 @@ def _t14v(c: _Ctx) -> Hit:
     """ADR-280 (9): the loss a +1 volatility point would cause (max(-vega in rupees, 0)) x 100 / max profit."""
     total, lot_size = _held_total(c)
     max_profit = _finite(c.state.max_profit, "max_profit")
-    if max_profit <= 0:
-        raise _Missing(f"{P}max_profit_not_finite")
     return _compare(c, "T-14v", max(-total.vega * lot_size, Decimal(0)) * _HUNDRED, max_profit)
 
 
@@ -1122,6 +1122,7 @@ def _stop_hit(c: _Ctx, tid: str, line: sl.StopInForce) -> Hit:
         num, den = ratios.loss_pct_of_max_loss(pnl, _finite(c.state.stop_max_loss, "max_loss"))  # the entry's (ADR-330)
         live = _need(c.state.max_loss, "max_loss")  # ADR-266: the LIVE legs; a loss above their max loss is not real
         if live not in (UNLIMITED, 0):  # unlimited live loss: no bound to exceed
+            _finite(live, "max_loss")  # ADR-350: below zero is not checked, with its reason
             live_num, live_den = ratios.loss_pct_of_max_loss(pnl, live)
             if live_num > live_den * 100:
                 raise _Missing(f"{P}inconsistent_prices")

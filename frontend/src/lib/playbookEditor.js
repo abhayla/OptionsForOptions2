@@ -130,7 +130,9 @@ export const refusalText = (err) => err?.parts?.what_happened ?? null
 export function testRow(r, body) {
   const t = body?.triggers?.[r.trigger_id] ?? {}
   const kind = r.kind === 'flag' ? 'Would flag' : r.kind === 'not_checked' ? 'Not checked' : said(r.wording) || 'Already true when tracking started'
-  return { key: `${r.rule_id}-${r.trigger_id}`, kind: r.kind, kindText: kind, label: t.label ?? r.trigger_id, unit: t.unit && t.unit !== 'time' ? t.unit : '',
+  // ADR-267: never the raw id; a trigger the body does not hold takes the label in the server's own words
+  const label = t.label || (said(r.condition) || '').split(':')[0] || 'Adjustment rule'
+  return { key: `${r.rule_id}-${r.trigger_id}`, kind: r.kind, kindText: kind, label, unit: t.unit && t.unit !== 'time' ? t.unit : '',
     value: r.value, threshold: r.threshold, reason: said(r.reason) }
 }
 
