@@ -1880,6 +1880,9 @@ async def _place_orders(  # noqa: C901, PLR0912, PLR0913, PLR0915
         # #774: a leg stop whose contract this basket closes (a move: exit A + add A') goes now, in this transaction,
         # exactly as the confirm list said; nothing is re-pointed (its premium level means another thing on A')
         cancelled = await _cancel_leaving_stops(db, strategy_id, book, armed_before, swept)
+        if held_position:  # ADR-333 (proposed): a leg this basket closes waits for no stop any more
+            await real_action_store.end_closed_waits(db, strategy_id, await real_action_store.still_open(
+                db, strategy_id, stored.saved))
         new_ids = [o.id for o in book][-len(body.orders):]  # place inserts in order under the strategy's row lock
         for suggestion_id in dict.fromkeys(body.suggestion_ids):  # REQ-163 AC-1: same transaction, or nothing
             await playbook_store.link_orders(db, user_ref, strategy_id, suggestion_id, new_ids,
@@ -2612,23 +2615,33 @@ async def _record_stop(db: Any, user_ref: str, stored: Any, new: paper_trigger_s
                                    stored_at=at, reason=new.kind, trigger_id=trigger_id)
 
 
+async def _is_waiting(db: Any, strategy_id: int, trigger_id: int) -> bool:
+    return any(w.armed.trigger.id == trigger_id for w in await real_action_store.waiting(db, strategy_id))
+
+
 @router.delete("/paper/strategies/{strategy_id}/triggers/{trigger_id}", response_model=TriggersOut,
              dependencies=[Depends(guard_paper_order),  # IC e2e 5: scenario mode = own scenario only
                            Depends(guard_paper_outcome, scope="function")])
 async def cancel_paper_trigger(strategy_id: int, trigger_id: int, db: Annotated[Any, Depends(get_db)],
                                user_ref: Annotated[str, Depends(current_user_ref)]) -> TriggersOut:
     await _load_strategy(db, user_ref, strategy_id)
+    await store.lock_strategy(db, user_ref, strategy_id)  # a fire and the monitor's set-again take the same lock
     rows = {r.trigger.id: r for r in await paper_trigger_store.list_for(db, strategy_id)}
     if trigger_id not in rows:
         raise StrategyRefused("user_input_request_not_available", Failure.NOT_FOUND)
-    if rows[trigger_id].fired_at is not None:
-        raise StrategyRefused("paper_trigger_already_fired", Failure.CONFLICT)
     try:  # RA N7 (Opus F-2): the kind is read BEFORE the commit; a failed read refuses with nothing changed
         kind = (await store.kinds_of(db, [strategy_id])).get(strategy_id, "unknown")
     except SQLAlchemyError:
         raise StrategyRefused("user_input_request_not_available", Failure.UPSTREAM_BUSY) from None
+    row = rows[trigger_id]
+    copies = await real_action_store.set_again_copies(db, strategy_id, row, rows.values())  # an out-of-date panel
+    if row.fired_at is not None and not copies and not await _is_waiting(db, strategy_id, trigger_id):
+        raise StrategyRefused("paper_trigger_already_fired", Failure.CONFLICT)
     try:
-        await paper_trigger_store.cancel(db, strategy_id, trigger_id)  # already cancelled: nothing to change
+        for target in (trigger_id, *copies):  # already cancelled or fired: nothing to change
+            await paper_trigger_store.cancel(db, strategy_id, target)
+        if await _is_waiting(db, strategy_id, trigger_id):  # ADR-333 (proposed): it must not be set again
+            await paper_trigger_store.end_wait(db, row.trigger)
         await db.commit()
     except Exception:
         await db.rollback()

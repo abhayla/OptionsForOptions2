@@ -68,14 +68,16 @@ const firedAt = (match) => (triggers.value ?? []).filter((t) => t.state === 'fir
 const armed = (match) => (triggers.value ?? []).some((t) => t.state === 'armed' && match(t))
 const isExit = (t) => t.kind === 'conditional_exit'
 // ADR-330 (70): a reached stop that waits to be set again, and what it waits for
-const waitingOf = (match) => (triggers.value ?? []).find((t) => t.waiting === true && match(t)) ?? null
-const againText = (t, what) => `It is set again once you continue (or after 5 minutes) and ${what} is ${t.direction === 'above' ? 'below' : 'above'} ${t.level_text}.`
+const waitingOf = (match) => (triggers.value ?? []).filter((t) => t.waiting === true && match(t))
+const againText = (list, what) => (list.length === 1
+  ? `It is set again once you continue (or after 5 minutes) and ${what} is ${list[0].direction === 'above' ? 'below' : 'above'} ${list[0].level_text}.`
+  : `Each is set again once you continue (or after 5 minutes) and ${what} is back across its level: ${list.map((t) => `${t.direction} ${t.level_text}`).join(', ')}.`)
 const legGoneText = (l) => {
   if (props.kind !== 'real') return null
   const onLeg = (t) => t.kind === 'leg_stop' && String(t.contract_id) === String(l.contractId)
   if (armed(onLeg)) return null
   const soon = waitingOf(onLeg)
-  if (soon) return `No stop on this leg now. ${againText(soon, 'the price')}`
+  if (soon.length) return `No stop on this leg now. ${againText(soon, 'the price')}`
   const own = firedAt(onLeg)
   if (own) return `No stop on this leg now. Its stop was reached at ${istStamp(own)}.`
   const exit = armed(isExit) ? null : firedAt(isExit)
@@ -84,7 +86,7 @@ const legGoneText = (l) => {
 const exitGoneText = computed(() => {
   if (props.kind !== 'real' || armed(isExit)) return null
   const soon = waitingOf(isExit)
-  if (soon) return `No conditional exit now. ${againText(soon, props.underlying || 'the index')}`
+  if (soon.length) return `No conditional exit now. ${againText(soon, props.underlying || 'the index')}`
   const at = firedAt(isExit)
   return at ? `No conditional exit now. One was reached at ${istStamp(at)}.` : null
 })
@@ -323,9 +325,9 @@ async function keep(t) {
           <span>{{ t.kind === 'leg_stop' ? (legNames[t.contract_id] ?? serverLegText(t.contract_text) ?? 'Leg stop') : 'Conditional exit' }}</span>
           <span class="font-medium" data-testid="trigger-direction">{{ t.direction === 'above' ? 'Above' : t.direction === 'below' ? 'Below' : '' }}</span>
           <span data-testid="trigger-level">{{ t.level_text }}</span>
-          <span class="rounded bg-surface-muted px-1" data-testid="trigger-state">{{ t.state }}</span>
+          <span class="rounded bg-surface-muted px-1" data-testid="trigger-state">{{ t.waiting ? 'waiting' : t.state }}</span>
           <span v-if="t.stored_not_sent === true" class="w-full text-xs font-semibold" data-testid="trigger-not-sent">{{ recordLineOf(t) }}</span>
-          <button v-if="t.state === 'armed'" type="button" class="rounded border border-line px-2 py-0.5" :disabled="busy" :data-testid="`trigger-cancel-${t.id}`" @click="cancel(t)">Cancel</button>
+          <button v-if="t.state === 'armed' || t.waiting === true" type="button" class="rounded border border-line px-2 py-0.5" :disabled="busy" :data-testid="`trigger-cancel-${t.id}`" @click="cancel(t)">Cancel</button>
           <template v-if="t.state === 'armed' && t.set_before_adjustment">
             <span class="rounded bg-surface-muted px-1 text-xs font-medium" data-testid="trigger-adjusted">set before the last adjustment</span>
             <button type="button" class="rounded border border-line px-2 py-0.5" :disabled="busy" :data-testid="`trigger-keep-${t.id}`" @click="keep(t)">Keep this level</button>
