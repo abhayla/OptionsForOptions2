@@ -903,6 +903,10 @@ issues:
   "#957": 4b  # With Add Booked P&L on, the Builder's '?' sentences describe only the open legs
   "#959": 4b  # deferred: Max Loss tile positive while its sentence says At most 0 (booked profit exceeds open risk)
   "#964": 4b  # deferred: Breakeven numbers still show while the other figures are being updated
+  "#953": 4b  # deferred: a leg price still being applied can be lost or bypassed by Add to Paper and Save
+  "#955": 4b  # Roll setting can clash with an alert without the user saving anything
+  "#960": 4b  # deferred: smaller slow-connection gaps left after the leg-edit fix
+  "#966": S6.7  # deferred: Stop and exposure warnings: three cases left after 723, 777 and 801
   "#938": S6.7  # A partial exit is refused while the adjustment plan cannot be read
   "#930": S6.7  # deferred: Test-data session still shares playbooks and some lists with real strategies
   "#934": S6.7  # deferred: Live data sockets do not check which website is connecting
