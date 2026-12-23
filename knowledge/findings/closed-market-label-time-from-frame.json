@@ -29,6 +29,11 @@
    "date": "2026-10-28",
    "where": "GC-BM walk 5 (real app, 07:46 IST)",
    "evidence": "banner and entry labels = the morning snapshot's arrival time"
+  },
+  {
+   "date": "2026-12-23",
+   "where": "issues 771, 773, 817, 770, 845 (lane reviews)",
+   "evidence": "an untimed post-close frame labelled with its arrival time; a future stamp read as available; an older-day leg under another day's date; a post-close REST index value answering over the held close; a seed judged on the time read before the database wait. Tests: tests_app/test_after_close_times_1223.py"
   }
  ]
 }

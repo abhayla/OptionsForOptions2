@@ -12,8 +12,9 @@ import pytest
 from ofo.marketdata.kite_provider import IST
 from ofo_app import paper_store
 from ofo_app.routes.outcome import MarketContext, get_answer_clock, get_market_context
+from test_closed_label_route import _timed_frame
 from test_strategy_store import _client
-from test_strategy_tracking import IDS, _frame, _setup
+from test_strategy_tracking import IDS, _setup
 
 D = Decimal
 AT = datetime.datetime(2026, 10, 1, 4, 0, tzinfo=datetime.UTC)
@@ -45,7 +46,7 @@ async def _read_book(db, frames: dict[int, list[tuple[str, datetime.datetime]]],
     for i, seq in frames.items():
         for rupees, at in seq:
             clock.now = at
-            provider.on_frame(_frame(provider, IDS[i], rupees), at)
+            provider.on_frame(_timed_frame(provider, IDS[i], rupees, at), at)
     clock.now = read_at
     app.dependency_overrides[get_market_context] = lambda: MarketContext(provider, lambda: read_at, D("0.065"))
     app.dependency_overrides[get_answer_clock] = lambda: lambda: read_at

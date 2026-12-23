@@ -71,7 +71,8 @@ async function loadExpiries() {
     listNotice.value = typeof res.data.list_notice === 'string' && res.data.list_notice.trim() ? res.data.list_notice.trim() : null // ADR-330 (61): the server's line, as sent
     expiryDays.value = daysByExpiry(res.data.expiry_days)
     setShownDate(res.data.today)
-    expiry.value = expiries.value[0] ?? ''
+    const server = expiries.value.includes(res.data.default_expiry) ? res.data.default_expiry : null // ADR-199 (4): the server's default, never list position
+    expiry.value = server ?? expiries.value[0] ?? '' // null or absent (older reply, nothing usable): the first listed
     if (!expiry.value) catalogueFailed.value = true
   } catch {
     if (mine === expirySeq) catalogueFailed.value = true

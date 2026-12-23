@@ -66,17 +66,20 @@ const props = defineProps({
 // makes the rows)
 const emit = defineEmits(['zoom', 'payoff-step'])
 
+// D-11 (ADR-321 (3)): "Add Booked P&L" off on a paper trade: the TOTAL is the server's open-leg figure, with no booked money beside it
+const openOnly = computed(() => !includeBooked.value && !!props.paperTotal)
+const totalShown = computed(() => (openOnly.value ? props.paperTotal.open : props.paperTotal))
 // the TOTAL row's P&L is the page's one paper read (after charges, labelled; no number when prices are not live); every other cell is the reply's
 const cellText = (r, c) => (r.isTotal && c.id === 'unrealized_pnl' && props.paperTotal
-  ? (props.paperTotal.failed ? PAPER_NO_FIGURE : props.paperTotal.text === null ? '-' : `${props.paperTotal.text} ${props.paperTotal.label}`.trim())
+  ? (props.paperTotal.failed ? PAPER_NO_FIGURE : (totalShown.value?.text ?? null) === null ? '-' : `${totalShown.value.text} ${totalShown.value.label}`.trim())
   // the shared read has no percent form: a dash, never the socket's before-charges percent beside an after-charges total
   : r.isTotal && c.id === 'pnl_percent' && props.paperTotal ? '—' : r.values[c.id].display)
 // a paper trade's per-row P&L cells are before charges: said once, in the column header (the TOTAL cell carries its own label)
 const headText = (c) => (c.id === 'unrealized_pnl' && props.paperTotal ? `${c.label} ${BEFORE_CHARGES}` : c.id === 'entry_price' && bookRows.value ? ENTRY_PRICE_LABEL : c.label)
 // D-63 round 3: with an after-charges TOTAL, the reply's paid and to-close charges texts are shown as sent (no sum here);
 // charges unknown means the TOTAL is before charges and no line shows
-const chargeLines = computed(() => (props.paperTotal?.kind === 'after' && props.charges
-  ? [{ id: 'paid', label: 'Charges paid', text: props.charges.paid }, { id: 'close', label: 'Estimated cost to close', text: props.charges.close }].filter((l) => l.text)
+const chargeLines = computed(() => (totalShown.value?.kind === 'after' && props.charges
+  ? [{ id: 'paid', label: 'Charges paid', text: openOnly.value ? null : props.charges.paid }, { id: 'close', label: 'Estimated cost to close', text: props.charges.close }].filter((l) => l.text)
   : []))
 const TABS = [
   { key: 'payoff', label: 'Payoff Graph' }, // GC-UI b1 D-B01 (Sensibull 012 tab labels)
@@ -291,8 +294,8 @@ const toneOf = (v) => ({ profit: 'text-profit', loss: 'text-loss' })[signOf(v)] 
         <StrategyTable :table="table" :max-profit="maxProfit" :max-loss="maxLoss" :book-cells="fullBookCells" />
         <slot name="details" />
       </div>
-      <!-- D-63 (a): the TOTAL above includes the booked P&L of closed legs; they are listed here, the reply's rows as sent (no sum) -->
-      <ClosedRows :rows="closed ?? []" prefix="pnl-closed" />
+      <!-- D-63 (a), D-11: the TOTAL above (switch on) includes the booked P&L of closed legs; they are listed here, the reply's rows as sent (no sum) -->
+      <ClosedRows :rows="openOnly ? [] : (closed ?? [])" prefix="pnl-closed" />
     </div>
 
     <!-- Greeks -->

@@ -996,6 +996,26 @@ class ClockHmsOrDated(SlotType):
         return ClockHms.format(value)  # type: ignore[arg-type]
 
 
+class LegGroups(SlotType):
+    """The "as of" clauses of a mixed after-close banner, one per day (#817): a tuple of 2 or more (leg count, time)
+    pairs, the time as ``ClockHmsOrDated``."""
+
+    @staticmethod
+    def validate(value: object) -> None:
+        _require_exact(value, tuple, "LegGroups")
+        if len(value) <= 1:  # type: ignore[arg-type]  # one group has its own templates
+            raise ValueError("LegGroups slot requires 2 or more groups")
+        for count, at in value:  # type: ignore[attr-defined]
+            _require_exact(count, int, "LegGroups count")
+            if count < 1:
+                raise ValueError("LegGroups count must be 1 or more")
+            ClockHmsOrDated.validate(at)
+
+    @staticmethod
+    def format(value: tuple) -> str:
+        return "; ".join(f"{n} {'leg' if n == 1 else 'legs'} as of {ClockHmsOrDated.format(at)}" for n, at in value)
+
+
 class UnderlyingName(SlotType):
     """An index name, closed to the catalogue's underlyings (NIFTY, SENSEX): never a free token (W-066 round 2)."""
 
@@ -1592,6 +1612,9 @@ _EXPLANATIONS: tuple[ExplanationTemplate, ...] = (
     ExplanationTemplate("closed_prices_mixed_many", "values_seen",
                         "Market closed. Prices are from {frozen}; {count} legs as of {later}.",
                         {"frozen": ClockHmsOrDated, "later": ClockHmsOrDated, "count": LegCount}),
+    ExplanationTemplate("closed_prices_mixed_groups", "values_seen",
+                        "Market closed. Prices are from {frozen}; {groups}.",
+                        {"frozen": ClockHmsOrDated, "groups": LegGroups}),
     ExplanationTemplate("target_includes_booked", "values_seen", "includes {amount} booked", {"amount": SignedRupeesPaisa}),
     ExplanationTemplate("target_booked_unreadable", "values_seen",
                         "Booked profit and loss could not be read, so these figures are for the open legs only."),
@@ -1925,6 +1948,7 @@ _EXPLANATIONS: tuple[ExplanationTemplate, ...] = (
     ExplanationTemplate("adjust_spot_why_no_price", "values_seen", "it carried no price"),
     ExplanationTemplate("adjust_spot_why_no_time", "values_seen", "it carried no time"),
     ExplanationTemplate("adjust_spot_why_tick_in_future", "values_seen", "its time is in the future"),
+    ExplanationTemplate("adjust_spot_why_after_close", "values_seen", "it was made after the market closed"),
     ExplanationTemplate("adjust_spot_why_stale", "values_seen", "its last price is too old"),
     ExplanationTemplate("adjust_spot_why_rest_stale", "values_seen", "its last price is too old"),
     ExplanationTemplate("adjust_spot_why_not_finite", "values_seen", "its last price was not a number"),

@@ -4,11 +4,12 @@ after the close (15:33:48) by a real frame. Paper only; no database."""
 from __future__ import annotations
 
 import datetime
+import struct
+from decimal import Decimal
 
 from httpx import ASGITransport, AsyncClient
 from ofo.marketdata.kite_provider import IST
 from test_builder_after_hours import AFTER_CLOSE, CONDOR, _app, _condor, _held_ltp, _replayed
-from test_strategy_tracking import _frame
 
 LATE = datetime.datetime(2026, 10, 8, 15, 33, 48, tzinfo=IST)
 READ_AT = datetime.datetime(2026, 10, 8, 15, 34, 0, tzinfo=IST)
@@ -27,12 +28,20 @@ async def _post(provider, clock, body: dict) -> dict:
     return resp.json()
 
 
+def _timed_frame(provider, instrument_id: str, rupees: str, at: datetime.datetime) -> bytes:
+    """A full packet carrying its exchange time: after the close a frame without one is not a price (#771)."""
+    paise = int(Decimal(rupees) * 100)
+    head = struct.pack(">11i", provider._token_of[instrument_id], paise, 65, paise, 0, 0, 0, 0, 0, 0, 0)
+    body = head + struct.pack(">5i", 0, 1000, 0, 0, int(at.timestamp())) + b"\x00" * 120
+    return (1).to_bytes(2, "big") + len(body).to_bytes(2, "big") + body
+
+
 def _first_price_after_close(provider, clock, instrument_ids: list[str]) -> None:
     for iid in instrument_ids:
         provider.book.remove(iid)
         provider.subscribe([iid])
         clock.now = LATE
-        provider.on_frame(_frame(provider, iid, "50.00"), LATE)
+        provider.on_frame(_timed_frame(provider, iid, "50.00", LATE), LATE)
 
 
 async def test_outcome_with_one_leg_first_priced_after_the_close_reads_one_leg_as_of():

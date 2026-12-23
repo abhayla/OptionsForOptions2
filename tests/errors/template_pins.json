@@ -2663,6 +2663,10 @@
     "sha256": "bf20f207bd246c56db08186d12d704a4fbca465b52314d0bdd68cf3cae3840b8",
     "reviewed": "owner read 2026-10-31 (accepted after independent screen, not read line by line)"
   },
+  "explanation:adjust_spot_why_after_close": {
+    "sha256": "6afbb16409b767fd99dc203281e8ddf579d32fd1c3db71d0377978730406c18c",
+    "reviewed": "pending owner read"
+  },
   "explanation:adjust_spot_why_stale": {
     "sha256": "56029c476a35d071ff2e65c08c6cda07ff53422ab19ad8a49638618c2dd620ff",
     "reviewed": "owner read 2026-10-31 (accepted after independent screen, not read line by line)"
@@ -5042,6 +5046,10 @@
   "explanation:closed_prices_mixed_many": {
     "sha256": "2e2b189d37f20118e29b9f21a553dffecdbc0fd1f1aeb3a01746d5b73c331a3e",
     "reviewed": "owner read 2026-11-26 (ADR-330 (36) (LR-Q18), answered by the owner in the question tool, option b)"
+  },
+  "explanation:closed_prices_mixed_groups": {
+    "sha256": "9d93aecda7e3fbd1dc5b88d82243694ac9d3fbf09b3b5bb4cfe465520ee1ebd4",
+    "reviewed": "pending owner read"
   },
   "strategy_duplicate_leg_same_side": {
     "sha256": "81c7c96a84ac92cc5aaf99caa0ef56d2694faba4def213bebbc1b5c6f331dc36",
