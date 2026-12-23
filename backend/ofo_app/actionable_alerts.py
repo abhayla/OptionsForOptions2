@@ -144,7 +144,7 @@ class Alert:
         """An informational note's catalogue id and slot values (History only; the route renders them); None for every
         other row. No plain string is ever stored as the words of a note (F4)."""
         first = self.timeline[0] if self.timeline else {}
-        if first.get("event") != "info" or "template" not in first:
+        if "template" not in first:
             return None
         try:
             return first["template"], {k: _decode(v) for k, v in first.get("values", {}).items()}
@@ -250,6 +250,17 @@ async def trade_closed(conn: Any, user_ref: str, strategy_id: int) -> bool:
     refuse it themselves (not found)."""
     row = (await conn.execute(_TRADE_STATUS, {"id": strategy_id, "user_ref": user_ref})).one_or_none()
     return row is not None and row[0] == "closed"
+
+
+async def raise_stop_reached(conn: Any, user_ref: str, strategy_id: int, trigger_id: int,  # noqa: PLR0913
+                             template_id: str, values: dict[str, Any], *, at: datetime,
+                             restore: dict[str, tuple[str, ...]]) -> Alert | None:
+    """ADR-330 (65), (70): a stop reached where the app exits nothing (a REAL position) asks the user and stays until he
+    answers. Its words are a catalogue id plus slot values, checked and stored as ``inform`` stores a note's."""
+    render_explanation(template_id, **values)
+    note = (template_id, {k: _encode_slot(v, restore.get(k)) for k, v in values.items()})
+    return await raise_actionable(conn, user_ref, strategy_id, f"stop.{trigger_id}", "real_stop_fired", at=at,
+                                  value=None, threshold=None, note=note)
 
 
 async def raise_actionable(conn: Any, user_ref: str, strategy_id: int, rule_id: str, kind: str, *,  # noqa: PLR0913

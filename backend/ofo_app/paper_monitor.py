@@ -679,7 +679,11 @@ class PaperMonitor:
             # D-02: the stored (buys first) order
             recorded = [o.order.contract_id for o in stored if o.order.trigger_id == t.id]
             body = alert_body(reason, [(texts[c], prices[c]) for c in recorded], names_contract=t.kind == "leg_stop")
-            line = await self._max_loss_line(session, a, t, book, open_net, prices, now, texts)
+            # #757: judged on the book the door exited (read under the lock), not on the look before it
+            held_then = [o for o in done.book if o.order.trigger_id != t.id]
+            net_then = {int(p.instrument_id): p.net_quantity
+                        for p in net_positions([o.order.as_paper() for o in held_then], {}).positions if p.net_quantity}
+            line = await self._max_loss_line(session, a, t, held_then, net_then, prices, now, texts)
             # ADR-330 (3b), owner Q2: the fired exit is an informational message (History + pop-up, never the bell),
             # raised through the one alert module in this same transaction
             values: dict[str, Any] = {"body": body} if line is None else {"body": body, "line": line}
@@ -735,8 +739,9 @@ class PaperMonitor:
             stored_at=now, reason=str(reason), trigger_id=t.id)
         body = real_action_store.alert_body(reason, [(texts[c], prices[c]) for c in targets],
                                             names_contract=t.kind == "leg_stop")
-        await actionable_alerts.inform(
-            session, a.user_ref, t.strategy_id, "stop_fired", "stop_fired_note_real", {"body": body}, at=now,
+        # ADR-330 (65), (70): nothing was exited, so the alert asks and stays on the bell until the user answers
+        await actionable_alerts.raise_stop_reached(
+            session, a.user_ref, t.strategy_id, t.id, "stop_fired_note_real", {"body": body}, at=now,
             restore={"body": real_action_store.REAL_ALERT_BODY_TEMPLATES})
         self.fires += 1
         # what THIS fire closed: its leg stops (all of them for an index exit) no longer apply. A held book still lists
