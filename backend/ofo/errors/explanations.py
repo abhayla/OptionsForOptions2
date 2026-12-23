@@ -1003,7 +1003,7 @@ class LegGroups(SlotType):
     @staticmethod
     def validate(value: object) -> None:
         _require_exact(value, tuple, "LegGroups")
-        if len(value) < 2:  # type: ignore[arg-type]  # one group has its own templates
+        if len(value) <= 1:  # type: ignore[arg-type]  # one group has its own templates
             raise ValueError("LegGroups slot requires 2 or more groups")
         for count, at in value:  # type: ignore[attr-defined]
             _require_exact(count, int, "LegGroups count")

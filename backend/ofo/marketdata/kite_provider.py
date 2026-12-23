@@ -115,23 +115,8 @@ class KiteProvider(MarketDataProvider):
             if tick.token in self._released:
                 self.counters["released_tick"] += 1
                 continue
-            try:
-                quote = self.normalise(tick, received_at)
-            except (ValueError, KeyError):  # unknown instrument type / segment, invalid value: skip, never raise
-                self.counters["unmappable"] += 1
-                continue
+            quote = self._quote_of(tick, received_at)
             if quote is None:
-                self.counters["unmapped_token"] += 1
-                continue
-            ahead = bool(tick.exchange_ts) and quote.timestamp - received_at > CLOCK_SKEW_TOLERANCE
-            if ahead:  # #773: in market hours the health rule refuses it; counted and said, a slow PC clock shows here
-                if not self.counters["future_stamp"]:
-                    log.warning("a price is stamped ahead of this computer's clock: check the clock")
-                self.counters["future_stamp"] += 1
-            if (ahead or not tick.exchange_ts) and _after_close(received_at):
-                # #771 / #773, ADR-200 (2): after the close neither its arrival time nor a time that has not happened
-                # is a price time, so it is no price
-                self.counters["untimed_after_close" if not ahead else "future_after_close"] += 1
                 continue
             depth = self._depth_of(tick)  # never raises: a bad depth is counted and the quote still lands
             day = day_stats_of(tick)
@@ -146,6 +131,31 @@ class KiteProvider(MarketDataProvider):
             if served is not None:  # ADR-330 (39): the push carries what the book serves, never the raw frame
                 self._listener(served)
         return out
+
+    def _quote_of(self, tick: RawTick, received_at: datetime.datetime) -> NormalizedQuote | None:
+        """The tick as a quote, or None with the reason counted."""
+        try:
+            quote = self.normalise(tick, received_at)
+        except (ValueError, KeyError):  # unknown instrument type / segment, invalid value: skip, never raise
+            self.counters["unmappable"] += 1
+            return None
+        if quote is None:
+            self.counters["unmapped_token"] += 1
+            return None
+        return quote if self._has_price_time(tick, quote, received_at) else None
+
+    def _has_price_time(self, tick: RawTick, quote: NormalizedQuote, received_at: datetime.datetime) -> bool:
+        """False for a frame that is no price: after the close (ADR-200 (2)) neither its arrival time (#771) nor a time
+        that has not happened yet (#773) is a price time."""
+        ahead = bool(tick.exchange_ts) and quote.timestamp - received_at > CLOCK_SKEW_TOLERANCE
+        if ahead:  # in market hours the health rule refuses it; counted and said, so a slow PC clock shows here
+            if not self.counters["future_stamp"]:
+                log.warning("a price is stamped ahead of this computer's clock: check the clock")
+            self.counters["future_stamp"] += 1
+        if (tick.exchange_ts and not ahead) or not _after_close(received_at):
+            return True
+        self.counters["future_after_close" if ahead else "untimed_after_close"] += 1
+        return False
 
     def _depth_of(self, tick: RawTick) -> Depth | None:
         """The full frame's depth; None for a packet without one (a quote / ltp packet is not 'no liquidity').
