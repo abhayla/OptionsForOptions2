@@ -492,6 +492,7 @@ decisions:
   ADR-330: S6.7         # owner decisions of 25 Nov night on the open choices of the live screen test (S-21 and following)
   ADR-333: S6.7         # proposed: a reached stop on a held position is set again once the price is back
   ADR-334: S6.7         # proposed: a held position takes the broker's average price
+  ADR-332: S6.7         # a paper trade keeps the plan it was opened with (proposed)
 
 questions:
   Q210: 4a              # external: Zerodha's written answer; ADR-051 covers the owner's own account

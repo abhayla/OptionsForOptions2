@@ -4,10 +4,9 @@
 
 One line per decision, requirement and spec section. Read it before asking the owner anything; cite the ids you rely on in a `Spec basis:` line, or write `Spec basis: none (searched: <terms>)`.
 
-## Decisions (319)
+## Decisions (320)
 
-- Older decisions: 279 rows, ADR-1..ADR-292 (oldest first). Read spec/decisions/*.md, or find one by meaning: python tools/spec_similar.py . "<text>"
-- ADR-293 2026-11-13: Owner decision 2026-11-13 ~09:15 IST (question tool, picked "Allow delete for paper (Recommended)"). [supersedes ADR-271 parts (1), (2) and (3); ADR-27…]
+- Older decisions: 280 rows, ADR-1..ADR-293 (oldest first). Read spec/decisions/*.md, or find one by meaning: python tools/spec_similar.py . "<text>"
 - ADR-294 2026-11-13: Owner decision 2026-11-13 (planning session, answer D1: profit target = before charges). [extends ADR-238 (6) (names the basis of "in profi…]
 - ADR-295 2026-11-13: Owner decision 2026-11-13 (planning session, answer D2: a trade may have no plan, but the page must… [answers the open owner question in ADR-214 conseq…]
 - ADR-296 2026-11-13: Owner decision 2026-11-13 (planning session, answer D3: after the user adjusts a stopped trade the… [extends ADR-258 to the stop (ADR-258 says each ru…]
@@ -45,6 +44,7 @@ One line per decision, requirement and spec section. Read it before asking the o
 - ADR-328 2026-11-25: Owner decided 25 Nov 2026 (evening), answering five questions one at a time in the orchestrating cl… [Amends ADR-319 (4) and the REQ-109 AC-9 sentence…]
 - ADR-329 2026-11-25: Owner decided 25 Nov 2026 (about 22:35 IST) in the orchestrating cloud session; he first answered "… [Settles finding S-08 of the 25 Nov live screen te…]
 - ADR-330 2026-11-25: Owner decided 25 Nov 2026 (night, chat in the orchestrating cloud session; the question tool is clo… [Refines ADR-247 and ADR-230: the base of the "% o…]
+- ADR-332 2026-12-23: The plan of a paper trade is the definition saved at its first paper order: the legs and their plan… [refines ADR-075 and ADR-321 (8)]
 - ADR-333 2026-12-23: PENDING OWNER READ. [Refines ADR-330 (70).]
 - ADR-334 2026-12-23: PENDING OWNER READ. [Refines REQ-109 AC-1 for held positions (ADR-292).]
 
