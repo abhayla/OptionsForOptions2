@@ -508,11 +508,13 @@ async def _strategy_layer(db: Any, user_ref: str, strategy_id: int) -> layers.La
 
 
 async def _tested(db: Any, user_ref: str, data: TestIn, seams: _Seams) -> list[dict[str, Any]]:
-    """Read only. Cheap first: a strategy with no open paper leg is skipped before any outside read; the rest are read
+    """Read only, and only the process's own side of the live / scenario line (#678, the worker's rule). Cheap first: a
+    strategy with no open paper leg is skipped before any outside read; the rest are read
     TEST_READ_CONCURRENCY at a time, each under TEST_READ_LIMIT_SECONDS."""
     from ofo_app.adjustment_readers import entry_facts_in  # noqa: PLC0415 - it imports routes.adjustment
 
-    rows = await strategy_store.list_strategies(db, user_ref)
+    rows = [r for r in await strategy_store.list_strategies(db, user_ref)
+            if scenario_mode.in_scope(r.scenario_id, scenario_mode.current_id())]
     tracked_ids = await paper_store.tracked_ids(db, [r.id for r in rows])
     wanted = [r for r in rows if r.id in tracked_ids]
     listed = check.listed_of(seams.ctx)

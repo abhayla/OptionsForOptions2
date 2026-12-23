@@ -7,6 +7,7 @@ from __future__ import annotations
 import copy
 from typing import Any
 
+import pytest
 import test_adjustment_check as check_test
 from httpx import ASGITransport, AsyncClient
 from ofo_app import db as app_db
@@ -333,3 +334,37 @@ async def test_no_database_connection_is_held_across_the_market_read(app_db_url,
     # the FIRST market read: nothing has reopened a transaction yet. Later reads see the request's session again in
     # the other strategies' spot / margin seams (a deferred issue in RESULTS-lane-r2): only the first counts
     assert held and held[0] <= baseline, (held, baseline)
+
+
+# ---- #678: the preview reads only the process's own side of the live / scenario line (decision 4) -------------------
+@pytest.mark.parametrize(("mode", "marker", "read"), [
+    (None, None, True), (None, "ADJ-02", False), ("ADJ-02", "ADJ-02", True), ("ADJ-02", None, False),
+    ("ADJ-02", "PATH-01", False),
+])
+async def test_only_the_process_sides_strategies_are_tested(  # noqa: PLR0913
+        app_db_url, admin_engine, monkeypatch, mode, marker, read):
+    from ofo_app.adjustment_readers import TrackedUnreadable  # noqa: PLC0415
+    from ofo_app.main import create_app  # noqa: PLC0415
+    from ofo_app.routes.adjustment import get_tracked_reader  # noqa: PLC0415
+
+    sid = await _seeded(app_db_url, monkeypatch, "ADJ-02")
+    body = await _system_ic_body(app_db_url)
+    async with admin_engine.begin() as conn:  # the app role may not rewrite a marker
+        await conn.execute(text("UPDATE public.strategies SET scenario_id = :m WHERE id = :id"),
+                           {"m": marker, "id": sid})
+    if mode is None:
+        monkeypatch.delenv("OFO_SCENARIO")
+    asked: list[int] = []
+
+    async def spy(strategy_id, rates, *args, **kwargs):  # which strategies the preview reads at all
+        asked.append(strategy_id)
+        raise TrackedUnreadable("not priced in this test")
+
+    _reset_engine()
+    app = create_app()
+    app.dependency_overrides[get_tracked_reader] = lambda: spy
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://t") as ac:
+        r = await ac.post("/api/playbooks/test", json={"type": "ic", "body": body})
+    await app_db.close_db()
+    assert r.status_code == OK, r.text
+    assert (sid in asked) is read, asked
