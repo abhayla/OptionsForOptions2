@@ -94,7 +94,10 @@ PINNED_SLOT_TYPES = frozenset({
         "PlaybookName", "PlaybookTriggerLabel", "PlaybookUnit", "PlaybookTypeName", "PlaybookField",
         # GC-SET (clock trigger value, reviewed at the GC-SET close gate 2026-11-01): exact str, fullmatch HH:MM
         # from 00:00 to 23:59
-        "ClockTime")),
+        "ClockTime",
+        # #817 (23 Dec 2026): the after-close banner's "as of" clauses, one per day. An exact tuple of 2 or more
+        # (exact int count >= 1, aware time) pairs, each time validated by ClockHmsOrDated; no free text
+        "LegGroups")),
     *(f"ofo.errors.slots.{n}" for n in (
         "Money", "PnLMoney", "Int", "Count", "Time", "Instrument", "Code", "Underlying", "ExternalText")),
 })
