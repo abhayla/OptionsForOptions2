@@ -23,7 +23,8 @@ async def test_core_paper_condor_a04_spot_moves_are_estimated_numbers(scn, scena
     market = await adjustment_readers.read_market(tracked, ctx)
     spot = resolve_spot(market.feed, None, market.last_close, now=market.now, windows=ctx.feed_windows)
     basis = adjustment_check.basis_in_force(None, None, None)
-    built, priced = priced_approach("A-04", tracked, market, spot.value, RATES, PREFS.approach, roll_basis=basis, alerts={})
+    built, priced = priced_approach("A-04", tracked, market, spot.value, RATES, PREFS.approach, roll_basis=basis,
+        alerts={})
     assert built is not None and built.refusal is None, built and built.refusal_message
     later = {x.tradingsymbol for x in built.after if x.expiry > min(y.expiry for y in built.after)}
     assert later and later <= set(market.leg_ivs), (later, sorted(market.leg_ivs))  # the engine's IV of each new leg

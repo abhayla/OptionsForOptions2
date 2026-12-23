@@ -36,9 +36,9 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Depends
 from ofo.adjustment import liquidity, what_changes
 from ofo.adjustment.approaches import (
-    AlertLines,
     APPROACH_IDS,
     NO_CHANGE,
+    AlertLines,
     ApproachLegs,
     ChainRow,
     Config,
@@ -641,8 +641,8 @@ async def adjustment_approaches(  # noqa: PLR0913, PLR0915 - FastAPI dependencie
         reply["limit"] = limit_notice(guards, tracked.adjustments_used)  # ADR-297: the sentence
         exits = check.exit_inputs_of(guards, position, market.now)  # ADR-238: the same playbook read
 
-        def alerts_of(m: MarketInputs) -> dict[datetime.date, AlertLines]:  # ADR-331 (5): what a roll must clear
-            return check.alert_lines_of(getattr(guards, "body", None), position, m, cfg)
+        # ADR-331 (5): what a roll must clear, on the market it is built on
+        alerts_of = functools.partial(check.alert_lines_of, getattr(guards, "body", None), position, config=cfg)
 
         def price_all(m: MarketInputs) -> tuple[Priced, liquidity.Limits | None, Decimal | None, list]:
             b = price_after(position.legs, position, tracked.booked, tracked.paid_charges, (), rates, m,
@@ -650,7 +650,7 @@ async def adjustment_approaches(  # noqa: PLR0913, PLR0915 - FastAPI dependencie
             lim, mp = liquidity_inputs(guards, b)  # no playbook, no limits
             return b, lim, mp, [(a, priced_approach(a, tracked, m, spot.value, rates,  # type: ignore[arg-type]
                                                     cfg, roll_basis=basis, limits=lim, max_profit=mp,
-                                                    alerts=alerts_of(m),
+                                                    alerts=alerts_of(market=m),
                                                     exits=exits))
                                 for a in asked]
         before, limits, max_profit, answers = price_all(market)
@@ -687,7 +687,7 @@ async def adjustment_approaches(  # noqa: PLR0913, PLR0915 - FastAPI dependencie
         reply["current"] = adjust_current.block(position, market, before, out)
         reply |= await _compare_reply(columns, tracked, spot.value, market, rates, pop_on, before,  # type: ignore[arg-type]
                                       margin_of, prefs, limits, guards)
-        cfg = dataclasses.replace(cfg, alerts=alerts_of(market))  # the list below builds what the Compare builds
+        cfg = dataclasses.replace(cfg, alerts=alerts_of(market=market))  # the list below builds what the Compare builds
     _state_prices(reply, market)
     reply["available"] = _available(position, market.chain, spot.value if spot.available else None, dict(built_list),
                                     cfg, limits, max_profit, exits)

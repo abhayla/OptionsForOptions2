@@ -10,7 +10,7 @@ from typing import Any
 
 from ofo.adjustment import preferences as prefs
 from ofo.adjustment import roll_check
-from ofo.adjustment.approaches import BASIS_CODES, ROLL_TARGET_DELTA, ROLL_MARKET_PERCENT
+from ofo.adjustment.approaches import BASIS_CODES, ROLL_MARKET_PERCENT, ROLL_TARGET_DELTA
 from ofo.adjustment.playbook_types import SHOWN_NAMES
 
 from ofo_app import playbook_store, user_preferences_store

@@ -1462,7 +1462,8 @@ _ADJUSTMENT_TEMPLATES: tuple[MessageTemplate, ...] = (
     _gate("playbook_alert_over_roll_distance", _UI, 205,
           "This alert fires within {alert}% of a sold strike, so your roll distance of {value}% would set it off again "
           "at once.", "Nothing was saved.", "This save.",
-          "Enter an alert below {value}%, or first widen your roll distance.", {"alert": PlainNumber, "value": PlainNumber}),
+          "Enter an alert below {value}%, or first widen your roll distance.",
+          {"alert": PlainNumber, "value": PlainNumber}),
     _gate("playbook_alert_under_roll_delta", _UI, 206,
           "This delta alert fires at {alert}, so your roll target delta of {value} would set it off again at once.",
           "Nothing was saved.", "This save.", "Enter an alert of {value} or more, or first lower your target delta.",

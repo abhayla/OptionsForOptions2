@@ -158,9 +158,9 @@ class PlainNumber(SlotType):
     @staticmethod
     def validate(value: object) -> None:
         _require_exact(value, Decimal, "PlainNumber")
-        assert isinstance(value, Decimal)
-        if not value.is_finite() or value < 0 or value > 1000:
-            raise ValueError(f"PlainNumber slot requires a finite number from 0 to 1000, got {value!r}")
+        number = Decimal(str(value))
+        if not number.is_finite() or number < 0 or number > MONEY_ABS_MAX:
+            raise ValueError(f"PlainNumber slot requires a finite number, not negative, got {value!r}")
 
     @staticmethod
     def format(value: Decimal) -> str:

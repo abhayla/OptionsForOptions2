@@ -14,7 +14,8 @@ from ofo_app.routes.adjustment import as_of_market, priced_approach
 
 def _whole_at_planned(sid: str) -> D:
     tr, mk, spot = t.inputs(t.load(sid))
-    built, _ = priced_approach("A-24", as_of_market(tr, mk), mk, spot, t.RATES, t.PREFS.approach, roll_basis=t.BASIS, alerts={})
+    built, _ = priced_approach("A-24", as_of_market(tr, mk), mk, spot, t.RATES, t.PREFS.approach, roll_basis=t.BASIS,
+        alerts={})
     assert built is not None
     return sum(((c.exit - c.entry) * c.quantity * (1 if c.side == "BUY" else -1) for c in built.closed), D(0))
 
