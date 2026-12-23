@@ -22,6 +22,7 @@ from ofo.engine.inputs import LegInput, SpotReading, StrategyInput
 from ofo.engine.legs import Action, Instrument, Leg, live_pnl
 from ofo.engine.model import leg_greeks_unrounded, model_inputs
 from ofo.execution.cost import basket_cost, signed_premium
+from ofo.execution.margin_gate import basket_requirement, required_from_basket_reply
 from ofo.marketdata.forward import spot_fallback_forward
 from ofo.money import zerodha_paise
 from ofo.orders.model import FillEvent, realised_pnl
@@ -358,3 +359,72 @@ def test_basket_net_premium_equals_the_old_formula_on_every_position():
 def test_basket_net_premium_by_hand(name, entry, exits):
     got = [basket_cost(b, None).net_premium for b in _baskets(EDGE_STRATEGIES[name])]
     assert got == [D(entry), D(exits)]
+
+
+# ---- margin the basket needs (ofo.execution.margin_gate, ADR-094) ---------------------------------------------------
+
+
+RECORDED_BASKETS = [
+    FIXTURES.parents[1] / "docs/research/kite-proof-2026-10-07/rest-2026-10-15/margins_basket.json",
+    *sorted((FIXTURES / "kite_margins").glob("basket-*.json")),
+]
+
+
+def _old_requirement(data, orders) -> tuple[D, D]:
+    top_up = D(0)
+    for row, o in zip(data["orders"], orders, strict=True):
+        if o.transaction_type == "BUY" and o.tradingsymbol[-2:] in ("CE", "PE"):
+            top_up += max(D(0), o.quantity * o.price - zerodha_paise(D(row["option_premium"])))
+    return max(zerodha_paise(D(data["final"]["total"])), D(0)), top_up
+
+
+def _same_requirement(data, orders) -> tuple[D, D]:
+    got, old = basket_requirement(data, orders), _old_requirement(data, orders)
+    assert tuple(map(exact, got)) == tuple(map(exact, old))
+    assert exact(required_from_basket_reply(data, orders)) == exact(old[0] + old[1])
+    return got
+
+
+def _order(symbol: str, side: str, quantity: int, price: D) -> SimpleNamespace:
+    return SimpleNamespace(exchange="NFO", tradingsymbol=symbol, transaction_type=side, quantity=quantity, price=price)
+
+
+@pytest.mark.parametrize("path", RECORDED_BASKETS, ids=lambda p: p.stem)
+@pytest.mark.parametrize("bump", ["0", "0.05", "5"])  # the recorded limit, and limits above it
+def test_margin_requirement_equals_the_old_formula_on_zerodhas_recorded_replies(path, bump):
+    doc = json.loads(path.read_text(encoding="utf-8"), parse_float=D)
+    orders = [_order(r["tradingsymbol"], r["transaction_type"], r["quantity"], D(str(r["price"])) + D(bump))
+              for r in doc["request"]]
+    for order, r in zip(orders, doc["request"], strict=True):
+        order.exchange = r["exchange"]
+    data = doc["reply"]["data"]  # one recording keeps its numbers as text ("numbers recorded as strings")
+    rows = [r | {"option_premium": D(r["option_premium"])} for r in data["orders"]]
+    _same_requirement({"final": {"total": D(data["final"]["total"])}, "orders": rows}, orders)
+
+
+def test_margin_requirement_equals_the_old_formula_on_every_position():
+    """Each position as a basket at its entry prices, with Zerodha pricing every BUY leg at the last price."""
+    compared = topped_up = 0
+    for strategy in all_strategies():
+        legs = [x for x in strategy.legs if x.entry_price and x.ltp is not None]
+        orders = [_order(f"L{i}{x.instrument.value}", x.action.value, x.quantity, x.entry_price)
+                  for i, x in enumerate(legs)]
+        rows = [{"tradingsymbol": o.tradingsymbol, "exchange": "NFO", "option_premium": x.ltp * x.quantity}
+                for o, x in zip(orders, legs, strict=True)]
+        for total in (D("68498.85000000001"), D("-214.5"), 0):
+            _, top_up = _same_requirement({"final": {"total": total}, "orders": rows}, orders)
+            compared += 1
+            topped_up += top_up > 0
+    assert compared > 900 and 0 < topped_up < compared
+
+
+@pytest.mark.parametrize("price, charged, top_up", [
+    ("91.50", "5200", "747.50"),  # 65 x 91.50 = 5,947.50
+    ("91.50", "5947.50", "0"),
+    ("80", "5947.50", "0"),  # Zerodha counts more than the limit: never a credit
+    ("91.50", "0", "5947.50"),
+])
+def test_margin_top_up_by_hand(price, charged, top_up):
+    data = {"final": {"total": D("1000")}, "orders": [
+        {"tradingsymbol": "ACE", "exchange": "NFO", "option_premium": D(charged)}]}
+    assert _same_requirement(data, [_order("ACE", "BUY", 65, D(price))]) == (D("1000"), D(top_up))

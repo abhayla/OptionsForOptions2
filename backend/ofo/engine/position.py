@@ -1,8 +1,9 @@
-"""Position-level figures of one leg and of the strategy table's TOTAL row, in the one engine (ADR-008; issue #400).
+"""Position-level figures of one leg, one order and the strategy table's TOTAL row, in the one engine (ADR-008, #400).
 
-Exact Decimals; the table (``ofo.table.model``) reads these and only words them.
+Exact Decimals; the table (``ofo.table.model``) and the margin gate read these and compute no money themselves.
 
 - ``contract_value``: price x quantity (a leg's Entry Value and Current Value), unsigned.
+- ``limit_premium_top_up``: the ADR-094 addition to Zerodha's basket margin for one bought option.
 - ``percent_of_entry_value``: a leg's P&L %; ``percent_of_max_loss``: the TOTAL row's P&L % (Q233).
 - ``signed_position`` / ``position_greeks`` / ``round_greek``: per-unit figure x quantity x sign (BUY +1, SELL -1),
   unrounded, and the one 4-decimal boundary of a position Greek.
@@ -26,6 +27,12 @@ FUTURES_PER_UNIT_GREEKS: Final = Greeks(delta=Decimal(1), gamma=Decimal(0), thet
 
 def contract_value(price: Decimal, quantity: int) -> Decimal:
     return price * quantity
+
+
+def limit_premium_top_up(quantity: int, limit_price: Decimal, charged_premium: Decimal) -> Decimal:
+    """ADR-094: what a bought option can cost at its limit beyond the premium Zerodha's margin already counts:
+    max(0, quantity x limit price - ``charged_premium``). Never a credit."""
+    return max(Decimal(0), contract_value(limit_price, quantity) - charged_premium)
 
 
 def _percent(numerator: Decimal, denominator: Decimal, step: Decimal, rounding: str) -> Decimal:

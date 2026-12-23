@@ -46,9 +46,6 @@ MONEY_TOKENS = {"premium", "premiums", "price", "prices", "pnl", "charge", "char
 # test fails on any line not listed here, and fails when a listed line is fixed or gone (delete the entry then). Each
 # entry is a deferred finding (see the W-110 report); do not add to this table.
 KNOWN_ON_MAIN: dict[str, tuple[str, ...]] = {
-    "backend/ofo/execution/margin_gate.py": (
-        'top_up += max(Decimal(0), quantity * price - _premium(row.get("option_premium")))',  # GC-UI D-A47
-    ),
     "backend/ofo/execution/sequence.py": (
         'impact[ref] = base - plan_margin(Strategy(others), planner).total',
     ),
