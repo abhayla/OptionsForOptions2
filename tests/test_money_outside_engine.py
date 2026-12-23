@@ -46,10 +46,6 @@ MONEY_TOKENS = {"premium", "premiums", "price", "prices", "pnl", "charge", "char
 # test fails on any line not listed here, and fails when a listed line is fixed or gone (delete the entry then). Each
 # entry is a deferred finding (see the W-110 report); do not add to this table.
 KNOWN_ON_MAIN: dict[str, tuple[str, ...]] = {
-    "backend/ofo/execution/cost.py": (
-        'return _SIGN[order.side] * order.price * order.quantity',
-        'net = sum((signed_premium(o) for o in orders), Decimal(0))',
-    ),
     "backend/ofo/execution/margin_gate.py": (
         'top_up += max(Decimal(0), quantity * price - _premium(row.get("option_premium")))',  # GC-UI D-A47
     ),

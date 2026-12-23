@@ -15,11 +15,13 @@ from types import SimpleNamespace
 
 import pytest
 from moved_money_cases import EDGE_STRATEGIES, EXPIRY, FIXTURES, all_strategies, documents, exact, last_prices
+from ofo.charges.calculator import ChargeOrder
 from ofo.engine import UNLIMITED, Strategy, strategy_metrics
 from ofo.engine.black_scholes import GREEK_STEP, Greeks
 from ofo.engine.inputs import LegInput, SpotReading, StrategyInput
 from ofo.engine.legs import Action, Instrument, Leg, live_pnl
 from ofo.engine.model import leg_greeks_unrounded, model_inputs
+from ofo.execution.cost import basket_cost, signed_premium
 from ofo.marketdata.forward import spot_fallback_forward
 from ofo.money import zerodha_paise
 from ofo.orders.model import FillEvent, realised_pnl
@@ -296,8 +298,9 @@ def test_table_greek_cells_equal_the_old_signed_position_on_every_position():
         for row, position in zip(rows, positions, strict=False):
             assert [exact(row.cell(c).value) for c in GREEK_CELLS] == [
                 exact(v.quantize(GREEK_STEP, rounding=ROUND_HALF_EVEN)) for v in position]
+        totals = [sum(column, D(0)) for column in zip(*positions, strict=True)]
         assert [exact(rows[-1].cell(c).value) for c in GREEK_CELLS] == [
-            exact(sum(column, D(0)).quantize(GREEK_STEP, rounding=ROUND_HALF_EVEN)) for column in zip(*positions, strict=True)]
+            exact(v.quantize(GREEK_STEP, rounding=ROUND_HALF_EVEN)) for v in totals]
 
 
 @pytest.mark.parametrize("name, entry, side, current, current_side, pnl, percent", [
@@ -321,3 +324,37 @@ def test_leg_percent_rounds_half_even_on_a_tie():
     leg = Leg(Action.BUY, Instrument.CE, D("23000"), EXPIRY, 65, D("200"), D("200.01"))
     row = build_table(_table_inputs(Strategy((leg,)))).rows[0]
     assert str(row.cell(ColumnId.PNL_PERCENT).value) == "0.00"
+
+
+# ---- order preview net premium (ofo.execution.cost, ADR-097) --------------------------------------------------------
+
+
+def _old_net_premium(orders) -> D:
+    sign = {"BUY": D(-1), "SELL": D(1)}
+    return sum((sign[o.side] * o.price * o.quantity for o in orders), D(0))
+
+
+def _baskets(strategy) -> list[list[ChargeOrder]]:
+    """The entry basket at the entry prices and, where every leg has a price, the exit basket at the last prices. An
+    order cannot carry a price of 0, so such a leg is left out."""
+    entry = [ChargeOrder("NSE_FO", x.action.value, x.quantity, x.entry_price) for x in strategy.legs if x.entry_price]
+    exits = [ChargeOrder("NSE_FO", OTHER[x.action].value, x.quantity, x.ltp) for x in strategy.legs if x.ltp]
+    return [basket for basket in (entry, exits) if basket]
+
+
+def test_basket_net_premium_equals_the_old_formula_on_every_position():
+    baskets = [b for s in all_strategies() for b in _baskets(s)]
+    assert len(baskets) > 600
+    for orders in baskets:
+        assert exact(basket_cost(orders, None).net_premium) == exact(_old_net_premium(orders))
+        assert [exact(signed_premium(o)) for o in orders] == [exact(_old_net_premium([o])) for o in orders]
+
+
+@pytest.mark.parametrize("name, entry, exits", [
+    ("golden_condor", "6825.00", "-5460.00"),
+    ("cannot_win", "-15750.00", "15375.00"),
+    ("ratio_1_2", "1500", "-2422.50"),
+])
+def test_basket_net_premium_by_hand(name, entry, exits):
+    got = [basket_cost(b, None).net_premium for b in _baskets(EDGE_STRATEGIES[name])]
+    assert got == [D(entry), D(exits)]
