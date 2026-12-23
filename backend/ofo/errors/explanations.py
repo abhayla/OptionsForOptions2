@@ -2288,7 +2288,8 @@ _EXPLANATIONS: tuple[ExplanationTemplate, ...] = (
     ExplanationTemplate("real_alert_body", "what_triggered",
                         "{what}; exit stored for {count} legs at {prices}. Not sent to Zerodha. Place it in Kite.",
                         {"what": Explained, "count": Recorded, "prices": Explained}),
-    ExplanationTemplate("stop_fired_note_real", "what_triggered", "{body} That stop will not fire again.",
+    ExplanationTemplate("stop_fired_note_real", "what_triggered",
+                        "{body} If you keep the position, the stop is set again once the price comes back across its level.",
                         {"body": Explained}),
     # the one line a stored record carries (the field contract's record.text), by action
     ExplanationTemplate("real_record_exit", "values_seen",
@@ -2305,7 +2306,7 @@ _EXPLANATIONS: tuple[ExplanationTemplate, ...] = (
                         "Zerodha. Place the exit in Kite.", {"time": HourMinute, "price": Explained}),
     ExplanationTemplate("real_record_stop_fired", "values_seen",
                         "Stop reached {time} at {price}. Stored as an exit record. Not sent to Zerodha. Place it in "
-                        "Kite. That stop will not fire again.", {"time": HourMinute, "price": Explained}),
+                        "Kite. If you keep the position, the stop is set again once the price comes back across its level.", {"time": HourMinute, "price": Explained}),
     # the Exit dialog's sentence for a real position, and what follows the press
     ExplanationTemplate("real_exit_dialog", "rule",
                         "This stores your exit in the app as a record and a reminder. It does not place an order and "

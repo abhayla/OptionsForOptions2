@@ -1,0 +1,123 @@
+"""ADR-330 (70) / ADR-331 (proposed): a reached stop on a held position is set again, once the waiting time is over
+(5 minutes, or the user's "continue") and the price is back on the safe side. Numbers: a sold leg, stop above 120.00,
+reached at 121.00."""
+from __future__ import annotations
+
+import datetime
+from decimal import Decimal
+
+from ofo_app import actionable_alerts as aa
+from ofo_app import paper_trigger_store as triggers
+from test_paper_triggers_routes import notified  # noqa: F401 - fixture
+from test_real_held_condor_1222 import (  # noqa: F401 - fixture
+    INDEX,
+    _index_stop,
+    _leg_stop,
+    _order,
+    _position,
+    _post_orders,
+    _watch,
+    broker,
+)
+from test_stop_fired_message import db  # noqa: F401 - fixture
+from test_strategy_store import _client
+
+MINUTE = datetime.timedelta(minutes=1)
+
+
+async def _fired(conn):
+    app, stored, ids = await _position(conn, "held")
+    first = await _leg_stop(app, stored.id, ids[0])
+    market, keys, monitor = await _watch(conn, ids)
+    market.tick(keys[0], "121.00")
+    assert await monitor.step() == 1
+    return app, stored, ids, first, market, keys, monitor
+
+
+async def _stops(conn, sid):
+    return [r for r in await triggers.list_for(conn, sid) if r.fired_at is None and r.cancelled_at is None]
+
+
+async def _answer(conn, stored, answer, at):
+    (asked,) = [a for a in await aa.unanswered(conn, stored.user_ref) if a.strategy_id == stored.id]
+    await aa.answer(conn, stored.user_ref, asked.id, answer, at)
+
+
+async def _tick(market, monitor, key, price, at):
+    market.at = at
+    market.tick(key, price)
+    fires = await monitor.step()
+    return fires + await monitor.step()
+
+
+async def test_continue_sets_the_same_stop_again_only_when_the_price_is_back(db, notified, broker):  # noqa: F811
+    _app, stored, ids, first, market, keys, monitor = await _fired(db)
+    start = market.at
+    await _answer(db, stored, "continue", start)
+    assert await _tick(market, monitor, keys[0], "121.50", start + MINUTE) == 0
+    assert await _stops(db, stored.id) == []  # still past the level: not set, so no repeat alert
+    async with _client(_app) as c:
+        shown = (await c.get(f"/paper/strategies/{stored.id}/triggers")).json()["triggers"]
+    assert [(r["id"], r["state"], r["waiting"]) for r in shown] == [(first, "fired", True)]
+    assert await _tick(market, monitor, keys[0], "119.00", start + 2 * MINUTE) == 0
+    (again,) = await _stops(db, stored.id)
+    assert (again.trigger.id != first, again.trigger.contract_id, again.trigger.direction, again.trigger.level) == (
+        True, ids[0], "above", Decimal("120.00"))
+    assert await _tick(market, monitor, keys[0], "121.00", start + 3 * MINUTE) == 1  # it watches again
+    assert broker.sends == []
+
+
+async def test_unanswered_it_waits_five_minutes(db, notified, broker):  # noqa: F811
+    _app, stored, _ids, _first, market, keys, monitor = await _fired(db)
+    start = market.at
+    await _tick(market, monitor, keys[0], "119.00", start + 4 * MINUTE)
+    assert await _stops(db, stored.id) == []
+    await _tick(market, monitor, keys[0], "119.00", start + 6 * MINUTE)
+    assert len(await _stops(db, stored.id)) == 1
+
+
+async def test_the_exit_answer_sets_nothing_again(db, notified, broker):  # noqa: F811
+    _app, stored, _ids, _first, market, keys, monitor = await _fired(db)
+    start = market.at
+    await _answer(db, stored, "exit", start)
+    await _tick(market, monitor, keys[0], "119.00", start + 10 * MINUTE)
+    assert await _stops(db, stored.id) == []
+
+
+async def test_a_stop_the_user_sets_replaces_the_waiting_one(db, notified, broker):  # noqa: F811
+    app, stored, ids, _first, market, keys, monitor = await _fired(db)
+    start = market.at
+    mine = await _leg_stop(app, stored.id, ids[0], "150.00")
+    await _tick(market, monitor, keys[0], "119.00", start + 10 * MINUTE)
+    assert [r.trigger.id for r in await _stops(db, stored.id)] == [mine]
+
+
+async def test_a_leg_closed_while_waiting_gets_no_stop(db, notified, broker):  # noqa: F811
+    app, stored, ids, _first, market, keys, monitor = await _fired(db)
+    start = market.at
+    await _post_orders(app, stored.id, [_order(stored, ids, 0, "exit")])
+    await _tick(market, monitor, keys[0], "119.00", start + 10 * MINUTE)
+    assert await _stops(db, stored.id) == []
+
+
+
+
+async def test_a_reached_index_exit_brings_back_the_leg_stops_it_disarmed(db, notified, broker):  # noqa: F811
+    app, stored, ids = await _position(db, "held")
+    leg = await _leg_stop(app, stored.id, ids[0])
+    await _index_stop(app, stored.id)
+    market, _keys, monitor = await _watch(db, ids)
+    market.tick(INDEX, "19900.00")
+    assert await monitor.step() == 1
+    start = market.at
+    assert await _stops(db, stored.id) == []
+    await _answer(db, stored, "continue", start)
+    market.at = start + MINUTE
+    market.tick(INDEX, "23000.00")
+    for key in _keys:
+        market.tick(key, "100.00")
+    await monitor.step()
+    await monitor.step()
+    back = {(r.trigger.kind, r.trigger.contract_id) for r in await _stops(db, stored.id)}
+    assert back == {("conditional_exit", None), ("leg_stop", ids[0])} and leg not in {
+        r.trigger.id for r in await _stops(db, stored.id)}

@@ -47,6 +47,12 @@ describe('a reached stop on a real position', () => {
     expect(w.get('[data-testid="stop-gone-1"]').text()).toContain('The conditional exit was reached at')
     w.unmount()
   })
+  it('a reached stop that waits to be set again says what it waits for', async () => {
+    list = [trig({ waiting: true })]
+    const w = await open('real')
+    expect(w.get('[data-testid="stop-gone-0"]').text()).toBe('No stop on this leg now. It is set again once you continue (or after 5 minutes) and the price is below 100.00.')
+    w.unmount()
+  })
   it('a paper position shows neither line', async () => {
     list = [trig(), trig({ id: 9, kind: 'conditional_exit', contract_id: null })]
     const w = await open('paper')

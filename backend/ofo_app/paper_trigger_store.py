@@ -34,6 +34,28 @@ _FOR = text(f"SELECT {_TRIGGER_COLUMNS}, t.created_at, t.fired_at, t.cancelled_a
 _ARMED_SQL = (f"SELECT {_TRIGGER_COLUMNS}, s.user_ref, s.name, s.underlying AS strategy_underlying "  # noqa: S608
               "FROM public.paper_triggers AS t JOIN public.strategies AS s ON s.id = t.strategy_id "
               "WHERE t.fired_at IS NULL AND t.cancelled_at IS NULL AND s.deleted_at IS NULL AND {scope} ORDER BY t.id")
+#: ADR-330 (70), ADR-331 (proposed): the reached stops to be set again, read from what is already stored (no column of
+#: its own). ``f`` = the fired stop whose alert is unanswered or answered continue (an exit answer, or a close by the
+#: system, ends it); ``t`` = that stop and the ones the same fire disarmed (cancelled within seconds of it). A newer
+#: stop for the same leg or exit (set by the user, or set again) ends the wait. ``since`` is the record's time, the
+#: monitor's own clock.
+_WAITING_SQL = (
+    f"SELECT DISTINCT {_TRIGGER_COLUMNS}, s.user_ref, s.name, s.underlying AS strategy_underlying, "  # noqa: S608
+    "r.stored_at AS since, COALESCE(g.answer = 'continue', FALSE) AS continued "
+    "FROM public.paper_triggers AS f "
+    "JOIN public.real_action_records AS r ON r.trigger_id = f.id AND r.action = 'stop_fired' "
+    "JOIN public.adjustment_suggestions AS g ON g.strategy_id = f.strategy_id "
+    "AND g.kind = 'real_stop_fired' AND g.rule_id = 'stop.' || f.id "
+    "JOIN public.paper_triggers AS t ON t.strategy_id = f.strategy_id "
+    "AND (t.id = f.id OR t.cancelled_at BETWEEN f.fired_at AND f.fired_at + INTERVAL '5 seconds') "
+    "JOIN public.strategies AS s ON s.id = f.strategy_id "
+    "WHERE f.fired_at IS NOT NULL AND (g.answer IS NULL OR g.answer = 'continue') AND s.deleted_at IS NULL "
+    "AND EXISTS (SELECT 1 FROM public.paper_orders AS o WHERE o.strategy_id = f.strategy_id) "
+    "AND NOT EXISTS (SELECT 1 FROM public.paper_triggers AS n WHERE n.strategy_id = t.strategy_id "
+    "AND n.kind = t.kind AND n.id > t.id AND n.contract_id IS NOT DISTINCT FROM t.contract_id) "
+    "AND {scope} ORDER BY t.id")
+
+
 def _armed() -> tuple[Any, dict]:
     from ofo_app.scenario_mode import scope_clause  # noqa: PLC0415 - the one isolation helper
     clause, params = scope_clause("s")
@@ -125,6 +147,20 @@ async def add(conn: Any, strategy_id: int, new: NewTrigger) -> int:
 async def cancel(conn: Any, strategy_id: int, trigger_id: int | None = None) -> list[int]:
     """Cancels one armed trigger of the strategy (or every armed one when ``trigger_id`` is None); the ids cancelled."""
     return [int(r.id) for r in (await conn.execute(_CANCEL, {"sid": strategy_id, "id": trigger_id})).all()]
+
+
+@dataclass(frozen=True)
+class WaitingTrigger:
+    armed: ArmedTrigger
+    since: datetime.datetime  # when it was reached
+    continued: bool  # the user answered "continue": only the price is waited for
+
+
+async def waiting(conn: Any) -> list[WaitingTrigger]:
+    listing, scope = _scoped(_WAITING_SQL)
+    return [WaitingTrigger(ArmedTrigger(_trigger(r), r.user_ref, r.name, r.strategy_underlying), r.since,
+                           bool(r.continued))
+            for r in (await conn.execute(listing, scope)).all()]
 
 
 async def list_for(conn: Any, strategy_id: int) -> list[TriggerRow]:

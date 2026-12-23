@@ -2290,6 +2290,7 @@ class TriggerOut(ApiModel):
     created_at: datetime.datetime
     fired_at: datetime.datetime | None
     cancelled_at: datetime.datetime | None
+    waiting: bool = False  # ADR-330 (70): reached (or disarmed by that fire) and waiting to be set again
     set_before_adjustment: bool = False  # D-03 (ADR-317 (7)): armed index exit older than the latest paper adjustment
     adjustment_note: CatalogueText | None = None  # the server's sentence naming the new short strike on that side
     #: R6 (ADR-330 (64)): an old armed paper stop on a REAL (or unreadable) position stays stored but is never live: its
@@ -2394,12 +2395,15 @@ async def _triggers_out(db: Any, strategy_id: int, already_set: bool = False,
         kind = "unknown"  # answered as success, the lines fail closed (no live paper stop)
     off = kind in _NO_PAPER_ACTION_KINDS  # R6: an unreadable position has no live stop (a real one has: Lane R1)
     recs: dict[int, Any] = {}
+    again: set[int] = set()  # ADR-330 (70): reached stops waiting to be set again
     if position_kind.takes_records(kind):  # Lane R1: the stop's record, by trigger (a failed read: none)
         try:
             async with db.begin_nested():
                 for rec in await real_action_store.load(db, strategy_id):
                     if rec.trigger_id is not None:
                         recs[rec.trigger_id] = rec
+                again = {x.armed.trigger.id for x in await paper_trigger_store.waiting(db)
+                         if x.armed.trigger.strategy_id == strategy_id}
         except SQLAlchemyError:
             _LOG.warning("records of strategy %s could not be read for the stops answer", strategy_id, exc_info=True)
     return TriggersOut.model_validate({
@@ -2416,7 +2420,7 @@ async def _triggers_out(db: Any, strategy_id: int, already_set: bool = False,
             _identity(found[r.trigger.contract_id])),
         "underlying": r.trigger.underlying,
         "state": "not_applicable" if off and _state(r) == "armed" else _state(r), "created_at": r.created_at,
-        "fired_at": r.fired_at, "cancelled_at": r.cancelled_at,
+        "fired_at": r.fired_at, "cancelled_at": r.cancelled_at, "waiting": r.trigger.id in again,
         "set_before_adjustment": r.trigger.id in marks, "adjustment_note": marks.get(r.trigger.id),
         "not_applicable_text": position_kind.line_of(kind) if off and _state(r) == "armed" else None,
         "stored_not_sent": position_kind.takes_records(kind) or None,

@@ -67,10 +67,15 @@ const stopReason = (i) => paperPriceReason(stopOf(i).level)
 const firedAt = (match) => (triggers.value ?? []).filter((t) => t.state === 'fired' && match(t)).map((t) => t.fired_at).sort().pop() ?? null
 const armed = (match) => (triggers.value ?? []).some((t) => t.state === 'armed' && match(t))
 const isExit = (t) => t.kind === 'conditional_exit'
+// ADR-330 (70): a reached stop that waits to be set again, and what it waits for
+const waitingOf = (match) => (triggers.value ?? []).find((t) => t.waiting === true && match(t)) ?? null
+const againText = (t, what) => `It is set again once you continue (or after 5 minutes) and ${what} is ${t.direction === 'above' ? 'below' : 'above'} ${t.level_text}.`
 const legGoneText = (l) => {
   if (props.kind !== 'real') return null
   const onLeg = (t) => t.kind === 'leg_stop' && String(t.contract_id) === String(l.contractId)
   if (armed(onLeg)) return null
+  const soon = waitingOf(onLeg)
+  if (soon) return `No stop on this leg now. ${againText(soon, 'the price')}`
   const own = firedAt(onLeg)
   if (own) return `No stop on this leg now. Its stop was reached at ${istStamp(own)}.`
   const exit = armed(isExit) ? null : firedAt(isExit)
@@ -78,6 +83,8 @@ const legGoneText = (l) => {
 }
 const exitGoneText = computed(() => {
   if (props.kind !== 'real' || armed(isExit)) return null
+  const soon = waitingOf(isExit)
+  if (soon) return `No conditional exit now. ${againText(soon, props.underlying || 'the index')}`
   const at = firedAt(isExit)
   return at ? `No conditional exit now. One was reached at ${istStamp(at)}.` : null
 })
