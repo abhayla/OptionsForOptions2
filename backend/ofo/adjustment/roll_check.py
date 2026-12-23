@@ -14,10 +14,10 @@ from decimal import ROUND_CEILING, ROUND_FLOOR, Decimal, InvalidOperation
 
 from ofo.adjustment import playbook_eval as pe
 from ofo.adjustment.approaches import ROLL_MARKET_PERCENT, ROLL_TARGET_DELTA
+from ofo.money import PAISE
 
 KINDS = ("weekly", "monthly")
 _HUNDRED = Decimal(100)
-_PAISA = Decimal("0.01")
 _PLACES = 4
 _NONE = Decimal(0)
 _SHOWN = Decimal("0.0001")
@@ -136,7 +136,7 @@ def _inside(kind: str, roll: Decimal, alerts: Alerts) -> Conflict | None:
     points, level = alerts.points.get(kind), alerts.level
     if points is None or not level or roll * level > points * _HUNDRED:
         return None
-    return Conflict(ROLL_MARKET_PERCENT, kind, roll, (points * _HUNDRED / level).quantize(_PAISA, ROUND_CEILING),
+    return Conflict(ROLL_MARKET_PERCENT, kind, roll, (points * _HUNDRED / level).quantize(PAISE, ROUND_CEILING),
                     _shown(points, ROUND_CEILING))
 
 

@@ -320,6 +320,15 @@
             ],
             "title": "Refusal"
           },
+          "setting_words": {
+            "anyOf": [
+              {},
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Setting Words"
+          },
           "side": {
             "anyOf": [
               {
