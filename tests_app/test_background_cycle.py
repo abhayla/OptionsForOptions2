@@ -1264,7 +1264,8 @@ def _why_unpriced(w, market, spot, rates, body) -> dict:
     out = {}
     for a in offered_now(body, tracked.adjustments_used):
         built, priced = priced_approach(a, tracked, market, spot.value, rates, PREFS.approach, roll_basis=basis,
-                                       alerts=adjustment_check.alert_lines_of(body, tracked.position, market, PREFS.approach))
+                                        alerts=adjustment_check.alert_lines_of(body, tracked.position, market,
+                                                                               PREFS.approach))
         out[a] = (None if built is None else (built.refusal, len(built.trades)),
                   None if priced is None else (priced.reason, priced.charges_known))
     return out
