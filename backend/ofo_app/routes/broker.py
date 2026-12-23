@@ -225,7 +225,7 @@ async def refusal_message(code: RefusalCode) -> RefusalOut:
 
 @router.get(LOGIN_PATH, response_model=BrokerRedirectOut, status_code=302)
 async def zerodha_login(request: Request, user_ref: str = Depends(current_user_ref)) -> object:  # noqa: FAST002
-    if cross_site.is_background_load_from_elsewhere(request.headers):
+    if cross_site.refuses_login(request.headers):
         refuse_cross_site()  # #129: no state issued, no cookie set or cleared
     rt = runtime(request)
     try:

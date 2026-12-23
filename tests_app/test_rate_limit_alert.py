@@ -48,8 +48,8 @@ def _assert_alert(sent: Sent) -> None:
     assert args == ("warning", "Kite is rate-limiting the platform",
                     "Three or more rate-limit answers (429) from Kite within one minute.")
     assert kwargs["type"] == "kite_rate_limit"
-    stamp = datetime.datetime.strptime(kwargs["dedupe_key"], "kite-429-burst-%Y-%m-%d-%H%M").replace(tzinfo=IST)
-    assert abs(datetime.datetime.now(IST) - stamp) < datetime.timedelta(minutes=2)
+    stamp = datetime.datetime.strptime(kwargs["dedupe_key"], "kite-429-burst-%Y-%m-%d-%H").replace(tzinfo=IST)
+    assert abs(datetime.datetime.now(IST) - stamp) < datetime.timedelta(minutes=61)
 
 
 def test_the_api_process_sends_the_alert(limiter, monkeypatch):

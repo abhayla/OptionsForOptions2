@@ -361,7 +361,10 @@ def state_of(tracked: Tracked, market: MarketInputs, spot: SpotAnswer, margin: M
     default: the strategy's stored entry facts, ``adjustment_readers.entry_facts_in``; None = none stored), so the
     check's cheapest approach builds every roll exactly as the Compare does. Contract step 3: the stop lines are
     read HERE, once, from ``settings_in_force.stops_of`` (REQUIRED ``resolved``, no default; None = the stops are not
-    supplied, so every stop answers "not checked"), and the evaluator compares the loss to them and nothing else."""
+    supplied, so every stop answers "not checked"), and the evaluator compares the loss to them and nothing else.
+    #126 (ADR-058): with ``tracked.contract_gone`` the prices are never fresh, whatever the feed's health says."""
+    if tracked.contract_gone:
+        fresh = False
     gap = carry_gap_of(market.carry_gap_pct, user_values, strategy_layer)
     basis = basis_in_force(user_values, strategy_layer, entry_facts)
     position = tracked.position

@@ -199,14 +199,14 @@ def test_with_no_sender_installed_the_alert_is_logged_as_not_sent(caplog) -> Non
     assert "alert NOT sent (no Notifier transport)" in caplog.text
 
 
-def test_each_burst_has_its_own_dedupe_key() -> None:
-    """#521: a fixed key would make the Notifier drop every burst after the first."""
+def test_the_dedupe_key_is_per_hour_so_sustained_429s_alert_at_most_hourly() -> None:
+    """#521: a fixed key would drop every later burst; a per-minute key sends 60 alerts an hour."""
     notifier = Recorder()
     limiter, _ = make(notifier=notifier)
     for _ in range(3):
         limiter.note_429(OTHER, KEY, "u1")
     (payload,) = notifier.sent
-    assert re.fullmatch(r"kite-429-burst-\d{4}-\d{2}-\d{2}-\d{4}", payload["dedupeKey"]), payload
+    assert re.fullmatch(r"kite-429-burst-\d{4}-\d{2}-\d{2}-\d{2}", payload["dedupeKey"]), payload
     assert TOKEN not in json.dumps(payload)
 
 

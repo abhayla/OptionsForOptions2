@@ -608,6 +608,7 @@ async def adjustment_approaches(  # noqa: PLR0913, PLR0915 - FastAPI dependencie
         raise StrategyRefused("user_input_request_not_available", Failure.CONFLICT) from None
     if tracked is None:  # not this user's, or no such strategy: nothing priced (attack 1)
         raise StrategyRefused("user_input_request_not_available", Failure.NOT_FOUND)
+    _refuse_gone_contract(tracked)
     rates = rates if isinstance(rates, ChargeRates) else None
     # ADR-243: the roll basis in force for THIS strategy (plan, else the user's own, else the admin default) with its
     # stored entry facts; every roll below is built on it and names it (step_basis / step_value / basis_source)
@@ -696,6 +697,13 @@ async def adjustment_approaches(  # noqa: PLR0913, PLR0915 - FastAPI dependencie
         reply["timing"] = {"engine_seconds": Decimal(f"{engine:.4f}"), "total_seconds": Decimal(f"{total:.4f}"),
                            "approaches": len(built_list)}
     return AdjustApproachesOut.model_validate(reply)
+
+
+def _refuse_gone_contract(tracked: Tracked) -> None:
+    """#126 (ADR-058): the market read prices a leg from the instrument list read at start-up, so a contract no longer
+    live is still quoted there; nothing is built or priced from it."""
+    if tracked.contract_gone:
+        raise StrategyRefused("gate_contract_not_live", Failure.CONFLICT)
 
 
 def _state_prices(reply: dict[str, Any], market: MarketInputs) -> None:
@@ -799,6 +807,7 @@ async def refuse_take_profit_at_loss(approach_id: str | None, strategy_id: int, 
     tracked = await tracked_reader(strategy_id, rates)
     if tracked is None:
         raise StrategyRefused("user_input_request_not_available", Failure.NOT_FOUND)
+    _refuse_gone_contract(tracked)
     market = await get_market_reader()(tracked, ctx)
     tracked = as_of_market(tracked, market)
     spot = await index_spot_of(market, get_rest_spot_reader(), tracked.position.underlying, ctx)

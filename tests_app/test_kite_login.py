@@ -262,12 +262,22 @@ def test_live_states_are_capped_and_purging_counts_only_the_oldest():
     assert store.ops - before == 20 and len(store._states) == 1  # noqa: PLR2004
 
 
-@pytest.mark.parametrize("site", ["cross-site", "same-site"])
-@pytest.mark.parametrize("dest", ["image", "iframe", "empty", "script", None])
-async def test_another_sites_background_load_of_the_login_link_issues_no_state(site, dest):
+_REFUSED_LOGINS = [
+    *[{"Sec-Fetch-Site": site} | ({"Sec-Fetch-Dest": dest} if dest else {})  # a background load or a navigation
+      for site in ("cross-site", "same-site") for dest in ("document", "image", "iframe", "empty", "script", None)],
+    # a prefetch or prerender arrives as the user's own (Sec-Fetch-Site none) although nobody asked for the page
+    {"Sec-Fetch-Site": "none", "Sec-Fetch-Dest": "document", "Sec-Purpose": "prefetch"},
+    {"Sec-Fetch-Site": "none", "Sec-Fetch-Dest": "document", "Sec-Purpose": "prefetch;prerender"},
+    {"Sec-Fetch-Site": "same-origin", "Sec-Purpose": "prefetch;anonymous-client-ip"},
+    {"Purpose": "prefetch"},
+    {"Purpose": "Prerender"},
+]
+
+
+@pytest.mark.parametrize("headers", _REFUSED_LOGINS)
+async def test_a_login_link_hit_the_owner_did_not_ask_for_issues_no_state(headers):
     """#129: 20 such hits from a page the owner merely visits locked him out of Zerodha login for ten minutes."""
     app = _app(FakeKite(), RecordingDB())
-    headers = {"Sec-Fetch-Site": site} | ({"Sec-Fetch-Dest": dest} if dest else {})
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://t") as ac:
         for _ in range(broker_routes.MAX_LIVE_STATES + 1):
             response = await ac.get(broker_routes.LOGIN_PATH, headers=headers)
@@ -280,8 +290,6 @@ async def test_another_sites_background_load_of_the_login_link_issues_no_state(s
     {"Sec-Fetch-Site": "same-origin", "Sec-Fetch-Dest": "document"},  # a click in the app
     {"Sec-Fetch-Site": "same-origin", "Sec-Fetch-Dest": "empty"},
     {"Sec-Fetch-Site": "none", "Sec-Fetch-Dest": "document"},  # typed address or bookmark
-    {"Sec-Fetch-Site": "cross-site", "Sec-Fetch-Dest": "document"},  # a top-level link from another page
-    {"Sec-Fetch-Site": "same-site", "Sec-Fetch-Dest": "document"},  # e.g. the app on another port
     {},
 ])
 async def test_the_owners_own_login_still_issues_a_state(headers):

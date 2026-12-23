@@ -2,7 +2,9 @@
 
 ``ofo.broker.rate_limit`` calls ``send`` synchronously, from the event loop or from a worker thread, in the middle of
 a Kite read. So the send runs on its own short-lived thread: the read never waits for it and never sees its failure
-(``notifier.notify`` logs every answer but ``sent``). Every process that calls Kite installs this at start-up.
+(``notifier.notify`` logs every answer but ``sent``). The API app and the background worker install this at start-up.
+The hand-run commands that also call Kite (``history_finalize``, the one-shot ``catalogue_load``) do not: a burst there
+is only logged, as "alert NOT sent".
 """
 from __future__ import annotations
 

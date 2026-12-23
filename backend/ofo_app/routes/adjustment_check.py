@@ -513,7 +513,7 @@ async def run_check(  # noqa: PLR0913 - the route's inputs, passed on
         "playbook": {"source": resolved.source, "id": resolved.playbook_id, "status": resolved.status,
                      "draft": resolved.draft},
         "stage": {"name": None, "index": None}, "withheld": None, "results": []}
-    fresh = check.prices_fresh(ctx) and not tracked.contract_gone  # #126: a gone contract has no live price
+    fresh = False if tracked.contract_gone else check.prices_fresh(ctx)  # #126: a gone contract has no live price
     reply["paused"] = await pause_in_force(db, user_ref, strategy_id, market.now)
     if resolved.body is None or reply["paused"] is not None:  # A-38: paused -> shown with its end, not evaluated
         return CheckRun(AdjustmentCheckOut.model_validate(reply), body=resolved.body, tracked=tracked, market=market,

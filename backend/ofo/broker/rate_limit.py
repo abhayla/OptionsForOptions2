@@ -387,7 +387,7 @@ class RateLimiter:
         payload = {"project": "optionsforoptions2", "severity": "warning", "type": "kite_rate_limit",
                    "title": KITE_RATE_LIMIT_ALERT_TITLE,
                    "body": KITE_RATE_LIMIT_ALERT_BODY,
-                   "dedupeKey": f"kite-429-burst-{datetime.datetime.now(IST):%Y-%m-%d-%H%M}"}  # one per burst
+                   "dedupeKey": f"kite-429-burst-{datetime.datetime.now(IST):%Y-%m-%d-%H}"}  # at most one an hour
         try:
             sent = self._notifier.send(payload)
         except Exception:  # noqa: BLE001 - an alert failure must never block or fail a Kite read

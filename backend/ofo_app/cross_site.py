@@ -43,7 +43,13 @@ def refuses_change(method: str, headers: Mapping[str, str], netloc: str, fronten
     return method in MUTATING_METHODS and from_another_site(headers, netloc, frontend_origin)
 
 
-def is_background_load_from_elsewhere(headers: Mapping[str, str]) -> bool:
-    """Another site's page fetching, framing or loading a URL of this app: not a navigation the user can see (#129).
-    A same-origin click, a typed address, a bookmark and a top-level link from anywhere are not."""
-    return headers.get("sec-fetch-site") in {"cross-site", "same-site"} and headers.get("sec-fetch-dest") != "document"
+def refuses_login(headers: Mapping[str, str]) -> bool:
+    """The Zerodha login link (#129). It is a GET that issues one of a capped number of login states, so it answers
+    only the user's own navigation: refused for another site's page whatever it does with the link (a background load,
+    a link, a window it re-navigates), and for a prefetch or prerender, which a browser sends with
+    ``Sec-Fetch-Site: none`` although nobody asked for the page. A click in the app, a typed address, a bookmark and a
+    client that sends none of these headers pass."""
+    purpose = f"{headers.get('sec-purpose', '')} {headers.get('purpose', '')}".lower()
+    if "prefetch" in purpose or "prerender" in purpose:
+        return True
+    return headers.get("sec-fetch-site") in {"cross-site", "same-site"}
