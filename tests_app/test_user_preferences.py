@@ -239,3 +239,41 @@ async def test_a_back_dated_raw_insert_is_refused(db):
                                   "effective_from) VALUES ('user-a', :k, 1, clock_timestamp() - interval '1 minute')"),
                              {"k": KEY})
     assert getattr(info.value.orig, "sqlstate", None) == "OF033"
+
+
+# ---- ADR-331 (3): a roll setting never lands inside the user's own alert --------------------------------------------
+
+PERCENT = "adjustments.roll_percent_weekly"
+ALERT_REFUSAL = ("Not saved. Your alert fires within 0.75% of a sold strike, so a roll to 0.5% would set it off again "
+                 "at once. The roll distance must be more than 0.75%.")
+
+
+async def test_a_roll_distance_inside_the_alert_and_a_delta_above_it_are_refused_and_write_nothing(db):
+    app, _stored, _body = await _untyped(db)
+    user = next(iter(_users(app)))
+    async with _client(app) as c:
+        near = await c.post(f"{PREFS}/{PERCENT}", json={"value": "0.5"})
+        delta = await c.post(f"{PREFS}/adjustments.short_delta_weekly", json={"value": "0.35"})
+        wide = await c.post(f"{PREFS}/{PERCENT}", json={"value": "0.8"})
+    assert (near.status_code, near.json()["reason"]) == (422, ALERT_REFUSAL)
+    assert delta.status_code == 422 and "delta 0.35" in delta.json()["reason"]
+    assert wide.status_code == 200, wide.text
+    history = await store.history(db, user)
+    assert history["adjustments.short_delta_weekly"] == [] and [r.value for r in history[PERCENT]] == [D("0.8")]
+
+
+async def test_the_same_check_runs_when_the_alert_side_changes(db):
+    app, _stored, _body = await _untyped(db)
+    async with _client(app) as c:
+        wide_alert = await c.post(f"{PREFS}/{KEY}", json={"value": "1.2"})  # target delta basis: allowed
+        assert wide_alert.status_code == 200, wide_alert.text
+        assert (await c.post(f"{PREFS}/{KEY}/reset", json={})).status_code == 200
+        assert (await c.post(f"{PREFS}/adjustments.roll_basis", json={"value": "3"})).status_code == 200
+        refused = await c.post(f"{PREFS}/{KEY}", json={"value": "1.2"})
+        standard = (await c.get("/api/playbooks", params={"type": "ic"})).json()["playbooks"][0]
+        body = (await c.get(f"/api/playbooks/{standard['id']}")).json()["body"]
+        body["triggers"]["T-01"]["weekly"] = ["1.25", "0.5", "0.3"]
+        own = await c.post("/api/playbooks", json={"type": "ic", "name": "Wide alert", "body": body})
+    assert refused.status_code == 422 and "within 1.2% of a sold strike" in refused.json()["reason"]
+    assert own.status_code == 409, own.text
+    assert "This alert fires within 1.25% of a sold strike" in own.json()["what_happened"]

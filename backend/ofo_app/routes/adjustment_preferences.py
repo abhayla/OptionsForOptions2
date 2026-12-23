@@ -30,12 +30,13 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Depends
 from ofo import settings as registry_mod
 from ofo.adjustment import preferences as prefs_mod
+from ofo.adjustment.approaches import ROLL_MARKET_PERCENT
 from ofo.errors.explanations import ExplanationText, render_explanation
 from ofo.settings import SettingRefused
 from pydantic import BaseModel, ConfigDict, StrictStr
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ofo_app import user_preferences_store as store
+from ofo_app import roll_setting_check, user_preferences_store as store
 from ofo_app.api_models import ApiModel, CatalogueText, Identifier, Money
 from ofo_app.db import get_db
 from ofo_app.errors import ClosedRoute, respond
@@ -159,6 +160,13 @@ async def _write(db: AsyncSession, user: str, key: str, raw: str | None, note: s
             await store.reset_preference(db, user, key, note)
         else:
             await store.set_preference(db, user, key, raw, note)
+        conflict = await roll_setting_check.preference_conflict(db, user, key)  # ADR-331 (3)
+        if conflict is not None:
+            await db.rollback()
+            template = ("adjust_preference_refused_roll_alert" if conflict.basis == ROLL_MARKET_PERCENT
+                        else "adjust_preference_refused_roll_delta")
+            return respond(RefusedOut(reason=render_explanation(template, alert=format(conflict.alert, "f"),
+                                                                value=format(conflict.value, "f"))), 422)
         await db.commit()
     except SettingRefused as exc:
         await db.rollback()

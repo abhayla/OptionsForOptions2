@@ -1064,6 +1064,7 @@ async def save_rules(  # noqa: PLR0913 - FastAPI dependencies, one per input
             pb_routes.precheck(stype, data.body)  # the editor's own check: body shape, keys, stage coverage
         except stages.StageProblem as exc:
             raise pb_routes.refused(exc) from None
+        await pb_routes.refuse_alert_over_roll(db, user_ref, data.body)  # ADR-331 (3)
         keep = plan is not None and plan.playbook_id is not None
         source_id = plan.playbook_id if keep and plan is not None else (await store.active_for(db, user_ref, stype)).id
         base = plan.body if plan is not None else (await store.active_for(db, user_ref, stype)).body

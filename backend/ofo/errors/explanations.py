@@ -2630,6 +2630,15 @@ _EXPLANATIONS: tuple[ExplanationTemplate, ...] = (
     ExplanationTemplate("adjust_preference_refused_above_cap", "rule",
                         "{label} can be at most {limit}, the limit your administrator set. Enter {limit} or less.",
                         {"label": RegistryText, "limit": Recorded}),
+    # ADR-331 (3): a save that would let a roll set an alert off again is refused (pending owner read)
+    ExplanationTemplate("adjust_preference_refused_roll_alert", "rule",
+                        "Not saved. Your alert fires within {alert}% of a sold strike, so a roll to {value}% would set "
+                        "it off again at once. The roll distance must be more than {alert}%.",
+                        {"alert": Recorded, "value": Recorded}),
+    ExplanationTemplate("adjust_preference_refused_roll_delta", "rule",
+                        "Not saved. Your delta alert fires at {alert}, so a roll to delta {value} would set it off "
+                        "again at once. The target delta must be {alert} or less.",
+                        {"alert": Recorded, "value": Recorded}),
     # GC-ALERT1 (REQ-170 AC-4, ADR-236 (2)): an alert record's words and a held alert's reason (pending owner read);
     # the alert gate's constants are tested equal to these texts (tests/strategy/test_alert_texts.py)
     ExplanationTemplate("alert_record_worse_than_last", "what_triggered", "Worse than the last one"),

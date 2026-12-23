@@ -32,6 +32,7 @@ from ofo.errors.gate_slots import (
     LegContract,
     LegRef,
     OrderRef,
+    PlainNumber,
     PlaybookField,
     PlaybookName,
     PlaybookTypeName,
@@ -1457,6 +1458,15 @@ _ADJUSTMENT_TEMPLATES: tuple[MessageTemplate, ...] = (
           "{leg} goes to {strikes}: the strike your roll setting names is inside your own alert, so the first strike "
           "outside it is used.", "The roll is built at this strike.", "Nothing is blocked.",
           "Change your alert or your roll setting if you want another strike.", {"leg": LegRef, "strikes": Strikes}),
+    # ADR-331 (3): the same check when alerts are saved (a playbook or one trade's rules)
+    _gate("playbook_alert_over_roll_distance", _UI, 205,
+          "This alert fires within {alert}% of a sold strike, so your roll distance of {value}% would set it off again "
+          "at once.", "Nothing was saved.", "This save.",
+          "Enter an alert below {value}%, or first widen your roll distance.", {"alert": PlainNumber, "value": PlainNumber}),
+    _gate("playbook_alert_under_roll_delta", _UI, 206,
+          "This delta alert fires at {alert}, so your roll target delta of {value} would set it off again at once.",
+          "Nothing was saved.", "This save.", "Enter an alert of {value} or more, or first lower your target delta.",
+          {"alert": PlainNumber, "value": PlainNumber}),
     _gate("adjust_roll_would_cross", _UI, 109,
           "Moving {leg} to {strikes} would cross the other short leg at {other}.",
           _ADJ_REFUSED, _ADJ_BLOCKED, _ADJ_PICK_OTHER, {"leg": LegRef, "strikes": Strikes, "other": Strikes}),

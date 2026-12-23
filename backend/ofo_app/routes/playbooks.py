@@ -26,6 +26,7 @@ from typing import Annotated, Any, Literal
 from fastapi import APIRouter, Depends, Query
 from ofo.adjustment import playbook_eval as pe
 from ofo.adjustment import playbook_stages as stages
+from ofo.adjustment.approaches import ROLL_MARKET_PERCENT
 from ofo.adjustment.playbook_text import name_shown
 from ofo.adjustment.playbook_types import SHOWN_NAMES, TYPE_KEYS
 from ofo.adjustment.preferences import Preferences
@@ -46,7 +47,7 @@ from ofo.strategy.stored_form import shown_name
 from pydantic import BaseModel, ConfigDict
 
 from ofo_app import adjustment_check as check
-from ofo_app import entry_facts_store, paper_store, scenario_mode, strategy_store
+from ofo_app import entry_facts_store, paper_store, roll_setting_check, scenario_mode, strategy_store
 from ofo_app import playbook_store as store
 from ofo_app.api_models import ApiModel, CatalogueText, Identifier
 from ofo_app.db import get_db, release_connection
@@ -175,6 +176,19 @@ def _refused(exc: store.PlaybookStoreError | stages.StageProblem) -> StrategyRef
 #: Public name for the editor's refusal, shared with the system playbook routes (GC-SET step 9): the admin's
 #: system editor refuses a body with exactly the user editor's words.
 refused = _refused
+
+
+async def refuse_alert_over_roll(db: Any, user_ref: str, body: object) -> None:
+    """ADR-331 (3): alerts that the user's roll setting would set off again at once are not saved or made active."""
+    if not isinstance(body, dict):
+        return  # the body check refuses it
+    conflict = await roll_setting_check.playbook_conflict(db, user_ref, body)
+    if conflict is None:
+        return
+    template = ("playbook_alert_over_roll_distance" if conflict.basis == ROLL_MARKET_PERCENT
+                else "playbook_alert_under_roll_delta")
+    raise StrategyRefused(template, Failure.CONFLICT,
+                          message=render(template, alert=conflict.alert, value=conflict.value))
 
 
 def _id(playbook_id: int) -> int:
@@ -324,6 +338,7 @@ async def create_playbook(data: CreateIn, db: Annotated[Any, Depends(get_db)],
     """Create, or save as new: the body may be a system playbook's. The new one is the user's own (no Draft label)."""
     async def work() -> PlaybookOut:
         _precheck(data.type, data.body)
+        await refuse_alert_over_roll(db, user_ref, data.body)
         made = await store.create(db, user_ref, data.type, _name(data.name), data.body)
         return await _out(db, user_ref, made, full=True)
     return await _run(db, work)
@@ -355,6 +370,7 @@ async def save_playbook(playbook_id: int, data: SaveIn, db: Annotated[Any, Depen
         current = await store.get(db, user_ref, _id(playbook_id))
         if not current.is_system:  # a system playbook goes straight to the store's refusal, row unchanged
             _precheck(current.strategy_type, data.body)
+            await refuse_alert_over_roll(db, user_ref, data.body)
         saved = await store.save_in_place(db, user_ref, playbook_id, data.body, data.version)
         return await _out(db, user_ref, saved, full=True)
     return await _run(db, work)
@@ -378,6 +394,9 @@ async def delete_playbook(playbook_id: int, db: Annotated[Any, Depends(get_db)],
 async def activate_playbook(playbook_id: int, db: Annotated[Any, Depends(get_db)],
                             user_ref: Annotated[str, Depends(current_user_ref)]) -> PlaybookOut:
     async def work() -> PlaybookOut:
+        chosen = await store.get(db, user_ref, _id(playbook_id))
+        if not chosen.is_system:  # going back to the standard one is never blocked
+            await refuse_alert_over_roll(db, user_ref, chosen.body)
         return await _out(db, user_ref, await store.make_active(db, user_ref, _id(playbook_id)), full=True)
     return await _run(db, work)
 
