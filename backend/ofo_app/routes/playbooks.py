@@ -178,12 +178,16 @@ def _refused(exc: store.PlaybookStoreError | stages.StageProblem) -> StrategyRef
 refused = _refused
 
 
-async def refuse_alert_over_roll(db: Any, user_ref: str, body: object) -> None:
-    """ADR-331 (3): alerts that the user's roll setting would set off again at once are not saved or made active."""
+async def refuse_alert_over_roll(db: Any, user_ref: str, body: object, *, before: object = None) -> None:
+    """ADR-331 (3): alerts that the roll setting in force would set off again at once are not saved or made active.
+    ``before``: the rules being edited; a conflict they already had, unchanged, does not block an edit of other
+    things."""
     if not isinstance(body, dict):
         return  # the body check refuses it
     conflict = await roll_setting_check.playbook_conflict(db, user_ref, body)
     if conflict is None:
+        return
+    if isinstance(before, dict) and await roll_setting_check.playbook_conflict(db, user_ref, before) == conflict:
         return
     template = ("playbook_alert_over_roll_distance" if conflict.basis == ROLL_MARKET_PERCENT
                 else "playbook_alert_under_roll_delta")
@@ -395,8 +399,7 @@ async def activate_playbook(playbook_id: int, db: Annotated[Any, Depends(get_db)
                             user_ref: Annotated[str, Depends(current_user_ref)]) -> PlaybookOut:
     async def work() -> PlaybookOut:
         chosen = await store.get(db, user_ref, _id(playbook_id))
-        if not chosen.is_system:  # going back to the standard one is never blocked
-            await refuse_alert_over_roll(db, user_ref, chosen.body)
+        await refuse_alert_over_roll(db, user_ref, chosen.body)  # ADR-331 (3), the standard one too
         return await _out(db, user_ref, await store.make_active(db, user_ref, _id(playbook_id)), full=True)
     return await _run(db, work)
 

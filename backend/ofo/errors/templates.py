@@ -1446,7 +1446,7 @@ _ADJUSTMENT_TEMPLATES: tuple[MessageTemplate, ...] = (
     _gate("adjust_roll_setting_not_beyond", _UI, 201,
           "{leg} is not rolled: your roll setting puts it at {strikes}, which is not farther from the market than "
           "where it is now.", _ADJ_REFUSED, _ADJ_BLOCKED,
-          "Change the roll setting to a wider distance, or compare the other approaches.",
+          "Change your roll setting, or compare the other approaches.",
           {"leg": LegRef, "strikes": Strikes}),
     _gate("adjust_roll_setting_not_inside", _UI, 202,
           "{leg} is not rolled in: your roll setting puts it at {strikes}, which is not nearer the market than where "

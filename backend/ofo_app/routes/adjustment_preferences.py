@@ -161,11 +161,12 @@ async def _write(db: AsyncSession, user: str, key: str, raw: str | None, note: s
             await store.reset_preference(db, user, key, note)
         else:
             await store.set_preference(db, user, key, raw, note)
-        conflict = await roll_setting_check.preference_conflict(db, user, key)  # ADR-331 (3)
-        if conflict is not None:
+        found = await roll_setting_check.preference_conflict(db, user, key)  # ADR-331 (3)
+        if found is not None:
             await db.rollback()
+            conflict, on_trade = found
             template = ("adjust_preference_refused_roll_alert" if conflict.basis == ROLL_MARKET_PERCENT
-                        else "adjust_preference_refused_roll_delta")
+                        else "adjust_preference_refused_roll_delta") + ("_trade" if on_trade else "")
             return respond(RefusedOut(reason=render_explanation(template, alert=format(conflict.alert, "f"),
                                                                 value=format(conflict.value, "f"))), 422)
         await db.commit()

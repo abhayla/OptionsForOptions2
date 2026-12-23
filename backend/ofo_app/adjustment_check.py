@@ -57,6 +57,7 @@ from ofo.adjustment.approaches import (
     Position,
     RollBasis,
     is_expiry_day,
+    strictest,
 )
 from ofo.adjustment.compare import Cheapest, Column, MarginRead, cheapest_approach
 from ofo.adjustment.offered import offered_now
@@ -323,6 +324,9 @@ def alert_lines_of(body: Mapping | None, position: Position, market: MarketInput
                                  days_left=(expiry - ist.date()).days if kind else None, hhmm=hhmm,
                                  tighten_percent=_tighten(body, ist.date(), expiry, hhmm))
         out[expiry] = alert_lines.from_playbook(body, state)
+    near = min((x.expiry for x in position.legs), default=None)
+    if near in out:  # A-04: after the roll the check still reads the nearest expiry's stage until it is gone
+        out = {expiry: strictest(lines, out[near]) for expiry, lines in out.items()}
     return out
 
 

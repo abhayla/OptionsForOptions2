@@ -2639,6 +2639,16 @@ _EXPLANATIONS: tuple[ExplanationTemplate, ...] = (
                         "Not saved. Your delta alert fires at {alert}, so a roll to delta {value} would set it off "
                         "again at once. The target delta must be {alert} or less.",
                         {"alert": Recorded, "value": Recorded}),
+    ExplanationTemplate("adjust_preference_refused_roll_alert_trade", "rule",
+                        "Not saved. One of your open trades has its own alert within {alert}% of a sold strike, so a "
+                        "roll to {value}% on that trade would set it off again at once. Change that trade's alert "
+                        "first, or keep the roll distance above {alert}%.",
+                        {"alert": Recorded, "value": Recorded}),
+    ExplanationTemplate("adjust_preference_refused_roll_delta_trade", "rule",
+                        "Not saved. One of your open trades has its own delta alert at {alert}, so a roll to delta "
+                        "{value} on that trade would set it off again at once. Change that trade's alert first, or "
+                        "keep the target delta at {alert} or less.",
+                        {"alert": Recorded, "value": Recorded}),
     # GC-ALERT1 (REQ-170 AC-4, ADR-236 (2)): an alert record's words and a held alert's reason (pending owner read);
     # the alert gate's constants are tested equal to these texts (tests/strategy/test_alert_texts.py)
     ExplanationTemplate("alert_record_worse_than_last", "what_triggered", "Worse than the last one"),

@@ -7,12 +7,14 @@ from __future__ import annotations
 
 import json
 from collections.abc import Mapping
+from decimal import Decimal, InvalidOperation
 from typing import Any
 
 from ofo.adjustment import preferences as prefs
 from ofo.adjustment import roll_check
 from ofo.adjustment.approaches import BASIS_CODES, ROLL_MARKET_PERCENT, ROLL_TARGET_DELTA
 from ofo.adjustment.playbook_types import SHOWN_NAMES
+from ofo.settings import layers
 from sqlalchemy import text
 
 from ofo_app import user_preferences_store
@@ -40,6 +42,48 @@ async def active_body(db: Any, user_ref: str, strategy_type: str) -> Mapping:
     return json.loads(body, parse_float=str)
 
 
+# A trade's own rules are its plan copy (ADR-245, ADR-330 (11)): the alerts watched on it, over the user's settings.
+_PLANS = text("SELECT p.body::text FROM public.strategy_adjustment_plans p "
+              "JOIN public.strategies s ON s.id = p.strategy_id "
+              "WHERE s.user_ref = :user_ref AND s.status <> 'closed' ORDER BY p.strategy_id")
+
+
+def _own(body: Mapping) -> Mapping:
+    found = body.get(layers.PLAN_SETTINGS) if isinstance(body, Mapping) else None
+    return found if isinstance(found, Mapping) else {}
+
+
+def _effective(values: Mapping, body: Mapping) -> dict:
+    """The roll settings in force on one trade: its own where they read as a number, else the user's."""
+    out = dict(values)
+    for key, raw in _own(body).items():
+        if key in CHECKED:
+            try:
+                out[key] = Decimal(str(raw))
+            except (InvalidOperation, ValueError):
+                continue
+    return out
+
+
+def _in_force(values: Mapping, body: Mapping) -> roll_check.Conflict | None:
+    """The first conflict between one set of alerts and the roll setting actually in force over it."""
+    values = _effective(values, body)
+    basis = BASIS_CODES.get(values[prefs.ROLL_BASIS])
+    if basis is None:
+        return None
+    return next(iter(roll_check.conflicts(basis, _percent(values), _delta(values), roll_check.alerts_of([body]))), None)
+
+
+def _trade_conflict(values: Mapping, body: Mapping, key: str) -> roll_check.Conflict | None:
+    """What a just-written preference ``key`` does to one trade's own rules: nothing when the trade has its own value
+    of that key, or has its own alerts only and the key is the no-playbook alert distance."""
+    if key in _own(body) or key == prefs.NEAR_LEVEL_PERCENT:
+        return None
+    found = _in_force(values, body)
+    wanted = ROLL_MARKET_PERCENT if key in _PERCENT else ROLL_TARGET_DELTA if key in _DELTA else None
+    return found if found is not None and wanted in (None, found.basis) else None
+
+
 _PERCENT = {prefs.ROLL_PERCENT_WEEKLY: "weekly", prefs.ROLL_PERCENT_MONTHLY: "monthly"}
 _DELTA = {prefs.SHORT_DELTA_WEEKLY: "weekly", prefs.SHORT_DELTA_MONTHLY: "monthly"}
 #: the preference keys whose save can put a roll inside an alert
@@ -54,9 +98,10 @@ def _delta(values: Mapping) -> dict:
     return {kind: values[key] for key, kind in _DELTA.items()}
 
 
-async def preference_conflict(db: Any, user_ref: str, key: str) -> roll_check.Conflict | None:
-    """The first conflict the just-written preference ``key`` makes, else None. A roll number the user is editing is
-    judged whatever their basis; a change of basis or of the alert distance is judged for the basis in force."""
+async def preference_conflict(db: Any, user_ref: str, key: str) -> tuple[roll_check.Conflict, bool] | None:
+    """The first conflict the just-written preference ``key`` makes, and whether it is with one open trade's own
+    rules; else None. Against the user's playbooks a roll number being edited is judged whatever their basis, a change
+    of basis or of the alert distance for the basis in force; against a trade, only what that trade would use."""
     if key not in CHECKED:
         return None
     values = await user_preferences_store.values_for(db, user_ref)
@@ -68,17 +113,18 @@ async def preference_conflict(db: Any, user_ref: str, key: str) -> roll_check.Co
         basis, percent = ROLL_MARKET_PERCENT, {_PERCENT[key]: values[key]}
     elif key in _DELTA:
         basis, delta = ROLL_TARGET_DELTA, {_DELTA[key]: values[key]}
-    if basis is None:
-        return None
-    return next(iter(roll_check.conflicts(basis, percent, delta, alerts)), None)
+    found = None if basis is None else next(iter(roll_check.conflicts(basis, percent, delta, alerts)), None)
+    if found is not None:
+        return found, False
+    values = await user_preferences_store.values_for(db, user_ref)
+    for (raw,) in (await db.execute(_PLANS, {"user_ref": user_ref})).all():
+        found = _trade_conflict(values, json.loads(raw, parse_float=str), key)
+        if found is not None:
+            return found, True
+    return None
 
 
 async def playbook_conflict(db: Any, user_ref: str, body: Mapping) -> roll_check.Conflict | None:
-    """The first conflict between the alerts of a playbook (or a trade's own rules) being saved and the user's roll
-    setting in force, else None."""
-    values = await user_preferences_store.values_for(db, user_ref)
-    basis = BASIS_CODES.get(values[prefs.ROLL_BASIS])
-    if basis is None:
-        return None
-    found = roll_check.conflicts(basis, _percent(values), _delta(values), roll_check.alerts_of([body]))
-    return next(iter(found), None)
+    """The first conflict between the alerts of a playbook (or a trade's own rules) being saved and the roll setting
+    in force over them (a trade's own settings before the user's), else None."""
+    return _in_force(await user_preferences_store.values_for(db, user_ref), body)

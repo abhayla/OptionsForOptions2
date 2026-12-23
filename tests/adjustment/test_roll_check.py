@@ -4,7 +4,7 @@ from decimal import Decimal as D
 from pathlib import Path
 
 from ofo.adjustment import roll_check as rc
-from ofo.adjustment.approaches import ROLL_ENTRY_DISTANCE, ROLL_MARKET_PERCENT, ROLL_TARGET_DELTA
+from ofo.adjustment.approaches import ROLL_ENTRY_DISTANCE, ROLL_MARKET_PERCENT, ROLL_TARGET_DELTA, AlertLines, strictest
 
 BOOKS = json.loads((Path(__file__).resolve().parents[2] / "backend/ofo/adjustment/system_playbooks.json")
                    .read_text(encoding="utf-8"))["playbooks"]
@@ -36,3 +36,9 @@ def test_a_target_delta_above_the_delta_alert_is_refused_and_equal_is_not():
 def test_an_alert_that_is_off_or_unreadable_binds_nothing():
     off = {"triggers": {"T-01": {"on": False, "weekly": ["5"]}, "T-03": {"on": True, "weekly": ["x", ""]}}}
     assert rc.alerts_of([off, {}]) == rc.Alerts({"weekly": None, "monthly": None}, {"weekly": None, "monthly": None})
+
+
+def test_the_strictest_of_two_stages_is_the_one_a_roll_must_clear():
+    a, b = AlertLines(D("0.5"), None, D("0.30")), AlertLines(D("2.5"), D(100), D("0.28"))
+    assert strictest(a, b) == AlertLines(D("2.5"), D(100), D("0.28"))
+    assert strictest(a, AlertLines()) == a

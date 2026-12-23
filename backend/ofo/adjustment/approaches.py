@@ -76,7 +76,7 @@ Rules (each one decided here and stated, catalogue Part 2 followed where the con
 from __future__ import annotations
 
 import datetime
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Final, cast
@@ -133,6 +133,13 @@ class AlertLines:
 
 
 NO_ALERT_LINES = AlertLines()
+
+
+def strictest(a: AlertLines, b: AlertLines) -> AlertLines:
+    """The lines a strike must clear when both apply: the wider distances and the lower delta."""
+    def pick(fn: Callable, x: Decimal | None, y: Decimal | None) -> Decimal | None:
+        return y if x is None else x if y is None else fn(x, y)
+    return AlertLines(pick(max, a.percent, b.percent), pick(max, a.points, b.points), pick(min, a.delta, b.delta))
 
 
 @dataclass(frozen=True)
@@ -547,14 +554,23 @@ class _Builder:
         lines = self.lines(leg)
         wanted = [r for r in self.chain if r.listed and r.type == leg.type and r.expiry == leg.expiry
                   and self.otm(r) and abs(r.strike - self.spot) >= distance]
-        far = [r.strike for r in wanted
-               if lines.clear_distance(r.strike, self.spot) and lines.clear_delta(r.delta)]
-        if far and min(far, key=lambda k: abs(k - self.spot)) != \
-                min((r.strike for r in wanted), key=lambda k: abs(k - self.spot)):
-            self.cleared = leg
-        if not far:
-            raise _refusal("adjust_no_strike_that_far", leg=self.ref(leg))
-        return min(far, key=lambda k: abs(k - self.spot)) - leg.strike
+        return self.first_clear(leg, sorted(wanted, key=lambda r: abs(r.strike - self.spot)), lines) - leg.strike
+
+    def first_clear(self, leg: PositionLeg, rows: list[ChainRow], lines: AlertLines) -> Decimal:
+        """The first of ``rows`` (walking away from the market) outside the user's alerts. With a delta alert on, a
+        strike with no delta in a chain that carries deltas cannot be judged: named, never taken as clear."""
+        judged = lines.delta is not None and any(r.delta is not None for r in self.chain
+                                                 if r.type == leg.type and r.expiry == leg.expiry)
+        for at, row in enumerate(rows):
+            if not lines.clear_distance(row.strike, self.spot):
+                continue
+            if judged and row.delta is None:
+                raise self._gap(leg, row)
+            if lines.clear_delta(row.delta):
+                if at:
+                    self.cleared = leg
+                return row.strike
+        raise _refusal("adjust_no_strike_that_far", leg=self.ref(leg))
 
     def entry_distance(self, leg: PositionLeg, basis: RollBasis) -> Decimal:
         """ADR-243 / REQ-046 Q255: the short re-placed at its STORED entry distance from spot (the side's distance at
@@ -572,15 +588,10 @@ class _Builder:
             raise _refusal("leg_edit_landing_not_tradable", leg=self.ref(leg))
         snapped = min(strikes, key=lambda k: (abs(k - target), -abs(k - self.spot)))
         lines = self.lines(leg)
-        deltas = {r.strike: r.delta for r in self.chain if r.type == leg.type and r.expiry == leg.expiry}
-        clear = [k for k in strikes if abs(k - self.spot) >= abs(snapped - self.spot)
-                 and lines.clear_distance(k, self.spot) and lines.clear_delta(deltas.get(k))]
-        if not clear:
-            raise _refusal("adjust_no_strike_that_far", leg=self.ref(leg))
-        first = min(clear, key=lambda k: abs(k - self.spot))
-        if first != snapped:
-            self.cleared = leg
-            snapped = first
+        rows = {r.strike: r for r in self.chain if r.listed and r.type == leg.type and r.expiry == leg.expiry}
+        outward = sorted((k for k in strikes if abs(k - self.spot) >= abs(snapped - self.spot)),
+                         key=lambda k: abs(k - self.spot))
+        snapped = self.first_clear(leg, [rows[k] for k in outward], lines)
         self.basis = (ROLL_ENTRY_DISTANCE, abs(distance))
         return snapped - leg.strike
 
