@@ -43,7 +43,7 @@ from ofo.broker import egress as _egress
 from ofo.broker.kite_endpoints import KITE_WS_HOST as _KITE_WS_HOST
 from ofo.broker.kite_http import check_ws_url as _check_ws_url
 from ofo.broker.kite_http import plain_str as _plain_str
-from ofo.market_calendar import next_open as _calendar_next_open
+from ofo.market_calendar import next_live_open as _calendar_next_open
 from ofo.marketdata.feed_health import market_closed_for as _market_closed_for
 from ofo.marketdata.kite_provider import KiteProvider as _KiteProvider
 from ofo.marketdata.reconnect_policy import BACKOFF_MAX, BACKOFF_START

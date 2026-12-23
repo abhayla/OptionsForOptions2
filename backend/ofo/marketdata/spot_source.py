@@ -30,6 +30,7 @@ from dataclasses import dataclass
 from decimal import Decimal
 from typing import Any, Final
 
+from ofo.market_calendar import price_time
 from ofo.marketdata.feed_health import FeedWindows, market_closed_for
 from ofo.marketdata.health import CLOCK_SKEW_TOLERANCE
 from ofo.marketdata.quote import NormalizedQuote, is_live_price
@@ -52,6 +53,8 @@ REASON_STALE: Final = "stale"
 REASON_NOT_FINITE: Final = "not_finite"
 #: a REST index reading older than ``detection.index_quote_max_age_seconds`` (Kite's own time) in market hours: not live
 REASON_REST_STALE: Final = "rest_stale"
+#: a REST index value made after the close while that day's close is held (ADR-330 (36))
+REASON_AFTER_CLOSE: Final = "after_close"
 
 
 class SourceState(enum.Enum):
@@ -127,6 +130,17 @@ def rest_problem(reading: SourceReading | None, now: datetime.datetime, windows:
     return _why_not(SOURCE_REST, reading, now, windows, market_closed)
 
 
+def _close_held_for(rest: SourceReading, last_close: SourceReading | None, now: datetime.datetime,
+                    windows: FeedWindows) -> bool:
+    """ADR-330 (36), #770: True when the REST value was made after its day's close AND a usable close of that same
+    day, made by it, is held: that one is the figure. With none held, the REST value answers with its own time."""
+    made = price_time(rest.at)  # type: ignore[arg-type]  # ``_why_not`` passed: aware
+    if made is None or made >= rest.at or _why_not(SOURCE_LAST_CLOSE, last_close, now, windows) is not None:
+        return False
+    held = last_close.at.astimezone(made.tzinfo)  # type: ignore[union-attr]
+    return held <= made and held.date() == made.date()
+
+
 def _feed_age_problem(age: datetime.timedelta, windows: FeedWindows) -> str | None:
     if age < -CLOCK_SKEW_TOLERANCE:
         return REASON_FUTURE
@@ -177,8 +191,11 @@ def resolve_spot(feed: SourceReading | None, rest: SourceReading | None,  # noqa
     if now.tzinfo is None:
         raise ValueError("now must be timezone-aware")
     reasons: list[tuple[str, str]] = []
+    closed = market_closed_for(None, now) if market_closed is None else market_closed
     for name, reading in zip(SOURCE_ORDER, (feed, rest, last_close), strict=True):
         why = _why_not(name, reading, now, windows, market_closed)
+        if why is None and closed and name == SOURCE_REST and _close_held_for(reading, last_close, now, windows):
+            why = REASON_AFTER_CLOSE
         if why is None:
             assert reading is not None and reading.at is not None  # noqa: S101 - narrowed by _why_not
             return SpotAnswer(reading.value, name, reading.at, tuple(reasons))

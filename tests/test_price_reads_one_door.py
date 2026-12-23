@@ -68,6 +68,9 @@ EXEMPT: dict[Key, tuple[str, str]] = {
                 "_future_ltp": "futures_quote", "_forward": "option_chain_snapshot",
                 "_after_close": "depth_after_close held_quote_time",
                 "depth_answer": "latest_depth latest_day_stats"}),
+    **_entries("display", "issue 615: waits, bounded, for the first frames of what the strikes list and the leg editor "
+                          "show; decides nothing", "routes/leg_picker.py",
+               {"hold_for_spot": "underlying_quote", "hold_for_window": "option_chain_snapshot"}),
     **_entries("display", "leg editor spot shown beside the legs", "routes/leg_edit.py",
                {"_live_spot": "underlying_quote"}),
     **_entries("display", "ready-made card spot", "routes/ready_made.py", {"_spot": "underlying_quote"}),

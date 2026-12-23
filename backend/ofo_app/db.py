@@ -9,8 +9,9 @@ import asyncio
 import logging
 from collections.abc import AsyncIterator
 from functools import lru_cache
+from typing import Any
 
-from sqlalchemy import text
+from sqlalchemy import event, exc, text
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.orm import DeclarativeBase
 
@@ -32,6 +33,23 @@ class Base(DeclarativeBase):
     pass
 
 
+#: seconds to open a new connection, and for a pooled one to answer its test, before it is given up as dead (#631)
+CONNECT_TIMEOUT_S, PING_TIMEOUT_S = 10, 5
+
+
+def _test_on_checkout(dbapi_connection: Any, _record: Any, _proxy: Any) -> None:
+    """#631: a pooled connection the server or network dropped, or one gone silent (a broken tunnel), is replaced
+    before a request uses it. Not ``pool_pre_ping``: that has no time limit, and after one its close never returns on
+    a silent link, so the connection is aborted here (``terminate``) and every older pooled one is replaced too."""
+    try:
+        dbapi_connection.run_async(lambda c: asyncio.wait_for(c.execute("SELECT 1"), PING_TIMEOUT_S))
+    except BaseException as e:  # a caller's own shorter limit (a cancel) too: a graceful close would never return
+        dbapi_connection.driver_connection.terminate()
+        if not isinstance(e, Exception):
+            raise
+        raise exc.InvalidatePoolError(f"pooled database connection is dead ({type(e).__name__})") from e
+
+
 @lru_cache
 def get_engine() -> AsyncEngine:
     settings = get_settings()
@@ -39,8 +57,9 @@ def get_engine() -> AsyncEngine:
         settings.DATABASE_URL,
         pool_size=settings.DB_POOL_SIZE,
         max_overflow=settings.DB_MAX_OVERFLOW,
-        connect_args={"server_settings": {"jit": "off"}},
+        connect_args={"server_settings": {"jit": "off"}, "timeout": CONNECT_TIMEOUT_S},
     )
+    event.listen(engine.sync_engine, "checkout", _test_on_checkout)
     step_timing.install_db_events(engine.sync_engine)  # per-request db ms / query count on the request log line
     _install_query_counter(engine.sync_engine)
     return engine

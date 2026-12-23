@@ -30,6 +30,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from typing import Any, Final, Literal
 
+from ofo.market_calendar import is_order_session_open
 from ofo.tracking import paper
 
 from ofo_app.errors import Failure
@@ -66,8 +67,9 @@ def state_of(price: paper.Price) -> str:
 
 
 def market_open(ctx: MarketContext | None, at: datetime.datetime) -> bool:
-    """The market half alone: the ONE market-state answer (``market_state``) at ``at``; no context fails closed."""
-    return not market_state(ctx, at).closed
+    """The market half alone, the ORDER gate: the normal session at ``at`` (ADR-119; a special session never opens it)
+    AND the ONE market-state answer (``market_state``); no context fails closed."""
+    return is_order_session_open(at) and not market_state(ctx, at).closed
 
 
 def _rule(action: str) -> tuple[tuple[str, Failure | None] | None, bool]:

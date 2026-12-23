@@ -290,44 +290,52 @@ def closed_label(state: MarketState, leg_quotes: Iterable[NormalizedQuote | None
                  spot: NormalizedQuote | None = None) -> ClosedLabel:
     """ADR-330 (36) (LR-Q18): the ONE banner function of every after-close answer that covers several legs (the
     builder's outcome reply and the leg picker). After the close, legs frozen at the close (made by it) and legs first
-    priced after it carry different times. Only when BOTH kinds are present the banner reads "Prices are from <frozen
-    time>; 1 leg as of <time>" (plural for 2 or more). The frozen time is the latest own time of the frozen legs and the
-    index spot (the spot is a frozen-kind quote and is never counted as a leg); the later time is the EARLIEST of the
-    later legs: every later leg's price is at least as new as it, so no figure sits under a time newer than its own.
-    In market hours, or with only one kind, ``last_price_at`` is :func:`label_time` and no text is built (unchanged)."""
+    priced after it, or last priced on an older day, carry different times; only then the banner reads "Prices are from
+    <frozen time>; 1 leg as of <time>" (plural for 2 or more; one "as of" clause per day). The frozen time is the latest
+    own time of the leading legs and the index spot (never counted as a leg). In market hours, or with one kind only,
+    ``last_price_at`` is :func:`label_time` and no text is built."""
     legs = [q for q in leg_quotes if q is not None and _aware(q.price_at)]
     all_times = [*(q.price_at for q in legs), *([spot.price_at] if spot is not None else [])]
     if not state.closed:
         return ClosedLabel(label_time(state, all_times))
     later = [q.price_at for q in legs if not made_by_the_close(q)]
-    # Lane N review M3: legs made by the close on an OLDER trading day than the newest priced day are a group of their
-    # own: the latest day leads, the older legs read "as of <their own dated time>" (never under the newer day's time)
-    newest = max((t.astimezone(IST).date() for t in all_times), default=None)
-    frozen = [q.price_at for q in legs if made_by_the_close(q) and q.price_at.astimezone(IST).date() == newest]
-    older = [q.price_at for q in legs if made_by_the_close(q) and newest and q.price_at.astimezone(IST).date() < newest]
-    if not frozen and later:  # no leg made by the close on the newest day: older frozen legs are the frozen group
-        frozen, older = [q.price_at for q in legs if made_by_the_close(q)], []
-    if (not later and not older) or (not frozen and not later):
-        return ClosedLabel(label_time(state, all_times))
-    if frozen:
+    closed_legs = [q.price_at for q in legs if made_by_the_close(q)]
+    # The leading group: the legs made by the close on the NEWEST day that has one. Every other leg (an older day, or
+    # first priced after the close) is named with its own time, one clause per day, so no leg is ever printed under
+    # another day's date (Lane N review M3, #817).
+    lead_day = max((t.astimezone(IST).date() for t in closed_legs), default=None)
+    lead = [t for t in closed_legs if t.astimezone(IST).date() == lead_day]
+    if lead:
+        rest = [*later, *(t for t in closed_legs if t.astimezone(IST).date() != lead_day)]
         if spot is not None and _aware(spot.price_at) and made_by_the_close(spot) \
-                and spot.price_at.astimezone(IST).date() == newest:
-            frozen.append(spot.price_at)
-        frozen_at, later_group = max(frozen), [*later, *older]
+                and spot.price_at.astimezone(IST).date() == lead_day:
+            lead.append(spot.price_at)
+        frozen_at = max(lead)
+        if not rest:  # the legs' own day, even when the index is from a newer one
+            return ClosedLabel(frozen_at)
     else:  # every leg first priced after the close: the earliest time labels the group, only newer legs are "as of"
-        frozen_at = min(later)
-        later_group = [*(t for t in later if t > frozen_at), *older]
-        if not later_group:
-            return ClosedLabel(label_time(state, all_times))
-    later_at = min(later_group)
+        frozen_at = min(later, default=None)
+        rest = [t for t in later if t > frozen_at]
+        if not rest:  # the legs' one shared time; with no leg at all, the index's
+            return ClosedLabel(label_time(state, all_times) if frozen_at is None else frozen_at)
+    by_day: dict[datetime.date, list[datetime.datetime]] = {}
+    for t in rest:
+        by_day.setdefault(t.astimezone(IST).date(), []).append(t)
     seen = [*all_times, *([state.last_price_at] if _aware(state.last_price_at) else [])]
     newest_day = max(t.astimezone(IST).date() for t in seen)
-    shown = {t: (EarlierDay(t) if t.astimezone(IST).date() < newest_day else t) for t in (frozen_at, later_at)}
-    if len(later_group) == 1:
-        text = render_explanation("closed_prices_mixed_one", frozen=shown[frozen_at], later=shown[later_at])
+
+    def shown(t: datetime.datetime) -> datetime.datetime | EarlierDay:
+        return EarlierDay(t) if t.astimezone(IST).date() < newest_day else t
+
+    # each clause carries the EARLIEST time of its day: every leg it counts is at least as new as the time printed
+    groups = tuple((len(ts), shown(min(ts))) for _day, ts in sorted(by_day.items(), reverse=True))
+    if len(groups) > 1:
+        text = render_explanation("closed_prices_mixed_groups", frozen=shown(frozen_at), groups=groups)
+    elif groups[0][0] == 1:
+        text = render_explanation("closed_prices_mixed_one", frozen=shown(frozen_at), later=groups[0][1])
     else:
-        text = render_explanation("closed_prices_mixed_many", frozen=shown[frozen_at], later=shown[later_at],
-                                  count=len(later_group))
+        text = render_explanation("closed_prices_mixed_many", frozen=shown(frozen_at), later=groups[0][1],
+                                  count=groups[0][0])
     return ClosedLabel(frozen_at, text)
 
 
