@@ -78,3 +78,62 @@ async def test_the_return_reads_zerodha_and_the_market_before_it_takes_the_lock(
         finally:
             await trans.rollback()
     assert order.index("release") < order.index("zerodha") < order.index("market") < order.index("lock"), order
+
+
+@pytest.mark.usefixtures("app_engine", "order_path_on")
+async def test_every_zerodha_read_of_the_real_execute_door_follows_a_release(app_engine, admin_engine, monkeypatch):
+    """#603 item 1: between a database statement and any Zerodha read of one Execute press there is a release."""
+    from sqlalchemy.ext.asyncio import AsyncSession  # noqa: PLC0415
+    from test_execute_route import (  # noqa: PLC0415
+        AT,
+        RATES,
+        _post as press,
+        _Quotes,
+        _Replay,
+        _session_for,
+        _strategy_one,
+    )
+    from test_strategy_followups import _ConnMaker  # noqa: PLC0415
+    from test_strategy_store import _app, _user  # noqa: PLC0415
+
+    events: list[str] = []
+    real_release, real_execute = ex_route.release_connection, AsyncSession.execute
+
+    async def release(db):
+        await real_release(db)
+        events.append("release")
+
+    async def statement(self, *a, **k):
+        events.append("db")
+        return await real_execute(self, *a, **k)
+
+    class Calls(list):
+        def append(self, url):
+            events.append("zerodha")
+            super().append(url)
+
+    monkeypatch.setattr(ex_route, "release_connection", release)
+    monkeypatch.setattr(AsyncSession, "execute", statement)
+    monkeypatch.setenv("APP_ENV", "test")
+    monkeypatch.setenv("TEST_CATALOGUE_DATE", "2026-10-16")
+    async with admin_engine.connect() as conn:
+        trans = await conn.begin()
+        try:
+            user = _user()
+            sid = await _strategy_one(conn, user, app_engine.url.username)
+            app = _app(_ConnMaker(conn), user)
+            app.dependency_overrides[ex_route.get_quote_reader] = _Quotes
+            app.dependency_overrides[ex_route.get_execute_clock] = lambda: (lambda: AT)
+            app.dependency_overrides[ex_route.load_charge_rates] = lambda: RATES
+            replay = _Replay(funds="1003", basket_total="354.25", orders=None, positions="positions-151006")
+            replay.calls = Calls()
+            app.dependency_overrides[ex_route.get_kite_session] = lambda: _session_for(replay)
+            resp = await press(app, sid, "ENTRY")
+            assert resp.status_code == HTTPStatus.OK, resp.text
+        finally:
+            await trans.rollback()
+    reads = [i for i, e in enumerate(events) if e == "zerodha"]
+    assert len(reads) == 7  # noqa: PLR2004 - KITE_READS_PER_EXECUTE: orders, quote, 2x funds, 2x margin, positions
+    for i in reads:
+        before = next((e for e in reversed(events[:i]) if e != "zerodha"), None)
+        assert before == "release", (i, events)
