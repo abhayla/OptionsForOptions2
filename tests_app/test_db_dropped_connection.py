@@ -3,7 +3,6 @@ leaves it) must not fail the next request. A local TCP proxy stands for the netw
 from __future__ import annotations
 
 import asyncio
-import time
 from urllib.parse import urlsplit, urlunsplit
 
 import pytest
@@ -83,9 +82,7 @@ async def test_the_next_request_after_a_dropped_connection_succeeds(proxied):
 async def test_the_next_request_after_a_silently_dead_connection_is_answered(proxied):
     assert await _read() == 1
     proxied.blackhole()
-    started = time.monotonic()
-    assert await asyncio.wait_for(_read(), HELD_SECONDS * 2) == 1
-    assert time.monotonic() - started < HELD_SECONDS
+    assert await asyncio.wait_for(_read(), HELD_SECONDS) == 1
 
 
 async def test_two_pooled_connections_that_both_went_silent_do_not_fail_a_request(proxied):
@@ -93,17 +90,15 @@ async def test_two_pooled_connections_that_both_went_silent_do_not_fail_a_reques
         await a.execute(text("SELECT 1"))
         await b.execute(text("SELECT 1"))
     proxied.blackhole()
-    started = time.monotonic()
-    assert await _read() == 1 and await _read() == 1
-    assert time.monotonic() - started < HELD_SECONDS
+    assert await asyncio.wait_for(_read(), HELD_SECONDS) == 1
+    assert await asyncio.wait_for(_read(), HELD_SECONDS) == 1
 
 
 async def test_a_request_given_up_during_the_test_of_a_dead_connection_frees_its_slot(proxied):
     """A caller with a shorter limit than the ping (the app's 2 s catalogue read) must not hang on the dead link."""
     assert await _read() == 1
     proxied.blackhole()
-    started = time.monotonic()
-    with pytest.raises(TimeoutError):
-        await asyncio.wait_for(_read(), 1)
-    assert time.monotonic() - started < HELD_SECONDS
+    given_up = asyncio.ensure_future(asyncio.wait_for(_read(), 1))
+    done, _ = await asyncio.wait({given_up}, timeout=HELD_SECONDS)
+    assert done and isinstance(given_up.exception(), TimeoutError), "the given-up request never returned"
     assert db.get_engine().pool.checkedout() == 0 and await _read() == 1
