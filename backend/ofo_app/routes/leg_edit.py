@@ -326,7 +326,7 @@ class EditIn(BaseModel):
     @model_validator(mode="after")
     def _control_has_its_fields(self) -> EditIn:
         """Each control needs its own fields and nothing is guessed: a missing one is a plain 422, not a refusal."""
-        needs = {"step": ("index", "direction"), "include": ("index", "included"), "price": ("index", "price"),
+        needs = {"step": ("index", "direction"), "include": ("included",), "price": ("index", "price"),
                  "multiplier": ("multiplier",), "reset_prices": (), "reset_leg": ("index",), "read": (),
                  "shift": ("direction",), "width": ("direction",), "hedge": ("direction",),
                  "expiry": ("expiry",)}[self.control]
@@ -591,7 +591,9 @@ def apply_edit(cat: Catalogue, req: LegEditIn, legs: list[EditLeg], today: datet
     if e.control in (*MOVES, "expiry"):
         return _apply_move(cat, req, legs, today, gate)
     if e.control == "include":
-        return edit.include_leg(legs, _need_index(e, legs), bool(e.included)), frozenset()
+        for i in range(len(legs)) if e.index is None else [_need_index(e, legs)]:  # index absent: every leg (#582)
+            legs = edit.include_leg(legs, i, bool(e.included))
+        return legs, frozenset()
     if e.control == "multiplier":
         return edit.apply_multiplier(cat, name, legs, e.multiplier or 1), frozenset()
     if e.control == "price":
