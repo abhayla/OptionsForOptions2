@@ -79,14 +79,23 @@ def test_r1_a_spelling_the_old_scan_missed() -> None:
         raw.create_connection((TEST_NET, 443), timeout=2)
 
 
-def test_r4_percent_encoded_host_from_a_non_door_module() -> None:
+def _no_proxy(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Behind a loopback proxy (cloud sessions) urllib connects to 127.0.0.1, which the gate allows: these two
+    attacks then never reach the gate. A proxy-less default opener keeps ``urlopen`` itself the call under test."""
+    import urllib.request as request  # noqa: PLC0415, PLR0402
+    monkeypatch.setattr(request, "_opener", request.build_opener(request.ProxyHandler({})))
+
+
+def test_r4_percent_encoded_host_from_a_non_door_module(monkeypatch: pytest.MonkeyPatch) -> None:
     import urllib.request as request  # a non-door module; urllib resolves the %2E host to the TEST-NET address  # noqa: PLC0415, PLR0402
+    _no_proxy(monkeypatch)
     with pytest.raises(EgressRefused):
         request.urlopen("https://192%2E0%2E2%2E1/orders/regular", data=b"x", timeout=2)
 
 
-def test_r5_bare_urllib_then_request_urlopen() -> None:
+def test_r5_bare_urllib_then_request_urlopen(monkeypatch: pytest.MonkeyPatch) -> None:
     import urllib.request  # noqa: PLC0415
+    _no_proxy(monkeypatch)
     with pytest.raises(EgressRefused):
         urllib.request.urlopen(f"https://{TEST_NET}/orders/regular", data=b"x", timeout=2)
 

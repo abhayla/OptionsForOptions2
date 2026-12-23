@@ -90,8 +90,7 @@ def _stored(monkeypatch, *, futures_on, options_on=()):
         rows = [_Row(t.position.underlying, leg + datetime.timedelta(days=d), True) for d in futures_on]
         rows += [_Row(t.position.underlying, leg + datetime.timedelta(days=d), False) for d in (0, *options_on)]
         return _Cat(rows)
-    monkeypatch.setattr(route, "load_catalogue", load)
-    monkeypatch.setattr(readers, "load_catalogue", load)  # R3: the position read uses the same catalogue
+    monkeypatch.setattr(readers, "load_futures", load)  # the route and the position read share this one read (#888)
 
 
 async def _accepted_closed(app_db_url, monkeypatch, name):
@@ -122,9 +121,9 @@ async def test_a_far_month_with_no_future_of_its_month_is_not_known_not_weekly(a
 async def test_a_catalogue_database_error_is_not_known_with_its_own_reason(app_db_url, monkeypatch):
     sid, own = await _accepted_closed(app_db_url, monkeypatch, "Catalogue error")
 
-    async def broken(db):
+    async def broken(db, _name):
         raise RuntimeError("database down")
-    monkeypatch.setattr(route, "load_catalogue", broken)
+    monkeypatch.setattr(readers, "load_futures", broken)
     status, out = await _call("GET", _plan_path(sid))
     assert status == OK, out
     assert out["plan"]["stop"] is None and out["stop_kind_reason"] == UNREADABLE
@@ -155,9 +154,9 @@ async def test_a_real_database_error_in_the_catalogue_read_leaves_the_session_us
     from sqlalchemy import text  # noqa: PLC0415
     sid, own = await _accepted_closed(app_db_url, monkeypatch, "Real db error")
 
-    async def broken(db):
+    async def broken(db, _name):
         await db.execute(text("SELECT 1/0"))  # a real error from the database, not a Python one
-    monkeypatch.setattr(route, "load_catalogue", broken)
+    monkeypatch.setattr(readers, "load_futures", broken)
     status, out = await _call("GET", _plan_path(sid))
     assert status == OK and out["stop_kind_reason"] == UNREADABLE and out["plan"]["stop"] is None, out
     status, refused = await _call("PUT", _plan_path(sid), json={"playbook_id": own.id, "stop": "45"})

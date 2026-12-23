@@ -713,7 +713,8 @@ function reviewPending(fromExit = false, only = null, info = null) { // the "Rev
   paperDialog.value = true
 }
 watch(pendingOrders, (o) => { if (!o?.length) exitOrigin.value = false }) // posted, discarded or edited back: no Exit edits are left
-const discardPending = () => { stagedNote.value = ''; if (paper.value) setLegs(copyLegs(paper.value.net)) }
+// ADR-330 (78)(e): the first Discard clears every staged change, and what a later Cancel could have brought back
+const discardPending = () => { stagedNote.value = ''; exitOrigin.value = false; legsBeforeExit = null; exitAllWaiting.value = null; if (paper.value) setLegs(copyLegs(paper.value.net)) }
 // GC-TP step 3b2 (Sensibull Drafts Mode 274-279): Exit all / a (partial) Exit only EDIT the legs (none / the contract less N lots),
 // then open the same confirm list: the orders are paperOrdersFor(net, legs) like every other edit, never built here.
 let legsBeforeExit = null // the legs as the user left them just before the first Exit click: what a cancelled Exit dialog restores
@@ -740,9 +741,9 @@ function exitPaper(contractId, lots) {
 }
 // N-04 / N-05: the ONE way the PAGE closes an Exit dialog without a Confirm (the trade changed elsewhere; a failed read no longer closes it:
 // hotfix 27 Nov T2-08, ADR-016..019). It drops the staged exits too (the legs the user had before the Exit click come back, their other edits with
-// them), so no "pending change" outlives a dialog the page closed. The user's own Cancel is userCancelPaperDialog: u513 (owner test note
-// #85) keeps the exits the user chose as edits, counted and discardable. A dialog of "Review and add" keeps its edits. While a POST is in
-// flight nothing closes it: its answer (or the unknown-outcome text) decides.
+// them), so no "pending change" outlives a dialog the page closed. The user's own Cancel does the same (ADR-330 (78)(e), which replaces u513's
+// kept exits); an Exit all that would discard a staged change gives that change back. A dialog of "Review and add" keeps its edits. While a
+// POST is in flight nothing closes it: its answer (or the unknown-outcome text) decides.
 const userCancelPaperDialog = () => {
   if (paperBusy.value) return
   paperDialog.value = false
@@ -754,7 +755,7 @@ const userCancelPaperDialog = () => {
     setLegs(copyLegs(back))
     return
   }
-  if (exitOrigin.value) { exitOrigin.value = false; legsBeforeExit = null } // the kept exits are ordinary edits now: the next Exit takes a fresh snapshot
+  cancelPaperDialog() // ADR-330 (78)(e): Cancel clears the exit this dialog staged; a "Review and add" dialog keeps its edits
 }
 function cancelPaperDialog() {
   if (paperBusy.value) return
@@ -901,7 +902,7 @@ async function confirmPending(orders, _held = null, notLiveTicked = false, dialo
     reply = own || waiting ? await postPaperOrders(api, id, orders, [], null, null, null, false, key) : await postPaperOrders(api, id, orders, actedSuggestionIds.value, preparedBasketLegs.value, null, preparedApproachId.value, notLiveTicked === true, key)
   } catch (e) {
     const outcome = paperPostOutcome(e)
-    if (outcome === PAPER_STATE.REFUSED) dropOrderKey(id, sendsExit ? 'exit' : 'add') // the server itself refused (580 / 583 too; a 581 is UNKNOWN, see paperPostOutcome): nothing stored, the key is free
+    if (outcome === PAPER_STATE.REFUSED) dropOrderKey(id, sendsExit ? 'exit' : 'add') // the server itself refused (580 too; 581 and 583 are UNKNOWN, see paperPostOutcome): nothing stored, the key is free
     if (sendsExit && outcome === PAPER_STATE.REFUSED) dropExitLock(id, { key, at: outAt })
     if (!sendsExit && outcome === PAPER_STATE.REFUSED) dropAddLock(id, { key, at: outAt })
     if (outcome === PAPER_STATE.REFUSED) { // 4xx: the server stored nothing (one transaction or none)

@@ -54,7 +54,6 @@ from ofo_app import scenario_mode, strategy_store
 from ofo_app import settings_in_force as in_force_mod
 from ofo_app.adjustment_readers import CatalogueUnreadable
 from ofo_app.api_models import ApiModel, CatalogueText, Identifier, Money
-from ofo_app.catalogue_store import load_catalogue
 from ofo_app.db import get_db
 from ofo_app.errors import ClosedRoute, Failure
 from ofo_app.playbook_body_out import PlaybookBody
@@ -629,7 +628,7 @@ async def _stored_kind(db: Any, tracked: Any) -> str | None:
     if not legs:
         return None
     kind = await readers.stored_kind(db, tracked.position.underlying, min(x.expiry for x in legs),
-                                     scn=scenario_mode.current(), load=load_catalogue)
+                                     scn=scenario_mode.current())
     return kind or None
 
 

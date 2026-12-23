@@ -21,7 +21,7 @@ TWO_ORDERS = 2
 
 
 async def _hint(keys, stored, body, key):
-    sent = PaperOrdersIn.model_validate(body).model_dump(mode="json", exclude={"client_request_id"})
+    sent = PaperOrdersIn.model_validate(body).model_dump(mode="json", exclude={"client_request_id", "exit_alert_id"})
     assert await keys.claim(request_key.scoped(stored.user_ref, key), request_key.pending(stored.id, sent)) is None
 
 

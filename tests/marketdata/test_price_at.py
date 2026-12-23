@@ -82,7 +82,7 @@ def test_a_full_option_packet_stamped_before_the_open_is_labelled_with_the_close
      datetime.datetime(2026, 10, 19, 15, 30, tzinfo=IST)),
     (datetime.datetime(2026, 10, 31, 11, 0, tzinfo=IST),  # Saturday
      datetime.datetime(2026, 10, 30, 15, 30, tzinfo=IST)),
-    (datetime.datetime(2027, 1, 4, 7, 46, tzinfo=IST), None),  # no calendar data: no time is invented
+    (datetime.datetime(2028, 1, 3, 7, 46, tzinfo=IST), None),  # no calendar data: no time is invented
 ])
 def test_closed_market_stamps_map_to_the_session_close(stamped, expected):
     quote = _normalise(_index_packet(2585000, int(stamped.timestamp())), received_at=stamped)

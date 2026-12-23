@@ -171,10 +171,16 @@ function planValue(f) {
   return [f.unit ? `${v} ${f.unit}` : v, words].filter(Boolean).join(' ')
 }
 const planTag = computed(() => (plan.state === 'plan' ? 'This strategy' : 'Default'))
+// The plan sheet's own form (formOf): it knows which level is the source (rupees or percent) and what each box showed, so an untouched
+// box changes nothing and a cleared one is sent empty (#886). The server's prefill holds the stored plan's values.
 function editPlan() {
-  const p = plan.sheet.plan
-  plan.form = { playbookId: p.playbookId, target: p.target, stop: p.stop, maxAdjustments: p.maxAdjustments, timeExit: p.timeExit, timeExitOn: p.timeExitOn, timeExitShown: p.timeExit, timeExitOnShown: p.timeExitOn }
+  plan.form = { ...plan.sheet.prefill, playbookId: plan.sheet.plan.playbookId }
   plan.reason = ''
+}
+// this form has no rupee boxes: a typed percent is the level, so the rupee figure beside it no longer stands
+function typedPercent(level) {
+  plan.form[`${level}Last`] = 'percent'
+  plan.form[`${level}Rupees`] = ''
 }
 async function savePlan() {
   plan.busy = true
@@ -405,8 +411,8 @@ type="button" class="flex min-h-11 w-full items-center justify-between px-3 py-2
                 <p v-if="plan.state === 'none'" class="text-sm text-ink-muted">No plan is accepted for this strategy yet: these are the playbook's starting values. Accept a plan on the strategy page.</p>
                 <button v-if="plan.state === 'plan' && !plan.form" type="button" class="btn btn-sm mt-2" data-testid="plan-edit" @click="editPlan">Change plan values</button>
                 <form v-if="plan.form" class="mt-2 flex flex-wrap items-end gap-2" data-testid="plan-form" @submit.prevent="savePlan">
-                  <label>Profit target (%)<input v-model="plan.form.target" class="block w-24 border px-1" inputmode="decimal" /></label>
-                  <label>Plan stop (%)<input v-model="plan.form.stop" class="block w-24 border px-1" inputmode="decimal" /></label>
+                  <label>Profit target (%)<input v-model="plan.form.target" class="block w-24 border px-1" inputmode="decimal" @input="typedPercent('target')" /></label>
+                  <label>Plan stop (%)<input v-model="plan.form.stop" class="block w-24 border px-1" inputmode="decimal" @input="typedPercent('stop')" /></label>
                   <label>Most adjustments<input v-model="plan.form.maxAdjustments" class="block w-24 border px-1" inputmode="numeric" /></label>
                   <label>Time exit (IST)<input v-model="plan.form.timeExit" class="block border px-1" type="time" /></label>
                   <button type="submit" class="btn btn-sm" :disabled="plan.busy">Save</button>

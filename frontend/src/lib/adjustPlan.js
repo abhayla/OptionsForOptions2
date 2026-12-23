@@ -18,13 +18,14 @@ const count = (v) => (Number.isInteger(v) ? String(v) : '')
 /** The sheet's form values from a prefill or plan (server values as text; empty text = the server holds none). */
 export const formOf = (src) => ({
   playbookId: src?.playbook_id ?? null,
-  target: decimal(src?.target), stop: decimal(src?.stop), stopShown: decimal(src?.stop), maxAdjustments: count(src?.max_adjustments),
+  target: decimal(src?.target), stop: decimal(src?.stop), stopShown: decimal(src?.stop), maxAdjustments: count(src?.max_adjustments), maxAdjustmentsShown: count(src?.max_adjustments),
   timeExit: clockText(src?.time_exit), timeExitOn: text(src?.time_exit_on), // ADR-330 (7): blank date = expiry day
   timeExitShown: clockText(src?.time_exit), timeExitOnShown: text(src?.time_exit_on), // as the sheet showed them
   targetWords: text(src?.target_words), stopWords: text(src?.stop_words), // what the numbers are, the server's words
   // ADR-330 (5): the same two levels in rupees, both figures the server's; the box last edited is the one saved
   targetRupees: decimal(src?.target_rupees), stopRupees: decimal(src?.stop_rupees),
   stopRupeesShown: decimal(src?.stop_rupees),
+  stopSource: src?.stop_source === 'rupees' ? 'rupees' : 'percent', // as stored, not the box last edited
   targetRupeeWords: text(src?.target_rupee_words), stopRupeeWords: text(src?.stop_rupee_words),
   stopWarning: text(src?.stop_warning), // ADR-330 (25): the server's line when the rupee stop is above the max loss
   // I-208: which box of each pair holds what the user typed (the other was filled by the server); both true = both are sent
@@ -90,20 +91,28 @@ export function saveBody(form, picked = false) {
   if (bothTyped(form.targetTyped, form.target, form.targetRupees)) { body.target = form.target.trim(); body.target_rupees = form.targetRupees.trim() }
   else if (form.targetLast === 'rupees') body.target_rupees = (form.targetRupees ?? '').trim() // "" clears the level
   else body.target = form.target.trim() // ADR-305: an empty Target is sent as "" = no target alert for this trade
+  const blank = (v) => (v ?? '').trim() === ''
+  if (form.targetLast === 'rupees' && blank(form.target) && blank(form.targetRupees)) body.target = '' // #886: both boxes empty = no target (ADR-305)
   // ADR-252 addendum: a stop left as the sheet showed it is not sent (the server also compares; this is the first layer)
+  // #886: a stop the user cleared (both boxes empty while one was shown) is SENT empty, so the server refuses it by name; never silently kept
+  const stopCleared = blank(form.stop) && blank(form.stopRupees) && !(blank(form.stopShown) && blank(form.stopRupeesShown))
   if (bothTyped(form.stopTyped, form.stop, form.stopRupees)) {
     body.stop = form.stop.trim(); body.stop_rupees = form.stopRupees.trim()
+  } else if (stopCleared) {
+    if (form.stopLast === 'rupees' && form.stopSource === 'rupees') body.stop_rupees = ''
+    else body.stop = ''
   } else if (form.stopLast === 'rupees') {
     if ((form.stopRupees ?? '').trim() !== (form.stopRupeesShown ?? '').trim()) body.stop_rupees = form.stopRupees.trim()
-  } else if (form.stop.trim() !== '' && form.stop.trim() !== (form.stopShown ?? '').trim()) body.stop = form.stop.trim()
-  if (form.maxAdjustments.trim() !== '') body.max_adjustments = form.maxAdjustments.trim()
+  } else if (!blank(form.stop) && form.stop.trim() !== (form.stopShown ?? '').trim()) body.stop = form.stop.trim()
+  // #886: a cleared box that showed a value is sent empty too (the server refuses it by name)
+  if (!blank(form.maxAdjustments) || !blank(form.maxAdjustmentsShown)) body.max_adjustments = form.maxAdjustments.trim()
   // ADR-330 (7): one time on one day; a blank date is sent as "" = expiry day (the server judges the day). Sent only
   // when the time or the date changed in the sheet, so a saved date that has passed never blocks an unrelated edit;
   // a date typed without a time is sent with the empty time, so the server names the field (never silently dropped).
   const at = (form.timeExit ?? '').trim()
   const on = (form.timeExitOn ?? '').trim()
   const changed = at !== (form.timeExitShown ?? '').trim() || on !== (form.timeExitOnShown ?? '').trim()
-  if (changed && (at !== '' || on !== '')) body.time_exit = { at, on }
+  if (changed) body.time_exit = { at, on }
   return body
 }
 

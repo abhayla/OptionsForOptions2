@@ -13,9 +13,9 @@ describe('F-A: a 581 (same key, a different body) is not a refusal', () => {
   it('581 means the first request with this key may still be placed: unknown (lock and key stay)', () => {
     expect(paperPostOutcome(err('STRATEGY_VALIDATION_581'))).toBe(PAPER_STATE.UNKNOWN)
   })
-  it('582 stays unknown; 583 and 580 stay refused; a plain 422 stays refused', () => {
+  it('582 and 583 (#885) are unknown; 580 stays refused; a plain 422 stays refused', () => {
     expect(paperPostOutcome(err('STRATEGY_VALIDATION_582'))).toBe(PAPER_STATE.UNKNOWN)
-    expect(paperPostOutcome(err('STRATEGY_VALIDATION_583'))).toBe(PAPER_STATE.REFUSED)
+    expect(paperPostOutcome(err('STRATEGY_VALIDATION_583'))).toBe(PAPER_STATE.UNKNOWN)
     expect(paperPostOutcome(err('STRATEGY_VALIDATION_580'))).toBe(PAPER_STATE.REFUSED)
     expect(paperPostOutcome(err(undefined, 422))).toBe(PAPER_STATE.REFUSED)
   })

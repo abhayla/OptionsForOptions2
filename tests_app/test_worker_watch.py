@@ -197,8 +197,8 @@ async def test_a_notifier_that_raises_does_not_stop_the_next_minutes_check():
     assert rig.kinds() == [STOPPED, RECOVERED]  # minute 1 raised in the notifier; minute 2 still ran and recovered
 
 
-@pytest.mark.parametrize("day, count", [(datetime.datetime(2026, 12, 2, 10, 0, tzinfo=feed_bus.IST), 1),
-                                        (datetime.datetime(2026, 11, 11, 10, 0, tzinfo=feed_bus.IST), 0)])
+@pytest.mark.parametrize("day, count", [(datetime.datetime(2027, 12, 2, 10, 0, tzinfo=feed_bus.IST), 1),
+                                        (datetime.datetime(2027, 11, 11, 10, 0, tzinfo=feed_bus.IST), 0)])
 async def test_the_calendar_warning_is_one_alert_a_day_inside_30_days_and_none_before(day, count, caplog):
     rig = Rig(now=day, is_open=False)  # independent of market hours
     caplog.set_level(logging.WARNING)
@@ -208,12 +208,12 @@ async def test_the_calendar_warning_is_one_alert_a_day_inside_30_days_and_none_b
     assert caplog.text.count("market calendar ends") == count
     if count:
         severity, title, body, kind, key = rig.sent[0]
-        assert (severity, kind, key) == ("warning", "calendar-ends", "calendar-ends-2026-12-02")
-        assert "31 December 2026" in title and "31 December 2026" in body
+        assert (severity, kind, key) == ("warning", "calendar-ends", "calendar-ends-2027-12-02")
+        assert "31 December 2027" in title and "31 December 2027" in body
 
 
 async def test_the_calendar_warning_is_tried_again_the_next_minute_when_its_send_failed_and_logged_once(caplog):
-    rig = Rig(now=datetime.datetime(2026, 12, 2, 10, 0, tzinfo=feed_bus.IST), is_open=False)
+    rig = Rig(now=datetime.datetime(2027, 12, 2, 10, 0, tzinfo=feed_bus.IST), is_open=False)
     rig.answers = [notifier.UNREACHABLE]
     caplog.set_level(logging.WARNING)
     await rig.run(None, None, None)
@@ -222,11 +222,11 @@ async def test_the_calendar_warning_is_tried_again_the_next_minute_when_its_send
 
 
 async def test_the_calendar_warning_comes_again_the_next_day():
-    rig = Rig(now=datetime.datetime(2026, 12, 2, 10, 0, tzinfo=feed_bus.IST), is_open=False)
+    rig = Rig(now=datetime.datetime(2027, 12, 2, 10, 0, tzinfo=feed_bus.IST), is_open=False)
     await rig.minute()
     rig.now += datetime.timedelta(days=1)
     await rig.minute()
-    assert [s[4] for s in rig.sent] == ["calendar-ends-2026-12-02", "calendar-ends-2026-12-03"]
+    assert [s[4] for s in rig.sent] == ["calendar-ends-2027-12-02", "calendar-ends-2027-12-03"]
 
 
 def test_alert_texts_carry_no_figures_ids_symbols_or_slots_left_unfilled():

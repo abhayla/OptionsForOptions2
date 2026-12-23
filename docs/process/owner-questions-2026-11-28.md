@@ -1,5 +1,7 @@
 # Owner questions, 28 Nov 2026 (written by Lane X2; owner away: not decided, not auto-resolved)
 
+ANSWERED: 23 Dec 2026 about 01:41 IST, decision card, "Accept all five". The five recommendations below are ADR-330 (78).
+
 ## Q1. A paper order accepted from an adjustment opportunity: is the closed word "Acted on" or "Completed"?
 
 **Business call:** which word the opportunity shows after the user confirms a PAPER order from it.

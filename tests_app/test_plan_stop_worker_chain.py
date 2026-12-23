@@ -285,3 +285,23 @@ async def test_l_the_pcs_207_plan_shape_rupee_stop_and_a_per_stage_percent_row_r
     await c.go_to(6)  # 11:46: past the 5-minute entry period
     rows = await c.alert_at_once("plan_rupee_loss", next_frame=7)
     only(rows, "plan.rupee_loss", "plan_rupee_loss", "80")
+
+
+async def test_m_a_rupee_stop_typed_on_a_trade_the_worker_already_watches_raises_its_alert_at_the_crossing(
+        chain_for, monkeypatch):
+    """(m) Issue 876, the shape still untried on 2 Dec: the trade is older than its plan. It is entered 11:20 and the
+    worker runs with NO stop; the Rs 1,000 stop is typed afterwards, while the loss is under it;
+    then the loss crosses."""
+    c = await chain_for("PATH-90")
+    await c.seed(monkeypatch, plan=False)
+    await c.type_plan(guards={})  # a plan with no stop: a trade with no plan at all is not watched (ADR-330 (11))
+    c.start_worker()
+    await c.go_to(0)
+    await c.go_to(1)
+    await c.type_plan(guards=LOSS_STOP)
+    await asyncio.sleep(RELOAD_SECONDS)
+    assert await c.plan_alerts() == [], "no alert before the stop is crossed"
+    await c.go_to(2)
+    rows = await c.alert_at_once("plan_rupee_loss", next_frame=3)
+    only(rows, "plan.rupee_loss", "plan_rupee_loss", "1000")
+    await nothing_else(c, {"plan_rupee_loss"})

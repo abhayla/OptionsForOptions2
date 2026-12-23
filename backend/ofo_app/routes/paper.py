@@ -87,6 +87,7 @@ from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validato
 from sqlalchemy.exc import SQLAlchemyError
 
 from ofo_app import (
+    actionable_alerts,
     alert_title,
     held_entry_store,
     market_read,
@@ -200,6 +201,9 @@ class PaperOrdersIn(BaseModel):
     #: Lane FD2 item 2 (#869, #871; ADR-017): one UUID per Confirm, sent again with every resend of it. A repeat of the
     #: same key (same strategy, same orders) answers the first result and stores nothing (``ofo_app.request_key``).
     client_request_id: uuid.UUID | None = None
+    #: ADR-330 (78)(b): the alert whose "Exit the position" opened this exit; an accepted basket with an exit order
+    #: answers it "exit" in the same transaction. Not part of what is ordered: left out of the request key's body.
+    exit_alert_id: int | None = Field(default=None, gt=0, le=INTEGER_MAX)
 
 
 class PaperNetOut(ApiModel):
@@ -1636,7 +1640,7 @@ async def place_paper_orders(strategy_id: int, body: PaperOrdersIn,  # noqa: PLR
     to_records = await _records_door(db, strategy_id, kind)  # a sent basket: a record, not an order
     shown = "paper" if kind == "none" else kind  # the first paper order makes it paper (the store writes the tag)
     key = body.client_request_id
-    sent = {} if key is None else body.model_dump(mode="json", exclude={"client_request_id"})
+    sent = {} if key is None else body.model_dump(mode="json", exclude={"client_request_id", "exit_alert_id"})
     if key is not None:
         # FD3 item 2: the durable record first (the record of truth); Redis is the fast path for "still running"
         recorded = await request_key.lookup(db, user_ref, key, strategy_id, sent)
@@ -1803,6 +1807,11 @@ async def _place_orders(  # noqa: C901, PLR0912, PLR0913, PLR0915
         for suggestion_id in dict.fromkeys(body.suggestion_ids):  # REQ-163 AC-1: same transaction, or nothing
             await playbook_store.link_orders(db, user_ref, strategy_id, suggestion_id, new_ids,
                                            body.basket_legs)
+        if any(o.kind == "exit" for o in body.orders) and body.exit_alert_id is not None:  # ADR-330 (78)(b)
+            await actionable_alerts.answer_by_exit(db, user_ref, strategy_id, body.exit_alert_id, placed_at)
+        # TR-006: the screens' exit button comes through here. AFTER the links, so the alert a basket answers reads
+        # "acted on"; whatever is still open on a trade with no leg left is closed by the system, in this transaction
+        await paper_exit.close_alerts_if_flat(db, user_ref, strategy_id, book, placed_at)
         # ADR-283 (1): the market at this basket's fill = every rule's starting point, in this transaction
         from ofo_app.adjustment_readers import record_basket_facts  # noqa: PLC0415 - the readers import the routes
         await record_basket_facts(db, ctx, feed, strategy_id, (

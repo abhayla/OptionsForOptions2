@@ -97,7 +97,7 @@ async def raise_if_closed(conn: Any, user_ref: str, strategy_id: int, tracked: A
         return None
     alert = await aa.raise_actionable(conn, user_ref, strategy_id, rule, kinds.SIDE_CLOSED, at=at, value=None,
                                       threshold=None, source=source, label=label)
-    return alert.id
+    return None if alert is None else alert.id
 
 
 async def confirmed_shape(conn: Any, user_ref: str, strategy_id: int) -> str | None:

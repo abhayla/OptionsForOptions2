@@ -49,8 +49,8 @@ describe('R3: Positions', () => {
     expect(L.exitLockFor(1), '582 ended the lock').not.toBeNull()
     expect(JSON.parse(globalThis.localStorage.getItem('ofo.orderKeys'))['1'].key).toBe(k1)
   })
-  it('a refusal (580 / 581 / 583, any 4xx) frees the key', async () => {
-    H.state.answers[`POST ${H.ORDERS}`] = () => Promise.reject({ status: 503, error_code: 'STRATEGY_VALIDATION_583', message: 'x', parts: null })
+  it('a refusal (580, any 4xx) frees the key', async () => {
+    H.state.answers[`POST ${H.ORDERS}`] = () => Promise.reject({ status: 409, error_code: 'STRATEGY_VALIDATION_580', message: 'x', parts: null })
     const w = await H.showPositions()
     await H.positionsExit(w)
     expect(L.exitLockFor(1)).toBeNull()

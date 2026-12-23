@@ -185,6 +185,11 @@ const doneError = ref('')
 const depthFor = ref(null) // the leg whose depth popup is open
 let stSeq = 0
 let fuSeq = 0
+// TR-026: the read that is out, per list: { url, seq }. The 5 s refresh never replaces a read of the SAME list that is still
+// out (a read slower than the refresh was superseded every time and the panel stayed on "Reading strikes..."). Another
+// list (underlying, expiry, width) has moved the seq or the url, so it is read at once and the older answer is dropped.
+let stOut = null
+let fuOut = null
 let timer = null
 
 // GC-UI 6c (D-C21, S-032): the select shows Sensibull's short "3 Nov" so it is never clipped; the server's day count
@@ -208,10 +213,13 @@ const pickedCount = computed(() => Object.keys(picked.value).length)
 
 async function loadStrikes() {
   if (!expiry.value) return
+  const widthPart = width.value === null ? '' : `&width=${width.value}`
+  const url = `/leg-picker/strikes?underlying=${underlying.value}&expiry=${expiry.value}${widthPart}`
+  if (stOut?.url === url && stOut.seq === stSeq) return
   const mine = ++stSeq
+  stOut = { url, seq: mine }
   try {
-    const widthPart = width.value === null ? '' : `&width=${width.value}`
-    const res = await api.get(`/leg-picker/strikes?underlying=${underlying.value}&expiry=${expiry.value}${widthPart}`)
+    const res = await api.get(url)
     if (mine !== stSeq) return
     strikesData.value = res.data
     widthChoices.value = res.data.widths ?? []
@@ -220,13 +228,18 @@ async function loadStrikes() {
     if (mine !== stSeq) return
     strikesData.value = null
     strikesFailed.value = true
+  } finally {
+    if (stOut?.seq === mine) stOut = null
   }
 }
 
 async function loadFutures() {
+  const url = `/leg-picker/futures?underlying=${underlying.value}`
+  if (fuOut?.url === url && fuOut.seq === fuSeq) return
   const mine = ++fuSeq
+  fuOut = { url, seq: mine }
   try {
-    const res = await api.get(`/leg-picker/futures?underlying=${underlying.value}`)
+    const res = await api.get(url)
     if (mine !== fuSeq) return
     futuresData.value = res.data
     futuresFailed.value = false
@@ -234,6 +247,8 @@ async function loadFutures() {
     if (mine !== fuSeq) return
     futuresData.value = null
     futuresFailed.value = true
+  } finally {
+    if (fuOut?.seq === mine) fuOut = null
   }
 }
 

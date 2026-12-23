@@ -1,6 +1,6 @@
-// W2-B (ADR-330 (3), (12); ADR-003, ADR-002): the Alerts page "Exit the position" stores the answer, then opens the ONE shared paper
+// W2-B (ADR-330 (3), (12), (78)(b); ADR-003, ADR-002): the Alerts page "Exit the position" opens the ONE shared paper
 // exit confirmation (PaperStrategies' door: usePaperExit gate + PaperConfirmDialog + addToPaper) for that alert's strategy, on the page.
-// Nothing exits before the user confirms there. Real case 25 Nov: the alert on strategy 7 sent the user to the builder instead.
+// Nothing exits before the user confirms there, and the alert is answered only when that exit order is accepted. Real case 25 Nov: the alert on strategy 7 sent the user to the builder instead.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
 import { createRouter, createMemoryHistory } from 'vue-router'
@@ -64,11 +64,11 @@ beforeEach(() => {
 afterEach(() => { document.body.innerHTML = '' })
 
 describe('W2-B Alerts Exit opens the shared exit confirmation', () => {
-  it('core: stores the answer, opens the shared confirmation for strategy 7, posts no exit before Confirm, stays on Alerts', async () => {
+  it('core: stores no answer yet, opens the shared confirmation for strategy 7, posts no exit before Confirm, stays on Alerts', async () => {
     answers['GET /paper/strategies'] = paperList(strat())
     const w = await mountPage()
     await clickExit(w)
-    expect(posts()[0]).toEqual({ method: 'POST', url: '/alerts/1/answer', body: { answer: 'exit' } }) // (a)
+    expect(posts()).toHaveLength(0) // (a)
     expect(dialog(w).props('open')).toBe(true) // (b)
     expect(dialog(w).props('strategyId')).toBe(7)
     expect(dialog(w).props('orders')).toHaveLength(4)
@@ -76,7 +76,7 @@ describe('W2-B Alerts Exit opens the shared exit confirmation', () => {
     expect(exitPosts()).toHaveLength(0) // (c)
     expect(r.currentRoute.value.path).toBe('/alerts/active')
   })
-  it('confirmed: ONE exit post to /paper/strategies/7/orders, then the dialog closes', async () => {
+  it('confirmed: ONE exit post to /paper/strategies/7/orders, then the answer is stored and the dialog closes', async () => {
     answers['GET /paper/strategies'] = paperList(strat())
     answers['POST /paper/strategies/7/orders'] = () => Promise.resolve({ data: { stored: true } })
     const w = await mountPage()
@@ -85,6 +85,8 @@ describe('W2-B Alerts Exit opens the shared exit confirmation', () => {
     await flushPromises()
     expect(exitPosts()).toHaveLength(1)
     expect(exitPosts()[0].url).toBe('/paper/strategies/7/orders')
+    expect(exitPosts()[0].body.exit_alert_id).toBe(1) // the server answers this alert in the exit's own transaction
+    expect(posts().at(-1)).toEqual({ method: 'POST', url: '/alerts/1/answer', body: { answer: 'exit' } })
     expect(w.findComponent(PaperConfirmDialog).exists()).toBe(false)
   })
   it('after Confirm the page keeps the done line (it was only in the closed door before)', async () => {
@@ -96,25 +98,40 @@ describe('W2-B Alerts Exit opens the shared exit confirmation', () => {
     await flushPromises()
     expect(w.get('[data-testid="alerts-exit-done"]').text()).toContain('Exit placed on paper')
   })
-  it('cancelled: nothing exited, the answer stays stored, the dialog is gone', async () => {
+  it('cancelled: nothing exited, no answer stored, the alert stays open, the dialog is gone', async () => {
     answers['GET /paper/strategies'] = paperList(strat())
     const w = await mountPage()
     await clickExit(w)
     dialog(w).vm.$emit('cancel')
     await flushPromises()
     expect(exitPosts()).toHaveLength(0)
-    expect(posts().filter((c) => c.url === '/alerts/1/answer')).toHaveLength(1)
+    expect(posts()).toHaveLength(0)
+    expect(w.find('[data-testid="alert-answer-exit"]').exists()).toBe(true)
     expect(w.findComponent(PaperConfirmDialog).exists()).toBe(false)
   })
-  it('the answer call fails: says so, the exit door is not opened and no list is read', async () => {
+  it('the answer call fails after the accepted exit: says so on the row, one exit post only', async () => {
     answers['GET /paper/strategies'] = paperList(strat())
+    answers['POST /paper/strategies/7/orders'] = () => Promise.resolve({ data: { stored: true } })
     answers['POST /alerts/1/answer'] = () => Promise.reject({ message: 'Network Error', parts: null, status: null })
     const w = await mountPage()
     await clickExit(w)
+    dialog(w).vm.$emit('confirm', dialog(w).props('orders'))
+    await flushPromises()
     expect(w.get('[data-testid="alert-answer-error"]').text().length).toBeGreaterThan(0)
-    expect(w.findComponent(PaperConfirmDialog).exists()).toBe(false)
-    expect(calls.some((c) => c.url === '/paper/strategies')).toBe(false)
+    expect(exitPosts()).toHaveLength(1)
   })
+  for (const [label, rejection] of [['refused', { status: 422 }], ['of unknown result', { status: 503 }]]) {
+    it(`the exit is ${label}: no answer is stored, the alert stays open`, async () => {
+      answers['GET /paper/strategies'] = paperList(strat())
+      answers['POST /paper/strategies/7/orders'] = () => Promise.reject({ message: 'x', parts: null, ...rejection })
+      const w = await mountPage()
+      await clickExit(w)
+      dialog(w).vm.$emit('confirm', dialog(w).props('orders'))
+      await flushPromises()
+      expect(posts().filter((c) => c.url === '/alerts/1/answer')).toHaveLength(0)
+      expect(w.find('[data-testid="alert-answer-exit"]').exists()).toBe(true)
+    })
+  }
   it('strategy already flat: the door\'s own note, no dialog, no exit post', async () => {
     answers['GET /paper/strategies'] = paperList(strat({ state: 'EXITED' }))
     const w = await mountPage()

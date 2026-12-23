@@ -305,9 +305,6 @@ def holidays() -> dict[datetime.date, str]:
 
 
 HOLIDAYS = holidays()
-# shortcut: backend/ofo/market_calendar.json lists 2026 only; Zerodha's list (nfo.csv, 2026-11-09) expires the January 2027
-# monthly on Mon 25 Jan, so Tue 26 Jan (Republic Day) is a holiday here too, test data only; drop when the calendar has 2027.
-HOLIDAYS.setdefault(datetime.date(2027, 1, 26), "Republic Day (generator-local)")
 
 
 def is_session(day: datetime.date) -> bool:

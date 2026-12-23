@@ -76,7 +76,7 @@ describe('the page: Compare -> prepare a full exit', () => {
     const w = await open({ adjust: '63', pick: 'A-04', opp: '41' })
     await w.vm.$.setupState.prepareApproach({ legs: [], suggestionIds: ['41'], basketLegs: 2, exit: true })
     await flushPromises()
-    w.vm.$.setupState.userCancelPaperDialog() // the user's own Cancel keeps the staged exits as edits
+    w.vm.$.setupState.paperDialog = false // the list is closed with the exits still staged (not a Cancel: that clears them, ADR-330 (78)(e))
     await flushPromises()
     const n = w.vm.$.setupState.pendingOrders.length
     expect(n).toBeGreaterThan(0)

@@ -147,18 +147,17 @@ describe('N-04 / N-05: an Exit dialog the PAGE closes drops its staged exits, li
     expect(t(w, 'paper-exit-reason').text()).toBe(CHANGED)
   })
 
-  it('(d) u513: the user\'s own Cancel on an Exit dialog keeps the exits they chose as edits (only a PAGE close drops them)', async () => {
+  it('(d) ADR-330 (78)(e): the user\'s own Cancel on an Exit dialog clears the exits it staged', async () => {
     const w = await builder()
     const legsBefore = snap(w)
     await t(w, 'paper-exit-all').trigger('click')
     await flushPromises()
-    const staged = S(w).pendingOrders.length
-    expect(staged).toBeGreaterThan(0)
+    expect(S(w).pendingOrders.length).toBeGreaterThan(0)
     await t(w, 'paper-cancel').trigger('click')
     await flushPromises()
     expect(t(w, 'paper-confirm').exists()).toBe(false)
-    expect(S(w).pendingOrders.length).toBe(staged)
-    expect(snap(w)).not.toEqual(legsBefore)
+    expect(S(w).pendingOrders.length).toBe(0)
+    expect(snap(w)).toEqual(legsBefore)
   })
 
   it('(d2) Cancel of a "Review and add" dialog of adds keeps the user\'s edit (only Exit edits are dropped)', async () => {
@@ -178,7 +177,7 @@ describe('Tier A review round 2: the staged exit is dropped, the user\'s own edi
   const lots9 = (w) => S(w).setLegs(S(w).paper.net.map((l, i) => (i === 0 ? { ...l, lots: 9 } : { ...l })))
   const exitLeg = async (w, i) => { S(w).exitPaper(S(w).paper.net[i].contract_id, 1); await flushPromises() }
 
-  it('F1 A1: a leg removed (an exit waiting), then a per-leg Exit on another leg, then the user\'s Cancel: both edits stay (u513, 2 pending)', async () => {
+  it('F1 A1: a leg removed (an exit waiting), then a per-leg Exit on another leg, then the user\'s Cancel: only that dialog\'s exit is cleared (1 pending)', async () => {
     const w = await builder()
     const before = S(w).legs.length
     removeFirst(w)
@@ -189,8 +188,8 @@ describe('Tier A review round 2: the staged exit is dropped, the user\'s own edi
     expect(t(w, 'paper-confirm').exists()).toBe(true)
     await t(w, 'paper-cancel').trigger('click')
     await flushPromises()
-    expect(S(w).pendingOrders.length).toBe(2)
-    expect(S(w).legs.length).toBe(before - 2)
+    expect(S(w).pendingOrders.length).toBe(1)
+    expect(S(w).legs.length).toBe(before - 1)
   })
 
   it('F1 A1b (ADR-330 (49), was D-48 round 2): lots raised on a leg (an add waiting), then a per-leg Exit on ANOTHER leg: allowed, the dialog holds that leg\'s exit only, the add stays staged (2 pending)', async () => {
@@ -290,32 +289,32 @@ describe('Tier A review round 3: the Exit snapshot ends with the dialog; a block
   const exitLeg = async (w, i) => { S(w).exitPaper(S(w).paper.net[i].contract_id, 1); await flushPromises() }
   const cancel = async (w) => { await t(w, 'paper-cancel').trigger('click'); await flushPromises() }
 
-  it('A1: Exit leg 2, Cancel, 9 lots on leg 0, Exit leg 3, the read fails then the trade changes: only the leg-3 exit is dropped (2 pending)', async () => {
+  it('A1: Exit leg 2, Cancel, 9 lots on leg 0, Exit leg 3, the read fails then the trade changes: only the leg-3 exit is dropped (1 pending)', async () => {
     const w = await builder()
     await exitLeg(w, 2)
     await cancel(w)
-    expect(S(w).pendingOrders.length).toBe(1)
+    expect(S(w).pendingOrders.length).toBe(0)
     S(w).setLegs(S(w).legs.map((l, i) => (i === 0 ? { ...l, lots: 9 } : l)))
     await flushPromises()
-    expect(S(w).pendingOrders.length).toBe(2)
+    expect(S(w).pendingOrders.length).toBe(1)
     await exitLeg(w, 3) // ADR-330 (49): leg 0 has the change, leg 3 is untouched: its Exit opens a dialog of its own exit only
-    expect(S(w).pendingOrders.length).toBe(3)
+    expect(S(w).pendingOrders.length).toBe(2)
     expect(S(w).paperRows).toHaveLength(1)
     await failRead() // hotfix 27 Nov T2-08: the dialog stays open with its sentence
     expect(t(w, 'paper-confirm').exists()).toBe(true)
     await setMark(w, true) // the trade changes elsewhere: only the leg-3 exit is dropped
     expect(t(w, 'paper-confirm').exists()).toBe(false)
-    expect(S(w).pendingOrders.length).toBe(2)
+    expect(S(w).pendingOrders.length).toBe(1)
     expect(S(w).legs[0].lots).toBe(9)
   })
 
-  it('A3: Exit leg 2, Cancel, remove another leg, Review and add, the read fails then the trade changes: removal and kept exit stay (2 pending)', async () => {
+  it('A3: Exit leg 2, Cancel, remove another leg, Review and add, the read fails then the trade changes: only the removal stays (1 pending)', async () => {
     const w = await builder()
     await exitLeg(w, 2)
     await cancel(w)
     removeFirst(w)
     await flushPromises()
-    expect(S(w).pendingOrders.length).toBe(2)
+    expect(S(w).pendingOrders.length).toBe(1)
     await t(w, 'paper-review').trigger('click')
     await flushPromises()
     expect(t(w, 'paper-confirm').exists()).toBe(true)
@@ -325,21 +324,17 @@ describe('Tier A review round 3: the Exit snapshot ends with the dialog; a block
     expect(orderPosts()).toHaveLength(0)
     await setMark(w, true)
     expect(t(w, 'paper-confirm').exists()).toBe(false)
-    expect(S(w).pendingOrders.length).toBe(2)
+    expect(S(w).pendingOrders.length).toBe(1)
   })
 
-  it('A2: Exit all, Cancel (4 kept), Review and add, contracts changed: 4 pending stay', async () => {
+  it('A2: Exit all, Cancel: nothing stays staged, so there is nothing to Review and add', async () => {
     const w = await builder()
     await t(w, 'paper-exit-all').trigger('click')
     await flushPromises()
     await cancel(w)
-    expect(S(w).pendingOrders.length).toBe(4)
-    await t(w, 'paper-review').trigger('click')
-    await flushPromises()
-    expect(t(w, 'paper-confirm').exists()).toBe(true)
-    await setMark(w, true)
-    expect(t(w, 'paper-confirm').exists()).toBe(false)
-    expect(S(w).pendingOrders.length).toBe(4)
+    expect(S(w).pendingOrders.length).toBe(0)
+    expect(t(w, 'paper-review').exists() && t(w, 'paper-review').attributes('disabled') === undefined).toBe(false)
+    expect(orderPosts()).toHaveLength(0)
   })
 
   it('A4: Confirm, contracts change while the POST is out, the POST answers 422: dialog closed or Confirm disabled, 1 POST', async () => {

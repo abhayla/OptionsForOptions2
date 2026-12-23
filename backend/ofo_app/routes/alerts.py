@@ -3,7 +3,8 @@
 - GET /api/alerts/active: the unanswered actionable alerts of the user's visible strategies; ``count`` is the length of
   the SAME list (one query, ``actionable_alerts.unanswered``), so the bell cannot differ from the rows.
 - POST /api/alerts/{id}/answer {"answer"}: 200 the answered row; 404 suggestion_not_found (another user's id, a deleted
-  strategy's, a missing id); 409 suggestion_not_open (already answered); 422 alert_answer_refused (empty or not one of
+  strategy's, a missing id); 409 suggestion_not_open (already answered;
+  a repeat of "exit" on an "exit" row answers 200 with it); 422 alert_answer_refused (empty or not one of
   the kind's answers). Nothing is written on a refusal. An answer never places an order (ADR-003): "Exit the position"
   only records the call; the exit itself is the usual confirmation.
 - GET /api/alerts/answered: answered, system-closed and informational rows, newest first.

@@ -81,14 +81,11 @@ def market_of(sc: dict) -> route.MarketInputs:
 
 
 _SCENARIO_NOW: list = [None]
+_REAL_SERVER_NOW = outcome.server_now
 
 
-@pytest.fixture(autouse=True)
-def _scenario_server_clock(monkeypatch):
-    """GC-IC1 step 9: with no market context the routes judge the spot at ``outcome.server_now`` (read after the slow
-    reads); a scenario's readings are stamped at the scenario's clock, so that clock is the server's here."""
-    _SCENARIO_NOW[0] = None
-    monkeypatch.setattr(outcome, "server_now", lambda: _SCENARIO_NOW[0])
+def _scenario_now() -> datetime.datetime:
+    return _SCENARIO_NOW[0]
 
 
 class Calls:
@@ -102,6 +99,11 @@ def client_for(sc: dict, *, booked="stated", margin=None, environ=None, rates=No
     rest_ok = sc["data_state"].get("rest", "ok") == "ok" and sc["data_state"].get("spot_source") != "none"
     now = datetime.datetime.fromisoformat(sc["clock"]["ist"])
     _SCENARIO_NOW[0] = now
+    # #905 / #902, GC-IC1 step 9: with no market context the routes judge the spot at ``outcome.server_now``; the
+    # readings are stamped at the scenario's clock, so that clock is the server's in EVERY module using this client
+    # (conftest puts the real one back after each test). A test that set its own clock keeps it.
+    if outcome.server_now is _REAL_SERVER_NOW:
+        outcome.server_now = _scenario_now
 
     async def tracked(sid, _rates):
         return tracked_of(sc, booked) if sid == 72 else None  # noqa: PLR2004 - the one strategy of this user

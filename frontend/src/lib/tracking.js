@@ -88,11 +88,11 @@ export const KEY_BODY_DIFFERS_CODE = 'STRATEGY_VALIDATION_581'
 export function paperPostOutcome(e) {
   const status = Number.isInteger(e?.status) ? e.status : null
   // Lane FJ item 1e (the server's answers of fd2): 582 = the first request with this key is still being placed: NOT a refusal (keep the lock and the key, read the book);
-  // 583 = the app could not check whether these orders were already placed: refused, nothing stored (read the book before another try); 580 is a plain 409: refused; 581 is unknown (see below).
+  // 583 = the app could not check whether these orders were already placed: UNKNOWN (#885: a repeat of a key whose first request stored is answered 583 when the check is down); 580 is a plain 409: refused; 581 is unknown (see below).
   if (e?.error_code === KEY_IN_PROGRESS_CODE) return PAPER_STATE.UNKNOWN
   // FJ2 F-A (Opus review): 581 = the same key with a DIFFERENT body; the server checks that before it checks for a pending request, so the first request with this key may still be being placed: unknown (lock and key stay)
   if (e?.error_code === KEY_BODY_DIFFERS_CODE) return PAPER_STATE.UNKNOWN
-  if (e?.error_code === KEY_UNCHECKED_CODE) return PAPER_STATE.REFUSED
+  if (e?.error_code === KEY_UNCHECKED_CODE) return PAPER_STATE.UNKNOWN
   if (status !== null && status >= 400 && status < 500 && status !== 408 && status !== 429) return PAPER_STATE.REFUSED // 408/429 are the proxy's: not proof that nothing was stored
   return PAPER_STATE.UNKNOWN
 }
@@ -107,7 +107,7 @@ export function entryPriceFor(leg, livePriceById = {}) {
 }
 
 /** POST the confirmed orders in ONE request (the server stores them in one transaction or none). Throws the client error. */
-export async function addToPaper(client, strategyId, orders, suggestionIds = [], basketLegs = null, held = null, approachId = null, pricesNotLiveConfirmed = false, clientRequestId = null) {
+export async function addToPaper(client, strategyId, orders, suggestionIds = [], basketLegs = null, held = null, approachId = null, pricesNotLiveConfirmed = false, clientRequestId = null, exitAlertId = null) {
   // REQ-163 AC-1: the acted-on records this basket answers (Compare -> Open in builder); omitted when none
   const body = suggestionIds.length ? { orders, suggestion_ids: suggestionIds } : { orders }
   if (suggestionIds.length && basketLegs) body.basket_legs = basketLegs // REQ-112: the prepared basket's size
@@ -115,6 +115,7 @@ export async function addToPaper(client, strategyId, orders, suggestionIds = [],
   if (held) body.held = held // GC-TRACK1 k10: only on the first basket, only when the user ticked "Held at my broker"
   if (pricesNotLiveConfirmed === true) body.prices_not_live_confirmed = true // ADR-330 (28): only when the not-live line was ticked
   if (clientRequestId) body.client_request_id = clientRequestId // Lane FB2: one key per Confirm, sent only by the callers that pass one
+  if (exitAlertId !== null) body.exit_alert_id = exitAlertId // ADR-330 (78)(b): the alert that opened this exit; the server answers it with the order
   const { data } = await client.post(`/paper/strategies/${strategyId}/orders`, body)
   return data
 }

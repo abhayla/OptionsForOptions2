@@ -121,12 +121,12 @@ describe('Active page', () => {
     expect(bellCount()).toBe(1)
   })
   // W2-B: Exit no longer navigates; it opens the shared exit confirmation on this page (tests/alerts-exit-door-w2b.test.js)
-  it('a 409 answer shows the server reason and keeps the row; Exit then stays on the page', async () => {
+  it('a 409 answer shows the server reason and keeps the row and the page', async () => {
     answers['GET /alerts/active'] = () => Promise.resolve(active(1))
     const parts = { what_happened: 'This alert is already answered.', impact: 'It was answered elsewhere.', what_is_blocked: 'Nothing was changed.', next_action: 'Reload.' }
     answers['POST /alerts/1/answer'] = () => Promise.reject({ message: 'x', status: 409, parts })
     const page = await mountAt('/alerts/active', AlertsPage)
-    await page.get('[data-testid="alert-answer-exit"]').trigger('click')
+    await page.get('[data-testid="alert-answer-continue"]').trigger('click')
     await flushPromises()
     expect(ids(page, 'alert-row')).toHaveLength(1)
     expect(page.get('[data-testid="alert-answer-error"]').text()).toContain('This alert is already answered.')
