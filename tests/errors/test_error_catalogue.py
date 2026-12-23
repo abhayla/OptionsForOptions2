@@ -639,8 +639,6 @@ def test_build_without_the_render_sentinel_token_is_refused() -> None:
 
 def test_583_says_only_that_it_could_not_check_and_to_read_the_orderbook() -> None:
     """ADR-330 (86): on a repeat of the same press "No order was stored" can be false, so no part of 583 claims it."""
-    from ofo.errors import render
-
     said = render("request_key_store_unavailable")
     assert f"{said.what_happened} {said.next_action}" == (
         "The app could not check whether these orders were already placed. "
