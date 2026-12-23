@@ -92,19 +92,48 @@ describe('Adjustment settings screen (contract step 4, ADR-245, ADR-247)', () =>
     w.unmount()
   })
 
-  it('the Exits table: 50 % of max loss and 2x credit always on, the % of margin stop Off by default with its note', async () => {
+  it('the Exits table: the 50 % and 2x-credit stops are said to be the iron condor default, never "always active"; % of margin Off', async () => {
     const w = await open()
     const ex = w.get('[data-testid=exit-table]')
     expect(ex.get('[data-testid=exit-stop_loss]').text()).toContain('50 % of max loss')
-    expect(ex.get('[data-testid=exit-stop_loss]').text()).toContain('always active')
+    expect(ex.get('[data-testid=exit-stop_loss]').text()).not.toContain('always active')
     expect(ex.get('[data-testid=exit-credit2]').text()).toContain('2× the credit received')
-    expect(ex.get('[data-testid=exit-credit2]').text()).toContain(
-      'Stop at 2x the credit received: for plans accepted from 5 Nov 2026; older plans keep their own stops')
+    expect(ex.get('[data-testid=exit-credit2]').text()).toContain('Iron condor plans only, accepted from 5 Nov 2026')
     expect(ex.get('[data-testid=exit-credit2]').text()).not.toContain('always active')
     const sw = ex.get('[data-testid=margin-stop-switch]')
     expect(sw.element.checked).toBe(false)
     expect(ex.get('[data-testid=exit-stop_margin]').text()).toContain('Off')
     expect(ex.get('[data-testid=exit-stop_margin]').text()).toContain('checked only while the app is open, not in the background yet')
+    w.unmount()
+  })
+
+  // Issue 657 (ADR-247, ADR-250): the screen claims no stop that may not apply
+  it('#657: with no strategy picked, both stop rows say which plans the default belongs to, and nothing says a stop is in force', async () => {
+    const w = await open()
+    const ex = w.get('[data-testid=exit-table]')
+    for (const id of ['exit-stop_loss', 'exit-credit2']) {
+      expect(ex.get(`[data-testid=${id}]`).text()).toContain('5 Nov 2026')
+      expect(ex.get(`[data-testid=${id}]`).text()).toContain('older plans keep their own stops')
+    }
+    expect(ex.text()).not.toContain('always active')
+    expect(ex.find('[data-testid=exit-in-force]').exists()).toBe(false)
+    w.unmount()
+  })
+
+  it('#657: a picked strategy with an accepted plan states the server\'s stop words for it; a failed plan read states none', async () => {
+    const words = '40 % of max loss'
+    answers['GET /strategies/82/adjustment-plan'] = { ...PLAN, plan: { ...PLAN.plan, stop: '40', stop_words: words } }
+    const w = await open()
+    await w.get('select[data-testid=settings-scope]').setValue('82')
+    await flushPromises()
+    expect(w.get('[data-testid=exit-in-force]').text()).toContain(words)
+    await w.get('select[data-testid=settings-scope]').setValue('all')
+    await flushPromises()
+    expect(w.find('[data-testid=exit-in-force]').exists()).toBe(false)
+    delete answers['GET /strategies/82/adjustment-plan'] // the mock refuses an unanswered read
+    await w.get('select[data-testid=settings-scope]').setValue('82')
+    await flushPromises()
+    expect(w.find('[data-testid=exit-in-force]').exists()).toBe(false)
     w.unmount()
   })
 

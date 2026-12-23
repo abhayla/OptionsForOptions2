@@ -367,15 +367,20 @@ type="button" class="flex min-h-11 w-full items-center justify-between px-3 py-2
                     <td class="break-words py-1 pr-2"><span data-testid="plan-value">{{ planValue(f) }}</span> <span class="chip border-line bg-surface-muted text-xs text-ink-muted" data-testid="pref-source">{{ planTag }}</span></td>
                     <td class="break-words py-1 text-ink-muted">an alert when it is reached; nothing is placed</td>
                   </tr>
+                  <!-- #657 (ADR-247, ADR-250): the picked plan's stops are the server's words; the two rows below are only the default -->
+                  <tr v-if="plan.state === 'plan' && planSrc.stopWords" class="border-t border-line align-top" data-testid="exit-in-force">
+                    <th scope="row" class="break-words py-1 pr-2 text-left font-normal">Stops in this strategy's plan</th>
+                    <td colspan="2" class="break-words py-1">{{ planSrc.stopWords }}</td>
+                  </tr>
                   <tr class="border-t border-line align-top" data-testid="exit-stop_loss">
                     <th scope="row" class="break-words py-1 pr-2 text-left font-normal">Stop at % of max loss</th>
                     <td class="break-words py-1 pr-2">50 % of max loss <span class="chip border-line bg-surface-muted text-xs text-ink-muted">source unavailable</span></td>
-                    <td class="break-words py-1 text-ink-muted">always active; one stop alert, at whichever active stop comes first</td>
+                    <td class="break-words py-1 text-ink-muted">The iron condor playbook's default, for plans accepted from 5 Nov 2026; older plans keep their own stops. One stop alert, at whichever active stop comes first</td>
                   </tr>
                   <tr class="border-t border-line align-top" data-testid="exit-credit2">
                     <th scope="row" class="break-words py-1 pr-2 text-left font-normal">Stop at 2× credit</th>
                     <td class="break-words py-1 pr-2">2× the credit received <span class="chip border-line bg-surface-muted text-xs text-ink-muted">source unavailable</span></td>
-                    <td class="break-words py-1 text-ink-muted">Stop at 2x the credit received: for plans accepted from 5 Nov 2026; older plans keep their own stops. Whichever stop comes first raises the one alert</td>
+                    <td class="break-words py-1 text-ink-muted">Iron condor plans only, accepted from 5 Nov 2026; older plans keep their own stops. Whichever stop comes first raises the one alert</td>
                   </tr>
                   <tr class="border-t border-line align-top text-ink-muted" data-testid="exit-stop_margin">
                     <th scope="row" class="break-words py-1 pr-2 text-left font-normal">Stop at % of margin</th>
