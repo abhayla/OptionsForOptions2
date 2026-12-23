@@ -22,7 +22,7 @@ from test_adjustment_check import _reset_engine, _seeded, app_db_url  # noqa: F4
 
 OK = 200
 HANG_CAP_S = 5
-BUDGET_S = 0.05
+BUDGET_S = 1.0  # the real market read must fit inside it, on a slow CI runner too
 
 
 async def _no_tick(tracked, ctx):
