@@ -23,6 +23,8 @@ CONFLICT = 409
 MODE = "PATH-01"
 ISOLATED = render("scenario_strategy_isolated").code
 NO_ORDERS = render("scenario_no_orders").code
+UNCHECKED = render("internal_system_service_unavailable").code  # the marker could not be read: try again
+UNAVAILABLE = 503
 
 #: Mutating routes that reach a stored strategy through another id: (method, path) -> the JSON body to send.
 BY_OTHER_ID = {
@@ -102,7 +104,8 @@ def test_every_mutating_route_is_guarded_or_listed_as_touching_no_strategy(monke
 
 @pytest.mark.parametrize("mode", [None, MODE])
 async def test_an_unreadable_marker_refuses_every_strategy_route(monkeypatch, mode):
-    """No reachable database: the marker read fails -> refused (fail closed), in both modes."""
+    """No reachable database: the marker read fails -> refused (fail closed), in both modes, and said as "could not
+    check, try again", never as "another mode"."""
     monkeypatch.setenv("OFO_ORDER_PATH", "1")
     app = _app(monkeypatch, mode)
     wrong = []
@@ -111,18 +114,20 @@ async def test_an_unreadable_marker_refuses_every_strategy_route(monkeypatch, mo
             if mode is None and (method, path) in scenario_mode.REAL_ORDER_ROUTES:
                 continue  # checked on the strategy the route loads (the real-row test below)
             r = await ac.request(method, _url(path, 1), json=BY_OTHER_ID.get((method, path), {}))
-            want = NO_ORDERS if mode and (method, path) in scenario_mode.ORDER_ROUTES else ISOLATED
-            if r.status_code != CONFLICT or r.json().get("code") != want:
+            want = (CONFLICT, NO_ORDERS) if mode and (method, path) in scenario_mode.ORDER_ROUTES else (
+                UNAVAILABLE, UNCHECKED)
+            if (r.status_code, r.json().get("code")) != want:
                 wrong.append((method, path, r.status_code, r.json().get("code")))
     assert wrong == []
 
 
 @pytest.mark.parametrize("raw", ["7.0", "%207%20", "+7"])
-async def test_every_spelling_the_route_reads_as_an_id_is_checked(monkeypatch, raw):
+async def test_every_spelling_the_route_reads_as_an_id_is_checked(monkeypatch, caplog, raw):
     app = _app(monkeypatch, None)
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://t") as ac:
         r = await ac.delete(f"/strategies/{raw}?expected_revision=1")
-    assert r.status_code == CONFLICT and r.json()["code"] == ISOLATED, r.text
+    assert r.status_code == UNAVAILABLE and r.json()["code"] == UNCHECKED, r.text  # the marker was asked for
+    assert "scenario marker could not be read" in caplog.text
 
 
 # ---- real database: each marker state in each mode ---------------------------------------------------------------

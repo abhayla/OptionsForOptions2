@@ -15,7 +15,8 @@ Every other answer of the marker read refuses with 409 ``scenario_no_orders`` be
 ``guard_strategy_isolation`` (#659) is the app-wide dependency (``main.create_app``) that applies decision 4 to every
 mutating route reaching a stored strategy (``READ_ROUTES`` excepted): ``{strategy_id}`` in the path, an alert or
 suggestion id in the path (its strategy), or the ids of a bulk delete. It refuses with 409
-``scenario_strategy_isolated``; a marker that cannot be read refuses too. The two REAL order routes are the exception:
+``scenario_strategy_isolated``; a marker that cannot be read refuses too, as 503
+``internal_system_service_unavailable`` (try again), with a log line. The two REAL order routes are the exception:
 they call ``check_screen_isolation`` inside their own door (before anything is committed or returned), so their
 order-path refusal still runs before any database use. The paper order routes are left to ``guard_paper_order``, which
 runs after the route's arrival stamp, so the commit deadline counts its database wait.
@@ -28,6 +29,7 @@ Real order routes (``REAL_ORDER_ROUTES``) keep ``scenario_mode.refuse_orders``: 
 from __future__ import annotations
 
 import contextlib
+import logging
 from typing import Annotated, Any
 
 from fastapi import Depends, Request
@@ -41,6 +43,8 @@ from ofo_app.routes.broker import current_user_ref
 from ofo_app.strategy_refused import StrategyRefused
 
 ISOLATED_TEMPLATE = "scenario_strategy_isolated"
+UNCHECKED_TEMPLATE = "internal_system_service_unavailable"
+log = logging.getLogger(__name__)
 _MARKER = "SELECT scenario_id FROM public.strategies WHERE id = :id AND user_ref = :user_ref"
 
 _ABSENT = object()
@@ -64,6 +68,13 @@ async def read_marker(db: Any, user_ref: str, strategy_id: int) -> object:
     return _ABSENT if row is None else row[0]
 
 
+def _unchecked() -> StrategyRefused:
+    """The marker could not be read: refused, and said as such (never "another mode", which nothing showed). Call it
+    from the ``except`` block: the log line carries the cause."""
+    log.warning("isolation: the strategy's scenario marker could not be read; the request is refused", exc_info=True)
+    return StrategyRefused(UNCHECKED_TEMPLATE, Failure.UPSTREAM_BUSY)
+
+
 async def guard_paper_order(strategy_id: int, db: Annotated[Any, Depends(get_db)],
                             user_ref: Annotated[str, Depends(current_user_ref)]) -> None:
     current = scenario_mode.current_id()
@@ -72,7 +83,7 @@ async def guard_paper_order(strategy_id: int, db: Annotated[Any, Depends(get_db)
     except Exception:  # noqa: BLE001 - an unreadable marker is never "the same side" (fail closed)
         if current is None:
             await _rollback(db)
-            raise StrategyRefused(ISOLATED_TEMPLATE, Failure.CONFLICT) from None
+            raise _unchecked() from None
         marker = _ABSENT
     await _rollback(db)  # the read holds the request's connection; the settings read after this guard opens its own
     if current is None:  # live mode: the isolation rule only (#659); an absent strategy is the route's own 404
@@ -128,7 +139,7 @@ async def guard_strategy_isolation(request: Request) -> None:
                 row = (await db.execute(text(sql), {"id": ident, "user_ref": user_ref})).first()
                 refused = refused or isolation_refusal(_ABSENT if row is None else row[0], current)
     except Exception:  # noqa: BLE001 - an unreadable marker is never "the same side" (fail closed)
-        refused = True
+        raise _unchecked() from None
     if refused:
         raise StrategyRefused(ISOLATED_TEMPLATE, Failure.CONFLICT)
 
