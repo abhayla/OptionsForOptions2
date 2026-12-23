@@ -250,8 +250,9 @@ async def still_open(conn: Any, strategy_id: int, saved: Any) -> dict[int, tuple
 #: its own). ``f`` = the fired stop whose alert is unanswered or answered continue; ``t`` = that stop and, after an
 #: index exit, the ones the same fire disarmed (``_USED``: cancelled within seconds of it; ADR-336: a leg stop disarms
 #: no other stop of a position that has its own book). The wait ends when: the user answered exit on any reached
-#: stop of the strategy since; the leg (for an index exit, any leg) is closed; or a stop of the same kind, leg and direction was
-#: saved after the fire: by the user (it has a "stop" record), or a copy at the same level (set again, or cancelled).
+#: stop of the strategy since; the leg (for an index exit, any leg) is closed; or a stop of the same kind, leg and
+#: direction was saved after the fire: by the user (it has a "stop" record), or a copy at the same level (set again, or
+#: cancelled).
 #: ``since`` is the record's time, the monitor's own clock.
 _USED = ("(t.id = f.id OR (f.kind = 'conditional_exit' AND "
          "t.cancelled_at BETWEEN f.fired_at AND f.fired_at + INTERVAL '5 seconds'))")
