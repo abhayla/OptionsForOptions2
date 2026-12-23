@@ -50,12 +50,20 @@ SETTLE_KIND: OrderKind = "settle"  # the one kind whose price may be 0 (an optio
 #: orders.
 TYPED_PRICE_TICK = Decimal("0.05")
 TYPED_PRICE_MAX = Decimal("10000000")
+_PAISA = Decimal("0.01")
 
 
 def is_typed_price(value: Decimal) -> bool:
     """Whether ``value`` is a price a user may type for a paper order (REQ-109 AC-1)."""
     return (type(value) is Decimal and value.is_finite() and 0 < value <= TYPED_PRICE_MAX
             and value % TYPED_PRICE_TICK == 0)
+
+
+def is_average_price(value: Decimal) -> bool:
+    """Whether ``value`` is a price a user may type for a position held at their broker: the broker's AVERAGE price,
+    which need not be on the exchange step (ADR-332, proposed): above 0, at most two decimals."""
+    return (type(value) is Decimal and value.is_finite() and 0 < value <= TYPED_PRICE_MAX
+            and value % _PAISA == 0)
 
 
 def _paisa_price(value: Decimal, what: str, *, zero_allowed: bool = False) -> Decimal:

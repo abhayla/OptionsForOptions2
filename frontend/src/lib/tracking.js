@@ -31,14 +31,19 @@ export const HELD_ADDED_TEXT = 'Stored in the app' // ADR-330 (81)
 // the text alone, no number is formed (ADR-008).
 const PRICE_TEXT = /^\d{1,7}(?:\.\d[05]?)?$/
 const ZERO_TEXT = /^0+(?:\.0+)?$/
-export function paperPriceOk(text) {
+// ADR-332 (proposed): a position held at the user's broker takes the broker's average price, at most two decimals
+const AVERAGE_TEXT = /^\d{1,7}(?:\.\d{1,2})?$/
+export const HELD_PRICE_REASON = 'Enter a price with at most two decimals'
+export const HELD_PRICE_ZERO_REASON = 'A price of 0 cannot be used. Enter 0.01 or more'
+export function paperPriceOk(text, held = false) {
   const typed = String(text ?? '').trim()
-  return PRICE_TEXT.test(typed) && !ZERO_TEXT.test(typed)
+  return (held ? AVERAGE_TEXT : PRICE_TEXT).test(typed) && !ZERO_TEXT.test(typed)
 }
 /** The reason a typed price is refused, or '' when it is fine: zero has its own words (D-58), any other bad text the steps reason. */
-export function paperPriceReason(text) {
-  if (paperPriceOk(text)) return ''
-  return ZERO_TEXT.test(String(text ?? '').trim()) ? PAPER_PRICE_ZERO_REASON : PAPER_PRICE_REASON
+export function paperPriceReason(text, held = false) {
+  if (paperPriceOk(text, held)) return ''
+  if (ZERO_TEXT.test(String(text ?? '').trim())) return held ? HELD_PRICE_ZERO_REASON : PAPER_PRICE_ZERO_REASON
+  return held ? HELD_PRICE_REASON : PAPER_PRICE_REASON
 }
 export const paperLotsOk = (text) => /^[1-9]\d{0,5}$/.test(String(text ?? '').trim())
 

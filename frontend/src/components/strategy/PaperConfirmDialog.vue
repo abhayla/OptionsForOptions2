@@ -163,7 +163,9 @@ const ageLine = computed(() => (marketState.value === 'closed' || props.blocked 
 const title = computed(() => (kindLocked.value ? 'Exit positions' : heldActive.value ? HELD_ADD_LABEL : paperDialogTitle(props.orders, props.kind))) // an unreadable kind has no kind word (positionKindWord throws on purpose); the title stays neutral
 const isReal = computed(() => props.kind === 'real')
 const realDialogText = computed(() => (rows.value.some((r) => r.kind === 'exit') ? REAL_EXIT_DIALOG_TEXT : REAL_ADD_DIALOG_TEXT))
-const reasons = computed(() => rows.value.map((r) => (!paperLotsOk(r.lots) ? PAPER_LOTS_REASON : ((r.kind !== 'exit' || props.heldPosition) && !paperPriceOk(r.price)) ? paperPriceReason(r.price) : '')))
+// ADR-332 (proposed): a held position's typed prices are the broker's averages
+const heldPrices = computed(() => props.heldPosition || heldActive.value)
+const reasons = computed(() => rows.value.map((r) => (!paperLotsOk(r.lots) ? PAPER_LOTS_REASON : ((r.kind !== 'exit' || props.heldPosition) && !paperPriceOk(r.price, heldPrices.value)) ? paperPriceReason(r.price, heldPrices.value) : '')))
 const notLiveAck = ref(false)
 // FA2 item 2: reset on the OPENING only; the line's text carries "as of HH:MM" and changes every minute, which must not un-tick the box
 watch(() => props.open, () => { notLiveAck.value = false }) // each opening asks again
@@ -228,7 +230,7 @@ async function askExitRisk() {
   if (!basket.length) { exitState.value = ''; exitWarning.value = ''; return }
   // FJ2-4 (D-TG-2): a row not yet valid (an Add with no usable price: a leg moved to another expiry has no live or planned price) means no judgment can be asked yet;
   // the row's own reason says what to fix and Confirm is off by `ready`, so the dialog says nothing here instead of "Checking..." for ever
-  if (basket.some((r) => !paperLotsOk(r.lots) || (r.kind !== 'exit' && !paperPriceOk(r.price)))) { exitState.value = ''; exitWarning.value = ''; return }
+  if (basket.some((r) => !paperLotsOk(r.lots) || (r.kind !== 'exit' && !paperPriceOk(r.price, heldPrices.value)))) { exitState.value = ''; exitWarning.value = ''; return }
   exitState.value = 'checking'
   let state = 'unchecked'
   let line = ''
@@ -257,7 +259,7 @@ const ARMED_ASK_TICK = '0.05'
 const armedSigOf = (list) => list.map((r) => `${r.contract_id}|${r.side}|${String(r.lots).trim()}|${r.kind}`).join(';')
 const armedSigNow = computed(() => armedSigOf(rows.value))
 const armedSigAsked = ref('')
-const armedOrderOf = (r) => ({ ...askOrderOf(r), price: r.kind === 'exit' ? '0' : paperPriceOk(r.price) ? String(r.price).trim() : ARMED_ASK_TICK })
+const armedOrderOf = (r) => ({ ...askOrderOf(r), price: r.kind === 'exit' ? '0' : paperPriceOk(r.price, heldPrices.value) ? String(r.price).trim() : ARMED_ASK_TICK })
 const armedShown = computed(() => (armedSigAsked.value === armedSigNow.value ? armedLines.value : []))
 const armedUncheckedShown = computed(() => armedUnchecked.value && armedSigAsked.value === armedSigNow.value)
 async function askArmedExits() {

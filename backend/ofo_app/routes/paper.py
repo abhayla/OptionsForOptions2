@@ -82,7 +82,7 @@ from ofo.table.model import display_number
 from ofo.timeutil import IST
 from ofo.tracking import paper, paper_decay, paper_greeks, stops
 from ofo.tracking.closing import open_legs_to_close
-from ofo.tracking.orderbook import ClosedLeg, NetPosition, PaperOrder, is_typed_price, net_positions
+from ofo.tracking.orderbook import ClosedLeg, NetPosition, PaperOrder, is_average_price, is_typed_price, net_positions
 from ofo.tracking.paper_alert import restore_alert_body, restore_order_reason, settle_history_body
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy.exc import SQLAlchemyError
@@ -1515,9 +1515,10 @@ def _charges_total(strategies: Sequence[dict]) -> dict:
             "charges_reason": reason, "charges_reason_text": reason_text(reason)}
 
 
-def _check_price(price: Decimal) -> None:
-    """REQ-109 AC-1: above 0, a multiple of 0.05, within the column (the reason text is the catalogue's)."""
-    if not is_typed_price(price):
+def _check_price(price: Decimal, *, held: bool = False) -> None:
+    """REQ-109 AC-1: above 0, a multiple of 0.05, within the column (the reason text is the catalogue's). ``held``: a
+    position held at the user's broker takes the broker's average price, at most two decimals (ADR-332, proposed)."""
+    if not (is_average_price(price) if held else is_typed_price(price)):
         raise StrategyRefused("paper_price_invalid")
 
 
@@ -1810,11 +1811,12 @@ async def _place_orders(  # noqa: C901, PLR0912, PLR0913, PLR0915
     # ADR-330 (79): a position held at the user's broker (ADR-292) books the price the user typed for an exit too (and
     # the exit half of a roll). Every other exit's price is the server's (C10).
     held_position = bool(stage.get("noted"))
+    held = held_position or body.held is not None  # ADR-332: typed prices of a held position are averages
     for order in body.orders:
         if held_position and order.kind == "exit":
-            _check_price(order.price)  # required, above 0, on the 0.05 step: never a silent server price
+            _check_price(order.price, held=True)  # required, above 0: never a silent server price
         elif order.kind != "exit" and order.price > 0:  # 0 or less: below
-            _check_price(order.price)
+            _check_price(order.price, held=held)
     contracts = await tracked_contracts.resolve(db, sorted({o.contract_id for o in body.orders}))
     state = {c.contract_id: c for c in contracts}
     for order in body.orders:  # Lane K item 4 (T3-13): a price of 0 or below is refused naming the leg
