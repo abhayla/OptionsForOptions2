@@ -23,7 +23,9 @@ SHORT_DELTA_WEEKLY: Final = "adjustments.short_delta_weekly"
 SHORT_DELTA_MONTHLY: Final = "adjustments.short_delta_monthly"
 ROLL_POINTS_NIFTY: Final = "adjustments.roll_points_nifty"
 ROLL_POINTS_SENSEX: Final = "adjustments.roll_points_sensex"
-ROLL_BASIS: Final = "adjustments.roll_basis"  # ADR-243: 1 target delta / 2 entry distance; resolved per strategy
+ROLL_BASIS: Final = "adjustments.roll_basis"  # ADR-243 / ADR-331: 1 delta / 2 entry distance / 3 percent from spot
+ROLL_PERCENT_WEEKLY: Final = "adjustments.roll_percent_weekly"  # ADR-331 (1)
+ROLL_PERCENT_MONTHLY: Final = "adjustments.roll_percent_monthly"
 IRON_FLY_MIN_DAYS: Final = "adjustments.iron_fly_min_days"
 REDUCE_DIVISOR: Final = "adjustments.reduce_divisor"
 PARTIAL_CLOSE_PERCENT: Final = "adjustments.partial_close_percent"  # ADR-238 (2)
@@ -38,7 +40,7 @@ COMPARE_MOVE_LARGE: Final = "adjustments.compare_move_large"
 KEYS: Final = (SHORT_DELTA_WEEKLY, SHORT_DELTA_MONTHLY, ROLL_POINTS_NIFTY, ROLL_POINTS_SENSEX, IRON_FLY_MIN_DAYS,
                REDUCE_DIVISOR, NEAR_LEVEL_PERCENT, GAP_AT_OPEN_UNTIL, COMPARE_RANGE_PERCENT, COMPARE_STEPS,
                COMPARE_MOVE_SMALL, COMPARE_MOVE_LARGE, PARTIAL_CLOSE_PERCENT, UNTESTED_DECAY_PERCENT,
-               SHIFT_STRIKES, ROLL_BASIS)
+               SHIFT_STRIKES, ROLL_BASIS, ROLL_PERCENT_WEEKLY, ROLL_PERCENT_MONTHLY)
 
 
 @dataclass(frozen=True)
@@ -72,7 +74,8 @@ def from_values(values: Mapping[str, Decimal]) -> Preferences:
     approach = Config({"weekly": v(SHORT_DELTA_WEEKLY), "monthly": v(SHORT_DELTA_MONTHLY)},
                       {"NIFTY": v(ROLL_POINTS_NIFTY), "SENSEX": v(ROLL_POINTS_SENSEX)},
                       int(v(IRON_FLY_MIN_DAYS)), int(v(REDUCE_DIVISOR)), int(v(PARTIAL_CLOSE_PERCENT)),
-                      int(v(UNTESTED_DECAY_PERCENT)), int(v(SHIFT_STRIKES)))
+                      int(v(UNTESTED_DECAY_PERCENT)), int(v(SHIFT_STRIKES)),
+                      roll_percent_from_market={"weekly": v(ROLL_PERCENT_WEEKLY), "monthly": v(ROLL_PERCENT_MONTHLY)})
     compare = CompareView(v(COMPARE_RANGE_PERCENT), int(v(COMPARE_STEPS)), v(COMPARE_MOVE_SMALL),
                           v(COMPARE_MOVE_LARGE))
     return Preferences(approach, v(NEAR_LEVEL_PERCENT), hhmm_text(v(GAP_AT_OPEN_UNTIL)), compare)

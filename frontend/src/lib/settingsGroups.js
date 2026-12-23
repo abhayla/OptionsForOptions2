@@ -26,6 +26,8 @@ const BY_KEY = {
   'adjustments.roll_points_nifty': 'g-land',
   'adjustments.roll_points_sensex': 'g-land',
   'adjustments.shift_strikes': 'g-land',
+  'adjustments.roll_percent_weekly': 'g-land',
+  'adjustments.roll_percent_monthly': 'g-land',
   'adjustments.iron_fly_min_days': 'g-land',
   'adjustments.reduce_divisor': 'g-size',
   'adjustments.partial_close_percent': 'g-size',

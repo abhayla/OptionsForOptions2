@@ -752,10 +752,34 @@
       "unit": "choice",
       "type": "integer",
       "min": "1",
-      "max": "2",
+      "max": "3",
       "default": "1",
-      "what_it_changes": "Where a roll places the new short strike: 1 = Target delta (the first listed strike at or under the playbook's target delta; the default), 2 = Entry distance from spot (the short keeps the distance from spot it had at entry, snapped to a listed strike; spread widths are kept). Each strategy's plan can override it.",
-      "source": "ADR-243, REQ-046 Q255; was never typed in code (new in ADR-243: rolls were fixed at the target delta)"
+      "what_it_changes": "Where a roll places the new short strike: 1 = Target delta (the first listed strike at or under the playbook's target delta; the default), 2 = Entry distance from spot (the short keeps the distance from spot it had at entry, snapped to a listed strike), 3 = Distance from the market as a percent. Every one is measured from the market, never from the old strike; spread widths are kept. Each strategy's plan can override it.",
+      "source": "ADR-243, ADR-331, REQ-046 Q255; was never typed in code (new in ADR-243: rolls were fixed at the target delta)"
+    },
+    {
+      "key": "adjustments.roll_percent_weekly",
+      "group": "Adjustment defaults",
+      "label": "Roll distance from the market (weekly)",
+      "unit": "percent",
+      "type": "decimal",
+      "min": "0.1",
+      "max": "10",
+      "default": "1.0",
+      "what_it_changes": "How far from the market, in percent of the index level, a roll places the new short strike on a weekly expiry when the roll basis is 'Distance from the market'; each user can set their own.",
+      "source": "ADR-331 (1); new, never typed in code"
+    },
+    {
+      "key": "adjustments.roll_percent_monthly",
+      "group": "Adjustment defaults",
+      "label": "Roll distance from the market (monthly)",
+      "unit": "percent",
+      "type": "decimal",
+      "min": "0.1",
+      "max": "10",
+      "default": "2.0",
+      "what_it_changes": "How far from the market, in percent of the index level, a roll places the new short strike on a monthly expiry when the roll basis is 'Distance from the market'; each user can set their own.",
+      "source": "ADR-331 (1); new, never typed in code"
     },
     {
       "key": "adjustments.iron_fly_min_days",

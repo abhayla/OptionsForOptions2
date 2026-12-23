@@ -590,24 +590,35 @@ def hand_approaches(u: str, lot: int, kind: str, today: datetime.date, spot: Dec
                 after.append(x)
         return trades, after, closed
 
-    def distance(short, out, basis, pool=None):
+    def distance(short, out, basis, pool=None, same_expiry=True):
+        """ADR-331 (1): counted from the market. The first out-of-the-money strike going away from spot that fits (the
+        target delta, or at least the points from spot); a roll that does not move the short the right way is refused."""
         up = (short["type"] == "CE") == out
         def otm(r):  # live test 2026-11-06: a delta pick is never in the money; rolling in stops short of spot
             return r["strike"] > spot if r["type"] == "CE" else r["strike"] < spot
-        cands = [r for r in (rows if pool is None else pool) if r["type"] == short["type"] and (r["strike"] > short["strike"] if up else r["strike"] < short["strike"]) and (out or otm(r))]
-        with_delta = [r for r in cands if r["delta"] is not None]
-        if not with_delta:
+        chain = rows if pool is None else pool
+        cands = [r for r in chain if r["type"] == short["type"] and otm(r)
+                 and (out or (r["strike"] < short["strike"] if short["type"] == "CE" else r["strike"] > short["strike"]))]
+        cands.sort(key=lambda r: abs(r["strike"] - spot))
+        if not any(r["delta"] is not None for r in cands):
             pts = D(APPROACH_CONFIG["roll_points_without_delta"][u])
             basis.update(step_basis="points", step_value=pts)
-            return pts if up else -pts
-        basis.update(step_basis="delta", step_value=target)
-        fit = [r for r in with_delta if abs(r["delta"]) <= target and otm(r)]
-        if not fit:
-            raise HandRefused(f"No strike in the chain brings {name(short)} to the target delta.")
-        if out:  # the first strike beyond the short
-            best = sorted(fit, key=lambda r: abs(r["strike"] - short["strike"]))[0]
-        else:  # the strike nearest spot
-            best = sorted(fit, key=lambda r: abs(r["strike"] - spot))[0]
+            far = [r for r in chain if r["type"] == short["type"] and r["listed"] and otm(r) and abs(r["strike"] - spot) >= pts]
+            if not far:
+                raise HandRefused(f"No listed strike is far enough from the market to roll {name(short)} to your setting.")
+            best = min(far, key=lambda r: abs(r["strike"] - spot))
+        else:
+            basis.update(step_basis="delta", step_value=target)
+            fit = [r for r in cands if r["delta"] is not None and abs(r["delta"]) <= target]
+            if not fit:
+                raise HandRefused(f"No strike in the chain brings {name(short)} to the target delta.")
+            best = fit[0]
+        if same_expiry and not (best["strike"] > short["strike"] if up else best["strike"] < short["strike"]):
+            if out:
+                raise HandRefused(f"{name(short)} is not rolled: your roll setting puts it at {best['strike']:,}, which is "
+                                  "not farther from the market than where it is now.")
+            raise HandRefused(f"{name(short)} is not rolled in: your roll setting puts it at {best['strike']:,}, which "
+                              "is not nearer the market than where it is now.")
         return best["strike"] - short["strike"]
 
     def hand_take_profit():  # ADR-238 (6): the whole trade at the planned exit prices must be above zero
@@ -712,7 +723,7 @@ def hand_approaches(u: str, lot: int, kind: str, today: datetime.date, spot: Dec
                 if all(hand_price(r) is None for r in next_rows):
                     raise HandRefused(f"The {nxt.strftime('%d %b %Y')} expiry has no prices in the chain read, so "
                                       "this approach is not built.")
-                d = distance({**legs[si], "expiry": nxt}, True, basis, next_rows)
+                d = distance({**legs[si], "expiry": nxt}, True, basis, next_rows, same_expiry=False)
                 nby = {(r["type"], r["strike"]): r for r in next_rows}
                 for i in (si, wi):  # the landing rule on the next expiry's listing
                     k = legs[i]["strike"] + d

@@ -1599,14 +1599,18 @@
   "suggest": true,
   "pnl_now": "136.5000",
   "premium_left": "1007.50",
-  "adjustment_cost": "60.66",
-  "adjustment_approach": "A-02",
+  "adjustment_cost": null,
+  "adjustment_approach": null,
   "triggers_fired": [],
   "triggers_close": [],
   "triggers_not_evaluated": [
    {
     "id": "T-14",
     "reason": "The loss-from-a-1%-move rule is not checked yet in this version."
+   },
+   {
+    "id": "T-19",
+    "reason": "No adjustment this playbook lists can be priced now. The cause may be a contract without a bid or an ask, charges not available, or no total cost for the whole trade."
    }
   ],
   "day_rules": [
@@ -1875,117 +1879,9 @@
    },
    "A-05": {
     "side": "call",
+    "refused": "Leg 3 (SELL NIFTY 23,300 CE, expiry 17 Nov 2026) is not rolled: your roll setting puts it at 23,250, which is not farther from the market than where it is now.",
     "step_basis": "delta",
-    "step_value": "0.30",
-    "trades": [
-     {
-      "action": "BUY",
-      "type": "CE",
-      "strike": "23300",
-      "expiry": "2026-11-17",
-      "lots": 2,
-      "quantity": 130,
-      "price": "3.85",
-      "tradingsymbol": "NIFTY26N1723300CE"
-     },
-     {
-      "action": "BUY",
-      "type": "CE",
-      "strike": "23550",
-      "expiry": "2026-11-17",
-      "lots": 2,
-      "quantity": 130,
-      "price": "0.05",
-      "tradingsymbol": "NIFTY26N1723550CE"
-     },
-     {
-      "action": "SELL",
-      "type": "CE",
-      "strike": "23350",
-      "expiry": "2026-11-17",
-      "lots": 2,
-      "quantity": 130,
-      "price": "0.90",
-      "tradingsymbol": "NIFTY26N1723350CE"
-     },
-     {
-      "action": "SELL",
-      "type": "CE",
-      "strike": "23500",
-      "expiry": "2026-11-17",
-      "lots": 2,
-      "quantity": 130,
-      "price": "0.05",
-      "tradingsymbol": "NIFTY26N1723500CE"
-     }
-    ],
-    "after": [
-     {
-      "side": "BUY",
-      "type": "PE",
-      "strike": "22900",
-      "expiry": "2026-11-17",
-      "lots": 2,
-      "quantity": 130,
-      "entry": "0.05",
-      "tradingsymbol": "NIFTY26N1722900PE"
-     },
-     {
-      "side": "SELL",
-      "type": "PE",
-      "strike": "23100",
-      "expiry": "2026-11-17",
-      "lots": 2,
-      "quantity": 130,
-      "entry": "4.50",
-      "tradingsymbol": "NIFTY26N1723100PE"
-     },
-     {
-      "side": "SELL",
-      "type": "CE",
-      "strike": "23350",
-      "expiry": "2026-11-17",
-      "lots": 2,
-      "quantity": 130,
-      "entry": "0.90",
-      "tradingsymbol": "NIFTY26N1723350CE"
-     },
-     {
-      "side": "BUY",
-      "type": "CE",
-      "strike": "23550",
-      "expiry": "2026-11-17",
-      "lots": 2,
-      "quantity": 130,
-      "entry": "0.05",
-      "tradingsymbol": "NIFTY26N1723550CE"
-     }
-    ],
-    "closed": [
-     {
-      "side": "SELL",
-      "type": "CE",
-      "strike": "23300",
-      "expiry": "2026-11-17",
-      "lots": 2,
-      "quantity": 130,
-      "entry": "4.40",
-      "exit": "3.85",
-      "tradingsymbol": "NIFTY26N1723300CE"
-     },
-     {
-      "side": "BUY",
-      "type": "CE",
-      "strike": "23500",
-      "expiry": "2026-11-17",
-      "lots": 2,
-      "quantity": 130,
-      "entry": "0.05",
-      "exit": "0.05",
-      "tradingsymbol": "NIFTY26N1723500CE"
-     }
-    ],
-    "warnings": []
+    "step_value": "0.30"
    },
    "A-29": {
     "side": "call",
@@ -2507,86 +2403,9 @@
    },
    "A-02": {
     "side": "call",
+    "refused": "Leg 3 (SELL NIFTY 23,300 CE, expiry 17 Nov 2026) is not rolled: your roll setting puts it at 23,250, which is not farther from the market than where it is now.",
     "step_basis": "delta",
-    "step_value": "0.30",
-    "trades": [
-     {
-      "action": "BUY",
-      "type": "CE",
-      "strike": "23300",
-      "expiry": "2026-11-17",
-      "lots": 2,
-      "quantity": 130,
-      "price": "3.85",
-      "tradingsymbol": "NIFTY26N1723300CE"
-     },
-     {
-      "action": "SELL",
-      "type": "CE",
-      "strike": "23350",
-      "expiry": "2026-11-17",
-      "lots": 2,
-      "quantity": 130,
-      "price": "0.90",
-      "tradingsymbol": "NIFTY26N1723350CE"
-     }
-    ],
-    "after": [
-     {
-      "side": "BUY",
-      "type": "PE",
-      "strike": "22900",
-      "expiry": "2026-11-17",
-      "lots": 2,
-      "quantity": 130,
-      "entry": "0.05",
-      "tradingsymbol": "NIFTY26N1722900PE"
-     },
-     {
-      "side": "SELL",
-      "type": "PE",
-      "strike": "23100",
-      "expiry": "2026-11-17",
-      "lots": 2,
-      "quantity": 130,
-      "entry": "4.50",
-      "tradingsymbol": "NIFTY26N1723100PE"
-     },
-     {
-      "side": "SELL",
-      "type": "CE",
-      "strike": "23350",
-      "expiry": "2026-11-17",
-      "lots": 2,
-      "quantity": 130,
-      "entry": "0.90",
-      "tradingsymbol": "NIFTY26N1723350CE"
-     },
-     {
-      "side": "BUY",
-      "type": "CE",
-      "strike": "23500",
-      "expiry": "2026-11-17",
-      "lots": 2,
-      "quantity": 130,
-      "entry": "0.05",
-      "tradingsymbol": "NIFTY26N1723500CE"
-     }
-    ],
-    "closed": [
-     {
-      "side": "SELL",
-      "type": "CE",
-      "strike": "23300",
-      "expiry": "2026-11-17",
-      "lots": 2,
-      "quantity": 130,
-      "entry": "4.40",
-      "exit": "3.85",
-      "tradingsymbol": "NIFTY26N1723300CE"
-     }
-    ],
-    "warnings": []
+    "step_value": "0.30"
    },
    "A-04": {
     "side": "call",
@@ -2730,16 +2549,6 @@
     ],
     "booked_pnl": "65"
    },
-   "A-05": {
-    "exact": true,
-    "max_profit": "760.5",
-    "max_loss": "25239.5",
-    "breakevens": [
-     "23094.15",
-     "23355.85"
-    ],
-    "booked_pnl": "71.5"
-   },
    "A-29": {
     "exact": true,
     "max_profit": "897",
@@ -2782,16 +2591,6 @@
      "23309.85"
     ],
     "booked_pnl": "68.25"
-   },
-   "A-02": {
-    "exact": true,
-    "max_profit": "760.5",
-    "max_loss": "25239.5",
-    "breakevens": [
-     "23094.15",
-     "23355.85"
-    ],
-    "booked_pnl": "71.5"
    },
    "A-06": {
     "exact": true,

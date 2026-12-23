@@ -130,12 +130,16 @@ class Config:
     #: target delta silently. A caller with no strategy passes ``NO_STRATEGY_BASIS`` explicitly; every production path
     #: sets it through ``ofo_app.routes.adjustment.priced_approach`` / ``with_basis`` (required ``roll_basis``)
     roll_basis: RollBasis | None = None
+    #: ADR-331 (1): the "distance from the market" basis, percent of spot by expiry kind
+    roll_percent_from_market: Mapping[str, Decimal] = field(default_factory=dict)
 
 
 #: ADR-243 roll basis codes; the registry setting ``adjustments.roll_basis`` stores them as 1 / 2 (``BASIS_CODES``)
 ROLL_TARGET_DELTA: Final = "target_delta"
 ROLL_ENTRY_DISTANCE: Final = "entry_distance"
-BASIS_CODES: Final = {Decimal(1): ROLL_TARGET_DELTA, Decimal(2): ROLL_ENTRY_DISTANCE}
+ROLL_MARKET_PERCENT: Final = "market_percent"  # ADR-331 (1): a percent distance from spot
+BASIS_CODES: Final = {Decimal(1): ROLL_TARGET_DELTA, Decimal(2): ROLL_ENTRY_DISTANCE,
+                      Decimal(3): ROLL_MARKET_PERCENT}
 
 
 @dataclass(frozen=True)
@@ -457,69 +461,89 @@ class _Builder:
         return row.strike > self.spot if row.type == "CE" else row.strike < self.spot
 
     def roll_distance(self, leg: PositionLeg, outward: bool) -> Decimal:
-        """How far the short moves (signed points); records the basis used in ``self.basis``. The search reads the
-        rows of ``leg.expiry`` only (A-04 passes the leg on the next expiry)."""
-        up = (leg.type == "CE") == outward  # a call rolls out upwards, a put rolls out downwards
+        """How far the short moves (signed points) to the strike the roll basis names, ALWAYS counted from the market
+        (ADR-331 (1)), never from the old strike; records the basis used in ``self.basis``. The search reads the rows of
+        ``leg.expiry`` only (A-04 passes the leg on the next expiry). Whether that strike is a roll at all (farther
+        out, or nearer for a roll in) is ``_moves``, the caller's check."""
         found = self.cfg.roll_basis
         if found is None or found.reason is not None:  # not resolved / unreadable: refused, never the delta silently
             raise _refusal("adjust_roll_basis_unreadable", leg=self.ref(leg))
         if found.code == ROLL_ENTRY_DISTANCE:
             return self.entry_distance(leg, found)
+        if found.code == ROLL_MARKET_PERCENT:
+            percent = self.cfg.roll_percent_from_market.get(self.p.expiry_kind)
+            if percent is None:
+                raise _refusal("adjust_roll_basis_unreadable", leg=self.ref(leg))
+            self.basis = (ROLL_MARKET_PERCENT, percent)
+            return self.from_market(leg, self.spot * percent / _HUNDRED)
         if found.code != ROLL_TARGET_DELTA:
             raise _refusal("adjust_roll_basis_unreadable", leg=self.ref(leg))
         if not self.chain:  # #857: a spot beside an empty chain (a market not connected): no price to roll to, stated
             raise _refusal("adjust_no_price", leg=self.ref(leg))
-        rows = sorted((r for r in self.chain if r.type == leg.type and r.expiry == leg.expiry
-                       and (r.strike > leg.strike if up else r.strike < leg.strike)
-                       and (outward or self.otm(r))),  # rolling IN stops short of spot (live 2026-11-06)
-                      key=lambda r: abs(r.strike - leg.strike))  # the walk away from the short
-        with_delta = [(r, r.delta) for r in rows if r.delta is not None]
-        if not with_delta:
+        up = leg.type == "CE"
+        rows = sorted((r for r in self.chain if r.type == leg.type and r.expiry == leg.expiry and self.otm(r)
+                       and (outward or (r.strike < leg.strike if up else r.strike > leg.strike))),  # in: short of the old
+                      key=lambda r: abs(r.strike - self.spot))  # the walk away from the market
+        if not any(r.delta is not None for r in rows):
             points = self.cfg.roll_points_without_delta[self.p.underlying]
             self.basis = ("points", points)
-            return points if up else -points
+            return self.from_market(leg, points)
         target = self.cfg.target_short_delta.get(self.p.expiry_kind)  # #857: unknown kind: a refusal, no KeyError
         if target is None:
             raise _refusal("adjust_roll_basis_unreadable", leg=self.ref(leg))
         self.basis = ("delta", target)
-        fit = [r for r, delta in with_delta if abs(delta) <= target and self.otm(r)]  # |delta| (puts < 0); never ITM
-        if not fit:
+        at = next((i for i, r in enumerate(rows)
+                   if r.delta is not None and abs(r.delta) <= target), None)  # |delta| (puts < 0)
+        if at is None:
             gap = next((r for r in rows if r.delta is None), None)
             if gap is not None:  # an unquoted strike might have fitted: named, never "no strike"
                 raise self._gap(leg, gap)
             raise _refusal("adjust_no_strike_at_delta", leg=self.ref(leg))
-        # outward: the first strike beyond the short; inward: the strike nearest spot (the last one going in)
-        pick = min(fit, key=lambda r: abs(r.strike - leg.strike)) if outward else \
-            min(fit, key=lambda r: abs(r.strike - self.spot))
-        at = rows.index(pick)
-        between = rows[:at + (1 if outward else 2)]  # rolling in, the next strike past the pick could fit too
-        gap = next((r for r in between if r.delta is None), None)
-        if gap is not None:
-            raise self._gap(leg, gap)
-        return pick.strike - leg.strike
+        if at and rows[at - 1].delta is None:  # the strike just before the pick is unquoted: it might fit too
+            raise self._gap(leg, rows[at - 1])
+        return rows[at].strike - leg.strike
+
+    def from_market(self, leg: PositionLeg, distance: Decimal) -> Decimal:
+        """The signed move to the first listed strike of ``leg``'s type and expiry that is out of the money and at
+        least ``distance`` points from spot (ADR-331 (1), (2)); none that far -> refused naming the leg."""
+        far = [r.strike for r in self.chain if r.listed and r.type == leg.type and r.expiry == leg.expiry
+               and self.otm(r) and abs(r.strike - self.spot) >= distance]
+        if not far:
+            raise _refusal("adjust_no_strike_that_far", leg=self.ref(leg))
+        return min(far, key=lambda k: abs(k - self.spot)) - leg.strike
 
     def entry_distance(self, leg: PositionLeg, basis: RollBasis) -> Decimal:
         """ADR-243 / REQ-046 Q255: the short re-placed at its STORED entry distance from spot (the side's distance at
-        the first fill, never the current strike's), snapped to the nearest LISTED strike of its type on ``leg.expiry``
-        (a tie: the strike farther from spot); returns the signed move. No entry spot -> refused naming the leg
-        (fail closed, never the delta rule)."""
+        the first fill, never the current strike's), snapped to the nearest LISTED out-of-the-money strike of its type
+        on ``leg.expiry`` (a tie: the strike farther from spot; ADR-331 (2): never at or through spot); returns the
+        signed move. No entry spot -> refused naming the leg (fail closed, never the delta rule)."""
         stored = basis.call_distance if leg.type == "CE" else basis.put_distance
         if stored is None:
             raise _refusal("adjust_roll_entry_spot_unknown", leg=self.ref(leg))
         distance = stored if leg.type == "CE" else -stored  # signed: a put sits below spot
         target = self.spot + distance
-        strikes = sorted({r.strike for r in self.chain if r.listed and r.type == leg.type and r.expiry == leg.expiry})
+        strikes = sorted({r.strike for r in self.chain if r.listed and r.type == leg.type and r.expiry == leg.expiry
+                          and self.otm(r)})
         if not strikes:
             raise _refusal("leg_edit_landing_not_tradable", leg=self.ref(leg))
         snapped = min(strikes, key=lambda k: (abs(k - target), -abs(k - self.spot)))
         self.basis = (ROLL_ENTRY_DISTANCE, abs(distance))
         return snapped - leg.strike
 
+    def _moves(self, short: PositionLeg, new: Decimal, outward: bool) -> None:
+        """A roll must really move the short (issue 708): out means farther up for a call and down for a put, in means
+        the other way. The strike the setting names being no further that way -> refused naming it."""
+        up = (short.type == "CE") == outward
+        if not (new > short.strike if up else new < short.strike):
+            raise _refusal("adjust_roll_setting_not_beyond" if outward else "adjust_roll_setting_not_inside",
+                           leg=self.ref(short), strikes=(new,))
+
     def roll(self, found: _Condor, side: str, outward: bool) -> tuple[list[Trade], list[PositionLeg],
                                                                         list[ClosedLeg]]:
         si, wi = found.index[(side, "short")], found.index[(side, "wing")]
         short = self.p.legs[si]
         distance = self.roll_distance(short, outward)
+        self._moves(short, short.strike + distance, outward)
         landed = self.land({si: short.strike + distance, wi: self.p.legs[wi].strike + distance})
         if not outward:
             other = self.p.legs[found.index[(CALL if side == PUT else PUT, "short")]].strike
@@ -535,6 +559,7 @@ class _Builder:
         si, wi = found.index[(side, "short")], found.index[(side, "wing")]
         short, wing = self.p.legs[si], self.p.legs[wi]
         new = short.strike + self.roll_distance(short, outward=True)
+        self._moves(short, new, outward=True)
         if (new >= wing.strike) if short.type == "CE" else (new <= wing.strike):
             raise _refusal("adjust_roll_short_past_wing", leg=self.ref(short), strikes=(new,), wing=(wing.strike,))
         rolled = self.replace(self.land({si: new}))

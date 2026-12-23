@@ -1441,6 +1441,18 @@ _ADJUSTMENT_TEMPLATES: tuple[MessageTemplate, ...] = (
           "{leg} cannot be rolled: the roll basis setting for this strategy could not be read.",
           _ADJ_REFUSED, _ADJ_BLOCKED, "Open your adjustment settings and save the roll basis again, or compare the "
           "other approaches.", {"leg": LegRef}),
+    # ADR-331 (1), (2): every roll is measured from the market, never from the old strike
+    _gate("adjust_roll_setting_not_beyond", _UI, 201,
+          "{leg} is not rolled: your roll setting puts it at {strikes}, which is not farther from the market than "
+          "where it is now.", _ADJ_REFUSED, _ADJ_BLOCKED,
+          "Change the roll setting to a wider distance, or compare the other approaches.",
+          {"leg": LegRef, "strikes": Strikes}),
+    _gate("adjust_roll_setting_not_inside", _UI, 202,
+          "{leg} is not rolled in: your roll setting puts it at {strikes}, which is not nearer the market than where "
+          "it is now.", _ADJ_REFUSED, _ADJ_BLOCKED, _ADJ_PICK_OTHER, {"leg": LegRef, "strikes": Strikes}),
+    _gate("adjust_no_strike_that_far", _UI, 203,
+          "No listed strike is far enough from the market to roll {leg} to your setting.",
+          _ADJ_REFUSED, _ADJ_BLOCKED, _ADJ_PICK_OTHER, {"leg": LegRef}),
     _gate("adjust_roll_would_cross", _UI, 109,
           "Moving {leg} to {strikes} would cross the other short leg at {other}.",
           _ADJ_REFUSED, _ADJ_BLOCKED, _ADJ_PICK_OTHER, {"leg": LegRef, "strikes": Strikes, "other": Strikes}),

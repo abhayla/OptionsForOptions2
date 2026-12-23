@@ -2211,6 +2211,18 @@
     "sha256": "152bd1f636cc20b4fc1ccae871eff43e347837dc354c67bd84cf480898bff8b8",
     "reviewed": "owner read 2026-10-31 (accepted after independent screen, not read line by line)"
   },
+  "adjust_roll_setting_not_beyond": {
+    "sha256": "d9f9e0e1c6052c893081c2e199edcfffb9d22f9674acaca1072e2246507557fc",
+    "reviewed": "pending owner read"
+  },
+  "adjust_roll_setting_not_inside": {
+    "sha256": "bc49378aabde111cebfd276ca2b28c502b5303296db45a1fa6ce314a8f7d5031",
+    "reviewed": "pending owner read"
+  },
+  "adjust_no_strike_that_far": {
+    "sha256": "a218d5278fde386e9b6942edf477f24d579ec174b3924cf709e993386967b943",
+    "reviewed": "pending owner read"
+  },
   "adjust_reduce_needs_two_lots": {
     "sha256": "31f0eba4a6b188e81944f8c7155650691c0f6326a0f35fbe06eaab0fae21adef",
     "reviewed": "owner read 2026-10-31 (decided in chat)"
