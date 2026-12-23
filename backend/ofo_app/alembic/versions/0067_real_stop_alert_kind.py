@@ -42,5 +42,5 @@ def upgrade() -> None:
 def downgrade() -> None:
     op.execute(
         f"DO $$ BEGIN IF EXISTS (SELECT 1 FROM {_TABLE} WHERE kind = 'real_stop_fired') THEN "  # noqa: S608
-        "RAISE EXCEPTION '0066 downgrade refused: reached-stop alerts exist'; END IF; END $$")
+        "RAISE EXCEPTION '0067 downgrade refused: reached-stop alerts exist'; END IF; END $$")
     _replace_check(tuple(k for k in KINDS if k != "real_stop_fired"))
