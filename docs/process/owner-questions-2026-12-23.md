@@ -69,3 +69,35 @@ Spec basis: REQ-115 AC-6 ("no heartbeat for 2 minutes"), ADR-286.
 **Today:** "No order was stored; ..." (code 583). On a repeat of the same press that can be false. The order screens no longer print it.
 **Recommendation:** "The app could not check whether these orders were already placed. Read the Orderbook before you try again."
 **Spec basis:** ADR-017 (no second order while the result is unknown); the sentence itself has no row (searched: 583, request key).
+
+## Q7. "Held at my broker": how should Positions total it?
+
+The paper wording that needed no new words is gone from a held position (ADR-330 (73)). The figures are unchanged.
+**Example (made up):** you hold one condor at your broker, up 1,200.00, and have no paper trade. Positions reads
+"Real P&L —" and "Paper P&L +1,200.00", and the filter "Real" hides the condor.
+**Recommendation:** a third total, "Held at my broker P&L"; "Paper P&L" sums paper trades only; the "Real" filter shows
+held positions. The server sends the three totals.
+**Spec basis:** ADR-330 (10) and (73); ADR-292 (4). No row says which total a held position is in.
+
+## Q8. "Held at my broker": paper words that need a new sentence to replace them
+
+Still shown for a held position (made-up condor in each case):
+
+| Where | Shown today | Recommended words |
+|---|---|---|
+| Builder total when prices stop | "Paper P&L paused - prices not live" | "P&L paused - prices not live" |
+| Same, no live connection | "Paper P&L paused - live prices are not connected" | "P&L paused - live prices are not connected" |
+| Button and dialog title while adding it | "Add to Paper" | "Add position" once the box is ticked |
+| Message after saving it | "Added to Paper" and the link "Open Paper position" | "Stored in the app" and "Open position" |
+| Positions filter button | "Paper" (the held condor is under it) | decided with Q7 |
+| Idea closed after an order | "Acted on - Paper - not sent to Zerodha" | "Acted on - Not sent to Zerodha" |
+
+**Spec basis:** ADR-330 (73) ("the same screens", the real tag and the "Not sent to Zerodha" line); it gives no words
+for these places. ADR-330 (78) fixes the "Acted on - Paper - ..." words for a paper order only.
+
+## Q9. Adjustment history of a held position: which line per row?
+
+Each row now reads "Not sent to Zerodha" (it read "Paper - not sent to Zerodha").
+**Example:** the first row is the condor you already hold; "Place it in Kite." there could make you place it twice.
+**Recommendation:** keep the short words on every row.
+**Spec basis:** ADR-330 (73) ("as in" the line with "Place it in Kite."), ADR-292 (4).
