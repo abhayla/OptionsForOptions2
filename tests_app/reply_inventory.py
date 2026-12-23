@@ -3773,7 +3773,7 @@ NOTES = {
     'AdjustApproachOut.liquidity_flags': 'catalogue text: only a render()/render_explanation() result (a catalogue sentence; its parameters are server-computed figures, never a stored credential)',
     'AdjustApproachOut.name': 'catalogue text: only a render()/render_explanation() result (a catalogue sentence; its parameters are server-computed figures, never a stored credential)',
     'AdjustApproachOut.refusal': 'catalogue text: only a render()/render_explanation() result (a catalogue sentence; its parameters are server-computed figures, never a stored credential)',
-    'AdjustApproachOut.setting_words': 'UNREVIEWED',
+    'AdjustApproachOut.setting_words': 'catalogue text: only a render()/render_explanation() result (a catalogue sentence; its parameters are server-computed figures, never a stored credential)',
     'AdjustApproachOut.side': 'Identifier: a closed token chosen by server code (a catalogue key, state, label or display token); never read from the token store (value canary in test_reply_inventory)',
     'AdjustApproachOut.step_basis': 'Identifier: a closed token chosen by server code (a catalogue key, state, label or display token); never read from the token store (value canary in test_reply_inventory)',
     'AdjustApproachOut.warnings': 'catalogue text: only a render()/render_explanation() result (a catalogue sentence; its parameters are server-computed figures, never a stored credential)',
