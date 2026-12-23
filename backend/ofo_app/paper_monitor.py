@@ -708,8 +708,12 @@ class PaperMonitor:
         P&L stay the broker's figure. The legs are the stored plan's, "as last read" (Q4 interim). The claim is the
         paper path's (``claim_fire``: once per trigger); a stop another process claimed first stores nothing."""
         from ofo_app import real_action_store  # noqa: PLC0415 - late, like the kind reader
+        from ofo_app import strategy_store  # noqa: PLC0415 - late, like the kind reader
         a, t = w.armed, w.armed.trigger
-        legs = await self._closing_legs(session, a)  # the legs STILL OPEN: plan minus every exit and fired-stop record
+        # the strategy row lock FIRST, as the paper door (``paper_exit.exit_strategy``): the legs and records are read
+        # under it, so an exit or a roll in flight is seen whole, and no trigger row is claimed before the lock
+        await strategy_store.lock_strategy(session, a.user_ref, t.strategy_id)
+        legs = await self._closing_legs(session, a)  # the legs STILL OPEN, by the one rule
         targets = [t.contract_id] if t.kind == "leg_stop" else sorted(legs)
         if not legs or (t.kind == "leg_stop" and t.contract_id not in legs):
             # nothing this stop covers is open any more (the user exited it, or another stop closed it): no record, no
@@ -735,7 +739,10 @@ class PaperMonitor:
             session, a.user_ref, t.strategy_id, "stop_fired", "stop_fired_note_real", {"body": body}, at=now,
             restore={"body": real_action_store.REAL_ALERT_BODY_TEMPLATES})
         self.fires += 1
-        gone = await real_action_store.disarm_closed(session, t.strategy_id, await self._closing_legs(session, a))
+        # what THIS fire closed: its leg stops (all of them for an index exit) no longer apply. A held book still lists
+        # the legs, so a stop set later covers them again
+        rest = {c: v for c, v in legs.items() if c not in targets}
+        gone = await real_action_store.disarm_closed(session, t.strategy_id, rest)
         return {"fired": {t.id}, "cancelled": {x.id for x in gone}}  # a fire disarms what it closed
 
     @staticmethod

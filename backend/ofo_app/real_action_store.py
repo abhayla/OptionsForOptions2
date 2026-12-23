@@ -200,20 +200,6 @@ class RecordOut(ApiModel):
     text: CatalogueText  # the record's one line, e.g. "Exit stored 10:05 at 39.15. Not sent to Zerodha. ..."
 
 
-def fired_not_recorded(records: Sequence[StoredRecord]) -> list[StoredRecord]:
-    """For a HELD position, whose book already holds every user action: only the ``stop_fired`` legs the user has not
-    recorded anything about since (by record order, no clock), as records. A later open / add / exit of the same
-    contract supersedes the fire: the book then says what he holds."""
-    pending: dict[int, StoredRecord] = {}
-    for rec in records:
-        for leg in rec.legs:
-            if rec.action == "stop_fired":
-                pending[leg.contract_id] = dataclasses.replace(rec, legs=(leg,))
-            elif rec.action in USER_ACTIONS:
-                pending.pop(leg.contract_id, None)
-    return list(pending.values())
-
-
 def open_quantities(base: Mapping[int, tuple[str, int]], records: Sequence[StoredRecord]) -> dict[int, tuple[str, int]]:
     """THE "still open" rule of a REAL position (review blockers, 29 Nov; ADR-330 (73)), pure: contract id -> (the side
     that closes it, the units still open), for every contract with units left. ``base`` is the position as the app last
@@ -233,10 +219,11 @@ def open_quantities(base: Mapping[int, tuple[str, int]], records: Sequence[Store
 
 async def still_open(conn: Any, strategy_id: int, saved: Any) -> dict[int, tuple[str, int]]:
     """The legs of a real position that are still open, by the one rule (``open_quantities``). A held position has its
-    own book (ADR-292 (4): the user records each broker change with the paper forms): what is open is the book's net,
-    minus only the fired stops he has not recorded anything about since (``fired_not_recorded``); an empty net means
-    nothing is open. A sent basket has no book: the stored plan's legs "as last read" (Q4 interim: the Zerodha snapshot
-    is not read here) under every record. A read that fails PROPAGATES: the caller never reads it as "nothing open"."""
+    own book (ADR-292 (4)/(5): the user records each broker change with the paper forms): what is open is the book's
+    net. A fired stop sends nothing, so it takes nothing off that book and a new stop covers every leg still in it (a
+    fired trigger is claimed once and never fires again). An empty net means nothing is open. A sent basket has no
+    book: the stored plan's legs "as last read" (Q4 interim: the Zerodha snapshot is not read here) under every
+    record. A read that fails PROPAGATES: the caller never reads it as "nothing open"."""
     from ofo.tracking.orderbook import net_positions  # noqa: PLC0415 - late: keeps this module's import light
 
     from ofo_app import paper_store  # noqa: PLC0415
@@ -246,7 +233,7 @@ async def still_open(conn: Any, strategy_id: int, saved: Any) -> dict[int, tuple
         net = {int(p.instrument_id): p.net_quantity
                for p in net_positions([o.order.as_paper() for o in book], {}).positions if p.net_quantity}
         base = {cid: (closing_side_of_net(q), abs(q)) for cid, q in net.items()}
-        records = fired_not_recorded(records)
+        records = ()  # the book already holds every user action
     else:
         base = {cid: (closing_side(leg.action.value), leg.quantity)
                 for cid, leg in zip(saved.contract_ids, saved.definition.legs, strict=True)}

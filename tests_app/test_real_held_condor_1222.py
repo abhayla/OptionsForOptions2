@@ -16,7 +16,7 @@ from http import HTTPStatus
 import httpx
 import pytest
 from ofo_app import paper_trigger_store as triggers
-from ofo_app import strategy_store, tracked_contracts
+from ofo_app import real_action_store, strategy_store, tracked_contracts
 from sqlalchemy import text
 from test_exit_door_real_fd3 import _sent_basket
 from test_held_entry import ENTERED, _held_body
@@ -235,3 +235,47 @@ async def test_a_stored_record_is_evidence_that_an_unanswered_request_was_stored
         stored_at=datetime.datetime(2026, 10, 8, 4, 0, tzinfo=datetime.UTC))
     stored_since = order_outcome._STORED_SINCE
     assert (await db.execute(stored_since, {"id": first})).scalar_one() is True
+
+
+async def _fired_legs(db, sid: int) -> list[set[int]]:
+    """The contracts each ``stop_fired`` record names, oldest first."""
+    return [{leg.contract_id for leg in r.legs} for r in await real_action_store.load(db, sid)
+            if r.action == "stop_fired"]
+
+
+async def test_held_a_new_index_stop_after_a_fired_leg_stop_covers_every_leg_still_in_the_book(db, notified, broker):
+    """Nothing was sent when the leg stop fired and the user recorded nothing: by his book (ADR-292 (4)/(5)) he still
+    holds all four legs, so the new index stop covers all four."""
+    app, stored, ids = await _position(db, "held")
+    first = await _leg_stop(app, stored.id, ids[0])
+    market, keys, monitor = await _watch(db, ids)
+    market.tick(keys[0], "130.00")
+    assert await monitor.step() == 1
+    index = await _index_stop(app, stored.id)
+    market.tick(keys[0], "40.00")
+    await monitor.step()
+    market.tick(INDEX, "19900.00")
+    assert await monitor.step() == 1
+    assert await _fired_legs(db, stored.id) == [{ids[0]}, set(ids)]
+    market.tick(INDEX, "19890.00")
+    assert await monitor.step() == 0, "neither fired stop fires again"
+    assert await _armed(db, stored.id) & {first, index} == set()
+    assert broker.sends == []
+
+
+async def test_held_after_a_fired_index_stop_and_two_exits_a_new_stop_is_set_and_covers_the_rest(db, notified, broker):
+    app, stored, ids = await _position(db, "held")
+    await _index_stop(app, stored.id)
+    market, _keys, monitor = await _watch(db, ids)
+    market.tick(INDEX, "19900.00")
+    assert await monitor.step() == 1
+    await _post_orders(app, stored.id, [_order(stored, ids, 0, "exit")])
+    await _post_orders(app, stored.id, [_order(stored, ids, 1, "exit")])
+    market.tick(INDEX, "22900.00")
+    again = await _index_stop(app, stored.id)
+    await monitor.step()
+    assert await _armed(db, stored.id) == {again}
+    market.tick(INDEX, "19900.00")
+    assert await monitor.step() == 1
+    assert await _fired_legs(db, stored.id) == [set(ids), {ids[2], ids[3]}]
+    assert await monitor.step() == 0 and broker.sends == []
