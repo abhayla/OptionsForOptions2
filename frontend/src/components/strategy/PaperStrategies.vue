@@ -692,7 +692,8 @@ onMounted(() => {
   })
 })
 onBeforeUnmount(() => { offLocks?.(); offAddLocks?.() })
-watch(confirm, (now, was) => { if (was && !now && props.exitOnlyFor) emit('exit-closed') })
+// #762: a dialog the page closed (or a decided exit) carries its sentence to the door's page, which outlives this door; a Cancel has none
+watch(confirm, (now, was) => { if (was && !now && props.exitOnlyFor) emit('exit-closed', exitRec.cur(was.id)?.text ?? '') })
 // Hotfix 27 Nov (ADR-016..019, ADR-328 (4), owner T1-02): endExit is the ONE door of an Exit that ends without an order or with a
 // refusal; it always leaves a sentence naming the leg(s). 'changed': the legs really changed (or the group cannot be read): the dialog
 // closes, the ticks go (N-04, ADR-330 (17): nothing staged outlives it, and it never comes back by itself) and the note says why.

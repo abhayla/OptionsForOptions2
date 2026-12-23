@@ -45,6 +45,12 @@ const exitAlert = ref(null) // the alert the open door belongs to
 // #761 (ADR-330 (3), (12); ADR-019): one open exit at a time, from the click until the door's dialog ends or the door says it will not
 // open one. A second Exit would replace the door and lose the first exit's answer, or offer the same legs again.
 const exitOpen = ref(false)
+/** The door's dialog ended. `why` (#762): the sentence of a dialog the page itself closed (or the done line); a Cancel has none. */
+function exitClosed(why) {
+  exitFor.value = null
+  exitOpen.value = false
+  if (why) exitDone.value = why
+}
 
 // P7 (ADR-330 (2)(b), (33)): a side_closed row. "Add the legs again" stores add_legs then opens that strategy's builder (the builder
 // cannot be told a side: it shows the strategy and the server's notice). "Confirm the new shape" first shows the server's sentence
@@ -196,7 +202,7 @@ onMounted(loadTab)
     </ul>
     <p v-else-if="isActive && !activeAlerts.loaded" class="text-sm text-ink-muted" data-testid="alerts-loading">Loading...<span v-if="stillLoading" class="block" data-testid="alerts-still-loading">{{ STILL_LOADING_TEXT }}</span></p>
     <EmptyState v-else :message="line" icon="bell" data-testid="alerts-empty" />
-    <PaperStrategies v-if="exitFor !== null" :key="exitFor" :exit-only-for="exitFor" :exit-alert-id="exitAlert" class="mt-3" data-testid="alerts-exit-door" @exit-placed="exitPlaced" @exit-closed="exitFor = null; exitOpen = false" @exit-not-opened="exitOpen = false" @exit-done="exitDone = $event" />
+    <PaperStrategies v-if="exitFor !== null" :key="exitFor" :exit-only-for="exitFor" :exit-alert-id="exitAlert" class="mt-3" data-testid="alerts-exit-door" @exit-placed="exitPlaced" @exit-closed="exitClosed" @exit-not-opened="exitOpen = false" @exit-done="exitDone = $event" />
     <p v-if="exitDone" class="mt-3 text-sm font-semibold" role="status" data-testid="alerts-exit-done">{{ exitDone }}</p>
   </section>
 </template>

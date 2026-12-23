@@ -22,6 +22,8 @@ import PaperConfirmDialog from '@/components/strategy/PaperConfirmDialog.vue'
 import { resetActiveAlerts, resetOpenRecords } from '@/lib/paperAlerts'
 import { withPriceTexts } from './_priceTexts'
 import { toPaperList } from './_paperList'
+import { CHANGED_ELSEWHERE_EXIT } from '@/lib/priceState'
+import { TRACKING_REFRESH_MS } from '@/lib/tracking'
 
 const alertRow = (id, sid = 7) => ({
   id, strategy_id: sid, strategy_name: `"Trade ${id}"`, kind: 'plan_loss_stop', text: `Loss stop ${id} reached`,
@@ -133,6 +135,36 @@ describe('#761: a second alert cannot open a second exit', () => {
     const w = await mountPage()
     await clickExit(w)
     expect(exits(w)[0].attributes('disabled')).toBeUndefined()
+    w.unmount()
+  })
+})
+
+// Issue 762 (ADR-330 (3)): a dialog the page closes says why, on the Alerts page.
+describe('#762: a list refresh that closes the dialog says why', () => {
+  it('the legs changed elsewhere: the dialog closes and the sentence stays on the page', async () => {
+    vi.useFakeTimers()
+    try {
+      answers['GET /paper/strategies'] = paperList(strat())
+      const w = await mountPage()
+      await clickExit(w)
+      expect(dialog(w).props('open')).toBe(true)
+      answers['GET /paper/strategies'] = paperList(strat({ legs: [leg(0, { quantity: 130 }), leg(1), leg(2), leg(3)] }))
+      await vi.advanceTimersByTimeAsync(TRACKING_REFRESH_MS + 100)
+      await flushPromises()
+      expect(w.find('[data-testid="alerts-exit-door"]').exists()).toBe(false)
+      expect(w.get('[data-testid="alerts-exit-done"]').text()).toContain(CHANGED_ELSEWHERE_EXIT)
+      expect(exits(w)[0].attributes('disabled')).toBeUndefined()
+      w.unmount()
+    } finally { vi.useRealTimers() }
+  })
+  const exits = (w) => w.findAll('[data-testid="alert-answer-exit"]')
+  it('the user\'s own Cancel says nothing', async () => {
+    answers['GET /paper/strategies'] = paperList(strat())
+    const w = await mountPage()
+    await clickExit(w)
+    document.querySelector('[data-testid="paper-cancel"]').click()
+    await flushPromises()
+    expect(w.find('[data-testid="alerts-exit-done"]').exists()).toBe(false)
     w.unmount()
   })
 })
