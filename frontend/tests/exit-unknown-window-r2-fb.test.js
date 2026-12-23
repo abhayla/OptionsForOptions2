@@ -132,3 +132,33 @@ describe('F1: an unknown exit is not unlocked by a short timer', () => {
     expect(orderPosts()).toHaveLength(1)
   })
 })
+
+// Issue 870 (ADR-017): the re-read that decides the lock never gives up while reads fail. A good later poll decides it; nothing is resent.
+describe('#870: every re-read fails past the window', () => {
+  const failing = () => Promise.reject(new Error('down'))
+  it('stays locked while reads fail, then the first good read decides it: not stored, Exit open again, ONE post in all', async () => {
+    const w = await unknownExit()
+    answers['GET /paper/strategies/86'] = failing
+    await vi.advanceTimersByTimeAsync(UNKNOWN_EXIT_WINDOW_MS + 60000)
+    await flushPromises()
+    expect(S(w).exitBlocked).toBe(true) // never unlocked without a successful read
+    answers['GET /paper/strategies/86'] = BOOK
+    await vi.advanceTimersByTimeAsync(6000)
+    await flushPromises()
+    expect(S(w).exitUnknown).toBe(null)
+    expect(w.text()).toContain('was not stored')
+    expect(orderPosts()).toHaveLength(1)
+  })
+  it('the user has left the book: a later good read does not pull the screen back to it', async () => {
+    const w = await unknownExit()
+    answers['GET /paper/strategies/86'] = failing
+    await vi.advanceTimersByTimeAsync(UNKNOWN_EXIT_WINDOW_MS + 10000)
+    await flushPromises()
+    S(w).leaveDrafts()
+    answers['GET /paper/strategies/86'] = BOOK
+    await vi.advanceTimersByTimeAsync(11000)
+    await flushPromises()
+    expect(S(w).paper).toBe(null)
+    expect(orderPosts()).toHaveLength(1)
+  })
+})
