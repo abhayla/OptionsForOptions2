@@ -10,6 +10,13 @@ export const isRealKind = (row) => row?.position_kind === 'real'
 /** The ONE gate of Exit / Stops / Add / the alert's Exit answer: paper or real. Unknown, none, missing and odd words stay locked. */
 export const isActionableKind = (row) => row?.position_kind === 'paper' || row?.position_kind === 'real'
 
+// ADR-330 (73): a held position keeps the paper book but is REAL. Paper wording only for exactly 'paper' (an unread kind is never shown as paper).
+export const REAL_TAG_TEXT = 'REAL'
+export const NEUTRAL_PNL_PREFIX = 'P&L: '
+export const NEUTRAL_AVERAGE_LABEL = 'Avg / entry'
+/** The server's price-basis sentence, without the paper-fill one on a position that is not paper. */
+export const basisTextFor = (kind, text) => (kind !== 'paper' && typeof text === 'string' && text.startsWith('At paper fill prices') ? null : text ?? null)
+
 /** The line that must be impossible to miss on every screen where a real action is stored. */
 export const NOT_SENT_LINE = 'Not sent to Zerodha. Place it in Kite.'
 export const REAL_EXIT_DIALOG_TEXT = 'This stores your exit in the app as a record and a reminder. It does not place an order and does not change your Zerodha position. Place it in Kite.'

@@ -15,7 +15,7 @@
         <thead>
           <tr class="border-b border-line text-ink-muted">
             <th scope="col" class="py-1.5 text-left font-medium">Leg</th>
-            <th scope="col" class="py-1.5 pl-6 text-right font-medium">Paper entry</th>
+            <th scope="col" class="py-1.5 pl-6 text-right font-medium">{{ kind === 'paper' ? 'Paper entry' : 'Entry' }}</th>
             <th scope="col" class="py-1.5 pl-6 text-right font-medium">LTP</th>
             <th scope="col" class="py-1.5 pl-6 text-right font-medium" data-testid="tracking-leg-pnl-head">P&amp;L (before charges)</th>
           </tr>
@@ -91,7 +91,7 @@
  <p v-if="tradeMode === 'real' && status === 'tracked'" class="mb-1 text-xs text-ink-muted" data-testid="tracking-real-line">{{ REAL_ROW_TEXT }}</p>
     <PlanEntry v-if="status === 'tracked'" :strategy-id="savedId" :check="check" :check-status="checkStatus" :check-stale="checkStale" :check-refusal="checkRefusal" :exits="exits" :exits-failed="exitsFailed" @retry-check="retryCheck" />
     <AdjustDrawer
-      :open="drawerOpen" :strategy-id="savedId" :lines="drawerLines" :detected="!!view?.detections?.length || flags.length > 0" :card-rows="cardRows(raw)"
+      :open="drawerOpen" :strategy-id="savedId" :lines="drawerLines" :detected="!!view?.detections?.length || flags.length > 0" :card-rows="cardRows(raw, kind)"
       :suggestion-ids="flagIds"
       @close="closeDrawer" @compare="goCompare" @dismissed="onDismissed"
     />
@@ -116,7 +116,7 @@ import { istClock, istStamp } from '@/lib/displayFormat'
 import { openRecords, settledRecords } from '@/lib/paperAlerts'
 import { said } from '@/lib/playbookEditor'
 import { usePaperRefresh } from '@/lib/usePaperRefresh'
-import { REAL_ROW_TEXT } from '@/lib/positionKind'
+import { NEUTRAL_PNL_PREFIX, REAL_ROW_TEXT } from '@/lib/positionKind'
 import { saveStamp, savedSince } from '@/lib/planSaveClock'
 import { armedIndexExits, realTriggersPath, triggerListOf, triggersPath } from '@/lib/paperTriggers'
 
@@ -124,6 +124,7 @@ const props = defineProps({
   savedId: { type: Number, default: null },
   shared: { type: Object, default: null }, // GC-ICFIX round 2 (F4): the page's ONE read of /paper/strategies/{id}: the profit figure and its As of come from it
   sharedFailed: { type: Boolean, default: false }, // the last shared read failed: the last figure stays, with the paused sentence
+  kind: { type: String, default: 'paper' }, // ADR-330 (73): 'paper' | 'real' | 'unknown'; only 'paper' carries paper wording
   tradeMode: { type: String, default: 'paper' }, // 'real' = a real-mode trade: its exits are not read from the paper route (ADR-330 (58))
   legs: { type: Array, default: null }, // the builder reply's legs: their whole-lot count names each paper leg in lots (D-B39)
 })
@@ -143,8 +144,9 @@ const block = computed(() => (bookIsHere.value ? paperPnlBlock(props.shared, pro
 const headline = computed(() => {
   const v = view.value
   const s = block.value && v ? block.value : null
-  if (!s) return { ...v, line: null, unpriced: v?.unpriced ?? null }
-  const text = s.text === null ? (s.line ?? NOT_CONNECTED_TEXT) : `${PAPER_PNL_PREFIX}${s.text} ${s.label}${v.kind === 'exited' ? ' - exited' : ''}`.replace(/ +$/, '')
+  const prefix = props.kind === 'paper' ? PAPER_PNL_PREFIX : NEUTRAL_PNL_PREFIX
+  if (!s) return { ...v, text: v?.text?.replace(PAPER_PNL_PREFIX, () => prefix), line: null, unpriced: v?.unpriced ?? null }
+  const text = s.text === null ? (s.line ?? NOT_CONNECTED_TEXT) : `${prefix}${s.text} ${s.label}${v.kind === 'exited' ? ' - exited' : ''}`.replace(/ +$/, '')
   return { text, kind: s.kind, breakdown: s.breakdown, afterReason: s.reason, line: s.text === null ? null : s.line, unpriced: s.unpriced ?? null }
 })
 // D-41 (modular doors, Phase 3): with the page's book read, an OPEN leg's LTP, quote time and P&L are that book's own (its display price,
