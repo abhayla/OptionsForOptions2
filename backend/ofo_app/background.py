@@ -112,6 +112,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import bisect
 import collections
 import dataclasses
 import datetime
@@ -1106,6 +1107,7 @@ class Worker:
         self._memory: dict[int, tuple[int, dict]] = {}
         self._written: dict[int, tuple] = {}  # strategy -> ``_write_key`` of its last write
         self._grids: dict[tuple, tuple] = {}  # (id(provider), underlying, expiry) -> (provider, strike grid)
+        self._later_tokens: dict[int, tuple[tuple, set[int]]] = {}  # strategy -> (key, next-expiry tokens)
         self._outcomes: dict[str, int] = {}  # evaluation outcome (withheld / not checked reason) -> count this minute
         self._loss_seen: dict[tuple[int, str], str] = {}  # RA 876: (strategy, loss rule) -> its last silent outcome
         #: the ONE database gate of the role: rebuild, writer and settings poll hold it, so the role opens at
@@ -1404,10 +1406,16 @@ class Worker:
                   if (t := options.get((position.underlying, expiry, k, side))) is not None}
         if not tokens:
             return tokens  # no window (no live spot, not listed): legs and index only, for either expiry
-        from ofo_app.adjustment_readers import later_ids  # noqa: PLC0415 - A-04's contracts, as the screen (#642)
-        listed = self._known_of(provider, position.underlying)[0]
-        wanted = later_ids(listed, position, ltp, _later_expiry(listed, position), each)
-        return tokens | {by_id[i] for i in wanted if i in by_id}
+        # #642: the same contracts change only when the window moves or spot crosses a strike, so they are rebuilt
+        # only then (this runs for every strategy on every wake)
+        key = (provider, position.legs, frozenset(window), bisect.bisect_left(grid, ltp), bisect.bisect(grid, ltp))
+        kept = self._later_tokens.get(w.strategy_id)
+        if kept is None or kept[0] != key:
+            from ofo_app.adjustment_readers import later_ids  # noqa: PLC0415 - A-04's contracts, as the screen
+            listed = self._known_of(provider, position.underlying)[0]
+            wanted = later_ids(listed, position, ltp, _later_expiry(listed, position), each)
+            kept = self._later_tokens[w.strategy_id] = (key, {by_id[i] for i in wanted if i in by_id})
+        return tokens | kept[1]
 
     def _hold(self, wanted: dict[str, set[int]]) -> None:
         """The provider holds exactly the wanted tokens (its own subscription, as the API's provider does): only a

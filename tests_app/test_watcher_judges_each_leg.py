@@ -62,6 +62,20 @@ async def test_642_the_worker_asks_the_feed_for_the_next_expiry(scn, scenario_on
                                                                  datetime.date(2026, 11, 17)}
 
 
+async def test_642_the_next_expiry_strikes_are_not_rebuilt_while_spot_stays_in_place(scn, scenario_on,  # noqa: F811
+                                                                                 monkeypatch):
+    prov = Prov(scn)
+    now = [_price_time(prov)]
+    w = _worker(prov, _watched(scn), now, Calls())
+    await w.cycle()
+    built, real = [], adjustment_readers.later_ids
+    monkeypatch.setattr(adjustment_readers, "later_ids", lambda *a: built.append(1) or real(*a))
+    first = w._window_tokens(w.monitors[0])
+    assert w._window_tokens(w.monitors[0]) == first and len(built) <= 1
+    prov.move_spot(prov.spot.ltp + Decimal(400), now[0])
+    assert w._window_tokens(w.monitors[0]) != first
+
+
 async def test_829_a_rest_stand_in_is_read_again_inside_the_same_minute(scn):  # noqa: F811
     prov, calls = Prov(scn), Calls()
     now = [scn.clock_at.replace(second=0, microsecond=0)]

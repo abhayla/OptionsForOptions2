@@ -489,7 +489,7 @@ def _limit(c: _Ctx, tid: str) -> Decimal | str:
         raise _Missing(f"{P}no_stage_value", stage=stage_words(c.stage_name))
     if tid == "T-10b":
         return raw
-    return _tightened(c, tid, Decimal(raw), t["cmp"])
+    return _tightened(c, tid, Decimal(raw), t.get("cmp", "le"))
 
 
 def _tighten_of(c: _Ctx, tid: str) -> Decimal | None:
@@ -517,12 +517,14 @@ def _exact(tid: str, num: Decimal, den: Decimal, lim: Decimal, cmp: Cmp) -> Hit:
     return Hit(tid, value, lim, cmp, fired)
 
 
-def _compare(c: _Ctx, tid: str, num: Decimal, den: Decimal = Decimal(1)) -> Hit:
+def _compare(c: _Ctx, tid: str, num: Decimal, den: Decimal = Decimal(1), *, breached: bool = False) -> Hit:
     """value = num / den (den > 0) against this stage's limit, exact and inclusive."""
-    if c.body["triggers"][tid].get("cmp") not in CMP_WORDS:  # #764: never "checked, not met" on a word unknown
-        raise _Missing(f"{P}not_evaluated")
-    lim = _limit(c, tid)
-    return _exact(tid, num, den, lim, c.body["triggers"][tid]["cmp"])  # type: ignore[arg-type]
+    cmp = c.body["triggers"][tid].get("cmp")
+    if cmp not in CMP_WORDS:  # #764: never "checked, not met" on a word unknown
+        if not breached:  # ADR-268: a breached short is never "not checked"; T-01 reads "within", so "le"
+            raise _Missing(f"{P}not_evaluated")
+        cmp = "le"
+    return _exact(tid, num, den, _limit(c, tid), cmp)  # type: ignore[arg-type]
 
 
 def _shorts(s: StrategyState) -> tuple[ShortLeg, ...]:
@@ -556,9 +558,10 @@ def short_breached(spot: Decimal, shorts: tuple[ShortLeg, ...]) -> ShortLeg | No
 
 def _t01(c: _Ctx) -> Hit:
     spot = _need(c.state.spot, "spot")
-    hit = dataclasses.replace(_compare(c, "T-01", *short_gap_pct(spot, _shorts(c.state))),
-                              side=nearest_short_side(spot, c.state.shorts))
-    b = short_breached(spot, c.state.shorts)
+    shorts = _shorts(c.state)
+    b = short_breached(spot, shorts)
+    hit = dataclasses.replace(_compare(c, "T-01", *short_gap_pct(spot, shorts), breached=b is not None),
+                              side=nearest_short_side(spot, shorts))
     if b is None:
         return hit
     beyond = (str(b.kind), b.strike, abs(spot - b.strike))
@@ -1419,15 +1422,6 @@ def _decimal_text(value: object) -> Decimal | None:
     return d if d.is_finite() and d >= 0 else None
 
 
-def _expiring_shorts(state: StrategyState) -> StrategyState | None:
-    """#640: ``days_left`` is the NEAREST leg's, so only the shorts expiring with it are judged. None = there are shorts
-    but every one expires later (nothing to close today). No shorts at all is left to the caller's own answer."""
-    if not state.shorts:
-        return state
-    due = tuple(x for x in state.shorts if x.expiry is None or state.expiry is None or x.expiry == state.expiry)
-    return dataclasses.replace(state, shorts=due) if due else None
-
-
 def _expiry_close(t09: tuple[Decimal, Cmp] | None, rule: Mapping, rid: str,  # noqa: PLR0911 - one answer per reason
                   state: StrategyState, why: str | None) -> DayAnswer | None:
     """``when: expiry`` + ``close_if_short_within_pct`` P: on expiry day from ``at``, True when a short's strike is
@@ -1437,8 +1431,7 @@ def _expiry_close(t09: tuple[Decimal, Cmp] | None, rule: Mapping, rid: str,  # n
         return DayAnswer(rid, DAY_ACTION_PREPARE_EXIT, reason=DAY_RULE_INCOMPLETE)
     if state.days_left is None:
         return DayAnswer(rid, DAY_ACTION_PREPARE_EXIT, reason=f"{P}missing_days_left")
-    # = is_expiry_day (ADR-310 (4)), on days_left: the exit-input state has no dates; then only today's shorts (#640)
-    if state.days_left != 0 or (state := _expiring_shorts(state)) is None:
+    if state.days_left != 0:  # = is_expiry_day (ADR-310 (4)); on days_left: the exit-input state has no dates
         return None
     if state.hhmm is None:
         return DayAnswer(rid, DAY_ACTION_PREPARE_EXIT, reason=f"{P}missing_clock")
@@ -1450,10 +1443,13 @@ def _expiry_close(t09: tuple[Decimal, Cmp] | None, rule: Mapping, rid: str,  # n
         return DayAnswer(rid, DAY_ACTION_PREPARE_EXIT, reason=f"{P}missing_spot")
     if not state.shorts:
         return DayAnswer(rid, DAY_ACTION_PREPARE_EXIT, reason=f"{P}no_short_leg")
-    hit = _exact(rid, *short_gap_pct(state.spot, state.shorts), pct, "le")  # T-01's measure: nearest short within
-    if not hit.fired:
-        return DayAnswer(rid, DAY_ACTION_PREPARE_EXIT, hit)
-    far = _far_short_named(t09, state, pct)
+    # #640: days_left is the NEAREST leg's, so only the shorts expiring with it can fire. None of them (rolled to a
+    # later week): the rule reads "not met", a real reading, so an alert it opened before the roll clears
+    due = tuple(x for x in state.shorts if x.expiry is None or state.expiry is None or x.expiry == state.expiry)
+    hit = _exact(rid, *short_gap_pct(state.spot, due or state.shorts), pct, "le")  # T-01's measure: nearest short
+    if not (due and hit.fired):
+        return DayAnswer(rid, DAY_ACTION_PREPARE_EXIT, dataclasses.replace(hit, fired=False))
+    far = _far_short_named(t09, dataclasses.replace(state, shorts=due), pct)
     return DayAnswer(rid, DAY_ACTION_PREPARE_EXIT, hit, approaches=(TESTED_SPREAD, *((FAR_SHORT,) if far else ())))
 
 
