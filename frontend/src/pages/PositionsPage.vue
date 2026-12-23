@@ -228,7 +228,8 @@ onBeforeUnmount(() => {
       </section>
     </div>
     </div>
-    <PaperStrategies v-show="filter !== 'real'" headline-above :notice-up="noticeUp" data-testid="positions-paper" @summary="paperSummary = $event" />
+    <!-- ADR-330 (80): the Real filter shows the positions held at the user's broker (from the same list), never the paper ones -->
+    <PaperStrategies v-show="filter !== 'real' || paperSummary?.held" :only="filter === 'all' ? null : filter" headline-above :notice-up="noticeUp" data-testid="positions-paper" @summary="paperSummary = $event" />
     </div>
   </section>
 </template>

@@ -8,7 +8,7 @@
      Nothing here reaches Execute (REQ-109 AC-3): an exit is a paper order and sends nothing to Zerodha. -->
 <template>
   <section class="rounded-lg border-2 border-dashed border-accent text-sm" :class="compact ? 'p-2' : 'p-3'" data-testid="paper-strategies">
-    <p v-if="!hasNotPaper" class="mb-2 rounded bg-accent-soft px-2 py-1 text-xs font-semibold text-accent" data-testid="paper-mode-header">Paper mode</p>
+    <p v-if="!hasNotPaper && !realOnly" class="mb-2 rounded bg-accent-soft px-2 py-1 text-xs font-semibold text-accent" data-testid="paper-mode-header">Paper mode</p>
     <p class="rounded bg-amber-50 px-2 py-1 font-medium" data-testid="paper-banner">{{ hasReal || realStops || confirmKind === 'real' ? MIXED_BANNER : BANNER }}</p>
     <p v-for="l in noteLines" :key="l.key" class="mt-2 text-xs text-ink-muted" data-testid="paper-exit-link-note">{{ l.text }}</p>
     <p v-if="loading" class="mt-2" data-testid="paper-loading">Reading your paper strategies.</p>
@@ -21,10 +21,10 @@
       <p class="font-semibold" data-testid="real-stops-title"><span class="mr-1 rounded bg-surface-muted px-1 text-xs font-semibold" data-testid="paper-real-tag">REAL</span>Stops, strategy {{ realStops.id }}</p>
       <PaperStops :kind="'real'" :strategy-id="realStops.id" :underlying="realStops.underlying" :legs="realStops.legs" :leg-names="realStops.legNames" :good-read-token="goodReadToken" />
     </div>
-    <p v-if="!exitOnlyFor && !loading && items && !items.length" class="mt-2" data-testid="paper-empty">{{ EMPTY }}</p>
+    <p v-if="!exitOnlyFor && !loading && items && !items.length && !realOnly" class="mt-2" data-testid="paper-empty">{{ EMPTY }}</p>
     <template v-else-if="!exitOnlyFor && !loading && items">
       <!-- Sensibull 050-053: the totals sit above the rows. A figure the reply omits is a dash with the server's reason. -->
-      <dl v-if="totals && !compact" class="mt-2 flex flex-wrap gap-6 rounded bg-surface-muted px-3 py-2" data-testid="paper-totals">
+      <dl v-if="totals && !compact && !realOnly" class="mt-2 flex flex-wrap gap-6 rounded bg-surface-muted px-3 py-2" data-testid="paper-totals">
         <div v-for="f in totalFigures.filter((x) => !(headlineAbove && x.id === 'total'))" :key="f.id" class="text-right">
           <dt class="text-xs text-ink-muted" :data-testid="`totals-${f.id}-label`">{{ shownFig(totals, f).label }}</dt>
           <dd class="text-lg font-semibold" :class="f.id === 'charges' ? '' : toneOf(shownFig(totals, f).text)" :data-testid="`totals-${f.id}`"><AfterChargesTap :breakdown="shownFig(totals, f).breakdown ?? null">{{ pnlText(shownFig(totals, f).text) }}</AfterChargesTap></dd>
@@ -32,7 +32,7 @@
         </div>
       </dl>
       <!-- D-68 (ADR-320 point 6): the Today total (trades opened or closed today, no scenario strategies): the server's figure, paused like the others -->
-      <div v-if="today && !compact" class="mt-1 rounded bg-surface-muted px-3 py-2 text-right" data-testid="paper-today">
+      <div v-if="today && !compact && !realOnly" class="mt-1 rounded bg-surface-muted px-3 py-2 text-right" data-testid="paper-today">
         <template v-if="today.count > 0 || stale">
           <p class="text-xs text-ink-muted" data-testid="totals-today-label">{{ shownFig(today, TODAY_FIGURE).label }}</p>
           <p class="text-lg font-semibold" :class="toneOf(shownFig(today, TODAY_FIGURE).text)" data-testid="totals-today"><AfterChargesTap :breakdown="shownFig(today, TODAY_FIGURE).breakdown ?? null">{{ pnlText(shownFig(today, TODAY_FIGURE).text) }}</AfterChargesTap></p>
@@ -44,11 +44,11 @@
         </template>
       </div>
       <!-- ADR-330 (15): the server's line under the Paper total ("Includes N closed strategies"), printed as sent, only when served -->
-      <p v-if="totals && !compact && !headlineAbove && totals.closedNote" class="mt-1 text-xs text-ink-muted" data-testid="totals-closed-note">{{ totals.closedNote }}</p>
-      <p v-if="totals && !compact && totals.leftOut" class="mt-1 text-xs text-ink-muted" data-testid="totals-left-out">{{ totals.leftOut }}</p>
-      <p v-if="totals && !compact && !headlineAbove && totals.storedAsOf && !stale" class="mt-1 text-xs text-ink-muted" data-testid="totals-as-of">{{ totals.storedAsOf }}</p>
+      <p v-if="totals && !compact && !realOnly && !headlineAbove && totals.closedNote" class="mt-1 text-xs text-ink-muted" data-testid="totals-closed-note">{{ totals.closedNote }}</p>
+      <p v-if="totals && !compact && !realOnly && totals.leftOut" class="mt-1 text-xs text-ink-muted" data-testid="totals-left-out">{{ totals.leftOut }}</p>
+      <p v-if="totals && !compact && !realOnly && !headlineAbove && totals.storedAsOf && !stale" class="mt-1 text-xs text-ink-muted" data-testid="totals-as-of">{{ totals.storedAsOf }}</p>
       <label class="mt-2 flex items-center gap-2"><input v-model="showClosed" type="checkbox" data-testid="show-closed" /> {{ SHOW_CLOSED_LABEL }}</label>
-      <p v-if="!shown.length" class="mt-2" data-testid="paper-all-closed">{{ ALL_CLOSED_TEXT }}</p>
+      <p v-if="!shown.length && !realOnly" class="mt-2" data-testid="paper-all-closed">{{ ALL_CLOSED_TEXT }}</p>
       <!-- GC-UI 6b D-C14 (ADR-201 (2); S-118): the builder's Paper tab is a compact list - name, positions count, the server's paper total
            (a dash and the reason when there is none), a link to Positions > Paper for that strategy. The full cards stay on Positions. -->
       <ul v-if="compact" class="mt-2" data-testid="paper-compact">
@@ -68,7 +68,7 @@
         </li>
       </ul>
       <template v-else>
-        <div v-for="g in shown" :key="g.id" :ref="(el) => (cards[g.id] = el)" class="mt-3 rounded-lg border border-line p-3" :class="greyOf(g)" data-testid="paper-group" :data-strategy="g.id">
+        <div v-for="g in listed" :key="g.id" :ref="(el) => (cards[g.id] = el)" class="mt-3 rounded-lg border border-line p-3" :class="greyOf(g)" data-testid="paper-group" :data-strategy="g.id">
           <p v-if="!g.readable" data-testid="paper-unreadable">{{ g.text }}</p>
           <template v-else>
             <div class="flex flex-wrap items-start justify-between gap-3">
@@ -229,7 +229,7 @@ const compactReasons = (g) => {
   const keep = pausedOnce(out.map((o) => o.text))
   return out.filter((o) => !quiet(o.text)).filter((o, i) => keep.includes(o.text) && out.findIndex((x) => x.text === o.text) === i)
 }
-const props = defineProps({ compact: { type: Boolean, default: false }, headlineAbove: { type: Boolean, default: false }, exitOnlyFor: { type: String, default: null }, exitAlertId: { type: Number, default: null }, noticeUp: { type: Boolean, default: false } })
+const props = defineProps({ compact: { type: Boolean, default: false }, headlineAbove: { type: Boolean, default: false }, exitOnlyFor: { type: String, default: null }, exitAlertId: { type: Number, default: null }, noticeUp: { type: Boolean, default: false }, only: { type: String, default: null } })
 const emit = defineEmits(['summary', 'exit-closed', 'exit-done', 'exit-placed'])
 let exitForPending = props.exitOnlyFor
 // GC-TRACK1 k27: the OPEN leg count; an unreadable open_count shows nothing (never the total). "open" only when closed ones exist.
@@ -260,6 +260,11 @@ const hasNotPaper = computed(() => (items.value ?? []).some((g) => g.readable &&
 const kindOfId = (id) => (confirm.value && String(confirm.value.id) === String(id) ? confirm.value.kind : gk((items.value ?? []).find((g) => g.readable && String(g.id) === String(id)) ?? {})) ?? 'unknown'
 const heldOfId = (id) => !!(items.value ?? []).find((g) => g.readable && String(g.id) === String(id))?.held
 const confirmKind = computed(() => (confirm.value ? confirm.value.kind ?? 'unknown' : 'paper')) // the kind passes through unchanged: an unknown kind locks the dialog (no fallback to paper)
+// ADR-330 (80): the Positions filter. Real = the positions held at the user's broker; Paper = everything that is not real. A row a
+// link asked for (?exit= / ?strategy=) stays drawn under Paper, so its exit's result is never out of sight.
+const realOnly = computed(() => props.only === 'real')
+const linkedId = ref(null)
+const inFilter = (g) => (props.only === 'real' ? g.readable && gk(g) === 'real' : props.only !== 'paper' || !g.readable || gk(g) !== 'real' || String(g.id) === linkedId.value)
 const EMPTY = 'No paper strategies yet. Build a strategy, then press Add to Paper.'
 const figures = [
   { field: 'total', label: 'Total P&L', testid: 'paper-total', reason: 'pauseReason', reasonId: 'paper-total-reason' },
@@ -307,8 +312,10 @@ const builderLink = (g) => ({ path: '/strategy/builder', query: { strategy: Stri
 const items = ref(null)
 const totals = ref(null)
 const today = ref(null)
+const heldTotals = ref(null) // ADR-330 (80): the server's "Held at my broker P&L"; null while nothing is held
 const showClosed = ref(false)
 const shown = computed(() => visibleGroups(items.value ?? [], showClosed.value))
+const listed = computed(() => shown.value.filter(inFilter)) // ADR-330 (80): the cards the Positions filter draws
 const monitoring = useMonitoringState(() => shown.value.filter((g) => g.openCount).map((g) => g.id)) // Lane Y item 1: one read for every open row
 const errorParts = ref(null)
 // D-05 r3: a failed or unreadable refresh with a list on screen: figures paused, no exit from old prices
@@ -383,6 +390,7 @@ const lastGoodAt = ref(null)
 const pausedNow = computed(() => pausedText(lastGoodAt.value))
 const summary = computed(() => ({
   totalAfter: totals.value ? (quiet(totals.value.totalAfter.reason) ? { ...totals.value.totalAfter, reason: null } : totals.value.totalAfter) : null, // UX-A09: the page notice says it once
+  held: heldTotals.value ? { totalAfter: quiet(heldTotals.value.totalAfter.reason) ? { ...heldTotals.value.totalAfter, reason: null } : heldTotals.value.totalAfter, closedNote: heldTotals.value.closedNote, leftOut: heldTotals.value.leftOut, storedAsOf: heldTotals.value.storedAsOf ?? null } : null,
   closedNote: totals.value ? totals.value.closedNote : null,
   storedAsOf: totals.value ? totals.value.storedAsOf ?? null : null, // F3 MUST: the oldest stored-close time, with its date, for the totals strip
   stale: stale.value || (!loading.value && !!errorParts.value), // a failed FIRST read (no list held) is paused too, with the same reason as the list (ADR-330 (10))
@@ -473,6 +481,7 @@ function show({ data, token }) {
     items.value = read.groups
     if (listStale.value && (token?.seq ?? 0) >= staleFrom) { listStale.value = false; staleOwn.value = false } // F1c: a read that started after the release has LANDED: the rows are the book again
     totals.value = read.totals
+    heldTotals.value = read.heldTotals
     today.value = read.today
     errorParts.value = null
     if (dialogState.value === PAPER_STATE.REFUSED) dialogState.value = PAPER_STATE.READY // a good read unlocks a refused, unchanged Confirm; the server's text stays
@@ -511,6 +520,7 @@ function openStopsFromLink() {
   const id = q === undefined ? null : String(Array.isArray(q) ? q[0] : q)
   const g = id === null ? null : (items.value ?? []).find((x) => x.readable && x.openCount && String(x.id) === id) // Stops is drawn only for open legs
   if (!g) { if (id !== null) openRealStops(id); return } // a REAL position has no paper group: its Stops panel is drawn from its saved legs
+  linkedId.value = id
   stopsOpen.value = { ...stopsOpen.value, [g.id]: true }
   scrollTo.value = g.id
 }
@@ -519,6 +529,7 @@ const scrollTo = ref(null) // the strategy id whose card is scrolled to once it 
 watch(scrollTo, (id) => { if (id !== null) { cards[id]?.scrollIntoView?.({ block: 'start' }); scrollTo.value = null } }, { flush: 'post' })
 function openExitFromLink(id) {
   if (id === null) return // no new request: an earlier note stays until the user leaves
+  linkedId.value = id
   exitRec.clear(id)
   if (confirm.value || busy.value) return
   try {

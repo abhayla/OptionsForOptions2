@@ -27,7 +27,7 @@ import datetime
 import logging
 import time
 import uuid
-from collections.abc import Awaitable, Callable, Mapping, Sequence
+from collections.abc import Awaitable, Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass
 from decimal import ROUND_HALF_EVEN, Decimal
 from types import SimpleNamespace
@@ -526,8 +526,8 @@ class PaperTotalsOut(ApiModel):
     booked_after_reason_text: CatalogueText | None = None
     unbooked_after: Money | None = None
     unbooked_after_text: CatalogueText | None = None
-    booked: Money
-    booked_text: CatalogueText
+    booked: Money | None  # None only when a row's kind is unknown (ADR-330 (80): the paper sum would be partial)
+    booked_text: CatalogueText | None
     unbooked: Money | None  # None (never a partial sum) when any strategy's unbooked is absent (REQ-109 AC-5)
     unbooked_text: CatalogueText | None
     total: Money | None
@@ -561,7 +561,8 @@ class PaperTodayOut(PaperTotalsOut):
 
 class PaperListOut(ApiModel):
     strategies: list[PaperStrategyOut]  # newest strategy first (first order time, then id)
-    totals: PaperTotalsOut
+    totals: PaperTotalsOut  # ADR-330 (80): paper rows only ("Paper P&L")
+    held_totals: PaperTotalsOut | None = None  # "Held at my broker P&L": the held rows; None when none is held
     today: PaperTodayOut | None = None
     answered_at: datetime.datetime
     # the server's shown date: a list label leaves the year off inside this year (ADR-330 (19))
@@ -1225,15 +1226,12 @@ async def list_paper_strategies(db: Annotated[Any, Depends(get_db)],  # noqa: PL
                               "stored_not_sent": position_kind.takes_records(kinds[b.strategy_id]) or None,
                               "record": real_action_store.record_out(newest.get(b.strategy_id))})
     live = [i for i, s in enumerate(out) if not _expired_open(s)]  # D-40: not expired
-    kept = _priced(live, [out[i] for i in live], booked_alone=True)  # AC-R06 (ADR-324), ADR-330 (62)
-    expired = len(out) - len(live)
-    totals = _totals([out[i] for i in kept], [decays[i] for i in kept], expired, len(live) - len(kept),
-                     sum(1 for s in out if s["open_count"] == 0 or s["state"] == "EXITED"))  # ADR-330 (15)
+    totals, held_totals = _totals_by_kind(out, decays, held_rows.keys())
     sorted_books = sorted(books, key=_newest_first, reverse=True)
     day = today_day([_day_snapshot(snapshots.get(b.underlying), connected) for b in sorted_books], answered)
     today = today_totals([_today_item(out[i], decays[i], sorted_books[i]) for i in live], day)
-    return PaperListOut.model_validate({"strategies": out, "totals": totals, "today": today, "answered_at": now(),
-                                       "shown_date": shown_date})
+    return PaperListOut.model_validate({"strategies": out, "totals": totals, "held_totals": held_totals,
+                                       "today": today, "answered_at": now(), "shown_date": shown_date})
 
 
 async def _list_kinds(db: Any, strategy_ids: Sequence[int]) -> dict[int, str]:
@@ -1370,6 +1368,39 @@ def _totals(strategies: Sequence[dict], decays: Sequence[paper_decay.Decay], exp
             "left_out_count": expired + unpriced, "left_out_text": _left_out_text(expired, unpriced),
             "closed_count": closed, "closed_text": _closed_text(closed),
             **_charges_total(strategies), **_after_total(strategies)}
+
+
+def _list_totals(strategies: Sequence[dict], decays: Sequence[paper_decay.Decay]) -> dict:
+    """One group's header totals: D-40 (expired open contracts left out), AC-R06 (ADR-324) and ADR-330 (62) (unpriced
+    books left out and counted), ADR-330 (15) (how many closed strategies are included)."""
+    live = [i for i, s in enumerate(strategies) if not _expired_open(s)]
+    kept = _priced(live, [strategies[i] for i in live], booked_alone=True)
+    return _totals([strategies[i] for i in kept], [decays[i] for i in kept], len(strategies) - len(live),
+                   len(live) - len(kept),
+                   sum(1 for s in strategies if s["open_count"] == 0 or s["state"] == "EXITED"))
+
+
+#: the figures that are absent when the paper group cannot be told apart (every other field of the totals is a count)
+_TOTAL_FIGURES = tuple(name for name in PaperTotalsOut.model_fields
+                       if name not in ("left_out_count", "left_out_text", "closed_count", "closed_text"))
+
+
+def _totals_by_kind(strategies: Sequence[dict], decays: Sequence[paper_decay.Decay],
+                    held_ids: Collection[int]) -> tuple[dict, dict | None]:
+    """ADR-330 (80): (Paper P&L, Held at my broker P&L). Held = a stored held entry (ADR-292), so it needs no kind
+    read; paper = a row whose kind is exactly "paper". A row of unknown kind that is not held is never counted as
+    paper, and then no paper figure is stated at all (never a partial sum, REQ-109 AC-5). The held totals are None when
+    nothing is held."""
+    def group(chosen: Callable[[dict], bool]) -> tuple[list[dict], list[paper_decay.Decay]]:
+        picked = [(s, d) for s, d in zip(strategies, decays, strict=True) if chosen(s)]
+        return [s for s, _ in picked], [d for _, d in picked]
+
+    held = group(lambda s: s["strategy_id"] in held_ids)
+    paper_rows = group(lambda s: s["strategy_id"] not in held_ids and position_kind.is_paper(s["position_kind"]))
+    totals = _list_totals(*paper_rows)
+    if any(s["strategy_id"] not in held_ids and s["position_kind"] == position_kind.UNKNOWN for s in strategies):
+        totals |= dict.fromkeys(_TOTAL_FIGURES) | {"closed_count": 0, "closed_text": None}
+    return totals, _list_totals(*held) if held[0] else None
 
 
 @dataclass(frozen=True)

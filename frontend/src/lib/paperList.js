@@ -197,12 +197,16 @@ function readToday(t) {
     totalAfter: afterFigure(t, text(t.total_text), reason) }
 }
 
-/** The whole reply: {groups, totals, today}, or null when it does not read (the caller shows the neutral error, no figure). */
+/** The whole reply: {groups, totals, heldTotals, today}, or null when it does not read (the caller shows the neutral error, no figure). */
 export function readPaperList(data) {
   if (!data || !Array.isArray(data.strategies)) return null
   noteShownDate(data) // ADR-330 (19): before any group label is written
   const groups = data.strategies.map(readPaperStrategy)
-  return { groups, totals: withStoredClose(tieClosedLine(readTotals(data.totals), data.totals, groups), groups), today: readToday(data.today) }
+  // ADR-330 (80): two totals, each tied to its own rows: Paper P&L (paper rows) and Held at my broker P&L (absent when none is held)
+  const totalsOf = (raw, rows) => withStoredClose(tieClosedLine(readTotals(raw), raw, rows), rows)
+  const held = groups.filter((g) => !g.readable || g.held)
+  const paper = groups.filter((g) => !g.readable || (!g.held && g.positionKind !== 'real'))
+  return { groups, totals: totalsOf(data.totals, paper), heldTotals: data.held_totals ? totalsOf(data.held_totals, held) : null, today: readToday(data.today) }
 }
 
 /** Stored close (Lane RA2 / F3 MUST): the total of books priced from a stored close says so, with the OLDEST of their times and its date

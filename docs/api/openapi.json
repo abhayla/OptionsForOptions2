@@ -9795,6 +9795,16 @@
             "title": "Answered At",
             "type": "string"
           },
+          "held_totals": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PaperTotalsOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "shown_date": {
             "format": "date",
             "title": "Shown Date",
@@ -11181,8 +11191,15 @@
             "title": "After Charges Reason Text"
           },
           "booked": {
-            "title": "Booked",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Booked"
           },
           "booked_after": {
             "anyOf": [
@@ -11230,6 +11247,12 @@
             "title": "Booked After Text"
           },
           "booked_text": {
+            "anyOf": [
+              {},
+              {
+                "type": "null"
+              }
+            ],
             "title": "Booked Text"
           },
           "charges": {
@@ -11584,8 +11607,15 @@
             "title": "After Charges Reason Text"
           },
           "booked": {
-            "title": "Booked",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Booked"
           },
           "booked_after": {
             "anyOf": [
@@ -11633,6 +11663,12 @@
             "title": "Booked After Text"
           },
           "booked_text": {
+            "anyOf": [
+              {},
+              {
+                "type": "null"
+              }
+            ],
             "title": "Booked Text"
           },
           "charges": {
