@@ -52,7 +52,7 @@ const NEUTRAL = {
 }
 const EMPTY_ACTIVE = 'No alerts yet. Alerts start when strategy monitoring rules are added.'
 const EMPTY_RECORDS = 'No stops or expiry settlements yet.'
-const LIST_FAILED = 'Could not load this list. Nothing was changed.' // D-TD-2 / I-86 (FC2): no server message = ONE sentence and a Retry; pending owner read
+const LIST_FAILED = 'Could not load this list.' // D-TD-2 / I-86 (FC2), ADR-330 (85): no server message = ONE sentence and a Retry
 const expectListFailed = async (page: Page, prefix: string) => {
   await expect(page.getByTestId(`${prefix}-error`)).toHaveText(LIST_FAILED)
   await expect(page.getByTestId(`${prefix}-retry`)).toBeVisible()

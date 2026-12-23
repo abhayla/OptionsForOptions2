@@ -1916,7 +1916,7 @@
     "reviewed": "pending owner read"
   },
   "request_key_store_unavailable": {
-    "sha256": "f8383683c33977ba1484d7d3c75545f55a46bf63c0e0c91751b87b6114ee9240",
+    "sha256": "ca4ae60c7e3598436d798096e53b6c55d62e587555053b63a5ba5f87dbeabf98",
     "reviewed": "pending owner read"
   },
   "request_key_already_prepared": {
@@ -4186,6 +4186,10 @@
   "explanation:adjust_prices_stale": {
     "sha256": "5e562ac183d1f88accdb019b4dc31bb8c3ebc6dc37c0f13bea22fca34bbb0adc",
     "reviewed": "owner read 2026-11-07 (fix batch 1 texts approved as written, question tool)"
+  },
+  "explanation:adjust_prices_not_live_recent": {
+    "sha256": "4a6ed9cb0d2bbfd654f0e683a0d98e896ab0557ddd8bb971431e772f438a8716",
+    "reviewed": "pending owner read"
   },
   "explanation:adjust_prices_unknown_age": {
     "sha256": "147a9f3fb3bd3e368b2235a712eddbc6f884f1a7d593543fa49180a66df10473",

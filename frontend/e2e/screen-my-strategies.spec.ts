@@ -54,7 +54,7 @@ const CHANGED = 'This strategy was changed by another action after you opened it
 const FAILED_ITEM = 'This strategy could not be deleted because of an unexpected error, so it was left as it is.'
 const CONFIRM_DRAFT = 'Delete this draft? Its history is kept, and you can Undo right after.'
 const CONFIRM_PAPER = 'Practice orders were placed for this strategy. Delete it? Its practice record leaves the lists, and you can Undo right after.'
-const LOAD_FAILED = 'Could not load your strategies. Nothing was changed.'
+const LOAD_FAILED = 'Could not load this list.'
 const EMPTY = 'You have no saved strategies yet. Save a draft from the Strategy Builder and it will appear here.'
 
 // ---------------------------------------------------------------- the stub: every /api call of the page
@@ -268,8 +268,8 @@ test.describe('My Strategies: loading, empty and failure states (ADR-320 S-05, R
     await expect(skeleton).toHaveCount(0)
   })
 
-  test('LOAD-2 (S-05) a 500 shows "Could not load your strategies. Nothing was changed." with a Retry button and no rows', async ({ page }) => {
-    // Spec basis: ADR-330 (S-05) / REQ-070 ("on failure ... 'Could not load your strategies. Nothing was changed.' with Retry")
+  test('LOAD-2 (S-05) a 500 shows "Could not load this list." with a Retry button and no rows', async ({ page }) => {
+    // Spec basis: ADR-330 (S-05) / REQ-070 ("on failure ... 'Could not load this list.' with Retry")
     await open(page, { list: { status: 500, json: cat('Saved strategies could not be read.') } })
     await expect(page.getByTestId('list-load-error')).toHaveText(LOAD_FAILED)
     await expect(page.getByTestId('list-load-retry')).toHaveText('Retry')
@@ -316,7 +316,7 @@ test.describe('My Strategies: loading, empty and failure states (ADR-320 S-05, R
   })
 
   test('LOAD-7 (S-05) no answer within 15 seconds shows the same sentence and Retry; a late answer is then ignored', async ({ page }) => {
-    // Spec basis: ADR-330 (S-05) ("after 15 seconds, 'Could not load your strategies. Nothing was changed.' with Retry")
+    // Spec basis: ADR-330 (S-05) ("after 15 seconds, 'Could not load this list.' with Retry")
     await page.clock.install()
     const g = gate()
     await open(page, { list: () => ({ wait: g.wait, json: { strategies: LIST, shown_date: SHOWN } }) })

@@ -715,8 +715,12 @@ def _prices_block(market: MarketInputs) -> dict[str, Any]:
     stale = market.prices_stale
     banner = None
     if stale:
-        banner = (render_explanation("adjust_prices_stale", minutes=age, time=at) if at is not None
-                  else render_explanation("adjust_prices_unknown_age"))
+        if at is None:
+            banner = render_explanation("adjust_prices_unknown_age")
+        elif age:
+            banner = render_explanation("adjust_prices_stale", minutes=age, time=at)
+        else:  # D-39: a leg without a live quote beside seconds-old prices: never "0 min old"
+            banner = render_explanation("adjust_prices_not_live_recent", time=at)
     return {"stale": stale, "as_of": at, "age_minutes": age, "banner": banner,
             "as_of_note": None if at is None else render_explanation("adjust_prices_as_of", time=at),
             "label": None if at is None else render_explanation("adjust_prices_from", time=at),

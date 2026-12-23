@@ -78,6 +78,7 @@
         <button v-if="!isReal" type="button" class="ml-1 font-semibold text-accent underline" data-testid="paper-open-orderbook" @click="emit('orderbook')">{{ PAPER_OPEN_ORDERBOOK_LABEL }}</button>
       </p>
       <p v-else-if="marketLine" class="text-sm text-red-700" role="alert" data-testid="paper-market-closed">{{ marketLine }}</p>
+      <p v-else-if="adjustmentLine" class="text-sm text-red-700" role="alert" data-testid="paper-adjustment-limit">{{ adjustmentLine }}</p>
       <p v-else-if="error" class="text-sm text-red-700" role="alert" data-testid="paper-error">{{ error }}</p>
       <!-- Lane FA2 item 1 (ADR-330 (48)): the stops the move cancelled, told from the order reply alone (pending owner read) -->
       <ul v-if="stopLines.length" class="mt-1 text-sm font-medium text-warn" role="status" data-testid="paper-cancelled-stops">
@@ -124,6 +125,7 @@ const props = defineProps({
   firstBasket: { type: Boolean, default: false }, // GC-TRACK1 k10: offer "Held at my broker" (the strategy's first basket only)
   strategyId: { type: [Number, String], default: '' }, // GC-ICFIX Issue 10: with it, exit rows ask the server whether the exit widens the maximum loss
   note: { type: String, default: '' }, // ADR-330 (59): the page's one line about a staged change an Exit all will discard (pending owner read)
+  adjustmentBlock: { type: Object, default: null }, // D-04: the book reply's adjustment_block {message, allowed_kinds}; the server's rule, only shown here
   notLiveLine: { type: String, default: '' }, // ADR-330 (28): set while the page's prices are not live; Confirm waits for the tick
   nowMs: { type: Number, default: 0 }, // I-17: the clock the price age is told against (tests); 0 = the browser's, read when the dialog opens
   cancelledStops: { type: Array, default: null }, // FA2 item 1: the order reply's `cancelled_stops`; null = the reply had none / an old reply
@@ -322,8 +324,13 @@ watch(() => [props.state, props.error], async ([s, e]) => {
   statusSlot.value?.scrollIntoView?.({ block: 'nearest' })
 })
 const kindLocked = computed(() => props.kind !== 'paper' && props.kind !== 'real') // fail closed: a kind nobody could read opens the dialog with Confirm off and the plain reason
+// D-04 (TR-039): a list holding an order of a kind the server no longer takes is not offered; the words are the server's
+const adjustmentLine = computed(() => {
+  const b = props.adjustmentBlock
+  return b && rows.value.some((r) => !b.allowed_kinds.includes(r.kind)) ? `${b.message.what_happened} ${b.message.next_action}` : ''
+})
 const canConfirm = computed(() => {
-  if (kindLocked.value) return false
+  if (kindLocked.value || adjustmentLine.value) return false
   if (props.busy || props.blocked || marketState.value === 'checking' || marketState.value === 'closed' || marketState.value === 'unreadable' || exitState.value === 'checking' || (props.notLiveLine && !notLiveAck.value) || !ready.value || props.state === 'placed' || held.value || props.locked) return false
   return !(props.state === 'refused' && refusedSet.value.has(snapshot()))
 })
