@@ -541,3 +541,26 @@ describe('GC-IC1 6b (REQ-159 AC-5, ADR-240 (1)): the Guidance label comes from t
     expect(JSON.stringify(sent)).not.toContain('situation_kinds')
   })
 })
+
+describe('issue 658: the carry gap in a situation rule', () => {
+  const RULES = ['At 15:00: show overnight margin and the loss at +/-2% gap', 'At 15:00: show overnight margin and the loss at your carry gap']
+  const shown = async (words, rule) => {
+    setUp()
+    answers['GET /playbooks/1'] = { ...answers['GET /playbooks/1'], carry_gap_words: words, body: { ...BODY, situations: [{ id: 'S-06', name: 'Carry check', rule }] } }
+    const w = await open()
+    await w.get('[data-testid=pb-step-sits]').trigger('click')
+    return w.get('[data-testid=pb-sit-S-06]').text()
+  }
+
+  it.each(RULES)('shows the value in force: %s', async (rule) => {
+    const text = await shown('your carry gap of 3% up or down', rule)
+    expect(text).toContain('the loss at your carry gap of 3% up or down')
+    expect(text).not.toContain('2%')
+  })
+
+  it.each(RULES)('with no words from the server shows no figure: %s', async (rule) => {
+    const text = await shown(undefined, rule)
+    expect(text).toContain('the loss at your carry gap')
+    expect(text).not.toContain('%')
+  })
+})

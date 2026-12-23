@@ -490,6 +490,9 @@ decisions:
   ADR-328: S6.7         # owner 25 Nov evening: modular-doors phases 3-8 (opposite-side step, Add Selected, per-leg P&L, stale Exit, 446 wording)
   ADR-329: S6.7         # owner 25 Nov late evening: unsaved builder legs kept for the chain trip, Add Selected adds, leaving elsewhere asks
   ADR-330: S6.7         # owner decisions of 25 Nov night on the open choices of the live screen test (S-21 and following)
+  ADR-333: S6.7         # proposed: a reached stop on a held position is set again once the price is back
+  ADR-334: S6.7         # proposed: a held position takes the broker's average price
+  ADR-332: S6.7         # a paper trade keeps the plan it was opened with (owner 23 Dec)
 
 questions:
   Q210: 4a              # external: Zerodha's written answer; ADR-051 covers the owner's own account
@@ -891,6 +894,8 @@ issues:
   "#919": S6.7  # deferred: Minor review findings on the order, stop and exit messages (PR 913)
   "#925": S6.7  # Watcher: leftovers from the two-expiry review
   "#927": S6.4  # Database link: what a silent tunnel can still break after #631
+  "#938": S6.7  # A partial exit is refused while the adjustment plan cannot be read
+  "#930": S6.7  # deferred: Test-data session still shares playbooks and some lists with real strategies
   "#934": S6.7  # deferred: Live data sockets do not check which website is connecting
   "#935": 4b  # deferred: A delisted contract in a running strategy does not raise a reconciliation block (ADR-058, ADR-018)
 

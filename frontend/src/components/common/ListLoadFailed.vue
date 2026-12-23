@@ -2,7 +2,7 @@
      is down, the answer timed out or could not be read; `parts` is empty or the neutral fallback): ONE shared sentence and a Retry button, the
      same words on every list. The server did send its message (a refusal such as "connect your account"): that four-part message stays,
      and Retry sits under it. Ids are `<prefix>-error` / `<prefix>-retry` (LoadFailed) or `<prefix>-retry` under the message.
-     Pending owner read: LIST_FAILED_TEXT. -->
+     LIST_FAILED_TEXT: ADR-330 (85). -->
 <script setup>
 import { computed } from 'vue'
 import { NEUTRAL_PARTS } from '@/services/api'

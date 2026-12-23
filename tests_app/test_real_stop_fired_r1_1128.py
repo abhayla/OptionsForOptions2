@@ -7,9 +7,12 @@ Spec basis: ADR-330 (73), (58); ADR-281. Answer states: reached once, reached ag
 not have, no live price (stays armed), unreadable kind (stays armed), paper (unchanged)."""
 from __future__ import annotations
 
+import datetime
 from decimal import Decimal
 
-from ofo_app import paper_store, strategy_store, tracked_contracts
+from ofo.alerts import allowed_answers
+from ofo_app import actionable_alerts as aa
+from ofo_app import paper_store, playbook_store, strategy_store, tracked_contracts
 from ofo_app import paper_trigger_store as triggers
 from sqlalchemy import text
 from test_exit_door_real_fd3 import _sent_basket
@@ -69,6 +72,14 @@ async def test_core_a_reached_real_stop_alerts_once_stores_one_record_and_sends_
     listed = next(r for r in await strategy_store.list_strategies(db, stored.user_ref) if r.id == stored.id)
     assert listed.has_paper_order is False and listed.position_tag == "real"
     assert broker.calls == []  # (g)
+    # #787: nothing was exited, so it asks and stays (bell and Active) until answered; answered -> History, same words
+    (asked,) = [a for a in await aa.unanswered(db, stored.user_ref) if a.strategy_id == stored.id]
+    assert (asked.kind, asked.outcome, asked.answer) == ("real_stop_fired", "open", None)
+    assert allowed_answers(asked.kind) == ("exit", "continue")
+    assert stored.id not in [r.suggestion.strategy_id for r in await playbook_store.inbox(db, stored.user_ref)]
+    await aa.answer(db, stored.user_ref, asked.id, "continue", datetime.datetime.now(datetime.UTC))
+    assert [a for a in await aa.unanswered(db, stored.user_ref) if a.strategy_id == stored.id] == []
+    assert await _alerts(db, stored.id) == alerts
 
 
 async def test_a_stop_reached_again_is_claimed_once_and_stores_no_second_record(db, monkeypatch):

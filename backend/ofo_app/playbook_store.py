@@ -41,6 +41,7 @@ from ofo.adjustment.playbook_eval import (
     validate_body,
 )
 from ofo.adjustment.playbook_types import BODY_SCHEMA, NAME_MAX, SHOWN_NAMES
+from ofo.adjustment.playbook_eval import DELTA_TAKEN
 from ofo.alerts import CONTINUE as ANSWER_CONTINUE  # ADR-330 (3): Dismiss and Act on both leave the position as is
 from ofo.checks import pnl_amount as rupee
 from ofo.errors.explanations import render_explanation
@@ -194,7 +195,7 @@ class Suggestion:
     def beyond(self) -> tuple[str, Decimal, Decimal] | None:
         """ADR-268 (2): (kind, strike, points) when the flag's short was at or beyond its strike (None otherwise)."""
         raw = self.timeline[0].get("beyond") if self.timeline else None
-        if not isinstance(raw, dict) or raw.get("kind") not in ("CE", "PE"):
+        if not isinstance(raw, dict) or raw.get("kind") not in ("CE", "PE", DELTA_TAKEN):
             return None
         try:
             return raw["kind"], Decimal(raw["strike"]), Decimal(raw["points"])
@@ -354,7 +355,9 @@ _INSERT_SUGGESTION = text(
     "'label', CAST(:label AS TEXT), 'unit', CAST(:unit AS TEXT), 'approach', CAST(:approach AS TEXT), "
     "'approach_cost', CAST(:approach_cost AS TEXT), 'unpriced', CAST(:unpriced AS INTEGER), "
     "'carry', CAST(:carry AS JSONB), 'beyond', CAST(:beyond AS JSONB), 'limit', CAST(:limit AS TEXT), "
-    "'adjustments', CAST(:adjustments AS INTEGER), 'target', CAST(:target AS JSONB)))) "
+    "'adjustments', CAST(:adjustments AS INTEGER), 'target', CAST(:target AS JSONB)) "
+    "|| CASE WHEN CAST(:template AS TEXT) IS NULL THEN '{}'::jsonb ELSE jsonb_build_object("
+    "'template', CAST(:template AS TEXT), 'values', CAST(:values AS JSONB)) END)) "
     f"RETURNING {_SG_COLUMNS}")
 _CLOSE_SUGGESTION = text(
     "UPDATE public.adjustment_suggestions AS g SET outcome = CAST(:outcome AS TEXT), "  # noqa: S608
@@ -410,6 +413,7 @@ _INBOX_SQL = (f"SELECT {', '.join('g.' + c for c in _SG_COLUMNS.split(', '))}, s
               "EXISTS (SELECT 1 FROM public.paper_orders o WHERE o.strategy_id = s.id) "
               "FROM public.adjustment_suggestions g JOIN public.strategies s ON s.id = g.strategy_id "
               "WHERE s.user_ref = :user_ref AND s.deleted_at IS NULL AND g.answer IS DISTINCT FROM 'noted' AND {scope} "
+              "AND g.kind IS DISTINCT FROM 'real_stop_fired' "
               "ORDER BY g.shown_at DESC, g.id DESC")
 
 
@@ -420,7 +424,8 @@ def scoped(sql: str) -> tuple[Any, dict]:
 _LIST_SUGGESTIONS = text(f"SELECT {', '.join('g.' + c for c in _SG_COLUMNS.split(', '))} "  # noqa: S608 constant
                          "FROM public.adjustment_suggestions g JOIN public.strategies s ON s.id = g.strategy_id "
                          "WHERE g.strategy_id = :strategy_id AND s.user_ref = :user_ref "
-                         "AND g.answer IS DISTINCT FROM 'noted' ORDER BY g.id")
+                         "AND g.answer IS DISTINCT FROM 'noted' "
+                         "AND g.kind IS DISTINCT FROM 'real_stop_fired' ORDER BY g.id")
 
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -775,15 +780,24 @@ async def reset_plan(conn: Any, user_ref: str, strategy_id: int, stop_base: dict
 
 _BACKFILL_STOP_BASE = text("UPDATE public.strategy_adjustment_plans SET stop_base = CAST(:value AS JSONB) "
                            "WHERE strategy_id = :strategy_id AND stop_base IS NULL")
+_ON_THIS_SIDE = "SELECT 1 FROM public.strategies s WHERE s.id = :strategy_id AND "
 
 
 async def backfill_stop_base(conn: Any, strategy_id: int, value: dict) -> bool:
-    """ADR-330 (1), a plan saved before the stop base existed: store ``value`` ONCE, only where nothing is stored (the
+    """The one write a READ reaches, so it keeps the live / scenario line itself (#659, IC e2e decision 4): a strategy
+    outside the process's side (``scenario_mode.scope_clause``, the SQL twin of ``in_scope``) is never written.
+
+    ADR-330 (1), a plan saved before the stop base existed: store ``value`` ONCE, only where nothing is stored (the
     first writer wins; True = this call stored it). Written on the CALLER's connection (a request uses ONE connection,
     #682; the worker never holds two) inside a savepoint, so a failed write cannot poison the caller's transaction.
     It is kept when the caller commits; a caller that does not commit loses only the write, and the next read works
     out the same figure again from the (never changing) entry orders."""
+    from ofo_app.scenario_mode import scope_clause  # noqa: PLC0415 - the one isolation helper
+
     async with conn.begin_nested():
+        clause, bound = scope_clause("s")
+        if (await conn.execute(text(_ON_THIS_SIDE + clause), {"strategy_id": strategy_id, **bound})).first() is None:
+            return False
         done = (await conn.execute(_BACKFILL_STOP_BASE, {"strategy_id": strategy_id, "value": _dump(value)})).rowcount
     return done == 1
 
@@ -859,6 +873,7 @@ async def open_suggestion(conn: Any, user_ref: str, strategy_id: int, rule_id: s
                           beyond: tuple[str, Decimal, Decimal] | None = None,
                           limit: Decimal | None = None, adjustments: int | None = None,
                           target: Mapping[str, str | None] | None = None,
+                          note: tuple[str, Mapping[str, Any]] | None = None,
                           kind: str = "adjustment_rule", shown_at: datetime | None = None) -> Suggestion:
     """REQ-112 AC-1: one open record per (strategy, rule); a rule still open returns its existing record.
     ``limit``: the limit in force at the stage (``Suggestion.limit``), beside the gate's rung ``threshold``.
@@ -876,6 +891,8 @@ async def open_suggestion(conn: Any, user_ref: str, strategy_id: int, rule_id: s
         return _suggestion(existing)
     row = (await conn.execute(_INSERT_SUGGESTION, {**params, "trigger_id": trigger_id, "stage": stage,
                                                    "kind": kind, "shown_at": shown_at,
+                                                   "template": None if note is None else note[0],
+                                                   "values": None if note is None else json.dumps(note[1]),
                                                    "value": value, "threshold": threshold, "group": group,
                                                    "source": source, "cmp": cmp, "label": label,
                                                    "unit": unit, "approach": approach, "unpriced": unpriced,
@@ -1020,11 +1037,11 @@ _GATE_LAST = text(
     "g.no_longer_true_since IS NOT NULL "
     "FROM public.adjustment_suggestions g JOIN public.strategies s ON s.id = g.strategy_id "
     "WHERE g.strategy_id = :strategy_id AND s.user_ref = :user_ref AND g.answer IS DISTINCT FROM 'noted' "
-    "ORDER BY g.rule_id, g.id DESC")
+    "AND g.kind IS DISTINCT FROM 'real_stop_fired' ORDER BY g.rule_id, g.id DESC")
 _GATE_TODAY = text(
     "SELECT g.rule_id FROM public.adjustment_suggestions g JOIN public.strategies s ON s.id = g.strategy_id "  # noqa: S608 constant zone fragment
     "WHERE g.strategy_id = :strategy_id AND s.user_ref = :user_ref AND g.answer IS DISTINCT FROM 'noted' "
-    f"AND (g.shown_at {IST_SQL_ZONE})::date = :today")
+    f"AND (g.shown_at {IST_SQL_ZONE})::date = :today AND g.kind IS DISTINCT FROM 'real_stop_fired'")
 
 
 @dataclass(frozen=True)

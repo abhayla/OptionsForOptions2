@@ -13,7 +13,7 @@ import os
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
 from ofo.broker import egress as _egress
 from ofo.broker import rate_limit as _rate_limit
 
@@ -33,12 +33,13 @@ from ofo_app import (
     rate_limit_alert,
     real_settlement,
     replay_mode,
+    scenario_guard,
     scenario_mode,
     worker_watch,
 )
 from ofo_app.broker_config import BrokerConfig, load_broker_config
 from ofo_app.config import Settings, app_env
-from ofo_app.db import close_db, verify_pool_budget
+from ofo_app.db import close_db, get_db, verify_pool_budget
 from ofo_app.routes import (
     adjustment,
     adjustment_check,
@@ -170,6 +171,15 @@ def _mount_routes(app: FastAPI, config: BrokerConfig) -> None:
     app.include_router(scenario_frame.router)  # IC e2e 2: dev/test scenario frame index (404 when the mode is off)
 
 
+def _wire_isolation_sessions(app: FastAPI) -> None:
+    """#659: the isolation guard's session source, wired onto this app's dependency overrides."""
+
+    async def isolation_sessions() -> object:  # the isolation guard opens what replaces get_db here, and only if needed
+        return app.dependency_overrides.get(get_db, get_db)
+
+    app.dependency_overrides[scenario_guard.session_source] = isolation_sessions
+
+
 def create_app(broker_config: BrokerConfig | None = None) -> FastAPI:
     """Builds the app. The broker routes refuse to start without a valid broker configuration (W-058):
     ``load_broker_config`` raises BrokerConfigError, so the app is never built without its token key.
@@ -185,10 +195,13 @@ def create_app(broker_config: BrokerConfig | None = None) -> FastAPI:
     # (and any other APP_ENV) they are not mounted, so they answer 404.
     docs: dict[str, None] = {} if app_env() in DOCS_ENVS else {
         "docs_url": None, "redoc_url": None, "openapi_url": None}
-    app = FastAPI(title="OptionsForOptions2 API", version="0.1.0", lifespan=_lifespan, redirect_slashes=False, **docs)
+    app = FastAPI(title="OptionsForOptions2 API", version="0.1.0", lifespan=_lifespan, redirect_slashes=False,
+                  # #659: every route asks first; it acts only on a mutating request that names a stored strategy
+                  dependencies=[Depends(scenario_guard.guard_strategy_isolation)], **docs)
     app.router.route_class = errors.ClosedRoute  # every route added on the app itself goes through the response door
     # issue #401: every state-changing route, present and future, refuses another website's page
     errors.install(app, refused=functools.partial(cross_site.refuses_change, frontend_origin=config.frontend_origin))
+    _wire_isolation_sessions(app)
     errors.set_frontend_origin(config.frontend_origin)  # write-once (#159)
     if scenario_mode.scenario_requested():  # first: scenario test data and the real Kite feed never run together
         scenario_mode.require_no_live_market(live_market.live_requested())

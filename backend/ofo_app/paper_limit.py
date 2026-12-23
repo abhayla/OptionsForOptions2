@@ -23,7 +23,7 @@ from types import SimpleNamespace
 from typing import Any
 
 from ofo.engine.legs import Instrument
-from ofo.errors import render
+from ofo.errors import UserFacingError, render
 from ofo.tracking.orderbook import net_positions
 
 from ofo_app import paper_store, playbook_store, tracked_contracts
@@ -78,26 +78,56 @@ async def check_adjustment_limit(db: Any, user_ref: str, strategy_id: int,  # no
         return  # a full exit of the whole strategy is always allowed, even when the history cannot be read
     found = {c.contract_id: c for c in await tracked_contracts.resolve(
         db, sorted({o.order.contract_id for o in existing} | {o.contract_id for o in new}))}
-
-    def is_option(cid: int) -> bool:
-        stored = found[cid].stored
-        return stored is not None and stored.listed.contract.instrument_type in _OPTION_TYPES
+    is_option = _is_option(found)
     before, after = history_count(existing, is_option), history_count(after_orders, is_option)
     if after is None:
         raise _unread()
     if before is not None and after <= before:
         return
-    try:
-        body = await _plan_body(db, user_ref, strategy_id)
-        guards = {} if body is None else body.get("guards", {})  # no plan: nothing sets a maximum (ADR-330 (11))
-    except Exception as exc:  # noqa: BLE001 - any failure of the read is "unreadable", never a silent allow
-        log.warning("paper adjustment limit: strategy %s plan unreadable (%s)", strategy_id, type(exc).__name__)
-        raise _unread() from None
-    limit = _limit_of(guards)
+    limit = await _plan_limit(db, user_ref, strategy_id)
     if limit is not None and after > limit and not all(o.kind in paper_store.REDUCING_KINDS for o in new):
         # ADR-318 (5): at the maximum a basket of reducing orders is accepted (paper_store.place already refused any
         # that exceeds the open quantity); one that opens or adds to a leg is refused with the approaches list's reason
         raise StrategyRefused("paper_adjustment_limit", message=render("paper_adjustment_limit", limit=limit))
+
+
+def _is_option(found: Mapping[int, Any]) -> Any:
+    def is_option(cid: int) -> bool:
+        stored = found[cid].stored
+        return stored is not None and stored.listed.contract.instrument_type in _OPTION_TYPES
+    return is_option
+
+
+async def _plan_limit(db: Any, user_ref: str, strategy_id: int) -> int | None:
+    """The plan's most adjustments, read in a savepoint (a failed read leaves the request's transaction usable)."""
+    try:
+        async with db.begin_nested():
+            body = await _plan_body(db, user_ref, strategy_id)
+        guards = {} if body is None else body.get("guards", {})  # no plan: nothing sets a maximum (ADR-330 (11))
+    except Exception as exc:  # noqa: BLE001 - any failure of the read is "unreadable", never a silent allow
+        log.warning("paper adjustment limit: strategy %s plan unreadable (%s)", strategy_id, type(exc).__name__)
+        raise _unread() from None
+    return _limit_of(guards)
+
+
+async def next_adjustment_block(db: Any, user_ref: str, strategy_id: int, existing: Sequence[Any],
+                                found: Mapping[int, Any]) -> UserFacingError | None:
+    """D-04 (TR-039): what ``check_adjustment_limit`` would answer to a NEXT batch that opens or adds to a leg, said
+    before it is sent (the paper book reply). None = it would be taken (or no leg is open: the closed-strategy rule
+    answers that one). ``found`` resolves the contracts of ``existing`` (the stored rows)."""
+    from ofo_app.adjustment_readers import history_count  # noqa: PLC0415 - it imports the route layer
+    if not any(p.net_quantity for p in net_positions([o.order.as_paper() for o in existing], {}).positions):
+        return None
+    used = history_count(existing, _is_option(found))
+    try:
+        if used is None:
+            raise _unread()
+        limit = await _plan_limit(db, user_ref, strategy_id)
+    except StrategyRefused as refused:
+        return refused.message
+    if limit is None or used < limit:
+        return None
+    return render("paper_adjustment_limit", limit=limit)
 
 
 def _limit_of(guards: Any) -> int | None:

@@ -318,6 +318,7 @@ def get_approach_margin(ctx: Annotated[MarketContext | None, Depends(get_market_
 
     async def read(legs: list[PlannedOrderIn]) -> Margin:
         return await margin_answer(source, ctx, legs, funds)
+    read.funds = funds
     return read
 
 
@@ -580,6 +581,16 @@ def _leg_out(x: Any) -> dict:
     return dataclasses.asdict(x)
 
 
+def _funds_first(margin_of: ApproachMargin, built_list: Sequence[tuple[str, ApproachLegs | None]]) -> None:
+    """With MORE THAN ONE basket to read, the funds are read first, so a failed read sends none of them (a seam without
+    ``funds``: nothing). One basket alone runs together with the funds, inside the browser's limit (issue 807). The
+    baskets: each built approach with legs left open, and the current legs' when "No change" is not one of them."""
+    built = [b for _a, b in built_list if b is not None and b.refusal_message is None]
+    baskets = sum(1 for b in built if b.after) + (not any(is_no_change(b) for b in built))
+    if baskets > 1 and (funds := getattr(margin_of, "funds", None)) is not None:
+        funds.first = True
+
+
 # ---- route --------------------------------------------------------------------------------------------------------
 
 @router.post("/api/strategies/{strategy_id}/adjustment-approaches", response_model=AdjustApproachesOut)
@@ -670,6 +681,7 @@ async def adjustment_approaches(  # noqa: PLR0913, PLR0915 - FastAPI dependencie
         # D-36 (c): every database read of this request is done; the request's session gives its connection back
         # BEFORE the broker is waited on (the pool is small: a held connection is a 503 for the next request)
         await release_connection(db)
+        _funds_first(margin_of, built_list)
         margins = await _margins_of(built_list, margin_of, market)  # D-36 (d): the independent reads together
         for a, built in built_list:
             item = _approach_item(a, built, priced, pop_on, margins.get(a))
@@ -726,8 +738,12 @@ def _prices_block(market: MarketInputs) -> dict[str, Any]:
     stale = market.prices_stale
     banner = None
     if stale:
-        banner = (render_explanation("adjust_prices_stale", minutes=age, time=at) if at is not None
-                  else render_explanation("adjust_prices_unknown_age"))
+        if at is None:
+            banner = render_explanation("adjust_prices_unknown_age")
+        elif age:
+            banner = render_explanation("adjust_prices_stale", minutes=age, time=at)
+        else:  # D-39: a leg without a live quote beside seconds-old prices: never "0 min old"
+            banner = render_explanation("adjust_prices_not_live_recent", time=at)
     return {"stale": stale, "as_of": at, "age_minutes": age, "banner": banner,
             "as_of_note": None if at is None else render_explanation("adjust_prices_as_of", time=at),
             "label": None if at is None else render_explanation("adjust_prices_from", time=at),
@@ -897,7 +913,8 @@ def _what_changes_out(b: what_changes.Block) -> dict:
     return {"title": b.title, "reason_line": b.reason_line,
             "rows": [{"id": r.id, "label": r.label, "before_text": r.before_text, "after_text": r.after_text,
                       "direction": r.direction, "direction_text": r.direction_text,
-                      "unavailable_reason": r.unavailable_reason} for r in b.rows]}
+                      "unavailable_reason": r.unavailable_reason, "before_at_zero": r.before_at_zero,
+                      "after_at_zero": r.after_at_zero} for r in b.rows]}
 
 
 def _margin_read(block: Mapping[str, Any]) -> MarginRead:

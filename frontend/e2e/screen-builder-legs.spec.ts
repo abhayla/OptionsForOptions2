@@ -198,7 +198,7 @@ test.describe('Builder legs table (REQ-076, REQ-077, REQ-135)', () => {
 
   test('LT-5 the tick-all box: all ticked, some (indeterminate) after one is unticked, and ticking it ticks every leg again', async ({ page }) => {
     // Spec basis: REQ-076 AC-6
-    await stub(page, { legEdit: (b, i) => (b.edit.control === 'include' && i === b.edit.index ? { included: b.edit.included } : {}) })
+    const S = await stub(page, { legEdit: (b, i) => (b.edit.control === 'include' && (b.edit.index === undefined || i === b.edit.index) ? { included: b.edit.included } : {}) })
     await openDraft(page)
     const all = page.getByTestId('tick-all')
     await expect(all).toHaveAttribute('data-state', 'all')
@@ -206,9 +206,15 @@ test.describe('Builder legs table (REQ-076, REQ-077, REQ-135)', () => {
     await rows(page).nth(0).getByTestId('leg-tick').uncheck()
     await expect(all).toHaveAttribute('data-state', 'some')
     await expect(all).toHaveAttribute('aria-label', 'Some legs selected: 3 of 4. Tick or untick every leg')
+    const before = S.sent.length
     await all.check()
     await expect(all).toHaveAttribute('data-state', 'all')
     await expect(rows(page).first()).toHaveAttribute('data-included', 'true')
+    // #582 item 4: ONE batch edit for every leg, never one request per leg
+    expect(S.sent.slice(before).map((b) => b.edit)).toEqual([{ control: 'include', included: true }])
+    await all.uncheck()
+    await expect(all).toHaveAttribute('data-state', 'none')
+    expect(S.sent.slice(before + 1).map((b) => b.edit)).toEqual([{ control: 'include', included: false }])
   })
 
   test('LT-6 every leg unticked: the right side says "Every leg is left out of the numbers." and shows no figure', async ({ page }) => {
