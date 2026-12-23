@@ -11,8 +11,8 @@ annotated or tuple-unpack assignment, or a list/set/generator comprehension over
 Number()/parseFloat()/parseInt()/toFixed()/Math rounding, unary +, bracket keys, a parenthesised operand and an operator
 on the next line, outside the chart files.
 Out of scope (documented limits, not claims): helpers such as mul/operator.mul/fsum/reduce, for-loop variables and
-function parameters that are not money-named, amounts named amount/cost/net/total, a ratio of generically named values
-(table/model.py _percent), JS decimal libraries, code built at run time, generated files, test files.
+function parameters that are not money-named, amounts named amount/cost/net/total, a ratio of generically named values,
+JS decimal libraries, code built at run time, generated files, test files.
 Existing hits on main are pinned in KNOWN_ON_MAIN (money, deferred findings) and
 NOT_MONEY_ON_MAIN (not money, each file with a reason).
 """
@@ -64,17 +64,6 @@ KNOWN_ON_MAIN: dict[str, tuple[str, ...]] = {
     ),
     "backend/ofo/outcome/service.py": (
         'times += list(snapshot.ended_times.values())  # ADR-077: times kept after the subscription ended',
-    ),
-    "backend/ofo/table/model.py": (
-        'return value * sign * quantity',
-        'entry_value = core.entry_price * core.quantity',
-        'current_value = core.ltp * core.quantity if core.ltp is not None else None',
-        'ratio = (unrealized / max_loss) * 100',
-        'net_entry = None if has_futures else sum(',
-        '((leg.premium if leg.action is Action.SELL else -leg.premium) * leg.quantity for leg in legs), Decimal(0))',
-        'net_current = None if has_futures else sum(',
-        '((leg.ltp if leg.action is Action.SELL else -leg.ltp) * leg.quantity for leg in legs), Decimal(0))',
-        'unrealized = sum((live_pnl(leg.leg) for leg in legs), Decimal(0))',
     ),
     "backend/ofo_app/routes/execute.py": (
         'return None if value is None else value.quantize(PAISE, rounding=ROUND_HALF_UP) + 0',

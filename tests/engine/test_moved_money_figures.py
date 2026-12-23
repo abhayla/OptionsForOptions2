@@ -9,18 +9,24 @@ from __future__ import annotations
 
 import datetime
 import json
+from decimal import ROUND_HALF_EVEN, ROUND_HALF_UP, localcontext
 from decimal import Decimal as D
 from types import SimpleNamespace
 
 import pytest
-from moved_money_cases import EDGE_STRATEGIES, FIXTURES, all_strategies, documents, exact, last_prices
-
-from ofo.engine import UNLIMITED, strategy_metrics
-from ofo.engine.legs import Action
+from moved_money_cases import EDGE_STRATEGIES, EXPIRY, FIXTURES, all_strategies, documents, exact, last_prices
+from ofo.engine import UNLIMITED, Strategy, strategy_metrics
+from ofo.engine.black_scholes import GREEK_STEP, Greeks
+from ofo.engine.inputs import LegInput, SpotReading, StrategyInput
+from ofo.engine.legs import Action, Instrument, Leg, live_pnl
+from ofo.engine.model import leg_greeks_unrounded, model_inputs
+from ofo.marketdata.forward import spot_fallback_forward
 from ofo.money import zerodha_paise
 from ofo.orders.model import FillEvent, realised_pnl
 from ofo.outcome.service import _summary
 from ofo.rules.inputs import DataHealth, InputName, snapshot_from_strategy
+from ofo.table import ColumnId, build_table
+from ofo.timeutil import IST
 
 AT = datetime.datetime(2026, 10, 16, 10, 0, tzinfo=datetime.UTC)
 OTHER = {Action.BUY: Action.SELL, Action.SELL: Action.BUY}
@@ -198,3 +204,120 @@ def test_rule_percents_equal_the_old_formula_on_every_position():
 def test_rule_percents_by_hand(name, of_profit, of_loss):
     got = _rule_percents(EDGE_STRATEGIES[name])
     assert got == (None if of_profit is None else D(of_profit), None if of_loss is None else D(of_loss))
+
+
+# ---- the strategy table (ofo.table.model.build_table, REQ-035) ------------------------------------------------------
+
+
+MONEY_CELLS = (ColumnId.ENTRY_VALUE, ColumnId.CURRENT_VALUE, ColumnId.UNREALIZED_PNL, ColumnId.PNL_PERCENT)
+GREEK_CELLS = (ColumnId.DELTA, ColumnId.GAMMA, ColumnId.THETA, ColumnId.VEGA)
+
+
+def _table_inputs(strategy):
+    """The strategy as gated engine inputs: 12% IV on every option, spot near its strikes, 3 days before expiry."""
+    nearest = min(leg.expiry for leg in strategy.legs)
+    at = datetime.datetime.combine(nearest, datetime.time(11, 0), tzinfo=IST) - datetime.timedelta(days=3)
+    strikes = [leg.strike for leg in strategy.legs if leg.strike is not None] or [D("23200")]
+    spot = SpotReading(level=(min(strikes) + max(strikes)) / 2, at=at, health=DataHealth.AVAILABLE)
+    legs = tuple(LegInput("NIFTY", f"LEG{i}", x.action, x.instrument, x.strike, x.expiry, x.quantity, x.entry_price,
+                          x.ltp, D("0.12") if x.is_option else None) for i, x in enumerate(strategy.legs))
+    si = StrategyInput(underlying="NIFTY", valuation_time=at, rate=D("0.065"), legs=legs, spot=spot)
+    return model_inputs(si, {e: spot_fallback_forward(e, spot.level, at, at, si.rate, days_in_year=si.days_in_year,
+                                                      spot_health=spot.health) for e in {x.expiry for x in legs}})
+
+
+def _old_percent(top: D, bottom: D, step: str, rounding: str) -> D:
+    with localcontext() as ctx:
+        ctx.prec = 50
+        ratio = (top / bottom) * 100
+    return ratio.quantize(D(step), rounding=rounding)
+
+
+def _old_leg_cells(leg) -> tuple[object, ...]:
+    """(Entry Value, Current Value, Unrealised P&L, P&L %) of one leg."""
+    entry = leg.entry_price * leg.quantity
+    if leg.ltp is None:
+        return entry, None, None, None
+    pnl = live_pnl(leg)
+    percent = None if entry == 0 else _old_percent(pnl, abs(entry), "0.01", ROUND_HALF_EVEN)
+    return entry, leg.ltp * leg.quantity, pnl, percent
+
+
+def _old_total_cells(strategy) -> tuple[object, ...]:
+    """The TOTAL row's four cells, Entry and Current Value as (magnitude, Cr / Dr side)."""
+    legs = strategy.legs
+    futures = any(not leg.is_option for leg in legs)
+    priced = all(leg.ltp is not None for leg in legs)
+
+    def net(price: str) -> tuple[object, object]:
+        if futures or (price == "ltp" and not priced):
+            return None, None
+        total = sum(((getattr(x, price) if x.action is Action.SELL else -getattr(x, price)) * x.quantity
+                     for x in legs), D(0))
+        return (total, None) if total == 0 else (abs(total), "Cr" if total > 0 else "Dr")
+
+    pnl = sum((live_pnl(leg) for leg in legs), D(0)) if priced else None
+    percent = None
+    if priced and strategy.is_single_expiry:
+        max_loss = strategy_metrics(strategy).max_loss
+        if max_loss is not UNLIMITED and max_loss != 0:
+            percent = _old_percent(pnl, max_loss, "0.1", ROUND_HALF_UP)
+    return net("entry_price"), net("ltp"), pnl, percent
+
+
+def _old_position_greeks(model, leg_input) -> list[D]:
+    unit = (Greeks(D(1), D(0), D(0), D(0)) if leg_input.instrument is Instrument.FUT
+            else leg_greeks_unrounded(model, leg_input))
+    sign = D(1) if leg_input.action is Action.BUY else D(-1)
+    return [getattr(unit, g) * sign * leg_input.quantity for g in ("delta", "gamma", "theta", "vega")]
+
+
+def test_table_money_cells_equal_the_old_formulas_on_every_position():
+    legs_compared = 0
+    for strategy in all_strategies():
+        rows = build_table(_table_inputs(strategy)).rows
+        for leg, row in zip(strategy.legs, rows, strict=False):
+            assert [exact(row.cell(c).value) for c in MONEY_CELLS] == [exact(v) for v in _old_leg_cells(leg)]
+            legs_compared += 1
+        entry, current, pnl, percent = _old_total_cells(strategy)
+        total = rows[-1]
+        for column, (value, side) in ((ColumnId.ENTRY_VALUE, entry), (ColumnId.CURRENT_VALUE, current)):
+            assert (exact(total.cell(column).value), total.cell(column).side) == (exact(value), side)
+        assert exact(total.cell(ColumnId.UNREALIZED_PNL).value) == exact(pnl)
+        assert exact(total.cell(ColumnId.PNL_PERCENT).value) == exact(percent)
+    assert legs_compared > 1200
+
+
+def test_table_greek_cells_equal_the_old_signed_position_on_every_position():
+    for strategy in all_strategies():
+        model = _table_inputs(strategy)
+        rows = build_table(model).rows
+        positions = [_old_position_greeks(model, leg) for leg in model.legs]
+        for row, position in zip(rows, positions, strict=False):
+            assert [exact(row.cell(c).value) for c in GREEK_CELLS] == [
+                exact(v.quantize(GREEK_STEP, rounding=ROUND_HALF_EVEN)) for v in position]
+        assert [exact(rows[-1].cell(c).value) for c in GREEK_CELLS] == [
+            exact(sum(column, D(0)).quantize(GREEK_STEP, rounding=ROUND_HALF_EVEN)) for column in zip(*positions, strict=True)]
+
+
+@pytest.mark.parametrize("name, entry, side, current, current_side, pnl, percent", [
+    ("golden_condor", "6825.00", "Cr", "5460.00", "Cr", "1365.00", "16.7"),
+    ("unlimited_loss_short_call", "5947.5", "Cr", "7803.25", "Cr", "-1855.75", None),
+    ("cannot_win", "15750.00", "Dr", "15375.00", "Dr", "-375.00", "-2.4"),
+    ("ratio_1_2", "1500", "Cr", "2422.50", "Cr", "-922.50", None),
+    ("zero_ltp", "217.75", "Cr", "0", None, "217.75", None),
+    ("futures_hedge", None, None, None, None, "78.75", "0.3"),  # 825 - 746.25; most it can lose 24,750
+    ("no_ltp_on_one_leg", "3000", "Dr", None, None, None, None),
+])
+def test_table_total_row_by_hand(name, entry, side, current, current_side, pnl, percent):  # noqa: PLR0913
+    total = build_table(_table_inputs(EDGE_STRATEGIES[name])).rows[-1]
+    shown = [(total.cell(c).value, total.cell(c).side) for c in MONEY_CELLS]
+    assert shown == [(None if v is None else D(v), s) for v, s in (
+        (entry, side), (current, current_side), (pnl, None), (percent, None))]
+
+
+def test_leg_percent_rounds_half_even_on_a_tie():
+    """0.01 on an entry of 200 is 0.005 %: half-even gives 0.00, half-up would give 0.01."""
+    leg = Leg(Action.BUY, Instrument.CE, D("23000"), EXPIRY, 65, D("200"), D("200.01"))
+    row = build_table(_table_inputs(Strategy((leg,)))).rows[0]
+    assert str(row.cell(ColumnId.PNL_PERCENT).value) == "0.00"
