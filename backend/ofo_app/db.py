@@ -70,8 +70,8 @@ def _apply_options_before_begin(dialect: Any) -> None:
             set_option(connection, value)
         return apply
 
-    for name in ("set_readonly", "set_deferrable"):
-        setattr(dialect, name, dropping_begin(getattr(dialect, name)))
+    dialect.set_readonly = dropping_begin(dialect.set_readonly)
+    dialect.set_deferrable = dropping_begin(dialect.set_deferrable)
 
 
 @lru_cache
