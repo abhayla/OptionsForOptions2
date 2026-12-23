@@ -15,8 +15,8 @@ from test_background_worker import app_db_url  # noqa: F401 - the fixture
 from test_plan_watch import _watch
 
 
-async def test_a_leg_delisted_while_the_app_runs_is_flagged_by_the_worker_and_the_plan_watch(  # noqa: F811
-        app_db_url, monkeypatch):
+async def test_a_leg_delisted_while_the_app_runs_is_flagged_by_the_worker_and_the_plan_watch(
+        app_db_url, monkeypatch):  # noqa: F811
     sid, scn = await bw._seeded(app_db_url, monkeypatch)
 
     async def check() -> tuple[background.Worker, bc.Calls]:

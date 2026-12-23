@@ -1,6 +1,7 @@
 """Refuses requests another website's page makes to this app (issue #401; #129).
 
-One rule for the whole app, checked by the error boundary before any route runs (``errors.install``), so a route added later is covered without anyone remembering to. It reads only
+One rule for the whole app, checked by the error boundary before any route runs (``errors.install``), so a
+route added later is covered without anyone remembering to. It reads only
 headers a page cannot set for itself:
 
 - ``Sec-Fetch-Site`` present: only ``same-origin`` and ``none`` (the user's own action) pass, plus a request whose

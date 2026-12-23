@@ -15,7 +15,8 @@ Each run is ``catalogue_load.load_once`` unchanged, so every guard of ``apply_up
 per index and per expiry, identity rules, retirement). A failed or refused run keeps the previous list (nothing is
 written), logs a CODE only (never a message, a URL or a row) and the next run retries on schedule. That is a reload of
 a public list, not an order retry. A REFUSED run also alerts the platform owner once a day
-(``catalogue_load.alert_refused``, issue #126). Time-budgeted: a run has ``RUN_TIMEOUT_SECONDS``; the download is a thread and the
+(``catalogue_load.alert_refused``, issue #126). Time-budgeted: a run has ``RUN_TIMEOUT_SECONDS``; the
+download is a thread and the
 database work is async, so a slow or hung load never blocks the live feed or a request. Two runs never overlap.
 """
 

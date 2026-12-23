@@ -1,6 +1,7 @@
 """Issue #401: no state-changing request from another website's page reaches a route.
 
-The guard is app-wide (``ofo_app.cross_site``), so the sweep below covers every route the app has now and any added later.
+The guard is app-wide (``ofo_app.cross_site``), so the sweep below covers every route the app has now and any
+added later.
 """
 from __future__ import annotations
 
@@ -87,5 +88,6 @@ async def test_other_browser_requests_are_refused(headers):
 
 
 async def test_reads_are_not_touched():
-    response = await _ask(_probe_app(), "GET", "/api/probe-cross-site", {"Sec-Fetch-Site": "cross-site", "Origin": EVIL})
+    headers = {"Sec-Fetch-Site": "cross-site", "Origin": EVIL}
+    response = await _ask(_probe_app(), "GET", "/api/probe-cross-site", headers)
     assert response.status_code == 200  # noqa: PLR2004
