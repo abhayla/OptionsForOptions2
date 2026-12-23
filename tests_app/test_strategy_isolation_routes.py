@@ -1,0 +1,203 @@
+"""#659: every mutating route that reaches a stored strategy refuses across the live / scenario line (409
+``scenario_strategy_isolated``), through one app-wide dependency (``scenario_guard.guard_strategy_isolation``).
+
+Spec basis: IC e2e paper contract design decision 4 (isolation both ways); the rule is
+``scenario_guard.isolation_refusal``. Order routes in SCENARIO mode keep their own guards (409 ``scenario_no_orders``).
+"""
+from __future__ import annotations
+
+import re
+
+import pytest
+from httpx import ASGITransport, AsyncClient
+from ofo.errors import render
+from ofo_app import db as app_db
+from ofo_app import scenario_mode
+from sqlalchemy import text
+from test_adjustment_plan import _reset_engine, _seeded
+from test_strategy_alert_style import app_db_url  # noqa: F401 - the shared fixture
+
+DB = "postgresql+asyncpg://example@127.0.0.1:1/x"
+CONFLICT = 409
+MODE = "PATH-01"
+ISOLATED = render("scenario_strategy_isolated").code
+NO_ORDERS = render("scenario_no_orders").code
+
+#: Mutating routes that reach a stored strategy through another id: (method, path) -> the JSON body to send.
+BY_OTHER_ID = {
+    ("POST", "/api/alerts/{alert_id}/answer"): {"answer": "continue"},
+    ("POST", "/api/adjustment-opportunities/{suggestion_id}/dismiss"): {},
+    ("POST", "/api/adjustment-opportunities/{suggestion_id}/acted-on"): {},
+    ("POST", "/strategies/bulk-delete"): {"items": [{"id": 1, "expected_revision": 1}]},
+}
+#: Mutating routes that write no one stored strategy. A new route must be put here (with its reason) or be guarded.
+NO_STORED_STRATEGY = {
+    ("POST", "/api/broker/disconnect"), ("POST", "/api/scenario/frame"),
+    ("POST", "/api/playbooks"), ("POST", "/api/playbooks/{playbook_id}/duplicate"),
+    ("PATCH", "/api/playbooks/{playbook_id}"), ("PUT", "/api/playbooks/{playbook_id}"),
+    ("DELETE", "/api/playbooks/{playbook_id}"), ("POST", "/api/playbooks/{playbook_id}/activate"),
+    ("POST", "/api/playbooks/test"),  # reads only (its own scope: #678)
+    ("POST", "/api/strategies/{strategy_id}/adjustment-approaches"),  # a read by contract (REQ-155, suggest-only)
+    ("POST", "/paper/alerts/read"),  # marks every alert of the user read, no one strategy
+    ("POST", "/api/strategies/leg-edit"), ("POST", "/api/strategies/outcome"),  # engine reads
+    ("POST", "/api/strategies/planned-entry"), ("POST", "/api/strategies/load-template"),
+    ("POST", "/api/strategies/quick-pick"),
+    ("POST", "/strategies"),  # creates: the server writes the marker itself
+    ("POST", "/api/settings/charges"), ("POST", "/api/settings/{key}"), ("POST", "/api/settings/{key}/reset"),
+    ("POST", "/api/adjustments/preferences/{key}"), ("POST", "/api/adjustments/preferences/{key}/reset"),
+    ("POST", "/api/system-playbooks/{strategy_type}/versions"),
+    ("POST", "/api/system-playbooks/{strategy_type}/versions/{version}/restore"),
+    ("POST", "/api/system-playbooks/{strategy_type}/approve"),
+}
+
+
+def _app(monkeypatch, scenario: str | None, url: str | None = DB):
+    from ofo_app.config import get_settings  # noqa: PLC0415
+    from ofo_app.main import create_app  # noqa: PLC0415
+    monkeypatch.setenv("APP_ENV", "test")
+    if url is not None:
+        monkeypatch.setenv("DATABASE_URL", url)
+    if scenario is None:
+        monkeypatch.delenv("OFO_SCENARIO", raising=False)
+    else:
+        monkeypatch.setenv("OFO_SCENARIO", scenario)
+    get_settings.cache_clear()
+    scenario_mode._loaded.clear()
+    if url is None:  # a database test: the engine of this test's own loop
+        _reset_engine()
+    return create_app()
+
+
+def _mutating(app) -> list[tuple[str, str]]:
+    return sorted((m, r.path) for r in app.routes for m in getattr(r, "methods", None) or ()
+                  if m in scenario_mode.MUTATING_METHODS)
+
+
+def _strategy_routes(app) -> list[tuple[str, str]]:
+    return [k for k in _mutating(app) if k not in NO_STORED_STRATEGY
+            and ("{strategy_id}" in k[1] or k in BY_OTHER_ID)]
+
+
+def _url(path: str, ident: int) -> str:
+    path = re.sub(r"\{(strategy_id|alert_id|suggestion_id)\}", str(ident), path)
+    return path.replace("{direction}", "above").replace("{trigger_id}", "1").replace("{seq}", "1") \
+        .replace("{number}", "1")
+
+
+def test_every_mutating_route_is_guarded_or_listed_as_touching_no_strategy(monkeypatch):
+    from ofo_app import scenario_guard  # noqa: PLC0415
+    app = _app(monkeypatch, None)
+    unknown = [k for k in _mutating(app) if k not in _strategy_routes(app) and k not in NO_STORED_STRATEGY]
+    assert unknown == []
+    for route in app.routes:
+        for method in getattr(route, "methods", None) or ():
+            if (method, route.path) in _strategy_routes(app):
+                calls = [d.call for d in route.dependant.dependencies]
+                assert scenario_guard.guard_strategy_isolation in calls, (method, route.path)
+    assert len(_strategy_routes(app)) == 26  # noqa: PLR2004 - the size of the class
+
+
+@pytest.mark.parametrize("mode", [None, MODE])
+async def test_an_unreadable_marker_refuses_every_strategy_route(monkeypatch, mode):
+    """No reachable database: the marker read fails -> refused (fail closed), in both modes."""
+    monkeypatch.setenv("OFO_ORDER_PATH", "1")
+    app = _app(monkeypatch, mode)
+    wrong = []
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://t") as ac:
+        for method, path in _strategy_routes(app):
+            if mode is None and (method, path) in scenario_mode.REAL_ORDER_ROUTES:
+                continue  # checked on the strategy the route loads (the real-row test below)
+            r = await ac.request(method, _url(path, 1), json=BY_OTHER_ID.get((method, path), {}))
+            want = NO_ORDERS if mode and (method, path) in scenario_mode.ORDER_ROUTES else ISOLATED
+            if r.status_code != CONFLICT or r.json().get("code") != want:
+                wrong.append((method, path, r.status_code, r.json().get("code")))
+    assert wrong == []
+
+
+@pytest.mark.parametrize("raw", ["7.0", "%207%20", "+7"])
+async def test_every_spelling_the_route_reads_as_an_id_is_checked(monkeypatch, raw):
+    app = _app(monkeypatch, None)
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://t") as ac:
+        r = await ac.delete(f"/strategies/{raw}?expected_revision=1")
+    assert r.status_code == CONFLICT and r.json()["code"] == ISOLATED, r.text
+
+
+# ---- real database: each marker state in each mode ---------------------------------------------------------------
+_SET = text("UPDATE public.strategies SET scenario_id = :marker WHERE id = :id")
+_ROW = text("SELECT name, revision, deleted_at FROM public.strategies WHERE id = :id")
+_ALERT = text("INSERT INTO public.adjustment_suggestions (strategy_id, rule_id, kind, outcome, shown_at) "
+              "VALUES (:id, 'r' || gen_random_uuid(), NULL, 'open', now()) RETURNING id")
+_ALERT_ROW = text("SELECT outcome, answer FROM public.adjustment_suggestions WHERE id = :id")
+
+
+@pytest.mark.parametrize(("mode", "marker", "refused"), [
+    (None, None, False), (None, MODE, True), (None, "ADJ-02", True),
+    (MODE, MODE, False), (MODE, None, True), (MODE, "ADJ-02", True),
+])
+async def test_each_marker_state_on_real_rows(  # noqa: PLR0913
+        app_db_url, admin_engine, monkeypatch, mode, marker, refused):  # noqa: F811
+    sid = await _seeded(app_db_url, monkeypatch, MODE)
+    async with admin_engine.begin() as conn:  # the app role may not rewrite a marker
+        await conn.execute(_SET, {"marker": marker, "id": sid})
+    async with app_db_url.begin() as conn:
+        alert = (await conn.execute(_ALERT, {"id": sid})).scalar_one()
+        before = (await conn.execute(_ROW, {"id": sid})).one()
+    app = _app(monkeypatch, mode, None)
+    from ofo_app.routes import execute, execution_return  # noqa: PLC0415
+    for door in (execute, execution_return):  # a session is there, so only the marker stands between it and a basket
+        app.dependency_overrides[door.get_kite_session] = lambda: object()  # noqa: PLW0108
+
+    async def numbered(_req):  # Zerodha's book read, the step before the door's own check
+        return 1, []
+
+    monkeypatch.setattr(execute, "_reserve_number", numbered)
+    calls = [("POST", f"/api/alerts/{alert}/answer", {"answer": "continue"}),
+             ("POST", f"/api/adjustment-opportunities/{alert}/dismiss", {}),
+             ("POST", f"/api/adjustment-opportunities/{alert}/acted-on", {}),
+             ("PUT", f"/api/strategies/{sid}/monitoring-pause", {}),
+             ("PATCH", f"/strategies/{sid}/name", {"name": "x", "expected_revision": before.revision}),
+             ("POST", "/strategies/bulk-delete",
+              {"items": [{"id": sid, "expected_revision": before.revision}]}),
+             ("DELETE", f"/strategies/{sid}?expected_revision={before.revision}", None)]
+    if mode is None:  # in scenario mode the real order routes are refused whatever the marker (scenario_no_orders)
+        monkeypatch.setenv("OFO_ORDER_PATH", "1")
+        calls[:0] = [("POST", f"/strategies/{sid}/execute", {"action": "ENTRY", "revision": before.revision}),
+                     ("POST", f"/strategies/{sid}/execution/return", None)]
+    answers = []
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://t") as ac:
+        for method, path, body in calls:
+            r = await ac.request(method, path, json=body)
+            answers.append((method, path, r.status_code, r.json().get("code")))
+    await app_db.close_db()
+    async with app_db_url.connect() as conn:
+        after = (await conn.execute(_ROW, {"id": sid})).one()
+        alert_after = (await conn.execute(_ALERT_ROW, {"id": alert})).one()
+    if refused:
+        assert [a for a in answers if a[2:] != (CONFLICT, ISOLATED)] == []
+        assert after == before and tuple(alert_after) == ("open", None)
+    else:
+        assert [a for a in answers if a[3] == ISOLATED] == []  # a real or same-scenario strategy passes the guard
+
+
+@pytest.mark.parametrize("mode", [None, MODE])
+async def test_an_absent_strategy_is_left_to_the_routes_own_answer(app_db_url, monkeypatch, mode):  # noqa: F811
+    await _seeded(app_db_url, monkeypatch, MODE)
+    app = _app(monkeypatch, mode, None)
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://t") as ac:
+        r = await ac.delete("/strategies/999999999?expected_revision=1")
+    await app_db.close_db()
+    assert r.status_code == 404, r.text  # noqa: PLR2004
+
+
+async def test_bulk_delete_with_one_isolated_item_deletes_nothing(app_db_url, monkeypatch):  # noqa: F811
+    first = await _seeded(app_db_url, monkeypatch, MODE)
+    async with app_db_url.begin() as conn:
+        rev = (await conn.execute(_ROW, {"id": first})).one().revision
+    app = _app(monkeypatch, None, None)  # live: the seeded strategy is a scenario one
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://t") as ac:
+        r = await ac.post("/strategies/bulk-delete", json={
+            "items": [{"id": 999999999, "expected_revision": 1}, {"id": str(first), "expected_revision": rev}]})
+    await app_db.close_db()
+    async with app_db_url.connect() as conn:
+        assert (await conn.execute(_ROW, {"id": first})).one().deleted_at is None
+    assert r.status_code == CONFLICT and r.json()["code"] == ISOLATED, r.text

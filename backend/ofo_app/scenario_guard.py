@@ -11,6 +11,14 @@ Every other answer of the marker read refuses with 409 ``scenario_no_orders`` be
 - no such strategy for this user -> refused (the endpoint never runs, so it cannot write);
 - the read fails (database down, column missing) -> refused (fail closed).
 
+``guard_strategy_isolation`` (#659) is the app-wide dependency (``main.create_app``) that applies decision 4 to every
+mutating route reaching a stored strategy (``READ_ROUTES`` excepted): ``{strategy_id}`` in the path, an alert or
+suggestion id in the path (its strategy), or the ids of a bulk delete. It refuses with 409
+``scenario_strategy_isolated``; a marker that cannot be read refuses too. The two REAL order routes are the exception:
+they call ``check_screen_isolation`` inside their own door (before anything is committed or returned), so their
+order-path refusal still runs before any database use. In scenario mode the paper order routes keep their own guard
+(``scenario_no_orders``).
+
 ``check_screen_isolation`` is the screen check's cross-case refusal (decision 4): a scenario strategy in live mode and
 a live (or other-scenario) strategy in scenario mode -> 409 ``scenario_strategy_isolated``.
 
@@ -21,7 +29,8 @@ from __future__ import annotations
 import contextlib
 from typing import Annotated, Any
 
-from fastapi import Depends
+from fastapi import Depends, Request
+from pydantic import TypeAdapter, ValidationError
 from sqlalchemy import text
 
 from ofo_app import scenario_mode
@@ -34,6 +43,17 @@ ISOLATED_TEMPLATE = "scenario_strategy_isolated"
 _MARKER = "SELECT scenario_id FROM public.strategies WHERE id = :id AND user_ref = :user_ref"
 
 _ABSENT = object()
+
+#: path parameter -> the marker read for the strategy it names. A new id that resolves to a strategy is added here
+#: (tests_app/test_strategy_isolation_routes.py fails on a mutating route that is in no list).
+_BY_SUGGESTION = ("SELECT s.scenario_id FROM public.adjustment_suggestions g JOIN public.strategies s "
+                  "ON s.id = g.strategy_id WHERE g.id = :id AND s.user_ref = :user_ref")
+_BY_PATH_ID = {"strategy_id": _MARKER, "alert_id": _BY_SUGGESTION, "suggestion_id": _BY_SUGGESTION}
+BULK_ROUTES = frozenset({"/strategies/bulk-delete"})  # the ids are in the body: items[].id
+#: A POST by shape, a read by contract (REQ-155: suggest-only, writes no strategy): not guarded here.
+READ_ROUTES = frozenset({"/api/strategies/{strategy_id}/adjustment-approaches"})
+_ID_MAX = 9_223_372_036_854_775_807  # BIGSERIAL: a larger number is simply not there
+_AS_INT = TypeAdapter(int)  # the SAME reading of an id as the route's own parameter ("7.0" and " 7 " are 7)
 
 
 async def read_marker(db: Any, user_ref: str, strategy_id: int) -> object:
@@ -54,6 +74,57 @@ async def guard_paper_order(strategy_id: int, db: Annotated[Any, Depends(get_db)
     await _rollback(db)  # the read holds the request's connection; the settings read after this guard opens its own
     if marker is _ABSENT or marker != current:
         raise StrategyRefused(scenario_mode.TEMPLATE, Failure.CONFLICT)
+
+
+def _id_of(raw: object) -> int | None:
+    """The stored id ``raw`` names, or None: the route's own validation or 404 answers it, and it reaches no row."""
+    try:
+        value = _AS_INT.validate_python(raw)
+    except ValidationError:
+        return None
+    return value if 1 <= value <= _ID_MAX else None
+
+
+async def _named(request: Request) -> list[tuple[str, int]]:
+    """``(marker read, id)`` for every stored strategy this mutating request names."""
+    path = getattr(request.scope.get("route"), "path", None)
+    if request.method not in scenario_mode.MUTATING_METHODS or path in READ_ROUTES:
+        return []
+    found = [(sql, _id_of(request.path_params[name])) for name, sql in _BY_PATH_ID.items()
+             if name in request.path_params]
+    if path in BULK_ROUTES:
+        try:
+            body = await request.json()  # already read and kept by the framework
+            found += [(_MARKER, _id_of(item["id"])) for item in body["items"]]
+        except (ValueError, KeyError, TypeError):
+            pass  # not the body the route accepts: it is refused there and deletes nothing
+    return [(sql, ident) for sql, ident in found if ident is not None]
+
+
+async def guard_strategy_isolation(request: Request) -> None:
+    """Refuses a write across the live / scenario line (#659) before the endpoint runs. It reads on its own short
+    session (closed before the route takes one), so a route that names no strategy costs no database work. One
+    isolated item refuses a whole bulk delete: nothing is deleted."""
+    named = await _named(request)
+    if not named:
+        return
+    path = getattr(request.scope.get("route"), "path", "")
+    current = scenario_mode.current_id()
+    if (request.method, path) in scenario_mode.REAL_ORDER_ROUTES or (
+            current is not None and (request.method, path) in scenario_mode.PAPER_ORDER_ROUTES):
+        return  # real: its own door checks; paper in scenario mode: guard_paper_order
+    overrides = request.app.dependency_overrides
+    user_ref = overrides.get(current_user_ref, current_user_ref)()
+    try:
+        async with contextlib.asynccontextmanager(overrides.get(get_db, get_db))() as db:
+            refused = False
+            for sql, ident in named:
+                row = (await db.execute(text(sql), {"id": ident, "user_ref": user_ref})).first()
+                refused = refused or isolation_refusal(_ABSENT if row is None else row[0], current)
+    except Exception:  # noqa: BLE001 - an unreadable marker is never "the same side" (fail closed)
+        refused = True
+    if refused:
+        raise StrategyRefused(ISOLATED_TEMPLATE, Failure.CONFLICT)
 
 
 async def _rollback(db: Any) -> None:

@@ -12,7 +12,7 @@ import os
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
 from ofo.broker import egress as _egress
 from ofo.broker import rate_limit as _rate_limit
 
@@ -30,6 +30,7 @@ from ofo_app import (
     pinned_clock,
     real_settlement,
     replay_mode,
+    scenario_guard,
     scenario_mode,
     worker_watch,
 )
@@ -181,7 +182,9 @@ def create_app(broker_config: BrokerConfig | None = None) -> FastAPI:
     # (and any other APP_ENV) they are not mounted, so they answer 404.
     docs: dict[str, None] = {} if app_env() in DOCS_ENVS else {
         "docs_url": None, "redoc_url": None, "openapi_url": None}
-    app = FastAPI(title="OptionsForOptions2 API", version="0.1.0", lifespan=_lifespan, redirect_slashes=False, **docs)
+    app = FastAPI(title="OptionsForOptions2 API", version="0.1.0", lifespan=_lifespan, redirect_slashes=False,
+                  # #659: every route asks first; it acts only on a mutating request that names a stored strategy
+                  dependencies=[Depends(scenario_guard.guard_strategy_isolation)], **docs)
     app.router.route_class = errors.ClosedRoute  # every route added on the app itself goes through the response door
     errors.install(app)
     errors.set_frontend_origin(config.frontend_origin)  # write-once (#159)
