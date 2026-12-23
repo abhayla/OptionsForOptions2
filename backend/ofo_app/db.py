@@ -43,7 +43,9 @@ def _test_on_checkout(dbapi_connection: Any, _record: Any, _proxy: Any) -> None:
     a silent link, so the connection is aborted here (``terminate``) and every older pooled one is replaced too.
 
     The test costs no extra round trip: it sends now the BEGIN that SQLAlchemy would send before the first statement
-    (``_start_transaction`` / ``_started``: private, SQLAlchemy is pinned; a test fails if they change)."""
+    (``_start_transaction`` / ``_started``: private, SQLAlchemy is pinned; a test fails if they change).
+    So after ``engine.connect()`` run the first statement straight away: the transaction is already open, and the role's
+    idle-in-transaction limit (60 s) applies to it."""
 
     async def check(raw: Any) -> None:
         await dbapi_connection._start_transaction()
