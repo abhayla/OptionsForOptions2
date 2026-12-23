@@ -50,6 +50,7 @@ from ofo.settings import RISK_FREE_RATE, calc, defaults
 from ofo.timeutil import IST
 from sqlalchemy.exc import SQLAlchemyError
 
+from ofo_app import market_read
 from ofo_app.api_models import ApiModel, CatalogueText, InstrumentId, Money
 from ofo_app.catalogue_picker import PickableContract
 from ofo_app.chain_push import (
@@ -64,6 +65,7 @@ from ofo_app.chain_push import (
 from ofo_app.errors import ClosedRoute, refuse_request
 from ofo_app.live_push import LiveFeed
 from ofo_app.outcome_oi import oi_of, price_counts
+from ofo_app.read_door import read_quotes
 from ofo_app.routes import live
 from ofo_app.routes.broker import V1_OWNER_REF, current_user_ref
 from ofo_app.routes.outcome import (
@@ -734,6 +736,57 @@ def get_futures_reader() -> FuturesReader:
     return stored_futures
 
 
+# ---- the first cold read (issue 615) -------------------------------------------------------------------------------
+
+def _may_wait(ctx: MarketContext) -> bool:
+    """A frame can still arrive: the provider is connected and the market is open. A closed market never waits."""
+    return ctx.provider.status().connected and not market_state(ctx, ctx.clock()).closed
+
+
+async def hold_for_spot(feed: LiveFeed | None, ctx: MarketContext | None, underlying: str) -> None:
+    """Hold the index through the one read door until it has a live price or ``market_read.READ_WAIT_S`` passes.
+    Answer states: already priced -> no wait; nothing arrives -> the bound, then the caller's own no-spot answer; no
+    feed, no context, unknown index, market closed or disconnected -> no wait (the caller reads the book as it is).
+    Shared by the strikes read and leg-edit; ready-made has its own bounded hold (``routes.ready_made``)."""
+    if feed is None or ctx is None or not _may_wait(ctx):
+        return
+    index_id = index_id_of(ctx, underlying)
+    if index_id is None:
+        return
+
+    def priced_index(quote: NormalizedQuote | None) -> bool:
+        return quote is not None and quote.ltp is not None and is_live_price(quote.ltp)
+
+    await read_quotes(feed, [index_id], lambda: ctx.provider.underlying_quote(underlying), priced_index,
+                      lambda: ctx.provider.status().connected, market_read.READ_WAIT_S)
+
+
+async def hold_for_window(feed: LiveFeed | None, underlying: str, expiry: datetime.date, width: int,
+                          catalogue: ChainCatalogue) -> None:
+    """Issue 615: before the strikes read answers, wait (ONE deadline) for the spot, then for a quote of every contract
+    of the window around it. A quote that arrived with no price counts as answered (an illiquid strike must not make
+    every read wait); a contract the provider does not know is not waited for. No spot at the deadline: no window wait
+    (the list is then '-' everywhere, AC-5). Catalogue not readable for this expiry: nothing to wait for."""
+    if feed is None or _catalogue_reason(catalogue, expiry) is not None:
+        return
+    ctx = feed.ctx
+    if not _may_wait(ctx):
+        return
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + market_read.READ_WAIT_S
+    await hold_for_spot(feed, ctx, underlying)
+    grid = strike_grid(catalogue)
+    centre = _centre_of(grid, _index_quote(ctx, underlying))
+    if centre.spot is None:
+        return
+    ids = [c.instrument_id for c in _window_contracts(catalogue, window_around(grid, centre.anchor, width))]
+
+    await read_quotes(feed, ids,
+                      lambda: {q.instrument_id for q in ctx.provider.option_chain_snapshot(underlying, expiry)},
+                      lambda arrived: arrived.issuperset(ids), lambda: ctx.provider.status().connected,
+                      max(0.0, deadline - loop.time()), done_known=lambda arrived, known: known <= arrived)
+
+
 @router.get(STRIKES_PATH, response_model=StrikesOut)
 async def leg_picker_strikes(  # noqa: PLR0913 - one query parameter or seam each
         underlying: Annotated[Underlying, Query()],
@@ -748,8 +801,10 @@ async def leg_picker_strikes(  # noqa: PLR0913 - one query parameter or seam eac
                                                        "the first")] = None,
 ) -> StrikesOut:
     widths = calc.leg_picker_widths(calc_settings)  # REQ-167 AC-5: the settings in force now, read per request
-    return strikes_answer(feed, underlying, expiry, width_in_force(width, widths),
-                          await reader(underlying, expiry), now, viewer, widths=widths,
+    chosen = width_in_force(width, widths)  # a refused width never holds or waits
+    catalogue = await reader(underlying, expiry)
+    await hold_for_window(feed, underlying, expiry, chosen, catalogue)
+    return strikes_answer(feed, underlying, expiry, chosen, catalogue, now, viewer, widths=widths,
                           quick_picks=calc.quick_pick_distances(calc_settings),
                           quality=DEFAULT_QUALITY if ctx is None else ctx.forward_quality,
                           rate=DEFAULT_RATE if ctx is None else ctx.rate)

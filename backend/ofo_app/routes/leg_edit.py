@@ -70,7 +70,7 @@ from ofo_app.errors import ClosedRoute
 from ofo_app.live_push import LiveFeed
 from ofo_app.outcome_margin import OutcomeMargin
 from ofo_app.routes.broker import current_user_ref
-from ofo_app.routes.leg_picker import WindowLease
+from ofo_app.routes.leg_picker import WindowLease, hold_for_spot
 from ofo_app.routes.outcome import (
     AnswerClock,
     LegIn,
@@ -673,6 +673,7 @@ async def leg_edit(req: LegEditIn,  # noqa: PLR0913 - FastAPI dependencies, one 
     check_lots([n for x in req.legs for n in (x.lots, x.base_lots)], calc_settings)  # limits.max_lots, before any work
     phases = _Phases()
     legs = _legs_of(cat, req, today)
+    await phases.wait("spot", hold_for_spot(feed, ctx, req.underlying))  # issue 615: bounded wait, cold index
     new_legs, moved = phases.run("apply", lambda: apply_steps(cat, req, legs, today,
                                                              _move_gate(cat, req, ctx, legs, list_current)))
     entries_of = phases.run("catalogue_scan", lambda: [_entry_of(cat, req.underlying, new_legs, i)

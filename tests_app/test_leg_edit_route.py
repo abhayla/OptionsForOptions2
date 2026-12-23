@@ -23,6 +23,7 @@ from ofo.rules.inputs import DataHealth
 from ofo.settings import defaults as settings_defaults
 from ofo.strategy import stored_form
 from ofo.strategy.definition import DefinitionLeg, StrategyDefinition
+from ofo_app import read_door
 from ofo_app.main import create_app
 from ofo_app.replay_mode import build_replay_context
 from ofo_app.routes import execute, leg_edit, strategies
@@ -44,6 +45,7 @@ from ofo_app.routes.outcome import (
 )
 from ofo_app.routes.planned_entry import get_live_feed
 from pydantic import ValidationError
+from test_leg_picker_routes import NIFTY_ID, LateProvider, make_feed
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 EXPIRY = datetime.date(2026, 10, 6)
@@ -103,7 +105,7 @@ def post(body: dict, cat=CAT, limits=None, today=TODAY, capture=fake_capture, **
     app.dependency_overrides[get_freeze_limits] = lambda: limits or {}
     app.dependency_overrides[get_market_context] = lambda: seams.get("ctx")
     app.dependency_overrides[get_margin_source] = lambda: None
-    app.dependency_overrides[get_live_feed] = lambda: None
+    app.dependency_overrides[get_live_feed] = lambda: seams.get("feed")
     app.dependency_overrides[get_capture] = lambda: capture
     app.dependency_overrides[get_contract_ids] = lambda: seams.get("stored", fake_contract_ids)
     app.dependency_overrides[load_charge_rates] = lambda: None
@@ -1065,3 +1067,15 @@ def test_one_timing_line_per_request_names_every_phase(caplog):
                  "outcome_engine=", "total="):
         assert part in lines[0], part
     print(lines[0])
+
+
+def test_issue_615_leg_edit_waits_for_a_cold_index_before_it_reads_the_shape():
+    """The index nobody holds is held until its first frame: the leg edit then reads the shape against the real spot."""
+    provider = LateProvider()
+    _, feed = make_feed(provider)
+    read_door.read_lease().release()
+    status, _reply = post({"legs": legs(planned_entry=None, captured_at=None), "edit": {"control": "read"}},
+                          ctx=feed.ctx, feed=feed)
+    assert status == HTTP_OK and provider.underlying_quote("NIFTY") is not None
+    assert NIFTY_ID in provider.vendor_subscribed
+    read_door.read_lease().release()
