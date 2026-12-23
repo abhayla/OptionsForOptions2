@@ -4370,7 +4370,7 @@ NOTES = {
     'SummaryOut.what_can_i_lose': 'catalogue text: only a render()/render_explanation() result (a catalogue sentence; its parameters are server-computed figures, never a stored credential)',
     'SummaryOut.what_can_i_make': 'catalogue text: only a render()/render_explanation() result (a catalogue sentence; its parameters are server-computed figures, never a stored credential)',
     'SummaryOut.where_do_i_start_losing': 'catalogue text: only a render()/render_explanation() result (a catalogue sentence; its parameters are server-computed figures, never a stored credential)',
-    'SummaryOut.worst_result_text': 'catalogue text: a signed rupee amount, the open legs\' worst result of a placed trade (ADR-341); never a credential',
+    'SummaryOut.worst_result_text': "catalogue text: a signed rupee amount, the open legs' worst result of a placed trade (ADR-341); never a credential",
     'SystemVersionOut.body': "opaque playbook body (D1): a system playbook version's stages and the shipped trigger labels, checked by validate_body; the value canary covers it",
     'SystemVersionOut.saved_by': 'Identifier: the user reference of the admin who saved the row (current_user_ref, the fixed owner ref today); a user ref, never read from the token store (value canary in test_reply_inventory)',
     'SystemVersionOut.type': 'Identifier: a playbook strategy-type key from the shipped system playbooks; never read from the token store (value canary in test_reply_inventory)',
