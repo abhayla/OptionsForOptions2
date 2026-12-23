@@ -18,6 +18,7 @@ from typing import Callable, Iterable, Sequence
 from ofo.engine.executable_price import Depth, depth_from_levels
 from ofo.engine.legs import Instrument
 from ofo.instruments.models import BSE_FO, BSE_INDEX, INDEX_ROWS, NSE_FO, NSE_INDEX, ZERODHA, ListedContract
+from ofo.market_calendar import is_market_open, last_close
 from ofo.marketdata.feed_health import FeedState, QuoteBook
 from ofo.marketdata.kite_frames import RawTick, day_stats_of, parse_frame
 from ofo.marketdata.provider import (
@@ -42,6 +43,12 @@ _EXCHANGE_OF_SEGMENT = {NSE_FO: "NSE", BSE_FO: "BSE", NSE_INDEX: "NSE", BSE_INDE
 
 def _ist(epoch_seconds: int) -> datetime.datetime:
     return datetime.datetime.fromtimestamp(epoch_seconds, IST)
+
+
+def _after_close(at: datetime.datetime) -> bool:
+    """True after the close of a trading day, until midnight (IST)."""
+    close = last_close(at)
+    return close is not None and not is_market_open(at) and close.date() == at.astimezone(close.tzinfo).date()
 
 
 class KiteProvider(MarketDataProvider):
@@ -109,6 +116,10 @@ class KiteProvider(MarketDataProvider):
                 continue
             if quote is None:
                 self.counters["unmapped_token"] += 1
+                continue
+            if not tick.exchange_ts and _after_close(received_at):
+                # #771, ADR-200 (2): its arrival time is not a price time and it carries no other, so it is no price
+                self.counters["untimed_after_close"] += 1
                 continue
             depth = self._depth_of(tick)  # never raises: a bad depth is counted and the quote still lands
             day = day_stats_of(tick)
