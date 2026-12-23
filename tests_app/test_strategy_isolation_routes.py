@@ -7,6 +7,7 @@ Spec basis: IC e2e paper contract design decision 4 (isolation both ways); the r
 from __future__ import annotations
 
 import re
+from types import SimpleNamespace
 
 import pytest
 from httpx import ASGITransport, AsyncClient
@@ -94,6 +95,8 @@ def test_every_mutating_route_is_guarded_or_listed_as_touching_no_strategy(monke
             if (method, route.path) in _strategy_routes(app):
                 calls = [d.call for d in route.dependant.dependencies]
                 assert scenario_guard.guard_strategy_isolation in calls, (method, route.path)
+                if (method, route.path) in scenario_mode.PAPER_ORDER_ROUTES:  # the app guard leaves these to it
+                    assert scenario_guard.guard_paper_order in calls, (method, route.path)
     assert len(_strategy_routes(app)) == 26  # noqa: PLR2004 - the size of the class
 
 
@@ -237,3 +240,29 @@ async def test_a_read_stores_the_stop_base_only_on_its_own_side(  # noqa: PLR091
         if found is not stored:
             wrong.append((method, path, r.status_code, found))
     assert wrong == []
+
+
+async def test_a_paper_order_is_stamped_on_arrival_before_the_marker_is_read(monkeypatch):
+    """R9: the 8 s commit deadline counts the guard's database wait, so the arrival stamp comes first."""
+    from ofo_app.db import get_db  # noqa: PLC0415
+    from ofo_app.routes import paper  # noqa: PLC0415
+    app = _app(monkeypatch, None)
+    events: list[str] = []
+    monkeypatch.setattr(paper, "_monotonic", lambda: events.append("arrival stamp") or 0.0)
+
+    class _Db:
+        async def execute(self, *_a, **_k):
+            events.append("marker read")
+            return SimpleNamespace(first=lambda: (MODE,))  # a scenario strategy in the live app
+
+        async def rollback(self):
+            pass
+
+    async def fake_db():
+        yield _Db()
+
+    app.dependency_overrides[get_db] = fake_db
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://t") as ac:
+        r = await ac.post("/paper/strategies/1/orders", json={})
+    assert r.status_code == CONFLICT and r.json()["code"] == ISOLATED, r.text
+    assert events == ["arrival stamp", "marker read"]

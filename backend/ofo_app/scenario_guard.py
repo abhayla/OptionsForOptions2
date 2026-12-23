@@ -1,7 +1,8 @@
 """Scenario isolation guards (IC e2e paper contract, design decisions 3-5).
 
-``guard_paper_order`` is the route dependency of every route in ``scenario_mode.PAPER_ORDER_ROUTES``. It is an
-ALLOW-LIST: with scenario mode off it changes nothing (live behaviour unchanged, decision 17); with scenario mode on it
+``guard_paper_order`` is the route dependency of every route in ``scenario_mode.PAPER_ORDER_ROUTES``. With scenario
+mode off it applies only the isolation rule (#659: a scenario strategy -> 409 ``scenario_strategy_isolated``; the rest
+unchanged). With scenario mode on it is an ALLOW-LIST: it
 lets the request through ONLY when the strategy's stored ``scenario_id`` equals the scenario the process runs under.
 Every other answer of the marker read refuses with 409 ``scenario_no_orders`` before the endpoint runs:
 
@@ -16,8 +17,8 @@ mutating route reaching a stored strategy (``READ_ROUTES`` excepted): ``{strateg
 suggestion id in the path (its strategy), or the ids of a bulk delete. It refuses with 409
 ``scenario_strategy_isolated``; a marker that cannot be read refuses too. The two REAL order routes are the exception:
 they call ``check_screen_isolation`` inside their own door (before anything is committed or returned), so their
-order-path refusal still runs before any database use. In scenario mode the paper order routes keep their own guard
-(``scenario_no_orders``).
+order-path refusal still runs before any database use. The paper order routes are left to ``guard_paper_order``, which
+runs after the route's arrival stamp, so the commit deadline counts its database wait.
 
 ``check_screen_isolation`` is the screen check's cross-case refusal (decision 4): a scenario strategy in live mode and
 a live (or other-scenario) strategy in scenario mode -> 409 ``scenario_strategy_isolated``.
@@ -66,13 +67,18 @@ async def read_marker(db: Any, user_ref: str, strategy_id: int) -> object:
 async def guard_paper_order(strategy_id: int, db: Annotated[Any, Depends(get_db)],
                             user_ref: Annotated[str, Depends(current_user_ref)]) -> None:
     current = scenario_mode.current_id()
-    if current is None:
-        return  # live mode: unchanged (decision 17)
     try:
         marker = await read_marker(db, user_ref, strategy_id)
-    except Exception:  # noqa: BLE001 - an unreadable marker is never "the same scenario" (fail closed)
+    except Exception:  # noqa: BLE001 - an unreadable marker is never "the same side" (fail closed)
+        if current is None:
+            await _rollback(db)
+            raise StrategyRefused(ISOLATED_TEMPLATE, Failure.CONFLICT) from None
         marker = _ABSENT
     await _rollback(db)  # the read holds the request's connection; the settings read after this guard opens its own
+    if current is None:  # live mode: the isolation rule only (#659); an absent strategy is the route's own 404
+        if isolation_refusal(marker, current):
+            raise StrategyRefused(ISOLATED_TEMPLATE, Failure.CONFLICT)
+        return
     if marker is _ABSENT or marker != current:
         raise StrategyRefused(scenario_mode.TEMPLATE, Failure.CONFLICT)
 
@@ -111,9 +117,8 @@ async def guard_strategy_isolation(request: Request) -> None:
         return
     path = getattr(request.scope.get("route"), "path", "")
     current = scenario_mode.current_id()
-    if (request.method, path) in scenario_mode.REAL_ORDER_ROUTES or (
-            current is not None and (request.method, path) in scenario_mode.PAPER_ORDER_ROUTES):
-        return  # real: its own door checks; paper in scenario mode: guard_paper_order
+    if (request.method, path) in scenario_mode.ORDER_ROUTES:
+        return  # real: its own door checks; paper: guard_paper_order, which runs after the route's arrival stamp
     overrides = request.app.dependency_overrides
     user_ref = overrides.get(current_user_ref, current_user_ref)()
     try:
