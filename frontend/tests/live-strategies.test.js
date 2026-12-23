@@ -175,6 +175,21 @@ describe('A3 (ADR-177, ADR-212): the one market-closed banner comes from the pag
   })
 })
 
+describe('#951: a card without a paper book says its breakevens are before charges', () => {
+  it('the maximums are after charges, the breakevens before: one line says so; an unpriced reply says all are before', async () => {
+    const summary = { ...computed().summary, max_loss: '47.71', breakevens_display: ['23,000 (-0.5%)'] }
+    const w = await mountPage()
+    openAll()
+    FakeSocket.all[0].serverPush(computed({ summary: { ...summary, charges: '47.71' } }))
+    await flushPromises()
+    const lines = () => cards(w)[0].findAll('[data-testid="live-figures-basis"]').map((x) => x.text())
+    expect(lines()).toEqual(['Max Profit and Max Loss are after charges estimated at entry prices; breakevens are before charges.'])
+    FakeSocket.all[0].serverPush(computed({ summary: { ...summary, charges: null } }))
+    await flushPromises()
+    expect(lines()).toEqual(['Max Profit, Max Loss and breakevens are before charges.'])
+  })
+})
+
 describe('U20: after hours and Sensibull 090 layout', () => {
   const closedLeg = (over = {}) => leg({ symbol: 'NIFTY26N0322950CE', instrument: 'CE', strike: '22950.00', expiry: '2026-11-03', health: 'stale', lots: 2,
     planned_entry_display: '150.00', ltp_display: '150.60', ...over })
