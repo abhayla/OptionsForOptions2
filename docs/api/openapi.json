@@ -1945,6 +1945,14 @@
             ],
             "title": "Type Name"
           },
+          "watched": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/CheckWatchedOut"
+            },
+            "title": "Watched",
+            "type": "array"
+          },
           "withheld": {
             "anyOf": [
               {},
@@ -3906,6 +3914,39 @@
           "index"
         ],
         "title": "CheckStageOut",
+        "type": "object"
+      },
+      "CheckWatchedOut": {
+        "additionalProperties": false,
+        "description": "Item 88 (ADR-350 (2), proposed): a rule this check looked at that did not trigger, in words.",
+        "properties": {
+          "conditions": {
+            "items": {},
+            "title": "Conditions",
+            "type": "array"
+          },
+          "needs_all": {
+            "title": "Needs All",
+            "type": "boolean"
+          },
+          "rule_id": {
+            "pattern": "^[A-Za-z0-9_\\-.]{1,64}$",
+            "title": "Rule Id",
+            "type": "string"
+          },
+          "trigger_id": {
+            "pattern": "^[A-Za-z0-9_\\-.]{1,64}$",
+            "title": "Trigger Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "rule_id",
+          "trigger_id",
+          "needs_all",
+          "conditions"
+        ],
+        "title": "CheckWatchedOut",
         "type": "object"
       },
       "ChoiceOut": {
