@@ -8,7 +8,7 @@
      Nothing here reaches Execute (REQ-109 AC-3): an exit is a paper order and sends nothing to Zerodha. -->
 <template>
   <section class="rounded-lg border-2 border-dashed border-accent text-sm" :class="compact ? 'p-2' : 'p-3'" data-testid="paper-strategies">
-    <p class="mb-2 rounded bg-accent-soft px-2 py-1 text-xs font-semibold text-accent" data-testid="paper-mode-header">Paper mode</p>
+    <p v-if="!hasNotPaper" class="mb-2 rounded bg-accent-soft px-2 py-1 text-xs font-semibold text-accent" data-testid="paper-mode-header">Paper mode</p>
     <p class="rounded bg-amber-50 px-2 py-1 font-medium" data-testid="paper-banner">{{ hasReal || realStops || confirmKind === 'real' ? MIXED_BANNER : BANNER }}</p>
     <p v-for="l in noteLines" :key="l.key" class="mt-2 text-xs text-ink-muted" data-testid="paper-exit-link-note">{{ l.text }}</p>
     <p v-if="loading" class="mt-2" data-testid="paper-loading">Reading your paper strategies.</p>
@@ -254,6 +254,8 @@ async function readKinds() {
   } catch { kindsById.value = new Map() } // unreadable: every group without its own field reads unknown
 }
 const hasReal = computed(() => (items.value ?? []).some((g) => g.readable && gk(g) === 'real'))
+// ADR-330 (73): the "Paper mode" box and the Positions "no real positions" sentence are true only when every row is paper (an unread kind is not)
+const hasNotPaper = computed(() => (items.value ?? []).some((g) => g.readable && gk(g) !== 'paper'))
 // the kind is taken when the dialog opens (ask) and kept on `confirm`, so a later list read cannot re-word an exit in flight; no fallback to paper
 const kindOfId = (id) => (confirm.value && String(confirm.value.id) === String(id) ? confirm.value.kind : gk((items.value ?? []).find((g) => g.readable && String(g.id) === String(id)) ?? {})) ?? 'unknown'
 const heldOfId = (id) => !!(items.value ?? []).find((g) => g.readable && String(g.id) === String(id))?.held
@@ -378,6 +380,7 @@ const summary = computed(() => ({
   pausedLine: pausedNow.value, // FJ2-1: the paused sentence with the time of the last good prices, for the totals strip
   loaded: !loading.value && items.value !== null,
   affected: scope.value.count, // ADR-330 (56): the page's price notice decides by this count
+  hasNotPaper: hasNotPaper.value,
 }))
 watch(summary, (v) => emit('summary', v), { immediate: true, flush: 'sync' })
 // goodReadToken: the token of the last good read; an open Stops panel reads its own list again when it changes (S-23)
