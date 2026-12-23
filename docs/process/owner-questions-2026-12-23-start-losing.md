@@ -21,4 +21,4 @@ the Create Strategy and Live Strategies cards.
 
 Spec basis: ADR-072 (the sentence is about the payoff before charges); ADR-082 (2) (max loss includes charges); ADR-330
 (17) (your S-06 answer: breakevens stay before charges and say so); ADR-071 (a zero must not read as no risk); ADR-003.
-A is a SPEC CHANGE to the words of ADR-072 "the "at no level" sentence"; recorded as ADR-335 (proposed).
+A is a SPEC CHANGE to the words of ADR-072 "the "at no level" sentence"; recorded as ADR-337 (proposed).

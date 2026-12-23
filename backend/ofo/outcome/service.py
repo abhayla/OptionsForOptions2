@@ -478,7 +478,7 @@ def _start_losing(regions, idx, charges: Decimal | None = None) -> ExplanationTe
     """ADR-072: the sentence names every region where the engine's expiry P&L is below zero, nothing else. The levels
     are the pre-charges payoff's (spec sections 1 and 3); with the charges known, a sentence that names levels says
     they are before those charges (GC-UI D-A46). "At no level" always names the charges, also when they were not priced:
-    they alone can make a loss, and Max Loss beside it includes them (issue #951, ADR-335 proposed)."""
+    they alone can make a loss, and Max Loss beside it includes them (issue #951, ADR-337 proposed)."""
     if not regions:
         return (render_explanation("summary_start_never") if charges is None else
                 render_explanation("summary_start_never_with_charges", charges=charges))

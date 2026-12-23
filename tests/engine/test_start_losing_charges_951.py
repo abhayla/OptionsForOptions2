@@ -1,9 +1,9 @@
-"""Issue #951 (ADR-335 proposed, on ADR-072 / ADR-082 / ADR-330 (17)): the "at no level" sentence, a missing ratio's
+"""Issue #951 (ADR-337 proposed, on ADR-072 / ADR-082 / ADR-330 (17)): the "at no level" sentence, a missing ratio's
 reason, the table's "max loss is zero" reason and the near-breakeven watch line name their charges basis.
 
 The class: a payoff that is never below zero before charges and is below zero once they are taken off. The levels and
 figures are unchanged. Not covered: the sentences that name a loss ("At every level except exactly X at expiry." and
-the others) keep their old words, so with unread charges they carry no charges phrase (ADR-071, ADR-335).
+the others) keep their old words, so with unread charges they carry no charges phrase (ADR-071, ADR-337).
 """
 # ruff: noqa: PLR2004 - exact expected amounts and case counts are the assertions
 from __future__ import annotations
