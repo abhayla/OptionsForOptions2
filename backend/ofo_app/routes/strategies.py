@@ -41,6 +41,7 @@ from ofo.engine.legs import Action
 from ofo.engine.legs import Leg as EngineLeg
 from ofo.errors import LegValue, render
 from ofo.settings.calc import history_max_days
+from ofo.strategy import definition as sd
 from ofo.strategy import stored_form as sf
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from sqlalchemy.exc import SQLAlchemyError
@@ -94,7 +95,8 @@ class StrategyIn(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
 
     underlying: Underlying
-    legs: list[LegIn] = Field(min_length=1)
+    # minItems is documented here, not validated: the domain refuses an empty list with its own sentence (issue 805)
+    legs: list[LegIn] = Field(json_schema_extra={"minItems": 1})
     rules_ref: Optional[str] = None
     risk_limits: dict[str, str] = Field(default_factory=dict, description="name -> decimal as a string")
     preferences: dict[str, str] = Field(default_factory=dict)
@@ -324,6 +326,18 @@ _FORM_TEMPLATE = MappingProxyType({
     sf.VALUE_NOT_ALLOWED: "user_input_request_invalid",  # ADR-069: the fixed input error (422), value never echoed
     sf.INVALID_PLANNED_ENTRY: "user_input_request_invalid",  # ADR-075: a malformed / one-sided / future entry (422)
 })
+#: INVALID_DEFINITION by its cause (issue 805); a cause not listed (a caller's own error) keeps the general sentence.
+_CAUSE_TEMPLATE = MappingProxyType({
+    sd.NO_LEGS: "strategy_no_legs",
+    sd.TOO_MANY_LEGS: "strategy_too_many_legs",
+    sd.FUTURES_STRIKE: "strategy_leg_futures_strike",
+    sd.BAD_STRIKE: "strategy_leg_strike_invalid",
+    sd.BAD_QUANTITY: "strategy_leg_quantity_invalid",
+    sd.BAD_LEG: "strategy_leg_unreadable",
+    sd.SAME_CONTRACT: "strategy_two_legs_one_contract",
+    sd.BAD_UNDERLYING: "strategy_underlying_not_supported",
+    sd.BAD_NAMED_VALUES: "strategy_named_values_invalid",
+})
 #: On the 409 path (a stored definition read back) only these two keep their own message; the rest are "unreadable".
 _STORED_OWN_MESSAGE = frozenset({sf.CONTRACT_NOT_IN_CATALOGUE, sf.CONTRACT_TERMS_CHANGED})
 
@@ -357,6 +371,9 @@ def refused_answer(exc: Exception, form_status: int, *, open_by_id: bool = False
     if exc.code == sf.DUPLICATE_LEG:  # 27 Nov 2026: its own sentence (pending owner read)
         template = ("strategy_duplicate_leg_opposite_sides" if "other" in exc.slots
                     else "strategy_duplicate_leg_same_side")
+        return StrategyRefused(template, message=render(template, **exc.slots))
+    if exc.cause in _CAUSE_TEMPLATE:
+        template = _CAUSE_TEMPLATE[exc.cause]
         return StrategyRefused(template, message=render(template, **exc.slots))
     return StrategyRefused(_FORM_TEMPLATE.get(exc.code, "strategy_definition_invalid"))
 
