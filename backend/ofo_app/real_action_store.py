@@ -263,14 +263,17 @@ _WAITING_SQL = (
     "WHERE f.fired_at IS NOT NULL AND (g.answer IS NULL OR g.answer = 'continue') AND s.deleted_at IS NULL "
     "AND NOT EXISTS (SELECT 1 FROM public.adjustment_suggestions AS x WHERE x.strategy_id = f.strategy_id "
     "AND x.kind = 'real_stop_fired' AND x.answer = 'exit' AND x.answered_at >= r.stored_at) "
+    "{open}"
+    "AND NOT EXISTS (SELECT 1 FROM public.paper_triggers AS n WHERE " + _SAME.format(n="n") + " "
+    "AND n.created_at > f.fired_at AND (n.level = t.level OR EXISTS (SELECT 1 FROM public.real_action_records AS y "
+    "WHERE y.trigger_id = n.id AND y.action = 'stop'))) "
+    "AND (CAST(:sid AS BIGINT) IS NULL OR f.strategy_id = :sid) "
+    "AND {scope} ORDER BY t.id")
+#: the leg (for an index exit, any leg) still has units
+_OPEN_LEG = (
     "AND EXISTS (SELECT 1 FROM public.paper_orders AS o WHERE o.strategy_id = f.strategy_id "
     "AND (t.contract_id IS NULL OR o.contract_id = t.contract_id) GROUP BY o.contract_id "
-    "HAVING SUM(CASE o.side WHEN 'BUY' THEN o.quantity ELSE -o.quantity END) <> 0) "
-    "AND NOT EXISTS (SELECT 1 FROM public.paper_triggers AS n WHERE " + _SAME.format(n="n") + " "
-    "AND n.created_at > f.fired_at AND (n.level = t.level OR NOT EXISTS (SELECT 1 FROM public.paper_triggers AS u "
-    "WHERE " + _SAME.format(n="u") + " AND u.level = n.level AND u.id < n.id "
-    "AND (u.id = f.id OR u.cancelled_at BETWEEN f.fired_at AND f.fired_at + INTERVAL '5 seconds')))) "
-    "AND {scope} ORDER BY t.id")
+    "HAVING SUM(CASE o.side WHEN 'BUY' THEN o.quantity ELSE -o.quantity END) <> 0) ")
 
 
 @dataclasses.dataclass(frozen=True)
@@ -280,14 +283,15 @@ class WaitingTrigger:
     continued: bool  # the user answered "continue": only the price is waited for
 
 
-async def waiting(conn: Any) -> list[WaitingTrigger]:
+async def waiting(conn: Any, strategy_id: int | None = None, *, closed_too: bool = False) -> list[WaitingTrigger]:
     """The reached stops to be set again (the record store's read: it names the record table; no quantity or price)."""
     from ofo.tracking.stops import Trigger  # noqa: PLC0415
 
     from ofo_app import paper_trigger_store  # noqa: PLC0415
     from ofo_app.scenario_mode import scope_clause  # noqa: PLC0415 - the one isolation helper
     clause, params = scope_clause("s")
-    rows = (await conn.execute(text(_WAITING_SQL.format(scope=clause)), params)).all()
+    sql = _WAITING_SQL.format(scope=clause, open="" if closed_too else _OPEN_LEG)
+    rows = (await conn.execute(text(sql), {**params, "sid": strategy_id})).all()
     return [WaitingTrigger(paper_trigger_store.ArmedTrigger(
         Trigger(int(r.id), int(r.strategy_id), r.kind, r.direction, Decimal(r.level),
                 None if r.contract_id is None else int(r.contract_id), r.underlying),
@@ -305,3 +309,13 @@ async def disarm_closed(conn: Any, strategy_id: int, still: Mapping[int, tuple[s
     for trigger in gone:
         await paper_trigger_store.cancel(conn, strategy_id, trigger.id)
     return gone
+
+
+async def end_closed_waits(conn: Any, strategy_id: int, still: Mapping[int, tuple[str, int]]) -> None:
+    """ADR-333 (proposed), after a USER's order: a leg closed (or everything closed) ends its wait for good. Not part of
+    ``disarm_closed``: a fire calls that with the fired leg left out, and that leg is still open."""
+    from ofo_app import paper_trigger_store  # noqa: PLC0415
+    for w in await waiting(conn, strategy_id, closed_too=True):
+        t = w.armed.trigger
+        if not still or (t.kind == "leg_stop" and t.contract_id not in still):
+            await paper_trigger_store.end_wait(conn, t)
