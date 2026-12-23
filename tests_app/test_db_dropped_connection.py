@@ -3,10 +3,12 @@ leaves it) must not fail the next request. A local TCP proxy stands for the netw
 from __future__ import annotations
 
 import asyncio
+import re
+from pathlib import Path
 from urllib.parse import urlsplit, urlunsplit
 
 import pytest
-from ofo_app import db
+from ofo_app import catalogue_store, db
 from ofo_app.config import get_settings
 from sqlalchemy import event, text
 from sqlalchemy.ext.asyncio import create_async_engine
@@ -107,6 +109,68 @@ async def test_a_request_given_up_during_the_test_of_a_dead_connection_frees_its
     done, _ = await asyncio.wait({given_up}, timeout=HELD_SECONDS)
     assert done and isinstance(given_up.exception(), TimeoutError), "the given-up request never returned"
     assert db.get_engine().pool.checkedout() == 0 and await _read() == 1
+
+
+async def _bounded(work) -> BaseException:
+    """``work`` must END by itself inside HELD_SECONDS (never cancelled by the test, which would mask a hang)."""
+    task = asyncio.ensure_future(work)
+    done, _ = await asyncio.wait({task}, timeout=HELD_SECONDS)
+    assert done, "the call on the silent link never returned"
+    return task.exception()
+
+
+async def _assert_slot_free_and_next_use_works() -> None:
+    assert db.get_engine().pool.checkedout() == 0
+    assert await asyncio.wait_for(_read(), HELD_SECONDS) == 1
+
+
+@pytest.mark.parametrize("step", ["statement", "commit"])
+async def test_a_link_that_goes_silent_during_a_statement_or_commit_raises_and_frees_the_slot(proxied, monkeypatch, step):
+    """#927 item 2: nothing else bounds this wait; the server's statement limit cannot reach a silent link."""
+    monkeypatch.setattr(db, "COMMAND_TIMEOUT_S", 1)
+
+    async def work():
+        async with db.get_sessionmaker()() as session:
+            await session.execute(text("SELECT 1"))
+            proxied.blackhole()
+            await (session.execute(text("SELECT 2")) if step == "statement" else session.commit())
+
+    assert isinstance(await _bounded(work()), TimeoutError)
+    await _assert_slot_free_and_next_use_works()
+
+
+async def test_a_caller_that_gives_up_during_a_statement_on_a_silent_link_gets_its_answer(proxied):
+    """A shorter limit of the caller (a cancel) must not then wait on a graceful close that never returns."""
+    async def work():
+        async with db.get_sessionmaker()() as session:
+            await session.execute(text("SELECT 1"))
+            proxied.blackhole()
+            async with asyncio.timeout(1):
+                await session.execute(text("SELECT 2"))
+
+    assert isinstance(await _bounded(work()), TimeoutError)
+    await _assert_slot_free_and_next_use_works()
+
+
+async def test_a_large_catalogue_write_is_sent_in_bounded_batches(monkeypatch):
+    """asyncpg times a whole batch as one operation, the server each row: an unsplit first load of the catalogue could
+    pass the client limit on a slow link while the server is content."""
+    monkeypatch.setattr(catalogue_store, "WRITE_BATCH_ROWS", 2)
+    sizes = []
+
+    class Conn:
+        async def execute(self, _statement, rows):
+            sizes.append(len(rows))
+
+    await catalogue_store._execute_many(Conn(), text("SELECT 1"), [{}] * 5)
+    assert sizes == [2, 2, 1]
+
+
+def test_the_client_limit_is_above_the_server_statement_limit():
+    """It must never fire before the app role's own ``statement_timeout`` (alembic 0001) would."""
+    baseline = Path(db.__file__).parent / "alembic" / "versions" / "0001_baseline_ledger_clock.py"
+    server = re.search(r'^APP_ROLE_STATEMENT_TIMEOUT = "(\d+)s"$', baseline.read_text(encoding="utf-8"), re.M)
+    assert db.COMMAND_TIMEOUT_S > int(server.group(1))
 
 
 async def _trips(proxy: Proxy, work) -> list[bytes]:

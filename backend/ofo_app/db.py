@@ -35,6 +35,9 @@ class Base(DeclarativeBase):
 
 #: seconds to open a new connection, and for a pooled one to answer its test, before it is given up as dead (#631)
 CONNECT_TIMEOUT_S, PING_TIMEOUT_S = 10, 5
+#: #927: seconds one statement, BEGIN or COMMIT may take on the client. Above the app role's server limit (30 s,
+#: alembic 0001), so it fires only when the server's answer cannot arrive. A batch (executemany) is one operation here.
+COMMAND_TIMEOUT_S = 35
 
 
 def _test_on_checkout(dbapi_connection: Any, _record: Any, _proxy: Any) -> None:
@@ -61,6 +64,18 @@ def _test_on_checkout(dbapi_connection: Any, _record: Any, _proxy: Any) -> None:
         raise exc.InvalidatePoolError(f"pooled database connection is dead ({type(e).__name__})") from e
 
 
+def _abort_unanswered(context: Any) -> None:
+    """#927: an operation that ran out of time, or was cancelled, may sit on a silent link, where the graceful close
+    SQLAlchemy does next never returns. So the connection is aborted here and given up."""
+    error = context.original_exception
+    if not isinstance(error, TimeoutError | asyncio.CancelledError) or context.connection is None \
+            or context.connection.invalidated:
+        return
+    context.connection.connection.driver_connection.terminate()
+    if isinstance(error, TimeoutError):  # a cancel already discards the connection
+        context.is_disconnect = True
+
+
 def _apply_options_before_begin(dialect: Any) -> None:
     """The check above has already sent BEGIN. SQLAlchemy drops it itself for a new isolation level, but not for
     ``postgresql_readonly`` / ``postgresql_deferrable``, which would then be silently ignored: drop it here too."""
@@ -81,9 +96,11 @@ def get_engine() -> AsyncEngine:
         settings.DATABASE_URL,
         pool_size=settings.DB_POOL_SIZE,
         max_overflow=settings.DB_MAX_OVERFLOW,
-        connect_args={"server_settings": {"jit": "off"}, "timeout": CONNECT_TIMEOUT_S},
+        connect_args={"server_settings": {"jit": "off"}, "timeout": CONNECT_TIMEOUT_S,
+                      "command_timeout": COMMAND_TIMEOUT_S},
     )
     event.listen(engine.sync_engine, "checkout", _test_on_checkout)
+    event.listen(engine.sync_engine, "handle_error", _abort_unanswered)
     _apply_options_before_begin(engine.sync_engine.dialect)
     step_timing.install_db_events(engine.sync_engine)  # per-request db ms / query count on the request log line
     _install_query_counter(engine.sync_engine)
