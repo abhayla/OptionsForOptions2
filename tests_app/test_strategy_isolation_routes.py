@@ -19,6 +19,7 @@ from ofo_app import scenario_mode, unchecked_strategy
 from ofo_app.strategy_refused import StrategyRefused
 from sqlalchemy import create_engine, event, text
 from sqlalchemy.engine import Engine
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from test_adjustment_plan import _call, _reset_engine, _seeded, _system_ic
 from test_strategy_alert_style import app_db_url  # noqa: F401 - the shared fixture
 
@@ -201,6 +202,99 @@ async def test_an_unreadable_marker_writes_nothing_and_the_next_request_is_serve
     assert renamed.status_code == 200, renamed.text  # noqa: PLR2004
 
 
+# ---- no connection (unreachable, pool full, dropped): refused at once, never marked, so there is no second wait ----
+_CLOSED_PORT = "postgresql+asyncpg://ofo_app:x@127.0.0.1:1/ofo_test"
+_DROPPED = ("SELECT CAST(pg_terminate_backend(pg_backend_pid()) AS text) "
+            "WHERE CAST(:id AS bigint) > 0 AND :user_ref <> ''")
+
+
+def _valid_calls(sid: int, rev: int) -> list[tuple[str, str, dict | None]]:
+    body = {"underlying": "NIFTY", "expected_revision": rev,
+            "legs": [{"contract_id": 1, "action": "BUY", "quantity": 75}]}
+    return [("PUT", f"/strategies/{sid}", body),
+            ("PATCH", f"/strategies/{sid}/name", {"name": "renamed unchecked", "expected_revision": rev}),
+            ("PUT", f"/api/strategies/{sid}/monitoring-pause", {"until": "today"}),
+            ("DELETE", f"/strategies/{sid}?expected_revision={rev}", None)]
+
+
+def _use_engine(app, engine) -> None:
+    sessions = async_sessionmaker(engine, expire_on_commit=False)
+
+    async def _db():
+        async with sessions() as session:
+            yield session
+
+    app.dependency_overrides[app_db.get_db] = _db
+
+
+async def _refused(app, calls) -> list[tuple]:
+    """The calls NOT answered 503 "try again"."""
+    wrong = []
+    async with AsyncClient(transport=ASGITransport(app=app, raise_app_exceptions=False), base_url="http://t") as ac:
+        for method, path, sent in calls:
+            r = await ac.request(method, path, json=sent)
+            code = r.json().get("code")
+            if (r.status_code, code) != (UNAVAILABLE, UNCHECKED):
+                wrong.append((method, path, r.status_code, code))
+    return wrong
+
+
+@pytest.mark.parametrize("mode", [None, MODE])
+async def test_an_unreachable_database_is_503_try_again_on_every_strategy_route(monkeypatch, mode):
+    monkeypatch.setenv("OFO_ORDER_PATH", "1")
+    app = _app(monkeypatch, mode)
+    engine = create_async_engine(_CLOSED_PORT)
+    _use_engine(app, engine)
+    calls = [(method, _url(path, 1), BY_OTHER_ID.get((method, path), {})) for method, path in _strategy_routes(app)
+             if (method, path) not in scenario_mode.ORDER_ROUTES]
+    wrong = await _refused(app, calls + _valid_calls(1, 1))
+    await engine.dispose()
+    assert wrong == []
+
+
+@pytest.mark.parametrize("cause", ["unreachable", "pool full", "dropped mid-read"])
+async def test_no_connection_refuses_at_once_and_writes_nothing(app_db_url, monkeypatch, cause):  # noqa: F811
+    sid = await _seeded(app_db_url, monkeypatch, MODE)
+    async with app_db_url.connect() as conn:
+        before = (await conn.execute(_STATE, {"id": sid})).one()
+    app = _app(monkeypatch, None, None)
+    url = _CLOSED_PORT if cause == "unreachable" else app_db_url.url
+    engine = create_async_engine(url, pool_size=1, max_overflow=0, pool_timeout=0.2)
+    _use_engine(app, engine)
+    calls = _valid_calls(sid, before.revision)
+    attempts, take = [], engine.sync_engine.pool._do_get
+
+    def counted():
+        attempts.append(1)
+        return take()
+
+    async with contextlib.AsyncExitStack() as stack:
+        if cause == "pool full":
+            await stack.enter_async_context(engine.connect())
+        if cause == "dropped mid-read":
+            from ofo_app import scenario_guard  # noqa: PLC0415
+            monkeypatch.setitem(scenario_guard._BY_PATH_ID, "strategy_id", _DROPPED)
+        monkeypatch.setattr(engine.sync_engine.pool, "_do_get", counted)
+        wrong = await _refused(app, calls)
+    await engine.dispose()
+    async with app_db_url.connect() as conn:
+        after = (await conn.execute(_STATE, {"id": sid})).one()
+    await app_db.close_db()
+    assert wrong == []
+    assert len(attempts) == len(calls)  # one connection asked for per request: a full pool is waited on once
+    assert after == before
+
+
+async def test_the_shared_edit_state_load_is_not_refused_by_one_marked_request(app_db_url):  # noqa: F811
+    from ofo_app.routes import leg_edit  # noqa: PLC0415
+    leg_edit._edit_state.value, leg_edit._edit_state.until, leg_edit._edit_state.flight = None, 0.0, None
+    with unchecked_strategy.blocked():
+        state = await leg_edit._edit_state_now()
+    leg_edit._edit_state.value, leg_edit._edit_state.until, leg_edit._edit_state.flight = None, 0.0, None
+    await app_db.close_db()
+    assert state is not None
+
+
 def test_a_marked_request_runs_no_statement_on_any_engine_and_the_mark_ends_with_it():
     engine = create_engine("sqlite://")
     with engine.connect() as conn:
@@ -227,10 +321,13 @@ async def test_the_shared_charge_rates_load_is_not_refused_by_one_marked_request
 
 @pytest.mark.parametrize("raw", ["7.0", "%207%20", "+7"])
 async def test_every_spelling_the_route_reads_as_an_id_is_checked(monkeypatch, caplog, raw):
-    app = _app(monkeypatch, None)  # no reachable database: the marker read fails and is logged
-    async with AsyncClient(transport=ASGITransport(app=app, raise_app_exceptions=False), base_url="http://t") as ac:
+    app = _app(monkeypatch, None)
+    engine = create_async_engine("postgresql+asyncpg://ofo_app:x@127.0.0.1:1/ofo_test")  # no reachable database
+    _use_engine(app, engine)  # not the conftest's session double, which never tries to connect
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://t") as ac:
         r = await ac.delete(f"/strategies/{raw}?expected_revision=1")
-    assert r.status_code >= 500, r.text  # noqa: PLR2004 -  # refused: nothing was deleted
+    await engine.dispose()
+    assert r.status_code == UNAVAILABLE and r.json()["code"] == UNCHECKED, r.text  # refused: nothing was deleted
     assert "scenario marker could not be read" in caplog.text  # the marker was asked for
 
 

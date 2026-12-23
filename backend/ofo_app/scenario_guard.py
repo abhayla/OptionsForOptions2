@@ -16,7 +16,8 @@ Every other answer of the marker read refuses with 409 ``scenario_no_orders`` be
 mutating route reaching a stored strategy (``READ_ROUTES`` excepted): ``{strategy_id}`` in the path, an alert or
 suggestion id in the path (its strategy), or the ids of a bulk delete. It refuses with 409
 ``scenario_strategy_isolated``; a marker that cannot be read refuses too, as 503
-``internal_system_service_unavailable`` (try again), with a log line, at the first statement the endpoint would run
+``internal_system_service_unavailable`` (try again), with a log line: at once when there is no connection
+(unreachable, pool full, dropped), else at the first statement the endpoint would run
 (``unchecked_strategy``). The two REAL order routes are the exception,
 so their order-path refusal still runs before any database use: they call ``check_screen_isolation``, Execute as the
 first step of ``order_outcome.guard_real_outcome`` (before the attempt row is committed and before Zerodha is read),
@@ -36,8 +37,10 @@ from collections.abc import AsyncIterator, Callable, Iterable
 from typing import Annotated, Any
 
 from fastapi import Depends, Request
+from asyncpg import InterfaceError, PostgresError
 from pydantic import TypeAdapter, ValidationError
 from sqlalchemy import text
+from sqlalchemy.exc import DBAPIError, SQLAlchemyError
 from starlette.routing import compile_path
 
 from ofo_app import scenario_mode, unchecked_strategy
@@ -82,6 +85,14 @@ def _unchecked() -> StrategyRefused:
     from the ``except`` block."""
     _log_unread()
     return StrategyRefused(UNCHECKED_TEMPLATE, Failure.UPSTREAM_BUSY)
+
+
+def _no_connection(exc: Exception) -> bool:
+    """True when no connection could be had or kept: unreachable, refused at connect, pool timeout, dropped mid-read.
+    False when the database answered the statement with an error, and for a failure outside the database."""
+    if isinstance(exc, DBAPIError):  # SQLAlchemy gives a failed connect no statement
+        return exc.connection_invalidated or exc.statement is None
+    return isinstance(exc, (OSError, SQLAlchemyError, PostgresError, InterfaceError))  # asyncpg's: raw from a connect
 
 
 async def guard_paper_order(strategy_id: int, db: Annotated[Any, Depends(get_db)],
@@ -148,9 +159,10 @@ async def guard_strategy_isolation(
         sessions: Annotated[Callable[[], AsyncIterator[Any]], Depends(session_source)]) -> AsyncIterator[None]:
     """Refuses a write across the live / scenario line (#659) before the endpoint runs. It reads on its own short
     session (closed before the route takes one), so a route that names no strategy costs no database work. One
-    isolated item refuses a whole bulk delete: nothing is deleted. A marker that cannot be read lets the endpoint
-    start with every database statement refused (``unchecked_strategy``): its own checks that need no database answer
-    as before, and nothing is read or written for the strategy."""
+    isolated item refuses a whole bulk delete: nothing is deleted. With no connection (``_no_connection``) the request
+    is refused here, so it does not wait a second time. Any other unreadable marker lets the endpoint start with every
+    database statement refused (``unchecked_strategy``): its own checks that need no database answer as before, and
+    nothing is read or written for the strategy."""
     if await _marker_unread(request, user_ref, sessions):
         with unchecked_strategy.blocked():
             yield
@@ -175,8 +187,9 @@ async def _marker_unread(request: Request, user_ref: str, sessions: Callable[[],
             for sql, ident in named:
                 row = (await db.execute(text(sql), {"id": ident, "user_ref": user_ref})).first()
                 refused = refused or isolation_refusal(_ABSENT if row is None else row[0], current)
-    except Exception:  # noqa: BLE001 - an unreadable marker is never "the same side" (fail closed)
-        if _is_one_of(path, BULK_ROUTES):  # it answers each item's failure inside a 200: refused here, as a whole
+    except Exception as exc:  # noqa: BLE001 - an unreadable marker is never "the same side" (fail closed)
+        # bulk delete answers each item's failure inside a 200: refused here, as a whole
+        if _no_connection(exc) or _is_one_of(path, BULK_ROUTES):
             raise _unchecked() from None
         _log_unread()
         return True
