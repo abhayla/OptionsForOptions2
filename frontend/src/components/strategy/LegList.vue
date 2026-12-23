@@ -147,13 +147,15 @@ const keyOf = (l, i) => `${l?.id ?? i}|${l?.instrument_id}`
 const boxKey = (i) => keyOf(props.legs[i], i)
 const priceText = (l, i) => typedText.value[boxKey(i)] ?? l.planned_entry ?? ''
 const unsent = reactive(new Set()) // legs whose box holds text not sent yet
+const sentOnLeave = new Set() // legs whose text leaving the box has just sent: the Set price that made the user leave must not send it again
 watch(() => unsent.size > 0, (on) => emit('typing', on))
 watch(() => props.legs.map(keyOf).join(), () => {
   const here = new Set(props.legs.map(keyOf))
-  for (const key of [...unsent]) if (!here.has(key)) unsent.delete(key)
+  for (const set of [unsent, sentOnLeave]) for (const key of [...set]) if (!here.has(key)) set.delete(key)
 })
 const onPriceInput = (i, text) => {
   unsent.add(boxKey(i))
+  sentOnLeave.delete(boxKey(i))
   typedText.value = { ...typedText.value, [boxKey(i)]: text }
 }
 const forget = (key) => {
@@ -161,6 +163,7 @@ const forget = (key) => {
   delete rest[key]
   typedText.value = rest
   unsent.delete(key)
+  sentOnLeave.delete(key)
 }
 // Issue 953: once the edits have settled (landed, refused or dropped) a box shows the price its leg holds, never a sent text that
 // is not it; text still being typed stays. A refused or dropped tick goes back to what the leg is.
@@ -198,20 +201,30 @@ function confirmClear() {
   confirmingClear.value = false
   emit('clear-all')
 }
-// Enter and Set price always send (a retry after a lost reply); leaving the box sends only what neither has sent
+// Enter always sends (a retry after a lost reply); leaving the box sends only what is not sent yet. Opening the price menu
+// leaves the box, so the Set price that follows sends nothing more, unless that price was refused or failed
+watch(() => [props.errorParts, props.errorIndex], ([parts, i]) => { if (parts && i !== null) sentOnLeave.delete(boxKey(i)) })
 function leaveBox(index) {
-  if (unsent.has(boxKey(index))) sendTyped(index)
+  const key = boxKey(index)
+  if (!unsent.has(key)) return
+  sendTyped(index)
+  if (typedText.value[key] !== undefined) sentOnLeave.add(key) // a cleared box sent nothing
 }
 function sendTyped(index) {
   const key = boxKey(index)
   unsent.delete(key)
+  sentOnLeave.delete(key)
   const text = typedText.value[key]
   if (typeof text !== 'string') return
   if (text.trim() === '') return forget(key) // a cleared box shows the price the leg keeps
   emit('edit', { control: 'price', index, price: text.trim() })
 }
-function setPrice(index) {
+function enterPrice(index) {
   sendTyped(index)
+  closeMenu()
+}
+function setPrice(index) {
+  if (!sentOnLeave.delete(boxKey(index))) sendTyped(index)
   closeMenu()
 }
 function resetLeg(index) {
@@ -222,6 +235,7 @@ function resetLeg(index) {
 function resetPrices() {
   typedText.value = {}
   unsent.clear()
+  sentOnLeave.clear()
   emit('edit', { control: 'reset_prices' })
 }
 const multiplierMax = computed(() => props.multiplierMax) // REQ-167 AC-5: the served limits.multiplier_max; null until read
@@ -341,7 +355,7 @@ watch([multiplier, multiplierList, multiplierBox], showMultiplier, { flush: 'pos
               <input
                 :value="priceText(leg, i)" type="text" inputmode="decimal" class="num h-full w-[8ch] min-w-0 flex-1 bg-transparent px-1 text-right text-ink"
                 :title="isPaperFill(leg) ? fillLabel : leg.planned_entry != null && leg.captured_at != null ? `${entryLabel(leg)}, ${capturedText(leg)}` : undefined"
-                :aria-label="`Your price for leg ${i + 1}`" data-testid="price-input" :disabled="locked" @input="onPriceInput(i, $event.target.value)" @keydown.enter="setPrice(i)" @blur="leaveBox(i)"
+                :aria-label="`Your price for leg ${i + 1}`" data-testid="price-input" :disabled="locked" @input="onPriceInput(i, $event.target.value)" @keydown.enter="enterPrice(i)" @blur="leaveBox(i)"
               />
               <button
                 :ref="(el) => (menuButtons[i] = el)" type="button" class="px-0.5" aria-haspopup="menu" :aria-expanded="menuFor === i ? 'true' : 'false'" :aria-label="`Price options for leg ${i + 1}`"

@@ -34,4 +34,36 @@ describe('a typed price is applied when the user leaves the box', () => {
     await input(w).trigger('blur')
     expect(prices(w).map((e) => e.price)).toEqual(['52.00', '53.00'])
   })
+  const setIt = (w) => w.find('[data-testid="price-set"]').trigger('click')
+  const typeAndLeave = async (w, text) => {
+    await input(w).setValue(text)
+    await input(w).trigger('blur')
+  }
+  it('opening the price menu leaves the box, so Set price right after does not send the same text again', async () => {
+    const w = box()
+    await typeAndLeave(w, '52.00')
+    await setIt(w)
+    expect(prices(w)).toHaveLength(1)
+    await setIt(w) // a second Set price is the user asking again
+    expect(prices(w)).toHaveLength(2)
+  })
+  it('a refused or failed price is sent again by Set price or Enter, also after its error line has gone', async () => {
+    for (const retry of [setIt, (w) => input(w).trigger('keydown.enter')]) {
+      const w = box()
+      await typeAndLeave(w, '52.00')
+      await w.setProps({ errorParts: { what_happened: 'refused' }, errorIndex: 0 })
+      await w.setProps({ errorParts: null, errorIndex: null })
+      await retry(w)
+      expect(prices(w)).toHaveLength(2)
+    }
+  })
+  it('typing again forgets the earlier send, even back to the same text', async () => {
+    const w = box()
+    await typeAndLeave(w, '52.00')
+    await input(w).setValue('53.00')
+    await input(w).setValue('52.00')
+    await setIt(w)
+    await input(w).trigger('blur')
+    expect(prices(w)).toHaveLength(2)
+  })
 })
