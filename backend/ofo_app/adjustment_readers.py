@@ -904,16 +904,16 @@ def _expiry_kind(provider: Any, underlying: str, expiry: datetime.date, listed: 
 def expiry_kind_of(expiry: datetime.date, listed: Iterable[Any], futures: frozenset[datetime.date], scn: Any) -> str:
     """THE one expiry-kind rule (the screen's ``read_market``, the background's ``market_inputs``, the plan sheet and
     ``stored_kind`` all call it). Monthly = the expiry a FUTURE of the underlying also expires on (index futures are
-    monthly only); weekly = an expiry inside the listed futures that none of them sits on. "" = NOT KNOWN, never a
-    default: no future listed, or the expiry lies after the last listed future (a far month whose own future is not
-    listed yet). Scenario mode: the scenario's own stated kind. ``listed`` is kept for the callers' signature."""
+    monthly only); weekly = an expiry before the listed future of its OWN calendar month. "" = NOT KNOWN, never a
+    default: no future of that month is listed (a far month, or a month's own future missing while a later one is
+    listed, #912), or the expiry is after it. Scenario mode: the scenario's own stated kind. ``listed`` is kept for the
+    callers' signature."""
     if scn is not None and scn.data.get("expiry_kind") in ("weekly", "monthly"):
         return str(scn.data["expiry_kind"])
-    if not futures:
-        return ""
     if expiry in futures:
         return "monthly"
-    return "" if expiry > max(futures) else "weekly"
+    own_month = any((f.year, f.month) == (expiry.year, expiry.month) and expiry < f for f in futures)
+    return "weekly" if own_month else ""
 
 
 class CatalogueUnreadable(Exception):
