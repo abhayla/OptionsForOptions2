@@ -288,9 +288,9 @@ async def test_d36_round2_a_failed_funds_read_does_not_poison_the_next_check_cyc
     await rig.start()
     assert_not_checked(rig, await rig.at(1))
     assert zerodha.funds_calls() == 1
-    assert zerodha.baskets() == 0
+    assert zerodha.baskets() == 1  # issue 807: sent together with the funds read; once, never retried
     clock[0] += 1000.0  # past the failed read's retry wait
     state = await rig.at(1 + STEP)
     assert state.margin == NEEDED
     assert zerodha.funds_calls() == TWO_READS
-    assert zerodha.baskets() == 1
+    assert zerodha.baskets() == TWO_READS

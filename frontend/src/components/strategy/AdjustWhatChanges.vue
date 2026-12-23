@@ -18,9 +18,13 @@
         <tbody>
           <tr v-for="r in block.rows" :key="r.id" :data-testid="`adjust-wc-${id}-${r.id}`">
             <th scope="row" class="p-1 text-left font-normal">{{ r.label }}</th>
-            <td class="p-1 align-top tabular-nums" data-testid="adjust-wc-before">{{ r.before_text }}</td>
+            <td class="p-1 align-top tabular-nums">
+              <span data-testid="adjust-wc-before">{{ r.before_text }}</span>
+              <div v-if="r.before_at_zero" class="text-xs text-ink-muted" data-testid="adjust-wc-before-at-zero">{{ MAX_PROFIT_AT_ZERO_LABEL }}</div>
+            </td>
             <td class="p-1 align-top tabular-nums">
               <span data-testid="adjust-wc-after">{{ r.after_text }}</span>
+              <div v-if="r.after_at_zero" class="text-xs text-ink-muted" data-testid="adjust-wc-after-at-zero">{{ MAX_PROFIT_AT_ZERO_LABEL }}</div>
               <div v-if="r.unavailable_reason" class="text-xs text-ink-muted" data-testid="adjust-wc-unavailable">{{ r.unavailable_reason }}</div>
             </td>
             <td class="p-1 align-top" data-testid="adjust-wc-direction">{{ r.direction_text }}</td>
@@ -33,6 +37,8 @@
 </template>
 
 <script setup>
+import { MAX_PROFIT_AT_ZERO_LABEL } from '@/lib/adjustCompare'
+
 defineProps({
   id: { type: String, required: true },
   name: { type: String, default: '' },

@@ -361,6 +361,7 @@ class PaperExtremes(ApiModel):
     loss_left_text: CatalogueText | None
     max_profit_text: CatalogueText | None
     max_loss_text: CatalogueText | None
+    max_profit_at_zero: bool = False  # #692 item 1: max_profit is the value with the index at 0 only
     extremes_reason: FigureReason | None
     extremes_reason_text: CatalogueText | None = None
     # F-94 (ADR-082 (2)): the round-trip charges inside Max Profit / Max Loss, and the sentence that says so
@@ -882,6 +883,7 @@ def _extremes(orders: Sequence[paper_store.StoredOrder], found: dict[int, tracke
     out: dict[str, Any] = {"extremes_reason": got.reason, "extremes_reason_text": extremes_reason_text(got.reason)}
     for name, value in figures.items():
         out[name], out[f"{name}_text"] = _extreme(value)
+    out["max_profit_at_zero"] = got.max_profit_at_zero
     is_open = got.max_profit is not None  # open or fully closed: both carry the charges (or say "before charges")
     out["extremes_charges"] = charges if is_open else None
     out["extremes_charges_text"] = (
@@ -974,6 +976,7 @@ def _spot(snapshot: Any) -> Decimal | None:
 
 _ABSENT = {"profit_left": None, "loss_left": None, "max_profit": None, "max_loss": None, "profit_left_text": None,
            "loss_left_text": None, "max_profit_text": None, "max_loss_text": None, "extremes_reason": EXITED,
+           "max_profit_at_zero": False,
            "extremes_reason_text": extremes_reason_text(EXITED),
            "extremes_charges": None, "extremes_charges_text": None, "max_profit_hold": None,
            "max_profit_hold_text": None, "profit_left_hold": None, "profit_left_hold_text": None,

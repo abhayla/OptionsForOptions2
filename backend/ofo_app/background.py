@@ -690,8 +690,9 @@ class StoredLogin:
 
     async def open_client(self) -> Any:
         from ofo_app.live_market import margin_client  # noqa: PLC0415
-        found = self._found
-        return None if found is None else margin_client(found.api_key, found.access_token)
+        from ofo_app.outcome_margin import READ_TIMEOUT_SECONDS  # noqa: PLC0415
+        found = self._found  # this client only serves the outcome read, whose two calls run together (issue 807)
+        return None if found is None else margin_client(found.api_key, found.access_token, READ_TIMEOUT_SECONDS)
 
     async def open_reads(self) -> Any:
         """The Kite read client of the stored login (read again just now), or None with no usable login."""

@@ -1732,8 +1732,18 @@
         "additionalProperties": false,
         "description": "D-21 (ADR-320 (3)): one measure of the \"What changes\" block, the position as it stands against the position\nafter the approach. ``direction`` up / down / same, or not_available with ``unavailable_reason`` (never a filled\ndefault).",
         "properties": {
+          "after_at_zero": {
+            "default": false,
+            "title": "After At Zero",
+            "type": "boolean"
+          },
           "after_text": {
             "title": "After Text"
+          },
+          "before_at_zero": {
+            "default": false,
+            "title": "Before At Zero",
+            "type": "boolean"
           },
           "before_text": {
             "title": "Before Text"
@@ -9196,6 +9206,11 @@
             ],
             "title": "Max Profit"
           },
+          "max_profit_at_zero": {
+            "default": false,
+            "title": "Max Profit At Zero",
+            "type": "boolean"
+          },
           "max_profit_hold": {
             "anyOf": [
               {
@@ -10810,6 +10825,11 @@
               }
             ],
             "title": "Max Profit"
+          },
+          "max_profit_at_zero": {
+            "default": false,
+            "title": "Max Profit At Zero",
+            "type": "boolean"
           },
           "max_profit_hold": {
             "anyOf": [
@@ -13154,6 +13174,9 @@
             "title": "Body",
             "type": "object"
           },
+          "carry_gap_words": {
+            "title": "Carry Gap Words"
+          },
           "draft": {
             "title": "Draft",
             "type": "boolean"
@@ -13221,7 +13244,8 @@
           "version",
           "updated_at",
           "body",
-          "situation_kinds"
+          "situation_kinds",
+          "carry_gap_words"
         ],
         "title": "PlaybookFullOut",
         "type": "object"
@@ -19347,6 +19371,11 @@
               }
             ],
             "title": "Max Profit"
+          },
+          "max_profit_at_zero": {
+            "default": false,
+            "title": "Max Profit At Zero",
+            "type": "boolean"
           },
           "max_profit_display": {
             "anyOf": [

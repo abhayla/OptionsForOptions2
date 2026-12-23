@@ -46,7 +46,14 @@ from ofo.strategy.stored_form import shown_name
 from pydantic import BaseModel, ConfigDict
 
 from ofo_app import adjustment_check as check
-from ofo_app import entry_facts_store, paper_store, scenario_mode, strategy_store
+from ofo_app import (
+    entry_facts_store,
+    paper_store,
+    scenario_mode,
+    settings_in_force,
+    strategy_store,
+    user_preferences_store,
+)
 from ofo_app import playbook_store as store
 from ofo_app.api_models import ApiModel, CatalogueText, Identifier
 from ofo_app.db import get_db, release_connection
@@ -158,6 +165,24 @@ def situation_kinds(body: Mapping[str, Any]) -> list[dict[str, Any]]:
 class PlaybookFullOut(PlaybookOut):
     body: PlaybookBody
     situation_kinds: list[SituationKindOut]
+    #: issue 658: the words the screen shows where a rule of ``body`` speaks of the carry gap (the value in force)
+    carry_gap_words: CatalogueText
+
+
+async def carry_gap_words(db: Any, user_ref: str, plan_body: object = None) -> Any:
+    """Issue 658: the carry gap in force (ADR-245: the trade's plan ``plan_body``, else the user's own, else the admin
+    value) as the words a rule shows. The stored body is never rewritten. Any layer not readable -> "your carry gap",
+    never another layer's figure. The read has its own savepoint, so its failure never spoils the caller's write."""
+    try:
+        async with db.begin_nested():
+            values = await user_preferences_store.values_for(db, user_ref)
+        gap = settings_in_force.carry_gap_in_force(values, layers.strategy_layer(plan_body)).value
+    except Exception:  # noqa: BLE001 - whatever failed, the words carry no figure
+        log.warning("playbook rule words: the carry gap could not be read", exc_info=True)
+        gap = None
+    if gap is None:
+        return render_explanation("playbook_carry_gap_unread")
+    return render_explanation("playbook_carry_gap_value", gap=gap.normalize())
 
 
 class DeletedOut(ApiModel):
@@ -215,7 +240,8 @@ async def _out(db: Any, user_ref: str, pb: store.Playbook, *, full: bool = False
     active = await store.active_for(db, user_ref, pb.strategy_type)
     row = _row(pb, active.id)
     if full:
-        extra = {"body": PlaybookBody.of(pb.body), "situation_kinds": situation_kinds(pb.body)}
+        extra = {"body": PlaybookBody.of(pb.body), "situation_kinds": situation_kinds(pb.body),
+                 "carry_gap_words": await carry_gap_words(db, user_ref)}
         return PlaybookFullOut.model_validate(row | extra)
     return PlaybookOut.model_validate(row)
 

@@ -1171,6 +1171,14 @@
     "sha256": "936d1a9931857ebc1eaee2db7ec9a2af9610015417c73dca44eca673e6032791",
     "reviewed": "owner read 2026-11-02 (accepted after independent screen, not read line by line)"
   },
+  "explanation:summary_make_at_most_at_zero": {
+    "sha256": "0a521607564f73e679b118bee1a8cb3b63d8e644a518fa0722b5fc1fbac9f60f",
+    "reviewed": "pending owner read"
+  },
+  "explanation:summary_make_at_most_at_zero_with_charges": {
+    "sha256": "94bec183ee2744b7337130bd2cad57604101f88fce7e523f2843d2fc95eb2836",
+    "reviewed": "pending owner read"
+  },
   "explanation:summary_make_at_most_with_charges": {
     "sha256": "5ed3bb3629ca8026ac29878499559d7fec6dcf38cbe26c08e4ccd8559735e732",
     "reviewed": "owner read 2026-11-02 (accepted after independent screen, not read line by line)"
@@ -3127,6 +3135,10 @@
     "sha256": "23ee53dfec8e47e182d759e77680c786b358928ae42cefc25a8c003d851da024",
     "reviewed": "owner read 2026-10-31 (accepted after independent screen, not read line by line)"
   },
+  "explanation:plan_target_words_at_zero": {
+    "sha256": "885b5d022d1f4ef12f3d485d46027130f844de25c1d52134ba40aaaa4c03b9b8",
+    "reviewed": "pending owner read"
+  },
   "explanation:playbook_approach_a_02": {
     "sha256": "63ddadb702a0de162cd82968f77226af3c05851ea955b1c2bbf5994472cb356a",
     "reviewed": "pending owner read"
@@ -4091,6 +4103,14 @@
     "sha256": "15846104109b0536944c179820cfa6b5e2d9085fd030e5b4f0a205ba825851c1",
     "reviewed": "pending owner read"
   },
+  "explanation:playbook_carry_gap_value": {
+    "sha256": "de34a848f1b1589dd3c76a652c8d3b195ba0731c3ed7f084acef9741f92bce4c",
+    "reviewed": "pending owner read"
+  },
+  "explanation:playbook_carry_gap_unread": {
+    "sha256": "cd5e91da67cab08ef78c0f360a863128e12aef1d2e562555c3d874ed886f9412",
+    "reviewed": "pending owner read"
+  },
   "explanation:playbook_situation_guidance": {
     "sha256": "5bdcdf3f887ec401930655f7c668f2b95a554265bacd23f582f86dad807be63d",
     "reviewed": "pending owner read"
@@ -5049,6 +5069,10 @@
   },
   "explanation:adjust_condition_line_plan_time_exit": {
     "sha256": "41d93db276e6470ff8c7c4e19336b33417adb1df3398c95b99159298827d0a88",
+    "reviewed": "pending owner read"
+  },
+  "explanation:adjust_condition_line_delta_taken": {
+    "sha256": "139eda1b81e292e262075439b94a9ff1dcaede72c09966ea1a764cdd44ec94ef",
     "reviewed": "pending owner read"
   },
   "plan_sheet_invalid_target": {
