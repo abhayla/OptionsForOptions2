@@ -897,6 +897,7 @@ issues:
   "#951": 4b  # Where losses start says 'At no level' while charges make a loss possible
   "#957": 4b  # With Add Booked P&L on, the Builder's '?' sentences describe only the open legs
   "#959": 4b  # deferred: Max Loss tile positive while its sentence says At most 0 (booked profit exceeds open risk)
+  "#964": 4b  # deferred: Breakeven numbers still show while the other figures are being updated
 
 # Work items whose status is not done.
 work_items:
