@@ -470,6 +470,12 @@ class CancelledStopOut(ApiModel):
     level: Money
 
 
+class AdjustmentBlockOut(ApiModel):
+    """D-04 (TR-039): the save door would refuse a next basket holding an order of a kind not in ``allowed_kinds``."""
+    message: CatalogueText
+    allowed_kinds: list[Literal["exit", "settle", "stop"]]
+
+
 class PaperBookOut(PaperFigures, PaperExtremes, PaperBreakevens, PaperGreeksBlock):
     """GET /paper/strategies/{id} and the answer of POST .../orders. ``cancelled_stops`` is filled only by the order
     answer (the stops that request cancelled); every other read answers an empty list."""
@@ -480,6 +486,7 @@ class PaperBookOut(PaperFigures, PaperExtremes, PaperBreakevens, PaperGreeksBloc
     orders: list[PaperOrderOut]
     status_word: Literal["Draft", "Running", "Completed", "Unknown"]  # ADR-299 (D-28): the same word /strategies says
     held: HeldEntryOut | None = None  # GC-TRACK1 k07
+    adjustment_block: AdjustmentBlockOut | None = None  # None: the save door would take a next adjustment
     cancelled_stops: list[CancelledStopOut] = []  # noqa: RUF012 - pydantic copies the default per instance
     # Lane R1 (ADR-330 (73)): the frozen field contract. ``stored_not_sent`` is true ONLY for a real position's stored
     # action (nothing was sent to the broker); ``record`` is the latest record the answer is about (real only).
@@ -1138,7 +1145,10 @@ async def _book(db: Any, stored: Any, orders: Sequence[paper_store.StoredOrder],
     held = _held_out((await held_entry_store.read_many(db, [stored.id])).get(stored.id))
     if held is not None:
         figures = _held_words(figures)
+    block = await paper_limit.next_adjustment_block(db, stored.user_ref, stored.id, orders, found)
     return PaperBookOut.model_validate(figures | {
+        "adjustment_block": None if block is None else {
+            "message": block, "allowed_kinds": sorted(paper_store.REDUCING_KINDS)},
         "strategy_id": stored.id, "name": sf.shown_name(stored.name), "underlying": underlying,
         "answered_at": answered_at, "orders": _order_rows(orders, found),
         "cancelled_stops": list(cancelled),

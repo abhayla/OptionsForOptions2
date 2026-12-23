@@ -1092,8 +1092,8 @@ _STRATEGY_DRAFT_TEMPLATES: tuple[MessageTemplate, ...] = (
           "Placing these paper orders again.", "Wait a moment and read the strategy's orders before you try again."),
     _gate("request_key_store_unavailable", _SV, 583,
           "The app could not check whether these orders were already placed.",
-          "No order was stored; with the check down, a second copy of the same order could be stored.",
-          "Placing these paper orders.", "Read the strategy's orders to see what was stored, then try again."),
+          "With the check down, a second copy of the same order could be stored.",
+          "Placing these paper orders.", "Read the Orderbook before you try again."),  # ADR-330 (86)
     _gate("request_key_already_prepared", _SV, 585,
           "A basket was already prepared for this press.",
           "No new basket was prepared, so the same orders cannot be sent to Zerodha twice from one press.",

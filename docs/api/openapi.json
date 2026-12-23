@@ -1841,6 +1841,33 @@
         "title": "AdjustWholeOut",
         "type": "object"
       },
+      "AdjustmentBlockOut": {
+        "additionalProperties": false,
+        "description": "D-04 (TR-039): the save door would refuse a next basket holding an order of a kind not in ``allowed_kinds``.",
+        "properties": {
+          "allowed_kinds": {
+            "items": {
+              "enum": [
+                "exit",
+                "settle",
+                "stop"
+              ],
+              "type": "string"
+            },
+            "title": "Allowed Kinds",
+            "type": "array"
+          },
+          "message": {
+            "title": "Message"
+          }
+        },
+        "required": [
+          "message",
+          "allowed_kinds"
+        ],
+        "title": "AdjustmentBlockOut",
+        "type": "object"
+      },
       "AdjustmentCheckOut": {
         "additionalProperties": false,
         "properties": {
@@ -8670,6 +8697,16 @@
         "additionalProperties": false,
         "description": "GET /paper/strategies/{id} and the answer of POST .../orders. ``cancelled_stops`` is filled only by the order\nanswer (the stops that request cancelled); every other read answers an empty list.",
         "properties": {
+          "adjustment_block": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AdjustmentBlockOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "after_charges_reason": {
             "anyOf": [
               {
