@@ -42,22 +42,26 @@ def _burst(limiter: rl.RateLimiter) -> None:
         limiter.note_429(rl.GROUP_OTHER, "key", "user1234")
 
 
-def _assert_alert(sent: Sent) -> None:
+def _hour() -> str:
+    return f"kite-429-burst-{datetime.datetime.now(IST):%Y-%m-%d-%H}"
+
+
+def _assert_alert(sent: Sent, started: str) -> None:
     assert sent.arrived.wait(5), "no alert reached the Notifier"
     [(args, kwargs)] = sent.calls
     assert args == ("warning", "Kite is rate-limiting the platform",
                     "Three or more rate-limit answers (429) from Kite within one minute.")
     assert kwargs["type"] == "kite_rate_limit"
-    stamp = datetime.datetime.strptime(kwargs["dedupe_key"], "kite-429-burst-%Y-%m-%d-%H").replace(tzinfo=IST)
-    assert abs(datetime.datetime.now(IST) - stamp) < datetime.timedelta(minutes=61)
+    assert kwargs["dedupe_key"] in {started, _hour()}  # the hour the burst fell in
 
 
 def test_the_api_process_sends_the_alert(limiter, monkeypatch):
     sent = Sent()
     monkeypatch.setattr(notifier, "notify", sent)
     create_app()
+    started = _hour()
     _burst(limiter)
-    _assert_alert(sent)
+    _assert_alert(sent, started)
 
 
 def test_the_background_worker_sends_the_alert(limiter, monkeypatch):
@@ -69,8 +73,9 @@ def test_the_background_worker_sends_the_alert(limiter, monkeypatch):
         return 0
 
     monkeypatch.setattr(background, "_serve", serve)
+    started = _hour()
     assert background.main([]) == 0
-    _assert_alert(sent)
+    _assert_alert(sent, started)
 
 
 @pytest.mark.parametrize("error", [None, RuntimeError("boom")])
