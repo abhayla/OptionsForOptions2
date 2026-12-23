@@ -53,7 +53,7 @@ import { STOP_OFFER_LABEL, legStopsGone, triggerListOf, triggersPath } from '@/l
 import AdjustCompare from '@/components/strategy/AdjustCompare.vue'
 import { opportunitiesFromQuery, picksFromQuery } from '@/lib/adjustDrawer'
 import AdvancedDetails from '@/components/strategy/AdvancedDetails.vue'
-import { UNSAVED_RELOAD_NOTE, fetchSavedDraft } from '@/lib/saveDraft'
+import { UNSAVED_RELOAD_NOTE, fetchSavedDraft, savedSignature } from '@/lib/saveDraft'
 import { legQuotes } from '@/lib/strategyTable'
 import ErrorMessage from '@/components/common/ErrorMessage.vue'
 import Icon from '@/components/common/Icon.vue'
@@ -76,9 +76,10 @@ import { replacePrompt } from '@/lib/readyMade'
 import SaveDraftBar from '@/components/strategy/SaveDraftBar.vue'
 import LegList from '@/components/strategy/LegList.vue'
 import { paperLegListPrices } from '@/lib/chartCard'
-import { applyEditReply, buildEditRequest, controlsFrom, moveKey, MAX_STEPS, MOVE_CONTROLS, RELATIVE_CONTROLS, executeRefusal, CLEAR_UNDO_SECONDS_KEY, LEG_REMOVED, MULTIPLIER_MAX_KEY, EXECUTE_WAITS_FOR_LATEST, NO_CONTROLS, CLOSED_TRADE_TEXT, emptyListKind } from '@/lib/legEdit'
+import { applyEditReply, buildEditRequest, controlsFrom, moveKey, MAX_STEPS, MOVE_CONTROLS, RELATIVE_CONTROLS, executeRefusal, CLEAR_UNDO_SECONDS_KEY, LEG_REMOVED, MULTIPLIER_MAX_KEY, EXECUTE_WAITS_FOR_LATEST, EDITS_PENDING_TEXT, NO_CONTROLS, CLOSED_TRADE_TEXT, emptyListKind } from '@/lib/legEdit'
 import { createNewestWins, isSuperseded } from '@/lib/newestWins'
 import { NOT_CONNECTED_LABEL, buildDraft } from '@/lib/legPicker'
+import { newLegId, uniqueLegIds } from '@/lib/legIds'
 import { matchesLegs } from '@/lib/liveMatch'
 import { INVALID_LINK_PARTS, canonicalLegs } from '@/lib/draftLink'
 import ScenarioControls from '@/components/strategy/ScenarioControls.vue'
@@ -128,8 +129,8 @@ let canonicalQueryLegs = draftQuery ? canonicalLegs(draftQuery.legs) : []
 const linkRefused = ref(draftQuery !== null && canonicalQueryLegs === null)
 function legsFromQuery() {
   if (!draftQuery || canonicalQueryLegs === null) return []
-  return canonicalQueryLegs.map((l, i) => ({
-    id: `draft-${i}`,
+  return canonicalQueryLegs.map((l) => ({
+    id: newLegId('draft'),
     underlying: draftQuery.underlying,
     instrument_id: l.instrument_id,
     symbol: null,
@@ -151,7 +152,8 @@ const heldStrategyId = builderHold.held ? String(builderHold.held.paperId ?? bui
 const heldForUrl = urlStrategy !== undefined && route.query.adjust === undefined && heldStrategyId !== '' && heldStrategyId === String(urlStrategy)
 if (urlStrategy !== undefined && !heldForUrl || route.query.adjust !== undefined) builderHold.clear()
 else heldBack = builderHold.take()
-const legs = ref(heldBack ? heldBack.legs : legsFromQuery())
+// a leg held while its entry was still being captured gets no answer any more: it comes back as a leg without an entry
+const legs = ref(heldBack ? heldBack.legs.map(({ capturing: _gone, ...l }) => l) : legsFromQuery())
 // GC-ADJ1 step 3 (REQ-156): `?adjust=<strategy id>` opens the approach compare instead of the builder's two columns.
 const adjustId = computed(() => (/^\d+$/.test(String(route.query.adjust ?? '')) ? String(route.query.adjust) : null))
 const pickedIds = computed(() => picksFromQuery(route.query.pick)) // the approaches ticked in the Review adjustment drawer
@@ -446,8 +448,10 @@ const onRenamed = (id, name) => {
 }
 // REQ-070 AC-6: the strategy open here was deleted (from the saved list): the screen is a new unsaved strategy again, so a Save asks a
 // name and POSTs instead of PUTting a hidden id. The legs stay on screen; the ?strategy= link is dropped.
+let deletedServer = null // the legs the server holds for the strategy deleted while open: its Undo compares the screen with them
 const onDeleted = (id) => {
   if (openStrategy.value?.id !== id) return
+  deletedServer = { id, serverLegs: openStrategy.value.serverLegs }
   leaveDrafts()
   openStrategy.value = null
   savedId.value = null
@@ -455,9 +459,12 @@ const onDeleted = (id) => {
   const { strategy: _gone, ...rest } = route.query
   router.replace({ path: route.path, query: rest })
 }
+// Issue 953: a reply can arrive after the legs changed: they are called saved only when they are the ones the server holds
 const onSaved = (id, revision, name, sent = null) => {
-  savedId.value = id
-  savedRevision.value = revision ?? null
+  const server = Array.isArray(sent) ? sent : deletedServer?.id === id ? deletedServer.serverLegs : null
+  const same = !Array.isArray(server) || savedSignature(server) === savedSignature(legs.value)
+  savedId.value = same ? id : null
+  savedRevision.value = same ? revision ?? null : null
   takeStrategy(id, revision, name, Array.isArray(sent) ? sent : null)
 }
 // AC-5: a reload of /strategy/builder?strategy=<id> reads the saved copy (legs and planned entries as saved, never today's prices).
@@ -708,6 +715,7 @@ const planWatchId = computed(() => (Number.isInteger(savedId.value) ? savedId.va
 const monitoring = useMonitoringState(() => (planWatchId.value ? [planWatchId.value] : [])) // Lane Y item 1: one read
 const paperTotal = computed(() => (paper.value ? paperPnlBlock(paper.value.book, paperBookFailed.value) : null))
 function reviewPending(fromExit = false, only = null, info = null) { // the "Review and add" button passes its click event: only `true` marks an Exit; `only`: ADR-330 (49), a leg's own exit rows
+  if (editsPending.value) return // the orders are built from the legs: not while an edit is still on its way
   const shown = only ?? pendingOrders.value
   if (!paper.value || paperStale.value || !shown?.length) return
   if (fromExit === true) exitOrigin.value = true // never reset here: "Review and add" of Exit edits is still an Exit
@@ -732,6 +740,7 @@ const discardPending = () => { stagedNote.value = ''; exitOrigin.value = false; 
 let legsBeforeExit = null // the legs as the user left them just before the first Exit click: what a cancelled Exit dialog restores
 const markExit = () => { if (!exitOrigin.value) legsBeforeExit = copyLegs(legs.value) }
 function exitAllPaper() {
+  if (jobs.length) return afterEdits(exitAllPaper) // the exit is built after the waiting edit has landed
   if (!paper.value || paperStale.value || exitBlocked.value) return
   const pending = pendingOrders.value
   let names = ''
@@ -743,6 +752,7 @@ function exitAllPaper() {
   exitAllWaiting.value = paperDialog.value ? waiting : null // only when the dialog really opened
 }
 function exitPaper(contractId, lots) {
+  if (jobs.length) return afterEdits(() => exitPaper(contractId, lots))
   if (!paper.value || paperStale.value || exitBlocked.value) return
   const next = legsAfterExit(paper.value.net, legs.value, contractId, lots)
   const only = exitOnlyOrders(paper.value.net, contractId, lots) // ADR-330 (49): this leg's exit alone; other legs' staged changes stay staged
@@ -862,6 +872,7 @@ async function offerAfterMove(check) {
   if (legs.length) stopOffer.value = { strategyId: check.id, legs }
 }
 async function confirmPending(orders, _held = null, notLiveTicked = false, dialogKey = null) {
+  if (editsPending.value) return
   if (paperBusy.value || !paper.value || !paperDialog.value) return // a Confirm for a dialog that is no longer open (the page closed it) posts nothing
   if (exitBlocked.value) { if (paperContractsChanged.value) closeChanged(); return } // post nothing (the watch may not have run yet); a failed read keeps the dialog and its sentence
   if (paperStale.value || addEndedElsewhere()) return // R5 N1 (b): the net on screen is not the book: nothing is sent until the book is read and the orders are rebased on it
@@ -1251,7 +1262,9 @@ watch(() => route.query.draft, async (v, old) => {
     errorParts.value = INVALID_LINK_PARTS
   }
 })
-const setLegs = (next) => {
+const setLegs = (incoming, keep = false) => {
+  const next = uniqueLegIds(incoming) // issue 953: every replacement passes here: no two legs on screen share an id
+  dropEdits(next, keep)
   restoreNote.value = null
   cancelDuplicate() // D-60: every legs replacement passes here; a question about the replaced legs closes (its edit settles as Cancel)
   dropUndo() // any new leg list supersedes an Undo still on offer: it can never restore over new legs
@@ -1268,7 +1281,10 @@ const setLegs = (next) => {
   editError.value = null
   load()
   syncLive()
-  readShape()
+  syncJobs()
+  pump() // the kept edits run on the new legs
+  readOwed = jobs.length > 0
+  if (!readOwed) readShape()
 }
 // REQ-076 AC-8: the shape name and Hedge marks come from the server on load and after Done, before any edit.
 function readShape() {
@@ -1300,7 +1316,7 @@ async function clearAll() {
 // trade's removal is a staged change with its own Discard, so it gets no second Undo.
 async function removeLeg(i) {
   const held = { legs: legs.value, savedId: savedId.value, savedRevision: savedRevision.value, openStrategy: openStrategy.value, text: LEG_REMOVED }
-  setLegs(legs.value.filter((_, k) => k !== i))
+  setLegs(legs.value.filter((_, k) => k !== i), true)
   if (paper.value) return
   const ms = await useSettingsValues().waitMs(CLEAR_UNDO_SECONDS_KEY)
   if (ms === null || legs.value.length !== held.legs.length - 1) return // unreadable, or the legs changed while the wait was read
@@ -1311,7 +1327,8 @@ async function removeLeg(i) {
 function undoClear() {
   const held = undoHeld.value
   if (!held) return
-  setLegs(held.legs) // drops the Undo, reloads the numbers and the live follow
+  // a leg held while its entry was still being captured gets no answer any more (issue 953)
+  setLegs(held.legs.map(({ capturing: _gone, ...l }) => l)) // drops the Undo, reloads the numbers and the live follow
   savedId.value = held.savedId
   savedRevision.value = held.savedRevision
   openStrategy.value = held.openStrategy
@@ -1373,13 +1390,7 @@ async function addFromChain() {
     chainError = { ...INVALID_LINK_PARTS, what_happened: `These contracts are on ${tickedUnderlying}; the legs in the builder are on ${heldUnderlying}. Nothing was added.` }
     return false
   }
-  const used = new Set(legs.value.map((l) => l.id))
-  let n = 0
-  const incoming = fresh.map((l) => {
-    while (used.has(`chain-${n}`)) n += 1
-    used.add(`chain-${n}`)
-    return { ...l, id: `chain-${n}` }
-  })
+  const incoming = fresh.map((l) => ({ ...l, id: newLegId('chain') }))
   const r = await door.admit(legs.value, incoming, { opposite: 'allow' })
   if (!r) { // Cancel: the held legs stay as they were, the ticks stay (ADR-330 (20)); Back into this same ?draft= entry asks nothing again (N-36)
     addedDraft = entryMark()
@@ -1415,53 +1426,131 @@ const editView = () => {
   const { view } = choiceFields(choice.value)
   return view ? { view } : {}
 }
-// 2026-11-06 (REQ-076 AC-1, REQ-119): a strike step / Shift / Width / Hedge is RELATIVE to the legs shown. Under newest-wins
-// alone each quick click cancelled the one before and was computed from the same old legs, so 5 clicks moved 1 strike. Now
-// the clicks of one control (and leg) ADD UP while a request is in flight: every click sends ONE request from the last
-// CONFIRMED legs carrying the total (`steps`), and newest-wins still drops every older reply. Any other edit waits until
-// the move has landed (it would otherwise cancel it and send the old legs). `move` is null when no move is pending.
-let move = null
+// Issue 953 (ADR-332 "the plan is what the user saw"): ONE serial queue of leg edits, so every edit is built from the legs the one
+// before it landed and none aborts another. 2026-11-06 (REQ-076 AC-1): a strike step / Shift / Width / Hedge is RELATIVE to the legs
+// shown, so quick clicks of one control (and leg) ADD UP in the last job: one request from the same legs carrying the total (`steps`),
+// and newest-wins (REQ-119) drops the older reply. While anything is queued, in flight or waiting for an entry, `editsPending` holds
+// every control that records the legs (Save, Save As, Add to Paper, Confirm, Exit, Execute).
+const jobs = [] // { edit, legId, key, net, legs, shiftTotal, done, resolve }
+let sending = null // the token of the job being sent (jobs[0]); a reply for an abandoned token ends nothing
+const jobCount = ref(0)
+const settledMark = ref(null) // a new mark each time the queue empties: the leg list then shows only what the legs hold
 const pendingSteps = ref({}) // the clicks not yet confirmed, per move key ({ 'step:2': 4 }): the row shows them at once
-function endMove(m) {
-  if (move !== m) return
-  move = null
-  pendingSteps.value = {}
-  m.release()
+const editsPending = computed(() => jobCount.value > 0 || legs.value.some((l) => l.capturing === true && l.planned_entry == null))
+const legKey = (l) => l?.id
+const PRICE_MOVED_TEXT = 'This leg moved to another contract, so the price you typed was not applied. Type it again.'
+const typing = ref(false) // a price box holds text not sent yet
+let idleWaiters = []
+let readOwed = false // a new leg list's read was skipped because edits were kept: owed if none of them is answered
+const whenIdle = () => new Promise((resolve) => (jobs.length ? idleWaiters.push(resolve) : resolve()))
+// runs `fn` once the waiting edits have landed, only while the same paper strategy is still the one on screen
+function afterEdits(fn) {
+  const id = paper.value?.id
+  void whenIdle().then(() => { if (paper.value && paper.value.id === id) fn() })
 }
-async function moveLeg(edit) {
-  const key = moveKey(edit)
-  while (move && move.key !== key) await move.done
-  if (!move) {
-    let release
-    const done = new Promise((resolve) => (release = resolve))
-    move = { key, net: 0, legs: legs.value, shiftTotal: controls.value.shiftTotal, done, release }
+function syncJobs() {
+  jobCount.value = jobs.length
+  pendingSteps.value = Object.fromEntries(jobs.filter((j) => j.key && j.net !== 0).map((j) => [j.key, j.net]))
+  if (jobs.length) return
+  settledMark.value = {} // a mark, not a counter: only the change is watched
+  idleWaiters.splice(0).forEach((resolve) => resolve())
+}
+function pump() {
+  if (sending || !jobs.length) return
+  const job = jobs[0]
+  const token = {}
+  sending = token
+  runJob(job).finally(() => {
+    if (sending !== token) return
+    sending = null
+    jobs.shift()
+    job.resolve()
+    syncJobs()
+    if (jobs.length) return pump()
+    if (readOwed && !hasReply.value) readShape()
+    readOwed = false
+  })
+}
+// the request in flight is given up (its reply is dropped); the job stays unless the caller removes it
+function abandonActive() {
+  if (!sending) return
+  sending = null
+  guard.cancel('leg-edit')
+}
+async function runJob(job) {
+  let edit = job.edit
+  if (job.legId !== undefined) { // the leg is found by its identity, never by the row it was in when clicked
+    const index = legs.value.findIndex((l) => legKey(l) === job.legId)
+    if (index < 0) return
+    if (job.contract !== undefined && legs.value[index].instrument_id !== job.contract) { // a price belongs to the contract it was typed for
+      editError.value = { ...NEUTRAL_PARTS, what_happened: PRICE_MOVED_TEXT }
+      editErrorIndex.value = null
+      return
+    }
+    edit = { ...edit, index }
   }
-  const m = move
-  m.net = Math.max(-MAX_STEPS, Math.min(MAX_STEPS, m.net + edit.direction))
-  pendingSteps.value = { [key]: m.net }
+  if (!job.key) return sendEdit(edit, legs.value, controls.value.shiftTotal)
+  const m = job
   if (m.net === 0) { // the clicks cancel out: nothing to ask, the confirmed legs stand
-    guard.cancel('leg-edit')
-    cancelDuplicate() // a question left open by the move that just netted out closes as Cancel
-    endMove(m)
+    cancelDuplicate()
     return
   }
-  await sendEdit({ ...edit, direction: Math.sign(m.net), steps: Math.abs(m.net) }, m.legs, m.shiftTotal, m)
+  job.legs ??= legs.value // every click of this job is counted from the same confirmed legs
+  if (job.shiftTotal === undefined) job.shiftTotal = controls.value.shiftTotal
+  return sendEdit({ ...edit, direction: Math.sign(m.net), steps: Math.abs(m.net) }, job.legs, job.shiftTotal)
 }
-async function editLeg(edit) {
-  if (RELATIVE_CONTROLS.includes(edit?.control) && (edit.direction === 1 || edit.direction === -1)) return moveLeg(edit)
-  while (move) await move.done
-  return sendEdit(edit, legs.value, controls.value.shiftTotal, null)
+const waitOn = (job) => Object.assign(job, { done: new Promise((resolve) => (job.resolve = resolve)) })
+function editLeg(edit) {
+  if (edit?.control === 'read') { // changes no leg: never queued, never holds anything, and a user edit supersedes it
+    return jobs.length ? Promise.resolve() : sendEdit(edit, legs.value, controls.value.shiftTotal)
+  }
+  const relative = RELATIVE_CONTROLS.includes(edit?.control) && (edit.direction === 1 || edit.direction === -1)
+  const legId = Number.isInteger(edit?.index) ? legKey(legs.value[edit.index]) : undefined
+  const key = relative ? moveKey(edit) : null
+  cancelDuplicate() // a question left open by an older edit closes: that edit settles as Cancel
+  if (!jobs.length) { // a refused edit's message stays while the edits queued behind it run
+    editError.value = null
+    editErrorIndex.value = null
+  }
+  const m = jobs[jobs.length - 1]
+  if (relative && m?.key === key && m.legId === legId) {
+    m.net = Math.max(-MAX_STEPS, Math.min(MAX_STEPS, m.net + edit.direction))
+    if (jobs.length === 1) { // it is the one in flight: the earlier click's wait ends and the new total is sent in its place
+      abandonActive()
+      m.resolve()
+      waitOn(m)
+      syncJobs()
+      pump()
+    } else syncJobs()
+    return m.done
+  }
+  const contract = edit?.control === 'price' ? legs.value[edit.index]?.instrument_id : undefined
+  const job = waitOn({ edit, legId, contract, key, net: relative ? edit.direction : 0 })
+  jobs.push(job)
+  syncJobs()
+  pump()
+  return job.done
 }
-async function sendEdit(edit, baseLegs, shiftTotal, owner) {
+// The legs are being replaced. `keep` (a leg removed, or the picker's own change): an edit stays queued while its leg is still there
+// with the same contract, and runs again on the new legs. Otherwise every edit is dropped: it belongs to legs no longer on screen.
+function dropEdits(next, keep) {
+  abandonActive()
+  const survives = (job) => {
+    if (!keep || !next.length) return false
+    if (job.legId === undefined) return true
+    const was = legs.value.find((l) => legKey(l) === job.legId)
+    const now = next.find((l) => legKey(l) === job.legId)
+    return !!was && !!now && was.instrument_id === now.instrument_id
+  }
+  for (const job of jobs.splice(0)) {
+    if (survives(job)) jobs.push(Object.assign(job, { legs: undefined, shiftTotal: undefined }))
+    else job.resolve()
+  }
+}
+async function sendEdit(edit, baseLegs, shiftTotal) {
   const body = buildEditRequest(baseLegs[0]?.underlying, baseLegs, edit, shiftTotal)
-  if (!body) {
-    if (owner) endMove(owner)
-    return
-  }
-  const mine = guard.next('leg-edit') // aborts the edit still in flight (its reply would be stale)
-  cancelDuplicate() // a question left open by the older move closes: the old edit settles as Cancel
-  editError.value = null
-  editErrorIndex.value = null
+  if (!body) return
+  const mine = guard.next('leg-edit') // aborts the request still in flight: a read, or the same clicks with a smaller total
   try {
     const reply = (await api.post('/strategies/leg-edit', { ...body, ...editView(), seq: mine.seq }, { signal: mine.signal })).data
     if (!guard.claim('leg-edit', reply, mine)) return
@@ -1526,8 +1615,6 @@ async function sendEdit(edit, baseLegs, shiftTotal, owner) {
     editError.value = e?.parts ?? NEUTRAL_PARTS
     editErrorIndex.value = edit.control === 'price' ? edit.index : null
   } finally {
-    // the move ends with its NEWEST request (answered, refused or failed): a refused one leaves the confirmed legs shown
-    if (owner && guard.isNewest('leg-edit', mine)) endMove(owner)
     guard.settle('leg-edit', mine)
   }
 }
@@ -1576,7 +1663,7 @@ const restoreFromHistory = (legsIn, id, revision, name) => {
   openSaved(legsIn, id, revision, name)
 }
 // AC-4: Execute stays disabled, with its reason, until the latest outcome and edit reply has arrived
-const refusal = computed(() => executeRefusal(legs.value) ?? (updating.value ? EXECUTE_WAITS_FOR_LATEST : null))
+const refusal = computed(() => executeRefusal(legs.value) ?? (updating.value || editsPending.value || typing.value ? EXECUTE_WAITS_FOR_LATEST : null))
 const setChoice = (next) => {
   choice.value = next
   load()
@@ -1594,6 +1681,8 @@ const zoomGrid = computed(() => {
 onBeforeUnmount(() => {
   replaceSeq += 1
   settleReplace(false) // F7: no dangling replace question
+  abandonActive()
+  jobs.splice(0).forEach((job) => job.resolve())
   cancelDuplicate() // the pending edit settles
   clearTimeout(slowTimer)
   clearTimeout(undoTimer)
@@ -1786,25 +1875,26 @@ const leaveGuard = useLeaveBuilder({
           :paper-kind="shownKind" :opening="opening" :done="paperCompleted" :held-legs="paper && pendingOrders?.length ? paper.net : []" :failed="!!openError" :locked="exitBlocked" :lock-reason="exitGate.reason.value"
           :multiplier-max="served.integer(MULTIPLIER_MAX_KEY)" :legs="legs" :pending-steps="pendingSteps" :paper-fills="paperFills" :staged-exit-ids="paper ? stagedExitIds(paper.net, legs) : []" :quote-at-by-id="quoteAtById" :oldest-quote-at="data?.oldest_quote_at ?? null" :shape-name="shapeName" :has-reply="hasReply" :controls="controls" :updating="updating" :working="updating" :one-line="state === 'loading' && !showNumbers" :error-parts="editError" :error-index="editErrorIndex" :ltp-by-id="legListPrices.ltpById" :price-text-by-id="legListPrices.priceTextById"
           :undo-offered="undoHeld !== null" :undo-text="undoHeld?.text" :leg-unit="legUnit" :strategy-name="openStrategy?.name ?? null"
-          @edit="editLeg" @edit-leg="openInPicker" @include-all="includeAll" @remove="removeLeg" @add-leg="focusPicker" @pick-chain="pickFromChain" @clear-all="clearAll" @undo-clear="undoClear"
+          :edits-settled="settledMark" @typing="typing = $event" @edit="editLeg" @edit-leg="openInPicker" @include-all="includeAll" @remove="removeLeg" @add-leg="focusPicker" @pick-chain="pickFromChain" @clear-all="clearAll" @undo-clear="undoClear"
         >
           <template #money>
             <div v-if="showNumbers" :class="updating ? 'opacity-60' : ''"><MoneySummary class="!mt-0 !px-0" :net-premium="data.summary.net_premium ?? null" :charges="data.charges_breakdown ?? null" :paper-charges="paperCharges" :basis-text="basisTextFor(shownKind, data.summary.price_basis_text)" :plan-line="data.summary.plan_line ?? null" /></div>
           </template>
         </LegList>
+        <p v-if="editsPending" class="mt-2 text-sm text-ink-muted" role="status" data-testid="edits-pending-note">{{ EDITS_PENDING_TEXT }}</p>
         <!-- GC-ICFIX P3 u513: while the confirm dialog is open its list is a preview, not "N pending changes" the user made -->
         <p v-if="paper && stagedNote" class="mt-2 text-sm font-medium text-warn" role="status" data-testid="staged-not-kept">{{ stagedNote }}</p>
         <p v-if="paper && paperExitNote && !paperDialog" class="mt-2 text-sm font-medium text-warn" role="status" data-testid="paper-exit-note">{{ paperExitNote }}</p>
         <div v-if="paper && !paperDialog" class="mt-2 flex flex-wrap items-center gap-2 text-sm" data-testid="paper-pending">
           <span v-if="paperStale && rereadBusy" class="flex-1" data-testid="paper-pending-stale">{{ dialogKind === 'real' ? REAL_STORED_NOT_REFRESHED_TEXT : PAPER_PLACED_NOT_REFRESHED_TEXT }}</span>
           <span v-else class="flex-1" data-testid="paper-pending-count">{{ pendingOrders === null ? PAPER_PENDING_UNREADABLE : pendingText(pendingOrders.length) }}</span>
-          <ExitButton v-if="!paperStale && pendingOrders?.length" :blocked="exitBlocked" :show-reason="false" class="h-9 rounded-lg bg-accent px-3 font-medium text-white disabled:opacity-50" data-testid="paper-review" @click="reviewPending">{{ REVIEW_AND_ADD_LABEL }}</ExitButton>
+          <ExitButton v-if="!paperStale && pendingOrders?.length" :blocked="exitBlocked || editsPending" :show-reason="false" class="h-9 rounded-lg bg-accent px-3 font-medium text-white disabled:opacity-50" data-testid="paper-review" @click="reviewPending">{{ REVIEW_AND_ADD_LABEL }}</ExitButton>
           <button v-if="pendingOrders === null || pendingOrders.length" type="button" class="h-9 rounded-lg border border-line px-3 font-medium" data-testid="paper-discard" @click="discardPending">{{ DISCARD_LABEL }}</button>
         </div>
         <PaperBookPanel v-if="paper" :book="paper.book" :net="paper.net" :changed-ids="stagedChangeIds(paper.net, legs)" :read-failed="paperBookFailed" :contracts-changed="paperContractsChanged" :exit-unresolved="!!exitUnknown" :show-orders="showOrdersTick" @exit="exitPaper" @exit-all="exitAllPaper" />
         </div>
-        <PaperConfirmDialog :open="paperDialog" :held-position="!!paper?.book?.held" :adjustment-block="paper?.book?.adjustment_block ?? null" :kind="dialogKind" :orders="paperRows" :strategy-id="route.query.strategy" :busy="paperBusy" :blocked="exitBlocked" :note="exitAllWaiting ? DISCARD_WARNING(exitAllWaiting.names) : ''" :locked="!!exitUnknown" :locked-at-ms="exitUnknown ? exitUnknown.at : 0" :cancelled-stops="cancelledStops" :stops-reply-unreadable="stopsReplyUnreadable" :error="paperError || paperNotLiveLine" :state="paperState" :not-live-line="paperEntryNotLiveLine" @confirm="confirmPending" @cancel="userCancelPaperDialog" @orderbook="openPaperOrderbook" />
-        <SaveDraftBar v-show="!(opening && !legs.length)" ref="barRef" :legs="legs" :rules-ref="String(route.query.rules_ref || '')" :current="openStrategy" :shown-name="shapeName ?? ''" :paper-mode="paper !== null" :live-price-by-id="livePriceById" :prices-live="pricesLive" :market-closed="pricesNow.kind === 'last_close'" :price-as-of="pricesNow.at ?? ''" class="max-[1099px]:contents" @open="openFromBar" @saved="onSaved" @paper-added="onPaperAdded" @renamed="onRenamed" @deleted="onDeleted">
+        <PaperConfirmDialog :open="paperDialog" :held-position="!!paper?.book?.held" :adjustment-block="paper?.book?.adjustment_block ?? null" :kind="dialogKind" :orders="paperRows" :strategy-id="route.query.strategy" :busy="paperBusy" :blocked="exitBlocked || editsPending" :note="exitAllWaiting ? DISCARD_WARNING(exitAllWaiting.names) : ''" :locked="!!exitUnknown" :locked-at-ms="exitUnknown ? exitUnknown.at : 0" :cancelled-stops="cancelledStops" :stops-reply-unreadable="stopsReplyUnreadable" :error="paperError || paperNotLiveLine" :state="paperState" :not-live-line="paperEntryNotLiveLine" @confirm="confirmPending" @cancel="userCancelPaperDialog" @orderbook="openPaperOrderbook" />
+        <SaveDraftBar v-show="!(opening && !legs.length)" ref="barRef" :legs="legs" :rules-ref="String(route.query.rules_ref || '')" :current="openStrategy" :shown-name="shapeName ?? ''" :paper-mode="paper !== null" :live-price-by-id="livePriceById" :prices-live="pricesLive" :market-closed="pricesNow.kind === 'last_close'" :price-as-of="pricesNow.at ?? ''" :edits-pending="editsPending" :typing="typing" class="max-[1099px]:contents" @open="openFromBar" @saved="onSaved" @paper-added="onPaperAdded" @renamed="onRenamed" @deleted="onDeleted">
           <template #add-edit>
             <button v-if="!paperCompleted" type="button" class="h-10 flex-1 basis-0 rounded-lg border border-line font-medium" aria-haspopup="dialog" :aria-expanded="pickerOpen ? 'true' : 'false'" data-testid="add-edit" :disabled="exitBlocked" :title="exitBlocked ? exitGate.reason.value : undefined" @click="pickerOpen = !pickerOpen">Add/Edit</button>
           </template>
@@ -1825,7 +1915,7 @@ const leaveGuard = useLeaveBuilder({
              strike grid keeps the 470 px D-C27 fits in. D-C35: the "Show Editor" edge tab folds the drawer away to see the
              builder; the "Show Strikes" tab at the page edge brings it back with the picks kept (the picker stays mounted). -->
         <Drawer :open="pickerOpen" title="Add or edit legs" side="left" width="520px" persist bare @close="pickerOpen = false; pickerFolded = false">
-          <div class="h-full" data-testid="leg-picker-panel"><LegPicker ref="picker" :max-lots="served.integer(MAX_LOTS_KEY)" :lot-choice-count="served.integer(LOT_CHOICES_KEY)" :legs="legs" :show-leg-list="false" :active="pickerOpen" :page-underlying="headerUnderlying || pickUnderlying" :last-close="closedBanner ? indexLevel : null" :closed-at="closedBanner?.at ?? null" @update:legs="setLegs" @done="pickerOpen = false; pickerFolded = false" /></div>
+          <div class="h-full" data-testid="leg-picker-panel"><LegPicker ref="picker" :max-lots="served.integer(MAX_LOTS_KEY)" :lot-choice-count="served.integer(LOT_CHOICES_KEY)" :legs="legs" :show-leg-list="false" :active="pickerOpen" :page-underlying="headerUnderlying || pickUnderlying" :last-close="closedBanner ? indexLevel : null" :closed-at="closedBanner?.at ?? null" @update:legs="(next) => setLegs(next, true)" @done="pickerOpen = false; pickerFolded = false" /></div>
           <template #edge>
             <button type="button" class="rounded-r-md bg-warn-soft px-1 py-3 text-xs font-semibold text-ink shadow-menu [writing-mode:vertical-rl]" data-testid="show-editor" @click="pickerOpen = false; pickerFolded = true">Show Editor &gt;&gt;</button>
           </template>
