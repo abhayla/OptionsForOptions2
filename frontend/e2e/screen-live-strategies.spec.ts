@@ -1357,6 +1357,7 @@ const prefOf = (key: string, label: string, value: string, source: string, extra
 })
 const PREFS = () => [
   prefOf('adjustments.short_delta_weekly', 'Target short delta, weekly', '0.20', 'default'),
+  prefOf('adjustments.iron_fly_min_days', 'Iron fly: fewest days left', '2', 'default', { unit: 'days' }),
   prefOf('adjustments.near_level_percent', 'Near-level distance', '0.75', 'yours', { unit: 'percent', admin_default: '0.5' }),
   prefOf('adjustments.compare_steps', 'Compare chart steps', '20', 'default', { unit: 'count' }),
   prefOf('alerts.weekly.cooldown_minutes', 'Weekly expiry: cool-down, same rule', '45', 'yours', { unit: 'minutes' }),
@@ -1403,10 +1404,13 @@ test.describe('Adjustments: Adjustment settings tab (REQ-168 AC-1..AC-4, ADR-245
     await expect(page.getByTestId('set-group-title')).toHaveText(['Where a moved leg lands', 'How much to adjust', 'When to tell me', 'Alert pace and sound', 'Exits and targets', 'Plan limits', 'Playbook triggers', 'Order defaults', 'Display only', 'Set by the admin only'])
     const open = page.locator('[data-testid="set-group-toggle"][aria-expanded="true"]')
     await expect(open).toHaveCount(2)
-    const r = prefRow(page, 'adjustments.short_delta_weekly')
-    await expect(r.getByRole('heading', { level: 3 })).toHaveText('Target short delta, weekly')
-    await expect(r.getByTestId('pref-value')).toHaveText('0.20')
-    await expect(r.getByTestId('pref-admin-default')).toHaveText('Admin default: 0.20')
+    // ADR-331: the roll settings are drawn by their own block, not as generic rows
+    await expect(page.getByTestId('roll-landing')).toBeVisible()
+    await expect(prefRow(page, 'adjustments.short_delta_weekly')).toHaveCount(0)
+    const r = prefRow(page, 'adjustments.iron_fly_min_days')
+    await expect(r.getByRole('heading', { level: 3 })).toHaveText('Iron fly: fewest days left')
+    await expect(r.getByTestId('pref-value')).toHaveText('2')
+    await expect(r.getByTestId('pref-admin-default')).toHaveText('Admin default: 2')
     await expect(r.getByTestId('pref-range')).toHaveText('Allowed: 0 to 100')
   })
 
@@ -1490,41 +1494,41 @@ test.describe('Adjustments: Adjustment settings tab (REQ-168 AC-1..AC-4, ADR-245
     // Spec basis: REQ-168 AC-2 (change a value, with a note); decimal-money rule (a value travels as text)
     const { X } = await prefWorld(page)
     await openPrefs(page)
-    const r = prefRow(page, 'adjustments.short_delta_weekly')
+    const r = prefRow(page, 'adjustments.iron_fly_min_days')
     await expect(r.getByTestId('pref-source')).not.toHaveText(/yours/i)
     await r.getByTestId('pref-edit').click()
     await expect(r.getByLabel('New value (from 0 to 100)')).toBeVisible()
-    await r.getByTestId('pref-input').fill('0.25')
+    await r.getByTestId('pref-input').fill('3')
     await r.getByTestId('pref-note').fill('tighter')
     await r.getByTestId('pref-save').click()
-    await expect(r.getByTestId('pref-value')).toHaveText('0.25')
+    await expect(r.getByTestId('pref-value')).toHaveText('3')
     await expect(r.getByTestId('pref-source')).toHaveText(/yours/i)
-    await expect(page.getByTestId('pref-form-adjustments.short_delta_weekly')).toHaveCount(0)
-    expect(X.posts).toEqual([{ path: '/adjustments/preferences/adjustments.short_delta_weekly', body: { value: '0.25', note: 'tighter' } }])
+    await expect(page.getByTestId('pref-form-adjustments.iron_fly_min_days')).toHaveCount(0)
+    expect(X.posts).toEqual([{ path: '/adjustments/preferences/adjustments.iron_fly_min_days', body: { value: '3', note: 'tighter' } }])
   })
 
   test('PREF-9 a refused change shows the server\'s reason in that row and keeps the old value', async ({ page }) => {
     // Spec basis: REQ-168 AC-3 (a refusal is said in the server's words); the allowed range is shown on the row
     await prefWorld(page, { post: () => ({ status: 422, json: { reason: 'The value must be between 0 and 100.' } }) })
     await openPrefs(page)
-    const r = prefRow(page, 'adjustments.short_delta_weekly')
+    const r = prefRow(page, 'adjustments.iron_fly_min_days')
     await r.getByTestId('pref-edit').click()
     await r.getByTestId('pref-input').fill('500')
     await r.getByTestId('pref-save').click()
     await expect(r.getByTestId('pref-refusal')).toHaveText('The value must be between 0 and 100.')
-    await expect(r.getByTestId('pref-value')).toHaveText('0.20')
+    await expect(r.getByTestId('pref-value')).toHaveText('2')
   })
 
   test('PREF-10 a change that fails with no reason (connection refused) says "The change was not saved. Try again."', async ({ page }) => {
     // Spec basis: REQ-065 (failed write is said, nothing assumed saved)
     await prefWorld(page, { post: () => ({ abort: true }) })
     await openPrefs(page)
-    const r = prefRow(page, 'adjustments.short_delta_weekly')
+    const r = prefRow(page, 'adjustments.iron_fly_min_days')
     await r.getByTestId('pref-edit').click()
-    await r.getByTestId('pref-input').fill('0.3')
+    await r.getByTestId('pref-input').fill('3')
     await r.getByTestId('pref-save').click()
     await expect(r.getByTestId('pref-refusal')).toHaveText('The change was not saved. Try again.')
-    await expect(r.getByTestId('pref-value')).toHaveText('0.20')
+    await expect(r.getByTestId('pref-value')).toHaveText('2')
   })
 
   test('PREF-11 Reset to default posts the reset and the row returns to the admin default (ADJ-52, ADJ-59)', async ({ page }) => {
@@ -1546,10 +1550,10 @@ test.describe('Adjustments: Adjustment settings tab (REQ-168 AC-1..AC-4, ADR-245
     const { X } = await prefWorld(page, { get: { status: 500, json: { detail: 'boom' } } })
     await openPrefs(page)
     await expect(page.getByTestId('prefs-unavailable')).toContainText('The settings could not be read, so no value is shown.')
-    await expect(prefRow(page, 'adjustments.short_delta_weekly')).toHaveCount(0)
+    await expect(prefRow(page, 'adjustments.iron_fly_min_days')).toHaveCount(0)
     X.get = null
     await page.getByTestId('prefs-retry').click()
-    await expect(prefRow(page, 'adjustments.short_delta_weekly')).toBeVisible()
+    await expect(prefRow(page, 'adjustments.iron_fly_min_days')).toBeVisible()
     await expect(page.getByTestId('prefs-unavailable')).toHaveCount(0)
   })
 
@@ -1568,7 +1572,7 @@ test.describe('Adjustments: Adjustment settings tab (REQ-168 AC-1..AC-4, ADR-245
     await openPrefs(page)
     await expect(page.getByTestId('prefs-loading')).toHaveText('Loading settings…')
     g.open()
-    await expect(prefRow(page, 'adjustments.short_delta_weekly')).toBeVisible()
+    await expect(prefRow(page, 'adjustments.iron_fly_min_days')).toBeVisible()
   })
 
   test('PREF-15 no setting came back: "No setting came back from the server for you, so no value is shown here."', async ({ page }) => {
