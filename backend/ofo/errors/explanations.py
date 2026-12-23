@@ -2303,7 +2303,8 @@ _EXPLANATIONS: tuple[ExplanationTemplate, ...] = (
     # that has no stored row
     ExplanationTemplate("exit_not_run_not_listed", "what_triggered",
                         "Your exit at {level} cannot run: {contract} is no longer listed for trading, so it has no "
-                        "price. This exit will not run; you can cancel it.",
+                        "price. It is still set and will not run while the contract is not listed; you can cancel "
+                        "it.",
                         {"level": IndexLevel, "contract": Explained}),
     ExplanationTemplate("paper_contract_of_this_trade", "values_seen", "a contract of this trade", {}),
     ExplanationTemplate("paper_alert_title", "what_triggered", "Paper strategy — {name}", {"name": Explained}),
@@ -2450,10 +2451,16 @@ _EXPLANATIONS: tuple[ExplanationTemplate, ...] = (
                         "The last close is already past this level, so this stop may be reached at the open."),
     # ADR-343 (proposed; #840), pending owner read: a leg stop saved on the profit side of its leg
     ExplanationTemplate("stop_profit_side_sold", "values_seen",
-                        "This stop is on the profit side of a sold option: it exits the leg when the price falls to "
+                        "This stop is on the profit side of a sold leg: it exits the leg when the price falls to "
+                        "{level}. It does not limit a loss.", {"level": IndexLevel}),
+    ExplanationTemplate("stop_profit_side_sold_real", "values_seen",
+                        "This stop is on the profit side of a sold leg: it is reached when the price falls to "
                         "{level}. It does not limit a loss.", {"level": IndexLevel}),
     ExplanationTemplate("stop_profit_side_bought", "values_seen",
-                        "This stop is on the profit side of a bought option: it exits the leg when the price rises to "
+                        "This stop is on the profit side of a bought leg: it exits the leg when the price rises to "
+                        "{level}. It does not limit a loss.", {"level": IndexLevel}),
+    ExplanationTemplate("stop_profit_side_bought_real", "values_seen",
+                        "This stop is on the profit side of a bought leg: it is reached when the price rises to "
                         "{level}. It does not limit a loss.", {"level": IndexLevel}),
     ExplanationTemplate("expired_awaiting_settlement", "values_seen",
                         "Expired contracts are awaiting settlement. These legs stay open until a settlement price is "

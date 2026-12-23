@@ -816,8 +816,8 @@ async def test_777_a_contract_no_longer_listed_is_told_the_exit_will_not_run(db,
     assert await monitor.step() == 0
     [said] = await _not_listed(db, stored.id)
     assert said.startswith("Your exit at 22,850.00 cannot run: NIFTY ")
-    assert said.endswith(" is no longer listed for trading, so it has no price. This exit will not run; you can "
-                         "cancel it.")
+    assert said.endswith(" is no longer listed for trading, so it has no price. It is still set and will not run "
+                         "while the contract is not listed; you can cancel it.")
     assert await _not_run(db, stored.id) == []
     assert await _trigger_state(db, tid) == (False, False)  # still armed: the user cancels it
 

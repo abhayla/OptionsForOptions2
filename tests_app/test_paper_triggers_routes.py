@@ -15,7 +15,7 @@ import test_strategy_tracking as tst
 from ofo.errors.explanations import render_explanation
 from ofo.rules.inputs import DataHealth
 from ofo.tracking.paper_alert import alert_body
-from ofo_app import paper_monitor, paper_store, paper_trigger_store
+from ofo_app import paper_monitor, paper_store, paper_trigger_store, real_action_store
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from test_paper_routes import _new
@@ -1156,9 +1156,9 @@ async def test_a_database_error_in_the_last_close_read_still_saves(db, notified,
 
 
 # #840, ADR-343: a leg stop whose direction is on the profit side is saved, with one warning line.
-SOLD_PROFIT = ("This stop is on the profit side of a sold option: it exits the leg when the price falls to {}. "
+SOLD_PROFIT = ("This stop is on the profit side of a sold leg: it exits the leg when the price falls to {}. "
                "It does not limit a loss.")
-BOUGHT_PROFIT = ("This stop is on the profit side of a bought option: it exits the leg when the price rises to {}. "
+BOUGHT_PROFIT = ("This stop is on the profit side of a bought leg: it exits the leg when the price rises to {}. "
                  "It does not limit a loss.")
 
 
@@ -1192,3 +1192,19 @@ async def test_840_an_index_exit_has_no_leg_side_and_both_warnings_show_together
     assert index.json()["profit_side_warning_text"] is None
     assert both.json()["profit_side_warning_text"] == SOLD_PROFIT.format("45.00")
     assert both.json()["last_close_warning_text"] == PAST_CLOSE
+
+
+@pytest.mark.parametrize("error", [RuntimeError, ValueError], ids=["runtime", "value"])
+async def test_840_a_warning_that_cannot_be_worked_out_never_blocks_the_save(db, notified, monkeypatch, error):
+    app, stored, ids = await _open(db)
+
+    async def broken(*_args, **_kwargs):
+        raise error("open side unreadable")
+
+    monkeypatch.setattr(real_action_store, "still_open", broken)
+    async with _client(app) as c:
+        reply = await c.post(_url(stored), json={"kind": "leg_stop", "contract_id": ids[0], "direction": "below",
+                                                 "level": "10.00"})
+    assert reply.status_code == HTTPStatus.CREATED, reply.text
+    assert reply.json()["profit_side_warning_text"] is None
+    assert len(await _stored(db, stored.id)) == 1

@@ -144,9 +144,11 @@ watch(stop, () => {
 onBeforeUnmount(() => Object.values(riskTimers).forEach((t) => clearTimeout(t.id)))
 
 // ADR-335, ADR-343: the warnings of the last save; they go together
+let warnedFor = null // a row of the list is a stop the last save's warnings are about
 function clearWarnings() {
   pastClose.value = ''
   profitSide.value = ''
+  warnedFor = null
 }
 
 // D-05: a Save ends in exactly one line: "Saved: ...", "Already set: ..." or "Not saved: ..." (ADR-317 (5))
@@ -217,6 +219,7 @@ async function reread() {
       triggers.value = list
       listError.value = ''
       if (list.some((x) => x.state === 'fired' && !firedBefore.has(x.id))) clearWarnings() // reached now: nothing left to warn of
+      if (warnedFor && !list.some((x) => x.state === 'armed' && warnedFor(x))) clearWarnings() // its stop is gone
       if (!hadFired && list.some((x) => x.state === 'fired')) emit('changed')
     } else listError.value = LIST_STALE
   } catch {
@@ -235,6 +238,7 @@ async function saveExit() {
   if (typed(below.value)) body.below = typed(below.value)
   const data = await run(() => api.post(path, body), true, true)
   if (data) {
+    warnedFor = (x) => x.kind === 'conditional_exit' && ['above', 'below'].some((d) => body[d] && x.direction === d && Number(x.level) === Number(body[d]))
     // D-05 r3: the line is built only from the server's answer: already_armed names the submitted levels it did NOT store
     const dupDirs = data.already_set ? ['above', 'below'] : (data.already_armed ?? [])
     const lv = [['above', body.above], ['below', body.below]].filter(([, v]) => v).map(([d, v]) => ({ d, v, dup: dupDirs.includes(d) }))
@@ -253,6 +257,7 @@ async function saveStop(leg) {
   const data = await run(() => api.post(path, { kind: 'leg_stop', contract_id: leg.contractId, direction: s.direction, level: typed(s.level) }), true, true)
   if (data) {
     saved.value = `${data.already_set || data.already_armed?.length ? 'Already set' : 'Saved'}: stop ${s.direction} ${levelShown(typed(s.level))}`
+    warnedFor = (x) => x.kind === 'leg_stop' && String(x.contract_id) === String(leg.contractId) && x.direction === s.direction && Number(x.level) === Number(typed(s.level))
     setStop(leg.index, { level: '' })
     showSaved((x) => x.kind === 'leg_stop' && String(x.contract_id) === String(leg.contractId) && x.direction === s.direction)
   }
@@ -273,6 +278,7 @@ const cancel = (t) => run(() => api.delete(`${path}/${t.id}`), false, true)
 async function keep(t) {
   const data = await run(() => api.post(`${path}/${t.id}/keep`), true)
   if (!data) return
+  warnedFor = (x) => x.id === t.id
   const level = String(t.level_text ?? '').match(/[\d,]+(?:\.\d+)?$/)?.[0] ?? t.level
   const again = data.triggers.some((x) => x.id === t.id && x.state === 'armed')
   saved.value = `${again ? 'Already kept' : 'Kept'}: exit ${t.direction} ${level}`
@@ -306,7 +312,7 @@ async function keep(t) {
       <div v-for="l in legs" :key="l.index" class="mt-1 flex flex-wrap items-center gap-2" :data-testid="`stop-row-${l.index}`">
         <span class="min-w-40">{{ l.label }}</span>
         <span v-if="legGoneText(l)" class="basis-full text-xs font-semibold" role="status" :data-testid="`stop-gone-${l.index}`">{{ legGoneText(l) }}</span>
-        <label class="flex items-center gap-1 text-xs" :data-testid="`stop-dirword-${l.index}`"><span>Stop when the price goes</span><select :value="stopOf(l.index).direction" class="rounded border border-line px-1 py-0.5" :data-testid="`stop-direction-${l.index}`" :aria-label="`Stop direction for ${l.label}`" @change="setStop(l.index, { direction: $event.target.value })">
+        <label class="flex items-center gap-1 text-xs" :data-testid="`stop-dirword-${l.index}`"><span>Stop when the price goes</span><select :value="stopOf(l.index).direction" class="rounded border border-line px-1 py-0.5" :data-testid="`stop-direction-${l.index}`" :aria-label="`Stop direction for ${l.label}`" @change="setStop(l.index, { direction: $event.target.value }); clearWarnings()">
           <option value="above">Above</option>
           <option value="below">Below</option>
         </select></label>

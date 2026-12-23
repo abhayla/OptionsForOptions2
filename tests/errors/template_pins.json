@@ -2160,11 +2160,19 @@
     "reviewed": "pending owner read"
   },
   "explanation:stop_profit_side_sold": {
-    "sha256": "63d5fabea62d6debb7f7c5b1ca29b962f011a16c42f96904e321488fd17f3f1c",
+    "sha256": "d0196eb4bf289e118934e963a2b40ff48e48a92d9580d07789aad89614c9b68e",
+    "reviewed": "pending owner read"
+  },
+  "explanation:stop_profit_side_sold_real": {
+    "sha256": "feec67cf7611cc08eb02cfe45dafa35f44fe6957503b449ea7eddcb3dfdaa66c",
     "reviewed": "pending owner read"
   },
   "explanation:stop_profit_side_bought": {
-    "sha256": "55578504cd8647c4c167faaea30d85134f7171fc97fd57cc05c032760c7e3455",
+    "sha256": "e4b93314d6b2bb18c1a12e97a062440d3e935d3439fd0893ec5404181820377b",
+    "reviewed": "pending owner read"
+  },
+  "explanation:stop_profit_side_bought_real": {
+    "sha256": "e7a4eb15313599315375082ee87f953247a179d55704532acad07eca481fa6cd",
     "reviewed": "pending owner read"
   },
   "explanation:expired_awaiting_settlement": {
@@ -5056,7 +5064,7 @@
     "reviewed": "pending owner read"
   },
   "explanation:exit_not_run_not_listed": {
-    "sha256": "0fe2c11faf0dcc24d4c22c7ce77e88fa0ce0547b884b878b5ba4cc50ffae59cc",
+    "sha256": "b09721065e4e310833f6e98acebc670fddf73d1749ffdb933a418e1359b94ed4",
     "reviewed": "pending owner read"
   },
   "explanation:paper_contract_of_this_trade": {

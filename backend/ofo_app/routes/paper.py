@@ -2609,29 +2609,30 @@ def _past_close(snapshot: Any, underlying: str, n: paper_trigger_store.NewTrigge
                          paper.Price(price.instrument_id, paper.LIVE, price.price, price.at))
 
 
-async def _profit_side_warning(db: Any, strategy_id: int, saved: Any,
+async def _profit_side_warning(db: Any, stored: Any,
                               new: Sequence[paper_trigger_store.NewTrigger],
-                              still: Mapping[int, tuple[str, int]] | None) -> Any:
-    """ADR-343 (#840): the sentence for a leg stop on the profit side ("below" on a SOLD option, "above" on a BOUGHT
+                              still: Mapping[int, tuple[str, int]] | None, *, records: bool) -> Any:
+    """ADR-343 (#840): the sentence for a leg stop on the profit side ("below" on a SOLD leg, "above" on a BOUGHT
     one), else None. The side is the contract's OPEN quantity by the one still-open rule (paper, held and real alike;
-    ``still`` when the caller has read it). A leg with nothing open or a side that cannot be read: None. It informs
-    only, the save goes ahead whatever happens here. Index exits have no leg side."""
-    for n in new:
-        if n.contract_id is None:
-            continue
-        try:
+    ``still`` when the caller has read it). ``records``: a position whose stops send nothing gets the sentence that
+    says "reached", not "exits". A leg with nothing open or a side that cannot be read: None. It informs only, the save
+    goes ahead whatever happens here. Index exits have no leg side."""
+    try:
+        for n in new:
+            if n.contract_id is None:
+                continue
             if still is None:
-                async with db.begin_nested():
-                    still = await real_action_store.still_open(db, strategy_id, saved)
-        except SQLAlchemyError:
-            _LOG.warning("the open side of strategy %s could not be read for a stop warning", strategy_id,
-                         exc_info=True)
-            return None
-        side, units = still.get(n.contract_id, (None, 0))
-        if units and (side, n.direction) == ("BUY", "below"):  # the closing side BUY = the leg is sold
-            return render_explanation("stop_profit_side_sold", level=n.level)
-        if units and (side, n.direction) == ("SELL", "above"):
-            return render_explanation("stop_profit_side_bought", level=n.level)
+                async with db.begin_nested():  # a failed read leaves the transaction and the row lock usable
+                    still = await real_action_store.still_open(db, stored.id, stored.saved)
+            side, units = still.get(n.contract_id, (None, 0))
+            if units and (side, n.direction) == ("BUY", "below"):  # the closing side BUY = the leg is sold
+                return render_explanation("stop_profit_side_sold_real" if records else "stop_profit_side_sold",
+                                          level=n.level)
+            if units and (side, n.direction) == ("SELL", "above"):
+                return render_explanation("stop_profit_side_bought_real" if records else "stop_profit_side_bought",
+                                          level=n.level)
+    except Exception:  # noqa: BLE001 - a warning that cannot be worked out never blocks a save
+        _LOG.warning("a profit side warning for strategy %s could not be worked out", stored.id, exc_info=True)
     return None
 
 
@@ -2671,7 +2672,8 @@ async def add_paper_triggers(strategy_id: int, body: TriggerIn, db: Annotated[An
     still = await real_action_store.still_open(db, strategy_id, stored.saved) if records else {}
     new = await _validated_triggers(db, strategy_id, body, underlying, list(still))
     # every submitted level, stored now or already set (ADR-343)
-    profit_side = await _profit_side_warning(db, strategy_id, stored.saved, new, still if records else None)
+    profit_side = await _profit_side_warning(db, stored, new, still if records else None,
+                                             records=records)
     # ADR-317 (3): the same armed trigger is not stored twice (read under the strategy's row lock taken above)
     armed = {(r.trigger.kind, r.trigger.direction, r.trigger.level, r.trigger.contract_id)
              for r in await paper_trigger_store.list_for(db, strategy_id) if _state(r) == "armed"}
