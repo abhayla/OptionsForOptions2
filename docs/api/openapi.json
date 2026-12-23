@@ -18276,6 +18276,15 @@
             ],
             "title": "Position Kind Text"
           },
+          "profit_side_warning_text": {
+            "anyOf": [
+              {},
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Profit Side Warning Text"
+          },
           "record": {
             "anyOf": [
               {

@@ -45,6 +45,7 @@ const busy = ref(false)
 const listError = ref('') // S-23: a failed quiet reread; the last list stays on screen
 const saved = ref('') // the one-line confirmation of the last save
 const pastClose = ref('') // ADR-335: the server's warning for a stop saved past the last close (market closed)
+const profitSide = ref('') // ADR-343: the server's warning for a leg stop saved on the profit side of its leg
 const above = ref('')
 const below = ref('')
 const stop = ref({}) // leg index -> { level, direction }
@@ -142,6 +143,12 @@ watch(stop, () => {
 }, { deep: true })
 onBeforeUnmount(() => Object.values(riskTimers).forEach((t) => clearTimeout(t.id)))
 
+// ADR-335, ADR-343: the warnings of the last save; they go together
+function clearWarnings() {
+  pastClose.value = ''
+  profitSide.value = ''
+}
+
 // D-05: a Save ends in exactly one line: "Saved: ...", "Already set: ..." or "Not saved: ..." (ADR-317 (5))
 const NO_ANSWER = 'Not saved: could not get an answer from the server. Your levels are still in the boxes, press Save again.'
 const refusal = (e) => e?.parts?.what_happened || NEUTRAL_ERROR
@@ -154,13 +161,14 @@ async function run(call, saving = false, notify = false) {
   gen += 1
   error.value = ''
   saved.value = ''
-  pastClose.value = ''
+  clearWarnings()
   try {
     const data = (await call()).data
     const list = triggerListOf(data)
     if (list) {
       triggers.value = list
       pastClose.value = typeof data.last_close_warning_text === 'string' ? data.last_close_warning_text : ''
+      profitSide.value = typeof data.profit_side_warning_text === 'string' ? data.profit_side_warning_text : ''
       if (notify) emit('changed')
       return data
     }
@@ -208,7 +216,7 @@ async function reread() {
       const firedBefore = new Set((triggers.value ?? []).filter((x) => x.state === 'fired').map((x) => x.id))
       triggers.value = list
       listError.value = ''
-      if (list.some((x) => x.state === 'fired' && !firedBefore.has(x.id))) pastClose.value = '' // reached now: nothing left to warn of
+      if (list.some((x) => x.state === 'fired' && !firedBefore.has(x.id))) clearWarnings() // reached now: nothing left to warn of
       if (!hadFired && list.some((x) => x.state === 'fired')) emit('changed')
     } else listError.value = LIST_STALE
   } catch {
@@ -254,7 +262,7 @@ const rootEl = ref(null)
 function showSaved(match) {
   nextTick(() => {
     const row = (triggers.value ?? []).find(match)
-    const warned = pastClose.value ? rootEl.value?.querySelector('[data-testid="stops-past-close"]') : null // ADR-335: the warning wins over the row
+    const warned = rootEl.value?.querySelector('[data-testid="stops-past-close"], [data-testid="stops-profit-side"]') // ADR-335, ADR-343: a warning wins over the row
     const el = warned ?? (row && rootEl.value?.querySelector(`[data-trigger-id="${row.id}"]`)) ?? rootEl.value?.querySelector('[data-testid="triggers"]')
     el?.scrollIntoView?.({ block: 'nearest' })
   })
@@ -286,8 +294,8 @@ async function keep(t) {
       <p class="text-xs text-ink-muted">Exit all legs when the index crosses a level. Fill one or both.</p>
       <p v-if="exitGoneText" class="text-xs font-semibold" role="status" data-testid="ce-gone">{{ exitGoneText }}</p>
       <div class="mt-1 flex flex-wrap items-end gap-3">
-        <label class="text-xs">Above<input v-model="above" @input="pastClose = ''" type="text" inputmode="decimal" class="ml-1 w-28 rounded border border-line px-1 py-0.5 text-sm" data-testid="ce-above" /></label>
-        <label class="text-xs">Below<input v-model="below" @input="pastClose = ''" type="text" inputmode="decimal" class="ml-1 w-28 rounded border border-line px-1 py-0.5 text-sm" data-testid="ce-below" /></label>
+        <label class="text-xs">Above<input v-model="above" @input="clearWarnings" type="text" inputmode="decimal" class="ml-1 w-28 rounded border border-line px-1 py-0.5 text-sm" data-testid="ce-above" /></label>
+        <label class="text-xs">Below<input v-model="below" @input="clearWarnings" type="text" inputmode="decimal" class="ml-1 w-28 rounded border border-line px-1 py-0.5 text-sm" data-testid="ce-below" /></label>
         <button type="button" class="rounded border border-line px-3 py-1" :disabled="busy || !!ceReason" data-testid="ce-save" @click="saveExit">{{ busy ? 'Saving...' : 'Save' }}</button>
       </div>
       <div class="min-h-4" data-testid="ce-reason-slot"><p v-if="ceReason && !(saved && ceReason === AT_LEAST_ONE)" class="text-xs text-ink-muted" data-testid="ce-reason">{{ ceReason }}</p></div>
@@ -302,7 +310,7 @@ async function keep(t) {
           <option value="above">Above</option>
           <option value="below">Below</option>
         </select></label>
-        <label class="flex items-center gap-1 text-xs" :data-testid="`stop-box-${l.index}`"><span>Stop price</span><input :value="stopOf(l.index).level" type="text" inputmode="decimal" placeholder="Stop price" class="w-24 rounded border border-line px-1 py-0.5" :data-testid="`stop-level-${l.index}`" :aria-label="`Stop price for ${l.label}`" @input="setStop(l.index, { level: $event.target.value }); pastClose = ''" /></label>
+        <label class="flex items-center gap-1 text-xs" :data-testid="`stop-box-${l.index}`"><span>Stop price</span><input :value="stopOf(l.index).level" type="text" inputmode="decimal" placeholder="Stop price" class="w-24 rounded border border-line px-1 py-0.5" :data-testid="`stop-level-${l.index}`" :aria-label="`Stop price for ${l.label}`" @input="setStop(l.index, { level: $event.target.value }); clearWarnings()" /></label>
         <!-- FA2 item 4 (UX-A02, pending owner read): what the leg costs now, from the leg's own price; never a guess -->
         <span v-if="'ltpText' in l" class="text-xs text-ink-muted" :data-testid="`stop-cost-${l.index}`">{{ typeof l.ltpText === 'string' && l.ltpText ? `Costs now ${l.ltpText}` : 'Costs now: not priced' }}</span>
         <button type="button" class="rounded border border-line px-3 py-1" :disabled="busy || !!stopReason(l.index)" :data-testid="`stop-save-${l.index}`" @click="saveStop(l)">{{ busy ? 'Saving...' : 'Save' }}</button>
@@ -316,6 +324,7 @@ async function keep(t) {
       <p v-if="error" class="text-red-700" role="alert" data-testid="stops-error">{{ error }}</p>
       <p v-else-if="saved" class="text-xs text-ink-muted" role="status" data-testid="stops-saved">{{ kind === 'real' ? `${saved}. ${NOT_SENT_LINE}` : saved }}</p>
       <p v-if="pastClose" class="text-xs font-semibold" role="status" data-testid="stops-past-close">{{ pastClose }}</p>
+      <p v-if="profitSide" class="text-xs font-semibold" role="status" data-testid="stops-profit-side">{{ profitSide }}</p>
     </div>
 
     </div>

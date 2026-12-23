@@ -291,3 +291,12 @@ async def test_a_held_position_is_warned_in_its_own_words_after_hours(db, notifi
     assert reply.status_code == HTTPStatus.CREATED, reply.text
     assert reply.json()["last_close_warning_text"] == (
         "The last close is already past this level, so this stop may be reached at the open.")
+
+
+async def test_840_a_held_position_is_warned_of_a_profit_side_stop(db, notified, broker):  # noqa: F811
+    app, stored, ids = await _position(db, "held")
+    async with _client(app) as c:
+        reply = await c.post(f"/paper/strategies/{stored.id}/triggers",
+                             json={"kind": "leg_stop", "contract_id": ids[0], "direction": "below", "level": "1.00"})
+    assert reply.status_code == HTTPStatus.CREATED, reply.text
+    assert reply.json()["profit_side_warning_text"].startswith("This stop is on the profit side of a sold option")

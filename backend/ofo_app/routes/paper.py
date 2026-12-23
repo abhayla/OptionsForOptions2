@@ -2329,6 +2329,8 @@ class TriggersOut(ApiModel):
     already_armed: list[Direction] = Field(default_factory=list)
     #: ADR-335: set only on a save made with the market closed, when the level is already past the last closing price
     last_close_warning_text: CatalogueText | None = None
+    #: ADR-343: set only on a save of a leg stop whose direction is on the profit side of the leg's open quantity
+    profit_side_warning_text: CatalogueText | None = None
 
 
 class AlertOut(ApiModel):
@@ -2403,7 +2405,7 @@ async def _adjustment_marks(db: Any, orders: Sequence[paper_store.StoredOrder],
 
 async def _triggers_out(db: Any, strategy_id: int, already_set: bool = False,  # noqa: PLR0913
                         already_armed: Sequence[Direction] = (), *, kind: str | None = None,
-                        past_close: bool = False) -> TriggersOut:
+                        past_close: bool = False, profit_side: Any = None) -> TriggersOut:
     rows = list(reversed(await paper_trigger_store.list_for(db, strategy_id)))
     ids = sorted({r.trigger.contract_id for r in rows if r.trigger.contract_id is not None})
     found = {c.contract_id: c for c in await tracked_contracts.resolve(db, ids)}
@@ -2432,6 +2434,7 @@ async def _triggers_out(db: Any, strategy_id: int, already_set: bool = False,  #
         # ADR-335: a position whose stops send nothing gets the sentence that says so
         "last_close_warning_text": None if not past_close else render_explanation(
             "stop_past_last_close_real" if position_kind.takes_records(kind) else "stop_past_last_close"),
+        "profit_side_warning_text": profit_side,
         "position_kind": kind, "position_kind_text": position_kind.line_of(kind),
         "stored_not_sent": position_kind.takes_records(kind) or None,
         "record": real_action_store.record_out(max(recs.values(), key=lambda x: x.id) if recs else None),
@@ -2606,6 +2609,32 @@ def _past_close(snapshot: Any, underlying: str, n: paper_trigger_store.NewTrigge
                          paper.Price(price.instrument_id, paper.LIVE, price.price, price.at))
 
 
+async def _profit_side_warning(db: Any, strategy_id: int, saved: Any,
+                              new: Sequence[paper_trigger_store.NewTrigger],
+                              still: Mapping[int, tuple[str, int]] | None) -> Any:
+    """ADR-343 (#840): the sentence for a leg stop on the profit side ("below" on a SOLD option, "above" on a BOUGHT
+    one), else None. The side is the contract's OPEN quantity by the one still-open rule (paper, held and real alike;
+    ``still`` when the caller has read it). A leg with nothing open or a side that cannot be read: None. It informs
+    only, the save goes ahead whatever happens here. Index exits have no leg side."""
+    for n in new:
+        if n.contract_id is None:
+            continue
+        try:
+            if still is None:
+                async with db.begin_nested():
+                    still = await real_action_store.still_open(db, strategy_id, saved)
+        except SQLAlchemyError:
+            _LOG.warning("the open side of strategy %s could not be read for a stop warning", strategy_id,
+                         exc_info=True)
+            return None
+        side, units = still.get(n.contract_id, (None, 0))
+        if units and (side, n.direction) == ("BUY", "below"):  # the closing side BUY = the leg is sold
+            return render_explanation("stop_profit_side_sold", level=n.level)
+        if units and (side, n.direction) == ("SELL", "above"):
+            return render_explanation("stop_profit_side_bought", level=n.level)
+    return None
+
+
 async def _validated_triggers(db: Any, strategy_id: int, body: TriggerIn, underlying: str,
                               real_legs: Sequence[int] = ()) -> list[paper_trigger_store.NewTrigger]:
     """``real_legs``: for a real position with no paper book (a sent basket) the legs of its stored plan, "as last
@@ -2641,6 +2670,8 @@ async def add_paper_triggers(strategy_id: int, body: TriggerIn, db: Annotated[An
     await store.lock_strategy(db, user_ref, strategy_id)
     still = await real_action_store.still_open(db, strategy_id, stored.saved) if records else {}
     new = await _validated_triggers(db, strategy_id, body, underlying, list(still))
+    # every submitted level, stored now or already set (ADR-343)
+    profit_side = await _profit_side_warning(db, strategy_id, stored.saved, new, still if records else None)
     # ADR-317 (3): the same armed trigger is not stored twice (read under the strategy's row lock taken above)
     armed = {(r.trigger.kind, r.trigger.direction, r.trigger.level, r.trigger.contract_id)
              for r in await paper_trigger_store.list_for(db, strategy_id) if _state(r) == "armed"}
@@ -2657,7 +2688,7 @@ async def add_paper_triggers(strategy_id: int, body: TriggerIn, db: Annotated[An
         raise
     paper_monitor.notify()
     return await _answer_after_commit(db, strategy_id, already_set=not fresh, already_armed=duplicate, kind=kind,
-                                      past_close=past_close)
+                                      past_close=past_close, profit_side=profit_side)
 
 
 async def _record_stop(db: Any, user_ref: str, stored: Any, new: paper_trigger_store.NewTrigger,

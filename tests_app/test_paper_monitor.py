@@ -717,3 +717,134 @@ async def test_hf_u2_a_reload_uses_one_connection_checkout_and_logs_the_held_cou
         assert len(lines) == once + 1
         assert lines[1] == "paper monitor holds 1 feed keys (open legs + indexes)"
     assert checkouts == reloads
+
+
+# ---- #777: the exit-not-run message ---------------------------------------------------------------------------------
+_DELIST_SQL = "UPDATE public.catalogue_contracts SET delisted = TRUE, currently_listed = FALSE WHERE id = :id"
+_RETIRE_SQL = "UPDATE public.catalogue_contracts SET retired = TRUE, currently_listed = FALSE WHERE id = :id"
+
+
+async def test_777_a_failed_write_is_tried_again_but_not_sooner_than_a_minute(db, monkeypatch):
+    market = Market()
+    stored, _, keys = await _strategy(db)
+    tid = await _exit_below(db, stored.id)
+    real, asked, clock = aa.inform_once_per_day, [], [0.0]
+
+    async def once_broken(*a, **k):
+        asked.append(clock[0])
+        if len(asked) == 1:
+            raise RuntimeError("alert store down")
+        return await real(*a, **k)
+
+    monkeypatch.setattr(aa, "inform_once_per_day", once_broken)
+    monitor = _monitor(db, market)
+    monitor._monotonic = lambda: clock[0]
+    await monitor.step()
+    for at, index in ((0.0, "22800.00"), (30.0, "22795.00"), (59.0, "22790.00")):
+        clock[0] = at
+        assert await _blocked_tick(market, monitor, keys, index) == 0
+    assert asked == [0.0] and await _not_run(db, stored.id) == []
+    clock[0] = 61.0
+    assert await _blocked_tick(market, monitor, keys, "22785.00") == 0
+    assert asked == [0.0, 61.0] and len(await _not_run(db, stored.id)) == 1
+    clock[0] = 200.0
+    assert await _blocked_tick(market, monitor, keys, "22780.00") == 0
+    assert asked == [0.0, 61.0]  # told today: no further write
+    assert await _trigger_state(db, tid) == (False, False)
+
+
+async def test_777_a_fire_that_does_not_commit_does_not_mark_the_day_told(db, monkeypatch):
+    """The message is written inside the fire's transaction: if that does not commit, the day is not told."""
+    market = Market()
+    stored, _, keys = await _strategy(db)
+    await _exit_below(db, stored.id)
+    clock = [0.0]
+    monitor = _monitor(db, market)
+    monitor._monotonic = lambda: clock[0]
+    await monitor.step()
+    real = monitor._tell_exit_not_run
+
+    async def then_fail(*a, **k):
+        await real(*a, **k)
+        raise RuntimeError("connection lost before the commit")
+
+    monkeypatch.setattr(monitor, "_tell_exit_not_run", then_fail)
+    assert await _blocked_tick(market, monitor, keys) == 0
+    assert await _not_run(db, stored.id) == []
+    monkeypatch.setattr(monitor, "_tell_exit_not_run", real)
+    clock[0] = 61.0
+    assert await _blocked_tick(market, monitor, keys, "22795.00") == 0
+    assert len(await _not_run(db, stored.id)) == 1
+
+
+async def test_777_a_contract_with_no_stored_row_is_still_told(db, monkeypatch):
+    market = Market()
+    stored, ids, keys = await _strategy(db)
+    await _exit_below(db, stored.id)
+    monitor = _monitor(db, market)
+    await monitor.step()
+    real = tracked_contracts.resolve
+
+    async def no_row(session, contract_ids):
+        return tuple(tracked_contracts.TrackedContract(c.contract_id, "contract_missing", None)
+                     if c.contract_id == ids[1] else c for c in await real(session, contract_ids))
+
+    monkeypatch.setattr(tracked_contracts, "resolve", no_row)
+    assert await _blocked_tick(market, monitor, keys) == 0
+    assert await _not_run(db, stored.id) == [
+        "Your exit at 22,850.00 could not run: a contract of this trade has no live price. It is still set."]
+    assert monitor.failures == 0
+
+
+async def _not_listed(db, sid: int) -> list[str]:
+    user = (await db.execute(text("SELECT user_ref FROM public.strategies WHERE id = :s"), {"s": sid})).scalar_one()
+    return [str(render_explanation(a.note[0], **a.note[1])) for a in await aa.history(db, user)
+            if a.strategy_id == sid and a.note is not None and a.note[0] == "exit_not_run_not_listed"]
+
+
+@pytest.mark.parametrize("sql", [_DELIST_SQL, _RETIRE_SQL], ids=["delisted", "retired"])
+async def test_777_a_contract_no_longer_listed_is_told_the_exit_will_not_run(db, sql):
+    """An index exit reaches this path: it fires on the index's tick and finds a leg that is no longer listed."""
+    market = Market()
+    stored, ids, keys = await _strategy(db)
+    tid = await _exit_below(db, stored.id)
+    await db.execute(text(sql), {"id": ids[1]})
+    monitor = _monitor(db, market)
+    await monitor.step()
+    market.tick(keys[0], "41.00")
+    market.tick(INDEX, "22800.00")
+    assert await monitor.step() == 0
+    [said] = await _not_listed(db, stored.id)
+    assert said.startswith("Your exit at 22,850.00 cannot run: NIFTY ")
+    assert said.endswith(" is no longer listed for trading, so it has no price. This exit will not run; you can "
+                         "cancel it.")
+    assert await _not_run(db, stored.id) == []
+    assert await _trigger_state(db, tid) == (False, False)  # still armed: the user cancels it
+
+
+async def test_777_a_leg_stop_whose_token_passes_to_another_contract_never_fires_on_its_price(db, monkeypatch):
+    """Delisted after the monitor loaded: the old key still ticks (another contract's price) until the reload."""
+    market = Market()
+    stored, ids, keys = await _strategy(db)
+    tid = await triggers.add(db, stored.id, triggers.NewTrigger("leg_stop", "above", D("120.00"), contract_id=ids[0]))
+    monitor = _monitor(db, market)
+    await monitor.step()
+    await db.execute(text(_DELIST_SQL), {"id": ids[0]})
+    market.tick(keys[0], "120.40")
+    assert await monitor.step() == 0
+    assert await _stops(db, stored.id) == [] and await _trigger_state(db, tid) == (False, False)
+    assert len(await _not_listed(db, stored.id)) == 1
+
+
+async def test_777_a_leg_stop_on_a_contract_already_unlisted_at_load_never_reaches_the_message(db):
+    """The record of what the path does: with no feed key the stop is never judged crossed, so nothing is told (the
+    trade's badge reports the leg's price as not live)."""
+    market = Market()
+    stored, ids, keys = await _strategy(db)
+    await triggers.add(db, stored.id, triggers.NewTrigger("leg_stop", "above", D("120.00"), contract_id=ids[0]))
+    await db.execute(text(_DELIST_SQL), {"id": ids[0]})
+    monitor = _monitor(db, market)
+    await monitor.step()
+    market.tick(keys[0], "120.40")
+    assert await monitor.step() == 0
+    assert await _not_listed(db, stored.id) == [] and await _not_run(db, stored.id) == []

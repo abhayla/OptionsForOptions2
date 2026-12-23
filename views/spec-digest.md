@@ -4,12 +4,9 @@
 
 One line per decision, requirement and spec section. Read it before asking the owner anything; cite the ids you rely on in a `Spec basis:` line, or write `Spec basis: none (searched: <terms>)`.
 
-## Decisions (322)
+## Decisions (325)
 
-- Older decisions: 282 rows, ADR-1..ADR-295 (oldest first). Read spec/decisions/*.md, or find one by meaning: python tools/spec_similar.py . "<text>"
-- ADR-296 2026-11-13: Owner decision 2026-11-13 (planning session, answer D3: after the user adjusts a stopped trade the… [extends ADR-258 to the stop (ADR-258 says each ru…]
-- ADR-297 2026-11-13: Owner decision 2026-11-13 (planning session, answer D4: at the adjustment limit, exit and reduce on… [extends ADR-240 (2) (rule S-11 "only exit and red…]
-- ADR-298 2026-11-13: Owner decision 2026-11-13 (planning session, answer D5: practice behaves exactly like a real trade). [confirms ADR-202 (4) for practice trades; adds th…]
+- Older decisions: 285 rows, ADR-1..ADR-298 (oldest first). Read spec/decisions/*.md, or find one by meaning: python tools/spec_similar.py . "<text>"
 - ADR-299 2026-11-13: Owner decision 2026-11-13 (planning session, answer D6: status words Draft / Running / Completed). [names the status words for ADR-259 (Completed Str…]
 - ADR-300 2026-11-13: Decided by the assistant on 2026-11-13 under the owner's standing rule that strategy calls are not… [applies ADR-216 (entry guide numbers) to the disp…]
 - ADR-301 2026-11-13: Owner decision 2026-11-13 ~18:50-19:00 IST (question tool, picked "After all charges (Recommended)"… [Settles the clash between REQ-109 AC-9 (no charge…]
@@ -47,6 +44,9 @@ One line per decision, requirement and spec section. Read it before asking the o
 - ADR-334 2026-12-23: OWNER ACCEPTED, 24 Dec 2026 03:59 IST (decision card "Merge the second build (PR 949)", "Yes, merge… [Refines REQ-109 AC-1 for held positions (ADR-292).]
 - ADR-335 2026-12-23: OWNER DECIDED 23 Dec 2026 ~21:53 IST (decision card "Market closed: should the app warn when a stop… [Refines ADR-317 (2) and ADR-327 (3).]
 - ADR-336 2026-12-23: PENDING OWNER READ. [Refines ADR-330 (70), ADR-333 (2) and ADR-317 (4).]
+- ADR-342 2026-12-23: PENDING OWNER READ. [Amends ADR-330 (44).]
+- ADR-343 2026-12-23: PENDING OWNER READ. [Adds to ADR-335.]
+- ADR-344 2026-12-23: PENDING OWNER READ. [Refines ADR-256 and ADR-330 (55).]
 
 ## Requirements (161)
 
