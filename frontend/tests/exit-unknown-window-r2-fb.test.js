@@ -161,4 +161,27 @@ describe('#870: every re-read fails past the window', () => {
     expect(S(w).paper).toBe(null)
     expect(orderPosts()).toHaveLength(1)
   })
+  it('the URL has moved to another strategy whose read is still out: the old book\'s late answer is not entered and the new one is', async () => {
+    const w = await unknownExit()
+    let give86, give87
+    answers['GET /paper/strategies/86'] = () => new Promise((res) => { give86 = res })
+    answers['GET /paper/strategies/87'] = () => new Promise((res) => { give87 = res })
+    await vi.advanceTimersByTimeAsync(5100) // the loop's read of 86 is in flight
+    expect(give86).toBeDefined()
+    const router = w.vm.$router
+    await router.push('/strategy/builder?strategy=87')
+    await flushPromises()
+    give86({ data: BOOK })
+    await flushPromises()
+    expect(router.currentRoute.value.query.strategy).toBe('87')
+    const reads86 = () => calls.filter((c) => c.method === 'GET' && c.url === '/paper/strategies/86').length
+    const before = reads86()
+    await vi.advanceTimersByTimeAsync(11000) // and no further read of 86 while the URL names 87
+    expect(reads86()).toBe(before)
+    give87({ data: { ...BOOK, strategy_id: 87 } })
+    await flushPromises()
+    expect(S(w).paper.id).toBe(87)
+    expect(router.currentRoute.value.query.strategy).toBe('87')
+    expect(orderPosts()).toHaveLength(1)
+  })
 })

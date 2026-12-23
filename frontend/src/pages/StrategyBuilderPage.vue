@@ -1084,15 +1084,16 @@ async function recheckUnknownExitLoop() { // the automatic re-read; a failed or 
   const u = exitUnknown.value
   if (!u || !paper.value) return
   const { id } = paper.value
+  const urlMovedOn = () => !!route.query.strategy && String(route.query.strategy) !== String(id) // another strategy is being opened: its read may still be out
   for (let first = true; ; first = false) { // reads every REREAD_EVERY_MS until a read has decided (or the lock ended, or the page is left); nothing is ever resent
     if (!first) await sleep(REREAD_EVERY_MS)
     if (leaving || exitUnknown.value !== u) return
-    if (String(paper.value?.id) !== String(id)) continue // another strategy (or none) is on screen: nothing is read over it; the reads go on when this book is back
+    if (urlMovedOn() || String(paper.value?.id) !== String(id)) continue // another strategy (or none) is on screen or in the URL: nothing is read over it; the reads go on when this book is back
     const seq = ++readSeq
     let read = null
     try { read = await readPaperBook(api, id) } catch { read = null }
     if (leaving || exitUnknown.value !== u) return
-    if (seq < appliedSeq || read?.kind !== 'paper' || String(paper.value?.id) !== String(id)) continue // a newer read (the Orderbook link's) was applied: this answer is dropped (Opus review F4)
+    if (urlMovedOn() || seq < appliedSeq || read?.kind !== 'paper' || String(paper.value?.id) !== String(id)) continue // a newer read (the Orderbook link's) was applied: this answer is dropped (Opus review F4)
     const kept = keepStaged
     enterDrafts(id, read) // cancelReread ends keepStaged unless it is put back
     keepStaged = kept
