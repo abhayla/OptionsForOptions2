@@ -956,3 +956,12 @@ describe('W-192 Revision 1 (REQ-077 AC-1, AC-6, AC-7): a visible second line onl
     w.unmount()
   })
 })
+
+describe('#582 item 4: tick-all is one batch include edit', () => {
+  const legs = real.legs.map((l) => ({ underlying: 'NIFTY', ...l, included: true }))
+  it('include without an index asks for every leg; with one, that leg only; without a tick nothing is sent', () => {
+    expect(buildEditRequest('NIFTY', legs, { control: 'include', included: false }).edit).toEqual({ control: 'include', included: false })
+    expect(buildEditRequest('NIFTY', legs, { control: 'include', index: 2, included: true }).edit).toEqual({ control: 'include', index: 2, included: true })
+    expect(buildEditRequest('NIFTY', legs, { control: 'include', index: 2 })).toBeNull()
+  })
+})

@@ -55,6 +55,7 @@ class Side:
     text: ExplanationText | None
     number: Decimal | None
     reason: ExplanationText | None = None
+    at_zero: bool = False  # the figure is a max profit that is only the value at index 0 (#692)
 
 
 @dataclass(frozen=True)
@@ -66,6 +67,8 @@ class Row:
     direction: str
     direction_text: ExplanationText
     unavailable_reason: ExplanationText | None
+    before_at_zero: bool = False  # #692: that side's figure is a max profit that is only the value at index 0
+    after_at_zero: bool = False
 
 
 @dataclass(frozen=True)
@@ -87,7 +90,7 @@ def _of_cell(cell: Cell) -> Side:
     if cell.value is None and cell.text == render_explanation("adjust_cmp_dash"):
         return _unknown()
     if cell.value is not None:
-        return Side(cell.text, cell.value)
+        return Side(cell.text, cell.value, at_zero=cell.at_index_zero)
     return Side(cell.text, INFINITE if cell.rank is None else cell.rank)  # an open side ranks below INFINITE
 
 
@@ -153,7 +156,7 @@ def _row(measure: str, before: Side, after: Side) -> Row:
                    for name, side in (("before", before), ("after", after)) if side.reason is not None]
         reason = None if not reasons else reasons[0] if len(reasons) == 1 else _join(reasons[0], reasons[1])
     return Row(measure, render_explanation(f"adjust_wc_row_{measure}"), before.text or na, after.text or na,
-               direction, render_explanation(_DIRECTION_TEXT[direction]), reason)
+               direction, render_explanation(_DIRECTION_TEXT[direction]), reason, before.at_zero, after.at_zero)
 
 
 def _loss_tail(col: Column, ctx: Context) -> str | None:

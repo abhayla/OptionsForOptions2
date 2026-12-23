@@ -79,7 +79,7 @@ async def test_a_paper_exit_keeps_the_servers_price(db):
     assert tuple((await db.execute(_LAST_ORDER, {"i": paper.id})).one()) == (D("39.15"), "exit")
 
 
-@pytest.mark.parametrize("price", ["0", "0.00", "-41.00", "41.02", "41.001"])
+@pytest.mark.parametrize("price", ["0", "0.00", "-41.00", "41.023", "41.001"])
 async def test_a_held_exit_with_no_usable_typed_price_is_refused_and_nothing_is_stored(db, price):
     app, stored = await _held(db)
     before = await _counts(db, stored)

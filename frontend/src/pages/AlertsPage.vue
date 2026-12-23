@@ -42,6 +42,15 @@ const exitCode = 'exit'
 const exitFor = ref(null)
 const exitDone = ref('') // the done line of the last exit stored from this page (a real one says it was not sent to Zerodha); cleared when a new Exit opens
 const exitAlert = ref(null) // the alert the open door belongs to
+// #761 (ADR-330 (3), (12); ADR-019): one open exit at a time, from the click until the door's dialog ends or the door says it will not
+// open one. A second Exit would replace the door and lose the first exit's answer, or offer the same legs again.
+const exitOpen = ref(false)
+/** The door's dialog ended. `why` (#762): the sentence of a dialog the page itself closed (or the done line); a Cancel has none. */
+function exitClosed(why) {
+  exitFor.value = null
+  exitOpen.value = false
+  if (why) exitDone.value = why
+}
 
 // P7 (ADR-330 (2)(b), (33)): a side_closed row. "Add the legs again" stores add_legs then opens that strategy's builder (the builder
 // cannot be told a side: it shows the strategy and the server's notice). "Confirm the new shape" first shows the server's sentence
@@ -69,6 +78,8 @@ async function answer(a, code) {
   }
   confirming.value = null
   if (code === exitCode && isActionableKind(a)) {
+    if (exitOpen.value) return
+    exitOpen.value = true
     answerError.value = { ...answerError.value, [a.id]: null }
     exitDone.value = ''
     exitFor.value = null
@@ -174,7 +185,7 @@ onMounted(loadTab)
         <p v-if="recordLineOfAlert(a)" class="mt-1 text-sm font-semibold" role="status" data-testid="alert-record-line">{{ recordLineOfAlert(a) }}</p>
         <p v-else-if="notSentNote(a)" class="mt-1 text-sm font-semibold" data-testid="alert-not-sent-line">{{ notSentNote(a) }}</p>
         <div class="mt-2 flex flex-wrap gap-2">
-          <button v-for="x in answersOf(a)" :key="x.code" type="button" class="rounded border border-line px-2 py-1 text-sm" :disabled="busy" :data-testid="`alert-answer-${x.code}`" @click="answer(a, x.code)">{{ x.label }}</button>
+          <button v-for="x in answersOf(a)" :key="x.code" type="button" class="rounded border border-line px-2 py-1 text-sm" :disabled="busy || (exitOpen && x.code === exitCode)" :data-testid="`alert-answer-${x.code}`" @click="answer(a, x.code)">{{ x.label }}</button>
         </div>
         <div v-if="confirming === a.id" class="mt-2 rounded border border-line p-2" data-testid="side-closed-confirm">
           <p class="text-sm">{{ a.text }}</p>
@@ -191,7 +202,7 @@ onMounted(loadTab)
     </ul>
     <p v-else-if="isActive && !activeAlerts.loaded" class="text-sm text-ink-muted" data-testid="alerts-loading">Loading...<span v-if="stillLoading" class="block" data-testid="alerts-still-loading">{{ STILL_LOADING_TEXT }}</span></p>
     <EmptyState v-else :message="line" icon="bell" data-testid="alerts-empty" />
-    <PaperStrategies v-if="exitFor !== null" :key="exitFor" :exit-only-for="exitFor" :exit-alert-id="exitAlert" class="mt-3" data-testid="alerts-exit-door" @exit-placed="exitPlaced" @exit-closed="exitFor = null" @exit-done="exitDone = $event" />
+    <PaperStrategies v-if="exitFor !== null" :key="exitFor" :exit-only-for="exitFor" :exit-alert-id="exitAlert" class="mt-3" data-testid="alerts-exit-door" @exit-placed="exitPlaced" @exit-closed="exitClosed" @exit-not-opened="exitOpen = false" @exit-done="exitDone = $event" />
     <p v-if="exitDone" class="mt-3 text-sm font-semibold" role="status" data-testid="alerts-exit-done">{{ exitDone }}</p>
   </section>
 </template>

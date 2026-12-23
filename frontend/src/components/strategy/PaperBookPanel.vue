@@ -18,6 +18,8 @@
         <ExitButton :blocked="exitGate.blocked.value" :reason="exitGate.reason.value" class="h-8 rounded-lg border border-line px-3 font-medium disabled:opacity-50" data-testid="paper-exit-all" @click="emit('exit-all')">{{ EXIT_ALL_LABEL }}</ExitButton>
       </div>
     </div>
+    <!-- ADR-019 Q201 / ADR-017: the builder (this panel's only page) still shows the book from before an exit of unknown outcome: said here, beside the exit's own line -->
+    <p v-if="exitUnresolved" class="mt-2 text-right text-sm font-medium text-warn" role="status" data-testid="book-exit-unconfirmed">{{ EXIT_UNCONFIRMED_VIEW_TEXT }}</p>
 
     <!-- GC-TP step 8b (REQ-109 AC-10; Sensibull Drafts Mode 278-279): the strategy's Charges beside its P&L, each the book reply's
          text as sent; the Charges are never added to or taken from the P&L, and an absent one is a dash (never 0). -->
@@ -104,7 +106,7 @@ import { computed, ref, watch } from 'vue'
 import { TIME_UNAVAILABLE, istClock, istStamp, istTime } from '@/lib/displayFormat'
 import { CONTRACTS_CHANGED_TEXT, afterFigure } from '@/lib/tracking'
 import { bookNotLive, pausedText } from '@/lib/priceState'
-import { usePaperExit } from '@/lib/usePaperExit'
+import { EXIT_UNCONFIRMED_VIEW_TEXT, usePaperExit } from '@/lib/usePaperExit'
 import ExitButton from '@/components/strategy/ExitButton.vue'
 import AfterChargesTap from '@/components/common/AfterChargesTap.vue'
 import { PAPER_NO_FIGURE, STORED_CLOSE_PREFIX, withAsOf } from '@/lib/paperList'

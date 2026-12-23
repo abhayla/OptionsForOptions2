@@ -134,10 +134,6 @@ async def _warm(rig: _Rig, sid: int) -> None:
         await rig.get(url)
 
 
-@pytest.mark.xfail(strict=True, reason=(
-    "BLOCKED, not built: reading funds and basket together changes answers pinned by test_outcome_margin.py (a funds "
-    "failure makes NO basket call; D-36 round 2: funds 0.2 s + basket 0.2 s under one 0.3 s bound is 'could not be "
-    "read'). Needs an owner decision; see the Q1 phase 2 report. Remove this mark if it is built."))
 async def test_cold_margin_reads_funds_and_basket_together(rig: _Rig) -> None:
     sid = rig.ids[0]
     await _warm(rig, sid)

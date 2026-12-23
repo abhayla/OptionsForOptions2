@@ -29,6 +29,7 @@ const notAvailable = (s) => s.after_charges_reason_text ?? s.completed_reason_te
 import { STRATEGY_NAME_MAX, legsLine, nameLimitText, noMatchText, plainName, renameStrategy, searchStrategies, strategyListLabel } from '@/lib/saveDraft'
 import { isCompleted, isRunning, strategyStatusWord } from '@/lib/strategyStatus'
 import { CLOSED_HEADER, CLOSED_PREFIX, CLOSED_UNAVAILABLE_TEXT } from '@/lib/sharedStateText'
+import { LIST_FAILED_TEXT } from '@/lib/listFailed'
 import { useOrderPath } from '@/lib/orderPath'
 import PnlLine from '@/components/live/PnlLine.vue'
 import { recordLineOf } from '@/lib/positionKind'
@@ -72,7 +73,6 @@ const visible = computed(() => searchStrategies(shown.value, query.value))
 // S-05 (ADR-320): the list read shows a skeleton while it runs; a failure, or no answer within the page's limit, shows LoadFailed
 // with Retry (which reads again). A late answer after the limit is ignored (the user already saw the failure and may retry).
 const LIST_LIMIT_MS = 15000
-const LIST_LOAD_FAILED_TEXT = 'Could not load your strategies. Nothing was changed.'
 const loadFailed = ref(false)
 let readNo = 0
 // UX-05 (Lane L): true while a re-read of the list is in flight (after an Undo the row is on its way back): the list then says
@@ -182,7 +182,7 @@ async function confirmRename(row) {
       </template>
     </PageHeader>
     <ErrorMessage v-if="errorParts" :parts="errorParts" compact prefix="list-error" data-testid="list-error" />
-    <LoadFailed v-else-if="loadFailed" :text="LIST_LOAD_FAILED_TEXT" prefix="list-load" @retry="retryList" />
+    <LoadFailed v-else-if="loadFailed" :text="LIST_FAILED_TEXT" prefix="list-load" @retry="retryList" />
     <div v-else-if="!loaded" class="space-y-2" role="status" aria-label="Loading your strategies" data-testid="list-skeleton">
       <div v-for="n in 4" :key="n" class="h-9 animate-pulse rounded bg-line"></div>
     </div>

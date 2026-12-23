@@ -137,7 +137,7 @@
         <template v-else-if="step === 'sits'">
           <h2 class="h2">Situations</h2>
           <p class="mb-2 text-sm text-ink-muted">Possible approaches for each situation, never one best.</p>
-          <ul class="space-y-2 text-sm"><li v-for="s in work.situations ?? []" :key="s.id" :data-testid="`pb-sit-${s.id}`"><b>{{ s.id }} {{ s.name }}</b><span v-if="guidanceLabel(s.id)" class="chip ml-2 border-line bg-surface-muted text-xs text-ink-muted" :data-testid="`pb-sit-kind-${s.id}`">{{ guidanceLabel(s.id) }}</span>: {{ s.rule }}</li></ul>
+          <ul class="space-y-2 text-sm"><li v-for="s in work.situations ?? []" :key="s.id" :data-testid="`pb-sit-${s.id}`"><b>{{ s.id }} {{ s.name }}</b><span v-if="guidanceLabel(s.id)" class="chip ml-2 border-line bg-surface-muted text-xs text-ink-muted" :data-testid="`pb-sit-kind-${s.id}`">{{ guidanceLabel(s.id) }}</span>: {{ ruleWords(s.rule, current?.carry_gap_words) }}</li></ul>
         </template>
 
         <template v-else-if="step === 'limits'">
@@ -182,7 +182,7 @@ import SystemPlaybookAdmin from '@/components/adjustments/SystemPlaybookAdmin.vu
 import { PLAYBOOK_DELETE_CONFIRM_TEXT, PLAYBOOK_TEST_OUT_OF_V1_TEXT } from '@/lib/sharedStateText'
 import { PLAN_SAVE_TIMEOUT_MS } from '@/lib/adjustPlan'
 import { planSaveResult } from '@/lib/planSaveResult'
-import { STEPS, EXPIRY_KINDS, addStage, clone, dayRuleNotChecked, isDirty, labelMaps, refusalText, removeStage, ruleMembers, said, stagesOf, summaryLines,
+import { STEPS, EXPIRY_KINDS, addStage, clone, dayRuleNotChecked, isDirty, labelMaps, refusalText, removeStage, ruleMembers, ruleWords, said, stagesOf, summaryLines,
   valuesOf } from '@/lib/playbookEditor'
 
 const route = useRoute()

@@ -48,6 +48,7 @@ class _Held:
     feed: Any
     handle: int
     expires: float
+    since: float  # when the token was first held (a renewal keeps it): a read's wait is counted from here
 
 
 class ReadLease:
@@ -67,6 +68,18 @@ class ReadLease:
     def holds(self, feed: Any, instrument_id: str) -> bool:
         held = self._held.get(instrument_id)
         return held is not None and held.feed is feed
+
+    def first_held(self, feed: Any, instrument_id: str) -> float | None:
+        """The loop time the token's wait is counted from, or None when it is not held."""
+        held = self._held.get(instrument_id)
+        return held.since if held is not None and held.feed is feed else None
+
+    def count_from(self, feed: Any, ids: Any, since: float) -> None:
+        """Count the wait of ``ids`` from ``since`` when that is earlier (one request's deadline covers its tokens)."""
+        for i in ids:
+            held = self._held.get(i)
+            if held is not None and held.feed is feed:
+                held.since = min(held.since, since)
 
     def in_use(self, instrument_id: str) -> int:
         return self._pins.get(instrument_id, 0)
@@ -100,7 +113,7 @@ class ReadLease:
             except KeyError:
                 unknown.add(i)
                 continue
-            self._held[i] = _Held(feed, handle, now + seconds)
+            self._held[i] = _Held(feed, handle, now + seconds, now)
             if pin:
                 self._pins[i] = self._pins.get(i, 0) + 1
         self._evict_over_cap(now)

@@ -40,14 +40,38 @@ CONNECT_TIMEOUT_S, PING_TIMEOUT_S = 10, 5
 def _test_on_checkout(dbapi_connection: Any, _record: Any, _proxy: Any) -> None:
     """#631: a pooled connection the server or network dropped, or one gone silent (a broken tunnel), is replaced
     before a request uses it. Not ``pool_pre_ping``: that has no time limit, and after one its close never returns on
-    a silent link, so the connection is aborted here (``terminate``) and every older pooled one is replaced too."""
+    a silent link, so the connection is aborted here (``terminate``) and every older pooled one is replaced too.
+
+    The test costs no extra round trip: it sends now the BEGIN that SQLAlchemy would send before the first statement
+    (``_start_transaction`` / ``_started``: private, SQLAlchemy is pinned; a test fails if they change).
+    So after ``engine.connect()`` run the first statement straight away: the transaction is already open, and the role's
+    idle-in-transaction limit (60 s) applies to it."""
+
+    async def check(raw: Any) -> None:
+        await dbapi_connection._start_transaction()
+        if not dbapi_connection._started:  # autocommit sends no BEGIN, so nothing has been tested yet
+            await raw.execute("SELECT 1")
+
     try:
-        dbapi_connection.run_async(lambda c: asyncio.wait_for(c.execute("SELECT 1"), PING_TIMEOUT_S))
+        dbapi_connection.run_async(lambda c: asyncio.wait_for(check(c), PING_TIMEOUT_S))
     except BaseException as e:  # a caller's own shorter limit (a cancel) too: a graceful close would never return
         dbapi_connection.driver_connection.terminate()
         if not isinstance(e, Exception):
             raise
         raise exc.InvalidatePoolError(f"pooled database connection is dead ({type(e).__name__})") from e
+
+
+def _apply_options_before_begin(dialect: Any) -> None:
+    """The check above has already sent BEGIN. SQLAlchemy drops it itself for a new isolation level, but not for
+    ``postgresql_readonly`` / ``postgresql_deferrable``, which would then be silently ignored: drop it here too."""
+    def dropping_begin(set_option: Any) -> Any:
+        def apply(connection: Any, value: Any) -> None:
+            connection.rollback()  # no statement has run: SQLAlchemy refuses these inside a transaction
+            set_option(connection, value)
+        return apply
+
+    dialect.set_readonly = dropping_begin(dialect.set_readonly)
+    dialect.set_deferrable = dropping_begin(dialect.set_deferrable)
 
 
 @lru_cache
@@ -60,6 +84,7 @@ def get_engine() -> AsyncEngine:
         connect_args={"server_settings": {"jit": "off"}, "timeout": CONNECT_TIMEOUT_S},
     )
     event.listen(engine.sync_engine, "checkout", _test_on_checkout)
+    _apply_options_before_begin(engine.sync_engine.dialect)
     step_timing.install_db_events(engine.sync_engine)  # per-request db ms / query count on the request log line
     _install_query_counter(engine.sync_engine)
     return engine

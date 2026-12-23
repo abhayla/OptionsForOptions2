@@ -40,7 +40,6 @@ import contextvars
 import copy
 import datetime
 import hashlib
-import json
 import logging
 import math
 import os
@@ -54,6 +53,7 @@ from typing import Final, Protocol
 from urllib.parse import parse_qs
 
 from ofo.errors import KITE_RATE_LIMIT_ALERT_BODY, KITE_RATE_LIMIT_ALERT_TITLE, ZERODHA_BUSY_TEXT
+from ofo.timeutil import IST
 
 log = logging.getLogger("ofo.broker.rate_limit")
 
@@ -155,34 +155,11 @@ class Notifier(Protocol):
 
 
 class LogNotifier:
-    """No ``NOTIFIER_URL`` / no transport wired: the alert is logged as not sent."""
+    """No sender installed (``install_notifier``): the alert is logged as not sent."""
 
     def send(self, payload: Mapping[str, str]) -> bool:
         log.warning("alert NOT sent (no Notifier transport): %s", payload.get("title", ""))
         return False
-
-
-class HttpNotifier:
-    """``POST {url}/notify`` through an injected ``post(url, headers, body_json) -> bool``; URL and key come from the
-    environment, never the repo. The body never carries a token."""
-
-    def __init__(self, url: str, key: str, post: Post) -> None:
-        self._url, self._key, self._post = url.rstrip("/"), key, post
-
-    def send(self, payload: Mapping[str, str]) -> bool:
-        return self._post(self._url + "/notify", {"X-Notifier-Key": self._key, "Content-Type": "application/json"},
-                          json.dumps(dict(payload)))
-
-
-class Post(Protocol):
-    def __call__(self, url: str, headers: dict[str, str], body: str) -> bool: ...
-
-
-def notifier_from_env(environ: Mapping[str, str], post: Post | None = None) -> Notifier:
-    url = environ.get("NOTIFIER_URL", "").strip()
-    if not url or post is None:
-        return LogNotifier()
-    return HttpNotifier(url, environ.get("NOTIFIER_KEY", ""), post)
 
 
 class Pacer(Protocol):
@@ -382,10 +359,13 @@ class RateLimiter:
             alert = len(self._recent) >= ALERT_THRESHOLD and now - self._last_alert >= ALERT_WINDOW_SECONDS
             if alert:
                 self._last_alert = now
-            recent = len(self._recent)
         log.warning("kite 429 group=%s user=%s count=%d", group, user_ref, count)
         if alert:
-            self._alert(recent)
+            self._alert()
+
+    def set_notifier(self, notifier: Notifier) -> None:
+        with self._lock:
+            self._notifier = notifier
 
     def set_app_key(self, app_key: str) -> None:
         """The app's api key, installed at startup from the broker settings (``.env`` included): keyless requests
@@ -403,11 +383,11 @@ class RateLimiter:
         with self._lock:
             return self._counts.get((group, user_ref), 0)
 
-    def _alert(self, recent: int) -> None:
+    def _alert(self) -> None:
         payload = {"project": "optionsforoptions2", "severity": "warning", "type": "kite_rate_limit",
                    "title": KITE_RATE_LIMIT_ALERT_TITLE,
-                   "body": KITE_RATE_LIMIT_ALERT_BODY.format(recent=recent),
-                   "dedupeKey": "kite-429-burst"}
+                   "body": KITE_RATE_LIMIT_ALERT_BODY,
+                   "dedupeKey": f"kite-429-burst-{datetime.datetime.now(IST):%Y-%m-%d-%H}"}  # at most one an hour
         try:
             sent = self._notifier.send(payload)
         except Exception:  # noqa: BLE001 - an alert failure must never block or fail a Kite read
@@ -451,6 +431,11 @@ def _count(which: int) -> None:
     sends = _SENDS.get()
     if sends is not None:
         sends[which] += 1
+
+
+def install_notifier(notifier: Notifier) -> None:
+    """App and worker startup: where the process limiter's alert goes (``ofo_app.rate_limit_alert``)."""
+    current().set_notifier(notifier)
 
 
 def install_app_key(app_key: str) -> None:
