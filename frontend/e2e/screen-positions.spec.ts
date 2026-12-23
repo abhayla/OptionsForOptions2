@@ -20,7 +20,7 @@ const T_NOW = '2026-11-26T10:00:00+05:30'
 const NOW_TEXT = '26 Nov 2026, 10:00:00 IST'
 const PAUSED = 'Paper P&L paused - prices not live'
 const NO_FIGURE = '—'
-const LIST_FAILED = 'Could not load this list. Nothing was changed.' // D-TD-2 / I-86 (FC2): no server message = ONE sentence and a Retry; pending owner read
+const LIST_FAILED = 'Could not load this list.' // D-TD-2 / I-86 (FC2), ADR-330 (85): no server message = ONE sentence and a Retry
 const NEUTRAL = {
   what: 'The page could not get an answer from the server.',
   impact: 'The numbers on this page are not shown, so none of them can be mistaken for current values.',
