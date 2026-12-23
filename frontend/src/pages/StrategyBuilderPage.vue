@@ -35,6 +35,7 @@ import PaperConfirmDialog from '@/components/strategy/PaperConfirmDialog.vue'
 import ExitButton from '@/components/strategy/ExitButton.vue'
 import LoadFailed from '@/components/common/LoadFailed.vue'
 import { REAL_STORED_NOT_REFRESHED_TEXT, REAL_TAG_TEXT, basisTextFor, recordLineOf } from '@/lib/positionKind'
+import { isRunning, isUnknownStatus } from '@/lib/strategyStatus'
 import { ADD_UNKNOWN_TEXT, PAPER_REREAD_FAILED_TEXT, RETRY_LABEL, closedBannerFor } from '@/lib/sharedStateText'
 import {
   DISCARD_LABEL, PAPER_BOOK_UNMATCHED, PAPER_BOOK_UNREADABLE, PAPER_MODE_LABEL, PAPER_PENDING_UNREADABLE, PAPER_REREAD_DELAYS_MS, REVIEW_AND_ADD_LABEL, confirmRowsFor, paperOrdersFor, pendingText, readPaperBook,
@@ -705,8 +706,10 @@ async function recheckUnknownAdd() { // the builder's own reads of its unknown a
 const exitOrigin = ref(false) // the pending edits came from Exit all or a per-leg Exit; stays true until they are posted or discarded (ADR-328 (4))
 // P10: the strategy the Plan watch reads: the saved id, or in Drafts Mode (savedId stays null there) the paper book's own integer id
 const planWatchId = computed(() => (Number.isInteger(savedId.value) ? savedId.value : Number.isInteger(paper.value?.book?.strategy_id) ? paper.value.book.strategy_id : null))
-const monitoring = useMonitoringState(() => (planWatchId.value ? [planWatchId.value] : [])) // Lane Y item 1: one read
-const planUnwatched = computed(() => { const e = planWatchId.value ? monitoring.entryOf(planWatchId.value) : null; return !!e && e.watch_state !== 'active' })
+// issue 627: the Compare view (?adjust=N) is a running trade too; only a trade the server calls Draft or Completed is left out (an unread one is kept)
+const compareWatchId = computed(() => { const row = bookRows.value[adjustId.value]; return adjustId.value && (isRunning(row) || isUnknownStatus(row)) ? +adjustId.value : null })
+const monitoring = useMonitoringState(() => [adjustId.value ? compareWatchId.value : planWatchId.value].filter(Boolean)) // Lane Y item 1: one read
+const planUnwatched = computed(() => monitoring.entryOf(planWatchId.value)?.watch_state !== 'active') // no answer yet = not watched
 const paperTotal = computed(() => (paper.value ? paperPnlBlock(paper.value.book, paperBookFailed.value) : null))
 function reviewPending(fromExit = false, only = null, info = null) { // the "Review and add" button passes its click event: only `true` marks an Exit; `only`: ADR-330 (49), a leg's own exit rows
   const shown = only ?? pendingOrders.value
@@ -1726,6 +1729,7 @@ const leaveGuard = useLeaveBuilder({
     <MarketClosedBanner v-if="closedBanner" class="mt-2" :prices-at="closedBanner.at" :server-text="closedBanner.text ?? null" />
     <p v-if="orderPathNotice" class="mt-2 text-sm text-ink-muted" data-testid="order-path-off-notice">{{ ORDER_PATH_OFF_SENTENCE }}</p>
 
+    <MonitoringBadge v-if="compareWatchId" :entry="monitoring.entryOf(compareWatchId)" class="mt-3" />
     <AdjustCompare v-if="adjustId" :key="adjustId" :strategy-id="adjustId" :picked="pickedIds" :opportunities="opportunityIds" :kind="adjustKind" @prepare="prepareApproach" />
     <div v-else class="mt-3 grid grid-cols-1 gap-4 min-[1100px]:grid-cols-[minmax(480px,572px)_minmax(0,1fr)]" data-testid="builder-columns">
       <div
@@ -1894,6 +1898,9 @@ const leaveGuard = useLeaveBuilder({
 
         <!-- GC-ICFIX 21 (X-7, ADR-259): a strategy with orders and no open leg (Completed) has no tracking panel; its history stays readable. Not strategyStatus.js: a practice strategy opens from GET /paper/strategies/{id}, which carries no status. -->
         <AdjustSteps v-if="paper && savedId && !showNumbers && state === 'no-draft' && !opening" :strategy-id="savedId" />
+
+        <!-- issue 627: with no numbers on screen (loading, error, refused) the badge still shows; with numbers it sits above the tracking panel -->
+        <MonitoringBadge v-if="planWatchId && !paperCompleted && !showNumbers" :entry="monitoring.entryOf(planWatchId)" class="mt-4" />
 
         <div v-if="showNumbers" :class="updating || keptWhileLoading ? 'opacity-60' : ''" :data-updating="updating || keptWhileLoading ? 'true' : 'false'" data-testid="numbers">
           <!-- UI study Region E: the data-health strip at the top of the summary, now only for stale legs and the

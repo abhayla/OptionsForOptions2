@@ -318,7 +318,7 @@ const heldTotals = ref(null) // ADR-330 (80): the server's "Held at my broker P&
 const showClosed = ref(false)
 const shown = computed(() => visibleGroups(items.value ?? [], showClosed.value))
 const listed = computed(() => shown.value.filter(inFilter)) // ADR-330 (80): the cards the Positions filter draws
-const unwatched = (id) => { const e = monitoring.entryOf(id); return !!e && e.watch_state !== 'active' }
+const unwatched = (id) => monitoring.entryOf(id)?.watch_state !== 'active' // no answer yet = not watched (issue 627)
 const monitoring = useMonitoringState(() => shown.value.filter((g) => g.openCount).map((g) => g.id)) // Lane Y item 1: one read for every open row
 const errorParts = ref(null)
 // D-05 r3: a failed or unreadable refresh with a list on screen: figures paused, no exit from old prices
