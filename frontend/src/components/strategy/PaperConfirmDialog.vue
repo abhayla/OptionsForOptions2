@@ -62,7 +62,7 @@
     <!-- Owner 28 Nov (ADR-330 (58)): a REAL position's dialog says before the press that the action is only stored; never "not a real trade" -->
     <p v-if="kindLocked" class="mt-3 text-sm font-semibold text-red-700" role="alert" data-testid="kind-locked">{{ KIND_UNREAD_LINE }}</p>
     <p v-else-if="isReal" class="mt-3 text-sm font-semibold text-warn" role="note" data-testid="real-not-sent">{{ realDialogText }}</p>
-    <p v-else class="mt-3 text-xs text-ink-muted" data-testid="paper-not-real">{{ PAPER_NOT_REAL_TEXT }}</p>
+    <p v-else-if="!heldActive" class="mt-3 text-xs text-ink-muted" data-testid="paper-not-real">{{ PAPER_NOT_REAL_TEXT }}</p>
     <!-- fix/paper-dialog-safe (ADR-017): a stored order is never offered again; an answer of unknown outcome sends the user to the
          Orderbook first and keeps Confirm locked for PAPER_UNKNOWN_HOLD_MS; a refusal (4xx: nothing stored) unlocks after an edit -->
     <!-- GC-ICFIX Issue 6: these result lines sit in the frame's pinned status area (not the scrolling body), so they show with the buttons -->
