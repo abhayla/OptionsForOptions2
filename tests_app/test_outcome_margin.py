@@ -227,7 +227,7 @@ def test_shortfall_compares_the_figures_shown(needed, available, shown, short) -
     assert (str(m.needed), str(m.available)) == shown and m.shortfall is short
 
 
-async def test_the_owner_client_bounds_each_call_below_the_read_timeout(monkeypatch) -> None:
+async def test_the_owner_client_bounds_each_call_at_the_read_timeout(monkeypatch) -> None:
     async def stored(_config):
         return FAKE_ACCESS
 
@@ -235,7 +235,7 @@ async def test_the_owner_client_bounds_each_call_below_the_read_timeout(monkeypa
                                                                  _stored_token=stored))
     client = await live_market.owner_margin_client()
     timeout = client._call.keywords["timeout"]
-    assert timeout * 2 <= outcome_margin.READ_TIMEOUT_SECONDS  # funds + basket together never outlive the read
+    assert timeout == outcome_margin.READ_TIMEOUT_SECONDS  # #807: the calls run together, each has the whole limit
     seen = {}
 
     def door(_url, *, method="GET", data=None, headers=None, timeout=None):  # W-080: every send goes via the door
@@ -304,7 +304,7 @@ async def test_kite_unreadable_is_the_could_not_read_text_and_retried_only_after
     assert len(t.calls) == calls
     mono.now += outcome_margin.RETRY_SECONDS
     await margin_answer(s, CTX, plan())
-    assert len(t.calls) == calls + 1  # the funds read fails first, so one call per retry
+    assert len(t.calls) == calls + 2  # one retry = the funds and the basket read, sent together
 
 
 async def test_a_403_says_the_login_is_needed() -> None:
@@ -705,19 +705,42 @@ async def test_closing_basket_shows_zerodha_zero() -> None:
     assert "Zerodha's own margin figure is ₹0.00" in str(m.reason)
 
 
-async def test_d36_round2_one_overall_bound_covers_the_funds_and_the_basket_read() -> None:
-    """D-36 round 2: with the request's shared funds read, a margin read is still bounded by ONE READ_TIMEOUT (here
-    0.3 s): funds 0.2 s then basket 0.2 s is 0.4 s together and must be "could not be read", though each alone fits."""
+@pytest.mark.parametrize("shared", [False, True], ids=["own-funds-read", "request-funds-read"])
+async def test_807_two_slow_calls_that_each_fit_the_limit_are_shown_not_failed(shared) -> None:
+    """Issue 807: funds 0.2 s and basket 0.2 s under a 0.3 s limit is a successful read. The calls run together and
+    the limit is each call's own, never the sum of the two."""
     from ofo_app.outcome_margin import RequestFunds  # noqa: PLC0415
 
+    src = source(Transport(delay=0.2), limits=MarginLimits(timeout=0.3))
+    margin = await src.margin_for(OWNER_SESSION, outcome_margin.basket_orders(CTX.provider, plan()),
+                                  RequestFunds() if shared else None)
+    assert margin.state == "CHECKED" and (str(margin.needed), str(margin.available)) == ("7065.50", "671.50")
+
+
+@pytest.mark.parametrize("slow_call", ["/user/margins", "/margins/basket"])
+async def test_807_one_call_over_its_limit_is_could_not_read(slow_call) -> None:
     class Slow(Transport):
         def __call__(self, method, url, headers, body):
-            time.sleep(0.2)
+            if slow_call in url:
+                time.sleep(0.3)
             return super().__call__(method, url, headers, body)
 
-    src = source(Slow(), limits=MarginLimits(timeout=0.3))
-    margin = await src.margin_for(OWNER_SESSION, outcome_margin.basket_orders(CTX.provider, plan()), RequestFunds())
+    margin = await margin_answer(source(Slow(), limits=MarginLimits(timeout=0.1)), CTX, plan())
     assert margin == outcome_margin.margin_unreadable()
+    await asyncio.sleep(0.4)
+
+
+async def test_807_when_both_calls_fail_the_funds_failure_is_the_one_shown() -> None:
+    """Which call answers first must not change the words: the funds read's failure decides."""
+    class Both(Transport):
+        def __call__(self, method, url, headers, body):
+            self.calls.append((method, url, body))
+            if url.endswith("/user/margins"):
+                time.sleep(0.05)
+                return HTTPStatus.FORBIDDEN, "{}"
+            return HTTPStatus.INTERNAL_SERVER_ERROR, "{}"
+
+    assert await margin_answer(source(Both()), CTX, plan()) == MARGIN
 
 
 async def test_d36_round2_the_login_is_opened_once_for_a_request_not_once_per_basket() -> None:

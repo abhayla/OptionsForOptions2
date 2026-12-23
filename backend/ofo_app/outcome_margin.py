@@ -62,8 +62,10 @@ from ofo_app.kite_margin import BasketOrder, KiteMargin, KiteMarginError
 
 log = logging.getLogger("ofo_app.outcome_margin")
 
-READ_TIMEOUT_SECONDS: Final = 8.0  # one funds read + one basket read, together
-#: Each of the two HTTP calls gets half the read timeout, so a worker thread never outlives READ_TIMEOUT_SECONDS.
+#: Issue 807: the funds read and the basket read run together and EACH has this whole limit (never their sum), so a
+#: slow answer that did arrive is not shown as failed; a whole margin read still ends within it.
+READ_TIMEOUT_SECONDS: Final = 8.0
+#: the socket timeout of the other short Zerodha reads that share this module's limit (positions and the like)
 CALL_TIMEOUT_SECONDS: Final = READ_TIMEOUT_SECONDS / 2
 RETRY_SECONDS: Final = 30.0  # a failed read is not retried sooner (Kite rate limits; a push asks every second)
 CACHE_SIZE: Final = 256  # plans kept per process (all users together); the oldest is dropped first
@@ -106,18 +108,25 @@ def basket_orders(provider: MarketDataProvider, legs: Sequence[PlannedOrderIn]) 
     return tuple(orders)
 
 
-def _read(client: KiteMargin, orders: tuple[BasketOrder, ...]) -> tuple[Decimal, Decimal, Decimal, Decimal]:
-    """In a worker thread: Zerodha's available funds, then the basket's required total (ours, ADR-094), Zerodha's
-    own figure and the ADR-094 top-up inside the required total."""
-    available = client.fetch_available_funds()
-    basket = client.fetch_basket_margin(orders)
-    return available, basket.required_total, basket.zerodha_total, basket.top_up
-
-
 def _read_basket(client: KiteMargin, orders: tuple[BasketOrder, ...]) -> tuple[Decimal, Decimal, Decimal]:
     """In a worker thread: the basket's required total (ours, ADR-094), Zerodha's own figure and the top-up."""
     basket = client.fetch_basket_margin(orders)
     return basket.required_total, basket.zerodha_total, basket.top_up
+
+
+async def _read_together(client: KiteMargin, orders: tuple[BasketOrder, ...], limit: float,
+                         funds: RequestFunds | None) -> tuple[Decimal, Decimal, Decimal, Decimal]:
+    """Zerodha's available funds and this basket's margin, read at the same time, each under its own ``limit`` (issue
+    807): (available, our required total, Zerodha's own figure, the ADR-094 top-up). ``funds`` (D-36): the request's
+    one funds read. When both fail the funds failure is raised, whichever answered first. No call is retried."""
+    available = (asyncio.wait_for(asyncio.to_thread(client.fetch_available_funds), limit) if funds is None
+                 else funds.value(client))
+    got = await asyncio.gather(available, asyncio.wait_for(asyncio.to_thread(_read_basket, client, orders), limit),
+                               return_exceptions=True)
+    for answer in got:
+        if isinstance(answer, BaseException):
+            raise answer
+    return (got[0], *got[1])
 
 
 class RequestFunds:
@@ -227,14 +236,7 @@ class OutcomeMargin:
             client = await asyncio.wait_for(self._open() if funds is None else funds.client(self._open), timeout)
             if client is None:  # no stored session after all
                 return MARGIN, False
-            if funds is None:
-                available, needed, broker_needed, top_up = await asyncio.wait_for(
-                    asyncio.to_thread(_read, client, orders), timeout)
-            else:  # D-36 (a): the request's one funds figure, then this basket; ONE bound covers both (round 2)
-                async def both() -> tuple[Decimal, Decimal, Decimal, Decimal]:
-                    got = await funds.value(client)
-                    return (got, *await asyncio.to_thread(_read_basket, client, orders))
-                available, needed, broker_needed, top_up = await asyncio.wait_for(both(), timeout)
+            available, needed, broker_needed, top_up = await _read_together(client, orders, timeout, funds)
         except KiteMarginError as exc:
             log.warning("outcome margin: Zerodha could not be read: %s", exc.code)
             if exc.code == MARGIN_BUSY_CODE:

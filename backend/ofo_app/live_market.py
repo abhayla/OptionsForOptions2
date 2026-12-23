@@ -43,7 +43,7 @@ from ofo_app.feed_bus import BusSocket
 from ofo_app.kite_margin import KiteMargin, urllib_transport
 from ofo_app.kite_reads import TOKEN_CODE, KiteReadError, KiteReads
 from ofo_app.live_push import LiveFeed
-from ofo_app.outcome_margin import CALL_TIMEOUT_SECONDS, OutcomeMargin
+from ofo_app.outcome_margin import CALL_TIMEOUT_SECONDS, READ_TIMEOUT_SECONDS, OutcomeMargin
 from ofo_app.routes.outcome import MarketContext, server_now
 
 log = logging.getLogger("ofo_app.live_market")
@@ -442,8 +442,9 @@ def current_session() -> tuple[str, bytes | None] | None:
 
 
 def margin_client(api_key: str, access_token: str) -> KiteMargin:
-    """A margin client with each call bounded so the worker thread never outlives the outcome read timeout."""
-    transport = functools.partial(urllib_transport, timeout=CALL_TIMEOUT_SECONDS)
+    """A margin client with each call bounded so the worker thread never outlives the outcome read timeout. Each call
+    has the whole limit (issue 807: the outcome read runs its two calls together)."""
+    transport = functools.partial(urllib_transport, timeout=READ_TIMEOUT_SECONDS)
     return KiteMargin(api_key=api_key, access_token=access_token, transport=transport)
 
 
