@@ -278,3 +278,19 @@ async def test_the_same_check_runs_when_the_alert_side_changes(db):
     assert "within 1.2% of a sold strike" in refused.json()["reason"]
     assert own.status_code == HTTPStatus.CONFLICT, own.text
     assert "This alert fires within 1.25% of a sold strike" in own.json()["what_happened"]
+
+
+async def test_the_save_checks_playbook_read_equals_the_stores_active_one_for_every_type(db):
+    """The check reads playbooks with its own queries (the order-closure wall): they answer as ``active_for``."""
+    from ofo.adjustment.playbook_types import SHOWN_NAMES  # noqa: PLC0415
+    from ofo_app import playbook_store, roll_setting_check  # noqa: PLC0415
+
+    own = dict((await playbook_store.active_for(db, "owner", "ic")).body)
+    made = await playbook_store.create(db, "owner", "ic", "Mine", own)
+    await playbook_store.make_active(db, "owner", made.id)
+    for kind in SHOWN_NAMES:
+        want = (await playbook_store.active_for(db, "owner", kind)).body["triggers"]
+        got = (await roll_setting_check.active_body(db, "owner", kind))["triggers"]
+        for tid in ("T-01", "T-03"):
+            assert [str(x) for x in got[tid]["weekly"]] == [str(x) for x in want[tid]["weekly"]], (kind, tid)
+            assert got[tid]["on"] == want[tid]["on"], (kind, tid)
