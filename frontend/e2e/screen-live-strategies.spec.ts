@@ -14,7 +14,7 @@ import {
   stubLive, row, ok, gate, paperBookOf, savedOf, paperGroup, paperList, computed, oleg, CATALOGUE_PARTS, NEUTRAL, type Stub, type Row, type Reply,
 } from './support/live-card-stub'
 
-const LIST_FAILED = 'Could not load this list. Nothing was changed.' // D-TD-2 / I-86 (FC2): no server message = ONE sentence and a Retry; pending owner read
+const LIST_FAILED = 'Could not load this list.' // D-TD-2 / I-86 (FC2), ADR-330 (85): no server message = ONE sentence and a Retry
 const BASE = process.env.REPLAY_URL || 'http://127.0.0.1:4205'
 const LIVE = `${BASE}/strategies/live-strategies`
 const OPPS = `${BASE}/positions/adjustment-opportunities`

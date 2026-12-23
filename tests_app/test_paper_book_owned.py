@@ -15,7 +15,7 @@ import pytest
 from sqlalchemy import text
 from ofo.strategy import stored_form as sf
 from ofo_app import db as app_db
-from ofo_app import paper_book, paper_store
+from ofo_app import held_entry_store, paper_book, paper_store
 from ofo_app import strategy_store as store
 from ofo_app.routes import broker as broker_route
 from ofo_app.routes import outcome as outcome_route
@@ -95,7 +95,7 @@ class _Session:
         return self._conn
 
 
-async def _read_plan_after(db, monkeypatch, then, *, resave_without_first=False):
+async def _read_plan_after(db, monkeypatch, then, *, resave_without_first=False, repriced=()):
     """A condor placed exactly as planned, then ``then(contract_ids, sides)`` -> further orders."""
     user = _user()
     _, draft = await _with_draft(db, user)
@@ -104,7 +104,8 @@ async def _read_plan_after(db, monkeypatch, then, *, resave_without_first=False)
                for cid, x in zip(draft.saved.contract_ids, draft.saved.definition.legs, strict=True)]
     stored = await store.update(db, user, draft.id, await store.build_definition(db, "NIFTY", choices),
                                 expected_revision=draft.revision)
-    legs = await paper_book.load_plan_owned(db, user, stored.id)
+    legs = sf.parse_json((await db.execute(text(
+        "SELECT definition::text FROM public.strategies WHERE id = :id"), {"id": stored.id})).scalar_one())["legs"]
     cids = [int(x["contract_id"]) for x in legs]
     sides = [str(x["action"]) for x in legs]
     qty = int(legs[0]["quantity"])
@@ -119,6 +120,11 @@ async def _read_plan_after(db, monkeypatch, then, *, resave_without_first=False)
     if resave_without_first:  # the definition saved again as the held subset
         current = await store.load(db, user, stored.id)
         await store.update(db, user, stored.id, await store.build_definition(db, "NIFTY", choices[1:]),
+                           expected_revision=current.revision)
+    for price in repriced:  # Save again with new planned prices, same contracts
+        current = await store.load(db, user, stored.id)
+        again = [sf.LegChoice(x.contract_id, x.action, x.quantity, sf.LegEntry(Decimal(price), AT)) for x in choices]
+        await store.update(db, user, stored.id, await store.build_definition(db, "NIFTY", again),
                            expected_revision=current.revision)
     monkeypatch.setattr(app_db, "get_sessionmaker", lambda: lambda: _Session(db))
     monkeypatch.setattr(broker_route, "current_user_ref", lambda: user)
@@ -147,3 +153,41 @@ async def test_the_plan_is_read_while_every_leg_is_held_as_planned(db, monkeypat
 ])
 async def test_the_plan_is_not_read_once_the_book_no_longer_holds_it_as_planned(db, monkeypatch, then, resave):
     assert await _read_plan_after(db, monkeypatch, then, resave_without_first=resave) is None
+
+
+@pytest.mark.parametrize("repriced", [("12.00",), ("12.00", "14.00")], ids=["saved_again_once", "saved_again_twice"])
+async def test_saving_again_keeps_the_plan_the_trade_was_opened_with(db, monkeypatch, repriced):
+    plan = await _read_plan_after(db, monkeypatch, lambda c, s, q: [], repriced=repriced)
+    assert plan is not None
+    assert {price for _, _, price in plan.values()} == {Decimal("10.00")}
+
+
+async def test_a_price_saved_before_the_first_paper_order_is_the_plan(db):
+    user = _user()
+    _, draft = await _with_draft(db, user)
+
+    async def save(price):
+        current = await store.load(db, user, draft.id)
+        legs = current.saved.definition.legs
+        choices = [sf.LegChoice(cid, x.action, x.quantity, sf.LegEntry(Decimal(price), AT))
+                   for cid, x in zip(current.saved.contract_ids, legs, strict=True)]
+        await store.update(db, user, draft.id, await store.build_definition(db, "NIFTY", choices),
+                           expected_revision=current.revision)
+
+    await save("9.00")
+    await save("11.00")
+    assert await paper_book.load_plan_owned(db, user, draft.id) is None  # not opened yet: there is no plan on record
+    cid = (await store.load(db, user, draft.id)).saved.contract_ids[0]
+    await paper_store.place(db, user, draft.id, [paper_store.NewOrder(cid, "BUY", 65, Decimal("10.00"), "open", AT)])
+    await save("13.00")
+    opened = await paper_book.load_plan_owned(db, user, draft.id)
+    assert {Decimal(str(leg["planned_entry"])) for leg in opened} == {Decimal("11.00")}
+    assert await paper_book.load_plan_owned(db, _user(), draft.id) is None  # another user's: nothing
+
+
+async def test_a_trade_typed_in_as_held_has_no_opening_plan(db):
+    user = _user()
+    sid = await _booked_strategy(db, user)
+    assert await paper_book.load_plan_owned(db, user, sid) is not None
+    await held_entry_store.record(db, sid, AT, "Zerodha")
+    assert await paper_book.load_plan_owned(db, user, sid) is None

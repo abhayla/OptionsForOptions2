@@ -124,3 +124,20 @@ def test_partial_exit_keeps_booked_in_the_original_only() -> None:
     assert (got.max_profit, got.max_loss) == (D("5850.00"), D("-650.00"))
     # from the LTP: credit 30 x 65 = 1950, wing 6500
     assert (got.profit_left, got.loss_left) == (D("1950.00"), D("-4550.00"))
+
+
+def test_a_max_profit_that_is_only_the_value_at_index_zero_is_flagged_692() -> None:
+    """#692 item 1: a lone bought put's "max profit" is the payoff with the index at 0, and the book says so."""
+    terms = {"1": ContractTerms(Instrument.PE, D("22600"), EXPIRY)}
+    view = net_positions([PaperOrder("1", "BUY", LOT, D("60"), "open", T0)], {})
+    got = book_extremes(view, terms, {})
+    assert got.max_profit == (D("22600") - D("60")) * LOT
+    assert got.max_profit_at_zero is True
+
+
+def test_a_defined_risk_book_and_a_closed_book_are_not_flagged_692() -> None:
+    orders, terms, live = _real()
+    assert book_extremes(net_positions(orders, live), terms, live).max_profit_at_zero is False
+    closed = [PaperOrder("1", "BUY", LOT, D("60"), "open", T0), PaperOrder("1", "SELL", LOT, D("70"), "exit", T0)]
+    got = book_extremes(net_positions(closed, {}), {"1": ContractTerms(Instrument.PE, D("22600"), EXPIRY)}, {})
+    assert got.max_profit_at_zero is False

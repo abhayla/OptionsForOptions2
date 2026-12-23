@@ -1,6 +1,8 @@
 """The issue-65 repair tool (``scripts/repair_rule_entry_baseline.py``) on a throwaway DB: dry run counts the class and
 writes nothing; ``--apply`` turns seen_clear on for exactly the rows NOT true at the real entry; held_at_entry and the
-row count never change; a second run finds the class empty for those rows (re-runnable).
+writes nothing; ``--apply`` turns seen_clear on for exactly the rows NOT true at the real entry; held_at_entry and the
+row count never change; a second --apply finds the class empty for those rows (re-runnable). Without the stored entry
+fill (which holds the entry legs), or on a strategy adjusted / changed since entry, it writes nothing.
 
 Setup: scenario ADJ-02 (iron condor, 23500 CE short), entry facts stored with a spot far from both shorts (T-01 false
 at entry), and two stored rows held at entry, not seen clear: T-01 (false at entry -> repaired) and a rule the entry
@@ -8,8 +10,9 @@ cannot compute (T-07, P&L: not known at entry -> left, counted; T-03 now has its
 """
 from __future__ import annotations
 
-import importlib.util
+import dataclasses
 import datetime
+import importlib.util
 from decimal import Decimal
 from pathlib import Path
 
@@ -42,11 +45,29 @@ async def test_dry_run_counts_and_apply_repairs_only_rows_false_at_the_real_entr
     sid, scn = await bw._seeded(app_db_url, monkeypatch)
 
     async def position_of(strategy_id: int):
-        tracked = await read_tracked(strategy_id, None)
-        return None if tracked is None else tracked.position
+        return await read_tracked(strategy_id, None)
+
+    def changed(**position_or_count):
+        """The same read with the strategy changed since entry (or not knowable)."""
+        async def read(strategy_id: int):
+            tracked = await read_tracked(strategy_id, None)
+            if "legs" in position_or_count:
+                first, *rest = tracked.position.legs
+                rolled = dataclasses.replace(first, strike=first.strike + 100)
+                return dataclasses.replace(tracked, position=dataclasses.replace(tracked.position,
+                                                                                legs=(rolled, *rest)))
+            return dataclasses.replace(tracked, **position_or_count)
+        return read
 
     async with app_db_url.begin() as conn:
         await entry_facts_store.record_first(conn, sid, EntryFacts(FAR_SPOT, None, None))
+        for rule in ("T-01", "T-07"):
+            await playbook_store.put_rule_state(conn, "owner", sid, rule, held_at_entry=True, seen_clear=False)
+    async with app_db_url.begin() as conn:  # the entry facts row alone says nothing about the entry legs: refused
+        bare = await tool.repair(conn, position_of, apply=True)
+        assert {k: v for k, v in bare.items() if v} == {tool.HELD: 2, tool.NO_FACTS: 2}
+        assert await _rows(conn, sid) == {"T-01": (True, False), "T-07": (True, False)}
+    async with app_db_url.begin() as conn:
         # ADR-283: the fill is stored with the scenario's clock (the facts row's created_at is the DB clock, days past
         # the scenario's expiry: days_left -1 made every rule "no stage")
         legs = (await read_tracked(sid, None)).position.legs
@@ -54,8 +75,11 @@ async def test_dry_run_counts_and_apply_repairs_only_rows_false_at_the_real_entr
         await entry_facts_store.record_basket(conn, sid, 0, entry_facts_store.BasketFacts(
             datetime.datetime.fromisoformat(entry["clock"]), FAR_SPOT, None,
             {(x.type, x.strike, x.expiry, x.side): x.entry for x in legs}))
-        for rule in ("T-01", "T-07"):
-            await playbook_store.put_rule_state(conn, "owner", sid, rule, held_at_entry=True, seen_clear=False)
+    async with app_db_url.begin() as conn:  # adjusted, adjustment count unread, or a leg moved: refused, unwritten
+        for read in (changed(adjustments_used=1), changed(adjustments_used=None), changed(legs=True)):
+            got = await tool.repair(conn, read, apply=True)
+            assert {k: v for k, v in got.items() if v} == {tool.HELD: 2, tool.NOT_ENTRY_LEGS: 2}
+        assert await _rows(conn, sid) == {"T-01": (True, False), "T-07": (True, False)}
     async with app_db_url.begin() as conn:
         dry = await tool.repair(conn, position_of, apply=False)
         assert await _rows(conn, sid) == {"T-01": (True, False), "T-07": (True, False)}  # dry run: nothing written
@@ -66,6 +90,7 @@ async def test_dry_run_counts_and_apply_repairs_only_rows_false_at_the_real_entr
     assert applied == dry
     async with app_db_url.begin() as conn:
         assert await _rows(conn, sid) == {"T-01": (True, True), "T-07": (True, False)}
-        again = await tool.repair(conn, position_of, apply=False)
+        again = await tool.repair(conn, position_of, apply=True)  # a second --apply writes nothing
+        assert await _rows(conn, sid) == {"T-01": (True, True), "T-07": (True, False)}
     print(f"REPAIR-AFTER {again}")
     assert {k: v for k, v in again.items() if v} == {tool.HELD: 1, tool.NOT_COMPUTABLE: 1}  # class 2 -> 1

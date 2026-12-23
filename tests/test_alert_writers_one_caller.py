@@ -13,8 +13,9 @@ Rule, over ``backend/ofo_app`` (tests excluded):
 - ``notifier.notify`` (the one outbound notice) only in ``worker_watch.py``.
 
 A call, a reference (``w = add_alert``), ``getattr(obj, "add_alert")`` and a
-``from ofo_app.notifier import notify`` each count. No exemption exists today; ``EXEMPT`` (file, function, name)
-with a category and a reason is kept so a future one is a reviewed, "shrink only" entry (a stale entry fails).
+``from ofo_app.notifier import notify`` each count. ``EXEMPT`` (file, function, name)
+with a category and a reason holds the two operator alerts; each is a reviewed, "shrink only" entry (a stale entry
+fails).
 Fail closed: an aliased import of a writer or of the ``notifier`` module (``from x import add_alert as a``) and an
 unparsable file are problems. ``paper_monitor.notify`` (the monitor's own reload nudge) is another function and is
 not matched: ``notify`` counts only when read off ``notifier``.
@@ -45,7 +46,13 @@ HOMES: dict[str, frozenset[str]] = {
 PLAIN = frozenset({"open_suggestion", "record_held"})
 CATEGORY = re.compile(r"own_process|display|real_path|awaiting_phase_\d+")
 Key = tuple[str, str, str]  # (file under backend/, enclosing function, writer)
-EXEMPT: dict[Key, tuple[str, str]] = {}
+EXEMPT: dict[Key, tuple[str, str]] = {
+    # Operator alerts to the platform owner, not alerts or notices about a user's trade.
+    ("ofo_app/catalogue_load.py", "alert_refused", NOTIFY): (
+        "own_process", "ADR-058: a refused instrument list, raised by the loader's own command and the app's refresh"),
+    ("ofo_app/rate_limit_alert.py", "_deliver", NOTIFY): (
+        "own_process", "REQ-118 AC-6: the Kite 429 burst, raised by whichever process reads Kite"),
+}
 
 
 def _is_notifier(node: ast.expr) -> bool:

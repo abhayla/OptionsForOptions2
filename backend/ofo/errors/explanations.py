@@ -1777,6 +1777,9 @@ _EXPLANATIONS: tuple[ExplanationTemplate, ...] = (
     # a clock trigger (unit "time", T-10b): its value and threshold are clock times, no unit word
     ExplanationTemplate("adjust_condition_line_time", "values_seen", "{label}: {value} (rule {threshold})",
                         {"label": PlaybookTriggerLabel, "value": ClockTime, "threshold": ClockTime}),
+    # ADR-268 (1): the decided words, after the rule line
+    ExplanationTemplate("adjust_condition_line_delta_taken", "values_seen",
+                        "{line}; delta taken as 1: the option trades at intrinsic value", {"line": Explained}),
     # ADR-268 (2): a T-01 short at or beyond its strike: no % gap is left to show, the line says how far past it is
     ExplanationTemplate("adjust_condition_line_t01_beyond_ce", "values_seen",
                         "{label}: spot is beyond the sold {strike} CE by {points} points",
@@ -1808,6 +1811,8 @@ _EXPLANATIONS: tuple[ExplanationTemplate, ...] = (
                         {"label": PlaybookTriggerLabel, "value": PlaybookField, "threshold": PlaybookField,
                          "approach": ApproachLabel, "cost": Rupees, "count": Count}),
     ExplanationTemplate("plan_target_words", "values_seen", "{pct} % of max profit", {"pct": PlaybookField}),
+    ExplanationTemplate("plan_target_words_at_zero", "values_seen",
+                        "{pct} % of max profit (if the index falls to 0)", {"pct": PlaybookField}),
     ExplanationTemplate("plan_stop_words_loss", "values_seen", "{pct} % of max loss", {"pct": PlaybookField}),
     ExplanationTemplate("plan_stop_words_margin", "values_seen", "{margin} % of margin", {"margin": PlaybookField}),
     ExplanationTemplate("plan_stop_words_either", "values_seen",
@@ -2062,6 +2067,14 @@ _EXPLANATIONS: tuple[ExplanationTemplate, ...] = (
     ExplanationTemplate("summary_make_at_most_with_charges", "values_seen",
                         "At most {amount} at expiry, including about {charges} of charges and taxes.",
                         {"amount": Rupees, "charges": Rupees}),
+    # #692 item 1: the maximum is reached only with the index at 0 (a lone bought put, a sold future)
+    ExplanationTemplate("summary_make_at_most_at_zero", "values_seen",
+                        "At most {amount} at expiry, if {index} falls to 0, before charges and taxes.",
+                        {"amount": Rupees, "index": UnderlyingName}),
+    ExplanationTemplate("summary_make_at_most_at_zero_with_charges", "values_seen",
+                        "At most {amount} at expiry, if {index} falls to 0, including about {charges} of charges and "
+                        "taxes.",
+                        {"amount": Rupees, "charges": Rupees, "index": UnderlyingName}),
     ExplanationTemplate("summary_start_regions", "values_seen", "If {index} ends {regions} at expiry.",
                         {"index": UnderlyingName, "regions": LevelRegions}),
     ExplanationTemplate("summary_start_touch", "values_seen", "At every level except exactly {levels} at expiry.",
@@ -2584,6 +2597,9 @@ _EXPLANATIONS: tuple[ExplanationTemplate, ...] = (
     ExplanationTemplate("adjust_prices_stale", "values_seen",
                         "Prices are {minutes} min old (last update {time} IST): figures below are not live.",
                         {"minutes": Recorded, "time": HourMinute}),
+    ExplanationTemplate("adjust_prices_not_live_recent", "values_seen",
+                        "Prices are not live (last update {time} IST): figures below are not live.",
+                        {"time": HourMinute}),
     ExplanationTemplate("adjust_prices_unknown_age", "values_seen",
                         "Prices are not live (no recent update): figures below are not live."),
     ExplanationTemplate("adjust_prices_as_of", "values_seen", "as of {time}", {"time": HourMinute}),
@@ -2756,6 +2772,9 @@ _EXPLANATIONS: tuple[ExplanationTemplate, ...] = (
     ExplanationTemplate("level_watch_refused_not_a_number", "rule", "Enter the level as a number above zero, like 23800."),
     # GC-IC1 4a (A-23, A-38 on the check): pending owner read
     ExplanationTemplate("playbook_situation_guidance", "rule", "Guidance"),  # ADR-240 (1): S-03, S-04, S-05
+    # issue 658 (ADR-245): the words a playbook rule's carry gap is shown with - the value in force, or none
+    ExplanationTemplate("playbook_carry_gap_value", "rule", "your carry gap of {gap}% up or down", {"gap": Amount}),
+    ExplanationTemplate("playbook_carry_gap_unread", "rule", "your carry gap"),
     ExplanationTemplate("delta_neutral_label", "rule", "Delta-neutral figures (a calculation, not a suggestion to trade)"),
     ExplanationTemplate("delta_neutral_not_known", "rule", "Net delta is not known: a leg has no implied volatility now."),
     ExplanationTemplate("monitor_pause_shown", "rule", "Adjustment checks paused until {time}.", {"time": ClockHm}),

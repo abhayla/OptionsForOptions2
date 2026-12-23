@@ -58,6 +58,7 @@ class BookExtremes:
     max_profit: Figure | None
     max_loss: Figure | None
     reason: ExtremesReason | None  # why a figure is absent; None when all four are known
+    max_profit_at_zero: bool = False  # max_profit is the value at index 0 only (metrics.max_profit_at_zero)
 
 
 def _strategy(open_: list[NetPosition], terms: Mapping[str, ContractTerms], entry: Mapping[str, Decimal]) -> Strategy:
@@ -69,11 +70,11 @@ def _strategy(open_: list[NetPosition], terms: Mapping[str, ContractTerms], entr
     return Strategy(tuple(legs))
 
 
-def _range(strategy: Strategy, shift: Decimal) -> tuple[Figure, Figure]:
+def _range(strategy: Strategy, shift: Decimal) -> tuple[Figure, Figure, bool]:
     m = strategy_metrics(strategy)
     high = m.max_profit if m.max_profit is UNLIMITED else m.max_profit + shift
     low = m.min_pnl if m.min_pnl is UNLIMITED else m.min_pnl + shift
-    return high, low
+    return high, low, m.max_profit_at_zero
 
 
 def book_extremes(view: BookView, terms: Mapping[str, ContractTerms],
@@ -88,14 +89,14 @@ def book_extremes(view: BookView, terms: Mapping[str, ContractTerms],
     if len({terms[p.instrument_id].expiry for p in open_}) > 1:
         return BookExtremes(None, None, None, None, MULTI_EXPIRY)
     try:
-        max_profit, max_loss = _range(_strategy(open_, terms, {p.instrument_id: Decimal(0) for p in open_}),
-                                      view.cash)
+        max_profit, max_loss, at_zero = _range(
+            _strategy(open_, terms, {p.instrument_id: Decimal(0) for p in open_}), view.cash)
     except MultiExpiryError:  # unreachable after the check above; kept so the engine's own refusal is honoured
         return BookExtremes(None, None, None, None, MULTI_EXPIRY)
     if any(p.instrument_id not in live for p in open_):
-        return BookExtremes(None, None, max_profit, max_loss, PRICES_NOT_LIVE)
-    profit_left, loss_left = _range(_strategy(open_, terms, live), Decimal(0))
-    return BookExtremes(profit_left, loss_left, max_profit, max_loss, None)
+        return BookExtremes(None, None, max_profit, max_loss, PRICES_NOT_LIVE, at_zero)
+    profit_left, loss_left, _ = _range(_strategy(open_, terms, live), Decimal(0))
+    return BookExtremes(profit_left, loss_left, max_profit, max_loss, None, at_zero)
 
 
 def book_pnl_at_zero(view: BookView, terms: Mapping[str, ContractTerms]) -> Decimal | None:

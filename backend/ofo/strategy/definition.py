@@ -44,6 +44,17 @@ _NAME = re.compile(r"^[a-z][a-z0-9_]{0,39}$")
 #: A contract a position is held in: (underlying, instrument, strike, expiry). Strike is None for futures.
 Contract = tuple[str, Instrument, Union[Decimal, None], datetime.date]
 
+#: Why a definition or one of its legs is refused (issue 805): the API turns each into its own sentence.
+NO_LEGS = "no_legs"
+TOO_MANY_LEGS = "too_many_legs"
+FUTURES_STRIKE = "futures_strike"
+BAD_STRIKE = "bad_strike"
+BAD_QUANTITY = "bad_quantity"
+BAD_LEG = "bad_leg"  # a side, instrument or expiry that is not one
+SAME_CONTRACT = "same_contract"
+BAD_UNDERLYING = "bad_underlying"
+BAD_NAMED_VALUES = "bad_named_values"  # a risk limit or preference listed twice, too many, or not a pair
+
 
 #: ADR-064: the only names a definition's maps may use (REQ-025 AC-1's inputs), compared exactly - no case folding,
 #: no trimming. Any other name is refused on every path that builds or loads a definition; a new name needs a new
@@ -56,8 +67,12 @@ PREFERENCE_NAMES = frozenset({"objective", "market_view", "risk_preference", "ca
 class DefinitionError(ValueError):
     """A strategy definition (or a change to one) is invalid."""
 
-    def __init__(self, *args: object, detail: str | None = None) -> None:
-        """``detail`` marks developer-only input-validation text: it is never shown to a user."""
+    def __init__(self, *args: object, detail: str | None = None, cause: str | None = None,
+                 slots: Mapping[str, int] | None = None) -> None:
+        """``detail`` marks developer-only input-validation text: it is never shown to a user. ``cause`` (one of the
+        constants above, with its sentence's ``slots``) is what the user is told; None for a caller's own error."""
+        self.cause = cause
+        self.slots = dict(slots or {})
         super().__init__(*args) if detail is None else super().__init__(detail)
 
 
@@ -123,25 +138,28 @@ class DefinitionLeg:
 
     def __post_init__(self) -> None:
         if not isinstance(self.action, Action):
-            raise DefinitionError(f"action must be an Action, got {self.action!r}")
+            raise DefinitionError(f"action must be an Action, got {self.action!r}", cause=BAD_LEG)
         if not isinstance(self.instrument, Instrument):
-            raise DefinitionError(f"instrument must be an Instrument, got {self.instrument!r}")
+            raise DefinitionError(f"instrument must be an Instrument, got {self.instrument!r}",
+                                  cause=BAD_LEG)
         if self.instrument is Instrument.FUT:
             if self.strike is not None:
-                raise DefinitionError("a futures leg has no strike")
+                raise DefinitionError("a futures leg has no strike", cause=FUTURES_STRIKE)
         else:
             try:
                 require_price(self.strike, "strike", allow_zero=False)
             except ValueError as exc:
-                raise DefinitionError(str(exc)) from exc
+                raise DefinitionError(str(exc), cause=BAD_STRIKE) from exc
             # Refuses Decimal("2.28E+4") (= 22800) on purpose: str() gives an exponent, the stored text refuses it too,
             # and no source produces one (the catalogue and the API hand over plain-digit text) - issue #184 item 4.
             if _STRIKE_TEXT.fullmatch(str(self.strike)) is None:  # the stored text rule: size and plain digits
-                raise DefinitionError("strike is outside the stored form: at most 18 integer digits, no exponent")
+                raise DefinitionError("strike is outside the stored form: at most 18 integer digits, no exponent",
+                                      cause=BAD_STRIKE)
         if not isinstance(self.expiry, datetime.date) or isinstance(self.expiry, datetime.datetime):
-            raise DefinitionError(f"expiry must be a datetime.date, got {self.expiry!r}")
+            raise DefinitionError(f"expiry must be a datetime.date, got {self.expiry!r}", cause=BAD_LEG)
         if not _is_int(self.quantity) or not 0 < self.quantity <= MAX_UNITS:
-            raise DefinitionError(f"quantity must be an int in 1..{MAX_UNITS} units, got {self.quantity!r}")
+            raise DefinitionError(f"quantity must be an int in 1..{MAX_UNITS} units, got {self.quantity!r}",
+                                  cause=BAD_QUANTITY, slots={"limit": MAX_UNITS})
 
     def signed_quantity(self) -> int:
         return self.quantity if self.action is Action.BUY else -self.quantity
@@ -158,20 +176,24 @@ def _named(values: object, label: str, check) -> tuple:
     elif isinstance(values, tuple):
         items = list(values)
     else:
-        raise DefinitionError(detail=f"{label} must be a mapping or a tuple of (name, value) pairs, got {values!r}")
+        raise DefinitionError(detail=f"{label} must be a mapping or a tuple of (name, value) pairs, got {values!r}",
+                              cause=BAD_NAMED_VALUES)
     if len(items) > MAX_NAMED_VALUES:
-        raise DefinitionError(detail=f"{label}: at most {MAX_NAMED_VALUES} entries, got {len(items)}")
+        raise DefinitionError(detail=f"{label}: at most {MAX_NAMED_VALUES} entries, got {len(items)}",
+                              cause=BAD_NAMED_VALUES)
     seen: set[str] = set()
     out = []
     for item in items:
         if not isinstance(item, tuple) or len(item) != 2:
-            raise DefinitionError(detail=f"{label}: each entry must be a (name, value) pair, got {item!r}")
+            raise DefinitionError(detail=f"{label}: each entry must be a (name, value) pair, got {item!r}",
+                                  cause=BAD_NAMED_VALUES)
         name, value = item
         check_names(label, [name])  # ADR-064 closed list first: an unknown name gets its own error
         if not isinstance(name, str) or not _NAME.match(name):
-            raise DefinitionError(detail=f"{label}: name must match {_NAME.pattern}, got {name!r}")
+            raise DefinitionError(detail=f"{label}: name must match {_NAME.pattern}, got {name!r}",
+                                  cause=BAD_NAMED_VALUES)
         if name in seen:
-            raise DefinitionError(detail=f"{label}: duplicate name {name!r}")
+            raise DefinitionError(detail=f"{label}: duplicate name {name!r}", cause=BAD_NAMED_VALUES)
         seen.add(name)
         out.append((name, check(name, value)))
     return tuple(sorted(out))
@@ -212,12 +234,15 @@ class StrategyDefinition:
 
     def __post_init__(self) -> None:
         if self.underlying not in SUPPORTED_UNDERLYINGS:
-            raise DefinitionError(f"underlying must be one of {sorted(SUPPORTED_UNDERLYINGS)}, got {self.underlying!r}")
+            raise DefinitionError(f"underlying must be one of {sorted(SUPPORTED_UNDERLYINGS)}, got {self.underlying!r}",
+                                  cause=BAD_UNDERLYING)
         if not isinstance(self.legs, (tuple, list)):
             raise DefinitionError(f"legs must be a tuple of DefinitionLeg, got {self.legs!r}")
         legs = tuple(self.legs)
         if not 1 <= len(legs) <= MAX_LEGS:
-            raise DefinitionError(f"a definition needs 1..{MAX_LEGS} legs, got {len(legs)}")
+            raise DefinitionError(f"a definition needs 1..{MAX_LEGS} legs, got {len(legs)}",
+                                  cause=TOO_MANY_LEGS if legs else NO_LEGS,
+                                  slots={"legs": len(legs), "limit": MAX_LEGS} if legs else None)
         contracts: set[Contract] = set()
         for leg in legs:
             if not isinstance(leg, DefinitionLeg):
@@ -225,8 +250,8 @@ class StrategyDefinition:
             contract = self._contract_of(leg)
             if contract in contracts:
                 raise DefinitionError(
-                    f"two legs on the same contract {describe_contract(contract)}; use one leg with the total quantity"
-                )
+                    f"two legs on the same contract {describe_contract(contract)}; use one leg with the total quantity",
+                    cause=SAME_CONTRACT)
             contracts.add(contract)
         object.__setattr__(self, "rules_ref", _rules_ref(self.rules_ref))
         object.__setattr__(self, "legs", legs)

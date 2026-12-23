@@ -1171,6 +1171,14 @@
     "sha256": "936d1a9931857ebc1eaee2db7ec9a2af9610015417c73dca44eca673e6032791",
     "reviewed": "owner read 2026-11-02 (accepted after independent screen, not read line by line)"
   },
+  "explanation:summary_make_at_most_at_zero": {
+    "sha256": "0a521607564f73e679b118bee1a8cb3b63d8e644a518fa0722b5fc1fbac9f60f",
+    "reviewed": "pending owner read"
+  },
+  "explanation:summary_make_at_most_at_zero_with_charges": {
+    "sha256": "94bec183ee2744b7337130bd2cad57604101f88fce7e523f2843d2fc95eb2836",
+    "reviewed": "pending owner read"
+  },
   "explanation:summary_make_at_most_with_charges": {
     "sha256": "5ed3bb3629ca8026ac29878499559d7fec6dcf38cbe26c08e4ccd8559735e732",
     "reviewed": "owner read 2026-11-02 (accepted after independent screen, not read line by line)"
@@ -1916,7 +1924,7 @@
     "reviewed": "pending owner read"
   },
   "request_key_store_unavailable": {
-    "sha256": "f8383683c33977ba1484d7d3c75545f55a46bf63c0e0c91751b87b6114ee9240",
+    "sha256": "ca4ae60c7e3598436d798096e53b6c55d62e587555053b63a5ba5f87dbeabf98",
     "reviewed": "pending owner read"
   },
   "request_key_already_prepared": {
@@ -3135,6 +3143,10 @@
     "sha256": "23ee53dfec8e47e182d759e77680c786b358928ae42cefc25a8c003d851da024",
     "reviewed": "owner read 2026-10-31 (accepted after independent screen, not read line by line)"
   },
+  "explanation:plan_target_words_at_zero": {
+    "sha256": "885b5d022d1f4ef12f3d485d46027130f844de25c1d52134ba40aaaa4c03b9b8",
+    "reviewed": "pending owner read"
+  },
   "explanation:playbook_approach_a_02": {
     "sha256": "63ddadb702a0de162cd82968f77226af3c05851ea955b1c2bbf5994472cb356a",
     "reviewed": "pending owner read"
@@ -4099,6 +4111,14 @@
     "sha256": "15846104109b0536944c179820cfa6b5e2d9085fd030e5b4f0a205ba825851c1",
     "reviewed": "pending owner read"
   },
+  "explanation:playbook_carry_gap_value": {
+    "sha256": "de34a848f1b1589dd3c76a652c8d3b195ba0731c3ed7f084acef9741f92bce4c",
+    "reviewed": "pending owner read"
+  },
+  "explanation:playbook_carry_gap_unread": {
+    "sha256": "cd5e91da67cab08ef78c0f360a863128e12aef1d2e562555c3d874ed886f9412",
+    "reviewed": "pending owner read"
+  },
   "explanation:playbook_situation_guidance": {
     "sha256": "5bdcdf3f887ec401930655f7c668f2b95a554265bacd23f582f86dad807be63d",
     "reviewed": "pending owner read"
@@ -4198,6 +4218,10 @@
   "explanation:adjust_prices_stale": {
     "sha256": "5e562ac183d1f88accdb019b4dc31bb8c3ebc6dc37c0f13bea22fca34bbb0adc",
     "reviewed": "owner read 2026-11-07 (fix batch 1 texts approved as written, question tool)"
+  },
+  "explanation:adjust_prices_not_live_recent": {
+    "sha256": "4a6ed9cb0d2bbfd654f0e683a0d98e896ab0557ddd8bb971431e772f438a8716",
+    "reviewed": "pending owner read"
   },
   "explanation:adjust_prices_unknown_age": {
     "sha256": "147a9f3fb3bd3e368b2235a712eddbc6f884f1a7d593543fa49180a66df10473",
@@ -5055,6 +5079,10 @@
     "sha256": "41d93db276e6470ff8c7c4e19336b33417adb1df3398c95b99159298827d0a88",
     "reviewed": "pending owner read"
   },
+  "explanation:adjust_condition_line_delta_taken": {
+    "sha256": "139eda1b81e292e262075439b94a9ff1dcaede72c09966ea1a764cdd44ec94ef",
+    "reviewed": "pending owner read"
+  },
   "plan_sheet_invalid_target": {
     "sha256": "bfc47cbd50569843f1e68339f8de14d02a16a5dffd8398672c145c81d3b270d7",
     "reviewed": "pending owner read"
@@ -5469,6 +5497,42 @@
   },
   "explanation:suggestion_outcome_acted_on_held": {
     "sha256": "316b8cd95553376dfdb46ce1dfcc364e6c671481d9cb38734cfb81ac7a9db2c8",
+    "reviewed": "pending owner read"
+  },
+  "strategy_no_legs": {
+    "sha256": "4bacc3192eb8397cd56bf7f4889d95b8fc631f77c2088a9acce0ae5316a511db",
+    "reviewed": "pending owner read"
+  },
+  "strategy_too_many_legs": {
+    "sha256": "4f1c593f51dd1f5459868a765aca27b3f57ac4429f2559f0f72303b21bc6da35",
+    "reviewed": "pending owner read"
+  },
+  "strategy_leg_futures_strike": {
+    "sha256": "43089723282cb7a2556805869b408f609f1cf28a7abae32b09a3a24c692b7a60",
+    "reviewed": "pending owner read"
+  },
+  "strategy_leg_strike_invalid": {
+    "sha256": "f7f5d6d7a4c2f4f970cb6c5e0320671037c866a7cce693759b82e2e157575c17",
+    "reviewed": "pending owner read"
+  },
+  "strategy_leg_quantity_invalid": {
+    "sha256": "49a5af5609fa08b0642ef6d51aff7eddf12eac3faca3c229bbbdcec9fdbca5fc",
+    "reviewed": "pending owner read"
+  },
+  "strategy_leg_unreadable": {
+    "sha256": "69e750f9e84938edfa8cd64f6ef61c5a694e46a1c1e53f6058701aba68be505f",
+    "reviewed": "pending owner read"
+  },
+  "strategy_two_legs_one_contract": {
+    "sha256": "52be3dff354e5ba73bb8f3cfc103b102b2c7a6315f1aa7ce4dad3ce8c8fbedaa",
+    "reviewed": "pending owner read"
+  },
+  "strategy_underlying_not_supported": {
+    "sha256": "d362103ecb7c55ec0492ade43e0a63dc151101a5c96c8778f37bcb32b438e5b6",
+    "reviewed": "pending owner read"
+  },
+  "strategy_named_values_invalid": {
+    "sha256": "ba40c920d0362bde9663c31c9fa230be19150984e127e72f4cb721dd2ba3562f",
     "reviewed": "pending owner read"
   }
 }
