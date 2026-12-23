@@ -49,3 +49,12 @@ async def test_before_expiry_nothing_says_awaiting_settlement(db):  # noqa: F811
     when = datetime.datetime.combine(expiry - datetime.timedelta(days=1), datetime.time(16, 0), IST)
     for body in await _read(app, stored, when):
         assert body["after_close_text"] is None
+
+
+async def test_the_tracking_route_says_the_same_line(db):  # noqa: F811
+    app, stored = await _no_session_book(db)
+    expiry = stored.saved.definition.legs[0].expiry
+    await _read(app, stored, datetime.datetime.combine(expiry, datetime.time(16, 0), IST))
+    async with _client(app) as c:
+        body = (await c.get(f"/strategies/{stored.id}/tracking")).json()
+    assert body["after_close_text"] == WAITING

@@ -7,7 +7,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import api, { NEUTRAL_ERROR } from '@/services/api'
 import { levelShown, paperPriceOk, paperPriceReason } from '@/lib/tracking'
-import { expiryText, istClock } from '@/lib/displayFormat'
+import { expiryText, istClock, istStamp } from '@/lib/displayFormat'
 import { PAPER_STOP_RISK_LOADING_TEXT } from '@/lib/sharedStateText'
 import { CLOSED_REFERENCE_TEXT, NOT_LIVE_LABEL, lastCloseUnavailableText, useIndexAnswer } from '@/composables/useIndexLive'
 import { NOT_SENT_LINE, REAL_STOPS_TEXT, recordLineOf } from '@/lib/positionKind'
@@ -62,16 +62,25 @@ const ceReason = computed(() => {
 const serverLegText = (text) => (typeof text === 'string' ? text.replace(/\d{4}-\d{2}-\d{2}/g, (d) => expiryText(d) ?? d) : null)
 const stopReason = (i) => paperPriceReason(stopOf(i).level)
 
-// #787: a reached stop is used up. On a real position say so where the next one is set, until one is armed again.
-const reachedGone = (match) => {
+// #787: a reached stop is used up (and a reached conditional exit takes the leg stops with it). On a real position say
+// so where the next one is set, until one is armed again. The time carries its date when it was not today.
+const firedAt = (match) => (triggers.value ?? []).filter((t) => t.state === 'fired' && match(t)).map((t) => t.fired_at).sort().pop() ?? null
+const armed = (match) => (triggers.value ?? []).some((t) => t.state === 'armed' && match(t))
+const isExit = (t) => t.kind === 'conditional_exit'
+const legGoneText = (l) => {
   if (props.kind !== 'real') return null
-  const mine = (triggers.value ?? []).filter(match)
-  if (mine.some((t) => t.state === 'armed')) return null
-  const at = mine.filter((t) => t.state === 'fired').map((t) => t.fired_at).sort().pop()
-  return at ? istClock(at) : null
+  const onLeg = (t) => t.kind === 'leg_stop' && String(t.contract_id) === String(l.contractId)
+  if (armed(onLeg)) return null
+  const own = firedAt(onLeg)
+  if (own) return `No stop on this leg now. Its stop was reached at ${istStamp(own)}.`
+  const exit = armed(isExit) ? null : firedAt(isExit)
+  return exit ? `No stop on this leg now. The conditional exit was reached at ${istStamp(exit)}.` : null
 }
-const legGone = (l) => reachedGone((t) => t.kind === 'leg_stop' && String(t.contract_id) === String(l.contractId))
-const exitGone = computed(() => reachedGone((t) => t.kind === 'conditional_exit'))
+const exitGoneText = computed(() => {
+  if (props.kind !== 'real' || armed(isExit)) return null
+  const at = firedAt(isExit)
+  return at ? `No conditional exit now. One was reached at ${istStamp(at)}.` : null
+})
 
 // W2-B (ADR-330 (6), ADR-008): while a leg and a valid level are typed, ask the server what the trade becomes if this stop fires and
 // print its sentence as sent (GET .../leg-stop-risk). It informs only: Save never reads it, and every state but "yes" prints nothing
@@ -259,7 +268,7 @@ async function keep(t) {
     <div v-if="!legStopOnly" class="mt-2" data-testid="conditional-exit">
       <p class="font-medium">Conditional exit{{ underlying ? ` - ${underlying}` : '' }}</p>
       <p class="text-xs text-ink-muted">Exit all legs when the index crosses a level. Fill one or both.</p>
-      <p v-if="exitGone" class="text-xs font-semibold" role="status" data-testid="ce-gone">No conditional exit now. The last one was reached at {{ exitGone }} IST and will not fire again.</p>
+      <p v-if="exitGoneText" class="text-xs font-semibold" role="status" data-testid="ce-gone">{{ exitGoneText }}</p>
       <div class="mt-1 flex flex-wrap items-end gap-3">
         <label class="text-xs">Above<input v-model="above" type="text" inputmode="decimal" class="ml-1 w-28 rounded border border-line px-1 py-0.5 text-sm" data-testid="ce-above" /></label>
         <label class="text-xs">Below<input v-model="below" type="text" inputmode="decimal" class="ml-1 w-28 rounded border border-line px-1 py-0.5 text-sm" data-testid="ce-below" /></label>
@@ -272,7 +281,7 @@ async function keep(t) {
       <p class="font-medium">Stop on a leg</p>
       <div v-for="l in legs" :key="l.index" class="mt-1 flex flex-wrap items-center gap-2" :data-testid="`stop-row-${l.index}`">
         <span class="min-w-40">{{ l.label }}</span>
-        <span v-if="legGone(l)" class="basis-full text-xs font-semibold" role="status" :data-testid="`stop-gone-${l.index}`">No stop on this leg now. Its stop was reached at {{ legGone(l) }} IST and will not fire again.</span>
+        <span v-if="legGoneText(l)" class="basis-full text-xs font-semibold" role="status" :data-testid="`stop-gone-${l.index}`">{{ legGoneText(l) }}</span>
         <label class="flex items-center gap-1 text-xs" :data-testid="`stop-dirword-${l.index}`"><span>Stop when the price goes</span><select :value="stopOf(l.index).direction" class="rounded border border-line px-1 py-0.5" :data-testid="`stop-direction-${l.index}`" :aria-label="`Stop direction for ${l.label}`" @change="setStop(l.index, { direction: $event.target.value })">
           <option value="above">Above</option>
           <option value="below">Below</option>

@@ -24,7 +24,7 @@ describe('a reached stop on a real position', () => {
   it('the leg says it has no stop now, and only that leg', async () => {
     list = [trig()]
     const w = await open('real')
-    expect(w.get('[data-testid="stop-gone-0"]').text()).toBe('No stop on this leg now. Its stop was reached at 10:15:00 IST and will not fire again.')
+    expect(w.get('[data-testid="stop-gone-0"]').text()).toMatch(/^No stop on this leg now\. Its stop was reached at .*10:15:00 IST\.$/)
     expect(w.find('[data-testid="stop-gone-1"]').exists()).toBe(false)
     w.unmount()
   })
@@ -37,7 +37,14 @@ describe('a reached stop on a real position', () => {
   it('a reached conditional exit with none armed says so', async () => {
     list = [trig({ kind: 'conditional_exit', contract_id: null })]
     const w = await open('real')
-    expect(w.get('[data-testid="ce-gone"]').text()).toBe('No conditional exit now. The last one was reached at 10:15:00 IST and will not fire again.')
+    expect(w.get('[data-testid="ce-gone"]').text()).toMatch(/^No conditional exit now\. One was reached at .*10:15:00 IST\.$/)
+    w.unmount()
+  })
+  it('a reached conditional exit also took the leg stops: each leg says so', async () => {
+    list = [trig({ kind: 'conditional_exit', contract_id: null }), trig({ id: 8, state: 'cancelled' })]
+    const w = await open('real')
+    expect(w.get('[data-testid="stop-gone-0"]').text()).toContain('The conditional exit was reached at')
+    expect(w.get('[data-testid="stop-gone-1"]').text()).toContain('The conditional exit was reached at')
     w.unmount()
   })
   it('a paper position shows neither line', async () => {

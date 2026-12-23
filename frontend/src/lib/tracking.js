@@ -281,7 +281,7 @@ export function readTracking(body, replyLegs = null) {
           dataStateText(d.price_health, body.state), ...(istTime(d.at) === TIME_UNAVAILABLE ? [] : [`As of ${istTime(d.at)}`])],
       }
     })
-  if (body.state === 'NOT_CONNECTED') return { kind: 'not_connected', text: NOT_CONNECTED_TEXT, figure: null, legs, detections }
+  if (body.state === 'NOT_CONNECTED') return { kind: 'not_connected', text: serverText(body.after_close_text) ?? NOT_CONNECTED_TEXT, figure: null, legs, detections }
   if (body.state === 'PAUSED') return { kind: 'paused', text: serverText(body.after_close_text) ?? pausedText(body.as_of), figure: null, legs, detections, unpriced: serverText(body.after_close_text) !== null ? null : serverText(body.unpriced_text) }
   // live #603 item 1 (REQ-152 AC-4, ADR-008): the total, booked and unbooked are the server's signed texts as sent (one
   // minus character with the leg figures); a live / exited answer without the total's text is unreadable

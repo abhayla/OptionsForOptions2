@@ -437,7 +437,7 @@ async def _answer(db: Any, stored, bk: _Book, ctx: MarketContext | None,  # noqa
     legs = entry[0]
     open_today = [{"net_quantity": 1, "expiry": leg.expiry} for i, leg in enumerate(legs) if i not in bk.exit_prices]
     from ofo_app.routes.paper import settle_line_after_close  # noqa: PLC0415 - routes.paper imports routes.strategies
-    extra = await settle_line_after_close(db, answered_at, {"positions": open_today})
+    extra = await settle_line_after_close(db, answered_at, {"positions": open_today}, _connected(ctx))
     return await _answer_core(db, stored, bk, ctx, feed, threshold, answered_at, rates, extra, entry)
 
 
