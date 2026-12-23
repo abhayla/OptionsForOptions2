@@ -1261,9 +1261,9 @@ async def _list_records(db: Any, kinds: Mapping[int, str]) -> dict[int, Any]:
 
 async def settle_line_after_close(db: Any, now: datetime.datetime, figures: Mapping[str, Any]) -> dict[str, Any]:
     """D-64: the line that replaces the raw "prices not live" / "cannot be used: expired" texts after the 15:30 close,
-    while a leg expiring today is still open (the settlement at ``facts.paper_settle_from`` closes it). Past that time a
-    leg still open says it is awaiting settlement (#279 / #684, ADR-083), unless the unpriced line already names it as
-    expired (ADR-324 (3)). The market clock is ``ofo.market_calendar``; the legs are the book's own open positions."""
+    while a leg expiring today is still open (the settlement at ``facts.paper_settle_from`` closes it). Past that time,
+    with no broker session, a leg still open says it is awaiting settlement (#279 / #684, ADR-083), unless the unpriced
+    line already names it as expired (ADR-324 (3)). The market clock is ``ofo.market_calendar``; the legs are the book's own open positions."""
     from ofo_app import settings_store  # noqa: PLC0415 - one read, only when a leg is at or past its expiry day
     local = now.astimezone(IST)
     open_expiries = [p["expiry"] for p in figures["positions"] if p["net_quantity"] != 0 and p["expiry"]]
@@ -1276,7 +1276,7 @@ async def settle_line_after_close(db: Any, now: datetime.datetime, figures: Mapp
                     "unpriced_text": None}
     due = any(expiry < local.date() or (expiry == local.date() and local.time() >= settle_from)
               for expiry in open_expiries)
-    if due and figures.get("unpriced_text") is None:
+    if due and figures.get("state") == "NOT_CONNECTED" and figures.get("unpriced_text") is None:
         return {"after_close_text": render_explanation("expired_awaiting_settlement")}
     return {}
 
