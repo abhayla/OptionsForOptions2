@@ -325,6 +325,9 @@ async def test_no_database_connection_is_held_across_the_market_read(app_db_url,
     def wrapper(real):
         async def read(tracked, ctx):
             async with app_db_url.connect() as other:  # a second connection looks at the first
+                # the observers run concurrently: without this, one observer counts another one idle in
+                # transaction (flaky)
+                await other.execution_options(isolation_level="AUTOCOMMIT")
                 held.append((await other.execute(_IDLE_IN_TRANSACTION)).scalar_one())
             return await real(tracked, ctx)
         return read
