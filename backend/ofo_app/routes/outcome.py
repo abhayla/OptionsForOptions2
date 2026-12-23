@@ -536,10 +536,25 @@ def get_fills_reader() -> FillsReader:
 PlanReader = Callable[[int], Awaitable[Mapping[str, tuple[str, int, Decimal]] | None]]
 
 
+def _book_holds_plan(orders: Iterable[Any], legs: list[dict[str, Any]]) -> bool:
+    """D-15: True only when the paper book's orders are on exactly the plan's contracts, every order of a contract is on
+    the plan's side (no leg was ever reduced, exited, moved or settled, so a definition saved again as the held subset
+    cannot pass for the plan) and each contract's units add up to the plan's."""
+    units: dict[int, int] = {}
+    sides: dict[int, set[str]] = {}
+    for o in orders:
+        units[o.order.contract_id] = units.get(o.order.contract_id, 0) + o.order.quantity
+        sides.setdefault(o.order.contract_id, set()).add(o.order.side)
+    planned = {int(leg["contract_id"]): (str(leg["action"]), int(leg["quantity"])) for leg in legs}
+    return units.keys() == planned.keys() and all(
+        sides[c] == {side} and units[c] == quantity for c, (side, quantity) in planned.items())
+
+
 async def read_plan(strategy_id: int) -> Mapping[str, tuple[str, int, Decimal]] | None:
     """D-15: the plan this paper strategy was saved with, by exchange identity: (action, units, plan entry price) per
     leg, from the owner-checked read of the stored definition. None: not this user's, nothing stored, a leg without a
-    price, or a read that fails (no plan line is made up)."""
+    price, a paper book that no longer holds every plan leg as planned (``_book_holds_plan``), or a read that fails (no
+    plan line is made up)."""
     from ofo_app import catalogue_store, paper_book
     from ofo_app.db import get_sessionmaker
     from ofo_app.routes.broker import current_user_ref
@@ -547,6 +562,8 @@ async def read_plan(strategy_id: int) -> Mapping[str, tuple[str, int, Decimal]] 
         async with get_sessionmaker()() as db:
             legs = await paper_book.load_plan_owned(db, current_user_ref(), strategy_id)
             if not legs or any("planned_entry" not in leg for leg in legs):
+                return None
+            if not _book_holds_plan(await paper_book.load_owned(db, current_user_ref(), strategy_id), legs):
                 return None
             conn = await db.connection()
             found = await catalogue_store.load_contracts(conn, [int(leg["contract_id"]) for leg in legs])
@@ -1316,21 +1333,37 @@ def _is_running(booked: Booked | None) -> bool:
 def _with_price_basis(out: Outcome, booked: Booked | None) -> Outcome:
     """GC-ICLIVE-B D-15: the summary names the prices its Get uses, DERIVED from the paper book (no client claim): plan
     prices with no paper strategy; paper fill prices when every leg matches the book's open position; else which legs
-    are not fills. The plan's own credit line is WITHDRAWN (D-15
-    parked): after a planned leg is fully exited it priced only the held subset and printed a made-up credit, so
-    ``plan_line`` is never served until it checks that every plan leg is still held."""
+    are not fills. A paper trade whose legs are all fills also carries the plan's credit as one line (ADR-321 (8)), only
+    while every plan leg is still held (``_plan_line_of``)."""
     if out.summary is None:
         return out
     held = out.legs
-    text = money_module.basis_text(money_module.PLAN)
+    line, text = None, money_module.basis_text(money_module.PLAN)
     if booked is not None and booked.paper:
         if booked.fills is None:
             text = money_module.basis_text(money_module.UNREAD)
         else:
             fills = sum(1 for x in held if _is_fill(x, booked.fills))
             text = money_module.basis_text(money_module.PAPER_FILLS, fills=fills, total=len(held))
-    summary = dataclasses.replace(out.summary, price_basis_text=text, plan_line=None)
+            if fills == len(held):
+                line = _plan_line_of(held, booked)
+    summary = dataclasses.replace(out.summary, price_basis_text=text, plan_line=line)
     return dataclasses.replace(out, summary=summary)
+
+
+def _plan_line_of(held: Any, booked: Booked) -> Any:
+    """The plan's credit of a paper trade, from the plan the SERVER stored (never a client figure). Fails closed: a line
+    only when the plan, the book's open positions and the priced legs name exactly the same contracts, each on the
+    plan's side for the plan's units. Anything else (no plan, an exited, moved, added or left-out leg, other units) is
+    no line: the plan is never priced on a subset. ``booked.plan`` is already None once the book has reduced a leg."""
+    plan = booked.plan
+    ids = [x.instrument_id for x in held]
+    if not plan or set(plan) != set(booked.fills or ()) or len(ids) != len(plan) or set(ids) != set(plan):
+        return None
+    if any(plan[x.instrument_id][:2] != (x.action.value, x.quantity) for x in held):
+        return None
+    engine_legs = [Leg(x.action, x.instrument, x.strike, x.expiry, x.quantity, x.planned_entry) for x in held]
+    return money_module.plan_line(engine_legs, {i: p[2] for i, p in plan.items()}, ids)
 
 
 def outcome_response(req: OutcomeRequest, ctx: MarketContext | None,  # noqa: PLR0913 - one shared computation; rates is the sixth input

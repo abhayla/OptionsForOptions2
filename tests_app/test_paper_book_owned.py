@@ -13,8 +13,12 @@ from decimal import Decimal
 
 import pytest
 from sqlalchemy import text
+from ofo.strategy import stored_form as sf
+from ofo_app import db as app_db
 from ofo_app import paper_book, paper_store
 from ofo_app import strategy_store as store
+from ofo_app.routes import broker as broker_route
+from ofo_app.routes import outcome as outcome_route
 from test_strategy_store import _user, _with_draft
 
 AT = datetime.datetime(2026, 10, 29, 5, 0, tzinfo=datetime.UTC)
@@ -68,3 +72,75 @@ async def test_a_hidden_strategy_reads_as_no_orders(db):
                      {"s": stored.id, "c": c[0], "at": AT})
     assert len(await paper_store.load(db, stored.id)) == 1
     assert await paper_book.load_owned(db, user, stored.id) == ()
+
+
+# --- D-15: the plan is read for the "Plan:" line only while the book still holds every plan leg as planned ---
+
+class _Session:
+    """The request's session over the test's own connection (everything rolls back)."""
+
+    def __init__(self, conn):
+        self._conn = conn
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *_):
+        return False
+
+    async def execute(self, *args, **kwargs):
+        return await self._conn.execute(*args, **kwargs)
+
+    async def connection(self):
+        return self._conn
+
+
+async def _read_plan_after(db, monkeypatch, then, *, resave_without_first=False):
+    """A condor placed exactly as planned, then ``then(contract_ids, sides)`` -> further orders."""
+    user = _user()
+    _, draft = await _with_draft(db, user)
+    entry = sf.LegEntry(Decimal("10.00"), AT)
+    choices = [sf.LegChoice(cid, x.action, x.quantity, entry)
+               for cid, x in zip(draft.saved.contract_ids, draft.saved.definition.legs, strict=True)]
+    stored = await store.update(db, user, draft.id, await store.build_definition(db, "NIFTY", choices),
+                                expected_revision=draft.revision)
+    legs = await paper_book.load_plan_owned(db, user, stored.id)
+    cids = [int(x["contract_id"]) for x in legs]
+    sides = [str(x["action"]) for x in legs]
+    qty = int(legs[0]["quantity"])
+
+    def order(cid, side, kind, quantity=qty):
+        return paper_store.NewOrder(cid, side, quantity, Decimal("10.00"), kind, AT)
+
+    await paper_store.place(db, user, stored.id, [order(c, s, "open") for c, s in zip(cids, sides, strict=True)])
+    more = [order(*args) for args in then(cids, sides, qty)]
+    if more:
+        await paper_store.place(db, user, stored.id, more)
+    if resave_without_first:  # the definition saved again as the held subset
+        current = await store.load(db, user, stored.id)
+        await store.update(db, user, stored.id, await store.build_definition(db, "NIFTY", choices[1:]),
+                           expected_revision=current.revision)
+    monkeypatch.setattr(app_db, "get_sessionmaker", lambda: lambda: _Session(db))
+    monkeypatch.setattr(broker_route, "current_user_ref", lambda: user)
+    return await outcome_route.read_plan(stored.id)
+
+
+def _other(side):
+    return "BUY" if side == "SELL" else "SELL"
+
+
+async def test_the_plan_is_read_while_every_leg_is_held_as_planned(db, monkeypatch):
+    plan = await _read_plan_after(db, monkeypatch, lambda c, s, q: [])
+    assert plan is not None and len(plan) == 4
+    assert {price for _, _, price in plan.values()} == {Decimal("10.00")}
+
+
+@pytest.mark.parametrize(("then", "resave"), [
+    pytest.param(lambda c, s, q: [(c[0], _other(s[0]), "exit")], False, id="leg_exited"),
+    pytest.param(lambda c, s, q: [(c[0], _other(s[0]), "exit")], True, id="leg_exited_and_definition_resaved"),
+    pytest.param(lambda c, s, q: [(c[0], _other(s[0]), "exit", q - 1)], False, id="partial_exit"),
+    pytest.param(lambda c, s, q: [(c[0], s[0], "add")], False, id="quantity_added"),
+    pytest.param(lambda c, s, q: [(c[0], _other(s[0]), "exit"), (c[0], s[0], "open")], False, id="left_and_re_entered"),
+])
+async def test_the_plan_is_not_read_once_the_book_no_longer_holds_it_as_planned(db, monkeypatch, then, resave):
+    assert await _read_plan_after(db, monkeypatch, then, resave_without_first=resave) is None
