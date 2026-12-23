@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import ast
 import asyncio
+import contextlib
 import dataclasses
 import datetime
 import math
@@ -1046,4 +1047,75 @@ def test_issue_615_only_the_cold_read_waits_a_repeat_read_answers_at_once(monkey
             waited.append(len(polls))
             assert r.status_code == HTTP_OK, r.text
     assert waited[0] > 0 and waited[1] == 0, waited
+    read_door.read_lease().release()
+
+
+def _spy_bounds(monkeypatch) -> list[float]:
+    """The ``wait_s`` of every hold the picker asks the door for, in order (the bound, never elapsed time)."""
+    bounds: list[float] = []
+    real = read_door.read_quotes
+
+    async def spy(*a, **k):
+        bounds.append(a[5])
+        return await real(*a, **k)
+
+    monkeypatch.setattr(leg_picker, "read_quotes", spy)
+    return bounds
+
+
+async def _window_read(feed, provider):
+    """One cold-read hold; returns (index priced, option quotes) as the read would find them when it answers."""
+    await leg_picker.hold_for_window(feed, "NIFTY", EXPIRY, 10, catalogue())
+    return (provider.underlying_quote("NIFTY") is not None,
+            len(provider.option_chain_snapshot("NIFTY", EXPIRY)))
+
+
+@pytest.mark.parametrize("earlier", ["another read holds the index", "a second read while the first waits",
+                                     "a retry after a cancelled first read"])
+def test_issue_615_a_read_arriving_inside_the_first_wait_still_gets_the_spot_and_the_window(earlier):
+    read_door.read_lease().release()
+    provider = LateProvider()
+    _, feed = make_feed(provider)
+
+    async def run():
+        if earlier == "another read holds the index":
+            read_door.read_lease().hold(feed, [NIFTY_ID], seconds=30.0, now=asyncio.get_running_loop().time())
+            return await _window_read(feed, provider)
+        first = asyncio.create_task(_window_read(feed, provider))
+        await asyncio.sleep(0)  # the first read has taken its hold and is waiting
+        if earlier == "a retry after a cancelled first read":
+            first.cancel()
+            return await _window_read(feed, provider)
+        second = await _window_read(feed, provider)
+        assert await first == second
+        return second
+
+    priced, options = asyncio.run(run())
+    assert priced and options > 0
+    read_door.read_lease().release()
+
+
+@pytest.mark.parametrize(("held_for", "left"), [(2.0, 1.0), (10.0, 0.0)])
+def test_issue_615_a_later_read_waits_only_what_is_left_since_the_index_was_first_held(monkeypatch, held_for, left):
+    read_door.read_lease().release()
+    _, feed = make_feed(LateProvider(never=True))
+    monkeypatch.setattr(market_read, "READ_WAIT_S", 3.0)
+    bounds = _spy_bounds(monkeypatch)
+    polls: list[float] = []
+
+    async def stop(*a, **k):  # the bound is what is asserted: nothing is slept through
+        polls.append(1)
+        raise asyncio.CancelledError
+
+    monkeypatch.setitem(read_door.read_quotes.__kwdefaults__, "sleep", stop)
+
+    async def run():
+        now = asyncio.get_running_loop().time()
+        read_door.read_lease().hold(feed, [NIFTY_ID], seconds=30.0, now=now - held_for)
+        with contextlib.suppress(asyncio.CancelledError):
+            await leg_picker.hold_for_spot(feed, feed.ctx, "NIFTY")
+
+    asyncio.run(run())
+    assert bounds == [pytest.approx(left, abs=0.05)]
+    assert bool(polls) == (left > 0)
     read_door.read_lease().release()
