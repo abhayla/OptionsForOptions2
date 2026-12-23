@@ -1062,6 +1062,16 @@ async def test_ra_n7_a_kind_read_that_fails_before_the_commit_stores_nothing_and
 
 
 # ADR-335: market closed and the level already past the last closing price -> saved, with one warning line.
+def _after_the_close(app, days: int = 0) -> None:
+    """The replay's own day at 16:00 IST (or ``days`` later): the quotes held are from that day's session."""
+    ctx = app.dependency_overrides[get_market_context]()
+    day = ctx.clock().date() + datetime.timedelta(days=days)
+    at = datetime.datetime.combine(day, datetime.time(10, 30), tzinfo=datetime.UTC)
+    app.dependency_overrides[get_market_context] = lambda: dataclasses.replace(ctx, clock=lambda: at)
+    app.dependency_overrides[get_answer_clock] = lambda: lambda: at
+
+
+
 PAST_CLOSE = "The last close is already past this level, so this exit may close the trade at the open."
 
 
@@ -1075,7 +1085,7 @@ PAST_CLOSE = "The last close is already past this level, so this exit may close 
 ])
 async def test_a_closed_market_warns_and_still_saves_a_level_past_the_last_close(db, notified, body, warns):
     app, stored, ids = await _open(db)
-    _close_the_market(app)
+    _after_the_close(app)
     if body["kind"] == "leg_stop":
         body = body | {"contract_id": ids[0]}
     async with _client(app) as c:
@@ -1096,7 +1106,7 @@ async def test_an_open_market_save_carries_no_last_close_warning(db, notified):
 
 async def test_a_last_close_that_cannot_be_read_saves_with_no_warning(db, notified, monkeypatch):
     app, stored, _ids = await _open(db)
-    _close_the_market(app)
+    _after_the_close(app)
 
     async def broken(*_a, **_k):
         raise RuntimeError("no book")
@@ -1109,8 +1119,37 @@ async def test_a_last_close_that_cannot_be_read_saves_with_no_warning(db, notifi
 
 async def test_keep_this_level_after_hours_warns_too(db, notified):
     app, stored, _ids = await _open(db)
-    _close_the_market(app)
+    _after_the_close(app)
     async with _client(app) as c:
         first = (await c.post(_url(stored), json={"kind": "conditional_exit", "above": "22500"})).json()
         kept = await c.post(_url(stored, f"/{first['triggers'][0]['id']}/keep"))
     assert kept.status_code == HTTPStatus.OK and kept.json()["last_close_warning_text"] == PAST_CLOSE
+
+
+async def test_a_close_from_an_earlier_session_warns_of_nothing(db, notified):
+    app, stored, ids = await _open(db)
+    _after_the_close(app, days=1)  # a trading day later, and the book still holds only the day before
+    async with _client(app) as c:
+        index = await c.post(_url(stored), json={"kind": "conditional_exit", "above": "22500"})
+        leg = await c.post(_url(stored), json={"kind": "leg_stop", "contract_id": ids[0], "direction": "above",
+                                               "level": "35.00"})
+    assert index.json()["last_close_warning_text"] is None and leg.json()["last_close_warning_text"] is None
+
+
+async def test_a_database_error_in_the_last_close_read_still_saves(db, notified, monkeypatch):
+    app, stored, _ids = await _open(db)
+    _after_the_close(app)
+
+    real, failed = paper_routes.tracked_contracts.resolve, []
+
+    async def broken(session, ids):  # the first read of the warning fails in the request's own transaction
+        if not failed:
+            failed.append(1)
+            await session.execute(text("SELECT no_such_column FROM public.paper_triggers"))
+        return await real(session, ids)
+
+    monkeypatch.setattr(paper_routes.tracked_contracts, "resolve", broken)
+    async with _client(app) as c:
+        reply = await c.post(_url(stored), json={"kind": "conditional_exit", "above": "22500"})
+    assert failed and reply.status_code == HTTPStatus.CREATED, reply.text
+    assert await _stored(db, stored.id)

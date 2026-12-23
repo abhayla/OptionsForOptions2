@@ -2148,7 +2148,7 @@
     "reviewed": "pending owner read"
   },
   "explanation:stop_past_last_close_real": {
-    "sha256": "99e7018183917847e5c6e580429fabdb7c30f09947aecb5d2ba155abb465509c",
+    "sha256": "7c140eaff73b9a0fd88c1d1e000e84a6da788efe023ce8e03c9cabf840400031",
     "reviewed": "pending owner read"
   },
   "explanation:expired_awaiting_settlement": {

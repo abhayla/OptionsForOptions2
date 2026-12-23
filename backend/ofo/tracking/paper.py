@@ -130,12 +130,12 @@ def display_price(snapshot: MarketSnapshot, instrument_id: str) -> Price:
     return _closing(quote, instrument_id, found)
 
 
-def display_index_price(snapshot: MarketSnapshot, underlying: str) -> Price:
-    """``display_price`` for the index itself (ADR-335): live in market hours; closed, the last close the feed holds."""
-    found = price_of(snapshot.spot, underlying)
-    if is_live(found) or not snapshot.market_closed:
-        return found
-    return _closing(snapshot.spot, underlying, found)
+def closing_price(quote: NormalizedQuote | None, instrument_id: str) -> Price | None:
+    """The figure a held quote carries whatever its health (ADR-335: a session that ended marks it unavailable, and the
+    screen still shows it). Display only; the caller checks the session it is from."""
+    if quote is None or not is_live_price(quote.ltp):
+        return None
+    return Price(instrument_id, LIVE, quote.ltp, quote.timestamp)
 
 
 def _closing(quote: NormalizedQuote | None, instrument_id: str, found: Price) -> Price:

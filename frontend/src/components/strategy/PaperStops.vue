@@ -205,8 +205,10 @@ async function reread() {
     if (mine !== gen) return // an action ran meanwhile: its answer is newer
     if (list) {
       const hadFired = (triggers.value ?? []).some((x) => x.state === 'fired')
+      const firedBefore = new Set((triggers.value ?? []).filter((x) => x.state === 'fired').map((x) => x.id))
       triggers.value = list
       listError.value = ''
+      if (list.some((x) => x.state === 'fired' && !firedBefore.has(x.id))) pastClose.value = '' // reached now: nothing left to warn of
       if (!hadFired && list.some((x) => x.state === 'fired')) emit('changed')
     } else listError.value = LIST_STALE
   } catch {
@@ -252,7 +254,8 @@ const rootEl = ref(null)
 function showSaved(match) {
   nextTick(() => {
     const row = (triggers.value ?? []).find(match)
-    const el = (row && rootEl.value?.querySelector(`[data-trigger-id="${row.id}"]`)) ?? rootEl.value?.querySelector('[data-testid="triggers"]')
+    const warned = pastClose.value ? rootEl.value?.querySelector('[data-testid="stops-past-close"]') : null // ADR-335: the warning wins over the row
+    const el = warned ?? (row && rootEl.value?.querySelector(`[data-trigger-id="${row.id}"]`)) ?? rootEl.value?.querySelector('[data-testid="triggers"]')
     el?.scrollIntoView?.({ block: 'nearest' })
   })
 }
@@ -265,6 +268,7 @@ async function keep(t) {
   const level = String(t.level_text ?? '').match(/[\d,]+(?:\.\d+)?$/)?.[0] ?? t.level
   const again = data.triggers.some((x) => x.id === t.id && x.state === 'armed')
   saved.value = `${again ? 'Already kept' : 'Kept'}: exit ${t.direction} ${level}`
+  if (pastClose.value) showSaved(() => false) // Keep is pressed in the right-hand list; the warning is in the left column
 }
 </script>
 
@@ -282,8 +286,8 @@ async function keep(t) {
       <p class="text-xs text-ink-muted">Exit all legs when the index crosses a level. Fill one or both.</p>
       <p v-if="exitGoneText" class="text-xs font-semibold" role="status" data-testid="ce-gone">{{ exitGoneText }}</p>
       <div class="mt-1 flex flex-wrap items-end gap-3">
-        <label class="text-xs">Above<input v-model="above" type="text" inputmode="decimal" class="ml-1 w-28 rounded border border-line px-1 py-0.5 text-sm" data-testid="ce-above" /></label>
-        <label class="text-xs">Below<input v-model="below" type="text" inputmode="decimal" class="ml-1 w-28 rounded border border-line px-1 py-0.5 text-sm" data-testid="ce-below" /></label>
+        <label class="text-xs">Above<input v-model="above" @input="pastClose = ''" type="text" inputmode="decimal" class="ml-1 w-28 rounded border border-line px-1 py-0.5 text-sm" data-testid="ce-above" /></label>
+        <label class="text-xs">Below<input v-model="below" @input="pastClose = ''" type="text" inputmode="decimal" class="ml-1 w-28 rounded border border-line px-1 py-0.5 text-sm" data-testid="ce-below" /></label>
         <button type="button" class="rounded border border-line px-3 py-1" :disabled="busy || !!ceReason" data-testid="ce-save" @click="saveExit">{{ busy ? 'Saving...' : 'Save' }}</button>
       </div>
       <div class="min-h-4" data-testid="ce-reason-slot"><p v-if="ceReason && !(saved && ceReason === AT_LEAST_ONE)" class="text-xs text-ink-muted" data-testid="ce-reason">{{ ceReason }}</p></div>
@@ -298,7 +302,7 @@ async function keep(t) {
           <option value="above">Above</option>
           <option value="below">Below</option>
         </select></label>
-        <label class="flex items-center gap-1 text-xs" :data-testid="`stop-box-${l.index}`"><span>Stop price</span><input :value="stopOf(l.index).level" type="text" inputmode="decimal" placeholder="Stop price" class="w-24 rounded border border-line px-1 py-0.5" :data-testid="`stop-level-${l.index}`" :aria-label="`Stop price for ${l.label}`" @input="setStop(l.index, { level: $event.target.value })" /></label>
+        <label class="flex items-center gap-1 text-xs" :data-testid="`stop-box-${l.index}`"><span>Stop price</span><input :value="stopOf(l.index).level" type="text" inputmode="decimal" placeholder="Stop price" class="w-24 rounded border border-line px-1 py-0.5" :data-testid="`stop-level-${l.index}`" :aria-label="`Stop price for ${l.label}`" @input="setStop(l.index, { level: $event.target.value }); pastClose = ''" /></label>
         <!-- FA2 item 4 (UX-A02, pending owner read): what the leg costs now, from the leg's own price; never a guess -->
         <span v-if="'ltpText' in l" class="text-xs text-ink-muted" :data-testid="`stop-cost-${l.index}`">{{ typeof l.ltpText === 'string' && l.ltpText ? `Costs now ${l.ltpText}` : 'Costs now: not priced' }}</span>
         <button type="button" class="rounded border border-line px-3 py-1" :disabled="busy || !!stopReason(l.index)" :data-testid="`stop-save-${l.index}`" @click="saveStop(l)">{{ busy ? 'Saving...' : 'Save' }}</button>

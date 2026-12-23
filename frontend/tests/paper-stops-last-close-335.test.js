@@ -16,7 +16,7 @@ import PaperStops from '@/components/strategy/PaperStops.vue'
 
 const legs = [{ index: 0, label: 'Sell 24500 CE', contractId: '46' }]
 const open = async () => {
-  const w = mount(PaperStops, { props: { strategyId: 48, underlying: 'NIFTY', legs, kind: 'paper' } })
+  const w = mount(PaperStops, { attachTo: document.body, props: { strategyId: 48, underlying: 'NIFTY', legs, kind: 'paper' } })
   await flushPromises()
   return w
 }
@@ -42,6 +42,25 @@ describe('a stop saved past the last close', () => {
     warning = null
     await saveExit(w)
     expect(w.find('[data-testid="stops-past-close"]').exists()).toBe(false)
+    w.unmount()
+  })
+  it('typing a new level takes the line away', async () => {
+    warning = WARN
+    const w = await open()
+    await saveExit(w)
+    await w.get('[data-testid="ce-above"]').setValue('23500')
+    expect(w.find('[data-testid="stops-past-close"]').exists()).toBe(false)
+    w.unmount()
+  })
+  it('the warning is brought into view', async () => {
+    warning = WARN
+    const seen = []
+    Element.prototype.scrollIntoView = function () { seen.push(this.dataset.testid) }
+    const w = await open()
+    await saveExit(w)
+    await flushPromises()
+    expect(seen.at(-1)).toBe('stops-past-close')
+    delete Element.prototype.scrollIntoView
     w.unmount()
   })
 })
