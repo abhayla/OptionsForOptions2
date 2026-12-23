@@ -9,6 +9,9 @@ headers a page cannot set for itself:
 - else ``Origin`` present: it must be ``FRONTEND_ORIGIN``, or name the same host:port as the request's ``Host``;
 - else no browser sent it (a script, a test): it passes.
 
+An ``Origin`` or ``Host`` that cannot be parsed is refused as another site, whatever else the request says.
+``FRONTEND_ORIGIN`` is compared as an origin, not as text: scheme and host in lower case, the default port dropped.
+
 The dev server's proxy rewrites ``Host`` but leaves ``Origin``, so the app at another port passes on
 ``Sec-Fetch-Site: same-origin``, not on ``Host``.
 
@@ -21,29 +24,51 @@ owner check (there is no platform login yet).
 """
 from __future__ import annotations
 
+import re
 from collections.abc import Mapping
 from urllib.parse import urlsplit
 
+from starlette.datastructures import URL
+
 MUTATING_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
 _OWN_SITE = frozenset({"same-origin", "none"})
+_DEFAULT_PORT = {"http": "80", "https": "443"}
+#: ASCII only, so lower-casing can never turn another letter into one of the host's (KELVIN SIGN -> k).
+_PLAIN_ORIGIN = re.compile(r"(?P<scheme>[Hh][Tt][Tt][Pp][Ss]?)://(?P<name>\[[0-9A-Fa-f:.]+\]|[A-Za-z0-9._-]+)"
+                           r"(?::(?P<port>[0-9]+))?")
 
 
-def from_another_site(headers: Mapping[str, str], netloc: str, frontend_origin: str) -> bool:
-    """``netloc``: the host:port this request was sent to (``request.url.netloc``)."""
+def _comparable(origin: str) -> str:
+    """scheme://host[:port] with scheme and host in lower case and no default port; any other text unchanged."""
+    match = _PLAIN_ORIGIN.fullmatch(origin)
+    if match is None:
+        return origin
+    scheme, port = match["scheme"].lower(), match["port"]
+    suffix = "" if port is None or port == _DEFAULT_PORT[scheme] else f":{port}"
+    return f"{scheme}://{match['name'].lower()}{suffix}"
+
+
+def from_another_site(headers: Mapping[str, str], url: URL | str, frontend_origin: str) -> bool:
+    """``url``: where this request was sent (``request.url``), or its host:port."""
     origin = headers.get("origin")
-    if origin is not None and origin == frontend_origin:
+    try:  # both are the sender's text: one that cannot be parsed is another site, never a server error
+        netloc = url if isinstance(url, str) else url.netloc
+        origin_netloc = None if origin is None else urlsplit(origin).netloc
+    except ValueError:
+        return True
+    if origin is not None and _comparable(origin) == _comparable(frontend_origin):
         return False
     site = headers.get("sec-fetch-site")
     if site is not None:
         return site not in _OWN_SITE
     if origin is None:
         return False
-    return not netloc or urlsplit(origin).netloc != netloc
+    return not netloc or origin_netloc != netloc
 
 
-def refuses_change(method: str, headers: Mapping[str, str], netloc: str, frontend_origin: str) -> bool:
+def refuses_change(method: str, headers: Mapping[str, str], url: URL | str, frontend_origin: str) -> bool:
     """The app-wide rule: a state-changing method asked for by another site."""
-    return method in MUTATING_METHODS and from_another_site(headers, netloc, frontend_origin)
+    return method in MUTATING_METHODS and from_another_site(headers, url, frontend_origin)
 
 
 def refuses_login(headers: Mapping[str, str]) -> bool:

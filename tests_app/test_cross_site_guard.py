@@ -10,6 +10,7 @@ import re
 import pytest
 from httpx import ASGITransport, AsyncClient
 from ofo.errors import render
+from ofo_app import cross_site
 from ofo_app.api_models import ApiModel
 from ofo_app.main import create_app
 
@@ -91,3 +92,48 @@ async def test_reads_are_not_touched():
     headers = {"Sec-Fetch-Site": "cross-site", "Origin": EVIL}
     response = await _ask(_probe_app(), "GET", "/api/probe-cross-site", headers)
     assert response.status_code == 200  # noqa: PLR2004
+
+
+@pytest.mark.parametrize("headers", [
+    {"Origin": "http://[evil"},
+    {"Origin": "http://[evil", "Sec-Fetch-Site": "cross-site"},
+    {"Origin": "http://127.0.0.1:8000", "Host": "[bad"},
+    {"Origin": "http://127.0.0.1:4173", "Host": "[bad"},  # unreadable Host: refused even from the configured origin
+    {"Sec-Fetch-Site": "same-origin", "Host": "[bad"},
+    {"Host": "[bad"},
+])
+async def test_a_malformed_origin_or_host_is_refused_not_a_server_error(headers):
+    app = _probe_app()
+    for method in sorted(MUTATING):
+        response = await _ask(app, method, "/api/probe-cross-site", headers)
+        assert (response.status_code, response.json()) == (403, REFUSED_BODY), (method, headers)
+
+
+@pytest.mark.parametrize(("configured", "sent"), [
+    ("http://LOCALHOST:4173", "http://localhost:4173"),
+    ("HTTP://LocalHost:4173", "http://localhost:4173"),
+    ("http://localhost:80", "http://localhost"),
+    ("https://app.example:443", "https://app.example"),
+    ("https://App.Example", "https://app.example"),
+    ("http://[::1]:80", "http://[::1]"),
+])
+def test_the_configured_origin_matches_what_a_browser_sends(configured, sent):
+    headers = {"origin": sent, "sec-fetch-site": "cross-site"}
+    assert cross_site.from_another_site(headers, "127.0.0.1:8000", configured) is False
+
+
+@pytest.mark.parametrize(("configured", "sent"), [
+    ("https://app.example:443", "http://app.example"),
+    ("https://app.example:80", "https://app.example"),
+    ("http://app.example:443", "http://app.example"),
+    ("http://localhost:4173", "http://localhost"),
+    ("http://localhost:80", "http://localhost:8080"),
+    ("https://app.example", "https://app.example."),
+    ("https://app.example", "https://app.example/"),
+    ("https://app.example", "https://user@app.example"),
+    ("https://app.example", "https://app.example.evil.example"),
+    ("http://kite.example", "http://\u212aite.example"),  # KELVIN SIGN lower-cases to k: not the same host
+])
+def test_normalising_the_configured_origin_loosens_nothing_else(configured, sent):
+    headers = {"origin": sent, "sec-fetch-site": "cross-site"}
+    assert cross_site.from_another_site(headers, "127.0.0.1:8000", configured) is True

@@ -80,6 +80,9 @@ def test_every_socket_passes_the_door():
     {"Origin": EVIL, "Host": "127.0.0.1:5173", "Sec-Fetch-Site": "cross-site"},  # through the dev proxy
     {"Origin": "http://localhost:3000", "Host": "localhost:5173", "Sec-Fetch-Site": "same-site"},
     {"Origin": EVIL, "Host": "127.0.0.1:8000", "Sec-Fetch-Site": "something-new"},
+    {"Origin": "http://[evil", "Host": "127.0.0.1:8000"},  # malformed Origin or Host: refused, never an exception
+    {"Origin": "http://127.0.0.1:8000", "Host": "[bad"},
+    {"Origin": "http://127.0.0.1:4173", "Host": "[bad"},
 ])
 async def test_another_sites_handshake_is_refused_on_every_socket(headers):
     app = _app()

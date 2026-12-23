@@ -444,7 +444,7 @@ class ClosedWebSocketRoute(APIWebSocketRoute):
 
         async def door(websocket: WebSocket) -> None:
             # issue #934: another website's page is closed before the handshake is accepted (uvicorn answers 403)
-            if cross_site.from_another_site(websocket.headers, websocket.url.netloc, _frontend_origin):
+            if cross_site.from_another_site(websocket.headers, websocket.url, _frontend_origin):
                 await websocket.close(1008)
                 return
             await websocket.accept()
@@ -621,12 +621,20 @@ def _reference() -> str:
     return "ERR-" + secrets.token_hex(4).upper()
 
 
+def _path(request: Request) -> str:
+    """The path for a log line. A malformed ``Host`` makes ``request.url`` unreadable, and logging never raises."""
+    try:
+        return request.url.path
+    except ValueError:
+        return "(unreadable URL)"
+
+
 def _internal_response(exc: BaseException, request: Request) -> ClosedResponse:
     if busy_database_error(exc):  # S-02: the one door every unhandled error passes (see BUSY_SQLSTATES)
-        log.warning("store busy (%s) on %s %s", type(exc).__name__, request.method, request.url.path)
+        log.warning("store busy (%s) on %s %s", type(exc).__name__, request.method, _path(request))
         return _body(render("store_busy"), Failure.CONFLICT.status)
     reference = _reference()
-    log.error("unhandled error %s on %s %s", reference, request.method, request.url.path, exc_info=exc)
+    log.error("unhandled error %s on %s %s", reference, request.method, _path(request), exc_info=exc)
     return _body(render("internal_system_request_failed", reference=reference), 500)
 
 
@@ -684,7 +692,7 @@ def _validation_problems(exc: RequestValidationError) -> list[tuple[tuple[object
 
 def _http_response(exc: StarletteHTTPException, request: Request) -> ClosedResponse:
     status = exc.status_code
-    log.info("http %s on %s %s", status, request.method, request.url.path)  # never `detail`
+    log.info("http %s on %s %s", status, request.method, _path(request))  # never `detail`
     if status == 401:  # the WWW-Authenticate value is the constant, minted by the door; the exception's is discarded
         return _body(render("entitlement_access_sign_in_required"), 401)
     if status == 503:
@@ -693,7 +701,7 @@ def _http_response(exc: StarletteHTTPException, request: Request) -> ClosedRespo
         allow = _allowed_methods(exc) if status == 405 else None
         return _body(render("user_input_request_not_available"), status, allow=allow)
     reference = _reference()
-    log.error("http %s %s on %s %s", status, reference, request.method, request.url.path)
+    log.error("http %s %s on %s %s", status, reference, request.method, _path(request))
     return _body(render("internal_system_request_failed", reference=reference), status if 500 <= status <= 599 else 500)
 
 
@@ -729,7 +737,7 @@ async def handle_error(request: Request, exc: Exception) -> ClosedResponse:
     """The single exception handler: registered for every exception type the framework routes to a handler."""
     message = user_message_of(exc)
     if message is not None:
-        log.info("user-facing error %s on %s %s", message.code, request.method, request.url.path)
+        log.info("user-facing error %s on %s %s", message.code, request.method, _path(request))
         failure = getattr(exc, "failure", None)
         clear = getattr(exc, "clear_cookie", None)  # e.g. a refused Zerodha login drops its login-state cookie
         cookie = replace(clear, value=None, max_age=None) if isinstance(clear, RedirectCookie) else None
@@ -740,7 +748,7 @@ async def handle_error(request: Request, exc: Exception) -> ClosedResponse:
         refused = refusal_of(exc.errors())  # an underlying outside the supported set: its catalogue message (W-129)
         if refused is not None:
             return _body(refused, STATUS_BY_CLASS[refused.error_class])
-        log.info("request not valid on %s %s: %s", request.method, request.url.path, _validation_problems(exc))
+        log.info("request not valid on %s %s: %s", request.method, _path(request), _validation_problems(exc))
         return _body(render("user_input_request_invalid"), 422)
     if isinstance(exc, StarletteHTTPException):
         return _http_response(exc, request)
@@ -802,7 +810,7 @@ class _Boundary:
         try:
             if self.refused is not None:
                 request = Request(scope)
-                if self.refused(scope["method"], request.headers, request.url.netloc):
+                if self.refused(scope["method"], request.headers, request.url):
                     refuse_cross_site()
             await self.app(scope, receive, tracking_send)
         except Exception as exc:
