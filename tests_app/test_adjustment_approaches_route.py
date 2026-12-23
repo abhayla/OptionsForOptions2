@@ -789,3 +789,20 @@ def test_gcicguide_g20_margin_utilisation_is_t15s_measure_and_stale_prices_are_s
     assert out["margin_utilisation"]["text"] == "25.0%"  # 100000 x 100 / (100000 + 300000)
     assert out["legs"][0]["iv"] == "11.34% (older price)"
     assert out["max_loss"]["text"] is None and out["max_loss"]["reason"]
+
+
+def test_adr331_the_drawer_builds_rolls_with_the_users_own_alerts_like_the_compare():
+    """The drawer (No change only) says whether each approach can be built. A roll must clear the strategy's alerts
+    there too: with an alert 20% wide no listed strike clears it, and both replies say so."""
+    sc = load("ADJ-02")
+    body = t19_support.body_of(sc)
+    body["triggers"]["T-01"] = {**body["triggers"]["T-01"], "on": True, "weekly": ["20", "20", "20"],
+                                "monthly": ["20", "20", "20"]}
+    guards = adjustment_check.PlaybookGuards({}, body)
+    full = post(client_for(sc, guards=guards)).json()
+    drawer = post(client_for(sc, guards=guards), body={"approaches": ["A-36"]}).json()
+    refused = {a["id"] for a in full["approaches"] if a["refusal"] is not None}
+    assert "A-05" in refused
+    assert {a["id"] for a in drawer["available"] if not a["applicable"]} == {
+        a["id"] for a in full["available"] if not a["applicable"]}
+    assert not next(a for a in drawer["available"] if a["id"] == "A-05")["applicable"]
