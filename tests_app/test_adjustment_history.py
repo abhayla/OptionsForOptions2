@@ -146,7 +146,7 @@ async def test_no_database_connection_is_held_while_the_market_snapshot_runs(app
 
 @pytest.mark.parametrize("kind", ["real", "unknown"])  # real: a position held at the broker (ADR-292)
 async def test_a_position_that_is_not_paper_is_never_worded_as_paper(app_db_url, monkeypatch, kind):
-    """ADR-330 (73). The kind read is replaced: a held entry is written once and never deleted, and this database is shared."""
+    """ADR-330 (73). The kind read is replaced: a held entry is never deleted, and this database is shared."""
     sid = await _seeded(app_db_url, monkeypatch, "ADJ-13")
 
     async def kinds(conn, ids):
