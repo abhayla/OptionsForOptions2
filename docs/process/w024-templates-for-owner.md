@@ -265,14 +265,14 @@ Every platform message template, as written. `{name}` is a typed slot filled at 
 | `summary_start_never` | values_seen | At no level at expiry, before charges and taxes. (issue #951, ADR-337 proposed) - pending owner read |
 | `summary_start_never_with_charges` | values_seen | At no level at expiry, before about {charges} of charges and taxes. (issue #951, ADR-337 proposed) - pending owner read |
 | `summary_start_everywhere` | values_seen | At every level at expiry. (ADR-072: no claim about breakevens) |
-| `whole_start_regions_with_charges` | values_seen | If {index} ends {regions} at expiry, including about {charges} of charges and taxes. (issue #957, ADR-336 proposed) - pending owner read |
-| `whole_start_regions` | values_seen | If {index} ends {regions} at expiry, before charges and taxes. (issue #957, ADR-336 proposed) - pending owner read |
-| `whole_start_touch_with_charges` | values_seen | At every level except exactly {levels} at expiry, including about {charges} of charges and taxes. (issue #957, ADR-336 proposed) - pending owner read |
-| `whole_start_touch` | values_seen | At every level except exactly {levels} at expiry, before charges and taxes. (issue #957, ADR-336 proposed) - pending owner read |
-| `whole_start_everywhere_with_charges` | values_seen | At every level at expiry, including about {charges} of charges and taxes. (issue #957, ADR-336 proposed) - pending owner read |
-| `whole_start_everywhere` | values_seen | At every level at expiry, before charges and taxes. (issue #957, ADR-336 proposed) - pending owner read |
-| `whole_start_never_with_charges` | values_seen | At no level at expiry, after about {charges} of charges and taxes. (issue #957, ADR-336 proposed) - pending owner read |
-| `whole_trade_booked` | values_seen | Whole trade: the booked P&L of {amount} is included. (issue #957, ADR-336 proposed) - pending owner read |
+| `whole_start_regions_with_charges` | values_seen | If {index} ends {regions} at expiry, including about {charges} of charges and taxes. (issue #957, ADR-338 proposed) - pending owner read |
+| `whole_start_regions` | values_seen | If {index} ends {regions} at expiry, before charges and taxes. (issue #957, ADR-338 proposed) - pending owner read |
+| `whole_start_touch_with_charges` | values_seen | At every level except exactly {levels} at expiry, including about {charges} of charges and taxes. (issue #957, ADR-338 proposed) - pending owner read |
+| `whole_start_touch` | values_seen | At every level except exactly {levels} at expiry, before charges and taxes. (issue #957, ADR-338 proposed) - pending owner read |
+| `whole_start_everywhere_with_charges` | values_seen | At every level at expiry, including about {charges} of charges and taxes. (issue #957, ADR-338 proposed) - pending owner read |
+| `whole_start_everywhere` | values_seen | At every level at expiry, before charges and taxes. (issue #957, ADR-338 proposed) - pending owner read |
+| `whole_start_never_with_charges` | values_seen | At no level at expiry, after about {charges} of charges and taxes. (issue #957, ADR-338 proposed) - pending owner read |
+| `whole_trade_booked` | values_seen | Whole trade: the booked P&L of {amount} is included. (issue #957, ADR-338 proposed) - pending owner read |
 | `scenario_view_label` | values_seen | {view} |
 | `table_column_label` | values_seen | {column} |
 | `scenario_header_plain` | values_seen | {level} |

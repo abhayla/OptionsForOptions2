@@ -23,4 +23,4 @@ bought option); "before charges and taxes" on these sentences when charges canno
 Spec basis: ADR-209 and ADR-207 (2) (with the switch on, figures are the whole trade); ADR-263 (a paper trade's figures
 are after charges); ADR-082 (2) (max loss includes charges); ADR-071 (a zero must not read as no risk); ADR-003. A is a
 SPEC CHANGE to ADR-072 "computed by the one engine from its payoff" for a whole trade (booked P&L and charges are in the
-P&L it reads); recorded as ADR-336 (proposed).
+P&L it reads); recorded as ADR-338 (proposed).

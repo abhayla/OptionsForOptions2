@@ -1,4 +1,4 @@
-// Issue #957 (ADR-336 proposed): with "Add Booked P&L" ON, the words a user opens beside each tile are about the same trade as the tile.
+// Issue #957 (ADR-338 proposed): with "Add Booked P&L" ON, the words a user opens beside each tile are about the same trade as the tile.
 // The issue's case: CE spread 23000/23200 at 50/50, booked -5000, charges 47.71. The open legs' own sentence is "At no level at expiry,
 // before about ₹47.71 ..."; the whole trade loses below 23,067.30. The book's sentences are the server's
 // (tests/engine/test_whole_trade_words_957.py asserts the same strings); this file checks what the screen shows.

@@ -1,4 +1,4 @@
-"""Issue #957 (ADR-336 proposed): the Builder's plain sentences for a WHOLE TRADE (booked P&L in, paper book).
+"""Issue #957 (ADR-338 proposed): the Builder's plain sentences for a WHOLE TRADE (booked P&L in, paper book).
 
 The tiles of a paper trade with "Add Booked P&L" on are the paper book's: booked P&L in, after charges (ADR-263). The
 sentences beside them must be the same figures. Expected values are worked out by hand from the issue, never by the

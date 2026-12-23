@@ -368,7 +368,7 @@ class PaperExtremes(ApiModel):
     # F-94 (ADR-082 (2)): the round-trip charges inside Max Profit / Max Loss, and the sentence that says so
     extremes_charges: Money | None = None
     extremes_charges_text: CatalogueText | None = None
-    # #957 (ADR-336 proposed): the plain answers and Reward/Risk of the WHOLE trade, from the Max Profit / Max Loss /
+    # #957 (ADR-338 proposed): the plain answers and Reward/Risk of the WHOLE trade, from the Max Profit / Max Loss /
     # breakevens above (booked P&L in, the same charges): the Builder shows these beside those figures
     what_can_i_make: CatalogueText | None = None
     what_can_i_lose: CatalogueText | None = None

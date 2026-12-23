@@ -2080,7 +2080,7 @@ _EXPLANATIONS: tuple[ExplanationTemplate, ...] = (
                         "At no level at expiry, before about {charges} of charges and taxes.", {"charges": Rupees}),
     ExplanationTemplate("summary_start_everywhere", "values_seen",
                         "At every level at expiry."),
-    # #957 (ADR-336 proposed, pending owner read): the same answers for a WHOLE TRADE (booked P&L in): its breakevens are
+    # #957 (ADR-338 proposed, pending owner read): the same answers for a WHOLE TRADE (booked P&L in): its breakevens are
     # after charges (ADR-263, D-16), so these levels are too, and each sentence says so (or that they are before charges)
     ExplanationTemplate("whole_start_regions_with_charges", "values_seen",
                         "If {index} ends {regions} at expiry, including about {charges} of charges and taxes.",

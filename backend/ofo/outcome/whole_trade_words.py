@@ -1,4 +1,4 @@
-"""Issue #957 (ADR-336 proposed): the plain-language answers and the Reward/Risk ratio of a WHOLE paper trade.
+"""Issue #957 (ADR-338 proposed): the plain-language answers and the Reward/Risk ratio of a WHOLE paper trade.
 
 With "Add Booked P&L" on, the Builder's Max Profit, Max Loss and Breakeven are the paper book's: booked P&L in, the
 charges off (ADR-207 (2), ADR-263). The sentences and the ratio beside them are built here from those same engine
