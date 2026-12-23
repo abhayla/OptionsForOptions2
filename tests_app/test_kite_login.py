@@ -262,6 +262,35 @@ def test_live_states_are_capped_and_purging_counts_only_the_oldest():
     assert store.ops - before == 20 and len(store._states) == 1  # noqa: PLR2004
 
 
+@pytest.mark.parametrize("site", ["cross-site", "same-site"])
+@pytest.mark.parametrize("dest", ["image", "iframe", "empty", "script", None])
+async def test_another_sites_background_load_of_the_login_link_issues_no_state(site, dest):
+    """#129: 20 such hits from a page the owner merely visits locked him out of Zerodha login for ten minutes."""
+    app = _app(FakeKite(), RecordingDB())
+    headers = {"Sec-Fetch-Site": site} | ({"Sec-Fetch-Dest": dest} if dest else {})
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://t") as ac:
+        for _ in range(broker_routes.MAX_LIVE_STATES + 1):
+            response = await ac.get(broker_routes.LOGIN_PATH, headers=headers)
+            assert response.status_code == 403, response.status_code  # noqa: PLR2004
+            assert "set-cookie" not in response.headers and "location" not in response.headers
+    assert len(app.state.broker.states._states) == 0
+
+
+@pytest.mark.parametrize("headers", [
+    {"Sec-Fetch-Site": "same-origin", "Sec-Fetch-Dest": "document"},  # a click in the app
+    {"Sec-Fetch-Site": "same-origin", "Sec-Fetch-Dest": "empty"},
+    {"Sec-Fetch-Site": "none", "Sec-Fetch-Dest": "document"},  # typed address or bookmark
+    {"Sec-Fetch-Site": "cross-site", "Sec-Fetch-Dest": "document"},  # a top-level link from another page
+    {"Sec-Fetch-Site": "same-site", "Sec-Fetch-Dest": "document"},  # e.g. the app on another port
+    {},
+])
+async def test_the_owners_own_login_still_issues_a_state(headers):
+    async with AsyncClient(transport=ASGITransport(app=_app(FakeKite(), RecordingDB())), base_url="http://t") as ac:
+        response = await ac.get(broker_routes.LOGIN_PATH, headers=headers)
+    assert response.status_code == 302  # noqa: PLR2004
+    assert response.headers["set-cookie"].startswith(broker_routes.STATE_COOKIE + "=")
+
+
 async def test_the_login_route_refuses_over_the_cap():
     app = _app(FakeKite(), RecordingDB())
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://t") as ac:
