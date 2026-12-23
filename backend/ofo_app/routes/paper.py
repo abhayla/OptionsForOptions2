@@ -1415,7 +1415,9 @@ def _totals_by_kind(strategies: Sequence[dict], decays: Sequence[paper_decay.Dec
     paper_rows = group(lambda s: s["strategy_id"] not in held_ids and position_kind.is_paper(s["position_kind"]))
     totals = _list_totals(*paper_rows)
     if any(s["strategy_id"] not in held_ids and s["position_kind"] == position_kind.UNKNOWN for s in strategies):
-        totals |= dict.fromkeys(_TOTAL_FIGURES) | {"closed_count": 0, "closed_text": None}
+        totals |= dict.fromkeys(_TOTAL_FIGURES) | {"closed_count": 0, "closed_text": None,
+                                                   # the reviewed sentence of an unreadable kind: no bare dash
+                                                   "totals_reason_text": position_kind.line_of(position_kind.UNKNOWN)}
     return totals, _held_words(_list_totals(*held)) if held[0] else None
 
 

@@ -62,4 +62,7 @@ async def test_an_unknown_kind_is_never_counted_as_paper_and_no_partial_paper_to
     body = await _list(app)
     totals = body["totals"]
     assert [totals[k] for k in ("booked", "unbooked", "total", "total_after", "decay", "charges")] == [None] * 6
+    # the blank paper figures say why, in the reviewed sentence of an unreadable kind (never a bare dash)
+    assert totals["totals_reason_text"] == ("Cannot tell whether this is a real or a paper position, so Exit and Stops "
+                                            "are not shown. Check it in Kite.")
     assert body["held_totals"]["total"] == "8856.25"  # the held total rests on the held rows, which were read
