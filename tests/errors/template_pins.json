@@ -5408,7 +5408,7 @@
     "reviewed": "pending owner read"
   },
   "explanation:stop_fired_note_real": {
-    "sha256": "004e6f0e926d993b720794af077c68084fc5771a75261a77b6953725b8b0c2c3",
+    "sha256": "1a8a0e7ff40627a64b8a22e947939854c272b3fcc825f065c16304e0a4839478",
     "reviewed": "pending owner read"
   },
   "explanation:real_record_exit": {
@@ -5428,7 +5428,7 @@
     "reviewed": "pending owner read"
   },
   "explanation:real_record_stop_fired": {
-    "sha256": "998083d860d9db4690e890db8a25cbd998682795c22ce9272502b3eefdd5c111",
+    "sha256": "e5bcb49a8b50e6ba209dc5a0b225bf7f9a74fd43811965379573a3d29ed76ff6",
     "reviewed": "pending owner read"
   },
   "explanation:real_exit_dialog": {

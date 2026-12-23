@@ -471,6 +471,17 @@ class PaperMonitor:
             return True
         return not may_act.market_open(ctx, worker[1])
 
+    async def _set_again(self, a: triggers.ArmedTrigger) -> None:
+        """One transaction under the strategy lock; what still waits is read again there."""
+        from ofo_app import strategy_store  # noqa: PLC0415 - late, like the fire
+        t = a.trigger
+        async with self._sessions() as session, session.begin():
+            await strategy_store.lock_strategy(session, a.user_ref, t.strategy_id)
+            if all(x.armed.trigger.id != t.id for x in await triggers.waiting(session)):
+                return  # answered "exit", closed, replaced or set elsewhere meanwhile
+            await triggers.add(session, t.strategy_id, triggers.NewTrigger(
+                t.kind, t.direction, t.level, contract_id=t.contract_id, underlying=t.underlying))
+
     async def _rearm_pass(self, feed: LiveFeed, now: datetime.datetime) -> None:
         """The polled reading of each reached stop whose waiting time is over (a tick is judged in ``on_quote``)."""
         for w, after in tuple(self._waiting):
@@ -488,16 +499,10 @@ class PaperMonitor:
         a, t = w.armed, w.armed.trigger
         if stops.crossed(t, paper.Price(w.key, paper.LIVE, value, now)):
             return
-        from ofo_app import real_action_store, strategy_store  # noqa: PLC0415 - late, like the fire
-        try:
-            async with self._sessions() as session, session.begin():
-                await strategy_store.lock_strategy(session, a.user_ref, t.strategy_id)
-                if all(x.armed.trigger.id != t.id for x in await triggers.waiting(session)):
-                    return  # read again under the lock: answered "exit", replaced or set elsewhere meanwhile
-                legs = await self._closing_legs(session, a)
-                if legs and (t.kind != "leg_stop" or t.contract_id in legs):  # else: closed meanwhile, nothing to set
-                    await triggers.add(session, t.strategy_id, triggers.NewTrigger(
-                        t.kind, t.direction, t.level, contract_id=t.contract_id, underlying=t.underlying))
+        try:  # bounded like a fire: a held row lock never stalls the judging of every other stop
+            await asyncio.wait_for(self._set_again(a), FIRE_TIMEOUT_SECONDS)
+        except asyncio.CancelledError:
+            raise
         except Exception as exc:  # noqa: BLE001 - rolled back: still waiting, tried again on the next reading
             log.error("paper trigger %s not set again: %s", t.id, type(exc).__name__)
             return

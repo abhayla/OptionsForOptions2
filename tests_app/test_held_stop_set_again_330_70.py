@@ -16,6 +16,7 @@ from test_real_held_condor_1222 import (  # noqa: F401 - fixture
     _order,
     _position,
     _post_orders,
+    _set_stop,
     _watch,
     broker,
 )
@@ -121,3 +122,53 @@ async def test_a_reached_index_exit_brings_back_the_leg_stops_it_disarmed(db, no
     back = {(r.trigger.kind, r.trigger.contract_id) for r in await _stops(db, stored.id)}
     assert back == {("conditional_exit", None), ("leg_stop", ids[0])} and leg not in {
         r.trigger.id for r in await _stops(db, stored.id)}
+
+
+async def test_an_above_and_below_index_pair_both_come_back(db, notified, broker):  # noqa: F811
+    app, stored, ids = await _position(db, "held")
+    await _set_stop(app, stored.id, {"kind": "conditional_exit", "above": "24000.00", "below": "20000.00"})
+    market, keys, monitor = await _watch(db, ids)
+    market.tick(INDEX, "24100.00")
+    assert await monitor.step() == 1
+    start = market.at
+    await _answer(db, stored, "continue", start)
+    for key in keys:
+        market.tick(key, "100.00")
+    assert await _tick(market, monitor, INDEX, "23000.00", start + MINUTE) == 0
+    assert await _tick(market, monitor, INDEX, "23000.00", start + 2 * MINUTE) == 0
+    assert {(r.trigger.direction, r.trigger.level) for r in await _stops(db, stored.id)} == {
+        ("above", Decimal("24000.00")), ("below", Decimal("20000.00"))}
+
+
+async def test_two_stops_on_one_leg_both_come_back(db, notified, broker):  # noqa: F811
+    app, stored, ids = await _position(db, "held")
+    await _leg_stop(app, stored.id, ids[0])
+    await _leg_stop(app, stored.id, ids[0], "150.00")
+    market, keys, monitor = await _watch(db, ids)
+    market.tick(keys[0], "121.00")
+    assert await monitor.step() == 1
+    start = market.at
+    await _answer(db, stored, "continue", start)
+    await _tick(market, monitor, keys[0], "119.00", start + MINUTE)
+    await _tick(market, monitor, keys[0], "119.00", start + 2 * MINUTE)
+    assert sorted(r.trigger.level for r in await _stops(db, stored.id)) == [Decimal("120.00"), Decimal("150.00")]
+
+
+async def test_a_closed_leg_waits_for_nothing(db, notified, broker):  # noqa: F811
+    app, stored, ids, *_ = await _fired(db)
+    assert [w.armed.trigger.strategy_id for w in await triggers.waiting(db)] == [stored.id]
+    await _post_orders(app, stored.id, [_order(stored, ids, 0, "exit")])
+    assert await triggers.waiting(db) == []
+
+
+async def test_exit_on_a_later_alert_ends_the_earlier_wait_too(db, notified, broker):  # noqa: F811
+    app, stored, ids, _first, market, keys, monitor = await _fired(db)
+    start = market.at
+    second = await _leg_stop(app, stored.id, ids[2])
+    market.at = start + MINUTE
+    await monitor.reload()
+    market.tick(keys[2], "121.00")
+    assert await monitor.step() == 1
+    newest = max(await aa.unanswered(db, stored.user_ref), key=lambda a: a.id)
+    await aa.answer(db, stored.user_ref, newest.id, "exit", market.at)
+    assert await triggers.waiting(db) == [], second

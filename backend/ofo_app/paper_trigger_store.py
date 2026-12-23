@@ -35,10 +35,14 @@ _ARMED_SQL = (f"SELECT {_TRIGGER_COLUMNS}, s.user_ref, s.name, s.underlying AS s
               "FROM public.paper_triggers AS t JOIN public.strategies AS s ON s.id = t.strategy_id "
               "WHERE t.fired_at IS NULL AND t.cancelled_at IS NULL AND s.deleted_at IS NULL AND {scope} ORDER BY t.id")
 #: ADR-330 (70), ADR-331 (proposed): the reached stops to be set again, read from what is already stored (no column of
-#: its own). ``f`` = the fired stop whose alert is unanswered or answered continue (an exit answer, or a close by the
-#: system, ends it); ``t`` = that stop and the ones the same fire disarmed (cancelled within seconds of it). A newer
-#: stop for the same leg or exit (set by the user, or set again) ends the wait. ``since`` is the record's time, the
-#: monitor's own clock.
+#: its own). ``f`` = the fired stop whose alert is unanswered or answered continue; ``t`` = that stop and the ones the
+#: same fire disarmed (``_USED``: cancelled within seconds of it). The wait ends when: the user answered exit on any
+#: reached stop of the strategy since; the leg (for an index exit, every leg) is closed; or a stop of the same kind, leg
+#: and direction was saved after the fire, unless it is only another of this fire's own levels set again. ``since`` is
+#: the record's time, the monitor's own clock.
+_USED = "(t.id = f.id OR t.cancelled_at BETWEEN f.fired_at AND f.fired_at + INTERVAL '5 seconds')"
+_SAME = ("{n}.strategy_id = t.strategy_id AND {n}.kind = t.kind AND {n}.direction = t.direction "
+         "AND {n}.contract_id IS NOT DISTINCT FROM t.contract_id")
 _WAITING_SQL = (
     f"SELECT DISTINCT {_TRIGGER_COLUMNS}, s.user_ref, s.name, s.underlying AS strategy_underlying, "  # noqa: S608
     "r.stored_at AS since, COALESCE(g.answer = 'continue', FALSE) AS continued "
@@ -46,13 +50,18 @@ _WAITING_SQL = (
     "JOIN public.real_action_records AS r ON r.trigger_id = f.id AND r.action = 'stop_fired' "
     "JOIN public.adjustment_suggestions AS g ON g.strategy_id = f.strategy_id "
     "AND g.kind = 'real_stop_fired' AND g.rule_id = 'stop.' || f.id "
-    "JOIN public.paper_triggers AS t ON t.strategy_id = f.strategy_id "
-    "AND (t.id = f.id OR t.cancelled_at BETWEEN f.fired_at AND f.fired_at + INTERVAL '5 seconds') "
+    f"JOIN public.paper_triggers AS t ON t.strategy_id = f.strategy_id AND {_USED} "
     "JOIN public.strategies AS s ON s.id = f.strategy_id "
     "WHERE f.fired_at IS NOT NULL AND (g.answer IS NULL OR g.answer = 'continue') AND s.deleted_at IS NULL "
-    "AND EXISTS (SELECT 1 FROM public.paper_orders AS o WHERE o.strategy_id = f.strategy_id) "
-    "AND NOT EXISTS (SELECT 1 FROM public.paper_triggers AS n WHERE n.strategy_id = t.strategy_id "
-    "AND n.kind = t.kind AND n.id > t.id AND n.contract_id IS NOT DISTINCT FROM t.contract_id) "
+    "AND NOT EXISTS (SELECT 1 FROM public.adjustment_suggestions AS x WHERE x.strategy_id = f.strategy_id "
+    "AND x.kind = 'real_stop_fired' AND x.answer = 'exit' AND x.answered_at >= r.stored_at) "
+    "AND EXISTS (SELECT 1 FROM public.paper_orders AS o WHERE o.strategy_id = f.strategy_id "
+    "AND (t.contract_id IS NULL OR o.contract_id = t.contract_id) GROUP BY o.contract_id "
+    "HAVING SUM(CASE o.side WHEN 'BUY' THEN o.quantity ELSE -o.quantity END) <> 0) "
+    "AND NOT EXISTS (SELECT 1 FROM public.paper_triggers AS n WHERE " + _SAME.format(n="n") + " "
+    "AND n.created_at > f.fired_at AND (n.level = t.level OR NOT EXISTS (SELECT 1 FROM public.paper_triggers AS u "
+    "WHERE " + _SAME.format(n="u") + " AND u.level = n.level AND u.id < n.id "
+    "AND (u.id = f.id OR u.cancelled_at BETWEEN f.fired_at AND f.fired_at + INTERVAL '5 seconds')))) "
     "AND {scope} ORDER BY t.id")
 
 
