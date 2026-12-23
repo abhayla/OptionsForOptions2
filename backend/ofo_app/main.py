@@ -7,6 +7,7 @@ its global handler (main.py:293-307), no handler here returns str(exc): every er
 
 from __future__ import annotations
 
+import functools
 import logging
 import os
 from collections.abc import AsyncIterator
@@ -18,6 +19,7 @@ from ofo.broker import rate_limit as _rate_limit
 
 from ofo_app import (
     catalogue_refresh,
+    cross_site,
     errors,
     event_loop,
     execute_replay_switch,
@@ -28,6 +30,7 @@ from ofo_app import (
     paper_monitor,
     paper_settlement,
     pinned_clock,
+    rate_limit_alert,
     real_settlement,
     replay_mode,
     scenario_guard,
@@ -187,6 +190,7 @@ def create_app(broker_config: BrokerConfig | None = None) -> FastAPI:
     _egress.install()
     config = broker_config if broker_config is not None else load_broker_config()
     _rate_limit.install_app_key(config.api_key)  # REQ-118 AC-1: a keyless call (instrument file) uses the app's bucket
+    rate_limit_alert.install()  # REQ-118 AC-6: the 429 burst alert reaches the Notifier
     # ADR-073: the framework docs page and API description exist only in development and test; in production
     # (and any other APP_ENV) they are not mounted, so they answer 404.
     docs: dict[str, None] = {} if app_env() in DOCS_ENVS else {
@@ -195,7 +199,8 @@ def create_app(broker_config: BrokerConfig | None = None) -> FastAPI:
                   # #659: every route asks first; it acts only on a mutating request that names a stored strategy
                   dependencies=[Depends(scenario_guard.guard_strategy_isolation)], **docs)
     app.router.route_class = errors.ClosedRoute  # every route added on the app itself goes through the response door
-    errors.install(app)
+    # issue #401: every state-changing route, present and future, refuses another website's page
+    errors.install(app, refused=functools.partial(cross_site.refuses_change, frontend_origin=config.frontend_origin))
     _wire_isolation_sessions(app)
     errors.set_frontend_origin(config.frontend_origin)  # write-once (#159)
     if scenario_mode.scenario_requested():  # first: scenario test data and the real Kite feed never run together

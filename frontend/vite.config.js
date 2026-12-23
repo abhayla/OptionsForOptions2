@@ -10,6 +10,8 @@ import { loadOpenApiPaths, makeRewrite } from './proxy-rewrite.js'
 const apiTarget = process.env.OFO_API_TARGET || 'http://127.0.0.1:8000'
 
 const proxy = {
+  // Issue #934: the API refuses a socket whose Origin is neither FRONTEND_ORIGIN nor the Host it receives, so the socket
+  // entries keep the browser's Host: never set changeOrigin on them (tests_app/test_socket_origin.py).
   // W-065: the strategy live socket (a WebSocket route, so not in the OpenAPI paths the /api rewrite reads). Listed first:
   // the first matching key wins. Same origin for the browser; the path is passed through unchanged.
   '/api/strategies/live': { target: apiTarget.replace(/^http/, 'ws'), ws: true },

@@ -1864,4 +1864,4 @@ def display_text(message: UserFacingError) -> str:
 
 #: REQ-118 AC-4: the operator alert (Notifier, never shown to a user) when Kite answers 429 in a burst; its one home.
 KITE_RATE_LIMIT_ALERT_TITLE: str = "Kite is rate-limiting the platform"
-KITE_RATE_LIMIT_ALERT_BODY: str = "{recent} rate-limit answers (429) from Kite in the last minute."
+KITE_RATE_LIMIT_ALERT_BODY: str = "Three or more rate-limit answers (429) from Kite within one minute."

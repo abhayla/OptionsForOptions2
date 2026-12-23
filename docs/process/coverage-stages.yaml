@@ -896,6 +896,8 @@ issues:
   "#927": S6.4  # Database link: what a silent tunnel can still break after #631
   "#938": S6.7  # A partial exit is refused while the adjustment plan cannot be read
   "#930": S6.7  # deferred: Test-data session still shares playbooks and some lists with real strategies
+  "#934": S6.7  # deferred: Live data sockets do not check which website is connecting
+  "#935": 4b  # deferred: A delisted contract in a running strategy does not raise a reconciliation block (ADR-058, ADR-018)
 
 # Work items whose status is not done.
 work_items:
