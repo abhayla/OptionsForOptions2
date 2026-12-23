@@ -12,7 +12,10 @@ headers a page cannot set for itself:
 The dev server's proxy rewrites ``Host`` but leaves ``Origin``, so the app at another port passes on
 ``Sec-Fetch-Site: same-origin``, not on ``Host``.
 
-Known limits: it covers state-changing HTTP methods (and the Zerodha login link, below), not WebSocket connections or
+A WebSocket handshake follows the same rule, checked by the one socket door (``errors.ClosedWebSocketRoute``, issue
+#934). Vite's socket proxies keep the browser's ``Host``, so there the app passes on ``Host`` at any port.
+
+Known limits: it covers state-changing HTTP methods, WebSocket handshakes (and the Zerodha login link, below), not
 other reads; it does not stop DNS rebinding (the attacker's name is then both ``Origin`` and ``Host``); it is not an
 owner check (there is no platform login yet).
 """

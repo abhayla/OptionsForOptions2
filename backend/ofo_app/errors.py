@@ -48,6 +48,7 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from ofo.errors import CATALOGUE, ErrorClass, UserFacingError, render, user_message_of
 from ofo_app.api_models import ApiModel, DoorRefused, Emitted, emit, emit_message
+from ofo_app import cross_site
 from ofo_app.broker_config import validate_frontend_origin
 from ofo_app.redaction import install_redaction, keep_public_codes
 from ofo_app.request_log import RequestLog
@@ -429,9 +430,10 @@ class ClosedSocket:
 
 class ClosedWebSocketRoute(APIWebSocketRoute):
     """The only WebSocket route class of the API. Its endpoint is ``async def endpoint(socket: ClosedSocket)``; the door
-    accepts the connection, hands the endpoint a `ClosedSocket` limited to ``message_models`` (closed `ApiModel`s), and
-    closes the connection when the endpoint returns. An exception inside the endpoint is logged by class name only and
-    the connection closes with 1011; no exception text ever reaches the client."""
+    refuses another website's page (`cross_site`), accepts the connection, hands the endpoint a `ClosedSocket` limited
+    to ``message_models`` (closed `ApiModel`s), and closes the connection when the endpoint returns. An exception inside
+    the endpoint is logged by class name only and the connection closes with 1011; no exception text ever reaches the
+    client."""
 
     def __init__(self, path: str, endpoint: Callable[..., object], *, message_models: tuple[type, ...],
                  **kwargs: object) -> None:
@@ -441,6 +443,10 @@ class ClosedWebSocketRoute(APIWebSocketRoute):
         models = self.message_models
 
         async def door(websocket: WebSocket) -> None:
+            # issue #934: another website's page is closed before the handshake is accepted (uvicorn answers 403)
+            if cross_site.from_another_site(websocket.headers, websocket.url.netloc, _frontend_origin):
+                await websocket.close(1008)
+                return
             await websocket.accept()
             code = 1000
             try:
