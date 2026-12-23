@@ -64,8 +64,6 @@ KNOWN_ON_MAIN: dict[str, tuple[str, ...]] = {
     ),
     "backend/ofo/outcome/service.py": (
         'times += list(snapshot.ended_times.values())  # ADR-077: times kept after the subscription ended',
-        'max_loss = metrics.max_loss if loss_unl or charges is None else metrics.max_loss + charges  # ADR-082 (2)',
-        'max_profit = metrics.max_profit if profit_unl or charges is None else metrics.max_profit - charges',
     ),
     "backend/ofo/rules/inputs.py": (
         'values[InputName.PNL_PCT_OF_MAX_PROFIT] = pnl * 100 / metrics.max_profit',

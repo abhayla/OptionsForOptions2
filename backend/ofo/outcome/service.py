@@ -41,7 +41,13 @@ from ofo.charges import ChargeRates
 from ofo.charges.round_trip import ChargesBreakdown, ChargesNotComputable, holds_bought_option, round_trip_breakdown
 from ofo.engine.inputs import LegInput, SpotReading, StrategyInput
 from ofo.engine.legs import Action, Instrument
-from ofo.engine.metrics import UNLIMITED, MultiExpiryError, StrategyMetrics, strategy_metrics
+from ofo.engine.metrics import (
+    UNLIMITED,
+    MultiExpiryError,
+    StrategyMetrics,
+    maximums_after_charges,
+    strategy_metrics,
+)
 from ofo.engine.model import (
     ModelInputs,
     SpotRefused,
@@ -526,8 +532,7 @@ def _summary(metrics: StrategyMetrics | None, level_set: LevelSet, inputs: Model
         return _mixed_expiry_summary(level_set, inputs, charges, charges_unavailable, spot)
     idx = inputs.underlying
     profit_unl, loss_unl = metrics.max_profit is UNLIMITED, metrics.max_loss is UNLIMITED
-    max_loss = metrics.max_loss if loss_unl or charges is None else metrics.max_loss + charges  # ADR-082 (2)
-    max_profit = metrics.max_profit if profit_unl or charges is None else metrics.max_profit - charges
+    max_profit, max_loss = maximums_after_charges(metrics, charges)  # ADR-082 (2), ADR-008
     if loss_unl:
         lose = render_explanation("summary_lose_unlimited", index=idx)
     else:  # a zero maximum loss reads "At most ₹0.00 at expiry." - "cannot lose" is a banned phrase (ADR-003)

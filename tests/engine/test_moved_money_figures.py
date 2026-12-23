@@ -10,13 +10,16 @@ from __future__ import annotations
 import datetime
 import json
 from decimal import Decimal as D
+from types import SimpleNamespace
 
 import pytest
-from moved_money_cases import FIXTURES, documents, exact, last_prices
+from moved_money_cases import EDGE_STRATEGIES, FIXTURES, all_strategies, documents, exact, last_prices
 
+from ofo.engine import UNLIMITED, strategy_metrics
 from ofo.engine.legs import Action
 from ofo.money import zerodha_paise
 from ofo.orders.model import FillEvent, realised_pnl
+from ofo.outcome.service import _summary
 
 AT = datetime.datetime(2026, 10, 16, 10, 0, tzinfo=datetime.UTC)
 OTHER = {Action.BUY: Action.SELL, Action.SELL: Action.BUY}
@@ -96,3 +99,52 @@ def test_realised_pnl_still_refuses_a_partial_exit():
     fills = [_fill(1, "A", Action.BUY, 130, D("10")), _fill(2, "A", Action.SELL, 65, D("12"))]
     with pytest.raises(ValueError, match="still open"):
         realised_pnl(fills)
+
+
+# ---- max loss / max profit after charges (ofo.outcome.service._summary, ADR-082 (2)) -------------------------------
+
+
+CHARGES = (None, D("0"), D("0.00"), D("47.71"), D("236.98"), D("23.6980820035"), D("25000"))
+
+
+def _old_maximums(metrics, charges) -> tuple[object, object]:
+    profit_unl, loss_unl = metrics.max_profit is UNLIMITED, metrics.max_loss is UNLIMITED
+    max_loss = metrics.max_loss if loss_unl or charges is None else metrics.max_loss + charges
+    max_profit = metrics.max_profit if profit_unl or charges is None else metrics.max_profit - charges
+    return None if profit_unl else max_profit, None if loss_unl else max_loss
+
+
+def _shown_summary(strategy, charges):
+    """The Builder summary's own figures (None = Unlimited there); only the level lookups are stand-ins."""
+    levels = SimpleNamespace(lower_be=None, upper_be=None, breakevens=(), risk_boundaries=())
+    inputs = SimpleNamespace(underlying="NIFTY", strategy=strategy)
+    return _summary(strategy_metrics(strategy), levels, inputs, charges)
+
+
+def test_maximums_after_charges_equal_the_old_formula_on_every_position():
+    compared = unlimited = 0
+    for strategy in all_strategies():
+        if not strategy.is_single_expiry:
+            continue
+        for charges in CHARGES:
+            shown = _shown_summary(strategy, charges)
+            old = _old_maximums(strategy_metrics(strategy), charges)
+            assert (exact(shown.max_profit), exact(shown.max_loss)) == (exact(old[0]), exact(old[1]))
+            assert (shown.max_profit_unlimited, shown.max_loss_unlimited) == (old[0] is None, old[1] is None)
+            compared += 1
+            unlimited += None in old
+    assert compared > 300 * len(CHARGES) and unlimited > 0
+
+
+@pytest.mark.parametrize("name, charges, profit, loss", [
+    ("golden_condor", None, "6825.00", "8175.00"),
+    ("golden_condor", "236.98", "6588.02", "8411.98"),
+    ("golden_condor", "25000", "-18175.00", "33175.00"),  # charges larger than the most it can make
+    ("unlimited_loss_short_call", "47.71", "5899.79", None),  # 91.5 x 65 - 47.71
+    ("unlimited_profit_long_call", "47.71", None, "5995.21"),  # 91.50 x 65 + 47.71
+    ("zero_max_loss", "47.71", "14952.29", "47.71"),
+])
+def test_maximums_after_charges_by_hand(name, charges, profit, loss):
+    shown = _shown_summary(EDGE_STRATEGIES[name], None if charges is None else D(charges))
+    assert shown.max_profit == (None if profit is None else D(profit))
+    assert shown.max_loss == (None if loss is None else D(loss))

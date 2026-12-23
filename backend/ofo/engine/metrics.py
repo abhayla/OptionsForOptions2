@@ -226,6 +226,17 @@ def strategy_metrics(strategy: Strategy) -> StrategyMetrics:
                            and all(values[0] > v for v in values[1:]))
 
 
+def maximums_after_charges(metrics: StrategyMetrics, charges: Decimal | None
+                           ) -> tuple[Decimal | _Unlimited, Decimal | _Unlimited]:
+    """ADR-082 (2): (max profit, max loss) with the round-trip ``charges`` inside: the profit less them, the loss plus
+    them. An UNLIMITED side stays UNLIMITED; ``charges`` None (not priced) leaves both as they are. Max profit is
+    signed: below zero when the charges are more than the strategy can make."""
+    if charges is None:
+        return metrics.max_profit, metrics.max_loss
+    return (metrics.max_profit if isinstance(metrics.max_profit, _Unlimited) else metrics.max_profit - charges,
+            metrics.max_loss if isinstance(metrics.max_loss, _Unlimited) else metrics.max_loss + charges)
+
+
 def loss_regions_after_charges(strategy: Strategy, charges: Decimal) -> tuple[LossRegion, ...]:
     """W-125 (REQ-082 AC-2): the loss regions of a single-expiry strategy's expiry P&L LESS ``charges`` (a flat amount
     taken off every level, ADR-082). Same region logic as ``strategy_metrics`` (a region is found by walking the pieces,
