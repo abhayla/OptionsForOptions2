@@ -79,6 +79,16 @@
         <li v-for="e in earlier" :key="e.id" data-testid="rules-earlier">{{ ruleEarlierText(e.text, e.outcome_text, istStamp(e.shown_at), istStamp(e.closed_at)) }}</li>
         <li v-if="earlierMore" data-testid="rules-earlier-more">{{ earlierMoreText(earlierMore) }}</li>
       </ul>
+      <!-- Item 88 (ADR-350 (2), proposed; Q203): the checked rules that did not trigger, the server's words; closed until asked -->
+      <details v-if="watched.length" class="mt-1 text-xs text-ink-muted" data-testid="rules-watched">
+        <summary data-testid="rules-watched-summary">{{ watchedTitle(watched.length) }}</summary>
+        <ul class="mt-0.5 space-y-0.5 pl-4">
+          <li v-for="(r, i) in watched" :key="`${r.rule_id}-${i}`" data-testid="rules-watched-item">
+            <span v-if="r.needs_all" class="block">{{ NEEDS_ALL_TEXT }}</span>
+            <span v-for="c in r.conditions" :key="c" class="block">{{ c }}</span>
+          </li>
+        </ul>
+      </details>
       <p v-if="typed && withheldText" class="mt-1 text-xs text-ink-muted" data-testid="check-withheld">{{ withheldText }}</p>
       <!-- GC-ICFIX u141: the check's own read time; a background re-read that failed keeps the last lines and says so -->
       <p v-if="typed && check.as_of_text" class="mt-1 text-xs text-ink-muted" data-testid="check-as-of">{{ check.as_of_text }}</p>
@@ -179,6 +189,10 @@ const flags = computed(() => (typed.value ? (check.value.results ?? []) : [])
 const alreadyTrue = computed(() => (typed.value ? (check.value.results ?? []) : []).filter((r) => r.kind === 'already_true'))
 // item 90: a row the server sent no words for, never its raw rule id
 const UNNAMED_RULE_TEXT = 'Adjustment rule'
+// Item 88 (new wording, pending owner read)
+const watchedTitle = (n) => `Rules being watched (${n})`
+const NEEDS_ALL_TEXT = 'All of these must be true:'
+const watched = computed(() => (typed.value ? (check.value.watched ?? []) : []))
 // UX-SW6 (new wording, pending owner read): rules that share one reason are one line with the count
 const notCheckedGroupText = (n, reason) => `${n} rules not checked: ${reason}`
 const notCheckedGroups = computed(() => {

@@ -304,6 +304,8 @@ class RuleValue:
     carry: CarryFigures | None = None  # a carry check's figures the record carries (GC-IC1 1b)
     #: ADR-268 (2): (short kind, strike, points spot is past it) when spot is at/beyond a short; the line names it
     beyond: tuple[str, Decimal, Decimal] | None = None
+    #: item 88: every compared member of the rule (empty: a yes/no rule, its one comparison is the fields above)
+    hits: tuple[Hit, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -1020,7 +1022,7 @@ def _value_of(c: _Ctx, rule: Mapping | None, o: _Outcome) -> RuleValue | None:
         return None
     members = len((rule or {}).get("any_of") or (rule or {}).get("all_of") or [o.lead])
     return RuleValue(o.rule_id, lead.trigger_id, lead.value, lead.threshold, lead.cmp, o.fired, members,
-                     _later(c, lead.trigger_id), beyond=lead.beyond)
+                     _later(c, lead.trigger_id), beyond=lead.beyond, hits=o.hits)
 
 
 def _outcomes(body: Mapping, state: StrategyState, gap_until: str) -> tuple[_Ctx, str | None, list[_Outcome]]:
