@@ -18173,6 +18173,11 @@
               }
             ],
             "title": "Underlying"
+          },
+          "waiting": {
+            "default": false,
+            "title": "Waiting",
+            "type": "boolean"
           }
         },
         "required": [

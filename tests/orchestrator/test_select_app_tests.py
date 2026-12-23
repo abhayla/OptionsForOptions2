@@ -154,6 +154,7 @@ PR241_SELECTION = {
     "tests_app/test_plan_watch_draft_r2_1128.py",  # Lane TA 28 Nov: added (I-64), imports ofo_app.strategy_store
     "tests_app/test_bulk_delete_undo_tf_1128.py",  # Lane TF 28 Nov: imports the bulk-delete test
     "tests_app/test_strategy_isolation_routes.py",  # #659: added, calls the strategy routes the diff changes
+    "tests_app/test_held_history_and_booked_674.py",  # #674: calls the /strategies list (a diff route)
 }
 
 

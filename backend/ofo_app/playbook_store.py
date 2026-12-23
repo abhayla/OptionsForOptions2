@@ -354,7 +354,9 @@ _INSERT_SUGGESTION = text(
     "'label', CAST(:label AS TEXT), 'unit', CAST(:unit AS TEXT), 'approach', CAST(:approach AS TEXT), "
     "'approach_cost', CAST(:approach_cost AS TEXT), 'unpriced', CAST(:unpriced AS INTEGER), "
     "'carry', CAST(:carry AS JSONB), 'beyond', CAST(:beyond AS JSONB), 'limit', CAST(:limit AS TEXT), "
-    "'adjustments', CAST(:adjustments AS INTEGER), 'target', CAST(:target AS JSONB)))) "
+    "'adjustments', CAST(:adjustments AS INTEGER), 'target', CAST(:target AS JSONB)) "
+    "|| CASE WHEN CAST(:template AS TEXT) IS NULL THEN '{}'::jsonb ELSE jsonb_build_object("
+    "'template', CAST(:template AS TEXT), 'values', CAST(:values AS JSONB)) END)) "
     f"RETURNING {_SG_COLUMNS}")
 _CLOSE_SUGGESTION = text(
     "UPDATE public.adjustment_suggestions AS g SET outcome = CAST(:outcome AS TEXT), "  # noqa: S608
@@ -410,6 +412,7 @@ _INBOX_SQL = (f"SELECT {', '.join('g.' + c for c in _SG_COLUMNS.split(', '))}, s
               "EXISTS (SELECT 1 FROM public.paper_orders o WHERE o.strategy_id = s.id) "
               "FROM public.adjustment_suggestions g JOIN public.strategies s ON s.id = g.strategy_id "
               "WHERE s.user_ref = :user_ref AND s.deleted_at IS NULL AND g.answer IS DISTINCT FROM 'noted' AND {scope} "
+              "AND g.kind IS DISTINCT FROM 'real_stop_fired' "
               "ORDER BY g.shown_at DESC, g.id DESC")
 
 
@@ -420,7 +423,8 @@ def scoped(sql: str) -> tuple[Any, dict]:
 _LIST_SUGGESTIONS = text(f"SELECT {', '.join('g.' + c for c in _SG_COLUMNS.split(', '))} "  # noqa: S608 constant
                          "FROM public.adjustment_suggestions g JOIN public.strategies s ON s.id = g.strategy_id "
                          "WHERE g.strategy_id = :strategy_id AND s.user_ref = :user_ref "
-                         "AND g.answer IS DISTINCT FROM 'noted' ORDER BY g.id")
+                         "AND g.answer IS DISTINCT FROM 'noted' "
+                         "AND g.kind IS DISTINCT FROM 'real_stop_fired' ORDER BY g.id")
 
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -868,6 +872,7 @@ async def open_suggestion(conn: Any, user_ref: str, strategy_id: int, rule_id: s
                           beyond: tuple[str, Decimal, Decimal] | None = None,
                           limit: Decimal | None = None, adjustments: int | None = None,
                           target: Mapping[str, str | None] | None = None,
+                          note: tuple[str, Mapping[str, Any]] | None = None,
                           kind: str = "adjustment_rule", shown_at: datetime | None = None) -> Suggestion:
     """REQ-112 AC-1: one open record per (strategy, rule); a rule still open returns its existing record.
     ``limit``: the limit in force at the stage (``Suggestion.limit``), beside the gate's rung ``threshold``.
@@ -885,6 +890,8 @@ async def open_suggestion(conn: Any, user_ref: str, strategy_id: int, rule_id: s
         return _suggestion(existing)
     row = (await conn.execute(_INSERT_SUGGESTION, {**params, "trigger_id": trigger_id, "stage": stage,
                                                    "kind": kind, "shown_at": shown_at,
+                                                   "template": None if note is None else note[0],
+                                                   "values": None if note is None else json.dumps(note[1]),
                                                    "value": value, "threshold": threshold, "group": group,
                                                    "source": source, "cmp": cmp, "label": label,
                                                    "unit": unit, "approach": approach, "unpriced": unpriced,
@@ -1029,11 +1036,11 @@ _GATE_LAST = text(
     "g.no_longer_true_since IS NOT NULL "
     "FROM public.adjustment_suggestions g JOIN public.strategies s ON s.id = g.strategy_id "
     "WHERE g.strategy_id = :strategy_id AND s.user_ref = :user_ref AND g.answer IS DISTINCT FROM 'noted' "
-    "ORDER BY g.rule_id, g.id DESC")
+    "AND g.kind IS DISTINCT FROM 'real_stop_fired' ORDER BY g.rule_id, g.id DESC")
 _GATE_TODAY = text(
     "SELECT g.rule_id FROM public.adjustment_suggestions g JOIN public.strategies s ON s.id = g.strategy_id "  # noqa: S608 constant zone fragment
     "WHERE g.strategy_id = :strategy_id AND s.user_ref = :user_ref AND g.answer IS DISTINCT FROM 'noted' "
-    f"AND (g.shown_at {IST_SQL_ZONE})::date = :today")
+    f"AND (g.shown_at {IST_SQL_ZONE})::date = :today AND g.kind IS DISTINCT FROM 'real_stop_fired'")
 
 
 @dataclass(frozen=True)

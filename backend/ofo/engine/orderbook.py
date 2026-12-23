@@ -36,7 +36,7 @@ from decimal import Decimal
 from fractions import Fraction
 from typing import Literal
 
-from ofo.money import PAISE
+from ofo.money import HUNDREDTH, PAISE
 
 Side = Literal["BUY", "SELL"]
 OrderKind = Literal["open", "add", "exit", "settle", "stop"]
@@ -56,6 +56,13 @@ def is_typed_price(value: Decimal) -> bool:
     """Whether ``value`` is a price a user may type for a paper order (REQ-109 AC-1)."""
     return (type(value) is Decimal and value.is_finite() and 0 < value <= TYPED_PRICE_MAX
             and value % TYPED_PRICE_TICK == 0)
+
+
+def is_average_price(value: Decimal) -> bool:
+    """Whether ``value`` is a price a user may type for a position held at their broker: the broker's AVERAGE price,
+    which need not be on the exchange step (ADR-334, proposed): above 0, at most two decimals."""
+    return (type(value) is Decimal and value.is_finite() and 0 < value <= TYPED_PRICE_MAX
+            and value % HUNDREDTH == 0)
 
 
 def _paisa_price(value: Decimal, what: str, *, zero_allowed: bool = False) -> Decimal:

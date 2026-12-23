@@ -2312,7 +2312,9 @@ _EXPLANATIONS: tuple[ExplanationTemplate, ...] = (
     ExplanationTemplate("real_alert_body", "what_triggered",
                         "{what}; exit stored for {count} legs at {prices}. Not sent to Zerodha. Place it in Kite.",
                         {"what": Explained, "count": Recorded, "prices": Explained}),
-    ExplanationTemplate("stop_fired_note_real", "what_triggered", "{body}", {"body": Explained}),
+    ExplanationTemplate("stop_fired_note_real", "what_triggered",
+                        "{body} For a typed-in position you keep, the stop is set again once the price comes back across its level.",
+                        {"body": Explained}),
     # the one line a stored record carries (the field contract's record.text), by action
     ExplanationTemplate("real_record_exit", "values_seen",
                         "Exit stored {time} at {price}. Not sent to Zerodha. Place it in Kite.",
@@ -2328,7 +2330,7 @@ _EXPLANATIONS: tuple[ExplanationTemplate, ...] = (
                         "Zerodha. Place the exit in Kite.", {"time": HourMinute, "price": Explained}),
     ExplanationTemplate("real_record_stop_fired", "values_seen",
                         "Stop reached {time} at {price}. Stored as an exit record. Not sent to Zerodha. Place it in "
-                        "Kite.", {"time": HourMinute, "price": Explained}),
+                        "Kite. For a typed-in position you keep, the stop is set again once the price comes back across its level.", {"time": HourMinute, "price": Explained}),
     # the Exit dialog's sentence for a real position, and what follows the press
     ExplanationTemplate("real_exit_dialog", "rule",
                         "This stores your exit in the app as a record and a reminder. It does not place an order and "
@@ -2422,6 +2424,9 @@ _EXPLANATIONS: tuple[ExplanationTemplate, ...] = (
     ExplanationTemplate("current_legs_unreadable", "values_seen", "The current legs could not be read. The legs shown are as saved."),
     ExplanationTemplate("market_closed_settles", "values_seen",
                         "Market closed. Open legs that expire today settle at {time}.", {"time": ClockHm}),
+    ExplanationTemplate("expired_awaiting_settlement", "values_seen",
+                        "Expired contracts are awaiting settlement. These legs stay open until a settlement price is "
+                        "read."),
     ExplanationTemplate("paper_reason_contract_retired", "values_seen",
                         "This contract has expired and is no longer traded."),
     ExplanationTemplate("paper_reason_contract_delisted", "values_seen", "The exchange has removed this contract."),

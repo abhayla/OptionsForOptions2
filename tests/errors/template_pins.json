@@ -2143,6 +2143,10 @@
     "sha256": "acfd7acaaeae7ad9da5804f51eccb93a001e32678c59453de61a0f500da377eb",
     "reviewed": "pending owner read"
   },
+  "explanation:expired_awaiting_settlement": {
+    "sha256": "8c61f15ac00f746eebec9bfd84274e17ebaaadcc3d41480a61afe6973a2c6f8c",
+    "reviewed": "pending owner read"
+  },
   "explanation:paper_reason_contract_retired": {
     "sha256": "4bcb1927b911126b4adcdafb415176c48e961a76af83a640d6116e2fa9a0fbb1",
     "reviewed": "owner read 2026-10-29 (ADR-210, question tool \"Approve all 7\")"
@@ -5416,7 +5420,7 @@
     "reviewed": "pending owner read"
   },
   "explanation:stop_fired_note_real": {
-    "sha256": "1e59c74437a676c5440098cf1837d15bcd484049d2fce382afff59017645fed3",
+    "sha256": "1a8a0e7ff40627a64b8a22e947939854c272b3fcc825f065c16304e0a4839478",
     "reviewed": "pending owner read"
   },
   "explanation:real_record_exit": {
@@ -5436,7 +5440,7 @@
     "reviewed": "pending owner read"
   },
   "explanation:real_record_stop_fired": {
-    "sha256": "bc4e352176e65690e98a13b34f2d8c8a7ba958ab7edfa780aaf9a72a1e50a0c2",
+    "sha256": "e5bcb49a8b50e6ba209dc5a0b225bf7f9a74fd43811965379573a3d29ed76ff6",
     "reviewed": "pending owner read"
   },
   "explanation:real_exit_dialog": {

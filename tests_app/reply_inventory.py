@@ -3619,6 +3619,7 @@ INVENTORY = (
     'FIELD TriggersOut.triggers[].strategy_id: int',
     "FIELD TriggersOut.triggers[].underlying: Literal['NIFTY','SENSEX']",
     'FIELD TriggersOut.triggers[].underlying: None',
+    'FIELD TriggersOut.triggers[].waiting: bool',
     'FIELD TypesOut.types[].active_id: int',
     'FIELD TypesOut.types[].has_system: bool',
     'FIELD TypesOut.types[].key: Identifier',
