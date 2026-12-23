@@ -19,10 +19,11 @@
           <input v-model="row.lots" :disabled="state === 'placed' || marketState === 'checking'" type="text" inputmode="numeric" class="h-9 w-14 rounded border border-line px-2 text-right" :aria-label="`Lots for ${row.text}`" data-testid="paper-lots" />
         </label>
         <!-- GC-ICGUIDE g21 (audit C10): the server prices an exit (live price, or the last close after hours), so it is text here -->
-        <span v-if="row.kind === 'exit'" class="flex items-center gap-1" data-testid="paper-exit-price">
+        <span v-if="row.kind === 'exit' && !heldPosition" class="flex items-center gap-1" data-testid="paper-exit-price">
           <span class="text-ink-muted">Price</span>
           <span class="text-xs text-ink-muted">{{ row.price ? `about ${row.price}${quoteClock(row) ? ', as of ' + quoteClock(row) : ''}, ` : '' }}{{ PAPER_EXIT_PRICED_BY_SERVER_TEXT }}</span>
         </span>
+        <!-- ADR-330 (79): a position held at the user's broker books the price he types, for an exit too; the box starts empty -->
         <label v-else class="flex items-center gap-1">
           <span class="text-ink-muted">Price</span>
           <input v-model="row.price" :disabled="state === 'placed'" type="text" inputmode="decimal" class="h-9 w-24 rounded border border-line px-2 text-right" :aria-label="`Price for ${row.text}`" data-testid="paper-price" />
@@ -59,7 +60,10 @@
     <label v-if="notLiveLine" class="mt-3 flex items-start gap-2 text-sm font-medium text-warn" data-testid="paper-not-live">
       <input v-model="notLiveAck" type="checkbox" class="mt-1" data-testid="paper-not-live-ack" />{{ notLiveLine }}
     </label>
-    <p class="mt-3 text-xs text-ink-muted" data-testid="paper-not-real">{{ PAPER_NOT_REAL_TEXT }}</p>
+    <!-- Owner 28 Nov (ADR-330 (58)): a REAL position's dialog says before the press that the action is only stored; never "not a real trade" -->
+    <p v-if="kindLocked" class="mt-3 text-sm font-semibold text-red-700" role="alert" data-testid="kind-locked">{{ KIND_UNREAD_LINE }}</p>
+    <p v-else-if="isReal" class="mt-3 text-sm font-semibold text-warn" role="note" data-testid="real-not-sent">{{ realDialogText }}</p>
+    <p v-else-if="!heldActive" class="mt-3 text-xs text-ink-muted" data-testid="paper-not-real">{{ PAPER_NOT_REAL_TEXT }}</p>
     <!-- fix/paper-dialog-safe (ADR-017): a stored order is never offered again; an answer of unknown outcome sends the user to the
          Orderbook first and keeps Confirm locked for PAPER_UNKNOWN_HOLD_MS; a refusal (4xx: nothing stored) unlocks after an edit -->
     <!-- GC-ICFIX Issue 6: these result lines sit in the frame's pinned status area (not the scrolling body), so they show with the buttons -->
@@ -67,11 +71,11 @@
     <template #status>
       <div ref="statusSlot" class="min-h-10" data-testid="paper-status-slot">
       <!-- I-18 (ADR-017): while the post runs; the line is about sending, never about done ("Exit placed on paper" stays the only done sentence) -->
-      <p v-if="busy && state !== 'placed' && rows.some((r) => r.kind === 'exit')" class="text-sm text-ink-muted" role="status" data-testid="paper-placing">{{ EXIT_PLACING_TEXT }}</p>
-      <p v-else-if="state === 'placed'" class="text-sm font-medium" role="status" data-testid="paper-placed">{{ PAPER_PLACED_NOT_REFRESHED_TEXT }}</p>
+      <p v-if="busy && state !== 'placed' && rows.some((r) => r.kind === 'exit')" class="text-sm text-ink-muted" role="status" data-testid="paper-placing">{{ isReal ? REAL_STORING_TEXT : EXIT_PLACING_TEXT }}</p>
+      <p v-else-if="state === 'placed'" class="text-sm font-medium" role="status" data-testid="paper-placed">{{ isReal ? REAL_STORED_NOT_REFRESHED_TEXT : PAPER_PLACED_NOT_REFRESHED_TEXT }}</p>
       <p v-else-if="state === 'unknown' || lockWindowOver" class="text-sm text-red-700" role="alert" data-testid="paper-unknown" :data-window-over="lockWindowOver ? 'yes' : 'no'">
-        {{ lockWindowOver ? EXIT_UNKNOWN_AFTER_WINDOW_TEXT : PAPER_UNKNOWN_TEXT }}
-        <button type="button" class="ml-1 font-semibold text-accent underline" data-testid="paper-open-orderbook" @click="emit('orderbook')">{{ PAPER_OPEN_ORDERBOOK_LABEL }}</button>
+        {{ isReal ? (lockWindowOver ? REAL_UNKNOWN_AFTER_WINDOW_TEXT : REAL_UNKNOWN_TEXT) : (lockWindowOver ? EXIT_UNKNOWN_AFTER_WINDOW_TEXT : PAPER_UNKNOWN_TEXT) }}
+        <button v-if="!isReal" type="button" class="ml-1 font-semibold text-accent underline" data-testid="paper-open-orderbook" @click="emit('orderbook')">{{ PAPER_OPEN_ORDERBOOK_LABEL }}</button>
       </p>
       <p v-else-if="marketLine" class="text-sm text-red-700" role="alert" data-testid="paper-market-closed">{{ marketLine }}</p>
       <p v-else-if="error" class="text-sm text-red-700" role="alert" data-testid="paper-error">{{ error }}</p>
@@ -98,7 +102,8 @@ import {
   PAPER_EXIT_CHECKING_TEXT, PAPER_EXIT_PRICED_BY_SERVER_TEXT, PAPER_EXIT_UNCHECKED_TEXT, PAPER_EXIT_UNCHECKED_SHORT_TEXT, PAPER_NOT_REAL_TEXT, PAPER_OPEN_ORDERBOOK_LABEL, PAPER_PLACED_NOT_REFRESHED_TEXT, PAPER_LOTS_REASON, PAPER_UNKNOWN_HOLD_MS,
   PAPER_UNKNOWN_TEXT, HELD_LABEL, STOP_REPLY_UNREADABLE_TEXT, cancelledStopLines, EXIT_UNKNOWN_WINDOW_MS, EXIT_UNKNOWN_AFTER_WINDOW_TEXT, heldBlock, paperLotsOk, paperPriceOk, paperPriceReason,
 } from '@/lib/tracking'
-import { paperDialogTitle, paperKindLabel } from '@/lib/paperDrafts'
+import { HELD_ADD_LABEL, paperDialogTitle, paperKindLabel } from '@/lib/paperDrafts'
+import { KIND_UNREAD_LINE, REAL_UNKNOWN_AFTER_WINDOW_TEXT, REAL_UNKNOWN_TEXT, REAL_ADD_DIALOG_TEXT, REAL_EXIT_DIALOG_TEXT, REAL_STORED_NOT_REFRESHED_TEXT, REAL_STORING_TEXT } from '@/lib/positionKind'
 import api from '@/services/api'
 import { EXIT_PLACING_TEXT } from '@/lib/usePaperExit'
 import { isoMillis, istClock } from '@/lib/displayFormat'
@@ -115,6 +120,7 @@ const props = defineProps({
   holdMs: { type: Number, default: PAPER_UNKNOWN_HOLD_MS },
   locked: { type: Boolean, default: false }, // Lane U r1 (ADR-016/017/019): an unknown outcome is unresolved: Confirm stays off until the page's re-read decides (never a timer)
   lockedAtMs: { type: Number, default: 0 }, // #870 page half: when the unknown reply came (ms); the 120 s window counts from then, not from this opening. 0 = from when the lock is first seen
+  heldPosition: { type: Boolean, default: false }, // ADR-330 (79): the position is held at the user's broker: every exit row takes his typed price
   firstBasket: { type: Boolean, default: false }, // GC-TRACK1 k10: offer "Held at my broker" (the strategy's first basket only)
   strategyId: { type: [Number, String], default: '' }, // GC-ICFIX Issue 10: with it, exit rows ask the server whether the exit widens the maximum loss
   note: { type: String, default: '' }, // ADR-330 (59): the page's one line about a staged change an Exit all will discard (pending owner read)
@@ -124,12 +130,14 @@ const props = defineProps({
   stopsReplyUnreadable: { type: Boolean, default: false }, // FA2 item 1: the reply could not be read, so what happened to the stop is unknown
   kind: { type: String, default: 'paper' }, // ADR-330 (10): 'paper' | 'real'; names what an exit confirmation exits, via paperDrafts.exitConfirmTitle
 })
-const emit = defineEmits(['confirm', 'cancel', 'orderbook'])
+const emit = defineEmits(['confirm', 'cancel', 'orderbook', 'held-ticked'])
 
 const rows = ref([])
 const stopLines = computed(() => cancelledStopLines(props.cancelledStops))
-watch(() => [props.open, props.orders], () => {
-  if (props.open) rows.value = props.orders.map((o) => ({ ...o, lots: String(o.lots), price: String(o.price ?? '') }))
+// ADR-330 (79): a held exit's box starts empty (never a price the user did not type), with no note about the app's own price
+const typedExit = (o) => o.kind === 'exit' && props.heldPosition
+watch(() => [props.open, props.orders, props.heldPosition], () => {
+  if (props.open) rows.value = props.orders.map((o) => ({ ...o, lots: String(o.lots), price: typedExit(o) ? '' : String(o.price ?? ''), price_note: typedExit(o) ? '' : o.price_note }))
 }, { immediate: true })
 
 // D-09: the time of the quote an exit row shows (its own quote time from the book, India time); '' when the server gave none
@@ -149,11 +157,13 @@ function noteServerTime(data) {
 }
 const ageNowMs = computed(() => props.nowMs || clockReadingMs(serverClock.value, openedAtMs.value))
 // FJ2-9 (O-P-01): a blocked exit says the page's one reason; FJ2-6 (ADR-330 (60), (63)): with the market closed the dialog says ONE thing, the server's closed line; "the server prices the exit when you confirm" would promise a confirm that cannot happen
-const ageLine = computed(() => (marketState.value === 'closed' || props.blocked ? { state: '', text: '' } : priceAgeLine(rows.value, { nowMs: ageNowMs.value, notLive: !!props.notLiveLine })))
+const ageLine = computed(() => (marketState.value === 'closed' || props.blocked || props.heldPosition ? { state: '', text: '' } : priceAgeLine(rows.value, { nowMs: ageNowMs.value, notLive: !!props.notLiveLine })))
 
 // GC-TP step 3b2: the title says what the list holds (adds, exits or both)
-const title = computed(() => paperDialogTitle(props.orders, props.kind))
-const reasons = computed(() => rows.value.map((r) => (!paperLotsOk(r.lots) ? PAPER_LOTS_REASON : (r.kind !== 'exit' && !paperPriceOk(r.price)) ? paperPriceReason(r.price) : '')))
+const title = computed(() => (kindLocked.value ? 'Exit positions' : heldActive.value ? HELD_ADD_LABEL : paperDialogTitle(props.orders, props.kind))) // an unreadable kind has no kind word (positionKindWord throws on purpose); the title stays neutral
+const isReal = computed(() => props.kind === 'real')
+const realDialogText = computed(() => (rows.value.some((r) => r.kind === 'exit') ? REAL_EXIT_DIALOG_TEXT : REAL_ADD_DIALOG_TEXT))
+const reasons = computed(() => rows.value.map((r) => (!paperLotsOk(r.lots) ? PAPER_LOTS_REASON : ((r.kind !== 'exit' || props.heldPosition) && !paperPriceOk(r.price)) ? paperPriceReason(r.price) : '')))
 const notLiveAck = ref(false)
 // FA2 item 2: reset on the OPENING only; the line's text carries "as of HH:MM" and changes every minute, which must not un-tick the box
 watch(() => props.open, () => { notLiveAck.value = false }) // each opening asks again
@@ -161,11 +171,13 @@ const heldOn = ref(false)
 const heldAt = ref('')
 const heldBroker = ref('')
 const heldActive = computed(() => props.firstBasket && heldOn.value && rows.value.every((r) => r.kind === 'open'))
+watch(() => props.open && heldActive.value, (ticked) => emit('held-ticked', ticked)) // ADR-330 (81): the add button follows
 const ready = computed(() => rows.value.length > 0 && reasons.value.every((r) => r === '') && (!heldActive.value || heldAt.value !== ''))
 
 // the quantity is a count of units (whole lots x the lot size the order carries), not money
 const unitsOf = (r) => r.lots * r.lot_size
-const orderOf = (r) => ({ contract_id: r.contract_id, side: r.side, quantity: unitsOf(r), price: r.kind === 'exit' ? '0' : String(r.price).trim(), kind: r.kind }) // price: as typed; an exit's is the server's (ignored)
+const orderOf = (r) => ({ contract_id: r.contract_id, side: r.side, quantity: unitsOf(r), price: r.kind === 'exit' && !props.heldPosition ? '0' : String(r.price).trim(), kind: r.kind }) // price: as typed; a paper exit's is the server's (ignored)
+const askOrderOf = (r) => (r.kind === 'exit' ? { ...orderOf(r), price: '0' } : orderOf(r)) // the read-only risk questions judge an exit's contract and units, never its price
 
 // GC-ICFIX Issue 10 (ADR-256): the screen compares nothing; it shows the server's line when `widens` is true. Fail closed: a read that fails or answers
 // something unusable shows "could not check" (exitState 'unchecked'); while it runs, 'checking'; no exit row: '' (nothing).
@@ -221,7 +233,7 @@ async function askExitRisk() {
   let state = 'unchecked'
   let line = ''
   try {
-    const { data } = await api.get(`/paper/strategies/${props.strategyId}/exit-risk`, { params: { orders: JSON.stringify(basket.map(orderOf)) } })
+    const { data } = await api.get(`/paper/strategies/${props.strategyId}/exit-risk`, { params: { orders: JSON.stringify(basket.map(askOrderOf)) } })
     noteServerTime(data)
     if (data?.state === 'no') state = ''
     else if (data?.state === 'yes' && typeof data.warning_text === 'string' && data.warning_text) { state = 'risk'; line = data.warning_text }
@@ -245,7 +257,7 @@ const ARMED_ASK_TICK = '0.05'
 const armedSigOf = (list) => list.map((r) => `${r.contract_id}|${r.side}|${String(r.lots).trim()}|${r.kind}`).join(';')
 const armedSigNow = computed(() => armedSigOf(rows.value))
 const armedSigAsked = ref('')
-const armedOrderOf = (r) => ({ ...orderOf(r), price: r.kind === 'exit' ? '0' : paperPriceOk(r.price) ? String(r.price).trim() : ARMED_ASK_TICK })
+const armedOrderOf = (r) => ({ ...askOrderOf(r), price: r.kind === 'exit' ? '0' : paperPriceOk(r.price) ? String(r.price).trim() : ARMED_ASK_TICK })
 const armedShown = computed(() => (armedSigAsked.value === armedSigNow.value ? armedLines.value : []))
 const armedUncheckedShown = computed(() => armedUnchecked.value && armedSigAsked.value === armedSigNow.value)
 async function askArmedExits() {
@@ -309,7 +321,9 @@ watch(() => [props.state, props.error], async ([s, e]) => {
   await nextTick()
   statusSlot.value?.scrollIntoView?.({ block: 'nearest' })
 })
+const kindLocked = computed(() => props.kind !== 'paper' && props.kind !== 'real') // fail closed: a kind nobody could read opens the dialog with Confirm off and the plain reason
 const canConfirm = computed(() => {
+  if (kindLocked.value) return false
   if (props.busy || props.blocked || marketState.value === 'checking' || marketState.value === 'closed' || marketState.value === 'unreadable' || exitState.value === 'checking' || (props.notLiveLine && !notLiveAck.value) || !ready.value || props.state === 'placed' || held.value || props.locked) return false
   return !(props.state === 'refused' && refusedSet.value.has(snapshot()))
 })

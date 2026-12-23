@@ -215,6 +215,7 @@ const props = defineProps({
   client: { type: [Object, Function], default: () => api }, // the api module; a test passes a stand-in
   picked: { type: Array, default: () => [] }, // the approach ids ticked in the drawer (`pick` in the address); none = all
   opportunities: { type: Array, default: () => [] }, // GC-ADJ2 5: the open suggestion records this compare answers (`opp`)
+  kind: { type: String, default: 'paper' }, // ADR-330 (73): only 'paper' carries paper wording
 })
 const emit = defineEmits(['prepare']) // { legs, underlying }: the chosen approach's legs as builder legs (no order is placed)
 
@@ -260,7 +261,7 @@ async function load() {
   try { // layers 1-2 again (display only); a strategy that is not tracked simply shows no card
     const body = (await props.client.get(`/strategies/${props.strategyId}/tracking`)).data
     const t = readTracking(body)
-    why.value = { lines: t.detections.map((d) => d.line), rows: stateRows(body, reply.value) } // the reply already carries layer 2's figures
+    why.value = { lines: t.detections.map((d) => d.line), rows: stateRows(body, reply.value, props.kind) } // the reply already carries layer 2's figures
   } catch { why.value = null }
   try { // the name and underlying are a convenience: the compare works without them
     const s = (await props.client.get(`/strategies/${props.strategyId}`)).data
