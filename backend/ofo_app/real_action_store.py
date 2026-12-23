@@ -319,3 +319,15 @@ async def end_closed_waits(conn: Any, strategy_id: int, still: Mapping[int, tupl
         t = w.armed.trigger
         if not still or (t.kind == "leg_stop" and t.contract_id not in still):
             await paper_trigger_store.end_wait(conn, t)
+
+
+async def set_again_copies(conn: Any, strategy_id: int, old: Any, rows: Any) -> list[int]:
+    """ADR-333 (proposed): the armed copies of a reached or disarmed stop that was set again, so a Cancel pressed on an
+    out-of-date panel reaches the stop that is armed now. Only where a reached stop sent nothing (it left a
+    "stop_fired" record); elsewhere there is none."""
+    if old.fired_at is None and old.cancelled_at is None:
+        return []
+    if all(r.action != "stop_fired" for r in await load(conn, strategy_id)):
+        return []
+    return [r.trigger.id for r in rows if r.fired_at is None and r.cancelled_at is None
+            and dataclasses.replace(r.trigger, id=old.trigger.id) == old.trigger]

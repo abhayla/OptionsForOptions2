@@ -23,7 +23,6 @@ The user comes from the session (``current_user_ref``), never from the request.
 """
 from __future__ import annotations
 
-import dataclasses
 import datetime
 import logging
 import time
@@ -2621,10 +2620,8 @@ async def cancel_paper_trigger(strategy_id: int, trigger_id: int, db: Annotated[
         kind = (await store.kinds_of(db, [strategy_id])).get(strategy_id, "unknown")
     except SQLAlchemyError:
         raise StrategyRefused("user_input_request_not_available", Failure.UPSTREAM_BUSY) from None
-    row, copies = rows[trigger_id], []
-    if kind == "real" and (row.fired_at is not None or row.cancelled_at is not None):  # an out-of-date panel: the
-        copies = [r.trigger.id for r in rows.values() if r.fired_at is None and r.cancelled_at is None  # stop set again
-                  and dataclasses.replace(r.trigger, id=trigger_id) == row.trigger]
+    row = rows[trigger_id]
+    copies = await real_action_store.set_again_copies(db, strategy_id, row, rows.values())  # an out-of-date panel
     if row.fired_at is not None and not copies and not await _is_waiting(db, strategy_id, trigger_id):
         raise StrategyRefused("paper_trigger_already_fired", Failure.CONFLICT)
     try:
