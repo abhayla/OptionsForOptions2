@@ -449,16 +449,23 @@ async function saveForPaper() {
 }
 
 /** ADR-332 (owner 23 Dec 2026): an open saved strategy with changes not saved yet is saved on Confirm, before the order, so the opening
- *  plan is what the user saw. Same request and rules as Save; false = not saved (the dialog says why; no order is sent). */
+ *  plan is what the user saw. Same request and rules as Save; false = stop, no order is sent (the dialog says why).
+ *  A real position is never saved here (a Save of one proposes a new version): the order goes and the server refuses it, as before.
+ *  A kind that cannot be read stops (fail closed). Another strategy opened while this waits: stop, and the page is not moved back. */
 async function saveChangesForPaper() {
   if (!canSaveLegs(props.legs)) return false
   const { id, revision } = props.current
   const sent = snapshot(props.legs)
-  dropSaveUndo()
+  const stillOpen = () => props.current?.id === id
   try {
+    const kind = (await api.get(`/strategies/${id}`)).data?.position_kind
+    if (!stillOpen()) return false
+    if (kind === 'real') return true
+    if (kind !== 'paper' && kind !== 'none') { paperError.value = NEUTRAL_PARTS.what_happened; return false }
+    dropSaveUndo()
     const res = await api.put(`/strategies/${id}`, buildUpdateBody(sent, props.rulesRef, revision))
-    const next = done(res.data)
-    emit('saved', res.data.id, next, savedName.value, sent)
+    if (!stillOpen()) return false
+    emit('saved', res.data.id, done(res.data), savedName.value, sent)
     await refresh(true) // the order comes next: a failed list read here must not say that nothing was changed
     return true
   } catch (e) {
@@ -509,9 +516,10 @@ async function confirmPaper(orders, held = null, notLiveTicked = false, dialogKe
   }
   if (lockedAdd(target)) return // Opus review F1: an add of unknown outcome (or one whose post is out, or a lock that cannot be read) is not sent again, whichever button asks
   if (!canPersistLocks()) { paperError.value = LOCK_STORAGE_REFUSED_TEXT; return } // F1b F-E: a lock this browser cannot keep is lost by a reload and the next Confirm would send a second order: nothing is sent
-  if (props.current?.id === target && Array.isArray(props.current.serverLegs) && legsDiffer()) { // every load and Save gives the page serverLegs
+  if (props.current?.id === target && props.current.serverLegs !== undefined && legsDiffer()) { // null = the page cannot tell: save
     paperBusy.value = true
     paperError.value = ''
+    paperState.value = PAPER_STATE.READY
     const mine = dialogSeq
     const saved = await saveChangesForPaper()
     paperBusy.value = false

@@ -35,6 +35,7 @@ beforeEach(() => {
     'GET /strategies': { strategies: [] },
     'GET /market/exit-state': { closed: false, sentence: null, next_open_at: null },
     'POST /strategies': { id: 70, revision: 1, name: '"Iron"' },
+    'GET /strategies/70': { id: 70, position_kind: 'none' },
     'PUT /strategies/70': { id: 70, revision: 2, name: '"Iron"' },
     // the first add is refused: the strategy stays saved, with no paper order
     'POST /paper/strategies/70/orders': () => (++posts === 1 ? Promise.reject({ status: 422, parts: { what_happened: 'Refused for a test reason.' } }) : Promise.resolve({ data: BOOK_70 })),
@@ -100,6 +101,30 @@ describe('Add to Paper saves an edited saved strategy before it adds', () => {
     const w = await savedStrategy()
     await addAgain(w)
     expect(writes().map((c) => c.method)).toEqual(['POST'])
+    w.unmount()
+  })
+  it('a real position is not saved: only the order goes, and the server answers it', async () => {
+    const w = await savedStrategy()
+    answers['GET /strategies/70'] = { id: 70, position_kind: 'real' }
+    await reprice(w, '70.00')
+    await addAgain(w)
+    expect(writes().map((c) => c.method)).toEqual(['POST'])
+    w.unmount()
+  })
+  it('a position kind that cannot be read: nothing is saved and nothing is sent', async () => {
+    const w = await savedStrategy()
+    answers['GET /strategies/70'] = { id: 70, position_kind: 'unknown' }
+    await reprice(w, '70.00')
+    await addAgain(w)
+    expect(writes()).toEqual([])
+    w.unmount()
+  })
+  it('legs the page cannot compare (after delete and Undo) are saved first', async () => {
+    const w = await savedStrategy()
+    w.vm.$.setupState.onSaved(70, 1, '"Iron"')
+    await reprice(w, '70.00')
+    await addAgain(w)
+    expect(writes().map((c) => c.method)).toEqual(['PUT', 'POST'])
     w.unmount()
   })
 })
