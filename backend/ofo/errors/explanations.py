@@ -1856,6 +1856,10 @@ _EXPLANATIONS: tuple[ExplanationTemplate, ...] = (
     # The percent and the rupee amount are the evaluator's own numbers; a rule that is not checked prints its reason and no number.
     ExplanationTemplate("limit_target", "values_seen", "Target: profit of {pct} % of max profit, before charges",
                         {"pct": Amount}),
+    # #692: the max profit under the % is only the value with the index at 0
+    ExplanationTemplate("limit_target_at_zero", "values_seen",
+                        "Target: profit of {pct} % of max profit (if the index falls to 0), before charges",
+                        {"pct": Amount}),
     ExplanationTemplate("limit_stop_loss", "values_seen", "Stop: loss of {pct} % of max loss ({amount})",
                         {"pct": Amount, "amount": Rupees}),
     ExplanationTemplate("limit_stop_loss_plain", "values_seen", "Stop: loss of {pct} % of max loss", {"pct": Amount}),

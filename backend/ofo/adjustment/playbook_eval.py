@@ -165,6 +165,7 @@ class StrategyState:
     #: never falls back to the live ``max_loss``.
     stop_max_loss: Decimal | str | None = None
     max_profit: Decimal | str | None = None
+    max_profit_at_zero: bool = False  # #692: max_profit is only the value with the index at 0; words only, no rule
     margin: Decimal | None = None  # None = the broker did not state it
     #: B2: True when the margin reply could not be read (``margin_block`` state "failed", or a figure that is not a
     #: number); T-14 then says "could not be read" rather than "not available". Either way ``margin`` is None.
