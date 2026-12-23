@@ -62,6 +62,18 @@ def test_stale_with_no_timestamp_is_stale_with_no_age():
     assert all(c["leaders"] == [] for c in body["criteria"])
 
 
+@pytest.mark.parametrize("seconds_old", [0, 59])
+def test_stale_with_prices_under_a_minute_old_never_says_0_min_old(seconds_old):
+    """D-39: a leg with no live quote makes the read stale while the other prices are seconds old."""
+    sc = load("ADJ-02")
+    now = market_of(sc).now
+    at = now - datetime.timedelta(seconds=seconds_old)
+    p = route._prices_block(dataclasses.replace(market_of(sc), prices_stale=True, prices_at=at))
+    assert p["stale"] is True and p["age_minutes"] == 0
+    assert p["banner"] == (f"Prices are not live (last update {at.astimezone(IST):%H:%M} IST): "
+                           "figures below are not live.")
+
+
 # every answer state of the freshness input, at the reader
 NOW = datetime.datetime(2026, 11, 5, 10, 0, tzinfo=IST)
 LEG = PositionLeg("SELL", "CE", D("23400"), datetime.date(2026, 11, 10), 1, D("100"), "NIFTY26N1023400CE")

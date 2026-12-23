@@ -4183,6 +4183,10 @@
     "sha256": "5e562ac183d1f88accdb019b4dc31bb8c3ebc6dc37c0f13bea22fca34bbb0adc",
     "reviewed": "owner read 2026-11-07 (fix batch 1 texts approved as written, question tool)"
   },
+  "explanation:adjust_prices_not_live_recent": {
+    "sha256": "4a6ed9cb0d2bbfd654f0e683a0d98e896ab0557ddd8bb971431e772f438a8716",
+    "reviewed": "pending owner read"
+  },
   "explanation:adjust_prices_unknown_age": {
     "sha256": "147a9f3fb3bd3e368b2235a712eddbc6f884f1a7d593543fa49180a66df10473",
     "reviewed": "owner read 2026-11-07 (fix batch 1 texts approved as written, question tool)"
