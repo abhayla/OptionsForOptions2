@@ -113,7 +113,7 @@ describe('884: a failed list read never says nothing changed while an exit is st
   it('no order outstanding: the usual failed-list line stays', async () => {
     answers['GET /paper/strategies'] = fail
     await show()
-    expect(text()).toMatch(/Nothing was changed/)
+    expect(text()).toContain('Could not load this list.') // ADR-330 (85)
   })
 })
 

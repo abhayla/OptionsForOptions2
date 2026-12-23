@@ -228,11 +228,18 @@ async def resolve(conn: Any, user_ref: str, strategy_id: int, stype: str | None)
 def max_profit_of(tracked: Any, market: Any, rates: Any) -> Decimal | None:
     """ADR-330 (5): the whole-trade max profit before charges (the Before's gross figure, as the live check reads it),
     the base a rupee target is shown against. Unlimited, not priced or unreadable -> None, never a guess."""
+    return max_profit_base(tracked, market, rates)[0]
+
+
+def max_profit_base(tracked: Any, market: Any, rates: Any) -> tuple[Decimal | None, bool]:
+    """``max_profit_of`` and whether that figure is only the value with the index at 0 (#692)."""
     before = price_after(tracked.position.legs, tracked.position, tracked.booked, tracked.paid_charges, (), rates,
                          market, tracked.paid_exact)
     gross = None if before.after is None else before.after.gross
     value = None if gross is None else gross.max_profit
-    return value if isinstance(value, Decimal) and value.is_finite() else None
+    if not (isinstance(value, Decimal) and value.is_finite()):
+        return None, False
+    return value, gross.max_profit_at_zero
 
 
 def _limit_value(v: Any) -> Decimal | str:
@@ -269,6 +276,14 @@ def _abs_delta(market: MarketInputs, leg: Any, ltp: Decimal | None, spot: Decima
     if ltp is None or spot is None or leg.type not in ("CE", "PE"):
         return None
     return delta_at_intrinsic(Instrument(leg.type), leg.strike, spot, ltp, INTRINSIC_TICK)
+
+
+def _short_leg(market: MarketInputs, leg: Any, ltp: Decimal | None, spot: Decimal | None) -> pe.ShortLeg:
+    """The check's view of one sold leg; ``delta_taken`` marks a delta that came from the intrinsic price."""
+    delta = _abs_delta(market, leg, ltp, spot)
+    g = market.leg_greeks.get(leg.tradingsymbol)
+    return pe.ShortLeg(leg.strike, delta, ltp, leg.type, leg.expiry,
+                       delta_taken=delta is not None and (g is None or g.delta is None))
 
 
 class PlaybookGuards(dict):
@@ -361,7 +376,10 @@ def state_of(tracked: Tracked, market: MarketInputs, spot: SpotAnswer, margin: M
     default: the strategy's stored entry facts, ``adjustment_readers.entry_facts_in``; None = none stored), so the
     check's cheapest approach builds every roll exactly as the Compare does. Contract step 3: the stop lines are
     read HERE, once, from ``settings_in_force.stops_of`` (REQUIRED ``resolved``, no default; None = the stops are not
-    supplied, so every stop answers "not checked"), and the evaluator compares the loss to them and nothing else."""
+    supplied, so every stop answers "not checked"), and the evaluator compares the loss to them and nothing else.
+    #126 (ADR-058): with ``tracked.contract_gone`` the prices are never fresh, whatever the feed's health says."""
+    if tracked.contract_gone:
+        fresh = False
     gap = carry_gap_of(market.carry_gap_pct, user_values, strategy_layer)
     basis = basis_in_force(user_values, strategy_layer, entry_facts)
     position = tracked.position
@@ -369,8 +387,8 @@ def state_of(tracked: Tracked, market: MarketInputs, spot: SpotAnswer, margin: M
     ltp = {x.tradingsymbol: mark_of(rows.get(x.tradingsymbol)) for x in position.legs}
     priced = all(v is not None for v in ltp.values())
     value = spot.value if spot.available else None
-    shorts = tuple(pe.ShortLeg(x.strike, _abs_delta(market, x, ltp[x.tradingsymbol], value), ltp[x.tradingsymbol],
-                               x.type, x.expiry) for x in position.legs if x.side == Action.SELL.value)
+    shorts = tuple(_short_leg(market, x, ltp[x.tradingsymbol], value) for x in position.legs
+                   if x.side == Action.SELL.value)
     qty = {x.tradingsymbol: x.lots * position.lot for x in position.legs}
     booked = tracked.booked
     pnl = None if booked is None or not priced else adjust_money.pnl_now(
@@ -934,6 +952,8 @@ def condition_line(trigger_id: str, label: str | None, unit: str | None, value: 
     except (TypeError, ValueError, ArithmeticError):  # a refused figure: the percent line (fail visible)
         sentence = None
     line = sentence if sentence is not None else _percent_line(trigger_id, label, unit, value, threshold, beyond)
+    if beyond is not None and beyond[0] == pe.DELTA_TAKEN:  # ADR-268 (1): the line says the delta was taken as 1
+        return render_explanation("adjust_condition_line_delta_taken", line=line)
     if trigger_id != "T-01" or beyond is not None or side not in ("CE", "PE"):  # D-58: a plain T-01 line, known side
         return line
     try:

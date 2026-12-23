@@ -102,6 +102,8 @@ def post(body: dict, cat=CAT, limits=None, today=TODAY, capture=fake_capture, **
     app.dependency_overrides[get_move_eligibility] = lambda: seams.get("tradable", all_tradable)
     app.dependency_overrides[get_edit_catalogue] = lambda: cat
     app.dependency_overrides[get_edit_today] = lambda: today
+    if "shown" in seams:  # #685 item 1: the date days-left are shown from, when it is not the database date
+        app.dependency_overrides[leg_edit.get_edit_shown_date] = lambda: seams["shown"]
     app.dependency_overrides[get_freeze_limits] = lambda: limits or {}
     app.dependency_overrides[get_market_context] = lambda: seams.get("ctx")
     app.dependency_overrides[get_margin_source] = lambda: None
@@ -152,6 +154,16 @@ def test_core_step_recaptures_only_the_stepped_leg_with_a_new_capture_time():
         "2026-10-01T09:20:00", "2026-10-01T09:20:00", "2026-10-01T09:21:28", "2026-10-01T09:20:00"]
     assert reply["legs"][2]["price_source"] == "captured"
     assert [leg["planned_entry"] for leg in reply["outcome"]["legs"]] == ["42.50", "86.00", "88.00", "44.00"]
+
+
+def test_days_left_count_from_the_shown_date_while_expiry_judgements_keep_the_database_date():
+    """#685 item 1 (#681 remainder): the saved leg rows show days from the scenario clock, like the expiry picker."""
+    body = {"legs": legs(), "edit": {"control": "step", "index": 2, "direction": 1}}
+    _, plain = post(body)
+    days = plain["legs"][0]["days_to_expiry"]
+    status, later = post(body, shown=TODAY + datetime.timedelta(days=days))
+    assert status == HTTP_OK and [leg["days_to_expiry"] for leg in later["legs"]] == [0] * len(later["legs"])
+    assert days > 0 and strikes(later) == strikes(plain)
 
 
 def test_ac_1_the_last_listed_strike_a_futures_leg_and_a_forged_index_are_refused():
@@ -270,6 +282,14 @@ def test_ac_6_an_unticked_leg_stays_in_the_reply_and_leaves_every_number(monkeyp
     assert left_out not in seen["outcome"] and len(reply["outcome"]["legs"]) == INCLUDED_AFTER_UNTICK
 
 
+@pytest.mark.parametrize("tick", [False, True])
+def test_req_076_ac_6_include_without_an_index_sets_every_leg_in_one_edit(tick):
+    status, reply = post({"legs": legs(included=not tick), "edit": {"control": "include", "included": tick}})
+    assert status == HTTP_OK, reply
+    assert [leg["included"] for leg in reply["legs"]] == [tick] * 4
+    assert (reply["outcome"] is None) is (not tick)
+
+
 def test_ac_6_every_leg_unticked_computes_no_number():
     """REQ-076 AC-6/AC-10: with no leg ticked the reply has the legs and no outcome (never zeros)."""
     unticked = legs(included=False)
@@ -326,7 +346,8 @@ def test_typed_price_off_tick_is_refused_and_on_tick_is_marked_typed():
 def test_a_control_without_its_fields_or_a_smuggled_leg_key_is_a_plain_validation_error():
     """A step with no index, a price with no price, an include with no tick, a leg with an unknown key: 422."""
     for bad in ({"control": "step", "direction": 1}, {"control": "step", "index": 0}, {"control": "price", "index": 1},
-                {"control": "include", "index": 1}, {"control": "multiplier"}, {"control": "nudge", "direction": 1},
+                {"control": "include", "index": 1},
+                {"control": "include"}, {"control": "multiplier"}, {"control": "nudge", "direction": 1},
                 {"control": "shift"}, {"control": "width"}, {"control": "hedge"}):
         status, reply = post({"legs": legs(), "edit": bad})
         assert status == HTTP_UNPROCESSABLE and "no further" not in str(reply)

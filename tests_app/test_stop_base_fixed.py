@@ -61,7 +61,8 @@ def _contract(cid: int) -> SimpleNamespace:
     kind, strike = CONTRACTS[cid]
     c = SimpleNamespace(instrument_type=kind, strike=strike, expiry=EXPIRY, lot_size=LOT, name="NIFTY")
     listed = SimpleNamespace(contract=c, broker_refs=[SimpleNamespace(broker_symbol=f"NIFTY{kind}{strike}")])
-    return SimpleNamespace(contract_id=cid, stored=SimpleNamespace(listed=listed), identity=str(cid))
+    return SimpleNamespace(contract_id=cid, stored=SimpleNamespace(listed=listed), identity=str(cid),
+                           state=tracked_contracts.LIVE)
 
 
 def _order(cid: int, side: str, kind: str, at: datetime.datetime, price: str) -> SimpleNamespace:

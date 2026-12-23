@@ -186,8 +186,7 @@ function done(data) {
 async function save() {
   if (!canSaveNow.value) return
   if (!props.current) {
-    asking.value = 'save'
-    nameText.value = STRATEGY_NAME_DEFAULT
+    openName('save', STRATEGY_NAME_DEFAULT)
     return
   }
   const { id, revision } = props.current
@@ -239,16 +238,21 @@ async function undoSave() {
   }
 }
 
+// #805: the one opener of the name dialog: it opens without an earlier refusal; a refusal of its own send is drawn inside it
+function openName(mode, text) {
+  errorParts.value = null
+  asking.value = mode
+  nameText.value = text
+}
+
 function saveAs() {
   if (!canSaveAs.value) return
-  asking.value = 'save-as'
-  nameText.value = saveAsName(props.current?.name) // an unsaved strategy has no name: the default plus the suffix (ADR-192)
+  openName('save-as', saveAsName(props.current?.name)) // an unsaved strategy has no name: the default plus the suffix (ADR-192)
 }
 
 function renameOpen() {
   if (busy.value || !props.current) return
-  asking.value = 'rename'
-  nameText.value = plainName(props.current.name) ?? ''
+  openName('rename', plainName(props.current.name) ?? '')
 }
 
 // GC-UI 6b D-C16: the name form is a centred modal; focus goes to the field once the modal has taken it (Esc / X / Cancel all close)
@@ -423,8 +427,7 @@ function startPaper() {
   paperError.value = ''
   errorParts.value = null
   if (props.current?.id == null) {
-    asking.value = 'paper'
-    nameText.value = props.shownName.length >= 1 && props.shownName.length <= STRATEGY_NAME_MAX ? props.shownName : STRATEGY_NAME_DEFAULT
+    openName('paper', props.shownName.length >= 1 && props.shownName.length <= STRATEGY_NAME_MAX ? props.shownName : STRATEGY_NAME_DEFAULT)
     return
   }
   openPaperDialog(props.current.id)
@@ -648,6 +651,7 @@ id="strategy-name" ref="nameInput" v-model="nameText" data-testid="name-input" d
                :maxlength="STRATEGY_NAME_MAX" autocomplete="off" />
         <p class="mt-1 text-xs" :class="nameText.length > STRATEGY_NAME_MAX ? 'text-warn' : 'text-ink-muted'" data-testid="name-limit">{{ nameLimitText(nameText.length) }}</p>
       </form>
+      <ErrorMessage v-if="errorParts" class="mt-3" :parts="errorParts" compact prefix="save-error" data-testid="save-error" />
       <template #actions>
         <button type="button" data-testid="name-cancel" class="h-10 rounded-lg border border-line px-3 font-medium" @click="cancelName">Cancel</button>
         <button type="submit" form="strategy-name-form" data-testid="name-confirm" class="h-10 rounded-lg bg-accent px-3 font-medium text-white disabled:opacity-50" :disabled="busy || (asking === 'paper' && !nameText.trim())">{{ asking === 'paper' ? ADD_TO_PAPER_LABEL : 'Save' }}</button>
@@ -668,7 +672,7 @@ id="strategy-name" ref="nameInput" v-model="nameText" data-testid="name-input" d
       <span>Saved.</span>
       <button type="button" class="underline" :disabled="busy" data-testid="save-undo" @click="undoSave">Undo</button>
     </p>
-    <ErrorMessage v-if="errorParts" class="mt-2" :parts="errorParts" compact prefix="save-error" data-testid="save-error" />
+    <ErrorMessage v-if="errorParts && !asking" class="mt-2" :parts="errorParts" compact prefix="save-error" data-testid="save-error" />
 
     <div class="mt-4 rounded-lg border border-line bg-surface p-3 text-sm" data-testid="builder-tabs" :data-tab="tab">
       <Tabs v-model="tab" :tabs="BUILDER_TABS" label="Strategy sources" />

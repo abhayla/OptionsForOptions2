@@ -635,3 +635,12 @@ def test_build_without_the_render_sentinel_token_is_refused() -> None:
             next_action="Add funds in Zerodha, then retry.",
             external=None,
         )
+
+
+def test_583_says_only_that_it_could_not_check_and_to_read_the_orderbook() -> None:
+    """ADR-330 (86): on a repeat of the same press "No order was stored" can be false, so no part of 583 claims it."""
+    said = render("request_key_store_unavailable")
+    assert f"{said.what_happened} {said.next_action}" == (
+        "The app could not check whether these orders were already placed. "
+        "Read the Orderbook before you try again.")
+    assert "No order was stored" not in " ".join((said.impact, said.what_is_blocked))

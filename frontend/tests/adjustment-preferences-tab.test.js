@@ -264,7 +264,7 @@ describe('D-TD-2: the Adjustments page after a failed load', () => {
     answers['GET /playbooks/labels'] = {}
     answers['GET /playbooks/types'] = new Error('Network Error') // an Error with no server text
     const w = await page()
-    expect(w.get('[data-testid="pb-load-error"]').text()).toBe('Could not load this list. Nothing was changed.')
+    expect(w.get('[data-testid="pb-load-error"]').text()).toBe('Could not load this list.')
     expect(w.find('[data-testid="pb-refusal"]').exists()).toBe(false) // never the raw "Network Error"
     const before = calls.filter((c) => c[1] === '/playbooks/types').length
     answers['GET /playbooks/types'] = { types: [{ key: 'iron_condor', label: 'Iron condor' }] }

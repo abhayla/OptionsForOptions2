@@ -65,6 +65,7 @@ from pydantic import (
     model_validator,
 )
 
+from ofo_app import unchecked_strategy
 from ofo_app.api_models import ApiModel, CatalogueText, Identifier, InstrumentId, Money, echo_seq
 from ofo_app.errors import ClosedRoute
 from ofo_app.live_push import LiveFeed
@@ -200,7 +201,8 @@ async def _edit_state_now() -> tuple:
     loop = asyncio.get_running_loop()
     flight = _edit_state.flight
     if flight is None or flight.done() or flight.get_loop() is not loop:
-        flight = loop.create_task(_load_edit_state())
+        # every user's answer, cached: never refused because one request's strategy marker could not be read (#659)
+        flight = loop.create_task(_load_edit_state(), context=unchecked_strategy.unmarked_context())
         _edit_state.flight = flight
     return await asyncio.shield(flight)
 
@@ -213,6 +215,12 @@ async def get_edit_catalogue() -> Catalogue:
 async def get_edit_today() -> datetime.date:
     """Today's date on the database clock, the one every expiry judgement uses (the leg picker's). Tests override it."""
     return (await _edit_state_now())[1]
+
+
+async def get_edit_shown_date(today: Annotated[datetime.date, Depends(get_edit_today)]) -> datetime.date:
+    """The date a leg's days left are SHOWN from: the database date; scenario mode overrides it with the scenario clock
+    (#681, #685 item 1). Expiry judgements keep ``get_edit_today``. No query of its own."""
+    return today
 
 
 async def get_list_current() -> bool:
@@ -324,7 +332,7 @@ class EditIn(BaseModel):
     @model_validator(mode="after")
     def _control_has_its_fields(self) -> EditIn:
         """Each control needs its own fields and nothing is guessed: a missing one is a plain 422, not a refusal."""
-        needs = {"step": ("index", "direction"), "include": ("index", "included"), "price": ("index", "price"),
+        needs = {"step": ("index", "direction"), "include": ("included",), "price": ("index", "price"),
                  "multiplier": ("multiplier",), "reset_prices": (), "reset_leg": ("index",), "read": (),
                  "shift": ("direction",), "width": ("direction",), "hedge": ("direction",),
                  "expiry": ("expiry",)}[self.control]
@@ -589,7 +597,9 @@ def apply_edit(cat: Catalogue, req: LegEditIn, legs: list[EditLeg], today: datet
     if e.control in (*MOVES, "expiry"):
         return _apply_move(cat, req, legs, today, gate)
     if e.control == "include":
-        return edit.include_leg(legs, _need_index(e, legs), bool(e.included)), frozenset()
+        for i in range(len(legs)) if e.index is None else [_need_index(e, legs)]:  # index absent: every leg (#582)
+            legs = edit.include_leg(legs, i, bool(e.included))
+        return legs, frozenset()
     if e.control == "multiplier":
         return edit.apply_multiplier(cat, name, legs, e.multiplier or 1), frozenset()
     if e.control == "price":
@@ -657,6 +667,7 @@ def _freeze_blocks(cat: Catalogue, underlying: str, legs: list[EditLeg],
 async def leg_edit(req: LegEditIn,  # noqa: PLR0913 - FastAPI dependencies, one per input
                    cat: Annotated[Catalogue, Depends(get_edit_catalogue)],
                    today: Annotated[datetime.date, Depends(get_edit_today)],
+                   shown_date: Annotated[datetime.date, Depends(get_edit_shown_date)],
                    limits: Annotated[dict[ContractKey, tuple[int, datetime.date]], Depends(get_freeze_limits)],
                    ctx: Annotated[MarketContext | None, Depends(get_market_context)],
                    feed: Annotated[LiveFeed | None, Depends(get_live_feed)],
@@ -717,7 +728,7 @@ async def leg_edit(req: LegEditIn,  # noqa: PLR0913 - FastAPI dependencies, one 
         "instrument_id": ids[i], "contract_id": stored_ids.get(ids[i]), "lot_size": entries_of[i].contract.lot_size,
         "action": x.leg.action.value, "instrument": x.leg.instrument.value,
         "strike": x.leg.strike, "expiry": x.leg.expiry,
-        "days_to_expiry": days_to_expiry(x.leg.expiry, today), "lots": x.lots, "base_lots": x.base_lots,
+        "days_to_expiry": days_to_expiry(x.leg.expiry, shown_date), "lots": x.lots, "base_lots": x.base_lots,
         "quantity": x.leg.quantity, "planned_entry": None if i in unpriced else x.leg.entry_price.quantize(PAISE),
         "planned_entry_display": None if i in unpriced else price_text(x.leg.entry_price),
         "captured_at": None if i in unpriced else stamps[i],

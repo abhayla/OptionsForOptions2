@@ -44,6 +44,8 @@ KINDS: Final = {k.code: k for k in (
     AlertKind("plan_rupee_profit", True, _ASK, _FIRED),
     AlertKind("plan_time_exit", True, _ASK, _FIRED),
     AlertKind("adjustment_rule", True, _ASK, _FIRED),
+    # ADR-330 (65), (70): a stop reached on a REAL position exits nothing, so it stays until the user answers
+    AlertKind("real_stop_fired", True, _ASK, _FIRED),
     AlertKind(SIDE_CLOSED, True, (ADD_LEGS, CONFIRM_NEW_SHAPE), _FIRED),
     # ADR-242 (3) governs a watched level, not ADR-330 (3): one record per crossing episode, no answer asked
     AlertKind(LEVEL_WATCH, False, (), _FIRED),

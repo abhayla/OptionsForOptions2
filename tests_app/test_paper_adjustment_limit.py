@@ -292,3 +292,37 @@ async def test_a_maximum_of_zero_accepts_a_reduce_and_refuses_an_add(db):
     assert added.status_code == HTTPStatus.UNPROCESSABLE_ENTITY, added.text
     assert "plan maximum of 0 reached" in added.text
     assert reduced.status_code == HTTPStatus.CREATED, reduced.text
+
+
+# D-04 (TR-039): the paper book reply says what the save door would refuse, so the screen never offers it
+
+
+async def _get_book(app, strategy_id: int) -> dict:
+    async with _client(app) as c:
+        reply = await c.get(f"/paper/strategies/{strategy_id}")
+    assert reply.status_code == HTTPStatus.OK, reply.text
+    return reply.json()
+
+
+async def test_the_book_says_the_maximum_is_used_up_and_which_orders_are_still_taken(db):
+    app, stored, _ids = await _book(db, max_adjustments=2)
+    block = (await _get_book(app, stored.id))["adjustment_block"]
+    assert block["message"]["what_happened"] == (
+        "These orders open or add to a leg, and there is no room left: plan maximum of 2 reached.")
+    assert block["allowed_kinds"] == sorted(paper_store.REDUCING_KINDS)
+
+
+@pytest.mark.parametrize(("maximum", "adjustments"), [(2, 1), (None, 2)])
+async def test_the_book_has_no_block_while_the_save_door_would_take_an_adjustment(db, maximum, adjustments):
+    app, stored, _ids = await _book(db, max_adjustments=maximum, adjustments=adjustments)
+    assert (await _get_book(app, stored.id))["adjustment_block"] is None
+
+
+async def test_the_book_says_so_when_the_plans_maximum_cannot_be_read(db, monkeypatch):
+    app, stored, _ids = await _book(db, max_adjustments=2)
+
+    async def broken(*_a, **_k):
+        raise RuntimeError("store down")
+    monkeypatch.setattr(paper_limit, "_plan_body", broken)
+    block = (await _get_book(app, stored.id))["adjustment_block"]
+    assert "could not be read" in block["message"]["what_happened"]

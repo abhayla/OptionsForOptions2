@@ -65,7 +65,7 @@ const props = defineProps({
   quoteAtById: { type: Object, default: () => ({}) }, // the outcome reply's leg_quotes[].quote_at by instrument id: each leg's OWN quote time (D-18)
   stagedExitIds: { type: Array, default: () => [] }, // D-48: contract ids of the legs that have an Exit waiting (Drafts Mode): their Change expiry is off
 })
-// GC-UI 3a D-A07: 'include-all' asks the page to run the existing per-leg include edit for every leg that differs
+// GC-UI 3a D-A07: 'include-all' asks the page to send the one include edit for every leg
 const emit = defineEmits(['edit', 'add-leg', 'pick-chain', 'remove', 'edit-leg', 'clear-all', 'undo-clear', 'include-all'])
 
 const multiplier = ref(1)
