@@ -232,6 +232,15 @@ def strategy_metrics(strategy: Strategy) -> StrategyMetrics:
                            and all(values[0] > v for v in values[1:]))
 
 
+def worst_after_charges(metrics: StrategyMetrics, charges: Decimal | None) -> Decimal | _Unlimited | None:
+    """ADR-341: the signed worst result at expiry with the round-trip ``charges`` off, the figure a PLACED trade shows
+    (+702.29 when even the worst case ends above zero). None when the charges were not priced: the worst result after
+    them is then not known and is never given as a profit."""
+    if charges is None:
+        return None
+    return metrics.min_pnl if isinstance(metrics.min_pnl, _Unlimited) else metrics.min_pnl - charges
+
+
 def maximums_after_charges(metrics: StrategyMetrics, charges: Decimal | None
                            ) -> tuple[Decimal | _Unlimited, Decimal | _Unlimited]:
     """ADR-082 (2): (max profit, max loss) with the round-trip ``charges`` inside: both the best and the
@@ -241,7 +250,7 @@ def maximums_after_charges(metrics: StrategyMetrics, charges: Decimal | None
     if charges is None:
         return metrics.max_profit, metrics.max_loss
     return (metrics.max_profit if isinstance(metrics.max_profit, _Unlimited) else metrics.max_profit - charges,
-            loss_magnitude(metrics.min_pnl if isinstance(metrics.min_pnl, _Unlimited) else metrics.min_pnl - charges))
+            loss_magnitude(worst_after_charges(metrics, charges)))  # type: ignore[arg-type]
 
 
 def pnl_percent_of_maximums(pnl: Decimal, metrics: StrategyMetrics) -> tuple[Decimal | None, Decimal | None]:

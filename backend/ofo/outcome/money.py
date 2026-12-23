@@ -117,17 +117,20 @@ class RewardRisk:
 
 
 def reward_risk(max_profit: Any, max_loss: Any, *, single_expiry: bool = True,
-                charges_priced: bool = True) -> RewardRisk:
+                charges_priced: bool = True, placed_worst: Any = None) -> RewardRisk:
     """Both maximums come from the Summary (already including charges, ADR-082); ``None`` = Unlimited. Absent with a
     reason when either side is Unlimited, the loss is 0, there is no profit, or the legs are on different expiries.
     ``charges_priced`` False (no rate set, a futures leg): no ratio from figures without charges (REQ-081 AC-4), and
-    a loss of 0 before charges is never given as the reason (issue #951)."""
+    a loss of 0 before charges is never given as the reason (issue #951). ``placed_worst`` (ADR-341): a placed trade's
+    signed worst result; above zero, the reason names it, because Max Loss beside it shows that figure and not 0."""
     if not single_expiry:
         return RewardRisk(None, None, render_explanation("money_reward_risk_multi_expiry"))
     if max_profit is None or max_loss is None:
         return RewardRisk(None, None, render_explanation("summary_reward_risk_none"))
     if max_loss <= 0 and charges_priced:
-        return RewardRisk(None, None, render_explanation("money_reward_risk_zero_loss"))
+        above = placed_worst is not None and placed_worst > 0
+        return RewardRisk(None, None, render_explanation(
+            "placed_reward_risk_worst_above_zero" if above else "money_reward_risk_zero_loss"))
     if max_profit <= 0:
         return RewardRisk(None, None, render_explanation("summary_make_none"))
     if not charges_priced:

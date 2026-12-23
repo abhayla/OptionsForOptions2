@@ -2376,6 +2376,15 @@
             "title": "Max Profit At Zero",
             "default": false
           },
+          "worst_result_text": {
+            "anyOf": [
+              {},
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Worst Result Text"
+          },
           "breakevens": {
             "items": {
               "type": "string"

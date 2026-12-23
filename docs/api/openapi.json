@@ -19647,6 +19647,15 @@
           },
           "where_do_i_start_losing": {
             "title": "Where Do I Start Losing"
+          },
+          "worst_result_text": {
+            "anyOf": [
+              {},
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Worst Result Text"
           }
         },
         "required": [

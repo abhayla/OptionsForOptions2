@@ -62,6 +62,7 @@ from ofo.engine.extremes_charges import (
     max_after_charges,
     open_exit_charges,
     open_round_trip_charges,
+    placed_maximums,
     sum_after_charges,
     sum_booked_after,
 )
@@ -887,6 +888,7 @@ def _extremes(orders: Sequence[paper_store.StoredOrder], found: dict[int, tracke
     after = after_charges(view, terms, live, shown["charges"], shown["charges_reason"], underlying, rates)
     split = after_split(view, terms, live, underlying, rates, after, paid)
     closed = not any(p.net_quantity for p in view.positions)  # ADR-306 (5): 0 and 0 on any basis
+    got = got if closed else placed_maximums(got, charges)  # ADR-341: the signed worst result, never one before charges
     left = (got.profit_left, got.loss_left) if closed else (split.profit_left_after, split.loss_left_after)
     figures = {"profit_left": left[0], "loss_left": left[1],
                "max_profit": got.max_profit, "max_loss": got.max_loss}

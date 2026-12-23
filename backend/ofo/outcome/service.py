@@ -32,7 +32,7 @@ from __future__ import annotations
 import dataclasses
 import datetime
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from decimal import ROUND_CEILING, ROUND_FLOOR, ROUND_HALF_UP, Decimal
 from enum import Enum
 from typing import Final
@@ -47,6 +47,7 @@ from ofo.engine.metrics import (
     StrategyMetrics,
     maximums_after_charges,
     strategy_metrics,
+    worst_after_charges,
 )
 from ofo.engine.model import (
     ModelInputs,
@@ -69,7 +70,7 @@ from ofo.marketdata.shared_compute import FeedScope, call_shared
 from ofo.money import HUNDREDTH
 from ofo.outcome import money
 from ofo.outcome.snapshot import MarketSnapshot
-from ofo.outcome.summary_words import lose_words, make_words
+from ofo.outcome.summary_words import lose_words, make_words, placed_lose_words
 from ofo.outcome.target import Target, TargetAsk, TargetOffer, entries_target, live_target, target_offer, yields_of
 from ofo.rules.inputs import DataHealth
 from ofo.scenario.config import ScenarioConfig, ScenarioSettings
@@ -206,6 +207,10 @@ class Summary:
     price_basis_text: ExplanationText | None = None
     plan_line: ExplanationText | None = None
     max_profit_at_zero: bool = False  # ``max_profit`` is the value with the index at 0 only (#692 item 1)
+    # ADR-341: the signed worst result after charges (None: no fixed limit, or the charges not priced).
+    # ``placed_worst`` is set only by :func:`with_placed_worst`: what a placed trade's Max Loss shows instead of 0.
+    worst_result: Decimal | None = None
+    placed_worst: Decimal | None = None
 
 
 @dataclass(frozen=True)
@@ -556,7 +561,24 @@ def _summary(metrics: StrategyMetrics | None, level_set: LevelSet, inputs: Model
                    reward_risk=ratio.reward_risk, reward_risk_reason=ratio.reason, time_value=split.time,
                    intrinsic_value=split.intrinsic, risk_reward=ratio.risk_reward,
                    net_premium=money.net_premium(legs), value_label=split.label, value_reason=split.reason,
-                   max_profit_at_zero=metrics.max_profit_at_zero)
+                   max_profit_at_zero=metrics.max_profit_at_zero,
+                   worst_result=None if loss_unl else worst_after_charges(metrics, charges))
+
+
+def with_placed_worst(out: Outcome) -> Outcome:
+    """ADR-341: ``out`` as the page of a PLACED trade says it. When the open legs' worst result after charges is above
+    zero, Max Loss, its sentence and the ratio's reason give that signed result; every other answer is unchanged. The
+    caller decides that the trade is placed; a plan and an edited leg set never come here and keep 0."""
+    s = out.summary
+    if s is None or s.worst_result is None or s.worst_result <= 0:
+        return out
+    stt = render_explanation("summary_lose_exercise_stt_note") if any(
+        x.action is Action.BUY and x.instrument is not Instrument.FUT for x in out.legs) else None
+    ratio = money.reward_risk(s.max_profit, s.max_loss, charges_priced=s.charges is not None,
+                              placed_worst=s.worst_result)
+    return replace(out, summary=replace(
+        s, placed_worst=s.worst_result, reward_risk_reason=ratio.reason,
+        what_can_i_lose=placed_lose_words(s.worst_result, out.underlying, s.charges, stt)))
 
 
 def _refused(definition, reason: ExplanationText, legs, message=None) -> Outcome:

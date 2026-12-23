@@ -57,7 +57,7 @@ from ofo.outcome import money as money_module
 from ofo.outcome.money import with_funds
 from ofo.outcome.price_text import price_text
 from ofo.outcome.serialize import outcome_to_dict
-from ofo.outcome.service import Margin, Outcome, waiting_first_price
+from ofo.outcome.service import Margin, Outcome, waiting_first_price, with_placed_worst
 from ofo.outcome.target import TargetAsk, with_booked_curves
 from ofo.scenario.config import ScenarioConfig, ScenarioSettings
 from ofo.scenario.levels import RangeOverride, resolve_range
@@ -946,6 +946,7 @@ class SummaryOut(ApiModel):
     max_profit_unlimited: bool
     max_loss_unlimited: bool
     max_profit_at_zero: bool = False  # #692 item 1: max_profit is the value with the index at 0 only
+    worst_result_text: CatalogueText | None = None  # ADR-341: "+702.29", only on a placed trade's worst result above zero
     breakevens: list[Money]
     lower_be: Money | None
     upper_be: Money | None
@@ -1359,6 +1360,8 @@ def _with_price_basis(out: Outcome, booked: Booked | None) -> Outcome:
             text = money_module.basis_text(money_module.PAPER_FILLS, fills=fills, total=len(held))
             if fills == len(held):
                 line = _plan_line_of(held, booked)
+                if len(held) == len(booked.fills):  # ADR-341: the legs shown are the whole open book, so a placed trade
+                    out = with_placed_worst(out)
     summary = dataclasses.replace(out.summary, price_basis_text=text, plan_line=line)
     return dataclasses.replace(out, summary=summary)
 

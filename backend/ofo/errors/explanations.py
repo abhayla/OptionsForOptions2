@@ -2011,6 +2011,10 @@ _EXPLANATIONS: tuple[ExplanationTemplate, ...] = (
     ExplanationTemplate("summary_lose_at_most_with_charges", "values_seen",
                         "At most {amount} at expiry, including about {charges} of charges and taxes.",
                         {"amount": Rupees, "charges": Rupees}),
+    # ADR-341 (#959): a placed trade whose worst result is above zero; the figure and its sign are the Max Loss tile's
+    ExplanationTemplate("placed_worst_result_with_charges", "values_seen",
+                        "Worst result at expiry: {amount}, after about {charges} of charges and taxes.",
+                        {"amount": SignedRupeesPaisa, "charges": Rupees}),
     ExplanationTemplate("summary_lose_exercise_stt_note", "values_seen",
                         "Holding a bought option to expiry in the money adds STT on its value. STT is not "
                         "charged if the option is exited before expiry."),
@@ -2053,6 +2057,7 @@ _EXPLANATIONS: tuple[ExplanationTemplate, ...] = (
     ExplanationTemplate("money_time_value_closed_untimed", "values_seen", "at the last close prices"),
     ExplanationTemplate("money_charges_label", "values_seen", "estimate"),
     ExplanationTemplate("money_reward_risk_zero_loss", "values_seen", "max loss is 0"),
+    ExplanationTemplate("placed_reward_risk_worst_above_zero", "values_seen", "the worst result at expiry is above zero"),
     ExplanationTemplate("money_reward_risk_no_charges", "values_seen",
                         "the charges could not be priced, so the ratio is not shown"),
     ExplanationTemplate("money_charges_exercise_stt", "values_seen",

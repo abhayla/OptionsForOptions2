@@ -24,7 +24,7 @@ from ofo.engine.metrics import loss_magnitude
 from ofo.engine.orderbook import BookView
 from ofo.errors.explanations import ExplanationText, join_explanations, render_explanation
 from ofo.outcome.money import reward_risk
-from ofo.outcome.summary_words import lose_words, make_words
+from ofo.outcome.summary_words import make_words, placed_lose_words
 
 
 @dataclass(frozen=True)
@@ -69,17 +69,18 @@ def whole_trade_words(index: str, view: BookView, terms: Mapping[str, ContractTe
                                render_explanation("mixed_expiry_worst_case"),
                                render_explanation("summary_start_mixed_expiry"), None, None, ratio.reason)
     top = None if got.max_profit is UNLIMITED else got.max_profit
-    worst = None if got.max_loss is UNLIMITED else loss_magnitude(got.max_loss)  # type: ignore[arg-type]
+    worst = None if got.max_loss is UNLIMITED else got.max_loss  # signed, as the Max Loss tile shows it (ADR-341)
+    loss = None if worst is None else loss_magnitude(worst)  # type: ignore[arg-type]
     bought = any(p.net_quantity > 0 and terms[p.instrument_id].instrument is not Instrument.FUT for p in view.positions)
     stt = render_explanation("summary_lose_exercise_stt_note") if bought else None
     regions = book_breakevens(view, terms, charges or Decimal(0)).loss_regions
     start = [_start(regions, index, charges), *([stt] if stt is not None and not regions else [])]
     basis = render_explanation("whole_trade_booked", amount=view.booked)
-    ratio = reward_risk(top, worst, charges_priced=charges is not None)
+    ratio = reward_risk(top, loss, charges_priced=charges is not None, placed_worst=worst)
 
     def said(*parts: ExplanationText) -> ExplanationText:
         return join_explanations([*parts, basis], " ")
 
     return WholeTradeWords(said(make_words(top, index, charges, got.max_profit_at_zero)),
-                           said(lose_words(worst, index, charges, stt)), said(*start), ratio.reward_risk,
+                           said(placed_lose_words(worst, index, charges, stt)), said(*start), ratio.reward_risk,
                            ratio.risk_reward, ratio.reason)

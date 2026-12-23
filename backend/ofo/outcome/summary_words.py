@@ -5,6 +5,7 @@ from __future__ import annotations
 
 from decimal import Decimal
 
+from ofo.engine.metrics import loss_magnitude
 from ofo.errors.explanations import ExplanationText, join_explanations, render_explanation
 
 
@@ -16,6 +17,18 @@ def lose_words(max_loss: Decimal | None, index: str, charges: Decimal | None,
     if charges is None:
         return render_explanation("summary_lose_at_most", amount=max_loss)
     said = render_explanation("summary_lose_at_most_with_charges", amount=max_loss, charges=charges)
+    return join_explanations([said, *filter(None, [stt_line])], " ")
+
+
+def placed_lose_words(worst: Decimal | None, index: str, charges: Decimal | None,
+                      stt_line: ExplanationText | None) -> ExplanationText:
+    """ADR-341: the same answer for a PLACED trade, from its signed worst result (``None`` = no fixed limit). Above zero
+    after charges, it says that result, as the Max Loss tile does, with the exercise STT that is not in it; at or below
+    zero, or with the charges not priced, it is :func:`lose_words` on the loss."""
+    if worst is None or worst <= 0 or charges is None:
+        loss = None if worst is None else loss_magnitude(worst)
+        return lose_words(loss, index, charges, stt_line)  # type: ignore[arg-type]
+    said = render_explanation("placed_worst_result_with_charges", amount=worst, charges=charges)
     return join_explanations([said, *filter(None, [stt_line])], " ")
 
 
