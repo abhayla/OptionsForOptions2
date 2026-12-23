@@ -41,7 +41,7 @@ from marketdata._kite_fixture import all_instrument_ids, listed, new_provider, r
 from ofo.engine.legs import Instrument  # noqa: E402
 from ofo.errors import render  # noqa: E402
 from ofo.instruments.models import InstrumentId  # noqa: E402
-from ofo.market_calendar import is_market_open  # noqa: E402
+from ofo.market_calendar import is_order_session_open  # noqa: E402
 from ofo.marketdata.disconnect import market_closed_error  # noqa: E402
 from ofo.marketdata.fanout import FanOut  # noqa: E402
 from ofo.marketdata.feed_health import FEED_MARKET_CLOSED  # noqa: E402
@@ -73,6 +73,7 @@ RATE = Decimal("0.065")
 CONDOR = (("NSE_FO:44624", "SELL"), ("NSE_FO:44632", "BUY"), ("NSE_FO:44604", "SELL"), ("NSE_FO:44595", "BUY"))
 IN_HOURS = datetime.datetime(2026, 10, 8, 9, 20, 9, tzinfo=IST)  # inside the recording: the feed is live
 AFTER_CLOSE = datetime.datetime(2026, 10, 8, 18, 0, tzinfo=IST)  # same trading day, market closed (ADR-119)
+MUHURAT = datetime.datetime(2026, 11, 8, 14, 30, tzinfo=IST)  # NSE special session: never opens Execute (#530)
 SATURDAY = datetime.datetime(2026, 10, 10, 11, 0, tzinfo=IST)  # weekend: closed, the same as after the close
 HTTP_OK = 200
 
@@ -226,12 +227,12 @@ async def test_after_close_the_outcome_names_a_leg_with_no_held_price_and_gives_
 
 # ---- attack 3: every order path keeps refusing after the close -------------------------------------------------------
 
-@pytest.mark.parametrize("at", [AFTER_CLOSE, SATURDAY])
+@pytest.mark.parametrize("at", [AFTER_CLOSE, SATURDAY, MUHURAT])
 def test_after_close_the_execute_market_gate_refuses_with_the_req_056_text(at):
     """ADR-200 (3) / ADR-119: Execute's market check is the shared calendar; closed -> the gate refuses with the
     catalogue text, whatever prices the builder shows."""
 
-    assert execute.market_open is is_market_open
+    assert execute.market_open is is_order_session_open
     assert execute.market_open(at) is False and execute.market_open(IN_HOURS) is True
     assert render("gate_market_closed").what_happened == "The market is closed. Orders can be placed once it opens."
 

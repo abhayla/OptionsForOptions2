@@ -1593,7 +1593,7 @@ _SATURDAY: Final = 5
 
 def _status(day: datetime.date, holidays: mc.Holidays | None) -> mc.MarketStatus:
     """The day-level status (read at noon, inside the session hours)."""
-    return mc.market_status(datetime.datetime.combine(day, _NOON, IST), holidays)
+    return mc.session_status(datetime.datetime.combine(day, _NOON, IST), holidays)
 
 
 def carry_day_kinds(today: datetime.date, holidays: mc.Holidays | None = None) -> frozenset[str] | None:

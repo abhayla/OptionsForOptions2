@@ -17,7 +17,7 @@ from collections.abc import Awaitable, Callable
 from typing import Annotated, Any, Literal, Optional
 
 from fastapi import APIRouter, Depends, Query
-from ofo.market_calendar import MarketStatus, market_status
+from ofo.market_calendar import MarketStatus, session_status
 from ofo.timeutil import IST, SESSION_CLOSE, days_to_expiry
 
 from ofo_app import catalogue_picker as picker
@@ -87,7 +87,7 @@ def _todays_expiry_spent(now: datetime.datetime) -> bool:
     """Whether an expiry dated today can no longer trade at ``now`` (IST). Answer states: OPEN -> no; closed hours ->
     only from the close (before the open it is still today's); weekend or holiday -> yes (nothing trades today); no
     calendar for the year -> the plain 15:30 test, as before."""
-    status = market_status(now)
+    status = session_status(now)  # a special session changes no expiry (ADR-119)
     if status is MarketStatus.OPEN:
         return False
     if status in (MarketStatus.CLOSED_WEEKEND, MarketStatus.CLOSED_HOLIDAY):

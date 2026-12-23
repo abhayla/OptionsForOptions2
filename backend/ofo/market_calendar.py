@@ -6,11 +6,17 @@ list with its source and fetch date; the legacy file's hard-coded list was wrong
 a year with no data is its own answer (``NO_CALENDAR``), never "open".
 
 Standard library only. The session times are ``ofo.timeutil.SESSION_OPEN`` / ``SESSION_CLOSE``.
+
+Two questions, two answers (#530). LIVE (``market_status`` / ``is_market_open``, ``price_time``, ``last_close``): is the
+exchange trading, so also inside a dated special session (NSE muhurat or other), on a holiday or weekend too. ORDERS
+(``session_status`` / ``is_order_session_open``, ``is_trading_day``, ``next_open``): the normal 09:15-15:30 session on a
+trading day only, which a special session never opens (ADR-119).
 """
 from __future__ import annotations
 
 import datetime
 import json
+import re
 from enum import Enum, unique
 from functools import lru_cache
 from pathlib import Path
@@ -43,7 +49,42 @@ class CalendarError(ValueError):
     """The data file is missing, unreadable or malformed. Callers treat it as "no calendar" (fail closed)."""
 
 
-_TOP_KEYS: Final = frozenset({"source", "fetched", "segment", "note", "holidays"})
+Windows = dict[datetime.date, tuple[tuple[datetime.time, datetime.time], ...]]
+
+
+class _Calendar(dict):
+    """The file's holidays by year, carrying its special sessions. A plain dict (a test's) has none."""
+
+    def __init__(self, holidays: Holidays, special: Windows) -> None:
+        super().__init__(holidays)
+        self.special = special
+
+
+_TOP_KEYS: Final = frozenset({"source", "fetched", "segment", "note", "holidays", "special_sessions"})
+_SPECIAL_KEYS: Final = frozenset({"date", "open", "close", "source"})
+_HHMM: Final = re.compile(r"\d\d:\d\d")
+
+
+def _parse_special(rows: object, holidays: Holidays) -> Windows:
+    if not isinstance(rows, list):
+        raise CalendarError("special_sessions is not a list")
+    windows: Windows = {}
+    for row in rows:
+        if (not isinstance(row, dict) or row.keys() != _SPECIAL_KEYS
+                or not all(isinstance(x, str) and x for x in row.values())):
+            raise CalendarError(f"special session {row!r} is not date, open, close, source")
+        day = datetime.date.fromisoformat(row["date"])
+        if day.year not in holidays:
+            raise CalendarError(f"special session {day}: its year has no holiday list")
+        if not (_HHMM.fullmatch(row["open"]) and _HHMM.fullmatch(row["close"])):
+            raise CalendarError(f"special session {day}: times must be HH:MM")
+        opens, closes = datetime.time.fromisoformat(row["open"]), datetime.time.fromisoformat(row["close"])
+        if opens >= closes:
+            raise CalendarError(f"special session {day}: opens at or after its close")
+        if any(opens < c and o < closes for o, c in windows.get(day, ())):
+            raise CalendarError(f"special session {day}: two sessions overlap")
+        windows[day] = (*windows.get(day, ()), (opens, closes))
+    return windows
 
 
 def _parse_year(key: object, rows: object) -> tuple[int, frozenset[datetime.date]]:
@@ -74,7 +115,8 @@ def _load() -> Holidays:
             raise CalendarError("calendar file has unknown keys or no holidays object")
         if not raw["holidays"]:
             raise CalendarError("calendar file lists no years")
-        return dict(_parse_year(k, v) for k, v in raw["holidays"].items())
+        holidays = dict(_parse_year(k, v) for k, v in raw["holidays"].items())
+        return _Calendar(holidays, _parse_special(raw.get("special_sessions", []), holidays))
     except CalendarError:
         raise
     except (OSError, ValueError, TypeError) as exc:  # unreadable file, bad JSON, bad date
@@ -124,8 +166,14 @@ def _local(now: datetime.datetime) -> datetime.datetime:
     return now.astimezone(IST)
 
 
-def market_status(now: datetime.datetime, holidays: Holidays | None = None) -> MarketStatus:
-    """The status at ``now`` (timezone-aware, any zone). ``holidays`` is for tests; production reads the data file."""
+def _windows(table: Holidays, day: datetime.date) -> tuple[tuple[datetime.time, datetime.time], ...]:
+    """The special sessions of ``day``: none for a plain dict or a bad file (fail closed)."""
+    return getattr(table, "special", {}).get(day, ())
+
+
+def session_status(now: datetime.datetime, holidays: Holidays | None = None) -> MarketStatus:
+    """The NORMAL session's status at ``now``: special sessions are ignored. Order gates, trading days and expiry use
+    this one (ADR-119)."""
     local = _local(now)
     closed = _day_status(local.date(), _table(holidays))
     if closed is not None:
@@ -133,13 +181,39 @@ def market_status(now: datetime.datetime, holidays: Holidays | None = None) -> M
     return MarketStatus.OPEN if SESSION_OPEN <= local.time() < SESSION_CLOSE else MarketStatus.CLOSED_HOURS
 
 
+def market_status(now: datetime.datetime, holidays: Holidays | None = None) -> MarketStatus:
+    """The LIVE status at ``now`` (timezone-aware, any zone): ``session_status``, and OPEN inside a special session.
+    ``holidays`` is for tests; production reads the data file."""
+    local = _local(now)
+    table = _table(holidays)
+    status = session_status(local, table)
+    if status is not MarketStatus.NO_CALENDAR and any(o <= local.time() < c for o, c in _windows(table, local.date())):
+        return MarketStatus.OPEN
+    return status
+
+
 def is_market_open(now: datetime.datetime, holidays: Holidays | None = None) -> bool:
+    """Is the exchange trading (prices are live)? NOT the order gate: see ``is_order_session_open``."""
     return market_status(now, holidays) is MarketStatus.OPEN
+
+
+def is_order_session_open(now: datetime.datetime, holidays: Holidays | None = None) -> bool:
+    """THE order gate's market question (ADR-119): 09:15-15:30 IST on a normal trading day, never a special session."""
+    return session_status(now, holidays) is MarketStatus.OPEN
 
 
 def is_trading_day(day: datetime.date, holidays: Holidays | None = None) -> bool:
     """True when the exchange is open at midday of ``day`` (the calendar's own answer, no history reader)."""
-    return is_market_open(datetime.datetime.combine(day, datetime.time(12, 0), IST), holidays)
+    return is_order_session_open(datetime.datetime.combine(day, datetime.time(12, 0), IST), holidays)
+
+
+def session_close_on(day: datetime.date, holidays: Holidays | None = None) -> datetime.time:
+    """The latest time trading ends on ``day``, special sessions included; 15:30 when it has no session."""
+    table = _table(holidays)
+    closes = [c for _o, c in _windows(table, day)]
+    if _day_status(day, table) is None:
+        closes.append(SESSION_CLOSE)
+    return max(closes, default=SESSION_CLOSE)
 
 
 def after_close_before_settlement(now: datetime.datetime, settle_from: datetime.time,
@@ -147,11 +221,12 @@ def after_close_before_settlement(now: datetime.datetime, settle_from: datetime.
     """GC-ICLIVE D-64: the ONE answer to "the market has closed today and the expiring legs have not settled yet": a
     trading day, at or after the 15:30 close and before ``settle_from`` (the paper settlement time in force, 15:45)."""
     local = _local(now)
-    return market_status(now, holidays) is MarketStatus.CLOSED_HOURS and SESSION_CLOSE <= local.time() < settle_from
+    return session_status(now, holidays) is MarketStatus.CLOSED_HOURS and SESSION_CLOSE <= local.time() < settle_from
 
 
 def next_open(now: datetime.datetime, holidays: Holidays | None = None) -> datetime.datetime | None:
-    """The next 09:15 IST after ``now`` on a trading day; None when the search reaches a year with no data (the answer
+    """The next order session: 09:15 IST after ``now`` on a trading day (special sessions ignored);
+    None when the search reaches a year with no data (the answer
     would be a guess)."""
     local = _local(now)
     table = _table(holidays)
@@ -166,9 +241,21 @@ def next_open(now: datetime.datetime, holidays: Holidays | None = None) -> datet
     return None
 
 
+def next_live_open(now: datetime.datetime, holidays: Holidays | None = None) -> datetime.datetime | None:
+    """The next time prices start: ``next_open`` or an earlier special session's open. None as ``next_open``."""
+    local = _local(now)
+    table = _table(holidays)
+    normal = next_open(local, table)
+    if normal is None:
+        return None
+    special = (datetime.datetime.combine(day, o, IST) for day, windows in getattr(table, "special", {}).items()
+               for o, _c in windows)
+    return min([normal, *(s for s in special if local < s)])
+
+
 def last_close(now: datetime.datetime, holidays: Holidays | None = None) -> datetime.datetime | None:
-    """The mirror of ``next_open`` (ADR-200 (2)): 15:30 IST of the latest trading day whose close is at or before
-    ``now``; None when the search reaches a year with no data (the answer would be a guess)."""
+    """The latest close at or before ``now`` (ADR-200 (2)): 15:30 IST of a trading day, or a special session's close;
+    None when the search reaches a year with no data (the answer would be a guess)."""
     local = _local(now)
     table = _table(holidays)
     for offset in range(_LOOKAHEAD_DAYS + 1):
@@ -176,14 +263,16 @@ def last_close(now: datetime.datetime, holidays: Holidays | None = None) -> date
         status = _day_status(day, table)
         if status is MarketStatus.NO_CALENDAR:
             return None
-        closes = datetime.datetime.combine(day, SESSION_CLOSE, IST)
-        if status is None and closes <= local:
-            return closes
+        times = [c for _o, c in _windows(table, day)] + ([SESSION_CLOSE] if status is None else [])
+        closes = [at for at in (datetime.datetime.combine(day, t, IST) for t in times) if at <= local]
+        if closes:
+            return max(closes)
     return None
 
 
 def price_time(at: datetime.datetime, holidays: Holidays | None = None) -> datetime.datetime | None:
-    """ADR-200 (2): the time a price seen at ``at`` was made. In market hours that is ``at`` itself; outside them it
+    """ADR-200 (2): the time a price seen at ``at`` was made. In market hours (special sessions included) that
+    is ``at`` itself; outside them it
     is the close of the session the price belongs to (``last_close``), or None when the calendar cannot say."""
     if is_market_open(at, holidays):
         return at
@@ -197,9 +286,14 @@ __all__ = [
     "after_close_before_settlement",
     "calendar_end_warning",
     "is_market_open",
+    "is_order_session_open",
+    "is_trading_day",
     "last_close",
     "last_covered_date",
     "market_status",
+    "next_live_open",
     "next_open",
     "price_time",
+    "session_close_on",
+    "session_status",
 ]
