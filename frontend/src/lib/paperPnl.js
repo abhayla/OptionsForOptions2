@@ -16,6 +16,7 @@ export const PNL_LABEL = 'P&L'
 export const HOME_RUNNING_LABEL = 'Running strategies' // pending owner read
 export const HOME_UNREAD_LABEL = 'Unread alerts' // pending owner read
 export const HOME_PNL_LABEL = 'Total P&L' // pending owner read
+export const HOME_HELD_PNL_LABEL = 'Held at my broker P&L' // ADR-330 (80): the words of the Positions held total
 export const FIGURE_READ_FAILED_TEXT = 'Could not be read right now.' // pending owner read
 
 /** One P&L figure as the screen shows it. `fig` is an `afterFigure` result ({kind, text, label, reason}) from readPaperList, or null
@@ -76,5 +77,14 @@ export function usePaperPnl() {
     return { ...pnlFigure(list.value.totals.totalAfter, stale.value, answeredAt.value), leftOut: list.value.totals.leftOut ?? null,
       closedNote: list.value.totals.closedNote ?? null, storedAsOf: stale.value ? null : list.value.totals.storedAsOf ?? null } // ADR-330 (15) 27 Nov: the same closed_text line Positions prints
   })
-  return { cellFor, totalCell, loaded }
+  /** ADR-330 (80): the held total, its own figure (never added to the paper one); null while nothing is held. A held row whose total
+   *  did not read keeps the figure, as not read: held money is never dropped silently. A failed list says so in the Total figure. */
+  const heldCell = computed(() => {
+    if (!loaded.value || list.value === null) return null
+    const t = list.value.heldTotals
+    if (!t) return list.value.groups.some((g) => g.held) ? pnlFigure(null) : null
+    return { ...pnlFigure(t.totalAfter, stale.value, answeredAt.value, true), leftOut: t.leftOut ?? null,
+      closedNote: t.closedNote ?? null, storedAsOf: stale.value ? null : t.storedAsOf ?? null }
+  })
+  return { cellFor, totalCell, heldCell, loaded }
 }
