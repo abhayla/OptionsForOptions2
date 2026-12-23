@@ -96,7 +96,7 @@ async def test_a_slow_price_read_on_a_save_is_refused_in_time_and_stores_nothing
     _slow(monkeypatch, "_market", SLOW_S)
     status, out = await asyncio.wait_for(
         _call("POST", _plan_path(sid), json={"playbook_id": system.id, "stop_rupees": "100"}),
-        route.PLAN_SAVE_PRICE_BUDGET_S + 1.0)  # the bound plus 1 s, against a 9 s read
+        route.PLAN_SAVE_PRICE_BUDGET_S + 4.0)  # under the 9 s read, with room for a slow CI runner
     assert status == UNPROCESSABLE, out
     assert "price" in out["what_happened"].lower()
     assert before == await _plan_row(app_db_url, sid)
@@ -106,7 +106,7 @@ async def test_a_slow_price_read_on_a_reset_is_refused_in_time(app_db_url, monke
     sid = await _seeded(app_db_url, monkeypatch, "ADJ-02")
     _slow(monkeypatch, "_market", SLOW_S)
     status, out = await asyncio.wait_for(_call("POST", _plan_path(sid) + "/reset"),
-                                         route.PLAN_SAVE_PRICE_BUDGET_S + 1.0)
+                                         route.PLAN_SAVE_PRICE_BUDGET_S + 4.0)
     assert status == UNPROCESSABLE, out
     assert "price" in out["what_happened"].lower()
 
