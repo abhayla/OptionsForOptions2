@@ -17067,6 +17067,14 @@
             ],
             "title": "Charges To Close Text"
           },
+          "earlier_legs": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/TrackingEarlierLegOut"
+            },
+            "title": "Earlier Legs",
+            "type": "array"
+          },
           "legs": {
             "items": {
               "$ref": "#/components/schemas/TrackingLegOut"
@@ -17239,6 +17247,63 @@
           "legs"
         ],
         "title": "TrackedStrategyOut",
+        "type": "object"
+      },
+      "TrackingEarlierLegOut": {
+        "additionalProperties": false,
+        "description": "#780 (ADR-321 (6)): a lifecycle of a contract that closed before the contract was opened again. Its own entry,\nexit and booked, the legs table's own closed row; ``legs`` carries the contract since its last opening only.",
+        "properties": {
+          "average_entry_text": {
+            "title": "Average Entry Text"
+          },
+          "average_exit_text": {
+            "title": "Average Exit Text"
+          },
+          "booked": {
+            "title": "Booked",
+            "type": "string"
+          },
+          "booked_text": {
+            "title": "Booked Text"
+          },
+          "closed_at": {
+            "format": "date-time",
+            "title": "Closed At",
+            "type": "string"
+          },
+          "contract_id": {
+            "title": "Contract Id",
+            "type": "integer"
+          },
+          "contract_text": {
+            "title": "Contract Text"
+          },
+          "opened_at": {
+            "format": "date-time",
+            "title": "Opened At",
+            "type": "string"
+          },
+          "side": {
+            "enum": [
+              "BUY",
+              "SELL"
+            ],
+            "title": "Side",
+            "type": "string"
+          }
+        },
+        "required": [
+          "contract_id",
+          "contract_text",
+          "side",
+          "average_entry_text",
+          "average_exit_text",
+          "booked",
+          "booked_text",
+          "opened_at",
+          "closed_at"
+        ],
+        "title": "TrackingEarlierLegOut",
         "type": "object"
       },
       "TrackingExitIn": {
@@ -17734,6 +17799,14 @@
               "$ref": "#/components/schemas/DetectionOut"
             },
             "title": "Detections",
+            "type": "array"
+          },
+          "earlier_legs": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/TrackingEarlierLegOut"
+            },
+            "title": "Earlier Legs",
             "type": "array"
           },
           "index": {
@@ -19458,6 +19531,15 @@
             ],
             "title": "Max Profit Display"
           },
+          "max_profit_note_text": {
+            "anyOf": [
+              {},
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Profit Note Text"
+          },
           "max_profit_unlimited": {
             "title": "Max Profit Unlimited",
             "type": "boolean"
@@ -19531,15 +19613,6 @@
           "time_value": {
             "anyOf": [
               {
-          "max_profit_note_text": {
-            "anyOf": [
-              {},
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Max Profit Note Text"
-          },
                 "type": "string"
               },
               {

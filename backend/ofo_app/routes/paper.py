@@ -755,20 +755,25 @@ def _exit_text(exit_: Decimal, fills: int) -> Any:
     return render_explanation("closed_exit_average", value=exit_, count=fills)
 
 
-def _closed_row(leg: ClosedLeg, found: tracked_contracts.TrackedContract, reason: str | None = None) -> dict:
-    underlying, instrument, strike, expiry = _identity(found)
-    lot = found.stored.listed.contract.lot_size
-    entry = shown_price(leg.average_entry)
-    exit_ = shown_price(leg.average_exit)
-    text_ = describe_contract((underlying, instrument, strike, expiry))
-    return {"contract_id": found.contract_id, "contract_text": text_,
-            "instrument": instrument.value, "strike": strike, "expiry": expiry, "side": leg.side,
-            "quantity": leg.quantity, "lot_size": lot,
-            "lots": leg.quantity // lot if is_lot_aligned(leg.quantity, lot) else None,
+def closed_figures_row(leg: ClosedLeg, identity: tuple) -> dict:
+    """One closed lifecycle's figures and texts: the paper page's closed row and the tracking reply's earlier row."""
+    entry, exit_ = shown_price(leg.average_entry), shown_price(leg.average_exit)
+    return {"contract_id": int(leg.instrument_id), "contract_text": describe_contract(identity), "side": leg.side,
             "average_entry": entry, "average_entry_text": price_text(entry),
             "average_exit": exit_, "average_exit_text": _exit_text(exit_, leg.exit_fills), "exit_fills": leg.exit_fills,
             "booked": _exact(leg.booked), "booked_text": _signed(leg.booked),
-            "opened_at": leg.opened_at, "closed_at": leg.closed_at, "reason_text": restore_order_reason(reason)}
+            "opened_at": leg.opened_at, "closed_at": leg.closed_at}
+
+
+def _closed_row(leg: ClosedLeg, found: tracked_contracts.TrackedContract, reason: str | None = None) -> dict:
+    identity = _identity(found)
+    _, instrument, strike, expiry = identity
+    lot = found.stored.listed.contract.lot_size
+    return closed_figures_row(leg, identity) | {
+        "instrument": instrument.value, "strike": strike, "expiry": expiry,
+        "quantity": leg.quantity, "lot_size": lot,
+        "lots": leg.quantity // lot if is_lot_aligned(leg.quantity, lot) else None,
+        "reason_text": restore_order_reason(reason)}
 
 
 def _state_text(price: paper.Price | None) -> Any:
