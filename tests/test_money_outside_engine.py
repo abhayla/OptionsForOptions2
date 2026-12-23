@@ -172,6 +172,7 @@ NOT_MONEY_FRONTEND: dict[str, tuple[str, ...]] = {
         'step.value = step.value === 3 && isKnow.value ? 1 : step.value - 1',
     ),
     "frontend/src/pages/StrategyBuilderPage.vue": (
+        'const adjustStrategyId = computed(() => (adjustId.value ? Number(adjustId.value) : null))',
         'enterDrafts(read.book.strategy_id ?? Number(id), read)',
         'showOrdersTick.value += 1',
     ),
