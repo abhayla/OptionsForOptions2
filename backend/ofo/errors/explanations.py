@@ -2424,6 +2424,11 @@ _EXPLANATIONS: tuple[ExplanationTemplate, ...] = (
     ExplanationTemplate("current_legs_unreadable", "values_seen", "The current legs could not be read. The legs shown are as saved."),
     ExplanationTemplate("market_closed_settles", "values_seen",
                         "Market closed. Open legs that expire today settle at {time}.", {"time": ClockHm}),
+    ExplanationTemplate("stop_past_last_close", "values_seen",
+                        "The last close is already past this level, so this exit may close the trade at the open."),
+    ExplanationTemplate("stop_past_last_close_real", "values_seen",
+                        "The last close is already past this level, so this stop may be reached at the open. Nothing "
+                        "is sent to your broker."),
     ExplanationTemplate("expired_awaiting_settlement", "values_seen",
                         "Expired contracts are awaiting settlement. These legs stay open until a settlement price is "
                         "read."),

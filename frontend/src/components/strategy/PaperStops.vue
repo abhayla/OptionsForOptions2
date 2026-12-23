@@ -44,6 +44,7 @@ const error = ref('')
 const busy = ref(false)
 const listError = ref('') // S-23: a failed quiet reread; the last list stays on screen
 const saved = ref('') // the one-line confirmation of the last save
+const pastClose = ref('') // ADR-335: the server's warning for a stop saved past the last close (market closed)
 const above = ref('')
 const below = ref('')
 const stop = ref({}) // leg index -> { level, direction }
@@ -153,11 +154,13 @@ async function run(call, saving = false, notify = false) {
   gen += 1
   error.value = ''
   saved.value = ''
+  pastClose.value = ''
   try {
     const data = (await call()).data
     const list = triggerListOf(data)
     if (list) {
       triggers.value = list
+      pastClose.value = typeof data.last_close_warning_text === 'string' ? data.last_close_warning_text : ''
       if (notify) emit('changed')
       return data
     }
@@ -308,6 +311,7 @@ async function keep(t) {
     <div class="mt-2 min-h-5" data-testid="stops-status-slot">
       <p v-if="error" class="text-red-700" role="alert" data-testid="stops-error">{{ error }}</p>
       <p v-else-if="saved" class="text-xs text-ink-muted" role="status" data-testid="stops-saved">{{ kind === 'real' ? `${saved}. ${NOT_SENT_LINE}` : saved }}</p>
+      <p v-if="pastClose" class="text-xs font-semibold" role="status" data-testid="stops-past-close">{{ pastClose }}</p>
     </div>
 
     </div>

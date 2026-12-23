@@ -1059,3 +1059,58 @@ async def test_ra_n7_a_kind_read_that_fails_before_the_commit_stores_nothing_and
         reply = await c.post(_url(stored), json={"kind": "conditional_exit", "below": "22000"})
     assert reply.status_code >= HTTPStatus.INTERNAL_SERVER_ERROR
     assert await _stored(db, stored.id) == [] and notified == []
+
+
+# ADR-335: market closed and the level already past the last closing price -> saved, with one warning line.
+PAST_CLOSE = "The last close is already past this level, so this exit may close the trade at the open."
+
+
+@pytest.mark.parametrize(("body", "warns"), [
+    ({"kind": "conditional_exit", "above": "22500"}, True),  # the last close is 22,533.25
+    ({"kind": "conditional_exit", "above": "22533.25"}, True),  # at the level counts, as the fire test does
+    ({"kind": "conditional_exit", "above": "23100", "below": "22400"}, False),
+    ({"kind": "conditional_exit", "above": "23100", "below": "22600"}, True),
+    ({"kind": "leg_stop", "direction": "above", "level": "35.00"}, True),  # the leg's last close is 39.15
+    ({"kind": "leg_stop", "direction": "above", "level": "45.00"}, False),
+])
+async def test_a_closed_market_warns_and_still_saves_a_level_past_the_last_close(db, notified, body, warns):
+    app, stored, ids = await _open(db)
+    _close_the_market(app)
+    if body["kind"] == "leg_stop":
+        body = body | {"contract_id": ids[0]}
+    async with _client(app) as c:
+        reply = await c.post(_url(stored), json=body)
+        assert reply.status_code == HTTPStatus.CREATED, reply.text
+        listed = await c.get(_url(stored))
+    assert reply.json()["last_close_warning_text"] == (PAST_CLOSE if warns else None)
+    assert listed.json()["last_close_warning_text"] is None  # said once, at the save
+    assert await _stored(db, stored.id)
+
+
+async def test_an_open_market_save_carries_no_last_close_warning(db, notified):
+    app, stored, _ids = await _open(db)
+    async with _client(app) as c:
+        reply = await c.post(_url(stored), json={"kind": "conditional_exit", "above": "23100"})
+    assert reply.status_code == HTTPStatus.CREATED and reply.json()["last_close_warning_text"] is None
+
+
+async def test_a_last_close_that_cannot_be_read_saves_with_no_warning(db, notified, monkeypatch):
+    app, stored, _ids = await _open(db)
+    _close_the_market(app)
+
+    async def broken(*_a, **_k):
+        raise RuntimeError("no book")
+
+    monkeypatch.setattr(paper_routes, "_snapshot", broken)
+    async with _client(app) as c:
+        reply = await c.post(_url(stored), json={"kind": "conditional_exit", "above": "22500"})
+    assert reply.status_code == HTTPStatus.CREATED and reply.json()["last_close_warning_text"] is None
+
+
+async def test_keep_this_level_after_hours_warns_too(db, notified):
+    app, stored, _ids = await _open(db)
+    _close_the_market(app)
+    async with _client(app) as c:
+        first = (await c.post(_url(stored), json={"kind": "conditional_exit", "above": "22500"})).json()
+        kept = await c.post(_url(stored, f"/{first['triggers'][0]['id']}/keep"))
+    assert kept.status_code == HTTPStatus.OK and kept.json()["last_close_warning_text"] == PAST_CLOSE

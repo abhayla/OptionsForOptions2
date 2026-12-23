@@ -127,6 +127,19 @@ def display_price(snapshot: MarketSnapshot, instrument_id: str) -> Price:
         return found
     market = snapshot.legs.get(instrument_id)
     quote = None if market is None or market.problem is not None else market.quote
+    return _closing(quote, instrument_id, found)
+
+
+def display_index_price(snapshot: MarketSnapshot, underlying: str) -> Price:
+    """``display_price`` for the index itself (ADR-335): live in market hours; closed, the last close the feed holds."""
+    found = price_of(snapshot.spot, underlying)
+    if is_live(found) or not snapshot.market_closed:
+        return found
+    return _closing(snapshot.spot, underlying, found)
+
+
+def _closing(quote: NormalizedQuote | None, instrument_id: str, found: Price) -> Price:
+    """The held last close as a price, else ``found`` unchanged (ADR-200 (4): no held close stays unpriced)."""
     if (quote is None or not is_live_price(quote.ltp) or quote.ltp != quote.ltp.quantize(PAISE)
             or not planning_price_usable(quote, market_closed=True)):
         return found

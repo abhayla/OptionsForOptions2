@@ -18180,6 +18180,15 @@
             "title": "Already Set",
             "type": "boolean"
           },
+          "last_close_warning_text": {
+            "anyOf": [
+              {},
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Close Warning Text"
+          },
           "position_kind": {
             "anyOf": [
               {
