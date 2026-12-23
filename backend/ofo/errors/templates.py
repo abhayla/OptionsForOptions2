@@ -1453,6 +1453,10 @@ _ADJUSTMENT_TEMPLATES: tuple[MessageTemplate, ...] = (
     _gate("adjust_no_strike_that_far", _UI, 203,
           "No listed strike is far enough from the market to roll {leg} to your setting.",
           _ADJ_REFUSED, _ADJ_BLOCKED, _ADJ_PICK_OTHER, {"leg": LegRef}),
+    _gate("adjust_roll_cleared_alert", _UI, 204,
+          "{leg} goes to {strikes}: the strike your roll setting names is inside your own alert, so the first strike "
+          "outside it is used.", "The roll is built at this strike.", "Nothing is blocked.",
+          "Change your alert or your roll setting if you want another strike.", {"leg": LegRef, "strikes": Strikes}),
     _gate("adjust_roll_would_cross", _UI, 109,
           "Moving {leg} to {strikes} would cross the other short leg at {other}.",
           _ADJ_REFUSED, _ADJ_BLOCKED, _ADJ_PICK_OTHER, {"leg": LegRef, "strikes": Strikes, "other": Strikes}),

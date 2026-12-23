@@ -291,7 +291,10 @@ ADJUSTMENT_APPROACH_LABEL_TEXT: Mapping[str, str] = MappingProxyType({
 #: playbook editor's own labels below (one home per text), their one-line texts are in ADJUSTMENT_APPROACH_ABOUT_TEXT.
 EXIT_REDUCE_BUILT: tuple[str, ...] = ("A-24", "A-25", "A-26", "A-27", "A-35")
 #: ADR-239 (GC-IC1 step 3): the roll approaches the approach builder builds; names and one-line texts as above.
-ROLL_BUILT: tuple[str, ...] = ("A-02", "A-04", "A-06")
+ROLL_BUILT: tuple[str, ...] = ("A-02", "A-04")
+#: ADR-331 (4): approaches removed from the app. A stored playbook may still list one; it is never built, offered or
+#: shown, and its name stays only so an old record can be read.
+RETIRED_APPROACHES: tuple[str, ...] = ("A-06",)
 #: GC-ADJ2 step 3 (REQ-159 AC-5, REQ-160 AC-1): the playbook editor's names of the approaches NOT in ADJUSTMENT_APPROACH_LABEL_TEXT (that table stays the one home of its ids; a test holds the two disjoint). Source: tests/fixtures/adjust_scenarios/_playbooks.json approaches.
 PLAYBOOK_APPROACH_LABEL_TEXT: Mapping[str, str] = MappingProxyType({
     "A-02": "Roll the tested short to the strike your roll setting picks",
@@ -2572,7 +2575,7 @@ _EXPLANATIONS: tuple[ExplanationTemplate, ...] = (
     *(ExplanationTemplate(approach_name_id(key), "values_seen", text)  # REQ-155: each approach's shown name
       for key, text in ADJUSTMENT_APPROACH_LABEL_TEXT.items()),
     *(ExplanationTemplate(approach_name_id(key), "values_seen", PLAYBOOK_APPROACH_LABEL_TEXT[key])  # ADR-238
-      for key in (*EXIT_REDUCE_BUILT, *ROLL_BUILT)),
+      for key in (*EXIT_REDUCE_BUILT, *ROLL_BUILT, *RETIRED_APPROACHES)),
     *(ExplanationTemplate(approach_about_id(key), "values_seen", text)  # REQ-046 AC-3: each approach's one-line text
       for key, text in ADJUSTMENT_APPROACH_ABOUT_TEXT.items()),
     *(ExplanationTemplate(f"playbook_approach_{key.lower().replace('-', '_')}", "values_seen", text)

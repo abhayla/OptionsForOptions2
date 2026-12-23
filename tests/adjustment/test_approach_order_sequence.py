@@ -52,7 +52,7 @@ def test_a11_unreadable_limit_fails_closed():
     assert built.refusal is not None and built.trades == ()
 
 
-@pytest.mark.parametrize("approach", ["A-01", "A-05", "A-02", "A-04", "A-06", "A-11"])
+@pytest.mark.parametrize("approach", ["A-01", "A-05", "A-02", "A-04", "A-11"])
 def test_every_buy_back_comes_before_any_sell(approach):
     position, chain, spot = adj02()
     built = build_approach(position, chain, spot, approach, CFG)

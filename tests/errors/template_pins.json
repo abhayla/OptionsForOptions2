@@ -2211,6 +2211,10 @@
     "sha256": "152bd1f636cc20b4fc1ccae871eff43e347837dc354c67bd84cf480898bff8b8",
     "reviewed": "owner read 2026-10-31 (accepted after independent screen, not read line by line)"
   },
+  "adjust_roll_cleared_alert": {
+    "sha256": "327de84c5c8e51a02a2eae5cd10ed62d6a7c88dedb63a831833655f9360b72d3",
+    "reviewed": "pending owner read"
+  },
   "adjust_roll_setting_not_beyond": {
     "sha256": "d9f9e0e1c6052c893081c2e199edcfffb9d22f9674acaca1072e2246507557fc",
     "reviewed": "pending owner read"

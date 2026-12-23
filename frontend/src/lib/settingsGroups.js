@@ -25,7 +25,6 @@ const BY_KEY = {
   'adjustments.short_delta_monthly': 'g-land',
   'adjustments.roll_points_nifty': 'g-land',
   'adjustments.roll_points_sensex': 'g-land',
-  'adjustments.shift_strikes': 'g-land',
   'adjustments.roll_percent_weekly': 'g-land',
   'adjustments.roll_percent_monthly': 'g-land',
   'adjustments.iron_fly_min_days': 'g-land',

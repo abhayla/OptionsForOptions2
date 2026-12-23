@@ -4777,120 +4777,6 @@
     "refused": "No expiry after 25 Jan 2027 is listed in the chain read, so this approach is not built.",
     "step_basis": null,
     "step_value": null
-   },
-   "A-06": {
-    "side": "call",
-    "step_basis": null,
-    "step_value": null,
-    "trades": [
-     {
-      "action": "BUY",
-      "type": "CE",
-      "strike": "24600",
-      "expiry": "2027-01-25",
-      "lots": 2,
-      "quantity": 130,
-      "price": "254.70",
-      "tradingsymbol": "NIFTY27JAN24600CE"
-     },
-     {
-      "action": "BUY",
-      "type": "CE",
-      "strike": "24850",
-      "expiry": "2027-01-25",
-      "lots": 2,
-      "quantity": 130,
-      "price": "213.10",
-      "tradingsymbol": "NIFTY27JAN24850CE"
-     },
-     {
-      "action": "SELL",
-      "type": "CE",
-      "strike": "24650",
-      "expiry": "2027-01-25",
-      "lots": 2,
-      "quantity": 130,
-      "price": "245.85",
-      "tradingsymbol": "NIFTY27JAN24650CE"
-     },
-     {
-      "action": "SELL",
-      "type": "CE",
-      "strike": "24800",
-      "expiry": "2027-01-25",
-      "lots": 2,
-      "quantity": 130,
-      "price": "220.95",
-      "tradingsymbol": "NIFTY27JAN24800CE"
-     }
-    ],
-    "after": [
-     {
-      "side": "BUY",
-      "type": "PE",
-      "strike": "21600",
-      "expiry": "2027-01-25",
-      "lots": 2,
-      "quantity": 130,
-      "entry": "224.30",
-      "tradingsymbol": "NIFTY27JAN21600PE"
-     },
-     {
-      "side": "SELL",
-      "type": "PE",
-      "strike": "21800",
-      "expiry": "2027-01-25",
-      "lots": 2,
-      "quantity": 130,
-      "entry": "236.70",
-      "tradingsymbol": "NIFTY27JAN21800PE"
-     },
-     {
-      "side": "SELL",
-      "type": "CE",
-      "strike": "24650",
-      "expiry": "2027-01-25",
-      "lots": 2,
-      "quantity": 130,
-      "entry": "245.85",
-      "tradingsymbol": "NIFTY27JAN24650CE"
-     },
-     {
-      "side": "BUY",
-      "type": "CE",
-      "strike": "24850",
-      "expiry": "2027-01-25",
-      "lots": 2,
-      "quantity": 130,
-      "entry": "213.10",
-      "tradingsymbol": "NIFTY27JAN24850CE"
-     }
-    ],
-    "closed": [
-     {
-      "side": "SELL",
-      "type": "CE",
-      "strike": "24600",
-      "expiry": "2027-01-25",
-      "lots": 2,
-      "quantity": 130,
-      "entry": "259.55",
-      "exit": "254.70",
-      "tradingsymbol": "NIFTY27JAN24600CE"
-     },
-     {
-      "side": "BUY",
-      "type": "CE",
-      "strike": "24800",
-      "expiry": "2027-01-25",
-      "lots": 2,
-      "quantity": 130,
-      "entry": "225.50",
-      "exit": "220.95",
-      "tradingsymbol": "NIFTY27JAN24800CE"
-     }
-    ],
-    "warnings": []
    }
   },
   "approach_after": {
@@ -4986,16 +4872,6 @@
      "24770.6"
     ],
     "booked_pnl": "630.5"
-   },
-   "A-06": {
-    "exact": true,
-    "max_profit": "5908.5",
-    "max_loss": "20091.5",
-    "breakevens": [
-     "21754.55",
-     "24695.45"
-    ],
-    "booked_pnl": "39"
    }
   }
  }

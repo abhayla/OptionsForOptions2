@@ -22,12 +22,12 @@ from ofo_app import db as app_db
 
 OK, CREATED, CONFLICT = 200, 201, 409
 # approach -> (path, frame where it applies; PATH-01 frame 6 = a call-side test, PATH-31 = expiry day after the time exit)
-WHERE = dict.fromkeys(("A-01", "A-02", "A-04", "A-05", "A-06", "A-11", "A-24", "A-25", "A-26", "A-28", "A-29", "A-31"), ("PATH-01", 6))
-# the system playbook's roll debit limit (Rs 500 or 10% of max profit = Rs 1,145.30 here) refuses A-02, A-05 and A-06 from
+WHERE = dict.fromkeys(("A-01", "A-02", "A-04", "A-05", "A-11", "A-24", "A-25", "A-26", "A-28", "A-29", "A-31"), ("PATH-01", 6))
+# the system playbook's roll debit limit (Rs 500 or 10% of max profit = Rs 1,145.30 here) refuses A-02 and A-05 from
 # frame 3 on (measured: debits Rs 1,150 to 1,850); frame 2 is the one frame where all three roll inside it
-WHERE |= dict.fromkeys(("A-02", "A-05", "A-06"), ("PATH-01", 2))
+WHERE |= dict.fromkeys(("A-02", "A-05"), ("PATH-01", 2))
 WHERE |= {"A-27": ("PATH-31", 2), "A-35": ("PATH-31", 2)}
-APPROACHES = ["A-01", "A-02", "A-04", "A-05", "A-06", "A-11", "A-24", "A-25", "A-26", "A-27", "A-28", "A-29", "A-31",
+APPROACHES = ["A-01", "A-02", "A-04", "A-05", "A-11", "A-24", "A-25", "A-26", "A-27", "A-28", "A-29", "A-31",
               "A-35"]
 
 

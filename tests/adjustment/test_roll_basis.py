@@ -128,7 +128,7 @@ def test_a_basis_code_the_builder_does_not_know_is_refused_never_delta():
 
 def test_resolver_refuses_a_basis_value_outside_the_registry():
     with pytest.raises(layers.LayerUnreadable) as exc:
-        layers.resolve(layers.ROLL_BASIS, {layers.ROLL_BASIS: D(1)}, {layers.ROLL_BASIS: "3"}, None)
+        layers.resolve(layers.ROLL_BASIS, {layers.ROLL_BASIS: D(1)}, {layers.ROLL_BASIS: "4"}, None)
     assert exc.value.code == layers.USER_UNREADABLE
 
 
@@ -175,7 +175,7 @@ def test_a_tie_snaps_to_the_strike_farther_from_spot():
 
 
 @pytest.mark.parametrize("sid", ["ADJ-02"])
-@pytest.mark.parametrize("approach", ["A-01", "A-02", "A-04", "A-05", "A-06"])
+@pytest.mark.parametrize("approach", ["A-01", "A-02", "A-04", "A-05"])
 def test_users_who_change_nothing_get_byte_identical_rolls(sid, approach):
     """No basis read (None) and the default basis (Target delta, source default) build the same legs as today."""
     position, chain, spot = inputs(load(sid))

@@ -167,7 +167,7 @@ APPROACHES = [
     ("A-38", "Pause monitoring until a time", True, "e.g. after a gap, until 09:30", None),
 ]
 #: GC-IC1 6a: the roll approaches (ADR-239: A-01, A-02, A-04, A-05, A-06 move a short or a side)
-SIT_ROLLS = {"A-01", "A-02", "A-04", "A-05", "A-06"}
+SIT_ROLLS = {"A-01", "A-02", "A-04", "A-05"}
 EXIT_REDUCE = ["A-23", "A-24", "A-25", "A-26", "A-27", "A-28", "A-29", "A-31", "A-35", "A-36", "A-37", "A-38"]
 DAY_RULE_KINDS = [
     ("weekday", "Every week on"), ("beforeWeekend", "The last session before a weekend"),
@@ -493,10 +493,9 @@ APPROACH_CONFIG = {
     "reduce_divisor": int(_DEF["adjustments.reduce_divisor"]),
     "partial_close_percent": int(_DEF["adjustments.partial_close_percent"]),  # ADR-238 (2)
     "untested_decay_percent": int(_DEF["adjustments.untested_decay_percent"]),  # ADR-238 (3)
-    "shift_strikes": int(_DEF["adjustments.shift_strikes"]),  # ADR-239 (3)
 }
 IC_APPROACHES = ["A-36", "A-01", "A-05", "A-29", "A-28", "A-11", "A-31", "A-24", "A-25", "A-26", "A-27", "A-35",
-                 "A-02", "A-04", "A-06"]
+                 "A-02", "A-04"]
 #: ADR-238: the cases whose A-27 / A-35 are also derived with the iron condor playbook's own inputs (T-09 of the stage,
 #: time_exit, the clock); every other build uses no playbook, as the approaches route does with none
 PLAYBOOK_EXIT_CASES = ("ADJ-02", "ADJ-08", "ADJ-09", "ADJ-13")
@@ -745,18 +744,6 @@ def hand_approaches(u: str, lot: int, kind: str, today: datetime.date, spot: Dec
                     closed.append(c)
                     after[i] = {**x, "strike": x["strike"] + d, "expiry": nxt, "entry": p,
                                 "tradingsymbol": r["tradingsymbol"]}
-            elif aid == "A-06":  # ADR-239 (3): short and wing N listed strikes away from spot, by the listing
-                si, wi = pos[(tested, "short")], pos[(tested, "wing")]
-                n = APPROACH_CONFIG["shift_strikes"]
-                step = 1 if tested == "call" else -1
-                targets = {}
-                for i in (si, wi):
-                    grid = sorted(k for t, k in listed if t == legs[i]["type"])
-                    at = grid.index(legs[i]["strike"]) + step * n
-                    if not 0 <= at < len(grid):
-                        raise HandRefused(f"{name(legs[i])} has no further listed strike in that direction.")
-                    targets[i] = grid[at]
-                trades, after, closed = reopen(targets, warnings)
             elif aid == "A-28":
                 gone = [pos[(tested, "short")], pos[(tested, "wing")]]
                 for i in sorted(gone):

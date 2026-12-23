@@ -95,7 +95,7 @@ def test_core_adj02_cheapest_is_the_generators_pick_and_every_compare_cell_equal
 def test_all_priced_names_the_cheapest():
     sc, cols, market = _columns("ADJ-02")
     hand = _hand_costs(sc)
-    assert set(cols) == set(hand) and len(cols) == 9  # A-01 A-05 A-29 A-28 A-11 A-31 A-26 A-02 A-06
+    assert set(cols) == set(hand) and len(cols) == 8  # A-01 A-05 A-29 A-28 A-11 A-31 A-26 A-02
     want = cmp.Cheapest(sc["expected"]["adjustment_approach"], D(sc["expected"]["adjustment_cost"]))
     assert cheapest_approach(offered_approaches(s.body_of(sc)), cols, market.chain) == want
 

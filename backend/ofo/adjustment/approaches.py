@@ -34,7 +34,7 @@ Rules (each one decided here and stated, catalogue Part 2 followed where the con
   listed strike of its type and expiry (tie: farther from spot); the wing moves the same distance (width kept);
   ``step_basis`` "entry_distance"
   and ``step_value`` the entry distance in points. No entry spot, or a basis that could not be read: every roll is
-  refused naming the leg (fail closed, never the delta rule). A-06 steps ``shift_strikes`` listed strikes under both.
+  refused naming the leg (fail closed, never the delta rule). Every basis is counted from the market (ADR-331; module rule below).
 - Landing: through the REQ-078 landing rule ``leg_edit.land`` (a strike not listed is refused naming the leg).
 - A-01 that would put the put short above the call short (or the call short below the put short) is refused: the
   condor would be inverted. Equal shorts are allowed.
@@ -66,10 +66,8 @@ Rules (each one decided here and stated, catalogue Part 2 followed where the con
   its wing stays, so the spread narrows; a new short at or beyond its wing is refused naming both strikes. A-04 closes
   the tested spread and opens it in the NEXT expiry the chain carries (the first later expiry of the rows passed in):
   the short by the same ``roll_distance`` read on THAT expiry's rows only, the wing at the old width; no later expiry
-  in the chain -> refused naming the position's expiry; a later expiry with no priced row -> refused naming it. A-06
-  steps the tested short and wing ``shift_strikes`` LISTED strikes away from spot through ``leg_edit.step_strike`` (the
-  REQ-078 step rule; a gap in the listing is stepped over by the listing, never by arithmetic); no further strike or a
-  strike not listed is the step rule's own refusal. Every roll passes ``guard_debit`` (ADR-230).
+  in the chain -> refused naming the position's expiry; a later expiry with no priced row -> refused naming it.
+  Every roll passes ``guard_debit`` (ADR-230).
 - Take profit (ADR-238 (6)): A-24 and A-25 are refused when the whole trade (``Position.booked`` plus every open leg
   at its planned exit price, ``adjust_money.pnl_now``) is not in profit (``adjust_money.in_profit``: above zero);
   booked P&L not known -> refused (fail closed). A-24 prices (and names an unpriced leg) first, as A-31; A-25 checks
@@ -107,11 +105,34 @@ NO_CHANGE = APPROACH_IDS[0]  # A-36 "No change": always compared, always the fir
 NAMES = dict(BUILT_APPROACH_NAMES)  # one home: the same table the ApproachLabel slot validates on
 KINDS = {"A-36": "none", "A-01": "roll", "A-05": "roll", "A-29": "reduce", "A-28": "close_part", "A-11": "convert",
          "A-31": "exit", "A-24": "exit", "A-25": "reduce", "A-26": "close_part", "A-27": "close_part", "A-35": "exit",
-         "A-02": "roll", "A-04": "roll", "A-06": "roll"}
+         "A-02": "roll", "A-04": "roll"}
 _CLOSE_ALL = frozenset({"A-31", "A-24", "A-35"})  # ADR-238 (1), (5): one builder for every close-all
 _HUNDRED = Decimal(100)
 CALL, PUT = "call", "put"
 _OPPOSITE = {"BUY": "SELL", "SELL": "BUY"}
+
+
+@dataclass(frozen=True)
+class AlertLines:
+    """None in a field = that alert is off or has no value at this stage."""
+
+    percent: Decimal | None = None  # T-01
+    points: Decimal | None = None  # T-01b
+    delta: Decimal | None = None  # T-03
+
+    def clear_distance(self, strike: Decimal, spot: Decimal) -> bool:
+        """True when ``strike`` is outside both distance alerts (strictly: the alert fires at its own value)."""
+        gap = abs(strike - spot)
+        if self.percent is not None and gap * 100 <= self.percent * spot:
+            return False
+        return self.points is None or gap > self.points
+
+    def clear_delta(self, delta: Decimal | None) -> bool:
+        """True when a short of this delta would not set off the delta alert; no delta known -> True (not judged)."""
+        return self.delta is None or delta is None or abs(delta) < self.delta
+
+
+NO_ALERT_LINES = AlertLines()
 
 
 @dataclass(frozen=True)
@@ -124,7 +145,6 @@ class Config:
     reduce_divisor: int
     partial_close_percent: int  # ADR-238 (2): A-25 closes this % of every leg's lots
     untested_decay_percent: int  # ADR-238 (3): A-26 needs the untested short this % below its entry
-    shift_strikes: int = 1  # ADR-239 (3): A-06 steps the tested spread this many listed strikes
     #: ADR-243: the roll basis in force for THIS strategy (``ofo_app.adjustment_check.roll_basis_of``, through the
     #: three-layer resolver). None = NOT RESOLVED: every roll is refused (``adjust_roll_basis_unreadable``), never the
     #: target delta silently. A caller with no strategy passes ``NO_STRATEGY_BASIS`` explicitly; every production path
@@ -132,6 +152,11 @@ class Config:
     roll_basis: RollBasis | None = None
     #: ADR-331 (1): the "distance from the market" basis, percent of spot by expiry kind
     roll_percent_from_market: Mapping[str, Decimal] = field(default_factory=dict)
+    #: ADR-331 (5): the user's own alert lines in force, by the expiry a roll opens; an expiry absent = none on. The
+    #: app sets it in ``priced_approach`` (required ``alerts``)
+    alerts: Mapping[datetime.date, AlertLines] = field(default_factory=dict)
+    #: the "alert distance with no playbook" preference (percent)
+    near_level_percent: Decimal | None = None
 
 
 #: ADR-243 roll basis codes; the registry setting ``adjustments.roll_basis`` stores them as 1 / 2 (``BASIS_CODES``)
@@ -379,6 +404,7 @@ class _Builder:
         self.warnings: list[str] = []
         self.warning_messages: list[UserFacingError] = []  # the same warnings as catalogue messages (API door)
         self.basis: tuple[str, Decimal] | None = None
+        self.cleared: PositionLeg | None = None  # the roll moved past its setting's strike to clear an alert
         self.limits, self.max_profit = limits, max_profit  # the playbook's saved liquidity limits (ADR-230 (1))
         self.unpriced: list[tuple[datetime.date, str, Decimal]] = []
 
@@ -492,22 +518,35 @@ class _Builder:
         if target is None:
             raise _refusal("adjust_roll_basis_unreadable", leg=self.ref(leg))
         self.basis = ("delta", target)
-        at = next((i for i, r in enumerate(rows)
-                   if r.delta is not None and abs(r.delta) <= target), None)  # |delta| (puts < 0)
+        lines = self.lines(leg)
+        fits = [i for i, r in enumerate(rows) if r.delta is not None and abs(r.delta) <= target]  # |delta| (puts < 0)
+        at = next((i for i in fits if lines.clear_distance(rows[i].strike, self.spot)
+                   and lines.clear_delta(rows[i].delta)), None)
+        if at is not None and at != fits[0]:  # the setting's own strike is inside the user's alert: said so
+            self.cleared = leg
         if at is None:
             gap = next((r for r in rows if r.delta is None), None)
             if gap is not None:  # an unquoted strike might have fitted: named, never "no strike"
                 raise self._gap(leg, gap)
             raise _refusal("adjust_no_strike_at_delta", leg=self.ref(leg))
-        if at and rows[at - 1].delta is None:  # the strike just before the pick is unquoted: it might fit too
+        if at and rows[at - 1].delta is None and lines.clear_distance(rows[at - 1].strike, self.spot):  # might fit too
             raise self._gap(leg, rows[at - 1])
         return rows[at].strike - leg.strike
+
+    def lines(self, leg: PositionLeg) -> AlertLines:
+        return self.cfg.alerts.get(leg.expiry, NO_ALERT_LINES)
 
     def from_market(self, leg: PositionLeg, distance: Decimal) -> Decimal:
         """The signed move to the first listed strike of ``leg``'s type and expiry that is out of the money and at
         least ``distance`` points from spot (ADR-331 (1), (2)); none that far -> refused naming the leg."""
-        far = [r.strike for r in self.chain if r.listed and r.type == leg.type and r.expiry == leg.expiry
-               and self.otm(r) and abs(r.strike - self.spot) >= distance]
+        lines = self.lines(leg)
+        wanted = [r for r in self.chain if r.listed and r.type == leg.type and r.expiry == leg.expiry
+                  and self.otm(r) and abs(r.strike - self.spot) >= distance]
+        far = [r.strike for r in wanted
+               if lines.clear_distance(r.strike, self.spot) and lines.clear_delta(r.delta)]
+        if far and min(far, key=lambda k: abs(k - self.spot)) != \
+                min((r.strike for r in wanted), key=lambda k: abs(k - self.spot)):
+            self.cleared = leg
         if not far:
             raise _refusal("adjust_no_strike_that_far", leg=self.ref(leg))
         return min(far, key=lambda k: abs(k - self.spot)) - leg.strike
@@ -527,8 +566,30 @@ class _Builder:
         if not strikes:
             raise _refusal("leg_edit_landing_not_tradable", leg=self.ref(leg))
         snapped = min(strikes, key=lambda k: (abs(k - target), -abs(k - self.spot)))
+        lines = self.lines(leg)
+        deltas = {r.strike: r.delta for r in self.chain if r.type == leg.type and r.expiry == leg.expiry}
+        clear = [k for k in strikes if abs(k - self.spot) >= abs(snapped - self.spot)
+                 and lines.clear_distance(k, self.spot) and lines.clear_delta(deltas.get(k))]
+        if not clear:
+            raise _refusal("adjust_no_strike_that_far", leg=self.ref(leg))
+        first = min(clear, key=lambda k: abs(k - self.spot))
+        if first != snapped:
+            self.cleared = leg
+            snapped = first
         self.basis = (ROLL_ENTRY_DISTANCE, abs(distance))
         return snapped - leg.strike
+
+    def note_cleared(self, new: Decimal) -> None:
+        """Every suggestion names the setting that shaped it: say when the user's own alert moved the strike."""
+        if self.cleared is None:
+            return
+        warning = render("adjust_roll_cleared_alert", leg=self.ref(self.p.legs[self._index(self.cleared)]),
+                         strikes=(new,))
+        self.warnings.append(warning.what_happened)
+        self.warning_messages.append(warning)
+
+    def _index(self, leg: PositionLeg) -> int:
+        return next(i for i, x in enumerate(self.p.legs) if (x.side, x.type) == (leg.side, leg.type))
 
     def _moves(self, short: PositionLeg, new: Decimal, outward: bool) -> None:
         """A roll must really move the short (issue 708): out means farther up for a call and down for a put, in means
@@ -544,6 +605,7 @@ class _Builder:
         short = self.p.legs[si]
         distance = self.roll_distance(short, outward)
         self._moves(short, short.strike + distance, outward)
+        self.note_cleared(short.strike + distance)
         landed = self.land({si: short.strike + distance, wi: self.p.legs[wi].strike + distance})
         if not outward:
             other = self.p.legs[found.index[(CALL if side == PUT else PUT, "short")]].strike
@@ -560,6 +622,7 @@ class _Builder:
         short, wing = self.p.legs[si], self.p.legs[wi]
         new = short.strike + self.roll_distance(short, outward=True)
         self._moves(short, new, outward=True)
+        self.note_cleared(new)
         if (new >= wing.strike) if short.type == "CE" else (new <= wing.strike):
             raise _refusal("adjust_roll_short_past_wing", leg=self.ref(short), strikes=(new,), wing=(wing.strike,))
         rolled = self.replace(self.land({si: new}))
@@ -578,24 +641,9 @@ class _Builder:
         if not any(planned_price(r) is not None for r in self.chain if r.expiry == nxt):
             raise _refusal("adjust_roll_out_no_prices", expiry=nxt)
         distance = self.roll_distance(replace(short, expiry=nxt), outward=True)
+        self.note_cleared(short.strike + distance)
         landed = self.land({si: short.strike + distance, wi: wing.strike + distance}, nxt)
         rolled = self.replace(landed, nxt)
-        self.guard_debit(rolled[0])
-        return rolled
-
-    def shift(self, found: _Condor, side: str, steps: int) -> tuple[list[Trade], list[PositionLeg], list[ClosedLeg]]:
-        """A-06 (ADR-239 (3)): the tested short and wing each ``steps`` LISTED strikes away from spot, one REQ-078
-        step at a time (``leg_edit.step_strike``), so a gap in the listing is stepped by the listing."""
-        si, wi = found.index[(side, "short")], found.index[(side, "wing")]
-        direction = 1 if side == CALL else -1
-        edit = self.edit_legs()
-        try:
-            for _ in range(steps):
-                for i in (si, wi):
-                    edit = leg_edit.step_strike(self.listing, self.p.underlying, edit, i, direction).legs
-        except LegEditRefused as refused:
-            raise _Refused(cast(UserFacingError, refused.message)) from refused
-        rolled = self.replace({i: cast(Decimal, edit[i].leg.strike) for i in (si, wi)})
         self.guard_debit(rolled[0])
         return rolled
 
@@ -712,7 +760,7 @@ def build_approach(position: Position, chain: Sequence[ChainRow], spot: Decimal,
     ``limits`` = the playbook's saved liquidity limits (None: not applied); ``max_profit`` = the engine's, for the
     "% of max profit" part of the roll debit limit; ``exits`` = A-27's and A-35's playbook inputs (None: none known,
     so both are refused with the reason)."""
-    if approach_id not in NAMES:
+    if approach_id not in APPROACH_IDS:
         raise ValueError(f"unknown approach {approach_id!r}")
     b = _Builder(position, chain, spot, config, listing, limits, max_profit)
     legs = list(position.legs)
@@ -752,8 +800,6 @@ def build_approach(position: Position, chain: Sequence[ChainRow], spot: Decimal,
             trades, after, closed = b.roll_short(found, tested)
         elif approach_id == "A-04":
             trades, after, closed = b.roll_out(found, tested)
-        elif approach_id == "A-06":
-            trades, after, closed = b.shift(found, tested, config.shift_strikes)
         elif approach_id == "A-01":
             trades, after, closed = b.roll(found, PUT if tested == CALL else CALL, outward=False)
         elif approach_id == "A-28":

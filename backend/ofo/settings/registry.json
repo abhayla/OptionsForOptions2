@@ -767,7 +767,7 @@
       "max": "10",
       "default": "1.0",
       "what_it_changes": "How far from the market, in percent of the index level, a roll places the new short strike on a weekly expiry when the roll basis is 'Distance from the market'; each user can set their own.",
-      "source": "ADR-331 (1); new, never typed in code"
+      "source": "ADR-331 (1); was never typed in code (new)"
     },
     {
       "key": "adjustments.roll_percent_monthly",
@@ -779,7 +779,7 @@
       "max": "10",
       "default": "2.0",
       "what_it_changes": "How far from the market, in percent of the index level, a roll places the new short strike on a monthly expiry when the roll basis is 'Distance from the market'; each user can set their own.",
-      "source": "ADR-331 (1); new, never typed in code"
+      "source": "ADR-331 (1); was never typed in code (new)"
     },
     {
       "key": "adjustments.iron_fly_min_days",
@@ -828,18 +828,6 @@
       "default": "80",
       "what_it_changes": "How far, in percent of its entry price, the short leg of the side spot is moving away from must have fallen before the close-the-untested-side approach is built (80 means it now costs 20% of its entry or less); each user can set their own.",
       "source": "ADR-238 (3), REQ-168 AC-1; catalogue A-26, 80 to 90 percent; was never typed in code (new in ADR-238)"
-    },
-    {
-      "key": "adjustments.shift_strikes",
-      "group": "Adjustment defaults",
-      "label": "Strikes to shift a spread by",
-      "unit": "count",
-      "type": "integer",
-      "min": "1",
-      "max": "10",
-      "default": "1",
-      "what_it_changes": "How many listed strikes the shift approach moves the short and wing of the side spot is pressing on, away from spot (1 moves them to the next listed strike); each user can set their own.",
-      "source": "ADR-239 (3), REQ-168 AC-1; catalogue A-06 one-click step; was never typed in code (new in ADR-239)"
     },
     {
       "key": "adjustments.near_level_percent",

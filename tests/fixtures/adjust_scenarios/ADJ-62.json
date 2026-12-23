@@ -3524,120 +3524,6 @@
     "refused": "No expiry after 23 Nov 2026 is listed in the chain read, so this approach is not built.",
     "step_basis": null,
     "step_value": null
-   },
-   "A-06": {
-    "side": "call",
-    "step_basis": null,
-    "step_value": null,
-    "trades": [
-     {
-      "action": "BUY",
-      "type": "CE",
-      "strike": "23600",
-      "expiry": "2026-11-23",
-      "lots": 2,
-      "quantity": 130,
-      "price": "99.15",
-      "tradingsymbol": "NIFTY26NOV23600CE"
-     },
-     {
-      "action": "BUY",
-      "type": "CE",
-      "strike": "23950",
-      "expiry": "2026-11-23",
-      "lots": 2,
-      "quantity": 130,
-      "price": "39.30",
-      "tradingsymbol": "NIFTY26NOV23950CE"
-     },
-     {
-      "action": "SELL",
-      "type": "CE",
-      "strike": "23650",
-      "expiry": "2026-11-23",
-      "lots": 2,
-      "quantity": 130,
-      "price": "87.55",
-      "tradingsymbol": "NIFTY26NOV23650CE"
-     },
-     {
-      "action": "SELL",
-      "type": "CE",
-      "strike": "23900",
-      "expiry": "2026-11-23",
-      "lots": 2,
-      "quantity": 130,
-      "price": "45.20",
-      "tradingsymbol": "NIFTY26NOV23900CE"
-     }
-    ],
-    "after": [
-     {
-      "side": "BUY",
-      "type": "PE",
-      "strike": "22500",
-      "expiry": "2026-11-23",
-      "lots": 2,
-      "quantity": 130,
-      "entry": "61.10",
-      "tradingsymbol": "NIFTY26NOV22500PE"
-     },
-     {
-      "side": "SELL",
-      "type": "PE",
-      "strike": "22800",
-      "expiry": "2026-11-23",
-      "lots": 2,
-      "quantity": 130,
-      "entry": "102.75",
-      "tradingsymbol": "NIFTY26NOV22800PE"
-     },
-     {
-      "side": "SELL",
-      "type": "CE",
-      "strike": "23650",
-      "expiry": "2026-11-23",
-      "lots": 2,
-      "quantity": 130,
-      "entry": "87.55",
-      "tradingsymbol": "NIFTY26NOV23650CE"
-     },
-     {
-      "side": "BUY",
-      "type": "CE",
-      "strike": "23950",
-      "expiry": "2026-11-23",
-      "lots": 2,
-      "quantity": 130,
-      "entry": "39.30",
-      "tradingsymbol": "NIFTY26NOV23950CE"
-     }
-    ],
-    "closed": [
-     {
-      "side": "SELL",
-      "type": "CE",
-      "strike": "23600",
-      "expiry": "2026-11-23",
-      "lots": 2,
-      "quantity": 130,
-      "entry": "117.55",
-      "exit": "99.15",
-      "tradingsymbol": "NIFTY26NOV23600CE"
-     },
-     {
-      "side": "BUY",
-      "type": "CE",
-      "strike": "23900",
-      "expiry": "2026-11-23",
-      "lots": 2,
-      "quantity": 130,
-      "entry": "58.25",
-      "exit": "45.20",
-      "tradingsymbol": "NIFTY26NOV23900CE"
-     }
-    ],
-    "warnings": []
    }
   },
   "approach_after": {
@@ -3723,16 +3609,6 @@
      "23778.8"
     ],
     "booked_pnl": "2392"
-   },
-   "A-06": {
-    "exact": true,
-    "max_profit": "12382.5",
-    "max_loss": "26617.5",
-    "breakevens": [
-     "22704.75",
-     "23745.25"
-    ],
-    "booked_pnl": "695.5"
    }
   }
  }

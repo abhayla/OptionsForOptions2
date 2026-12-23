@@ -125,19 +125,20 @@ def strikes_of(legs):
 
 
 def test_ac1_example_put_spread_up_200_calls_unchanged():
-    """AC-1: 2-lot -23450 CE / +23650 CE / -22600 PE / +22400 PE of 3 Nov, put spread up 200 -> -22800 PE / +22600 PE,
-    calls unchanged. Calls tested (spot 23380), no delta on the chain: the 200-point NIFTY step, labelled."""
+    """AC-1: 2-lot -23450 CE / +23650 CE / -22600 PE / +22400 PE of 3 Nov, the put spread rolled up, calls unchanged.
+    Calls tested (spot 23380), no delta on the chain: the 200-point NIFTY distance, counted from the MARKET (ADR-331):
+    the first put at least 200 below 23,380 is 23,150 (wing 22,950), not the old 22,600 + 200."""
     position, chain, spot = inputs(load("ADJ-20a"))
     a01 = build_approach(position, _no_delta(chain), spot, "A-01", CFG)
     assert a01.refusal is None and a01.side == "put"
     assert (a01.step_basis, a01.step_value) == ("points", D("200"))
-    assert sorted(strikes_of(a01.after)) == sorted([("BUY", "PE", D("22600")), ("SELL", "PE", D("22800")),
+    assert sorted(strikes_of(a01.after)) == sorted([("BUY", "PE", D("22950")), ("SELL", "PE", D("23150")),
                                                     ("SELL", "CE", D("23450")), ("BUY", "CE", D("23650"))])
     assert all(x.lots == 2 for x in a01.after)
     assert [(t.action, t.type, t.strike, t.quantity) for t in a01.trades] == [
-        ("BUY", "PE", D("22600"), 130), ("BUY", "PE", D("22600"), 130), ("SELL", "PE", D("22400"), 130),
-        ("SELL", "PE", D("22800"), 130)]
-    # buy back the 22600 short, buy the new 22600 wing; sell the old 22400 wing, sell the new 22800 short
+        ("BUY", "PE", D("22950"), 130), ("BUY", "PE", D("22600"), 130), ("SELL", "PE", D("22400"), 130),
+        ("SELL", "PE", D("23150"), 130)]
+    # buy back the 22600 short, buy the new 22950 wing; sell the old 22400 wing, sell the new 23150 short
     assert {c.strike for c in a01.closed} == {D("22400"), D("22600")}
 
 
@@ -148,17 +149,17 @@ def test_tested_side_flips_between_a01_and_a05_with_spot():
     near_calls = {a: build_approach(position, flat, D("23380"), a, CFG) for a in ("A-01", "A-05")}
     near_puts = {a: build_approach(position, flat, D("22650"), a, CFG) for a in ("A-01", "A-05")}
     assert side_under_test(position, D("23380")) == "call" and side_under_test(position, D("22650")) == "put"
-    # spot near the calls: A-01 moves the PUT spread up 200, A-05 the CALL spread up 200
+    # spot near the calls: A-01 moves the PUT spread up, A-05 the CALL spread up, each 200 from the market
     assert {t.type for t in near_calls["A-01"].trades} == {"PE"}
     assert {t.type for t in near_calls["A-05"].trades} == {"CE"}
-    assert D("22800") in {x.strike for x in near_calls["A-01"].after}
-    assert D("23650") in {x.strike for x in near_calls["A-05"].after} and D("23850") in {
+    assert D("23150") in {x.strike for x in near_calls["A-01"].after}
+    assert D("23600") in {x.strike for x in near_calls["A-05"].after} and D("23800") in {
         x.strike for x in near_calls["A-05"].after}
     # spot near the puts: the roles swap (A-01 moves the CALL spread down, A-05 the PUT spread down)
     assert {t.type for t in near_puts["A-01"].trades} == {"CE"}
     assert {t.type for t in near_puts["A-05"].trades} == {"PE"}
-    assert D("23250") in {x.strike for x in near_puts["A-01"].after}
-    assert D("22400") in {x.strike for x in near_puts["A-05"].after}
+    assert D("22850") in {x.strike for x in near_puts["A-01"].after}
+    assert D("22450") in {x.strike for x in near_puts["A-05"].after}
 
 
 def test_equidistant_spot_tests_the_call_side():
@@ -270,7 +271,7 @@ def _synthetic(strikes, expiry, kind_rows=("CE", "PE")):
 
 
 def test_a01_that_would_cross_the_other_short_is_refused():
-    """Attack 2: a narrow condor (-23000 PE / -23100 CE): A-01 by 200 points would put the put short above the call."""
+    """Attack 2: a narrow condor (-23000 PE / -23100 CE): A-01 to 200 below a market above the call short would put the put short above the call."""
     expiry = datetime.date(2026, 11, 3)
     legs = (PositionLeg("BUY", "PE", D("22800"), expiry, 2, D("5"), "p1"),
             PositionLeg("SELL", "PE", D("23000"), expiry, 2, D("20"), "p2"),
@@ -278,8 +279,8 @@ def test_a01_that_would_cross_the_other_short_is_refused():
             PositionLeg("BUY", "CE", D("23300"), expiry, 2, D("5"), "c2"))
     position = Position("NIFTY", 65, "weekly", datetime.date(2026, 11, 2), legs)
     chain = _synthetic(range(22500, 23700, 50), expiry)
-    a01 = build_approach(position, chain, D("23090"), "A-01", CFG)
-    assert a01.refusal == ("Moving Leg 2 (SELL NIFTY 23,000 PE, expiry 03 Nov 2026) to 23,200 would cross the other short "
+    a01 = build_approach(position, chain, D("23500"), "A-01", CFG)  # spot past the call short: 200 below is 23,300
+    assert a01.refusal == ("Moving Leg 2 (SELL NIFTY 23,000 PE, expiry 03 Nov 2026) to 23,300 would cross the other short "
                            "leg at 23,100.")
 
 
@@ -307,10 +308,11 @@ def test_a29_two_lots_with_divisor_three_is_refused_not_a_zero_lot_trade():
 def test_sensex_uses_its_500_point_step_and_lot_20():
     """Attack 4 + 5: SENSEX (ADJ-21) with no delta on the chain rolls 500 points, quantities in SENSEX lots of 20."""
     position, chain, spot = inputs(load("ADJ-21"))
-    a05 = build_approach(position, _no_delta(chain), spot, "A-05", CFG)
+    near = D("77300")  # the market 200 below the 77,500 call short: 500 from it is 77,800
+    a05 = build_approach(position, _no_delta(chain), near, "A-05", CFG)
     assert (a05.step_basis, a05.step_value) == ("points", D("500"))
     assert a05.side == "call"
-    assert sorted(x.strike for x in a05.after if x.type == "CE") == [D("78000"), D("79000")]
+    assert sorted(x.strike for x in a05.after if x.type == "CE") == [D("77800"), D("78800")]
     assert {t.quantity for t in a05.trades} == {40}
     # with delta: the monthly Early delta of the playbook (0.25), labelled
     assert build_approach(position, chain, spot, "A-05", CFG).step_value == D("0.25")
@@ -322,7 +324,7 @@ def test_delta_absent_falls_back_to_points_labelled():
     assert build_approach(position, chain, spot, "A-05", CFG).step_value == D("0.30")
     flat = build_approach(position, _no_delta(chain), spot, "A-05", CFG)
     assert (flat.step_basis, flat.step_value) == ("points", D("200"))
-    assert sorted(x.strike for x in flat.after if x.type == "CE") == [D("23700"), D("23900")]
+    assert sorted(x.strike for x in flat.after if x.type == "CE") == [D("23650"), D("23850")]
 
 
 def test_non_condor_shape_builds_only_no_change_and_exit():
