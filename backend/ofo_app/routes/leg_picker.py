@@ -56,9 +56,11 @@ from ofo_app.catalogue_picker import PickableContract
 from ofo_app.chain_push import (
     ChainCatalogue,
     ChainReader,
+    UnavailableReason,
     atm_strike,
     index_id_of,
     live_spot,
+    permission_of_cell,
     stored_chain,
     strike_grid,
 )
@@ -132,6 +134,9 @@ class PickerCellOut(ApiModel):
     delta: Money | None  # the engine's delta, 4 decimals; None: not computable now
     health: HealthCode  # the quote's own health; "unavailable" when no quote is held
     at: datetime.datetime | None  # the quote's own time
+    #: REQ-030 AC-16: True only when Zerodha's eligibility says this contract is tradable now (fail closed)
+    permitted: bool
+    unavailable_reason: UnavailableReason | None  # why not, when it is not permitted (ADR-132 (3)); else None
 
 
 class PickerRowOut(ApiModel):
@@ -321,11 +326,13 @@ FUTURES_LEASE = WindowLease()  # the listed futures: the same fan-out and socket
 _priced = price_counts  # the one rule, shared with the payoff chart's OI bars (ofo_app.outcome_oi)
 
 
-def _cell(contract: PickableContract, quote: NormalizedQuote | None, greeks: ChainGreeks | None,
-          closed: bool = False) -> PickerCellOut:
+def _cell(catalogue: ChainCatalogue, contract: PickableContract, quote: NormalizedQuote | None,
+          greeks: ChainGreeks | None, closed: bool = False) -> PickerCellOut:
+    permitted, why = permission_of_cell(catalogue, contract)  # the option chain's own rule, one home
     if quote is None:
         return PickerCellOut(instrument_id=contract.instrument_id, lot_size=contract.lot_size, ltp=None, oi=None,
-                             iv_percent=None, delta=None, health="unavailable", at=None)
+                             iv_percent=None, delta=None, health="unavailable", at=None, permitted=permitted,
+                             unavailable_reason=why)
     priced = _priced(quote, closed)
     return PickerCellOut(
         instrument_id=contract.instrument_id, lot_size=contract.lot_size,
@@ -333,7 +340,7 @@ def _cell(contract: PickableContract, quote: NormalizedQuote | None, greeks: Cha
         oi=oi_of(quote, closed),  # the drawer's OI rule, shared with the payoff chart (ofo_app.outcome_oi)
         iv_percent=None if greeks is None or not priced else (greeks.iv * _PERCENT).quantize(PAISE),
         delta=None if greeks is None or not priced else greeks.delta.quantize(_DELTA_STEP),
-        health=quote.health.value, at=quote.timestamp)
+        health=quote.health.value, at=quote.timestamp, permitted=permitted, unavailable_reason=why)
 
 
 def _catalogue_reason(catalogue: ChainCatalogue, expiry: datetime.date) -> ListReason | None:
@@ -453,7 +460,7 @@ def strikes_answer(feed: LiveFeed | None, underlying: str, expiry: datetime.date
     engine_spot = (spot_quote if centre.kind == "LIVE_SPOT"
                    or (closed and planning_price_usable(spot_quote, market_closed=True)) else None)
     greeks = {} if ctx is None or not usable else chain_greeks(usable, engine_spot, expiry, answered_at, rate, quality)
-    cell_of = {c.instrument_id: _cell(c, quotes.get(c.instrument_id), greeks.get(c.instrument_id), closed)
+    cell_of = {c.instrument_id: _cell(catalogue, c, quotes.get(c.instrument_id), greeks.get(c.instrument_id), closed)
                for c in contracts}
     rows = []
     for strike in sorted({c.strike for c in contracts}):

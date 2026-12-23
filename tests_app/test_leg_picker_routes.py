@@ -1005,3 +1005,14 @@ def test_issue_615_a_closed_market_or_a_disconnected_feed_never_waits(monkeypatc
     _cold_read(provider)
     assert not waited
     read_door.read_lease().release()
+
+
+def test_issue_582_item_5_each_cell_carries_zerodhas_permission_and_an_unknown_one_is_refused():
+    """REQ-030 AC-16: the same rule as the option chain: permitted only on an explicit status, else fail closed."""
+    _, feed = priced_provider()
+    perms = {cid("22500", "CE"): "permitted", cid("22500", "PE"): "restricted"}
+    row = answer(feed, cat=catalogue(permissions=perms)).rows[1]
+    assert (row.ce.permitted, row.ce.unavailable_reason) == (True, None)
+    assert (row.pe.permitted, row.pe.unavailable_reason) == (False, "restricted")
+    other = answer(feed, cat=catalogue(permissions=perms)).rows[0].ce
+    assert (other.permitted, other.unavailable_reason) == (False, "unknown")

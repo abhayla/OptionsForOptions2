@@ -27,7 +27,7 @@ vi.mock('@/services/api', async (importActual) => {
 const AT = '2026-11-27T10:00:00+05:30'
 const c = (token, type, strike) => ({ exchange_segment: 'NSE_FO', exchange_token: token, contract_id: token, instrument_type: type, expiry: '2026-12-01', strike, lot_size: 65, symbol: `NIFTY${strike}${type}` })
 const CONTRACTS = { underlying: 'NIFTY', contracts: [c(44624, 'CE', '22800.00'), c(44632, 'CE', '23000.00')] }
-const cell = (token) => ({ instrument_id: `NSE_FO:${token}`, lot_size: 65, ltp: null, oi: null, iv_percent: null, delta: null, health: 'unavailable', at: null })
+const cell = (token) => ({ instrument_id: `NSE_FO:${token}`, lot_size: 65, ltp: null, oi: null, iv_percent: null, permitted: true, delta: null, health: 'unavailable', at: null })
 const STRIKES = { state: 'LIVE', reason: null, underlying: 'NIFTY', expiry: '2026-12-01', width: 10, spot: '22900.00', spot_at: AT, centre: 'LIVE_SPOT', atm_strike: '22800.00', answered_at: AT, market_closed: false,
   rows: [['22800.00', 44624], ['23000.00', 44632]].map(([strike, token]) => ({ strike, is_atm: false, ce: cell(token), pe: null })) }
 const t = (w, id) => w.find(`[data-testid="${id}"]`)

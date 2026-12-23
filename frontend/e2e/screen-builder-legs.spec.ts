@@ -34,7 +34,7 @@ const NEUTRAL = {
 const catalogue = (what: string) => ({ what_happened: what, impact: 'The numbers are not shown.', what_is_blocked: 'Nothing was changed.', next_action: 'Try again shortly.' })
 const DRAFT = { underlying: 'NIFTY', legs: real.legs.map((l: any) => ({ instrument_id: l.instrument_id, action: l.action, lots: l.lots, planned_entry: l.planned_entry, captured_at: l.captured_at })) }
 const draftUrl = (d: object = DRAFT) => `${BASE}/strategy/builder?draft=${encodeURIComponent(JSON.stringify(d))}`
-const GRID_CELL = (token: number) => ({ instrument_id: `NSE_FO:${token}`, lot_size: 65, ltp: '100.00', oi: 1000, iv_percent: '12.0', delta: '0.40', health: 'available', at: '2026-10-08T09:20:09+05:30' })
+const GRID_CELL = (token: number) => ({ instrument_id: `NSE_FO:${token}`, lot_size: 65, ltp: '100.00', oi: 1000, iv_percent: '12.0', permitted: true, delta: '0.40', health: 'available', at: '2026-10-08T09:20:09+05:30' })
 const c = (token: number, type: string, strike: string, symbol: string) => ({
   contract_id: token, exchange_segment: 'NSE_FO', exchange_token: token, instrument_type: type, expiry: '2026-10-13', strike, lot_size: 65, symbol,
 })

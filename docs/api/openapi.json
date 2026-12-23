@@ -12165,6 +12165,26 @@
               }
             ],
             "title": "Oi"
+          },
+          "permitted": {
+            "title": "Permitted",
+            "type": "boolean"
+          },
+          "unavailable_reason": {
+            "anyOf": [
+              {
+                "enum": [
+                  "not_listed",
+                  "restricted",
+                  "unknown"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unavailable Reason"
           }
         },
         "required": [
@@ -12175,7 +12195,9 @@
           "iv_percent",
           "delta",
           "health",
-          "at"
+          "at",
+          "permitted",
+          "unavailable_reason"
         ],
         "title": "PickerCellOut",
         "type": "object"

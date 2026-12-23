@@ -119,7 +119,7 @@ describe('Checked at on the four non-normal states', () => {
       entries: [{ exchange_segment: 'NSE_FO', exchange_token: 44624, planned_entry: null, captured_at: null, source: null, reason_code: 'not_connected' }],
     }
     const w = await open()
-    const cellOf = { instrument_id: 'NSE_FO:44624', lot_size: 65, ltp: null, oi: null, iv_percent: null, delta: null, health: 'unavailable', at: null }
+    const cellOf = { instrument_id: 'NSE_FO:44624', lot_size: 65, ltp: null, oi: null, iv_percent: null, permitted: true, delta: null, health: 'unavailable', at: null }
     answers['GET /leg-picker/strikes?underlying=NIFTY&expiry=2026-10-13'] = {
       state: 'LIVE', reason: null, underlying: 'NIFTY', expiry: '2026-10-13', width: 10, spot: '22533.25', spot_at: STAMP, centre: 'LIVE_SPOT',
       atm_strike: '22800.00', answered_at: STAMP, market_closed: false, rows: [{ strike: '22800.00', is_atm: true, ce: cellOf, pe: null }],
