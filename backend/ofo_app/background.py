@@ -91,7 +91,11 @@ Restart (REQ-115 AC-3, REQ-165 AC-5): the monitors are rebuilt from the database
 lives in ``playbook_store.rule_state``; the gate restores from the stored records and today's held crossings
 (ADR-237 (5)), so an open record is never re-opened and a held episode is not held twice.
 
-Not built here (named, not hidden): the Notifier alert of REQ-115 AC-6 (no heartbeat alert is sent); the screen's
+Heartbeat: each cycle writes its time to the bus (``_beat``). The API process reads it and sends the REQ-115 AC-6
+alert (``worker_watch``, ADR-286); which trades are not watched, and why, is published for the screens
+(``monitoring_state``).
+
+Not built here (named, not hidden): the screen's
 GET reading the worker's latest result (REQ-165 AC-6); per-user feeds beyond the single owner (ADR-051 V1); ``_serve``
 does not yet write the monitored legs into the bus's wanted set itself (it prices only what the api role holds on
 the feed), so a leg no screen ever opened reads as "no price for one leg" (paused, never a guess).

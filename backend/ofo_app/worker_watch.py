@@ -149,6 +149,9 @@ def start_if(market: object | None) -> asyncio.Task[None] | None:
     from ofo_app import live_market  # noqa: PLC0415 - late: live_market imports the routes
 
     notifier.warn_if_guard_mismatch()
+    if empty := notifier.missing_settings():  # issue 627: said at start, not only once the worker has already stopped
+        log.warning("the owner gets no alert if the background watcher stops: the Notifier is not configured (%s)",
+                    ", ".join(empty))
     client = feed_bus.new_client(feed_mode.redis_url())
     reader = feed_bus.HeartbeatReader()  # FD5 3.5: notes when the stamp last changed, by this clock
     watch = WorkerWatch(read_state=lambda now: reader.read(client, now), notify=notifier.notify,
