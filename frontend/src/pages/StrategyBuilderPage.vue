@@ -1562,14 +1562,8 @@ const openInPicker = (i) => {
 const focusPicker = () => {
   pickerOpen.value = true
 }
-// GC-UI 3a D-A07: the tick-all box runs the existing per-leg include edit once per leg that differs, one after another
-// (each edit's reply is drawn before the next is sent, so no edit cancels another); no include rule of its own
-async function includeAll(included) {
-  for (let i = 0; i < legs.value.length; i++) {
-    if ((legs.value[i]?.included !== false) !== included) await editLeg({ control: 'include', index: i, included })
-    if (editError.value) return // a refused edit stops the run with its reason shown; nothing further is sent
-  }
-}
+// GC-UI 3a D-A07 / #582: the tick-all box is ONE include edit for every leg (no index), so the numbers recompute once
+const includeAll = (included) => editLeg({ control: 'include', included })
 // W-195 review 7: "Pick from Option Chain" is not a second Add leg: it opens the drawer on the Strikes tab
 const pickFromChain = () => {
   picker.value?.showStrikes()

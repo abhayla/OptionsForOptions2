@@ -270,6 +270,14 @@ def test_ac_6_an_unticked_leg_stays_in_the_reply_and_leaves_every_number(monkeyp
     assert left_out not in seen["outcome"] and len(reply["outcome"]["legs"]) == INCLUDED_AFTER_UNTICK
 
 
+@pytest.mark.parametrize("tick", [False, True])
+def test_req_076_ac_6_include_without_an_index_sets_every_leg_in_one_edit(tick):
+    status, reply = post({"legs": legs(included=not tick), "edit": {"control": "include", "included": tick}})
+    assert status == HTTP_OK, reply
+    assert [leg["included"] for leg in reply["legs"]] == [tick] * 4
+    assert (reply["outcome"] is None) is (not tick)
+
+
 def test_ac_6_every_leg_unticked_computes_no_number():
     """REQ-076 AC-6/AC-10: with no leg ticked the reply has the legs and no outcome (never zeros)."""
     unticked = legs(included=False)
@@ -326,7 +334,7 @@ def test_typed_price_off_tick_is_refused_and_on_tick_is_marked_typed():
 def test_a_control_without_its_fields_or_a_smuggled_leg_key_is_a_plain_validation_error():
     """A step with no index, a price with no price, an include with no tick, a leg with an unknown key: 422."""
     for bad in ({"control": "step", "direction": 1}, {"control": "step", "index": 0}, {"control": "price", "index": 1},
-                {"control": "include", "index": 1}, {"control": "multiplier"}, {"control": "nudge", "direction": 1},
+                {"control": "include", "index": 1}, {"control": "include"}, {"control": "multiplier"}, {"control": "nudge", "direction": 1},
                 {"control": "shift"}, {"control": "width"}, {"control": "hedge"}):
         status, reply = post({"legs": legs(), "edit": bad})
         assert status == HTTP_UNPROCESSABLE and "no further" not in str(reply)
