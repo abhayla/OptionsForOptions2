@@ -559,18 +559,24 @@ class _Builder:
     def first_clear(self, leg: PositionLeg, rows: list[ChainRow], lines: AlertLines) -> Decimal:
         """The first of ``rows`` (walking away from the market) outside the user's alerts. With a delta alert on, a
         strike with no delta in a chain that carries deltas cannot be judged: named, never taken as clear."""
-        judged = lines.delta is not None and any(r.delta is not None for r in self.chain
+        judged = lines.delta is not None and any(r.delta is not None and self.otm(r) for r in self.chain
                                                  if r.type == leg.type and r.expiry == leg.expiry)
         for at, row in enumerate(rows):
             if not lines.clear_distance(row.strike, self.spot):
                 continue
-            if judged and row.delta is None:
+            if judged and row.delta is None and not self.clear_nearer(row, lines):
                 raise self._gap(leg, row)
             if lines.clear_delta(row.delta):
                 if at:
                     self.cleared = leg
                 return row.strike
         raise _refusal("adjust_no_strike_that_far", leg=self.ref(leg))
+
+    def clear_nearer(self, row: ChainRow, lines: AlertLines) -> bool:
+        """A strike nearer the market is already under the delta alert, so ``row``, farther out, is too."""
+        gap = abs(row.strike - self.spot)
+        return any(r.delta is not None and r.type == row.type and r.expiry == row.expiry and self.otm(r)
+                   and abs(r.strike - self.spot) < gap and lines.clear_delta(r.delta) for r in self.chain)
 
     def entry_distance(self, leg: PositionLeg, basis: RollBasis) -> Decimal:
         """ADR-243 / REQ-046 Q255: the short re-placed at its STORED entry distance from spot (the side's distance at

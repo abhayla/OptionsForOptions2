@@ -65,13 +65,13 @@ def _effective(values: Mapping, body: Mapping) -> dict:
     return out
 
 
-def _in_force(values: Mapping, body: Mapping) -> roll_check.Conflict | None:
-    """The first conflict between one set of alerts and the roll setting actually in force over it."""
+def _in_force(values: Mapping, body: Mapping) -> list[roll_check.Conflict]:
+    """Every conflict between one set of alerts and the roll setting actually in force over it."""
     values = _effective(values, body)
     basis = BASIS_CODES.get(values[prefs.ROLL_BASIS])
     if basis is None:
-        return None
-    return next(iter(roll_check.conflicts(basis, _percent(values), _delta(values), roll_check.alerts_of([body]))), None)
+        return []
+    return roll_check.conflicts(basis, _percent(values), _delta(values), roll_check.alerts_of([body]))
 
 
 def _trade_conflict(values: Mapping, body: Mapping, key: str) -> roll_check.Conflict | None:
@@ -79,9 +79,9 @@ def _trade_conflict(values: Mapping, body: Mapping, key: str) -> roll_check.Conf
     of that key, or has its own alerts only and the key is the no-playbook alert distance."""
     if key in _own(body) or key == prefs.NEAR_LEVEL_PERCENT:
         return None
-    found = _in_force(values, body)
-    wanted = ROLL_MARKET_PERCENT if key in _PERCENT else ROLL_TARGET_DELTA if key in _DELTA else None
-    return found if found is not None and wanted in (None, found.basis) else None
+    wanted = ((ROLL_MARKET_PERCENT, _PERCENT[key]) if key in _PERCENT
+              else (ROLL_TARGET_DELTA, _DELTA[key]) if key in _DELTA else None)  # one number: its own basis and kind
+    return next((c for c in _in_force(values, body) if wanted in (None, (c.basis, c.kind))), None)
 
 
 _PERCENT = {prefs.ROLL_PERCENT_WEEKLY: "weekly", prefs.ROLL_PERCENT_MONTHLY: "monthly"}
@@ -124,7 +124,7 @@ async def preference_conflict(db: Any, user_ref: str, key: str) -> tuple[roll_ch
     return None
 
 
-async def playbook_conflict(db: Any, user_ref: str, body: Mapping) -> roll_check.Conflict | None:
-    """The first conflict between the alerts of a playbook (or a trade's own rules) being saved and the roll setting
-    in force over them (a trade's own settings before the user's), else None."""
+async def playbook_conflicts(db: Any, user_ref: str, body: Mapping) -> list[roll_check.Conflict]:
+    """Every conflict between the alerts of a playbook (or a trade's own rules) being saved and the roll setting in
+    force over them (a trade's own settings before the user's)."""
     return _in_force(await user_preferences_store.values_for(db, user_ref), body)

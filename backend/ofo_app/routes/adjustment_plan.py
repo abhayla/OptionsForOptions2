@@ -1074,7 +1074,7 @@ async def save_rules(  # noqa: PLR0913 - FastAPI dependencies, one per input
         rules = _rules_to_save(base, sent, plan is not None)
         if plan is not None and layers.PLAN_SETTINGS in base:
             rules[layers.PLAN_SETTINGS] = copy.deepcopy(base[layers.PLAN_SETTINGS])
-        await pb_routes.refuse_alert_over_roll(db, user_ref, rules)  # ADR-331 (3): with the trade's own settings
+        await pb_routes.refuse_alert_over_roll(db, user_ref, rules, before=base)  # ADR-331 (3), the trade's own
         saved = await store.accept_plan(db, user_ref, strategy_id, source_id, rules, _base_json(tracked))
         return _rules_out(stype, dict(check.with_plan_target(saved.body)), saved.accepted_at)
     return await _run(db, work)

@@ -184,10 +184,10 @@ async def refuse_alert_over_roll(db: Any, user_ref: str, body: object, *, before
     things."""
     if not isinstance(body, dict):
         return  # the body check refuses it
-    conflict = await roll_setting_check.playbook_conflict(db, user_ref, body)
+    found = await roll_setting_check.playbook_conflicts(db, user_ref, body)
+    had = await roll_setting_check.playbook_conflicts(db, user_ref, before) if isinstance(before, dict) else []
+    conflict = next((c for c in found if c not in had), None)
     if conflict is None:
-        return
-    if isinstance(before, dict) and await roll_setting_check.playbook_conflict(db, user_ref, before) == conflict:
         return
     template = ("playbook_alert_over_roll_distance" if conflict.basis == ROLL_MARKET_PERCENT
                 else "playbook_alert_under_roll_delta")

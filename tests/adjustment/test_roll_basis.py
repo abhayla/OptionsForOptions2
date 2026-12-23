@@ -15,7 +15,9 @@ import pytest
 from ofo.adjustment.approaches import (
     BASIS_CODES,
     ROLL_ENTRY_DISTANCE,
+    ROLL_MARKET_PERCENT,
     ROLL_TARGET_DELTA,
+    AlertLines,
     ChainRow,
     EntryFacts,
     Position,
@@ -209,3 +211,29 @@ def test_entry_distance_with_no_short_on_that_side_at_entry_fails_closed():
     basis = RollBasis(ROLL_ENTRY_DISTANCE, "user", ENTRY_SPOT, None, None, D("347"))
     built = build_approach(_condor(), _chain(), SPOT, "A-05", replace(CFG20, roll_basis=basis))
     assert built.refusal is not None and built.refusal_message.code == "USER_INPUT_191"  # type: ignore[union-attr]
+
+
+# ---- ADR-331 (5): a strike with no delta under a delta alert ---------------------------------------------------------
+
+
+def _without_delta(chain, *strikes):
+    return [replace(r, delta=None) if r.type == "CE" and r.strike in {D(k) for k in strikes} else r for r in chain]
+
+
+def _percent_cfg(percent: str, alert_delta: str) -> object:
+    return replace(CFG20, roll_basis=RollBasis(ROLL_MARKET_PERCENT, "user"),
+                   roll_percent_from_market={"weekly": D(percent)},
+                   alerts={EXPIRY: AlertLines(delta=D(alert_delta))})
+
+
+def test_a_strike_with_no_delta_is_clear_when_a_nearer_one_is_already_under_the_delta_alert():
+    """3 % from 23,300 -> 24,000. Nearer calls are under 0.40, so 24,000 (farther, lower delta) is under it too."""
+    built = build_approach(_condor(), _without_delta(_chain(), 24000), SPOT, "A-05", _percent_cfg("3", "0.40"))
+    assert built.refusal is None, built.refusal
+    assert _calls(built)[0] == D("24000")
+
+
+def test_a_strike_with_no_delta_that_might_set_the_alert_off_is_named_never_taken():
+    """1.7 % -> 23,700, delta unknown; every nearer call is still at or above the 0.33 alert."""
+    built = build_approach(_condor(), _without_delta(_chain(), 23700), SPOT, "A-05", _percent_cfg("1.7", "0.33"))
+    assert built.refusal is not None and "23700" in built.refusal.replace(",", "")

@@ -5421,10 +5421,10 @@
   },
   "explanation:adjust_preference_refused_roll_alert_trade": {
     "sha256": "d25746caef4a6611dd0fe0af1cfd9204e0253da35fb5c6f6b347b0e391742b24",
-    "reviewed": "owner read 2026-11-02 (accepted after independent screen, not read line by line)"
+    "reviewed": "pending owner read"
   },
   "explanation:adjust_preference_refused_roll_delta_trade": {
     "sha256": "d8d6fd8a7b8e54d7f8d9e20c2edc2758d47bf6ed04a09f2c68972bf33ba94725",
-    "reviewed": "owner read 2026-11-02 (accepted after independent screen, not read line by line)"
+    "reviewed": "pending owner read"
   }
 }

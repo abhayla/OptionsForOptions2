@@ -619,3 +619,29 @@ async def test_making_the_standard_playbook_active_is_checked_too(app_db_url, mo
         await user_preferences_store.set_preference(conn, USER, "adjustments.roll_percent_weekly", "0.4", "test")
     status, out = await _call("POST", f"/api/playbooks/{system.id}/activate")
     assert status == CONFLICT, out
+
+
+async def test_an_old_conflict_neither_hides_a_new_one_nor_blocks_an_unrelated_save(app_db_url, monkeypatch):
+    sid = await _seeded(app_db_url, monkeypatch, "ADJ-10")
+    async with app_db_url.begin() as conn:  # an earlier test stored 0.4: back to the default
+        await user_preferences_store.set_preference(conn, USER, "adjustments.roll_percent_weekly", "1.0", "test")
+        own = await playbook_store.create(conn, USER, "ic", "Older", dict((await playbook_store.active_for(
+            conn, USER, "ic")).body))
+        await playbook_store.make_active(conn, USER, own.id)
+    system = await _system_ic(app_db_url)
+    path = _plan_path(sid)
+    assert (await _call("POST", path, json={"playbook_id": system.id, "settings": {_BASIS: "3"}}))[0] == OK
+    rules = (await _call("GET", path + "/rules"))[1]["body"]
+    old = _alert_at(rules, "0.5")
+    old["triggers"]["T-01"]["weekly"] = ["0.9"] * 3
+    assert (await _call("PUT", path + "/rules", json={"body": old}))[0] == OK
+    async with app_db_url.begin() as conn:  # the weekly conflict already there: 0.8% against the trade's 0.9% alert
+        await user_preferences_store.set_preference(conn, USER, "adjustments.roll_percent_weekly", "0.8", "test")
+    status, out = await _call("PUT", path + "/rules", json={"body": old})  # saved as read: nothing new
+    assert status == OK, out
+    status, out = await _call("POST", f"{_PREF}/adjustments.roll_percent_monthly", json={"value": "2.5"})
+    assert status == OK, out  # the old weekly conflict is not what this number touches
+    worse = copy.deepcopy(old)
+    worse["triggers"]["T-01"]["monthly"] = ["3"] * 3
+    status, out = await _call("PUT", path + "/rules", json={"body": worse})  # a NEW monthly conflict behind it
+    assert status == CONFLICT, out
