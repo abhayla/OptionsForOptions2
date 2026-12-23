@@ -41,6 +41,7 @@ from __future__ import annotations
 import dataclasses
 import datetime
 import logging
+import re
 from collections.abc import Mapping
 from decimal import Decimal
 from types import SimpleNamespace
@@ -858,6 +859,37 @@ def day_rule_words(rule_id: str) -> str:
     return f"{kind}, {parts[2][:2]}:{parts[2][2:]}: {action}"
 
 
+#: an id that is its own shown name, as before (T-04, S-02); every other id the app makes never reaches a screen
+_CATALOGUE_ID: Final = re.compile(r"[TS]-\d{2}[a-z]?")
+#: the words of a plan line's and a rule's id with no label of its own
+_PLAN_ID_WORDS: Final = {pe.sl.RUPEE_LOSS_RULE: "Plan loss stop", pe.sl.RUPEE_PROFIT_RULE: "Plan rupee target"}
+UNNAMED_RULE_WORDS: Final = "Adjustment rule"
+
+
+def rule_id_words(rule_id: str) -> str:
+    """Item 90 (ADR-267 amendment): what stands in for a rule or trigger with no label. A day rule, level watch, plan
+    line or the credit stop is named in words and an id the code does not know is "Adjustment rule"; never the raw
+    id. A catalogue number (T-04, S-02) stays, as before."""
+    if pe.is_day_rule_id(rule_id):
+        return day_rule_words(rule_id)
+    watched = level_watch.direction_of(rule_id)
+    if watched is not None:
+        return LEVEL_WATCH_LABEL_TEXT[watched]
+    if rule_id == pe.sl.CREDIT_RULE:
+        return STOP_LABEL_TEXT["credit_x"]
+    if rule_id in _PLAN_ID_WORDS:
+        return _PLAN_ID_WORDS[rule_id]
+    return rule_id if _CATALOGUE_ID.fullmatch(rule_id) else UNNAMED_RULE_WORDS
+
+
+def rule_words(body: Mapping | None, rule_id: str, trigger_id: str) -> str:
+    """A rule's name where no condition line can be built (a not-checked rule, item 90): a day rule's own sentence,
+    else the trigger's label in ``body``, else ``rule_id_words``."""
+    if pe.is_day_rule_id(rule_id):
+        return day_rule_words(rule_id)
+    return trigger_words(body, trigger_id)[0] or rule_id_words(trigger_id)
+
+
 #: #650: triggers whose playbook row has no unit but whose value is not a plain number: rupees / a count
 RUPEE_TRIGGERS = frozenset({"T-02"})
 COUNT_TRIGGERS = frozenset({"T-18"})
@@ -966,8 +998,10 @@ def condition_line(trigger_id: str, label: str | None, unit: str | None, value: 
 def _percent_line(trigger_id: str, label: str | None, unit: str | None, value: str, threshold: str,  # noqa: PLR0913
                   beyond: tuple[str, Decimal, Decimal] | None) -> Any:
     """GC-ADJ2 item 1: "Spot within this % of a short strike: 0.3416 % (rule 0.5000 %)" from the trigger's own label
-    and unit. A label the slot refuses or a body without one -> the trigger id (fail visible); a unit that is empty
+    and unit. A label the slot refuses or a body without one -> ``rule_id_words`` (fail visible); a unit that is empty
     or not a plain unit -> the line without it."""
+    name = rule_id_words(trigger_id)  # item 90: never a raw rule id as the words
+
     def line(lab: str, un: str | None) -> Any:
         if trigger_id == TIME_EXIT_TRIGGER and lab == PLAN_TIME_EXIT_LABEL:  # the plan's time exit says so
             return render_explanation("adjust_condition_line_plan_time_exit", threshold=threshold)
@@ -984,19 +1018,19 @@ def _percent_line(trigger_id: str, label: str | None, unit: str | None, value: s
     if beyond is not None and beyond[0] in ("CE", "PE"):  # ADR-268 (2): never "0 %" for a breached short
         try:
             return render_explanation(f"adjust_condition_line_t01_beyond_{beyond[0].lower()}",
-                                      label=label if label is not None else trigger_id, strike=beyond[1],
+                                      label=label if label is not None else name, strike=beyond[1],
                                       points=beyond[2])
         except (TypeError, ValueError):  # a refused slot: the plain line below (fail visible)
             pass
     try:
-        own = _own_unit_line(trigger_id, unit, label if label is not None else trigger_id, value, threshold)
-        return own if own is not None else line(label if label is not None else trigger_id, unit)
-    except (TypeError, ValueError, ArithmeticError):  # a slot refused label, unit or value: id, no unit
+        own = _own_unit_line(trigger_id, unit, label if label is not None else name, value, threshold)
+        return own if own is not None else line(label if label is not None else name, unit)
+    except (TypeError, ValueError, ArithmeticError):  # a slot refused label, unit or value: the name, no unit
         pass
     try:
-        return line(trigger_id, None)
-    except (TypeError, ValueError):  # the value itself is refused: the trigger id alone, never a 500
-        return render_explanation("adjust_condition_line_id", label=trigger_id)
+        return line(name, None)
+    except (TypeError, ValueError):  # the value itself is refused: the name alone, never a 500
+        return render_explanation("adjust_condition_line_id", label=name)
 
 
 def condition_line_t19(label: str | None, value: str, threshold: str, approach: str, cost: Decimal,  # noqa: PLR0913

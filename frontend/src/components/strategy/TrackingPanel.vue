@@ -71,7 +71,7 @@
             <details data-testid="rules-not-checked-list">
               <summary data-testid="rules-not-checked-summary">{{ notCheckedGroupText(g.rules.length, g.said) }}</summary>
               <ul class="mt-0.5 space-y-0.5 pl-4">
-                <li v-for="(r, i) in g.rules" :key="`${r.rule_id}-${i}`" data-testid="rules-not-checked-item">{{ r.condition || r.rule_id }}</li>
+                <li v-for="(r, i) in g.rules" :key="`${r.rule_id}-${i}`" data-testid="rules-not-checked-item">{{ r.condition || UNNAMED_RULE_TEXT }}</li>
               </ul>
             </details>
           </li>
@@ -177,6 +177,8 @@ const typed = computed(() => !!check.value?.strategy_type)
 const flags = computed(() => (typed.value ? (check.value.results ?? []) : [])
   .filter((r) => r.kind === 'flag' && !dismissed.value.includes(r.suggestion_id)))
 const alreadyTrue = computed(() => (typed.value ? (check.value.results ?? []) : []).filter((r) => r.kind === 'already_true'))
+// item 90: a row the server sent no words for, never its raw rule id
+const UNNAMED_RULE_TEXT = 'Adjustment rule'
 // UX-SW6 (new wording, pending owner read): rules that share one reason are one line with the count
 const notCheckedGroupText = (n, reason) => `${n} rules not checked: ${reason}`
 const notCheckedGroups = computed(() => {
@@ -253,7 +255,7 @@ function openDrawer() {
   drawerLines.value = [
     ...(view.value?.detections ?? []).flatMap((d) => [d.line, ...d.details]),
     ...flags.value.flatMap((f) => {
-      const name = String(f.condition ?? '').split(':')[0] || f.rule_id // the rule's own label, as its condition line names it
+      const name = String(f.condition ?? '').split(':')[0] || UNNAMED_RULE_TEXT // the rule's own label, as its condition line names it
       return [f.wording, f.condition, firedClock(f) ? `${name}: ${firedAtText(firedClock(f))}` : null,
         f.live_value != null && f.live_value !== f.value ? `${name}: ${liveNowText(f.live_value, f.live_as_of_text)}` : null].filter(Boolean)
     }),

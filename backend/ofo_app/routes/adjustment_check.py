@@ -185,6 +185,14 @@ def _condition(r: pe.Flag | pe.AlreadyTrue, body: Mapping | None,
     return check.condition_line(r.trigger_id, label, unit, shown, limit, r.beyond, target, side)
 
 
+def _named(r: pe.NotChecked, body: Mapping | None) -> Any:
+    """Item 90: the not-checked rule's name for the screen, so no list ever falls back to its raw id."""
+    try:
+        return render_explanation("adjust_condition_line_id", label=check.rule_words(body, r.rule_id, r.trigger_id))
+    except (TypeError, ValueError):  # a label the slot refuses: the id's own words
+        return render_explanation("adjust_condition_line_id", label=check.rule_id_words(r.trigger_id))
+
+
 def result_out(r: pe.Result, flag_wording: Any, opened: dict[str, int] | None = None, *,  # noqa: PLR0913
                dismissed: frozenset[str] = frozenset(), body: Mapping | None = None,
                cheapest: tuple[str, Decimal, int] | None = None, target: check.TargetFigures | None = None) -> dict:
@@ -200,7 +208,8 @@ def result_out(r: pe.Result, flag_wording: Any, opened: dict[str, int] | None = 
                 "wording": render("adjust_trigger_already_true_after", n=r.after) if r.after else render(r.code),
                 "condition": _condition(r, body, cheapest, target)}
     return {"kind": "not_checked", "rule_id": r.rule_id, "trigger_id": r.trigger_id, "cmp": None, "value": None,
-            "threshold": None, "reason": render(r.code, **dict(r.slots)), "wording": None}
+            "threshold": None, "reason": render(r.code, **dict(r.slots)), "wording": None,
+            "condition": _named(r, body)}
 
 
 def limit_text(x: pe.LimitNow, reason: Any, percent_stop_checked: bool, target_unset: bool = False) -> Any:  # noqa: C901 - one sentence per answer state
