@@ -870,6 +870,7 @@ async function confirmPending(orders, _held = null, notLiveTicked = false, dialo
   const names = paperLegNames()
   const wasExit = exitOrigin.value
   const waiting = exitAllWaiting.value // ADR-330 (59): an Exit all that discards a staged change posts the exits alone, like a per-leg Exit
+  const held = !!paper.value.book?.held // taken before the post: the page may show another book when the reply fails
   const own = legOnly // ADR-330 (49): a per-leg Exit carries no acted / basket / approach state; it stays for the staged change
   keepStaged = own ? { ...own, snapshot: copyLegs(legs.value) } : null
   const attempt = exitRec.begin(EXIT_KEY, names)
@@ -921,8 +922,9 @@ async function confirmPending(orders, _held = null, notLiveTicked = false, dialo
     if (outcome === PAPER_STATE.REFUSED) { // 4xx: the server stored nothing (one transaction or none)
       paperError.value = refusalText(e?.parts, NEUTRAL_PARTS.what_happened) // F6: every part of the reply
     }
-    if (outcome === PAPER_STATE.UNKNOWN && sendsExit && dialogKind.value === 'real') {
-      // a real exit's answer is always definite (201 + record = stored, a refusal = nothing stored); a lost reply is never decided by legs (they never move):
+    if (outcome === PAPER_STATE.UNKNOWN && sendsExit && dialogKind.value === 'real' && !held) {
+      // a HELD position keeps its own book, so its stored exit or roll does move the legs: it takes the lock below, as paper does.
+      // A real position with no book: its answer is always definite (201 + record = stored, a refusal = nothing stored); a lost reply is never decided by legs (they never move):
       // the lock ends, the order key stays, so Confirm again re-sends the SAME key and the server answers the first result
       dropExitLock(id, { key, at: outAt })
       exitRec.drop(EXIT_KEY)

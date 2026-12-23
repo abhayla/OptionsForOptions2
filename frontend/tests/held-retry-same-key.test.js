@@ -43,6 +43,12 @@ async function confirmWithPrice(w, price) {
   await flushPromises()
 }
 
+// A lost reply locks a held exit until a read of the legs sent past the commit window says "not stored"; that keeps the key for the resend.
+async function untilDecided() {
+  await vi.advanceTimersByTimeAsync(200000)
+  await flushPromises()
+}
+
 describe('Positions: the key of a held exit does not depend on the typed price', () => {
   const URL = '/paper/strategies/1/orders'
   const posts = () => calls.filter((c) => c.method === 'POST' && c.url === URL)
@@ -82,6 +88,7 @@ describe('Positions: the key of a held exit does not depend on the typed price',
       await confirmWithPrice(w, first)
       await q(w, 'paper-cancel').trigger('click')
       await flushPromises()
+      await untilDecided()
       await ask(w)
       await confirmWithPrice(w, second)
       expect(posts()).toHaveLength(2)
@@ -127,6 +134,7 @@ describe('Strategy Builder: the key of a held exit does not depend on the typed 
       expect(t('paper-cancel')).not.toBeNull()
       await q(w, 'paper-cancel').trigger('click')
       await flushPromises()
+      await untilDecided()
       await ask(w)
       await confirmWithPrice(w, second)
       expect(posts()).toHaveLength(2)
