@@ -23,7 +23,7 @@ const STOP = { kind: 'stop', strategy_id: 160, strategy_name: '"Condor C3"', at:
 const ANSWERED = { id: 9, strategy_id: 160, strategy_name: '"Condor C3"', text: 'Your stop was close to the index.', fired_line: 'Fired at 11:21', answer_label: 'Keep', answered_at: '2026-11-23T05:55:00Z' }
 // R3 join: FC2 (I-86) made the failed-load sentence of every list page ONE shared line with a Retry button (lib/listFailed.js);
 // the I-60 intent (the whole sentence, under the half that failed, the other half's rows kept) stands, in FC2's words.
-const SENTENCE = 'Could not load this list. Nothing was changed.'
+const SENTENCE = 'Could not load this list.'
 
 async function mountAt(path) {
   const r = createRouter({ history: createMemoryHistory(), routes: [{ path: '/:p(.*)*', component: { template: '<div/>' } }] })

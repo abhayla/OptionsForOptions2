@@ -132,6 +132,11 @@ def settings_of(user_values: Mapping[str, Decimal] | None, strategy: layers.Laye
     return tuple(setting_of(k, user_values, strategy) for k in (covered_keys() if keys is None else keys))
 
 
+def carry_gap_in_force(user_values: Mapping[str, Decimal] | None, strategy: layers.Layer) -> SettingInForce:
+    """``other.carry_gap_percent`` alone, for the rule words a route shows (#658)."""
+    return setting_of(layers.CARRY_GAP_PERCENT, user_values, strategy)
+
+
 def _decimal_text(raw: object) -> Decimal:
     if not isinstance(raw, str) or not raw.strip():
         raise ValueError(f"not a decimal string: {raw!r}")
@@ -553,6 +558,7 @@ __all__ = [
     "StopInForce",
     "StopsInForce",
     "TriggerInForce",
+    "carry_gap_in_force",
     "check_stop_values",
     "compute_stop_base",
     "covered_keys",

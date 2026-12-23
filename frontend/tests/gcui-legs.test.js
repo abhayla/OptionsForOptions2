@@ -106,7 +106,7 @@ describe('D-A06..D-A16: the legs card rows', () => {
     expect(box.element.indeterminate).toBe(false)
     await box.setValue(false)
     expect(w.emitted('include-all')).toEqual([[false]])
-    expect(w.emitted('edit')).toBeUndefined() // no include rule of its own: the page runs the per-leg include edit
+    expect(w.emitted('edit')).toBeUndefined() // no include rule of its own: the page sends the one include edit
     w.unmount()
     const some = list({ legs: S54().map((l, i) => (i === 1 ? { ...l, included: false } : l)) })
     expect(t(some, 'tick-all').element.checked).toBe(false)

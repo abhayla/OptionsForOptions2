@@ -104,7 +104,8 @@ def test_a_stored_monthly_trade_reads_the_monthly_row_with_no_market_kind(seams,
 
 
 def test_a_stored_weekly_trade_reads_the_weekly_row(seams, monkeypatch):
-    _catalogue(monkeypatch, (base.EXPIRY + datetime.timedelta(days=-14), base.EXPIRY + datetime.timedelta(days=28)))
+    # #912: weekly needs the listed future of the expiry's own month, after it
+    _catalogue(monkeypatch, (base.EXPIRY + datetime.timedelta(days=4), base.EXPIRY + datetime.timedelta(days=28)))
     seams.plan = base._plan(body=_weekly_monthly_body())
     tracked = base._read(seams, base.ENTRY)
     assert tracked.position.expiry_kind == "weekly"

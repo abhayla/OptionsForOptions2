@@ -198,6 +198,7 @@ class Summary:
     # paper fill prices"), and for a paper trade the plan's own credit as one line. Set by the route from the request.
     price_basis_text: ExplanationText | None = None
     plan_line: ExplanationText | None = None
+    max_profit_at_zero: bool = False  # ``max_profit`` is the value with the index at 0 only (#692 item 1)
 
 
 @dataclass(frozen=True)
@@ -540,7 +541,11 @@ def _summary(metrics: StrategyMetrics | None, level_set: LevelSet, inputs: Model
     elif max_profit <= 0:
         make = render_explanation("summary_make_none")
     elif charges is None:
-        make = render_explanation("summary_make_at_most", amount=max_profit)
+        make = (render_explanation("summary_make_at_most_at_zero", amount=max_profit, index=idx)
+                if metrics.max_profit_at_zero else render_explanation("summary_make_at_most", amount=max_profit))
+    elif metrics.max_profit_at_zero:
+        make = render_explanation("summary_make_at_most_at_zero_with_charges", amount=max_profit, index=idx,
+                                  charges=charges)
     else:
         make = render_explanation("summary_make_at_most_with_charges", amount=max_profit, charges=charges)
     lo, up = level_set.lower_be, level_set.upper_be
@@ -559,7 +564,8 @@ def _summary(metrics: StrategyMetrics | None, level_set: LevelSet, inputs: Model
                    lo, up, level_set.risk_boundaries, charges, charges_unavailable,
                    reward_risk=ratio.reward_risk, reward_risk_reason=ratio.reason, time_value=split.time,
                    intrinsic_value=split.intrinsic, risk_reward=ratio.risk_reward,
-                   net_premium=money.net_premium(legs), value_label=split.label, value_reason=split.reason)
+                   net_premium=money.net_premium(legs), value_label=split.label, value_reason=split.reason,
+                   max_profit_at_zero=metrics.max_profit_at_zero)
 
 
 def _refused(definition, reason: ExplanationText, legs, message=None) -> Outcome:
