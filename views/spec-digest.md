@@ -43,8 +43,8 @@ One line per decision, requirement and spec section. Read it before asking the o
 - ADR-328 2026-11-25: Owner decided 25 Nov 2026 (evening), answering five questions one at a time in the orchestrating cl… [Amends ADR-319 (4) and the REQ-109 AC-9 sentence…]
 - ADR-329 2026-11-25: Owner decided 25 Nov 2026 (about 22:35 IST) in the orchestrating cloud session; he first answered "… [Settles finding S-08 of the 25 Nov live screen te…]
 - ADR-330 2026-11-25: Owner decided 25 Nov 2026 (night, chat in the orchestrating cloud session; the question tool is clo… [Refines ADR-247 and ADR-230: the base of the "% o…]
-- ADR-333 2026-12-23: OWNER APPROVED points (1) and (4) on a decision card, 24 Dec 2026 about 03:58 IST ("Arm again once… [Refines ADR-330 (70).]
-- ADR-334 2026-12-23: PENDING OWNER READ. [Refines REQ-109 AC-1 for held positions (ADR-292).]
+- ADR-333 2026-12-23: OWNER ACCEPTED on two decision cards, 24 Dec 2026: about 03:58 IST "Arm again once price is back be… [Refines ADR-330 (70).]
+- ADR-334 2026-12-23: OWNER ACCEPTED, 24 Dec 2026 03:59 IST (decision card "Merge the second build (PR 949)", "Yes, merge… [Refines REQ-109 AC-1 for held positions (ADR-292).]
 - ADR-335 2026-12-23: OWNER DECIDED 23 Dec 2026 ~21:53 IST (decision card "Market closed: should the app warn when a stop… [Refines ADR-317 (2) and ADR-327 (3).]
 - ADR-336 2026-12-23: PENDING OWNER READ. [Refines ADR-330 (70), ADR-333 (2) and ADR-317 (4).]
 
