@@ -168,6 +168,15 @@ def _mount_routes(app: FastAPI, config: BrokerConfig) -> None:
     app.include_router(scenario_frame.router)  # IC e2e 2: dev/test scenario frame index (404 when the mode is off)
 
 
+def _wire_isolation_sessions(app: FastAPI) -> None:
+    """#659: the isolation guard's session source, wired onto this app's dependency overrides."""
+
+    async def isolation_sessions() -> object:  # the isolation guard opens what replaces get_db here, and only if needed
+        return app.dependency_overrides.get(get_db, get_db)
+
+    app.dependency_overrides[scenario_guard.session_source] = isolation_sessions
+
+
 def create_app(broker_config: BrokerConfig | None = None) -> FastAPI:
     """Builds the app. The broker routes refuse to start without a valid broker configuration (W-058):
     ``load_broker_config`` raises BrokerConfigError, so the app is never built without its token key.
@@ -187,11 +196,7 @@ def create_app(broker_config: BrokerConfig | None = None) -> FastAPI:
                   dependencies=[Depends(scenario_guard.guard_strategy_isolation)], **docs)
     app.router.route_class = errors.ClosedRoute  # every route added on the app itself goes through the response door
     errors.install(app)
-
-    async def isolation_sessions() -> object:  # the isolation guard opens what replaces get_db here, and only if needed
-        return app.dependency_overrides.get(get_db, get_db)
-
-    app.dependency_overrides[scenario_guard.session_source] = isolation_sessions
+    _wire_isolation_sessions(app)
     errors.set_frontend_origin(config.frontend_origin)  # write-once (#159)
     if scenario_mode.scenario_requested():  # first: scenario test data and the real Kite feed never run together
         scenario_mode.require_no_live_market(live_market.live_requested())
