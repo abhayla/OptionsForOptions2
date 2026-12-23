@@ -283,7 +283,7 @@ async def test_the_same_check_runs_when_the_alert_side_changes(db):
     assert refused.status_code == HTTPStatus.UNPROCESSABLE_ENTITY
     assert "within 1.2% of a sold strike" in refused.json()["reason"]
     assert own.status_code == HTTPStatus.CONFLICT, own.text
-    assert "This alert fires within 1.25% of a sold strike" in own.json()["what_happened"]
+    assert "this alert fires within 1.25% of a sold strike" in own.json()["what_happened"]
 
 
 async def test_the_save_checks_playbook_read_equals_the_stores_active_one_for_every_type(db):
