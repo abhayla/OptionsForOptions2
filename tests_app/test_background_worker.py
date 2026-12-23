@@ -905,7 +905,8 @@ async def test_a_plan_less_list_read_never_closes_a_reached_stop_alert(app_db_ur
         from ofo_app import paper_monitor, strategy_store, tracked_contracts  # noqa: PLC0415
         cid = (await strategy_store.load(conn, "owner", w.strategy_id)).saved.contract_ids[0]
         (found,) = await tracked_contracts.resolve(conn, [cid])
-        body = render_explanation("paper_alert_leg", contract=paper_monitor._contract_text(found), price=price_text(D("141.00")))
+        body = render_explanation("paper_alert_leg", contract=paper_monitor._contract_text(found),
+                                  price=price_text(D("141.00")))
         asked = await actionable_alerts.raise_stop_reached(
             conn, "owner", w.strategy_id, 1, "stop_fired_note_real", {"body": body},
             at=datetime.datetime.now(datetime.UTC), restore={"body": ("paper_alert_leg",)})
