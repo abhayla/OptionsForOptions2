@@ -10,7 +10,6 @@ from __future__ import annotations
 import asyncio
 import datetime
 import pathlib
-import time
 from decimal import Decimal
 
 import pytest
@@ -46,7 +45,7 @@ from ofo_app.routes.outcome import (
 )
 from ofo_app.routes.planned_entry import get_live_feed
 from pydantic import ValidationError
-from test_leg_picker_routes import NIFTY_ID, LateProvider, make_feed
+from test_leg_picker_routes import NIFTY_ID, LateProvider, count_polls, make_feed
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 EXPIRY = datetime.date(2026, 10, 6)
@@ -1084,14 +1083,14 @@ def test_issue_615_leg_edit_waits_for_a_cold_index_before_it_reads_the_shape():
 
 def test_issue_615_leg_edit_does_not_wait_again_for_an_index_it_already_holds(monkeypatch):
     """A spot that stays missing costs the bound once (the new subscription), never on every read."""
-    wait = 1.0
-    monkeypatch.setattr(market_read, "READ_WAIT_S", wait)
+    monkeypatch.setattr(market_read, "READ_WAIT_S", 0.3)
     _, feed = make_feed(LateProvider(never=True))
     read_door.read_lease().release()
-    took = []
+    polls = count_polls(monkeypatch)
+    waited = []
     for _ in range(2):
-        started = time.monotonic()
+        polls.clear()
         post({"legs": legs(planned_entry=None, captured_at=None), "edit": {"control": "read"}}, ctx=feed.ctx, feed=feed)
-        took.append(time.monotonic() - started)
-    assert took[0] >= wait > took[1], took
+        waited.append(len(polls))
+    assert waited[0] > 0 and waited[1] == 0, waited
     read_door.read_lease().release()

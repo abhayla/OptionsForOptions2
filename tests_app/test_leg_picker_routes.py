@@ -17,7 +17,6 @@ import dataclasses
 import datetime
 import math
 import pathlib
-import time
 from decimal import Decimal
 
 import pytest
@@ -932,7 +931,7 @@ def test_d18_round3_a_used_quote_without_a_price_time_gives_no_prices_at_not_a_5
 
 LATE_AFTER = 0.15  # seconds after the hold that the first frames arrive
 SHORT_WAIT = 0.3  # the bound used by the never-arrives case
-REPEAT_WAIT = 1.0  # a bound far above an answer that does not wait
+REPEAT_WAIT = 1.0  # a bound far above the time the other strikes take to arrive
 
 
 class LateProvider(FakeProvider):
@@ -960,13 +959,24 @@ class LateProvider(FakeProvider):
             self.quotes[i] = quote(i, Instrument(c.instrument_type), c.strike, "100.00")
 
 
+def count_polls(monkeypatch) -> list[float]:
+    """One entry per poll the read door sleeps: zero entries means the read did not wait (W-033: count, never time)."""
+    polls: list[float] = []
+
+    async def sleep(seconds: float) -> None:
+        polls.append(seconds)
+        await asyncio.sleep(seconds)
+
+    monkeypatch.setitem(read_door.read_quotes.__kwdefaults__, "sleep", sleep)
+    return polls
+
+
 def _cold_read(provider):
     _, feed = make_feed(provider)
     client = _app_client(feed, catalogue(), futures_catalogue())
-    started = time.monotonic()
     r = client.get(leg_picker.STRIKES_PATH, params={"underlying": "NIFTY", "expiry": EXPIRY.isoformat()})
     assert r.status_code == HTTP_OK, r.text
-    return r.json(), time.monotonic() - started
+    return r.json()
 
 
 def _ltps(out):
@@ -975,7 +985,7 @@ def _ltps(out):
 
 def test_issue_615_a_cold_first_read_waits_for_the_spot_and_the_window():
     read_door.read_lease().release()
-    out, _ = _cold_read(LateProvider())
+    out = _cold_read(LateProvider())
     assert (out["state"], out["reason"], out["spot"]) == ("LIVE", None, "22533.25")
     assert out["atm_strike"] == "22550.00" and set(_ltps(out)) == {"100.00"}
     read_door.read_lease().release()
@@ -984,9 +994,19 @@ def test_issue_615_a_cold_first_read_waits_for_the_spot_and_the_window():
 def test_issue_615_a_feed_that_never_quotes_is_answered_after_the_bound_with_the_old_states(monkeypatch):
     read_door.read_lease().release()
     monkeypatch.setattr(market_read, "READ_WAIT_S", SHORT_WAIT)
-    out, took = _cold_read(LateProvider(never=True))
+    bounds = []
+    real = read_door.read_quotes
+
+    async def spy(*a, **k):
+        bounds.append(a[5])  # wait_s
+        return await real(*a, **k)
+
+    monkeypatch.setattr(leg_picker, "read_quotes", spy)
+    polls = count_polls(monkeypatch)
+    out = _cold_read(LateProvider(never=True))
     assert (out["reason"], out["centre"], out["spot"]) == ("SPOT_MISSING", "MIDDLE_STRIKE", None)
-    assert set(_ltps(out)) == {None} and SHORT_WAIT <= took < SHORT_WAIT + 2
+    assert set(_ltps(out)) == {None}
+    assert bounds == [SHORT_WAIT] and polls  # it waited, under the one bound, and no window wait followed
     read_door.read_lease().release()
 
 
@@ -1017,12 +1037,13 @@ def test_issue_615_only_the_cold_read_waits_a_repeat_read_answers_at_once(monkey
     read_door.read_lease().release()
     monkeypatch.setattr(market_read, "READ_WAIT_S", REPEAT_WAIT)
     _, feed = make_feed(LateProvider(silent=frozenset({silent})))
+    polls = count_polls(monkeypatch)
     with _app_client(feed, catalogue(), futures_catalogue()) as client:  # one event loop for both reads
-        took = []
+        waited = []
         for _ in range(2):
-            started = time.monotonic()
+            polls.clear()
             r = client.get(leg_picker.STRIKES_PATH, params={"underlying": "NIFTY", "expiry": EXPIRY.isoformat()})
-            took.append(time.monotonic() - started)
+            waited.append(len(polls))
             assert r.status_code == HTTP_OK, r.text
-    assert took[0] >= REPEAT_WAIT > took[1], took
+    assert waited[0] > 0 and waited[1] == 0, waited
     read_door.read_lease().release()
