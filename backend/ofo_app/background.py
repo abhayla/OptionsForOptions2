@@ -2601,6 +2601,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.parse_args(sys.argv[1:] if argv is None else argv)
     logging.basicConfig(level=logging.INFO)  # as feed_main: without it the INFO lines below never reach the log
     refuse_scenario_outside_dev_or_test()
+    from ofo_app import rate_limit_alert  # noqa: PLC0415 - this process calls Kite too (REQ-118 AC-6)
+    rate_limit_alert.install()
     return asyncio.run(_serve())
 
 

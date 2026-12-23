@@ -10,6 +10,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import re
 import sys
 from pathlib import Path
 
@@ -189,25 +190,24 @@ def test_a_failing_alert_never_blocks_a_read(notifier, caplog) -> None:
     assert limiter.in_cooldown(OTHER, KEY)
 
 
-def test_with_no_notifier_url_the_alert_is_logged_as_not_sent(caplog) -> None:
-    """AC-6: no NOTIFIER_URL (or no transport) -> LogNotifier; with a URL and a transport the call is POST
-    {url}/notify with the shared gateway's fields and the key in a header."""
-    assert isinstance(rl.notifier_from_env({}), rl.LogNotifier)
-    assert isinstance(rl.notifier_from_env({"NOTIFIER_URL": "http://127.0.0.1:3300"}), rl.LogNotifier)  # no transport
-    calls: list[tuple[str, dict[str, str], str]] = []
-    notifier = rl.notifier_from_env({"NOTIFIER_URL": "http://127.0.0.1:3300/", "NOTIFIER_KEY": "k"},
-                                    lambda url, headers, body: calls.append((url, headers, body)) or True)
+def test_with_no_sender_installed_the_alert_is_logged_as_not_sent(caplog) -> None:
+    """AC-6: the default sender logs; the alert's words are fixed and carry no token."""
+    with caplog.at_level(logging.WARNING, logger="ofo.broker.rate_limit"):
+        limiter, _ = make()
+        for _ in range(3):
+            limiter.note_429(OTHER, KEY, "u1")
+    assert "alert NOT sent (no Notifier transport)" in caplog.text
+
+
+def test_each_burst_has_its_own_dedupe_key() -> None:
+    """#521: a fixed key would make the Notifier drop every burst after the first."""
+    notifier = Recorder()
     limiter, _ = make(notifier=notifier)
     for _ in range(3):
         limiter.note_429(OTHER, KEY, "u1")
-    (url, headers, body), = calls
-    assert url == "http://127.0.0.1:3300/notify" and headers["X-Notifier-Key"] == "k"
-    assert json.loads(body)["dedupeKey"] == "kite-429-burst" and TOKEN not in body
-    with caplog.at_level(logging.WARNING, logger="ofo.broker.rate_limit"):
-        limiter2, _ = make()
-        for _ in range(3):
-            limiter2.note_429(OTHER, KEY, "u1")
-    assert "alert NOT sent (no Notifier transport)" in caplog.text
+    (payload,) = notifier.sent
+    assert re.fullmatch(r"kite-429-burst-\d{4}-\d{2}-\d{2}-\d{4}", payload["dedupeKey"]), payload
+    assert TOKEN not in json.dumps(payload)
 
 
 def test_429s_are_counted_and_logged_per_group_and_user_without_a_token(caplog) -> None:

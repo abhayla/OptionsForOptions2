@@ -30,6 +30,7 @@ from ofo_app import (
     paper_monitor,
     paper_settlement,
     pinned_clock,
+    rate_limit_alert,
     real_settlement,
     replay_mode,
     scenario_mode,
@@ -179,6 +180,7 @@ def create_app(broker_config: BrokerConfig | None = None) -> FastAPI:
     _egress.install()
     config = broker_config if broker_config is not None else load_broker_config()
     _rate_limit.install_app_key(config.api_key)  # REQ-118 AC-1: a keyless call (instrument file) uses the app's bucket
+    rate_limit_alert.install()  # REQ-118 AC-6: the 429 burst alert reaches the Notifier
     # ADR-073: the framework docs page and API description exist only in development and test; in production
     # (and any other APP_ENV) they are not mounted, so they answer 404.
     docs: dict[str, None] = {} if app_env() in DOCS_ENVS else {
