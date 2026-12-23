@@ -16,15 +16,16 @@ export const PNL_LABEL = 'P&L'
 export const HOME_RUNNING_LABEL = 'Running strategies' // pending owner read
 export const HOME_UNREAD_LABEL = 'Unread alerts' // pending owner read
 export const HOME_PNL_LABEL = 'Total P&L' // pending owner read
+export const HOME_HELD_PNL_LABEL = 'Held at my broker P&L' // ADR-330 (80): the words of the Positions held total
 export const FIGURE_READ_FAILED_TEXT = 'Could not be read right now.' // pending owner read
 
 /** One P&L figure as the screen shows it. `fig` is an `afterFigure` result ({kind, text, label, reason}) from readPaperList, or null
  *  (not readable). `notLive`: the list itself is old (a failed refresh) or the strategy's state says prices are not live. */
-export function pnlFigure(fig, notLive = false, asOf = null) {
+export function pnlFigure(fig, notLive = false, asOf = null, held = false) {
   if (!fig) return { kind: 'failed', text: PAPER_NO_FIGURE, label: '', note: UNREADABLE_TEXT }
   // FJ2-1 (T1-20): the paused sentence always says when the prices were last read, as Positions does: the server's own time when it sent one, else the answer's
-  if (notLive) return { kind: 'paused', text: PAPER_NO_FIGURE, label: '', note: pausedText(asOf) }
-  if (fig.kind === 'paused') return { kind: 'paused', text: PAPER_NO_FIGURE, label: '', note: fig.reason && fig.reason !== PAPER_PAUSED ? fig.reason : pausedText(asOf) } // the list's own sentence, with its as-of time (REQ-109 AC-5)
+  if (notLive) return { kind: 'paused', text: PAPER_NO_FIGURE, label: '', note: pausedText(asOf, held) } // ADR-330 (81): no "Paper" on a held row
+  if (fig.kind === 'paused') return { kind: 'paused', text: PAPER_NO_FIGURE, label: '', note: fig.reason && fig.reason !== PAPER_PAUSED ? fig.reason : pausedText(asOf, held) } // the list's own sentence, with its as-of time (REQ-109 AC-5)
   if (fig.text === null) return { kind: 'failed', text: PAPER_NO_FIGURE, label: '', note: fig.reason ?? UNREADABLE_TEXT }
   return { kind: 'value', text: fig.text, label: fig.label, note: fig.reason }
 }
@@ -65,7 +66,7 @@ export function usePaperPnl() {
     const g = list.value.groups.find((x) => x.id === id)
     if (!g) return { kind: 'none' }
     if (!g.readable) return pnlFigure(null)
-    return pnlFigure(g.totalAfter, stale.value, answeredAt.value)
+    return pnlFigure(g.totalAfter, stale.value, answeredAt.value, !!g.held)
   }
   /** The total over every paper strategy (the Positions totals strip). */
   const totalCell = computed(() => {
@@ -76,5 +77,14 @@ export function usePaperPnl() {
     return { ...pnlFigure(list.value.totals.totalAfter, stale.value, answeredAt.value), leftOut: list.value.totals.leftOut ?? null,
       closedNote: list.value.totals.closedNote ?? null, storedAsOf: stale.value ? null : list.value.totals.storedAsOf ?? null } // ADR-330 (15) 27 Nov: the same closed_text line Positions prints
   })
-  return { cellFor, totalCell, loaded }
+  /** ADR-330 (80): the held total, its own figure (never added to the paper one); null while nothing is held. A held row whose total
+   *  did not read keeps the figure, as not read: held money is never dropped silently. A failed list says so in the Total figure. */
+  const heldCell = computed(() => {
+    if (!loaded.value || list.value === null) return null
+    const t = list.value.heldTotals
+    if (!t) return list.value.groups.some((g) => g.held) ? pnlFigure(null) : null
+    return { ...pnlFigure(t.totalAfter, stale.value, answeredAt.value, true), leftOut: t.leftOut ?? null,
+      closedNote: t.closedNote ?? null, storedAsOf: stale.value ? null : t.storedAsOf ?? null }
+  })
+  return { cellFor, totalCell, heldCell, loaded }
 }

@@ -26,6 +26,7 @@ import { PAPER_NO_FIGURE as NO_FIGURE } from '@/lib/paperList'
 import { KITE_POSITIONS_URL } from '@/lib/execute'
 import { useOrderPath } from '@/lib/orderPath'
 import { brokerIsConnected } from '@/lib/brokerConnected'
+import { recordLineOf } from '@/lib/positionKind'
 
 const route = useRoute()
 // ADR-330 (10) replaces ADR-201 (2): ONE list for real and paper trades, filtered All / Real / Paper (default All). The old
@@ -71,7 +72,10 @@ const brokerOff = computed(() => result.value?.broker_connected === false)
 const NOT_CONNECTED_LINE = 'No broker is connected, so no real positions are shown.' // new wording, pending owner read (28 Nov 2026): used only when the server sent no reason
 // FJ2-3 (TG D-TG-3): a server string that is a JSON object or list (a stringified 409 body in a reason / caption field) is never printed: it is dropped, and the plain sentence below stands in.
 const plain = (t) => (typeof t === 'string' && t.trim() !== '' && !/^[\s]*[{[]/.test(t) ? t : null)
-const brokerOffLine = computed(() => plain(result.value?.real_pnl?.reason) ?? NOT_CONNECTED_LINE)
+// ADR-330 (73): with a position held at the broker in the list below, "no real positions" is false: the server's "empty" reason and
+// the fallback sentence are not shown (the dash stays)
+const heldBelow = computed(() => paperSummary.value?.hasNotPaper === true)
+const brokerOffLine = computed(() => plain(result.value?.real_pnl?.reason) ?? (heldBelow.value ? null : NOT_CONNECTED_LINE))
 // I-207 (F3, TG D-TG-3): a refused read while the connection read says not connected is ONE plain sentence: the server's own sentence when it
 // reads as a sentence (never JSON or a class code), else the not-connected line. Printed once, in the Real block; the totals card says only the dash.
 const looksRaw = (t) => plain(t) === null || /error_class|[A-Z]+_[A-Z]+/.test(t)
@@ -88,7 +92,7 @@ const realTotals = computed(() => {
   const r = result.value?.real_pnl
   if (result.value && !r) return { text: typeof result.value.pnl_text === 'string' ? result.value.pnl_text : null, legacy: true }
   if (!r) return null
-  return { text: r.state === 'stated' ? r.pnl_text : null, reason: plain(r.reason), caption: plain(r.caption), note: plain(r.excludes_note) }
+  return { text: r.state === 'stated' ? r.pnl_text : null, reason: r.state === 'empty' && heldBelow.value ? null : plain(r.reason), caption: plain(r.caption), note: plain(r.excludes_note) }
 })
 // ADR-330 (56): the page's one price notice reads the index answer (market closed: the banner with the close time; feed down: the not-live line)
 const marketAnswer = ref(null)
@@ -160,10 +164,10 @@ onBeforeUnmount(() => {
     </div>
     <div v-if="filter !== 'paper'" :data-state="realState" data-testid="real-state">
     <p v-if="loading" class="text-sm text-ink-muted" data-testid="positions-loading">Reading your positions from Zerodha.</p>
-    <div v-else-if="errorParts && notConnected" data-testid="positions-not-connected"><ListLoadFailed v-if="cleanParts" :parts="cleanParts" compact prefix="positions-error" @retry="loadReal" /><LoadFailed v-else :text="NOT_CONNECTED_LINE" prefix="positions-error" @retry="loadReal" /></div>
+    <div v-else-if="errorParts && notConnected" data-testid="positions-not-connected"><ListLoadFailed v-if="cleanParts" :parts="cleanParts" compact prefix="positions-error" @retry="loadReal" /><LoadFailed v-else :text="heldBelow ? NEUTRAL_PARTS.what_happened : NOT_CONNECTED_LINE" prefix="positions-error" @retry="loadReal" /></div>
     <ListLoadFailed v-else-if="errorParts" :parts="errorParts" compact prefix="positions-error" @retry="loadReal" />
-    <p v-else-if="brokerOff" class="text-sm text-ink-muted" data-testid="positions-not-connected">{{ brokerOffLine }}</p>
-    <div v-else-if="result" class="grid gap-4 text-sm">
+    <p v-else-if="brokerOff && brokerOffLine" class="text-sm text-ink-muted" data-testid="positions-not-connected">{{ brokerOffLine }}</p>
+    <div v-else-if="result && !brokerOff" class="grid gap-4 text-sm">
       <div class="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 rounded-lg border border-line bg-surface px-4 py-3">
         <p class="text-ink-muted">Read from Zerodha at <span class="num font-medium text-ink" data-testid="positions-read-at">{{ istTime(result.read_at) }}</span>.</p>
         <p v-if="result.has_outside" data-testid="positions-outside">
@@ -194,6 +198,8 @@ onBeforeUnmount(() => {
           <!-- ADR-330 (54): the Plan button of a running real trade; the same plan sheet as the paper rows and the builder -->
           <PlanDoor v-if="g.contracts.length" :strategy-id="g.strategy_id" tag="real" class="ml-auto" />
         </h2>
+        <!-- owner 28 Nov: an Exit or Stop stored for this real strategy is one line here; the P&L below stays Zerodha's figure and the units never change for it -->
+        <p v-if="recordLineOf(g)" class="border-b border-line px-4 py-2 text-sm font-semibold" role="status" data-testid="position-record-line">{{ recordLineOf(g) }}</p>
         <p v-if="!g.contracts.length" class="px-4 py-3 text-ink-muted" data-testid="position-group-empty">{{ NO_ROW }}</p>
         <div v-else class="overflow-x-auto">
         <table class="ui-table">
@@ -222,7 +228,8 @@ onBeforeUnmount(() => {
       </section>
     </div>
     </div>
-    <PaperStrategies v-show="filter !== 'real'" headline-above :notice-up="noticeUp" data-testid="positions-paper" @summary="paperSummary = $event" />
+    <!-- ADR-330 (80): the Real filter shows the positions held at the user's broker (from the same list), never the paper ones -->
+    <PaperStrategies v-show="filter !== 'real' || paperSummary?.held" :only="filter === 'all' ? null : filter" headline-above :notice-up="noticeUp" data-testid="positions-paper" @summary="paperSummary = $event" />
     </div>
   </section>
 </template>

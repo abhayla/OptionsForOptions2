@@ -14,9 +14,13 @@ const READ_AT = '2026-10-16T12:21:04+05:30'
 const REAL_PNL = { value: '0.00', pnl_text: '0.00', state: 'stated', reason: null, source: 'Zerodha', read_at: READ_AT,
   caption: 'Zerodha, as at 12:21:00 IST', excludes_note: null }
 
+// The page's one price notice (ADR-330 (56)) reads GET /api/market/indices. Left to the real API, which has no feed here, it
+// said "Prices are not live." in market hours and the closed banner outside them, so what the page showed depended on the
+// time of day. The test answers it: a live market, so no notice.
+const LIVE_INDICES = { state: 'LIVE', answered_at: READ_AT, last_price_at: READ_AT, market_closed: false, indices: [] }
+
 async function answer(page: Page, strategies: object[], outside: number | null, hasOutside: boolean, blocked: number[] = []) {
-  await page.route('**/api/market/indices*', (route) => route.fulfill({ json: { state: 'LIVE', answered_at: READ_AT, last_price_at: READ_AT, market_closed: false, indices: [] } }))
-  await page.route('**/api/paper/strategies', (route) => route.fulfill({ json: { strategies: [] } }))
+  await page.route('**/api/market/indices', (route) => route.fulfill({ json: LIVE_INDICES }))
   await page.route('**/api/positions', (route) => route.fulfill({
     json: { read_at: READ_AT, real_pnl: REAL_PNL, pnl_text: REAL_PNL.pnl_text, strategies, has_outside: hasOutside,
       outside_lots: outside, blocked: blocked.length > 0, blocked_strategy_ids: blocked },

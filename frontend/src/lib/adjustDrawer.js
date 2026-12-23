@@ -20,12 +20,12 @@ const text = (v) => (typeof v === 'string' && v.trim() !== '' ? v.trim() : NONE)
 export const CURRENT_STATE_BODY = Object.freeze({ approaches: [NO_CHANGE_ID] })
 
 /** REQ-046 AC-2 Layer 2, the part the card already has (tracking reply). A value it does not have reads "-". */
-export function cardRows(body) {
+export function cardRows(body, kind = 'paper') {
   const open = Array.isArray(body?.legs) ? body.legs.filter(isOpen).length : null
   // GC-ICFIX (ADR-263): the after-charges figure, labelled; else the before figure, labelled (no label on a dash)
   const pnl = afterFigure(body, typeof body?.paper_pnl_text === 'string' && body.paper_pnl_text.trim() !== '' ? body.paper_pnl_text.trim() : null)
   return [
-    { id: 'pnl', label: `Paper P&L (not real) ${pnl.label}`.trim(), value: text(pnl.text), breakdown: pnl.breakdown },
+    { id: 'pnl', label: `${kind === 'paper' ? 'Paper P&L (not real)' : 'P&L'} ${pnl.label}`.trim(), value: text(pnl.text), breakdown: pnl.breakdown },
     { id: 'booked', label: 'Booked', value: text(body?.booked_text) },
     { id: 'unbooked', label: 'Not yet booked', value: text(body?.unbooked_text) },
     { id: 'index', label: 'Index', value: text(body?.index?.level) },
@@ -68,7 +68,7 @@ export function replyRows(reply) {
   ]
 }
 
-export const stateRows = (body, reply) => [...cardRows(body), ...replyRows(reply)]
+export const stateRows = (body, reply, kind = 'paper') => [...cardRows(body, kind), ...replyRows(reply)]
 
 /** The server's `available` list as the drawer reads it; anything that is not a list is no approaches. */
 export const availableOf = (reply) => (Array.isArray(reply?.available) ? reply.available : [])

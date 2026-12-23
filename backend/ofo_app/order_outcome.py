@@ -72,6 +72,8 @@ _READ_OPEN = text(
     "          AND o.created_at >= a.started_at AND o.kind NOT IN ('stop', 'settle')) "
     " OR EXISTS (SELECT 1 FROM public.execution_plans p WHERE p.strategy_id = a.strategy_id "
     "            AND p.created_at >= a.started_at) "
+    " OR EXISTS (SELECT 1 FROM public.real_action_records r WHERE r.strategy_id = a.strategy_id "
+    "            AND r.created_at >= a.started_at AND r.action <> 'stop_fired') "
     " OR EXISTS (SELECT 1 FROM public.order_request_keys k WHERE k.strategy_id = a.strategy_id "
     "            AND k.created_at >= a.started_at)) AS stored "
     "FROM public.order_attempts a WHERE a.strategy_id = :s AND a.state = 'open'")
@@ -80,6 +82,8 @@ _STORED_SINCE = text(
     "                AND o.created_at >= a.started_at AND o.kind NOT IN ('stop', 'settle')) "
     " OR EXISTS (SELECT 1 FROM public.execution_plans p WHERE p.strategy_id = a.strategy_id "
     "            AND p.created_at >= a.started_at) "
+    " OR EXISTS (SELECT 1 FROM public.real_action_records r WHERE r.strategy_id = a.strategy_id "
+    "            AND r.created_at >= a.started_at AND r.action <> 'stop_fired') "
     " OR EXISTS (SELECT 1 FROM public.order_request_keys k WHERE k.strategy_id = a.strategy_id "
     "            AND k.created_at >= a.started_at)) FROM public.order_attempts a WHERE a.id = :id")
 _CLOSE = text("UPDATE public.order_attempts SET state = :st, resolved_at = clock_timestamp() "

@@ -19,7 +19,7 @@ from __future__ import annotations
 import dataclasses
 import datetime
 import logging
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from decimal import Decimal
 from typing import Annotated, Any, Literal
 
@@ -34,7 +34,7 @@ from ofo.strategy.stored_form import shown_name
 from pydantic import BaseModel, ConfigDict
 
 from ofo_app import actionable_alerts as aa
-from ofo_app import feed_bus, feed_mode, rule_readings
+from ofo_app import feed_bus, feed_mode, held_entry_store, rule_readings
 from ofo_app import playbook_store as store
 from ofo_app.adjustment_check import (
     CLOCK_UNIT,
@@ -154,10 +154,10 @@ def shown_of(s: store.Suggestion, paper: bool) -> str:
     return "acted_on" if paper and shown in ("completed", "partly_completed") else shown
 
 
-def outcome_text(s: store.Suggestion, paper: bool) -> Any:
+def outcome_text(s: store.Suggestion, paper: bool, held: bool = False) -> Any:
     shown = shown_of(s, paper)
-    if shown == "acted_on" and paper:
-        return render_explanation("suggestion_outcome_acted_on_paper")
+    if shown == "acted_on" and paper:  # ADR-330 (81): a held position is never worded as paper
+        return render_explanation("suggestion_outcome_acted_on_held" if held else "suggestion_outcome_acted_on_paper")
     return render_explanation(f"suggestion_outcome_{shown}")
 
 
@@ -252,13 +252,14 @@ def _popup_due(s: store.Suggestion, facts: PopupFacts | None) -> bool:
 
 
 def _record(s: store.Suggestion, paper: bool, popup: PopupFacts | None = None,
-            readings: Mapping[tuple[int, str], tuple[Decimal, datetime.datetime]] | None = None) -> dict:
+            readings: Mapping[tuple[int, str], tuple[Decimal, datetime.datetime]] | None = None,
+            held: bool = False) -> dict:
     now_value, now_as_of = (readings or {}).get((s.strategy_id, s.rule_id), (None, None))
     return {"now_value": now_value, "now_as_of": now_as_of, "popup_due": _popup_due(s, popup), "id": s.id,
             "rule_id": s.rule_id, "trigger_id": s.trigger_id,
             "stage": stage_name_text(s.stage), "value": s.value, "threshold": s.threshold,
             "condition": condition_text(s), "shown_at": s.shown_at, "outcome": shown_of(s, paper),
-            "outcome_text": outcome_text(s, paper), "detail": _detail(s), "can_act": s.outcome == "open",
+            "outcome_text": outcome_text(s, paper, held), "detail": _detail(s), "can_act": s.outcome == "open",
             "closed_at": s.closed_at}
 
 
@@ -271,7 +272,8 @@ def held_body(rows: list[store.HeldInboxRow]) -> list[dict]:
 
 def inbox_body(rows: list[store.InboxRow], held: list[store.HeldInboxRow] | None = None,
                popup: PopupFacts | None = None,
-               readings: Mapping[tuple[int, str], tuple[Decimal, datetime.datetime]] | None = None) -> dict:
+               readings: Mapping[tuple[int, str], tuple[Decimal, datetime.datetime]] | None = None,
+               held_ids: Collection[int] = ()) -> dict:
     groups: dict[str, dict] = {}
     for row in rows:  # newest first; a group's first row seen is its newest record
         s = row.suggestion
@@ -282,7 +284,7 @@ def inbox_body(rows: list[store.InboxRow], held: list[store.HeldInboxRow] | None
             g = groups[key] = {"group": key, "strategy_id": s.strategy_id,
                                "strategy_name": shown_name(row.strategy_name), "shown_at": s.shown_at,
                                "label": render_explanation(label), "records": []}
-        g["records"].append(_record(s, row.paper, popup, readings))
+        g["records"].append(_record(s, row.paper, popup, readings, s.strategy_id in held_ids))
     for g in groups.values():
         g["records"].sort(key=lambda r: (r["rule_id"], r["id"]))
         n = len(g["records"])
@@ -363,8 +365,9 @@ async def adjustment_opportunities(db: Annotated[Any, Depends(get_db)],
     rows = await store.inbox(db, user_ref)
     entry, clear = await store.popup_facts(db, user_ref, {r.suggestion.strategy_id for r in rows})
     popup = PopupFacts(entry, clear, now())
+    held_ids = set(await held_entry_store.read_many(db, sorted({r.suggestion.strategy_id for r in rows})))  # (81)
     return InboxOut.model_validate(inbox_body(rows, await store.held_inbox(db, user_ref), popup,
-                                              await reader(now())))
+                                              await reader(now()), held_ids=held_ids))
 
 
 @router.post("/api/adjustment-opportunities/{suggestion_id}/dismiss", response_model=SuggestionOut)

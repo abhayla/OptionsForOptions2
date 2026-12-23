@@ -107,9 +107,10 @@ except that a red preflight stops the run. `--jobs N` (or `PREPUSH_JOBS`; the op
 or not a number is a usage error, exit 2) runs the preflight, ci_checks, domain tests, app tests and vitest side by side
 after the serial cheap checks and the frontend lint and build; `--jobs 1` is the plain serial reference. A red preflight
 then stops the steps not yet started and kills the running ones with their whole process tree. Every child gets its own
-temp root (`<tempdir>/ofo-prepush-tmp/<repo hash>/<step>`) in both modes. In a cloud container, unset the proxy
-variables for the gate: `env -u HTTPS_PROXY -u HTTP_PROXY -u https_proxy -u http_proxy -u ALL_PROXY -u all_proxy python
-scripts/orchestrator/prepush.py`; the owner's PC sets none (the gate prints a NOTICE naming any it finds). Docs-only lane (not with `--full`): when every path changed between the merge base and the start sha is a records file
+temp root (`<tempdir>/ofo-prepush-tmp/<repo hash>/<step>`) in both modes. In a cloud container, keep the proxy
+variables set and run `python scripts/orchestrator/prepush.py --jobs 2`: the egress-gate tests no longer inherit the
+machine's proxy (the gate still prints a NOTICE naming any proxy variable it finds; the owner's PC sets none).
+Docs-only lane (not with `--full`): when every path changed between the merge base and the start sha is a records file
 (`tools/change_scope.py` `path_is_docs`; added, modified or deleted; no rename, mode change or symlink; a change to
 `change_scope.py` itself or any doubt = full lane), the report and the marker say `docs-only (<n> files)`. The lane
 skips nothing: on a docs-only change today's selectors already run no code-only stage (domain tests narrow to the
