@@ -73,7 +73,8 @@ def test_807_a_one_basket_request_runs_funds_and_basket_together() -> None:
     assert span < 1.5 * DELAY, f"took {span:.2f}s for two {DELAY}s calls"
 
 
-@pytest.mark.parametrize("approaches", [None, ["A-05"]], ids=["all", "one approach and the current legs"])
+# A-01: an approach ADJ-13 still builds (ADR-331 refuses its A-05: the moved leg would not be farther out)
+@pytest.mark.parametrize("approaches", [None, ["A-01"]], ids=["all", "one approach and the current legs"])
 def test_807_a_failed_funds_read_sends_no_basket_when_several_are_read(approaches) -> None:
     t = run(approaches, funds_fail=True)
     assert t.kinds() == ["funds"]
