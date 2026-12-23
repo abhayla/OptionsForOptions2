@@ -14,7 +14,7 @@ tax is not inside the charges and can still make a loss.
 from __future__ import annotations
 
 from collections.abc import Mapping
-from dataclasses import dataclass, fields
+from dataclasses import dataclass
 from decimal import Decimal
 from typing import Any
 
@@ -37,7 +37,9 @@ class WholeTradeWords:
     reward_risk_reason: ExplanationText | None
 
     def reply_fields(self) -> dict[str, Any]:
-        return {f.name: getattr(self, f.name) for f in fields(self)}
+        return {"what_can_i_make": self.what_can_i_make, "what_can_i_lose": self.what_can_i_lose,
+                "where_do_i_start_losing": self.where_do_i_start_losing, "reward_risk": self.reward_risk,
+                "risk_reward": self.risk_reward, "reward_risk_reason": self.reward_risk_reason}
 
 
 def closed_words(text: ExplanationText) -> WholeTradeWords:
