@@ -827,8 +827,8 @@ const tileWords = computed(() => (wholeTrade.value ? paper.value.book : data.val
 // #957: the chart's 0-P&L marks sit on the drawn curve's own basis: the book's when the curve is the whole trade; the open legs' when it is
 // not (switch off, or the reply could not read the booked P&L); none when the curve has booked P&L in and the book's marks are not usable
 const chartBreakevens = computed(() => {
-  if (wholeTrade.value && !data.value?.curve_booked_unreadable_text) return paper.value.book.breakevens_curve ?? []
-  return data.value?.curve_includes_booked_text ? [] : data.value?.summary?.breakevens ?? []
+  if (!data.value?.curve_includes_booked_text) return data.value?.summary?.breakevens ?? [] // the drawn curve decides, not the switch: a reply may be pending
+  return wholeTrade.value ? paper.value.book.breakevens_curve ?? [] : []
 })
 // UX-B25: while an exit's outcome is unknown for THIS book the tiles' book figures are the book before it: not shown (the screen legs' own outcome speaks)
 const bookOutcomeUnknown = computed(() => !!exitUnknown.value && String(exitUnknown.value.id) === String(paper.value?.id))

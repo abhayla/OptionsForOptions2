@@ -79,7 +79,7 @@
             </Tooltip>
             <button type="button" class="rounded-r-md bg-accent-soft px-2 py-0.5 font-medium text-accent" aria-pressed="true" data-testid="breakeven-expiry">Expiry</button>
           </div>
-          <FigureHint id="breakeven_expiry" :lines="[whereIStartLosing, exactLine(breakevensExact.join(', '))]" />
+          <FigureHint id="breakeven_expiry" :lines="held ? [] : [whereIStartLosing, exactLine(breakevensExact.join(', '))]" />
         </div>
         <div class="num mt-0.5 text-[13px] text-ink" data-testid="breakevens">{{ breakevens.length ? breakevens.join(', ') : '-' }}</div>
         <!-- S-06 (ADR-321 (3)): a plan (no paper book) says which figures are after / before charges; with a book the page's tiles-basis line speaks -->

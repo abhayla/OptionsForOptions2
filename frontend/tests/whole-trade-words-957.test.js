@@ -114,8 +114,9 @@ describe('#957: the switch ON', () => {
   })
   it('a curve whose booked P&L could not be read says so and carries the open legs\' marks', async () => {
     const sentence = 'Booked profit and loss could not be read, so these figures are for the open legs only.'
+    reply = { ...reply, curve_includes_booked_text: 'includes −Rs 5,000.00 booked' }
     expect((await open()).findComponent(ChartCard).props('breakevens')).toEqual(['23066.67'])
-    reply = { ...reply, curve_booked_unreadable_text: sentence }
+    reply = { ...reply, curve_includes_booked_text: undefined, curve_booked_unreadable_text: sentence }
     const w = await open()
     expect(t(w, 'curve-booked-text').text()).toBe(`(${sentence})`)
     expect(w.findComponent(ChartCard).props('breakevens')).toEqual(['23000.00'])
@@ -130,6 +131,18 @@ describe('#957: the switch OFF', () => {
     expect(await hint(w, 'breakeven_expiry')).toContain(OPEN.where_do_i_start_losing)
     expect(await hint(w, 'max_loss')).toContain(OPEN.what_can_i_lose)
     expect(t(w, 'reward-risk').text()).toBe('313.40')
+  })
+})
+
+describe('#957: the switch turned back on while the reply is pending', () => {
+  it('the marks stay on the basis of the curve still drawn (the open legs\')', async () => {
+    const w = await open()
+    await toggleOff(w)
+    outcome = () => new Promise(() => {})
+    await t(w, 'add-booked-switch').setValue(true)
+    await vi.advanceTimersByTimeAsync(250)
+    await flushPromises()
+    expect(w.findComponent(ChartCard).props('breakevens')).toEqual(['23000.00'])
   })
 })
 
@@ -148,9 +161,14 @@ describe('#957: figures that are being updated', () => {
     await flushPromises()
     expect(t(w, 'max-loss').text()).toBe(UPDATING_NUMBERS_TEXT)
     expect(t(w, 'reward-risk').text()).toBe(UPDATING_NUMBERS_TEXT)
-    const text = await hint(w, 'max_loss')
-    expect(text).not.toContain('At most')
-    expect(text).not.toContain('Exact value')
+    for (const figure of ['max_profit', 'max_loss', 'breakeven_expiry']) {
+      const text = await hint(w, figure)
+      for (const k of WORDS) {
+        expect(text).not.toContain(OPEN[k])
+        expect(text).not.toContain(WHOLE[k])
+      }
+      expect(text).not.toContain('Exact value')
+    }
     expect(t(w, 'tiles-basis').text()).toBe(OPEN_LEGS_ONLY_TEXT)
     expect(t(w, 'summary-basis').exists()).toBe(false)
     expect(w.findComponent(ChartCard).props('breakevens')).toEqual([]) // the curve has booked P&L in; the open legs' marks do not fit it
