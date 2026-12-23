@@ -49,6 +49,7 @@ from ofo.timeutil import IST
 ExpiryKind = Literal["weekly", "monthly"]
 Cmp = Literal["le", "ge", "lt"]
 UNLIMITED: Final = "UNLIMITED"
+CMP_WORDS: Final = ("le", "ge")  # the comparisons a trigger can make (``pnl_percent``)
 #: T-14 (goal contract ic-e2e-paper, design decision 8): the worst whole-position P&L change from repricing at spot
 #: x 1.01 and x 0.99 (same IV, same clock) through the engine (``ofo.adjustment.gamma``), as a % of the margin blocked.
 #: Evaluated ONLY in scenario mode (B2 review F1): the one choke point is ``adjustment_check.with_gamma``, which fills
@@ -77,6 +78,7 @@ class ShortLeg:
     abs_delta: Decimal | None
     ltp: Decimal | None
     kind: str | None = None  # "CE" / "PE" (ADR-268: T-01 breached side); None = unknown, no breach check
+    expiry: datetime.date | None = None  # this leg's own expiry (#640: day rules judge it); None = not stated
 
 
 @dataclass(frozen=True)
@@ -517,6 +519,8 @@ def _exact(tid: str, num: Decimal, den: Decimal, lim: Decimal, cmp: Cmp) -> Hit:
 
 def _compare(c: _Ctx, tid: str, num: Decimal, den: Decimal = Decimal(1)) -> Hit:
     """value = num / den (den > 0) against this stage's limit, exact and inclusive."""
+    if c.body["triggers"][tid].get("cmp") not in CMP_WORDS:  # #764: never "checked, not met" on a word unknown
+        raise _Missing(f"{P}not_evaluated")
     lim = _limit(c, tid)
     return _exact(tid, num, den, lim, c.body["triggers"][tid]["cmp"])  # type: ignore[arg-type]
 
@@ -1415,6 +1419,15 @@ def _decimal_text(value: object) -> Decimal | None:
     return d if d.is_finite() and d >= 0 else None
 
 
+def _expiring_shorts(state: StrategyState) -> StrategyState | None:
+    """#640: ``days_left`` is the NEAREST leg's, so only the shorts expiring with it are judged. None = there are shorts
+    but every one expires later (nothing to close today). No shorts at all is left to the caller's own answer."""
+    if not state.shorts:
+        return state
+    due = tuple(x for x in state.shorts if x.expiry is None or state.expiry is None or x.expiry == state.expiry)
+    return dataclasses.replace(state, shorts=due) if due else None
+
+
 def _expiry_close(t09: tuple[Decimal, Cmp] | None, rule: Mapping, rid: str,  # noqa: PLR0911 - one answer per reason
                   state: StrategyState, why: str | None) -> DayAnswer | None:
     """``when: expiry`` + ``close_if_short_within_pct`` P: on expiry day from ``at``, True when a short's strike is
@@ -1424,7 +1437,8 @@ def _expiry_close(t09: tuple[Decimal, Cmp] | None, rule: Mapping, rid: str,  # n
         return DayAnswer(rid, DAY_ACTION_PREPARE_EXIT, reason=DAY_RULE_INCOMPLETE)
     if state.days_left is None:
         return DayAnswer(rid, DAY_ACTION_PREPARE_EXIT, reason=f"{P}missing_days_left")
-    if state.days_left != 0:  # = is_expiry_day (ADR-310 (4)); on days_left: the exit-input state has no dates
+    # = is_expiry_day (ADR-310 (4)), on days_left: the exit-input state has no dates; then only today's shorts (#640)
+    if state.days_left != 0 or (state := _expiring_shorts(state)) is None:
         return None
     if state.hhmm is None:
         return DayAnswer(rid, DAY_ACTION_PREPARE_EXIT, reason=f"{P}missing_clock")
