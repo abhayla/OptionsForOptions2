@@ -9,6 +9,9 @@ import { fileURLToPath } from 'node:url'
 import { test, expect } from '@playwright/test'
 import { echoSeq } from './support/echoSeq'
 import { openFullTable } from './pages/builder.page'
+import { noKeptDraft } from './support/quiet-live'
+
+test.beforeEach(async ({ page }) => noKeptDraft(page)) // REQ-154: no kept builder draft leaks between tests
 
 const real = JSON.parse(readFileSync(fileURLToPath(new URL('../tests/fixtures/outcome-condor.json', import.meta.url)), 'utf-8'))
 const DRAFT = { underlying: 'NIFTY', legs: real.legs.map((l: any) => ({ instrument_id: l.instrument_id, action: l.action, lots: l.lots,

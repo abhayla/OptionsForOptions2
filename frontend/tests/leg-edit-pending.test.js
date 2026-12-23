@@ -147,7 +147,7 @@ describe('issue 953: an edit waiting for its reply', () => {
     await flushPromises()
     expect(off(w, 'paper-confirm-button')).toBe(true)
     await t(w, 'paper-confirm-button').trigger('click')
-    expect(calls.filter((c) => c.method !== 'GET' && c.url !== '/strategies/leg-edit' && c.url !== '/strategies/outcome')).toEqual([])
+    expect(calls.filter((c) => c.method !== 'GET' && c.url !== '/strategies/leg-edit' && c.url !== '/strategies/outcome' && c.url !== '/builder/draft')).toEqual([])
     await release()
     expect(w.findAll('[data-testid="paper-price"]')[0].element.value).toBe('52.00')
     w.unmount()

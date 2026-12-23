@@ -9,7 +9,17 @@ export async function quietLiveSocket(page: Page) {
   await page.routeWebSocket('**/api/strategies/live', () => {}) // never connected to the API: no pushes, no subscription
 }
 
-/** Call at the top of a spec file: every test in it gets a silent live socket. */
+// REQ-154: the unsaved builder strategy is kept on the server for the one user, so on the real stack one test's legs would be
+// restored into the next one (two workers share that user). Each test gets an empty, private kept copy instead; the real
+// route is proven by tests_app/test_builder_state.py. A spec's own route for this path, added later, wins over this one.
+export async function noKeptDraft(page: Page) {
+  await page.route('**/api/builder/draft', (route) => route.fulfill({ json: { state: 'none', reason: null, draft: null } }))
+}
+
+/** Call at the top of a spec file: every test in it gets a silent live socket and no kept builder draft. */
 export function useQuietLiveSocket() {
-  test.beforeEach(async ({ page }) => quietLiveSocket(page))
+  test.beforeEach(async ({ page }) => {
+    await quietLiveSocket(page)
+    await noKeptDraft(page)
+  })
 }

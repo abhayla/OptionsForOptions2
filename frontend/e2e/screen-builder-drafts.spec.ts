@@ -78,6 +78,7 @@ export type Stub = {
   strategiesList: Reply | null; one: Map<number, Reply>; paperOne: Map<number, Reply>
   put: Reply | null; post: Reply | null; patch: Reply | null; del: Reply | null; undelete: Reply | null; restore: Reply | null; historyReply: Reply | null; outcome: Reply | null
   settings: Reply | null; historyOnPut: boolean; undoSeconds: string; depth: Reply | null
+  draft: unknown; unit: unknown
   calls: string[]; bodies: Array<{ call: string; body: any }>; unhandled: string[]
   count: (call: string) => number
 }
@@ -91,7 +92,7 @@ async function stubBuilder(page: Page, over: Partial<Stub> = {}): Promise<Stub> 
   const S: Stub = {
     list: LIST(), saved: new Map([[7, SAVED_7()]]), paper: new Map(), features: [], history: new Map(),
     strategiesList: null, one: new Map(), paperOne: new Map(), put: null, post: null, patch: null, del: null, undelete: null, restore: null, historyReply: null, outcome: null,
-    settings: null, historyOnPut: false, undoSeconds: '10', depth: null, calls: [], bodies: [], unhandled: [], count: (call) => S.calls.filter((c) => c === call).length, ...over,
+    settings: null, historyOnPut: false, undoSeconds: '10', depth: null, draft: null, unit: null, calls: [], bodies: [], unhandled: [], count: (call) => S.calls.filter((c) => c === call).length, ...over,
   }
   const serve = async (route: Route, r: Reply | null, fallback: unknown) => {
     if (r?.wait) await r.wait
@@ -106,6 +107,16 @@ async function stubBuilder(page: Page, over: Partial<Stub> = {}): Promise<Stub> 
     const call = `${m} ${pathname}`
     S.calls.push(call)
     if (m !== 'GET') { try { S.bodies.push({ call, body: req.postDataJSON() }) } catch { S.bodies.push({ call, body: null }) } }
+    // REQ-154 / REQ-138 AC-2: the builder state the server keeps for the user
+    if (pathname === '/api/builder/draft') {
+      if (m === 'PUT') S.draft = req.postDataJSON()
+      if (m === 'DELETE') S.draft = null
+      return route.fulfill({ json: m === 'GET' && S.draft ? { state: 'stored', reason: null, draft: S.draft } : { state: m === 'PUT' ? 'stored' : 'none', reason: null, draft: null } })
+    }
+    if (pathname === '/api/builder/settings') {
+      if (m === 'PUT') S.unit = req.postDataJSON().show_legs_as
+      return route.fulfill({ json: { state: S.unit ? 'stored' : 'none', reason: null, show_legs_as: S.unit } })
+    }
     if (m === 'GET' && pathname === '/api/strategies') return serve(route, S.strategiesList, { strategies: S.list })
     if (m === 'GET' && pathname === '/api/settings') {
       return serve(route, S.settings, { groups: [{ settings: [
@@ -526,7 +537,6 @@ test.describe('Builder: the leave question (ADR-329 (2), REQ-154)', () => {
 
   test('LV-14 REQ-154 AC-1 a reload of an unsaved strategy restores it (the legs, side, strike, lots, planned entry)', async ({ page }, info) => {
     // Spec basis: REQ-154 AC-1 ("After a reload, the builder restores the unsaved strategy"); AC-2 (kept on the server); ADR-329 (1) says a reload "loses unsaved legs as it does today"
-    test.fail() // expected-fail: NEW-T60: REQ-154 is not built; the unsaved legs are gone after a reload ("No draft strategy is open")
     await stubBuilder(page)
     await openStrategy(page, 7)
     await removeLegAt(page, 0)
@@ -1439,7 +1449,6 @@ test.describe('Builder: the More menu, Settings popover and keyboard actions (RE
 
   test('MN-8 REQ-138 AC-2 the Lots / Quantity choice is kept on the server and applies on the next builder load', async ({ page }, info) => {
     // Spec basis: REQ-138 AC-2 ("Settings are saved on the server ... apply on the next builder load"; example: switching to Quantity shows legs as 65, 130 on every later visit)
-    test.fail() // expected-fail: NEW-T63: the choice is a page variable; a reload shows Lots again and no settings write is sent
     const S = await stubBuilder(page)
     await openStrategy(page, 7)
     await page.getByTestId('builder-settings').click()
@@ -1447,7 +1456,7 @@ test.describe('Builder: the More menu, Settings popover and keyboard actions (RE
     await page.reload()
     await expect(rows(page)).toHaveCount(2)
     await shot(page, `NEW-T63-${info.project.name}`)
-    expect(S.calls.filter((c) => /^(PUT|POST|PATCH) \/api\/settings/.test(c)).length).toBeGreaterThan(0)
+    expect(S.count('PUT /api/builder/settings')).toBeGreaterThan(0)
     await expect(page.getByTestId('leg-quantity')).toHaveCount(2)
   })
 

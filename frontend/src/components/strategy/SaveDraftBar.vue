@@ -61,7 +61,7 @@ const props = defineProps({
   priceAsOf: { type: String, default: '' }, // the page's price time (priceNow.at): the line's "as of" when no leg carries a capture time
   livePriceById: { type: Object, default: () => ({}) }, // instrument id -> the live price the table shows (fix/paper-dialog-safe item 2)
 })
-const emit = defineEmits(['open', 'saved', 'renamed', 'deleted', 'paper-added'])
+const emit = defineEmits(['open', 'saved', 'renamed', 'deleted', 'paper-added', 'stored'])
 
 const drafts = ref([])
 const busy = ref(false)
@@ -334,7 +334,10 @@ async function confirmName() {
     const stale = moved || props.editsPending || props.typing || changedSince(legs)
     if (stale) savedId.value = null
     // Save As opens the copy only when the screen is still what was sent; else the screen stays and the copy is held unsaved
-    if (moved) { /* another strategy is on screen now: it is not touched */ } else if (mode === 'save-as' && !stale) emit('open', legs, res.data.id, revision, savedName.value)
+    if (moved) { /* another strategy is on screen now: it is not touched */ } else if (mode === 'save-as' && !stale) {
+      emit('open', legs, res.data.id, revision, savedName.value)
+      emit('stored') // REQ-154: the screen is saved (as the copy)
+    }
     else emit('saved', res.data.id, revision, savedName.value, legs)
     await refresh()
   } catch (e) {
