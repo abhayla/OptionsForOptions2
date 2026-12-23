@@ -220,6 +220,8 @@ test.describe('Builder: opening a saved strategy and Drafts Mode (REQ-134 AC-5, 
     // Spec basis: REQ-109 AC-9 (dashed frame, label "Paper mode - not real trades"; "Save is not offered in Drafts Mode")
     const S = await stubBuilder(page)
     S.paper.set(172, PAPER_BOOK())
+    // ADR-330 (73): the book reply carries no kind; the page takes the stored tag from the strategy list, which every real server row has
+    S.list = [listRow(172, 'Short Iron Condor', '2026-11-26T09:00:00+05:30', { status_word: 'Running', position_kind: 'paper' }), ...LIST()]
     await openPaper(page)
     await expect(rows(page)).toHaveCount(2)
     await expect(page.getByTestId('legs-frame')).toHaveAttribute('data-paper-mode', 'true')
@@ -321,7 +323,7 @@ test.describe('Builder: opening a saved strategy and Drafts Mode (REQ-134 AC-5, 
     const S = await stubBuilder(page)
     S.paper.set(172, PAPER_BOOK())
     S.saved.set(172, savedStrategy(172, 'Short Iron Condor', 1, [savedLeg(CONTRACTS[0], 'SELL', '166.55'), savedLeg(CONTRACTS[1], 'SELL', '161.50')]))
-    S.list = [listRow(172, 'Short Iron Condor', '2026-11-26T09:00:00+05:30', { status_word: 'Running' }), ...LIST()]
+    S.list = [listRow(172, 'Short Iron Condor', '2026-11-26T09:00:00+05:30', { status_word: 'Running', position_kind: 'paper' }), ...LIST()]
     await page.goto(BUILDER)
     await savedTab(page)
     await page.getByTestId('open-draft-172').click()

@@ -15,6 +15,7 @@ from ofo.market_calendar import (
     MarketStatus,
     calendar_end_warning,
     is_market_open,
+    is_order_session_open,
     last_close,
     last_covered_date,
     market_status,
@@ -185,3 +186,56 @@ def test_686_2027_has_exactly_these_weekday_holidays() -> None:
 def test_686_next_open_crosses_the_year_end() -> None:
     """Thu 31 Dec 2026 16:00 -> Fri 1 Jan 2027 09:15 (NSE lists no 1 January holiday)."""
     assert next_open(at(31, 16, month=12)) == datetime.datetime(2027, 1, 1, 9, 15, tzinfo=IST)
+
+
+# ---- issue #530: special sessions (NSE/FAOP/76940: Muhurat, Sun 2026-11-08, 14:20 to 15:40 IST) ----------
+def muhurat(hour: int, minute: int = 0, second: int = 0) -> datetime.datetime:
+    return datetime.datetime(2026, 11, 8, hour, minute, second, tzinfo=IST)
+
+
+@pytest.mark.parametrize(("when", "expected"), [
+    (muhurat(14, 19, 59), False), (muhurat(14, 20), True), (muhurat(14, 30), True),
+    (muhurat(15, 39, 59), True), (muhurat(15, 40), False),
+])
+def test_530_the_muhurat_session_reads_open_from_1420_to_1540(when: datetime.datetime, expected: bool) -> None:
+    assert is_market_open(when) is expected
+    assert (market_status(when) is MarketStatus.OPEN) is expected
+
+
+@pytest.mark.parametrize("when", [muhurat(14, 30), muhurat(15, 35), muhurat(11, 0)])
+def test_530_a_special_session_never_opens_the_order_gates(when: datetime.datetime) -> None:
+    """ADR-119: Execute and every order gate stay 09:15-15:30 on normal trading days."""
+    assert is_order_session_open(when) is False
+
+
+def test_530_the_order_session_is_the_normal_one() -> None:
+    assert is_order_session_open(at(21, 10)) is True
+    assert is_order_session_open(at(21, 15, 30)) is False
+
+
+def test_530_a_special_session_is_not_a_trading_day() -> None:
+    day = datetime.date(2026, 11, 8)
+    assert market_calendar.is_trading_day(day) is False
+    assert market_calendar.session_close_on(day) == datetime.time(15, 40)
+    assert market_calendar.session_close_on(datetime.date(2026, 11, 9)) == datetime.time(15, 30)
+
+
+def test_530_a_price_after_the_session_belongs_to_its_close() -> None:
+    close = muhurat(15, 40)
+    assert market_calendar.last_close(muhurat(15, 40)) == close
+    assert market_calendar.price_time(muhurat(20, 0)) == close
+    assert market_calendar.price_time(datetime.datetime(2026, 11, 9, 9, 0, tzinfo=IST)) == close
+    assert market_calendar.price_time(muhurat(15, 35)) == muhurat(15, 35)  # inside: the price's own time
+    assert market_calendar.last_close(muhurat(14, 30)) == datetime.datetime(2026, 11, 6, 15, 30, tzinfo=IST)
+
+
+def test_530_next_open_stays_the_next_order_session_and_next_live_open_names_the_special_one() -> None:
+    monday = datetime.datetime(2026, 11, 9, 9, 15, tzinfo=IST)
+    assert next_open(muhurat(10, 0)) == monday
+    assert next_open(muhurat(16, 0)) == monday
+    assert market_calendar.next_live_open(muhurat(10, 0)) == muhurat(14, 20)
+    assert market_calendar.next_live_open(muhurat(14, 30)) == monday
+
+
+def test_530_no_timing_is_invented_for_the_2027_muhurat() -> None:
+    assert is_market_open(datetime.datetime(2027, 10, 29, 18, 30, tzinfo=IST)) is False

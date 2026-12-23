@@ -36,10 +36,11 @@ from ofo.marketdata.quote import NormalizedQuote, SourceMetadata
 from ofo.rules.inputs import DataHealth
 from ofo.settings import defaults as registry_defaults
 from ofo.settings.calc import chain_strikes_each_side
+from ofo_app import market_read, read_door
 from ofo_app.catalogue_picker import PickableContract
 from ofo_app.chain_push import ChainCatalogue
 from ofo_app.live_push import LiveFeed
-from ofo_app.routes import leg_picker
+from ofo_app.routes import leg_picker, outcome
 from ofo_app.routes.leg_picker import (
     FuturesCatalogue,
     depth_answer,
@@ -824,7 +825,8 @@ def test_ac_7_the_picker_has_no_order_route_and_imports_nothing_that_places_an_o
                "ofo.rules.inputs", "ofo_app.api_models", "ofo_app.catalogue_picker", "ofo_app.chain_push",
                "ofo_app.errors", "ofo_app.live_push", "ofo_app.routes", "ofo_app.routes.outcome",
                "ofo_app.routes.broker", "ofo_app.outcome_oi",  # the OI rule shared with the payoff chart: reads only
-               "ofo_app.underlying", "ofo_app", "ofo_app.db"}
+               "ofo_app.underlying", "ofo_app", "ofo_app.db",
+               "ofo_app.read_door"}  # issue 615: the one bounded price hold (reads only)
     assert imported <= allowed, imported - allowed
     forbidden = ("execute", "basket", "margin", "order")
     assert not [m for m in imported if any(w in m.rsplit(".", 1)[-1] for w in forbidden)], imported
@@ -923,3 +925,125 @@ def test_d18_round3_a_used_quote_without_a_price_time_gives_no_prices_at_not_a_5
     monkeypatch.setattr(quote_module, "price_time", lambda ts: None if ts == odd.timestamp else real(ts))
     out = answer(feed)
     assert out.prices_at is None
+
+
+# ---- issue 615: the first cold read waits, bounded, for the spot and the window ------------------------------------
+
+LATE_AFTER = 0.15  # seconds after the hold that the first frames arrive
+SHORT_WAIT = 0.3  # the bound used by the never-arrives case
+REPEAT_WAIT = 1.0  # a bound far above the time the other strikes take to arrive
+
+
+class LateProvider(FakeProvider):
+    """A cold feed: nothing in the book until ``LATE_AFTER`` after a contract is first subscribed (the vendor's first
+    frame). ``never`` keeps the book empty for good."""
+
+    def __init__(self, never: bool = False, silent: frozenset[str] = frozenset()) -> None:
+        super().__init__()
+        self.never = never
+        self.silent = silent  # these ids never get a frame
+
+    def subscribe(self, ids) -> None:
+        super().subscribe(ids)
+        if not self.never:
+            asyncio.get_running_loop().call_later(LATE_AFTER, self._arrive, list(ids))
+
+    def _arrive(self, ids) -> None:
+        for i in ids:
+            if i in self.silent:
+                continue
+            if i == NIFTY_ID:
+                self.quotes[i] = quote(i, None, None, "22533.25")
+                continue
+            c = next(c for c in CONTRACTS if c.instrument_id == i)
+            self.quotes[i] = quote(i, Instrument(c.instrument_type), c.strike, "100.00")
+
+
+def count_polls(monkeypatch) -> list[float]:
+    """One entry per poll the read door sleeps: zero entries means the read did not wait (W-033: count, never time)."""
+    polls: list[float] = []
+
+    async def sleep(seconds: float) -> None:
+        polls.append(seconds)
+        await asyncio.sleep(seconds)
+
+    monkeypatch.setitem(read_door.read_quotes.__kwdefaults__, "sleep", sleep)
+    return polls
+
+
+def _cold_read(provider):
+    _, feed = make_feed(provider)
+    client = _app_client(feed, catalogue(), futures_catalogue())
+    r = client.get(leg_picker.STRIKES_PATH, params={"underlying": "NIFTY", "expiry": EXPIRY.isoformat()})
+    assert r.status_code == HTTP_OK, r.text
+    return r.json()
+
+
+def _ltps(out):
+    return [c["ltp"] for r in out["rows"] for c in (r["ce"], r["pe"]) if c]
+
+
+def test_issue_615_a_cold_first_read_waits_for_the_spot_and_the_window():
+    read_door.read_lease().release()
+    out = _cold_read(LateProvider())
+    assert (out["state"], out["reason"], out["spot"]) == ("LIVE", None, "22533.25")
+    assert out["atm_strike"] == "22550.00" and set(_ltps(out)) == {"100.00"}
+    read_door.read_lease().release()
+
+
+def test_issue_615_a_feed_that_never_quotes_is_answered_after_the_bound_with_the_old_states(monkeypatch):
+    read_door.read_lease().release()
+    monkeypatch.setattr(market_read, "READ_WAIT_S", SHORT_WAIT)
+    bounds = []
+    real = read_door.read_quotes
+
+    async def spy(*a, **k):
+        bounds.append(a[5])  # wait_s
+        return await real(*a, **k)
+
+    monkeypatch.setattr(leg_picker, "read_quotes", spy)
+    polls = count_polls(monkeypatch)
+    out = _cold_read(LateProvider(never=True))
+    assert (out["reason"], out["centre"], out["spot"]) == ("SPOT_MISSING", "MIDDLE_STRIKE", None)
+    assert set(_ltps(out)) == {None}
+    assert bounds == [SHORT_WAIT] and polls  # it waited, under the one bound, and no window wait followed
+    read_door.read_lease().release()
+
+
+@pytest.mark.parametrize("why", ["closed", "disconnected"])
+def test_issue_615_a_closed_market_or_a_disconnected_feed_never_waits(monkeypatch, why):
+    read_door.read_lease().release()
+    provider = LateProvider(never=True)
+    if why == "disconnected":
+        provider.status_value = ProviderStatus(DataHealth.UNAVAILABLE, False, False)
+    else:
+        monkeypatch.setattr(leg_picker, "market_state", lambda _c, _a: outcome.MarketState(True, None))
+    waited = []
+    real = read_door.read_quotes
+
+    async def spy(*a, **k):
+        waited.append(1)
+        return await real(*a, **k)
+
+    monkeypatch.setattr(leg_picker, "read_quotes", spy)
+    _cold_read(provider)
+    assert not waited
+    read_door.read_lease().release()
+
+
+@pytest.mark.parametrize("silent", [cid("22500", "CE"), NIFTY_ID])
+def test_issue_615_only_the_cold_read_waits_a_repeat_read_answers_at_once(monkeypatch, silent):
+    """One strike (or the spot itself) never ticks: the first read pays the bound once, the next one does not."""
+    read_door.read_lease().release()
+    monkeypatch.setattr(market_read, "READ_WAIT_S", REPEAT_WAIT)
+    _, feed = make_feed(LateProvider(silent=frozenset({silent})))
+    polls = count_polls(monkeypatch)
+    with _app_client(feed, catalogue(), futures_catalogue()) as client:  # one event loop for both reads
+        waited = []
+        for _ in range(2):
+            polls.clear()
+            r = client.get(leg_picker.STRIKES_PATH, params={"underlying": "NIFTY", "expiry": EXPIRY.isoformat()})
+            waited.append(len(polls))
+            assert r.status_code == HTTP_OK, r.text
+    assert waited[0] > 0 and waited[1] == 0, waited
+    read_door.read_lease().release()

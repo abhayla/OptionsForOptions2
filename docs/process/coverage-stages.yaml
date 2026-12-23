@@ -889,6 +889,8 @@ issues:
   "#917": S6.7  # deferred: TR-039: third adjustment shows Confirm although the plan maximum is reached
   "#918": S6.7  # deferred: TR-075: leave-builder question says unsaved leg for a staged removal
   "#919": S6.7  # deferred: Minor review findings on the order, stop and exit messages (PR 913)
+  "#925": S6.7  # Watcher: leftovers from the two-expiry review
+  "#927": S6.4  # Database link: what a silent tunnel can still break after #631
   "#934": S6.7  # deferred: Live data sockets do not check which website is connecting
   "#935": 4b  # deferred: A delisted contract in a running strategy does not raise a reconciliation block (ADR-058, ADR-018)
 

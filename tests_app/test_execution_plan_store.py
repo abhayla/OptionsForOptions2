@@ -530,11 +530,13 @@ async def _remove_own_rows(admin_engine, contract_ids: list[int], user_ref: str)
             tables = [r[0] for r in await conn.execute(text(
                 "SELECT table_name FROM information_schema.columns WHERE table_schema = 'public' "
                 "AND column_name = 'contract_id' ORDER BY 1"))]
-            touched = ["execution_plan_orders", "execution_plans", "strategy_history", "strategies", *tables,
+            # migration 0065: the position tag and the real records key to strategies, so they go first
+            tagged = ("real_action_records", "strategy_position_tags")
+            touched = ["execution_plan_orders", "execution_plans", "strategy_history", *tagged, "strategies", *tables,
                        "catalogue_contracts"]
             for table in touched:
                 await conn.execute(text(f'ALTER TABLE public."{table}" DISABLE TRIGGER USER'))
-            for table in ("execution_plan_orders", "execution_plans", "strategy_history"):
+            for table in ("execution_plan_orders", "execution_plans", "strategy_history", *tagged):
                 await conn.execute(text(f"DELETE FROM public.{table} WHERE strategy_id IN {mine}"), {"u": user_ref})  # noqa: S608
             await conn.execute(text("DELETE FROM public.strategies WHERE user_ref = :u"), {"u": user_ref})
             for table in tables:

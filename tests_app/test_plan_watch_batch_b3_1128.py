@@ -85,7 +85,8 @@ async def _batch_and_singles(ids: list[int], single_for: list[int] | None = None
 #: memory (``plan_watch_prefetch``), 10 with the rows' orders and position kinds in that statement too: 3 request
 #: settings, 1 combined read, contracts 2, the expiry kind of the first row 3 (savepoint, catalogue, release), the
 #: ADR-247 time 1. Lowered with each fix, never raised.
-BATCH_QUERY_CEILING = 10
+# Lane R1 (ADR-330 (73)): 10 + 1 = the stored position tag read; see test_route_latency_budget.py for the measurement.
+BATCH_QUERY_CEILING = 11
 #: The owner's PC, real database link, 28 Nov (PC round 2, W-02): the API log said 11.8 s of database time over 88
 #: queries, so a query costs about 134 ms of link. A test proves cost by COUNTING work
 #: (tests/test_no_wall_clock_asserts.py): the
@@ -156,23 +157,27 @@ async def _batch_only(ids: list[int], *, other_user: str | None = None, single: 
     return out
 
 
-async def test_a_real_position_in_a_batch_gets_no_paper_stop_line(app_db_url, monkeypatch):  # noqa: F811
-    """ADR-330 (64), Opus review M4: a real (or unknown) position keeps its armed rows stored but shows them as
-    "not applicable", with no price and no distance, in the batch exactly as in the single route."""
+async def test_a_real_position_in_a_batch_reads_live_lines_and_an_unknown_one_not_applicable(app_db_url, monkeypatch):  # noqa: F811
+    """Lane R1 (ADR-330 (73)) rewrites (64), Opus review M4: a REAL position's armed rows are live lines like a paper
+    one's, in the batch exactly as in the single route; only a kind that could not be read keeps them stored but shows
+    them as "not applicable", with no price and no distance."""
     from ofo_app import position_kind, strategy_store  # noqa: PLC0415
     ids = await seed_rows(app_db_url, monkeypatch, 3)
     real = strategy_store.kinds_of
 
     async def kinds(conn, strategy_ids):
         out = await real(conn, strategy_ids)
-        return {sid: (position_kind.REAL if sid == ids[1] else k) for sid, k in out.items()}
+        return {sid: (position_kind.REAL if sid == ids[1] else position_kind.UNKNOWN if sid == ids[2] else k)
+                for sid, k in out.items()}
 
     monkeypatch.setattr(strategy_store, "kinds_of", kinds)
     out = await _batch_only(ids)
     by = {i["strategy_id"]: i for i in out["batch"]["items"]}
     armed_real = [x for x in by[ids[1]]["watch"]["lines"] if x["section"] == "armed"]
-    assert armed_real and all(x["state"] == "not_applicable" and x["now"] is None and x["distance_rs"] is None
-                              for x in armed_real)
+    assert armed_real and all(x["state"] != "not_applicable" for x in armed_real)  # a real position: live lines
+    armed_unknown = [x for x in by[ids[2]]["watch"]["lines"] if x["section"] == "armed"]
+    assert armed_unknown and all(x["state"] == "not_applicable" and x["now"] is None and x["distance_rs"] is None
+                                 for x in armed_unknown)
     armed_paper = [x for x in by[ids[0]]["watch"]["lines"] if x["section"] == "armed"]
     assert armed_paper and all(x["state"] != "not_applicable" for x in armed_paper)
 
