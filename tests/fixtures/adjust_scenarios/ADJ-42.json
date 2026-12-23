@@ -1564,12 +1564,12 @@
      {
       "action": "BUY",
       "type": "PE",
-      "strike": "22650",
+      "strike": "22600",
       "expiry": "2026-11-09",
       "lots": 2,
       "quantity": 130,
-      "price": "4.35",
-      "tradingsymbol": "NIFTY26N0922650PE"
+      "price": "2.60",
+      "tradingsymbol": "NIFTY26N0922600PE"
      },
      {
       "action": "BUY",
@@ -1594,34 +1594,34 @@
      {
       "action": "SELL",
       "type": "PE",
-      "strike": "22850",
+      "strike": "22800",
       "expiry": "2026-11-09",
       "lots": 2,
       "quantity": 130,
-      "price": "29.90",
-      "tradingsymbol": "NIFTY26N0922850PE"
+      "price": "19.05",
+      "tradingsymbol": "NIFTY26N0922800PE"
      }
     ],
     "after": [
      {
       "side": "BUY",
       "type": "PE",
-      "strike": "22650",
+      "strike": "22600",
       "expiry": "2026-11-09",
       "lots": 2,
       "quantity": 130,
-      "entry": "4.35",
-      "tradingsymbol": "NIFTY26N0922650PE"
+      "entry": "2.60",
+      "tradingsymbol": "NIFTY26N0922600PE"
      },
      {
       "side": "SELL",
       "type": "PE",
-      "strike": "22850",
+      "strike": "22800",
       "expiry": "2026-11-09",
       "lots": 2,
       "quantity": 130,
-      "entry": "29.90",
-      "tradingsymbol": "NIFTY26N0922850PE"
+      "entry": "19.05",
+      "tradingsymbol": "NIFTY26N0922800PE"
      },
      {
       "side": "SELL",
@@ -1668,7 +1668,9 @@
       "tradingsymbol": "NIFTY26N0922700PE"
      }
     ],
-    "warnings": []
+    "warnings": [
+     "Leg 2 (SELL NIFTY 22,700 PE, expiry 09 Nov 2026) goes to 22,800: the strike your roll setting names is inside your own alert, so the first strike outside it is used."
+    ]
    },
    "A-05": {
     "side": "call",
@@ -2575,11 +2577,11 @@
    },
    "A-01": {
     "exact": true,
-    "max_profit": "7286.5",
-    "max_loss": "18713.5",
+    "max_profit": "6103.5",
+    "max_loss": "19896.5",
     "breakevens": [
-     "22793.95",
-     "23056.05"
+     "22753.05",
+     "23046.95"
     ],
     "booked_pnl": "13"
    },
@@ -2655,6 +2657,12 @@
      "23073.75"
     ],
     "booked_pnl": "58.5"
+   }
+  },
+  "alert_lines": {
+   "2026-11-09": {
+    "percent": "0.5",
+    "delta": "0.35"
    }
   }
  }

@@ -1944,12 +1944,12 @@
      {
       "action": "BUY",
       "type": "PE",
-      "strike": "22850",
+      "strike": "22800",
       "expiry": "2026-11-09",
       "lots": 2,
       "quantity": 130,
       "price": "0.05",
-      "tradingsymbol": "NIFTY26N0922850PE"
+      "tradingsymbol": "NIFTY26N0922800PE"
      },
      {
       "action": "BUY",
@@ -1974,34 +1974,34 @@
      {
       "action": "SELL",
       "type": "PE",
-      "strike": "23050",
+      "strike": "23000",
       "expiry": "2026-11-09",
       "lots": 2,
       "quantity": 130,
-      "price": "0.10",
-      "tradingsymbol": "NIFTY26N0923050PE"
+      "price": "0.05",
+      "tradingsymbol": "NIFTY26N0923000PE"
      }
     ],
     "after": [
      {
       "side": "BUY",
       "type": "PE",
-      "strike": "22850",
+      "strike": "22800",
       "expiry": "2026-11-09",
       "lots": 2,
       "quantity": 130,
       "entry": "0.05",
-      "tradingsymbol": "NIFTY26N0922850PE"
+      "tradingsymbol": "NIFTY26N0922800PE"
      },
      {
       "side": "SELL",
       "type": "PE",
-      "strike": "23050",
+      "strike": "23000",
       "expiry": "2026-11-09",
       "lots": 2,
       "quantity": 130,
-      "entry": "0.10",
-      "tradingsymbol": "NIFTY26N0923050PE"
+      "entry": "0.05",
+      "tradingsymbol": "NIFTY26N0923000PE"
      },
      {
       "side": "SELL",
@@ -2048,11 +2048,13 @@
       "tradingsymbol": "NIFTY26N0922700PE"
      }
     ],
-    "warnings": []
+    "warnings": [
+     "Leg 2 (SELL NIFTY 22,700 PE, expiry 09 Nov 2026) goes to 23,000: the strike your roll setting names is inside your own alert, so the first strike outside it is used."
+    ]
    },
    "A-05": {
     "side": "call",
-    "refused": "Leg 3 (SELL NIFTY 23,500 CE, expiry 09 Nov 2026) is not rolled: your roll setting puts it at 23,150, which is not farther from the market than where it is now.",
+    "refused": "Leg 3 (SELL NIFTY 23,500 CE, expiry 09 Nov 2026) is not rolled: your roll setting puts it at 23,200, which is not farther from the market than where it is now.",
     "step_basis": "delta",
     "step_value": "0.30"
    },
@@ -2633,7 +2635,7 @@
    },
    "A-02": {
     "side": "call",
-    "refused": "Leg 3 (SELL NIFTY 23,500 CE, expiry 09 Nov 2026) is not rolled: your roll setting puts it at 23,150, which is not farther from the market than where it is now.",
+    "refused": "Leg 3 (SELL NIFTY 23,500 CE, expiry 09 Nov 2026) is not rolled: your roll setting puts it at 23,200, which is not farther from the market than where it is now.",
     "step_basis": "delta",
     "step_value": "0.30"
    },
@@ -2657,11 +2659,11 @@
    },
    "A-01": {
     "exact": true,
-    "max_profit": "5733",
-    "max_loss": "20267",
+    "max_profit": "5726.5",
+    "max_loss": "20273.5",
     "breakevens": [
-     "23005.9",
-     "23544.1"
+     "22955.95",
+     "23544.05"
     ],
     "booked_pnl": "2606.5"
    },
@@ -2716,6 +2718,12 @@
      "23544"
     ],
     "booked_pnl": "5427.5"
+   }
+  },
+  "alert_lines": {
+   "2026-11-09": {
+    "percent": "0.3",
+    "delta": "0.40"
    }
   },
   "carry": {

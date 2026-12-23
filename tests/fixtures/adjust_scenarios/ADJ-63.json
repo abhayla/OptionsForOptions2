@@ -7475,6 +7475,16 @@
     "multi_expiry": true,
     "booked_pnl": "65"
    }
+  },
+  "alert_lines": {
+   "2026-12-29": {
+    "percent": "1.5",
+    "delta": "0.25"
+   },
+   "2027-01-25": {
+    "percent": "1.5",
+    "delta": "0.25"
+   }
   }
  }
 }

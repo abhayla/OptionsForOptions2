@@ -2839,6 +2839,12 @@
     "booked_pnl": "2028"
    }
   },
+  "alert_lines": {
+   "2026-11-03": {
+    "percent": "0.75",
+    "delta": "0.30"
+   }
+  },
   "situation_rules": {
    "sit.S-02": {
     "fires": false,

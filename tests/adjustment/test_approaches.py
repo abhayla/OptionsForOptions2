@@ -15,6 +15,7 @@ import pytest
 from ofo.adjustment.approaches import (
     APPROACH_IDS,
     NO_STRATEGY_BASIS,
+    AlertLines,
     ChainRow,
     Position,
     PositionLeg,
@@ -102,7 +103,9 @@ def test_every_scenario_and_approach_equals_the_hand_derived_legs(sid):
     """AC-1 (core proof): every iron condor scenario x the 7 approaches equals expected.approach_legs exactly."""
     sc = load(sid)
     position, chain, spot = inputs(sc)
-    built = {a.id: a for a in applicable_approaches(position, chain, spot, CFG)}
+    lines = {datetime.date.fromisoformat(e): AlertLines(percent=_d(a["percent"]), delta=_d(a["delta"]))
+             for e, a in sc["expected"].get("alert_lines", {}).items()}  # ADR-331 (5): the playbook's own alerts
+    built = {a.id: a for a in applicable_approaches(position, chain, spot, replace(CFG, alerts=lines))}
     assert list(built) == list(APPROACH_IDS)
     for aid, expected in sc["expected"]["approach_legs"].items():
         assert plain(built[aid]) == fixture_form(expected), (sid, aid)

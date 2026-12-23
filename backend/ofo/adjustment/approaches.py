@@ -34,7 +34,7 @@ Rules (each one decided here and stated, catalogue Part 2 followed where the con
   listed strike of its type and expiry (tie: farther from spot); the wing moves the same distance (width kept);
   ``step_basis`` "entry_distance"
   and ``step_value`` the entry distance in points. No entry spot, or a basis that could not be read: every roll is
-  refused naming the leg (fail closed, never the delta rule). Every basis is counted from the market (ADR-331; module rule below).
+  refused naming the leg (fail closed, never the delta rule). Counted from the market (ADR-331).
 - Landing: through the REQ-078 landing rule ``leg_edit.land`` (a strike not listed is refused naming the leg).
 - A-01 that would put the put short above the call short (or the call short below the put short) is refused: the
   condor would be inverted. Equal shorts are allowed.
@@ -504,11 +504,16 @@ class _Builder:
             return self.from_market(leg, self.spot * percent / _HUNDRED)
         if found.code != ROLL_TARGET_DELTA:
             raise _refusal("adjust_roll_basis_unreadable", leg=self.ref(leg))
+        return self.target_delta(leg, outward)
+
+    def target_delta(self, leg: PositionLeg, outward: bool) -> Decimal:
+        """The default basis: the first out-of-the-money strike from the market at or under the target delta that also
+        clears the user's alerts; no delta in the chain -> the points distance from the market."""
         if not self.chain:  # #857: a spot beside an empty chain (a market not connected): no price to roll to, stated
             raise _refusal("adjust_no_price", leg=self.ref(leg))
         up = leg.type == "CE"
         rows = sorted((r for r in self.chain if r.type == leg.type and r.expiry == leg.expiry and self.otm(r)
-                       and (outward or (r.strike < leg.strike if up else r.strike > leg.strike))),  # in: short of the old
+                       and (outward or (r.strike < leg.strike if up else r.strike > leg.strike))),  # in: short of old
                       key=lambda r: abs(r.strike - self.spot))  # the walk away from the market
         if not any(r.delta is not None for r in rows):
             points = self.cfg.roll_points_without_delta[self.p.underlying]

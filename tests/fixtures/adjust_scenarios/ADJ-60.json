@@ -7518,6 +7518,16 @@
     "multi_expiry": true,
     "booked_pnl": "-3978"
    }
+  },
+  "alert_lines": {
+   "2026-11-09": {
+    "percent": "0.5",
+    "delta": "0.35"
+   },
+   "2026-11-17": {
+    "percent": "0.75",
+    "delta": "0.30"
+   }
   }
  }
 }

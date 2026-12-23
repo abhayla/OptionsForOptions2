@@ -367,14 +367,14 @@ async def test_t19_list_line_names_the_same_approach_and_cost_as_the_check(app_d
     t19 = [(x["kind"], str(x["reason"])[:400]) for x in first["results"] if x["trigger_id"] == "T-19"]
     assert flag is not None, t19
     # Measured 2026-11-05 (t19_support.cheapest on ADJ-43, the same cheapest_offered): A-26 (named by the catalogue,
-    # so a rename cannot break this line; built since GC-IC1 s2, c899dccb) costs 26.86 < A-28's, 2 offered
-    # approaches unpriced; premium left 19.50 / 26.86 = 0.7260, the flag's value. The #629 wording (9ab9aabf)
+    # so a rename cannot break this line; built since GC-IC1 s2, c899dccb) costs 26.86 < A-28's, no offered
+    # approach unpriced (ADR-331: the two that were are Shift, removed, and a roll nothing is rolled by); premium left 19.50 / 26.86 = 0.7260, the flag's value. The #629 wording (9ab9aabf)
     # reads "we could price".
     assert flag["condition"] == ("Premium still left to earn is this many x the adjustment's cost or below: 0.7260 "
                                  "(rule 1.0000); cheapest adjustment we could price: "
-                                 f"{BUILT_APPROACH_NAMES['A-26']}, cost ₹26.86. 2 could not be priced.")
+                                 f"{BUILT_APPROACH_NAMES['A-26']}, cost ₹26.86")
     rec = next(r for r in await _records(app_db_url, sid) if r.rule_id == "T-19")
-    assert (rec.approach, rec.approach_cost, rec.unpriced) == ("A-26", Decimal("26.86"), 2)
+    assert (rec.approach, rec.approach_cost, rec.unpriced) == ("A-26", Decimal("26.86"), 0)
     assert f"₹{rec.approach_cost}" in flag["condition"]
     g = _mine(await _inbox(), sid)[0]
     listed = next(r for r in g["records"] if r["rule_id"] == "T-19")

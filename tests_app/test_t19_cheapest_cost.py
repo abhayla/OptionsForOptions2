@@ -38,8 +38,10 @@ def _columns(sid: str) -> tuple[dict, dict[str, Column], object]:
     sc = s.load(sid)
     tracked, market, spot = s.inputs(sc)
     cols = {}
+    alerts = check.alert_lines_of(s.body_of(sc), tracked.position, market, s.PREFS.approach)
     for a in offered_approaches(s.body_of(sc)):
-        built, priced = priced_approach(a, tracked, market, spot, s.RATES, s.PREFS.approach, roll_basis=s.BASIS)
+        built, priced = priced_approach(a, tracked, market, spot, s.RATES, s.PREFS.approach, roll_basis=s.BASIS,
+                                        alerts=alerts)
         if built is not None and priced is not None:
             cols[a] = Column(built, priced.after, priced.reason, priced.charges_known, MarginRead(None))
     return sc, cols, market
@@ -51,7 +53,7 @@ def test_t19_cost_equals_the_cheapest_compare_cell_for_every_scenario(sid):
     the paisa) and equals the generator's hand figure; no cell priced -> the not-checked reason."""
     sc = s.load(sid)
     tracked, market, spot = s.inputs(sc)
-    cells = {a: c for a, c in s.compare_costs(tracked, market, spot).items() if c.value is not None}
+    cells = {a: c for a, c in s.compare_costs(tracked, market, spot, s.body_of(sc)).items() if c.value is not None}
     got = s.cheapest(sc)  # the engine path; the expected figures are the generator's independent hand path
     want = sc["expected"]["adjustment_approach"]
     if want in ("A-24", "A-25") and got.approach == "A-31":
@@ -59,7 +61,7 @@ def test_t19_cost_equals_the_cheapest_compare_cell_for_every_scenario(sid):
         # trade is a loss after charges, and Exit (A-31, the same trades and cost) is the cheapest offered instead
         tr, mk, spot = s.inputs(sc)
         built, priced = priced_approach(want, as_of_market(tr, mk), mk, spot, s.RATES, s.PREFS.approach,
-                                        roll_basis=s.BASIS)
+                                        roll_basis=s.BASIS, alerts={})  # A-24 / A-25 pick no strike
         assert priced is None and built.refusal.startswith("Not in profit after charges: ")
         assert str(got.cost) == sc["expected"]["adjustment_cost"]
         return
@@ -85,7 +87,7 @@ def test_core_adj02_cheapest_is_the_generators_pick_and_every_compare_cell_equal
     Rs 92.35 when only the original seven were built; the old formula gave Rs 342.00)."""
     sc = s.load("ADJ-02")
     tracked, market, spot = s.inputs(sc)
-    cells = {a: c.value for a, c in s.compare_costs(tracked, market, spot).items()}
+    cells = {a: c.value for a, c in s.compare_costs(tracked, market, spot, s.body_of(sc)).items()}
     assert cells == {"A-36": D("0.00"), **_hand_costs(sc)}
     got = s.cheapest(sc)
     assert (got.approach, str(got.cost)) == (sc["expected"]["adjustment_approach"], sc["expected"]["adjustment_cost"])
@@ -127,7 +129,7 @@ def test_none_priceable_is_not_checked_with_the_reason():
     sc = s.load("ADJ-14")
     body = s.body_of(sc)
     tracked, market, spot = s.inputs(sc)
-    unpriced = {a for a, c in s.compare_costs(tracked, market, spot).items() if c.value is None}
+    unpriced = {a for a, c in s.compare_costs(tracked, market, spot, s.body_of(sc)).items() if c.value is None}
     # keep only the approaches that price to nothing: A-26 (the one decayed untested short with a bid), A-02, A-27 and
     # every other priced approach are the ones the playbook offers that DO price (ADR-238 / ADR-239)
     body["approaches"]["applicable"] = [a for a in body["approaches"]["applicable"] if a in unpriced or a == "A-36"]

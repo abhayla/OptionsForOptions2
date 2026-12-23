@@ -23,7 +23,7 @@ async def test_core_paper_condor_a04_spot_moves_are_estimated_numbers(scn, scena
     market = await adjustment_readers.read_market(tracked, ctx)
     spot = resolve_spot(market.feed, None, market.last_close, now=market.now, windows=ctx.feed_windows)
     basis = adjustment_check.basis_in_force(None, None, None)
-    built, priced = priced_approach("A-04", tracked, market, spot.value, RATES, PREFS.approach, roll_basis=basis)
+    built, priced = priced_approach("A-04", tracked, market, spot.value, RATES, PREFS.approach, roll_basis=basis, alerts={})
     assert built is not None and built.refusal is None, built and built.refusal_message
     later = {x.tradingsymbol for x in built.after if x.expiry > min(y.expiry for y in built.after)}
     assert later and later <= set(market.leg_ivs), (later, sorted(market.leg_ivs))  # the engine's IV of each new leg
@@ -46,7 +46,7 @@ async def test_paper_charges_unknown_says_so_not_one_expiry(scn, scenario_on):  
     market = await adjustment_readers.read_market(tracked, ctx)
     spot = resolve_spot(market.feed, None, market.last_close, now=market.now, windows=ctx.feed_windows)
     built, priced = priced_approach("A-04", tracked, market, spot.value, RATES, PREFS.approach,
-                                    roll_basis=adjustment_check.basis_in_force(None, None, None))
+                                    roll_basis=adjustment_check.basis_in_force(None, None, None), alerts={})
     col = Column(built, priced.after, priced.reason, priced.charges_known, MarginRead(None), priced.adjustment_charges,
                  priced.near)
     c = Context(tracked.position, spot.value, market.chain, RATES, False, MarginRead(None), market.leg_greeks, 0,

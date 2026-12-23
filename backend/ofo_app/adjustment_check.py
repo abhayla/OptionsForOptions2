@@ -46,12 +46,11 @@ from decimal import Decimal
 from types import SimpleNamespace
 from typing import Any, Final
 
-from ofo.adjustment import level_watch
+from ofo.adjustment import alert_lines, level_watch
 from ofo.adjustment import playbook_eval as pe
-from ofo.adjustment import alert_lines
 from ofo.adjustment.approaches import (
-    AlertLines,
     BASIS_CODES,
+    AlertLines,
     Config,
     EntryFacts,
     ExitInputs,

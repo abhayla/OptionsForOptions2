@@ -34,34 +34,35 @@ def _route_cheapest(sc: dict, guards: dict | None):
                                s.RATES, market)
     limits = None if guards is None else liquidity.limits_from_guards(guards)
     offered = offered_now(s.body_of(sc), tracked.adjustments_used)
+    alerts = check.alert_lines_of(s.body_of(sc), tracked.position, market, s.PREFS.approach)  # ADR-331 (5)
     cols = {}
     for a in offered:
         built, priced = route.priced_approach(a, tracked, market, spot, s.RATES, s.PREFS.approach, roll_basis=s.BASIS,
                                               limits=limits,
-                                              max_profit=route._before_max_profit(before))
+                                              max_profit=route._before_max_profit(before), alerts=alerts)
         if built is not None and priced is not None:
             cols[a] = Column(built, priced.after, priced.reason, priced.charges_known, MarginRead(None))
     return cheapest_approach(offered, cols, market.chain), cols
 
 
-def test_adj50_t19_names_the_cheapest_approach_the_compare_does_not_refuse():
-    sc = s.load("ADJ-50")
+def test_adj02_t19_names_the_cheapest_approach_the_compare_does_not_refuse():
+    sc = s.load("ADJ-02")
     want, _ = _route_cheapest(sc, s.body_of(sc)["guards"])
     got = s.cheapest(sc)
     assert (got.approach, got.cost) == (want.approach, want.cost)
 
 
-def test_adj50_limits_refuse_an_approach_so_the_comparison_can_discriminate():
-    sc = s.load("ADJ-50")
+def test_adj02_limits_refuse_an_approach_so_the_comparison_can_discriminate():
+    sc = s.load("ADJ-02")
     _, with_limits = _route_cheapest(sc, s.body_of(sc)["guards"])
     _, without = _route_cheapest(sc, None)
-    assert set(without) - set(with_limits), "ADJ-50 limits refuse nothing: the test cannot discriminate"
+    assert set(without) - set(with_limits), "ADJ-02 limits refuse nothing: the test cannot discriminate"
 
 
 def test_a_roll_the_compare_refuses_is_not_named_by_t19():
-    """Where the limits DO change the answer: the playbook offers only A-05, the roll ADJ-50's debit limit refuses.
+    """Where the limits DO change the answer: the playbook offers only A-05, the roll ADJ-02's debit limit refuses.
     The Compare prices nothing; T-19 must not quote a cost for it (before the fix it named A-05)."""
-    sc = s.load("ADJ-50")
+    sc = s.load("ADJ-02")
     body = s.body_of(sc)
     body["approaches"]["applicable"] = ["A-05"]
     tracked, market, spot = s.inputs(sc)
@@ -70,7 +71,7 @@ def test_a_roll_the_compare_refuses_is_not_named_by_t19():
                                s.RATES, market)
     built, priced = route.priced_approach("A-05", tracked2, market, spot, s.RATES, s.PREFS.approach, roll_basis=s.BASIS,
                                           limits=liquidity.limits_from_guards(body["guards"]),
-                                          max_profit=route._before_max_profit(before))
+                                          max_profit=route._before_max_profit(before), alerts={})
     assert built.refusal is not None and priced is None  # the Compare refuses it
     got = check.cheapest_offered(body, tracked, market, spot, s.RATES, s.PREFS.approach, roll_basis=s.BASIS)
     assert (got.approach, got.cost) == (None, None)

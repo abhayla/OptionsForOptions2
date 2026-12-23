@@ -2598,6 +2598,12 @@
     "breakevens": [],
     "booked_pnl": "-1683.5"
    }
+  },
+  "alert_lines": {
+   "2026-11-03": {
+    "percent": "0.75",
+    "delta": "0.30"
+   }
   }
  }
 }

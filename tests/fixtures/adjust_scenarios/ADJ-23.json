@@ -2842,6 +2842,12 @@
     "booked_pnl": "1907.75"
    }
   },
+  "alert_lines": {
+   "2026-11-03": {
+    "percent": "0.5",
+    "delta": "0.35"
+   }
+  },
   "at_expiry_after_charges": {
    "exact": true,
    "max_profit": "6826.56",

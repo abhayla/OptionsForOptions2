@@ -20,8 +20,8 @@ def _one(body: Mapping, state: pe.StrategyState, trigger: str) -> Decimal | None
     try:
         if not body["triggers"][trigger]["on"]:
             return None
-        value = pe._limit(pe._context(body, state), trigger)  # noqa: SLF001 - the check's own stage + tighten reading
-    except (pe._Missing, KeyError, TypeError, IndexError, InvalidOperation):  # noqa: SLF001
+        value = pe._limit(pe._context(body, state), trigger)  # the check's own stage + tighten reading
+    except (pe._Missing, KeyError, TypeError, IndexError, InvalidOperation):
         return None
     return value if isinstance(value, Decimal) else None
 

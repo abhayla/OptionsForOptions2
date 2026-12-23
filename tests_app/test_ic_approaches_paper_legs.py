@@ -65,6 +65,13 @@ async def _place(approach: str, path: str, frame: int, *, only_first: bool = Fal
     scenario_mode._loaded.clear()
     app = create_app()
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://t") as ac:
+        # ADR-331: a roll is measured from the market, so at the default 0.30 delta these two shorts are already farther
+        # out than the setting and are not rolled; this user's own setting of 0.20 puts the roll outward.
+        key = "/api/adjustments/preferences/adjustments.short_delta_weekly"
+        if approach in ("A-02", "A-05"):
+            assert (await ac.post(key, json={"value": "0.20"})).status_code == OK
+        else:
+            assert (await ac.post(f"{key}/reset", json={})).status_code == OK
         check = await ac.get(f"/api/strategies/{sid}/adjustment-check")  # moves the API's scenario to the frame
         assert check.status_code == OK, check.text
         assert scenario_mode.current().frame == frame
