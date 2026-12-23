@@ -366,7 +366,8 @@ def test_basket_net_premium_by_hand(name, entry, exits):
 
 RECORDED_BASKETS = [
     FIXTURES.parents[1] / "docs/research/kite-proof-2026-10-07/rest-2026-10-15/margins_basket.json",
-    *sorted((FIXTURES / "kite_margins").glob("basket-*.json")),
+    *(FIXTURES / "kite_margins" / f"basket-2026-10-16-{name}.json" for name in (
+        "buy-ce-otm-bump0", "exit-sell-held", "long-strangle-bump5", "sensex-long-strangle-bump5")),
 ]
 
 
