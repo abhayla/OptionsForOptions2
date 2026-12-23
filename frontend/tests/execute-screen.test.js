@@ -144,7 +144,7 @@ describe('AC-1: live first, then the exact orders and cost, then Kite only on th
     const row = w.get('[data-testid="execute-order"]').findAll('td').map((c) => c.text())
     expect(row).toEqual(['BUY', '65', 'NIFTY26O1923650CE', 'LIMIT', '3.35', 'OFS1V1L0'])
     expect(text(w, 'cost-net-premium')).toBe('-217.75')
-    expect(text(w, 'cost-charges')).toBe('41.27')
+    expect(text(w, 'cost-charges')).toBe('41.27') // grouped by groupMoney; under 1,000 unchanged (issue 582 item 3)
     expect(text(w, 'cost-funds')).toBe('25000.00')
     expect(text(w, 'cost-margin')).toBe('217.75')
   })
