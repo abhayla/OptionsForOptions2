@@ -63,7 +63,7 @@ const props = defineProps({
   paperFills: { type: Array, default: () => [] },
   oldestQuoteAt: { type: String, default: null }, // the reply's oldest_quote_at: picked by the server, null when any leg quote has no time (D-18)
   quoteAtById: { type: Object, default: () => ({}) }, // the outcome reply's leg_quotes[].quote_at by instrument id: each leg's OWN quote time (D-18)
-  editsSettled: { type: Number, default: 0 }, // issue 953: bumped by the page each time its queue of leg edits empties
+  editsSettled: { type: Object, default: null }, // issue 953: a new mark from the page each time its queue of leg edits empties
   stagedExitIds: { type: Array, default: () => [] }, // D-48: contract ids of the legs that have an Exit waiting (Drafts Mode): their Change expiry is off
 })
 // GC-UI 3a D-A07: 'include-all' asks the page to run the existing per-leg include edit for every leg that differs

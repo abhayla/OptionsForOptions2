@@ -1439,7 +1439,7 @@ const editView = () => {
 const jobs = [] // { edit, legId, key, net, legs, shiftTotal, done, resolve }
 let sending = null // the token of the job being sent (jobs[0]); a reply for an abandoned token ends nothing
 const jobCount = ref(0)
-const settledCount = ref(0) // bumped each time the queue empties: the leg list then shows only what the legs hold
+const settledMark = ref(null) // a new mark each time the queue empties: the leg list then shows only what the legs hold
 const pendingSteps = ref({}) // the clicks not yet confirmed, per move key ({ 'step:2': 4 }): the row shows them at once
 const editsPending = computed(() => jobCount.value > 0 || legs.value.some((l) => l.capturing === true && l.planned_entry == null))
 const legKey = (l) => l?.id
@@ -1457,7 +1457,7 @@ function syncJobs() {
   jobCount.value = jobs.length
   pendingSteps.value = Object.fromEntries(jobs.filter((j) => j.key && j.net !== 0).map((j) => [j.key, j.net]))
   if (jobs.length) return
-  settledCount.value += 1
+  settledMark.value = {} // a mark, not a counter: only the change is watched
   idleWaiters.splice(0).forEach((resolve) => resolve())
 }
 function pump() {
@@ -1886,7 +1886,7 @@ const leaveGuard = useLeaveBuilder({
           :paper-kind="shownKind" :opening="opening" :done="paperCompleted" :held-legs="paper && pendingOrders?.length ? paper.net : []" :failed="!!openError" :locked="exitBlocked" :lock-reason="exitGate.reason.value"
           :multiplier-max="served.integer(MULTIPLIER_MAX_KEY)" :legs="legs" :pending-steps="pendingSteps" :paper-fills="paperFills" :staged-exit-ids="paper ? stagedExitIds(paper.net, legs) : []" :quote-at-by-id="quoteAtById" :oldest-quote-at="data?.oldest_quote_at ?? null" :shape-name="shapeName" :has-reply="hasReply" :controls="controls" :updating="updating" :working="updating" :one-line="state === 'loading' && !showNumbers" :error-parts="editError" :error-index="editErrorIndex" :ltp-by-id="legListPrices.ltpById" :price-text-by-id="legListPrices.priceTextById"
           :undo-offered="undoHeld !== null" :undo-text="undoHeld?.text" :leg-unit="legUnit" :strategy-name="openStrategy?.name ?? null"
-          :edits-settled="settledCount" @typing="typing = $event" @edit="editLeg" @edit-leg="openInPicker" @include-all="includeAll" @remove="removeLeg" @add-leg="focusPicker" @pick-chain="pickFromChain" @clear-all="clearAll" @undo-clear="undoClear"
+          :edits-settled="settledMark" @typing="typing = $event" @edit="editLeg" @edit-leg="openInPicker" @include-all="includeAll" @remove="removeLeg" @add-leg="focusPicker" @pick-chain="pickFromChain" @clear-all="clearAll" @undo-clear="undoClear"
         >
           <template #money>
             <div v-if="showNumbers" :class="updating ? 'opacity-60' : ''"><MoneySummary class="!mt-0 !px-0" :net-premium="data.summary.net_premium ?? null" :charges="data.charges_breakdown ?? null" :paper-charges="paperCharges" :basis-text="basisTextFor(shownKind, data.summary.price_basis_text)" :plan-line="data.summary.plan_line ?? null" /></div>
