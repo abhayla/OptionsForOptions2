@@ -919,6 +919,7 @@ class SummaryOut(ApiModel):
     breakevens_display: list[CatalogueText] = []  # REQ-153 AC-1: "22,688 (−0.1%)", same order as ``breakevens``
     max_profit_unlimited: bool
     max_loss_unlimited: bool
+    max_profit_at_zero: bool = False  # #692 item 1: max_profit is the value with the index at 0 only
     breakevens: list[Money]
     lower_be: Money | None
     upper_be: Money | None

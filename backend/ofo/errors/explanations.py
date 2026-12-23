@@ -2038,6 +2038,14 @@ _EXPLANATIONS: tuple[ExplanationTemplate, ...] = (
     ExplanationTemplate("summary_make_at_most_with_charges", "values_seen",
                         "At most {amount} at expiry, including about {charges} of charges and taxes.",
                         {"amount": Rupees, "charges": Rupees}),
+    # #692 item 1: the maximum is reached only with the index at 0 (a lone bought put, a sold future)
+    ExplanationTemplate("summary_make_at_most_at_zero", "values_seen",
+                        "At most {amount} at expiry, if {index} falls to 0, before charges and taxes.",
+                        {"amount": Rupees, "index": UnderlyingName}),
+    ExplanationTemplate("summary_make_at_most_at_zero_with_charges", "values_seen",
+                        "At most {amount} at expiry, if {index} falls to 0, including about {charges} of charges and "
+                        "taxes.",
+                        {"amount": Rupees, "charges": Rupees, "index": UnderlyingName}),
     ExplanationTemplate("summary_start_regions", "values_seen", "If {index} ends {regions} at expiry.",
                         {"index": UnderlyingName, "regions": LevelRegions}),
     ExplanationTemplate("summary_start_touch", "values_seen", "At every level except exactly {levels} at expiry.",

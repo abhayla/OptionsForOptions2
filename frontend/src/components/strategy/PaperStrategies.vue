@@ -183,6 +183,7 @@
 </template>
 
 <script setup>
+import { maxProfitLabel } from '@/lib/adjustCompare'
 import { NAME_FLOOR_CLASS } from '@/lib/nameFloor'
 import { fetchSavedDraft, strategyListLabel } from '@/lib/saveDraft'
 import { istClock, istStamp } from '@/lib/displayFormat'
@@ -276,8 +277,8 @@ const figures = [
 const summaryFigures = [
   { id: 'breakeven', label: 'Breakeven', value: (g) => (g.breakevens ? g.breakevens.join(', ') : null), reason: (g) => g.breakevensReason },
   // D-14 (ADR-320 (2)): on the expiry day of the trade the server sends the held figure too; both are labelled, else unchanged
-  { id: 'max-profit-hold', label: 'Max Profit ' + HELD_TO_EXPIRY_LABEL.toLowerCase(), value: (g) => g.maxProfitHold, reason: () => null, only: (g) => g.maxProfitHold !== null },
-  { id: 'max-profit', label: (g) => (g.maxProfitHold !== null ? 'Max Profit ' + EXITED_NOW_LABEL.toLowerCase() : 'Max Profit'), value: (g) => g.maxProfit, reason: (g) => g.maxProfitReason },
+  { id: 'max-profit-hold', label: (g) => maxProfitLabel('Max Profit ' + HELD_TO_EXPIRY_LABEL.toLowerCase(), g.maxProfitAtZero), value: (g) => g.maxProfitHold, reason: () => null, only: (g) => g.maxProfitHold !== null },
+  { id: 'max-profit', label: (g) => maxProfitLabel(g.maxProfitHold !== null ? 'Max Profit ' + EXITED_NOW_LABEL.toLowerCase() : 'Max Profit', g.maxProfitAtZero), value: (g) => g.maxProfit, reason: (g) => g.maxProfitReason },
   { id: 'max-loss', label: 'Max Loss', value: (g) => g.maxLoss, reason: (g) => g.maxLossReason },
 ]
 const greeksOpen = ref({})
