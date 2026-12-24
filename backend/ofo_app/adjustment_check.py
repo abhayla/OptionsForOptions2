@@ -307,12 +307,13 @@ def _abs_delta(market: MarketInputs, leg: Any, ltp: Decimal | None, spot: Decima
     return delta_at_intrinsic(Instrument(leg.type), leg.strike, spot, ltp, INTRINSIC_TICK)
 
 
-def _short_leg(market: MarketInputs, leg: Any, ltp: Decimal | None, spot: Decimal | None) -> pe.ShortLeg:
+def _short_leg(market: MarketInputs, leg: Any, ltp: Decimal | None, spot: Decimal | None,
+               expiry_kind: str) -> pe.ShortLeg:
     """The check's view of one sold leg; ``delta_taken`` marks a delta that came from the intrinsic price."""
     delta = _abs_delta(market, leg, ltp, spot)
     g = market.leg_greeks.get(leg.tradingsymbol)
     return pe.ShortLeg(leg.strike, delta, ltp, leg.type, leg.expiry,
-                       delta_taken=delta is not None and (g is None or g.delta is None))
+                       delta_taken=delta is not None and (g is None or g.delta is None), expiry_kind=expiry_kind)
 
 
 class PlaybookGuards(dict):
@@ -330,8 +331,22 @@ def guards_of_body(body: Mapping | None) -> dict[str, Any] | None:
     return None if body is None else PlaybookGuards(body.get("guards", {}), body)
 
 
+def kind_of_expiry(kinds: Mapping[datetime.date, str] | None, position: Position, expiry: datetime.date,
+                   nearest_kind: str) -> str:
+    """ADR-360: "weekly" / "monthly" of ``expiry``, "" = not known. ``kinds``: what the market read states per expiry;
+    once it states any, an expiry it does not state is not known (only the nearest leg's is ``nearest_kind``), so a
+    monthly leg never reads the weekly numbers. None stated at all: the one stated kind is every expiry's."""
+    if not kinds:
+        return nearest_kind
+    known = kinds.get(expiry)
+    if known is not None:
+        return known
+    return nearest_kind if expiry == min(x.expiry for x in position.legs) else ""
+
+
 def exit_inputs_of(guards: Mapping | None, position: Position, now: datetime.datetime,
-                   mode: ExpiryMode = ExpiryMode.EACH_LEG) -> ExitInputs:
+                   mode: ExpiryMode = ExpiryMode.EACH_LEG,
+                   kinds: Mapping[datetime.date, str] | None = None) -> ExitInputs:
     """A-27's and A-35's playbook inputs at this check (ADR-238 (4), (5)): the clock in IST against each
     sold leg's own expiry (ADR-360), the due tighten rule as the playbook check applies it, then
     ``playbook_eval.exit_inputs`` (the expiry-day rule's own T-09 reader). Guards with no body (no playbook, a test seam) -> no T-09."""
@@ -346,7 +361,8 @@ def exit_inputs_of(guards: Mapping | None, position: Position, now: datetime.dat
     state = pe.StrategyState(stops=None, expiry_kind=position.expiry_kind or "weekly",  # type: ignore[arg-type]
                              days_left=(expiry - ist.date()).days if position.expiry_kind else None, hhmm=hhmm,
                              tighten_percent=tighten, today=ist.date(), expiry=expiry, expiry_mode=mode,
-                             shorts=tuple(pe.ShortLeg(x.strike, None, None, x.type, x.expiry)
+                             shorts=tuple(pe.ShortLeg(x.strike, None, None, x.type, x.expiry, expiry_kind=kind_of_expiry(
+                                 kinds, position, x.expiry, position.expiry_kind))
                                           for x in position.legs if x.side == Action.SELL.value))
     return pe.exit_inputs(body, guards, state)
 
@@ -359,9 +375,10 @@ def alert_lines_of(body: Mapping | None, position: Position, market: MarketInput
     ist = market.now.astimezone(IST)
     hhmm = ist.strftime("%H:%M")
     expiries = {x.expiry for x in position.legs} | {r.expiry for r in market.chain}
-    kind = market.expiry_kind or position.expiry_kind
+    stated = getattr(market, "expiry_kinds", None)
     out: dict[datetime.date, AlertLines] = {}
     for expiry in expiries:
+        kind = kind_of_expiry(stated, position, expiry, market.expiry_kind or position.expiry_kind)
         if not isinstance(body, Mapping):
             out[expiry] = AlertLines(percent=config.near_level_percent)
             continue
@@ -398,7 +415,8 @@ def cheapest_offered(body: Mapping | None, tracked: Tracked, market: MarketInput
                              tracked.paid_exact)
     guards = guards_of_body(body)
     limits, max_profit = liquidity_inputs(guards, before)
-    exits = exit_inputs_of(guards, position, market.now, mode)  # ADR-238: A-27 / A-35 read the same playbook
+    exits = exit_inputs_of(guards, position, market.now, mode,  # ADR-238: A-27 / A-35 read the same playbook
+                           kinds=market.expiry_kinds)
     alerts = alert_lines_of(body, position, market, config, mode)
     for a in offered:
         built, priced = priced_approach(a, tracked, market, spot, rates, config, roll_basis=roll_basis, limits=limits,
@@ -448,8 +466,10 @@ def state_of(tracked: Tracked, market: MarketInputs, spot: SpotAnswer, margin: M
     ltp = {x.tradingsymbol: mark_of(rows.get(x.tradingsymbol)) for x in position.legs}
     priced = all(v is not None for v in ltp.values())
     value = spot.value if spot.available else None
-    shorts = tuple(_short_leg(market, x, ltp[x.tradingsymbol], value) for x in position.legs
-                   if x.side == Action.SELL.value)
+    shorts = tuple(_short_leg(market, x, ltp[x.tradingsymbol], value,
+                              kind_of_expiry(market.expiry_kinds, position, x.expiry,
+                                             market.expiry_kind or position.expiry_kind))
+                   for x in position.legs if x.side == Action.SELL.value)
     qty = {x.tradingsymbol: x.lots * position.lot for x in position.legs}
     booked = tracked.booked
     pnl = None if booked is None or not priced else adjust_money.pnl_now(
@@ -736,8 +756,10 @@ def _entry_state(clock: datetime.datetime, spot: Decimal, atm_iv: Decimal | None
     greeks = {id(x): _entry_greeks(x, clock, spot, atm_iv, price[id(x)]) for x in position.legs}
     # ADR-360: each sold leg by the same expiry policy then too
     several = len({judged_expiry(x.expiry, expiry, state.expiry_mode) for x in position.legs}) > 1
+    kinds = {x.expiry: x.expiry_kind for x in getattr(state, "shorts", ())}
     shorts = tuple(pe.ShortLeg(x.strike, None if greeks[id(x)] is None else round_greek(abs(greeks[id(x)].delta)),
-                               price[id(x)], x.type, x.expiry if several else None)
+                               price[id(x)], x.type, x.expiry if several else None,
+                               expiry_kind=kinds.get(x.expiry) if several else None)
                    for x in position.legs if x.side == Action.SELL.value)
     held = tuple(pe.HeldLeg(greeks[id(x)], x.side, x.lots) for x in position.legs)  # F-71: every leg, S-02 reads them
     return pe.StrategyState(stops=None, expiry_kind=state.expiry_kind,

@@ -92,6 +92,8 @@ class ShortLeg:
     kind: str | None = None  # "CE" / "PE" (ADR-268: T-01 breached side); None = unknown, no breach check
     expiry: datetime.date | None = None  # this leg's own expiry (#640: day rules judge it); None = not stated
     delta_taken: bool = False  # ADR-268 (1): abs_delta is 1 / 0 from the intrinsic price, not an engine delta
+    #: ADR-360: "weekly" / "monthly" of this leg's own expiry; "" = not known; None = not stated (the state's)
+    expiry_kind: str | None = None
 
 
 @dataclass(frozen=True)
@@ -537,13 +539,17 @@ def _exact(tid: str, num: Decimal, den: Decimal, lim: Decimal, cmp: Cmp) -> Hit:
 
 
 def _ctx_for(c: _Ctx, expiry: datetime.date | None) -> _Ctx:
-    """ADR-360: ``c`` as a sold leg of ``expiry`` is judged: its own days left, so its own stage, and the expiry-day
-    tightening only when THAT expiry is today. The state's own expiry (or none stated) is ``c`` itself."""
+    """ADR-360: ``c`` as a sold leg of ``expiry`` is judged: its own weekly / monthly numbers, its own days left, so its
+    own stage, and the expiry-day tightening only when THAT expiry is today. A kind not known -> no days left, never the
+    other leg's table. The state's own expiry (or none stated) is ``c`` itself."""
     s = c.state
     if expiry is None or expiry == s.expiry:
         return c
     today = _need(s.today, "today")
-    state = dataclasses.replace(s, expiry=expiry, days_left=None if s.days_left is None else (expiry - today).days,
+    own = next((x.expiry_kind for x in s.shorts or () if x.expiry == expiry and x.expiry_kind is not None), None)
+    known = s.days_left is not None if own is None else bool(own)
+    state = dataclasses.replace(s, expiry=expiry, expiry_kind=own or s.expiry_kind,
+                                days_left=(expiry - today).days if known else None,
                                 tighten_percent=s.tighten_percent if is_expiry_day(today, expiry) else None)
     return dataclasses.replace(_context(c.body, state), gap_until=c.gap_until)
 

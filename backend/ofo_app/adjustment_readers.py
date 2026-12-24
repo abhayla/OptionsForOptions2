@@ -781,8 +781,10 @@ async def read_market(tracked: Tracked, ctx: Any, *, extra_ids: Iterable[str] = 
     asks the provider for a quote after the release (GC-IC1 round 3)."""
     if ctx is None:  # not connected: no chain, no feed spot (the REST reader and the reasons still answer)
         now = server_now()
+        nearest = min((x.expiry for x in tracked.position.legs), default=None)
         return MarketInputs((), {}, None, None, None, SourceReading(SourceState.ABSENT),
-                            SourceReading(SourceState.ABSENT), now, prices_stale=True)
+                            SourceReading(SourceState.ABSENT), now, prices_stale=True,  # only the nearest kind is known
+                            expiry_kinds={} if nearest is None else {nearest: tracked.position.expiry_kind})
     now = ctx.clock()
     position = tracked.position
     underlying, expiry = position.underlying, min(x.expiry for x in position.legs)  # the worker's primary_expiry (#863)
@@ -842,6 +844,8 @@ async def read_market(tracked: Tracked, ctx: Any, *, extra_ids: Iterable[str] = 
         years = None
     vol = _atm_vol(rows, ids, model.greeks, forward)
     feed = screen_feed_reading(provider, spot_q, now)
+    expiry_kinds = {e: _expiry_kind(provider, underlying, e, listed, scn)  # ADR-360: each expiry's own kind
+                    for e in {x.expiry for x in position.legs} | ({later} - {None})}
     return MarketInputs(tuple(rows) + later_rows, ids, forward, years, vol, feed,
                         read_last_close(spot_q, closed, scn, now), now, expiry_kind, leg_greeks, fwd_model, leg_ivs,
                         index_day_open(frozen.day, now), reach, ctx.carry_gap_pct, ctx.s02_delta_per_lot,

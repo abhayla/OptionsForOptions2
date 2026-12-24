@@ -238,3 +238,26 @@ def test_a_single_expiry_trade_reads_the_same_in_both_modes():
     body = _body("T-03", "0.25", "0.40", cmp="ge")
     legs = (_short(23650, TODAY, delta="0.30"), _short(23300, TODAY, delta="0.10", kind="PE"))
     assert _run(body, *legs, expiry_mode=EACH) == _run(body, *legs, expiry_mode=FIRST)
+
+
+# ---- a monthly sold leg reads the monthly numbers (weekly and monthly are separate settings) --------------------------
+
+
+@pytest.mark.parametrize(("tid", "last", "other", "cmp", "kw"), [
+    ("T-01", "1.0", "0.3", "le", {}), ("T-01b", "200", "70", "le", {}),
+    ("T-03", "0.25", "0.40", "ge", {"delta": "0.30"}), ("T-09", "25", "3", "le", {"ltp": "20"})])
+def test_a_later_monthly_sold_leg_reads_the_monthly_numbers(tid, last, other, cmp, kw):
+    body = _body(tid, other, other, cmp=cmp)  # weekly: never fires
+    body["triggers"][tid]["monthly"] = [last] * len(body["stages"]["monthly"])
+    monthly = replace(_short(23650, NEXT, **kw), expiry_kind="monthly")
+    hit = _flag(_run(body, monthly, _short(24500, TODAY, delta="0.01", ltp="50")))
+    assert isinstance(hit, pe.Flag) and hit.trigger_id == tid and hit.threshold == D(last)
+    weekly = replace(monthly, expiry_kind="weekly")
+    assert _flag(_run(body, weekly, _short(24500, TODAY, delta="0.01", ltp="50"))) is None
+
+
+def test_a_later_leg_whose_kind_is_not_known_is_not_checked():
+    body = _body("T-03", "0.25", "0.40", cmp="ge")
+    far = replace(_short(23650, NEXT, delta="0.95"), expiry_kind="")
+    got = _flag(_run(body, far, _short(24500, TODAY, delta="0.05")))
+    assert isinstance(got, pe.NotChecked) and got.code == f"{pe.P}missing_days_left"

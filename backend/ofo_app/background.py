@@ -559,7 +559,9 @@ def market_inputs(watched: Watched, read: PriceRead, shared: FeedScope, now: dat
                         fwd, leg_ivs, index_day_open(read.day, now),
                         carry_gap_pct=values.get(settings_calc.CARRY_GAP_PERCENT),  # absent -> no figures, named reason
                         s02_delta_per_lot=values.get(settings_calc.SITUATION_NET_DELTA_PER_LOT),  # absent: not checked
-                        s12_percent=values.get(settings_calc.SITUATION_BIG_WIN_PERCENT), regime=watched.regime)
+                        s12_percent=values.get(settings_calc.SITUATION_BIG_WIN_PERCENT), regime=watched.regime,
+                        expiry_kinds={e: expiry_kind_of(e, read.listed, read.futures, scenario_mode.current())
+                                      for e in {x.expiry for x in position.legs} | ({later} - {None})})
 
 
 def background_state(watched: Watched, read: PriceRead, shared: FeedScope, now: datetime.datetime,  # noqa: PLR0913

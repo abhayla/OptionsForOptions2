@@ -145,6 +145,9 @@ class MarketInputs:
     last_close: SourceReading | None
     now: datetime.datetime
     expiry_kind: str | None = None  # weekly / monthly from the listed expiries (None: keep the tracked value)
+    #: ADR-360: expiry -> weekly / monthly ("" = not known) of every expiry this read covers (each leg's and the next
+    #: listed one), so a sold leg reads its OWN numbers; empty = only ``expiry_kind`` is stated, for every expiry
+    expiry_kinds: Mapping[datetime.date, str] = dataclasses.field(default_factory=dict)
     #: trading symbol -> per-unit UNROUNDED engine Greeks (``chain_values.chain_model``); a symbol absent -> "-" in
     #: the compare
     leg_greeks: Mapping[str, Greeks] = dataclasses.field(default_factory=dict)
@@ -658,7 +661,8 @@ async def adjustment_approaches(  # noqa: PLR0913, PLR0915 - FastAPI dependencie
         asked = list(limit_filter(asked, guards, tracked.adjustments_used))
         reply["limit"] = limit_notice(guards, tracked.adjustments_used)  # ADR-297: the sentence
         mode = check.expiry_mode_of(user_values)  # ADR-358 C5
-        exits = check.exit_inputs_of(guards, position, market.now, mode)  # ADR-238: the same playbook read
+        exits = check.exit_inputs_of(guards, position, market.now, mode,  # ADR-238: the same playbook read
+                                     kinds=market.expiry_kinds)
 
         # ADR-331 (5): what a roll must clear, on the market it is built on
         alerts_of = functools.partial(check.alert_lines_of, getattr(guards, "body", None), position, config=cfg,
