@@ -116,6 +116,7 @@ class Tracked:
     #: ADR-258 / ADR-358: the baskets after the entry, part exits included whatever the owner counts: the rule
     #: memory's starting point. None: as ``adjustments_used``
     basket_count: int | None = None
+    warn_again: bool = False  # ADR-358 adjustments.true_after_adjustment = "Warn again"
     #: GC-IC1 6a (S-12, ADR-240 (3)): when the strategy was entered (its first stored order); None = not known
     entered_at: datetime.datetime | None = None
     #: ADR-276: the strategy is a real (broker) book: the app reads no charges paid on it, so ``paid_charges`` is None

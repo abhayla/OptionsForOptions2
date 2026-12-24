@@ -859,7 +859,6 @@
     },
     {
       "key": "adjustments.true_after_adjustment",
-      "offered": false,
       "group": "Adjustment defaults",
       "label": "Conditions already true after an adjustment",
       "unit": "choice",
@@ -871,7 +870,7 @@
         ["1", "Stay quiet until they cross again"],
         ["2", "Warn again"]
       ],
-      "what_it_changes": "What happens to a rule or loss stop that is already true right after you adjust.",
+      "what_it_changes": "What happens to an adjustment rule that is already true right after you adjust. A loss stop, the profit target and the time exit warn either way.",
       "source": "ADR-358, ADR-258, ADR-296; was never typed in code (new in ADR-358)"
     },
     {

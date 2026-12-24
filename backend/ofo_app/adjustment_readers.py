@@ -31,7 +31,12 @@ from types import SimpleNamespace
 from typing import Any
 
 from ofo.adjustment.approaches import ChainRow, EntryFacts, Position, PositionLeg, entry_facts_of
-from ofo.adjustment.preferences import PART_EXIT_COUNTS, PART_EXIT_NOT_COUNTED
+from ofo.adjustment.preferences import (
+    PART_EXIT_COUNTS,
+    PART_EXIT_NOT_COUNTED,
+    TRUE_AFTER_ADJUSTMENT,
+    WARN_AGAIN,
+)
 from ofo.charges import ChargeRates
 from ofo.charges.paper_charges import PaperFill, paper_charges
 from ofo.charges.round_trip import ChargesNotComputable
@@ -206,10 +211,13 @@ async def _tracked_on(db: Any, strategy_id: int, rates: ChargeRates | None,
 
     baskets = history_count(orders, is_option)
     used = await counted_adjustments(db, current_user_ref(), orders, is_option)
+    # ADR-358: the owner's own choices for after an adjustment, read only once there has been one
+    warn_again = bool(baskets) and await preferences_store.value_or_default(
+        db, current_user_ref(), TRUE_AFTER_ADJUSTMENT) == WARN_AGAIN
     return Tracked(Position(underlying, lot, kind, datetime.date.min, tuple(legs)), booked, paid,
                    adjustments_used=used, basket_count=baskets, entered_at=entered_at(orders), paid_exact=paid_exact,
                    entry_position=entry_position_of(orders, found), stop_base=base, entry_stop_base=fresh,
-                   contract_gone=gone)
+                   contract_gone=gone, warn_again=warn_again)
 
 
 async def _stored_kind_or_empty(db: Any, underlying: str, legs: Any,

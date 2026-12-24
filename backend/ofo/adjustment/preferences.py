@@ -42,6 +42,7 @@ ENTRY_QUIET_MINUTES: Final = "adjustments.entry_quiet_minutes"  # ADR-358
 MISSED_TIME_EXIT: Final = "adjustments.missed_time_exit"  # ADR-358
 TWO_EXPIRY_DAY_BASIS: Final = "adjustments.two_expiry_day_basis"  # ADR-358
 TRUE_AFTER_ADJUSTMENT: Final = "adjustments.true_after_adjustment"  # ADR-358
+WARN_AGAIN: Final = 2  # its registry.json choice "Warn again"
 STOP_AFTER_ADJUSTMENT: Final = "adjustments.stop_after_adjustment"  # ADR-358
 PART_EXIT_COUNTS: Final = "adjustments.part_exit_counts"  # ADR-358
 PART_EXIT_NOT_COUNTED: Final = 2  # its registry.json choice "No"

@@ -181,6 +181,8 @@ class StrategyState:
     prev_close: Decimal | None = None
     adjustments_used: int | None = None
     basket_count: int | None = None  # ADR-258 / ADR-358: the starting point's number; None = ``adjustments_used``
+    #: ADR-358: the user's "Warn again": after an adjustment nothing is held as already true (ADR-258, ADR-296)
+    warn_again: bool = False
     expiry_pnl_at_spot: Decimal | None = None  # T-02: whole-trade P&L at expiry if spot stays here
     tighten_percent: Decimal | None = None  # the due day rule's X ("Tighten every trigger by X%")
     prices_fresh: bool | None = None  # T-21: True only when the prices are fresh; None = unknown
@@ -1242,7 +1244,7 @@ def evaluate(body: Mapping, state: StrategyState, memory: Mapping[str, Mapping[s
                 values.append(rv)
         else:
             lead = next((h for h in o.hits if h.trigger_id == o.lead), o.hits[0])
-            if mem["held_at_entry"] and not mem["seen_clear"] and o.rule_id not in never:
+            if mem["held_at_entry"] and not mem["seen_clear"] and o.rule_id not in never and not _speaks_again(state):
                 results.append(AlreadyTrue(o.rule_id, lead.trigger_id, lead.value, lead.threshold, cmp=lead.cmp,
                                                beyond=lead.beyond, after=_after(state)))
             else:
@@ -1356,6 +1358,13 @@ def _rupee_level_of(guards: Mapping, rid: str) -> Decimal | None:
 
 def _credit_line_of(state: StrategyState) -> sl.StopInForce | None:
     return next((x for x in (state.stops.lines if state.stops is not None else ()) if x.kind == sl.STOP_CREDIT), None)
+
+
+def _speaks_again(state: StrategyState) -> bool:
+    """ADR-358: the user chose "Warn again" and the trade has a basket after its entry (a part exit that is not counted
+    as an adjustment is one too); at the entry F-71 holds for everyone."""
+    baskets = state.basket_count if state.basket_count is not None else state.adjustments_used
+    return state.warn_again and bool(baskets)
 
 
 def _after(state: StrategyState) -> int:
@@ -1805,7 +1814,8 @@ def _add_situation_rules(body: Mapping, state: StrategyState, why: str | None, s
             mem = new[d.rule_id]
         if not hit.fired and mem is not None:
             mem["seen_clear"] = True
-        if hit.fired and mem is not None and mem["held_at_entry"] and not mem["seen_clear"]:
+        held = mem is not None and mem["held_at_entry"] and not mem["seen_clear"] and not _speaks_again(state)
+        if hit.fired and held:
             results.append(AlreadyTrue(d.rule_id, d.rule_id, hit.value, hit.threshold, cmp=hit.cmp))
             continue
         if hit.fired:
