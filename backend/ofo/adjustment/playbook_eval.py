@@ -1252,11 +1252,12 @@ def evaluate(body: Mapping, state: StrategyState, memory: Mapping[str, Mapping[s
     never = never_held(body)
     for o in outcomes:
         if o.rule_id not in new:
-            # ADR-371: the memory of the "or" rule that judged this condition before counts: never told twice
-            before = [new[x] for x in older.get(o.rule_id, ()) if x in new]
+            # ADR-371: held only if every "or" rule that judged this condition before held it (else one would warn)
+            ids = older.get(o.rule_id, ())
+            before = [new[x] for x in ids] if all(x in new for x in ids) else []
             if entry is None and not before:
                 entry = _entry_held(body, entry_state, gap_until)
-            held = (any(m["held_at_entry"] and not m["seen_clear"] for m in before) if before
+            held = (all(m["held_at_entry"] and not m["seen_clear"] for m in before) if before
                     else bool(entry.get(o.rule_id, False)))
             # #662: a counter rule's crossing is the event, whatever the baseline held (never held at entry)
             new[o.rule_id] = {"held_at_entry": held and o.rule_id not in never, "seen_clear": False}

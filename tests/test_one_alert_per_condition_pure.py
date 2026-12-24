@@ -7,7 +7,7 @@ from decimal import Decimal
 from ofo.adjustment import alert_gate as gate
 from ofo.adjustment import conditions
 from ofo.adjustment import stop_lines as sl
-from ofo.adjustment.cap_scope import count_capped
+from ofo.adjustment.cap_scope import count_capped, grouped
 from ofo.adjustment.gate_rows import GateRow, GateRows
 from ofo.timeutil import IST
 
@@ -38,10 +38,38 @@ def test_a_body_with_single_rules_only_is_unchanged():
     assert conditions.split(body) is body
 
 
-def test_an_open_alert_of_an_or_rule_covers_the_whole_rule():
+def test_an_open_alert_of_an_or_rule_covers_that_rule_only():
     body = _body({"id": "MIX", "any_of": ["T-10b", "T-06"]}, {"id": "T-06", "any_of": ["T-06"]},
                  {"id": "TWO", "any_of": ["T-06", "T-01"]})
-    assert _ids(body, frozenset({"MIX"})) == [("MIX", ["T-10b", "T-06"]), ("cond.T-01", ["T-01"])]
+    assert _ids(body, frozenset({"MIX"})) == [("MIX", ["T-10b", "T-06"]), ("T-06", ["T-06"]),
+                                              ("cond.T-01", ["T-01"])]
+
+
+def test_a_covered_or_rule_does_not_hide_a_part_of_another_or_rule():
+    body = _body({"id": "MIX", "any_of": ["T-10b", "T-06"]}, {"id": "TWO", "any_of": ["T-06", "T-01"]})
+    assert _ids(body, frozenset({"MIX"})) == [("MIX", ["T-10b", "T-06"]), ("cond.T-06", ["T-06"]),
+                                              ("cond.T-01", ["T-01"])]
+    assert conditions.inherits(body, frozenset({"MIX"}))["cond.T-06"] == ("TWO",)
+
+
+def test_a_condition_with_a_rule_of_its_own_and_the_time_exit_never_inherit():
+    body = _body({"id": "MIX", "any_of": ["T-10b", "T-06", "T-01"]}, {"id": "T-06", "any_of": ["T-06"]},
+                 {"id": "AGAIN", "any_of": ["T-06"]})
+    assert conditions.inherits(body) == {"cond.T-01": ("MIX",)}
+
+
+def test_a_condition_inherits_only_when_every_or_rule_naming_it_had_told():
+    """Two "or" rules name it and only one has a record: the other would still warn, so nothing is inherited."""
+    row = GateRow("MIX", AT, None, dismissed=True, open=False, id=1)
+    state = gate.restore(GateRows((row,), 0), AT.date(), {})
+    state = gate.inherit(state, {"cond.T-01": ("MIX", "TWO")}, {"cond.T-01"})
+    assert state.rule("cond.T-01").record is None
+
+
+def test_the_restored_counts_leave_plan_exits_out():
+    groups = {"cond.T-06": "ADJ", "cond.T-01": "ADJ"}
+    exits = frozenset({"cond.T-06"})
+    assert grouped(["cond.T-06", "cond.T-01"], groups, stops=exits) == (("ADJ", "cond.T-01", 1),)
 
 
 def test_an_open_alert_keeps_its_id_when_the_rules_change():

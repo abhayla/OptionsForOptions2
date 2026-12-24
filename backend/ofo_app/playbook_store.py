@@ -1091,7 +1091,7 @@ async def gate_rows(conn: Any, user_ref: str, strategy_id: int, today: date,  # 
     # ADR-267: watch / day records and plan loss stops are not counted; ``stops`` = ``stop_lines.plan_exit_rule_ids``
     # of the plan, the same function the gate's readings read (Lane J gap 3)
     return GateRows(rows, count_capped(today_ids, stops=stops, groups=groups),
-                    grouped(today_ids, groups or {}))
+                    grouped(today_ids, groups or {}, stops=stops))
 
 
 _HELD_TODAY = text(

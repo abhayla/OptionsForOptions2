@@ -39,7 +39,10 @@ def count_capped(rule_ids: Iterable[object], *, stops: frozenset[str],
     return len({(r in groups, groups.get(r, r), i) for r, n in counted.items() for i in range(n)})
 
 
-def grouped(rule_ids: Iterable[object], groups: Mapping[str, str]) -> tuple[tuple[str, str, int], ...]:
-    """(the "or" rule, condition rule id, records) of the grouped ids: what the gate restores (``GateRows.counted``)."""
-    found = Counter(r for r in rule_ids if isinstance(r, str) and r in groups)
+def grouped(rule_ids: Iterable[object], groups: Mapping[str, str],
+            *, stops: frozenset[str]) -> tuple[tuple[str, str, int], ...]:
+    """(the "or" rule, condition rule id, records) of the grouped ids that count towards the daily limit (a plan exit
+    never does, as ``count_capped``): what the gate restores (``GateRows.counted``)."""
+    found = Counter(r for r in rule_ids
+                    if isinstance(r, str) and r in groups and not cap_exempt(r, plan_exit=sl.is_plan_exit(r, stops)))
     return tuple(sorted((groups[r], r, n) for r, n in found.items()))

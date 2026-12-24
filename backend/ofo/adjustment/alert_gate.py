@@ -408,17 +408,18 @@ def _counted(state: GateState, rule_id: str, group: str | None) -> tuple[tuple[s
 
 
 def inherit(state: GateState, older: Mapping[str, tuple[str, ...]], new: Iterable[str]) -> GateState:
-    """ADR-371: a condition this gate has not seen (``new``) takes the last record of the rules that judged it before
-    (``older``, ``conditions.inherits``) as an answered one that no worse reading passes: it re-arms only after it is
-    cleared. Nothing told before the switch to one alert per condition is told again. Pure."""
+    """ADR-371: a condition this gate has not seen (``new``) takes the last record of the "or" rules that judged it
+    before (``older``, ``conditions.inherits``) as an answered one that no worse reading passes: it re-arms only after
+    it is cleared. Only when EVERY such rule has a record: one that never told would still warn. Pure."""
     for rule_id in new:
-        kept = [r for r in (state.rule(x) for x in older.get(rule_id, ())) if r.record is not None]
-        if not kept:
+        kept = [state.rule(x) for x in older.get(rule_id, ())]
+        if not kept or any(r.record is None for r in kept):
             continue
         last = max(kept, key=lambda r: r.record.at)
         record = replace(last.record, level=_NO_WORSE, final=True, stopped=False, unleveled=False, ladder=None,
                          record_id=None)
-        state = state.with_rule(rule_id, replace(state.rule(rule_id), record=record, cleared=last.cleared))
+        cleared = any(r.cleared for r in kept)
+        state = state.with_rule(rule_id, replace(state.rule(rule_id), record=record, cleared=cleared))
     return state
 
 

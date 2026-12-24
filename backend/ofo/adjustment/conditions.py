@@ -7,9 +7,11 @@ it, so the gate, the rule memory and the stored record all key on the condition.
 A condition's rule id: a rule of the plan that is that one trigger alone keeps its own id; else ``cond.<trigger>``
 (the time exit: ``plan.time_exit``, its stand-in since ADR-351). ``cond.`` is reserved (``playbook_store``).
 
-``covered`` = the rule ids with an OPEN alert. Such a rule is kept as it is, and no other rule is made for its
-triggers: an alert stored before ADR-371 under an "or" rule records only the first of its true conditions, so it covers
-the whole rule until the user answers it. Pure: stdlib only.
+``covered`` = the rule ids with an OPEN alert. Such a rule is kept as it is: an alert stored before ADR-371 under an
+"or" rule records only the first of its true conditions, so it covers that rule until the user answers it. It covers
+that rule ONLY: a condition with a rule of its own, or named by another "or" rule, is still judged.
+
+The rule every part of this module keeps: a warning the code before ADR-371 gave is never lost. Pure: stdlib only.
 """
 from __future__ import annotations
 
@@ -60,7 +62,6 @@ def split(body: Mapping, covered: frozenset[str] = frozenset()) -> Mapping:
     rules = _rules(body)
     own = _own_ids(rules)
     taken = {rule["id"] for rule, _, _ in rules}
-    kept_triggers = {m for rule, op, members in rules if rule["id"] in covered and op == "any_of" for m in members}
     done: set = set()
     out: list = []
     for rule, op, members in rules:
@@ -68,7 +69,7 @@ def split(body: Mapping, covered: frozenset[str] = frozenset()) -> Mapping:
             out.append(rule)
         elif op == "all_of" or len(members) == 1:
             key = _key(op, members)
-            if key in done or key in kept_triggers or any(i in covered for i in own[key]):
+            if key in done or any(i in covered for i in own[key]):
                 continue  # the same condition again, or one an open alert already covers
             done.add(key)
             # its alert opened before this rule of its own was added: the same id stays
@@ -76,7 +77,7 @@ def split(body: Mapping, covered: frozenset[str] = frozenset()) -> Mapping:
             out.append({"id": opened, "any_of": [members[0]]} if len(members) == 1 and opened in covered else rule)
         else:
             for trigger in members:
-                if trigger in done or trigger in own or trigger in kept_triggers:
+                if trigger in done or trigger in own:
                     continue
                 done.add(trigger)
                 out.append({"id": _part_id(trigger, covered, taken), "any_of": [trigger]})
@@ -86,17 +87,20 @@ def split(body: Mapping, covered: frozenset[str] = frozenset()) -> Mapping:
 
 
 def inherits(body: object, covered: frozenset[str] = frozenset()) -> dict[str, tuple[str, ...]]:
-    """condition rule id -> the ids of the plan's OTHER rules that judged it before (its "or" rules and duplicates):
-    their answered record and "already true" memory count for it, so nothing is told a second time."""
+    """condition rule id -> the "or" rules that alone judged it before: their answered record and "already true"
+    memory may count for it, so nothing is told a second time. No entry for a condition with a rule of its own (that
+    rule tells for itself) or for the time exit (``raise_time_exit`` tells each date-time once). A ``covered`` rule is
+    still judged as itself, so it hands nothing over."""
     rules = _rules(body)
+    own = _own_ids(rules)
+    taken = {rule["id"] for rule, _, _ in rules}
     out: dict[str, tuple[str, ...]] = {}
-    for part, _, members in _rules(split(body, covered) if isinstance(body, Mapping) else body):
-        if len(members) != 1:
-            continue
-        ids = tuple(rule["id"] for rule, op, ms in rules
-                    if rule["id"] != part["id"] and members[0] in ms and (op == "any_of" or len(ms) == 1))
-        if ids:
-            out[part["id"]] = ids
+    for rule, op, members in rules:
+        if op == "any_of" and len(members) > 1 and rule["id"] not in covered:
+            for trigger in members:
+                if trigger != TRIGGER_TIME_EXIT and trigger not in own:
+                    part = _part_id(trigger, covered, taken)
+                    out[part] = (*out.get(part, ()), rule["id"])
     return out
 
 

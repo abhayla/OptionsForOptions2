@@ -1,8 +1,8 @@
 """ADR-371: each condition of an "or" rule has its own alert; the same condition has one; an alert stored before this
-change covers its whole rule until answered. Real worker process, PATH-97 (time exit 11:39 on Fri 6 Nov 2026; loss
-from 11:42, none from 11:46, loss again from 12:01).
+change covers its own rule until answered and hides no other condition's warning. Real worker process, PATH-97 (time
+exit 11:39 on Fri 6 Nov 2026; loss from 11:42, none from 11:46, loss again from 12:01).
 
-Spec basis: ADR-371; ADR-330 (3); ADR-351; REQ-112 AC-6.
+Spec basis: ADR-371; ADR-330 (3); ADR-351; REQ-112 AC-7.
 """
 from __future__ import annotations
 
@@ -23,11 +23,11 @@ MIX = {"id": "MIX", "any_of": ["T-10b", "T-06"]}
 LOSS, TIME = "plan_loss_stop", "plan_time_exit"
 
 
-async def _setup(chain_for, monkeypatch, rules):  # noqa: F811
+async def _setup(chain_for, monkeypatch, rules, on="2026-11-06"):  # noqa: F811
     c = await chain_for("PATH-97")
     await c.seed(monkeypatch, plan=False)
     monkeypatch.setattr(plan_diff, "added", lambda *_: [])  # a combined rule comes from an own playbook
-    await c.type_plan(guards={}, t06_percent="5", time_exit="11:39", time_exit_on="2026-11-06", keep=("T-06",),
+    await c.type_plan(guards={}, t06_percent="5", time_exit="11:39", time_exit_on=on, keep=("T-06",),
                       rules=rules)
     return c
 
@@ -89,6 +89,40 @@ async def test_an_old_combined_alert_gives_no_repeat_at_switch_over(chain_for, m
     assert await _rows(c) == [("MIX", TIME)], (await c.alerts(), c.log()[-1500:])
     await _run(c, FIRST_LOSS + 3, SECOND_LOSS)  # it recovered, then crossed again: a new crossing of its own
     assert await _rows(c) == [("MIX", TIME), ("cond.T-06", LOSS)], (await c.alerts(), c.log()[-1500:])
+
+
+OWN = {"id": "T-06", "any_of": ["T-06"]}
+
+
+async def _stored_mix(c, kind, trigger, at, *, answered: bool) -> None:
+    """The row as the code before ADR-371 stored it under rule MIX."""
+    async with c.engine.begin() as conn:
+        old = await aa.raise_actionable(conn, "owner", c.sid, "MIX", kind, at=at, value=None, threshold=None,
+                                        trigger_id=trigger, label="old")
+        if answered:
+            await aa.answer(conn, "owner", old.id, "continue", at)
+
+
+@pytest.mark.parametrize(("day", "answered", "frames"), [(6, False, (0, 1, 2, 3)), (5, True, (2, 3))],
+                         ids=["open", "answered"])
+async def test_an_old_combined_alert_never_hides_the_loss_stops_own_rule(chain_for, monkeypatch, day,  # noqa: F811
+                                                                         answered, frames):
+    c = await _setup(chain_for, monkeypatch, [MIX, OWN], on=f"2026-11-0{day}")
+    await _stored_mix(c, TIME, "T-10b", datetime.datetime(2026, 11, day, 11, 40, tzinfo=IST), answered=answered)
+    if frames[0]:
+        await c.go_to(frames[0], 0)
+    c.start_worker()
+    for frame in frames:
+        await c.go_to(frame)
+    assert ("T-06", LOSS) in await _rows(c), (await c.alerts(), c.log()[-1500:])
+
+
+async def test_an_answered_loss_alert_never_hides_the_missed_time_exit(chain_for, monkeypatch):  # noqa: F811
+    c = await _setup(chain_for, monkeypatch, [MIX], on="2026-11-05")
+    await _stored_mix(c, LOSS, "T-06", datetime.datetime(2026, 11, 5, 10, 40, tzinfo=IST), answered=True)
+    c.start_worker()
+    await _run(c, 0, 1)
+    assert ("plan.time_exit", TIME) in await _rows(c), (await c.alerts(), c.log()[-1500:])
 
 
 async def test_one_or_rule_counts_once_towards_the_daily_limit(chain_for, monkeypatch):  # noqa: F811
