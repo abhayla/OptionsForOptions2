@@ -224,6 +224,29 @@ async def refuse_real_position(db: Any, strategy_id: int, orders: Sequence[Any])
 refuse_real_exit = refuse_real_position  # the I-158 name (tracking exit, tests)
 
 
+async def refuse_sold_left_bare(db: Any, user_ref: str, strategy_id: int, book: Sequence[Any], added: int) -> None:
+    """ADR-330 (71): on paper, an order with an exit is refused when what remains would leave more sold lots without a
+    protecting bought lot than the same order without its exits (``ofo.engine.extremes.exit_risk``, the one count).
+    ``book`` is the stored book, its last ``added`` orders this request's. A typed-in position is exempt: its exit
+    records what was already done at the broker."""
+    from ofo.engine.extremes import exit_risk  # noqa: PLC0415
+
+    from ofo_app import strategy_store  # noqa: PLC0415 - it imports the route layer
+    from ofo_app.routes.paper import names_and_terms  # noqa: PLC0415 - the one reader of names and terms
+
+    new = [r.order for r in book[-added:]]
+    exits = [o.as_paper() for o in new if o.kind == "exit"]
+    if not exits or await strategy_store.is_held(db, strategy_id):
+        return
+    underlying = (await strategy_store.load(db, user_ref, strategy_id)).saved.definition.underlying
+    names, terms = await names_and_terms(db, underlying, book)
+    before = [r.order.as_paper() for r in book[:-added]] + [o.as_paper() for o in new if o.kind != "exit"]
+    bare = exit_risk(before, exits, terms, priced=False).exposed
+    if bare:
+        raise StrategyRefused("paper_exit_leaves_sold_bare", Failure.CONFLICT,
+                              message=render("paper_exit_leaves_sold_bare", legs=tuple(str(names[c]) for c in bare)))
+
+
 async def place_checked(db: Any, user_ref: str, strategy_id: int, orders: Sequence[Any], *,  # noqa: PLR0913
                         entry: Any, ctx: Any, at: Any, reader: Any, rates: Any,
                         settings: Mapping[str, Decimal], swept: list[int] | None = None) -> tuple[Any, ...]:
@@ -236,6 +259,7 @@ async def place_checked(db: Any, user_ref: str, strategy_id: int, orders: Sequen
     await refuse_real_position(db, strategy_id, orders)
     reader = await _read_before(reader, strategy_id, rates)
     book = await paper_store.place(db, user_ref, strategy_id, orders, entry=entry, swept=swept)
+    await refuse_sold_left_bare(db, user_ref, strategy_id, book, len(orders))
     # ADR-330 (50)-(52): the size of every order and the total of every leg, on the stored book
     await check_order_size(db, book[:-len(orders)], [o.order for o in book[-len(orders):]], settings)
     await check_adjustment_limit(db, user_ref, strategy_id, book[:-len(orders)], [o.order for o in book[-len(orders):]],

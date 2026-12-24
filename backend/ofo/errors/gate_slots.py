@@ -345,6 +345,25 @@ class ContractName(SlotType):
         return str.__str__(value)
 
 
+_MAX_NAMES = 8
+
+
+class ContractNames(SlotType):
+    """One to eight contracts as the screens print them, joined with "and"."""
+
+    @staticmethod
+    def validate(value: object) -> None:
+        _require_exact(value, tuple, "ContractNames")
+        if not isinstance(value, tuple) or not 1 <= len(value) <= _MAX_NAMES:
+            raise ValueError(f"ContractNames holds 1 to {_MAX_NAMES} contracts")
+        for name in value:
+            ContractName.validate(name)
+
+    @staticmethod
+    def format(value: tuple) -> str:
+        return " and ".join(str.__str__(name) for name in value)
+
+
 class SideWord(SlotType):
     """A leg's side as a word: Buy or Sell."""
 
