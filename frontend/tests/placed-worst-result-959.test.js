@@ -18,6 +18,7 @@ vi.mock('@/services/api', async (importActual) => {
 import StrategyBuilderPage from '@/pages/StrategyBuilderPage.vue'
 import SummaryCards from '@/components/strategy/SummaryCards.vue'
 import { legacy } from './_paperList'
+import { signedExact } from '@/lib/summaryFigures'
 import plain from './fixtures/outcome-target-plain.json'
 import BOOK_63 from './fixtures/paper-book-63.json'
 
@@ -84,6 +85,29 @@ describe('#959: Max Loss of a placed trade whose worst result is above zero', ()
     expect(got.tile).toBe('−5,047.71')
     expect(got.hint).toContain('Exact value: -5047.71')
   })
+})
+
+describe('the exact value under Max Loss carries the sign of the tile above it', () => {
+  const LOSING = { ...PLAN, max_loss: '24833.71', max_loss_display: '−24,834' }
+  delete LOSING.worst_result_text
+  const exact = (hint) => hint.match(/Exact value: (\S+?)(?=$|[^0-9.+-])/)?.[1]
+  it('a plan or open-legs loss, served as a positive amount, reads with the tile\'s minus', async () => {
+    const w = await open(WHOLE, LOSING)
+    await t(w, 'add-booked-switch').setValue(false)
+    await new Promise((r) => setTimeout(r, 300))
+    await flushPromises()
+    const got = await shown(w)
+    expect([got.tile, exact(got.hint)]).toEqual(['−24,834', '-24833.71'])
+  })
+  it.each([
+    ['24833.71', '−24,834', '-24833.71'],
+    ['-22721.71', '−22,721.71', '-22721.71'],
+    ['4952.29', '+4,952.29', '+4952.29'],
+    ['0', '0', '0'],
+    ['-0.00', '0.00', '0.00'],
+    ['unlimited', 'Unlimited', 'unlimited'],
+    ['24833.71', '-', '24833.71'],
+  ])('signedExact(%s, %s) is %s', (raw, tile, want) => expect(signedExact(raw, tile)).toBe(want))
 })
 
 describe('#959: while building', () => {

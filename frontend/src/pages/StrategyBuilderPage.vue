@@ -88,7 +88,7 @@ import TargetBlock from '@/components/strategy/TargetBlock.vue'
 import { OPEN_LEGS_ONLY_BEFORE_CHARGES_TEXT, OPEN_LEGS_ONLY_TEXT, bookedFields, dateStops, debounced, firstExpiry, targetFields } from '@/lib/targetBlock'
 import { CHART_FLAGS, DEFAULT_CHOICE, choiceFields, matchesChoice } from '@/lib/scenarioChoice'
 import { contractName, istClock, istTime, nameFromPool, TIME_UNAVAILABLE } from '@/lib/displayFormat'
-import { summaryFigure } from '@/lib/summaryFigures'
+import { signedExact, summaryFigure } from '@/lib/summaryFigures'
 import { ORDER_PATH_OFF_SENTENCE } from '@/lib/orderPath'
 import { useCapabilities } from '@/lib/brokerCapabilities'
 import { useSettingsValues } from '@/stores/settingsValues'
@@ -845,9 +845,6 @@ const wholeTrade = computed(() => !!paperLeft.value && includeBooked.value)
 // #957 (ADR-338 proposed): the "?" sentences and Reward/Risk come from the SAME served object as the tiles beside them. An older paper
 // reply without them gives no sentence, never the open legs' own
 const tileWords = computed(() => (wholeTrade.value ? paper.value.book : data.value?.summary) ?? {})
-// ADR-341 (#959): the exact value under a Max Loss that is above zero carries the sign the server's own tile text has: a bare "4952.29"
-// under "Max loss" reads as a loss
-const signedWorst = (book) => (book.max_loss_text?.startsWith?.('+') && typeof book.max_loss === 'string' ? `+${book.max_loss}` : book.max_loss ?? null)
 // #957: the chart's 0-P&L marks sit on the drawn curve's own basis: the book's when the curve is the whole trade; the open legs' when it is
 // not (switch off, or the reply could not read the booked P&L); none when the curve has booked P&L in and the book's marks are not usable
 const chartBreakevens = computed(() => {
@@ -2041,7 +2038,7 @@ const leaveGuard = useLeaveBuilder({
             :max-loss="wholeTrade ? paper.book.max_loss_text ?? '-' : summaryFigure(data.summary, 'loss')"
             :max-profit-at-zero="(wholeTrade ? paper.book.max_profit_at_zero : data.summary.max_profit_at_zero) === true"
             :max-profit-exact="wholeTrade ? paper.book.max_profit ?? null : data.summary.max_profit ?? null"
-            :max-loss-exact="wholeTrade ? signedWorst(paper.book) : data.summary.worst_result_text ?? data.summary.max_loss ?? null"
+            :max-loss-exact="wholeTrade ? signedExact(paper.book.max_loss, paper.book.max_loss_text) : data.summary.worst_result_text ?? signedExact(data.summary.max_loss, data.summary.max_loss_display)"
             :breakevens="wholeTrade ? paper.book.breakevens_display ?? [] : data.summary.breakevens_display ?? []"
             :breakevens-exact="wholeTrade ? paper.book.breakevens ?? [] : data.summary.breakevens ?? []"
             :max-profit-note="tileWords.max_profit_note_text ?? null"
