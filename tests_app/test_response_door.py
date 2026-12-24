@@ -438,7 +438,6 @@ APP_MODELS = (
     "ofo_app.routes.builder_state.DraftAnswerOut",
     "ofo_app.routes.builder_state.DraftLegOut",
     "ofo_app.routes.builder_state.DraftOut",
-    "ofo_app.routes.builder_state.NetRowOut",
     "ofo_app.routes.builder_state.SettingsAnswerOut",
     "ofo_app.routes.catalogue.ContractOut",
     "ofo_app.routes.catalogue.ContractsOut",

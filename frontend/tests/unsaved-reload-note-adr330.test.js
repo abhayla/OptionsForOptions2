@@ -1,5 +1,6 @@
 // ADR-330 (34), LR-Q16: ONE line under the builder's unsaved-legs bar; gone once saved; the same count as the leave question.
-// REQ-154 is built (ADR-339 (2), PROPOSED): the unsaved legs are kept, so the line is said only while keeping them FAILED.
+// REQ-154 is built (ADR-339 (2), PROPOSED): a NEW strategy is kept, so for it the line is said only while keeping it failed or was
+// refused; for a saved, paper or real trade (never kept) the line is shown as before (builder-draft-holder-req154.test.js).
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createMemoryHistory, createRouter } from 'vue-router'

@@ -6,16 +6,14 @@ for the signed-in user); AC-3 ("Live prices are never stored"); AC-4 ("Restoring
 order or saved strategy. If the stored draft cannot be read, the builder opens empty and says ... with the reason");
 REQ-138 AC-2 (settings per user, never change a saved strategy's definition).
 
-- GET / PUT / DELETE /api/builder/draft: the user's unsaved strategies, ONE PER SUBJECT ('new', or the saved strategy
-  the edits belong to). A PUT's subject is read from its body; a DELETE names it; a GET names it or gets the one written
-  last. No write reaches another subject. Every PUT and DELETE carries the writer (one page load) and its increasing
-  counter: a write not newer than the last one held from that writer changes nothing, and a DELETE leaves a tombstone,
-  so a late PUT cannot bring a removed strategy back. The body is a STRICT whitelist of what the user
-  chose (extra keys refused, money as exact decimal strings, at most MAX_DRAFT_LEGS legs): no live price, LTP or
-  computed figure has a field to go into. The saved strategy it edits is named by id and revision only (its name is read
-  fresh by the page). The multiplier is each leg's lots over base_lots.
+- GET / PUT / DELETE /api/builder/draft: the user's one unsaved NEW strategy (never a saved, paper or real trade).
+  Every PUT and DELETE carries the writer (one page load), its increasing counter and the copy version the page holds
+  (0: none). A sender that does not hold the copy is answered "refused" and nothing changes. A DELETE leaves a
+  tombstone. The body is a STRICT whitelist of what the user chose (extra keys refused, money as exact decimal strings,
+  at most MAX_DRAFT_LEGS legs): no live price, LTP or computed figure has a field to go into. The multiplier is each
+  leg's lots over base_lots. Saving the copy as a strategy is POST /api/strategies (``kept_copy``).
 - GET / PUT /api/builder/settings: Lots or Quantity (the one REQ-138 setting whose control the builder has).
-- Answer states of a GET: none, stored, unreadable (with the reason; the row is left as it is).
+- Answer states: none, stored, unreadable (with the reason; the row is left as it is), refused.
 
 This router writes only public.user_builder_state: no strategy, no order.
 Known bypasses (out of the threat model today): until sign-in exists ``require_user`` is the one fixed owner
@@ -54,7 +52,7 @@ from ofo_app.underlying import Underlying
 router = APIRouter(route_class=ClosedRoute)
 Db = Annotated[AsyncSession, Depends(get_db)]
 
-#: the builder's own cap is 20 legs (ofo.strategy.definition.MAX_LEGS); Drafts Mode may hold staged legs beside the net
+#: the builder's own cap is 20 legs (ofo.strategy.definition.MAX_LEGS); room for staged legs beside them
 MAX_DRAFT_LEGS = 40
 _MAX_LOT_SIZE = 100_000  # a size bound on a contract's lot size (units per lot), which is not a lots count
 _MAX_ID = 2**62
@@ -67,9 +65,10 @@ def require_user(user: Annotated[str, Depends(current_user_ref)]) -> str:
 
 User = Annotated[str, Depends(require_user)]
 
-Subject = Annotated[str, Query(pattern=r"^(new|[1-9][0-9]{0,17})$")]
-Writer = Annotated[str, Query(pattern=r"^[A-Za-z0-9\-]{8,64}$")]
+WRITER_PATTERN = r"^[A-Za-z0-9\-]{8,64}$"
+Writer = Annotated[str, Query(pattern=WRITER_PATTERN)]
 Seq = Annotated[int, Query(gt=0, lt=2**53)]
+Holds = Annotated[int, Query(ge=0, lt=2**53)]
 
 Price = Annotated[str, StringConstraints(strict=True, pattern=r"^\d{1,12}(\.\d{1,4})?$")]
 Points = Annotated[str, StringConstraints(strict=True, pattern=r"^[0-9]{1,7}$")]
@@ -81,8 +80,8 @@ LotSize = Annotated[StrictInt, Field(gt=0, le=_MAX_LOT_SIZE)]
 Side = Literal["BUY", "SELL"]
 
 
-def _stamp(writer: Writer, seq: Seq) -> store.Stamp:
-    return store.Stamp(writer, seq)
+def _stamp(writer: Writer, seq: Seq, holds: Holds) -> store.Stamp:
+    return store.Stamp(writer, seq, holds)
 
 
 class _Strict(BaseModel):
@@ -109,21 +108,10 @@ class DraftLegIn(_Strict):
     source: Literal["ltp", "mid"] | None
     reason_code: Token | None
     not_live: StrictBool
-    fill: StrictBool  # Drafts Mode: the leg is the paper book's own fill (N-37)
-
-
-class NetRowIn(_Strict):
-    contract_id: RowId
-    action: Side
-    lots: StrictInt = Field(gt=0, le=INT_ABS_MAX)  # the paper book's own lots: may be over a lowered limit
 
 
 class DraftIn(_Strict):
     legs: list[DraftLegIn] = Field(max_length=MAX_DRAFT_LEGS)
-    strategy_id: RowId | None
-    strategy_revision: RowId | None
-    paper_id: RowId | None
-    net_key: list[NetRowIn] | None = Field(max_length=MAX_DRAFT_LEGS)
     view: Literal["at_expiry", "estimated_now"]
     range_start: Points | None
     range_end: Points | None
@@ -158,21 +146,10 @@ class DraftLegOut(ApiModel):
     source: Literal["ltp", "mid"] | None
     reason_code: Identifier | None
     not_live: bool
-    fill: bool
-
-
-class NetRowOut(ApiModel):
-    contract_id: int
-    action: Literal["BUY", "SELL"]
-    lots: int
 
 
 class DraftOut(ApiModel):
     legs: list[DraftLegOut]
-    strategy_id: int | None
-    strategy_revision: int | None
-    paper_id: int | None
-    net_key: list[NetRowOut] | None
     view: Literal["at_expiry", "estimated_now"]
     range_start: Identifier | None
     range_end: Identifier | None
@@ -184,9 +161,11 @@ class DraftOut(ApiModel):
 
 
 class DraftAnswerOut(ApiModel):
-    state: Literal["none", "stored", "unreadable"]
+    state: Literal["none", "stored", "unreadable", "refused"]
     reason: CatalogueText | None
     draft: DraftOut | None
+    copy_id: Identifier | None
+    version: int | None
 
 
 class SettingsAnswerOut(ApiModel):
@@ -207,38 +186,46 @@ def _draft_out(d: DraftIn) -> DraftOut:
     return DraftOut.model_validate(raw)
 
 
-def _subject(d: DraftIn) -> str:
-    """The ONE rule for what a kept strategy belongs to: its saved (or paper) strategy, else 'new'."""
-    owner = d.paper_id if d.paper_id is not None else d.strategy_id
-    return "new" if owner is None else str(owner)
+def _answer(state: str, *, draft: DraftOut | None = None, reason: object = None, copy_id: str | None = None,
+            version: int | None = None) -> DraftAnswerOut:
+    return DraftAnswerOut(state=state, reason=reason, draft=draft, copy_id=copy_id, version=version)
 
 
 @router.get("/api/builder/draft", response_model=DraftAnswerOut)
-async def read_draft(db: Db, user: User, subject: Subject | None = None) -> DraftAnswerOut:
-    found, body = await store.read_draft(db, user, subject)
-    if not found:
-        return DraftAnswerOut(state="none", reason=None, draft=None)
+async def read_draft(db: Db, user: User) -> DraftAnswerOut:
+    held = await store.read_draft(db, user)
+    if held is None or held.body is None:
+        return _answer("none")
     try:
-        draft = _draft_out(DraftIn.model_validate(body))
-    except ValidationError:
-        return DraftAnswerOut(state="unreadable", reason=_unreadable(), draft=None)
-    return DraftAnswerOut(state="stored", reason=None, draft=draft)
+        draft = _draft_out(DraftIn.model_validate(held.body))
+    except ValidationError:  # the version goes with it: the page that was told may replace it (AC-4)
+        return _answer("unreadable", reason=_unreadable(), copy_id=held.copy_id, version=held.version)
+    return _answer("stored", draft=draft, copy_id=held.copy_id, version=held.version)
+
+
+async def _write(db: AsyncSession, user: str, body: dict[str, object] | None, stamp: store.Stamp) -> DraftAnswerOut:
+    done = "none" if body is None else "stored"
+    changed = await store.write_draft(db, user, body, stamp=stamp)
+    await db.commit()
+    if changed is not None:
+        return _answer(done, copy_id=changed[0], version=changed[1])
+    held = await store.read_draft(db, user)
+    # a page's own late write is only ignored; removing what is already removed is done; anything else is refused
+    if held is not None and (held.writer == stamp.writer or (body is None and held.body is None)):
+        return _answer(done)
+    return _answer("refused")
 
 
 @router.put("/api/builder/draft", response_model=DraftAnswerOut)
 async def write_draft(body: DraftIn, db: Db, user: User, stamp: Annotated[store.Stamp, Depends(_stamp)],
                       calc_settings: Annotated[Mapping[str, Decimal], Depends(get_calc_settings)]) -> DraftAnswerOut:
     check_lots([n for x in body.legs for n in (x.lots, x.base_lots) if n is not None], calc_settings)  # REQ-167 AC-5
-    await store.write_draft(db, user, _subject(body), body.model_dump(mode="json"), stamp=stamp)
-    await db.commit()
-    return DraftAnswerOut(state="stored", reason=None, draft=None)
+    return await _write(db, user, body.model_dump(mode="json"), stamp)
 
 
 @router.delete("/api/builder/draft", response_model=DraftAnswerOut)
-async def delete_draft(db: Db, user: User, subject: Subject, writer: Writer, seq: Seq) -> DraftAnswerOut:
-    await store.write_draft(db, user, subject, None, stamp=store.Stamp(writer, seq))
-    await db.commit()
-    return DraftAnswerOut(state="none", reason=None, draft=None)
+async def delete_draft(db: Db, user: User, stamp: Annotated[store.Stamp, Depends(_stamp)]) -> DraftAnswerOut:
+    return await _write(db, user, None, stamp)
 
 
 @router.get("/api/builder/settings", response_model=SettingsAnswerOut)

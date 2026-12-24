@@ -4752,6 +4752,18 @@
       "DraftAnswerOut": {
         "additionalProperties": false,
         "properties": {
+          "copy_id": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z0-9_\\-.]{1,64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Copy Id"
+          },
           "draft": {
             "anyOf": [
               {
@@ -4775,16 +4787,30 @@
             "enum": [
               "none",
               "stored",
-              "unreadable"
+              "unreadable",
+              "refused"
             ],
             "title": "State",
             "type": "string"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version"
           }
         },
         "required": [
           "state",
           "reason",
-          "draft"
+          "draft",
+          "copy_id",
+          "version"
         ],
         "title": "DraftAnswerOut",
         "type": "object"
@@ -4815,34 +4841,6 @@
               }
             ],
             "title": "Link"
-          },
-          "net_key": {
-            "anyOf": [
-              {
-                "items": {
-                  "$ref": "#/components/schemas/NetRowIn"
-                },
-                "maxItems": 40,
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Net Key"
-          },
-          "paper_id": {
-            "anyOf": [
-              {
-                "exclusiveMaximum": 4.611686018427388e+18,
-                "exclusiveMinimum": 0.0,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Paper Id"
           },
           "payoff_step": {
             "anyOf": [
@@ -4885,32 +4883,6 @@
             ],
             "title": "Range Start"
           },
-          "strategy_id": {
-            "anyOf": [
-              {
-                "exclusiveMaximum": 4.611686018427388e+18,
-                "exclusiveMinimum": 0.0,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Strategy Id"
-          },
-          "strategy_revision": {
-            "anyOf": [
-              {
-                "exclusiveMaximum": 4.611686018427388e+18,
-                "exclusiveMinimum": 0.0,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Strategy Revision"
-          },
           "target_at": {
             "anyOf": [
               {
@@ -4946,10 +4918,6 @@
         },
         "required": [
           "legs",
-          "strategy_id",
-          "strategy_revision",
-          "paper_id",
-          "net_key",
           "view",
           "range_start",
           "range_end",
@@ -5034,10 +5002,6 @@
               }
             ],
             "title": "Expiry"
-          },
-          "fill": {
-            "title": "Fill",
-            "type": "boolean"
           },
           "included": {
             "title": "Included",
@@ -5196,8 +5160,7 @@
           "typed",
           "source",
           "reason_code",
-          "not_live",
-          "fill"
+          "not_live"
         ],
         "title": "DraftLegIn",
         "type": "object"
@@ -5270,10 +5233,6 @@
               }
             ],
             "title": "Expiry"
-          },
-          "fill": {
-            "title": "Fill",
-            "type": "boolean"
           },
           "included": {
             "title": "Included",
@@ -5426,8 +5385,7 @@
           "typed",
           "source",
           "reason_code",
-          "not_live",
-          "fill"
+          "not_live"
         ],
         "title": "DraftLegOut",
         "type": "object"
@@ -5457,31 +5415,6 @@
               }
             ],
             "title": "Link"
-          },
-          "net_key": {
-            "anyOf": [
-              {
-                "items": {
-                  "$ref": "#/components/schemas/NetRowOut"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Net Key"
-          },
-          "paper_id": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Paper Id"
           },
           "payoff_step": {
             "anyOf": [
@@ -5524,28 +5457,6 @@
             ],
             "title": "Range Start"
           },
-          "strategy_id": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Strategy Id"
-          },
-          "strategy_revision": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Strategy Revision"
-          },
           "target_at": {
             "anyOf": [
               {
@@ -5581,10 +5492,6 @@
         },
         "required": [
           "legs",
-          "strategy_id",
-          "strategy_revision",
-          "paper_id",
-          "net_key",
           "view",
           "range_start",
           "range_end",
@@ -8123,6 +8030,42 @@
         "title": "IndicesOut",
         "type": "object"
       },
+      "KeptCopyIn": {
+        "additionalProperties": false,
+        "description": "REQ-154 (ADR-339): the kept unsaved copy this save comes from: its identity, the version the page holds, the\npage load and its counter.",
+        "properties": {
+          "id": {
+            "pattern": "^[0-9a-f]{32}$",
+            "title": "Id",
+            "type": "string"
+          },
+          "seq": {
+            "exclusiveMaximum": 9007199254740992.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Seq",
+            "type": "integer"
+          },
+          "version": {
+            "exclusiveMaximum": 9007199254740992.0,
+            "minimum": 0.0,
+            "title": "Version",
+            "type": "integer"
+          },
+          "writer": {
+            "pattern": "^[A-Za-z0-9\\-]{8,64}$",
+            "title": "Writer",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "version",
+          "writer",
+          "seq"
+        ],
+        "title": "KeptCopyIn",
+        "type": "object"
+      },
       "LabelOut": {
         "additionalProperties": false,
         "properties": {
@@ -8750,66 +8693,6 @@
           "reason"
         ],
         "title": "NetPremiumOut",
-        "type": "object"
-      },
-      "NetRowIn": {
-        "additionalProperties": false,
-        "properties": {
-          "action": {
-            "enum": [
-              "BUY",
-              "SELL"
-            ],
-            "title": "Action",
-            "type": "string"
-          },
-          "contract_id": {
-            "exclusiveMaximum": 4.611686018427388e+18,
-            "exclusiveMinimum": 0.0,
-            "title": "Contract Id",
-            "type": "integer"
-          },
-          "lots": {
-            "exclusiveMinimum": 0.0,
-            "maximum": 1000000000.0,
-            "title": "Lots",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "contract_id",
-          "action",
-          "lots"
-        ],
-        "title": "NetRowIn",
-        "type": "object"
-      },
-      "NetRowOut": {
-        "additionalProperties": false,
-        "properties": {
-          "action": {
-            "enum": [
-              "BUY",
-              "SELL"
-            ],
-            "title": "Action",
-            "type": "string"
-          },
-          "contract_id": {
-            "title": "Contract Id",
-            "type": "integer"
-          },
-          "lots": {
-            "title": "Lots",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "contract_id",
-          "action",
-          "lots"
-        ],
-        "title": "NetRowOut",
         "type": "object"
       },
       "OiRowOut": {
@@ -16398,6 +16281,16 @@
         "additionalProperties": false,
         "description": "Save Draft and Save As (REQ-134 AC-1, AC-2): a new strategy with the name the user typed. The name is optional\nonly so an older client keeps working; it then holds the default (``sf.DEFAULT_STRATEGY_NAME``).",
         "properties": {
+          "kept_copy": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/KeptCopyIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "legs": {
             "items": {
               "$ref": "#/components/schemas/ofo_app__routes__strategies__LegIn"
@@ -16502,6 +16395,17 @@
       "StrategyOut": {
         "additionalProperties": false,
         "properties": {
+          "already_saved": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Already Saved"
+          },
           "created_at": {
             "format": "date-time",
             "title": "Created At",
@@ -21957,16 +21861,6 @@
         "parameters": [
           {
             "in": "query",
-            "name": "subject",
-            "required": true,
-            "schema": {
-              "pattern": "^(new|[1-9][0-9]{0,17})$",
-              "title": "Subject",
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
             "name": "writer",
             "required": true,
             "schema": {
@@ -21983,6 +21877,17 @@
               "exclusiveMaximum": 9007199254740992,
               "exclusiveMinimum": 0,
               "title": "Seq",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "holds",
+            "required": true,
+            "schema": {
+              "exclusiveMaximum": 9007199254740992,
+              "minimum": 0,
+              "title": "Holds",
               "type": "integer"
             }
           }
@@ -22013,25 +21918,6 @@
       },
       "get": {
         "operationId": "read_draft_api_builder_draft_get",
-        "parameters": [
-          {
-            "in": "query",
-            "name": "subject",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "pattern": "^(new|[1-9][0-9]{0,17})$",
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Subject"
-            }
-          }
-        ],
         "responses": {
           "200": {
             "content": {
@@ -22042,16 +21928,6 @@
               }
             },
             "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
           }
         },
         "summary": "Read Draft"
@@ -22077,6 +21953,17 @@
               "exclusiveMaximum": 9007199254740992,
               "exclusiveMinimum": 0,
               "title": "Seq",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "holds",
+            "required": true,
+            "schema": {
+              "exclusiveMaximum": 9007199254740992,
+              "minimum": 0,
+              "title": "Holds",
               "type": "integer"
             }
           }

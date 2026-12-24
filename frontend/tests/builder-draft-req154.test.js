@@ -38,13 +38,12 @@ const CATALOGUE = { underlying: 'NIFTY', contracts: real.legs.map((l) => ({ cont
 const EXPIRY = real.legs[0].expiry
 const keptLeg = (l, over = {}) => ({ underlying: 'NIFTY', instrument_id: l.instrument_id, contract_id: token(l), symbol: l.symbol, expiry: l.expiry,
   instrument_type: l.instrument, strike: l.strike, lot_size: l.lot_size, action: l.action, lots: l.lots, base_lots: null, included: true,
-  planned_entry: l.planned_entry, captured_at: l.captured_at, close_at: null, typed: false, source: null, reason_code: null, not_live: false, fill: false, ...over })
-const draft = (over = {}) => ({ legs: real.legs.slice(1).map((l) => keptLeg(l)), strategy_id: 7, strategy_revision: 3, paper_id: null, net_key: null,
+  planned_entry: l.planned_entry, captured_at: l.captured_at, close_at: null, typed: false, source: null, reason_code: null, not_live: false, ...over })
+const draft = (over = {}) => ({ legs: real.legs.slice(1).map((l) => keptLeg(l)),
   view: 'at_expiry', range_start: null, range_end: null, payoff_step: null, target_level: null, target_at: null, include_booked: true, link: null, ...over })
-const stored = (over) => ({ state: 'stored', reason: null, draft: draft(over) })
+const stored = (over) => ({ state: 'stored', reason: null, draft: draft(over), copy_id: 'copy-1', version: 1 })
 const writes = () => calls.filter((c) => c.url === '/builder/draft' && c.method !== 'GET')
 const strategyWrites = () => calls.filter((c) => c.method !== 'GET' && /^\/(strategies(\/\d+)?|paper\/.*)$/.test(c.url))
-const CHANGED = 'The strategy changed while you were away. Your unsaved edits were not restored.'
 
 beforeEach(() => {
   setActivePinia(createPinia())
@@ -57,6 +56,7 @@ beforeEach(() => {
     'GET /builder/settings': { state: 'none' }, 'PUT /builder/settings': { state: 'stored' },
   }
 })
+const LINK = JSON.stringify({ underlying: 'NIFTY', legs: real.legs.map((l) => ({ instrument_id: l.instrument_id, action: l.action, lots: l.lots, planned_entry: l.planned_entry, captured_at: l.captured_at })) })
 async function openBuilder(query = {}) {
   const router = createRouter({ history: createMemoryHistory(), routes: [
     { path: '/strategy/builder', name: 'strategy-builder-screen', component: StrategyBuilderPage },
@@ -76,18 +76,19 @@ describe('REQ-154: what is sent', () => {
   it('carries only the user choices: no live price and no computed figure, whatever the page leg holds', () => {
     const leg = { id: 'x', ...keptLeg(real.legs[0]), ltp: '120.55', ltp_display: '120.55', planned_entry_display: '39.00', quantity: 65, days_to_expiry: 3, hedge: true, block: {}, price_reason: 'x', replaced_note: 'y' }
     const body = toDraftBody({ legs: [leg], choice: DEFAULT_CHOICE })
-    expect(Object.keys(body.legs[0]).sort()).toEqual(['action', 'base_lots', 'captured_at', 'close_at', 'contract_id', 'expiry', 'fill', 'included', 'instrument_id',
+    expect(Object.keys(body.legs[0]).sort()).toEqual(['action', 'base_lots', 'captured_at', 'close_at', 'contract_id', 'expiry', 'included', 'instrument_id',
       'instrument_type', 'lot_size', 'lots', 'not_live', 'planned_entry', 'reason_code', 'source', 'strike', 'symbol', 'typed', 'underlying'])
+    expect(Object.keys(body).sort()).toEqual(['include_booked', 'legs', 'link', 'payoff_step', 'range_end', 'range_start', 'target_at', 'target_level', 'view'])
     expect(JSON.stringify(body)).not.toMatch(/ltp|120\.55|_display|quantity|hedge/)
   })
-  it('an edit of a saved strategy is written at once, naming the strategy by id and revision only', async () => {
-    const { w } = await openBuilder({ strategy: '7' })
-    expect(writes()).toEqual([]) // opening a saved strategy keeps nothing
+  it('an edit of a new strategy is written at once; opening and editing a saved strategy writes nothing', async () => {
+    const saved = await openBuilder({ strategy: '7' })
+    await removeFirst(saved.w)
+    expect(writes()).toEqual([])
+    const { w } = await openBuilder({ draft: LINK })
     await removeFirst(w)
     const last = writes().at(-1)
-    expect(last.method).toBe('PUT')
-    expect([last.body.strategy_id, last.body.strategy_revision, last.body.legs.length]).toEqual([7, 3, 3])
-    expect(JSON.stringify(last.body)).not.toContain('condor')
+    expect([last.method, last.body.legs.length]).toEqual(['PUT', 3])
   })
 })
 
@@ -96,19 +97,13 @@ describe('REQ-154: when the kept copy is deleted', () => {
     await openBuilder()
     expect(writes()).toEqual([])
   })
-  it('not while the restore read is still out, and not when the draft belongs to another strategy', async () => {
+  it('not while the restore read is still out', async () => {
     answers['GET /builder/draft'] = () => new Promise(() => {})
     await openBuilder()
     expect(writes()).toEqual([])
-    calls.length = 0
-    answers['GET /builder/draft'] = { data: null }
-    answers['GET /builder/draft'] = stored({ strategy_id: 99 })
-    const { w } = await openBuilder({ strategy: '7' })
-    expect(rows(w)).toHaveLength(4)
-    expect(writes()).toEqual([])
   })
   it('Clear all deletes it and Undo writes it back', async () => {
-    const { w } = await openBuilder({ strategy: '7' })
+    const { w } = await openBuilder({ draft: LINK })
     await removeFirst(w)
     await t(w, 'clear-all-legs').trigger('click')
     await t(w, 'clear-confirm-yes').trigger('click')
@@ -119,16 +114,14 @@ describe('REQ-154: when the kept copy is deleted', () => {
     expect(writes().at(-1).method).toBe('PUT')
     expect(writes().at(-1).body.legs).toHaveLength(3)
   })
-  it('a save deletes it', async () => {
-    const { w } = await openBuilder({ strategy: '7' })
+  it('removing the last leg deletes it', async () => {
+    answers['GET /builder/draft'] = stored({ legs: [keptLeg(real.legs[0])] })
+    const { w } = await openBuilder()
     await removeFirst(w)
-    const page = w.findComponent(StrategyBuilderPage)
-    w.findComponent({ name: 'SaveDraftBar' }).vm.$emit('saved', 7, 4, 'NIFTY Oct condor', page.vm.$.setupState.legs)
-    await settle()
     expect(writes().at(-1).method).toBe('DELETE')
   })
   it('"Leave" deletes it; "Stay" does not', async () => {
-    const { w, router } = await openBuilder({ strategy: '7' })
+    const { w, router } = await openBuilder({ draft: LINK })
     await removeFirst(w)
     const dialog = w.findComponent({ name: 'LeaveBuilderDialog' })
     router.push('/elsewhere')
@@ -145,36 +138,17 @@ describe('REQ-154: when the kept copy is deleted', () => {
 })
 
 describe('REQ-154: restore', () => {
-  it('the kept edit of a saved strategy comes back on the same revision, and nothing is saved over the strategy', async () => {
+  it('AC-1: the new strategy comes back on the bare builder, and nothing is saved', async () => {
     answers['GET /builder/draft'] = stored()
-    const { w } = await openBuilder({ strategy: '7' })
+    const { w } = await openBuilder()
     expect(rows(w)).toHaveLength(3)
     expect(t(w, 'drafts-restore-note').exists()).toBe(false)
     expect(strategyWrites()).toEqual([])
     const page = w.findComponent(StrategyBuilderPage).vm.$.setupState
-    expect([page.savedId, page.openStrategy.id, page.openStrategy.revision]).toEqual([null, 7, 3])
-  })
-  it('with no ?strategy= too (any browser)', async () => {
-    answers['GET /builder/draft'] = stored()
-    const { w } = await openBuilder()
-    expect(rows(w)).toHaveLength(3)
-  })
-  it('a newer saved revision: the saved copy is shown with the sentence, the edits are not restored, the stale copy is dropped', async () => {
-    answers['GET /builder/draft'] = stored()
-    answers['GET /strategies/7'] = SAVED(4)
-    for (const query of [{ strategy: '7' }, {}]) {
-      calls.length = 0
-      const { w } = await openBuilder(query)
-      expect(rows(w)).toHaveLength(4)
-      expect(t(w, 'drafts-restore-note').text()).toBe(CHANGED)
-      expect(writes().map((c) => c.method)).toEqual(['DELETE']) // said once, then that subject's stale copy is dropped
-      expect(strategyWrites()).toEqual([])
-      expect(w.findComponent(StrategyBuilderPage).vm.$.setupState.openStrategy.revision).toBe(4)
-      w.unmount()
-    }
+    expect([page.savedId, page.openStrategy]).toEqual([null, null])
   })
   it('a new strategy comes back with its what-if settings', async () => {
-    answers['GET /builder/draft'] = stored({ strategy_id: null, strategy_revision: null, view: 'estimated_now', target_level: '22800' })
+    answers['GET /builder/draft'] = stored({ view: 'estimated_now', target_level: '22800' })
     const { w } = await openBuilder()
     expect(rows(w)).toHaveLength(3)
     const page = w.findComponent(StrategyBuilderPage).vm.$.setupState
@@ -186,15 +160,15 @@ describe('REQ-154: restore', () => {
     const link = JSON.stringify({ underlying: 'NIFTY', legs: real.legs.slice(0, 2).map((l) => ({ instrument_id: l.instrument_id, action: l.action, lots: l.lots, planned_entry: l.planned_entry, captured_at: l.captured_at })) })
     const { w } = await openBuilder({ draft: link })
     await removeFirst(w)
-    answer({ data: stored({ strategy_id: null, strategy_revision: null, link: linkMark(link) }) })
+    answer({ data: stored({ link: linkMark(link) }) })
     await settle()
     expect(rows(w)).toHaveLength(1)
   })
   it('a ?draft= link restores only the edits made from that same link', async () => {
     const link = JSON.stringify({ underlying: 'NIFTY', legs: [{ instrument_id: real.legs[0].instrument_id, action: 'BUY', lots: 1, planned_entry: '1.00', captured_at: real.legs[0].captured_at }] })
-    answers['GET /builder/draft'] = stored({ strategy_id: null, strategy_revision: null, link: linkMark(link) })
+    answers['GET /builder/draft'] = stored({ link: linkMark(link) })
     expect(rows((await openBuilder({ draft: link })).w)).toHaveLength(3)
-    answers['GET /builder/draft'] = stored({ strategy_id: null, strategy_revision: null, link: '00000000' })
+    answers['GET /builder/draft'] = stored({ link: '00000000' })
     expect(rows((await openBuilder({ draft: link })).w)).toHaveLength(1)
   })
   it.each([

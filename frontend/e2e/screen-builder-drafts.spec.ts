@@ -78,7 +78,7 @@ export type Stub = {
   strategiesList: Reply | null; one: Map<number, Reply>; paperOne: Map<number, Reply>
   put: Reply | null; post: Reply | null; patch: Reply | null; del: Reply | null; undelete: Reply | null; restore: Reply | null; historyReply: Reply | null; outcome: Reply | null
   settings: Reply | null; historyOnPut: boolean; undoSeconds: string; depth: Reply | null
-  drafts: Map<string, unknown>; unit: unknown
+  draft: { body: unknown; version: number } | null; unit: unknown
   calls: string[]; bodies: Array<{ call: string; body: any }>; unhandled: string[]
   count: (call: string) => number
 }
@@ -92,7 +92,7 @@ async function stubBuilder(page: Page, over: Partial<Stub> = {}): Promise<Stub> 
   const S: Stub = {
     list: LIST(), saved: new Map([[7, SAVED_7()]]), paper: new Map(), features: [], history: new Map(),
     strategiesList: null, one: new Map(), paperOne: new Map(), put: null, post: null, patch: null, del: null, undelete: null, restore: null, historyReply: null, outcome: null,
-    settings: null, historyOnPut: false, undoSeconds: '10', depth: null, drafts: new Map(), unit: null, calls: [], bodies: [], unhandled: [], count: (call) => S.calls.filter((c) => c === call).length, ...over,
+    settings: null, historyOnPut: false, undoSeconds: '10', depth: null, draft: null, unit: null, calls: [], bodies: [], unhandled: [], count: (call) => S.calls.filter((c) => c === call).length, ...over,
   }
   const serve = async (route: Route, r: Reply | null, fallback: unknown) => {
     if (r?.wait) await r.wait
@@ -109,18 +109,11 @@ async function stubBuilder(page: Page, over: Partial<Stub> = {}): Promise<Stub> 
     if (m !== 'GET') { try { S.bodies.push({ call, body: req.postDataJSON() }) } catch { S.bodies.push({ call, body: null }) } }
     // REQ-154 / REQ-138 AC-2: the builder state the server keeps for the user
     if (pathname === '/api/builder/draft') {
-      // as the real route: one kept copy per subject; a GET with no subject answers the one written last
-      const subject = searchParams.get('subject')
-      if (m === 'PUT') {
-        const body = req.postDataJSON()
-        const key = String(body.paper_id ?? body.strategy_id ?? 'new')
-        S.drafts.delete(key)
-        S.drafts.set(key, body)
-        return route.fulfill({ json: { state: 'stored', reason: null, draft: null } })
-      }
-      if (m === 'DELETE') S.drafts.delete(subject!)
-      const kept = m === 'GET' ? (subject === null ? [...S.drafts.values()].at(-1) : S.drafts.get(subject)) : undefined
-      return route.fulfill({ json: kept ? { state: 'stored', reason: null, draft: kept } : { state: 'none', reason: null, draft: null } })
+      // as the real route: the one kept NEW strategy (never a saved or paper one); the holder rule is proven in tests_app
+      if (m === 'PUT') S.draft = { body: req.postDataJSON(), version: (S.draft?.version ?? 0) + 1 }
+      if (m === 'DELETE') S.draft = null
+      const state = m === 'PUT' ? 'stored' : m === 'GET' && S.draft ? 'stored' : 'none'
+      return route.fulfill({ json: { state, reason: null, draft: m === 'GET' ? S.draft?.body ?? null : null, copy_id: S.draft ? '0'.repeat(32) : null, version: S.draft?.version ?? null } })
     }
     if (pathname === '/api/builder/settings') {
       if (m === 'PUT') S.unit = req.postDataJSON().show_legs_as
@@ -544,15 +537,31 @@ test.describe('Builder: the leave question (ADR-329 (2), REQ-154)', () => {
     await expect(page).toHaveURL(/\/alerts\/active$/)
   })
 
-  test('LV-14 REQ-154 AC-1 a reload of an unsaved strategy restores it (the legs, side, strike, lots, planned entry)', async ({ page }, info) => {
-    // Spec basis: REQ-154 AC-1 ("After a reload, the builder restores the unsaved strategy"); AC-2 (kept on the server); ADR-329 (1) says a reload "loses unsaved legs as it does today"
-    await stubBuilder(page)
-    await openStrategy(page, 7)
+  test('LV-14 REQ-154 AC-1 a reload of an unsaved NEW strategy restores it (the legs, side, strike, lots, planned entry)', async ({ page }, info) => {
+    // Spec basis: REQ-154 AC-1 ("After a reload, the builder restores the unsaved strategy"); AC-2 (kept on the server); ADR-339 (4), proposed
+    const S = await stubBuilder(page)
+    await page.goto(`${BUILDER}?draft=${encodeURIComponent(JSON.stringify({ underlying: 'NIFTY', legs: [
+      { instrument_id: 'NSE_FO:44001', action: 'SELL', lots: 1, planned_entry: '166.55', captured_at: T_NOW },
+      { instrument_id: 'NSE_FO:44002', action: 'SELL', lots: 1, planned_entry: '161.50', captured_at: T_NOW },
+    ] }))}`)
+    await expect(rows(page)).toHaveCount(2)
     await removeLegAt(page, 0)
     await expect(rows(page)).toHaveCount(1)
-    await page.reload()
+    await expect.poll(() => (S.draft?.body as { legs: unknown[] } | undefined)?.legs.length).toBe(1)
+    await page.goto(BUILDER) // no link: only the kept copy can bring the leg back
     await shot(page, `NEW-T60-${info.project.name}`)
     await expect(rows(page)).toHaveCount(1)
+  })
+
+  test('LV-15 an edited SAVED strategy is not kept: the line says so, and a reload shows the saved legs', async ({ page }) => {
+    // Spec basis: ADR-339 (4), proposed (only a never-saved strategy is kept); ADR-330 (34) (the line)
+    const S = await stubBuilder(page)
+    await openStrategy(page, 7)
+    await removeLegAt(page, 0)
+    await expect(page.getByTestId('unsaved-reload-note')).toBeVisible()
+    await page.reload()
+    await expect(rows(page)).toHaveCount(2)
+    expect(S.count('PUT /api/builder/draft')).toBe(0)
   })
 })
 
@@ -655,7 +664,7 @@ test.describe('Builder: the replace question on a draft link (ADR-328 (2), REQ-1
   test('RP-8 A11 a pasted address (a full page load) of another draft link asks before the kept legs are replaced: Cancel keeps 2 legs, Replace shows 1', async ({ page }) => {
     // Spec basis: REQ-154 AC-1; ADR-330 (34) (the "reload or pasted link loses the legs" sentences hold only until REQ-154 is built); ADR-339 (6) (PROPOSED, not owner-approved)
     const S = await stubBuilder(page)
-    const keptLegs = () => (S.drafts.get('new') as { legs: unknown[] } | undefined)?.legs.length
+    const keptLegs = () => (S.draft?.body as { legs: unknown[] } | undefined)?.legs.length
     await page.goto(draftLink(draftA))
     await expect(rows(page)).toHaveCount(2)
     await expect.poll(keptLegs).toBe(2) // A is on the server before the next load
