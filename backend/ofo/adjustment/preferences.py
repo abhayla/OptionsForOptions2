@@ -44,6 +44,7 @@ TWO_EXPIRY_DAY_BASIS: Final = "adjustments.two_expiry_day_basis"  # ADR-358
 TRUE_AFTER_ADJUSTMENT: Final = "adjustments.true_after_adjustment"  # ADR-358
 STOP_AFTER_ADJUSTMENT: Final = "adjustments.stop_after_adjustment"  # ADR-358
 PART_EXIT_COUNTS: Final = "adjustments.part_exit_counts"  # ADR-358
+PART_EXIT_NOT_COUNTED: Final = 2  # its registry.json choice "No"
 SIDE_CLOSED: Final = "adjustments.side_closed"  # ADR-358
 ATTACH_ACTIVE_PLAYBOOK: Final = "adjustments.attach_active_playbook"  # ADR-358
 SUGGESTION_ORDER: Final = "adjustments.suggestion_order"  # ADR-358
@@ -105,4 +106,4 @@ def from_values(values: Mapping[str, Decimal]) -> Preferences:
     compare = CompareView(v(COMPARE_RANGE_PERCENT), int(v(COMPARE_STEPS)), v(COMPARE_MOVE_SMALL),
                           v(COMPARE_MOVE_LARGE))
     return Preferences(approach, v(NEAR_LEVEL_PERCENT), hhmm_text(v(GAP_AT_OPEN_UNTIL)), compare,
-                       values.get(PART_EXIT_COUNTS) != 2)
+                       values.get(PART_EXIT_COUNTS) != PART_EXIT_NOT_COUNTED)

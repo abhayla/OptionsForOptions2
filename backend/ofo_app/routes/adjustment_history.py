@@ -354,7 +354,7 @@ async def closed_figures_many(db: Any, user_ref: str, strategy_ids: list[int], r
     return {i: _closed_one(i, by_id.get(i, ()), found, rates, part_counts) for i in ids}
 
 
-def _closed_one(strategy_id: int, orders: Any, found: dict, rates: ChargeRates | None,  # noqa: PLR0913
+def _closed_one(strategy_id: int, orders: Any, found: dict, rates: ChargeRates | None,
                 part_counts: bool) -> dict:
     if not orders:
         return _none_figures()

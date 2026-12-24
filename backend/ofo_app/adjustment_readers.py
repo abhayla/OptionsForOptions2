@@ -31,7 +31,7 @@ from types import SimpleNamespace
 from typing import Any
 
 from ofo.adjustment.approaches import ChainRow, EntryFacts, Position, PositionLeg, entry_facts_of
-from ofo.adjustment.preferences import PART_EXIT_COUNTS
+from ofo.adjustment.preferences import PART_EXIT_COUNTS, PART_EXIT_NOT_COUNTED
 from ofo.charges import ChargeRates
 from ofo.charges.paper_charges import PaperFill, paper_charges
 from ofo.charges.round_trip import ChargesNotComputable
@@ -434,12 +434,9 @@ def history_count(orders: Any, is_option: Any, part_exit_counts: bool = True) ->
     return history.totals.adjustments_used
 
 
-_PART_EXIT_NOT_COUNTED = 2  # registry.json choice "No"
-
-
 async def part_exits_count(db: Any, user_ref: str) -> bool:
     """ADR-358: does a part exit use up an adjustment for this user? Default (and unreadable): yes, as ADR-255."""
-    return await preferences_store.value_or_default(db, user_ref, PART_EXIT_COUNTS) != _PART_EXIT_NOT_COUNTED
+    return await preferences_store.value_or_default(db, user_ref, PART_EXIT_COUNTS) != PART_EXIT_NOT_COUNTED
 
 
 async def counted_adjustments(db: Any, user_ref: str, orders: Any, is_option: Any) -> int | None:

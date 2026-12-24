@@ -90,9 +90,9 @@ from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validato
 from sqlalchemy.exc import SQLAlchemyError
 
 from ofo_app import (
-    auto_plan,
     actionable_alerts,
     alert_title,
+    auto_plan,
     held_entry_store,
     market_read,
     may_act,

@@ -24,11 +24,10 @@ from decimal import Decimal
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends
-from ofo.adjustment import level_watch
+from ofo.adjustment import level_watch, popup_quiet
+from ofo.adjustment import stop_lines as sl
 from ofo.adjustment.held_reasons import HELD_TEXT_IDS
 from ofo.adjustment.playbook_eval import TIME_TRIGGERS, is_day_rule_id, is_situation_rule_id
-from ofo.adjustment import popup_quiet
-from ofo.adjustment import stop_lines as sl
 from ofo.adjustment.popup_quiet import QUIET_PERIOD, popup_due, quiet_period
 from ofo.errors import render
 from ofo.errors.explanations import DAY_RULE_GENERIC_TEXT, LEVEL_WATCH_LABEL_TEXT, render_explanation

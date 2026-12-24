@@ -6,6 +6,7 @@ import asyncio
 import collections
 import datetime as dt
 from decimal import Decimal
+from http import HTTPStatus
 from types import SimpleNamespace
 
 import pytest
@@ -51,9 +52,9 @@ async def _due(db, monkeypatch, value: str | None, minute: int) -> dict[int, boo
     app.dependency_overrides[route.get_rule_reader] = lambda: read
     async with _client(app) as c:
         if value is not None:
-            assert (await c.post(f"{PREFS}/{KEY}", json={"value": value})).status_code == 200
+            assert (await c.post(f"{PREFS}/{KEY}", json={"value": value})).status_code == HTTPStatus.OK
         reply = await c.get("/api/adjustment-opportunities")
-    assert reply.status_code == 200, reply.text
+    assert reply.status_code == HTTPStatus.OK, reply.text
     return {i: r["popup_due"] for i, r in _records(reply.json()).items()}
 
 
