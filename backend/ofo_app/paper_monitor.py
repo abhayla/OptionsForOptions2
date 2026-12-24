@@ -179,7 +179,7 @@ class PaperMonitor:
     _held_count: int | None = None  # last logged count (class default: tests skip __init__)
     #: (monotonic time, stops judged: trigger ids) of the last pass's report (class default: tests skip __init__)
     _claim: tuple[float, frozenset[int]] | None = None
-    #: index-exit trigger id -> (underlying, the contracts it would close), from the last reload (class default too)
+    #: trigger id -> (underlying, the contracts it would close), from the last reload (class default too)
     _exit_legs: Mapping[int, tuple[str, tuple[Any, ...]]] | None = None
     _real_strategies: frozenset[int] | set[int] = frozenset()  # class default: tests skip __init__
     def __init__(self, sessions: Sessions, feed: Callable[[], LiveFeed | None], *,  # noqa: PLR0913 - seams
@@ -237,7 +237,7 @@ class PaperMonitor:
         ``monitoring_state.WATCH_FRESH_S`` is no claim. An index exit whose legs are not priced now is left out."""
         if self._claim is None or self._monotonic() - self._claim[0] > monitoring_state.WATCH_FRESH_S:
             return frozenset()
-        return self._claim[1] - self._unpriced_exits(self._claim[1])
+        return self._claim[1] - set(self._cannot_run([w for w in self._exits if w.armed.trigger.id in self._claim[1]]))
 
     def watched(self) -> dict[str, int]:
         return {k: len(v) for k, v in self._watch.items()}
@@ -306,10 +306,12 @@ class PaperMonitor:
                 if key is not None:
                     watch.setdefault(key, []).append(_Watch(a, key))
             self._watch = watch
-            # what each index exit would close (``_fire``: a real position's still-open legs, else the book's)
-            self._exit_legs = {a.trigger.id: (a.underlying, tuple(
-                found[c] for c in real.get(a.trigger.strategy_id, open_ids[a.trigger.strategy_id])))
-                for a in armed if a.trigger.kind == "conditional_exit"}
+            # what each exit would close (``_fire``: a leg stop its own contract; an index exit a real position's
+            # still-open legs, else the book's)
+            self._exit_legs = {a.trigger.id: (a.underlying, tuple(found[c] for c in (
+                real.get(a.trigger.strategy_id, open_ids[a.trigger.strategy_id])
+                if a.trigger.kind == "conditional_exit" else [a.trigger.contract_id]) if c is not None))
+                for a in armed}
             # a waiting stop is priced but never judged as a stop: it makes no trade read "watched"
             # due at once after "continue", else REARM_AFTER past the fire
             self._waiting = [] if feed is None else [
@@ -695,28 +697,40 @@ class PaperMonitor:
         await self._report_exits(judged, not_run, unread, now)
         return fired
 
-    def _unpriced_exits(self, claimed: frozenset[int]) -> set[int]:
-        """Of the ``claimed`` stops, the index exits that could not run if crossed now (``_exit_prices``' own rule:
-        every leg it would close is a live contract with a live price here). Read only where a claim is told (the
-        words; nothing else reads this, the trigger is still compared with every reading). A failed read: no claim."""
+    def _cannot_run(self, watches: Sequence[_Watch]) -> dict[int, str]:
+        """Trigger id -> why, for each exit that could not run if crossed now, by ``_fire``'s own rule: the contracts it
+        would close that have not expired (ADR-362: an expired leg waits, it holds nothing back) must be live
+        contracts, and an index exit needs a live price here for each. Every contract expired: nothing is left to exit.
+        Read only where a claim is told (the words; the trigger is still compared with every reading). A failed read:
+        no claim."""
         feed = self._feed
-        ids = [w.armed.trigger.id for w in self._exits
-               if w.armed.trigger.kind == "conditional_exit" and w.armed.trigger.id in claimed]
-        wanted: dict[str, set[str]] = {}
-        for tid in ids:
+        now = feed.ctx.clock() if feed is not None else datetime.datetime.now(datetime.UTC)
+        out: dict[int, str] = {}
+        needs: dict[int, tuple[str, set[str]]] = {}
+        for w in watches:
+            tid = w.armed.trigger.id
             underlying, legs = (self._exit_legs or {}).get(tid, ("", ()))
-            wanted.setdefault(underlying, set()).update(c.feed_key for c in legs if c.feed_key is not None)
+            live = [c for c in legs if not expired.is_past_expiry(c, now)]
+            if legs and not live:
+                out[tid] = monitoring_state.LEG_EXPIRED
+            elif feed is None or any(c.state != tracked_contracts.LIVE or c.feed_key is None for c in live):
+                out[tid] = monitoring_state.EXIT_NOT_PRICED
+            elif w.armed.trigger.kind == "conditional_exit":
+                needs[tid] = underlying, {c.feed_key for c in live}
+        wanted: dict[str, set[str]] = {}
+        for underlying, keys in needs.values():
+            wanted.setdefault(underlying, set()).update(keys)
         priced: set[str] = set()
         for underlying, keys in wanted.items():
-            if feed is None or not keys:
+            if not keys:
                 continue
             try:
                 answers = self._leg_prices(feed, underlying, sorted(keys))
                 priced |= {k for k, p in answers.items() if paper.is_live(p) and p.price is not None}
             except Exception as exc:  # noqa: BLE001 - a reader that cannot answer: no claim
                 log.warning("paper monitor: the exit legs' prices could not be read: %s", type(exc).__name__)
-        return {tid for tid in ids if not all(c.state == tracked_contracts.LIVE and c.feed_key in priced
-                                              for c in (self._exit_legs or {}).get(tid, ("", ()))[1])}
+        out.update((tid, monitoring_state.EXIT_NOT_PRICED) for tid, (_u, keys) in needs.items() if keys - priced)
+        return out
 
     def _not_judged(self) -> dict[int, str]:
         """Every exit of the list is reported not run: no feed, or the book unread for longer than allowed (the real
@@ -753,8 +767,22 @@ class PaperMonitor:
             return
         if self._exits_publisher is None or self._exits_publisher[0] is not client:
             self._exits_publisher = (client, monitoring_state.ExitsPublisher(client))
-        await self._exits_publisher[1].publish(watching, not_run, now,
-                                               stops=stops_judged - self._unpriced_exits(stops_judged))
+        why = self._cannot_run(judged)
+        await self._exits_publisher[1].publish(watching, not_run, now, armed={
+            w.armed.trigger.id: monitoring_state.Armed(
+                w.armed.trigger.strategy_id,
+                monitoring_state.INDEX_EXIT if w.armed.trigger.kind == "conditional_exit" else monitoring_state.LEG_STOP,
+                self._why_not(w, unread, why.get(w.armed.trigger.id, ""))) for w in judged})
+
+    def _why_not(self, w: _Watch, unread: set[int], cannot: str) -> str:
+        """Why a loaded exit is not claimed; "" = it is judged now and could run (the same rule as ``stops_judged``)."""
+        a = w.armed.trigger
+        if a.strategy_id in self._na_strategies:
+            return self._na_strategies[a.strategy_id]
+        if cannot == monitoring_state.LEG_EXPIRED:
+            return cannot  # it has no price BECAUSE it expired: that is the reason said
+        return _why_of(w) if a.id in unread else cannot or (
+            monitoring_state.EXIT_NOT_PRICED if a.id in self._blocked else "")
 
     async def _fire_guarded(self, w: _Watch, price: paper.Price, now: datetime.datetime) -> bool:
         self._telling = {}

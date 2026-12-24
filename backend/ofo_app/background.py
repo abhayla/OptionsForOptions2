@@ -131,12 +131,11 @@ from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import Any, Final
 
-from ofo.adjustment import alert_gate, alert_presets, gate_readings, level_watch, monitor_pause
+from ofo.adjustment import alert_gate, alert_presets, exits_now, gate_readings, level_watch, monitor_pause
 from ofo.adjustment import playbook_eval as pe
 from ofo.adjustment import stop_lines as sl
 from ofo.adjustment.preferences import Preferences
 from ofo.adjustment.preferences import from_values as prefs_from_values
-from ofo.checks.time_of_day import time_exit_parts
 from ofo.engine.black_scholes import Greeks, year_fraction
 from ofo.engine.legs import Instrument
 from ofo.engine.model import expiry_model, iv_price
@@ -203,7 +202,13 @@ class PriceState(enum.Enum):
     CHECK_FAILED = "check_failed"
     EXPIRY_KIND_UNKNOWN = "expiry_kind_unknown"  # FE2: kind not known and no exit rule can be checked (REQ-115)
     WAITING_SETTLEMENT = "waiting_settlement"  # ADR-362: no exit rule can be checked until an expired leg settles
+    NO_EXIT_CAN_RUN = "no_exit_can_run"  # ADR-362 (6): the check ran, and none of the trade's exits can run now
     USER_PAUSED = "user_paused"  # A-38: the user paused adjustment checks until a time (module docstring, step 6)
+
+
+#: the pauses of a trade whose check RAN and found no exit that can run now: its other rules are still being checked
+_NO_EXIT: Final = frozenset({PriceState.EXPIRY_KIND_UNKNOWN, PriceState.WAITING_SETTLEMENT,
+                             PriceState.NO_EXIT_CAN_RUN})
 
 
 @dataclass(frozen=True)
@@ -1137,6 +1142,8 @@ class Worker:
         self._checked_body: dict[int, Any] = {}  # J3: the plan body each strategy's last check ran with
         #: FE2 (FD2 hand-over): strategy -> rule id -> value of each rule its last check evaluated (``rule_readings``)
         self._rule_values: dict[int, dict[str, Decimal]] = {}
+        #: ADR-362 (6): the plan's exits the last check found cannot run now, each with its reason
+        self._exits_off: dict[int, tuple[monitoring_state.ExitOff, ...]] = {}
         self._rule_values_sent: tuple[Any, datetime.datetime | None] = ((), None)
         #: FE2 item 7 (#864): the expiry kind of each (underlying, nearest expiry) the checks use; the lister gives it
         #: the reader (``reader_kinds_kwargs``) so the catalogue is not read per strategy on every re-read
@@ -1313,7 +1320,8 @@ class Worker:
             self._fp_kept.pop(sid, None)
         for sid in [k for k in self.status if k not in body and k not in unread]:
             # FE2 #878: a strategy that left the list is not watched: no ACTIVE entry stays published for it
-            for kept in (self.status, self.paused_reason, self.paused_why, self.user_paused_until, self._owed):
+            for kept in (self.status, self.paused_reason, self.paused_why, self.user_paused_until, self._owed,
+                         self._exits_off):
                 kept.pop(sid, None)
         for sid in [k for k in self._gate_events if k not in body and k not in unread]:  # a plan change keeps them
             gone = self._gate_events.pop(sid)
@@ -1996,38 +2004,34 @@ class Worker:
         # the check travels with each rule's sample: the event it confirms takes its words from it (#709 item 7)
         sampled = {rid: (dataclasses.replace(spec, sample=ctx), v)
                    for rid, (spec, v) in gate_readings.readings(ev, stops=sl.plan_exit_rule_ids(w.body)).items()}
-        self._note_rules(w, state, sampled)
+        self._note_rules(w, state, sampled, exits_now.exits_now(w.body, ev, now.astimezone(IST).date()))
         await self._gate_step(w, now, preset, sampled)
         return True
 
-    def _note_rules(self, w: Watched, state: pe.StrategyState,
-                    sampled: Mapping[str, Any]) -> None:
-        """FE2 (FD2 hand-over): keep this check's rule values for ``rule_readings``; and when the expiry kind is not
-        known and NO exit rule of the plan could be checked (every one answers "not checked"), the trade is published
-        paused with ``expiry_kind_unknown``: never shown as watched with no exit that can run (REQ-115 AC-4)."""
+    def _note_rules(self, w: Watched, state: pe.StrategyState, sampled: Mapping[str, Any],
+                    exits: Sequence[exits_now.ExitNow]) -> None:
+        """FE2 (FD2 hand-over): keep this check's rule values for ``rule_readings``. ADR-362 (6): the trade is published
+        watched only when at least one of the plan's exits can really run now (REQ-115 AC-4); each other one is
+        published with its reason, whatever the answer. Paused here says why: the expiry kind is not known, an expired
+        leg waits for its settlement, or neither (``no_exit_can_run``). The paper monitor's own exits (an index exit, a
+        leg stop) are not known here: ``monitoring_state.read_states`` adds them."""
         sid = w.strategy_id
         self._rule_values[sid] = {rid: v for rid, (_spec, v) in sampled.items()
                                   if isinstance(v, Decimal) and v.is_finite()}
-        checked = {rid for rid, (_spec, v) in sampled.items() if v is not None}
-        why = (PriceState.EXPIRY_KIND_UNKNOWN if state.days_left is None else
-               PriceState.WAITING_SETTLEMENT if state.waiting_settlement and not self._time_exit_ahead(w) else None)
-        if why is not None and not checked & sl.plan_exit_rule_ids(w.body):
+        self._exits_off[sid] = tuple(monitoring_state.ExitOff(x.rule_id if x.rule_id in sl.PLAN_EXIT_RULES
+                                                              else x.trigger_id, x.code, x.slots)
+                                     for x in exits if x.code is not None)
+        if not any(x.code is None for x in exits):
+            why = (PriceState.EXPIRY_KIND_UNKNOWN if state.days_left is None else
+                   PriceState.WAITING_SETTLEMENT if state.waiting_settlement else PriceState.NO_EXIT_CAN_RUN)
             self.status[sid] = MonitoringStatus.PAUSED
             self.paused_reason[sid] = why
             self._owed[sid] = why  # FE3 F1: kept until a check finds an exit that can run
             self.paused_why.pop(sid, None)
-        elif self._owed.get(sid) in (PriceState.EXPIRY_KIND_UNKNOWN, PriceState.WAITING_SETTLEMENT):
-            # this check found an exit that can run
+        elif self._owed.get(sid) in _NO_EXIT:  # this check found an exit that can run
             del self._owed[sid]
             self.status[sid] = MonitoringStatus.ACTIVE
             self.paused_reason.pop(sid, None)
-
-    @staticmethod
-    def _time_exit_ahead(w: Watched) -> bool:
-        """ADR-362: the plan has its own time exit, which runs on its day whatever the expired leg does (a time exit
-        that waits for its day is not checked today, yet nothing about it is paused)."""
-        guards = w.body.get("guards")
-        return time_exit_parts(guards.get("time_exit") if isinstance(guards, Mapping) else None) is not None
 
     async def _publish_rule_values(self) -> None:
         """Once per cycle (FD2 item 4): every monitored strategy's rule values, when they changed or 10 s have passed
@@ -2038,7 +2042,8 @@ class Worker:
         now = self._clock()
         monitored = {w.strategy_id for w in self.monitors}
         values = {(sid, rid): v for sid, d in self._rule_values.items()  # a trade not watched has no current value
-                  if sid in monitored and self.status.get(sid) is MonitoringStatus.ACTIVE for rid, v in d.items()}
+                  if sid in monitored and (self.status.get(sid) is MonitoringStatus.ACTIVE
+                                           or self.paused_reason.get(sid) in _NO_EXIT) for rid, v in d.items()}
         shown = tuple(sorted((k, str(v)) for k, v in values.items()))
         last, sent_at = self._rule_values_sent
         if shown == last and sent_at is not None and (now - sent_at).total_seconds() < monitoring_state.REFRESH_S:
@@ -2395,7 +2400,7 @@ class Worker:
         monitored = {w.strategy_id for w in self.monitors}  # FE2 review F2: what is not monitored is never published
         await self._monitoring.publish({k: v for k, v in self.status.items() if k in monitored},
                                        self.paused_reason, self.paused_why, self._clock(),
-                                       self._readings, self._market_open_now())
+                                       self._readings, self._market_open_now(), self._exits_off)
 
     def _market_open_now(self) -> bool | None:
         """Lane B1b item 6 (FE4 F7): the worker's ONE market answer of this cycle, carried by the snapshot (its ``at``

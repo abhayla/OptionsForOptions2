@@ -21,7 +21,8 @@ from collections.abc import Mapping
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends
-from ofo.errors.explanations import EXPLANATIONS, render_explanation
+from ofo.errors import render
+from ofo.errors.explanations import EXIT_NAME_TEXT, EXPLANATIONS, join_explanations, render_explanation
 from ofo.timeutil import IST
 from sqlalchemy import text
 
@@ -46,6 +47,10 @@ class MonitoringOut(ApiModel):
     reason_text: CatalogueText | None
     since_at: datetime.datetime | None
     since_text: CatalogueText | None
+    #: ADR-362 (6): the exits of this trade that cannot run now, each with its reason; None = none is known
+    exits_off_text: CatalogueText | None = None
+    #: True: the worker still checks this trade's adjustment rules, although none of its exits can run now
+    rules_checked: bool = False
 
 
 class MonitoringListOut(ApiModel):
@@ -85,6 +90,30 @@ def watcher_line(beat: datetime.datetime | None, found: Mapping[int, ms.Entry]) 
     return render_explanation("monitoring_watcher_running", time=beat)
 
 
+def _exit_off(x: ms.ExitOff, names: tuple[str, ...]) -> Any:
+    """``names``: every exit that has this one's reason."""
+    name = tuple(dict.fromkeys(n if n in EXIT_NAME_TEXT else "other" for n in names))
+    if x.code.startswith("adjust_trigger_"):
+        try:
+            return render_explanation("monitoring_exit_off", exit=name, reason=render(x.code, **dict(x.slots)))
+        except (KeyError, TypeError, ValueError):  # a reason this catalogue does not hold: still named, never dropped
+            log.warning("monitoring state: the reason of an exit could not be worded: %s", x.code[:64])
+    known = f"monitoring_exit_off_{x.code}"
+    return render_explanation(known if known in EXPLANATIONS else "monitoring_exit_off_unknown", exit=name)
+
+
+def exits_off_text(e: ms.Entry) -> Any:
+    """ADR-362 (6): every exit that cannot run now, by name and with its reason. Said while the trade is being checked;
+    a pause of everything (no price, market closed, no worker) has its own one reason and no list."""
+    if not e.exits_off or not (e.status == ms.ACTIVE or e.worker_active or e.reason in ms.NO_EXIT_REASONS):
+        return None
+    names: dict[tuple, list[ms.ExitOff]] = {}
+    for x in e.exits_off:  # one sentence per reason, with every exit it holds for
+        names.setdefault((x.code, x.slots), []).append(x)
+    lines = [_exit_off(xs[0], tuple(x.name for x in xs)) for xs in names.values()]
+    return render_explanation("monitoring_exits_off", exits=join_explanations(lines, " "))
+
+
 def compose(found: Mapping[int, ms.Entry], ids: list[int], now: datetime.datetime,
             unplanned: frozenset[int] = frozenset()) -> list[MonitoringOut]:
     """One answer per asked id, in order; an id with no entry, or an entry not clearly active, is paused. ``unplanned``:
@@ -97,7 +126,8 @@ def compose(found: Mapping[int, ms.Entry], ids: list[int], now: datetime.datetim
         since_text = None if clock is None else render_explanation("monitoring_since", time=clock)
         if e.status == ms.ACTIVE:
             out.append(MonitoringOut(strategy_id=sid, watch_state="active", reason="active", badge_text=None,
-                                     health_text=None, reason_text=None, since_at=since, since_text=since_text))
+                                     health_text=None, reason_text=None, since_at=since, since_text=since_text,
+                                     exits_off_text=exits_off_text(e), rules_checked=True))
             continue
         code = ms.sentence_code(e)  # RA item 2 (N2): the why, else the reason, else unknown
         if f"monitoring_why_{code}" not in EXPLANATIONS:  # FD2 item 4: a code with no catalogue sentence yet
@@ -109,7 +139,8 @@ def compose(found: Mapping[int, ms.Entry], ids: list[int], now: datetime.datetim
                                  badge_text=render_explanation("monitoring_badge"),
                                  health_text=render_explanation("monitoring_health_unknown"),
                                  reason_text=render_explanation(f"monitoring_why_{code}"),
-                                 since_at=since, since_text=since_text))
+                                 since_at=since, since_text=since_text, exits_off_text=exits_off_text(e),
+                                 rules_checked=e.reason in ms.NO_EXIT_REASONS))
     return out
 
 

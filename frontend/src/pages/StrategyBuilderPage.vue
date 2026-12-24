@@ -28,7 +28,7 @@ import StrategyActions from '@/components/strategy/StrategyActions.vue'
 import TrackingPanel from '@/components/strategy/TrackingPanel.vue'
 import PlanWatch from '@/components/strategy/PlanWatch.vue'
 import MonitoringBadge from '@/components/common/MonitoringBadge.vue'
-import { useMonitoringState } from '@/lib/monitoringState'
+import { rulesUnwatched, useMonitoringState } from '@/lib/monitoringState'
 import AdjustSteps from '@/components/strategy/AdjustSteps.vue'
 import { ADD_TO_PAPER_LABEL, PAPER_PLACED_NOT_REFRESHED_TEXT, PAPER_STATE, addToPaper as postPaperOrders, STOP_REPLY_UNREADABLE_TEXT, cancelledStopLines, paperPostOutcome } from '@/lib/tracking'
 import PaperConfirmDialog from '@/components/strategy/PaperConfirmDialog.vue'
@@ -724,7 +724,7 @@ const planWatchId = computed(() => (Number.isInteger(savedId.value) ? savedId.va
 // issue 627: the Compare view (?adjust=N) is a running trade too; only a trade the server calls Draft or Completed is left out (an unread one is kept)
 const compareWatchId = computed(() => { const row = bookRows.value[adjustId.value]; return adjustId.value && (isRunning(row) || isUnknownStatus(row)) ? adjustStrategyId.value : null })
 const monitoring = useMonitoringState(() => [adjustId.value ? compareWatchId.value : planWatchId.value].filter(Boolean)) // Lane Y item 1: one read
-const planUnwatched = computed(() => monitoring.entryOf(planWatchId.value)?.watch_state !== 'active') // no answer yet = not watched
+const planUnwatched = computed(() => rulesUnwatched(monitoring.entryOf(planWatchId.value)))
 const paperTotal = computed(() => (paper.value ? paperPnlBlock(paper.value.book, paperBookFailed.value) : null))
 function reviewPending(fromExit = false, only = null, info = null) { // the "Review and add" button passes its click event: only `true` marks an Exit; `only`: ADR-330 (49), a leg's own exit rows
   if (editsPending.value) return // the orders are built from the legs: not while an edit is still on its way

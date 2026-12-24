@@ -195,6 +195,8 @@ def _pack(x: Any) -> Any:
     raise TypeError(f"not a storable value: {type(x).__name__}")
 
 
+pack = _pack  # the monitoring snapshot carries its reasons' values in the same form
+
 _TYPED: Final = {"D": Decimal, "datetime": datetime.datetime.fromisoformat, "date": datetime.date.fromisoformat,
                  "time": datetime.time.fromisoformat}
 
@@ -213,6 +215,8 @@ def _unpack(x: Any) -> Any:
                 return got
     raise ValueError("not a stored value")
 
+
+unpack = _unpack
 
 _HIT: Final = ("trigger_id", "value", "threshold", "cmp", "fired", "beyond", "side")
 _RESULTS: Final = {

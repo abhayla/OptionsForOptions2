@@ -1686,6 +1686,10 @@ _TRIGGER_TEMPLATES: tuple[MessageTemplate, ...] = (
     _gate("adjust_trigger_waits_expiry_day", _UI, 566, "Waiting: this rule acts on expiry day only ({day}).",
           "It raises no alert before then.", _TRIG_BLOCKED, "Nothing to do; it is checked again at the next check.",
           {"day": Date}),
+    # ADR-362 (6) (proposed), pending owner read: why a time exit cannot run today
+    _trig("time_exit_day_passed", 719, "Its day, {day}, has passed, so it will not run.", {"day": Date}),
+    _trig("time_exit_waits_day", 720, "It runs on {day}, not today.", {"day": Date}),
+    _trig("time_exit_no_rule", 721, "No rule of this trade's plan reads it, so it will not run."),
     _trig("missing_today", 567, "Today's date not available."),
     _trig("missing_adx", 564, "Trend strength (ADX) not available."),
     _trig("adx_unusable", 565, "Trend strength (ADX) is not between 0 and 100."),

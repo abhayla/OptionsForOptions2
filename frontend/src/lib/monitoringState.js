@@ -31,6 +31,10 @@ export function entryFor(map, id, failed = false) {
   return { watch_state: 'paused', strategy_id: id, reason: failed ? 'unreadable' : 'not_listed', badge_text: MONITORING_UNREAD_BADGE, health_text: MONITORING_UNREAD_HEALTH, reason_text: MONITORING_UNREAD_REASON, since_text: null }
 }
 
+/** issue 627: true while the worker does not check this trade's rules (no answer yet = it does not). ADR-362 (6): a trade paused
+ *  only because none of its exits can run now still has its other rules checked, as the server says (`rules_checked`). */
+export const rulesUnwatched = (e) => e?.watch_state !== 'active' && e?.rules_checked !== true
+
 /** The page's one read, repeated on a timer; `loaded` is false until the first answer (nothing is shown before it). */
 export function useMonitoringState(idsOf) {
   const ids = computed(() => [...new Set(idsOf())].filter((i) => Number.isInteger(i)).sort((a, b) => a - b))

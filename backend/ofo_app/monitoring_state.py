@@ -36,11 +36,11 @@ import json
 import logging
 import uuid
 from collections.abc import Callable, Iterable, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from decimal import Decimal, InvalidOperation
 from typing import Any, Final
 
-from ofo_app import feed_bus
+from ofo_app import check_results, feed_bus
 
 log = logging.getLogger(__name__)
 
@@ -72,6 +72,24 @@ def key() -> str:
     return f"{feed_bus.KEY_PREFIX}:background:monitoring"
 
 
+#: the reasons of a trade whose check RAN and found no exit that can run now (ADR-362 (6)): its adjustment rules are
+#: still being checked, and an index exit or a leg stop the paper monitor claims makes the trade watched after all
+NO_EXIT_REASONS: Final = frozenset({"waiting_settlement", "expiry_kind_unknown", "no_exit_can_run"})
+INDEX_EXIT: Final = "index_exit"
+LEG_STOP: Final = "leg_stop"
+LEG_EXPIRED: Final = "leg_expired"  # the why of an exit whose every contract has expired
+
+
+@dataclass(frozen=True)
+class ExitOff:
+    """One exit of a trade that cannot run now. ``name``: the plan rule's fixed id, or INDEX_EXIT / LEG_STOP; ``code``:
+    a catalogue reason of the evaluator (``adjust_trigger_*``) or a ``why`` of the paper monitor; ``slots``: its
+    values. The words are the route's (``monitoring_status``)."""
+    name: str
+    code: str
+    slots: tuple[tuple[str, Any], ...] = ()
+
+
 @dataclass(frozen=True)
 class Entry:
     """One strategy's monitoring answer. ``since`` None = not known (a worker that is down says nothing of when)."""
@@ -82,6 +100,8 @@ class Entry:
     since: datetime.datetime | None
     #: paused ONLY by the monitor's exit report: the worker itself says it is watching (its checks keep the age rule)
     worker_active: bool = field(default=False, compare=False)
+    #: ADR-362 (6): the exits of the trade that cannot run now, whatever the status
+    exits_off: tuple[ExitOff, ...] = field(default=(), compare=False)
 
 
 #: the ``why`` codes that name their own sentence (``monitoring_why_<code>``); any other ``why`` (the worker's own free
@@ -91,7 +111,7 @@ SENTENCE_WHYS: Final = frozenset({INDEX_NOT_LIVE, LEG_NOT_LIVE, EXIT_NOT_PRICED,
 #: every ``reason`` a pause can carry (the worker's ``PriceState`` pauses and the reader's own)
 SENTENCE_REASONS: Final = frozenset({WORKERS_DOWN, NO_BUS, STATE_UNREADABLE, NOT_LISTED, "stale", "disconnected",
                                      "leg_missing", "check_failed", "market_closed", "expiry_kind_unknown",
-                                     "user_paused", "waiting_settlement"})
+                                     "user_paused", *NO_EXIT_REASONS})
 
 
 def sentence_code(entry: Entry) -> str:
@@ -118,7 +138,18 @@ def _aware(at: datetime.datetime) -> datetime.datetime:
 
 def _row(e: Entry) -> dict[str, Any]:
     return {"status": e.status, "reason": e.reason, "why": e.why,
-            "since": None if e.since is None else _aware(e.since).isoformat()}
+            "since": None if e.since is None else _aware(e.since).isoformat(),
+            "exits_off": [[x.name, x.code, [[k, check_results.pack(v)] for k, v in x.slots]] for x in e.exits_off]}
+
+
+def _exits_off(raw: Any) -> tuple[ExitOff, ...]:
+    """The stored rows back; raises ValueError / TypeError on any other shape (the whole snapshot is then refused)."""
+    out = []
+    for name, code, slots in raw:
+        if not isinstance(name, str) or not isinstance(code, str):
+            raise TypeError("an exit is named by text")
+        out.append(ExitOff(name, code, tuple((str(k), check_results.unpack(v)) for k, v in slots)))
+    return tuple(out)
 
 
 def encode(entries: Iterable[Entry], at: datetime.datetime,
@@ -170,7 +201,11 @@ def decode(raw: Any, now: datetime.datetime) -> dict[int, Entry] | None:  # noqa
         since = _time(row.get("since"))
         if row.get("since") is not None and since is None:
             return None
-        out[sid] = Entry(sid, row["status"], row["reason"], row["why"], since)
+        try:
+            off = _exits_off(row.get("exits_off", ()))
+        except (ValueError, TypeError, KeyError, ArithmeticError):
+            return None
+        out[sid] = Entry(sid, row["status"], row["reason"], row["why"], since, exits_off=off)
     return out
 
 
@@ -202,7 +237,8 @@ def _entries_of(raw: Any, now: datetime.datetime) -> dict[int, Entry]:
 
 
 def snapshot(status: Mapping[int, Any], reasons: Mapping[int, Any], whys: Mapping[int, str],
-             previous: Mapping[int, Entry], now: datetime.datetime) -> list[Entry]:
+             previous: Mapping[int, Entry], now: datetime.datetime,
+             exits_off: Mapping[int, tuple[ExitOff, ...]] | None = None) -> list[Entry]:
     """The worker's entries from its own dicts. ``status`` values are ``MonitoringStatus`` (``.name`` PAUSED/ACTIVE),
     ``reasons`` values ``PriceState`` (``.name``). A paused strategy with no recorded reason says ``unknown``, never
     nothing. ``since`` is kept from ``previous`` while status and reason stay the same, else it is ``now``."""
@@ -213,7 +249,8 @@ def snapshot(status: Mapping[int, Any], reasons: Mapping[int, Any], whys: Mappin
         why = "" if not paused else whys.get(sid, "") or ""
         kept = previous.get(sid)
         same = kept is not None and kept.status == (PAUSED if paused else ACTIVE) and kept.reason == reason
-        out.append(Entry(sid, PAUSED if paused else ACTIVE, reason, why, kept.since if same and kept else now))
+        out.append(Entry(sid, PAUSED if paused else ACTIVE, reason, why, kept.since if same and kept else now,
+                         exits_off=(exits_off or {}).get(sid, ())))
     return out
 
 
@@ -286,17 +323,19 @@ class Publisher:
     async def publish(self, status: Mapping[int, Any], reasons: Mapping[int, Any], whys: Mapping[int, str],  # noqa: PLR0913
                       now: datetime.datetime,
                       readings: Mapping[str, tuple[IndexReading, datetime.datetime]] | None = None,
-                      market_open: bool | None = None) -> bool:
+                      market_open: bool | None = None,
+                      exits_off: Mapping[int, tuple[ExitOff, ...]] | None = None) -> bool:
         """True when a snapshot was written."""
         if self._client is None:
             return False
-        entries = snapshot(status, reasons, whys, self._previous, now)
+        entries = snapshot(status, reasons, whys, self._previous, now, exits_off)
         answered = {e.strategy_id for e in entries}
         if self._restored_at is not None and (now - self._restored_at).total_seconds() > RESTORE_MAX_AGE_S:
             self._kept = {}  # a restored pause no check has answered for in a day is not carried any longer
         kept = {sid: e for sid, e in self._kept.items() if sid not in answered}  # FE3 item 4: not forgotten unseen
         seen = [(k, str(r.value), r.at.isoformat(), r.source) for k, (r, _n) in sorted((readings or {}).items())]
-        fingerprint = json.dumps([[(e.strategy_id, e.status, e.reason, e.why) for e in entries], seen, market_open])
+        fingerprint = json.dumps([[(e.strategy_id, e.status, e.reason, e.why, _row(e)["exits_off"]) for e in entries],
+                                  seen, market_open])
         due = self._written_at is None or (now - self._written_at).total_seconds() >= REFRESH_S
         if fingerprint == self._written and not due:
             return False
@@ -340,7 +379,10 @@ async def _with_index_exits(client: Any, answers: dict[int, Entry], now: datetim
     """The one place an index exit that is not being checked turns a trade from watched to paused. A strategy the
     worker calls ACTIVE is paused when the monitor's snapshot names it (not evaluated) or, with the snapshot too old,
     names it at all (the monitor is not running). A report that cannot be read pauses every trade the worker calls
-    ACTIVE (``state_unreadable``); only "no report at all" (no monitor ever wrote one) keeps the worker's answer."""
+    ACTIVE (``state_unreadable``); only "no report at all" (no monitor ever wrote one) keeps the worker's answer.
+    ADR-362 (6): the other way round, a trade none of whose PLAN exits can run now (``NO_EXIT_REASONS``) is watched when
+    the monitor claims one of its own exits (``Armed``: an index exit or a leg stop it judges now, that could run); and
+    every exit the monitor does not claim is named with its why beside the plan's."""
     try:
         raw = await read_exits_raw(client)
     except Exception as exc:  # noqa: BLE001 - a store that cannot answer cannot clear a trade with an exit
@@ -353,13 +395,38 @@ async def _with_index_exits(client: Any, answers: dict[int, Entry], now: datetim
     exits = decode_exits(raw, now)
     if exits is None:  # a report we cannot read clears nothing (fail closed, as the snapshot's own rule)
         return {i: _paused_unreadable(e) for i, e in answers.items()}
+    armed = _armed(json.loads(raw), now)
     out: dict[int, Entry] = {}
     for i, entry in answers.items():
-        listed = exits.get(i)
-        if entry.status != ACTIVE or listed is None:
-            out[i] = entry
+        mine = [x for x in armed.values() if x.strategy_id == i]
+        off = (*entry.exits_off, *dict.fromkeys(ExitOff(x.kind, x.why) for x in mine if x.why))
+        listed, checked = exits.get(i), entry.status == ACTIVE or entry.reason in NO_EXIT_REASONS
+        if checked and listed is not None and (entry.status == ACTIVE or any(not x.why for x in mine)):
+            out[i] = Entry(i, PAUSED, INDEX_STALE_REASON, listed, entry.since, worker_active=True, exits_off=off)
+        elif checked and entry.status != ACTIVE and any(not x.why for x in mine):
+            out[i] = Entry(i, ACTIVE, "", "", entry.since, worker_active=True, exits_off=off)
         else:
-            out[i] = Entry(i, PAUSED, INDEX_STALE_REASON, listed, entry.since, worker_active=True)
+            out[i] = replace(entry, exits_off=off, worker_active=True) if checked else entry
+    return out
+
+
+@dataclass(frozen=True)
+class Armed:
+    """The paper monitor's answer about one armed exit: ``why`` "" = it judges it now and it could run."""
+    strategy_id: int
+    kind: str  # INDEX_EXIT / LEG_STOP
+    why: str
+
+
+def _armed(body: Any, now: datetime.datetime) -> dict[int, Armed]:
+    """Trigger id -> the answer, over every monitor's fresh claim; one that claims it wins (another monitor may have
+    no price for it). A slot with no such rows (an older monitor) says nothing of any exit: none is claimed."""
+    out: dict[int, Armed] = {}
+    for slot in (_slots(body) or {}).values():
+        for tid, row in slot["armed"].items() if _fresh_claim(slot, now) else ():
+            got = Armed(int(row[0]), str(row[1]), str(row[2]))
+            if int(tid) not in out or not got.why:
+                out[int(tid)] = got
     return out
 
 
@@ -569,8 +636,15 @@ def _slots(body: Any) -> dict[str, dict[str, Any]] | None:
             # (the caller fails closed: ``state_unreadable``); the next write of a live monitor removes it
         stops = slot.get("stops")  # a slot with no list of stops claims no stop (fail closed)
         out[str(owner)] = {"at": at, "not_run": slot["not_run"], "watching": slot["watching"],
-                           "stops": stops if isinstance(stops, list) else []}
+                           "stops": stops if isinstance(stops, list) else [], "armed": _armed_rows(slot.get("armed"))}
     return out
+
+
+def _armed_rows(raw: Any) -> dict[str, list[Any]]:
+    """A slot's rows of armed exits; one that is not our shape is left out: no claim is read from it."""
+    rows = raw if isinstance(raw, dict) else {}
+    return {k: v for k, v in rows.items() if str(k).isdigit() and isinstance(v, list) and len(v) == 3  # noqa: PLR2004
+            and type(v[0]) is int and v[1] in (INDEX_EXIT, LEG_STOP) and isinstance(v[2], str)}
 
 
 def decode_exits(raw: Any, now: datetime.datetime) -> dict[int, str] | None:
@@ -626,14 +700,16 @@ class ExitsPublisher:
         self._written_at: datetime.datetime | None = None
 
     async def publish(self, watching: Iterable[int], not_run: Mapping[int, str], now: datetime.datetime, *,
-                      stops: Iterable[int] = ()) -> bool:
-        """``watching`` / ``not_run``: strategies; ``stops``: the trigger ids judged, one by one."""
+                      armed: Mapping[int, Armed] | None = None) -> bool:
+        """``watching`` / ``not_run``: strategies; ``armed``: each loaded exit's own answer. ``stops`` in the slot (the
+        ids that are judged and could run) is read off it, so the two can never differ."""
         if self._client is None:
             return False
         slot = json.loads(encode_exits(not_run, now))
         slot["watching"] = sorted(set(watching) - set(not_run))
-        slot["stops"] = sorted(set(stops))
-        fingerprint = json.dumps([slot["not_run"], slot["watching"], slot["stops"]])
+        slot["stops"] = sorted(i for i, x in (armed or {}).items() if not x.why)
+        slot["armed"] = {str(i): [x.strategy_id, x.kind, x.why] for i, x in sorted((armed or {}).items())}
+        fingerprint = json.dumps([slot["not_run"], slot["watching"], slot["armed"]])
         due = self._written_at is None or (now - self._written_at).total_seconds() >= REFRESH_S
         if fingerprint == self._written and not due:
             return False

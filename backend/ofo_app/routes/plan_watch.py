@@ -60,11 +60,14 @@ from fastapi import APIRouter, Depends
 from ofo.adjustment import playbook_eval as pe
 from ofo.adjustment import side_scope
 from ofo.adjustment import stop_lines as sl
+from ofo.adjustment.exits_now import exits_now
 from ofo.charges import ChargeRates
 from ofo.engine import adjust_money
+from ofo.errors import render
 from ofo.errors.explanations import render_explanation
 from ofo.money import HUNDREDTH, PAISE
 from ofo.strategy.definition import display_contract
+from ofo.timeutil import IST
 from sqlalchemy.exc import SQLAlchemyError
 
 from ofo_app import adjustment_check as check
@@ -310,7 +313,7 @@ _NOT_APPLICABLE = {"call": "plan_watch_side_not_applicable_call", "put": "plan_w
 
 
 def _plan_lines(run: CheckRun, live: bool) -> list[dict]:
-    lines = _plan_lines_all(run, live)
+    lines = _exits_that_cannot_run(run, _plan_lines_all(run, live))
     gone = side_scope.rule_notes(run.body, _closed(run))  # rule id -> its closed side(s); {} when nothing is closed
     if not gone:
         return lines
@@ -324,6 +327,16 @@ def _plan_lines(run: CheckRun, live: bool) -> list[dict]:
             x["key"], x["kind"], "plan", x["label"], x["unit"], "not_applicable",
             reason=render_explanation(_NOT_APPLICABLE[side])))
     return out
+
+
+def _exits_that_cannot_run(run: CheckRun, lines: list[dict]) -> list[dict]:
+    """ADR-362 (6): no exit reads "watching" that cannot run now: a time exit whose own day is not today says which."""
+    if run.ev is None or run.out.as_of is None:
+        return lines
+    off = {x.rule_id: x for x in exits_now(run.body, run.ev, run.out.as_of.astimezone(IST).date()) if x.code}
+    return [x if x["state"] != "watching" or x["key"] not in off else
+            {**x, "state": "not_computable", "now": None, "distance_rs": None, "distance_pct": None,
+             "reason": render(off[x["key"]].code, **dict(off[x["key"]].slots))} for x in lines]
 
 
 def _plan_lines_all(run: CheckRun, live: bool) -> list[dict]:
@@ -642,7 +655,9 @@ async def watch_of(  # noqa: PLR0913 - the route's inputs, passed on
                                               market_reader=market_reader, rest_reader=rest_reader, exits=exits)
         # the worker checks fresh prices only, so a shown check's figures are live ones at ITS time
         plan_live, entry = True, shown.entry
-        unwatched = entry is not None and entry.status != monitoring_state.ACTIVE
+        # ADR-362 (6): paused only because no exit can run now, the worker still checks the other rules of the plan
+        unwatched = entry is not None and entry.status != monitoring_state.ACTIVE \
+            and entry.reason not in monitoring_state.NO_EXIT_REASONS
     if reads is not None:  # hand the expiry kind this row read to the next rows of the batch (same rule, same request)
         _remember_kind(reads, run)
     plan_lines = _fired(run, _plan_lines(run, plan_live) if plan and pause is None else [])

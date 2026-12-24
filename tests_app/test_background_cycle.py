@@ -131,6 +131,14 @@ def _tracked(scn) -> Tracked:
                    Decimal(scn.data["position"]["booked_pnl"]), None, adjustments_used=0)
 
 
+#: the same plan with one exit that can run (a rupee stop far away): a trade reads watched only with one (ADR-362 (6))
+ONE_EXIT = {**NO_RULES, "guards": {"loss_stop_rupees": "9000000"}}
+
+
+def _with_an_exit(watched: list[background.Watched]) -> list[background.Watched]:
+    return [dataclasses.replace(w, body=ONE_EXIT) for w in watched]
+
+
 def _watched(scn, n: int = 1) -> list[background.Watched]:
     t = _tracked(scn)
     regime = regime_inputs.in_scenario(scn, "NIFTY")  # what the lister reads once per underlying (ADR-280)
@@ -214,7 +222,7 @@ def _worker(prov, watched, now, recorder, settings=None, **kw) -> background.Wor
 # ---- answer states of the price read ---------------------------------------------------------------------------
 async def test_fresh_price_runs_one_check_through_the_screens_builder(scn):
     prov, now, calls = Prov(scn), [scn.clock_at], Calls()
-    w = _worker(prov, _watched(scn), now, calls)
+    w = _worker(prov, _with_an_exit(_watched(scn)), now, calls)
     await w.cycle()
     assert [s for s, _ in calls.states] == [100] and w.status[100] is background.MonitoringStatus.ACTIVE
     state = calls.states[0][1]
@@ -1491,7 +1499,7 @@ class GapGate(FakeGate):
 async def test_a_cycle_in_the_rebuild_gap_never_pauses_or_loses_the_new_strategy(scn, fail):
     prov, now, calls = Prov(scn), [scn.clock_at], Calls()
     gate = GapGate(lambda: w, fail)
-    w = _worker(prov, _watched(scn), now, calls, gate_store=gate)
+    w = _worker(prov, _with_an_exit(_watched(scn)), now, calls, gate_store=gate)
     w._rebuild_tried = True  # the first cycle would start a rebuild itself; this test is the rebuild task
     await w.rebuild()
     assert gate.in_gap and FIRST_ID not in w.status and calls.states == []  # not listed yet: not paused, not lost
