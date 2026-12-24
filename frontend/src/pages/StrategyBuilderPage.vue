@@ -525,12 +525,29 @@ function restoreStaged(newNet, allowNotStored = false) { // allowNotStored: the 
     setLegs(out)
     return
   }
-  let names = ''
+  stagedNote.value = NOT_KEPT_TEXT(changeNames(expected, rec.snapshot)) // nothing is put back: no add is ever built over a net that is not the expected one
+}
+function changeNames(net, rows) {
   try {
-    const diff = paperOrdersFor(expected, rec.snapshot)
-    names = diff ? confirmRowsFor(diff, paper.value.book, contractName, {}).map((r) => r.text).filter(Boolean).join(', ') : ''
-  } catch { names = '' }
-  stagedNote.value = NOT_KEPT_TEXT(names || 'your edited legs') // nothing is put back: no add is ever built over a net that is not the expected one
+    const diff = paperOrdersFor(net, rows)
+    return (diff ? confirmRowsFor(diff, paper.value.book, contractName, {}).map((r) => r.text).filter(Boolean).join(', ') : '') || 'your edited legs'
+  } catch { return 'your edited legs' }
+}
+// A re-read that replaces a change this page had not recorded and did not post (another tab or screen recorded, or is recording,
+// one on this trade): the sentence to show, else null. It can come before the book itself has moved.
+const DROPPED_TEXT = (names) => `The change waiting on ${names} was not kept; stage it again.`
+let sentOrders = false // this page posted orders of its own since its last read: that change is not "dropped"
+let droppedRows = null // the legs dropped before the book moved: when it does and records just them, the sentence goes
+function droppedChange(id, newNet) {
+  const mine = sentOrders
+  sentOrders = false
+  if (!paper.value || String(paper.value.id) !== String(id)) { droppedRows = null; return null }
+  const moved = netKey(newNet) !== netKey(paper.value.net)
+  if (moved && droppedRows && paperOrdersFor(newNet, droppedRows)?.length === 0) stagedNote.value = '' // never "stage it again" for what is recorded
+  if (moved) droppedRows = null
+  if (mine || !paperOrdersFor(paper.value.net, legs.value)?.length || paperOrdersFor(newNet, legs.value)?.length === 0) return null
+  if (!moved) droppedRows = copyLegs(legs.value)
+  return (moved ? NOT_KEPT_TEXT : DROPPED_TEXT)(changeNames(paper.value.net, legs.value))
 }
 // N-48: every leg of the paper book is closed (it has closed lifecycles, none open): Completed, nothing to add to (ADR-002)
 const paperCompleted = computed(() => { const b = paper.value?.book; return !!b && Array.isArray(b.closed) && b.closed.length > 0 && Array.isArray(b.positions) && b.positions.every((p) => p.net_quantity === 0) })
@@ -552,10 +569,12 @@ function enterDrafts(id, read) {
   if (String(id) !== String(rereadId)) cancelReread() // another strategy opens: a re-read of the old one ends here
   paperContractsChanged.value = false // a good read of the book: a poll's earlier "contracts changed" mark is out of date
   paperStale.value = false
+  const dropped = droppedChange(id, read.net) // read before the screen takes the new net
   decideAddLock(id, read) // Group A R2 (e): the builder's add lock (stored in the browser) is decided by this read: orders moved the book = stored; unchanged only for a read sent past the window
   paper.value = { id, book: read.book, net: read.net }
   readBookKind(id)
   openSaved(copyLegs(read.net), id, null, read.book.name ?? null)
+  if (dropped) stagedNote.value = dropped // ADR-016: the book stands; the change is never applied again by itself
   restoreExitLock(id, read)
 }
 // F1 second path: this page instance was opened (or reloaded) while an exit of unknown outcome from an earlier instance is still undecided: the lock comes back, and this very read
@@ -940,10 +959,12 @@ async function confirmPending(orders, _held = null, notLiveTicked = false, dialo
     exitRec.clear(EXIT_KEY); paperBusy.value = false; paperError.value = LOCK_STORAGE_REFUSED_TEXT; paperState.value = PAPER_STATE.READY
     return
   }
+  sentOrders = true
   try {
     reply = own || waiting ? await postPaperOrders(api, id, orders, [], null, null, null, notLiveTicked === true, key) : await postPaperOrders(api, id, orders, actedSuggestionIds.value, preparedBasketLegs.value, null, preparedApproachId.value, notLiveTicked === true, key)
   } catch (e) {
     const outcome = paperPostOutcome(e)
+    if (outcome === PAPER_STATE.REFUSED) sentOrders = false // nothing stored: a book that moves later moved elsewhere
     if (outcome === PAPER_STATE.REFUSED) dropOrderKey(id, sendsExit ? 'exit' : 'add') // the server itself refused (580 too; 581 and 583 are UNKNOWN, see paperPostOutcome): nothing stored, the key is free
     if (sendsExit && outcome === PAPER_STATE.REFUSED) dropExitLock(id, { key, at: outAt })
     if (!sendsExit && outcome === PAPER_STATE.REFUSED) dropAddLock(id, { key, at: outAt })
