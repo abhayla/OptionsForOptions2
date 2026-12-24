@@ -13,7 +13,7 @@ from typing import Annotated, Any
 
 from fastapi import Depends, Request
 from ofo.charges import ChargeRates
-from ofo_app import check_results, monitoring_state, price_budget
+from ofo_app import check_results, feed_mode, monitoring_state, price_budget
 from ofo_app.db import get_db
 from ofo_app.routes import adjustment_check as route
 from ofo_app.routes.adjustment import (
@@ -110,6 +110,10 @@ async def _monitoring() -> Any:
     return watching
 
 
+async def _bus_mode() -> str:
+    return feed_mode.BUS
+
+
 def stand_in_worker(app: Any, *, remember: bool = False,
                     age: datetime.timedelta = datetime.timedelta()) -> Any:
     """``app`` with a worker that is alive and has checked every strategy it is asked about. Only the adjustment-check
@@ -121,4 +125,5 @@ def stand_in_worker(app: Any, *, remember: bool = False,
     app.dependency_overrides[route.get_check_clock] = _clock
     app.dependency_overrides[route.get_result_reader] = _results
     app.dependency_overrides[get_reader] = _monitoring
+    app.dependency_overrides[route.get_feed_mode] = _bus_mode  # a worker is a bus deployment's
     return app

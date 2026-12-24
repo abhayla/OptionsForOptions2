@@ -1,21 +1,27 @@
 """GET /api/strategies/{id}/adjustment-check (GC-ADJ2 step 1C; REQ-158 AC-5, REQ-159 AC-2, REQ-160 AC-3, REQ-045 AC-1,
-F-71; REQ-165 AC-6): the background worker's latest stored check of the tracked strategy's playbook
-(``ofo_app.check_results``), with its time. The GET never evaluates and reads no price, spot or margin. ``run_check``,
-the computing function, is the plan watch's (``routes.plan_watch``).
+F-71; REQ-165 AC-6): the tracked strategy's playbook check, with its time. Which check is shown depends on the feed mode
+(``checks_itself``), never on whether a result happens to exist.
 
-Answer states: strategy not found / another user's -> the approaches route's not-found answer; legs unreadable
-(TrackedUnreadable) -> its refusal; no plan -> playbook source ``none`` and no results; the user's pause in force ->
-``paused``, no results; the worker down or late, its state unreadable or no bus (``monitoring_state``) -> ``monitoring``
-(the paused sentence) and NOTHING of any stored result; the worker alive with a result worked out from these same inputs
--> that result, ``as_of`` its own time (with ``monitoring`` beside it when the worker says it is not watching now: the
-market closed, a price not live); the worker alive with no such result (just saved, just restarted) ->
-``not_checked_text`` and no values. In EVERY state an open alert record is shown with its time (ADR-309); the records'
-store unreadable -> a refusal (503), never an empty list. ADR-237 (6): this route writes NOTHING. Suggest-only (ADR-003): nothing here places an order. Wording: a system playbook's flag is "Adjustment opportunity
-detected", the user's own playbook or plan's "Your rule was triggered" (REQ-045 AC-1, Q252); a rule true at entry is
-"Already true when tracking started" (F-71).
+BUS: the background worker's latest stored check (``ofo_app.check_results``). The GET never evaluates and reads no
+price, spot or margin. IN-PROCESS (FEED_MODE unset): no worker runs, so the GET makes the check itself (``run_check``,
+also the plan watch's) and ``monitoring`` says nothing is watching (``as_in_process``).
+
+Answer states, both modes: strategy not found / another user's -> the approaches route's not-found answer; legs
+unreadable (TrackedUnreadable) -> its refusal; no plan -> playbook source ``none``; the user's pause in force ->
+``paused``; in EVERY state an open alert record is shown with its time (ADR-309); the records' store unreadable -> a
+refusal (503), never an empty list. Bus only: the worker down or late, its state unreadable or no bus
+(``monitoring_state``) -> ``monitoring`` (the paused sentence) and NOTHING of any stored result; the worker alive with a
+result worked out from these same inputs -> that result, ``as_of`` its own time (with ``monitoring`` beside it when the
+worker says it is not watching now: the market closed, a price not live); the worker alive with no such result (just
+saved, just restarted) -> ``not_checked_text`` and no values. In-process only: never ``not_checked_text``; prices not
+live -> the check's own not-checked rows. ADR-237 (6): this route writes NOTHING. Suggest-only (ADR-003): nothing here
+places an order. Wording: a system playbook's flag is "Adjustment opportunity detected", the user's own playbook or
+plan's "Your rule was triggered" (REQ-045 AC-1, Q252); a rule true at entry is "Already true when tracking started"
+(F-71).
 """
 from __future__ import annotations
 
+import dataclasses
 import datetime
 import logging
 from collections.abc import Awaitable, Callable, Mapping
@@ -42,6 +48,7 @@ from ofo_app import (
     feed_mode,
     monitoring_state,
     playbook_store,
+    price_budget,
     scenario_mode,
     settings_store,
     side_closed,
@@ -57,6 +64,9 @@ from ofo_app.routes.adjustment import (
     MarketReader,
     RestSpotReader,
     TrackedReader,
+    get_approach_margin,
+    get_market_reader,
+    get_rest_spot_reader,
     get_tracked_reader,
     margin_block,
     release_connection,
@@ -478,7 +488,7 @@ class CheckRun:
     fresh: bool | None = None  # the prices' health (check.prices_fresh): True fresh, False stale, None unknown
 
 
-# ---- the GET: the worker's latest result (REQ-165 AC-6) ---------------------------------------------------------------
+# ---- the GET: by feed mode (REQ-165 AC-6) ----------------------------------------------------------------------
 
 ResultReader = Callable[[int, datetime.datetime, "str | None"], Awaitable["check_results.CheckResult | None"]]
 CheckClock = Callable[[Any], Awaitable[datetime.datetime]]
@@ -486,6 +496,36 @@ CheckClock = Callable[[Any], Awaitable[datetime.datetime]]
 #: does not list the trade (fail closed)
 NO_RESULT_REASONS = frozenset({monitoring_state.WORKERS_DOWN, monitoring_state.NO_BUS,
                                monitoring_state.STATE_UNREADABLE, monitoring_state.NOT_LISTED})
+
+
+async def get_feed_mode() -> str:
+    return feed_mode.feed_mode()
+
+
+def checks_itself(mode: str) -> bool:
+    """The one mode decision of the screens that show a check: in-process (no worker runs there) they make their own;
+    anything else shows the worker's stored check only."""
+    return mode == feed_mode.INPROCESS
+
+
+def _flag_words(playbook: CheckPlaybookOut) -> Any:
+    """The flag sentence of a reply's playbook: only a system playbook carries a status (REQ-158 AC-2)."""
+    return render_explanation("adjust_check_flag_user" if playbook.status is None else "adjust_check_flag_system")
+
+
+async def as_in_process(db: Any, user_ref: str, strategy_id: int, run: CheckRun) -> CheckRun:
+    """The route's own check as this deployment may show it: ``monitoring`` says nothing watches the plan (no bus, no
+    worker), and a check that evaluated nothing (no plan, the user's pause) still carries the open records (ADR-309)."""
+    out = run.out
+    update: dict[str, Any] = {}
+    if run.ev is None:
+        rows = await record_rows(db, user_ref, strategy_id, _flag_words(out.playbook),
+                                 out.as_of.astimezone(IST).date())
+        update["results"] = rows
+    if run.body is not None and out.paused is None:  # something would be watched: say that nothing is
+        entry = monitoring_state.Entry(strategy_id, monitoring_state.PAUSED, monitoring_state.NO_BUS, "", None)
+        update["monitoring"] = compose({strategy_id: entry}, [strategy_id], out.as_of)[0]
+    return dataclasses.replace(run, out=reply_of(dict(out) | update))
 
 
 async def read_result(strategy_id: int, now: datetime.datetime,
@@ -618,13 +658,31 @@ async def adjustment_check(  # noqa: PLR0913 - FastAPI dependencies, one per inp
         strategy_id: int,
         db: Annotated[Any, Depends(get_db)], user_ref: Annotated[str, Depends(current_user_ref)],
         tracked_reader: Annotated[TrackedReader, Depends(get_tracked_reader)],
+        market_reader: Annotated[MarketReader, Depends(get_market_reader)],
+        rest_reader: Annotated[RestSpotReader, Depends(get_rest_spot_reader)],
+        margin_of: Annotated[ApproachMargin, Depends(get_approach_margin)],
         ctx: Annotated[MarketContext | None, Depends(get_market_context)],
         rates: Annotated[ChargeRates | None, Depends(load_charge_rates)],
         prefs: UserPreferences, user_values: UserValuesIn,
         monitoring: Annotated[Any, Depends(get_reader)],
         results: Annotated[ResultReader, Depends(get_result_reader)],
-        clock: Annotated[CheckClock, Depends(get_check_clock)]) -> AdjustmentCheckOut:
+        clock: Annotated[CheckClock, Depends(get_check_clock)],
+        mode: Annotated[str, Depends(get_feed_mode)]) -> AdjustmentCheckOut:
     rates = rates if isinstance(rates, ChargeRates) else None
+    if checks_itself(mode):
+        from ofo_app.adjustment_readers import read_market  # noqa: PLC0415 - imports routes.adjustment
+        # a stalled price source never holds the page: one budget for both reads, then "not live" (Lane Q2 leftover 1)
+        market_reader, rest_reader = price_budget.budgeted(market_reader, rest_reader, not_live_market=read_market)
+        run = await as_in_process(db, user_ref, strategy_id, await run_check(
+            strategy_id, db=db, user_ref=user_ref, tracked_reader=tracked_reader, market_reader=market_reader,
+            rest_reader=rest_reader, margin_of=margin_of, ctx=ctx, rates=rates, prefs=prefs, user_values=user_values))
+        if run.ev is None:
+            return run.out
+        # ADR-309: also the open record of a rule this check does not read (the worker's reply carries it too)
+        flagged = frozenset(r.rule_id for r in run.out.results if r.kind == "flag")
+        others = await record_rows(db, user_ref, strategy_id, _flag_words(run.out.playbook),
+                                   run.out.as_of.astimezone(IST).date(), flagged)
+        return reply_of(dict(run.out) | {"results": [*run.out.results, *others]})
     tracked = await tracked_of(strategy_id, db, user_ref, tracked_reader, rates)
     stype = check.entry_type(tracked, check.listed_of(ctx))  # D-04
     resolved = await check.resolve(db, user_ref, strategy_id, stype)
