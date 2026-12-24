@@ -163,3 +163,8 @@ def test_the_nearest_expiry_keeps_the_positions_stored_kind_when_the_read_cannot
     state = _state(position, market)
     assert (state.expiry_kind, state.days_left) == ("weekly", 0)
     assert [x.expiry_kind for x in state.shorts] == ["weekly", "monthly"]
+
+
+def test_a_position_with_no_legs_still_states_its_alert_lines():
+    market = _market(expiry_kinds={TODAY: "weekly"})
+    assert check.alert_lines_of(_ic(), _position(), market, CONFIG) == {}

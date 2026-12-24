@@ -284,7 +284,7 @@ def kind_of_expiry(kinds: Mapping[datetime.date, str] | None, position: Position
     once it states any, a later expiry it does not state is not known, so a monthly leg never reads the weekly numbers.
     The nearest leg's expiry is ``nearest_kind`` (the read's ``expiry_kind`` or the position's own), as before. None
     stated at all: the one stated kind is every expiry's."""
-    if expiry == min(x.expiry for x in position.legs):
+    if expiry == min((x.expiry for x in position.legs), default=None):
         return nearest_kind or (kinds or {}).get(expiry, "")
     return kinds.get(expiry, "") if kinds else nearest_kind
 
