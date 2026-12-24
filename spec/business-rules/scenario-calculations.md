@@ -59,8 +59,12 @@ calculation engine.
   and ₹47.71 of charges loses at most ₹5,047.71, below 23,067.30, not "at no level". When the worst result
   is above zero, Max Loss is 0 while building and the signed worst result after the trade is placed (ADR-341): the
   ₹50 / ₹60 spread above shows 0, then **+702.29**. As built this covers a paper trade and a real position typed in as
-  "Held at my broker" (ADR-292: it keeps its own book); a real trade sent from the app keeps 0 until its open legs at
-  the Zerodha fill prices, booked P&L and reconciliation state can be read together (ADR-016 to ADR-019). Proposed,
+  "Held at my broker" (ADR-292: it keeps its own book). A real trade sent from the app or adopted from the broker is
+  not covered: its fills and booked P&L can be read, but no single reply to the Live and Positions pages gives its open
+  legs at fill prices, booked P&L and reconciled state together (ADR-016 to ADR-019), its real-trade charges cannot be
+  read and the fill reader is unproven on a real position (ADR-276 (4), (5)). Its Live Strategies card shows a Max Loss
+  from plan prices (0 only if the plan cannot lose, else the plan's loss), which can be badly wrong against the real
+  fills; the Positions page shows none. Proposed,
   pending owner read (ADR-354): the adjustment review shows 0; the sentence and the
   Reward/Risk reason beside a placed trade's Max Loss say the same signed result; when the charges are not priced (one
   open leg without a live price is enough) the figure stays signed and the sentence says "before charges and taxes";
