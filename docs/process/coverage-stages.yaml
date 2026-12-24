@@ -922,6 +922,9 @@ issues:
   "#935": 4b  # deferred: A delisted contract in a running strategy does not raise a reconciliation block (ADR-058, ADR-018)
   "#955": S6.7  # deferred: a changed admin default or a deleted playbook is not checked against the roll settings (ADR-331)
   "#973": S6.7  # deferred: Live Strategies shows Max Loss from plan prices for app-placed real trades
+  "#985": S6.1  # parked: kept unsaved strategy can be lost or duplicated across two tabs (PR 983, fifth build)
+  "#989": S6.4  # shutting down mid-statement can leave a database lock held about 30 s (PR 970)
+  "#990": S6.7  # parked: legs on screen faults left after PR 986 (fifth build)
 
 # Work items whose status is not done.
 work_items:

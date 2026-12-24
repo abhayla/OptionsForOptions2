@@ -277,7 +277,8 @@ async def test_an_abandoned_statement_on_a_slow_working_link_is_cancelled_and_ho
 
 
 def test_the_private_asyncpg_cancel_api_is_the_one_the_app_calls():
-    """asyncpg is pinned (0.31.0); ``db._send_cancel`` uses these private names. Fails on an upgrade that changes them."""
+    """asyncpg is pinned (0.31.0); ``db._send_cancel`` uses these private names.
+    Fails on an upgrade that changes them."""
     names = list(inspect.signature(connect_utils._cancel).parameters)
     assert names == ["loop", "addr", "params", "backend_pid", "backend_secret"]
 
