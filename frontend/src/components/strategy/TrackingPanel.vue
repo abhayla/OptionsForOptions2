@@ -187,7 +187,9 @@ const check = ref(null)
 const dismissed = ref([]) // record ids dismissed from the drawer: their flags leave the card at once
 const withheldText = computed(() => said(check.value?.withheld)) // the server sends the withheld note as its error parts: only the sentence is shown
 const typed = computed(() => !!check.value?.strategy_type)
-const flags = computed(() => (typed.value ? (check.value.results ?? []) : [])
+// issue 919: a fired stop line is a recorded fact; a plan save does not hide it while the check is read again
+const heldStops = ref([])
+const flags = computed(() => (typed.value ? (check.value.results ?? []) : heldStops.value)
   .filter((r) => r.kind === 'flag' && !dismissed.value.includes(r.suggestion_id)))
 const alreadyTrue = computed(() => (typed.value ? (check.value.results ?? []) : []).filter((r) => r.kind === 'already_true'))
 // item 90: a row the server sent no words for, never its raw rule id
@@ -229,7 +231,7 @@ async function readCheck(id, background = false) {
   const stamp = saveStamp(id) // TR-032: an answer to a read begun before a save of this strategy is the OLD plan's: dropped
   try {
     const { data } = await api.get(`/strategies/${id}/adjustment-check`)
-    if (id === props.savedId && !savedSince(id, stamp)) { check.value = data; checkStatus.value = 'ok'; checkStale.value = false; checkRefusal.value = '' }
+    if (id === props.savedId && !savedSince(id, stamp)) { check.value = data; heldStops.value = []; checkStatus.value = 'ok'; checkStale.value = false; checkRefusal.value = '' }
   } catch (e) {
     if (id !== props.savedId || savedSince(id, stamp)) return
     checkRefusal.value = e?.parts?.what_happened ?? ''
@@ -259,6 +261,7 @@ const retryCheck = () => readCheck(props.savedId)
 // once and the check is read again, so no old level stays beside the saved plan until the next refresh.
 watch(() => [props.savedId, saveStamp(props.savedId)], ([id, saves], [oldId, oldSaves]) => {
   if (id !== oldId || saves === oldSaves || status.value !== 'tracked') return // another strategy is load()'s business
+  heldStops.value = flags.value.filter((f) => f.stop_text)
   check.value = null
   checkStale.value = false
   checkRefusal.value = ''
@@ -299,6 +302,7 @@ async function load(id) {
   view.value = null
   raw.value = null
   check.value = null
+  heldStops.value = []
   checkStatus.value = 'loading'
   checkStale.value = false
   checkRefusal.value = ''

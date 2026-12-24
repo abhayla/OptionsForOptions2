@@ -253,7 +253,7 @@ describe('REQ-161 AC-3: the Plan entry on the tracking panel', () => {
 
 // GC-ICFIX u111-u114 (ADR-295, issue 2): every answer state of the plan read has a visible result.
 describe('ADR-295: the plan card and the plan box never show nothing', () => {
-  const COULD_NOT = 'Could not load the plan. Nothing was changed.'
+  const COULD_NOT = 'Could not load the plan.'
   const entry = async () => {
     const w = mount(PlanEntry, { attachTo: document.body, props: { strategyId: 70 } })
     await flushPromises()

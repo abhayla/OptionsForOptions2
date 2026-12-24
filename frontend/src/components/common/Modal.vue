@@ -11,6 +11,7 @@ const props = defineProps({
   title: { type: String, required: true },
   // where focus goes on close when the opener is hidden by then (a menu item the menu hides): a visible element
   fallbackFocus: { type: String, default: "" },
+  closeDisabled: { type: Boolean, default: false }, // the caller ignores `close` for now: the "x" looks it
 });
 // W-195 review 1: the root is teleported to <body>, so a sticky or transformed ancestor (the Builder's left column)
 // can never trap it under another stacking context; attributes go to the root element, not the teleport.
@@ -74,7 +75,8 @@ function onKey(e) {
       >
         <button
           type="button"
-          class="absolute top-4 right-4 flex h-8 w-8 items-center justify-center rounded-md text-ink-muted hover:bg-surface-muted hover:text-ink"
+          class="absolute top-4 right-4 flex h-8 w-8 items-center justify-center rounded-md text-ink-muted hover:bg-surface-muted hover:text-ink disabled:opacity-50"
+          :disabled="closeDisabled"
           aria-label="Close"
           data-testid="modal-close"
           @click="emit('close')"

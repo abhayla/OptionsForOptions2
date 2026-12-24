@@ -100,3 +100,58 @@ describe('TR-032: after a plan save the Plan block never shows the old stop', ()
     expect(t(w, 'plan-entry-limit-T-06').text()).toContain('50 %')
   })
 })
+
+// Issue 919 item 1: after a save, a failed re-read must not say "Nothing was changed" beside the saved plan.
+describe('919: a failed read after a plan save claims nothing about what was changed', () => {
+  it('the rules line and the limit lines say only that they could not be read', async () => {
+    checks = [stopCheck(50), new Error('down')]
+    const w = await panel()
+    markSaved(7)
+    await flushPromises()
+    expect(t(w, 'rules-load-failed').text()).toBe('Could not read which rules have fired.')
+    expect(t(w, 'plan-entry-limits-error').text()).toBe('Could not load the rules in force.')
+    expect(w.text()).not.toContain('Nothing was changed')
+  })
+})
+
+// Issue 919 item 4: a fired "Stop reached" line is a recorded fact; a save does not hide it while the check is out.
+describe('919: a fired stop line stays through a plan save until the check answers', () => {
+  const fired = () => check({ results: [flag('61.0000')] })
+  const line = (w) => t(w, 'playbook-flag-stop')
+
+  it('it stays while the re-read is out and goes when the answer no longer carries it', async () => {
+    checks = [fired(), stopCheck(45)]
+    const w = await panel()
+    expect(line(w).text()).toContain('Stop reached')
+    let release
+    pending = new Promise((r) => { release = r })
+    markSaved(7)
+    await flushPromises()
+    expect(line(w).text()).toContain('Stop reached')
+    markSaved(7) // a second save before the answer
+    await flushPromises()
+    expect(line(w).text()).toContain('Stop reached')
+    release()
+    await flushPromises()
+    expect(line(w).exists()).toBe(false)
+  })
+
+  it('it stays when the re-read after the save fails', async () => {
+    checks = [fired(), new Error('down')]
+    const w = await panel()
+    markSaved(7)
+    await flushPromises()
+    expect(line(w).text()).toContain('Stop reached')
+    expect(t(w, 'rules-load-failed').exists()).toBe(true)
+  })
+
+  it('a later background read that answers replaces the held line', async () => {
+    checks = [fired(), new Error('down'), stopCheck(45)]
+    const w = await panel()
+    markSaved(7)
+    await flushPromises()
+    await tick()
+    await flushPromises()
+    expect(line(w).exists()).toBe(false)
+  })
+})

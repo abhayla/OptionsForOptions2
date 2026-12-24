@@ -88,7 +88,10 @@ describe('after and during the exit post', () => {
     answers['POST /paper/strategies/7/orders'] = () => new Promise((resolve) => { accept = () => resolve({ status: 201, data: { orders: [] } }) })
     const w = await mountPage()
     await clickExit(w)
+    const off = () => ['paper-cancel', 'modal-close'].map((id) => document.querySelector(`[data-testid="${id}"]`).disabled)
+    expect(off()).toEqual([false, false])
     await confirm(w)
+    expect(off()).toEqual([true, true]) // 919: they do nothing while the exit is out, so they look it
     document.querySelector('[data-testid="paper-cancel"]').click()
     await flushPromises()
     expect(dialog(w).exists() && dialog(w).props('open')).toBe(true)
