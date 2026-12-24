@@ -213,7 +213,7 @@ import ExitButton from '@/components/strategy/ExitButton.vue'
 import { usePaperRefresh } from '@/lib/usePaperRefresh'
 import { EXITED_NOW_LABEL, HELD_TO_EXPIRY_LABEL } from '@/lib/paperDrafts'
 import { KIND_UNREAD_LINE, REAL_ROW_TEXT, REAL_STORED_NOT_REFRESHED_TEXT, isActionableKind, recordLineOf } from '@/lib/positionKind'
-import { OPEN_CHANGED_CODE, PAPER_CHANGED_ELSEWHERE_TEXT, PAPER_PLACED_NOT_REFRESHED_TEXT, PAPER_STATE, PAPER_UNKNOWN_TEXT, addToPaper, exitStopLines, paperPostOutcome } from '@/lib/tracking'
+import { PAPER_CHANGED_ELSEWHERE_TEXT, PAPER_PLACED_NOT_REFRESHED_TEXT, PAPER_STATE, PAPER_UNKNOWN_TEXT, addToPaper, exitStopLines, paperPostOutcome } from '@/lib/tracking'
 import { addLockIds, onAddLocksChanged, sameLock, adoptedExitLock, bookOfPositions, decideLock, dropExitLock, dropOrderKey, exitLockFor, exitLockIds, exitUnitsOf, expectedKeyOf, canPersistLocks, lockPersisted, LOCK_STORAGE_REFUSED_TEXT, lockDecidedElsewhere, onExitLocksChanged, orderKeyFor, saveExitLock, sentNow } from '@/lib/unknownLocks'
 import { useRouter } from 'vue-router'
 import { signOf } from '@/lib/chartCard'
@@ -790,12 +790,6 @@ async function doExit(orders, _held = null, ticked = false, dialogKey = null) {
     if (outcome === PAPER_STATE.REFUSED) { // a definite answer (a 4xx, 580 too; 581 and 583 are UNKNOWN, see paperPostOutcome): nothing stored, the lock and the key end; the next attempt is a new action
       dropExitLock(c.id, { key, at: lock.at }); dropOrderKey(c.id, 'exit')
       exitRec.settle(c.id, attempt, 'refused', exitEndText('refused', c.names, e?.parts, NEUTRAL_ERROR)) // all four parts + the legs
-      if (e?.error_code === OPEN_CHANGED_CODE) { // #731: these rows are out of date: none offers an exit until a new read lands
-        listStale.value = true
-        staleOwn.value = false
-        staleFrom = readSeq + 1
-        try { refreshNow() } catch { /* the list says its own read failed */ }
-      }
     }
     busy.value = false
     return

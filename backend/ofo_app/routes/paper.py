@@ -170,7 +170,7 @@ class PaperOrderIn(BaseModel):
     kind: RequestKind
     #: #731: on an exit, the signed units (below 0 = short) the screen showed as open on this contract. Another number
     #: under the strategy's lock refuses the basket. Not part of what is ordered: left out of the request key.
-    open_units: int | None = Field(default=None, ge=-INTEGER_MAX, le=INTEGER_MAX)
+    open_units: int | None = Field(default=None, ge=-INTEGER_MAX, le=INTEGER_MAX, exclude=True)
 
 
 class HeldIn(BaseModel):
@@ -1729,8 +1729,7 @@ async def place_paper_orders(strategy_id: int, body: PaperOrdersIn,  # noqa: PLR
     to_records = await _records_door(db, strategy_id, kind)  # a sent basket: a record, not an order
     shown = "paper" if kind == "none" else kind  # the first paper order makes it paper (the store writes the tag)
     key = body.client_request_id
-    sent = {} if key is None else body.model_dump(mode="json", exclude={
-        "client_request_id": True, "exit_alert_id": True, "orders": {"__all__": {"open_units"}}})
+    sent = {} if key is None else body.model_dump(mode="json", exclude={"client_request_id", "exit_alert_id"})
     if key is not None:
         # FD3 item 2: the durable record first (the record of truth); Redis is the fast path for "still running"
         recorded = await request_key.lookup(db, user_ref, key, strategy_id, sent)
@@ -1961,6 +1960,9 @@ async def _refuse_stale_exit(db: Any, strategy_id: int, stored: Any, orders: Seq
         return
     contract_id, now_open = changed
     name = display_contract(_identity(state[contract_id]))
+    if now_open * seen[contract_id] < 0:  # the same number on the other side would read as "no change"
+        raise StrategyRefused("paper_exit_open_flipped", Failure.CONFLICT, message=render(
+            "paper_exit_open_flipped", contract=name))
     raise StrategyRefused("paper_exit_open_changed", Failure.CONFLICT, message=render(
         "paper_exit_open_changed", contract=name, now=abs(now_open), seen=abs(seen[contract_id])))
 

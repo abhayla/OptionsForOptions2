@@ -51,3 +51,14 @@ async def test_a_typed_in_position_is_checked_too(db, broker):  # noqa: F811
     assert (await _send_body(app, stored.id, _part_exit(stored, ids, leg, 2 * lot))).status_code == HTTPStatus.CREATED
     reply = await _send_body(app, stored.id, _part_exit(stored, ids, leg, 2 * lot))
     assert reply.status_code == HTTPStatus.CONFLICT, reply.text[:400]
+
+
+async def test_a_contract_now_on_the_other_side_is_said_so(db, broker):  # noqa: F811
+    app, stored, ids = await _paper(db)
+    sold, _ = _legs(stored)
+    lot = _order(stored, ids, sold, "exit")["quantity"]
+    body = _part_exit(stored, ids, sold, lot)
+    body["orders"][0]["open_units"] = lot  # the screen showed it bought; the book holds it sold
+    reply = await _send_body(app, stored.id, body)
+    assert reply.status_code == HTTPStatus.CONFLICT, reply.text[:400]
+    assert "opposite side" in reply.text
