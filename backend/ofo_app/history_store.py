@@ -30,7 +30,7 @@ from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine, create_async_en
 from ofo.history.bars import IST, BarSource, MinuteBar, session_gaps
 from ofo.history.store import DayStatus, FinalizeCounts, Gap, InMemoryHistoryStore
 from ofo.money import PAISE as _PAISA
-from ofo_app.db import end_pending_cancels, guard_engine
+from ofo_app.db import guard_engine
 
 _LOCK_KEY = 6700067  # pg_advisory_xact_lock key: one history writer at a time (the recorder and the finalize job)
 _CONNECT_TIMEOUT_S = 5
@@ -151,7 +151,6 @@ class PostgresHistoryStore:
             if self._engine is not None:
                 await self._engine.dispose()
                 self._engine = None
-            await end_pending_cancels()
 
         try:
             with self._call:
