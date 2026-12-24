@@ -47,6 +47,7 @@ One line per decision, requirement and spec section. Read it before asking the o
 - ADR-341 2026-12-23: If a trade ends in profit even in its worst case, Max Loss shows 0 while the trade is being built a… [refines ADR-082 (2) and ADR-263]
 - ADR-351 2026-12-24: ACCEPTED (owner, 24 Dec 2026 13:30 IST, decision card), for this only: when a plan's time exit is m… [extends ADR-330 (7)]
 - ADR-354 2026-12-23: PENDING OWNER READ. [extends ADR-341, ADR-338, ADR-209]
+- ADR-358 2026-12-24: Status: proposed overall; the parts marked ACCEPTED are accepted. [extends ADR-245, ADR-264]
 
 ## Requirements (161)
 

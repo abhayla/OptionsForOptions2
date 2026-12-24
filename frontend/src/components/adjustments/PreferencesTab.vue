@@ -28,14 +28,17 @@ const error = ref(null)
 const forms = reactive({}) // key -> { value, note, busy, reason, open }
 
 // The answer's one list per preference (the user's own earlier rows) is the only array in it; read it as `earlier`.
-const withEarlier = (p) => ({ ...p, earlier: Object.values(p).find(Array.isArray) ?? [] })
+const withEarlier = (p) => ({ ...p, earlier: Object.entries(p).find(([k, v]) => k !== 'choices' && Array.isArray(v))?.[1] ?? [] })
 const isTime = (p) => p.unit === 'time'
 function clock(hhmm) {
   const n = String(hhmm).padStart(4, '0')
   return `${n.slice(0, 2)}:${n.slice(2)}`
 }
+// ADR-358: a choice is stored as a number; its words are the server's (registry.json ``choices``)
+const choicesOf = (p) => (Array.isArray(p.choices) ? p.choices : [])
 function shown(p, v) {
   if (v === null || v === undefined || v === '') return 'value unavailable'
+  if (choicesOf(p).length) return choicesOf(p).find((c) => String(c.value) === String(v))?.words ?? 'value unavailable'
   return isTime(p) && /^\d{1,4}$/.test(String(v)) ? clock(v) : v
 }
 const TIME_HINT = 'Enter a time as HH:MM, for example 09:30.'
@@ -477,15 +480,20 @@ v-if="hasValue(p)" type="button" class="underline" data-testid="pref-edit" :aria
                     <span class="chip border-line bg-surface-muted text-xs text-ink-muted" data-testid="pref-source">{{ sourceWord(p.source) }}</span>
                   </div>
                   <p class="text-xs text-ink-muted">
-                    <span data-testid="pref-admin-default">Admin default: {{ shown(p, p.admin_default) }}</span> ·
-                    <span data-testid="pref-range">Allowed: {{ shown(p, p.min) }} to {{ shown(p, p.max) }}</span>
-                    <template v-if="!isTime(p) && p.unit"> · Unit: {{ p.unit }}</template><template v-if="isTime(p)"> · time (IST)</template>
+                    <span data-testid="pref-admin-default">Admin default: {{ shown(p, p.admin_default) }}</span><template v-if="!choicesOf(p).length"> ·</template>
+                    <span v-if="!choicesOf(p).length" data-testid="pref-range">Allowed: {{ shown(p, p.min) }} to {{ shown(p, p.max) }}</span>
+                    <template v-if="!choicesOf(p).length && !isTime(p) && p.unit"> · Unit: {{ p.unit }}</template><template v-if="isTime(p)"> · time (IST)</template>
                   </p>
                 </div>
                 <div v-if="formFor(p.key).open" :data-testid="`pref-form-${p.key}`" class="min-w-0 sm:col-span-2">
                   <form class="flex flex-wrap items-end gap-2" @submit.prevent="save(p)">
                     <label v-if="isTime(p)">New time (IST, HH:MM, from {{ shown(p, p.min) }} to {{ shown(p, p.max) }})
                       <input v-model="formFor(p.key).value" data-testid="pref-input" class="block border px-1" type="time" required />
+                    </label>
+                    <label v-else-if="choicesOf(p).length">New choice
+                      <select v-model="formFor(p.key).value" data-testid="pref-input" class="block border bg-surface px-1" required>
+                        <option v-for="c in choicesOf(p)" :key="c.value" :value="String(c.value)">{{ c.words }}</option>
+                      </select>
                     </label>
                     <label v-else>New value (from {{ p.min }} to {{ p.max }})
                       <input v-model="formFor(p.key).value" data-testid="pref-input" class="block border px-1" inputmode="decimal" required />
