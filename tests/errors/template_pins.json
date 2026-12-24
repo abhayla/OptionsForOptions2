@@ -5814,5 +5814,13 @@
   "explanation:real_record_expired_zero": {
     "sha256": "4a66d3ae5c70cc66a64d38a65c53e94800cb357d0c7b9beb230d2e0f55e00e68",
     "reviewed": "pending owner read"
+  },
+  "explanation:no_cover_call": {
+    "sha256": "f1bb5a98e44ec7b13dfb297f5580a5f57bcd7cfaebc2ad8673713956eef95178",
+    "reviewed": "pending owner read"
+  },
+  "explanation:no_cover_put": {
+    "sha256": "7a9a879bbe685f5f3ab6594f904fa1240ae6dc214b47ef0e25065ae53a19641c",
+    "reviewed": "pending owner read"
   }
 }

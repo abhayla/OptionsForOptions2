@@ -336,6 +336,8 @@ Every platform message template, as written. `{name}` is a typed slot filled at 
 | `paper_settle_reason_typed` (pending owner read) | values_seen | Expired worthless: recorded at 0.00 by you |
 | `stop_fired_note_real_with_line` (pending owner read) | what_triggered | {body} {line} For a typed-in position you keep, the stop is set again once the price comes back across its level. |
 | `monitoring_why_waiting_settlement` (pending owner read) | rule | The plan's exits are paused: a leg has expired and its settlement price is not available, so this trade's P&L is not known. |
+| `no_cover_call` (pending owner read) | values_seen | {units} of the sold call units have no cover, so the loss on that side has no limit. |
+| `no_cover_put` (pending owner read) | values_seen | {units} of the sold put units have no cover, so the loss on that side keeps growing until {index} is at zero. |
 | screen text `EXPIRED_LEG_PRICE_NOTE` (pending owner read) | price box of a typed-in position's expired leg | This leg has expired. Enter 0.00 if it expired worthless. |
 | screen text `REAL_EXPIRED_ZERO_DIALOG_TEXT` (pending owner read) | Exit dialog, only expired legs at 0.00 | This records the expired leg at 0.00 in the app only. The contract has expired: nothing to place in Kite. |
 | screen text `REAL_EXPIRED_ZERO_STORED_TEXT` (pending owner read) | after Confirm, only expired legs at 0.00 | Recorded at 0.00 in the app only. The contract has expired: nothing to place in Kite. |

@@ -1,7 +1,7 @@
-"""ADR-364 (5), (6) (proposed): SELL 1 lot of 75 near / BUY 1 lot of 65 far leaves 10 sold units with no cover. The paper
-card, the live card and the builder read it from the paper reply, the Compare beside its Max loss dash, the plan sheet
-from every reply it gets (a save too). The near-strike line stays while such a trade has no plan. Real PostgreSQL, the
-recorded replay market; the 75-lot contract is the catalogue row with its lot size changed, rolled back."""
+"""ADR-364 (5), (6) (proposed): SELL 1 lot of 75, BUY 1 later lot of 65 leaves 10 sold units with no cover. The paper
+card, the live card and the builder read the line from the paper reply; the Compare says it beside its Max loss dash;
+the plan sheet counts the position's legs (its replies: test_no_cover_plan_364.py). The near-strike line stays while
+such a trade has no plan. Real PostgreSQL, the recorded replay market; the lot size is changed and rolled back."""
 from __future__ import annotations
 
 import dataclasses
@@ -23,7 +23,8 @@ from test_paper_routes import _client, _new, _setup, db  # noqa: F401 - db is th
 CALL_10 = "10 of the sold call units have no cover, so the loss on that side has no limit."
 CALL_85 = "85 of the sold call units have no cover, so the loss on that side has no limit."
 NEAR_CE, FAR_CE = 44616, 47139  # the replay's NIFTY 22600 CE of 13 Oct and of 19 Oct 2026
-ROW = "SELECT id FROM public.catalogue_contracts WHERE exchange_segment = 'NSE_FO' AND exchange_token = :token AND NOT retired"
+ROW = ("SELECT id FROM public.catalogue_contracts WHERE exchange_segment = 'NSE_FO' AND exchange_token = :token "
+       "AND NOT retired")
 LOT = "UPDATE public.broker_instruments SET lot_size = :lot WHERE contract_id = :id"
 
 
