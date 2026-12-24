@@ -27,9 +27,10 @@ POSITION = NS(lot=65, legs=(NS(tradingsymbol="NIFTY23500CE", side="SELL", lots=3
 def test_the_block_sums_engine_deltas_and_names_the_atm_option():
     got = reply.block(POSITION, CHAIN, GREEKS, D("23420"))
     out = AdjustDeltaNeutralOut.model_validate(got).model_dump(mode="json")
-    assert (out["known"], out["net_delta"], out["option_type"], out["option_strike"]) == (True, "-97.50", "CE", "23400")
-    assert (out["option_lots"], out["option_remaining"]) == (3, "0.00")
-    assert (out["future_lots"], out["future_remaining"]) == (2, "32.50")
+    assert (out["known"], out["net_delta"]) == (True, "-97.5000")
+    assert (out["option_type"], out["option_strike"]) == ("CE", "23400")
+    assert (out["option_lots"], out["option_remaining"]) == (3, "0.0000")
+    assert (out["future_lots"], out["future_remaining"]) == (2, "32.5000")
     assert out["label"] == "Delta-neutral figures (a calculation, not a suggestion to trade)"
 
 

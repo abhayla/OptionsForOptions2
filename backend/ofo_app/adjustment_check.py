@@ -70,6 +70,7 @@ from ofo.engine.extremes_charges import NOT_PRICED, RATES_UNAVAILABLE, book_afte
 from ofo.engine.legs import Action, Instrument, Leg
 from ofo.engine.metrics import UNLIMITED
 from ofo.engine.model import INTRINSIC_TICK, delta_at_intrinsic
+from ofo.engine.position import round_greek
 from ofo.errors.explanations import (
     DAY_RULE_GENERIC_TEXT,
     LEVEL_WATCH_LABEL_TEXT,
@@ -275,7 +276,7 @@ def _abs_delta(market: MarketInputs, leg: Any, ltp: Decimal | None, spot: Decima
     price or no spot, or a price with time value left -> None ("delta not available")."""
     g = market.leg_greeks.get(leg.tradingsymbol)
     if g is not None and g.delta is not None:
-        return abs(g.delta)
+        return round_greek(abs(g.delta))  # one option, not a sum: the 4 dp delta the chain shows (T-03's boundary)
     if ltp is None or spot is None or leg.type not in ("CE", "PE"):
         return None
     return delta_at_intrinsic(Instrument(leg.type), leg.strike, spot, ltp, INTRINSIC_TICK)
@@ -523,8 +524,8 @@ def with_gamma(state: pe.StrategyState, body: Mapping | None, tracked: Tracked,
 
 
 def held_legs(position: Position, market: MarketInputs) -> tuple[pe.HeldLeg, ...]:
-    """S-02 (ADR-240 (3)): every open leg with its per-unit engine Greeks from ``MarketInputs.leg_greeks`` (the
-    chain's engine Greeks; a symbol absent -> None, so S-02 is not checked, never a delta of 0)."""
+    """S-02 (ADR-240 (3)): every open leg with its per-unit unrounded engine Greeks from ``MarketInputs.leg_greeks``
+    (the chain model's; a symbol absent -> None, so S-02 is not checked, never a delta of 0)."""
     return tuple(pe.HeldLeg(market.leg_greeks.get(x.tradingsymbol), x.side, x.lots) for x in position.legs)
 
 
@@ -673,8 +674,8 @@ def roll_basis_of(admin: Decimal | None, user_values: Mapping[str, Decimal] | No
 
 def _entry_greeks(leg: Any, clock: datetime.datetime, spot: Decimal, atm_iv: Decimal | None,
                   price: Decimal | None) -> Any:
-    """An open leg's per-unit engine Greeks AT THE STARTING POINT (ADR-008): its spot and clock, its ATM IV, else the
-    vol the engine solves from the leg's price then. Not an option, no price, past expiry, or no vol -> None."""
+    """An open leg's per-unit unrounded engine Greeks AT THE STARTING POINT (ADR-008): its spot and clock, its ATM IV,
+    else the vol the engine solves from the leg's price then. Not an option, no price, past expiry, no vol -> None."""
     from ofo import settings  # noqa: PLC0415 - the checked-in registry
     from ofo.engine.model import greeks_at_price  # noqa: PLC0415 - the engine's one pricing door
 
@@ -701,8 +702,8 @@ def _entry_state(clock: datetime.datetime, spot: Decimal, atm_iv: Decimal | None
     price = {id(x): x.entry if prices is None else prices.get((x.type, x.strike, x.expiry, x.side))
              for x in position.legs}
     greeks = {id(x): _entry_greeks(x, clock, spot, atm_iv, price[id(x)]) for x in position.legs}
-    shorts = tuple(pe.ShortLeg(x.strike, None if greeks[id(x)] is None else abs(greeks[id(x)].delta), price[id(x)],
-                               x.type)
+    shorts = tuple(pe.ShortLeg(x.strike, None if greeks[id(x)] is None else round_greek(abs(greeks[id(x)].delta)),
+                               price[id(x)], x.type)
                    for x in position.legs if x.side == Action.SELL.value)
     held = tuple(pe.HeldLeg(greeks[id(x)], x.side, x.lots) for x in position.legs)  # F-71: every leg, S-02 reads them
     return pe.StrategyState(stops=None, expiry_kind=state.expiry_kind,
