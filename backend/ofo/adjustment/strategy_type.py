@@ -42,13 +42,12 @@ def _templates() -> tuple[Template, ...]:
 
 
 def type_of(legs: Sequence[Leg], spot: Decimal | None, strike_gap: Decimal | None,
-            templates: Iterable[Template] | None = None, *, counts: Sequence[int] | None) -> str | None:
-    """The playbook type key of ``legs``; None for a shape that is not one of the mapped templates (generic).
-    ``counts``: each leg's lots, required because legs of two expiries can have two lot sizes; None = not known."""
+            templates: Iterable[Template] | None = None) -> str | None:
+    """The playbook type key of ``legs``; None for a shape that is not one of the mapped templates (generic)."""
     if not legs or spot is None or strike_gap is None or spot <= 0 or strike_gap <= 0:
         return None
     try:
-        found = match(legs, spot=spot, strike_gap=strike_gap, counts=counts,
+        found = match(legs, spot=spot, strike_gap=strike_gap,
                       templates=_templates() if templates is None else templates)
     except (TemplateError, ValueError, ArithmeticError):
         return None  # the matcher could not resolve the shape (or the catalogue is ambiguous): generic, never a guess

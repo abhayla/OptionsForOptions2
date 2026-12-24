@@ -35,14 +35,14 @@ def test_owner_far_condor_is_an_iron_condor_and_typed_ic():
     result = match(_owner(), spot=SPOT, strike_gap=GAP, templates=CATALOGUE)
     assert isinstance(result, MatchResult) and result.template.id == "iron_condor"
     assert result.params["p"] == FAR_P
-    assert type_of(_owner(), SPOT, GAP, counts=None) == "ic"
+    assert type_of(_owner(), SPOT, GAP) == "ic"
 
 
 def test_long_put_above_short_put_is_not_a_condor():
     legs = _owner(put_long="21700", put_short="21500")
     result = match(legs, spot=SPOT, strike_gap=GAP, templates=CATALOGUE)
     assert not (isinstance(result, MatchResult) and result.template.id == "iron_condor")
-    assert type_of(legs, SPOT, GAP, counts=None) != "ic"
+    assert type_of(legs, SPOT, GAP) != "ic"
 
 
 def test_shorts_at_different_strikes_stay_a_condor_not_a_butterfly():

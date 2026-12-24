@@ -79,7 +79,6 @@ class TrackedLeg:
     quantity: int
     entry_price: Decimal
     price_at: datetime.datetime
-    lot_size: int | None = None  # the contract's own; None = not known
 
 
 def is_live(price: Price) -> bool:

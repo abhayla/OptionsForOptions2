@@ -491,13 +491,12 @@ def shape_and_marks(cat: Catalogue, ctx: MarketContext | None, underlying: str, 
     gap = min(cat.strike_gap(underlying, expiry) for expiry in {x.leg.expiry for x in options})
     spot = _reference_spot(ctx, underlying, legs, gap)
     templates = cached_templates()
-    lots = [x.lots for x in legs]
-    found = match([x.leg for x in legs], spot=spot, strike_gap=gap, templates=templates, counts=lots)
+    found = match([x.leg for x in legs], spot=spot, strike_gap=gap, templates=templates)
     if isinstance(found, Custom) and _live_spot(ctx, underlying) is None:
         # no live index: the middle of the strikes is only a guess, so the neighbouring ATM strikes are tried too
         for nearby in (spot - gap, spot + gap):
             if not isinstance(again := match([x.leg for x in legs], spot=nearby, strike_gap=gap,
-                                              templates=templates, counts=lots), Custom):
+                                              templates=templates), Custom):
                 found, spot = again, nearby
                 break
     if isinstance(found, Custom):

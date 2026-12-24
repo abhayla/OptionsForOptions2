@@ -956,15 +956,17 @@ def _open_contracts(figures: dict,
 
 def _greek_figures(g: Any, left: Decimal | None = None) -> dict:
     """``g`` is UNROUNDED: the figure (4 dp) and its text (2 dp, gamma 4) are each rounded once from it (ADR-008), as
-    the builder's Greeks cell is; a text is never made from the 4-decimal figure."""
+    the builder's Greeks cell is; a text is never made from the 4-decimal figure. A figure that is zero at 4 dp reads
+    0.00: what is left of a sum that nets to zero is solver noise, not a small Greek (D-46's two digits)."""
     shown = None if left is None else left.quantize(PAISE, rounding=ROUND_HALF_EVEN)
-    return {"decay_left_today": shown,
-            "decay_left_today_text": None if shown is None else render_explanation("decay_left_today_text",
-                                                                                    amount=shown),
-            "delta": round_greek_total(g.delta), "gamma": round_greek_total(g.gamma),
-            "theta": round_greek_total(g.theta), "vega": round_greek_total(g.vega),
-            "delta_text": display_number(g.delta, 2), "gamma_text": display_number(g.gamma, 4),
-            "theta_text": display_number(g.theta, 2), "vega_text": display_number(g.vega, 2)}
+    out = {"decay_left_today": shown,
+           "decay_left_today_text": None if shown is None else render_explanation("decay_left_today_text",
+                                                                                   amount=shown)}
+    for name, places in (("delta", 2), ("gamma", 4), ("theta", 2), ("vega", 2)):
+        value = getattr(g, name)
+        out[name] = figure = round_greek_total(value)
+        out[f"{name}_text"] = display_number(value if figure else figure, places)
+    return out
 
 
 def _greeks(figures: dict, found: dict[int, tracked_contracts.TrackedContract], snapshot: Any,

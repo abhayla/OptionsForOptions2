@@ -20,6 +20,7 @@ from ofo.adjustment import delta_neutral as dn
 from ofo.adjustment import playbook_eval as pe
 from ofo.adjustment.approaches import PositionLeg
 from ofo.engine import adjust_ratios
+from ofo.engine.black_scholes import Greeks
 from ofo.engine.legs import Action
 from ofo.marketdata.shared_compute import FeedScope
 from ofo_app import adjustment_check as check
@@ -27,6 +28,7 @@ from ofo_app import adjustment_readers as readers
 from ofo_app import background, scenario_mode
 from ofo_app.routes import adjustment as route
 from ofo_app.routes import outcome
+from ofo_app.routes import paper as paper_route
 from test_adjustment_approaches_route import client_for, load, post, tracked_of
 from test_background_cycle import (  # noqa: F401 - the fixtures are used by name
     DEFAULTS,
@@ -209,3 +211,16 @@ def test_a_net_that_rounds_to_zero_reads_zero_without_a_sign():
     flipped = dn.figures([dataclasses.replace(x, side="SELL" if x.side == "BUY" else "BUY") for x in legs],
                          ce, pe, 65)
     assert (format(flipped.net_delta, "f"), flipped.option_type) == ("0.0000", "CE")
+
+
+@pytest.mark.parametrize("noise", ["-0.000021", "-0.00000053", "0.000049", "-0.00005"])
+def test_a_paper_greek_that_is_zero_at_four_decimals_shows_zero(noise):
+    """The remainder of a sum that nets to zero is never printed: 0.00 (gamma 0.0000), as before the single rounding."""
+    got = paper_route._greek_figures(Greeks(*[D(noise)] * 4))
+    assert [str(got[n]) for n in NAMES] == ["0.0000"] * 4
+    assert [got[f"{n}_text"] for n in NAMES] == ["0.00", "0.0000", "0.00", "0.00"]
+
+
+def test_a_paper_greek_text_is_still_rounded_once_from_the_unrounded_value():
+    got = paper_route._greek_figures(Greeks(D("1.23496"), D("-0.00126"), D("-0.00499"), D("0.00006")))
+    assert [got[f"{n}_text"] for n in NAMES] == ["1.23", "-0.0013", "-0.0050", "0.00006"]

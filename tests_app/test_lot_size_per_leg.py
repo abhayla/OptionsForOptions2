@@ -72,11 +72,13 @@ def mixed(monkeypatch):
     async def read_tracked(_sid, _rates):
         return tracked
 
+    out = NS(sc=sc, tracked=tracked, market=market, client=client)
+
     async def read_market(_tracked, _ctx):
-        return market
+        return out.market  # a test can replace it
     client.app.dependency_overrides[route.get_tracked_reader] = lambda: read_tracked
     client.app.dependency_overrides[route.get_market_reader] = lambda: read_market
-    return NS(sc=sc, tracked=tracked, market=market, client=client)
+    return out
 
 
 def _net(market, name: str) -> D:
@@ -157,52 +159,87 @@ def test_the_delta_neutral_lots_are_counted_in_the_lot_size_of_the_contract_name
     assert got["future_remaining"] == (net + got["future_lots"] * 65).quantize(D("0.0001"))
 
 
-def _one_lot_each(mixed) -> route.Position:
-    p = mixed.tracked.position
-    return dataclasses.replace(p, legs=tuple(dataclasses.replace(x, lots=1) for x in p.legs))
+def test_the_future_figure_uses_the_first_listed_future_on_or_after_the_nearest_expiry():
+    """ADR-349 (2): 27 Oct is before the position's 3 Nov expiry; 24 Nov (65) is the first after it, not 29 Dec (30)."""
+    def contract(kind, name, month, day, lot):
+        return NS(contract=NS(name=name, instrument_type=kind, expiry=datetime.date(2026, month, day), lot_size=lot))
+    listed = [contract("FUT", "NIFTY", 12, 29, 30), contract("FUT", "NIFTY", 11, 24, 65),
+              contract("FUT", "NIFTY", 10, 27, 75), contract("CE", "NIFTY", 11, 9, 50),
+              contract("FUT", "SENSEX", 11, 5, 20)]
+    nearest = datetime.date(2026, 11, 3)
+    for rows in (listed, listed[::-1]):  # the file's order does not decide
+        assert readers.future_lot(NS(instrument_master=lambda rows=rows: rows), "NIFTY", nearest) == 65  # noqa: PLR2004
 
 
-def test_a_one_lot_calendar_of_two_lot_sizes_is_still_a_calendar(mixed):
-    """75 units against 65 is one lot each: the calendar's own rules apply. 2 lots against 1 is no template."""
-    listed = scenario_mode.load("ADJ-37").provider.instrument_master()
-    spot = D(mixed.sc["market"]["spot"])
-    assert check.strategy_type(_one_lot_each(mixed), spot, listed) == "calendar"
-    assert check.strategy_type(_one_lot_each(mixed), None, listed) == "calendar"
-    assert check.strategy_type(mixed.tracked.position, spot, listed) is None
+def test_the_overnight_and_gamma_model_holds_each_leg_at_its_own_units(mixed):
+    """``carry_model`` feeds the overnight gap and the gamma figures. It has one expiry's forward, so both legs are on
+    3 Nov: 2 lots of 75 sold and 1 lot of 65 bought, in either order."""
+    near = next(x for x in mixed.tracked.position.legs if x.tradingsymbol == NEAR)
+    bought = dataclasses.replace(near, side="BUY", strike=D(23050), lots=1, lot=65,
+                                 tradingsymbol="NIFTY26N0323050CE")
+    for legs in ((near, bought), (bought, near)):
+        tracked = dataclasses.replace(mixed.tracked, position=dataclasses.replace(mixed.tracked.position, legs=legs))
+        model = check.carry_model(tracked, mixed.market)
+        assert model is not None
+        assert {x.action.value: x.quantity for x in model.strategy.legs} == {"SELL": NEAR_UNITS, "BUY": FAR_UNITS}
 
 
-def test_the_builder_the_tracking_page_and_the_import_label_read_the_shape_in_lots(mixed):
+def test_the_compare_decay_left_today_counts_each_leg_at_its_own_units(mixed):
+    """D-12: Rs 3.20 a unit left on the sold leg and 1.10 on the bought one: -3.20 x 150 + 1.10 x 65 = -408.50."""
+    mixed.market = dataclasses.replace(mixed.market, leg_decay_left={NEAR: D("3.20"), FAR: D("1.10")})
+    reply = post(mixed.client)
+    assert reply.status_code == 200, reply.text  # noqa: PLR2004
+    assert D(_row(reply.json(), "theta")["A-36"]["value"]) == D("-408.50")
+
+
+# ---- the strategy shape is matched on QUANTITIES: 75 sold against 65 bought leaves 10 units not covered, so the
+# position has no template name and no Hedge mark. The same legs at equal quantities are the control.
+
+CALENDAR = (("SELL", "CE", 23000, "near"), ("BUY", "CE", 23000, "far"))
+CONDOR = (("BUY", "PE", 22800, "near"), ("SELL", "PE", 22900, "near"), ("SELL", "CE", 23200, "near"),
+          ("BUY", "CE", 23300, "near"))
+SHAPES = [pytest.param(CALENDAR, "calendar", "calendar_spread", "Long Calendar with Calls", [], id="calendar"),
+          pytest.param(CONDOR, "ic", "iron_condor", "Short Iron Condor", [0, 3], id="condor")]
+
+
+def _shape_reads(mixed, monkeypatch, shape, sold: int, bought: int) -> dict:
+    """What each screen calls ``shape`` held as one lot a leg, ``sold`` units a sold lot and ``bought`` a bought one."""
     scene = scenario_mode.load("ADJ-37")
-    ctx = outcome.MarketContext(scene.provider, scene.clock, scene.rate)
-    contracts = {lc.broker_refs[0].broker_symbol: lc for lc in scene.provider.instrument_master()}
+    ctx, listed = outcome.MarketContext(scene.provider, scene.clock, scene.rate), scene.provider.instrument_master()
     cat, spot = Catalogue(), D(mixed.sc["market"]["spot"])
-    cat.load(contracts.values())
-    legs, tracked, held = [], [], []
-    for symbol, side, price in ((NEAR, "SELL", "180.80"), (FAR, "BUY", "256.65")):
-        c = contracts[symbol].contract
-        leg = Leg(Action(side), Instrument.CE, c.strike, c.expiry, c.lot_size, D(price))
-        legs.append(leg_edit.edit.EditLeg(leg, lots=1, base_lots=1))
-        tracked.append(paper.TrackedLeg(symbol, leg.action, leg.instrument, leg.strike, leg.expiry, leg.quantity,
-                                        leg.entry_price, T0, c.lot_size))
-        held.append(SuggestedPosition(symbol, symbol, "NIFTY", leg.instrument, leg.strike, leg.expiry,
-                                      -c.lot_size if side == "SELL" else c.lot_size, leg.entry_price, Product.NRML,
-                                      c.lot_size, c.tick_size))
-    template, _hedged = leg_edit.shape_and_marks(cat, ctx, "NIFTY", legs)
-    assert template is not None and template.id == "calendar_spread"
-    book, view = NS(legs=[NS(exited=False)] * 2), NS(index=NS(price=spot))
-    assert tracking._playbook_type(ctx, "NIFTY", tracked, book, view) == "calendar"
-    label = grouping._make_labeller(cat, cached_templates(), {"NIFTY": spot})
-    assert label(held) == "Long Calendar with Calls"
+    cat.load(listed)
+    expiry = {"near": datetime.date(2026, 11, 3), "far": datetime.date(2026, 11, 9)}
+    legs = [Leg(Action(side), Instrument(kind), D(strike), expiry[at], sold if side == "SELL" else bought, D("50"))
+            for side, kind, strike, at in shape]
+    template, hedged = leg_edit.shape_and_marks(cat, ctx, "NIFTY", [leg_edit.edit.EditLeg(x, 1, 1) for x in legs])
+    names = [f"{x.instrument.value}{x.strike}{x.expiry}" for x in legs]
+    position = dataclasses.replace(mixed.tracked.position, legs=tuple(
+        route.PositionLeg(x.action.value, x.instrument.value, x.strike, x.expiry, 1, x.entry_price, n, lot=x.quantity)
+        for x, n in zip(legs, names, strict=True)))
+    tracked = [paper.TrackedLeg(n, x.action, x.instrument, x.strike, x.expiry, x.quantity, x.entry_price, T0)
+               for x, n in zip(legs, names, strict=True)]
+    held = [SuggestedPosition(n, n, "NIFTY", x.instrument, x.strike, x.expiry,
+                              x.quantity if x.action is Action.BUY else -x.quantity, x.entry_price, Product.NRML,
+                              x.quantity, D("0.05")) for x, n in zip(legs, names, strict=True)]
+    guide = []
+    monkeypatch.setattr(outcome, "entry_guide_for", lambda _deltas, stype: guide.append(stype))
+    outcome.entry_guide_fields(
+        NS(state=outcome.OutcomeState.COMPUTED, sold_deltas=(D("0.5"),), underlying="NIFTY", spot_level=spot,
+           legs=[NS(action=x.action, instrument=x.instrument, strike=x.strike, expiry=x.expiry, lots=1,
+                    quantity=x.quantity, planned_entry=x.entry_price) for x in legs]), ctx)
+    return {"builder": None if template is None else template.id, "hedged": sorted(hedged),
+            "rules": check.strategy_type(position, spot, listed),
+            "rules, no spot": check.strategy_type(position, None, listed),
+            "tracking": tracking._playbook_type(ctx, "NIFTY", tracked, NS(legs=[NS(exited=False)] * len(legs)),
+                                                NS(index=NS(price=spot))),
+            "import": grouping._make_labeller(cat, cached_templates(), {"NIFTY": spot})(held), "entry guide": guide[0]}
 
 
-def test_the_entry_guide_reads_the_shape_in_lots(mixed, monkeypatch):
-    seen = []
-    monkeypatch.setattr(outcome, "entry_guide_for", lambda _deltas, stype: seen.append(stype))
-    scene = scenario_mode.load("ADJ-37")
-    ctx = outcome.MarketContext(scene.provider, scene.clock, scene.rate)
-    legs = [NS(action=Action(x.side), instrument=Instrument(x.type), strike=x.strike, expiry=x.expiry, lots=x.lots,
-               quantity=x.units, planned_entry=x.entry) for x in _one_lot_each(mixed).legs]
-    out = NS(state=outcome.OutcomeState.COMPUTED, sold_deltas=(D("0.5"),), legs=legs, underlying="NIFTY",
-             spot_level=D(mixed.sc["market"]["spot"]))
-    outcome.entry_guide_fields(out, ctx)
-    assert seen == ["calendar"]
+@pytest.mark.parametrize(("shape", "key", "template_id", "name", "marks"), SHAPES)
+def test_unequal_quantities_get_no_shape_name_and_no_hedge_mark(mixed, monkeypatch, shape, key, template_id,  # noqa: PLR0913 - one case per row
+                                                                name, marks):
+    got = _shape_reads(mixed, monkeypatch, shape, sold=75, bought=65)
+    assert got == dict.fromkeys(got) | {"hedged": []}
+    same = _shape_reads(mixed, monkeypatch, shape, sold=65, bought=65)
+    assert (same["builder"], same["import"], same["hedged"]) == (template_id, name, marks)
+    assert {same[k] for k in ("rules", "rules, no spot", "tracking", "entry guide")} == {key}
