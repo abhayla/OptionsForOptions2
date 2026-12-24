@@ -159,3 +159,82 @@ def test_with_nothing_fired_the_reading_nearest_its_limit_is_shown():
     ev = _run(body, _short(23650, NEXT, delta="0.29"), _short(24500, TODAY, delta="0.05"))
     value = next(v for v in ev.values if v.rule_id == "r1")
     assert (value.value, value.threshold) == (D("0.29"), D("0.30"))  # the later leg, 0.01 from its own limit
+
+
+@pytest.mark.parametrize(("body", "near", "far", "value", "limit"), [
+    # this week's short is just past its own limit; next week's is far past its own
+    (_body("T-03", "0.40", "0.30", cmp="ge"), _short(23650, TODAY, delta="0.42"),
+     _short(23650, NEXT, delta="0.95"), "0.95", "0.30"),
+    (_body("T-01b", "200", "70", cmp="le"), _short(23600, TODAY), _short(23505, NEXT), "5", "70"),
+])
+def test_the_worst_fired_reading_is_reported(body, near, far, value, limit):
+    hit = _flag(_run(body, near, far))
+    assert isinstance(hit, pe.Flag) and (hit.value, hit.threshold) == (D(value), D(limit))
+
+
+def test_the_deepest_breached_short_is_reported():
+    body = _body("T-01", "1.0", "0.3", cmp="le")
+    hit = _flag(_run(body, _short(23490, TODAY), _short(23300, NEXT)))
+    assert isinstance(hit, pe.Flag) and hit.beyond == ("CE", D(23300), D(200))
+
+
+# ---- the one expiry policy, both modes -------------------------------------------------------------------------------
+
+EACH, FIRST = approaches.ExpiryMode.EACH_LEG, approaches.ExpiryMode.FIRST_EXPIRY
+
+
+@pytest.mark.parametrize(("leg", "first", "each", "whole"), [
+    (NEXT, TODAY, NEXT, TODAY), (TODAY, TODAY, TODAY, TODAY), (None, TODAY, TODAY, TODAY), (NEXT, None, NEXT, None)])
+def test_the_policy_function_in_both_modes(leg, first, each, whole):
+    assert approaches.judged_expiry(leg, first) == each
+    assert approaches.judged_expiry(leg, first, FIRST) == whole
+
+
+def test_the_trades_expiry_day_in_both_modes():
+    assert approaches.expiry_day_of(TODAY, TODAY, [NEXT]) == NEXT
+    assert approaches.expiry_day_of(TODAY, TODAY, [NEXT], FIRST) == TODAY
+
+
+@pytest.mark.parametrize(("tid", "last", "other", "cmp", "kw"), [
+    ("T-01", "1.0", "0.3", "le", {}), ("T-03", "0.25", "0.40", "ge", {"delta": "0.30"}),
+    ("T-09", "25", "3", "le", {"ltp": "20"}), ("T-01b", "200", "70", "le", {})])
+def test_the_evaluator_judges_the_whole_trade_from_the_first_expiry_when_told(tid, last, other, cmp, kw):
+    body = _body(tid, last, other, cmp=cmp)
+    legs = (_short(23650, NEXT, **kw), _short(24500, TODAY, delta="0.01", ltp="50"))
+    assert _flag(_run(body, *legs, expiry_mode=EACH)) is None
+    hit = _flag(_run(body, *legs, expiry_mode=FIRST))
+    assert isinstance(hit, pe.Flag) and hit.threshold == D(last)
+
+
+def test_the_time_exit_and_close_rule_in_both_modes():
+    far = _short(23505, NEXT)  # only a bought leg expires today
+    body = _ic()
+    body["day_rules"] = [r for r in body["day_rules"] if r.get("action") == pe.DAY_ACTION_PREPARE_EXIT]
+    state = _state(shorts=(far,), expiry=TODAY, today=TODAY, days_left=0, hhmm="14:45", spot="23500")
+    for mode, fired in ((EACH, False), (FIRST, False)):  # a later short never expires today, in either mode
+        (got,) = pe.day_answers(body, replace(state, expiry_mode=mode))
+        assert got.hit is not None and got.hit.fired is fired
+    assert pe.trade_expiry_day(state) == NEXT
+    assert pe.trade_expiry_day(replace(state, expiry_mode=FIRST)) == TODAY
+    position, chain, spot = inputs(load("ADJ-09"))
+    later = position.today + datetime.timedelta(days=7)
+    rows = [*chain, *(replace(r, expiry=later, tradingsymbol="N" + r.tradingsymbol) for r in chain)]
+    moved = replace(position, legs=tuple(replace(x, expiry=later, tradingsymbol="N" + x.tradingsymbol)
+                                         if x.side == "SELL" else x for x in position.legs))
+    each = build_approach(moved, rows, spot, "A-35", CFG, exits=ExitInputs(None, "14:30", "14:45"))
+    whole = build_approach(moved, rows, spot, "A-35", CFG,
+                           exits=ExitInputs(None, "14:30", "14:45", expiry_mode=FIRST))
+    assert each.refusal is not None and whole.refusal is None
+
+
+def test_the_exit_inputs_carry_no_later_stage_from_the_first_expiry():
+    state = _state(shorts=(_short(23650, TODAY), _short(23300, NEXT, kind="PE")), expiry=TODAY, today=TODAY,
+                   days_left=0, expiry_mode=FIRST)
+    got = pe.exit_inputs(_ic(), {}, state)
+    assert got.t09_by_expiry == () and got.expiry_mode is FIRST
+
+
+def test_a_single_expiry_trade_reads_the_same_in_both_modes():
+    body = _body("T-03", "0.25", "0.40", cmp="ge")
+    legs = (_short(23650, TODAY, delta="0.30"), _short(23300, TODAY, delta="0.10", kind="PE"))
+    assert _run(body, *legs, expiry_mode=EACH) == _run(body, *legs, expiry_mode=FIRST)

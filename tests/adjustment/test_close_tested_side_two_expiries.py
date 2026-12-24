@@ -5,12 +5,16 @@ from __future__ import annotations
 
 import datetime
 from dataclasses import replace
+from decimal import Decimal as D
 
 import pytest
-from ofo.adjustment.approaches import APPROACH_IDS, build_approach
+from ofo.adjustment import playbook_eval as pe
+from ofo.adjustment.approaches import APPROACH_IDS, ExitInputs, build_approach
 from ofo.errors import render
 from test_adjust_scenarios import load
 from test_approaches import CFG, inputs
+
+from tests.adjustment.test_day_rules import _ic, _state
 
 
 def _two_weeks(later_side: str = "PE", *, only: str | None = None):
@@ -65,3 +69,71 @@ def test_one_expiry_is_unchanged():
     got = build_approach(position, chain, spot, "A-28", CFG)
     assert got.refusal is None and [t.action for t in got.trades] == ["BUY", "SELL"]
     assert got.after == tuple(x for x in position.legs if x.type == "PE")
+
+
+def _fly(later_side: str, spot: str, within: str | None = None):
+    """ADJ-09 with both sold legs at 23050 (an iron fly), the ``later_side`` legs on the next week, the index at
+    ``spot``, the user's close-within limit ``within``."""
+    position, rows, _ = _two_weeks(later_side)
+    legs = tuple(replace(x, strike=D(23050), tradingsymbol=f"{x.tradingsymbol}-FLY") if x.side == "SELL" else x
+                 for x in position.legs)
+    exits = ExitInputs(hhmm="14:45", close_within_pct=None if within is None else D(within))
+    return build_approach(replace(position, legs=legs), rows, D(spot), "A-28", CFG, exits=exits)
+
+
+@pytest.mark.parametrize(("spot", "itm_side"), [("22850", "PE"), ("23250", "CE")])
+def test_a_shared_strike_tie_reads_which_short_is_in_the_money(spot, itm_side):
+    today_side = itm_side
+    other = "CE" if itm_side == "PE" else "PE"
+    offered = _fly(other, spot)  # the in-the-money side expires today
+    assert offered.refusal is None, offered.refusal
+    assert offered.side == {"CE": "call", "PE": "put"}[today_side]
+    assert {x.type for x in offered.after} == {other}
+    refused = _fly(itm_side, spot)  # the side expiring today is the safe one
+    assert refused.refusal == render("adjust_close_side_far_is_nearer").what_happened and refused.trades == ()
+
+
+@pytest.mark.parametrize("later", ["CE", "PE"])
+def test_the_index_exactly_at_a_shared_strike_is_refused_with_a_true_reason(later):
+    got = _fly(later, "23050")
+    assert got.refusal == render("adjust_close_side_both_at_strike").what_happened and got.trades == ()
+
+
+@pytest.mark.parametrize("later", ["CE", "PE"])
+def test_the_index_at_a_shared_strike_is_inside_the_users_own_limit(later):
+    assert _fly(later, "23050", "0.3").refusal is None
+
+
+def _far_is_nearer(within: str | None):
+    """The call short (23450) expires today; the put short (22600), next week, is nearer the index."""
+    position, rows, _ = _two_weeks("PE")
+    spot = D("22900")  # call 2.40 % away, put (22600) 1.31 % away
+    exits = ExitInputs(hhmm="14:45", close_within_pct=None if within is None else D(within))
+    return build_approach(position, rows, spot, "A-28", CFG, exits=exits)
+
+
+@pytest.mark.parametrize(("within", "offered"), [
+    (None, False), ("0.3", False), ("2.41", True), ("2.40", False)])
+def test_within_the_users_own_close_within_limit_the_side_expiring_today_is_in_danger(within, offered):
+    got = _far_is_nearer(within)
+    if offered:
+        assert got.refusal is None and got.side == "call"
+    else:
+        assert got.refusal == render("adjust_close_side_far_is_nearer").what_happened and got.trades == ()
+
+
+def test_the_builder_reads_the_limit_the_alert_reads():
+    body = _ic()  # the system playbook's close rule: 0.3 %
+    state = _state(shorts=(pe.ShortLeg(D(23450), None, None, "CE", None),))
+    assert pe.exit_inputs(body, {}, state).close_within_pct == D("0.3")
+    for rule in body["day_rules"]:
+        rule.pop("close_if_short_within_pct", None)
+    assert pe.exit_inputs(body, {}, state).close_within_pct is None
+
+
+@pytest.mark.parametrize(("within", "offered"), [("25", True), ("24.99", False)])
+def test_exactly_at_the_limit_is_within_it(within, offered):
+    position, rows, _ = _two_weeks("PE")  # spot 18760: the call short (23450) is exactly 25 % away
+    got = build_approach(position, rows, D(18760), "A-28", CFG,
+                         exits=ExitInputs(hhmm="14:45", close_within_pct=D(within)))
+    assert (got.refusal is None) is offered, got.refusal

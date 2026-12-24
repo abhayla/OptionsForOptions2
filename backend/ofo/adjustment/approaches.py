@@ -78,12 +78,15 @@ Rules (each one decided here and stated, catalogue Part 2 followed where the con
 from __future__ import annotations
 
 import datetime
+import enum
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from decimal import ROUND_CEILING, ROUND_FLOOR, ROUND_HALF_UP, Decimal
 from typing import Final, cast
 
 from ofo.adjustment import liquidity
+from ofo.checks.outcome import Met
+from ofo.checks.pnl_percent import pnl_percent
 from ofo.checks.time_of_day import time_exit_due
 from ofo.engine import adjust_money
 from ofo.engine.legs import Action, Instrument, Leg
@@ -247,6 +250,20 @@ def entry_facts_of(spot: Decimal, shorts: Sequence[tuple[str, Decimal]]) -> Entr
     return EntryFacts(spot, min(calls) - spot if calls else None, spot - max(puts) if puts else None)
 
 
+class ExpiryMode(enum.Enum):
+    """ADR-360: by which expiry a sold leg is judged."""
+
+    EACH_LEG = "each_leg"  # its own (the default)
+    FIRST_EXPIRY = "first_expiry"  # the whole trade from its first expiry (the reading before ADR-360)
+
+
+def judged_expiry(leg_expiry: datetime.date | None, first: datetime.date | None,
+                  mode: ExpiryMode = ExpiryMode.EACH_LEG) -> datetime.date | None:
+    """ADR-360: the ONE answer to "by which expiry is this sold leg judged?". ``first`` = the trade's first (nearest)
+    expiry, which also stands for a leg that states none."""
+    return first if mode is ExpiryMode.FIRST_EXPIRY or leg_expiry is None else leg_expiry
+
+
 @dataclass(frozen=True)
 class ExitInputs:
     """The playbook inputs of A-27 and A-35 (ADR-238 (4), (5)), passed in by the caller (``playbook_eval.exit_inputs``).
@@ -263,6 +280,9 @@ class ExitInputs:
     #: ADR-360: T-09's threshold of each sold leg's OWN expiry, when the trade's sold legs are not all on the
     #: nearest one; an expiry not listed here reads ``t09``
     t09_by_expiry: tuple[tuple[datetime.date, tuple[Decimal, str] | None], ...] = ()
+    #: ADR-361: the user's close-within % of the expiry-day close rule; None = no such rule
+    close_within_pct: Decimal | None = None
+    expiry_mode: ExpiryMode = ExpiryMode.EACH_LEG
 
 
 @dataclass(frozen=True)
@@ -421,10 +441,12 @@ def _shaped(legs: Sequence[PositionLeg]) -> _Condor | None:
     return found
 
 
-def _expiring_side(position: Position, spot: Decimal) -> tuple[str, _Condor] | None:
+def _expiring_side(position: Position, spot: Decimal,
+                   close_within_pct: Decimal | None) -> tuple[str, _Condor] | None:
     """ADR-361: on expiry day, a condor whose other side expires later -> the side expiring today and its legs. None =
-    not that trade. Refused when a sold leg and its cover do not share an expiry (the pair would be a guess), or when
-    the index is nearer the side that expires later (not the case the owner answered)."""
+    not that trade. The side expiring today is in danger when its sold leg is within ``close_within_pct`` of the index
+    (the user's own close-within limit, the one the expiry-day alert reads) or is the nearer side. Refused when a sold
+    leg and its cover do not share an expiry (the pair would be a guess), or when that side is not in danger."""
     legs = position.legs
     expiries = {x.expiry for x in legs}
     if len(legs) != 4 or len(expiries) != 2 or not is_expiry_day(position.today, min(expiries)):  # noqa: PLR2004
@@ -436,9 +458,24 @@ def _expiring_side(position: Position, spot: Decimal) -> tuple[str, _Condor] | N
     if any(short.expiry != wing.expiry for short, wing in pair.values()):
         raise _refusal("adjust_close_side_pair_unknown")
     side = next(s for s in (CALL, PUT) if is_expiry_day(position.today, pair[s][0].expiry))
-    if _nearer_side(pair[CALL][0].strike, pair[PUT][0].strike, spot) != side:
-        raise _refusal("adjust_close_side_far_is_nearer")
+    near = close_within_pct is not None and isinstance(
+        pnl_percent(abs(pair[side][0].strike - spot) * 100, spot, close_within_pct, "le"), Met)
+    if not near:
+        call, put = pair[CALL][0].strike, pair[PUT][0].strike
+        if call == put == spot:
+            raise _refusal("adjust_close_side_both_at_strike")
+        if not _as_near(side, call, put, spot):
+            raise _refusal("adjust_close_side_far_is_nearer")
     return side, found
+
+
+def _as_near(side: str, call: Decimal, put: Decimal, spot: Decimal) -> bool:
+    """True when ``side``'s short is at least as near the index as the other's. One shared strike (iron fly): the
+    distances are equal, so the side whose short is in the money (index below the strike: the put)."""
+    if call == put:
+        return side == (PUT if spot < put else CALL)
+    mine, other = (call, put) if side == CALL else (put, call)
+    return abs(mine - spot) <= abs(other - spot)
 
 
 def _nearer_side(call: Decimal, put: Decimal, spot: Decimal) -> str:
@@ -825,19 +862,22 @@ def _cheap_shorts(b: _Builder, legs: Sequence[PositionLeg], exits: ExitInputs) -
 
 
 def is_expiry_day(today: datetime.date | None, expiry: datetime.date | None) -> bool:
-    """ADR-310 (4): the ONE definition of "expiry day" (today is the trade's nearest expiry); unknown -> False.
-    The time-exit approach and the clock rule T-10b both read it."""
+    """ADR-310 (4), ADR-360: the ONE definition of "expiry day": ``today`` is ``expiry``; either unknown -> False.
+    ``expiry`` is the one the question is judged by (:func:`judged_expiry` for a sold leg, :func:`expiry_day_of` for
+    the trade), no longer always the trade's nearest."""
     return today is not None and expiry is not None and today == expiry
 
 
 def expiry_day_of(today: datetime.date | None, nearest: datetime.date | None,
-                  sold: Sequence[datetime.date]) -> datetime.date | None:
+                  sold: Sequence[datetime.date],
+                  mode: ExpiryMode = ExpiryMode.EACH_LEG) -> datetime.date | None:
     """ADR-360 (changes ADR-310's nearest-leg reading): the expiry a trade-level expiry-day question reads, to be
     asked of :func:`is_expiry_day`. A sold leg's own expiry when one expires ``today``, else the earliest sold leg's
     (the next expiry day to wait for). No sold leg -> ``nearest``, the nearest leg of the trade, as before."""
-    if not sold:
+    judged = [d for d in (judged_expiry(x, nearest, mode) for x in sold) if d is not None]
+    if not judged:
         return nearest
-    return today if today in sold else min(sold)
+    return today if today in judged else min(judged)
 
 
 def _time_exit_due(position: Position, exits: ExitInputs) -> None:
@@ -848,7 +888,8 @@ def _time_exit_due(position: Position, exits: ExitInputs) -> None:
         due = time_exit_due(position.today, exits.hhmm, exits.time_exit_on, exits.time_exit)
     else:
         day = None if not position.legs else expiry_day_of(
-            position.today, min(x.expiry for x in position.legs), [x.expiry for x in position.legs if x.side == "SELL"])
+            position.today, min(x.expiry for x in position.legs), [x.expiry for x in position.legs if x.side == "SELL"],
+            exits.expiry_mode)
         due = is_expiry_day(position.today, day) \
             and time_exit_due(position.today, exits.hhmm, position.today, exits.time_exit)
     if not due:
@@ -895,7 +936,8 @@ def build_approach(position: Position, chain: Sequence[ChainRow], spot: Decimal,
             trades, closed, after = _partial(b, legs, config.partial_close_percent)
         elif approach_id == "A-27":
             trades, closed, after = _cheap_shorts(b, legs, exits)
-        elif approach_id == "A-28" and found is None and (two := _expiring_side(position, spot)) is not None:
+        elif (approach_id == "A-28" and found is None
+              and (two := _expiring_side(position, spot, exits.close_within_pct)) is not None):
             side = two[0]  # ADR-361: only the side expiring today, its sold leg and cover together
             trades, closed, after = _close_side(b, legs, two[1], side)
         elif found is None or tested is None or untested is None:

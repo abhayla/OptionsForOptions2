@@ -32,7 +32,14 @@ from typing import Final, Literal
 from ofo import market_calendar as mc
 from ofo.adjustment import level_watch
 from ofo.adjustment import stop_lines as sl
-from ofo.adjustment.approaches import KINDS, ExitInputs, expiry_day_of, is_expiry_day
+from ofo.adjustment.approaches import (
+    KINDS,
+    ExitInputs,
+    ExpiryMode,
+    expiry_day_of,
+    is_expiry_day,
+    judged_expiry,
+)
 from ofo.adjustment.offered import offered_now
 from ofo.checks import pnl_amount as rupee
 from ofo.checks.outcome import Met
@@ -208,6 +215,7 @@ class StrategyState:
     underlying: str | None = None  # "NIFTY" / "SENSEX"
     entry_spot: Decimal | None = None
     expiry: datetime.date | None = None
+    expiry_mode: ExpiryMode = ExpiryMode.EACH_LEG  # ADR-360: by which expiry each sold leg is judged
     available_margin: Decimal | None = None  # Zerodha equity net available
     vix: Decimal | None = None
     vix_prev_close: Decimal | None = None
@@ -541,11 +549,12 @@ def _ctx_for(c: _Ctx, expiry: datetime.date | None) -> _Ctx:
 
 
 def _by_own_expiry(c: _Ctx, legs: tuple, judge: Callable[[_Ctx, tuple], Hit]) -> Hit:
-    """ADR-360: ``judge`` on the sold legs of each expiry under that expiry's own limits. A fired one wins (a breached
-    short first); else one that cannot be checked makes the trigger not checked; else the one nearest its limit."""
+    """ADR-360: ``judge`` on the sold legs of each judged expiry (``judged_expiry``) under that expiry's own limits.
+    A fired one wins: the deepest breached short, else the one furthest past its own limit; else one that cannot be
+    checked makes the trigger not checked; else the one nearest its limit."""
     groups: dict[datetime.date | None, list] = {}
     for x in legs:
-        groups.setdefault(x.expiry or c.state.expiry, []).append(x)
+        groups.setdefault(judged_expiry(x.expiry, c.state.expiry, c.state.expiry_mode), []).append(x)
     if list(groups) == [c.state.expiry]:
         return judge(c, legs)
     hits: list[Hit] = []
@@ -559,7 +568,10 @@ def _by_own_expiry(c: _Ctx, legs: tuple, judge: Callable[[_Ctx, tuple], Hit]) ->
         hits.append(hit if expiry == c.state.expiry else dataclasses.replace(hit, at=expiry))
     fired = [h for h in hits if h.fired]
     if fired:
-        return next((h for h in fired if h.beyond is not None), fired[0])
+        breached = [h for h in fired if h.beyond is not None]
+        if breached:
+            return max(breached, key=lambda h: h.beyond[2])  # type: ignore[index]
+        return max(fired, key=lambda h: ratios.share_past_limit(Decimal(h.value), Decimal(h.threshold), h.cmp))
     if missing is not None:
         raise missing
     return min(hits, key=lambda h: ratios.room_to_limit(Decimal(h.value), Decimal(h.threshold), h.cmp))
@@ -688,7 +700,7 @@ def _t09(c: _Ctx) -> Hit:
 def trade_expiry_day(state: StrategyState) -> datetime.date | None:
     """ADR-360: the expiry this trade's expiry-day rules act on (``approaches.expiry_day_of`` on the state's legs)."""
     sold = [x.expiry or state.expiry for x in state.shorts or ()]
-    return expiry_day_of(state.today, state.expiry, [d for d in sold if d is not None])
+    return expiry_day_of(state.today, state.expiry, [d for d in sold if d is not None], state.expiry_mode)
 
 
 def _any_stage_value(trigger: Mapping) -> bool:
@@ -1510,17 +1522,34 @@ def _decimal_text(value: object) -> Decimal | None:
     return d if d.is_finite() and d >= 0 else None
 
 
+def close_within_of(rule: Mapping) -> Decimal | None:
+    """The close-within % of a complete expiry-day close rule; None when its time or % is absent or unreadable."""
+    at = rule.get("at")
+    return _decimal_text(rule.get(CLOSE_WITHIN_KEY)) if isinstance(at, str) and _HHMM.fullmatch(at) else None
+
+
+def user_close_within(body: Mapping) -> Decimal | None:
+    """ADR-361: the user's close-within % (the widest of the switched-on expiry-day close rules, each read as the alert
+    reads it, ``close_within_of``); None when there is none."""
+    rules = body.get("day_rules")
+    stated = [pct for rule in (rules if isinstance(rules, list) else [])
+              if isinstance(rule, Mapping) and rule.get("on") is True and rule.get("when") == "expiry"
+              and rule.get("action") == DAY_ACTION_PREPARE_EXIT and (pct := close_within_of(rule)) is not None]
+    return max(stated, default=None)
+
+
 def _expiry_close(t09: tuple[Decimal, Cmp] | None, rule: Mapping, rid: str,  # noqa: PLR0911 - one answer per reason
                   state: StrategyState, why: str | None) -> DayAnswer | None:
     """``when: expiry`` + ``close_if_short_within_pct`` P: on expiry day from ``at``, True when a short's strike is
     within P% of spot (|strike - spot| * 100 <= P * spot, exact). None = not due (no reading at all)."""
-    at, pct = rule.get("at"), _decimal_text(rule.get(CLOSE_WITHIN_KEY))
-    if not isinstance(at, str) or not _HHMM.fullmatch(at) or pct is None:
+    at, pct = rule.get("at"), close_within_of(rule)
+    if pct is None:
         return DayAnswer(rid, DAY_ACTION_PREPARE_EXIT, reason=DAY_RULE_INCOMPLETE)
     if state.days_left is None:
         return DayAnswer(rid, DAY_ACTION_PREPARE_EXIT, reason=f"{P}missing_days_left")
     # ADR-360: a sold leg is judged on its OWN expiry day; no expiry stated: the trade's (days_left 0)
-    own_today = tuple(x for x in state.shorts or () if x.expiry is not None and is_expiry_day(state.today, x.expiry))
+    own_today = tuple(x for x in state.shorts or () if x.expiry is not None and is_expiry_day(state.today, x.expiry)
+                      and judged_expiry(x.expiry, state.expiry, state.expiry_mode) == x.expiry)
     if state.days_left != 0 and not own_today:
         return None
     if state.hhmm is None:
@@ -1610,15 +1639,19 @@ def exit_inputs(body: Mapping | None, guards: Mapping | None, state: StrategySta
         try:
             c = _context(body, state)
             t09 = _t09_now(c)
-            later = sorted({x.expiry for x in state.shorts or () if x.expiry not in (None, state.expiry)})
+            judged = {judged_expiry(x.expiry, state.expiry, state.expiry_mode) for x in state.shorts or ()}
+            later = sorted(d for d in judged if d not in (None, state.expiry))
             by_expiry.extend((d, _t09_now(_ctx_for(c, d))) for d in later)  # ADR-360: each sold leg's own stage
         except (KeyError, TypeError, IndexError, _Missing):  # a body without these stages: no limit, never a guess
             t09, by_expiry = None, []
     parts = time_exit_parts(guards.get("time_exit") if isinstance(guards, Mapping) else None)
+    out = ExitInputs(t09, None, state.hhmm, t09_by_expiry=tuple(by_expiry),
+                     close_within_pct=user_close_within(body) if isinstance(body, Mapping) else None,
+                     expiry_mode=state.expiry_mode)
     if parts is None:
-        return ExitInputs(t09, None, state.hhmm, t09_by_expiry=tuple(by_expiry))
+        return out
     on = None if parts[1] == ON_EXPIRY else resolve_on(parts[1], None)
-    return ExitInputs(t09, parts[0], state.hhmm, on, tuple(by_expiry))
+    return dataclasses.replace(out, time_exit=parts[0], time_exit_on=on)
 
 
 def _add_day_rules(body: Mapping, state: StrategyState, why: str | None, stage_name: str | None,  # noqa: PLR0913

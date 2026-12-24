@@ -2328,7 +2328,11 @@
     "reviewed": "pending owner read"
   },
   "adjust_close_side_far_is_nearer": {
-    "sha256": "ca0bf7c53bbbe2166186e200dd5988825f5cbcac0d8be179045683b982e67641",
+    "sha256": "b9f1e6c1c8da4bc01ecf5331f9b7c8b071391023bd0ae5b5b83a7ee9430bce24",
+    "reviewed": "pending owner read"
+  },
+  "adjust_close_side_both_at_strike": {
+    "sha256": "e63df6ed66f95061d43f23735e8def0dafc8c785d38e70c68a1bca7eb2431e31",
     "reviewed": "pending owner read"
   },
   "adjust_no_strike_both_types": {
