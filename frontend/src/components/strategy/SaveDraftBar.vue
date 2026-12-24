@@ -43,6 +43,7 @@ import { refusalText } from '@/lib/usePaperExit'
 import {
   STRATEGY_NAME_DEFAULT, STRATEGY_NAME_MAX, buildSaveBody, nameLimitText, noMatchText, buildUpdateBody, canSaveLegs, fetchSavedDraft, legsLine, plainName, renameStrategy, saveAsName, savedSignature as sentLegs, strategyLabel,
 } from '@/lib/saveDraft'
+import { alreadySavedText, copyForSave, draftPending, releaseCopy } from '@/lib/builderDraft'
 
 const props = defineProps({
   legs: { type: Array, default: () => [] },
@@ -61,7 +62,7 @@ const props = defineProps({
   priceAsOf: { type: String, default: '' }, // the page's price time (priceNow.at): the line's "as of" when no leg carries a capture time
   livePriceById: { type: Object, default: () => ({}) }, // instrument id -> the live price the table shows (fix/paper-dialog-safe item 2)
 })
-const emit = defineEmits(['open', 'saved', 'renamed', 'deleted', 'paper-added'])
+const emit = defineEmits(['open', 'saved', 'renamed', 'deleted', 'paper-added', 'already-saved'])
 
 const drafts = ref([])
 const busy = ref(false)
@@ -180,6 +181,16 @@ async function refresh(afterOrder = false) {
 const changedSince = (sent) => sentLegs(props.legs) !== sentLegs(sent)
 // a NEW strategy's reply is taken only while the screen still holds the strategy it was sent from
 const stillNew = (sent) => !props.current && props.legs.some((l) => sent.some((x) => x.id === l.id))
+/** The one POST of a new strategy. A never-saved one names the copy kept of it (REQ-154), which the server removes in the
+ *  same step, and which can make only one strategy. */
+async function createStrategy(legs, name) {
+  const pending = draftPending()
+  if (pending) await pending
+  const copy = props.current ? null : copyForSave()
+  const res = await api.post('/strategies', { ...buildSaveBody(legs, props.rulesRef, name), ...(copy && { kept_copy: copy }) })
+  releaseCopy(copy?.seq)
+  return res
+}
 function done(data) {
   if (!Number.isInteger(data?.id)) throw new Error('unreadable answer') // fail closed: not a saved draft
   savedId.value = data.id
@@ -331,10 +342,16 @@ async function confirmName() {
   savedId.value = null
   errorParts.value = null
   try {
-    const res = await api.post('/strategies', buildSaveBody(legs, props.rulesRef, nameText.value))
+    const res = await createStrategy(legs, nameText.value)
+    const moved = props.current?.id !== openId || (!props.current && !stillNew(legs))
+    if (res.data?.already_saved === true) { // REQ-154: this kept copy made a strategy before: nothing was created
+      asking.value = null
+      emit('already-saved', res.data.id, res.data.name, moved)
+      await refresh()
+      return
+    }
     const revision = done(res.data)
     asking.value = null
-    const moved = props.current?.id !== openId || (!props.current && !stillNew(legs))
     const stale = moved || props.editsPending || props.typing || changedSince(legs)
     if (stale) savedId.value = null
     // Save As opens the copy only when the screen is still what was sent; else the screen stays and the copy is held unsaved
@@ -452,7 +469,12 @@ async function saveForPaper() {
   if (!canSaveLegs(props.legs)) return null
   const legs = snapshot(props.legs)
   try {
-    const res = await api.post('/strategies', buildSaveBody(legs, props.rulesRef, paperName))
+    const res = await createStrategy(legs, paperName)
+    if (res.data?.already_saved === true) { // no order is sent for a strategy the user has not seen
+      emit('already-saved', res.data.id, res.data.name, !stillNew(legs))
+      paperError.value = `${alreadySavedText(res.data.name, { opened: false })} No order was sent.`
+      return null
+    }
     const revision = done(res.data)
     if (!stillNew(legs)) return null // another strategy is on screen now: nothing is sent
     paperTarget.value = res.data.id
