@@ -192,8 +192,9 @@ def test_the_compare_decay_left_today_counts_each_leg_at_its_own_units(mixed):
     assert D(_row(reply.json(), "theta")["A-36"]["value"]) == D("-408.50")
 
 
-# ---- the strategy shape is matched on QUANTITIES: 75 sold against 65 bought leaves 10 units not covered, so the
-# position has no template name and no Hedge mark. The same legs at equal quantities are the control.
+# ---- the strategy shape: 75 sold against 65 bought leaves 10 units with no bought unit against them. On ONE expiry
+# that position has no template name; across two expiries (where the exchange changes the lot size) equal LOTS
+# keep the name, so a plan can be saved. Neither gets a Hedge mark. The same legs at equal quantities are the control.
 
 CALENDAR = (("SELL", "CE", 23000, "near"), ("BUY", "CE", 23000, "far"))
 CONDOR = (("BUY", "PE", 22800, "near"), ("SELL", "PE", 22900, "near"), ("SELL", "CE", 23200, "near"),
@@ -216,7 +217,8 @@ def _shape_reads(mixed, monkeypatch, shape, sold: int, bought: int) -> dict:
     position = dataclasses.replace(mixed.tracked.position, legs=tuple(
         route.PositionLeg(x.action.value, x.instrument.value, x.strike, x.expiry, 1, x.entry_price, n, lot=x.quantity)
         for x, n in zip(legs, names, strict=True)))
-    tracked = [paper.TrackedLeg(n, x.action, x.instrument, x.strike, x.expiry, x.quantity, x.entry_price, T0)
+    tracked = [paper.TrackedLeg(n, x.action, x.instrument, x.strike, x.expiry, x.quantity, x.entry_price, T0,
+                               x.quantity)
                for x, n in zip(legs, names, strict=True)]
     held = [SuggestedPosition(n, n, "NIFTY", x.instrument, x.strike, x.expiry,
                               x.quantity if x.action is Action.BUY else -x.quantity, x.entry_price, Product.NRML,
@@ -235,10 +237,27 @@ def _shape_reads(mixed, monkeypatch, shape, sold: int, bought: int) -> dict:
             "import": grouping._make_labeller(cat, cached_templates(), {"NIFTY": spot})(held), "entry guide": guide[0]}
 
 
+TYPED = ("rules", "rules, no spot", "tracking", "entry guide")
+
+
 @pytest.mark.parametrize(("shape", "key", "named"), SHAPES)
-def test_unequal_quantities_get_no_shape_name_and_no_hedge_mark(mixed, monkeypatch, shape, key, named):
+def test_every_screen_reads_the_same_shape_and_marks_no_hedge_on_unequal_units(mixed, monkeypatch, shape, key, named):
     got = _shape_reads(mixed, monkeypatch, shape, sold=75, bought=65)
-    assert got == dict.fromkeys(got) | {"hedged": []}
+    if shape is CONDOR:
+        assert got == dict.fromkeys(got) | {"hedged": []}
+    else:
+        assert (got["builder"], got["import"], got["hedged"]) == (*named[:2], [])
+        assert {got[k] for k in TYPED} == {key}
     same = _shape_reads(mixed, monkeypatch, shape, sold=65, bought=65)
     assert (same["builder"], same["import"], same["hedged"]) == named
-    assert {same[k] for k in ("rules", "rules, no spot", "tracking", "entry guide")} == {key}
+    assert {same[k] for k in TYPED} == {key}
+
+
+def test_a_calendar_of_equal_lots_across_the_lot_size_change_has_a_type_so_a_plan_can_be_saved(mixed):
+    """SELL 1 lot of 75 / BUY 1 lot of 65, read from its orders; the plan routes ask ``entry_type`` (None = refused)."""
+    legs = tuple(dataclasses.replace(x, lots=1) for x in mixed.tracked.position.legs)
+    assert sorted(x.units for x in legs) == [65, 75]
+    position = dataclasses.replace(mixed.tracked.position, legs=legs)
+    listed = scenario_mode.load("ADJ-37").provider.instrument_master()
+    tracked = dataclasses.replace(mixed.tracked, position=position, entry_position=position)
+    assert check.entry_type(tracked, listed) == "calendar"

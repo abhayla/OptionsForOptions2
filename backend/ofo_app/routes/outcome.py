@@ -1197,7 +1197,7 @@ def entry_guide_fields(out: Outcome, ctx: MarketContext | None) -> dict:
             legs = tuple(Leg(x.action, x.instrument, x.strike, x.expiry, x.quantity, x.planned_entry, exact_entry=True)
                          for x in out.legs)
             gap = strike_gap_of(ctx.provider.instrument_master(), out.underlying, {x.expiry for x in out.legs})
-            stype = type_of(legs, out.spot_level, gap)
+            stype = type_of(legs, out.spot_level, gap, counts=[x.lots for x in out.legs])
     except (AttributeError, ArithmeticError, TypeError, ValueError):
         stype = None  # the shape could not be read: the line says it could not check
     found = entry_guide_for(out.sold_deltas, stype)

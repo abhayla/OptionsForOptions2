@@ -10,29 +10,34 @@ requirement). A shape that fits more than one template is a catalogue defect and
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from decimal import Decimal
+from fractions import Fraction
 from itertools import permutations, product
 from typing import Iterable, Mapping, Sequence
 
 from ofo.engine.legs import Action, Instrument, Leg
 from ofo.engine.strategy import Strategy
+from ofo.instruments.models import is_lot_aligned
 from ofo.strategy.linear import solve_integer
 from ofo.strategy.model import EXPIRY_SLOTS, Template, TemplateError, atm_strike
 
 CUSTOM_STRATEGY = "Custom Strategy"
 
-#: (action, instrument, strike offset from ATM in steps or None for futures, expiry rank) -> units.
+#: (action, instrument, strike offset from ATM in steps or None for futures, expiry rank) -> lots (or units).
 Shape = Mapping[tuple[Action, Instrument, "int | None", int], int]
 
 
 @dataclass(frozen=True)
 class MatchResult:
-    """The leg set is ``template`` at ``params``; each leg's units = ``base_quantity`` x its multiplier."""
+    """The leg set is ``template`` at ``params``; each leg's count = ``base_quantity`` x its multiplier. ``by_lots``:
+    the count is lots, not units (two expiries, two lot sizes), so sold units can be left with no bought unit against
+    them: the shape has a name (a plan can be saved) and no Hedge leg (:func:`protective_keys`)."""
 
     template: Template
     params: Mapping[str, int]
     base_quantity: int
+    by_lots: bool = False
 
     @property
     def label(self) -> str:
@@ -58,14 +63,27 @@ class Custom:
         return CUSTOM_STRATEGY
 
 
-def shape_of(legs: Sequence[Leg], *, spot: Decimal, strike_gap: Decimal) -> dict | None:
-    """Merge legs into a :data:`Shape`; ``None`` when a strike is off the grid or expiries exceed the slots."""
+def lot_counts(held: Iterable[tuple[int, int | None]]) -> tuple[int, ...] | None:
+    """Each (quantity, lot size of its own contract) as whole lots, the ``counts`` of :func:`match`; None when a lot
+    size is not known or a quantity is not a whole number of lots (only the quantities are then compared)."""
+    counts = []
+    for quantity, lot_size in held:
+        if not lot_size or not is_lot_aligned(quantity, lot_size):
+            return None
+        counts.append(quantity // lot_size)
+    return tuple(counts)
+
+
+def shape_of(legs: Sequence[Leg], *, spot: Decimal, strike_gap: Decimal,
+             counts: Sequence[int] | None = None) -> dict | None:
+    """Merge legs into a :data:`Shape`; ``None`` when a strike is off the grid or expiries exceed the slots.
+    ``counts``: each leg's lots, counted instead of its units."""
     atm = atm_strike(spot, strike_gap)
     ranks = {expiry: i for i, expiry in enumerate(sorted({leg.expiry for leg in legs}))}
     if len(ranks) > len(EXPIRY_SLOTS):
         return None
     shape: dict = {}
-    for leg in legs:
+    for leg, count in zip(legs, [x.quantity for x in legs] if counts is None else counts, strict=True):
         offset = None
         if leg.instrument is not Instrument.FUT:
             steps = (leg.strike - atm) / strike_gap
@@ -73,7 +91,7 @@ def shape_of(legs: Sequence[Leg], *, spot: Decimal, strike_gap: Decimal) -> dict
                 return None
             offset = int(steps)
         key = (leg.action, leg.instrument, offset, ranks[leg.expiry])
-        shape[key] = shape.get(key, 0) + leg.quantity
+        shape[key] = shape.get(key, 0) + count
     return shape
 
 
@@ -142,20 +160,44 @@ def match(
     spot: Decimal,
     strike_gap: Decimal,
     templates: Iterable[Template],
+    counts: Sequence[int] | None = None,
 ) -> MatchResult | Custom:
-    """Which template (and parameters) ``legs`` are, measured from the ATM strike of ``spot``; else Custom."""
+    """Which template (and parameters) ``legs`` are, measured from the ATM strike of ``spot``; else Custom.
+    The units are compared first. ``counts`` (each leg's lots, None = not known) are compared only when the units fit no
+    template AND the legs are on more than one expiry: the exchange changes a lot size from one expiry on, so SELL 1 lot
+    of 75 near / BUY 1 lot of 65 far is still a calendar. On one expiry 75 sold against 65 bought has no name.
+    ADR-363 (proposed)."""
     leg_list = tuple(legs.legs if isinstance(legs, Strategy) else legs)
     if not leg_list or not all(isinstance(leg, Leg) for leg in leg_list):
         raise TemplateError("match needs a non-empty sequence of Leg")
     shape = shape_of(leg_list, spot=spot, strike_gap=strike_gap)
     if shape is None:
         return Custom(nearest=())
-    return match_shape(shape, templates)
+    templates = tuple(templates)
+    found = match_shape(shape, templates)
+    if isinstance(found, MatchResult) or counts is None or not _one_lot_size_per_expiry(leg_list, counts):
+        return found
+    by_lots = match_shape(shape_of(leg_list, spot=spot, strike_gap=strike_gap, counts=counts), templates)
+    return replace(by_lots, by_lots=True) if isinstance(by_lots, MatchResult) else found
+
+
+def _one_lot_size_per_expiry(legs: Sequence[Leg], counts: Sequence[int]) -> bool:
+    """More than one expiry, and within each expiry every leg has the same units per lot: only then may the shape be
+    read in lots."""
+    if min(counts) < 1:
+        return False
+    sizes: dict = {}
+    for leg, count in zip(legs, counts, strict=True):
+        sizes.setdefault(leg.expiry, set()).add(Fraction(leg.quantity, count))
+    return len(sizes) > 1 and all(len(x) == 1 for x in sizes.values())
 
 
 def protective_keys(result: MatchResult) -> frozenset[tuple[Action, Instrument, int | None, int]]:
     """The Hedge legs of a matched shape as (action, instrument, ATM offset, expiry rank) keys (REQ-076 AC-8): the
-    template legs marked ``protective`` in the catalogue, resolved at the matched parameters. Data only."""
+    template legs marked ``protective`` in the catalogue, resolved at the matched parameters. Data only. None for a
+    shape matched on lots: its units are not equal, so no leg is said to protect another."""
+    if result.by_lots:
+        return frozenset()
     offsets = result.template.offsets(result.params)
     return frozenset((leg.action, leg.instrument, offsets[leg.name], EXPIRY_SLOTS.index(leg.expiry_slot))
                      for leg in result.template.legs if leg.protective)
