@@ -229,7 +229,8 @@ class PaperMonitor:
     def judged_stops(self) -> monitoring_state.Claims:
         """The stops (trigger ids) the last pass judged, each with the price it was compared with, for a reader in
         this process (in-process feed: there is no bus to report on). The bus report's freshness rule: a claim
-        older than ``monitoring_state.WATCH_FRESH_S`` is no claim. An index exit whose legs are not priced now is left out."""
+        older than ``monitoring_state.WATCH_FRESH_S`` is no claim. An index exit whose legs are not priced now is left
+        out."""
         if self._claim is None or self._monotonic() - self._claim[0] > monitoring_state.WATCH_FRESH_S:
             return monitoring_state.Claims()
         return monitoring_state.Claims(self._claim[1] - self._unpriced_exits(self._claim[1]), self._compared)
