@@ -10,6 +10,7 @@ import datetime
 import pathlib
 import sys
 from decimal import Decimal as D
+from http import HTTPStatus
 
 import pytest
 
@@ -136,7 +137,7 @@ async def test_the_value_the_user_saves_is_the_one_the_check_reads(db):  # noqa:
     await store.set_preference(db, "owner-adr358", KEY, "2")
     values = await store.values_for(db, "owner-adr358")
     assert check.expiry_mode_of(values) is FIRST
-    tracked, market, spot = _trade()
+    tracked, market, _spot = _trade()
     assert _worker(tracked, market, _body(), values).expiry_mode is FIRST
 
 
@@ -157,5 +158,5 @@ def test_the_approaches_screen_passes_the_users_choice(choice, mode, monkeypatch
         return _values(choice)
     client.app.dependency_overrides[prefs_routes.get_user_values] = values
     r = post(client)
-    assert r.status_code == 200, r.text
+    assert r.status_code == HTTPStatus.OK, r.text
     assert {m for _, m in seen} == {mode} and {n for n, _ in seen} == {"exit_inputs_of", "alert_lines_of"}
