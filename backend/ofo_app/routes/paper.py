@@ -101,7 +101,6 @@ from ofo_app import (
     paper_leg_stops,
     paper_limit,
     paper_monitor,
-    paper_settlement,
     paper_store,
     paper_trigger_store,
     plan_ending,
@@ -1841,12 +1840,11 @@ async def _stops_out(db: Any, stored: Any, state: Mapping[int, Any], cancelled: 
             for t in cancelled]
 
 
-def _worthless_order(o: PaperOrderIn, contract: tracked_contracts.TrackedContract) -> paper_store.NewOrder:
-    """ADR-362 (4): the book's own ``settle`` order at 0 (the kind that may carry it, migration 0030; no brokerage), at
-    the close of the expiry day, as the settlement job writes it; its reason says the user recorded it."""
-    return paper_store.NewOrder(o.contract_id, o.side, o.quantity, Decimal(0), paper_settlement.SETTLE,
-                                paper_settlement.settle_time(contract.stored.listed.contract.expiry),  # type: ignore[union-attr]
-                                str(render_explanation("paper_settle_reason_typed")))
+def _settled_worthless(contract: tracked_contracts.TrackedContract) -> tuple[str, datetime.datetime, str]:
+    """ADR-362 (4): (kind, placed at, reason) of an expired leg recorded at 0: the book's own ``settle`` order (the kind
+    that may carry 0, migration 0030; no brokerage), at the close of the expiry day, as the settlement job writes it."""
+    expiry = contract.stored.listed.contract.expiry  # type: ignore[union-attr]
+    return "settle", expired_legs.settle_time(expiry), str(render_explanation("paper_settle_reason_typed"))
 
 
 async def _check_whole_quantity(db: Any, strategy_id: int, orders: Sequence[PaperOrderIn],
@@ -1928,8 +1926,8 @@ async def _place_orders(  # noqa: C901, PLR0912, PLR0913, PLR0915
     try:
         book = await paper_limit.place_checked(
             db, user_ref, strategy_id, [
-                _worthless_order(o, state[o.contract_id]) if i in worthless else
-                paper_store.NewOrder(o.contract_id, o.side, o.quantity, exit_prices.get(i, o.price), o.kind, placed_at)
+                paper_store.NewOrder(o.contract_id, o.side, o.quantity, exit_prices.get(i, o.price), *(
+                    _settled_worthless(state[o.contract_id]) if i in worthless else (o.kind, placed_at)))
                 for i, o in enumerate(body.orders)],
             entry=entry, ctx=ctx, at=placed_at, reader=tracked_reader, rates=rates,
             settings=settings, swept=swept)  # ADR-243: entry only if first fill; the size check is the door's (Lane K)

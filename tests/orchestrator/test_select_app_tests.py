@@ -61,6 +61,7 @@ PR241_SELECTION = {
     "tests_app/test_wording_ra2_1128.py",  # RA2 item 9: the wording pins
     "tests_app/test_strategy_out_position_kind_ra2_1128.py",  # RA2 item 4: GET /strategies/{id} gained position_kind
     "tests_app/test_outcome_running_b3_1128.py",  # Lane B3 I-202: names a route path of the diff (outcome_response)
+    "tests_app/test_exit_past_expired_leg_362.py",  # ADR-362: builds a stored strategy (strategy_store)
     "tests_app/test_exit_market_adr330_60.py",  # FD4 item 5: the exit-state route gained entries_sentence
     "tests_app/test_monitoring_status_route.py",  # FD4: the reason map gained exits_not_checked_yet
     "tests_app/test_fields_r2_fd2.py",

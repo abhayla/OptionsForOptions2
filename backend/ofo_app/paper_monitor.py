@@ -843,8 +843,7 @@ class PaperMonitor:
         body = real_action_store.alert_body(reason, [(texts[c], prices[c]) for c in targets],
                                             names_contract=t.kind == "leg_stop")
         # ADR-330 (65), (70): nothing was exited, so the alert asks and stays on the bell until the user answers
-        line = expired.exit_line({c: -units if side == "BUY" else units for c, (side, units) in legs.items()},
-                                      found, (targets, waiting), texts, exited=False)
+        line = expired.exit_line(expired.signed(legs), found, (targets, waiting), texts, exited=False)
         await actionable_alerts.raise_stop_reached(
             session, a.user_ref, t.strategy_id, t.id,
             "stop_fired_note_real" if line is None else "stop_fired_note_real_with_line",

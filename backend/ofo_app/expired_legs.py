@@ -22,6 +22,7 @@ from ofo.engine.legs import Instrument
 from ofo.errors.explanations import ExplanationText, render_explanation
 from ofo.instruments.models import FUTURE_TYPE
 from ofo.reconciliation.settlement import is_expired
+from ofo.timeutil import IST, SESSION_CLOSE
 
 #: the wordings ``waiting_line`` gives (a store reads a nested line back through these ids)
 WAITING_TEMPLATES = ("expired_leg_waiting", "expired_legs_waiting")
@@ -35,6 +36,16 @@ def is_past_expiry(contract: Any, now: datetime.datetime) -> bool:
     if c.expiry is None or c.instrument_type not in (FUTURE_TYPE, Instrument.CE.value, Instrument.PE.value):
         return False
     return is_expired((c.name, Instrument(c.instrument_type), c.strike, c.expiry), now)
+
+
+def settle_time(expiry: datetime.date) -> datetime.datetime:
+    """A settle order is placed at the exchange's 15:30 IST close of the expiry day."""
+    return datetime.datetime.combine(expiry, SESSION_CLOSE, IST)
+
+
+def signed(closing: Mapping[int, tuple[str, int]]) -> dict[int, int]:
+    """Contract id -> signed open quantity (long above 0) of legs given as (the side that closes it, units)."""
+    return {c: units if side == "SELL" else -units for c, (side, units) in closing.items()}
 
 
 def split(contract_ids: Iterable[int], found: Mapping[int, Any],
