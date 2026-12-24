@@ -168,6 +168,9 @@ class PaperOrderIn(BaseModel):
     quantity: int = Field(gt=0, le=INTEGER_MAX, description="units (lots x lot size)")
     price: Decimal = Field(allow_inf_nan=False)
     kind: RequestKind
+    #: #731: on an exit, the signed units (below 0 = short) the screen showed as open on this contract. A different number
+    #: under the strategy's lock refuses the basket. Not part of what is ordered: left out of the request key.
+    open_units: int | None = Field(default=None, ge=-INTEGER_MAX, le=INTEGER_MAX)
 
 
 class HeldIn(BaseModel):
@@ -1722,7 +1725,8 @@ async def place_paper_orders(strategy_id: int, body: PaperOrdersIn,  # noqa: PLR
     to_records = await _records_door(db, strategy_id, kind)  # a sent basket: a record, not an order
     shown = "paper" if kind == "none" else kind  # the first paper order makes it paper (the store writes the tag)
     key = body.client_request_id
-    sent = {} if key is None else body.model_dump(mode="json", exclude={"client_request_id", "exit_alert_id"})
+    sent = {} if key is None else body.model_dump(mode="json", exclude={
+        "client_request_id": True, "exit_alert_id": True, "orders": {"__all__": {"open_units"}}})
     if key is not None:
         # FD3 item 2: the durable record first (the record of truth); Redis is the fast path for "still running"
         recorded = await request_key.lookup(db, user_ref, key, strategy_id, sent)
@@ -1884,6 +1888,7 @@ async def _place_orders(  # noqa: C901, PLR0912, PLR0913, PLR0915
     armed_before = await _armed_leg_stops(db, strategy_id)  # F3: the stops this request may cancel
     swept: list[int] = []  # FD5 2a: the ids the stale-stop sweep inside the fill cancels
     try:
+        await _refuse_stale_exit(db, strategy_id, stored, body.orders, state)
         book = await paper_limit.place_checked(
             db, user_ref, strategy_id, [
                 paper_store.NewOrder(o.contract_id, o.side, o.quantity, exit_prices.get(i, o.price), o.kind, placed_at)
@@ -1940,6 +1945,20 @@ async def _place_orders(  # noqa: C901, PLR0912, PLR0913, PLR0915
         await db.rollback()
         raise
     return placed_at, cancelled_out
+
+
+async def _refuse_stale_exit(db: Any, strategy_id: int, stored: Any, orders: Sequence[PaperOrderIn],
+                             state: Mapping[int, Any]) -> None:
+    """#731: an exit prepared from an out-of-date screen is refused, naming what is open now. Called under the
+    strategy's row lock, so two exits of the same lots cannot both pass."""
+    seen = {o.contract_id: o.open_units for o in orders if o.kind == "exit" and o.open_units is not None}
+    changed = await paper_limit.changed_since_shown(db, strategy_id, seen)
+    if changed is None:
+        return
+    contract_id, now_open = changed
+    name = display_contract(_identity(state[contract_id]))
+    raise StrategyRefused("paper_exit_open_changed", Failure.CONFLICT, message=render(
+        "paper_exit_open_changed", contract=name, now=abs(now_open), seen=abs(seen[contract_id])))
 
 
 async def _store_records(db: Any, user_ref: str, strategy_id: int, body: PaperOrdersIn, deps: tuple,  # noqa: PLR0913

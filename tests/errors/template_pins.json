@@ -5698,5 +5698,9 @@
   "explanation:adjust_roll_value_default": {
     "sha256": "188db8202348bf90c654ef4ec3eecf2afc4210bc2c8fde79a2d752b473a99079",
     "reviewed": "pending owner read"
+  },
+  "paper_exit_open_changed": {
+    "sha256": "13c60bfad664a0f18cdceee419b0d1cdaf16a52d91a54c4d0660a17ca38f0634",
+    "reviewed": "pending owner read"
   }
 }

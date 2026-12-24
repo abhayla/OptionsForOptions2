@@ -30,7 +30,7 @@ import PlanWatch from '@/components/strategy/PlanWatch.vue'
 import MonitoringBadge from '@/components/common/MonitoringBadge.vue'
 import { useMonitoringState } from '@/lib/monitoringState'
 import AdjustSteps from '@/components/strategy/AdjustSteps.vue'
-import { ADD_TO_PAPER_LABEL, PAPER_PLACED_NOT_REFRESHED_TEXT, PAPER_STATE, addToPaper as postPaperOrders, STOP_REPLY_UNREADABLE_TEXT, cancelledStopLines, paperPostOutcome } from '@/lib/tracking'
+import { ADD_TO_PAPER_LABEL, PAPER_PLACED_NOT_REFRESHED_TEXT, PAPER_STATE, addToPaper as postPaperOrders, OPEN_CHANGED_CODE, STOP_REPLY_UNREADABLE_TEXT, cancelledStopLines, paperPostOutcome } from '@/lib/tracking'
 import PaperConfirmDialog from '@/components/strategy/PaperConfirmDialog.vue'
 import ExitButton from '@/components/strategy/ExitButton.vue'
 import LoadFailed from '@/components/common/LoadFailed.vue'
@@ -766,9 +766,19 @@ function exitPaper(contractId, lots) {
 // them), so no "pending change" outlives a dialog the page closed. The user's own Cancel does the same (ADR-330 (78)(e), which replaces u513's
 // kept exits); an Exit all that would discard a staged change gives that change back. A dialog of "Review and add" keeps its edits. While a
 // POST is in flight nothing closes it: its answer (or the unknown-outcome text) decides.
+let rereadOnCancel = null // #731: the id of a trade whose exit was refused because its open quantity had changed
 const userCancelPaperDialog = () => {
   if (paperBusy.value) return
   paperDialog.value = false
+  if (rereadOnCancel !== null && String(paper.value?.id) === String(rereadOnCancel)) { // the screen's net is out of date: read it again
+    rereadOnCancel = null
+    paperStale.value = true
+    exitAllWaiting.value = null
+    exitOrigin.value = false
+    legsBeforeExit = null
+    void rereadAfterPlace(paper.value.id, () => {})
+    return
+  }
   if (exitAllWaiting.value) { // ADR-330 (59): Cancel gives the staged change back exactly as it was; the exits are not kept as edits
     const back = exitAllWaiting.value.legs
     exitAllWaiting.value = null
@@ -944,6 +954,7 @@ async function confirmPending(orders, _held = null, notLiveTicked = false, dialo
     if (!sendsExit && outcome === PAPER_STATE.REFUSED) dropAddLock(id, { key, at: outAt })
     if (outcome === PAPER_STATE.REFUSED) { // 4xx: the server stored nothing (one transaction or none)
       paperError.value = refusalText(e?.parts, NEUTRAL_PARTS.what_happened) // F6: every part of the reply
+      if (e?.error_code === OPEN_CHANGED_CODE) rereadOnCancel = id // #731: read the book again once the user has read why
     }
     if (outcome === PAPER_STATE.UNKNOWN && sendsExit && dialogKind.value === 'real' && !held) {
       // a HELD position keeps its own book, so its stored exit or roll does move the legs: it takes the lock below, as paper does.

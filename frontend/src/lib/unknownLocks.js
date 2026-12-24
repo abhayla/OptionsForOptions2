@@ -449,7 +449,7 @@ export function orderKeyFor(id, ordersText, dialogKey, action = 'exit') {
 /** FJ2 F-B (Opus review): the text a request key is held for. No row's price is part of it, add or exit: an entry's price moves with every tick and a held exit's price is typed
  *  (ADR-330 (79)), so a retry with another price text ("41.05", or "41" for "41.00") would get a new key the server cannot de-duplicate and be booked twice. A resend whose body
  *  differs under the held key meets the server's 581, which the page treats as unknown (lock and key stay). Every other exit's price is the server's, so nothing is lost by it. */
-export const keySigOf = (orders) => JSON.stringify((Array.isArray(orders) ? orders : []).map((o) => (o && typeof o === 'object' ? { ...o, price: '' } : o)))
+export const keySigOf = (orders) => JSON.stringify((Array.isArray(orders) ? orders : []).map((o) => (o && typeof o === 'object' ? { ...o, price: '', open_units: undefined } : o))) // open_units (#731) is what the screen showed, not what is ordered
 /** F1b R2-7: a key saved by an earlier build holds the orders text WITH the price; two texts are the same orders when they agree once every row's price is left out. */
 const sameSig = (a, b) => {
   if (a === b) return true

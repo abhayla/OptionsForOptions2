@@ -1104,6 +1104,13 @@ _STRATEGY_DRAFT_TEMPLATES: tuple[MessageTemplate, ...] = (
           "Placing these paper orders.",
           "Exit those sold lots in the same order, or keep the bought lots until they are closed.",
           {"legs": ContractNames}),
+    # #731, new wording, pending owner read: an exit prepared from a screen that another tab or device has overtaken
+    _gate("paper_exit_open_changed", _SV, 593,
+          "{contract} now has {now} units open; the screen you exited from showed {seen}.",
+          "No order was stored; your position is unchanged.",
+          "Placing these paper orders.",
+          "Press Cancel, check what is open now, then exit again.",
+          {"contract": ContractName, "now": Int, "seen": Int}),
     _gate("paper_contract_not_tradable", _SV, 439,
           "A contract you chose is not a live contract (missing, expired, delisted, or its exchange token now "
           "belongs to another contract).",

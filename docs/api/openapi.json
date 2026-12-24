@@ -10232,6 +10232,19 @@
             "title": "Kind",
             "type": "string"
           },
+          "open_units": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "maximum": 2147483647.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Open Units"
+          },
           "price": {
             "anyOf": [
               {
