@@ -12,7 +12,7 @@ from urllib.parse import urlsplit, urlunsplit
 
 import pytest
 from asyncpg import connect_utils
-from ofo_app import catalogue_store, db, errors
+from ofo_app import catalogue_store, db, errors, order_book_store
 from ofo_app.config import get_settings
 from sqlalchemy import event, text
 from sqlalchemy.exc import SQLAlchemyError
@@ -382,3 +382,10 @@ async def test_an_autocommit_connection_is_still_checked(proxied):
         assert len(sent) == 1 and b"SELECT 1" in sent[0], sent
     finally:
         await engine.dispose()
+
+
+def test_a_timed_out_insert_of_a_holding_is_not_reported_as_a_bad_holding():
+    """``CommandTimeout`` is a ``DBAPIError`` too: the store that refuses those as bad input must let it through."""
+    timed_out = db.CommandTimeout("INSERT", None, TimeoutError())
+    with pytest.raises(db.CommandTimeout):
+        order_book_store._refuse_insert(timed_out)
