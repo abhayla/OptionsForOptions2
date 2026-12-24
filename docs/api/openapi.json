@@ -12989,11 +12989,24 @@
             "title": "Armed Heading"
           },
           "as_of": {
-            "format": "date-time",
-            "title": "As Of",
-            "type": "string"
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "As Of"
           },
           "as_of_text": {
+            "anyOf": [
+              {},
+              {
+                "type": "null"
+              }
+            ],
             "title": "As Of Text"
           },
           "lines": {
@@ -13003,6 +13016,16 @@
             "title": "Lines",
             "type": "array"
           },
+          "monitoring": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MonitoringOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "no_plan_text": {
             "anyOf": [
               {},
@@ -13011,6 +13034,15 @@
               }
             ],
             "title": "No Plan Text"
+          },
+          "not_checked_text": {
+            "anyOf": [
+              {},
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Not Checked Text"
           },
           "paused": {
             "anyOf": [

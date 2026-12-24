@@ -1,7 +1,8 @@
 """GET /api/strategies/{id}/adjustment-check (GC-ADJ2 step 1C; REQ-158 AC-5, REQ-159 AC-2, REQ-160 AC-3, REQ-045 AC-1,
 F-71; REQ-165 AC-6): the background worker's latest stored check of the tracked strategy's playbook
-(``ofo_app.check_results``), with its time. The GET never evaluates and reads no price, spot or margin. ``run_check``,
-the computing function, is the plan watch's (``routes.plan_watch``).
+(``ofo_app.check_results``), with its time. The GET never evaluates and reads no price, spot or margin. ``worker_check``
+is that answer, also what Plan watch (``routes.plan_watch``) builds its plan lines from. ``run_check`` computes a check:
+no route calls it (the tests' stand-in worker does).
 
 Answer states: strategy not found / another user's -> the approaches route's not-found answer; legs unreadable
 (TrackedUnreadable) -> its refusal; no plan -> playbook source ``none`` and no results; the user's pause in force ->
@@ -464,9 +465,9 @@ async def current_margin(margin_of: ApproachMargin, tracked: Any, market: Any) -
 
 @dataclass(frozen=True)
 class CheckRun:
-    """One adjustment check as ``run_check`` leaves it: the reply, and the pieces it was built from (None when no
-    evaluation ran: no playbook, or the user's pause is in force). The plan-watch route reads these, never a second
-    evaluation (ADR-008)."""
+    """One adjustment check as ``run_check`` leaves it, or as Plan watch rebuilds it from the worker's stored check:
+    the reply, and the pieces it was built from (None when there is no evaluation: no playbook, the user's pause, or no
+    stored check to show). ``state``: the ``StrategyState`` evaluated, or the stored ``check_results.Figures``."""
 
     out: AdjustmentCheckOut
     state: pe.StrategyState | None = None
@@ -509,12 +510,13 @@ async def get_check_clock() -> CheckClock:
 
 
 async def inputs_fingerprint(db: Any, user_ref: str, strategy_id: int, *, resolved: check.Resolved,  # noqa: PLR0913
-                             tracked: Any, prefs: Any, user_values: Any, rates: Any) -> str | None:
+                             tracked: Any, prefs: Any, user_values: Any, rates: Any,
+                             now: datetime.datetime) -> str | None:
     """The reader's fingerprint of the check's inputs, each read as the worker reads it (``background.Worker``): a
     stored result worked out from other inputs is not this strategy's current check. None: an input cannot be read."""
     from ofo_app.adjustment_readers import entry_facts_in  # noqa: PLC0415 - imports routes.adjustment
     try:
-        admin = await settings_store.settings_in_force(db, await reader_now(db))
+        admin = await settings_store.settings_in_force(db, now)
     except settings_store.SettingsError as exc:
         log.warning("adjustment check: the settings cannot be read: %s", type(exc).__name__)
         return None
@@ -624,6 +626,28 @@ async def adjustment_check(  # noqa: PLR0913 - FastAPI dependencies, one per inp
         monitoring: Annotated[Any, Depends(get_reader)],
         results: Annotated[ResultReader, Depends(get_result_reader)],
         clock: Annotated[CheckClock, Depends(get_check_clock)]) -> AdjustmentCheckOut:
+    return (await worker_check(strategy_id, db=db, user_ref=user_ref, tracked_reader=tracked_reader, ctx=ctx,
+                               rates=rates, prefs=prefs, user_values=user_values, monitoring=monitoring,
+                               results=results, clock=clock)).out
+
+
+@dataclass(frozen=True)
+class WorkerCheck:
+    """What the screens show of the worker's check of one strategy (``worker_check``)."""
+
+    out: AdjustmentCheckOut
+    resolved: check.Resolved
+    tracked: Any
+    found: check_results.CheckResult | None = None  # the shown check; None = no check is shown
+    #: the monitoring answer; None = nothing is checked (no plan, or the user's pause), so it was not asked
+    entry: monitoring_state.Entry | None = None
+
+
+async def worker_check(  # noqa: PLR0913 - the route's inputs, passed on
+        strategy_id: int, *, db: Any, user_ref: str, tracked_reader: TrackedReader, ctx: MarketContext | None,
+        rates: ChargeRates | None, prefs: Any, user_values: Any, monitoring: Any, results: ResultReader,
+        clock: CheckClock) -> WorkerCheck:
+    """The ONE reading of the worker's check for a screen (REQ-165 AC-6): the adjustment check and Plan watch."""
     rates = rates if isinstance(rates, ChargeRates) else None
     tracked = await tracked_of(strategy_id, db, user_ref, tracked_reader, rates)
     stype = check.entry_type(tracked, check.listed_of(ctx))  # D-04
@@ -635,9 +659,9 @@ async def adjustment_check(  # noqa: PLR0913 - FastAPI dependencies, one per inp
     today = now.astimezone(IST).date()
     if resolved.body is None or reply["paused"] is not None:  # nothing is checked: the open records only
         reply["results"] = await record_rows(db, user_ref, strategy_id, wording, today)  # no "As of": no check
-        return reply_of(reply)
+        return WorkerCheck(reply_of(reply), resolved, tracked)
     fingerprint = await inputs_fingerprint(db, user_ref, strategy_id, resolved=resolved, tracked=tracked,
-                                           prefs=prefs, user_values=user_values, rates=rates)
+                                           prefs=prefs, user_values=user_values, rates=rates, now=now)
     await release_connection(db)  # D-36 (c): the bus is waited on without the request's database connection
     entry = (await monitoring([strategy_id], now)).get(strategy_id) or monitoring_state.Entry(
         strategy_id, monitoring_state.PAUSED, monitoring_state.NOT_LISTED, "", None)
@@ -657,7 +681,7 @@ async def adjustment_check(  # noqa: PLR0913 - FastAPI dependencies, one per inp
         reply["results"] = await record_rows(db, user_ref, strategy_id, wording, today)
     else:
         reply |= await result_reply(db, user_ref, strategy_id, resolved, found, now)
-    return reply_of(reply)
+    return WorkerCheck(reply_of(reply), resolved, tracked, found, entry)
 
 
 async def run_check(  # noqa: PLR0913 - the route's inputs, passed on

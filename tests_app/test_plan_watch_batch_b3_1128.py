@@ -260,6 +260,8 @@ def test_every_statement_copy_equals_the_stores_own():
         paper_trigger_store,
         playbook_store,
         scenario_guard,
+        settings_store,
+        strategy_level_watch_store,
         strategy_pause_store,
         strategy_store,
     )
@@ -272,7 +274,8 @@ def test_every_statement_copy_equals_the_stores_own():
         "plan": playbook_store._SELECT_PLAN, "open": playbook_store._OPEN_OF_STRATEGY,
         "dismissed": playbook_store._LATEST_DISMISSED, "triggers": paper_trigger_store._FOR,
         "adr247": playbook_store._ADR247_SAVED_AT, "orders": paper_book._SELECT_OWNED_MANY,
-        "kinds": strategy_store._KINDS,
+        "kinds": strategy_store._KINDS, "watches": strategy_level_watch_store._LATEST,
+        "settings": settings_store._IN_FORCE, "now": settings_store._NOW,
     }
     assert set(stores) == set(pf.ORIGINAL)
     for name, statement in stores.items():

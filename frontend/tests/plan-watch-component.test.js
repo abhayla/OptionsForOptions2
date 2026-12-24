@@ -11,7 +11,7 @@ vi.mock('@/services/api', async (importActual) => {
 })
 
 import PlanWatch from '@/components/strategy/PlanWatch.vue'
-import { PLAN_WATCH_MIN_READ_GAP_MS } from '@/lib/planWatch'
+import { PLAN_WATCH_MIN_READ_GAP_MS, parsePlanWatch } from '@/lib/planWatch'
 import { resetPlanWatchQueueForTests } from '@/lib/planWatchQueue'
 import { CHECK_STALE_TEXT } from '@/lib/sharedStateText'
 
@@ -260,5 +260,38 @@ describe('PlanWatch.vue', () => {
     const w = mountIt({ compact: true })
     await flushPromises()
     expect(t(w, 'plan-watch').attributes('data-compact')).toBe('true')
+  })
+})
+
+describe('PlanWatch.vue: the plan lines are the background worker\'s check (REQ-165 AC-6)', () => {
+  const WHY = 'Not being watched: no worker has reported in the last 2 minutes.'
+  const paused = { badge_text: 'Monitoring paused', reason_text: WHY }
+  const nothing = { as_of: null, as_of_text: null, lines: [] }
+  it('worker down, no host badge: the server\'s badge and reason, never "nothing to watch"', async () => {
+    replies = [ok(SERVER({ ...nothing, monitoring: paused }))]
+    const w = mountIt()
+    await flushPromises()
+    expect(t(w, 'plan-watch-not-watched').text()).toBe(`Monitoring paused. ${WHY}`)
+    expect(t(w, 'plan-watch-empty').exists()).toBe(false)
+  })
+  it('worker down under a host that prints the badge: only the badge words, the reason is not printed twice', async () => {
+    replies = [ok(SERVER({ ...nothing, monitoring: paused }))]
+    const w = mountIt({ unwatched: true })
+    await flushPromises()
+    expect(t(w, 'plan-watch-not-watched').text()).toBe('Monitoring paused')
+  })
+  it('no check of the strategy yet: the server\'s sentence', async () => {
+    replies = [ok(SERVER({ ...nothing, not_checked_text: 'Not checked yet.' }))]
+    const w = mountIt()
+    await flushPromises()
+    expect(t(w, 'plan-watch-not-checked').text()).toBe('Not checked yet.')
+    expect(t(w, 'plan-watch-empty').exists()).toBe(false)
+  })
+  it('not watching with a last check: a compact row shows that check\'s time', async () => {
+    const view = parsePlanWatch(SERVER({ monitoring: paused, lines: [line({ state: 'paused' })] }), 7) // the Positions row is fed by its host
+    const w = mountIt({ compact: true, unwatched: true, view })
+    await flushPromises()
+    expect(t(w, 'plan-watch-as-of').text()).toBe('As of 10:40:00 AM IST')
+    expect(t(w, 'plan-watch-not-watched').exists()).toBe(false)
   })
 })

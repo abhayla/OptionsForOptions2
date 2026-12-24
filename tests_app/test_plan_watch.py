@@ -10,10 +10,14 @@ import datetime
 import re
 from decimal import Decimal
 
+import pytest
+from _stand_in_worker import stand_in_worker
 from httpx import ASGITransport, AsyncClient
 from ofo.errors.explanations import NO_PLAN_TEXT
 from ofo_app import db as app_db
-from ofo_app import paper_store, paper_trigger_store, price_budget
+from ofo_app import monitoring_state, paper_store, paper_trigger_store, playbook_store, price_budget
+from ofo_app.routes import adjustment_check as check_route
+from ofo_app.routes.monitoring_status import get_reader
 from test_adjustment_check import (
     _reset_engine,
     _seeded,
@@ -42,7 +46,7 @@ async def _arm(app_engine, sid: int) -> None:
 async def _watch(strategy_id: int) -> tuple[int, dict]:
     from ofo_app.main import create_app  # noqa: PLC0415 - the env must be set first
     _reset_engine()
-    app = create_app()
+    app = stand_in_worker(create_app())
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://t") as ac:
         r = await ac.get(f"/api/strategies/{strategy_id}/plan-watch")
     await app_db.close_db()
@@ -94,7 +98,7 @@ async def test_prices_not_live_every_line_is_paused_with_no_now(app_db_url, monk
     sid = await _seeded(app_db_url, monkeypatch, "ADJ-01")
     await _arm(app_db_url, sid)
     monkeypatch.setattr(check, "prices_fresh", lambda _ctx: False)
-    status, out = await _watch(sid)
+    status, out = await _watch_as(sid, ("paused", "stale"))
     assert status == OK, out
     assert out["lines"] and all(x["state"] in ("paused", "not_computable", "not_applicable") for x in out["lines"])
     assert all(x["now"] is None and x["distance_rs"] is None for x in out["lines"])  # absent, never 0
@@ -106,7 +110,6 @@ async def test_prices_not_live_every_line_is_paused_with_no_now(app_db_url, monk
 
 
 async def test_records_store_unreadable_is_a_refusal_with_no_lines(app_db_url, monkeypatch):  # noqa: F811
-    from ofo_app import playbook_store  # noqa: PLC0415
     from sqlalchemy.exc import OperationalError  # noqa: PLC0415
 
     sid = await _seeded(app_db_url, monkeypatch, "ADJ-01")
@@ -145,8 +148,6 @@ async def _with_side_rule(app_engine, sid: int) -> None:
     """The system iron condor plan has no rule that needs a side (T-05, one side's value x the other's, is off and in
     no rule), so the strategy gets its own plan: the system rules plus a rule on T-05, switched on."""
     import copy  # noqa: PLC0415
-
-    from ofo_app import playbook_store  # noqa: PLC0415
 
     async with app_engine.begin() as conn:
         system = await playbook_store.active_for(conn, "owner", "ic")
@@ -211,20 +212,21 @@ async def test_no_database_connection_is_held_while_the_market_is_read(app_db_ur
     async def slow_market(tracked, ctx):
         held.append(app_db.get_engine().pool.checkedout())
         return await read_market(tracked, ctx)
+    await _arm(app_db_url, sid)  # the armed lines are the one thing this route still reads the market for
     _reset_engine()
-    app = create_app()
+    app = stand_in_worker(create_app())
     app.dependency_overrides[get_market_reader] = lambda: slow_market
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://t") as ac:
         r = await ac.get(f"/api/strategies/{sid}/plan-watch")
     await app_db.close_db()
     assert r.status_code == OK, r.text
-    assert held == [0], held
+    assert held and set(held) == {0}, held
 
 
 async def _watch_dep(strategy_id: int, dep, reader) -> tuple[int, dict]:
     from ofo_app.main import create_app  # noqa: PLC0415 - the env must be set first
     _reset_engine()
-    app = create_app()
+    app = stand_in_worker(create_app())
     app.dependency_overrides[dep] = lambda: reader
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://t") as ac:
         # a regression (the budget removed) raises TimeoutError here instead of hanging the run
@@ -270,7 +272,7 @@ async def test_a_hanging_market_read_is_cut_at_the_budget_and_answers_not_live(a
     assert all(x["now"] is None and x["distance_rs"] is None for x in out["lines"])
     assert {x["state"] for x in out["lines"] if x["kind"] in ("index_exit", "leg_stop")} == {"paused"}
     assert set(out) == {"strategy_id", "as_of", "as_of_text", "plan_state", "no_plan_text", "armed_heading", "paused",
-                        "lines"}  # the reply fields are the existing ones
+                        "monitoring", "not_checked_text", "lines"}
 
 
 async def test_a_hanging_index_quote_is_cut_at_the_budget_and_cancelled(app_db_url, monkeypatch):  # noqa: F811
@@ -298,8 +300,9 @@ async def test_a_hanging_index_quote_is_cut_at_the_budget_and_cancelled(app_db_u
         except asyncio.CancelledError:
             seen["cancelled"] = True
             raise
+    await _arm(app_db_url, sid)  # the armed lines are what asks for the index quote
     _reset_engine()
-    app = create_app()
+    app = stand_in_worker(create_app())
     app.dependency_overrides[get_market_reader] = lambda: no_tick
     app.dependency_overrides[get_rest_spot_reader] = lambda: hangs
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://t") as ac:
@@ -330,7 +333,7 @@ async def test_a_quote_answering_after_the_market_was_cut_is_not_asked(app_db_ur
         called.append(underlying)
         return SourceReading(SourceState.STATED, Decimal("23050"))
     _reset_engine()
-    app = create_app()
+    app = stand_in_worker(create_app())
     app.dependency_overrides[get_market_reader] = lambda: hangs
     app.dependency_overrides[get_rest_spot_reader] = lambda: instant
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://t") as ac:
@@ -428,3 +431,173 @@ async def test_f4_a_failing_kind_read_is_the_not_available_refusal_and_stores_no
     status, out = await _watch(sid)
     assert status == 503 and "lines" not in out, out  # noqa: PLR2004 - Failure.UPSTREAM_BUSY
     assert out["what_happened"] == render("user_input_request_not_available").what_happened
+
+
+# ---- REQ-165 AC-6: the plan lines are the background worker's stored check -------------------------------------------
+
+NOT_CHECKED = "Not checked yet."
+FIRED_AT = datetime.datetime(2026, 11, 2, 9, 45, tzinfo=datetime.UTC)
+
+
+async def _record(engine, sid: int, rule: str = "T-06") -> None:
+    async with engine.begin() as conn:
+        await playbook_store.open_suggestion(
+            conn, "owner", sid, rule, shown_at=FIRED_AT, trigger_id="T-06", stage="Middle", value=Decimal("61.0000"),
+            threshold=Decimal("50.0000"), cmp="ge", label="Loss as % of max loss", unit="%")
+
+
+async def _watch_as(sid: int, entry: tuple[str, str] | tuple[str, str, str] | None = None, result: str = "worker",
+                    age: datetime.timedelta = datetime.timedelta()) -> tuple[int, dict]:
+    """The single route with the batch route's row checked against it. ``entry``: the worker's monitoring answer as
+    (status, reason[, why]), None = watching. ``result``: "worker" or "none" (the worker has none of these inputs)."""
+    from ofo_app.main import create_app  # noqa: PLC0415 - the env must be set first
+    _reset_engine()
+    app = stand_in_worker(create_app(), age=age)
+    if entry is not None:
+        async def monitoring():
+            async def read(ids, _now):
+                return {i: monitoring_state.Entry(i, entry[0], entry[1], "".join(entry[2:]), None) for i in ids}
+            return read
+        app.dependency_overrides[get_reader] = monitoring
+    if result == "none":
+        async def results():
+            async def read(_sid, _now, _fingerprint):
+                return None
+            return read
+        app.dependency_overrides[check_route.get_result_reader] = results
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://t") as ac:
+        r = await ac.get(f"/api/strategies/{sid}/plan-watch")
+        many = await ac.get(f"/api/plan-watch?strategy_ids={sid}")
+    await app_db.close_db()
+    assert many.status_code == OK, many.text
+    row = many.json()["items"][0]["watch"]
+    assert [(x["key"], x["state"]) for x in row["lines"]] == [(x["key"], x["state"]) for x in r.json()["lines"]]
+    assert (row["monitoring"], row["not_checked_text"]) == (r.json()["monitoring"], r.json()["not_checked_text"])
+    return r.status_code, r.json()
+
+
+def _plan(out: dict) -> list[dict]:
+    return [x for x in out["lines"] if x["section"] == "plan"]
+
+
+def _no_rule_values(out: dict) -> None:
+    """At most open records (fired, in their own words): no level and no figure of any check. (The file's tests share
+    one seeded strategy, so an earlier test's record may still be open.)"""
+    assert all((x["state"], x["fires_at"], x["now"]) == ("fired", None, None) for x in _plan(out)), out
+    assert (out["as_of"], out["as_of_text"]) == (None, None)
+
+
+def _only_the_open_alert(out: dict) -> None:
+    line, = _plan(out)
+    assert (line["key"], line["state"], line["fires_at"], line["now"]) == ("T-06", "fired", None, None), line
+    assert "Loss" in line["label"] or "loss" in line["label"], line
+    assert (out["as_of"], out["as_of_text"]) == (None, None)
+
+
+@pytest.mark.parametrize("reason", ["workers_down", "no_bus", "state_unreadable"])
+async def test_a_worker_down_or_unreadable_gives_no_rule_value_and_keeps_the_open_alert(app_db_url, monkeypatch,  # noqa: F811
+                                                                                       reason):
+    sid = await _seeded(app_db_url, monkeypatch, "ADJ-01")
+    await _record(app_db_url, sid)
+    status, out = await _watch_as(sid, ("paused", reason))
+    assert status == OK, out
+    _only_the_open_alert(out)
+    assert out["monitoring"]["badge_text"] == "Monitoring paused" and out["monitoring"]["reason"] == reason
+    assert out["not_checked_text"] is None
+
+
+@pytest.mark.parametrize(("entry", "result"), [(None, "none"), (("paused", "not_listed"), "worker")])
+async def test_no_check_of_these_inputs_says_not_checked(app_db_url, monkeypatch, entry, result):  # noqa: F811
+    sid = await _seeded(app_db_url, monkeypatch, "ADJ-01")
+    await _record(app_db_url, sid)
+    status, out = await _watch_as(sid, entry, result)
+    assert status == OK, out
+    _only_the_open_alert(out)
+    assert out["not_checked_text"] == NOT_CHECKED
+
+
+async def test_an_old_check_is_not_current_while_the_worker_says_it_is_watching(app_db_url, monkeypatch):  # noqa: F811
+    sid = await _seeded(app_db_url, monkeypatch, "ADJ-01")
+    status, out = await _watch_as(sid, age=datetime.timedelta(seconds=301))
+    assert status == OK and out["not_checked_text"] == NOT_CHECKED, out
+    _no_rule_values(out)
+
+
+async def test_market_closed_shows_the_last_check_with_its_time_and_nothing_reads_watching(app_db_url, monkeypatch):  # noqa: F811
+    sid = await _seeded(app_db_url, monkeypatch, "ADJ-01")
+    await _record(app_db_url, sid)
+    _status, live = await _watch_as(sid)
+    status, closed = await _watch_as(sid, ("paused", "market_closed"))
+    assert status == OK, closed
+    assert closed["monitoring"]["reason_text"] == "The market is closed."
+    assert (closed["as_of"], closed["as_of_text"]) == (live["as_of"], live["as_of_text"]) and live["as_of"]
+    before = {x["key"]: x for x in _plan(live)}
+    after = {x["key"]: x for x in _plan(closed)}
+    assert set(after) == set(before) and {x["state"] for x in before.values()} >= {"watching", "fired"}
+    for key, line in after.items():
+        assert (line["fires_at"], line["now"]) == (before[key]["fires_at"], before[key]["now"])
+        assert line["state"] == ("paused" if before[key]["state"] == "watching" else before[key]["state"]), line
+    assert after["T-06"]["state"] == "fired"
+
+
+@pytest.mark.parametrize("why", ["index_not_live", "leg_not_live", "exits_not_checked_yet", "index_exits_not_run",
+                                 "book_not_read", "exit_not_priced"])
+async def test_an_armed_line_never_reads_watching_while_its_exit_is_not_being_judged(app_db_url, monkeypatch, why):  # noqa: F811
+    sid = await _seeded(app_db_url, monkeypatch, "ADJ-01")
+    await _arm(app_db_url, sid)
+    status, out = await _watch_as(sid, ("paused", "stale", why))
+    assert status == OK, out
+    armed = _armed_only(out)
+    states = {x["state"] for x in armed}  # a leg the file's earlier tests exited has no price: "not_computable"
+    assert "paused" in states and states <= {"paused", "not_computable"}, armed
+
+
+async def test_the_route_computes_no_check_and_reads_no_price_without_an_armed_trigger(app_db_url, monkeypatch):  # noqa: F811
+    from ofo_app import adjustment_check as check  # noqa: PLC0415
+    from ofo_app.main import create_app  # noqa: PLC0415
+    from ofo_app.routes import adjustment as approaches  # noqa: PLC0415
+
+    sid = await _seeded(app_db_url, monkeypatch, "ADJ-02")  # no trigger is armed on it
+
+    def never(*_a, **_k):
+        raise AssertionError("plan watch computed a check or read a price")
+    for name in ("state_of", "evaluate_stored", "evaluate_and_remember"):
+        monkeypatch.setattr(check, name, never)
+    monkeypatch.setattr(check_route, "run_check", never)
+    _reset_engine()
+    app = create_app()
+
+    async def refuse():
+        return never
+    for dependency in (approaches.get_market_reader, approaches.get_rest_spot_reader, approaches.get_approach_margin):
+        app.dependency_overrides[dependency] = refuse
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://t") as ac:
+        r = await ac.get(f"/api/strategies/{sid}/plan-watch")
+    await app_db.close_db()
+    assert r.status_code == OK, r.text
+
+
+@pytest.mark.parametrize(("mode", "reason"), [(None, "no_bus"), ("bus", "workers_down")])
+async def test_each_feed_mode_with_no_worker_says_so_and_never_not_checked_yet(app_db_url, monkeypatch, redis_url,  # noqa: F811
+                                                                              mode, reason):
+    """The real app, real monitoring and result readers."""
+    import redis.asyncio as aioredis  # noqa: PLC0415
+    from ofo_app.main import create_app  # noqa: PLC0415
+
+    sid = await _seeded(app_db_url, monkeypatch, "ADJ-01")
+    if mode is None:
+        monkeypatch.delenv("FEED_MODE", raising=False)
+    else:
+        monkeypatch.setenv("FEED_MODE", mode)
+    monkeypatch.setenv("REDIS_URL", redis_url)
+    bus = aioredis.from_url(redis_url, decode_responses=True)
+    await bus.flushdb()
+    await bus.aclose()
+    _reset_engine()
+    async with AsyncClient(transport=ASGITransport(app=create_app()), base_url="http://t") as ac:
+        r = await ac.get(f"/api/strategies/{sid}/plan-watch")
+    await app_db.close_db()
+    out = r.json()
+    assert r.status_code == OK, out
+    assert out["monitoring"]["reason"] == reason and out["not_checked_text"] is None and NOT_CHECKED not in r.text
+    _no_rule_values(out)

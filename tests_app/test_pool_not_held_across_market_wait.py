@@ -14,11 +14,13 @@ from __future__ import annotations
 
 import asyncio
 import time
+from decimal import Decimal
 from types import SimpleNamespace
 
 import pytest
 from httpx import ASGITransport, AsyncClient
 from ofo_app import db as app_db
+from ofo_app import paper_trigger_store
 from ofo_app.routes import paper
 from ofo_app.routes.planned_entry import get_live_feed
 from test_adjustment_check import (
@@ -64,6 +66,12 @@ async def world(app_db_url, monkeypatch):  # noqa: F811
     monkeypatch.setattr(paper, "_hold_until_ready", stalled)
     monkeypatch.setattr(paper, "_read_ready", lambda _snapshot, _ids: False)  # an unready read: the hold is taken
     return app, sid, calls
+
+
+async def _arm_index_exit(engine, sid: int) -> None:
+    async with engine.begin() as conn:
+        await paper_trigger_store.add(conn, sid, paper_trigger_store.NewTrigger(
+            "conditional_exit", "above", Decimal("23400"), underlying="NIFTY"))
 
 
 REACH_LIMIT_S = 20.0  # most a request may take to REACH its stalled reader (its database phase)
@@ -117,9 +125,10 @@ async def test_one_paper_read_holds_no_connection_while_it_waits(world, path):
     assert out == 0
 
 
-async def test_plan_watch_connections_held_while_the_rest_reader_stalls(world):
+async def test_plan_watch_connections_held_while_the_rest_reader_stalls(world, app_db_url):  # noqa: F811
     """Measured only (plan-watch is Lane J's): how many connections the route holds while its REST reader waits."""
     app, sid, _calls = world
+    await _arm_index_exit(app_db_url, sid)  # plan-watch reads the index value only for an armed trigger
     from ofo_app import adjustment_readers  # noqa: PLC0415
     orig = adjustment_readers.read_rest_spot
 
@@ -139,7 +148,7 @@ async def test_plan_watch_connections_held_while_the_rest_reader_stalls(world):
     assert len(reads) == POOL, "the REST reader was not reached: the measurement proves nothing"
 
 
-async def test_thread_executor_stalled_by_broker_reads_does_not_slow_health_or_the_paper_read(world):
+async def test_thread_executor_stalled_by_broker_reads_does_not_slow_health_or_the_paper_read(world, app_db_url):  # noqa: F811
     """Measured (not a gate on plan-watch): 20 plan-watch requests whose REST read sits in ``asyncio.to_thread`` for 4 s
     (the Kite urllib read's shape). Reports whether /health and the paper GET slow down while the default executor is
     busy. Neither uses a thread, so both are asserted fast."""
@@ -147,6 +156,7 @@ async def test_thread_executor_stalled_by_broker_reads_does_not_slow_health_or_t
     import time as _time  # noqa: PLC0415
 
     app, sid, _calls = world
+    await _arm_index_exit(app_db_url, sid)
     from ofo.marketdata.spot_source import SourceReading, SourceState  # noqa: PLC0415 - NOT_FOUND: no reading
     from ofo_app.routes.adjustment import get_rest_spot_reader  # noqa: PLC0415
 

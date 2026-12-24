@@ -24,7 +24,7 @@ class _Db:
 def _call(ids: str, db: _Db):
     o = SimpleNamespace()
     return batch.plan_watch_batch(ids, db=db, user_ref="u", tracked_reader=o, market_reader=o, rest_reader=o,
-                                  margin_of=o, ctx=None, rates=None, prefs=o, user_values=o)
+                                  ctx=None, rates=None, prefs=o, user_values=o, monitoring=o, results=o, clock=o)
 
 
 def test_the_budget_is_one_and_under_the_browsers_limit():

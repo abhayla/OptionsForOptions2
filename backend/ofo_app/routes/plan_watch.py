@@ -1,26 +1,31 @@
 """GET /api/strategies/{id}/plan-watch (P10, ADR-330 (13), (11)): the live "Plan watch": one line per trigger with
 fires at / now / distance / state, in rupees and percent.
 
-The lines are composed from the two stored sources and never recomputed here (ADR-008, one engine): the plan's rules
-and limits come from the one adjustment check (``adjustment_check.run_check``: ``Evaluation.limits`` and the evaluated
-rules), the Stops-panel triggers from the trigger store. Money figures: P&L levels in rupees; an index exit in index
-points; a leg stop in the option's price per unit (each line's ``unit`` says which). Wave 1 uses the check's own
-figures (``state_of``); ``strategy_money_view`` is a later phase.
+The plan lines are the BACKGROUND WORKER's last stored check (REQ-165 AC-6): the same reading as the adjustment
+check (``adjustment_check.worker_check``), never a second evaluation and never one of its own (ADR-008). The Stops-panel
+triggers are judged by the API's own monitor (``paper_monitor``), not by the worker: their lines come from the trigger
+store, with the index value and leg prices read here for DISPLAY (only when a trigger is armed). Money figures: P&L
+levels in rupees; an index exit in index points; a leg stop in the option's price per unit (each line's ``unit`` says
+which). ``as_of`` is the time of the shown check; None = no check is shown.
 
-Answer states: plan present -> its lines; no plan (source "none") -> ``no_plan_text`` and NO plan lines, the armed
-triggers still listed (ADR-330 (11)); the user's pause in force -> no plan lines (no evaluation), triggers paused;
-prices not live or no spot -> state "paused" and no ``now`` (absent, never 0); a limit or rule the evaluator could not
-check -> "not_computable" with its reason; a rule true since tracking started -> "not_applicable" (F-71); a rule that
-needs a side the entry strategy had and no longer has open -> "not_applicable" with "Not applicable: the call / put
-side is closed" (ADR-330 (2) (a); entry or open legs unreadable -> no side judged closed, the rule keeps its state);
-a rule fired
--> "fired"; the price reads (market, REST index quote) not answered within ``price_budget.PRICE_BUDGET_S``
-(``watch_of`` wraps the readers) are cancelled and read as
-"not connected" (no chain, no spot): the same "prices not live" answer. The price reads are bounded by that budget; the
-margin read after them has its own 8 s timeout, and the cut REST read is shielded (only the waiting request is
-cancelled, the shared read finishes);
-evaluation unreadable, trigger store unreadable -> the check's refusal, no lines (fail closed); strategy
-not found or another user's -> its 404. Writes nothing. Suggest-only (ADR-003): nothing here exits anything.
+Answer states of the plan lines: the worker down or late, unreadable or no bus -> ``monitoring`` (the paused sentence)
+and NO rule value; no check of these inputs (just saved or restarted, or older than it can be while the worker says it
+is watching) -> ``not_checked_text`` and no rule value; a check shown while the worker says it is not watching (market
+closed, a price not live) -> the check's figures with its time, ``monitoring`` beside them and no line "watching"; no
+plan (source "none") -> ``no_plan_text``, the armed triggers still listed (ADR-330 (11)); the user's pause in force ->
+no rule values, triggers paused; a limit or rule the worker could not check -> "not_computable" with its reason; a rule
+true since tracking started -> "not_applicable" (F-71); a rule that needs a side the entry strategy had and no longer
+has open -> "not_applicable" with "Not applicable: the call / put side is closed" (ADR-330 (2) (a); entry or open legs
+unreadable -> no side judged closed, the rule keeps its state). In EVERY state a fired rule or open alert record reads
+"fired" (ADR-309).
+
+Answer states of an armed line: prices not live, no spot, or the user's pause -> "paused" and no ``now`` (absent, never
+0); the monitor reports the trade's exits as not judged -> "paused". The price reads (market, REST index quote) not
+answered within ``price_budget.PRICE_BUDGET_S`` (``watch_of`` wraps the readers) are cancelled and read as "not
+connected"; the cut REST read is shielded (only the waiting request is cancelled, the shared read finishes).
+
+Records unreadable, trigger store unreadable -> a refusal, no lines (fail closed); strategy not found or another user's
+-> its 404. Writes nothing. Suggest-only (ADR-003): nothing here exits anything.
 """
 from __future__ import annotations
 
@@ -46,31 +51,42 @@ from ofo.strategy.definition import display_contract
 from sqlalchemy.exc import SQLAlchemyError
 
 from ofo_app import adjustment_check as check
-from ofo_app import paper_book, paper_trigger_store, price_budget, tracked_contracts
+from ofo_app import monitoring_state, paper_book, paper_trigger_store, price_budget, step_timing, tracked_contracts
 from ofo_app.adjustment_readers import Prefetched
 from ofo_app.api_models import ApiModel, CatalogueText, Identifier, Money
-from ofo_app.db import get_db
+from ofo_app.db import get_db, release_connection
 from ofo_app.errors import ClosedRoute, Failure
 from ofo_app.routes.adjustment import (
-    ApproachMargin,
     MarketReader,
     RestSpotReader,
     TrackedReader,
-    get_approach_margin,
     get_market_reader,
     get_rest_spot_reader,
     get_tracked_reader,
 )
-from ofo_app.routes.adjustment_check import CheckPauseOut, CheckRun, run_check
+from ofo_app.routes.adjustment_check import (
+    CheckClock,
+    CheckPauseOut,
+    CheckRun,
+    ResultReader,
+    get_check_clock,
+    get_result_reader,
+    worker_check,
+)
 from ofo_app.routes.adjustment_preferences import UserPreferences, UserValuesIn
 from ofo_app.routes.broker import current_user_ref
-from ofo_app.routes.outcome import MarketContext, get_market_context, load_charge_rates
+from ofo_app.routes.monitoring_status import MonitoringOut, get_reader
+from ofo_app.routes.outcome import MarketContext, get_market_context, index_spot_of, load_charge_rates
 from ofo_app.routes.paper import identity_of
 from ofo_app.strategy_refused import StrategyRefused
 
 log = logging.getLogger(__name__)
 router = APIRouter(route_class=ClosedRoute)
 _NOT_AVAILABLE = "user_input_request_not_available"
+#: the monitoring ``why`` codes under which the API's monitor is not judging this trade's armed exits (REQ-115 AC-6)
+EXITS_NOT_JUDGED = frozenset({
+    monitoring_state.INDEX_NOT_LIVE, monitoring_state.LEG_NOT_LIVE, monitoring_state.EXIT_NOT_PRICED,
+    monitoring_state.INDEX_EXITS_NOT_RUN, monitoring_state.EXITS_NOT_CHECKED_YET, monitoring_state.BOOK_NOT_READ})
 PERCENT = Decimal(100)
 SHOWN_PCT = HUNDREDTH
 _PCT_UNIT = "%"
@@ -203,12 +219,15 @@ class WatchLineOut(ApiModel):
 
 class PlanWatchOut(ApiModel):
     strategy_id: int
-    as_of: datetime.datetime
-    as_of_text: CatalogueText
+    as_of: datetime.datetime | None  # the time of the shown check; None = no check is shown
+    as_of_text: CatalogueText | None
     plan_state: Literal["planned", "no_plan", "paused"]
     no_plan_text: CatalogueText | None
     armed_heading: CatalogueText | None
     paused: CheckPauseOut | None = None
+    #: REQ-115 AC-6: the worker is not watching this trade now -> its paused badge and reason
+    monitoring: MonitoringOut | None = None
+    not_checked_text: CatalogueText | None = None  # the worker is alive and has no check of the strategy as it is now
     lines: list[WatchLineOut]
 
 
@@ -303,6 +322,32 @@ def _plan_lines_all(run: CheckRun, live: bool) -> list[dict]:
     return lines
 
 
+def _record_kind_of(rule_id: str, trigger_id: str) -> str:
+    if rule_id == sl.CREDIT_RULE:
+        return "credit_stop"
+    if trigger_id == "T-07" or rule_id == sl.RUPEE_PROFIT_RULE:
+        return "target"
+    return "stop" if trigger_id in sl.STOP_TRIGGERS or rule_id == sl.RUPEE_LOSS_RULE else "rule"
+
+
+def _fired(run: CheckRun, lines: list[dict]) -> list[dict]:
+    """ADR-309: a fired rule or open record never disappears. Its line reads "fired" whatever the check could read of
+    it; one with no line (no check shown, or nothing evaluated) gets one in the record's own words."""
+    fired = {r.rule_id: r for r in run.out.results if r.kind == "flag"}
+    rule_of = {lim.trigger_id: lim.rule_id for lim in (run.ev.limits if run.ev else ())}
+    out, seen = [], set()
+    for line in lines:
+        rid = rule_of.get(line["key"], line["key"])
+        if rid in fired:
+            seen.add(rid)
+        out.append(line | {"state": "fired"} if rid in fired else line)
+    for rid, r in fired.items():
+        if rid not in seen:
+            label = r.stop_text or r.condition or render_explanation("adjust_condition_line_id", label=r.trigger_id)
+            out.append(_line(rid, _record_kind_of(rid, r.trigger_id), "plan", label, "rule_unit", "fired"))
+    return out
+
+
 def _label_of(run: CheckRun, trigger_id: str) -> str:
     label, _unit = check.trigger_words(run.body, trigger_id)
     return label if label else trigger_id
@@ -365,14 +410,19 @@ async def _armed_reads(db: Any, strategy_id: int, reads: BatchReads | None) -> t
     return rows, found, (await strategy_store.kinds_of(db, [strategy_id])).get(strategy_id, position_kind.UNKNOWN)
 
 
-async def _armed_lines(db: Any, strategy_id: int, run: CheckRun, live: bool,
-                       reads: BatchReads | None = None) -> list[dict]:
-    from ofo_app import position_kind  # noqa: PLC0415 - late: position_kind reaches the order modules
+async def _armed_of(db: Any, strategy_id: int, reads: BatchReads | None) -> tuple[list, dict, str]:
+    """``_armed_reads``, or the refusal when the trigger store cannot be read (never "none armed")."""
     try:
-        rows, found, kind = await _armed_reads(db, strategy_id, reads)
+        return await _armed_reads(db, strategy_id, reads)
     except SQLAlchemyError as exc:
         log.warning("plan watch: triggers of strategy %s unreadable: %s", strategy_id, type(exc).__name__)
         raise StrategyRefused(_NOT_AVAILABLE, Failure.UPSTREAM_BUSY) from None
+
+
+async def _armed_lines(db: Any, strategy_id: int, run: CheckRun, live: bool, reads: BatchReads | None = None,  # noqa: PLR0913
+                       *, armed: tuple[list, dict, str] | None = None) -> list[dict]:
+    from ofo_app import position_kind  # noqa: PLC0415 - late: position_kind reaches the order modules
+    rows, found, kind = armed if armed is not None else await _armed_of(db, strategy_id, reads)
     marks = _leg_marks(run)
     lines = []
     for r in rows:
@@ -432,19 +482,22 @@ def _remember_kind(reads: BatchReads, run: CheckRun) -> None:
 
 async def watch_of(  # noqa: PLR0913 - the route's inputs, passed on
         strategy_id: int, *, db: Any, user_ref: str, tracked_reader: TrackedReader, market_reader: MarketReader,
-        rest_reader: RestSpotReader, margin_of: ApproachMargin, ctx: MarketContext | None,
-        rates: ChargeRates | None, prefs: Any, user_values: Any, reads: BatchReads | None = None) -> PlanWatchOut:
+        rest_reader: RestSpotReader, ctx: MarketContext | None, rates: ChargeRates | None, prefs: Any,
+        user_values: Any, monitoring: Any, results: ResultReader, clock: CheckClock,
+        reads: BatchReads | None = None) -> PlanWatchOut:
     """ONE strategy's Plan watch: the single route's whole answer, also what the batch route answers per row (same code,
     so the same lines, wording and refusals; ADR-008). ``reads``: what the batch read once for all its rows; None
-    (the single route) reads everything here. The screen-isolation check runs once, first in ``run_check`` (I-48: it
+    (the single route) reads everything here. The screen-isolation check runs once, first in ``worker_check`` (I-48: it
     used to run here as well, a second identical statement per row)."""
     from ofo_app.adjustment_readers import read_market  # noqa: PLC0415 - imports routes.adjustment
-    # Lane J2: the one price budget (ofo_app/price_budget.py), the same wrapper the adjustment-check route uses
-    market_reader, rest_reader = price_budget.budgeted(market_reader, rest_reader, not_live_market=read_market)
+    # Lane J2: the one price budget (ofo_app/price_budget.py), for the armed lines' display prices
+    market_reader, rest_reader = price_budget.budgeted(step_timing.timed("price", market_reader),
+                                                       step_timing.timed("price", rest_reader),
+                                                       not_live_market=read_market)
     try:
-        run = await run_check(strategy_id, db=db, user_ref=user_ref, tracked_reader=tracked_reader,
-                              market_reader=market_reader, rest_reader=rest_reader, margin_of=margin_of, ctx=ctx,
-                              rates=rates, prefs=prefs, user_values=user_values)
+        shown = await worker_check(strategy_id, db=db, user_ref=user_ref, tracked_reader=tracked_reader, ctx=ctx,
+                                   rates=rates, prefs=prefs, user_values=user_values, monitoring=monitoring,
+                                   results=results, clock=clock)
     except StrategyRefused as refused:
         if refused.failure is not Failure.NOT_FOUND or not await _is_own(db, user_ref, strategy_id):
             raise  # another user's or a missing strategy stays "not found"
@@ -454,20 +507,37 @@ async def watch_of(  # noqa: PLR0913 - the route's inputs, passed on
             "strategy_id": strategy_id, "as_of": now, "as_of_text": render_explanation("check_as_of", time=now),
             "plan_state": "no_plan", "no_plan_text": render_explanation("plan_sheet_no_plan"),
             "armed_heading": None, "paused": None, "lines": []})
-    if reads is not None:  # hand the expiry kind this row read to the next rows of the batch (same rule, same request)
-        _remember_kind(reads, run)
-    live = run.fresh is not False and run.spot is not None  # unknown health with a spot is read as the check reads it
-    out = run.out
+    out, tracked, found, entry = shown.out, shown.tracked, shown.found, shown.entry
     plan = out.playbook.source != "none"
     pause = out.paused
-    plan_lines = [] if not plan or pause is not None else _plan_lines(run, live)
-    armed = await _armed_lines(db, strategy_id, run, live and pause is None, reads)
+    armed = await _armed_of(db, strategy_id, reads)
+    market, spot, live = None, None, False
+    if armed[0]:  # the display prices of the armed lines: read only when a trigger is armed
+        await release_connection(db)  # D-36 (c): market and REST reads wait on the broker
+        market = await market_reader(tracked, ctx)
+        answer = await index_spot_of(market, rest_reader, tracked.position.underlying, ctx)
+        spot = answer.value if answer.available else None
+        fresh = False if tracked.contract_gone else check.prices_fresh(ctx)  # #126: a gone contract has no live price
+        live = fresh is not False and spot is not None  # unknown health with a spot is read as the check reads it
+    run = CheckRun(out, None if found is None else found.figures, None if found is None else found.evaluation,
+                   shown.resolved.body, tracked, market, spot)
+    if reads is not None:  # hand the expiry kind this row read to the next rows of the batch (same rule, same request)
+        _remember_kind(reads, run)
+    # the worker checks fresh prices only, so a shown check's figures are live ones at ITS time
+    plan_lines = _fired(run, _plan_lines(run, True) if plan and pause is None else [])
+    if entry is not None and entry.status != monitoring_state.ACTIVE:  # REQ-115 AC-6: nothing reads "watching"
+        plan_lines = [x | {"state": "paused"} if x["state"] == "watching" else x for x in plan_lines]
+    judged = entry is None or entry.why not in EXITS_NOT_JUDGED
+    armed_lines = await _armed_lines(db, strategy_id, run, live and pause is None, reads, armed=armed)
+    if not judged:
+        armed_lines = [x | {"state": "paused"} if x["state"] == "watching" else x for x in armed_lines]
     return PlanWatchOut.model_validate({
         "strategy_id": strategy_id, "as_of": out.as_of, "as_of_text": out.as_of_text,
         "plan_state": "paused" if plan and pause is not None else "planned" if plan else "no_plan",
         "no_plan_text": None if plan else render_explanation("plan_sheet_no_plan"),
-        "armed_heading": render_explanation("plan_watch_armed_heading") if armed else None,
-        "paused": pause, "lines": plan_lines + armed})
+        "armed_heading": render_explanation("plan_watch_armed_heading") if armed_lines else None,
+        "paused": pause, "monitoring": out.monitoring, "not_checked_text": out.not_checked_text,
+        "lines": plan_lines + armed_lines})
 
 
 @router.get("/api/strategies/{strategy_id}/plan-watch", response_model=PlanWatchOut)
@@ -477,15 +547,17 @@ async def plan_watch(  # noqa: PLR0913 - FastAPI dependencies, one per input
         tracked_reader: Annotated[TrackedReader, Depends(get_tracked_reader)],
         market_reader: Annotated[MarketReader, Depends(get_market_reader)],
         rest_reader: Annotated[RestSpotReader, Depends(get_rest_spot_reader)],
-        margin_of: Annotated[ApproachMargin, Depends(get_approach_margin)],
         ctx: Annotated[MarketContext | None, Depends(get_market_context)],
         rates: Annotated[ChargeRates | None, Depends(load_charge_rates)],
-        prefs: UserPreferences, user_values: UserValuesIn) -> PlanWatchOut:
+        prefs: UserPreferences, user_values: UserValuesIn,
+        monitoring: Annotated[Any, Depends(get_reader)],
+        results: Annotated[Any, Depends(get_result_reader)],
+        clock: Annotated[CheckClock, Depends(get_check_clock)]) -> PlanWatchOut:
     from ofo_app.adjustment_readers import read_tracked  # noqa: PLC0415 - it imports routes.adjustment
     reads = None
     if isinstance(tracked_reader, functools.partial) and tracked_reader.func is read_tracked:  # a test's reader stays
         reads = BatchReads(expiry_kinds=SINGLE_EXPIRY_KINDS)  # type: ignore[arg-type]
         tracked_reader = functools.partial(tracked_reader, kinds=SINGLE_EXPIRY_KINDS)
     return await watch_of(strategy_id, db=db, user_ref=user_ref, tracked_reader=tracked_reader,
-                          market_reader=market_reader, rest_reader=rest_reader, margin_of=margin_of, ctx=ctx,
-                          rates=rates, prefs=prefs, user_values=user_values, reads=reads)
+                          market_reader=market_reader, rest_reader=rest_reader, ctx=ctx, rates=rates, prefs=prefs,
+                          user_values=user_values, monitoring=monitoring, results=results, clock=clock, reads=reads)
