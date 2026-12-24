@@ -5726,5 +5726,9 @@
   "explanation:paper_circuit_no_band": {
     "sha256": "9b48aaa2bc8108695e6a642d407219f6e003361e4269925776e4ce2aa9b84f73",
     "reviewed": "pending owner read"
+  },
+  "paper_circuit_band_unknown": {
+    "sha256": "5b3e67de2220300523284054f023a8198f6c8ea82d09d3966df7b8e901407128",
+    "reviewed": "pending owner read"
   }
 }

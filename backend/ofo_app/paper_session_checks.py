@@ -11,8 +11,9 @@ Answer states:
   real position's records never touch it. None stored -> one circuit line, and one margin line when the basket opens or
   adds. Unreadable -> a basket that opens or adds is refused (``paper_session_unreadable``); exits pass with the line.
 - circuit band: price inside (the edges included) passes; outside -> ``gate_price_outside_circuit``; unknown (absent,
-  refused, failed, not in time) blocks nothing, adds or exits: one line says it was not checked and why (the owner's
-  ruling for paper; Execute warns this way for exits only and blocks an entry).
+  refused, failed, not in time) with a session connected: an order that opens or adds is refused
+  (``paper_circuit_band_unknown``), as Execute blocks an entry or adjustment (paper rehearses real); an exit passes and
+  one line says the band was not checked and why. No session: everything passes with that line.
 - margin (a basket that opens or adds): of the RESULTING paper position, every paper leg open after the basket, since
   Zerodha does not know the paper legs. Zerodha's funds (``equity.net``) against its basket figure for those legs plus
   the ADR-094 top-up (``margin_gate``). Covered -> passes; short -> ``paper_margin_short``;
@@ -94,12 +95,14 @@ def get_paper_broker() -> Connect:
 class BrokerAnswers:
     """What Zerodha said for one basket. ``bands``: the band of each contract that stated one; ``margin`` = the refusal
     (code, message), None when it allowed or was not asked; ``margin_not_checked`` / ``circuit_why`` = the reply's
-    lines."""
+    lines.
+    ``connected``: a session was read, so an unknown band refuses an order that opens or adds."""
 
     bands: Mapping[int, tuple[Decimal, Decimal] | None] | None = None
     margin: tuple[str, UserFacingError] | None = None
     margin_not_checked: bool = False
     circuit_why: str | None = None  # the explanation id of the circuit line
+    connected: bool = False
 
     @property
     def note(self) -> str | None:
@@ -256,21 +259,26 @@ async def read(connect: Connect | None, found: Mapping[int, Any], orders: Sequen
 
     (bands, circuit_why), refused = await asyncio.gather(
         _bands(broker, found, sorted({o.contract_id for o in orders}), until), margin())
-    return BrokerAnswers(bands, refused, circuit_why=circuit_why)
+    return BrokerAnswers(bands, refused, circuit_why=circuit_why, connected=True)
 
 
 def refuse(answers: BrokerAnswers, orders: Sequence[Any], found: Mapping[int, Any],
            identity: Callable[[Any], tuple]) -> None:
     """Raises ``StrategyRefused`` (422 always, #855: nothing was stored) for the first order priced outside the band
-    Zerodha stated, then for the margin. ``orders`` in the order sent; ``identity(found)`` -> (underlying, instrument,
+    Zerodha stated or, on a connected session, the first that opens or adds with no band stated; then for the margin.
+    ``orders`` in the order sent; ``identity(found)`` -> (underlying, instrument,
     strike, expiry)."""
     for number, o in enumerate(orders, start=1):
         band = None if answers.bands is None else answers.bands.get(o.contract_id)
-        if band is None or o.price <= 0 or band[0] <= o.price <= band[1]:  # no price: nothing to compare
+        unknown = band is None and answers.connected and o.kind not in paper_store.REDUCING_KINDS
+        if not unknown and (band is None or o.price <= 0 or band[0] <= o.price <= band[1]):  # no price: no compare
             continue
         underlying, instrument, strike, expiry = identity(found[o.contract_id])
         leg = LegValue(number, Leg(Action(o.side), Instrument(instrument), strike, expiry, o.quantity, o.price),
                        underlying)
+        if band is None:
+            raise StrategyRefused("paper_circuit_band_unknown", Failure.UNPROCESSABLE,
+                                  message=render("paper_circuit_band_unknown", leg=leg))
         blocked = circuit_block(o.price, band[0], band[1], leg)
         raise StrategyRefused("gate_price_outside_circuit", Failure.UNPROCESSABLE, message=blocked)
     if answers.margin is not None:

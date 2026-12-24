@@ -1,7 +1,8 @@
 """ADR-330 (67) (owner 27 Nov): a paper order gets the freeze-quantity, circuit-limit and lot-size checks always; the
 margin check runs when a Zerodha session is connected, and when it is not the order goes through with one line. The
 freeze check already stands at the door (test_paper_order_lots_limit.py). An exit is never refused by these checks,
-except for a price outside a band Zerodha did state: an unknown band passes with one line.
+except for a price outside a band Zerodha did state: an exit on an unknown band passes with one line. A connected
+session and an unknown band refuses an order that opens or adds, as Execute does.
 The session is faked at the ONE seam the real path reads
 it from (``live_market.owner_margin_client`` / ``owner_kite_reads``), with the real Kite clients over a
 recorded-shape transport. Real PostgreSQL; every test rolls back."""
@@ -30,6 +31,7 @@ READ_FAILED = NO_CIRCUIT + "we could not read the price band from Zerodha."
 REFUSED_SESSION = NO_CIRCUIT + "Zerodha did not accept your session."
 NO_ANSWER = NO_CIRCUIT + "Zerodha did not answer in time."
 UNREADABLE = NO_CIRCUIT + "we could not read your stored Zerodha session."
+NO_BAND_REFUSAL = "from Zerodha, so its price cannot be checked."
 KEY = "6f1f3f4e-6c7a-4d0e-9d55-0d9a4a0b6711"
 LEGS = 4
 SESSION = {"api_key": "k", "access_token": "t"}  # made up: the transport below never leaves the process
@@ -153,8 +155,9 @@ def _more(stored, leg: int, quantity: int = LOT) -> dict:
 
 
 @pytest.mark.parametrize("state", list(BAND_UNKNOWN))
-async def test_circuit_an_unknown_band_blocks_neither_an_add_nor_an_exit_and_says_why(db, monkeypatch, state):
-    """A band that could not be read is a warning (never a refusal), on both doors, for adds and exits."""
+async def test_circuit_an_unknown_band_refuses_an_add_and_lets_an_exit_pass_with_the_line(db, monkeypatch, state):
+    """Paper rehearses real: connected and the band unknown -> an add is refused (as Execute blocks an entry or
+    adjustment); an exit passes on both doors and says the band was not checked and why."""
     app, stored, *_ = await _setup(db)
     async with _client(app) as c:
         await _open_book(c, stored)
@@ -162,8 +165,12 @@ async def test_circuit_an_unknown_band_blocks_neither_an_add_nor_an_exit_and_say
     monkeypatch.setattr(paper_session_checks, "ZERODHA_WAIT_S", 0.3)
     _connect(monkeypatch, Zerodha(**zerodha))
     added = await _post(app, stored, [_more(stored, 0)])
-    assert added.status_code == HTTPStatus.CREATED, added.text
-    assert added.json()["circuit_note"] == line
+    assert added.status_code == UNPROCESSABLE, added.text
+    assert NO_BAND_REFUSAL in added.text
+    rolled = await _post(app, stored, [_reverse(stored, 1), _more(stored, 0)])  # a roll opens or adds: refused whole
+    assert rolled.status_code == UNPROCESSABLE, rolled.text
+    assert NO_BAND_REFUSAL in rolled.text
+    assert await _stored_rows(db, stored) == LEGS
     exited = await _post(app, stored, [_reverse(stored, 1)])
     assert exited.status_code == HTTPStatus.CREATED, exited.text
     assert (exited.json()["circuit_note"], exited.json()["margin_note"]) == (line, None)
@@ -384,6 +391,8 @@ async def test_no_refusal_sentence_on_paper_speaks_of_execution_or_a_zerodha_bas
     for zerodha in (Zerodha(funds="100", required="5000"), Zerodha(fail=("funds",))):
         _connect(monkeypatch, zerodha)
         said.append(await _post(app, stored, _paper_body(stored)["orders"]))
+    _connect(monkeypatch, Zerodha(band=None))
+    said.append(await _post(app, stored, _paper_body(stored)["orders"]))
     _break_session(monkeypatch)
     said.append(await _post(app, stored, _paper_body(stored)["orders"]))
     for reply in said:
