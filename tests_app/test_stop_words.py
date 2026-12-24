@@ -18,12 +18,14 @@ from types import SimpleNamespace
 import pytest
 from ofo_app import adjustment_check as check
 from ofo_app import (
+    adjustment_readers,
     monitoring_state,
     paper_monitor,
     paper_store,
     paper_trigger_store,
     playbook_store,
     strategy_pause_store,
+    tracked_contracts,
 )
 from ofo_app.routes import adjustment_check as check_route
 from ofo_app.routes import plan_watch
@@ -135,18 +137,76 @@ async def test_during_the_users_own_pause_an_armed_stop_says_watching_and_fires(
     monitor.close()
 
 
-async def test_a_crossed_exit_that_cannot_run_is_not_said_to_be_watched(app_db_url, monkeypatch):  # noqa: F811
-    """The index exit is crossed and one leg has no price: nothing is written, and its line stops saying watching."""
+async def test_an_index_exit_with_an_unpriced_leg_is_not_said_to_be_watched(app_db_url, monkeypatch):  # noqa: F811
+    """An index exit closes every open leg, so it needs every one's price (``PaperMonitor._exit_prices``): with only
+    the index quoted it cannot run, and its line never says watching, crossed or not. With every leg priced it does."""
     _in_process(monkeypatch)
-    sid = await _seeded(app_db_url, monkeypatch, "ADJ-01")
+    sid = await _seeded(app_db_url, monkeypatch, "ADJ-04", plan=False)  # its own: this exit closes it all
     index, _legs = await _arm(app_db_url, sid)
     monitor, _clock = await _running_monitor(app_db_url, monkeypatch, ticks=False)
     _tick(monitor, INDEX, "23050.00")
     await monitor.step()
+    assert _states(await _read(sid), index) == ["paused"]
+    _tick(monitor, INDEX, "23500.00")
+    assert await monitor.step() == 0  # crossed, and it could not run
+    assert _states(await _read(sid), index) == ["paused"]
+    _tick(monitor, INDEX, "23050.00")
+    for key in set(monitor._feed_source().ctx.provider.vendor_subscribed) - {INDEX}:  # every held leg
+        _tick(monitor, key, "40.00")
+    assert await monitor.step() == 0
     assert _states(await _read(sid), index) == ["watching"]
     _tick(monitor, INDEX, "23500.00")
-    assert await monitor.step() == 0
-    assert _states(await _read(sid), index) == ["paused"]
+    assert await monitor.step() == 1  # as its line had said it would (every leg closed: plan watch then has no trade)
+    monitor.close()
+
+
+async def test_a_wing_with_no_quote_does_not_pause_the_words_of_the_other_stops(app_db_url, monkeypatch):  # noqa: F811
+    """A leg stop needs only its own leg's price. The screen's read gets no quote for one wing (the real reply shape:
+    the frozen read lacks it, so the market says ``prices_stale``); the monitor judges the short legs' stops."""
+    _in_process(monkeypatch)
+    sid = await _seeded(app_db_url, monkeypatch, "ADJ-03", plan=False)
+    _index, (first, second) = await _arm(app_db_url, sid)
+    async with app_db_url.connect() as conn:
+        wing = min(o.order.contract_id for o in await paper_store.load(conn, sid) if o.order.side == "BUY")
+        lc = (await tracked_contracts.resolve(conn, [wing]))[0].stored.listed.contract
+    iid = f"{lc.exchange_segment}:{lc.exchange_token}"
+    real, dropped = adjustment_readers.held_read, []
+
+    async def without_the_wing(*a, **k):
+        frozen = await real(*a, **k)
+        dropped.append(iid in frozen.quotes)
+        return dataclasses.replace(frozen, quotes={x: q for x, q in frozen.quotes.items() if x != iid})
+    monkeypatch.setattr(adjustment_readers, "held_read", without_the_wing)
+    monitor, _clock = await _running_monitor(app_db_url, monkeypatch)
+    out = await _read(sid)
+    assert dropped and all(dropped), "the wing was never in the screen's read: nothing was proven"
+    assert _states(out, first, second) == ["watching", "watching"], out
+    _tick(monitor, _keys(monitor)[first], "91.00")
+    assert await monitor.step() == 1
+    assert _states(await _read(sid), first, second) == ["fired", "watching"]
+    monitor.close()
+
+
+async def test_a_two_expiry_trade_shows_each_stop_its_own_contracts_price_and_words(app_db_url, monkeypatch):  # noqa: F811
+    """ADJ-37, a real calendar: SELL 23000 CE 3 Nov (106.90) and BUY 23000 CE 9 Nov (219.90). The screen's read says
+    ``prices_stale`` (its own-leg health covers the nearest expiry only), and both contracts share type and strike."""
+    _in_process(monkeypatch)
+    sid = await _seeded(app_db_url, monkeypatch, "ADJ-37", plan=False)
+    async with app_db_url.begin() as conn:
+        await paper_trigger_store.cancel(conn, sid)
+        orders = await paper_store.load(conn, sid)
+        sides = {o.order.side: o.order.contract_id for o in orders}
+        near, far = [await paper_trigger_store.add(conn, sid, paper_trigger_store.NewTrigger(
+            "leg_stop", "above", level, contract_id=sides[side]))
+            for side, level in (("SELL", Decimal("150")), ("BUY", Decimal("900")))]
+    monitor, _clock = await _running_monitor(app_db_url, monkeypatch)
+    out = await _read(sid)
+    lines = {x["key"]: x for x in out["lines"]}
+    assert [(lines[f"trigger-{i}"]["now"], lines[f"trigger-{i}"]["state"]) for i in (near, far)] == [
+        ("106.90", "watching"), ("219.90", "watching")], out
+    _tick(monitor, _keys(monitor)[near], "151.00")
+    assert await monitor.step() == 1  # it fired, as its line had said it would
+    assert _states(await _read(sid), near) == ["fired"]
     monitor.close()
 
 

@@ -114,7 +114,7 @@ async def _running_monitor(engine, monkeypatch, *, ticks: bool = True):
     monkeypatch.setattr(paper_monitor, "_current", monitor)
     await monitor.reload()
     if ticks:
-        for key in monitor.watched():
+        for key in set(monitor.watched()) | market.provider.vendor_subscribed:  # every held leg, as a live feed quotes
             market.provider.tick(quote(key, "NIFTY", "23050.00" if key == INDEX else "40.00", market.at))
     await monitor.step()
     assert monitor.fires == 0

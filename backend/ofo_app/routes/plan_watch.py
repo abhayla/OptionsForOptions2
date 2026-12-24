@@ -28,8 +28,9 @@ had and no longer has open -> "not_applicable" with "Not applicable: the call / 
 entry or open legs unreadable -> no side judged closed, the rule keeps its state). In EVERY state a fired rule or open
 alert record reads "fired" (ADR-309).
 
-Answer states of an armed line (``_armed_state``), one stop at a time: fired -> "fired", whatever else is true; prices
-stale (their health, or this screen's own market read gave none) -> "paused" and no ``now`` (absent, never 0);
+Answer states of an armed line (``_armed_state``), one stop at a time: fired -> "fired", whatever else is true; the
+feed not fresh, or this screen's own market read gave nothing -> "paused" (a leg with no quote does not: it changes
+only what the monitor claims); a price is that of the stop's own contract, expiry included, or absent (never 0);
 "watching" only while the monitor claims that stop (bus: its exit report; in-process: the running monitor), whatever the
 worker says, with or without a plan, during the user's own pause of the adjustment checks, and also when this screen has
 no index value to show (``now`` absent). Not claimed (not loaded yet, no reading, crossed and not run, no report) ->
@@ -491,13 +492,15 @@ def _armed_state(*, fired: bool, claimed: bool, stale: bool, live: bool,  # noqa
 
 async def _armed_lines(db: Any, strategy_id: int, run: CheckRun, live: bool, reads: BatchReads | None = None,  # noqa: PLR0913
                        *, armed: tuple[list, dict, str] | None = None,
-                       judged: frozenset[int] = frozenset()) -> list[dict]:
+                       judged: frozenset[int] = frozenset(), feed_ok: bool = True) -> list[dict]:
     from ofo_app import position_kind  # noqa: PLC0415 - late: position_kind reaches the order modules
     rows, found, kind = armed if armed is not None else await _armed_of(db, strategy_id, reads)
     marks = _leg_marks(run)
-    # stale: the prices' health says so, or this screen's own market read gave none (cut at the budget, not connected)
-    stale = getattr(run, "fresh", None) is False or bool(getattr(run.market, "prices_stale", False))
-    open_legs = None if run.tracked is None else {(x.type, x.strike) for x in run.tracked.position.legs}
+    # stale: the whole feed is not fresh, or this screen's own market read gave nothing (cut at the budget, not
+    # connected: no chain). ONE leg without a quote is not that (``market.prices_stale``): what the monitor can judge
+    # is its own claim, stop by stop
+    stale = not feed_ok or (run.market is not None and not run.market.chain)
+    open_legs = None if run.tracked is None else {x.tradingsymbol for x in run.tracked.position.legs}
     lines = []
     for r in rows:
         t = r.trigger
@@ -517,7 +520,7 @@ async def _armed_lines(db: Any, strategy_id: int, run: CheckRun, live: bool, rea
                     "fired" if fired else "not_computable", fires=t.level))
                 continue
             leg = display_contract(identity)  # the app's one contract style: "NIFTY 3 Nov 22650 PE", never an ISO date
-            mine = (identity[1].value, identity[2])
+            mine = found[t.contract_id].stored.listed.broker_refs[0].broker_symbol  # the contract, expiry and all
             gone = open_legs is not None and mine not in open_legs
             unit, price = "option_price", marks.get(mine)
             shown = live and price is not None
@@ -542,12 +545,13 @@ async def _armed_lines(db: Any, strategy_id: int, run: CheckRun, live: bool, rea
     return lines
 
 
-def _leg_marks(run: CheckRun) -> dict[tuple[str, Decimal], Decimal | None]:
-    """(CE / PE, strike) -> the open leg's mark now (the check's own ``mark_of``); empty when no market or position."""
+def _leg_marks(run: CheckRun) -> dict[str, Decimal | None]:
+    """Trading symbol (one contract, expiry too) -> the open leg's mark now (the check's own ``mark_of``); empty
+    when no market or position."""
     if run.market is None or run.tracked is None:
         return {}
     rows = {x.tradingsymbol: x for x in run.market.chain}
-    return {(x.type, x.strike): check.mark_of(rows.get(x.tradingsymbol)) for x in run.tracked.position.legs}
+    return {x.tradingsymbol: check.mark_of(rows.get(x.tradingsymbol)) for x in run.tracked.position.legs}
 
 
 def _remember_kind(reads: BatchReads, run: CheckRun) -> None:
@@ -639,7 +643,8 @@ async def watch_of(  # noqa: PLR0913 - the route's inputs, passed on
     if unwatched:  # REQ-115 AC-6: nothing reads "watching"
         plan_lines = [x | {"state": "paused"} if x["state"] == "watching" else x for x in plan_lines]
     # the user's pause is of the adjustment checks only (REQ-170 AC-5): it never changes what an armed line says
-    armed_lines = await _armed_lines(db, strategy_id, run, live, reads, armed=armed, judged=judged)
+    armed_lines = await _armed_lines(db, strategy_id, run, live, reads, armed=armed, judged=judged,
+                                     feed_ok=check.prices_fresh(ctx) is True)
     return PlanWatchOut.model_validate({
         "strategy_id": strategy_id, "as_of": out.as_of, "as_of_text": out.as_of_text,
         "plan_state": "paused" if plan and pause is not None else "planned" if plan else "no_plan",
