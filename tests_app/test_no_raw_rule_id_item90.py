@@ -41,10 +41,17 @@ def test_a_not_checked_row_carries_words(rule_id, body):
     assert text
 
 
-def test_a_not_checked_playbook_trigger_is_named_by_its_label():
-    body = {"triggers": {"T-04": {"label": "Net delta at or above", "unit": None}}}
-    row = result_out(pe.NotChecked("R-delta", "T-04", pe.DAY_RULE_NOT_CHECKED), None, body=body)
-    assert str(row["condition"]) == "Net delta at or above"
+def test_a_not_checked_row_uses_the_neutral_words_not_a_label_that_reads_as_fired():
+    body = {"triggers": {"T-10b": {"label": "Time exit reached", "unit": "time"}}}
+    row = result_out(pe.NotChecked("R-time", "T-10b", pe.DAY_RULE_NOT_CHECKED), None, body=body)
+    assert str(row["condition"]) == "Time exit"
+
+
+@pytest.mark.parametrize("rule_id", ["T-04", "T-99", "S-02"])
+def test_a_catalogue_number_with_no_label_is_words(rule_id):
+    texts = [str(check.condition_line(rule_id, None, None, "1.0000", "2.0000")),
+             str(result_out(pe.NotChecked(rule_id, rule_id, pe.DAY_RULE_NOT_CHECKED), None, body={})["condition"])]
+    assert not any(rule_id in text for text in texts), texts
 
 
 @pytest.mark.parametrize("rule_id", [CARRY, "plan.rupee_profit", "stop.credit_x"])

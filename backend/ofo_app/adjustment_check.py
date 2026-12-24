@@ -41,9 +41,8 @@ from __future__ import annotations
 import dataclasses
 import datetime
 import logging
-import re
 from collections.abc import Mapping
-from decimal import Decimal
+from decimal import ROUND_CEILING, ROUND_FLOOR, ROUND_HALF_UP, Decimal
 from types import SimpleNamespace
 from typing import Any, Final
 
@@ -76,6 +75,8 @@ from ofo.errors.explanations import (
     LEVEL_WATCH_LABEL_TEXT,
     PLAYBOOK_DAY_RULE_ACTION_TEXT,
     PLAYBOOK_DAY_RULE_KIND_TEXT,
+    QUIET_RULE_EXCLUDED,
+    QUIET_RULE_TEXT,
     STOP_LABEL_TEXT,
     render_explanation,
 )
@@ -888,17 +889,14 @@ def day_rule_words(rule_id: str) -> str:
     return f"{kind}, {parts[2][:2]}:{parts[2][2:]}: {action}"
 
 
-#: an id that is its own shown name, as before (T-04, S-02); every other id the app makes never reaches a screen
-_CATALOGUE_ID: Final = re.compile(r"[TS]-\d{2}[a-z]?")
-#: the words of a plan line's and a rule's id with no label of its own
 _PLAN_ID_WORDS: Final = {pe.sl.RUPEE_LOSS_RULE: "Plan loss stop", pe.sl.RUPEE_PROFIT_RULE: "Plan rupee target"}
 UNNAMED_RULE_WORDS: Final = "Adjustment rule"
 
 
 def rule_id_words(rule_id: str) -> str:
     """Item 90 (ADR-267 amendment): what stands in for a rule or trigger with no label. A day rule, level watch, plan
-    line or the credit stop is named in words and an id the code does not know is "Adjustment rule"; never the raw
-    id. A catalogue number (T-04, S-02) stays, as before."""
+    line, the credit stop and a catalogue number (T-04, S-02) are named in words and an id the code does not know is
+    "Adjustment rule"; never the raw id."""
     if pe.is_day_rule_id(rule_id):
         return day_rule_words(rule_id)
     watched = level_watch.direction_of(rule_id)
@@ -908,7 +906,35 @@ def rule_id_words(rule_id: str) -> str:
         return STOP_LABEL_TEXT["credit_x"]
     if rule_id in _PLAN_ID_WORDS:
         return _PLAN_ID_WORDS[rule_id]
-    return rule_id if _CATALOGUE_ID.fullmatch(rule_id) else UNNAMED_RULE_WORDS
+    return _neutral_name(rule_id) or UNNAMED_RULE_WORDS
+
+
+def _neutral_name(key: str) -> str | None:
+    """The neutral words of a trigger type (ADR-350 (2)); a situation number reads as its rule; None = unknown."""
+    if pe.situation_rule_id(key) in QUIET_RULE_TEXT:
+        key = pe.situation_rule_id(key)
+    words = QUIET_RULE_TEXT.get(key) or QUIET_RULE_EXCLUDED.get(key)
+    return None if words is None else words[0]
+
+
+def quiet_key(trigger_id: str) -> str:
+    """The trigger type of a hit: a day rule by its action (``day.5``), anything else its own id."""
+    if pe.is_day_rule_id(trigger_id):
+        return f"day.{trigger_id.replace(':', '.').rsplit('.', 1)[-1]}"
+    return trigger_id
+
+
+def neutral_rule_words(body: Mapping | None, rule_id: str, trigger_id: str) -> str:
+    """A not-checked rule's name: the same neutral words as a watched one, never a fired or instruction sentence. A day
+    rule keeps its day and time. An unknown trigger type: ``rule_words``."""
+    name = _neutral_name(quiet_key(trigger_id))
+    if not pe.is_day_rule_id(rule_id):
+        return name or rule_words(body, rule_id, trigger_id)
+    parts = rule_id.replace(":", ".").split(".")
+    day_name = _neutral_name(quiet_key(rule_id)) or DAY_RULE_GENERIC_TEXT
+    if len(parts) != 4 or len(parts[2]) != 4 or parts[1] not in _DAY_KINDS_NAMED_BY_ID:  # noqa: PLR2004 - HHMM
+        return day_name
+    return f"{PLAYBOOK_DAY_RULE_KIND_TEXT[parts[1]]}, {parts[2][:2]}:{parts[2][2:]}: {day_name}"
 
 
 def rule_words(body: Mapping | None, rule_id: str, trigger_id: str) -> str:
@@ -1067,7 +1093,7 @@ def condition_line_t19(label: str | None, value: str, threshold: str, approach: 
     """ADR-221: the T-19 line with the cheapest approach that could be priced and its Compare cost, saying how many
     offered approaches could not be priced (left out); an approach or label the slot refuses -> the plain condition
     line (fail visible, never a guessed name). The check reply and the opportunities list both draw it here."""
-    slots = {"label": label if label is not None else "T-19", "value": value, "threshold": threshold,
+    slots = {"label": label if label is not None else rule_id_words("T-19"), "value": value, "threshold": threshold,
              "approach": approach, "cost": cost}
     try:
         if unpriced > 0:
@@ -1075,3 +1101,27 @@ def condition_line_t19(label: str | None, value: str, threshold: str, approach: 
         return render_explanation("adjust_condition_line_t19", **slots)
     except (TypeError, ValueError):
         return condition_line("T-19", label, None, value, threshold)
+
+
+#: how many places past the shown scale a watched figure may take before its rule is left out
+_EXTRA_PLACES: Final = 4
+
+
+def shown_quiet(value: Decimal, places: Decimal,
+                uses: list[tuple[str, Decimal, bool]]) -> tuple[Decimal, list] | None:
+    """One figure as every watched line that compares it shows it: half-up at the shown scale (as the rest of the reply
+    shows it); only where that would read on the other side of any of ``uses`` (cmp, limit, met: a member not met must
+    not read as met, nor a met one as not), rounded down or up, and then with more places. Returns (figure, the limits
+    as shown); None when no form reads right."""
+    for extra in range(_EXTRA_PLACES + 1):
+        step = places.scaleb(-extra)
+        limits = [limit.quantize(step, rounding=ROUND_HALF_UP) for _, limit, _ in uses]
+        for rounding in (ROUND_HALF_UP, ROUND_FLOOR, ROUND_CEILING):
+            shown = value.quantize(step, rounding=rounding)
+            if all(_reads_met(shown, cmp, lim) == met for (cmp, _, met), lim in zip(uses, limits, strict=True)):
+                return shown, limits
+    return None
+
+
+def _reads_met(value: Decimal, cmp: str, limit: Decimal) -> bool:
+    return value <= limit if cmp == "le" else value >= limit if cmp == "ge" else value < limit
