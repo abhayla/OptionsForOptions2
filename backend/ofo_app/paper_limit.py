@@ -226,8 +226,9 @@ refuse_real_exit = refuse_real_position  # the I-158 name (tracking exit, tests)
 
 def bare_grown(stored: Sequence[Any], new: Sequence[Any], terms: Any) -> dict[Any, int]:
     """ADR-330 (71), the one rule, used by paper's refusal and a record's warning:
-    {(option type, sold expiry): bare sold units after} for each such group (the engine's one count) where an order that sells out bought lots leaves more sold units bare than BOTH before it AND the
-    same order without those sales. Empty when nothing grows, or a future leg makes it uncountable."""
+    {(option type, sold expiry): bare sold units after} for each such group (the engine's one count) where an order
+    that sells out bought lots leaves more sold units bare than BOTH before it AND the same order without those sales.
+    Empty when nothing grows, or a future leg makes it uncountable."""
     from ofo.engine.extremes import naked_sold  # noqa: PLC0415
 
     kept = [*stored, *(o for o in new if not (o.kind == "exit" and o.side == "SELL"))]
