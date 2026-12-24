@@ -10,6 +10,7 @@ import collections
 import sys
 
 import pytest
+from _stand_in_worker import stand_in_worker
 from httpx import ASGITransport, AsyncClient
 from ofo import wording
 from ofo_app import db as app_db
@@ -38,7 +39,7 @@ async def test_one_check_scans_each_distinct_text_once(app_db_url, monkeypatch):
     await _arm(app_db_url, sid)
     from ofo_app.main import create_app  # noqa: PLC0415 - the env above must be set first
     _reset_engine()
-    app = create_app()
+    app = stand_in_worker(create_app())
     url = f"/api/strategies/{sid}/adjustment-check"
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://t") as ac:
         await _get(ac, url)  # warm: imports, caches

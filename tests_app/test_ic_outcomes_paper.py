@@ -15,6 +15,7 @@ from decimal import Decimal as D
 import pytest
 import test_ic_approaches_paper_legs as b3
 import test_ic_paper_loop_core as core
+from _stand_in_worker import stand_in_worker
 from httpx import ASGITransport, AsyncClient
 from ofo_app import actionable_alerts, playbook_store, scenario_mode
 from ofo_app.playbook_store import Suggestion
@@ -124,7 +125,7 @@ async def _walk(app_engine, monkeypatch, *, place: str, legs: str, second: bool 
     other = await _record(sid, "T-02") if second else None
     from ofo_app.main import create_app  # noqa: PLC0415 - after the environment of _setup
     scenario_mode._loaded.clear()
-    async with AsyncClient(transport=ASGITransport(app=create_app()), base_url="http://t") as ac:
+    async with AsyncClient(transport=ASGITransport(app=stand_in_worker(create_app())), base_url="http://t") as ac:
         built = await _prepare(ac, sid, FRAME)
         for r in (rid, other):
             if r is not None:
@@ -190,7 +191,7 @@ async def test_lapsed_when_the_crossing_clears_and_it_is_no_longer_open(app_engi
         await actionable_alerts.close_by_system(conn, "owner", sid, playbook_store.LAPSE_STRATEGY_CLOSED)  # 0054: no other lapse
     from ofo_app.main import create_app  # noqa: PLC0415
     scenario_mode._loaded.clear()
-    async with AsyncClient(transport=ASGITransport(app=create_app()), base_url="http://t") as ac:
+    async with AsyncClient(transport=ASGITransport(app=stand_in_worker(create_app())), base_url="http://t") as ac:
         body = await _inbox(ac)
     rec = _find(body, rid)
     assert rec["outcome"] == "lapsed" and rec["can_act"] is False, rec

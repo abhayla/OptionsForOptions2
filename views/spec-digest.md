@@ -4,10 +4,9 @@
 
 One line per decision, requirement and spec section. Read it before asking the owner anything; cite the ids you rely on in a `Spec basis:` line, or write `Spec basis: none (searched: <terms>)`.
 
-## Decisions (342)
+## Decisions (343)
 
-- Older decisions: 302 rows, ADR-1..ADR-315 (oldest first). Read spec/decisions/*.md, or find one by meaning: python tools/spec_similar.py . "<text>"
-- ADR-316 2026-11-15: Decided by the run on 2026-11-15 under the owner rule of 14 Nov ("whenever you have question, go wi… [Refines ADR-310 (the clock rule, named "Time exit…]
+- Older decisions: 303 rows, ADR-1..ADR-316 (oldest first). Read spec/decisions/*.md, or find one by meaning: python tools/spec_similar.py . "<text>"
 - ADR-317 2026-11-23: Decided under the owner rule of 14 Nov ("whenever you have question, go with your recommendation"),… [Refines REQ-109 AC-8 (which covered firing at the…]
 - ADR-318 2026-11-23: Owner decided 23 Nov 2026 17:20 IST (question D-04 of the 23 Nov live test). [Refines ADR-255 and REQ-163 AC-2, which define th…]
 - ADR-319 2026-11-23: Decided by the lead on 23 Nov 2026 23:45 IST as conformant with REQ-030 AC-5, AC-11, AC-12 and the… [Applies REQ-030 AC-12 to the builder paths that s…]
@@ -30,6 +29,7 @@ One line per decision, requirement and spec section. Read it before asking the o
 - ADR-336 2026-12-23: Built as proposed while the owner was away. [Refines ADR-330 (70), ADR-333 (2) and ADR-317 (4).]
 - ADR-337 2026-12-23: (1) "Where do I start losing?" stays the payoff before charges (ADR-072) and no level moves. [amends ADR-072; extends ADR-071, ADR-321, ADR-330]
 - ADR-338 2026-12-23: On a paper trade with the "Add Booked P&L" switch on, the three plain answers ("What can I make?",… [extends ADR-072, ADR-209, ADR-263]
+- ADR-340 2026-12-24: PENDING OWNER READ. [Adds a positive sign beside REQ-115 AC-6 and REQ-…]
 - ADR-341 2026-12-23: If a trade ends in profit even in its worst case, Max Loss shows 0 while the trade is being built a… [refines ADR-082 (2) and ADR-263]
 - ADR-342 2026-12-23: Built as proposed (issue #777). [Amends ADR-330 (44).]
 - ADR-343 2026-12-23: Built as proposed (issue #840). [Adds to ADR-335.]

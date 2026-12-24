@@ -10,6 +10,7 @@
 <script setup>
 import MonitoringBadge from '@/components/common/MonitoringBadge.vue'
 import { useMonitoringState } from '@/lib/monitoringState'
+import WatcherRunningLine from '@/components/common/WatcherRunningLine.vue'
 import ListLoadFailed from '@/components/common/ListLoadFailed.vue'
 import LoadFailed from '@/components/common/LoadFailed.vue'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
@@ -52,6 +53,14 @@ const result = ref(null)
 const errorParts = ref(null)
 // REQ-115 AC-6, ADR-330 (58) (issue 627): a running real trade says when the worker is not watching it
 const monitoring = useMonitoringState(() => (result.value?.strategies ?? []).filter((g) => g.contracts?.length).map((g) => g.strategy_id))
+// ADR-340 (PROPOSED): ONE line for the page. Real and paper trades are read apart: both lists must be loaded, and every read
+// that asked about a trade must say the watcher is running, else nothing is said.
+const paperWatch = ref({ asking: false, line: null, loaded: false })
+const watcherLine = computed(() => {
+  if (!result.value || errorParts.value || figureOld.value || !paperWatch.value.loaded) return null
+  const reads = [{ asking: monitoring.asking.value, line: monitoring.watcherLine.value }, paperWatch.value].filter((r) => r.asking)
+  return reads.length && reads.every((r) => r.line) ? reads[0].line : null
+})
 // The page's own words, one home each (ADR-110 quotes the first two verbatim).
 const WAITING = 'Order placed - waiting for Check with Zerodha'
 const UNCONFIRMED = 'not yet confirmed'
@@ -163,6 +172,7 @@ onBeforeUnmount(() => {
     <div class="mt-4 grid gap-4">
     <PriceNotice :answer="marketAnswer" :affected="paperSummary?.affected || null" />
     <PositionsTotals :real="realTotals" :paper="paperSummary" />
+    <WatcherRunningLine :text="watcherLine" />
     <div role="group" aria-label="Show real trades, paper trades or both" class="flex gap-2" data-testid="positions-filter">
       <button v-for="f in FILTERS" :key="f.key" type="button" class="rounded border border-line px-3 py-1 text-sm" :class="filter === f.key ? 'bg-accent-soft font-semibold text-accent' : ''" :aria-pressed="filter === f.key" :data-testid="`filter-${f.key}`" @click="filter = f.key">{{ f.label }}</button>
     </div>
@@ -234,7 +244,7 @@ onBeforeUnmount(() => {
     </div>
     </div>
     <!-- ADR-330 (80): the Real filter shows the positions held at the user's broker (from the same list), never the paper ones -->
-    <PaperStrategies v-show="filter !== 'real' || paperSummary?.held" :only="filter === 'all' ? null : filter" headline-above :notice-up="noticeUp" data-testid="positions-paper" @summary="paperSummary = $event" />
+    <PaperStrategies v-show="filter !== 'real' || paperSummary?.held" :only="filter === 'all' ? null : filter" headline-above :notice-up="noticeUp" data-testid="positions-paper" @summary="paperSummary = $event" @watcher="paperWatch = $event" />
     </div>
   </section>
 </template>

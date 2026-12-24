@@ -13,6 +13,7 @@ import { isCompleted, isRunning } from '@/lib/strategyStatus'
 import { priceScope, tileNotLive } from '@/lib/priceState'
 import { usePaperPnl } from '@/lib/paperPnl'
 import { useMonitoringState } from '@/lib/monitoringState'
+import WatcherRunningLine from '@/components/common/WatcherRunningLine.vue'
 import { noteShownDate } from '@/lib/displayFormat'
 import { readAnswer } from '@/composables/useIndexLive'
 
@@ -84,6 +85,7 @@ onMounted(() => { readMarket(); loadList() })
     <PageHeader parent="Strategies" title="Live Strategies" note="Your saved strategies followed on live market data. This is for monitoring, not a recommendation." note-testid="live-note" />
     <!-- User test 2026-10-30: one market-closed banner per screen (ADR-177), not one per card -->
     <PriceNotice class="mb-4" :answer="marketAnswer" :affected="scope.count || null" />
+    <WatcherRunningLine :text="monitoring.watcherLine.value" />
     <p v-if="state === 'loading'" class="text-sm text-ink-muted" data-testid="live-list-loading">Loading your strategies...</p>
     <ListLoadFailed v-else-if="state === 'error'" :parts="errorParts" prefix="live-list" data-testid="state-error" @retry="loadList" />
     <p v-else-if="!followed.length" class="rounded-lg border border-line bg-surface px-4 py-8 text-center text-sm text-ink-muted" data-testid="live-empty">
