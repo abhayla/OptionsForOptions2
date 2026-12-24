@@ -92,7 +92,8 @@ def test_core_the_paper_page_and_the_tracking_page_show_the_same_money_at_one_pr
     legs = tuple(SimpleNamespace(instrument_id=str(c), exited=False) for c in (1, 2))
     bk = SimpleNamespace(strategy_id=170, orders=tuple(BOOK), legs=legs)
     view = SimpleNamespace(paused=any(not paper.is_live(p) for p in prices.values()), legs=[prices[1], prices[2]])
-    figures, per_leg, _ = T._book_figures(bk, view)
+    figures, per_leg, earlier, _ = T._book_figures(bk, view)
+    assert earlier == []  # no contract of BOOK was closed and opened again (#780)
     assert (page["booked"], page["unbooked"], page["total"]) == tuple(
         None if v is None else P._exact(v) for v in (figures.booked, figures.unbooked, figures.total))
     live = {k: p.price for k, p in ((str(c), prices[c]) for c in prices) if paper.is_live(p)}

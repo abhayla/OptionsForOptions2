@@ -109,6 +109,7 @@ function readSummary(s) {
     breakevens: hasBe ? s.breakevens_display.map((t) => t.trim()) : null,
     breakevensReason: hasBe ? null : (Array.isArray(s.breakevens) && s.breakevens.length === 0 ? null : absent(s.breakevens_reason_text)),
     maxProfit: profit.text, maxProfitReason: profit.reason,
+    maxProfitNote: text(s.max_profit_note_text), // #713: the server's sentence when Max Profit is not above zero
     maxProfitAtZero: s.max_profit_at_zero === true, // #692 item 1
     // D-14 round 2: the server's sentence on whether charges are inside Max Profit / Max Loss (before charges when they could not be priced)
     extremesBasis: text(s.extremes_charges_text),
