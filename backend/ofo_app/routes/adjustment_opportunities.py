@@ -34,7 +34,7 @@ from ofo.strategy.stored_form import shown_name
 from pydantic import BaseModel, ConfigDict
 
 from ofo_app import actionable_alerts as aa
-from ofo_app import feed_bus, feed_mode, held_entry_store, rule_readings
+from ofo_app import feed_bus, feed_mode, held_entry_store, rule_readings, side_closed
 from ofo_app import playbook_store as store
 from ofo_app.adjustment_check import (
     CLOCK_UNIT,
@@ -58,6 +58,8 @@ ID_MAX = 9_223_372_036_854_775_807  # BIGSERIAL: a larger number is simply not t
 OUTCOMES = ("open", "dismissed", "acted_on", "completed", "partly_completed", "lapsed")
 _STATUS = {store.SUGGESTION_NOT_FOUND: Failure.NOT_FOUND, store.SUGGESTION_NOT_OPEN: Failure.CONFLICT}
 _LABEL = {store.SOURCE_SYSTEM: "adjust_check_flag_system", store.SOURCE_OWN: "adjust_check_flag_user"}
+
+_SIDE_CLOSED_LABEL = {side_closed.rule_id(side): f"inbox_side_closed_{side}" for side in ("call", "put")}
 
 Outcome = Literal["open", "dismissed", "acted_on", "completed", "partly_completed", "lapsed"]
 
@@ -280,7 +282,7 @@ def inbox_body(rows: list[store.InboxRow], held: list[store.HeldInboxRow] | None
         key = f"{s.strategy_id}-{s.group or s.id}"
         g = groups.get(key)
         if g is None:
-            label = _LABEL.get(s.source or "", _LABEL[store.SOURCE_SYSTEM])
+            label = _SIDE_CLOSED_LABEL.get(s.rule_id) or _LABEL.get(s.source or "", _LABEL[store.SOURCE_SYSTEM])
             g = groups[key] = {"group": key, "strategy_id": s.strategy_id,
                                "strategy_name": shown_name(row.strategy_name), "shown_at": s.shown_at,
                                "label": render_explanation(label), "records": []}

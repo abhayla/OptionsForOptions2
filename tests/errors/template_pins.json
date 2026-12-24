@@ -2932,20 +2932,20 @@
     "reviewed": "owner read 2026-10-31 (decided in chat)"
   },
   "adjust_trigger_withheld_stale": {
-    "sha256": "8ac3a57645684e47945b4cceef012194ad9e1928beacba1572bca919646139bd",
-    "reviewed": "owner read 2026-10-31 (decided in chat)"
+    "sha256": "2ff5f47e748468dca790235ca6f330adf3d6bfbc0973289b8485e047b148c070",
+    "reviewed": "pending owner read"
   },
   "adjust_trigger_withheld_no_calendar": {
-    "sha256": "24d00a6acc084c01410c60753d7054349684714fc6a295ab05a6336a7843ac8d",
+    "sha256": "70ada2106418c5c9d01863ea7867ceb02f0758727b4ee6a0700e2751b1ee69dd",
     "reviewed": "pending owner read"
   },
   "adjust_trigger_withheld_fresh_unknown": {
-    "sha256": "36bccff0f9f54a3f09f90c8d7d4ffd7fb11b29584221b8c12f4dbee88390b3a0",
-    "reviewed": "owner read 2026-10-31 (decided in chat)"
+    "sha256": "a6d1e7aa6aac12aa64336bb08bdf89aca9cb556b953e5fceeabce15ade0db307",
+    "reviewed": "pending owner read"
   },
   "adjust_trigger_withheld_no_spot": {
-    "sha256": "8c2bb3d6c5ab3db6cf2052e5150dbeaac430c7949e8e14d932160eb99783ec38",
-    "reviewed": "owner read 2026-10-31 (decided in chat)"
+    "sha256": "ec0e841a4244e6b86579caab8c4b579521dde8b0d1e96b8372b13c5bd8a619a4",
+    "reviewed": "pending owner read"
   },
   "adjust_test_read_timed_out": {
     "sha256": "e10f4d69ec7f3cd8bc0e9ee33cd1fa8ff072bcd6b6ac5504d505444308b5fcdb",
@@ -5705,6 +5705,14 @@
   },
   "paper_exit_open_flipped": {
     "sha256": "c29084d5b5a3c15e526a3b2cc622cf08101bef36a28b064f33e6c8791e5ab174",
+    "reviewed": "pending owner read"
+  },
+  "explanation:inbox_side_closed_call": {
+    "sha256": "9408eaf003b638a53aea1634f81d8e57bfda0f48fd0f551252915a0cc3e7a16f",
+    "reviewed": "pending owner read"
+  },
+  "explanation:inbox_side_closed_put": {
+    "sha256": "40c1f045d98c7a574afc6625a9d0124ab99e9c653d6bdbe12bf04d1deba6b9d8",
     "reviewed": "pending owner read"
   }
 }

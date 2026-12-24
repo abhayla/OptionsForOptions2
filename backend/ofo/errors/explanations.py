@@ -1926,6 +1926,9 @@ _EXPLANATIONS: tuple[ExplanationTemplate, ...] = (
     ExplanationTemplate("alert_side_closed_text_put", "values_seen",
                         "The put side of this trade is closed. Add the legs again, or confirm the new shape: "
                         "this strategy will change from its entry shape to {shape}.", {"shape": TemplateText}),
+    # issue 767 (ADR-330 (2) (b), pending owner read): the inbox heading of a side_closed row
+    ExplanationTemplate("inbox_side_closed_call", "what_triggered", "Call side closed"),
+    ExplanationTemplate("inbox_side_closed_put", "what_triggered", "Put side closed"),
     # ADR-330 (2) (a), P10 (pending owner read): a plan rule that needs a closed side, in the Plan watch's reason field;
     # one sentence per side, no slot (as the side-closed alert sentence)
     ExplanationTemplate("plan_watch_side_not_applicable_call", "values_seen", "Not applicable: the call side is closed"),
