@@ -164,3 +164,58 @@ describe('W2-B Alerts Exit opens the shared exit confirmation', () => {
     expect(calls.some((c) => c.url === '/paper/strategies')).toBe(false)
   })
 })
+
+describe("a reached leg stop's alert exits its own leg only (ADR-330 (3), (73))", () => {
+  const stopRow = (over) => ({ ...alertRow(1), kind: 'real_stop_fired', ...over })
+  const serve = (row, ...list) => {
+    answers['GET /alerts/active'] = () => Promise.resolve({ data: { count: 1, alerts: [row] } })
+    answers['GET /paper/strategies'] = paperList(...list)
+  }
+  const contracts = async () => { // the four open contracts, as the unrestricted door lists them
+    answers['GET /paper/strategies'] = paperList(strat())
+    const w = await mountPage()
+    await clickExit(w)
+    const ids = dialog(w).props('orders').map((o) => o.contract_id)
+    w.unmount()
+    resetActiveAlerts()
+    calls = []
+    return ids
+  }
+
+  it('the door lists that one leg, and Confirm posts an order for it alone', async () => {
+    const ids = await contracts()
+    serve(stopRow({ exit_leg: ids[2] }), strat())
+    answers['POST /paper/strategies/7/orders'] = () => Promise.resolve({ data: { stored: true } })
+    const w = await mountPage()
+    await clickExit(w)
+    expect(dialog(w).props('orders').map((o) => o.contract_id)).toEqual([ids[2]])
+    dialog(w).vm.$emit('confirm', dialog(w).props('orders'))
+    await flushPromises()
+    expect(exitPosts()[0].body.orders.map((o) => o.contract_id)).toEqual([ids[2]])
+  })
+  it('a leg that is not among the open ones opens nothing: never another leg', async () => {
+    serve(stopRow({ exit_leg: 999999 }), strat())
+    const w = await mountPage()
+    await clickExit(w)
+    expect(w.findComponent(PaperConfirmDialog).props('open')).toBeFalsy()
+    expect(exitPosts()).toHaveLength(0)
+  })
+  it('a closed leg: the row says so and has no Exit button', async () => {
+    serve(stopRow({ exit_leg: 3, exit_leg_closed: true, answers: [{ code: 'continue', label: 'Continue with the position' }] }), strat())
+    const w = await mountPage()
+    expect(w.get('[data-testid="alert-leg-closed"]').text()).toBe('The leg of this stop is already closed.')
+    expect(w.find('[data-testid="alert-answer-exit"]').exists()).toBe(false)
+  })
+})
+
+describe('the stops an exit removed are named after it (ADR-355 (5))', () => {
+  it('the done line carries the leg and level from the order reply', async () => {
+    answers['GET /paper/strategies'] = paperList(strat())
+    answers['POST /paper/strategies/7/orders'] = () => Promise.resolve({ data: { stored: true, cancelled_stops: [{ leg: 'NIFTY 3 Nov 22500 CE', contract: 3, level: '120.00' }] } })
+    const w = await mountPage()
+    await clickExit(w)
+    dialog(w).vm.$emit('confirm', dialog(w).props('orders'))
+    await flushPromises()
+    expect(w.get('[data-testid="alerts-exit-done"]').text()).toContain('The stop on NIFTY 3 Nov 22500 CE (level 120.00) was removed: the leg is closed.')
+  })
+})

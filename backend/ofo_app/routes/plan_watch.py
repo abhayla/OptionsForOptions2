@@ -374,6 +374,29 @@ async def _armed_reads(db: Any, strategy_id: int, reads: BatchReads | None) -> t
     return rows, found, (await strategy_store.kinds_of(db, [strategy_id])).get(strategy_id, position_kind.UNKNOWN)
 
 
+async def _standing(db: Any, strategy_id: int, rows: list) -> list:
+    """The rows still worth a line: a reached stop leaves once it was set again (a later row of the same definition), or
+    its leg is closed. A position with no order book keeps every row (nothing here says the leg is closed)."""
+    if all(r.fired_at is None for r in rows):
+        return rows
+    from ofo.tracking.orderbook import net_positions  # noqa: PLC0415
+
+    from ofo_app import paper_store  # noqa: PLC0415 - late: it reaches the order modules
+    book = await paper_store.load(db, strategy_id)
+    open_ids = {int(p.instrument_id) for p in net_positions([o.order.as_paper() for o in book], {}).positions
+                if p.net_quantity} if book else None
+
+    def stands(r: Any) -> bool:
+        t = r.trigger
+        if r.fired_at is None:
+            return True
+        if t.kind == "leg_stop" and open_ids is not None and t.contract_id not in open_ids:
+            return False
+        return not any(o.trigger.id > t.id and dataclasses.replace(o.trigger, id=t.id) == t for o in rows)
+
+    return [r for r in rows if stands(r)]
+
+
 async def _armed_lines(db: Any, strategy_id: int, run: CheckRun, live: bool,
                        reads: BatchReads | None = None) -> list[dict]:
     from ofo_app import position_kind  # noqa: PLC0415 - late: position_kind reaches the order modules
@@ -383,6 +406,11 @@ async def _armed_lines(db: Any, strategy_id: int, run: CheckRun, live: bool,
         log.warning("plan watch: triggers of strategy %s unreadable: %s", strategy_id, type(exc).__name__)
         raise StrategyRefused(_NOT_AVAILABLE, Failure.UPSTREAM_BUSY) from None
     marks = _leg_marks(run)
+    try:
+        rows = await _standing(db, strategy_id, rows)
+    except SQLAlchemyError as exc:
+        log.warning("plan watch: orders of strategy %s unreadable: %s", strategy_id, type(exc).__name__)
+        raise StrategyRefused(_NOT_AVAILABLE, Failure.UPSTREAM_BUSY) from None
     lines = []
     for r in rows:
         t = r.trigger

@@ -70,9 +70,13 @@ const armed = (match) => (triggers.value ?? []).some((t) => t.state === 'armed' 
 const isExit = (t) => t.kind === 'conditional_exit'
 // ADR-330 (70): a reached stop that waits to be set again, and what it waits for
 const waitingOf = (match) => (triggers.value ?? []).filter((t) => t.waiting === true && match(t))
-const againText = (list, what) => (list.length === 1
-  ? `It is set again once you continue (or after 5 minutes) and ${what} is ${list[0].direction === 'above' ? 'below' : 'above'} ${list[0].level_text}.`
-  : `Each is set again once you continue (or after 5 minutes) and ${what} is back across its level: ${list.map((t) => `${t.direction} ${t.level_text}`).join(', ')}.`)
+// once every one of them is answered, only the price is waited for (pending owner read)
+const againText = (list, what) => {
+  const when = list.every((t) => t.waiting_continued === true) ? 'once' : 'once you continue (or after 5 minutes) and'
+  return list.length === 1
+    ? `It is set again ${when} ${what} is ${list[0].direction === 'above' ? 'below' : 'above'} ${list[0].level_text}.`
+    : `Each is set again ${when} ${what} is back across its level: ${list.map((t) => `${t.direction} ${t.level_text}`).join(', ')}.`
+}
 const legGoneText = (l) => {
   if (props.kind !== 'real') return null
   const onLeg = (t) => t.kind === 'leg_stop' && String(t.contract_id) === String(l.contractId)

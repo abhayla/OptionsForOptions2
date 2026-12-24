@@ -165,7 +165,7 @@ REAL_ALERT_BODY_TEMPLATES: Final = ("real_alert_body_one", "real_alert_body_one_
 
 def alert_body(what: ExplanationText | str, exits: Sequence[tuple[ExplanationText | str, Decimal]], *,
                names_contract: bool) -> ExplanationText:
-    """The reached-stop alert of a REAL position: the paper body's three shapes with "exit stored" and "Not sent to
+    """The reached-stop alert of a REAL position: the paper body's three shapes with "nothing exited" and "Not sent to
     Zerodha. Place it in Kite." instead of "A paper exit only"."""
     legs = [render_explanation("paper_alert_leg", contract=c, price=price_text(price)) for c, price in exits]
     if len(legs) == 1:
