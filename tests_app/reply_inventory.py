@@ -4282,7 +4282,7 @@ NOTES = {
     'PlacedLegOut.instrument_id': 'SEGMENT:digits instrument id; its pattern cannot hold a 32-character token',
     'PlacedLegOut.label': 'catalogue text: only a render()/render_explanation() result (a catalogue sentence; its parameters are server-computed figures, never a stored credential)',
     'PlacedLegOut.symbol': 'Identifier: an instrument name from the exchange instrument list; never read from the token store (value canary in test_reply_inventory)',
-    'PlanOut.adjusted_line': 'UNREVIEWED',
+    'PlanOut.adjusted_line': 'catalogue text: only a render()/render_explanation() result (a catalogue sentence; its parameters are server-computed figures, never a stored credential)',
     'PlanOut.changed': 'Identifier: a server-minted id or key of a domain row (strategy, leg, rule, order tag); never read from the token store (value canary in test_reply_inventory)',
     'PlanOut.playbook_name': 'catalogue text: only a render()/render_explanation() result (a catalogue sentence; its parameters are server-computed figures, never a stored credential)',
     'PlanOut.stop_rupee_words': 'catalogue text: only a render()/render_explanation() result (a catalogue sentence; its parameters are server-computed figures, never a stored credential)',
