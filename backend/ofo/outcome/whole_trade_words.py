@@ -24,7 +24,7 @@ from ofo.engine.metrics import loss_magnitude
 from ofo.engine.orderbook import BookView
 from ofo.errors.explanations import ExplanationText, join_explanations, render_explanation
 from ofo.outcome.money import reward_risk
-from ofo.outcome.summary_words import lose_words, make_words, no_profit_words
+from ofo.outcome.summary_words import make_words, no_profit_words, placed_lose_words
 
 
 @dataclass(frozen=True)
@@ -73,7 +73,8 @@ def whole_trade_words(index: str,  # noqa: PLR0913 - the book, its terms, its fi
                                render_explanation("mixed_expiry_worst_case"),
                                render_explanation("summary_start_mixed_expiry"), None, None, ratio.reason)
     top = None if got.max_profit is UNLIMITED else got.max_profit
-    worst = None if got.max_loss is UNLIMITED else loss_magnitude(got.max_loss)  # type: ignore[arg-type]
+    worst = None if got.max_loss is UNLIMITED else got.max_loss  # signed, as the Max Loss tile shows it (ADR-341)
+    loss = None if worst is None else loss_magnitude(worst)  # type: ignore[arg-type]
     bought = any(p.net_quantity > 0 and terms[p.instrument_id].instrument is not Instrument.FUT for p in view.positions)
     stt = render_explanation("summary_lose_exercise_stt_note") if bought else None
     regions = book_breakevens(view, terms, charges or Decimal(0)).loss_regions
@@ -85,7 +86,7 @@ def whole_trade_words(index: str,  # noqa: PLR0913 - the book, its terms, its fi
 
     none = no_profit_words(top, charges, exit_now=exit_now)
     note = None if none is None else said(none)  # it stands alone on the cards (ADR-338 (1))
-    ratio = reward_risk(top, worst, charges_priced=charges is not None, no_profit=note)
-    return WholeTradeWords(said(make_words(top, index, charges, exit_now=exit_now)),
-                           said(lose_words(worst, index, charges, stt)),
+    ratio = reward_risk(top, loss, charges_priced=charges is not None, no_profit=note, placed_worst=worst)
+    return WholeTradeWords(said(make_words(top, index, charges, got.max_profit_at_zero, exit_now=exit_now)),
+                           said(placed_lose_words(worst, index, charges, stt)),
                            said(*start), ratio.reward_risk, ratio.risk_reward, ratio.reason, note)

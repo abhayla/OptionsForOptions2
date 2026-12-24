@@ -305,7 +305,8 @@ def outcome_to_dict(out: Outcome, today: datetime.date | None = None) -> dict[st
             "where_do_i_start_losing": s.where_do_i_start_losing, "max_profit": _s(s.max_profit),
             "max_profit_display": _whole(s.max_profit, signed=True),
             "max_loss": _s(s.max_loss),
-            "max_loss_display": None if s.max_loss is None else _whole(-s.max_loss, signed=True),
+            "max_loss_display": (None if s.max_loss is None else
+                                 _whole(-s.max_loss if s.placed_worst is None else s.placed_worst, signed=True)),
             "breakevens_display": breakevens_display(s.breakevens, out.spot_level),
             "max_profit_unlimited": s.max_profit_unlimited,
             "max_loss_unlimited": s.max_loss_unlimited, "breakevens": [_s(b) for b in s.breakevens],
@@ -321,6 +322,9 @@ def outcome_to_dict(out: Outcome, today: datetime.date | None = None) -> dict[st
             **_basis_fields(s),
             # #713: only when Max Profit is not above zero; every other reply keeps its exact keys
             **({} if s.max_profit_note_text is None else {"max_profit_note_text": s.max_profit_note_text}),
+            **({} if s.placed_worst is None else  # ADR-341: said only for a placed trade's worst result above zero
+               {"worst_result_text": render_explanation("summary_paisa_signed", amount=s.placed_worst)}),
+            **({"max_profit_at_zero": True} if s.max_profit_at_zero else {}),  # #692 item 1: said only when true
         }
     if out.table is not None:
         table = _table(out.table, out.visible_columns)

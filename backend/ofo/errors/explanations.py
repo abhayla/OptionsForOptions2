@@ -1777,6 +1777,9 @@ _EXPLANATIONS: tuple[ExplanationTemplate, ...] = (
     # a clock trigger (unit "time", T-10b): its value and threshold are clock times, no unit word
     ExplanationTemplate("adjust_condition_line_time", "values_seen", "{label}: {value} (rule {threshold})",
                         {"label": PlaybookTriggerLabel, "value": ClockTime, "threshold": ClockTime}),
+    # ADR-268 (1): the decided words, after the rule line
+    ExplanationTemplate("adjust_condition_line_delta_taken", "values_seen",
+                        "{line}; delta taken as 1: the option trades at intrinsic value", {"line": Explained}),
     # ADR-268 (2): a T-01 short at or beyond its strike: no % gap is left to show, the line says how far past it is
     ExplanationTemplate("adjust_condition_line_t01_beyond_ce", "values_seen",
                         "{label}: spot is beyond the sold {strike} CE by {points} points",
@@ -1808,6 +1811,8 @@ _EXPLANATIONS: tuple[ExplanationTemplate, ...] = (
                         {"label": PlaybookTriggerLabel, "value": PlaybookField, "threshold": PlaybookField,
                          "approach": ApproachLabel, "cost": Rupees, "count": Count}),
     ExplanationTemplate("plan_target_words", "values_seen", "{pct} % of max profit", {"pct": PlaybookField}),
+    ExplanationTemplate("plan_target_words_at_zero", "values_seen",
+                        "{pct} % of max profit (if the index falls to 0)", {"pct": PlaybookField}),
     ExplanationTemplate("plan_stop_words_loss", "values_seen", "{pct} % of max loss", {"pct": PlaybookField}),
     ExplanationTemplate("plan_stop_words_margin", "values_seen", "{margin} % of margin", {"margin": PlaybookField}),
     ExplanationTemplate("plan_stop_words_either", "values_seen",
@@ -2006,6 +2011,12 @@ _EXPLANATIONS: tuple[ExplanationTemplate, ...] = (
     ExplanationTemplate("summary_lose_at_most_with_charges", "values_seen",
                         "At most {amount} at expiry, including about {charges} of charges and taxes.",
                         {"amount": Rupees, "charges": Rupees}),
+    # ADR-341, wording ADR-354 proposed (#959): a placed trade whose worst result is above zero; the figure and its sign are the Max Loss tile's
+    ExplanationTemplate("placed_worst_result_with_charges", "values_seen",
+                        "Worst result at expiry: {amount}, after about {charges} of charges and taxes.",
+                        {"amount": SignedRupeesPaisa, "charges": Rupees}),
+    ExplanationTemplate("placed_worst_result", "values_seen",
+                        "Worst result at expiry: {amount}, before charges and taxes.", {"amount": SignedRupeesPaisa}),
     ExplanationTemplate("summary_lose_exercise_stt_note", "values_seen",
                         "Holding a bought option to expiry in the money adds STT on its value. STT is not "
                         "charged if the option is exited before expiry."),
@@ -2059,6 +2070,7 @@ _EXPLANATIONS: tuple[ExplanationTemplate, ...] = (
     ExplanationTemplate("money_time_value_closed_untimed", "values_seen", "at the last close prices"),
     ExplanationTemplate("money_charges_label", "values_seen", "estimate"),
     ExplanationTemplate("money_reward_risk_zero_loss", "values_seen", "max loss is 0"),
+    ExplanationTemplate("placed_reward_risk_worst_above_zero", "values_seen", "the worst result at expiry is above zero"),
     ExplanationTemplate("money_reward_risk_no_charges", "values_seen",
                         "the charges could not be priced, so the ratio is not shown"),
     ExplanationTemplate("money_charges_exercise_stt", "values_seen",
@@ -2073,6 +2085,19 @@ _EXPLANATIONS: tuple[ExplanationTemplate, ...] = (
     ExplanationTemplate("summary_make_at_most_with_charges", "values_seen",
                         "At most {amount} at expiry, including about {charges} of charges and taxes.",
                         {"amount": Rupees, "charges": Rupees}),
+    # #692 item 1: the maximum is reached only with the index at 0 (a lone bought put, a sold future)
+    ExplanationTemplate("summary_make_at_most_at_zero", "values_seen",
+                        "At most {amount} at expiry, if {index} falls to 0, before charges and taxes.",
+                        {"amount": Rupees, "index": UnderlyingName}),
+    ExplanationTemplate("summary_make_at_most_at_zero_with_charges", "values_seen",
+                        "At most {amount} at expiry, if {index} falls to 0, including about {charges} of charges and "
+                        "taxes.",
+                        {"amount": Rupees, "charges": Rupees, "index": UnderlyingName}),
+    # ... the same figure beside the expiry-day pair (ADR-320 (2), ADR-346 (5)): it counts an exit now
+    ExplanationTemplate("summary_make_at_most_at_zero_exit_now", "values_seen",
+                        "At most {amount} if exited now, if {index} falls to 0, including about {charges} of charges and "
+                        "taxes.",
+                        {"amount": Rupees, "charges": Rupees, "index": UnderlyingName}),
     ExplanationTemplate("summary_start_regions", "values_seen", "If {index} ends {regions} at expiry.",
                         {"index": UnderlyingName, "regions": LevelRegions}),
     ExplanationTemplate("summary_start_touch", "values_seen", "At every level except exactly {levels} at expiry.",
@@ -2356,7 +2381,9 @@ _EXPLANATIONS: tuple[ExplanationTemplate, ...] = (
     ExplanationTemplate("real_alert_body", "what_triggered",
                         "{what}; exit stored for {count} legs at {prices}. Not sent to Zerodha. Place it in Kite.",
                         {"what": Explained, "count": Recorded, "prices": Explained}),
-    ExplanationTemplate("stop_fired_note_real", "what_triggered", "{body}", {"body": Explained}),
+    ExplanationTemplate("stop_fired_note_real", "what_triggered",
+                        "{body} For a typed-in position you keep, the stop is set again once the price comes back across its level.",
+                        {"body": Explained}),
     # the one line a stored record carries (the field contract's record.text), by action
     ExplanationTemplate("real_record_exit", "values_seen",
                         "Exit stored {time} at {price}. Not sent to Zerodha. Place it in Kite.",
@@ -2372,7 +2399,7 @@ _EXPLANATIONS: tuple[ExplanationTemplate, ...] = (
                         "Zerodha. Place the exit in Kite.", {"time": HourMinute, "price": Explained}),
     ExplanationTemplate("real_record_stop_fired", "values_seen",
                         "Stop reached {time} at {price}. Stored as an exit record. Not sent to Zerodha. Place it in "
-                        "Kite.", {"time": HourMinute, "price": Explained}),
+                        "Kite. For a typed-in position you keep, the stop is set again once the price comes back across its level.", {"time": HourMinute, "price": Explained}),
     # the Exit dialog's sentence for a real position, and what follows the press
     ExplanationTemplate("real_exit_dialog", "rule",
                         "This stores your exit in the app as a record and a reminder. It does not place an order and "
@@ -2466,6 +2493,9 @@ _EXPLANATIONS: tuple[ExplanationTemplate, ...] = (
     ExplanationTemplate("current_legs_unreadable", "values_seen", "The current legs could not be read. The legs shown are as saved."),
     ExplanationTemplate("market_closed_settles", "values_seen",
                         "Market closed. Open legs that expire today settle at {time}.", {"time": ClockHm}),
+    ExplanationTemplate("expired_awaiting_settlement", "values_seen",
+                        "Expired contracts are awaiting settlement. These legs stay open until a settlement price is "
+                        "read."),
     ExplanationTemplate("paper_reason_contract_retired", "values_seen",
                         "This contract has expired and is no longer traded."),
     ExplanationTemplate("paper_reason_contract_delisted", "values_seen", "The exchange has removed this contract."),
@@ -2619,6 +2649,9 @@ _EXPLANATIONS: tuple[ExplanationTemplate, ...] = (
     ExplanationTemplate("adjust_prices_stale", "values_seen",
                         "Prices are {minutes} min old (last update {time} IST): figures below are not live.",
                         {"minutes": Recorded, "time": HourMinute}),
+    ExplanationTemplate("adjust_prices_not_live_recent", "values_seen",
+                        "Prices are not live (last update {time} IST): figures below are not live.",
+                        {"time": HourMinute}),
     ExplanationTemplate("adjust_prices_unknown_age", "values_seen",
                         "Prices are not live (no recent update): figures below are not live."),
     ExplanationTemplate("adjust_prices_as_of", "values_seen", "as of {time}", {"time": HourMinute}),
@@ -2792,6 +2825,9 @@ _EXPLANATIONS: tuple[ExplanationTemplate, ...] = (
     ExplanationTemplate("level_watch_refused_not_a_number", "rule", "Enter the level as a number above zero, like 23800."),
     # GC-IC1 4a (A-23, A-38 on the check): pending owner read
     ExplanationTemplate("playbook_situation_guidance", "rule", "Guidance"),  # ADR-240 (1): S-03, S-04, S-05
+    # issue 658 (ADR-245): the words a playbook rule's carry gap is shown with - the value in force, or none
+    ExplanationTemplate("playbook_carry_gap_value", "rule", "your carry gap of {gap}% up or down", {"gap": Amount}),
+    ExplanationTemplate("playbook_carry_gap_unread", "rule", "your carry gap"),
     ExplanationTemplate("delta_neutral_label", "rule", "Delta-neutral figures (a calculation, not a suggestion to trade)"),
     ExplanationTemplate("delta_neutral_not_known", "rule", "Net delta is not known: a leg has no implied volatility now."),
     ExplanationTemplate("monitor_pause_shown", "rule", "Adjustment checks paused until {time}.", {"time": ClockHm}),

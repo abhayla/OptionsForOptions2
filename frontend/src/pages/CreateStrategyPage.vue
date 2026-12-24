@@ -5,6 +5,7 @@
      its max profit, max loss and breakevens from POST /api/strategies/outcome (the one engine), shown exactly as sent.
      The range reading line uses the three ADR-122 texts (rule: ADR-121 (1)); the other range lines (REQ-026 AC-4/AC-8) wait on the legal review Q211/Q261: provisional. -->
 <script setup>
+import { maxProfitLabel } from '@/lib/adjustCompare'
 import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import api, { NEUTRAL_PARTS } from '@/services/api'
@@ -323,7 +324,7 @@ v-for="c in shownCards" :key="c.id" class="flex flex-col rounded-lg border borde
             <h3 class="font-semibold" data-testid="card-name">{{ c.name }}</h3>
             <p class="text-xs text-ink-muted" data-testid="card-meta">{{ c.level }} · Market view: {{ c.views.join(', ') }}</p>
             <template v-if="c.priced">
-              <p class="mt-3 flex justify-between border-t border-line pt-2 text-sm"><span class="text-ink-muted">Max profit:</span> <span class="num font-medium" data-testid="card-max-profit">{{ money(c.summary.max_profit_display, c.summary.max_profit, c.summary.max_profit_unlimited) }}</span></p>
+              <p class="mt-3 flex justify-between border-t border-line pt-2 text-sm"><span class="text-ink-muted" data-testid="card-max-profit-label">{{ maxProfitLabel('Max profit', c.summary.max_profit_at_zero) }}:</span> <span class="num font-medium" data-testid="card-max-profit">{{ money(c.summary.max_profit_display, c.summary.max_profit, c.summary.max_profit_unlimited) }}</span></p>
               <p v-if="c.summary.max_profit_note_text" class="mt-1 text-xs text-ink-muted" data-testid="card-max-profit-note">{{ c.summary.max_profit_note_text }}</p>
               <p class="mt-1 flex justify-between text-sm"><span class="text-ink-muted">Max loss:</span> <span class="num font-medium" data-testid="card-max-loss">{{ money(c.summary.max_loss_display, c.summary.max_loss, c.summary.max_loss_unlimited) }}</span></p>
               <p class="mt-1 flex justify-between gap-3 text-sm"><span class="text-ink-muted">Breakevens:</span> <span class="num text-right font-medium" data-testid="card-breakevens">{{ levels(c.summary) }}</span></p>

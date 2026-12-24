@@ -8,9 +8,11 @@ from urllib.parse import urlsplit, urlunsplit
 import pytest
 from ofo_app import db
 from ofo_app.config import get_settings
-from sqlalchemy import text
+from sqlalchemy import event, text
+from sqlalchemy.ext.asyncio import create_async_engine
 
 HELD_SECONDS = 20  # a request must be answered well inside this on a black-holed connection
+SESSION_TRIPS = 3  # BEGIN, the statement, COMMIT
 
 
 class Proxy:
@@ -19,6 +21,7 @@ class Proxy:
     def __init__(self, host: str, port: int) -> None:
         self.host, self.port = host, port
         self.links: list[tuple[asyncio.StreamWriter, asyncio.StreamWriter, list]] = []
+        self.sent: list[bytes] = []  # what the app sent, one entry per wait for an answer (a wire round trip)
 
     async def start(self) -> int:
         self.server = await asyncio.start_server(self._serve, "127.0.0.1", 0)
@@ -29,13 +32,15 @@ class Proxy:
         dead: list = []
         self.links.append((writer, up_writer, dead))
 
-        async def pump(src, dst):
+        async def pump(src, dst, log=None):
             while data := await src.read(65536):
+                if log is not None:
+                    log.append(data)
                 if not dead:
                     dst.write(data)
                     await dst.drain()
             dst.close()
-        await asyncio.gather(pump(reader, up_writer), pump(up_reader, writer), return_exceptions=True)
+        await asyncio.gather(pump(reader, up_writer, self.sent), pump(up_reader, writer), return_exceptions=True)
 
     async def cut(self) -> None:
         for a, b, _ in self.links:
@@ -102,3 +107,66 @@ async def test_a_request_given_up_during_the_test_of_a_dead_connection_frees_its
     done, _ = await asyncio.wait({given_up}, timeout=HELD_SECONDS)
     assert done and isinstance(given_up.exception(), TimeoutError), "the given-up request never returned"
     assert db.get_engine().pool.checkedout() == 0 and await _read() == 1
+
+
+async def _trips(proxy: Proxy, work) -> list[bytes]:
+    await work()  # first use: the connection is opened and the statement prepared
+    proxy.sent.clear()
+    await work()
+    return list(proxy.sent)
+
+
+async def test_the_check_of_a_pooled_connection_costs_no_extra_round_trip(proxied):
+    async def work():
+        async with db.get_sessionmaker()() as session:
+            await session.execute(text("SELECT 1"))
+            await session.commit()
+
+    sent = await _trips(proxied, work)
+    assert len(sent) == SESSION_TRIPS, sent  # the check is the BEGIN, so it adds none
+
+
+async def test_the_check_is_the_transaction_the_private_sqlalchemy_api_opens(proxied):
+    """``_started`` / ``_start_transaction`` are private to SQLAlchemy (2.0.44 is pinned). This fails on an upgrade
+    that drops them or changes what they mean."""
+    async with db.get_engine().connect() as conn:
+        raw = await conn.get_raw_connection()
+        assert raw.dbapi_connection._started is True and raw.driver_connection.is_in_transaction()
+        await conn.execute(text("SELECT 1"))
+        await conn.commit()
+        assert raw.dbapi_connection._started is False and not raw.driver_connection.is_in_transaction()
+
+
+@pytest.mark.parametrize(("option", "value", "setting", "expected"), [
+    ("postgresql_readonly", True, "transaction_read_only", "on"),
+    ("postgresql_deferrable", True, "transaction_deferrable", "on"),
+    ("isolation_level", "REPEATABLE READ", "transaction_isolation", "repeatable read"),
+])
+async def test_an_option_set_after_checkout_is_still_applied(proxied, option, value, setting, expected):
+    async with db.get_engine().connect() as conn:
+        await conn.execution_options(**{option: value})
+        assert (await conn.execute(text(f"SHOW {setting}"))).scalar_one() == expected
+
+
+async def test_autocommit_set_after_checkout_leaves_no_transaction_open(proxied):
+    async with db.get_engine().connect() as conn:
+        await conn.execution_options(isolation_level="AUTOCOMMIT")
+        await conn.execute(text("SELECT 1"))
+        assert not (await conn.get_raw_connection()).driver_connection.is_in_transaction()
+
+
+async def test_an_autocommit_connection_is_still_checked(proxied):
+    """Autocommit opens no transaction, so the check must send its own statement rather than nothing."""
+    engine = create_async_engine(get_settings().DATABASE_URL, isolation_level="AUTOCOMMIT",
+                                 connect_args={"ssl": False})  # so the proxy can read the statement
+    event.listen(engine.sync_engine, "checkout", db._test_on_checkout)
+
+    async def work():
+        async with engine.connect():
+            pass
+
+    try:
+        sent = await _trips(proxied, work)
+        assert len(sent) == 1 and b"SELECT 1" in sent[0], sent
+    finally:
+        await engine.dispose()

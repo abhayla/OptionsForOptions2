@@ -87,13 +87,24 @@ async def load_owned_many(conn: Any, user_ref: str, strategy_ids: list[int]) -> 
     return {sid: tuple(v) for sid, v in out.items()}
 
 
-_SELECT_PLAN = text("SELECT definition -> 'legs' AS legs FROM public.strategies "
-                    "WHERE id = :id AND user_ref = :user_ref AND deleted_at IS NULL")
+#: The definition that was current at the strategy's first paper order. Every change of ``strategies.definition``
+#: writes the replaced definition to the append-only ``strategy_history`` in the same transaction, under the strategy's
+#: row lock that a paper order takes too; so it is the first entry written after that order, else the row's own.
+_SELECT_PLAN = text(
+    "SELECT coalesce((SELECT h.definition FROM public.strategy_history h "
+    "                  WHERE h.strategy_id = s.id AND h.at > opened.at ORDER BY h.seq LIMIT 1), s.definition) "
+    "       -> 'legs' AS legs "
+    "  FROM public.strategies s "
+    "  JOIN LATERAL (SELECT min(o.created_at) AS at FROM public.paper_orders o WHERE o.strategy_id = s.id) opened "
+    "    ON opened.at IS NOT NULL "
+    " WHERE s.id = :id AND s.user_ref = :user_ref AND s.deleted_at IS NULL "
+    "   AND NOT EXISTS (SELECT 1 FROM public.strategy_held_entries e WHERE e.strategy_id = s.id)")
 
 
 async def load_plan_owned(conn: Any, user_ref: str, strategy_id: int) -> list[dict[str, Any]] | None:
-    """GC-ICLIVE-B D-15: the legs of the plan this strategy was saved with (contract id, action, units, planned entry
-    price), only when the strategy is ``user_ref``'s and not deleted (the owner check is in the query). None when it is
-    not found; a leg saved without an entry price has no ``planned_entry`` key."""
+    """GC-ICLIVE-B D-15: the legs of the plan this paper trade was OPENED with (contract id, action, units, planned
+    entry price), only when the strategy is ``user_ref``'s and not deleted (the owner check is in the query). A later
+    Save changes the strategy, not this. None when it is not found, has no paper order, or was typed in as already held
+    at the broker (the app opened no plan for it); a leg saved without an entry price has no ``planned_entry`` key."""
     row = (await conn.execute(_SELECT_PLAN, {"id": strategy_id, "user_ref": user_ref})).one_or_none()
     return None if row is None or not isinstance(row.legs, list) else row.legs

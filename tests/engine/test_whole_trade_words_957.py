@@ -85,8 +85,8 @@ def test_a_booked_profit_larger_than_the_open_risk_names_the_charges_and_the_exe
     assert str(got.where_do_i_start_losing) == (
         f"At no level at expiry, after about ₹47.71 of charges and taxes. {STT} {basis}")
     assert str(got.what_can_i_lose) == (
-        f"At most ₹0.00 at expiry, including about ₹47.71 of charges and taxes. {STT} {basis}")
-    assert str(got.reward_risk_reason) == "max loss is 0"
+        f"Worst result at expiry: +Rs 4,952.29, after about ₹47.71 of charges and taxes. {STT} {basis}")  # ADR-341
+    assert str(got.reward_risk_reason) == "the worst result at expiry is above zero"
 
 
 def test_a_booked_loss_larger_than_the_open_legs_can_make_is_a_loss_at_every_level():

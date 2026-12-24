@@ -43,7 +43,7 @@ from ofo_app.feed_bus import BusSocket
 from ofo_app.kite_margin import KiteMargin, urllib_transport
 from ofo_app.kite_reads import TOKEN_CODE, KiteReadError, KiteReads
 from ofo_app.live_push import LiveFeed
-from ofo_app.outcome_margin import CALL_TIMEOUT_SECONDS, OutcomeMargin
+from ofo_app.outcome_margin import CALL_TIMEOUT_SECONDS, READ_TIMEOUT_SECONDS, OutcomeMargin
 from ofo_app.routes.outcome import MarketContext, server_now
 
 log = logging.getLogger("ofo_app.live_market")
@@ -441,13 +441,15 @@ def current_session() -> tuple[str, bytes | None] | None:
     return OWNER_REF, fingerprint
 
 
-def margin_client(api_key: str, access_token: str) -> KiteMargin:
-    """A margin client with each call bounded so the worker thread never outlives the outcome read timeout."""
-    transport = functools.partial(urllib_transport, timeout=CALL_TIMEOUT_SECONDS)
+def margin_client(api_key: str, access_token: str, timeout: float = CALL_TIMEOUT_SECONDS) -> KiteMargin:
+    """A margin client with each call bounded so the worker thread never outlives its caller's limit. A serial caller
+    (funds, then basket: Execute) keeps the default; only the outcome read, which runs its two calls together, gives
+    each the whole read limit (issue 807)."""
+    transport = functools.partial(urllib_transport, timeout=timeout)
     return KiteMargin(api_key=api_key, access_token=access_token, transport=transport)
 
 
-async def owner_margin_client() -> KiteMargin | None:
+async def owner_margin_client(call_limit: float = CALL_TIMEOUT_SECONDS) -> KiteMargin | None:
     """ADR-099: the owner's margin client from the stored session (the same read the socket start uses), or None."""
     market = _current
     if market is None or market._config is None:
@@ -455,7 +457,7 @@ async def owner_margin_client() -> KiteMargin | None:
     token = await market._stored_token(market._config)
     if token is None:
         return None
-    return margin_client(market._config.api_key, token)
+    return margin_client(market._config.api_key, token, call_limit)
 
 
 async def owner_kite_reads() -> tuple[str, KiteReads] | None:
@@ -488,7 +490,8 @@ async def owner_client[T](build: Callable[[str, str], T]) -> T | None:
 @functools.cache
 def margin_source() -> OutcomeMargin:
     """The running app's one margin reader: one plan-keyed cache for the REST route and every live push."""
-    return OutcomeMargin(current_session, owner_margin_client, clock=server_now)
+    open_client = functools.partial(owner_margin_client, READ_TIMEOUT_SECONDS)
+    return OutcomeMargin(current_session, open_client, clock=server_now)
 
 
 async def pick_up_login(broker_config) -> None:

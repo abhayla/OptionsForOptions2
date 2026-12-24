@@ -109,3 +109,16 @@ def test_every_answer_state(net, charges, said):
     if said is not None:
         assert str(make_words(top, "NIFTY", cost)) == said
         assert str(reward_risk(top, D("500"), charges_priced=True, no_profit=got).reason) == said
+
+
+@pytest.mark.parametrize(("net", "charges", "exit_now", "said"), [
+    ("8307.76", "192.24", False,
+     "At most \u20b98,307.76 at expiry, if NIFTY falls to 0, including about \u20b9192.24 of charges and taxes."),
+    ("8307.76", "192.24", True,
+     "At most \u20b98,307.76 if exited now, if NIFTY falls to 0, including about \u20b9192.24 of charges and taxes."),
+    ("8500", None, False, "At most \u20b98,500.00 at expiry, if NIFTY falls to 0, before charges and taxes."),
+    ("-35.01", "191.01", False, EATEN), ("-35.01", "191.01", True, EATEN_NOW)])
+def test_a_maximum_only_at_index_zero_keeps_both_conditions(net, charges, exit_now, said):
+    """#692 beside #713: the index-at-0 condition stays on the expiry-day pair; a figure not above zero says why."""
+    cost = None if charges is None else D(charges)
+    assert str(make_words(D(net), "NIFTY", cost, True, exit_now=exit_now)) == said

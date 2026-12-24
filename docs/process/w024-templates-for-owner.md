@@ -211,6 +211,7 @@ Every platform message template, as written. `{name}` is a typed slot filled at 
 | `rule_observation` | values_seen | {input} {value} {op} {threshold} |
 | `plan_no_exit_rule` | rule | No exit rule is defined. This strategy is still monitored, but no exit alert of yours will fire. You may want to consider defining an exit condition. |
 | `plan_no_adjustment_rule` | rule | No adjustment rule is defined. This strategy is still monitored; the platform may point out an adjustment opportunity, but no rule of yours will trigger. |
+| `plan_target_words_at_zero` | values_seen | {pct} % of max profit (if the index falls to 0) |
 | `scenario_estimated_unavailable` | values_seen | Estimated Now is unavailable: no implied volatility for {legs} |
 | `scenario_caption` | values_seen | {underlying} at expiry | You make/lose |
 | `strike_none` | values_seen | '' |
@@ -264,6 +265,9 @@ Every platform message template, as written. `{name}` is a typed slot filled at 
 | `paper_leg_stop_bare_part` | values_seen | If this stop fires, the sold {leg} has {bare} of {sold} lots without protection. (issue #825, ADR-347 proposed) - pending owner read |
 | `paper_leg_stop_less_cover_one` | values_seen | If this stop fires, the sold {leg} is left with less protection. (issue #825, ADR-347 proposed) - pending owner read |
 | `summary_make_at_most` | values_seen | At most {amount} at expiry, before charges and taxes. |
+| `summary_make_at_most_at_zero` | values_seen | At most {amount} at expiry, if {index} falls to 0, before charges and taxes. |
+| `summary_make_at_most_at_zero_with_charges` | values_seen | At most {amount} at expiry, if {index} falls to 0, including about {charges} of charges and taxes. |
+| `summary_make_at_most_at_zero_exit_now` | values_seen | At most {amount} if exited now, if {index} falls to 0, including about {charges} of charges and taxes. (issues #692 and #713 together, ADR-346 proposed) - pending owner read |
 | `summary_start_regions` | values_seen | If {index} ends {regions} at expiry. (regions: "at X", "below X", "between X and Y", "above X", each followed by " (except exactly Z)" when single zero points split that region's loss, joined "a, b or c"; ADR-072, issue #172. Example: "If NIFTY ends between 22,000 and 22,800 (except exactly 22,400) at expiry.") |
 | `summary_start_touch` | values_seen | At every level except exactly {levels} at expiry. ({levels}: "X", "X and Y", "X, Y and Z"; ADR-072, issue #172) |
 | `labels:level_region` | label table | the region and list parts above: `at {lo}`, `below {hi}`, `above {lo}`, `between {lo} and {hi}`, `{region} (except exactly {levels})`, `{rest} and {last}`, `{rest} or {last}` - pending owner read (W-066 round 7) |
@@ -278,6 +282,9 @@ Every platform message template, as written. `{name}` is a typed slot filled at 
 | `whole_start_everywhere` | values_seen | At every level at expiry, before charges and taxes. (issue #957, ADR-338 proposed) - pending owner read |
 | `whole_start_never_with_charges` | values_seen | At no level at expiry, after about {charges} of charges and taxes. (issue #957, ADR-338 proposed) - pending owner read |
 | `whole_trade_booked` | values_seen | Whole trade: the booked P&L of {amount} is included. (issue #957, ADR-338 proposed) - pending owner read |
+| `placed_worst_result_with_charges` | values_seen | Worst result at expiry: {amount}, after about {charges} of charges and taxes. (issue #959, ADR-354 proposed) - pending owner read |
+| `placed_worst_result` | values_seen | Worst result at expiry: {amount}, before charges and taxes. (issue #959, ADR-354 proposed) - pending owner read |
+| `placed_reward_risk_worst_above_zero` | values_seen | the worst result at expiry is above zero (issue #959, ADR-354 proposed) - pending owner read |
 | `scenario_view_label` | values_seen | {view} |
 | `table_column_label` | values_seen | {column} |
 | `scenario_header_plain` | values_seen | {level} |

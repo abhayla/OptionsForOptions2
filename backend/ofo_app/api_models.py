@@ -546,6 +546,8 @@ class AdjustWhatChangesRowOut(ApiModel):
     direction: Literal["up", "down", "same", "not_available"]
     direction_text: CatalogueText
     unavailable_reason: CatalogueText | None = None
+    before_at_zero: bool = False  # #692: that side's max profit is only the value with the index at 0
+    after_at_zero: bool = False
 
 
 class AdjustWhatChangesOut(ApiModel):

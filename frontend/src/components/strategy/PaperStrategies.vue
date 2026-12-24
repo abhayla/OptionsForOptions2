@@ -102,6 +102,8 @@
                 <p v-if="f.value(g) === null && f.reason(g) && !quiet(f.reason(g))" class="text-xs text-ink-muted" :data-testid="`paper-${f.id}-reason`">{{ f.reason(g) }}</p>
                 <p v-if="f.id === 'max-profit' && g.extremesBasis && g.maxProfit !== null && g.state === 'PAUSED'" class="max-w-xs text-xs text-ink-muted" data-testid="paper-max-profit-basis">{{ g.extremesBasis }}</p>
                 <p v-if="f.id === 'max-profit' && g.maxProfit !== null && g.maxProfitNote" class="max-w-xs text-xs text-ink-muted" data-testid="paper-max-profit-note">{{ g.maxProfitNote }}</p>
+                <!-- ADR-341: a Max Loss above zero says what it is, in the server's sentence; not while the list is stale -->
+                <p v-if="f.id === 'max-loss' && g.worstText && !stale" class="max-w-xs text-xs text-ink-muted" data-testid="paper-worst-result">{{ g.worstText }}</p>
               </div>
               <button type="button" class="rounded border border-line px-2 py-1" :aria-pressed="!!greeksOpen[g.id]" :data-testid="`greeks-toggle-${g.id}`" @click="greeksOpen = { ...greeksOpen, [g.id]: !greeksOpen[g.id] }">Greeks</button>
             </dl>
@@ -184,6 +186,7 @@
 </template>
 
 <script setup>
+import { maxProfitLabel } from '@/lib/adjustCompare'
 import { NAME_FLOOR_CLASS } from '@/lib/nameFloor'
 import { fetchSavedDraft, strategyListLabel } from '@/lib/saveDraft'
 import { istClock, istStamp } from '@/lib/displayFormat'
@@ -221,7 +224,8 @@ import { signOf } from '@/lib/chartCard'
 // (and the closed-strategies line that goes with it); it emits `summary` so that header prints the server's figure, never a sum.
 // W2-B (ADR-330 (3), (12)): `exitOnlyFor` = a strategy id: the Alerts page mounts this same door for ONE exit, drawing only the
 // banner, the door's note and the shared confirm list (no list, no totals). The id is one-shot, acted on by the first good read
-// by the same rule as the `exit=` link (open legs, gate not blocked); `exit-closed` is emitted when its dialog ends (confirmed or cancelled).
+// by the same rule as the `exit=` link (open legs, gate not blocked); `exit-closed` is emitted when its dialog ends (confirmed, cancelled or
+// closed by the page, with that close's sentence), `exit-not-opened` when the door's first read ends with no dialog.
 // D-11: the reasons under one compact row, the paused sentence once.
 const compactReasons = (g) => {
   const out = []
@@ -231,7 +235,7 @@ const compactReasons = (g) => {
   return out.filter((o) => !quiet(o.text)).filter((o, i) => keep.includes(o.text) && out.findIndex((x) => x.text === o.text) === i)
 }
 const props = defineProps({ compact: { type: Boolean, default: false }, headlineAbove: { type: Boolean, default: false }, exitOnlyFor: { type: String, default: null }, exitAlertId: { type: Number, default: null }, noticeUp: { type: Boolean, default: false }, only: { type: String, default: null } })
-const emit = defineEmits(['summary', 'exit-closed', 'exit-done', 'exit-placed'])
+const emit = defineEmits(['summary', 'exit-closed', 'exit-done', 'exit-placed', 'exit-not-opened'])
 let exitForPending = props.exitOnlyFor
 // GC-TRACK1 k27: the OPEN leg count; an unreadable open_count shows nothing (never the total). "open" only when closed ones exist.
 const legsText = (g) => {
@@ -277,8 +281,8 @@ const figures = [
 const summaryFigures = [
   { id: 'breakeven', label: 'Breakeven', value: (g) => (g.breakevens ? g.breakevens.join(', ') : null), reason: (g) => g.breakevensReason },
   // D-14 (ADR-320 (2)): on the expiry day of the trade the server sends the held figure too; both are labelled, else unchanged
-  { id: 'max-profit-hold', label: 'Max Profit ' + HELD_TO_EXPIRY_LABEL.toLowerCase(), value: (g) => g.maxProfitHold, reason: () => null, only: (g) => g.maxProfitHold !== null },
-  { id: 'max-profit', label: (g) => (g.maxProfitHold !== null ? 'Max Profit ' + EXITED_NOW_LABEL.toLowerCase() : 'Max Profit'), value: (g) => g.maxProfit, reason: (g) => g.maxProfitReason },
+  { id: 'max-profit-hold', label: (g) => maxProfitLabel('Max Profit ' + HELD_TO_EXPIRY_LABEL.toLowerCase(), g.maxProfitAtZero), value: (g) => g.maxProfitHold, reason: () => null, only: (g) => g.maxProfitHold !== null },
+  { id: 'max-profit', label: (g) => maxProfitLabel(g.maxProfitHold !== null ? 'Max Profit ' + EXITED_NOW_LABEL.toLowerCase() : 'Max Profit', g.maxProfitAtZero), value: (g) => g.maxProfit, reason: (g) => g.maxProfitReason },
   { id: 'max-loss', label: 'Max Loss', value: (g) => g.maxLoss, reason: (g) => g.maxLossReason },
 ]
 const greeksOpen = ref({})
@@ -481,6 +485,7 @@ function show({ data, token }) {
   const exitId = takeExitParam() ?? takeExitFor()
   const read = readPaperList(data)
   if (read === null) {
+    if (props.exitOnlyFor && exitId !== null) emit('exit-not-opened')
     errorParts.value = NEUTRAL_PARTS // the open dialog stays, blocked with the not-live line (hotfix 27 Nov) // an unreadable answer keeps the last loaded list, like a failed read
   } else {
     items.value = read.groups
@@ -493,7 +498,7 @@ function show({ data, token }) {
     lastGoodAt.value = typeof data?.answered_at === 'string' ? data.answered_at : null // UX-A01: the time of the prices the page still shows
     goodReadToken.value = token // the token travels with the answer from the read that made it
     settle(items.value, token?.seq ?? 0, token?.sentAt ?? NaN) // Opus round 2 (R2-6, Lane F3): no send time = no decision (decideLock keeps the lock), never the answer's time
-    const act = () => { openExitFromLink(exitId); if (!hadExit && !props.exitOnlyFor) openStopsFromLink() }
+    const act = () => { const opening = openExitFromLink(exitId); if (props.exitOnlyFor && exitId !== null) Promise.resolve(opening).then(sayIfNotOpened); if (!hadExit && !props.exitOnlyFor) openStopsFromLink() }
     if (read.groups.some((g) => g.readable && g.positionKind === null) || exitId !== null || router?.currentRoute.value.query.strategy !== undefined) readKinds().then(act, act) // the exit link of a real position names no paper group: its kind comes from the same read
     else act()
   }
@@ -505,6 +510,8 @@ function show({ data, token }) {
 // equal, and only on a group the list itself draws as open (isOpenGroup, the list's own rule). It never throws into show().
 const EXIT_NOTE = 'This strategy has no open paper legs to exit.'
 function takeExitFor() { const id = exitForPending; exitForPending = null; return id === null ? null : String(id) }
+// #761: the Alerts door was asked for its dialog and drew a note instead (the page frees its Exit buttons)
+function sayIfNotOpened() { if (!confirm.value) emit('exit-not-opened') }
 function takeExitParam() {
   if (props.compact || !router) return null
   const q = router.currentRoute.value.query
@@ -539,7 +546,7 @@ function openExitFromLink(id) {
   if (confirm.value || busy.value) return
   try {
     const g = (items.value ?? []).find((x) => isOpenGroup(x) && String(x.id) === id)
-    if (!g) { openRealExit(id); return } // no open paper group: a REAL position has no paper book, its legs are its saved plan's (R1: the exit is stored as a record)
+    if (!g) { return openRealExit(id) } // no open paper group: a REAL position has no paper book, its legs are its saved plan's (R1: the exit is stored as a record)
     if (g && !isActionableKind({ position_kind: gk(g) })) { exitRec.note(id, g.positionKindText ?? KIND_UNREAD_LINE); return } // fail closed: the link and the alert door obey the same gate as the buttons
     const rows = g ? g.positions.filter(canExit) : []
     if (!rows.length) exitRec.note(id, EXIT_NOTE)
@@ -577,7 +584,7 @@ async function openRealExit(id) {
 }
 // D-05 r2: a failed read keeps the last loaded list (and any open Stops panel) under an error banner marked as last loaded
 function fail(e) {
-  takeExitFor()
+  if (takeExitFor() !== null) emit('exit-not-opened')
   takeExitParam() // one-shot: a failed first read consumes the parameter and opens nothing
   errorParts.value = e?.parts ?? NEUTRAL_PARTS
   lockTick.value++
@@ -689,7 +696,8 @@ onMounted(() => {
   })
 })
 onBeforeUnmount(() => { offLocks?.(); offAddLocks?.() })
-watch(confirm, (now, was) => { if (was && !now && props.exitOnlyFor) emit('exit-closed') })
+// #762: a dialog the page closed (or a decided exit) carries its sentence to the door's page, which outlives this door; a Cancel has none
+watch(confirm, (now, was) => { if (was && !now && props.exitOnlyFor) emit('exit-closed', exitRec.cur(was.id)?.text ?? '') })
 // Hotfix 27 Nov (ADR-016..019, ADR-328 (4), owner T1-02): endExit is the ONE door of an Exit that ends without an order or with a
 // refusal; it always leaves a sentence naming the leg(s). 'changed': the legs really changed (or the group cannot be read): the dialog
 // closes, the ticks go (N-04, ADR-330 (17): nothing staged outlives it, and it never comes back by itself) and the note says why.

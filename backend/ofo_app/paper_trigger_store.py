@@ -122,6 +122,13 @@ async def add(conn: Any, strategy_id: int, new: NewTrigger) -> int:
     return int(row.id)
 
 
+async def end_wait(conn: Any, t: Any) -> None:
+    """ADR-333 (proposed): the same stop saved already cancelled ends a reached stop's wait to be set again."""
+    new = await add(conn, t.strategy_id, NewTrigger(t.kind, t.direction, t.level, contract_id=t.contract_id,
+                                                    underlying=t.underlying))
+    await cancel(conn, t.strategy_id, new)
+
+
 async def cancel(conn: Any, strategy_id: int, trigger_id: int | None = None) -> list[int]:
     """Cancels one armed trigger of the strategy (or every armed one when ``trigger_id`` is None); the ids cancelled."""
     return [int(r.id) for r in (await conn.execute(_CANCEL, {"sid": strategy_id, "id": trigger_id})).all()]

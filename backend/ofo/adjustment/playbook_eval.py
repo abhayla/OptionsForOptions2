@@ -69,6 +69,11 @@ _EXACT: Final = Context(prec=200, traps=[Inexact, InvalidOperation, DivisionByZe
 _SHOW: Final = Context(prec=60)
 
 
+#: ``Hit.beyond``'s kind when the value rests on a delta taken as 1 (ADR-268 (1)): it rides the same path as the
+#: ADR-268 (2) note to the flag, the stored record and the rule line; strike and points are unused (1, 0)
+DELTA_TAKEN: Final = "delta_taken"
+
+
 # ---- inputs ----------------------------------------------------------------------------------------------------------
 @dataclass(frozen=True)
 class ShortLeg:
@@ -79,6 +84,7 @@ class ShortLeg:
     ltp: Decimal | None
     kind: str | None = None  # "CE" / "PE" (ADR-268: T-01 breached side); None = unknown, no breach check
     expiry: datetime.date | None = None  # this leg's own expiry (#640: day rules judge it); None = not stated
+    delta_taken: bool = False  # ADR-268 (1): abs_delta is 1 / 0 from the intrinsic price, not an engine delta
 
 
 @dataclass(frozen=True)
@@ -593,7 +599,10 @@ def _t03(c: _Ctx) -> Hit:
     delta = sold_leg_delta(_shorts(c.state))
     if delta is None:
         raise _Missing(f"{P}missing_short_delta")
-    return _compare(c, "T-03", delta)
+    hit = _compare(c, "T-03", delta)
+    if delta == 1 and any(x.delta_taken and x.abs_delta == delta for x in c.state.shorts or ()):
+        return dataclasses.replace(hit, beyond=(DELTA_TAKEN, Decimal(1), Decimal(0)))
+    return hit
 
 
 def _finite(value, what: str) -> Decimal:

@@ -57,7 +57,7 @@ from ofo.outcome import money as money_module
 from ofo.outcome.money import with_funds
 from ofo.outcome.price_text import price_text
 from ofo.outcome.serialize import outcome_to_dict
-from ofo.outcome.service import Margin, Outcome, waiting_first_price
+from ofo.outcome.service import Margin, Outcome, waiting_first_price, with_placed_worst
 from ofo.outcome.target import TargetAsk, with_booked_curves
 from ofo.scenario.config import ScenarioConfig, ScenarioSettings
 from ofo.scenario.levels import RangeOverride, resolve_range
@@ -68,7 +68,7 @@ from ofo.settings import value_of as registry_value_of
 from ofo.timeutil import IST
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, StrictBool, StrictInt, model_validator
 
-from ofo_app import charge_rates_store, db, settings_store
+from ofo_app import charge_rates_store, db, settings_store, unchecked_strategy
 from ofo_app.api_models import ApiModel, CatalogueText, Identifier, InstrumentId, Money, echo_seq
 from ofo_app.errors import ClosedRoute, refuse_request
 from ofo_app.outcome_margin import OutcomeMargin, PlannedOrderIn, margin_answer
@@ -114,7 +114,8 @@ async def load_charge_rates() -> ChargeRates | None:
     loop = asyncio.get_running_loop()
     flight = _rates_cache.get("flight")
     if flight is None or flight.done() or flight.get_loop() is not loop:
-        flight = loop.create_task(_load_rates_once())
+        # every user's answer, cached: never refused because one request's strategy marker could not be read (#659)
+        flight = loop.create_task(_load_rates_once(), context=unchecked_strategy.unmarked_context())
         _rates_cache["flight"] = flight
     return await asyncio.shield(flight)
 
@@ -945,6 +946,8 @@ class SummaryOut(ApiModel):
     breakevens_display: list[CatalogueText] = []  # REQ-153 AC-1: "22,688 (−0.1%)", same order as ``breakevens``
     max_profit_unlimited: bool
     max_loss_unlimited: bool
+    max_profit_at_zero: bool = False  # #692 item 1: max_profit is the value with the index at 0 only
+    worst_result_text: CatalogueText | None = None  # ADR-341: "+702.29", only on a placed trade's worst result above zero
     breakevens: list[Money]
     lower_be: Money | None
     upper_be: Money | None
@@ -1336,6 +1339,16 @@ def _is_fill(leg: Any, fills: Mapping[str, tuple[int, Decimal]]) -> bool:
     return side_ok and abs(net) == leg.quantity and shown_price(average) == leg.planned_entry
 
 
+def _is_whole_book(legs: Any, booked: Booked) -> bool:
+    """ADR-341, ADR-354 (proposed): the legs shown are exactly the paper book's open positions: the same contracts, each
+    once, with the same signed quantity (a repeated leg never stands in for one not shown). False when the switch asked
+    for the booked P&L and it could not be read: the open legs' profit is then not known to be the trade's."""
+    if booked.fills is None or booked.unreadable:
+        return False
+    shown = sorted((x.instrument_id, x.quantity if x.action is Action.BUY else -x.quantity) for x in legs)
+    return shown == sorted((i, net) for i, (net, _) in booked.fills.items())
+
+
 def _is_running(booked: Booked | None) -> bool:
     """I-202: the strategy has open paper orders (a paper id and a readable book with an open position): not a draft."""
     return booked is not None and booked.paper and bool(booked.fills)
@@ -1358,6 +1371,8 @@ def _with_price_basis(out: Outcome, booked: Booked | None) -> Outcome:
             text = money_module.basis_text(money_module.PAPER_FILLS, fills=fills, total=len(held))
             if fills == len(held):
                 line = _plan_line_of(held, booked)
+                if _is_whole_book(held, booked):
+                    out = with_placed_worst(out)
     summary = dataclasses.replace(out.summary, price_basis_text=text, plan_line=line)
     return dataclasses.replace(out, summary=summary)
 
