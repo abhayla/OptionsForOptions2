@@ -1254,14 +1254,15 @@ class TemplateText(SlotType):
 def _registry_texts() -> frozenset[str]:
     from ofo import settings as registry_mod
 
-    return frozenset(text for s in registry_mod.registry().values() for text in (s.label, s.what_it_changes, s.group))
+    return frozenset(text for s in registry_mod.registry().values()
+                     for text in (s.label, s.what_it_changes, s.group, *(words for _, words in s.choices)))
 
 
 _RISK_FREE_RATE_TERM = re.compile(r"risk-free (?:interest )?rate", re.IGNORECASE)
 
 
 class RegistryText(SlotType):
-    """A group name, label or "what it changes" line of the settings registry (REQ-167 AC-1; ``registry.json`` is
+    """A group name, label, choice words or "what it changes" line of the settings registry (REQ-167 AC-1; ``registry.json`` is
     code-reviewed data). Any string the registry does not hold is refused, and a held one is re-checked against the
     wording rules, so a route cannot pass its own sentence."""
 

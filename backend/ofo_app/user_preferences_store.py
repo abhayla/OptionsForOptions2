@@ -106,7 +106,9 @@ def preference_keys() -> tuple[str, ...]:
     orders = tuple(k for k in reg if k.startswith(ORDER_PREFIX))
     if set(orders) != set(ORDER_KEYS):
         raise PreferencesError(f"the registry's order defaults {sorted(orders)} differ from {sorted(ORDER_KEYS)}")
-    return keys + alert_presets.USER_KEYS + tuple(k for k in layers.THREE_LAYER_KEYS if k not in keys) + orders
+    found = keys + alert_presets.USER_KEYS + tuple(k for k in layers.THREE_LAYER_KEYS if k not in keys) + orders
+    # ADR-358: an entry marked "offered": false in registry.json is not listed, read or saved until its behaviour exists
+    return tuple(k for k in found if reg[k].offered)
 
 
 def preference(key: object) -> registry_mod.Setting:
