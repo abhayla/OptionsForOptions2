@@ -31,6 +31,11 @@ const isActive = computed(() => route.path.endsWith('/active'))
 // the third tab is the one that is neither Active nor Notification settings (no path literal: ADR-066's scan)
 const isRecords = computed(() => !isActive.value && !route.path.endsWith('/notification-settings'))
 const line = computed(() => (route.path.endsWith('/notification-settings') ? NO_CHANNELS : isRecords.value ? RECORDS_EMPTY : PAPER_ALERTS_EMPTY))
+// issue 758 (ADR-330 (3)(b)): History is ONE list, newest first: an answered alert by when it fired, a record by its own time
+const historyRows = computed(() => [
+  ...alertHistory.items.map((h) => ({ key: `h${h.id}`, at: Date.parse(h.fired_at) || 0, h })),
+  ...paperRecords.records.map((r, n) => ({ key: `${r.kind}${n}`, at: Date.parse(r.at) || 0, r })),
+].sort((a, b) => b.at - a.at))
 
 // the server's reason for a refused answer, per alert id; the row stays
 const answerError = ref({})
@@ -159,28 +164,34 @@ onMounted(loadTab)
     <!-- Owner 2026-10-30 (Sensibull 171 / 172): shared header; alerts as one card with a row each; empty = shared empty state -->
     <PageHeader parent="Alerts" :title="route.meta.title" />
     <template v-if="isRecords">
-      <h2 class="mb-2 text-sm font-semibold text-ink-muted" data-testid="alerts-answered-heading">Answered alerts</h2>
-      <ListLoadFailed v-if="alertHistory.parts" :parts="alertHistory.parts" compact prefix="answered-error" @retry="loadTab" />
-      <p v-else-if="alertHistory.loaded && !alertHistory.items.length && paperRecords.records.length" class="mb-4 text-sm text-ink-muted" data-testid="answered-none">No answered alerts yet.</p>
-      <ul v-else-if="alertHistory.items.length" class="mb-4 divide-y divide-line overflow-hidden rounded-lg border border-line bg-surface" data-testid="alerts-answered">
-        <li v-for="h in alertHistory.items" :key="`h${h.id}`" class="px-4 py-3 hover:bg-surface-muted" data-testid="answered-row">
-          <p class="font-medium" data-testid="answered-strategy">{{ plainName(h.strategy_name) ?? `Strategy ${h.strategy_id}` }}</p>
-          <p class="mt-1 text-sm">{{ h.text }}</p>
-          <p class="text-xs text-ink-muted">{{ h.fired_line }}<template v-if="h.closed_reason"> - {{ h.closed_reason }}</template><template v-else-if="h.answer_label"> - {{ h.answer_label }} at {{ istHm(h.answered_at) }}</template></p>
-          <p v-if="h.worse_line" class="text-xs text-ink-muted" data-testid="answered-worse">{{ h.worse_line }}</p>
-          <p v-if="recordLineOf(h)" class="text-sm font-semibold" data-testid="answered-not-sent">{{ recordLineOf(h) }}</p>
-        </li>
+      <!-- headings only when one of the two reads failed: they say which part of the list is missing -->
+      <template v-if="alertHistory.parts">
+        <h2 class="mb-2 text-sm font-semibold text-ink-muted" data-testid="alerts-answered-heading">Answered alerts</h2>
+        <ListLoadFailed :parts="alertHistory.parts" compact prefix="answered-error" @retry="loadTab" />
+      </template>
+      <h2 v-if="alertHistory.parts && !paperRecords.parts" class="mb-2 text-sm font-semibold text-ink-muted" data-testid="alerts-records-heading">Stops and expiry settlements</h2>
+      <h2 v-if="!alertHistory.parts && paperRecords.parts" class="mb-2 text-sm font-semibold text-ink-muted" data-testid="alerts-answered-heading">Answered alerts</h2>
+      <ul v-if="historyRows.length" class="divide-y divide-line overflow-hidden rounded-lg border border-line bg-surface" data-testid="alerts-history-list">
+        <template v-for="row in historyRows" :key="row.key">
+          <li v-if="row.h" class="px-4 py-3 hover:bg-surface-muted" data-testid="answered-row">
+            <p class="font-medium" data-testid="answered-strategy">{{ plainName(row.h.strategy_name) ?? `Strategy ${row.h.strategy_id}` }}</p>
+            <p class="mt-1 text-sm">{{ row.h.text }}</p>
+            <p class="text-xs text-ink-muted">{{ row.h.fired_line }}<template v-if="row.h.closed_reason"> - {{ row.h.closed_reason }}</template><template v-else-if="row.h.answer_label"> - {{ row.h.answer_label }} at {{ istHm(row.h.answered_at) }}</template></p>
+            <p v-if="row.h.worse_line" class="text-xs text-ink-muted" data-testid="answered-worse">{{ row.h.worse_line }}</p>
+            <p v-if="recordLineOf(row.h)" class="text-sm font-semibold" data-testid="answered-not-sent">{{ recordLineOf(row.h) }}</p>
+          </li>
+          <li v-else class="px-4 py-3 hover:bg-surface-muted" data-testid="record-row">
+            <p class="font-medium" data-testid="record-title">{{ row.r.title }}</p>
+            <p class="text-xs text-ink-muted"><span data-testid="record-time">{{ istTime(row.r.at) }}</span> - <span data-testid="record-strategy">{{ plainName(row.r.strategy_name) ?? `Strategy ${row.r.strategy_id}` }}</span></p>
+            <p class="mt-1 text-sm" data-testid="record-body">{{ alertBody({ title: row.r.title, body: row.r.body }) }}</p>
+            <p v-if="recordLineOf(row.r)" class="mt-1 text-sm font-semibold" data-testid="record-not-sent">{{ recordLineOf(row.r) }}</p>
+          </li>
+        </template>
       </ul>
-      <h2 class="mb-2 text-sm font-semibold text-ink-muted" data-testid="alerts-records-heading">Stops and expiry settlements</h2>
-      <ListLoadFailed v-if="paperRecords.parts" :parts="paperRecords.parts" compact prefix="records-error" @retry="loadTab" />
-      <ul v-else-if="paperRecords.records.length" class="divide-y divide-line overflow-hidden rounded-lg border border-line bg-surface" data-testid="alerts-records">
-        <li v-for="(r, n) in paperRecords.records" :key="`${r.kind}${n}`" class="px-4 py-3 hover:bg-surface-muted" data-testid="record-row">
-          <p class="font-medium" data-testid="record-title">{{ r.title }}</p>
-          <p class="text-xs text-ink-muted"><span data-testid="record-time">{{ istTime(r.at) }}</span> - <span data-testid="record-strategy">{{ plainName(r.strategy_name) ?? `Strategy ${r.strategy_id}` }}</span></p>
-          <p class="mt-1 text-sm" data-testid="record-body">{{ alertBody({ title: r.title, body: r.body }) }}</p>
-          <p v-if="recordLineOf(r)" class="mt-1 text-sm font-semibold" data-testid="record-not-sent">{{ recordLineOf(r) }}</p>
-        </li>
-      </ul>
+      <template v-if="paperRecords.parts">
+        <h2 class="mb-2 text-sm font-semibold text-ink-muted" data-testid="alerts-records-heading">Stops and expiry settlements</h2>
+        <ListLoadFailed :parts="paperRecords.parts" compact prefix="records-error" @retry="loadTab" />
+      </template>
       <p v-if="!alertHistory.loaded || !paperRecords.loaded" class="text-sm text-ink-muted" data-testid="alerts-loading">Loading...<span v-if="stillLoading" class="block" data-testid="alerts-still-loading">{{ STILL_LOADING_TEXT }}</span></p>
       <EmptyState v-else-if="!alertHistory.items.length && !alertHistory.parts && !paperRecords.records.length && !paperRecords.parts" :message="line" icon="bell" data-testid="alerts-empty" />
     </template>
