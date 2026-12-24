@@ -47,7 +47,8 @@ async def active_body(db: Any, user_ref: str, strategy_type: str) -> Mapping:
 # A trade's own rules are its plan copy (ADR-245, ADR-330 (11)): the alerts watched on it, over the user's settings.
 _PLANS = text("SELECT p.body::text FROM public.strategy_adjustment_plans p "
               "JOIN public.strategies s ON s.id = p.strategy_id "
-              "WHERE s.user_ref = :user_ref AND s.status <> 'closed' ORDER BY p.strategy_id")
+              "WHERE s.user_ref = :user_ref AND s.deleted_at IS NULL "
+              "AND s.status <> 'closed' ORDER BY p.strategy_id")
 
 
 def _own(body: Mapping) -> Mapping:
