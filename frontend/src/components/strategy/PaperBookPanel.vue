@@ -47,7 +47,7 @@
       </div>
     </dl>
 
-    <div v-if="view === 'net'" class="mt-2 overflow-x-auto">
+    <div v-if="view === 'net'" class="mt-2 overflow-x-auto" data-h-scroll>
       <table class="num-table w-full text-xs" data-testid="net-table">
         <thead class="text-ink-muted">
           <!-- GC-ICFIX round 2 (F2): the server sends no after-charges form per contract: Booked / Unbooked / P&L are before charges, said once -->

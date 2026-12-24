@@ -169,7 +169,7 @@ onBeforeUnmount(() => {
     <PageHeader :parent="route.meta.parent ?? ''" :title="route.meta.title" />
     <!-- ADR-330 (10) replaces ADR-201 (2): ONE list. Two totals (never added), a filter All / Real / Paper, the real section (read
          from Zerodha first, ADR-016) and the one paper list, which loads by itself and is never held up by the Zerodha read. -->
-    <div class="mt-4 grid gap-4">
+    <div class="mt-4 grid grid-cols-1 gap-4">
     <PriceNotice :answer="marketAnswer" :affected="paperSummary?.affected || null" />
     <PositionsTotals :real="realTotals" :paper="paperSummary" />
     <WatcherRunningLine :text="watcherLine" />
