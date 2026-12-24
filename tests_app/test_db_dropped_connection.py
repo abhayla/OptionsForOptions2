@@ -524,7 +524,8 @@ async def test_a_busy_default_executor_does_not_delay_close_db(monkeypatch, pend
     release = threading.Event()
     loop = asyncio.get_running_loop()
     executor = ThreadPoolExecutor(max_workers=1)
-    loop.set_default_executor(executor)
+    # the loop is the whole session's: monkeypatch puts its own executor back, or every later test has one worker
+    monkeypatch.setattr(loop, "_default_executor", executor)
     busy = loop.run_in_executor(None, release.wait, HELD_SECONDS)
     other = threading.Thread(target=release.wait, args=(HELD_SECONDS,), name=db.CANCEL_THREAD_NAME)
     if pending:
@@ -536,6 +537,7 @@ async def test_a_busy_default_executor_does_not_delay_close_db(monkeypatch, pend
     finally:
         release.set()
         await busy
+        executor.shutdown()
         if pending:
             other.join()
 
