@@ -28,7 +28,7 @@ from ofo.adjustment import level_watch
 from ofo.adjustment.held_reasons import HELD_TEXT_IDS
 from ofo.adjustment.playbook_eval import TIME_TRIGGERS, is_day_rule_id, is_situation_rule_id
 from ofo.adjustment.popup_quiet import popup_due
-from ofo.engine.position import round_greek_total
+from ofo.engine.position import GREEK_STEP, round_greek_total
 from ofo.errors import render
 from ofo.errors.explanations import DAY_RULE_GENERIC_TEXT, LEVEL_WATCH_LABEL_TEXT, render_explanation
 from ofo.strategy.stored_form import shown_name
@@ -254,10 +254,8 @@ def _popup_due(s: store.Suggestion, facts: PopupFacts | None) -> bool:
 
 def _shown_reading(value: Decimal | None) -> Decimal | None:
     """The one place a stored rule reading becomes reply text (every rule): a reading with more places than a rule shows
-    (``SHOWN_PLACES``; a Greek is summed unrounded) is rounded once, by the engine's rounding (ADR-008)."""
-    from ofo_app.routes.adjustment_check import SHOWN_PLACES  # noqa: PLC0415 - that module imports this one
-
-    if value is None or value.as_tuple().exponent >= SHOWN_PLACES.as_tuple().exponent:
+    (``GREEK_STEP``; a Greek is summed unrounded) is rounded once, by the engine's rounding (ADR-008)."""
+    if value is None or value.as_tuple().exponent >= GREEK_STEP.as_tuple().exponent:
         return value
     return round_greek_total(value)
 
