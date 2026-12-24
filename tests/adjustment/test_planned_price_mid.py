@@ -21,7 +21,7 @@ EXP = datetime.date(2026, 12, 29)
 
 def row(ltp: str | None, bid: str | None, ask: str | None, health: DataHealth | None) -> ChainRow:
     return ChainRow(D("25250"), "CE", EXP, "NIFTY26DEC25250CE", None if ltp is None else D(ltp),
-                    None if bid is None else D(bid), None if ask is None else D(ask), health=health)
+                    None if bid is None else D(bid), None if ask is None else D(ask), health=health, lot=65)
 
 
 def test_live_book_mid_beats_a_stale_ltp() -> None:

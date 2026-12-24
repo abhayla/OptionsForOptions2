@@ -502,11 +502,14 @@ decisions:
   ADR-336: S6.7         # proposed: other held stops keep watching after a reached one; each alert its own line
   ADR-346: S6.7       # a Max Profit not above zero shows its reason (#713, proposed, pending owner read)
   ADR-347: S6.7       # the stop warning says how many lots are left without protection (#825, proposed, pending owner read)
+  ADR-348: S6.7       # proposed: two lot sizes, net delta per lot is read in units of the largest leg
+  ADR-349: S6.7       # proposed: delta-neutral lots count in the lot size of the contract they name
   ADR-354: 4b           # the rest of the placed Max Loss: review, switch off, charges not priced, sentences (#959, proposed, pending owner read)
   ADR-342: S6.7         # proposed: an exit on a contract no longer listed says it cannot run (#777)
   ADR-343: S6.7         # proposed: a leg stop on the profit side is saved with a warning (#840)
   ADR-344: S6.7         # proposed: exit risk names only the sold legs that lose cover
   ADR-355: S6.7         # proposed: an answer or a save on one held stop ends only its own wait
+  ADR-364: S6.7         # proposed: two expiries with two lot sizes keep the strategy name, matched on lots, no Hedge mark
 
 questions:
   Q210: 4a              # external: Zerodha's written answer; ADR-051 covers the owner's own account

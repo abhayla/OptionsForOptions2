@@ -49,9 +49,9 @@ def _d(v):
 
 def tracked_of(sc: dict, booked="stated") -> route.Tracked:
     legs = tuple(PositionLeg(x["side"], x["type"], D(x["strike"]), datetime.date.fromisoformat(x["expiry"]), x["lots"],
-                             D(x["entry"]), x["tradingsymbol"]) for x in sc["position"]["legs"])
+                             D(x["entry"]), x["tradingsymbol"], lot=sc["lot"]) for x in sc["position"]["legs"])
     today = datetime.date.fromisoformat(sc["clock"]["ist"][:10])
-    pos = Position(sc["underlying"], sc["lot"], sc["expiry_kind"], today, legs)
+    pos = Position(sc["underlying"], sc["expiry_kind"], today, legs)
     return route.Tracked(pos, None if booked == "unknown" else D(sc["position"]["booked_pnl"]), D("0"),
                          adjustments_used=sc["position"].get("adjustments_used"))
 
@@ -69,7 +69,8 @@ def market_of(sc: dict) -> route.MarketInputs:
                                  r["tradingsymbol"], None if gone else _d(r["ltp"]), None if gone else _d(r["bid"]),
                                  None if gone else _d(r["ask"]), _d(r["delta"]), r["listed"], r["tradable"],
                                  r["low_oi"]["state"], r["low_oi"]["blocked"], r.get("oi"),
-                                 None if gone else DataHealth.AVAILABLE))  # a stated book is a live one (ADR-172)
+                                 None if gone else DataHealth.AVAILABLE,  # a stated book is a live one (ADR-172)
+                                 lot=sc["lot"]))
             ids[r["tradingsymbol"]] = f"NSE_FO:{r['tradingsymbol']}"
     now = datetime.datetime.fromisoformat(sc["clock"]["ist"])
     spot = D(sc["market"]["spot"])

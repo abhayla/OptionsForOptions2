@@ -23,7 +23,7 @@ DAY = datetime.date(2026, 11, 3)
 
 
 def leg(side, kind, strike):
-    return PositionLeg(side, kind, D(strike), DAY, 1, D("10"), f"NIFTY{strike}{kind}")
+    return PositionLeg(side, kind, D(strike), DAY, 1, D("10"), f"NIFTY{strike}{kind}", lot=65)
 
 
 def test_call_case_long_call_with_no_short_call():
@@ -71,7 +71,7 @@ def test_route_a_full_exit_after_buy_back_gives_no_line(sid):
 
 
 def _leg_of(x):
-    return PositionLeg(x["side"], x["type"], D(x["strike"]), DAY, 1, D("10"), "X")
+    return PositionLeg(x["side"], x["type"], D(x["strike"]), DAY, 1, D("10"), "X", lot=65)
 
 
 def test_a27_style_after_state_with_a_lone_long_shows_the_line_on_any_approach():

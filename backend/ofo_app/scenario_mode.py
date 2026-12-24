@@ -649,8 +649,9 @@ def _instrument_rows(scn: dict, twins: Mapping[str, tuple[int, int]] | None = No
             rows.append({"instrument_token": str(token), "exchange_token": str(ex_token),
                          "tradingsymbol": row["tradingsymbol"], "name": underlying, "last_price": "0",
                          "expiry": chain["expiry"], "strike": str(row["strike"]), "tick_size": str(scn["tick"]),
-                         "lot_size": str(scn["lot"]), "instrument_type": row["type"], "segment": f"{exchange}-OPT",
-                         "exchange": exchange})
+                         # an expiry can state its own lot size (the exchange changes it from one expiry on)
+                         "lot_size": str(chain.get("lot", scn["lot"])), "instrument_type": row["type"],
+                         "segment": f"{exchange}-OPT", "exchange": exchange})
             if row.get("ltp") is not None:
                 priced.append((token, row))
     check_no_repeated_token(rows)

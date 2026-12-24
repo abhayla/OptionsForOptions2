@@ -99,8 +99,9 @@ def _adj02():
     data = scenario_mode.read("ADJ-02")
     playbooks = json.loads((FIXTURES / "_playbooks.json").read_text(encoding="utf-8"), parse_float=Decimal)
     legs = tuple(PositionLeg(x["side"], x["type"], Decimal(x["strike"]), datetime.date.fromisoformat(x["expiry"]),
-                             x["lots"], Decimal(x["entry"]), x["tradingsymbol"]) for x in data["position"]["legs"])
-    position = Position(data["underlying"], 65, data["expiry_kind"], datetime.date(2026, 11, 6), legs)
+                             x["lots"], Decimal(x["entry"]), x["tradingsymbol"], lot=65)
+                 for x in data["position"]["legs"])
+    position = Position(data["underlying"], data["expiry_kind"], datetime.date(2026, 11, 6), legs)
     now = pe.StrategyState(stops=None, expiry_kind=data["expiry_kind"], days_left=3, hhmm="11:00",
                            spot=Decimal("23420"),
                            shorts=(pe.ShortLeg(Decimal("22700"), Decimal("0.0310"), Decimal("2.70"), "PE"),
@@ -156,8 +157,9 @@ def _scenario(name: str):
     data = scenario_mode.read(name)
     playbooks = json.loads((FIXTURES / "_playbooks.json").read_text(encoding="utf-8"), parse_float=Decimal)
     legs = tuple(PositionLeg(x["side"], x["type"], Decimal(x["strike"]), datetime.date.fromisoformat(x["expiry"]),
-                             x["lots"], Decimal(x["entry"]), x["tradingsymbol"]) for x in data["position"]["legs"])
-    position = Position(data["underlying"], 65, data["expiry_kind"], datetime.date(2026, 11, 6), legs)
+                             x["lots"], Decimal(x["entry"]), x["tradingsymbol"], lot=65)
+                 for x in data["position"]["legs"])
+    position = Position(data["underlying"], data["expiry_kind"], datetime.date(2026, 11, 6), legs)
     now = pe.StrategyState(stops=None, expiry_kind=data["expiry_kind"], days_left=3, hhmm="11:00",
                            spot=Decimal(data["market"]["spot"]), atm_iv=Decimal(data["market"]["atm_iv"]),
                            prices_fresh=True, adjustments_used=0, s02_delta_per_lot=Decimal("0.15"))
@@ -190,8 +192,9 @@ def _path40_frame6():
     data = scenario_mode.read("PATH-40", 6)
     playbooks = json.loads((FIXTURES / "_playbooks.json").read_text(encoding="utf-8"), parse_float=Decimal)
     legs = tuple(PositionLeg(x["side"], x["type"], Decimal(x["strike"]), datetime.date.fromisoformat(x["expiry"]),
-                             x["lots"], Decimal(x["entry"]), x["tradingsymbol"]) for x in data["position"]["legs"])
-    position = Position(data["underlying"], 65, data["expiry_kind"], datetime.date(2026, 11, 6), legs)
+                             x["lots"], Decimal(x["entry"]), x["tradingsymbol"], lot=65)
+                 for x in data["position"]["legs"])
+    position = Position(data["underlying"], data["expiry_kind"], datetime.date(2026, 11, 6), legs)
     now = pe.StrategyState(stops=None, expiry_kind=data["expiry_kind"], days_left=3, hhmm="11:40",
                            spot=Decimal("23390"),
                            shorts=(pe.ShortLeg(Decimal("23150"), Decimal("0.20"), Decimal("40.00"), "PE"),

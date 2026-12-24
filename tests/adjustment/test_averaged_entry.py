@@ -32,7 +32,7 @@ def _position(entries: dict[int, D]):
 
 
 def _max_profit(position) -> D:
-    return strategy_metrics(_strategy(position.legs, position.lot)).max_profit
+    return strategy_metrics(_strategy(position.legs)).max_profit
 
 
 def _all_approaches(position, chain, spot) -> list[str]:
@@ -41,7 +41,7 @@ def _all_approaches(position, chain, spot) -> list[str]:
     for a in APPROACH_IDS:
         built = build_approach(position, chain, spot, a, t.CFG)
         if built.after:
-            _strategy(built.after, position.lot)
+            _strategy(built.after)
         out.append(a)
     return out
 
@@ -70,7 +70,7 @@ def test_partly_closed_two_fill_leg() -> None:
     legs = tuple(replace(x, lots=1) if i == 1 else x for i, x in enumerate(position.legs))
     position = replace(position, legs=legs)
     assert _all_approaches(position, chain, spot) == list(APPROACH_IDS)
-    assert _strategy(position.legs, position.lot).legs[1].entry_price == D("38.875")  # 65 units, exact
+    assert _strategy(position.legs).legs[1].entry_price == D("38.875")  # 65 units, exact
 
 
 def test_exactly_two_decimals_is_unchanged() -> None:
@@ -80,7 +80,7 @@ def test_exactly_two_decimals_is_unchanged() -> None:
 
 def test_the_average_is_never_rounded() -> None:
     position, _, _ = _position({1: D("38.875")})
-    strategy = _strategy(position.legs, position.lot)
+    strategy = _strategy(position.legs)
     assert strategy.legs[1].entry_price == D("38.875")
     with pytest.raises(ValueError):  # the float guard stays: a float-built price is still refused
-        _strategy((replace(position.legs[1], entry=D(38.875 + 0.1)),), position.lot)
+        _strategy((replace(position.legs[1], entry=D(38.875 + 0.1)),))

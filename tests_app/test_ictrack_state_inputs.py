@@ -50,8 +50,9 @@ def test_core_position_fields_reach_the_state_from_adj02_legs():
     assert {(o.kind, o.side, o.strike, o.lots, o.entry) for o in st.open_legs} == \
         {(x["type"], x["side"], D(x["strike"]), x["lots"], D(x["entry"])) for x in legs}
     assert all(o.ltp is not None for o in st.open_legs)  # ADJ-02's legs are all priced
-    assert (st.lot_size, st.underlying, st.expiry.isoformat(), st.entry_spot) == \
-        (SC["lot"], SC["underlying"], SC["expiry"], D("23400"))
+    assert {o.lot for o in st.open_legs} == {SC["lot"]}  # each leg's own lot size
+    assert (st.underlying, st.expiry.isoformat(), st.entry_spot) == \
+        (SC["underlying"], SC["expiry"], D("23400"))
 
 
 def test_core_t08_and_t05_evaluate_on_adj02_never_missing_open_legs():

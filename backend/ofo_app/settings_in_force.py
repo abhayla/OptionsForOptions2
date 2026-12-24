@@ -252,7 +252,7 @@ def stop_base_from_json(raw: object) -> StopBase | None:
         return None
 
 
-def compute_stop_base(legs: Sequence[Any], lot: int, booked: Decimal, taken_at: datetime.datetime,
+def compute_stop_base(legs: Sequence[Any], booked: Decimal, taken_at: datetime.datetime,
                       source: str) -> StopBase | None:
     """THE one place a stop base is worked out: ``legs`` (``PositionLeg``s) and ``booked`` are those of the ENTRY
     orders only (``adjustment_readers.entry_stop_base`` nets them), through the same engine path ``price_after`` uses
@@ -265,11 +265,11 @@ def compute_stop_base(legs: Sequence[Any], lot: int, booked: Decimal, taken_at: 
         return None
     zero = Decimal(0)
     try:
-        gross = whole_trade_after(strategy_of(legs, lot), booked_pnl=booked, paid_charges=zero, adjustment_charges=zero,
+        gross = whole_trade_after(strategy_of(legs), booked_pnl=booked, paid_charges=zero, adjustment_charges=zero,
                                   open_exit_charges=zero).gross
     except (MultiExpiryError, ValueError, ArithmeticError):
         return None
-    credit = adjust_money.net_credit_so_far(booked, ((x.side, x.entry, x.lots * lot) for x in legs))
+    credit = adjust_money.net_credit_so_far(booked, ((x.side, x.entry, x.units) for x in legs))
     return StopBase(gross.max_loss, credit, taken_at, source)
 
 
