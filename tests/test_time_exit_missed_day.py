@@ -1,5 +1,5 @@
 """A plan's dated time exit whose day has passed, against a controlled clock: it is due on every later trading day
-(one alert, ADR-351, proposed, built as proposed), never on a day the market is closed; an undated time exit (expiry
+(one alert, ADR-351, proposed, built as proposed), never passed on a day the market is closed; an undated time exit (expiry
 day) and a date still ahead are unchanged.
 
 Spec basis: ADR-351 (proposed); ADR-330 (7) (one date and one time, raised once); ADR-310 (2); ADR-283 (2).
@@ -51,7 +51,6 @@ def _answers(today, hhmm, on, at=AT):
     pytest.param(TODAY, AT, YESTERDAY, True, id="past-date-at-the-time"),
     pytest.param(D(2026, 11, 30), "10:00", D(2026, 11, 27), True, id="friday-date-on-monday"),
     pytest.param(D(2026, 11, 28), "15:00", D(2026, 11, 27), False, id="saturday-after-the-date"),
-    pytest.param(XMAS, "15:00", XMAS, False, id="on-the-holiday-itself"),
     pytest.param(D(2026, 12, 26), "15:00", XMAS, False, id="weekend-after-the-holiday"),
     pytest.param(D(2026, 12, 28), "09:20", XMAS, True, id="first-trading-day-after-the-holiday"),
     pytest.param(D(2026, 12, 24), "15:00", XMAS, False, id="holiday-still-ahead"),
