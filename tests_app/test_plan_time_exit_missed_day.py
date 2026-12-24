@@ -20,13 +20,14 @@ from test_plan_stop_worker_chain import chain_for  # noqa: F401 - the fixture is
 pytestmark = pytest.mark.real_preferences
 OK = 200
 LAST_FRAME = 9
+TWO_RECORDS = 2  # the earlier time exit's and the new one
 TODAY, EXPIRY = datetime.date(2026, 11, 25), datetime.date(2026, 12, 1)
 AT = "14:30"
 PASSED = "Time exit date has passed: your plan's time exit was 11:43 on 05 Nov 2026"
 
 
-async def _start(chain_for, monkeypatch, *, at="11:43", on="2026-11-05", before=None):
-    c = await chain_for("PATH-93")
+async def _start(make, monkeypatch, *, at="11:43", on="2026-11-05", before=None):
+    c = await make("PATH-93")
     await c.seed(monkeypatch, plan=False)
     await c.type_plan(guards={}, time_exit=at, time_exit_on=on, keep=("T-10b",))
     if before is not None:
@@ -89,7 +90,7 @@ async def test_a_passed_date_raises_one_alert_saying_so_and_never_a_second(chain
     assert (result["kind"], result["condition"]) == ("flag", PASSED), result
     line = await _line(c)
     assert (line["state"], line["label"]) == ("fired", PASSED), line
-    status, active = await _call("GET", "/api/alerts/active")
+    _, active = await _call("GET", "/api/alerts/active")
     [row] = [a for a in active["alerts"] if a["strategy_id"] == c.sid and a["kind"] == "plan_time_exit"]
     assert (await _call("POST", f"/api/alerts/{row['id']}/answer", {"answer": "continue"}))[0] == OK
     await c.go_to(7)
@@ -122,7 +123,7 @@ async def test_a_newer_saved_date_re_arms_after_an_older_record(chain_for, monke
     await c.go_to(0)
     await c.go_to(2)
     await _restart(c, 3)
-    assert len(await _time_alerts(c)) == 2, (await _time_alerts(c), c.log()[-1500:])
+    assert len(await _time_alerts(c)) == TWO_RECORDS, (await _time_alerts(c), c.log()[-1500:])
     assert await _words(c) == [PASSED]
 
 
@@ -136,7 +137,7 @@ async def test_a_typed_in_held_position_is_alerted_the_same(chain_for, monkeypat
     c = await _start(chain_for, monkeypatch, before=held)
     await c.go_to(0)
     await c.alert_at_once("plan_time_exit", next_frame=2)
-    status, active = await _call("GET", "/api/alerts/active")
+    _, active = await _call("GET", "/api/alerts/active")
     [row] = [a for a in active["alerts"] if a["strategy_id"] == c.sid and a["kind"] == "plan_time_exit"]
     assert (row["position_kind"], row["text"]) == ("real", PASSED), row
 

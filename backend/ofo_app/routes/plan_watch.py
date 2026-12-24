@@ -329,7 +329,9 @@ def _rule_label(run: CheckRun, trigger_id: str, delta_taken: bool, fired: bool =
     if trigger_id == check.TIME_EXIT_TRIGGER:
         flag = next((r for r in getattr(run.ev, "results", ()) if isinstance(r, pe.Flag)
                      and r.trigger_id == trigger_id), None)
-        words = check.passed_time_exit_line(run.body, flag) or (None if fired else check.planned_time_exit_line(run.body))
+        words = check.passed_time_exit_line(run.body, flag)
+        if words is None and not fired:
+            words = check.planned_time_exit_line(run.body)
         if words is not None:
             return words
     label = render_explanation("adjust_condition_line_id", label=_label_of(run, trigger_id))
