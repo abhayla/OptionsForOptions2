@@ -5678,5 +5678,25 @@
   "explanation:adjust_roll_value_default": {
     "sha256": "188db8202348bf90c654ef4ec3eecf2afc4210bc2c8fde79a2d752b473a99079",
     "reviewed": "pending owner read"
+  },
+  "explanation:playbook_deleted_alert_clash": {
+    "sha256": "9ac8cfb34f30c26f5ba63728bdbca217c49ad4e9df122034a964740683fd4bf1",
+    "reviewed": "pending owner read"
+  },
+  "explanation:playbook_deleted_alert_clashes": {
+    "sha256": "1c57abf6c00091542909dc055e1b173dbbb4cba451c086535cb621a40e9cfaf5",
+    "reviewed": "pending owner read"
+  },
+  "explanation:playbook_deleted_clash_percent": {
+    "sha256": "270d344aacbab80a9d97437d2aa0ee1052cd4a62d29e9e36dec04ace1835eb6f",
+    "reviewed": "pending owner read"
+  },
+  "explanation:playbook_deleted_clash_points": {
+    "sha256": "c4749f1857c6da096fb2e3349dbc149e5d7655d5faf112683765a98f98582b53",
+    "reviewed": "pending owner read"
+  },
+  "explanation:playbook_deleted_clash_delta": {
+    "sha256": "e119aee714f5f4ae6342eea58b304151a59ccf018680a00b3a48d3c5b495e608",
+    "reviewed": "pending owner read"
   }
 }

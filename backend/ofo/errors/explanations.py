@@ -2686,6 +2686,26 @@ _EXPLANATIONS: tuple[ExplanationTemplate, ...] = (
     # GC-ADJ2 step 1A (REQ-158 AC-4): deleting the active playbook says the system one is active again
     ExplanationTemplate("playbook_system_active_again", "values_seen", "{type}: the system playbook is active again",
                         {"type": PlaybookTypeName}),
+    # ADR-356 (proposed, issue 955): the alerts that take over after a delete clash with the roll setting
+    ExplanationTemplate("playbook_deleted_alert_clash", "values_seen",
+                        "{type}: the system playbook is active again. {first}",
+                        {"type": PlaybookTypeName, "first": Explained}),
+    ExplanationTemplate("playbook_deleted_alert_clashes", "values_seen",
+                        "{type}: the system playbook is active again. {first} {second}",
+                        {"type": PlaybookTypeName, "first": Explained, "second": Explained}),
+    ExplanationTemplate("playbook_deleted_clash_percent", "values_seen",
+                        "Counting any expiry-day tightening, its {kind} alert fires within {alert}% of a sold strike, so "
+                        "your {kind} roll distance of {value}% would set it off again at once: change the roll distance "
+                        "to more than {alert}%.", {"kind": Recorded, "alert": Recorded, "value": Recorded}),
+    ExplanationTemplate("playbook_deleted_clash_points", "values_seen",
+                        "Counting any expiry-day tightening, its {kind} alert fires within {points} points of a sold "
+                        "strike, {alert}% of NIFTY's last close, so your {kind} roll distance of {value}% would set it "
+                        "off again at once: change the roll distance to more than {alert}%.",
+                        {"kind": Recorded, "points": Recorded, "alert": Recorded, "value": Recorded}),
+    ExplanationTemplate("playbook_deleted_clash_delta", "values_seen",
+                        "Counting any expiry-day tightening, its {kind} delta alert fires at {alert}, so your {kind} roll "
+                        "target delta of {value} would set it off again at once: change the target delta to {alert} or "
+                        "lower.", {"kind": Recorded, "alert": Recorded, "value": Recorded}),
     # GC-ICFIX issue 7 (REQ-158 AC-6): "Customise triggers" from a trade edits that trade's own rules only
     ExplanationTemplate("plan_rules_name", "values_seen",
                         "Rules for this trade only ({type}). Your other trades and your playbooks are not changed.",
