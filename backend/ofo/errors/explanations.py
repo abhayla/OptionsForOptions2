@@ -368,6 +368,60 @@ LEVEL_WATCH_LABEL_TEXT: Mapping[str, str] = MappingProxyType({
     "above": "Watched level reached (at or above)",
     "below": "Watched level reached (at or below)",
 })
+#: Item 88 (ADR-350 (2), proposed; all wording pending owner read): the NEUTRAL words of a rule that is only being
+#: watched or could not be checked, keyed by every trigger type: (what is measured, the kind of its figure). Never an
+#: event ("reached", "crossed") and never an instruction. A type missing here is NOT listed as watched (fail closed).
+QUIET_RULE_TEXT: Mapping[str, tuple[str, str]] = MappingProxyType({
+    "T-01": ("Distance from spot to the nearest sold strike", "pct"),
+    "T-01b": ("Points between spot and the nearest sold strike", "points"),
+    "T-02": ("Profit or loss at expiry if the index stays at its current level", "rupees"),
+    "T-03": ("Largest delta of a sold option", "plain"),
+    "T-04": ("Net position delta per lot", "plain"),
+    "T-05": ("One side's value against the other side's", "times"),
+    "T-06": ("Loss as a share of max loss", "pct"),
+    "T-06b": ("Loss against the credit received", "times"),
+    "T-07": ("Profit as a share of max profit", "pct_before_charges"),
+    "T-08": ("Highest sold option premium against its entry premium", "times"),
+    "T-09": ("Lowest sold option premium", "rupees"),
+    "T-10b": ("Time exit", "time"),
+    "T-11": ("Change in the options' IV since entry", "points"),
+    "T-11b": ("India VIX change today", "pct"),
+    "T-11c": ("India VIX percentile", "pct"),
+    "T-12": ("Spot move since entry, in expected moves", "sd"),
+    "T-13": ("Gap at the open", "pct"),
+    "T-14": ("Loss from a 1% index move as a share of margin", "pct"),
+    "T-14t": ("Theta per day as a share of premium left", "pct"),
+    "T-14v": ("Loss from a 1 point rise in IV as a share of max profit", "pct"),
+    "T-15": ("Margin used as a share of available margin", "pct"),
+    "T-16": ("Loss as a share of the margin blocked", "pct"),
+    "T-18": ("Adjustments used", "count"),
+    "T-19": ("Premium left to earn against the cost of the cheapest adjustment we could price", "times"),
+    "T-20": ("Index level against your level", "plain"),
+    "T-20b": ("Market trend reading (ADX)", "plain"),
+    "stop.credit_x": ("Loss against the net credit limit", "rupees"),
+    "plan.rupee_loss": ("Loss against your plan's loss stop", "rupees"),
+    "plan.rupee_profit": ("Profit or loss against your plan's rupee target", "rupees"),
+    "watch.level.above": ("Index level against your level", "plain"),
+    "watch.level.below": ("Index level against your level", "plain"),
+    "sit.S-02": ("Net position delta per lot (trending day check)", "plain"),
+    "sit.S-12": ("Profit as a share of max profit (early win check)", "pct"),
+    "day.5": ("Distance from spot to the nearest sold strike (expiry day check)", "pct"),
+})
+#: the trigger types with no watched line: (name in the not-checked list, why it is never watched)
+QUIET_RULE_EXCLUDED: Mapping[str, tuple[str, str]] = MappingProxyType({
+    "T-21": ("Price freshness", "a guard, not a limit: with old prices every rule is not checked"),
+    "day.0": ("Carry check", "answers only when due, and is then always a flag: it has no quiet state"),
+    "day.4": ("Expiry day tightening", "changes other limits: it has no reading of its own"),
+})
+_QUIET_UNIT: Mapping[str, str] = MappingProxyType({
+    "pct": " %", "pct_before_charges": " % before charges", "points": " points", "times": " times", "sd": " SD", "plain": ""})
+_QUIET_SIDE: Mapping[str, str] = MappingProxyType({"le": "at or below", "ge": "at or above", "lt": "below"})
+
+
+def quiet_template_id(key: str, variant: str) -> str:
+    return f"adjust_quiet_{key.replace('.', '_').replace('-', '_').lower()}_{variant}"
+
+
 #: contract step 3 (ADR-247/251): the 2x-credit stop line's label on an alert (rule ``stop.credit_x``)
 STOP_LABEL_TEXT: Mapping[str, str] = MappingProxyType({
     "credit_x": "Loss reached 2x the net credit collected so far",
@@ -1370,6 +1424,43 @@ _LEG_MOVE_REASONS: Mapping[str, str] = MappingProxyType({
     "width": "Width moved the leg to another contract", "hedge": "Hedge moved the leg to another contract",
     "step": "you moved the strike"})
 
+def _quiet_templates() -> tuple[ExplanationTemplate, ...]:
+    """One template per watched trigger type and comparison (pending owner read)."""
+    out: list[ExplanationTemplate] = []
+    for key, (name, kind) in QUIET_RULE_TEXT.items():
+        if kind == "time":
+            slots = {"value": ClockTime, "limit": ClockTime, "day": Date}
+            out += [ExplanationTemplate(quiet_template_id(key, variant), "values_seen",
+                                        "Time now: {value}; " + words + " is {limit} on {day}", slots)
+                    for variant, words in (("plan", "your plan's time exit"), ("stage", "the rule's clock time"))]
+            continue
+        for cmp, side in _QUIET_SIDE.items():
+            if kind == "count":
+                value, limit, unit = Count, Count, ""
+            elif kind == "rupees":
+                value, limit, unit = Rupees, Rupees, ""
+            else:
+                value, limit, unit = PlaybookField, PlaybookField, _QUIET_UNIT[kind]
+            text = f"{name}: now {{value}}{unit}; your rule: {side} {{limit}}{unit}"
+            slots = {"value": value, "limit": limit}
+            out.append(ExplanationTemplate(quiet_template_id(key, cmp), "values_seen", text, slots))
+            if key == "T-01":  # ADR-268 (2): at or beyond a sold strike, never a 0 % distance
+                for kind_ in ("CE", "PE"):
+                    past = (f"{name}: spot is at or beyond the sold {{strike}} {kind_} by {{points}} points; "
+                            f"your rule: {side} {{limit}}{unit}")
+                    out.append(ExplanationTemplate(
+                        quiet_template_id(key, f"{cmp}_beyond_{kind_.lower()}"), "values_seen", past,
+                        {"strike": WholePoints, "points": Points, "limit": limit}))
+            if key == "T-19":
+                priced = text + "; that cost: {cost}"
+                out.append(ExplanationTemplate(quiet_template_id(key, f"{cmp}_cost"), "values_seen", priced,
+                                               slots | {"cost": Rupees}))
+                out.append(ExplanationTemplate(quiet_template_id(key, f"{cmp}_unpriced"), "values_seen",
+                                               priced + ". {count} could not be priced.",
+                                               slots | {"cost": Rupees, "count": Count}))
+    return tuple(out)
+
+
 _EXPLANATIONS: tuple[ExplanationTemplate, ...] = (
     ExplanationTemplate("why_triggered", "what_triggered", "Your rule was triggered: {rule_text} ({kind} rule {rule_id}).",
                         {"rule_text": Quoted, "kind": Recorded, "rule_id": Recorded}),
@@ -1794,6 +1885,12 @@ _EXPLANATIONS: tuple[ExplanationTemplate, ...] = (
     ExplanationTemplate("adjust_condition_line_plan_time_exit", "values_seen",
                         "Time exit reached: the plan's time exit is {threshold}", {"threshold": ClockTime}),
     # D-58 (pending owner read): after an adjustment the T-01 line says which side is tested (its short is nearer spot)
+    *_quiet_templates(),  # item 88: the watched lines' own neutral words
+    # D-58 in the watched lines' own words (pending owner read)
+    ExplanationTemplate("adjust_quiet_side_put", "values_seen", "{line} (nearest sold strike: put side)",
+                        {"line": Explained}),
+    ExplanationTemplate("adjust_quiet_side_call", "values_seen", "{line} (nearest sold strike: call side)",
+                        {"line": Explained}),
     ExplanationTemplate("adjust_condition_side_put", "values_seen", "{line} (put side tested)", {"line": Explained}),
     ExplanationTemplate("adjust_condition_side_call", "values_seen", "{line} (call side tested)", {"line": Explained}),
     # Lane O 27 Nov, item 2 (pending owner read): an alert row whose record has no worded condition shows the rule's kind
