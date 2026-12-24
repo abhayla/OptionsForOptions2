@@ -101,6 +101,12 @@ def exit_not_run_rule(trigger_id: int) -> str:
     message only when no stored row of this id falls in the India day of the tick, so a restart cannot repeat it."""
     return f"info:exit_not_run:{trigger_id}"
 
+#: #777 (REQ-100 AC-18, no tight retry): an "exit could not run" message whose write did not succeed is tried again no
+#: sooner than this
+TELL_RETRY_SECONDS: Final = 60.0
+#: #777 (ADR-342, proposed): the contract states in which a price never comes back
+_UNLISTED: Final = frozenset({"contract_retired", "contract_delisted", "token_reassigned"})
+
 #: ADR-330 (70): how long an unanswered reached stop waits before it is set again
 REARM_AFTER = datetime.timedelta(minutes=5)
 
@@ -147,8 +153,10 @@ class _Watch:
 
 
 def _contract_text(found: tracked_contracts.TrackedContract) -> ExplanationText:
+    """The contract as the messages name it. No stored row (#777, ADR-342): "a contract of this trade", so no message
+    is ever lost for want of a name."""
     if found.stored is None:
-        raise RuntimeError(f"contract id {found.contract_id} has no stored row ({found.state})")
+        return render_explanation("paper_contract_of_this_trade")
     c = found.stored.listed.contract
     strike = None if c.instrument_type == FUTURE_TYPE else c.strike
     return display_contract((c.name, Instrument(c.instrument_type), strike, c.expiry))  # type: ignore[return-value]
@@ -175,6 +183,8 @@ class PaperMonitor:
         self._sessions = sessions
         self._index_wait = index_wait  # a ``market_read.Wait`` (tests inject the clock); None: INDEX_WAIT_SECONDS
         self._told: dict[int, datetime.date] = {}  # trigger id -> India day it was told (a short cut, not the record)
+        self._telling: dict[int, datetime.date] = {}  # written inside the fire now running, not yet committed
+        self._tell_after: dict[int, float] = {}  # trigger id -> monotonic time before which no new write is tried
         # REQ-167 AC-4 (GC-SET step 5a): the risk-free rate and forward settings are read at each fire, never the
         # live feed's context captured when the socket started (which holds the registry default)
         self._read_settings = read_settings
@@ -189,6 +199,7 @@ class PaperMonitor:
         self._standing: list[int] = []  # the standing hold's fan-out handles (open paper legs + their indexes)
         self._watch: dict[str, list[_Watch]] = {}
         self._waiting: list[tuple[_Watch, datetime.datetime]] = []  # reached stops to set again
+        self._reached_at: dict[int, datetime.datetime] = {}  # when each was reached: no older price sets it again
         self._exits: list[_Watch] = []  # every armed index exit, whether or not a feed holds its index
         self._index_age: datetime.timedelta | None = None  # the index age rule in force
         self._index_age_at: float | None = None  # monotonic time it was last read
@@ -297,6 +308,7 @@ class PaperMonitor:
             self._waiting = [] if feed is None else [
                 (_Watch(x.armed, self._key_of(feed, x.armed, found)),
                  x.since if x.continued else x.since + REARM_AFTER) for x in waiting]
+            self._reached_at = {x.armed.trigger.id: x.since for x in waiting}
             extra.update(w.key for w, _ in self._waiting if w.key)
             self._exits = [_Watch(a, self._key_of(feed, a, found)) for a in armed]  # index exits AND leg stops
             live_ids = {w.armed.trigger.id for w in self._exits}
@@ -505,32 +517,37 @@ class PaperMonitor:
             await triggers.add(session, t.strategy_id, triggers.NewTrigger(
                 t.kind, t.direction, t.level, contract_id=t.contract_id, underlying=t.underlying))
 
-    async def _rearm_pass(self, feed: LiveFeed, now: datetime.datetime) -> None:
+    async def _rearm_pass(self, feed: LiveFeed, now: datetime.datetime,
+                          readings: monitoring_state.Readings | None) -> None:
         """The polled reading of each reached stop whose waiting time is over (a tick is judged in ``on_quote``)."""
         for w, after in tuple(self._waiting):
             if now < after:
                 continue
             t = w.armed.trigger
-            reading = await (self._index_reading(feed, w.armed.underlying, now, None)
-                             if t.kind == "conditional_exit" else self._leg_reading(feed, w.key, now, None))
-            if reading is not None:
+            reading = await (self._index_reading(feed, w.armed.underlying, now, readings)
+                             if t.kind == "conditional_exit" else self._leg_reading(feed, w.key, now, readings))
+            # the worker's price is used only if it is not older than the fire (this feed's own quote is its latest)
+            if reading is not None and (reading.source == OWN_FEED
+                                        or reading.at >= self._reached_at.get(t.id, reading.at)):
                 await self._rearm_if_back(w, reading.value, now)
 
-    async def _rearm_if_back(self, w: _Watch, value: Decimal, now: datetime.datetime) -> None:
+    async def _rearm_if_back(self, w: _Watch, value: Decimal, now: datetime.datetime) -> bool:
         """ADR-330 (70), ADR-333 (proposed): set the reached stop again, at the same level, once the waiting time is
-        over and the price is back on the safe side (a price still past it would fire at once, over and over)."""
+        over and the price is back on the safe side (a price still past it would fire at once, over and over).
+        True: set."""
         a, t = w.armed, w.armed.trigger
         if stops.crossed(t, paper.Price(w.key, paper.LIVE, value, now)):
-            return
+            return False
         try:  # bounded like a fire: a held row lock never stalls the judging of every other stop
             await asyncio.wait_for(self._set_again(a), FIRE_TIMEOUT_SECONDS)
         except asyncio.CancelledError:
             raise
         except Exception as exc:  # noqa: BLE001 - rolled back: still waiting, tried again on the next reading
             log.error("paper trigger %s not set again: %s", t.id, type(exc).__name__)
-            return
+            return False
         self._waiting = [(x, after) for x, after in self._waiting if x.armed.trigger.id != t.id]
         self._dirty = True
+        return True
 
     async def on_quote(self, quote: NormalizedQuote) -> int:
         watching = self._watch.get(quote.instrument_id) or []
@@ -546,9 +563,19 @@ class PaperMonitor:
             return 0
         if price.price is None:  # a stale or missing price is not a reading
             return 0
+        again = False
         for w, after in waiting:
             if now >= after:
-                await self._rearm_if_back(w, price.price, now)
+                again = await self._rearm_if_back(w, price.price, now) or again
+        if again:  # the stop just set watches from the NEXT quote, which may be in this same batch
+            try:
+                await self.reload()
+            except asyncio.CancelledError:
+                raise
+            except Exception as exc:  # noqa: BLE001 - the next pass reads again
+                log.error("paper exits not read after a stop was set again: %s", type(exc).__name__)
+                self._dirty = True
+            watching = self._watch.get(quote.instrument_id) or []
         # a tick is one reading: the same judge as the polled reading (index exits and leg stops alike)
         return await self._exits_with_reading(watching, _Reading(price.price, quote.timestamp, "feed"), now,
                                               polled=False)
@@ -642,7 +669,8 @@ class PaperMonitor:
             judged = list(self._exits)
             client = _bus_client()
             readings = None
-            if client is not None and judged:  # the worker's prices: one read of its snapshot per pass
+            # the worker's prices: one read of its snapshot per pass
+            if client is not None and (judged or self._waiting):
                 await self._read_index_age()
                 readings = await monitoring_state.read_readings(client, now)
             groups: dict[tuple[str, str], list[_Watch]] = {}
@@ -658,7 +686,7 @@ class PaperMonitor:
                 elif reading.source != OWN_FEED:  # this feed's own quote is judged tick by tick (``on_quote``), once
                     fired += await self._exits_with_reading(group, reading, now, polled=True)
             self._report_blocked(judged, not_run)
-            await self._rearm_pass(feed, now)
+            await self._rearm_pass(feed, now, readings)
         self._report_not_applicable(not_run)  # FE4 (N3): the one place, whatever the branch (open, closed, no feed)
         await self._report_exits(judged, not_run, unread, now)
         return fired
@@ -725,6 +753,7 @@ class PaperMonitor:
                                                stops=stops_judged - self._unpriced_exits(stops_judged))
 
     async def _fire_guarded(self, w: _Watch, price: paper.Price, now: datetime.datetime) -> bool:
+        self._telling = {}
         try:
             done = await asyncio.wait_for(self._fire(w, price, now), FIRE_TIMEOUT_SECONDS)
         except asyncio.CancelledError:
@@ -733,6 +762,9 @@ class PaperMonitor:
             self.failures += 1
             log.error("paper trigger %s not fired: %s", w.armed.trigger.id, type(exc).__name__)
             return False
+        self._told.update(self._telling)  # the fire's transaction committed: its message is stored (#777)
+        for tid in self._telling:
+            self._tell_after.pop(tid, None)  # the retry wait is for a write that did not succeed
         if done is None:
             return False
         fired, cancelled = done["fired"], done["cancelled"]
@@ -895,23 +927,29 @@ class PaperMonitor:
         """#732 (ADR-330 (44), (39)): the exit is set, a tick crossed it, and a contract has no live price (the price
         reader's verdict: missing, stale, not live, or the leg's own price absent). ONE informational message per exit
         per India day ("Your exit at 26,100.00 could not run: <contract> has no live price. It is still set."): History
-        row + pop-up, never the bell, through the one alert module. The exit stays armed and runs at the next check when
-        prices are back; no order is placed. The answer is the stored rows (``exit_not_run_rule``); ``_told`` only saves
-        a query per tick. A store that fails: logged by type, the exit path is untouched (the trigger stays armed), and
-        no retry on the next tick the same day (no tight retry, REQ-100 AC-18)."""
+        row + pop-up, never the bell, through the one alert module. A contract that is no longer listed (retired,
+        delisted, token reassigned; ADR-342, proposed) is said as such: its price never comes back. The exit stays armed
+        either way; no order is placed. The answer is the stored rows (``exit_not_run_rule``); ``_told`` only saves a
+        query per tick and is set only after the fire's transaction commits (``_fire_guarded``). A write that fails is
+        logged by type and tried again no sooner than ``TELL_RETRY_SECONDS`` (REQ-100 AC-18); the exit path is
+        untouched."""
         t = a.trigger
         day = now.astimezone(paper.IST).date()
-        if self._told.get(t.id) == day:
+        if self._told.get(t.id) == day or self._monotonic() < self._tell_after.get(t.id, float("-inf")):
             return
         self._told = {k: v for k, v in self._told.items() if v == day}
-        self._told[t.id] = day
+        self._tell_after[t.id] = self._monotonic() + TELL_RETRY_SECONDS  # set before: covers every way it can fail
+        contract = found[blocked.contract_id]
+        template = "exit_not_run_not_listed" if contract.state in _UNLISTED else "exit_not_run_no_price"
         try:
             await actionable_alerts.inform_once_per_day(
-                session, a.user_ref, t.strategy_id, EXIT_NOT_RUN_KIND, exit_not_run_rule(t.id),
-                "exit_not_run_no_price", {"level": t.level, "contract": _contract_text(found[blocked.contract_id])},
-                at=now, restore={"contract": ("contract_display",)})
+                session, a.user_ref, t.strategy_id, EXIT_NOT_RUN_KIND, exit_not_run_rule(t.id), template,
+                {"level": t.level, "contract": _contract_text(contract)}, at=now,
+                restore={"contract": ("contract_display", "paper_contract_of_this_trade")})
         except Exception as exc:  # noqa: BLE001 - the message is a courtesy: the exit stays armed whatever happens here
             log.error("exit-not-run message of trigger %s not written: %s", t.id, type(exc).__name__)
+            return
+        self._telling[t.id] = day
 
     async def _index_at_fire(self, feed: LiveFeed, a: triggers.ArmedTrigger, price: paper.Price) -> Decimal | None:
         """#734: the index value the fire's reason carries. A conditional exit: always the crossing tick itself, the
@@ -988,7 +1026,10 @@ class PaperMonitor:
                      price: paper.Price, targets: list[int],
                      found: dict[int, tracked_contracts.TrackedContract]) -> dict[int, Decimal] | _NoPrice:
         if a.trigger.kind == "leg_stop":
-            return {targets[0]: price.price} if price.price is not None else _NoPrice(targets[0])
+            # the tick of an old key can be ANOTHER contract's once the token passes on (W-122): state first
+            if found[targets[0]].state != tracked_contracts.LIVE or price.price is None:
+                return _NoPrice(targets[0])
+            return {targets[0]: price.price}
         keys = {c: found[c].feed_key for c in targets}
         for c, k in keys.items():
             if found[c].state != tracked_contracts.LIVE or k is None:

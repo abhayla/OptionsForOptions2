@@ -160,7 +160,37 @@ async def test_check_counts_and_reply(app_db_url, monkeypatch, capsys):
     with capsys.disabled():
         print(f"\nD36 CHECK funds={counts.funds} basket={counts.basket} kite={counts.kite} sql={counts.sql} "
               f"held={counts.held_in_wait} max_in_flight={counts.max_in_flight}")
-    _golden("check", body)
+    _golden("check", _without_later_additions(body))
+
+
+# The check golden predates two additions to the reply. Each is pinned here exactly and taken out, so the golden still
+# guards every other key, figure and order.
+NOT_CHECKED_NAMES = [  # item 90: a not-checked result is named in words (was null), in the reply's order
+    "Gap at the open",
+    "Premium left to earn against the cost of the cheapest adjustment we could price",
+    "Loss as a share of the margin blocked",
+    "Time exit",
+]
+WATCHED = [  # item 88 (ADR-350 (2)): (rule, its one condition line), in the reply's order; none needs all conditions
+    ("T-02", "Profit or loss at expiry if the index stays at its current level: now \u20b95,726.50; "
+             "your rule: below \u20b90.00"),
+    ("T-14", "Loss from a 1% index move as a share of margin: now 1.0632 %; your rule: at or above 3.0000 %"),
+    ("T-11", "Change in the options' IV since entry: now 0.0523 points; your rule: at or above 3.0000 points"),
+    ("T-06", "Loss as a share of max loss: now 7.9513 %; your rule: at or above 50.0000 %"),
+    ("T-07", "Profit as a share of max profit: now 0.0000 % before charges; your rule: at or above 50.0000 % before "
+             "charges"),
+    ("T-18", "Adjustments used: now 0; your rule: at or above 2"),
+    ("stop.credit_x", "Loss against the net credit limit: now \u20b91,612.00; your rule: at or above \u20b911,453.00"),
+]
+
+
+def _without_later_additions(body: dict) -> dict:
+    body = dict(body)
+    assert body.pop("watched") == [
+        {"rule_id": rule, "trigger_id": rule, "needs_all": False, "conditions": [line]} for rule, line in WATCHED]
+    assert [r["condition"] for r in body["results"] if r["kind"] == "not_checked"] == NOT_CHECKED_NAMES
+    body["results"] = [{**r, "condition": None} if r["kind"] == "not_checked" else r for r in body["results"]]
+    return body
 
 
 # ---- AFTER (Tests first: the targets of the fix, D-36) ----------------------------------------------------------

@@ -88,7 +88,7 @@ import TargetBlock from '@/components/strategy/TargetBlock.vue'
 import { OPEN_LEGS_ONLY_BEFORE_CHARGES_TEXT, OPEN_LEGS_ONLY_TEXT, bookedFields, dateStops, debounced, firstExpiry, targetFields } from '@/lib/targetBlock'
 import { CHART_FLAGS, DEFAULT_CHOICE, choiceFields, matchesChoice } from '@/lib/scenarioChoice'
 import { contractName, istClock, istTime, nameFromPool, TIME_UNAVAILABLE } from '@/lib/displayFormat'
-import { summaryFigure } from '@/lib/summaryFigures'
+import { signedExact, summaryFigure } from '@/lib/summaryFigures'
 import { ORDER_PATH_OFF_SENTENCE } from '@/lib/orderPath'
 import { useCapabilities } from '@/lib/brokerCapabilities'
 import { useSettingsValues } from '@/stores/settingsValues'
@@ -246,10 +246,16 @@ const dateStopList = computed(() => dateStops(data.value?.valuation, firstExpiry
 // carries the target block, refreshed as prices move) and one REST request (the answer while the socket is not live).
 // Before, only REST carried the pick: a push (about once a second) cancelled the target request in flight and, carrying
 // no figures, marked the last ones "Stale", so in market hours a pick froze or was never answered.
-const loadSoon = debounced(() => {
+const pickWaiting = ref(false) // #607 R-27: a pick was made and its request has not left yet: the figures on screen are the pick before it
+const loadLater = debounced(() => {
+  pickWaiting.value = false // load() marks its own request pending in the same tick
   syncLive()
   load()
 })
+const loadSoon = () => {
+  pickWaiting.value = true
+  loadLater()
+}
 const pickTarget = (patch) => {
   targetPick.value = { ...targetPick.value, ...patch } // both back at spot / now: no target field is sent
   loadSoon()
@@ -839,20 +845,20 @@ const wholeTrade = computed(() => !!paperLeft.value && includeBooked.value)
 // #957 (ADR-338 proposed): the "?" sentences and Reward/Risk come from the SAME served object as the tiles beside them. An older paper
 // reply without them gives no sentence, never the open legs' own
 const tileWords = computed(() => (wholeTrade.value ? paper.value.book : data.value?.summary) ?? {})
-// ADR-341 (#959): the exact value under a Max Loss that is above zero carries the sign the server's own tile text has: a bare "4952.29"
-// under "Max loss" reads as a loss
-const signedWorst = (book) => (book.max_loss_text?.startsWith?.('+') && typeof book.max_loss === 'string' ? `+${book.max_loss}` : book.max_loss ?? null)
 // #957: the chart's 0-P&L marks sit on the drawn curve's own basis: the book's when the curve is the whole trade; the open legs' when it is
 // not (switch off, or the reply could not read the booked P&L); none when the curve has booked P&L in and the book's marks are not usable
 const chartBreakevens = computed(() => {
+  if (tilesHeld.value) return [] // #964: no mark while the tiles hold
   if (!data.value?.curve_includes_booked_text) return data.value?.summary?.breakevens ?? [] // the drawn curve decides, not the switch: a reply may be pending
   return wholeTrade.value ? paper.value.book.breakevens_curve ?? [] : []
 })
 // UX-B25: while an exit's outcome is unknown for THIS book the tiles' book figures are the book before it: not shown (the screen legs' own outcome speaks)
 const bookOutcomeUnknown = computed(() => !!exitUnknown.value && String(exitUnknown.value.id) === String(paper.value?.id))
-const paperCharges = computed(() => (paper.value && includeBooked.value && !bookOutcomeUnknown.value ? paperChargesOf(paper.value.book) : null)) // D-13/D-14: the charges of the tiles beside it: switch ON = the paper tiles (paid + close); OFF = the open-legs tiles, the plan's round trip at entry prices (data.charges_breakdown)
 // UX-B25: the book's figures are not known to belong to the legs on screen (the trade changed elsewhere, an add or exit was stored but not re-read, or an exit's outcome is unknown)
 const tilesHeld = computed(() => !!paper.value && (bookOutcomeUnknown.value || paperStale.value || paperContractsChanged.value))
+const paperCharges = computed(() => (paper.value && includeBooked.value && !tilesHeld.value ? paperChargesOf(paper.value.book) : null)) // D-13/D-14: the charges of the tiles beside it: switch ON = the paper tiles (paid + close); OFF = the open-legs tiles, the plan's round trip at entry prices (data.charges_breakdown)
+// #964: the plan's round trip is never a paper trade's charges while its own are the ones due: held, or Add Booked on (also when its reply has none)
+const planCharges = computed(() => (paper.value && (includeBooked.value || tilesHeld.value) ? null : data.value?.charges_breakdown ?? null))
 const paperLeft = computed(() => { // GC-ICFIX u124: after-charges forms, labelled (lib/paperDrafts paperLeftOf)
   const b = bookOutcomeUnknown.value ? null : paper.value?.book
   return b ? paperLeftOf(b, withAsOf(typeof b.pause_reason_text === 'string' && b.pause_reason_text.trim() !== '' ? b.pause_reason_text.trim() : null, b.as_of)) : null
@@ -1896,7 +1902,7 @@ const leaveGuard = useLeaveBuilder({
           :edits-settled="settledMark" @typing="typing = $event" @edit="editLeg" @edit-leg="openInPicker" @include-all="includeAll" @remove="removeLeg" @add-leg="focusPicker" @pick-chain="pickFromChain" @clear-all="clearAll" @undo-clear="undoClear"
         >
           <template #money>
-            <div v-if="showNumbers" :class="updating ? 'opacity-60' : ''"><MoneySummary class="!mt-0 !px-0" :net-premium="data.summary.net_premium ?? null" :charges="data.charges_breakdown ?? null" :paper-charges="paperCharges" :basis-text="basisTextFor(shownKind, data.summary.price_basis_text)" :plan-line="data.summary.plan_line ?? null" /></div>
+            <div v-if="showNumbers" :class="updating ? 'opacity-60' : ''"><MoneySummary class="!mt-0 !px-0" :net-premium="data.summary.net_premium ?? null" :charges="planCharges" :paper-charges="paperCharges" :basis-text="basisTextFor(shownKind, data.summary.price_basis_text)" :plan-line="data.summary.plan_line ?? null" /></div>
           </template>
         </LegList>
         <p v-if="editsPending" class="mt-2 text-sm text-ink-muted" role="status" data-testid="edits-pending-note">{{ EDITS_PENDING_TEXT }}</p>
@@ -2005,7 +2011,7 @@ const leaveGuard = useLeaveBuilder({
         <!-- issue 627: with no numbers on screen (loading, error, refused) the badge still shows; with numbers it sits above the tracking panel -->
         <MonitoringBadge v-if="planWatchId && !paperCompleted && !showNumbers" :entry="monitoring.entryOf(planWatchId)" class="mt-4" />
 
-        <div v-if="showNumbers" :class="updating || keptWhileLoading ? 'opacity-60' : ''" :data-updating="updating || keptWhileLoading ? 'true' : 'false'" data-testid="numbers">
+        <div v-if="showNumbers" :class="updating || pickWaiting || keptWhileLoading ? 'opacity-60' : ''" :data-updating="updating || pickWaiting || keptWhileLoading ? 'true' : 'false'" data-testid="numbers">
           <!-- UI study Region E: the data-health strip at the top of the summary, now only for stale legs and the
                from-entries labels. GC-UI step 3b (D-A42, ADR-202 (3)): the price data label ("estimated from spot",
                ADR-061: never silent) is one small label inside the summary beside the figures it qualifies
@@ -2032,9 +2038,10 @@ const leaveGuard = useLeaveBuilder({
             :max-loss="wholeTrade ? paper.book.max_loss_text ?? '-' : summaryFigure(data.summary, 'loss')"
             :max-profit-at-zero="(wholeTrade ? paper.book.max_profit_at_zero : data.summary.max_profit_at_zero) === true"
             :max-profit-exact="wholeTrade ? paper.book.max_profit ?? null : data.summary.max_profit ?? null"
-            :max-loss-exact="wholeTrade ? signedWorst(paper.book) : data.summary.worst_result_text ?? data.summary.max_loss ?? null"
+            :max-loss-exact="wholeTrade ? signedExact(paper.book.max_loss, paper.book.max_loss_text) : data.summary.worst_result_text ?? signedExact(data.summary.max_loss, data.summary.max_loss_display)"
             :breakevens="wholeTrade ? paper.book.breakevens_display ?? [] : data.summary.breakevens_display ?? []"
             :breakevens-exact="wholeTrade ? paper.book.breakevens ?? [] : data.summary.breakevens ?? []"
+            :max-profit-note="tileWords.max_profit_note_text ?? null"
             :what-can-i-make="tileWords.what_can_i_make ?? ''"
             :what-can-i-lose="tileWords.what_can_i_lose ?? ''"
             :where-i-start-losing="tileWords.where_do_i_start_losing ?? ''"

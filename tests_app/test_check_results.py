@@ -64,7 +64,8 @@ def _evaluation() -> pe.Evaluation:
         pe.AlreadyTrue("R5", "T-02", Decimal("-10.05"), Decimal("0"), cmp="lt", after=2))
     return pe.Evaluation(
         "Last day", 2, results, {"R1": {"held_at_entry": False, "seen_clear": True}}, ("R6",), "adjust_x",
-        values=(pe.RuleValue("R6", "T-03", Decimal("0.20"), Decimal("0.35"), "ge", False, later=(Decimal("0.30"),)),),
+        values=(pe.RuleValue("R6", "T-03", Decimal("0.20"), Decimal("0.35"), "ge", False, later=(Decimal("0.30"),),
+                             hits=(hit,)),),
         limits=(pe.LimitNow("R7", "T-06", Decimal("80"), Decimal("1234.55"), (Decimal("40"),), None, "checked", None),
                 pe.LimitNow("R8", "T-07", None, None, (), Decimal("5"), "not_checked", "adjust_trigger_missing_pnl")))
 
@@ -72,7 +73,8 @@ def _evaluation() -> pe.Evaluation:
 def _state() -> SimpleNamespace:
     return SimpleNamespace(pnl=Decimal("-1500.75"), pnl_after=None, pnl_after_reason="charges_not_read",
                            max_profit=pe.UNLIMITED, max_profit_at_zero=True, adjustment_approach="A-05",
-                           adjustment_cost=Decimal("312.40"), adjustment_unpriced=1)
+                           adjustment_cost=Decimal("312.40"), adjustment_unpriced=1,
+                           expiry=datetime.date(2026, 11, 5))
 
 
 async def _put(bus, *, at=AT, stamp=STAMP) -> bool:
@@ -238,8 +240,8 @@ def test_a_float_input_is_refused_not_hashed():
 
 # ---- core proof: the scenario condor's own check, through a real Redis -------------------------------------------
 
-def _composed(got: store.CheckResult, run, open_recs=()) -> tuple[list[dict], list[dict]]:
-    """The reply's results and limits from the STORED result, by the route's own functions (``run_check``'s lines)."""
+def _composed(got: store.CheckResult, run, open_recs=()) -> tuple[list[dict], list[dict], list[dict]]:
+    """The reply's results, limits and watched rules from the STORED result, by the route's own functions (``run_check``'s lines)."""
     ev, figures, body = got.evaluation, got.figures, run.body
     shown = route.shown_results(ev, open_recs)
     live = route.live_values(ev)
@@ -253,8 +255,9 @@ def _composed(got: store.CheckResult, run, open_recs=()) -> tuple[list[dict], li
     out = route.AdjustmentCheckOut.model_validate({
         **dict(run.out), "stage": check.stage_out(ev.stage_name, ev.stage_index),
         "withheld": None if ev.withheld is None else render(ev.withheld),
-        "results": results, "limits": route.limits_out(ev.limits, unset)}).model_dump(mode="json")
-    return out["results"], out["limits"]
+        "results": results, "limits": route.limits_out(ev.limits, unset),
+        "watched": route.watched_out(ev, shown, body, route.cheapest(figures), figures.expiry)}).model_dump(mode="json")
+    return out["results"], out["limits"], out["watched"]
 
 
 @pytest.mark.parametrize("scenario", ["ADJ-02", "ADJ-24b"])
@@ -277,9 +280,10 @@ async def test_the_stored_check_composes_the_same_rows_and_limits_as_the_route(a
                                  state=run.state) is True
         got = await store.read(client, sid, run.out.as_of, STAMP)
         assert got is not None
-        results, limits = _composed(got, run)
+        results, limits, watched = _composed(got, run)
         assert results == reply["results"]
         assert limits == reply["limits"]
+        assert watched == reply["watched"]
         assert got.evaluation.results == run.ev.results and got.evaluation.limits == run.ev.limits
         assert got.evaluation.values == tuple(dataclasses.replace(v, carry=None) for v in run.ev.values)
     finally:

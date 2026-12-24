@@ -38,12 +38,14 @@ const line = computed(() => (route.path.endsWith('/notification-settings') ? NO_
 const answerError = ref({})
 const busy = ref(false)
 const exitCode = 'exit'
+const LEG_CLOSED_LINE = 'The leg of this stop is already closed.' // pending owner read
 // W2-B (ADR-330 (3), (12), (78)(b)): Exit opens the ONE shared paper exit confirmation (the Paper list's door: usePaperExit gate +
 // PaperConfirmDialog + the one addToPaper post) for that strategy, here on this page. Nothing exits before the user confirms in it,
 // and the alert is answered only when that exit order is accepted: Cancel, a refusal or an unknown result leave it open.
 const exitFor = ref(null)
 const exitDone = ref('') // the done line of the last exit stored from this page (a real one says it was not sent to Zerodha); cleared when a new Exit opens
 const exitAlert = ref(null) // the alert the open door belongs to
+const exitLeg = ref(null) // a reached leg stop: the one contract the door offers; null = the whole position
 // #761 (ADR-330 (3), (12); ADR-019): one open exit at a time, from the click until the door's dialog ends or the door says it will not
 // open one. A second Exit would replace the door and lose the first exit's answer, or offer the same legs again.
 const exitOpen = ref(false)
@@ -91,6 +93,7 @@ async function answer(a, code) {
     exitFor.value = null
     await nextTick()
     exitAlert.value = a.id
+    exitLeg.value = a.exit_leg ?? null
     exitFor.value = String(a.strategy_id)
     return
   }
@@ -103,6 +106,15 @@ function exitPlaced() {
   exitAlert.value = null
   const a = activeAlerts.alerts.find((x) => x.id === id) ?? (id === null ? null : { id })
   if (a) void store(a, exitCode, true)
+}
+
+/** An exit whose reply was lost reads as stored: the server answered that alert with it, so only the list is read again (never the open door's alert). */
+async function exitReadStored() {
+  try {
+    takeActive(await readActive())
+  } catch (err) {
+    dropActive(err)
+  }
 }
 
 async function store(a, code, afterExit = false) {
@@ -188,6 +200,7 @@ onMounted(loadTab)
         <p class="mt-1 text-sm" data-testid="alert-text">{{ a.text }}</p>
         <p class="text-xs text-ink-muted"><span data-testid="alert-fired">{{ a.fired_line }}</span><span v-if="a.no_longer_true_line" data-testid="alert-no-longer"> - {{ a.no_longer_true_line }}</span></p>
         <p v-if="a.worse_line" class="text-xs text-ink-muted" data-testid="alert-worse">{{ a.worse_line }}</p>
+        <p v-if="a.exit_leg_closed" class="mt-1 text-sm" data-testid="alert-leg-closed">{{ LEG_CLOSED_LINE }}</p>
         <p v-if="kindLineOf(a)" class="mt-1 text-xs text-ink-muted" data-testid="alert-position-kind-line">{{ kindLineOf(a) }}</p>
         <p v-if="recordLineOfAlert(a)" class="mt-1 text-sm font-semibold" role="status" data-testid="alert-record-line">{{ recordLineOfAlert(a) }}</p>
         <p v-else-if="notSentNote(a)" class="mt-1 text-sm font-semibold" data-testid="alert-not-sent-line">{{ notSentNote(a) }}</p>
@@ -209,7 +222,7 @@ onMounted(loadTab)
     </ul>
     <p v-else-if="isActive && !activeAlerts.loaded" class="text-sm text-ink-muted" data-testid="alerts-loading">Loading...<span v-if="stillLoading" class="block" data-testid="alerts-still-loading">{{ STILL_LOADING_TEXT }}</span></p>
     <EmptyState v-else :message="line" icon="bell" data-testid="alerts-empty" />
-    <PaperStrategies v-if="exitFor !== null" :key="exitFor" :exit-only-for="exitFor" :exit-alert-id="exitAlert" class="mt-3" data-testid="alerts-exit-door" @exit-placed="exitPlaced" @exit-closed="exitClosed" @exit-not-opened="exitOpen = false" @exit-done="exitDone = $event" />
+    <PaperStrategies v-if="exitFor !== null" :key="exitFor" :exit-only-for="exitFor" :exit-alert-id="exitAlert" :exit-leg="exitLeg" class="mt-3" data-testid="alerts-exit-door" @exit-placed="exitPlaced" @exit-read-stored="exitReadStored" @exit-closed="exitClosed" @exit-not-opened="exitOpen = false" @exit-done="exitDone = $event" />
     <p v-if="exitDone" class="mt-3 text-sm font-semibold" role="status" data-testid="alerts-exit-done">{{ exitDone }}</p>
   </section>
 </template>

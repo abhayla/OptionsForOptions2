@@ -1477,9 +1477,20 @@ _ADJUSTMENT_TEMPLATES: tuple[MessageTemplate, ...] = (
           "No listed strike is far enough from the market to roll {leg} to your setting.",
           _ADJ_REFUSED, _ADJ_BLOCKED, _ADJ_PICK_OTHER, {"leg": LegRef}),
     _gate("adjust_roll_cleared_alert", _UI, 204,
-          "{leg} goes to {strikes}: the strike your roll setting names is inside your own alert, so the first strike "
-          "outside it is used.", "The roll is built at this strike.", "Nothing is blocked.",
-          "Change your alert or your roll setting if you want another strike.", {"leg": LegRef, "strikes": Strikes}),
+          "{leg} goes to {strikes}: a nearer strike would set off your alert for spot within {alert}% of a sold "
+          "strike, so the first strike outside your alerts is used.", "The roll is built at this strike.",
+          "Nothing is blocked.", "Change your alert or your roll setting if you want another strike.",
+          {"leg": LegRef, "strikes": Strikes, "alert": PlainNumber}),
+    _gate("adjust_roll_cleared_points_alert", _UI, 208,
+          "{leg} goes to {strikes}: a nearer strike would set off your alert for spot within {alert} points of a sold "
+          "strike, so the first strike outside your alerts is used.", "The roll is built at this strike.",
+          "Nothing is blocked.", "Change your alert or your roll setting if you want another strike.",
+          {"leg": LegRef, "strikes": Strikes, "alert": PlainNumber}),
+    _gate("adjust_roll_cleared_delta_alert", _UI, 209,
+          "{leg} goes to {strikes}: a nearer strike would set off your delta alert at {alert}, so the first strike "
+          "outside your alerts is used.", "The roll is built at this strike.", "Nothing is blocked.",
+          "Change your alert or your roll setting if you want another strike.",
+          {"leg": LegRef, "strikes": Strikes, "alert": PlainNumber}),
     # ADR-331 (3): the same check when alerts are saved (a playbook or one trade's rules)
     _gate("playbook_alert_over_roll_distance", _UI, 205,
           "Counting any expiry-day tightening, this alert fires within {alert}% of a sold strike, so your roll "
@@ -1557,6 +1568,11 @@ _TRIGGER_TEMPLATES: tuple[MessageTemplate, ...] = (
     _trig("missing_max_profit", 124, "Max profit not available."),
     _trig("max_loss_not_finite", 125, "Max loss not finite (unlimited or multi-expiry)."),
     _trig("max_profit_not_finite", 126, "Max profit not finite (unlimited or multi-expiry)."),
+    # ADR-350 (proposed): zero is not "unlimited", and it has its own reason
+    _trig("max_loss_zero", 713, "Max loss is zero, so % of max loss cannot be computed."),
+    _trig("max_profit_zero", 714, "Max profit is zero, so % of max profit cannot be computed."),
+    _trig("max_loss_negative", 715, "Max loss is below zero, so % of max loss cannot be computed."),
+    _trig("max_profit_negative", 716, "Max profit is below zero, so % of max profit cannot be computed."),
     _trig("missing_margin", 127, "Margin not available."),
     _trig("margin_not_positive", 128, "Margin not positive."),
     _trig("missing_premium_left", 129, "Premium left not available (a leg unpriced)."),

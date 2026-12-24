@@ -2357,6 +2357,15 @@
             ],
             "title": "Max Loss Display"
           },
+          "max_profit_note_text": {
+            "anyOf": [
+              {},
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Profit Note Text"
+          },
           "breakevens_display": {
             "items": {},
             "type": "array",

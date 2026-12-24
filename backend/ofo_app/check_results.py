@@ -46,7 +46,7 @@ TTL_S: Final = 4 * 86_400  # a Friday close stays readable after a Monday holida
 #: a result older than this many intervals, and never less than the floor, is not the current check (``too_old``)
 STALE_INTERVALS: Final = 3
 STALE_FLOOR_S: Final = 300
-_VERSION: Final = 2  # of the stored shape AND the fingerprint: a change to either bumps it (old results are refused)
+_VERSION: Final = 3  # of the stored shape AND the fingerprint: a change to either bumps it (old results are refused)
 
 #: the admin settings the check reads from its settings mapping (``background.market_inputs``, ``state_from_market``;
 #: the screen's ``MarketContext``). The adjustment preferences travel in the user's values, not here
@@ -74,6 +74,7 @@ class Figures:
     adjustment_cost: Decimal | None
     adjustment_unpriced: int
     max_profit_at_zero: bool = False  # #692: max_profit is only the value with the index at 0 (words only)
+    expiry: datetime.date | None = None  # item 88: the day a watched time rule is worded with
 
 
 @dataclass(frozen=True)
@@ -217,7 +218,7 @@ _RESULTS: Final = {
     "already_true": (pe.AlreadyTrue, ("rule_id", "trigger_id", "value", "threshold", "code", "cmp", "beyond", "after")),
 }
 _VALUE: Final = ("rule_id", "trigger_id", "value", "threshold", "cmp", "fired", "members", "later", "yes_no",
-                 "approaches", "beyond")
+                 "approaches", "beyond", "hits")
 _LIMIT: Final = ("rule_id", "trigger_id", "threshold", "amount", "later", "tightened_by", "state", "reason", "slots",
                  "after")
 _FIGURES: Final = tuple(f.name for f in dataclasses.fields(Figures))
@@ -225,6 +226,11 @@ _FIGURES: Final = tuple(f.name for f in dataclasses.fields(Figures))
 
 def _fields(obj: Any, names: tuple[str, ...]) -> dict[str, Any]:
     return {n: _pack(getattr(obj, n)) for n in names}
+
+
+def _value_body(v: pe.RuleValue) -> dict[str, Any]:
+    """One checked value; ``hits`` (item 88: the watched lines are worded from them) as rows of their own."""
+    return {**{n: _pack(getattr(v, n)) for n in _VALUE if n != "hits"}, "hits": [_fields(h, _HIT) for h in v.hits]}
 
 
 def _result_body(r: pe.Result) -> dict[str, Any]:
@@ -250,7 +256,7 @@ def encode(at: datetime.datetime, every: Decimal, fingerprint: str, evaluation: 
         "stage_name": evaluation.stage_name, "stage_index": evaluation.stage_index, "withheld": evaluation.withheld,
         "clear": list(evaluation.clear),
         "results": [_result_body(r) for r in evaluation.results],
-        "values": [_fields(v, _VALUE) for v in evaluation.values],
+        "values": [_value_body(v) for v in evaluation.values],
         "limits": [_fields(x, _LIMIT) for x in evaluation.limits],
         "figures": figures})
 
@@ -268,6 +274,10 @@ def _result(row: Any) -> pe.Result:
     cls, names = _RESULTS[row["kind"]]
     given = {"members": tuple(_build(pe.Hit, h, _HIT) for h in row["members"])} if cls is pe.Flag else {}
     return _build(cls, row, names, **given)
+
+
+def _hits(row: Any) -> tuple[pe.Hit, ...]:
+    return tuple(_build(pe.Hit, h, _HIT) for h in row["hits"])
 
 
 def decode(raw: Any) -> CheckResult | None:
@@ -290,7 +300,7 @@ def decode(raw: Any) -> CheckResult | None:
             return None
         evaluation = pe.Evaluation(
             stage_name, stage_index, tuple(_result(r) for r in body["results"]), {}, tuple(clear), withheld,
-            values=tuple(_build(pe.RuleValue, v, _VALUE) for v in body["values"]),
+            values=tuple(_build(pe.RuleValue, v, _VALUE, hits=_hits(v)) for v in body["values"]),
             limits=tuple(_build(pe.LimitNow, x, _LIMIT) for x in body["limits"]))
         figures = Figures(**{n: _unpack(body["figures"][n]) for n in _FIGURES})
     except (ValueError, KeyError, TypeError, AttributeError, ArithmeticError, RecursionError):
