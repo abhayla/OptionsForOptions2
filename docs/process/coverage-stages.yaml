@@ -492,6 +492,8 @@ decisions:
   ADR-330: S6.7         # owner decisions of 25 Nov night on the open choices of the live screen test (S-21 and following)
   ADR-337: 4b           # "at no level" and "max loss is 0" name the charges they leave out (#951, proposed, pending owner read)
   ADR-338: 4b           # with Add Booked P&L on, the sentences and the ratio describe the whole trade (#957, proposed, pending owner read)
+  ADR-346: S6.7       # a Max Profit not above zero shows its reason (#713, proposed, pending owner read)
+  ADR-347: S6.7       # the stop warning says how many lots are left without protection (#825, proposed, pending owner read)
 
 questions:
   Q210: 4a              # external: Zerodha's written answer; ADR-051 covers the owner's own account
