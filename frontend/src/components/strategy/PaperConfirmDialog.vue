@@ -15,7 +15,7 @@
         <Chip :kind="row.side === 'BUY' ? 'buy' : 'sell'" :label="row.side === 'BUY' ? 'B' : 'S'" />
         <!-- GC-TP step 3b2 (Sensibull Add to Drafts 166-173): each row says whether it adds to the position or exits it -->
         <span class="text-xs font-medium text-ink-muted" data-testid="paper-order-kind">{{ paperKindLabel(row.kind) }}</span>
-        <span class="min-w-0 flex-1" data-testid="paper-order-text">{{ row.text }}</span>
+        <span class="min-w-0 flex-1 max-sm:min-w-[11rem]" data-testid="paper-order-text">{{ row.text }}</span>
         <label class="flex items-center gap-1">
           <span class="text-ink-muted">Lots</span>
           <input v-model="row.lots" :disabled="state === 'placed' || marketState === 'checking'" type="text" inputmode="numeric" class="h-9 w-14 rounded border border-line px-2 text-right" :aria-label="`Lots for ${row.text}`" data-testid="paper-lots" />

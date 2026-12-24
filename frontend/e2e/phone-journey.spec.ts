@@ -18,6 +18,7 @@ const HERE = fileURLToPath(new URL('.', import.meta.url))
 const fx = (n: string) => JSON.parse(readFileSync(resolve(HERE, '../tests/fixtures', n), 'utf-8'))
 const real = fx('outcome-condor.json')
 const rec = fx('leg-edit-controls.json')
+const book63 = fx('paper-book-63.json')
 const DRAFT = { underlying: 'NIFTY', legs: real.legs.map((l: any) => ({ instrument_id: l.instrument_id, action: l.action, lots: l.lots, planned_entry: l.planned_entry, captured_at: l.captured_at })) }
 const NOW = '2026-10-08T09:20:09+05:30'
 const EXPIRIES = ['2026-10-13', '2026-10-20']
@@ -269,4 +270,115 @@ test('alerts and orders', async ({ page }) => {
   await page.goto(`${BASE}/orders`)
   await expect(page.getByTestId('page-title')).toBeVisible()
   await fits(page, 'orders')
+})
+
+// ---------------------------------------------------------------- a paper trade open in the builder: Plan watch, a roll, the confirm list
+const BOOK = { ...book63, strategy_id: 63, name: 'Short Iron Condor', underlying: 'NIFTY' }
+const contract = (id: number, type: string, strike: string, expiry = '2026-11-03') => ({ contract_id: id, exchange_segment: 'NSE_FO', exchange_token: id, instrument_type: type, expiry, strike, lot_size: 65, symbol: `NIFTY${strike}${type}` })
+const BOOK_CONTRACTS = [...book63.positions.map((p: any) => contract(p.contract_id, p.instrument, p.strike, p.expiry)), contract(9001, 'CE', '22800.00')]
+const watchLine = (key: string, kind: string, label: string, state: string, extra: object = {}) => ({
+  key, kind, section: 'plan', label, unit: 'pnl_rupees', fires_at: '-10039.00', now: '-10981.50', distance_rs: '18057.50', distance_pct: '180.26', state, reason: null, ...extra,
+})
+const WATCH = {
+  strategy_id: 63, as_of: NOW, as_of_text: 'As of 10:45:13 AM IST', plan_state: 'planned', no_plan_text: null, armed_heading: null, paused: null,
+  lines: [
+    watchLine('T-07', 'target', 'Profit target', 'watching', { fires_at: '12960.75' }),
+    watchLine('T-08', 'stop', 'Loss stop', 'watching'),
+    watchLine('T-05', 'rule', 'One side against the other', 'not_applicable', { fires_at: null, now: null, distance_rs: null, distance_pct: null, reason: 'Not applicable to this shape' }),
+    watchLine('T-09', 'rule', 'Spot crosses a breakeven', 'not_computable', { fires_at: null, now: null, distance_rs: null, distance_pct: null, reason: 'Prices are not live' }),
+  ],
+}
+async function paperStub(page: Page) {
+  await page.route(/\/api\//, async (route: Route) => {
+    const req = route.request()
+    const p = new URL(req.url()).pathname.replace(/^\/api/, '')
+    const json = (j: unknown) => route.fulfill({ json: j as object })
+    if (p === '/paper/strategies/63') return json(BOOK)
+    if (p === '/strategies/63/plan-watch') return json(WATCH)
+    if (p === '/catalogue/NIFTY/contracts') return json({ underlying: 'NIFTY', contracts: BOOK_CONTRACTS })
+    if (p === '/paper/strategies/63/armed-exits') return json({ lines: [], armed: [] })
+    if (p === '/paper/strategies/63/exit-risk') return json({ state: 'no' })
+    if (p === '/strategies/outcome' || p === '/strategies/leg-edit') {
+      const body = req.postDataJSON()
+      const roll = body.edit?.control === 'step'
+      const legs = body.legs.map((l: any, i: number) => {
+        const id = roll && i === body.edit.index ? 'NSE_FO:9001' : l.instrument_id
+        const k = BOOK_CONTRACTS.find((c: any) => c.contract_id === Number(String(id).split(':')[1]))!
+        return { ...real.legs[i % 4], ...l, instrument_id: id, contract_id: k.contract_id, instrument: k.instrument_type, strike: k.strike, expiry: k.expiry, symbol: k.symbol, lot_size: 65, quantity: 65 * l.lots, price_source: 'captured', hedge: false, block: null,
+          ...(roll && i === body.edit.index ? { planned_entry: '35.8', captured_at: NOW } : {}) }
+      })
+      if (p === '/strategies/outcome') return json({ ...real, legs, seq: body.seq })
+      return json({ legs, shape: null, shape_name: null, outcome: null, controls: rec.read.controls, control_reasons: rec.read.control_reasons, shift_total: rec.read.shift_total })
+    }
+    return route.fallback()
+  })
+}
+/** A contract name in a confirm list reads as a name: at most two lines, no word spilling out of its box, nothing over it. */
+async function readable(page: Page, where: string) {
+  const rows = page.getByTestId('paper-order')
+  const n = await rows.count()
+  expect(n, `${where}: no orders listed`).toBeGreaterThan(0)
+  for (let i = 0; i < n; i++) {
+    const text = rows.nth(i).getByTestId('paper-order-text')
+    const m = await text.evaluate((el) => ({ lines: Math.round(el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight)), spill: el.scrollWidth - el.clientWidth }))
+    expect.soft(m.lines, `${where} row ${i + 1}: the contract name is on ${m.lines} lines`).toBeLessThanOrEqual(2)
+    expect.soft(m.spill, `${where} row ${i + 1}: a word of the contract name runs ${m.spill} px out of its box`).toBeLessThanOrEqual(0)
+    await apart(text, rows.nth(i).getByText('Lots', { exact: true }), `${where} row ${i + 1}: the name and "Lots"`)
+  }
+}
+
+test('add to paper: the confirm list keeps each contract name readable', async ({ page }) => {
+  await openBuilder(page)
+  await page.getByTestId('add-to-paper').click()
+  await page.getByTestId('name-confirm').click()
+  await expect(page.getByTestId('paper-confirm')).toBeVisible()
+  await readable(page, 'add to paper')
+  await fits(page, 'add to paper confirm')
+  for (const id of ['paper-cancel', 'paper-confirm-button']) await pressable(page.getByTestId(id), id)
+})
+
+test('current positions: the exit list keeps each contract name readable', async ({ page }) => {
+  await page.goto(`${BASE}/positions/current-positions`)
+  await page.getByTestId('select-leg-171-1001').check()
+  await page.getByTestId('select-leg-171-1002').check()
+  await page.getByTestId('exit-selected-171').click()
+  await expect(page.getByTestId('paper-confirm')).toBeVisible()
+  await readable(page, 'exit list')
+  await fits(page, 'exit list')
+})
+
+test('a paper trade in the builder: the page fits, Plan watch shows each State, and a roll lists Exit and Add readably', async ({ page }) => {
+  await paperStub(page)
+  await page.goto(`${BASE}/strategy/builder?strategy=63`)
+  await expect(page.getByTestId('leg-row')).toHaveCount(4)
+  await expect(page.getByTestId('plan-watch-line')).toHaveCount(4)
+  await fits(page, 'builder with a paper trade')
+  const states = page.getByTestId('pw-state')
+  for (let i = 0; i < 4; i++) await pressable(states.nth(i), `Plan watch State #${i + 1}`)
+
+  await page.getByTestId('leg-row').nth(3).getByTestId('strike-plus').click()
+  await page.getByTestId('paper-review').click()
+  await expect(page.getByTestId('paper-order-kind')).toHaveText(['Exit', 'Add'])
+  await readable(page, 'review after a roll')
+  // the page behind was checked above; with the dialog open only its width matters
+  expect.soft(await page.evaluate(() => document.documentElement.scrollWidth), 'review after a roll: page width').toBeLessThanOrEqual(390)
+  for (const id of ['paper-cancel', 'paper-confirm-button']) await pressable(page.getByTestId(id), id)
+  // wider phones: where name, Lots and Price all fit on one line, the name was the part that gave way
+  for (const width of [406, 412, 430]) {
+    await page.setViewportSize({ width, height: 844 })
+    await readable(page, `review after a roll at ${width} px`)
+  }
+})
+
+test('adjustment opportunities: Compare approaches and Dismiss are reached without a sideways swipe', async ({ page }) => {
+  const record = { id: 9, condition: 'NIFTY moved near the sold strike 22,800.', can_act: true, now_text: 'NIFTY 22,790.00', now_at: NOW, outcome: 'open', outcome_text: 'Open', detail: '' }
+  await page.route(/\/api\/adjustment-opportunities/, (route) => route.fulfill({ json: {
+    groups: [{ group: 'g1', strategy_id: 171, strategy_name: 'Short Iron Condor', has_open: true, shown_at: NOW, summary: null, label: 'Plan rule', records: [record] }],
+    counts: [{ outcome: 'open', text: 'Open', count: 1 }], totals: { text: '1 opportunity' }, empty_text: null,
+    dismiss_reasons: [{ id: 'watching', text: 'Watching it myself' }], held: [],
+  } }))
+  await page.goto(`${BASE}/positions/adjustment-opportunities`)
+  await expect(page.getByTestId('opp-row')).toHaveCount(1)
+  await fits(page, 'adjustment opportunities')
+  for (const id of ['opp-compare', 'opp-dismiss-reason', 'opp-dismiss']) await pressable(page.getByTestId(id), id)
 })
