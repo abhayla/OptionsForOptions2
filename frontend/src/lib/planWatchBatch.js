@@ -6,6 +6,7 @@
 // Result: a Map id -> view, the same view shape readPlanWatch gives for that id (state ok | not_found | failed | unavailable).
 import api, { NEUTRAL_PARTS } from '@/services/api'
 import { PLAN_WATCH_NOT_FOUND, PLAN_WATCH_UNAVAILABLE, parsePlanWatch } from './planWatch'
+import { withPlanWatchDeadline } from './planWatchQueue'
 
 /** The server answers at most this many rows in one request (routes/plan_watch_batch.py MAX_ROWS). */
 export const PLAN_WATCH_BATCH_MAX_ROWS = 20
@@ -34,7 +35,7 @@ export async function readPlanWatchBatch(ids) {
   const views = new Map()
   let data
   try {
-    data = (await api.get(`/plan-watch?strategy_ids=${asked.join(',')}`, { timeout: PLAN_WATCH_BATCH_TIMEOUT_MS })).data
+    data = (await withPlanWatchDeadline(api.get(`/plan-watch?strategy_ids=${asked.join(',')}`, { timeout: PLAN_WATCH_BATCH_TIMEOUT_MS }))).data
   } catch (e) {
     if (e?.superseded) { for (const id of asked) views.set(id, failedView('superseded', '')); return views }
     const said = e?.parts && e.parts !== NEUTRAL_PARTS && isText(e.parts.what_happened) ? e.parts.what_happened : PLAN_WATCH_UNAVAILABLE

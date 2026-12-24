@@ -377,6 +377,7 @@ class PaperExtremes(ApiModel):
     reward_risk: Money | None = None
     risk_reward: Money | None = None
     reward_risk_reason: CatalogueText | None = None
+    max_profit_note_text: CatalogueText | None = None  # #713 (ADR-346 proposed): why Max Profit is not above zero
     # D-10 (ADR-306 (5)): a fully closed book: "Closed: result Rs X." beside (in place of) the two equal maxima
     closed_text: CatalogueText | None = None
     # ADR-330 (57): a fully closed book also says what its plan was and how it ended (None while any leg is open)
@@ -755,27 +756,32 @@ def _closing_reasons(orders: Sequence[paper_store.StoredOrder]) -> dict[tuple[in
             if o.order.kind in ("stop", "settle") and o.order.reason}
 
 
-def _exit_text(exit_: Decimal, fills: int) -> Any:
+def exit_text(exit_: Decimal, fills: int) -> Any:
     """N-28 (ADR-330 (27)): the bare price for one exit, "174.73 (avg of 2)" for an average over several exits."""
     if fills <= 1:
         return price_text(exit_)
     return render_explanation("closed_exit_average", value=exit_, count=fills)
 
 
-def _closed_row(leg: ClosedLeg, found: tracked_contracts.TrackedContract, reason: str | None = None) -> dict:
-    underlying, instrument, strike, expiry = _identity(found)
-    lot = found.stored.listed.contract.lot_size
-    entry = shown_price(leg.average_entry)
-    exit_ = shown_price(leg.average_exit)
-    text_ = describe_contract((underlying, instrument, strike, expiry))
-    return {"contract_id": found.contract_id, "contract_text": text_,
-            "instrument": instrument.value, "strike": strike, "expiry": expiry, "side": leg.side,
-            "quantity": leg.quantity, "lot_size": lot,
-            "lots": leg.quantity // lot if is_lot_aligned(leg.quantity, lot) else None,
+def closed_figures_row(leg: ClosedLeg, identity: tuple) -> dict:
+    """One closed lifecycle's figures and texts: the paper page's closed row and the tracking reply's earlier row."""
+    entry, exit_ = shown_price(leg.average_entry), shown_price(leg.average_exit)
+    return {"contract_id": int(leg.instrument_id), "contract_text": describe_contract(identity), "side": leg.side,
             "average_entry": entry, "average_entry_text": price_text(entry),
-            "average_exit": exit_, "average_exit_text": _exit_text(exit_, leg.exit_fills), "exit_fills": leg.exit_fills,
+            "average_exit": exit_, "average_exit_text": exit_text(exit_, leg.exit_fills), "exit_fills": leg.exit_fills,
             "booked": _exact(leg.booked), "booked_text": _signed(leg.booked),
-            "opened_at": leg.opened_at, "closed_at": leg.closed_at, "reason_text": restore_order_reason(reason)}
+            "opened_at": leg.opened_at, "closed_at": leg.closed_at}
+
+
+def _closed_row(leg: ClosedLeg, found: tracked_contracts.TrackedContract, reason: str | None = None) -> dict:
+    identity = _identity(found)
+    _, instrument, strike, expiry = identity
+    lot = found.stored.listed.contract.lot_size
+    return closed_figures_row(leg, identity) | {
+        "instrument": instrument.value, "strike": strike, "expiry": expiry,
+        "quantity": leg.quantity, "lot_size": lot,
+        "lots": leg.quantity // lot if is_lot_aligned(leg.quantity, lot) else None,
+        "reason_text": restore_order_reason(reason)}
 
 
 def _state_text(price: paper.Price | None) -> Any:
@@ -902,15 +908,15 @@ def _extremes(orders: Sequence[paper_store.StoredOrder], found: dict[int, tracke
     closed_id = "paper_closed_result" if paid is not None else "paper_closed_result_before"
     out["closed_text"] = (render_explanation(closed_id, result=got.max_profit)
                           if closed and isinstance(got.max_profit, Decimal) else None)
-    words = closed_words(out["closed_text"]) if closed else whole_trade_words(underlying, view, terms, got, charges)
-    out |= words.reply_fields()  # #957: the sentences and the ratio of exactly the figures above
     held = None
     nearest = min((terms[p.instrument_id].expiry for p in view.positions if p.net_quantity), default=None)
     if today is not None and nearest == today and split.profit_left_after is not None:
         held = expiry_hold(book_extremes(view, terms, live), after)
     for i, name in enumerate(("max_profit_hold", "profit_left_hold")):
         out[name], out[f"{name}_text"] = _extreme(None if held is None else held[i])
-    return out
+    words = closed_words(out["closed_text"]) if closed else whole_trade_words(
+        underlying, view, terms, got, charges, exit_now=held is not None)
+    return out | words.reply_fields()  # #957: the sentences and the ratio of exactly the figures above
 
 
 def _breakevens(orders: Sequence[paper_store.StoredOrder], found: dict[int, tracked_contracts.TrackedContract],
@@ -1958,6 +1964,12 @@ async def _store_records(db: Any, user_ref: str, strategy_id: int, body: PaperOr
              for i, o in enumerate(body.orders)],
             ctx=ctx, at=placed_at, settings=settings, request_key=stage.get("key"))
         cancelled = await _cancel_covered_stops(db, strategy_id, stored)
+        closing = {o.contract_id for o in body.orders if o.kind == "exit"}
+        if closing:
+            if body.exit_alert_id is not None:  # first: the asked alert takes the user's "exit" (ADR-330 (78)(b))
+                await actionable_alerts.answer_by_exit(db, user_ref, strategy_id, body.exit_alert_id, placed_at,
+                                                       exited=closing)
+            await paper_exit.close_alerts_after_records(db, user_ref, strategy_id, placed_at)  # ADR-359
         cancelled_out = await _stops_out(db, stored, {}, cancelled)
         if stage.get("key") is not None:
             await request_key.finish_in_transaction(db, user_ref, stage["key"], {"cancelled_stops": cancelled_out})
@@ -2009,6 +2021,45 @@ def _exit_risk_answer(state: Literal["yes", "no", "cannot_tell"]) -> ExitRiskOut
     return ExitRiskOut(state=state, max_loss_before=None, max_loss_after=None, warning_text=None)
 
 
+async def _record_exit_warning(db: Any, user_ref: str, strategy_id: int, stored: Any,  # noqa: PLR0913
+                               basket: Sequence[Any], at: datetime.datetime) -> str | None:
+    """ADR-330 (71), proposed reading: a typed-in or sent position's exit is warned, never refused: the sentence naming
+    the sold options left with no bought option, and how many lots. None = nothing to warn of."""
+    if not any(o.kind == "exit" and o.side == "SELL" for o in basket):
+        return None
+    if not position_kind.takes_records((await store.kinds_of(db, [strategy_id])).get(strategy_id)):
+        return None
+    held = await paper_limit.open_units_for_user(db, user_ref, strategy_id)
+    state = {c.contract_id: c for c in await tracked_contracts.resolve(
+        db, sorted(set(held) | {o.contract_id for o in basket}))}
+    if any(c.stored is None for c in state.values()):
+        return None
+    underlying = stored.saved.definition.underlying
+    terms, names, lots = {}, {}, {}
+    for cid, found in state.items():
+        _, instrument, strike, expiry = _identity(found)
+        terms[str(cid)] = ContractTerms(instrument, strike, expiry)
+        names[str(cid)] = display_contract((underlying, instrument, strike, expiry))
+        lots[str(cid)] = found.stored.listed.contract.lot_size
+    try:
+        was = paper_limit.open_position_orders(held, _UNPRICED, at)
+        new = [PaperOrder(str(o.contract_id), o.side, o.quantity, _UNPRICED, o.kind, at) for o in basket]
+        dead = {o.instrument_id for o in was if o.side == "SELL" and paper_limit.cannot_be_traded(
+            state[int(o.instrument_id)].state, (underlying, terms[o.instrument_id].instrument,
+                                                terms[o.instrument_id].strike, terms[o.instrument_id].expiry), at)}
+        was, new = ([o for o in rows if o.instrument_id not in dead] for rows in (was, new))
+        grew = paper_limit.bare_grown(was, new, terms)
+        after = net_positions([*was, *new], {}).positions
+    except (ValueError, KeyError):
+        return None
+    bare = [p.instrument_id for p in after if p.net_quantity < 0
+            and (terms[p.instrument_id].instrument, terms[p.instrument_id].expiry) in grew]
+    if not bare:
+        return None
+    count = sum(grew[kind] for kind in grew) // lots[bare[0]]
+    return render_explanation("exit_record_leaves_sold_bare", lots=count, legs=tuple(str(names[c]) for c in bare))
+
+
 def _stop_line(before: Decimal, after: Decimal | str) -> str:
     """ADR-330 (6): "If this stop fires, max loss becomes Rs X (now Rs Y)." A figure is negative for a loss; a figure
     that is >= 0 is a profit and has its own sentence (never abs). Unlimited after: no fixed maximum."""
@@ -2025,6 +2076,18 @@ def _stop_line(before: Decimal, after: Decimal | str) -> str:
     return render_explanation("paper_leg_stop_widens_loss", before=-before, after=-figure)
 
 
+def _bare_one_line(risk: ExitRisk, leg: Any, lot: int | None) -> Any:
+    """#825 (ADR-347 proposed): the first line for the one sold leg whose cover shrinks. "Without protection" only when
+    no unit of it keeps a cover; a partly covered leg says how many of its lots are bare (the engine's units, in lots);
+    units that are not whole lots name no count."""
+    if risk.bare is None or risk.bare[0] >= risk.bare[1]:
+        return render_explanation("paper_leg_stop_bare_one", leg=leg)
+    bare, sold = risk.bare
+    if not lot or not is_lot_aligned(bare, lot) or not is_lot_aligned(sold, lot):
+        return render_explanation("paper_leg_stop_less_cover_one", leg=leg)
+    return render_explanation("paper_leg_stop_bare_part", leg=leg, bare=bare // lot, sold=sold // lot)
+
+
 def leg_stop_lines(risk: ExitRisk, names: Mapping[str, Any], terms: Mapping[str, Any],
                    underlying: str, at_zero: Decimal | None = None) -> list[Any] | None:
     """ADR-330 (55), ADR-008: the three lines for a stop that leaves a sold option bare, from the engine's figures
@@ -2039,7 +2102,7 @@ def leg_stop_lines(risk: ExitRisk, names: Mapping[str, Any], terms: Mapping[str,
     joined = legs[0]
     for other in legs[1:]:
         joined = render_explanation("paper_alert_legs", rest=joined, leg=other)
-    first = (render_explanation("paper_leg_stop_bare_one", leg=joined) if len(legs) == 1
+    first = (_bare_one_line(risk, joined, terms[risk.exposed[0]].lot_size) if len(legs) == 1
              else render_explanation("paper_leg_stop_bare_many", legs=joined))
     before, after = risk.max_loss_before, risk.max_loss_after
     if before is UNLIMITED:
@@ -2098,6 +2161,25 @@ def _exit_warning(risk: ExitRisk, names: Mapping[str, Any], leg_stop: bool = Fal
 
 @router.get("/paper/strategies/{strategy_id}/exit-risk", response_model=ExitRiskOut)
 async def paper_exit_risk(strategy_id: int, orders: Annotated[str, Query(max_length=8000)],  # noqa: PLR0913
+                          db: Annotated[Any, Depends(get_db)], user_ref: Annotated[str, Depends(current_user_ref)],
+                          ctx: Annotated[MarketContext | None, Depends(get_market_context)],
+                          feed: Annotated[LiveFeed | None, Depends(get_live_feed)],
+                          now: Annotated[AnswerClock, Depends(get_answer_clock)]) -> ExitRiskOut:
+    """The basket's risk (``_basket_risk``), and for a typed-in or sent position the sentence naming the sold lots it
+    leaves with no bought option (ADR-330 (71)): added to what the risk answer already says, never in place of it."""
+    answer = await _basket_risk(strategy_id, orders, db, user_ref, ctx, feed, now)
+    stored = await _load_strategy(db, user_ref, strategy_id)
+    basket = PaperOrdersIn.model_validate_json('{"orders":' + orders + "}").orders  # read once already: valid
+    line = await _record_exit_warning(db, user_ref, strategy_id, stored, basket, answer.server_time)
+    if line is None:
+        return answer
+    text = line if answer.warning_text is None else render_explanation(
+        "exit_risk_then_record", first=answer.warning_text, second=line)
+    return _stamped(ExitRiskOut(state="yes", max_loss_before=answer.max_loss_before,
+                                max_loss_after=answer.max_loss_after, warning_text=text), answer.server_time)
+
+
+async def _basket_risk(strategy_id: int, orders: Annotated[str, Query(max_length=8000)],  # noqa: PLR0913
                           db: Annotated[Any, Depends(get_db)], user_ref: Annotated[str, Depends(current_user_ref)],
                           ctx: Annotated[MarketContext | None, Depends(get_market_context)],
                           feed: Annotated[LiveFeed | None, Depends(get_live_feed)],
@@ -2179,7 +2261,7 @@ async def names_and_terms(db: Any, underlying: str, booked: Sequence[Any]) -> tu
             # REQ-151: the screens' form ("NIFTY 1 Dec 25750 PE"), the same text the fired-stop body uses
             # (paper_monitor._contract_text); never the ISO record form (Lane M: "2028-12-01" read on screen 27 Nov)
             names[str(cid)] = display_contract((underlying, instrument, strike, expiry))
-            terms[str(cid)] = ContractTerms(instrument, strike, expiry)
+            terms[str(cid)] = ContractTerms(instrument, strike, expiry, one.stored.listed.contract.lot_size)
     return names, terms
 
 
@@ -2210,9 +2292,9 @@ def leg_stop_answer(booked: Sequence[Any], net: int, contract_id: int, level: De
     if risk.state == "yes" and risk.exposed:
         # ADR-330 (55): a bare sold option gets three lines from the engine's own figures as they are: an unlimited
         # or absent figure is said as such, never replaced by the exit judge's hidden ones
-        risk = ExitRisk("yes", loss0, loss1, risk.exposed)
+        risk = ExitRisk("yes", loss0, loss1, risk.exposed, risk.bare)
     elif isinstance(loss0, Decimal) and (loss1 is UNLIMITED or isinstance(loss1, Decimal)):
-        risk = ExitRisk("yes", loss0, loss1, risk.exposed)
+        risk = ExitRisk("yes", loss0, loss1, risk.exposed, risk.bare)
     elif risk.state != "yes":
         return _exit_risk_answer(risk.state)
     return _exit_warning(risk, names, leg_stop=True, terms=terms, underlying=underlying,
@@ -2349,6 +2431,8 @@ class TriggersOut(ApiModel):
     already_armed: list[Direction] = Field(default_factory=list)
     #: ADR-335: set only on a save made with the market closed, when the level is already past the last closing price
     last_close_warning_text: CatalogueText | None = None
+    #: ADR-343: set only on a save of a leg stop whose direction is on the profit side of the leg's open quantity
+    profit_side_warning_text: CatalogueText | None = None
 
 
 class AlertOut(ApiModel):
@@ -2438,7 +2522,7 @@ def _records_of_copies(records: Any, rows: Any, have: dict[int, Any]) -> dict[in
 
 async def _triggers_out(db: Any, strategy_id: int, already_set: bool = False,  # noqa: PLR0913
                         already_armed: Sequence[Direction] = (), *, kind: str | None = None,
-                        past_close: bool = False) -> TriggersOut:
+                        past_close: bool = False, profit_side: Any = None) -> TriggersOut:
     rows = list(reversed(await paper_trigger_store.list_for(db, strategy_id)))
     ids = sorted({r.trigger.contract_id for r in rows if r.trigger.contract_id is not None})
     found = {c.contract_id: c for c in await tracked_contracts.resolve(db, ids)}
@@ -2470,6 +2554,7 @@ async def _triggers_out(db: Any, strategy_id: int, already_set: bool = False,  #
         # ADR-335: a position whose stops send nothing gets the sentence that says so
         "last_close_warning_text": None if not past_close else render_explanation(
             "stop_past_last_close_real" if position_kind.takes_records(kind) else "stop_past_last_close"),
+        "profit_side_warning_text": profit_side,
         "position_kind": kind, "position_kind_text": position_kind.line_of(kind),
         "stored_not_sent": position_kind.takes_records(kind) or None,
         "record": real_action_store.record_out(max(recs.values(), key=lambda x: x.id) if recs else None),
@@ -2645,6 +2730,33 @@ def _past_close(snapshot: Any, underlying: str, n: paper_trigger_store.NewTrigge
                          paper.Price(price.instrument_id, paper.LIVE, price.price, price.at))
 
 
+async def _profit_side_warning(db: Any, stored: Any,
+                              new: Sequence[paper_trigger_store.NewTrigger],
+                              still: Mapping[int, tuple[str, int]] | None, *, records: bool) -> Any:
+    """ADR-343 (#840): the sentence for a leg stop on the profit side ("below" on a SOLD leg, "above" on a BOUGHT
+    one), else None. The side is the contract's OPEN quantity by the one still-open rule (paper, held and real alike;
+    ``still`` when the caller has read it). ``records``: a position whose stops send nothing gets the sentence that
+    says "reached", not "exits". A leg with nothing open or a side that cannot be read: None. It informs only, the save
+    goes ahead whatever happens here. Index exits have no leg side."""
+    try:
+        for n in new:
+            if n.contract_id is None:
+                continue
+            if still is None:
+                async with db.begin_nested():  # a failed read leaves the transaction and the row lock usable
+                    still = await real_action_store.still_open(db, stored.id, stored.saved)
+            side, units = still.get(n.contract_id, (None, 0))
+            if units and (side, n.direction) == ("BUY", "below"):  # the closing side BUY = the leg is sold
+                return render_explanation("stop_profit_side_sold_real" if records else "stop_profit_side_sold",
+                                          level=n.level)
+            if units and (side, n.direction) == ("SELL", "above"):
+                return render_explanation("stop_profit_side_bought_real" if records else "stop_profit_side_bought",
+                                          level=n.level)
+    except Exception:  # noqa: BLE001 - a warning that cannot be worked out never blocks a save
+        _LOG.warning("a profit side warning for strategy %s could not be worked out", stored.id, exc_info=True)
+    return None
+
+
 async def _validated_triggers(db: Any, strategy_id: int, body: TriggerIn, underlying: str,
                               real_legs: Sequence[int] = ()) -> list[paper_trigger_store.NewTrigger]:
     """``real_legs``: for a real position with no paper book (a sent basket) the legs of its stored plan, "as last
@@ -2680,6 +2792,9 @@ async def add_paper_triggers(strategy_id: int, body: TriggerIn, db: Annotated[An
     await store.lock_strategy(db, user_ref, strategy_id)
     still = await real_action_store.still_open(db, strategy_id, stored.saved) if records else {}
     new = await _validated_triggers(db, strategy_id, body, underlying, list(still))
+    # every submitted level, stored now or already set (ADR-343)
+    profit_side = await _profit_side_warning(db, stored, new, still if records else None,
+                                             records=records)
     # ADR-317 (3): the same armed trigger is not stored twice (read under the strategy's row lock taken above)
     armed = {(r.trigger.kind, r.trigger.direction, r.trigger.level, r.trigger.contract_id)
              for r in await paper_trigger_store.list_for(db, strategy_id) if _state(r) == "armed"}
@@ -2696,7 +2811,7 @@ async def add_paper_triggers(strategy_id: int, body: TriggerIn, db: Annotated[An
         raise
     paper_monitor.notify()
     return await _answer_after_commit(db, strategy_id, already_set=not fresh, already_armed=duplicate, kind=kind,
-                                      past_close=past_close)
+                                      past_close=past_close, profit_side=profit_side)
 
 
 async def _record_stop(db: Any, user_ref: str, stored: Any, new: paper_trigger_store.NewTrigger,

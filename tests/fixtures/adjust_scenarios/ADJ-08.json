@@ -2075,7 +2075,7 @@
      }
     ],
     "warnings": [
-     "Leg 2 (SELL NIFTY 22,600 PE, expiry 03 Nov 2026) goes to 23,300: the strike your roll setting names is inside your own alert, so the first strike outside it is used."
+     "Leg 2 (SELL NIFTY 22,600 PE, expiry 03 Nov 2026) goes to 23,300: a nearer strike would set off your alert for spot within 0.3% of a sold strike, so the first strike outside your alerts is used."
     ]
    },
    "A-05": {
@@ -2191,7 +2191,7 @@
      }
     ],
     "warnings": [
-     "Leg 3 (SELL NIFTY 23,450 CE, expiry 03 Nov 2026) goes to 23,500: the strike your roll setting names is inside your own alert, so the first strike outside it is used."
+     "Leg 3 (SELL NIFTY 23,450 CE, expiry 03 Nov 2026) goes to 23,500: a nearer strike would set off your alert for spot within 0.3% of a sold strike, so the first strike outside your alerts is used."
     ]
    },
    "A-29": {
@@ -2851,7 +2851,7 @@
      }
     ],
     "warnings": [
-     "Leg 3 (SELL NIFTY 23,450 CE, expiry 03 Nov 2026) goes to 23,500: the strike your roll setting names is inside your own alert, so the first strike outside it is used."
+     "Leg 3 (SELL NIFTY 23,450 CE, expiry 03 Nov 2026) goes to 23,500: a nearer strike would set off your alert for spot within 0.3% of a sold strike, so the first strike outside your alerts is used."
     ]
    },
    "A-04": {

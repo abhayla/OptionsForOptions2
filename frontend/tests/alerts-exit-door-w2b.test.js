@@ -193,6 +193,13 @@ describe("a reached leg stop's alert exits its own leg only (ADR-330 (3), (73))"
     await flushPromises()
     expect(exitPosts()[0].body.orders.map((o) => o.contract_id)).toEqual([ids[2]])
   })
+  it('an index exit of a part-closed position: the door lists the open legs only', async () => {
+    const ids = await contracts()
+    serve(stopRow({ exit_leg: null, exit_open_legs: [ids[1], ids[2]] }), strat())
+    const w = await mountPage()
+    await clickExit(w)
+    expect(dialog(w).props('orders').map((o) => o.contract_id).sort()).toEqual([ids[1], ids[2]].sort())
+  })
   it('a leg that is not among the open ones opens nothing: never another leg', async () => {
     serve(stopRow({ exit_leg: 999999 }), strat())
     const w = await mountPage()

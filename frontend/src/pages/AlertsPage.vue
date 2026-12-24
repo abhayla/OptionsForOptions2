@@ -4,6 +4,8 @@
      answer. The alert only informs and asks: it never exits by itself. History = the answered rows (GET /alerts/answered) plus D-22 /
      D-71 every fired stop and every expiry settlement (GET /paper/alerts/records). Notification settings stays an honest empty state. -->
 <script setup>
+import MonitoringBadge from '@/components/common/MonitoringBadge.vue'
+import { useMonitoringState } from '@/lib/monitoringState'
 import { EXIT_DONE_TEXT } from '@/lib/usePaperExit'
 import ListLoadFailed from '@/components/common/ListLoadFailed.vue'
 import { KIND_UNREAD_LINE, NOT_SENT_LINE, isActionableKind, isRealKind, recordLineOf, rowLineOf } from '@/lib/positionKind'
@@ -43,7 +45,7 @@ const LEG_CLOSED_LINE = 'The leg of this stop is already closed.' // pending own
 const exitFor = ref(null)
 const exitDone = ref('') // the done line of the last exit stored from this page (a real one says it was not sent to Zerodha); cleared when a new Exit opens
 const exitAlert = ref(null) // the alert the open door belongs to
-const exitLeg = ref(null) // a reached leg stop: the one contract the door offers; null = the whole position
+const exitLeg = ref(null) // a reached leg stop: the one contract the door offers; an index exit: the open ones; null = all
 // #761 (ADR-330 (3), (12); ADR-019): one open exit at a time, from the click until the door's dialog ends or the door says it will not
 // open one. A second Exit would replace the door and lose the first exit's answer, or offer the same legs again.
 const exitOpen = ref(false)
@@ -67,6 +69,10 @@ const kindLineOf = (a) => (isRealKind(a) ? rowLineOf(a) : isActionableKind(a) ||
 const recordLineOfAlert = (a) => (isRealKind(a) ? recordLineOf(a) : null)
 const notSentNote = (a) => (isRealKind(a) && (a.answers ?? []).some((x) => x.code === exitCode) ? NOT_SENT_LINE : null)
 
+// REQ-115 AC-6 (issue 627): an open alert's trade that the worker is not watching says so, once per trade
+const monitoring = useMonitoringState(() => (isActive.value ? activeAlerts.alerts.map((a) => a.strategy_id) : []))
+const firstOfTrade = (a) => activeAlerts.alerts.find((x) => x.strategy_id === a.strategy_id)?.id === a.id
+
 async function answer(a, code) {
   if (busy.value) return
   if (isSideClosed(a) && code === 'confirm_new_shape' && confirming.value !== a.id) {
@@ -87,7 +93,7 @@ async function answer(a, code) {
     exitFor.value = null
     await nextTick()
     exitAlert.value = a.id
-    exitLeg.value = a.exit_leg ?? null
+    exitLeg.value = a.exit_leg ?? a.exit_open_legs ?? null
     exitFor.value = String(a.strategy_id)
     return
   }
@@ -190,6 +196,7 @@ onMounted(loadTab)
     <ul v-else-if="isActive && activeAlerts.alerts.length" class="divide-y divide-line overflow-hidden rounded-lg border border-line bg-surface" data-testid="alerts-attention">
       <li v-for="a in activeAlerts.alerts" :key="a.id" class="px-4 py-3 hover:bg-surface-muted" data-testid="alert-row">
         <p class="font-medium" data-testid="alert-strategy">{{ plainName(a.strategy_name) ?? `Strategy ${a.strategy_id}` }}</p>
+        <MonitoringBadge v-if="firstOfTrade(a)" :entry="monitoring.entryOf(a.strategy_id)" class="mt-1" />
         <p class="mt-1 text-sm" data-testid="alert-text">{{ a.text }}</p>
         <p class="text-xs text-ink-muted"><span data-testid="alert-fired">{{ a.fired_line }}</span><span v-if="a.no_longer_true_line" data-testid="alert-no-longer"> - {{ a.no_longer_true_line }}</span></p>
         <p v-if="a.worse_line" class="text-xs text-ink-muted" data-testid="alert-worse">{{ a.worse_line }}</p>
