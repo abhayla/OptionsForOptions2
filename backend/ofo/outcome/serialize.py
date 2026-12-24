@@ -11,6 +11,7 @@ from typing import Any
 from ofo.engine.black_scholes import GREEK_STEP
 from ofo.engine.display import breakeven_percent_exact
 from ofo.errors.explanations import render_explanation
+from ofo.money import TAIL_PLACES, without_division_noise
 from ofo.outcome import money
 from ofo.outcome.price_text import price_text
 from ofo.outcome.service import Outcome, OutcomeLeg
@@ -26,7 +27,10 @@ def _s(value: Decimal | int | None) -> str | None:
         return None
     if isinstance(value, bool) or not isinstance(value, (Decimal, int)):
         raise TypeError(f"a number field must be a Decimal or an int, got {type(value).__name__}")
-    return f"{value:f}" if isinstance(value, Decimal) else str(value)
+    if not isinstance(value, Decimal):
+        return str(value)
+    tail = value.is_finite() and value.as_tuple().exponent < -TAIL_PLACES  # type: ignore[operator] - finite: an int
+    return f"{without_division_noise(value) if tail else value:f}"
 
 
 def _level(value: Decimal | None) -> str | None:

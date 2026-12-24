@@ -58,19 +58,22 @@ calculation engine.
   Reward/Risk all move by the same flat amount (issue #957, ADR-338): that spread @ 50/50 with −₹5,000 booked
   and ₹47.71 of charges loses at most ₹5,047.71, below 23,067.30, not "at no level". When the worst result
   is above zero, Max Loss is 0 while building and the signed worst result after the trade is placed (ADR-341): the
-  ₹50 / ₹60 spread above shows 0, then **+702.29**. As built this covers a paper trade and a real position typed in as
-  "Held at my broker" (ADR-292: it keeps its own book). A real trade sent from the app or adopted from the broker is
-  not covered: its fills and booked P&L can be read, but no single reply to the Live and Positions pages gives its open
-  legs at fill prices, booked P&L and reconciled state together (ADR-016 to ADR-019), its real-trade charges cannot be
-  read and the fill reader is unproven on a real position (ADR-276 (4), (5)). Its Live Strategies card shows a Max Loss
-  from plan prices (0 only if the plan cannot lose, else the plan's loss), which can be badly wrong against the real
-  fills; the Positions page shows none. Proposed,
-  pending owner read (ADR-354): the adjustment review shows 0; the sentence and the
-  Reward/Risk reason beside a placed trade's Max Loss say the same signed result; when the charges are not priced (one
-  open leg without a live price is enough) the figure stays signed and the sentence says "before charges and taxes";
-  with "Add Booked P&L" off the open legs follow the same rule only while they are exactly the book's open fills and
-  their charges are priced, else 0; with it on, an edited leg set still shows the saved trade's figure; booked P&L that
-  could not be read never makes Max Loss a profit. Max profit is
+  ₹50 / ₹60 spread above shows 0, then **+702.29**. Accepted (ADR-354): "placed" is a paper trade; the adjustment review
+  shows 0; the sentence and the Reward/Risk reason beside a placed trade's Max Loss say the same signed result; when the
+  charges are not priced (one open leg without a live price is enough) the figure stays signed and the sentence says
+  "before charges and taxes"; with "Add Booked P&L" off the open legs follow the same rule only while they are exactly
+  the open paper fills and their charges are priced, else 0; booked P&L that could not be read never makes Max Loss a
+  profit. Proposed, pending owner read (ADR-356): the same covers a real position typed in as "Held at my broker"
+  (ADR-292: it keeps its own book), always at the exact fills, never at their average rounded to the paisa. ADR-354 (5)
+  says that with the switch on an edited leg set still shows the saved trade's figure; ADR-356 (3) replaces that: while
+  the legs on screen differ from the saved trade's (an edit or exit not confirmed) every figure is the edited legs' own
+  without the booked P&L, and says so, whatever the switch (the line is never shown beside a chart caption saying booked
+  P&L is included); after a leg edit the figures come from the one outcome route with the options on screen. A real trade
+  sent from the app or adopted from the broker is not covered: its fills and booked P&L can be read, but no single reply
+  to the Live and Positions pages gives its open legs at fill prices, booked P&L and reconciled state together (ADR-016
+  to ADR-019), its real-trade charges cannot be read and the fill reader is unproven on a real position (ADR-276 (4),
+  (5)). Its Live Strategies card shows a Max Loss from plan prices (0 only if the plan cannot lose, else the plan's
+  loss), which can be badly wrong against the real fills; the Positions page shows none. Max profit is
   signed: below zero when the charges are more than the position can make, and the figure then says so with both amounts
   (issue #713, ADR-346 proposed): credit ₹156.00 less ₹191.01 of charges is −₹35.01. Breakevens are
   reported only above 0. Every derived level (breakevens, after-charges breakevens, loss-region edges) is rounded half-even to 0.01 points at its one producer, so no level finer than

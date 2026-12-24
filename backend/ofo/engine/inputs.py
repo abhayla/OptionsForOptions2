@@ -45,6 +45,8 @@ class LegInput:
     ltp: Decimal | None = None
     iv: Decimal | None = None
     greeks: Greeks | None = None
+    #: ``premium`` is a held contract's exact average entry (``Leg.exact_entry``): priced as it is, never rounded
+    exact_entry: bool = False
 
     def __post_init__(self) -> None:
         _name(self.underlying, "underlying")
@@ -62,7 +64,8 @@ class LegInput:
 
     @property
     def leg(self) -> Leg:
-        return Leg(self.action, self.instrument, self.strike, self.expiry, self.quantity, self.premium, self.ltp)
+        return Leg(self.action, self.instrument, self.strike, self.expiry, self.quantity, self.premium, self.ltp,
+                   exact_entry=self.exact_entry)
 
 
 @dataclass(frozen=True)

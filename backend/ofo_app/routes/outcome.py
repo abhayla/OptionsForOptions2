@@ -1328,6 +1328,21 @@ def checked_choice(req: OutcomeRequest, settings: Mapping[str, Decimal]) -> tupl
         refuse_request(("body",), "value_error")  # the ValueError's text is never shown (the 422 shows no msg)
 
 
+def _at_exact_fills(definition: StrategyDefinition, booked: Booked | None) -> StrategyDefinition:
+    """A leg at the paper book's average as SHOWN (rounded to the paisa) is priced at the exact average the book itself
+    computes with, so the open legs' figures are those of the real fills. A leg the book does not hold on that side at
+    that shown price keeps the price sent."""
+    if booked is None or not booked.fills:
+        return definition
+
+    def one(leg: PlannedLeg) -> PlannedLeg:
+        net, average = booked.fills.get(leg.instrument_id, (0, None))
+        same = net != 0 and (net > 0) == (leg.action is Action.BUY) and shown_price(average) == leg.planned_entry
+        return dataclasses.replace(leg, exact_entry=average) if same and average != leg.planned_entry else leg
+
+    return dataclasses.replace(definition, legs=tuple(one(x) for x in definition.legs))
+
+
 def _is_fill(leg: Any, fills: Mapping[str, tuple[int, Decimal]]) -> bool:
     """D-15: a leg is a paper fill only when the paper book holds that contract OPEN on the same side, for the same
     quantity, at exactly this entry price (the book's average as the paper reply SHOWS it, rounded half up to the paisa). The client's say-so is never read."""
@@ -1340,7 +1355,7 @@ def _is_fill(leg: Any, fills: Mapping[str, tuple[int, Decimal]]) -> bool:
 
 
 def _is_whole_book(legs: Any, booked: Booked) -> bool:
-    """ADR-341, ADR-354 (proposed): the legs shown are exactly the paper book's open positions: the same contracts, each
+    """ADR-341, ADR-354: the legs shown are exactly the paper book's open positions: the same contracts, each
     once, with the same signed quantity (a repeated leg never stands in for one not shown). False when the switch asked
     for the booked P&L and it could not be read: the open legs' profit is then not known to be the trade's."""
     if booked.fills is None or booked.unreadable:
@@ -1409,7 +1424,7 @@ def outcome_response(req: OutcomeRequest, ctx: MarketContext | None,  # noqa: PL
     (REST only, issue #206): when the live market's inputs for this strategy are not all streaming, the answer is the
     not-live state (REQ-049 AC-5's message, no numbers shown as live; ADR-068 (2)), not a computation on missing or
     frozen quotes. ``now`` stamps the answer time (ADR-088); ``stored`` names the legs when there is no provider (#249)."""
-    definition = _definition(req)
+    definition = _at_exact_fills(_definition(req), booked)
     ask = req.target_ask(booked)  # ADR-209: the paper strategy's booked P&L rides on the what-if ask
     live_blocked = False
     used_quotes: list[NormalizedQuote | None] = []  # the quotes this answer used (ADR-200 (4): the closed label's time)
