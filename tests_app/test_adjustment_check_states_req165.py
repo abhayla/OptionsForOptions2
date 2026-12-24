@@ -1,0 +1,215 @@
+"""REQ-165 AC-6 (REQ-115 AC-4 / AC-6, ADR-309): every answer state of GET /api/strategies/{id}/adjustment-check.
+
+The seeded scenario iron condor ADJ-02 with one open alert record. The worker's monitoring answer and its stored result
+are given through the route's two seams; the stored result itself is the product's own check, written and read through
+``check_results`` (``_stand_in_worker``). The real two-process chain is ``test_adjustment_check_worker_result.py``."""
+from __future__ import annotations
+
+import datetime
+import logging
+from decimal import Decimal
+
+import pytest
+from _stand_in_worker import stand_in_worker
+from httpx import ASGITransport, AsyncClient
+from ofo_app import adjustment_check as check
+from ofo_app import check_results, playbook_store, side_closed, strategy_pause_store
+from ofo_app import db as app_db
+from ofo_app.routes import adjustment as approaches
+from ofo_app.routes import adjustment_check as route
+from ofo_app.routes.monitoring_status import get_reader
+from test_adjustment_check import _reset_engine, _seeded, app_db_url  # noqa: F401 - app_db_url is a fixture
+
+OK = 200
+SCENARIO = "ADJ-02"
+FIRED_AT = datetime.datetime(2026, 11, 2, 9, 45, tzinfo=datetime.UTC)
+NOT_CHECKED = "Not checked yet."
+
+
+async def _record(engine, sid: int, rule: str = "T-06", **over) -> None:
+    facts = {"trigger_id": "T-06", "stage": "Middle", "value": Decimal("61.0000"), "threshold": Decimal("50.0000"),
+             "cmp": "ge", "label": "Loss as % of max loss", "unit": "%"} | over
+    async with engine.begin() as conn:
+        await playbook_store.open_suggestion(conn, "owner", sid, rule, shown_at=FIRED_AT, **facts)
+
+
+async def _get(sid: int, entry: tuple[str, str] | None = None, result: str = "worker") -> dict:
+    """``entry``: the monitoring answer as (status, reason), None = active. ``result``: the stored result the worker
+    has: "worker" (checked from these inputs), "none", or "must_not_be_read"."""
+    from ofo_app.main import create_app  # noqa: PLC0415 - the env must be set first
+    _reset_engine()
+    app = stand_in_worker(create_app())
+    if entry is not None:
+        async def monitoring():
+            async def read(ids, _now):
+                return {i: route.monitoring_state.Entry(i, *entry, "", None) for i in ids}
+            return read
+        app.dependency_overrides[get_reader] = monitoring
+    if result != "worker":
+        async def results():
+            async def read(_sid, _now, _fingerprint):
+                assert result != "must_not_be_read", "a result was read while the worker is not to be trusted"
+            return read
+        app.dependency_overrides[route.get_result_reader] = results
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://t") as ac:
+        r = await ac.get(f"/api/strategies/{sid}/adjustment-check")
+    await app_db.close_db()
+    assert r.status_code == OK, r.text
+    return r.json()
+
+
+def _no_values(body: dict) -> None:
+    assert (body["limits"], body["withheld"], body["stage"]) == ([], None, {"name": None, "index": None})
+    assert (body["as_of"], body["as_of_text"]) == (None, None)
+    assert not [x for x in body["results"] if x["kind"] != "flag" or x.get("live_value") is not None]
+
+
+def _record_row(body: dict, rule: str = "T-06") -> dict:
+    row, = [x for x in body["results"] if x["rule_id"] == rule and x["kind"] == "flag"]
+    assert row["fired_at"].startswith("2026-11-02") and row["suggestion_id"] and row["wording"], row
+    return row
+
+
+@pytest.mark.parametrize("reason", ["workers_down", "no_bus", "state_unreadable"])
+async def test_a_worker_down_or_unreadable_shows_the_paused_answer_the_open_alert_and_nothing_old(
+        app_db_url, monkeypatch, reason):  # noqa: F811
+    sid = await _seeded(app_db_url, monkeypatch, SCENARIO)
+    await _record(app_db_url, sid)
+    body = await _get(sid, ("paused", reason), "must_not_be_read")
+    _no_values(body)
+    assert body["monitoring"]["badge_text"] == "Monitoring paused" and body["monitoring"]["reason"] == reason
+    assert body["monitoring"]["reason_text"].startswith("Not being watched")
+    assert body["not_checked_text"] is None
+    row = _record_row(body)
+    assert (row["value"], row["threshold"], row["condition"]) == (
+        "61.0000", "50.0000", "Loss as % of max loss: 61.0000 % (rule 50.0000 %)")
+    assert [x["rule_id"] for x in body["results"]] == ["T-06"]
+
+
+async def test_a_trade_the_live_worker_does_not_list_yet_says_not_checked_and_shows_no_result(app_db_url, monkeypatch):  # noqa: F811
+    sid = await _seeded(app_db_url, monkeypatch, SCENARIO)
+    body = await _get(sid, ("paused", "not_listed"), "must_not_be_read")
+    _no_values(body)
+    assert body["not_checked_text"] == NOT_CHECKED and body["monitoring"]["reason"] == "not_listed"
+
+
+async def test_a_live_worker_with_no_matching_result_says_not_checked(app_db_url, monkeypatch):  # noqa: F811
+    sid = await _seeded(app_db_url, monkeypatch, SCENARIO)
+    await _record(app_db_url, sid)
+    body = await _get(sid, result="none")
+    _no_values(body)
+    assert body["not_checked_text"] == NOT_CHECKED and body["monitoring"] is None
+    _record_row(body)
+
+
+async def test_a_matching_result_is_shown_with_its_time_also_while_the_market_is_closed(app_db_url, monkeypatch):  # noqa: F811
+    sid = await _seeded(app_db_url, monkeypatch, SCENARIO)
+    live = await _get(sid)
+    assert live["monitoring"] is None and live["not_checked_text"] is None
+    assert live["as_of_text"].startswith("As of ") and live["results"] and live["limits"]
+    closed = await _get(sid, ("paused", "market_closed"))
+    assert closed["monitoring"]["reason_text"] == "The market is closed."
+    assert (closed["as_of"], closed["results"], closed["limits"]) == (live["as_of"], live["results"], live["limits"])
+
+
+async def test_a_result_worked_out_from_other_inputs_is_not_shown(app_db_url, monkeypatch, redis_url):  # noqa: F811
+    """The real reader on a real bus: the stored check carries another fingerprint than the route's own."""
+    import redis.asyncio as aioredis  # noqa: PLC0415
+    sid = await _seeded(app_db_url, monkeypatch, SCENARIO)
+    monkeypatch.setenv("FEED_MODE", "bus")
+    monkeypatch.setenv("REDIS_URL", redis_url)
+    bus = aioredis.from_url(redis_url, decode_responses=True)
+    at = datetime.datetime(2026, 11, 2, 5, 0, tzinfo=datetime.UTC)
+    evaluation = route.pe.Evaluation(None, None, (), {}, (), None)
+    figures = check_results.Figures(None, None, None, None, None, None, 0)
+    await check_results.write(bus, sid, at=at, every=Decimal(30), fingerprint="0" * 64, evaluation=evaluation,
+                              state=figures)
+    from ofo_app.main import create_app  # noqa: PLC0415
+    _reset_engine()
+    app = stand_in_worker(create_app())
+    del app.dependency_overrides[route.get_result_reader]
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://t") as ac:
+        body = (await ac.get(f"/api/strategies/{sid}/adjustment-check")).json()
+    await app_db.close_db()
+    await bus.delete(check_results.key(sid))
+    await bus.aclose()
+    _no_values(body)
+    assert body["not_checked_text"] == NOT_CHECKED
+
+
+async def test_the_get_computes_nothing_and_reads_no_market_spot_or_margin(app_db_url, monkeypatch):  # noqa: F811
+    sid = await _seeded(app_db_url, monkeypatch, SCENARIO)
+    await _record(app_db_url, sid)
+
+    def never(*_a, **_k):
+        raise AssertionError("the screen's GET computed or read a price")
+    for name in ("state_of", "evaluate_stored", "evaluate_and_remember"):
+        monkeypatch.setattr(check, name, never)
+    monkeypatch.setattr(route, "run_check", never)
+    from ofo_app.main import create_app  # noqa: PLC0415
+    _reset_engine()
+    app = create_app()  # no stand-in: a stored result is given, the route's own dependencies run
+
+    async def monitoring():
+        async def read(ids, _now):
+            return {i: route.monitoring_state.Entry(i, "active", "", "", None) for i in ids}
+        return read
+
+    async def results():
+        async def read(_sid, now, _fingerprint):
+            return check_results.CheckResult(now, Decimal(30), "x", route.pe.Evaluation(None, None, (), {}, (), None),
+                                             check_results.Figures(None, None, None, None, None, None, 0))
+        return read
+
+    async def refuse_reader():
+        return never
+    app.dependency_overrides[get_reader] = monitoring
+    app.dependency_overrides[route.get_result_reader] = results
+    for dependency in (approaches.get_market_reader, approaches.get_rest_spot_reader, approaches.get_approach_margin):
+        app.dependency_overrides[dependency] = refuse_reader
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://t") as ac:
+        r = await ac.get(f"/api/strategies/{sid}/adjustment-check")
+    await app_db.close_db()
+    assert r.status_code == OK, r.text
+    assert r.json()["as_of"] is not None
+    _record_row(r.json())
+
+
+async def test_a_paused_check_and_a_trade_with_no_plan_keep_the_open_alert(app_db_url, monkeypatch):  # noqa: F811
+    sid = await _seeded(app_db_url, monkeypatch, SCENARIO)
+    await _record(app_db_url, sid)
+    async with app_db_url.begin() as conn:
+        now = await route.settings_store.database_now(conn)
+        monkeypatch.setattr(strategy_pause_store, "pause_of", _until(now + datetime.timedelta(hours=1)))
+    paused = await _get(sid, result="must_not_be_read")
+    assert paused["paused"]["text"] and paused["limits"] == [] and [x["rule_id"] for x in paused["results"]] == ["T-06"]
+    monkeypatch.setattr(strategy_pause_store, "pause_of", _until(None))
+    none = await _seeded(app_db_url, monkeypatch, "ADJ-01", plan=False)
+    await _record(app_db_url, none)
+    body = await _get(none, result="must_not_be_read")
+    assert body["playbook"]["source"] == "none" and body["limits"] == [] and body["monitoring"] is None
+    _record_row(body)
+
+
+def _until(at):
+    async def pause_of(*_args):
+        return at
+    return pause_of
+
+
+async def test_an_alert_with_no_comparison_stays_and_a_side_closed_notice_is_not_a_rule_row(app_db_url, monkeypatch):  # noqa: F811
+    sid = await _seeded(app_db_url, monkeypatch, SCENARIO)
+    await _record(app_db_url, sid, "T-10b", trigger_id="T-10b", value=None, threshold=None, cmp=None,
+                  label="Time exit", unit="time")
+    await _record(app_db_url, sid, side_closed.RULE_PREFIX + "call", trigger_id=None, value=None, threshold=None,
+                  cmp=None, label=None, unit=None)
+    body = await _get(sid, ("paused", "workers_down"))
+    row = _record_row(body, "T-10b")
+    assert row["value"] is None and row["cmp"] is None
+    assert not [x for x in body["results"] if x["rule_id"].startswith(side_closed.RULE_PREFIX)]
+
+
+def test_a_fingerprint_that_cannot_be_taken_is_none_and_logged_by_type_only(caplog):
+    with caplog.at_level(logging.WARNING, logger="ofo_app.check_results"):
+        assert check_results.safe_fingerprint(resolved=object()) is None
+    assert "TypeError" in caplog.text

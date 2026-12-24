@@ -85,26 +85,16 @@ async def test_no_budget_left_means_the_quote_is_not_asked_at_all():
     assert (await r("NIFTY")).state is SourceState.FAILED and rest.calls == 0
 
 
-async def test_the_adjustment_check_route_hands_run_check_readers_that_are_cut_at_the_budget(monkeypatch):
-    """The wiring (the load harness of tests_app/test_load_live_day.py does not reach the REST quote while the scenario
-    feed holds a spot, so it cannot prove this): whatever readers the route gets, ``run_check`` gets budgeted ones."""
-    from types import SimpleNamespace  # noqa: PLC0415
-
+def test_the_adjustment_check_route_reads_no_price_spot_or_margin():
+    """REQ-165 AC-6: the screen shows the worker's stored check, so the GET has nothing a stalled price source could
+    hold: no market, REST spot or margin reader is among its dependencies (the budget stays on the computing callers)."""
+    from fastapi.dependencies.utils import get_dependant  # noqa: PLC0415
+    from ofo_app.routes import adjustment as approaches  # noqa: PLC0415
     from ofo_app.routes import adjustment_check as route  # noqa: PLC0415
-    seen: dict = {}
 
-    async def fake_run_check(*_a, market_reader, rest_reader, **_k):
-        seen.update(market=market_reader, rest=rest_reader)
-        return SimpleNamespace(out="OUT")
-    monkeypatch.setattr(route, "run_check", fake_run_check)
-    monkeypatch.setattr(price_budget, "PRICE_BUDGET_S", BUDGET)
-    stalled_market = _Reader(STALL, "MARKET")
-    out = await route.adjustment_check(
-        1, db=None, user_ref="owner", tracked_reader=None, market_reader=stalled_market,
-        rest_reader=_Reader(STALL, SourceReading(SourceState.STATED, Decimal("1"), None)), margin_of=None, ctx=None,
-        rates=None, prefs=None, user_values=None)
-    assert out == "OUT"
-    async with asyncio.timeout(UP_TO):
-        market = await seen["market"](None, None)  # the real not-connected read: no chain, prices stale
-        assert market.prices_stale is True
-        assert (await seen["rest"]("NIFTY")).state is SourceState.FAILED
+    def calls(dependant):
+        return {d.call for d in dependant.dependencies} | {c for d in dependant.dependencies for c in calls(d)}
+
+    used = calls(get_dependant(path="/api/strategies/{strategy_id}/adjustment-check", call=route.adjustment_check))
+    assert approaches.get_tracked_reader in used  # the walk sees the dependencies
+    assert not used & {approaches.get_market_reader, approaches.get_rest_spot_reader, approaches.get_approach_margin}

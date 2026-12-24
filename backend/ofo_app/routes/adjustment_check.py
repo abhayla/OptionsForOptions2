@@ -157,6 +157,16 @@ class AdjustmentCheckOut(ApiModel):
     not_checked_text: CatalogueText | None = None  # the worker is alive and has no check of the strategy as it is now
 
 
+def reply_of(reply: Mapping) -> AdjustmentCheckOut:
+    """The one way a reply is built: a figure of a check is never sent without the check's time (GC-ICFIX u141)."""
+    out = AdjustmentCheckOut.model_validate(reply)
+    evaluated = out.limits or out.withheld is not None or out.stage.index is not None \
+        or any(x.live_value is not None for x in out.results)
+    if (out.as_of is None) != (out.as_of_text is None) or (evaluated and out.as_of is None):
+        raise ValueError("an evaluated reply carries its time in both forms")
+    return out
+
+
 async def pause_in_force(db: Any, user_ref: str, strategy_id: int, now: datetime.datetime) -> dict | None:
     """The check's pause block at ``now`` (the market reader's clock, the check's own time); None when not paused."""
     from ofo.adjustment import monitor_pause  # noqa: PLC0415 - A-38
@@ -599,7 +609,7 @@ async def result_reply(db: Any, user_ref: str, strategy_id: int, resolved: check
     flagged = frozenset(r["rule_id"] for r in results if r["kind"] == "flag")
     return {"as_of": found.at, "as_of_text": as_of_text, "stage": check.stage_out(ev.stage_name, ev.stage_index),
             "withheld": None if ev.withheld is None else render(ev.withheld),
-            "results": results + await record_rows(db, user_ref, strategy_id, wording, today, flagged),
+            "results": [*results, *await record_rows(db, user_ref, strategy_id, wording, today, flagged)],
             "limits": limits_out(ev.limits, target_unset)}
 
 
@@ -625,7 +635,8 @@ async def adjustment_check(  # noqa: PLR0913 - FastAPI dependencies, one per inp
     today = now.astimezone(IST).date()
     if resolved.body is None or reply["paused"] is not None:  # nothing is checked: the open records only
         reply["results"] = await record_rows(db, user_ref, strategy_id, wording, today)
-        return AdjustmentCheckOut.model_validate(reply)
+        reply |= {"as_of": now, "as_of_text": render_explanation("check_as_of", time=now)}  # the read's own time
+        return reply_of(reply)
     fingerprint = await inputs_fingerprint(db, user_ref, strategy_id, resolved=resolved, tracked=tracked,
                                            prefs=prefs, user_values=user_values, rates=rates)
     await release_connection(db)  # D-36 (c): the bus is waited on without the request's database connection
@@ -644,7 +655,7 @@ async def adjustment_check(  # noqa: PLR0913 - FastAPI dependencies, one per inp
         reply["results"] = await record_rows(db, user_ref, strategy_id, wording, today)
     else:
         reply |= await result_reply(db, user_ref, strategy_id, resolved, found, now)
-    return AdjustmentCheckOut.model_validate(reply)
+    return reply_of(reply)
 
 
 async def run_check(  # noqa: PLR0913 - the route's inputs, passed on
@@ -669,7 +680,7 @@ async def run_check(  # noqa: PLR0913 - the route's inputs, passed on
     fresh = False if tracked.contract_gone else check.prices_fresh(ctx)  # #126: a gone contract has no live price
     reply["paused"] = await pause_in_force(db, user_ref, strategy_id, market.now)
     if resolved.body is None or reply["paused"] is not None:  # A-38: paused -> shown with its end, not evaluated
-        return CheckRun(AdjustmentCheckOut.model_validate(reply), body=resolved.body, tracked=tracked, market=market,
+        return CheckRun(reply_of(reply), body=resolved.body, tracked=tracked, market=market,
                         spot=spot.value if spot.available else None, fresh=fresh)
     # D-36 (c): the reads above are done; give the request's connection back BEFORE the broker is waited on (the next
     # statement below starts a new transaction on a fresh checkout; rows read so far stay readable, no expiry on commit)
@@ -699,5 +710,5 @@ async def run_check(  # noqa: PLR0913 - the route's inputs, passed on
                               | live_fields(r.rule_id, live, fired_at, reply["as_of_text"])
                           for r in shown],
               "limits": limits_out(ev.limits, target_unset)}
-    return CheckRun(AdjustmentCheckOut.model_validate(reply), state, ev, resolved.body, tracked, market,
+    return CheckRun(reply_of(reply), state, ev, resolved.body, tracked, market,
                     spot.value if spot.available else None, fresh)

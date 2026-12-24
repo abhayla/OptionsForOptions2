@@ -58,6 +58,10 @@
         <!-- ADR-309: a fired rule stays fired until its record clears; the value now is shown beside the one that fired it -->
         <span v-if="f.live_value != null && f.live_value !== f.value" data-testid="playbook-flag-live">{{ liveNowText(f.live_value, f.live_as_of_text) }}</span>
       </div>
+      <!-- REQ-165 AC-6: the screen shows the background worker's own check. Not watching now = the server's paused badge and reason
+           (left out where the page already prints this trade's badge); no check of the strategy as it is now = the server's sentence. -->
+      <MonitoringBadge v-if="!pageBadge && check?.monitoring" :entry="check.monitoring" class="mt-2" />
+      <p v-if="check?.not_checked_text" class="mt-1 text-xs text-ink-muted" data-testid="check-not-checked">{{ check.not_checked_text }}</p>
       <!-- ADR-272 (3): the check's withheld state, in the server's words, instead of silence -->
       <!-- GC-ICFIX issue 12 (u241, ADR-272 (3), ADR-245): the rules line. A rule that is not checked says so with the server's reason;
            a rule that fired earlier and cleared keeps its line; a failed rule-check read says so; a quiet rule adds nothing. -->
@@ -118,12 +122,14 @@ import { said } from '@/lib/playbookEditor'
 import { usePaperRefresh } from '@/lib/usePaperRefresh'
 import { NEUTRAL_PNL_PREFIX, REAL_ROW_TEXT } from '@/lib/positionKind'
 import { saveStamp, savedSince } from '@/lib/planSaveClock'
+import MonitoringBadge from '@/components/common/MonitoringBadge.vue'
 import { armedIndexExits, realTriggersPath, triggerListOf, triggersPath } from '@/lib/paperTriggers'
 
 const props = defineProps({
   savedId: { type: Number, default: null },
   shared: { type: Object, default: null }, // GC-ICFIX round 2 (F4): the page's ONE read of /paper/strategies/{id}: the profit figure and its As of come from it
   sharedFailed: { type: Boolean, default: false }, // the last shared read failed: the last figure stays, with the paused sentence
+  pageBadge: { type: Boolean, default: false }, // the page already shows this trade's monitoring badge: not printed twice
   kind: { type: String, default: 'paper' }, // ADR-330 (73): 'paper' | 'real' | 'unknown'; only 'paper' carries paper wording
   tradeMode: { type: String, default: 'paper' }, // 'real' = a real-mode trade: its exits are not read from the paper route (ADR-330 (58))
   legs: { type: Array, default: null }, // the builder reply's legs: their whole-lot count names each paper leg in lots (D-B39)

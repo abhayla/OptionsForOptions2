@@ -17,6 +17,7 @@ import pathlib
 import time
 
 from _scenario_catalogue import load_library
+from _stand_in_worker import stand_in_worker
 from httpx import ASGITransport, AsyncClient
 from ofo_app import db as app_db
 from ofo_app import scenario_mode
@@ -140,7 +141,7 @@ async def _walk(app_engine, monkeypatch, caplog, seeded: dict[str, int]) -> None
     from ofo_app.main import create_app  # noqa: PLC0415 - after the environment above
     from ofo_app.routes import outcome  # noqa: PLC0415 - after the placeholders of the conftest
     scenario_mode._loaded.clear()
-    app = create_app()
+    app = stand_in_worker(create_app())
     answers: dict[str, str] = {}
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://t") as ac:
         with contextlib.suppress(Exception):  # untimed warm-up: the scenario's cold start is not the route's time

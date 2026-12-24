@@ -4471,6 +4471,14 @@
     "sha256": "4dceb390e7c6eaf5d25f22fbe2cd041bc58e8a49d97378edcadaaeeef240fc1e",
     "reviewed": "pending owner read"
   },
+  "explanation:check_as_of_day": {
+    "sha256": "924e52ef7d31689cb8d0393c9189d5494e13eee71204e2d60edcac5b643fc533",
+    "reviewed": "pending owner read"
+  },
+  "explanation:adjust_check_not_checked_yet": {
+    "sha256": "9cecbf1f557e19b264f2dee3fc59b05e7c21ca2a01e2fc67f70aa90a7901f2bc",
+    "reviewed": "pending owner read"
+  },
   "explanation:stop_fired_loss": {
     "sha256": "b55a63f3891dc32a1a79663570812e01144f1d237ad7977911d3b6179f4c5717",
     "reviewed": "pending owner read"

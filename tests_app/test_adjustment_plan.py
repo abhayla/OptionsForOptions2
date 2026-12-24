@@ -15,6 +15,7 @@ from decimal import Decimal as D
 
 import pytest
 from _scenario_catalogue import load_library
+from _stand_in_worker import stand_in_worker
 from httpx import ASGITransport, AsyncClient
 from ofo.adjustment.playbook_types import SHOWN_NAMES
 from ofo_app import adjustment_check, adjustment_readers, playbook_store, settings_in_force
@@ -69,7 +70,7 @@ async def _seeded(app_engine, monkeypatch, sid: str) -> int:
 async def _call(method: str, path: str, **kw) -> tuple[int, dict]:
     from ofo_app.main import create_app  # noqa: PLC0415 - the env above must be set first
     _reset_engine()
-    app = create_app()
+    app = stand_in_worker(create_app())
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://t") as ac:
         r = await ac.request(method, path, **kw)
     await app_db.close_db()

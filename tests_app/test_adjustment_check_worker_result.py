@@ -11,7 +11,7 @@ import _worker_chain as wc
 import pytest
 import redis.asyncio as aioredis
 from httpx import ASGITransport, AsyncClient
-from ofo_app import check_results, feed_bus
+from ofo_app import check_results, feed_bus, strategy_level_watch_store
 from ofo_app.routes import outcome
 
 pytestmark = pytest.mark.real_preferences  # the true database read, as the worker process reads it
@@ -91,6 +91,18 @@ async def test_the_route_shows_the_real_workers_result_and_none_of_it_once_the_w
         assert time.monotonic() < deadline, chain.log()[-2000:]
         await asyncio.sleep(1)
     assert [x["threshold"] for x in (await until_shown(chain))["limits"] if x["trigger_id"] == "T-07"] == ["33.0000"]
+
+    # a watched level (another input of the verdict, read by the worker's next re-read) with unchanged prices
+    async with chain.engine.begin() as conn:
+        await strategy_level_watch_store.set_watch(conn, "owner", chain.sid, "above", "100")
+    deadline = time.monotonic() + WAIT
+    while True:
+        watched = [x for x in (await until_shown(chain))["results"] if x["rule_id"] == "watch.level.above"]
+        if watched:
+            break
+        assert time.monotonic() < deadline, chain.log()[-2000:]
+        await asyncio.sleep(1)
+    assert watched[0]["kind"] == "flag" and watched[0]["condition"] and watched[0]["wording"], watched
 
     chain.stop_worker()  # killed: its heartbeat then expires (deleted here instead of waiting out the two minutes)
     await chain.bus.delete(feed_bus.heartbeat_key())
