@@ -59,7 +59,7 @@ def _after_close(at: datetime.datetime) -> bool:
 
 class KiteProvider(MarketDataProvider):
     def __init__(self, listed: Iterable[ListedContract], *, clock: Callable[[], datetime.datetime],
-                 feed: FeedState | None = None) -> None:
+                 feed: FeedState | None = None, trade_time_required: bool = True) -> None:
         self._clock = clock  # injected: the provider never reads the wall clock itself
         self._master = list(listed)
         self._by_token: dict[int, ListedContract] = {}
@@ -81,7 +81,7 @@ class KiteProvider(MarketDataProvider):
             for lc in self._master if lc.contract.instrument_type == "FUT"}
         # the registry's windows until the first request or tick applies the ones in force (``FeedState.apply_windows``)
         self.feed = feed or FeedState(windows=calc.feed_windows(settings_defaults()))
-        self.book = QuoteBook(self.feed)
+        self.book = QuoteBook(self.feed, trade_time_required=trade_time_required)
         self._listener: QuoteListener | None = None
         self._wanted: set[int] = set()
         # what Kite was last told (gate 4a D-1): the changes sent are wanted - sent and sent - wanted, computed at the
@@ -121,11 +121,11 @@ class KiteProvider(MarketDataProvider):
             depth = self._depth_of(tick)  # never raises: a bad depth is counted and the quote still lands
             day = day_stats_of(tick)
             if tick.token not in self._wanted:  # fail closed: a token nobody holds never reaches the book or a listener
-                if not self.book.update_parked(quote, depth, day):  # parked: kept only for a re-take before the send
+                if not self.book.update_parked(quote, depth, day, tick.last_trade_ts):  # parked: kept only for a re-take before the send
                     self.counters["unwanted_tick"] += 1
                 continue
             self.counters["ticks"] += 1
-            self.book.update(quote, depth, day)
+            self.book.update(quote, depth, day, tick.last_trade_ts)
             out.append(quote)
             served = self._with_health(quote, received_at) if self._listener is not None else None
             if served is not None:  # ADR-330 (39): the push carries what the book serves, never the raw frame
@@ -174,6 +174,10 @@ class KiteProvider(MarketDataProvider):
     def latest_depth(self, instrument_id: str, now: datetime.datetime | None = None) -> Depth | None:
         """ADR-080 (3): the 5-level depth the Execute price walks, or None (see ``QuoteBook.latest_depth``)."""
         return self.book.latest_depth(instrument_id, self._now() if now is None else now)
+
+    def awaiting_first_trade(self, instrument_id: str, now: datetime.datetime | None = None) -> bool:
+        """ADR-353: held, but not traded today (see ``QuoteBook.awaiting_first_trade``)."""
+        return self.book.awaiting_first_trade(instrument_id, self._now() if now is None else now)
 
     def held_quote_time(self, instrument_id: str, now: datetime.datetime | None = None) -> datetime.datetime | None:
         """ADR-200 (4): the held quote's own time (exchange time), for the market-closed label only."""

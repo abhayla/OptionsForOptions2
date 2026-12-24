@@ -44,6 +44,7 @@ class LegMarket:
     contract: ListedContract | None
     quote: NormalizedQuote | None
     problem: ExplanationText | None = None  # a catalogue render (W-066)
+    waiting: bool = False  # ADR-353: no quote because the contract has not traded today
 
 
 @dataclass(frozen=True)
@@ -194,7 +195,8 @@ def read_snapshot(provider: MarketDataProvider, underlying: str, instrument_ids:
         if c.expiry not in chains:
             chains[c.expiry] = provider.option_chain_snapshot(underlying, c.expiry)
         quote = _leg_quote(provider, underlying, iid, c, chains[c.expiry])
-        legs[iid] = LegMarket(iid, lc, quote)
+        asks = None if quote is not None else getattr(provider, "awaiting_first_trade", None)
+        legs[iid] = LegMarket(iid, lc, quote, waiting=asks is not None and asks(iid) is True)
     instant = snapshot_instant(valuation, [spot, *(q for chain in chains.values() for q in chain)])
     forwards: dict[datetime.date, ExpiryForward] = {}
     errors: dict[datetime.date, str] = {}

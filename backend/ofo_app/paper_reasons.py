@@ -66,8 +66,10 @@ def unpriced_text(legs: Sequence[tuple[str, bool]]) -> ExplanationText | None:
     return render_explanation("unpriced_legs_expired" if every else "unpriced_legs", legs=joined)
 
 
-def no_price_text() -> ExplanationText:
+def no_price_text(*, waiting: bool = False) -> ExplanationText:
     """ADR-311: the cell of an open leg that has no live price (never 0, never blank)."""
+    if waiting:  # ADR-353: the option has not traded today
+        return render_explanation("outcome_waiting_first_price")
     return render_explanation("leg_no_price")
 
 

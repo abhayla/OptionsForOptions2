@@ -65,6 +65,7 @@ class Price:
     state: LegState
     price: Decimal | None
     at: datetime.datetime | None
+    waiting: bool = False  # ADR-353: "missing" because the contract has not traded today
 
 
 @dataclass(frozen=True)
@@ -111,6 +112,8 @@ def leg_price(snapshot: MarketSnapshot, instrument_id: str) -> Price:
     market = snapshot.legs.get(instrument_id)
     if market is None or market.problem is not None:
         return Price(instrument_id, "missing", None, snapshot.ended_times.get(instrument_id))
+    if market.waiting:
+        return Price(instrument_id, "missing", None, None, waiting=True)
     found = price_of(market.quote, instrument_id)
     if found.at is None:
         return Price(instrument_id, found.state, None, snapshot.ended_times.get(instrument_id))

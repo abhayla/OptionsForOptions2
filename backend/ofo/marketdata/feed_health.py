@@ -27,7 +27,8 @@ from dataclasses import dataclass
 from decimal import Decimal
 
 from ofo.engine.executable_price import Depth
-from ofo.market_calendar import is_market_open, last_close, price_time
+from ofo.engine.legs import Instrument
+from ofo.market_calendar import is_market_open, last_close, price_time, session_open
 from ofo.marketdata.health import CLOCK_SKEW_TOLERANCE
 from ofo.marketdata.provider import (
     FEED_NOT_HEALTHY,
@@ -305,6 +306,8 @@ class BookEntry:
     after: Frame | None = None
     #: the figure SERVED while the market is closed, with its spell: once shown it never moves until the next open.
     served: Frame | None = None
+    #: the exchange's last TRADE time of the latest packet (epoch seconds); None when the packet carried none
+    last_trade_ts: int | None = None
 
 
 #: Lane N review M1: how long a book waits for its first seed attempt before the A2 rule serves (never stuck)
@@ -365,7 +368,7 @@ def _held_by(e: BookEntry, close: datetime.datetime) -> bool:
 
 
 def _next_entry(previous: BookEntry | None, quote: NormalizedQuote, depth: Depth | None,
-                day_stats: DayStats | None) -> BookEntry:
+                day_stats: DayStats | None, last_trade_ts: int | None) -> BookEntry:
     """The entry once ``quote`` arrives: the latest frame, the newest made-by-the-close frame, the first frame after
     each close, and whatever was already served (kept)."""
     close_q, close_d, close_s = (None, None, None) if previous is None else (
@@ -379,14 +382,18 @@ def _next_entry(previous: BookEntry | None, quote: NormalizedQuote, depth: Depth
         if after is None or after.spell != spell:
             after = Frame(quote, depth, day_stats, spell)
     return BookEntry(quote, quote.timestamp, depth, day_stats, close_q, close_d, close_s, after,
-                     None if previous is None else previous.served)
+                     None if previous is None else previous.served, last_trade_ts)
 
 
 class QuoteBook:
     """The latest quote per instrument, with the feed's health applied when read."""
 
-    def __init__(self, feed: FeedState) -> None:
+    def __init__(self, feed: FeedState, *, trade_time_required: bool = False) -> None:
+        """``trade_time_required``: this book is fed by exchange packets that date each option's last TRADE (the Kite
+        feed), so in market hours an option is served only once that time is at or after today's open
+        (``awaiting_first_trade``). False for a book whose frames carry no trade time at all."""
         self.feed = feed
+        self._trade_time_required = trade_time_required
         self._entries: dict[str, BookEntry] = {}
         self._ended_times: dict[str, datetime.datetime] = {}  # times only, never a price
         # released but the vendor not yet told: unreadable, restored if taken again before the send (gate 4a D-1)
@@ -441,19 +448,22 @@ class QuoteBook:
         return self._ended_times.get(instrument_id)
 
     def update_parked(self, quote: NormalizedQuote, depth: Depth | None = None,
-                      day_stats: DayStats | None = None) -> bool:
+                      day_stats: DayStats | None = None, last_trade_ts: int | None = None) -> bool:
         """A tick for a released instrument whose unsubscribe is not out yet: kept for ``restore``, never readable.
         False when the instrument is not parked."""
         if quote.instrument_id not in self._parked:
             return False
-        self._parked[quote.instrument_id] = _next_entry(self._parked[quote.instrument_id], quote, depth, day_stats)
+        self._parked[quote.instrument_id] = _next_entry(self._parked[quote.instrument_id], quote, depth, day_stats,
+                                                        last_trade_ts)
         return True
 
-    def update(self, quote: NormalizedQuote, depth: Depth | None = None, day_stats: DayStats | None = None) -> None:
+    def update(self, quote: NormalizedQuote, depth: Depth | None = None, day_stats: DayStats | None = None,
+               last_trade_ts: int | None = None) -> None:
         parked = self._parked.pop(quote.instrument_id, None)
         self._seeded.discard(quote.instrument_id)  # the first live tick wins: the entry is live from here
         self._ended_times.pop(instrument_id := quote.instrument_id, None)  # held again: the quote itself speaks
-        self._entries[instrument_id] = _next_entry(self._entries.get(instrument_id) or parked, quote, depth, day_stats)
+        self._entries[instrument_id] = _next_entry(self._entries.get(instrument_id) or parked, quote, depth, day_stats,
+                                                   last_trade_ts)
 
     def seed_close(self, quote: NormalizedQuote, now: datetime.datetime) -> bool:
         """The ONE entry point for a figure stored by an earlier run (``ofo_app.last_close_store``, Lane N A1): the
@@ -519,9 +529,25 @@ class QuoteBook:
         e = self._entries.get(instrument_id)
         return e.last_changed_at if e else None
 
+    def _untraded(self, e: BookEntry, now: datetime.datetime) -> bool:
+        """ADR-353, the ONE first-trade rule: in market hours an option whose latest packet does not say it traded at or
+        after today's first open (yesterday's trade, or no trade time) has no live price yet. Indices and futures are
+        not options; a closed market keeps its own rule (``_figure``); a day the calendar cannot open fails closed."""
+        if not self._trade_time_required or e.quote.instrument_type not in (Instrument.CE, Instrument.PE):
+            return False
+        if self.feed.market_closed(now):
+            return False
+        opened = session_open(now)
+        return opened is None or e.last_trade_ts is None or e.last_trade_ts < opened.timestamp()
+
+    def awaiting_first_trade(self, instrument_id: str, now: datetime.datetime) -> bool:
+        """True when a held option is withheld only because it has not traded today."""
+        e = self._entries.get(instrument_id)
+        return e is not None and self._untraded(e, now)
+
     def get(self, instrument_id: str, now: datetime.datetime) -> NormalizedQuote | None:
         e = self._entries.get(instrument_id)
-        if not e or (instrument_id in self._seeded and not self.feed.market_closed(now)):
+        if not e or (instrument_id in self._seeded and not self.feed.market_closed(now)) or self._untraded(e, now):
             return None
         frame = self._frame(instrument_id, e, now)
         if frame is None:  # the last close is still being read (``awaiting_seed``)
@@ -556,7 +582,7 @@ class QuoteBook:
         not AVAILABLE (ADR-330 (39)). Lane N A2: an ORDER input, so it reads the latest frame and only while the
         market is open; closed, the health is STALE and it is None (never a price from a frame the screen hides)."""
         e = self._entries.get(instrument_id)
-        if e is None or e.depth is None:
+        if e is None or e.depth is None or self._untraded(e, now):
             return None
         quote = with_feed_health(e.quote, self.feed.quote_health(e.quote, now))
         return e.depth if quote.health is DataHealth.AVAILABLE else None
@@ -596,5 +622,5 @@ class QuoteBook:
     def quotes(self, now: datetime.datetime) -> list[NormalizedQuote]:
         closed = self.feed.market_closed(now)
         frames = [self._frame(iid, e, now) for iid, e in list(self._entries.items())
-                  if closed or iid not in self._seeded]
+                  if (closed or iid not in self._seeded) and not self._untraded(e, now)]
         return [with_feed_health(f.quote, self.feed.quote_health(f.quote, now)) for f in frames if f is not None]

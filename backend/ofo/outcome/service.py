@@ -934,7 +934,7 @@ def build_outcome(definition: StrategyDefinition, snapshot: MarketSnapshot | Non
         q = lm.quote
         ltp = iv = None
         if q is None or (q.ltp is not None and not is_live_price(q.ltp)):  # a last price of 0 is no live price
-            label = render_explanation("leg_label_no_quote")
+            label = WAITING_FIRST_PRICE_LABEL if lm.waiting else render_explanation("leg_label_no_quote")
         elif q.health in _UNUSABLE or q.ltp is None or (closed and not planning_price_usable(q, market_closed=True)):
             label = (render_explanation("leg_label_quote_unusable", health=q.health) if q.ltp is not None
                      else render_explanation("leg_label_quote_no_price"))
