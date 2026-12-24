@@ -31,6 +31,7 @@ from types import SimpleNamespace
 from typing import Any
 
 from ofo.adjustment.approaches import ChainRow, EntryFacts, Position, PositionLeg, entry_facts_of
+from ofo.adjustment.preferences import PART_EXIT_COUNTS
 from ofo.charges import ChargeRates
 from ofo.charges.paper_charges import PaperFill, paper_charges
 from ofo.charges.round_trip import ChargesNotComputable
@@ -56,6 +57,7 @@ from ofo_app import (
     tracked_book,
     tracked_contracts,
 )
+from ofo_app import user_preferences_store as preferences_store
 from ofo_app.catalogue_store import StoredContract, load_contracts, load_futures
 from ofo_app.db import get_sessionmaker
 from ofo_app.errors import Failure
@@ -199,10 +201,13 @@ async def _tracked_on(db: Any, strategy_id: int, rates: ChargeRates | None,
     # expiry kind and today are set by the route from the market reader (the calendar and clock live there)
     # adjustments_used: the engine's adjustment history over the stored orders (the count the history page shows);
     # None when the history cannot be read (the compare's "-" with that reason, never 0)
-    used = history_count(orders, lambda cid: found[cid].stored is not None
-                         and found[cid].stored.listed.contract.instrument_type in _OPTION_TYPES)
+    def is_option(cid: int) -> bool:
+        return found[cid].stored is not None and found[cid].stored.listed.contract.instrument_type in _OPTION_TYPES
+
+    baskets = history_count(orders, is_option)
+    used = await counted_adjustments(db, current_user_ref(), orders, is_option)
     return Tracked(Position(underlying, lot, kind, datetime.date.min, tuple(legs)), booked, paid,
-                   adjustments_used=used, entered_at=entered_at(orders), paid_exact=paid_exact,
+                   adjustments_used=used, basket_count=baskets, entered_at=entered_at(orders), paid_exact=paid_exact,
                    entry_position=entry_position_of(orders, found), stop_base=base, entry_stop_base=fresh,
                    contract_gone=gone)
 
@@ -414,7 +419,7 @@ def closed_at_of(orders: Any) -> datetime.datetime | None:
     return max(times) if times else None
 
 
-def history_count(orders: Any, is_option: Any) -> int | None:
+def history_count(orders: Any, is_option: Any, part_exit_counts: bool = True) -> int | None:
     """``adjustment_history(...).totals.adjustments_used`` over the stored paper orders (REQ-156 AC-2; the one
     counter the history page uses). No adjustment yet -> 0; the history cannot be read (a contract with no stored row,
     an order the engine refuses) -> None, logged; closed-and-reopened legs are never counted by guess."""
@@ -422,11 +427,29 @@ def history_count(orders: Any, is_option: Any) -> int | None:
         history = ah.adjustment_history(
             [ah.HistoryOrder(str(o.order.contract_id), o.order.side, o.order.quantity, o.order.price,
                              o.order.kind, o.order.placed_at, is_option=bool(is_option(o.order.contract_id)))
-             for o in orders], {}, adjustments_max=None)
+             for o in orders], {}, adjustments_max=None, part_exit_counts=part_exit_counts)
     except (ValueError, KeyError, AttributeError, TypeError):
         log.exception("adjustment history unreadable: adjustments used not available")
         return None
     return history.totals.adjustments_used
+
+
+_PART_EXIT_NOT_COUNTED = 2  # registry.json choice "No"
+
+
+async def part_exits_count(db: Any, user_ref: str) -> bool:
+    """ADR-358: does a part exit use up an adjustment for this user? Default (and unreadable): yes, as ADR-255."""
+    return await preferences_store.value_or_default(db, user_ref, PART_EXIT_COUNTS) != _PART_EXIT_NOT_COUNTED
+
+
+async def counted_adjustments(db: Any, user_ref: str, orders: Any, is_option: Any) -> int | None:
+    """The adjustments used against the plan's maximum, by the owner's setting. It is read only when the history holds
+    a part exit that the answer depends on. ``history_count`` stays the basket number (rule memory, ADR-258)."""
+    baskets = history_count(orders, is_option)
+    without = history_count(orders, is_option, part_exit_counts=False)
+    if baskets is None or without == baskets or await part_exits_count(db, user_ref):
+        return baskets
+    return without
 
 
 class _GuardsUnreadable:

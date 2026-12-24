@@ -70,7 +70,7 @@ async def check_adjustment_limit(db: Any, user_ref: str, strategy_id: int,  # no
     number > the plan's maximum and opens or adds to a leg (ADR-318 (5): a batch of reducing orders passes), over the
     ``existing`` stored rows. No stored order before (the entry) or a batch that adds no adjustment -> returns without
     reading the plan."""
-    from ofo_app.adjustment_readers import history_count  # noqa: PLC0415 - it imports the route layer
+    from ofo_app.adjustment_readers import counted_adjustments  # noqa: PLC0415 - it imports the route layer
     if not existing:
         return
     after_orders = [*existing, *(SimpleNamespace(order=o) for o in new)]
@@ -79,7 +79,8 @@ async def check_adjustment_limit(db: Any, user_ref: str, strategy_id: int,  # no
     found = {c.contract_id: c for c in await tracked_contracts.resolve(
         db, sorted({o.order.contract_id for o in existing} | {o.contract_id for o in new}))}
     is_option = _is_option(found)
-    before, after = history_count(existing, is_option), history_count(after_orders, is_option)
+    before = await counted_adjustments(db, user_ref, existing, is_option)
+    after = await counted_adjustments(db, user_ref, after_orders, is_option)
     if after is None:
         raise _unread()
     if before is not None and after <= before:
@@ -115,10 +116,10 @@ async def next_adjustment_block(db: Any, user_ref: str, strategy_id: int, existi
     """D-04 (TR-039): what ``check_adjustment_limit`` would answer to a NEXT batch that opens or adds to a leg, said
     before it is sent (the paper book reply). None = it would be taken (or no leg is open: the closed-strategy rule
     answers that one). ``found`` resolves the contracts of ``existing`` (the stored rows)."""
-    from ofo_app.adjustment_readers import history_count  # noqa: PLC0415 - it imports the route layer
+    from ofo_app.adjustment_readers import counted_adjustments  # noqa: PLC0415 - it imports the route layer
     if not any(p.net_quantity for p in net_positions([o.order.as_paper() for o in existing], {}).positions):
         return None
-    used = history_count(existing, _is_option(found))
+    used = await counted_adjustments(db, user_ref, existing, _is_option(found))
     try:
         if used is None:
             raise _unread()

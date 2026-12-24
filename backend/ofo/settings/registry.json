@@ -893,7 +893,6 @@
     },
     {
       "key": "adjustments.part_exit_counts",
-      "offered": false,
       "group": "Adjustment defaults",
       "label": "Part exits count as an adjustment",
       "unit": "choice",

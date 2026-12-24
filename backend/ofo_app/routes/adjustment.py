@@ -113,6 +113,9 @@ class Tracked:
     booked: Decimal | None
     paid_charges: Decimal | None
     adjustments_used: int | None = None  # None: the count could not be read (the compare shows "-" with the reason)
+    #: ADR-258 / ADR-358: the baskets after the entry, part exits included whatever the owner counts: the rule
+    #: memory's starting point. None: as ``adjustments_used``
+    basket_count: int | None = None
     #: GC-IC1 6a (S-12, ADR-240 (3)): when the strategy was entered (its first stored order); None = not known
     entered_at: datetime.datetime | None = None
     #: ADR-276: the strategy is a real (broker) book: the app reads no charges paid on it, so ``paid_charges`` is None
@@ -950,7 +953,8 @@ async def _compare_reply(columns: list[Column], tracked: Tracked, spot: Decimal,
     warn_pct, warn_off = warn_threshold(guards)  # REQ-159 AC-6: no playbook / no level -> no warning and a reason
     ctx = Context(position, spot, market.chain, rates, pop_on, before_margin, market.leg_greeks,
                   tracked.adjustments_used, prefs.compare, limits, plan_max(guards), warn_pct, warn_off,
-                  leg_decay_left=market.leg_decay_left)
+                  leg_decay_left=market.leg_decay_left,
+                  part_exits_count=prefs.part_exits_count)
     out = _compare_block(compare(columns, ctx, before.after, before.charges_known, before.near))
     # D-21 (ADR-320 (3)): the "What changes" block of each built approach, against the position as it stands (the Before
     # priced above: the same legs as "No change", so the block and the table read one engine answer)

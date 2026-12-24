@@ -180,6 +180,7 @@ class StrategyState:
     day_open: Decimal | None = None
     prev_close: Decimal | None = None
     adjustments_used: int | None = None
+    basket_count: int | None = None  # ADR-258 / ADR-358: the starting point's number; None = ``adjustments_used``
     expiry_pnl_at_spot: Decimal | None = None  # T-02: whole-trade P&L at expiry if spot stays here
     tighten_percent: Decimal | None = None  # the due day rule's X ("Tighten every trigger by X%")
     prices_fresh: bool | None = None  # T-21: True only when the prices are fresh; None = unknown

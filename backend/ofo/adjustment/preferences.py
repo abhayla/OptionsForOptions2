@@ -88,6 +88,7 @@ class Preferences:
     near_level_percent: Decimal
     gap_until: str  # "HH:MM"
     compare: CompareView
+    part_exits_count: bool = True  # ADR-358, ADR-255
 
 
 def from_values(values: Mapping[str, Decimal]) -> Preferences:
@@ -103,4 +104,5 @@ def from_values(values: Mapping[str, Decimal]) -> Preferences:
                       near_level_percent=v(NEAR_LEVEL_PERCENT))
     compare = CompareView(v(COMPARE_RANGE_PERCENT), int(v(COMPARE_STEPS)), v(COMPARE_MOVE_SMALL),
                           v(COMPARE_MOVE_LARGE))
-    return Preferences(approach, v(NEAR_LEVEL_PERCENT), hhmm_text(v(GAP_AT_OPEN_UNTIL)), compare)
+    return Preferences(approach, v(NEAR_LEVEL_PERCENT), hhmm_text(v(GAP_AT_OPEN_UNTIL)), compare,
+                       values.get(PART_EXIT_COUNTS) != 2)

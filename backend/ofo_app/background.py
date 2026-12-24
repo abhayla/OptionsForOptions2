@@ -1871,7 +1871,7 @@ class Worker:
         sid = w.strategy_id
         load = self._gate_load.get(sid)
         stored = {} if load is None else load.rule_memory
-        marker = check.rule_marker(state.adjustments_used, stored)
+        marker = check.rule_marker(check.starting_point(state), stored)
         last = self._memory.get(sid)
         memory = last[1] if last is not None and last[0] == marker else None
         known = memory if memory is not None else {
@@ -1925,7 +1925,7 @@ class Worker:
             return  # the memory stays unknown until the newer one is written (a dropped one: re-checked anew)
         load = self._gate_load.get(sid)
         # a state with no count (None) keeps the newest stored starting point, as the check (rule_marker), never a crash
-        self._memory[sid] = (check.rule_marker(getattr(state, "adjustments_used", None),
+        self._memory[sid] = (check.rule_marker(check.starting_point(state),
                                                {} if load is None else load.rule_memory),
                              dict(ev.memory))
         self._written[sid] = _write_key(ev)
@@ -2454,7 +2454,11 @@ def _count_of(tracked: Any) -> int | None:
 def _position_changed(old: Watched | None, new: Watched) -> bool:
     """A basket was booked since ``old`` was read, seen in this process: it resets the strategy's gate memory even
     when no record was open (open alerts stay: ADR-330 (3))."""
-    a, b = _count_of(old and old.tracked), _count_of(new.tracked)
+    def baskets(w: Watched | None) -> int | None:  # ADR-358: a part exit that does not count still changed the legs
+        found = getattr(w and w.tracked, "basket_count", None)
+        return _count_of(w and w.tracked) if found is None else found
+
+    a, b = baskets(old), baskets(new)
     return a is not None and b is not None and a != b
 
 
