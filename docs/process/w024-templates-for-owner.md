@@ -258,7 +258,9 @@ Every platform message template, as written. `{name}` is a typed slot filled at 
 | `summary_lose_at_most` | values_seen | At most {amount} at expiry, before charges and taxes. |
 | `summary_make_unlimited` | values_seen | Your profit has no fixed limit if {index} rises far enough by expiry. |
 | `summary_make_none` | values_seen | This strategy cannot make money at expiry. |
-| `summary_make_none_after_charges` | values_seen | Charges and taxes of about {charges} use up all of the {before} this strategy can make at expiry. (issue #713, ADR-346 proposed) - pending owner read |
+| `summary_make_none_after_charges` | values_seen | If you exit before expiry, charges and taxes of about {charges} use up all of the {before} this strategy can make. (issue #713, ADR-346 proposed) - pending owner read |
+| `summary_make_none_exit_now` | values_seen | If exited now, charges and taxes of about {charges} use up all of the {before} this strategy can make. (issue #713, ADR-346 proposed) - pending owner read |
+| `summary_make_at_most_exit_now` | values_seen | At most {amount} if exited now, including about {charges} of charges and taxes. (issue #713, ADR-346 proposed) - pending owner read |
 | `paper_leg_stop_bare_part` | values_seen | If this stop fires, the sold {leg} has {bare} of {sold} lots without protection. (issue #825, ADR-347 proposed) - pending owner read |
 | `paper_leg_stop_less_cover_one` | values_seen | If this stop fires, the sold {leg} is left with less protection. (issue #825, ADR-347 proposed) - pending owner read |
 | `summary_make_at_most` | values_seen | At most {amount} at expiry, before charges and taxes. |

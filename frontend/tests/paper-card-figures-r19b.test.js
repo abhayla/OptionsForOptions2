@@ -96,7 +96,7 @@ describe('the card figures (the real reply)', () => {
   })
 
   it('#713: a Max Profit that is not above zero has the server sentence beside it; a profit has none', async () => {
-    const note = 'Charges and taxes of about ₹191.01 use up all of the ₹156.00 this strategy can make at expiry.'
+    const note = 'If you exit before expiry, charges and taxes of about ₹191.01 use up all of the ₹156.00 this strategy can make.'
     const reply = clone(PAUSED)
     Object.assign(open(reply), { max_profit_text: '−35.01', max_profit_note_text: note })
     answers['GET /paper/strategies'] = ok(reply)

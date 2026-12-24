@@ -1172,7 +1172,15 @@
     "reviewed": "owner read 2026-11-02 (accepted after independent screen, not read line by line)"
   },
   "explanation:summary_make_none_after_charges": {
-    "sha256": "0ac827d14fb6e1fce6b5a3c83595cc92846c943f9bee46bde4d9dd9769130bd5",
+    "sha256": "49edcc08715d0b558af368b23276f160f4e2d462f774927c2d182cc9809e8a63",
+    "reviewed": "pending owner read"
+  },
+  "explanation:summary_make_none_exit_now": {
+    "sha256": "cd30b46da44eaa52c307d23efc3a0c43419c625fba73e3a77f6882e4f979f79e",
+    "reviewed": "pending owner read"
+  },
+  "explanation:summary_make_at_most_exit_now": {
+    "sha256": "146af099b644955d22b4cbf3999c10745aa10ef68104408e5ede90fdeae0c8e3",
     "reviewed": "pending owner read"
   },
   "explanation:summary_make_at_most_with_charges": {

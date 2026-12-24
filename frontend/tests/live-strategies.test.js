@@ -177,7 +177,7 @@ describe('A3 (ADR-177, ADR-212): the one market-closed banner comes from the pag
 
 describe('#713: a Max Profit that is not above zero says why', () => {
   it('the server sentence is on the card; a reply without it (a profit) has no line', async () => {
-    const note = 'Charges and taxes of about ₹191.01 use up all of the ₹156.00 this strategy can make at expiry.'
+    const note = 'If you exit before expiry, charges and taxes of about ₹191.01 use up all of the ₹156.00 this strategy can make.'
     const w = await mountPage()
     openAll()
     const line = () => cards(w)[0].find('[data-testid="live-max-profit-note"]')

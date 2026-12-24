@@ -236,7 +236,8 @@ def test_guard_charges_that_wipe_out_the_profit_say_so_with_both_amounts(replaye
                        stamp_buy_rate=D("0.00003"), gst_rate=D("0.18"), read_on=date(2026, 10, 15),
                        source_url="https://zerodha.com/charges")
     _, out = outcome_of(replayed, huge)
-    said = "Charges and taxes of about ₹9,466.30 use up all of the ₹4,754.75 this strategy can make at expiry."
+    said = ("If you exit before expiry, charges and taxes of about ₹9,466.30 use up all of the ₹4,754.75 this "
+            "strategy can make.")
     assert out.summary.what_can_i_make == out.summary.max_profit_note_text == said
     assert outcome_of(replayed, RATES)[1].summary.max_profit_note_text is None  # the real rates leave a profit
 

@@ -2014,8 +2014,15 @@ _EXPLANATIONS: tuple[ExplanationTemplate, ...] = (
     ExplanationTemplate("summary_make_none", "values_seen", "This strategy cannot make money at expiry."),
     # issue #713 (ADR-346 proposed): a Max Profit at or below zero only because of the charges says so, both amounts named
     ExplanationTemplate("summary_make_none_after_charges", "values_seen",
-                        "Charges and taxes of about {charges} use up all of the {before} this strategy can make at "
-                        "expiry.", {"charges": Rupees, "before": Rupees}),
+                        "If you exit before expiry, charges and taxes of about {charges} use up all of the {before} "
+                        "this strategy can make.", {"charges": Rupees, "before": Rupees}),
+    # ... and beside the expiry-day pair (ADR-320 (2)) both sentences describe the "If exited now" figure
+    ExplanationTemplate("summary_make_none_exit_now", "values_seen",
+                        "If exited now, charges and taxes of about {charges} use up all of the {before} this strategy "
+                        "can make.", {"charges": Rupees, "before": Rupees}),
+    ExplanationTemplate("summary_make_at_most_exit_now", "values_seen",
+                        "At most {amount} if exited now, including about {charges} of charges and taxes.",
+                        {"amount": Rupees, "charges": Rupees}),
     # G-065 (REQ-148 AC-4/AC-6, ADR-143 (1), REQ-083 AC-3): legs on more than one expiry have no exact at-expiry payoff;
     # the worst-case line is ADR-143's own words, also the At Expiry chart's reason
     ExplanationTemplate("mixed_expiry_worst_case", "values_seen",

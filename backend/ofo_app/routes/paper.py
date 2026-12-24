@@ -748,7 +748,7 @@ def _closing_reasons(orders: Sequence[paper_store.StoredOrder]) -> dict[tuple[in
             if o.order.kind in ("stop", "settle") and o.order.reason}
 
 
-def _exit_text(exit_: Decimal, fills: int) -> Any:
+def exit_text(exit_: Decimal, fills: int) -> Any:
     """N-28 (ADR-330 (27)): the bare price for one exit, "174.73 (avg of 2)" for an average over several exits."""
     if fills <= 1:
         return price_text(exit_)
@@ -760,7 +760,7 @@ def closed_figures_row(leg: ClosedLeg, identity: tuple) -> dict:
     entry, exit_ = shown_price(leg.average_entry), shown_price(leg.average_exit)
     return {"contract_id": int(leg.instrument_id), "contract_text": describe_contract(identity), "side": leg.side,
             "average_entry": entry, "average_entry_text": price_text(entry),
-            "average_exit": exit_, "average_exit_text": _exit_text(exit_, leg.exit_fills), "exit_fills": leg.exit_fills,
+            "average_exit": exit_, "average_exit_text": exit_text(exit_, leg.exit_fills), "exit_fills": leg.exit_fills,
             "booked": _exact(leg.booked), "booked_text": _signed(leg.booked),
             "opened_at": leg.opened_at, "closed_at": leg.closed_at}
 
@@ -899,15 +899,15 @@ def _extremes(orders: Sequence[paper_store.StoredOrder], found: dict[int, tracke
     closed_id = "paper_closed_result" if paid is not None else "paper_closed_result_before"
     out["closed_text"] = (render_explanation(closed_id, result=got.max_profit)
                           if closed and isinstance(got.max_profit, Decimal) else None)
-    words = closed_words(out["closed_text"]) if closed else whole_trade_words(underlying, view, terms, got, charges)
-    out |= words.reply_fields()  # #957: the sentences and the ratio of exactly the figures above
     held = None
     nearest = min((terms[p.instrument_id].expiry for p in view.positions if p.net_quantity), default=None)
     if today is not None and nearest == today and split.profit_left_after is not None:
         held = expiry_hold(book_extremes(view, terms, live), after)
     for i, name in enumerate(("max_profit_hold", "profit_left_hold")):
         out[name], out[f"{name}_text"] = _extreme(None if held is None else held[i])
-    return out
+    words = closed_words(out["closed_text"]) if closed else whole_trade_words(
+        underlying, view, terms, got, charges, exit_now=held is not None)
+    return out | words.reply_fields()  # #957: the sentences and the ratio of exactly the figures above
 
 
 def _breakevens(orders: Sequence[paper_store.StoredOrder], found: dict[int, tracked_contracts.TrackedContract],

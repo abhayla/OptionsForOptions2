@@ -5,7 +5,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import SummaryCards from '@/components/strategy/SummaryCards.vue'
 
-const NOTE = 'Charges and taxes of about ₹191.01 use up all of the ₹156.00 this strategy can make at expiry.'
+const NOTE = 'If you exit before expiry, charges and taxes of about ₹191.01 use up all of the ₹156.00 this strategy can make.'
 beforeEach(() => setActivePinia(createPinia()))
 
 describe('#713: the note beside Max Profit', () => {

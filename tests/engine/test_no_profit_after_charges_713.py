@@ -12,8 +12,8 @@ from decimal import Decimal as D
 from pathlib import Path
 
 import pytest
-from ofo.engine.extremes import ContractTerms
-from ofo.engine.extremes_charges import max_after_charges, open_round_trip_charges
+from ofo.engine.extremes import ContractTerms, book_extremes
+from ofo.engine.extremes_charges import max_after_charges, open_round_trip_charges, with_charges
 from ofo.engine.legs import Instrument
 from ofo.engine.orderbook import PaperOrder, net_positions
 from ofo.outcome.money import reward_risk
@@ -29,7 +29,10 @@ PE, CE = Instrument.PE, Instrument.CE
 #: PATH-31's strikes (tests/fixtures/adjust_paths/PATH-31.json), long put, short put, short call, long call
 TERMS = {"1": ContractTerms(PE, D(22950), EXPIRY), "2": ContractTerms(PE, D(23150), EXPIRY),
          "3": ContractTerms(CE, D(23500), EXPIRY), "4": ContractTerms(CE, D(23700), EXPIRY)}
-EATEN = "Charges and taxes of about ₹191.01 use up all of the ₹156.00 this strategy can make at expiry."
+EATEN = ("If you exit before expiry, charges and taxes of about ₹191.01 use up all of the ₹156.00 this strategy can "
+         "make.")
+EATEN_NOW = EATEN.replace("If you exit before expiry", "If exited now")
+BOOKED_0 = "Whole trade: the booked P&L of Rs 0.00 is included."
 NONE = "This strategy cannot make money at expiry."
 
 
@@ -57,8 +60,27 @@ def test_core_a_thin_credit_condor_gives_the_first_cards_minus_35_01_and_says_wh
     assert (got.max_profit, charges) == (D("-35.01"), D("191.01"))
     assert str(no_profit_words(got.max_profit, charges)) == EATEN
     words = whole_trade_words("NIFTY", view, TERMS, got, charges)
-    assert str(words.what_can_i_make) == f"{EATEN} Whole trade: the booked P&L of Rs 0.00 is included."
-    assert str(words.max_profit_note_text) == str(words.reward_risk_reason) == EATEN
+    assert str(words.what_can_i_make) == f"{EATEN} {BOOKED_0}"
+    assert str(words.max_profit_note_text) == str(words.reward_risk_reason) == f"{EATEN} {BOOKED_0}"
+    now = whole_trade_words("NIFTY", view, TERMS, got, charges, exit_now=True)  # beside the ADR-320 (2) pair
+    assert (str(now.what_can_i_make) == str(now.max_profit_note_text) == str(now.reward_risk_reason)
+            == f"{EATEN_NOW} {BOOKED_0}")
+
+
+def test_a_booked_loss_is_named_wherever_the_note_stands():
+    """ADR-338 (1). The same condor after a booked loss of 6,019.00 (65 units of contract 4 lost 92.60 each): 156.00 -
+    6,019.00 is below zero before any charge, so the sentence blames no charges and the booked loss is named; with a
+    booked loss of 100.10 (1.54 each) 55.90 is left before the charges."""
+    for last, said in (("7.40", NONE), ("98.46", EATEN.replace("156.00", "55.90"))):
+        orders = [PaperOrder("4", "BUY", 65, D("100"), "open", AT),
+                  PaperOrder("4", "SELL", 65, D(last), "exit", AT),
+                  *_condor(65, "2.75", "3.90", "4.45", "3.20")]
+        view = net_positions(orders, {})
+        got = with_charges(book_extremes(view, TERMS, {}), D("191.01"))
+        words = whole_trade_words("NIFTY", view, TERMS, got, D("191.01"))
+        loss = {"7.40": "6,019.00", "98.46": "100.10"}[last]
+        want = f"{said} Whole trade: the booked P&L of \u2212Rs {loss} is included."
+        assert {str(words.what_can_i_make), str(words.max_profit_note_text), str(words.reward_risk_reason)} == {want}
 
 
 def test_the_path_31_card_is_ten_orders_at_five_paise_with_no_credit():
@@ -72,7 +94,7 @@ def test_the_path_31_card_is_ten_orders_at_five_paise_with_no_credit():
     view, got, charges = _figures(orders, str(paid), dict.fromkeys("1234", D("0.05")))
     assert (got.max_profit, charges) == (D("-236.07"), D("236.07"))
     note = whole_trade_words("NIFTY", view, TERMS, got, charges).max_profit_note_text
-    assert str(note) == NONE  # nothing for the charges to use up: 0 before them
+    assert str(note) == f"{NONE} {BOOKED_0}"  # nothing for the charges to use up: 0 before them
 
 
 @pytest.mark.parametrize(("net", "charges", "said"), [
