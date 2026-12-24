@@ -46,7 +46,7 @@ One line per decision, requirement and spec section. Read it before asking the o
 - ADR-358 2026-12-24: Status: proposed overall; the parts marked ACCEPTED are accepted. [extends ADR-245, ADR-264]
 - ADR-359 2026-12-24: OWNER, decision card, 24 Dec 2026 about 13:31 IST, asked "When you close a leg, should the leg's ot… [ADR-330 (3): these alerts no longer wait for an a…]
 - ADR-363 2026-12-24: PENDING OWNER READ. [extends ADR-356 (4) and (5)]
-- ADR-367 2026-12-24: PENDING OWNER READ. [REQ-136 AC-1 wording of two builder texts; no fig…]
+- ADR-367 2026-12-24: PENDING OWNER READ. [REQ-136 AC-1 wording of two builder texts and ADR…]
 
 ## Requirements (161)
 
