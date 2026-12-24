@@ -161,11 +161,11 @@ def listed_of(ctx: Any) -> list | None:
 def strategy_type(position: Position, spot: Decimal | None, listed: list | None) -> str | None:
     gap = None if listed is None else strike_gap_of(listed, position.underlying, {x.expiry for x in position.legs})
     ref = reference_spot(position, spot, gap)
-    legs = _engine_legs(position)  # quantities: 75 sold against 65 bought is no template, 10 units are not covered
-    found = type_of(legs, ref, gap)
+    legs, lots = _engine_legs(position), [x.lots for x in position.legs]  # lots: read across two expiries only
+    found = type_of(legs, ref, gap, counts=lots)
     if found is None and spot is None and ref is not None and gap is not None:
         for nearby in (ref - gap, ref + gap):  # no spot: the middle of the strikes is only a guess (as the leg editor)
-            if (found := type_of(legs, nearby, gap)) is not None:
+            if (found := type_of(legs, nearby, gap, counts=lots)) is not None:
                 break
     return found
 
