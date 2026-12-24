@@ -53,7 +53,7 @@ from ofo.reconciliation.compare import ReconciliationError
 from ofo.reconciliation.positions import is_flat_row, position_line_from_kite_row
 from ofo.strategy.definition import DefinitionLeg, StrategyDefinition
 from ofo.strategy.versions import Position, StrategyRecord, VersionError
-from ofo.strategy.matching import MatchResult, match
+from ofo.strategy.matching import MatchResult, lot_counts, match
 from ofo.strategy.model import Template, TemplateError
 from ofo.money import PAISE as _PAISE
 
@@ -251,7 +251,8 @@ def _make_labeller(catalogue: Catalogue, templates: Iterable[Template] | None, s
         try:
             gap = catalogue.strike_gap(name, min(p.expiry for p in positions))
             legs = [p.leg(_PAISE) for p in positions]  # the shape needs strikes and sides, not the entry price
-            result = match(legs, spot=spot, strike_gap=gap, templates=template_list)
+            result = match(legs, spot=spot, strike_gap=gap, templates=template_list,
+                           counts=lot_counts((abs(p.net_quantity), p.lot_size) for p in positions))
         except (ValueError, TemplateError):  # no strike gap, an off-grid strike, an ambiguous catalogue: no label
             return None
         return result.label if isinstance(result, MatchResult) else None

@@ -122,9 +122,9 @@ def net_delta_per_lot(legs: Sequence[tuple[Greeks, Action, int, int | None]]) ->
     Each leg is ``(per-unit engine Greeks, BUY / SELL, lots, its own lot size)``; it is signed and scaled by the
     table's own ``position_greeks`` (per-unit x units x sign) and summed by ``greeks_total`` (one engine sum,
     ADR-008). With one lot size this is |net delta in lots| / lots of the largest leg; with two (75 and 65) the units
-    decide, so a 75-lot contract weighs more than a 65-lot one. Example (one lot size): SELL 2 lots of a 0.35
-    call, BUY 2 lots of a 0.20 call, SELL 2 lots of a -0.10 put, BUY 2 lots of a -0.05 put: net (-0.70 + 0.40 + 0.20 - 0.10) = -0.20 lots
-    of delta, per lot 0.20 / 2 = 0.10. No leg, a lot count or lot size that is not a positive int, or a non-finite
-    delta is refused with ValueError (never a zero)."""
+    decide, so a 75-lot contract weighs more than a 65-lot one. Example (one lot size): SELL 2 lots of a 0.35 call,
+    BUY 2 lots of a 0.20 call, SELL 2 lots of a -0.10 put, BUY 2 lots of a -0.05 put: net (-0.70 + 0.40 + 0.20 - 0.10)
+    = -0.20 lots of delta, per lot 0.20 / 2 = 0.10. No leg, a lot count or lot size that is not a positive int, or a
+    non-finite delta is refused with ValueError (never a zero)."""
     total = position_total(legs)
     return abs(total.delta), Decimal(max(_units(lots, lot_size) for _, _, lots, lot_size in legs))

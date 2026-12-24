@@ -24,14 +24,21 @@ from ofo.adjustment import playbook_eval as pe
 from ofo.adjustment.preferences import from_values
 from ofo.charges import ChargeOrder, charges_for_orders
 from ofo.charges.round_trip import charge_segment
+from ofo.engine.legs import Action, Instrument, Leg
+from ofo.engine.product import Product
 from ofo.engine.whole_trade import near_pnl_at
+from ofo.instruments.catalogue import Catalogue
 from ofo.marketdata.spot_source import SpotAnswer
+from ofo.reconciliation import grouping
+from ofo.reconciliation.grouping import SuggestedPosition
 from ofo.settings import defaults
+from ofo.tracking import paper
 from ofo_app import adjustment_check as check
 from ofo_app import adjustment_readers as readers
 from ofo_app import delta_neutral_reply, paper_book, scenario_mode, tracked_contracts
 from ofo_app.routes import adjustment as route
-from ofo_app.routes import outcome
+from ofo_app.routes import leg_edit, outcome, tracking
+from ofo_app.routes.leg_edit import cached_templates
 from test_adjustment_approaches_route import client_for, gen, load, post
 
 NEAR, FAR = "NIFTY26N0323000CE", "NIFTY26N0923000CE"
@@ -148,3 +155,54 @@ def test_the_delta_neutral_lots_are_counted_in_the_lot_size_of_the_contract_name
     assert got["option_remaining"] == (net + got["option_lots"] * 75 * unit).quantize(D("0.0001"))
     assert got["future_lots"] == int((-net / 65).quantize(D(1)))
     assert got["future_remaining"] == (net + got["future_lots"] * 65).quantize(D("0.0001"))
+
+
+def _one_lot_each(mixed) -> route.Position:
+    p = mixed.tracked.position
+    return dataclasses.replace(p, legs=tuple(dataclasses.replace(x, lots=1) for x in p.legs))
+
+
+def test_a_one_lot_calendar_of_two_lot_sizes_is_still_a_calendar(mixed):
+    """75 units against 65 is one lot each: the calendar's own rules apply. 2 lots against 1 is no template."""
+    listed = scenario_mode.load("ADJ-37").provider.instrument_master()
+    spot = D(mixed.sc["market"]["spot"])
+    assert check.strategy_type(_one_lot_each(mixed), spot, listed) == "calendar"
+    assert check.strategy_type(_one_lot_each(mixed), None, listed) == "calendar"
+    assert check.strategy_type(mixed.tracked.position, spot, listed) is None
+
+
+def test_the_builder_the_tracking_page_and_the_import_label_read_the_shape_in_lots(mixed):
+    scene = scenario_mode.load("ADJ-37")
+    ctx = outcome.MarketContext(scene.provider, scene.clock, scene.rate)
+    contracts = {lc.broker_refs[0].broker_symbol: lc for lc in scene.provider.instrument_master()}
+    cat, spot = Catalogue(), D(mixed.sc["market"]["spot"])
+    cat.load(contracts.values())
+    legs, tracked, held = [], [], []
+    for symbol, side, price in ((NEAR, "SELL", "180.80"), (FAR, "BUY", "256.65")):
+        c = contracts[symbol].contract
+        leg = Leg(Action(side), Instrument.CE, c.strike, c.expiry, c.lot_size, D(price))
+        legs.append(leg_edit.edit.EditLeg(leg, lots=1, base_lots=1))
+        tracked.append(paper.TrackedLeg(symbol, leg.action, leg.instrument, leg.strike, leg.expiry, leg.quantity,
+                                        leg.entry_price, T0, c.lot_size))
+        held.append(SuggestedPosition(symbol, symbol, "NIFTY", leg.instrument, leg.strike, leg.expiry,
+                                      -c.lot_size if side == "SELL" else c.lot_size, leg.entry_price, Product.NRML,
+                                      c.lot_size, c.tick_size))
+    template, _hedged = leg_edit.shape_and_marks(cat, ctx, "NIFTY", legs)
+    assert template is not None and template.id == "calendar_spread"
+    book, view = NS(legs=[NS(exited=False)] * 2), NS(index=NS(price=spot))
+    assert tracking._playbook_type(ctx, "NIFTY", tracked, book, view) == "calendar"
+    label = grouping._make_labeller(cat, cached_templates(), {"NIFTY": spot})
+    assert label(held) == "Long Calendar with Calls"
+
+
+def test_the_entry_guide_reads_the_shape_in_lots(mixed, monkeypatch):
+    seen = []
+    monkeypatch.setattr(outcome, "entry_guide_for", lambda _deltas, stype: seen.append(stype))
+    scene = scenario_mode.load("ADJ-37")
+    ctx = outcome.MarketContext(scene.provider, scene.clock, scene.rate)
+    legs = [NS(action=Action(x.side), instrument=Instrument(x.type), strike=x.strike, expiry=x.expiry, lots=x.lots,
+               quantity=x.units, planned_entry=x.entry) for x in _one_lot_each(mixed).legs]
+    out = NS(state=outcome.OutcomeState.COMPUTED, sold_deltas=(D("0.5"),), legs=legs, underlying="NIFTY",
+             spot_level=D(mixed.sc["market"]["spot"]))
+    outcome.entry_guide_fields(out, ctx)
+    assert seen == ["calendar"]

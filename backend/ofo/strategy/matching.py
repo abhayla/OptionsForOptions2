@@ -22,13 +22,13 @@ from ofo.strategy.model import EXPIRY_SLOTS, Template, TemplateError, atm_strike
 
 CUSTOM_STRATEGY = "Custom Strategy"
 
-#: (action, instrument, strike offset from ATM in steps or None for futures, expiry rank) -> units.
+#: (action, instrument, strike offset from ATM in steps or None for futures, expiry rank) -> lots (or units).
 Shape = Mapping[tuple[Action, Instrument, "int | None", int], int]
 
 
 @dataclass(frozen=True)
 class MatchResult:
-    """The leg set is ``template`` at ``params``; each leg's units = ``base_quantity`` x its multiplier."""
+    """The leg set is ``template`` at ``params``; each leg's count = ``base_quantity`` x its multiplier."""
 
     template: Template
     params: Mapping[str, int]
@@ -58,14 +58,28 @@ class Custom:
         return CUSTOM_STRATEGY
 
 
-def shape_of(legs: Sequence[Leg], *, spot: Decimal, strike_gap: Decimal) -> dict | None:
-    """Merge legs into a :data:`Shape`; ``None`` when a strike is off the grid or expiries exceed the slots."""
+def lot_counts(held: Iterable[tuple[int, int | None]]) -> tuple[int, ...] | None:
+    """Each (quantity, lot size of its own contract) as whole lots, the ``counts`` of :func:`match`; None when a lot
+    size is not known or a quantity is not a whole number of lots (the quantities are then compared)."""
+    counts = []
+    for quantity, lot_size in held:
+        if not lot_size or quantity % lot_size:
+            return None
+        counts.append(quantity // lot_size)
+    return tuple(counts)
+
+
+def shape_of(legs: Sequence[Leg], *, spot: Decimal, strike_gap: Decimal,
+             counts: Sequence[int] | None = None) -> dict | None:
+    """Merge legs into a :data:`Shape`; ``None`` when a strike is off the grid or expiries exceed the slots.
+    ``counts``: each leg's lots. A template's ratio is in lots (1:1, 1:2), and two expiries can have two lot sizes
+    (75 and 65), so the quantities alone would make a 1:1 calendar a Custom Strategy; None compares quantities."""
     atm = atm_strike(spot, strike_gap)
     ranks = {expiry: i for i, expiry in enumerate(sorted({leg.expiry for leg in legs}))}
     if len(ranks) > len(EXPIRY_SLOTS):
         return None
     shape: dict = {}
-    for leg in legs:
+    for leg, count in zip(legs, [x.quantity for x in legs] if counts is None else counts, strict=True):
         offset = None
         if leg.instrument is not Instrument.FUT:
             steps = (leg.strike - atm) / strike_gap
@@ -73,7 +87,7 @@ def shape_of(legs: Sequence[Leg], *, spot: Decimal, strike_gap: Decimal) -> dict
                 return None
             offset = int(steps)
         key = (leg.action, leg.instrument, offset, ranks[leg.expiry])
-        shape[key] = shape.get(key, 0) + leg.quantity
+        shape[key] = shape.get(key, 0) + count
     return shape
 
 
@@ -142,12 +156,14 @@ def match(
     spot: Decimal,
     strike_gap: Decimal,
     templates: Iterable[Template],
+    counts: Sequence[int] | None = None,
 ) -> MatchResult | Custom:
-    """Which template (and parameters) ``legs`` are, measured from the ATM strike of ``spot``; else Custom."""
+    """Which template (and parameters) ``legs`` are, measured from the ATM strike of ``spot``; else Custom.
+    ``counts``: each leg's lots (:func:`shape_of`)."""
     leg_list = tuple(legs.legs if isinstance(legs, Strategy) else legs)
     if not leg_list or not all(isinstance(leg, Leg) for leg in leg_list):
         raise TemplateError("match needs a non-empty sequence of Leg")
-    shape = shape_of(leg_list, spot=spot, strike_gap=strike_gap)
+    shape = shape_of(leg_list, spot=spot, strike_gap=strike_gap, counts=counts)
     if shape is None:
         return Custom(nearest=())
     return match_shape(shape, templates)
