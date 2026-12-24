@@ -107,7 +107,7 @@ export function paperBookLeg(leg, legs, paperLegs) {
   if (own === undefined) return null
   const named = (legs ?? []).filter((l) => l?.instrument_id === leg.instrument_id).length
   return named === 1 && leg.action === own.action && String(leg.lots) === String(own.lots)
-    && !(own.planned_entry && leg.planned_entry && canonicalMoney(own.planned_entry) !== canonicalMoney(leg.planned_entry)) ? own : null // an entry typed over the fill (ADR-354 (5)) is not the book's leg
+    && !(own.planned_entry && leg.planned_entry && canonicalMoney(own.planned_entry) !== canonicalMoney(leg.planned_entry)) ? own : null // an entry typed over the fill (ADR-356 (3)) is not the book's leg
 }
 
 /** #744: the leg list's "now" price of a PAPER trade, by instrument id, through the same join (paperBookLeg): the book's LTP text for a leg
