@@ -20,8 +20,8 @@ _MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct",
 
 async def labels(conn: Any, rows: Sequence[tuple[int, str | None]]) -> dict[int, ExplanationText]:
     """strategy id -> "<name> (#<id>, <nearest open-leg expiry as D Mon>)" for (id, stored name) pairs, one batched
-    read for the paper trades (W-13), one read each only for a real book: the ONE label of every alert list and title
-    (Active, History, the paper alert records).
+    read for paper and real trades alike (W-13, #813; one read each only if the batch fails): the ONE label of
+    every alert list and title (Active, History, the paper alert records).
     Lane J merge 26 Nov: Lane P's second push built the same label in routes/alerts.py; the two are one here, with
     Lane P's rule (the NEAREST expiry among the open legs, paper or real book: adjustment_readers.nearest_expiry) and
     its failure rule. Answer states: stated -> with the expiry; no open leg / book unreadable / not found -> "(#<id>)"
@@ -30,7 +30,7 @@ async def labels(conn: Any, rows: Sequence[tuple[int, str | None]]) -> dict[int,
     out: dict[int, ExplanationText] = {}
     pairs = dict(rows)
     batch: dict[int, Any] = {}
-    try:  # W-13: ONE batched read for every paper trade (two statements whatever the count)
+    try:  # W-13, #813: ONE batched read for every trade (a fixed number of statements whatever the count)
         async with conn.begin_nested():
             batch = await readers.nearest_expiries(conn, list(pairs))
     except Exception:  # noqa: BLE001 - never stop the list: every trade falls back to its own read below
@@ -38,7 +38,7 @@ async def labels(conn: Any, rows: Sequence[tuple[int, str | None]]) -> dict[int,
     for sid, name in pairs.items():
         shown = sf.shown_name(name) if name else render_explanation("alert_title_unnamed", id=sid)
         expiry = batch.get(sid)
-        if sid not in batch:  # a real book, not this user's, nothing traded, or the batch failed: one read for it
+        if sid not in batch:  # the batch failed: one read for it
             try:
                 async with conn.begin_nested():  # a failed statement rolls back to here
                     expiry = await readers.nearest_expiry(conn, sid)
