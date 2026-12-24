@@ -61,7 +61,7 @@
       <!-- ADR-272 (3): the check's withheld state, in the server's words, instead of silence -->
       <!-- GC-ICFIX issue 12 (u241, ADR-272 (3), ADR-245): the rules line. A rule that is not checked says so with the server's reason;
            a rule that fired earlier and cleared keeps its line; a failed rule-check read says so; a quiet rule adds nothing. -->
-      <p v-if="checkStatus === 'failed'" class="mt-1 text-xs text-red-700" data-testid="rules-load-failed">{{ RULES_LOAD_FAILED_TEXT }}</p>
+      <p v-if="checkStatus === 'failed' && !closed" class="mt-1 text-xs text-red-700" data-testid="rules-load-failed">{{ RULES_LOAD_FAILED_TEXT }}</p>
       <p v-if="settledRecords.state === 'failed'" class="mt-1 text-xs text-red-700" data-testid="rules-earlier-failed">{{ RULES_LOAD_FAILED_TEXT }}</p>
       <ul v-if="notChecked.length || earlier.length" class="mt-1 space-y-0.5 text-xs text-ink-muted" data-testid="rules-line">
         <template v-for="g in notCheckedGroups" :key="g.reason">
@@ -189,7 +189,9 @@ const withheldText = computed(() => said(check.value?.withheld)) // the server s
 const typed = computed(() => !!check.value?.strategy_type)
 // issue 919: a fired stop line is a recorded fact; a plan save does not hide it while the check is read again
 const heldStops = ref([])
-const flags = computed(() => (typed.value ? (check.value.results ?? []) : heldStops.value)
+// an exited trade's check is not read again, so nothing would ever replace a held line or its failure line
+const closed = computed(() => view.value?.kind === 'exited')
+const flags = computed(() => (typed.value ? (check.value.results ?? []) : closed.value ? [] : heldStops.value)
   .filter((r) => r.kind === 'flag' && !dismissed.value.includes(r.suggestion_id)))
 const alreadyTrue = computed(() => (typed.value ? (check.value.results ?? []) : []).filter((r) => r.kind === 'already_true'))
 // item 90: a row the server sent no words for, never its raw rule id

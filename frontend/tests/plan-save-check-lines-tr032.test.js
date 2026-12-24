@@ -155,3 +155,18 @@ describe('919: a fired stop line stays through a plan save until the check answe
     expect(line(w).exists()).toBe(false)
   })
 })
+
+describe('919: once the trade is exited the held stop line and the failure line go', () => {
+  it('a save, a failed check read, then the exit', async () => {
+    checks = [check({ results: [flag('61.0000')] }), new Error('down')]
+    const w = await panel()
+    markSaved(7)
+    await flushPromises()
+    expect(t(w, 'playbook-flag-stop').exists()).toBe(true)
+    TRACK = { ...TRACK, state: 'EXITED' }
+    await tick()
+    await flushPromises()
+    expect(t(w, 'playbook-flag-stop').exists()).toBe(false)
+    expect(t(w, 'rules-load-failed').exists()).toBe(false)
+  })
+})
