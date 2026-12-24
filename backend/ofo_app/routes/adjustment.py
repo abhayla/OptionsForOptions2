@@ -50,6 +50,7 @@ from ofo.adjustment.approaches import (
     RollBasis,
     build_approach,
     is_no_change,
+    kind_of_expiry,
     side_variants,
     split_variant,
 )
@@ -304,11 +305,14 @@ def second_pass_ids(built: Sequence[ApproachLegs | None], market: MarketInputs, 
     wing's) lies past the first hold is caught in that one pass, not one strike per pass. Nothing unpriced -> []
     (no second pass, as before); no model or no target for the expiry kind -> the unpriced ids only."""
     extra = unpriced_ids(built, market)
-    target = cfg.target_short_delta.get(position.expiry_kind)
-    if not extra or not market.reach or target is None:
+    if not extra:
         return extra
     from ofo_app.adjustment_readers import delta_reach_ids  # noqa: PLC0415 - as above
-    reach = delta_reach_ids(market.chain, market.instrument_ids, position, market.reach, target)
+    reach: list[str] = []
+    for expiry, model in market.reach.items():  # ADR-360 (6): each expiry by its own weekly / monthly delta
+        kind = kind_of_expiry(position.expiry_kinds, position, expiry, position.expiry_kind)
+        if (target := cfg.target_short_delta.get(kind)) is not None:
+            reach += delta_reach_ids(market.chain, market.instrument_ids, position, {expiry: model}, target)
     return list(dict.fromkeys(extra + reach))
 
 
@@ -511,7 +515,8 @@ def as_of_market(tracked: Tracked, market: MarketInputs) -> Tracked:
     route and the playbook check's T-19 both build from this)."""
     return dataclasses.replace(tracked, position=dataclasses.replace(
         tracked.position, today=market.now.astimezone(IST).date(),
-        expiry_kind=market.expiry_kind or tracked.position.expiry_kind, booked=tracked.booked))  # ADR-238 (6)
+        expiry_kind=market.expiry_kind or tracked.position.expiry_kind, booked=tracked.booked,  # ADR-238 (6)
+        expiry_kinds=market.expiry_kinds))  # ADR-360 (6): a leg placed on another expiry reads that expiry's kind
 
 
 def with_basis(config: Config, roll_basis: RollBasis) -> Config:
@@ -924,8 +929,10 @@ def _say_setting(item: dict[str, Any], built: ApproachLegs | None,
                  user_values: Mapping[str, Decimal] | None, position: Position) -> None:
     """ADR-331 (7): which way picked the strike and whose number it used, on an approach that was answered."""
     if built is not None and "setting_words" in item:
-        item["setting_words"] = _setting_words(
-            built, _number_owners(user_values, position.expiry_kind, position.underlying))
+        # ADR-360 (6): whose number is asked of the expiry the roll landed on (the furthest one it trades)
+        landed = max((t.expiry for t in built.trades), default=min((x.expiry for x in position.legs), default=None))
+        kind = "" if landed is None else kind_of_expiry(position.expiry_kinds, position, landed, position.expiry_kind)
+        item["setting_words"] = _setting_words(built, _number_owners(user_values, kind, position.underlying))
 
 
 def shown_name(approach_id: str) -> Any:

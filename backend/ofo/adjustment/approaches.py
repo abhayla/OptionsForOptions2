@@ -347,6 +347,8 @@ class Position:
     today: datetime.date
     legs: tuple[PositionLeg, ...]
     booked: Decimal | None = None  # the P&L already booked (ADR-238 (6)); None = not known
+    #: ADR-360 (6): expiry -> weekly / monthly ("" = not known), read through ``kind_of_expiry``
+    expiry_kinds: Mapping[datetime.date, str] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -578,6 +580,10 @@ class _Builder:
                      self.p.legs[number - 1].entry, exact_entry=True)
         return LegValue(number, engine, self.p.underlying)
 
+    def kind_of(self, leg: PositionLeg) -> str:
+        """ADR-360 (6): weekly / monthly of the expiry ``leg`` is placed on (A-04: the next one); "" = not known."""
+        return kind_of_expiry(self.p.expiry_kinds, self.p, leg.expiry, self.p.expiry_kind)
+
     def price_of(self, leg: PositionLeg) -> Decimal:
         price = planned_price(self.rows.get((leg.expiry, leg.type, leg.strike)))
         if price is None:
@@ -645,7 +651,7 @@ class _Builder:
         if found.code == ROLL_ENTRY_DISTANCE:
             return self.entry_distance(leg, found)
         if found.code == ROLL_MARKET_PERCENT:
-            percent = self.cfg.roll_percent_from_market.get(self.p.expiry_kind)
+            percent = self.cfg.roll_percent_from_market.get(self.kind_of(leg))
             if percent is None:
                 raise _refusal("adjust_roll_basis_unreadable", leg=self.ref(leg))
             self.basis = (ROLL_MARKET_PERCENT, percent)
@@ -667,7 +673,7 @@ class _Builder:
             points = self.cfg.roll_points_without_delta[self.p.underlying]
             self.basis = ("points", points)
             return self.from_market(leg, points)
-        target = self.cfg.target_short_delta.get(self.p.expiry_kind)  # #857: unknown kind: a refusal, no KeyError
+        target = self.cfg.target_short_delta.get(self.kind_of(leg))  # #857: unknown kind: a refusal, no KeyError
         if target is None:
             raise _refusal("adjust_roll_basis_unreadable", leg=self.ref(leg))
         self.basis = ("delta", target)
