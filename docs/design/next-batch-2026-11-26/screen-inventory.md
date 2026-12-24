@@ -16,11 +16,11 @@ Companion: `screen-inventory.json` (machine-readable, same IDs). Extractor: `fro
 | of which unbuilt placeholder pages | 15 |
 | Distinct page components | 24 (plus the app shell and shared components, listed as their own sections) |
 | Pages whose first path carries controls | 21 |
-| **Controls (rows)** | **471** |
-| **Covered** (a test clicks, types in or asserts the control) | **372** |
-| **Not covered** | **99** |
+| **Controls (rows)** | **476** |
+| **Covered** (a test clicks, types in or asserts the control) | **375** |
+| **Not covered** | **101** |
 | **Spec-silent** | **0** |
-| Rows against screen-inventory.json | match (471 controls, one row each) |
+| Rows against screen-inventory.json | match (476 controls, one row each) |
 
 | Section (ID prefix) | Controls | Covered | Not covered | Spec-silent |
 |---|---|---|---|---|
@@ -34,7 +34,7 @@ Companion: `screen-inventory.json` (machine-readable, same IDs). Extractor: `fro
 | CREATE | 13 | 11 | 2 | 0 |
 | BUILD | 193 | 149 | 44 | 0 |
 | LIVE | 6 | 6 | 0 | 0 |
-| ADJ | 67 | 48 | 19 | 0 |
+| ADJ | 72 | 51 | 21 | 0 |
 | POS | 4 | 4 | 0 | 0 |
 | ADJOPP | 5 | 5 | 0 | 0 |
 | CHAIN | 24 | 24 | 0 | 0 |
@@ -686,6 +686,11 @@ Same page component also serves: `/strategy/builder`.
 | ADJ-65 | Approve `sys-approve` _(button)_ | src/components/adjustments/SystemPlaybookAdmin.vue:17 | button "Approve": Admin edit of a system playbook (reason required, saved as a new version, approve, restore). | REQ-169 | tests/system-playbook-admin.test.js › AC-3: a Draft shows Approve, which posts with a reason (acts)<br>tests/system-playbook-admin.test.js › with the admin flag off none of the three controls render and no admin (asserts) |  | none |
 | ADJ-66 | Restore this version `sys-restore-${v.version}` _(button)_ | src/components/adjustments/SystemPlaybookAdmin.vue:30 | button "Restore this version": Admin edit of a system playbook (reason required, saved as a new version, approve, restore). | REQ-169 | tests/system-playbook-admin.test.js › AC-2: Restore this version on version 1 posts to the restore route (acts)<br>tests/system-playbook-admin.test.js › with the admin flag off none of the three controls render and no admin (asserts) |  | none |
 | ADJ-67 | Retry `pb-load-retry` _(button)_ | src/pages/AdjustmentsPage.vue:39 | Retry the failed load of the playbook types, list and labels (beside the server's own line). With no server text the shared LoadFailed line and Retry (SHARED-02) show instead. | Board I-86 (D-TD-2) | tests/adjustment-preferences-tab.test.js (D-TD-2) | I-86 | none |
+| ADJ-68 | Target delta / Distance from the market / Same distance as at entry _(field)_ | src/components/adjustments/RollLanding.vue:55 | field "roll-basis": the choice of how a new sold strike is counted from the market (saved at once). | ADR-331; REQ-168 AC-1, AC-2 | tests/roll-landing-adr331.test.js › picking a way saves the choice and asks for a re-read (acts) |  | none |
+| ADJ-69 | {{WHEN[i]}} {{way.unit}} {{sourceWord(byKey[key].source)}} Save Reset to {{byKey[key].admin_default}} `roll-value-${key}` _(form)_ | src/components/adjustments/RollLanding.vue:64 | One roll value: typed and saved; a refused save shows the reason. | ADR-331; REQ-168 AC-1, AC-2 | tests/roll-landing-adr331.test.js › a refused value shows the server\'s sentence, keeps what was typed and asks for n (acts) |  | none |
+| ADJ-70 | {{WHEN[i]}} {{way.unit}} _(field)_ | src/components/adjustments/RollLanding.vue:66 | The value itself (delta or percent). | ADR-331; REQ-168 AC-1, AC-2 | tests/roll-landing-adr331.test.js › a refused value shows the server\'s sentence, keeps what was typed and asks for n (acts) |  | none |
+| ADJ-71 | Save `roll-save` _(button)_ | src/components/adjustments/RollLanding.vue:73 | Saves the typed value. | ADR-331; REQ-168 AC-1, AC-2 | NONE |  | none |
+| ADJ-72 | Reset to {{byKey[key].admin_default}} `roll-reset` _(button)_ | src/components/adjustments/RollLanding.vue:74 | Back to the admin default. | ADR-331; REQ-168 AC-1, AC-2 | NONE |  | none |
 
 ### `/positions/current-positions` - PositionsPage.vue
 

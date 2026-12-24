@@ -99,11 +99,15 @@ export function summaryLines(body, typeName, kind, labels) {
     { key: 'type', text: fill(t.type_line, { type: typeName, kind: t[`kind_${kind}`], stages: stages.map((s) => stageText(s, t)).join(', ') }) },
     { key: 'looks', text: t.looks_head, items: looks },
     ...(both.length ? [{ key: 'rules', text: t.rules_head, items: both }] : []),
-    { key: 'shows', text: fill(t.shows, { count: String(body.approaches?.applicable?.length ?? 0) }) },
+    { key: 'shows', text: fill(t.shows, { count: String((body.approaches?.applicable ?? []).filter(notRetired).length) }) },
     { key: 'days', text: t.days_head, items: days.length ? days : [t.days_none] },
     ...planLine(g, t),
   ]
 }
+
+/** ADR-331 (4): approaches that were removed. A stored playbook may still list one; the editor neither shows nor counts it. */
+export const RETIRED_APPROACHES = ['A-06']
+export const notRetired = (id) => !RETIRED_APPROACHES.includes(id)
 
 const present = (v) => v !== undefined && v !== null && v !== ''
 

@@ -18,7 +18,7 @@ from ofo.engine.extremes_charges import (
     with_charges,
 )
 from ofo.engine.legs import Action, Instrument, Leg
-from ofo.engine.metrics import strategy_metrics
+from ofo.engine.metrics import maximums_after_charges, strategy_metrics
 from ofo.engine.orderbook import BookView, PaperOrder, net_positions
 from ofo.engine.strategy import Strategy
 
@@ -47,7 +47,7 @@ def _builder_figures() -> tuple[Decimal, Decimal, Decimal]:
                               for _, kind, strike, side, price in LEGS))
     charges = round_trip_charges(strategy.legs, "NIFTY", RATES)
     m = strategy_metrics(strategy)
-    return m.max_profit - charges, m.max_loss + charges, charges  # outcome.service._summary, ADR-082 (2)
+    return *maximums_after_charges(m, charges), charges  # the engine call outcome.service._summary uses, ADR-082 (2)
 
 
 def test_core_paper_max_profit_and_loss_equal_the_builders_charges_inclusive_figures_to_the_paisa() -> None:

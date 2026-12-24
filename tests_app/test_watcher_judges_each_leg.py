@@ -45,7 +45,7 @@ async def test_642_the_worker_prices_the_next_expiry_as_the_screen_does(scn, sce
     costs = []
     for market in (screen, bg):
         built, priced = priced_approach("A-04", w.tracked, market, prov.spot.ltp, RATES, PREFS.approach,
-                                        roll_basis=BASIS)
+                                        roll_basis=BASIS, alerts={})
         assert priced is not None, built.refusal
         costs.append((built.trades, priced.adjustment_charges))
     assert costs[0] == costs[1]

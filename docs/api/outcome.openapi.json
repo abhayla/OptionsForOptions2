@@ -1614,6 +1614,15 @@
             ],
             "title": "Curve Includes Booked Text"
           },
+          "curve_booked_unreadable_text": {
+            "anyOf": [
+              {},
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Curve Booked Unreadable Text"
+          },
           "open_interest": {
             "anyOf": [
               {
@@ -2366,6 +2375,15 @@
             "type": "boolean",
             "title": "Max Profit At Zero",
             "default": false
+          },
+          "worst_result_text": {
+            "anyOf": [
+              {},
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Worst Result Text"
           },
           "breakevens": {
             "items": {

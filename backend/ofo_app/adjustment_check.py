@@ -47,16 +47,18 @@ from decimal import Decimal
 from types import SimpleNamespace
 from typing import Any, Final
 
-from ofo.adjustment import level_watch
+from ofo.adjustment import alert_lines, level_watch
 from ofo.adjustment import playbook_eval as pe
 from ofo.adjustment.approaches import (
     BASIS_CODES,
+    AlertLines,
     Config,
     EntryFacts,
     ExitInputs,
     Position,
     RollBasis,
     is_expiry_day,
+    strictest,
 )
 from ofo.adjustment.compare import Cheapest, Column, MarginRead, cheapest_approach
 from ofo.adjustment.offered import offered_now
@@ -320,6 +322,30 @@ def exit_inputs_of(guards: Mapping | None, position: Position, now: datetime.dat
     return pe.exit_inputs(body, guards, state)
 
 
+def alert_lines_of(body: Mapping | None, position: Position, market: MarketInputs,
+                   config: Config) -> dict[datetime.date, AlertLines]:
+    """ADR-331 (5): the alert lines a roll must clear, for the position's expiry and each later one the chain carries
+    (A-04 opens the next): the playbook's at that expiry's own stage, tightened as the check's; with no playbook the
+    user's "alert distance with no playbook"."""
+    ist = market.now.astimezone(IST)
+    hhmm = ist.strftime("%H:%M")
+    expiries = {x.expiry for x in position.legs} | {r.expiry for r in market.chain}
+    kind = market.expiry_kind or position.expiry_kind
+    out: dict[datetime.date, AlertLines] = {}
+    for expiry in expiries:
+        if not isinstance(body, Mapping):
+            out[expiry] = AlertLines(percent=config.near_level_percent)
+            continue
+        state = pe.StrategyState(stops=None, expiry_kind=kind or "weekly",  # type: ignore[arg-type]
+                                 days_left=(expiry - ist.date()).days if kind else None, hhmm=hhmm,
+                                 tighten_percent=_tighten(body, ist.date(), expiry, hhmm))
+        out[expiry] = alert_lines.from_playbook(body, state)
+    near = min((x.expiry for x in position.legs), default=None)
+    if near in out:  # A-04: after the roll the check still reads the nearest expiry's stage until it is gone
+        out = {expiry: strictest(lines, out[near]) for expiry, lines in out.items()}
+    return out
+
+
 def cheapest_offered(body: Mapping | None, tracked: Tracked, market: MarketInputs, spot: Decimal | None,  # noqa: PLR0913 - the preferences value is a required parameter (GC-SET)
                      rates: Any, config: Config, *, roll_basis: RollBasis, before: Any = None) -> Cheapest:
     """ADR-221: the cheapest approach ``body`` offers, every one built and priced by the Compare's own path.
@@ -341,9 +367,10 @@ def cheapest_offered(body: Mapping | None, tracked: Tracked, market: MarketInput
     guards = guards_of_body(body)
     limits, max_profit = liquidity_inputs(guards, before)
     exits = exit_inputs_of(guards, position, market.now)  # ADR-238: A-27 / A-35 read the same playbook
+    alerts = alert_lines_of(body, position, market, config)
     for a in offered:
         built, priced = priced_approach(a, tracked, market, spot, rates, config, roll_basis=roll_basis, limits=limits,
-                                        max_profit=max_profit, exits=exits)
+                                        max_profit=max_profit, exits=exits, alerts=alerts)
         if built is not None and priced is not None:
             columns[a] = Column(built, priced.after, priced.reason, priced.charges_known, MarginRead(None),
                                 priced.adjustment_charges)
@@ -432,6 +459,7 @@ def state_of(tracked: Tracked, market: MarketInputs, spot: SpotAnswer, margin: M
         max_loss=None if gross is None else _limit_value(gross.max_loss),
         stop_max_loss=None if stop_base is None else _limit_value(stop_base.max_loss),
         max_profit=None if gross is None else _limit_value(gross.max_profit),
+        max_profit_at_zero=gross is not None and gross.max_profit_at_zero,
         margin=stated_margin, margin_unreadable=margin_unreadable, premium_left=left, adjustment_cost=cheap.cost,
         adjustment_approach=cheap.approach,
         adjustment_cost_reason=cheap.reason, adjustment_unpriced=cheap.unpriced, atm_iv=market.vol,

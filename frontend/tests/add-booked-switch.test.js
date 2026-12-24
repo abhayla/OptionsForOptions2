@@ -179,6 +179,8 @@ describe('D-11: the tiles follow the switch', () => {
   beforeEach(() => { for (const k of Object.keys(WHOLE)) saved[k] = BOOK[k]; Object.assign(BOOK, WHOLE) })
   afterEach(() => { Object.assign(BOOK, saved) })
   it('ON shows the whole trade and its basis; OFF shows the open legs only with that label', async () => {
+    // the server sends the booked line with every switch-ON curve that has booked P&L in (#957: the marks follow the drawn curve)
+    outcome = (body) => Promise.resolve({ data: body.include_booked === false ? plain : { ...plain, curve_includes_booked_text: 'includes +Rs 962.00 booked' } })
     const w = await openDrafts()
     expect(t(w, 'max-profit').text()).toBe('+2,380.32')
     expect(t(w, 'max-loss').text()).toBe('−4,119.68')

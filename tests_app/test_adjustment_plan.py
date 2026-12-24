@@ -17,7 +17,7 @@ import pytest
 from _scenario_catalogue import load_library
 from httpx import ASGITransport, AsyncClient
 from ofo.adjustment.playbook_types import SHOWN_NAMES
-from ofo_app import adjustment_check, adjustment_readers, playbook_store, settings_in_force
+from ofo_app import adjustment_check, adjustment_readers, playbook_store, settings_in_force, user_preferences_store
 from ofo_app import db as app_db
 from ofo_app.config import get_settings
 from ofo_app.routes import adjustment_plan as route
@@ -562,3 +562,86 @@ async def test_the_check_limits_the_plan_block_prints_carry_the_saved_rupee_stop
     rows = [x for x in check_body["limits"] if x["rule_id"] == "plan.stop.rupee_loss" or "rupee" in x["rule_id"]]
     assert rows and all(x["text"] for x in rows), check_body["limits"]
     assert any("100" in x["text"] for x in rows), rows
+
+
+# --- ADR-331 (3): a trade's own alerts and settings are checked as they are saved ------------------------------------
+
+_BASIS = "adjustments.roll_basis"
+_PREF = "/api/adjustments/preferences"
+
+
+def _alert_at(body: dict, percent: str) -> dict:
+    out = copy.deepcopy(body)
+    for kind in ("weekly", "monthly"):
+        out["triggers"]["T-01"][kind] = [percent] * 3
+    out["triggers"]["T-01"]["on"] = True
+    return out
+
+
+async def test_a_trades_own_alert_and_roll_setting_are_checked_together_from_every_side(app_db_url, monkeypatch):
+    sid = await _seeded(app_db_url, monkeypatch, "ADJ-08")
+    system = await _system_ic(app_db_url)
+    path = _plan_path(sid)
+    assert (await _call("POST", path, json={"playbook_id": system.id}))[0] == OK
+    rules = (await _call("GET", path + "/rules"))[1]["body"]
+    wide = _alert_at(rules, "1.4")
+    assert (await _call("PUT", path + "/rules", json={"body": wide}))[0] == OK  # target delta: no distance to clash
+    status, out = await _call("POST", f"{_PREF}/{_BASIS}", json={"value": "3"})  # the user's percent basis, 1.0%
+    assert status == UNPROCESSABLE and "open trades" in out["reason"], out
+    status, out = await _call("PUT", path, json={"playbook_id": system.id, "settings": {_BASIS: "3"}})  # plan sheet
+    assert status == CONFLICT, out
+    # the trade's own basis, not the user's, is what a rules save is judged by
+    assert (await _call("PUT", path + "/rules", json={"body": _alert_at(rules, "0.5")}))[0] == OK
+    assert (await _call("PUT", path, json={"playbook_id": system.id, "settings": {_BASIS: "3"}}))[0] == OK
+    status, out = await _call("PUT", path + "/rules", json={"body": _alert_at(rules, "1.4")})
+    assert status == CONFLICT, out
+    async with app_db_url.connect() as conn:
+        row = (await conn.execute(_PLAN_SQL, {"id": sid})).one()
+    stored = json.loads(row.body)
+    assert stored["triggers"]["T-01"]["weekly"][0] == "0.5"  # nothing refused was written
+    assert stored["settings"] == {_BASIS: "3"}
+    # saving the rules as read keeps the trade's own setting
+    shown = (await _call("GET", path + "/rules"))[1]["body"]
+    assert (await _call("PUT", path + "/rules", json={"body": shown}))[0] == OK
+    async with app_db_url.connect() as conn:
+        row = (await conn.execute(_PLAN_SQL, {"id": sid})).one()
+    assert json.loads(row.body)["settings"] == {_BASIS: "3"}
+
+
+async def test_making_the_standard_playbook_active_is_checked_too(app_db_url, monkeypatch):
+    await _seeded(app_db_url, monkeypatch, "ADJ-09")
+    system = await _system_ic(app_db_url)
+    async with app_db_url.begin() as conn:
+        own = await playbook_store.create(conn, USER, "ic", "Near", _alert_at(dict(system.body), "0.2"))
+        await playbook_store.make_active(conn, USER, own.id)
+    async with app_db_url.begin() as conn:  # a roll setting the standard 0.75% alert would set off again, stored
+        await user_preferences_store.set_preference(conn, USER, _BASIS, "3", "test")
+        await user_preferences_store.set_preference(conn, USER, "adjustments.roll_percent_weekly", "0.4", "test")
+    status, out = await _call("POST", f"/api/playbooks/{system.id}/activate")
+    assert status == CONFLICT, out
+
+
+async def test_an_old_conflict_neither_hides_a_new_one_nor_blocks_an_unrelated_save(app_db_url, monkeypatch):
+    sid = await _seeded(app_db_url, monkeypatch, "ADJ-10")
+    async with app_db_url.begin() as conn:  # an earlier test stored 0.4: back to the default
+        await user_preferences_store.set_preference(conn, USER, "adjustments.roll_percent_weekly", "1.0", "test")
+        own = await playbook_store.create(conn, USER, "ic", "Older", dict((await playbook_store.active_for(
+            conn, USER, "ic")).body))
+        await playbook_store.make_active(conn, USER, own.id)
+    system = await _system_ic(app_db_url)
+    path = _plan_path(sid)
+    assert (await _call("POST", path, json={"playbook_id": system.id, "settings": {_BASIS: "3"}}))[0] == OK
+    rules = (await _call("GET", path + "/rules"))[1]["body"]
+    old = _alert_at(rules, "0.5")
+    old["triggers"]["T-01"]["weekly"] = ["0.9"] * 3
+    assert (await _call("PUT", path + "/rules", json={"body": old}))[0] == OK
+    async with app_db_url.begin() as conn:  # the weekly conflict already there: 0.8% against the trade's 0.9% alert
+        await user_preferences_store.set_preference(conn, USER, "adjustments.roll_percent_weekly", "0.8", "test")
+    status, out = await _call("PUT", path + "/rules", json={"body": old})  # saved as read: nothing new
+    assert status == OK, out
+    status, out = await _call("POST", f"{_PREF}/adjustments.roll_percent_monthly", json={"value": "2.5"})
+    assert status == OK, out  # the old weekly conflict is not what this number touches
+    worse = copy.deepcopy(old)
+    worse["triggers"]["T-01"]["monthly"] = ["3"] * 3
+    status, out = await _call("PUT", path + "/rules", json={"body": worse})  # a NEW monthly conflict behind it
+    assert status == CONFLICT, out

@@ -23,9 +23,11 @@ export const OPEN_BY_DEFAULT = ['g-land', 'g-exit']
 const BY_KEY = {
   'adjustments.short_delta_weekly': 'g-land',
   'adjustments.short_delta_monthly': 'g-land',
+  'adjustments.roll_basis': 'g-land',
   'adjustments.roll_points_nifty': 'g-land',
   'adjustments.roll_points_sensex': 'g-land',
-  'adjustments.shift_strikes': 'g-land',
+  'adjustments.roll_percent_weekly': 'g-land',
+  'adjustments.roll_percent_monthly': 'g-land',
   'adjustments.iron_fly_min_days': 'g-land',
   'adjustments.reduce_divisor': 'g-size',
   'adjustments.partial_close_percent': 'g-size',
@@ -37,6 +39,12 @@ const BY_KEY = {
   'adjustments.compare_move_small': 'g-disp',
   'adjustments.compare_move_large': 'g-disp',
 }
+
+/** ADR-331: the settings the "Where a moved leg lands" block draws itself. */
+export const ROLL_KEYS = [
+  'adjustments.roll_basis', 'adjustments.short_delta_weekly', 'adjustments.short_delta_monthly',
+  'adjustments.roll_percent_weekly', 'adjustments.roll_percent_monthly',
+]
 
 /** The server's source codes (backend ofo/settings/layers.py: strategy / user / default). "yours" is the older preferences word. */
 export const isYours = (source) => source === 'user' || source === 'yours'

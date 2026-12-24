@@ -6,6 +6,7 @@ from decimal import Decimal as D
 import pytest
 
 from ofo.engine import UNLIMITED, Action, Instrument, Leg, MultiExpiryError, Strategy, strategy_metrics
+from ofo.engine.metrics import maximums_after_charges, pnl_percent_of_maximums
 
 EXP = datetime.date(2026, 10, 27)
 BUY, SELL = Action.BUY, Action.SELL
@@ -147,3 +148,10 @@ def test_max_profit_at_zero_false_when_the_top_is_unlimited_even_if_index_zero_b
     """A long straddle pays most at index 0 among the grid points, yet its top is unlimited: the guard decides."""
     straddle = strategy_metrics(Strategy((leg(BUY, CE, "23000", "100"), leg(BUY, PE, "23000", "100"))))
     assert (straddle.max_profit is UNLIMITED, straddle.max_profit_at_zero) == (True, False)
+
+
+def test_a_max_profit_of_exactly_zero_has_no_percent_and_does_not_divide_by_zero():
+    """#400, ADR-011: debit 200 on a 200-wide call spread, so max profit is exactly 0 (charges of 0 keep it there)."""
+    m = strategy_metrics(Strategy((leg(BUY, CE, "23000", "250"), leg(SELL, CE, "23200", "50"))))
+    assert maximums_after_charges(m, D("0")) == (D("0"), D("15000"))
+    assert pnl_percent_of_maximums(D("-1500"), m) == (None, D("10"))

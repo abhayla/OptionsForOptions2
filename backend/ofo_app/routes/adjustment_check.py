@@ -273,7 +273,8 @@ def watched_out(ev: pe.Evaluation, results: Any, body: Mapping | None,
     return out
 
 
-def limit_text(x: pe.LimitNow, reason: Any, percent_stop_checked: bool, target_unset: bool = False) -> Any:  # noqa: C901 - one sentence per answer state
+def limit_text(x: pe.LimitNow, reason: Any, percent_stop_checked: bool, target_unset: bool = False,  # noqa: C901 - one sentence per answer state
+               max_profit_at_zero: bool = False) -> Any:
     """ADR-304 (3): the one sentence for a limit row, from the evaluator's own numbers
     (the card prints it, derives nothing).
     A rule that is not checked says why and shows NO number, even when the row still carries one; a row the card cannot
@@ -292,8 +293,8 @@ def limit_text(x: pe.LimitNow, reason: Any, percent_stop_checked: bool, target_u
     money = isinstance(x.amount, Decimal)
     if x.rule_id in sl.RUPEE_RULES:  # ADR-330 (5): the typed rupee level itself, whole trade, before charges
         line = render_explanation("limit_target_rupees" if target else "limit_stop_rupees", amount=x.threshold)
-    elif target:
-        line = render_explanation("limit_target", pct=pct)
+    elif target:  # #692: say when the max profit under the % is only the value with the index at 0
+        line = render_explanation("limit_target_at_zero" if max_profit_at_zero else "limit_target", pct=pct)
     elif credit:
         line = render_explanation("limit_stop_credit", multiple=pct, amount=x.amount) if money else \
             render_explanation("limit_stop_credit_plain", multiple=pct)
@@ -324,7 +325,8 @@ def target_is_unset(source: str, guards: object) -> bool:
         return True
 
 
-def limits_out(limits: tuple[pe.LimitNow, ...], target_unset: bool = False) -> list[dict]:
+def limits_out(limits: tuple[pe.LimitNow, ...], target_unset: bool = False,
+               max_profit_at_zero: bool = False) -> list[dict]:
     """The limits now as the reply states them: numbers in the reply's shown scale, the reason as its catalogue text."""
     race = any(x.trigger_id in (sl.TRIGGER_MAX_LOSS, sl.RUPEE_LOSS_RULE) and x.state != "not_checked" for x in limits)
     out = []
@@ -332,7 +334,7 @@ def limits_out(limits: tuple[pe.LimitNow, ...], target_unset: bool = False) -> l
         reason = None if x.reason is None else render(x.reason, **dict(x.slots))
         out.append({"rule_id": x.rule_id, "trigger_id": x.trigger_id, "threshold": _num(x.threshold), "amount": _num(x.amount),  # noqa: E501
                     "later": [_num(v) for v in x.later], "tightened_by": _num(x.tightened_by), "state": x.state,
-                    "reason": reason, "text": limit_text(x, reason, race, target_unset),
+                    "reason": reason, "text": limit_text(x, reason, race, target_unset, max_profit_at_zero),
                     "after": x.after if x.state == "already_true" and x.after > 0 else None,
                     "reason_code": ("target_unset"
                                     if target_unset and x.trigger_id == "T-07" and x.state == "not_checked" else None)})
@@ -615,7 +617,7 @@ async def run_check(  # noqa: PLR0913 - the route's inputs, passed on
                                                            market.now.astimezone(IST).date())}
                               | live_fields(r.rule_id, live, fired_at, reply["as_of_text"])
                           for r in shown],
-              "limits": limits_out(ev.limits, target_unset),
+              "limits": limits_out(ev.limits, target_unset, state.max_profit_at_zero),
               "watched": watched_out(ev, shown, resolved.body, cheapest(state))}
     return CheckRun(AdjustmentCheckOut.model_validate(reply), state, ev, resolved.body, tracked, market,
                     spot.value if spot.available else None, fresh)
