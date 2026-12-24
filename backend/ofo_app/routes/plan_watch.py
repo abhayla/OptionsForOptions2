@@ -264,9 +264,8 @@ ExitReader = Callable[[datetime.datetime], Any]
 
 
 async def read_judged(now: datetime.datetime) -> frozenset[int] | None:
-    """The seam a test replaces: the stops (trigger ids) the monitor claims (None: not known). Bus: the Redis read of its
-    exit report; in-process: asked of the
-    monitor running in this process."""
+    """The seam a test replaces: the stops (trigger ids) the monitor claims (None: not known). Bus: the Redis read of
+    its exit report; in-process: asked of the monitor running in this process."""
     if feed_mode.feed_mode() != feed_mode.BUS:
         from ofo_app import paper_monitor  # noqa: PLC0415 - late: paper_monitor reaches the order modules
         return paper_monitor.judged_stops()
@@ -506,7 +505,6 @@ async def _standing(db: Any, strategy_id: int, rows: list) -> list:
     return [r for r in rows if stands(r)]
 
 
-
 async def _armed_of(db: Any, strategy_id: int, reads: BatchReads | None) -> tuple[list, dict, str]:
     """``_armed_reads``, or the refusal when the trigger store cannot be read (never "none armed")."""
     try:
@@ -538,15 +536,15 @@ async def _armed_lines(db: Any, strategy_id: int, run: CheckRun, reads: BatchRea
     from ofo_app import position_kind  # noqa: PLC0415 - late: position_kind reaches the order modules
     rows, found, kind = armed if armed is not None else await _armed_of(db, strategy_id, reads)
     marks = _leg_marks(run)
-    # this SCREEN has no live price: the feed is not fresh, or its own market read gave nothing (cut at the budget, not
-    # connected: no chain). It never says a stop is not watched: that is the monitor's claim, stop by stop
-    blind = not feed_ok or (run.market is not None and not run.market.chain)
-    open_legs = None if run.tracked is None else {x.tradingsymbol for x in run.tracked.position.legs}
     try:
         rows = await _standing(db, strategy_id, rows)
     except SQLAlchemyError as exc:
         log.warning("plan watch: orders of strategy %s unreadable: %s", strategy_id, type(exc).__name__)
         raise StrategyRefused(_NOT_AVAILABLE, Failure.UPSTREAM_BUSY) from None
+    # this SCREEN has no live price: the feed is not fresh, or its own market read gave nothing (cut at the budget, not
+    # connected: no chain). It never says a stop is not watched: that is the monitor's claim, stop by stop
+    blind = not feed_ok or (run.market is not None and not run.market.chain)
+    open_legs = None if run.tracked is None else {x.tradingsymbol for x in run.tracked.position.legs}
     lines = []
     for r in rows:
         t = r.trigger

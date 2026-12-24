@@ -518,6 +518,10 @@ decisions:
   ADR-349: S6.7       # proposed: delta-neutral lots count in the lot size of the contract they name
   ADR-364: S6.7         # proposed: two expiries with two lot sizes keep the strategy name, matched on lots, no Hedge mark
   ADR-366: 4b           # held figures, Net delta unit, profit shown as 0, expiry-day charge words (proposed, pending owner read)
+  ADR-342: S6.7         # proposed: an exit on a contract no longer listed says it cannot run (#777)
+  ADR-343: S6.7         # proposed: a leg stop on the profit side is saved with a warning (#840)
+  ADR-344: S6.7         # proposed: exit risk names only the sold legs that lose cover
+  ADR-355: S6.7         # proposed: a reached held stop waits while its quantity is open
   ADR-340: S6.7         # proposed: a plain line says the background watcher is running (pending owner read)
 
 questions:
