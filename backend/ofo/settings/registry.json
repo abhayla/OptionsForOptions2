@@ -838,7 +838,7 @@
         ["2", "Stay quiet"]
       ],
       "what_it_changes": "Whether you get one alert when the app was off on your time exit day. A time exit still alerts on its own day.",
-      "source": "ADR-358, ADR-351; new in ADR-358, read by the time exit check"
+      "source": "ADR-358, ADR-351; was never typed in code (new in ADR-358)"
     },
     {
       "key": "adjustments.two_expiry_day_basis",
