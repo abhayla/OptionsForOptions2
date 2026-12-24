@@ -128,23 +128,23 @@ def _stated(value: Decimal, rounding: str) -> Decimal:
     return _shown(min(max(value, _NONE), _FARTHEST), rounding)
 
 
-def _inside(kind: str, roll: Decimal, alerts: Alerts) -> Conflict | None:
-    """The distance alert a percent roll would set off again: the percent one, else the points one at the level."""
+def _inside(kind: str, roll: Decimal, alerts: Alerts) -> Iterable[Conflict]:
+    """Every distance alert a percent roll would set off again: the percent one, and the points one at the level. All of
+    them: the caller drops those already stored, so a first one must not hide the next."""
     alert = alerts.percent.get(kind)
     if alert is not None and roll <= alert:
-        return Conflict(ROLL_MARKET_PERCENT, kind, roll, _stated(alert, ROUND_CEILING))
+        yield Conflict(ROLL_MARKET_PERCENT, kind, roll, _stated(alert, ROUND_CEILING))
     points, level = alerts.points.get(kind), alerts.level
-    if points is None or not level or roll * level > points * _HUNDRED:
-        return None
-    return Conflict(ROLL_MARKET_PERCENT, kind, roll, (points * _HUNDRED / level).quantize(PAISE, ROUND_CEILING),
-                    _shown(points, ROUND_CEILING))
+    if points is not None and level and roll * level <= points * _HUNDRED:
+        yield Conflict(ROLL_MARKET_PERCENT, kind, roll, (points * _HUNDRED / level).quantize(PAISE, ROUND_CEILING),
+                       _shown(points, ROUND_CEILING))
 
 
 def conflicts(basis: str, percent: Mapping[str, Decimal], delta: Mapping[str, Decimal],
               alerts: Alerts) -> list[Conflict]:
     """What the roll setting of ``basis`` would set off again; other bases carry no number that can conflict."""
     if basis == ROLL_MARKET_PERCENT:
-        return [found for k in KINDS if k in percent and (found := _inside(k, percent[k], alerts)) is not None]
+        return [found for k in KINDS if k in percent for found in _inside(k, percent[k], alerts)]
     if basis == ROLL_TARGET_DELTA:
         return [Conflict(basis, k, delta[k], _stated(alerts.delta[k], ROUND_FLOOR)) for k in KINDS
                 if k in delta and alerts.delta.get(k) is not None and delta[k] > alerts.delta[k]]

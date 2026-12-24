@@ -405,7 +405,7 @@ async def save_playbook(playbook_id: int, data: SaveIn, db: Annotated[Any, Depen
         current = await store.get(db, user_ref, _id(playbook_id))
         if not current.is_system:  # a system playbook goes straight to the store's refusal, row unchanged
             _precheck(current.strategy_type, data.body)
-            await refuse_alert_over_roll(db, user_ref, data.body)
+            await refuse_alert_over_roll(db, user_ref, data.body, before=current.body)
         saved = await store.save_in_place(db, user_ref, playbook_id, data.body, data.version)
         return await _out(db, user_ref, saved, full=True)
     return await _run(db, work)
