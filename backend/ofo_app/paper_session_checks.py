@@ -49,7 +49,7 @@ from ofo_app import live_market, paper_store
 from ofo_app.errors import Failure
 from ofo_app.kite_margin import BasketOrder, KiteMargin, KiteMarginError, verdict_of
 from ofo_app.kite_reads import TOKEN_CODE, KiteReadError, KiteReads
-from ofo_app.outcome_margin import EXCHANGE_OF_SEGMENT
+from ofo_app.outcome_margin import EXCHANGE_OF_SEGMENT, ORDER_TYPE
 from ofo_app.strategy_refused import StrategyRefused
 
 _LOG = logging.getLogger(__name__)
@@ -186,7 +186,7 @@ async def _margin(broker: PaperBroker, found: Mapping[int, Any], legs: Sequence[
     try:  # NRML and a LIMIT, as the Execute basket sends it (ADR-080)
         for cid, side, quantity, price in legs:
             exchange, symbol = _symbol(found[cid])  # type: ignore[misc] - None raises: unreadable
-            wanted.append(BasketOrder(exchange, symbol, side, Product.NRML.value, "LIMIT", quantity, price))
+            wanted.append(BasketOrder(exchange, symbol, side, Product.NRML.value, ORDER_TYPE, quantity, price))
     except (ValueError, TypeError):
         return _unreadable()
     if not wanted:

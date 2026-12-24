@@ -71,7 +71,7 @@ RETRY_SECONDS: Final = 30.0  # a failed read is not retried sooner (Kite rate li
 CACHE_SIZE: Final = 256  # plans kept per process (all users together); the oldest is dropped first
 #: The platform's exchange segment -> Zerodha's exchange code, the reverse of the parser's one map (never retyped).
 EXCHANGE_OF_SEGMENT: Final = {segment: exchange for exchange, segment in ZERODHA_EXCHANGE_TO_SEGMENT.items()}
-_ORDER_TYPE: Final = "LIMIT"  # a planned price is a limit price (ADR-094: the user may pay up to it)
+ORDER_TYPE: Final = "LIMIT"  # a planned price is a limit price (ADR-094: the user may pay up to it)
 
 OpenClient = Callable[[], Awaitable[KiteMargin | None]]
 Clock = Callable[[], datetime.datetime]
@@ -102,7 +102,7 @@ def basket_orders(provider: MarketDataProvider, legs: Sequence[PlannedOrderIn]) 
             return None
         try:
             orders.append(BasketOrder(exchange, listed.ref(ZERODHA).broker_symbol, leg.action, Product.NRML.value,
-                                      _ORDER_TYPE, leg.lots * listed.contract.lot_size, leg.planned_entry))
+                                      ORDER_TYPE, leg.lots * listed.contract.lot_size, leg.planned_entry))
         except (ValueError, TypeError):
             return None
     return tuple(orders)
