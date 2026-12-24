@@ -502,6 +502,7 @@ decisions:
   ADR-354: 4b           # the rest of the placed Max Loss: review, switch off, charges not priced, sentences (#959, proposed, pending owner read)
   ADR-351: 4b           # proposed, built: a dated time exit whose day passed unseen gives one alert on the next trading day
   ADR-358: S6.7       # a choice two users could make differently is a Preference; twelve condor settings (proposed)
+  ADR-371: S6.7       # one open alert for each condition of an "or" rule (proposed)
 
 questions:
   Q210: 4a              # external: Zerodha's written answer; ADR-051 covers the owner's own account

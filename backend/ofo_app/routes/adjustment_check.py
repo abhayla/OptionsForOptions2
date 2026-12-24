@@ -533,8 +533,12 @@ async def run_check(  # noqa: PLR0913 - the route's inputs, passed on
                            entry_facts=await entry_facts_in(db, strategy_id), resolved=resolved)
     # read-only (review round 2, finding 3): evaluated against the stored rule memory, NOTHING written; the background
     # worker is the one writer of rule memory and records (ADR-237 (6)), so the two never disagree about a dip
-    ev, _memory = await check.evaluate_stored(db, user_ref, strategy_id, resolved.body, state, scenario_mode.current(),
-                                              tracked.position, gap_until=prefs.gap_until)
+    try:  # it reads the open records too (ADR-371): unreadable is the same refusal as in ``stored_records``
+        ev, _memory = await check.evaluate_stored(db, user_ref, strategy_id, resolved.body, state,
+                                                  scenario_mode.current(), tracked.position, gap_until=prefs.gap_until)
+    except SQLAlchemyError as exc:
+        log.warning("adjustment check: records of strategy %s unreadable: %s", strategy_id, type(exc).__name__)
+        raise StrategyRefused(_NOT_AVAILABLE, Failure.UPSTREAM_BUSY) from None
     opened, dismissed, fired_at, shown = await stored_records(db, user_ref, strategy_id, ev)
     live = live_values(ev)
     wording = render_explanation("adjust_check_flag_system" if resolved.is_system else "adjust_check_flag_user")

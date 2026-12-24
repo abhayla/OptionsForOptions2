@@ -802,7 +802,8 @@ async def _evaluate_stored(conn: Any, user_ref: str, strategy_id: int, body: Map
     basket = await entry_facts_store.read_basket(conn, strategy_id, marker)
     state = with_entry_iv(scn, state, position, facts)
     base = entry_baseline(scn, state, position, facts, marker, basket)
-    ev = pe.evaluate(body, state, memory, base, gap_until=gap_until)
+    covered = frozenset(r.rule_id for r in await playbook_store.open_suggestions(conn, user_ref, strategy_id))
+    ev = pe.evaluate(body, state, memory, base, gap_until=gap_until, covered=covered)  # ADR-371
     return ev, memory, marker
 
 

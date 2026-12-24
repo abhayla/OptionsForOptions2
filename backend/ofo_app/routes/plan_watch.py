@@ -35,8 +35,8 @@ from decimal import ROUND_HALF_UP, Decimal
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends
+from ofo.adjustment import conditions, side_scope
 from ofo.adjustment import playbook_eval as pe
-from ofo.adjustment import side_scope
 from ofo.adjustment import stop_lines as sl
 from ofo.charges import ChargeRates
 from ofo.engine import adjust_money
@@ -241,7 +241,9 @@ _NOT_APPLICABLE = {"call": "plan_watch_side_not_applicable_call", "put": "plan_w
 
 def _plan_lines(run: CheckRun, live: bool) -> list[dict]:
     lines = _plan_lines_all(run, live)
-    gone = side_scope.rule_notes(run.body, _closed(run))  # rule id -> its closed side(s); {} when nothing is closed
+    shown = frozenset(r.rule_id for r in run.out.results)
+    body = conditions.split(run.body, shown) if run.body else run.body  # ADR-371
+    gone = side_scope.rule_notes(body, _closed(run))  # rule id -> its closed side(s); {} when nothing is closed
     if not gone:
         return lines
     rule_of = {lim.trigger_id: lim.rule_id for lim in (run.ev.limits if run.ev else ())}

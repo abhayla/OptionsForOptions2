@@ -339,7 +339,7 @@ async def test_a_passed_time_exit_never_hides_the_loss_stop_of_the_same_rule(cha
     await c.go_to(3)
     await _restart(c, 4)
     await c.go_to(5)
-    assert await _mixed_rows(c) == [("MIX", "plan_loss_stop"), ("plan.time_exit", "plan_time_exit")]
+    assert await _mixed_rows(c) == [("cond.T-06", "plan_loss_stop"), ("plan.time_exit", "plan_time_exit")]  # ADR-371
     assert await _words(c) == [PASSED]
 
 

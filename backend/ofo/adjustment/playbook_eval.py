@@ -30,7 +30,7 @@ from fractions import Fraction
 from typing import Final, Literal
 
 from ofo import market_calendar as mc
-from ofo.adjustment import level_watch
+from ofo.adjustment import conditions, level_watch
 from ofo.adjustment import stop_lines as sl
 from ofo.adjustment.approaches import KINDS, ExitInputs, is_expiry_day
 from ofo.adjustment.offered import offered_now
@@ -1080,7 +1080,7 @@ def _missed_exit_outcome(c: _Ctx, why: str | None) -> list[_Outcome]:
     """ADR-351: the plan's passed time exit when T-10b is only inside combined rules: one outcome of its own, added only
     when it has something to say, so every other rule's result is untouched."""
     rid = sl.MISSED_EXIT_RULE
-    if why is not None or rid not in sl.time_exit_rule_ids(c.body):
+    if why is not None or rid not in sl.time_exit_rule_ids(c.body) or any(r["id"] == rid for r in c.body["rules"]):
         return []
     o = _rule(c, {"id": rid, "any_of": [sl.TRIGGER_TIME_EXIT]})
     return [o] if o.fired and any(h.passed_on is not None for h in o.hits) else []
@@ -1229,13 +1229,17 @@ def _credit_outcome(state: StrategyState, why: str | None) -> list[_Outcome]:
     return [_Outcome(rid, rid, (Hit(rid, loss, line.amount, "ge", fired),), fired=fired)]
 
 
-def evaluate(body: Mapping, state: StrategyState, memory: Mapping[str, Mapping[str, bool]] | None = None,
-             entry_state: StrategyState | None = None, *, gap_until: str) -> Evaluation:
+def evaluate(body: Mapping, state: StrategyState, memory: Mapping[str, Mapping[str, bool]] | None = None,  # noqa: PLR0913
+             entry_state: StrategyState | None = None, *, gap_until: str,
+             covered: frozenset[str] = frozenset()) -> Evaluation:
     """Evaluate every rule of ``body`` on ``state``; pure (takes the F-71 memory, returns the new one). ``gap_until``
     is the user's gap-at-open window end "HH:MM" (REQ-168 AC-1; required, never defaulted). A rule not computable
     on ``entry_state`` is not held at entry: never its value at the first check (round 3, finding
-    rule-entry-baseline-taken-at-first-check: a first-check fallback held every Greek / premium rule true now)."""
+    rule-entry-baseline-taken-at-first-check: a first-check fallback held every Greek / premium rule true now).
+    ADR-371: every result is per CONDITION (``conditions.split``); ``covered`` = the rule ids with an open alert."""
     validate_body(body)
+    older = conditions.inherits(body, covered)
+    body = conditions.split(body, covered)
     if not isinstance(gap_until, str) or not re.fullmatch(r"[0-2][0-9]:[0-5][0-9]", gap_until):
         raise ValueError(f"gap_until must be HH:MM, got {gap_until!r}")
     c, why, outcomes = _outcomes(body, state, gap_until)
@@ -1248,11 +1252,14 @@ def evaluate(body: Mapping, state: StrategyState, memory: Mapping[str, Mapping[s
     never = never_held(body)
     for o in outcomes:
         if o.rule_id not in new:
-            if entry is None:
+            # ADR-371: the memory of the "or" rule that judged this condition before counts: never told twice
+            before = [new[x] for x in older.get(o.rule_id, ()) if x in new]
+            if entry is None and not before:
                 entry = _entry_held(body, entry_state, gap_until)
+            held = (any(m["held_at_entry"] and not m["seen_clear"] for m in before) if before
+                    else bool(entry.get(o.rule_id, False)))
             # #662: a counter rule's crossing is the event, whatever the baseline held (never held at entry)
-            new[o.rule_id] = {"held_at_entry": bool(entry.get(o.rule_id, False)) and o.rule_id not in never,
-                              "seen_clear": False}
+            new[o.rule_id] = {"held_at_entry": held and o.rule_id not in never, "seen_clear": False}
         mem = new[o.rule_id]
         if o.reason is not None:
             results.append(NotChecked(o.rule_id, o.lead, o.reason, o.slots))

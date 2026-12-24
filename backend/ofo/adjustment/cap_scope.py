@@ -12,7 +12,8 @@ A leaf module on purpose: it is not a gate module, so the store may import it wi
 """
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections import Counter
+from collections.abc import Iterable, Mapping
 
 from ofo.adjustment import level_watch
 from ofo.adjustment import stop_lines as sl
@@ -27,7 +28,18 @@ def cap_exempt(rule_id: object, *, plan_exit: bool = False) -> bool:
     return isinstance(rule_id, str) and (sl.is_plan_exit_rule(rule_id) or rule_id.startswith(_EXEMPT_PREFIXES))
 
 
-def count_capped(rule_ids: Iterable[object], *, stops: frozenset[str]) -> int:
+def count_capped(rule_ids: Iterable[object], *, stops: frozenset[str],
+                 groups: Mapping[str, str] | None = None) -> int:
     """How many of these stored rule ids count toward the daily cap. ``stops`` = ``stop_lines.plan_exit_rule_ids`` of
-    the plan, the same function the gate's readings read."""
-    return sum(1 for r in rule_ids if not cap_exempt(r, plan_exit=sl.is_plan_exit(r, stops)))
+    the plan, the same function the gate's readings read. ``groups`` = ``conditions.cap_groups`` (ADR-371): the
+    conditions of one "or" rule take as many places as the one with the most records, not their sum."""
+    groups = groups or {}
+    counted = Counter(r for r in rule_ids if not cap_exempt(r, plan_exit=sl.is_plan_exit(r, stops)))
+    # one place per (rule, n-th record): the conditions of one "or" rule share that rule's places
+    return len({(r in groups, groups.get(r, r), i) for r, n in counted.items() for i in range(n)})
+
+
+def grouped(rule_ids: Iterable[object], groups: Mapping[str, str]) -> tuple[tuple[str, str, int], ...]:
+    """(the "or" rule, condition rule id, records) of the grouped ids: what the gate restores (``GateRows.counted``)."""
+    found = Counter(r for r in rule_ids if isinstance(r, str) and r in groups)
+    return tuple(sorted((groups[r], r, n) for r, n in found.items()))

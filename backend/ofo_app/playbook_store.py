@@ -29,9 +29,9 @@ from datetime import date, datetime
 from decimal import Decimal
 from typing import Any
 
-from ofo.adjustment import level_watch, plan_diff
+from ofo.adjustment import conditions, level_watch, plan_diff
 from ofo.adjustment import stop_lines as sl
-from ofo.adjustment.cap_scope import count_capped
+from ofo.adjustment.cap_scope import count_capped, grouped
 from ofo.adjustment.gate_rows import GateRow, GateRows
 from ofo.adjustment.playbook_eval import (
     CMP_WORDS,
@@ -536,7 +536,8 @@ def _check_triggers(triggers: object, counts: dict[str, int]) -> dict:
     return triggers
 
 
-_RESERVED_RULE_PREFIXES = (level_watch.RULE_PREFIX, SITUATION_RULE_PREFIX, LEGACY_SITUATION_RULE_PREFIX)
+_RESERVED_RULE_PREFIXES = (level_watch.RULE_PREFIX, SITUATION_RULE_PREFIX, LEGACY_SITUATION_RULE_PREFIX,
+                           conditions.PREFIX, conditions.MISSED_EXIT_RULE)  # ADR-371: the ids of a condition
 
 
 def _check_rules(rules: object, triggers: dict) -> None:
@@ -1075,8 +1076,8 @@ async def record_held(conn: Any, user_ref: str, strategy_id: int, rule_id: str, 
     return HeldCrossing(*row)
 
 
-async def gate_rows(conn: Any, user_ref: str, strategy_id: int, today: date,
-                    *, stops: frozenset[str]) -> GateRows:
+async def gate_rows(conn: Any, user_ref: str, strategy_id: int, today: date,  # noqa: PLR0913
+                    *, stops: frozenset[str], groups: Mapping[str, str] | None = None) -> GateRows:
     """ADR-237 (5): what ``alert_gate.restore`` needs - the last record per rule (time, threshold, dismissed, still
     open) and today's (IST) record count. No record -> empty, 0. Another user's or a missing strategy -> not found;
     a store error raises (never an empty default)."""
@@ -1089,7 +1090,8 @@ async def gate_rows(conn: Any, user_ref: str, strategy_id: int, today: date,
                  for r in last)
     # ADR-267: watch / day records and plan loss stops are not counted; ``stops`` = ``stop_lines.plan_exit_rule_ids``
     # of the plan, the same function the gate's readings read (Lane J gap 3)
-    return GateRows(rows, count_capped(today_ids, stops=stops))
+    return GateRows(rows, count_capped(today_ids, stops=stops, groups=groups),
+                    grouped(today_ids, groups or {}))
 
 
 _HELD_TODAY = text(
