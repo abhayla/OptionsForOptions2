@@ -67,7 +67,7 @@ const props = defineProps({
   stagedExitIds: { type: Array, default: () => [] }, // D-48: contract ids of the legs that have an Exit waiting (Drafts Mode): their Change expiry is off
 })
 // GC-UI 3a D-A07: 'include-all' asks the page to send the one include edit for every leg
-const emit = defineEmits(['typing', 'edit', 'add-leg', 'pick-chain', 'remove', 'edit-leg', 'clear-all', 'undo-clear', 'include-all'])
+const emit = defineEmits(['typing', 'edit', 'add-leg', 'pick-chain', 'remove', 'edit-leg', 'clear-all', 'undo-clear', 'include-all', 'price-dropped'])
 
 // Issue 953: what the legs HOLD (lots over base lots, the same for every leg), never what was last chosen; null = no one multiplier
 const multiplier = computed(() => {
@@ -151,8 +151,18 @@ const sentOnLeave = new Set() // legs whose text leaving the box has just sent: 
 watch(() => unsent.size > 0, (on) => emit('typing', on))
 watch(() => props.legs.map(keyOf).join(), () => {
   const here = new Set(props.legs.map(keyOf))
+  for (const key of unsent) if (!here.has(key)) dropTyped(key)
   for (const set of [unsent, sentOnLeave]) for (const key of [...set]) if (!here.has(key)) set.delete(key)
 })
+// Issue 960: the leg moved to another contract under text not sent yet. That text is never sent as a price (a later edit could
+// bring the leg back to its contract and apply it): the page only says it was not applied, and the box never shows it again.
+function dropTyped(key) {
+  const id = key.slice(0, key.lastIndexOf('|'))
+  const here = props.legs.some((l, i) => String(l?.id ?? i) === id)
+  const typed = !!typedText.value[key]?.trim()
+  forget(key)
+  if (here && typed) emit('price-dropped')
+}
 const onPriceInput = (i, text) => {
   unsent.add(boxKey(i))
   sentOnLeave.delete(boxKey(i))
@@ -172,6 +182,8 @@ watch(() => props.editsSettled, async () => {
   typedText.value = Object.fromEntries(Object.entries(typedText.value).filter(([k]) => [...unsent].some((u) => String(u) === k)))
   await nextTick()
   root.value?.querySelectorAll('[data-testid="leg-tick"]').forEach((el, i) => { el.checked = props.legs[i]?.included !== false })
+  const tickAll = root.value?.querySelector('[data-testid="tick-all"]') // issue 960: tick-all is a tick too
+  if (tickAll) Object.assign(tickAll, { checked: tickState.value === 'all', indeterminate: tickState.value === 'some' })
 })
 // D-A12 kept (REQ-076 AC-8): a small visible "H" (named Hedge) sits inside the strike box, and Hedge is also in the strike's tooltip; D-A16: the strike opens that leg in the drawer
 const isHedge = (l) => l.hedge === true && !someLeftOut.value
