@@ -87,6 +87,9 @@ export function matches(p, search, pressed) {
   return !on.length || on.some((c) => c.test(p))
 }
 
+/** ADR-264 (2): the tag of a preference; one the admin locked says so (wording pending owner read). */
+export const tagWord = (p) => (p.locked ? 'Set by admin' : sourceWord(p.source))
+
 /** The source tag's words (ADR-245): the server's source, or "source unavailable" when it sent none it names. */
 export function sourceWord(source) {
   if (isYours(source)) return 'Yours'
