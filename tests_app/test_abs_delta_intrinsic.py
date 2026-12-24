@@ -63,6 +63,7 @@ def _t03(shorts) -> object:
             "rules": [{"id": "T-03", "any_of": ["T-03"]}], "guards": {},
             "stages": {"weekly": [{"name": "Early", "from": 0, "to": None}]}}
     ctx = pe._context(body, pe.StrategyState(stops=None, expiry_kind="weekly", days_left=1, hhmm="10:00",
+                                             today=EXP - datetime.timedelta(days=1), expiry=EXP,  # ADR-360
                                              shorts=shorts))
     return pe._t03(ctx)
 
