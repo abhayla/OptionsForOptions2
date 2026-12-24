@@ -1032,8 +1032,7 @@ class DbGateStore:
         strategy)."""
         from ofo_app import actionable_alerts  # noqa: PLC0415 - database layer at run time
         from ofo_app.db import get_sessionmaker  # noqa: PLC0415
-        legs = w.tracked.position.legs
-        expiry = max((x.expiry for x in legs), default=None)
+        expiry = _last_expiry(w)
         async with get_sessionmaker()() as db:
             lapsed = await actionable_alerts.close_expired(db, w.user_ref, w.strategy_id, expiry, today)
             await db.commit()
@@ -1048,6 +1047,10 @@ class DbGateStore:
             found = await side_closed.raise_if_closed(db, w.user_ref, w.strategy_id, w.tracked, at=at, source=None)
             await db.commit()
         return found
+
+
+def _last_expiry(w: Watched | Unplanned) -> datetime.date | None:
+    return max((x.expiry for x in w.tracked.position.legs), default=None)
 
 
 Lister = Callable[[], Awaitable[list[Watched]]]
@@ -1234,7 +1237,7 @@ class Worker:
             del self.kinds[past]
         asked = [*monitors, *getattr(monitors, "unplanned", ())]  # ADR-330 (46): with or without a plan
         await self._lapse_expired_all(asked, today)
-        await self._raise_side_closed_all(asked)
+        await self._raise_side_closed_all(asked, today)
         for w in monitors:
             if _position_changed(old.get(w.strategy_id), w):
                 # ADR-330 (3): an adjustment basket closes no open alert (only the user's answer, the trade closing or
@@ -1275,16 +1278,20 @@ class Worker:
                               w.strategy_id)
                 _keep_recent(self.errors, (w.strategy_id, type(exc).__name__))
 
-    async def _raise_side_closed_all(self, monitors: list[Watched | Unplanned]) -> None:
+    async def _raise_side_closed_all(self, monitors: list[Watched | Unplanned], today: datetime.date) -> None:
         """ADR-330 (2), (46): each tracked strategy, with or without a plan, that lost one side of its entry condor gets
-        its one side_closed alert; a
+        its one side_closed alert. A trade the expiry lapse closes is not asked (it would be closed and raised again
+        at every re-list until settlement). A
         failure is contained per strategy and retried at the next re-list. A gate store without the method (a test
         double) raises nothing."""
         raiser = getattr(self._gate_store, "raise_side_closed", None)
         if raiser is None:
             return
+        from ofo_app.actionable_alerts import expired_by  # noqa: PLC0415 - database layer at run time
         for w in monitors:
             try:
+                if expired_by(_last_expiry(w), today):
+                    continue
                 async with held(self.db_gate, GATE_REBUILD):
                     await raiser(w, self._clock())
             except Exception as exc:

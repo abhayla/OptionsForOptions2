@@ -422,11 +422,16 @@ async def record_held(conn: Any, user_ref: str, strategy_id: int, rule_id: str, 
     return await pb.record_held(conn, user_ref, strategy_id, rule_id, **facts)
 
 
+def expired_by(expiry: Any, today: Any) -> bool:
+    """D-30: the last expiry is before ``today`` (not ON it); an unknown expiry or day is not expired."""
+    return expiry is not None and today is not None and expiry < today
+
+
 async def close_expired(conn: Any, user_ref: str, strategy_id: int, expiry: Any, today: Any, *,  # noqa: PLR0913
                         at: datetime | None = None) -> list[Alert]:
     """D-30: a strategy whose last expiry is before ``today`` closes its open alerts as contract_expired; an unknown
     expiry or day closes nothing (never a guess)."""
-    if expiry is None or today is None or not expiry < today:
+    if not expired_by(expiry, today):
         return []
     return await close_by_system(conn, user_ref, strategy_id, pb.LAPSE_CONTRACT_EXPIRED, at=at)
 

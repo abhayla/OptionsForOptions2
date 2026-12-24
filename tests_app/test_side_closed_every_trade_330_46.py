@@ -7,11 +7,14 @@ ADJ-02 paper iron condor, its call legs exited through the real paper order rout
 """
 from __future__ import annotations
 
+import datetime
+
 import pytest
 from _scenario_catalogue import load_library
 from ofo_app import actionable_alerts as aa
 from ofo_app import background, playbook_store
 from ofo_app.adjustment_check import Resolved
+from ofo_app.background import IST
 from sqlalchemy import text
 from test_alert_routes import _call
 from test_background_worker import (  # noqa: F401 - the fixture is used by name
@@ -160,3 +163,32 @@ async def test_another_users_trade_is_not_asked(app_db_url, monkeypatch):  # noq
         count = (await conn.execute(text("SELECT count(*) FROM public.adjustment_suggestions WHERE strategy_id = :s "
                                          "AND kind = 'side_closed'"), {"s": sid})).scalar_one()
     assert count == 0
+
+
+@pytest.mark.parametrize("plan", [False, True])
+async def test_past_expiry_the_closed_question_is_not_raised_again(app_db_url, monkeypatch, plan):  # noqa: F811
+    """Past expiry, before settlement: the expiry lapse closes the question, so the re-list must not raise it anew."""
+    sid, scn = await _seed(app_db_url, monkeypatch, plan=plan)
+    await _exit(sid, "CE")
+    expiry = max(x.expiry for w in await _listed(scn) if w.strategy_id == sid for x in w.tracked.position.legs)
+
+    def at(day):
+        return lambda: datetime.datetime.combine(day, datetime.time(9), tzinfo=IST)
+
+    async def rows() -> list[str]:
+        async with app_db_url.connect() as conn:
+            found = await conn.execute(text("SELECT outcome FROM public.adjustment_suggestions WHERE strategy_id = :s "
+                                            "AND kind = 'side_closed'"), {"s": sid})
+            return [r.outcome for r in found]
+
+    await _worker(scn, at(expiry)).rebuild()  # on the expiry day itself it is still asked
+    assert await rows() == ["open"]
+    later = _worker(scn, at(expiry + datetime.timedelta(days=1)))
+    for _ in range(6):
+        await later.rebuild()
+    assert len(await rows()) == 1 and await _asked(sid) == []
+
+
+async def _listed(scn) -> list:
+    found = await background.owner_lister(scn.provider)
+    return [*found, *getattr(found, "unplanned", ())]
