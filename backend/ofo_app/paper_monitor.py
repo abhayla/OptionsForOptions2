@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import dataclasses
 import datetime
 import logging
 from collections.abc import Awaitable, Callable, Mapping, Sequence
@@ -41,11 +42,13 @@ from ofo.marketdata.quote import NormalizedQuote
 from ofo.outcome import read_snapshot
 from ofo.strategy.definition import display_contract
 from ofo.tracking import paper, stops
+from ofo.tracking.closing import Close, open_legs_to_close
 from ofo.tracking.orderbook import net_positions
 from ofo.tracking.paper_alert import ALERT_BODY_TEMPLATES, STOP_LINE_TEMPLATES, alert_body, stop_reason_at
 
 # may_act.market_open is the ONE market-open rule (#740); the settings-reader guard names this file by line number
 from ofo_app import actionable_alerts, may_act, monitoring_state, paper_exit, paper_store, tracked_contracts
+from ofo_app import paper_leg_stops as leg_stops
 from ofo_app import paper_trigger_store as triggers
 from ofo_app.live_push import LiveFeed
 from ofo_app.routes.outcome import SettingsReader, feed_scope, with_rate_in_force
@@ -487,7 +490,8 @@ class PaperMonitor:
             if all(x.armed.trigger.id != t.id for x in await self._waiting_stops(session)):
                 return  # answered "exit", closed, replaced or set elsewhere meanwhile
             await triggers.add(session, t.strategy_id, triggers.NewTrigger(
-                t.kind, t.direction, t.level, contract_id=t.contract_id, underlying=t.underlying))
+                t.kind, t.direction, t.level, contract_id=t.contract_id, underlying=t.underlying,
+                close_wing=t.close_wing))
 
     async def _rearm_pass(self, feed: LiveFeed, now: datetime.datetime,
                           readings: monitoring_state.Readings | None) -> None:
@@ -727,7 +731,7 @@ class PaperMonitor:
             if not position_kind.is_paper(kind):
                 self._skipped_not_paper(a)  # RA (Z2 T1): left armed, and said: never a silent skip
                 return None  # review F5: the kind is read again in the fire; unreadable = left armed
-            book = await paper_store.load(session, t.strategy_id)
+            book = await self._book_in_fire(session, a)
             open_net = {int(p.instrument_id): p.net_quantity
                         for p in net_positions([o.order.as_paper() for o in book], {}).positions if p.net_quantity}
             if not open_net:
@@ -735,7 +739,11 @@ class PaperMonitor:
             if t.kind == "leg_stop" and t.contract_id not in open_net:
                 return {"cancelled": set(await triggers.cancel(session, t.strategy_id, t.id)), "fired": set()}
             targets = [t.contract_id] if t.kind == "leg_stop" else sorted(open_net)
-            found = {c.contract_id: c for c in await tracked_contracts.resolve(session, targets)}
+            found = {c.contract_id: c for c in await tracked_contracts.resolve(
+                session, sorted(open_net) if t.close_wing else targets)}
+            wing = self._wing_now(t, open_net, found)  # ADR-257: resolved at FIRE time from the open book
+            if wing is not None:
+                targets.append(wing)
             prices = self._exit_prices(feed, a, w, price, targets, found)
             if isinstance(prices, _NoPrice):  # a contract without a live price: not yet, the trigger stays armed
                 await self._tell_exit_not_run(session, a, prices, found, now)  # #732: once a day, never blocks
@@ -747,6 +755,7 @@ class PaperMonitor:
             done = await paper_exit.exit_strategy(
                 session, user_ref=a.user_ref, strategy_id=t.strategy_id, kind="stop", prices=prices, placed_at=now,
                 only=[t.contract_id] if t.kind == "leg_stop" else sorted, reason=str(reason), trigger_id=t.id,
+                closes="locked" if wing is None else self._wing_closes(t.contract_id, wing, open_net),
                 before_write=lambda: triggers.claim_fire(session, t.id),
                 write=lambda orders: paper_store.place(session, a.user_ref, t.strategy_id, orders, entry=None))
             if not isinstance(done, paper_exit.Exited):
@@ -759,7 +768,12 @@ class PaperMonitor:
             held_then = [o for o in done.book if o.order.trigger_id != t.id]
             net_then = {int(p.instrument_id): p.net_quantity
                         for p in net_positions([o.order.as_paper() for o in held_then], {}).positions if p.net_quantity}
-            line = await self._max_loss_line(session, a, t, held_then, net_then, prices, now, texts)
+            # ADR-257: the one-leg max-loss figure is not true once the wing went too, so no line then
+            line = None if wing is not None else await self._max_loss_line(
+                session, a, t, held_then, net_then, prices, now, texts)
+            if t.close_wing and wing is None:  # ADR-257: the message says the wing was already gone
+                line = (render_explanation("paper_stop_wing_gone") if line is None
+                        else render_explanation("paper_stop_wing_gone_with_line", line=line))
             # ADR-330 (3b), owner Q2: the fired exit is an informational message (History + pop-up, never the bell),
             # raised through the one alert module in this same transaction
             values: dict[str, Any] = {"body": body} if line is None else {"body": body, "line": line}
@@ -769,6 +783,13 @@ class PaperMonitor:
                 restore={"body": ALERT_BODY_TEMPLATES, "line": STOP_LINE_TEMPLATES})
         self.fires += 1
         return {"fired": {t.id}, "cancelled": set()}
+
+    @staticmethod
+    async def _book_in_fire(session: Any, a: triggers.ArmedTrigger) -> Any:
+        if a.trigger.close_wing:  # ADR-257: the wing and both quantities are read and closed under the strategy lock
+            from ofo_app import strategy_store  # noqa: PLC0415 - late, like the kind reader
+            await strategy_store.lock_strategy(session, a.user_ref, a.trigger.strategy_id)
+        return await paper_store.load(session, a.trigger.strategy_id)
 
     def _skipped_not_paper(self, a: triggers.ArmedTrigger) -> None:
         """RA (Z2 review T1): the fire's own kind read said "not paper" (or could not answer) for a crossed stop. It
@@ -950,11 +971,31 @@ class PaperMonitor:
             return None
         return {"fired": set(), "cancelled": {t.id}}
 
+    @staticmethod
+    def _wing_now(t: stops.Trigger, open_net: Mapping[int, int],
+                  found: Mapping[int, tracked_contracts.TrackedContract]) -> int | None:
+        if not t.close_wing:
+            return None
+        legs = {cid: (Instrument(c.stored.listed.contract.instrument_type), c.stored.listed.contract.strike,
+                      c.stored.listed.contract.expiry) for cid, c in found.items() if c.stored is not None}
+        return leg_stops.wing_of(t.contract_id, open_net, legs)  # type: ignore[arg-type]
+
+    @staticmethod
+    def _wing_closes(sold: int, wing: int, open_net: Mapping[int, int]) -> list[Close]:
+        """The sold leg whole, the wing by no more than the sold quantity (ADR-345)."""
+        whole = open_legs_to_close(open_net, [sold, wing])
+        return [whole[0], dataclasses.replace(whole[1], quantity=min(whole[0].quantity, whole[1].quantity))]
+
     def _exit_prices(self, feed: LiveFeed, a: triggers.ArmedTrigger, w: _Watch,  # noqa: PLR0913
                      price: paper.Price, targets: list[int],
                      found: dict[int, tracked_contracts.TrackedContract]) -> dict[int, Decimal] | _NoPrice:
-        if a.trigger.kind == "leg_stop":
-            return {targets[0]: price.price} if price.price is not None else _NoPrice(targets[0])
+        given: dict[int, Decimal] = {}
+        if a.trigger.kind == "leg_stop":  # the stop's own leg at the tick; its wing (ADR-257) from the provider read
+            if price.price is None:
+                return _NoPrice(targets[0])
+            given, targets = {targets[0]: price.price}, targets[1:]
+            if not targets:
+                return given
         keys = {c: found[c].feed_key for c in targets}
         for c, k in keys.items():
             if found[c].state != tracked_contracts.LIVE or k is None:
@@ -966,7 +1007,7 @@ class PaperMonitor:
             if p is None or not paper.is_live(p) or p.price is None:
                 return _NoPrice(c)
             out[c] = p.price
-        return out
+        return {**given, **out}
 
     @staticmethod
     def _index_now(feed: LiveFeed, underlying: str) -> paper.Price | None:

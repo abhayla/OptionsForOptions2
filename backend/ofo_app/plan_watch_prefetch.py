@@ -56,8 +56,9 @@ ORIGINAL: dict[str, str] = {
                  "AND g.id = (SELECT max(m.id) FROM public.adjustment_suggestions m WHERE m.strategy_id = "
                  "g.strategy_id AND m.rule_id = g.rule_id) AND NOT EXISTS (SELECT 1 FROM "
                  "jsonb_array_elements(g.timeline) e WHERE e ->> 'event' = 'condition_cleared')",
-    "triggers": "SELECT t.id, t.strategy_id, t.kind, t.direction, t.level, t.contract_id, t.underlying, t.created_at, "
-                "t.fired_at, t.cancelled_at FROM public.paper_triggers AS t WHERE t.strategy_id = :sid ORDER BY t.id",
+    "triggers": "SELECT t.id, t.strategy_id, t.kind, t.direction, t.level, t.contract_id, t.underlying, t.close_wing, "
+                "t.created_at, t.fired_at, t.cancelled_at FROM public.paper_triggers AS t "
+                "WHERE t.strategy_id = :sid ORDER BY t.id",
     "orders": "SELECT o.id, o.strategy_id, o.contract_id, o.side, o.quantity, o.price, o.kind, o.placed_at, "
               "o.created_at, o.reason, o.trigger_id FROM public.paper_orders AS o "
               "JOIN public.strategies AS s ON s.id = o.strategy_id WHERE o.strategy_id = ANY(CAST(:ids AS BIGINT[])) "
@@ -174,10 +175,11 @@ _TABLES: dict[str, Table] = {
                    f"s.id AS {SID}",
                    f"FROM public.strategies AS s WHERE s.id {_ANY}",
                    ("id", "has_order", "has_paper_order", "held", SID), SID),
-    "triggers": Table("t.id, t.strategy_id, t.kind, t.direction, t.level, t.contract_id, t.underlying, t.created_at, "
-                      f"t.fired_at, t.cancelled_at, t.strategy_id AS {SID}",
+    "triggers": Table("t.id, t.strategy_id, t.kind, t.direction, t.level, t.contract_id, t.underlying, t.close_wing, "
+                      f"t.created_at, t.fired_at, t.cancelled_at, t.strategy_id AS {SID}",
                       f"FROM public.paper_triggers AS t WHERE t.strategy_id {_ANY}",
-                      ("id", "strategy_id", "kind", "direction", "level", "contract_id", "underlying", "created_at",
+                      ("id", "strategy_id", "kind", "direction", "level", "contract_id", "underlying", "close_wing",
+                       "created_at",
                        "fired_at", "cancelled_at", SID), f"{SID}, id"),
 }
 

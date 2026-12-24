@@ -18016,6 +18016,17 @@
             ],
             "title": "Below"
           },
+          "close_wing": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Close Wing"
+          },
           "contract_id": {
             "anyOf": [
               {
@@ -18218,6 +18229,15 @@
               }
             ],
             "title": "Cancelled At"
+          },
+          "closes_text": {
+            "anyOf": [
+              {},
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Closes Text"
           },
           "contract_id": {
             "anyOf": [
@@ -18458,6 +18478,13 @@
               "$ref": "#/components/schemas/TriggerOut"
             },
             "title": "Triggers",
+            "type": "array"
+          },
+          "wings": {
+            "items": {
+              "$ref": "#/components/schemas/WingOut"
+            },
+            "title": "Wings",
             "type": "array"
           }
         },
@@ -18836,6 +18863,30 @@
           "below"
         ],
         "title": "WatchOut",
+        "type": "object"
+      },
+      "WingOut": {
+        "additionalProperties": false,
+        "description": "ADR-257: an open sold leg whose stop may also close a wing (paper positions only).",
+        "properties": {
+          "contract_id": {
+            "title": "Contract Id",
+            "type": "integer"
+          },
+          "default": {
+            "title": "Default",
+            "type": "boolean"
+          },
+          "label": {
+            "title": "Label"
+          }
+        },
+        "required": [
+          "contract_id",
+          "label",
+          "default"
+        ],
+        "title": "WingOut",
         "type": "object"
       },
       "ofo_app__routes__adjustment_opportunities__GroupOut": {

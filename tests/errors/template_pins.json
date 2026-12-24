@@ -2075,6 +2075,30 @@
     "sha256": "78ac497c0e9fad8d5ce270f958d956eb2c74cf4b4778caa66cac3c688d778c52",
     "reviewed": "pending owner read"
   },
+  "explanation:paper_stop_wing_box": {
+    "sha256": "a02dd8e5bf940cb7af1f1001e135024d2a936157b5d28c59df561b27f10a29b8",
+    "reviewed": "pending owner read"
+  },
+  "explanation:paper_stop_closes_wing": {
+    "sha256": "47a3528179c4f8adbbdc37da3eb8b28af1e2949df7e939d96567d179554cd1e2",
+    "reviewed": "pending owner read"
+  },
+  "explanation:paper_stop_closes_leg_only": {
+    "sha256": "c0e202943c28e96cdaf41c884494651e28045edb4c173ea31c90fe0471411edd",
+    "reviewed": "pending owner read"
+  },
+  "explanation:paper_stop_closes_wing_gone": {
+    "sha256": "3077abbf3a24952fd13aa63c8cb140cc8359dec9c98e9aa88e8ef21deedb95b8",
+    "reviewed": "pending owner read"
+  },
+  "explanation:paper_stop_wing_gone": {
+    "sha256": "352773d78a61584cc2df7238adba3d9f832af9441332a9449b5a20f300f640db",
+    "reviewed": "pending owner read"
+  },
+  "explanation:paper_stop_wing_gone_with_line": {
+    "sha256": "a984c5179a376bafbf37c0752cbaf3ff60e3091b953bfe0a2e13c6437b0208b1",
+    "reviewed": "pending owner read"
+  },
   "explanation:paper_leg_stop_removed_on_move": {
     "sha256": "7f5719ec8172041657b866a84ab90669efa1c945c459832ba4a891ce0b7d414c",
     "reviewed": "pending owner read"

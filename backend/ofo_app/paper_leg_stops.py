@@ -9,9 +9,41 @@ Pure; no clock, no database.
 """
 from __future__ import annotations
 
-from collections.abc import Collection, Iterable
+import datetime
+from collections.abc import Collection, Iterable, Mapping
+from decimal import Decimal
 
+from ofo.engine.legs import Instrument
 from ofo.tracking.stops import Trigger
+
+#: contract id -> (instrument type, strike, expiry)
+Legs = Mapping[int, tuple[str, "Decimal | None", "datetime.date"]]
+
+
+def close_wing_default() -> bool:
+    """ADR-257: the tick box starts ticked. THE one place a user Preference will replace."""
+    return True
+
+
+def wing_of(sold: int, net: Mapping[int, int], legs: Legs) -> int | None:
+    """ADR-257 (defaults ADR-345): the protective bought option of a SOLD option: open long, same type and expiry,
+    further out of the money, nearest strike first. None: the leg is not a sold option, or nothing protects it."""
+    if net.get(sold, 0) >= 0 or sold not in legs:
+        return None
+    kind, strike, expiry = legs[sold]
+    if kind not in (Instrument.CE, Instrument.PE) or strike is None:
+        return None
+    sign = 1 if kind == Instrument.CE else -1
+    found: list[tuple[Decimal, int]] = []
+    for cid, quantity in net.items():
+        if quantity <= 0 or cid not in legs:
+            continue
+        other_kind, other_strike, other_expiry = legs[cid]
+        if other_kind == kind and other_expiry == expiry and other_strike is not None:
+            further = sign * (other_strike - strike)
+            if further > 0:
+                found.append((further, cid))
+    return min(found)[1] if found else None
 
 
 def leaving(armed: Iterable[Trigger], open_after: Collection[int]) -> list[Trigger]:

@@ -2327,6 +2327,17 @@ _EXPLANATIONS: tuple[ExplanationTemplate, ...] = (
                         {"level": Points}),
     ExplanationTemplate("paper_leg_stop_removed_on_move", "values_seen",
                         "The stop on {contract} will be removed; set a new one after the move.", {"contract": Explained}),
+    # ADR-257: a leg stop on a sold option and its wing (pending owner read)
+    ExplanationTemplate("paper_stop_wing_box", "values_seen", "also close its wing ({wing})", {"wing": Explained}),
+    ExplanationTemplate("paper_stop_closes_wing", "values_seen", "Closes {leg} and its wing {wing}.",
+                        {"leg": Explained, "wing": Explained}),
+    ExplanationTemplate("paper_stop_closes_leg_only", "values_seen", "Closes {leg} only.", {"leg": Explained}),
+    ExplanationTemplate("paper_stop_closes_wing_gone", "values_seen",
+                        "Closes {leg} only: it has no open wing now.", {"leg": Explained}),
+    ExplanationTemplate("paper_stop_wing_gone", "what_triggered",
+                        "Its wing was no longer open, so only the sold leg was closed.", {}),
+    ExplanationTemplate("paper_stop_wing_gone_with_line", "what_triggered",
+                        "{line} Its wing was no longer open, so only the sold leg was closed.", {"line": Explained}),
     ExplanationTemplate("paper_exit_set_before_unchecked", "values_seen",
                         "This exit could not be checked against your current legs. Check this level.", {}),
     # ADR-330 (19)(b): the one label every alert title carries: the name with the trade's number and, when the trade has

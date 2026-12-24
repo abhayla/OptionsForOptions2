@@ -56,7 +56,9 @@ async def test_upgrade_creates_tables_guards_grants_downgrade_restores(admin_eng
         try:
             head = await _state(conn)
             assert (head["tables"], head["guards"], head["block"]) == (2, 2, True)
-            assert head["triggers"] == _expected(TRIGGER_INSERT, {"fired_at", "cancelled_at"}, TRIGGER_ALL)
+            later = {"close_wing"}  # 0071 (ADR-257)
+            assert head["triggers"] == _expected(TRIGGER_INSERT | later, {"fired_at", "cancelled_at"},
+                                                TRIGGER_ALL | later)
             assert head["alerts"] == _expected(ALERT_INSERT, {"read_at"}, ALERT_ALL)
             for sql in down:
                 await conn.execute(text(sql))
