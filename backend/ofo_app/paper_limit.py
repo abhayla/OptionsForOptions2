@@ -302,8 +302,8 @@ async def refuse_sold_left_bare(db: Any, user_ref: str, strategy_id: int, book: 
 
 
 async def changed_since_shown(db: Any, strategy_id: int, seen: Mapping[int, int]) -> tuple[int, int] | None:
-    """#731: (contract, signed units open now) for the first contract of ``seen`` whose open units in the stored book are not
-    the number the screen showed; None when all agree. The caller holds the strategy's row lock."""
+    """#731: (contract, signed units open now) for the first contract of ``seen`` whose open units in the stored book
+    are not the number the screen showed; None when all agree. The caller holds the strategy's row lock."""
     if not seen:
         return None
     book = [r.order.as_paper() for r in await paper_store.load(db, strategy_id)]

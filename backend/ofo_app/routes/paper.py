@@ -168,7 +168,7 @@ class PaperOrderIn(BaseModel):
     quantity: int = Field(gt=0, le=INTEGER_MAX, description="units (lots x lot size)")
     price: Decimal = Field(allow_inf_nan=False)
     kind: RequestKind
-    #: #731: on an exit, the signed units (below 0 = short) the screen showed as open on this contract. A different number
+    #: #731: on an exit, the signed units (below 0 = short) the screen showed as open on this contract. Another number
     #: under the strategy's lock refuses the basket. Not part of what is ordered: left out of the request key.
     open_units: int | None = Field(default=None, ge=-INTEGER_MAX, le=INTEGER_MAX)
 
@@ -1159,8 +1159,9 @@ async def _book(db: Any, stored: Any, orders: Sequence[paper_store.StoredOrder],
     figures = (base | _summary(orders, found, prices, base, snapshot, underlying, exited_absent=False, rates=rates)
                | charges | _after(orders, found, prices, charges, underlying, rates))
     figures |= await settle_line_after_close(db, answered_at, figures, connected)
-    figures["plan_final_text"] = await _plan_final(db, (stored.user_ref, stored.id), orders, figures.get("closed_text") is not None,
-                                                   _book_day(_day_snapshot(snapshot, connected), answered_at))
+    figures["plan_final_text"] = await _plan_final(
+        db, (stored.user_ref, stored.id), orders, figures.get("closed_text") is not None,
+        _book_day(_day_snapshot(snapshot, connected), answered_at))
     held = _held_out((await held_entry_store.read_many(db, [stored.id])).get(stored.id))
     if held is not None:
         figures = _held_words(figures)
