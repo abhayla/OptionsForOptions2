@@ -151,6 +151,14 @@ def test_ac2_every_scenario_approach_gross_equals_the_hand_values(sid):
         assert body["approaches"] == [] and body["spot"]["value"] is None
         return
     by_id = {a["id"]: a for a in body["approaches"]}
+    tied = [i for i in by_id if i.endswith((".call", ".put"))]
+    if tied:  # ADR-361 (6): the index midway, both sides answered; the hand values derive "the call side is tested"
+        assert [i.split(".")[0] for i in tied[::2]] == [i.split(".")[0] for i in tied[1::2]]
+        for i in tied:
+            base, side = i.split(".")
+            if side == ("put" if base in ("A-01", "A-26") else "call"):
+                by_id[base] = by_id[i]
+        by_id = {a: by_id[a] for a in APPROACH_IDS}
     assert list(by_id) == list(APPROACH_IDS)
     for a, h in hand.items():
         got = by_id[a]

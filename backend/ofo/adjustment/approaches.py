@@ -281,14 +281,12 @@ def stage_expiry(legs: Sequence[PositionLeg], mode: ExpiryMode = ExpiryMode.EACH
 def kind_of_expiry(kinds: Mapping[datetime.date, str] | None, position: Position, expiry: datetime.date,
                    nearest_kind: str) -> str:
     """ADR-360: "weekly" / "monthly" of ``expiry``, "" = not known. ``kinds``: what the market read states per expiry;
-    once it states any, an expiry it does not state is not known (only the nearest leg's is ``nearest_kind``), so a
-    monthly leg never reads the weekly numbers. None stated at all: the one stated kind is every expiry's."""
-    if not kinds:
-        return nearest_kind
-    known = kinds.get(expiry)
-    if known is not None:
-        return known
-    return nearest_kind if expiry == min(x.expiry for x in position.legs) else ""
+    once it states any, a later expiry it does not state is not known, so a monthly leg never reads the weekly numbers.
+    The nearest leg's expiry falls back to ``nearest_kind`` (the read's or the position's own). None stated at all: the
+    one stated kind is every expiry's."""
+    if expiry == min(x.expiry for x in position.legs):
+        return (kinds or {}).get(expiry) or nearest_kind
+    return kinds.get(expiry, "") if kinds else nearest_kind
 
 
 @dataclass(frozen=True)

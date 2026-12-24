@@ -154,3 +154,12 @@ async def test_the_plan_sheet_reads_and_writes_the_row_of_the_sold_leg():
 def test_the_condition_line_says_both_sides_are_equally_near():
     line = check.condition_line("T-01", "Spot near a short", "%", "0.3", "0.5", side="both")
     assert "both sides equally near" in str(line) and "side tested" not in str(line)
+
+
+def test_the_nearest_expiry_keeps_the_positions_stored_kind_when_the_read_cannot_tell():
+    """The worker's read says "" (no future listed); the position carries the kind it was stored with: still checked."""
+    position = _position(("SELL", "CE", 23600, TODAY), ("SELL", "PE", 23300, MONTH))
+    market = MarketInputs((), {}, None, None, None, None, None, NOW, "", expiry_kinds={TODAY: "", MONTH: "monthly"})
+    state = _state(position, market)
+    assert (state.expiry_kind, state.days_left) == ("weekly", 0)
+    assert [x.expiry_kind for x in state.shorts] == ["weekly", "monthly"]
