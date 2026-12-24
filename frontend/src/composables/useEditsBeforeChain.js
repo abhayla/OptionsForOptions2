@@ -1,16 +1,18 @@
-// Issue 960: the trip to the Option Chain holds what the builder shows (ADR-329 (1)), so a leg edit still waiting for its reply
-// would be lost with no word. The trip waits for it. A refused edit keeps the builder, where its sentence is; the next click
-// leaves. A newer navigation wins over a waiting one. The page's OWN address writes (a Save naming the strategy) are not newer
-// navigations: the router cancels the waiting trip for one, so `replace` starts the trip again once the address is written.
+// Issue 960: leaving the builder would drop a leg edit still waiting for its reply with no word. EVERY leave waits for it, and only
+// then runs the leave guard (useLeaveBuilder), so the user gets what they would get had the edit already landed: the Option Chain
+// trip holds the landed legs (ADR-329 (1)); any other page asks when the legs are now unsaved (ADR-329 (2)). A refused edit, or one
+// whose request timed out (services/api.js), keeps the builder, where its sentence is; the next click leaves. A newer navigation
+// wins over a waiting one. The page's OWN address writes (a Save naming the strategy) are not newer navigations: the router
+// cancels the waiting leave for one, so `replace` starts it again once the address is written.
 import { inject } from 'vue'
 import { matchedRouteKey, onBeforeRouteLeave, onBeforeRouteUpdate, useRouter } from 'vue-router'
-import { CHAIN_ROUTE } from '@/composables/useLeaveBuilder'
+import { BUILDER_ROUTES } from '@/composables/useLeaveBuilder'
 
 /** The page's router. `holdForEdits` MUST be called before useLeaveBuilder: guards run in the order registered. */
 export function useTripRouter() {
   const router = useRouter()
   let latest = 0 // the user's newest navigation: an older waiting trip is off
-  let trip = null // { to, refused }: the chain trip now waiting
+  let trip = null // { to, refused }: the leave now waiting
   let writing = null // the last address `replace` wrote
 
   function holdForEdits({ waiting, settled, refused }) {
@@ -23,7 +25,7 @@ export function useTripRouter() {
     onBeforeRouteLeave(async (to) => {
       const mine = ++latest
       trip = null
-      if (to.name !== CHAIN_ROUTE || !waiting()) return true
+      if (BUILDER_ROUTES.includes(to.name) || !waiting()) return true // the builder's other name is not a leave
       trip = { to: to.fullPath, refused }
       await settled()
       if (mine === latest) trip = null

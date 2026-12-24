@@ -72,13 +72,14 @@ beforeEach(() => {
 })
 
 const state = (w) => w.findComponent(StrategyBuilderPage).vm.$.setupState
-async function app(query = {}, legs = [leg(1), leg(2)]) {
+async function app(query = {}, legs = [leg(1), leg(2)], from = null) {
   const Blank = { render: () => h('div') }
   const router = createRouter({ history: createMemoryHistory(), routes: [
     { path: '/strategy/builder', name: 'strategies-strategy-builder', component: StrategyBuilderPage },
     { path: '/market/option-chain', name: 'market-option-chain', component: Blank },
     { path: '/home', name: 'home', component: Blank },
   ] })
+  if (from) await router.push(from)
   await router.push({ path: '/strategy/builder', query })
   await router.isReady()
   const w = mount({ render: () => h(RouterView) }, { global: { plugins: [router], stubs: { PayoffChart: true } }, attachTo: document.body })
@@ -121,10 +122,86 @@ describe('issue 960 item 4: leaving for the Option Chain while a leg edit is wai
     await flushPromises()
     void router.push('/home')
     await flushPromises()
-    expect(t(w, 'leave-builder-question').exists() || document.body.textContent.includes('Leave the builder?')).toBe(true)
     await release({ 0: MOVED })
     expect(router.currentRoute.value.name).toBe('strategies-strategy-builder')
     expect(document.body.textContent).toContain('Leave the builder?')
+    w.unmount()
+  })
+})
+
+describe('issue 960: every leave waits for a waiting leg edit, then asks as if it had already landed', () => {
+  const question = (w) => (t(w, 'leave-question').exists() ? t(w, 'leave-question').text() : null)
+  async function savedApp(from = null) {
+    const made = await app({}, [leg(1), leg(2)], from)
+    await t(made.w, 'save-draft').trigger('click')
+    await t(made.w, 'name-form').trigger('submit')
+    await flushPromises()
+    expect(state(made.w).savedId).toBe(70)
+    return made
+  }
+  const go = async (to) => { void to(); await flushPromises() }
+
+  it('a saved strategy with a strike step waiting: Home asks once the step has landed; Stay keeps it', async () => {
+    const { w, router } = await savedApp()
+    await plus(w)
+    await go(() => router.push('/home'))
+    expect([router.currentRoute.value.name, question(w)]).toEqual(['strategies-strategy-builder', null])
+    await release({ 0: MOVED })
+    expect(question(w)).toBe('Leave the builder? The 2 unsaved legs will be lost.')
+    await t(w, 'leave-stay').trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.name).toBe('strategies-strategy-builder')
+    expect(state(w).legs[0].instrument_id).toBe('NSE_FO:9')
+    w.unmount()
+  })
+  it('an include tick waiting: the strategy stays saved, so Home is reached with no question', async () => {
+    const { w, router } = await savedApp()
+    await t(w, 'tick-all').setValue(false)
+    await flushPromises()
+    await go(() => router.push('/home'))
+    expect(router.currentRoute.value.name).toBe('strategies-strategy-builder')
+    await release()
+    expect(router.currentRoute.value.name).toBe('home')
+    w.unmount()
+  })
+  it('browser Back waits and asks too; Leave goes back', async () => {
+    const { w, router } = await savedApp('/home')
+    await plus(w)
+    await go(() => router.back())
+    expect(router.currentRoute.value.name).toBe('strategies-strategy-builder')
+    await release({ 0: MOVED })
+    expect(question(w)).toBe('Leave the builder? The 2 unsaved legs will be lost.')
+    await t(w, 'leave-leave').trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.name).toBe('home')
+    w.unmount()
+  })
+  it('a running trade: the question counts the change that was waiting', async () => {
+    const catalogue = { underlying: 'NIFTY', contracts: BOOK.positions.map((p) => ({ contract_id: p.contract_id, exchange_segment: 'NSE_FO', exchange_token: p.contract_id,
+      instrument_type: p.instrument, expiry: p.expiry, strike: p.strike, lot_size: 65, symbol: `NIFTY${p.strike}${p.instrument}` })) }
+    answers = { ...answers, 'GET /paper/strategies/63': BOOK, 'GET /catalogue/NIFTY/contracts?expiry=2026-11-03': catalogue, 'POST /strategies/outcome': OUTCOME }
+    const { w, router } = await app({ strategy: '63' }, null)
+    state(w).editLeg({ control: 'multiplier', multiplier: 2 })
+    await flushPromises()
+    await go(() => router.push('/home'))
+    expect([router.currentRoute.value.name, question(w)]).toEqual(['strategies-strategy-builder', null])
+    await release()
+    const n = state(w).pendingOrders.length
+    expect(n).toBeGreaterThan(0)
+    expect(question(w)).toBe(`Leave the builder? The ${n} pending change${n === 1 ? '' : 's'} will be lost.`)
+    w.unmount()
+  })
+  it('an edit that gets no answer does not trap: when the request times out the message shows and the next click leaves', async () => {
+    const { w, router } = await savedApp()
+    await plus(w)
+    await go(() => router.push('/home'))
+    edits.splice(0, 1)[0].reject({ status: null, code: 'ECONNABORTED' }) // services/api.js: every request ends after 10 s
+    await flushPromises()
+    expect(router.currentRoute.value.name).toBe('strategies-strategy-builder')
+    expect(t(w, 'edit-error').text()).toContain('could not get an answer')
+    await router.push('/home')
+    await flushPromises()
+    expect(router.currentRoute.value.name).toBe('home')
     w.unmount()
   })
 })
