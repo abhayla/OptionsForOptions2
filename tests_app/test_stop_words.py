@@ -85,7 +85,8 @@ def _no_index_quote_for_the_screen(monkeypatch) -> None:
 
 async def test_one_stop_without_a_price_never_pauses_the_words_of_a_stop_that_will_fire(app_db_url, monkeypatch):  # noqa: F811
     """F1a and F2. One index exit and two leg stops, no index quote; one leg ticks. Its line says "watching" (and it
-    then fires at 91), the two without a price say "paused", and the fired one's line then leaves with its closed leg (ADR-355 (8))."""
+    then fires at 91), the two without a price say "paused", and the fired one's line then
+    leaves with its closed leg (ADR-355 (8))."""
     _in_process(monkeypatch)
     sid = await _seeded(app_db_url, monkeypatch, "ADJ-01")
     index, (first, second) = await _arm(app_db_url, sid)

@@ -49,8 +49,8 @@ async def attach_to_new_trade(db: Any, user_ref: str, saved: Any, book: Sequence
     if not is_complete_entry(saved.saved, book):
         return
     from ofo_app import adjustment_check as check  # noqa: PLC0415 - it imports the route layer
-    from ofo_app.adjustment_readers import entry_position_of  # noqa: PLC0415 - as above
     from ofo_app import roll_setting_check  # noqa: PLC0415 - as above
+    from ofo_app.adjustment_readers import entry_position_of  # noqa: PLC0415 - as above
     try:
         async with db.begin_nested():
             if await playbook_store.plan_for(db, user_ref, strategy_id) is not None:

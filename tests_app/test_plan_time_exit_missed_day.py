@@ -1,6 +1,7 @@
 """A dated time exit whose day passed before any check saw it (the app or worker was off then, the day was a holiday,
 or the time was after the close): the worker process raises exactly ONE alert at the first check on the next trading
-day, saying the date has passed and the trade is still open (never for an exited trade); a restart, a later frame or an answer never adds a second; a record of an earlier
+day, saying the date has passed and the trade is still open (never for an exited trade); a restart, a later frame or
+an answer never adds a second; a record of an earlier
 time exit does not silence a newer saved date. The screen check and the plan watch say the same. Chain as
 ``test_plan_stop_worker_chain.py`` (g): PATH-93, one-minute frames from 11:40 on Fri 6 Nov 2026.
 

@@ -253,7 +253,8 @@ def adjustment_history(orders: Sequence[HistoryOrder], live_prices: Mapping[str,
     last = rows[-1] if rows else None
     closing = (last is not None and last.step == "adjustment" and not last.pending
                and all(p.net_quantity == 0 for p in net_positions(filled, {}).positions))
-    made = totals.adjustments_used - (1 if closing and not last.is_exit else 0)  # ADR-255: one count for the page, the limit and Completed
+    # ADR-255: one count for the page, the limit and Completed
+    made = totals.adjustments_used - (1 if closing and not last.is_exit else 0)
     if closing:
         rows[-1] = replace(rows[-1], is_exit=True)
     before_exit = cost if not closing or cost is None else (None if last.charges is None else cost - last.charges)

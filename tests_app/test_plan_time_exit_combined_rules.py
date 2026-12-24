@@ -57,7 +57,8 @@ def expected(mix: str, day: str) -> list[str]:
 
 
 CASES = [pytest.param(mix, day, alone_first, value,
-                      id=f"{mix}-{day}-{'alone' if alone_first else 'mix'}-first-{'alert' if value == ALERT else 'quiet'}")
+                      id=f"{mix}-{day}-{'alone' if alone_first else 'mix'}-first-"
+                         f"{'alert' if value == ALERT else 'quiet'}")
          for i, mix in enumerate(MIXES) for j, day in enumerate(DAYS)
          for alone_first, value in [((i + j) % 2 == 0, ALERT if (i // 2 + j) % 2 == 0 else QUIET)]]
 

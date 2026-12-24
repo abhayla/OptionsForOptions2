@@ -27,7 +27,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "brand",
-     "source": "frontend/src/components/layout/AppHeader.vue:266",
+     "source": "frontend/src/components/layout/AppHeader.vue:267",
      "to": "/home",
      "component": "components/layout/AppHeader.vue"
     },
@@ -39,7 +39,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "``nav-${s.key}``",
-     "source": "frontend/src/components/layout/AppHeader.vue:286",
+     "source": "frontend/src/components/layout/AppHeader.vue:287",
      "handlers": [
       "click"
      ],
@@ -54,7 +54,7 @@
      "labelFrom": "aria-label",
      "ariaLabel": "`${s.label} menu`",
      "testid": "``nav-menu-toggle-${s.key}``",
-     "source": "frontend/src/components/layout/AppHeader.vue:294",
+     "source": "frontend/src/components/layout/AppHeader.vue:295",
      "handlers": [
       "keydown",
       "click"
@@ -70,7 +70,7 @@
      "labelFrom": "text",
      "ariaLabel": "total > 0 ? `Alerts, ${total} unread` : 'Alerts'",
      "testid": "alerts-bell",
-     "source": "frontend/src/components/layout/AppHeader.vue:319",
+     "source": "frontend/src/components/layout/AppHeader.vue:320",
      "to": "/alerts/active",
      "component": "components/layout/AppHeader.vue"
     },
@@ -82,7 +82,7 @@
      "labelFrom": "text",
      "ariaLabel": "Account menu",
      "testid": "avatar-menu",
-     "source": "frontend/src/components/layout/AppHeader.vue:334",
+     "source": "frontend/src/components/layout/AppHeader.vue:335",
      "handlers": [
       "click"
      ],
@@ -97,7 +97,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "account-menu-title",
-     "source": "frontend/src/components/layout/AppHeader.vue:353",
+     "source": "frontend/src/components/layout/AppHeader.vue:354",
      "to": "/settings",
      "component": "components/layout/AppHeader.vue"
     },
@@ -109,7 +109,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "account-menu-item",
-     "source": "frontend/src/components/layout/AppHeader.vue:361",
+     "source": "frontend/src/components/layout/AppHeader.vue:362",
      "to": "`/settings/${slug}`",
      "component": "components/layout/AppHeader.vue"
     },
@@ -121,7 +121,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "account-logout",
-     "source": "frontend/src/components/layout/AppHeader.vue:371",
+     "source": "frontend/src/components/layout/AppHeader.vue:372",
      "type": "button",
      "component": "components/layout/AppHeader.vue"
     },
@@ -133,7 +133,7 @@
      "labelFrom": "text",
      "ariaLabel": "openSection.label",
      "testid": "nav-menu",
-     "source": "frontend/src/components/layout/AppHeader.vue:386",
+     "source": "frontend/src/components/layout/AppHeader.vue:387",
      "handlers": [
       "keydown"
      ],
@@ -147,7 +147,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "nav-menu-item",
-     "source": "frontend/src/components/layout/AppHeader.vue:405",
+     "source": "frontend/src/components/layout/AppHeader.vue:406",
      "handlers": [
       "click"
      ],
@@ -810,7 +810,7 @@
      "labelFrom": "aria-label",
      "ariaLabel": "`Select ${p.name}`",
      "testid": "``select-leg-${g.id}-${p.contractId}``",
-     "source": "frontend/src/components/strategy/PaperStrategies.vue:140",
+     "source": "frontend/src/components/strategy/PaperStrategies.vue:144",
      "type": "checkbox",
      "component": "components/strategy/PaperStrategies.vue"
     },
@@ -822,7 +822,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "paper-open-builder",
-     "source": "frontend/src/components/strategy/PaperStrategies.vue:166",
+     "source": "frontend/src/components/strategy/PaperStrategies.vue:171",
      "to": "builderLink(g)",
      "component": "components/strategy/PaperStrategies.vue"
     },
@@ -834,7 +834,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "paper-add-orders",
-     "source": "frontend/src/components/strategy/PaperStrategies.vue:167",
+     "source": "frontend/src/components/strategy/PaperStrategies.vue:172",
      "to": "builderLink(g)",
      "component": "components/strategy/PaperStrategies.vue"
     },
@@ -846,7 +846,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "``stops-open-${g.id}``",
-     "source": "frontend/src/components/strategy/PaperStrategies.vue:170",
+     "source": "frontend/src/components/strategy/PaperStrategies.vue:175",
      "handlers": [
       "click"
      ],
@@ -861,7 +861,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "``exit-selected-${g.id}``",
-     "source": "frontend/src/components/strategy/PaperStrategies.vue:171",
+     "source": "frontend/src/components/strategy/PaperStrategies.vue:176",
      "handlers": [
       "click"
      ],
