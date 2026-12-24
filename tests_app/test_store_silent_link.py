@@ -7,7 +7,7 @@ import asyncio
 import datetime
 
 import pytest
-from ofo_app import history_store, last_close_store
+from ofo_app import db, history_store, last_close_store
 from ofo_app.config import get_settings
 from sqlalchemy import event
 
@@ -57,3 +57,26 @@ async def test_a_link_that_goes_silent_during_a_statement_raises_and_the_store_r
     assert store._engine.pool.checkedout() == 0
     assert await _answered(lambda: read(store)) is None
     await asyncio.to_thread(store.close)
+
+
+@pytest.mark.parametrize("name", STORES)
+async def test_closing_a_store_leaves_no_cancel_request_pending_on_its_loop(proxied, monkeypatch, name):  # noqa: F811
+    """The store's own loop is stopped and closed: a task left on it is "destroyed but it is pending"."""
+    module, cls, read = STORES[name]
+    monkeypatch.setattr(module, "_COMMAND_TIMEOUT_S", 1)
+    store = getattr(module, cls)(get_settings().DATABASE_URL, down_backoff_s=0)
+    silence_next = []
+
+    def before(*_args):
+        if silence_next:
+            silence_next.clear()
+            proxied.blackhole()
+            proxied.mute_new = True
+
+    assert await _answered(lambda: read(store)) is None
+    event.listen(store._engine.sync_engine, "before_cursor_execute", before)
+    silence_next.append(True)
+    assert isinstance(await _answered(lambda: read(store)), TimeoutError)
+    assert [t for t in db._CANCELS if t.get_loop() is store._loop]
+    assert await _answered(store.close) is None
+    assert not [t for t in db._CANCELS if t.get_loop() is store._loop]

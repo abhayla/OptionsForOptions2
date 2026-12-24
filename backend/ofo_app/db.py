@@ -12,6 +12,7 @@ from collections.abc import AsyncIterator
 from functools import lru_cache
 from typing import Any
 
+from asyncpg import connect_utils
 from sqlalchemy import event, exc, text
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.orm import DeclarativeBase
@@ -41,8 +42,17 @@ CONNECT_TIMEOUT_S, PING_TIMEOUT_S = 10, 5
 #: one operation here but each row has its own server limit, so a batch can reach this on a healthy link: it is then
 #: cancelled on the server (``_abort_unanswered``).
 COMMAND_TIMEOUT_S = 35
-#: seconds the close of a given-up connection may take, which is when the server is told to cancel what it still runs
-CLOSE_TIMEOUT_S = 2
+#: seconds the cancel request for a given-up connection may take to reach the server; nobody waits for it
+CANCEL_SEND_TIMEOUT_S = 30
+#: seconds the close of an engine waits for cancel requests still on their way, before it drops them
+CANCEL_DRAIN_TIMEOUT_S = 2
+#: cancel requests on their way (a task nothing refers to may be collected before it ends)
+_CANCELS: set[asyncio.Task] = set()
+
+
+class CommandTimeout(exc.OperationalError, TimeoutError):
+    """An operation that passed COMMAND_TIMEOUT_S. Both, because callers catch ``SQLAlchemyError`` (to answer with a
+    catalogue sentence) and others ``TimeoutError``; asyncpg's own is only the second."""
 
 
 def _test_on_checkout(dbapi_connection: Any, _record: Any, _proxy: Any) -> None:
@@ -69,24 +79,62 @@ def _test_on_checkout(dbapi_connection: Any, _record: Any, _proxy: Any) -> None:
         raise exc.InvalidatePoolError(f"pooled database connection is dead ({type(e).__name__})") from e
 
 
-def _abort_unanswered(context: Any) -> None:
+def _cancel_done(task: asyncio.Task) -> None:
+    _CANCELS.discard(task)
+    if not task.cancelled() and task.exception() is not None:
+        log.warning("cancel request for an abandoned statement not confirmed (%s)", type(task.exception()).__name__)
+
+
+def _send_cancel(raw: Any) -> None:
+    """Starts, and does not wait for, the request that makes the server stop what ``raw`` still runs. It travels on a
+    link of its own, so ``raw`` can be aborted straight away. asyncpg's own is no use: it reads the protocol when it
+    starts, which ``terminate`` removes. Private asyncpg names (0.31.0 is pinned; a test fails if they change)."""
+    protocol = raw._protocol
+    if protocol is None:  # already aborted
+        return
+    loop = asyncio.get_running_loop()
+    request = connect_utils._cancel(loop=loop, addr=raw._addr, params=raw._params, backend_pid=protocol.backend_pid,
+                                    backend_secret=protocol.backend_secret)
+    task = loop.create_task(asyncio.wait_for(request, CANCEL_SEND_TIMEOUT_S))
+    _CANCELS.add(task)
+    task.add_done_callback(_cancel_done)
+
+
+async def end_pending_cancels() -> None:
+    """Before an event loop is stopped: give its cancel requests a moment, then drop them."""
+    loop = asyncio.get_running_loop()
+    mine = [task for task in list(_CANCELS) if task.get_loop() is loop]
+    if not mine:
+        return
+    _, late = await asyncio.wait(mine, timeout=CANCEL_DRAIN_TIMEOUT_S)
+    for task in late:
+        task.cancel()
+    await asyncio.gather(*late, return_exceptions=True)
+
+
+def _abort_unanswered(context: Any) -> BaseException | None:
     """#927: an operation that ran out of time, or was cancelled, leaves a connection that is given up here.
 
-    First a close with a time limit: it lets asyncpg's cancel request reach the server, which would otherwise run the
-    statement on, keeping its locks and a role connection slot. On a silent link that close never returns (asyncpg's
-    own ``timeout`` does not bound its wait for the cancel), hence ``wait_for``; then the connection is aborted."""
+    The server is asked to cancel the statement, or it would run on, keeping its locks and a role connection slot; then
+    the connection is aborted. Nothing is awaited: neither a silent link nor a slow one holds the caller or the pool
+    slot. Returns the error to raise instead of a bare ``TimeoutError``."""
     error = context.original_exception
     if not isinstance(error, TimeoutError | asyncio.CancelledError) or context.connection is None \
             or context.connection.invalidated:
-        return
+        return None
     if isinstance(error, TimeoutError):  # a cancel already discards the connection
         context.is_disconnect = True
-    adapted = context.connection.connection.dbapi_connection
+    raw = context.connection.connection.dbapi_connection.driver_connection
     try:
-        with contextlib.suppress(Exception):  # not a second cancel or KeyboardInterrupt: those go on to the caller
-            adapted.run_async(lambda c: asyncio.wait_for(c.close(timeout=CLOSE_TIMEOUT_S), CLOSE_TIMEOUT_S))
+        _send_cancel(raw)
+    except Exception as e:  # noqa: BLE001 - the connection is aborted and the caller answered whatever happens here
+        log.warning("cancel request for an abandoned statement not sent (%s)", type(e).__name__)
     finally:
-        adapted.driver_connection.terminate()
+        raw.terminate()
+    if not isinstance(error, TimeoutError):
+        return None
+    return CommandTimeout(context.statement, context.parameters, error, hide_parameters=True,
+                          connection_invalidated=True)
 
 
 def _apply_options_before_begin(dialect: Any) -> None:
@@ -104,10 +152,10 @@ def _apply_options_before_begin(dialect: Any) -> None:
 
 def guard_engine(engine: AsyncEngine) -> None:
     """A link gone silent never leaves a caller of ``engine`` waiting for ever: a pooled connection is tested when
-    checked out (never ``pool_pre_ping``), one with an unanswered operation is closed or aborted. The engine's own
+    checked out (never ``pool_pre_ping``), one with an unanswered operation is cancelled on the server and aborted. The engine's own
     ``command_timeout`` is what ends such an operation. Every pooled engine of the app goes through here."""
     event.listen(engine.sync_engine, "checkout", _test_on_checkout)
-    event.listen(engine.sync_engine, "handle_error", _abort_unanswered)
+    event.listen(engine.sync_engine, "handle_error", _abort_unanswered, retval=True)
     _apply_options_before_begin(engine.sync_engine.dialect)
 
 
@@ -184,6 +232,7 @@ async def get_db() -> AsyncIterator[AsyncSession]:
 
 
 async def close_db() -> None:
+    await end_pending_cancels()
     if get_engine.cache_info().currsize:
         await get_engine().dispose()
 
