@@ -1,6 +1,6 @@
 <!-- Lane Y item 1: the "Monitoring paused" badge, its reason and since-when, and the grey "Health unknown" dot (REQ-049 line 38,
      REQ-115 AC-4/AC-6). Prints the server's sentences only. No strategy kind is named: a real trade's row uses the same component
-     (ADR-330 (58)). `entry` null = no answer yet: nothing is shown. An active entry shows nothing (no "all well" claim). -->
+     (ADR-330 (58)). `entry` null = no answer yet: nothing is shown. An active entry shows only the exits that cannot run now (no "all well" claim). -->
 <script setup>
 import { computed } from 'vue'
 import { istTime } from '@/lib/displayFormat'
@@ -25,5 +25,8 @@ const sinceText = computed(() => {
     </span>
     <span class="text-ink-muted" data-testid="monitoring-reason">{{ entry.reason_text }}</span>
     <span v-if="sinceText" class="text-ink-muted" data-testid="monitoring-since">{{ sinceText }}</span>
+    <span v-if="entry.exits_off_text" class="basis-full text-ink-muted" data-testid="monitoring-exits-off">{{ entry.exits_off_text }}</span>
   </span>
+  <!-- ADR-362 (6): a watched trade names the exits that cannot run now, with the server's reason for each -->
+  <span v-else-if="entry?.exits_off_text" class="text-sm text-ink-muted" data-testid="monitoring-exits-off">{{ entry.exits_off_text }}</span>
 </template>

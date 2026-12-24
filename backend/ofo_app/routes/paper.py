@@ -381,7 +381,7 @@ class PaperExtremes(ApiModel):
     risk_reward: Money | None = None
     reward_risk_reason: CatalogueText | None = None
     max_profit_note_text: CatalogueText | None = None  # #713 (ADR-346 proposed): why Max Profit is not above zero
-    no_cover_text: CatalogueText | None = None  # ADR-364 (5): sold units two lot sizes leave with no cover
+    no_cover_text: CatalogueText | None = None  # ADR-364 (5): units with no cover
     # D-10 (ADR-306 (5)): a fully closed book: "Closed: result Rs X." beside (in place of) the two equal maxima
     closed_text: CatalogueText | None = None
     # ADR-330 (57): a fully closed book also says what its plan was and how it ended (None while any leg is open)
@@ -831,13 +831,21 @@ def _book_day(snapshot: Any, answered_at: datetime.datetime) -> datetime.date:
     return _book_time(snapshot, answered_at).date()
 
 
+def _expiry_clock(snapshot: Any, answered_at: datetime.datetime) -> datetime.datetime:
+    """D-64: the clock reading a leg is judged expired by, as the order door judges it: never the newest frame's
+    instant, which stays before the close all evening."""
+    clock = None if snapshot is None else snapshot.clock
+    return clock.astimezone(paper.IST) if clock is not None else _book_time(snapshot, answered_at)
+
+
 def _no_cover(figures: dict, found: dict[int, tracked_contracts.TrackedContract], underlying: str,
-              at: datetime.datetime) -> Any:
-    """ADR-364 (5): the open legs' sold units with no cover, in one line; an expired leg not settled yet is not
-    counted, on either side (it can neither lose more nor cover)."""
+              at: datetime.datetime, *, says_unlimited: bool = False) -> Any:
+    """ADR-364 (5): the open legs' units with no cover, in one line; none when Max Loss beside it reads unlimited. An
+    expired leg not settled yet is not counted, on either side (it can neither lose more nor cover)."""
     return no_cover_text(underlying, [
-        (Instrument(p["instrument"]), p["expiry"], p["net_quantity"], p["lot_size"]) for p in figures["positions"]
-        if p["net_quantity"] != 0 and not expired_legs.is_past_expiry(found[p["contract_id"]], at)])
+        (Instrument(p["instrument"]), p["expiry"], p["net_quantity"]) for p in figures["positions"]
+        if p["net_quantity"] != 0 and not expired_legs.is_past_expiry(found[p["contract_id"]], at)],
+        says_unlimited=says_unlimited)
 
 
 def _figures(orders: Sequence[paper_store.StoredOrder], found: dict[int, tracked_contracts.TrackedContract],  # noqa: PLR0913
@@ -1034,13 +1042,14 @@ def _summary(orders: Sequence[paper_store.StoredOrder],  # noqa: PLR0913
     """Max Profit / Max Loss (and Profit / Loss left), Breakeven and net Greeks of one book: ONE function behind both
     the list and the single-strategy reply, so the two can never differ. ``exited_absent`` (the list): a fully exited
     strategy has every one of them absent with the reason ``exited`` (never 0). ``at``: the time an expiry is
-    judged against (``_book_time``)."""
+    judged against (``_expiry_clock``)."""
     if exited_absent and figures["state"] == "EXITED":
         return dict(_ABSENT)
     spot = _spot(snapshot) if figures["state"] == "LIVE" else None  # no percent from a spot that is not live
     extremes = _extremes(orders, found, prices, underlying, rates, _today(snapshot))
     # D-16: the charges Max Profit carries
-    return (extremes | {"no_cover_text": _no_cover(figures, found, underlying, at)}
+    return (extremes | {"no_cover_text": _no_cover(figures, found, underlying, at,
+                                                   says_unlimited=extremes["max_loss"] == "unlimited")}
             | _breakevens(orders, found, spot, extremes["extremes_charges"])
             | _greeks(figures, found, snapshot, underlying))
 
@@ -1184,8 +1193,8 @@ async def _book(db: Any, stored: Any, orders: Sequence[paper_store.StoredOrder],
     base = _figures(orders, found, prices, served, at.date(),
                     stored_close=served and not connected)
     charges = _charges(orders, found, underlying, rates)
-    figures = (base | _summary(orders, found, prices, base, snapshot, underlying, exited_absent=False, at=at,
-                              rates=rates)
+    figures = (base | _summary(orders, found, prices, base, snapshot, underlying, exited_absent=False,
+                              at=_expiry_clock(_day_snapshot(snapshot, connected), answered_at), rates=rates)
                | charges | _after(orders, found, prices, charges, underlying, rates))
     figures |= await settle_line_after_close(db, answered_at, figures, connected)
     figures["plan_final_text"] = await _plan_final(db, stored, orders, figures,
@@ -1273,8 +1282,8 @@ async def list_paper_strategies(db: Annotated[Any, Depends(get_db)],  # noqa: PL
         at = _book_time(_day_snapshot(snapshot, connected), answered)
         figures = _figures(b.orders, found, prices, served, at.date(),
                            stored_close=served and not connected)
-        summary = _summary(b.orders, found, prices, figures, snapshot, b.underlying, exited_absent=True, at=at,
-                           rates=rates)
+        summary = _summary(b.orders, found, prices, figures, snapshot, b.underlying, exited_absent=True,
+                           at=_expiry_clock(_day_snapshot(snapshot, connected), answered), rates=rates)
         decays.append(_decay(figures, found, snapshot, b.underlying))
         open_legs = sum(1 for p in figures["positions"] if p["net_quantity"] != 0)
         charges = _charges(b.orders, found, b.underlying, rates)

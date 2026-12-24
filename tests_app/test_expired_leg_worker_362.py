@@ -113,6 +113,61 @@ async def test_a_time_exit_later_today_keeps_the_trade_watched(scn):
     assert w.status[FIRST_ID] is background.MonitoringStatus.ACTIVE and _fired(gate, "T-10b") == []
 
 
+def _said(w) -> str | None:
+    """The line the screens show, through the stored snapshot, for the trade as the worker left it."""
+    entry = monitoring_state.snapshot(w.status, w.paused_reason, w.paused_why, {}, NOW, w._exits_off)
+    (back,) = monitoring_state.decode(monitoring_state.encode(entry, NOW), NOW).values()
+    (out,) = compose({FIRST_ID: back}, [FIRST_ID], NOW)
+    return out.exits_off_text
+
+
+MONEY_OFF = ("Paused: a leg has expired and its settlement price is not available, so this trade's P&L is not known.")
+
+
+async def test_core_a_time_exit_whose_day_has_passed_never_keeps_the_trade_watched(scn):
+    """The independent check's case: the rupee stop is paused and the time exit's day is over. No exit can run."""
+    w, gate, _calls = await _run(scn, _body(time_exit={"at": "15:15", "on": "2026-11-05"}, **{sl.RUPEE_LOSS_KEY: "1"}))
+    assert (w.status[FIRST_ID], w.paused_reason[FIRST_ID]) == (background.MonitoringStatus.PAUSED, WAITING)
+    assert _fired(gate, "T-10b") == [] and _fired(gate, sl.RUPEE_LOSS_RULE) == []
+    said = _said(w)
+    print("SAID", said)
+    assert said.startswith("Cannot run now. ")
+    assert f"Profit target (%), Stop loss in rupees: {MONEY_OFF}" in said  # one reason said once for both
+    assert "Time exit: Its day, 05 Nov 2026, has passed, so it will not run." in said
+
+
+@pytest.mark.parametrize(("time_exit", "line"), [
+    ({"at": "15:15", "on": "2026-11-09"}, "Time exit: It runs on 09 Nov 2026, not today."),
+    ("15:15", "Time exit: No value is set for this rule in the Middle stage."),
+    (None, None)])
+async def test_a_time_exit_of_another_day_does_not_make_the_trade_watched_today(scn, time_exit, line):
+    w, _gate, _calls = await _run(scn, _body(time_exit=time_exit, **{sl.RUPEE_LOSS_KEY: "1"}))
+    assert w.status[FIRST_ID] is background.MonitoringStatus.PAUSED
+    assert line is None or line in _said(w)
+
+
+async def test_a_watched_trade_names_the_exits_that_cannot_run(scn):
+    w, _gate, _calls = await _run(scn, _body(time_exit={"at": "15:15", "on": TODAY}, **{sl.RUPEE_LOSS_KEY: "1"}))
+    assert w.status[FIRST_ID] is background.MonitoringStatus.ACTIVE
+    said = _said(w)
+    assert f"Stop loss in rupees: {MONEY_OFF}" in said and "Time exit" not in said
+
+
+async def test_a_passed_time_exit_beside_a_stop_that_runs_is_named_and_the_trade_is_watched(scn):
+    body = _body(time_exit={"at": "15:15", "on": "2026-11-05"}, **{sl.RUPEE_LOSS_KEY: "9000000"})
+    w, _gate, _calls = await _run(scn, body, waiting=False)  # nothing has expired: the same rule for every trade
+    assert w.status[FIRST_ID] is background.MonitoringStatus.ACTIVE
+    assert "Time exit: Its day, 05 Nov 2026, has passed, so it will not run." in _said(w)
+    assert "Stop loss in rupees" not in _said(w)
+
+
+async def test_a_plan_with_no_exit_that_can_run_is_not_watched_and_says_so(scn):
+    w, _gate, _calls = await _run(scn, bc.NO_RULES, waiting=False)
+    assert w.paused_reason[FIRST_ID] is background.PriceState.NO_EXIT_CAN_RUN
+    (out,) = compose({5: monitoring_state.Entry(5, monitoring_state.PAUSED, "no_exit_can_run", "", None)}, [5], NOW)
+    assert (out.reason_text, out.rules_checked) == ("None of this trade's exits can run now.", True)
+
+
 # ---- the position read from the real database ------------------------------------------------------------------------
 async def _expire(engine, sid: int, pick) -> list[int]:
     """Moves the expiry of the picked open legs' contracts to the day before the scenario's clock."""

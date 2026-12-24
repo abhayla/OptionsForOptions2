@@ -11,7 +11,7 @@ import dataclasses
 import datetime
 from decimal import Decimal
 
-from ofo_app import monitoring_state, paper_monitor
+from ofo_app import background, monitoring_state, paper_monitor
 from ofo_app import paper_trigger_store as triggers
 from test_background_cycle import Calls, Prov, _watched, _worker, scn  # noqa: F401 - the fixture is used by name
 from test_index_exit_watch_fe_1128 import _strategy
@@ -50,7 +50,9 @@ async def _armed(db, scn_, worker_ran: bool):  # noqa: F811
         w = _worker(prov, [dataclasses.replace(x, strategy_id=stored.id) for x in _watched(scn_)], [now], calls,
                     want_client=client)
         await w.cycle()
-        assert w.status[stored.id].name == "ACTIVE", w.paused_reason
+        # the check ran; its P&L is not known here, so the PLAN has no exit that can run (ADR-362 (6)): the leg stop is
+        # the monitor's own, and still fires from the prices this check published
+        assert w.paused_reason == {stored.id: background.PriceState.NO_EXIT_CAN_RUN}
     return market, stored, ids, keys, tid, client, now
 
 

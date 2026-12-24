@@ -89,6 +89,9 @@ const limits = computed(() => {
   const c = props.check
   if (props.checkStatus !== 'ok' || !c || !Array.isArray(c.limits)) return null
   if (c.paused) return typeof c.paused.text === 'string' && c.paused.text ? { paused: c.paused.text, rows: [] } : null // never an object
+  // REQ-165 AC-6: no check is shown (the worker is not watching, or has not checked this strategy): the server's sentence says why
+  const unchecked = c.not_checked_text || c.monitoring?.reason_text
+  if (!c.as_of_text && typeof unchecked === 'string' && unchecked) return { paused: unchecked, rows: [] }
   // an empty list means "no rules" only where the server says there is no playbook; any other empty answer is not one we can read
   if (!c.limits.length && c.playbook?.source !== 'none') return null
   const rows = c.limits.map((l) => ({ id: l.rule_id, text: KNOWN_STATES.includes(l.state) && typeof l.text === 'string' ? l.text : null,

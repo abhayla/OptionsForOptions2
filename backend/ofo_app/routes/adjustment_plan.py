@@ -256,7 +256,7 @@ class AdjustmentPlanOut(ApiModel):
     stops: StopsOut
     #: Hotfix plan-read-1127: why the stop is not shown (the expiry kind is not known); None when it is shown
     stop_kind_reason: CatalogueText | None = None
-    #: ADR-364 (5): sold units two lot sizes leave with no cover (the position's own legs), in every reply of the sheet
+    #: ADR-364 (5): units with no cover (the position's own legs), in every reply of the sheet
     no_cover_text: CatalogueText | None = None
     #: ADR-330 (9), (32), T2-19: only the reset reply fills these: the playbook conditions the plan had changed
     #: (``put_back``) or switched off (``put_back_off``) just before the reset, as paths such as ``triggers.T-02``

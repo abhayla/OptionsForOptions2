@@ -26,6 +26,7 @@ def _na(reason: Any) -> Any:
 
 
 def _max_loss(before: Any, no_cover: Any = None) -> dict:
+    """``reason`` beside a figure = the no-cover line (ADR-364 (5)); never beside "Unlimited", which says it."""
     after = getattr(before, "after", None)
     if after is None or not getattr(before, "charges_known", False):
         why = getattr(before, "reason", None)
@@ -36,7 +37,7 @@ def _max_loss(before: Any, no_cover: Any = None) -> dict:
     if loss is UNLIMITED:
         return {"text": render_explanation("adjust_cmp_unlimited"), "reason": None}
     # the engine's sign: a loss is negative, as on the paper book
-    return {"text": render_explanation("summary_paisa_signed", amount=-loss), "reason": None}
+    return {"text": render_explanation("summary_paisa_signed", amount=-loss), "reason": no_cover}
 
 
 def _utilisation(approaches: list[dict], regime: Any) -> dict:

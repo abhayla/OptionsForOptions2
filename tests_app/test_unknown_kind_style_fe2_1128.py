@@ -13,7 +13,7 @@ from __future__ import annotations
 import dataclasses
 
 from ofo_app import background
-from test_background_cycle import FIRST_ID, Calls, FakeGate, Prov, _watched, _worker, scn  # noqa: F401 - fixture
+from test_background_cycle import FIRST_ID, NO_RULES, Calls, FakeGate, Prov, _watched, _worker, scn  # noqa: F401 - fixture
 from test_worker_j3 import _state_without_kind
 
 INTRADAY = "intraday"
@@ -22,7 +22,7 @@ INTRADAY = "intraday"
 async def test_an_unknown_expiry_kind_without_a_pin_is_gated_with_the_intraday_style(scn, monkeypatch):  # noqa: F811
     _state_without_kind(monkeypatch)
     prov, now, calls = Prov(scn), [scn.clock_at], Calls()
-    w = _worker(prov, [dataclasses.replace(x) for x in _watched(scn)], now, calls, gate_store=FakeGate())
+    w = _worker(prov, [dataclasses.replace(x, body=NO_RULES) for x in _watched(scn)], now, calls, gate_store=FakeGate())
     await w.cycle()
     print("STYLE", w._style.get(FIRST_ID), "STATUS", w.status.get(FIRST_ID))
     assert background.UNKNOWN_KIND_TIMING_STYLE == INTRADAY

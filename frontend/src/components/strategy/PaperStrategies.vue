@@ -199,7 +199,7 @@ import LoadFailed from '@/components/common/LoadFailed.vue'
 import PaperStops from '@/components/strategy/PaperStops.vue'
 import PlanWatch from '@/components/strategy/PlanWatch.vue'
 import MonitoringBadge from '@/components/common/MonitoringBadge.vue'
-import { useMonitoringState } from '@/lib/monitoringState'
+import { rulesUnwatched, useMonitoringState } from '@/lib/monitoringState'
 import { PLAN_WATCH_BATCH_MAX_ROWS, readPlanWatchBatch } from '@/lib/planWatchBatch'
 import { cancelPlanWatchRead, submitPlanWatchRead } from '@/lib/planWatchQueue'
 import PlanDoor from '@/components/strategy/PlanDoor.vue'
@@ -236,7 +236,7 @@ const compactReasons = (g) => {
   return out.filter((o) => !quiet(o.text)).filter((o, i) => keep.includes(o.text) && out.findIndex((x) => x.text === o.text) === i)
 }
 const props = defineProps({ compact: { type: Boolean, default: false }, headlineAbove: { type: Boolean, default: false }, exitOnlyFor: { type: String, default: null }, exitAlertId: { type: Number, default: null }, noticeUp: { type: Boolean, default: false }, only: { type: String, default: null } })
-const emit = defineEmits(['summary', 'exit-closed', 'exit-done', 'exit-placed', 'exit-not-opened'])
+const emit = defineEmits(['summary', 'exit-closed', 'exit-done', 'exit-placed', 'exit-not-opened', 'watcher'])
 let exitForPending = props.exitOnlyFor
 // GC-TRACK1 k27: the OPEN leg count; an unreadable open_count shows nothing (never the total). "open" only when closed ones exist.
 const legsText = (g) => {
@@ -322,7 +322,7 @@ const heldTotals = ref(null) // ADR-330 (80): the server's "Held at my broker P&
 const showClosed = ref(false)
 const shown = computed(() => visibleGroups(items.value ?? [], showClosed.value))
 const listed = computed(() => shown.value.filter(inFilter)) // ADR-330 (80): the cards the Positions filter draws
-const unwatched = (id) => monitoring.entryOf(id)?.watch_state !== 'active' // no answer yet = not watched (issue 627)
+const unwatched = (id) => rulesUnwatched(monitoring.entryOf(id)) // issue 627
 const monitoring = useMonitoringState(() => shown.value.filter((g) => g.openCount).map((g) => g.id)) // Lane Y item 1: one read for every open row
 const errorParts = ref(null)
 // D-05 r3: a failed or unreadable refresh with a list on screen: figures paused, no exit from old prices
@@ -399,6 +399,10 @@ const exitGate = usePaperExit({ readFailed: errorParts, held: items, busy: () =>
 const loading = ref(true)
 const lastGoodAt = ref(null)
 const pausedNow = computed(() => pausedText(lastGoodAt.value))
+// ADR-340: the page says the line once, and only when this whole list is read (a failed or unreadable read, or a row that
+// cannot be read, may hide a trade nobody asked about)
+const listRead = computed(() => !loading.value && !errorParts.value && !stale.value && !!items.value && items.value.every((g) => g.readable))
+watch(() => [monitoring.asking.value, monitoring.watcherLine.value, listRead.value], ([asking, line, loaded]) => emit('watcher', { asking, line, loaded }), { immediate: true })
 const summary = computed(() => ({
   totalAfter: totals.value ? (quiet(totals.value.totalAfter.reason) ? { ...totals.value.totalAfter, reason: null } : totals.value.totalAfter) : null, // UX-A09: the page notice says it once
   held: heldTotals.value ? { totalAfter: quiet(heldTotals.value.totalAfter.reason) ? { ...heldTotals.value.totalAfter, reason: null } : heldTotals.value.totalAfter, closedNote: heldTotals.value.closedNote, leftOut: heldTotals.value.leftOut, storedAsOf: heldTotals.value.storedAsOf ?? null } : null,

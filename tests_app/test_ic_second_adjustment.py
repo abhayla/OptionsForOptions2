@@ -12,6 +12,7 @@ import datetime
 import t19_support
 import test_ic_paper_loop_core as core
 from _scenario_catalogue import load_library
+from _stand_in_worker import stand_in_worker
 from httpx import ASGITransport, AsyncClient
 from ofo.adjustment.offered import EXIT_REDUCE
 from ofo_app import background, scenario_mode, strategy_alert_style_store
@@ -144,7 +145,7 @@ async def _scenario(sid: int, *, to_limit: bool) -> None:
     worker = _worker(scn, now)
     from ofo_app.main import create_app  # noqa: PLC0415 - after the environment above
     scenario_mode._loaded.clear()
-    app = create_app()
+    app = stand_in_worker(create_app())
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://t") as ac:
         # crossing 1: T-01 only, nothing before it; adjustment 1 = A-01 on that record
         k1 = await _advance_until(worker, now, sid, 0, 0)

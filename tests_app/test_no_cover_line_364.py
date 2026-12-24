@@ -1,4 +1,5 @@
-"""ADR-364 (5), (6) (proposed): SELL 1 lot of 75, BUY 1 later lot of 65 leaves 10 sold units with no cover. The paper
+"""ADR-364 (5), (6) (proposed): SELL 1 lot of 75, BUY 1 later lot of 65 leaves 10 sold units with no cover; every
+other cause (fewer lots, a bought leg sold off, cover that expires first) is said the same way. The paper
 card, the live card and the builder read the line from the paper reply; the Compare says it beside its Max loss dash;
 the plan sheet counts the position's legs (its replies: test_no_cover_plan_364.py). The near-strike line stays while
 such a trade has no plan. Real PostgreSQL, the recorded replay market; the lot size is changed and rolled back."""
@@ -52,6 +53,37 @@ async def test_a_covered_calendar_says_nothing(db, near_lot, bought):  # noqa: F
     assert (single["extremes_reason"], single["no_cover_text"], listed["no_cover_text"]) == ("multi_expiry", None, None)
 
 
+async def _book(db, *orders):  # noqa: F811
+    """A paper trade of the near and far 22600 calls (one lot of 65 each contract), from (which, side, units, kind)."""
+    app, stored, *_ = await _setup(db)
+    ids = {n: int((await db.execute(text(ROW), {"token": t})).scalar_one())
+           for n, t in (("near", NEAR_CE), ("far", FAR_CE))}
+    for which, side, units, kind in orders:
+        await paper_store.place(db, stored.user_ref, stored.id, [_new(ids[which], side, units, "50.00", kind)])
+    single, listed = await _both(app, stored.id)
+    assert single["no_cover_text"] == listed["no_cover_text"]
+    return single
+
+
+@pytest.mark.parametrize(("orders", "units"), [
+    ((("near", "SELL", 130, "open"), ("far", "BUY", 65, "open")), 65),  # fewer lots bought, one lot size
+    ((("near", "SELL", 65, "open"), ("far", "BUY", 65, "open"), ("far", "SELL", 65, "exit"),
+      ("far", "SELL", 65, "open")), 130),  # the bought leg was sold off, and a later one sold
+    ((("far", "SELL", 65, "open"), ("near", "BUY", 65, "open")), 65)])  # the cover expires first
+async def test_every_other_cause_is_said_with_its_full_count(db, orders, units):  # noqa: F811
+    got = await _book(db, *orders)
+    line = f"{units} of the sold call units have no cover, so the loss on that side has no limit."
+    if got["max_loss"] == "unlimited":  # one expiry left: Max Loss says it, and it is not said twice
+        assert got["no_cover_text"] is None
+    else:
+        assert (got["max_loss"], got["no_cover_text"]) == (None, line)
+
+
+async def test_the_bought_leg_sold_off_leaves_a_bare_call_max_loss_already_says_it(db):  # noqa: F811
+    got = await _book(db, ("near", "SELL", 65, "open"), ("far", "BUY", 65, "open"), ("far", "SELL", 65, "exit"))
+    assert (got["max_loss"], got["no_cover_text"]) == ("unlimited", None)
+
+
 async def test_an_exited_trade_says_nothing(db):  # noqa: F811
     app, stored, near, far = await _calendar(db)
     await paper_store.place(db, stored.user_ref, stored.id, [_new(near, "BUY", 75, "40.00", "exit"),
@@ -63,13 +95,21 @@ async def test_an_exited_trade_says_nothing(db):  # noqa: F811
 def test_a_sold_leg_past_its_expiry_is_not_said_to_lose_without_limit():
     """Between the 15:30 close and the settlement the sold leg is still open in the book, and can lose nothing more."""
     expiry, later = datetime.date(2026, 11, 3), datetime.date(2026, 11, 9)
-    rows = {"positions": [{"contract_id": 1, "instrument": "CE", "expiry": expiry, "net_quantity": -75, "lot_size": 75},
-                          {"contract_id": 2, "instrument": "CE", "expiry": later, "net_quantity": 65, "lot_size": 65}]}
+    rows = {"positions": [{"contract_id": 1, "instrument": "CE", "expiry": expiry, "net_quantity": -75},
+                          {"contract_id": 2, "instrument": "CE", "expiry": later, "net_quantity": 65}]}
     found = {i: NS(stored=NS(listed=NS(contract=NS(name="NIFTY", instrument_type="CE", strike=D(23000), expiry=day))))
              for i, day in ((1, expiry), (2, later))}
     before, after = (datetime.datetime(2026, 11, 3, h, 0, tzinfo=datetime.UTC) for h in (9, 11))  # 14:30, 16:30 IST
     assert paper._no_cover(rows, found, "NIFTY", before) == CALL_10
     assert paper._no_cover(rows, found, "NIFTY", after) is None
+
+
+def test_after_the_close_the_expiry_is_judged_by_the_clock_not_by_the_last_frame():
+    ist = datetime.timezone(datetime.timedelta(hours=5, minutes=30))
+    last, clock = datetime.datetime(2026, 11, 3, 15, 29, tzinfo=ist), datetime.datetime(2026, 11, 3, 16, 0, tzinfo=ist)
+    assert paper._expiry_clock(NS(valuation=last, clock=clock), last) == clock
+    assert paper._expiry_clock(NS(valuation=last, clock=None), clock) == last
+    assert paper._expiry_clock(None, clock) == clock
 
 
 def test_the_compare_says_it_beside_every_max_loss_it_cannot_work_out(mixed):  # noqa: F811

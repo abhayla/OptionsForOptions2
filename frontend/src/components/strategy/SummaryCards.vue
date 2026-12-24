@@ -68,7 +68,7 @@
             </div>
           </div>
         </div>
-        <!-- ADR-364 (5): the server's count of sold units with no cover, beside a Max Loss that cannot count them -->
+        <!-- ADR-364 (5): the server's count of units with no cover, beside Max Loss -->
         <p v-if="noCover && !held" class="mt-1 max-w-xs text-xs text-ink-muted" data-testid="no-cover-line">{{ noCover }}</p>
         <p v-if="maxProfitNote && !held" class="mt-1 max-w-xs text-xs text-ink-muted" data-testid="max-profit-note">{{ maxProfitNote }}</p>
         <p v-if="!held && left?.extremes?.text" class="mt-1 max-w-xs text-xs text-ink-muted" data-testid="extremes-charges-text">{{ left.extremes.text }}</p>

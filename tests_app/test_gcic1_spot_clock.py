@@ -153,8 +153,11 @@ async def test_check_route_judges_the_spot_at_the_later_clock(monkeypatch):
         return None
     monkeypatch.setattr(scenario_guard, "check_screen_isolation", no_isolation_read)
     with pytest.raises(_Stop):
-        await check_route.adjustment_check(
-            1, None, "u", tracked, market, _rest_reader(clock, rest), None, None, None, None, None)
+        # the computing check (the plan watch's and the worker stand-in's); the screen's GET reads no price
+        # (REQ-165 AC-6)
+        await check_route.run_check(1, db=None, user_ref="u", tracked_reader=tracked, market_reader=market,
+                                    rest_reader=_rest_reader(clock, rest), margin_of=None, ctx=None, rates=None,
+                                    prefs=None, user_values=None)
     assert seen["spot"].value == SPOT and seen["spot"].source == "rest_quote"
 
 

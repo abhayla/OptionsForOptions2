@@ -70,7 +70,7 @@ async def test_an_armed_leg_stop_whose_contract_cannot_be_read_keeps_its_stored_
 
     monkeypatch.setattr(pw, "_armed_reads", reads)
     run = types.SimpleNamespace(market=None, tracked=None, spot=None)
-    lines = await pw._armed_lines(object(), 1, run, True)
+    lines = await pw._armed_lines(object(), 1, run)
     assert lines[0]["state"] == "not_computable" and lines[0]["fires_at"] == D("90.00")
 
 

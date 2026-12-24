@@ -110,6 +110,8 @@ async def test_plan_counts_and_reply(app_db_url, monkeypatch, capsys):
         print(f"\nD38 PLAN funds={counts.funds} sql={counts.sql} market={counts.market} tracked={counts.tracked} "
               f"held={counts.held_in_wait}", *counts.statements, sep="\n  ")
     body["plan"]["accepted_at"] = "<the clock of the run>"  # ADR-330 (11): the seed accepts a plan, stamped now
+    assert body.pop("no_cover_text") is None  # later than the golden (ADR-364 (5)); this plan's position is covered
+    body["strategy_id"] = 1  # whatever the database's sequence gave; the golden carries 1 (as in golden_d36)
     _golden("plan", body)
 
 
