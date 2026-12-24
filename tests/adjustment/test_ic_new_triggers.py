@@ -251,6 +251,8 @@ def test_t14v_vega_risk_vs_max_profit():
     assert kind == "clear" and r.value == D(0)
     assert _code(body, _state(held=IC_GREEKS, lot_size=LOT, max_profit=pe.UNLIMITED), "T-14v") == \
         "max_profit_not_finite"
+    assert _code(body, _state(held=IC_GREEKS, lot_size=LOT, max_profit=D(0)), "T-14v") == "max_profit_zero"
+    assert _code(body, _state(held=IC_GREEKS, lot_size=LOT, max_profit=D(-1)), "T-14v") == "max_profit_negative"
 
 
 def test_t15_margin_used():

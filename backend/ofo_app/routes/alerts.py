@@ -69,6 +69,8 @@ class ActiveAlert(ApiModel):
     position_kind_text: CatalogueText | None  # the real / unknown row's one line; None for paper
     stored_not_sent: Literal[True] | None = None  # Lane R1 (73): a REAL position; nothing is sent to the broker
     record: RecordOut | None = None  # Lane R1: the newest record of the position (a reached stop reads stop_fired)
+    exit_leg: int | None = None  # a reached LEG stop of a real position: the one contract its exit is for
+    exit_leg_closed: bool = False  # that leg is closed: no exit is offered, the alert can still be answered
 
 
 class ActiveOut(ApiModel):
@@ -206,6 +208,28 @@ def _reason(a: aa.Alert) -> Any:
     return render_explanation("suggestion_lapsed_" + a.closed_reason)
 
 
+async def _leg_scope(db: Any, user_ref: str, rows: list[aa.Alert]) -> dict[int, tuple[int | None, bool]]:
+    """Alert id -> (the leg a reached LEG stop's exit is for, whether that leg is already closed), for the stop alerts
+    of real positions; an index exit is (None, False): the whole position. An alert missing from the answer could not
+    be read, and is offered no exit (fail closed)."""
+    from ofo_app import paper_trigger_store, strategy_store  # noqa: PLC0415 - late: it reaches the order modules
+    found: dict[int, tuple[int | None, bool]] = {}
+    for sid in sorted({a.strategy_id for a in rows}):
+        try:
+            stops = {r.trigger.id: r.trigger for r in await paper_trigger_store.list_for(db, sid)}
+            saved = (await strategy_store.load(db, user_ref, sid)).saved
+            open_legs = await real_action_store.still_open(db, sid, saved, by_user=True)
+        except (SQLAlchemyError, strategy_store.StrategyStoreError):
+            log.warning("the stops or open legs of a stop alert could not be read", exc_info=True)
+            continue
+        for a in rows:
+            t = stops.get(_stop_of(a)) if a.strategy_id == sid else None
+            if t is not None:
+                leg = t.contract_id if t.kind == "leg_stop" else None
+                found[a.id] = (leg, leg is not None and leg not in open_legs)
+    return found
+
+
 async def _texts(db: Any, user_ref: str) -> dict[int, store.Suggestion]:
     return {r.suggestion.id: r.suggestion for r in await store.inbox(db, user_ref)}
 
@@ -229,13 +253,22 @@ async def active_alerts(db: Annotated[Any, Depends(get_db)],
     except SQLAlchemyError:
         log.warning("records of the alerts' strategies could not be read", exc_info=True)
         reached = {}
+    scope = await _leg_scope(db, user_ref, [a for a in rows if _stop_of(a) is not None
+                                             and kinds.get(a.strategy_id) == "real"])
+
+    def codes(a: aa.Alert) -> tuple[str, ...]:
+        given = offered(allowed_answers(a.kind) if a.kind else ("exit", "continue"),
+                        kinds.get(a.strategy_id, "unknown"))
+        if _stop_of(a) is not None and (a.id not in scope or scope[a.id][1]):
+            return tuple(c for c in given if c != "exit")
+        return given
+
     alerts = [{"id": a.id, "strategy_id": a.strategy_id, "strategy_name": titles[a.strategy_id], "kind": _kind(a),
                "text": _words(a, by_id), "fired_at": a.fired_at, "fired_line": _fired(a),
                "no_longer_true_since": a.no_longer_true_since, "no_longer_true_line": _stopped(a),
                "escalated_at": a.escalated_at, "worse_line": _worse(a),
-               "answers": [{"code": c, "label": _label(c)}
-                           for c in offered(allowed_answers(a.kind) if a.kind else ("exit", "continue"),
-                                            kinds.get(a.strategy_id, "unknown"))],
+               "answers": [{"code": c, "label": _label(c)} for c in codes(a)],
+               "exit_leg": scope.get(a.id, (None, False))[0], "exit_leg_closed": scope.get(a.id, (None, False))[1],
                "position_kind": kinds.get(a.strategy_id, "unknown"),
                "position_kind_text": position_kind.line_of(kinds.get(a.strategy_id, "unknown")),
                "stored_not_sent": True if kinds.get(a.strategy_id) == "real" else None,

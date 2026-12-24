@@ -165,7 +165,7 @@ REAL_ALERT_BODY_TEMPLATES: Final = ("real_alert_body_one", "real_alert_body_one_
 
 def alert_body(what: ExplanationText | str, exits: Sequence[tuple[ExplanationText | str, Decimal]], *,
                names_contract: bool) -> ExplanationText:
-    """The reached-stop alert of a REAL position: the paper body's three shapes with "exit stored" and "Not sent to
+    """The reached-stop alert of a REAL position: the paper body's three shapes with "nothing exited" and "Not sent to
     Zerodha. Place it in Kite." instead of "A paper exit only"."""
     legs = [render_explanation("paper_alert_leg", contract=c, price=price_text(price)) for c, price in exits]
     if len(legs) == 1:
@@ -223,13 +223,16 @@ def open_quantities(base: Mapping[int, tuple[str, int]], records: Sequence[Store
     return {cid: (side, units) for cid, (side, units) in left.items() if units > 0}
 
 
-async def still_open(conn: Any, strategy_id: int, saved: Any) -> dict[int, tuple[str, int]]:
+async def still_open(conn: Any, strategy_id: int, saved: Any, *,
+                     by_user: bool = False) -> dict[int, tuple[str, int]]:
     """The legs of a real position that are still open, by the one rule (``open_quantities``). A held position has its
     own book (ADR-292 (4)/(5): the user records each broker change with the paper forms): what is open is the book's
     net. A fired stop sends nothing, so it takes nothing off that book and a new stop covers every leg still in it (a
     fired trigger is claimed once and never fires again). An empty net means nothing is open. A sent basket has no
     book: the stored plan's legs "as last read" (Q4 interim: the Zerodha snapshot is not read here) under every
-    record. A read that fails PROPAGATES: the caller never reads it as "nothing open"."""
+    record. ``by_user`` leaves the reached stops' records out: the legs the USER has not closed (a reached stop asks
+    about its leg, so it does not close it for that question). A read that fails PROPAGATES: the caller never reads it
+    as "nothing open"."""
     from ofo.tracking.orderbook import net_positions  # noqa: PLC0415 - late: keeps this module's import light
 
     from ofo_app import paper_store  # noqa: PLC0415
@@ -243,39 +246,39 @@ async def still_open(conn: Any, strategy_id: int, saved: Any) -> dict[int, tuple
     else:
         base = {cid: (closing_side(leg.action.value), leg.quantity)
                 for cid, leg in zip(saved.contract_ids, saved.definition.legs, strict=True)}
+        if by_user:
+            records = tuple(r for r in records if r.action != "stop_fired")
     return open_quantities(base, records)
 
 
-#: ADR-330 (70), ADR-333 (proposed): the reached stops to be set again, read from what is already stored (no column of
-#: its own). ``f`` = the fired stop whose alert is unanswered or answered continue; ``t`` = that stop and, after an
-#: index exit, the ones the same fire disarmed (``_USED``: cancelled within seconds of it; ADR-336: a leg stop disarms
-#: no other stop of a position that has its own book). The wait ends when: the user answered exit on any reached
-#: stop of the strategy since; the leg (for an index exit, any leg) is closed; or a stop of the same kind, leg and
-#: direction was saved after the fire: by the user (it has a "stop" record), or a copy at the same level (set again, or
-#: cancelled).
+#: ADR-330 (70), ADR-333, ADR-355 (proposed): the reached stops to be set again, read from what is already stored (no
+#: column of its own). ``f`` = a fired stop; ``t`` = that stop, and any the same fire disarmed (``_USED``: cancelled
+#: within seconds of it: an index exit does, and so did a leg stop, on its own leg, before ADR-336, so those still come
+#: back; the window is longer than a fire may take, ``paper_monitor.FIRE_TIMEOUT_SECONDS``). NO answer ends a wait:
+#: "exit" of part of a leg leaves lots that stay protected (ADR-317 (4): a stop goes only when no quantity is open). A
+#: wait ends when the leg (for an index exit, every leg) is closed, or a stop at the same kind, leg, direction and LEVEL
+#: is stored after the fire: saved again by the user, set again, or cancelled. A save at another level ends nothing.
 #: ``since`` is the record's time, the monitor's own clock.
-_USED = ("(t.id = f.id OR (f.kind = 'conditional_exit' AND "
-         "t.cancelled_at BETWEEN f.fired_at AND f.fired_at + INTERVAL '5 seconds'))")
+_USED = ("(t.id = f.id OR ((f.kind = 'conditional_exit' OR t.contract_id = f.contract_id) "
+         "AND t.cancelled_at BETWEEN f.fired_at AND f.fired_at + INTERVAL '15 seconds'))")
 _SAME = ("{n}.strategy_id = t.strategy_id AND {n}.kind = t.kind AND {n}.direction = t.direction "
          "AND {n}.contract_id IS NOT DISTINCT FROM t.contract_id")
 _WAITING_SQL = (
     "SELECT DISTINCT t.id, t.strategy_id, t.kind, t.direction, "  # noqa: S608 - constants only; values are bound
     "t.level, t.contract_id, t.underlying, "
     "s.user_ref, s.name, s.underlying AS strategy_underlying, "
-    "r.stored_at AS since, COALESCE(g.answer = 'continue', FALSE) AS continued "
+    "r.stored_at AS since, COALESCE(g.answer IN ('continue', 'exit'), FALSE) AS continued "
     "FROM public.paper_triggers AS f "
     "JOIN public.real_action_records AS r ON r.trigger_id = f.id AND r.action = 'stop_fired' "
     "JOIN public.adjustment_suggestions AS g ON g.strategy_id = f.strategy_id "
     "AND g.kind = 'real_stop_fired' AND g.rule_id = 'stop.' || f.id "
     f"JOIN public.paper_triggers AS t ON t.strategy_id = f.strategy_id AND {_USED} "
     "JOIN public.strategies AS s ON s.id = f.strategy_id "
-    "WHERE f.fired_at IS NOT NULL AND (g.answer IS NULL OR g.answer = 'continue') AND s.deleted_at IS NULL "
-    "AND NOT EXISTS (SELECT 1 FROM public.adjustment_suggestions AS x WHERE x.strategy_id = f.strategy_id "
-    "AND x.kind = 'real_stop_fired' AND x.answer = 'exit' AND x.answered_at >= r.stored_at) "
+    "WHERE f.fired_at IS NOT NULL AND s.deleted_at IS NULL "
+    "AND (g.answer IS NULL OR g.answer IN ('continue', 'exit')) "
     "{open}"
     "AND NOT EXISTS (SELECT 1 FROM public.paper_triggers AS n WHERE " + _SAME.format(n="n") + " "
-    "AND n.created_at > f.fired_at AND (n.level = t.level OR EXISTS (SELECT 1 FROM public.real_action_records AS y "
-    "WHERE y.trigger_id = n.id AND y.action = 'stop'))) "
+    "AND n.created_at > f.fired_at AND n.level = t.level) "
     "AND (CAST(:sid AS BIGINT) IS NULL OR f.strategy_id = :sid) "
     "AND {scope} ORDER BY t.id")
 #: the leg (for an index exit, any leg) still has units
@@ -289,7 +292,7 @@ _OPEN_LEG = (
 class WaitingTrigger:
     armed: Any  # paper_trigger_store.ArmedTrigger
     since: datetime.datetime  # when it was reached
-    continued: bool  # the user answered "continue": only the price is waited for
+    continued: bool  # the user answered the alert: only the price is waited for
 
 
 async def waiting(conn: Any, strategy_id: int | None = None, *, closed_too: bool = False) -> list[WaitingTrigger]:
@@ -300,11 +303,18 @@ async def waiting(conn: Any, strategy_id: int | None = None, *, closed_too: bool
     from ofo_app.scenario_mode import scope_clause  # noqa: PLC0415 - the one isolation helper
     clause, params = scope_clause("s")
     sql = _WAITING_SQL.format(scope=clause, open="" if closed_too else _OPEN_LEG)
-    rows = (await conn.execute(text(sql), {**params, "sid": strategy_id})).all()
-    return [WaitingTrigger(paper_trigger_store.ArmedTrigger(
-        Trigger(int(r.id), int(r.strategy_id), r.kind, r.direction, Decimal(r.level),
-                None if r.contract_id is None else int(r.contract_id), r.underlying),
-        r.user_ref, r.name, r.strategy_underlying), r.since, bool(r.continued)) for r in rows]
+    found: dict[int, WaitingTrigger] = {}
+    for r in (await conn.execute(text(sql), {**params, "sid": strategy_id})).all():
+        # one stop may be reached by two fires (its own leg's and the index exit's): one row, "continue" only when both
+        # alerts say so, and the waiting time from the later one
+        seen = found.get(int(r.id))
+        found[int(r.id)] = WaitingTrigger(paper_trigger_store.ArmedTrigger(
+            Trigger(int(r.id), int(r.strategy_id), r.kind, r.direction, Decimal(r.level),
+                    None if r.contract_id is None else int(r.contract_id), r.underlying),
+            r.user_ref, r.name, r.strategy_underlying),
+            r.since if seen is None else max(seen.since, r.since),
+            bool(r.continued) and (seen is None or seen.continued))
+    return list(found.values())
 
 
 async def disarm_closed(conn: Any, strategy_id: int, still: Mapping[int, tuple[str, int]]) -> list[Any]:
@@ -320,23 +330,36 @@ async def disarm_closed(conn: Any, strategy_id: int, still: Mapping[int, tuple[s
     return gone
 
 
-async def end_closed_waits(conn: Any, strategy_id: int, still: Mapping[int, tuple[str, int]]) -> None:
+async def end_closed_waits(conn: Any, strategy_id: int, still: Mapping[int, tuple[str, int]]) -> list[Any]:
     """ADR-333 (proposed), after a USER's order: a leg closed (or everything closed) ends its wait for good. Not part of
-    ``disarm_closed``: a fire calls that with the fired leg left out, and that leg is still open."""
+    ``disarm_closed``: a fire calls that with the fired leg left out, and that leg is still open. Returns the triggers
+    whose wait ended, so the order's reply names them with the stops it cancelled."""
     from ofo_app import paper_trigger_store  # noqa: PLC0415
-    for w in await waiting(conn, strategy_id, closed_too=True):
-        t = w.armed.trigger
-        if not still or (t.kind == "leg_stop" and t.contract_id not in still):
-            await paper_trigger_store.end_wait(conn, t)
+    ended = [w.armed.trigger for w in await waiting(conn, strategy_id, closed_too=True)
+             if not still or (w.armed.trigger.kind == "leg_stop" and w.armed.trigger.contract_id not in still)]
+    for t in ended:
+        await paper_trigger_store.end_wait(conn, t)
+    return ended
 
 
 async def set_again_copies(conn: Any, strategy_id: int, old: Any, rows: Any) -> list[int]:
-    """ADR-333 (proposed): the armed copies of a reached or disarmed stop that was set again, so a Cancel pressed on an
-    out-of-date panel reaches the stop that is armed now. Only where a reached stop sent nothing (it left a
-    "stop_fired" record); elsewhere there is none."""
+    """ADR-333, ADR-355 (proposed): the later copies of a reached or disarmed stop that was set again, armed or reached
+    again and waiting, so a Cancel pressed on an out-of-date panel reaches the stop that stands now. A stop the USER
+    saved later at the same level (it has a "stop" record) is a new stop, and so is everything after it. Only where a
+    reached stop sent nothing (it left a "stop_fired" record); elsewhere there is none."""
     if old.fired_at is None and old.cancelled_at is None:
         return []
-    if all(r.action != "stop_fired" for r in await load(conn, strategy_id)):
+    records = await load(conn, strategy_id)
+    if all(r.action != "stop_fired" for r in records):
         return []
-    return [r.trigger.id for r in rows if r.fired_at is None and r.cancelled_at is None
-            and dataclasses.replace(r.trigger, id=old.trigger.id) == old.trigger]
+    saved = {r.trigger_id for r in records if r.action == "stop"}
+    held = {w.armed.trigger.id for w in await waiting(conn, strategy_id, closed_too=True)}
+    later = sorted((r for r in rows if r.trigger.id > old.trigger.id
+                    and dataclasses.replace(r.trigger, id=old.trigger.id) == old.trigger), key=lambda r: r.trigger.id)
+    copies: list[int] = []
+    for r in later:
+        if r.trigger.id in saved:
+            break
+        if (r.fired_at is None and r.cancelled_at is None) or r.trigger.id in held:
+            copies.append(r.trigger.id)
+    return copies

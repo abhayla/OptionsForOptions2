@@ -26,7 +26,7 @@ import dataclasses
 import datetime
 import logging
 from collections.abc import Awaitable, Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Annotated, Any, Literal
 
@@ -36,8 +36,9 @@ from ofo.adjustment import stop_lines as sl
 from ofo.adjustment.playbook_types import SHOWN_NAMES
 from ofo.charges import ChargeRates
 from ofo.checks import pnl_amount as rupee
+from ofo.checks.time_of_day import resolve_on, time_exit_parts
 from ofo.errors import render
-from ofo.errors.explanations import render_explanation
+from ofo.errors.explanations import QUIET_RULE_TEXT, quiet_template_id, render_explanation
 from ofo.money import PAISE
 from ofo.timeutil import IST
 from sqlalchemy.exc import SQLAlchemyError
@@ -141,6 +142,15 @@ class CheckLimitOut(ApiModel):
     reason_code: Identifier | None = None
 
 
+class CheckWatchedOut(ApiModel):
+    """Item 88 (ADR-350 (2), proposed): a rule this check looked at that did not trigger, in words."""
+
+    rule_id: Identifier
+    trigger_id: Identifier
+    needs_all: bool  # an all_of rule of several conditions: one may be met while the rule is not
+    conditions: list[CatalogueText]
+
+
 class CheckPauseOut(ApiModel):
     until: Identifier  # HHMM IST, e.g. 1030 (an Identifier has no ':')
     text: CatalogueText
@@ -163,6 +173,8 @@ class AdjustmentCheckOut(ApiModel):
     #: A-38 (GC-IC1 4a): the user's pause in force at the check's own time -> {until, text} and no evaluation (the
     #: worker skips it too); none, cleared or expired -> None
     paused: CheckPauseOut | None = None
+    #: item 88: the checked rules that did not trigger, from the same evaluation as ``results``
+    watched: list[CheckWatchedOut] = []  # noqa: RUF012
     #: REQ-165 AC-6 / REQ-115 AC-6: the worker is not watching this trade now -> its paused badge and reason
     monitoring: MonitoringOut | None = None
     not_checked_text: CatalogueText | None = None  # the worker is alive and has no check of the strategy as it is now
@@ -222,6 +234,16 @@ def _condition(r: pe.Flag | pe.AlreadyTrue, body: Mapping | None,
     return check.condition_line(r.trigger_id, label, unit, shown, limit, r.beyond, target, side)
 
 
+def _named(r: pe.NotChecked, body: Mapping | None) -> Any:
+    """Item 90: the not-checked rule's name for the screen, so no list ever falls back to its raw id. The watched
+    lines' neutral words (ADR-350 (2)), never a fired or instruction sentence."""
+    try:
+        label = check.neutral_rule_words(body, r.rule_id, r.trigger_id)
+        return render_explanation("adjust_condition_line_id", label=label)
+    except (TypeError, ValueError):  # a label the slot refuses: the id's own words
+        return render_explanation("adjust_condition_line_id", label=check.rule_id_words(r.trigger_id))
+
+
 def result_out(r: pe.Result, flag_wording: Any, opened: dict[str, int] | None = None, *,  # noqa: PLR0913
                dismissed: frozenset[str] = frozenset(), body: Mapping | None = None,
                cheapest: tuple[str, Decimal, int] | None = None, target: check.TargetFigures | None = None) -> dict:
@@ -237,7 +259,111 @@ def result_out(r: pe.Result, flag_wording: Any, opened: dict[str, int] | None = 
                 "wording": render("adjust_trigger_already_true_after", n=r.after) if r.after else render(r.code),
                 "condition": _condition(r, body, cheapest, target)}
     return {"kind": "not_checked", "rule_id": r.rule_id, "trigger_id": r.trigger_id, "cmp": None, "value": None,
-            "threshold": None, "reason": render(r.code, **dict(r.slots)), "wording": None}
+            "threshold": None, "reason": render(r.code, **dict(r.slots)), "wording": None,
+            "condition": _named(r, body)}
+
+
+def _met(value: Decimal | str, cmp: str, limit: Decimal | str) -> bool:
+    return value <= limit if cmp == "le" else value >= limit if cmp == "ge" else value < limit  # type: ignore[operator]
+
+
+def _as_shown(hit: pe.Hit, body: Mapping | None) -> pe.Hit:
+    """ADR-330 (5)(a): inside a mixed rule T-06 is answered from the plan's rupee loss stop, so it reads as that
+    line."""
+    if hit.trigger_id == sl.TRIGGER_MAX_LOSS and body is not None and sl.rupee_loss_is_the_stop(body):
+        return replace(hit, trigger_id=sl.RUPEE_LOSS_RULE)
+    return hit
+
+
+_Figures = dict[tuple[Decimal, Decimal], tuple[Decimal, dict[tuple[str, Decimal, bool], Decimal]] | None]
+
+
+def _numbers(rule_id: str, hit: pe.Hit) -> tuple[Decimal, Decimal, Decimal] | None:
+    """(value, limit, shown scale) of a numeric watched hit; None for a clock or an unlimited figure."""
+    value, limit = hit.value, hit.threshold
+    if not (isinstance(value, Decimal) and isinstance(limit, Decimal)):
+        return None
+    kind = QUIET_RULE_TEXT.get(check.quiet_key(hit.trigger_id), ("", ""))[1]
+    if sl.RUPEE_LOSS_RULE in (rule_id, hit.trigger_id) or rule_id == sl.CREDIT_RULE:
+        value = max(value, Decimal("0.00"))  # a profit is no loss (the credit stop's own max(-pnl, 0))
+    return value, limit, PAISE if kind == "rupees" else SHOWN_PLACES
+
+
+def _figures(rules: list[tuple[pe.RuleValue, tuple[pe.Hit, ...]]]) -> _Figures:
+    """One shown form per compared figure, over every watched line that compares it, so it reads the same wherever it
+    shows and never as met."""
+    wanted: dict[tuple[Decimal, Decimal], list[tuple[str, Decimal, bool]]] = {}
+    for v, hits in rules:
+        for h in hits:
+            if (n := _numbers(v.rule_id, h)) is not None:
+                wanted.setdefault((n[0], n[2]), []).append((h.cmp, n[1], h.fired))
+    out: _Figures = {}
+    for (value, places), uses in wanted.items():
+        got = check.shown_quiet(value, places, uses)
+        out[(value, places)] = None if got is None else (got[0], dict(zip(uses, got[1], strict=True)))
+    return out
+
+
+def _quiet_line(  # noqa: PLR0911, PLR0913 - one answer per figure kind
+        rule_id: str, hit: pe.Hit, body: Mapping | None, cheapest: tuple[str, Decimal, int] | None,
+                expiry: datetime.date | None, figures: _Figures) -> Any:
+    """One compared member in its own neutral words (``QUIET_RULE_TEXT``), never the fired sentence. None = no quiet
+    wording for this trigger type, or a figure that cannot be stated: the rule is not listed (fail closed)."""
+    key = check.quiet_key(hit.trigger_id)
+    words = QUIET_RULE_TEXT.get(key)
+    if words is None:
+        return None
+    try:
+        if words[1] == "time":
+            parts = time_exit_parts(((body or {}).get("guards") or {}).get("time_exit"))
+            day = expiry if parts is None else resolve_on(parts[1], expiry)
+            variant = "stage" if parts is None else "plan"
+            return None if day is None else render_explanation(
+                quiet_template_id(key, variant), value=hit.value, limit=hit.threshold, day=day)
+        n = _numbers(rule_id, hit)
+        figure = None if n is None else figures[(n[0], n[2])]
+        if n is None or figure is None:
+            return None
+        value, limit = figure[0], figure[1][(hit.cmp, n[1], hit.fired)]
+        if words[1] == "count":
+            return render_explanation(quiet_template_id(key, hit.cmp), value=int(value), limit=int(limit))
+        if words[1] == "rupees":
+            return render_explanation(quiet_template_id(key, hit.cmp), value=value, limit=limit)
+        slots: dict[str, Any] = {"value": str(value), "limit": str(limit)}
+        if key != "T-19" or cheapest is None:
+            return render_explanation(quiet_template_id(key, hit.cmp), **slots)
+        if cheapest[2] > 0:
+            return render_explanation(quiet_template_id(key, f"{hit.cmp}_unpriced"), **slots, cost=cheapest[1],
+                                      count=cheapest[2])
+        return render_explanation(quiet_template_id(key, f"{hit.cmp}_cost"), **slots, cost=cheapest[1])
+    except (TypeError, ValueError, ArithmeticError):  # a figure a slot refuses: not listed, never a 500
+        return None
+
+
+def watched_out(ev: pe.Evaluation, results: Any, body: Mapping | None,
+                cheapest: tuple[str, Decimal, int] | None, expiry: datetime.date | None = None) -> list[dict]:
+    """Item 88: the rules this evaluation read as clear, from its own values (ADR-008: nothing is worked out again).
+    Left out: a rule shown as anything but not-checked (a fired record held over a clear check), a rule with ANY
+    member whose figures read as met although it did not fire (a time exit dated later: the figures cannot say why),
+    alone or beside others, so no listed rule reads as triggered, and a rule with a member that has no quiet line."""
+    shown = {r.rule_id for r in results if not isinstance(r, pe.NotChecked)}
+    all_of = {r["id"] for r in (body or {}).get("rules", []) if len(r.get("all_of") or ()) > 1}
+    rules = []
+    for v in ev.values:
+        if v.fired or v.rule_id not in ev.clear or v.rule_id in shown:
+            continue
+        hits = v.hits or (pe.Hit(v.trigger_id, v.value, v.threshold, v.cmp, v.fired, v.beyond),)
+        if any(not h.fired and _met(h.value, h.cmp, h.threshold) for h in hits):
+            continue
+        rules.append((v, tuple(_as_shown(h, body) for h in hits)))
+    figures = _figures(rules)
+    out = []
+    for v, hits in rules:
+        lines = [_quiet_line(v.rule_id, h, body, cheapest, expiry, figures) for h in hits]
+        if all(x is not None for x in lines):
+            out.append({"rule_id": v.rule_id, "trigger_id": v.trigger_id, "needs_all": v.rule_id in all_of,
+                        "conditions": lines})
+    return out
 
 
 def limit_text(x: pe.LimitNow, reason: Any, percent_stop_checked: bool, target_unset: bool = False,  # noqa: C901 - one sentence per answer state
@@ -658,7 +784,8 @@ async def result_reply(db: Any, user_ref: str, strategy_id: int, resolved: check
     return {"as_of": found.at, "as_of_text": as_of_text, "stage": check.stage_out(ev.stage_name, ev.stage_index),
             "withheld": None if ev.withheld is None else render(ev.withheld),
             "results": [*results, *await record_rows(db, user_ref, strategy_id, wording, today, flagged)],
-            "limits": limits_out(ev.limits, target_unset, figures.max_profit_at_zero)}
+            "limits": limits_out(ev.limits, target_unset, figures.max_profit_at_zero),
+            "watched": watched_out(ev, shown, resolved.body, cheapest(figures), figures.expiry)}
 
 
 @router.get("/api/strategies/{strategy_id}/adjustment-check", response_model=AdjustmentCheckOut)
@@ -797,6 +924,7 @@ async def run_check(  # noqa: PLR0913 - the route's inputs, passed on
                                                            market.now.astimezone(IST).date())}
                               | live_fields(r.rule_id, live, fired_at, reply["as_of_text"])
                           for r in shown],
-              "limits": limits_out(ev.limits, target_unset, state.max_profit_at_zero)}
+              "limits": limits_out(ev.limits, target_unset, state.max_profit_at_zero),
+              "watched": watched_out(ev, shown, resolved.body, cheapest(state), state.expiry)}
     return CheckRun(reply_of(reply), state, ev, resolved.body, tracked, market,
                     spot.value if spot.available else None, fresh)

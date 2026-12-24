@@ -126,8 +126,9 @@ def _row(r: Any) -> AdoptedHolding:
 
 def _refuse_insert(exc: DBAPIError) -> NoReturn:
     """The insert's database error as the store's refusal. A lock wait / timeout / deadlock is not a bad holding: it
-    is re-raised for the error door to answer store_busy (ADR-330 (8)); the savepoint has rolled back."""
-    if busy_database_error(exc):
+    is re-raised for the error door to answer store_busy (ADR-330 (8)); the savepoint has rolled back. Nor is an
+    unanswered insert (``CommandTimeout``, a ``TimeoutError``)."""
+    if isinstance(exc, TimeoutError) or busy_database_error(exc):
         raise exc
     message = str(exc.orig)
     if _HOLDING_KEY in message:

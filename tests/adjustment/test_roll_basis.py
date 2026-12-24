@@ -233,6 +233,13 @@ def test_a_strike_with_no_delta_is_clear_when_a_nearer_one_is_already_under_the_
     assert _calls(built)[0] == D("24000")
 
 
+def test_a_roll_moved_by_the_delta_alert_names_it_and_its_level():
+    built = build_approach(_condor(), _chain(), SPOT, "A-05", _percent_cfg("1.7", "0.20"))
+    assert built.refusal is None, built.refusal
+    assert [w.split(": ", 1)[1] for w in built.warnings] == [
+        "a nearer strike would set off your delta alert at 0.20, so the first strike outside your alerts is used."]
+
+
 def test_a_strike_with_no_delta_that_might_set_the_alert_off_is_named_never_taken():
     """1.7 % -> 23,700, delta unknown; every nearer call is still at or above the 0.33 alert."""
     built = build_approach(_condor(), _without_delta(_chain(), 23700), SPOT, "A-05", _percent_cfg("1.7", "0.33"))

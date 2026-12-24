@@ -6,6 +6,7 @@
 //   unavailable (the reply does not parse) | superseded (a newer request of the same kind replaced this one).
 import api, { NEUTRAL_PARTS } from '@/services/api'
 import { serverNextAction, serverSentence } from '@/lib/serverText'
+import { withPlanWatchDeadline } from './planWatchQueue'
 
 /** Least gap between two reads of one Plan watch box. The host ticks every TRACKING_REFRESH_MS (5 s, lib/tracking.js); each read
  *  makes the server run the whole rule check and read prices, and 5 s reads piled up behind a slow price read (27 Nov 2026: 20 s
@@ -100,7 +101,7 @@ export function parsePlanWatch(data, id) {
 export async function readPlanWatch(id) {
   let data
   try {
-    data = (await api.get(`/strategies/${id}/plan-watch`, { timeout: PLAN_WATCH_REQUEST_TIMEOUT_MS })).data
+    data = (await withPlanWatchDeadline(api.get(`/strategies/${id}/plan-watch`, { timeout: PLAN_WATCH_REQUEST_TIMEOUT_MS }))).data
   } catch (e) {
     if (e?.superseded) return empty('superseded')
     if (e?.status === 404) return empty('not_found', PLAN_WATCH_NOT_FOUND)

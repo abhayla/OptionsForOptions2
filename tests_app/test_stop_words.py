@@ -4,7 +4,8 @@ Spec basis (quoted): REQ-115 AC-4 "While a strategy's inputs are stale or the fe
 are paused"; REQ-170 AC-5 "Risk exits are not delayed: a stop-loss or conditional exit ... acts on the live price at
 once; this requirement applies only to adjustment suggestions" (the user's pause therefore never stops a stop, and the
 product already says "Stop-losses and exits still run."); ADR-309 (a fired rule never disappears). The states read are
-"watching", "paused" and "fired"; nothing here reads a value from the monitor's own memory: the route is asked, then the
+"watching", "paused" and "fired" (a fired paper leg stop closes its leg, and its line then leaves: ADR-355 (8),
+proposed); nothing here reads a value from the monitor's own memory: the route is asked, then the
 monitor is stepped, and what it does is compared with what the route had said.
 """
 from __future__ import annotations
@@ -62,6 +63,16 @@ def _states(out: dict, *ids: int) -> list[str]:
     return [by_key[f"trigger-{i}"] for i in ids]
 
 
+async def _fired_and_gone(app_engine, sid: int, trigger_id: int) -> dict:
+    """The stop is stored as fired, and its closed leg's line has left the plan watch (ADR-355 (8), proposed)."""
+    async with app_engine.connect() as conn:
+        rows = await paper_trigger_store.list_for(conn, sid)
+    assert next(r for r in rows if r.trigger.id == trigger_id).fired_at is not None
+    out = await _read(sid)
+    assert f"trigger-{trigger_id}" not in {x["key"] for x in out["lines"]}, out
+    return out
+
+
 def _keys(monitor) -> dict[int, str]:
     """Trigger id -> the feed key the monitor judges it on."""
     return {w.armed.trigger.id: w.key for w in monitor._exits}
@@ -80,7 +91,7 @@ def _no_index_quote_for_the_screen(monkeypatch) -> None:
 
 async def test_one_stop_without_a_price_never_pauses_the_words_of_a_stop_that_will_fire(app_db_url, monkeypatch):  # noqa: F811
     """F1a and F2. One index exit and two leg stops, no index quote; one leg ticks. Its line says "watching" (and it
-    then fires at 91), the two without a price say "paused", and the fired one then says "fired"."""
+    then fires at 91), the two without a price say "paused", and the fired one then leaves with its leg."""
     _in_process(monkeypatch)
     sid = await _seeded(app_db_url, monkeypatch, "ADJ-01")
     index, (first, second) = await _arm(app_db_url, sid)
@@ -91,7 +102,7 @@ async def test_one_stop_without_a_price_never_pauses_the_words_of_a_stop_that_wi
     assert _states(await _read(sid), first, second, index) == ["watching", "paused", "paused"]
     _tick(monitor, _keys(monitor)[first], "91.00")
     assert await monitor.step() == 1  # it fired, as its line had said it would
-    assert _states(await _read(sid), first) == ["fired"]
+    await _fired_and_gone(app_db_url, sid, first)
     monitor.close()
 
 
@@ -133,7 +144,7 @@ async def test_during_the_users_own_pause_an_armed_stop_says_watching_and_fires(
     assert _states(out, second) == ["watching"], out
     _tick(monitor, _keys(monitor)[second], "91.00")
     assert await monitor.step() == 1
-    assert _states(await _read(sid), second) == ["fired"]
+    await _fired_and_gone(app_db_url, sid, second)
     monitor.close()
 
 
@@ -183,7 +194,7 @@ async def test_a_wing_with_no_quote_does_not_pause_the_words_of_the_other_stops(
     assert _states(out, first, second) == ["watching", "watching"], out
     _tick(monitor, _keys(monitor)[first], "91.00")
     assert await monitor.step() == 1
-    assert _states(await _read(sid), first, second) == ["fired", "watching"]
+    assert _states(await _fired_and_gone(app_db_url, sid, first), second) == ["watching"]
     monitor.close()
 
 
@@ -209,7 +220,7 @@ async def test_a_two_expiry_trade_shows_each_stop_its_own_contracts_price_and_wo
         ("106.90", "watching"), ("219.90", "watching")], out
     _tick(monitor, _keys(monitor)[near], "151.00")
     assert await monitor.step() == 1  # it fired, as its line had said it would
-    assert _states(await _read(sid), near) == ["fired"]
+    await _fired_and_gone(app_db_url, sid, near)
     monitor.close()
 
 
@@ -338,7 +349,7 @@ async def test_a_claimed_stop_with_no_price_on_screen_says_it_may_still_act(app_
     assert _states(out, second, index) == ["paused", "paused"], out
     _tick(monitor, mine, "91.00")
     assert await monitor.step() == 1
-    assert _states(await _read(sid), first) == ["fired"]
+    await _fired_and_gone(app_db_url, sid, first)
     monitor.close()
 
 
