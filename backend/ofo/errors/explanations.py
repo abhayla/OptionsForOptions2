@@ -2800,6 +2800,9 @@ _EXPLANATIONS: tuple[ExplanationTemplate, ...] = (
                         "Index {index} is within {threshold}% of the open legs' breakeven before charges {level} ({distance}% away).",
                         {"index": Recorded, "threshold": Recorded, "level": Recorded, "distance": Recorded}),
     ExplanationTemplate("adjust_preference_refused_unknown", "rule", "There is no adjustment preference with that name."),
+    # REQ-154 AC-4 (issue 751, ADR-339): why a stored builder draft or setting could not be read (pending owner read)
+    ExplanationTemplate("builder_state_unreadable", "rule",
+                        "The stored copy is not in a form this version of the app can read."),
     # GC-ALERT1 (REQ-170 AC-6): a user may lower an alert daily limit, never raise it above the admin's
     ExplanationTemplate("adjust_preference_refused_above_cap", "rule",
                         "{label} can be at most {limit}, the limit your administrator set. Enter {limit} or less.",

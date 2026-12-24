@@ -232,7 +232,7 @@ describe('issue 953: a save or an order already on its way', () => {
     if (t(w, 'paper-not-live-ack').exists()) await t(w, 'paper-not-live-ack').setValue(true)
     await t(w, 'paper-confirm-button').trigger('click')
     await flushPromises()
-    expect(calls.filter((c) => c.method === 'PUT' || (c.method === 'POST' && c.url === '/strategies'))).toHaveLength(1)
+    expect(calls.filter((c) => (c.method === 'PUT' && !c.url.startsWith('/builder/')) || (c.method === 'POST' && c.url === '/strategies'))).toHaveLength(1)
     state(w).editLeg({ control: 'price', index: 0, price: '54.00' })
     await flushPromises()
     await release()

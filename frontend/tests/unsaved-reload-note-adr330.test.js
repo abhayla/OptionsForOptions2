@@ -1,4 +1,5 @@
-// ADR-330 (34), LR-Q16: ONE line under the builder's unsaved-legs bar while there are unsaved legs; gone once saved; the same count as the leave question.
+// ADR-330 (34), LR-Q16: ONE line under the builder's unsaved-legs bar; gone once saved; the same count as the leave question.
+// REQ-154 is built (ADR-339 (2), PROPOSED): the unsaved legs are kept, so the line is said only while keeping them FAILED.
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createMemoryHistory, createRouter } from 'vue-router'
@@ -10,8 +11,9 @@ let answers = {}
 vi.mock('@/services/api', async (importActual) => {
   const actual = await importActual()
   const respond = (method, url, body) => {
-    calls.push({ method, url, body })
-    const a = answers[`${method} ${url}`]
+    const key = url.startsWith('/builder/draft') ? '/builder/draft' : url // the writer and counter ride on the query
+    calls.push({ method, url: key, body })
+    const a = answers[`${method} ${key}`]
     if (a === undefined && url.startsWith('/paper/strategies/')) return Promise.reject({ status: 404 })
     if (a === undefined && url === '/settings') return Promise.resolve({ data: settingsData() })
     if (a === undefined) return Promise.reject(new Error(`unmocked ${method} ${url}`))
@@ -37,6 +39,7 @@ beforeEach(() => {
   setActivePinia(createPinia())
   calls.length = 0
   answers = { 'GET /strategies': { strategies: [] }, 'GET /strategies/7': SAVED, 'GET /catalogue/NIFTY/contracts?expiry=2026-10-13': CATALOGUE,
+    'GET /builder/draft': { state: 'none' }, 'PUT /builder/draft': () => Promise.reject(new Error('down')),
     'POST /strategies/outcome': real, 'POST /strategies/leg-edit': () => new Promise(() => {}) }
 })
 async function openBuilder(query) {
@@ -49,7 +52,14 @@ async function openBuilder(query) {
 const notes = (w) => w.findAll('[data-testid="unsaved-reload-note"]')
 
 describe('ADR-330 (34): the reload line under the unsaved-legs bar', () => {
-  it('2 unsaved legs: the line shows once, with the LR-Q16 words, after the save bar; Save makes it go', async () => {
+  it('the draft is kept: unsaved legs show no line', async () => {
+    answers['PUT /builder/draft'] = { state: 'stored' }
+    const w = await openBuilder({ draft: TWO })
+    expect(w.findAll('[data-testid="leg-row"]')).toHaveLength(2)
+    expect(calls.filter((c) => c.method === 'PUT' && c.url === '/builder/draft').length).toBeGreaterThan(0)
+    expect(notes(w)).toHaveLength(0)
+  })
+  it('2 unsaved legs that could not be kept: the line shows once, with the LR-Q16 words, after the save bar; Save makes it go', async () => {
     const w = await openBuilder({ draft: TWO })
     expect(w.findAll('[data-testid="leg-row"]')).toHaveLength(2)
     expect(notes(w)).toHaveLength(1)

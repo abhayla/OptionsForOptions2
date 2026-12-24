@@ -497,6 +497,9 @@ decisions:
   ADR-350: S6.7         # proposed: a zero max profit or max loss has its own not-checked reason
   ADR-337: 4b           # "at no level" and "max loss is 0" name the charges they leave out (#951, owner 24 Dec)
   ADR-338: 4b           # with Add Booked P&L on, the sentences and the ratio describe the whole trade (#957, owner 24 Dec)
+  ADR-337: 4b           # "at no level" and "max loss is 0" name the charges they leave out (#951, proposed, pending owner read)
+  ADR-338: 4b           # with Add Booked P&L on, the sentences and the ratio describe the whole trade (#957, proposed, pending owner read)
+  ADR-339: S6.1         # kept unsaved builder strategy, PROPOSED, not approved (issues 751, 750)
   ADR-341: 4b           # Max Loss when the worst case is a profit: 0 while building, signed once placed (#959, owner 23 Dec)
   ADR-335: S6.7         # owner 23 Dec: warn and save a stop past the last close when the market is closed
   ADR-336: S6.7         # owner 24 Dec: other held stops keep watching after a reached one; each alert its own line
@@ -757,6 +760,7 @@ issues:
   "#749": S6.7  # Builder closed-leg table: the stop-loss sentence wraps to 3 lines in the narrow Exit column and overflows it (N-43)
   "#750": S6.1  # Builder settings not saved per user (REQ-138 AC-1/AC-2 not built; Lane T NEW-T62, NEW-T63)
   "#751": S6.1  # Unsaved builder strategy lost on reload (REQ-154 not built; NEW-T60; ADR-329 (3) conflict, U-Q6)
+  "#985": S6.1  # deferred: kept unsaved strategy lost or duplicated across two tabs or a reload mid-save (PR 983)
   "#752": S6.7  # After the close, option prices keep moving while the banner says "Prices are from 15:30:00" (N-45)
   "#753": S6.7  # deferred: the first edit of a plan saved before ADR-247 makes it read as saved after (accepted_at restamped by 0041)
   "#754": S6.7  # Egress gate test red when HTTPS_PROXY is set (test_attack2 gets proxy 400, not EgressRefused)
