@@ -199,6 +199,8 @@ const figuresReason = computed(() => (!paperBook.value ? null : bookFailed.value
   : paperBook.value.max_profit_text == null ? serverText(paperBook.value.extremes_reason_text) : null))
 // #951: without a paper book the figures are the outcome reply's: maximums after charges, breakevens before (S-06 sentence)
 const figuresBasis = computed(() => (!paperBook.value ? [planBasisText(data.value?.summary)].filter(Boolean) : bookFailed.value ? [] : [serverText(paperBook.value.extremes_charges_text), serverText(paperBook.value.breakevens_basis_text)].filter(Boolean)))
+// #713: the server's sentence when the Max Profit above is not above zero, from the same reply as the figure
+const maxProfitNote = computed(() => (paperBook.value ? (bookFailed.value ? null : serverText(paperBook.value.max_profit_note_text)) : serverText(data.value?.summary?.max_profit_note_text)))
 // ADR-177 / ADR-200 (2): a closed market is one banner with the price's own time; the fetch time and the stale noise are not shown
 const closed = computed(() => data.value?.market_closed === true)
 // User test 2026-10-30: the page shows ONE market-closed banner (ADR-177); the card reports the closed state and price time
@@ -283,6 +285,7 @@ class="rounded border border-line bg-surface p-4" :class="greyed ? PRICE_GREYED_
         </p>
         <p v-if="worstText" class="text-xs text-ink-muted" data-testid="live-worst-result">{{ worstText }}</p>
         <p v-if="figuresReason" class="text-xs text-ink-muted" data-testid="live-figures-reason">{{ figuresReason }}</p>
+        <p v-if="maxProfitNote" class="text-xs text-ink-muted" data-testid="live-max-profit-note">{{ maxProfitNote }}</p>
         <p v-for="line in figuresBasis" :key="line" class="text-xs text-ink-muted" data-testid="live-figures-basis">{{ line }}</p>
         <table class="num-table mt-2 w-full text-sm" data-testid="live-legs">
           <thead class="text-xs text-ink-muted">

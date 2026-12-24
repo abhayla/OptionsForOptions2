@@ -120,3 +120,37 @@ def test_d11_d16_the_chart_marks_are_on_the_curve_basis_and_the_tiles_after_char
     assert charges["charges"] > 0
     unpriced = route._breakevens(orders, found, D("25600"), None)
     assert unpriced["breakevens"] == unpriced["breakevens_curve"]  # no charges priced: one basis
+
+
+THIN = ((1, Instrument.PE, "22950", "BUY", "2.75"), (2, Instrument.PE, "23150", "SELL", "3.90"),
+        (3, Instrument.CE, "23500", "SELL", "4.45"), (4, Instrument.CE, "23700", "BUY", "3.20"))
+
+
+def _thin_reply(monkeypatch, today: datetime.date) -> dict:
+    monkeypatch.setattr("test_charges_basis_d13_d14.LEGS", tuple((*leg, leg[4]) for leg in THIN))  # live = entry prices
+    return _reply(today)
+
+
+def test_713_beside_the_pair_the_note_speaks_of_exiting_now_never_of_expiry(monkeypatch) -> None:
+    """#713 with ADR-320 (2): a held Max profit above zero beside an "If exited now" one below it. Settlement charges no
+    exit, so no sentence may say the charges use up what is made at expiry."""
+    got = _thin_reply(monkeypatch, EXPIRY)
+    assert got["max_profit_hold"] > 0 > got["max_profit"]
+    said = (f"If exited now, charges and taxes of about ₹{got['extremes_charges']} use up all of the ₹156.00 this "
+            "strategy can make. Whole trade: the booked P&L of Rs 0.00 is included.")
+    assert {str(got[k]) for k in ("max_profit_note_text", "reward_risk_reason", "what_can_i_make")} == {said}
+
+
+def test_713_on_other_days_the_note_names_the_exit_the_charges_carry(monkeypatch) -> None:
+    got = _thin_reply(monkeypatch, EXPIRY - datetime.timedelta(days=1))
+    assert got["max_profit_hold"] is None
+    assert str(got["max_profit_note_text"]).startswith("If you exit before expiry, charges and taxes of about ")
+    assert "at expiry" not in str(got["max_profit_note_text"])
+
+
+def test_beside_the_pair_a_max_profit_above_zero_is_the_exit_now_one_too() -> None:
+    """The same class: "At most 292.00 at expiry" would contradict "If held to expiry +386.90" on the same screen."""
+    for today, when in ((EXPIRY, "if exited now"), (None, "at expiry")):
+        got = _reply(today)
+        assert str(got["what_can_i_make"]).startswith(f"At most ₹{got['max_profit']} {when}, including about "
+                                                      f"₹{got['extremes_charges']} of charges and taxes. Whole trade: ")

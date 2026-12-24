@@ -158,8 +158,11 @@ const headline = computed(() => {
 // its open positions (net != 0), then its closed lifecycles, each its own row, so the rows add up to the book total whatever the tracking
 // reply says (it may be one poll behind). The tracking reply only supplies the open row's label (with its lots), joined by contract id.
 // No usable book read: the tracking reply's rows. A failed read prints the one dash in every row.
+// #780 (ADR-321 (6)): without a book read, a contract closed and opened again still shows its earlier close as its own row, from the
+// reply's earlier_legs (an older reply has none)
+const readReply = (data) => ({ ...readTracking(data, props.legs), earlier: closedLegRowsOf({ closed: data?.earlier_legs }) })
 const rows = computed(() => {
-  const tracked = view.value?.legs ?? []
+  const tracked = view.value?.legs?.length ? [...view.value.legs, ...view.value.earlier] : []
   if (!block.value) return tracked // no usable book read: the tracking reply's rows
   const label = new Map((view.value?.legs ?? []).filter((l) => l.contractId != null && !l.exited).map((l) => [String(l.contractId), l.text]))
   const open = openLegRowsOf(props.shared, props.sharedFailed).map((r) => ({ ...r, text: label.get(String(r.contractId)) ?? r.text }))
@@ -294,7 +297,7 @@ async function load(id) {
     const { data } = await api.get(`/strategies/${id}/tracking`)
     if (id !== props.savedId) return // R1-2: the user opened another strategy while this read was out
     status.value = 'tracked'
-    view.value = readTracking(data, props.legs)
+    view.value = readReply(data)
     raw.value = data
     await Promise.all([readCheck(id), readExits(id)])
   } catch (e) {
@@ -311,7 +314,7 @@ usePaperRefresh({
   read: async (id) => (await api.get(`/strategies/${id}/tracking`)).data,
   onData: (data) => {
     error.value = ''
-    view.value = readTracking(data, props.legs)
+    view.value = readReply(data)
     raw.value = data
     // GC-ICFIX u141: the rule check rides the same rhythm (no second timer); a closed trade's check is not re-read (as before)
     // the exits are read on every tick not exited AND on the tick the kind turns exited (a fired exit is what exited it); the check keeps its skip

@@ -70,7 +70,9 @@ calculation engine.
   open leg without a live price is enough) the figure stays signed and the sentence says "before charges and taxes";
   with "Add Booked P&L" off the open legs follow the same rule only while they are exactly the book's open fills and
   their charges are priced, else 0; with it on, an edited leg set still shows the saved trade's figure; booked P&L that
-  could not be read never makes Max Loss a profit. Breakevens are
+  could not be read never makes Max Loss a profit. Max profit is
+  signed: below zero when the charges are more than the position can make, and the figure then says so with both amounts
+  (issue #713, ADR-346 proposed): credit ₹156.00 less ₹191.01 of charges is −₹35.01. Breakevens are
   reported only above 0. Every derived level (breakevens, after-charges breakevens, loss-region edges) is rounded half-even to 0.01 points at its one producer, so no level finer than
   paise reaches a later calculation (F-75).
 

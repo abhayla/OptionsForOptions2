@@ -2030,6 +2030,17 @@ _EXPLANATIONS: tuple[ExplanationTemplate, ...] = (
     ExplanationTemplate("summary_make_unlimited", "values_seen",
                         "Your profit has no fixed limit if {index} rises far enough by expiry.", {"index": UnderlyingName}),
     ExplanationTemplate("summary_make_none", "values_seen", "This strategy cannot make money at expiry."),
+    # issue #713 (ADR-346 proposed): a Max Profit at or below zero only because of the charges says so, both amounts named
+    ExplanationTemplate("summary_make_none_after_charges", "values_seen",
+                        "If you exit before expiry, charges and taxes of about {charges} use up all of the {before} "
+                        "this strategy can make.", {"charges": Rupees, "before": Rupees}),
+    # ... and beside the expiry-day pair (ADR-320 (2)) both sentences describe the "If exited now" figure
+    ExplanationTemplate("summary_make_none_exit_now", "values_seen",
+                        "If exited now, charges and taxes of about {charges} use up all of the {before} this strategy "
+                        "can make.", {"charges": Rupees, "before": Rupees}),
+    ExplanationTemplate("summary_make_at_most_exit_now", "values_seen",
+                        "At most {amount} if exited now, including about {charges} of charges and taxes.",
+                        {"amount": Rupees, "charges": Rupees}),
     # G-065 (REQ-148 AC-4/AC-6, ADR-143 (1), REQ-083 AC-3): legs on more than one expiry have no exact at-expiry payoff;
     # the worst-case line is ADR-143's own words, also the At Expiry chart's reason
     ExplanationTemplate("mixed_expiry_worst_case", "values_seen",
@@ -2087,6 +2098,11 @@ _EXPLANATIONS: tuple[ExplanationTemplate, ...] = (
                         {"amount": Rupees, "index": UnderlyingName}),
     ExplanationTemplate("summary_make_at_most_at_zero_with_charges", "values_seen",
                         "At most {amount} at expiry, if {index} falls to 0, including about {charges} of charges and "
+                        "taxes.",
+                        {"amount": Rupees, "charges": Rupees, "index": UnderlyingName}),
+    # ... the same figure beside the expiry-day pair (ADR-320 (2), ADR-346 (5)): it counts an exit now
+    ExplanationTemplate("summary_make_at_most_at_zero_exit_now", "values_seen",
+                        "At most {amount} if exited now, if {index} falls to 0, including about {charges} of charges and "
                         "taxes.",
                         {"amount": Rupees, "charges": Rupees, "index": UnderlyingName}),
     ExplanationTemplate("summary_start_regions", "values_seen", "If {index} ends {regions} at expiry.",
@@ -2227,6 +2243,12 @@ _EXPLANATIONS: tuple[ExplanationTemplate, ...] = (
     # ADR-330 (55): a leg stop that leaves a sold option bare is three short lines, each fact on its own line
     ExplanationTemplate("paper_leg_stop_bare_one", "values_seen",
                         "If this stop fires, the sold {leg} is left without protection.", {"leg": Explained}),
+    # issue #825 (ADR-347 proposed): a sold leg that keeps part of its cover
+    ExplanationTemplate("paper_leg_stop_bare_part", "values_seen",
+                        "If this stop fires, the sold {leg} has {bare} of {sold} lots without protection.",
+                        {"leg": Explained, "bare": Count, "sold": Count}),
+    ExplanationTemplate("paper_leg_stop_less_cover_one", "values_seen",
+                        "If this stop fires, the sold {leg} is left with less protection.", {"leg": Explained}),
     ExplanationTemplate("paper_leg_stop_bare_many", "values_seen",
                         "If this stop fires, these sold options are left with less protection: {legs}.",
                         {"legs": Explained}),

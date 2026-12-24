@@ -52,10 +52,12 @@ __all__ = ["MULTI_EXPIRY", "PRICES_NOT_LIVE", "UNLIMITED", "BookBreakevens", "Bo
 
 @dataclass(frozen=True)
 class ContractTerms:
-    """What the payoff needs of one contract: its type, strike (None for a future) and expiry."""
+    """What the payoff needs of one contract: its type, strike (None for a future) and expiry. ``lot_size`` only names a
+    count of lots in a sentence (#825); no figure reads it, and None = the caller does not know it."""
     instrument: Instrument
     strike: Decimal | None
     expiry: datetime.date
+    lot_size: int | None = None
 
 
 @dataclass(frozen=True)
@@ -131,6 +133,9 @@ class ExitRisk:
     max_loss_before: Figure | None
     max_loss_after: Figure | None
     exposed: tuple[str, ...]  # the sold legs left open with less cover (instrument ids)
+    #: #825: (units with no bought unit covering them, units sold) of the ONE exposed leg. None with none or several:
+    #: the cover is counted per option type, so between two sold strikes nothing says whose cover was kept
+    bare: tuple[int, int] | None = None
 
 
 def _naked(view: BookView, terms: Mapping[str, ContractTerms]) -> dict[Instrument, int] | None:
@@ -195,11 +200,14 @@ def exit_risk(book: Sequence[PaperOrder], basket: Sequence[PaperOrder], terms: M
         state = "cannot_tell"
     else:
         state = "no"
-    exposed = tuple(p.instrument_id for p in after.positions
-                    if p.net_quantity < 0 and terms[p.instrument_id].instrument in grew)
+    less_covered = [p for p in after.positions if p.net_quantity < 0 and terms[p.instrument_id].instrument in grew]
+    exposed = tuple(p.instrument_id for p in less_covered)
+    bare = None
+    if n1 is not None and len(less_covered) == 1:  # the type's only sold leg: the type's count is its own
+        bare = (n1[terms[exposed[0]].instrument], -less_covered[0].net_quantity)
     shown = priced and state == "yes" and loss0 is not None and loss1 is not None and loss0 is not UNLIMITED and (
         loss1 is UNLIMITED or loss1 < loss0)
-    return ExitRisk(state, loss0 if shown else None, loss1 if shown else None, exposed)
+    return ExitRisk(state, loss0 if shown else None, loss1 if shown else None, exposed, bare)
 
 
 @dataclass(frozen=True)
