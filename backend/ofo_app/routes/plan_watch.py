@@ -264,9 +264,8 @@ ExitReader = Callable[[datetime.datetime], Any]
 
 
 async def read_judged(now: datetime.datetime) -> frozenset[int] | None:
-    """The seam a test replaces: the stops (trigger ids) the monitor claims (None: not known). Bus: the Redis read of its
-    exit report; in-process: asked of the
-    monitor running in this process."""
+    """The seam a test replaces: the stops (trigger ids) the monitor claims (None: not known). Bus: the Redis read of
+    its exit report; in-process: asked of the monitor running in this process."""
     if feed_mode.feed_mode() != feed_mode.BUS:
         from ofo_app import paper_monitor  # noqa: PLC0415 - late: paper_monitor reaches the order modules
         return paper_monitor.judged_stops()
