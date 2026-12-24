@@ -3,9 +3,11 @@
 // trip holds the landed legs (ADR-329 (1)); any other page asks when the legs are now unsaved (ADR-329 (2)). A refused edit, or one
 // whose request timed out (services/api.js), keeps the builder, where its sentence is; the next click leaves. A newer navigation
 // wins over a waiting one. The page's OWN address writes (a Save naming the strategy) are not newer navigations: the router
-// cancels the waiting leave for one, so `replace` starts it again once the address is written.
+// cancels the waiting leave for one, so `replace` starts it again once the address is written. A leave that failed is over.
+// Every page's code is downloaded on first use, and the router downloads it AFTER the leave guards. So this guard downloads it
+// first: what the user changes meanwhile is on screen (or waiting) when the edits are waited for and the leave guard reads it.
 import { inject } from 'vue'
-import { matchedRouteKey, onBeforeRouteLeave, onBeforeRouteUpdate, useRouter } from 'vue-router'
+import { loadRouteLocation, matchedRouteKey, onBeforeRouteLeave, onBeforeRouteUpdate, useRouter } from 'vue-router'
 import { BUILDER_ROUTES } from '@/composables/useLeaveBuilder'
 
 /** The page's router. `holdForEdits` MUST be called before useLeaveBuilder: guards run in the order registered. */
@@ -15,6 +17,7 @@ export function useTripRouter() {
   let trip = null // { to, refused }: the leave now waiting
   let writing = null // the last address `replace` wrote
 
+  /** `refused()` is the sentence of the last refused edit, or null. */
   function holdForEdits({ waiting, settled, refused }) {
     if (!inject(matchedRouteKey, null)) return // a page mounted directly (unit tests) has no route to leave
     onBeforeRouteUpdate((to) => { // the user went elsewhere on this page
@@ -25,11 +28,21 @@ export function useTripRouter() {
     onBeforeRouteLeave(async (to) => {
       const mine = ++latest
       trip = null
-      if (BUILDER_ROUTES.includes(to.name) || !waiting()) return true // the builder's other name is not a leave
-      trip = { to: to.fullPath, refused }
-      await settled()
-      if (mine === latest) trip = null
-      return mine === latest && !refused()
+      if (BUILDER_ROUTES.includes(to.name)) return true // the builder's other name is not a leave
+      const before = refused() // a sentence already on screen at the click does not stop it
+      let waited = false
+      const stopped = () => { const now = refused(); return now !== null && (waited || now !== before) }
+      trip = { to: to.fullPath, refused: stopped }
+      try {
+        await loadRouteLocation(to) // throws when the page's code fails to download
+        if (mine === latest && waiting()) {
+          waited = true
+          await settled()
+        }
+        return mine === latest && !stopped()
+      } finally {
+        if (mine === latest) trip = null // however it ended: a later address write must not take the user there
+      }
     })
   }
 
@@ -39,7 +52,7 @@ export function useTripRouter() {
     const before = latest
     writing = router.resolve(location).fullPath
     return router.replace(location).then((failure) => {
-      if (before === latest && !cut.refused()) void router.push(cut.to)
+      if (before === latest && !cut.refused()) router.push(cut.to).catch(() => {}) // as a link click: a failed download stays here
       return failure
     })
   }
