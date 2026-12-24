@@ -924,6 +924,7 @@
     },
     {
       "key": "adjustments.attach_active_playbook",
+      "offered": false,
       "group": "Adjustment defaults",
       "label": "Give a new trade my active playbook",
       "unit": "choice",
