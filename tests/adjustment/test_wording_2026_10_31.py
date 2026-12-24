@@ -56,7 +56,8 @@ def test_switched_off_greyed_unknown_not_evaluated_next_actions():
 def test_trigger_and_refusal_sentences():
     assert render("adjust_trigger_t14_pending").what_happened == \
         "The loss-from-a-1%-move rule is not checked yet in this version."
-    for code, tail in (("stale", "Prices are stale or missing."), ("fresh_unknown", "How fresh the prices are is not known."),
+    for code, tail in (("stale", "Prices are stale or missing."),
+                       ("fresh_unknown", "How fresh the prices are is not known."),
                        ("no_spot", "The spot price is not available.")):
         assert render(f"adjust_trigger_withheld_{code}").what_happened == \
             tail  # issue 712: printed after "... not checked:", so it never says "not checked" itself
