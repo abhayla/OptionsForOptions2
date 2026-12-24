@@ -166,7 +166,7 @@ def match(
     The units are compared first. ``counts`` (each leg's lots, None = not known) are compared only when the units fit no
     template AND the legs are on more than one expiry: the exchange changes a lot size from one expiry on, so SELL 1 lot
     of 75 near / BUY 1 lot of 65 far is still a calendar. On one expiry 75 sold against 65 bought has no name.
-    ADR-363 (proposed)."""
+    ADR-364 (proposed)."""
     leg_list = tuple(legs.legs if isinstance(legs, Strategy) else legs)
     if not leg_list or not all(isinstance(leg, Leg) for leg in leg_list):
         raise TemplateError("match needs a non-empty sequence of Leg")
