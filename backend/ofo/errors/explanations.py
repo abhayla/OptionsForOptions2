@@ -1445,6 +1445,13 @@ def _quiet_templates() -> tuple[ExplanationTemplate, ...]:
             text = f"{name}: now {{value}}{unit}; your rule: {side} {{limit}}{unit}"
             slots = {"value": value, "limit": limit}
             out.append(ExplanationTemplate(quiet_template_id(key, cmp), "values_seen", text, slots))
+            if key == "T-01":  # ADR-268 (2): at or beyond a sold strike, never a 0 % distance
+                for kind_ in ("CE", "PE"):
+                    past = (f"{name}: spot is at or beyond the sold {{strike}} {kind_} by {{points}} points; "
+                            f"your rule: {side} {{limit}}{unit}")
+                    out.append(ExplanationTemplate(
+                        quiet_template_id(key, f"{cmp}_beyond_{kind_.lower()}"), "values_seen", past,
+                        {"strike": WholePoints, "points": Points, "limit": limit}))
             if key == "T-19":
                 priced = text + "; that cost: {cost}"
                 out.append(ExplanationTemplate(quiet_template_id(key, f"{cmp}_cost"), "values_seen", priced,
@@ -1880,6 +1887,11 @@ _EXPLANATIONS: tuple[ExplanationTemplate, ...] = (
                         "Time exit reached: the plan's time exit is {threshold}", {"threshold": ClockTime}),
     # D-58 (pending owner read): after an adjustment the T-01 line says which side is tested (its short is nearer spot)
     *_quiet_templates(),  # item 88: the watched lines' own neutral words
+    # D-58 in the watched lines' own words (pending owner read)
+    ExplanationTemplate("adjust_quiet_side_put", "values_seen", "{line} (nearest sold strike: put side)",
+                        {"line": Explained}),
+    ExplanationTemplate("adjust_quiet_side_call", "values_seen", "{line} (nearest sold strike: call side)",
+                        {"line": Explained}),
     ExplanationTemplate("adjust_condition_side_put", "values_seen", "{line} (put side tested)", {"line": Explained}),
     ExplanationTemplate("adjust_condition_side_call", "values_seen", "{line} (call side tested)", {"line": Explained}),
     # Lane O 27 Nov, item 2 (pending owner read): an alert row whose record has no worded condition shows the rule's kind
