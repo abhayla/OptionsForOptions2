@@ -95,14 +95,17 @@ async def test_the_adjustment_check_route_hands_run_check_readers_that_are_cut_a
 
     async def fake_run_check(*_a, market_reader, rest_reader, **_k):
         seen.update(market=market_reader, rest=rest_reader)
-        return SimpleNamespace(out="OUT")
+        return SimpleNamespace(out="OUT", ev=None)
+    async def as_is(_db, _user_ref, _strategy_id, run):
+        return run
     monkeypatch.setattr(route, "run_check", fake_run_check)
+    monkeypatch.setattr(route, "as_in_process", as_is)
     monkeypatch.setattr(price_budget, "PRICE_BUDGET_S", BUDGET)
     stalled_market = _Reader(STALL, "MARKET")
     out = await route.adjustment_check(
         1, db=None, user_ref="owner", tracked_reader=None, market_reader=stalled_market,
         rest_reader=_Reader(STALL, SourceReading(SourceState.STATED, Decimal("1"), None)), margin_of=None, ctx=None,
-        rates=None, prefs=None, user_values=None)
+        rates=None, prefs=None, user_values=None, monitoring=None, results=None, clock=None, mode="inprocess")
     assert out == "OUT"
     async with asyncio.timeout(UP_TO):
         market = await seen["market"](None, None)  # the real not-connected read: no chain, prices stale

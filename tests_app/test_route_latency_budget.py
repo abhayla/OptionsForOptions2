@@ -19,6 +19,7 @@ import re
 import time
 
 import pytest
+from _stand_in_worker import stand_in_worker
 from httpx import ASGITransport, AsyncClient
 from ofo_app import db as app_db
 from ofo_app import scenario_mode
@@ -117,7 +118,8 @@ async def rig(app_db_url, monkeypatch):  # noqa: F811
     monkeypatch.setattr(scenario_mode.Scenario, "margin_transport", slow_transport)
     from ofo_app.main import create_app  # noqa: PLC0415
     _reset_engine()
-    app = create_app()
+    app = stand_in_worker(create_app())
+    r.app = app
     r.margin_source = app.dependency_overrides[outcome.get_margin_source]()
     event.listen(app_db.get_engine().sync_engine, "before_cursor_execute",
                  lambda *_a: setattr(r, "statements", r.statements + 1))
@@ -147,6 +149,7 @@ async def test_cold_margin_reads_funds_and_basket_together(rig: _Rig) -> None:
 @pytest.mark.parametrize("route", sorted(CEILINGS))
 async def test_query_ceiling(rig: _Rig, route: str) -> None:
     sid = rig.ids[0]
+    stand_in_worker(rig.app, remember=True)  # the GET's own statements: the worker's check is not computed inside it
     await _warm(rig, sid)
     _total, _margin, statements = await rig.get(rig.urls(sid)[route])
     assert statements <= CEILINGS[route], f"{route}: {statements} statements, ceiling {CEILINGS[route]}"

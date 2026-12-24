@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import pytest
 from _migration_replay import round_trip_sql
+from _stand_in_worker import stand_in_worker
 from httpx import ASGITransport, AsyncClient
 from ofo_app import scenario_mode
 from ofo_app import strategy_store as store
@@ -130,7 +131,7 @@ def _app(monkeypatch, app_engine, scenario: str | None, user: str):
     app_db.get_sessionmaker.cache_clear()
     app_db.get_engine.cache_clear()
     scenario_mode._loaded.clear()
-    app = create_app()
+    app = stand_in_worker(create_app())
     app.dependency_overrides[current_user_ref] = lambda: user
     return app
 

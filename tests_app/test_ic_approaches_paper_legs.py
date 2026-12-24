@@ -16,6 +16,7 @@ from decimal import Decimal as D
 import pytest
 import test_ic_paper_loop_core as core
 from _scenario_catalogue import load_library
+from _stand_in_worker import stand_in_worker
 from httpx import ASGITransport, AsyncClient
 from ofo_app import background, playbook_store, scenario_mode
 from ofo_app import db as app_db
@@ -63,7 +64,7 @@ async def _place(approach: str, path: str, frame: int, *, only_first: bool = Fal
                                                       value=D("0.5"), threshold=D("0.5"))
     from ofo_app.main import create_app  # noqa: PLC0415 - after the environment of _setup
     scenario_mode._loaded.clear()
-    app = create_app()
+    app = stand_in_worker(create_app())
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://t") as ac:
         check = await ac.get(f"/api/strategies/{sid}/adjustment-check")  # moves the API's scenario to the frame
         assert check.status_code == OK, check.text
@@ -153,7 +154,7 @@ async def test_diagnose_a35_time_exit_source(app_engine, monkeypatch):
         await core._move(2)
         from ofo_app.main import create_app  # noqa: PLC0415
         scenario_mode._loaded.clear()
-        async with AsyncClient(transport=ASGITransport(app=create_app()), base_url="http://t") as ac:
+        async with AsyncClient(transport=ASGITransport(app=stand_in_worker(create_app())), base_url="http://t") as ac:
             assert (await ac.get(f"/api/strategies/{sid}/adjustment-check")).status_code == OK
             reply = (await ac.post(f"/api/strategies/{sid}/adjustment-approaches", json={})).json()
         a35 = next(a for a in reply["approaches"] if a["id"] == "A-35")
@@ -202,7 +203,7 @@ async def test_a_paper_order_on_a_strategy_of_another_scenario_is_refused(app_en
         core._reset_engine()
         from ofo_app.main import create_app  # noqa: PLC0415
         scenario_mode._loaded.clear()
-        async with AsyncClient(transport=ASGITransport(app=create_app()), base_url="http://t") as ac:
+        async with AsyncClient(transport=ASGITransport(app=stand_in_worker(create_app())), base_url="http://t") as ac:
             await ac.get(f"/api/strategies/{sid}/adjustment-check")
             net = await core._net(other)
             cid = next(iter(net))

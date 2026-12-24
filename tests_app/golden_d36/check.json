@@ -46,6 +46,8 @@
    "trigger_id": "stop.credit_x"
   }
  ],
+ "monitoring": null,
+ "not_checked_text": null,
  "paused": null,
  "playbook": {
   "draft": false,

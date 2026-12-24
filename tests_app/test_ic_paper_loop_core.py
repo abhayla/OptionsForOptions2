@@ -15,6 +15,7 @@ import pathlib
 from decimal import Decimal as D
 
 from _scenario_catalogue import load_library
+from _stand_in_worker import stand_in_worker
 from httpx import ASGITransport, AsyncClient
 from ofo.adjustment.preferences import from_values
 from ofo.settings import defaults as registry_defaults
@@ -168,7 +169,7 @@ async def _core(app_engine) -> None:  # noqa: PLR0915 - one readable walk of the
 
     from ofo_app.main import create_app  # noqa: PLC0415 - after the environment above
     scenario_mode._loaded.clear()
-    app = create_app()
+    app = stand_in_worker(create_app())
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://t") as ac:
         check = await ac.get(f"/api/strategies/{sid}/adjustment-check")  # moves the API's scenario to frame 6
         assert check.status_code == OK, check.text

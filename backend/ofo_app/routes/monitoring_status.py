@@ -22,7 +22,7 @@ from ofo.errors.explanations import EXPLANATIONS, render_explanation
 from ofo.timeutil import IST
 from sqlalchemy import text
 
-from ofo_app import feed_bus, feed_mode, settings_store
+from ofo_app import feed_bus, feed_mode, scenario_mode, settings_store
 from ofo_app import monitoring_state as ms
 from ofo_app.api_models import ApiModel, CatalogueText, Identifier
 from ofo_app.db import get_db
@@ -95,6 +95,16 @@ async def get_reader() -> Reader:
     return read_found
 
 
+async def reader_now(db: Any) -> datetime.datetime:
+    """The clock the worker's stamps are judged on: the database's, or in scenario mode the scenario's own (the scenario
+    worker stamps its heartbeat, state and results with it)."""
+    scn = scenario_mode.current()
+    if scn is None:
+        return await settings_store.database_now(db)
+    await scenario_mode.sync_frame(db, scn)
+    return scn.clock()
+
+
 MAX_IDS = 50
 
 
@@ -140,6 +150,6 @@ async def monitoring_state(db: Annotated[Any, Depends(get_db)], reader: Annotate
     ask = parse_ids(ids)
     if not ask:
         return MonitoringListOut(strategies=[])
-    now = await settings_store.database_now(db)
+    now = await reader_now(db)
     found = await reader(ask, now)
     return MonitoringListOut(strategies=compose(found, ask, now, await unplanned_of(db, user_ref, found, ask)))

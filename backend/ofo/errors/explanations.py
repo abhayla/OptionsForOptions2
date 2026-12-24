@@ -1882,6 +1882,11 @@ _EXPLANATIONS: tuple[ExplanationTemplate, ...] = (
                         "{line}. Already true after adjustment {n}: alerts after it clears and crosses again",
                         {"line": Explained, "n": Amount}),
     ExplanationTemplate("check_as_of", "values_seen", "As of {time} IST", {"time": ClockHms}),
+    # REQ-165 AC-6: the worker's check shown on the screen (pending owner read): one of an earlier day names its day,
+    # and a strategy the worker has not checked yet says so
+    ExplanationTemplate("check_as_of_day", "values_seen", "As of {date}, {time} IST",
+                        {"date": Date, "time": ClockHms}),
+    ExplanationTemplate("adjust_check_not_checked_yet", "values_seen", "Not checked yet."),
     ExplanationTemplate("contract_list_earlier", "values_seen",
                         "Contract list of {day}. Today's list loads at about {time}.",
                         {"day": DayMonth, "time": HourMinute}),

@@ -13,6 +13,7 @@ import pathlib
 
 import pytest
 from _scenario_catalogue import load_library
+from _stand_in_worker import stand_in_worker
 from httpx import ASGITransport, AsyncClient
 from ofo.adjustment.playbook_eval import validate_body
 from ofo.adjustment.playbook_types import TYPE_KEYS
@@ -68,7 +69,7 @@ async def _planned(app_engine, strategy_id: int) -> None:
 async def _check(sid: str, strategy_id: int) -> tuple[int, dict]:
     from ofo_app.main import create_app  # noqa: PLC0415 - the env above must be set first
     _reset_engine()
-    app = create_app()
+    app = stand_in_worker(create_app())
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://t") as ac:
         r = await ac.get(f"/api/strategies/{strategy_id}/adjustment-check")
     await app_db.close_db()

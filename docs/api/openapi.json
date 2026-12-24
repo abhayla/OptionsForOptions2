@@ -1882,11 +1882,24 @@
         "additionalProperties": false,
         "properties": {
           "as_of": {
-            "format": "date-time",
-            "title": "As Of",
-            "type": "string"
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "As Of"
           },
           "as_of_text": {
+            "anyOf": [
+              {},
+              {
+                "type": "null"
+              }
+            ],
             "title": "As Of Text"
           },
           "limits": {
@@ -1896,6 +1909,25 @@
             },
             "title": "Limits",
             "type": "array"
+          },
+          "monitoring": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MonitoringOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "not_checked_text": {
+            "anyOf": [
+              {},
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Not Checked Text"
           },
           "paused": {
             "anyOf": [
@@ -1957,8 +1989,6 @@
         },
         "required": [
           "strategy_id",
-          "as_of",
-          "as_of_text",
           "strategy_type",
           "type_name",
           "playbook",
