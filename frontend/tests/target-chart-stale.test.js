@@ -27,6 +27,7 @@ vi.mock('@/services/api', async (importActual) => {
 import StrategyBuilderPage from '@/pages/StrategyBuilderPage.vue'
 import ChartCard from '@/components/strategy/ChartCard.vue'
 import LegList from '@/components/strategy/LegList.vue'
+import LegPicker from '@/components/strategy/LegPicker.vue'
 import ScenarioControls from '@/components/strategy/ScenarioControls.vue'
 
 let sockets = []
@@ -47,10 +48,16 @@ const answerFor = (body, source = asked(body) ? mid : plain) => ({
 })
 const ok = (body) => Promise.resolve({ data: answerFor(body) })
 const fail = () => Promise.reject(new Error('boom'))
+const twoPlaces = (v) => (typeof v === 'string' && /^\d+(\.\d)?$/.test(v) ? `${v.split('.')[0]}.${(v.split('.')[1] ?? '').padEnd(2, '0')}` : v)
+const deferred = () => {
+  let resolve
+  const promise = new Promise((r) => (resolve = r))
+  return { promise, resolve }
+}
 // a leg-edit reply: the legs sent with the tick changed; its outcome has no target figures (the route gets no pick)
 const editReply = (req, outcomeOf) => {
   const { index, included } = req.edit
-  const legs = req.legs.map((l, i) => ({ ...l, included: index === undefined || index === i ? included : l.included }))
+  const legs = req.legs.map((l, i) => ({ ...l, planned_entry: twoPlaces(l.planned_entry), included: index === undefined || index === i ? included : l.included }))
   const inUse = legs.filter((l) => l.included)
   return Promise.resolve({ data: { legs, shape_name: null, outcome: inUse.length ? outcomeOf({ legs: inUse }) : null } })
 }
@@ -205,5 +212,104 @@ describe('item 11: a second leg edit does not keep the earlier legs\' target fig
     outcome = ok
     await choose(w, { view: 'estimated_now' })
     expect(lastAsked().target_level).toBe('23150') // the pick is kept
+  })
+})
+
+const refuse = () => Promise.reject(Object.assign(new Error('422'), { parts: { what_happened: 'Refused.', what_it_means: '', what_to_do: '' } }))
+const back = async (w) => {
+  await t(w, 'back-to-last-chart').trigger('click')
+  await settle()
+}
+
+describe('the server re-spelling a price is the same leg', () => {
+  it('a leg-edit read reply that says 35.80 for 35.8 keeps the chart on a failed target request', async () => {
+    const w = await openPlan() // a draft link is respelled on opening, so the one-decimal price comes from the picker
+    const read = deferred()
+    legEdit = (req) => read.promise.then(() => editReply(req, noFigures))
+    const held = w.findComponent(LegList).props('legs')
+    w.findComponent(LegPicker).vm.$emit('update:legs', held.map((l, i) => (i ? l : { ...l, planned_entry: '35.8' })))
+    await settle()
+    expect(lastAsked().legs[0].planned_entry).toBe('35.8')
+    await pick(w)
+    read.resolve()
+    await settle()
+    outcome = fail
+    await pick(w, '23150')
+    expect(lastAsked().legs[0].planned_entry).toBe('35.80')
+    expect(t(w, 'numbers').exists()).toBe(true)
+    expect(t(w, 'target-block').attributes('data-stale')).toBe('true')
+  })
+})
+
+describe('a refused choice with a target picked has a way back without a reload', () => {
+  it.each([
+    ['zoom / range', (w) => choose(w, { rangeStart: '22000', rangeEnd: '23000' }), 'range_start'],
+    ['payoff step', (w) => choose(w, { payoffStep: '100' }), 'payoff_step'],
+  ])('%s', async (_name, change, field) => {
+    const w = await openPlan()
+    await pick(w)
+    outcome = refuse
+    await change(w)
+    expect(lastAsked()).toHaveProperty(field)
+    noChart(w)
+    outcome = ok
+    await back(w)
+    expect(lastAsked()).not.toHaveProperty(field)
+    expect(lastAsked().target_level).toBe('23100')
+    expect(t(w, 'target-pnl').text()).toBe(mid.target.pnl.display)
+    expect(t(w, 'back-to-last-chart').exists()).toBe(false)
+  })
+
+  it('Add Booked P&L: the switch comes back as it was', async () => {
+    const w = await openPaper()
+    await pick(w, '22300')
+    outcome = refuse
+    await t(w, 'add-booked-switch').setValue(false)
+    await settle()
+    noChart(w)
+    outcome = (body) => Promise.resolve({ data: { ...booked, legs: body.legs, scenario: undefined } })
+    await back(w)
+    expect(lastAsked().include_booked).not.toBe(false)
+    expect(t(w, 'add-booked-switch').element.checked).toBe(true)
+    expect(t(w, 'target-pnl').exists()).toBe(true)
+  })
+
+  it('is not offered once the legs have changed', async () => {
+    const w = await openPlan()
+    await pick(w)
+    legEdit = (req) => editReply(req, () => ({ ...plain, legs: [], scenario: undefined }))
+    outcome = refuse
+    await edit(w, { control: 'include', index: 1, included: false })
+    noChart(w)
+    expect(t(w, 'back-to-last-chart').exists()).toBe(false)
+  })
+})
+
+describe('a chart belongs to the request that asked for it', () => {
+  it('a reply asked with the old switch, landing after the toggle, is not taken for the new one', async () => {
+    const w = await openPaper()
+    await pick(w, '22300')
+    const answer = outcome
+    const old = deferred()
+    let oldBody
+    outcome = (body) => { oldBody = body; return old.promise }
+    await pick(w, '22350')
+    outcome = fail
+    await t(w, 'add-booked-switch').setValue(false) // the new request leaves 250 ms later
+    old.resolve(await answer(oldBody))
+    await settle()
+    expect(lastAsked().include_booked).toBe(false)
+    noChart(w)
+  })
+
+  it('figures replaced by a reply for another view are not left marked stale', async () => {
+    const w = await openPlan()
+    await pick(w)
+    outcome = fail
+    await pick(w, '23150')
+    expect(w.findComponent(ChartCard).props('targetStale')).toBe(true)
+    outcome = (body) => Promise.resolve({ data: noFigures(body) })
+    await choose(w, { view: 'estimated_now' })
+    expect(w.findComponent(ChartCard).props('targetStale')).toBe(false)
   })
 })

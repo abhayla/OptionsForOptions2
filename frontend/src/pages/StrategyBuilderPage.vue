@@ -80,7 +80,7 @@ import { applyEditReply, buildEditRequest, controlsFrom, moveKey, MAX_STEPS, MOV
 import { createNewestWins, isSuperseded } from '@/lib/newestWins'
 import { NOT_CONNECTED_LABEL, buildDraft } from '@/lib/legPicker'
 import { newLegId, uniqueLegIds } from '@/lib/legIds'
-import { matchesLegs } from '@/lib/liveMatch'
+import { canonicalLots, canonicalMoney, matchesLegs } from '@/lib/liveMatch'
 import { INVALID_LINK_PARTS, canonicalLegs } from '@/lib/draftLink'
 import ScenarioControls from '@/components/strategy/ScenarioControls.vue'
 import TargetBlock from '@/components/strategy/TargetBlock.vue'
@@ -342,10 +342,25 @@ function reask(kind, ticket) {
 
 // Issue 990 (3, 4, 11): a chart or target figure is kept or restored only if it was made for the legs, view, range and Add
 // Booked P&L switch on screen now (`madeFor`); old prices for the same ones stay, marked stale. The target pick is not part of it.
-const madeFor = () => JSON.stringify([inputsKey(), bookedFields(paper.value?.book?.strategy_id, includeBooked.value)])
+// Prices are compared as matchesLegs compares them: "35.8" and the server's "35.80" are the same leg.
+const legsKey = () => {
+  const d = buildDraft(legs.value)
+  return JSON.stringify(d && [d.underlying, d.legs.map((l) => [l.instrument_id, l.action, canonicalLots(l.lots) ?? l.lots, canonicalMoney(l.planned_entry) ?? l.planned_entry])])
+}
+const madeFor = () => JSON.stringify([legsKey(), choiceFields(choice.value), bookedFields(paper.value?.book?.strategy_id, includeBooked.value)])
 let dataFor = null // what `data` (the chart) was made for
 let targetFor = null // what `targetShown` was made for
 let followedFor = null // what the live socket was last asked for: its pushes are made for that
+// The view, range, step and switch of the last drawn chart: a failed request takes their controls off the screen, so the
+// error offers them again (on the user's click only, for the same legs; the chart is asked anew).
+const lastDrawn = ref(null)
+const canGoBack = computed(() => lastDrawn.value?.legs === legsKey())
+function goBack() {
+  choice.value = lastDrawn.value.choice
+  includeBooked.value = lastDrawn.value.booked
+  load()
+  syncLive()
+}
 
 // One outcome answer (REST or a live push) onto the page, as the server sent it: no number is computed here (ADR-008).
 function applyOutcome(body, made = madeFor()) {
@@ -369,6 +384,7 @@ function applyOutcome(body, made = madeFor()) {
   else if (body.state === 'FROM_ENTRIES') state.value = 'from-entries' // REQ-077 AC-9: At Expiry from the user's prices, nothing live
   else if (body.state === 'NOT_CONNECTED') state.value = 'not-connected'
   else state.value = 'refused'
+  if (body.table && made === madeFor()) lastDrawn.value = { legs: legsKey(), choice: choice.value, booked: includeBooked.value }
 }
 
 // W-065 (REQ-035 AC-4; ADR-068 (2), ADR-077): live numbers from the platform socket. A push replaces the page's answer
@@ -1987,6 +2003,7 @@ const leaveGuard = useLeaveBuilder({
 
         <div v-else-if="state === 'error'" class="mt-4">
           <ErrorMessage :parts="errorParts" data-testid="state-error" />
+          <button v-if="canGoBack" type="button" class="mt-2 rounded border border-line bg-surface px-3 py-1 text-sm" data-testid="back-to-last-chart" @click="goBack">Go back to the last chart</button>
           <p v-if="checkedAtKnown" class="mt-1 text-sm text-ink-muted" data-testid="checked-at">Checked at {{ checkedAt }}</p>
         </div>
 
