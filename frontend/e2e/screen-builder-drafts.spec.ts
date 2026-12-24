@@ -78,7 +78,7 @@ export type Stub = {
   strategiesList: Reply | null; one: Map<number, Reply>; paperOne: Map<number, Reply>
   put: Reply | null; post: Reply | null; patch: Reply | null; del: Reply | null; undelete: Reply | null; restore: Reply | null; historyReply: Reply | null; outcome: Reply | null
   settings: Reply | null; historyOnPut: boolean; undoSeconds: string; depth: Reply | null
-  draft: unknown; unit: unknown
+  drafts: Map<string, unknown>; unit: unknown
   calls: string[]; bodies: Array<{ call: string; body: any }>; unhandled: string[]
   count: (call: string) => number
 }
@@ -92,7 +92,7 @@ async function stubBuilder(page: Page, over: Partial<Stub> = {}): Promise<Stub> 
   const S: Stub = {
     list: LIST(), saved: new Map([[7, SAVED_7()]]), paper: new Map(), features: [], history: new Map(),
     strategiesList: null, one: new Map(), paperOne: new Map(), put: null, post: null, patch: null, del: null, undelete: null, restore: null, historyReply: null, outcome: null,
-    settings: null, historyOnPut: false, undoSeconds: '10', depth: null, draft: null, unit: null, calls: [], bodies: [], unhandled: [], count: (call) => S.calls.filter((c) => c === call).length, ...over,
+    settings: null, historyOnPut: false, undoSeconds: '10', depth: null, drafts: new Map(), unit: null, calls: [], bodies: [], unhandled: [], count: (call) => S.calls.filter((c) => c === call).length, ...over,
   }
   const serve = async (route: Route, r: Reply | null, fallback: unknown) => {
     if (r?.wait) await r.wait
@@ -109,9 +109,18 @@ async function stubBuilder(page: Page, over: Partial<Stub> = {}): Promise<Stub> 
     if (m !== 'GET') { try { S.bodies.push({ call, body: req.postDataJSON() }) } catch { S.bodies.push({ call, body: null }) } }
     // REQ-154 / REQ-138 AC-2: the builder state the server keeps for the user
     if (pathname === '/api/builder/draft') {
-      if (m === 'PUT') S.draft = req.postDataJSON()
-      if (m === 'DELETE') S.draft = null
-      return route.fulfill({ json: m === 'GET' && S.draft ? { state: 'stored', reason: null, draft: S.draft } : { state: m === 'PUT' ? 'stored' : 'none', reason: null, draft: null } })
+      // as the real route: one kept copy per subject; a GET with no subject answers the one written last
+      const subject = searchParams.get('subject')
+      if (m === 'PUT') {
+        const body = req.postDataJSON()
+        const key = String(body.paper_id ?? body.strategy_id ?? 'new')
+        S.drafts.delete(key)
+        S.drafts.set(key, body)
+        return route.fulfill({ json: { state: 'stored', reason: null, draft: null } })
+      }
+      if (m === 'DELETE') S.drafts.delete(subject!)
+      const kept = m === 'GET' ? (subject === null ? [...S.drafts.values()].at(-1) : S.drafts.get(subject)) : undefined
+      return route.fulfill({ json: kept ? { state: 'stored', reason: null, draft: kept } : { state: 'none', reason: null, draft: null } })
     }
     if (pathname === '/api/builder/settings') {
       if (m === 'PUT') S.unit = req.postDataJSON().show_legs_as
@@ -643,14 +652,26 @@ test.describe('Builder: the replace question on a draft link (ADR-328 (2), REQ-1
     await expect(rows(page)).toHaveCount(2)
   })
 
-  test('RP-8 A11 a pasted address (a full page load) of another draft link opens it with no question (the reload dropped the old legs)', async ({ page }) => {
-    // Spec basis: owner check 11 retry (A11-retry): "a reload of unsaved legs asks nothing" (decision of check 10); ADR-329 (3) (the question is for a link opened inside the app)
-    await stubBuilder(page)
+  test('RP-8 A11 a pasted address (a full page load) of another draft link asks before the kept legs are replaced: Cancel keeps 2 legs, Replace shows 1', async ({ page }) => {
+    // Spec basis: REQ-154 AC-1; ADR-330 (34) (the "reload or pasted link loses the legs" sentences hold only until REQ-154 is built); ADR-339 (6) (PROPOSED, not owner-approved)
+    const S = await stubBuilder(page)
+    const keptLegs = () => (S.drafts.get('new') as { legs: unknown[] } | undefined)?.legs.length
     await page.goto(draftLink(draftA))
     await expect(rows(page)).toHaveCount(2)
+    await expect.poll(keptLegs).toBe(2) // A is on the server before the next load
     await page.goto(draftLink(draftB))
-    await expect(rows(page)).toHaveCount(1)
+    await expect(page.getByTestId('draft-replace-text')).toHaveText('Replace the 2 legs in the builder?')
+    await page.getByTestId('draft-replace-cancel').click()
     await expect(page.getByTestId('draft-replace-dialog')).toHaveCount(0)
+    await expect(rows(page)).toHaveCount(2)
+    await expect(page).toHaveURL(BUILDER) // the refused link leaves the address
+    expect(keptLegs()).toBe(2)
+    await page.goto(draftLink(draftB))
+    await expect(page.getByTestId('draft-replace-text')).toHaveText('Replace the 2 legs in the builder?')
+    await page.getByTestId('draft-replace-yes').click()
+    await expect(page.getByTestId('draft-replace-dialog')).toHaveCount(0)
+    await expect(rows(page)).toHaveCount(1)
+    await expect.poll(keptLegs).toBe(1)
   })
 
   test('RP-9 a draft link with a leg that will not read (lots "x") is refused with the four-part message and no number', async ({ page }) => {
