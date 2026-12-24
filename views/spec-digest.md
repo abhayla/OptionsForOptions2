@@ -45,7 +45,7 @@ One line per decision, requirement and spec section. Read it before asking the o
 - ADR-341 2026-12-23: If a trade ends in profit even in its worst case, Max Loss shows 0 while the trade is being built a… [refines ADR-082 (2) and ADR-263]
 - ADR-346 2026-12-23: PENDING OWNER READ. [extends ADR-082, ADR-263, ADR-320, ADR-338]
 - ADR-347 2026-12-23: PENDING OWNER READ. [extends ADR-330 (55)]
-- ADR-354 2026-12-23: PENDING OWNER READ. [extends ADR-341, ADR-338, ADR-209]
+- ADR-354 2026-12-23: Beside ADR-341, for a trade whose worst result at expiry is above zero: (1) the adjustment review s… [extends ADR-341, ADR-338, ADR-209]
 - ADR-356 2026-12-24: PENDING OWNER READ. [replaces ADR-354 (5); extends ADR-354 (2) and (4)…]
 
 ## Requirements (161)
