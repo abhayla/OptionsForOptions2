@@ -58,6 +58,7 @@ def replace_line(rel: str, needle: str, new_line: str) -> str:
 #: (it refuses a selection over MAX_FILES unless --route-tests-anyway). So this pins the set, and each later file that
 #: legitimately joined it is listed with why.
 PR241_SELECTION = {
+    "tests_app/test_check_results.py",  # REQ-165 AC-6: imports the adjustment check route
     "tests_app/test_wording_ra2_1128.py",  # RA2 item 9: the wording pins
     "tests_app/test_strategy_out_position_kind_ra2_1128.py",  # RA2 item 4: GET /strategies/{id} gained position_kind
     "tests_app/test_outcome_running_b3_1128.py",  # Lane B3 I-202: names a route path of the diff (outcome_response)

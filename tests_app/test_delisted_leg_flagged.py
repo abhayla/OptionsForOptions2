@@ -63,9 +63,9 @@ async def test_a_leg_delisted_while_the_app_runs_is_flagged_by_the_worker_and_th
     read_as_live: list[bool] = []  # what the plan watch decided about the prices: the armed lines take it
     armed = plan_watch._armed_lines
 
-    async def _armed(db, strategy_id, run, live, reads=None):
-        read_as_live.append(live)
-        return await armed(db, strategy_id, run, live, reads)
+    async def _armed(db, strategy_id, run, reads=None, **kwargs):
+        read_as_live.append(run.fresh is not False and run.spot is not None)
+        return await armed(db, strategy_id, run, reads, **kwargs)
 
     monkeypatch.setattr(plan_watch, "_armed_lines", _armed)
     for health in (True, False, None):  # the feed's answer, whatever it is (None: not known)

@@ -4579,6 +4579,14 @@
     "sha256": "4dceb390e7c6eaf5d25f22fbe2cd041bc58e8a49d97378edcadaaeeef240fc1e",
     "reviewed": "pending owner read"
   },
+  "explanation:check_as_of_day": {
+    "sha256": "924e52ef7d31689cb8d0393c9189d5494e13eee71204e2d60edcac5b643fc533",
+    "reviewed": "pending owner read"
+  },
+  "explanation:adjust_check_not_checked_yet": {
+    "sha256": "9cecbf1f557e19b264f2dee3fc59b05e7c21ca2a01e2fc67f70aa90a7901f2bc",
+    "reviewed": "pending owner read"
+  },
   "explanation:stop_fired_loss": {
     "sha256": "b55a63f3891dc32a1a79663570812e01144f1d237ad7977911d3b6179f4c5717",
     "reviewed": "pending owner read"
@@ -5035,6 +5043,10 @@
     "sha256": "dae2acba0b09bf0f52df351e42beb45808fd8552b995ddfe2a634268550df01f",
     "reviewed": "pending owner read"
   },
+  "explanation:plan_watch_stop_may_act": {
+    "sha256": "4f0c6e344ca5352bca9d5ed0125fee7f4752f5555f2d6f2c4116ffe1f8758a0f",
+    "reviewed": "pending owner read"
+  },
   "explanation:plan_watch_armed_heading": {
     "sha256": "a304b4801200d43f8ee5d98c06f0cf44036a3a9167781b8d562886116fa850d7",
     "reviewed": "pending owner read"
@@ -5421,6 +5433,10 @@
   },
   "explanation:monitoring_since": {
     "sha256": "aeb0df8b64dedc412dcce208384a1d05c8278f8dd6192a3e9fcbc23e1839f7c5",
+    "reviewed": "pending owner read"
+  },
+  "explanation:monitoring_watcher_running": {
+    "sha256": "eccf81507928a239a86608c43dba5d1ab474e37709949a219884646892237a9e",
     "reviewed": "pending owner read"
   },
   "explanation:monitoring_why_workers_down": {
