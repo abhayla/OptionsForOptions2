@@ -453,7 +453,7 @@ ADJUSTMENT_CRITERION_LABEL_TEXT: Mapping[str, str] = MappingProxyType({
     "max_profit": "Max profit",
     "premium_left": "Premium still left to earn",
     "pop": "POP",
-    "delta": "Net delta",
+    "delta": "Net delta (Rs per index point, whole position)",
     "gamma": "Gamma",
     "theta": "Theta",
     "vega": "Vega",
@@ -2018,6 +2018,14 @@ _EXPLANATIONS: tuple[ExplanationTemplate, ...] = (
     ExplanationTemplate("summary_lose_at_most_with_charges", "values_seen",
                         "At most {amount} at expiry, including about {charges} of charges and taxes.",
                         {"amount": Rupees, "charges": Rupees}),
+    # ADR-364 (proposed): on the trade's expiry day the charges inside the figure are those of an exit now, which
+    # settlement never charges (ADR-320 (2))
+    ExplanationTemplate("summary_lose_at_most_exit_now", "values_seen",
+                        "At most {amount} if exited now, including about {charges} of charges and taxes.",
+                        {"amount": Rupees, "charges": Rupees}),
+    ExplanationTemplate("placed_worst_result_exit_now", "values_seen",
+                        "Worst result at expiry: {amount}, counting about {charges} of charges and taxes as if exited "
+                        "now.", {"amount": SignedRupeesPaisa, "charges": Rupees}),
     # ADR-341, wording ADR-354 (#959): a placed trade whose worst result is above zero; the figure and its sign are the Max Loss tile's
     ExplanationTemplate("placed_worst_result_with_charges", "values_seen",
                         "Worst result at expiry: {amount}, after about {charges} of charges and taxes.",
@@ -2034,6 +2042,15 @@ _EXPLANATIONS: tuple[ExplanationTemplate, ...] = (
     ExplanationTemplate("summary_make_none_after_charges", "values_seen",
                         "If you exit before expiry, charges and taxes of about {charges} use up all of the {before} "
                         "this strategy can make.", {"charges": Rupees, "before": Rupees}),
+    # ADR-364 (proposed): a Max Profit above zero that the tile shows as 0 says why beside it
+    ExplanationTemplate("summary_make_under_half", "values_seen",
+                        "If you exit before expiry, charges and taxes of about {charges} leave at most {amount} of the "
+                        "{before} this strategy can make.", {"charges": Rupees, "amount": Rupees, "before": Rupees}),
+    ExplanationTemplate("summary_make_under_half_exit_now", "values_seen",
+                        "If exited now, charges and taxes of about {charges} leave at most {amount} of the {before} this "
+                        "strategy can make.", {"charges": Rupees, "amount": Rupees, "before": Rupees}),
+    ExplanationTemplate("summary_make_under_half_before_charges", "values_seen",
+                        "This strategy can make at most {amount}, before charges and taxes.", {"amount": Rupees}),
     # ... and beside the expiry-day pair (ADR-320 (2)) both sentences describe the "If exited now" figure
     ExplanationTemplate("summary_make_none_exit_now", "values_seen",
                         "If exited now, charges and taxes of about {charges} use up all of the {before} this strategy "
@@ -2144,6 +2161,19 @@ _EXPLANATIONS: tuple[ExplanationTemplate, ...] = (
                         "At every level at expiry, before charges and taxes."),
     ExplanationTemplate("whole_start_never_with_charges", "values_seen",
                         "At no level at expiry, after about {charges} of charges and taxes.", {"charges": Rupees}),
+    # ADR-364 (proposed): the same levels on the trade's expiry day, their charges those of an exit now
+    ExplanationTemplate("whole_start_regions_exit_now", "values_seen",
+                        "If {index} ends {regions} at expiry, counting about {charges} of charges and taxes as if exited "
+                        "now.", {"index": UnderlyingName, "regions": LevelRegions, "charges": Rupees}),
+    ExplanationTemplate("whole_start_touch_exit_now", "values_seen",
+                        "At every level except exactly {levels} at expiry, counting about {charges} of charges and taxes "
+                        "as if exited now.", {"levels": ExceptLevels, "charges": Rupees}),
+    ExplanationTemplate("whole_start_everywhere_exit_now", "values_seen",
+                        "At every level at expiry, counting about {charges} of charges and taxes as if exited now.",
+                        {"charges": Rupees}),
+    ExplanationTemplate("whole_start_never_exit_now", "values_seen",
+                        "At no level at expiry, counting about {charges} of charges and taxes as if exited now.",
+                        {"charges": Rupees}),
     ExplanationTemplate("whole_trade_booked", "values_seen",
                         "Whole trade: the booked P&L of {amount} is included.", {"amount": SignedRupeesPaisa}),
     ExplanationTemplate("scenario_view_label", "values_seen", "{view}", {"view": ScenarioViewLabel}),
@@ -2609,7 +2639,7 @@ _EXPLANATIONS: tuple[ExplanationTemplate, ...] = (
     ExplanationTemplate("adjust_wc_row_max_loss", "values_seen", "Max loss"),
     ExplanationTemplate("adjust_wc_row_credit", "values_seen", "Credit or debit of this adjustment"),
     ExplanationTemplate("adjust_wc_row_margin", "values_seen", "Margin"),
-    ExplanationTemplate("adjust_wc_row_net_delta", "values_seen", "Net delta"),
+    ExplanationTemplate("adjust_wc_row_net_delta", "values_seen", "Net delta (Rs per index point, whole position)"),
     ExplanationTemplate("adjust_wc_dir_up", "values_seen", "up"),
     ExplanationTemplate("adjust_wc_dir_down", "values_seen", "down"),
     ExplanationTemplate("adjust_wc_dir_same", "values_seen", "unchanged"),

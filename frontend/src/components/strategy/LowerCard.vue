@@ -7,12 +7,14 @@
 import { computed, ref } from 'vue'
 import Card from '@/components/common/Card.vue'
 import FigureHint from '@/components/common/FigureHint.vue'
+import { UPDATING_NUMBERS_TEXT } from '@/lib/sharedStateText'
 import { greekColumns, greekModeHeading, greekRows, greekText } from '@/lib/chartCard'
 
 const props = defineProps({
   table: { type: Object, default: null },
   legs: { type: Array, default: null },
   sd: { type: Object, default: null }, // the reply's standard_deviation block
+  holding: { type: Boolean, default: false }, // ADR-364: held with the tiles
 })
 
 const mode = ref('unit') // REQ-084 AC-8: Per unit (default) or Per position
@@ -31,7 +33,8 @@ const show = (v) => (String(v ?? '').trim() || '—')
 
 <template>
   <Card class="mt-4" data-testid="lower-card">
-    <div class="grid gap-6 md:grid-cols-2">
+    <p v-if="holding" class="text-sm text-ink-muted" data-testid="held-lower">{{ UPDATING_NUMBERS_TEXT }}</p>
+    <div v-else class="grid gap-6 md:grid-cols-2">
       <section data-column="greeks" data-testid="lower-column">
         <div class="mb-2 flex items-center justify-between gap-3">
           <h3 class="text-sm font-semibold">Greeks <span class="font-normal text-ink-muted" data-testid="lower-greeks-heading">{{ totalRow ? heading : '' }}</span></h3>

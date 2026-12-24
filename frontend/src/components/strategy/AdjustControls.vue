@@ -45,6 +45,7 @@
 </template>
 
 <script setup>
+import { NET_DELTA_LABEL } from '@/lib/adjustDrawer'
 import { computed, onMounted, reactive, ref } from 'vue'
 import api, { NEUTRAL_PARTS } from '@/services/api'
 import ErrorMessage from '@/components/common/ErrorMessage.vue'
@@ -92,7 +93,7 @@ const delta = computed(() => props.deltaNeutral)
 const deltaRows = computed(() => {
   const d = props.deltaNeutral
   if (!d?.known) return []
-  const rows = [{ id: 'net_delta', label: 'Net delta', value: d.net_delta }]
+  const rows = [{ id: 'net_delta', label: NET_DELTA_LABEL, value: d.net_delta }]
   if (d.option_type) {
     rows.push({ id: 'option', label: `${d.option_type} ${d.option_strike ?? ''} lots`.replace('  ', ' '), value: d.option_lots })
     rows.push({ id: 'option_remaining', label: 'Delta left with the option', value: d.option_remaining })

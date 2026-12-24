@@ -915,7 +915,7 @@ def _extremes(orders: Sequence[paper_store.StoredOrder], found: dict[int, tracke
     for i, name in enumerate(("max_profit_hold", "profit_left_hold")):
         out[name], out[f"{name}_text"] = _extreme(None if held is None else held[i])
     words = closed_words(out["closed_text"]) if closed else whole_trade_words(
-        underlying, view, terms, got, charges, exit_now=held is not None)
+        underlying, view, terms, got, charges, exit_now=today is not None and nearest == today)
     return out | words.reply_fields()  # #957: the sentences and the ratio of exactly the figures above
 
 
