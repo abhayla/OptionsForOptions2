@@ -46,7 +46,7 @@ One line per decision, requirement and spec section. Read it before asking the o
 - ADR-338 2026-12-23: PENDING OWNER READ. [extends ADR-072, ADR-209, ADR-263]
 - ADR-341 2026-12-23: If a trade ends in profit even in its worst case, Max Loss shows 0 while the trade is being built a… [refines ADR-082 (2) and ADR-263]
 - ADR-354 2026-12-23: PENDING OWNER READ. [extends ADR-341, ADR-338, ADR-209]
-- ADR-355 2026-12-24: PENDING OWNER READ. [Replaces ADR-333 (3). Refines ADR-330 (70).]
+- ADR-355 2026-12-24: OWNER ACCEPTED point (1) on a decision card, 24 Dec 2026 10:33 IST ("after a stop fires, should you… [Replaces ADR-333 (3). Refines ADR-330 (70).]
 
 ## Requirements (161)
 
