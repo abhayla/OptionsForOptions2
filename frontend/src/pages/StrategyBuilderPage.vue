@@ -72,6 +72,7 @@ import { netKeyOf, useBuilderHold } from '@/stores/builderHold'
 import { STOP_MAY_BE_GONE_TEXT } from '@/lib/stopMoveText'
 import { useChainSelection } from '@/stores/chainSelection'
 import { unsavedCount, useLeaveBuilder } from '@/composables/useLeaveBuilder'
+import { takeEntry } from '@/lib/entryMark'
 import LeaveBuilderDialog from '@/components/strategy/LeaveBuilderDialog.vue'
 import { replacePrompt } from '@/lib/readyMade'
 import SaveDraftBar from '@/components/strategy/SaveDraftBar.vue'
@@ -154,8 +155,11 @@ const heldStrategyId = builderHold.held ? String(builderHold.held.paperId ?? bui
 const heldForUrl = urlStrategy !== undefined && route.query.adjust === undefined && heldStrategyId !== '' && heldStrategyId === String(urlStrategy)
 if (urlStrategy !== undefined && !heldForUrl || route.query.adjust !== undefined) builderHold.clear()
 else heldBack = builderHold.take()
+const takeDraftEntry = () => (route.query.draft === undefined ? 'new' : takeEntry(router?.options?.history))
+let entryVisit = takeDraftEntry() // issue 1003: a revisited entry's ?draft= adds and changes no leg
+watch(() => route.query.draft, () => { entryVisit = takeDraftEntry() }) // registered before the watch that applies the link
 // a leg held while its entry was still being captured gets no answer any more: it comes back as a leg without an entry
-const legs = ref(heldBack ? heldBack.legs.map(({ capturing: _gone, ...l }) => l) : legsFromQuery())
+const legs = ref(heldBack ? heldBack.legs.map(({ capturing: _gone, ...l }) => l) : entryVisit === 'seen' ? [] : legsFromQuery())
 // GC-ADJ1 step 3 (REQ-156): `?adjust=<strategy id>` opens the approach compare instead of the builder's two columns.
 const adjustId = computed(() => (/^\d+$/.test(String(route.query.adjust ?? '')) ? String(route.query.adjust) : null))
 const adjustStrategyId = computed(() => { const id = adjustId.value; return id ? Number(id) : null })
@@ -914,6 +918,7 @@ const chartBreakevens = computed(() => {
 const bookOutcomeUnknown = computed(() => !!exitUnknown.value && String(exitUnknown.value.id) === String(paper.value?.id))
 // UX-B25: the book's figures are not known to belong to the legs on screen (the trade changed elsewhere, an add or exit was stored but not re-read, or an exit's outcome is unknown)
 const tilesHeld = computed(() => !!paper.value && (bookOutcomeUnknown.value || paperStale.value || paperContractsChanged.value))
+const figuresHeld = computed(() => tilesHeld.value || editedWaiting.value) // ADR-366: the tiles, margin, chart and table hold together
 const paperCharges = computed(() => (paper.value && bookedIn.value && !tilesHeld.value ? paperChargesOf(paper.value.book) : null)) // D-13/D-14: the charges of the tiles beside it: switch ON = the paper tiles (paid + close); OFF = the open-legs tiles, the plan's round trip at entry prices (data.charges_breakdown)
 // #964: the plan's round trip is never a paper trade's charges while its own are the ones due: held, or Add Booked on (also when its reply has none)
 const planCharges = computed(() => (paper.value && (bookedIn.value || tilesHeld.value) ? null : data.value?.charges_breakdown ?? null))
@@ -1316,6 +1321,7 @@ watch(() => route.query.draft, async (v, old) => {
   }
   const mine = ++replaceSeq
   settleReplace(false) // a second question settles the first as Cancel
+  if (entryVisit === 'seen' || (entryVisit === 'earlier' && legs.value.length)) return // issue 1003: Back / Forward adds nothing
   const nextDraft = readDraft()
   const nextCanon = nextDraft ? canonicalLegs(nextDraft.legs) : []
   const refused = nextDraft !== null && nextCanon === null
@@ -1493,7 +1499,7 @@ async function addFromChain() {
 onMounted(async () => {
   index.start() // the page holds the index itself (its own socket), so an empty builder still has a spot
   if (heldBack?.paperId != null) await whileOpening(() => restoreDrafts(heldBack))
-  const sameAdd = heldBack?.addedDraft != null && heldBack.addedDraft === entryMark() // F3: already added to this hold
+  const sameAdd = entryVisit !== 'new' || (heldBack?.addedDraft != null && heldBack.addedDraft === entryMark()) // F3, issue 1003: already added
   const added = heldBack && draftQuery && canonicalQueryLegs && !sameAdd ? await addFromChain() : false
   if (!added) {
     load()
@@ -1533,7 +1539,7 @@ function afterEdits(fn) {
   const id = paper.value?.id
   void whenIdle().then(() => { if (paper.value && paper.value.id === id) fn() })
 }
-router.holdForEdits({ waiting: () => jobs.length > 0, settled: whenIdle, refused: () => editError.value !== null }) // issue 960
+router.holdForEdits({ waiting: () => jobs.length > 0, settled: whenIdle, refused: () => editError.value }) // issue 960
 function syncJobs() {
   jobCount.value = jobs.length
   pendingSteps.value = Object.fromEntries(jobs.filter((j) => j.key && j.net !== 0).map((j) => [j.key, j.net]))
@@ -1954,7 +1960,7 @@ const leaveGuard = useLeaveBuilder({
           :edits-settled="settledMark" @typing="typing = $event" @price-dropped="priceNotApplied" @edit="editLeg" @edit-leg="openInPicker" @include-all="includeAll" @remove="removeLeg" @add-leg="focusPicker" @pick-chain="pickFromChain" @clear-all="clearAll" @undo-clear="undoClear"
         >
           <template #money>
-            <div v-if="showNumbers" :class="updating ? 'opacity-60' : ''"><MoneySummary class="!mt-0 !px-0" :holding="tilesHeld || editedWaiting" :net-premium="data.summary.net_premium ?? null" :charges="planCharges" :paper-charges="paperCharges" :basis-text="basisTextFor(shownKind, data.summary.price_basis_text)" :plan-line="data.summary.plan_line ?? null" /></div>
+            <div v-if="showNumbers" :class="updating ? 'opacity-60' : ''"><MoneySummary class="!mt-0 !px-0" :holding="figuresHeld" :net-premium="data.summary.net_premium ?? null" :charges="planCharges" :paper-charges="paperCharges" :basis-text="basisTextFor(shownKind, data.summary.price_basis_text)" :plan-line="data.summary.plan_line ?? null" /></div>
           </template>
         </LegList>
         <p v-if="editsPending" class="mt-2 text-sm text-ink-muted" role="status" data-testid="edits-pending-note">{{ EDITS_PENDING_TEXT }}</p>
@@ -2120,6 +2126,7 @@ const leaveGuard = useLeaveBuilder({
                (they drive the graph and the full table); the full REQ-035 table and its Bid/Ask Details are on the
                P&L Table tab behind the Full table switch. -->
           <ChartCard
+            :holding="figuresHeld"
             v-model:tab="chartTab"
             v-model:payoff-view="chartPayoffView"
             v-model:full-table="chartFullTable"
@@ -2170,7 +2177,7 @@ const leaveGuard = useLeaveBuilder({
               <AdvancedDetails v-if="legQuoteRows" :rows="legQuoteRows" :name-of="nameOf" />
             </template>
           </ChartCard>
-          <LowerCard :table="data.table" :legs="data.legs ?? null" :sd="data.standard_deviation ?? null" />
+          <LowerCard :holding="figuresHeld" :table="data.table" :legs="data.legs ?? null" :sd="data.standard_deviation ?? null" />
           <StrategyActions :saved-id="savedId" :execute-refusal="refusal" />
           <MonitoringBadge v-if="planWatchId && !paperCompleted" :entry="monitoring.entryOf(planWatchId)" class="mt-4" />
           <TrackingPanel :kind="shownKind" :saved-id="savedId" :legs="data.legs ?? null" :shared="paper?.book ?? null" :shared-failed="paperBookFailed" :trade-mode="tradeMode" />

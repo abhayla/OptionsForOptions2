@@ -39,12 +39,12 @@ async def db(app_engine):
 
 
 def _legs(rows):
-    return tuple(PositionLeg(s, k, D(x), EXPIRY, 1, D(50), f"N{x}{k}") for s, k, x in rows)
+    return tuple(PositionLeg(s, k, D(x), EXPIRY, 1, D(50), f"N{x}{k}", lot=65) for s, k, x in rows)
 
 
 def _tracked(open_rows):
     def pos(rows):
-        return Position("NIFTY", 65, "weekly", datetime.date.min, _legs(rows))
+        return Position("NIFTY", "weekly", datetime.date.min, _legs(rows))
     return SimpleNamespace(entry_position=pos(CONDOR), position=pos(open_rows))
 
 
@@ -142,8 +142,8 @@ async def test_a_position_change_does_not_close_the_alert(db):
 
 async def test_condor_shape_only(db):
     user, sid = await _setup(db)
-    wide = SimpleNamespace(entry_position=Position("NIFTY", 65, "weekly", datetime.date.min, _legs(CONDOR[:3])),
-                           position=Position("NIFTY", 65, "weekly", datetime.date.min, _legs(CONDOR[2:3])))
+    wide = SimpleNamespace(entry_position=Position("NIFTY", "weekly", datetime.date.min, _legs(CONDOR[:3])),
+                           position=Position("NIFTY", "weekly", datetime.date.min, _legs(CONDOR[2:3])))
     assert await side_closed.raise_if_closed(db, user, sid, wide, at=AT) is None  # not entered as a condor
 
 
@@ -154,7 +154,7 @@ SHORT_CONDOR_WIDE = (("SELL", "CE", 24500), ("BUY", "CE", 24700), ("SELL", "PE",
 
 def _entered(rows, left):
     def pos(r):
-        return Position("NIFTY", 65, "weekly", datetime.date.min, _legs(r))
+        return Position("NIFTY", "weekly", datetime.date.min, _legs(r))
     return SimpleNamespace(entry_position=pos(rows), position=pos(left))
 
 

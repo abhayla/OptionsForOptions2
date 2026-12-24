@@ -1116,3 +1116,22 @@ async def test_653_a_limit_tightened_mid_candle_opens_nothing_until_a_close_conf
     rows = await _t01_rows(app_db_url, sid, base)
     assert [r[1:] for r in rows] == [("open", None)], rows
     assert await _threshold_of(app_db_url, rows[0][0]) == D(NEW_RUNG) and worker.errors == []
+
+
+@pytest.mark.parametrize("scenario", [True, False], ids=["scenario", "live"])
+async def test_the_role_closes_the_database_however_its_serving_ends(monkeypatch, scenario):
+    """``close_db`` is where the cancel requests of given-up statements are waited for."""
+    closed = []
+
+    async def close_db() -> None:
+        closed.append(True)
+
+    async def serve() -> int:
+        raise asyncio.CancelledError
+
+    monkeypatch.setattr(app_db, "close_db", close_db)
+    monkeypatch.setattr(scenario_mode, "scenario_requested", lambda: scenario)
+    monkeypatch.setattr(background, "_serve_scenario" if scenario else "_serve_live", serve)
+    with pytest.raises(asyncio.CancelledError):
+        await background._serve()
+    assert closed == [True]

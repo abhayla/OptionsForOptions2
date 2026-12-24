@@ -21,7 +21,7 @@ def _chain_row(ltp, bid, ask):
     r = _row(sc, leg)
     return ChainRow(D(r["strike"]), r["type"], None, r["tradingsymbol"],
                     ltp=ltp if ltp != "own" else D(r["ltp"]),
-                    bid=bid if bid != "own" else D(r["bid"]), ask=ask if ask != "own" else D(r["ask"]))
+                    bid=bid if bid != "own" else D(r["bid"]), ask=ask if ask != "own" else D(r["ask"]), lot=65)
 
 
 @pytest.mark.parametrize(("ltp", "bid", "ask", "want"), [

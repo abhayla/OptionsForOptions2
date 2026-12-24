@@ -75,7 +75,7 @@ calculation engine.
   (5)). Its Live Strategies card shows a Max Loss from plan prices (0 only if the plan cannot lose, else the plan's
   loss), which can be badly wrong against the real fills; the Positions page shows none. Max profit is
   signed: below zero when the charges are more than the position can make, and the figure then says so with both amounts
-  (issue #713, ADR-346 proposed): credit ₹156.00 less ₹191.01 of charges is −₹35.01. Breakevens are
+  (issue #713, ADR-346): credit ₹156.00 less ₹191.01 of charges is −₹35.01. Breakevens are
   reported only above 0. Every derived level (breakevens, after-charges breakevens, loss-region edges) is rounded half-even to 0.01 points at its one producer, so no level finer than
   paise reaches a later calculation (F-75).
 

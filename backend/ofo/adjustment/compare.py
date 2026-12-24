@@ -305,14 +305,14 @@ def cheapest_approach(offered: Sequence[str], columns: Mapping[str, Column], cha
 
 # ---- engine reads ------------------------------------------------------------------------------------------------
 
-def _strategy(legs: Sequence[PositionLeg], lot: int, price: Callable[[PositionLeg], Decimal] | None = None) -> Strategy:
-    return Strategy(tuple(Leg(Action(x.side), Instrument(x.type), x.strike, x.expiry, x.lots * lot,
+def _strategy(legs: Sequence[PositionLeg], price: Callable[[PositionLeg], Decimal] | None = None) -> Strategy:
+    return Strategy(tuple(Leg(Action(x.side), Instrument(x.type), x.strike, x.expiry, x.units,
                               x.entry if price is None else price(x), exact_entry=True) for x in legs))
 
 
-def _pnl_at(legs: Sequence[PositionLeg], lot: int, whole: WholeTradeAfter, level: Decimal) -> Decimal:
+def _pnl_at(legs: Sequence[PositionLeg], whole: WholeTradeAfter, level: Decimal) -> Decimal:
     """The engine's whole-trade P&L after charges at ``level`` (``whole_trade.whole_pnl_at``)."""
-    return whole_pnl_at(_strategy(legs, lot) if legs else None, whole, level)
+    return whole_pnl_at(_strategy(legs) if legs else None, whole, level)
 
 
 #: public names for the sibling module that words the "What changes" block (D-21): the SAME cells and the SAME engine
@@ -341,7 +341,6 @@ class _Rows:
         self.col, self.ctx, self.b = col, ctx, col.built
         self.before_top = before_top  # the current legs' max profit after charges; None: not worked out
         self.before_at_zero = before_at_zero  # ... and whether that figure is only the value at index 0 (#692)
-        self.lot = ctx.position.lot
         self.rows = {(r.expiry, r.type, r.strike): r for r in ctx.chain}
 
     def _row(self, leg: PositionLeg | object) -> ChainRow | None:
@@ -426,7 +425,7 @@ class _Rows:
         reason = self._after_reason()
         if reason is not None:
             return _dash(reason)
-        return _rupees(_pnl_at(self.b.after, self.lot, self.col.whole, _move_level(self.ctx.spot, p)))  # type: ignore[arg-type]
+        return _rupees(_pnl_at(self.b.after, self.col.whole, _move_level(self.ctx.spot, p)))  # type: ignore[arg-type]
 
     def breakevens(self) -> Cell:
         reason = self._no_single("summary_start_mixed_expiry") or self._after_reason()
@@ -473,7 +472,7 @@ class _Rows:
             price = planned_price(self._row(x))
             if price is None:
                 return _dash(render_explanation("adjust_cmp_no_price", leg=x.tradingsymbol))
-            legs.append((x.side, price, x.lots * self.lot))
+            legs.append((x.side, price, x.units))
         return _rupees(adjust_money.premium_left(legs))
 
     def pop(self) -> Cell:
@@ -496,7 +495,7 @@ class _Rows:
             g = self.ctx.leg_greeks.get(x.tradingsymbol)
             if g is None:
                 return _dash(render_explanation("adjust_cmp_no_greeks", leg=x.tradingsymbol))
-            qty = x.lots * self.lot * (1 if x.side == "BUY" else -1)
+            qty = x.units * (1 if x.side == "BUY" else -1)
             total["delta"] += g.delta * qty
             total["gamma"] += g.gamma * qty
             total["theta"] += g.theta * qty
@@ -517,7 +516,7 @@ class _Rows:
             unit = self.ctx.leg_decay_left.get(x.tradingsymbol)  # type: ignore[union-attr]
             if unit is None:
                 return _dash(render_explanation("adjust_cmp_no_greeks", leg=x.tradingsymbol))
-            left += unit * x.lots * self.lot * (1 if x.side == "BUY" else -1)
+            left += unit * x.units * (1 if x.side == "BUY" else -1)
         shown = left.quantize(PAISE, rounding=ROUND_HALF_EVEN)
         return Cell(render_explanation("decay_left_today_text", amount=shown), shown, None, shown)
 
@@ -593,13 +592,13 @@ class _Rows:
             return _dash(render_explanation("adjust_charges_unknown"))
         segment = charge_segment(self.ctx.position.underlying)
         try:
-            entry = to_paise_up(charges_for_orders([ChargeOrder(segment, x.side, x.lots * self.lot,
+            entry = to_paise_up(charges_for_orders([ChargeOrder(segment, x.side, x.units,
                                                                 prices[x.tradingsymbol]) for x in legs],
                                                    self.ctx.rates).total)
             exits = to_paise_up(charges_for_orders([ChargeOrder(segment, "SELL" if x.side == "BUY" else "BUY",
-                                                                x.lots * self.lot, prices[x.tradingsymbol])
+                                                                x.units, prices[x.tradingsymbol])
                                                     for x in legs], self.ctx.rates).total)
-            w = whole_trade_after(_strategy(legs, self.lot, lambda x: prices[x.tradingsymbol]), booked_pnl=Decimal(0),
+            w = whole_trade_after(_strategy(legs, lambda x: prices[x.tradingsymbol]), booked_pnl=Decimal(0),
                                   paid_charges=Decimal(0), adjustment_charges=entry, open_exit_charges=exits)
         except ValueError:  # MultiExpiryError is a ValueError; a rate the table cannot price
             return _dash(render_explanation("adjust_needs_one_expiry" if not _single(legs)
@@ -689,13 +688,13 @@ def _curves(columns: Sequence[Column], ctx: Context, before: WholeTradeAfter | N
     out: dict[str, tuple[tuple[Decimal, Decimal], ...]] = {}
     estimated: list[str] = []
     if before is not None and before_charges_known:
-        out["before"] = tuple((k, _pnl_at(ctx.position.legs, ctx.position.lot, before, k)) for k in levels)
+        out["before"] = tuple((k, _pnl_at(ctx.position.legs, before, k)) for k in levels)
     elif before_near is not None and before_charges_known:
         out["before"] = tuple((k, near_pnl_at(before_near, k)) for k in levels)
         estimated.append("before")
     for c in columns:
         if c.whole is not None and c.charges_known:
-            out[c.built.id] = tuple((k, _pnl_at(c.built.after, ctx.position.lot, c.whole, k)) for k in levels)
+            out[c.built.id] = tuple((k, _pnl_at(c.built.after, c.whole, k)) for k in levels)
         elif c.near is not None and c.charges_known:
             out[c.built.id] = tuple((k, near_pnl_at(c.near, k)) for k in levels)
             estimated.append(c.built.id)

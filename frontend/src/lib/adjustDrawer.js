@@ -33,10 +33,13 @@ export function cardRows(body, kind = 'paper') {
   ]
 }
 
+// ADR-366 (proposed): delta is summed over lots x lot size, so it is rupees per index point for the whole position
+export const NET_DELTA_LABEL = 'Net delta (Rs per index point, whole position)'
+
 // The compare criteria that describe the CURRENT position (No change = the position as it stands).
 const REPLY_ROWS = Object.freeze([
   ['max_profit', 'Max profit'], ['breakevens', 'Breakevens'],
-  ['delta', 'Net delta'], ['gamma', 'Gamma'], ['theta', 'Theta'], ['vega', 'Vega'],
+  ['delta', NET_DELTA_LABEL], ['gamma', 'Gamma'], ['theta', 'Theta'], ['vega', 'Vega'],
 ])
 
 /** REQ-046 AC-2 Layer 2, the part from the No-change-only reply: figures, Greeks, margin, days to expiry, each as the

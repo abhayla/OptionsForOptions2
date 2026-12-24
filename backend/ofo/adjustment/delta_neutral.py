@@ -6,20 +6,21 @@ Decimal, rounded to whole lots, the remaining delta after rounding stated)". Sen
 (per-leg delta and a Total).
 
 The per-unit deltas come from the caller, UNROUNDED, read from the ONE engine (``ofo.engine.model`` Greeks); nothing
-here prices an option. Net delta = sum over legs of (+1 BUY / -1 SELL) x lots x
-lot size x the leg's per-unit delta, in index points per point (the Greeks total's unit).
+here prices an option. Net delta = sum over legs of (+1 BUY / -1 SELL) x lots x that leg's own lot size x its per-unit
+delta: rupees per index point for the whole position, the unit of the delta left after a hedge too.
 
 Answer states: every leg has a delta -> the figures; a leg with no delta (no IV) -> ``NotKnown`` naming that leg (never
 0); the ATM option's delta not known or 0 (0.0000 at 4 dp) -> the option figure is None and the future figure still
-given; a lot size below 1 -> ValueError. Lots are SIGNED: positive = held long, negative = held short (a figure, never
-an instruction).
+given; a lot size below 1 -> ValueError; the index future's lot size not known (none listed) -> the future figure
+is None (ADR-349). The lots of an option or future are counted in THAT contract's lot size. Lots are
+SIGNED: positive = held long, negative = held short (a figure, never an instruction).
 Rounding: lots to the nearest whole lot, halves away from zero (``ROUND_HALF_UP`` on the magnitude); each delta once,
 to 4 dp, on the answer.
 """
 from __future__ import annotations
 
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from decimal import ROUND_HALF_UP, Decimal
 
 from ofo.engine.position import round_greek, round_greek_total
@@ -34,6 +35,15 @@ class LegDelta:
     side: str  # BUY / SELL
     lots: int
     delta: Decimal | None  # per unit, from the engine; None = no IV for this leg
+    lot: int = field(kw_only=True)  # this contract's own lot size
+
+
+@dataclass(frozen=True)
+class AtmOption:
+    """The nearest-ATM option of one type: its per-unit delta (None = not known) and its own lot size."""
+
+    delta: Decimal | None
+    lot: int
 
 
 @dataclass(frozen=True)
@@ -52,7 +62,7 @@ class Figures:
     net_delta: Decimal
     option_type: str  # CE when the position needs delta added, PE when it needs delta taken away
     option: Hedge | None  # None: the ATM option's delta is not known (or 0)
-    future: Hedge
+    future: Hedge | None  # None: no index future is listed, so its lot size is not known
 
 
 def _lots(need: Decimal, per_lot: Decimal) -> int:
@@ -61,23 +71,28 @@ def _lots(need: Decimal, per_lot: Decimal) -> int:
     return int(whole if raw >= 0 else -whole)
 
 
-def figures(legs: Sequence[LegDelta], lot: int, atm_ce_delta: Decimal | None,
-            atm_pe_delta: Decimal | None) -> Figures | NotKnown:
+def _hedge(net: Decimal, unit: Decimal, lot: int) -> Hedge:
+    n = _lots(-net, unit * lot)
+    return Hedge(n, round_greek_total(net + n * lot * unit))
+
+
+def figures(legs: Sequence[LegDelta], atm_ce: AtmOption | None, atm_pe: AtmOption | None,
+            future_lot: int | None) -> Figures | NotKnown:
     """The A-23 figures of a position (module docstring)."""
-    if lot < 1:
-        raise ValueError(f"a lot size must be at least 1, not {lot}")
+    for lot in (*(x.lot for x in legs), *(x.lot for x in (atm_ce, atm_pe) if x is not None),
+                *(() if future_lot is None else (future_lot,))):
+        if lot < 1:
+            raise ValueError(f"a lot size must be at least 1, not {lot}")
     net = Decimal(0)
     for leg in legs:
         if leg.delta is None:
             return NotKnown(leg.ref)
-        net += _SIGN[leg.side] * leg.lots * lot * leg.delta
+        net += _SIGN[leg.side] * leg.lots * leg.lot * leg.delta
     need = -net
     option_type = "CE" if round_greek_total(need) >= 0 else "PE"  # a net shown as 0 is 0, whatever its float remainder
-    unit = atm_ce_delta if option_type == "CE" else atm_pe_delta
+    atm = atm_ce if option_type == "CE" else atm_pe
     option = None
-    if unit is not None and round_greek(unit) != 0:  # a delta shown as 0.0000 is 0; the figures use it unrounded
-        n = _lots(need, unit * lot)
-        option = Hedge(n, round_greek_total(net + n * lot * unit))
-    f = _lots(need, FUTURE_DELTA * lot)
+    if atm is not None and atm.delta is not None and round_greek(atm.delta) != 0:
+        option = _hedge(net, atm.delta, atm.lot)  # a delta shown as 0.0000 is 0; the figures use it unrounded
     return Figures(round_greek_total(net), option_type, option,
-                   Hedge(f, round_greek_total(net + f * lot * FUTURE_DELTA)))
+                   None if future_lot is None else _hedge(net, FUTURE_DELTA, future_lot))

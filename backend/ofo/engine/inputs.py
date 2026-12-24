@@ -47,6 +47,9 @@ class LegInput:
     greeks: Greeks | None = None
     #: ``premium`` is a held contract's exact average entry (``Leg.exact_entry``): priced as it is, never rounded
     exact_entry: bool = False
+    #: this contract's own lot size (``quantity`` is lots x it); None = the caller does not know it. No money figure
+    #: reads it: only the TOTAL row's per-unit weights do, which count LOTS
+    lot_size: int | None = None
 
     def __post_init__(self) -> None:
         _name(self.underlying, "underlying")

@@ -38,13 +38,14 @@
       <h3 class="text-sm font-semibold" data-testid="delta-label">{{ delta.label }}</h3>
       <p v-if="!delta.known" class="mt-1 text-sm" data-testid="delta-reason">{{ delta.reason }}<span v-if="delta.missing_leg" class="text-ink-muted"> ({{ delta.missing_leg }})</span></p>
       <dl v-else class="mt-2 grid grid-cols-[1fr_auto] gap-x-3 gap-y-1 text-sm">
-        <template v-for="r in deltaRows" :key="r.id"><dt class="text-ink-muted">{{ r.label }}</dt><dd class="tabular-nums" :data-testid="`delta-${r.id}`">{{ r.value }}</dd></template>
+        <template v-for="r in deltaRows" :key="r.id"><dt class="text-ink-muted">{{ r.label }}</dt><dd class="tabular-nums" :data-testid="`delta-${r.id}`">{{ r.value ?? '—' }}</dd></template>
       </dl>
     </div>
   </section>
 </template>
 
 <script setup>
+import { NET_DELTA_LABEL } from '@/lib/adjustDrawer'
 import { computed, onMounted, reactive, ref } from 'vue'
 import api, { NEUTRAL_PARTS } from '@/services/api'
 import ErrorMessage from '@/components/common/ErrorMessage.vue'
@@ -89,16 +90,17 @@ const setWatch = (d) => run(watch, () => props.client.put(`${base.value}/level-w
 const clearWatch = (d) => run(watch, () => props.client.delete(`${base.value}/level-watch/${d}`))
 
 const delta = computed(() => props.deltaNeutral)
+const UNIT = NET_DELTA_LABEL.slice(NET_DELTA_LABEL.indexOf('(')) // what is left is in the net delta's unit (ADR-366)
 const deltaRows = computed(() => {
   const d = props.deltaNeutral
   if (!d?.known) return []
-  const rows = [{ id: 'net_delta', label: 'Net delta', value: d.net_delta }]
+  const rows = [{ id: 'net_delta', label: NET_DELTA_LABEL, value: d.net_delta }]
   if (d.option_type) {
     rows.push({ id: 'option', label: `${d.option_type} ${d.option_strike ?? ''} lots`.replace('  ', ' '), value: d.option_lots })
-    rows.push({ id: 'option_remaining', label: 'Delta left with the option', value: d.option_remaining })
+    rows.push({ id: 'option_remaining', label: `Delta left with the option ${UNIT}`, value: d.option_remaining })
   }
   rows.push({ id: 'future_lots', label: 'Future lots', value: d.future_lots })
-  rows.push({ id: 'future_remaining', label: 'Delta left with the future', value: d.future_remaining })
+  rows.push({ id: 'future_remaining', label: `Delta left with the future ${UNIT}`, value: d.future_remaining })
   return rows
 })
 </script>

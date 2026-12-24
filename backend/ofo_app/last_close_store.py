@@ -85,7 +85,7 @@ from sqlalchemy.engine import make_url
 from sqlalchemy.exc import InterfaceError, OperationalError, SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
 
-from ofo_app.db import end_pending_cancels, guard_engine
+from ofo_app.db import guard_engine
 
 log = logging.getLogger(__name__)
 
@@ -280,7 +280,6 @@ class PostgresLastCloseStore:
             if self._engine is not None:
                 await self._engine.dispose()
                 self._engine = None
-            await end_pending_cancels()
 
         try:
             with self._call:
@@ -473,11 +472,13 @@ async def stop(task: asyncio.Task[None] | None) -> None:
     if task is None:
         return
     task.cancel()
-    with contextlib.suppress(asyncio.CancelledError):
-        await task
-    store = getattr(task, "_ofo_store", None)
-    if store is not None:
-        await asyncio.to_thread(store.close)
+    try:
+        with contextlib.suppress(asyncio.CancelledError):
+            await task
+    finally:  # the store's own connections are closed even when its task had failed
+        store = getattr(task, "_ofo_store", None)
+        if store is not None:
+            await asyncio.to_thread(store.close)
 
 
 # ---- the one-time seed command ------------------------------------------------------------------------------------

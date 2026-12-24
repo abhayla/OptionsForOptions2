@@ -4,13 +4,9 @@
 
 One line per decision, requirement and spec section. Read it before asking the owner anything; cite the ids you rely on in a `Spec basis:` line, or write `Spec basis: none (searched: <terms>)`.
 
-## Decisions (339)
+## Decisions (343)
 
-- Older decisions: 299 rows, ADR-1..ADR-312 (oldest first). Read spec/decisions/*.md, or find one by meaning: python tools/spec_similar.py . "<text>"
-- ADR-313 2026-11-15: Decided by the run on 2026-11-15 under the owner rule of 14 Nov ("whenever you have question, go wi… [SPEC CHANGE: REQ-009 lists every item of the menu…]
-- ADR-314 2026-11-15: Decided by the run on 2026-11-15 under the owner rule of 14 Nov ("whenever you have question, go wi… [Narrows ADR-237 (3) and ADR-309 (1): both say a r…]
-- ADR-315 2026-11-15: Decided by the run on 2026-11-15 under the owner rule of 14 Nov ("whenever you have question, go wi… [Extends ADR-259 (a strategy with no open leg is C…]
-- ADR-316 2026-11-15: Decided by the run on 2026-11-15 under the owner rule of 14 Nov ("whenever you have question, go wi… [Refines ADR-310 (the clock rule, named "Time exit…]
+- Older decisions: 303 rows, ADR-1..ADR-316 (oldest first). Read spec/decisions/*.md, or find one by meaning: python tools/spec_similar.py . "<text>"
 - ADR-317 2026-11-23: Decided under the owner rule of 14 Nov ("whenever you have question, go with your recommendation"),… [Refines REQ-109 AC-8 (which covered firing at the…]
 - ADR-318 2026-11-23: Owner decided 23 Nov 2026 17:20 IST (question D-04 of the 23 Nov live test). [Refines ADR-255 and REQ-163 AC-2, which define th…]
 - ADR-319 2026-11-23: Decided by the lead on 23 Nov 2026 23:45 IST as conformant with REQ-030 AC-5, AC-11, AC-12 and the… [Applies REQ-030 AC-12 to the builder paths that s…]
@@ -34,19 +30,23 @@ One line per decision, requirement and spec section. Read it before asking the o
 - ADR-337 2026-12-23: (1) "Where do I start losing?" stays the payoff before charges (ADR-072) and no level moves. [amends ADR-072; extends ADR-071, ADR-321, ADR-330]
 - ADR-338 2026-12-23: On a paper trade with the "Add Booked P&L" switch on, the three plain answers ("What can I make?",… [extends ADR-072, ADR-209, ADR-263]
 - ADR-341 2026-12-23: If a trade ends in profit even in its worst case, Max Loss shows 0 while the trade is being built a… [refines ADR-082 (2) and ADR-263]
-- ADR-342 2026-12-23: PENDING OWNER READ. [Amends ADR-330 (44).]
-- ADR-343 2026-12-23: PENDING OWNER READ. [Adds to ADR-335.]
-- ADR-344 2026-12-23: PENDING OWNER READ. [Refines ADR-256 and ADR-330 (55).]
-- ADR-346 2026-12-23: PENDING OWNER READ. [extends ADR-082, ADR-263, ADR-320, ADR-338]
-- ADR-347 2026-12-23: PENDING OWNER READ. [extends ADR-330 (55)]
-- ADR-350 2026-12-23: PENDING OWNER READ. [Adds four not-checked reasons to the adjustment r…]
+- ADR-342 2026-12-23: Built as proposed (issue #777). [Amends ADR-330 (44).]
+- ADR-343 2026-12-23: Built as proposed (issue #840). [Adds to ADR-335.]
+- ADR-344 2026-12-23: Built as proposed (issue #801). [Refines ADR-256 and ADR-330 (55).]
+- ADR-346 2026-12-23: (1) Max Profit stays signed and after charges (ADR-082 (2), ADR-263); no figure changes. [extends ADR-082, ADR-263, ADR-320, ADR-338]
+- ADR-347 2026-12-23: The first line of the leg-stop warning (ADR-330 (55)) reads "the sold <leg> is left without protect… [extends ADR-330 (55)]
+- ADR-348 2026-12-24: PENDING OWNER READ. [Extends ADR-240 (3) and ADR-280 (1) to a position…]
+- ADR-349 2026-12-24: PENDING OWNER READ. [Fixes which contract's lot size the A-23 figures…]
+- ADR-350 2026-12-23: A rule read as a percent of max profit (T-07, T-14v, the big-win-early day-1 rule S-12) or of max l… [Adds four not-checked reasons to the adjustment r…]
 - ADR-354 2026-12-23: Beside ADR-341, for a trade whose worst result at expiry is above zero: (1) the adjustment review s… [extends ADR-341, ADR-338, ADR-209]
 - ADR-355 2026-12-24: OWNER ACCEPTED point (1) on a decision card, 24 Dec 2026 10:33 IST ("after a stop fires, should you… [Replaces ADR-333 (3). Refines ADR-330 (70).]
 - ADR-356 2026-12-24: PENDING OWNER READ. [replaces ADR-354 (5); extends ADR-354 (2) and (4)…]
 - ADR-358 2026-12-24: Status: proposed overall; the parts marked ACCEPTED are accepted. [extends ADR-245, ADR-264]
 - ADR-359 2026-12-24: OWNER, decision card, 24 Dec 2026 about 13:31 IST, asked "When you close a leg, should the leg's ot… [ADR-330 (3): these alerts no longer wait for an a…]
 - ADR-363 2026-12-24: PENDING OWNER READ. [extends ADR-356 (4) and (5)]
-- ADR-367 2026-12-24: PENDING OWNER READ. [REQ-136 AC-1 wording of two builder texts and ADR…]
+- ADR-364 2026-12-24: PENDING OWNER READ. [Extends REQ-028 AC-4 and REQ-076 AC-8 to a positi…]
+- ADR-366 2026-12-24: PENDING OWNER READ. [changes ADR-354 (2) (accepted) and ADR-338 (2) an…]
+- ADR-370 2026-12-24: PENDING OWNER READ. [REQ-136 AC-1 wording of two builder texts and ADR…]
 
 ## Requirements (161)
 

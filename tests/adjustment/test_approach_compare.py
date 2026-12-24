@@ -80,12 +80,12 @@ def inputs(sc: dict) -> tuple[Position, list[ChainRow], D]:
     expiry = sc["expiry"]
     rows = [ChainRow(D(r["strike"]), r["type"], datetime.date.fromisoformat(c["expiry"]), r["tradingsymbol"],
                      _d(r["ltp"]), _d(r["bid"]), _d(r["ask"]), _d(r["delta"]), r["listed"], r["tradable"],
-                     r["low_oi"]["state"], r["low_oi"]["blocked"], health=gen_health(sc))
+                     r["low_oi"]["state"], r["low_oi"]["blocked"], health=gen_health(sc), lot=sc["lot"])
             for c in sc["market"]["chains"] if c["expiry"] == expiry for r in c["rows"]]
     legs = tuple(PositionLeg(x["side"], x["type"], D(x["strike"]), datetime.date.fromisoformat(x["expiry"]), x["lots"],
-                             D(x["entry"]), x["tradingsymbol"]) for x in sc["position"]["legs"])
+                             D(x["entry"]), x["tradingsymbol"], lot=sc["lot"]) for x in sc["position"]["legs"])
     today = datetime.date.fromisoformat(sc["clock"]["ist"][:10])
-    return (Position(sc["underlying"], sc["lot"], sc["expiry_kind"], today, legs, D(sc["position"]["booked_pnl"])),
+    return (Position(sc["underlying"], sc["expiry_kind"], today, legs, D(sc["position"]["booked_pnl"])),
             rows, D(sc["market"]["spot"]))
 
 
@@ -104,7 +104,7 @@ def build_columns(sid: str, margins: dict[str, D] | None = None, pop_on: bool = 
         if built.refusal is not None:
             continue
         booked = D(sc["expected"]["approach_after"][a]["booked_pnl"])
-        strategy = Strategy(tuple(Leg(Action(x.side), Instrument(x.type), x.strike, x.expiry, x.lots * position.lot,
+        strategy = Strategy(tuple(Leg(Action(x.side), Instrument(x.type), x.strike, x.expiry, x.lots * sc["lot"],
                                       x.entry) for x in built.after)) if built.after else None
         whole = whole_trade_after(strategy, booked_pnl=booked, paid_charges=PAID,
                                   adjustment_charges=ADJ if built.trades else D(0),
