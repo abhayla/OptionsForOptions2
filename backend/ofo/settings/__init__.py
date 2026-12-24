@@ -63,6 +63,24 @@ class Setting:
     default: Decimal
     what_it_changes: str
     source: str
+    #: a choice stored as a number: (number, plain words) in the order shown; () = not a pick-list
+    choices: tuple[tuple[Decimal, str], ...] = ()
+    #: False = registered (key, default, words) but not yet offered to anyone: its behaviour is not built
+    offered: bool = True
+
+
+def _choices(key: str, row: dict, unit: str, low: Decimal, high: Decimal) -> tuple[tuple[Decimal, str], ...]:
+    """``choices`` (optional, only for unit "choice"): one [number text, words] pair for EVERY whole number min..max."""
+    if "choices" not in row:
+        return ()
+    raw = row["choices"]
+    if unit != "choice" or not isinstance(raw, list) or not all(
+            isinstance(c, list) and len(c) == 2 and isinstance(c[1], str) and c[1].strip() for c in raw):  # noqa: PLR2004
+        raise RegistryError(f"{key}: choices is a list of [number, words] pairs on a unit \"choice\" entry")
+    found = tuple((_dec(c[0], f"{key}.choices"), c[1]) for c in raw)
+    if [v for v, _ in found] != list(range(int(low), int(high) + 1)):
+        raise RegistryError(f"{key}: choices must name every whole number from min to max, in order")
+    return found
 
 
 def _no_float(text: str) -> Decimal:
@@ -82,7 +100,7 @@ def _dec(raw: object, where: str) -> Decimal:
 
 
 ENTRY_FIELDS = frozenset(("key", "group", "label", "unit", "type", "min", "max", "default", "what_it_changes",
-                          "source"))
+                          "source", "choices", "offered"))
 FILE_FIELDS = frozenset(("schema", "settings"))
 
 
@@ -126,7 +144,10 @@ def parse_registry(text: str) -> dict[str, Setting]:
             raise RegistryError(f"{key}: a time of day is an integer HHMM (type integer)")
         low, high, default = (_dec(row.get(f), f"{key}.{f}") for f in ("min", "max", "default"))
         setting = Setting(key, texts["group"], texts["label"], texts["unit"], texts["type"], low, high, default,
-                          texts["what_it_changes"], texts["source"])
+                          texts["what_it_changes"], texts["source"],
+                          _choices(key, row, texts["unit"], low, high), row.get("offered", True))
+        if not isinstance(setting.offered, bool):
+            raise RegistryError(f"{key}: offered is true or false")
         try:
             if low > high or check_value(setting, default) != default:
                 raise SettingRefused("setting_out_of_range", "bounds reversed")
