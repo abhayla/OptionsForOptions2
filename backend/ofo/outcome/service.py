@@ -525,8 +525,8 @@ def _metrics_of(strategy) -> StrategyMetrics | None:
     if not strategy.is_single_expiry:
         return None
     m = strategy_metrics(strategy)
-    clean = {k: without_division_noise(v) for k in ("max_profit", "max_loss", "min_pnl")
-             if isinstance(v := getattr(m, k), Decimal)}
+    figures = (("max_profit", m.max_profit), ("max_loss", m.max_loss), ("min_pnl", m.min_pnl))
+    clean = {k: without_division_noise(v) for k, v in figures if isinstance(v, Decimal)}
     return replace(m, **clean)
 
 
