@@ -6198,5 +6198,13 @@
   "adjust_roll_cleared_delta_alert": {
     "sha256": "f77ba7d0781551093543c8ad046dc5c97ef9000d920a8f1425e33dcbef2c435a",
     "reviewed": "pending owner read"
+  },
+  "paper_exit_open_changed": {
+    "sha256": "459f441389302694a7719cfda3ff0077a34ed0010d5a388bc7dfb3b0266a7198",
+    "reviewed": "pending owner read"
+  },
+  "paper_exit_open_flipped": {
+    "sha256": "c29084d5b5a3c15e526a3b2cc622cf08101bef36a28b064f33e6c8791e5ab174",
+    "reviewed": "pending owner read"
   }
 }

@@ -303,6 +303,16 @@ async def refuse_sold_left_bare(db: Any, user_ref: str, strategy_id: int, book: 
                           message=render("paper_exit_leaves_sold_bare", legs=tuple(str(names[c]) for c in bare)))
 
 
+async def changed_since_shown(db: Any, strategy_id: int, seen: Mapping[int, int]) -> tuple[int, int] | None:
+    """#731: (contract, signed units open now) for the first contract of ``seen`` whose open units in the stored book
+    are not the number the screen showed; None when all agree. The caller holds the strategy's row lock."""
+    if not seen:
+        return None
+    book = [r.order.as_paper() for r in await paper_store.load(db, strategy_id)]
+    open_now = {int(p.instrument_id): p.net_quantity for p in net_positions(book, {}).positions}
+    return next(((c, open_now.get(c, 0)) for c, units in seen.items() if open_now.get(c, 0) != units), None)
+
+
 async def place_checked(db: Any, user_ref: str, strategy_id: int, orders: Sequence[Any], *,  # noqa: PLR0913
                         entry: Any, ctx: Any, at: Any, reader: Any, rates: Any,
                         settings: Mapping[str, Decimal], swept: list[int] | None = None) -> tuple[Any, ...]:
