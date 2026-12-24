@@ -112,7 +112,7 @@ describe('#964: the chart marks while held', () => {
     expect(S(w).tilesHeld).toBe(true)
     expect(w.findComponent(ChartCard).props('breakevens')).toEqual([])
     expect(t(w, 'breakevens').text()).toBe(UPDATING_NUMBERS_TEXT)
-    // ADR-364: the margin, the chart card and the card under it hold with the tiles
+    // ADR-366: the margin, the chart card and the card under it hold with the tiles
     for (const id of ['margin-held', 'held-payoff', 'held-pnl', 'held-greeks', 'held-lower']) expect(t(w, id).text()).toBe(UPDATING_NUMBERS_TEXT)
     // no Charges action: the book's charges are held, and the plan's (charges_breakdown) are never this trade's
     expect(t(w, 'charges-action').exists()).toBe(false)

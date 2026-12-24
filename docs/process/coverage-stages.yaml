@@ -504,7 +504,7 @@ decisions:
   ADR-354: 4b           # the rest of the placed Max Loss: review, switch off, charges not priced, sentences (#959, accepted 24 Dec)
   ADR-356: 4b           # held-at-broker, exact fills, figures of the legs on screen (proposed, pending owner read)
   ADR-363: 4b           # after a failed request: go back to the last chart (#990, proposed, pending owner read)
-  ADR-364: 4b           # held figures, Net delta unit, profit shown as 0, expiry-day charge words (proposed, pending owner read)
+  ADR-366: 4b           # held figures, Net delta unit, profit shown as 0, expiry-day charge words (proposed, pending owner read)
 
 questions:
   Q210: 4a              # external: Zerodha's written answer; ADR-051 covers the owner's own account

@@ -13,7 +13,7 @@ def lose_words(max_loss: Decimal | None, index: str, charges: Decimal | None,
                stt_line: ExplanationText | None, *, exit_now: bool = False) -> ExplanationText:
     """A zero maximum loss reads "At most ₹0.00 at expiry, ..." ("cannot lose" is a banned phrase, ADR-003).
     ``exit_now``: it is the trade's expiry day, so the sentence says the charges are counted as if exited now; the
-    loss stays the one at expiry (ADR-364 proposed)."""
+    loss stays the one at expiry (ADR-366 proposed)."""
     if max_loss is None:
         return render_explanation("summary_lose_unlimited", index=index)
     if charges is None:
@@ -40,7 +40,7 @@ def no_profit_words(max_profit: Decimal | None, charges: Decimal | None, *,
 
 
 def under_half_words(max_profit: Decimal | None, charges: Decimal | None) -> ExplanationText | None:
-    """ADR-364 (proposed): why a Max Profit above zero shows as 0, or ``None`` when it does not. It is only the note
+    """ADR-366 (proposed): why a Max Profit above zero shows as 0, or ``None`` when it does not. It is only the note
     beside a figure shown in whole rupees: the "What can I make?" sentence and the ratio are unchanged. A placed
     trade's whole-trade figures are in paise, so they never get it."""
     if max_profit is None:

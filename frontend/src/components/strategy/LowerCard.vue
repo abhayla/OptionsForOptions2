@@ -14,7 +14,7 @@ const props = defineProps({
   table: { type: Object, default: null },
   legs: { type: Array, default: null },
   sd: { type: Object, default: null }, // the reply's standard_deviation block
-  holding: { type: Boolean, default: false }, // ADR-364: held with the tiles
+  holding: { type: Boolean, default: false }, // ADR-366: held with the tiles
 })
 
 const mode = ref('unit') // REQ-084 AC-8: Per unit (default) or Per position

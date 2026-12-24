@@ -90,7 +90,7 @@ const setWatch = (d) => run(watch, () => props.client.put(`${base.value}/level-w
 const clearWatch = (d) => run(watch, () => props.client.delete(`${base.value}/level-watch/${d}`))
 
 const delta = computed(() => props.deltaNeutral)
-const UNIT = NET_DELTA_LABEL.slice(NET_DELTA_LABEL.indexOf('(')) // what is left is in the net delta's unit (ADR-364)
+const UNIT = NET_DELTA_LABEL.slice(NET_DELTA_LABEL.indexOf('(')) // what is left is in the net delta's unit (ADR-366)
 const deltaRows = computed(() => {
   const d = props.deltaNeutral
   if (!d?.known) return []

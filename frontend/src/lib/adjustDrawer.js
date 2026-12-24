@@ -33,7 +33,7 @@ export function cardRows(body, kind = 'paper') {
   ]
 }
 
-// ADR-364 (proposed): delta is summed over lots x lot size, so it is rupees per index point for the whole position
+// ADR-366 (proposed): delta is summed over lots x lot size, so it is rupees per index point for the whole position
 export const NET_DELTA_LABEL = 'Net delta (Rs per index point, whole position)'
 
 // The compare criteria that describe the CURRENT position (No change = the position as it stands).

@@ -262,7 +262,7 @@ def profit_used_by_charges(max_profit: Decimal, charges: Decimal | None) -> Deci
 
 
 def profit_before_charges_shown_as_zero(max_profit: Decimal, charges: Decimal | None) -> tuple[bool, Decimal | None]:
-    """ADR-364 (proposed): (whether ``max_profit`` is above zero yet shows as 0 in whole rupees (REQ-152 AC-3, half-up),
+    """ADR-366 (proposed): (whether ``max_profit`` is above zero yet shows as 0 in whole rupees (REQ-152 AC-3, half-up),
     the profit before ``charges`` then, None when they are not in the figure)."""
     shown_as_zero = 0 < max_profit < Decimal("0.5")
     return shown_as_zero, max_profit + charges if shown_as_zero and charges is not None else None

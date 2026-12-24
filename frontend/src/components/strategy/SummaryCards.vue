@@ -177,7 +177,7 @@ const props = defineProps({
   // S-06: the served summary (only its `charges` is read: null = the figures are before charges); null = no summary, no basis line
   summary: { type: Object, default: null },
   // UX-B25 (27 Nov PC test): while the page cannot say which legs these figures belong to (the book was changed elsewhere, or an exit's outcome is
-  // not known yet), Profit left, Loss left, Max Profit, Max Loss and (#957) their ratio and "?" sentences, and (#964, ADR-364) every other figure on this card, the margin too, hold the existing "Updating the numbers..." words instead of an older leg set's numbers
+  // not known yet), Profit left, Loss left, Max Profit, Max Loss and (#957) their ratio and "?" sentences, and (#964, ADR-366) every other figure on this card, the margin too, hold the existing "Updating the numbers..." words instead of an older leg set's numbers
   holding: { type: Boolean, default: false },
 })
 const held = computed(() => props.holding === true)

@@ -32,7 +32,7 @@ import { BEFORE_CHARGES } from '@/lib/tracking'
 import { PAPER_NO_FIGURE } from '@/lib/paperList'
 
 const props = defineProps({
-  holding: { type: Boolean, default: false }, // ADR-364: the tiles are held, so no curve or table of older legs shows
+  holding: { type: Boolean, default: false }, // ADR-366: the tiles are held, so no curve or table of older legs shows
   points: { type: Array, default: () => [] },
   spot: { type: String, default: '' },
   view: { type: String, default: '' }, // the reply's payoff.view (G-051: names the tooltip's curve)
@@ -162,7 +162,7 @@ const toneOf = (v) => ({ profit: 'text-profit', loss: 'text-loss' })[signOf(v)] 
         <div data-testid="scenario-controls-slot"><slot name="controls" /></div>
       </div>
       <p v-if="holding" class="text-sm text-ink-muted" data-testid="held-payoff">{{ UPDATING_NUMBERS_TEXT }}</p>
-      <!-- ADR-364: held with the tiles; v-show keeps the chart and its settings mounted -->
+      <!-- ADR-366: held with the tiles; v-show keeps the chart and its settings mounted -->
       <div v-show="!holding">
       <div v-show="payoffView === 'graph'" role="tabpanel" v-bind="link(SUB, 'graph')" data-testid="payoff-graph">
         <!-- GC-TP R-19a (Sensibull 020): the Projected badge sits on the graph; the what-if Target block is BELOW it -->

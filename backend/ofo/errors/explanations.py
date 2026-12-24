@@ -2018,7 +2018,7 @@ _EXPLANATIONS: tuple[ExplanationTemplate, ...] = (
     ExplanationTemplate("summary_lose_at_most_with_charges", "values_seen",
                         "At most {amount} at expiry, including about {charges} of charges and taxes.",
                         {"amount": Rupees, "charges": Rupees}),
-    # ADR-364 (proposed): on the trade's expiry day the loss is still the one at expiry; the charges counted in it are
+    # ADR-366 (proposed): on the trade's expiry day the loss is still the one at expiry; the charges counted in it are
     # those already paid plus the estimated cost to close now
     ExplanationTemplate("summary_lose_at_most_exit_now", "values_seen",
                         "At most {amount} at expiry, counting about {charges} of charges and taxes as if exited now.",
@@ -2042,7 +2042,7 @@ _EXPLANATIONS: tuple[ExplanationTemplate, ...] = (
     ExplanationTemplate("summary_make_none_after_charges", "values_seen",
                         "If you exit before expiry, charges and taxes of about {charges} use up all of the {before} "
                         "this strategy can make.", {"charges": Rupees, "before": Rupees}),
-    # ADR-364 (proposed): a Max Profit above zero that the tile shows as 0 says why beside it
+    # ADR-366 (proposed): a Max Profit above zero that the tile shows as 0 says why beside it
     ExplanationTemplate("summary_make_under_half", "values_seen",
                         "If you exit before expiry, charges and taxes of about {charges} leave at most {amount} of the "
                         "{before} this strategy can make.", {"charges": Rupees, "amount": Rupees, "before": Rupees}),
@@ -2158,7 +2158,7 @@ _EXPLANATIONS: tuple[ExplanationTemplate, ...] = (
                         "At every level at expiry, before charges and taxes."),
     ExplanationTemplate("whole_start_never_with_charges", "values_seen",
                         "At no level at expiry, after about {charges} of charges and taxes.", {"charges": Rupees}),
-    # ADR-364 (proposed): the same levels on the trade's expiry day, their charges those of an exit now
+    # ADR-366 (proposed): the same levels on the trade's expiry day, their charges those of an exit now
     ExplanationTemplate("whole_start_regions_exit_now", "values_seen",
                         "If {index} ends {regions} at expiry, counting about {charges} of charges and taxes as if exited "
                         "now.", {"index": UnderlyingName, "regions": LevelRegions, "charges": Rupees}),

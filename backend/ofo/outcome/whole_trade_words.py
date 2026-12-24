@@ -51,7 +51,7 @@ def closed_words(text: ExplanationText) -> WholeTradeWords:
 
 def _start(regions: Any, index: str, charges: Decimal | None, exit_now: bool) -> ExplanationText:
     """Where the whole trade's P&L, booked in and the same ``charges`` off, is below zero (the breakevens beside it).
-    ``exit_now``: it is the expiry day, so those charges are an exit's (ADR-364 proposed)."""
+    ``exit_now``: it is the expiry day, so those charges are an exit's (ADR-366 proposed)."""
     suffix, tail = (("", {}) if charges is None else
                     ("_exit_now" if exit_now else "_with_charges", {"charges": charges}))
     if not regions:

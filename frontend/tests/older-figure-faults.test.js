@@ -1,4 +1,4 @@
-// ADR-364 (proposed): while the summary figures are held, the margin, the chart card and the card under it show no older
+// ADR-366 (proposed): while the summary figures are held, the margin, the chart card and the card under it show no older
 // figure either (#964), and Net delta names its unit.
 import { describe, expect, it } from 'vitest'
 import { mount } from '@vue/test-utils'
