@@ -48,9 +48,10 @@ def replay(provider: KiteProvider, clock: Clock, frames=None) -> datetime.dateti
 
 
 def new_provider():
+    # ADR-353: tests add frames with no trade time on the recording, so this is not the live feed's first-trade rule
     items = listed()
     clock = Clock(recorded_frames()[0][0])
-    return KiteProvider(items, clock=clock), clock, items
+    return KiteProvider(items, clock=clock, trade_time_required=False), clock, items
 
 
 INSTRUMENT_SLICE = FIXTURES.parent / "instruments" / "instruments_slice.csv"
@@ -63,4 +64,4 @@ def new_provider_with_futures(underlying="NIFTY"):
                if x.contract.instrument_type == "FUT" and x.contract.name == underlying]
     items = listed() + futures
     clock = Clock(recorded_frames()[0][0])
-    return KiteProvider(items, clock=clock), clock, items, futures
+    return KiteProvider(items, clock=clock, trade_time_required=False), clock, items, futures

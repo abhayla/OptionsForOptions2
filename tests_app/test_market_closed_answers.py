@@ -41,7 +41,9 @@ class Clock:
 
 def _fed(start: datetime.datetime) -> tuple[KiteProvider, Clock, datetime.datetime]:
     clock = Clock(start)
-    provider = KiteProvider(list(parse_instruments_csv(FIX / "instruments-2026-10-08-subscribed.csv")), clock=clock)
+    # ADR-353: an older recorded frame replayed on a later day, not the live feed
+    provider = KiteProvider(list(parse_instruments_csv(FIX / "instruments-2026-10-08-subscribed.csv")), clock=clock,
+                            trade_time_required=False)
     provider.subscribe([LEG])
     provider.on_connected(start)
     frame_at = start + datetime.timedelta(seconds=1)

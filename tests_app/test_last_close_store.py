@@ -39,7 +39,7 @@ def at(day: datetime.date, hh: int, mm: int = 0, ss: int = 0) -> datetime.dateti
 def packet(ltp: str, ts: datetime.datetime) -> bytes:
     paise = int(Decimal(ltp) * 100)
     head = struct.pack(">11i", OPTION_TOKEN, paise, 65, paise, 0, 0, 0, 0, 0, 0, 0)
-    rest = struct.pack(">5i", 0, 1000, 0, 0, int(ts.timestamp()))
+    rest = struct.pack(">5i", int(ts.timestamp()), 1000, 0, 0, int(ts.timestamp()))  # traded as stamped (ADR-353)
     bid, ask = struct.pack(">iihh", 65, paise - 5, 1, 0), struct.pack(">iihh", 65, paise + 5, 1, 0)
     empty = b"\x00" * 12
     body = head + rest + bid + empty * 4 + ask + empty * 4

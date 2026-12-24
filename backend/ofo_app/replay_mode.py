@@ -54,7 +54,8 @@ def _load_recording() -> tuple[list, list[tuple[datetime.datetime, bytes]]]:
 def _fed_provider(items: list, frames: list[tuple[datetime.datetime, bytes]],
                   clock: Optional[Callable[[], datetime.datetime]] = None) -> KiteProvider:
     """A KiteProvider holding every recorded frame, as at the last frame."""
-    provider = KiteProvider(items, clock=clock or (lambda: frames[-1][0]))
+    # ADR-353: recorded frames and the frames tests add on them are not the live feed: no first-trade-of-the-day rule
+    provider = KiteProvider(items, clock=clock or (lambda: frames[-1][0]), trade_time_required=False)
     provider.subscribe([f"{lc.contract.exchange_segment}:{lc.contract.exchange_token}" for lc in items])
     provider.on_connected(frames[0][0])
     for at, frame in frames:
