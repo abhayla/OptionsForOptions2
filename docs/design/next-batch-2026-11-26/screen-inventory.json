@@ -2441,7 +2441,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "rules-not-checked-summary",
-     "source": "frontend/src/components/strategy/TrackingPanel.vue:72",
+     "source": "frontend/src/components/strategy/TrackingPanel.vue:76",
      "component": "components/strategy/TrackingPanel.vue"
     },
     {
@@ -2452,7 +2452,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "rules-watched-summary",
-     "source": "frontend/src/components/strategy/TrackingPanel.vue:84",
+     "source": "frontend/src/components/strategy/TrackingPanel.vue:88",
      "component": "components/strategy/TrackingPanel.vue"
     },
     {
@@ -2463,7 +2463,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "review-adjustment",
-     "source": "frontend/src/components/strategy/TrackingPanel.vue:97",
+     "source": "frontend/src/components/strategy/TrackingPanel.vue:101",
      "handlers": [
       "click"
      ],
@@ -4493,7 +4493,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "",
-     "source": "frontend/src/pages/LiveStrategiesPage.vue:90",
+     "source": "frontend/src/pages/LiveStrategiesPage.vue:92",
      "to": "/strategies/completed-strategies",
      "component": "pages/LiveStrategiesPage.vue"
     },
@@ -4505,7 +4505,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "",
-     "source": "frontend/src/pages/LiveStrategiesPage.vue:91",
+     "source": "frontend/src/pages/LiveStrategiesPage.vue:93",
      "to": "/strategy/builder",
      "component": "pages/LiveStrategiesPage.vue"
     },
@@ -5551,7 +5551,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "``filter-${f.key}``",
-     "source": "frontend/src/pages/PositionsPage.vue:167",
+     "source": "frontend/src/pages/PositionsPage.vue:177",
      "handlers": [
       "click"
      ],
@@ -5566,7 +5566,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "positions-outside-kite",
-     "source": "frontend/src/pages/PositionsPage.vue:179",
+     "source": "frontend/src/pages/PositionsPage.vue:189",
      "to": "KITE_POSITIONS_URL",
      "component": "pages/PositionsPage.vue"
     },
@@ -5578,7 +5578,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "positions-blocked-link",
-     "source": "frontend/src/pages/PositionsPage.vue:186",
+     "source": "frontend/src/pages/PositionsPage.vue:196",
      "to": "`/strategy/${id}/execute`",
      "component": "pages/PositionsPage.vue"
     },
@@ -5590,7 +5590,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "position-strategy-link",
-     "source": "frontend/src/pages/PositionsPage.vue:200",
+     "source": "frontend/src/pages/PositionsPage.vue:210",
      "to": "`/strategy/${g.strategy_id}/execute`",
      "component": "pages/PositionsPage.vue"
     }
@@ -6895,8 +6895,8 @@
    "components/strategy/AdjustPlanSheet.vue",
    "components/common/LoadFailed.vue",
    "components/strategy/AlertStylePicker.vue",
-   "components/strategy/PlanWatch.vue",
    "components/common/MonitoringBadge.vue",
+   "components/strategy/PlanWatch.vue",
    "components/strategy/PaperConfirmDialog.vue",
    "components/strategy/ExitButton.vue",
    "components/strategy/PaperBookPanel.vue",
@@ -6945,7 +6945,8 @@
    "components/common/Icon.vue",
    "components/strategy/AlertStylePicker.vue",
    "components/states/PriceNotice.vue",
-   "components/states/MarketClosedBanner.vue"
+   "components/states/MarketClosedBanner.vue",
+   "components/common/WatcherRunningLine.vue"
   ],
   "AdjustmentsPage.vue": [
    "pages/AdjustmentsPage.vue",
@@ -6961,6 +6962,7 @@
   "PositionsPage.vue": [
    "pages/PositionsPage.vue",
    "components/common/MonitoringBadge.vue",
+   "components/common/WatcherRunningLine.vue",
    "components/common/ListLoadFailed.vue",
    "components/common/ErrorMessage.vue",
    "components/common/LoadFailed.vue",
