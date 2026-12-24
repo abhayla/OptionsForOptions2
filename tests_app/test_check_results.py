@@ -71,7 +71,7 @@ def _evaluation() -> pe.Evaluation:
 
 def _state() -> SimpleNamespace:
     return SimpleNamespace(pnl=Decimal("-1500.75"), pnl_after=None, pnl_after_reason="charges_not_read",
-                           max_profit=pe.UNLIMITED, adjustment_approach="A-05",
+                           max_profit=pe.UNLIMITED, max_profit_at_zero=True, adjustment_approach="A-05",
                            adjustment_cost=Decimal("312.40"), adjustment_unpriced=1)
 
 

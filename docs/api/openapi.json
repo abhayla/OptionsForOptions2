@@ -320,6 +320,15 @@
             ],
             "title": "Refusal"
           },
+          "setting_words": {
+            "anyOf": [
+              {},
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Setting Words"
+          },
           "side": {
             "anyOf": [
               {
@@ -8428,6 +8437,15 @@
             ],
             "title": "Closed Prices Text"
           },
+          "curve_booked_unreadable_text": {
+            "anyOf": [
+              {},
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Curve Booked Unreadable Text"
+          },
           "curve_includes_booked_text": {
             "anyOf": [
               {},
@@ -9468,6 +9486,37 @@
             ],
             "title": "Recover Text"
           },
+          "reward_risk": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reward Risk"
+          },
+          "reward_risk_reason": {
+            "anyOf": [
+              {},
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reward Risk Reason"
+          },
+          "risk_reward": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Risk Reward"
+          },
           "state": {
             "enum": [
               "LIVE",
@@ -9607,6 +9656,33 @@
               }
             ],
             "title": "Unpriced Text"
+          },
+          "what_can_i_lose": {
+            "anyOf": [
+              {},
+              {
+                "type": "null"
+              }
+            ],
+            "title": "What Can I Lose"
+          },
+          "what_can_i_make": {
+            "anyOf": [
+              {},
+              {
+                "type": "null"
+              }
+            ],
+            "title": "What Can I Make"
+          },
+          "where_do_i_start_losing": {
+            "anyOf": [
+              {},
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Where Do I Start Losing"
           }
         },
         "required": [
@@ -11082,6 +11158,37 @@
             ],
             "title": "Recover Text"
           },
+          "reward_risk": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reward Risk"
+          },
+          "reward_risk_reason": {
+            "anyOf": [
+              {},
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reward Risk Reason"
+          },
+          "risk_reward": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Risk Reward"
+          },
           "state": {
             "enum": [
               "LIVE",
@@ -11221,6 +11328,33 @@
               }
             ],
             "title": "Unpriced Text"
+          },
+          "what_can_i_lose": {
+            "anyOf": [
+              {},
+              {
+                "type": "null"
+              }
+            ],
+            "title": "What Can I Lose"
+          },
+          "what_can_i_make": {
+            "anyOf": [
+              {},
+              {
+                "type": "null"
+              }
+            ],
+            "title": "What Can I Make"
+          },
+          "where_do_i_start_losing": {
+            "anyOf": [
+              {},
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Where Do I Start Losing"
           }
         },
         "required": [
@@ -18313,6 +18447,15 @@
             "title": "Already Set",
             "type": "boolean"
           },
+          "last_close_warning_text": {
+            "anyOf": [
+              {},
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Close Warning Text"
+          },
           "position_kind": {
             "anyOf": [
               {
@@ -19594,6 +19737,15 @@
           },
           "where_do_i_start_losing": {
             "title": "Where Do I Start Losing"
+          },
+          "worst_result_text": {
+            "anyOf": [
+              {},
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Worst Result Text"
           }
         },
         "required": [

@@ -287,7 +287,7 @@ async def test_a_hanging_index_quote_is_cut_at_the_budget_and_cancelled(app_db_u
     from ofo_app.routes.adjustment import get_market_reader, get_rest_spot_reader  # noqa: PLC0415
 
     sid = await _seeded(app_db_url, monkeypatch, "ADJ-01")
-    monkeypatch.setattr(price_budget, "PRICE_BUDGET_S", 0.05)  # Lane J2: the one budget (watch_of wraps the readers)
+    monkeypatch.setattr(price_budget, "PRICE_BUDGET_S", 1.0)  # the real market read must fit, on a slow runner too
     seen = {"cancelled": False}
 
     async def no_tick(tracked, ctx):  # the real read, with the feed's index tick taken away

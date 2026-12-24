@@ -1,10 +1,11 @@
 """The original Max Profit / Max Loss of a paper book, net of the round-trip charges (F-94, ADR-082 (2), ADR-008).
 
 ``book_extremes`` gives the figures before charges. The builder and Compare show them net of the strategy's round-trip
-charges (``outcome.service._summary``: max profit - charges, max loss + charges magnitude). The paper book uses the SAME
-calculator (``charges.calculator``, the formula ``round_trip_charges`` uses) over its open contracts at their exact
-average price, so there is one charges formula; nothing is re-derived here. The average can have more than two
-decimals (a contract filled at two prices): it is priced as it is, never rounded to a price nobody traded at.
+charges (``metrics.maximums_after_charges``: the best and the worst result, each less the charges).
+The paper book uses the SAME calculator (``charges.calculator``, the formula ``round_trip_charges`` uses) over its open
+contracts at their exact average price, so there is one charges formula; nothing is re-derived here. The average can
+have more than two decimals (a contract filled at two prices): it is priced as it is, never rounded to a price nobody
+traded at.
 """
 from __future__ import annotations
 

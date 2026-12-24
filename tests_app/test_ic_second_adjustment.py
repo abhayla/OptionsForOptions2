@@ -24,7 +24,7 @@ OK, CREATED = 200, 201
 LAST_FRAME = 17
 FIRST_CROSSING = 6
 MAX_ADJUSTMENTS = 2
-ROLLS_FIRST = ("A-01", "A-05", "A-02", "A-06", "A-04", "A-11")
+ROLLS_FIRST = ("A-01", "A-05", "A-02", "A-04", "A-11")
 
 
 async def _setup(app_engine, monkeypatch, name: str) -> int:

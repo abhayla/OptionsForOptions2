@@ -46,7 +46,7 @@ TTL_S: Final = 4 * 86_400  # a Friday close stays readable after a Monday holida
 #: a result older than this many intervals, and never less than the floor, is not the current check (``too_old``)
 STALE_INTERVALS: Final = 3
 STALE_FLOOR_S: Final = 300
-_VERSION: Final = 1  # of the stored shape AND the fingerprint: a change to either bumps it (old results are refused)
+_VERSION: Final = 2  # of the stored shape AND the fingerprint: a change to either bumps it (old results are refused)
 
 #: the admin settings the check reads from its settings mapping (``background.market_inputs``, ``state_from_market``;
 #: the screen's ``MarketContext``). The adjustment preferences travel in the user's values, not here
@@ -73,6 +73,7 @@ class Figures:
     adjustment_approach: str | None
     adjustment_cost: Decimal | None
     adjustment_unpriced: int
+    max_profit_at_zero: bool = False  # #692: max_profit is only the value with the index at 0 (words only)
 
 
 @dataclass(frozen=True)

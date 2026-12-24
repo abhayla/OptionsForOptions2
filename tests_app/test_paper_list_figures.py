@@ -17,13 +17,15 @@ from decimal import Decimal
 
 from ofo_app import paper_store
 from ofo_app.routes import paper as paper_routes
+from ofo_app.routes.outcome import load_charge_rates
 from sqlalchemy import event, text
-from test_paper_routes import _client, _new, _seed_fixture, _setup, db  # noqa: F401 - db is the rollback fixture
+from test_paper_routes import RATES, _client, _new, _seed_fixture, _setup, db  # noqa: F401 - db is the rollback fixture
 
 D = Decimal
 FIELDS = ("breakevens", "breakevens_display", "breakevens_reason", "max_profit", "max_loss", "profit_left", "loss_left",
           "max_profit_text", "max_loss_text", "profit_left_text", "loss_left_text", "extremes_reason", "greeks",
-          "greeks_reason")
+          "greeks_reason", "what_can_i_make", "what_can_i_lose", "where_do_i_start_losing", "reward_risk",
+          "risk_reward", "reward_risk_reason")
 OTHER_EXPIRY = ("SELECT id FROM public.catalogue_contracts WHERE name = 'NIFTY' AND instrument_type = 'CE' "
                 "AND expiry > DATE '2026-10-13' AND NOT retired AND NOT delisted ORDER BY expiry, strike LIMIT 1")
 
@@ -88,6 +90,30 @@ async def test_list_net_greeks_are_the_sum_of_the_legs_and_the_texts_are_the_ser
         assert D(g["gamma"]) * sign[g["contract_id"]] >= 0
 
 
+async def test_the_plain_answers_are_the_whole_trades_and_name_its_booked_amount(db):  # noqa: F811
+    """#957: strategy 48 has one exited leg (booked is not 0): each sentence has the figure or level beside it."""
+    app, stored, *_ = await _seed_fixture(db)
+    unpriced, _listed = await _both(app, stored.id)  # no charge rates: every sentence says so and there is no ratio
+    for name in ("what_can_i_lose", "where_do_i_start_losing"):
+        assert "before charges and taxes." in unpriced[name], unpriced[name]
+    assert unpriced["reward_risk"] is None
+    assert unpriced["reward_risk_reason"] == "the charges could not be priced, so the ratio is not shown"
+    app.dependency_overrides[load_charge_rates] = lambda: RATES
+    single, listed = await _both(app, stored.id)
+    booked = f"Rs {abs(D(single['booked'])):,.2f} is included."
+    assert D(single["booked"]) != 0
+    for name in ("what_can_i_make", "what_can_i_lose", "where_do_i_start_losing"):
+        assert single[name] == listed[name]
+        assert "Whole trade: the booked P&L of " in single[name] and single[name].endswith(booked), single[name]
+    charges = f"about ₹{D(single['extremes_charges']):,.2f} of charges and taxes."
+    assert charges in single["breakevens_basis_text"] and charges in single["where_do_i_start_losing"]
+    for level in single["breakevens"]:
+        assert f"{D(level):,.2f}".rstrip("0").rstrip(".") in single["where_do_i_start_losing"]
+    for figure, name in (("max_loss", "what_can_i_lose"), ("max_profit", "what_can_i_make")):  # lakh grouping dropped
+        assert f"At most ₹{abs(D(single[figure])):.2f} " in single[name].replace(",", ""), single[name]
+    assert abs(D(single["reward_risk"]) - D(single["max_profit"]) / -D(single["max_loss"])) <= D("0.005")
+
+
 async def test_multi_expiry_has_no_breakevens_and_no_range_with_the_reason_and_invents_nothing(db):  # noqa: F811
     app, stored, *_ = await _seed_fixture(db)
     other = (await db.execute(text(OTHER_EXPIRY))).scalar_one()  # a real contract of a later expiry joins the book
@@ -96,6 +122,8 @@ async def test_multi_expiry_has_no_breakevens_and_no_range_with_the_reason_and_i
     assert {f: listed[f] for f in FIELDS} == {f: single[f] for f in FIELDS}
     assert (listed["breakevens"], listed["breakevens_display"]) == (None, None)
     assert listed["breakevens_reason"] == "multi_expiry"
+    assert listed["where_do_i_start_losing"] == (  # #957: no level is made up
+        "Where losses start cannot be estimated: the legs are on more than one expiry.")
     assert [listed[f] for f in ("max_profit", "max_loss", "profit_left", "loss_left")] == [None] * 4
     assert listed["extremes_reason"] == "multi_expiry"
 
@@ -108,7 +136,8 @@ async def test_a_fully_exited_strategy_has_every_new_field_absent_with_its_reaso
     _single, listed = await _both(app, stored.id, "exited")
     assert listed["state"] == "EXITED"
     for name in ("breakevens", "breakevens_display", "max_profit", "max_loss", "profit_left", "loss_left",
-                 "max_profit_text", "max_loss_text", "profit_left_text", "loss_left_text", "greeks"):
+                 "max_profit_text", "max_loss_text", "profit_left_text", "loss_left_text", "greeks", "what_can_i_make",
+                 "what_can_i_lose", "where_do_i_start_losing", "reward_risk", "reward_risk_reason"):
         assert listed[name] is None, name
     assert (listed["extremes_reason"], listed["breakevens_reason"], listed["greeks_reason"]) == ("exited",) * 3
 

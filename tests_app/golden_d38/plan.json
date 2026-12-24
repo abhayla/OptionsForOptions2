@@ -120,6 +120,18 @@
    "value": "1"
   },
   {
+   "key": "adjustments.roll_percent_weekly",
+   "reason": null,
+   "source": "default",
+   "value": "1.0"
+  },
+  {
+   "key": "adjustments.roll_percent_monthly",
+   "reason": null,
+   "source": "default",
+   "value": "2.0"
+  },
+  {
    "key": "adjustments.iron_fly_min_days",
    "reason": null,
    "source": "default",
@@ -142,12 +154,6 @@
    "reason": null,
    "source": "default",
    "value": "80"
-  },
-  {
-   "key": "adjustments.shift_strikes",
-   "reason": null,
-   "source": "default",
-   "value": "1"
   },
   {
    "key": "adjustments.near_level_percent",

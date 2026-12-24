@@ -7,7 +7,7 @@
      edit and the page draws the server's reply; nothing is computed here (ADR-008). The Lots / Quantity choice is the page's
      (Settings popover, UI-103). -->
 <script setup>
-import { computed, nextTick, ref } from 'vue'
+import { computed, nextTick, reactive, ref, watch } from 'vue'
 import { sameContract } from '@/lib/legDoor'
 import { istClock } from '@/lib/displayFormat'
 import ErrorMessage from '@/components/common/ErrorMessage.vue'
@@ -63,12 +63,17 @@ const props = defineProps({
   paperFills: { type: Array, default: () => [] },
   oldestQuoteAt: { type: String, default: null }, // the reply's oldest_quote_at: picked by the server, null when any leg quote has no time (D-18)
   quoteAtById: { type: Object, default: () => ({}) }, // the outcome reply's leg_quotes[].quote_at by instrument id: each leg's OWN quote time (D-18)
+  editsSettled: { type: Object, default: null }, // issue 953: a new mark from the page each time its queue of leg edits empties
   stagedExitIds: { type: Array, default: () => [] }, // D-48: contract ids of the legs that have an Exit waiting (Drafts Mode): their Change expiry is off
 })
 // GC-UI 3a D-A07: 'include-all' asks the page to send the one include edit for every leg
-const emit = defineEmits(['edit', 'add-leg', 'pick-chain', 'remove', 'edit-leg', 'clear-all', 'undo-clear', 'include-all'])
+const emit = defineEmits(['typing', 'edit', 'add-leg', 'pick-chain', 'remove', 'edit-leg', 'clear-all', 'undo-clear', 'include-all'])
 
-const multiplier = ref(1)
+// Issue 953: what the legs HOLD (lots over base lots, the same for every leg), never what was last chosen; null = no one multiplier
+const multiplier = computed(() => {
+  const times = new Set(props.legs.map((l) => l.lots / (l.base_lots ?? l.lots)))
+  return times.size === 1 ? [...times][0] : null
+})
 const confirmingClear = ref(false) // REQ-135 AC-1: the 'Remove all N legs?' question is open
 const typedText = ref({}) // the text in each row's price field, by index: sent as typed, never parsed here
 const depthFor = ref(null) // the leg whose depth popover is open
@@ -136,10 +141,38 @@ fetchHeldFeatureOn('platform_strikes').then((on) => { readyMadeTab.value = on })
 // D-A06: the card title is the same plain name the action row used (no literal quote marks)
 const cardName = computed(() => plainName(props.strategyName) || 'New Strategy')
 // D-A14: the price box shows the planned entry as its value until the user types; only typed text is ever sent
-const priceText = (l, i) => typedText.value[i] ?? l.planned_entry ?? ''
+// The typed text is kept by the leg's identity, so it never shows on the leg that takes its row
+// (identity AND contract: text typed for one contract never shows on, or is sent for, another)
+const keyOf = (l, i) => `${l?.id ?? i}|${l?.instrument_id}`
+const boxKey = (i) => keyOf(props.legs[i], i)
+const priceText = (l, i) => typedText.value[boxKey(i)] ?? l.planned_entry ?? ''
+const unsent = reactive(new Set()) // legs whose box holds text not sent yet
+const sentOnLeave = new Set() // legs whose text leaving the box has just sent: the Set price that made the user leave must not send it again
+watch(() => unsent.size > 0, (on) => emit('typing', on))
+watch(() => props.legs.map(keyOf).join(), () => {
+  const here = new Set(props.legs.map(keyOf))
+  for (const set of [unsent, sentOnLeave]) for (const key of [...set]) if (!here.has(key)) set.delete(key)
+})
 const onPriceInput = (i, text) => {
-  typedText.value = { ...typedText.value, [i]: text }
+  unsent.add(boxKey(i))
+  sentOnLeave.delete(boxKey(i))
+  typedText.value = { ...typedText.value, [boxKey(i)]: text }
 }
+const forget = (key) => {
+  const rest = { ...typedText.value }
+  delete rest[key]
+  typedText.value = rest
+  unsent.delete(key)
+  sentOnLeave.delete(key)
+}
+// Issue 953: once the edits have settled (landed, refused or dropped) a box shows the price its leg holds, never a sent text that
+// is not it; text still being typed stays. A refused or dropped tick goes back to what the leg is.
+const root = ref(null)
+watch(() => props.editsSettled, async () => {
+  typedText.value = Object.fromEntries(Object.entries(typedText.value).filter(([k]) => [...unsent].some((u) => String(u) === k)))
+  await nextTick()
+  root.value?.querySelectorAll('[data-testid="leg-tick"]').forEach((el, i) => { el.checked = props.legs[i]?.included !== false })
+})
 // D-A12 kept (REQ-076 AC-8): a small visible "H" (named Hedge) sits inside the strike box, and Hedge is also in the strike's tooltip; D-A16: the strike opens that leg in the drawer
 const isHedge = (l) => l.hedge === true && !someLeftOut.value
 const strikeTitle = (l) => (isHedge(l) ? 'Hedge. Edit this leg' : 'Edit this leg')
@@ -168,20 +201,41 @@ function confirmClear() {
   confirmingClear.value = false
   emit('clear-all')
 }
+// Enter always sends (a retry after a lost reply); leaving the box sends only what is not sent yet. Opening the price menu
+// leaves the box, so the Set price that follows sends nothing more, unless that price was refused or failed
+watch(() => [props.errorParts, props.errorIndex], ([parts, i]) => { if (parts && i !== null) sentOnLeave.delete(boxKey(i)) })
+function leaveBox(index) {
+  const key = boxKey(index)
+  if (!unsent.has(key)) return
+  sendTyped(index)
+  if (typedText.value[key] !== undefined) sentOnLeave.add(key) // a cleared box sent nothing
+}
+function sendTyped(index) {
+  const key = boxKey(index)
+  unsent.delete(key)
+  sentOnLeave.delete(key)
+  const text = typedText.value[key]
+  if (typeof text !== 'string') return
+  if (text.trim() === '') return forget(key) // a cleared box shows the price the leg keeps
+  emit('edit', { control: 'price', index, price: text.trim() })
+}
+function enterPrice(index) {
+  sendTyped(index)
+  closeMenu()
+}
 function setPrice(index) {
-  const text = typedText.value[index]
-  if (typeof text === 'string' && text.trim() !== '') emit('edit', { control: 'price', index, price: text.trim() })
+  if (!sentOnLeave.delete(boxKey(index))) sendTyped(index)
   closeMenu()
 }
 function resetLeg(index) {
-  const rest = { ...typedText.value }
-  delete rest[index] // the box shows the planned entry again, never blank
-  typedText.value = rest
+  forget(boxKey(index)) // the box shows the planned entry again, never blank
   closeMenu()
   emit('edit', { control: 'reset_leg', index })
 }
 function resetPrices() {
   typedText.value = {}
+  unsent.clear()
+  sentOnLeave.clear()
   emit('edit', { control: 'reset_prices' })
 }
 const multiplierMax = computed(() => props.multiplierMax) // REQ-167 AC-5: the served limits.multiplier_max; null until read
@@ -189,13 +243,19 @@ const multiplierList = computed(() => multiplierChoices(multiplierMax.value))
 function setMultiplier(index) {
   const choice = multiplierList.value[index] // chosen from the fixed list: nothing is parsed from text
   if (choice !== undefined) emit('edit', { control: 'multiplier', multiplier: choice })
+  nextTick(showMultiplier) // the box goes on showing what the legs hold until the reply moves them
 }
+const multiplierBox = ref(null)
+function showMultiplier() {
+  if (multiplierBox.value) multiplierBox.value.selectedIndex = multiplierList.value.indexOf(multiplier.value)
+}
+watch([multiplier, multiplierList, multiplierBox], showMultiplier, { flush: 'post' })
 </script>
 
 <template>
   <!-- N-34 (F-46): a strategy being opened has no legs yet; the card is the loading line, never an empty "New Strategy" shell -->
   <div v-if="opening && !legs.length" class="rounded-t-lg border border-b-0 border-line bg-surface py-6 text-center text-sm" :style="cardPadding" data-testid="opening-card">{{ LEG_WORKING_TEXT }}</div>
-  <div v-else class="rounded-t-lg border border-b-0 border-line bg-surface text-sm" data-testid="leg-edit-list" :data-updating="updating ? 'true' : 'false'">
+  <div v-else ref="root" class="rounded-t-lg border border-b-0 border-line bg-surface text-sm" data-testid="leg-edit-list" :data-updating="updating ? 'true' : 'false'">
     <div class="flex h-12 items-center justify-between border-b border-line" :style="cardPadding" data-testid="strategy-card-header">
       <p role="heading" aria-level="2" class="truncate text-base font-semibold" :class="NAME_FLOOR_CLASS" :title="cardName" data-testid="strategy-card-name">{{ cardName }}</p>
       <span v-if="legs.length" class="flex items-center gap-2">
@@ -295,7 +355,7 @@ function setMultiplier(index) {
               <input
                 :value="priceText(leg, i)" type="text" inputmode="decimal" class="num h-full w-[8ch] min-w-0 flex-1 bg-transparent px-1 text-right text-ink"
                 :title="isPaperFill(leg) ? fillLabel : leg.planned_entry != null && leg.captured_at != null ? `${entryLabel(leg)}, ${capturedText(leg)}` : undefined"
-                :aria-label="`Your price for leg ${i + 1}`" data-testid="price-input" :disabled="locked" @input="onPriceInput(i, $event.target.value)" @keydown.enter="setPrice(i)"
+                :aria-label="`Your price for leg ${i + 1}`" data-testid="price-input" :disabled="locked" @input="onPriceInput(i, $event.target.value)" @keydown.enter="enterPrice(i)" @blur="leaveBox(i)"
               />
               <button
                 :ref="(el) => (menuButtons[i] = el)" type="button" class="px-0.5" aria-haspopup="menu" :aria-expanded="menuFor === i ? 'true' : 'false'" :aria-label="`Price options for leg ${i + 1}`"
@@ -352,7 +412,7 @@ function setMultiplier(index) {
       </div>
       <div class="flex min-h-10 items-center justify-between gap-3 max-[639px]:flex-wrap border-t border-line py-2" :style="cardPadding" data-testid="money-row">
         <label class="flex items-center gap-2" :title="`Strategy multiplier (${MULTIPLIER_MIN} to ${multiplierMax ?? '...'})`">Multiplier
-          <select v-model="multiplier" class="rounded border border-line px-1" data-testid="multiplier" :disabled="locked" :title="locked ? lockReason : undefined" @change="setMultiplier($event.target.selectedIndex)">
+          <select ref="multiplierBox" class="rounded border border-line px-1" data-testid="multiplier" :disabled="locked" :title="locked ? lockReason : undefined" @change="setMultiplier($event.target.selectedIndex)">
             <option v-for="n in multiplierList" :key="n" :value="n">{{ n }}</option>
           </select>
         </label>

@@ -1,0 +1,51 @@
+"""The "What can I lose?" / "What can I make?" sentences of the outcome summary and of a whole trade (ADR-082 (2),
+ADR-071): one home, so a plan and a paper trade can never word the same figure differently. Nothing is computed here:
+the caller passes the engine's figure (``None`` = no fixed limit) and the charges inside it (``None`` = not priced)."""
+from __future__ import annotations
+
+from decimal import Decimal
+
+from ofo.engine.metrics import loss_magnitude
+from ofo.errors.explanations import ExplanationText, join_explanations, render_explanation
+
+
+def lose_words(max_loss: Decimal | None, index: str, charges: Decimal | None,
+               stt_line: ExplanationText | None) -> ExplanationText:
+    """A zero maximum loss reads "At most ₹0.00 at expiry, ..." ("cannot lose" is a banned phrase, ADR-003)."""
+    if max_loss is None:
+        return render_explanation("summary_lose_unlimited", index=index)
+    if charges is None:
+        return render_explanation("summary_lose_at_most", amount=max_loss)
+    said = render_explanation("summary_lose_at_most_with_charges", amount=max_loss, charges=charges)
+    return join_explanations([said, *filter(None, [stt_line])], " ")
+
+
+def placed_lose_words(worst: Decimal | None, index: str, charges: Decimal | None,
+                      stt_line: ExplanationText | None) -> ExplanationText:
+    """ADR-341, ADR-354 (proposed): the same answer for a PLACED paper trade, from its signed worst result (``None`` =
+    no fixed limit). Above zero it says that result, as the Max Loss tile does: after the charges with the exercise STT
+    that is not in it, or "before charges and taxes" when they are not priced. Else :func:`lose_words` on the loss."""
+    if worst is None or worst <= 0:
+        loss = None if worst is None else loss_magnitude(worst)
+        return lose_words(loss, index, charges, stt_line)  # type: ignore[arg-type]
+    if charges is None:
+        return render_explanation("placed_worst_result", amount=worst)
+    said = render_explanation("placed_worst_result_with_charges", amount=worst, charges=charges)
+    return join_explanations([said, *filter(None, [stt_line])], " ")
+
+
+def make_words(max_profit: Decimal | None, index: str, charges: Decimal | None,
+               at_zero: bool = False) -> ExplanationText:
+    """``at_zero`` = the figure is the value with the index at 0 only (#692 item 1), and the sentence says so."""
+    if max_profit is None:
+        return render_explanation("summary_make_unlimited", index=index)
+    if max_profit <= 0:
+        return render_explanation("summary_make_none")
+    if at_zero:
+        if charges is None:
+            return render_explanation("summary_make_at_most_at_zero", amount=max_profit, index=index)
+        return render_explanation("summary_make_at_most_at_zero_with_charges", amount=max_profit, index=index,
+                                  charges=charges)
+    if charges is None:
+        return render_explanation("summary_make_at_most", amount=max_profit)
+    return render_explanation("summary_make_at_most_with_charges", amount=max_profit, charges=charges)

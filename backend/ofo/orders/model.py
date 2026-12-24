@@ -41,6 +41,7 @@ from enum import Enum
 from types import MappingProxyType
 from typing import Final, Literal, NoReturn
 
+from ofo.engine.adjust_money import trade_credit
 from ofo.engine.legs import Action, require_price
 from ofo.engine.product import Product
 from ofo.money import zerodha_paise
@@ -885,17 +886,15 @@ def realised_pnl(fills: Iterable[FillEvent]) -> Decimal:
     if not rows:
         raise ValueError("realised_pnl needs at least one fill")
     net: dict[str, int] = {}
-    cash = Decimal(0)
     for f in rows:
         if not isinstance(f, FillEvent):
             raise ValueError(f"realised_pnl needs FillEvent rows, got {f!r}")
         signed = f.quantity if f.side is Action.BUY else -f.quantity
         net[f.contract] = net.get(f.contract, 0) + signed
-        cash -= f.price * signed
     open_contracts = sorted(c for c, q in net.items() if q != 0)
     if open_contracts:
         raise ValueError(f"realised_pnl needs flat fills; still open: {open_contracts}")
-    return zerodha_paise(cash)
+    return zerodha_paise(trade_credit((f.side.value, f.price, f.quantity) for f in rows))  # ADR-008: the engine's sum
 
 
 def derive_strategy_position(book: OrderBook, strategy_id: str) -> Mapping[str, int]:

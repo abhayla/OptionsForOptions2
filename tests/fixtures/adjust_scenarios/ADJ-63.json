@@ -7375,120 +7375,6 @@
      }
     ],
     "warnings": []
-   },
-   "A-06": {
-    "side": "call",
-    "step_basis": null,
-    "step_value": null,
-    "trades": [
-     {
-      "action": "BUY",
-      "type": "CE",
-      "strike": "24200",
-      "expiry": "2026-12-29",
-      "lots": 2,
-      "quantity": 130,
-      "price": "197.70",
-      "tradingsymbol": "NIFTY26DEC24200CE"
-     },
-     {
-      "action": "BUY",
-      "type": "CE",
-      "strike": "24450",
-      "expiry": "2026-12-29",
-      "lots": 2,
-      "quantity": 130,
-      "price": "153.05",
-      "tradingsymbol": "NIFTY26DEC24450CE"
-     },
-     {
-      "action": "SELL",
-      "type": "CE",
-      "strike": "24250",
-      "expiry": "2026-12-29",
-      "lots": 2,
-      "quantity": 130,
-      "price": "187.90",
-      "tradingsymbol": "NIFTY26DEC24250CE"
-     },
-     {
-      "action": "SELL",
-      "type": "CE",
-      "strike": "24400",
-      "expiry": "2026-12-29",
-      "lots": 2,
-      "quantity": 130,
-      "price": "161.05",
-      "tradingsymbol": "NIFTY26DEC24400CE"
-     }
-    ],
-    "after": [
-     {
-      "side": "BUY",
-      "type": "PE",
-      "strike": "22000",
-      "expiry": "2026-12-29",
-      "lots": 2,
-      "quantity": 130,
-      "entry": "162.50",
-      "tradingsymbol": "NIFTY26DEC22000PE"
-     },
-     {
-      "side": "SELL",
-      "type": "PE",
-      "strike": "22200",
-      "expiry": "2026-12-29",
-      "lots": 2,
-      "quantity": 130,
-      "entry": "180.25",
-      "tradingsymbol": "NIFTY26DEC22200PE"
-     },
-     {
-      "side": "SELL",
-      "type": "CE",
-      "strike": "24250",
-      "expiry": "2026-12-29",
-      "lots": 2,
-      "quantity": 130,
-      "entry": "187.90",
-      "tradingsymbol": "NIFTY26DEC24250CE"
-     },
-     {
-      "side": "BUY",
-      "type": "CE",
-      "strike": "24450",
-      "expiry": "2026-12-29",
-      "lots": 2,
-      "quantity": 130,
-      "entry": "153.05",
-      "tradingsymbol": "NIFTY26DEC24450CE"
-     }
-    ],
-    "closed": [
-     {
-      "side": "SELL",
-      "type": "CE",
-      "strike": "24200",
-      "expiry": "2026-12-29",
-      "lots": 2,
-      "quantity": 130,
-      "entry": "203.30",
-      "exit": "197.70",
-      "tradingsymbol": "NIFTY26DEC24200CE"
-     },
-     {
-      "side": "BUY",
-      "type": "CE",
-      "strike": "24400",
-      "expiry": "2026-12-29",
-      "lots": 2,
-      "quantity": 130,
-      "entry": "166.15",
-      "exit": "161.05",
-      "tradingsymbol": "NIFTY26DEC24400CE"
-     }
-    ],
-    "warnings": []
    }
   },
   "approach_after": {
@@ -7588,16 +7474,16 @@
    "A-04": {
     "multi_expiry": true,
     "booked_pnl": "65"
+   }
+  },
+  "alert_lines": {
+   "2026-12-29": {
+    "percent": "1.5",
+    "delta": "0.25"
    },
-   "A-06": {
-    "exact": true,
-    "max_profit": "6903",
-    "max_loss": "19097",
-    "breakevens": [
-     "22146.9",
-     "24303.1"
-    ],
-    "booked_pnl": "65"
+   "2027-01-25": {
+    "percent": "1.5",
+    "delta": "0.25"
    }
   }
  }

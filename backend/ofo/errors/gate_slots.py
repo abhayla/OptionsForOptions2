@@ -152,6 +152,21 @@ class Rupees(SlotType):
         return f"₹{value:,}"
 
 
+class PlainNumber(SlotType):
+    """A setting's own number as typed (a percent or a delta, "0.75"), never money: finite, not negative."""
+
+    @staticmethod
+    def validate(value: object) -> None:
+        _require_exact(value, Decimal, "PlainNumber")
+        number = Decimal(str(value))
+        if not number.is_finite() or number < 0 or number > MONEY_ABS_MAX:
+            raise ValueError(f"PlainNumber slot requires a finite number, not negative, got {value!r}")
+
+    @staticmethod
+    def format(value: Decimal) -> str:
+        return f"{value:f}"
+
+
 class DisplayRupees(SlotType):
     """A rupee amount in the engine's money formatter (ADR-008, lakh grouping: "₹2,96,332.80"), whole paise only; a negative balance prints with its minus."""
 

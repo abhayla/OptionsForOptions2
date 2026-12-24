@@ -10,7 +10,7 @@ from http import HTTPStatus
 from ofo_app import actionable_alerts as aa
 from ofo_app import paper_trigger_store as triggers
 from ofo_app import real_action_store
-from test_paper_triggers_routes import notified  # noqa: F401 - fixture
+from test_paper_triggers_routes import _after_the_close, notified  # noqa: F401 - fixture
 from test_real_held_condor_1222 import (  # noqa: F401 - fixture
     INDEX,
     _index_stop,
@@ -234,15 +234,18 @@ async def test_cancelling_the_first_of_two_fires_keeps_the_second_waiting(db, no
     assert [w.armed.trigger.level for w in await real_action_store.waiting(db)] == [Decimal("150.00")]
 
 
-async def test_a_stop_saved_at_a_disarmed_level_replaces_the_waiting_one(db, notified, broker):  # noqa: F811
+async def test_saving_the_other_armed_stop_again_keeps_the_reached_one_waiting(db, notified, broker):  # noqa: F811
     app, stored, ids = await _position(db, "held")
     await _leg_stop(app, stored.id, ids[0])
     await _leg_stop(app, stored.id, ids[0], "150.00")
     market, keys, monitor = await _watch(db, ids)
     market.tick(keys[0], "121.00")
     assert await monitor.step() == 1
-    await _leg_stop(app, stored.id, ids[0], "150.00")
-    assert await real_action_store.waiting(db) == []
+    async with _client(app) as c:  # ADR-336: 150 never stopped watching, so this is "already set", not a new stop
+        again = await c.post(f"/paper/strategies/{stored.id}/triggers", json={
+            "kind": "leg_stop", "contract_id": ids[0], "direction": "above", "level": "150.00"})
+    assert again.json()["already_set"] is True
+    assert [w.armed.trigger.level for w in await real_action_store.waiting(db)] == [Decimal("120.00")]
 
 
 async def test_a_stop_cancelled_just_after_another_fires_stays_cancelled(db, notified, broker):  # noqa: F811
@@ -277,3 +280,14 @@ async def test_cancel_from_an_out_of_date_panel_cancels_the_live_copy(db, notifi
     async with _client(app) as c:
         assert (await c.delete(f"/paper/strategies/{stored.id}/triggers/{first}")).status_code == HTTPStatus.OK
     assert await _stops(db, stored.id) == []
+
+
+async def test_a_held_position_is_warned_in_its_own_words_after_hours(db, notified, broker):  # noqa: F811
+    app, stored, ids = await _position(db, "held")
+    _after_the_close(app)
+    async with _client(app) as c:
+        reply = await c.post(f"/paper/strategies/{stored.id}/triggers",
+                             json={"kind": "leg_stop", "contract_id": ids[0], "direction": "above", "level": "1.00"})
+    assert reply.status_code == HTTPStatus.CREATED, reply.text
+    assert reply.json()["last_close_warning_text"] == (
+        "The last close is already past this level, so this stop may be reached at the open.")

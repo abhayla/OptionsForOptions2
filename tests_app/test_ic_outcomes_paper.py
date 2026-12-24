@@ -64,6 +64,10 @@ def test_unsaid_unreadable_or_inconsistent_basket_sizes_stay_acted_on():
 
 # ---- the DB walk -----------------------------------------------------------------------------------------------------
 async def _prepare(ac: AsyncClient, sid: int, frame: int) -> dict:
+    # ADR-331: at the default 0.30 delta this short is already farther out than the setting, so nothing is rolled; this
+    # user's own setting of 0.20 puts the roll outward
+    set_ = await ac.post("/api/adjustments/preferences/adjustments.short_delta_weekly", json={"value": "0.20"})
+    assert set_.status_code == OK, set_.text
     check = await ac.get(f"/api/strategies/{sid}/adjustment-check")
     assert check.status_code == OK, check.text
     assert scenario_mode.current().frame == frame

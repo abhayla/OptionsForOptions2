@@ -291,7 +291,10 @@ ADJUSTMENT_APPROACH_LABEL_TEXT: Mapping[str, str] = MappingProxyType({
 #: playbook editor's own labels below (one home per text), their one-line texts are in ADJUSTMENT_APPROACH_ABOUT_TEXT.
 EXIT_REDUCE_BUILT: tuple[str, ...] = ("A-24", "A-25", "A-26", "A-27", "A-35")
 #: ADR-239 (GC-IC1 step 3): the roll approaches the approach builder builds; names and one-line texts as above.
-ROLL_BUILT: tuple[str, ...] = ("A-02", "A-04", "A-06")
+ROLL_BUILT: tuple[str, ...] = ("A-02", "A-04")
+#: ADR-331 (4): approaches removed from the app. A stored playbook may still list one; it is never built, offered or
+#: shown, and its name stays only so an old record can be read.
+RETIRED_APPROACHES: tuple[str, ...] = ("A-06",)
 #: GC-ADJ2 step 3 (REQ-159 AC-5, REQ-160 AC-1): the playbook editor's names of the approaches NOT in ADJUSTMENT_APPROACH_LABEL_TEXT (that table stays the one home of its ids; a test holds the two disjoint). Source: tests/fixtures/adjust_scenarios/_playbooks.json approaches.
 PLAYBOOK_APPROACH_LABEL_TEXT: Mapping[str, str] = MappingProxyType({
     "A-02": "Roll the tested short to the strike your roll setting picks",
@@ -1194,7 +1197,7 @@ TABLE_REASON_TEXT: Mapping[str, str] = MappingProxyType({
     "not_all_ltp": "not every leg has an LTP",
     "max_loss_multi_expiry": "max loss is exact only for a single-expiry strategy",
     "max_loss_unlimited": "max loss is unlimited",
-    "max_loss_zero": "max loss is zero",
+    "max_loss_zero": "max loss before charges is zero",  # #951 (ADR-337): the table's basis (pending owner read)
     "not_all_iv": "not every leg has an implied volatility",
     "futures_notional": "a premium and a futures value cannot be added",
     "no_lower_be": "no lower breakeven",
@@ -1856,6 +1859,10 @@ _EXPLANATIONS: tuple[ExplanationTemplate, ...] = (
     # The percent and the rupee amount are the evaluator's own numbers; a rule that is not checked prints its reason and no number.
     ExplanationTemplate("limit_target", "values_seen", "Target: profit of {pct} % of max profit, before charges",
                         {"pct": Amount}),
+    # #692: the max profit under the % is only the value with the index at 0
+    ExplanationTemplate("limit_target_at_zero", "values_seen",
+                        "Target: profit of {pct} % of max profit (if the index falls to 0), before charges",
+                        {"pct": Amount}),
     ExplanationTemplate("limit_stop_loss", "values_seen", "Stop: loss of {pct} % of max loss ({amount})",
                         {"pct": Amount, "amount": Rupees}),
     ExplanationTemplate("limit_stop_loss_plain", "values_seen", "Stop: loss of {pct} % of max loss", {"pct": Amount}),
@@ -2016,6 +2023,12 @@ _EXPLANATIONS: tuple[ExplanationTemplate, ...] = (
     ExplanationTemplate("summary_lose_at_most_with_charges", "values_seen",
                         "At most {amount} at expiry, including about {charges} of charges and taxes.",
                         {"amount": Rupees, "charges": Rupees}),
+    # ADR-341, wording ADR-354 proposed (#959): a placed trade whose worst result is above zero; the figure and its sign are the Max Loss tile's
+    ExplanationTemplate("placed_worst_result_with_charges", "values_seen",
+                        "Worst result at expiry: {amount}, after about {charges} of charges and taxes.",
+                        {"amount": SignedRupeesPaisa, "charges": Rupees}),
+    ExplanationTemplate("placed_worst_result", "values_seen",
+                        "Worst result at expiry: {amount}, before charges and taxes.", {"amount": SignedRupeesPaisa}),
     ExplanationTemplate("summary_lose_exercise_stt_note", "values_seen",
                         "Holding a bought option to expiry in the money adds STT on its value. STT is not "
                         "charged if the option is exited before expiry."),
@@ -2058,6 +2071,7 @@ _EXPLANATIONS: tuple[ExplanationTemplate, ...] = (
     ExplanationTemplate("money_time_value_closed_untimed", "values_seen", "at the last close prices"),
     ExplanationTemplate("money_charges_label", "values_seen", "estimate"),
     ExplanationTemplate("money_reward_risk_zero_loss", "values_seen", "max loss is 0"),
+    ExplanationTemplate("placed_reward_risk_worst_above_zero", "values_seen", "the worst result at expiry is above zero"),
     ExplanationTemplate("money_reward_risk_no_charges", "values_seen",
                         "the charges could not be priced, so the ratio is not shown"),
     ExplanationTemplate("money_charges_exercise_stt", "values_seen",
@@ -2091,9 +2105,36 @@ _EXPLANATIONS: tuple[ExplanationTemplate, ...] = (
     ExplanationTemplate("summary_start_touch_with_charges", "values_seen",
                         "At every level except exactly {levels} at expiry, before about {charges} of charges and "
                         "taxes.", {"levels": ExceptLevels, "charges": Rupees}),
-    ExplanationTemplate("summary_start_never", "values_seen", "At no level at expiry."),
+    # #951 (ADR-337 proposed, pending owner read): this answer is about the payoff before charges (ADR-072), and charges
+    # can turn it into a loss, so it always names them: the amount when priced, the plain phrase when it was not
+    ExplanationTemplate("summary_start_never", "values_seen", "At no level at expiry, before charges and taxes."),
+    ExplanationTemplate("summary_start_never_with_charges", "values_seen",
+                        "At no level at expiry, before about {charges} of charges and taxes.", {"charges": Rupees}),
     ExplanationTemplate("summary_start_everywhere", "values_seen",
                         "At every level at expiry."),
+    # #957 (ADR-338 proposed, pending owner read): the same answers for a WHOLE TRADE (booked P&L in): its breakevens are
+    # after charges (ADR-263, D-16), so these levels are too, and each sentence says so (or that they are before charges)
+    ExplanationTemplate("whole_start_regions_with_charges", "values_seen",
+                        "If {index} ends {regions} at expiry, including about {charges} of charges and taxes.",
+                        {"index": UnderlyingName, "regions": LevelRegions, "charges": Rupees}),
+    ExplanationTemplate("whole_start_regions", "values_seen",
+                        "If {index} ends {regions} at expiry, before charges and taxes.",
+                        {"index": UnderlyingName, "regions": LevelRegions}),
+    ExplanationTemplate("whole_start_touch_with_charges", "values_seen",
+                        "At every level except exactly {levels} at expiry, including about {charges} of charges and "
+                        "taxes.", {"levels": ExceptLevels, "charges": Rupees}),
+    ExplanationTemplate("whole_start_touch", "values_seen",
+                        "At every level except exactly {levels} at expiry, before charges and taxes.",
+                        {"levels": ExceptLevels}),
+    ExplanationTemplate("whole_start_everywhere_with_charges", "values_seen",
+                        "At every level at expiry, including about {charges} of charges and taxes.",
+                        {"charges": Rupees}),
+    ExplanationTemplate("whole_start_everywhere", "values_seen",
+                        "At every level at expiry, before charges and taxes."),
+    ExplanationTemplate("whole_start_never_with_charges", "values_seen",
+                        "At no level at expiry, after about {charges} of charges and taxes.", {"charges": Rupees}),
+    ExplanationTemplate("whole_trade_booked", "values_seen",
+                        "Whole trade: the booked P&L of {amount} is included.", {"amount": SignedRupeesPaisa}),
     ExplanationTemplate("scenario_view_label", "values_seen", "{view}", {"view": ScenarioViewLabel}),
     ExplanationTemplate("table_column_label", "values_seen", "{column}", {"column": ColumnLabel}),
     # D-12 (ADR-320 (1)): on expiry day theta per day is replaced by the time value left until the close, in rupees
@@ -2442,6 +2483,10 @@ _EXPLANATIONS: tuple[ExplanationTemplate, ...] = (
     ExplanationTemplate("current_legs_unreadable", "values_seen", "The current legs could not be read. The legs shown are as saved."),
     ExplanationTemplate("market_closed_settles", "values_seen",
                         "Market closed. Open legs that expire today settle at {time}.", {"time": ClockHm}),
+    ExplanationTemplate("stop_past_last_close", "values_seen",
+                        "The last close is already past this level, so this exit may close the trade at the open."),
+    ExplanationTemplate("stop_past_last_close_real", "values_seen",
+                        "The last close is already past this level, so this stop may be reached at the open."),
     ExplanationTemplate("expired_awaiting_settlement", "values_seen",
                         "Expired contracts are awaiting settlement. These legs stay open until a settlement price is "
                         "read."),
@@ -2664,7 +2709,7 @@ _EXPLANATIONS: tuple[ExplanationTemplate, ...] = (
     *(ExplanationTemplate(approach_name_id(key), "values_seen", text)  # REQ-155: each approach's shown name
       for key, text in ADJUSTMENT_APPROACH_LABEL_TEXT.items()),
     *(ExplanationTemplate(approach_name_id(key), "values_seen", PLAYBOOK_APPROACH_LABEL_TEXT[key])  # ADR-238
-      for key in (*EXIT_REDUCE_BUILT, *ROLL_BUILT)),
+      for key in (*EXIT_REDUCE_BUILT, *ROLL_BUILT, *RETIRED_APPROACHES)),
     *(ExplanationTemplate(approach_about_id(key), "values_seen", text)  # REQ-046 AC-3: each approach's one-line text
       for key, text in ADJUSTMENT_APPROACH_ABOUT_TEXT.items()),
     *(ExplanationTemplate(f"playbook_approach_{key.lower().replace('-', '_')}", "values_seen", text)
@@ -2712,14 +2757,61 @@ _EXPLANATIONS: tuple[ExplanationTemplate, ...] = (
     ExplanationTemplate("adjust_near_short_strike_line", "values_seen",
                         "Index {index} is within {threshold}% of the short strike {level} ({distance}% away).",
                         {"index": Recorded, "threshold": Recorded, "level": Recorded, "distance": Recorded}),
+    # #951 (ADR-337) (pending owner read): the watched level is the open legs' breakeven at entry prices, before charges
     ExplanationTemplate("adjust_near_breakeven_line", "values_seen",
-                        "Index {index} is within {threshold}% of the breakeven {level} ({distance}% away).",
+                        "Index {index} is within {threshold}% of the open legs' breakeven before charges {level} ({distance}% away).",
                         {"index": Recorded, "threshold": Recorded, "level": Recorded, "distance": Recorded}),
     ExplanationTemplate("adjust_preference_refused_unknown", "rule", "There is no adjustment preference with that name."),
     # GC-ALERT1 (REQ-170 AC-6): a user may lower an alert daily limit, never raise it above the admin's
     ExplanationTemplate("adjust_preference_refused_above_cap", "rule",
                         "{label} can be at most {limit}, the limit your administrator set. Enter {limit} or less.",
                         {"label": RegistryText, "limit": Recorded}),
+    # ADR-331 (3): a save that would let a roll set an alert off again is refused (pending owner read)
+    ExplanationTemplate("adjust_preference_refused_roll_alert", "rule",
+                        "Not saved. Your alert fires within {alert}% of a sold strike, so a roll to {value}% would set "
+                        "it off again at once. The roll distance must be more than {alert}%.",
+                        {"alert": Recorded, "value": Recorded}),
+    ExplanationTemplate("adjust_preference_refused_roll_delta", "rule",
+                        "Not saved. Your delta alert fires at {alert}, so a roll to delta {value} would set it off "
+                        "again at once. The target delta must be {alert} or less.",
+                        {"alert": Recorded, "value": Recorded}),
+    ExplanationTemplate("adjust_preference_refused_roll_alert_trade", "rule",
+                        "Not saved. One of your open trades has its own alert within {alert}% of a sold strike, so a "
+                        "roll to {value}% on that trade would set it off again at once. Change that trade's alert "
+                        "first, or keep the roll distance above {alert}%.",
+                        {"alert": Recorded, "value": Recorded}),
+    ExplanationTemplate("adjust_preference_refused_roll_delta_trade", "rule",
+                        "Not saved. One of your open trades has its own delta alert at {alert}, so a roll to delta "
+                        "{value} on that trade would set it off again at once. Change that trade's alert first, or "
+                        "keep the target delta at {alert} or less.",
+                        {"alert": Recorded, "value": Recorded}),
+    ExplanationTemplate("adjust_preference_refused_roll_points", "rule",
+                        "Not saved. Your points alert fires within {points} points of a sold strike, which is {alert}% "
+                        "of NIFTY's last close, so a roll to {value}% would set it off again at once.",
+                        {"points": Recorded, "alert": Recorded, "value": Recorded}),
+    ExplanationTemplate("adjust_preference_refused_roll_points_trade", "rule",
+                        "Not saved. One of your open trades has its own points alert at {points} points, which is "
+                        "{alert}% of NIFTY's last close, so a roll to {value}% on that trade would set it off again at "
+                        "once.", {"points": Recorded, "alert": Recorded, "value": Recorded}),
+    ExplanationTemplate("adjust_roll_tighten_note", "rule",
+                        "That alert figure includes your expiry-day tightening.", {}),
+    ExplanationTemplate("adjust_roll_by_delta", "rule",
+                        "Picked by target delta, {value} or less ({whose}). Roll method: {source}.",
+                        {"value": Recorded, "whose": Explained, "source": Explained}),
+    ExplanationTemplate("adjust_roll_by_percent", "rule",
+                        "Picked {value}% from the market ({whose}). Roll method: {source}.",
+                        {"value": Recorded, "whose": Explained, "source": Explained}),
+    ExplanationTemplate("adjust_roll_by_entry", "rule",
+                        "Picked at the distance from the market at entry, {value} points. Roll method: {source}.",
+                        {"value": Recorded, "source": Explained}),
+    ExplanationTemplate("adjust_roll_by_points", "rule",
+                        "No delta in the price list, so picked {value} points from the market ({whose}). Roll method: "
+                        "{source}.", {"value": Recorded, "whose": Explained, "source": Explained}),
+    ExplanationTemplate("adjust_roll_source_strategy", "rule", "this trade's own setting", {}),
+    ExplanationTemplate("adjust_roll_source_user", "rule", "your setting", {}),
+    ExplanationTemplate("adjust_roll_source_default", "rule", "the standard setting", {}),
+    ExplanationTemplate("adjust_roll_value_user", "rule", "your number", {}),
+    ExplanationTemplate("adjust_roll_value_default", "rule", "the standard number", {}),
     # GC-ALERT1 (REQ-170 AC-4, ADR-236 (2)): an alert record's words and a held alert's reason (pending owner read);
     # the alert gate's constants are tested equal to these texts (tests/strategy/test_alert_texts.py)
     ExplanationTemplate("alert_record_worse_than_last", "what_triggered", "Worse than the last one"),

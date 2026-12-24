@@ -22,8 +22,8 @@ from typing import Final
 
 from ofo.engine.black_scholes import Greeks
 from ofo.engine.legs import Action
+from ofo.engine.position import position_greeks
 from ofo.engine.target import greeks_total
-from ofo.table.model import position_greeks
 
 Ratio = tuple[Decimal, Decimal]
 _HUNDRED: Final = Decimal(100)

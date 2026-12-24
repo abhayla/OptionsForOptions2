@@ -56,11 +56,11 @@ from __future__ import annotations
 import datetime
 from dataclasses import dataclass
 from dataclasses import replace as _replace
-from decimal import ROUND_HALF_EVEN, ROUND_HALF_UP, Context, Decimal, localcontext
+from decimal import ROUND_HALF_UP, Context, Decimal
 from enum import Enum
 from typing import Final, Sequence
 
-from ofo.engine.black_scholes import GREEK_STEP, Greeks
+from ofo.engine.black_scholes import Greeks
 from ofo.engine.display import format_points, format_rupees
 from ofo.engine.inputs import LegInput
 from ofo.engine.legs import Action, Instrument, live_pnl
@@ -74,6 +74,16 @@ from ofo.engine.model import (
     no_time_value,
 )
 from ofo.engine.money_summary import net_price_per_unit
+from ofo.engine.position import (
+    FUTURES_PER_UNIT_GREEKS,
+    contract_value,
+    percent_of_entry_value,
+    percent_of_max_loss,
+    position_greeks,
+    round_greek,
+    signed_position,
+)
+from ofo.engine.strategy import PriceBasis, net_premium
 from ofo.errors.explanations import HEALTH_LABEL_TEXT, ExplanationText, render_explanation
 from ofo.market_calendar import next_open as _next_open
 from ofo.money import HUNDREDTH as _PERCENT_STEP
@@ -87,12 +97,7 @@ from ofo.table.columns import (
     ColumnId,
 )
 
-_TOTAL_PERCENT_STEP = Decimal("0.1")
 TOTAL_ROW_ID = "TOTAL"
-
-# A futures leg's per-unit Greeks (implementation decision, spec silent): linear payoff, slope 1, no volatility
-# sensitivity. Signed by _position_greeks like every other leg (BUY +1, SELL -1, x quantity).
-_FUTURES_PER_UNIT_GREEKS = Greeks(delta=Decimal(1), gamma=Decimal(0), theta=Decimal(0), vega=Decimal(0))
 
 
 class CellKind(Enum):
@@ -258,14 +263,6 @@ def _quantity_cell(value: int) -> Cell:
     return Cell(value, render_explanation("cell_number", value=value), CellKind.QUANTITY)
 
 
-def _percent(numerator: Decimal, denominator: Decimal) -> Decimal:
-    """``numerator / denominator x 100`` rounded half-even to 0.01, computed at high precision first."""
-    with localcontext() as ctx:
-        ctx.prec = 50
-        ratio = (numerator / denominator) * 100
-    return ratio.quantize(_PERCENT_STEP, rounding=ROUND_HALF_EVEN)
-
-
 def _leg_per_unit_greeks(leg: LegInput, inputs: ModelInputs,
                          supplied: Greeks | None = None) -> tuple[Greeks | None, ExplanationText | None]:
     """The platform's UNROUNDED per-unit Black-Scholes Greeks for one leg (AC-6), or ``None`` with a reason.
@@ -274,12 +271,12 @@ def _leg_per_unit_greeks(leg: LegInput, inputs: ModelInputs,
     whole feed snapshot by the engine's :func:`leg_greeks_unrounded`; used as given, never cached here. Without it
     the engine is called here, as always.
 
-    A futures leg always has a value (:data:`_FUTURES_PER_UNIT_GREEKS`, never excluded from a total). An option
+    A futures leg always has a value (:data:`FUTURES_PER_UNIT_GREEKS`, never excluded from a total). An option
     leg with no IV has none. Round-3 fix: uses ``bs_greeks_unrounded`` — rounding happens once, at the position
     level, never here (see the module docstring's "no round-then-scale" note).
     """
     if leg.instrument is Instrument.FUT:
-        return _FUTURES_PER_UNIT_GREEKS, None
+        return FUTURES_PER_UNIT_GREEKS, None
     if leg.iv is None:
         return None, _r("no_iv")
     if supplied is not None:
@@ -316,35 +313,8 @@ def _decay_cell(unit: Decimal | None, reason: ExplanationText | None, action: Ac
     """A leg's Decay cell: position = per-unit x quantity x sign (like theta), rounded once; per_unit signed (F-2)."""
     if unit is None or action is None:
         return _greek_cell(None, None, None, reason, places=2)
-    raw = _signed(unit, action, quantity)
-    return _greek_cell(_round_greek(raw), None, _signed(unit, action, 1), None, places=2, unrounded=raw)
-
-
-def _signed(value: Decimal, action: Action, quantity: int) -> Decimal:
-    sign = Decimal(1) if action is Action.BUY else Decimal(-1)
-    return value * sign * quantity
-
-
-def _position_greeks(per_unit: Greeks, action: Action, quantity: int) -> Greeks:
-    """UNROUNDED position-level Greeks: per-unit x quantity x sign. The caller rounds once, at its own boundary
-    (a leg cell's own value, or the TOTAL row's summed value) — never here (round-3 fix: no round-then-scale)."""
-    return Greeks(
-        delta=_signed(per_unit.delta, action, quantity),
-        gamma=_signed(per_unit.gamma, action, quantity),
-        theta=_signed(per_unit.theta, action, quantity),
-        vega=_signed(per_unit.vega, action, quantity),
-    )
-
-
-def _round_greek(value: Decimal) -> Decimal:
-    """The one Greek display-rounding boundary (spec §4 "Greeks to 4 dp"), applied exactly once per cell."""
-    return value.quantize(GREEK_STEP, rounding=ROUND_HALF_EVEN)
-
-
-# REQ-084 AC-4: the what-if target's Greeks use the table's own futures Greeks, signing and rounding (one rule each)
-FUTURES_PER_UNIT_GREEKS: Final = _FUTURES_PER_UNIT_GREEKS
-position_greeks = _position_greeks
-round_greek = _round_greek
+    raw = signed_position(unit, action, quantity)
+    return _greek_cell(round_greek(raw), None, signed_position(unit, action, 1), None, places=2, unrounded=raw)
 
 
 def _iv_cell(leg: LegInput) -> Cell:
@@ -361,8 +331,8 @@ def _leg_row(index: int, leg: LegInput, inputs: ModelInputs, level_columns: Sequ
              scenario: ScenarioValues | None, leg_position: int, status: "LegStatus | None",
              supplied: Greeks | None = None, decay_until: datetime.datetime | None = None) -> Row:
     core = leg.leg
-    entry_value = core.entry_price * core.quantity
-    current_value = core.ltp * core.quantity if core.ltp is not None else None
+    entry_value = contract_value(core.entry_price, core.quantity)
+    current_value = contract_value(core.ltp, core.quantity) if core.ltp is not None else None
     unrealized = live_pnl(core) if core.ltp is not None else None
     if unrealized is None:
         pnl_percent = None
@@ -371,16 +341,16 @@ def _leg_row(index: int, leg: LegInput, inputs: ModelInputs, level_columns: Sequ
         pnl_percent = None
         pct_reason = _r("entry_zero")
     else:
-        pnl_percent = _percent(unrealized, abs(entry_value))
+        pnl_percent = percent_of_entry_value(unrealized, entry_value)
         pct_reason = None
 
     per_unit, greek_reason = _leg_per_unit_greeks(leg, inputs, supplied)
-    raw_position = _position_greeks(per_unit, core.action, core.quantity) if per_unit is not None else None
-    position = (Greeks(*(_round_greek(v) for v in (raw_position.delta, raw_position.gamma, raw_position.theta,
+    raw_position = position_greeks(per_unit, core.action, core.quantity) if per_unit is not None else None
+    position = (Greeks(*(round_greek(v) for v in (raw_position.delta, raw_position.gamma, raw_position.theta,
                                                      raw_position.vega))) if raw_position is not None else None)
     # GC-UI F-2: the per-unit figure a cell carries is the leg's SIGNED one (quantity 1), so per_unit x quantity
     # equals the per-position value, sign included; the unsigned ``per_unit`` stays for the position maths above.
-    signed_unit = _position_greeks(per_unit, core.action, 1) if per_unit is not None else None
+    signed_unit = position_greeks(per_unit, core.action, 1) if per_unit is not None else None
     vendor = leg.greeks
 
     cells: dict[object, Cell] = {
@@ -442,10 +412,7 @@ def _total_pnl_percent_cell(inputs: ModelInputs, unrealized: Decimal | None) -> 
         return _percent_cell(None, _r("max_loss_unlimited"))
     if max_loss == 0:
         return _percent_cell(None, _r("max_loss_zero"))
-    with localcontext() as ctx:
-        ctx.prec = 50
-        ratio = (unrealized / max_loss) * 100
-    value = ratio.quantize(_TOTAL_PERCENT_STEP, rounding=ROUND_HALF_UP)
+    value = percent_of_max_loss(unrealized, max_loss)
     return Cell(value, render_explanation("cell_percent_signed", value=value), CellKind.PERCENT)
 
 
@@ -473,13 +440,12 @@ def _total_row(inputs: ModelInputs, level_set: LevelSet | None, scenario: Scenar
     has_futures = any(leg.instrument is Instrument.FUT for leg in legs)
     futures_reason = _r("futures_notional")
     ltp_reason = _r("not_all_ltp")
-    net_entry = None if has_futures else sum(
-        ((leg.premium if leg.action is Action.SELL else -leg.premium) * leg.quantity for leg in legs), Decimal(0))
+    strategy = inputs.strategy
+    net_entry = None if has_futures else net_premium(strategy, PriceBasis.ENTRY)
     have_all_ltp = all(leg.ltp is not None for leg in legs)
     if have_all_ltp:
-        net_current = None if has_futures else sum(
-            ((leg.ltp if leg.action is Action.SELL else -leg.ltp) * leg.quantity for leg in legs), Decimal(0))
-        unrealized = sum((live_pnl(leg.leg) for leg in legs), Decimal(0))
+        net_current = None if has_futures else net_premium(strategy, PriceBasis.LTP)
+        unrealized = strategy.live_pnl()
     else:
         net_current = None
         unrealized = None
@@ -495,8 +461,8 @@ def _total_row(inputs: ModelInputs, level_set: LevelSet | None, scenario: Scenar
         if per_unit is None:
             every_leg_has_greeks = False
             break
-        raw_position = _position_greeks(per_unit, leg.action, leg.quantity)
-        signed_unit = _position_greeks(per_unit, leg.action, 1)  # already carries the side's sign: not negated again
+        raw_position = position_greeks(per_unit, leg.action, leg.quantity)
+        signed_unit = position_greeks(per_unit, leg.action, 1)  # already carries the side's sign: not negated again
         for name in raw_totals:
             raw_totals[name] += getattr(raw_position, name)
             unit_totals[name] += weight * getattr(signed_unit, name)
@@ -504,7 +470,7 @@ def _total_row(inputs: ModelInputs, level_set: LevelSet | None, scenario: Scenar
         greek_values: dict[str, Decimal | None] = {name: None for name in raw_totals}
         greek_reason = _r("not_all_iv")
     else:
-        greek_values = {name: _round_greek(value) for name, value in raw_totals.items()}
+        greek_values = {name: round_greek(value) for name, value in raw_totals.items()}
         greek_reason = None
 
     cells: dict[object, Cell] = {
@@ -574,9 +540,9 @@ def _total_decay_cell(legs: Sequence[LegInput], inputs: ModelInputs, until: date
         if unit is None:
             return _greek_cell(None, None, None, _r("not_all_iv") if until is not None or unit_of else reason,
                                places=2)
-        raw += _signed(unit, leg.action, leg.quantity)
-        per_unit_total += weight * _signed(unit, leg.action, 1)
-    return _greek_cell(_round_greek(raw), None, per_unit_total, None, places=2, unrounded=raw)
+        raw += signed_position(unit, leg.action, leg.quantity)
+        per_unit_total += weight * signed_position(unit, leg.action, 1)
+    return _greek_cell(round_greek(raw), None, per_unit_total, None, places=2, unrounded=raw)
 
 
 def _checked_leg_greeks(inputs: ModelInputs, leg_greeks: Sequence[Greeks | None] | None) -> list[Greeks | None]:

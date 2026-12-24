@@ -813,9 +813,10 @@ class PaperMonitor:
             session, a.user_ref, t.strategy_id, t.id, "stop_fired_note_real", {"body": body}, at=now,
             restore={"body": real_action_store.REAL_ALERT_BODY_TEMPLATES})
         self.fires += 1
-        # what THIS fire closed: its leg stops (all of them for an index exit) no longer apply. A held book still lists
-        # the legs, so a stop set later covers them again
-        rest = {c: v for c, v in legs.items() if c not in targets}
+        # ADR-336 (proposed): after a LEG stop the legs are read again with the record stored. A held book still lists
+        # every leg (nothing was sent), so the other stops keep watching; a sent basket has no book, and what the record
+        # closed is disarmed. An index exit names the whole position: its fire disarms every stop, as before
+        rest = await self._closing_legs(session, a) if t.kind == "leg_stop" else {}
         gone = await real_action_store.disarm_closed(session, t.strategy_id, rest)
         return {"fired": {t.id}, "cancelled": {x.id for x in gone}}  # a fire disarms what it closed
 

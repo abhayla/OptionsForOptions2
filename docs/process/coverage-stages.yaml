@@ -490,9 +490,16 @@ decisions:
   ADR-328: S6.7         # owner 25 Nov evening: modular-doors phases 3-8 (opposite-side step, Add Selected, per-leg P&L, stale Exit, 446 wording)
   ADR-329: S6.7         # owner 25 Nov late evening: unsaved builder legs kept for the chain trip, Add Selected adds, leaving elsewhere asks
   ADR-330: S6.7         # owner decisions of 25 Nov night on the open choices of the live screen test (S-21 and following)
+  ADR-331: S6.7         # owner 23 Dec: rolls measured from the market, save checks, Shift removed
   ADR-333: S6.7         # proposed: a reached stop on a held position is set again once the price is back
   ADR-334: S6.7         # proposed: a held position takes the broker's average price
   ADR-332: S6.7         # a paper trade keeps the plan it was opened with (owner 23 Dec)
+  ADR-337: 4b           # "at no level" and "max loss is 0" name the charges they leave out (#951, proposed, pending owner read)
+  ADR-338: 4b           # with Add Booked P&L on, the sentences and the ratio describe the whole trade (#957, proposed, pending owner read)
+  ADR-341: 4b           # Max Loss when the worst case is a profit: 0 while building, signed once placed (#959, owner 23 Dec)
+  ADR-335: S6.7         # owner 23 Dec: warn and save a stop past the last close when the market is closed
+  ADR-336: S6.7         # proposed: other held stops keep watching after a reached one; each alert its own line
+  ADR-354: 4b           # the rest of the placed Max Loss: review, switch off, charges not priced, sentences (#959, proposed, pending owner read)
   ADR-340: S6.7         # proposed: a plain line says the background watcher is running (pending owner read)
 
 questions:
@@ -891,14 +898,23 @@ issues:
   "#915": S6.7  # deferred: TR-021: Exit dialog after the API returns: not reproduced, register and ADR-330 (60) disagree
   "#916": S6.7  # deferred: TR-022: Exit sentence when a leg has no live price differs from the test register
   "#917": S6.7  # deferred: TR-039: third adjustment shows Confirm although the plan maximum is reached
+  "#953": S6.7  # deferred: a leg price still being applied can be lost or bypassed by Add to Paper and Save
+  "#960": S6.7  # deferred: smaller slow-connection gaps left after the leg-edit fix (stops, plan sheet, dropped edits)
   "#918": S6.7  # deferred: TR-075: leave-builder question says unsaved leg for a staged removal
   "#919": S6.7  # deferred: Minor review findings on the order, stop and exit messages (PR 913)
   "#925": S6.7  # Watcher: leftovers from the two-expiry review
   "#927": S6.4  # Database link: what a silent tunnel can still break after #631
+  "#948": 4b  # A position that cannot lose after charges shows the charges as its max loss
+  "#951": 4b  # Where losses start says 'At no level' while charges make a loss possible
+  "#957": 4b  # With Add Booked P&L on, the Builder's '?' sentences describe only the open legs
+  "#959": 4b  # deferred: Max Loss tile positive while its sentence says At most 0 (booked profit exceeds open risk)
+  "#964": 4b  # deferred: Breakeven numbers still show while the other figures are being updated
+  "#966": S6.7  # deferred: Stop and exposure warnings: three cases left after 723, 777 and 801
   "#938": S6.7  # A partial exit is refused while the adjustment plan cannot be read
   "#930": S6.7  # deferred: Test-data session still shares playbooks and some lists with real strategies
   "#934": S6.7  # deferred: Live data sockets do not check which website is connecting
   "#935": 4b  # deferred: A delisted contract in a running strategy does not raise a reconciliation block (ADR-058, ADR-018)
+  "#955": S6.7  # deferred: a changed admin default or a deleted playbook is not checked against the roll settings (ADR-331)
 
 # Work items whose status is not done.
 work_items:
