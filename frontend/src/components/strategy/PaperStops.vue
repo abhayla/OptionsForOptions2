@@ -249,8 +249,9 @@ async function saveExit() {
     const fresh = lv.filter((x) => !x.dup)
     const dups = lv.filter((x) => x.dup)
     saved.value = !dups.length ? `Saved: ${line(fresh)}` : !fresh.length ? `Already set: ${line(dups)}` : `Saved: ${line(fresh)}. Already set: ${line(dups)}`
-    above.value = ''
-    below.value = ''
+    // issue 953: a box typed in while this save was out keeps what it shows; only the text that was sent is cleared
+    if (typed(above.value) === (body.above ?? '')) above.value = ''
+    if (typed(below.value) === (body.below ?? '')) below.value = ''
     showSaved((x) => x.kind === 'conditional_exit' && (body.above ? x.direction === 'above' : x.direction === 'below'))
   }
 }
@@ -261,7 +262,7 @@ async function saveStop(leg) {
   if (data) {
     saved.value = `${data.already_set || data.already_armed?.length ? 'Already set' : 'Saved'}: stop ${s.direction} ${levelShown(typed(s.level))}`
     warnedFor = (x) => x.kind === 'leg_stop' && String(x.contract_id) === String(leg.contractId) && x.direction === s.direction && sameLevel(x.level, typed(s.level))
-    setStop(leg.index, { level: '' })
+    if (stopOf(leg.index).level === s.level) setStop(leg.index, { level: '' }) // a newer level typed meanwhile stays
     showSaved((x) => x.kind === 'leg_stop' && String(x.contract_id) === String(leg.contractId) && x.direction === s.direction)
   }
 }

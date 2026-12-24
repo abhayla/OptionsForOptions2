@@ -23,6 +23,7 @@ The user comes from the session (``current_user_ref``), never from the request.
 """
 from __future__ import annotations
 
+import dataclasses
 import datetime
 import logging
 import time
@@ -75,6 +76,7 @@ from ofo.outcome import read_snapshot
 from ofo.outcome.price_text import price_text
 from ofo.outcome.serialize import breakevens_display
 from ofo.outcome.snapshot import forward_strike_ids
+from ofo.outcome.whole_trade_words import WholeTradeWords, closed_words, whole_trade_words
 from ofo.settings import calc
 from ofo.strategy import stored_form as sf
 from ofo.strategy.definition import describe_contract, display_contract
@@ -367,6 +369,14 @@ class PaperExtremes(ApiModel):
     # F-94 (ADR-082 (2)): the round-trip charges inside Max Profit / Max Loss, and the sentence that says so
     extremes_charges: Money | None = None
     extremes_charges_text: CatalogueText | None = None
+    # #957 (ADR-338 proposed): the plain answers and Reward/Risk of the WHOLE trade, from the Max Profit / Max Loss /
+    # breakevens above (booked P&L in, the same charges): the Builder shows these beside those figures
+    what_can_i_make: CatalogueText | None = None
+    what_can_i_lose: CatalogueText | None = None
+    where_do_i_start_losing: CatalogueText | None = None
+    reward_risk: Money | None = None
+    risk_reward: Money | None = None
+    reward_risk_reason: CatalogueText | None = None
     # D-10 (ADR-306 (5)): a fully closed book: "Closed: result Rs X." beside (in place of) the two equal maxima
     closed_text: CatalogueText | None = None
     # ADR-330 (57): a fully closed book also says what its plan was and how it ended (None while any leg is open)
@@ -892,6 +902,8 @@ def _extremes(orders: Sequence[paper_store.StoredOrder], found: dict[int, tracke
     closed_id = "paper_closed_result" if paid is not None else "paper_closed_result_before"
     out["closed_text"] = (render_explanation(closed_id, result=got.max_profit)
                           if closed and isinstance(got.max_profit, Decimal) else None)
+    words = closed_words(out["closed_text"]) if closed else whole_trade_words(underlying, view, terms, got, charges)
+    out |= words.reply_fields()  # #957: the sentences and the ratio of exactly the figures above
     held = None
     nearest = min((terms[p.instrument_id].expiry for p in view.positions if p.net_quantity), default=None)
     if today is not None and nearest == today and split.profit_left_after is not None:
@@ -983,7 +995,8 @@ _ABSENT = {"profit_left": None, "loss_left": None, "max_profit": None, "max_loss
            "breakevens": None, "breakevens_display": None, "breakevens_reason": EXITED,
            "breakevens_reason_text": breakevens_reason_text(EXITED), "breakevens_basis_text": None,
            "breakevens_curve": None, "greeks": None,
-           "greeks_reason": EXITED, "greeks_reason_text": greeks_reason_text(EXITED)}
+           "greeks_reason": EXITED, "greeks_reason_text": greeks_reason_text(EXITED),
+           **{f.name: None for f in dataclasses.fields(WholeTradeWords)}}
 
 
 def _summary(orders: Sequence[paper_store.StoredOrder],  # noqa: PLR0913

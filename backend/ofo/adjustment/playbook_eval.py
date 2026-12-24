@@ -165,6 +165,7 @@ class StrategyState:
     #: never falls back to the live ``max_loss``.
     stop_max_loss: Decimal | str | None = None
     max_profit: Decimal | str | None = None
+    max_profit_at_zero: bool = False  # #692: max_profit is only the value with the index at 0; words only, no rule
     margin: Decimal | None = None  # None = the broker did not state it
     #: B2: True when the margin reply could not be read (``margin_block`` state "failed", or a figure that is not a
     #: number); T-14 then says "could not be read" rather than "not available". Either way ``margin`` is None.
@@ -984,6 +985,18 @@ def _context(body: Mapping, state: StrategyState) -> _Ctx:
     stage = None if state.days_left is None else stage_of(body, state.expiry_kind, state.days_left)
     name = None if stage is None else body["stages"][state.expiry_kind][stage]["name"]
     return _Ctx(body, state, stage, name)
+
+
+def limit_in_force(body: Mapping, state: StrategyState, tid: str) -> Decimal | None:
+    """ADR-331 (5): the value ``tid`` acts on at ``state``'s stage, tightened as the check tightens it, for a reader
+    outside the check. The trigger off, or no value that can be read -> None."""
+    try:
+        if not body["triggers"][tid]["on"]:
+            return None
+        value = _limit(_context(body, state), tid)
+    except (_Missing, KeyError, TypeError, IndexError, ArithmeticError):
+        return None
+    return value if isinstance(value, Decimal) else None
 
 
 def _withheld(state: StrategyState) -> str | None:

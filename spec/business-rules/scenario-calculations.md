@@ -50,8 +50,22 @@ calculation engine.
   is evaluated at level 0 and is always finite; only the upper tail can be UNLIMITED (non-zero slope above the highest
   strike). Example: SELL 23,000 PE at ₹80 × 75 → max loss ₹17,19,000 (not "unlimited"); BUY 24,000 FUT × 75 → max
   loss ₹18,00,000, max profit UNLIMITED. `min_pnl` is the signed minimum of the payoff; max loss is its magnitude
-  when negative, else 0. Breakevens are reported only above 0. Every derived level (breakevens, after-charges
-  breakevens, loss-region edges) is rounded half-even to 0.01 points at its one producer, so no level finer than
+  when negative, else 0. Charges (ADR-082 (2)) come off `min_pnl` before that floor, never on top of it (issue #948):
+  BUY 75 × 23,000 CE @ 50, SELL 75 × 23,200 CE @ 60 has `min_pnl` +₹750, so with ₹47.71 of charges max loss is ₹0
+  (not ₹47.71), and with ₹800 it is ₹50. Breakevens and loss regions are those of the payoff before charges, so an
+  answer that no level loses always names the charges it leaves out (issue #951, ADR-337 proposed). A paper trade shown with its booked P&L is one
+  P&L everywhere: booked in, its charges off (ADR-263), so its maximums, breakevens, loss regions, sentences and
+  Reward/Risk all move by the same flat amount (issue #957, ADR-338 proposed): that spread @ 50/50 with −₹5,000 booked
+  and ₹47.71 of charges loses at most ₹5,047.71, below 23,067.30, not "at no level". When the worst result
+  is above zero, Max Loss is 0 while building and the signed worst result after the trade is placed (ADR-341): the
+  ₹50 / ₹60 spread above shows 0, then **+702.29**. As built, "placed" is a paper trade; a real position has no paper
+  book and keeps 0. Proposed, pending owner read (ADR-354): the adjustment review shows 0; the sentence and the
+  Reward/Risk reason beside a placed trade's Max Loss say the same signed result; when the charges are not priced (one
+  open leg without a live price is enough) the figure stays signed and the sentence says "before charges and taxes";
+  with "Add Booked P&L" off the open legs follow the same rule only while they are exactly the open paper fills and
+  their charges are priced, else 0; with it on, an edited leg set still shows the saved trade's figure; booked P&L that
+  could not be read never makes Max Loss a profit. Breakevens are
+  reported only above 0. Every derived level (breakevens, after-charges breakevens, loss-region edges) is rounded half-even to 0.01 points at its one producer, so no level finer than
   paise reaches a later calculation (F-75).
 
 ## 4. Scenario levels and views (Q33, Q33A–Q33D — owner answers, T1 #83–#118)

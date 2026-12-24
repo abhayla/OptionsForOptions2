@@ -139,38 +139,62 @@ async def test_plan_watch_connections_held_while_the_rest_reader_stalls(world):
     assert len(reads) == POOL, "the REST reader was not reached: the measurement proves nothing"
 
 
-async def test_thread_executor_stalled_by_broker_reads_does_not_slow_health_or_the_paper_read(world):
-    """Measured (not a gate on plan-watch): 20 plan-watch requests whose REST read sits in ``asyncio.to_thread`` for 4 s
-    (the Kite urllib read's shape). Reports whether /health and the paper GET slow down while the default executor is
-    busy. Neither uses a thread, so both are asserted fast."""
+async def test_thread_executor_stalled_by_broker_reads_does_not_slow_health_or_the_paper_read(world, monkeypatch):
+    """Measured (not a gate on plan-watch): 20 plan-watch requests whose REST read sits in ``asyncio.to_thread`` (the
+    Kite urllib read's shape) until the test lets go. Reports whether /health and the paper GET slow down while EVERY
+    thread of the default executor is busy with one. Neither uses a thread, so both are asserted to answer.
+
+    The threads are held by an event, not by a fixed sleep (24 Dec): a 4 s sleep equalled the price budget, and plan
+    watch's own earlier thread reads queue behind the sleepers, so the measurement began just as every sleep and budget
+    ran out and timed 20 requests finishing together (main red on GitHub, and locally the reader was never reached)."""
     import os  # noqa: PLC0415
+    import threading  # noqa: PLC0415
     import time as _time  # noqa: PLC0415
+    from concurrent.futures import ThreadPoolExecutor  # noqa: PLC0415
 
     app, sid, _calls = world
     from ofo.marketdata.spot_source import SourceReading, SourceState  # noqa: PLC0415 - NOT_FOUND: no reading
+    from ofo_app import price_budget  # noqa: PLC0415
     from ofo_app.routes.adjustment import get_rest_spot_reader  # noqa: PLC0415
 
-    entered: list[str] = []
+    monkeypatch.setattr(price_budget, "PRICE_BUDGET_S", 120.0)  # no request is cut, and finishes, mid-measurement
+    workers, many = 8, 20
+    pool = ThreadPoolExecutor(workers)  # the same size on any machine
+    loop = asyncio.get_running_loop()
+    before = loop._default_executor
+    loop.set_default_executor(pool)  # the loop is the whole session's: put back below
+    release = threading.Event()
+    holding: list[str] = []
 
-    async def threaded(_name):
-        entered.append(_name)
-        await asyncio.to_thread(_time.sleep, 4)
+    def broker_read(name):
+        holding.append(name)
+        release.wait(60)
+
+    async def threaded(name):
+        await asyncio.to_thread(broker_read, name)
         return SourceReading(SourceState.NOT_FOUND)
 
     app.dependency_overrides[get_rest_spot_reader] = lambda: threaded
-    many = 20
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://t") as ac:
         tasks = [asyncio.create_task(ac.get(f"/api/strategies/{sid}/plan-watch")) for _ in range(many)]
-        # every request has reached its threaded read (its connection is given back before it, D-36 (c)); the 4 s
-        # threads keep the default executor busy, which is the state asked about
-        await _until_reached(lambda: len(entered) >= many, "executor test")
-        began = time.monotonic()
-        health = await asyncio.wait_for(ac.get("/health"), HEALTH_LIMIT_S)
-        h_took = time.monotonic() - began
-        began = time.monotonic()
-        book = await ac.get(f"/paper/strategies/{sid}")
-        p_took = time.monotonic() - began
-        replies = await asyncio.gather(*tasks)
-    print(f"POOLMEASURE executor cpus={os.cpu_count()} plan-watch x{many} in threads 4s: health={h_took:.2f}s "
+        try:
+            # every thread is inside a broker read (each request gave its connection back first, D-36 (c)) and every
+            # other request waits for a thread, so nothing but the measured call is on the event loop
+            await _until_reached(lambda: len(holding) >= workers and pool._work_queue.qsize() >= many - workers,
+                                 "executor test")
+            began = _time.monotonic()
+            health = await asyncio.wait_for(ac.get("/health"), HEALTH_LIMIT_S)
+            h_took = _time.monotonic() - began
+            began = _time.monotonic()
+            book = await asyncio.wait_for(ac.get(f"/paper/strategies/{sid}"), REACH_LIMIT_S)
+            p_took = _time.monotonic() - began
+            assert not release.is_set() and len(holding) == workers  # the threads stayed busy throughout
+        finally:
+            release.set()
+            replies = await asyncio.gather(*tasks, return_exceptions=True)
+            loop._default_executor = before
+            pool.shutdown()
+    assert not [r for r in replies if isinstance(r, BaseException)], replies
+    print(f"POOLMEASURE executor cpus={os.cpu_count()} plan-watch x{many}, {workers} held: health={h_took:.2f}s "
           f"paper_get={p_took:.2f}s plan_watch_statuses={sorted({r.status_code for r in replies})}")
     assert health.status_code == 200 and book.status_code == 200  # noqa: PLR2004

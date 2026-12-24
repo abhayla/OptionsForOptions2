@@ -87,7 +87,7 @@ async function run(request) {
   busy.value = true
   try {
     const { data } = await api.post(request.path, request.body)
-    const loaded = data.legs.map((leg, i) => builderLeg(leg, data.underlying, i))
+    const loaded = data.legs.map((leg) => builderLeg(leg, data.underlying))
     const { legs, failure } = await priced(loaded, data.underlying)
     if (mine !== loadSeq) return
     errorParts.value = failure

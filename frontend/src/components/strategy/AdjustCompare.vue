@@ -171,6 +171,16 @@
         <AdjustWhatChanges v-for="x in whatChanges" :id="x.a.id" :key="x.a.id" :name="x.a.name ?? x.a.id" :block="x.block" />
       </div>
 
+      <!-- ADR-331 (7): every roll says which setting picked its strike; the words are the server's -->
+      <div v-if="picks.length" class="rounded-lg border border-line bg-surface p-3" data-testid="adjust-picks">
+        <h3 class="text-sm font-semibold">How each strike was picked</h3>
+        <ul class="mt-1 text-sm">
+          <li v-for="p in picks" :key="p.id" :data-testid="`adjust-pick-how-${p.id}`">
+            <span class="font-semibold">{{ p.name }}</span>: {{ p.words }}<span v-for="n in p.notes" :key="n" class="block text-ink-muted">{{ n }}</span>
+          </li>
+        </ul>
+      </div>
+
       <div v-if="refused.length || notOffered.length" class="rounded-lg border border-line bg-surface p-3" data-testid="adjust-refused">
         <h3 class="text-sm font-semibold">Not offered for this strategy now</h3>
         <ul class="mt-1 text-sm">
@@ -295,6 +305,8 @@ const refused = computed(() => (view.value ? refusedApproaches(view.value) : [])
 // ADR-297: approaches withheld at the adjustment limit; they are not in the table, so they take no part in "Showing N of M"
 const notOffered = computed(() => reply.value?.not_offered ?? [])
 const pickable = computed(() => kept.value.filter((x) => !isNoChange(x.a)))
+const picks = computed(() => kept.value.map(({ a }) => ({ id: a.id, name: a.name ?? a.id, words: a.setting_words ?? '', notes: (a.warnings ?? []).map((w) => w?.what_happened).filter(Boolean) }))
+  .filter((p) => p.words || p.notes.length))
 watch(pickable, (list) => { if (!list.some((x) => x.a.id === pick.value)) pick.value = list[0]?.a.id ?? '' }, { immediate: true })
 
 const chartLines = computed(() => {

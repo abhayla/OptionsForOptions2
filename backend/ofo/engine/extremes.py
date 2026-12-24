@@ -30,7 +30,14 @@ from decimal import Decimal
 from typing import Literal
 
 from ofo.engine.legs import Action, Instrument, Leg
-from ofo.engine.metrics import UNLIMITED, MultiExpiryError, breakevens_with_shift, strategy_metrics
+from ofo.engine.metrics import (
+    UNLIMITED,
+    LossRegion,
+    MultiExpiryError,
+    breakevens_with_shift,
+    loss_regions_after_charges,
+    strategy_metrics,
+)
 from ofo.engine.orderbook import BookView, NetPosition, PaperOrder, net_positions
 from ofo.engine.strategy import Strategy
 
@@ -207,6 +214,8 @@ class BookBreakevens:
     an empty tuple is a real answer (the payoff never crosses zero)."""
     levels: tuple[Decimal, ...] | None
     reason: ExtremesReason | None
+    #: #957: where the same P&L (booked in, less the same charges) is below zero; None exactly when ``levels`` is None
+    loss_regions: tuple[LossRegion, ...] | None = None
 
 
 def book_breakevens(view: BookView, terms: Mapping[str, ContractTerms],
@@ -226,6 +235,8 @@ def book_breakevens(view: BookView, terms: Mapping[str, ContractTerms],
         return BookBreakevens(None, MULTI_EXPIRY)
     try:
         strategy = _strategy(open_, terms, {p.instrument_id: Decimal(0) for p in open_})
-        return BookBreakevens(breakevens_with_shift(strategy, view.cash - charges), None)
+        shift = view.cash - charges  # one flat amount for the levels and the loss regions
+        return BookBreakevens(breakevens_with_shift(strategy, shift), None,
+                              loss_regions_after_charges(strategy, -shift))
     except MultiExpiryError:
         return BookBreakevens(None, MULTI_EXPIRY)

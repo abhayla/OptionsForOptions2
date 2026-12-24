@@ -8,6 +8,8 @@
   <Modal :open="open" :title="title" fallback-focus="[data-testid='add-to-paper']" data-testid="paper-confirm" @close="emit('cancel')">
     <!-- F1b W-25 (1366 x 768): the page's one line about a staged change the Exit all discards comes FIRST: the body scrolls, and below the rows it was out of sight while Confirm stayed in view -->
     <p v-if="note" class="mb-3 text-sm font-medium text-warn" role="status" data-testid="paper-discard-note">{{ note }}</p>
+    <!-- issue 953: while the post is out no box of the list can change, so what it shows is what was sent -->
+    <fieldset :disabled="busy" class="contents">
     <ul class="text-sm" data-testid="paper-orders">
       <li v-for="(row, i) in rows" :key="row.key" class="flex flex-wrap items-center gap-2 border-b border-line py-2" data-testid="paper-order">
         <Chip :kind="row.side === 'BUY' ? 'buy' : 'sell'" :label="row.side === 'BUY' ? 'B' : 'S'" />
@@ -60,6 +62,7 @@
     <label v-if="notLiveLine" class="mt-3 flex items-start gap-2 text-sm font-medium text-warn" data-testid="paper-not-live">
       <input v-model="notLiveAck" type="checkbox" class="mt-1" data-testid="paper-not-live-ack" />{{ notLiveLine }}
     </label>
+    </fieldset>
     <!-- Owner 28 Nov (ADR-330 (58)): a REAL position's dialog says before the press that the action is only stored; never "not a real trade" -->
     <p v-if="kindLocked" class="mt-3 text-sm font-semibold text-red-700" role="alert" data-testid="kind-locked">{{ KIND_UNREAD_LINE }}</p>
     <p v-else-if="isReal" class="mt-3 text-sm font-semibold text-warn" role="note" data-testid="real-not-sent">{{ realDialogText }}</p>

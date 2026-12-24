@@ -19,10 +19,11 @@ from ofo_app.routes.adjustment import as_of_market, priced_approach, take_profit
 
 def _run(a: str, whole: D, paid: D, rates=t.RATES):
     tr, mk, spot = t.inputs(t.load("ADJ-10"))
-    built0, _ = priced_approach("A-24", as_of_market(tr, mk), mk, spot, t.RATES, t.PREFS.approach, roll_basis=t.BASIS)
+    built0, _ = priced_approach("A-24", as_of_market(tr, mk), mk, spot, t.RATES, t.PREFS.approach, roll_basis=t.BASIS,
+        alerts={})
     open_part = sum(((c.exit - c.entry) * c.quantity * (1 if c.side == "BUY" else -1) for c in built0.closed), D(0))
     tr = as_of_market(replace(tr, booked=whole - open_part, paid_charges=paid), mk)
-    return priced_approach(a, tr, mk, spot, rates, t.PREFS.approach, roll_basis=t.BASIS)
+    return priced_approach(a, tr, mk, spot, rates, t.PREFS.approach, roll_basis=t.BASIS, alerts={})
 
 
 @pytest.mark.parametrize("a", ["A-24", "A-25"])
@@ -99,7 +100,8 @@ def test_charges_unreadable_is_refused_with_its_own_reason(a):
 @pytest.mark.parametrize("a", ["A-24", "A-25"])
 async def test_the_place_route_refuses_a_take_profit_basket_at_an_after_charges_loss(a, monkeypatch):
     tr, mk, spot = t.inputs(t.load("ADJ-10"))
-    built0, _ = priced_approach("A-24", as_of_market(tr, mk), mk, spot, t.RATES, t.PREFS.approach, roll_basis=t.BASIS)
+    built0, _ = priced_approach("A-24", as_of_market(tr, mk), mk, spot, t.RATES, t.PREFS.approach, roll_basis=t.BASIS,
+        alerts={})
     open_part = sum(((c.exit - c.entry) * c.quantity * (1 if c.side == "BUY" else -1) for c in built0.closed), D(0))
     tr = replace(tr, booked=D("61.75") - open_part, paid_charges=D("403.45"))
 
@@ -140,7 +142,8 @@ async def test_the_paper_place_helper_refuses_with_the_sentence_and_passes_an_or
     from ofo_app import user_preferences_store as ups  # noqa: PLC0415
     from ofo_app.routes import paper  # noqa: PLC0415
     tr, mk, spot = t.inputs(t.load("ADJ-10"))
-    built0, _ = priced_approach("A-24", as_of_market(tr, mk), mk, spot, t.RATES, t.PREFS.approach, roll_basis=t.BASIS)
+    built0, _ = priced_approach("A-24", as_of_market(tr, mk), mk, spot, t.RATES, t.PREFS.approach, roll_basis=t.BASIS,
+        alerts={})
     open_part = sum(((c.exit - c.entry) * c.quantity * (1 if c.side == "BUY" else -1) for c in built0.closed), D(0))
     tr = replace(tr, booked=D("61.75") - open_part, paid_charges=D("403.45"))
 
