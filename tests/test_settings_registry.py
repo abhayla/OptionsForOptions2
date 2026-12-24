@@ -114,3 +114,19 @@ def test_an_extra_field_beside_a_good_entry_and_at_the_file_level_is_refused():
         parse_registry(_text(ROW | {"note": "x"}))
     with pytest.raises(RegistryError, match="unknown field"):
         parse_registry(json.dumps({"schema": 1, "settings": [ROW], "extra": 1}))
+
+
+CHOICE = ROW | {"unit": "choice", "type": "integer", "min": "1", "max": "2", "default": "1"}
+
+
+def test_choices_name_every_number_and_offered_defaults_to_true():
+    s = parse_registry(_text(CHOICE | {"choices": [["1", "A"], ["2", "B"]]}))[ROW["key"]]
+    assert s.choices == ((Decimal(1), "A"), (Decimal(2), "B")) and s.offered is True
+    assert parse_registry(_text(CHOICE | {"offered": False}))[ROW["key"]].offered is False
+
+
+@pytest.mark.parametrize("bad", [{"choices": [["1", "A"]]}, {"choices": [["2", "B"], ["1", "A"]]},
+                                 {"choices": [["1", ""], ["2", "B"]]}, {"choices": "A"}, {"offered": "no"}])
+def test_a_bad_choice_list_or_offered_flag_is_refused(bad):
+    with pytest.raises(RegistryError):
+        parse_registry(_text(CHOICE | bad))
