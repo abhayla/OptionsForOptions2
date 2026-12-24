@@ -36,7 +36,14 @@ from ofo_app.routes.adjustment_preferences import UserPreferences, UserValuesIn
 from ofo_app.routes.broker import current_user_ref
 from ofo_app.routes.monitoring_status import get_reader
 from ofo_app.routes.outcome import MarketContext, get_market_context, load_charge_rates
-from ofo_app.routes.plan_watch import BatchReads, PlanWatchOut, prefetch, watch_of
+from ofo_app.routes.plan_watch import (
+    BatchReads,
+    ExitReader,
+    PlanWatchOut,
+    get_exit_reader,
+    prefetch,
+    watch_of,
+)
 
 log = logging.getLogger(__name__)
 router = APIRouter(route_class=ClosedRoute)
@@ -86,14 +93,16 @@ def _with_shared_reads(tracked_reader: TrackedReader, reads: BatchReads) -> Trac
     return tracked_reader
 
 
-def _once(clock: CheckClock) -> CheckClock:
-    """The request's one "now": the database clock is read once for all rows."""
+def _running(clock: CheckClock) -> CheckClock:
+    """The database clock is read once for all rows and then runs on by this process's monotonic clock, so each row is
+    judged on its own time (a heartbeat or result written during a slow batch is not "from the future")."""
+    started = time.monotonic()
     seen: list[datetime.datetime] = []
 
     async def now(db: Any) -> datetime.datetime:
         if not seen:
             seen.append(await clock(db))
-        return seen[0]
+        return seen[0] + datetime.timedelta(seconds=time.monotonic() - started)
     return now
 
 
@@ -109,12 +118,13 @@ async def plan_watch_batch(  # noqa: PLR0913 - FastAPI dependencies, one per inp
         prefs: UserPreferences, user_values: UserValuesIn,
         monitoring: Annotated[Any, Depends(get_reader)],
         results: Annotated[Any, Depends(get_result_reader)],
-        clock: Annotated[CheckClock, Depends(get_check_clock)]) -> PlanWatchBatchOut:
+        clock: Annotated[CheckClock, Depends(get_check_clock)],
+        exits: Annotated[ExitReader, Depends(get_exit_reader)]) -> PlanWatchBatchOut:
     items: list[dict] = []
     deadline = time.monotonic() + BATCH_BUDGET_S
     ids = _ids_of(strategy_ids)
     reads = BatchReads()
-    clock = _once(clock)
+    clock = _running(clock)
     try:
         reads = await prefetch(db, ids, user_ref)  # I-48: the shared reads, once (a failure: each row reads its own)
         try:
@@ -131,7 +141,7 @@ async def plan_watch_batch(  # noqa: PLR0913 - FastAPI dependencies, one per inp
                 watch = await asyncio.wait_for(
                     watch_of(sid, db=db, user_ref=user_ref, tracked_reader=tracked_reader, market_reader=market_reader,
                              rest_reader=rest_reader, ctx=ctx, rates=rates, prefs=prefs, user_values=user_values,
-                             monitoring=monitoring, results=results, clock=clock, reads=reads), left)
+                             monitoring=monitoring, results=results, clock=clock, exits=exits, reads=reads), left)
                 items.append({"strategy_id": sid, "state": "ok", "watch": watch})
             except asyncio.CancelledError:
                 raise

@@ -6,6 +6,7 @@ Real case (plan rows I-48, I-08): the Positions page asked for nine running trad
 """
 from __future__ import annotations
 
+import datetime
 import types
 from decimal import Decimal
 
@@ -249,6 +250,20 @@ async def test_the_query_count_does_not_grow_with_the_number_of_rows(app_db_url,
     _b, _s, three = await _batch_and_singles(ids[:3], single_for=[])
     _b, _s, nine = await _batch_and_singles(ids, single_for=[])
     assert three == nine, f"3 rows: {three} queries, 9 rows: {nine}"
+
+
+def test_a_setting_dated_after_the_asked_time_is_not_in_force_from_memory():
+    """``_in_force`` answers the settings statement from the combined read: a future-dated row never applies."""
+    from ofo_app import plan_watch_prefetch as pf  # noqa: PLC0415
+
+    at = datetime.datetime(2026, 11, 27, 5, 0, tzinfo=datetime.UTC)
+    day = datetime.timedelta(days=1)
+
+    def row(key, value, when):
+        return types.SimpleNamespace(key=key, value=value, effective_from=when)
+    rows = [row("a", "tomorrow", at + day), row("a", "now", at), row("a", "old", at - day),
+            row("b", "tomorrow", at + day)]  # (key, newest first), as the combined read orders them
+    assert [(r.key, r.value) for r in pf._in_force(rows, at)] == [("a", "now")]
 
 
 def test_every_statement_copy_equals_the_stores_own():

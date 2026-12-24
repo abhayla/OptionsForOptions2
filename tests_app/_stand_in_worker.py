@@ -31,6 +31,7 @@ from ofo_app.routes.adjustment_preferences import UserPreferences, UserValuesIn
 from ofo_app.routes.broker import current_user_ref
 from ofo_app.routes.monitoring_status import get_reader
 from ofo_app.routes.outcome import MarketContext, get_market_context, load_charge_rates
+from ofo_app.routes.plan_watch import get_exit_reader
 
 EVERY = Decimal(30)
 
@@ -113,6 +114,15 @@ async def _monitoring() -> Any:
     return watching
 
 
+async def _exits(request: Request) -> Any:
+    """The paper monitor beside it says it judges the asked strategies' exits."""
+    given = request.path_params.get("strategy_id") or request.query_params["strategy_ids"]
+
+    async def judged(_now: Any) -> frozenset[int]:
+        return frozenset(int(x) for x in str(given).split(",") if x.strip())
+    return judged
+
+
 def stand_in_worker(app: Any, *, remember: bool = False,
                     age: datetime.timedelta = datetime.timedelta()) -> Any:
     """``app`` with a worker that is alive and has checked every strategy it is asked about. Only the adjustment-check
@@ -124,4 +134,5 @@ def stand_in_worker(app: Any, *, remember: bool = False,
     app.dependency_overrides[route.get_check_clock] = _clock
     app.dependency_overrides[route.get_result_reader] = _results
     app.dependency_overrides[get_reader] = _monitoring
+    app.dependency_overrides[get_exit_reader] = _exits
     return app

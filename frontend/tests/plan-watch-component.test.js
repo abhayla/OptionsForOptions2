@@ -294,4 +294,13 @@ describe('PlanWatch.vue: the plan lines are the background worker\'s check (REQ-
     expect(t(w, 'plan-watch-as-of').text()).toBe('As of 10:40:00 AM IST')
     expect(t(w, 'plan-watch-not-watched').exists()).toBe(false)
   })
+  it('paused badge on the row, a Stops-panel exit still judged: the plan line reads Paused, the armed line keeps Watching under its own heading', async () => {
+    const armed = line({ key: 'trigger-1', kind: 'index_exit', section: 'armed', label: 'NIFTY at or above', unit: 'index_points' })
+    replies = [ok(SERVER({ monitoring: paused, armed_heading: 'Armed in the Stops panel', lines: [line({ state: 'paused' }), armed] }))]
+    const w = mountIt({ unwatched: true })
+    await flushPromises()
+    expect(t(w, 'plan-watch-plan').find('[data-testid="pw-state"]').text()).toBe('Paused')
+    expect(t(w, 'plan-watch-armed-heading').text()).toBe('Armed in the Stops panel')
+    expect(t(w, 'plan-watch-armed').find('[data-testid="pw-state"]').text()).toBe('Watching')
+  })
 })

@@ -641,6 +641,8 @@ class WorkerCheck:
     found: check_results.CheckResult | None = None  # the shown check; None = no check is shown
     #: the monitoring answer; None = nothing is checked (no plan, or the user's pause), so it was not asked
     entry: monitoring_state.Entry | None = None
+    #: the time the check was read at (the route's clock)
+    now: datetime.datetime | None = None
 
 
 async def worker_check(  # noqa: PLR0913 - the route's inputs, passed on
@@ -659,7 +661,7 @@ async def worker_check(  # noqa: PLR0913 - the route's inputs, passed on
     today = now.astimezone(IST).date()
     if resolved.body is None or reply["paused"] is not None:  # nothing is checked: the open records only
         reply["results"] = await record_rows(db, user_ref, strategy_id, wording, today)  # no "As of": no check
-        return WorkerCheck(reply_of(reply), resolved, tracked)
+        return WorkerCheck(reply_of(reply), resolved, tracked, now=now)
     fingerprint = await inputs_fingerprint(db, user_ref, strategy_id, resolved=resolved, tracked=tracked,
                                            prefs=prefs, user_values=user_values, rates=rates, now=now)
     await release_connection(db)  # D-36 (c): the bus is waited on without the request's database connection
@@ -670,7 +672,8 @@ async def worker_check(  # noqa: PLR0913 - the route's inputs, passed on
     found = None
     if entry.status == monitoring_state.ACTIVE or entry.reason not in NO_RESULT_REASONS:
         found = await results(strategy_id, now, fingerprint)
-        if found is not None and entry.status == monitoring_state.ACTIVE \
+        # the worker's own word, not the entry's: a pause added by the exit report leaves the worker watching
+        if found is not None and (entry.status == monitoring_state.ACTIVE or entry.worker_active) \
                 and check_results.too_old(found.at, found.every, now):
             found = None  # watching, yet no check for this long: never shown as current
         if found is None:
@@ -681,7 +684,7 @@ async def worker_check(  # noqa: PLR0913 - the route's inputs, passed on
         reply["results"] = await record_rows(db, user_ref, strategy_id, wording, today)
     else:
         reply |= await result_reply(db, user_ref, strategy_id, resolved, found, now)
-    return WorkerCheck(reply_of(reply), resolved, tracked, found, entry)
+    return WorkerCheck(reply_of(reply), resolved, tracked, found, entry, now)
 
 
 async def run_check(  # noqa: PLR0913 - the route's inputs, passed on

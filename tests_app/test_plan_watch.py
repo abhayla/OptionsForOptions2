@@ -540,16 +540,98 @@ async def test_market_closed_shows_the_last_check_with_its_time_and_nothing_read
     assert after["T-06"]["state"] == "fired"
 
 
-@pytest.mark.parametrize("why", ["index_not_live", "leg_not_live", "exits_not_checked_yet", "index_exits_not_run",
-                                 "book_not_read", "exit_not_priced"])
-async def test_an_armed_line_never_reads_watching_while_its_exit_is_not_being_judged(app_db_url, monkeypatch, why):  # noqa: F811
-    sid = await _seeded(app_db_url, monkeypatch, "ADJ-01")
+#: one time for the route's clock and the monitor's report in the tests that write a real report
+REPORT_NOW = datetime.datetime(2026, 11, 27, 5, 0, tzinfo=datetime.UTC)
+OTHER_SID = 987654
+
+
+async def _publish_report(client, sid: int, report: str, now: datetime.datetime) -> None:
+    """The paper monitor's own report, written by its own publisher (or not at all, or garbage)."""
+    publisher = monitoring_state.ExitsPublisher(client)
+    if report == "judged":
+        await publisher.publish([sid], {}, now)
+    elif report == "not_run":
+        await publisher.publish([sid], {sid: monitoring_state.INDEX_NOT_LIVE}, now)
+    elif report == "stale":
+        await publisher.publish([sid], {}, now - datetime.timedelta(seconds=300))
+    elif report == "another_trade":
+        await publisher.publish([OTHER_SID], {}, now)
+    elif report == "unreadable":
+        await client.hset(monitoring_state.exit_slots_key(), "m", "not json")
+
+
+@pytest.mark.parametrize("report", ["judged", "none", "not_run", "stale", "another_trade", "unreadable"])
+@pytest.mark.parametrize("trade", ["worker_down", "no_plan"])
+async def test_an_armed_line_reads_watching_only_on_the_monitors_own_report(
+        app_db_url, monkeypatch, redis_url, trade, report):  # noqa: F811
+    """The API's monitor judges the Stops-panel exits, not the worker: whatever the worker's state (down) and with no
+    plan (no monitoring read at all), an armed line reads "watching" only when the monitor's report says so."""
+    from ofo_app import feed_bus  # noqa: PLC0415
+    from ofo_app.main import create_app  # noqa: PLC0415
+    from ofo_app.routes import plan_watch as route  # noqa: PLC0415
+
+    plan = trade == "worker_down"
+    sid = await _seeded(app_db_url, monkeypatch, "ADJ-01" if plan else "ADJ-43", plan=plan)
     await _arm(app_db_url, sid)
-    status, out = await _watch_as(sid, ("paused", "stale", why))
-    assert status == OK, out
-    armed = _armed_only(out)
-    states = {x["state"] for x in armed}  # a leg the file's earlier tests exited has no price: "not_computable"
-    assert "paused" in states and states <= {"paused", "not_computable"}, armed
+    monkeypatch.setenv("FEED_MODE", "bus")
+    monkeypatch.setenv("REDIS_URL", redis_url)
+    client = feed_bus.new_client(redis_url)
+    await client.flushdb()
+    await _publish_report(client, sid, report, REPORT_NOW)
+    await client.aclose()
+    _reset_engine()
+    app = stand_in_worker(create_app())
+    app.dependency_overrides.pop(route.get_exit_reader)  # the real reader of the report
+
+    async def clock():
+        async def now(_db):
+            return REPORT_NOW
+        return now
+
+    async def monitoring():
+        async def read(ids, _now):
+            return {i: monitoring_state.Entry(i, "paused", monitoring_state.WORKERS_DOWN, "", None) for i in ids}
+        return read
+    app.dependency_overrides[check_route.get_check_clock] = clock
+    app.dependency_overrides[get_reader] = monitoring
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://t") as ac:
+        single = (await ac.get(f"/api/strategies/{sid}/plan-watch")).json()
+        row = (await ac.get(f"/api/plan-watch?strategy_ids={sid}")).json()["items"][0]["watch"]
+    await app_db.close_db()
+    for out in (single, row):
+        armed = _armed_only(out)
+        states = {x["state"] for x in armed}  # a leg an earlier test exited has no price: "not_computable"
+        said = "watching" if report == "judged" else "paused"
+        assert said in states and states <= {said, "not_computable"}, armed
+
+
+async def test_an_old_check_is_dropped_while_the_worker_is_active_and_only_the_exits_are_paused(
+        app_db_url, monkeypatch, redis_url):  # noqa: F811
+    """The exit report turns an ACTIVE entry paused; the worker itself is still watching, so the age rule applies."""
+    from ofo_app import feed_bus  # noqa: PLC0415
+    from ofo_app.main import create_app  # noqa: PLC0415
+
+    sid = await _seeded(app_db_url, monkeypatch, "ADJ-01")
+    client = feed_bus.new_client(redis_url)
+    await client.flushdb()
+
+    async def monitoring():
+        async def read(ids, now):
+            await _publish_report(client, sid, "not_run", now)
+            active = {i: monitoring_state.Entry(i, monitoring_state.ACTIVE, "", "", None) for i in ids}
+            return await monitoring_state._with_index_exits(client, active, now)
+        return read
+    _reset_engine()
+    app = stand_in_worker(create_app(), age=datetime.timedelta(seconds=301))
+    app.dependency_overrides[get_reader] = monitoring
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://t") as ac:
+        watch = (await ac.get(f"/api/strategies/{sid}/plan-watch")).json()
+        checked = (await ac.get(f"/api/strategies/{sid}/adjustment-check")).json()
+    await app_db.close_db()
+    await client.aclose()
+    for out in (watch, checked):
+        assert out["monitoring"]["reason"] == "stale" and out["not_checked_text"] == NOT_CHECKED, out
+        assert out["as_of"] is None, out
 
 
 async def test_the_route_computes_no_check_and_reads_no_price_without_an_armed_trigger(app_db_url, monkeypatch):  # noqa: F811

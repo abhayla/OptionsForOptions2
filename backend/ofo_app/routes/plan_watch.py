@@ -20,7 +20,9 @@ unreadable -> no side judged closed, the rule keeps its state). In EVERY state a
 "fired" (ADR-309).
 
 Answer states of an armed line: prices not live, no spot, or the user's pause -> "paused" and no ``now`` (absent, never
-0); the monitor reports the trade's exits as not judged -> "paused". The price reads (market, REST index quote) not
+0); "watching" only while the monitor's own exit report says this trade's exits are being judged, whatever the worker
+says and with or without a plan (no report, an unreadable or old one, the trade not named, no bus -> "paused"). The
+price reads (market, REST index quote) not
 answered within ``price_budget.PRICE_BUDGET_S`` (``watch_of`` wraps the readers) are cancelled and read as "not
 connected"; the cut REST read is shielded (only the waiting request is cancelled, the shared read finishes).
 
@@ -51,7 +53,16 @@ from ofo.strategy.definition import display_contract
 from sqlalchemy.exc import SQLAlchemyError
 
 from ofo_app import adjustment_check as check
-from ofo_app import monitoring_state, paper_book, paper_trigger_store, price_budget, step_timing, tracked_contracts
+from ofo_app import (
+    feed_bus,
+    feed_mode,
+    monitoring_state,
+    paper_book,
+    paper_trigger_store,
+    price_budget,
+    step_timing,
+    tracked_contracts,
+)
 from ofo_app.adjustment_readers import Prefetched
 from ofo_app.api_models import ApiModel, CatalogueText, Identifier, Money
 from ofo_app.db import get_db, release_connection
@@ -83,10 +94,6 @@ from ofo_app.strategy_refused import StrategyRefused
 log = logging.getLogger(__name__)
 router = APIRouter(route_class=ClosedRoute)
 _NOT_AVAILABLE = "user_input_request_not_available"
-#: the monitoring ``why`` codes under which the API's monitor is not judging this trade's armed exits (REQ-115 AC-6)
-EXITS_NOT_JUDGED = frozenset({
-    monitoring_state.INDEX_NOT_LIVE, monitoring_state.LEG_NOT_LIVE, monitoring_state.EXIT_NOT_PRICED,
-    monitoring_state.INDEX_EXITS_NOT_RUN, monitoring_state.EXITS_NOT_CHECKED_YET, monitoring_state.BOOK_NOT_READ})
 PERCENT = Decimal(100)
 SHOWN_PCT = HUNDREDTH
 _PCT_UNIT = "%"
@@ -229,6 +236,24 @@ class PlanWatchOut(ApiModel):
     monitoring: MonitoringOut | None = None
     not_checked_text: CatalogueText | None = None  # the worker is alive and has no check of the strategy as it is now
     lines: list[WatchLineOut]
+
+
+ExitReader = Callable[[datetime.datetime], Any]
+
+
+async def read_judged(now: datetime.datetime) -> frozenset[int]:
+    """The seam a test replaces: the Redis read of the monitor's exit report. No bus = no report = nothing claimed."""
+    if feed_mode.feed_mode() != feed_mode.BUS:
+        return frozenset()
+    client = feed_bus.new_client(feed_mode.redis_url())
+    try:
+        return await monitoring_state.read_judged(client, now)
+    finally:
+        await client.aclose()  # type: ignore[attr-defined]
+
+
+async def get_exit_reader() -> ExitReader:
+    return read_judged
 
 
 def _q(v: Decimal | None) -> Decimal | None:
@@ -483,7 +508,7 @@ def _remember_kind(reads: BatchReads, run: CheckRun) -> None:
 async def watch_of(  # noqa: PLR0913 - the route's inputs, passed on
         strategy_id: int, *, db: Any, user_ref: str, tracked_reader: TrackedReader, market_reader: MarketReader,
         rest_reader: RestSpotReader, ctx: MarketContext | None, rates: ChargeRates | None, prefs: Any,
-        user_values: Any, monitoring: Any, results: ResultReader, clock: CheckClock,
+        user_values: Any, monitoring: Any, results: ResultReader, clock: CheckClock, exits: ExitReader,
         reads: BatchReads | None = None) -> PlanWatchOut:
     """ONE strategy's Plan watch: the single route's whole answer, also what the batch route answers per row (same code,
     so the same lines, wording and refusals; ADR-008). ``reads``: what the batch read once for all its rows; None
@@ -511,9 +536,10 @@ async def watch_of(  # noqa: PLR0913 - the route's inputs, passed on
     plan = out.playbook.source != "none"
     pause = out.paused
     armed = await _armed_of(db, strategy_id, reads)
-    market, spot, live = None, None, False
+    market, spot, live, judged = None, None, False, False
     if armed[0]:  # the display prices of the armed lines: read only when a trigger is armed
         await release_connection(db)  # D-36 (c): market and REST reads wait on the broker
+        judged = strategy_id in await exits(shown.now)  # the monitor's word, whatever the worker's
         market = await market_reader(tracked, ctx)
         answer = await index_spot_of(market, rest_reader, tracked.position.underlying, ctx)
         spot = answer.value if answer.available else None
@@ -527,7 +553,6 @@ async def watch_of(  # noqa: PLR0913 - the route's inputs, passed on
     plan_lines = _fired(run, _plan_lines(run, True) if plan and pause is None else [])
     if entry is not None and entry.status != monitoring_state.ACTIVE:  # REQ-115 AC-6: nothing reads "watching"
         plan_lines = [x | {"state": "paused"} if x["state"] == "watching" else x for x in plan_lines]
-    judged = entry is None or entry.why not in EXITS_NOT_JUDGED
     armed_lines = await _armed_lines(db, strategy_id, run, live and pause is None, reads, armed=armed)
     if not judged:
         armed_lines = [x | {"state": "paused"} if x["state"] == "watching" else x for x in armed_lines]
@@ -552,7 +577,8 @@ async def plan_watch(  # noqa: PLR0913 - FastAPI dependencies, one per input
         prefs: UserPreferences, user_values: UserValuesIn,
         monitoring: Annotated[Any, Depends(get_reader)],
         results: Annotated[Any, Depends(get_result_reader)],
-        clock: Annotated[CheckClock, Depends(get_check_clock)]) -> PlanWatchOut:
+        clock: Annotated[CheckClock, Depends(get_check_clock)],
+        exits: Annotated[ExitReader, Depends(get_exit_reader)]) -> PlanWatchOut:
     from ofo_app.adjustment_readers import read_tracked  # noqa: PLC0415 - it imports routes.adjustment
     reads = None
     if isinstance(tracked_reader, functools.partial) and tracked_reader.func is read_tracked:  # a test's reader stays
@@ -560,4 +586,5 @@ async def plan_watch(  # noqa: PLR0913 - FastAPI dependencies, one per input
         tracked_reader = functools.partial(tracked_reader, kinds=SINGLE_EXPIRY_KINDS)
     return await watch_of(strategy_id, db=db, user_ref=user_ref, tracked_reader=tracked_reader,
                           market_reader=market_reader, rest_reader=rest_reader, ctx=ctx, rates=rates, prefs=prefs,
-                          user_values=user_values, monitoring=monitoring, results=results, clock=clock, reads=reads)
+                          user_values=user_values, monitoring=monitoring, results=results, clock=clock, exits=exits,
+                          reads=reads)
