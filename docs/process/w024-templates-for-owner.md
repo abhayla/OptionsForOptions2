@@ -325,8 +325,11 @@ Every platform message template, as written. `{name}` is a typed slot filled at 
 | `adjust_condition_line_plan_time_exit_live` (pending owner read) | values_seen | Time exit reached for the legs still trading: the plan's time exit is {threshold}. A leg of this trade has expired and stays open here: settlement price not available |
 | `expired_leg_waiting` (pending owner read) | values_seen | {legs} has expired: settlement price not available. It stays open here until the official index close is read. |
 | `expired_legs_waiting` (pending owner read) | values_seen | {legs} have expired: settlement price not available. They stay open here until the official index close is read. |
-| `expired_leg_was_cover` (pending owner read) | values_seen | {waiting} The expired leg was the cover of {sold}, which you sold; this exit closed that sold leg too. |
-| `expired_leg_was_cover_real` (pending owner read) | values_seen | {waiting} The expired leg was the cover of {sold}, which you sold; that sold leg now has no cover and is among the legs of this exit. |
+| `expired_leg_was_cover` (pending owner read) | values_seen | {waiting} An expired leg was cover for {sold}, which you sold; this exit closed that sold leg too. |
+| `expired_leg_was_cover_many` (pending owner read) | values_seen | {waiting} An expired leg was cover for {sold}, which you sold; this exit closed those sold legs too. |
+| `expired_leg_was_cover_real` (pending owner read) | values_seen | {waiting} An expired leg was cover for {sold}, which you sold; that sold leg now has units with no cover and is among the legs of this exit. |
+| `expired_leg_was_cover_many_real` (pending owner read) | values_seen | {waiting} An expired leg was cover for {sold}, which you sold; those sold legs now have units with no cover and are among the legs of this exit. |
+| `real_record_expired_zero` (pending owner read) | values_seen | Recorded at 0.00 in the app only. The contract has expired: nothing to place in Kite. |
 | `exit_ran_on_live_legs` (pending owner read) | values_seen | Only the legs still trading were exited. {waiting} |
 | `exit_reached_on_live_legs` (pending owner read) | values_seen | This exit covers only the legs still trading. {waiting} |
 | `exit_not_run_expired` (pending owner read) | what_triggered | Your exit at {level} did not run: nothing it covers is still trading. {waiting} You can cancel the exit. |
@@ -334,6 +337,10 @@ Every platform message template, as written. `{name}` is a typed slot filled at 
 | `stop_fired_note_real_with_line` (pending owner read) | what_triggered | {body} {line} For a typed-in position you keep, the stop is set again once the price comes back across its level. |
 | `monitoring_why_waiting_settlement` (pending owner read) | rule | The plan's exits are paused: a leg has expired and its settlement price is not available, so this trade's P&L is not known. |
 | screen text `EXPIRED_LEG_PRICE_NOTE` (pending owner read) | price box of a typed-in position's expired leg | This leg has expired. Enter 0.00 if it expired worthless. |
+| screen text `REAL_EXPIRED_ZERO_DIALOG_TEXT` (pending owner read) | Exit dialog, only expired legs at 0.00 | This records the expired leg at 0.00 in the app only. The contract has expired: nothing to place in Kite. |
+| screen text `REAL_EXPIRED_ZERO_STORED_TEXT` (pending owner read) | after Confirm, only expired legs at 0.00 | Recorded at 0.00 in the app only. The contract has expired: nothing to place in Kite. |
+| screen text `REAL_MIXED_ZERO_DIALOG_TEXT` (pending owner read) | Exit dialog, an expired leg at 0.00 beside legs still trading | This stores your exit in the app as a record and a reminder. It does not place an order and does not change your Zerodha position. The leg at 0.00 has expired: nothing to place for it. Place the other legs in Kite. |
+| screen text `REAL_MIXED_ZERO_STORED_TEXT` (pending owner read) | after Confirm, the same | Exit stored. Not sent to Zerodha. The leg at 0.00 has expired: nothing to place for it. Place the other legs in Kite. |
 
 ## Explanation labels
 

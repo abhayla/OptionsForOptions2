@@ -50,6 +50,7 @@ _ORDERS_OF = text("SELECT id, strategy_id, contract_id, side, quantity, price, k
                   "trigger_id FROM public.paper_orders WHERE strategy_id = ANY(:ids) ORDER BY strategy_id, id")
 _CLAIM = text("UPDATE public.paper_triggers SET fired_at = clock_timestamp() "
               "WHERE id = :id AND fired_at IS NULL AND cancelled_at IS NULL RETURNING id")
+_ARMED_NOW = text("SELECT 1 FROM public.paper_triggers WHERE id = :id AND fired_at IS NULL AND cancelled_at IS NULL")
 _CANCEL = text("UPDATE public.paper_triggers SET cancelled_at = clock_timestamp() "
                "WHERE strategy_id = :sid AND (CAST(:id AS BIGINT) IS NULL OR id = :id) "
                "AND fired_at IS NULL AND cancelled_at IS NULL RETURNING id")
@@ -162,6 +163,11 @@ async def orders_of(conn: Any, strategy_ids: Sequence[int]) -> dict[int, list[pa
                                      r.reason, None if r.trigger_id is None else int(r.trigger_id))
         out[int(r.strategy_id)].append(paper_store.StoredOrder(int(r.id), int(r.strategy_id), order, r.created_at))
     return out
+
+
+async def is_armed(conn: Any, trigger_id: int) -> bool:
+    """Whether the trigger is still set now (neither fired nor cancelled), whatever a held list says."""
+    return (await conn.execute(_ARMED_NOW, {"id": trigger_id})).first() is not None
 
 
 async def claim_fire(conn: Any, trigger_id: int) -> bool:

@@ -758,8 +758,7 @@ class PaperMonitor:
             targets, gone = expired.split(asked, found, now)  # ADR-362: an expired leg waits for its settlement
             prices = self._exit_prices(feed, a, w, price, targets, found) if targets else _AllExpired(tuple(gone))
             if not isinstance(prices, dict):  # a contract without a live price: not yet, the trigger stays armed
-                await self._tell_exit_not_run(session, a, prices, found, now)  # #732: once a day, never blocks
-                return None
+                return await self._not_run(session, a, prices, found, now)  # #732: told once a day, never blocks
             texts = {c: _contract_text(found[c]) for c in asked}
             reason = stop_reason_at(self._reason(t, texts), a.underlying, await self._index_at_fire(feed, a, price))
             # the door: the strategy lock FIRST, the net read under it (a lot added since the look above is closed
@@ -780,7 +779,9 @@ class PaperMonitor:
             held_then = [o for o in done.book if o.order.trigger_id != t.id]
             net_then = {int(p.instrument_id): p.net_quantity
                         for p in net_positions([o.order.as_paper() for o in held_then], {}).positions if p.net_quantity}
-            line = expired.exit_line(open_net, found, (targets, gone), texts, exited=True)
+            # judged on the same locked book: a leg settled since the look above no longer waits
+            line = expired.exit_line(net_then, found, ([c for c in targets if c in net_then],
+                                                       [c for c in gone if c in net_then]), texts, exited=True)
             if line is None:
                 line = await self._max_loss_line(session, a, t, held_then, net_then, prices, now, texts)
             # ADR-330 (3b), owner Q2: the fired exit is an informational message (History + pop-up, never the bell),
@@ -830,8 +831,7 @@ class PaperMonitor:
         prices = (self._exit_prices(feed, w.armed, w, price, targets, found) if targets
                   else _AllExpired(tuple(waiting)))
         if not isinstance(prices, dict):  # a contract without a live price: not yet, the trigger stays armed
-            await self._tell_exit_not_run(session, a, prices, found, now)
-            return None
+            return await self._not_run(session, a, prices, found, now)
         texts = {c: _contract_text(found[c]) for c in asked}
         reason = stop_reason_at(self._reason(t, texts), a.underlying, await self._index_at_fire(feed, a, price))
         if not await triggers.claim_fire(session, t.id):
@@ -885,6 +885,18 @@ class PaperMonitor:
             return (await strategy_store.kinds_of(session, [strategy_id])).get(strategy_id) == position_kind.PAPER
         except Exception:  # noqa: BLE001 - fail closed
             return False
+
+    async def _not_run(self, session: Any, a: triggers.ArmedTrigger, blocked: _NoPrice | _AllExpired,
+                       found: Mapping[int, tracked_contracts.TrackedContract],
+                       now: datetime.datetime) -> dict[str, set[int]] | None:
+        """A crossed exit that cannot run. The watch list can be older than the exit: one that another process fired, or
+        the user cancelled, is read as such first, is told nothing about and is never watched again. None = it is still
+        set: it stays armed and is told once a day."""
+        if self._told.get(a.trigger.id) != now.astimezone(paper.IST).date() \
+                and not await triggers.is_armed(session, a.trigger.id):
+            return {"cancelled": {a.trigger.id}, "fired": set()}
+        await self._tell_exit_not_run(session, a, blocked, found, now)
+        return None
 
     async def _tell_exit_not_run(self, session: Any, a: triggers.ArmedTrigger, blocked: _NoPrice | _AllExpired,
                                 found: Mapping[int, tracked_contracts.TrackedContract],

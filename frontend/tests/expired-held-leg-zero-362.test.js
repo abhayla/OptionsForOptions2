@@ -10,13 +10,15 @@ vi.mock('@/services/api', async (importActual) => {
 import PaperConfirmDialog from '@/components/strategy/PaperConfirmDialog.vue'
 import { exitRowsFor, readPaperStrategy } from '@/lib/paperList'
 import REAL from './fixtures/paper-strategies.json'
+import * as K from '@/lib/positionKind'
+import { exitEndText } from '@/lib/usePaperExit'
 import { EXPIRED_LEG_PRICE_NOTE, HELD_PRICE_REASON, HELD_PRICE_ZERO_REASON, paperPriceOk, paperPriceReason } from '@/lib/tracking'
 
 const row = (id, over = {}) => ({ contract_id: id, side: 'BUY', lots: 1, lot_size: 65, price: '', kind: 'exit', text: `leg ${id}`, key: `k${id}`, ...over })
 const mounted = []
 afterEach(() => { mounted.splice(0).forEach((w) => w.unmount()) })
-const open = (orders, heldPosition) => {
-  const w = mount(PaperConfirmDialog, { attachTo: document.body, props: { open: true, orders, heldPosition, strategyId: 5 } })
+const open = (orders, heldPosition, over = {}) => {
+  const w = mount(PaperConfirmDialog, { attachTo: document.body, props: { open: true, orders, heldPosition, strategyId: 5, ...over } })
   mounted.push(w)
   return w
 }
@@ -66,5 +68,40 @@ describe('ADR-362: 0.00 for an expired held leg only', () => {
     const p = (contractId, over = {}) => ({ contractId, open: true, units: -65, lots: 1, lotSize: 65, name: `leg ${contractId}`, ltpText: null, ...over })
     const rows = exitRowsFor([p(1, { expired: true }), p(2)])
     expect(rows.map((r) => r.expired)).toEqual([true, undefined])
+  })
+})
+
+describe('ADR-362: a leg recorded at 0.00 is recorded only, never "Place it in Kite"', () => {
+  const zero = { kind: 'exit', price: '0.00' }
+  const live = { kind: 'exit', price: '9.50' }
+  it('which rows are at 0.00', () => {
+    expect([[zero], [zero, live], [live], [{ kind: 'add', price: '0' }], null].map(K.expiredZeroOf)).toEqual(['all', 'some', null, null, null])
+    expect([JSON.stringify([zero]), 'x', undefined].map(K.expiredZeroOfSig)).toEqual(['all', null, null])
+  })
+
+  it('the done line', () => {
+    const done = (expiredZero) => exitEndText('done', ['leg 1'], { kind: 'real', held: true, expiredZero })
+    expect(done('all')).toBe('leg 1: Recorded at 0.00 in the app only. The contract has expired: nothing to place in Kite.')
+    expect(done('some')).toBe(`leg 1: ${K.REAL_MIXED_ZERO_STORED_TEXT}`)
+    expect(done(null)).toBe(`leg 1: ${K.REAL_HELD_EXIT_STORED_TEXT}`)
+  })
+
+  it("the server's record line is shown as sent", () => {
+    const text = 'Recorded at 0.00 in the app only. The contract has expired: nothing to place in Kite.'
+    expect(K.recordLineOf({ stored_not_sent: true, record: { action: 'exit', stored_at: '2026-11-04T04:30:00Z', price: '0.00', text } })).toBe(text)
+  })
+
+  it('the dialog follows the typed price', async () => {
+    open([row(1, { expired: true })], true, { kind: 'real' })
+    const note = () => all('real-not-sent')[0].textContent
+    expect(note()).toBe(K.REAL_EXIT_DIALOG_TEXT)
+    await type(all('paper-price')[0], '0.00')
+    expect(note()).toBe(K.REAL_EXPIRED_ZERO_DIALOG_TEXT)
+  })
+
+  it('the dialog with a live leg beside it', async () => {
+    open([row(1, { expired: true }), row(2)], true, { kind: 'real' })
+    await type(all('paper-price')[0], '0.00')
+    expect(all('real-not-sent')[0].textContent).toBe(K.REAL_MIXED_ZERO_DIALOG_TEXT)
   })
 })

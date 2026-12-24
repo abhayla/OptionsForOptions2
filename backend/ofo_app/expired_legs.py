@@ -10,7 +10,7 @@ nothing and writes nothing.
   is NOT expired: it is a live leg without a price and blocks an exit as before.
 - ``split``: (the legs still trading, the expired ones), both in the order given.
 - ``waiting_line``: which legs wait and why; ``exit_line``: the same beside a fired exit, naming every live sold leg
-  whose cover was an expired bought leg (never left without its cover in silence).
+  whose cover was an expired bought leg (never left without its cover in silence) and no other (``uncovered``).
 """
 from __future__ import annotations
 
@@ -18,6 +18,7 @@ import datetime
 from collections.abc import Iterable, Mapping, Sequence
 from typing import Any
 
+from ofo.engine.extremes import CoverLeg, uncovered_units
 from ofo.engine.legs import Instrument
 from ofo.errors.explanations import ExplanationText, render_explanation
 from ofo.instruments.models import FUTURE_TYPE
@@ -68,15 +69,43 @@ def waiting_line(names: Sequence[ExplanationText]) -> ExplanationText:
                               legs=_joined(names))
 
 
-def uncovered(net: Mapping[int, int], found: Mapping[int, Any], live: Sequence[int], gone: Sequence[int]) -> list[int]:
-    """The live SOLD options an expired leg covered: a call by an expired bought call or future, a put by an expired
-    bought put or sold future. ``net``: contract id -> signed open quantity (long above 0)."""
-    def kind(cid: int) -> str:
-        return found[cid].stored.listed.contract.instrument_type
+def _cover_legs(net: Mapping[int, int], found: Mapping[int, Any], ids: Iterable[int]) -> list[CoverLeg]:
+    """The legs as the engine's cover count reads them. A future is cover only: a bought one of a sold call, a sold
+    one of a sold put. A contract with no stored row is left out (what it covers is not known)."""
+    out: list[CoverLeg] = []
+    for cid in ids:
+        if found[cid].stored is None:
+            continue
+        c = found[cid].stored.listed.contract
+        if c.instrument_type == FUTURE_TYPE:
+            out.append((Instrument.CE if net[cid] > 0 else Instrument.PE, c.expiry, abs(net[cid])))
+        else:
+            out.append((Instrument(c.instrument_type), c.expiry, net[cid]))
+    return out
 
-    covered = {("CE" if net[g] > 0 else "PE") if kind(g) == FUTURE_TYPE else kind(g)
-               for g in gone if net[g] > 0 or kind(g) == FUTURE_TYPE}
-    return [c for c in live if net[c] < 0 and found[c].stored is not None and kind(c) in covered]
+
+def uncovered(net: Mapping[int, int], found: Mapping[int, Any], live: Sequence[int], gone: Sequence[int]) -> list[int]:
+    """The live SOLD options an expired leg was cover for, counted in units by the engine's one cover rule
+    (``extremes.uncovered_units``): their type has expired cover that no expired sold leg used, and the legs still
+    trading leave units of their (type, expiry) without cover. A sold leg that a live bought leg still covers is never
+    named. ``net``: contract id -> signed open quantity (long above 0)."""
+    past = _cover_legs(net, found, gone)
+    bare_past = uncovered_units(past)
+    spare = set()
+    for kind in (Instrument.CE, Instrument.PE):
+        bought = sum(q for k, _e, q in past if k is kind and q > 0)
+        used = sum(-q for k, _e, q in past if k is kind and q < 0) - sum(
+            u for (k, _e), u in bare_past.items() if k is kind)
+        if bought > used:
+            spare.add(kind)
+    bare = {group for group, units in uncovered_units(_cover_legs(net, found, live)).items() if units > 0}
+
+    def group_of(cid: int) -> tuple[Any, Any]:
+        c = found[cid].stored.listed.contract
+        return c.instrument_type, c.expiry
+
+    named = {(kind.value, expiry) for kind, expiry in bare if kind in spare}
+    return [c for c in live if net[c] < 0 and found[c].stored is not None and group_of(c) in named]
 
 
 def exit_line(net: Mapping[int, int], found: Mapping[int, Any], live_gone: tuple[Sequence[int], Sequence[int]],
@@ -89,6 +118,7 @@ def exit_line(net: Mapping[int, int], found: Mapping[int, Any], live_gone: tuple
     line = waiting_line([texts[g] for g in gone])
     sold = uncovered(net, found, live, gone)
     if sold:
-        line = render_explanation("expired_leg_was_cover" if exited else "expired_leg_was_cover_real", waiting=line,
+        template = "expired_leg_was_cover" if len(sold) == 1 else "expired_leg_was_cover_many"
+        line = render_explanation(template if exited else f"{template}_real", waiting=line,
                                   sold=_joined([texts[c] for c in sold]))
     return render_explanation("exit_ran_on_live_legs" if exited else "exit_reached_on_live_legs", waiting=line)

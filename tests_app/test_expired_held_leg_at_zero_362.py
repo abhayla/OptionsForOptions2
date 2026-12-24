@@ -10,7 +10,7 @@ from http import HTTPStatus
 
 from ofo.timeutil import IST
 from ofo.tracking.orderbook import net_positions
-from ofo_app import held_entry_store, paper_settlement, paper_store
+from ofo_app import held_entry_store, paper_settlement, paper_store, real_action_store
 from ofo_app import paper_trigger_store as triggers
 from ofo_app.routes.outcome import MarketContext, get_answer_clock, get_market_context
 from ofo_app.routes.planned_entry import get_live_feed
@@ -136,3 +136,32 @@ async def test_part_of_an_expired_leg_is_refused_and_the_message_says_what_to_en
     print("REFUSED", reply.status_code, reply.text)
     assert "An expired leg is recorded at 0.00 for its whole open quantity." in reply.text
     assert await _counts(db, t.stored) == before
+
+
+ZERO_LINE = "Recorded at 0.00 in the app only. The contract has expired: nothing to place in Kite."
+
+
+async def _list_line(db, sid: int) -> str:
+    return str(real_action_store.record_out((await real_action_store.latest_many(db, [sid])).get(sid))["text"])
+
+
+async def test_the_answer_and_the_lists_say_recorded_only_never_place_it_in_kite(db):
+    app, t = await _calendar(db)
+    await real_action_store.record(db, user_ref=t.stored.user_ref, strategy_id=t.sid, action="stop", stored_at=OPENED,
+                                   legs=[real_action_store.Leg(t.ids["far_ce"], "SELL", QTY, D("120.00"))])
+    reply = await _post(app, t.stored, {"orders": [_row(t, "near_ce", "BUY", "0.00")]})
+    assert reply.status_code == HTTPStatus.CREATED, reply.text
+    assert reply.json()["record"]["text"] == ZERO_LINE and reply.json()["record"]["price"] == "0.00"
+    assert await _list_line(db, t.sid) == ZERO_LINE
+    later = await _post(app, t.stored, {"orders": [_row(t, "far_ce", "SELL", "450.20")]})
+    assert "at 450.20. Not sent to Zerodha. Place it in Kite." in later.json()["record"]["text"]
+    assert "Place it in Kite" in await _list_line(db, t.sid)
+
+
+async def test_a_mixed_basket_keeps_the_live_legs_own_record_line(db):
+    app, t = await _calendar(db)
+    reply = await _post(app, t.stored, {"orders": [_row(t, "far_ce", "SELL", "450.20"),
+                                                   _row(t, "near_ce", "BUY", "0.00")]})
+    assert reply.status_code == HTTPStatus.CREATED, reply.text
+    for line in (reply.json()["record"]["text"], await _list_line(db, t.sid)):
+        assert "at 450.20. Not sent to Zerodha. Place it in Kite." in line

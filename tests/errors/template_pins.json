@@ -5772,11 +5772,11 @@
     "reviewed": "pending owner read"
   },
   "explanation:expired_leg_was_cover": {
-    "sha256": "3805c197d52665087ab28560a8bf403b619c9be9a8f432d358194011906b32ca",
+    "sha256": "eea38feb0770468f271ab087c007f5260c47336f937c4d8d33530fe3bcc50c8c",
     "reviewed": "pending owner read"
   },
   "explanation:expired_leg_was_cover_real": {
-    "sha256": "f7a4ce9122f55a8bbe0d35892795a40fcac345a6c4330d98b3407aa2986ee474",
+    "sha256": "75dae8b23a1497a3b453eb38a1dd6132c9030ea3d8f352b2780aeecfaf7e1c2d",
     "reviewed": "pending owner read"
   },
   "explanation:exit_ran_on_live_legs": {
@@ -5801,6 +5801,18 @@
   },
   "explanation:monitoring_why_waiting_settlement": {
     "sha256": "7c96e98dab3c510491fb33c35e458fd6d2906fb997a7f61ff99c5cd62cc1a96a",
+    "reviewed": "pending owner read"
+  },
+  "explanation:expired_leg_was_cover_many": {
+    "sha256": "db8541a391ba32d064d5320f1550b45c0e2bdd555b157d79cf292e8189c9ad9c",
+    "reviewed": "pending owner read"
+  },
+  "explanation:expired_leg_was_cover_many_real": {
+    "sha256": "a9d0176a52a6ad725f71b4438884d75d7a3f3468c46acfcd6f20625d6fdefdf1",
+    "reviewed": "pending owner read"
+  },
+  "explanation:real_record_expired_zero": {
+    "sha256": "4a66d3ae5c70cc66a64d38a65c53e94800cb357d0c7b9beb230d2e0f55e00e68",
     "reviewed": "pending owner read"
   }
 }

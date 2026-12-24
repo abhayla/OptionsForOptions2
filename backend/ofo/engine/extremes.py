@@ -24,7 +24,7 @@ Max Loss is the signed lowest figure (a loss is negative), not a magnitude: Prof
 from __future__ import annotations
 
 import datetime
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from decimal import Decimal
 from typing import Literal
@@ -140,20 +140,18 @@ class ExitRisk:
     bare: tuple[int, int] | None = None
 
 
-def _naked(view: BookView, terms: Mapping[str, ContractTerms]) -> (
-        dict[tuple[Instrument, datetime.date], int] | None):
+CoverLeg = tuple[Instrument, datetime.date, int]  # CE or PE, expiry, signed units (bought above 0)
+
+
+def uncovered_units(legs: Iterable[CoverLeg]) -> dict[tuple[Instrument, datetime.date], int]:
     """Sold units with no bought unit of the same option type covering them, per (type, sold expiry); a bought leg
-    covers a sold leg expiring no later than itself, the latest sold expiry first. None when it cannot be
-    counted (a future leg)."""
-    open_ = [p for p in view.positions if p.net_quantity != 0]
-    if any(terms[p.instrument_id].instrument not in (Instrument.CE, Instrument.PE) for p in open_):
-        return None
+    covers a sold leg expiring no later than itself, the latest sold expiry first."""
+    held = list(legs)
     out: dict[tuple[Instrument, datetime.date], int] = {}
     for kind in (Instrument.CE, Instrument.PE):
-        legs = [(terms[p.instrument_id].expiry, p.net_quantity) for p in open_
-                if terms[p.instrument_id].instrument is kind]
-        cover = [[e, q] for e, q in legs if q > 0]
-        for expiry, sold in sorted(((e, -q) for e, q in legs if q < 0), reverse=True):  # latest sold expiry first
+        cover = [[e, q] for k, e, q in held if k is kind and q > 0]
+        # latest sold expiry first
+        for expiry, sold in sorted(((e, -q) for k, e, q in held if k is kind and q < 0), reverse=True):
             left = sold
             for bought in cover:
                 take = min(left, bought[1]) if bought[0] >= expiry else 0
@@ -161,6 +159,16 @@ def _naked(view: BookView, terms: Mapping[str, ContractTerms]) -> (
                 left -= take
             out[kind, expiry] = out.get((kind, expiry), 0) + left
     return out
+
+
+def _naked(view: BookView, terms: Mapping[str, ContractTerms]) -> (
+        dict[tuple[Instrument, datetime.date], int] | None):
+    """``uncovered_units`` of a book's open positions; None when it cannot be counted (a future leg)."""
+    open_ = [p for p in view.positions if p.net_quantity != 0]
+    if any(terms[p.instrument_id].instrument not in (Instrument.CE, Instrument.PE) for p in open_):
+        return None
+    return uncovered_units((terms[p.instrument_id].instrument, terms[p.instrument_id].expiry, p.net_quantity)
+                           for p in open_)
 
 
 def _worse(after: Figure | None, before: Figure | None) -> bool:

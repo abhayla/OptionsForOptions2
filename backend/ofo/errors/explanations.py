@@ -2382,11 +2382,19 @@ _EXPLANATIONS: tuple[ExplanationTemplate, ...] = (
                         "{legs} have expired: settlement price not available. They stay open here until the official "
                         "index close is read.", {"legs": Explained}),
     ExplanationTemplate("expired_leg_was_cover", "values_seen",
-                        "{waiting} The expired leg was the cover of {sold}, which you sold; this exit closed that "
-                        "sold leg too.", {"waiting": Explained, "sold": Explained}),
+                        "{waiting} An expired leg was cover for {sold}, which you sold; this exit closed that sold leg "
+                        "too.", {"waiting": Explained, "sold": Explained}),
+    ExplanationTemplate("expired_leg_was_cover_many", "values_seen",
+                        "{waiting} An expired leg was cover for {sold}, which you sold; this exit closed those sold "
+                        "legs too.", {"waiting": Explained, "sold": Explained}),
     ExplanationTemplate("expired_leg_was_cover_real", "values_seen",
-                        "{waiting} The expired leg was the cover of {sold}, which you sold; that sold leg now has no "
-                        "cover and is among the legs of this exit.", {"waiting": Explained, "sold": Explained}),
+                        "{waiting} An expired leg was cover for {sold}, which you sold; that sold leg now has units "
+                        "with no cover and is among the legs of this exit.",
+                        {"waiting": Explained, "sold": Explained}),
+    ExplanationTemplate("expired_leg_was_cover_many_real", "values_seen",
+                        "{waiting} An expired leg was cover for {sold}, which you sold; those sold legs now have units "
+                        "with no cover and are among the legs of this exit.",
+                        {"waiting": Explained, "sold": Explained}),
     ExplanationTemplate("exit_ran_on_live_legs", "values_seen",
                         "Only the legs still trading were exited. {waiting}", {"waiting": Explained}),
     ExplanationTemplate("exit_reached_on_live_legs", "values_seen",
@@ -2432,6 +2440,9 @@ _EXPLANATIONS: tuple[ExplanationTemplate, ...] = (
     ExplanationTemplate("real_record_exit", "values_seen",
                         "Exit stored {time} at {price}. Not sent to Zerodha. Place it in Kite.",
                         {"time": HourMinute, "price": Explained}),
+    # ADR-362 (proposed), pending owner read: a typed-in position's expired leg recorded at 0.00
+    ExplanationTemplate("real_record_expired_zero", "values_seen",
+                        "Recorded at 0.00 in the app only. The contract has expired: nothing to place in Kite."),
     ExplanationTemplate("real_record_add", "values_seen",
                         "Add stored {time} at {price}. Not sent to Zerodha. Place it in Kite.",
                         {"time": HourMinute, "price": Explained}),
