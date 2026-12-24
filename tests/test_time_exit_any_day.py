@@ -97,7 +97,7 @@ def test_plan_time_beats_the_playbook_stage_time_on_expiry(te):
 @pytest.mark.parametrize("te", _SHAPES)
 def test_a35_agrees_with_the_evaluator(te):
     sc = load("ADJ-14")
-    pos = SimpleNamespace(today=EXPIRY, legs=[SimpleNamespace(expiry=EXPIRY)])
+    pos = SimpleNamespace(today=EXPIRY, legs=[SimpleNamespace(expiry=EXPIRY, side="SELL")])  # ADR-360: reads the side
     at = {h: replace(state_of(sc), today=EXPIRY, expiry=EXPIRY, hhmm=h) for h in ("14:40", "15:15")}
     early, on_time = (exit_inputs(body_of(sc), {"time_exit": te}, at[h]) for h in ("14:40", "15:15"))
     assert early.time_exit == on_time.time_exit == "15:15"

@@ -258,6 +258,9 @@ class ExitInputs:
     hhmm: str | None = None
     #: ADR-330 (7): the plan time exit's own day (ISO date); None = expiry day (a blank date, or an old plain "HH:MM")
     time_exit_on: datetime.date | None = None
+    #: ADR-360: T-09's threshold of each sold leg's OWN expiry, when the trade's sold legs are not all on the
+    #: nearest one; an expiry not listed here reads ``t09``
+    t09_by_expiry: tuple[tuple[datetime.date, tuple[Decimal, str] | None], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -757,21 +760,26 @@ def _untested_decayed(b: _Builder, legs: Sequence[PositionLeg], short_at: int, p
     return [t], [c], [x for i, x in enumerate(legs) if i != short_at]
 
 
-def _cheap_shorts(b: _Builder, legs: Sequence[PositionLeg], t09: tuple[Decimal, str] | None) -> tuple[
+def _cheap_shorts(b: _Builder, legs: Sequence[PositionLeg], exits: ExitInputs) -> tuple[
         list[Trade], list[ClosedLeg], list[PositionLeg]]:
-    """A-27 (ADR-238 (4)): buy back every short whose planned price passes T-09's comparison against its threshold."""
-    if t09 is None:
+    """A-27 (ADR-238 (4)): buy back every short whose planned price passes T-09's comparison against the threshold of
+    that leg's own expiry (ADR-360)."""
+    by_expiry = dict(exits.t09_by_expiry)
+    limit_of = {i: by_expiry.get(x.expiry, exits.t09) for i, x in enumerate(legs) if x.side == "SELL"}
+    stated = [t for t in limit_of.values() if t is not None] if limit_of else [t for t in (exits.t09,) if t is not None]
+    if not stated:
         raise _refusal("adjust_buyback_no_limit")
-    limit, cmp = t09
     picked = []
     for i, x in enumerate(legs):
-        if x.side != "SELL":
+        t09 = limit_of.get(i)
+        if t09 is None:
             continue
+        limit, cmp = t09
         price = b.price_of(x)
         if (price <= limit) if cmp == "le" else (price >= limit):
             picked.append(i)
     if not picked:
-        raise _refusal("adjust_buyback_none_at_limit", limit=limit.quantize(PAISE, rounding=ROUND_HALF_UP))
+        raise _refusal("adjust_buyback_none_at_limit", limit=stated[0][0].quantize(PAISE, rounding=ROUND_HALF_UP))
     pairs = [b.close(legs[i], legs[i].lots) for i in picked]
     return [t for t, _ in pairs], [c for _, c in pairs], [x for i, x in enumerate(legs) if i not in picked]
 
@@ -782,6 +790,16 @@ def is_expiry_day(today: datetime.date | None, expiry: datetime.date | None) -> 
     return today is not None and expiry is not None and today == expiry
 
 
+def expiry_day_of(today: datetime.date | None, nearest: datetime.date | None,
+                  sold: Sequence[datetime.date]) -> datetime.date | None:
+    """ADR-360 (changes ADR-310's nearest-leg reading): the expiry a trade-level expiry-day question reads, to be
+    asked of :func:`is_expiry_day`. A sold leg's own expiry when one expires ``today``, else the earliest sold leg's
+    (the next expiry day to wait for). No sold leg -> ``nearest``, the nearest leg of the trade, as before."""
+    if not sold:
+        return nearest
+    return today if today in sold else min(sold)
+
+
 def _time_exit_due(position: Position, exits: ExitInputs) -> None:
     """A-35 (ADR-238 (5)): built on expiry day from the playbook's time exit; otherwise refused naming the time."""
     if exits.time_exit is None:
@@ -789,7 +807,9 @@ def _time_exit_due(position: Position, exits: ExitInputs) -> None:
     if exits.time_exit_on is not None:  # ADR-330 (7): the plan's own day
         due = time_exit_due(position.today, exits.hhmm, exits.time_exit_on, exits.time_exit)
     else:
-        due = bool(position.legs) and is_expiry_day(position.today, min(x.expiry for x in position.legs)) \
+        day = None if not position.legs else expiry_day_of(
+            position.today, min(x.expiry for x in position.legs), [x.expiry for x in position.legs if x.side == "SELL"])
+        due = is_expiry_day(position.today, day) \
             and time_exit_due(position.today, exits.hhmm, position.today, exits.time_exit)
     if not due:
         raise _refusal("adjust_time_exit_not_yet", time=exits.time_exit)
@@ -834,7 +854,7 @@ def build_approach(position: Position, chain: Sequence[ChainRow], spot: Decimal,
             whole = _take_profit_guard(b, legs)
             trades, closed, after = _partial(b, legs, config.partial_close_percent)
         elif approach_id == "A-27":
-            trades, closed, after = _cheap_shorts(b, legs, exits.t09)
+            trades, closed, after = _cheap_shorts(b, legs, exits)
         elif found is None or tested is None or untested is None:
             raise _refusal("adjust_needs_two_spreads")
         elif approach_id == "A-26":

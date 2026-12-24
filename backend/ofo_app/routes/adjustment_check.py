@@ -674,6 +674,6 @@ async def run_check(  # noqa: PLR0913 - the route's inputs, passed on
                               | live_fields(r.rule_id, live, fired_at, reply["as_of_text"])
                           for r in shown],
               "limits": limits_out(ev.limits, target_unset, state.max_profit_at_zero),
-              "watched": watched_out(ev, shown, resolved.body, cheapest(state), state.expiry)}
+              "watched": watched_out(ev, shown, resolved.body, cheapest(state), pe.trade_expiry_day(state))}
     return CheckRun(AdjustmentCheckOut.model_validate(reply), state, ev, resolved.body, tracked, market,
                     spot.value if spot.available else None, fresh)

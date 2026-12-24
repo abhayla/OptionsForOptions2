@@ -56,8 +56,8 @@ from ofo.adjustment.approaches import (
     ExitInputs,
     Position,
     RollBasis,
+    expiry_day_of,
     is_expiry_day,
-    strictest,
 )
 from ofo.adjustment.compare import Cheapest, Column, MarginRead, cheapest_approach
 from ofo.adjustment.offered import offered_now
@@ -261,6 +261,15 @@ def _tighten(body: Mapping, today: datetime.date, expiry: datetime.date, hhmm: s
     return None
 
 
+def _trade_tighten(body: Mapping | None, position: Position, today: datetime.date, hhmm: str) -> Decimal | None:
+    """ADR-360: the tighten rule is due when a sold leg expires today (no sold leg: the nearest leg)."""
+    if body is None:
+        return None
+    day = expiry_day_of(today, min(x.expiry for x in position.legs),
+                        [x.expiry for x in position.legs if x.side == Action.SELL.value])
+    return _tighten(body, today, day, hhmm)
+
+
 def prices_fresh(ctx: Any) -> bool | None:
     if ctx is None:
         return None
@@ -307,20 +316,22 @@ def guards_of_body(body: Mapping | None) -> dict[str, Any] | None:
 
 
 def exit_inputs_of(guards: Mapping | None, position: Position, now: datetime.datetime) -> ExitInputs:
-    """A-27's and A-35's playbook inputs at this check (ADR-238 (4), (5)): the clock in IST against the nearest leg
-    expiry, the due tighten rule as the playbook check applies it, then ``playbook_eval.exit_inputs`` (the expiry-day
-    rule's own T-09 reader). Guards with no body (no playbook, a test seam) -> no T-09."""
+    """A-27's and A-35's playbook inputs at this check (ADR-238 (4), (5)): the clock in IST against each
+    sold leg's own expiry (ADR-360), the due tighten rule as the playbook check applies it, then
+    ``playbook_eval.exit_inputs`` (the expiry-day rule's own T-09 reader). Guards with no body (no playbook, a test seam) -> no T-09."""
     body = getattr(guards, "body", None)
     ist = now.astimezone(IST)
     hhmm = ist.strftime("%H:%M")
     if not position.legs:
         return ExitInputs(None, None, hhmm)
     expiry = min(x.expiry for x in position.legs)
-    tighten = _tighten(body, ist.date(), expiry, hhmm) if isinstance(body, Mapping) else None
+    tighten = _trade_tighten(body if isinstance(body, Mapping) else None, position, ist.date(), hhmm)
     # R3: no kind known = no day count, so no stage and no T-09 (not checked); never the weekly row by default
     state = pe.StrategyState(stops=None, expiry_kind=position.expiry_kind or "weekly",  # type: ignore[arg-type]
                              days_left=(expiry - ist.date()).days if position.expiry_kind else None, hhmm=hhmm,
-                             tighten_percent=tighten)
+                             tighten_percent=tighten, today=ist.date(), expiry=expiry,
+                             shorts=tuple(pe.ShortLeg(x.strike, None, None, x.type, x.expiry)
+                                          for x in position.legs if x.side == Action.SELL.value))
     return pe.exit_inputs(body, guards, state)
 
 
@@ -342,10 +353,7 @@ def alert_lines_of(body: Mapping | None, position: Position, market: MarketInput
                                  days_left=(expiry - ist.date()).days if kind else None, hhmm=hhmm,
                                  tighten_percent=_tighten(body, ist.date(), expiry, hhmm))
         out[expiry] = alert_lines.from_playbook(body, state)
-    near = min((x.expiry for x in position.legs), default=None)
-    if near in out:  # A-04: after the roll the check still reads the nearest expiry's stage until it is gone
-        out = {expiry: strictest(lines, out[near]) for expiry, lines in out.items()}
-    return out
+    return out  # ADR-360: after the roll the check judges the new short by its own expiry, as these lines do
 
 
 def cheapest_offered(body: Mapping | None, tracked: Tracked, market: MarketInputs, spot: Decimal | None,  # noqa: PLR0913 - the preferences value is a required parameter (GC-SET)
@@ -469,10 +477,10 @@ def state_of(tracked: Tracked, market: MarketInputs, spot: SpotAnswer, margin: M
                     else None),
         day_open=day.value if day is not None and day.reason == STATED else None,
         adjustments_used=tracked.adjustments_used, expiry_pnl_at_spot=expiry_pnl,
-        tighten_percent=None if body is None else _tighten(body, now.date(), expiry, hhmm), prices_fresh=fresh,
+        tighten_percent=_trade_tighten(body, position, now.date(), hhmm), prices_fresh=fresh,
         held=held_legs(position, market), today=now.date(), entry_day=entry_day(tracked),
         s02_delta_per_lot=market.s02_delta_per_lot, s12_percent=market.s12_percent,
-        open_legs=tuple(pe.OpenLeg(x.type, x.side, x.strike, x.lots, x.entry, ltp[x.tradingsymbol])
+        open_legs=tuple(pe.OpenLeg(x.type, x.side, x.strike, x.lots, x.entry, ltp[x.tradingsymbol], x.expiry)
                         for x in position.legs),
         lot_size=position.lot, underlying=position.underlying, expiry=expiry,
         entry_spot=entry_facts.entry_spot if isinstance(entry_facts, EntryFacts) else None,
@@ -703,11 +711,13 @@ def _entry_state(clock: datetime.datetime, spot: Decimal, atm_iv: Decimal | None
     price = {id(x): x.entry if prices is None else prices.get((x.type, x.strike, x.expiry, x.side))
              for x in position.legs}
     greeks = {id(x): _entry_greeks(x, clock, spot, atm_iv, price[id(x)]) for x in position.legs}
+    several = len({x.expiry for x in position.legs}) > 1  # ADR-360: each sold leg by its own expiry then too
     shorts = tuple(pe.ShortLeg(x.strike, None if greeks[id(x)] is None else round_greek(abs(greeks[id(x)].delta)),
-                               price[id(x)], x.type)
+                               price[id(x)], x.type, x.expiry if several else None)
                    for x in position.legs if x.side == Action.SELL.value)
     held = tuple(pe.HeldLeg(greeks[id(x)], x.side, x.lots) for x in position.legs)  # F-71: every leg, S-02 reads them
     return pe.StrategyState(stops=None, expiry_kind=state.expiry_kind,
+                            today=clock.date() if several else None, expiry=expiry if several else None,
                             days_left=None if state.days_left is None else (expiry - clock.date()).days,
                             hhmm=clock.strftime("%H:%M"), spot=spot, shorts=shorts, held=held,
                             atm_iv=atm_iv, entry_atm_iv=atm_iv, prices_fresh=True,

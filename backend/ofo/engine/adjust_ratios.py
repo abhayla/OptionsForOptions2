@@ -47,6 +47,13 @@ def loss_pct_of_max_loss(pnl: Decimal | None, max_loss: Decimal | None) -> Ratio
     return max(-_amount(pnl, "pnl"), _ZERO) * _HUNDRED, _denominator(max_loss, "max_loss")
 
 
+def room_to_limit(value: Decimal | None, limit: Decimal | None, cmp: str) -> Decimal:
+    """How far a reading that did not fire is from its limit (``le`` fires at or under it, ``ge`` at or over it); used
+    only to choose which of several readings to show (ADR-360: the nearest one)."""
+    value, limit = _amount(value, "value"), _amount(limit, "limit")
+    return value - limit if cmp == "le" else limit - value
+
+
 def profit_pct_of_max_profit(pnl: Decimal | None, max_profit: Decimal | None) -> Ratio:
     return max(_amount(pnl, "pnl"), _ZERO) * _HUNDRED, _denominator(max_profit, "max_profit")
 
