@@ -209,7 +209,7 @@ async def test_the_workers_price_sets_a_waiting_stop_again(db, notified, broker,
 
 
 async def test_a_quote_right_after_the_stop_is_set_again_is_judged(db, notified, broker):  # noqa: F811
-    _app, stored, _ids, _first, market, keys, monitor = await _reached(db)
+    _app, _stored, _ids, _first, market, keys, monitor = await _reached(db)
     market.at += 6 * MINUTE
     assert await monitor.step() == 0  # the waiting stop is loaded; 121.00 is still past the level
     fired = 0
