@@ -12,7 +12,7 @@ from ofo_app import paper_limit, playbook_store
 from ofo_app import strategy_store
 from ofo_app import user_preferences_store as store
 from sqlalchemy import text
-from test_setting_attach_playbook_358 import KEY, _send, _ticking, offered  # noqa: F401
+from test_setting_attach_playbook_358 import KEY, _send, _ticking
 from test_strategy_store import _client as _client_of
 from test_strategy_tracking import _setup
 from test_user_preferences import db  # noqa: F401

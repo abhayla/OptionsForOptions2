@@ -40,7 +40,7 @@ NEW = {  # key -> the default (ADR-358)
 #: the ones whose behaviour is built (their "offered": false line is gone)
 BUILT = {"adjustments.entry_quiet_minutes", "adjustments.part_exit_counts",
          "adjustments.side_closed",
-         "adjustments.reached_stop_watch"}
+         "adjustments.reached_stop_watch", "adjustments.attach_active_playbook"}
 
 
 def _offer(monkeypatch, key: str) -> None:
