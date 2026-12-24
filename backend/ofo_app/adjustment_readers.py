@@ -99,6 +99,25 @@ async def _roll_inputs_on(db: Any, strategy_id: int) -> tuple[Any, Any]:
     return layer, await entry_facts_in(db, strategy_id)
 
 
+async def read_tested_alert_open(strategy_id: int, db: Any = None) -> bool | None:
+    """ADR-248 / ADR-365: does this trade have an OPEN record of a tested-side alert (spot near a short strike, or its
+    delta)? Answer states: one open -> True; none (or only dismissed, acted on, lapsed) -> False; the records could not
+    be read -> None (the caller holds the approaches back, never a guess). ``db``: the request's own session (#682)."""
+    from ofo.adjustment.suggested import TESTED_SIDE_TRIGGERS  # noqa: PLC0415 - read path only
+
+    from ofo_app import playbook_store  # noqa: PLC0415 - read path only
+    try:
+        if db is None:
+            async with get_sessionmaker()() as own:
+                found = await playbook_store.open_suggestions(own, current_user_ref(), strategy_id)
+        else:
+            found = await playbook_store.open_suggestions(db, current_user_ref(), strategy_id)
+    except Exception:
+        log.exception("suggested for you: the open alerts of strategy %s could not be read", strategy_id)
+        return None
+    return any(x.trigger_id in TESTED_SIDE_TRIGGERS for x in found)
+
+
 async def entry_facts_in(db: Any, strategy_id: int) -> Any:
     """ADR-243: the strategy's stored entry facts, as every roll-basis caller reads them (the Compare route through
     ``read_roll_inputs``, the screen check, the playbook test, the worker's rebuild). Answer states: stored ->

@@ -559,6 +559,16 @@
             "title": "Strategy Id",
             "type": "integer"
           },
+          "suggested": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AdjustSuggestedOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "timing": {
             "anyOf": [
               {
@@ -1590,6 +1600,197 @@
           "reason_text"
         ],
         "title": "AdjustSpotReasonOut",
+        "type": "object"
+      },
+      "AdjustSuggestedCardOut": {
+        "additionalProperties": false,
+        "properties": {
+          "explanation": {
+            "title": "Explanation"
+          },
+          "id": {
+            "pattern": "^[A-Za-z0-9_\\-.]{1,64}$",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name"
+          },
+          "notes": {
+            "default": [],
+            "items": {},
+            "title": "Notes",
+            "type": "array"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/AdjustSuggestedRowOut"
+            },
+            "title": "Rows",
+            "type": "array"
+          },
+          "shaped_by": {
+            "items": {},
+            "title": "Shaped By",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "explanation",
+          "rows",
+          "shaped_by"
+        ],
+        "title": "AdjustSuggestedCardOut",
+        "type": "object"
+      },
+      "AdjustSuggestedNotOfferedOut": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "pattern": "^[A-Za-z0-9_\\-.]{1,64}$",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name"
+          },
+          "reason": {
+            "title": "Reason"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "reason"
+        ],
+        "title": "AdjustSuggestedNotOfferedOut",
+        "type": "object"
+      },
+      "AdjustSuggestedOut": {
+        "additionalProperties": false,
+        "description": "ADR-248 / ADR-249 / ADR-365: one or two cards in the order of the user's own setting, or ``message`` saying why\nthere is none; ``order_text`` None = the cards were not worked out.",
+        "properties": {
+          "cards": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/AdjustSuggestedCardOut"
+            },
+            "title": "Cards",
+            "type": "array"
+          },
+          "intro": {
+            "title": "Intro"
+          },
+          "message": {
+            "anyOf": [
+              {},
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Message"
+          },
+          "more_text": {
+            "anyOf": [
+              {},
+              {
+                "type": "null"
+              }
+            ],
+            "title": "More Text"
+          },
+          "not_offered": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/AdjustSuggestedNotOfferedOut"
+            },
+            "title": "Not Offered",
+            "type": "array"
+          },
+          "not_offered_title": {
+            "title": "Not Offered Title"
+          },
+          "order_text": {
+            "anyOf": [
+              {},
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Order Text"
+          },
+          "rest_text": {
+            "anyOf": [
+              {},
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rest Text"
+          },
+          "shaped_title": {
+            "title": "Shaped Title"
+          },
+          "title": {
+            "title": "Title"
+          }
+        },
+        "required": [
+          "title",
+          "intro",
+          "shaped_title",
+          "not_offered_title"
+        ],
+        "title": "AdjustSuggestedOut",
+        "type": "object"
+      },
+      "AdjustSuggestedRowOut": {
+        "additionalProperties": false,
+        "description": "One figure of a \"Suggested for you\" card: the server's text, or \"-\" with its reason.",
+        "properties": {
+          "at_index_zero": {
+            "default": false,
+            "title": "At Index Zero",
+            "type": "boolean"
+          },
+          "id": {
+            "pattern": "^[A-Za-z0-9_\\-.]{1,64}$",
+            "title": "Id",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label"
+          },
+          "order_note": {
+            "anyOf": [
+              {},
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Order Note"
+          },
+          "text": {
+            "title": "Text"
+          },
+          "unavailable_reason": {
+            "anyOf": [
+              {},
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unavailable Reason"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "text"
+        ],
+        "title": "AdjustSuggestedRowOut",
         "type": "object"
       },
       "AdjustTakeProfitOut": {

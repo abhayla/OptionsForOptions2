@@ -945,24 +945,22 @@
     },
     {
       "key": "adjustments.suggestion_order",
-      "offered": false,
       "group": "Adjustment defaults",
       "label": "Order suggestions by",
       "unit": "choice",
       "type": "integer",
       "min": "1",
-      "max": "6",
+      "max": "5",
       "default": "2",
       "choices": [
         ["1", "As listed today"],
         ["2", "Cost or credit"],
         ["3", "Worse-side maximum loss"],
-        ["4", "P&L at a 1% move"],
-        ["5", "Maximum profit"],
-        ["6", "Chance of profit"]
+        ["4", "P&L at your smaller Compare move"],
+        ["5", "Maximum profit"]
       ],
-      "what_it_changes": "Which figure the adjustment suggestions are ordered by. As listed today: No change first, then the app's fixed list.",
-      "source": "ADR-358, ADR-248, ADR-249; was never typed in code (new in ADR-358)"
+      "what_it_changes": "Which figure orders the Suggested for you cards. As listed today: the app's fixed list. The table below the cards keeps its own order.",
+      "source": "ADR-358, ADR-248, ADR-249, ADR-365; was never typed in code (new in ADR-358)"
     },
     {
       "key": "adjustments.stop_closes_wing",

@@ -2693,7 +2693,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "adjust-clear",
-     "source": "frontend/src/components/strategy/AdjustCompare.vue:62",
+     "source": "frontend/src/components/strategy/AdjustCompare.vue:64",
      "handlers": [
       "click"
      ],
@@ -2708,7 +2708,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "``adjust-kind-${k.id}``",
-     "source": "frontend/src/components/strategy/AdjustCompare.vue:67",
+     "source": "frontend/src/components/strategy/AdjustCompare.vue:69",
      "handlers": [
       "click"
      ],
@@ -2723,7 +2723,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "``adjust-side-${k.id}``",
-     "source": "frontend/src/components/strategy/AdjustCompare.vue:74",
+     "source": "frontend/src/components/strategy/AdjustCompare.vue:76",
      "handlers": [
       "click"
      ],
@@ -2738,7 +2738,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "``adjust-risk-${k.id}``",
-     "source": "frontend/src/components/strategy/AdjustCompare.vue:81",
+     "source": "frontend/src/components/strategy/AdjustCompare.vue:83",
      "handlers": [
       "click"
      ],
@@ -2753,7 +2753,7 @@
      "labelFrom": "attr",
      "ariaLabel": "",
      "testid": "``adjust-range-${r.id}-input``",
-     "source": "frontend/src/components/strategy/AdjustCompare.vue:90",
+     "source": "frontend/src/components/strategy/AdjustCompare.vue:92",
      "type": "range",
      "component": "components/strategy/AdjustCompare.vue"
     },
@@ -2765,7 +2765,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "adjust-cost-toggle",
-     "source": "frontend/src/components/strategy/AdjustCompare.vue:126",
+     "source": "frontend/src/components/strategy/AdjustCompare.vue:128",
      "handlers": [
       "click"
      ],
@@ -2780,7 +2780,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "adjust-pick",
-     "source": "frontend/src/components/strategy/AdjustCompare.vue:194",
+     "source": "frontend/src/components/strategy/AdjustCompare.vue:196",
      "component": "components/strategy/AdjustCompare.vue"
     },
     {
@@ -2791,7 +2791,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "adjust-open",
-     "source": "frontend/src/components/strategy/AdjustCompare.vue:198",
+     "source": "frontend/src/components/strategy/AdjustCompare.vue:200",
      "handlers": [
       "click"
      ],
@@ -6893,6 +6893,7 @@
    "components/strategy/AdjustCompare.vue",
    "components/strategy/AdjustControls.vue",
    "components/strategy/AdjustPayoffChart.vue",
+   "components/strategy/AdjustSuggested.vue",
    "components/strategy/AdjustWhatChanges.vue",
    "components/strategy/AdvancedDetails.vue",
    "components/strategy/LegPicker.vue",

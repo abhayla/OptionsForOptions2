@@ -45,6 +45,8 @@
         </dl>
       </div>
       <AdjustControls :strategy-id="strategyId" :client="client" :delta-neutral="reply.delta_neutral ?? null" :prices="prices" />
+      <!-- ADR-248 / ADR-249: the server's one or two cards; the table below keeps its own order -->
+      <AdjustSuggested v-if="reply.suggested" :block="reply.suggested" />
       <div class="grid min-w-0 grid-cols-1 gap-4 min-[1100px]:grid-cols-2">
         <div class="min-w-0 rounded-lg border border-line bg-surface p-3" data-testid="adjust-chart-card">
           <h3 class="mb-1 text-sm font-semibold">Payoff at expiry, whole trade</h3>
@@ -210,6 +212,7 @@ import api, { NEUTRAL_PARTS } from '@/services/api'
 import ErrorMessage from '@/components/common/ErrorMessage.vue'
 import AdjustControls from '@/components/strategy/AdjustControls.vue'
 import AdjustPayoffChart from '@/components/strategy/AdjustPayoffChart.vue'
+import AdjustSuggested from '@/components/strategy/AdjustSuggested.vue'
 import AdjustWhatChanges from '@/components/strategy/AdjustWhatChanges.vue'
 import { istTime } from '@/lib/displayFormat'
 import { plainName } from '@/lib/saveDraft'

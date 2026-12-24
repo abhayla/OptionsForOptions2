@@ -1,4 +1,5 @@
-"""ADR-358: the twelve iron condor settings are registered but not offered, and a choice-type one works end to end once
+"""ADR-358: the twelve iron condor settings are registered; eleven are not offered yet (ADR-365 offers
+adjustments.suggestion_order), and a choice-type one works end to end once
 offered (real routes, real store). ``_offer`` is the flip a building branch makes (``"offered": false`` removed).
 Every test runs in a rolled-back transaction."""
 from __future__ import annotations
@@ -38,17 +39,21 @@ NEW = {  # key -> the default (ADR-358)
 }
 
 
+OFFERED = {"adjustments.suggestion_order"}  # its behaviour is built (ADR-248, ADR-365)
+HIDDEN = set(NEW) - OFFERED
+
+
 def _offer(monkeypatch, key: str) -> None:
     reg = dict(registry_mod.registry())
     reg[key] = dataclasses.replace(reg[key], offered=True)
     monkeypatch.setattr(registry_mod, "registry", lambda: reg)
 
 
-def test_the_twelve_are_registered_with_their_defaults_and_not_offered():
+def test_the_twelve_are_registered_with_their_defaults_and_only_the_built_one_is_offered():
     reg = registry_mod.registry()
     assert {k: registry_mod.plain(reg[k].default) for k in NEW} == NEW
-    assert {k for k, s in reg.items() if not s.offered} == set(NEW)
-    assert not set(NEW) & set(store.preference_keys())
+    assert {k for k, s in reg.items() if not s.offered} == HIDDEN
+    assert set(NEW) & set(store.preference_keys()) == OFFERED
 
 
 def test_the_defaults_follow_the_accepted_decisions_and_the_words_say_what_happens():
@@ -70,7 +75,7 @@ async def test_an_unoffered_key_is_not_listed_and_a_save_is_refused(db):  # noqa
         reset = await c.post(f"{PREFS}/{KEY}/reset", json={})
         admin_listed = {s["key"] for g in (await c.get("/api/settings")).json()["groups"] for s in g["settings"]}
         admin_saved = await c.post(f"/api/settings/{KEY}", json={"value": "2"})
-    assert not set(NEW) & listed and not set(NEW) & admin_listed
+    assert set(NEW) & listed == OFFERED and set(NEW) & admin_listed == OFFERED
     assert [saved.status_code, reset.status_code, admin_saved.status_code] == [HTTPStatus.NOT_FOUND] * 3
 
 
@@ -107,6 +112,26 @@ async def test_no_admin_lock_exists_a_user_still_changes_a_value_the_admin_set(d
     assert set(listed) == {"key", "label", "unit", "type", "what_it_changes", "value", "source", "admin_default",
                            "min", "max", "since", "history", "choices"}
     assert saved.status_code == HTTPStatus.OK
+
+
+def test_chance_of_profit_is_not_a_choice_and_a_plan_can_hold_its_own_order():
+    """ADR-365 (2), (3): five orders, the sixth refused everywhere; the trade's plan may hold the setting (ADR-248)."""
+    s = registry_mod.registry()["adjustments.suggestion_order"]
+    assert [w for _, w in s.choices] == ["As listed today", "Cost or credit", "Worse-side maximum loss",
+                                         "P&L at your smaller Compare move", "Maximum profit"]
+    assert layers.check_plan_settings({"adjustments.suggestion_order": "5"}) == {"adjustments.suggestion_order": "5"}
+    with pytest.raises(ValueError, match="refused by the registry"):
+        layers.check_plan_settings({"adjustments.suggestion_order": "6"})
+
+
+async def test_the_order_is_saved_by_the_user_and_the_sixth_is_refused(db):  # noqa: F811
+    app, *_ = await _setup(db)
+    key = "adjustments.suggestion_order"
+    async with _client(app) as c:
+        saved = await c.post(f"{PREFS}/{key}", json={"value": "3"})
+        sixth = await c.post(f"{PREFS}/{key}", json={"value": "6"})
+    assert next(p for p in saved.json()["preferences"] if p["key"] == key)["value"] == "3"
+    assert sixth.status_code == HTTPStatus.UNPROCESSABLE_ENTITY
 
 
 def test_a_plan_cannot_write_a_hidden_setting(monkeypatch):

@@ -219,6 +219,10 @@ def get_tracked_reader(db: Annotated[Any, Depends(get_db)] = None) -> TrackedRea
 RollInputsReader = Callable[[int], Awaitable[tuple[Any, Any]]]
 
 
+#: ADR-248: strategy id -> a tested-side alert is open; None: the records could not be read
+TestedAlertReader = Callable[[int], Awaitable[bool | None]]
+
+
 def get_roll_inputs_reader(db: Annotated[Any, Depends(get_db)] = None) -> RollInputsReader:
     """The strategy's roll-basis inputs (``adjustment_readers.read_roll_inputs``) on the request's own session (#682),
     looked up at call time; tests override it."""
@@ -268,6 +272,14 @@ def plan_max(guards: Mapping[str, Any] | None) -> int | None:
     page's ``_plan_max``): a whole number >= 0, else None (no guards, no key, not a whole number: "no plan maximum")."""
     mx = None if guards is None else guards.get("max_adjustments")
     return mx if type(mx) is int and mx >= 0 else None
+
+
+def get_tested_alert_reader(db: Annotated[Any, Depends(get_db)] = None) -> TestedAlertReader:
+    """ADR-248: is a tested-side alert of this trade open (``adjustment_readers.read_tested_alert_open``), on the
+    request's own session (#682), looked up at call time; tests override it."""
+    from ofo_app import adjustment_readers  # noqa: PLC0415 - as above
+    reader = adjustment_readers.read_tested_alert_open
+    return reader if db is None else functools.partial(reader, db=db)
 
 
 def get_market_reader() -> MarketReader:
@@ -622,9 +634,11 @@ async def adjustment_approaches(  # noqa: PLR0913, PLR0915 - FastAPI dependencie
         more_reader: Annotated[MoreMarketReader, Depends(get_more_market_reader)],
         user_values: UserValuesIn,
         roll_inputs: Annotated[RollInputsReader, Depends(get_roll_inputs_reader)],
+        tested_alert: Annotated[TestedAlertReader, Depends(get_tested_alert_reader)],
         db: Annotated[Any, Depends(get_db)]) -> AdjustApproachesOut:
     started = time.perf_counter()
     from ofo_app import adjustment_check as check  # noqa: PLC0415 - it imports this module's dataclasses
+    from ofo_app import suggested_reply  # noqa: PLC0415 - as above
     from ofo_app.adjustment_readers import TrackedUnreadable  # noqa: PLC0415 - as above
     try:
         tracked = await tracked_reader(strategy_id, rates if isinstance(rates, ChargeRates) else None)
@@ -640,6 +654,9 @@ async def adjustment_approaches(  # noqa: PLR0913, PLR0915 - FastAPI dependencie
     plan_layer, facts = await roll_inputs(strategy_id)
     basis = check.basis_in_force(user_values, plan_layer, facts)  # the same resolution as the adjustment check
     cfg = with_basis(prefs.approach, basis)
+    # ADR-248: "Suggested for you" answers the whole Compare only, never a request that names some approaches itself
+    ask = None if body.approaches is not None else await suggested_reply.ask(strategy_id, plan_layer, user_values,
+                                                                             tested_alert)
     await release_connection(db)  # D-36 (c): market and REST reads wait on the broker
     market = await market_reader(tracked, ctx)
     tracked = as_of_market(tracked, market)
@@ -656,6 +673,8 @@ async def adjustment_approaches(  # noqa: PLR0913, PLR0915 - FastAPI dependencie
     if not spot.available:  # AC-5: no After at all
         reply |= {"before": None, "approaches": []}
         built_list: list[tuple[str, ApproachLegs | None]] = []
+        columns: list[Column] = []
+        priced_view = None
     else:
         t0 = time.perf_counter()
         # D-04 (ADR-318 (4)): the playbook is found by check.entry_type, the one function the server's limit uses
@@ -695,7 +714,7 @@ async def adjustment_approaches(  # noqa: PLR0913, PLR0915 - FastAPI dependencie
         priced: dict[str, Priced] = {a: p for a, (_, p) in answers if p is not None}
         engine = time.perf_counter() - t0
         out = []
-        columns: list[Column] = []
+        columns = []
         # D-36 (c): every database read of this request is done; the request's session gives its connection back
         # BEFORE the broker is waited on (the pool is small: a held connection is a 503 for the next request)
         await release_connection(db)
@@ -715,14 +734,18 @@ async def adjustment_approaches(  # noqa: PLR0913, PLR0915 - FastAPI dependencie
                                                            market.future_lot)
         from ofo_app import adjust_current  # noqa: PLC0415 - as delta_neutral_reply
         reply["current"] = adjust_current.block(position, market, before, out)
-        reply |= await _compare_reply(columns, tracked, spot.value, market, rates, pop_on, before,  # type: ignore[arg-type]
-                                      margin_of, prefs, limits, guards)
+        priced_view = await _compare_context(columns, tracked, spot.value, market, rates, pop_on, before,  # type: ignore[arg-type]
+                                             margin_of, prefs, limits, guards)
+        reply |= _compare_reply(columns, before, *priced_view)
         cfg = dataclasses.replace(cfg, alerts=alerts_of(market=market))  # the list below builds what the Compare builds
     _state_prices(reply, market)
     reply["available"] = _available(position, market.chain, spot.value if spot.available else None, dict(built_list),
                                     cfg, limits, max_profit, exits)
     reply["days_to_expiry"] = _days_to_expiry(position)
     reply["not_offered"] = _not_offered_by_limit(reply.get("limit"), reply["available"])
+    if ask is not None:
+        reply["suggested"] = suggested_reply.block(ask, reply, columns, [b for _, b in built_list if b is not None],
+                                                   priced_view, cfg, user_values)
     total = time.perf_counter() - started
     log.info("adjustment approaches strategy=%s approaches=%s engine_s=%.4f total_s=%.4f",
              strategy_id, len(built_list), engine, total)
@@ -946,12 +969,13 @@ def _approach_item(a: str, built: ApproachLegs | None, priced: Mapping[str, Pric
     return item
 
 
-async def _compare_reply(columns: list[Column], tracked: Tracked, spot: Decimal, market: MarketInputs,  # noqa: PLR0913
-                         rates: ChargeRates | None, pop_on: bool, before: Priced,
-                         margin_of: ApproachMargin, prefs: Preferences,
-                         limits: liquidity.Limits | None = None,
-                         guards: Mapping[str, Any] | None = None) -> dict[str, Any]:
-    """REQ-156: the compare over the built approaches; the current legs' margin is "No change"'s (read once more
+async def _compare_context(columns: list[Column], tracked: Tracked, spot: Decimal, market: MarketInputs,  # noqa: PLR0913
+                           rates: ChargeRates | None, pop_on: bool, before: Priced,
+                           margin_of: ApproachMargin, prefs: Preferences,
+                           limits: liquidity.Limits | None = None,
+                           guards: Mapping[str, Any] | None = None) -> tuple[Context, Column]:
+    """What the Compare and "Suggested for you" both read: the context and the position as it stands as a column (the
+    Before already priced: the same legs as "No change"). The current legs' margin is "No change"'s (read once more
     only when A-36 was not asked)."""
     position = tracked.position
     no_change = next((c for c in columns if is_no_change(c.built)), None)
@@ -963,11 +987,15 @@ async def _compare_reply(columns: list[Column], tracked: Tracked, spot: Decimal,
     ctx = Context(position, spot, market.chain, rates, pop_on, before_margin, market.leg_greeks,
                   tracked.adjustments_used, prefs.compare, limits, plan_max(guards), warn_pct, warn_off,
                   leg_decay_left=market.leg_decay_left)
+    return ctx, Column(unchanged, before.after, before.reason, before.charges_known, before_margin,
+                       before.adjustment_charges, before.near)
+
+
+def _compare_reply(columns: list[Column], before: Priced, ctx: Context, before_col: Column) -> dict[str, Any]:
+    """REQ-156: the compare over the built approaches."""
     out = _compare_block(compare(columns, ctx, before.after, before.charges_known, before.near))
-    # D-21 (ADR-320 (3)): the "What changes" block of each built approach, against the position as it stands (the Before
-    # priced above: the same legs as "No change", so the block and the table read one engine answer)
-    before_col = Column(unchanged, before.after, before.reason, before.charges_known, before_margin,
-                        before.adjustment_charges, before.near)
+    # D-21 (ADR-320 (3)): the "What changes" block of each built approach, against the position as it stands, so the
+    # block and the table read one engine answer
     out["what_changes"] = {a: _what_changes_out(b) for a, b in what_changes.blocks(columns, ctx, before_col).items()}
     return out
 

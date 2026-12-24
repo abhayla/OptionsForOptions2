@@ -63,6 +63,11 @@ def margin_change(after: Decimal, before: Decimal) -> Decimal:
     return after - before
 
 
+def max_loss_change(after: Decimal, before: Decimal) -> Decimal:
+    """How much larger a max loss (a magnitude) is after an adjustment; negative = smaller."""
+    return after - before
+
+
 def closed_booked(legs: Iterable[tuple[str, Decimal, Decimal, int]]) -> Decimal:
     """(side, entry, planned exit, quantity) per leg the approach closes -> the P&L it books: (exit - entry) x
     quantity, + for a BUY leg, - for a SELL leg (nothing closed: 0)."""

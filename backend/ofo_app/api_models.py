@@ -646,6 +646,46 @@ class AdjustNotOfferedOut(ApiModel):
     reason: CatalogueText
 
 
+class AdjustSuggestedRowOut(ApiModel):
+    """One figure of a "Suggested for you" card: the server's text, or "-" with its reason."""
+    id: Identifier
+    label: CatalogueText
+    text: CatalogueText
+    unavailable_reason: CatalogueText | None = None
+    order_note: CatalogueText | None = None  # set on the figure the order uses
+    at_index_zero: bool = False
+
+
+class AdjustSuggestedCardOut(ApiModel):
+    id: Identifier
+    name: CatalogueText
+    explanation: CatalogueText
+    rows: list[AdjustSuggestedRowOut]
+    shaped_by: list[CatalogueText]  # the user's settings and plan limits that shaped it
+    notes: list[CatalogueText] = []  # the approach's own warnings
+
+
+class AdjustSuggestedNotOfferedOut(ApiModel):
+    id: Identifier
+    name: CatalogueText
+    reason: CatalogueText
+
+
+class AdjustSuggestedOut(ApiModel):
+    """ADR-248 / ADR-249 / ADR-365: one or two cards in the order of the user's own setting, or ``message`` saying why
+    there is none; ``order_text`` None = the cards were not worked out."""
+    title: CatalogueText
+    intro: CatalogueText
+    order_text: CatalogueText | None = None
+    message: CatalogueText | None = None
+    cards: list[AdjustSuggestedCardOut] = []
+    more_text: CatalogueText | None = None  # how many more are inside the limits
+    rest_text: CatalogueText | None = None  # where No change and the full exits are
+    shaped_title: CatalogueText
+    not_offered_title: CatalogueText
+    not_offered: list[AdjustSuggestedNotOfferedOut] = []
+
+
 class AdjustApproachesOut(ApiModel):
     strategy_id: int
     view: Literal["at_expiry", "estimated_now"]
@@ -669,4 +709,5 @@ class AdjustApproachesOut(ApiModel):
     days_to_expiry: int | None = None  # whole days from the reply's own market day to the nearest open leg's expiry
     prices: AdjustPricesOut | None = None  # ADR-272; None = no prices were read (the reply is empty)
     delta_neutral: AdjustDeltaNeutralOut | None = None  # A-23 figures; None when there is no spot
+    suggested: AdjustSuggestedOut | None = None  # ADR-248; None only when the request named some approaches itself
     current: AdjustCurrentOut | None = None  # the drawer's current-position figures; None when there is no spot

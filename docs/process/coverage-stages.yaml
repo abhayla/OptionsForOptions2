@@ -512,6 +512,7 @@ decisions:
   ADR-362: S6.7         # proposed: an index exit runs past an expired leg that is not settled yet
   ADR-364: S6.7         # proposed: two expiries with two lot sizes keep the strategy name, matched on lots, no Hedge mark
   ADR-358: S6.7       # a choice two users could make differently is a Preference; twelve condor settings (proposed)
+  ADR-365: S6.7         # proposed: "Suggested for you", the choices ADR-248 and ADR-249 leave open
 
 questions:
   Q210: 4a              # external: Zerodha's written answer; ADR-051 covers the owner's own account
