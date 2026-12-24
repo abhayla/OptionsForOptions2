@@ -267,7 +267,7 @@ ExitReader = Callable[[datetime.datetime], Any]
 
 
 async def read_judged(now: datetime.datetime) -> frozenset[int] | None:
-    """The seam a test replaces: the stops (trigger ids) the monitor claims (None: not known). Bus: the Redis read of its
+    """The seam a test replaces: the stops (ids) the monitor claims (None: not known). Bus: the Redis read of its
     exit report; in-process: asked of the
     monitor running in this process."""
     if feed_mode.feed_mode() != feed_mode.BUS:

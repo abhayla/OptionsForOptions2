@@ -142,6 +142,9 @@ Every platform message template, as written. `{name}` is a typed slot filled at 
 | `broker_store_failed` | INTERNAL_SYSTEM_303 | The Zerodha session could not be saved. | Your Zerodha account was not connected; no part of the session was kept. | Connecting your Zerodha account. | Start the Zerodha login again from the account page. |
 | `adjust_trigger_waiting_settlement` (pending owner read) | USER_INPUT_717 | Paused: a leg has expired and its settlement price is not available, so this trade's P&L is not known. | This rule is not checked now; it never counts as passed. | This rule. | Nothing to do; it is checked again at the next check. |
 | `expired_leg_zero_whole_quantity` (pending owner read) | USER_INPUT_718 | An expired leg is recorded at 0.00 for its whole open quantity. | Nothing was stored. | Recording {contract} at 0.00. | Enter the whole open quantity of {contract}, then record it again. |
+| `adjust_trigger_time_exit_day_passed` (pending owner read) | USER_INPUT_719 | Its day, {day}, has passed, so it will not run. | This rule is not checked now; it never counts as passed. | This rule. | Nothing to do; it is checked again at the next check. |
+| `adjust_trigger_time_exit_waits_day` (pending owner read) | USER_INPUT_720 | It runs on {day}, not today. | This rule is not checked now; it never counts as passed. | This rule. | Nothing to do; it is checked again at the next check. |
+| `adjust_trigger_time_exit_no_rule` (pending owner read) | USER_INPUT_721 | No rule of this trade's plan reads it, so it will not run. | This rule is not checked now; it never counts as passed. | This rule. | Nothing to do; it is checked again at the next check. |
 
 ## Explanation templates (`backend/ofo/errors/explanations.py`, not errors: no four parts)
 
@@ -336,8 +339,20 @@ Every platform message template, as written. `{name}` is a typed slot filled at 
 | `paper_settle_reason_typed` (pending owner read) | values_seen | Expired worthless: recorded at 0.00 by you |
 | `stop_fired_note_real_with_line` (pending owner read) | what_triggered | {body} {line} For a typed-in position you keep, the stop is set again once the price comes back across its level. |
 | `monitoring_why_waiting_settlement` (pending owner read) | rule | The plan's exits are paused: a leg has expired and its settlement price is not available, so this trade's P&L is not known. |
+| `monitoring_why_no_exit_can_run` (pending owner read) | rule | None of this trade's exits can run now. |
+| `monitoring_exits_off` (pending owner read) | rule | Cannot run now. {exits} |
+| `monitoring_exit_off` (pending owner read) | rule | {exit}: {reason} |
+| `monitoring_exit_off_index_not_live` (pending owner read) | rule | {exit}: The index price is not live. |
+| `monitoring_exit_off_leg_not_live` (pending owner read) | rule | {exit}: Its leg has no live price. |
+| `monitoring_exit_off_exit_not_priced` (pending owner read) | rule | {exit}: A leg it would close has no live price. |
+| `monitoring_exit_off_leg_expired` (pending owner read) | rule | {exit}: What it would close has expired. |
+| `monitoring_exit_off_unknown` (pending owner read) | rule | {exit}: The reason is not known. |
 | `no_cover_call` (pending owner read) | values_seen | {units} of the sold call units have no cover, so the loss on that side has no limit. |
 | `no_cover_put` (pending owner read) | values_seen | {units} of the sold put units have no cover, so the loss on that side keeps growing until {index} is at zero. |
+| `no_cover_call_side_future` (pending owner read) | values_seen | {units} of the sold futures units have no cover, so the loss on that side has no limit. |
+| `no_cover_call_and_future` (pending owner read) | values_seen | {units} of the sold call and sold futures units have no cover, so the loss on that side has no limit. |
+| `no_cover_put_side_future` (pending owner read) | values_seen | {units} of the bought futures units have no cover, so the loss on that side keeps growing until {index} is at zero. |
+| `no_cover_put_and_future` (pending owner read) | values_seen | {units} of the sold put and bought futures units have no cover, so the loss on that side keeps growing until {index} is at zero. |
 | screen text `EXPIRED_LEG_PRICE_NOTE` (pending owner read) | price box of a typed-in position's expired leg | This leg has expired. Enter 0.00 if it expired worthless. |
 | screen text `REAL_EXPIRED_ZERO_DIALOG_TEXT` (pending owner read) | Exit dialog, only expired legs at 0.00 | This records the expired leg at 0.00 in the app only. The contract has expired: nothing to place in Kite. |
 | screen text `REAL_EXPIRED_ZERO_STORED_TEXT` (pending owner read) | after Confirm, only expired legs at 0.00 | Recorded at 0.00 in the app only. The contract has expired: nothing to place in Kite. |
@@ -359,5 +374,6 @@ Every platform message template, as written. `{name}` is a typed slot filled at 
 | builder | Original suggested setup; User modified strike; User changed quantity; User added leg; User removed leg; User changed expiry; Setup changed to alternative; User restored an earlier configuration; User undid the last change |
 | scenario_view | At Expiry; Estimated Now (estimate) |
 | health | Healthy; Watch; Adjustment opportunity; Exit condition reached |
+| exit_name (pending owner read) | Stop loss (% of max loss); Stop loss (% of margin); Stop loss (times the credit); Stop loss in rupees; Profit target (%); Profit target in rupees; Time exit; Index exit; Leg stop; An exit of the plan |
 | column | Leg; Action; Instrument; Expiry; Strike; Quantity; Entry Price; LTP; Entry Value; Current Value; Unrealized P&L; P&L %; IV; Delta; Gamma; Theta; Vega; Lower Breakeven; Upper Breakeven; Status |
 | table_reason | not applicable; not available; no LTP for this leg; entry value is zero; no implied volatility for this leg; a futures leg has no strike; a futures leg has no implied volatility; no scenario view is available; no status was given for this leg; not every leg has an LTP; max loss is exact only for a single-expiry strategy; max loss is unlimited; max loss before charges is zero (issue #951, ADR-337 proposed, pending owner read); not every leg has an implied volatility; a premium and a futures notional cannot be added; no lower breakeven; no upper breakeven; no strategy health was given |

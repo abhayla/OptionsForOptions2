@@ -690,6 +690,15 @@
             ],
             "title": "Breakdown"
           },
+          "no_cover_text": {
+            "anyOf": [
+              {},
+              {
+                "type": "null"
+              }
+            ],
+            "title": "No Cover Text"
+          },
           "text": {
             "title": "Text"
           },
@@ -7836,6 +7845,15 @@
             ],
             "title": "Badge Text"
           },
+          "exits_off_text": {
+            "anyOf": [
+              {},
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exits Off Text"
+          },
           "health_text": {
             "anyOf": [
               {},
@@ -7858,6 +7876,11 @@
               }
             ],
             "title": "Reason Text"
+          },
+          "rules_checked": {
+            "default": false,
+            "title": "Rules Checked",
+            "type": "boolean"
           },
           "since_at": {
             "anyOf": [

@@ -37,8 +37,10 @@ def _leg(kind, expiry, lots, lot):
     pytest.param([_leg(CE, NEAR, -3, 75), _leg(CE, FAR, 3, 65)], {CE: 30}, id="three lots"),
     pytest.param([_leg(CE, NEAR, -2, 75), _leg(CE, FAR, 1, 65)], {CE: 85}, id="one lot short as well"),
     pytest.param([_leg(CE, NEAR, -1, 75), _leg(CE, MID, -1, 75), _leg(CE, FAR, 2, 65)], {CE: 20}, id="two sold"),
-    pytest.param([_leg(CE, NEAR, -1, 75), _leg(FUT, FAR, 1, 65)], {CE: 10, PE: 65}, id="a bought future is cover above, and loses below"),
-    pytest.param([_leg(PE, NEAR, -1, 75), _leg(FUT, FAR, -1, 65)], {CE: 65, PE: 10}, id="a sold future covers a put, and loses above"),
+    pytest.param([_leg(CE, NEAR, -1, 75), _leg(FUT, FAR, 1, 65)], {CE: 10, PE: 65},
+                 id="a bought future is cover above, and loses below"),
+    pytest.param([_leg(PE, NEAR, -1, 75), _leg(FUT, FAR, -1, 65)], {CE: 65, PE: 10},
+                 id="a sold future covers a put, and loses above"),
     pytest.param([_leg(CE, NEAR, -1, 75), _leg(PE, NEAR, -1, 75), _leg(PE, FAR, 1, 65)], {CE: 75, PE: 10},
                  id="double calendar, the far call sold off"),
     pytest.param([_leg(CE, NEAR, -2, 65), (CE, FAR, 75)], {CE: 55}, id="130 sold, 75 bought, one lot size"),
@@ -100,7 +102,7 @@ def _lost_per_point(book, level, step) -> int:
 
 
 def test_the_line_and_a_brute_force_payoff_agree_on_thousands_of_random_books():
-    rng = random.Random(364)
+    rng = random.Random(364)  # noqa: S311 - test books, not a secret
     seen = {"call": 0, "put": 0, "neither": 0, "unlimited said by Max Loss": 0}
     for _ in range(6000):
         days = [NEAR, FAR][:rng.choice((1, 2))]

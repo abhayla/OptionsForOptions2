@@ -132,7 +132,8 @@ def fingerprint(*, resolved: Any, tracked: Any, entry_facts: Any,  # noqa: PLR09
 
     - ``resolved``: ``adjustment_check.Resolved`` (source, the body as resolved, ``saved_before_adr247``; the strategy
       settings layer is read from the body);
-    - ``tracked``: ``routes.adjustment.Tracked`` (underlying, legs with their own lot size, booked, charges paid, adjustments used, entry
+    - ``tracked``: ``routes.adjustment.Tracked`` (underlying, legs with their own lot size, booked, charges paid,
+      adjustments used, entry
       time, stop base, gone contract, the expired legs that wait for their settlement price);
     - ``entry_facts``: ``adjustment_readers.entry_facts_in``'s answer;
     - ``user_values``: the user's values as ``user_preferences_store.values_for`` gives them (None: no user read);

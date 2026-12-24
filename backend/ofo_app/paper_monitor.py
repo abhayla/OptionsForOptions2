@@ -676,7 +676,7 @@ class PaperMonitor:
             judged = list(self._exits)
             client = _bus_client()
             readings = None
-            if client is not None and (judged or self._waiting):  # the worker's prices: one read of its snapshot per pass
+            if client is not None and (judged or self._waiting):  # the worker's prices: one read per pass
                 await self._read_index_age()
                 readings = await monitoring_state.read_readings(client, now)
             groups: dict[tuple[str, str], list[_Watch]] = {}
@@ -771,7 +771,8 @@ class PaperMonitor:
         await self._exits_publisher[1].publish(watching, not_run, now, armed={
             w.armed.trigger.id: monitoring_state.Armed(
                 w.armed.trigger.strategy_id,
-                monitoring_state.INDEX_EXIT if w.armed.trigger.kind == "conditional_exit" else monitoring_state.LEG_STOP,
+                monitoring_state.INDEX_EXIT if w.armed.trigger.kind == "conditional_exit"
+                else monitoring_state.LEG_STOP,
                 self._why_not(w, unread, why.get(w.armed.trigger.id, ""))) for w in judged})
 
     def _why_not(self, w: _Watch, unread: set[int], cannot: str) -> str:

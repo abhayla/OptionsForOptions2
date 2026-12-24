@@ -560,14 +560,16 @@ async def _publish_report(client, app_engine, sid: int, report: str,
     publisher = monitoring_state.ExitsPublisher(client)
     async with app_engine.connect() as conn:
         stops = [r.trigger.id for r in await paper_trigger_store.list_for(conn, sid) if r.cancelled_at is None]
+    runs = {i: monitoring_state.Armed(sid, monitoring_state.INDEX_EXIT, "") for i in stops}  # judged, could run
     if report == "judged":
-        await publisher.publish([sid], {}, now, stops=stops)
+        await publisher.publish([sid], {}, now, armed=runs)
     elif report == "not_run":
         await publisher.publish([sid], {sid: monitoring_state.INDEX_NOT_LIVE}, now)
     elif report == "stale":
-        await publisher.publish([sid], {}, now - datetime.timedelta(seconds=300), stops=stops)
+        await publisher.publish([sid], {}, now - datetime.timedelta(seconds=300), armed=runs)
     elif report == "another_trade":
-        await publisher.publish([OTHER_SID], {}, now, stops=[max(stops) + 1000])
+        await publisher.publish([OTHER_SID], {}, now, armed={
+            max(stops) + 1000: monitoring_state.Armed(OTHER_SID, monitoring_state.INDEX_EXIT, "")})
     elif report == "unreadable":
         await client.hset(monitoring_state.exit_slots_key(), "m", "not json")
 

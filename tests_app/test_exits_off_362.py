@@ -7,10 +7,13 @@ trade is strategy 51 of ``test_exit_past_expired_leg_362``: its 3 Nov leg has ex
 from __future__ import annotations
 
 import datetime
+from types import SimpleNamespace as NS
 
 import pytest
+from ofo.adjustment.playbook_eval import Evaluation, Hit, RuleValue
 from ofo_app import monitoring_state as ms
 from ofo_app import paper_trigger_store as triggers
+from ofo_app.routes import plan_watch
 from ofo_app.routes.monitoring_status import compose
 from test_exit_past_expired_leg_362 import (
     MORNING_AFTER,
@@ -112,3 +115,18 @@ def test_exit_rows_that_cannot_be_read_refuse_the_whole_snapshot(bad):
     assert ms.decode(json.dumps(body), MORNING_AFTER)[5].exits_off == (DAY,)
     body["strategies"]["5"]["exits_off"] = bad
     assert ms.decode(json.dumps(body), MORNING_AFTER) is None
+
+
+@pytest.mark.parametrize(("on", "state", "reason"), [
+    ("2026-11-03", "not_computable", "Its day, 03 Nov 2026, has passed, so it will not run."),
+    ("2026-11-05", "not_computable", "It runs on 05 Nov 2026, not today."), ("2026-11-04", "watching", None)])
+def test_the_plan_rows_never_call_a_time_exit_of_another_day_watching(on, state, reason):
+    hit = Hit("T-10b", "10:00", "15:15", "ge", False)
+    ev = Evaluation(None, None, (), {}, (), None, values=(
+        RuleValue("T-10b", "T-10b", "10:00", "15:15", "ge", False, 1, hits=(hit,)),))
+    body = {"rules": [{"id": "T-10b", "how": ["any_of", ["T-10b"]]}],
+            "guards": {"time_exit": {"at": "15:15", "on": on}}}
+    rows = [{"key": "T-10b", "state": "watching", "reason": None}, {"key": "T-02", "state": "watching", "reason": None}]
+    got = plan_watch._exits_that_cannot_run(NS(ev=ev, body=body, out=NS(as_of=MORNING_AFTER)), rows)
+    assert (got[0]["state"], got[0]["reason"] and got[0]["reason"].what_happened) == (state, reason)
+    assert got[1] == rows[1]

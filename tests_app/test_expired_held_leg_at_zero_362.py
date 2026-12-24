@@ -165,3 +165,18 @@ async def test_a_mixed_basket_keeps_the_live_legs_own_record_line(db):
     assert reply.status_code == HTTPStatus.CREATED, reply.text
     for line in (reply.json()["record"]["text"], await _list_line(db, t.sid)):
         assert "at 450.20. Not sent to Zerodha. Place it in Kite." in line
+
+
+async def test_on_the_expiry_day_no_zero_is_taken_at_any_minute_so_the_price_box_never_refuses_one_that_is(db):
+    """Before the close the leg is live (0.00 is no price); after it the door is shut for every order, so 0.00 is first
+    taken the next trading day, when the reply already names the leg as expired and the price box allows it."""
+    app, stored = await _held(db)
+    before, codes = await _counts(db, stored), []
+    for clock in (datetime.time(15, 0), datetime.time(15, 31), datetime.time(15, 39), datetime.time(23, 0)):
+        _at(app, datetime.datetime.combine(datetime.date(2026, 10, 13), clock, IST))
+        reply = await _post(app, stored, _exit(stored, "0.00"))
+        codes.append((reply.status_code, reply.json()["what_happened"]))
+    price = (HTTPStatus.UNPROCESSABLE_ENTITY, "A price must be above 0 and a multiple of 0.05.")
+    closed = (HTTPStatus.CONFLICT, "The market is closed. Orders can be placed once it opens.")
+    assert codes == [price, price, closed, closed]
+    assert await _counts(db, stored) == before

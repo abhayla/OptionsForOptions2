@@ -236,7 +236,7 @@ def _entries_of(raw: Any, now: datetime.datetime) -> dict[int, Entry]:
         return {}
 
 
-def snapshot(status: Mapping[int, Any], reasons: Mapping[int, Any], whys: Mapping[int, str],
+def snapshot(status: Mapping[int, Any], reasons: Mapping[int, Any], whys: Mapping[int, str],  # noqa: PLR0913
              previous: Mapping[int, Entry], now: datetime.datetime,
              exits_off: Mapping[int, tuple[ExitOff, ...]] | None = None) -> list[Entry]:
     """The worker's entries from its own dicts. ``status`` values are ``MonitoringStatus`` (``.name`` PAUSED/ACTIVE),
