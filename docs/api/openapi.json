@@ -8780,7 +8780,7 @@
       },
       "PaperBookOut": {
         "additionalProperties": false,
-        "description": "GET /paper/strategies/{id} and the answer of POST .../orders. ``cancelled_stops`` is filled only by the order\nanswer (the stops that request cancelled); every other read answers an empty list.",
+        "description": "GET /paper/strategies/{id} and the answer of POST .../orders. ``cancelled_stops`` is filled only by the order\nanswer (the stops that request cancelled); every other read answers an empty list. ``margin_note`` (ADR-330 (67))\nis filled only by the order answer of a basket that needed a margin check with Zerodha not connected;\n``circuit_note`` only by the order answer of a basket whose circuit limit was not checked, saying why.",
         "properties": {
           "adjustment_block": {
             "anyOf": [
@@ -9064,6 +9064,15 @@
             ],
             "title": "Charges To Close Text"
           },
+          "circuit_note": {
+            "anyOf": [
+              {},
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Circuit Note"
+          },
           "closed": {
             "items": {
               "$ref": "#/components/schemas/PaperClosedOut"
@@ -9241,6 +9250,15 @@
               }
             ],
             "title": "Loss Left Text"
+          },
+          "margin_note": {
+            "anyOf": [
+              {},
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Margin Note"
           },
           "max_loss": {
             "anyOf": [
@@ -17919,6 +17937,15 @@
               }
             ],
             "title": "Charges To Close Text"
+          },
+          "circuit_note": {
+            "anyOf": [
+              {},
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Circuit Note"
           },
           "detections": {
             "items": {

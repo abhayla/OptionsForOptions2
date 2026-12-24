@@ -192,14 +192,11 @@ async def get_kite_session() -> Optional[KiteSession]:  # noqa: UP045
     routes answer ``gate_broker_not_connected``, REQ-015 AC-2). A stored session that cannot be read (the store or
     decryption failed) answers ``gate_broker_unconfirmed`` here, never None and never a bare 500."""
     try:
-        margin = await live_market.owner_margin_client()
-        reads = await live_market.owner_kite_reads()
+        session = await live_market.owner_session()
     except Exception as exc:  # noqa: BLE001 - the class name only; a stored token is never in a message
         _LOG.warning("stored broker session unreadable: %s", type(exc).__name__)  # #513 item 2: never the text
         raise _refuse("gate_broker_unconfirmed") from None
-    if margin is None or reads is None:
-        return None
-    return _Session(reads[0], reads[1], margin)
+    return None if session is None else _Session(*session)
 
 
 class QuoteReader(Protocol):

@@ -1270,6 +1270,34 @@ _MARGIN_GATE_TEMPLATES: tuple[MessageTemplate, ...] = (
           "Building the Zerodha basket for this strategy.",
           MARGIN_SHORTFALL_NEXT_ACTION,
           {"available": DisplayRupees, "required": DisplayRupees}),
+    # ADR-330 (67): the paper door's own words for the same checks. New: awaiting the owner's read.
+    _gate("paper_margin_short", _MG, 202,
+          "This paper position would need about {required} of margin, counting the premium at your limit prices; "
+          "{available} is available in your Zerodha account.",
+          "No paper order was added.", "Adding these paper orders.",
+          "Add funds in Zerodha or reduce the quantity, then try again.",
+          {"available": DisplayRupees, "required": DisplayRupees}),
+    _gate("paper_margin_unreadable", _MG, 103,
+          "We could not confirm your available margin with Zerodha.",
+          "No paper order was added.", "Adding these paper orders.",
+          "Check your Zerodha connection, then try again. Exits are not affected."),
+    _gate("paper_margin_no_answer", _MG, 104,
+          "We could not confirm your available margin with Zerodha: it did not answer in time.",
+          "No paper order was added.", "Adding these paper orders.", "Try again. Exits are not affected."),
+    _gate("paper_circuit_band_unknown", _MD, 125,
+          "We could not read today's price band for {leg} from Zerodha, so its price cannot be checked.",
+          "No paper order was added.", "Adding these paper orders.",
+          "Try again. Exits are not affected.", {"leg": LegRef}),
+    _gate("paper_session_unreadable", _BA, 106,
+          "We could not read your stored Zerodha session, so your available margin was not checked.",
+          "No paper order was added.", "Adding these paper orders.",
+          "Reconnect your Zerodha account from the account page, then try again. Exits are not affected."),
+    _gate("paper_quantity_not_lots", _UI, 578,
+          "{leg}: quantity {quantity} is not a whole number of lots. The {underlying} lot size for this expiry is "
+          "{lot} (for example {lot} or {two_lots}).",
+          "The exchange accepts orders only in whole lots.", "Adding these paper orders.",
+          "Change this leg's quantity to a whole number of lots, then try again.",
+          {"leg": LegRef, "quantity": Count, "underlying": Underlying, "lot": Count, "two_lots": Count}),
 )
 
 # --- W-121 (REQ-073 AC-6, ADR-165): the order path is switched off by one server switch (ofo_app.order_path_switch);
