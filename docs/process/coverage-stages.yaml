@@ -511,6 +511,7 @@ decisions:
   ADR-356: 4b           # held-at-broker, exact fills, figures of the legs on screen (proposed, pending owner read)
   ADR-363: 4b           # after a failed request: go back to the last chart (#990, proposed, pending owner read)
   ADR-359: S6.7         # accepted: a closed leg closes its other stop alerts
+  ADR-367: 4b           # words: SD bands mark and Breakeven Target tooltip (#561, proposed, pending owner read)
 
 questions:
   Q210: 4a              # external: Zerodha's written answer; ADR-051 covers the owner's own account

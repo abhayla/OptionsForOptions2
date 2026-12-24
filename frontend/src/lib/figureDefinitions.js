@@ -93,8 +93,9 @@ export const FIGURES = {
   },
   expected_move_bands: {
     label: "Expected move bands",
-    text: `The range the index is expected to stay within by the target date, measured from implied volatility. Estimated: ${MODEL_PHRASE}.`,
-    source: `REQ-136 AC-1 (expected-move bands) and AC-4; scenario requirement; ${NOT_IN_STUDY}`,
+    text: `The range the index is expected to stay within over a fixed number of days (shown beside SD Fixed on the chart), measured from implied volatility. Estimated: ${MODEL_PHRASE}.`,
+    source: `REQ-136 AC-1 (expected-move bands) and AC-4; scenario requirement; D-B20 (fixed number of days); ${NOT_IN_STUDY}`,
+    reviewed: "pending owner read",
   },
   // REQ-145 AC-5 (GC-UI b2): the Decay head's info mark. Worded from REQ-145's statement; not yet read by the owner.
   decay: {
