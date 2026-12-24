@@ -20,7 +20,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal
-from typing import Literal, Union
+from typing import Final, Literal, Union
 
 from ofo.adjustment import level_watch
 from ofo.adjustment.cap_scope import cap_exempt
@@ -518,6 +518,20 @@ def answered(state: GateState, rule_id: str, record_id: int | None = None) -> Ga
     if rule.record is None or (record_id is not None and rule.record.record_id != record_id):
         return state
     return state.with_rule(rule_id, replace(rule, record=replace(rule.record, final=True)))
+
+
+#: the stored "fired at" is never after the database clock, so a record of the very instant may read a little before it
+_CLOCK_SKEW: Final = timedelta(seconds=30)
+
+
+def rearm_older(state: GateState, rule_id: str, since: datetime) -> GateState:
+    """ADR-330 (7) / ADR-351 (proposed): ``rule_id``'s time was set anew, to ``since``. A record opened before it is of
+    an earlier time exit, so it is forgotten and the rule is new; one opened at or after it keeps the rule quiet
+    ("raised once"), across restarts and answers. An unanswered row of the rule stays the one open row (the store)."""
+    rule = state.rule(rule_id)
+    if rule.record is None or rule.record.at >= since - _CLOCK_SKEW:
+        return state
+    return state.with_rule(rule_id, replace(rule, record=None, cleared=False))
 
 
 def _restored_level(spec: RuleSpec | None, threshold: Decimal | None) -> int:

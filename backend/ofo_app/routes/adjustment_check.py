@@ -170,6 +170,8 @@ def _condition(r: pe.Flag | pe.AlreadyTrue, body: Mapping | None,
     the cheapest offered approach and its cost (``cheapest``, ADR-221)."""
     if r.cmp is None:
         return None
+    if (passed := check.passed_time_exit_line(body, r)) is not None:  # ADR-351: before the record's "reached"
+        return passed
     if isinstance(r, HeldFlag):  # ADR-309: the record's own figures, never the live ones beside them
         target = None if r.target is None else check.TargetFigures(*r.target)
         body, cheapest = None, None  # no live label, unit or T-19 approach, even when the record has no sentence

@@ -931,6 +931,8 @@ def record_fields(e: alert_gate.Opened | alert_gate.Escalated | alert_gate.Held)
         t19 = {"approach": DAY_APPROACH_SEPARATOR.join(rv.approaches)}
     if rv is not None and rv.carry is not None:  # the carry check's content (GC-IC1 1b)
         t19 = {**t19, "carry": check.carry_record(rv.carry)}
+    if flag is not None and (passed := check.passed_time_exit_line(w.body, flag)) is not None:
+        label = str(passed)  # ADR-351 (proposed): a time-rule record's line is its label, so it says the date has passed
     return RecordFields(trigger, ev.stage_name, flag.stage_name if flag is not None else ev.stage_name, cmp, label,
                         unit, None if rv is None else rv.beyond, _count_of(w.tracked),
                         {**t19, **target_record(trigger or "", ctx.state)})
@@ -2001,6 +2003,11 @@ class Worker:
         if paused is not None:  # a pause since the last step: the candle it fell in has no close (finding 2)
             state = alert_gate.pause(state, paused)
             self._gate[sid] = state  # kept even when the step below fails to write
+        since = check.time_exit_since(w.body)
+        if since is not None and now >= since:  # ADR-351: a record of an EARLIER time exit never silences this one
+            for rule in w.body.get("rules", []):
+                if list(rule.get("any_of") or rule.get("all_of") or ()) == [check.TIME_EXIT_TRIGGER]:
+                    state = alert_gate.rearm_older(state, rule["id"], since)
         hold = alert_gate.entry_period_end(getattr(w.tracked, "entered_at", None))  # ADR-330 (47)
         new, events = alert_gate.step(state, now=now, preset=preset, readings=readings, entry_hold_until=hold)
         self._gate[sid] = new

@@ -1,15 +1,19 @@
-"""A dated time exit whose day passed before any check saw it (the app or worker was off then): what the worker process,
-the screen check and the plan watch answer the next day. PINS CURRENT BEHAVIOUR: no alert, before or after the time.
-The open question is ADR-351 (proposed). Chain as ``test_plan_stop_worker_chain.py`` (g): PATH-93, one-minute frames
-from 11:40 on Fri 6 Nov 2026; the time exit is 11:43 on Thu 5 Nov. The same-day case is that file's (g).
+"""A dated time exit whose day passed before any check saw it (the app or worker was off then, the day was a holiday,
+or the time was after the close): the worker process raises exactly ONE alert at the first check on the next trading
+day, saying the date has passed; a restart, a later frame or an answer never adds a second; a record of an earlier
+time exit does not silence a newer saved date. The screen check and the plan watch say the same. Chain as
+``test_plan_stop_worker_chain.py`` (g): PATH-93, one-minute frames from 11:40 on Fri 6 Nov 2026.
 
-Spec basis: ADR-330 (3), (7).
+Spec basis: ADR-351 (proposed, built as proposed); ADR-330 (3), (7).
 """
 from __future__ import annotations
 
 import datetime
 
 import pytest
+from ofo.timeutil import IST
+from ofo_app import actionable_alerts as aa
+from sqlalchemy import text
 from test_adjustment_opportunities import _call
 from test_plan_stop_worker_chain import chain_for  # noqa: F401 - the fixture is used by name
 
@@ -18,23 +22,135 @@ OK = 200
 LAST_FRAME = 9
 TODAY, EXPIRY = datetime.date(2026, 11, 25), datetime.date(2026, 12, 1)
 AT = "14:30"
+PASSED = "Time exit date has passed: your plan's time exit was 11:43 on 05 Nov 2026"
 
 
-async def test_a_time_exit_dated_yesterday_never_alerts_today(chain_for, monkeypatch):  # noqa: F811
+async def _start(chain_for, monkeypatch, *, at="11:43", on="2026-11-05", before=None):
     c = await chain_for("PATH-93")
     await c.seed(monkeypatch, plan=False)
-    await c.type_plan(guards={}, time_exit="11:43", time_exit_on="2026-11-05", keep=("T-10b",))
+    await c.type_plan(guards={}, time_exit=at, time_exit_on=on, keep=("T-10b",))
+    if before is not None:
+        await before(c)
     c.start_worker()
-    for frame in (0, 2, 3, 4, LAST_FRAME):  # before the time of day, at it, after it
-        await c.go_to(frame)
-        assert await c.plan_alerts() == [], (frame, c.log()[-1500:])
-    status, check = await _call("GET", f"/api/strategies/{c.sid}/adjustment-check")
+    return c
+
+
+async def _time_alerts(c) -> list[dict]:
+    return await c.alerts("plan_time_exit")
+
+
+async def _words(c) -> list[str]:
+    status, active = await _call("GET", "/api/alerts/active")
     assert status == OK
-    assert [r for r in check["results"] if r["rule_id"] == "T-10b"] == [], check["results"]  # evaluated, not met
+    return [a["text"] for a in active["alerts"] if a["strategy_id"] == c.sid and a["kind"] == "plan_time_exit"]
+
+
+async def _line(c) -> dict:
     status, watch = await _call("GET", f"/api/strategies/{c.sid}/plan-watch")
     assert status == OK
-    assert [x["state"] for x in watch["lines"] if x["key"] == "T-10b"] == ["watching"], watch["lines"]
+    [line] = [x for x in watch["lines"] if x["key"] == "T-10b"]
+    return line
+
+
+async def _screen(c) -> list[dict]:
+    status, check = await _call("GET", f"/api/strategies/{c.sid}/adjustment-check")
+    assert status == OK
+    return [r for r in check["results"] if r["rule_id"] == "T-10b"]
+
+
+def _earlier_record(day: datetime.date):
+    """A time-exit alert raised on ``day`` at 11:43 and answered, as the worker of that day left it."""
+    async def make(c):
+        at = datetime.datetime.combine(day, datetime.time(11, 43, 2), IST)
+        async with c.engine.begin() as conn:
+            alert = await aa.raise_actionable(conn, "owner", c.sid, "T-10b", "plan_time_exit", at=at, value=None,
+                                              threshold=None, trigger_id="T-10b")
+            await aa.answer(conn, "owner", alert.id, "continue", at)
+    return make
+
+
+async def _restart(c, frame: int) -> None:
+    c.stop_worker()
+    c.start_worker()
+    await c.go_to(frame)
+
+
+async def test_a_passed_date_raises_one_alert_saying_so_and_never_a_second(chain_for, monkeypatch):  # noqa: F811
+    c = await _start(chain_for, monkeypatch)
+    await c.go_to(0)  # 11:40, before the old time of day: the date has passed, so it is already due
+    await c.alert_at_once("plan_time_exit", next_frame=2)
+    assert await _words(c) == [PASSED]
+    for frame in (2, 3, 4):
+        await c.go_to(frame)
+    await _restart(c, 5)
+    await c.go_to(6)
+    assert [(r["rule_id"], r["outcome"]) for r in await _time_alerts(c)] == [("T-10b", "open")]
+    [result] = await _screen(c)
+    assert (result["kind"], result["condition"]) == ("flag", PASSED), result
+    line = await _line(c)
+    assert (line["state"], line["label"]) == ("fired", PASSED), line
+    status, active = await _call("GET", "/api/alerts/active")
+    [row] = [a for a in active["alerts"] if a["strategy_id"] == c.sid and a["kind"] == "plan_time_exit"]
+    assert (await _call("POST", f"/api/alerts/{row['id']}/answer", {"answer": "continue"}))[0] == OK
+    await c.go_to(7)
+    await _restart(c, 8)
+    await c.go_to(LAST_FRAME)
+    assert len(await _time_alerts(c)) == 1, await _time_alerts(c)
     assert await c.orders_count() == c.orders_at_start
+
+
+async def test_a_time_after_the_close_of_its_day_alerts_on_the_next_trading_day(chain_for, monkeypatch):  # noqa: F811
+    c = await _start(chain_for, monkeypatch, at="15:45")
+    await c.go_to(0)
+    await c.alert_at_once("plan_time_exit", next_frame=2)
+    assert await _words(c) == [PASSED.replace("11:43", "15:45")]
+
+
+async def test_an_alert_already_raised_on_its_day_is_not_raised_again(chain_for, monkeypatch):  # noqa: F811
+    c = await _start(chain_for, monkeypatch, before=_earlier_record(datetime.date(2026, 11, 5)))
+    await c.go_to(0)
+    await c.go_to(2)
+    await _restart(c, 3)
+    await c.go_to(5)
+    assert len(await _time_alerts(c)) == 1, (await _time_alerts(c), c.log()[-1500:])
+    assert await _words(c) == []
+
+
+async def test_a_newer_saved_date_re_arms_after_an_older_record(chain_for, monkeypatch):  # noqa: F811
+    """The record is of the time exit of 4 Nov; the plan now says 5 Nov, which passed unseen: one new alert."""
+    c = await _start(chain_for, monkeypatch, before=_earlier_record(datetime.date(2026, 11, 4)))
+    await c.go_to(0)
+    await c.go_to(2)
+    await _restart(c, 3)
+    assert len(await _time_alerts(c)) == 2, (await _time_alerts(c), c.log()[-1500:])
+    assert await _words(c) == [PASSED]
+
+
+async def test_a_typed_in_held_position_is_alerted_the_same(chain_for, monkeypatch):  # noqa: F811
+    async def held(c):
+        async with c.engine.begin() as conn:
+            await conn.execute(text("INSERT INTO public.strategy_held_entries (strategy_id, entry_at, broker_text) "
+                                    "VALUES (:s, :at, 'Zerodha')"),
+                               {"s": c.sid, "at": datetime.datetime(2026, 11, 4, 10, 0, tzinfo=IST)})
+
+    c = await _start(chain_for, monkeypatch, before=held)
+    await c.go_to(0)
+    await c.alert_at_once("plan_time_exit", next_frame=2)
+    status, active = await _call("GET", "/api/alerts/active")
+    [row] = [a for a in active["alerts"] if a["strategy_id"] == c.sid and a["kind"] == "plan_time_exit"]
+    assert (row["position_kind"], row["text"]) == ("real", PASSED), row
+
+
+async def test_the_plan_watch_names_the_planned_time_and_never_reached_before_it(chain_for, monkeypatch):  # noqa: F811
+    c = await _start(chain_for, monkeypatch, at="11:43", on="2026-11-06")
+    await c.go_to(0)
+    line = await _line(c)
+    assert (line["state"], line["label"]) == ("watching", "Time exit at 11:43 on 06 Nov 2026"), line
+    assert await _time_alerts(c) == []
+    await c.go_to(3)
+    await c.alert_at_once("plan_time_exit", next_frame=4)
+    line = await _line(c)
+    assert (line["state"], line["label"]) == ("fired", "Time exit reached"), line
 
 
 def test_save_refuses_a_past_date_and_a_non_trading_day():

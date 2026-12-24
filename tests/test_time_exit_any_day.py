@@ -60,9 +60,10 @@ def test_after_the_time_same_day_stays_met(hhmm):
     assert isinstance(r, Flag) and r.threshold == "15:15"
 
 
-def test_next_day_after_the_date_passed_is_not_met():
-    ev = _run(today=datetime.date(2026, 11, 26), hhmm="15:20", time_exit=_on("2026-11-25"))
-    assert not isinstance(_t10b(ev), Flag)
+def test_next_trading_day_after_the_date_passed_is_met():
+    """ADR-351 (proposed): the date has passed, so the next trading day's check is met, before the clock time too."""
+    ev = _run(today=datetime.date(2026, 11, 26), hhmm="09:20", time_exit=_on("2026-11-25"))
+    assert isinstance(_t10b(ev), Flag)
 
 
 def test_a_date_before_its_day_is_not_met_even_after_the_time():

@@ -62,7 +62,7 @@ from ofo.adjustment.approaches import (
 from ofo.adjustment.compare import Cheapest, Column, MarginRead, cheapest_approach
 from ofo.adjustment.offered import offered_now
 from ofo.adjustment.strategy_type import strike_gap_of, type_of
-from ofo.checks.time_of_day import time_exit_parts
+from ofo.checks.time_of_day import ON_EXPIRY, day_of, time_exit_parts
 from ofo.engine import adjust_money
 from ofo.engine.extremes import ContractTerms
 from ofo.engine.extremes_charges import NOT_PRICED, RATES_UNAVAILABLE, book_after_charges, open_exit_charges
@@ -838,6 +838,38 @@ def record_words(body: Mapping | None, rule_id: str, rv: Any) -> tuple[str | Non
 #: the label of a T-10b hit whose time is the PLAN's time exit (ADR-330 (7)); a playbook stage clock rule keeps its own
 PLAN_TIME_EXIT_LABEL: Final = "Time exit reached"
 TIME_EXIT_TRIGGER: Final = pe.sl.TRIGGER_TIME_EXIT
+
+
+def _plan_time_exit(body: Mapping | None) -> tuple[str, str] | None:
+    return None if body is None else time_exit_parts((body.get("guards") or {}).get("time_exit"))
+
+
+def passed_time_exit_line(body: Mapping | None, result: Any) -> Any:
+    """ADR-351 (proposed): the words of a plan time exit whose date has passed, from the flag's own hit; None for any
+    other result."""
+    parts = _plan_time_exit(body)
+    day = next((h.passed_on for h in getattr(result, "members", ()) if h.passed_on is not None), None)
+    if parts is None or day is None:
+        return None
+    return render_explanation("adjust_condition_line_time_exit_passed", threshold=parts[0], day=day)
+
+
+def planned_time_exit_line(body: Mapping | None) -> Any:
+    """The plan's time exit in words before it is reached (never "reached"); None when the plan has none."""
+    parts = _plan_time_exit(body)
+    if parts is None:
+        return None
+    if parts[1] == ON_EXPIRY:
+        return render_explanation("adjust_condition_line_time_exit_expiry", threshold=parts[0])
+    return render_explanation("adjust_condition_line_time_exit_on", threshold=parts[0], day=day_of(parts[1]))
+
+
+def time_exit_since(body: Mapping | None) -> datetime.datetime | None:
+    """The instant a DATED plan time exit is reached (IST); None for none or for "on expiry day"."""
+    parts = _plan_time_exit(body)
+    if parts is None or parts[1] == ON_EXPIRY:
+        return None
+    return datetime.datetime.combine(day_of(parts[1]), datetime.time.fromisoformat(parts[0]), IST)
 
 
 def trigger_words(body: Mapping | None, trigger_id: str | None) -> tuple[str | None, str | None]:

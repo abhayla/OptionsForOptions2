@@ -37,7 +37,7 @@ from ofo.adjustment.offered import offered_now
 from ofo.checks import pnl_amount as rupee
 from ofo.checks.outcome import Met
 from ofo.checks.pnl_percent import pnl_percent
-from ofo.checks.time_of_day import ON_EXPIRY, resolve_on, time_exit_due, time_exit_parts
+from ofo.checks.time_of_day import ON_EXPIRY, passed_day, resolve_on, time_exit_due, time_exit_parts
 from ofo.engine import adjust_money
 from ofo.engine import adjust_ratios as ratios
 from ofo.engine.black_scholes import Greeks
@@ -232,6 +232,8 @@ class Hit:
     beyond: tuple[str, Decimal, Decimal] | None = None
     #: D-58: T-01 only, "CE" / "PE": the side whose short is nearest spot (the tested side); None = not known
     side: str | None = None
+    #: ADR-351 (proposed): T-10b only, the plan time exit's own date when it has passed; the alert's words say so
+    passed_on: datetime.date | None = None
 
 
 @dataclass(frozen=True)
@@ -648,7 +650,9 @@ def _t10b(c: _Ctx) -> Hit:
                 raise _Missing(f"{P}no_expiry_values")  # "not checked" when the trigger holds no value in ANY stage
             if not is_expiry_day(today, expiry):  # ADR-310 (2)
                 raise _Missing(f"{P}waits_expiry_day", day=expiry)
-        return Hit("T-10b", hhmm, parts[0], "ge", time_exit_due(today, hhmm, resolve_on(parts[1], expiry), parts[0]))
+        due = time_exit_due(today, hhmm, resolve_on(parts[1], expiry), parts[0])
+        passed = None if parts[1] == ON_EXPIRY else passed_day(today, resolve_on(parts[1], expiry))
+        return Hit("T-10b", hhmm, parts[0], "ge", due, passed_on=passed)
     lim = _limit(c, "T-10b")  # no time exit in the plan: the playbook's stage value
     if not is_expiry_day(today, expiry):  # ADR-310 (2): a time exit with no date of its own acts on expiry day only
         raise _Missing(f"{P}waits_expiry_day", day=expiry)

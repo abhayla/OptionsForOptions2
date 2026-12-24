@@ -1,8 +1,8 @@
-"""A plan's dated time exit whose day has passed, against a controlled clock. PINS CURRENT BEHAVIOUR: it never becomes
-due again (not at 10:00 next day, not at 14:30). Whether it should be "due now" is the open question of ADR-351
-(proposed). Change these expectations only with that answer.
+"""A plan's dated time exit whose day has passed, against a controlled clock: it is due on every later trading day
+(one alert, ADR-351, proposed, built as proposed), never on a day the market is closed; an undated time exit (expiry
+day) and a date still ahead are unchanged.
 
-Spec basis: ADR-330 (7) (one date and one time, raised once at that moment); ADR-310 (2); ADR-283 (2).
+Spec basis: ADR-351 (proposed); ADR-330 (7) (one date and one time, raised once); ADR-310 (2); ADR-283 (2).
 """
 from __future__ import annotations
 
@@ -21,15 +21,16 @@ from test_adjust_scenarios import load
 from test_playbook_eval import body_of, entry_of, evaluate, state_of
 
 D = datetime.date
-TODAY, YESTERDAY, TOMORROW = D(2026, 11, 25), D(2026, 11, 24), D(2026, 11, 26)  # Tue, Wed, Thu
-EXPIRY = D(2026, 12, 1)
+TODAY, YESTERDAY, TOMORROW = D(2026, 11, 25), D(2026, 11, 24), D(2026, 11, 26)  # Wed, Tue, Thu
+XMAS = D(2026, 12, 25)  # Friday, an NSE holiday
+EXPIRY = D(2026, 12, 29)
 AT = "14:30"
 
 
-def _answers(today, hhmm, on):
+def _answers(today, hhmm, on, at=AT):
     """(the clock rule T-10b flags, the A-35 time-exit approach is offered) at this clock."""
     sc = load("ADJ-14")
-    guard = {"at": AT, "on": on}
+    guard = {"at": at, "on": on}
     body = body_of(sc)
     body = {**body, "guards": {**body.get("guards", {}), "time_exit": guard}}
     state = replace(state_of(sc), today=today, expiry=EXPIRY, hhmm=hhmm, days_left=(EXPIRY - today).days)
@@ -46,9 +47,14 @@ def _answers(today, hhmm, on):
 
 
 @pytest.mark.parametrize(("today", "hhmm", "on", "due"), [
-    pytest.param(TODAY, "10:00", YESTERDAY, False, id="past-date-10:00"),
-    pytest.param(TODAY, AT, YESTERDAY, False, id="past-date-at-the-time"),
-    pytest.param(TODAY, "15:29", YESTERDAY, False, id="past-date-after-the-time"),
+    pytest.param(TODAY, "09:20", YESTERDAY, True, id="past-date-before-the-time"),
+    pytest.param(TODAY, AT, YESTERDAY, True, id="past-date-at-the-time"),
+    pytest.param(D(2026, 11, 30), "10:00", D(2026, 11, 27), True, id="friday-date-on-monday"),
+    pytest.param(D(2026, 11, 28), "15:00", D(2026, 11, 27), False, id="saturday-after-the-date"),
+    pytest.param(XMAS, "15:00", XMAS, False, id="on-the-holiday-itself"),
+    pytest.param(D(2026, 12, 26), "15:00", XMAS, False, id="weekend-after-the-holiday"),
+    pytest.param(D(2026, 12, 28), "09:20", XMAS, True, id="first-trading-day-after-the-holiday"),
+    pytest.param(D(2026, 12, 24), "15:00", XMAS, False, id="holiday-still-ahead"),
     pytest.param(TODAY, "14:29", TODAY, False, id="today-before"),
     pytest.param(TODAY, AT, TODAY, True, id="today-at"),
     pytest.param(TODAY, "15:29", TODAY, True, id="today-after"),
@@ -56,7 +62,29 @@ def _answers(today, hhmm, on):
     pytest.param(TODAY, "15:29", "expiry", False, id="undated-before-expiry-day"),
     pytest.param(EXPIRY, "14:29", "expiry", False, id="undated-expiry-day-before"),
     pytest.param(EXPIRY, AT, "expiry", True, id="undated-expiry-day-at"),
-    pytest.param(D(2026, 11, 28), "15:00", D(2026, 11, 27), False, id="non-trading-day-after-the-date"),
 ])
 def test_clock_rule_and_time_exit_approach(today, hhmm, on, due):
     assert _answers(today, hhmm, on if isinstance(on, str) else on.isoformat()) == (due, due)
+
+
+def test_a_time_after_the_market_close_is_raised_on_the_next_trading_day():
+    """15:45 on its own day is never reached by a check in market hours; the next trading day is a passed date."""
+    assert _answers(TODAY, "15:29", TODAY.isoformat(), at="15:45") == (False, False)
+    assert _answers(TOMORROW, "09:15", TODAY.isoformat(), at="15:45") == (True, True)
+
+
+@pytest.mark.parametrize(("today", "hhmm", "on", "passed"), [
+    pytest.param(TODAY, "10:00", YESTERDAY, YESTERDAY, id="passed"),
+    pytest.param(TODAY, AT, TODAY, None, id="on-the-day"),
+    pytest.param(TODAY, "10:00", TOMORROW, None, id="ahead"),
+    pytest.param(D(2026, 11, 28), "10:00", D(2026, 11, 27), None, id="closed-day"),
+])
+def test_the_check_names_the_passed_day(today, hhmm, on, passed):
+    sc = load("ADJ-14")
+    body = body_of(sc)
+    body = {**body, "guards": {**body.get("guards", {}), "time_exit": {"at": AT, "on": on.isoformat()}}}
+    state = replace(state_of(sc), today=today, expiry=EXPIRY, hhmm=hhmm, days_left=(EXPIRY - today).days)
+    entry = replace(entry_of(sc), today=D(2026, 11, 23), expiry=EXPIRY, hhmm="10:00")
+    ev = evaluate(body, state, {}, entry)
+    hits = [h for r in ev.results if isinstance(r, Flag) and r.rule_id == "T-10b" for h in r.members]
+    assert [h.passed_on for h in hits if h.passed_on is not None] == ([] if passed is None else [passed])
