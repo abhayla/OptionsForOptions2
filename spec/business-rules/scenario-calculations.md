@@ -53,9 +53,9 @@ calculation engine.
   when negative, else 0. Charges (ADR-082 (2)) come off `min_pnl` before that floor, never on top of it (issue #948):
   BUY 75 × 23,000 CE @ 50, SELL 75 × 23,200 CE @ 60 has `min_pnl` +₹750, so with ₹47.71 of charges max loss is ₹0
   (not ₹47.71), and with ₹800 it is ₹50. Breakevens and loss regions are those of the payoff before charges, so an
-  answer that no level loses always names the charges it leaves out (issue #951, ADR-337 proposed). A paper trade shown with its booked P&L is one
+  answer that no level loses always names the charges it leaves out (issue #951, ADR-337). A paper trade shown with its booked P&L is one
   P&L everywhere: booked in, its charges off (ADR-263), so its maximums, breakevens, loss regions, sentences and
-  Reward/Risk all move by the same flat amount (issue #957, ADR-338 proposed): that spread @ 50/50 with −₹5,000 booked
+  Reward/Risk all move by the same flat amount (issue #957, ADR-338): that spread @ 50/50 with −₹5,000 booked
   and ₹47.71 of charges loses at most ₹5,047.71, below 23,067.30, not "at no level". When the worst result
   is above zero, Max Loss is 0 while building and the signed worst result after the trade is placed (ADR-341): the
   ₹50 / ₹60 spread above shows 0, then **+702.29**. As built this covers a paper trade and a real position typed in as

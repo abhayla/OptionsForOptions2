@@ -495,14 +495,14 @@ decisions:
   ADR-334: S6.7         # proposed: a held position takes the broker's average price
   ADR-332: S6.7         # a paper trade keeps the plan it was opened with (owner 23 Dec)
   ADR-350: S6.7         # proposed: a zero max profit or max loss has its own not-checked reason
-  ADR-337: 4b           # "at no level" and "max loss is 0" name the charges they leave out (#951, proposed, pending owner read)
-  ADR-338: 4b           # with Add Booked P&L on, the sentences and the ratio describe the whole trade (#957, proposed, pending owner read)
+  ADR-337: 4b           # "at no level" and "max loss is 0" name the charges they leave out (#951, owner 24 Dec)
+  ADR-338: 4b           # with Add Booked P&L on, the sentences and the ratio describe the whole trade (#957, owner 24 Dec)
   ADR-341: 4b           # Max Loss when the worst case is a profit: 0 while building, signed once placed (#959, owner 23 Dec)
   ADR-335: S6.7         # owner 23 Dec: warn and save a stop past the last close when the market is closed
-  ADR-336: S6.7         # proposed: other held stops keep watching after a reached one; each alert its own line
+  ADR-336: S6.7         # owner 24 Dec: other held stops keep watching after a reached one; each alert its own line
   ADR-346: S6.7       # a Max Profit not above zero shows its reason (#713, proposed, pending owner read)
   ADR-347: S6.7       # the stop warning says how many lots are left without protection (#825, proposed, pending owner read)
-  ADR-354: 4b           # the rest of the placed Max Loss: review, switch off, charges not priced, sentences (#959, proposed, pending owner read)
+  ADR-354: 4b           # the rest of the placed Max Loss: review, switch off, charges not priced, sentences (#959, owner 24 Dec)
   ADR-342: S6.7         # proposed: an exit on a contract no longer listed says it cannot run (#777)
   ADR-343: S6.7         # proposed: a leg stop on the profit side is saved with a warning (#840)
   ADR-344: S6.7         # proposed: exit risk names only the sold legs that lose cover
