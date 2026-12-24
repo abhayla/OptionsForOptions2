@@ -1900,8 +1900,12 @@ async def _place_orders(  # noqa: C901, PLR0912, PLR0913, PLR0915
         # exactly as the confirm list said; nothing is re-pointed (its premium level means another thing on A')
         cancelled = await _cancel_leaving_stops(db, strategy_id, book, armed_before, swept)
         if held_position:  # ADR-333 (proposed): a leg this basket closes waits for no stop any more
-            await real_action_store.end_closed_waits(db, strategy_id, await real_action_store.still_open(
+            ended = await real_action_store.end_closed_waits(db, strategy_id, await real_action_store.still_open(
                 db, strategy_id, stored.saved))
+            touched = {o.contract_id for o in body.orders}  # a waiting stop of a leg THIS order closed is named too
+            named = {t.id: t for t in (*(t for t in ended if t.kind == "leg_stop" and t.contract_id in touched),
+                                       *cancelled)}
+            cancelled = list({(t.contract_id, t.direction, t.level): t for t in named.values()}.values())
         new_ids = [o.id for o in book][-len(body.orders):]  # place inserts in order under the strategy's row lock
         for suggestion_id in dict.fromkeys(body.suggestion_ids):  # REQ-163 AC-1: same transaction, or nothing
             await playbook_store.link_orders(db, user_ref, strategy_id, suggestion_id, new_ids,

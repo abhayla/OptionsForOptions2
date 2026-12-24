@@ -507,6 +507,7 @@ decisions:
   ADR-343: S6.7         # proposed: a leg stop on the profit side is saved with a warning (#840)
   ADR-344: S6.7         # proposed: exit risk names only the sold legs that lose cover
   ADR-355: S6.7         # proposed: an answer or a save on one held stop ends only its own wait
+  ADR-355: S6.7         # proposed: a reached held stop waits while its quantity is open
 
 questions:
   Q210: 4a              # external: Zerodha's written answer; ADR-051 covers the owner's own account

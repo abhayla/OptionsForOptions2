@@ -46,7 +46,7 @@ One line per decision, requirement and spec section. Read it before asking the o
 - ADR-347 2026-12-23: PENDING OWNER READ. [extends ADR-330 (55)]
 - ADR-350 2026-12-23: PENDING OWNER READ. [Adds four not-checked reasons to the adjustment r…]
 - ADR-354 2026-12-23: PENDING OWNER READ. [extends ADR-341, ADR-338, ADR-209]
-- ADR-355 2026-12-24: PENDING OWNER READ. [Replaces ADR-333 (3). Refines ADR-330 (70).]
+- ADR-355 2026-12-24: OWNER ACCEPTED point (1) on a decision card, 24 Dec 2026 10:33 IST ("after a stop fires, should you… [Replaces ADR-333 (3). Refines ADR-330 (70).]
 
 ## Requirements (161)
 

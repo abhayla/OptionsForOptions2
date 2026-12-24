@@ -508,7 +508,9 @@ class PaperMonitor:
             t = w.armed.trigger
             reading = await (self._index_reading(feed, w.armed.underlying, now, readings)
                              if t.kind == "conditional_exit" else self._leg_reading(feed, w.key, now, readings))
-            if reading is not None and reading.at >= self._reached_at.get(t.id, reading.at):
+            # the worker's price is used only if it is not older than the fire (this feed's own quote is its latest)
+            if reading is not None and (reading.source == OWN_FEED
+                                        or reading.at >= self._reached_at.get(t.id, reading.at)):
                 await self._rearm_if_back(w, reading.value, now)
 
     async def _rearm_if_back(self, w: _Watch, value: Decimal, now: datetime.datetime) -> bool:
