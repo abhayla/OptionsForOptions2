@@ -150,6 +150,6 @@ def test_a_new_day_drops_the_sample_taken_before_it():
     yesterday's words."""
     spec = gate.RuleSpec("T-10b", "bool", (), plan_exit=True)
     state = gate.rearm_for(gate.initial_state(), "T-10b", "d False")
-    state = state.with_rule("T-10b", replace(state.rule("T-10b"), pending=gate._Pending(  # noqa: SLF001
+    state = state.with_rule("T-10b", replace(state.rule("T-10b"), pending=gate._Pending(
         datetime.datetime(2026, 11, 24, 15, 30, tzinfo=IST), True, spec)))
     assert gate.rearm_for(state, "T-10b", "d True").rule("T-10b").pending is None
