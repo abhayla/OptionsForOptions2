@@ -20,8 +20,9 @@ ambiguous -> None, so the evaluator answers NotChecked with its catalogue reason
   order. Nothing offered / nothing priceable / no spot -> None with ``compare.NO_APPROACH_*`` as the reason code.
 - margin: Zerodha's stated figure for the current legs through the approaches route's margin seam; only a CHECKED
   figure (``margin_block`` state ``stated``) counts; every other state -> None (``missing_margin``).
-- days_left / hhmm: the answer clock (``MarketInputs.now``) in IST against the nearest leg expiry.
-- expiry_kind: ``MarketInputs.expiry_kind``; prev_close: the last-close reading when STATED; day_open (T-13, GC-IC1
+- days_left / hhmm: the answer clock (``MarketInputs.now``) in IST against the nearest SOLD leg's expiry
+  (``approaches.stage_expiry``, ADR-360: a bought leg never gives the stage).
+- expiry_kind: that expiry's (``kind_of_expiry``); prev_close: the last-close reading when STATED; day_open (T-13, GC-IC1
   5b): ``MarketInputs.day_open`` (``ofo.marketdata.day_open.index_day_open`` over the feed's own day values of the
   index, read with the index quote on both paths) when STATED (dated today IST); previous session / undated / no
   open / not held / feed not healthy / packet without day fields / not read -> None (``missing_day_open``).
@@ -60,6 +61,8 @@ from ofo.adjustment.approaches import (
     expiry_day_of,
     is_expiry_day,
     judged_expiry,
+    kind_of_expiry,
+    stage_expiry,
     strictest,
 )
 from ofo.adjustment.compare import Cheapest, Column, MarginRead, cheapest_approach
@@ -331,19 +334,6 @@ def guards_of_body(body: Mapping | None) -> dict[str, Any] | None:
     return None if body is None else PlaybookGuards(body.get("guards", {}), body)
 
 
-def kind_of_expiry(kinds: Mapping[datetime.date, str] | None, position: Position, expiry: datetime.date,
-                   nearest_kind: str) -> str:
-    """ADR-360: "weekly" / "monthly" of ``expiry``, "" = not known. ``kinds``: what the market read states per expiry;
-    once it states any, an expiry it does not state is not known (only the nearest leg's is ``nearest_kind``), so a
-    monthly leg never reads the weekly numbers. None stated at all: the one stated kind is every expiry's."""
-    if not kinds:
-        return nearest_kind
-    known = kinds.get(expiry)
-    if known is not None:
-        return known
-    return nearest_kind if expiry == min(x.expiry for x in position.legs) else ""
-
-
 def exit_inputs_of(guards: Mapping | None, position: Position, now: datetime.datetime,
                    mode: ExpiryMode = ExpiryMode.EACH_LEG,
                    kinds: Mapping[datetime.date, str] | None = None) -> ExitInputs:
@@ -355,11 +345,12 @@ def exit_inputs_of(guards: Mapping | None, position: Position, now: datetime.dat
     hhmm = ist.strftime("%H:%M")
     if not position.legs:
         return ExitInputs(None, None, hhmm, expiry_mode=mode)
-    expiry = min(x.expiry for x in position.legs)
+    expiry = stage_expiry(position.legs, mode)
+    kind = kind_of_expiry(kinds, position, expiry, position.expiry_kind)
     tighten = _trade_tighten(body if isinstance(body, Mapping) else None, position, ist.date(), hhmm, mode)
     # R3: no kind known = no day count, so no stage and no T-09 (not checked); never the weekly row by default
-    state = pe.StrategyState(stops=None, expiry_kind=position.expiry_kind or "weekly",  # type: ignore[arg-type]
-                             days_left=(expiry - ist.date()).days if position.expiry_kind else None, hhmm=hhmm,
+    state = pe.StrategyState(stops=None, expiry_kind=kind or "weekly",  # type: ignore[arg-type]
+                             days_left=(expiry - ist.date()).days if kind else None, hhmm=hhmm,
                              tighten_percent=tighten, today=ist.date(), expiry=expiry, expiry_mode=mode,
                              shorts=tuple(pe.ShortLeg(x.strike, None, None, x.type, x.expiry, expiry_kind=kind_of_expiry(
                                  kinds, position, x.expiry, position.expiry_kind))
@@ -492,12 +483,13 @@ def state_of(tracked: Tracked, market: MarketInputs, spot: SpotAnswer, margin: M
         from ofo.engine.strategy import Strategy  # noqa: PLC0415 - engine type only here
         expiry_pnl = adjust_money.with_booked(booked, Strategy(_engine_legs(position)).expiry_pnl_at(value))
     now = market.now.astimezone(IST)
-    expiry = min(x.expiry for x in position.legs)
+    expiry = stage_expiry(position.legs, mode)  # ADR-360: the nearest SOLD leg gives the trade its stage
     hhmm = now.strftime("%H:%M")
     stated_margin, margin_unreadable = margin_in(margin)
     last = market.last_close
     day = market.day_open
-    kind = market.expiry_kind or position.expiry_kind  # "" = not known: no stage, no stop lines (R3, fail closed)
+    kind = kind_of_expiry(market.expiry_kinds, position, expiry,  # "" = not known: no stage, no stop lines (R3)
+                          market.expiry_kind or position.expiry_kind)
     stops = None
     stop_base = getattr(tracked, "stop_base", None)  # ADR-330 (1): fixed at entry, None = not checked
     if resolved is not None:  # FR 3.6: also for an unknown kind (""): a kind-free stop (2x credit) is still checked
@@ -526,6 +518,7 @@ def state_of(tracked: Tracked, market: MarketInputs, spot: SpotAnswer, margin: M
         open_legs=tuple(pe.OpenLeg(x.type, x.side, x.strike, x.lots, x.entry, ltp[x.tradingsymbol], x.expiry)
                         for x in position.legs),
         lot_size=position.lot, underlying=position.underlying, expiry=expiry,
+        first_expiry=min(x.expiry for x in position.legs),
         entry_spot=entry_facts.entry_spot if isinstance(entry_facts, EntryFacts) else None,
         # ADR-270 (1): T-11's entry IV from the stored entry facts in every mode; a scenario's own entry IV still
         # replaces it after this build (its seed stores no IV)
@@ -750,7 +743,7 @@ def _entry_state(clock: datetime.datetime, spot: Decimal, atm_iv: Decimal | None
     its rules not held); None -> each leg's own entry (fill) price. A rule still not computable here (no P&L, no
     margin at the fill) counts as not held, never as the first check."""
     clock = clock.astimezone(IST)
-    expiry = min(x.expiry for x in position.legs)
+    expiry = stage_expiry(position.legs, state.expiry_mode)
     price = {id(x): x.entry if prices is None else prices.get((x.type, x.strike, x.expiry, x.side))
              for x in position.legs}
     greeks = {id(x): _entry_greeks(x, clock, spot, atm_iv, price[id(x)]) for x in position.legs}

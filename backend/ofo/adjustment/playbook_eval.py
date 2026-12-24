@@ -218,6 +218,8 @@ class StrategyState:
     entry_spot: Decimal | None = None
     expiry: datetime.date | None = None
     expiry_mode: ExpiryMode = ExpiryMode.EACH_LEG  # ADR-360: by which expiry each sold leg is judged
+    #: the nearest leg's expiry, bought or sold (``expiry`` is the nearest SOLD leg's, ADR-360); None = not stated
+    first_expiry: datetime.date | None = None
     available_margin: Decimal | None = None  # Zerodha equity net available
     vix: Decimal | None = None
     vix_prev_close: Decimal | None = None
@@ -1556,7 +1558,7 @@ def _expiry_close(t09: tuple[Decimal, Cmp] | None, rule: Mapping, rid: str,  # n
     # ADR-360: a sold leg is judged on its OWN expiry day; no expiry stated: the trade's (days_left 0)
     own_today = tuple(x for x in state.shorts or () if x.expiry is not None and is_expiry_day(state.today, x.expiry)
                       and judged_expiry(x.expiry, state.expiry, state.expiry_mode) == x.expiry)
-    if state.days_left != 0 and not own_today:
+    if state.days_left != 0 and not own_today and not is_expiry_day(state.today, state.first_expiry):
         return None
     if state.hhmm is None:
         return DayAnswer(rid, DAY_ACTION_PREPARE_EXIT, reason=f"{P}missing_clock")

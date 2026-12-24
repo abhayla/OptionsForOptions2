@@ -265,6 +265,27 @@ def judged_expiry(leg_expiry: datetime.date | None, first: datetime.date | None,
     return first if mode is ExpiryMode.FIRST_EXPIRY or leg_expiry is None else leg_expiry
 
 
+def stage_expiry(legs: Sequence[PositionLeg], mode: ExpiryMode = ExpiryMode.EACH_LEG) -> datetime.date:
+    """ADR-360: the expiry whose days left give the WHOLE trade its stage (every whole-trade limit): the nearest SOLD
+    leg's, never a bought leg's. No sold leg, or the whole trade judged from its first expiry: the nearest leg's."""
+    first = min(x.expiry for x in legs)
+    sold = [x.expiry for x in legs if x.side == "SELL"]
+    return first if mode is ExpiryMode.FIRST_EXPIRY or not sold else min(sold)
+
+
+def kind_of_expiry(kinds: Mapping[datetime.date, str] | None, position: Position, expiry: datetime.date,
+                   nearest_kind: str) -> str:
+    """ADR-360: "weekly" / "monthly" of ``expiry``, "" = not known. ``kinds``: what the market read states per expiry;
+    once it states any, an expiry it does not state is not known (only the nearest leg's is ``nearest_kind``), so a
+    monthly leg never reads the weekly numbers. None stated at all: the one stated kind is every expiry's."""
+    if not kinds:
+        return nearest_kind
+    known = kinds.get(expiry)
+    if known is not None:
+        return known
+    return nearest_kind if expiry == min(x.expiry for x in position.legs) else ""
+
+
 @dataclass(frozen=True)
 class ExitInputs:
     """The playbook inputs of A-27 and A-35 (ADR-238 (4), (5)), passed in by the caller (``playbook_eval.exit_inputs``).
