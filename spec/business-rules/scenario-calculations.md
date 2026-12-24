@@ -69,7 +69,9 @@ calculation engine.
   Reward/Risk reason beside a placed trade's Max Loss say the same signed result; when the charges are not priced (one
   open leg without a live price is enough) the figure stays signed and the sentence says "before charges and taxes";
   with "Add Booked P&L" off the open legs follow the same rule only while they are exactly the book's open fills and
-  their charges are priced, else 0; with it on, an edited leg set still shows the saved trade's figure; booked P&L that
+  their charges are priced, else 0, always at the exact fills, never at their average rounded to the paisa; while the legs
+  on screen differ from the saved trade's (an edit or exit not confirmed) every figure is the edited legs' own without
+  the booked P&L, and says so, whatever the switch; booked P&L that
   could not be read never makes Max Loss a profit. Max profit is
   signed: below zero when the charges are more than the position can make, and the figure then says so with both amounts
   (issue #713, ADR-346 proposed): credit ₹156.00 less ₹191.01 of charges is −₹35.01. Breakevens are

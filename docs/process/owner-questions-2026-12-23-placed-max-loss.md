@@ -20,8 +20,10 @@ The same answer approves the rest of ADR-354, unless you change a line:
 2. The "?" says "Worst result at expiry: +Rs 702.29, after about ₹47.71 of charges and taxes." and the Reward/Risk reason
    says "the worst result at expiry is above zero".
 3. With "Add Booked P&L" off, the open legs show their own signed worst result only while they are exactly the trade's
-   open legs and their charges are priced; otherwise 0.
-4. With "Add Booked P&L" on, Max Loss stays the saved trade's while you edit legs, for example +4,952.29, not 0.
+   open legs and their charges are priced; otherwise 0. It is worked from your exact fills, not their rounded average.
+4. (Changed 24 Dec.) The figures always describe the legs on screen. If you remove a bought leg and have not confirmed,
+   Max Loss says "Unlimited", not the saved trade's −5,047.71, even with "Add Booked P&L" on. Until you confirm or
+   discard, the page says "Open legs only: the booked P&L is not included.", and Profit left and Loss left are not shown.
 5. Booked P&L that could not be read never makes Max Loss a profit; it shows 0.
 6. All of this is for paper trades and for real positions you type in as "Held at my broker". On Positions and Live
    Strategies, which have no "?", the sentence is printed under the figure. A real trade sent from the app or adopted

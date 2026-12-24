@@ -1,0 +1,191 @@
+// Build 977 check, M1 (ADR-354 (5)): on a placed paper trade with "Add Booked P&L" on, a leg was removed without a Confirm and Max Loss, the
+// ratio and the "?" still showed the saved trade (−5,047.71) while the legs on screen could lose without limit.
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { flushPromises, mount } from '@vue/test-utils'
+import { createMemoryHistory, createRouter } from 'vue-router'
+
+let answers = {}
+let outcome = null
+const asked = []
+vi.mock('@/services/api', async (importActual) => {
+  const actual = await importActual()
+  const respond = (key, body) => {
+    if (key === 'POST /paper/strategies/63/orders') return Promise.reject({ status: 503, message: 'x', parts: null }) // an unknown outcome
+    if (key === 'POST /strategies/outcome') asked.push(body)
+    if (key === 'POST /strategies/outcome') return Promise.resolve(outcome(body)).then((data) => ({ data }))
+    const [method, url] = key.split(' ')
+    const a = answers[key] ?? legacy(answers, method, url)
+    return a === undefined || a === null ? Promise.reject(new Error(`unmocked ${key}`)) : typeof a === 'function' ? a(body) : Promise.resolve({ data: a })
+  }
+  return { ...actual, default: { get: (url) => respond(`GET ${url}`), post: (url, body) => respond(`POST ${url}`, body) } }
+})
+import StrategyBuilderPage from '@/pages/StrategyBuilderPage.vue'
+import SummaryCards from '@/components/strategy/SummaryCards.vue'
+import ChartCard from '@/components/strategy/ChartCard.vue'
+import { OPEN_LEGS_ONLY_TEXT } from '@/lib/targetBlock'
+import { UPDATING_NUMBERS_TEXT } from '@/lib/sharedStateText'
+import { legsDifferFromBook } from '@/lib/paperDrafts'
+import { legacy } from './_paperList'
+import plain from './fixtures/outcome-target-plain.json'
+import BOOK_63 from './fixtures/paper-book-63.json'
+
+const BASIS = 'Whole trade: the booked P&L of −Rs 5,000.00 is included.'
+const WHOLE = {
+  max_profit: '9952.29', max_profit_text: '+9,952.29', max_loss: '-5047.71', max_loss_text: '−5,047.71',
+  breakevens: ['23067.30'], breakevens_display: ['23,067 (+0.3%)'], breakevens_curve: ['23066.67'],
+  breakevens_basis_text: 'Breakevens include the booked P&L and about ₹47.71 of charges and taxes.',
+  what_can_i_make: `At most ₹9,952.29 at expiry, including about ₹47.71 of charges and taxes. ${BASIS}`,
+  what_can_i_lose: `At most ₹5,047.71 at expiry, including about ₹47.71 of charges and taxes. ${BASIS}`,
+  where_do_i_start_losing: `If NIFTY ends below 23,067.30 at expiry, including about ₹47.71 of charges and taxes. ${BASIS}`,
+  reward_risk: '1.97', risk_reward: '0.51', reward_risk_reason: null,
+}
+const OPEN = {
+  what_can_i_make: 'At most ₹14,952.29 at expiry, including about ₹47.71 of charges and taxes.',
+  what_can_i_lose: 'At most ₹47.71 at expiry, including about ₹47.71 of charges and taxes.',
+  where_do_i_start_losing: 'At no level at expiry, before about ₹47.71 of charges and taxes.',
+  reward_risk: '313.40', risk_reward: '0.00', reward_risk_reason: null, charges: '47.71', breakevens: ['23000.00'],
+}
+const BOOKED = 'includes −Rs 5,000.00 booked'
+const EDITED = {
+  max_loss: null, max_loss_unlimited: true, max_loss_display: null, max_profit: '100.00', max_profit_unlimited: false, max_profit_display: '+100',
+  what_can_i_make: 'EDITED make', what_can_i_lose: 'EDITED unlimited', where_do_i_start_losing: 'EDITED start',
+  reward_risk: null, risk_reward: null, reward_risk_reason: 'EDITED no limit', breakevens: ['22500.00'], breakevens_display: ['22,500 (−0.1%)'],
+}
+const LOADED = ['NSE_FO:5572|BUY|1|72.60', 'NSE_FO:5587|BUY|1|80.95', 'NSE_FO:5585|SELL|1|108.00', 'NSE_FO:5574|SELL|1|63.25']
+const WORDS = ['what_can_i_make', 'what_can_i_lose', 'where_do_i_start_losing']
+let book
+let reply
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  book = { ...BOOK_63, ...WHOLE }
+  reply = { ...plain, summary: { ...plain.summary, ...OPEN } }
+  asked.length = 0
+  // the server's rule: booked in unless include_booked is false; legs other than the book's lose without limit
+  outcome = (body) => {
+    const own = body.legs.length === 4 && body.legs.every((l) => LOADED.some((x) => x === [l.instrument_id, l.action, l.lots, l.planned_entry].join('|')))
+    return { ...reply, summary: { ...reply.summary, ...(own ? {} : EDITED) }, ...(body.include_booked === false ? {} : { curve_includes_booked_text: BOOKED }) }
+  }
+})
+afterEach(() => vi.useRealTimers())
+
+const t = (w, id) => w.find(`[data-testid="${id}"]`)
+async function open() {
+  const contracts = BOOK_63.positions.map((p) => ({ contract_id: p.contract_id, exchange_segment: 'NSE_FO', exchange_token: p.contract_id,
+    instrument_type: p.instrument, expiry: p.expiry, strike: p.strike, lot_size: 65, symbol: `NIFTY${p.strike}${p.instrument}` }))
+  answers = { 'GET /paper/strategies/63': book, 'GET /strategies': { strategies: [] }, 'GET /catalogue/NIFTY/contracts?expiry=2026-11-03': { underlying: 'NIFTY', contracts } }
+  const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/strategy/builder', component: StrategyBuilderPage }] })
+  await router.push({ path: '/strategy/builder', query: { strategy: '63' } })
+  await router.isReady()
+  const w = mount(StrategyBuilderPage, { global: { plugins: [router], stubs: { PayoffChart: true } } })
+  await flushPromises()
+  return w
+}
+/** The text on screen once the "?" beside a figure is tapped. */
+async function hint(w, figure) {
+  const mark = w.findComponent(SummaryCards).find(`[data-figure="${figure}"]`)
+  await mark.find('[data-testid="figure-hint-mark"]').trigger('click')
+  const text = mark.find('[data-testid="figure-hint-text"]').text()
+  await mark.find('[data-testid="figure-hint-mark"]').trigger('click')
+  return text
+}
+const toggleOff = async (w) => {
+  await t(w, 'add-booked-switch').setValue(false)
+  await vi.advanceTimersByTimeAsync(250)
+  await flushPromises()
+}
+
+const state = (w) => w.vm.$.setupState
+const settle = async () => { await vi.advanceTimersByTimeAsync(300); await flushPromises() }
+const edit = async (w, change) => { state(w).setLegs(change(state(w).legs.map((l) => ({ ...l })))); await settle() }
+const first = (patch) => (legs) => legs.map((l, i) => (i ? l : { ...l, ...patch }))
+const EDITS = {
+  'a removed leg': (legs) => legs.slice(1),
+  'an added leg': (legs) => [...legs, { ...legs[0], id: 'x', contract_id: 1, instrument_id: 'NSE_FO:1', strike: '22000.00' }],
+  'more lots': first({ lots: 2 }),
+  'another strike': first({ contract_id: 1, instrument_id: 'NSE_FO:1', strike: '22000.00' }),
+  'the other side': first({ action: 'SELL' }),
+  'another entry price': first({ planned_entry: '70.00' }),
+  'a leg left out': first({ included: false }),
+}
+/** Every place that shows a figure of the trade, with the legs on screen losing without limit. */
+async function expectOnScreenLegs(w) {
+  expect(t(w, 'max-loss').text()).toBe('Unlimited')
+  expect(t(w, 'max-profit').text()).toBe('+100')
+  expect(t(w, 'reward-risk').text()).toBe('-')
+  expect(t(w, 'reward-risk-reason').text()).toBe('(EDITED no limit)')
+  expect(t(w, 'breakevens').text()).toBe('22,500 (−0.1%)')
+  const seen = [await hint(w, 'max_profit'), await hint(w, 'max_loss'), await hint(w, 'breakeven_expiry')].join(' ')
+  for (const k of WORDS) {
+    expect(seen).toContain(EDITED[k])
+    expect(seen).not.toContain(WHOLE[k])
+  }
+  for (const id of ['profit-left', 'loss-left', 'expiry-pair', 'extremes-charges-text', 'extremes-reason']) expect(t(w, id).exists()).toBe(false) // the saved trade's
+  expect(t(w, 'tiles-basis').text()).toBe(OPEN_LEGS_ONLY_TEXT)
+  const chart = w.findComponent(ChartCard)
+  expect(chart.props('breakevens')).toEqual(['22500.00'])
+  expect(t(w, 'summary-cards').text()).not.toContain('5,047.71')
+  for (const p of ['paperTotal', 'paperLegs', 'closed']) expect(chart.props(p)).toBe(null)
+  expect(chart.findAll('[data-testid="compact-head"]').map((h) => h.text()).join(' ')).toContain('(before charges)')
+}
+
+describe('build 977 M1: a figure describes the legs on screen', () => {
+  it('the unedited trade shows the saved whole trade', async () => {
+    const w = await open()
+    expect(t(w, 'max-loss').text()).toBe('−5,047.71')
+    expect(t(w, 'tiles-basis').text()).toBe(WHOLE.breakevens_basis_text)
+    expect(t(w, 'curve-booked-text').text()).toBe(`(${BOOKED})`)
+    expect(asked.at(-1).include_booked).toBeUndefined()
+  })
+  it.each(Object.entries(EDITS))('%s: every figure is the edited legs\' own, said to be without the booked P&L', async (_, change) => {
+    const w = await open()
+    await edit(w, change)
+    await expectOnScreenLegs(w)
+    expect(asked.at(-1).include_booked).toBe(false)
+    expect(t(w, 'add-booked-switch').element.checked).toBe(true) // the user's choice stays; the line beside it says why it is not in
+    expect(t(w, 'curve-booked-text').text()).toBe('(Open legs only: the booked P&L is not included.)')
+  })
+  it('an exit not confirmed yet is an edit too, and Discard brings the saved trade back', async () => {
+    const w = await open()
+    state(w).exitPaper(5587, 1)
+    await settle()
+    await expectOnScreenLegs(w)
+    state(w).userCancelPaperDialog()
+    await settle()
+    expect(t(w, 'max-loss').text()).toBe('−5,047.71')
+    await edit(w, EDITS['a removed leg'])
+    await t(w, 'paper-discard').trigger('click')
+    await settle()
+    expect(t(w, 'max-loss').text()).toBe('−5,047.71')
+    expect(t(w, 'reward-risk').text()).toBe('1.97')
+    expect(t(w, 'profit-left').exists()).toBe(true)
+    expect(w.findComponent(ChartCard).props('breakevens')).toEqual(['23066.67'])
+    expect(asked.at(-1).include_booked).toBeUndefined()
+  })
+  it('until the edited legs\' answer lands no older figure stands: neither the saved trade\'s nor its open legs\'', async () => {
+    const w = await open()
+    outcome = () => new Promise(() => {})
+    await edit(w, EDITS['a removed leg'])
+    for (const id of ['max-loss', 'max-profit', 'reward-risk', 'breakevens']) expect(t(w, id).text()).toBe(UPDATING_NUMBERS_TEXT)
+    expect(w.findComponent(ChartCard).props('breakevens')).toEqual([]) // the old curve has booked P&L in
+  })
+  it('an edit whose answer came with the leg-edit reply asks once more, without the booked P&L', async () => {
+    const w = await open()
+    const before = asked.length
+    state(w).legs = state(w).legs.slice(1)
+    state(w).applyOutcome({ ...reply, summary: { ...reply.summary, ...EDITED } })
+    await settle()
+    expect(asked.slice(before).map((b) => b.include_booked)).toEqual([false])
+    await expectOnScreenLegs(w)
+  })
+  it('with the switch off an edited trade shows the same figures', async () => {
+    const w = await open()
+    await toggleOff(w)
+    await edit(w, EDITS['a removed leg'])
+    await expectOnScreenLegs(w)
+  })
+  it('the order of the legs and the form of a number are not an edit', () => {
+    const net = [{ contract_id: 1, instrument_id: 'a', action: 'BUY', lots: 2, planned_entry: '5.00' }, { contract_id: 2, instrument_id: 'b', action: 'SELL', lots: 1, planned_entry: '7.10' }]
+    expect(legsDifferFromBook(net, [net[1], { ...net[0], lots: '2', planned_entry: '5' }])).toBe(false)
+    expect(legsDifferFromBook(net, [])).toBe(true)
+  })
+})

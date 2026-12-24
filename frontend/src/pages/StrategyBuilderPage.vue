@@ -38,7 +38,7 @@ import { REAL_STORED_NOT_REFRESHED_TEXT, REAL_TAG_TEXT, basisTextFor, recordLine
 import { ADD_UNKNOWN_TEXT, PAPER_REREAD_FAILED_TEXT, RETRY_LABEL, closedBannerFor } from '@/lib/sharedStateText'
 import {
   DISCARD_LABEL, PAPER_BOOK_UNMATCHED, PAPER_BOOK_UNREADABLE, PAPER_MODE_LABEL, PAPER_PENDING_UNREADABLE, PAPER_REREAD_DELAYS_MS, REVIEW_AND_ADD_LABEL, confirmRowsFor, paperOrdersFor, pendingText, readPaperBook,
-  legsAfterExit, exitOnlyOrders, paperFillKey, paperLeftOf, paperChargesOf, stagedChangeIds, stagedExitIds,
+  legsAfterExit, exitOnlyOrders, paperFillKey, paperLeftOf, paperChargesOf, stagedChangeIds, stagedExitIds, legsDifferFromBook,
 } from '@/lib/paperDrafts'
 import { withAsOf } from '@/lib/paperList'
 import PaperBookPanel from '@/components/strategy/PaperBookPanel.vue'
@@ -84,7 +84,7 @@ import { matchesLegs } from '@/lib/liveMatch'
 import { INVALID_LINK_PARTS, canonicalLegs } from '@/lib/draftLink'
 import ScenarioControls from '@/components/strategy/ScenarioControls.vue'
 import TargetBlock from '@/components/strategy/TargetBlock.vue'
-import { OPEN_LEGS_ONLY_BEFORE_CHARGES_TEXT, OPEN_LEGS_ONLY_TEXT, bookedFields, dateStops, debounced, firstExpiry, targetFields } from '@/lib/targetBlock'
+import { OPEN_LEGS_ONLY_BEFORE_CHARGES_TEXT, OPEN_LEGS_ONLY_TEXT, OPEN_LEGS_PREFIX, bookedFields, dateStops, debounced, firstExpiry, targetFields } from '@/lib/targetBlock'
 import { CHART_FLAGS, DEFAULT_CHOICE, choiceFields, matchesChoice } from '@/lib/scenarioChoice'
 import { contractName, istClock, istTime, nameFromPool, TIME_UNAVAILABLE } from '@/lib/displayFormat'
 import { signedExact, summaryFigure } from '@/lib/summaryFigures'
@@ -282,9 +282,10 @@ async function load() {
     data.value = null
     return
   }
+  bookedAsked = bookedIn.value
   const mine = guard.next('outcome') // aborts the outcome request still in flight
   const target = targetFields(targetPick.value, dateStopList.value)
-  const booked = bookedFields(paper.value?.book?.strategy_id, includeBooked.value) // R-18: the Add Booked P&L switch; the id is the server book's own (a paper strategy only)
+  const booked = bookedFields(paper.value?.book?.strategy_id, bookedIn.value) // R-18: the Add Booked P&L switch; the id is the server book's own (a paper strategy only)
   const prevState = state.value
   const fallback = socketDropped
   const sentKey = inputsKey()
@@ -348,6 +349,7 @@ function reask(kind, ticket) {
 // One outcome answer (REST or a live push) onto the page, as the server sent it: no number is computed here (ADR-008).
 function applyOutcome(body) {
   data.value = body
+  drawnLegs.value = legsKey()
   targetNotLiveText.value = typeof body.target_not_live_text === 'string' ? body.target_not_live_text : '' // D-37: only what this reply says
   const moved = !!targetPick.value.level || targetPick.value.dateIndex > 0
   if (body.target && (body.target.kind || !moved)) { // figures for the pick, or nothing picked: the reply's block as sent
@@ -389,7 +391,7 @@ function syncLive() {
   // GC-LIVE R-26: the follow message carries the same target and Add Booked P&L fields as the REST request, so the
   // server computes the target block in every push (ADR-008: the browser computes none)
   const target = targetFields(targetPick.value, dateStopList.value)
-  const booked = bookedFields(paper.value?.book?.strategy_id, includeBooked.value)
+  const booked = bookedFields(paper.value?.book?.strategy_id, bookedIn.value)
   if (draft) live.follow({ ...draft, ...choiceFields(choice.value), ...CHART_FLAGS, ...target, ...booked })
   else live.stop()
 }
@@ -537,6 +539,11 @@ function restoreStaged(newNet, allowNotStored = false) { // allowNotStored: the 
 const paperCompleted = computed(() => { const b = paper.value?.book; return !!b && Array.isArray(b.closed) && b.closed.length > 0 && Array.isArray(b.positions) && b.positions.every((p) => p.net_quantity === 0) })
 // item 8: the ONE shared answer (legEdit.emptyListKind) also decides the right-hand empty text: a closed trade says so
 const rightKind = computed(() => emptyListKind({ legs: legs.value, held: [], loading: opening.value, done: paperCompleted.value, failed: !!openError.value }))
+const legsEdited = computed(() => !!paper.value && legsDifferFromBook(paper.value.net, legs.value))
+const bookedIn = computed(() => includeBooked.value && !legsEdited.value) // the booked P&L belongs to the book's own legs
+const drawnLegs = ref(null) // the legs the numbers on screen were made for
+const legsKey = () => JSON.stringify(buildDraft(legs.value))
+let bookedAsked = true // what the last outcome request said about the booked P&L
 const pendingOrders = computed(() => (paper.value ? paperOrdersFor(paper.value.net, legs.value) : []))
 const paperRows = ref([])
 const paperDialog = ref(false)
@@ -836,7 +843,10 @@ watch([exitBlocked, paperContractsChanged, paperBusy], ([blocked]) => { // also 
 // D-11: the tiles and the chart's marks are the WHOLE trade (booked in, the paper reply: the tiles after charges, the marks on
 // the drawn curve's own basis, before charges, so they sit where the line crosses zero) with the switch ON, the open legs only (the
 // outcome's own summary) with it OFF; the server computes both, this only picks which served figure to show
-const wholeTrade = computed(() => !!paperLeft.value && includeBooked.value)
+// ADR-354 (5): the book's figures are shown only while the legs on screen ARE the book's; edited legs show their own (open legs, booked out)
+const wholeTrade = computed(() => !!paperLeft.value && bookedIn.value)
+const editedWaiting = computed(() => legsEdited.value && drawnLegs.value !== legsKey()) // the reply on screen is an older leg set's: the tiles hold until theirs lands
+watch(bookedIn, (now) => { if (paper.value && legs.value.length && now !== bookedAsked) loadSoon() }) // a leg-edit reply lands without a load(): the curve, its marks and the pushes follow
 // #957 (ADR-338 proposed): the "?" sentences and Reward/Risk come from the SAME served object as the tiles beside them. An older paper
 // reply without them gives no sentence, never the open legs' own
 const tileWords = computed(() => (wholeTrade.value ? paper.value.book : data.value?.summary) ?? {})
@@ -851,9 +861,9 @@ const chartBreakevens = computed(() => {
 const bookOutcomeUnknown = computed(() => !!exitUnknown.value && String(exitUnknown.value.id) === String(paper.value?.id))
 // UX-B25: the book's figures are not known to belong to the legs on screen (the trade changed elsewhere, an add or exit was stored but not re-read, or an exit's outcome is unknown)
 const tilesHeld = computed(() => !!paper.value && (bookOutcomeUnknown.value || paperStale.value || paperContractsChanged.value))
-const paperCharges = computed(() => (paper.value && includeBooked.value && !tilesHeld.value ? paperChargesOf(paper.value.book) : null)) // D-13/D-14: the charges of the tiles beside it: switch ON = the paper tiles (paid + close); OFF = the open-legs tiles, the plan's round trip at entry prices (data.charges_breakdown)
+const paperCharges = computed(() => (paper.value && bookedIn.value && !tilesHeld.value ? paperChargesOf(paper.value.book) : null)) // D-13/D-14: the charges of the tiles beside it: switch ON = the paper tiles (paid + close); OFF = the open-legs tiles, the plan's round trip at entry prices (data.charges_breakdown)
 // #964: the plan's round trip is never a paper trade's charges while its own are the ones due: held, or Add Booked on (also when its reply has none)
-const planCharges = computed(() => (paper.value && (includeBooked.value || tilesHeld.value) ? null : data.value?.charges_breakdown ?? null))
+const planCharges = computed(() => (paper.value && (bookedIn.value || tilesHeld.value) ? null : data.value?.charges_breakdown ?? null))
 const paperLeft = computed(() => { // GC-ICFIX u124: after-charges forms, labelled (lib/paperDrafts paperLeftOf)
   const b = bookOutcomeUnknown.value ? null : paper.value?.book
   return b ? paperLeftOf(b, withAsOf(typeof b.pause_reason_text === 'string' && b.pause_reason_text.trim() !== '' ? b.pause_reason_text.trim() : null, b.as_of)) : null
@@ -2022,8 +2032,8 @@ const leaveGuard = useLeaveBuilder({
           <SummaryCards
             v-model:flipped="ratioFlipped"
             class="mt-4"
-            :left="paperLeft"
-            :holding="tilesHeld"
+            :left="legsEdited && !tilesHeld ? null : paperLeft"
+            :holding="tilesHeld || editedWaiting"
             :summary="paper ? null : data.summary"
             :max-profit="wholeTrade ? paper.book.max_profit_text ?? '-' : summaryFigure(data.summary, 'profit')"
             :max-loss="wholeTrade ? paper.book.max_loss_text ?? '-' : summaryFigure(data.summary, 'loss')"
@@ -2075,15 +2085,16 @@ const leaveGuard = useLeaveBuilder({
             :target-booked-text="targetShown?.includes_booked_text ?? ''"
             :target-badge="targetShown?.badge ?? null" :target-stale="targetStale" :target-stale-text="targetShown?.stale_text ?? ''" :show-badge="!!targetShown"
             :breakevens="chartBreakevens"
-            :curve-booked-text="data.curve_includes_booked_text ?? data.curve_booked_unreadable_text ?? ''"
+            :curve-booked-text="data.curve_includes_booked_text ?? data.curve_booked_unreadable_text ?? (legsEdited && includeBooked ? OPEN_LEGS_PREFIX.trim() : '')"
             :sd="data.standard_deviation ?? null"
             :oi="data.open_interest ?? null"
             :zoom="zoomGrid"
             :payoff-table="data.payoff_table ?? null"
             :saved-id="savedId"
-            :paper-total="paperTotal"
-            :paper-legs="paper ? paperLegsOf(paper.net, paper.book, paperBookFailed) : null"
-            :closed="paper?.book?.closed ?? null"
+            :paper-total="legsEdited ? null : paperTotal"
+            :legs-edited="legsEdited"
+            :paper-legs="paper && !legsEdited ? paperLegsOf(paper.net, paper.book, paperBookFailed) : null"
+            :closed="legsEdited ? null : paper?.book?.closed ?? null"
             :charges="paper ? { paid: paper.book.charges_paid_text ?? paper.book.charges_text ?? null, close: paper.book.charges_to_close_text ?? null } : null"
             :saved-revision="savedRevision"
             @zoom="zoomTo"
