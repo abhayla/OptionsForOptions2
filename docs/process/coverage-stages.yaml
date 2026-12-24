@@ -509,6 +509,7 @@ decisions:
   ADR-355: S6.7         # proposed: a reached held stop waits while its quantity is open
   ADR-359: S6.7         # accepted: a closed leg closes its other stop alerts
   ADR-369: S6.7         # proposed: stale part exit refused, one History list, ended row final line
+  ADR-370: S6.7         # proposed: withheld-reason words and the closed-side inbox heading
 
 questions:
   Q210: 4a              # external: Zerodha's written answer; ADR-051 covers the owner's own account

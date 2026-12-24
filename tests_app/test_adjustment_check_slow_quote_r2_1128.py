@@ -62,7 +62,7 @@ async def test_a_quote_that_never_answers_is_cut_cancelled_and_the_check_answers
     assert seen["held"] == 0, seen  # the stalled wait held no pooled connection
     assert out["strategy_type"] == "ic" and "results" in out  # the check's own shape, not a refusal
     # the visible state: the check says no rule was checked and why, never a guessed spot
-    assert out["withheld"]["what_happened"] == "No adjustment opportunity checked: spot not available.", out["withheld"]
+    assert out["withheld"]["what_happened"] == "The spot price is not available.", out["withheld"]
     assert out["withheld"]["next_action"] == "Wait for the spot price to come back."
     assert out["withheld"]["what_is_blocked"] == "Every rule of this playbook."
     assert [x for x in out["results"] if x["kind"] == "flag"] == []  # nothing is flagged on an invented spot
