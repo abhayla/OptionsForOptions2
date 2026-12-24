@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import logging
 from collections.abc import AsyncIterator
 from functools import lru_cache
@@ -35,6 +36,13 @@ class Base(DeclarativeBase):
 
 #: seconds to open a new connection, and for a pooled one to answer its test, before it is given up as dead (#631)
 CONNECT_TIMEOUT_S, PING_TIMEOUT_S = 10, 5
+#: #927: seconds one statement, BEGIN or COMMIT may take on the client. Above the app role's server limit (30 s,
+#: alembic 0001), so a single statement the server can answer is ended by the server first. A batch (executemany) is
+#: one operation here but each row has its own server limit, so a batch can reach this on a healthy link: it is then
+#: cancelled on the server (``_abort_unanswered``).
+COMMAND_TIMEOUT_S = 35
+#: seconds the close of a given-up connection may take, which is when the server is told to cancel what it still runs
+CLOSE_TIMEOUT_S = 2
 
 
 def _test_on_checkout(dbapi_connection: Any, _record: Any, _proxy: Any) -> None:
@@ -61,6 +69,26 @@ def _test_on_checkout(dbapi_connection: Any, _record: Any, _proxy: Any) -> None:
         raise exc.InvalidatePoolError(f"pooled database connection is dead ({type(e).__name__})") from e
 
 
+def _abort_unanswered(context: Any) -> None:
+    """#927: an operation that ran out of time, or was cancelled, leaves a connection that is given up here.
+
+    First a close with a time limit: it lets asyncpg's cancel request reach the server, which would otherwise run the
+    statement on, keeping its locks and a role connection slot. On a silent link that close never returns (asyncpg's
+    own ``timeout`` does not bound its wait for the cancel), hence ``wait_for``; then the connection is aborted."""
+    error = context.original_exception
+    if not isinstance(error, TimeoutError | asyncio.CancelledError) or context.connection is None \
+            or context.connection.invalidated:
+        return
+    if isinstance(error, TimeoutError):  # a cancel already discards the connection
+        context.is_disconnect = True
+    adapted = context.connection.connection.dbapi_connection
+    try:
+        with contextlib.suppress(Exception):  # not a second cancel or KeyboardInterrupt: those go on to the caller
+            adapted.run_async(lambda c: asyncio.wait_for(c.close(timeout=CLOSE_TIMEOUT_S), CLOSE_TIMEOUT_S))
+    finally:
+        adapted.driver_connection.terminate()
+
+
 def _apply_options_before_begin(dialect: Any) -> None:
     """The check above has already sent BEGIN. SQLAlchemy drops it itself for a new isolation level, but not for
     ``postgresql_readonly`` / ``postgresql_deferrable``, which would then be silently ignored: drop it here too."""
@@ -74,6 +102,15 @@ def _apply_options_before_begin(dialect: Any) -> None:
     dialect.set_deferrable = dropping_begin(dialect.set_deferrable)
 
 
+def guard_engine(engine: AsyncEngine) -> None:
+    """A link gone silent never leaves a caller of ``engine`` waiting for ever: a pooled connection is tested when
+    checked out (never ``pool_pre_ping``), one with an unanswered operation is closed or aborted. The engine's own
+    ``command_timeout`` is what ends such an operation. Every pooled engine of the app goes through here."""
+    event.listen(engine.sync_engine, "checkout", _test_on_checkout)
+    event.listen(engine.sync_engine, "handle_error", _abort_unanswered)
+    _apply_options_before_begin(engine.sync_engine.dialect)
+
+
 @lru_cache
 def get_engine() -> AsyncEngine:
     settings = get_settings()
@@ -81,10 +118,10 @@ def get_engine() -> AsyncEngine:
         settings.DATABASE_URL,
         pool_size=settings.DB_POOL_SIZE,
         max_overflow=settings.DB_MAX_OVERFLOW,
-        connect_args={"server_settings": {"jit": "off"}, "timeout": CONNECT_TIMEOUT_S},
+        connect_args={"server_settings": {"jit": "off"}, "timeout": CONNECT_TIMEOUT_S,
+                      "command_timeout": COMMAND_TIMEOUT_S},
     )
-    event.listen(engine.sync_engine, "checkout", _test_on_checkout)
-    _apply_options_before_begin(engine.sync_engine.dialect)
+    guard_engine(engine)
     step_timing.install_db_events(engine.sync_engine)  # per-request db ms / query count on the request log line
     _install_query_counter(engine.sync_engine)
     return engine
