@@ -261,6 +261,10 @@ def _tighten(body: Mapping, today: datetime.date, expiry: datetime.date, hhmm: s
     return None
 
 
+#: the same rule under its public name, for the closed trade's plan line (``plan_ending``)
+tighten_at = _tighten
+
+
 def prices_fresh(ctx: Any) -> bool | None:
     if ctx is None:
         return None
