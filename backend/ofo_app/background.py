@@ -127,7 +127,7 @@ from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import Any, Final
 
-from ofo.adjustment import alert_gate, alert_presets, gate_readings, level_watch, monitor_pause
+from ofo.adjustment import alert_gate, alert_presets, gate_readings, level_watch, monitor_pause, popup_quiet
 from ofo.adjustment import playbook_eval as pe
 from ofo.adjustment import stop_lines as sl
 from ofo.adjustment.preferences import Preferences
@@ -2016,7 +2016,10 @@ class Worker:
         if paused is not None:  # a pause since the last step: the candle it fell in has no close (finding 2)
             state = alert_gate.pause(state, paused)
             self._gate[sid] = state  # kept even when the step below fails to write
-        hold = alert_gate.entry_period_end(getattr(w.tracked, "entered_at", None))  # ADR-330 (47)
+        # ADR-330 (47), ADR-358: the trade owner's quiet period after entry; loss stops never wait longer than 5 minutes
+        own = getattr(self, "_user_values", {}).get(getattr(w, "user_ref", None))
+        hold = alert_gate.entry_hold(getattr(w.tracked, "entered_at", None), popup_quiet.quiet_period(own),
+                                     sl.loss_stop_rule_ids(w.body))
         new, events = alert_gate.step(state, now=now, preset=preset, readings=readings, entry_hold_until=hold)
         self._gate[sid] = new
         if events:  # #636 r6: queued in step order for the ONE writer; the check never waits for the database

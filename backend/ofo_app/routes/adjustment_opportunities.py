@@ -27,7 +27,9 @@ from fastapi import APIRouter, Depends
 from ofo.adjustment import level_watch
 from ofo.adjustment.held_reasons import HELD_TEXT_IDS
 from ofo.adjustment.playbook_eval import TIME_TRIGGERS, is_day_rule_id, is_situation_rule_id
-from ofo.adjustment.popup_quiet import popup_due
+from ofo.adjustment import popup_quiet
+from ofo.adjustment import stop_lines as sl
+from ofo.adjustment.popup_quiet import QUIET_PERIOD, popup_due, quiet_period
 from ofo.errors import render
 from ofo.errors.explanations import DAY_RULE_GENERIC_TEXT, LEVEL_WATCH_LABEL_TEXT, render_explanation
 from ofo.strategy.stored_form import shown_name
@@ -36,6 +38,7 @@ from pydantic import BaseModel, ConfigDict
 from ofo_app import actionable_alerts as aa
 from ofo_app import feed_bus, feed_mode, held_entry_store, rule_readings
 from ofo_app import playbook_store as store
+from ofo_app import user_preferences_store as preferences_store
 from ofo_app.adjustment_check import (
     CLOCK_UNIT,
     TargetFigures,
@@ -242,12 +245,15 @@ class PopupFacts:
     entry: dict[int, datetime.datetime]
     seen_clear: dict[tuple[int, str], bool]
     now: datetime.datetime
+    quiet: datetime.timedelta = QUIET_PERIOD  # ADR-358: the user's own quiet period after entry
 
 
 def _popup_due(s: store.Suggestion, facts: PopupFacts | None) -> bool:
     if facts is None or s.outcome != "open":
         return True
-    return popup_due(entry_at=facts.entry.get(s.strategy_id), shown_at=s.shown_at,
+    stop = sl.is_stop_rule(s.rule_id) or s.trigger_id in sl.STOP_TRIGGERS  # never held longer than before
+    return popup_due(quiet=min(facts.quiet, QUIET_PERIOD) if stop else facts.quiet,
+                     entry_at=facts.entry.get(s.strategy_id), shown_at=s.shown_at,
                      seen_clear=facts.seen_clear.get((s.strategy_id, s.rule_id)), now=facts.now)
 
 
@@ -364,7 +370,11 @@ async def adjustment_opportunities(db: Annotated[Any, Depends(get_db)],
                                    reader: Annotated[Any, Depends(get_rule_reader)]) -> InboxOut:
     rows = await store.inbox(db, user_ref)
     entry, clear = await store.popup_facts(db, user_ref, {r.suggestion.strategy_id for r in rows})
-    popup = PopupFacts(entry, clear, now())
+    own = None
+    if rows:
+        found = await preferences_store.value_or_default(db, user_ref, popup_quiet.SETTING)
+        own = {popup_quiet.SETTING: found}
+    popup = PopupFacts(entry, clear, now(), quiet_period(own))
     held_ids = set(await held_entry_store.read_many(db, sorted({r.suggestion.strategy_id for r in rows})))  # (81)
     return InboxOut.model_validate(inbox_body(rows, await store.held_inbox(db, user_ref), popup,
                                               await reader(now()), held_ids=held_ids))

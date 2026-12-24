@@ -34,6 +34,8 @@ NEW = {  # key -> the default (ADR-358)
     "adjustments.attach_active_playbook": "1", "adjustments.suggestion_order": "1",
     "adjustments.stop_closes_wing": "1",
 }
+#: the ones whose behaviour is built (their "offered": false line is gone)
+BUILT = {"adjustments.entry_quiet_minutes"}
 
 
 def _offer(monkeypatch, key: str) -> None:
@@ -45,8 +47,8 @@ def _offer(monkeypatch, key: str) -> None:
 def test_the_twelve_are_registered_with_their_defaults_and_not_offered():
     reg = registry_mod.registry()
     assert {k: registry_mod.plain(reg[k].default) for k in NEW} == NEW
-    assert {k for k, s in reg.items() if not s.offered} == set(NEW)
-    assert not set(NEW) & set(store.preference_keys())
+    assert {k for k, s in reg.items() if not s.offered} == set(NEW) - BUILT
+    assert set(NEW) & set(store.preference_keys()) == BUILT
 
 
 async def test_an_unoffered_key_is_not_listed_and_a_save_is_refused(db):  # noqa: F811
@@ -57,7 +59,7 @@ async def test_an_unoffered_key_is_not_listed_and_a_save_is_refused(db):  # noqa
         reset = await c.post(f"{PREFS}/{KEY}/reset", json={})
         admin_listed = {s["key"] for g in (await c.get("/api/settings")).json()["groups"] for s in g["settings"]}
         admin_saved = await c.post(f"/api/settings/{KEY}", json={"value": "2"})
-    assert not set(NEW) & listed and not set(NEW) & admin_listed
+    assert set(NEW) & listed == BUILT and set(NEW) & admin_listed == BUILT
     assert [saved.status_code, reset.status_code, admin_saved.status_code] == [HTTPStatus.NOT_FOUND] * 3
 
 

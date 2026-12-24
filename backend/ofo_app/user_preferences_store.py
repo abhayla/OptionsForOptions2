@@ -23,6 +23,7 @@ trigger and edit rows; until sign-in exists every caller is the one owner (``rou
 from __future__ import annotations
 
 import datetime
+import logging
 from collections.abc import Mapping
 from dataclasses import dataclass
 from decimal import Decimal
@@ -38,6 +39,7 @@ from sqlalchemy.ext.asyncio import AsyncConnection, AsyncSession
 
 from ofo_app import settings_store
 
+log = logging.getLogger(__name__)
 MAX_NOTE = 500
 CAP_ABOVE_ADMIN = "preference_above_admin_cap"
 #: the registry prefix of the order defaults (two layers: admin default -> user)
@@ -170,6 +172,17 @@ async def values_for(session: Session, user_ref: str, at: datetime.datetime | No
     """key -> the value in force for ``user_ref`` (the mapping ``ofo.adjustment.preferences.from_values`` takes), with
     the user's own values on ``.own``."""
     return UserValues(await answers(session, user_ref, at))
+
+
+async def value_or_default(session: Session, user_ref: str, key: str) -> Decimal:
+    """ADR-358: one behaviour setting for one user (admin default, then the user's own). A value that cannot be read
+    behaves as the registry default (logged): it never stops the check, the page or the order that asked."""
+    try:
+        async with session.begin_nested():  # a failed read leaves the caller's transaction usable
+            return (await values_for(session, user_ref))[key]
+    except Exception:  # noqa: BLE001 - any failure of the read is the default
+        log.warning("setting %s could not be read; its default is used", key, exc_info=True)
+        return registry_mod.registry()[key].default
 
 
 async def history(session: Session, user_ref: str) -> dict[str, list[StoredPreference]]:

@@ -813,7 +813,6 @@
     },
     {
       "key": "adjustments.entry_quiet_minutes",
-      "offered": false,
       "group": "Adjustment defaults",
       "label": "Quiet minutes after entry",
       "unit": "minutes",
