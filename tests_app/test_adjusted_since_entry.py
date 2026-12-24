@@ -4,19 +4,24 @@ a line that the trade has been adjusted since entry, so he can edit it if he wan
 
 Real paper flow: entry, plan accept, later basket and plan read all go through the HTTP routes on real PostgreSQL (every
 test rolled back). What counts as an adjustment is ADR-255 (a later basket that changes the open position; a partial
-exit counts, closing every open leg does not). Only the order clock is moved: the entry basket is the first
+exit counts, closing every open leg does not; a fired leg stop or a settlement of some legs
+is such an exit). Only the order clock is moved: the entry basket is the first
 ``placed_at``, so a later basket needs a later one.
 """
 from __future__ import annotations
 
 import asyncio
 import datetime
+from decimal import Decimal
 from http import HTTPStatus
+from types import SimpleNamespace
 
 import pytest
 import test_stop_base_fixed as stop_base
 from ofo_app import adjustment_readers as readers
+from ofo_app import paper_exit, paper_store, tracked_book
 from ofo_app.routes.outcome import get_answer_clock
+from sqlalchemy import text
 from test_strategy_store import _client
 from test_strategy_tracking import ANSWERED, _paper_body, _setup
 
@@ -128,18 +133,72 @@ async def test_the_entry_alone_is_not_an_adjustment(db):
 async def test_a_history_that_cannot_be_read_says_nothing(db, monkeypatch):
     app, stored, path, _ = await _entered_with_plan(db)
     await _later_basket(app, stored, _roll(stored))
-    monkeypatch.setattr(readers, "history_count", lambda *_a: None)
+    monkeypatch.setattr(readers, "_history", lambda *_a: None)
     assert _line_of(await _read(app, path)) is None
 
 
-@pytest.mark.parametrize(("orders", "adjusted"), [(ENTRY, False), (ENTRY + ADJUSTMENT, True)])
-def test_a_real_book_is_judged_from_the_orders_the_app_holds(seams, monkeypatch, orders, adjusted):
-    """No paper order: the real book. The adjustment count stays unknown there (ADR-276 (4)), but a later basket the
-    app holds is still said."""
+async def _exit_one(db, stored, kind: str) -> None:
+    """A fired leg stop or a settlement of ONE leg, through the one exit door the monitor and the settlement call."""
+    user = (await db.execute(text("SELECT user_ref FROM public.strategies WHERE id = :i"),
+                             {"i": stored.id})).scalar_one()
+    cid = stored.saved.contract_ids[0]
+    done = await paper_exit.exit_strategy(
+        db, user_ref=user, strategy_id=stored.id, kind=kind, prices={cid: Decimal("20.00")}, placed_at=LATER,
+        only=[cid], write=lambda orders: paper_store.place(db, user, stored.id, orders, entry=None))
+    assert isinstance(done, paper_exit.Exited), done
+
+
+@pytest.mark.parametrize("kind", ["stop", "settle"])
+async def test_a_partial_stop_or_settlement_is_an_exit_of_some_legs(db, kind):
+    """ADR-255: exits of some legs count, whoever wrote them (a fired leg stop, a calendar's near leg settling)."""
+    app, stored, path, before = await _entered_with_plan(db)
+    await _exit_one(db, stored, kind)
+    after = await _read(app, path)
+    assert _stops(after) == _stops(before)
+    assert _line_of(after) == LINE
+
+
+def _real_book(seams, monkeypatch, fills=(), held=()):
+    """The real book through ``tracked_book.real_orders``, then the reader's own ``_tracked_on``."""
+    orders = [SimpleNamespace(order=o) for o in tracked_book.real_orders(fills, held, IDS)]
+
     async def real_rows(*_a):
         return orders
     monkeypatch.setattr(readers, "_real_rows", real_rows)
     seams.orders = []
     tracked = asyncio.run(readers._tracked_on(None, 21, None))
     assert tracked.real_book and tracked.adjustments_used is None
-    assert tracked.adjusted_since_entry is adjusted
+    return tracked
+
+
+def _fill(plan: int, action: str, cid: int, side: str, at: datetime.datetime) -> tracked_book.FillRow:
+    return tracked_book.FillRow(plan, action, at, f"NSE_FO:{cid}", side, stop_base.LOT, Decimal("20.00"))
+
+
+def _held(cid: int, side: str, at: datetime.datetime) -> tracked_book.HeldRow:
+    return tracked_book.HeldRow(f"NSE_FO:{cid}", side, stop_base.LOT, Decimal("20.00"), f"kite-{cid}", at)
+
+
+T0, T1, T2 = stop_base.T0, stop_base.T1, stop_base.T2
+IDS = {f"NSE_FO:{i}": i for i in stop_base.CONTRACTS}
+SIDES = {1: "SELL", 2: "BUY", 3: "SELL", 4: "BUY"}  # the condor's entry sides
+BACK = {"SELL": "BUY", "BUY": "SELL"}
+CONDOR = [_fill(1, "ENTRY", i, s, T0) for i, s in SIDES.items()]
+CALLS_CLOSED = [_fill(2, "EXIT", i, BACK[SIDES[i]], T1) for i in (1, 2)]
+
+
+@pytest.mark.parametrize(("fills", "held", "adjusted"), [
+    pytest.param(CONDOR, [], False, id="the entry alone"),
+    pytest.param([*CONDOR[:2], *(_fill(2, "ENTRY", i, SIDES[i], T1) for i in (3, 4))], [], False,
+                 id="a second entry plan that may only finish a partly filled entry"),
+    pytest.param([], [_held(i, s, T0 if i < 3 else T1) for i, s in SIDES.items()], False,
+                 id="holdings adopted at different times"),
+    pytest.param([*CONDOR, *CALLS_CLOSED], [], True, id="an exit of some legs"),
+    pytest.param([*CONDOR, *(_fill(2, "EXIT", i, BACK[s], T1) for i, s in SIDES.items()),
+                  *(_fill(3, "ENTRY", i, s, T2) for i, s in SIDES.items())], [], False,
+                 id="a new entry after everything was exited"),
+])
+def test_a_real_book_says_adjusted_only_after_an_exit_of_some_legs(seams, monkeypatch, fills, held, adjusted):
+    """On a real position a later ENTRY plan or a later adoption can be the entry itself, finished: not known, so
+    nothing is said. The adjustment count stays unknown (ADR-276 (4))."""
+    assert _real_book(seams, monkeypatch, fills, held).adjusted_since_entry is adjusted

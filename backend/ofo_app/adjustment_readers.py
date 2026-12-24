@@ -191,21 +191,25 @@ async def _tracked_on(db: Any, strategy_id: int, rates: ChargeRates | None,
     gone = any(found[int(p.instrument_id)].state != tracked_contracts.LIVE
                for p in book.positions if p.net_quantity != 0)  # #126: _legs_of has proven each open leg is stored
     base = await stop_base_in_force(db, strategy_id, fresh)  # (a failed catalogue read rolls the session back)
-    # the engine's adjustment history over the stored orders (the count the history page shows, ADR-255);
-    # None when the history cannot be read (the compare's "-" with that reason, never 0)
-    used = history_count(orders, lambda cid: found[cid].stored is not None
-                         and found[cid].stored.listed.contract.instrument_type in _OPTION_TYPES)
+    def is_option(contract_id: int) -> bool:
+        stored = found[contract_id].stored
+        return stored is not None and stored.listed.contract.instrument_type in _OPTION_TYPES
+
+    adjusted = adjusted_since_entry(orders, is_option, real=real)  # ADR-330 (1), ADR-373
     if real:  # paid charges and adjustments used before the app saw it: not readable yet ("not checked", ADR-276 (4))
         return Tracked(Position(underlying, lot, kind, datetime.date.min, tuple(legs)), book.booked, None,
                        adjustments_used=None, entered_at=entered_at(orders), real_book=True, stop_base=base,
-                       entry_stop_base=fresh, contract_gone=gone, adjusted_since_entry=bool(used))
+                       entry_stop_base=fresh, contract_gone=gone, adjusted_since_entry=adjusted)
+    # the engine's adjustment history over the stored orders (the count the history page shows, ADR-255);
+    # None when the history cannot be read (the compare's "-" with that reason, never 0)
+    used = history_count(orders, is_option)
     paid, paid_exact = paid_of(orders, found, underlying, rates) if rates is not None else (None, None)
     booked = book.booked  # the same paper orders ``read_booked`` would read again on a second session
     # expiry kind and today are set by the route from the market reader (the calendar and clock live there)
     return Tracked(Position(underlying, lot, kind, datetime.date.min, tuple(legs)), booked, paid,
                    adjustments_used=used, entered_at=entered_at(orders), paid_exact=paid_exact,
                    entry_position=entry_position_of(orders, found), stop_base=base, entry_stop_base=fresh,
-                   contract_gone=gone, adjusted_since_entry=bool(used))
+                   contract_gone=gone, adjusted_since_entry=adjusted)
 
 
 async def _stored_kind_or_empty(db: Any, underlying: str, legs: Any,
@@ -415,19 +419,49 @@ def closed_at_of(orders: Any) -> datetime.datetime | None:
     return max(times) if times else None
 
 
-def history_count(orders: Any, is_option: Any) -> int | None:
-    """``adjustment_history(...).totals.adjustments_used`` over the stored paper orders (REQ-156 AC-2; the one
-    counter the history page uses). No adjustment yet -> 0; the history cannot be read (a contract with no stored row,
-    an order the engine refuses) -> None, logged; closed-and-reopened legs are never counted by guess."""
+def _history(orders: Any, is_option: Any) -> ah.History | None:
+    """``adjustment_history`` over the stored orders, or None (logged) when it cannot be read: a contract with no
+    stored row, an order the engine refuses."""
     try:
-        history = ah.adjustment_history(
+        return ah.adjustment_history(
             [ah.HistoryOrder(str(o.order.contract_id), o.order.side, o.order.quantity, o.order.price,
                              o.order.kind, o.order.placed_at, is_option=bool(is_option(o.order.contract_id)))
              for o in orders], {}, adjustments_max=None)
     except (ValueError, KeyError, AttributeError, TypeError):
-        log.exception("adjustment history unreadable: adjustments used not available")
+        log.exception("adjustment history unreadable")
         return None
-    return history.totals.adjustments_used
+
+
+def history_count(orders: Any, is_option: Any) -> int | None:
+    """``adjustment_history(...).totals.adjustments_used`` over the stored paper orders (REQ-156 AC-2; the one
+    counter the history page uses). No adjustment yet -> 0; the history cannot be read -> None; closed-and-reopened
+    legs are never counted by guess."""
+    history = _history(orders, is_option)
+    return None if history is None else history.totals.adjustments_used
+
+
+def adjusted_since_entry(orders: Any, is_option: Any, *, real: bool) -> bool:
+    """ADR-373: whether the plan says an OPEN trade (the caller has a leg open) was adjusted since entry. False also
+    when it cannot be known.
+
+    Paper: any history row after the entry, so a fired leg stop or a settlement of some legs too (ADR-255: an exit of
+    some legs). Real: only an EXIT after which a leg is still open. A later ENTRY plan or a later adoption can be the
+    entry itself being finished, so it claims nothing; a book that went flat starts a new trade."""
+    if not real:
+        history = _history(orders, is_option)
+        return history is not None and bool(history.rows[1:])
+    net: dict[int, int] = {}
+    exited = False
+    for at in sorted({o.order.placed_at for o in orders}):
+        batch = [o.order for o in orders if o.order.placed_at == at]
+        for order in batch:
+            signed = order.quantity if order.side == "BUY" else -order.quantity
+            net[order.contract_id] = net.get(order.contract_id, 0) + signed
+        if not any(net.values()):
+            exited = False
+        elif any(order.kind == "exit" for order in batch):
+            exited = True
+    return exited
 
 
 class _GuardsUnreadable:

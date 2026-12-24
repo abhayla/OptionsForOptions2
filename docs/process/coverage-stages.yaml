@@ -507,7 +507,7 @@ decisions:
   ADR-343: S6.7         # proposed: a leg stop on the profit side is saved with a warning (#840)
   ADR-344: S6.7         # proposed: exit risk names only the sold legs that lose cover
   ADR-355: S6.7         # proposed: a reached held stop waits while its quantity is open
-  ADR-369: S6.7         # proposed: the "adjusted since entry" line beside a plan's unchanged stop
+  ADR-373: S6.7         # proposed: the "adjusted since entry" line beside a plan's unchanged stop
 
 questions:
   Q210: 4a              # external: Zerodha's written answer; ADR-051 covers the owner's own account
