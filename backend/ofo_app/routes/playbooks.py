@@ -593,7 +593,7 @@ async def _tested(db: Any, user_ref: str, data: TestIn, seams: _Seams) -> list[d
                                                        saved_before_adr247=False))
         scn, facts = scenario_mode.current(), await entry_facts_in(db, row.id)
         state = check.with_entry_iv(scn, state, tracked.position, facts)
-        marker = check.rule_marker(state.adjustments_used, {})  # ADR-283: the same starting point as the worker's
+        marker = check.rule_marker(check.starting_point(state), {})  # ADR-283: the same starting point as the worker's
         entry = check.entry_baseline(scn, state, tracked.position, facts, marker,
                                      await entry_facts_store.read_basket(db, row.id, marker))
         ev = pe.evaluate(data.body, state, {}, entry, gap_until=seams.prefs.gap_until)  # empty memory; the returned memory is dropped

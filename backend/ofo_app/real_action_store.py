@@ -267,6 +267,7 @@ _WAITING_SQL = (
     "SELECT DISTINCT t.id, t.strategy_id, t.kind, t.direction, "  # noqa: S608 - constants only; values are bound
     "t.level, t.contract_id, t.underlying, "
     "s.user_ref, s.name, s.underlying AS strategy_underlying, "
+    "f.id AS fired_id, "
     "r.stored_at AS since, COALESCE(g.answer IN ('continue', 'exit'), FALSE) AS continued "
     "FROM public.paper_triggers AS f "
     "JOIN public.real_action_records AS r ON r.trigger_id = f.id AND r.action = 'stop_fired' "
@@ -295,7 +296,37 @@ class WaitingTrigger:
     continued: bool  # the user answered the alert: only the price is waited for
 
 
-async def waiting(conn: Any, strategy_id: int | None = None, *, closed_too: bool = False) -> list[WaitingTrigger]:
+def _now() -> datetime.datetime:
+    return datetime.datetime.now(datetime.UTC)
+
+
+async def _day_over(conn: Any, rows: Any, now: datetime.datetime) -> list[Any]:
+    """ADR-358, ADR-355: without the reached stops whose wait ended with their day. A stop the reach only switched off
+    (``fired_id`` is another stop) was never reached, so it is always kept. A user who chose "Until the end of that day"
+    waits only on the IST day the stop was reached. The value in force when that day ended decides, so a later change
+    neither ends a wait that was kept nor brings an ended one back. A value that cannot be read keeps the wait."""
+    from ofo.adjustment.preferences import REACHED_STOP_WATCH, WATCH_END_OF_DAY  # noqa: PLC0415
+    from ofo.timeutil import IST  # noqa: PLC0415
+
+    from ofo_app import user_preferences_store  # noqa: PLC0415
+
+    ends: dict[tuple[str, datetime.datetime], bool] = {}
+    over: set[int] = set()  # a stop reached by its own fire whose day ended: dropped whatever else switched it off
+    for r in rows:
+        day_after = r.since.astimezone(IST).date() + datetime.timedelta(days=1)
+        over_at = datetime.datetime.combine(day_after, datetime.time(), IST)
+        if r.id == r.fired_id and now >= over_at:
+            asked = (r.user_ref, over_at)
+            if asked not in ends:
+                ends[asked] = await user_preferences_store.value_or_default(
+                    conn, r.user_ref, REACHED_STOP_WATCH, over_at) == WATCH_END_OF_DAY
+            if ends[asked]:
+                over.add(r.id)
+    return [r for r in rows if r.id not in over]
+
+
+async def waiting(conn: Any, strategy_id: int | None = None, *, closed_too: bool = False,
+                  now: datetime.datetime | None = None) -> list[WaitingTrigger]:
     """The reached stops to be set again (the record store's read: it names the record table; no quantity or price)."""
     from ofo.tracking.stops import Trigger  # noqa: PLC0415
 
@@ -304,7 +335,8 @@ async def waiting(conn: Any, strategy_id: int | None = None, *, closed_too: bool
     clause, params = scope_clause("s")
     sql = _WAITING_SQL.format(scope=clause, open="" if closed_too else _OPEN_LEG)
     found: dict[int, WaitingTrigger] = {}
-    for r in (await conn.execute(text(sql), {**params, "sid": strategy_id})).all():
+    rows = (await conn.execute(text(sql), {**params, "sid": strategy_id})).all()
+    for r in await _day_over(conn, rows, now or _now()):
         # one stop may be reached by two fires (its own leg's and the index exit's): one row, "continue" only when both
         # alerts say so, and the waiting time from the later one
         seen = found.get(int(r.id))

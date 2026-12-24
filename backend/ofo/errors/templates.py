@@ -1159,7 +1159,9 @@ _STRATEGY_DRAFT_TEMPLATES: tuple[MessageTemplate, ...] = (
     # GC-ICGUIDE g10 (audit C9; ADR-255): the plan's most adjustments, enforced when the orders are saved.
     _gate("paper_adjustment_limit", _SV, 505,
           "These orders open or add to a leg, and there is no room left: plan maximum of {limit} reached.",
-          "No order was stored; a partial exit counts as an adjustment, the entry does not.",
+          # ADR-358 (wording pending owner read): true for either answer to adjustments.part_exit_counts
+          "No order was stored; the entry is not an adjustment, and a partial exit is one unless your Preferences "
+          "say it is not.",
           "Placing these paper orders.",
           "Close or reduce legs instead, exit the whole strategy, or raise the plan's most adjustments, then place "
           "the orders again.",

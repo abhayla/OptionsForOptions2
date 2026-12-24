@@ -469,6 +469,7 @@ def state_of(tracked: Tracked, market: MarketInputs, spot: SpotAnswer, margin: M
                     else None),
         day_open=day.value if day is not None and day.reason == STATED else None,
         adjustments_used=tracked.adjustments_used, expiry_pnl_at_spot=expiry_pnl,
+        basket_count=tracked.basket_count, warn_again=tracked.warn_again,
         tighten_percent=None if body is None else _tighten(body, now.date(), expiry, hhmm), prices_fresh=fresh,
         held=held_legs(position, market), today=now.date(), entry_day=entry_day(tracked),
         s02_delta_per_lot=market.s02_delta_per_lot, s12_percent=market.s12_percent,
@@ -723,6 +724,13 @@ def scenario_entry(scn: Any, state: pe.StrategyState, position: Position) -> pe.
                         None if entry.get("atm_iv") is None else Decimal(str(entry["atm_iv"])), state, position)
 
 
+def starting_point(state: Any) -> int | None:
+    """The number ``rule_marker`` takes: the basket count (ADR-358: a part exit changes the position whether or not it
+    counts against the maximum), else the adjustments used."""
+    baskets = getattr(state, "basket_count", None)
+    return getattr(state, "adjustments_used", None) if baskets is None else baskets
+
+
 def rule_marker(adjustments_used: int | None, stored: Mapping[int, Any]) -> int:
     """ADR-258: the rule-memory starting point a check reads and writes = the adjustments made so far (ADR-255 count).
     A count that could not be read (None) keeps the newest stored starting point (0 when none): never a re-baseline
@@ -773,7 +781,7 @@ async def _evaluate_stored(conn: Any, user_ref: str, strategy_id: int, body: Map
                            state: pe.StrategyState, scn: Any, position: Position, *,
                            gap_until: str) -> tuple[pe.Evaluation, dict, int]:
     stored = await playbook_store.rule_states(conn, user_ref, strategy_id)
-    marker = rule_marker(state.adjustments_used, stored)
+    marker = rule_marker(starting_point(state), stored)
     memory = {k: {"held_at_entry": h, "seen_clear": s} for k, (h, s) in stored.get(marker, {}).items()}
     from ofo_app import entry_facts_store  # noqa: PLC0415 - read path only
     from ofo_app.adjustment_readers import entry_facts_in  # noqa: PLC0415 - read path only

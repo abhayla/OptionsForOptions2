@@ -483,10 +483,10 @@ class PaperMonitor:
             return True
         return not may_act.market_open(ctx, worker[1])
 
-    @staticmethod
-    async def _waiting_stops(session: Any) -> list[Any]:
+    async def _waiting_stops(self, session: Any) -> list[Any]:
         from ofo_app import real_action_store  # noqa: PLC0415 - late, like the fire
-        return await real_action_store.waiting(session)
+        feed = self._feed_source()  # ADR-358: "until the end of that day" is judged on the market clock
+        return await real_action_store.waiting(session, now=None if feed is None else feed.ctx.clock())
 
     async def _set_again(self, a: triggers.ArmedTrigger) -> None:
         """One transaction under the strategy lock; what still waits is read again there."""

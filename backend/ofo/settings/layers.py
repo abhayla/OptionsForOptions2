@@ -44,6 +44,9 @@ PLAN_SETTINGS: Final = "settings"
 CARRY_GAP_PERCENT: Final = "other.carry_gap_percent"
 #: the keys resolved through three layers so far (GC step 1: the carry gap; step 3 adds the rest of ADR-245's list)
 ROLL_BASIS: Final = "adjustments.roll_basis"  # ADR-243: 1 target delta / 2 entry distance from spot
+#: To enable a per-trade (per-strategy) setting that registry.json holds as "offered": false (ADR-358), do BOTH in the
+#: change that builds its behaviour: (1) remove its "offered": false line; (2) add its key to THREE_LAYER_KEYS below,
+#: else a plan cannot write it. ``check_plan_settings`` refuses a key that is not offered even if it is listed here.
 THREE_LAYER_KEYS: Final = (CARRY_GAP_PERCENT, ROLL_BASIS)
 #: Step 3 (ADR-245): the registry groups whose keys the resolver reads (admin default -> user -> strategy). A plan may
 #: WRITE only ``THREE_LAYER_KEYS`` (``check_plan_settings``); the rest resolve from the user's and the admin's layers.
@@ -159,7 +162,7 @@ def check_plan_settings(found: object) -> dict[str, str]:
     if not isinstance(found, Mapping):
         raise ValueError(f"{PLAN_SETTINGS} must be an object")
     for key, raw in found.items():
-        if key not in THREE_LAYER_KEYS:
+        if key not in THREE_LAYER_KEYS or not setting(key).offered:
             raise ValueError(f"{PLAN_SETTINGS}.{key} is not a setting a strategy can change")
         if not isinstance(raw, str):
             raise ValueError(f"{PLAN_SETTINGS}.{key} must be a decimal string")
