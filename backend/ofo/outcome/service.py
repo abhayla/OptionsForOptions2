@@ -69,6 +69,7 @@ from ofo.marketdata.shared_compute import FeedScope, call_shared
 from ofo.money import HUNDREDTH
 from ofo.outcome import money
 from ofo.outcome.snapshot import MarketSnapshot
+from ofo.outcome.summary_words import lose_words, make_words
 from ofo.outcome.target import Target, TargetAsk, TargetOffer, entries_target, live_target, target_offer, yields_of
 from ofo.rules.inputs import DataHealth
 from ofo.scenario.config import ScenarioConfig, ScenarioSettings
@@ -535,21 +536,8 @@ def _summary(metrics: StrategyMetrics | None, level_set: LevelSet, inputs: Model
     idx = inputs.underlying
     profit_unl, loss_unl = metrics.max_profit is UNLIMITED, metrics.max_loss is UNLIMITED
     max_profit, max_loss = maximums_after_charges(metrics, charges)  # ADR-082 (2), ADR-008
-    if loss_unl:
-        lose = render_explanation("summary_lose_unlimited", index=idx)
-    else:  # a zero maximum loss reads "At most ₹0.00 at expiry." - "cannot lose" is a banned phrase (ADR-003)
-        lose = (render_explanation("summary_lose_at_most", amount=max_loss) if charges is None else
-                join_explanations([
-                    render_explanation("summary_lose_at_most_with_charges", amount=max_loss, charges=charges),
-                    *filter(None, [exercise_stt_line(inputs.strategy.legs)])], " "))
-    if profit_unl:
-        make = render_explanation("summary_make_unlimited", index=idx)
-    elif max_profit <= 0:
-        make = render_explanation("summary_make_none")
-    elif charges is None:
-        make = render_explanation("summary_make_at_most", amount=max_profit)
-    else:
-        make = render_explanation("summary_make_at_most_with_charges", amount=max_profit, charges=charges)
+    lose = lose_words(None if loss_unl else max_loss, idx, charges, exercise_stt_line(inputs.strategy.legs))
+    make = make_words(None if profit_unl else max_profit, idx, charges)
     lo, up = level_set.lower_be, level_set.upper_be
     start = _start_losing(metrics.loss_regions, idx, charges)
     legs = inputs.strategy.legs

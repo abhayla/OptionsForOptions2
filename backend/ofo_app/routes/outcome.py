@@ -1167,6 +1167,8 @@ class OutcomeResponse(ApiModel):
     #: D-11 (ADR-209): present only when the Add Booked P&L switch is ON for a paper strategy with booked P&L: the curves
     #: (payoff line, At Expiry, Estimated Now) include it, and this is the sentence saying so ("includes +Rs 962.00 booked")
     curve_includes_booked_text: CatalogueText | None = None
+    #: #957 (ADR-209): the switch is ON but the paper book could not be read: the curves are the open legs only
+    curve_booked_unreadable_text: CatalogueText | None = None
     open_interest: OpenInterestOut | None = None  # REQ-083 AC-5 / AC-6: absent unless open_interest
     target: TargetOut | None = None  # REQ-084 AC-1/AC-4: limits alone unless target_level or target_at
     #: D-37: present only when this reply's prices are not live: the sentence beside a "-" Target / Date readout
@@ -1359,6 +1361,13 @@ def _with_price_basis(out: Outcome, booked: Booked | None) -> Outcome:
     return dataclasses.replace(out, summary=summary)
 
 
+def _unread_booked(booked: Booked | None, out: Outcome) -> dict[str, Any]:
+    """#957: the switch is ON and the paper book could not be read: the drawn curves are the open legs only, said so."""
+    if booked is None or not booked.unreadable or out.summary is None:
+        return {}
+    return {"curve_booked_unreadable_text": render_explanation("target_booked_unreadable")}
+
+
 def _plan_line_of(held: Any, booked: Booked) -> Any:
     """The plan's credit of a paper trade, from the plan the SERVER stored (never a client figure). Fails closed: a line
     only when the plan, the book's open positions and the priced legs name exactly the same contracts, each on the
@@ -1425,6 +1434,7 @@ def outcome_response(req: OutcomeRequest, ctx: MarketContext | None,  # noqa: PL
     body["answered_at"] = answered_at
     if curve_booked is not None:
         body["curve_includes_booked_text"] = render_explanation("target_includes_booked", amount=curve_booked)
+    body.update(_unread_booked(booked, out))
     body.update(entry_guide_fields(out, ctx))  # ADR-300
     state = market_state(ctx, answered_at)
     body["market_closed"] = state.closed

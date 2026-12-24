@@ -46,6 +46,12 @@ async def test_unreadable_book_or_plan_leaves_the_curve_as_it_was(provider):  # 
     again = await _post(provider, None, paper_strategy_id=63)
     assert plan["payoff"]["points"] == again["payoff"]["points"]
     assert again.get("curve_includes_booked_text") is None
+    # #957: a curve without the booked P&L the switch asked for says so; a plan and a read book say nothing
+    assert again["curve_booked_unreadable_text"] == (
+        "Booked profit and loss could not be read, so these figures are for the open legs only.")
+    assert plan.get("curve_booked_unreadable_text") is None
+    read = await _post(provider, _book_63_booked(), paper_strategy_id=63)
+    assert read.get("curve_booked_unreadable_text") is None
 
 
 def _level_values(body: dict) -> dict[str, dict[str, Decimal]]:
