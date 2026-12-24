@@ -205,6 +205,8 @@ def _reason(a: aa.Alert) -> Any:
         return None
     if a.closed_reason == store.LAPSE_STRATEGY_CLOSED and a.answered_at is not None:
         return render_explanation("alert_closed_trade_closed", time=a.answered_at)
+    if a.closed_reason == store.LAPSE_LEG_CLOSED and a.answered_at is not None:
+        return render_explanation("alert_closed_leg_closed", time=a.answered_at)
     return render_explanation("suggestion_lapsed_" + a.closed_reason)
 
 

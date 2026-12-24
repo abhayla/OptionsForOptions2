@@ -39,7 +39,8 @@ async def test_a_leg_stops_alert_names_its_leg_and_offers_no_exit_once_it_is_clo
     rule = f"stop.{first}"
     assert await _offers(app, db, stored) == {rule: (["exit", "continue"], ids[0], False)}
     await _post_orders(app, stored.id, [_order(stored, ids, 0, "exit")])  # closed from Positions, not the alert
-    assert await _offers(app, db, stored) == {rule: (["continue"], ids[0], True)}
+    assert await _offers(app, db, stored) == {}  # ADR-359: the closed leg's alert closed by itself
+    assert await _closed_lines(app) == ["Closed by system: the leg was closed at"]
 
 
 async def test_an_index_exits_alert_still_offers_the_whole_position(db, notified, broker):  # noqa: F811
@@ -152,3 +153,44 @@ async def test_a_cancelled_stop_no_longer_promises_an_alert(db, notified, broker
         reply = (await c.delete(f"/paper/strategies/{stored.id}/triggers/{first}")).json()
     assert [(r["state"], r["record"]) for r in reply["triggers"]] == [("cancelled", None)]
     assert reply["record"] is None
+
+
+async def _closed_lines(app):
+    """The "closed by system" lines of History, without their time."""
+    async with _client(app) as c:
+        rows = (await c.get("/api/alerts/answered")).json()["items"]
+    return [r["closed_reason"].rsplit(" ", 1)[0] for r in rows if r.get("closed_reason")]
+
+
+@pytest.mark.parametrize("kind", ["held", "sent"])
+async def test_closing_a_leg_closes_its_other_stop_alerts_and_no_other_legs(db, notified, broker, kind):  # noqa: F811
+    app, stored, ids = await _position(db, kind)
+    low = await _leg_stop(app, stored.id, ids[0])
+    high = await _leg_stop(app, stored.id, ids[0], "150.00")
+    other = await _leg_stop(app, stored.id, ids[1])
+    market, keys, monitor = await _watch(db, ids)
+    market.tick(keys[0], "155.00")
+    market.tick(keys[1], "121.00")
+    assert await monitor.step() > 1
+    (asked,) = [a for a in await aa.unanswered(db, stored.user_ref) if a.rule_id == f"stop.{low}"]
+    async with _client(app) as c:
+        reply = await c.post(f"/paper/strategies/{stored.id}/orders", json={
+            "orders": [_order(stored, ids, 0, "exit")], "exit_alert_id": asked.id})
+    assert reply.status_code == HTTPStatus.CREATED, reply.text[:400]
+    open_rules = [a.rule_id for a in await aa.unanswered(db, stored.user_ref) if a.strategy_id == stored.id]
+    assert open_rules == [f"stop.{other}"]
+    history = {a.rule_id: a.answer for a in await aa.history(db, stored.user_ref) if a.strategy_id == stored.id}
+    # a sent basket's first reached stop takes the leg off its books, so its second level never fires an alert
+    assert (history.get(f"stop.{low}"), history.get(f"stop.{high}")) == (
+        "exit", "closed_by_system" if kind == "held" else None)
+
+
+async def test_a_part_exit_closes_no_alert(db, notified, broker):  # noqa: F811
+    app, stored, ids = await _position(db, "held")
+    await _post_orders(app, stored.id, [_order(stored, ids, 0, "add")])
+    first = await _leg_stop(app, stored.id, ids[0])
+    market, keys, monitor = await _watch(db, ids)
+    market.tick(keys[0], "121.00")
+    assert await monitor.step() == 1
+    await _post_orders(app, stored.id, [_order(stored, ids, 0, "exit")])
+    assert await _offers(app, db, stored) == {f"stop.{first}": (["exit", "continue"], ids[0], False)}

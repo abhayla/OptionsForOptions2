@@ -74,8 +74,8 @@ GOLDEN_TRACKING_ALL: list[tuple] = [
     (1, 'SELL', 65, D('12.95'), 'exit', None, None, dt(2026, 10, 8, 4, 0)),
     (3, 'SELL', 65, D('35.80'), 'exit', None, None, dt(2026, 10, 8, 4, 0)),
 ]
-GOLDEN_TRACKING_ONE: list[tuple] = [
-    (1, 'SELL', 65, D('12.95'), 'exit', None, None, dt(2026, 10, 8, 4, 0)),
+GOLDEN_TRACKING_ONE: list[tuple] = [  # leg 0's row of the captured golden above: a bought leg alone is refused
+    (0, 'BUY', 65, D('39.15'), 'exit', None, None, dt(2026, 10, 8, 4, 0)),
 ]
 GOLDEN_MANUAL_ALL: list[tuple] = [
     (0, 'BUY', 65, D('39.15'), 'exit', None, None, dt(2026, 10, 8, 4, 0)),
@@ -135,10 +135,10 @@ async def test_tracking_exit_one_named_leg_rows_match_golden(db):
     ids = list(stored.saved.contract_ids)
     async with _client(app) as client:
         await _open_book(client, stored)
-        reply = await client.post(f"/strategies/{stored.id}/tracking/exit", json={"legs": [1]})
+        reply = await client.post(f"/strategies/{stored.id}/tracking/exit", json={"legs": [0]})  # a sold leg (ADR-330 (71))
     assert reply.status_code == OK, reply.text
     rows = await _closing(db, stored.id, ids)
-    assert [r[0] for r in rows] == [1]  # subset only; the other three legs are untouched
+    assert [r[0] for r in rows] == [0]  # subset only; the other three legs are untouched
     assert rows == GOLDEN_TRACKING_ONE
 
 
