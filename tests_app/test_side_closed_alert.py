@@ -175,7 +175,8 @@ async def test_a_short_condor_with_wings_outside_raises(db):
 async def test_a_system_closed_row_does_not_stop_a_new_raise(db):
     user, sid = await _setup(db)
     first = await side_closed.raise_if_closed(db, user, sid, CALL_EXITED, at=AT)
-    closed = await aa.close_by_system(db, user, sid, "not_monitored", at=LATER)
+    assert await aa.close_by_system(db, user, sid, "not_monitored", at=LATER) == []  # ADR-330 (46): plan removed
+    closed = await aa.close_by_system(db, user, sid, "contract_expired", at=LATER)
     assert [c.id for c in closed] == [first] and await aa.unanswered(db, user) == []
     again = await side_closed.raise_if_closed(db, user, sid, CALL_EXITED, at=LATER)
     assert again is not None and again != first
