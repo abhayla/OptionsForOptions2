@@ -11,8 +11,9 @@ let answers = {}
 vi.mock('@/services/api', async (importActual) => {
   const actual = await importActual()
   const respond = (method, url, body) => {
-    calls.push({ method, url, body })
-    const a = answers[`${method} ${url}`]
+    const key = url.startsWith('/builder/draft') ? '/builder/draft' : url // the writer and counter ride on the query
+    calls.push({ method, url: key, body })
+    const a = answers[`${method} ${key}`]
     if (a === undefined && url.startsWith('/paper/strategies/')) return Promise.reject({ status: 404 })
     if (a === undefined && url === '/settings') return Promise.resolve({ data: settingsData() })
     if (a === undefined) return Promise.reject(new Error(`unmocked ${method} ${url}`))

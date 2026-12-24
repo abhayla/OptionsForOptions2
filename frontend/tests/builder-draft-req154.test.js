@@ -12,8 +12,8 @@ let answers = {}
 vi.mock('@/services/api', async (importActual) => {
   const actual = await importActual()
   const respond = (method, url, body) => {
-    calls.push({ method, url, body })
-    const a = answers[`${method} ${url}`]
+    calls.push({ method, url: url.startsWith('/builder/draft') ? '/builder/draft' : url, body })
+    const a = answers[`${method} ${url.startsWith('/builder/draft') ? '/builder/draft' : url}`]
     if (a === undefined && url.startsWith('/paper/strategies/')) return Promise.reject({ status: 404 })
     if (a === undefined && url === '/settings') return Promise.resolve({ data: settingsData() })
     if (a === undefined) return Promise.reject(new Error(`unmocked ${method} ${url}`))
@@ -159,7 +159,7 @@ describe('REQ-154: restore', () => {
     const { w } = await openBuilder()
     expect(rows(w)).toHaveLength(3)
   })
-  it('a newer saved revision: the saved copy is shown with the sentence, the edits are not restored, nothing is written', async () => {
+  it('a newer saved revision: the saved copy is shown with the sentence, the edits are not restored, the stale copy is dropped', async () => {
     answers['GET /builder/draft'] = stored()
     answers['GET /strategies/7'] = SAVED(4)
     for (const query of [{ strategy: '7' }, {}]) {
@@ -167,7 +167,7 @@ describe('REQ-154: restore', () => {
       const { w } = await openBuilder(query)
       expect(rows(w)).toHaveLength(4)
       expect(t(w, 'drafts-restore-note').text()).toBe(CHANGED)
-      expect(writes()).toEqual([])
+      expect(writes().map((c) => c.method)).toEqual(['DELETE']) // said once, then that subject's stale copy is dropped
       expect(strategyWrites()).toEqual([])
       expect(w.findComponent(StrategyBuilderPage).vm.$.setupState.openStrategy.revision).toBe(4)
       w.unmount()

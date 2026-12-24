@@ -73,7 +73,7 @@ import { useChainSelection } from '@/stores/chainSelection'
 import { unsavedCount, useLeaveBuilder } from '@/composables/useLeaveBuilder'
 import LeaveBuilderDialog from '@/components/strategy/LeaveBuilderDialog.vue'
 import { replacePrompt } from '@/lib/readyMade'
-import { DRAFT_CHANGED_TEXT, SETTING_NOT_SAVED_TEXT, discardDraft, draftWriteFailed, legSignature, linkMark, notRestored, readLegUnit, saveLegUnit, toDraftBody } from '@/lib/builderDraft'
+import { DRAFT_CHANGED_TEXT, NOT_REMOVED_TEXT, SETTING_NOT_SAVED_TEXT, discardDraft, draftFailed, legSignature, linkMark, notRestored, readLegUnit, saveLegUnit, subjectOfHeld, toDraftBody } from '@/lib/builderDraft'
 import { useKeptDraft } from '@/composables/useKeptDraft'
 import SaveDraftBar from '@/components/strategy/SaveDraftBar.vue'
 import LegList from '@/components/strategy/LegList.vue'
@@ -460,6 +460,7 @@ const onDeleted = (id) => {
   openStrategy.value = null
   savedId.value = null
   savedRevision.value = null
+  keeper.adopt() // the legs left behind are not the user's new strategy: they are not written over the one that is
   const { strategy: _gone, ...rest } = route.query
   router.replace({ path: route.path, query: rest })
 }
@@ -467,17 +468,28 @@ const onDeleted = (id) => {
 const onSaved = (id, revision, name, sent = null) => {
   const server = Array.isArray(sent) ? sent : deletedServer?.id === id ? deletedServer.serverLegs : null
   const same = !Array.isArray(server) || savedSignature(server) === savedSignature(legs.value)
+  const from = screenSubject() // taken before the screen takes the saved strategy
   savedId.value = same ? id : null
   savedRevision.value = same ? revision ?? null : null
   takeStrategy(id, revision, name, Array.isArray(sent) ? sent : null)
-  if (same) void discardDraft() // REQ-154: saved, the screen equals the saved copy
+  if (same && Array.isArray(sent)) void discardDraft(from) // REQ-154: saved, the screen equals the saved copy
 }
-// REQ-154: a successful Save As opens the copy (no `saved` event)
-const onStored = () => void discardDraft()
+// REQ-154: a successful Save As opens the copy (no `saved` event); `from` is what was on screen when it was sent
+const onStored = (from) => void discardDraft(from)
+/** The subject of what the screen holds (lib/builderDraft.js): the paper or saved strategy, else 'new'. */
+const screenSubject = () => subjectOfHeld({ paperId: paper.value ? (paper.value.book?.strategy_id ?? paper.value.id) : null, openStrategy: openStrategy.value })
+// REQ-154: the user emptied the builder: that subject's kept copy ends, and a ?draft= link leaves the URL so a reload stays empty
+function endUnsaved(subject) {
+  void discardDraft(subject)
+  if (route.query.draft === undefined) return
+  const { draft: _link, ...rest } = route.query
+  router.replace({ path: route.path, query: rest })
+}
 // the leg picker's change; removing its last leg ends the unsaved strategy
 function onPickedLegs(next) {
+  const subject = screenSubject()
   setLegs(next, true)
-  if (!paper.value && !next.length) void discardDraft()
+  if (!paper.value && !next.length) endUnsaved(subject)
 }
 // AC-5: a reload of /strategy/builder?strategy=<id> reads the saved copy (legs and planned entries as saved, never today's prices).
 const STRATEGY_ID = /^[1-9]\d{0,17}$/
@@ -1320,9 +1332,10 @@ function dropUndo() {
 async function clearAll() {
   if (!legs.value.length) return
   const held = { legs: legs.value, savedId: savedId.value, savedRevision: savedRevision.value, openStrategy: openStrategy.value } // taken BEFORE setLegs([]) nulls them
+  const subject = screenSubject()
   setLegs([])
   openStrategy.value = null // a cleared screen is a new strategy: the next Save asks a name
-  if (!paper.value) void discardDraft() // REQ-154 AC-2: Clear ends the unsaved strategy (Undo writes it back)
+  if (!paper.value) endUnsaved(subject) // REQ-154 AC-2: Clear ends the unsaved strategy (Undo writes it back)
   const ms = await useSettingsValues().waitMs(CLEAR_UNDO_SECONDS_KEY) // the served wait (REQ-167 AC-7)
   if (ms === null) return // not readable: no Undo is offered, never a typed time
   if (legs.value.length) return // legs came back while the wait was read: an Undo would restore over them
@@ -1336,7 +1349,7 @@ async function removeLeg(i) {
   const held = { legs: legs.value, savedId: savedId.value, savedRevision: savedRevision.value, openStrategy: openStrategy.value, text: LEG_REMOVED }
   setLegs(legs.value.filter((_, k) => k !== i), true)
   if (paper.value) return
-  if (!legs.value.length) void discardDraft() // the last leg removed
+  if (!legs.value.length) endUnsaved(screenSubject()) // the last leg removed
   const ms = await useSettingsValues().waitMs(CLEAR_UNDO_SECONDS_KEY)
   if (ms === null || legs.value.length !== held.legs.length - 1) return // unreadable, or the legs changed while the wait was read
   undoHeld.value = held
@@ -1408,7 +1421,7 @@ const keptChoice = (draft) => ({
 async function openKeptDraft(draft, kept) {
   const before = legSignature(legs.value)
   const moved = () => legSignature(legs.value) !== before
-  const done = (note = null) => ({ handled: true, note })
+  const done = (note = null) => ({ handled: true, note, stale: note === DRAFT_CHANGED_TEXT })
   const failed = (e) => ({ handled: false, failed: true, note: notRestored(e?.parts?.what_happened) })
   const whatIf = () => {
     choice.value = keptChoice(draft)
@@ -1419,6 +1432,7 @@ async function openKeptDraft(draft, kept) {
     const fillLegs = kept.filter((_, i) => draft.legs[i].fill)
     await restoreDrafts({ paperId: draft.paper_id, netKey: draft.net_key ? netKeyOf(draft.net_key) : null, legs: kept, fills: fillLegs.map(paperFillKey) })
     if (openError.value) return { handled: true, failed: true, note: restoreNote.value }
+    if (restoreNote.value === DRAFT_CHANGED_TEXT) return done(DRAFT_CHANGED_TEXT)
     showKeptTarget(draft)
     return done(restoreNote.value)
   }
@@ -1436,7 +1450,7 @@ async function openKeptDraft(draft, kept) {
     read = await readPaperBook(api, String(id))
     if (read.kind !== 'paper') saved = await fetchSavedDraft(api, String(id))
   } catch (e) {
-    if (e?.error_code === STRATEGY_NOT_FOUND_CODE) return { handled: false, note: DRAFT_CHANGED_TEXT } // deleted meanwhile
+    if (e?.error_code === STRATEGY_NOT_FOUND_CODE) return { handled: false, stale: true, note: DRAFT_CHANGED_TEXT } // deleted meanwhile
     return failed(e)
   }
   if (moved()) return done()
@@ -1477,8 +1491,7 @@ let chainError = null
 // place: called only after the legs were really set from the chain's own draft (the store's draft, byte for byte), so Cancel on
 // a clash, the other-index refusal and an error leave the ticks, and a ?draft= from elsewhere never clears them.
 const chainTicks = useChainSelection()
-function clearAddedTicks() {
-  const q = route.query.draft
+function clearAddedTicks(q = route.query.draft) {
   const u = draftQuery?.underlying
   if (typeof q !== 'string' || !u || !chainTicks.entries.length) return
   if (JSON.stringify(chainTicks.draftOf(u)) === q) chainTicks.clear()
@@ -1488,6 +1501,7 @@ let addedDraft = heldBack?.addedDraft ?? null
 // while a NEW Add Selected with the very same ticks (a new entry) still asks.
 const entryMark = () => JSON.stringify([route.query.draft ?? null, router?.options?.history?.state?.addEntry ?? null])
 async function addFromChain() {
+  const link = route.query.draft // read now: opening a kept saved strategy drops it from the URL
   const fresh = legsFromQuery()
   // F1: a strategy has one underlying; ticked contracts of another underlying than the held legs are refused, nothing is added
   const heldUnderlying = legs.value[0]?.underlying
@@ -1508,7 +1522,7 @@ async function addFromChain() {
   }
   setLegs([...r.legs, ...r.kept])
   addedDraft = entryMark() // F3: Back into this same ?draft= entry must not add the same ticks again
-  clearAddedTicks()
+  clearAddedTicks(link)
   return true
 }
 onMounted(async () => {
@@ -1516,17 +1530,39 @@ onMounted(async () => {
   if (heldBack?.paperId != null) await whileOpening(() => restoreDrafts(heldBack))
   const sameAdd = heldBack?.addedDraft != null && heldBack.addedDraft === entryMark() // F3: already added to this hold
   const added = heldBack && draftQuery && canonicalQueryLegs && !sameAdd ? await addFromChain() : false
+  // Add Selected with nothing held in memory: the kept legs may take these ticks (below), so they are cleared only after that
+  const chainLink = route.query.draft
+  const addPending = !heldBack && typeof chainLink === 'string' && route.query.adjust === undefined && !linkRefused.value && !!router.options.history.state?.addEntry
   if (!added) {
     load()
     syncLive()
     readShape()
-    if (!heldBack && legs.value.length && !linkRefused.value) clearAddedTicks() // the plain open from the chain's draft (nothing held)
+    if (!heldBack && !addPending && legs.value.length && !linkRefused.value) clearAddedTicks() // the plain open from the chain's draft (nothing held)
   }
   if (chainError) editError.value = chainError
   void applyKeptLegUnit()
   // REQ-154: with nothing held in memory and no ?adjust=, the unsaved strategy kept on the server comes back
   if (!heldBack && route.query.adjust === undefined && !linkRefused.value) {
-    const { handled, note } = await whileOpening(() => keeper.restore(openKeptDraft))
+    let addTried = false // a refused or cancelled add leaves the ticks
+    const { handled, note } = await whileOpening(() => keeper.restore({
+      open: openKeptDraft,
+      // ADR-329 (3) after a reload or in a new tab, where nothing is held in memory: Add Selected adds to the kept legs
+      isAdd: () => !!router.options.history.state?.addEntry,
+      add: async () => {
+        addTried = true
+        const added = await addFromChain()
+        if (chainError) editError.value = chainError
+        return added
+      },
+      // ADR-328 (2): any other link over a kept new strategy asks first
+      ask: (count) => new Promise((resolve) => { replaceAsk.value = { count, resolve } }),
+      dropLink: () => {
+        ignoreDraftWrites += 1
+        const { draft: _link, ...rest } = route.query
+        return router.replace({ path: route.path, query: rest })
+      },
+    }))
+    if (addPending && !addTried && legs.value.length) clearAddedTicks(chainLink) // the ticked contracts are the legs
     if (!handled) await openFromUrl()
     if (note) restoreNote.value = note
     return
@@ -1819,10 +1855,10 @@ const keeper = useKeptDraft({
   paper: () => ({ id: paper.value ? (paper.value.book?.strategy_id ?? paper.value.id) : null, stale: paperStale.value }),
   snapshot: () => {
     const p = paper.value
-    // ADR-330 (78)(e): while a dialog's own exits are staged, what Cancel would give back is kept, as a reload closes the dialog
-    const shown = exitAllWaiting.value?.legs ?? (paperDialog.value && exitOrigin.value && legsBeforeExit ? legsBeforeExit : legs.value)
+    // ADR-330 (78)(e): while a dialog holds its own staged exits nothing is written and nothing deleted: Cancel gives the legs back
+    if (exitAllWaiting.value || (paperDialog.value && exitOrigin.value)) return null
     return toDraftBody({
-      legs: shown,
+      legs: legs.value,
       strategyId: openStrategy.value?.id,
       strategyRevision: openStrategy.value?.revision,
       paperId: p ? (p.book?.strategy_id ?? p.id) : null,
@@ -1933,6 +1969,7 @@ const pricesStamp = computed(() => {
 const leaveGuard = useLeaveBuilder({
   role: 'builder',
   unsaved: () => unsavedNow.value,
+  subject: screenSubject,
   snapshot: () => (legs.value.length
     ? { legs: legs.value, openStrategy: openStrategy.value, savedId: savedId.value, savedRevision: savedRevision.value, shapeName: shapeName.value,
       paperId: paper.value ? (paper.value.book?.strategy_id ?? paper.value.id) : null, netKey: paper.value ? netKeyOf(paper.value.net) : null, fills: paperFills.value, addedDraft }
@@ -2056,7 +2093,8 @@ const leaveGuard = useLeaveBuilder({
           <template #tracked="{ active }"><PaperStrategies v-if="active" compact /></template>
         </SaveDraftBar>
         <!-- ADR-330 (34), ADR-339: REQ-154 keeps the unsaved strategy, so the line is said only while the last write of it failed -->
-        <p v-if="unsavedNow > 0 && draftWriteFailed" class="mt-1 text-xs text-ink-muted" data-testid="unsaved-reload-note">{{ UNSAVED_RELOAD_NOTE }}</p>
+        <p v-if="unsavedNow > 0 && draftFailed.write" class="mt-1 text-xs text-ink-muted" data-testid="unsaved-reload-note">{{ UNSAVED_RELOAD_NOTE }}</p>
+        <p v-if="draftFailed.remove" class="mt-1 text-xs text-ink-muted" role="status" data-testid="draft-not-removed">{{ NOT_REMOVED_TEXT }}</p>
         <!-- W-195 (ADR-193 UI-200): the leg picker is a left slide-in drawer; it stays mounted while shut so Edit can open
              it on a leg and a half-made selection survives a close -->
         <!-- GC-UI 6c D-C20: no title bar (S-032: the picker's own header row is the top line); the width stays 520 px so the

@@ -1,7 +1,7 @@
 // REQ-154 (issue 751) and REQ-138 AC-2 (issue 750): the builder's unsaved strategy and its Lots / Quantity choice, kept on the
 // server per user (ADR-339, PROPOSED). The one home of the request body (a whitelist: only what the user chose, strings stay
 // strings, never a live price or a computed figure, AC-3), of the write queue and of the reads. No money is computed here.
-import { ref } from 'vue'
+import { reactive } from 'vue'
 import api, { NEUTRAL_PARTS } from '@/services/api'
 import { newLegId } from '@/lib/legIds'
 import { PAYOFF_STEPS } from '@/lib/scenarioChoice'
@@ -15,6 +15,13 @@ export const DRAFT_CHANGED_TEXT = 'The strategy changed while you were away. You
 export const NOT_RESTORED_TEXT = 'Your unsaved strategy could not be restored'
 export const notRestored = (reason) => `${NOT_RESTORED_TEXT}: ${reason || NEUTRAL_PARTS.what_happened}`
 export const SETTING_NOT_SAVED_TEXT = 'This choice could not be saved for your next visit.'
+/** A removal that failed (pending owner read, ADR-339): said while it is tried again. */
+export const NOT_REMOVED_TEXT = 'The kept copy of these legs could not be removed yet, so they may come back after a reload. Trying again.'
+
+/** What a kept strategy belongs to, the server's own rule: its saved (or paper) strategy, else 'new'. For a stored draft. */
+export const subjectOf = (draft) => String(draft?.paper_id ?? draft?.strategy_id ?? 'new')
+/** The same for what the builder holds ({ paperId, openStrategy }). */
+export const subjectOfHeld = (held) => String(held?.paperId ?? held?.openStrategy?.id ?? 'new')
 
 const text = (v) => (typeof v === 'string' && v !== '' ? v : null)
 const whole = (v) => (Number.isInteger(v) && v > 0 ? v : null)
@@ -108,11 +115,12 @@ export async function verifyKeptLegs(client, legs) {
   return out
 }
 
-/** { state: 'none' | 'stored' | 'unreadable', draft, reason }. A failed or unknown answer reads as unreadable, with its reason. */
-export async function readDraft() {
+/** { state: 'none' | 'stored' | 'unreadable', draft, reason }. `subject` null: the one written last. A failed or unknown answer
+ *  reads as unreadable, with its reason. */
+export async function readDraft(subject = null) {
   await draftSettled() // a write of this page load still on its way is read after it lands
   try {
-    const d = (await api.get(DRAFT_PATH)).data
+    const d = (await api.get(subject === null ? DRAFT_PATH : `${DRAFT_PATH}?subject=${subject}`)).data
     if (d?.state === 'none') return { state: 'none', draft: null, reason: null }
     if (d?.state === 'stored' && Array.isArray(d.draft?.legs)) return { state: 'stored', draft: d.draft, reason: null }
     return { state: 'unreadable', draft: null, reason: typeof d?.reason === 'string' ? d.reason : null }
@@ -121,48 +129,89 @@ export async function readDraft() {
   }
 }
 
-// ---- the writes: one at a time, the latest wins; a reload right after a click is covered by the flush on pagehide
-export const draftWriteFailed = ref(false)
-let waiting = null // the newest write not sent yet: { body } (null body = delete)
+// ---- the writes: one at a time, the latest of each subject wins; a reload right after a click is covered by the flush on pagehide.
+// Every write names this page load (`writer`) and its increasing counter (`seq`), so the server drops one that arrives late.
+const WRITER = `w-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`
+let lastSeq = 0
+const nextSeq = () => {
+  const now = Date.now()
+  lastSeq = now > lastSeq ? now : lastSeq + 1
+  return lastSeq
+}
+/** True while the last write of a kept copy failed: `write` = the legs are not kept; `remove` = a removed copy is still there. */
+export const draftFailed = reactive({ write: false, remove: false })
+export const RETRY_DELAYS_MS = [2000, 5000, 15000, 30000]
+const waiting = new Map() // subject -> the newest write not sent yet: { subject, seq, body } (null body = delete)
+const failed = new Map() // subject -> a write that failed and is tried again
 let sending = null // the write in flight
 let running = null
+let retryTimer = null
+let retries = 0
 
+const pathOf = (w) => `${DRAFT_PATH}?${w.body === null ? `subject=${w.subject}&` : ''}writer=${WRITER}&seq=${w.seq}`
+const said = () => {
+  const all = [...failed.values()]
+  draftFailed.write = all.some((w) => w.body !== null)
+  draftFailed.remove = all.some((w) => w.body === null)
+}
+function retryLater() {
+  if (retryTimer !== null || !failed.size) return
+  retryTimer = setTimeout(() => {
+    retryTimer = null
+    retries += 1
+    for (const [subject, w] of failed) if (!waiting.has(subject)) waiting.set(subject, w)
+    void pump()
+  }, RETRY_DELAYS_MS[retries] ?? RETRY_DELAYS_MS.at(-1))
+}
 function pump() {
   if (running) return running
   running = (async () => {
-    while (waiting) {
-      sending = waiting
-      waiting = null
+    await null // `running` is set before anything can end it
+    while (waiting.size) {
+      const [subject, next] = waiting.entries().next().value
+      waiting.delete(subject)
+      sending = next
       try {
-        if (sending.body === null) await api.delete(DRAFT_PATH)
-        else await api.put(DRAFT_PATH, JSON.parse(sending.body))
-        draftWriteFailed.value = false
+        if (next.body === null) await api.delete(pathOf(next))
+        else await api.put(pathOf(next), JSON.parse(next.body))
+        failed.delete(subject)
+        if (!failed.size) retries = 0
       } catch {
-        draftWriteFailed.value = true
+        if (!waiting.has(subject)) failed.set(subject, next)
       }
+      said()
     }
     sending = null
     running = null
+    retryLater()
   })()
   return running
 }
-/** Keep this draft (the body as JSON text). */
-export function keepDraft(body) {
-  waiting = { body }
+function enqueue(subject, body) {
+  waiting.delete(subject) // the newest write goes to the back of the queue: it is also the last one the server takes
+  waiting.set(subject, { subject, seq: nextSeq(), body })
   return pump()
 }
-/** End the unsaved strategy: only a save, Clear all / the last leg removed, or the leave dialog's "Leave" do this. */
-export function discardDraft() {
-  waiting = { body: null }
-  return pump()
+/** Keep this draft (the body as JSON text) under its subject. */
+export function keepDraft(body) {
+  return enqueue(subjectOf(JSON.parse(body)), body)
+}
+/** End ONE subject's unsaved strategy: a save of it, Clear all / its last leg removed, the leave dialog's "Leave", or a stale one. */
+export function discardDraft(subject) {
+  if (!subject) throw new Error('a draft is removed by its subject')
+  return enqueue(String(subject), null)
 }
 export const draftSettled = () => running ?? Promise.resolve()
 
 function flush() {
-  const last = waiting ?? sending
-  if (!last || typeof fetch !== 'function') return
-  const init = last.body === null ? { method: 'DELETE' } : { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: last.body }
-  void fetch(`/api${DRAFT_PATH}`, { ...init, keepalive: true, credentials: 'same-origin' }).catch(() => {})
+  if (typeof fetch !== 'function') return
+  const last = new Map(failed)
+  if (sending) last.set(sending.subject, sending)
+  for (const [subject, w] of waiting) last.set(subject, w)
+  for (const w of last.values()) {
+    const init = w.body === null ? { method: 'DELETE' } : { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: w.body }
+    void fetch(`/api${pathOf(w)}`, { ...init, keepalive: true, credentials: 'same-origin' }).catch(() => {})
+  }
 }
 if (typeof window !== 'undefined') window.addEventListener('pagehide', flush)
 

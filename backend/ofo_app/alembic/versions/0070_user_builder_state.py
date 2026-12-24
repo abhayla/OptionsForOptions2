@@ -8,11 +8,12 @@ as the REQ-138 settings"); AC-3 ("Live prices are never stored": the body is the
 Copy from: 0059 (the module shape and the column grants).
 
 Changes (owner-run, one transaction; ADDITIVE: ONE new table, no existing table, column, row or function changed):
-- public.user_builder_state: (user_ref, kind 'draft'|'settings') is the key, so a user holds one unsaved
-strategy and one
-  settings row; body JSONB; updated_at from the database clock.
-- Grants to the application role: SELECT; INSERT on user_ref, kind, body; UPDATE on body, updated_at (never the key);
-  DELETE (Save, Clear all and Leave end the unsaved strategy). No TRUNCATE.
+- public.user_builder_state: (user_ref, kind 'draft'|'settings', subject) is the key, so a user holds one unsaved
+  strategy per subject ('new' or a saved strategy id) and one settings row (subject ''); body JSONB, NULL for a removed
+  draft (a tombstone, so a late write cannot bring it back); writers JSONB (page load -> its last counter);
+  updated_at from the database clock.
+- Grants to the application role: SELECT; INSERT on user_ref, kind, subject, body, writers; UPDATE on body, writers,
+  updated_at (never the key). No DELETE, no TRUNCATE.
 - The allow-list function is NOT changed (as 0059 and 0061: the table holds no record of an order or of money).
 - downgrade: drops the table (an unsaved strategy and a display choice; no saved strategy or order is touched).
 
@@ -50,8 +51,8 @@ def _load(filename: str, name: str):
 _BASE = _load("0009_minute_history.py", "ofo_migration_0009_for_0070")._BASE
 
 TABLE = "public.user_builder_state"
-INSERT_COLUMNS = ("user_ref", "kind", "body")
-UPDATE_COLUMNS = ("body", "updated_at")
+INSERT_COLUMNS = ("user_ref", "kind", "subject", "body", "writers")
+UPDATE_COLUMNS = ("body", "writers", "updated_at")
 
 
 def upgrade() -> None:
@@ -63,15 +64,19 @@ def upgrade() -> None:
         CREATE TABLE {TABLE} (
             user_ref   TEXT        NOT NULL CHECK (user_ref <> '' AND length(user_ref) <= 200),
             kind       TEXT        NOT NULL CHECK (kind IN ('draft', 'settings')),
-            body       JSONB       NOT NULL,
+            subject    TEXT        NOT NULL,
+            body       JSONB,
+            writers    JSONB       NOT NULL DEFAULT '{{}}'::jsonb,
             updated_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
-            PRIMARY KEY (user_ref, kind)
+            PRIMARY KEY (user_ref, kind, subject),
+            CHECK ((kind = 'draft' AND subject ~ '^(new|[1-9][0-9]{{0,17}})$')
+                   OR (kind = 'settings' AND subject = '' AND body IS NOT NULL))
         )
         """
     )
     op.execute(f"REVOKE ALL ON TABLE {TABLE} FROM PUBLIC")
     op.execute(f'REVOKE ALL ON TABLE {TABLE} FROM "{role}"')
-    op.execute(f'GRANT SELECT, DELETE ON TABLE {TABLE} TO "{role}"')
+    op.execute(f'GRANT SELECT ON TABLE {TABLE} TO "{role}"')
     op.execute(f'GRANT INSERT ({", ".join(INSERT_COLUMNS)}) ON TABLE {TABLE} TO "{role}"')
     op.execute(f'GRANT UPDATE ({", ".join(UPDATE_COLUMNS)}) ON TABLE {TABLE} TO "{role}"')
     op.execute(f"SELECT {allowlist}('{role}', 'post')")

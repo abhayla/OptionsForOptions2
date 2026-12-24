@@ -21731,6 +21731,39 @@
     "/api/builder/draft": {
       "delete": {
         "operationId": "delete_draft_api_builder_draft_delete",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "subject",
+            "required": true,
+            "schema": {
+              "pattern": "^(new|[1-9][0-9]{0,17})$",
+              "title": "Subject",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "writer",
+            "required": true,
+            "schema": {
+              "pattern": "^[A-Za-z0-9\\-]{8,64}$",
+              "title": "Writer",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "seq",
+            "required": true,
+            "schema": {
+              "exclusiveMaximum": 9007199254740992,
+              "exclusiveMinimum": 0,
+              "title": "Seq",
+              "type": "integer"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -21741,12 +21774,41 @@
               }
             },
             "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
           }
         },
         "summary": "Delete Draft"
       },
       "get": {
         "operationId": "read_draft_api_builder_draft_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "subject",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "pattern": "^(new|[1-9][0-9]{0,17})$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Subject"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -21757,12 +21819,45 @@
               }
             },
             "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
           }
         },
         "summary": "Read Draft"
       },
       "put": {
         "operationId": "write_draft_api_builder_draft_put",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "writer",
+            "required": true,
+            "schema": {
+              "pattern": "^[A-Za-z0-9\\-]{8,64}$",
+              "title": "Writer",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "seq",
+            "required": true,
+            "schema": {
+              "exclusiveMaximum": 9007199254740992,
+              "exclusiveMinimum": 0,
+              "title": "Seq",
+              "type": "integer"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {

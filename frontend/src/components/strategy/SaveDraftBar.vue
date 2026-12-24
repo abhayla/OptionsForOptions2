@@ -336,7 +336,7 @@ async function confirmName() {
     // Save As opens the copy only when the screen is still what was sent; else the screen stays and the copy is held unsaved
     if (moved) { /* another strategy is on screen now: it is not touched */ } else if (mode === 'save-as' && !stale) {
       emit('open', legs, res.data.id, revision, savedName.value)
-      emit('stored') // REQ-154: the screen is saved (as the copy)
+      emit('stored', String(openId ?? 'new')) // REQ-154: what was on screen is saved (as the copy)
     }
     else emit('saved', res.data.id, revision, savedName.value, legs)
     await refresh()

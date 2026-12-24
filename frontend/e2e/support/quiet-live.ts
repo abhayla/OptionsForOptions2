@@ -13,7 +13,7 @@ export async function quietLiveSocket(page: Page) {
 // restored into the next one (two workers share that user). Each test gets an empty, private kept copy instead; the real
 // route is proven by tests_app/test_builder_state.py. A spec's own route for this path, added later, wins over this one.
 export async function noKeptDraft(page: Page) {
-  await page.route('**/api/builder/draft', (route) => route.fulfill({ json: { state: 'none', reason: null, draft: null } }))
+  await page.route(/\/api\/builder\/draft(\?|$)/, (route) => route.fulfill({ json: { state: 'none', reason: null, draft: null } }))
 }
 
 /** Call at the top of a spec file: every test in it gets a silent live socket and no kept builder draft. */

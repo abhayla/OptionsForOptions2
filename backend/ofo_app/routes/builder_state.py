@@ -6,8 +6,11 @@ for the signed-in user); AC-3 ("Live prices are never stored"); AC-4 ("Restoring
 order or saved strategy. If the stored draft cannot be read, the builder opens empty and says ... with the reason");
 REQ-138 AC-2 (settings per user, never change a saved strategy's definition).
 
-- GET / PUT / DELETE /api/builder/draft: the user's one unsaved strategy. The body is a STRICT whitelist of
-what the user
+- GET / PUT / DELETE /api/builder/draft: the user's unsaved strategies, ONE PER SUBJECT ('new', or the saved strategy
+  the edits belong to). A PUT's subject is read from its body; a DELETE names it; a GET names it or gets the one written
+  last. No write reaches another subject. Every PUT and DELETE carries the writer (one page load) and its increasing
+  counter: a write not newer than the last one held from that writer changes nothing, and a DELETE leaves a tombstone,
+  so a late PUT cannot bring a removed strategy back. The body is a STRICT whitelist of what the user
   chose (extra keys refused, money as exact decimal strings, at most MAX_DRAFT_LEGS legs): no live price, LTP or
   computed figure has a field to go into. The saved strategy it edits is named by id and revision only (its name is read
   fresh by the page). The multiplier is each leg's lots over base_lots.
@@ -24,7 +27,7 @@ import datetime
 from decimal import Decimal
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 from ofo.errors.explanations import render_explanation
 from pydantic import (
     AwareDatetime,
@@ -60,6 +63,10 @@ def require_user(user: Annotated[str, Depends(current_user_ref)]) -> str:
 
 
 User = Annotated[str, Depends(require_user)]
+
+Subject = Annotated[str, Query(pattern=r"^(new|[1-9][0-9]{0,17})$")]
+Writer = Annotated[str, Query(pattern=r"^[A-Za-z0-9\-]{8,64}$")]
+Seq = Annotated[int, Query(gt=0, lt=2**53)]
 
 Price = Annotated[str, StringConstraints(strict=True, pattern=r"^\d{1,12}(\.\d{1,4})?$")]
 Points = Annotated[str, StringConstraints(strict=True, pattern=r"^[0-9]{1,7}$")]
@@ -193,9 +200,15 @@ def _draft_out(d: DraftIn) -> DraftOut:
     return DraftOut.model_validate(raw)
 
 
+def _subject(d: DraftIn) -> str:
+    """The ONE rule for what a kept strategy belongs to: its saved (or paper) strategy, else 'new'."""
+    owner = d.paper_id if d.paper_id is not None else d.strategy_id
+    return "new" if owner is None else str(owner)
+
+
 @router.get("/api/builder/draft", response_model=DraftAnswerOut)
-async def read_draft(db: Db, user: User) -> DraftAnswerOut:
-    found, body = await store.read(db, user, "draft")
+async def read_draft(db: Db, user: User, subject: Subject | None = None) -> DraftAnswerOut:
+    found, body = await store.read_draft(db, user, subject)
     if not found:
         return DraftAnswerOut(state="none", reason=None, draft=None)
     try:
@@ -206,22 +219,22 @@ async def read_draft(db: Db, user: User) -> DraftAnswerOut:
 
 
 @router.put("/api/builder/draft", response_model=DraftAnswerOut)
-async def write_draft(body: DraftIn, db: Db, user: User) -> DraftAnswerOut:
-    await store.write(db, user, "draft", body.model_dump(mode="json"))
+async def write_draft(body: DraftIn, db: Db, user: User, writer: Writer, seq: Seq) -> DraftAnswerOut:
+    await store.write_draft(db, user, _subject(body), body.model_dump(mode="json"), stamp=store.Stamp(writer, seq))
     await db.commit()
     return DraftAnswerOut(state="stored", reason=None, draft=None)
 
 
 @router.delete("/api/builder/draft", response_model=DraftAnswerOut)
-async def delete_draft(db: Db, user: User) -> DraftAnswerOut:
-    await store.delete(db, user, "draft")
+async def delete_draft(db: Db, user: User, subject: Subject, writer: Writer, seq: Seq) -> DraftAnswerOut:
+    await store.write_draft(db, user, subject, None, stamp=store.Stamp(writer, seq))
     await db.commit()
     return DraftAnswerOut(state="none", reason=None, draft=None)
 
 
 @router.get("/api/builder/settings", response_model=SettingsAnswerOut)
 async def read_builder_settings(db: Db, user: User) -> SettingsAnswerOut:
-    found, body = await store.read(db, user, "settings")
+    found, body = await store.read_settings(db, user)
     if not found:
         return SettingsAnswerOut(state="none", reason=None, show_legs_as=None)
     try:
@@ -233,6 +246,6 @@ async def read_builder_settings(db: Db, user: User) -> SettingsAnswerOut:
 
 @router.put("/api/builder/settings", response_model=SettingsAnswerOut)
 async def write_builder_settings(body: SettingsIn, db: Db, user: User) -> SettingsAnswerOut:
-    await store.write(db, user, "settings", body.model_dump(mode="json"))
+    await store.write_settings(db, user, body.model_dump(mode="json"))
     await db.commit()
     return SettingsAnswerOut(state="stored", reason=None, show_legs_as=body.show_legs_as)
