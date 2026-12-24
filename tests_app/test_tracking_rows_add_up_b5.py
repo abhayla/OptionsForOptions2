@@ -11,6 +11,7 @@ from __future__ import annotations
 from decimal import Decimal
 from http import HTTPStatus
 
+from sqlalchemy import text
 from test_strategy_store import _client
 from test_strategy_tracking import ENTRY_PRICES, _open_book, _paper_body, _setup, db  # noqa: F401
 
@@ -138,3 +139,34 @@ async def test_a_contract_closed_twice_keeps_its_last_close_as_the_leg_row_and_t
         row = next(x for x in track["legs"] if x["contract_id"] == stored.saved.contract_ids[0])
         assert [x["booked_text"] for x in track["earlier_legs"]] + [row["pnl_text"]] == [
             x["booked_text"] for x in book["closed"]]  # each close once, never twice
+
+
+async def test_a_leg_closed_in_two_exits_reads_as_the_closed_row_of_the_legs_table(db):  # noqa: F811
+    """ADR-321 (6), ADR-328 (3): the whole lifecycle (quantity, both averages, both times), also after an earlier close,
+    and with an average exit that has no exact paisa value ((1.00 + 1.05 + 1.05) / 3)."""
+    app, stored, *_ = await _setup(db)
+    cid, leg = stored.saved.contract_ids[0], stored.saved.definition.legs[0]
+    side = leg.action.value
+    other = "BUY" if side == "SELL" else "SELL"
+    async with _client(app) as c:
+        await _open_book(c, stored, SKEWED)
+        await _exit(c, stored, 0)
+        for kind, way, price, lots in (("open", side, SKEWED[0], 3), ("exit", other, "1.00", 1),
+                                       ("exit", other, "1.05", 2)):
+            await db.execute(text(  # stored directly: the exit door sets its own (one) live price
+                "INSERT INTO public.paper_orders (strategy_id, contract_id, side, quantity, price, kind, placed_at) "
+                "SELECT :s, :c, :side, :q, :p, :kind, max(placed_at) + interval '1 second' FROM public.paper_orders "
+                "WHERE strategy_id = :s"), {"s": stored.id, "c": cid, "side": way, "q": leg.quantity * lots,
+                                            "p": D(price), "kind": kind})
+        track, _ = await _compare_with_legs_table(c, stored)
+        closed = (await c.get(f"/paper/strategies/{stored.id}")).json()["closed"][-1]
+        listed = (await c.get("/tracking")).json()["strategies"]
+        row = next(x for x in track["legs"] if x["contract_id"] == cid)
+        assert (row["action"], row["quantity"], row["entry_price"], row["entry_price_display"], row["exit_price"],
+                row["exit_price_display"], row["entry_at"], row["exited_at"], row["pnl_text"]) == (
+            closed["side"], closed["quantity"], closed["average_entry"], closed["average_entry_text"],
+            closed["average_exit"], closed["average_exit_text"], closed["opened_at"], closed["closed_at"],
+            closed["booked_text"])
+        assert (row["quantity"], row["exit_price"]) == (leg.quantity * 3, "1.03")
+        assert row in next(x for x in listed if x["strategy_id"] == stored.id)["legs"]
+        _assert_rows_add_up(track, LEGS)

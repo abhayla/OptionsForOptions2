@@ -39,7 +39,7 @@ from ofo.engine.orderbook import BookView, ClosedLeg
 from ofo.errors.explanations import render_explanation
 from ofo.instruments.models import FUTURE_TYPE
 from ofo.limits import INTEGER_MAX
-from ofo.money import PAISE, to_paise
+from ofo.money import PAISE, shown_price, to_paise
 from ofo.outcome import read_snapshot
 from ofo.outcome.price_text import price_text
 from ofo.strategy import stored_form as sf
@@ -73,6 +73,7 @@ from ofo_app.routes.paper import (
     after_charges,
     after_charges_fields,
     closed_figures_row,
+    exit_text,
     paid_charges,
     split_fields,
 )
@@ -266,7 +267,7 @@ async def _load(db: Any, user_ref: str, strategy_id: int):
 class _Book:
     """One strategy's paper order book as the tracking reply reads it (GC-TP 1a part 4): its orders, one leg per
     contract (ofo.tracking.book) and that leg's stored contract id. started_at = the first order's time; prices_at =
-    the oldest leg's first order time (the old entry's oldest quote time)."""
+    the oldest ``entry_at`` of the legs shown (the old entry's oldest quote time)."""
 
     strategy_id: int
     orders: tuple[PaperOrder, ...]
@@ -286,7 +287,8 @@ class _Book:
 
     @property
     def exit_prices(self) -> dict[int, Decimal]:
-        return {i: leg.exit_price for i, leg in enumerate(self.legs) if leg.exit_price is not None}
+        """As shown (to the paisa): an average over several exits can be finer than the engine's ``Leg`` accepts."""
+        return {i: shown_price(leg.exit_price) for i, leg in enumerate(self.legs) if leg.exit_price is not None}
 
 
 def _book(strategy_id: int, stored: Sequence[paper_store.StoredOrder]) -> _Book | None:
@@ -353,6 +355,7 @@ def _figures(bk: _Book, legs: list[paper.TrackedLeg], view: paper.TrackingView |
     = not connected: booked is still known (the closing orders are stored), unbooked and total are not."""
     figures, pnls, earlier, live = _book_figures(bk, view)
     after = _after(bk, legs, figures, live, underlying, rates)
+    exits = bk.exit_prices
     rows = []
     for i, (leg, held) in enumerate(zip(legs, bk.legs, strict=True)):
         price = None if view is None else view.legs[i]
@@ -366,8 +369,8 @@ def _figures(bk: _Book, legs: list[paper.TrackedLeg], view: paper.TrackingView |
                      "current_price": None if price is None else price.price,
                      "current_price_display": None if price is None else price_text(price.price), "price_state": state,
                      "price_at": None if price is None else price.at,
-                     "exit_price": held.exit_price,
-                     "exit_price_display": None if held.exit_price is None else price_text(held.exit_price),
+                     "exit_price": exits.get(i),
+                     "exit_price_display": exit_text(exits[i], held.exit_fills) if done else None,
                      "exited_at": held.exited_at,
                      "pnl": _money(pnls[i]),
                      "pnl_text": None if pnls[i] is None else
@@ -452,7 +455,8 @@ def _legs_of(bk: _Book, contracts: Sequence[tracked_contracts.TrackedContract]) 
         future = contract.instrument_type == FUTURE_TYPE
         legs.append(paper.TrackedLeg(found.identity, Action(held.side), Instrument(contract.instrument_type),
                                      None if future else contract.strike, contract.expiry, held.quantity,
-                                     held.average.quantize(PAISE), held.entry_at))
+                                     shown_price(held.average) if held.exited else held.average.quantize(PAISE),
+                                     held.entry_at))
     return legs, tracked_contracts.reasons(contracts)
 
 
