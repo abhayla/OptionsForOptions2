@@ -25,7 +25,7 @@ import dataclasses
 import datetime
 import json
 import logging
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from decimal import Decimal
 from types import SimpleNamespace
 from typing import Any
@@ -34,6 +34,8 @@ from ofo.adjustment.approaches import ChainRow, EntryFacts, Position, PositionLe
 from ofo.adjustment.preferences import (
     PART_EXIT_COUNTS,
     PART_EXIT_NOT_COUNTED,
+    STOP_AFTER_ADJUSTMENT,
+    STOP_RECALCULATE,
     TRUE_AFTER_ADJUSTMENT,
     WARN_AGAIN,
 )
@@ -214,10 +216,31 @@ async def _tracked_on(db: Any, strategy_id: int, rates: ChargeRates | None,
     # ADR-358: the owner's own choices for after an adjustment, read only once there has been one
     warn_again = bool(baskets) and await preferences_store.value_or_default(
         db, current_user_ref(), TRUE_AFTER_ADJUSTMENT) == WARN_AGAIN
+    if baskets and base is not None and await preferences_store.value_or_default(
+            db, current_user_ref(), STOP_AFTER_ADJUSTMENT) == STOP_RECALCULATE:
+        base = stop_base_for_what_is_left(base, legs, lot, book.booked)  # never stored: the plan keeps the entry's
     return Tracked(Position(underlying, lot, kind, datetime.date.min, tuple(legs)), booked, paid,
                    adjustments_used=used, basket_count=baskets, entered_at=entered_at(orders), paid_exact=paid_exact,
                    entry_position=entry_position_of(orders, found), stop_base=base, entry_stop_base=fresh,
                    contract_gone=gone, warn_again=warn_again)
+
+
+def stop_base_for_what_is_left(entry: Any, legs: Sequence[PositionLeg], lot: int, booked: Decimal) -> Any:
+    """ADR-358 over ADR-330 (1), the user's "Recalculate for what is left": max loss and credit of the whole trade as it
+    stands (the legs still open and what is already booked, the same basis as the loss they are compared with), by the
+    one engine path (``compute_stop_base``). A recalculation never removes a stop: a figure that cannot be worked out,
+    is unlimited or is not above zero keeps the entry's."""
+    from ofo_app import settings_in_force as sif  # noqa: PLC0415 - it imports the check module
+
+    now = sif.compute_stop_base(legs, lot, booked, datetime.datetime.now(datetime.UTC), sif.BASE_ENTRY)
+    if now is None:
+        return entry
+
+    def usable(value: Any) -> bool:
+        return isinstance(value, Decimal) and value > 0
+
+    return dataclasses.replace(entry, max_loss=now.max_loss if usable(now.max_loss) else entry.max_loss,
+                   credit=now.credit if usable(now.credit) else entry.credit)
 
 
 async def _stored_kind_or_empty(db: Any, underlying: str, legs: Any,

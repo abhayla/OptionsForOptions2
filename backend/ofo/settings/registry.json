@@ -875,7 +875,6 @@
     },
     {
       "key": "adjustments.stop_after_adjustment",
-      "offered": false,
       "group": "Adjustment defaults",
       "label": "Stop amounts after an adjustment or part close",
       "unit": "choice",
@@ -887,7 +886,7 @@
         ["1", "Keep as entered"],
         ["2", "Recalculate for what is left"]
       ],
-      "what_it_changes": "Whether your stop amounts stay as entered or are worked out again for what is left open.",
+      "what_it_changes": "Whether the % of max loss and credit stops stay as worked out at entry, or are worked out again for what is left open after an adjustment or part close. A rupee amount you typed is never changed, and a stop is never removed: where no new amount can be worked out, the one from entry stays.",
       "source": "ADR-358, ADR-330 (1); was never typed in code (new in ADR-358)"
     },
     {

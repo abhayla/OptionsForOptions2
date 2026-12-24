@@ -40,7 +40,7 @@ NEW = {  # key -> the default (ADR-358)
 BUILT = {"adjustments.entry_quiet_minutes", "adjustments.part_exit_counts",
          "adjustments.side_closed",
          "adjustments.attach_active_playbook",
-         "adjustments.true_after_adjustment"}
+         "adjustments.true_after_adjustment", "adjustments.stop_after_adjustment"}
 
 
 def _offer(monkeypatch, key: str) -> None:
