@@ -545,17 +545,20 @@ REPORT_NOW = datetime.datetime(2026, 11, 27, 5, 0, tzinfo=datetime.UTC)
 OTHER_SID = 987654
 
 
-async def _publish_report(client, sid: int, report: str, now: datetime.datetime) -> None:
+async def _publish_report(client, app_engine, sid: int, report: str,
+                          now: datetime.datetime) -> None:
     """The paper monitor's own report, written by its own publisher (or not at all, or garbage)."""
     publisher = monitoring_state.ExitsPublisher(client)
+    async with app_engine.connect() as conn:
+        stops = [r.trigger.id for r in await paper_trigger_store.list_for(conn, sid) if r.cancelled_at is None]
     if report == "judged":
-        await publisher.publish([sid], {}, now)
+        await publisher.publish([sid], {}, now, stops=stops)
     elif report == "not_run":
         await publisher.publish([sid], {sid: monitoring_state.INDEX_NOT_LIVE}, now)
     elif report == "stale":
-        await publisher.publish([sid], {}, now - datetime.timedelta(seconds=300))
+        await publisher.publish([sid], {}, now - datetime.timedelta(seconds=300), stops=stops)
     elif report == "another_trade":
-        await publisher.publish([OTHER_SID], {}, now)
+        await publisher.publish([OTHER_SID], {}, now, stops=[max(stops) + 1000])
     elif report == "unreadable":
         await client.hset(monitoring_state.exit_slots_key(), "m", "not json")
 
@@ -577,7 +580,7 @@ async def test_an_armed_line_reads_watching_only_on_the_monitors_own_report(
     monkeypatch.setenv("REDIS_URL", redis_url)
     client = feed_bus.new_client(redis_url)
     await client.flushdb()
-    await _publish_report(client, sid, report, REPORT_NOW)
+    await _publish_report(client, app_db_url, sid, report, REPORT_NOW)
     await client.aclose()
     _reset_engine()
     app = stand_in_worker(create_app())
@@ -617,7 +620,7 @@ async def test_an_old_check_is_dropped_while_the_worker_is_active_and_only_the_e
 
     async def monitoring():
         async def read(ids, now):
-            await _publish_report(client, sid, "not_run", now)
+            await _publish_report(client, app_db_url, sid, "not_run", now)
             active = {i: monitoring_state.Entry(i, monitoring_state.ACTIVE, "", "", None) for i in ids}
             return await monitoring_state._with_index_exits(client, active, now)
         return read

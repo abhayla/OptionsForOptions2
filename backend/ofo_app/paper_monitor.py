@@ -162,7 +162,7 @@ _NOT_APPLICABLE_WHY: dict[str, str] = {}
 
 class PaperMonitor:
     _held_count: int | None = None  # last logged count (class default: tests skip __init__)
-    #: (monotonic time, strategies judged) of the last pass's report (class default: tests skip __init__)
+    #: (monotonic time, stops judged: trigger ids) of the last pass's report (class default: tests skip __init__)
     _claim: tuple[float, frozenset[int]] | None = None
     _real_strategies: frozenset[int] | set[int] = frozenset()  # class default: tests skip __init__
     def __init__(self, sessions: Sessions, feed: Callable[[], LiveFeed | None], *,  # noqa: PLR0913 - seams
@@ -211,8 +211,8 @@ class PaperMonitor:
         """A route added or cancelled a trigger: reload before the next quote is handled."""
         self._dirty = True
 
-    def judged(self) -> frozenset[int]:
-        """The strategies whose armed exits the last pass judged, for a reader in this process (in-process feed:
+    def judged_stops(self) -> frozenset[int]:
+        """The stops (trigger ids) the last pass judged, for a reader in this process (in-process feed:
         there is no bus to report on). The bus report's freshness rule: a claim older than
         ``monitoring_state.WATCH_FRESH_S`` is no claim."""
         if self._claim is None or self._monotonic() - self._claim[0] > monitoring_state.WATCH_FRESH_S:
@@ -626,6 +626,7 @@ class PaperMonitor:
         now = feed.ctx.clock() if feed is not None else datetime.datetime.now(datetime.UTC)
         not_run: dict[int, str] = {}
         judged: list[_Watch] = []
+        unread: set[int] = set()  # trigger ids with no reading at this pass: not said to be judged
         fired = 0
         if self.book_unread_too_long() or feed is None:  # FE3 item 2: no list that cannot be confirmed is judged
             not_run = self._not_judged()
@@ -645,12 +646,13 @@ class PaperMonitor:
                                  else self._leg_reading(feed, subject, now, readings))
                 if reading is None:
                     not_run.update({w.armed.trigger.strategy_id: _why_of(w) for w in group})
+                    unread.update(w.armed.trigger.id for w in group)
                 elif reading.source != OWN_FEED:  # this feed's own quote is judged tick by tick (``on_quote``), once
                     fired += await self._exits_with_reading(group, reading, now, polled=True)
             self._report_blocked(judged, not_run)
             await self._rearm_pass(feed, now)
         self._report_not_applicable(not_run)  # FE4 (N3): the one place, whatever the branch (open, closed, no feed)
-        await self._report_exits(judged, not_run, now)
+        await self._report_exits(judged, not_run, unread, now)
         return fired
 
     def _not_judged(self) -> dict[int, str]:
@@ -672,17 +674,23 @@ class PaperMonitor:
         for sid, why in self._na_strategies.items():
             not_run.setdefault(sid, why)
 
-    async def _report_exits(self, judged: Sequence[_Watch], not_run: Mapping[int, str],
+    async def _report_exits(self, judged: Sequence[_Watch], not_run: Mapping[int, str], unread: set[int],
                             now: datetime.datetime) -> None:
-        """The monitor's one write of which trades' exits it is (or is not) judging; never raises."""
+        """The monitor's one write of which trades' exits it is (or is not) judging; never raises. ``not_run`` answers
+        per trade (the badge); the stops claimed answer per stop: loaded, with a reading this pass, not crossed and
+        left unrun, and of a trade whose exits are judged here."""
         watching = {w.armed.trigger.strategy_id for w in judged}
-        self._claim = (self._monotonic(), frozenset(watching - set(not_run)))
+        stops_judged = frozenset(
+            w.armed.trigger.id for w in judged
+            if w.armed.trigger.id not in unread and w.armed.trigger.id not in self._blocked
+            and w.armed.trigger.strategy_id not in self._na_strategies)
+        self._claim = (self._monotonic(), stops_judged)
         client = _bus_client()
         if client is None:
             return
         if self._exits_publisher is None or self._exits_publisher[0] is not client:
             self._exits_publisher = (client, monitoring_state.ExitsPublisher(client))
-        await self._exits_publisher[1].publish(watching, not_run, now)
+        await self._exits_publisher[1].publish(watching, not_run, now, stops=stops_judged)
 
     async def _fire_guarded(self, w: _Watch, price: paper.Price, now: datetime.datetime) -> bool:
         try:
@@ -1046,9 +1054,9 @@ def notify() -> None:
         _current.notify()
 
 
-def judged() -> frozenset[int]:
-    """``PaperMonitor.judged`` of this process's running monitor; nothing when none runs (no live market)."""
-    return frozenset() if _current is None else _current.judged()
+def judged_stops() -> frozenset[int]:
+    """``PaperMonitor.judged_stops`` of this process's running monitor; nothing when none runs (no live market)."""
+    return frozenset() if _current is None else _current.judged_stops()
 
 
 def start() -> asyncio.Task[None]:

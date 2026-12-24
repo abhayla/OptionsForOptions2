@@ -1,7 +1,8 @@
 """The "background watcher is running" line on GET /api/monitoring-state (ADR-340, PROPOSED).
 
 Spec basis: REQ-115 AC-6 (no worker heartbeat for 2 minutes = down or late), REQ-165 AC-6, REQ-049 (health colours and
-dot are reserved: the line is plain text); the spec is silent on a positive sign. Fail closed, every answer state: stated
+dot are reserved: the line is plain text); the spec is silent on a positive sign. Fail closed, every answer
+state: stated
 (fresh beat), absent (no beat key), late (older than 2 minutes), unreadable (not a time, no zone, from the future),
 failed (store raises), no bus (in-process feed: no worker), and a fresh beat whose trades read that the worker or its
 exit checks cannot be trusted."""

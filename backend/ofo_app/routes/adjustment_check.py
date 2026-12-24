@@ -518,13 +518,17 @@ def _flag_words(playbook: CheckPlaybookOut) -> Any:
 
 async def as_in_process(db: Any, user_ref: str, strategy_id: int, run: CheckRun) -> CheckRun:
     """The route's own check as this deployment may show it: ``monitoring`` says nothing watches the plan (no bus, no
-    worker), and a check that evaluated nothing (no plan, the user's pause) still carries the open records (ADR-309)."""
+    worker), and the open records are carried whatever the check read (ADR-309): all of them when it evaluated nothing
+    (no plan, the user's pause), else those of a rule it did not read."""
     out = run.out
     update: dict[str, Any] = {}
+    today = out.as_of.astimezone(IST).date()
     if run.ev is None:
-        rows = await record_rows(db, user_ref, strategy_id, _flag_words(out.playbook),
-                                 out.as_of.astimezone(IST).date())
-        update["results"] = rows
+        update["results"] = await record_rows(db, user_ref, strategy_id, _flag_words(out.playbook), today)
+    else:
+        flagged = frozenset(r.rule_id for r in out.results if r.kind == "flag")
+        others = await record_rows(db, user_ref, strategy_id, _flag_words(out.playbook), today, flagged)
+        update["results"] = [*out.results, *others]
     if run.body is not None and out.paused is None:  # something would be watched: say that nothing is
         entry = monitoring_state.Entry(strategy_id, monitoring_state.PAUSED, monitoring_state.NO_BUS, "", None)
         update["monitoring"] = compose({strategy_id: entry}, [strategy_id], out.as_of)[0]
@@ -680,13 +684,7 @@ async def adjustment_check(  # noqa: PLR0913 - FastAPI dependencies, one per inp
         run = await as_in_process(db, user_ref, strategy_id, await run_check(
             strategy_id, db=db, user_ref=user_ref, tracked_reader=tracked_reader, market_reader=market_reader,
             rest_reader=rest_reader, margin_of=margin_of, ctx=ctx, rates=rates, prefs=prefs, user_values=user_values))
-        if run.ev is None:
-            return run.out
-        # ADR-309: also the open record of a rule this check does not read (the worker's reply carries it too)
-        flagged = frozenset(r.rule_id for r in run.out.results if r.kind == "flag")
-        others = await record_rows(db, user_ref, strategy_id, _flag_words(run.out.playbook),
-                                   run.out.as_of.astimezone(IST).date(), flagged)
-        return reply_of(dict(run.out) | {"results": [*run.out.results, *others]})
+        return run.out
     return (await worker_check(strategy_id, db=db, user_ref=user_ref, tracked_reader=tracked_reader, ctx=ctx,
                                rates=rates, prefs=prefs, user_values=user_values, monitoring=monitoring,
                                results=results, clock=clock)).out

@@ -148,7 +148,8 @@ async def test_plan_watch_connections_held_while_the_rest_reader_stalls(world, a
     assert len(reads) == POOL, "the REST reader was not reached: the measurement proves nothing"
 
 
-async def test_thread_executor_stalled_by_broker_reads_does_not_slow_health_or_the_paper_read(world, monkeypatch, app_db_url):  # noqa: F811
+async def test_thread_executor_stalled_by_broker_reads_does_not_slow_health_or_the_paper_read(
+        world, monkeypatch, app_db_url):  # noqa: F811
     """Measured (not a gate on plan-watch): 20 plan-watch requests whose REST read sits in ``asyncio.to_thread`` (the
     Kite urllib read's shape) until the test lets go. Reports whether /health and the paper GET slow down while EVERY
     thread of the default executor is busy with one. Neither uses a thread, so both are asserted to answer.

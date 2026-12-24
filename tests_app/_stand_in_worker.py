@@ -114,12 +114,17 @@ async def _monitoring() -> Any:
     return watching
 
 
-async def _exits(request: Request) -> Any:
-    """The paper monitor beside it says it judges the asked strategies' exits."""
-    given = request.path_params.get("strategy_id") or request.query_params["strategy_ids"]
+class _EveryStop(frozenset):
+    """Every stop is claimed: the test's monitor judges all of the asked strategies' exits."""
 
+    def __contains__(self, _trigger_id: object) -> bool:
+        return True
+
+
+async def _exits() -> Any:
+    """The paper monitor beside it says it judges the asked strategies' stops."""
     async def judged(_now: Any) -> frozenset[int]:
-        return frozenset(int(x) for x in str(given).split(",") if x.strip())
+        return _EveryStop()
     return judged
 
 

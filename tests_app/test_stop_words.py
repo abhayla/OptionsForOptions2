@@ -1,0 +1,230 @@
+"""The words on screen about a stop match what the watcher will do: GET plan-watch against the real paper monitor.
+
+Spec basis (quoted): REQ-115 AC-4 "While a strategy's inputs are stale or the feed is disconnected ... its rule actions
+are paused"; REQ-170 AC-5 "Risk exits are not delayed: a stop-loss or conditional exit ... acts on the live price at
+once; this requirement applies only to adjustment suggestions" (the user's pause therefore never stops a stop, and the
+product already says "Stop-losses and exits still run."); ADR-309 (a fired rule never disappears). The states read are
+"watching", "paused" and "fired"; nothing here reads a value from the monitor's own memory: the route is asked, then the
+monitor is stepped, and what it does is compared with what the route had said.
+"""
+from __future__ import annotations
+
+import dataclasses
+import datetime
+import json
+from decimal import Decimal
+from types import SimpleNamespace
+
+import pytest
+from ofo_app import adjustment_check as check
+from ofo_app import (
+    monitoring_state,
+    paper_monitor,
+    paper_store,
+    paper_trigger_store,
+    playbook_store,
+    strategy_pause_store,
+)
+from ofo_app.routes import adjustment_check as check_route
+from ofo_app.routes import plan_watch
+from sqlalchemy import text
+from test_adjustment_check import (
+    _reset_engine,
+    _seeded,
+    app_db_url,  # noqa: F401 - the fixture of the check tests
+)
+from test_index_live import quote
+from test_paper_monitor import INDEX
+from test_plan_watch_in_process import _in_process, _read, _running_monitor
+
+LEG_LEVEL = Decimal("90")
+INDEX_LEVEL = Decimal("23400")
+AT_ZERO = "(if the index falls to 0)"
+
+
+async def _arm(app_engine, sid: int) -> tuple[int, list[int]]:
+    """(an index exit above, a leg stop at 90 on each of two open short legs); older triggers of the strategy go."""
+    async with app_engine.begin() as conn:
+        await paper_trigger_store.cancel(conn, sid)
+        orders = await paper_store.load(conn, sid)
+        shorts = sorted({o.order.contract_id for o in orders if o.order.side == "SELL"})[:2]
+        index = await paper_trigger_store.add(conn, sid, paper_trigger_store.NewTrigger(
+            "conditional_exit", "above", INDEX_LEVEL, underlying="NIFTY"))
+        legs = [await paper_trigger_store.add(conn, sid, paper_trigger_store.NewTrigger(
+            "leg_stop", "above", LEG_LEVEL, contract_id=cid)) for cid in shorts]
+    return index, legs
+
+
+def _states(out: dict, *ids: int) -> list[str]:
+    by_key = {x["key"]: x["state"] for x in out["lines"]}
+    return [by_key[f"trigger-{i}"] for i in ids]
+
+
+def _keys(monitor) -> dict[int, str]:
+    """Trigger id -> the feed key the monitor judges it on."""
+    return {w.armed.trigger.id: w.key for w in monitor._exits}
+
+
+def _tick(monitor, key: str, ltp: str) -> None:
+    provider = monitor._feed_source().ctx.provider
+    provider.tick(quote(key, "NIFTY", ltp, monitor._feed_source().ctx.clock()))
+
+
+def _no_index_quote_for_the_screen(monkeypatch) -> None:
+    async def none(*_a, **_k):
+        return SimpleNamespace(available=False, value=None)
+    monkeypatch.setattr(check_route, "index_spot_of", none)
+
+
+async def test_one_stop_without_a_price_never_pauses_the_words_of_a_stop_that_will_fire(app_db_url, monkeypatch):  # noqa: F811
+    """F1a and F2. One index exit and two leg stops, no index quote; one leg ticks. Its line says "watching" (and it
+    then fires at 91), the two without a price say "paused", and the fired one then says "fired"."""
+    _in_process(monkeypatch)
+    sid = await _seeded(app_db_url, monkeypatch, "ADJ-01")
+    index, (first, second) = await _arm(app_db_url, sid)
+    _no_index_quote_for_the_screen(monkeypatch)
+    monitor, _clock = await _running_monitor(app_db_url, monkeypatch, ticks=False)
+    _tick(monitor, _keys(monitor)[first], "40.00")
+    assert await monitor.step() == 0
+    assert _states(await _read(sid), first, second, index) == ["watching", "paused", "paused"]
+    _tick(monitor, _keys(monitor)[first], "91.00")
+    assert await monitor.step() == 1  # it fired, as its line had said it would
+    assert _states(await _read(sid), first) == ["fired"]
+    monitor.close()
+
+
+async def test_a_stop_no_monitor_has_loaded_yet_is_not_said_to_be_watched(app_db_url, monkeypatch):  # noqa: F811
+    """F1b."""
+    _in_process(monkeypatch)
+    sid = await _seeded(app_db_url, monkeypatch, "ADJ-02")
+    _index, (first, _second) = await _arm(app_db_url, sid)
+    monitor, _clock = await _running_monitor(app_db_url, monkeypatch)
+    assert _states(await _read(sid), first) == ["watching"]
+    async with app_db_url.begin() as conn:  # set after the monitor's last load; nothing told it
+        contract = next(r.trigger.contract_id for r in await paper_trigger_store.list_for(conn, sid)
+                        if r.trigger.id == first)
+        later = await paper_trigger_store.add(conn, sid, paper_trigger_store.NewTrigger(
+            "leg_stop", "below", Decimal("1"), contract_id=contract))
+    await monitor.step()
+    assert _states(await _read(sid), first, later) == ["watching", "paused"]
+    monitor.notify()
+    await monitor.step()
+    for key in monitor.watched():
+        _tick(monitor, key, "23050.00" if key == INDEX else "40.00")
+    await monitor.step()
+    assert _states(await _read(sid), later) == ["watching"]
+    monitor.close()
+
+
+async def test_during_the_users_own_pause_an_armed_stop_says_watching_and_fires(app_db_url, monkeypatch):  # noqa: F811
+    """F3. REQ-170 AC-5: the pause is of the adjustment checks only."""
+    _in_process(monkeypatch)
+    sid = await _seeded(app_db_url, monkeypatch, "ADJ-02")
+    _index, (_first, second) = await _arm(app_db_url, sid)
+    monitor, _clock = await _running_monitor(app_db_url, monkeypatch)
+    market_now = datetime.datetime.fromisoformat((await _read(sid))["as_of"])
+    async with app_db_url.begin() as conn:  # stored "now" by the database's clock; its end is past the market's time
+        await strategy_pause_store._write(conn, "owner", sid, market_now + datetime.timedelta(hours=1),
+                                          (await conn.execute(text("SELECT now()"))).scalar_one())
+    out = await _read(sid)
+    assert out["paused"] is not None, out
+    assert _states(out, second) == ["watching"], out
+    _tick(monitor, _keys(monitor)[second], "91.00")
+    assert await monitor.step() == 1
+    assert _states(await _read(sid), second) == ["fired"]
+    monitor.close()
+
+
+async def test_a_crossed_exit_that_cannot_run_is_not_said_to_be_watched(app_db_url, monkeypatch):  # noqa: F811
+    """The index exit is crossed and one leg has no price: nothing is written, and its line stops saying watching."""
+    _in_process(monkeypatch)
+    sid = await _seeded(app_db_url, monkeypatch, "ADJ-01")
+    index, _legs = await _arm(app_db_url, sid)
+    monitor, _clock = await _running_monitor(app_db_url, monkeypatch, ticks=False)
+    _tick(monitor, INDEX, "23050.00")
+    await monitor.step()
+    assert _states(await _read(sid), index) == ["watching"]
+    _tick(monitor, INDEX, "23500.00")
+    assert await monitor.step() == 0
+    assert _states(await _read(sid), index) == ["paused"]
+    monitor.close()
+
+
+async def test_the_workers_stored_check_keeps_the_words_for_a_max_profit_at_zero(app_db_url, monkeypatch):  # noqa: F811
+    """#692 in bus mode: the check is written to the stored shape and read back, and the sentence still says it."""
+    from test_plan_watch import _watch  # noqa: PLC0415 - the stand-in worker's read
+
+    sid = await _seeded(app_db_url, monkeypatch, "ADJ-01")
+    real = check.state_of
+
+    def at_zero(*a, **k):
+        return dataclasses.replace(real(*a, **k), max_profit_at_zero=True)
+    monkeypatch.setattr(check, "state_of", at_zero)
+    _reset_engine()
+    status, out = await _watch(sid)
+    assert status == 200, out  # noqa: PLR2004
+    target = next(x for x in out["lines"] if x["kind"] == "target")
+    assert AT_ZERO in target["label"], target
+
+
+async def test_in_process_an_open_record_of_a_rule_not_checked_is_still_shown(app_db_url, monkeypatch):  # noqa: F811
+    """F4 (ADR-309): a plan's strategy with an open record of a rule its check does not read."""
+    _in_process(monkeypatch)
+    sid = await _seeded(app_db_url, monkeypatch, "ADJ-01")
+    async with app_db_url.begin() as conn:
+        await playbook_store.open_suggestion(
+            conn, "owner", sid, "gone.rule", shown_at=datetime.datetime(2026, 10, 28, 8, 0, tzinfo=datetime.UTC),
+            trigger_id="T-06", stage="Middle", value=61, threshold=50, cmp="ge", label="Loss as % of max loss",
+            unit="%")
+    out = await _read(sid)
+    assert ("gone.rule", "fired") in [(x["key"], x["state"]) for x in out["lines"]], out
+
+
+async def test_the_monitors_report_on_the_bus_claims_each_stop_on_its_own(app_db_url, monkeypatch, redis_url):  # noqa: F811
+    """F1a in bus mode: the real monitor's report, read by the route's own reader. A stop with no price is not in it,
+    the one that ticked is; a slot written without a list of stops claims none."""
+    import redis.asyncio as aioredis  # noqa: PLC0415
+
+    sid = await _seeded(app_db_url, monkeypatch, "ADJ-01")
+    index, (first, second) = await _arm(app_db_url, sid)
+    bus = aioredis.from_url(redis_url)
+    await bus.flushdb()
+    monkeypatch.setattr(paper_monitor, "_bus_client", lambda: bus)
+    monitor, _clock = await _running_monitor(app_db_url, monkeypatch, ticks=False)
+    _tick(monitor, _keys(monitor)[first], "40.00")
+    await monitor.step()
+    now = monitor._feed_source().ctx.clock()
+    assert await monitoring_state.read_judged_stops(bus, now) == frozenset({first})
+    assert not {second, index} & monitor.judged_stops()
+    await bus.flushdb()
+    await bus.hset(monitoring_state.exit_slots_key(), "older",
+                   json.dumps({"at": now.isoformat(), "not_run": {}, "watching": [sid]}))
+    assert await monitoring_state.read_judged_stops(bus, now) == frozenset()
+    monitor.close()
+    await bus.aclose()
+
+
+async def test_a_fired_index_exit_says_fired_whatever_the_monitor_and_the_prices_say(app_db_url, monkeypatch):  # noqa: F811
+    """F2 for the index exit. It is claimed as a fire claims it, with the legs still open (a real position's case): no
+    monitor claims it and no price is fresh, and its line still says fired."""
+    _in_process(monkeypatch)
+    sid = await _seeded(app_db_url, monkeypatch, "ADJ-43", plan=False)
+    index, _legs = await _arm(app_db_url, sid)
+    async with app_db_url.begin() as conn:
+        assert await paper_trigger_store.claim_fire(conn, index)
+    monkeypatch.setattr(check, "prices_fresh", lambda _ctx: False)
+    assert _states(await _read(sid), index) == ["fired"]
+
+
+@pytest.mark.parametrize(("case", "state"), [
+    ({"fired": True, "claimed": False, "stale": True, "live": False, "price": None, "gone": True}, "fired"),
+    ({"fired": False, "claimed": True, "stale": False, "live": False, "price": None, "gone": False}, "watching"),
+    ({"fired": False, "claimed": True, "stale": True, "live": False, "price": Decimal("40"), "gone": False}, "paused"),
+    ({"fired": False, "claimed": True, "stale": False, "live": True, "price": None, "gone": True}, "not_computable"),
+    ({"fired": False, "claimed": False, "stale": False, "live": True, "price": Decimal("40"), "gone": False}, "paused"),
+    ({"fired": False, "claimed": False, "stale": False, "live": False, "price": None, "gone": False}, "paused"),
+    ({"fired": False, "claimed": False, "stale": False, "live": True, "price": None, "gone": False},
+     "not_computable"),
+], ids=["fired", "claimed, no price here", "stale", "leg closed", "not claimed", "not live", "no price"])
+def test_every_answer_state_of_an_armed_line(case, state):
+    assert plan_watch._armed_state(**case) == state

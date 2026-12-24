@@ -10,7 +10,16 @@ import logging
 import pytest
 from ofo.instruments.models import ZERODHA
 from ofo.settings import calc as settings_calc
-from ofo_app import adjustment_readers, background, chain_push, check_results, feed_bus, monitoring_state, rule_readings, scenario_mode
+from ofo_app import (
+    adjustment_readers,
+    background,
+    chain_push,
+    check_results,
+    feed_bus,
+    monitoring_state,
+    rule_readings,
+    scenario_mode,
+)
 from redis.exceptions import ConnectionError as RedisConnectionError
 
 from tests_app.test_background_cycle import DEFAULTS, Calls, FakeGate, Prov, _prefs, _settings, _watched

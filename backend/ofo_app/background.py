@@ -1143,8 +1143,8 @@ class Worker:
         self._steps: tuple[Decimal, ...] | None = None  # the last good safety-valve steps
         self._want_client = want_client  # a Redis client (the feed bus); None = no wanted-set write
         self._first_report_pending = True  # W-34: until the first cycle ends, the snapshot is written after EACH check
-        #: where the heartbeat, the monitoring state, the rule readings and each check's result are published; by default
-        #: the want client. The scenario worker gives a bus with NO want client (its feed is its own file)
+        #: where the heartbeat, the monitoring state, the rule readings and each check's result are published; by
+        #: default the want client. The scenario worker gives a bus with NO want client (its feed is its own file)
         self._bus = want_client if bus is None else bus
         self._monitoring = monitoring_state.Publisher(self._bus)  # which trades are not watched, why, since when
         #: REQ-165 AC-6: strategy -> the fingerprint of the inputs its last check was worked out from
