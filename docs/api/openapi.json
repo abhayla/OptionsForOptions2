@@ -23796,7 +23796,7 @@
     },
     "/paper/strategies/{strategy_id}/exit-risk": {
       "get": {
-        "description": "Read only, nothing stored. The WHOLE prepared basket (exits and entries) is judged on the legs after all of it.\nBad input is refused (422), an engine error is cannot_tell, never \"no\". When an exit price cannot be read the\nanswer is judged without any Max Loss figure (never a stand-in price) and shows none.",
+        "description": "The basket's risk (``_basket_risk``), and for a typed-in or sent position the sentence naming the sold lots it\nleaves with no bought option (ADR-330 (71)): added to what the risk answer already says, never in place of it.",
         "operationId": "paper_exit_risk_paper_strategies__strategy_id__exit_risk_get",
         "parameters": [
           {

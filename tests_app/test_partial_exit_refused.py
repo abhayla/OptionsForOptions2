@@ -129,8 +129,9 @@ async def test_an_exit_already_made_is_warned_with_the_leg_and_lots_then_stored(
         safe = (await c.get(url, params={"orders": json.dumps([_order(stored, ids, sold, "exit"), *wing])})).json()
     assert warned["state"] == "yes", warned
     assert "no bought option protecting them: 1, on NIFTY" in warned["warning_text"]
-    assert "still recorded" in warned["warning_text"]
-    assert "still recorded" not in (safe.get("warning_text") or "")
+    assert "recorded" not in warned["warning_text"]  # a sent exit can still be refused on price: no promise
+    assert ("No fixed maximum" in warned["warning_text"]) is (kind == "held"), warned["warning_text"]
+    assert "no bought option protecting" not in (safe.get("warning_text") or "")
     await _post_orders(app, stored.id, wing)  # warned, never refused
 
 

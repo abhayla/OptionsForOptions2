@@ -1736,8 +1736,10 @@ _EXPLANATIONS: tuple[ExplanationTemplate, ...] = (
     ExplanationTemplate("suggestion_lapsed_position_changed", "values_seen", "The position changed"),
     # ADR-330 (71), the warning before an exit made at the broker is recorded; new wording, pending owner read
     ExplanationTemplate("exit_record_leaves_sold_bare", "values_seen",
-                        "After this exit, sold lots with no bought option protecting them: {lots}, on {legs}. "
-                        "The exit is still recorded as you enter it.", {"lots": Count, "legs": ContractNames}),
+                        "After this exit, sold lots with no bought option protecting them: {lots}, on {legs}.",
+                        {"lots": Count, "legs": ContractNames}),
+    ExplanationTemplate("exit_risk_then_record", "values_seen", "{first}\n{second}",
+                        {"first": Explained, "second": Explained}),
     # ADR-359, new wording, pending owner read
     ExplanationTemplate("suggestion_lapsed_leg_closed", "values_seen", "The leg was closed"),
     ExplanationTemplate("suggestion_lapsed_superseded_by_worse", "values_seen", "A worse reading of the same rule replaced it"),

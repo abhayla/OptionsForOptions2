@@ -1964,7 +1964,11 @@
     "reviewed": "pending owner read"
   },
   "explanation:exit_record_leaves_sold_bare": {
-    "sha256": "1dc4aab08fb81bfadac95ad98cab0b8d9209b2243bfec5510e3b91a8286d522f",
+    "sha256": "b04f49de35f5504adc40dde17c468826cb9971714d4ff0ab14879a65745691ad",
+    "reviewed": "pending owner read"
+  },
+  "explanation:exit_risk_then_record": {
+    "sha256": "aee66174532e7db81368dc7081ff95fb8cb3c826c5019eaf4a1740d222599d6e",
     "reviewed": "pending owner read"
   },
   "paper_exit_exceeds_open": {

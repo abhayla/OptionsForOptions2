@@ -2016,9 +2016,9 @@ def _exit_risk_answer(state: Literal["yes", "no", "cannot_tell"]) -> ExitRiskOut
 
 
 async def _record_exit_warning(db: Any, user_ref: str, strategy_id: int, stored: Any,  # noqa: PLR0913
-                               basket: Sequence[Any], at: datetime.datetime) -> ExitRiskOut | None:
-    """ADR-330 (71), proposed reading: an exit already made at the broker (a typed-in or sent position) is stored, and
-    first warned: which sold options are left with no bought option, and how many lots. None = nothing to warn of."""
+                               basket: Sequence[Any], at: datetime.datetime) -> str | None:
+    """ADR-330 (71), proposed reading: a typed-in or sent position's exit is warned, never refused: the sentence naming
+    the sold options left with no bought option, and how many lots. None = nothing to warn of."""
     if not any(o.kind == "exit" and o.side == "SELL" for o in basket):
         return None
     if not position_kind.takes_records((await store.kinds_of(db, [strategy_id])).get(strategy_id)):
@@ -2036,8 +2036,7 @@ async def _record_exit_warning(db: Any, user_ref: str, strategy_id: int, stored:
         names[str(cid)] = display_contract((underlying, instrument, strike, expiry))
         lots[str(cid)] = found.stored.listed.contract.lot_size
     try:
-        was = [PaperOrder(str(c), "BUY" if closing == "SELL" else "SELL", units, _UNPRICED, "open", at)
-               for c, (closing, units) in held.items()]
+        was = paper_limit.open_position_orders(held, _UNPRICED, at)
         new = [PaperOrder(str(o.contract_id), o.side, o.quantity, _UNPRICED, o.kind, at) for o in basket]
         dead = {o.instrument_id for o in was if o.side == "SELL" and paper_limit.cannot_be_traded(
             state[int(o.instrument_id)].state, (underlying, terms[o.instrument_id].instrument,
@@ -2050,9 +2049,8 @@ async def _record_exit_warning(db: Any, user_ref: str, strategy_id: int, stored:
     bare = [p.instrument_id for p in after if p.net_quantity < 0 and terms[p.instrument_id].instrument in grew]
     if not bare:
         return None
-    count = sum(grew.values()) // lots[bare[0]]
-    return ExitRiskOut(state="yes", max_loss_before=None, max_loss_after=None, warning_text=render_explanation(
-        "exit_record_leaves_sold_bare", lots=count, legs=tuple(str(names[c]) for c in bare)))
+    count = sum(grew[kind] for kind in grew) // lots[bare[0]]
+    return render_explanation("exit_record_leaves_sold_bare", lots=count, legs=tuple(str(names[c]) for c in bare))
 
 
 def _stop_line(before: Decimal, after: Decimal | str) -> str:
@@ -2148,6 +2146,25 @@ async def paper_exit_risk(strategy_id: int, orders: Annotated[str, Query(max_len
                           ctx: Annotated[MarketContext | None, Depends(get_market_context)],
                           feed: Annotated[LiveFeed | None, Depends(get_live_feed)],
                           now: Annotated[AnswerClock, Depends(get_answer_clock)]) -> ExitRiskOut:
+    """The basket's risk (``_basket_risk``), and for a typed-in or sent position the sentence naming the sold lots it
+    leaves with no bought option (ADR-330 (71)): added to what the risk answer already says, never in place of it."""
+    answer = await _basket_risk(strategy_id, orders, db, user_ref, ctx, feed, now)
+    stored = await _load_strategy(db, user_ref, strategy_id)
+    basket = PaperOrdersIn.model_validate_json('{"orders":' + orders + "}").orders  # read once already: valid
+    line = await _record_exit_warning(db, user_ref, strategy_id, stored, basket, answer.server_time)
+    if line is None:
+        return answer
+    text = line if answer.warning_text is None else render_explanation(
+        "exit_risk_then_record", first=answer.warning_text, second=line)
+    return _stamped(ExitRiskOut(state="yes", max_loss_before=answer.max_loss_before,
+                                max_loss_after=answer.max_loss_after, warning_text=text), answer.server_time)
+
+
+async def _basket_risk(strategy_id: int, orders: Annotated[str, Query(max_length=8000)],  # noqa: PLR0913
+                          db: Annotated[Any, Depends(get_db)], user_ref: Annotated[str, Depends(current_user_ref)],
+                          ctx: Annotated[MarketContext | None, Depends(get_market_context)],
+                          feed: Annotated[LiveFeed | None, Depends(get_live_feed)],
+                          now: Annotated[AnswerClock, Depends(get_answer_clock)]) -> ExitRiskOut:
     """Read only, nothing stored. The WHOLE prepared basket (exits and entries) is judged on the legs after all of it.
     Bad input is refused (422), an engine error is cannot_tell, never "no". When an exit price cannot be read the
     answer is judged without any Max Loss figure (never a stand-in price) and shows none."""
@@ -2158,9 +2175,6 @@ async def paper_exit_risk(strategy_id: int, orders: Annotated[str, Query(max_len
     except ValueError:
         refuse_request(("query", "orders"), "invalid_orders")
     booked = await paper_store.load(db, strategy_id)
-    warned = await _record_exit_warning(db, user_ref, strategy_id, stored, basket, served)
-    if warned is not None:
-        return _stamped(warned, served)
     if not booked:  # nothing is open: an exit is larger than what is open; a first basket leaves nothing unprotected
         return _stamped(_exit_risk_answer("cannot_tell" if any(o.kind == "exit" for o in basket) else "no"), served)
     state = {c.contract_id: c for c in await tracked_contracts.resolve(

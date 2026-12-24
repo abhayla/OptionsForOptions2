@@ -252,6 +252,15 @@ async def open_units_for_user(db: Any, user_ref: str, strategy_id: int) -> dict[
     return await real_action_store.still_open(db, strategy_id, saved, by_user=True)
 
 
+def open_position_orders(open_units: Mapping[int, tuple[str, int]], price: Decimal, at: Any) -> list[Any]:
+    """``open_units_for_user`` as the orders that opened what is still open, for counting only (never stored)."""
+    from ofo.tracking.orderbook import PaperOrder  # noqa: PLC0415
+
+    from ofo_app import real_action_store  # noqa: PLC0415 - it imports the route layer
+    return [PaperOrder(str(c), real_action_store.closing_side(closing), units, price, "open", at)
+            for c, (closing, units) in open_units.items()]
+
+
 async def legs_open_for_user(db: Any, user_ref: str, strategy_id: int) -> frozenset[int]:
     """The contracts the USER has not closed (``still_open`` with ``by_user``): which legs, never a quantity or a P&L.
     The one door the alert closers ask (ADR-359), so no other module reads the records."""
