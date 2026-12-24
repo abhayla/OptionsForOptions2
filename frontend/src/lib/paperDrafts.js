@@ -4,6 +4,7 @@
 // the confirm list first. Quantities only (units = lots x lot size, a count): no price or money is formed here (ADR-008);
 // prices are the server's texts or what the user types in the dialog.
 import { entryPriceFor, afterFigure } from '@/lib/tracking'
+import { canonicalLots, canonicalMoney } from '@/lib/liveMatch'
 import { sentNow } from '@/lib/unknownLocks'
 
 /** The Drafts Mode frame's label (Sensibull 274-279; RD-121: paper trades said plainly as not real). */
@@ -85,6 +86,14 @@ function signedByContract(legs) {
     out.set(l.contract_id, { units: (had?.units ?? 0) + signed, lot_size: l.lot_size, leg: had?.leg ?? l })
   }
   return out
+}
+
+/** ADR-356 (3): true while the legs the page prices are not exactly the open legs of the book (`net`): added, removed or left out, other
+ *  lots, strike, side or entry price, or an exit not confirmed yet. The book's figures are then another leg set's. Order does not count. */
+export function legsDifferFromBook(net, legs) {
+  const keys = (list) => JSON.stringify((list ?? []).filter((l) => l.included !== false)
+    .map((l) => [l.contract_id ?? null, l.instrument_id ?? null, l.action, canonicalLots(l.lots), canonicalMoney(l.planned_entry)].join('|')).sort())
+  return keys(net) !== keys(legs)
 }
 
 const order = (contractId, side, units, lotSize, kind, leg) => ({
@@ -227,6 +236,9 @@ export const LOSS_LEFT_LABEL = 'Loss left'
 export const RECOVER_LINE_PREFIX = 'includes Rs '
 export const RECOVER_LINE_SUFFIX = ' needed to recover the current loss'
 const serverText = (v) => (typeof v === 'string' && v.trim() !== '' ? v.trim() : null)
+/** ADR-341 (#959): the sentence beside a Max Loss that is above zero, on a card with no "?" of its own: the server's own sentence for that
+ *  figure (paper and "Held at my broker" alike). Null when the figure is a loss, 0 or absent, and on a closed trade (its result line says it). */
+export const worstResultText = (book) => (serverText(book?.max_loss_text)?.startsWith('+') && !serverText(book.closed_text) ? serverText(book.what_can_i_lose) : null)
 /** Drafts Mode summary: { profit, loss } as afterFigure results (the server's after text labelled, else the before text labelled with
  *  the reason, else the paused sentence), `recover` = the fixed line around the server's amount (its leading "+" dropped: text only),
  *  `reason` = extremes_reason_text. Nothing is added up, capped or compared here (ADR-008). */

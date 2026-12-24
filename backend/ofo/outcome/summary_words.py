@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from decimal import Decimal
 
-from ofo.engine.metrics import loss_magnitude
+from ofo.engine.metrics import loss_magnitude, profit_used_by_charges
 from ofo.errors.explanations import ExplanationText, join_explanations, render_explanation
 
 
@@ -20,9 +20,26 @@ def lose_words(max_loss: Decimal | None, index: str, charges: Decimal | None,
     return join_explanations([said, *filter(None, [stt_line])], " ")
 
 
+def no_profit_words(max_profit: Decimal | None, charges: Decimal | None, *,
+                    exit_now: bool = False) -> ExplanationText | None:
+    """Issue #713 (ADR-346 proposed): why a Max Profit is not above zero, or ``None`` when it is (or has no limit).
+    ``max_profit`` is the figure shown, ``charges`` the charges inside it. When there was a profit before them the
+    sentence names both amounts; otherwise the position cannot make money at any level.
+    ``charges`` count an exit, which settlement never charges (ADR-320 (2)), so the sentence is about exiting and never
+    says they use up what is made AT EXPIRY. ``exit_now``: the figure stands beside "If held to expiry"."""
+    if max_profit is None or max_profit > 0:
+        return None
+    before = profit_used_by_charges(max_profit, charges)
+    if before is None:
+        return render_explanation("summary_make_none")
+    return render_explanation("summary_make_none_exit_now" if exit_now else "summary_make_none_after_charges",
+                              charges=charges, before=before)
+
+
 def placed_lose_words(worst: Decimal | None, index: str, charges: Decimal | None,
                       stt_line: ExplanationText | None) -> ExplanationText:
-    """ADR-341, ADR-354 (proposed): the same answer for a PLACED paper trade, from its signed worst result (``None`` =
+    """ADR-341, ADR-354, ADR-356 (1) (proposed): the same answer for a PLACED trade with a paper book (paper, or
+    held at the broker), from its signed worst result (``None`` =
     no fixed limit). Above zero it says that result, as the Max Loss tile does: after the charges with the exercise STT
     that is not in it, or "before charges and taxes" when they are not priced. Else :func:`lose_words` on the loss."""
     if worst is None or worst <= 0:
@@ -35,17 +52,21 @@ def placed_lose_words(worst: Decimal | None, index: str, charges: Decimal | None
 
 
 def make_words(max_profit: Decimal | None, index: str, charges: Decimal | None,
-               at_zero: bool = False) -> ExplanationText:
-    """``at_zero`` = the figure is the value with the index at 0 only (#692 item 1), and the sentence says so."""
+               at_zero: bool = False, *, exit_now: bool = False) -> ExplanationText:
+    """``at_zero`` = the figure is the value with the index at 0 only (#692 item 1), and the sentence says so, also
+    beside the expiry-day pair (``exit_now``). A figure not above zero gives its reason first (#713)."""
     if max_profit is None:
         return render_explanation("summary_make_unlimited", index=index)
-    if max_profit <= 0:
-        return render_explanation("summary_make_none")
+    none = no_profit_words(max_profit, charges, exit_now=exit_now)
+    if none is not None:
+        return none
     if at_zero:
         if charges is None:
             return render_explanation("summary_make_at_most_at_zero", amount=max_profit, index=index)
-        return render_explanation("summary_make_at_most_at_zero_with_charges", amount=max_profit, index=index,
+        return render_explanation("summary_make_at_most_at_zero_exit_now" if exit_now else
+                                  "summary_make_at_most_at_zero_with_charges", amount=max_profit, index=index,
                                   charges=charges)
     if charges is None:
         return render_explanation("summary_make_at_most", amount=max_profit)
-    return render_explanation("summary_make_at_most_with_charges", amount=max_profit, charges=charges)
+    return render_explanation("summary_make_at_most_exit_now" if exit_now else "summary_make_at_most_with_charges",
+                              amount=max_profit, charges=charges)
