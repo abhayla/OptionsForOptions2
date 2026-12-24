@@ -239,7 +239,10 @@ const targetPick = ref({ level: '', dateIndex: 0 })
 const targetShown = ref(null)
 const targetStale = ref(false)
 const targetNotLiveText = ref('') // D-37: the latest reply's own sentence when its prices are not live; '' after a failed request or any other reply
-const dateStopList = computed(() => dateStops(data.value?.valuation, firstExpiry(data.value?.legs)))
+// What the date slider's stops are worked out from: the last reply that said both. Never read from `data`: a failed request or a leg set
+// with nothing to price drops `data`, and an empty stop list would silently drop the picked target date from every later request (990)
+const stopBasis = ref(null)
+const dateStopList = computed(() => dateStops(stopBasis.value?.valuation, stopBasis.value?.expiry))
 // GC-LIVE R-26: a pick goes to BOTH answer paths: the live socket's follow message (so every push of the new version
 // carries the target block, refreshed as prices move) and one REST request (the answer while the socket is not live).
 // Before, only REST carried the pick: a push (about once a second) cancelled the target request in flight and, carrying
@@ -357,6 +360,8 @@ function reask(kind, ticket) {
 function applyOutcome(body) {
   data.value = body
   drawnLegs.value = legsKey()
+  const expiry = firstExpiry(body.legs)
+  if (body.valuation && expiry) stopBasis.value = { valuation: body.valuation, expiry }
   targetNotLiveText.value = typeof body.target_not_live_text === 'string' ? body.target_not_live_text : '' // D-37: only what this reply says
   const moved = !!targetPick.value.level || targetPick.value.dateIndex > 0
   if (body.target && (body.target.kind || !moved)) { // figures for the pick, or nothing picked: the reply's block as sent
@@ -1314,7 +1319,10 @@ const setLegs = (incoming, keep = false) => {
   linkRefused.value = false
   // fix1 (review): a target level / date picked for another underlying or first expiry means nothing for this one - reset it
   const [oldExpiry, newExpiry] = [firstExpiry(legs.value), firstExpiry(next)] // a draft's legs carry no expiry: compare only two known ones
-  if (legs.value[0]?.underlying !== next[0]?.underlying || (oldExpiry && newExpiry && oldExpiry !== newExpiry)) targetPick.value = { level: '', dateIndex: 0 }
+  if (legs.value[0]?.underlying !== next[0]?.underlying || (oldExpiry && newExpiry && oldExpiry !== newExpiry)) {
+    targetPick.value = { level: '', dateIndex: 0 }
+    stopBasis.value = null
+  }
   legs.value = next
   hasReply.value = false // a new leg list has no reply yet: no name or Hedge mark is invented for it
   shapeName.value = null
@@ -1593,9 +1601,7 @@ async function sendEdit(edit, baseLegs, shiftTotal) {
   if (!body) return
   const mine = guard.next('leg-edit') // aborts the request still in flight: a read, or the same clicks with a smaller total
   try {
-    // a paper trade names its book, so the embedded outcome prices the fills as the outcome route does; edited legs have no booked P&L
-    const booked = edit.control === 'read' ? {} : bookedFields(paper.value?.book?.strategy_id, false)
-    const reply = (await api.post('/strategies/leg-edit', { ...body, ...booked, ...editView(), seq: mine.seq }, { signal: mine.signal })).data
+    const reply = (await api.post('/strategies/leg-edit', { ...body, ...editView(), seq: mine.seq }, { signal: mine.signal })).data
     if (!guard.claim('leg-edit', reply, mine)) return
     if (edit.control === 'read') {
       // changes no leg and no number: only the contract ids, the name and the Hedge marks are taken (load() owns the outcome)
@@ -1903,7 +1909,7 @@ const leaveGuard = useLeaveBuilder({
           :edits-settled="settledMark" @typing="typing = $event" @edit="editLeg" @edit-leg="openInPicker" @include-all="includeAll" @remove="removeLeg" @add-leg="focusPicker" @pick-chain="pickFromChain" @clear-all="clearAll" @undo-clear="undoClear"
         >
           <template #money>
-            <div v-if="showNumbers" :class="updating ? 'opacity-60' : ''"><MoneySummary class="!mt-0 !px-0" :net-premium="data.summary.net_premium ?? null" :charges="planCharges" :paper-charges="paperCharges" :basis-text="basisTextFor(shownKind, data.summary.price_basis_text)" :plan-line="data.summary.plan_line ?? null" /></div>
+            <div v-if="showNumbers" :class="updating ? 'opacity-60' : ''"><MoneySummary class="!mt-0 !px-0" :holding="tilesHeld || editedWaiting" :net-premium="data.summary.net_premium ?? null" :charges="planCharges" :paper-charges="paperCharges" :basis-text="basisTextFor(shownKind, data.summary.price_basis_text)" :plan-line="data.summary.plan_line ?? null" /></div>
           </template>
         </LegList>
         <p v-if="editsPending" class="mt-2 text-sm text-ink-muted" role="status" data-testid="edits-pending-note">{{ EDITS_PENDING_TEXT }}</p>
@@ -2090,7 +2096,7 @@ const leaveGuard = useLeaveBuilder({
             :saved-id="savedId"
             :paper-total="legsEdited ? null : paperTotal"
             :legs-edited="legsEdited"
-            :paper-legs="paper ? paperLegsOf(paper.net, paper.book, paperBookFailed) : null"
+            :paper-legs="paper && !legsEdited ? paperLegsOf(paper.net, paper.book, paperBookFailed) : null"
             :closed="legsEdited ? null : paper?.book?.closed ?? null"
             :charges="paper ? { paid: paper.book.charges_paid_text ?? paper.book.charges_text ?? null, close: paper.book.charges_to_close_text ?? null } : null"
             :saved-revision="savedRevision"

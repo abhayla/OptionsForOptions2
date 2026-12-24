@@ -305,14 +305,148 @@ describe.each([['a paper trade with edited legs, Add Booked P&L off', (w) => tog
     expect(t(w, 'max-profit').text()).not.toBe('+999999')
   })
 })
-describe('the leg-edit request of a paper trade', () => {
-  it('names the book without the booked P&L, so its outcome prices the fills', async () => {
+// Issue 990 item 1: the P&L Table's rows and its Total are on ONE basis, so the rows add up to the Total.
+// A book with a partly exited leg (booked on an open contract) and two closed lifecycles.
+const BOOKED_BOOK = () => ({ ...BOOK_63,
+  positions: BOOK_63.positions.map((p) => (p.contract_id === 5572 ? { ...p, booked_text: '+500.00', total_text: '−1,329.75' } : p)),
+  closed: BOOK_63.positions.filter((p) => p.net_quantity === 0).map((p) => ({ contract_id: p.contract_id, side: 'BUY', contract_text: p.contract_text,
+    average_entry_text: '10.00', average_exit_text: '11.00', booked_text: p.booked_text, opened_at: 'a', closed_at: 'b' })),
+  unbooked_text: '−981.50', total_text: '+480.50', // open rows −981.50; booked: 500.00 + 1,595.75 − 633.75 = 1,462.00
+  total_after_text: '+410.50', unbooked_after_text: '−1,001.50', charges_text: '70.00', charges_paid_text: '50.00', charges_to_close_text: '20.00' })
+const num = (text) => Number(/^[+−-]?[\d,]+\.\d\d/.exec(text.replace('₹', ''))[0].replace(/,/g, '').replace('−', '-'))
+const sum = (list) => list.reduce((a, b) => a + Math.round(b * 100), 0) / 100
+/** The server's strategy table for the legs sent: one row per leg (its own open P&L) and their total. */
+function tableFor(sent) {
+  const cell = (value, display = value) => ({ value, display })
+  const rows = sent.map((l, i) => {
+    const pnl = (10 + i) * Number(l.lots) * (l.action === 'BUY' ? 1 : -1) + Number(l.planned_entry)
+    const strike = BOOK_63.positions.find((p) => `NSE_FO:${p.contract_id}` === l.instrument_id)?.strike ?? '22000.00'
+    return { row_id: String(i + 1), pnl, cells: { leg: cell(String(i + 1)), action: cell(l.action), instrument: cell('CE'), expiry: cell('2026-10-13'),
+      strike: cell(strike), quantity: cell(String(65 * Number(l.lots))), entry_price: cell(l.planned_entry), ltp: cell('1.00'), unrealized_pnl: cell(pnl.toFixed(2)), pnl_percent: cell('1%') } }
+  })
+  const total = sum(rows.map((r) => r.pnl)).toFixed(2)
+  return { table: { ...reply.table, rows: [...rows, { row_id: 'TOTAL', cells: { unrealized_pnl: cell(total) } }] },
+    legs: sent.map((l) => ({ ...reply.legs[0], ...l, expiry: '2026-10-13', instrument: 'CE', quantity: 65 * Number(l.lots), strike: BOOK_63.positions.find((p) => `NSE_FO:${p.contract_id}` === l.instrument_id)?.strike ?? '22000.00' })) }
+}
+describe('the P&L table rows add up to its total (990 item 1)', () => {
+  const start = async () => {
+    book = BOOKED_BOOK()
+    const good = outcome
+    outcome = (body) => ({ ...good(body), ...tableFor(body.legs) })
     const w = await open()
-    const sent = []
-    answers['POST /strategies/leg-edit'] = (body) => { sent.push(body); return Promise.reject({ status: 503, message: 'x', parts: null }) }
-    state(w).editLeg({ control: 'include', index: 0, included: false })
     await settle()
-    expect(sent.at(-1).paper_strategy_id).toBe(63)
-    expect(sent.at(-1).include_booked).toBe(false)
+    return w
+  }
+  const column = (w, view = 'compact-table') => {
+    const rows = w.find(`[data-testid="${view}"]`).findAll('[data-testid="compact-row"]').map((r) => r.find('[data-field="unrealized_pnl"]').text())
+    return { legs: rows.slice(0, -1).map(num), total: num(rows.at(-1)) }
+  }
+  const extra = (w, id) => (t(w, id).exists() ? num(t(w, id).findAll('td')[3].text()) : 0)
+  const closedSum = (w) => sum(w.findAll('[data-testid="pnl-closed-row"]').map((r) => num(r.findAll('td').at(-1).text())))
+  it('switch on: open rows plus closed rows less the charges lines are the Total', async () => {
+    const w = await start()
+    const { legs, total } = column(w)
+    expect(total).toBe(410.5)
+    expect(sum([...legs, closedSum(w), -extra(w, 'pnl-charges-paid'), -extra(w, 'pnl-charges-close')])).toBe(total)
+  })
+  it('switch off: each row is its open-only figure and less the cost to close they are the Total', async () => {
+    const w = await start()
+    await toggleOff(w)
+    const { legs, total } = column(w)
+    expect(total).toBe(-1001.5)
+    expect(legs).toContain(-1829.75)
+    expect(w.findAll('[data-testid="pnl-closed-row"]')).toHaveLength(0)
+    expect(sum([...legs, -extra(w, 'pnl-charges-close')])).toBe(total)
+  })
+  it.each(['on', 'off'])('edited legs, switch %s: the rows are the reply\'s own and add up to its Total', async (switched) => {
+    for (const [name, change] of Object.entries(EDITS)) {
+      const w = await start()
+      if (switched === 'off') await toggleOff(w)
+      await edit(w, change)
+      const { legs, total } = column(w)
+      expect(legs, name).toHaveLength(asked.at(-1).legs.length)
+      expect(legs.every(Number.isFinite), name).toBe(true)
+      expect(sum(legs), name).toBe(total)
+      expect(w.findAll('[data-testid="pnl-closed-row"]'), name).toHaveLength(0)
+      w.unmount()
+    }
+  })
+})
+
+// Issue 990 item 2: the picked target date and level are the user's; losing the reply on screen never drops them.
+describe('the picked target survives whatever drops the figures (990 item 2)', () => {
+  const PATHS = {
+    'a failed request for edited legs': async (w) => {
+      const good = outcome
+      outcome = fail
+      await edit(w, EDITS['more lots'])
+      expectNoFigures(w)
+      outcome = good
+      await edit(w, first({ lots: 3 }))
+    },
+    'a leg without a price': async (w) => {
+      await edit(w, first({ planned_entry: null }))
+      expect(t(w, 'numbers').exists()).toBe(false)
+      await edit(w, first({ planned_entry: '70.00' }))
+    },
+    'every leg unticked': async (w) => {
+      await edit(w, (legs) => legs.map((l) => ({ ...l, included: false })))
+      expect(t(w, 'numbers').exists()).toBe(false)
+      await edit(w, (legs) => legs.map((l) => ({ ...l, included: true })))
+    },
+    'a leg that is no longer live': async (w) => {
+      await edit(w, first({ not_live: true }))
+      await edit(w, first({ not_live: false }))
+    },
+    'a failed request for unedited legs': async (w) => {
+      const good = outcome
+      outcome = fail
+      state(w).applyOutcome({ ...reply, state: 'NOT_CONNECTED', valuation: null })
+      state(w).load()
+      await settle()
+      outcome = good
+      await pickLevel(w, '23000')
+    },
+  }
+  it.each(Object.entries(PATHS))('%s: the next request still sends both', async (_, path) => {
+    const w = await open()
+    await pickLevel(w, '23000')
+    await pickDate(w)
+    const at = asked.at(-1).target_at
+    expect(at).toBeTruthy()
+    await path(w)
+    expect(asked.at(-1)).toMatchObject({ target_level: '23000', target_at: at })
+    expect(state(w).targetPick).toEqual({ level: '23000', dateIndex: 1 })
+  })
+})
+
+describe('while the edited legs\' answer is out (990)', () => {
+  it('the net premium and charges are held like the tiles', async () => {
+    const w = await open()
+    expect(t(w, 'money-summary').text()).not.toContain(UPDATING_NUMBERS_TEXT)
+    outcome = () => new Promise(() => {})
+    await edit(w, EDITS['a removed leg'])
+    expect(t(w, 'net-premium').text()).toBe(`Net premium: ${UPDATING_NUMBERS_TEXT}`)
+    expect(t(w, 'money-summary').text()).toBe(`Net premium: ${UPDATING_NUMBERS_TEXT}`)
+  })
+  it('a reply for legs no longer on screen is not drawn and the current legs are asked', async () => {
+    const w = await open()
+    state(w).leaveDrafts() // a plan: nothing else asks again (a paper trade's booked switch would)
+    await settle()
+    const good = outcome
+    let release
+    outcome = (body) => new Promise((resolve) => { release = () => resolve(good(body)) })
+    // the shape read is the one path that rewrites the legs without asking for their figures itself
+    answers['POST /strategies/leg-edit'] = (body) => Promise.resolve({ data: { seq: body.seq,
+      legs: body.legs.map((l, i) => ({ ...l, lots: i ? l.lots : 2, price_source: 'captured' })) } })
+    state(w).load()
+    await state(w).editLeg({ control: 'read' })
+    const before = asked.length
+    const held = release
+    outcome = good
+    held()
+    await settle()
+    expect(asked.slice(before).map((b) => b.legs[0].lots)).toEqual([2])
+    expect(t(w, 'max-loss').text()).toBe('Unlimited')
   })
 })

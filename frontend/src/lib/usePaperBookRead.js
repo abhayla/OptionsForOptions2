@@ -22,14 +22,14 @@ export function legPricesOf(book, failed = false) {
   for (const p of Array.isArray(book?.positions) ? book.positions : []) {
     if (p.net_quantity === 0) continue
     // #744: a failed read prints the one dash the legs table prints, never the last figures (entry, LTP, TOTAL; no quote time, no reason text)
-    if (failed) { out.set(String(p.contract_id), { entry: PAPER_NO_FIGURE, ltp: PAPER_NO_FIGURE, at: null, total: PAPER_NO_FIGURE, noPrice: null }); continue }
-    out.set(String(p.contract_id), { entry: text(p.average_text), ltp: text(p.ltp_text), at: p.price_at ?? null, total: text(p.total_text), noPrice: text(p.no_price_text) })
+    if (failed) { out.set(String(p.contract_id), { entry: PAPER_NO_FIGURE, ltp: PAPER_NO_FIGURE, at: null, total: PAPER_NO_FIGURE, open: PAPER_NO_FIGURE, noPrice: null }); continue }
+    out.set(String(p.contract_id), { entry: text(p.average_text), ltp: text(p.ltp_text), at: p.price_at ?? null, total: text(p.total_text), open: text(p.unbooked_text), noPrice: text(p.no_price_text) })
   }
   return out
 }
 
 /** N-07: the P&L Table's per-leg figures for a paper trade, keyed by the page leg's instrument_id (the outcome reply's leg identity). Each is
- *  the legs table's own cell text (entry = Avg, ltp = LTP, pnl = the leg's TOTAL); a failed read prints the same dash the table does. A page
+ *  the legs table's own cell text (entry = Avg, ltp = LTP, pnl = the leg's TOTAL, open = its open part alone, for "Add Booked P&L" off); a failed read prints the same dash the table does. A page
  *  leg whose contract the book does not hold is absent. Each entry carries the net leg's side and lots: the P&L Table uses it only for a reply row of the same contract, side and lots. null = not a paper trade (no book or net). */
 export function paperLegsOf(net, book, failed = false) {
   if (!book || !Array.isArray(net)) return null
@@ -39,7 +39,7 @@ export function paperLegsOf(net, book, failed = false) {
   for (const l of net) {
     const p = l?.contract_id == null || typeof l.instrument_id !== 'string' ? undefined : prices.get(String(l.contract_id))
     if (p === undefined) continue
-    out.set(l.instrument_id, { action: l.action, lots: l.lots, planned_entry: l.planned_entry ?? null, priced: !failed && p.ltp !== null, ...(failed ? { entry: PAPER_NO_FIGURE, ltp: PAPER_NO_FIGURE, pnl: PAPER_NO_FIGURE } : { entry: p.entry ?? '-', ltp: p.ltp ?? '-', pnl: p.total ?? '-' }) })
+    out.set(l.instrument_id, { action: l.action, lots: l.lots, planned_entry: l.planned_entry ?? null, priced: !failed && p.ltp !== null, ...(failed ? { entry: PAPER_NO_FIGURE, ltp: PAPER_NO_FIGURE, pnl: PAPER_NO_FIGURE, open: PAPER_NO_FIGURE } : { entry: p.entry ?? '-', ltp: p.ltp ?? '-', pnl: p.total ?? '-', open: p.open ?? '-' }) })
   }
   return out
 }

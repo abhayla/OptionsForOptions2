@@ -60,7 +60,7 @@ const props = defineProps({
   closed: { type: Array, default: null }, // D-63 (a): the paper reply's closed rows; its TOTAL includes their booked P&L, so they are listed under the table
   paperLegs: { type: Object, default: null }, // N-07: paperLegsOf() of the page's one paper read (a Map); the P&L Table's per-leg entry, LTP and P&L come from it
   paperTotal: { type: Object, default: null }, // GC-ICFIX round 2 (F4): paperPnlBlock() of the page's one paper read; the TOTAL row's P&L shows it, not the socket's figure
-  legsEdited: { type: Boolean, default: false }, // ADR-356 (3): a paper trade's legs are being edited: the page sends no book total or closed rows, the TOTAL is the reply's own (before charges); a leg row still equal to the book's shows it
+  legsEdited: { type: Boolean, default: false }, // ADR-356 (3): a paper trade's legs are being edited: the page sends no book legs, total or closed rows: every row and the TOTAL are the reply's own (before charges)
   savedRevision: { type: [Number, String], default: null }, // changes on every re-save: the Strategy Chart re-asks
 })
 // D-B10: the graph's Zoom asks the page for a new range; D-B24: the interval menu asks for a new payoff_step (the server
@@ -105,7 +105,9 @@ const fullTable = defineModel('fullTable', { type: Boolean, default: false }) //
 const includeBooked = defineModel('includeBooked', { type: Boolean, default: true }) // R-18 (ADR-209): Add Booked P&L, ON
 const showPct = ref(false) // D-B26 (REQ-137 AC-2): Show % adds the server's move_pct_display per row
 const greekMode = ref('unit') // REQ-084 AC-8: one toggle, Per unit (default) or Per position
-const compact = computed(() => compactRows(props.table, props.legs, props.paperLegs))
+// 990: rows and TOTAL are on ONE basis. Switch off: each leg's open-only P&L beside the open-only TOTAL, never the booked-in figure
+const rowLegs = computed(() => (openOnly.value && props.paperLegs ? new Map([...props.paperLegs].map(([id, l]) => [id, { ...l, pnl: l.open }])) : props.paperLegs))
+const compact = computed(() => compactRows(props.table, props.legs, rowLegs.value))
 // N-07: the entry column is the paper entry only when every shown leg row is a book row; a draft leg beside them keeps "Planned entry"
 const bookRows = computed(() => { const legRows = (compact.value ?? []).filter((r) => !r.isTotal); return legRows.length > 0 && legRows.every((r) => r.book === true) })
 // #744: the Full table of a paper trade prints the SAME texts as the compact view above for its entry, LTP, P&L and P&L % cells (the book's through
