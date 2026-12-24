@@ -15,7 +15,7 @@
      New file; the legacy StrategyBuilderView computes P&L and falls back on prices in the browser, so it is not copied. -->
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { useRoute } from 'vue-router'
 import { useOutsideClose } from '@/composables/useOutsideClose'
 import api, { NEUTRAL_PARTS, STRATEGY_NOT_FOUND_CODE } from '@/services/api'
 import ChartCard from '@/components/strategy/ChartCard.vue'
@@ -76,7 +76,7 @@ import { replacePrompt } from '@/lib/readyMade'
 import SaveDraftBar from '@/components/strategy/SaveDraftBar.vue'
 import LegList from '@/components/strategy/LegList.vue'
 import { paperLegListPrices } from '@/lib/chartCard'
-import { useEditsBeforeChain } from '@/composables/useEditsBeforeChain'
+import { useTripRouter } from '@/composables/useEditsBeforeChain'
 import { applyEditReply, buildEditRequest, controlsFrom, moveKey, MAX_STEPS, MOVE_CONTROLS, RELATIVE_CONTROLS, executeRefusal, CLEAR_UNDO_SECONDS_KEY, LEG_REMOVED, MULTIPLIER_MAX_KEY, EXECUTE_WAITS_FOR_LATEST, EDITS_PENDING_TEXT, NO_CONTROLS, CLOSED_TRADE_TEXT, emptyListKind } from '@/lib/legEdit'
 import { createNewestWins, isSuperseded } from '@/lib/newestWins'
 import { NOT_CONNECTED_LABEL, buildDraft } from '@/lib/legPicker'
@@ -98,7 +98,7 @@ import { NOT_LIVE_LABEL as INDEX_NOT_LIVE, headerLevel, useIndexAnswer } from '@
 import MarketClosedBanner from '@/components/states/MarketClosedBanner.vue'
 
 const route = useRoute()
-const router = useRouter()
+const router = useTripRouter() // issue 960: every address write here keeps a waiting Option Chain trip
 const served = useSettingsValues() // REQ-167 AC-5: the lot caps and the multiplier cap are served, never typed
 served.load()
 // F6 (Phase 5): the page's ONE door asks every add-or-move question; the picker and its forms reach it by inject('legDoor').
@@ -1461,7 +1461,7 @@ function afterEdits(fn) {
   const id = paper.value?.id
   void whenIdle().then(() => { if (paper.value && paper.value.id === id) fn() })
 }
-useEditsBeforeChain({ waiting: () => jobs.length > 0, settled: whenIdle, refused: () => editError.value !== null }) // issue 960
+router.holdForEdits({ waiting: () => jobs.length > 0, settled: whenIdle, refused: () => editError.value !== null }) // issue 960
 function syncJobs() {
   jobCount.value = jobs.length
   pendingSteps.value = Object.fromEntries(jobs.filter((j) => j.key && j.net !== 0).map((j) => [j.key, j.net]))
@@ -1491,14 +1491,18 @@ function abandonActive() {
   sending = null
   guard.cancel('leg-edit')
 }
+// said for a price that was sent, or typed and not yet sent, for a contract its leg has since left
+function priceNotApplied() {
+  editError.value = { ...NEUTRAL_PARTS, what_happened: PRICE_MOVED_TEXT }
+  editErrorIndex.value = null
+}
 async function runJob(job) {
   let edit = job.edit
   if (job.legId !== undefined) { // the leg is found by its identity, never by the row it was in when clicked
     const index = legs.value.findIndex((l) => legKey(l) === job.legId)
     if (index < 0) return
     if (job.contract !== undefined && legs.value[index].instrument_id !== job.contract) { // a price belongs to the contract it was typed for
-      editError.value = { ...NEUTRAL_PARTS, what_happened: PRICE_MOVED_TEXT }
-      editErrorIndex.value = null
+      priceNotApplied()
       return
     }
     edit = { ...edit, index }
@@ -1538,8 +1542,7 @@ function editLeg(edit) {
     } else syncJobs()
     return m.done
   }
-  // `typedFor` (issue 960): the contract of a price the leg list could not send before the leg moved
-  const contract = edit?.control === 'price' ? edit.typedFor ?? legs.value[edit.index]?.instrument_id : undefined
+  const contract = edit?.control === 'price' ? legs.value[edit.index]?.instrument_id : undefined
   const job = waitOn({ edit, legId, contract, key, net: relative ? edit.direction : 0 })
   jobs.push(job)
   syncJobs()
@@ -1890,7 +1893,7 @@ const leaveGuard = useLeaveBuilder({
           :paper-kind="shownKind" :opening="opening" :done="paperCompleted" :held-legs="paper && pendingOrders?.length ? paper.net : []" :failed="!!openError" :locked="exitBlocked" :lock-reason="exitGate.reason.value"
           :multiplier-max="served.integer(MULTIPLIER_MAX_KEY)" :legs="legs" :pending-steps="pendingSteps" :paper-fills="paperFills" :staged-exit-ids="paper ? stagedExitIds(paper.net, legs) : []" :quote-at-by-id="quoteAtById" :oldest-quote-at="data?.oldest_quote_at ?? null" :shape-name="shapeName" :has-reply="hasReply" :controls="controls" :updating="updating" :working="updating" :one-line="state === 'loading' && !showNumbers" :error-parts="editError" :error-index="editErrorIndex" :ltp-by-id="legListPrices.ltpById" :price-text-by-id="legListPrices.priceTextById"
           :undo-offered="undoHeld !== null" :undo-text="undoHeld?.text" :leg-unit="legUnit" :strategy-name="openStrategy?.name ?? null"
-          :edits-settled="settledMark" @typing="typing = $event" @edit="editLeg" @edit-leg="openInPicker" @include-all="includeAll" @remove="removeLeg" @add-leg="focusPicker" @pick-chain="pickFromChain" @clear-all="clearAll" @undo-clear="undoClear"
+          :edits-settled="settledMark" @typing="typing = $event" @price-dropped="priceNotApplied" @edit="editLeg" @edit-leg="openInPicker" @include-all="includeAll" @remove="removeLeg" @add-leg="focusPicker" @pick-chain="pickFromChain" @clear-all="clearAll" @undo-clear="undoClear"
         >
           <template #money>
             <div v-if="showNumbers" :class="updating ? 'opacity-60' : ''"><MoneySummary class="!mt-0 !px-0" :net-premium="data.summary.net_premium ?? null" :charges="data.charges_breakdown ?? null" :paper-charges="paperCharges" :basis-text="basisTextFor(shownKind, data.summary.price_basis_text)" :plan-line="data.summary.plan_line ?? null" /></div>

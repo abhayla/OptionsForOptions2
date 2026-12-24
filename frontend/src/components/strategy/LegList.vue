@@ -67,7 +67,7 @@ const props = defineProps({
   stagedExitIds: { type: Array, default: () => [] }, // D-48: contract ids of the legs that have an Exit waiting (Drafts Mode): their Change expiry is off
 })
 // GC-UI 3a D-A07: 'include-all' asks the page to send the one include edit for every leg
-const emit = defineEmits(['typing', 'edit', 'add-leg', 'pick-chain', 'remove', 'edit-leg', 'clear-all', 'undo-clear', 'include-all'])
+const emit = defineEmits(['typing', 'edit', 'add-leg', 'pick-chain', 'remove', 'edit-leg', 'clear-all', 'undo-clear', 'include-all', 'price-dropped'])
 
 // Issue 953: what the legs HOLD (lots over base lots, the same for every leg), never what was last chosen; null = no one multiplier
 const multiplier = computed(() => {
@@ -154,14 +154,14 @@ watch(() => props.legs.map(keyOf).join(), () => {
   for (const key of unsent) if (!here.has(key)) dropTyped(key)
   for (const set of [unsent, sentOnLeave]) for (const key of [...set]) if (!here.has(key)) set.delete(key)
 })
-// Issue 960: the leg moved to another contract under text not sent yet. The text goes to the page as a price typed for the OLD
-// contract, so the page says it was not applied (the one path a sent price takes), and the box never shows it again.
+// Issue 960: the leg moved to another contract under text not sent yet. That text is never sent as a price (a later edit could
+// bring the leg back to its contract and apply it): the page only says it was not applied, and the box never shows it again.
 function dropTyped(key) {
-  const split = key.lastIndexOf('|')
-  const index = props.legs.findIndex((l, i) => String(l?.id ?? i) === key.slice(0, split))
-  const price = typedText.value[key]?.trim()
+  const id = key.slice(0, key.lastIndexOf('|'))
+  const here = props.legs.some((l, i) => String(l?.id ?? i) === id)
+  const typed = !!typedText.value[key]?.trim()
   forget(key)
-  if (index >= 0 && price) emit('edit', { control: 'price', index, price, typedFor: key.slice(split + 1) })
+  if (here && typed) emit('price-dropped')
 }
 const onPriceInput = (i, text) => {
   unsent.add(boxKey(i))
