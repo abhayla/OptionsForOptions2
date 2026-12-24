@@ -53,6 +53,12 @@ describe('a reached stop on a real position', () => {
     expect(w.get('[data-testid="stop-gone-0"]').text()).toBe('No stop on this leg now. It is set again once you continue (or after 5 minutes) and the price is below 100.00.')
     w.unmount()
   })
+  it('once its alert is answered only the price is waited for', async () => {
+    list = [trig({ waiting: true, waiting_continued: true })]
+    const w = await open('real')
+    expect(w.get('[data-testid="stop-gone-0"]').text()).toBe('No stop on this leg now. It is set again once the price is below 100.00.')
+    w.unmount()
+  })
   it('a waiting stop has a Cancel button, a stop that only fired does not', async () => {
     list = [trig({ waiting: true }), trig({ id: 8, contract_id: 47 })]
     const w = await open('real')

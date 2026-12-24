@@ -23,6 +23,22 @@
             ],
             "title": "Escalated At"
           },
+          "exit_leg": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exit Leg"
+          },
+          "exit_leg_closed": {
+            "default": false,
+            "title": "Exit Leg Closed",
+            "type": "boolean"
+          },
           "fired_at": {
             "format": "date-time",
             "title": "Fired At",
@@ -18335,6 +18351,11 @@
           "waiting": {
             "default": false,
             "title": "Waiting",
+            "type": "boolean"
+          },
+          "waiting_continued": {
+            "default": false,
+            "title": "Waiting Continued",
             "type": "boolean"
           }
         },
