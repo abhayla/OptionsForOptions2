@@ -36,10 +36,35 @@ COMPARE_RANGE_PERCENT: Final = "adjustments.compare_range_percent"
 COMPARE_STEPS: Final = "adjustments.compare_steps"
 COMPARE_MOVE_SMALL: Final = "adjustments.compare_move_small"
 COMPARE_MOVE_LARGE: Final = "adjustments.compare_move_large"
+REACHED_STOP_WATCH: Final = "adjustments.reached_stop_watch"  # ADR-358
+STOP_RESET_WAIT_MINUTES: Final = "adjustments.stop_reset_wait_minutes"  # ADR-358
+ENTRY_QUIET_MINUTES: Final = "adjustments.entry_quiet_minutes"  # ADR-358
+MISSED_TIME_EXIT: Final = "adjustments.missed_time_exit"  # ADR-358
+TWO_EXPIRY_DAY_BASIS: Final = "adjustments.two_expiry_day_basis"  # ADR-358
+TRUE_AFTER_ADJUSTMENT: Final = "adjustments.true_after_adjustment"  # ADR-358
+STOP_AFTER_ADJUSTMENT: Final = "adjustments.stop_after_adjustment"  # ADR-358
+PART_EXIT_COUNTS: Final = "adjustments.part_exit_counts"  # ADR-358
+SIDE_CLOSED: Final = "adjustments.side_closed"  # ADR-358
+ATTACH_ACTIVE_PLAYBOOK: Final = "adjustments.attach_active_playbook"  # ADR-358
+SUGGESTION_ORDER: Final = "adjustments.suggestion_order"  # ADR-358
+STOP_CLOSES_WING: Final = "adjustments.stop_closes_wing"  # ADR-358
 KEYS: Final = (SHORT_DELTA_WEEKLY, SHORT_DELTA_MONTHLY, ROLL_POINTS_NIFTY, ROLL_POINTS_SENSEX, IRON_FLY_MIN_DAYS,
                REDUCE_DIVISOR, NEAR_LEVEL_PERCENT, GAP_AT_OPEN_UNTIL, COMPARE_RANGE_PERCENT, COMPARE_STEPS,
                COMPARE_MOVE_SMALL, COMPARE_MOVE_LARGE, PARTIAL_CLOSE_PERCENT, UNTESTED_DECAY_PERCENT,
-               ROLL_BASIS, ROLL_PERCENT_WEEKLY, ROLL_PERCENT_MONTHLY)
+               ROLL_BASIS, ROLL_PERCENT_WEEKLY, ROLL_PERCENT_MONTHLY,
+               REACHED_STOP_WATCH,
+               STOP_RESET_WAIT_MINUTES,
+               ENTRY_QUIET_MINUTES,
+               MISSED_TIME_EXIT,
+               TWO_EXPIRY_DAY_BASIS,
+               TRUE_AFTER_ADJUSTMENT,
+               STOP_AFTER_ADJUSTMENT,
+               PART_EXIT_COUNTS,
+               SIDE_CLOSED,
+               ATTACH_ACTIVE_PLAYBOOK,
+               SUGGESTION_ORDER,
+               STOP_CLOSES_WING,
+               )
 
 
 @dataclass(frozen=True)
