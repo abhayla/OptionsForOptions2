@@ -108,6 +108,15 @@ function exitPlaced() {
   if (a) void store(a, exitCode, true)
 }
 
+/** An exit whose reply was lost reads as stored: the server answered that alert with it, so only the list is read again (never the open door's alert). */
+async function exitReadStored() {
+  try {
+    takeActive(await readActive())
+  } catch (err) {
+    dropActive(err)
+  }
+}
+
 async function store(a, code, afterExit = false) {
   busy.value = true
   answerError.value = { ...answerError.value, [a.id]: null }
@@ -213,7 +222,7 @@ onMounted(loadTab)
     </ul>
     <p v-else-if="isActive && !activeAlerts.loaded" class="text-sm text-ink-muted" data-testid="alerts-loading">Loading...<span v-if="stillLoading" class="block" data-testid="alerts-still-loading">{{ STILL_LOADING_TEXT }}</span></p>
     <EmptyState v-else :message="line" icon="bell" data-testid="alerts-empty" />
-    <PaperStrategies v-if="exitFor !== null" :key="exitFor" :exit-only-for="exitFor" :exit-alert-id="exitAlert" :exit-leg="exitLeg" class="mt-3" data-testid="alerts-exit-door" @exit-placed="exitPlaced" @exit-closed="exitClosed" @exit-not-opened="exitOpen = false" @exit-done="exitDone = $event" />
+    <PaperStrategies v-if="exitFor !== null" :key="exitFor" :exit-only-for="exitFor" :exit-alert-id="exitAlert" :exit-leg="exitLeg" class="mt-3" data-testid="alerts-exit-door" @exit-placed="exitPlaced" @exit-read-stored="exitReadStored" @exit-closed="exitClosed" @exit-not-opened="exitOpen = false" @exit-done="exitDone = $event" />
     <p v-if="exitDone" class="mt-3 text-sm font-semibold" role="status" data-testid="alerts-exit-done">{{ exitDone }}</p>
   </section>
 </template>
