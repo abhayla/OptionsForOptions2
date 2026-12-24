@@ -91,7 +91,7 @@ class PreferenceHistoryOut(ApiModel):
     effective_from: datetime.datetime
 
 
-class ChoiceOut(ApiModel):
+class PreferenceChoiceOut(ApiModel):
     value: Money
     words: CatalogueText
 
@@ -109,7 +109,7 @@ class PreferenceOut(ApiModel):
     max: Money
     since: datetime.datetime | None
     history: list[PreferenceHistoryOut]
-    choices: list[ChoiceOut]  # empty: a typed number; else the pick-list (registry.json ``choices``)
+    choices: list[PreferenceChoiceOut]  # empty: a typed number; else the pick-list (registry.json ``choices``)
 
 
 class PreferencesOut(ApiModel):
@@ -136,7 +136,7 @@ def _out(a: store.Answer, rows: list[store.StoredPreference]) -> PreferenceOut:
         since=a.since,
         history=[PreferenceHistoryOut(value=None if r.value is None else _num(r.value), effective_from=r.effective_from)
                  for r in rows],
-        choices=[ChoiceOut(value=_num(v), words=_words(w)) for v, w in s.choices])
+        choices=[PreferenceChoiceOut(value=_num(v), words=_words(w)) for v, w in s.choices])
 
 
 async def _read(db: AsyncSession, user: str) -> PreferencesOut:

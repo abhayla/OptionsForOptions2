@@ -83,6 +83,13 @@ def _choices(key: str, row: dict, unit: str, low: Decimal, high: Decimal) -> tup
     return found
 
 
+def _offered(key: str, row: dict) -> bool:
+    found = row.get("offered", True)
+    if not isinstance(found, bool):
+        raise RegistryError(f"{key}: offered is true or false")
+    return found
+
+
 def _no_float(text: str) -> Decimal:
     raise RegistryError(f"registry.json holds a float ({text}); settings values are decimal strings")
 
@@ -145,9 +152,7 @@ def parse_registry(text: str) -> dict[str, Setting]:
         low, high, default = (_dec(row.get(f), f"{key}.{f}") for f in ("min", "max", "default"))
         setting = Setting(key, texts["group"], texts["label"], texts["unit"], texts["type"], low, high, default,
                           texts["what_it_changes"], texts["source"],
-                          _choices(key, row, texts["unit"], low, high), row.get("offered", True))
-        if not isinstance(setting.offered, bool):
-            raise RegistryError(f"{key}: offered is true or false")
+                          _choices(key, row, texts["unit"], low, high), _offered(key, row))
         try:
             if low > high or check_value(setting, default) != default:
                 raise SettingRefused("setting_out_of_range", "bounds reversed")
