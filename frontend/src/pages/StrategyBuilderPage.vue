@@ -155,7 +155,7 @@ else heldBack = builderHold.take()
 const legs = ref(heldBack ? heldBack.legs : legsFromQuery())
 // GC-ADJ1 step 3 (REQ-156): `?adjust=<strategy id>` opens the approach compare instead of the builder's two columns.
 const adjustId = computed(() => (/^\d+$/.test(String(route.query.adjust ?? '')) ? String(route.query.adjust) : null))
-const adjustStrategyId = computed(() => (adjustId.value ? Number(adjustId.value) : null))
+const adjustStrategyId = computed(() => { const id = adjustId.value; return id ? Number(id) : null })
 const pickedIds = computed(() => picksFromQuery(route.query.pick)) // the approaches ticked in the Review adjustment drawer
 const opportunityIds = computed(() => opportunitiesFromQuery(route.query.opp)) // GC-ADJ2 5: records the prepare acts on
 // REQ-163 AC-1: the suggestion records the prepared basket acted on travel in the URL (`acted=41,42`), so a reload between
