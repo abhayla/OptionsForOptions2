@@ -262,7 +262,7 @@ describe('a refused choice with a target picked has a way back without a reload'
     expect(t(w, 'back-to-last-chart').exists()).toBe(false)
   })
 
-  it('Add Booked P&L: the switch comes back as it was', async () => {
+  it('Add Booked P&L switched off stays off: going back asks for the chart with it out', async () => {
     const w = await openPaper()
     await pick(w, '22300')
     outcome = refuse
@@ -271,9 +271,24 @@ describe('a refused choice with a target picked has a way back without a reload'
     noChart(w)
     outcome = (body) => Promise.resolve({ data: { ...booked, legs: body.legs, scenario: undefined } })
     await back(w)
-    expect(lastAsked().include_booked).not.toBe(false)
-    expect(t(w, 'add-booked-switch').element.checked).toBe(true)
+    expect(lastAsked().include_booked).toBe(false)
+    expect(t(w, 'add-booked-switch').element.checked).toBe(false)
     expect(t(w, 'target-pnl').exists()).toBe(true)
+  })
+
+  it('Add Booked P&L switched on for a request that fails: going back puts it off again, as the last chart had it', async () => {
+    const w = await openPaper()
+    await pick(w, '22300')
+    await t(w, 'add-booked-switch').setValue(false)
+    await settle()
+    outcome = refuse
+    await t(w, 'add-booked-switch').setValue(true)
+    await settle()
+    noChart(w)
+    outcome = (body) => Promise.resolve({ data: { ...plain, legs: body.legs, scenario: undefined } })
+    await back(w)
+    expect(lastAsked().include_booked).toBe(false)
+    expect(t(w, 'add-booked-switch').element.checked).toBe(false)
   })
 
   it('is not offered once the legs have changed', async () => {
@@ -357,6 +372,21 @@ describe('an edited paper trade with a target picked and Add Booked P&L on', () 
     await settle()
     expect(t(w, 'numbers').exists()).toBe(true)
     expect(t(w, 'target-block').attributes('data-stale')).toBe('true')
+  })
+
+  it('switch off, that request fails, a range is refused: going back keeps the switch off', async () => {
+    const w = await openEdited()
+    const answer = outcome
+    outcome = fail
+    await t(w, 'add-booked-switch').setValue(false)
+    await settle()
+    outcome = refuse
+    await choose(w, { rangeStart: '22000', rangeEnd: '23000' })
+    noChart(w)
+    outcome = answer
+    await back(w)
+    expect(lastAsked()).not.toHaveProperty('range_start')
+    expect(t(w, 'add-booked-switch').element.checked).toBe(false)
   })
 
   it('a failed request after another leg change shows nothing of the earlier legs and offers no way back', async () => {

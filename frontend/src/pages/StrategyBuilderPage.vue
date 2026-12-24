@@ -369,12 +369,13 @@ let dataFor = null // what `data` (the chart) was made for
 let targetFor = null // what `targetShown` was made for
 let followedFor = null // what the live socket was last asked for: its pushes are made for that
 // The view, range, step and switch of the last drawn chart: a failed request takes their controls off the screen, so the
-// error offers them again (on the user's click only, for the same legs; the chart is asked anew).
+// error offers them again (on the user's click only, for the same legs; the chart is asked anew). Going back may turn
+// the Add Booked P&L switch off, never on: a switch the user turned off stays off.
 const lastDrawn = ref(null)
 const canGoBack = computed(() => lastDrawn.value?.legs === legsKey())
 function goBack() {
   choice.value = lastDrawn.value.choice
-  includeBooked.value = lastDrawn.value.booked
+  includeBooked.value &&= lastDrawn.value.booked
   load()
   syncLive()
 }
