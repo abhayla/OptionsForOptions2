@@ -8,6 +8,8 @@ import StrategyBuilderPage from '@/pages/StrategyBuilderPage.vue'
 import { UPDATING_NUMBERS_TEXT } from '@/lib/sharedStateText'
 import SummaryCards from '@/components/strategy/SummaryCards.vue'
 import REAL from './fixtures/paper-book-63.json'
+import OUTCOME from './fixtures/outcome-target-booked-on.json'
+import ChartCard from '@/components/strategy/ChartCard.vue'
 import { legacy } from './_paperList'
 
 const calls = []
@@ -82,11 +84,30 @@ describe('UX-B25: Profit left, Max profit and Loss left never show another leg s
     await t(w, 'paper-confirm-button').trigger('click')
     await flushPromises()
     expect(S(w).tilesHeld).toBe(true)
+    // #964: the chart's breakeven marks and the book's charges are held with the tiles
+    expect(S(w).paperCharges).toBeNull()
     const after = { ...BOOK, positions: BOOK.positions.map((p) => (p.contract_id === OPEN_IDS[0] ? { ...p, net_quantity: 0 } : p)) }
     answers['GET /paper/strategies/86'] = after
     await vi.advanceTimersByTimeAsync(6000)
     await flushPromises()
     expect(S(w).tilesHeld).toBe(false)
+  })
+})
+
+describe('#964: the chart marks while held', () => {
+  it('held with a reply on screen: no breakeven mark is passed to the chart; released: they are back', async () => {
+    const reply = { ...OUTCOME, curve_includes_booked_text: null, summary: { ...OUTCOME.summary, breakevens: ['23000.00'] } }
+    const w = await page('?strategy=86', { 'POST /strategies/outcome': reply })
+    await vi.advanceTimersByTimeAsync(1000)
+    await flushPromises()
+    expect(w.findComponent(ChartCard).props('breakevens')).toEqual(['23000.00'])
+    S(w).exitPaper(OPEN_IDS[0], 1)
+    await flushPromises()
+    await t(w, 'paper-confirm-button').trigger('click')
+    await flushPromises()
+    expect(S(w).tilesHeld).toBe(true)
+    expect(w.findComponent(ChartCard).props('breakevens')).toEqual([])
+    expect(t(w, 'breakevens').text()).toBe(UPDATING_NUMBERS_TEXT)
   })
 })
 
