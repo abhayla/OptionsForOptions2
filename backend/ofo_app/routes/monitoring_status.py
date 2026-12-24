@@ -8,8 +8,9 @@ catalogue; the page prints them. The page asks for the ids it shows (``?ids=1,2`
 Answer states: active -> no badge, ``since_text`` only; paused -> badge, health dot word, reason sentence, since;
 a running trade the worker does not name, a heartbeat older than 2 minutes, an unreadable snapshot -> paused, "Not being
 watched"; an unknown status or reason code -> paused (fail closed, never healthy); no running trades -> empty list.
-``watcher_line`` (ADR-340, PROPOSED): one plain line, with the worker's own heartbeat time, ONLY while that beat is fresh
-and no asked trade says the worker or its exit checks cannot be trusted; None in every other case.
+``watcher_line`` (ADR-340, PROPOSED): one plain line, with the worker's own heartbeat time, ONLY while that beat is
+fresh, at least one asked trade is positively watched, none is one the worker does not list, cannot reach or failed to
+check, none says the worker or its exit checks cannot be trusted, and no asked id was left out by the cap.
 Writes nothing. Suggest-only (ADR-003)."""
 from __future__ import annotations
 
@@ -53,7 +54,8 @@ class MonitoringListOut(ApiModel):
 
 
 #: a trade paused for one of these puts the watcher itself in doubt, so no "running" line is said beside it
-_DOUBT_REASONS = frozenset({ms.WORKERS_DOWN, ms.NO_BUS, ms.STATE_UNREADABLE})
+_DOUBT_REASONS = frozenset({ms.WORKERS_DOWN, ms.NO_BUS, ms.STATE_UNREADABLE, ms.NOT_LISTED, "disconnected",
+                            "check_failed"})
 _DOUBT_WHYS = frozenset({ms.INDEX_EXITS_NOT_RUN, ms.EXITS_NOT_CHECKED_YET, ms.BOOK_NOT_READ})
 
 
@@ -76,7 +78,9 @@ async def read_beat(now: datetime.datetime) -> datetime.datetime | None:
 
 
 def watcher_line(beat: datetime.datetime | None, found: Mapping[int, ms.Entry]) -> str | None:
-    if beat is None or any(e.reason in _DOUBT_REASONS or e.why in _DOUBT_WHYS for e in found.values()):
+    # a fresh beat alone says nothing about any trade: one must be positively watched (an empty answer has none)
+    if beat is None or not any(e.status == ms.ACTIVE for e in found.values()) \
+            or any(e.reason in _DOUBT_REASONS or e.why in _DOUBT_WHYS for e in found.values()):
         return None
     return render_explanation("monitoring_watcher_running", time=beat)
 
@@ -144,15 +148,19 @@ async def reader_now(db: Any) -> datetime.datetime:
 MAX_IDS = 50
 
 
-def parse_ids(raw: str) -> list[int]:
-    """The asked ids: positive integers only, no repeats, at most MAX_IDS; anything else is dropped (the page treats an
-    id the answer does not name as paused)."""
+def asked_ids(raw: str) -> list[int]:
+    """Every asked id: positive integers only, no repeats, in order; anything else is dropped."""
     out: list[int] = []
     for piece in raw.split(","):
         part = piece.strip()
         if part.isascii() and part.isdigit() and int(part) > 0 and int(part) not in out:
             out.append(int(part))
-    return sorted(out)[:MAX_IDS]
+    return sorted(out)
+
+
+def parse_ids(raw: str) -> list[int]:
+    """The ids that are answered: at most MAX_IDS (the page treats an id the answer does not name as paused)."""
+    return asked_ids(raw)[:MAX_IDS]
 
 
 # Read here, not through playbook_store: it reaches the order code, which this route must not.
@@ -189,5 +197,7 @@ async def monitoring_state(db: Annotated[Any, Depends(get_db)], reader: Annotate
         return MonitoringListOut(strategies=[], watcher_line=None)
     now = await reader_now(db)
     found = await reader(ask, now)
+    # a trade past the cap was not looked at, so nothing is said about the watcher (ADR-340)
+    line = None if len(asked_ids(ids)) > len(ask) else watcher_line(await beat_of(now), found)
     return MonitoringListOut(strategies=compose(found, ask, now, await unplanned_of(db, user_ref, found, ask)),
-                             watcher_line=watcher_line(await beat_of(now), found))
+                             watcher_line=line)

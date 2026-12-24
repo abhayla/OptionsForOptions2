@@ -4,6 +4,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
 import { createRouter, createMemoryHistory } from 'vue-router'
+import { ref } from 'vue'
 
 const LINE = 'Background watcher running, last reported 10:42:05 IST'
 let watch = () => answer({ watcher_line: LINE })
@@ -25,7 +26,7 @@ vi.mock('@/services/api', async (importActual) => {
 
 import PositionsPage from '@/pages/PositionsPage.vue'
 import LiveStrategiesPage from '@/pages/LiveStrategiesPage.vue'
-import { MONITORING_REFRESH_MS, MONITORING_LINE_MAX_AGE_MS } from '@/lib/monitoringState'
+import { useMonitoringState, MONITORING_REFRESH_MS, MONITORING_LINE_MAX_AGE_MS } from '@/lib/monitoringState'
 import { createPinia, setActivePinia } from 'pinia'
 import { resetPlanWatchQueueForTests } from '@/lib/planWatchQueue'
 import { resetActiveAlerts } from '@/lib/paperAlerts'
@@ -34,7 +35,7 @@ import { withPriceTexts } from './_priceTexts'
 
 const row = (id, status_word) => ({ id, name: `"Trade ${id}"`, underlying: 'NIFTY', status_word, updated_at: '2026-11-06T06:00:00Z', first_leg: { expiry: '2026-11-09' } })
 const REPLIES = {
-  Positions: { '/positions': { read_at: '2026-11-06T11:00:00+05:30', real_pnl: { value: null, pnl_text: null, state: 'failed', reason: null }, pnl_text: null,
+  Positions: { '/paper/strategies': { strategies: [], answered_at: '2026-11-06T05:30:00Z' }, '/positions': { read_at: '2026-11-06T11:00:00+05:30', real_pnl: { value: null, pnl_text: null, state: 'failed', reason: null }, pnl_text: null,
     strategies: [{ strategy_id: 11, blocked: false, contracts: [{ tradingsymbol: 'NIFTY26O1923650CE', zerodha_units: 65, units: 65, pending: false, pending_plans: [], pnl: '65.00', pnl_text: '+65.00', pnl_state: 'stated', pnl_reason: null }] }],
     has_outside: false, outside_lots: 0, blocked: false, blocked_strategy_ids: [] } },
   'Live Strategies': { '/strategies': { strategies: [row(5, 'Running')] } },
@@ -122,6 +123,35 @@ describe('Positions with real and paper trades: two reads, one line', () => {
   const noReal = { ...REPLIES.Positions['/positions'], strategies: [] }
   const say = (bad) => (ids) => (ids === bad ? fails() : answer({ watcher_line: LINE })(ids))
 
+  const use = (positions, list) => { other = new Proxy({}, { get: (t, url) => (url === '/positions' ? positions : url === '/paper/strategies' ? list : undefined) }) }
+  const never = () => new Promise(() => {})
+  const unreadable = () => () => paper()().then((r) => ({ ...r, data: { ...r.data, strategies: [...r.data.strategies, { strategy_id: 99 }] } }))
+
+  it.each([
+    ['the real list is still loading', () => never, paper],
+    ['the real list failed', () => fails, paper],
+    ['the real list is not our shape', () => ({}), paper],
+    ['the paper list is still loading', () => REPLIES.Positions['/positions'], () => never],
+    ['the paper list failed', () => REPLIES.Positions['/positions'], () => fails],
+    ['the paper list is not our shape', () => REPLIES.Positions['/positions'], () => ({ nope: true })],
+    ['the paper list has a row that cannot be read', () => REPLIES.Positions['/positions'], unreadable],
+  ])('shows nothing until both lists have loaded: %s', async (_state, positions, list) => {
+    use(positions(), list())
+    const w = await open(PositionsPage, '/positions/current-positions')
+    expect(lines(w)).toHaveLength(0)
+  })
+
+  it('goes away when the real list is later not read', async () => {
+    let real = REPLIES.Positions['/positions']
+    use(() => (typeof real === 'function' ? real() : Promise.resolve({ data: real })), paper())
+    const w = await open(PositionsPage, '/positions/current-positions')
+    expect(lines(w)).toHaveLength(1)
+    real = fails
+    window.dispatchEvent(new Event('online')) // the page reads the real list again
+    await flushPromises()
+    expect(lines(w)).toHaveLength(0)
+  })
+
   it.each([
     ['both say it', REPLIES.Positions['/positions'], null, 1],
     ['only paper trades run', noReal, null, 1],
@@ -132,5 +162,47 @@ describe('Positions with real and paper trades: two reads, one line', () => {
     watch = say(bad)
     const w = await open(PositionsPage, '/positions/current-positions')
     expect(lines(w)).toHaveLength(count)
+  })
+})
+
+describe('the line read itself (useMonitoringState)', () => {
+  const ids = ref([5])
+  let read
+  const Host = { template: '<div/>', setup() { read = useMonitoringState(() => ids.value) } }
+  const pending = () => { const p = {}; p.reply = () => new Promise((ok, no) => { p.ok = ok; p.no = no }); return p }
+  const host = async () => { ids.value = [5]; wrappers.push(mount(Host)); await flushPromises() }
+
+  it.each([
+    ['fails', (p) => p.no({ message: 'timeout', parts: null })],
+    ['says nothing', (p) => p.ok({ data: { strategies: [], watcher_line: null } })],
+    ['is not our shape', (p) => p.ok({ data: {} })],
+  ])('a poll that %s removes the line even when a newer poll is already out', async (_state, settle) => {
+    await host()
+    expect(read.watcherLine.value).toBe(LINE)
+    const first = pending()
+    watch = first.reply
+    await tick(MONITORING_REFRESH_MS)
+    watch = () => new Promise(() => {})
+    await tick(MONITORING_REFRESH_MS)
+    expect(read.watcherLine.value).toBe(LINE)
+    settle(first)
+    await flushPromises()
+    expect(read.watcherLine.value).toBeNull()
+  })
+
+  it.each([[MONITORING_LINE_MAX_AGE_MS, null], [MONITORING_LINE_MAX_AGE_MS - 1000, LINE]])(
+    'a tab that slept %i ms (no timer ran) is judged by the clock when it is seen again', async (slept, expected) => {
+      await host()
+      vi.setSystemTime(Date.now() + slept)
+      document.dispatchEvent(new Event('visibilitychange'))
+      expect(read.watcherLine.value).toBe(expected)
+    })
+
+  it('a new set of trades says nothing until it has been answered', async () => {
+    await host()
+    watch = () => new Promise(() => {})
+    ids.value = [5, 6]
+    await flushPromises()
+    expect(read.watcherLine.value).toBeNull()
   })
 })

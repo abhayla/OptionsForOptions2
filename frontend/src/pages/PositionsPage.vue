@@ -53,10 +53,11 @@ const result = ref(null)
 const errorParts = ref(null)
 // REQ-115 AC-6, ADR-330 (58) (issue 627): a running real trade says when the worker is not watching it
 const monitoring = useMonitoringState(() => (result.value?.strategies ?? []).filter((g) => g.contracts?.length).map((g) => g.strategy_id))
-// ADR-340 (PROPOSED): ONE line for the page. Real and paper trades are read apart: every read that asked about a trade must say
-// the watcher is running, else nothing is said.
-const paperWatch = ref({ asking: false, line: null })
+// ADR-340 (PROPOSED): ONE line for the page. Real and paper trades are read apart: both lists must be loaded, and every read
+// that asked about a trade must say the watcher is running, else nothing is said.
+const paperWatch = ref({ asking: false, line: null, loaded: false })
 const watcherLine = computed(() => {
+  if (!result.value || errorParts.value || figureOld.value || !paperWatch.value.loaded) return null
   const reads = [{ asking: monitoring.asking.value, line: monitoring.watcherLine.value }, paperWatch.value].filter((r) => r.asking)
   return reads.length && reads.every((r) => r.line) ? reads[0].line : null
 })

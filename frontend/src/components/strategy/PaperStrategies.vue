@@ -320,7 +320,6 @@ const shown = computed(() => visibleGroups(items.value ?? [], showClosed.value))
 const listed = computed(() => shown.value.filter(inFilter)) // ADR-330 (80): the cards the Positions filter draws
 const unwatched = (id) => monitoring.entryOf(id)?.watch_state !== 'active' // no answer yet = not watched (issue 627)
 const monitoring = useMonitoringState(() => shown.value.filter((g) => g.openCount).map((g) => g.id)) // Lane Y item 1: one read for every open row
-watch(() => [monitoring.asking.value, monitoring.watcherLine.value], ([asking, line]) => emit('watcher', { asking, line }), { immediate: true }) // ADR-340: the page says the line once
 const errorParts = ref(null)
 // D-05 r3: a failed or unreadable refresh with a list on screen: figures paused, no exit from old prices
 const { readOk } = usePriceFreshness({ readFailed: errorParts, held: items })
@@ -395,6 +394,10 @@ const exitGate = usePaperExit({ readFailed: errorParts, held: items, busy: () =>
 const loading = ref(true)
 const lastGoodAt = ref(null)
 const pausedNow = computed(() => pausedText(lastGoodAt.value))
+// ADR-340: the page says the line once, and only when this whole list is read (a failed or unreadable read, or a row that
+// cannot be read, may hide a trade nobody asked about)
+const listRead = computed(() => !loading.value && !errorParts.value && !stale.value && !!items.value && items.value.every((g) => g.readable))
+watch(() => [monitoring.asking.value, monitoring.watcherLine.value, listRead.value], ([asking, line, loaded]) => emit('watcher', { asking, line, loaded }), { immediate: true })
 const summary = computed(() => ({
   totalAfter: totals.value ? (quiet(totals.value.totalAfter.reason) ? { ...totals.value.totalAfter, reason: null } : totals.value.totalAfter) : null, // UX-A09: the page notice says it once
   held: heldTotals.value ? { totalAfter: quiet(heldTotals.value.totalAfter.reason) ? { ...heldTotals.value.totalAfter, reason: null } : heldTotals.value.totalAfter, closedNote: heldTotals.value.closedNote, leftOut: heldTotals.value.leftOut, storedAsOf: heldTotals.value.storedAsOf ?? null } : null,

@@ -73,9 +73,57 @@ def test_a_trade_that_doubts_the_watcher_itself_withholds_the_line(reason, why):
     assert route.watcher_line(BEAT, _entry(ms.PAUSED, reason, why)) is None
 
 
-@pytest.mark.parametrize("reason", ["stale", ms.NOT_LISTED, "market_closed", "user_paused"])
-def test_one_trades_own_pause_leaves_the_worker_line(reason):
-    assert route.watcher_line(BEAT, _entry(ms.PAUSED, reason)) == LINE
+def _with_active(reason, why=""):
+    return {1: ms.Entry(1, ms.ACTIVE, "", "", None), 2: ms.Entry(2, ms.PAUSED, reason, why, None)}
+
+
+_OWN = ["stale", "leg_missing", "expiry_kind_unknown", "market_closed", "user_paused"]
+_UNWATCHED = [ms.NOT_LISTED, "disconnected", "check_failed"]
+
+
+@pytest.mark.parametrize("reason", _OWN + _UNWATCHED)
+def test_no_trade_positively_active_says_nothing(reason):
+    assert route.watcher_line(BEAT, _entry(ms.PAUSED, reason)) is None
+
+
+def test_no_answer_for_any_trade_says_nothing():
+    assert route.watcher_line(BEAT, {}) is None
+
+
+@pytest.mark.parametrize("reason", _UNWATCHED)
+def test_one_trade_the_worker_is_not_watching_withholds_the_line(reason):
+    assert route.watcher_line(BEAT, _with_active(reason)) is None
+
+
+@pytest.mark.parametrize("reason", _OWN)
+def test_one_trades_own_pause_beside_a_watched_trade_leaves_the_line(reason):
+    assert route.watcher_line(BEAT, _with_active(reason)) == LINE
+
+
+class _Store:
+    """A get/set double holding the heartbeat and the worker's own snapshot."""
+
+    def __init__(self):
+        self.kept = {feed_bus.heartbeat_key(): BEAT.isoformat()}
+
+    async def get(self, key):
+        return self.kept.get(key)
+
+    async def set(self, key, value, ex=None):
+        self.kept[key] = value
+
+
+@pytest.mark.parametrize("restored", [True, False], ids=["restarted worker", "worker lists nothing"])
+def test_an_empty_worker_snapshot_says_nothing(restored):
+    store = _Store()
+
+    async def run():
+        worker = ms.Publisher(store)
+        assert await (worker.restore(BEAT) if restored else worker.publish({}, {}, {}, BEAT))
+        return await ms.read_states(store, [1, 2], NOW)
+    found = asyncio.run(run())
+    assert {e.reason for e in found.values()} == {ms.NOT_LISTED}
+    assert route.watcher_line(BEAT, found) is None
 
 
 class _Db:
@@ -100,3 +148,18 @@ def test_the_route_carries_the_line(monkeypatch, beat, line):
     out = asyncio.run(route.monitoring_state(_Db(), reader, read, "u", "1"))
     assert out.watcher_line == line
     assert asyncio.run(route.monitoring_state(_Db(), reader, read, "u", "")).watcher_line is None
+
+
+@pytest.mark.parametrize(("count", "line"), [(route.MAX_IDS, LINE), (route.MAX_IDS + 1, None)])
+def test_trades_past_the_cap_are_not_silently_ignored(monkeypatch, count, line):
+    async def now(db):
+        return NOW
+
+    async def reader(ids, at):
+        return {i: ms.Entry(i, ms.ACTIVE, "", "", None) for i in ids}
+
+    async def read(at):
+        return BEAT
+    monkeypatch.setattr(route, "reader_now", now)
+    asked = ",".join(str(i) for i in range(1, count + 1))
+    assert asyncio.run(route.monitoring_state(_Db(), reader, read, "u", asked)).watcher_line == line
