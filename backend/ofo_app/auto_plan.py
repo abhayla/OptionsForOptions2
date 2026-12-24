@@ -12,6 +12,7 @@ the trade with no plan, which the screens say ("nothing is watched"); it never s
 from __future__ import annotations
 
 import logging
+from collections import Counter
 from collections.abc import Sequence
 from fractions import Fraction
 from typing import Any, Final
@@ -28,14 +29,13 @@ def is_complete_entry(saved: Any, book: Sequence[Any]) -> bool:
     """True when this first basket by itself is the whole trade as built: every saved leg on its side, in the saved
     ratio, and nothing else. A single leg never counts: it is also the first leg of anything built leg by leg. A plan
     given to a part would refuse the later legs at its adjustment maximum and leave a sold leg without its wing."""
-    wanted: dict[tuple[int, str], int] = {}
+    wanted: Counter[tuple[int, str]] = Counter()
     for cid, leg in zip(saved.contract_ids, saved.definition.legs, strict=True):
-        wanted[cid, leg.action.value] = wanted.get((cid, leg.action.value), 0) + leg.quantity
-    placed: dict[tuple[int, str], int] = {}
+        wanted.update({(cid, leg.action.value): leg.quantity})
+    placed: Counter[tuple[int, str]] = Counter()
     for row in book:
-        key = (row.order.contract_id, row.order.side)
-        placed[key] = placed.get(key, 0) + row.order.quantity
-    if len(wanted) < 2 or placed.keys() != wanted.keys():
+        placed.update({(row.order.contract_id, row.order.side): row.order.quantity})
+    if len(wanted) <= 1 or placed.keys() != wanted.keys():
         return False
     return len({Fraction(placed[k], wanted[k]) for k in wanted}) == 1
 

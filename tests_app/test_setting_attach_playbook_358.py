@@ -72,8 +72,8 @@ async def test_a_condor_entered_leg_by_leg_passes_all_four_orders_and_gets_no_pl
     await store.set_preference(db, stored.user_ref, KEY, "2")
     async with _client(app) as c:
         for n, order in enumerate(_paper_body(stored)["orders"]):
-            order = order if n == 0 else {**order, "kind": "add"}
-            reply = await c.post(f"/paper/strategies/{stored.id}/orders", json={"orders": [order]})
+            sent = order if n == 0 else {**order, "kind": "add"}
+            reply = await c.post(f"/paper/strategies/{stored.id}/orders", json={"orders": [sent]})
             assert reply.status_code == HTTPStatus.CREATED, (n, reply.text)
     assert await playbook_store.plan_for(db, stored.user_ref, stored.id) is None
 

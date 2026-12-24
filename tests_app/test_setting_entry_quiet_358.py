@@ -130,8 +130,9 @@ MIXED = {"rules": [{"id": "MINE", "any_of": ["T-10b", "T-02"]}]}
 def test_after_a_gate_reset_no_plan_exit_waits_longer_than_five_minutes(quiet, rule):
     """Entry 14:30, the gate restored (empty memory) at 15:16, past the 15:15 time exit: it is raised at once."""
     entered = dt.datetime(2026, 11, 27, 14, 30, tzinfo=alert_gate.IST)
-    got = _raised_at({"u": {KEY: D(quiet)}}, "u", rule, range(46, 60), entered=entered, body=MIXED)
-    assert got == 46
+    first_check = 46
+    got = _raised_at({"u": {KEY: D(quiet)}}, "u", rule, range(first_check, 60), entered=entered, body=MIXED)
+    assert got == first_check
 
 
 @pytest.mark.parametrize(("rule", "trigger"), [(sl.TRIGGER_TIME_EXIT,) * 2, (sl.TRIGGER_PROFIT_PCT,) * 2,
