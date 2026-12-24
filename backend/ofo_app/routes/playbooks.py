@@ -206,13 +206,12 @@ refused = _refused
 
 async def refuse_alert_over_roll(db: Any, user_ref: str, body: object, *, before: object = None) -> None:
     """ADR-331 (3): alerts that the roll setting in force would set off again at once are not saved or made active.
-    ``before``: the rules being edited; a conflict they already had, unchanged, does not block an edit of other
-    things."""
+    ``before``: the rules being edited; a clash they already had, kept or lessened, does not block the save."""
     if not isinstance(body, dict):
         return  # the body check refuses it
-    found = await roll_setting_check.playbook_conflicts(db, user_ref, body)
-    had = await roll_setting_check.playbook_conflicts(db, user_ref, before) if isinstance(before, dict) else []
-    conflict = next((c for c in found if c not in had), None)
+    found = await roll_setting_check.playbook_conflicts(db, user_ref, body,
+                                                        before if isinstance(before, dict) else None)
+    conflict = next(iter(found), None)
     if conflict is None:
         return
     if conflict.points is not None:

@@ -149,3 +149,83 @@ def conflicts(basis: str, percent: Mapping[str, Decimal], delta: Mapping[str, De
         return [Conflict(basis, k, delta[k], _stated(alerts.delta[k], ROUND_FLOOR)) for k in KINDS
                 if k in delta and alerts.delta.get(k) is not None and delta[k] > alerts.delta[k]]
     return []
+
+
+# ---- a save over rules already stored: what is new or deeper --------------------------------------------------------
+# Compared slot by slot: one trigger, one expiry kind, one day left (the stage the evaluator reads on that day; stages
+# may be renamed, split or moved between two saves, days cannot), and expiry day after its tightening.
+_TRIGGERS = {ROLL_MARKET_PERCENT: ("T-01", "T-01b"), ROLL_TARGET_DELTA: ("T-03",)}
+_LOWER_IS_WIDER = frozenset({"T-03"})  # a delta alert fires at or ABOVE its value, a distance alert at or below it
+
+
+@dataclass(frozen=True)
+class Clash:
+    conflict: Conflict
+    alert: Decimal  # how far the alert reaches, exact; larger is further into the clash
+    roll: Decimal  # the roll setting, signed the same way
+
+
+def days_of(bodies: Iterable[Mapping]) -> dict[str, list[int]]:
+    """Per expiry kind the days left to compare at: between two of them no stage of any body changes."""
+    days: dict[str, set[int]] = {kind: {0} for kind in KINDS}
+    for body in bodies:
+        for kind in KINDS:
+            try:
+                for stage in body["stages"][kind]:
+                    days[kind].add(int(stage["from"]))
+                    if stage["to"] is not None:
+                        days[kind].add(int(stage["to"]) + 1)
+            except (KeyError, TypeError, ValueError):
+                continue
+    return {kind: sorted(found) for kind, found in days.items()}
+
+
+def _on_day(body: Mapping, trigger: str, kind: str, day: int | None) -> Decimal | None:
+    """The alert value of ``trigger`` with ``day`` days left; day None: expiry day after the tightening."""
+    try:
+        t = body["triggers"][trigger]
+        if not t["on"]:
+            return None
+        raw = list(t.get(kind) or ())
+        at = pe.stage_of(body, kind, day or 0)  # type: ignore[arg-type]
+    except (KeyError, TypeError, AttributeError):
+        return None
+    value = _number(raw[at]) if at is not None and at < len(raw) else None
+    if value is None or day is not None:
+        return value
+    stated = len(list(_values(body, trigger, kind, tighten=False)))
+    return next(iter(list(_values(body, trigger, kind))[stated:]), value)  # ``_values`` adds the tightened one last
+
+
+def clashes(basis: str, rolls: Mapping[str, Decimal], body: Mapping, days: Mapping[str, list[int]],
+            level: Decimal | None = None) -> dict[tuple, Clash]:
+    """Every slot of one set of rules that the roll setting (``rolls``, the numbers of ``basis``) would set off again."""
+    sign = -1 if basis == ROLL_MARKET_PERCENT else 1
+    out: dict[tuple, Clash] = {}
+    for kind in KINDS:
+        for trigger in _TRIGGERS.get(basis, ()):
+            for day in (*days[kind], None):
+                value = _on_day(body, trigger, kind, day)
+                if value is None:
+                    continue
+                if trigger == "T-01":
+                    alerts = Alerts({kind: value}, {})
+                elif trigger == "T-01b":
+                    alerts = Alerts({}, {}, {kind: min(value, _FARTHEST)}, level)
+                else:
+                    alerts = Alerts({}, {kind: value})
+                for found in conflicts(basis, rolls, rolls, alerts):
+                    if found.kind == kind:
+                        reach = -value if trigger in _LOWER_IS_WIDER else value
+                        out[(basis, kind, trigger, day)] = Clash(found, reach, sign * rolls[kind])
+    return out
+
+
+def worsened(before: Mapping[tuple, Clash], after: Mapping[tuple, Clash]) -> list[Conflict]:
+    """The clashes a save makes: in a slot that had none, or further in than it was (the alert or the roll setting).
+    One that stays as it was or lessens is not listed. Per expiry kind and trigger, the deepest one first."""
+    new = [(key, c) for key, c in after.items()
+           if (old := before.get(key)) is None or c.alert > old.alert or c.roll > old.roll]
+    order = {key[:3]: n for n, key in reversed(list(enumerate(after)))}
+    new.sort(key=lambda item: (order[item[0][:3]], -item[1].alert))
+    return list(dict.fromkeys(c.conflict for _, c in new))  # slots of one stage state one conflict

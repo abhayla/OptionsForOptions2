@@ -146,7 +146,23 @@ async def preference_conflict(db: Any, user_ref: str, key: str) -> tuple[roll_ch
     return None
 
 
-async def playbook_conflicts(db: Any, user_ref: str, body: Mapping) -> list[roll_check.Conflict]:
-    """Every conflict between the alerts of a playbook (or a trade's own rules) being saved and the roll setting in
-    force over them (a trade's own settings before the user's)."""
-    return _in_force(await user_preferences_store.values_for(db, user_ref), body, await index_level(db))
+async def playbook_conflicts(db: Any, user_ref: str, body: Mapping,
+                             before: Mapping | None = None) -> list[roll_check.Conflict]:
+    """What refuses a save of these alerts (a playbook or a trade's own rules) under the roll setting in force over
+    them (a trade's own settings before the user's). With no ``before`` (made active): every conflict. Over rules being
+    edited: only a clash that is new or deeper, slot by slot (``roll_check.worsened``)."""
+    values = await user_preferences_store.values_for(db, user_ref)
+    level = await index_level(db)
+    if before is None:
+        return _in_force(values, body, level)
+    days = roll_check.days_of((before, body))
+    return roll_check.worsened(_clashes(values, before, days, level), _clashes(values, body, days, level))
+
+
+def _clashes(values: Mapping, body: Mapping, days: Mapping, level: Decimal | None) -> dict:
+    values = _effective(values, body)
+    basis = BASIS_CODES.get(values[prefs.ROLL_BASIS])
+    if basis is None:
+        return {}
+    rolls = _percent(values) if basis == ROLL_MARKET_PERCENT else _delta(values)
+    return roll_check.clashes(basis, rolls, body, days, level)
