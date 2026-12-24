@@ -282,6 +282,7 @@ async function load() {
   const prevState = state.value
   const fallback = socketDropped
   const sentKey = inputsKey()
+  const sentFor = madeFor()
   // A fallback reload while the not-live message is already on screen keeps it there (no flicker through 'loading').
   // Review 2: numbers already on screen stay mounted (marked updating) while the new answer is worked out, so the
   // scenario switch keeps focus, the page does not jump and the chart is not rebuilt.
@@ -294,10 +295,10 @@ async function load() {
     // A reply for legs or a choice that are no longer on screen is dropped and asked again; one for the inputs still on
     // screen is the answer to them (also when the server echoes its own spelling), so asking again could never end.
     if (!drawable(res.data) && sentKey !== inputsKey()) return reask('outcome', mine)
-    applyOutcome(res.data)
+    applyOutcome(res.data, sentFor)
   } catch (e) {
     if (isSuperseded(e) || !guard.isNewest('outcome', mine)) return // a cancelled or older request shows nothing (AC-3)
-    if ((target.target_level || target.target_at) && targetShown.value && data.value && prevState !== 'loading') {
+    if ((target.target_level || target.target_at) && targetShown.value && data.value && prevState !== 'loading' && dataFor === madeFor()) {
       targetStale.value = true // a failed target request keeps the last good figures, marked stale
       targetNotLiveText.value = '' // a failure says nothing about the prices: no not-live sentence
       state.value = prevState
@@ -339,19 +340,30 @@ function reask(kind, ticket) {
   if (guard.isNewest(kind, ticket)) load()
 }
 
+// Issue 990 (3, 4, 11): a chart or target figure is kept or restored only if it was made for the legs, view, range and Add
+// Booked P&L switch on screen now (`madeFor`); old prices for the same ones stay, marked stale. The target pick is not part of it.
+const madeFor = () => JSON.stringify([inputsKey(), bookedFields(paper.value?.book?.strategy_id, includeBooked.value)])
+let dataFor = null // what `data` (the chart) was made for
+let targetFor = null // what `targetShown` was made for
+let followedFor = null // what the live socket was last asked for: its pushes are made for that
+
 // One outcome answer (REST or a live push) onto the page, as the server sent it: no number is computed here (ADR-008).
-function applyOutcome(body) {
+function applyOutcome(body, made = madeFor()) {
   data.value = body
   targetNotLiveText.value = typeof body.target_not_live_text === 'string' ? body.target_not_live_text : '' // D-37: only what this reply says
   const moved = !!targetPick.value.level || targetPick.value.dateIndex > 0
   if (body.target && (body.target.kind || !moved)) { // figures for the pick, or nothing picked: the reply's block as sent
     targetShown.value = body.target
     targetStale.value = false
-  } else if (moved && targetShown.value) {
+    targetFor = made
+  } else if (moved && targetShown.value && targetFor === made) {
     targetStale.value = true // an answer for the current version with no figures (not connected, refused): the last figures stay, marked
   } else {
     targetShown.value = body.target ?? null
+    targetStale.value = false
+    targetFor = made
   }
+  dataFor = made
   nameLegsFrom(body)
   if (body.state === 'COMPUTED') state.value = body.legs.some((l) => l.label) ? 'stale' : 'computed'
   else if (body.state === 'FROM_ENTRIES') state.value = 'from-entries' // REQ-077 AC-9: At Expiry from the user's prices, nothing live
@@ -370,7 +382,7 @@ const live = useStrategyLive({
     guard.cancel('outcome') // the push answers: an outcome request still in flight is obsolete
     clearTimeout(slowTimer)
     slow.value = false
-    applyOutcome(body)
+    applyOutcome(body, followedFor)
   },
   onDown: () => {
     socketDropped = true
@@ -384,6 +396,7 @@ function syncLive() {
   // server computes the target block in every push (ADR-008: the browser computes none)
   const target = targetFields(targetPick.value, dateStopList.value)
   const booked = bookedFields(paper.value?.book?.strategy_id, includeBooked.value)
+  followedFor = madeFor()
   if (draft) live.follow({ ...draft, ...choiceFields(choice.value), ...CHART_FLAGS, ...target, ...booked })
   else live.stop()
 }
