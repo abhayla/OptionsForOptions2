@@ -14,6 +14,7 @@ from http import HTTPStatus
 
 import pytest
 from ofo_app import paper_limit, paper_store, playbook_store
+from ofo_app.routes.adjustment import get_tracked_reader
 from sqlalchemy import text
 from test_strategy_store import _client
 from test_strategy_tracking import _setup
@@ -155,6 +156,33 @@ async def test_an_unreadable_plan_or_history_never_refuses_a_one_leg_tracking_ex
     async with _client(app) as c:
         reply = await c.post(f"/strategies/{stored.id}/tracking/exit", json={"legs": [2]})
     assert reply.status_code == HTTPStatus.OK, reply.text
+    assert await _count(db, stored.id) == before + 1
+
+
+def _fail_the_plan_sql(monkeypatch, app, db) -> None:
+    monkeypatch.setattr(playbook_store, "_SELECT_PLAN", text(
+        "SELECT * FROM public.no_such_table WHERE a = :strategy_id AND b = :user_ref"))
+
+
+def _fail_the_position_sql(monkeypatch, app, db) -> None:
+    async def reader(*_a):
+        await db.execute(text("SELECT * FROM public.no_such_table"))
+    app.dependency_overrides[get_tracked_reader] = lambda: reader
+
+
+@pytest.mark.parametrize("fail_sql", [_fail_the_plan_sql, _fail_the_position_sql])
+@pytest.mark.parametrize("door", ["orders", "tracking exit"])
+async def test_a_failing_sql_read_never_refuses_a_partial_exit(db, monkeypatch, door, fail_sql):
+    """A failed statement aborts the transaction: a read the exit does not need must never run before its write."""
+    app, stored, ids = await _book(db, max_adjustments=2)
+    fail_sql(monkeypatch, app, db)
+    before = await _count(db, stored.id)
+    async with _client(app) as c:
+        if door == "orders":
+            reply = await c.post(f"/paper/strategies/{stored.id}/orders", json={"orders": [_post(ids[2], "BUY")]})
+        else:
+            reply = await c.post(f"/strategies/{stored.id}/tracking/exit", json={"legs": [2]})
+    assert reply.status_code == (HTTPStatus.CREATED if door == "orders" else HTTPStatus.OK), reply.text
     assert await _count(db, stored.id) == before + 1
 
 
