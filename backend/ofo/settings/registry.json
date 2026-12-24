@@ -952,7 +952,7 @@
       "type": "integer",
       "min": "1",
       "max": "6",
-      "default": "1",
+      "default": "2",
       "choices": [
         ["1", "As listed today"],
         ["2", "Cost or credit"],
@@ -973,12 +973,12 @@
       "type": "integer",
       "min": "1",
       "max": "2",
-      "default": "2",
+      "default": "1",
       "choices": [
         ["1", "Ticked"],
         ["2", "Not ticked"]
       ],
-      "what_it_changes": "Whether the box to close the hedge with the sold leg starts ticked when you set a stop. Not ticked: the stop closes only the sold leg.",
+      "what_it_changes": "Whether the box to close the hedge with the sold leg starts ticked when you set a stop. Not ticked: the stop closes only the sold leg. A stop already saved is not changed.",
       "source": "ADR-358, ADR-257; was never typed in code (new in ADR-358)"
     },
     {
