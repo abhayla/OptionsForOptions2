@@ -7,6 +7,8 @@
      exited, alembic 0049) and shows each one's final P&L, adjustments made and their cost exactly as the server worded them
      (a figure the server could not give shows the server's reason, never 0; no money arithmetic here). -->
 <script setup>
+import MonitoringBadge from '@/components/common/MonitoringBadge.vue'
+import { useMonitoringState } from '@/lib/monitoringState'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import api, { NEUTRAL_PARTS } from '@/services/api'
@@ -68,6 +70,7 @@ const errorParts = ref(null)
 // User test 2026-10-30 (U2): newest save first, as Home's "Recent strategies" lists them (ISO times sort as text)
 const newestFirst = (list) => [...list].sort((a, b) => String(b.updated_at).localeCompare(String(a.updated_at)))
 const shown = computed(() => newestFirst(completedOnly.value ? rows.value.filter(isCompleted) : rows.value.filter((r) => !isCompleted(r)))) // ADR-259: a closed trade leaves this list
+const monitoring = useMonitoringState(() => shown.value.filter(isRunning).map((s) => s.id)) // REQ-115 AC-6 (issue 627): one read for the running rows
 const visible = computed(() => searchStrategies(shown.value, query.value))
 
 // S-05 (ADR-320): the list read shows a skeleton while it runs; a failure, or no answer within the page's limit, shows LoadFailed
@@ -230,6 +233,7 @@ async function confirmRename(row) {
           <router-link v-if="orderPathOn" :to="`/strategy/${s.id}/execute`" class="link" :data-testid="`open-execute-${s.id}`">Execute Strategy</router-link>
           </span>
           <PnlLine v-if="isRunning(s)" class="col-span-full w-full" :cell="pnl.cellFor(s.id)" testid="row-pnl" />
+          <MonitoringBadge v-if="isRunning(s)" :entry="monitoring.entryOf(s.id)" class="col-span-full w-full" />
           <!-- owner 28 Nov: a stored action on a REAL position is one line under the row; the P&L above is still Zerodha's figure and never moves for it -->
           <p v-if="isRunning(s) && s.position_kind === 'real' && recordLineOf(s)" class="col-span-full w-full text-sm font-semibold" role="status" data-testid="row-record-line">{{ recordLineOf(s) }}</p>
           <p v-if="isCompleted(s)" class="col-span-full w-full text-ink-muted" data-testid="row-completed">

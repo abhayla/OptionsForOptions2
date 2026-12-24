@@ -232,7 +232,10 @@ class HeartbeatReader:
 
     async def read(self, client: Any, now: datetime.datetime) -> str:
         try:
-            return self.judge(await client.get(heartbeat_key()), now)
+            raw = await client.get(heartbeat_key())
+            # issue 627: the store answered and holds NO beat: it expired after the two minutes (``write_heartbeat``),
+            # which is "stopped", not "cannot be read"
+            return STALE if raw is None else self.judge(raw, now)
         except Exception as exc:  # noqa: BLE001 - a store that cannot answer is "cannot read", never "fine"
             log.warning("worker heartbeat could not be read: %s", type(exc).__name__)
             return UNREADABLE

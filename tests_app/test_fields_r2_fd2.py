@@ -191,7 +191,8 @@ async def test_the_real_read_of_exits_has_the_papers_shape_and_an_empty_list_whe
         assert real.status_code == HTTPStatus.OK, real.text
         empty = {"triggers": [], "already_set": False, "already_armed": [], "position_kind": "real",
                  "position_kind_text": real.json()["position_kind_text"], "stored_not_sent": True, "record": None,
-                 "last_close_warning_text": None}  # ADR-335: said only when a stop saved now is past the last close
+                 "last_close_warning_text": None,  # ADR-335: said only when a stop saved now is past the last close
+                 "profit_side_warning_text": None}  # ADR-343: said only when a stop saved now is on the profit side
         assert real.json() == paper.json() == empty
         assert (await c.get("/real/strategies/999999999/triggers")).status_code == HTTPStatus.NOT_FOUND
 
@@ -261,3 +262,19 @@ def test_a_side_closed_row_is_headed_by_the_side_not_as_an_opportunity():
     for rule, heading in (("side.closed.call", "Call side closed"), ("side.closed.put", "Put side closed")):
         assert inbox_body([_row(rule)])["groups"][0]["label"] == heading
     assert inbox_body([_row()])["groups"][0]["label"] == "Your rule was triggered"
+
+
+@pytest.mark.parametrize("rule_id", ["T-04", "T-14t", "T-14v", "S-02", "T-13"])
+@pytest.mark.parametrize("read, shown", [
+    ("0.185805331407306438", "0.1858"),
+    ("-0.068512345", "-0.0685"),
+    ("0.00005", "0.0000"),  # a tie goes to even, as the record's own stored value does
+    ("-0.00000000000000001", "0.0000"),  # never "-0.0000"
+    ("-4210.50", "-4210.50"),  # within the shown places: the reading's own scale stays
+])
+def test_the_now_value_of_any_rule_is_rounded_to_the_places_the_rule_shows(rule_id, read, shown):
+    from ofo_app.routes.adjustment_opportunities import InboxOut, inbox_body  # noqa: PLC0415
+    readings = {(7, rule_id): (D(read), AT)}
+    body = InboxOut.model_validate(inbox_body([_row(rule_id)], readings=readings))
+    assert body.model_dump(mode="json")["groups"][0]["records"][0]["now_value"] == shown
+    assert readings[(7, rule_id)][0] == D(read)  # the reading itself stays exact

@@ -48,11 +48,13 @@ ORIGINAL: dict[str, str] = {
     "open": "SELECT g.id, g.strategy_id, g.rule_id, g.trigger_id, g.stage, g.value, g.threshold, g.shown_at, "
             "g.outcome, g.dismiss_reason, g.timeline::text FROM public.adjustment_suggestions g "
             "JOIN public.strategies s ON s.id = g.strategy_id "
-            "WHERE g.strategy_id = :strategy_id AND s.user_ref = :user_ref AND g.outcome = 'open' ORDER BY g.id",
+            "WHERE g.strategy_id = :strategy_id AND s.user_ref = :user_ref AND s.deleted_at IS NULL "
+            "AND g.outcome = 'open' ORDER BY g.id",
     "dismissed": "SELECT g.id, g.strategy_id, g.rule_id, g.trigger_id, g.stage, g.value, g.threshold, g.shown_at, "
                  "g.outcome, g.dismiss_reason, g.timeline::text FROM public.adjustment_suggestions g "
                  "JOIN public.strategies s ON s.id = g.strategy_id "
-                 "WHERE g.strategy_id = :strategy_id AND s.user_ref = :user_ref AND g.outcome = 'dismissed' "
+                 "WHERE g.strategy_id = :strategy_id AND s.user_ref = :user_ref AND s.deleted_at IS NULL "
+                 "AND g.outcome = 'dismissed' "
                  "AND g.id = (SELECT max(m.id) FROM public.adjustment_suggestions m WHERE m.strategy_id = "
                  "g.strategy_id AND m.rule_id = g.rule_id) AND NOT EXISTS (SELECT 1 FROM "
                  "jsonb_array_elements(g.timeline) e WHERE e ->> 'event' = 'condition_cleared')",
@@ -153,11 +155,13 @@ _TABLES: dict[str, Table] = {
                   f"WHERE p.strategy_id {_ANY} AND s.user_ref = :user_ref AND s.deleted_at IS NULL",
                   (SID, "strategy_id", "playbook_id", "strategy_type", "body", "accepted_at", "stop_base"), SID),
     "open": Table(_SUGGESTION_SELECT,
-                  _SUGGESTION_FROM + f"WHERE g.strategy_id {_ANY} AND s.user_ref = :user_ref AND g.outcome = 'open'",
+                  _SUGGESTION_FROM + f"WHERE g.strategy_id {_ANY} AND s.user_ref = :user_ref AND s.deleted_at IS NULL "
+                  "AND g.outcome = 'open'",
                   _SUGGESTION_COLS, f"{SID}, id"),
     "dismissed": Table(_SUGGESTION_SELECT,
                        _SUGGESTION_FROM + f"WHERE g.strategy_id {_ANY} AND s.user_ref = :user_ref "  # noqa: S608 constant SQL
-                       "AND g.outcome = 'dismissed' AND g.id = (SELECT max(m.id) FROM public.adjustment_suggestions m "
+                       "AND s.deleted_at IS NULL AND g.outcome = 'dismissed' AND g.id = "
+                        "(SELECT max(m.id) FROM public.adjustment_suggestions m "
                        "WHERE m.strategy_id = g.strategy_id AND m.rule_id = g.rule_id) AND NOT EXISTS (SELECT 1 FROM "
                        "jsonb_array_elements(g.timeline) e WHERE e ->> 'event' = 'condition_cleared')",
                        _SUGGESTION_COLS, f"{SID}, id"),

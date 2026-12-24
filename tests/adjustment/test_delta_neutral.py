@@ -45,6 +45,21 @@ def test_an_atm_delta_not_known_still_gives_the_future():
     assert got.option is None and got.future == dn.Hedge(2, D("32.50"))
 
 
+@pytest.mark.parametrize("tiny", [D("0"), D("0.00004"), D("1e-30"), D("0.00005")])
+@pytest.mark.parametrize("side", ["CE", "PE"])
+def test_an_atm_delta_shown_as_zero_gives_no_option_figure(side, tiny):
+    """0.0000 on the answer is 0: never millions of lots of an option whose delta is a float remainder."""
+    legs = SHORT_STRANGLE if side == "CE" else [dn.LegDelta("BUY 23500 CE", "BUY", 2, D("0.6"))]
+    got = dn.figures(legs, 65, tiny, -tiny)
+    assert (got.option_type, got.option) == (side, None)
+    assert got.future.lots == (2 if side == "CE" else -1)  # the future figure is still given
+
+
+def test_the_smallest_atm_delta_shown_above_zero_is_used_unrounded():
+    got = dn.figures(SHORT_STRANGLE, 65, D("0.00006"), D("-0.5"))
+    assert got.option is not None and got.option.lots == 25000  # noqa: PLR2004 - 97.5 / (65 x 0.00006); 0.0001: 15000
+
+
 def test_a_lot_below_one_is_refused():
     with pytest.raises(ValueError, match="lot size"):
         dn.figures(SHORT_STRANGLE, 0, D("0.5"), D("-0.5"))

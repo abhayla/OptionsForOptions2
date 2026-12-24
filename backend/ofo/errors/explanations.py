@@ -369,6 +369,60 @@ LEVEL_WATCH_LABEL_TEXT: Mapping[str, str] = MappingProxyType({
     "above": "Watched level reached (at or above)",
     "below": "Watched level reached (at or below)",
 })
+#: Item 88 (ADR-350 (2), proposed; all wording pending owner read): the NEUTRAL words of a rule that is only being
+#: watched or could not be checked, keyed by every trigger type: (what is measured, the kind of its figure). Never an
+#: event ("reached", "crossed") and never an instruction. A type missing here is NOT listed as watched (fail closed).
+QUIET_RULE_TEXT: Mapping[str, tuple[str, str]] = MappingProxyType({
+    "T-01": ("Distance from spot to the nearest sold strike", "pct"),
+    "T-01b": ("Points between spot and the nearest sold strike", "points"),
+    "T-02": ("Profit or loss at expiry if the index stays at its current level", "rupees"),
+    "T-03": ("Largest delta of a sold option", "plain"),
+    "T-04": ("Net position delta per lot", "plain"),
+    "T-05": ("One side's value against the other side's", "times"),
+    "T-06": ("Loss as a share of max loss", "pct"),
+    "T-06b": ("Loss against the credit received", "times"),
+    "T-07": ("Profit as a share of max profit", "pct_before_charges"),
+    "T-08": ("Highest sold option premium against its entry premium", "times"),
+    "T-09": ("Lowest sold option premium", "rupees"),
+    "T-10b": ("Time exit", "time"),
+    "T-11": ("Change in the options' IV since entry", "points"),
+    "T-11b": ("India VIX change today", "pct"),
+    "T-11c": ("India VIX percentile", "pct"),
+    "T-12": ("Spot move since entry, in expected moves", "sd"),
+    "T-13": ("Gap at the open", "pct"),
+    "T-14": ("Loss from a 1% index move as a share of margin", "pct"),
+    "T-14t": ("Theta per day as a share of premium left", "pct"),
+    "T-14v": ("Loss from a 1 point rise in IV as a share of max profit", "pct"),
+    "T-15": ("Margin used as a share of available margin", "pct"),
+    "T-16": ("Loss as a share of the margin blocked", "pct"),
+    "T-18": ("Adjustments used", "count"),
+    "T-19": ("Premium left to earn against the cost of the cheapest adjustment we could price", "times"),
+    "T-20": ("Index level against your level", "plain"),
+    "T-20b": ("Market trend reading (ADX)", "plain"),
+    "stop.credit_x": ("Loss against the net credit limit", "rupees"),
+    "plan.rupee_loss": ("Loss against your plan's loss stop", "rupees"),
+    "plan.rupee_profit": ("Profit or loss against your plan's rupee target", "rupees"),
+    "watch.level.above": ("Index level against your level", "plain"),
+    "watch.level.below": ("Index level against your level", "plain"),
+    "sit.S-02": ("Net position delta per lot (trending day check)", "plain"),
+    "sit.S-12": ("Profit as a share of max profit (early win check)", "pct"),
+    "day.5": ("Distance from spot to the nearest sold strike (expiry day check)", "pct"),
+})
+#: the trigger types with no watched line: (name in the not-checked list, why it is never watched)
+QUIET_RULE_EXCLUDED: Mapping[str, tuple[str, str]] = MappingProxyType({
+    "T-21": ("Price freshness", "a guard, not a limit: with old prices every rule is not checked"),
+    "day.0": ("Carry check", "answers only when due, and is then always a flag: it has no quiet state"),
+    "day.4": ("Expiry day tightening", "changes other limits: it has no reading of its own"),
+})
+_QUIET_UNIT: Mapping[str, str] = MappingProxyType({
+    "pct": " %", "pct_before_charges": " % before charges", "points": " points", "times": " times", "sd": " SD", "plain": ""})
+_QUIET_SIDE: Mapping[str, str] = MappingProxyType({"le": "at or below", "ge": "at or above", "lt": "below"})
+
+
+def quiet_template_id(key: str, variant: str) -> str:
+    return f"adjust_quiet_{key.replace('.', '_').replace('-', '_').lower()}_{variant}"
+
+
 #: contract step 3 (ADR-247/251): the 2x-credit stop line's label on an alert (rule ``stop.credit_x``)
 STOP_LABEL_TEXT: Mapping[str, str] = MappingProxyType({
     "credit_x": "Loss reached 2x the net credit collected so far",
@@ -1371,6 +1425,36 @@ _LEG_MOVE_REASONS: Mapping[str, str] = MappingProxyType({
     "width": "Width moved the leg to another contract", "hedge": "Hedge moved the leg to another contract",
     "step": "you moved the strike"})
 
+def _quiet_templates() -> tuple[ExplanationTemplate, ...]:
+    """One template per watched trigger type and comparison (pending owner read)."""
+    out: list[ExplanationTemplate] = []
+    for key, (name, kind) in QUIET_RULE_TEXT.items():
+        if kind == "time":
+            slots = {"value": ClockTime, "limit": ClockTime, "day": Date}
+            out += [ExplanationTemplate(quiet_template_id(key, variant), "values_seen",
+                                        "Time now: {value}; " + words + " is {limit} on {day}", slots)
+                    for variant, words in (("plan", "your plan's time exit"), ("stage", "the rule's clock time"))]
+            continue
+        for cmp, side in _QUIET_SIDE.items():
+            if kind == "count":
+                value, limit, unit = Count, Count, ""
+            elif kind == "rupees":
+                value, limit, unit = Rupees, Rupees, ""
+            else:
+                value, limit, unit = PlaybookField, PlaybookField, _QUIET_UNIT[kind]
+            text = f"{name}: now {{value}}{unit}; your rule: {side} {{limit}}{unit}"
+            slots = {"value": value, "limit": limit}
+            out.append(ExplanationTemplate(quiet_template_id(key, cmp), "values_seen", text, slots))
+            if key == "T-19":
+                priced = text + "; that cost: {cost}"
+                out.append(ExplanationTemplate(quiet_template_id(key, f"{cmp}_cost"), "values_seen", priced,
+                                               slots | {"cost": Rupees}))
+                out.append(ExplanationTemplate(quiet_template_id(key, f"{cmp}_unpriced"), "values_seen",
+                                               priced + ". {count} could not be priced.",
+                                               slots | {"cost": Rupees, "count": Count}))
+    return tuple(out)
+
+
 _EXPLANATIONS: tuple[ExplanationTemplate, ...] = (
     ExplanationTemplate("why_triggered", "what_triggered", "Your rule was triggered: {rule_text} ({kind} rule {rule_id}).",
                         {"rule_text": Quoted, "kind": Recorded, "rule_id": Recorded}),
@@ -1803,6 +1887,7 @@ _EXPLANATIONS: tuple[ExplanationTemplate, ...] = (
     ExplanationTemplate("adjust_condition_line_plan_time_exit", "values_seen",
                         "Time exit reached: the plan's time exit is {threshold}", {"threshold": ClockTime}),
     # D-58 (pending owner read): after an adjustment the T-01 line says which side is tested (its short is nearer spot)
+    *_quiet_templates(),  # item 88: the watched lines' own neutral words
     ExplanationTemplate("adjust_condition_side_put", "values_seen", "{line} (put side tested)", {"line": Explained}),
     ExplanationTemplate("adjust_condition_side_call", "values_seen", "{line} (call side tested)", {"line": Explained}),
     # Lane O 27 Nov, item 2 (pending owner read): an alert row whose record has no worded condition shows the rule's kind
@@ -2044,6 +2129,17 @@ _EXPLANATIONS: tuple[ExplanationTemplate, ...] = (
     ExplanationTemplate("summary_make_unlimited", "values_seen",
                         "Your profit has no fixed limit if {index} rises far enough by expiry.", {"index": UnderlyingName}),
     ExplanationTemplate("summary_make_none", "values_seen", "This strategy cannot make money at expiry."),
+    # issue #713 (ADR-346 proposed): a Max Profit at or below zero only because of the charges says so, both amounts named
+    ExplanationTemplate("summary_make_none_after_charges", "values_seen",
+                        "If you exit before expiry, charges and taxes of about {charges} use up all of the {before} "
+                        "this strategy can make.", {"charges": Rupees, "before": Rupees}),
+    # ... and beside the expiry-day pair (ADR-320 (2)) both sentences describe the "If exited now" figure
+    ExplanationTemplate("summary_make_none_exit_now", "values_seen",
+                        "If exited now, charges and taxes of about {charges} use up all of the {before} this strategy "
+                        "can make.", {"charges": Rupees, "before": Rupees}),
+    ExplanationTemplate("summary_make_at_most_exit_now", "values_seen",
+                        "At most {amount} if exited now, including about {charges} of charges and taxes.",
+                        {"amount": Rupees, "charges": Rupees}),
     # G-065 (REQ-148 AC-4/AC-6, ADR-143 (1), REQ-083 AC-3): legs on more than one expiry have no exact at-expiry payoff;
     # the worst-case line is ADR-143's own words, also the At Expiry chart's reason
     ExplanationTemplate("mixed_expiry_worst_case", "values_seen",
@@ -2101,6 +2197,11 @@ _EXPLANATIONS: tuple[ExplanationTemplate, ...] = (
                         {"amount": Rupees, "index": UnderlyingName}),
     ExplanationTemplate("summary_make_at_most_at_zero_with_charges", "values_seen",
                         "At most {amount} at expiry, if {index} falls to 0, including about {charges} of charges and "
+                        "taxes.",
+                        {"amount": Rupees, "charges": Rupees, "index": UnderlyingName}),
+    # ... the same figure beside the expiry-day pair (ADR-320 (2), ADR-346 (5)): it counts an exit now
+    ExplanationTemplate("summary_make_at_most_at_zero_exit_now", "values_seen",
+                        "At most {amount} if exited now, if {index} falls to 0, including about {charges} of charges and "
                         "taxes.",
                         {"amount": Rupees, "charges": Rupees, "index": UnderlyingName}),
     ExplanationTemplate("summary_start_regions", "values_seen", "If {index} ends {regions} at expiry.",
@@ -2241,6 +2342,12 @@ _EXPLANATIONS: tuple[ExplanationTemplate, ...] = (
     # ADR-330 (55): a leg stop that leaves a sold option bare is three short lines, each fact on its own line
     ExplanationTemplate("paper_leg_stop_bare_one", "values_seen",
                         "If this stop fires, the sold {leg} is left without protection.", {"leg": Explained}),
+    # issue #825 (ADR-347 proposed): a sold leg that keeps part of its cover
+    ExplanationTemplate("paper_leg_stop_bare_part", "values_seen",
+                        "If this stop fires, the sold {leg} has {bare} of {sold} lots without protection.",
+                        {"leg": Explained, "bare": Count, "sold": Count}),
+    ExplanationTemplate("paper_leg_stop_less_cover_one", "values_seen",
+                        "If this stop fires, the sold {leg} is left with less protection.", {"leg": Explained}),
     ExplanationTemplate("paper_leg_stop_bare_many", "values_seen",
                         "If this stop fires, these sold options are left with less protection: {legs}.",
                         {"legs": Explained}),
@@ -2354,6 +2461,14 @@ _EXPLANATIONS: tuple[ExplanationTemplate, ...] = (
     ExplanationTemplate("exit_not_run_no_price", "what_triggered",
                         "Your exit at {level} could not run: {contract} has no live price. It is still set.",
                         {"level": IndexLevel, "contract": Explained}),
+    # ADR-342 (proposed; #777), pending owner read: the contract's price never comes back; and the name of a contract
+    # that has no stored row
+    ExplanationTemplate("exit_not_run_not_listed", "what_triggered",
+                        "Your exit at {level} cannot run: {contract} is no longer listed for trading, so it has no "
+                        "price. It is still set and will not run while the contract is not listed; you can cancel "
+                        "it.",
+                        {"level": IndexLevel, "contract": Explained}),
+    ExplanationTemplate("paper_contract_of_this_trade", "values_seen", "a contract of this trade", {}),
     ExplanationTemplate("paper_alert_title", "what_triggered", "Paper strategy — {name}", {"name": Explained}),
     ExplanationTemplate("paper_alert_leg", "values_seen", "{contract} at {price}",
                         {"contract": Explained, "price": Explained}),
@@ -2496,6 +2611,19 @@ _EXPLANATIONS: tuple[ExplanationTemplate, ...] = (
                         "The last close is already past this level, so this exit may close the trade at the open."),
     ExplanationTemplate("stop_past_last_close_real", "values_seen",
                         "The last close is already past this level, so this stop may be reached at the open."),
+    # ADR-343 (proposed; #840), pending owner read: a leg stop saved on the profit side of its leg
+    ExplanationTemplate("stop_profit_side_sold", "values_seen",
+                        "This stop is on the profit side of a sold leg: it exits the leg when the price falls to "
+                        "{level}. It does not limit a loss.", {"level": IndexLevel}),
+    ExplanationTemplate("stop_profit_side_sold_real", "values_seen",
+                        "This stop is on the profit side of a sold leg: it is reached when the price falls to "
+                        "{level}. It does not limit a loss.", {"level": IndexLevel}),
+    ExplanationTemplate("stop_profit_side_bought", "values_seen",
+                        "This stop is on the profit side of a bought leg: it exits the leg when the price rises to "
+                        "{level}. It does not limit a loss.", {"level": IndexLevel}),
+    ExplanationTemplate("stop_profit_side_bought_real", "values_seen",
+                        "This stop is on the profit side of a bought leg: it is reached when the price rises to "
+                        "{level}. It does not limit a loss.", {"level": IndexLevel}),
     ExplanationTemplate("expired_awaiting_settlement", "values_seen",
                         "Expired contracts are awaiting settlement. These legs stay open until a settlement price is "
                         "read."),
