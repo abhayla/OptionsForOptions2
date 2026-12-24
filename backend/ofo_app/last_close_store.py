@@ -80,11 +80,12 @@ from ofo.marketdata.quote import Instrument, NormalizedQuote, SourceMetadata
 from ofo.money import PAISE
 from ofo.rules.inputs import DataHealth
 from ofo.timeutil import IST, SESSION_CLOSE, SESSION_OPEN
-from ofo_app.db import guard_engine
 from sqlalchemy import text
 from sqlalchemy.engine import make_url
 from sqlalchemy.exc import InterfaceError, OperationalError, SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
+
+from ofo_app.db import guard_engine
 
 log = logging.getLogger(__name__)
 
