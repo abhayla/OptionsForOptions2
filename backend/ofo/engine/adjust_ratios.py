@@ -9,7 +9,11 @@ that into NotChecked, never a pass.
 - T-07 profit as a % of max profit: ``max(pnl, 0) x 100 / max_profit``
 - T-16 loss as a % of the margin blocked: ``max(-pnl, 0) x 100 / margin``
 - T-19 premium still left / the adjustment's cost: ``premium_left / adjustment_cost``
-- S-02 net delta per lot (ADR-240 (3)): ``|sum of per-unit delta x lots x sign| / lots of the largest leg``
+- S-02 net delta per lot (ADR-240 (3), ADR-348): ``|sum of per-unit delta x units x sign| / units of the largest leg``
+
+A leg's units are its lots x ITS OWN lot size (two expiries can carry two, 75 and 65), so every function here takes the
+lot size per leg, never one for the position.
+
 - T-05 one side's value / the other's (ADR-280 (2)): ``larger side value / smaller side value``
 - T-06b loss / credit received (ADR-280 (3)): ``max(-pnl, 0) / credit``
 - T-15 margin used (ADR-280 (10)): ``margin x 100 / (margin + available margin)``
@@ -62,38 +66,37 @@ def premium_left_per_cost(premium_left: Decimal | None, adjustment_cost: Decimal
     return left, _denominator(adjustment_cost, "adjustment_cost")
 
 
-def position_total(legs: Sequence[tuple[Greeks, Action, int]]) -> Greeks:
-    """The position's Greeks in lots: per-unit x lots x sign (``position_greeks``) summed by ``greeks_total`` (one
-    engine sum, ADR-008); x lot size gives rupees. No leg or a lot count that is not a positive int -> ValueError."""
+def position_total(legs: Sequence[tuple[Greeks, Action, int, int | None]]) -> Greeks:
+    """The position's Greeks in rupees: per-unit x lots x that leg's lot size x sign (``position_greeks``) summed by
+    ``greeks_total`` (one engine sum, ADR-008). No leg, or a lot count or lot size that is not a positive int ->
+    ValueError."""
     if not legs:
         raise ValueError("no leg to sum")
     rows = []
-    for greeks, action, lots in legs:
-        rows.append(position_greeks(greeks, action, _units(lots, "lots")))
+    for greeks, action, lots, lot_size in legs:
+        rows.append(position_greeks(greeks, action, _units(lots, lot_size)))
     return greeks_total(rows)
 
 
-def side_value_ratio(legs: Sequence[tuple[str, Action, int, Decimal | None]], lot_size: int) -> Ratio:
-    """T-05 (ADR-280 (2)): each side's value = (its SELL legs' LTP minus its BUY legs' LTP) x lots x lot size, for
+def side_value_ratio(legs: Sequence[tuple[str, Action, int, int | None, Decimal | None]]) -> Ratio:
+    """T-05 (ADR-280 (2)): each side's value = (its SELL legs' LTP minus its BUY legs' LTP) x lots x own lot size, for
     the CE side and the PE side; ``(larger, smaller)``. Example: CE SELL 120 / BUY 40 and PE SELL 30 / BUY 10, 1 lot
     of 75: CE 6000, PE 1500 -> 6000 / 1500 = 4. A leg unpriced, a side worth 0 or less -> ValueError."""
-    units = _units(lot_size)
     side = {"CE": _ZERO, "PE": _ZERO}
-    for kind, action, lots, ltp in legs:
+    for kind, action, lots, lot_size, ltp in legs:
         if kind not in side:
             raise ValueError(f"kind must be CE or PE, got {kind!r}")
         price = _amount(ltp, "ltp")
-        side[kind] += price * _units(lots, "lots") * units * (1 if action is Action.SELL else -1)
+        side[kind] += price * _units(lots, lot_size) * (1 if action is Action.SELL else -1)
     small, large = sorted(side.values())
     return large, _denominator(small, "side_value")
 
 
-def credit_received(legs: Sequence[tuple[Action, int, Decimal | None]], lot_size: int) -> Decimal:
-    """T-06b (ADR-280 (3)): the open legs' net entry premium, (SELL entry - BUY entry) x lots x lot size (a debit is
-    negative). A leg without an entry price -> ValueError."""
-    units = _units(lot_size)
-    return sum((_amount(entry, "entry") * _units(lots, "lots") * units * (1 if action is Action.SELL else -1)
-                for action, lots, entry in legs), _ZERO)
+def credit_received(legs: Sequence[tuple[Action, int, int | None, Decimal | None]]) -> Decimal:
+    """T-06b (ADR-280 (3)): the open legs' net entry premium, (SELL entry - BUY entry) x lots x own lot size (a debit
+    is negative). A leg without an entry price -> ValueError."""
+    return sum((_amount(entry, "entry") * _units(lots, lot_size) * (1 if action is Action.SELL else -1)
+                for action, lots, lot_size, entry in legs), _ZERO)
 
 
 def loss_per_credit(pnl: Decimal | None, credit: Decimal | None) -> Ratio:
@@ -105,20 +108,23 @@ def margin_used_pct(margin: Decimal | None, available: Decimal | None) -> Ratio:
     return used * _HUNDRED, _denominator(used + _amount(available, "available"), "margin_room")
 
 
-def _units(count: object, name: str = "lot_size") -> int:
-    if type(count) is not int or count <= 0:
-        raise ValueError(f"{name} must be a positive int, got {count!r}")
-    return count
+def _units(lots: object, lot_size: object) -> int:
+    """One leg's units; a lot count or a lot size that is not a positive int -> ValueError (never a stand-in)."""
+    for name, count in (("lots", lots), ("lot_size", lot_size)):
+        if type(count) is not int or count <= 0:
+            raise ValueError(f"{name} must be a positive int, got {count!r}")
+    return lots * lot_size  # type: ignore[operator]  # both proven ints above
 
 
-def net_delta_per_lot(legs: Sequence[tuple[Greeks, Action, int]]) -> Ratio:
-    """S-02 (ADR-240 (3)): the position's net delta per lot as ``(|net delta|, lots of the largest leg)``.
+def net_delta_per_lot(legs: Sequence[tuple[Greeks, Action, int, int | None]]) -> Ratio:
+    """S-02 (ADR-240 (3), ADR-348): the position's net delta per lot as ``(|net delta|, units of the largest leg)``.
 
-    Each leg is ``(per-unit engine Greeks, BUY / SELL, lots)``; it is signed and scaled by the table's own
-    ``position_greeks`` (per-unit x lots x sign) and summed by ``greeks_total`` (one engine sum, ADR-008), so the
-    numerator is the net delta in lots and the ratio is per lot. Example: SELL 2 lots of a 0.35 call, BUY 2 lots of a
-    0.20 call, SELL 2 lots of a -0.10 put, BUY 2 lots of a -0.05 put: net (-0.70 + 0.40 + 0.20 - 0.10) = -0.20 lots
-    of delta, per lot 0.20 / 2 = 0.10. No leg, a lot count that is not a positive int, or a non-finite delta is
-    refused with ValueError (never a zero)."""
+    Each leg is ``(per-unit engine Greeks, BUY / SELL, lots, its own lot size)``; it is signed and scaled by the
+    table's own ``position_greeks`` (per-unit x units x sign) and summed by ``greeks_total`` (one engine sum,
+    ADR-008). With one lot size this is |net delta in lots| / lots of the largest leg; with two (75 and 65) the units
+    decide, so a 75-lot contract weighs more than a 65-lot one. Example (one lot size): SELL 2 lots of a 0.35 call,
+    BUY 2 lots of a 0.20 call, SELL 2 lots of a -0.10 put, BUY 2 lots of a -0.05 put: net (-0.70 + 0.40 + 0.20 - 0.10)
+    = -0.20 lots of delta, per lot 0.20 / 2 = 0.10. No leg, a lot count or lot size that is not a positive int, or a
+    non-finite delta is refused with ValueError (never a zero)."""
     total = position_total(legs)
-    return abs(total.delta), Decimal(max(lots for _, _, lots in legs))
+    return abs(total.delta), Decimal(max(_units(lots, lot_size) for _, _, lots, lot_size in legs))

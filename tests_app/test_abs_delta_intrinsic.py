@@ -16,7 +16,7 @@ EXP = datetime.date(2026, 11, 10)
 
 
 def _leg(kind: str, strike: str) -> PositionLeg:
-    return PositionLeg("SELL", kind, D(strike), EXP, 1, D("50"), f"NIFTY{strike}{kind}")
+    return PositionLeg("SELL", kind, D(strike), EXP, 1, D("50"), f"NIFTY{strike}{kind}", lot=65)
 
 
 def _market(greeks: dict) -> SimpleNamespace:

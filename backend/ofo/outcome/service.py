@@ -827,7 +827,7 @@ def from_entries(definition: StrategyDefinition, snapshot: MarketSnapshot | None
         legs.append(OutcomeLeg(p.instrument_id, symbol, p.action, kind, strike, c.expiry, p.lots, c.lot_size, quantity,
                                p.planned_entry, p.captured_at, None, None, None, None))
         inputs.append(LegInput(definition.underlying, symbol or p.instrument_id, p.action, kind, strike, c.expiry,
-                               quantity, _priced_at(p), exact_entry=p.exact_entry is not None))
+                               quantity, _priced_at(p), exact_entry=p.exact_entry is not None, lot_size=c.lot_size))
     config = config or ScenarioSettings.from_values(settings).for_index(definition.underlying)
     strikes = [leg.strike for leg in inputs if leg.strike is not None]
     if not strikes:
@@ -973,7 +973,7 @@ def build_outcome(definition: StrategyDefinition, snapshot: MarketSnapshot | Non
         try:
             inputs.append(LegInput(definition.underlying, symbol or p.instrument_id, p.action, kind, strike,
                                    c.expiry, quantity, _priced_at(p), ltp, iv,
-                                   exact_entry=p.exact_entry is not None))
+                                   exact_entry=p.exact_entry is not None, lot_size=c.lot_size))
         except ValueError:  # the cause goes to no user (W-066): a closed reason
             problems.append(_problem_leg(snapshot, p.instrument_id, render_explanation("outcome_why_leg_input"),
                                                settings))
