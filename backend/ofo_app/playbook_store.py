@@ -510,10 +510,9 @@ def _check_day_rule_times(day_rules: object) -> None:
             raise _bad(f"day_rules.{i}.at")
 
 
-#: rules whose evaluator reads no comparison word: the count rules and the clock exit (T-10b). The two loss stops read
-#: none either, but stay listed as needing one: naming them here would break the one-reader-of-stops check, and every
-#: shipped playbook gives them a word
-_NO_WORD_TRIGGERS = frozenset({"T-02", "T-18", "T-20", "T-21", "T-10b"})
+#: rules whose evaluator reads no comparison word: the count rules, the clock exit (T-10b) and the two loss stops
+#: (taken from their one owner: naming them here would break the one-reader-of-stops check)
+_NO_WORD_TRIGGERS = frozenset({"T-02", "T-18", "T-20", "T-21", "T-10b"}) | sl.STOP_TRIGGERS
 
 
 def _check_switch_and_word(tid: str, trig: dict) -> None:

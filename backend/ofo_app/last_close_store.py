@@ -85,7 +85,7 @@ from sqlalchemy.engine import make_url
 from sqlalchemy.exc import InterfaceError, OperationalError, SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
 
-from ofo_app.db import guard_engine
+from ofo_app.db import end_pending_cancels, guard_engine
 
 log = logging.getLogger(__name__)
 
@@ -280,6 +280,7 @@ class PostgresLastCloseStore:
             if self._engine is not None:
                 await self._engine.dispose()
                 self._engine = None
+            await end_pending_cancels()
 
         try:
             with self._call:
