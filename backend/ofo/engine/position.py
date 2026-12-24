@@ -72,3 +72,9 @@ def position_greeks(per_unit: Greeks, action: Action, quantity: int) -> Greeks:
 def round_greek(value: Decimal) -> Decimal:
     """The one Greek display-rounding boundary (spec §4 "Greeks to 4 dp"), applied exactly once per cell."""
     return value.quantize(GREEK_STEP, rounding=ROUND_HALF_EVEN)
+
+
+def round_greek_total(value: Decimal) -> Decimal:
+    """:func:`round_greek` for a SUM of unrounded position Greeks: a sum that rounds to zero is 0.0000, never -0.0000
+    (the sign would only be a float remainder)."""
+    return round_greek(value) + Decimal(0)

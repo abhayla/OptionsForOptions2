@@ -228,6 +228,9 @@ export const LOSS_LEFT_LABEL = 'Loss left'
 export const RECOVER_LINE_PREFIX = 'includes Rs '
 export const RECOVER_LINE_SUFFIX = ' needed to recover the current loss'
 const serverText = (v) => (typeof v === 'string' && v.trim() !== '' ? v.trim() : null)
+/** ADR-341 (#959): the sentence beside a Max Loss that is above zero, on a card with no "?" of its own: the server's own sentence for that
+ *  figure (paper and "Held at my broker" alike). Null when the figure is a loss, 0 or absent, and on a closed trade (its result line says it). */
+export const worstResultText = (book) => (serverText(book?.max_loss_text)?.startsWith('+') && !serverText(book.closed_text) ? serverText(book.what_can_i_lose) : null)
 /** Drafts Mode summary: { profit, loss } as afterFigure results (the server's after text labelled, else the before text labelled with
  *  the reason, else the paused sentence), `recover` = the fixed line around the server's amount (its leading "+" dropped: text only),
  *  `reason` = extremes_reason_text. Nothing is added up, capped or compared here (ADR-008). */

@@ -96,6 +96,17 @@ ROUTE_DOOR: dict[str, frozenset[str]] = {
     "ofo_app.background": frozenset({"ofo_app.regime_inputs"}),
 }
 
+# #603 item 2 (R2-2): what a door module got from its chain modules stays inside it. A top-level name that
+# imports one, or
+# uses a name that does, is HELD: no other module may import it or reach it as an attribute of the door. These held
+# names, and only these, are shared by design: they hand out ADR-280's numbers, never candles or a history reader.
+DOOR_SHARED: dict[str, frozenset[str]] = {
+    "ofo_app.adjustment_readers": frozenset({
+        "entry_facts_now", "nearest_expiries", "nearest_expiry", "read_market", "read_market_more", "read_rest_spot",
+        "read_tracked", "record_basket_facts", "stored_kind",
+    }),
+}
+
 WIDE_PACKAGES = {"ofo", "ofo_app"}  # `from ofo_app import *` could pull a history module in: unresolvable, so flagged
 # Dynamic-import sources, named by what the call RESOLVES to through the module's imports (not by identifier text):
 DYNAMIC_ROOTS = ("importlib", "runpy")  # any attribute of these modules
@@ -301,6 +312,99 @@ def chain(allowed: frozenset[str] = ALLOWED_IMPORTERS) -> tuple[str, ...]:
     return tuple(sorted(set(HISTORY_MODULES) | allowed))
 
 
+def _module_source(backend: Path, module: str) -> tuple[str, bool] | None:
+    """(source, is_package) of one backend module; None when the tree does not hold it (a planted tree)."""
+    path = backend / Path(*module.split("."))
+    for file, is_package in ((path.with_suffix(".py"), False), (path / "__init__.py", True)):
+        if file.exists():
+            return file.read_text(encoding="utf-8"), is_package
+    return None
+
+
+def held_names(source: str, module: str, targets: frozenset[str]) -> frozenset[str]:
+    """The top-level names of a door module through which its chain modules are reachable (imports, then whatever
+    uses a held name, to a fixed point)."""
+    def imports_one(node: ast.AST) -> bool:
+        return any((isinstance(n, ast.ImportFrom) and _from_hits(n, module, False, tuple(targets)))
+                   or (isinstance(n, ast.Import) and any(_is_history(a.name, tuple(targets)) for a in n.names))
+                   for n in ast.walk(node))
+
+    held: set[str] = set()
+    defs: dict[str, ast.AST] = {}
+    for node in ast.parse(source).body:
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            defs[node.name] = node
+        elif isinstance(node, (ast.Assign, ast.AnnAssign)):
+            for target in node.targets if isinstance(node, ast.Assign) else [node.target]:
+                if isinstance(target, ast.Name):
+                    defs[target.id] = node
+        elif imports_one(node):  # an import, or a top-level if/try holding one
+            held |= {a.asname or a.name.split(".")[0] for n in ast.walk(node)
+                     if isinstance(n, (ast.Import, ast.ImportFrom)) for a in n.names}
+    size = -1
+    while size != len(held):
+        size = len(held)
+        held |= {name for name, node in defs.items()
+                 if imports_one(node) or any(isinstance(n, ast.Name) and n.id in held for n in ast.walk(node))}
+    return frozenset(held)
+
+
+def _bindings(tree: ast.AST, module: str, is_package: bool) -> tuple[dict[str, str], list[tuple[str, str]]]:
+    """(local name -> dotted source, every (source module, name) imported from one), relative imports resolved."""
+    aliases, taken = _aliases(tree), []
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.ImportFrom):
+            continue
+        base = node.module or ""
+        if node.level:
+            pkg = _package_of(module, is_package)
+            base = ".".join(pkg[: len(pkg) - (node.level - 1)] + ([node.module] if node.module else []))
+        for a in node.names:
+            aliases[a.asname or a.name] = f"{base}.{a.name}"
+            taken.append((base, a.name))
+    return aliases, taken
+
+
+def reuse_hits(source: str, module: str, is_package: bool, held: dict[str, frozenset[str]]) -> list[str]:
+    """Every way one module reaches a held name of a door module; a door module itself passed around as a value is
+    flagged too (the scan cannot follow it)."""
+    tree = ast.parse(source)
+    aliases, taken = _bindings(tree, module, is_package)
+    hits = [f"from {base} import {name}" for base, name in taken
+            if base != module and held.get(base) and (name == "*" or name in held[base])]
+    inner = {id(n.value) for n in ast.walk(tree) if isinstance(n, ast.Attribute)}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Attribute):
+            owner = _resolve(node.value, aliases)
+            if owner != module and node.attr in held.get(owner, ()):
+                hits.append(f"{owner}.{node.attr} at line {node.lineno}")
+        if isinstance(node, (ast.Name, ast.Attribute)) and id(node) not in inner:
+            dotted = _resolve(node, aliases)
+            if dotted != module and held.get(dotted):
+                hits.append(f"reference to the module {dotted} at line {node.lineno}")
+    doors = tuple(m for m in held if held[m] and m != module)
+    return hits + [h for h in _dynamic_hits(tree, aliases, doors) if any(f"({d!r})" in h for d in doors)]
+
+
+def reuse_scan(backend: Path, allowed: frozenset[str], door: dict[str, frozenset[str]]) -> dict[str, list[str]]:
+    held: dict[str, frozenset[str]] = {}
+    for module, targets in door.items():
+        read = _module_source(backend, module)
+        if read:
+            held[module] = held_names(read[0], module, targets) - DOOR_SHARED.get(module, frozenset())
+    found: dict[str, list[str]] = {}
+    for path in sorted(backend.rglob("*.py")):
+        rel = path.relative_to(backend).with_suffix("")
+        is_package = rel.name == "__init__"
+        module = ".".join(rel.parent.parts if is_package else rel.parts)
+        if module in allowed:
+            continue
+        hits = reuse_hits(path.read_text(encoding="utf-8"), module, is_package, held)
+        if hits:
+            found[module] = hits
+    return found
+
+
 def transitive_scan(backend: Path, allowed: frozenset[str] = ALLOWED_IMPORTERS,
                     door: dict[str, frozenset[str]] | None = None) -> dict[str, list[str]]:
     """Every module importing the transitive chain outside ``allowed``. A ``door`` module is scanned with ITS named
@@ -319,6 +423,8 @@ def transitive_scan(backend: Path, allowed: frozenset[str] = ALLOWED_IMPORTERS,
             found[module] = rest
         else:
             del found[module]
+    for module, hits in reuse_scan(backend, allowed, door).items():
+        found[module] = found.get(module, []) + hits
     return found
 
 
@@ -645,3 +751,61 @@ def test_the_route_door_passes_its_named_chain_modules_and_nothing_else(tmp_path
     assert sorted(transitive_scan(tmp_path)) == ["ofo_app.routes.positions"]
     (routes / "strategies.py").write_text(door + "from ofo_app.kite_history import KiteHistory\n", encoding="utf-8")
     assert transitive_scan(tmp_path)["ofo_app.routes.strategies"] == ["from ofo_app.kite_history import ..."]
+
+
+# ---- issue #603 item 2 (R2-2): a door module is not a back door for what it imported ---------------------------------
+_DOOR_SOURCE = (
+    "from ofo.outcome import price_history as ph\n"
+    "def get_history_opener():\n"
+    "    from ofo_app.price_history_source import history_opener\n"
+    "    return history_opener()\n"
+    "def wrapper():\n    return get_history_opener()\n"
+    "class StrategyRefused(Exception):\n    pass\n"
+)
+
+
+@pytest.mark.parametrize("source", [
+    "from ofo_app.routes.strategies import get_history_opener\n",
+    "from ofo_app.routes.strategies import StrategyRefused, get_history_opener as g\n",
+    "from .strategies import get_history_opener\n",
+    # reaches history through the door's own code
+    "from ofo_app.routes.strategies import wrapper\n",
+    "from ofo_app.routes.strategies import ph\n",                            # the door's module-level chain import
+    "from ofo_app.routes.strategies import *\n",
+    "from ofo_app.routes import strategies\nstrategies.get_history_opener()\n",
+    "from ofo_app.routes import strategies as s\nf = s.get_history_opener\n",
+    "from . import strategies\nstrategies.get_history_opener()\n",
+    "import ofo_app.routes.strategies\nofo_app.routes.strategies.get_history_opener()\n",
+    "from ofo_app.routes import strategies\ngetattr(strategies, name)()\n",  # the module passed around: fail closed
+    "import importlib\nimportlib.import_module('ofo_app.routes.strategies').get_history_opener()\n",
+])
+def test_reusing_what_a_door_module_imported_from_history_fails_the_scan(tmp_path, source):
+    routes = tmp_path / "ofo_app" / "routes"
+    routes.mkdir(parents=True)
+    (routes / "strategies.py").write_text(_DOOR_SOURCE, encoding="utf-8")
+    (routes / "reuser.py").write_text(source, encoding="utf-8")
+    assert sorted(transitive_scan(tmp_path)) == ["ofo_app.routes.reuser"], source
+
+
+@pytest.mark.parametrize("source", [
+    "from ofo_app.routes.strategies import StrategyRefused\n",
+    "from ofo_app.routes import strategies\nrouter = strategies.StrategyRefused\n",
+])
+def test_using_a_door_modules_other_names_passes(tmp_path, source):
+    routes = tmp_path / "ofo_app" / "routes"
+    routes.mkdir(parents=True)
+    (routes / "strategies.py").write_text(_DOOR_SOURCE, encoding="utf-8")
+    (routes / "user.py").write_text(source, encoding="utf-8")
+    assert transitive_scan(tmp_path) == {}, source
+
+
+def test_the_shared_door_names_are_held_names_and_the_chart_route_shares_none():
+    """#603 item 2: no stale entry (each shared name exists and really is held), and nothing of the chart route's door
+    is shared, so get_history_opener cannot be listed away."""
+    assert "ofo_app.routes.strategies" not in DOOR_SHARED
+    for module, names in DOOR_SHARED.items():
+        source = _module_source(BACKEND, module)
+        assert source and names <= held_names(source[0], module, ROUTE_DOOR[module]), module
+    chart = _module_source(BACKEND, "ofo_app.routes.strategies")
+    assert chart and "get_history_opener" in held_names(chart[0], "ofo_app.routes.strategies",
+                                                        ROUTE_DOOR["ofo_app.routes.strategies"])

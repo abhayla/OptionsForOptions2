@@ -28,7 +28,7 @@
           <tbody>
             <tr v-for="g in current" :key="g.group" class="border-b border-line align-top" data-testid="opp-row" :data-strategy-id="g.strategy_id" :data-picked="picked === String(g.strategy_id) ? 'true' : 'false'">
               <td class="py-1.5 tabular-nums" data-testid="opp-time">{{ istTime(g.shown_at) }}</td>
-              <td class="py-1.5" data-testid="opp-strategy">{{ plainName(g.strategy_name) }}</td>
+              <td class="py-1.5"><span data-testid="opp-strategy">{{ plainName(g.strategy_name) }}</span><MonitoringBadge v-if="g.has_open" :entry="monitoring.entryOf(g.strategy_id)" class="mt-1" /></td>
               <td class="py-1.5" data-testid="opp-what">
                 <p v-if="g.summary" class="font-medium" data-testid="opp-summary">{{ g.summary }}</p>
                 <template v-for="r in g.records" :key="r.id">
@@ -89,6 +89,8 @@
 </template>
 
 <script setup>
+import MonitoringBadge from '@/components/common/MonitoringBadge.vue'
+import { useMonitoringState } from '@/lib/monitoringState'
 import { computed, inject, nextTick, onMounted, reactive, ref } from 'vue'
 import ListLoadFailed from '@/components/common/ListLoadFailed.vue'
 import { RouterLink, routeLocationKey } from 'vue-router'
@@ -124,6 +126,8 @@ const pages = computed(() => {
 const current = computed(() => pages.value[pageAt.value] ?? pages.value.at(-1) ?? [])
 const rangeText = computed(() => rowsRangeText(all.value.indexOf(current.value[0]) + 1, all.value.indexOf(current.value.at(-1)) + 1, all.value.length))
 const goTo = (i) => { pageAt.value = i }
+// REQ-115 AC-6 (issue 627): a trade with an open record that the worker is not watching says so
+const monitoring = useMonitoringState(() => current.value.filter((g) => g.has_open).map((g) => g.strategy_id))
 
 // GC-MU A3: the Live Strategies card links here with ?strategy=<id>; that strategy's first row is scrolled into view
 const picked = inject(routeLocationKey, null)?.query?.strategy ?? null
