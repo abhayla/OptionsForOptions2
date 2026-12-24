@@ -2616,54 +2616,54 @@
     "A-01": {
      "at_index_zero": false,
      "breakdown": null,
-     "text": "-9.3210",
+     "text": "-9.3231",
      "unavailable_reason": null,
-     "value": "-9.3210",
+     "value": "-9.3231",
      "warning": null,
      "warning_off": null
     },
     "A-11": {
      "at_index_zero": false,
      "breakdown": null,
-     "text": "-4.3420",
+     "text": "-4.3368",
      "unavailable_reason": null,
-     "value": "-4.3420",
+     "value": "-4.3368",
      "warning": null,
      "warning_off": null
     },
     "A-26": {
      "at_index_zero": false,
      "breakdown": null,
-     "text": "-30.1730",
+     "text": "-30.1716",
      "unavailable_reason": null,
-     "value": "-30.1730",
+     "value": "-30.1716",
      "warning": null,
      "warning_off": null
     },
     "A-27": {
      "at_index_zero": false,
      "breakdown": null,
-     "text": "-30.1730",
+     "text": "-30.1716",
      "unavailable_reason": null,
-     "value": "-30.1730",
+     "value": "-30.1716",
      "warning": null,
      "warning_off": null
     },
     "A-28": {
      "at_index_zero": false,
      "breakdown": null,
-     "text": "1.7420",
+     "text": "1.7354",
      "unavailable_reason": null,
-     "value": "1.7420",
+     "value": "1.7354",
      "warning": null,
      "warning_off": null
     },
     "A-29": {
      "at_index_zero": false,
      "breakdown": null,
-     "text": "-12.9090",
+     "text": "-12.9130",
      "unavailable_reason": null,
-     "value": "-12.9090",
+     "value": "-12.9130",
      "warning": null,
      "warning_off": null
     },
@@ -2679,9 +2679,9 @@
     "A-36": {
      "at_index_zero": false,
      "breakdown": null,
-     "text": "-27.5600",
+     "text": "-27.5614",
      "unavailable_reason": null,
-     "value": "-27.5600",
+     "value": "-27.5614",
      "warning": null,
      "warning_off": null
     }
@@ -2700,54 +2700,54 @@
     "A-01": {
      "at_index_zero": false,
      "breakdown": null,
-     "text": "-0.1300",
+     "text": "-0.1223",
      "unavailable_reason": null,
-     "value": "-0.1300",
+     "value": "-0.1223",
      "warning": null,
      "warning_off": null
     },
     "A-11": {
      "at_index_zero": false,
      "breakdown": null,
-     "text": "-0.0780",
+     "text": "-0.0828",
      "unavailable_reason": null,
-     "value": "-0.0780",
+     "value": "-0.0828",
      "warning": null,
      "warning_off": null
     },
     "A-26": {
      "at_index_zero": false,
      "breakdown": null,
-     "text": "-0.0587",
+     "text": "-0.0520",
      "unavailable_reason": null,
-     "value": "-0.0587",
+     "value": "-0.0520",
      "warning": null,
      "warning_off": null
     },
     "A-27": {
      "at_index_zero": false,
      "breakdown": null,
-     "text": "-0.0587",
+     "text": "-0.0520",
      "unavailable_reason": null,
-     "value": "-0.0587",
+     "value": "-0.0520",
      "warning": null,
      "warning_off": null
     },
     "A-28": {
      "at_index_zero": false,
      "breakdown": null,
-     "text": "-0.0067",
+     "text": "-0.0110",
      "unavailable_reason": null,
-     "value": "-0.0067",
+     "value": "-0.0110",
      "warning": null,
      "warning_off": null
     },
     "A-29": {
      "at_index_zero": false,
      "breakdown": null,
-     "text": "-0.0392",
+     "text": "-0.0402",
      "unavailable_reason": null,
-     "value": "-0.0392",
+     "value": "-0.0402",
      "warning": null,
      "warning_off": null
     },
@@ -2763,9 +2763,9 @@
     "A-36": {
      "at_index_zero": false,
      "breakdown": null,
-     "text": "-0.0717",
+     "text": "-0.0694",
      "unavailable_reason": null,
-     "value": "-0.0717",
+     "value": "-0.0694",
      "warning": null,
      "warning_off": null
     }
@@ -2784,54 +2784,54 @@
     "A-01": {
      "at_index_zero": false,
      "breakdown": null,
-     "text": "1429.3110",
+     "text": "1429.3169",
      "unavailable_reason": null,
-     "value": "1429.3110",
+     "value": "1429.3169",
      "warning": null,
      "warning_off": null
     },
     "A-11": {
      "at_index_zero": false,
      "breakdown": null,
-     "text": "740.8830",
+     "text": "740.8672",
      "unavailable_reason": null,
-     "value": "740.8830",
+     "value": "740.8672",
      "warning": null,
      "warning_off": null
     },
     "A-26": {
      "at_index_zero": false,
      "breakdown": null,
-     "text": "528.5930",
+     "text": "528.5912",
      "unavailable_reason": null,
-     "value": "528.5930",
+     "value": "528.5912",
      "warning": null,
      "warning_off": null
     },
     "A-27": {
      "at_index_zero": false,
      "breakdown": null,
-     "text": "528.5930",
+     "text": "528.5912",
      "unavailable_reason": null,
-     "value": "528.5930",
+     "value": "528.5912",
      "warning": null,
      "warning_off": null
     },
     "A-28": {
      "at_index_zero": false,
      "breakdown": null,
-     "text": "214.3440",
+     "text": "214.3405",
      "unavailable_reason": null,
-     "value": "214.3440",
+     "value": "214.3405",
      "warning": null,
      "warning_off": null
     },
     "A-29": {
      "at_index_zero": false,
      "breakdown": null,
-     "text": "553.4295",
+     "text": "553.4269",
      "unavailable_reason": null,
-     "value": "553.4295",
+     "value": "553.4269",
      "warning": null,
      "warning_off": null
     },
@@ -2847,9 +2847,9 @@
     "A-36": {
      "at_index_zero": false,
      "breakdown": null,
-     "text": "892.5150",
+     "text": "892.5132",
      "unavailable_reason": null,
-     "value": "892.5150",
+     "value": "892.5132",
      "warning": null,
      "warning_off": null
     }
@@ -2868,54 +2868,54 @@
     "A-01": {
      "at_index_zero": false,
      "breakdown": null,
-     "text": "-728.6240",
+     "text": "-728.6090",
      "unavailable_reason": null,
-     "value": "-728.6240",
+     "value": "-728.6090",
      "warning": null,
      "warning_off": null
     },
     "A-11": {
      "at_index_zero": false,
      "breakdown": null,
-     "text": "-438.8930",
+     "text": "-438.8911",
      "unavailable_reason": null,
-     "value": "-438.8930",
+     "value": "-438.8911",
      "warning": null,
      "warning_off": null
     },
     "A-26": {
      "at_index_zero": false,
      "breakdown": null,
-     "text": "-292.1100",
+     "text": "-292.1033",
      "unavailable_reason": null,
-     "value": "-292.1100",
+     "value": "-292.1033",
      "warning": null,
      "warning_off": null
     },
     "A-27": {
      "at_index_zero": false,
      "breakdown": null,
-     "text": "-292.1100",
+     "text": "-292.1033",
      "unavailable_reason": null,
-     "value": "-292.1100",
+     "value": "-292.1033",
      "warning": null,
      "warning_off": null
     },
     "A-28": {
      "at_index_zero": false,
      "breakdown": null,
-     "text": "-84.3050",
+     "text": "-84.3032",
      "unavailable_reason": null,
-     "value": "-84.3050",
+     "value": "-84.3032",
      "warning": null,
      "warning_off": null
     },
     "A-29": {
      "at_index_zero": false,
      "breakdown": null,
-     "text": "-257.0165",
+     "text": "-257.0092",
      "unavailable_reason": null,
-     "value": "-257.0165",
+     "value": "-257.0092",
      "warning": null,
      "warning_off": null
     },
@@ -2931,9 +2931,9 @@
     "A-36": {
      "at_index_zero": false,
      "breakdown": null,
-     "text": "-429.7280",
+     "text": "-429.7153",
      "unavailable_reason": null,
-     "value": "-429.7280",
+     "value": "-429.7153",
      "warning": null,
      "warning_off": null
     }
@@ -3241,13 +3241,13 @@
  "days_to_expiry": 3,
  "delta_neutral": {
   "future_lots": 0,
-  "future_remaining": "-27.5600",
+  "future_remaining": "-27.5614",
   "known": true,
   "label": "Delta-neutral figures (a calculation, not a suggestion to trade)",
   "missing_leg": null,
-  "net_delta": "-27.5600",
+  "net_delta": "-27.5614",
   "option_lots": 1,
-  "option_remaining": "8.1055",
+  "option_remaining": "8.1036",
   "option_strike": "23400",
   "option_type": "CE",
   "reason": null
@@ -3393,9 +3393,9 @@
     },
     {
      "after_at_zero": false,
-     "after_text": "-9.3210",
+     "after_text": "-9.3231",
      "before_at_zero": false,
-     "before_text": "-27.5600",
+     "before_text": "-27.5614",
      "direction": "up",
      "direction_text": "up",
      "id": "net_delta",
@@ -3487,9 +3487,9 @@
     },
     {
      "after_at_zero": false,
-     "after_text": "-4.3420",
+     "after_text": "-4.3368",
      "before_at_zero": false,
-     "before_text": "-27.5600",
+     "before_text": "-27.5614",
      "direction": "up",
      "direction_text": "up",
      "id": "net_delta",
@@ -3581,9 +3581,9 @@
     },
     {
      "after_at_zero": false,
-     "after_text": "-30.1730",
+     "after_text": "-30.1716",
      "before_at_zero": false,
-     "before_text": "-27.5600",
+     "before_text": "-27.5614",
      "direction": "down",
      "direction_text": "down",
      "id": "net_delta",
@@ -3675,9 +3675,9 @@
     },
     {
      "after_at_zero": false,
-     "after_text": "-30.1730",
+     "after_text": "-30.1716",
      "before_at_zero": false,
-     "before_text": "-27.5600",
+     "before_text": "-27.5614",
      "direction": "down",
      "direction_text": "down",
      "id": "net_delta",
@@ -3769,9 +3769,9 @@
     },
     {
      "after_at_zero": false,
-     "after_text": "1.7420",
+     "after_text": "1.7354",
      "before_at_zero": false,
-     "before_text": "-27.5600",
+     "before_text": "-27.5614",
      "direction": "up",
      "direction_text": "up",
      "id": "net_delta",
@@ -3863,9 +3863,9 @@
     },
     {
      "after_at_zero": false,
-     "after_text": "-12.9090",
+     "after_text": "-12.9130",
      "before_at_zero": false,
-     "before_text": "-27.5600",
+     "before_text": "-27.5614",
      "direction": "up",
      "direction_text": "up",
      "id": "net_delta",
@@ -3959,7 +3959,7 @@
      "after_at_zero": false,
      "after_text": "Not available",
      "before_at_zero": false,
-     "before_text": "-27.5600",
+     "before_text": "-27.5614",
      "direction": "not_available",
      "direction_text": "not available",
      "id": "net_delta",
@@ -4051,9 +4051,9 @@
     },
     {
      "after_at_zero": false,
-     "after_text": "-27.5600",
+     "after_text": "-27.5614",
      "before_at_zero": false,
-     "before_text": "-27.5600",
+     "before_text": "-27.5614",
      "direction": "same",
      "direction_text": "unchanged",
      "id": "net_delta",
