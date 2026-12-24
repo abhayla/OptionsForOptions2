@@ -292,7 +292,37 @@ class WaitingTrigger:
     continued: bool  # the user answered "continue": only the price is waited for
 
 
-async def waiting(conn: Any, strategy_id: int | None = None, *, closed_too: bool = False) -> list[WaitingTrigger]:
+def _now() -> datetime.datetime:
+    return datetime.datetime.now(datetime.UTC)
+
+
+async def _day_over(conn: Any, rows: Any, now: datetime.datetime) -> list[Any]:
+    """ADR-358, ADR-355: without the rows whose wait ended with their day. A user who chose "Until the end of that day"
+    waits only on the IST day the stop was reached. The value in force when that day ended decides, so a later change
+    neither ends a wait that was kept nor brings an ended one back. A value that cannot be read keeps the wait."""
+    from ofo.adjustment.preferences import REACHED_STOP_WATCH, WATCH_END_OF_DAY  # noqa: PLC0415
+    from ofo.timeutil import IST  # noqa: PLC0415
+
+    from ofo_app import user_preferences_store  # noqa: PLC0415
+
+    ends: dict[tuple[str, datetime.datetime], bool] = {}
+    kept = []
+    for r in rows:
+        day_after = r.since.astimezone(IST).date() + datetime.timedelta(days=1)
+        over_at = datetime.datetime.combine(day_after, datetime.time(), IST)
+        if now >= over_at:
+            asked = (r.user_ref, over_at)
+            if asked not in ends:
+                ends[asked] = await user_preferences_store.value_or_default(
+                    conn, r.user_ref, REACHED_STOP_WATCH, over_at) == WATCH_END_OF_DAY
+            if ends[asked]:
+                continue
+        kept.append(r)
+    return kept
+
+
+async def waiting(conn: Any, strategy_id: int | None = None, *, closed_too: bool = False,
+                  now: datetime.datetime | None = None) -> list[WaitingTrigger]:
     """The reached stops to be set again (the record store's read: it names the record table; no quantity or price)."""
     from ofo.tracking.stops import Trigger  # noqa: PLC0415
 
@@ -301,6 +331,7 @@ async def waiting(conn: Any, strategy_id: int | None = None, *, closed_too: bool
     clause, params = scope_clause("s")
     sql = _WAITING_SQL.format(scope=clause, open="" if closed_too else _OPEN_LEG)
     rows = (await conn.execute(text(sql), {**params, "sid": strategy_id})).all()
+    rows = await _day_over(conn, rows, now or _now())
     return [WaitingTrigger(paper_trigger_store.ArmedTrigger(
         Trigger(int(r.id), int(r.strategy_id), r.kind, r.direction, Decimal(r.level),
                 None if r.contract_id is None else int(r.contract_id), r.underlying),

@@ -109,7 +109,8 @@ class HistoryRow:
     charges: Decimal | None
     fill: FillState
     rule_id: str | None  # None = "Your own change"
-    is_exit: bool = False  # ADR-255: the closing Exit all (the trade's end, not an adjustment); the screen says "Exit"
+    #: ADR-255: the closing Exit all, or (ADR-358) a part exit its owner does not count: not an adjustment; "Exit"
+    is_exit: bool = False
 
     @property
     def pending(self) -> bool:
@@ -214,10 +215,12 @@ def _booked(part: Sequence[HistoryOrder], filled: list[PaperOrder]) -> Decimal:
 
 def adjustment_history(orders: Sequence[HistoryOrder], live_prices: Mapping[str, Decimal], *,
                        adjustments_max: int | None,
-                       per_order_charges: Sequence[Decimal] | None = None) -> History:
+                       per_order_charges: Sequence[Decimal] | None = None,
+                       part_exit_counts: bool = True) -> History:
     """The rows and totals of one strategy (module docstring). ``orders`` in placement order; ``live_prices`` the
     open contracts' current prices (an absent one -> the price-dependent totals None); ``per_order_charges``
-    parallel to ``orders`` (None -> charges None)."""
+    parallel to ``orders`` (None -> charges None). ``part_exit_counts`` False (ADR-358): a batch of exits only is not
+    an adjustment (no number, ``is_exit``)."""
     _check_inputs(orders, adjustments_max, per_order_charges)
     for key, price in live_prices.items():
         if type(price) is not Decimal or not price.is_finite() or price <= 0:
@@ -232,7 +235,8 @@ def adjustment_history(orders: Sequence[HistoryOrder], live_prices: Mapping[str,
         step: Step = "settle" if kind == "settle" else "stop" if kind == "stop" else (
             "entry" if not rows else "adjustment")
         number = None
-        if step == "adjustment":
+        part_exit = not part_exit_counts and step == "adjustment" and all(o.kind == "exit" for o in part)
+        if step == "adjustment" and not part_exit:
             adjustments += 1
             number = adjustments
         fill = _row_fill(part)
@@ -241,7 +245,7 @@ def adjustment_history(orders: Sequence[HistoryOrder], live_prices: Mapping[str,
         rows.append(HistoryRow(step, number, part[0].placed_at, part,
                                trade_credit((o.side, o.price, o.quantity) for o in part if o.is_option), booked,
                                charges, fill,
-                               _row_rule(part)))
+                               _row_rule(part), is_exit=part_exit))
     options = {o.instrument_id for o in orders if o.is_option}
     totals = _totals(rows, filled, live_prices, adjustments_max, options)
     adjusting = [r.charges for r in rows if r.step == "adjustment" and not r.pending]
@@ -249,7 +253,7 @@ def adjustment_history(orders: Sequence[HistoryOrder], live_prices: Mapping[str,
     last = rows[-1] if rows else None
     closing = (last is not None and last.step == "adjustment" and not last.pending
                and all(p.net_quantity == 0 for p in net_positions(filled, {}).positions))
-    made = totals.adjustments_used - (1 if closing else 0)  # ADR-255: one count for the page, the limit and Completed
+    made = totals.adjustments_used - (1 if closing and not last.is_exit else 0)  # ADR-255: one count for the page, the limit and Completed
     if closing:
         rows[-1] = replace(rows[-1], is_exit=True)
     before_exit = cost if not closing or cost is None else (None if last.charges is None else cost - last.charges)
@@ -263,7 +267,7 @@ def _totals(rows: Sequence[HistoryRow], filled: Sequence[PaperOrder],
     done = [r for r in rows if not r.pending]
     booked = sum((r.booked for r in done if r.booked is not None), Decimal(0))
     credit = sum((r.cash for r in done), Decimal(0))
-    used = sum(1 for r in done if r.step == "adjustment")
+    used = sum(1 for r in done if r.step == "adjustment" and not r.is_exit)
     charges = None if any(r.charges is None for r in done) else sum((r.charges for r in done if r.charges is not None),
                                                                     Decimal(0))
     if not filled:  # every step pending: nothing is held, nothing booked

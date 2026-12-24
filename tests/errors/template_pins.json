@@ -2004,7 +2004,7 @@
     "reviewed": "pending owner read"
   },
   "paper_adjustment_limit": {
-    "sha256": "97090225690938b249d9b52ab22a63922334c6a2df72d4bab9ad7018afb43d25",
+    "sha256": "0f407b77d856c11f5bb22379ba2c58b37a08b9c63807fe4e3b30bde513b228c1",
     "reviewed": "pending owner read"
   },
   "paper_adjustment_limit_unread": {
@@ -5504,7 +5504,7 @@
     "reviewed": "pending owner read"
   },
   "explanation:stop_fired_note_real": {
-    "sha256": "1a8a0e7ff40627a64b8a22e947939854c272b3fcc825f065c16304e0a4839478",
+    "sha256": "2f5daaff520b6b35e1ec28424eb263edc4e168708ef5d303e534e5ea2ff8c548",
     "reviewed": "pending owner read"
   },
   "explanation:real_record_exit": {
@@ -5524,7 +5524,7 @@
     "reviewed": "pending owner read"
   },
   "explanation:real_record_stop_fired": {
-    "sha256": "e5bcb49a8b50e6ba209dc5a0b225bf7f9a74fd43811965379573a3d29ed76ff6",
+    "sha256": "f3961f2b35506cf5bdf305605506629ee4bcf004361f4c0871649d2921743f89",
     "reviewed": "pending owner read"
   },
   "explanation:real_exit_dialog": {

@@ -153,6 +153,7 @@ class Context:
     #: D-12 (ADR-320 (1)): on expiry day, trading symbol -> the engine's per-unit Decay left today (unsigned,
     #: ``unit_decay_left_today``); the Theta row then shows the position's Decay left today. None: another day
     leg_decay_left: Mapping[str, Decimal] | None = None
+    part_exits_count: bool = True  # ADR-358: the user's own choice; True is ADR-255
 
 
 @dataclass(frozen=True)
@@ -527,7 +528,10 @@ class _Rows:
         if self.b.trades and not self.b.after:  # ADR-318 (3) / ADR-255: closing every open leg is not an adjustment
             return Cell(render_explanation("adjust_cmp_adjustments_exit"), Decimal(stored), None, Decimal(stored))
         mx = self.ctx.adjustments_max  # F-93: the accepted plan's maximum, shown as "used of max"
-        used = stored + (1 if self.b.trades else 0)  # ADR-318 (2): the true count, never capped for display
+        held = {(x.type, x.strike, x.expiry, x.side): x.lots for x in self.ctx.position.legs}
+        free = not self.ctx.part_exits_count and all(  # ADR-358: a part exit this user does not count
+            x.lots <= held.get((x.type, x.strike, x.expiry, x.side), 0) for x in self.b.after)
+        used = stored + (1 if self.b.trades and not free else 0)  # ADR-318 (2): the true count, never capped
         if mx is None:
             text = render_explanation("adjust_cmp_adjustments", used=used)
         elif used > mx and self.b.trades:

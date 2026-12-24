@@ -45,6 +45,7 @@ from ofo.tracking import paper as paper_prices
 from ofo.tracking.orderbook import net_positions
 
 from ofo_app import paper_book, playbook_store, strategy_money, tracked_contracts
+from ofo_app.adjustment_readers import part_exits_count
 from ofo_app.api_models import ApiModel, CatalogueText, Identifier, Money
 from ofo_app.db import get_db
 from ofo_app.errors import ClosedRoute, Failure
@@ -242,6 +243,7 @@ async def adjustment_history(  # noqa: PLR0913 - FastAPI dependencies, one per i
     underlying = paper.identity(found[orders[0].order.contract_id])[0]
     open_ids = paper.open_ids(orders)
     plan_max = await _plan_max(db, user_ref, strategy_id, (tracked_reader, rates), ctx)
+    part_counts = await part_exits_count(db, user_ref)  # ADR-358
     links = await playbook_store.placed_links(db, user_ref, strategy_id)  # order id -> every record that placed it
     from ofo_app import position_kind, strategy_store  # noqa: PLC0415 - late: strategy_store reaches the order modules
     is_paper = position_kind.is_paper((await strategy_store.kinds_of(db, [strategy_id])).get(strategy_id))
@@ -270,7 +272,7 @@ async def adjustment_history(  # noqa: PLR0913 - FastAPI dependencies, one per i
                          rule_id=one_rule.get(o.order.placed_at) if o.order.kind not in ah.OWN_KINDS else None,
                          is_option=paper.identity(found[o.order.contract_id])[1] is not Instrument.FUT)
          for o in orders], live, adjustments_max=plan_max,
-        per_order_charges=per_order)
+        per_order_charges=per_order, part_exit_counts=part_counts)
     t = history.totals
     paused = "prices" in (t.open_reason, t.premium_reason)
     prices_reason = None
@@ -348,10 +350,12 @@ async def closed_figures_many(db: Any, user_ref: str, strategy_ids: list[int], r
     except Exception:  # noqa: BLE001 - any read failure only costs these figures
         log.warning("closed strategies %s figures could not be read", ids, exc_info=True)
         return {i: _none_figures() for i in ids}
-    return {i: _closed_one(i, by_id.get(i, ()), found, rates) for i in ids}
+    part_counts = await part_exits_count(db, user_ref)  # ADR-358, read once
+    return {i: _closed_one(i, by_id.get(i, ()), found, rates, part_counts) for i in ids}
 
 
-def _closed_one(strategy_id: int, orders: Any, found: dict, rates: ChargeRates | None) -> dict:
+def _closed_one(strategy_id: int, orders: Any, found: dict, rates: ChargeRates | None,
+                part_counts: bool) -> dict:
     if not orders:
         return _none_figures()
     try:
@@ -362,7 +366,8 @@ def _closed_one(strategy_id: int, orders: Any, found: dict, rates: ChargeRates |
                              o.order.quantity, o.order.price, o.order.kind,  # type: ignore[arg-type]
                              o.order.placed_at,
                              is_option=paper.identity(found[o.order.contract_id])[1] is not Instrument.FUT)
-             for o in orders], {}, adjustments_max=None, per_order_charges=per_order)
+             for o in orders], {}, adjustments_max=None, per_order_charges=per_order,
+            part_exit_counts=part_counts)
         t = h.totals
         after = _after(orders, found, {}, t, underlying, charges_reason, rates)  # closed: nothing open to price
     except Exception:  # noqa: BLE001 - any engine failure only costs this strategy's figures

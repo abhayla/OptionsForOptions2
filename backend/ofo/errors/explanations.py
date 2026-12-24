@@ -1254,14 +1254,15 @@ class TemplateText(SlotType):
 def _registry_texts() -> frozenset[str]:
     from ofo import settings as registry_mod
 
-    return frozenset(text for s in registry_mod.registry().values() for text in (s.label, s.what_it_changes, s.group))
+    return frozenset(text for s in registry_mod.registry().values()
+                     for text in (s.label, s.what_it_changes, s.group, *(words for _, words in s.choices)))
 
 
 _RISK_FREE_RATE_TERM = re.compile(r"risk-free (?:interest )?rate", re.IGNORECASE)
 
 
 class RegistryText(SlotType):
-    """A group name, label or "what it changes" line of the settings registry (REQ-167 AC-1; ``registry.json`` is
+    """A group name, label, choice words or "what it changes" line of the settings registry (REQ-167 AC-1; ``registry.json`` is
     code-reviewed data). Any string the registry does not hold is refused, and a held one is re-checked against the
     wording rules, so a route cannot pass its own sentence."""
 
@@ -2367,7 +2368,7 @@ _EXPLANATIONS: tuple[ExplanationTemplate, ...] = (
                         "{what}; exit stored for {count} legs at {prices}. Not sent to Zerodha. Place it in Kite.",
                         {"what": Explained, "count": Recorded, "prices": Explained}),
     ExplanationTemplate("stop_fired_note_real", "what_triggered",
-                        "{body} For a typed-in position you keep, the stop is set again once the price comes back across its level.",
+                        "{body} For a typed-in position you keep, the stop is set again once the price comes back across its level, while your Preferences keep it watching.",
                         {"body": Explained}),
     # the one line a stored record carries (the field contract's record.text), by action
     ExplanationTemplate("real_record_exit", "values_seen",
@@ -2384,7 +2385,7 @@ _EXPLANATIONS: tuple[ExplanationTemplate, ...] = (
                         "Zerodha. Place the exit in Kite.", {"time": HourMinute, "price": Explained}),
     ExplanationTemplate("real_record_stop_fired", "values_seen",
                         "Stop reached {time} at {price}. Stored as an exit record. Not sent to Zerodha. Place it in "
-                        "Kite. For a typed-in position you keep, the stop is set again once the price comes back across its level.", {"time": HourMinute, "price": Explained}),
+                        "Kite. For a typed-in position you keep, the stop is set again once the price comes back across its level, while your Preferences keep it watching.", {"time": HourMinute, "price": Explained}),
     # the Exit dialog's sentence for a real position, and what follows the press
     ExplanationTemplate("real_exit_dialog", "rule",
                         "This stores your exit in the app as a record and a reminder. It does not place an order and "
