@@ -22,6 +22,7 @@ vi.mock('@/services/api', async (importActual) => {
 import StrategyBuilderPage from '@/pages/StrategyBuilderPage.vue'
 import SummaryCards from '@/components/strategy/SummaryCards.vue'
 import ChartCard from '@/components/strategy/ChartCard.vue'
+import MoneySummary from '@/components/strategy/MoneySummary.vue'
 import { OPEN_LEGS_ONLY_TEXT } from '@/lib/targetBlock'
 import { UPDATING_NUMBERS_TEXT } from '@/lib/sharedStateText'
 import { paperBookLeg } from '@/lib/chartCard'
@@ -195,5 +196,100 @@ describe('build 977 M1: a figure describes the legs on screen', () => {
     const net = [{ contract_id: 1, instrument_id: 'a', action: 'BUY', lots: 2, planned_entry: '5.00' }, { contract_id: 2, instrument_id: 'b', action: 'SELL', lots: 1, planned_entry: '7.10' }]
     expect(legsDifferFromBook(net, [net[1], { ...net[0], lots: '2', planned_entry: '5' }])).toBe(false)
     expect(legsDifferFromBook(net, [])).toBe(true)
+  })
+  it('charges beside edited legs are never the saved trade\'s: no paper charges, the reply\'s own', async () => {
+    const own = { total: '12.34' }
+    reply = { ...reply, charges_breakdown: own }
+    book = { ...book, charges_text: '47.71', charges_paid_text: '47.71' }
+    const w = await open()
+    const money = () => w.findComponent(MoneySummary)
+    expect(money().props('paperCharges')).not.toBe(null)
+    expect(money().props('charges')).toBe(null)
+    await edit(w, EDITS['a removed leg'])
+    expect(money().props('paperCharges')).toBe(null)
+    expect(money().props('charges')).toEqual(own)
+  })
+  it('while the edited legs\' answer is slow, no line says "open legs only" beside a curve that says it includes booked', async () => {
+    const w = await open()
+    outcome = () => new Promise(() => {})
+    await edit(w, EDITS['a removed leg'])
+    expect(t(w, 'curve-booked-text').text()).toBe(`(${BOOKED})`) // the old curve, still on screen
+    expect(t(w, 'tiles-basis').text()).not.toContain('Open legs only')
+  })
+  it('with the switch just turned off and the answer slow, the line does not contradict the curve either', async () => {
+    const w = await open()
+    outcome = () => new Promise(() => {})
+    await toggleOff(w)
+    expect(t(w, 'curve-booked-text').text()).toBe(`(${BOOKED})`)
+    expect(t(w, 'tiles-basis').text()).not.toContain('Open legs only')
+  })
+})
+
+const fail = () => Promise.reject({ status: 503, message: 'x', parts: null })
+const pickLevel = async (w, level) => { state(w).pickTarget({ level }); await settle() }
+const pickDate = async (w) => { state(w).pickTarget({ dateIndex: 1 }); await settle() }
+/** Nothing that shows a figure of another leg set is left: the plain error state stands alone. */
+function expectNoFigures(w) {
+  expect(t(w, 'state-error').exists()).toBe(true)
+  for (const id of ['numbers', 'summary-cards', 'tiles-basis', 'max-loss', 'curve-booked-text']) expect(t(w, id).exists()).toBe(false)
+  expect(w.findComponent(ChartCard).exists()).toBe(false)
+  expect(w.findComponent(MoneySummary).exists()).toBe(false)
+  expect(w.text()).not.toContain(UPDATING_NUMBERS_TEXT)
+}
+describe.each([['a placed paper trade', () => {}], ['a plan with no paper book', (w) => state(w).leaveDrafts()]])('a failed request on %s', (_, prepare) => {
+  const start = async () => {
+    const w = await open()
+    prepare(w)
+    await settle()
+    await pickLevel(w, '23000')
+    expect(t(w, 'numbers').exists()).toBe(true)
+    return w
+  }
+  it.each([['level', (w) => pickLevel(w, '23100')], ['date', pickDate]])('after a leg edit, then a target %s pick: no old figure stands', async (__, pick) => {
+    const w = await start()
+    const good = outcome
+    outcome = fail
+    await edit(w, EDITS['a removed leg'])
+    expectNoFigures(w)
+    await pick(w)
+    expectNoFigures(w)
+    outcome = good
+    await pickLevel(w, '23200')
+    expect(t(w, 'max-loss').text()).toBe('Unlimited')
+  })
+  it('the edit\'s own request fails while a target is picked: no old figure stands', async () => {
+    const w = await start()
+    outcome = fail
+    await edit(w, EDITS['more lots'])
+    expectNoFigures(w)
+  })
+  it('the same legs: a failed pick keeps their figures, marked stale', async () => {
+    const w = await start()
+    outcome = fail
+    await pickLevel(w, '23100')
+    expect(t(w, 'numbers').exists()).toBe(true)
+    expect(state(w).targetStale).toBe(true)
+  })
+})
+describe('a failed request after Discard', () => {
+  it('does not bring the edited legs\' figures back over the saved trade', async () => {
+    const w = await open()
+    await pickLevel(w, '23000')
+    await edit(w, EDITS['a removed leg'])
+    outcome = fail
+    await t(w, 'paper-discard').trigger('click')
+    await settle()
+    expectNoFigures(w)
+  })
+})
+describe('the leg-edit request of a paper trade', () => {
+  it('names the book without the booked P&L, so its outcome prices the fills', async () => {
+    const w = await open()
+    const sent = []
+    answers['POST /strategies/leg-edit'] = (body) => { sent.push(body); return Promise.reject({ status: 503, message: 'x', parts: null }) }
+    state(w).editLeg({ control: 'include', index: 0, included: false })
+    await settle()
+    expect(sent.at(-1).paper_strategy_id).toBe(63)
+    expect(sent.at(-1).include_booked).toBe(false)
   })
 })

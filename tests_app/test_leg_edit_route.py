@@ -10,6 +10,7 @@ from __future__ import annotations
 import asyncio
 import datetime
 import pathlib
+import sys
 from decimal import Decimal
 
 import pytest
@@ -37,17 +38,26 @@ from ofo_app.routes.leg_edit import (
     get_move_eligibility,
 )
 from ofo_app.routes.outcome import (
+    MarketContext,
     get_answer_clock,
+    get_booked_reader,
+    get_fills_reader,
     get_margin_source,
     get_market_context,
+    get_plan_reader,
     get_settings_reader,
     load_charge_rates,
 )
 from ofo_app.routes.planned_entry import get_live_feed
 from pydantic import ValidationError
 from test_leg_picker_routes import NIFTY_ID, LateProvider, count_polls, make_feed
+from test_outcome_margin import CONDOR, RATE, VALUATION
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "tests"))
+
+from marketdata._kite_fixture import INSTRUMENTS, all_instrument_ids, new_provider, replay  # noqa: E402
+
 EXPIRY = datetime.date(2026, 10, 6)
 TODAY = datetime.date(2026, 10, 1)
 HTTP_OK, HTTP_UNPROCESSABLE = 200, 422
@@ -112,6 +122,7 @@ def post(body: dict, cat=CAT, limits=None, today=TODAY, capture=fake_capture, **
     app.dependency_overrides[get_contract_ids] = lambda: seams.get("stored", fake_contract_ids)
     app.dependency_overrides[load_charge_rates] = lambda: None
     app.dependency_overrides[get_answer_clock] = lambda: lambda: TYPED_STAMP
+    app.dependency_overrides.update(seams.get("overrides", {}))
     if "max_lots" in seams:  # GC-SET lots: the limits.max_lots value in force at this request
         in_force = {**settings_defaults(), "limits.max_lots": Decimal(seams["max_lots"])}
 
@@ -1115,3 +1126,56 @@ def test_issue_615_leg_edit_does_not_wait_again_for_an_index_it_already_holds(mo
         waited.append(len(polls))
     assert waited[0] > 0 and waited[1] == 0, waited
     read_door.read_lease().release()
+
+
+# 977 check: the leg-edit reply's outcome of a paper trade is the outcome route's own for the same legs (real replay).
+PAPER_LOTS = 20
+EXTRA_DIGITS = Decimal("0.0049")  # the book's average has more digits than the paisa the screen shows
+
+
+@pytest.mark.parametrize("include_booked", [False, True])
+def test_977_the_leg_edit_outcome_of_a_paper_trade_equals_the_outcome_routes(include_booked):
+    provider, clock, items = new_provider()
+    provider.subscribe(all_instrument_ids(items))
+    replay(provider, clock)
+    cat = Catalogue()
+    cat.load(parse_instruments_csv(INSTRUMENTS))
+    ctx = MarketContext(provider, lambda: VALUATION, RATE)
+    plan = [{"instrument_id": i, "action": a, "lots": PAPER_LOTS, "captured_at": VALUATION.isoformat(),
+             "planned_entry": f"{provider.book.get(i, VALUATION).ltp:.2f}"} for i, a in CONDOR]
+    lot = {f"{e.contract.exchange_segment}:{e.contract.exchange_token}": e.contract.lot_size for e in cat.all_entries()}
+    fills = {x["instrument_id"]: ((1 if x["action"] == "BUY" else -1) * PAPER_LOTS * lot[x["instrument_id"]],
+                                  Decimal(x["planned_entry"]) + EXTRA_DIGITS) for x in plan}
+
+    async def fills_of(_id):
+        return fills
+
+    async def booked_of(_id):
+        return Decimal("-5000.00")
+
+    async def no_plan(_id):
+        return None
+
+    paper = {"paper_strategy_id": 7, "include_booked": include_booked}
+    overrides = {get_fills_reader: lambda: fills_of, get_booked_reader: lambda: booked_of,
+                 get_plan_reader: lambda: no_plan, get_answer_clock: lambda: lambda: VALUATION}
+    body = {"legs": [x | {"base_lots": 1} for x in plan], "edit": {"control": "include", "included": True}} | paper
+    status, edited = post(body, cat=cat, today=VALUATION.date(), ctx=ctx, overrides=overrides)
+    assert status == HTTP_OK, edited
+    app = create_app()
+    app.dependency_overrides.update(overrides)
+    app.dependency_overrides[get_market_context] = lambda: ctx
+    app.dependency_overrides[get_margin_source] = lambda: None
+    app.dependency_overrides[load_charge_rates] = lambda: None
+
+    async def go():
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://t") as client:
+            return await client.post("/api/strategies/outcome", json={"underlying": "NIFTY", "legs": plan} | paper)
+
+    direct = asyncio.run(go())
+    assert direct.status_code == HTTP_OK, direct.text
+    direct, embedded = direct.json(), edited["outcome"]
+    assert direct["state"] == "COMPUTED"
+    assert embedded["summary"] == direct["summary"]
+    assert embedded.get("curve_includes_booked_text") == direct.get("curve_includes_booked_text")
+    assert (direct.get("curve_includes_booked_text") is None) is (not include_booked)

@@ -7369,6 +7369,11 @@
           "edit": {
             "$ref": "#/components/schemas/EditIn"
           },
+          "include_booked": {
+            "default": true,
+            "title": "Include Booked",
+            "type": "boolean"
+          },
           "legs": {
             "items": {
               "$ref": "#/components/schemas/EditLegIn"
@@ -7377,6 +7382,19 @@
             "minItems": 1,
             "title": "Legs",
             "type": "array"
+          },
+          "paper_strategy_id": {
+            "anyOf": [
+              {
+                "maximum": 2147483647.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paper Strategy Id"
           },
           "seq": {
             "anyOf": [

@@ -304,11 +304,18 @@ async function load() {
     applyOutcome(res.data)
   } catch (e) {
     if (isSuperseded(e) || !guard.isNewest('outcome', mine)) return // a cancelled or older request shows nothing (AC-3)
-    if ((target.target_level || target.target_at) && targetShown.value && data.value && prevState !== 'loading') {
+    const own = drawnLegs.value === legsKey() // after a failure nothing shown may belong to a leg set other than the one on screen
+    if (own && (target.target_level || target.target_at) && targetShown.value && data.value && prevState !== 'loading') {
       targetStale.value = true // a failed target request keeps the last good figures, marked stale
       targetNotLiveText.value = '' // a failure says nothing about the prices: no not-live sentence
       state.value = prevState
       return
+    }
+    if (!own) { // the older legs' answer is dropped whole, so no later step can draw it again
+      data.value = null
+      targetShown.value = null
+      targetStale.value = false
+      targetNotLiveText.value = ''
     }
     errorParts.value = e?.parts ?? NEUTRAL_PARTS
     errorAnsweredAt.value = e?.answered_at ?? null
@@ -846,6 +853,12 @@ watch([exitBlocked, paperContractsChanged, paperBusy], ([blocked]) => { // also 
 // ADR-354 (5): the book's figures are shown only while the legs on screen ARE the book's; edited legs show their own (open legs, booked out)
 const wholeTrade = computed(() => !!paperLeft.value && bookedIn.value)
 const editedWaiting = computed(() => legsEdited.value && drawnLegs.value !== legsKey()) // the reply on screen is an older leg set's: the tiles hold until theirs lands
+// "Open legs only" is said of the numbers drawn, never of ones still on their way: not while the curve on screen has booked P&L in
+const tilesBasisText = computed(() => {
+  if (wholeTrade.value) return paper.value.book.breakevens_basis_text ?? ''
+  if (editedWaiting.value || (!bookedIn.value && data.value?.curve_includes_booked_text)) return ''
+  return data.value?.summary?.charges != null ? OPEN_LEGS_ONLY_TEXT : OPEN_LEGS_ONLY_BEFORE_CHARGES_TEXT
+})
 watch(bookedIn, (now) => { if (paper.value && legs.value.length && now !== bookedAsked) loadSoon() }) // a leg-edit reply lands without a load(): the curve, its marks and the pushes follow
 // #957 (ADR-338 proposed): the "?" sentences and Reward/Risk come from the SAME served object as the tiles beside them. An older paper
 // reply without them gives no sentence, never the open legs' own
@@ -1580,7 +1593,9 @@ async function sendEdit(edit, baseLegs, shiftTotal) {
   if (!body) return
   const mine = guard.next('leg-edit') // aborts the request still in flight: a read, or the same clicks with a smaller total
   try {
-    const reply = (await api.post('/strategies/leg-edit', { ...body, ...editView(), seq: mine.seq }, { signal: mine.signal })).data
+    // a paper trade names its book, so the embedded outcome prices the fills as the outcome route does; edited legs have no booked P&L
+    const booked = edit.control === 'read' ? {} : bookedFields(paper.value?.book?.strategy_id, false)
+    const reply = (await api.post('/strategies/leg-edit', { ...body, ...booked, ...editView(), seq: mine.seq }, { signal: mine.signal })).data
     if (!guard.claim('leg-edit', reply, mine)) return
     if (edit.control === 'read') {
       // changes no leg and no number: only the contract ids, the name and the Hedge marks are taken (load() owns the outcome)
@@ -1622,7 +1637,7 @@ async function sendEdit(edit, baseLegs, shiftTotal) {
     // choice on screen and no outcome request is pending (that one is never cancelled here: its reply is checked the same way).
     if (increased) {
       load() // Increase quantity changed the legs the reply priced: the numbers for the legs now on screen
-    } else if (reply.outcome && drawable(reply.outcome) && !guard.pending.outcome) {
+    } else if (reply.outcome && drawable(reply.outcome) && !guard.pending.outcome && !(paper.value && !legsEdited.value)) {
       guard.cancel('outcome')
       clearTimeout(slowTimer)
       slow.value = false
@@ -1634,7 +1649,7 @@ async function sendEdit(edit, baseLegs, shiftTotal) {
       data.value = null
       state.value = allLeftOut() ? 'left-out' : 'unpriced'
     } else if (!guard.pending.outcome) {
-      console.debug('leg-edit outcome dropped: it does not match the legs and choice on screen')
+      console.debug('leg-edit outcome dropped: it is not the answer for the legs and choice on screen')
       load() // the numbers for the current legs and choice
     }
     syncLive()
@@ -2028,7 +2043,7 @@ const leaveGuard = useLeaveBuilder({
           </div>
 
           <!-- D-11/D-16 (ADR-209): the tiles follow the Add Booked switch; this line says which basis they are on -->
-          <p v-if="paper" class="mt-4 text-xs text-ink-muted" data-testid="tiles-basis">{{ wholeTrade ? (paper.book.breakevens_basis_text ?? '') : (data.summary?.charges != null ? OPEN_LEGS_ONLY_TEXT : OPEN_LEGS_ONLY_BEFORE_CHARGES_TEXT) }}</p>
+          <p v-if="paper" class="mt-4 text-xs text-ink-muted" data-testid="tiles-basis">{{ tilesBasisText }}</p>
           <SummaryCards
             v-model:flipped="ratioFlipped"
             class="mt-4"
@@ -2085,7 +2100,7 @@ const leaveGuard = useLeaveBuilder({
             :target-booked-text="targetShown?.includes_booked_text ?? ''"
             :target-badge="targetShown?.badge ?? null" :target-stale="targetStale" :target-stale-text="targetShown?.stale_text ?? ''" :show-badge="!!targetShown"
             :breakevens="chartBreakevens"
-            :curve-booked-text="data.curve_includes_booked_text ?? data.curve_booked_unreadable_text ?? (legsEdited && includeBooked ? OPEN_LEGS_PREFIX.trim() : '')"
+            :curve-booked-text="data.curve_includes_booked_text ?? data.curve_booked_unreadable_text ?? (legsEdited && includeBooked && !editedWaiting ? OPEN_LEGS_PREFIX.trim() : '')"
             :sd="data.standard_deviation ?? null"
             :oi="data.open_interest ?? null"
             :zoom="zoomGrid"
