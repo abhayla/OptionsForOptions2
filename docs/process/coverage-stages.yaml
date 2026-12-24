@@ -500,6 +500,7 @@ decisions:
   ADR-335: S6.7         # owner 23 Dec: warn and save a stop past the last close when the market is closed
   ADR-336: S6.7         # proposed: other held stops keep watching after a reached one; each alert its own line
   ADR-354: 4b           # the rest of the placed Max Loss: review, switch off, charges not priced, sentences (#959, proposed, pending owner read)
+  ADR-355: S6.7         # proposed: an answer or a save on one held stop ends only its own wait
 
 questions:
   Q210: 4a              # external: Zerodha's written answer; ADR-051 covers the owner's own account

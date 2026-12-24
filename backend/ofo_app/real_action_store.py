@@ -246,16 +246,16 @@ async def still_open(conn: Any, strategy_id: int, saved: Any) -> dict[int, tuple
     return open_quantities(base, records)
 
 
-#: ADR-330 (70), ADR-333 (proposed): the reached stops to be set again, read from what is already stored (no column of
-#: its own). ``f`` = the fired stop whose alert is unanswered or answered continue; ``t`` = that stop and, after an
-#: index exit, the ones the same fire disarmed (``_USED``: cancelled within seconds of it; ADR-336: a leg stop disarms
-#: no other stop of a position that has its own book). The wait ends when: the user answered exit on any reached
-#: stop of the strategy since; the leg (for an index exit, any leg) is closed; or a stop of the same kind, leg and
-#: direction was saved after the fire: by the user (it has a "stop" record), or a copy at the same level (set again, or
-#: cancelled).
-#: ``since`` is the record's time, the monitor's own clock.
-_USED = ("(t.id = f.id OR (f.kind = 'conditional_exit' AND "
-         "t.cancelled_at BETWEEN f.fired_at AND f.fired_at + INTERVAL '5 seconds'))")
+#: ADR-330 (70), ADR-333, ADR-355 (proposed): the reached stops to be set again, read from what is already stored (no
+#: column of its own). ``f`` = a fired stop; ``t`` = that stop, and any the same fire disarmed (``_USED``: cancelled
+#: within seconds of it: an index exit does, and so did a leg stop before ADR-336, so those still come back; the window
+#: is longer than a fire may take, ``paper_monitor.FIRE_TIMEOUT_SECONDS``). The answer
+#: "exit" ends the wait of the stop it was given on and of no other. A wait also ends when the leg (for an index exit,
+#: any leg) is closed, or a stop at the same kind, leg, direction and LEVEL is stored after the fire: saved again by the
+#: user, set again, or cancelled. A save at another level ends nothing. ``since`` is the record's time, the
+#: monitor's own
+#: clock.
+_USED = "(t.id = f.id OR t.cancelled_at BETWEEN f.fired_at AND f.fired_at + INTERVAL '15 seconds')"
 _SAME = ("{n}.strategy_id = t.strategy_id AND {n}.kind = t.kind AND {n}.direction = t.direction "
          "AND {n}.contract_id IS NOT DISTINCT FROM t.contract_id")
 _WAITING_SQL = (
@@ -269,13 +269,11 @@ _WAITING_SQL = (
     "AND g.kind = 'real_stop_fired' AND g.rule_id = 'stop.' || f.id "
     f"JOIN public.paper_triggers AS t ON t.strategy_id = f.strategy_id AND {_USED} "
     "JOIN public.strategies AS s ON s.id = f.strategy_id "
-    "WHERE f.fired_at IS NOT NULL AND (g.answer IS NULL OR g.answer = 'continue') AND s.deleted_at IS NULL "
-    "AND NOT EXISTS (SELECT 1 FROM public.adjustment_suggestions AS x WHERE x.strategy_id = f.strategy_id "
-    "AND x.kind = 'real_stop_fired' AND x.answer = 'exit' AND x.answered_at >= r.stored_at) "
+    "WHERE f.fired_at IS NOT NULL AND s.deleted_at IS NULL "
+    "AND (g.answer IS NULL OR g.answer = 'continue' OR (g.answer = 'exit' AND t.id <> f.id)) "
     "{open}"
     "AND NOT EXISTS (SELECT 1 FROM public.paper_triggers AS n WHERE " + _SAME.format(n="n") + " "
-    "AND n.created_at > f.fired_at AND (n.level = t.level OR EXISTS (SELECT 1 FROM public.real_action_records AS y "
-    "WHERE y.trigger_id = n.id AND y.action = 'stop'))) "
+    "AND n.created_at > f.fired_at AND n.level = t.level) "
     "AND (CAST(:sid AS BIGINT) IS NULL OR f.strategy_id = :sid) "
     "AND {scope} ORDER BY t.id")
 #: the leg (for an index exit, any leg) still has units
@@ -331,12 +329,23 @@ async def end_closed_waits(conn: Any, strategy_id: int, still: Mapping[int, tupl
 
 
 async def set_again_copies(conn: Any, strategy_id: int, old: Any, rows: Any) -> list[int]:
-    """ADR-333 (proposed): the armed copies of a reached or disarmed stop that was set again, so a Cancel pressed on an
-    out-of-date panel reaches the stop that is armed now. Only where a reached stop sent nothing (it left a
-    "stop_fired" record); elsewhere there is none."""
+    """ADR-333, ADR-355 (proposed): the later copies of a reached or disarmed stop that was set again, armed or reached
+    again and waiting, so a Cancel pressed on an out-of-date panel reaches the stop that stands now. A stop the USER
+    saved later at the same level (it has a "stop" record) is a new stop, and so is everything after it. Only where a
+    reached stop sent nothing (it left a "stop_fired" record); elsewhere there is none."""
     if old.fired_at is None and old.cancelled_at is None:
         return []
-    if all(r.action != "stop_fired" for r in await load(conn, strategy_id)):
+    records = await load(conn, strategy_id)
+    if all(r.action != "stop_fired" for r in records):
         return []
-    return [r.trigger.id for r in rows if r.fired_at is None and r.cancelled_at is None
-            and dataclasses.replace(r.trigger, id=old.trigger.id) == old.trigger]
+    saved = {r.trigger_id for r in records if r.action == "stop"}
+    held = {w.armed.trigger.id for w in await waiting(conn, strategy_id, closed_too=True)}
+    later = sorted((r for r in rows if r.trigger.id > old.trigger.id
+                    and dataclasses.replace(r.trigger, id=old.trigger.id) == old.trigger), key=lambda r: r.trigger.id)
+    copies: list[int] = []
+    for r in later:
+        if r.trigger.id in saved:
+            break
+        if (r.fired_at is None and r.cancelled_at is None) or r.trigger.id in held:
+            copies.append(r.trigger.id)
+    return copies

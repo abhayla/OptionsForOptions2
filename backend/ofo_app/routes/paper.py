@@ -2712,8 +2712,9 @@ async def cancel_paper_trigger(strategy_id: int, trigger_id: int, db: Annotated[
     try:
         for target in (trigger_id, *copies):  # already cancelled or fired: nothing to change
             await paper_trigger_store.cancel(db, strategy_id, target)
-        if await _is_waiting(db, strategy_id, trigger_id):  # ADR-333 (proposed): it must not be set again
-            await paper_trigger_store.end_wait(db, row.trigger)
+        for target in (trigger_id, *copies):  # ADR-333 (proposed): what the user cancels is never set again
+            if await _is_waiting(db, strategy_id, target):
+                await paper_trigger_store.end_wait(db, rows[target].trigger)
         await db.commit()
     except Exception:
         await db.rollback()
