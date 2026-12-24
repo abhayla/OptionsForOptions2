@@ -48,9 +48,16 @@ COMMAND_TIMEOUT_S = 35
 #: host name: that runs inline on the thread's loop, so this limit cannot end it. No caller waits for the request; an
 #: interpreter that exits normally joins its thread
 CANCEL_SEND_TIMEOUT_S = 10
-#: seconds ``close_db`` waits, in all, for the cancel requests still on their way. A process ended by a signal joins no
-#: thread (uvicorn raises SIGTERM again after its shutdown), so what is not sent by then is lost
+#: ``close_db``'s limits, in seconds. Together they are all it waits for: CLOSE_DB_LIMIT_S. First the pool's idle
+#: connections are closed (a silent one answers only at COMMAND_TIMEOUT_S, and they are closed one after another), then
+#: the close still running is cancelled, which aborts the connection it is on, and last the cancel requests still on
+#: their way are waited for. A process ended by a signal joins no thread (uvicorn raises SIGTERM again after its
+#: shutdown), so what is not sent by then is lost. These bound waits on a running event loop, not a call that blocks it
+CLOSE_DISPOSE_LIMIT_S = 4
+CLOSE_ABORT_WAIT_S = 1
 CLOSE_CANCEL_WAIT_S = 5
+CLOSE_DB_LIMIT_S = CLOSE_DISPOSE_LIMIT_S + CLOSE_ABORT_WAIT_S + CLOSE_CANCEL_WAIT_S
+CLOSE_CANCEL_POLL_S = 0.05
 #: cancel requests on their way at once, each on a thread of its own; far above the connections one process holds
 CANCEL_THREADS_MAX = 32
 CANCEL_THREAD_NAME = "ofo-pg-cancel"
@@ -251,22 +258,36 @@ async def get_db() -> AsyncIterator[AsyncSession]:
             await session.close()
 
 
-def _join_cancel_threads(limit: float) -> int:
-    """Blocks until no cancel thread is left, at most ``limit`` seconds in all; returns how many still are."""
-    deadline = time.monotonic() + limit
-    while live := [t for t in threading.enumerate() if t.name == CANCEL_THREAD_NAME]:
-        if (left := deadline - time.monotonic()) <= 0:
-            break
-        live[0].join(left)
-    return len(live)
+async def _dispose_within_limit() -> None:
+    """Disposes the pool, giving up after ``CLOSE_DISPOSE_LIMIT_S``. The connections not reached by then stay open
+    until the process ends; they are idle ones, so they hold no lock."""
+    closing = asyncio.ensure_future(get_engine().dispose())
+    done, _ = await asyncio.wait({closing}, timeout=CLOSE_DISPOSE_LIMIT_S)
+    if not done:
+        log.warning("pooled database connections not closed within %s s; left for the process to end",
+                    CLOSE_DISPOSE_LIMIT_S)
+        closing.cancel()
+        done, _ = await asyncio.wait({closing}, timeout=CLOSE_ABORT_WAIT_S)
+    if done and not closing.cancelled() and (error := closing.exception()) is not None:
+        log.warning("database pool not disposed (%s)", type(error).__name__)
+
+
+async def _wait_for_cancel_threads() -> None:
+    """Waits, at most ``CLOSE_CANCEL_WAIT_S`` in all, until no cancel thread is left. It polls on the event loop: no
+    executor thread to queue for, and no ``join``, which raises for a thread that is listed but still starting."""
+    deadline = time.monotonic() + CLOSE_CANCEL_WAIT_S
+    while live := sum(t.name == CANCEL_THREAD_NAME for t in threading.enumerate()):
+        if time.monotonic() >= deadline:
+            log.warning("%d cancel requests for abandoned statements still on their way at close", live)
+            return
+        await asyncio.sleep(CLOSE_CANCEL_POLL_S)
 
 
 async def close_db() -> None:
-    """Disposes the pool, then waits (``CLOSE_CANCEL_WAIT_S`` in all) for the cancel requests still on their way."""
+    """Disposes the pool, then waits for the cancel requests still on their way, within ``CLOSE_DB_LIMIT_S``."""
     if get_engine.cache_info().currsize:
-        await get_engine().dispose()
-    if left := await asyncio.to_thread(_join_cancel_threads, CLOSE_CANCEL_WAIT_S):
-        log.warning("%d cancel requests for abandoned statements still on their way at close", left)
+        await _dispose_within_limit()
+    await _wait_for_cancel_threads()
 
 
 def pool_maximum() -> int:

@@ -13,12 +13,28 @@ import signal
 import subprocess
 import sys
 import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from types import SimpleNamespace
 from urllib.parse import urlsplit, urlunsplit
 
 import pytest
 from asyncpg import connect_utils
-from ofo_app import catalogue_store, db, errors, order_book_store
+from ofo_app import (
+    catalogue_refresh,
+    catalogue_store,
+    db,
+    errors,
+    last_close_store,
+    live_market,
+    main,
+    order_book_store,
+    paper_monitor,
+    paper_settlement,
+    real_settlement,
+    worker_watch,
+)
 from ofo_app.config import get_settings
 from sqlalchemy import event, text
 from sqlalchemy.exc import SQLAlchemyError
@@ -479,6 +495,180 @@ async def test_close_db_waits_for_the_cancel_requests_under_one_limit_and_leaves
     assert len(ticks) > wait * 5, "the event loop was blocked"  # a tick each 0.1 s: at least half of them
     assert "2 cancel requests for abandoned statements still on their way at close" in caplog.messages
     await _cancel_threads_ended()
+
+
+@pytest.mark.parametrize("starts_after", [None, 0.3], ids=["never starts", "starts late"])
+async def test_close_db_counts_a_cancel_thread_still_starting_and_does_not_raise(monkeypatch, caplog, starts_after):
+    """``threading.enumerate`` lists a thread whose ``start`` has not finished; ``join`` on it raises RuntimeError."""
+    monkeypatch.setattr(db, "CLOSE_CANCEL_WAIT_S", wait := 1)
+    thread = threading.Thread(target=time.sleep, args=(0.1,), name=db.CANCEL_THREAD_NAME)
+    listed = threading.enumerate
+    monkeypatch.setattr(threading, "enumerate",
+                        lambda: [*listed(), *([thread] if not thread.ident else [])])
+    loop = asyncio.get_running_loop()
+    if starts_after is not None:
+        loop.call_later(starts_after, thread.start)
+    began = loop.time()
+    await db.close_db()
+    took = loop.time() - began
+    if starts_after is None:
+        assert wait - 0.1 < took < wait + 1, took
+        assert "1 cancel requests for abandoned statements still on their way at close" in caplog.messages
+    else:
+        assert starts_after < took < wait and not thread.is_alive(), took
+
+
+@pytest.mark.parametrize("pending", [False, True], ids=["no cancel request", "one on its way"])
+async def test_a_busy_default_executor_does_not_delay_close_db(monkeypatch, pending):
+    monkeypatch.setattr(db, "CLOSE_CANCEL_WAIT_S", 1)
+    release = threading.Event()
+    loop = asyncio.get_running_loop()
+    executor = ThreadPoolExecutor(max_workers=1)
+    loop.set_default_executor(executor)
+    busy = loop.run_in_executor(None, release.wait, HELD_SECONDS)
+    other = threading.Thread(target=release.wait, args=(HELD_SECONDS,), name=db.CANCEL_THREAD_NAME)
+    if pending:
+        other.start()
+    try:
+        began = loop.time()
+        await asyncio.wait_for(db.close_db(), HELD_SECONDS / 2)
+        assert loop.time() - began < (2 if pending else 0.5)
+    finally:
+        release.set()
+        await busy
+        if pending:
+            other.join()
+
+
+async def test_close_db_is_bounded_when_the_idle_connections_are_silent(proxied, monkeypatch, caplog):
+    """A graceful close of a silent connection ends only at the client limit (35 s), one connection after another."""
+    monkeypatch.setattr(db, "CLOSE_DISPOSE_LIMIT_S", limit := 2)
+    async with db.get_sessionmaker()() as a, db.get_sessionmaker()() as b:
+        await a.execute(text("SELECT 1"))
+        await b.execute(text("SELECT 1"))
+    proxied.blackhole()
+    proxied.mute_new = True
+    loop = asyncio.get_running_loop()
+    began = loop.time()
+    assert await _bounded(db.close_db()) is None
+    assert loop.time() - began < limit + db.CLOSE_ABORT_WAIT_S + 1
+    assert f"pooled database connections not closed within {limit} s; left for the process to end" in caplog.messages
+
+
+_SHUTDOWN_STEPS = {  # what main._lifespan stops, by the name each failure is logged under
+    "last_close_store": (last_close_store, "stop"), "last_close_seed": (last_close_store, "expect_seed"),
+    "worker_watch": (worker_watch, "stop"), "real_settlement": (real_settlement, "stop"),
+    "paper_settlement": (paper_settlement, "stop"), "paper_monitor": (paper_monitor, "stop"),
+    "catalogue_refresh": (catalogue_refresh, "stop"), "live_market_unset": (live_market, "set_current"),
+    "live_market": (None, "close"),
+}
+
+
+_SHUTDOWN_TASKS = (  # the six background tasks the lifespan starts, and how
+    (last_close_store, "start"), (worker_watch, "start_if"), (real_settlement, "start_if"),
+    (paper_settlement, "start"), (paper_monitor, "start"), (catalogue_refresh, "start"))
+
+
+async def _fails(*_args) -> None:
+    raise RuntimeError("boom")
+
+
+class _Market:
+    state = None
+    closed = False
+
+    async def start(self, _config) -> None:
+        pass
+
+    async def close(self) -> None:
+        self.closed = True
+
+
+def _fails_when_given_nothing(real):
+    """For the two plain calls of the shutdown: the start-up call (a true value) still works."""
+    def call(value):
+        if not value:
+            raise RuntimeError("boom")
+        real(value)
+    return call
+
+
+@pytest.fixture
+def lifespan_parts(monkeypatch):
+    """The real ``main._lifespan`` with everything it starts replaced: what was started, closed and called."""
+    tasks: dict[str, asyncio.Task] = {}
+    markets: list[_Market] = []
+    closes: list[str] = []
+
+    def starter(name):
+        def start(*_args):
+            tasks[name] = asyncio.create_task(asyncio.sleep(HELD_SECONDS))
+            return tasks[name]
+        return start
+
+    def market():
+        markets.append(_Market())
+        return markets[-1]
+
+    async def verified() -> None:
+        pass
+
+    async def close_db() -> None:
+        closes.append("close_db")
+
+    monkeypatch.setattr(main._egress, "installed", lambda: True)
+    monkeypatch.setattr(main, "verify_pool_budget", verified)
+    monkeypatch.setattr(main, "close_db", close_db)
+    monkeypatch.setattr(live_market, "live_requested", lambda: True)
+    monkeypatch.setattr(live_market, "LiveMarket", market)
+    monkeypatch.setattr(live_market, "_current", None)
+    monkeypatch.setattr(catalogue_refresh, "refresh_requested", lambda: True)
+    for module, attr in _SHUTDOWN_TASKS:
+        monkeypatch.setattr(module, attr, starter(module.__name__.rsplit(".", 1)[1]))
+    yield SimpleNamespace(tasks=tasks, markets=markets, closes=closes)
+    for task in tasks.values():
+        task.cancel()
+
+
+@pytest.mark.parametrize("exit_by", ["shutdown", "error at yield"])
+@pytest.mark.parametrize("broken", list(_SHUTDOWN_STEPS))
+async def test_a_failing_shutdown_step_skips_no_other_step_and_not_close_db(monkeypatch, caplog, lifespan_parts,
+                                                                          broken, exit_by):
+    module, attr = _SHUTDOWN_STEPS[broken]
+    if broken in ("last_close_seed", "live_market_unset"):
+        real = last_close_store.expect_seed if broken == "last_close_seed" else live_market.set_current
+        monkeypatch.setattr(module, attr, _fails_when_given_nothing(real))
+    else:
+        monkeypatch.setattr(module or _Market, attr, _fails)
+    app = SimpleNamespace(state=SimpleNamespace(broker=SimpleNamespace(config=None)))
+
+    async def serve():
+        async with main._lifespan(app):
+            if exit_by == "error at yield":
+                raise KeyError("served")
+
+    with pytest.raises(KeyError) if exit_by == "error at yield" else contextlib.nullcontext():
+        await serve()
+    tasks = lifespan_parts.tasks
+    assert lifespan_parts.closes == ["close_db"]
+    assert broken == "live_market" or lifespan_parts.markets[0].closed
+    assert len(tasks) == len(_SHUTDOWN_TASKS)
+    assert [n for n, t in tasks.items() if not t.done()] == ([broken] if broken in tasks else [])
+    assert f"shutdown step {broken} failed: RuntimeError" in caplog.messages
+
+
+async def test_the_last_close_store_is_closed_even_when_its_task_had_failed():
+    closed = []
+
+    async def fails():
+        raise RuntimeError("boom")
+
+    task = asyncio.create_task(fails())
+    task._ofo_store = SimpleNamespace(close=lambda: closed.append(True))
+    await asyncio.wait({task})
+    with pytest.raises(RuntimeError):
+        await last_close_store.stop(task)
+    assert closed
 
 
 async def test_a_cancel_thread_that_cannot_start_is_logged_and_the_caller_answered(proxied, monkeypatch, caplog):

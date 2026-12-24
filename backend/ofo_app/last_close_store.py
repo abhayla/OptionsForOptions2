@@ -471,11 +471,13 @@ async def stop(task: asyncio.Task[None] | None) -> None:
     if task is None:
         return
     task.cancel()
-    with contextlib.suppress(asyncio.CancelledError):
-        await task
-    store = getattr(task, "_ofo_store", None)
-    if store is not None:
-        await asyncio.to_thread(store.close)
+    try:
+        with contextlib.suppress(asyncio.CancelledError):
+            await task
+    finally:  # the store's own connections are closed even when its task had failed
+        store = getattr(task, "_ofo_store", None)
+        if store is not None:
+            await asyncio.to_thread(store.close)
 
 
 # ---- the one-time seed command ------------------------------------------------------------------------------------
