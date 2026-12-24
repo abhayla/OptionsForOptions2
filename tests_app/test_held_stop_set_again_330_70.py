@@ -88,12 +88,13 @@ async def test_the_exit_answer_sets_nothing_again(db, notified, broker):  # noqa
     assert await _stops(db, stored.id) == []
 
 
-async def test_a_stop_the_user_sets_replaces_the_waiting_one(db, notified, broker):  # noqa: F811
+async def test_a_stop_the_user_sets_at_another_level_drops_no_waiting_one(db, notified, broker):  # noqa: F811
     app, stored, ids, _first, market, keys, monitor = await _fired(db)
     start = market.at
-    mine = await _leg_stop(app, stored.id, ids[0], "150.00")
+    mine = await _leg_stop(app, stored.id, ids[0], "150.00")  # ADR-355: 120 was neither changed nor removed
     await _tick(market, monitor, keys[0], "119.00", start + 10 * MINUTE)
-    assert [r.trigger.id for r in await _stops(db, stored.id)] == [mine]
+    stands = {(r.trigger.id == mine, r.trigger.level) for r in await _stops(db, stored.id)}
+    assert stands == {(True, Decimal("150.00")), (False, Decimal("120.00"))}
 
 
 async def test_a_leg_closed_while_waiting_gets_no_stop(db, notified, broker):  # noqa: F811
@@ -164,7 +165,7 @@ async def test_a_closed_leg_waits_for_nothing(db, notified, broker):  # noqa: F8
     assert await real_action_store.waiting(db) == []
 
 
-async def test_exit_on_a_later_alert_ends_the_earlier_wait_too(db, notified, broker):  # noqa: F811
+async def test_exit_on_a_later_alert_leaves_the_earlier_wait(db, notified, broker):  # noqa: F811
     app, stored, ids, _first, market, keys, monitor = await _fired(db)
     start = market.at
     second = await _leg_stop(app, stored.id, ids[2])
@@ -174,7 +175,8 @@ async def test_exit_on_a_later_alert_ends_the_earlier_wait_too(db, notified, bro
     assert await monitor.step() == 1
     newest = max(await aa.unanswered(db, stored.user_ref), key=lambda a: a.id)
     await aa.answer(db, stored.user_ref, newest.id, "exit", market.at)
-    assert await real_action_store.waiting(db) == [], second
+    left = [w.armed.trigger.contract_id for w in await real_action_store.waiting(db)]
+    assert left == [ids[0]], second  # ADR-355: the answer was on the later stop only
 
 
 async def test_a_waiting_stop_can_be_cancelled_like_an_armed_one(db, notified, broker):  # noqa: F811

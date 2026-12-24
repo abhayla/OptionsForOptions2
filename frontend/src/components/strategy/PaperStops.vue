@@ -77,8 +77,9 @@ const againText = (list, what) => (list.length === 1
 const legGoneText = (l) => {
   if (props.kind !== 'real') return null
   const onLeg = (t) => t.kind === 'leg_stop' && String(t.contract_id) === String(l.contractId)
-  if (armed(onLeg)) return null
   const soon = waitingOf(onLeg)
+  // ADR-355 (pending owner read): another stop on the leg is armed, yet the reached one is not watching: say which
+  if (armed(onLeg)) return soon.length ? `Not watching now: ${soon.map((t) => `${t.direction} ${t.level_text}`).join(', ')}. ${againText(soon, 'the price')}` : null
   if (soon.length) return `No stop on this leg now. ${againText(soon, 'the price')}`
   const own = firedAt(onLeg)
   if (own) return `No stop on this leg now. Its stop was reached at ${istStamp(own)}.`
@@ -86,8 +87,9 @@ const legGoneText = (l) => {
   return exit ? `No stop on this leg now. The conditional exit was reached at ${istStamp(exit)}.` : null
 }
 const exitGoneText = computed(() => {
-  if (props.kind !== 'real' || armed(isExit)) return null
+  if (props.kind !== 'real') return null
   const soon = waitingOf(isExit)
+  if (armed(isExit)) return soon.length ? `Not watching now: ${soon.map((t) => `${t.direction} ${t.level_text}`).join(', ')}. ${againText(soon, props.underlying || 'the index')}` : null
   if (soon.length) return `No conditional exit now. ${againText(soon, props.underlying || 'the index')}`
   const at = firedAt(isExit)
   return at ? `No conditional exit now. One was reached at ${istStamp(at)}.` : null

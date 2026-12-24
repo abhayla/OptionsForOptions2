@@ -195,6 +195,7 @@ class PaperMonitor:
         self._standing: list[int] = []  # the standing hold's fan-out handles (open paper legs + their indexes)
         self._watch: dict[str, list[_Watch]] = {}
         self._waiting: list[tuple[_Watch, datetime.datetime]] = []  # reached stops to set again
+        self._reached_at: dict[int, datetime.datetime] = {}  # when each was reached: no older price sets it again
         self._exits: list[_Watch] = []  # every armed index exit, whether or not a feed holds its index
         self._index_age: datetime.timedelta | None = None  # the index age rule in force
         self._index_age_at: float | None = None  # monotonic time it was last read
@@ -289,6 +290,7 @@ class PaperMonitor:
             self._waiting = [] if feed is None else [
                 (_Watch(x.armed, self._key_of(feed, x.armed, found)),
                  x.since if x.continued else x.since + REARM_AFTER) for x in waiting]
+            self._reached_at = {x.armed.trigger.id: x.since for x in waiting}
             extra.update(w.key for w, _ in self._waiting if w.key)
             self._exits = [_Watch(a, self._key_of(feed, a, found)) for a in armed]  # index exits AND leg stops
             live_ids = {w.armed.trigger.id for w in self._exits}
@@ -497,32 +499,35 @@ class PaperMonitor:
             await triggers.add(session, t.strategy_id, triggers.NewTrigger(
                 t.kind, t.direction, t.level, contract_id=t.contract_id, underlying=t.underlying))
 
-    async def _rearm_pass(self, feed: LiveFeed, now: datetime.datetime) -> None:
+    async def _rearm_pass(self, feed: LiveFeed, now: datetime.datetime,
+                          readings: monitoring_state.Readings | None) -> None:
         """The polled reading of each reached stop whose waiting time is over (a tick is judged in ``on_quote``)."""
         for w, after in tuple(self._waiting):
             if now < after:
                 continue
             t = w.armed.trigger
-            reading = await (self._index_reading(feed, w.armed.underlying, now, None)
-                             if t.kind == "conditional_exit" else self._leg_reading(feed, w.key, now, None))
-            if reading is not None:
+            reading = await (self._index_reading(feed, w.armed.underlying, now, readings)
+                             if t.kind == "conditional_exit" else self._leg_reading(feed, w.key, now, readings))
+            if reading is not None and reading.at >= self._reached_at.get(t.id, reading.at):
                 await self._rearm_if_back(w, reading.value, now)
 
-    async def _rearm_if_back(self, w: _Watch, value: Decimal, now: datetime.datetime) -> None:
+    async def _rearm_if_back(self, w: _Watch, value: Decimal, now: datetime.datetime) -> bool:
         """ADR-330 (70), ADR-333 (proposed): set the reached stop again, at the same level, once the waiting time is
-        over and the price is back on the safe side (a price still past it would fire at once, over and over)."""
+        over and the price is back on the safe side (a price still past it would fire at once, over and over).
+        True: set."""
         a, t = w.armed, w.armed.trigger
         if stops.crossed(t, paper.Price(w.key, paper.LIVE, value, now)):
-            return
+            return False
         try:  # bounded like a fire: a held row lock never stalls the judging of every other stop
             await asyncio.wait_for(self._set_again(a), FIRE_TIMEOUT_SECONDS)
         except asyncio.CancelledError:
             raise
         except Exception as exc:  # noqa: BLE001 - rolled back: still waiting, tried again on the next reading
             log.error("paper trigger %s not set again: %s", t.id, type(exc).__name__)
-            return
+            return False
         self._waiting = [(x, after) for x, after in self._waiting if x.armed.trigger.id != t.id]
         self._dirty = True
+        return True
 
     async def on_quote(self, quote: NormalizedQuote) -> int:
         watching = self._watch.get(quote.instrument_id) or []
@@ -538,9 +543,19 @@ class PaperMonitor:
             return 0
         if price.price is None:  # a stale or missing price is not a reading
             return 0
+        again = False
         for w, after in waiting:
             if now >= after:
-                await self._rearm_if_back(w, price.price, now)
+                again = await self._rearm_if_back(w, price.price, now) or again
+        if again:  # the stop just set watches from the NEXT quote, which may be in this same batch
+            try:
+                await self.reload()
+            except asyncio.CancelledError:
+                raise
+            except Exception as exc:  # noqa: BLE001 - the next pass reads again
+                log.error("paper exits not read after a stop was set again: %s", type(exc).__name__)
+                self._dirty = True
+            watching = self._watch.get(quote.instrument_id) or []
         # a tick is one reading: the same judge as the polled reading (index exits and leg stops alike)
         return await self._exits_with_reading(watching, _Reading(price.price, quote.timestamp, "feed"), now,
                                               polled=False)
@@ -633,7 +648,7 @@ class PaperMonitor:
             judged = list(self._exits)
             client = _bus_client()
             readings = None
-            if client is not None and judged:  # the worker's prices: one read of its snapshot per pass
+            if client is not None and (judged or self._waiting):  # the worker's prices: one read of its snapshot per pass
                 await self._read_index_age()
                 readings = await monitoring_state.read_readings(client, now)
             groups: dict[tuple[str, str], list[_Watch]] = {}
@@ -648,7 +663,7 @@ class PaperMonitor:
                 elif reading.source != OWN_FEED:  # this feed's own quote is judged tick by tick (``on_quote``), once
                     fired += await self._exits_with_reading(group, reading, now, polled=True)
             self._report_blocked(judged, not_run)
-            await self._rearm_pass(feed, now)
+            await self._rearm_pass(feed, now, readings)
         self._report_not_applicable(not_run)  # FE4 (N3): the one place, whatever the branch (open, closed, no feed)
         await self._report_exits(judged, not_run, now)
         return fired
