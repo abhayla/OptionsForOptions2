@@ -48,7 +48,8 @@ async def _look(db, monkeypatch, t, quoted, worker=(ms.PAUSED, "waiting_settleme
         market.tick(t.keys[name], PRICE[name])
     market.tick(INDEX, "22900.00")
     await monitor.step()
-    client.data[ms.key()] = ms.encode([ms.Entry(t.sid, *worker, "", now, exits_off=(MONEY, DAY))], now)
+    state, reason = worker
+    client.data[ms.key()] = ms.encode([ms.Entry(t.sid, state, reason, "", now, exits_off=(MONEY, DAY))], now)
     found = await ms.read_states(client, [t.sid], now, heartbeat=_fresh)
     (out,) = compose(found, [t.sid], now)
     print("SAID", out.watch_state, out.reason_text, out.exits_off_text)
