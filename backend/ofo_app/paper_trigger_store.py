@@ -50,7 +50,8 @@ _ORDERS_OF = text("SELECT id, strategy_id, contract_id, side, quantity, price, k
                   "trigger_id FROM public.paper_orders WHERE strategy_id = ANY(:ids) ORDER BY strategy_id, id")
 _CLAIM = text("UPDATE public.paper_triggers SET fired_at = clock_timestamp() "
               "WHERE id = :id AND fired_at IS NULL AND cancelled_at IS NULL RETURNING id")
-_ARMED_NOW = text("SELECT 1 FROM public.paper_triggers WHERE id = :id AND fired_at IS NULL AND cancelled_at IS NULL")
+_ARMED_NOW = text("SELECT 1 FROM public.paper_triggers WHERE id = :id "
+                  "AND fired_at IS NULL AND cancelled_at IS NULL")
 _CANCEL = text("UPDATE public.paper_triggers SET cancelled_at = clock_timestamp() "
                "WHERE strategy_id = :sid AND (CAST(:id AS BIGINT) IS NULL OR id = :id) "
                "AND fired_at IS NULL AND cancelled_at IS NULL RETURNING id")

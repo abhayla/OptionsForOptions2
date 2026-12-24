@@ -19,12 +19,14 @@ from ofo.settings import calc
 from ofo.settings import defaults as default_settings
 from ofo.strategy import stored_form as sf
 from ofo.timeutil import IST
+from ofo.tracking import paper
 from ofo.tracking.orderbook import net_positions
 from ofo_app import actionable_alerts as aa
 from ofo_app import held_entry_store, paper_settlement, paper_store, tracked_contracts
 from ofo_app import paper_trigger_store as triggers
 from ofo_app import strategy_store as store
 from ofo_app.catalogue_store import apply_update, parse_rows_naming_the_row
+from ofo_app.paper_monitor import PaperMonitor
 from sqlalchemy import text
 from test_paper_monitor import (  # noqa: F401 - fixture
     _DELIST_SQL,
@@ -56,7 +58,8 @@ CONTRACTS = {
     "near_pe": (953703, NEAR, "22550", "PE"), "far_pe": (939880, FAR, "22550", "PE"),
     "near_ce_up": (953704, NEAR, "22700", "CE"), "far_ce_up": (939881, FAR, "22700", "CE"),
 }
-PRICE = {"far_ce": "452.35", "near_ce": "370.45", "near_pe": "0.10", "far_pe": "61.20", "near_ce_up": "221.00", "far_ce_up": "310.00"}
+PRICE = {"far_ce": "452.35", "near_ce": "370.45", "near_pe": "0.10", "far_pe": "61.20", "near_ce_up": "221.00",
+         "far_ce_up": "310.00"}
 NEAR_CE, FAR_CE = "NIFTY 3 Nov 22550 CE", "NIFTY 9 Nov 22550 CE"
 FAR_CE_UP = "NIFTY 9 Nov 22700 CE"
 WAITING = (f"{NEAR_CE} has expired: settlement price not available. It stays open here until the official index close "
@@ -296,7 +299,8 @@ async def test_a_held_position_records_the_exit_for_the_live_legs_only_and_place
     ((_title, message),) = await _alerts(db, t.sid)
     print("MESSAGE", message)
     assert f"This exit covers only the legs still trading. {WAITING}" in message
-    assert f"An expired leg was cover for {FAR_CE}, which you sold; that sold leg now has units with no cover" in message
+    assert (f"An expired leg was cover for {FAR_CE}, which you sold; that sold leg now has units with no cover and is "
+            "among the legs of this exit.") in message
     legs = (await db.execute(text("SELECT legs::text FROM public.real_action_records WHERE strategy_id = :s"),
                              {"s": t.sid})).scalar_one()
     assert str(t.ids["far_ce"]) in legs and str(t.ids["near_ce"]) not in legs
@@ -327,7 +331,7 @@ async def _message(db, legs, quoted, extra=()) -> str:
 
 
 async def test_a_sold_leg_a_live_bought_leg_still_covers_is_not_named(db):
-    """F1: bought 3 Nov 22550 CE expired, bought 9 Nov 22550 CE, sold 9 Nov 22700 CE, 65 each: 65 of 65 units covered."""
+    """F1: bought 3 Nov 22550 CE expired, bought 9 Nov 22550 CE, sold 9 Nov 22700 CE, 65 each: all covered."""
     message = await _message(db, [("near_ce", "BUY", "194.40"), ("far_ce", "BUY", "282.70"),
                                   ("far_ce_up", "SELL", "150.00")], ["far_ce", "far_ce_up"])
     assert message.endswith(f"Only the legs still trading were exited. {WAITING}")
@@ -372,7 +376,6 @@ async def test_an_exit_already_fired_or_cancelled_elsewhere_is_told_nothing(db, 
         assert await triggers.claim_fire(db, tid)
     else:
         assert await triggers.cancel(db, t.sid, tid) == [tid]
-    from ofo.tracking import paper
     done = await monitor._fire(watch, paper.Price("NIFTY", paper.LIVE, D("22800.00"), MORNING_AFTER), MORNING_AFTER)
     assert done == {"cancelled": {tid}, "fired": set()}  # never watched again
     assert await _all_expired(db, t.sid) == [] and await _not_run(db, t.sid) == []
@@ -385,7 +388,6 @@ async def test_a_leg_settled_just_before_the_exit_is_not_said_to_wait(db, monkey
 
     async def read(underlying, expiry):
         return CLOSE if (underlying, expiry) == ("NIFTY", NEAR) else None
-    from ofo_app.paper_monitor import PaperMonitor
     index_at_fire = PaperMonitor._index_at_fire
 
     async def settled_meanwhile(self, *args):
