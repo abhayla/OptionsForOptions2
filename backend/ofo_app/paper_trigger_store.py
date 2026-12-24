@@ -64,7 +64,8 @@ _ALERTS_SQL = ("SELECT a.id, a.strategy_id, a.trigger_id, a.created_at, a.title,
 _UNREAD_SQL = ("SELECT count(*) FROM public.paper_alerts AS a JOIN public.strategies AS s ON s.id = a.strategy_id "
                "WHERE s.user_ref = :user_ref AND s.deleted_at IS NULL AND a.read_at IS NULL AND {scope}")
 _READ_ALL_SQL = ("UPDATE public.paper_alerts AS a SET read_at = clock_timestamp() FROM public.strategies AS s "
-                 "WHERE s.id = a.strategy_id AND s.user_ref = :user_ref AND a.read_at IS NULL AND {scope}")
+                 "WHERE s.id = a.strategy_id AND s.user_ref = :user_ref AND s.deleted_at IS NULL "
+                 "AND a.read_at IS NULL AND {scope}")
 
 
 def _scoped(sql: str) -> tuple[Any, dict]:
