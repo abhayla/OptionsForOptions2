@@ -741,10 +741,13 @@ class PaperMonitor:
             targets = [t.contract_id] if t.kind == "leg_stop" else sorted(open_net)
             found = {c.contract_id: c for c in await tracked_contracts.resolve(
                 session, sorted(open_net) if t.close_wing else targets)}
-            wing = self._wing_now(t, open_net, found)  # ADR-257: resolved at FIRE time from the open book
+            # ADR-257: resolved at FIRE time from the open book; ``kept``: a wing another sold leg needs (ADR-345 (2))
+            wing, wing_quantity, kept = self._wing_now(t, open_net, found)
+            worker: dict[int, _Reading] = {}
             if wing is not None:
                 targets.append(wing)
-            prices = self._exit_prices(feed, a, w, price, targets, found)
+                worker = await self._worker_leg_reading(wing, found, now)
+            prices = self._exit_prices(feed, a, w, price, targets, found, worker)
             if isinstance(prices, _NoPrice):  # a contract without a live price: not yet, the trigger stays armed
                 await self._tell_exit_not_run(session, a, prices, found, now)  # #732: once a day, never blocks
                 return None
@@ -755,7 +758,7 @@ class PaperMonitor:
             done = await paper_exit.exit_strategy(
                 session, user_ref=a.user_ref, strategy_id=t.strategy_id, kind="stop", prices=prices, placed_at=now,
                 only=[t.contract_id] if t.kind == "leg_stop" else sorted, reason=str(reason), trigger_id=t.id,
-                closes="locked" if wing is None else self._wing_closes(t.contract_id, wing, open_net),
+                closes="locked" if wing is None else self._wing_closes(t.contract_id, wing, open_net, wing_quantity),
                 before_write=lambda: triggers.claim_fire(session, t.id),
                 write=lambda orders: paper_store.place(session, a.user_ref, t.strategy_id, orders, entry=None))
             if not isinstance(done, paper_exit.Exited):
@@ -771,9 +774,10 @@ class PaperMonitor:
             # ADR-257: the one-leg max-loss figure is not true once the wing went too, so no line then
             line = None if wing is not None else await self._max_loss_line(
                 session, a, t, held_then, net_then, prices, now, texts)
-            if t.close_wing and wing is None:  # ADR-257: the message says the wing was already gone
-                line = (render_explanation("paper_stop_wing_gone") if line is None
-                        else render_explanation("paper_stop_wing_gone_with_line", line=line))
+            if t.close_wing and wing is None:  # ADR-257: the message says why only the sold leg closed
+                why = "paper_stop_wing_kept" if kept else "paper_stop_wing_gone"
+                line = (render_explanation(why) if line is None
+                        else render_explanation(f"{why}_with_line", line=line))
             # ADR-330 (3b), owner Q2: the fired exit is an informational message (History + pop-up, never the bell),
             # raised through the one alert module in this same transaction
             values: dict[str, Any] = {"body": body} if line is None else {"body": body, "line": line}
@@ -973,24 +977,43 @@ class PaperMonitor:
 
     @staticmethod
     def _wing_now(t: stops.Trigger, open_net: Mapping[int, int],
-                  found: Mapping[int, tracked_contracts.TrackedContract]) -> int | None:
+                  found: Mapping[int, tracked_contracts.TrackedContract]) -> tuple[int | None, int, bool]:
+        """(the wing to close, its units, a wing is open but another sold leg needs it)."""
         if not t.close_wing:
-            return None
+            return None, 0, False
         legs = {cid: (Instrument(c.stored.listed.contract.instrument_type), c.stored.listed.contract.strike,
                       c.stored.listed.contract.expiry) for cid, c in found.items() if c.stored is not None}
-        return leg_stops.wing_of(t.contract_id, open_net, legs)  # type: ignore[arg-type]
+        sold = t.contract_id
+        wing = leg_stops.wing_of(sold, open_net, legs)  # type: ignore[arg-type]
+        if wing is None:
+            return None, 0, leg_stops.nearest_wing(sold, open_net, legs) is not None  # type: ignore[arg-type]
+        return wing, leg_stops.wing_close_quantity(sold, wing, open_net, legs), False  # type: ignore[arg-type]
 
     @staticmethod
-    def _wing_closes(sold: int, wing: int, open_net: Mapping[int, int]) -> list[Close]:
-        """The sold leg whole, the wing by no more than the sold quantity (ADR-345)."""
+    def _wing_closes(sold: int, wing: int, open_net: Mapping[int, int], units: int) -> list[Close]:
+        """The sold leg whole, the wing by its spare units only (ADR-345 (2))."""
         whole = open_legs_to_close(open_net, [sold, wing])
-        return [whole[0], dataclasses.replace(whole[1], quantity=min(whole[0].quantity, whole[1].quantity))]
+        return [whole[0], dataclasses.replace(whole[1], quantity=units)]
+
+    async def _worker_leg_reading(self, contract: int, found: Mapping[int, tracked_contracts.TrackedContract],
+                                  now: datetime.datetime) -> dict[int, _Reading]:
+        """The worker's reading of one leg, as the sold leg may be judged on (``_leg_reading``); none: empty."""
+        client = _bus_client()
+        key = found[contract].feed_key
+        if client is None or key is None:
+            return {}
+        readings = await monitoring_state.read_readings(client, now)
+        held = None if readings is None else readings.leg(key, now)
+        if held is None or not _is_paise(held.value):
+            return {}
+        return {contract: _Reading(held.value, held.at, held.source)}
 
     def _exit_prices(self, feed: LiveFeed, a: triggers.ArmedTrigger, w: _Watch,  # noqa: PLR0913
                      price: paper.Price, targets: list[int],
-                     found: dict[int, tracked_contracts.TrackedContract]) -> dict[int, Decimal] | _NoPrice:
+                     found: dict[int, tracked_contracts.TrackedContract],
+                     worker: Mapping[int, _Reading] | None = None) -> dict[int, Decimal] | _NoPrice:
         given: dict[int, Decimal] = {}
-        if a.trigger.kind == "leg_stop":  # the stop's own leg at the tick; its wing (ADR-257) from the provider read
+        if a.trigger.kind == "leg_stop":  # the stop's own leg at the tick; its wing (ADR-257) read below
             if price.price is None:
                 return _NoPrice(targets[0])
             given, targets = {targets[0]: price.price}, targets[1:]
@@ -1004,9 +1027,15 @@ class PaperMonitor:
         out: dict[int, Decimal] = {}
         for c, k in keys.items():
             p = answers.get(k)  # type: ignore[arg-type]
-            if p is None or not paper.is_live(p) or p.price is None:
+            own = p is not None and paper.is_live(p) and p.price is not None
+            other = (worker or {}).get(c)
+            # the newer of the two, as for the sold leg
+            if other is not None and (not own or p.at is None or other.at > p.at):  # type: ignore[union-attr]
+                out[c] = other.value
+            elif own:
+                out[c] = p.price  # type: ignore[union-attr, assignment]
+            else:
                 return _NoPrice(c)
-            out[c] = p.price
         return {**given, **out}
 
     @staticmethod

@@ -2091,6 +2091,18 @@
     "sha256": "3077abbf3a24952fd13aa63c8cb140cc8359dec9c98e9aa88e8ef21deedb95b8",
     "reviewed": "pending owner read"
   },
+  "explanation:paper_stop_closes_wing_kept": {
+    "sha256": "f81f3299a364a994ffae4d017be524a91ceddc3e9cd4cb060e87f0ce5d12a73f",
+    "reviewed": "pending owner read"
+  },
+  "explanation:paper_stop_wing_kept": {
+    "sha256": "cceff30dc9c5cd338e2a18aaf2350346c9f1136c3e286972d159490e112b0bca",
+    "reviewed": "pending owner read"
+  },
+  "explanation:paper_stop_wing_kept_with_line": {
+    "sha256": "4d498e1d72afdd8ad0fd4b235d57a3cc1251de5cefc80305fe667a812afd4d7b",
+    "reviewed": "pending owner read"
+  },
   "explanation:paper_stop_wing_gone": {
     "sha256": "352773d78a61584cc2df7238adba3d9f832af9441332a9449b5a20f300f640db",
     "reviewed": "pending owner read"

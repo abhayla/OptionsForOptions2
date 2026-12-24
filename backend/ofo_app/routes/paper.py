@@ -2448,8 +2448,10 @@ def _records_of_copies(records: Any, rows: Any, have: dict[int, Any]) -> dict[in
     return found
 
 
-async def _wings(db: Any, book: Sequence[paper_store.StoredOrder]) -> tuple[dict[int, int], dict[int, Any]]:
-    """ADR-257: (open sold leg -> its wing, contract -> shown name) of the open book."""
+async def _wings(db: Any, book: Sequence[paper_store.StoredOrder]
+                 ) -> tuple[dict[int, int], dict[int, Any], set[int]]:
+    """ADR-257: (open sold leg -> its wing, contract -> shown name, sold legs whose wing another sold leg needs) of
+    the open book."""
     net = {int(p.instrument_id): p.net_quantity
            for p in net_positions(_paper(book), {}).positions if p.net_quantity} if book else {}
     legs: dict[int, tuple[str, Any, Any]] = {}
@@ -2460,15 +2462,19 @@ async def _wings(db: Any, book: Sequence[paper_store.StoredOrder]) -> tuple[dict
             legs[c.contract_id] = (instrument, strike, expiry)
             names[c.contract_id] = display_contract((name, instrument, strike, expiry))
     pairs = {cid: paper_leg_stops.wing_of(cid, net, legs) for cid in net}
-    return {sold: wing for sold, wing in pairs.items() if wing is not None}, names
+    kept = {cid for cid, wing in pairs.items()
+            if wing is None and paper_leg_stops.nearest_wing(cid, net, legs) is not None}
+    return {sold: wing for sold, wing in pairs.items() if wing is not None}, names, kept
 
 
-def _closes_text(trigger: Any, wings: Mapping[int, int], names: Mapping[int, Any]) -> Any:
+def _closes_text(trigger: Any, wings: Mapping[int, int], names: Mapping[int, Any], kept: Collection[int]) -> Any:
     leg = names.get(trigger.contract_id)
     if trigger.kind != "leg_stop" or leg is None:
         return None
     wing = wings.get(trigger.contract_id)
     if trigger.close_wing:
+        if trigger.contract_id in kept:
+            return render_explanation("paper_stop_closes_wing_kept", leg=leg)
         return (render_explanation("paper_stop_closes_wing_gone", leg=leg) if wing is None
                 else render_explanation("paper_stop_closes_wing", leg=leg, wing=names[wing]))
     return None if wing is None else render_explanation("paper_stop_closes_leg_only", leg=leg)
@@ -2497,11 +2503,12 @@ async def _triggers_out(db: Any, strategy_id: int, user_ref: str, already_set: b
     # ADR-257: a paper position only (a real one sends nothing, an unreadable one has no live stop)
     wings: dict[int, int] = {}
     names: dict[int, Any] = {}
+    kept: set[int] = set()
     ticked = False  # read only where a box is shown
     if position_kind.is_paper(kind):
         try:
             async with db.begin_nested():
-                wings, names = await _wings(db, book)
+                wings, names, kept = await _wings(db, book)
                 if wings:
                     ticked = await _close_wing_default(db, user_ref)
         except SQLAlchemyError:  # fail closed: no box, no closes line; a committed stop is still answered
@@ -2547,7 +2554,7 @@ async def _triggers_out(db: Any, strategy_id: int, user_ref: str, already_set: b
         "not_applicable_text": position_kind.line_of(kind) if off and _state(r) == "armed" else None,
         "stored_not_sent": position_kind.takes_records(kind) or None,
         "record": real_action_store.record_out(recs.get(r.trigger.id)),
-        "closes_text": _closes_text(r.trigger, wings, names) if _state(r) == "armed" else None}
+        "closes_text": _closes_text(r.trigger, wings, names, kept) if _state(r) == "armed" else None}
         for r in rows if r.cancelled_at != r.created_at]})  # a row saved cancelled only ends a wait (ADR-333)
 
 
@@ -2745,9 +2752,14 @@ async def add_paper_triggers(strategy_id: int, body: TriggerIn, db: Annotated[An
     armed = {(r.trigger.kind, r.trigger.direction, r.trigger.level, r.trigger.contract_id): r.trigger
              for r in await paper_trigger_store.list_for(db, strategy_id) if _state(r) == "armed"}
     if body.kind == "leg_stop" and position_kind.is_paper(kind):  # ADR-257: the tick is kept only where a wing is
-        wings, _ = await _wings(db, await paper_store.load(db, strategy_id))
+        wings, *_ = await _wings(db, await paper_store.load(db, strategy_id))
         wanted = await _close_wing_default(db, user_ref) if body.close_wing is None else body.close_wing
-        new = [dataclasses.replace(n, close_wing=wanted and n.contract_id in wings) for n in new]
+        for i, n in enumerate(new):
+            old = armed.get((n.kind, n.direction, n.level, n.contract_id))
+            # the identical armed stop keeps its stored choice (its wing may be gone only for a moment)
+            keep = old is not None and body.close_wing in (None, old.close_wing)
+            new[i] = dataclasses.replace(
+                n, close_wing=old.close_wing if keep else wanted and n.contract_id in wings)
     fresh = []
     replaced: list[int] = []  # the same stop saved with the other tick takes the old one's place
     for n in new:
@@ -2768,8 +2780,8 @@ async def add_paper_triggers(strategy_id: int, body: TriggerIn, db: Annotated[An
         await db.rollback()
         raise
     paper_monitor.notify()
-    return await _answer_after_commit(db, strategy_id, user_ref, already_set=not fresh, already_armed=duplicate, kind=kind,
-                                      past_close=past_close)
+    return await _answer_after_commit(db, strategy_id, user_ref, already_set=not fresh, already_armed=duplicate,
+                                      kind=kind, past_close=past_close)
 
 
 async def _record_stop(db: Any, user_ref: str, stored: Any, new: paper_trigger_store.NewTrigger,

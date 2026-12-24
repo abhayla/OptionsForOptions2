@@ -28,7 +28,8 @@ STOP_LINE_TEMPLATES = (
     # Lane RA2 item 9: the lines a FIRED leg stop stores (Lane FE3 ids; the monitor passed them itself until now)
     "paper_leg_stop_fired", "paper_leg_stop_fired_unlimited", "paper_leg_stop_fired_unknown",
     "paper_exit_fired_loss", "paper_exit_fired_less_protected",
-    "paper_stop_wing_gone_with_line", "paper_stop_wing_gone")  # ADR-257
+    "paper_stop_wing_gone_with_line", "paper_stop_wing_gone",
+    "paper_stop_wing_kept_with_line", "paper_stop_wing_kept")  # ADR-257
 
 
 def restore_alert_body(stored: str) -> ExplanationText:
