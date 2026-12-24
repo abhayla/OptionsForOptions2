@@ -10,6 +10,7 @@ and gets IST attached; Kite sends no OI change, IV or Greeks, so those are None 
 """
 from __future__ import annotations
 
+import copy
 import datetime
 import json
 import logging
@@ -89,6 +90,30 @@ class KiteProvider(MarketDataProvider):
         self._sent: set[int] = set()
         self._released: set[int] = set()  # Kite was told to drop these: a late tick never brings a quote back
         self.counters: Counter = Counter()
+
+    def fork(self, *, clock: Callable[[], datetime.datetime]) -> KiteProvider:
+        """An independent provider holding what this one holds now, on its own clock and with no listener. Every
+        container and object that changes after construction is copied; the contracts, quotes and depth in them are
+        frozen values and are shared (no recorded frame is read again)."""
+        other = copy.copy(self)
+        other._detach(clock)
+        return other
+
+    def _detach(self, clock: Callable[[], datetime.datetime]) -> None:
+        """Run on a fresh shallow copy only (``fork``): gives it its own of everything that changes."""
+        self._clock = clock
+        self._master = list(self._master)
+        self._by_token = dict(self._by_token)
+        self._token_of = dict(self._token_of)
+        self._index_id = dict(self._index_id)
+        self._future_id = dict(self._future_id)
+        self.feed = self.feed.fork()
+        self.book = self.book.fork(self.feed)
+        self._listener = None
+        self._wanted = set(self._wanted)
+        self._sent = set(self._sent)
+        self._released = set(self._released)
+        self.counters = Counter(self.counters)
 
     @staticmethod
     def _contract_id(lc: ListedContract) -> str:
