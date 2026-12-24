@@ -13,6 +13,10 @@ The value of key K for user U at time T (each answer state has a test in tests_a
 - a stored value (the user's or the admin's) the registry now refuses (its range was narrowed): PreferencesError /
   SettingsError - fail closed, never a silent fall back.
 
+A key the admin has locked (ADR-264 (2), "Users may change this" off; ``settings_store.locked_keys`` at T) answers
+the admin default ("default", ``locked``) whatever U stored; U's rows are kept and answer again once it is on. A save
+or reset of a locked key is refused. A lock state that cannot be read fails the read: no own value is answered.
+
 Every query is keyed by ``user_ref``: no function here reads or writes without it. Writes take effect at the database
 clock now; a reset is a new row with value NULL, never a delete. Transaction control stays with the caller.
 
@@ -42,6 +46,7 @@ from ofo_app import settings_store
 log = logging.getLogger(__name__)
 MAX_NOTE = 500
 CAP_ABOVE_ADMIN = "preference_above_admin_cap"
+LOCKED = "preference_locked"
 #: the registry prefix of the order defaults (two layers: admin default -> user)
 ORDER_PREFIX = "orders."
 #: the order defaults the order screen starts from (contract "Your adjustment settings" step 3); the registry's
@@ -85,6 +90,7 @@ class Answer:
     source: Literal["yours", "default"]
     admin_default: Decimal
     since: datetime.datetime | None  # when the user's own value took effect; None for "default"
+    locked: bool = False  # ADR-264 (2): "Users may change this" is off
 
 
 def preference_keys() -> tuple[str, ...]:
@@ -133,7 +139,8 @@ async def answers(session: Session, user_ref: str, at: datetime.datetime | None 
     admin = await settings_store.settings_in_force(session, at)  # fail closed on a refused admin value
     own: dict[str, StoredPreference] = {}
     known = registry_mod.registry()
-    closed = set(preference_keys())
+    locked = await settings_store.locked_keys(session, at)
+    closed = set(preference_keys()) - locked  # a locked key's own value is never read (kept in the store)
     for r in (await session.execute(_IN_FORCE, {"user": user, "at": at})).all():
         if r.key not in closed:
             continue  # a retired key: never read
@@ -152,7 +159,7 @@ async def answers(session: Session, user_ref: str, at: datetime.datetime | None 
         if mine is not None and mine.value is not None:
             out[key] = Answer(key, mine.value, "yours", admin[key], mine.effective_from)
         else:
-            out[key] = Answer(key, admin[key], "default", admin[key], None)
+            out[key] = Answer(key, admin[key], "default", admin[key], None, key in locked)
     return out
 
 
@@ -163,7 +170,8 @@ class UserValues(dict):
 
     def __init__(self, found: Mapping[str, Answer]) -> None:
         super().__init__({k: a.value for k, a in found.items()})
-        self.own: dict[str, Decimal] = {k: a.value for k, a in found.items() if a.source == "yours"}
+        self.own = layers.OwnValues({k: a.value for k, a in found.items() if a.source == "yours"},
+                                    locked=frozenset(k for k, a in found.items() if a.locked))
         #: the admin default of every key (ADR-243: the admin layer of ``adjustments.roll_basis``), same read
         self.admin: dict[str, Decimal] = {k: a.admin_default for k, a in found.items()}
 
@@ -211,11 +219,18 @@ async def _insert(session: Session, user: str, key: str, value: Decimal | None, 
     return StoredPreference(key, value, now, note)
 
 
+async def _refuse_locked(session: Session, key: str) -> None:
+    if key in await settings_store.locked_keys(session):
+        label = registry_mod.registry()[key].label
+        raise SettingRefused(LOCKED, f"{label} is set by your administrator, so your own value cannot be changed.")
+
+
 async def set_preference(session: Session, user_ref: str, key: str, value: str, note: str = "") -> StoredPreference:
     """The user's own value from now: a known preference key and a decimal STRING within the registry entry's range
     (SettingRefused with the readable reason otherwise)."""
     user = _user(user_ref)
     preference(key)
+    await _refuse_locked(session, key)
     parsed = registry_mod.validate(key, value)
     if key in alert_presets.CAP_KEYS:
         ceiling = await cap_ceiling(session, key)
@@ -233,6 +248,7 @@ async def reset_preference(session: Session, user_ref: str, key: str, note: str 
     """From now the user follows the admin default again: a new row with value NULL (never a delete)."""
     user = _user(user_ref)
     preference(key)
+    await _refuse_locked(session, key)
     return await _insert(session, user, key, None, note)
 
 

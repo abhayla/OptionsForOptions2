@@ -40,6 +40,11 @@ from ofo_app import audit_store
 
 MAX_NOTE = 500
 AUDIT_ACTION = "app_setting_set"
+#: ADR-264 (2): the admin's "Users may change this" switch of setting K is stored as rows of the key ``userlock.K``
+#: (1 = users may change it; anything else = locked). No registry key starts with this, so the readers of settings
+#: ignore these rows; no row = users may change it.
+LOCK_PREFIX = "userlock."
+MAY_CHANGE = Decimal(1)
 
 _NOW = text("SELECT clock_timestamp()")
 _IN_FORCE = text(
@@ -52,6 +57,13 @@ _IN_FORCE = text(
 _HISTORY = text(
     "SELECT key, value, effective_from, set_by, note, created_at FROM public.app_settings "
     "ORDER BY key, effective_from DESC"
+)
+_LOCKS = text(
+    """
+    SELECT DISTINCT ON (key) key, value
+    FROM public.app_settings WHERE effective_from <= :at AND starts_with(key, :prefix)
+    ORDER BY key, effective_from DESC
+    """
 )
 _INSERT = text(
     """
@@ -177,6 +189,42 @@ async def add_setting(session: AsyncSession | AsyncConnection, key: str, value: 
                                  correlation_id=correlation_id,
                                  payload={"action": AUDIT_ACTION, "reason": reason})
     return StoredSetting(key, parsed, effective_from, set_by, note)
+
+
+async def locked_keys(session: AsyncSession | AsyncConnection,
+                      at: datetime.datetime | None = None) -> frozenset[str]:
+    """The settings a user may not change at ``at`` (default: the database clock). A stored switch value other than 1
+    counts as locked (fail closed); a read that fails raises, so no user value is answered without knowing."""
+    if at is None:
+        at = await database_now(session)
+    rows = (await session.execute(_LOCKS, {"at": at, "prefix": LOCK_PREFIX})).all()
+    return frozenset(r.key.removeprefix(LOCK_PREFIX) for r in rows if r.value != MAY_CHANGE)
+
+
+async def set_user_change(session: AsyncSession | AsyncConnection, key: str, allowed: bool, *,  # noqa: PLR0913
+                          set_by: str, correlation_id: str, note: str = "") -> None:
+    """The admin turns "Users may change this" on or off from now: one dated row and one audit event in one savepoint.
+    The caller has checked that ``key`` is a setting a user can override."""
+    if not isinstance(note, str) or len(note) > MAX_NOTE:
+        raise SettingRefused("setting_note_too_long", f"The note must be at most {MAX_NOTE} characters.")
+    if not isinstance(set_by, str) or not set_by.strip():
+        raise SettingRefused("setting_no_admin", "A setting change needs the admin who made it.")
+    if not isinstance(correlation_id, str) or not correlation_id.strip():
+        raise SettingRefused("setting_no_correlation", "A setting change needs the request's correlation id.")
+    now = await database_now(session)
+    reason = f"{LOCK_PREFIX}{key}: users may change = {'on' if allowed else 'off'} from {now.isoformat()}"
+    if note:
+        reason += f"; note: {note}"
+    async with session.begin_nested():
+        try:
+            await session.execute(_INSERT, {"key": LOCK_PREFIX + key, "value": Decimal(int(allowed)),
+                                            "effective_from": now, "set_by": set_by, "note": note})
+        except IntegrityError:
+            raise SettingRefused("setting_same_time",
+                                 "Another value already takes effect at exactly that time; try again.") from None
+        await audit_store.append(session, EventType.ADMIN_CHANGE_RECORDED, actor=set_by,
+                                 correlation_id=correlation_id,
+                                 payload={"action": AUDIT_ACTION, "reason": reason})
 
 
 def as_mapping(rows: Mapping[str, StoredSetting]) -> dict[str, Decimal]:

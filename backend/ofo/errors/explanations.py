@@ -2758,6 +2758,10 @@ _EXPLANATIONS: tuple[ExplanationTemplate, ...] = (
                         "Index {index} is within {threshold}% of the open legs' breakeven before charges {level} ({distance}% away).",
                         {"index": Recorded, "threshold": Recorded, "level": Recorded, "distance": Recorded}),
     ExplanationTemplate("adjust_preference_refused_unknown", "rule", "There is no adjustment preference with that name."),
+    # ADR-264 (2): the admin turned "Users may change this" off (pending owner read)
+    ExplanationTemplate("adjust_preference_refused_locked", "rule",
+                        "{label} is set by your administrator, so your own value cannot be changed.",
+                        {"label": RegistryText}),
     # GC-ALERT1 (REQ-170 AC-6): a user may lower an alert daily limit, never raise it above the admin's
     ExplanationTemplate("adjust_preference_refused_above_cap", "rule",
                         "{label} can be at most {limit}, the limit your administrator set. Enter {limit} or less.",

@@ -58,8 +58,9 @@ def _own(body: Mapping) -> Mapping:
 def _effective(values: Mapping, body: Mapping) -> dict:
     """The roll settings in force on one trade: its own where they read as a number, else the user's."""
     out = dict(values)
+    locked = getattr(getattr(values, "own", None), "locked", ())  # ADR-264 (2): the admin value, not the plan's
     for key, raw in _own(body).items():
-        if key in CHECKED:
+        if key in CHECKED and key not in locked:
             try:
                 out[key] = Decimal(str(raw))
             except (InvalidOperation, ValueError):
