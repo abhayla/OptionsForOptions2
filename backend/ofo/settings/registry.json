@@ -783,7 +783,6 @@
     },
     {
       "key": "adjustments.reached_stop_watch",
-      "offered": false,
       "group": "Adjustment defaults",
       "label": "How long a reached stop keeps watching",
       "unit": "choice",
@@ -795,7 +794,7 @@
         ["1", "Until I act on it"],
         ["2", "Until the end of that day"]
       ],
-      "what_it_changes": "Whether a stop that has been reached on a typed-in position goes on watching on later days, or stops at the end of the day it was reached.",
+      "what_it_changes": "Whether a stop that has been reached on a typed-in position goes on waiting to be set again on later days, or only until the end of the day it was reached; after that the leg has no stop until you set one.",
       "source": "ADR-358, ADR-355, ADR-333 (5); was never typed in code (new in ADR-358)"
     },
     {

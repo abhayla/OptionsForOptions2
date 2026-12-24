@@ -37,6 +37,7 @@ COMPARE_STEPS: Final = "adjustments.compare_steps"
 COMPARE_MOVE_SMALL: Final = "adjustments.compare_move_small"
 COMPARE_MOVE_LARGE: Final = "adjustments.compare_move_large"
 REACHED_STOP_WATCH: Final = "adjustments.reached_stop_watch"  # ADR-358
+WATCH_END_OF_DAY: Final = 2  # its registry.json choice "Until the end of that day"
 STOP_RESET_WAIT_MINUTES: Final = "adjustments.stop_reset_wait_minutes"  # ADR-358
 ENTRY_QUIET_MINUTES: Final = "adjustments.entry_quiet_minutes"  # ADR-358
 MISSED_TIME_EXIT: Final = "adjustments.missed_time_exit"  # ADR-358

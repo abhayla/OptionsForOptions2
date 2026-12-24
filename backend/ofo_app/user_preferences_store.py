@@ -174,12 +174,14 @@ async def values_for(session: Session, user_ref: str, at: datetime.datetime | No
     return UserValues(await answers(session, user_ref, at))
 
 
-async def value_or_default(session: Session, user_ref: str, key: str) -> Decimal:
-    """ADR-358: one behaviour setting for one user (admin default, then the user's own). A value that cannot be read
+async def value_or_default(session: Session, user_ref: str, key: str,
+                           at: datetime.datetime | None = None) -> Decimal:
+    """ADR-358: one behaviour setting for one user (admin default, then the user's own), in force at ``at``
+    (default: now). A value that cannot be read
     behaves as the registry default (logged): it never stops the check, the page or the order that asked."""
     try:
         async with session.begin_nested():  # a failed read leaves the caller's transaction usable
-            return (await values_for(session, user_ref))[key]
+            return (await values_for(session, user_ref, at))[key]
     except Exception:  # noqa: BLE001 - any failure of the read is the default
         log.warning("setting %s could not be read; its default is used", key, exc_info=True)
         return registry_mod.registry()[key].default
