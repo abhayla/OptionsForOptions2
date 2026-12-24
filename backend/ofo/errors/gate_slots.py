@@ -349,7 +349,7 @@ _MAX_NAMES = 64  # one paper order request carries at most 64 orders
 
 
 class ContractNames(SlotType):
-    """One to eight contracts as the screens print them, joined with "and"."""
+    """One to 64 contracts as the screens print them, joined with "and"."""
 
     @staticmethod
     def validate(value: object) -> None:

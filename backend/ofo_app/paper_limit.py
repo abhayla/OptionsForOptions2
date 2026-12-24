@@ -225,28 +225,34 @@ refuse_real_exit = refuse_real_position  # the I-158 name (tracking exit, tests)
 
 
 async def refuse_sold_left_bare(db: Any, user_ref: str, strategy_id: int, book: Sequence[Any], added: int) -> None:
-    """ADR-330 (71): on paper, an order with an exit is refused when selling out its bought lots would leave more sold
-    lots without a protecting bought lot (``ofo.engine.extremes.exit_risk``, the one count). Judged after the order's
-    new legs and its buy-backs, so a new sale in the same order cannot hide a dropped bought leg.
-    ``book`` is the stored book, its last ``added`` orders this request's. A typed-in position is exempt: its exit
-    records what was already done at the broker."""
-    from ofo.engine.extremes import exit_risk  # noqa: PLC0415
+    """ADR-330 (71): on paper, an order that sells out bought lots is refused when it leaves more sold lots bare
+    (``ofo.engine.extremes.naked_sold``, the one count) than BOTH the book held before it AND the same order without
+    those sales would. The first lets an exit pass beside a sale that was already bare; the second stops a new sale in
+    the same order hiding a dropped bought leg. ``book`` is the stored book, its last ``added`` orders this request's.
+    A typed-in position is exempt: its exit records what was already done at the broker."""
+    from ofo.engine.extremes import naked_sold  # noqa: PLC0415
 
     from ofo_app import strategy_store  # noqa: PLC0415 - it imports the route layer
     from ofo_app.routes.paper import names_and_terms  # noqa: PLC0415 - the one reader of names and terms
 
     new = [r.order for r in book[-added:]]
-    exits = [o.as_paper() for o in new if o.kind == "exit" and o.side == "SELL"]  # only these drop protection
-    if not exits or await strategy_store.is_held(db, strategy_id):
+    sells = any(o.kind == "exit" and o.side == "SELL" for o in new)  # only these drop protection
+    if not sells or await strategy_store.is_held(db, strategy_id):
         return
     underlying = (await strategy_store.load(db, user_ref, strategy_id)).saved.definition.underlying
     names, terms = await names_and_terms(db, underlying, book)
     stored = [r.order.as_paper() for r in book[:-added]]
-    before = stored + [o.as_paper() for o in new if not (o.kind == "exit" and o.side == "SELL")]
-    bare = exit_risk(before, exits, terms, priced=False).exposed
-    if bare:
-        raise StrategyRefused("paper_exit_leaves_sold_bare", Failure.CONFLICT,
-                              message=render("paper_exit_leaves_sold_bare", legs=tuple(str(names[c]) for c in bare)))
+    kept = stored + [o.as_paper() for o in new if not (o.kind == "exit" and o.side == "SELL")]
+    after, was, without = (naked_sold(rows, terms) for rows in ([r.order.as_paper() for r in book], stored, kept))
+    if after is None or was is None or without is None:  # a future leg: not countable, and this door takes none
+        return
+    grew = {k for k in after if after[k] > max(was[k], without[k])}
+    if not grew:
+        return
+    net = net_positions([r.order.as_paper() for r in book], {}).positions
+    bare = [p.instrument_id for p in net if p.net_quantity < 0 and terms[p.instrument_id].instrument in grew]
+    raise StrategyRefused("paper_exit_leaves_sold_bare", Failure.CONFLICT,
+                          message=render("paper_exit_leaves_sold_bare", legs=tuple(str(names[c]) for c in bare)))
 
 
 async def place_checked(db: Any, user_ref: str, strategy_id: int, orders: Sequence[Any], *,  # noqa: PLR0913

@@ -89,3 +89,24 @@ async def test_a_new_sale_in_the_same_order_does_not_hide_a_dropped_wing(db, bro
 def test_the_refusal_names_as_many_sold_contracts_as_one_order_can_leave():
     names = tuple(f"NIFTY 13 Oct {22000 + 50 * i} CE" for i in range(64))
     assert names[-1] in render("paper_exit_leaves_sold_bare", legs=names).what_happened
+
+
+async def test_reselling_the_wings_own_strike_as_it_is_exited_is_refused(db, broker):  # noqa: F811
+    app, stored, ids = await _paper(db)
+    _, bought = _legs(stored)
+    before = await _post_count(app, stored.id)
+    resold = {**_order(stored, ids, bought, "exit"), "kind": "add"}
+    reply = await _send(app, stored.id, [_order(stored, ids, bought, "exit"), resold])
+    assert reply.status_code == HTTPStatus.CONFLICT, reply.text[:400]
+    assert await _post_count(app, stored.id) == before
+
+
+async def test_closing_one_spread_beside_a_sale_that_was_already_bare_is_stored(db, broker):  # noqa: F811
+    app, stored, ids = await _paper(db)
+    sold, bought = _legs(stored)
+    other = (await db.execute(text(
+        "SELECT id FROM public.catalogue_contracts c WHERE EXISTS (SELECT 1 FROM public.catalogue_contracts s "
+        "WHERE s.id = :sold AND c.name = s.name AND c.expiry = s.expiry AND c.instrument_type = s.instrument_type) "
+        "AND c.id <> ALL(:ids) ORDER BY c.strike LIMIT 1"), {"sold": ids[sold], "ids": list(ids)})).scalar_one()
+    await _post_orders(app, stored.id, [{**_order(stored, ids, sold, "add"), "contract_id": int(other)}])
+    await _post_orders(app, stored.id, [_order(stored, ids, sold, "exit"), _order(stored, ids, bought, "exit")])
