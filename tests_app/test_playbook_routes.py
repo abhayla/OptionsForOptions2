@@ -212,7 +212,7 @@ async def test_delete_of_a_playbook_that_is_not_active_says_nothing_about_the_sy
     assert deleted.json() == {"deleted": True, "active_now_system": False, "message": None}
 
 
-async def test_delete_goes_through_and_names_the_number_to_change_when_the_standard_alerts_clash(api):  # ADR-356
+async def test_delete_goes_through_and_names_the_number_to_change_when_the_standard_alerts_clash(api):  # ADR-357
     # A number is saved only if it clears every type's active alerts, so every type needs its own narrow playbook.
     made = {}
     for key in [t["key"] for t in (await api.call("GET", "/api/playbooks/types")).json()["types"]]:

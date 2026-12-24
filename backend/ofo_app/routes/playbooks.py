@@ -227,7 +227,7 @@ async def refuse_alert_over_roll(db: Any, user_ref: str, body: object, *, before
 
 
 async def _system_again(db: Any, user_ref: str, type_key: str) -> str:
-    """What the delete of an active playbook says. ADR-356: the delete always goes through; where the alerts that now
+    """What the delete of an active playbook says. ADR-357: the delete always goes through; where the alerts that now
     apply clash with the roll setting, each clash is named with the number to change."""
     name = SHOWN_NAMES[type_key]
     body = await roll_setting_check.active_body(db, user_ref, type_key)

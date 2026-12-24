@@ -2686,7 +2686,7 @@ _EXPLANATIONS: tuple[ExplanationTemplate, ...] = (
     # GC-ADJ2 step 1A (REQ-158 AC-4): deleting the active playbook says the system one is active again
     ExplanationTemplate("playbook_system_active_again", "values_seen", "{type}: the system playbook is active again",
                         {"type": PlaybookTypeName}),
-    # ADR-356 (proposed, issue 955): the alerts that take over after a delete clash with the roll setting
+    # ADR-357 (proposed, issue 955): the alerts that take over after a delete clash with the roll setting
     ExplanationTemplate("playbook_deleted_alert_clash", "values_seen",
                         "{type}: the system playbook is active again. {first}",
                         {"type": PlaybookTypeName, "first": Explained}),
