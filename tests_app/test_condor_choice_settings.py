@@ -16,8 +16,10 @@ sys.path.insert(0, str(ROOT / "tests"))
 sys.path.insert(0, str(ROOT / "tests_app"))
 
 from ofo import settings as registry_mod  # noqa: E402
+from ofo.settings import layers  # noqa: E402
 from ofo_app import settings_store  # noqa: E402
 from ofo_app import user_preferences_store as store  # noqa: E402
+from ofo_app.paper_monitor import REARM_AFTER  # noqa: E402
 from test_strategy_store import _client  # noqa: E402
 from test_strategy_tracking import _setup  # noqa: E402
 from test_user_preferences import PREFS, db  # noqa: E402, F401
@@ -31,7 +33,7 @@ NEW = {  # key -> the default (ADR-358)
     "adjustments.missed_time_exit": "1", "adjustments.two_expiry_day_basis": "1",
     "adjustments.true_after_adjustment": "1", "adjustments.stop_after_adjustment": "1",
     "adjustments.part_exit_counts": "1", "adjustments.side_closed": "1",
-    "adjustments.attach_active_playbook": "1", "adjustments.suggestion_order": "1",
+    "adjustments.attach_active_playbook": "1", "adjustments.suggestion_order": "2",
     "adjustments.stop_closes_wing": "1",
 }
 #: the ones whose behaviour is built (their "offered": false line is gone)
@@ -51,6 +53,17 @@ def test_the_twelve_are_registered_with_their_defaults_and_not_offered():
     assert {k: registry_mod.plain(reg[k].default) for k in NEW} == NEW
     assert {k for k, s in reg.items() if not s.offered} == set(NEW) - BUILT
     assert set(NEW) & set(store.preference_keys()) == BUILT
+
+
+def test_the_defaults_follow_the_accepted_decisions_and_the_words_say_what_happens():
+    reg = registry_mod.registry()
+    words = {k: dict(reg[k].choices).get(reg[k].default) for k in NEW}
+    assert words["adjustments.suggestion_order"] == "Cost or credit"  # ADR-248 (accepted)
+    assert words["adjustments.stop_closes_wing"] == "Ticked"  # ADR-257 (accepted)
+    assert "A stop already saved is not changed" in reg["adjustments.stop_closes_wing"].what_it_changes
+    wait = reg["adjustments.stop_reset_wait_minutes"]
+    assert wait.default == D(REARM_AFTER.seconds // 60)
+    assert "After you answer continue there is no wait" in wait.what_it_changes
 
 
 async def test_an_unoffered_key_is_not_listed_and_a_save_is_refused(db):  # noqa: F811
@@ -98,3 +111,12 @@ async def test_no_admin_lock_exists_a_user_still_changes_a_value_the_admin_set(d
     assert set(listed) == {"key", "label", "unit", "type", "what_it_changes", "value", "source", "admin_default",
                            "min", "max", "since", "history", "choices"}
     assert saved.status_code == HTTPStatus.OK
+
+
+def test_a_plan_cannot_write_a_hidden_setting(monkeypatch):
+    """Even once a key is in THREE_LAYER_KEYS, "offered": false keeps a plan from storing it."""
+    monkeypatch.setattr(layers, "THREE_LAYER_KEYS", (*layers.THREE_LAYER_KEYS, KEY))
+    with pytest.raises(ValueError, match="not a setting a strategy can change"):
+        layers.check_plan_settings({KEY: "2"})
+    _offer(monkeypatch, KEY)
+    assert layers.check_plan_settings({KEY: "2"}) == {KEY: "2"}

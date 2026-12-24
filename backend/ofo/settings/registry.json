@@ -802,14 +802,14 @@
       "key": "adjustments.stop_reset_wait_minutes",
       "offered": false,
       "group": "Adjustment defaults",
-      "label": "Minutes before a reached stop is set again",
+      "label": "Minutes an unanswered reached stop waits",
       "unit": "minutes",
       "type": "integer",
       "min": "0",
       "max": "375",
       "default": "5",
-      "what_it_changes": "After a stop fires and you keep the trade, the minutes to wait before the same stop can be set again.",
-      "source": "ADR-358, ADR-330 (70), ADR-333 (1); was never typed in code (new in ADR-358)"
+      "what_it_changes": "On a typed-in position, the minutes a reached stop waits for your answer before it can be set again. After you answer continue there is no wait. In both cases it is set again only once the price is back across its level.",
+      "source": "ADR-358, ADR-330 (70), ADR-333 (1); was never a setting (the 5 minutes are still typed in code as REARM_AFTER in ofo_app/paper_monitor.py)"
     },
     {
       "key": "adjustments.entry_quiet_minutes",
@@ -821,7 +821,7 @@
       "max": "375",
       "default": "5",
       "what_it_changes": "How long after entry a rule that is already true waits before it alerts you.",
-      "source": "ADR-358, ADR-326 (5), ADR-330 (47); was never typed in code (new in ADR-358)"
+      "source": "ADR-358, ADR-326 (5), ADR-330 (47); was never a setting (the 5 minutes are still typed in code as QUIET_PERIOD in ofo/adjustment/popup_quiet.py)"
     },
     {
       "key": "adjustments.missed_time_exit",
@@ -947,16 +947,17 @@
       "unit": "choice",
       "type": "integer",
       "min": "1",
-      "max": "5",
-      "default": "1",
+      "max": "6",
+      "default": "2",
       "choices": [
-        ["1", "Cost or credit"],
-        ["2", "Worse-side maximum loss"],
-        ["3", "P&L at a 1% move"],
-        ["4", "Maximum profit"],
-        ["5", "Chance of profit"]
+        ["1", "As listed today"],
+        ["2", "Cost or credit"],
+        ["3", "Worse-side maximum loss"],
+        ["4", "P&L at a 1% move"],
+        ["5", "Maximum profit"],
+        ["6", "Chance of profit"]
       ],
-      "what_it_changes": "Which figure the adjustment suggestions are ordered by.",
+      "what_it_changes": "Which figure the adjustment suggestions are ordered by. As listed today: No change first, then the app's fixed list.",
       "source": "ADR-358, ADR-248, ADR-249; was never typed in code (new in ADR-358)"
     },
     {
@@ -973,7 +974,7 @@
         ["1", "Ticked"],
         ["2", "Not ticked"]
       ],
-      "what_it_changes": "Whether the box to close the hedge with the sold leg starts ticked when you set a stop.",
+      "what_it_changes": "Whether the box to close the hedge with the sold leg starts ticked when you set a stop. Not ticked: the stop closes only the sold leg. A stop already saved is not changed.",
       "source": "ADR-358, ADR-257; was never typed in code (new in ADR-358)"
     },
     {
