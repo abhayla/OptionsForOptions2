@@ -156,6 +156,7 @@ PR241_SELECTION = {
     "tests_app/test_strategy_isolation_routes.py",  # #659: added, calls the strategy routes the diff changes
     "tests_app/test_held_history_and_booked_674.py",  # #674: calls the /strategies list (a diff route)
     "tests_app/test_strategy_refusal_causes.py",  # #805: imports refused_answer (routes/strategies.py)
+    "tests_app/test_adjustment_watched.py",  # ADR-350 (2): names ofo.errors.explanations (the watched lines' words)
 }
 
 

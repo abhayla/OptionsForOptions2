@@ -266,7 +266,7 @@ def _figures(rules: list[tuple[pe.RuleValue, tuple[pe.Hit, ...]]]) -> _Figures:
     return out
 
 
-def _quiet_line(  # noqa: PLR0911, PLR0913, PLR0917 - one answer per figure kind
+def _quiet_line(  # noqa: PLR0911, PLR0913 - one answer per figure kind
         rule_id: str, hit: pe.Hit, body: Mapping | None, cheapest: tuple[str, Decimal, int] | None,
                 expiry: datetime.date | None, figures: _Figures) -> Any:
     """One compared member in its own neutral words (``QUIET_RULE_TEXT``), never the fired sentence. None = no quiet
