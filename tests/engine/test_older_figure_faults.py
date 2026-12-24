@@ -1,4 +1,5 @@
-"""ADR-366 (proposed): a Max Profit under half a rupee says why a whole-rupee tile reads 0, and on the trade's expiry day
+"""ADR-366 (proposed): a Max Profit under half a rupee says why a whole-rupee tile reads 0, and on the
+trade's expiry day
 the loss and start-losing sentences, still about expiry, say their charges are counted as if exited now."""
 from __future__ import annotations
 

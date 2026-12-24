@@ -491,33 +491,28 @@ decisions:
   ADR-329: S6.7         # owner 25 Nov late evening: unsaved builder legs kept for the chain trip, Add Selected adds, leaving elsewhere asks
   ADR-330: S6.7         # owner decisions of 25 Nov night on the open choices of the live screen test (S-21 and following)
   ADR-331: S6.7         # owner 23 Dec: rolls measured from the market, save checks, Shift removed
-  ADR-333: S6.7         # proposed: a reached stop on a held position is set again once the price is back
+  ADR-333: S6.7         # owner 24 Dec: a reached stop on a held position is set again once the price is back
   ADR-334: S6.7         # proposed: a held position takes the broker's average price
   ADR-332: S6.7         # a paper trade keeps the plan it was opened with (owner 23 Dec)
-  ADR-350: S6.7         # proposed: a zero max profit or max loss has its own not-checked reason
+  ADR-350: S6.7         # owner 24 Dec: a zero max profit or max loss has its own not-checked reason
   ADR-337: 4b           # "at no level" and "max loss is 0" name the charges they leave out (#951, owner 24 Dec)
   ADR-338: 4b           # with Add Booked P&L on, the sentences and the ratio describe the whole trade (#957, owner 24 Dec)
   ADR-341: 4b           # Max Loss when the worst case is a profit: 0 while building, signed once placed (#959, owner 23 Dec)
   ADR-335: S6.7         # owner 23 Dec: warn and save a stop past the last close when the market is closed
   ADR-336: S6.7         # owner 24 Dec: other held stops keep watching after a reached one; each alert its own line
-  ADR-346: S6.7       # a Max Profit not above zero shows its reason (#713, proposed, pending owner read)
-  ADR-347: S6.7       # the stop warning says how many lots are left without protection (#825, proposed, pending owner read)
+  ADR-346: S6.7       # a Max Profit not above zero shows its reason (#713, owner 24 Dec)
+  ADR-347: S6.7       # the stop warning says how many lots are left without protection (#825, owner 24 Dec)
   ADR-354: 4b           # the rest of the placed Max Loss: review, switch off, charges not priced, sentences (#959, owner 24 Dec)
-  ADR-342: S6.7         # proposed: an exit on a contract no longer listed says it cannot run (#777)
-  ADR-343: S6.7         # proposed: a leg stop on the profit side is saved with a warning (#840)
-  ADR-344: S6.7         # proposed: exit risk names only the sold legs that lose cover
-  ADR-355: S6.7         # proposed: a reached held stop waits while its quantity is open
+  ADR-342: S6.7         # owner 24 Dec: an exit on a contract no longer listed says it cannot run (#777)
+  ADR-343: S6.7         # owner 24 Dec: a leg stop on the profit side is saved with a warning (#840)
+  ADR-344: S6.7         # owner 24 Dec: exit risk names only the sold legs that lose cover
+  ADR-355: S6.7         # owner 24 Dec: a reached held stop waits while its quantity is open
   ADR-358: S6.7       # a choice two users could make differently is a Preference; twelve condor settings (proposed)
   ADR-356: 4b           # held-at-broker, exact fills, figures of the legs on screen (proposed, pending owner read)
   ADR-363: 4b           # after a failed request: go back to the last chart (#990, proposed, pending owner read)
   ADR-359: S6.7         # accepted: a closed leg closes its other stop alerts
   ADR-348: S6.7       # proposed: two lot sizes, net delta per lot is read in units of the largest leg
   ADR-349: S6.7       # proposed: delta-neutral lots count in the lot size of the contract they name
-  ADR-354: 4b           # the rest of the placed Max Loss: review, switch off, charges not priced, sentences (#959, proposed, pending owner read)
-  ADR-342: S6.7         # proposed: an exit on a contract no longer listed says it cannot run (#777)
-  ADR-343: S6.7         # proposed: a leg stop on the profit side is saved with a warning (#840)
-  ADR-344: S6.7         # proposed: exit risk names only the sold legs that lose cover
-  ADR-355: S6.7         # proposed: an answer or a save on one held stop ends only its own wait
   ADR-364: S6.7         # proposed: two expiries with two lot sizes keep the strategy name, matched on lots, no Hedge mark
   ADR-366: 4b           # held figures, Net delta unit, profit shown as 0, expiry-day charge words (proposed, pending owner read)
 
