@@ -2018,7 +2018,7 @@ _EXPLANATIONS: tuple[ExplanationTemplate, ...] = (
     ExplanationTemplate("summary_lose_at_most_with_charges", "values_seen",
                         "At most {amount} at expiry, including about {charges} of charges and taxes.",
                         {"amount": Rupees, "charges": Rupees}),
-    # ADR-341, wording ADR-354 proposed (#959): a placed trade whose worst result is above zero; the figure and its sign are the Max Loss tile's
+    # ADR-341, wording ADR-354 (#959): a placed trade whose worst result is above zero; the figure and its sign are the Max Loss tile's
     ExplanationTemplate("placed_worst_result_with_charges", "values_seen",
                         "Worst result at expiry: {amount}, after about {charges} of charges and taxes.",
                         {"amount": SignedRupeesPaisa, "charges": Rupees}),
