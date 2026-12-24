@@ -151,8 +151,18 @@ const sentOnLeave = new Set() // legs whose text leaving the box has just sent: 
 watch(() => unsent.size > 0, (on) => emit('typing', on))
 watch(() => props.legs.map(keyOf).join(), () => {
   const here = new Set(props.legs.map(keyOf))
+  for (const key of unsent) if (!here.has(key)) dropTyped(key)
   for (const set of [unsent, sentOnLeave]) for (const key of [...set]) if (!here.has(key)) set.delete(key)
 })
+// Issue 960: the leg moved to another contract under text not sent yet. The text goes to the page as a price typed for the OLD
+// contract, so the page says it was not applied (the one path a sent price takes), and the box never shows it again.
+function dropTyped(key) {
+  const split = key.lastIndexOf('|')
+  const index = props.legs.findIndex((l, i) => String(l?.id ?? i) === key.slice(0, split))
+  const price = typedText.value[key]?.trim()
+  forget(key)
+  if (index >= 0 && price) emit('edit', { control: 'price', index, price, typedFor: key.slice(split + 1) })
+}
 const onPriceInput = (i, text) => {
   unsent.add(boxKey(i))
   sentOnLeave.delete(boxKey(i))
@@ -172,6 +182,8 @@ watch(() => props.editsSettled, async () => {
   typedText.value = Object.fromEntries(Object.entries(typedText.value).filter(([k]) => [...unsent].some((u) => String(u) === k)))
   await nextTick()
   root.value?.querySelectorAll('[data-testid="leg-tick"]').forEach((el, i) => { el.checked = props.legs[i]?.included !== false })
+  const tickAll = root.value?.querySelector('[data-testid="tick-all"]') // issue 960: tick-all is a tick too
+  if (tickAll) Object.assign(tickAll, { checked: tickState.value === 'all', indeterminate: tickState.value === 'some' })
 })
 // D-A12 kept (REQ-076 AC-8): a small visible "H" (named Hedge) sits inside the strike box, and Hedge is also in the strike's tooltip; D-A16: the strike opens that leg in the drawer
 const isHedge = (l) => l.hedge === true && !someLeftOut.value

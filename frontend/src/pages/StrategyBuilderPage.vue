@@ -76,6 +76,7 @@ import { replacePrompt } from '@/lib/readyMade'
 import SaveDraftBar from '@/components/strategy/SaveDraftBar.vue'
 import LegList from '@/components/strategy/LegList.vue'
 import { paperLegListPrices } from '@/lib/chartCard'
+import { useEditsBeforeChain } from '@/composables/useEditsBeforeChain'
 import { applyEditReply, buildEditRequest, controlsFrom, moveKey, MAX_STEPS, MOVE_CONTROLS, RELATIVE_CONTROLS, executeRefusal, CLEAR_UNDO_SECONDS_KEY, LEG_REMOVED, MULTIPLIER_MAX_KEY, EXECUTE_WAITS_FOR_LATEST, EDITS_PENDING_TEXT, NO_CONTROLS, CLOSED_TRADE_TEXT, emptyListKind } from '@/lib/legEdit'
 import { createNewestWins, isSuperseded } from '@/lib/newestWins'
 import { NOT_CONNECTED_LABEL, buildDraft } from '@/lib/legPicker'
@@ -1460,6 +1461,7 @@ function afterEdits(fn) {
   const id = paper.value?.id
   void whenIdle().then(() => { if (paper.value && paper.value.id === id) fn() })
 }
+useEditsBeforeChain({ waiting: () => jobs.length > 0, settled: whenIdle, refused: () => editError.value !== null }) // issue 960
 function syncJobs() {
   jobCount.value = jobs.length
   pendingSteps.value = Object.fromEntries(jobs.filter((j) => j.key && j.net !== 0).map((j) => [j.key, j.net]))
@@ -1536,7 +1538,8 @@ function editLeg(edit) {
     } else syncJobs()
     return m.done
   }
-  const contract = edit?.control === 'price' ? legs.value[edit.index]?.instrument_id : undefined
+  // `typedFor` (issue 960): the contract of a price the leg list could not send before the leg moved
+  const contract = edit?.control === 'price' ? edit.typedFor ?? legs.value[edit.index]?.instrument_id : undefined
   const job = waitOn({ edit, legId, contract, key, net: relative ? edit.direction : 0 })
   jobs.push(job)
   syncJobs()
