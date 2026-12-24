@@ -213,7 +213,7 @@ import ExitButton from '@/components/strategy/ExitButton.vue'
 import { usePaperRefresh } from '@/lib/usePaperRefresh'
 import { EXITED_NOW_LABEL, HELD_TO_EXPIRY_LABEL } from '@/lib/paperDrafts'
 import { KIND_UNREAD_LINE, REAL_ROW_TEXT, REAL_STORED_NOT_REFRESHED_TEXT, isActionableKind, recordLineOf } from '@/lib/positionKind'
-import { PAPER_CHANGED_ELSEWHERE_TEXT, PAPER_PLACED_NOT_REFRESHED_TEXT, PAPER_STATE, PAPER_UNKNOWN_TEXT, addToPaper, exitStopLines, paperPostOutcome } from '@/lib/tracking'
+import { PAPER_CHANGED_ELSEWHERE_TEXT, PAPER_PLACED_NOT_REFRESHED_TEXT, PAPER_STATE, PAPER_UNKNOWN_TEXT, addToPaper, exitStopLines, isOpenChangedRefusal, paperPostOutcome } from '@/lib/tracking'
 import { addLockIds, onAddLocksChanged, sameLock, adoptedExitLock, bookOfPositions, decideLock, dropExitLock, dropOrderKey, exitLockFor, exitLockIds, exitUnitsOf, expectedKeyOf, canPersistLocks, lockPersisted, LOCK_STORAGE_REFUSED_TEXT, lockDecidedElsewhere, onExitLocksChanged, orderKeyFor, saveExitLock, sentNow } from '@/lib/unknownLocks'
 import { useRouter } from 'vue-router'
 import { signOf } from '@/lib/chartCard'
@@ -602,6 +602,7 @@ onMounted(refresh)
 function onRetry() { try { refreshNow() } catch { /* the list says its own read failed */ } }
 function onStopsChanged() { try { refreshNow() } catch { /* the list says its own read failed */ } }
 
+let keptRefusal = null // #731: the strategy whose dialog shows an "open quantity changed" refusal
 // a read that changes the open contracts of the group being exited ends the exit's open question
 function settle(now, seq = 0, sentAt = NaN) {
   adoptLocks(now, seq)
@@ -611,7 +612,7 @@ function settle(now, seq = 0, sentAt = NaN) {
     if (busy.value || isUnknown(c.id)) return // a difference is the pending exit's own doing: wait for the reply, then decide (Lane U r1)
     const g = now.find((x) => x.id === c.id)
     const stillOpen = g && g.readable && c.units.every((u) => g.positions.some((p) => p.contractId === u.id && p.units === u.units))
-    if (!stillOpen) endExit('changed', c.names)
+    if (!stillOpen && keptRefusal !== c.id) endExit('changed', c.names)
   }
 }
 // a good read that started after the unknown reply decides it: stored (every exited leg reduced), unchanged, or something else.
@@ -725,6 +726,7 @@ function userCancelExit() {
 function cancelExit() {
   if (confirm.value) { const r = exitRec.cur(confirm.value.id); if (r && (r.state === 'refused' || r.state === 'not_stored')) exitRec.drop(confirm.value.id) } // Cancel clears the dialog's own sentence
   confirm.value = null
+  keptRefusal = null
   dialogState.value = PAPER_STATE.READY
 }
 
@@ -790,6 +792,7 @@ async function doExit(orders, _held = null, ticked = false, dialogKey = null) {
     if (outcome === PAPER_STATE.REFUSED) { // a definite answer (a 4xx, 580 too; 581 and 583 are UNKNOWN, see paperPostOutcome): nothing stored, the lock and the key end; the next attempt is a new action
       dropExitLock(c.id, { key, at: lock.at }); dropOrderKey(c.id, 'exit')
       exitRec.settle(c.id, attempt, 'refused', exitEndText('refused', c.names, e?.parts, NEUTRAL_ERROR)) // all four parts + the legs
+      if (isOpenChangedRefusal(e)) keptRefusal = c.id // #731: the next read must not close the dialog over it
     }
     busy.value = false
     return

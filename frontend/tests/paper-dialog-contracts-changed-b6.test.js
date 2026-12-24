@@ -124,3 +124,34 @@ describe('#730: a Review and add dialog is refused once the book read finds the 
     expect(spy.addToPaper).toHaveBeenCalledTimes(1)
   })
 })
+
+// #731: the refusal is about money already recorded elsewhere, so the page's own "changed elsewhere" close waits for the user.
+describe('#731: an "open quantity changed" refusal stays until the user closes it', () => {
+  const REFUSAL = { status: 409, error_code: 'STRATEGY_VALIDATION_593', message: 'x',
+    parts: { what_happened: 'NIFTY 22800 CE now has 65 units open; the screen you exited from showed 130.', impact: 'No order was stored; your position is unchanged.', what_is_blocked: 'Placing these paper orders.', next_action: 'Check what is open now, then exit again.' } }
+  async function refusedExit() {
+    const w = await builder()
+    answers['POST /paper/strategies/86/orders'] = () => Promise.reject(REFUSAL)
+    await w.findAll('[data-testid="net-exit"]')[1].trigger('click')
+    await flushPromises()
+    await t(w, 'paper-confirm-button').trigger('click')
+    await flushPromises()
+    expect(orderPosts()).toHaveLength(1)
+    answers['GET /paper/strategies/86'] = CHANGED_BOOK
+    await tick()
+    await tick()
+    return w
+  }
+  it('two reads of the changed book later the dialog and its numbers are still there', async () => {
+    const w = await refusedExit()
+    expect(t(w, 'paper-confirm').exists()).toBe(true)
+    expect(t(w, 'paper-confirm').text()).toContain('now has 65 units open')
+  })
+  it('Cancel closes it and says the trade changed elsewhere', async () => {
+    const w = await refusedExit()
+    await t(w, 'paper-cancel').trigger('click')
+    await flushPromises()
+    expect(t(w, 'paper-confirm').exists()).toBe(false)
+    expect(w.text()).toContain(CHANGED)
+  })
+})

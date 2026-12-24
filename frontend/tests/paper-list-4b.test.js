@@ -1,6 +1,7 @@
 // GC-TP step 4b (REQ-109 AC-2, AC-4, AC-8; RD-121; Sensibull Positions 050-053, Draft Portfolios 090-092; findings R-8, R-10, F-69):
 // the Paper tab is built from GET /paper/strategies. REAL is the reply step 4a saved from the live server
 // (tests/fixtures/paper-strategies.json); every figure expected below is that reply's own text, only re-grouped.
+import { TRACKING_REFRESH_MS } from '@/lib/tracking'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
 import { createRouter, createMemoryHistory } from 'vue-router'
@@ -180,6 +181,28 @@ describe('Paper tab from GET /paper/strategies (the real reply)', () => {
     const post = calls.find((c) => c[0] === 'POST')
     expect(post[1]).toBe('/paper/strategies/1/orders')
     expect(post[2]).toEqual({ orders: [{ contract_id: 784, side: 'BUY', quantity: 65, price: '0', kind: 'exit', open_units: -65 }], client_request_id: expect.stringMatching(/\S{8,}/) }) // R2 FC2: the order path's key
+    expect(has(w, 'paper-confirm')).toBe(false)
+  })
+
+  it('#731: an "open quantity changed" refusal stays in the dialog when the next read shows the changed position', async () => {
+    answers['GET /paper/strategies'] = ok(REAL)
+    answers['POST /paper/strategies/1/orders'] = () => Promise.reject({ status: 409, error_code: 'STRATEGY_VALIDATION_593', message: 'x',
+      parts: { what_happened: 'NIFTY 22800 CE now has 0 units open; the screen you exited from showed 65.', impact: 'No order was stored; your position is unchanged.', what_is_blocked: 'Placing these paper orders.', next_action: 'Check what is open now, then exit again.' } })
+    const w = await show()
+    await all(w, 'paper-group')[0].get('[data-testid="select-leg-1-784"]').setValue(true)
+    await t(w, 'exit-selected-1').trigger('click')
+    await flushPromises()
+    await t(w, 'paper-confirm-button').trigger('click')
+    await flushPromises()
+    const changed = clone()
+    changed.strategies[1].positions.find((x) => x.contract_id === 784).net_quantity = -130
+    answers['GET /paper/strategies'] = ok(changed)
+    await vi.advanceTimersByTimeAsync(TRACKING_REFRESH_MS * 2)
+    await flushPromises()
+    expect(has(w, 'paper-confirm')).toBe(true)
+    expect(t(w, 'paper-confirm').text()).toContain('now has 0 units open')
+    await t(w, 'paper-cancel').trigger('click')
+    await flushPromises()
     expect(has(w, 'paper-confirm')).toBe(false)
   })
 

@@ -46,7 +46,7 @@ One line per decision, requirement and spec section. Read it before asking the o
 - ADR-354 2026-12-23: PENDING OWNER READ. [extends ADR-341, ADR-338, ADR-209]
 - ADR-355 2026-12-24: OWNER ACCEPTED point (1) on a decision card, 24 Dec 2026 10:33 IST ("after a stop fires, should you… [Replaces ADR-333 (3). Refines ADR-330 (70).]
 - ADR-359 2026-12-24: OWNER, decision card, 24 Dec 2026 about 13:31 IST, asked "When you close a leg, should the leg's ot… [ADR-330 (3): these alerts no longer wait for an a…]
-- ADR-365 2026-12-24: PROPOSED, not approved by the owner. [ADR-330 (57): the final line is also on the Posit…]
+- ADR-369 2026-12-24: PROPOSED, not approved by the owner. [ADR-330 (57): the final line is also on the Posit…]
 
 ## Requirements (161)
 

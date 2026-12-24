@@ -30,7 +30,7 @@ import PlanWatch from '@/components/strategy/PlanWatch.vue'
 import MonitoringBadge from '@/components/common/MonitoringBadge.vue'
 import { useMonitoringState } from '@/lib/monitoringState'
 import AdjustSteps from '@/components/strategy/AdjustSteps.vue'
-import { ADD_TO_PAPER_LABEL, PAPER_PLACED_NOT_REFRESHED_TEXT, PAPER_STATE, addToPaper as postPaperOrders, STOP_REPLY_UNREADABLE_TEXT, cancelledStopLines, paperPostOutcome } from '@/lib/tracking'
+import { ADD_TO_PAPER_LABEL, PAPER_PLACED_NOT_REFRESHED_TEXT, PAPER_STATE, addToPaper as postPaperOrders, isOpenChangedRefusal, STOP_REPLY_UNREADABLE_TEXT, cancelledStopLines, paperPostOutcome } from '@/lib/tracking'
 import PaperConfirmDialog from '@/components/strategy/PaperConfirmDialog.vue'
 import ExitButton from '@/components/strategy/ExitButton.vue'
 import LoadFailed from '@/components/common/LoadFailed.vue'
@@ -768,6 +768,8 @@ function exitPaper(contractId, lots) {
 // POST is in flight nothing closes it: its answer (or the unknown-outcome text) decides.
 const userCancelPaperDialog = () => {
   if (paperBusy.value) return
+  if (keptRefusal && paperContractsChanged.value) { closeChanged(); return } // the close that waited for the user
+  keptRefusal = false
   paperDialog.value = false
   if (exitAllWaiting.value) { // ADR-330 (59): Cancel gives the staged change back exactly as it was; the exits are not kept as edits
     const back = exitAllWaiting.value.legs
@@ -781,6 +783,7 @@ const userCancelPaperDialog = () => {
 }
 function cancelPaperDialog() {
   if (paperBusy.value) return
+  keptRefusal = false
   exitAllWaiting.value = null
   const wasExit = exitOrigin.value
   paperDialog.value = false
@@ -818,12 +821,13 @@ const paperNotLiveLine = computed(() => {
   const named = paperNoPriceNames()
   return named?.length ? exitEndText('no_price', named) : exitEndText('not_live', paperLegNames())
 })
+let keptRefusal = false // #731: the open dialog shows an "open quantity changed" refusal
 function closeChanged() {
   exitRec.put(EXIT_KEY, 'changed', exitEndText('changed', paperLegNames()))
   cancelPaperDialog()
 }
 watch([exitBlocked, paperContractsChanged, paperBusy], ([blocked]) => { // also when a POST answers: a block that arrived meanwhile is acted on now
-  if (blocked && paperContractsChanged.value && paperDialog.value && !paperBusy.value && !paperStale.value && paperState.value !== PAPER_STATE.UNKNOWN) closeChanged()
+  if (blocked && paperContractsChanged.value && paperDialog.value && !paperBusy.value && !keptRefusal && !paperStale.value && paperState.value !== PAPER_STATE.UNKNOWN) closeChanged()
 })
 // Drafts Mode summary: the book's Profit left / Loss left first (or the words for its extremes_reason), its original Max Profit /
 // Max Loss below; every figure the book reply's text as sent. Null outside Drafts Mode: the summary is unchanged.
@@ -944,6 +948,7 @@ async function confirmPending(orders, _held = null, notLiveTicked = false, dialo
     if (!sendsExit && outcome === PAPER_STATE.REFUSED) dropAddLock(id, { key, at: outAt })
     if (outcome === PAPER_STATE.REFUSED) { // 4xx: the server stored nothing (one transaction or none)
       paperError.value = refusalText(e?.parts, NEUTRAL_PARTS.what_happened) // F6: every part of the reply
+      if (isOpenChangedRefusal(e)) keptRefusal = true // #731: the next read must not close the dialog over it
     }
     if (outcome === PAPER_STATE.UNKNOWN && sendsExit && dialogKind.value === 'real' && !held) {
       // a HELD position keeps its own book, so its stored exit or roll does move the legs: it takes the lock below, as paper does.
