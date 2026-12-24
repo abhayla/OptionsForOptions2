@@ -217,6 +217,27 @@ async def test_an_abandoned_statement_on_a_healthy_link_is_cancelled_on_the_serv
     await _assert_slot_free_and_next_use_works()
 
 
+@pytest.mark.parametrize("turns", [0, 1, 3], ids=["not yet run", "one turn", "three turns"])
+async def test_a_loop_that_ends_at_once_still_gets_the_cancel_out(app_engine, turns):
+    """The background role and the scripts are ``asyncio.run`` with no ``close_db``: the shutdown cancels the request's
+    task, whether it has had no, one or a few turns of the loop."""
+    url = app_engine.url.render_as_string(hide_password=False)
+
+    async def abandon() -> None:
+        engine = create_async_engine(url)
+        db.guard_engine(engine)
+        with contextlib.suppress(TimeoutError):
+            async with engine.connect() as conn:
+                await conn.execute(text("SELECT pg_advisory_xact_lock(:k)"), {"k": _LOCK_KEY})
+                async with asyncio.timeout(0.5):
+                    await conn.execute(text("SELECT pg_sleep(25)"))
+        for _ in range(turns):
+            await asyncio.sleep(0)
+
+    await asyncio.wait_for(asyncio.to_thread(lambda: asyncio.run(abandon())), HELD_SECONDS)
+    assert await _lock_is_freed(app_engine), "the abandoned statement still holds its lock"
+
+
 SLOW_ONE_WAY_S = 0.5  # about 1 s round trip
 
 

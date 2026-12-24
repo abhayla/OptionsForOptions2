@@ -7,8 +7,8 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from collections.abc import AsyncIterator
-from functools import lru_cache
+from collections.abc import AsyncIterator, Awaitable, Callable
+from functools import lru_cache, partial
 from typing import Any
 
 from asyncpg import connect_utils
@@ -45,6 +45,8 @@ COMMAND_TIMEOUT_S = 35
 CANCEL_SEND_TIMEOUT_S = 30
 #: seconds the close of an engine waits for cancel requests still on their way, before it drops them
 CANCEL_DRAIN_TIMEOUT_S = 2
+#: seconds of the one more try a cancel request gets when its task is cancelled (the loop is ending); it is awaited
+CANCEL_LAST_TRY_S = 2
 #: cancel requests on their way (a task nothing refers to may be collected before it ends)
 _CANCELS: set[asyncio.Task] = set()
 
@@ -84,6 +86,21 @@ def _cancel_done(task: asyncio.Task) -> None:
         log.warning("cancel request for an abandoned statement not confirmed (%s)", type(task.exception()).__name__)
 
 
+async def _deliver_cancel(request: Callable[[], Awaitable[None]]) -> None:
+    """Sends one cancel request. A loop that ends cancels this task (``asyncio.run`` does, then waits for it) and
+    most callers never call ``close_db``: one more short try is made before the task ends."""
+    try:
+        async with asyncio.timeout(CANCEL_SEND_TIMEOUT_S):
+            await request()
+    except asyncio.CancelledError:
+        try:
+            async with asyncio.timeout(CANCEL_LAST_TRY_S):
+                await request()
+        except Exception as e:  # noqa: BLE001 - the cancel of this task is what must be raised
+            log.warning("cancel request for an abandoned statement not confirmed (%s)", type(e).__name__)
+        raise
+
+
 def _send_cancel(raw: Any) -> None:
     """Starts, and does not wait for, the request that makes the server stop what ``raw`` still runs. It travels on a
     link of its own, so ``raw`` can be aborted straight away. asyncpg's own is no use: it reads the protocol when it
@@ -92,15 +109,16 @@ def _send_cancel(raw: Any) -> None:
     if protocol is None:  # already aborted
         return
     loop = asyncio.get_running_loop()
-    request = connect_utils._cancel(loop=loop, addr=raw._addr, params=raw._params, backend_pid=protocol.backend_pid,
-                                    backend_secret=protocol.backend_secret)
-    task = loop.create_task(asyncio.wait_for(request, CANCEL_SEND_TIMEOUT_S))
+    request = partial(connect_utils._cancel, loop=loop, addr=raw._addr, params=raw._params,
+                      backend_pid=protocol.backend_pid, backend_secret=protocol.backend_secret)
+    # eager: the task is inside its ``try`` before this returns. A task cancelled before its first step runs no code.
+    task = asyncio.Task(_deliver_cancel(request), loop=loop, eager_start=True)
     _CANCELS.add(task)
     task.add_done_callback(_cancel_done)
 
 
 async def end_pending_cancels() -> None:
-    """Before an event loop is stopped: give its cancel requests a moment, then drop them."""
+    """Before an event loop is stopped: give its cancel requests a moment, then one last short try each."""
     loop = asyncio.get_running_loop()
     mine = [task for task in list(_CANCELS) if task.get_loop() is loop]
     if not mine:
@@ -151,8 +169,9 @@ def _apply_options_before_begin(dialect: Any) -> None:
 
 def guard_engine(engine: AsyncEngine) -> None:
     """A link gone silent never leaves a caller of ``engine`` waiting for ever: a pooled connection is tested when
-    checked out (never ``pool_pre_ping``), one with an unanswered operation is cancelled on the server and aborted. The engine's own
-    ``command_timeout`` is what ends such an operation. Every pooled engine of the app goes through here."""
+    checked out (never ``pool_pre_ping``), one with an unanswered operation is cancelled on the server and aborted.
+    The engine's own ``command_timeout`` is what ends such an operation. Every pooled engine of the app goes through
+    here."""
     event.listen(engine.sync_engine, "checkout", _test_on_checkout)
     event.listen(engine.sync_engine, "handle_error", _abort_unanswered, retval=True)
     _apply_options_before_begin(engine.sync_engine.dialect)
