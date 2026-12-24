@@ -961,7 +961,8 @@ def _greek_figures(g: Any, left: Decimal | None = None) -> dict:
     return {"decay_left_today": shown,
             "decay_left_today_text": None if shown is None else render_explanation("decay_left_today_text",
                                                                                     amount=shown),
-            **{name: round_greek_total(getattr(g, name)) for name in ("delta", "gamma", "theta", "vega")},
+            "delta": round_greek_total(g.delta), "gamma": round_greek_total(g.gamma),
+            "theta": round_greek_total(g.theta), "vega": round_greek_total(g.vega),
             "delta_text": display_number(g.delta, 2), "gamma_text": display_number(g.gamma, 4),
             "theta_text": display_number(g.theta, 2), "vega_text": display_number(g.vega, 2)}
 

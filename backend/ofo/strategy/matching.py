@@ -17,6 +17,7 @@ from typing import Iterable, Mapping, Sequence
 
 from ofo.engine.legs import Action, Instrument, Leg
 from ofo.engine.strategy import Strategy
+from ofo.instruments.models import is_lot_aligned
 from ofo.strategy.linear import solve_integer
 from ofo.strategy.model import EXPIRY_SLOTS, Template, TemplateError, atm_strike
 
@@ -63,7 +64,7 @@ def lot_counts(held: Iterable[tuple[int, int | None]]) -> tuple[int, ...] | None
     size is not known or a quantity is not a whole number of lots (the quantities are then compared)."""
     counts = []
     for quantity, lot_size in held:
-        if not lot_size or quantity % lot_size:
+        if not lot_size or not is_lot_aligned(quantity, lot_size):
             return None
         counts.append(quantity // lot_size)
     return tuple(counts)
