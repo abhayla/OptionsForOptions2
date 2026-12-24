@@ -2,6 +2,10 @@
 ADR-212, ADR-330 (36)): the builder's outcome read said "no live quote" after an exit released the hold (bus mode: the
 next drain forgot the parked quote, and nothing re-sends it until the market opens). Never read once it is open."""
 import datetime
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tests"))
 
 from marketdata._kite_fixture import all_instrument_ids, new_provider, replay
 from ofo.marketdata.fanout import FanOut
