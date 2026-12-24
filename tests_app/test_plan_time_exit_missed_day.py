@@ -8,6 +8,7 @@ Spec basis: ADR-351; ADR-330 (3), (7).
 """
 from __future__ import annotations
 
+import asyncio
 import datetime
 from decimal import Decimal
 
@@ -71,14 +72,15 @@ async def _typed_in(c) -> None:
                            {"s": c.sid, "at": datetime.datetime(2026, 11, 4, 10, 0, tzinfo=IST)})
 
 
-def _earlier_record(day: datetime.date):
-    """A time-exit alert raised on ``day`` at 11:43 and answered, as the worker of that day left it."""
+def _earlier_record(day: datetime.date, *, answered: bool = True):
+    """A time-exit alert raised on ``day`` at 11:43 (and answered), as the worker of that day left it."""
     async def make(c):
         at = datetime.datetime.combine(day, datetime.time(11, 43, 2), IST)
         async with c.engine.begin() as conn:
             alert = await aa.raise_actionable(conn, "owner", c.sid, "T-10b", "plan_time_exit", at=at, value=None,
-                                              threshold=None, trigger_id="T-10b")
-            await aa.answer(conn, "owner", alert.id, "continue", at)
+                                              threshold=None, trigger_id="T-10b", label="Time exit reached")
+            if answered:
+                await aa.answer(conn, "owner", alert.id, "continue", at)
     return make
 
 
@@ -190,6 +192,115 @@ async def test_the_plan_watch_names_the_planned_time_and_never_reached_before_it
     await c.alert_at_once("plan_time_exit", next_frame=4)
     line = await _line(c)
     assert (line["state"], line["label"]) == ("fired", "Time exit reached"), line
+
+
+async def _rows(c) -> list[dict]:
+    sql = ("SELECT id, outcome, shown_at, escalated_at FROM public.adjustment_suggestions "
+           "WHERE strategy_id = :s AND kind = 'plan_time_exit' ORDER BY id")
+    async with c.engine.connect() as conn:
+        return [dict(r) for r in (await conn.execute(text(sql), {"s": c.sid})).mappings().all()]
+
+
+async def _run(c) -> None:
+    await c.go_to(0)
+    await c.go_to(2)
+    await _restart(c, 3)
+    await c.go_to(5)
+
+
+async def test_a_new_missed_date_over_an_unanswered_alert_tells_once_in_the_same_row(chain_for, monkeypatch):  # noqa: F811
+    c = await _start(chain_for, monkeypatch, before=_earlier_record(datetime.date(2026, 11, 4), answered=False))
+    await c.go_to(0)
+    await c.go_to(2)
+    [first] = await _rows(c)
+    assert first["escalated_at"] is not None, c.log()[-1500:]  # the announcer pops once per (id, escalated_at)
+    assert await _words(c) == [PASSED]
+    await _restart(c, 3)
+    await c.go_to(5)
+    assert await _rows(c) == [first]
+    assert await _words(c) == [PASSED]
+
+
+async def test_an_unanswered_alert_of_yesterday_says_the_date_passed_with_no_second_push(chain_for, monkeypatch):  # noqa: F811
+    c = await _start(chain_for, monkeypatch, before=_earlier_record(datetime.date(2026, 11, 5), answered=False))
+    await _run(c)
+    [row] = await _rows(c)
+    assert (row["outcome"], row["escalated_at"]) == ("open", None), row
+    assert await _words(c) == [PASSED]
+    [result] = await _screen(c)
+    assert (result["condition"], (await _line(c))["label"]) == (PASSED, PASSED)
+
+
+async def test_a_date_moved_earlier_after_an_answered_alert_is_told(chain_for, monkeypatch):  # noqa: F811
+    c = await _start(chain_for, monkeypatch, on="2026-11-04", before=_earlier_record(datetime.date(2026, 11, 5)))
+    await _run(c)
+    assert len(await _rows(c)) == TWO_RECORDS, c.log()[-1500:]
+    assert await _words(c) == [PASSED.replace("05 Nov", "04 Nov")]
+
+
+async def _save(c, on: str) -> None:
+    await c.type_plan(guards={}, time_exit="11:43", time_exit_on=on, keep=("T-10b",))
+
+
+@pytest.mark.parametrize("answered", [True, False], ids=["answered", "open"])
+async def test_the_same_date_saved_again_gives_nothing(chain_for, monkeypatch, answered):  # noqa: F811
+    c = await _start(chain_for, monkeypatch)
+    await c.go_to(0)
+    await c.alert_at_once("plan_time_exit", next_frame=2)
+    if answered:
+        [row] = await _rows(c)
+        assert (await _call("POST", f"/api/alerts/{row['id']}/answer", {"answer": "continue"}))[0] == OK
+    before = await _rows(c)
+    await _save(c, "2026-11-05")
+    await c.go_to(3)
+    await _save(c, "2026-11-10")  # a future date in between
+    await c.go_to(4)
+    await _save(c, "2026-11-05")
+    await c.go_to(5)
+    await _restart(c, 6)
+    await c.go_to(7)
+    assert await _rows(c) == before, c.log()[-1500:]
+
+
+async def test_two_ticks_at_once_raise_one_alert_per_date_time(chain_for, monkeypatch):  # noqa: F811
+    c = await chain_for("PATH-93")
+    await c.seed(monkeypatch, plan=False)
+    since = datetime.datetime(2026, 11, 5, 11, 43, tzinfo=IST)
+    at = datetime.datetime(2026, 11, 6, 11, 40, tzinfo=IST)
+
+    async def tick(answer: bool) -> None:
+        async with c.engine.begin() as conn:
+            alert = await aa.raise_time_exit(conn, "owner", c.sid, "T-10b", since=since, words=PASSED, at=at,
+                                             value=None, threshold=None, trigger_id="T-10b", label=PASSED)
+            if answer:
+                await aa.answer(conn, "owner", alert.id, "continue", at)
+
+    await asyncio.gather(tick(False), tick(False))
+    assert [r["escalated_at"] for r in await _rows(c)] == [None]
+    async with c.engine.begin() as conn:
+        await aa.answer(conn, "owner", (await _rows(c))[0]["id"], "continue", at)
+    await asyncio.gather(tick(False), tick(False))
+    assert len(await _rows(c)) == 1
+
+
+async def test_going_back_to_a_date_already_told_over_an_old_row_is_silent(chain_for, monkeypatch):  # noqa: F811
+    """The row was written before the date-time was stored; another date is told on it; back again: nothing."""
+    c = await chain_for("PATH-93")
+    await c.seed(monkeypatch, plan=False)
+    await _earlier_record(datetime.date(2026, 11, 5), answered=False)(c)
+    at = datetime.datetime(2026, 11, 6, 11, 40, tzinfo=IST)
+    pushes = []
+    for day in (4, 5, 4):
+        since = datetime.datetime(2026, 11, day, 11, 43, tzinfo=IST)
+        async with c.engine.begin() as conn:
+            alert = await aa.raise_time_exit(conn, "owner", c.sid, "T-10b", since=since,
+                                             words=PASSED.replace("05 Nov", f"0{day} Nov"), at=at, value=None,
+                                             threshold=None, trigger_id="T-10b")
+        pushes.append(alert.escalated_at)
+        at += datetime.timedelta(minutes=1)
+    assert pushes[0] is not None, pushes
+    assert pushes == [pushes[0]] * 3, pushes
+    assert len(await _rows(c)) == 1
 
 
 def test_save_refuses_a_past_date_and_a_non_trading_day():
