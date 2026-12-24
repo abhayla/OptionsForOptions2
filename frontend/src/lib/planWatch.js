@@ -50,8 +50,8 @@ function readLine(x, i) {
   const bad = []
   const o = x && typeof x === 'object' && !Array.isArray(x) ? x : {}
   if (o !== x) bad.push('line')
-  const f = { firesAt: figure(o.fires_at), now: figure(o.now), distanceRs: figure(o.distance_rs), distancePct: figure(o.distance_pct), reason: textOrNull(o.reason ?? null) }
-  const names = { firesAt: 'fires_at', now: 'now', distanceRs: 'distance_rs', distancePct: 'distance_pct', reason: 'reason' }
+  const f = { firesAt: figure(o.fires_at), now: figure(o.now), distanceRs: figure(o.distance_rs), distancePct: figure(o.distance_pct), reason: textOrNull(o.reason ?? null), nowAt: textOrNull(o.now_at_text ?? null), labelNoPrice: textOrNull(o.label_no_price ?? null) }
+  const names = { firesAt: 'fires_at', now: 'now', distanceRs: 'distance_rs', distancePct: 'distance_pct', reason: 'reason', nowAt: 'now_at_text', labelNoPrice: 'label_no_price' }
   for (const k of Object.keys(f)) if (f[k] === false) { bad.push(names[k]); f[k] = null }
   const key = isText(o.key) ? o.key : null
   if (key === null) bad.push('key')
@@ -67,7 +67,7 @@ function readLine(x, i) {
   }
   if (bad.length === 0) return line
   console.warn(`plan watch: line ${i} degraded to not checked; unreadable field(s): ${[...new Set(bad)].join(', ')}`)
-  return { ...line, state: 'not_computable', firesAt: null, now: null, distanceRs: null, distancePct: null, reason: null, reasonNext: null }
+  return { ...line, state: 'not_computable', firesAt: null, now: null, distanceRs: null, distancePct: null, reason: null, nowAt: null, labelNoPrice: null, reasonNext: null }
 }
 
 /** The view of a reply in the server's shape, or null when its top level is unusable (not an object, no `lines` array) or it answers

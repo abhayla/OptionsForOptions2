@@ -40,9 +40,8 @@ MAIN_PLAN = {
     "sit.S-12": ("percent", "40.00", "0.62", None, "39.38"),
 }
 MAIN_NOT_CHECKED = {"T-13", "T-19", "T-10b"}
-MAIN_ARMED = [  # (kind, fires at, now, distance)
-    ("leg_stop", "90.00", "40.15", "49.85"), ("leg_stop", "90.00", "34.00", "56.00"),
-    ("index_exit", "23400.00", "23050.00", "350.00")]
+MAIN_ARMED = [  # (kind, fires at, now, distance); no monitor claims them, so no price beside a stop (ADR-340 (3))
+    ("leg_stop", "90.00", None, None), ("leg_stop", "90.00", None, None), ("index_exit", "23400.00", None, None)]
 
 
 def _in_process(monkeypatch) -> None:
