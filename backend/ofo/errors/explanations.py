@@ -380,7 +380,7 @@ QUIET_RULE_TEXT: Mapping[str, tuple[str, str]] = MappingProxyType({
     "T-05": ("One side's value against the other side's", "times"),
     "T-06": ("Loss as a share of max loss", "pct"),
     "T-06b": ("Loss against the credit received", "times"),
-    "T-07": ("Profit as a share of max profit, before charges", "pct"),
+    "T-07": ("Profit as a share of max profit", "pct_before_charges"),
     "T-08": ("Highest sold option premium against its entry premium", "times"),
     "T-09": ("Lowest sold option premium", "rupees"),
     "T-10b": ("Time exit", "time"),
@@ -414,7 +414,7 @@ QUIET_RULE_EXCLUDED: Mapping[str, tuple[str, str]] = MappingProxyType({
     "day.4": ("Expiry day tightening", "changes other limits: it has no reading of its own"),
 })
 _QUIET_UNIT: Mapping[str, str] = MappingProxyType({
-    "pct": " %", "points": " points", "times": " times", "sd": " SD", "plain": ""})
+    "pct": " %", "pct_before_charges": " % before charges", "points": " points", "times": " times", "sd": " SD", "plain": ""})
 _QUIET_SIDE: Mapping[str, str] = MappingProxyType({"le": "at or below", "ge": "at or above", "lt": "below"})
 
 

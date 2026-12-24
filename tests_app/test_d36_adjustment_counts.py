@@ -176,7 +176,8 @@ WATCHED = [  # item 88 (ADR-350 (2)): (rule, its one condition line), in the rep
     ("T-14", "Loss from a 1% index move as a share of margin: now 1.0632 %; your rule: at or above 3.0000 %"),
     ("T-11", "Change in the options' IV since entry: now 0.0523 points; your rule: at or above 3.0000 points"),
     ("T-06", "Loss as a share of max loss: now 7.9513 %; your rule: at or above 50.0000 %"),
-    ("T-07", "Profit as a share of max profit, before charges: now 0.0000 %; your rule: at or above 50.0000 %"),
+    ("T-07", "Profit as a share of max profit: now 0.0000 % before charges; your rule: at or above 50.0000 % before "
+             "charges"),
     ("T-18", "Adjustments used: now 0; your rule: at or above 2"),
     ("stop.credit_x", "Loss against the net credit limit: now \u20b91,612.00; your rule: at or above \u20b911,453.00"),
 ]
