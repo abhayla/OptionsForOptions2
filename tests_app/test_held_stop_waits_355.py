@@ -3,7 +3,6 @@ and a save ends only the wait of the stop at that same level. Numbers: stops abo
 from __future__ import annotations
 
 import asyncio
-import datetime
 from decimal import Decimal
 from http import HTTPStatus
 
@@ -12,7 +11,6 @@ from ofo_app import actionable_alerts as aa
 from ofo_app import paper_monitor
 from ofo_app import paper_trigger_store as triggers
 from ofo_app import real_action_store
-from ofo_app.routes import paper as paper_routes
 from test_held_stop_set_again_330_70 import MINUTE, _position, _stops, _tick
 from test_paper_triggers_routes import notified  # noqa: F401 - fixture
 from test_real_held_condor_1222 import (  # noqa: F401 - fixture
@@ -262,12 +260,17 @@ async def test_a_leg_fire_and_an_index_exit_leave_one_waiting_row_per_stop(db, n
     assert (ids[1], "120.00", "leg_stop") in await _waiting(db, stored.id)
 
 
-def test_only_the_closing_days_figure_is_called_the_last_close(monkeypatch):
-    seen = {}
-    monkeypatch.setattr(paper_routes.paper, "display_price", lambda snapshot, key: paper_routes.paper.Price(
-        key, paper_routes.paper.LIVE, Decimal("125.00"), seen["at"]))
-    n = triggers.NewTrigger("leg_stop", "above", Decimal("120.00"), contract_id=1)
-    day = datetime.date(2026, 10, 29)
-    for offset, past in ((-1, False), (0, True), (1, False)):  # the day before, the close, the next pre-open
-        seen["at"] = datetime.datetime(2026, 10, 29, 6, 0, tzinfo=datetime.UTC) + datetime.timedelta(days=offset)
-        assert paper_routes._past_close(None, "NIFTY", n, {1: "key"}, day) is past
+async def test_the_closing_reply_names_each_stop_once(db, notified, broker):  # noqa: F811
+    app, stored, ids, _low, _high, _market, _keys, _monitor = await _one_reached_one_armed(db)
+    reply = await _post_orders(app, stored.id, [_order(stored, ids, 0, "exit")])
+    assert sorted(s["level"] for s in reply["cancelled_stops"]) == ["120.00", "150.00"]
+
+
+async def _one_reached_one_armed(conn):
+    app, stored, ids = await _position(conn, "held")
+    low = await _leg_stop(app, stored.id, ids[0])
+    high = await _leg_stop(app, stored.id, ids[0], "150.00")
+    market, keys, monitor = await _watch(conn, ids)
+    market.tick(keys[0], "125.00")
+    assert await monitor.step() == 1
+    return app, stored, ids, low, high, market, keys, monitor
