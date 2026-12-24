@@ -1339,7 +1339,7 @@ def _is_fill(leg: Any, fills: Mapping[str, tuple[int, Decimal]]) -> bool:
 
 
 def _is_whole_book(legs: Any, booked: Booked) -> bool:
-    """ADR-341, ADR-342 (proposed): the legs shown are exactly the paper book's open positions: the same contracts, each
+    """ADR-341, ADR-354 (proposed): the legs shown are exactly the paper book's open positions: the same contracts, each
     once, with the same signed quantity (a repeated leg never stands in for one not shown). False when the switch asked
     for the booked P&L and it could not be read: the open legs' profit is then not known to be the trade's."""
     if booked.fills is None or booked.unreadable:

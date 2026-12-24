@@ -59,7 +59,7 @@ calculation engine.
   and ₹47.71 of charges loses at most ₹5,047.71, below 23,067.30, not "at no level". When the worst result
   is above zero, Max Loss is 0 while building and the signed worst result after the trade is placed (ADR-341): the
   ₹50 / ₹60 spread above shows 0, then **+702.29**. As built, "placed" is a paper trade; a real position has no paper
-  book and keeps 0. Proposed, pending owner read (ADR-342): the adjustment review shows 0; the sentence and the
+  book and keeps 0. Proposed, pending owner read (ADR-354): the adjustment review shows 0; the sentence and the
   Reward/Risk reason beside a placed trade's Max Loss say the same signed result; when the charges are not priced (one
   open leg without a live price is enough) the figure stays signed and the sentence says "before charges and taxes";
   with "Add Booked P&L" off the open legs follow the same rule only while they are exactly the open paper fills and

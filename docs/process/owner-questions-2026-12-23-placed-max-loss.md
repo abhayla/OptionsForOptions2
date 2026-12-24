@@ -14,7 +14,7 @@ result is +6,984.25 before charges. One open leg's live price pauses, so the cos
 
 **Recommendation:** A.
 
-The same answer approves the rest of ADR-342, unless you change a line:
+The same answer approves the rest of ADR-354, unless you change a line:
 
 1. The adjustment review shows 0, like building.
 2. The "?" says "Worst result at expiry: +Rs 702.29, after about ₹47.71 of charges and taxes." and the Reward/Risk reason
@@ -27,4 +27,4 @@ The same answer approves the rest of ADR-342, unless you change a line:
 
 Spec basis: ADR-341 (your answer); ADR-263 (a paper trade's figures are after charges, or say "before charges");
 ADR-209 (the switch); ADR-082 (2); ADR-071 (a zero must not read as no risk); ADR-003. The spec says nothing about the
-six lines above; they are recorded as ADR-342 (proposed).
+six lines above; they are recorded as ADR-354 (proposed).
