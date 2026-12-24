@@ -175,13 +175,23 @@ def plan_exit_rule_ids(body: object) -> frozenset[str]:
     return _ids_naming(body, PLAN_EXIT_TRIGGERS, PLAN_EXIT_RULES) | missed
 
 
-def time_exit_rule_ids(body: object) -> frozenset[str]:
-    """ADR-351: the rule id(s) a missed time exit is told under: the plan's rules that are T-10b alone; when T-10b is
-    only inside combined rules, ``MISSED_EXIT_RULE``; none when no rule names it. Pure."""
+def combined_time_exit_rule_ids(body: object) -> frozenset[str]:
+    """ADR-351: the rules that name T-10b together with another trigger. Their alerts are their own conditions: raised,
+    told and closed as any other rule's, never under the time exit's date-time identity. Pure."""
+    return frozenset(i for i, m in _time_exit_rules(body) if any(x != TRIGGER_TIME_EXIT for x in m))
+
+
+def _time_exit_rules(body: object) -> list[tuple[str, list]]:
     rules = body.get("rules") if isinstance(body, Mapping) else None
     named = [(r.get("id"), r.get("any_of") or r.get("all_of")) for r in (rules if isinstance(rules, list) else ())
              if isinstance(r, Mapping)]
-    named = [(i, m) for i, m in named if isinstance(i, str) and isinstance(m, list) and TRIGGER_TIME_EXIT in m]
+    return [(i, m) for i, m in named if isinstance(i, str) and isinstance(m, list) and TRIGGER_TIME_EXIT in m]
+
+
+def time_exit_rule_ids(body: object) -> frozenset[str]:
+    """ADR-351: the rule id(s) a missed time exit is told under: the plan's rules that are T-10b alone; when T-10b is
+    only inside combined rules, ``MISSED_EXIT_RULE``; none when no rule names it. Pure."""
+    named = _time_exit_rules(body)
     alone = frozenset(i for i, m in named if all(x == TRIGGER_TIME_EXIT for x in m))
     return alone or (frozenset({MISSED_EXIT_RULE}) if named else frozenset())
 

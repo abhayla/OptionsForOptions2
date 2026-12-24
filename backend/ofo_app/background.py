@@ -1004,10 +1004,14 @@ class DbGateStore:
                                                         threshold=threshold, reason=e.reason)
                     continue
                 kind = kind_of(_trigger_of_kind(e.rule_id, f.trigger))
-                since = check.time_exit_since(w.body) if kind == "plan_time_exit" else None
+                # ADR-351: only the time exit's OWN rule is told by date-time. A combined rule led by the time exit
+                # takes the same path as every other rule, so what was told before never silences its loss stop
+                own_exit = kind == "plan_time_exit" and e.rule_id in sl.time_exit_rule_ids(w.body)
+                since = check.time_exit_since(w.body) if own_exit else None
                 raise_it = (functools.partial(actionable_alerts.raise_actionable, kind=kind) if since is None
                             else functools.partial(actionable_alerts.raise_time_exit, since=since,
-                                                   words=f.label))  # ADR-351
+                                                   words=f.label,
+                                                   combined=sl.combined_time_exit_rule_ids(w.body)))  # ADR-351
                 rec = await raise_it(
                     db, w.user_ref, w.strategy_id, e.rule_id, at=e.at, value=value,
                     threshold=threshold, trigger_id=f.trigger, stage=f.stage, group=gate_group(w.strategy_id, e.at),

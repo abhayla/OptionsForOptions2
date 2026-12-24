@@ -349,8 +349,7 @@ def alert_lines_of(body: Mapping | None, position: Position, market: MarketInput
 
 
 def cheapest_offered(body: Mapping | None, tracked: Tracked, market: MarketInputs, spot: Decimal | None,  # noqa: PLR0913 - the preferences value is a required parameter (GC-SET)
-                     rates: Any, config: Config, *, roll_basis: RollBasis, before: Any = None,
-                     missed_quiet: bool = False) -> Cheapest:
+                     rates: Any, config: Config, *, roll_basis: RollBasis, before: Any = None) -> Cheapest:
     """ADR-221: the cheapest approach ``body`` offers, every one built and priced by the Compare's own path.
     ``before``: the Before already priced by the caller (``price_after`` of the current legs: it reads only the legs,
     the underlying and the lot, which ``as_of_market`` leaves unchanged), so the own legs are priced once per check;
@@ -369,7 +368,9 @@ def cheapest_offered(body: Mapping | None, tracked: Tracked, market: MarketInput
                              tracked.paid_exact)
     guards = guards_of_body(body)
     limits, max_profit = liquidity_inputs(guards, before)
-    exits = exit_inputs_of(guards, position, market.now, missed_quiet=missed_quiet)  # ADR-238: A-27 / A-35 read the same playbook
+    # ADR-238: A-27 / A-35 read the same playbook. This figure feeds T-19, an alert that is not the time exit: A-35
+    # for a day that has passed (ADR-351) never enters it
+    exits = exit_inputs_of(guards, position, market.now, missed_quiet=True)
     alerts = alert_lines_of(body, position, market, config)
     for a in offered:
         built, priced = priced_approach(a, tracked, market, spot, rates, config, roll_basis=roll_basis, limits=limits,
@@ -436,8 +437,7 @@ def state_of(tracked: Tracked, market: MarketInputs, spot: SpotAnswer, margin: M
     before = price_after(position.legs, position, booked, tracked.paid_charges, (), rates, market,
                          tracked.paid_exact)  # once per check
     quiet = missed_exit_quiet(user_values, strategy_layer)
-    cheap = cheapest_offered(body, tracked, market, value, rates, config, roll_basis=basis, before=before,
-                             missed_quiet=quiet)
+    cheap = cheapest_offered(body, tracked, market, value, rates, config, roll_basis=basis, before=before)
     gross = None if before.after is None else before.after.gross
     expiry_pnl = None
     if value is not None and booked is not None:

@@ -29,6 +29,7 @@ from decimal import Decimal
 from typing import Any
 
 from ofo import alerts as kinds
+from ofo.adjustment.stop_lines import MISSED_EXIT_RULE
 from ofo.errors.explanations import ExplanationText, render_explanation, restore_explanation
 from ofo.timeutil import IST
 from sqlalchemy import text
@@ -326,10 +327,14 @@ def _said(row: Alert, since: datetime, words: str) -> bool:
 
 
 async def raise_time_exit(conn: Any, user_ref: str, strategy_id: int, rule_id: str, *,  # noqa: PLR0913
-                          since: datetime, words: str, at: datetime, **facts: Any) -> Alert | None:
+                          since: datetime, words: str, at: datetime, combined: frozenset[str] = frozenset(),
+                          **facts: Any) -> Alert | None:
     """ADR-351: the plan's dated time exit. Its identity is the date AND time (``since``), never the rule id: each is
     told once. A new one over an unanswered row updates that row (one open row, ADR-330) and tells once more; one already told only
-    brings an open row's words up to date; answered and already told gives None."""
+    brings an open row's words up to date; answered and already told gives None.
+
+    ``rule_id`` is the time exit's own rule. The rows of ``combined`` rules (the time exit with another condition) are
+    never written here, and count as "already told" only for ``plan.time_exit``, their time exit's stand-in."""
     _aware(since)
     _aware(at)
     async with conn.begin_nested():
@@ -338,8 +343,9 @@ async def raise_time_exit(conn: Any, user_ref: str, strategy_id: int, rule_id: s
         await conn.execute(_TIME_EXIT_LOCK, {"strategy_id": strategy_id})
         rows = [_alert(r) for r in await conn.execute(_ALL_TIME_EXITS, {
             "user_ref": user_ref, "strategy_id": strategy_id})]
-        current = next((r for r in rows if r.outcome == "open"), None)
-        told = any(_said(r, since, words) for r in rows)
+        current = next((r for r in rows if r.outcome == "open" and r.rule_id not in combined), None)
+        told = any(_said(r, since, words) for r in rows
+                   if rule_id == MISSED_EXIT_RULE or r.rule_id not in combined)
         born = current is None
         if current is None:
             if told:
