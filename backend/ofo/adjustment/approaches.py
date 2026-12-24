@@ -282,10 +282,10 @@ def kind_of_expiry(kinds: Mapping[datetime.date, str] | None, position: Position
                    nearest_kind: str) -> str:
     """ADR-360: "weekly" / "monthly" of ``expiry``, "" = not known. ``kinds``: what the market read states per expiry;
     once it states any, a later expiry it does not state is not known, so a monthly leg never reads the weekly numbers.
-    The nearest leg's expiry falls back to ``nearest_kind`` (the read's or the position's own). None stated at all: the
-    one stated kind is every expiry's."""
+    The nearest leg's expiry is ``nearest_kind`` (the read's ``expiry_kind`` or the position's own), as before. None
+    stated at all: the one stated kind is every expiry's."""
     if expiry == min(x.expiry for x in position.legs):
-        return (kinds or {}).get(expiry) or nearest_kind
+        return nearest_kind or (kinds or {}).get(expiry, "")
     return kinds.get(expiry, "") if kinds else nearest_kind
 
 
