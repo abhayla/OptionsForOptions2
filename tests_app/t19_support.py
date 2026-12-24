@@ -77,11 +77,13 @@ def body_of(sc: dict) -> dict:
     return body
 
 
-def compare_costs(tracked: Tracked, market: MarketInputs, spot: D) -> dict[str, object]:
+def compare_costs(tracked: Tracked, market: MarketInputs, spot: D, body: dict) -> dict[str, object]:
     """The Compare's "This adjustment" cell of every built approach: the route's build path, then ``compare``."""
     cols = []
+    alerts = check.alert_lines_of(body, tracked.position, market, PREFS.approach)  # ADR-331 (5)
     for a in APPROACH_IDS:
-        built, priced = priced_approach(a, tracked, market, spot, RATES, PREFS.approach, roll_basis=BASIS)
+        built, priced = priced_approach(a, tracked, market, spot, RATES, PREFS.approach, roll_basis=BASIS,
+                                        alerts=alerts)
         if built is not None and priced is not None:
             cols.append(Column(built, priced.after, priced.reason, priced.charges_known, MarginRead(None)))
     ctx = Context(tracked.position, spot, market.chain, RATES, False, MarginRead(None), {}, tracked.adjustments_used,

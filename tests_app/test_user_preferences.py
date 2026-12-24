@@ -13,10 +13,13 @@ preference and settings tables are insert-only, a committed row would stay for e
 from __future__ import annotations
 
 import hashlib
+import json
 import pathlib
 import sys
 from decimal import Decimal
+from functools import partial
 from http import HTTPStatus
+from types import SimpleNamespace
 
 import pytest
 from sqlalchemy import text
@@ -26,12 +29,15 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tests"))
 sys.path.insert(0, str(ROOT / "tests_app"))
 
+from ofo.adjustment import playbook_eval, roll_check  # noqa: E402
 from ofo.settings import SettingRefused  # noqa: E402
 from ofo_app import settings_store  # noqa: E402
 from ofo_app import user_preferences_store as store  # noqa: E402
 from ofo_app.main import create_app  # noqa: E402
+from ofo_app.roll_setting_check import _found  # noqa: E402
 from ofo_app.routes import adjustment_preferences as prefs_routes  # noqa: E402
 from ofo_app.routes import tracking as tracking_routes  # noqa: E402
+from ofo_app.routes.adjustment import _number_owners, _setting_words  # noqa: E402
 from ofo_app.settings_store import SettingsError  # noqa: E402
 from test_strategy_store import _client  # noqa: E402
 from test_strategy_tracking import _paper_body, _setup  # noqa: E402
@@ -239,3 +245,100 @@ async def test_a_back_dated_raw_insert_is_refused(db):
                                   "effective_from) VALUES ('user-a', :k, 1, clock_timestamp() - interval '1 minute')"),
                              {"k": KEY})
     assert getattr(info.value.orig, "sqlstate", None) == "OF033"
+
+
+# ---- ADR-331 (3): a roll setting never lands inside the user's own alert --------------------------------------------
+
+PERCENT = "adjustments.roll_percent_weekly"
+ALERT_REFUSAL = ("Not saved. Your alert fires within 0.75% of a sold strike, so a roll to 0.5% would set it off again "
+                 "at once. The roll distance must be more than 0.75%.")
+
+
+async def test_a_roll_distance_inside_the_alert_and_a_delta_above_it_are_refused_and_write_nothing(db):
+    app, _stored, _body = await _untyped(db)
+    user = next(iter(_users(app)))
+    async with _client(app) as c:
+        near = await c.post(f"{PREFS}/{PERCENT}", json={"value": "0.5"})
+        delta = await c.post(f"{PREFS}/adjustments.short_delta_weekly", json={"value": "0.35"})
+        wide = await c.post(f"{PREFS}/{PERCENT}", json={"value": "0.8"})
+    assert (near.status_code, near.json()["reason"]) == (HTTPStatus.UNPROCESSABLE_ENTITY, ALERT_REFUSAL)
+    assert delta.status_code == HTTPStatus.UNPROCESSABLE_ENTITY and "delta 0.35" in delta.json()["reason"]
+    assert wide.status_code == HTTPStatus.OK, wide.text
+    history = await store.history(db, user)
+    assert history["adjustments.short_delta_weekly"] == [] and [r.value for r in history[PERCENT]] == [D("0.8")]
+
+
+async def test_the_same_check_runs_when_the_alert_side_changes(db):
+    app, _stored, _body = await _untyped(db)
+    async with _client(app) as c:
+        wide_alert = await c.post(f"{PREFS}/{KEY}", json={"value": "1.2"})  # target delta basis: allowed
+        assert wide_alert.status_code == HTTPStatus.OK, wide_alert.text
+        assert (await c.post(f"{PREFS}/{KEY}/reset", json={})).status_code == HTTPStatus.OK
+        assert (await c.post(f"{PREFS}/adjustments.roll_basis", json={"value": "3"})).status_code == HTTPStatus.OK
+        refused = await c.post(f"{PREFS}/{KEY}", json={"value": "1.2"})
+        standard = (await c.get("/api/playbooks", params={"type": "ic"})).json()["playbooks"][0]
+        body = (await c.get(f"/api/playbooks/{standard['id']}")).json()["body"]
+        body["triggers"]["T-01"]["weekly"] = ["1.25", "0.5", "0.3"]
+        own = await c.post("/api/playbooks", json={"type": "ic", "name": "Wide alert", "body": body})
+    assert refused.status_code == HTTPStatus.UNPROCESSABLE_ENTITY
+    assert "within 1.2% of a sold strike" in refused.json()["reason"]
+    assert own.status_code == HTTPStatus.CONFLICT, own.text
+    assert "this alert fires within 1.25% of a sold strike" in own.json()["what_happened"]
+
+
+async def test_the_save_checks_playbook_read_equals_the_stores_active_one_for_every_type(db):
+    """The check reads playbooks with its own queries (the order-closure wall): they answer as ``active_for``."""
+    from ofo.adjustment.playbook_types import SHOWN_NAMES  # noqa: PLC0415
+    from ofo_app import playbook_store, roll_setting_check  # noqa: PLC0415
+
+    own = dict((await playbook_store.active_for(db, "owner", "ic")).body)
+    made = await playbook_store.create(db, "owner", "ic", "Mine", own)
+    await playbook_store.make_active(db, "owner", made.id)
+    for kind in SHOWN_NAMES:
+        want = (await playbook_store.active_for(db, "owner", kind)).body["triggers"]
+        got = (await roll_setting_check.active_body(db, "owner", kind))["triggers"]
+        for tid in ("T-01", "T-03"):
+            assert [str(x) for x in got[tid]["weekly"]] == [str(x) for x in want[tid]["weekly"]], (kind, tid)
+            assert got[tid]["on"] == want[tid]["on"], (kind, tid)
+
+
+async def test_a_points_alert_is_checked_at_niftys_last_close_on_save(db):
+    """ADR-331 (7): 300 points at 23,400 is 1.29 %, so a 1.0 % roll would set it off again; refused, nothing written."""
+    from ofo_app import playbook_store  # noqa: PLC0415
+    from sqlalchemy import text  # noqa: PLC0415
+
+    app, _stored, _body = await _untyped(db)
+    user = next(iter(_users(app)))
+    await db.execute(text("INSERT INTO public.last_close (instrument_id, trade_date, price, price_at, source) "
+                          "VALUES ('NSE_INDEX:1001', DATE '2026-11-02', 23400, TIMESTAMPTZ '2026-11-02 15:30+05:30', 'seed') ON CONFLICT DO NOTHING"))
+    own = json.loads(json.dumps(dict((await playbook_store.active_for(db, user, "ic")).body), default=str))
+    own["triggers"]["T-01b"] = {**own["triggers"]["T-01b"], "on": True, "weekly": ["300"] * 3}
+    made = await playbook_store.create(db, user, "ic", "Points", own)
+    await playbook_store.make_active(db, user, made.id)
+    await db.commit()
+    async with _client(app) as c:
+        refused = await c.post(f"{PREFS}/adjustments.roll_percent_weekly", json={"value": "1.0"})
+        wide = await c.post(f"{PREFS}/adjustments.roll_percent_weekly", json={"value": "1.3"})
+    assert refused.status_code == HTTPStatus.UNPROCESSABLE_ENTITY, refused.json()
+    assert "300 points" in refused.json()["reason"] and "1.29%" in refused.json()["reason"]
+    assert wide.status_code == HTTPStatus.OK, wide.json()
+
+
+def test_the_roll_line_says_whose_number_picked_the_strike():
+    """ADR-331 (7): the user's own distance is never worded as the standard one, whoever chose the method."""
+    mine = SimpleNamespace(own={"adjustments.short_delta_weekly": Decimal("0.2")})
+    owners = _number_owners(mine, "weekly", "NIFTY")
+    assert owners == {"delta": "user", "market_percent": "default", "points": "default"}
+    built = SimpleNamespace(refusal_message=None, step_basis="delta", step_value=Decimal("0.2"), basis_source="default")
+    assert _setting_words(built, owners) == (
+        "Picked by target delta, 0.2 or less (your number). Roll method: the standard setting.")
+    assert _setting_words(built, _number_owners(None, "weekly", "NIFTY")) is None
+    body = {"triggers": {"T-01": {"on": True, "cmp": "le", "weekly": ["1.0"]}},
+            "stages": {"weekly": [{"from": 0, "to": None}]}, "tightened": ["T-01"],
+            "day_rules": [{"on": True, "action": playbook_eval.DAY_ACTION_TIGHTEN, "when": "expiry", "at": "09:15",
+                           "percent": "50"}]}
+    [found] = _found("market_percent", {"weekly": Decimal("1.2")}, {}, partial(roll_check.alerts_of, [body]))
+    assert found.expiry_day and found.alert == Decimal("1.5")
+    untightened = dict(body, day_rules=[])
+    [plain] = _found("market_percent", {"weekly": Decimal("0.8")}, {}, partial(roll_check.alerts_of, [untightened]))
+    assert not plain.expiry_day

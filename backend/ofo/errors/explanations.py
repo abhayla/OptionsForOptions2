@@ -291,7 +291,10 @@ ADJUSTMENT_APPROACH_LABEL_TEXT: Mapping[str, str] = MappingProxyType({
 #: playbook editor's own labels below (one home per text), their one-line texts are in ADJUSTMENT_APPROACH_ABOUT_TEXT.
 EXIT_REDUCE_BUILT: tuple[str, ...] = ("A-24", "A-25", "A-26", "A-27", "A-35")
 #: ADR-239 (GC-IC1 step 3): the roll approaches the approach builder builds; names and one-line texts as above.
-ROLL_BUILT: tuple[str, ...] = ("A-02", "A-04", "A-06")
+ROLL_BUILT: tuple[str, ...] = ("A-02", "A-04")
+#: ADR-331 (4): approaches removed from the app. A stored playbook may still list one; it is never built, offered or
+#: shown, and its name stays only so an old record can be read.
+RETIRED_APPROACHES: tuple[str, ...] = ("A-06",)
 #: GC-ADJ2 step 3 (REQ-159 AC-5, REQ-160 AC-1): the playbook editor's names of the approaches NOT in ADJUSTMENT_APPROACH_LABEL_TEXT (that table stays the one home of its ids; a test holds the two disjoint). Source: tests/fixtures/adjust_scenarios/_playbooks.json approaches.
 PLAYBOOK_APPROACH_LABEL_TEXT: Mapping[str, str] = MappingProxyType({
     "A-02": "Roll the tested short to the strike your roll setting picks",
@@ -2697,7 +2700,7 @@ _EXPLANATIONS: tuple[ExplanationTemplate, ...] = (
     *(ExplanationTemplate(approach_name_id(key), "values_seen", text)  # REQ-155: each approach's shown name
       for key, text in ADJUSTMENT_APPROACH_LABEL_TEXT.items()),
     *(ExplanationTemplate(approach_name_id(key), "values_seen", PLAYBOOK_APPROACH_LABEL_TEXT[key])  # ADR-238
-      for key in (*EXIT_REDUCE_BUILT, *ROLL_BUILT)),
+      for key in (*EXIT_REDUCE_BUILT, *ROLL_BUILT, *RETIRED_APPROACHES)),
     *(ExplanationTemplate(approach_about_id(key), "values_seen", text)  # REQ-046 AC-3: each approach's one-line text
       for key, text in ADJUSTMENT_APPROACH_ABOUT_TEXT.items()),
     *(ExplanationTemplate(f"playbook_approach_{key.lower().replace('-', '_')}", "values_seen", text)
@@ -2754,6 +2757,52 @@ _EXPLANATIONS: tuple[ExplanationTemplate, ...] = (
     ExplanationTemplate("adjust_preference_refused_above_cap", "rule",
                         "{label} can be at most {limit}, the limit your administrator set. Enter {limit} or less.",
                         {"label": RegistryText, "limit": Recorded}),
+    # ADR-331 (3): a save that would let a roll set an alert off again is refused (pending owner read)
+    ExplanationTemplate("adjust_preference_refused_roll_alert", "rule",
+                        "Not saved. Your alert fires within {alert}% of a sold strike, so a roll to {value}% would set "
+                        "it off again at once. The roll distance must be more than {alert}%.",
+                        {"alert": Recorded, "value": Recorded}),
+    ExplanationTemplate("adjust_preference_refused_roll_delta", "rule",
+                        "Not saved. Your delta alert fires at {alert}, so a roll to delta {value} would set it off "
+                        "again at once. The target delta must be {alert} or less.",
+                        {"alert": Recorded, "value": Recorded}),
+    ExplanationTemplate("adjust_preference_refused_roll_alert_trade", "rule",
+                        "Not saved. One of your open trades has its own alert within {alert}% of a sold strike, so a "
+                        "roll to {value}% on that trade would set it off again at once. Change that trade's alert "
+                        "first, or keep the roll distance above {alert}%.",
+                        {"alert": Recorded, "value": Recorded}),
+    ExplanationTemplate("adjust_preference_refused_roll_delta_trade", "rule",
+                        "Not saved. One of your open trades has its own delta alert at {alert}, so a roll to delta "
+                        "{value} on that trade would set it off again at once. Change that trade's alert first, or "
+                        "keep the target delta at {alert} or less.",
+                        {"alert": Recorded, "value": Recorded}),
+    ExplanationTemplate("adjust_preference_refused_roll_points", "rule",
+                        "Not saved. Your points alert fires within {points} points of a sold strike, which is {alert}% "
+                        "of NIFTY's last close, so a roll to {value}% would set it off again at once.",
+                        {"points": Recorded, "alert": Recorded, "value": Recorded}),
+    ExplanationTemplate("adjust_preference_refused_roll_points_trade", "rule",
+                        "Not saved. One of your open trades has its own points alert at {points} points, which is "
+                        "{alert}% of NIFTY's last close, so a roll to {value}% on that trade would set it off again at "
+                        "once.", {"points": Recorded, "alert": Recorded, "value": Recorded}),
+    ExplanationTemplate("adjust_roll_tighten_note", "rule",
+                        "That alert figure includes your expiry-day tightening.", {}),
+    ExplanationTemplate("adjust_roll_by_delta", "rule",
+                        "Picked by target delta, {value} or less ({whose}). Roll method: {source}.",
+                        {"value": Recorded, "whose": Explained, "source": Explained}),
+    ExplanationTemplate("adjust_roll_by_percent", "rule",
+                        "Picked {value}% from the market ({whose}). Roll method: {source}.",
+                        {"value": Recorded, "whose": Explained, "source": Explained}),
+    ExplanationTemplate("adjust_roll_by_entry", "rule",
+                        "Picked at the distance from the market at entry, {value} points. Roll method: {source}.",
+                        {"value": Recorded, "source": Explained}),
+    ExplanationTemplate("adjust_roll_by_points", "rule",
+                        "No delta in the price list, so picked {value} points from the market ({whose}). Roll method: "
+                        "{source}.", {"value": Recorded, "whose": Explained, "source": Explained}),
+    ExplanationTemplate("adjust_roll_source_strategy", "rule", "this trade's own setting", {}),
+    ExplanationTemplate("adjust_roll_source_user", "rule", "your setting", {}),
+    ExplanationTemplate("adjust_roll_source_default", "rule", "the standard setting", {}),
+    ExplanationTemplate("adjust_roll_value_user", "rule", "your number", {}),
+    ExplanationTemplate("adjust_roll_value_default", "rule", "the standard number", {}),
     # GC-ALERT1 (REQ-170 AC-4, ADR-236 (2)): an alert record's words and a held alert's reason (pending owner read);
     # the alert gate's constants are tested equal to these texts (tests/strategy/test_alert_texts.py)
     ExplanationTemplate("alert_record_worse_than_last", "what_triggered", "Worse than the last one"),

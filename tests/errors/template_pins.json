@@ -5578,5 +5578,97 @@
   "strategy_named_values_invalid": {
     "sha256": "ba40c920d0362bde9663c31c9fa230be19150984e127e72f4cb721dd2ba3562f",
     "reviewed": "pending owner read"
+  },
+  "adjust_roll_setting_not_beyond": {
+    "sha256": "95028e1ed112f670fa70de5c7245b16657d84ada5c656f1e9d1e6b55faf66277",
+    "reviewed": "pending owner read"
+  },
+  "adjust_roll_setting_not_inside": {
+    "sha256": "bc49378aabde111cebfd276ca2b28c502b5303296db45a1fa6ce314a8f7d5031",
+    "reviewed": "pending owner read"
+  },
+  "adjust_no_strike_that_far": {
+    "sha256": "a218d5278fde386e9b6942edf477f24d579ec174b3924cf709e993386967b943",
+    "reviewed": "pending owner read"
+  },
+  "adjust_roll_cleared_alert": {
+    "sha256": "327de84c5c8e51a02a2eae5cd10ed62d6a7c88dedb63a831833655f9360b72d3",
+    "reviewed": "pending owner read"
+  },
+  "playbook_alert_over_roll_distance": {
+    "sha256": "a5a53730a4784c66dadc3bde90170f80352ee6450325085af629f0cd92465694",
+    "reviewed": "pending owner read"
+  },
+  "playbook_alert_under_roll_delta": {
+    "sha256": "19e97ef5b76dbb4d41b26a9be6ea04d647ae4c14dc34d8dbf28feded9484f20b",
+    "reviewed": "pending owner read"
+  },
+  "explanation:adjust_preference_refused_roll_alert": {
+    "sha256": "f49d5159a77a467c799e69d6a0f89c844295a10b4124187774c75548bcca7aaf",
+    "reviewed": "pending owner read"
+  },
+  "explanation:adjust_preference_refused_roll_delta": {
+    "sha256": "f32449f25c76a1b8c4cecf6aa3f5754320013195a87ff79b9928e51081779444",
+    "reviewed": "pending owner read"
+  },
+  "explanation:adjust_preference_refused_roll_alert_trade": {
+    "sha256": "d25746caef4a6611dd0fe0af1cfd9204e0253da35fb5c6f6b347b0e391742b24",
+    "reviewed": "pending owner read"
+  },
+  "explanation:adjust_preference_refused_roll_delta_trade": {
+    "sha256": "d8d6fd8a7b8e54d7f8d9e20c2edc2758d47bf6ed04a09f2c68972bf33ba94725",
+    "reviewed": "pending owner read"
+  },
+  "playbook_points_alert_over_roll": {
+    "sha256": "42a6cc4052ff3754e99b25b8db29c252012c39495371f5f2ff0493109d26dbbe",
+    "reviewed": "pending owner read"
+  },
+  "explanation:adjust_preference_refused_roll_points": {
+    "sha256": "6c378f3684a309d1ac66eda8a8c5fafa6dc859da998b8e25fbc82422592ac25c",
+    "reviewed": "pending owner read"
+  },
+  "explanation:adjust_preference_refused_roll_points_trade": {
+    "sha256": "8ac5013b38246c6ce0b3b6b3d338957d9308721d20f9407e98300ee9242c4249",
+    "reviewed": "pending owner read"
+  },
+  "explanation:adjust_roll_by_delta": {
+    "sha256": "6cf5ec93775b0dce40c5811a89de5f0a2a5c8c31c83ab10d37c1c4124a11300c",
+    "reviewed": "pending owner read"
+  },
+  "explanation:adjust_roll_by_percent": {
+    "sha256": "79d5166a4201c761064f4d2961afcf48fbbd51630886bc3d05c9af01a7c94d2b",
+    "reviewed": "pending owner read"
+  },
+  "explanation:adjust_roll_by_entry": {
+    "sha256": "0e9b0f62196d52a74671e7b3ae90ec4419803147d98c6c6173127de074a08126",
+    "reviewed": "pending owner read"
+  },
+  "explanation:adjust_roll_by_points": {
+    "sha256": "8c4fe37c5c138f4719ef4ca7fce330127a6f86aadfa161b6c49124d9a0c9be08",
+    "reviewed": "pending owner read"
+  },
+  "explanation:adjust_roll_source_strategy": {
+    "sha256": "c541a9b07bd71af9be97273a31bc7b0c8e3a5e1e0448bc26bee4ec3a3ec5b279",
+    "reviewed": "pending owner read"
+  },
+  "explanation:adjust_roll_source_user": {
+    "sha256": "0698bbfe6ac3bfda6e806ee00e47b28f1a4adec566c8b0849f3aa897c95dad1b",
+    "reviewed": "pending owner read"
+  },
+  "explanation:adjust_roll_source_default": {
+    "sha256": "58d987569208e7709af0287b88951b4c5c1b27707535b0a1f1886bbf0a45f8d3",
+    "reviewed": "pending owner read"
+  },
+  "explanation:adjust_roll_tighten_note": {
+    "sha256": "a9047c4c8a07f5ce7fe1dcc4e9cc36cd074f829af64cfc47d8a2de0aeef8df9e",
+    "reviewed": "pending owner read"
+  },
+  "explanation:adjust_roll_value_user": {
+    "sha256": "de00ee019f4879cec90d276dbc113085ca1a4b30ca5a63bc675175304329dac9",
+    "reviewed": "pending owner read"
+  },
+  "explanation:adjust_roll_value_default": {
+    "sha256": "188db8202348bf90c654ef4ec3eecf2afc4210bc2c8fde79a2d752b473a99079",
+    "reviewed": "pending owner read"
   }
 }
