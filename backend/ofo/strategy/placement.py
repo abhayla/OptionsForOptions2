@@ -35,6 +35,8 @@ class Refusal(Enum):
     STRIKE_NOT_LISTED = "strike_not_listed"
     FUTURE_NOT_LISTED = "future_not_listed"  # a futures leg and no listed future on or after its expiry (#583 I-1)
     DISTANCE_NOT_OFFERED = "distance_not_offered"
+    SOLD_NOT_OTM = "sold_not_otm"  # ADR-262: a sold condor strike would be at or in the money
+    SD_UNAVAILABLE = "sd_unavailable"  # ADR-262: the SD method and no SD to expiry
 
 
 class PlacementRefused(Exception):
