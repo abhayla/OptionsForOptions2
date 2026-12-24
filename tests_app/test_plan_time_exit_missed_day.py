@@ -7,6 +7,8 @@ Spec basis: ADR-330 (3), (7).
 """
 from __future__ import annotations
 
+import datetime
+
 import pytest
 from test_adjustment_opportunities import _call
 from test_plan_stop_worker_chain import chain_for  # noqa: F401 - the fixture is used by name
@@ -14,6 +16,8 @@ from test_plan_stop_worker_chain import chain_for  # noqa: F401 - the fixture is
 pytestmark = pytest.mark.real_preferences
 OK = 200
 LAST_FRAME = 9
+TODAY, EXPIRY = datetime.date(2026, 11, 25), datetime.date(2026, 12, 1)
+AT = "14:30"
 
 
 async def test_a_time_exit_dated_yesterday_never_alerts_today(chain_for, monkeypatch):  # noqa: F811
@@ -31,3 +35,14 @@ async def test_a_time_exit_dated_yesterday_never_alerts_today(chain_for, monkeyp
     assert status == OK
     assert [x["state"] for x in watch["lines"] if x["key"] == "T-10b"] == ["watching"], watch["lines"]
     assert await c.orders_count() == c.orders_at_start
+
+
+def test_save_refuses_a_past_date_and_a_non_trading_day():
+    """A past date cannot be typed: it only becomes past after the save. A Saturday cannot be typed either."""
+    from ofo_app.playbook_store import PlaybookStoreError  # noqa: PLC0415
+    from ofo_app.routes import adjustment_plan as route  # noqa: PLC0415
+
+    for day in ("2026-11-24", "2026-11-28"):
+        with pytest.raises(PlaybookStoreError):
+            route.check_time_exit_day({"at": AT, "on": day}, TODAY, EXPIRY)
+    route.check_time_exit_day({"at": AT, "on": "2026-11-25"}, TODAY, EXPIRY)  # today is accepted

@@ -60,14 +60,3 @@ def _answers(today, hhmm, on):
 ])
 def test_clock_rule_and_time_exit_approach(today, hhmm, on, due):
     assert _answers(today, hhmm, on if isinstance(on, str) else on.isoformat()) == (due, due)
-
-
-def test_save_refuses_a_past_date_and_a_non_trading_day():
-    """A past date cannot be typed: it only becomes past after the save. A Saturday cannot be typed either."""
-    from ofo_app.playbook_store import PlaybookStoreError  # noqa: PLC0415
-    from ofo_app.routes import adjustment_plan as route  # noqa: PLC0415
-
-    for day in ("2026-11-24", "2026-11-28"):
-        with pytest.raises(PlaybookStoreError):
-            route.check_time_exit_day({"at": AT, "on": day}, TODAY, EXPIRY)
-    route.check_time_exit_day({"at": AT, "on": "2026-11-25"}, TODAY, EXPIRY)  # today is accepted
