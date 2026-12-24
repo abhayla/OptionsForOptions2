@@ -160,7 +160,9 @@ async def test_thread_executor_stalled_by_broker_reads_does_not_slow_health_or_t
     monkeypatch.setattr(price_budget, "PRICE_BUDGET_S", 120.0)  # no request is cut, and finishes, mid-measurement
     workers, many = 8, 20
     pool = ThreadPoolExecutor(workers)  # the same size on any machine
-    asyncio.get_running_loop().set_default_executor(pool)
+    loop = asyncio.get_running_loop()
+    before = loop._default_executor
+    loop.set_default_executor(pool)  # the loop is the whole session's: put back below
     release = threading.Event()
     holding: list[str] = []
 
@@ -176,8 +178,8 @@ async def test_thread_executor_stalled_by_broker_reads_does_not_slow_health_or_t
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://t") as ac:
         tasks = [asyncio.create_task(ac.get(f"/api/strategies/{sid}/plan-watch")) for _ in range(many)]
         try:
-            # every thread is inside a broker read (each request gave its connection back first, D-36 (c)) and every other
-            # request is waiting for a thread, so nothing but the measured call is on the event loop
+            # every thread is inside a broker read (each request gave its connection back first, D-36 (c)) and every
+            # other request waits for a thread, so nothing but the measured call is on the event loop
             await _until_reached(lambda: len(holding) >= workers and pool._work_queue.qsize() >= many - workers,
                                  "executor test")
             began = _time.monotonic()
@@ -189,7 +191,10 @@ async def test_thread_executor_stalled_by_broker_reads_does_not_slow_health_or_t
             assert not release.is_set() and len(holding) == workers  # the threads stayed busy throughout
         finally:
             release.set()
-        replies = await asyncio.gather(*tasks)
-    print(f"POOLMEASURE executor cpus={os.cpu_count()} plan-watch x{many}, {workers} threads held: health={h_took:.2f}s "
+            replies = await asyncio.gather(*tasks, return_exceptions=True)
+            loop._default_executor = before
+            pool.shutdown()
+    assert not [r for r in replies if isinstance(r, BaseException)], replies
+    print(f"POOLMEASURE executor cpus={os.cpu_count()} plan-watch x{many}, {workers} held: health={h_took:.2f}s "
           f"paper_get={p_took:.2f}s plan_watch_statuses={sorted({r.status_code for r in replies})}")
     assert health.status_code == 200 and book.status_code == 200  # noqa: PLR2004
