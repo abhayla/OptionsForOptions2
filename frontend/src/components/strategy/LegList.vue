@@ -303,6 +303,8 @@ watch([multiplier, multiplierList, multiplierBox], showMultiplier, { flush: 'pos
       </div>
     </div>
 
+    <!-- a refusal is said with no leg on screen too (a running trade with every leg staged for removal) -->
+    <ErrorMessage v-if="!legs.length && errorParts && errorIndex === null" class="mx-3 mb-2" :parts="errorParts" compact prefix="edit-error" data-testid="edit-error" />
     <template v-else-if="legs.length">
       <div class="flex h-8 items-center justify-between" :style="cardPadding">
         <p class="flex min-w-0 items-center gap-2 text-ink-muted" data-testid="leg-edit-header">

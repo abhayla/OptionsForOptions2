@@ -55,6 +55,8 @@ const props = defineProps({
   active: { type: Boolean, default: true },
   // GC-BM F-14: the page's chosen underlying, used when the strategy has no legs; '' = no opinion (keep the current one)
   pageUnderlying: { type: String, default: '' },
+  // a running trade's own index: the picker stays on it and locked, with no legs on screen too ('' = not a running trade)
+  tradeUnderlying: { type: String, default: '' },
   // GC-UI polish D-7b (ADR-197): after hours the page header shows the last close; the drawer header shows that same string (the page's own
   // source, nothing computed here) with the same "Market closed" label. null = the page has none: the header says so and shows no number.
   lastClose: { type: String, default: null },
@@ -80,8 +82,8 @@ const errorParts = ref(null)
 let seq = 0 // the newest catalogue request wins; an older answer arriving late is dropped
 
 const editing = computed(() => props.legs.find((l) => l.id === editingId.value) ?? null)
-// Locked while any leg exists, also while editing the only one: a leg's contract belongs to its underlying.
-const underlyingLocked = computed(() => props.legs.length > 0)
+// Locked while any leg exists, also while editing the only one, and on a running trade: a leg's contract belongs to its underlying.
+const underlyingLocked = computed(() => props.legs.length > 0 || props.tradeUnderlying !== '')
 const serverDefault = ref('') // ADR-199 (4): the expiries reply's default_expiry; '' = the reply carried none (older server)
 const types = computed(() => offeredTypes(contracts.value))
 const strikes = computed(() => offeredStrikes(contracts.value, type.value))
@@ -404,6 +406,11 @@ watch(underlying, () => {
   if (tab.value === 'futures' && props.active) loadFutures()
 })
 watch(tab, refreshOpenTab)
+watch(() => props.tradeUnderlying, (own) => {
+  if (!own || own === underlying.value) return
+  underlying.value = own
+  loadExpiries()
+})
 // W-195 review 4: the drawer opening is the moment the user looks, so the open tab's prices are read again then (the
 // 5 s tick reads nothing while it is shut, so they may be minutes old)
 // (C) a catalogue read that failed earlier is tried again on open, so the error at the top of the drawer is current
@@ -413,7 +420,7 @@ watch(() => props.active, (on) => {
   // F-14: the underlying is the strategy's, decided when the drawer opens (the picker was mounted before the legs or the
   // header choice existed). A different one reloads its expiries; that load picks the opening expiry and reads the strikes.
   if (editingId.value === null) {
-    const target = props.legs[0]?.underlying || props.pageUnderlying || underlying.value
+    const target = props.tradeUnderlying || props.legs[0]?.underlying || props.pageUnderlying || underlying.value
     if (target !== underlying.value) {
       underlying.value = target
       loadExpiries()

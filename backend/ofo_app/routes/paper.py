@@ -1860,6 +1860,11 @@ async def _place_orders(  # noqa: C901, PLR0912, PLR0913, PLR0915
     if any(state[o.contract_id].stored is None or (o.kind != "exit" and state[o.contract_id].state != "live")
            for o in body.orders):
         raise StrategyRefused("paper_contract_not_tradable")
+    # a strategy is on one index (ADR-007 Q34, ADR-330 (16)): no order opens another index's contract. An exit is not
+    # refused here: it only closes what is open (the store refuses a larger one).
+    if any(o.kind != "exit" and state[o.contract_id].stored.listed.contract.name != stored.saved.definition.underlying
+           for o in body.orders):
+        raise StrategyRefused("strategy_underlying_mismatch")
     _refuse_duplicate_legs(stored.saved.definition.underlying, body.orders, state)  # ADR-319 (3)
     if body.approach_id is not None:  # ADR-326 (1): the offer's own build path decides, before any price read
         await release_connection(db)  # FD3 item 4: the offer's own build path waits on the feed; no connection held

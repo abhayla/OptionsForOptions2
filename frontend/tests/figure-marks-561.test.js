@@ -2,7 +2,7 @@
 // bands, on the chart and on the table; and the Target toggle's tooltip says where those breakevens are.
 import { describe, expect, it } from 'vitest'
 import { mount } from '@vue/test-utils'
-import { FIGURES } from '@/lib/figureDefinitions'
+import { FIGURES, MODEL_PHRASE } from '@/lib/figureDefinitions'
 import TargetBlock from '@/components/strategy/TargetBlock.vue'
 import LowerCard from '@/components/strategy/LowerCard.vue'
 import PayoffChart from '@/components/strategy/PayoffChart.vue'
@@ -33,5 +33,18 @@ describe('issue 561: info marks', () => {
     const said = w.get('[data-testid="tooltip-text"]').text()
     expect(said).not.toContain('not worked out')
     expect(said).toContain('under Target, below the payoff graph')
+  })
+  it('the bands definition is true: 7 days or fewer to the nearest expiry, worked out from IV, not a model price', () => {
+    const text = FIGURES.expected_move_bands.text
+    expect(text).toContain('7 days')
+    expect(text).toContain('days to the nearest expiry when fewer')
+    expect(text).toContain('index level x implied volatility x the square root of (days / 365)')
+    expect(text).toContain('not a Black-Scholes price')
+    expect(text).not.toContain(MODEL_PHRASE)
+  })
+  it('the Target tooltip promises no breakeven that may not exist (no live prices, no IV, two expiries)', async () => {
+    const w = mount(SummaryCards, { props: { maxProfit: '1', maxLoss: '1' } })
+    await w.get('[data-testid="tooltip-trigger"]').trigger('click')
+    expect(w.get('[data-testid="tooltip-text"]').text()).toContain('When target-date figures can be worked out')
   })
 })

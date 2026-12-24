@@ -930,6 +930,7 @@ issues:
   "#985": S6.1  # parked: kept unsaved strategy can be lost or duplicated across two tabs (PR 983, fifth build)
   "#989": S6.4  # shutting down mid-statement can leave a database lock held about 30 s (PR 970)
   "#990": S6.7  # parked: legs on screen faults left after PR 986 (fifth build)
+  "#1013": S6.7  # deferred: a watch or limit alert can act on the old value at a candle close
 
 # Work items whose status is not done.
 work_items:
