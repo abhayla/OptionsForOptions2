@@ -51,7 +51,8 @@ export const RUNNING_TAB_EMPTY_TITLE = 'No running strategies here'
 export const RUNNING_TAB_EMPTY_MESSAGE = 'A strategy with an order placed shows as Running in My Strategies.'
 // pending owner read (13 Nov 2026): the two sentences below are not yet owner-approved
 // ADR-295 (3), GC-ICFIX u112: a panel whose read failed or timed out says so and offers Retry; never an empty space.
-export const PLAN_LOAD_FAILED_TEXT = 'Could not load the plan. Nothing was changed.'
+// issue 919 (ADR-368, pending owner read): these read-failure lines can follow a saved change, so they claim nothing about what was changed
+export const PLAN_LOAD_FAILED_TEXT = 'Could not load the plan.'
 // ADR-330 (54), pending owner read (27 Nov 2026): the Plan button on Positions and its failed-read line
 export const PLAN_BUTTON_LABEL = 'Plan'
 export const PLAN_OPEN_FAILED_TEXT = 'Could not open the plan. Try again.'
@@ -76,12 +77,12 @@ export const TIMED_OUT_PARTS = Object.freeze({
 export const PLAN_REFILLED_TEXT = (name) => `The fields were refilled from the playbook ${name}.`
 // pending owner read (13 Nov 2026), GC-ICFIX u113 round 3 (ADR-304 (3)): the states of the plan card's limit lines, read from the rule check
 export const LIMITS_LOADING_TEXT = 'Loading the rules in force…'
-export const LIMITS_LOAD_FAILED_TEXT = 'Could not load the rules in force. Nothing was changed.'
+export const LIMITS_LOAD_FAILED_TEXT = 'Could not load the rules in force.'
 export const CHECK_STALE_TEXT = 'Could not refresh the rule check. Showing the last answer, as of the time shown.'
 // one mark, never two: the refusal's sentence (the server's words) follows the could-not-refresh text on the same line
 export const checkStaleLine = (refusal) => (refusal ? `${CHECK_STALE_TEXT} ${refusal}` : CHECK_STALE_TEXT)
 // pending owner read (14 Nov 2026), GC-ICFIX issue 12 (ADR-272 (3)): the trade page's rules line; the time and the reason are the server's
-export const RULES_LOAD_FAILED_TEXT = 'Could not read which rules have fired. Nothing was changed.'
+export const RULES_LOAD_FAILED_TEXT = 'Could not read which rules have fired.'
 export const firedAtText = (stamp) => `Fired at ${stamp}` // the stamp is today's time, or the date and time (istStamp)
 export const liveNowText = (value, asOf) => (asOf ? `Now ${value} (${asOf})` : `Now ${value}`) // ADR-309: the value at the check, with its own time (the server's "As of ..." text)
 // the reason is the server's sentence or its four-part message object: said() takes the sentence; none -> no dangling colon
@@ -96,7 +97,7 @@ export const BROKER_BACK_LINK_TEXT = 'Back to Broker & Market Data' // the page 
 export const EARLIER_SHOWN_MAX = 5
 export const earlierMoreText = (n) => `and ${n} earlier`
 // pending owner read (25 Nov 2026), GC-ICLIVE D-24: the Plan block lists the armed index exits (REQ-109 AC-8) with level and state
-export const EXITS_LOAD_FAILED_TEXT = 'Could not read the conditional exits. Nothing was changed.'
+export const EXITS_LOAD_FAILED_TEXT = 'Could not read the conditional exits.'
 // pending owner read (25 Nov 2026), GC-ICLIVE D-32 (ADR-242): the watch box heading says what a watch does: it alerts, it never exits
 export const WATCH_LEVEL_LABEL = 'Watch an index level: it only alerts and does not exit'
 // pending owner read (25 Nov 2026), GC-ICLIVE D-33 (ADR-320 (5), ADR-298): the one visible short-funds line on the builder; the practice order is still allowed
