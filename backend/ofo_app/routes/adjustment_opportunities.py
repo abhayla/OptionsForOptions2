@@ -29,6 +29,7 @@ from ofo.adjustment import stop_lines as sl
 from ofo.adjustment.held_reasons import HELD_TEXT_IDS
 from ofo.adjustment.playbook_eval import TIME_TRIGGERS, is_day_rule_id, is_situation_rule_id
 from ofo.adjustment.popup_quiet import QUIET_PERIOD, hold_period, popup_due, quiet_period
+from ofo.engine.position import GREEK_STEP, round_greek_total
 from ofo.errors import render
 from ofo.errors.explanations import DAY_RULE_GENERIC_TEXT, LEVEL_WATCH_LABEL_TEXT, render_explanation
 from ofo.strategy.stored_form import shown_name
@@ -259,12 +260,20 @@ def _popup_due(s: store.Suggestion, facts: PopupFacts | None) -> bool:
                      seen_clear=facts.seen_clear.get((s.strategy_id, s.rule_id)), now=facts.now)
 
 
+def _shown_reading(value: Decimal | None) -> Decimal | None:
+    """The one place a stored rule reading becomes reply text (every rule): a reading with more places than a rule shows
+    (``GREEK_STEP``; a Greek is summed unrounded) is rounded once, by the engine's rounding (ADR-008)."""
+    if value is None or value.as_tuple().exponent >= GREEK_STEP.as_tuple().exponent:
+        return value
+    return round_greek_total(value)
+
+
 def _record(s: store.Suggestion, paper: bool, popup: PopupFacts | None = None,
             readings: Mapping[tuple[int, str], tuple[Decimal, datetime.datetime]] | None = None,
             held: bool = False) -> dict:
     now_value, now_as_of = (readings or {}).get((s.strategy_id, s.rule_id), (None, None))
-    return {"now_value": now_value, "now_as_of": now_as_of, "popup_due": _popup_due(s, popup), "id": s.id,
-            "rule_id": s.rule_id, "trigger_id": s.trigger_id,
+    return {"now_value": _shown_reading(now_value), "now_as_of": now_as_of, "popup_due": _popup_due(s, popup),
+            "id": s.id, "rule_id": s.rule_id, "trigger_id": s.trigger_id,
             "stage": stage_name_text(s.stage), "value": s.value, "threshold": s.threshold,
             "condition": condition_text(s), "shown_at": s.shown_at, "outcome": shown_of(s, paper),
             "outcome_text": outcome_text(s, paper, held), "detail": _detail(s), "can_act": s.outcome == "open",

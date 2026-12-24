@@ -42,7 +42,7 @@ import dataclasses
 import datetime
 import logging
 from collections.abc import Mapping
-from decimal import Decimal
+from decimal import ROUND_CEILING, ROUND_FLOOR, ROUND_HALF_UP, Decimal
 from types import SimpleNamespace
 from typing import Any, Final
 
@@ -69,11 +69,14 @@ from ofo.engine.extremes_charges import NOT_PRICED, RATES_UNAVAILABLE, book_afte
 from ofo.engine.legs import Action, Instrument, Leg
 from ofo.engine.metrics import UNLIMITED
 from ofo.engine.model import INTRINSIC_TICK, delta_at_intrinsic
+from ofo.engine.position import round_greek
 from ofo.errors.explanations import (
     DAY_RULE_GENERIC_TEXT,
     LEVEL_WATCH_LABEL_TEXT,
     PLAYBOOK_DAY_RULE_ACTION_TEXT,
     PLAYBOOK_DAY_RULE_KIND_TEXT,
+    QUIET_RULE_EXCLUDED,
+    QUIET_RULE_TEXT,
     STOP_LABEL_TEXT,
     render_explanation,
 )
@@ -274,7 +277,7 @@ def _abs_delta(market: MarketInputs, leg: Any, ltp: Decimal | None, spot: Decima
     price or no spot, or a price with time value left -> None ("delta not available")."""
     g = market.leg_greeks.get(leg.tradingsymbol)
     if g is not None and g.delta is not None:
-        return abs(g.delta)
+        return round_greek(abs(g.delta))  # one option, not a sum: the 4 dp delta the chain shows (T-03's boundary)
     if ltp is None or spot is None or leg.type not in ("CE", "PE"):
         return None
     return delta_at_intrinsic(Instrument(leg.type), leg.strike, spot, ltp, INTRINSIC_TICK)
@@ -523,8 +526,8 @@ def with_gamma(state: pe.StrategyState, body: Mapping | None, tracked: Tracked,
 
 
 def held_legs(position: Position, market: MarketInputs) -> tuple[pe.HeldLeg, ...]:
-    """S-02 (ADR-240 (3)): every open leg with its per-unit engine Greeks from ``MarketInputs.leg_greeks`` (the
-    chain's engine Greeks; a symbol absent -> None, so S-02 is not checked, never a delta of 0)."""
+    """S-02 (ADR-240 (3)): every open leg with its per-unit unrounded engine Greeks from ``MarketInputs.leg_greeks``
+    (the chain model's; a symbol absent -> None, so S-02 is not checked, never a delta of 0)."""
     return tuple(pe.HeldLeg(market.leg_greeks.get(x.tradingsymbol), x.side, x.lots) for x in position.legs)
 
 
@@ -673,8 +676,8 @@ def roll_basis_of(admin: Decimal | None, user_values: Mapping[str, Decimal] | No
 
 def _entry_greeks(leg: Any, clock: datetime.datetime, spot: Decimal, atm_iv: Decimal | None,
                   price: Decimal | None) -> Any:
-    """An open leg's per-unit engine Greeks AT THE STARTING POINT (ADR-008): its spot and clock, its ATM IV, else the
-    vol the engine solves from the leg's price then. Not an option, no price, past expiry, or no vol -> None."""
+    """An open leg's per-unit unrounded engine Greeks AT THE STARTING POINT (ADR-008): its spot and clock, its ATM IV,
+    else the vol the engine solves from the leg's price then. Not an option, no price, past expiry, no vol -> None."""
     from ofo import settings  # noqa: PLC0415 - the checked-in registry
     from ofo.engine.model import greeks_at_price  # noqa: PLC0415 - the engine's one pricing door
 
@@ -701,8 +704,8 @@ def _entry_state(clock: datetime.datetime, spot: Decimal, atm_iv: Decimal | None
     price = {id(x): x.entry if prices is None else prices.get((x.type, x.strike, x.expiry, x.side))
              for x in position.legs}
     greeks = {id(x): _entry_greeks(x, clock, spot, atm_iv, price[id(x)]) for x in position.legs}
-    shorts = tuple(pe.ShortLeg(x.strike, None if greeks[id(x)] is None else abs(greeks[id(x)].delta), price[id(x)],
-                               x.type)
+    shorts = tuple(pe.ShortLeg(x.strike, None if greeks[id(x)] is None else round_greek(abs(greeks[id(x)].delta)),
+                               price[id(x)], x.type)
                    for x in position.legs if x.side == Action.SELL.value)
     held = tuple(pe.HeldLeg(greeks[id(x)], x.side, x.lots) for x in position.legs)  # F-71: every leg, S-02 reads them
     return pe.StrategyState(stops=None, expiry_kind=state.expiry_kind,
@@ -894,6 +897,62 @@ def day_rule_words(rule_id: str) -> str:
     return f"{kind}, {parts[2][:2]}:{parts[2][2:]}: {action}"
 
 
+_PLAN_ID_WORDS: Final = {pe.sl.RUPEE_LOSS_RULE: "Plan loss stop", pe.sl.RUPEE_PROFIT_RULE: "Plan rupee target"}
+UNNAMED_RULE_WORDS: Final = "Adjustment rule"
+
+
+def rule_id_words(rule_id: str) -> str:
+    """Item 90 (ADR-267 amendment): what stands in for a rule or trigger with no label. A day rule, level watch, plan
+    line, the credit stop and a catalogue number (T-04, S-02) are named in words and an id the code does not know is
+    "Adjustment rule"; never the raw id."""
+    if pe.is_day_rule_id(rule_id):
+        return day_rule_words(rule_id)
+    watched = level_watch.direction_of(rule_id)
+    if watched is not None:
+        return LEVEL_WATCH_LABEL_TEXT[watched]
+    if rule_id == pe.sl.CREDIT_RULE:
+        return STOP_LABEL_TEXT["credit_x"]
+    if rule_id in _PLAN_ID_WORDS:
+        return _PLAN_ID_WORDS[rule_id]
+    return _neutral_name(rule_id) or UNNAMED_RULE_WORDS
+
+
+def _neutral_name(key: str) -> str | None:
+    """The neutral words of a trigger type (ADR-350 (2)); a situation number reads as its rule; None = unknown."""
+    if pe.situation_rule_id(key) in QUIET_RULE_TEXT:
+        key = pe.situation_rule_id(key)
+    words = QUIET_RULE_TEXT.get(key) or QUIET_RULE_EXCLUDED.get(key)
+    return None if words is None else words[0]
+
+
+def quiet_key(trigger_id: str) -> str:
+    """The trigger type of a hit: a day rule by its action (``day.5``), anything else its own id."""
+    if pe.is_day_rule_id(trigger_id):
+        return f"day.{trigger_id.replace(':', '.').rsplit('.', 1)[-1]}"
+    return trigger_id
+
+
+def neutral_rule_words(body: Mapping | None, rule_id: str, trigger_id: str) -> str:
+    """A not-checked rule's name: the same neutral words as a watched one, never a fired or instruction sentence. A day
+    rule keeps its day and time. An unknown trigger type: ``rule_words``."""
+    name = _neutral_name(quiet_key(trigger_id))
+    if not pe.is_day_rule_id(rule_id):
+        return name or rule_words(body, rule_id, trigger_id)
+    parts = rule_id.replace(":", ".").split(".")
+    day_name = _neutral_name(quiet_key(rule_id)) or DAY_RULE_GENERIC_TEXT
+    if len(parts) != 4 or len(parts[2]) != 4 or parts[1] not in _DAY_KINDS_NAMED_BY_ID:  # noqa: PLR2004 - HHMM
+        return day_name
+    return f"{PLAYBOOK_DAY_RULE_KIND_TEXT[parts[1]]}, {parts[2][:2]}:{parts[2][2:]}: {day_name}"
+
+
+def rule_words(body: Mapping | None, rule_id: str, trigger_id: str) -> str:
+    """A rule's name where no condition line can be built (a not-checked rule, item 90): a day rule's own sentence,
+    else the trigger's label in ``body``, else ``rule_id_words``."""
+    if pe.is_day_rule_id(rule_id):
+        return day_rule_words(rule_id)
+    return trigger_words(body, trigger_id)[0] or rule_id_words(trigger_id)
+
+
 #: #650: triggers whose playbook row has no unit but whose value is not a plain number: rupees / a count
 RUPEE_TRIGGERS = frozenset({"T-02"})
 COUNT_TRIGGERS = frozenset({"T-18"})
@@ -905,7 +964,7 @@ def _own_unit_line(trigger_id: str, unit: str | None, label: str, value: str, th
     if trigger_id == "T-02":  # GC-ICFIX H: says what the figure is (expiry profit or loss against zero)
         return render_explanation("adjust_condition_line_t02", label=label, value=Decimal(value),
                                   threshold=Decimal(threshold))
-    if trigger_id in RUPEE_TRIGGERS or unit == "Rs":
+    if trigger_id in RUPEE_TRIGGERS or trigger_id in pe.sl.RUPEE_RULES or unit == "Rs":
         return render_explanation("adjust_condition_line_rupees", label=label, value=Decimal(value),
                                   threshold=Decimal(threshold))
     if trigger_id in COUNT_TRIGGERS:
@@ -1002,8 +1061,10 @@ def condition_line(trigger_id: str, label: str | None, unit: str | None, value: 
 def _percent_line(trigger_id: str, label: str | None, unit: str | None, value: str, threshold: str,  # noqa: PLR0913
                   beyond: tuple[str, Decimal, Decimal] | None) -> Any:
     """GC-ADJ2 item 1: "Spot within this % of a short strike: 0.3416 % (rule 0.5000 %)" from the trigger's own label
-    and unit. A label the slot refuses or a body without one -> the trigger id (fail visible); a unit that is empty
+    and unit. A label the slot refuses or a body without one -> ``rule_id_words`` (fail visible); a unit that is empty
     or not a plain unit -> the line without it."""
+    name = rule_id_words(trigger_id)  # item 90: never a raw rule id as the words
+
     def line(lab: str, un: str | None) -> Any:
         if trigger_id == TIME_EXIT_TRIGGER and lab == PLAN_TIME_EXIT_LABEL:  # the plan's time exit says so
             return render_explanation("adjust_condition_line_plan_time_exit", threshold=threshold)
@@ -1020,19 +1081,19 @@ def _percent_line(trigger_id: str, label: str | None, unit: str | None, value: s
     if beyond is not None and beyond[0] in ("CE", "PE"):  # ADR-268 (2): never "0 %" for a breached short
         try:
             return render_explanation(f"adjust_condition_line_t01_beyond_{beyond[0].lower()}",
-                                      label=label if label is not None else trigger_id, strike=beyond[1],
+                                      label=label if label is not None else name, strike=beyond[1],
                                       points=beyond[2])
         except (TypeError, ValueError):  # a refused slot: the plain line below (fail visible)
             pass
     try:
-        own = _own_unit_line(trigger_id, unit, label if label is not None else trigger_id, value, threshold)
-        return own if own is not None else line(label if label is not None else trigger_id, unit)
-    except (TypeError, ValueError, ArithmeticError):  # a slot refused label, unit or value: id, no unit
+        own = _own_unit_line(trigger_id, unit, label if label is not None else name, value, threshold)
+        return own if own is not None else line(label if label is not None else name, unit)
+    except (TypeError, ValueError, ArithmeticError):  # a slot refused label, unit or value: the name, no unit
         pass
     try:
-        return line(trigger_id, None)
-    except (TypeError, ValueError):  # the value itself is refused: the trigger id alone, never a 500
-        return render_explanation("adjust_condition_line_id", label=trigger_id)
+        return line(name, None)
+    except (TypeError, ValueError):  # the value itself is refused: the name alone, never a 500
+        return render_explanation("adjust_condition_line_id", label=name)
 
 
 def condition_line_t19(label: str | None, value: str, threshold: str, approach: str, cost: Decimal,  # noqa: PLR0913
@@ -1040,7 +1101,7 @@ def condition_line_t19(label: str | None, value: str, threshold: str, approach: 
     """ADR-221: the T-19 line with the cheapest approach that could be priced and its Compare cost, saying how many
     offered approaches could not be priced (left out); an approach or label the slot refuses -> the plain condition
     line (fail visible, never a guessed name). The check reply and the opportunities list both draw it here."""
-    slots = {"label": label if label is not None else "T-19", "value": value, "threshold": threshold,
+    slots = {"label": label if label is not None else rule_id_words("T-19"), "value": value, "threshold": threshold,
              "approach": approach, "cost": cost}
     try:
         if unpriced > 0:
@@ -1048,3 +1109,27 @@ def condition_line_t19(label: str | None, value: str, threshold: str, approach: 
         return render_explanation("adjust_condition_line_t19", **slots)
     except (TypeError, ValueError):
         return condition_line("T-19", label, None, value, threshold)
+
+
+#: how many places past the shown scale a watched figure may take before its rule is left out
+_EXTRA_PLACES: Final = 4
+
+
+def shown_quiet(value: Decimal, places: Decimal,
+                uses: list[tuple[str, Decimal, bool]]) -> tuple[Decimal, list] | None:
+    """One figure as every watched line that compares it shows it: half-up at the shown scale (as the rest of the reply
+    shows it); only where that would read on the other side of any of ``uses`` (cmp, limit, met: a member not met must
+    not read as met, nor a met one as not), rounded down or up, and then with more places. Returns (figure, the limits
+    as shown); None when no form reads right."""
+    for extra in range(_EXTRA_PLACES + 1):
+        step = places.scaleb(-extra)
+        limits = [limit.quantize(step, rounding=ROUND_HALF_UP) for _, limit, _ in uses]
+        for rounding in (ROUND_HALF_UP, ROUND_FLOOR, ROUND_CEILING):
+            shown = value.quantize(step, rounding=rounding)
+            if all(_reads_met(shown, cmp, lim) == met for (cmp, _, met), lim in zip(uses, limits, strict=True)):
+                return shown, limits
+    return None
+
+
+def _reads_met(value: Decimal, cmp: str, limit: Decimal) -> bool:
+    return value <= limit if cmp == "le" else value >= limit if cmp == "ge" else value < limit

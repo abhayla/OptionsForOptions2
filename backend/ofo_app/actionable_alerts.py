@@ -332,12 +332,25 @@ async def answer(conn: Any, user_ref: str, alert_id: int, answer: str | None, at
         return await _get(conn, user_ref, alert_id)
 
 
-async def answer_by_exit(conn: Any, user_ref: str, strategy_id: int, alert_id: int, at: datetime) -> None:
+async def _other_leg_only(conn: Any, a: Alert, exited: set[int]) -> bool:
+    """ADR-355 (6): a reached LEG stop's alert is not answered by an exit of other legs only (an out-of-date page)."""
+    from ofo_app import paper_trigger_store  # noqa: PLC0415 - late, keeps this module's imports light
+    if a.kind != "real_stop_fired":
+        return False
+    for r in await paper_trigger_store.list_for(conn, a.strategy_id):
+        if a.rule_id == f"stop.{r.trigger.id}" and r.trigger.kind == "leg_stop":
+            return r.trigger.contract_id not in exited
+    return False
+
+
+async def answer_by_exit(conn: Any, user_ref: str, strategy_id: int, alert_id: int, at: datetime, *,  # noqa: PLR0913
+                         exited: set[int]) -> None:
     """ADR-330 (78)(b): an exit order started from this alert is accepted: in the order's own transaction, before the
     system closes what is left on a flat trade, the alert takes the user's answer "exit". An alert that is not an open
     one of this trade offering "exit" (answered elsewhere, gone, another trade's) is left as it is; the exit stands."""
     try:
-        if (await _get(conn, user_ref, alert_id)).strategy_id != strategy_id:
+        asked = await _get(conn, user_ref, alert_id)
+        if asked.strategy_id != strategy_id or await _other_leg_only(conn, asked, exited):
             return
         await answer(conn, user_ref, alert_id, kinds.EXIT, at)
     except AlertAnswerRefused:

@@ -150,7 +150,8 @@ def test_expiry_day_roll_clears_the_users_alert_adj08():
     built = build_approach(position, chain, spot, "A-05", replace(CFG, alerts=lines))
     assert built.refusal is None, built.refusal
     assert _ce(built.after, "SELL").strike == D("23500")
-    assert any("inside your own alert" in w for w in built.warnings)
+    [warning] = built.warnings  # names the alert that moved the roll, with its level
+    assert "your alert for spot within 0.3% of a sold strike" in warning
     wider = {e: AlertLines(percent=D("0.5")) for e in lines}
     assert _ce(build_approach(position, chain, spot, "A-05", replace(CFG, alerts=wider)).after, "SELL").strike == D("23550")
 

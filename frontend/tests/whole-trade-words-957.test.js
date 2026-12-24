@@ -161,6 +161,7 @@ describe('#957: figures that are being updated', () => {
     await flushPromises()
     expect(t(w, 'max-loss').text()).toBe(UPDATING_NUMBERS_TEXT)
     expect(t(w, 'reward-risk').text()).toBe(UPDATING_NUMBERS_TEXT)
+    expect(t(w, 'breakevens').text()).toBe(UPDATING_NUMBERS_TEXT)
     for (const figure of ['max_profit', 'max_loss', 'breakeven_expiry']) {
       const text = await hint(w, figure)
       for (const k of WORDS) {

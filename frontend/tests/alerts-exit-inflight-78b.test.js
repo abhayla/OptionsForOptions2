@@ -168,3 +168,35 @@ describe('#762: a list refresh that closes the dialog says why', () => {
     w.unmount()
   })
 })
+
+// ADR-330 (78)(b): the server answers the alert in the exit's own transaction; an exit later READ as stored answers none.
+describe('a lost reply read back as stored never answers another alert', () => {
+  it('exit from alert 1 loses its reply; with alert 2\'s door open the book shows it stored: alert 2 is not answered', async () => {
+    vi.useFakeTimers()
+    try {
+      const settle = async (ms = 0) => { await vi.advanceTimersByTimeAsync(ms); await flushPromises() }
+      answers['GET /alerts/active'] = () => Promise.resolve({ data: { count: 2, alerts: [alertRow(1), alertRow(2)] } })
+      answers['GET /paper/strategies'] = paperList(strat())
+      answers['POST /paper/strategies/7/orders'] = () => Promise.reject({ parts: null, status: null })
+      const w = await mountPage()
+      const exits = () => w.findAll('[data-testid="alert-answer-exit"]')
+      await exits()[0].trigger('click')
+      await settle()
+      const first = dialog(w).props('orders').slice(0, 1)
+      dialog(w).vm.$emit('confirm', first)
+      await settle()
+      dialog(w).vm.$emit('cancel')
+      await settle()
+      await exits()[1].trigger('click')
+      await settle()
+      answers['GET /paper/strategies'] = paperList(strat({ legs: [0, 1, 2, 3].map((i) => leg(i, i === first[0].contract_id - 1 ? { exit_price: '113.60', exited_at: '2026-10-28T06:01:00Z' } : {})) }))
+      await settle(60000)
+      expect(w.text()).not.toContain('We could not confirm the order') // the later read decided it: stored
+      expect(posts().filter((c) => c.url === '/alerts/2/answer')).toHaveLength(0)
+      expect(posts().filter((c) => c.url === '/alerts/1/answer')).toHaveLength(0)
+      expect(exitPosts()).toHaveLength(1)
+      expect(calls.filter((c) => c.url === '/alerts/active').length).toBeGreaterThan(1) // the list is read again
+      w.unmount()
+    } finally { vi.useRealTimers() }
+  })
+})

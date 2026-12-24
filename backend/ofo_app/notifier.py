@@ -74,13 +74,19 @@ def _type_name(exc: BaseException) -> str:
     return type(exc).__name__  # a helper because notify() has a parameter called type
 
 
+def missing_settings() -> list[str]:
+    """The names of the Notifier settings that are empty (names only, never a value); [] = an alert can be sent."""
+    cfg = get_settings()
+    return [n for n, v in (("NOTIFIER_URL", cfg.NOTIFIER_URL), ("NOTIFIER_PROJECT", cfg.NOTIFIER_PROJECT),
+                           ("NOTIFIER_KEY", cfg.NOTIFIER_KEY.get_secret_value())) if not v]
+
+
 async def notify(severity: str, title: str, body: str, *, type: str, dedupe_key: str,  # noqa: PLR0913 - the Notifier's field names
                  transport: Transport = _urllib_transport) -> str:
     """Send one alert; the returned state is one of the module constants. A 3xx is not a 2xx: it is ``refused``."""
     cfg = get_settings()
     key = cfg.NOTIFIER_KEY.get_secret_value()
-    empty = [n for n, v in (("NOTIFIER_URL", cfg.NOTIFIER_URL), ("NOTIFIER_PROJECT", cfg.NOTIFIER_PROJECT),
-                            ("NOTIFIER_KEY", key)) if not v]
+    empty = missing_settings()
     if empty:
         return _not_sent(NOT_CONFIGURED, "empty: " + ", ".join(empty))
     parts = urlsplit(cfg.NOTIFIER_URL)

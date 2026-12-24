@@ -79,6 +79,7 @@ class Rig:
         self.now, self.calls = [self.t0], Calls()
         self.login = background.StoredLogin(store, lambda: self.now[0])
         source = OutcomeMargin(self.login.session, self.login.open_client, clock=lambda: CHECKED_AT, monotonic=mono)
+        self.source = source
         margin_of = background.worker_margin_of(self.login, SimpleNamespace(provider=None), source)
         self.w = _ic_watched(gap_scn)
         self.worker = _worker(self.prov, [self.w], self.now, self.calls, margin_of=margin_of)
@@ -173,12 +174,12 @@ async def test_a_relogin_never_serves_the_old_sessions_figure(monkeypatch, gap_s
     await rig.start()
     assert (await rig.at(1)).margin == NEEDED
     assert rig.zerodha.baskets() == 1
-    assert (await rig.at(1 + STEP)).margin == NEEDED  # same login: the plan-keyed cache answers, no new call
-    assert rig.zerodha.baskets() == 1
+    assert (await rig.at(1 + STEP)).margin == NEEDED  # same login: the worker still reads again (#723)
+    assert rig.zerodha.baskets() == TWO_READS
     assert (await rig.at(1 + 2 * STEP)).margin == NEEDED  # new fingerprint: a new read, not the old key's figure
-    assert rig.zerodha.baskets() == TWO_READS
-    assert_not_checked(rig, await rig.at(1 + 3 * STEP))  # the login is gone: the cached figure is not used
-    assert rig.zerodha.baskets() == TWO_READS
+    assert rig.zerodha.baskets() == TWO_READS + 1
+    assert_not_checked(rig, await rig.at(1 + 3 * STEP))  # the login is gone: the earlier figure is not used
+    assert rig.zerodha.baskets() == TWO_READS + 1
 
 
 async def test_a_failing_store_read_is_not_checked_keeps_the_worker_running_and_logs_only_the_type(
@@ -294,3 +295,18 @@ async def test_d36_round2_a_failed_funds_read_does_not_poison_the_next_check_cyc
     assert state.margin == NEEDED
     assert zerodha.funds_calls() == TWO_READS
     assert zerodha.baskets() == TWO_READS
+
+
+# ---- #723: the worker's read is a fresh read -----------------------------------------------------------------------
+async def test_723_each_refresh_reads_zerodha_again_and_a_failed_read_never_keeps_the_old_figure(
+        monkeypatch, gap_scn) -> None:
+    """The same basket, unchanged: the ADR-099 plan cache is the planning screen's; the worker reads again."""
+    rig = Rig(monkeypatch, gap_scn, Store(session()))
+    await rig.start()
+    assert (await rig.at(1)).margin == NEEDED and rig.source.reads == 1
+    assert (await rig.at(STEP + 2)).margin == NEEDED and rig.source.reads == TWO_READS
+    assert rig.zerodha.baskets() == TWO_READS
+    rig.zerodha.basket_status = HTTPStatus.INTERNAL_SERVER_ERROR
+    assert_not_checked(rig, await rig.at(2 * STEP + 3))
+    rig.zerodha.basket_status = HTTPStatus.OK
+    assert (await rig.at(3 * STEP + 4)).margin == NEEDED  # the failed read is not held past its own refresh

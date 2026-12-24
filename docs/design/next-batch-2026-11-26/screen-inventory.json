@@ -795,7 +795,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "``greeks-toggle-${g.id}``",
-     "source": "frontend/src/components/strategy/PaperStrategies.vue:105",
+     "source": "frontend/src/components/strategy/PaperStrategies.vue:108",
      "handlers": [
       "click"
      ],
@@ -810,7 +810,7 @@
      "labelFrom": "aria-label",
      "ariaLabel": "`Select ${p.name}`",
      "testid": "``select-leg-${g.id}-${p.contractId}``",
-     "source": "frontend/src/components/strategy/PaperStrategies.vue:137",
+     "source": "frontend/src/components/strategy/PaperStrategies.vue:140",
      "type": "checkbox",
      "component": "components/strategy/PaperStrategies.vue"
     },
@@ -822,7 +822,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "paper-open-builder",
-     "source": "frontend/src/components/strategy/PaperStrategies.vue:163",
+     "source": "frontend/src/components/strategy/PaperStrategies.vue:166",
      "to": "builderLink(g)",
      "component": "components/strategy/PaperStrategies.vue"
     },
@@ -834,7 +834,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "paper-add-orders",
-     "source": "frontend/src/components/strategy/PaperStrategies.vue:164",
+     "source": "frontend/src/components/strategy/PaperStrategies.vue:167",
      "to": "builderLink(g)",
      "component": "components/strategy/PaperStrategies.vue"
     },
@@ -846,7 +846,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "``stops-open-${g.id}``",
-     "source": "frontend/src/components/strategy/PaperStrategies.vue:167",
+     "source": "frontend/src/components/strategy/PaperStrategies.vue:170",
      "handlers": [
       "click"
      ],
@@ -861,7 +861,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "``exit-selected-${g.id}``",
-     "source": "frontend/src/components/strategy/PaperStrategies.vue:168",
+     "source": "frontend/src/components/strategy/PaperStrategies.vue:171",
      "handlers": [
       "click"
      ],
@@ -875,7 +875,7 @@
      "labelFrom": "attr",
      "ariaLabel": "",
      "testid": "ce-above",
-     "source": "frontend/src/components/strategy/PaperStops.vue:290",
+     "source": "frontend/src/components/strategy/PaperStops.vue:313",
      "type": "text",
      "component": "components/strategy/PaperStops.vue"
     },
@@ -887,7 +887,7 @@
      "labelFrom": "attr",
      "ariaLabel": "",
      "testid": "ce-below",
-     "source": "frontend/src/components/strategy/PaperStops.vue:291",
+     "source": "frontend/src/components/strategy/PaperStops.vue:314",
      "type": "text",
      "component": "components/strategy/PaperStops.vue"
     },
@@ -899,7 +899,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "ce-save",
-     "source": "frontend/src/components/strategy/PaperStops.vue:292",
+     "source": "frontend/src/components/strategy/PaperStops.vue:315",
      "handlers": [
       "click"
      ],
@@ -914,7 +914,7 @@
      "labelFrom": "text",
      "ariaLabel": "`Stop direction for ${l.label}`",
      "testid": "``stop-direction-${l.index}``",
-     "source": "frontend/src/components/strategy/PaperStops.vue:302",
+     "source": "frontend/src/components/strategy/PaperStops.vue:325",
      "component": "components/strategy/PaperStops.vue"
     },
     {
@@ -925,7 +925,7 @@
      "labelFrom": "aria-label",
      "ariaLabel": "`Stop price for ${l.label}`",
      "testid": "``stop-level-${l.index}``",
-     "source": "frontend/src/components/strategy/PaperStops.vue:306",
+     "source": "frontend/src/components/strategy/PaperStops.vue:329",
      "type": "text",
      "component": "components/strategy/PaperStops.vue"
     },
@@ -937,7 +937,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "``stop-save-${l.index}``",
-     "source": "frontend/src/components/strategy/PaperStops.vue:309",
+     "source": "frontend/src/components/strategy/PaperStops.vue:332",
      "handlers": [
       "click"
      ],
@@ -952,7 +952,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "``trigger-cancel-${t.id}``",
-     "source": "frontend/src/components/strategy/PaperStops.vue:339",
+     "source": "frontend/src/components/strategy/PaperStops.vue:363",
      "handlers": [
       "click"
      ],
@@ -967,7 +967,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "``trigger-keep-${t.id}``",
-     "source": "frontend/src/components/strategy/PaperStops.vue:342",
+     "source": "frontend/src/components/strategy/PaperStops.vue:366",
      "handlers": [
       "click"
      ],
@@ -1260,7 +1260,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "action-create",
-     "source": "frontend/src/pages/HomeOverviewPage.vue:129",
+     "source": "frontend/src/pages/HomeOverviewPage.vue:133",
      "to": "/strategies/create-strategy",
      "component": "pages/HomeOverviewPage.vue"
     },
@@ -1272,7 +1272,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "action-chain",
-     "source": "frontend/src/pages/HomeOverviewPage.vue:130",
+     "source": "frontend/src/pages/HomeOverviewPage.vue:134",
      "to": "/market/option-chain",
      "component": "pages/HomeOverviewPage.vue"
     },
@@ -1284,7 +1284,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "action-learn",
-     "source": "frontend/src/pages/HomeOverviewPage.vue:131",
+     "source": "frontend/src/pages/HomeOverviewPage.vue:135",
      "to": "LEARN_PATH",
      "component": "pages/HomeOverviewPage.vue"
     },
@@ -1296,7 +1296,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "action-know",
-     "source": "frontend/src/pages/HomeOverviewPage.vue:133",
+     "source": "frontend/src/pages/HomeOverviewPage.vue:137",
      "to": "/strategy/builder",
      "component": "pages/HomeOverviewPage.vue"
     },
@@ -1308,7 +1308,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "action-my",
-     "source": "frontend/src/pages/HomeOverviewPage.vue:138",
+     "source": "frontend/src/pages/HomeOverviewPage.vue:142",
      "to": "/strategies/my-strategies",
      "component": "pages/HomeOverviewPage.vue"
     },
@@ -1320,7 +1320,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "action-create",
-     "source": "frontend/src/pages/HomeOverviewPage.vue:139",
+     "source": "frontend/src/pages/HomeOverviewPage.vue:143",
      "to": "/strategies/create-strategy",
      "component": "pages/HomeOverviewPage.vue"
     },
@@ -1332,7 +1332,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "``recent-open-${s.id}``",
-     "source": "frontend/src/pages/HomeOverviewPage.vue:151",
+     "source": "frontend/src/pages/HomeOverviewPage.vue:155",
      "to": "builderLinkOf(s.id)",
      "component": "pages/HomeOverviewPage.vue"
     }
@@ -1391,7 +1391,7 @@
      "labelFrom": "aria-label",
      "ariaLabel": "Search saved strategies by name",
      "testid": "strategy-search",
-     "source": "frontend/src/pages/MyStrategiesPage.vue:179",
+     "source": "frontend/src/pages/MyStrategiesPage.vue:182",
      "type": "search",
      "component": "pages/MyStrategiesPage.vue"
     },
@@ -1403,7 +1403,7 @@
      "labelFrom": "attr",
      "ariaLabel": "",
      "testid": "select-all",
-     "source": "frontend/src/pages/MyStrategiesPage.vue:197",
+     "source": "frontend/src/pages/MyStrategiesPage.vue:200",
      "type": "checkbox",
      "component": "pages/MyStrategiesPage.vue"
     },
@@ -1415,7 +1415,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "delete-selected",
-     "source": "frontend/src/pages/MyStrategiesPage.vue:200",
+     "source": "frontend/src/pages/MyStrategiesPage.vue:203",
      "handlers": [
       "click"
      ],
@@ -1430,7 +1430,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "bulk-confirm-box",
-     "source": "frontend/src/pages/MyStrategiesPage.vue:201",
+     "source": "frontend/src/pages/MyStrategiesPage.vue:204",
      "component": "pages/MyStrategiesPage.vue"
     },
     {
@@ -1441,7 +1441,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "bulk-confirm",
-     "source": "frontend/src/pages/MyStrategiesPage.vue:203",
+     "source": "frontend/src/pages/MyStrategiesPage.vue:206",
      "handlers": [
       "click"
      ],
@@ -1456,7 +1456,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "bulk-cancel",
-     "source": "frontend/src/pages/MyStrategiesPage.vue:204",
+     "source": "frontend/src/pages/MyStrategiesPage.vue:207",
      "handlers": [
       "click"
      ],
@@ -1471,7 +1471,7 @@
      "labelFrom": "aria-label",
      "ariaLabel": "`Select ${listLabel(s)}`",
      "testid": "``select-${s.id}``",
-     "source": "frontend/src/pages/MyStrategiesPage.vue:216",
+     "source": "frontend/src/pages/MyStrategiesPage.vue:219",
      "type": "checkbox",
      "component": "pages/MyStrategiesPage.vue"
     },
@@ -1483,7 +1483,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "``open-builder-${s.id}``",
-     "source": "frontend/src/pages/MyStrategiesPage.vue:227",
+     "source": "frontend/src/pages/MyStrategiesPage.vue:230",
      "handlers": [
       "click"
      ],
@@ -1498,7 +1498,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "``rename-${s.id}``",
-     "source": "frontend/src/pages/MyStrategiesPage.vue:228",
+     "source": "frontend/src/pages/MyStrategiesPage.vue:231",
      "handlers": [
       "click"
      ],
@@ -1513,7 +1513,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "``open-execute-${s.id}``",
-     "source": "frontend/src/pages/MyStrategiesPage.vue:230",
+     "source": "frontend/src/pages/MyStrategiesPage.vue:233",
      "to": "`/strategy/${s.id}/execute`",
      "component": "pages/MyStrategiesPage.vue"
     },
@@ -1525,7 +1525,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "rename-form",
-     "source": "frontend/src/pages/MyStrategiesPage.vue:243",
+     "source": "frontend/src/pages/MyStrategiesPage.vue:247",
      "handlers": [
       "keydown.esc.stop"
      ],
@@ -1539,7 +1539,7 @@
      "labelFrom": "aria-label",
      "ariaLabel": "New strategy name",
      "testid": "rename-input",
-     "source": "frontend/src/pages/MyStrategiesPage.vue:244",
+     "source": "frontend/src/pages/MyStrategiesPage.vue:248",
      "type": "text",
      "component": "pages/MyStrategiesPage.vue"
     },
@@ -1551,7 +1551,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "rename-save",
-     "source": "frontend/src/pages/MyStrategiesPage.vue:246",
+     "source": "frontend/src/pages/MyStrategiesPage.vue:250",
      "type": "submit",
      "component": "pages/MyStrategiesPage.vue"
     },
@@ -1563,7 +1563,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "rename-cancel",
-     "source": "frontend/src/pages/MyStrategiesPage.vue:247",
+     "source": "frontend/src/pages/MyStrategiesPage.vue:251",
      "handlers": [
       "click"
      ],
@@ -1578,7 +1578,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "result-undo",
-     "source": "frontend/src/pages/MyStrategiesPage.vue:259",
+     "source": "frontend/src/pages/MyStrategiesPage.vue:263",
      "handlers": [
       "click"
      ],
@@ -1593,7 +1593,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "result-dismiss",
-     "source": "frontend/src/pages/MyStrategiesPage.vue:260",
+     "source": "frontend/src/pages/MyStrategiesPage.vue:264",
      "handlers": [
       "click"
      ],
@@ -1608,7 +1608,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "result-undo",
-     "source": "frontend/src/pages/MyStrategiesPage.vue:269",
+     "source": "frontend/src/pages/MyStrategiesPage.vue:273",
      "handlers": [
       "click"
      ],
@@ -1623,7 +1623,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "result-dismiss",
-     "source": "frontend/src/pages/MyStrategiesPage.vue:270",
+     "source": "frontend/src/pages/MyStrategiesPage.vue:274",
      "handlers": [
       "click"
      ],
@@ -1775,7 +1775,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "card-details-toggle",
-     "source": "frontend/src/pages/CreateStrategyPage.vue:334",
+     "source": "frontend/src/pages/CreateStrategyPage.vue:335",
      "handlers": [
       "click"
      ],
@@ -1790,7 +1790,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "open-in-builder",
-     "source": "frontend/src/pages/CreateStrategyPage.vue:345",
+     "source": "frontend/src/pages/CreateStrategyPage.vue:346",
      "handlers": [
       "click"
      ],
@@ -1805,7 +1805,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "see-more",
-     "source": "frontend/src/pages/CreateStrategyPage.vue:350",
+     "source": "frontend/src/pages/CreateStrategyPage.vue:351",
      "handlers": [
       "click"
      ],
@@ -1827,7 +1827,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "",
-     "source": "frontend/src/pages/StrategyBuilderPage.vue:1816",
+     "source": "frontend/src/pages/StrategyBuilderPage.vue:1827",
      "component": "pages/StrategyBuilderPage.vue"
     },
     {
@@ -1838,7 +1838,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "draft-replace-yes",
-     "source": "frontend/src/pages/StrategyBuilderPage.vue:1819",
+     "source": "frontend/src/pages/StrategyBuilderPage.vue:1830",
      "handlers": [
       "click"
      ],
@@ -1853,7 +1853,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "draft-replace-cancel",
-     "source": "frontend/src/pages/StrategyBuilderPage.vue:1820",
+     "source": "frontend/src/pages/StrategyBuilderPage.vue:1831",
      "handlers": [
       "click"
      ],
@@ -1868,7 +1868,7 @@
      "labelFrom": "text",
      "ariaLabel": "Underlying",
      "testid": "underlying-select",
-     "source": "frontend/src/pages/StrategyBuilderPage.vue:1842",
+     "source": "frontend/src/pages/StrategyBuilderPage.vue:1854",
      "component": "pages/StrategyBuilderPage.vue"
     },
     {
@@ -1879,7 +1879,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "",
-     "source": "frontend/src/pages/StrategyBuilderPage.vue:1847",
+     "source": "frontend/src/pages/StrategyBuilderPage.vue:1859",
      "handlers": [
       "keydown.esc"
      ],
@@ -1893,7 +1893,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "builder-settings",
-     "source": "frontend/src/pages/StrategyBuilderPage.vue:1848",
+     "source": "frontend/src/pages/StrategyBuilderPage.vue:1860",
      "handlers": [
       "click"
      ],
@@ -1908,7 +1908,7 @@
      "labelFrom": "text",
      "ariaLabel": "Builder settings",
      "testid": "settings-popover",
-     "source": "frontend/src/pages/StrategyBuilderPage.vue:1852",
+     "source": "frontend/src/pages/StrategyBuilderPage.vue:1864",
      "component": "pages/StrategyBuilderPage.vue"
     },
     {
@@ -1919,7 +1919,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "lots-quantity-switch",
-     "source": "frontend/src/pages/StrategyBuilderPage.vue:1854",
+     "source": "frontend/src/pages/StrategyBuilderPage.vue:1866",
      "component": "pages/StrategyBuilderPage.vue"
     },
     {
@@ -1930,7 +1930,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "open-error-retry",
-     "source": "frontend/src/pages/StrategyBuilderPage.vue:1866",
+     "source": "frontend/src/pages/StrategyBuilderPage.vue:1878",
      "handlers": [
       "click"
      ],
@@ -1945,7 +1945,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "open-error-my-strategies",
-     "source": "frontend/src/pages/StrategyBuilderPage.vue:1867",
+     "source": "frontend/src/pages/StrategyBuilderPage.vue:1879",
      "to": "/strategies/my-strategies",
      "component": "pages/StrategyBuilderPage.vue"
     },
@@ -1957,7 +1957,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "stop-offer-open",
-     "source": "frontend/src/pages/StrategyBuilderPage.vue:1880",
+     "source": "frontend/src/pages/StrategyBuilderPage.vue:1892",
      "handlers": [
       "click"
      ],
@@ -1972,7 +1972,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "stop-offer-dismiss",
-     "source": "frontend/src/pages/StrategyBuilderPage.vue:1881",
+     "source": "frontend/src/pages/StrategyBuilderPage.vue:1893",
      "handlers": [
       "click"
      ],
@@ -1987,7 +1987,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "paper-review",
-     "source": "frontend/src/pages/StrategyBuilderPage.vue:1903",
+     "source": "frontend/src/pages/StrategyBuilderPage.vue:1915",
      "handlers": [
       "click"
      ],
@@ -2001,7 +2001,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "paper-discard",
-     "source": "frontend/src/pages/StrategyBuilderPage.vue:1904",
+     "source": "frontend/src/pages/StrategyBuilderPage.vue:1916",
      "handlers": [
       "click"
      ],
@@ -2016,7 +2016,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "add-edit",
-     "source": "frontend/src/pages/StrategyBuilderPage.vue:1911",
+     "source": "frontend/src/pages/StrategyBuilderPage.vue:1923",
      "handlers": [
       "click"
      ],
@@ -2031,7 +2031,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "menu-activity",
-     "source": "frontend/src/pages/StrategyBuilderPage.vue:1914",
+     "source": "frontend/src/pages/StrategyBuilderPage.vue:1926",
      "handlers": [
       "click"
      ],
@@ -2046,7 +2046,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "menu-add-to-paper",
-     "source": "frontend/src/pages/StrategyBuilderPage.vue:1915",
+     "source": "frontend/src/pages/StrategyBuilderPage.vue:1927",
      "handlers": [
       "click"
      ],
@@ -2061,7 +2061,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "",
-     "source": "frontend/src/pages/StrategyBuilderPage.vue:1929",
+     "source": "frontend/src/pages/StrategyBuilderPage.vue:1941",
      "component": "pages/StrategyBuilderPage.vue"
     },
     {
@@ -2072,7 +2072,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "show-editor",
-     "source": "frontend/src/pages/StrategyBuilderPage.vue:1932",
+     "source": "frontend/src/pages/StrategyBuilderPage.vue:1944",
      "handlers": [
       "click"
      ],
@@ -2087,7 +2087,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "show-strikes",
-     "source": "frontend/src/pages/StrategyBuilderPage.vue:1935",
+     "source": "frontend/src/pages/StrategyBuilderPage.vue:1947",
      "handlers": [
       "click"
      ],
@@ -2102,7 +2102,7 @@
      "labelFrom": "attr",
      "ariaLabel": "",
      "testid": "",
-     "source": "frontend/src/pages/StrategyBuilderPage.vue:1939",
+     "source": "frontend/src/pages/StrategyBuilderPage.vue:1951",
      "component": "pages/StrategyBuilderPage.vue"
     },
     {
@@ -2305,7 +2305,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "breakeven-expiry",
-     "source": "frontend/src/components/strategy/SummaryCards.vue:80",
+     "source": "frontend/src/components/strategy/SummaryCards.vue:81",
      "type": "button",
      "component": "components/strategy/SummaryCards.vue"
     },
@@ -2317,7 +2317,7 @@
      "labelFrom": "text",
      "ariaLabel": "`Show ${flipped ? 'Reward/Risk' : 'Risk/Reward'}`",
      "testid": "ratio-switch",
-     "source": "frontend/src/components/strategy/SummaryCards.vue:98",
+     "source": "frontend/src/components/strategy/SummaryCards.vue:99",
      "handlers": [
       "click"
      ],
@@ -2431,13 +2431,24 @@
     },
     {
      "id": "BUILD-46",
+     "kind": "disclosure",
+     "tag": "summary",
+     "label": "{{watchedTitle(watched.length)}}",
+     "labelFrom": "text",
+     "ariaLabel": "",
+     "testid": "rules-watched-summary",
+     "source": "frontend/src/components/strategy/TrackingPanel.vue:84",
+     "component": "components/strategy/TrackingPanel.vue"
+    },
+    {
+     "id": "BUILD-47",
      "kind": "button",
      "tag": "button",
      "label": "{{REVIEW_BUTTON_TEXT}}",
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "review-adjustment",
-     "source": "frontend/src/components/strategy/TrackingPanel.vue:87",
+     "source": "frontend/src/components/strategy/TrackingPanel.vue:97",
      "handlers": [
       "click"
      ],
@@ -2445,7 +2456,7 @@
      "component": "components/strategy/TrackingPanel.vue"
     },
     {
-     "id": "BUILD-47",
+     "id": "BUILD-48",
      "kind": "click",
      "tag": "div",
      "label": "(no label)",
@@ -2459,7 +2470,7 @@
      "component": "components/strategy/AdjustDrawer.vue"
     },
     {
-     "id": "BUILD-48",
+     "id": "BUILD-49",
      "kind": "dialog",
      "tag": "aside",
      "label": "Review adjustment Close 1 · Why detected {{l}} {{LAPSED_TEXT}} 2 · Current state {{r.label}} {{r.value}} 3 · Possible approaches {{PICK_NOTE}} {{reply.limit.text}} {{LOADING_TEXT}} {{RETRY_LABEL}} {{a.name}} {{a.explanation}} {{f}} {{withheld.get(a.id)}} {{refusalText({ refusal: a.reason })}} Compare Reason - {{r.text}} Dismiss",
@@ -2473,7 +2484,7 @@
      "component": "components/strategy/AdjustDrawer.vue"
     },
     {
-     "id": "BUILD-49",
+     "id": "BUILD-50",
      "kind": "button",
      "tag": "button",
      "label": "Close",
@@ -2488,7 +2499,7 @@
      "component": "components/strategy/AdjustDrawer.vue"
     },
     {
-     "id": "BUILD-50",
+     "id": "BUILD-51",
      "kind": "button",
      "tag": "button",
      "label": "{{RETRY_LABEL}}",
@@ -2503,7 +2514,7 @@
      "component": "components/strategy/AdjustDrawer.vue"
     },
     {
-     "id": "BUILD-51",
+     "id": "BUILD-52",
      "kind": "field",
      "tag": "input",
      "label": "{{a.name}} {{a.explanation}} {{f}} {{withheld.get(a.id)}} {{refusalText({ refusa...",
@@ -2515,7 +2526,7 @@
      "component": "components/strategy/AdjustDrawer.vue"
     },
     {
-     "id": "BUILD-52",
+     "id": "BUILD-53",
      "kind": "button",
      "tag": "button",
      "label": "Compare",
@@ -2530,7 +2541,7 @@
      "component": "components/strategy/AdjustDrawer.vue"
     },
     {
-     "id": "BUILD-53",
+     "id": "BUILD-54",
      "kind": "field",
      "tag": "select",
      "label": "- {{r.text}}",
@@ -2541,7 +2552,7 @@
      "component": "components/strategy/AdjustDrawer.vue"
     },
     {
-     "id": "BUILD-54",
+     "id": "BUILD-55",
      "kind": "button",
      "tag": "button",
      "label": "Dismiss",
@@ -2556,7 +2567,7 @@
      "component": "components/strategy/AdjustDrawer.vue"
     },
     {
-     "id": "BUILD-55",
+     "id": "BUILD-56",
      "kind": "disclosure",
      "tag": "summary",
      "label": "Adjustment history",
@@ -2567,7 +2578,7 @@
      "component": "components/strategy/AdjustSteps.vue"
     },
     {
-     "id": "BUILD-56",
+     "id": "BUILD-57",
      "kind": "button",
      "tag": "button",
      "label": "{{read.plan ? read.labels.edit : read.labels.set_plan}}",
@@ -2582,7 +2593,7 @@
      "component": "components/strategy/PlanEntry.vue"
     },
     {
-     "id": "BUILD-57",
+     "id": "BUILD-58",
      "kind": "button",
      "tag": "button",
      "label": "{{NET_POSITIONS_LABEL}}",
@@ -2597,7 +2608,7 @@
      "component": "components/strategy/PaperBookPanel.vue"
     },
     {
-     "id": "BUILD-58",
+     "id": "BUILD-59",
      "kind": "button",
      "tag": "button",
      "label": "{{ORDERBOOK_LABEL}}",
@@ -2612,7 +2623,7 @@
      "component": "components/strategy/PaperBookPanel.vue"
     },
     {
-     "id": "BUILD-59",
+     "id": "BUILD-60",
      "kind": "click",
      "tag": "ExitButton",
      "label": "{{EXIT_ALL_LABEL}}",
@@ -2626,7 +2637,7 @@
      "component": "components/strategy/PaperBookPanel.vue"
     },
     {
-     "id": "BUILD-60",
+     "id": "BUILD-61",
      "kind": "field",
      "tag": "input",
      "label": "`Lots to exit for ${p.contract_text}`",
@@ -2638,7 +2649,7 @@
      "component": "components/strategy/PaperBookPanel.vue"
     },
     {
-     "id": "BUILD-61",
+     "id": "BUILD-62",
      "kind": "click",
      "tag": "ExitButton",
      "label": "{{EXIT_LABEL}}",
@@ -2652,7 +2663,7 @@
      "component": "components/strategy/PaperBookPanel.vue"
     },
     {
-     "id": "BUILD-62",
+     "id": "BUILD-63",
      "kind": "link",
      "tag": "router-link",
      "label": "See this strategy's adjustment history",
@@ -2664,7 +2675,7 @@
      "component": "components/strategy/AdjustCompare.vue"
     },
     {
-     "id": "BUILD-63",
+     "id": "BUILD-64",
      "kind": "field",
      "tag": "select",
      "label": "All {{allCount}} that apply Only the ones picked in the drawer",
@@ -2675,7 +2686,7 @@
      "component": "components/strategy/AdjustCompare.vue"
     },
     {
-     "id": "BUILD-64",
+     "id": "BUILD-65",
      "kind": "button",
      "tag": "button",
      "label": "Clear filters",
@@ -2690,7 +2701,7 @@
      "component": "components/strategy/AdjustCompare.vue"
     },
     {
-     "id": "BUILD-65",
+     "id": "BUILD-66",
      "kind": "button",
      "tag": "button",
      "label": "{{KIND_TITLES[k.id] ?? k.id}} ({{k.count}})",
@@ -2705,7 +2716,7 @@
      "component": "components/strategy/AdjustCompare.vue"
     },
     {
-     "id": "BUILD-66",
+     "id": "BUILD-67",
      "kind": "button",
      "tag": "button",
      "label": "{{SIDE_TITLES[k.id] ?? k.id}} ({{k.count}})",
@@ -2720,7 +2731,7 @@
      "component": "components/strategy/AdjustCompare.vue"
     },
     {
-     "id": "BUILD-67",
+     "id": "BUILD-68",
      "kind": "button",
      "tag": "button",
      "label": "{{k.label}} ({{k.count}})",
@@ -2735,7 +2746,7 @@
      "component": "components/strategy/AdjustCompare.vue"
     },
     {
-     "id": "BUILD-68",
+     "id": "BUILD-69",
      "kind": "field",
      "tag": "input",
      "label": "{{rangeLabel(reply, r)}} {{rangeEndText(r, facets.ranges[r.id].min)}} {{rangeEnd...",
@@ -2747,7 +2758,7 @@
      "component": "components/strategy/AdjustCompare.vue"
     },
     {
-     "id": "BUILD-69",
+     "id": "BUILD-70",
      "kind": "button",
      "tag": "button",
      "label": "{{showBreakdown ? BREAKDOWN_HIDE : BREAKDOWN_SHOW}}",
@@ -2762,7 +2773,7 @@
      "component": "components/strategy/AdjustCompare.vue"
     },
     {
-     "id": "BUILD-70",
+     "id": "BUILD-71",
      "kind": "field",
      "tag": "select",
      "label": "{{x.a.name ?? x.a.id}}",
@@ -2773,7 +2784,7 @@
      "component": "components/strategy/AdjustCompare.vue"
     },
     {
-     "id": "BUILD-71",
+     "id": "BUILD-72",
      "kind": "button",
      "tag": "button",
      "label": "Open in builder and prepare basket",
@@ -2788,7 +2799,7 @@
      "component": "components/strategy/AdjustCompare.vue"
     },
     {
-     "id": "BUILD-72",
+     "id": "BUILD-73",
      "kind": "field",
      "tag": "input",
      "label": "Pause until",
@@ -2800,7 +2811,7 @@
      "component": "components/strategy/AdjustControls.vue"
     },
     {
-     "id": "BUILD-73",
+     "id": "BUILD-74",
      "kind": "button",
      "tag": "button",
      "label": "Pause",
@@ -2815,7 +2826,7 @@
      "component": "components/strategy/AdjustControls.vue"
     },
     {
-     "id": "BUILD-74",
+     "id": "BUILD-75",
      "kind": "button",
      "tag": "button",
      "label": "Clear",
@@ -2830,7 +2841,7 @@
      "component": "components/strategy/AdjustControls.vue"
     },
     {
-     "id": "BUILD-75",
+     "id": "BUILD-76",
      "kind": "field",
      "tag": "input",
      "label": "`Level ${d}`",
@@ -2841,7 +2852,7 @@
      "component": "components/strategy/AdjustControls.vue"
     },
     {
-     "id": "BUILD-76",
+     "id": "BUILD-77",
      "kind": "button",
      "tag": "button",
      "label": "Watch",
@@ -2856,7 +2867,7 @@
      "component": "components/strategy/AdjustControls.vue"
     },
     {
-     "id": "BUILD-77",
+     "id": "BUILD-78",
      "kind": "button",
      "tag": "button",
      "label": "Clear",
@@ -2871,7 +2882,7 @@
      "component": "components/strategy/AdjustControls.vue"
     },
     {
-     "id": "BUILD-78",
+     "id": "BUILD-79",
      "kind": "button",
      "tag": "button",
      "label": "{{l.name}}",
@@ -2886,7 +2897,7 @@
      "component": "components/strategy/AdjustPayoffChart.vue"
     },
     {
-     "id": "BUILD-79",
+     "id": "BUILD-80",
      "kind": "disclosure",
      "tag": "summary",
      "label": "Details: bid and ask per leg",
@@ -2897,7 +2908,7 @@
      "component": "components/strategy/AdvancedDetails.vue"
     },
     {
-     "id": "BUILD-80",
+     "id": "BUILD-81",
      "kind": "field",
      "tag": "select",
      "label": "{{u}}",
@@ -2908,7 +2919,7 @@
      "component": "components/strategy/LegPicker.vue"
     },
     {
-     "id": "BUILD-81",
+     "id": "BUILD-82",
      "kind": "button",
      "tag": "button",
      "label": "{{tb[1]}}",
@@ -2923,7 +2934,7 @@
      "component": "components/strategy/LegPicker.vue"
     },
     {
-     "id": "BUILD-82",
+     "id": "BUILD-83",
      "kind": "key",
      "tag": "span",
      "label": "Settings Strikes each side {{w}} Size in Lots Quantity",
@@ -2937,7 +2948,7 @@
      "component": "components/strategy/LegPicker.vue"
     },
     {
-     "id": "BUILD-83",
+     "id": "BUILD-84",
      "kind": "button",
      "tag": "button",
      "label": "Settings",
@@ -2952,7 +2963,7 @@
      "component": "components/strategy/LegPicker.vue"
     },
     {
-     "id": "BUILD-84",
+     "id": "BUILD-85",
      "kind": "dialog",
      "tag": "span",
      "label": "Strikes each side {{w}} Size in Lots Quantity",
@@ -2963,7 +2974,7 @@
      "component": "components/strategy/LegPicker.vue"
     },
     {
-     "id": "BUILD-85",
+     "id": "BUILD-86",
      "kind": "field",
      "tag": "select",
      "label": "{{w}}",
@@ -2974,7 +2985,7 @@
      "component": "components/strategy/LegPicker.vue"
     },
     {
-     "id": "BUILD-86",
+     "id": "BUILD-87",
      "kind": "field",
      "tag": "select",
      "label": "Lots Quantity",
@@ -2985,7 +2996,7 @@
      "component": "components/strategy/LegPicker.vue"
     },
     {
-     "id": "BUILD-87",
+     "id": "BUILD-88",
      "kind": "dialog",
      "tag": "div",
      "label": "{{confirmText}} Cancel Proceed",
@@ -2996,7 +3007,7 @@
      "component": "components/strategy/LegPicker.vue"
     },
     {
-     "id": "BUILD-88",
+     "id": "BUILD-89",
      "kind": "button",
      "tag": "button",
      "label": "Cancel",
@@ -3011,7 +3022,7 @@
      "component": "components/strategy/LegPicker.vue"
     },
     {
-     "id": "BUILD-89",
+     "id": "BUILD-90",
      "kind": "button",
      "tag": "button",
      "label": "Proceed",
@@ -3026,7 +3037,7 @@
      "component": "components/strategy/LegPicker.vue"
     },
     {
-     "id": "BUILD-90",
+     "id": "BUILD-91",
      "kind": "field",
      "tag": "select",
      "label": "Expiry {{expiryShort(e)}}",
@@ -3037,7 +3048,7 @@
      "component": "components/strategy/LegPicker.vue"
     },
     {
-     "id": "BUILD-91",
+     "id": "BUILD-92",
      "kind": "button",
      "tag": "button",
      "label": "{{vw[1]}}",
@@ -3052,7 +3063,7 @@
      "component": "components/strategy/LegPicker.vue"
     },
     {
-     "id": "BUILD-92",
+     "id": "BUILD-93",
      "kind": "button",
      "tag": "button",
      "label": "{{sd[1]}}",
@@ -3067,7 +3078,7 @@
      "component": "components/strategy/LegPicker.vue"
     },
     {
-     "id": "BUILD-93",
+     "id": "BUILD-94",
      "kind": "field",
      "tag": "select",
      "label": "{{o.label}}",
@@ -3078,7 +3089,7 @@
      "component": "components/strategy/LegPicker.vue"
     },
     {
-     "id": "BUILD-94",
+     "id": "BUILD-95",
      "kind": "button",
      "tag": "button",
      "label": "Remove",
@@ -3093,7 +3104,7 @@
      "component": "components/strategy/LegPicker.vue"
     },
     {
-     "id": "BUILD-95",
+     "id": "BUILD-96",
      "kind": "button",
      "tag": "button",
      "label": "{{sd[1]}}",
@@ -3108,7 +3119,7 @@
      "component": "components/strategy/LegPicker.vue"
     },
     {
-     "id": "BUILD-96",
+     "id": "BUILD-97",
      "kind": "button",
      "tag": "button",
      "label": "{{d}} pt",
@@ -3123,7 +3134,7 @@
      "component": "components/strategy/LegPicker.vue"
     },
     {
-     "id": "BUILD-97",
+     "id": "BUILD-98",
      "kind": "field",
      "tag": "input",
      "label": "`Call ${strikeLabel(row.strike)}`",
@@ -3135,7 +3146,7 @@
      "component": "components/strategy/LegPicker.vue"
     },
     {
-     "id": "BUILD-98",
+     "id": "BUILD-99",
      "kind": "field",
      "tag": "input",
      "label": "`Straddle ${strikeLabel(row.strike)}`",
@@ -3147,7 +3158,7 @@
      "component": "components/strategy/LegPicker.vue"
     },
     {
-     "id": "BUILD-99",
+     "id": "BUILD-100",
      "kind": "field",
      "tag": "input",
      "label": "`Put ${strikeLabel(row.strike)}`",
@@ -3159,7 +3170,7 @@
      "component": "components/strategy/LegPicker.vue"
     },
     {
-     "id": "BUILD-100",
+     "id": "BUILD-101",
      "kind": "button",
      "tag": "button",
      "label": "B",
@@ -3174,7 +3185,7 @@
      "component": "components/strategy/LegPicker.vue"
     },
     {
-     "id": "BUILD-101",
+     "id": "BUILD-102",
      "kind": "button",
      "tag": "button",
      "label": "S",
@@ -3189,7 +3200,7 @@
      "component": "components/strategy/LegPicker.vue"
     },
     {
-     "id": "BUILD-102",
+     "id": "BUILD-103",
      "kind": "button",
      "tag": "button",
      "label": "i",
@@ -3201,7 +3212,7 @@
      "component": "components/strategy/LegPicker.vue"
     },
     {
-     "id": "BUILD-103",
+     "id": "BUILD-104",
      "kind": "form",
      "tag": "form",
      "label": "Type Choose {{t}} Strike Choose {{strikeLabel(s)}} Buy or sell BUY SELL Lots Save leg Cancel",
@@ -3212,7 +3223,7 @@
      "component": "components/strategy/LegPicker.vue"
     },
     {
-     "id": "BUILD-104",
+     "id": "BUILD-105",
      "kind": "field",
      "tag": "select",
      "label": "Choose {{t}}",
@@ -3223,7 +3234,7 @@
      "component": "components/strategy/LegPicker.vue"
     },
     {
-     "id": "BUILD-105",
+     "id": "BUILD-106",
      "kind": "field",
      "tag": "select",
      "label": "Choose {{strikeLabel(s)}}",
@@ -3234,7 +3245,7 @@
      "component": "components/strategy/LegPicker.vue"
     },
     {
-     "id": "BUILD-106",
+     "id": "BUILD-107",
      "kind": "field",
      "tag": "select",
      "label": "BUY SELL",
@@ -3245,7 +3256,7 @@
      "component": "components/strategy/LegPicker.vue"
     },
     {
-     "id": "BUILD-107",
+     "id": "BUILD-108",
      "kind": "field",
      "tag": "input",
      "label": "Lots",
@@ -3256,7 +3267,7 @@
      "component": "components/strategy/LegPicker.vue"
     },
     {
-     "id": "BUILD-108",
+     "id": "BUILD-109",
      "kind": "button",
      "tag": "button",
      "label": "Save leg",
@@ -3271,7 +3282,7 @@
      "component": "components/strategy/LegPicker.vue"
     },
     {
-     "id": "BUILD-109",
+     "id": "BUILD-110",
      "kind": "button",
      "tag": "button",
      "label": "Cancel",
@@ -3286,7 +3297,7 @@
      "component": "components/strategy/LegPicker.vue"
     },
     {
-     "id": "BUILD-110",
+     "id": "BUILD-111",
      "kind": "button",
      "tag": "button",
      "label": "Reprice",
@@ -3301,7 +3312,7 @@
      "component": "components/strategy/LegPicker.vue"
     },
     {
-     "id": "BUILD-111",
+     "id": "BUILD-112",
      "kind": "button",
      "tag": "button",
      "label": "Depth",
@@ -3316,7 +3327,7 @@
      "component": "components/strategy/LegPicker.vue"
     },
     {
-     "id": "BUILD-112",
+     "id": "BUILD-113",
      "kind": "button",
      "tag": "button",
      "label": "Edit",
@@ -3331,7 +3342,7 @@
      "component": "components/strategy/LegPicker.vue"
     },
     {
-     "id": "BUILD-113",
+     "id": "BUILD-114",
      "kind": "button",
      "tag": "button",
      "label": "Remove",
@@ -3346,7 +3357,7 @@
      "component": "components/strategy/LegPicker.vue"
     },
     {
-     "id": "BUILD-114",
+     "id": "BUILD-115",
      "kind": "button",
      "tag": "button",
      "label": "Pick from Option Chain",
@@ -3361,7 +3372,7 @@
      "component": "components/strategy/LegPicker.vue"
     },
     {
-     "id": "BUILD-115",
+     "id": "BUILD-116",
      "kind": "button",
      "tag": "button",
      "label": "Clear All",
@@ -3376,7 +3387,7 @@
      "component": "components/strategy/LegPicker.vue"
     },
     {
-     "id": "BUILD-116",
+     "id": "BUILD-117",
      "kind": "button",
      "tag": "button",
      "label": "Done",
@@ -3391,7 +3402,7 @@
      "component": "components/strategy/LegPicker.vue"
     },
     {
-     "id": "BUILD-117",
+     "id": "BUILD-118",
      "kind": "dialog",
      "tag": "Modal",
      "label": "{{door.pending.value ? (door.pending.value.kind === 'opposite' ? OPPOSITE_QUESTION(door.pending.value.name, door.pending.value.heldAction) : DUP_QUESTION(door.pending.value.name)) : ''}} {{OPPOSITE_NOTE}} Increase quantity {{door.pending.value?.kind === 'opposite' ? 'Keep both' : 'Keep separate'}} Cancel",
@@ -3402,7 +3413,7 @@
      "component": "components/strategy/DuplicateLegDialog.vue"
     },
     {
-     "id": "BUILD-118",
+     "id": "BUILD-119",
      "kind": "button",
      "tag": "button",
      "label": "Increase quantity",
@@ -3417,7 +3428,7 @@
      "component": "components/strategy/DuplicateLegDialog.vue"
     },
     {
-     "id": "BUILD-119",
+     "id": "BUILD-120",
      "kind": "button",
      "tag": "button",
      "label": "{{door.pending.value?.kind === 'opposite' ? 'Keep both' : 'Keep separate'}}",
@@ -3432,7 +3443,7 @@
      "component": "components/strategy/DuplicateLegDialog.vue"
     },
     {
-     "id": "BUILD-120",
+     "id": "BUILD-121",
      "kind": "button",
      "tag": "button",
      "label": "Cancel",
@@ -3447,7 +3458,7 @@
      "component": "components/strategy/DuplicateLegDialog.vue"
     },
     {
-     "id": "BUILD-121",
+     "id": "BUILD-122",
      "kind": "key",
      "tag": "script",
      "label": "keydown listener (script)",
@@ -3461,7 +3472,7 @@
      "component": "components/strategy/DepthPopup.vue"
     },
     {
-     "id": "BUILD-122",
+     "id": "BUILD-123",
      "kind": "dialog",
      "tag": "div",
      "label": "Market depth{{title ? `: ${title}` : ''}} Close Reading depth... Open{{shown(answer.day_open)}} High{{shown(answer.day_high)}} Low{{shown(answer.day_low)}} Prev close{{answer.prev_close}} BidsQtyOffersQty {{shown(l.bid?.price)}}{{shown(l.bid?.quantity)}} {{shown(l.ask?.price)}}{{shown(l.ask?.quantity)}} Last trade {{answer.last_trade_at ? istTime(answer.last_trade_at) : '-'}} · read {{istTime(answer.read_at)}} Day figures not shown: {{dayStatsReasonText(answer.day_stats_reason)}} {{DEPTH_NOT_AVAILABLE}} {{unavailableReason}} Last trade {{answer.last_trade_at ? istTime(answer.last_trade_at) : '-'}}",
@@ -3472,7 +3483,7 @@
      "component": "components/strategy/DepthPopup.vue"
     },
     {
-     "id": "BUILD-123",
+     "id": "BUILD-124",
      "kind": "button",
      "tag": "button",
      "label": "Close",
@@ -3487,7 +3498,7 @@
      "component": "components/strategy/DepthPopup.vue"
     },
     {
-     "id": "BUILD-124",
+     "id": "BUILD-125",
      "kind": "button",
      "tag": "button",
      "label": "{{g.title}}",
@@ -3502,7 +3513,7 @@
      "component": "components/strategy/ReadyMadePanel.vue"
     },
     {
-     "id": "BUILD-125",
+     "id": "BUILD-126",
      "kind": "field",
      "tag": "select",
      "label": "{{expiryWithDays(e, expiryDays[e], shownToday)}}",
@@ -3513,7 +3524,7 @@
      "component": "components/strategy/ReadyMadePanel.vue"
     },
     {
-     "id": "BUILD-126",
+     "id": "BUILD-127",
      "kind": "link",
      "tag": "RouterLink",
      "label": "{{LEARN_LINK_TEXT}}",
@@ -3525,7 +3536,7 @@
      "component": "components/strategy/ReadyMadePanel.vue"
     },
     {
-     "id": "BUILD-127",
+     "id": "BUILD-128",
      "kind": "button",
      "tag": "button",
      "label": "{{t.name}}",
@@ -3540,7 +3551,7 @@
      "component": "components/strategy/ReadyMadePanel.vue"
     },
     {
-     "id": "BUILD-128",
+     "id": "BUILD-129",
      "kind": "dialog",
      "tag": "div",
      "label": "{{replacePrompt(legs.length)}} Replace Cancel",
@@ -3551,7 +3562,7 @@
      "component": "components/strategy/ReadyMadePanel.vue"
     },
     {
-     "id": "BUILD-129",
+     "id": "BUILD-130",
      "kind": "button",
      "tag": "button",
      "label": "Replace",
@@ -3566,7 +3577,7 @@
      "component": "components/strategy/ReadyMadePanel.vue"
     },
     {
-     "id": "BUILD-130",
+     "id": "BUILD-131",
      "kind": "button",
      "tag": "button",
      "label": "Cancel",
@@ -3581,7 +3592,7 @@
      "component": "components/strategy/ReadyMadePanel.vue"
     },
     {
-     "id": "BUILD-131",
+     "id": "BUILD-132",
      "kind": "button",
      "tag": "button",
      "label": "Activity history",
@@ -3596,7 +3607,7 @@
      "component": "components/strategy/ActivityPanel.vue"
     },
     {
-     "id": "BUILD-132",
+     "id": "BUILD-133",
      "kind": "button",
      "tag": "button",
      "label": "Restore",
@@ -3611,7 +3622,7 @@
      "component": "components/strategy/ActivityPanel.vue"
     },
     {
-     "id": "BUILD-133",
+     "id": "BUILD-134",
      "kind": "key",
      "tag": "div",
      "label": "{{title}}",
@@ -3625,7 +3636,7 @@
      "component": "components/common/Drawer.vue"
     },
     {
-     "id": "BUILD-134",
+     "id": "BUILD-135",
      "kind": "click",
      "tag": "div",
      "label": "(no label)",
@@ -3639,7 +3650,7 @@
      "component": "components/common/Drawer.vue"
     },
     {
-     "id": "BUILD-135",
+     "id": "BUILD-136",
      "kind": "dialog",
      "tag": "div",
      "label": "{{title}}",
@@ -3653,7 +3664,7 @@
      "component": "components/common/Drawer.vue"
     },
     {
-     "id": "BUILD-136",
+     "id": "BUILD-137",
      "kind": "button",
      "tag": "button",
      "label": "Close",
@@ -3668,7 +3679,7 @@
      "component": "components/common/Drawer.vue"
     },
     {
-     "id": "BUILD-137",
+     "id": "BUILD-138",
      "kind": "button",
      "tag": "button",
      "label": "Close",
@@ -3683,7 +3694,7 @@
      "component": "components/common/Drawer.vue"
     },
     {
-     "id": "BUILD-138",
+     "id": "BUILD-139",
      "kind": "button",
      "tag": "button",
      "label": "Save",
@@ -3698,7 +3709,7 @@
      "component": "components/strategy/SaveDraftBar.vue"
     },
     {
-     "id": "BUILD-139",
+     "id": "BUILD-140",
      "kind": "button",
      "tag": "button",
      "label": "{{heldTicked ? HELD_ADD_LABEL : ADD_TO_PAPER_LABEL}}",
@@ -3713,7 +3724,7 @@
      "component": "components/strategy/SaveDraftBar.vue"
     },
     {
-     "id": "BUILD-140",
+     "id": "BUILD-141",
      "kind": "key",
      "tag": "span",
      "label": "Save Save As Rename",
@@ -3727,7 +3738,7 @@
      "component": "components/strategy/SaveDraftBar.vue"
     },
     {
-     "id": "BUILD-141",
+     "id": "BUILD-142",
      "kind": "button",
      "tag": "button",
      "label": "More actions",
@@ -3742,7 +3753,7 @@
      "component": "components/strategy/SaveDraftBar.vue"
     },
     {
-     "id": "BUILD-142",
+     "id": "BUILD-143",
      "kind": "button",
      "tag": "button",
      "label": "Save",
@@ -3757,7 +3768,7 @@
      "component": "components/strategy/SaveDraftBar.vue"
     },
     {
-     "id": "BUILD-143",
+     "id": "BUILD-144",
      "kind": "button",
      "tag": "button",
      "label": "Save As",
@@ -3772,7 +3783,7 @@
      "component": "components/strategy/SaveDraftBar.vue"
     },
     {
-     "id": "BUILD-144",
+     "id": "BUILD-145",
      "kind": "button",
      "tag": "button",
      "label": "Rename",
@@ -3787,7 +3798,7 @@
      "component": "components/strategy/SaveDraftBar.vue"
     },
     {
-     "id": "BUILD-145",
+     "id": "BUILD-146",
      "kind": "dialog",
      "tag": "Modal",
      "label": "Strategy Name {{nameLimitText(nameText.length)}} Cancel {{asking === 'paper' ? ADD_TO_PAPER_LABEL : 'Save'}}",
@@ -3798,7 +3809,7 @@
      "component": "components/strategy/SaveDraftBar.vue"
     },
     {
-     "id": "BUILD-146",
+     "id": "BUILD-147",
      "kind": "form",
      "tag": "form",
      "label": "Strategy Name {{nameLimitText(nameText.length)}}",
@@ -3809,7 +3820,7 @@
      "component": "components/strategy/SaveDraftBar.vue"
     },
     {
-     "id": "BUILD-147",
+     "id": "BUILD-148",
      "kind": "field",
      "tag": "input",
      "label": "(unlabelled text: v-model=nameText)",
@@ -3821,7 +3832,7 @@
      "component": "components/strategy/SaveDraftBar.vue"
     },
     {
-     "id": "BUILD-148",
+     "id": "BUILD-149",
      "kind": "button",
      "tag": "button",
      "label": "Cancel",
@@ -3836,7 +3847,7 @@
      "component": "components/strategy/SaveDraftBar.vue"
     },
     {
-     "id": "BUILD-149",
+     "id": "BUILD-150",
      "kind": "button",
      "tag": "button",
      "label": "{{asking === 'paper' ? ADD_TO_PAPER_LABEL : 'Save'}}",
@@ -3848,7 +3859,7 @@
      "component": "components/strategy/SaveDraftBar.vue"
     },
     {
-     "id": "BUILD-150",
+     "id": "BUILD-151",
      "kind": "button",
      "tag": "button",
      "label": "Open in Builder",
@@ -3863,7 +3874,7 @@
      "component": "components/strategy/SaveDraftBar.vue"
     },
     {
-     "id": "BUILD-151",
+     "id": "BUILD-152",
      "kind": "link",
      "tag": "router-link",
      "label": "{{toastHeld ? 'Open position' : 'Open Paper positions'}}",
@@ -3875,7 +3886,7 @@
      "component": "components/strategy/SaveDraftBar.vue"
     },
     {
-     "id": "BUILD-152",
+     "id": "BUILD-153",
      "kind": "button",
      "tag": "button",
      "label": "Undo",
@@ -3890,7 +3901,7 @@
      "component": "components/strategy/SaveDraftBar.vue"
     },
     {
-     "id": "BUILD-153",
+     "id": "BUILD-154",
      "kind": "field",
      "tag": "input",
      "label": "Search name or underlying",
@@ -3902,7 +3913,7 @@
      "component": "components/strategy/SaveDraftBar.vue"
     },
     {
-     "id": "BUILD-154",
+     "id": "BUILD-155",
      "kind": "key",
      "tag": "li",
      "label": "{{strategyLabel(d, `Draft ${d.id}`)}} {{legsLine(d)}} {{strategyStatusWord(d)}}",
@@ -3917,7 +3928,7 @@
      "component": "components/strategy/SaveDraftBar.vue"
     },
     {
-     "id": "BUILD-155",
+     "id": "BUILD-156",
      "kind": "button",
      "tag": "button",
      "label": "{{strategyLabel(d, `Draft ${d.id}`)}} {{legsLine(d)}}",
@@ -3929,7 +3940,7 @@
      "component": "components/strategy/SaveDraftBar.vue"
     },
     {
-     "id": "BUILD-156",
+     "id": "BUILD-157",
      "kind": "key",
      "tag": "span",
      "label": "(no label)",
@@ -3944,7 +3955,7 @@
      "component": "components/strategy/SaveDraftBar.vue"
     },
     {
-     "id": "BUILD-157",
+     "id": "BUILD-158",
      "kind": "button",
      "tag": "button",
      "label": "`Rename ${strategyLabel(d, `Draft ${d.id}`)}`",
@@ -3959,7 +3970,7 @@
      "component": "components/strategy/SaveDraftBar.vue"
     },
     {
-     "id": "BUILD-158",
+     "id": "BUILD-159",
      "kind": "link",
      "tag": "router-link",
      "label": "Show all in My Strategies",
@@ -3971,7 +3982,7 @@
      "component": "components/strategy/SaveDraftBar.vue"
     },
     {
-     "id": "BUILD-159",
+     "id": "BUILD-160",
      "kind": "button",
      "tag": "button",
      "label": "Clear all",
@@ -3986,7 +3997,7 @@
      "component": "components/strategy/LegList.vue"
     },
     {
-     "id": "BUILD-160",
+     "id": "BUILD-161",
      "kind": "button",
      "tag": "button",
      "label": "Confirm",
@@ -4001,7 +4012,7 @@
      "component": "components/strategy/LegList.vue"
     },
     {
-     "id": "BUILD-161",
+     "id": "BUILD-162",
      "kind": "button",
      "tag": "button",
      "label": "Cancel",
@@ -4016,7 +4027,7 @@
      "component": "components/strategy/LegList.vue"
     },
     {
-     "id": "BUILD-162",
+     "id": "BUILD-163",
      "kind": "button",
      "tag": "button",
      "label": "Undo",
@@ -4031,7 +4042,7 @@
      "component": "components/strategy/LegList.vue"
     },
     {
-     "id": "BUILD-163",
+     "id": "BUILD-164",
      "kind": "button",
      "tag": "button",
      "label": "Add leg",
@@ -4046,7 +4057,7 @@
      "component": "components/strategy/LegList.vue"
     },
     {
-     "id": "BUILD-164",
+     "id": "BUILD-165",
      "kind": "button",
      "tag": "button",
      "label": "Pick from Option Chain",
@@ -4061,7 +4072,7 @@
      "component": "components/strategy/LegList.vue"
     },
     {
-     "id": "BUILD-165",
+     "id": "BUILD-166",
      "kind": "field",
      "tag": "input",
      "label": "`${tickState === 'all' ? 'All' : tickState === 'some' ? 'Some' : 'None'} legs selected: ${selectedCount} of ${legs.length}. Tick or untick every leg`",
@@ -4073,7 +4084,7 @@
      "component": "components/strategy/LegList.vue"
     },
     {
-     "id": "BUILD-166",
+     "id": "BUILD-167",
      "kind": "button",
      "tag": "button",
      "label": "Reset Prices",
@@ -4088,7 +4099,7 @@
      "component": "components/strategy/LegList.vue"
     },
     {
-     "id": "BUILD-167",
+     "id": "BUILD-168",
      "kind": "field",
      "tag": "input",
      "label": "`Include leg ${i + 1} in the numbers`",
@@ -4100,7 +4111,7 @@
      "component": "components/strategy/LegList.vue"
     },
     {
-     "id": "BUILD-168",
+     "id": "BUILD-169",
      "kind": "field",
      "tag": "select",
      "label": "{{expiryWithDays(e.expiry, e.days)}}",
@@ -4111,7 +4122,7 @@
      "component": "components/strategy/LegList.vue"
     },
     {
-     "id": "BUILD-169",
+     "id": "BUILD-170",
      "kind": "button",
      "tag": "button",
      "label": "-",
@@ -4126,7 +4137,7 @@
      "component": "components/strategy/LegList.vue"
     },
     {
-     "id": "BUILD-170",
+     "id": "BUILD-171",
      "kind": "button",
      "tag": "button",
      "label": "{{strikeLabel(leg.strike)}}{{pendingSteps[`step:${i}`] > 0 ? '+' : ''}}{{pendingSteps[`step:${i}`]}}H",
@@ -4141,7 +4152,7 @@
      "component": "components/strategy/LegList.vue"
     },
     {
-     "id": "BUILD-171",
+     "id": "BUILD-172",
      "kind": "button",
      "tag": "button",
      "label": "+",
@@ -4156,7 +4167,7 @@
      "component": "components/strategy/LegList.vue"
     },
     {
-     "id": "BUILD-172",
+     "id": "BUILD-173",
      "kind": "button",
      "tag": "button",
      "label": "-",
@@ -4171,7 +4182,7 @@
      "component": "components/strategy/LegList.vue"
     },
     {
-     "id": "BUILD-173",
+     "id": "BUILD-174",
      "kind": "key",
      "tag": "span",
      "label": "{{moved(leg)}} {{legQuoteAt(leg) ?? 'time n/a'}} {{fillLabel}} {{capturedText(leg)}} Set price Reset",
@@ -4185,7 +4196,7 @@
      "component": "components/strategy/LegList.vue"
     },
     {
-     "id": "BUILD-174",
+     "id": "BUILD-175",
      "kind": "field",
      "tag": "input",
      "label": "`Your price for leg ${i + 1}`",
@@ -4200,7 +4211,7 @@
      "component": "components/strategy/LegList.vue"
     },
     {
-     "id": "BUILD-175",
+     "id": "BUILD-176",
      "kind": "button",
      "tag": "button",
      "label": "`Price options for leg ${i + 1}`",
@@ -4215,7 +4226,7 @@
      "component": "components/strategy/LegList.vue"
     },
     {
-     "id": "BUILD-176",
+     "id": "BUILD-177",
      "kind": "button",
      "tag": "button",
      "label": "Set price",
@@ -4230,7 +4241,7 @@
      "component": "components/strategy/LegList.vue"
     },
     {
-     "id": "BUILD-177",
+     "id": "BUILD-178",
      "kind": "button",
      "tag": "button",
      "label": "Reset",
@@ -4245,7 +4256,7 @@
      "component": "components/strategy/LegList.vue"
     },
     {
-     "id": "BUILD-178",
+     "id": "BUILD-179",
      "kind": "button",
      "tag": "button",
      "label": "`Market depth for ${legName(leg)}`",
@@ -4260,7 +4271,7 @@
      "component": "components/strategy/LegList.vue"
     },
     {
-     "id": "BUILD-179",
+     "id": "BUILD-180",
      "kind": "button",
      "tag": "button",
      "label": "`Remove ${legName(leg)}`",
@@ -4275,7 +4286,7 @@
      "component": "components/strategy/LegList.vue"
     },
     {
-     "id": "BUILD-180",
+     "id": "BUILD-181",
      "kind": "button",
      "tag": "button",
      "label": "Reprice",
@@ -4290,7 +4301,7 @@
      "component": "components/strategy/LegList.vue"
     },
     {
-     "id": "BUILD-181",
+     "id": "BUILD-182",
      "kind": "field",
      "tag": "select",
      "label": "{{n}}",
@@ -4301,7 +4312,7 @@
      "component": "components/strategy/LegList.vue"
     },
     {
-     "id": "BUILD-182",
+     "id": "BUILD-183",
      "kind": "button",
      "tag": "button",
      "label": "-",
@@ -4316,7 +4327,7 @@
      "component": "components/strategy/StrategyControls.vue"
     },
     {
-     "id": "BUILD-183",
+     "id": "BUILD-184",
      "kind": "button",
      "tag": "button",
      "label": "+",
@@ -4331,7 +4342,7 @@
      "component": "components/strategy/StrategyControls.vue"
     },
     {
-     "id": "BUILD-184",
+     "id": "BUILD-185",
      "kind": "field",
      "tag": "select",
      "label": "Change expiry {{expiryWithDays(e.expiry, e.days)}}",
@@ -4342,7 +4353,7 @@
      "component": "components/strategy/StrategyControls.vue"
     },
     {
-     "id": "BUILD-185",
+     "id": "BUILD-186",
      "kind": "button",
      "tag": "button",
      "label": "{{v.label}}",
@@ -4357,7 +4368,7 @@
      "component": "components/strategy/ScenarioControls.vue"
     },
     {
-     "id": "BUILD-186",
+     "id": "BUILD-187",
      "kind": "field",
      "tag": "input",
      "label": "(no label)",
@@ -4369,7 +4380,7 @@
      "component": "components/strategy/TargetBlock.vue"
     },
     {
-     "id": "BUILD-187",
+     "id": "BUILD-188",
      "kind": "field",
      "tag": "input",
      "label": "Target index level",
@@ -4381,7 +4392,7 @@
      "component": "components/strategy/TargetBlock.vue"
     },
     {
-     "id": "BUILD-188",
+     "id": "BUILD-189",
      "kind": "button",
      "tag": "button",
      "label": "Reset",
@@ -4396,7 +4407,7 @@
      "component": "components/strategy/TargetBlock.vue"
     },
     {
-     "id": "BUILD-189",
+     "id": "BUILD-190",
      "kind": "button",
      "tag": "button",
      "label": "&lt;",
@@ -4411,7 +4422,7 @@
      "component": "components/strategy/TargetBlock.vue"
     },
     {
-     "id": "BUILD-190",
+     "id": "BUILD-191",
      "kind": "field",
      "tag": "input",
      "label": "(no label)",
@@ -4423,7 +4434,7 @@
      "component": "components/strategy/TargetBlock.vue"
     },
     {
-     "id": "BUILD-191",
+     "id": "BUILD-192",
      "kind": "button",
      "tag": "button",
      "label": "&gt;",
@@ -4438,7 +4449,7 @@
      "component": "components/strategy/TargetBlock.vue"
     },
     {
-     "id": "BUILD-192",
+     "id": "BUILD-193",
      "kind": "button",
      "tag": "button",
      "label": "Reset",
@@ -4491,7 +4502,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "live-strategy-open",
-     "source": "frontend/src/components/live/LiveStrategyCard.vue:238",
+     "source": "frontend/src/components/live/LiveStrategyCard.vue:242",
      "to": "openLink",
      "component": "components/live/LiveStrategyCard.vue"
     },
@@ -4503,7 +4514,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "live-opportunity-mark",
-     "source": "frontend/src/components/live/LiveStrategyCard.vue:241",
+     "source": "frontend/src/components/live/LiveStrategyCard.vue:245",
      "to": "{ path: '/positions/adjustment-opportunities', query: { strategy: String(strategy.id) } }",
      "component": "components/live/LiveStrategyCard.vue"
     },
@@ -4515,7 +4526,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "live-strategy-stops",
-     "source": "frontend/src/components/live/LiveStrategyCard.vue:242",
+     "source": "frontend/src/components/live/LiveStrategyCard.vue:246",
      "to": "stopsLink",
      "component": "components/live/LiveStrategyCard.vue"
     },
@@ -4527,7 +4538,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "live-strategy-exit",
-     "source": "frontend/src/components/live/LiveStrategyCard.vue:243",
+     "source": "frontend/src/components/live/LiveStrategyCard.vue:247",
      "to": "exitLink",
      "component": "components/live/LiveStrategyCard.vue"
     }
@@ -4546,7 +4557,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "pb-type",
-     "source": "frontend/src/pages/AdjustmentsPage.vue:20",
+     "source": "frontend/src/pages/AdjustmentsPage.vue:21",
      "component": "pages/AdjustmentsPage.vue"
     },
     {
@@ -4557,7 +4568,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "pb-pick",
-     "source": "frontend/src/pages/AdjustmentsPage.vue:25",
+     "source": "frontend/src/pages/AdjustmentsPage.vue:26",
      "component": "pages/AdjustmentsPage.vue"
     },
     {
@@ -4568,7 +4579,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "pb-load-retry",
-     "source": "frontend/src/pages/AdjustmentsPage.vue:39",
+     "source": "frontend/src/pages/AdjustmentsPage.vue:40",
      "handlers": [
       "click"
      ],
@@ -4583,7 +4594,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "pb-trade-save",
-     "source": "frontend/src/pages/AdjustmentsPage.vue:43",
+     "source": "frontend/src/pages/AdjustmentsPage.vue:45",
      "handlers": [
       "click"
      ],
@@ -4598,7 +4609,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "pb-activate",
-     "source": "frontend/src/pages/AdjustmentsPage.vue:47",
+     "source": "frontend/src/pages/AdjustmentsPage.vue:49",
      "handlers": [
       "click"
      ],
@@ -4613,7 +4624,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "pb-save",
-     "source": "frontend/src/pages/AdjustmentsPage.vue:48",
+     "source": "frontend/src/pages/AdjustmentsPage.vue:50",
      "handlers": [
       "click"
      ],
@@ -4628,7 +4639,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "pb-delete",
-     "source": "frontend/src/pages/AdjustmentsPage.vue:49",
+     "source": "frontend/src/pages/AdjustmentsPage.vue:51",
      "handlers": [
       "click"
      ],
@@ -4643,7 +4654,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "pb-delete-yes",
-     "source": "frontend/src/pages/AdjustmentsPage.vue:52",
+     "source": "frontend/src/pages/AdjustmentsPage.vue:54",
      "handlers": [
       "click"
      ],
@@ -4658,7 +4669,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "pb-delete-cancel",
-     "source": "frontend/src/pages/AdjustmentsPage.vue:53",
+     "source": "frontend/src/pages/AdjustmentsPage.vue:55",
      "handlers": [
       "click"
      ],
@@ -4673,7 +4684,7 @@
      "labelFrom": "attr",
      "ariaLabel": "",
      "testid": "pb-new-name",
-     "source": "frontend/src/pages/AdjustmentsPage.vue:55",
+     "source": "frontend/src/pages/AdjustmentsPage.vue:57",
      "component": "pages/AdjustmentsPage.vue"
     },
     {
@@ -4684,7 +4695,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "pb-save-as",
-     "source": "frontend/src/pages/AdjustmentsPage.vue:56",
+     "source": "frontend/src/pages/AdjustmentsPage.vue:58",
      "handlers": [
       "click"
      ],
@@ -4699,7 +4710,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "``pb-step-${key}``",
-     "source": "frontend/src/pages/AdjustmentsPage.vue:64",
+     "source": "frontend/src/pages/AdjustmentsPage.vue:66",
      "handlers": [
       "click"
      ],
@@ -4714,7 +4725,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "``pb-kind-${k}``",
-     "source": "frontend/src/pages/AdjustmentsPage.vue:71",
+     "source": "frontend/src/pages/AdjustmentsPage.vue:73",
      "handlers": [
       "click"
      ],
@@ -4729,7 +4740,7 @@
      "labelFrom": "none",
      "ariaLabel": "",
      "testid": "``pb-stage-name-${i}``",
-     "source": "frontend/src/pages/AdjustmentsPage.vue:81",
+     "source": "frontend/src/pages/AdjustmentsPage.vue:83",
      "component": "pages/AdjustmentsPage.vue"
     },
     {
@@ -4740,7 +4751,7 @@
      "labelFrom": "none",
      "ariaLabel": "",
      "testid": "",
-     "source": "frontend/src/pages/AdjustmentsPage.vue:82",
+     "source": "frontend/src/pages/AdjustmentsPage.vue:84",
      "type": "number",
      "component": "pages/AdjustmentsPage.vue"
     },
@@ -4752,7 +4763,7 @@
      "labelFrom": "attr",
      "ariaLabel": "",
      "testid": "",
-     "source": "frontend/src/pages/AdjustmentsPage.vue:83",
+     "source": "frontend/src/pages/AdjustmentsPage.vue:85",
      "type": "number",
      "component": "pages/AdjustmentsPage.vue"
     },
@@ -4764,7 +4775,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "``pb-stage-remove-${i}``",
-     "source": "frontend/src/pages/AdjustmentsPage.vue:84",
+     "source": "frontend/src/pages/AdjustmentsPage.vue:86",
      "handlers": [
       "click"
      ],
@@ -4779,7 +4790,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "pb-stage-add",
-     "source": "frontend/src/pages/AdjustmentsPage.vue:88",
+     "source": "frontend/src/pages/AdjustmentsPage.vue:90",
      "handlers": [
       "click"
      ],
@@ -4794,7 +4805,7 @@
      "labelFrom": "aria-label",
      "ariaLabel": "`${t.label} on`",
      "testid": "",
-     "source": "frontend/src/pages/AdjustmentsPage.vue:97",
+     "source": "frontend/src/pages/AdjustmentsPage.vue:99",
      "type": "checkbox",
      "component": "pages/AdjustmentsPage.vue"
     },
@@ -4806,7 +4817,7 @@
      "labelFrom": "none",
      "ariaLabel": "",
      "testid": "``pb-value-${id}-${i}``",
-     "source": "frontend/src/pages/AdjustmentsPage.vue:100",
+     "source": "frontend/src/pages/AdjustmentsPage.vue:102",
      "component": "pages/AdjustmentsPage.vue"
     },
     {
@@ -4817,7 +4828,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "",
-     "source": "frontend/src/pages/AdjustmentsPage.vue:110",
+     "source": "frontend/src/pages/AdjustmentsPage.vue:112",
      "handlers": [
       "click"
      ],
@@ -4832,7 +4843,7 @@
      "labelFrom": "attr",
      "ariaLabel": "",
      "testid": "",
-     "source": "frontend/src/pages/AdjustmentsPage.vue:118",
+     "source": "frontend/src/pages/AdjustmentsPage.vue:120",
      "type": "checkbox",
      "component": "pages/AdjustmentsPage.vue"
     },
@@ -4844,7 +4855,7 @@
      "labelFrom": "none",
      "ariaLabel": "",
      "testid": "",
-     "source": "frontend/src/pages/AdjustmentsPage.vue:129",
+     "source": "frontend/src/pages/AdjustmentsPage.vue:131",
      "type": "checkbox",
      "component": "pages/AdjustmentsPage.vue"
     },
@@ -4856,7 +4867,7 @@
      "labelFrom": "none",
      "ariaLabel": "",
      "testid": "",
-     "source": "frontend/src/pages/AdjustmentsPage.vue:130",
+     "source": "frontend/src/pages/AdjustmentsPage.vue:132",
      "component": "pages/AdjustmentsPage.vue"
     },
     {
@@ -4867,7 +4878,7 @@
      "labelFrom": "none",
      "ariaLabel": "",
      "testid": "",
-     "source": "frontend/src/pages/AdjustmentsPage.vue:131",
+     "source": "frontend/src/pages/AdjustmentsPage.vue:133",
      "component": "pages/AdjustmentsPage.vue"
     },
     {
@@ -4878,7 +4889,7 @@
      "labelFrom": "attr",
      "ariaLabel": "",
      "testid": "``pb-guard-${k}``",
-     "source": "frontend/src/pages/AdjustmentsPage.vue:148",
+     "source": "frontend/src/pages/AdjustmentsPage.vue:150",
      "type": "number",
      "component": "pages/AdjustmentsPage.vue"
     },
@@ -4890,7 +4901,7 @@
      "labelFrom": "attr",
      "ariaLabel": "",
      "testid": "``pb-guard-${k}``",
-     "source": "frontend/src/pages/AdjustmentsPage.vue:149",
+     "source": "frontend/src/pages/AdjustmentsPage.vue:151",
      "component": "pages/AdjustmentsPage.vue"
     },
     {
@@ -5525,7 +5536,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "``filter-${f.key}``",
-     "source": "frontend/src/pages/PositionsPage.vue:163",
+     "source": "frontend/src/pages/PositionsPage.vue:167",
      "handlers": [
       "click"
      ],
@@ -5540,7 +5551,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "positions-outside-kite",
-     "source": "frontend/src/pages/PositionsPage.vue:175",
+     "source": "frontend/src/pages/PositionsPage.vue:179",
      "to": "KITE_POSITIONS_URL",
      "component": "pages/PositionsPage.vue"
     },
@@ -5552,7 +5563,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "positions-blocked-link",
-     "source": "frontend/src/pages/PositionsPage.vue:182",
+     "source": "frontend/src/pages/PositionsPage.vue:186",
      "to": "`/strategy/${id}/execute`",
      "component": "pages/PositionsPage.vue"
     },
@@ -5564,7 +5575,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "position-strategy-link",
-     "source": "frontend/src/pages/PositionsPage.vue:196",
+     "source": "frontend/src/pages/PositionsPage.vue:200",
      "to": "`/strategy/${g.strategy_id}/execute`",
      "component": "pages/PositionsPage.vue"
     }
@@ -6088,7 +6099,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "``alert-answer-${x.code}``",
-     "source": "frontend/src/pages/AlertsPage.vue:188",
+     "source": "frontend/src/pages/AlertsPage.vue:208",
      "handlers": [
       "click"
      ],
@@ -6103,7 +6114,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "side-closed-confirm-yes",
-     "source": "frontend/src/pages/AlertsPage.vue:193",
+     "source": "frontend/src/pages/AlertsPage.vue:213",
      "handlers": [
       "click"
      ],
@@ -6118,7 +6129,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "side-closed-confirm-no",
-     "source": "frontend/src/pages/AlertsPage.vue:194",
+     "source": "frontend/src/pages/AlertsPage.vue:214",
      "handlers": [
       "click"
      ],
@@ -6799,6 +6810,7 @@
   ],
   "HomeOverviewPage.vue": [
    "pages/HomeOverviewPage.vue",
+   "components/common/MonitoringBadge.vue",
    "components/common/ListLoadFailed.vue",
    "components/common/ErrorMessage.vue",
    "components/common/LoadFailed.vue",
@@ -6816,6 +6828,7 @@
   ],
   "MyStrategiesPage.vue": [
    "pages/MyStrategiesPage.vue",
+   "components/common/MonitoringBadge.vue",
    "components/common/ErrorMessage.vue",
    "components/common/PageHeader.vue",
    "components/states/EmptyState.vue",
@@ -6921,6 +6934,7 @@
   ],
   "AdjustmentsPage.vue": [
    "pages/AdjustmentsPage.vue",
+   "components/common/MonitoringBadge.vue",
    "components/common/LoadFailed.vue",
    "components/common/PageHeader.vue",
    "components/common/Tabs.vue",
@@ -6931,6 +6945,7 @@
   ],
   "PositionsPage.vue": [
    "pages/PositionsPage.vue",
+   "components/common/MonitoringBadge.vue",
    "components/common/ListLoadFailed.vue",
    "components/common/ErrorMessage.vue",
    "components/common/LoadFailed.vue",
@@ -6944,7 +6959,6 @@
    "components/strategy/PaperStrategies.vue",
    "components/strategy/PaperStops.vue",
    "components/strategy/PlanWatch.vue",
-   "components/common/MonitoringBadge.vue",
    "components/strategy/PlanDoor.vue",
    "components/strategy/AdjustPlanSheet.vue",
    "components/common/Modal.vue",
@@ -6956,6 +6970,7 @@
   ],
   "AdjustmentOpportunitiesPage.vue": [
    "pages/AdjustmentOpportunitiesPage.vue",
+   "components/common/MonitoringBadge.vue",
    "components/common/ListLoadFailed.vue",
    "components/common/ErrorMessage.vue",
    "components/common/LoadFailed.vue",
@@ -6984,6 +6999,7 @@
   ],
   "AlertsPage.vue": [
    "pages/AlertsPage.vue",
+   "components/common/MonitoringBadge.vue",
    "components/common/ListLoadFailed.vue",
    "components/common/ErrorMessage.vue",
    "components/common/LoadFailed.vue",
@@ -6993,7 +7009,6 @@
    "components/strategy/PaperStrategies.vue",
    "components/strategy/PaperStops.vue",
    "components/strategy/PlanWatch.vue",
-   "components/common/MonitoringBadge.vue",
    "components/strategy/PlanDoor.vue",
    "components/strategy/AdjustPlanSheet.vue",
    "components/common/Modal.vue",
