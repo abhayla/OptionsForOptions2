@@ -735,11 +735,10 @@ class PaperMonitor:
         # and the next crossing tick retries, never priced on a held or default rate)
         feed = LiveFeed(await with_rate_in_force(feed.ctx, self._read_settings), feed.fanout)
         from ofo_app import position_kind  # noqa: PLC0415 - late: the one kind rule
-        index = await self._index_at_fire(feed, a, price)  # #778: it may wait, so no transaction is open yet
         async with self._sessions() as session, session.begin():
             kind = await self._kind_in_fire(session, t.strategy_id)
             if position_kind.takes_records(kind):  # Lane R1: no paper order, no broker call: alert + record
-                return await self._fire_real(session, w, price, now, feed, index)
+                return await self._fire_real(session, w, price, now, feed)
             if not position_kind.is_paper(kind):
                 self._skipped_not_paper(a)  # RA (Z2 T1): left armed, and said: never a silent skip
                 return None  # review F5: the kind is read again in the fire; unreadable = left armed
@@ -757,7 +756,7 @@ class PaperMonitor:
                 await self._tell_exit_not_run(session, a, prices, found, now)  # #732: once a day, never blocks
                 return None
             texts = {c: _contract_text(found[c]) for c in targets}
-            reason = stop_reason_at(self._reason(t, texts), a.underlying, index)
+            reason = stop_reason_at(self._reason(t, texts), a.underlying, await self._index_at_fire(feed, a, price))
             # the door: the strategy lock FIRST, the net read under it (a lot added since the look above is closed
             # too), then the claim, then the write (a stop: never a first fill)
             done = await paper_exit.exit_strategy(
@@ -797,8 +796,8 @@ class PaperMonitor:
             log.warning("paper trigger %s of strategy %s not fired: its position kind did not read paper at the "
                         "crossing (left armed, ADR-330 (64))", tid, sid)
 
-    async def _fire_real(self, session: Any, w: _Watch, price: paper.Price, now: datetime.datetime,  # noqa: PLR0913
-                         feed: LiveFeed, index: Decimal | None) -> dict[str, set[int]] | None:
+    async def _fire_real(self, session: Any, w: _Watch, price: paper.Price, now: datetime.datetime,
+                         feed: LiveFeed) -> dict[str, set[int]] | None:
         """Lane R1 (ADR-330 (73), ADR-281): a stop reached on a REAL position raises its alert ONCE and stores ONE
         ``stop_fired`` record. It writes no paper order and calls no broker endpoint: the position, its quantity and its
         P&L stay the broker's figure. The legs are the stored plan's, "as last read" (Q4 interim). The claim is the
@@ -821,7 +820,7 @@ class PaperMonitor:
             await self._tell_exit_not_run(session, a, prices, found, now)
             return None
         texts = {c: _contract_text(found[c]) for c in targets}
-        reason = stop_reason_at(self._reason(t, texts), a.underlying, index)
+        reason = stop_reason_at(self._reason(t, texts), a.underlying, await self._index_at_fire(feed, a, price))
         if not await triggers.claim_fire(session, t.id):
             return {"fired": {t.id}, "cancelled": set()}  # already fired elsewhere: nothing stored, never watched again
         await real_action_store.record(
