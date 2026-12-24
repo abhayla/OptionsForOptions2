@@ -157,8 +157,10 @@ class Suggestion:
 
     @property
     def label(self) -> str | None:
-        """The trigger's label as the evaluated body held it when the flag was shown (None on an older record)."""
-        return self.timeline[0].get("label") if self.timeline else None
+        """The trigger's label as the evaluated body held it when the flag was shown (None on an older record). A plan
+        time exit's row says its latest words (ADR-351: the timeline is append-only)."""
+        later = next((t["label"] for t in reversed(self.timeline) if t.get("event") == "time_exit"), None)
+        return later or (self.timeline[0].get("label") if self.timeline else None)
 
     @property
     def limit(self) -> Decimal | None:

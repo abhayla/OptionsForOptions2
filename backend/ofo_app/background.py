@@ -931,6 +931,8 @@ def record_fields(e: alert_gate.Opened | alert_gate.Escalated | alert_gate.Held)
         t19 = {"approach": DAY_APPROACH_SEPARATOR.join(rv.approaches)}
     if rv is not None and rv.carry is not None:  # the carry check's content (GC-IC1 1b)
         t19 = {**t19, "carry": check.carry_record(rv.carry)}
+    if flag is not None and (passed := check.passed_time_exit_line(w.body, flag)) is not None:
+        label = str(passed)  # ADR-351: a time-rule record's line is its label, so it says the date has passed
     return RecordFields(trigger, ev.stage_name, flag.stage_name if flag is not None else ev.stage_name, cmp, label,
                         unit, None if rv is None else rv.beyond, _count_of(w.tracked),
                         {**t19, **target_record(trigger or "", ctx.state)})
@@ -1001,9 +1003,13 @@ class DbGateStore:
                                                         trigger_id=f.trigger, stage=f.stage_name, value=value,
                                                         threshold=threshold, reason=e.reason)
                     continue
-                rec = await actionable_alerts.raise_actionable(
-                    db, w.user_ref, w.strategy_id, e.rule_id, kind_of(_trigger_of_kind(e.rule_id, f.trigger)),
-                    at=e.at, value=value,
+                kind = kind_of(_trigger_of_kind(e.rule_id, f.trigger))
+                since = check.time_exit_since(w.body) if kind == "plan_time_exit" else None
+                raise_it = (functools.partial(actionable_alerts.raise_actionable, kind=kind) if since is None
+                            else functools.partial(actionable_alerts.raise_time_exit, since=since,
+                                                   words=f.label))  # ADR-351
+                rec = await raise_it(
+                    db, w.user_ref, w.strategy_id, e.rule_id, at=e.at, value=value,
                     threshold=threshold, trigger_id=f.trigger, stage=f.stage, group=gate_group(w.strategy_id, e.at),
                     source=source, cmp=f.cmp, label=f.label, unit=f.unit, worse=e.worse, beyond=f.beyond,
                     limit=_quantized(e.limit),
@@ -2001,6 +2007,14 @@ class Worker:
         if paused is not None:  # a pause since the last step: the candle it fell in has no close (finding 2)
             state = alert_gate.pause(state, paused)
             self._gate[sid] = state  # kept even when the step below fails to write
+        since = check.time_exit_since(w.body)
+        if since is not None and now >= since:  # ADR-351: the date-time is the alert's identity, never the rule
+            for rule_id in sl.time_exit_rule_ids(w.body):
+                # ADR-358 "Stay quiet": the passed day is never a new mark, so an open row is left as it was
+                own = None if self._user_values_read is None else self._user_values.get(w.user_ref)
+                tells = not check.missed_exit_quiet(own, w.strategy_layer)
+                mark = f"{since.isoformat()} {tells and now.astimezone(IST).date() > since.date()}"
+                state = alert_gate.rearm_for(state, rule_id, mark)
         hold = alert_gate.entry_period_end(getattr(w.tracked, "entered_at", None))  # ADR-330 (47)
         new, events = alert_gate.step(state, now=now, preset=preset, readings=readings, entry_hold_until=hold)
         self._gate[sid] = new

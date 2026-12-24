@@ -323,14 +323,23 @@ def _fires_at(kind: str, lim: pe.LimitNow, state: pe.StrategyState) -> Decimal |
     return -lim.amount if isinstance(lim.amount, Decimal) else None
 
 
-def _rule_label(run: CheckRun, trigger_id: str, delta_taken: bool) -> Any:
-    """A rule row's name; with the decided words when its value rests on a delta taken as 1 (the check's own line)."""
+def _rule_label(run: CheckRun, trigger_id: str, delta_taken: bool, fired: bool = False) -> Any:
+    """A rule row's name; with the decided words when its value rests on a delta taken as 1 (the check's own line).
+    The plan's time exit: its planned time until it fired, and "date has passed" once its day is gone (ADR-351)."""
+    if trigger_id == check.TIME_EXIT_TRIGGER:
+        flag = next((r for r in getattr(run.ev, "results", ()) if isinstance(r, pe.Flag)
+                     and r.trigger_id == trigger_id), None)
+        words = check.passed_time_exit_line(run.body, flag)
+        if words is None and not fired:
+            words = check.planned_time_exit_line(run.body)
+        if words is not None:
+            return words
     label = render_explanation("adjust_condition_line_id", label=_label_of(run, trigger_id))
     return render_explanation("adjust_condition_line_delta_taken", line=label) if delta_taken else label
 
 
 def _rule_line(v: pe.RuleValue, run: CheckRun, live: bool, fired: bool, delta_taken: bool = False) -> dict:
-    label = _rule_label(run, v.trigger_id, delta_taken)
+    label = _rule_label(run, v.trigger_id, delta_taken, fired)
     if not (isinstance(v.value, Decimal) and isinstance(v.threshold, Decimal)):  # a clock rule: no number to subtract
         said = "fired" if fired else "watching" if live else "paused"
         return _line(v.rule_id, "rule", "plan", label, "rule_unit", said)

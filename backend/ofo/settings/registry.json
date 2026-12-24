@@ -782,6 +782,205 @@
       "source": "ADR-331 (1); was never typed in code (new)"
     },
     {
+      "key": "adjustments.reached_stop_watch",
+      "offered": false,
+      "group": "Adjustment defaults",
+      "label": "How long a reached stop keeps watching",
+      "unit": "choice",
+      "type": "integer",
+      "min": "1",
+      "max": "2",
+      "default": "1",
+      "choices": [
+        ["1", "Until I act on it"],
+        ["2", "Until the end of that day"]
+      ],
+      "what_it_changes": "Whether a stop that has been reached on a typed-in position goes on watching on later days, or stops at the end of the day it was reached.",
+      "source": "ADR-358, ADR-355, ADR-333 (5); was never typed in code (new in ADR-358)"
+    },
+    {
+      "key": "adjustments.stop_reset_wait_minutes",
+      "offered": false,
+      "group": "Adjustment defaults",
+      "label": "Minutes an unanswered reached stop waits",
+      "unit": "minutes",
+      "type": "integer",
+      "min": "0",
+      "max": "375",
+      "default": "5",
+      "what_it_changes": "On a typed-in position, the minutes a reached stop waits for your answer before it can be set again. After you answer continue there is no wait. In both cases it is set again only once the price is back across its level.",
+      "source": "ADR-358, ADR-330 (70), ADR-333 (1); was never a setting (the 5 minutes are still typed in code as REARM_AFTER in ofo_app/paper_monitor.py)"
+    },
+    {
+      "key": "adjustments.entry_quiet_minutes",
+      "offered": false,
+      "group": "Adjustment defaults",
+      "label": "Quiet minutes after entry",
+      "unit": "minutes",
+      "type": "integer",
+      "min": "0",
+      "max": "375",
+      "default": "5",
+      "what_it_changes": "How long after entry a rule that is already true waits before it alerts you.",
+      "source": "ADR-358, ADR-326 (5), ADR-330 (47); was never a setting (the 5 minutes are still typed in code as QUIET_PERIOD in ofo/adjustment/popup_quiet.py)"
+    },
+    {
+      "key": "adjustments.missed_time_exit",
+      "group": "Adjustment defaults",
+      "label": "Tell me about a missed time exit",
+      "unit": "choice",
+      "type": "integer",
+      "min": "1",
+      "max": "2",
+      "default": "1",
+      "choices": [
+        ["1", "Alert me once"],
+        ["2", "Stay quiet"]
+      ],
+      "what_it_changes": "Whether you get one alert when the app was off on your time exit day. A time exit still alerts on its own day.",
+      "source": "ADR-358, ADR-351; was never typed in code (new in ADR-358)"
+    },
+    {
+      "key": "adjustments.two_expiry_day_basis",
+      "offered": false,
+      "group": "Adjustment defaults",
+      "label": "Expiry-day limits on a trade with two expiries",
+      "unit": "choice",
+      "type": "integer",
+      "min": "1",
+      "max": "2",
+      "default": "1",
+      "choices": [
+        ["1", "Each sold leg by its own day"],
+        ["2", "The whole trade from the first expiry"]
+      ],
+      "what_it_changes": "Which expiry day applies to a trade whose sold legs expire on different days.",
+      "source": "ADR-358, ADR-360; was never typed in code (new in ADR-358)"
+    },
+    {
+      "key": "adjustments.true_after_adjustment",
+      "offered": false,
+      "group": "Adjustment defaults",
+      "label": "Conditions already true after an adjustment",
+      "unit": "choice",
+      "type": "integer",
+      "min": "1",
+      "max": "2",
+      "default": "1",
+      "choices": [
+        ["1", "Stay quiet until they cross again"],
+        ["2", "Warn again"]
+      ],
+      "what_it_changes": "What happens to a rule or loss stop that is already true right after you adjust.",
+      "source": "ADR-358, ADR-258, ADR-296; was never typed in code (new in ADR-358)"
+    },
+    {
+      "key": "adjustments.stop_after_adjustment",
+      "offered": false,
+      "group": "Adjustment defaults",
+      "label": "Stop amounts after an adjustment or part close",
+      "unit": "choice",
+      "type": "integer",
+      "min": "1",
+      "max": "2",
+      "default": "1",
+      "choices": [
+        ["1", "Keep as entered"],
+        ["2", "Recalculate for what is left"]
+      ],
+      "what_it_changes": "Whether your stop amounts stay as entered or are worked out again for what is left open.",
+      "source": "ADR-358, ADR-330 (1); was never typed in code (new in ADR-358)"
+    },
+    {
+      "key": "adjustments.part_exit_counts",
+      "offered": false,
+      "group": "Adjustment defaults",
+      "label": "Part exits count as an adjustment",
+      "unit": "choice",
+      "type": "integer",
+      "min": "1",
+      "max": "2",
+      "default": "1",
+      "choices": [
+        ["1", "Yes"],
+        ["2", "No"]
+      ],
+      "what_it_changes": "Whether closing part of a position uses up one of the most adjustments allowed.",
+      "source": "ADR-358, ADR-255; was never typed in code (new in ADR-358)"
+    },
+    {
+      "key": "adjustments.side_closed",
+      "offered": false,
+      "group": "Adjustment defaults",
+      "label": "When one side closes",
+      "unit": "choice",
+      "type": "integer",
+      "min": "1",
+      "max": "2",
+      "default": "1",
+      "choices": [
+        ["1", "Ask me"],
+        ["2", "Carry on with what is left"]
+      ],
+      "what_it_changes": "For a two-sided trade: what happens when one side is closed.",
+      "source": "ADR-358, ADR-330 (2), (33), (46); was never typed in code (new in ADR-358)"
+    },
+    {
+      "key": "adjustments.attach_active_playbook",
+      "offered": false,
+      "group": "Adjustment defaults",
+      "label": "Give a new trade my active playbook",
+      "unit": "choice",
+      "type": "integer",
+      "min": "1",
+      "max": "2",
+      "default": "1",
+      "choices": [
+        ["1", "Off"],
+        ["2", "On"]
+      ],
+      "what_it_changes": "Whether a new trade gets your active playbook without you picking it.",
+      "source": "ADR-358, ADR-295 (1), ADR-330 (11); was never typed in code (new in ADR-358)"
+    },
+    {
+      "key": "adjustments.suggestion_order",
+      "offered": false,
+      "group": "Adjustment defaults",
+      "label": "Order suggestions by",
+      "unit": "choice",
+      "type": "integer",
+      "min": "1",
+      "max": "6",
+      "default": "1",
+      "choices": [
+        ["1", "As listed today"],
+        ["2", "Cost or credit"],
+        ["3", "Worse-side maximum loss"],
+        ["4", "P&L at a 1% move"],
+        ["5", "Maximum profit"],
+        ["6", "Chance of profit"]
+      ],
+      "what_it_changes": "Which figure the adjustment suggestions are ordered by. As listed today: No change first, then the app's fixed list.",
+      "source": "ADR-358, ADR-248, ADR-249; was never typed in code (new in ADR-358)"
+    },
+    {
+      "key": "adjustments.stop_closes_wing",
+      "offered": false,
+      "group": "Adjustment defaults",
+      "label": "A stop on a sold leg also closes its wing",
+      "unit": "choice",
+      "type": "integer",
+      "min": "1",
+      "max": "2",
+      "default": "2",
+      "choices": [
+        ["1", "Ticked"],
+        ["2", "Not ticked"]
+      ],
+      "what_it_changes": "Whether the box to close the hedge with the sold leg starts ticked when you set a stop. Not ticked: the stop closes only the sold leg.",
+      "source": "ADR-358, ADR-257; was never typed in code (new in ADR-358)"
+    },
+    {
       "key": "adjustments.iron_fly_min_days",
       "group": "Adjustment defaults",
       "label": "Fewest days left for the iron fly approach",

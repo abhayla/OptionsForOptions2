@@ -237,6 +237,8 @@ class ExitInputs:
     hhmm: str | None = None
     #: ADR-330 (7): the plan time exit's own day (ISO date); None = expiry day (a blank date, or an old plain "HH:MM")
     time_exit_on: datetime.date | None = None
+    #: ADR-358 "Stay quiet": A-35 is not offered for a dated time exit whose day passed (ADR-351 otherwise offers it)
+    missed_exit_quiet: bool = False
 
 
 @dataclass(frozen=True)
@@ -763,10 +765,11 @@ def _time_exit_due(position: Position, exits: ExitInputs) -> None:
     if exits.time_exit is None:
         raise _refusal("adjust_time_exit_not_set")
     if exits.time_exit_on is not None:  # ADR-330 (7): the plan's own day
-        due = time_exit_due(position.today, exits.hhmm, exits.time_exit_on, exits.time_exit)
+        due = time_exit_due(position.today, exits.hhmm, exits.time_exit_on, exits.time_exit,
+                            tell_missed=not exits.missed_exit_quiet)
     else:
         due = bool(position.legs) and is_expiry_day(position.today, min(x.expiry for x in position.legs)) \
-            and time_exit_due(position.today, exits.hhmm, position.today, exits.time_exit)
+            and time_exit_due(position.today, exits.hhmm, position.today, exits.time_exit, tell_missed=False)
     if not due:
         raise _refusal("adjust_time_exit_not_yet", time=exits.time_exit)
 

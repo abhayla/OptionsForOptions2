@@ -1254,14 +1254,15 @@ class TemplateText(SlotType):
 def _registry_texts() -> frozenset[str]:
     from ofo import settings as registry_mod
 
-    return frozenset(text for s in registry_mod.registry().values() for text in (s.label, s.what_it_changes, s.group))
+    return frozenset(text for s in registry_mod.registry().values()
+                     for text in (s.label, s.what_it_changes, s.group, *(words for _, words in s.choices)))
 
 
 _RISK_FREE_RATE_TERM = re.compile(r"risk-free (?:interest )?rate", re.IGNORECASE)
 
 
 class RegistryText(SlotType):
-    """A group name, label or "what it changes" line of the settings registry (REQ-167 AC-1; ``registry.json`` is
+    """A group name, label, choice words or "what it changes" line of the settings registry (REQ-167 AC-1; ``registry.json`` is
     code-reviewed data). Any string the registry does not hold is refused, and a held one is re-checked against the
     wording rules, so a route cannot pass its own sentence."""
 
@@ -1793,6 +1794,16 @@ _EXPLANATIONS: tuple[ExplanationTemplate, ...] = (
     # ADR-330 (7), 27 Nov 10:28 (pending owner read): the alert of the PLAN's own time exit names it as such
     ExplanationTemplate("adjust_condition_line_plan_time_exit", "values_seen",
                         "Time exit reached: the plan's time exit is {threshold}", {"threshold": ClockTime}),
+    # ADR-351 (wording pending owner read): the plan's dated time exit whose day passed before any check saw it
+    ExplanationTemplate("adjust_condition_line_time_exit_passed", "values_seen",
+                        "Time exit date has passed: your plan's time exit was {threshold} on {day}. "
+                        "The trade is still open.",
+                        {"threshold": ClockTime, "day": Date}),
+    # ADR-351 (wording pending owner read): the plan watch names the planned time before it is reached
+    ExplanationTemplate("adjust_condition_line_time_exit_on", "values_seen", "Time exit at {threshold} on {day}",
+                        {"threshold": ClockTime, "day": Date}),
+    ExplanationTemplate("adjust_condition_line_time_exit_expiry", "values_seen",
+                        "Time exit at {threshold} on expiry day", {"threshold": ClockTime}),
     # D-58 (pending owner read): after an adjustment the T-01 line says which side is tested (its short is nearer spot)
     ExplanationTemplate("adjust_condition_side_put", "values_seen", "{line} (put side tested)", {"line": Explained}),
     ExplanationTemplate("adjust_condition_side_call", "values_seen", "{line} (call side tested)", {"line": Explained}),
