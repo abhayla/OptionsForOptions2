@@ -255,6 +255,11 @@ def error_type(text: str) -> str | None:
     return body.get("error_type") if isinstance(body, dict) else None
 
 
+def verdict_of(available: Decimal, required: Decimal) -> MarginVerdict:
+    """The domain gate on two figures already read (the paper door reads them together, ADR-330 (67))."""
+    return check_margin(available, required)
+
+
 def margin_verdict(client: KiteMargin, orders: Sequence[BasketOrder]) -> MarginVerdict:
     """Both figures from Zerodha, then the domain gate, as a verdict to show. The basket does NOT take this verdict:
     the basket builder reads the same two figures through ``checked_basket``'s source and calls the gate itself. Any

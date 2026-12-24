@@ -1,16 +1,19 @@
 """ADR-330 (67) (owner 27 Nov): a paper order gets the freeze-quantity, circuit-limit and lot-size checks always; the
 margin check runs when a Zerodha session is connected, and when it is not the order goes through with one line. The
-freeze check already stands at the door (test_paper_order_lots_limit.py). The session is faked at the ONE seam the real
-path reads it from (``live_market.owner_margin_client`` / ``owner_kite_reads``), with the real Kite clients over a
+freeze check already stands at the door (test_paper_order_lots_limit.py). An exit is never refused by these checks,
+except for a price outside a band Zerodha did state: an unknown band passes with one line.
+The session is faked at the ONE seam the real path reads
+it from (``live_market.owner_margin_client`` / ``owner_kite_reads``), with the real Kite clients over a
 recorded-shape transport. Real PostgreSQL; every test rolls back."""
 from __future__ import annotations
 
 import json
 import re
+import time
 from http import HTTPStatus
 
 import pytest
-from ofo_app import live_market
+from ofo_app import live_market, paper_session_checks
 from ofo_app.kite_margin import KiteMargin
 from ofo_app.kite_reads import KiteReads
 from sqlalchemy import text
@@ -20,6 +23,14 @@ from test_strategy_tracking import _open_book, _paper_body, _setup
 LOT = 65
 UNPROCESSABLE = HTTPStatus.UNPROCESSABLE_ENTITY
 NOT_CHECKED = "Margin not checked: Zerodha is not connected."
+NO_CIRCUIT = "Circuit limit not checked: "
+NOT_CONNECTED = NO_CIRCUIT + "Zerodha is not connected."
+NO_BAND = NO_CIRCUIT + "Zerodha gave no price band for every contract in this order."
+READ_FAILED = NO_CIRCUIT + "we could not read the price band from Zerodha."
+REFUSED_SESSION = NO_CIRCUIT + "Zerodha did not accept your session."
+NO_ANSWER = NO_CIRCUIT + "Zerodha did not answer in time."
+UNREADABLE = NO_CIRCUIT + "we could not read your stored Zerodha session."
+KEY = "6f1f3f4e-6c7a-4d0e-9d55-0d9a4a0b6711"
 LEGS = 4
 SESSION = {"api_key": "k", "access_token": "t"}  # made up: the transport below never leaves the process
 
@@ -37,14 +48,19 @@ async def db(app_engine):
 class Zerodha:
     """The three reads: the quote (circuit bands), the funds and the basket margin. ``band=None``: no band stated."""
 
-    def __init__(self, *, band=("0.05", "500"), funds="1000000", required="1000", fail=()) -> None:
+    def __init__(self, *, band=("0.05", "500"), funds="1000000", required="1000", fail=(),  # noqa: PLR0913
+                 status=None, sleep=None) -> None:
         self.band, self.funds, self.required, self.fail = band, funds, required, fail
+        self.status, self.sleep = status or {}, sleep or {}  # per kind: an HTTP status, seconds before the answer
         self.calls: list[str] = []
         self.baskets: list[list[dict]] = []
 
     def __call__(self, method, url, headers, body):
         kind = "quote" if "/quote?" in url else "funds" if url.endswith("/user/margins") else "basket"
         self.calls.append(kind)
+        time.sleep(self.sleep.get(kind, 0))
+        if kind in self.status:
+            return self.status[kind], json.dumps({"status": "error", "error_type": "TokenException", "message": "x"})
         if kind in self.fail:
             return 500, "{}"
         if kind == "quote":
@@ -117,14 +133,44 @@ async def test_circuit_a_price_on_the_band_passes(db, monkeypatch):
     assert reply.status_code == HTTPStatus.CREATED, reply.text
 
 
-@pytest.mark.parametrize("zerodha", [Zerodha(band=None), Zerodha(fail=("quote",))], ids=["absent", "failed"])
-async def test_circuit_a_connected_session_with_no_readable_band_refuses_like_real(db, monkeypatch, zerodha):
+BAND_UNKNOWN = {
+    "absent": ({"band": None}, NO_BAND),
+    "500": ({"fail": ("quote",)}, READ_FAILED),
+    "403": ({"status": {"quote": 403}}, REFUSED_SESSION),
+    "no_answer": ({"sleep": {"quote": 0.6}}, NO_ANSWER),
+}
+
+
+def _reverse(stored, leg: int, quantity: int = LOT, price: str = "0") -> dict:
+    action = stored.saved.definition.legs[leg].action.value
+    return _order(stored.saved.contract_ids[leg], quantity, kind="exit", price=price,
+                  side="SELL" if action == "BUY" else "BUY")
+
+
+def _more(stored, leg: int, quantity: int = LOT) -> dict:
+    return _order(stored.saved.contract_ids[leg], quantity, kind="add", price="10.00",
+                  side=stored.saved.definition.legs[leg].action.value)
+
+
+@pytest.mark.parametrize("state", list(BAND_UNKNOWN))
+async def test_circuit_an_unknown_band_blocks_neither_an_add_nor_an_exit_and_says_why(db, monkeypatch, state):
+    """A band that could not be read is a warning (never a refusal), on both doors, for adds and exits."""
     app, stored, *_ = await _setup(db)
-    _connect(monkeypatch, zerodha)
-    reply = await _post(app, stored, [_order(stored.saved.contract_ids[0])])
-    assert reply.status_code == UNPROCESSABLE, reply.text
-    assert "We could not read today's price band" in reply.text
-    assert await _stored_rows(db, stored) == 0
+    async with _client(app) as c:
+        await _open_book(c, stored)
+    zerodha, line = BAND_UNKNOWN[state]
+    monkeypatch.setattr(paper_session_checks, "ZERODHA_WAIT_S", 0.3)
+    _connect(monkeypatch, Zerodha(**zerodha))
+    added = await _post(app, stored, [_more(stored, 0)])
+    assert added.status_code == HTTPStatus.CREATED, added.text
+    assert added.json()["circuit_note"] == line
+    exited = await _post(app, stored, [_reverse(stored, 1)])
+    assert exited.status_code == HTTPStatus.CREATED, exited.text
+    assert (exited.json()["circuit_note"], exited.json()["margin_note"]) == (line, None)
+    async with _client(app) as c:
+        tracked = await c.post(f"/strategies/{stored.id}/tracking/exit", json={"legs": [2]})
+    assert tracked.status_code == HTTPStatus.OK, tracked.text
+    assert tracked.json()["circuit_note"] == line
 
 
 async def test_circuit_an_exit_outside_the_band_is_refused_on_the_tracking_door_too(db, monkeypatch):
@@ -224,3 +270,122 @@ async def test_a_held_entry_is_recorded_with_no_circuit_or_margin_check_and_no_l
     assert reply.status_code == HTTPStatus.CREATED, reply.text
     assert reply.json()["margin_note"] is None
     assert zerodha.calls == []
+
+
+async def test_no_session_passes_with_both_lines_and_a_repeat_says_both_again(db):
+    app, stored, *_ = await _setup(db)
+    body = _paper_body(stored)["orders"]
+    for _ in range(2):
+        reply = await _post(app, stored, body, client_request_id=KEY)
+        assert reply.status_code == HTTPStatus.CREATED, reply.text
+        assert (reply.json()["margin_note"], reply.json()["circuit_note"]) == (NOT_CHECKED, NOT_CONNECTED)
+    assert await _stored_rows(db, stored) == LEGS
+
+
+# -- a lot revision never traps a position -----------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("new_lot", [75, 50])
+async def test_lot_size_revised_an_exit_of_the_held_quantity_passes_on_both_doors(db, new_lot):
+    app, stored, *_ = await _setup(db)
+    async with _client(app) as c:
+        await _open_book(c, stored)
+    await db.execute(text("RESET ROLE"))
+    revised = await db.execute(text("UPDATE public.broker_instruments SET lot_size=:l WHERE contract_id = ANY(:ids)"),
+                               {"l": new_lot, "ids": list(stored.saved.contract_ids)})
+    assert revised.rowcount == LEGS
+    added = await _post(app, stored, [_more(stored, 0)])
+    assert added.status_code == UNPROCESSABLE, added.text  # an add is still held to whole lots
+    exited = await _post(app, stored, [_reverse(stored, 0)])
+    assert exited.status_code == HTTPStatus.CREATED, exited.text
+    async with _client(app) as c:
+        tracked = await c.post(f"/strategies/{stored.id}/tracking/exit", json={"legs": [1]})
+    assert tracked.status_code == HTTPStatus.OK, tracked.text
+
+
+# -- an unreadable stored session --------------------------------------------------------------------------------------
+
+
+def _break_session(monkeypatch) -> None:
+    async def broken(*_a, **_k):
+        raise RuntimeError("store down")
+    monkeypatch.setattr(live_market, "owner_margin_client", broken)
+
+
+async def test_an_unreadable_session_never_blocks_an_exit_or_a_repeat_of_a_stored_request(db, monkeypatch):
+    app, stored, *_ = await _setup(db)
+    body = _paper_body(stored)["orders"]
+    first = await _post(app, stored, body, client_request_id=KEY)
+    assert first.status_code == HTTPStatus.CREATED, first.text
+    _break_session(monkeypatch)
+    again = await _post(app, stored, body, client_request_id=KEY)
+    assert again.status_code == HTTPStatus.CREATED, again.text
+    assert again.json()["circuit_note"] == NOT_CONNECTED  # the first request's answer
+    exited = await _post(app, stored, [_reverse(stored, 0)])
+    assert exited.status_code == HTTPStatus.CREATED, exited.text
+    assert exited.json()["circuit_note"] == UNREADABLE
+    async with _client(app) as c:
+        tracked = await c.post(f"/strategies/{stored.id}/tracking/exit", json={"legs": [1]})
+    assert tracked.status_code == HTTPStatus.OK, tracked.text
+
+
+async def test_an_unreadable_session_does_not_touch_a_held_entry(db, monkeypatch):
+    app, stored, *_ = await _setup(db)
+    _break_session(monkeypatch)
+    reply = await _post(app, stored, _paper_body(stored)["orders"], held={"entry_at": "2026-10-07T10:00:00+05:30"})
+    assert reply.status_code == HTTPStatus.CREATED, reply.text
+
+
+# -- margin is of the resulting paper position -------------------------------------------------------------------------
+
+
+async def test_margin_is_asked_for_the_resulting_paper_position(db, monkeypatch):
+    """Zerodha does not know the paper legs: the call carries every leg open after the basket, not the basket."""
+    app, stored, *_ = await _setup(db)
+    async with _client(app) as c:
+        await _open_book(c, stored)
+    zerodha = Zerodha()
+    _connect(monkeypatch, zerodha)
+    reply = await _post(app, stored, [_reverse(stored, 0), _more(stored, 1)])  # a roll: one leg out, one bigger
+    assert reply.status_code == HTTPStatus.CREATED, reply.text
+    legs = stored.saved.definition.legs
+    want = sorted((legs[i].action.value, LOT * (2 if i == 1 else 1)) for i in (1, 2, 3))
+    assert sorted((o["transaction_type"], o["quantity"]) for o in zerodha.baskets[0]) == want
+    assert all(o["price"] > 0 for o in zerodha.baskets[0])
+
+
+# -- a slow Zerodha ----------------------------------------------------------------------------------------------------
+
+
+async def test_the_three_reads_run_together_inside_one_wait(db, monkeypatch):
+    app, stored, *_ = await _setup(db)
+    monkeypatch.setattr(paper_session_checks, "ZERODHA_WAIT_S", 0.9)
+    _connect(monkeypatch, Zerodha(sleep={"quote": 0.5, "funds": 0.5, "basket": 0.5}))
+    reply = await _post(app, stored, _paper_body(stored)["orders"])
+    assert reply.status_code == HTTPStatus.CREATED, reply.text
+    assert (reply.json()["margin_note"], reply.json()["circuit_note"]) == (None, None)
+
+
+@pytest.mark.parametrize("slow", ["funds", "basket"])
+async def test_margin_no_answer_in_time_refuses_an_add_and_says_so(db, monkeypatch, slow):
+    app, stored, *_ = await _setup(db)
+    monkeypatch.setattr(paper_session_checks, "ZERODHA_WAIT_S", 0.3)
+    _connect(monkeypatch, Zerodha(sleep={slow: 0.6}))
+    reply = await _post(app, stored, _paper_body(stored)["orders"])
+    assert reply.status_code == UNPROCESSABLE, reply.text
+    assert "it did not answer in time" in reply.text
+    assert await _stored_rows(db, stored) == 0
+
+
+async def test_no_refusal_sentence_on_paper_speaks_of_execution_or_a_zerodha_basket(db, monkeypatch):
+    app, stored, *_ = await _setup(db)
+    said = []
+    said.append(await _post(app, stored, [_order(stored.saved.contract_ids[0], 100)]))
+    for zerodha in (Zerodha(funds="100", required="5000"), Zerodha(fail=("funds",))):
+        _connect(monkeypatch, zerodha)
+        said.append(await _post(app, stored, _paper_body(stored)["orders"]))
+    _break_session(monkeypatch)
+    said.append(await _post(app, stored, _paper_body(stored)["orders"]))
+    for reply in said:
+        assert reply.status_code >= HTTPStatus.BAD_REQUEST, reply.text
+        assert not re.search(r"Execution|Zerodha basket|cannot be sent to Zerodha", reply.text), reply.text

@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import dataclasses
 import datetime
+import functools
 import logging
 import time
 import uuid
@@ -491,8 +492,10 @@ class AdjustmentBlockOut(ApiModel):
 class PaperBookOut(PaperFigures, PaperExtremes, PaperBreakevens, PaperGreeksBlock):
     """GET /paper/strategies/{id} and the answer of POST .../orders. ``cancelled_stops`` is filled only by the order
     answer (the stops that request cancelled); every other read answers an empty list. ``margin_note`` (ADR-330 (67))
-    is filled only by the order answer of a basket that needed a margin check with Zerodha not connected."""
+    is filled only by the order answer of a basket that needed a margin check with Zerodha not connected;
+    ``circuit_note`` only by the order answer of a basket whose circuit limit was not checked, saying why."""
     margin_note: CatalogueText | None = None
+    circuit_note: CatalogueText | None = None
     strategy_id: int
     name: CatalogueText  # REQ-134: quoted user text
     underlying: Underlying
@@ -1715,7 +1718,7 @@ async def place_paper_orders(strategy_id: int, body: PaperOrdersIn,  # noqa: PLR
                              settings: Annotated[Mapping[str, Decimal], Depends(get_calc_settings)],
                              keys: Annotated[request_key.KeyStore, Depends(request_key.get_key_store)],
                              request: Request = None,  # type: ignore[assignment]  # a direct call has none
-                             broker: Annotated[paper_session_checks.PaperBroker | None,
+                             broker: Annotated[paper_session_checks.Connect | None,
                                                Depends(paper_session_checks.get_paper_broker)] = None
                              ) -> PaperBookOut:
     """The order door. With ``client_request_id`` the request is de-duplicated (ADR-017): the first request places; a
@@ -1756,11 +1759,11 @@ async def place_paper_orders(strategy_id: int, body: PaperOrdersIn,  # noqa: PLR
         raise  # an unknown commit leaves the key claimed until it expires: a repeat is never placed twice
 
     async def _finish() -> PaperBookOut:  # everything after the commit, inside the one unknown-result wrapper
+        answers = stage.get("answers", paper_session_checks.NOT_ASKED)
         if key is not None:
             await request_key.finish(keys, user_ref, key,
-                                     request_key.done(strategy_id, sent, _result(cancelled, stage.get("note"))))
-        return await _answer(db, stored, user_ref, shown, key, (ctx, feed, placed_at, rates), cancelled,
-                             stage.get("note"))
+                                     request_key.done(strategy_id, sent, _result(cancelled, answers)))
+        return await _answer(db, stored, user_ref, shown, key, (ctx, feed, placed_at, rates), cancelled, answers)
     return await _read_back_after_store(_finish)
 
 
@@ -1795,13 +1798,14 @@ def _no_paper_book(stored: Any, at: datetime.datetime, cancelled: Sequence[Mappi
         "cancelled_stops": list(cancelled), "held": None})
 
 
-def _result(cancelled: Sequence[Mapping[str, Any]], note: str | None) -> dict[str, Any]:
-    """What a repeat of the request key must answer again: the cancelled stops and the margin line, when there is one."""
-    return {"cancelled_stops": list(cancelled)} | ({} if note is None else {"margin_not_checked": True})
+def _result(cancelled: Sequence[Mapping[str, Any]], answers: paper_session_checks.BrokerAnswers) -> dict[str, Any]:
+    """What a repeat of the request key must answer again: the cancelled stops and the check lines, when there are."""
+    return {"cancelled_stops": list(cancelled)} | answers.stored()
 
 
 async def _answer(db: Any, stored: Any, user_ref: str, kind: str, key: Any, deps: tuple,  # noqa: PLR0913
-                  cancelled: Sequence[Mapping[str, Any]], note: str | None = None) -> PaperBookOut:
+                  cancelled: Sequence[Mapping[str, Any]],
+                  answers: paper_session_checks.BrokerAnswers = paper_session_checks.NOT_ASKED) -> PaperBookOut:
     """The order door's answer: the paper book as it stands plus the contract fields (Lane R1). For a real position the
     book is whatever paper orders exist (none for a sent basket): the shown quantity and P&L are never changed by a
     record; the word is the one status word (an order exists): Running until the broker shows it closed."""
@@ -1811,15 +1815,17 @@ async def _answer(db: Any, stored: Any, user_ref: str, kind: str, key: Any, deps
            else _no_paper_book(stored, at, cancelled))
     fields = await _real_fields(db, stored.id, user_ref, kind, key)
     kept = {name: value for name, value in out if name in out.model_fields_set}  # rebuilt by validation (frozen)
-    return PaperBookOut.model_validate({**kept, **fields, "margin_note": note})
+    return PaperBookOut.model_validate({**kept, **fields, "margin_note": answers.note,
+                                       "circuit_note": answers.circuit_note})
 
 
 async def _stored_answer(db: Any, stored: Any, user_ref: str, kind: str, key: Any, deps: tuple,  # noqa: PLR0913
                          result: Mapping[str, Any]) -> PaperBookOut:
-    """A repeat of a stored request: the first request's cancelled stops and margin line, then the same answer."""
-    note = paper_session_checks.BrokerAnswers(margin_not_checked=bool(result.get("margin_not_checked"))).note
+    """A repeat of a stored request: the first request's cancelled stops and check lines, then the same answer."""
+    answers = paper_session_checks.BrokerAnswers(margin_not_checked=bool(result.get("margin_not_checked")),
+                                                 circuit_why=result.get("circuit_why"))
     return await _answer(db, stored, user_ref, kind, key, deps,
-                         await _replayed_stops(db, stored, result.get("cancelled_stops", [])), note)
+                         await _replayed_stops(db, stored, result.get("cancelled_stops", [])), answers)
 
 
 async def _replayed_stops(db: Any, stored: Any, kept: Sequence[Mapping[str, Any]]) -> list[dict]:
@@ -1837,6 +1843,19 @@ async def _stops_out(db: Any, stored: Any, state: Mapping[int, Any], cancelled: 
     names = dict(state) | {c.contract_id: c for c in await tracked_contracts.resolve(db, missing)} if missing else state
     return [{"leg": _leg_name(names, stored, t), "contract": t.contract_id, "level": format(t.level, "f")}
             for t in cancelled]
+
+
+async def _book_for_margin(db: Any, strategy_id: int, state: Mapping[int, Any],
+                           first: bool) -> tuple[Sequence[Any], Mapping[int, Any]]:
+    """ADR-330 (67): what the margin check needs of the book before the lock: its stored rows (none at a first fill)
+    and the contracts of the basket and of the book. Leaves no connection checked out."""
+    if first:
+        return (), state
+    book = await paper_store.load(db, strategy_id)
+    others = sorted({r.order.contract_id for r in book} - set(state))
+    known = dict(state) | {c.contract_id: c for c in await tracked_contracts.resolve(db, others)}
+    await release_connection(db)
+    return book, known
 
 
 async def _place_orders(  # noqa: C901, PLR0912, PLR0913, PLR0915
@@ -1888,12 +1907,15 @@ async def _place_orders(  # noqa: C901, PLR0912, PLR0913, PLR0915
     drafts = [paper_store.NewOrder(o.contract_id, o.side, o.quantity, exit_prices.get(i, o.price), o.kind, placed_at)
               for i, o in enumerate(body.orders)]
     # ADR-330 (67): Zerodha's circuit band and margin, read before the lock; a held position (typed fills that already
-    # happened at the broker) and a real position's records have no paper order to check
+    # happened at the broker) and a real position's records have no paper order to check. The margin is of the position
+    # as it will stand, so a basket that opens or adds reads the stored book and its contracts too
     answers = paper_session_checks.NOT_ASKED
     if not (held or records):
         await release_connection(db)
-        answers = await paper_session_checks.read(broker, state, drafts)
-    stage["note"] = answers.note
+        answers = await paper_session_checks.read(
+            broker, state, drafts, position=functools.partial(_book_for_margin, db, strategy_id, state, first),
+            today=placed_at.astimezone(IST).date(), time_left=stage["deadline"] - _monotonic())
+    stage["answers"] = answers
     # I-158: the armed set is read UNDER the strategy row lock (taken here, kept to the commit), so no other writer that
     # takes the lock can cancel one between this read and the read-back that names the cancelled stops
     await store.lock_strategy(db, user_ref, strategy_id)
@@ -1938,7 +1960,7 @@ async def _place_orders(  # noqa: C901, PLR0912, PLR0913, PLR0915
         cancelled_out = await _stops_out(db, stored, state, cancelled)
         if stage.get("key") is not None:
             await request_key.finish_in_transaction(db, user_ref, stage["key"],
-                                                    _result(cancelled_out, stage["note"]))
+                                                    _result(cancelled_out, answers))
         if _monotonic() > stage["deadline"]:  # R9: the page has given up by now; a late commit would surprise the user
             raise StrategyRefused("order_request_too_slow", Failure.CONFLICT)  # RA N5: its own cause, not a busy store
         stage["commit_started"] = True

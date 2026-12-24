@@ -5682,5 +5682,49 @@
   "explanation:adjust_roll_value_default": {
     "sha256": "188db8202348bf90c654ef4ec3eecf2afc4210bc2c8fde79a2d752b473a99079",
     "reviewed": "pending owner read"
+  },
+  "paper_margin_short": {
+    "sha256": "c24b5890201d4f49ddae21bb6ccf9ee86ecdfb03cb38b2a6441c8135db3af302",
+    "reviewed": "pending owner read"
+  },
+  "paper_margin_unreadable": {
+    "sha256": "8fb126717638b777aed2db9dfdc87fa44c2e3e97e94b5068f218a9635643808b",
+    "reviewed": "pending owner read"
+  },
+  "paper_margin_no_answer": {
+    "sha256": "539aead3433f565eb40d56cd0e81c7687069e867dfc5d441f7ba738ed9afe871",
+    "reviewed": "pending owner read"
+  },
+  "paper_session_unreadable": {
+    "sha256": "e663b9ee0110b3486d7e1c55a3e989f64a0204b06bd9ba44006b2daa061557e3",
+    "reviewed": "pending owner read"
+  },
+  "paper_quantity_not_lots": {
+    "sha256": "e6ad0129443528ce1d51db521833e8a4f58cca0fdc3a2ce3440ae0a05a45b4e9",
+    "reviewed": "pending owner read"
+  },
+  "explanation:paper_circuit_not_connected": {
+    "sha256": "57e7ca877ae13fbdc338b156ba100994ee64b261acbeef1e37b9f24df62e4202",
+    "reviewed": "pending owner read"
+  },
+  "explanation:paper_circuit_no_answer": {
+    "sha256": "65b94fbc582aecaf544c21ff92ff1346ea58abad4e801250b3841fde4057ba5a",
+    "reviewed": "pending owner read"
+  },
+  "explanation:paper_circuit_session_refused": {
+    "sha256": "20e98102ba18658762714b24885c53a2112f6a051c909100f6ad20994dfca5f9",
+    "reviewed": "pending owner read"
+  },
+  "explanation:paper_circuit_session_unreadable": {
+    "sha256": "00536095826cae30fc83b7d56e988ddef327a48b128e5eb7070bd207178085df",
+    "reviewed": "pending owner read"
+  },
+  "explanation:paper_circuit_read_failed": {
+    "sha256": "a8614d1f6c50370d74cb5612bcb8bed5542a2fd83f77c879ee63be8b4f06746d",
+    "reviewed": "pending owner read"
+  },
+  "explanation:paper_circuit_no_band": {
+    "sha256": "9b48aaa2bc8108695e6a642d407219f6e003361e4269925776e4ce2aa9b84f73",
+    "reviewed": "pending owner read"
   }
 }

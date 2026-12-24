@@ -31,7 +31,7 @@ import AdjustPlanSheet from '@/components/strategy/AdjustPlanSheet.vue'
 import { contractName, istTime } from '@/lib/displayFormat'
 import { readPaperBook } from '@/lib/paperDrafts'
 import { notLiveEntryLine, oldestCapture } from '@/lib/priceState'
-import { ADD_TO_PAPER_LABEL, HELD_ADDED_TEXT, PAPER_ADDED_TEXT, PAPER_STATE, addToPaper, entryPriceFor, paperPostOutcome } from '@/lib/tracking'
+import { ADD_TO_PAPER_LABEL, HELD_ADDED_TEXT, PAPER_ADDED_TEXT, PAPER_STATE, addToPaper, checkNotes, entryPriceFor, paperPostOutcome } from '@/lib/tracking'
 import { addLockFor, exitLockFor, onExitLocksChanged, canPersistLocks, lockPersisted, LOCK_STORAGE_REFUSED_TEXT, addLockIds, adoptedAddLock, bookOfRead, decideLock, dropAddLock, dropOrderKey, keySigOf, onAddLocksChanged, orderKeyFor, saveAddLock, sentNow } from '@/lib/unknownLocks'
 import { useRouter } from 'vue-router'
 import { CLEAR_UNDO_SECONDS_KEY } from '@/lib/legEdit'
@@ -616,7 +616,7 @@ async function confirmPaper(orders, held = null, notLiveTicked = false, dialogKe
     clearTimeout(paperToastTimer)
     paperToastTimer = setTimeout(() => { paperToast.value = null }, PAPER_TOAST_MS)
     await refresh(true) // D-65: the Saved tab's word is read again (an order now exists), so it says what My Strategies says
-    emit('paper-added', paperTarget.value, typeof reply?.margin_note === 'string' ? reply.margin_note : '') // ADR-330 (67): the page prints it
+    emit('paper-added', paperTarget.value, checkNotes(reply)) // ADR-330 (67): the page prints them
   } catch {
     paperOpen.value = true
     paperState.value = PAPER_STATE.PLACED

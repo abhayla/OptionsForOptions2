@@ -153,7 +153,8 @@ async def check_order_size(db: Any, existing: Sequence[Any], new: Sequence[Any],
     """ADR-330 (50), (51), (52), ADR-081, ADR-092 (Lane K): the size check every paper order passes, at the one door
     (``place_checked``); ``existing`` are the stored rows before this batch (``.order`` rows), ``new`` the batch's
     ``NewOrder`` rows. PAPER AND REAL ARE THE SAME (ADR-330 (58)): a real-order path calls this same function.
-    Per order, every kind (ADR-330 (67)): whole lots of the contract's lot size, else ``gate_quantity_not_lots``.
+    Per order that opens or adds (ADR-330 (67)): whole lots of the contract's lot size, else
+    ``paper_quantity_not_lots``; a reducing order is exempt, so a lot revision never traps a position.
     Per order, every kind (an exit too, (51)): units must be below the contract's stored exchange freeze limit; an
     exit over it says how many lots one exit may carry. No stored limit -> no freeze refusal (ADR-081, coordinator
     ruling 27 Nov; the lots limit below still applies). A limit below one lot ->
@@ -178,14 +179,18 @@ async def check_order_size(db: Any, existing: Sequence[Any], new: Sequence[Any],
 
 
 def _check_whole_lots(found: Mapping[int, Any], new: Sequence[Any], identity: Any) -> None:
-    """Per order, every kind: the real path's whole-lot check (``order_checks.lot_block``), ADR-330 (67)."""
+    """The real path's whole-lot rule (``order_checks.lot_block``), ADR-330 (67), on every order that opens or adds;
+    exits and reductions are exempt (the exchange may revise the lot under an open position)."""
     for number, o in enumerate(new, start=1):
+        if o.kind in paper_store.REDUCING_KINDS:
+            continue
         underlying, instrument, strike, expiry = identity(found[o.contract_id])
         leg = LegValue(number, Leg(Action(o.side), Instrument(instrument), strike, expiry, o.quantity, o.price),
                        underlying)
-        blocked = lot_block(o.quantity, found[o.contract_id].stored.listed.contract.lot_size, leg, underlying)
+        blocked = lot_block(o.quantity, found[o.contract_id].stored.listed.contract.lot_size, leg, underlying,
+                            code="paper_quantity_not_lots")
         if blocked is not None:
-            raise StrategyRefused("gate_quantity_not_lots", message=blocked)
+            raise StrategyRefused("paper_quantity_not_lots", message=blocked)
 
 
 def _check_freeze(stored: Any, found: Mapping[int, Any], new: Sequence[Any], name_of: Any) -> None:

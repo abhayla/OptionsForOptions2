@@ -2150,6 +2150,16 @@ _EXPLANATIONS: tuple[ExplanationTemplate, ...] = (
     ExplanationTemplate("paper_charges", "values_seen", "{amount}", {"amount": Rupees}),
     # ADR-330 (67), the row's own sentence; pending owner read
     ExplanationTemplate("paper_margin_not_checked", "values_seen", "Margin not checked: Zerodha is not connected."),
+    # ADR-330 (67): why the circuit limit of a paper order was not checked; pending owner read
+    *(ExplanationTemplate(f"paper_circuit_{state}", "values_seen", f"Circuit limit not checked: {why}.")
+      for state, why in (
+          ("not_connected", "Zerodha is not connected"),
+          ("no_answer", "Zerodha did not answer in time"),
+          ("session_refused", "Zerodha did not accept your session"),
+          ("session_unreadable", "we could not read your stored Zerodha session"),
+          ("read_failed", "we could not read the price band from Zerodha"),
+          ("no_band", "Zerodha gave no price band for every contract in this order"),
+      )),
     # GC-TP step 7a (ADR-207 (5), REQ-109 AC-8): the paper stop-loss texts - the stop order's reason and the alert
     ExplanationTemplate("paper_stop_reason_index", "what_triggered",
                         "Stop-loss on the index: {underlying} crossed {direction} {level}",

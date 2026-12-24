@@ -125,6 +125,10 @@ export async function addToPaper(client, strategyId, orders, suggestionIds = [],
   const { data } = await client.post(`/paper/strategies/${strategyId}/orders`, body)
   return data
 }
+/** ADR-330 (67): the order reply's lines about a check that was not made, as sent ('' when the check was made). */
+export function checkNotes(reply) {
+  return [reply?.margin_note, reply?.circuit_note].map((n) => (typeof n === 'string' ? n : ''))
+}
 // GC-TRACK1 k10 (ADR-292 (1), (3), (4)): the texts of a condor typed in as held at the user's broker.
 export const HELD_LABEL = 'Held at my broker'
 export const HELD_NOTE = 'Changes you make at your broker are not seen by the app. Record them here.'

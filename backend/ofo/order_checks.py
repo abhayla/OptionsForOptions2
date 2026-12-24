@@ -34,9 +34,11 @@ def circuit_block(limit: Decimal, lower: Decimal, upper: Decimal, leg: LegValue)
     return render("gate_price_outside_circuit", leg=leg, limit=limit, lower=lower, upper=upper)
 
 
-def lot_block(quantity: int, lot: int, leg: LegValue, underlying: str) -> UserFacingError | None:
-    """None when ``quantity`` units are a whole number of lots of ``lot``, else the catalogue message."""
+def lot_block(quantity: int, lot: int, leg: LegValue, underlying: str, *,
+              code: str = "gate_quantity_not_lots") -> UserFacingError | None:
+    """None when ``quantity`` units are a whole number of lots of ``lot``, else the catalogue message (``code``: the
+    paper door's own wording of the same rule)."""
     if is_lot_aligned(quantity, lot):
         return None
-    return render("gate_quantity_not_lots", leg=leg, quantity=quantity, underlying=underlying, lot=lot,
+    return render(code, leg=leg, quantity=quantity, underlying=underlying, lot=lot,
                   two_lots=2 * lot)
