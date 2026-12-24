@@ -55,3 +55,16 @@ def test_compare_counts_a_part_exit_approach_by_the_setting(counts, shown):
                           part_exits_count=counts)
     column = SimpleNamespace(ctx=ctx, b=SimpleNamespace(trades=("t",), after=(less,)))
     assert compare._Rows.adjustments(column).value == shown
+
+
+@pytest.mark.parametrize("value", [None, "2"])
+async def test_the_limit_refusal_is_true_whatever_the_user_chose(db, value):  # noqa: F811
+    """ADR-358 (wording pending owner read): the words never say a part exit counts for a user who chose No."""
+    app, stored, ids = await _book(db, max_adjustments=0, adjustments=0)
+    if value is not None:
+        await store.set_preference(db, stored.user_ref, KEY, value)
+    reply = await _post_orders(app, stored.id, [_leg(ids[0], "SELL", "add")])
+    assert reply.status_code == HTTPStatus.UNPROCESSABLE_ENTITY, reply.text
+    assert "No order was stored; the entry is not an adjustment, and a partial exit is one unless your Preferences " \
+           "say it is not." in reply.text
+    assert "a partial exit counts as an adjustment" not in reply.text
