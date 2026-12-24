@@ -6,8 +6,8 @@ Decimal, rounded to whole lots, the remaining delta after rounding stated)". Sen
 (per-leg delta and a Total).
 
 The per-unit deltas come from the caller, UNROUNDED, read from the ONE engine (``ofo.engine.model`` Greeks); nothing
-here prices an option. Net delta = sum over legs of (+1 BUY / -1 SELL) x lots x
-that leg's own lot size x its per-unit delta, in index points per point (the Greeks total's unit).
+here prices an option. Net delta = sum over legs of (+1 BUY / -1 SELL) x lots x that leg's own lot size x its per-unit
+delta: rupees per index point for the whole position, the unit of the delta left after a hedge too.
 
 Answer states: every leg has a delta -> the figures; a leg with no delta (no IV) -> ``NotKnown`` naming that leg (never
 0); the ATM option's delta not known or 0 (0.0000 at 4 dp) -> the option figure is None and the future figure still

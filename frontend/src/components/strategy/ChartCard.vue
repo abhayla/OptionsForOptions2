@@ -11,6 +11,7 @@
      Every value is a reply string (lib/chartCard.js); nothing is computed here (ADR-008). Panels stay mounted (v-show),
      so the chart draws once and switching tabs never re-asks the server. -->
 <script setup>
+import { UPDATING_NUMBERS_TEXT } from '@/lib/sharedStateText'
 import { computed, ref, useId } from 'vue'
 import Card from '@/components/common/Card.vue'
 import Tabs from '@/components/common/Tabs.vue'
@@ -31,6 +32,7 @@ import { BEFORE_CHARGES } from '@/lib/tracking'
 import { PAPER_NO_FIGURE } from '@/lib/paperList'
 
 const props = defineProps({
+  holding: { type: Boolean, default: false }, // ADR-366: the tiles are held, so no curve or table of older legs shows
   points: { type: Array, default: () => [] },
   spot: { type: String, default: '' },
   view: { type: String, default: '' }, // the reply's payoff.view (G-051: names the tooltip's curve)
@@ -159,6 +161,9 @@ const toneOf = (v) => ({ profit: 'text-profit', loss: 'text-loss' })[signOf(v)] 
         <Tabs v-model="payoffView" :tabs="PAYOFF_VIEWS" label="Payoff views" :id-prefix="SUB" />
         <div data-testid="scenario-controls-slot"><slot name="controls" /></div>
       </div>
+      <p v-if="holding" class="text-sm text-ink-muted" data-testid="held-payoff">{{ UPDATING_NUMBERS_TEXT }}</p>
+      <!-- ADR-366: held with the tiles; v-show keeps the chart and its settings mounted -->
+      <div v-show="!holding">
       <div v-show="payoffView === 'graph'" role="tabpanel" v-bind="link(SUB, 'graph')" data-testid="payoff-graph">
         <!-- GC-TP R-19a (Sensibull 020): the Projected badge sits on the graph; the what-if Target block is BELOW it -->
         <div class="relative">
@@ -249,10 +254,13 @@ const toneOf = (v) => ({ profit: 'text-profit', loss: 'text-loss' })[signOf(v)] 
         </table>
         <EmptyState v-else message="The payoff at each index level is not in this answer." data-testid="payoff-table-empty" />
       </div>
+      </div>
     </div>
 
     <!-- P&L Table (ADR-194) -->
     <div v-show="tab === 'pnl'" role="tabpanel" v-bind="link(VIEW, 'pnl')" class="p-4" data-testid="panel-pnl">
+      <p v-if="holding" class="text-sm text-ink-muted" data-testid="held-pnl">{{ UPDATING_NUMBERS_TEXT }}</p>
+      <div v-show="!holding">
       <div class="mb-3 flex items-center justify-end">
         <label class="flex items-center gap-2 text-sm text-ink-muted">
           <input v-model="fullTable" type="checkbox" role="switch" :aria-checked="fullTable ? 'true' : 'false'" data-testid="full-table-switch" />
@@ -304,10 +312,13 @@ const toneOf = (v) => ({ profit: 'text-profit', loss: 'text-loss' })[signOf(v)] 
       </div>
       <!-- D-63 (a), D-11: the TOTAL above (switch on) includes the booked P&L of closed legs; they are listed here, the reply's rows as sent (no sum) -->
       <ClosedRows :rows="openOnly ? [] : (closed ?? [])" prefix="pnl-closed" />
+      </div>
     </div>
 
     <!-- Greeks -->
     <div v-show="tab === 'greeks'" role="tabpanel" v-bind="link(VIEW, 'greeks')" class="p-4" data-testid="panel-greeks">
+      <p v-if="holding" class="text-sm text-ink-muted" data-testid="held-greeks">{{ UPDATING_NUMBERS_TEXT }}</p>
+      <div v-show="!holding">
       <div v-if="greeks" class="mb-3 flex items-center justify-between gap-3">
         <span class="text-sm text-ink-muted" data-testid="greeks-mode-heading">{{ greekModeHeading(greeks, greekMode) }}</span>
         <div role="group" aria-label="Greeks units" class="inline-flex overflow-hidden rounded border border-line text-sm" data-testid="greeks-unit-toggle">
@@ -348,6 +359,7 @@ const toneOf = (v) => ({ profit: 'text-profit', loss: 'text-loss' })[signOf(v)] 
         </tbody>
       </table>
       <EmptyState v-else message="Greeks for each leg are coming soon." data-testid="greeks-empty" />
+      </div>
     </div>
 
     <!-- Strategy chart (REQ-091 held for display rights) -->

@@ -135,6 +135,7 @@ describe('A-23 delta-neutral block', () => {
     expect(t(w, 'delta-option_remaining').text()).toBe('-0.03')
     expect(t(w, 'delta-future_lots').text()).toBe('1')
     expect(t(w, 'delta-future_remaining').text()).toBe('0.01')
+    for (const side of ['option', 'future']) expect(w.text()).toContain(`Delta left with the ${side} (Rs per index point, whole position)`) // ADR-366 (2)
   })
 
   it('shows a dash for the future when no index future is listed (its lot size is not known)', async () => {

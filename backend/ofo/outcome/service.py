@@ -70,7 +70,7 @@ from ofo.marketdata.shared_compute import FeedScope, call_shared
 from ofo.money import HUNDREDTH, without_division_noise
 from ofo.outcome import money
 from ofo.outcome.snapshot import MarketSnapshot
-from ofo.outcome.summary_words import lose_words, make_words, no_profit_words, placed_lose_words
+from ofo.outcome.summary_words import lose_words, make_words, no_profit_words, placed_lose_words, under_half_words
 from ofo.outcome.target import Target, TargetAsk, TargetOffer, entries_target, live_target, target_offer, yields_of
 from ofo.rules.inputs import DataHealth
 from ofo.scenario.config import ScenarioConfig, ScenarioSettings
@@ -571,7 +571,7 @@ def _summary(metrics: StrategyMetrics | None, level_set: LevelSet, inputs: Model
                    reward_risk=ratio.reward_risk, reward_risk_reason=ratio.reason, time_value=split.time,
                    intrinsic_value=split.intrinsic, risk_reward=ratio.risk_reward,
                    net_premium=money.net_premium(legs), value_label=split.label, value_reason=split.reason,
-                   max_profit_note_text=note,
+                   max_profit_note_text=note or under_half_words(shown_profit, charges),
                    max_profit_at_zero=metrics.max_profit_at_zero,
                    worst_result=None if loss_unl else worst_after_charges(metrics, charges))
 
