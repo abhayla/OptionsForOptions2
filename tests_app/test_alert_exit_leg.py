@@ -6,6 +6,7 @@ from http import HTTPStatus
 import pytest
 from ofo.errors.explanations import restore_explanation
 from ofo_app import actionable_alerts as aa
+from ofo_app import paper_trigger_store
 from test_held_stop_set_again_330_70 import MINUTE, _position, _tick
 from test_paper_triggers_routes import notified  # noqa: F401 - fixture
 from test_real_held_condor_1222 import (  # noqa: F401 - fixture
@@ -208,3 +209,33 @@ async def test_the_index_alert_closes_once_the_last_leg_is_closed(db, notified, 
     assert list(await _offers(app, db, stored)) == [f"stop.{index}"]  # two legs still open
     await _post_orders(app, stored.id, exits[2:])
     assert await _offers(app, db, stored) == {}
+
+
+async def test_a_sent_baskets_index_alert_offers_only_the_open_legs(db, notified, broker):  # noqa: F811
+    app, stored, ids = await _position(db, "sent")
+    await _index_stop(app, stored.id)
+    market, _keys, monitor = await _watch(db, ids)
+    market.tick(INDEX, "19900.00")
+    assert await monitor.step() == 1
+    await _post_orders(app, stored.id, [_order(stored, ids, 0, "exit")])
+    async with _client(app) as c:
+        (alert,) = [a for a in (await c.get("/api/alerts/active")).json()["alerts"] if a["strategy_id"] == stored.id]
+    assert alert["exit_open_legs"] == sorted(ids[1:]), alert
+
+
+async def test_an_unreadable_stop_list_never_fails_the_alerts_list(db, notified, broker, monkeypatch):  # noqa: F811
+    app, stored, ids = await _position(db, "held")
+    await _leg_stop(app, stored.id, ids[0])
+    market, keys, monitor = await _watch(db, ids)
+    market.tick(keys[0], "121.00")
+    assert await monitor.step() == 1
+
+    async def broken(*_args):
+        raise RuntimeError("not a database error")
+
+    monkeypatch.setattr(paper_trigger_store, "list_for", broken)
+    async with _client(app) as c:
+        reply = await c.get("/api/alerts/active")
+    assert reply.status_code == HTTPStatus.OK, reply.text[:400]
+    (alert,) = [a for a in reply.json()["alerts"] if a["strategy_id"] == stored.id]
+    assert "exit" not in [x["code"] for x in alert["answers"]]

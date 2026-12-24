@@ -23,6 +23,8 @@ INVENTORY = (
     'FIELD ActiveOut.alerts[].exit_leg: None',
     'FIELD ActiveOut.alerts[].exit_leg: int',
     'FIELD ActiveOut.alerts[].exit_leg_closed: bool',
+    'FIELD ActiveOut.alerts[].exit_open_legs: None',
+    'FIELD ActiveOut.alerts[].exit_open_legs[]: int',
     'FIELD ActiveOut.alerts[].fired_at: datetime',
     'FIELD ActiveOut.alerts[].fired_line: CatalogueText',
     'FIELD ActiveOut.alerts[].id: int',

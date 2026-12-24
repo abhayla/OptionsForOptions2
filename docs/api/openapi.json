@@ -39,6 +39,20 @@
             "title": "Exit Leg Closed",
             "type": "boolean"
           },
+          "exit_open_legs": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exit Open Legs"
+          },
           "fired_at": {
             "format": "date-time",
             "title": "Fired At",
