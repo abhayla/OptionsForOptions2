@@ -33,7 +33,8 @@ _PAISE_PLACES: Final = 2
 
 
 def without_division_noise(value: Decimal) -> Decimal:
-    """A rupee figure worked out from a non-terminating average (three fills: 39.1466...67 x 195) carries a tail far below
+    """A rupee figure worked out from a non-terminating average (three fills: 39.1466...67 x 195) carries a
+    tail far below
     any real amount. Within 1e-15 of whole paise it IS that amount and comes back as it; every other value is returned
     as it is, so a real part of a paisa is never rounded away."""
     if not value.is_finite() or value.as_tuple().exponent >= -_PAISE_PLACES:  # type: ignore[operator] - finite: an int

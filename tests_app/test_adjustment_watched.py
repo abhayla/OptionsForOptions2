@@ -211,7 +211,8 @@ def _all_of(*ids: str) -> dict:
 def test_a_sold_strike_already_passed_is_said_never_a_zero_distance(kind, strike):
     (line, _) = _words(_watched(_all_of("T-01"), _state("0.129", shorts=(_short(kind, strike),))))
     assert line.startswith("Distance from spot to the nearest sold strike: ")
-    assert f"spot is at or beyond the sold {strike} {kind} by 400 points; your rule: at or below 0.5" in line.replace(",", ""), line
+    said = line.replace(",", "")
+    assert f"spot is at or beyond the sold {strike} {kind} by 400 points; your rule: at or below 0.5" in said, line
     assert "now 0" not in line and not EVENT_WORDS.search(line), line
 
 

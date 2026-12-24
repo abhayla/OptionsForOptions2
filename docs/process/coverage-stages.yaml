@@ -507,13 +507,7 @@ decisions:
   ADR-343: S6.7         # proposed: a leg stop on the profit side is saved with a warning (#840)
   ADR-344: S6.7         # proposed: exit risk names only the sold legs that lose cover
   ADR-355: S6.7         # proposed: a reached held stop waits while its quantity is open
-  ADR-336: S6.7         # proposed: other held stops keep watching after a reached one; each alert its own line
-  ADR-354: 4b           # the rest of the placed Max Loss: review, switch off, charges not priced, sentences (#959, proposed, pending owner read)
   ADR-358: S6.7       # a choice two users could make differently is a Preference; twelve condor settings (proposed)
-  ADR-336: S6.7         # proposed: other held stops keep watching after a reached one; each alert its own line
-  ADR-346: S6.7       # a Max Profit not above zero shows its reason (#713, proposed, pending owner read)
-  ADR-347: S6.7       # the stop warning says how many lots are left without protection (#825, proposed, pending owner read)
-  ADR-354: 4b           # the rest of the placed Max Loss: review, switch off, charges not priced, sentences (#959, accepted 24 Dec)
   ADR-356: 4b           # held-at-broker, exact fills, figures of the legs on screen (proposed, pending owner read)
   ADR-363: 4b           # after a failed request: go back to the last chart (#990, proposed, pending owner read)
 
@@ -934,7 +928,6 @@ issues:
   "#985": S6.1  # parked: kept unsaved strategy can be lost or duplicated across two tabs (PR 983, fifth build)
   "#989": S6.4  # shutting down mid-statement can leave a database lock held about 30 s (PR 970)
   "#990": S6.7  # parked: legs on screen faults left after PR 986 (fifth build)
-  "#990": S6.7  # parked: table total, target date and target curve faults left after PR 986 (two rounds used)
 
 # Work items whose status is not done.
 work_items:
