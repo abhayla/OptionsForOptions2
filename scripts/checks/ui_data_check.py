@@ -769,8 +769,8 @@ def check_per_unit_signs(rep, view, reply) -> int:
 def check_total_per_unit_greeks(rep, view, reply) -> int:
     """GC-UI T-1: the TOTAL row's per-unit Greek (delta, gamma, theta, decay, vega) = the sum over leg rows of
     (lots / gcd of all lots) x the leg row's own signed per_unit (already signed: never negated again), within the
-    4 dp print of each term; absent when any leg row has no per-unit figure (never a partial sum). Quantities share
-    the lot size, so quantity / gcd(quantities) is the lot weight. Reads only the reply's own cells."""
+    4 dp print of each term; absent when any leg row has no per-unit figure (never a partial sum). A leg's lots are
+    the reply's own ``lots`` (two expiries can carry two lot sizes); a reply that names none: quantity / gcd."""
     rows = (reply.get("table") or {}).get("rows") or []
     legs = [r["cells"] for r in rows if r.get("row_id") != "TOTAL"]
     total = next((r["cells"] for r in rows if r.get("row_id") == "TOTAL"), None)
@@ -778,10 +778,10 @@ def check_total_per_unit_greeks(rep, view, reply) -> int:
     if total is None or not legs or any(q is None or int(q) <= 0 for q in qtys):
         rep.skip(f"[{view}] total per-unit Greeks", "no TOTAL row, no legs or a leg without a quantity")
         return 0
-    divisor = 0
-    for q in qtys:
-        divisor = math.gcd(divisor, int(q))
-    weights = [Decimal(int(q) // divisor) for q in qtys]
+    lots = [x.get("lots") for x in reply.get("legs") or []]
+    counts = lots if len(lots) == len(qtys) and all(type(n) is int and n > 0 for n in lots) else [int(q) for q in qtys]
+    divisor = math.gcd(*counts)
+    weights = [Decimal(n // divisor) for n in counts]
     added = 0
     for gk in (*GREEK_KEYS, "decay"):
         cell = total.get(gk) or {}

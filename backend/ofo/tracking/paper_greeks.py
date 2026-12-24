@@ -8,8 +8,9 @@ position").
 A contract's Greeks are computed exactly as the P&L table computes a leg (ofo.table.model): per-unit Black-Scholes
 Greeks at the IV solved from the leg's quote (the same solve as ``paper_decay``), x quantity x sign (BUY +1, SELL -1;
 here the signed net quantity). A futures contract has delta 1 per unit and no other Greek (the table's rule). Each
-leg's value and the NET are rounded ONCE, to 4 dp, from the UNROUNDED position values (a displayed leg can differ from
-the displayed net by up to 0.0001 per leg: the table's own boundary behaviour).
+leg's value and the NET (summed from the unrounded legs) leave this module UNROUNDED: the reply rounds each shown figure
+once, at its own places (a displayed leg can differ from the displayed net by up to one step per leg: the table's own
+boundary behaviour).
 
 Answer states, each an absent figure with a closed reason: an option with no solvable IV (``no_iv``); the model
 refusing the spot or a forward (``model_refused``). No open contract: no figure (the caller says the book is exited).
@@ -28,7 +29,7 @@ from ofo.engine.model import SpotRefused, expiry_day_close, leg_decay_left_today
 from ofo.marketdata.forward import ForwardUnavailable
 from ofo.outcome.snapshot import MarketSnapshot
 from ofo.scenario.spot import spot_reading
-from ofo.table.model import FUTURES_PER_UNIT_GREEKS, position_greeks, round_greek
+from ofo.table.model import FUTURES_PER_UNIT_GREEKS, position_greeks
 from ofo.tracking.paper_decay import OpenContract, solved_iv
 
 GreeksReason = Literal["no_iv", "model_refused"]
@@ -38,7 +39,7 @@ MODEL_REFUSED: GreeksReason = "model_refused"
 
 @dataclass(frozen=True)
 class BookGreeks:
-    """``legs`` (in the callers' order, rounded once) and ``net``; both None exactly when ``reason`` is set."""
+    """``legs`` (in the callers' order) and ``net``, both UNROUNDED; both None exactly when ``reason`` is set."""
     legs: tuple[Greeks, ...] | None
     net: Greeks | None
     reason: GreeksReason | None
@@ -46,10 +47,6 @@ class BookGreeks:
     # unrounded, from the engine's ``leg_decay_left_today``); None on any other day
     legs_left_today: tuple[Decimal, ...] | None = None
     net_left_today: Decimal | None = None
-
-
-def _rounded(g: Greeks) -> Greeks:
-    return Greeks(round_greek(g.delta), round_greek(g.gamma), round_greek(g.theta), round_greek(g.vega))
 
 
 def book_greeks(snapshot: MarketSnapshot, underlying: str, contracts: Sequence[OpenContract]) -> BookGreeks:
@@ -81,5 +78,5 @@ def book_greeks(snapshot: MarketSnapshot, underlying: str, contracts: Sequence[O
         return BookGreeks(None, None, MODEL_REFUSED)
     net = Greeks(sum((g.delta for g in positions), zero), sum((g.gamma for g in positions), zero),
                  sum((g.theta for g in positions), zero), sum((g.vega for g in positions), zero))
-    return BookGreeks(tuple(_rounded(g) for g in positions), _rounded(net), None, left,
+    return BookGreeks(tuple(positions), net, None, left,
                       None if left is None else sum(left, zero))

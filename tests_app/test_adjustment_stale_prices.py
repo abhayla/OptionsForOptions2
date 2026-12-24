@@ -76,9 +76,9 @@ def test_stale_with_prices_under_a_minute_old_never_says_0_min_old(seconds_old):
 
 # every answer state of the freshness input, at the reader
 NOW = datetime.datetime(2026, 11, 5, 10, 0, tzinfo=IST)
-LEG = PositionLeg("SELL", "CE", D("23400"), datetime.date(2026, 11, 10), 1, D("100"), "NIFTY26N1023400CE")
-LEG2 = PositionLeg("SELL", "PE", D("22600"), datetime.date(2026, 11, 10), 1, D("100"), "NIFTY26N1022600PE")
-POS = Position("NIFTY", 75, "weekly", NOW.date(), (LEG, LEG2))
+LEG = PositionLeg("SELL", "CE", D("23400"), datetime.date(2026, 11, 10), 1, D("100"), "NIFTY26N1023400CE", lot=75)
+LEG2 = PositionLeg("SELL", "PE", D("22600"), datetime.date(2026, 11, 10), 1, D("100"), "NIFTY26N1022600PE", lot=75)
+POS = Position("NIFTY", "weekly", NOW.date(), (LEG, LEG2))
 IDS = {LEG.tradingsymbol: "a", LEG2.tradingsymbol: "b"}
 
 
@@ -120,7 +120,7 @@ def test_prices_block_naive_timestamp_is_unknown_age_and_stale():
     (datetime.datetime(2026, 11, 10, 9, 0, tzinfo=datetime.UTC), "14:30"),
 ])
 def test_91_time_exit_clock_is_ist_and_not_due_before_1430(now, hhmm):
-    pos = Position("NIFTY", 75, "weekly", datetime.date(2026, 11, 10), (LEG,))
+    pos = Position("NIFTY", "weekly", datetime.date(2026, 11, 10), (LEG,))
     guards = {"time_exit": "14:30"}
     exits = check.exit_inputs_of(guards, pos, now)
     assert exits.hhmm == hhmm and exits.time_exit == "14:30"

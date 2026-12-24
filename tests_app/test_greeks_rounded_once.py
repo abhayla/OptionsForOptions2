@@ -62,8 +62,8 @@ def _hand(market, leg) -> dict[str, float]:
             "theta": -s * qf * pdf * v / (2 * math.sqrt(t)) / 365, "vega": s * qf * pdf * math.sqrt(t) / 100}
 
 
-def _hand_total(market, legs, lot: int) -> dict[str, float]:
-    unit = [(_hand(market, x), x.lots * lot * (1 if x.side == "BUY" else -1)) for x in legs]
+def _hand_total(market, legs) -> dict[str, float]:
+    unit = [(_hand(market, x), x.lots * x.lot * (1 if x.side == "BUY" else -1)) for x in legs]
     return {n: sum(g[n] * qty for g, qty in unit) for n in NAMES}
 
 
@@ -91,7 +91,7 @@ def _values(body, row: str) -> dict[str, str | None]:
 
 def test_the_compare_greeks_are_rounded_once_after_the_sum(adj16):
     tracked, market, body = adj16
-    hand = _hand_total(market, tracked.position.legs, tracked.position.lot)
+    hand = _hand_total(market, tracked.position.legs)
     same = {n: _values(body, n)["A-36"] for n in NAMES}  # A-36 changes nothing: the position as it stands
     assert same == {"delta": "-0.2222", "gamma": "-0.0685", "theta": "907.1483", "vega": "-676.8995"}
     for n in NAMES:
@@ -116,9 +116,8 @@ def test_a_far_expiry_leg_is_summed_unrounded_too(monkeypatch):
     tracked, market, body = _answer(monkeypatch, "ADJ-37")
     near, far = sorted(tracked.position.legs, key=lambda x: x.expiry)
     assert near.expiry < far.expiry
-    lot = tracked.position.lot
-    near_hand = _hand_total(market, [near], lot)
-    far_hand = _hand_total(_far_market(load("ADJ-37"), market, far.expiry), [far], lot)
+    near_hand = _hand_total(market, [near])
+    far_hand = _hand_total(_far_market(load("ADJ-37"), market, far.expiry), [far])
     same = {n: _values(body, n)["A-36"] for n in NAMES}
     assert same == {"delta": "-3.9079", "gamma": "-0.0793", "theta": "1022.2664", "vega": "501.6098"}
     assert body["delta_neutral"]["net_delta"] == same["delta"]
@@ -161,10 +160,10 @@ def test_the_delta_limit_boundary_still_reads_the_shown_delta(monkeypatch, sid, 
 
 def _assert_net_per_lot_is_exact(market, position):
     held = check.held_legs(position, market)
-    num, den = adjust_ratios.net_delta_per_lot(tuple((h.greeks, Action(h.side), h.lots) for h in held))
-    want = _hand_total(market, position.legs, 1)
-    assert abs(float(num / den) - abs(want["delta"]) / max(x.lots for x in position.legs)) < 1e-9  # noqa: PLR2004
-    total = adjust_ratios.position_total(tuple((h.greeks, Action(h.side), h.lots) for h in held))
+    num, den = adjust_ratios.net_delta_per_lot(tuple((h.greeks, Action(h.side), h.lots, h.lot) for h in held))
+    want = _hand_total(market, position.legs)
+    assert abs(float(num / den) - abs(want["delta"]) / max(x.lots * x.lot for x in position.legs)) < 1e-9  # noqa: PLR2004
+    total = adjust_ratios.position_total(tuple((h.greeks, Action(h.side), h.lots, h.lot) for h in held))
     for n in NAMES:  # T-14t reads theta, T-14v vega
         assert abs(float(getattr(total, n)) - want[n]) < 1e-6, n  # noqa: PLR2004
 
@@ -192,7 +191,7 @@ def test_the_worker_carries_the_same_unrounded_greeks(scn, scenario_on):  # noqa
 def test_the_starting_point_state_sums_unrounded_greeks_and_keeps_the_short_delta_as_shown():
     """The rule state at the fill (F-71): S-02 / T-04 sum unrounded Greeks, T-03 reads the shown delta."""
     clock = datetime.datetime(2026, 11, 6, 11, 40, tzinfo=datetime.timezone(datetime.timedelta(hours=5, minutes=30)))
-    leg = PositionLeg("SELL", "CE", D(23500), datetime.date(2026, 11, 10), 2, D("90"), "NIFTY26N1023500CE")
+    leg = PositionLeg("SELL", "CE", D(23500), datetime.date(2026, 11, 10), 2, D("90"), "NIFTY26N1023500CE", lot=65)
     position = dataclasses.replace(tracked_of(load("ADJ-16")).position, legs=(leg,))
     now = pe.StrategyState(stops=None, expiry_kind="weekly")
     state = check._entry_state(clock, D("23300"), D("0.12"), now, position)
@@ -203,9 +202,10 @@ def test_the_starting_point_state_sums_unrounded_greeks_and_keeps_the_short_delt
 
 def test_a_net_that_rounds_to_zero_reads_zero_without_a_sign():
     """The float remainder of a sum that is zero on the answer is neither shown as -0.0000 nor flips the side."""
-    legs = [dn.LegDelta("A", "BUY", 1, D("0.5")), dn.LegDelta("B", "SELL", 1, D("0.4999999999999"))]
-    got = dn.figures(legs, 65, D("0.5"), D("-0.5"))
+    legs = [dn.LegDelta("A", "BUY", 1, D("0.5"), lot=65), dn.LegDelta("B", "SELL", 1, D("0.4999999999999"), lot=65)]
+    ce, pe = dn.AtmOption(D("0.5"), 65), dn.AtmOption(D("-0.5"), 65)
+    got = dn.figures(legs, ce, pe, 65)
     assert (format(got.net_delta, "f"), got.option_type, got.option.lots, got.future.lots) == ("0.0000", "CE", 0, 0)
-    flipped = dn.figures([dataclasses.replace(x, side="SELL" if x.side == "BUY" else "BUY") for x in legs], 65,
-                         D("0.5"), D("-0.5"))
+    flipped = dn.figures([dataclasses.replace(x, side="SELL" if x.side == "BUY" else "BUY") for x in legs],
+                         ce, pe, 65)
     assert (format(flipped.net_delta, "f"), flipped.option_type) == ("0.0000", "CE")

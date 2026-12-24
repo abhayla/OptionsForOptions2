@@ -27,7 +27,7 @@ def test_expiry_day_theta_row_is_decay_left_today_summed_per_approach():
     for c in cols:
         if not c.built.after:
             continue
-        hand = sum((units[x.tradingsymbol] * x.lots * ctx.position.lot * (1 if x.side == "BUY" else -1)
+        hand = sum((units[x.tradingsymbol] * x.lots * _sc["lot"] * (1 if x.side == "BUY" else -1)
                     for x in c.built.after), D(0)).quantize(D("0.01"))
         cell = got.values[c.built.id]
         assert cell.value == hand, (c.built.id, cell.value, hand)

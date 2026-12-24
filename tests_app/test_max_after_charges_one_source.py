@@ -37,7 +37,7 @@ RATES = ChargeRates(
     stamp_buy_rate=D("0.00003"), gst_rate=D("0.18"), read_on=datetime.date(2026, 10, 15),
     source_url="https://zerodha.com/charges")
 # D-14: the review prices the cost to close at the chain's live LTP, the price the page uses (50 for every leg)
-CHAIN = tuple(ChainRow(D(0), "CE", EXPIRY, "X" + str(i), D("50")) for i in range(1, 5))
+CHAIN = tuple(ChainRow(D(0), "CE", EXPIRY, "X" + str(i), D("50"), lot=LOT) for i in range(1, 5))
 MARKET = route.MarketInputs(CHAIN, {}, None, None, None, None, None,
                             datetime.datetime(2026, 11, 2, 5, 0, tzinfo=datetime.UTC))
 SHAPE = (("PE", "BUY", -400), ("PE", "SELL", -300), ("CE", "SELL", 250), ("CE", "BUY", 300))  # type, side, offset
@@ -74,9 +74,9 @@ def _both(orders, live, terms):
     view, page = _page(orders, live, terms)
     legs = tuple(PositionLeg("BUY" if p.net_quantity > 0 else "SELL", terms[p.instrument_id].instrument.value,
                              terms[p.instrument_id].strike, EXPIRY, abs(p.net_quantity) // LOT, p.average,
-                             "X" + p.instrument_id) for p in view.positions if p.net_quantity)
+                             "X" + p.instrument_id, lot=LOT) for p in view.positions if p.net_quantity)
     paid = _paid(orders)
-    review = route.price_after(legs, Position("NIFTY", LOT, "weekly", T0.date(), legs), view.booked, paid.shown, (),
+    review = route.price_after(legs, Position("NIFTY", "weekly", T0.date(), legs), view.booked, paid.shown, (),
                                RATES, MARKET, paid.total)
     assert review.after is not None
     assert review.charges_known

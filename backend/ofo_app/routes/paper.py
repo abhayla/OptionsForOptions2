@@ -66,6 +66,7 @@ from ofo.engine.extremes_charges import (
     sum_booked_after,
 )
 from ofo.engine.legs import Action, Instrument, Leg
+from ofo.engine.position import round_greek_total
 from ofo.errors import render
 from ofo.errors.explanations import render_explanation, restore_explanation
 from ofo.instruments.models import FUTURE_TYPE, is_lot_aligned
@@ -954,11 +955,13 @@ def _open_contracts(figures: dict,
 
 
 def _greek_figures(g: Any, left: Decimal | None = None) -> dict:
+    """``g`` is UNROUNDED: the figure (4 dp) and its text (2 dp, gamma 4) are each rounded once from it (ADR-008), as
+    the builder's Greeks cell is; a text is never made from the 4-decimal figure."""
     shown = None if left is None else left.quantize(PAISE, rounding=ROUND_HALF_EVEN)
     return {"decay_left_today": shown,
             "decay_left_today_text": None if shown is None else render_explanation("decay_left_today_text",
                                                                                     amount=shown),
-            "delta": g.delta, "gamma": g.gamma, "theta": g.theta, "vega": g.vega,
+            **{name: round_greek_total(getattr(g, name)) for name in ("delta", "gamma", "theta", "vega")},
             "delta_text": display_number(g.delta, 2), "gamma_text": display_number(g.gamma, 4),
             "theta_text": display_number(g.theta, 2), "vega_text": display_number(g.vega, 2)}
 
