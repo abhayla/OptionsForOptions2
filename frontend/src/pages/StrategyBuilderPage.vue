@@ -2044,6 +2044,7 @@ const leaveGuard = useLeaveBuilder({
             :breakevens="wholeTrade ? paper.book.breakevens_display ?? [] : data.summary.breakevens_display ?? []"
             :breakevens-exact="wholeTrade ? paper.book.breakevens ?? [] : data.summary.breakevens ?? []"
             :max-profit-note="tileWords.max_profit_note_text ?? null"
+            :no-cover="tileWords.no_cover_text ?? null"
             :what-can-i-make="tileWords.what_can_i_make ?? ''"
             :what-can-i-lose="tileWords.what_can_i_lose ?? ''"
             :where-i-start-losing="tileWords.where_do_i_start_losing ?? ''"

@@ -50,7 +50,7 @@ from ofo.tracking.orderbook import PaperOrder
 from pydantic import BaseModel, ConfigDict, Field
 
 from ofo_app import may_act, paper_exit, paper_limit, paper_reasons, position_kind
-from ofo_app import paper_store, tracked_contracts
+from ofo_app import paper_store, playbook_store, tracked_contracts
 from ofo_app import strategy_store as store
 from ofo_app.api_models import ApiModel, CatalogueText, InstrumentId, Money
 from ofo_app.db import get_db, release_connection
@@ -489,15 +489,25 @@ async def _answer_core(db: Any, stored, bk: _Book, ctx: MarketContext | None,  #
     await release_connection(db)  # D-36 (c): the feed hold waits; only reads happened in this request so far
     snapshot = await _snapshot(ctx, feed, underlying, _open_keys(bk, legs, reasons))
     view = paper.tracking_view(snapshot, legs, check_threshold(threshold), reasons, exits)
-    if view.detections and _playbook_type(ctx, underlying, legs, bk, view) is not None:
+    if (view.detections and _playbook_type(ctx, underlying, legs, bk, view) is not None
+            and not await _lots_name_without_plan(db, stored, ctx, legs, bk, view)):
         # F-71 / GC-ADJ2 1C: a strategy whose shape is a playbook type is checked by its playbook
         # (GET /api/strategies/{id}/adjustment-check); the fixed 0.5% level rule fires at entry for an iron condor
         view = dataclasses.replace(view, detections=())
     return _view(bk, legs, underlying, view, answered_at, reasons, rates, extra)
 
 
-def _playbook_type(ctx: MarketContext | None, underlying: str, legs: list[paper.TrackedLeg], bk: _Book,
-                   view: paper.TrackingView) -> str | None:
+async def _lots_name_without_plan(db: Any, stored, ctx: MarketContext | None,  # noqa: PLR0913
+                                  legs: list[paper.TrackedLeg], bk: _Book, view: paper.TrackingView) -> bool:
+    """ADR-364 (6): a type the legs have on lots only, with no plan saved: no playbook rule watches the trade yet, so
+    the platform's near-strike line stays, as before the shape had a name."""
+    if _playbook_type(ctx, stored.saved.definition.underlying, legs, bk, view, by_lots=False) is not None:
+        return False
+    return await playbook_store.plan_for(db, stored.user_ref, bk.strategy_id) is None
+
+
+def _playbook_type(ctx: MarketContext | None, underlying: str, legs: list[paper.TrackedLeg],  # noqa: PLR0913
+                   bk: _Book, view: paper.TrackingView, *, by_lots: bool = True) -> str | None:
     """The open legs' playbook type at the live index (``strategy_type.type_of``); None (generic, the platform
     detection stays) for a Custom or unmapped shape, no index, or a strike gap that cannot be derived."""
     still_open = [leg for leg, held in zip(legs, bk.legs, strict=True) if not held.exited]
@@ -507,7 +517,7 @@ def _playbook_type(ctx: MarketContext | None, underlying: str, legs: list[paper.
         return None
     gap = strike_gap_of(ctx.provider.instrument_master(), underlying, {x.expiry for x in open_legs})
     return type_of(open_legs, view.index.price, gap,
-                   counts=lot_counts((leg.quantity, leg.lot_size) for leg in still_open))
+                   counts=lot_counts((leg.quantity, leg.lot_size) for leg in still_open) if by_lots else None)
 
 
 def _open_keys(bk: _Book, legs: list[paper.TrackedLeg], reasons: list[paper.ContractReason | None]) -> list[str]:

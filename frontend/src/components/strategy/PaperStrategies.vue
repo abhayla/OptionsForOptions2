@@ -104,6 +104,7 @@
                 <p v-if="f.id === 'max-profit' && g.maxProfit !== null && g.maxProfitNote" class="max-w-xs text-xs text-ink-muted" data-testid="paper-max-profit-note">{{ g.maxProfitNote }}</p>
                 <!-- ADR-341: a Max Loss above zero says what it is, in the server's sentence; not while the list is stale -->
                 <p v-if="f.id === 'max-loss' && g.worstText && !stale" class="max-w-xs text-xs text-ink-muted" data-testid="paper-worst-result">{{ g.worstText }}</p>
+                <p v-if="f.id === 'max-loss' && g.noCover && !stale" class="max-w-xs text-xs text-ink-muted" data-testid="paper-no-cover">{{ g.noCover }}</p>
               </div>
               <button type="button" class="rounded border border-line px-2 py-1" :aria-pressed="!!greeksOpen[g.id]" :data-testid="`greeks-toggle-${g.id}`" @click="greeksOpen = { ...greeksOpen, [g.id]: !greeksOpen[g.id] }">Greeks</button>
             </dl>

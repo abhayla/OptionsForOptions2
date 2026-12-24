@@ -12,8 +12,9 @@ from typing import Any
 from ofo.adjustment.approaches import NO_CHANGE
 from ofo.engine.adjust_ratios import margin_used_pct
 from ofo.engine.metrics import UNLIMITED
-from ofo.errors.explanations import render_explanation
+from ofo.errors.explanations import join_explanations, render_explanation
 from ofo.money import PAISE
+from ofo.strategy.no_cover import position_no_cover_text
 
 _TENTH = Decimal("0.1")
 _HUNDREDTH = PAISE  # two decimals
@@ -24,12 +25,13 @@ def _na(reason: Any) -> Any:
     return render_explanation("adjust_current_na", reason=reason)
 
 
-def _max_loss(before: Any) -> dict:
+def _max_loss(before: Any, no_cover: Any = None) -> dict:
     after = getattr(before, "after", None)
     if after is None or not getattr(before, "charges_known", False):
         why = getattr(before, "reason", None)
         absent = render_explanation("adjust_current_loss_absent")
-        return {"text": None, "reason": _na(why if why is not None else absent)}
+        reason = _na(why if why is not None else absent)
+        return {"text": None, "reason": reason if no_cover is None else join_explanations([reason, no_cover], " ")}
     loss = after.after_charges.max_loss
     if loss is UNLIMITED:
         return {"text": render_explanation("adjust_cmp_unlimited"), "reason": None}
@@ -78,5 +80,7 @@ def _leg(leg: Any, market: Any) -> dict:
 
 
 def block(position: Any, market: Any, before: Any, approaches: list[dict]) -> dict:
-    return {"max_loss": _max_loss(before), "margin_utilisation": _utilisation(approaches, market.regime),
+    no_cover = position_no_cover_text(position.underlying, position.legs, position.today)  # ADR-364 (5)
+    return {"max_loss": _max_loss(before, no_cover),
+            "margin_utilisation": _utilisation(approaches, market.regime),
             "legs": [_leg(x, market) for x in position.legs]}

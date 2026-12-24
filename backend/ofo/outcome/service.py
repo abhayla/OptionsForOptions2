@@ -89,6 +89,7 @@ from ofo.scenario.spot import spot_reading
 from ofo.scenario.views import DEFAULT_VIEW, LABELS, ScenarioValues, View, on_levels, scenario_values
 from ofo.settings import calc
 from ofo.strategy.definition import display_contract
+from ofo.strategy.no_cover import no_cover_text
 from ofo.table import ColumnSpec, Table, build_table, visible_columns
 from ofo.timeutil import IST
 
@@ -212,6 +213,7 @@ class Summary:
     # ``placed_worst`` is set only by :func:`with_placed_worst`: what a placed trade's Max Loss shows instead of 0.
     worst_result: Decimal | None = None
     placed_worst: Decimal | None = None
+    no_cover_text: ExplanationText | None = None  # ADR-364 (5): sold units two lot sizes leave with no cover
 
 
 @dataclass(frozen=True)
@@ -533,7 +535,10 @@ def _mixed_expiry_summary(level_set: LevelSet, inputs: ModelInputs, charges: Dec
                    render_explanation("summary_start_mixed_expiry"), None, None, False, False, (), None, None, (),
                    charges, charges_unavailable, reward_risk=ratio.reward_risk, reward_risk_reason=ratio.reason,
                    time_value=split.time, intrinsic_value=split.intrinsic, risk_reward=ratio.risk_reward,
-                   net_premium=money.net_premium(legs), value_label=split.label, value_reason=split.reason)
+                   net_premium=money.net_premium(legs), value_label=split.label, value_reason=split.reason,
+                   no_cover_text=no_cover_text(inputs.underlying, [
+                       (x.instrument, x.expiry, x.quantity if x.action is Action.BUY else -x.quantity, x.lot_size)
+                       for x in inputs.legs]))
 
 
 def _summary(metrics: StrategyMetrics | None, level_set: LevelSet, inputs: ModelInputs,  # noqa: PLR0913

@@ -324,6 +324,7 @@ def outcome_to_dict(out: Outcome, today: datetime.date | None = None) -> dict[st
             **({} if s.max_profit_note_text is None else {"max_profit_note_text": s.max_profit_note_text}),
             **({} if s.placed_worst is None else  # ADR-341: said only for a placed trade's worst result above zero
                {"worst_result_text": render_explanation("summary_paisa_signed", amount=s.placed_worst)}),
+            **({} if s.no_cover_text is None else {"no_cover_text": s.no_cover_text}),  # ADR-364 (5): only when it applies
             **({"max_profit_at_zero": True} if s.max_profit_at_zero else {}),  # #692 item 1: said only when true
         }
     if out.table is not None:

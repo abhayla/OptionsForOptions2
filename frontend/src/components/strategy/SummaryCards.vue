@@ -68,6 +68,8 @@
             </div>
           </div>
         </div>
+        <!-- ADR-364 (5): the server's count of sold units with no cover, beside a Max Loss that cannot count them -->
+        <p v-if="noCover && !held" class="mt-1 max-w-xs text-xs text-ink-muted" data-testid="no-cover-line">{{ noCover }}</p>
         <p v-if="maxProfitNote && !held" class="mt-1 max-w-xs text-xs text-ink-muted" data-testid="max-profit-note">{{ maxProfitNote }}</p>
         <p v-if="!held && left?.extremes?.text" class="mt-1 max-w-xs text-xs text-ink-muted" data-testid="extremes-charges-text">{{ left.extremes.text }}</p>
         <div class="mt-2 flex flex-wrap items-center gap-2" data-testid="breakeven-row">
@@ -152,6 +154,7 @@ const props = defineProps({
   maxProfitNote: { type: String, default: null }, // #713: the server's sentence when Max Profit is not above zero
   maxProfitExact: { type: String, default: null }, // summary.max_profit as sent, for the "?" (REQ-152 AC-3)
   maxLossExact: { type: String, default: null },
+  noCover: { type: String, default: null }, // ADR-364 (5): the reply's no_cover_text, as sent
   maxProfitAtZero: { type: Boolean, default: false }, // the server's max_profit_at_zero (#692 item 1)
   breakevens: { type: Array, default: () => [] }, // summary.breakevens_display as sent ("22,688 (−0.1%)")
   breakevensExact: { type: Array, default: () => [] }, // summary.breakevens as sent

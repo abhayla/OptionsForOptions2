@@ -76,9 +76,11 @@ from ofo.errors.explanations import (
     _TOKEN_MAX,
     ADJUSTMENT_CRITERION_LABEL_TEXT,
     ExplanationText,
+    join_explanations,
     render_explanation,
 )
 from ofo.money import HUNDREDTH, PAISE
+from ofo.strategy.no_cover import position_no_cover_text
 
 MONEY_NOW, RISK_AFTER, REWARD_AFTER, GREEKS_AFTER, PRACTICAL = (
     "money_now", "risk_after", "reward_after", "greeks_after", "practical")
@@ -410,8 +412,9 @@ class _Rows:
 
     def max_loss(self) -> Cell:
         reason = self._no_single("mixed_expiry_worst_case") or self._after_reason()
-        if reason is not None:
-            return _dash(reason)
+        if reason is not None:  # ADR-364 (5): no figure counts the sold units two lot sizes leave with no cover
+            bare = position_no_cover_text(self.ctx.position.underlying, self.b.after, self.ctx.position.today)
+            return _dash(reason if bare is None else join_explanations([reason, bare], " "))
         loss = self.col.whole.after_charges.max_loss  # type: ignore[union-attr]
         if loss is UNLIMITED:
             return Cell(render_explanation("adjust_cmp_unlimited"))  # shown, cannot lead (AC-3, attack 4)

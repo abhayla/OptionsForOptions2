@@ -2049,6 +2049,14 @@ _EXPLANATIONS: tuple[ExplanationTemplate, ...] = (
     # the worst-case line is ADR-143's own words, also the At Expiry chart's reason
     ExplanationTemplate("mixed_expiry_worst_case", "values_seen",
                         "Maximum loss: the loss for this strategy cannot be estimated."),
+    # ADR-364 (5) (proposed): sold units two lot sizes leave without cover, which no maximum counts; a put's loss ends
+    # with the index at zero, so it never says "no limit"
+    ExplanationTemplate("no_cover_call", "values_seen",
+                        "{units} of the sold call units have no cover, so the loss on that side has no limit.",
+                        {"units": Recorded}),
+    ExplanationTemplate("no_cover_put", "values_seen",
+                        "{units} of the sold put units have no cover, so the loss on that side keeps growing until "
+                        "{index} is at zero.", {"units": Recorded, "index": UnderlyingName}),
     ExplanationTemplate("summary_make_mixed_expiry", "values_seen",
                         "The most this strategy can make cannot be estimated: its legs are on more than one expiry."),
     ExplanationTemplate("summary_start_mixed_expiry", "values_seen",

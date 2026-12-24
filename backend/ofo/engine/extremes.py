@@ -24,6 +24,7 @@ Max Loss is the signed lowest figure (a loss is negative), not a magnitude: Prof
 from __future__ import annotations
 
 import datetime
+import math
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from decimal import Decimal
@@ -159,6 +160,33 @@ def uncovered_units(legs: Iterable[CoverLeg]) -> dict[tuple[Instrument, datetime
                 left -= take
             out[kind, expiry] = out.get((kind, expiry), 0) + left
     return out
+
+
+def cover_leg(instrument: Instrument, expiry: datetime.date, units: int) -> CoverLeg:
+    """An open leg (signed ``units``) as the cover count reads it. A future is cover only: a bought one of a sold call,
+    a sold one of a sold put."""
+    if instrument is Instrument.FUT:
+        return Instrument.CE if units > 0 else Instrument.PE, expiry, abs(units)
+    return instrument, expiry, units
+
+
+HeldLeg = tuple[Instrument, datetime.date, int, int | None]  # instrument, expiry, signed units, its contract's lot size
+
+
+def lot_size_shortfall(legs: Iterable[HeldLeg]) -> dict[Instrument, int]:
+    """ADR-364 (5): CE / PE -> the sold units with no cover, for a type whose lot sizes leave some: more units are bare
+    than its uncovered LOTS account for (1 lot of 75 sold, 1 lot of 65 bought later: 10). Only for legs on more than one
+    expiry: on one, Max Loss is exact, or unlimited and says so. Empty when a lot size is not known."""
+    held = [x for x in legs if x[2]]
+    if len({expiry for _, expiry, _, _ in held}) <= 1 or any(not lot for *_, lot in held):
+        return {}
+    scale = math.lcm(*(lot for *_, lot in held if lot))  # whole numbers: one lot of any contract counts as ``scale``
+    units = uncovered_units(cover_leg(k, e, q) for k, e, q, _ in held)
+    lots = uncovered_units(cover_leg(k, e, q * (scale // lot)) for k, e, q, lot in held if lot)
+    sold_lot = {(k, e): lot for k, e, q, lot in held if q < 0 and lot}
+    short = {k for (k, e), bare in units.items() if bare * scale > lots[k, e] * sold_lot[k, e]}
+    return {kind: sum(bare for (k, _), bare in units.items() if k is kind)
+            for kind in (Instrument.CE, Instrument.PE) if kind in short}
 
 
 def _naked(view: BookView, terms: Mapping[str, ContractTerms]) -> (

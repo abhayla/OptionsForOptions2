@@ -18,7 +18,7 @@ import datetime
 from collections.abc import Iterable, Mapping, Sequence
 from typing import Any
 
-from ofo.engine.extremes import CoverLeg, uncovered_units
+from ofo.engine.extremes import CoverLeg, cover_leg, uncovered_units
 from ofo.engine.legs import Instrument
 from ofo.errors.explanations import ExplanationText, render_explanation
 from ofo.instruments.models import FUTURE_TYPE
@@ -70,17 +70,14 @@ def waiting_line(names: Sequence[ExplanationText]) -> ExplanationText:
 
 
 def _cover_legs(net: Mapping[int, int], found: Mapping[int, Any], ids: Iterable[int]) -> list[CoverLeg]:
-    """The legs as the engine's cover count reads them. A future is cover only: a bought one of a sold call, a sold
-    one of a sold put. A contract with no stored row is left out (what it covers is not known)."""
+    """The legs as the engine's cover count reads them (``cover_leg``). A contract with no stored row is left out (what
+    it covers is not known)."""
     out: list[CoverLeg] = []
     for cid in ids:
         if found[cid].stored is None:
             continue
         c = found[cid].stored.listed.contract
-        if c.instrument_type == FUTURE_TYPE:
-            out.append((Instrument.CE if net[cid] > 0 else Instrument.PE, c.expiry, abs(net[cid])))
-        else:
-            out.append((Instrument(c.instrument_type), c.expiry, net[cid]))
+        out.append(cover_leg(Instrument(c.instrument_type), c.expiry, net[cid]))
     return out
 
 
