@@ -26,6 +26,7 @@ from typing import Annotated, Any, Literal
 from fastapi import APIRouter, Depends, Query
 from ofo.adjustment import playbook_eval as pe
 from ofo.adjustment import playbook_stages as stages
+from ofo.adjustment import roll_check
 from ofo.adjustment.approaches import ROLL_MARKET_PERCENT
 from ofo.adjustment.playbook_text import name_shown
 from ofo.adjustment.playbook_types import SHOWN_NAMES, TYPE_KEYS
@@ -225,6 +226,27 @@ async def refuse_alert_over_roll(db: Any, user_ref: str, body: object, *, before
                           message=render(template, alert=conflict.alert, value=conflict.value))
 
 
+async def _system_again(db: Any, user_ref: str, type_key: str) -> str:
+    """What the delete of an active playbook says. ADR-357: the delete always goes through; where the alerts that now
+    apply clash with the roll setting, each clash is named with the number to change."""
+    name = SHOWN_NAMES[type_key]
+    body = await roll_setting_check.active_body(db, user_ref, type_key)
+    lines = [_clash_line(c) for c in await roll_setting_check.playbook_conflicts(db, user_ref, body)]
+    if not lines:
+        return render_explanation("playbook_system_active_again", type=name)
+    if len(lines) == 1:
+        return render_explanation("playbook_deleted_alert_clash", type=name, first=lines[0])
+    return render_explanation("playbook_deleted_alert_clashes", type=name, first=lines[0], second=lines[1])
+
+
+def _clash_line(c: roll_check.Conflict) -> str:
+    if c.points is not None:
+        return render_explanation("playbook_deleted_clash_points", kind=c.kind, points=c.points.normalize(),
+                                  alert=c.alert, value=c.value)
+    which = "percent" if c.basis == ROLL_MARKET_PERCENT else "delta"
+    return render_explanation("playbook_deleted_clash_" + which, kind=c.kind, alert=c.alert, value=c.value)
+
+
 def _id(playbook_id: int) -> int:
     if not 1 <= playbook_id <= ID_MAX:
         raise store.PlaybookStoreError(store.NOT_FOUND, f"playbook {playbook_id}")
@@ -418,8 +440,7 @@ async def delete_playbook(playbook_id: int, db: Annotated[Any, Depends(get_db)],
         current = await store.get(db, user_ref, _id(playbook_id))  # not found for another user's, before any write
         answer = await store.delete(db, user_ref, playbook_id)
         # the store returns plain text; the door takes only a catalogue result: render the same entry
-        message = (render_explanation("playbook_system_active_again", type=SHOWN_NAMES[current.strategy_type])
-                   if answer.active_now_system else None)
+        message = (await _system_again(db, user_ref, current.strategy_type) if answer.active_now_system else None)
         return DeletedOut.model_validate({"deleted": True, "active_now_system": answer.active_now_system,
                                           "message": message})
     return await _run(db, work)

@@ -212,6 +212,34 @@ async def test_delete_of_a_playbook_that_is_not_active_says_nothing_about_the_sy
     assert deleted.json() == {"deleted": True, "active_now_system": False, "message": None}
 
 
+async def test_delete_goes_through_and_names_the_number_to_change_when_the_standard_alerts_clash(api):  # ADR-357
+    # A number is saved only if it clears every type's active alerts, so every type needs its own narrow playbook.
+    made = {}
+    for key in [t["key"] for t in (await api.call("GET", "/api/playbooks/types")).json()["types"]]:
+        body = await api.body_of((await api.system(key))["id"])
+        for kind in ("weekly", "monthly"):
+            body["triggers"]["T-01"][kind] = ["0.5" for _ in body["triggers"]["T-01"][kind]]
+        new = await api.call("POST", "/api/playbooks", json={"type": key, "name": "Narrow", "body": body})
+        assert new.status_code == CREATED, new.text
+        made[key] = new.json()["id"]
+        assert (await api.call("POST", f"/api/playbooks/{made[key]}/activate")).status_code == OK
+    try:
+        for key, value in (("adjustments.roll_basis", "3"), ("adjustments.roll_percent_weekly", "0.7"),
+                           ("adjustments.roll_percent_monthly", "0.7")):
+            saved = await api.call("POST", f"/api/adjustments/preferences/{key}", json={"value": value})
+            assert saved.status_code == OK, saved.text
+        deleted = await api.call("DELETE", f"/api/playbooks/{made['ic']}")
+        assert deleted.status_code == OK and deleted.json()["deleted"] is True
+        assert deleted.json()["message"].startswith("Iron condor: the system playbook is active again. ")
+        assert "roll distance of 0.7% would set it off again" in deleted.json()["message"]
+        assert "change the roll distance to more than" in deleted.json()["message"]
+    finally:  # the routes commit: put the numbers and the playbooks back
+        for key in ("adjustments.roll_basis", "adjustments.roll_percent_weekly", "adjustments.roll_percent_monthly"):
+            await api.call("POST", f"/api/adjustments/preferences/{key}/reset", json={})
+        for playbook_id in made.values():
+            await api.call("DELETE", f"/api/playbooks/{playbook_id}")
+
+
 # --- another user's playbook and absent ids ---------------------------------------------------------------------------
 
 
