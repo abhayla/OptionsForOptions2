@@ -2579,9 +2579,13 @@ async def _lapse_not_monitored(gate: Any, sid: int) -> None:
 
 async def _serve()-> int:  # pragma: no cover - the process wiring; each part is tested on its own
     from ofo_app import scenario_mode  # noqa: PLC0415
-    if scenario_mode.scenario_requested():  # provider by PROCESS mode only (IC e2e decision 7)
-        return await _serve_scenario()
-    return await _serve_live()
+    from ofo_app.db import close_db  # noqa: PLC0415
+    try:
+        if scenario_mode.scenario_requested():  # provider by PROCESS mode only (IC e2e decision 7)
+            return await _serve_scenario()
+        return await _serve_live()
+    finally:
+        await close_db()  # waits for the cancel requests of the statements given up on the way out
 
 
 async def _settings_reads():  # pragma: no cover - the process wiring

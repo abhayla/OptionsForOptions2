@@ -80,6 +80,7 @@ from ofo.marketdata.quote import Instrument, NormalizedQuote, SourceMetadata
 from ofo.money import PAISE
 from ofo.rules.inputs import DataHealth
 from ofo.timeutil import IST, SESSION_CLOSE, SESSION_OPEN
+from ofo_app.db import guard_engine
 from sqlalchemy import text
 from sqlalchemy.engine import make_url
 from sqlalchemy.exc import InterfaceError, OperationalError, SQLAlchemyError
@@ -179,9 +180,10 @@ class PostgresLastCloseStore:
     def _engine_(self) -> AsyncEngine:
         if self._engine is None:  # created on the store's own loop, the one every connection runs on
             self._engine = create_async_engine(
-                self._url, pool_size=1, max_overflow=1, pool_pre_ping=True,
+                self._url, pool_size=1, max_overflow=1,
                 connect_args={"timeout": _CONNECT_TIMEOUT_S, "command_timeout": _COMMAND_TIMEOUT_S,
                               "server_settings": {"jit": "off"}})
+            guard_engine(self._engine)  # #927: no call waits for ever on a silent link
         return self._engine
 
     def _run(self, coro):
@@ -469,11 +471,13 @@ async def stop(task: asyncio.Task[None] | None) -> None:
     if task is None:
         return
     task.cancel()
-    with contextlib.suppress(asyncio.CancelledError):
-        await task
-    store = getattr(task, "_ofo_store", None)
-    if store is not None:
-        await asyncio.to_thread(store.close)
+    try:
+        with contextlib.suppress(asyncio.CancelledError):
+            await task
+    finally:  # the store's own connections are closed even when its task had failed
+        store = getattr(task, "_ofo_store", None)
+        if store is not None:
+            await asyncio.to_thread(store.close)
 
 
 # ---- the one-time seed command ------------------------------------------------------------------------------------

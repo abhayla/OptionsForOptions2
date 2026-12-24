@@ -507,10 +507,18 @@ def _check_day_rule_times(day_rules: object) -> None:
             raise _bad(f"day_rules.{i}.at")
 
 
+#: rules whose evaluator reads no comparison word: the count rules, the clock exit (T-10b) and the two loss stops
+#: (taken from their one owner: naming them here would break the one-reader-of-stops check)
+_NO_WORD_TRIGGERS = frozenset({"T-02", "T-18", "T-20", "T-21", "T-10b"}) | sl.STOP_TRIGGERS
+
+
 def _check_switch_and_word(tid: str, trig: dict) -> None:
     if type(trig.get("on")) is not bool:
         raise _bad(f"triggers.{tid}.on")
-    if trig.get("cmp", "") not in ("", *CMP_WORDS):  # #764; "" = a count rule, no comparison word
+    word = trig.get("cmp", "")
+    if word not in ("", *CMP_WORDS):  # #764
+        raise _bad(f"triggers.{tid}.cmp")
+    if word == "" and trig["on"] and tid not in _NO_WORD_TRIGGERS:  # #925: it would read "not checked" for ever
         raise _bad(f"triggers.{tid}.cmp")
 
 
