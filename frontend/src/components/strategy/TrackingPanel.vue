@@ -85,7 +85,7 @@
       </ul>
       <p v-if="typed && withheldText" class="mt-1 text-xs text-ink-muted" data-testid="check-withheld">{{ withheldText }}</p>
       <!-- GC-ICFIX u141: the check's own read time; a background re-read that failed keeps the last lines and says so -->
-      <p v-if="typed && check.as_of_text" class="mt-1 text-xs text-ink-muted" data-testid="check-as-of">{{ check.as_of_text }}</p>
+      <p v-if="(typed || flags.length) && check.as_of_text" class="mt-1 text-xs text-ink-muted" data-testid="check-as-of">{{ check.as_of_text }}</p>
       <p v-if="typed && checkStale" class="mt-1 text-xs text-red-700" data-testid="check-stale">{{ checkStaleLine(checkRefusal) }}</p>
       <p v-for="a in alreadyTrue" :key="a.rule_id" class="mt-1 text-xs text-ink-muted" data-testid="playbook-already-true">{{ a.wording?.what_happened }} {{ a.condition }}</p>
       <button v-if="view.detections.length || flags.length || liveHere" ref="reviewBtn" type="button" class="mt-2 rounded border border-line bg-surface px-2 py-1 text-xs font-medium" data-testid="review-adjustment" @click="openDrawer">{{ REVIEW_BUTTON_TEXT }}</button>
@@ -174,13 +174,13 @@ const rows = computed(() => {
 })
 const drawerOpen = ref(false)
 const drawerLines = ref([]) // layer 1: the detection's own text; kept when the detection lapses while the drawer is open
-// GC-ADJ2 step 5: the playbook check answer. A typed strategy (strategy_type set) shows its flags; an untyped one keeps
-// the platform detection of the tracking answer. A failed read shows no flag (nothing is invented here).
+// GC-ADJ2 step 5: the playbook check answer. Every flag row the server sends is shown, whatever the strategy type (with no
+// broker session the type is not known and an open fired row is still sent). A failed read shows no flag (nothing is invented here).
 const check = ref(null)
 const dismissed = ref([]) // record ids dismissed from the drawer: their flags leave the card at once
 const withheldText = computed(() => said(check.value?.withheld)) // the server sends the withheld note as its error parts: only the sentence is shown
 const typed = computed(() => !!check.value?.strategy_type)
-const flags = computed(() => (typed.value ? (check.value.results ?? []) : [])
+const flags = computed(() => (check.value?.results ?? [])
   .filter((r) => r.kind === 'flag' && !dismissed.value.includes(r.suggestion_id)))
 const alreadyTrue = computed(() => (typed.value ? (check.value.results ?? []) : []).filter((r) => r.kind === 'already_true'))
 // UX-SW6 (new wording, pending owner read): rules that share one reason are one line with the count

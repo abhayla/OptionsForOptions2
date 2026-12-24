@@ -17,7 +17,8 @@ check. This module is the store between the two; one capability, one module (as 
 Answer states of ``read``: the stored result, or None when it is missing, the store cannot answer, it is not our shape,
 its time has no zone, its time is more than ``HEARTBEAT_SKEW_S`` ahead of the reader, or the fingerprint differs.
 An old result is returned with its own time (``TTL_S``, so the last check before a close stays readable); whether the
-worker is alive is judged separately (``monitoring_state``), so a caller never shows this result as current on its own.
+worker is alive is judged separately (``monitoring_state``), so a caller never shows this result as current on its own:
+while the worker says it is watching, the caller also drops a result that is ``too_old``.
 """
 from __future__ import annotations
 
@@ -41,6 +42,10 @@ from ofo_app import feed_bus
 log = logging.getLogger(__name__)
 
 TTL_S: Final = 4 * 86_400  # a Friday close stays readable after a Monday holiday
+#: while the worker says it is watching, it rewrites a trade's result at least every max(its interval, the IST minute);
+#: a result older than this many intervals, and never less than the floor, is not the current check (``too_old``)
+STALE_INTERVALS: Final = 3
+STALE_FLOOR_S: Final = 300
 _VERSION: Final = 1  # of the stored shape AND the fingerprint: a change to either bumps it (old results are refused)
 
 #: the admin settings the check reads from its settings mapping (``background.market_inputs``, ``state_from_market``;
@@ -80,6 +85,12 @@ class CheckResult:
     fingerprint: str
     evaluation: pe.Evaluation
     figures: Figures
+
+
+def too_old(at: datetime.datetime, every: Decimal, now: datetime.datetime) -> bool:
+    """True when a check made ``at`` cannot be the current one of a trade the worker says it is watching."""
+    age = Decimal((now - at) // datetime.timedelta(microseconds=1)) / 1_000_000
+    return age > max(STALE_INTERVALS * every, Decimal(STALE_FLOOR_S))
 
 
 # ---- the fingerprint -------------------------------------------------------------------------------------------------

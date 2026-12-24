@@ -7,6 +7,7 @@ read back through ``check_results.read`` under the ROUTE's fingerprint. Its cloc
 two-process chain is ``test_adjustment_check_worker_result.py``."""
 from __future__ import annotations
 
+import datetime
 from decimal import Decimal
 from typing import Annotated, Any
 
@@ -85,9 +86,9 @@ async def _worker(request: Request, strategy_id: int,  # noqa: PLR0913 - the che
         "user_values": user_values}, request.app.state.stand_in_kept)
 
 
-async def _clock(worker: Annotated[_Worker, Depends(_worker)]) -> route.CheckClock:
+async def _clock(request: Request, worker: Annotated[_Worker, Depends(_worker)]) -> route.CheckClock:
     async def now(_db: Any) -> Any:
-        return (await worker.run()).out.as_of
+        return (await worker.run()).out.as_of + request.app.state.stand_in_age
     return now
 
 
@@ -109,11 +110,14 @@ async def _monitoring() -> Any:
     return watching
 
 
-def stand_in_worker(app: Any, *, remember: bool = False) -> Any:
+def stand_in_worker(app: Any, *, remember: bool = False,
+                    age: datetime.timedelta = datetime.timedelta()) -> Any:
     """``app`` with a worker that is alive and has checked every strategy it is asked about. Only the adjustment-check
     route and the monitoring state read these seams. ``remember``: each strategy is checked once and later requests read
-    that check, as they read the real worker's (for tests that measure the GET itself). Returns ``app``."""
+    that check, as they read the real worker's (for tests that measure the GET itself). ``age``: how long before the
+    route's clock that check was made. Returns ``app``."""
     app.state.stand_in_kept = {} if remember else None
+    app.state.stand_in_age = age
     app.dependency_overrides[route.get_check_clock] = _clock
     app.dependency_overrides[route.get_result_reader] = _results
     app.dependency_overrides[get_reader] = _monitoring

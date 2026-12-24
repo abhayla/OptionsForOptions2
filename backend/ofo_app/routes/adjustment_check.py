@@ -634,8 +634,7 @@ async def adjustment_check(  # noqa: PLR0913 - FastAPI dependencies, one per inp
     wording = render_explanation("adjust_check_flag_system" if resolved.is_system else "adjust_check_flag_user")
     today = now.astimezone(IST).date()
     if resolved.body is None or reply["paused"] is not None:  # nothing is checked: the open records only
-        reply["results"] = await record_rows(db, user_ref, strategy_id, wording, today)
-        reply |= {"as_of": now, "as_of_text": render_explanation("check_as_of", time=now)}  # the read's own time
+        reply["results"] = await record_rows(db, user_ref, strategy_id, wording, today)  # no "As of": no check
         return reply_of(reply)
     fingerprint = await inputs_fingerprint(db, user_ref, strategy_id, resolved=resolved, tracked=tracked,
                                            prefs=prefs, user_values=user_values, rates=rates)
@@ -647,6 +646,9 @@ async def adjustment_check(  # noqa: PLR0913 - FastAPI dependencies, one per inp
     found = None
     if entry.status == monitoring_state.ACTIVE or entry.reason not in NO_RESULT_REASONS:
         found = await results(strategy_id, now, fingerprint)
+        if found is not None and entry.status == monitoring_state.ACTIVE \
+                and check_results.too_old(found.at, found.every, now):
+            found = None  # watching, yet no check for this long: never shown as current
         if found is None:
             reply["not_checked_text"] = render_explanation("adjust_check_not_checked_yet")
     elif entry.reason == monitoring_state.NOT_LISTED:  # alive, and no check of it yet

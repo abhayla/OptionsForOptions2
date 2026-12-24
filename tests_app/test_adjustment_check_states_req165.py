@@ -33,12 +33,13 @@ async def _record(engine, sid: int, rule: str = "T-06", **over) -> None:
         await playbook_store.open_suggestion(conn, "owner", sid, rule, shown_at=FIRED_AT, **facts)
 
 
-async def _get(sid: int, entry: tuple[str, str] | None = None, result: str = "worker") -> dict:
+async def _get(sid: int, entry: tuple[str, str] | None = None, result: str = "worker",
+               age: datetime.timedelta = datetime.timedelta()) -> dict:
     """``entry``: the monitoring answer as (status, reason), None = active. ``result``: the stored result the worker
     has: "worker" (checked from these inputs), "none", or "must_not_be_read"."""
     from ofo_app.main import create_app  # noqa: PLC0415 - the env must be set first
     _reset_engine()
-    app = stand_in_worker(create_app())
+    app = stand_in_worker(create_app(), age=age)
     if entry is not None:
         async def monitoring():
             async def read(ids, _now):
@@ -112,6 +113,40 @@ async def test_a_matching_result_is_shown_with_its_time_also_while_the_market_is
     assert (closed["as_of"], closed["results"], closed["limits"]) == (live["as_of"], live["results"], live["limits"])
 
 
+async def test_an_old_result_is_not_current_while_the_worker_says_it_is_watching(app_db_url, monkeypatch):  # noqa: F811
+    """The stand-in's interval is 30 s, so the 300 s floor applies."""
+    sid = await _seeded(app_db_url, monkeypatch, SCENARIO)
+    await _record(app_db_url, sid)
+    edge = await _get(sid, age=datetime.timedelta(seconds=300))
+    assert edge["as_of"] is not None and edge["limits"] and edge["not_checked_text"] is None
+    old = await _get(sid, age=datetime.timedelta(seconds=301))
+    _no_values(old)
+    assert old["not_checked_text"] == NOT_CHECKED and old["monitoring"] is None
+    _record_row(old)
+    for reason in ("market_closed", "stale"):  # not watching now: the last check stays, with its time
+        kept = await _get(sid, ("paused", reason), age=datetime.timedelta(seconds=301))
+        assert kept["as_of"] is not None and kept["limits"] and kept["not_checked_text"] is None
+
+
+@pytest.mark.parametrize(("every", "limit"), [("0", 300), ("100", 300), ("120", 360), ("200.5", "601.5")])
+def test_the_age_limit_is_three_intervals_and_never_under_five_minutes(every, limit):
+    at = datetime.datetime(2026, 11, 2, 5, 0, tzinfo=datetime.UTC)
+    micros = int(Decimal(limit) * 1_000_000)
+    assert not check_results.too_old(at, Decimal(every), at + datetime.timedelta(microseconds=micros))
+    assert check_results.too_old(at, Decimal(every), at + datetime.timedelta(microseconds=micros + 1))
+
+
+async def test_yesterdays_result_is_shown_with_its_day(app_db_url, monkeypatch):  # noqa: F811
+    sid = await _seeded(app_db_url, monkeypatch, SCENARIO)
+    today = await _get(sid, ("paused", "market_closed"))
+    later = await _get(sid, ("paused", "market_closed"), age=datetime.timedelta(days=1))
+    at = datetime.datetime.fromisoformat(later["as_of"])
+    day = at.astimezone(route.IST).date()
+    assert later["as_of"] == today["as_of"]
+    assert today["as_of_text"] == route.render_explanation("check_as_of", time=at)
+    assert later["as_of_text"] == route.render_explanation("check_as_of_day", date=day, time=at)
+
+
 async def test_a_result_worked_out_from_other_inputs_is_not_shown(app_db_url, monkeypatch, redis_url):  # noqa: F811
     """The real reader on a real bus: the stored check carries another fingerprint than the route's own."""
     import redis.asyncio as aioredis  # noqa: PLC0415
@@ -183,11 +218,13 @@ async def test_a_paused_check_and_a_trade_with_no_plan_keep_the_open_alert(app_d
         monkeypatch.setattr(strategy_pause_store, "pause_of", _until(now + datetime.timedelta(hours=1)))
     paused = await _get(sid, result="must_not_be_read")
     assert paused["paused"]["text"] and paused["limits"] == [] and [x["rule_id"] for x in paused["results"]] == ["T-06"]
+    assert (paused["as_of"], paused["as_of_text"]) == (None, None)  # nothing was checked: no "As of"
     monkeypatch.setattr(strategy_pause_store, "pause_of", _until(None))
     none = await _seeded(app_db_url, monkeypatch, "ADJ-01", plan=False)
     await _record(app_db_url, none)
     body = await _get(none, result="must_not_be_read")
     assert body["playbook"]["source"] == "none" and body["limits"] == [] and body["monitoring"] is None
+    assert (body["as_of"], body["as_of_text"]) == (None, None)
     _record_row(body)
 
 

@@ -78,6 +78,28 @@ describe('the screen shows the worker\'s check, or says why there is none', () =
     expect(t(w, 'playbook-flag-condition').text()).toBe(WATCH.condition)
   })
 
+  it('no Zerodha session (no strategy type): the open fired-stop row the server sends is still shown, with its time', async () => {
+    reply = check({ strategy_type: null, type_name: null, monitoring: PAUSED, results: [FIRED] })
+    const w = await panel()
+    expect(t(w, 'playbook-flag-condition').text()).toBe(FIRED.condition)
+    expect(t(w, 'review-adjustment').exists()).toBe(true)
+    w.unmount()
+    reply = check({ strategy_type: null, type_name: null, as_of: '2026-11-13T10:00:00Z', as_of_text: 'As of 15:30:00 IST', results: [FIRED] })
+    expect(t(await panel(), 'check-as-of').text()).toBe('As of 15:30:00 IST')
+  })
+
+  it('a pause or no plan sends no as-of: the pause text, or "no rules", and no time line', async () => {
+    reply = check({ paused: { until: '1030', text: 'Checks paused until 10:30 IST' }, results: [FIRED] })
+    const w = await panel()
+    expect(t(w, 'plan-entry-limits-paused').text()).toBe('Checks paused until 10:30 IST')
+    expect(t(w, 'check-as-of').exists()).toBe(false)
+    w.unmount()
+    reply = check({ playbook: { source: 'none' } })
+    const n = await panel()
+    expect(t(n, 'plan-entry-limits-none').exists()).toBe(true)
+    expect(t(n, 'check-as-of').exists()).toBe(false)
+  })
+
   it('where the page already prints this trade\'s badge, the panel does not print a second one', async () => {
     reply = check({ monitoring: PAUSED })
     const w = await panel({ pageBadge: true })
