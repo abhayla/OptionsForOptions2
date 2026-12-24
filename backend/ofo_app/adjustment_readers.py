@@ -187,11 +187,13 @@ async def _tracked_on(db: Any, strategy_id: int, rates: ChargeRates | None,
         raise TrackedExited("no open option leg", closed_at=closed_at_of(orders))
     fresh = entry_stop_base(orders, found, _ENTRY_SOURCE)  # ADR-330 (1): from the entry orders only
     kind = await _stored_kind_or_empty(db, underlying, legs, kinds)  # R3: "" = not known; read BEFORE the backfill
+    gone = any(found[int(p.instrument_id)].state != tracked_contracts.LIVE
+               for p in book.positions if p.net_quantity != 0)  # #126: _legs_of has proven each open leg is stored
     base = await stop_base_in_force(db, strategy_id, fresh)  # (a failed catalogue read rolls the session back)
     if real:  # paid charges and adjustments used before the app saw it: not readable yet ("not checked", ADR-276 (4))
         return Tracked(Position(underlying, lot, kind, datetime.date.min, tuple(legs)), book.booked, None,
                        adjustments_used=None, entered_at=entered_at(orders), real_book=True, stop_base=base,
-                       entry_stop_base=fresh)
+                       entry_stop_base=fresh, contract_gone=gone)
     paid, paid_exact = paid_of(orders, found, underlying, rates) if rates is not None else (None, None)
     booked = book.booked  # the same paper orders ``read_booked`` would read again on a second session
     # expiry kind and today are set by the route from the market reader (the calendar and clock live there)
@@ -201,7 +203,8 @@ async def _tracked_on(db: Any, strategy_id: int, rates: ChargeRates | None,
                          and found[cid].stored.listed.contract.instrument_type in _OPTION_TYPES)
     return Tracked(Position(underlying, lot, kind, datetime.date.min, tuple(legs)), booked, paid,
                    adjustments_used=used, entered_at=entered_at(orders), paid_exact=paid_exact,
-                   entry_position=entry_position_of(orders, found), stop_base=base, entry_stop_base=fresh)
+                   entry_position=entry_position_of(orders, found), stop_base=base, entry_stop_base=fresh,
+                   contract_gone=gone)
 
 
 async def _stored_kind_or_empty(db: Any, underlying: str, legs: Any,
@@ -305,7 +308,8 @@ async def stop_base_in_force(db: Any, strategy_id: int, fresh: Any) -> Any:
         if await playbook_store.backfill_stop_base(db, strategy_id, filled.to_json()):
             return filled
         again = await playbook_store.plan_for(db, current_user_ref(), strategy_id)
-        return sif.stop_base_from_json(getattr(again, "stop_base", None)) if again is not None else filled
+        kept = getattr(again, "stop_base", None)  # nothing stored: another mode's strategy (read, never written)
+        return filled if kept is None else sif.stop_base_from_json(kept)
     except Exception:  # noqa: BLE001 - a failed write must not stop the check; the figure is still the entry's
         log.warning("stop base: the backfill could not be stored (strategy %s)", strategy_id, exc_info=True)
         return filled
@@ -904,16 +908,16 @@ def _expiry_kind(provider: Any, underlying: str, expiry: datetime.date, listed: 
 def expiry_kind_of(expiry: datetime.date, listed: Iterable[Any], futures: frozenset[datetime.date], scn: Any) -> str:
     """THE one expiry-kind rule (the screen's ``read_market``, the background's ``market_inputs``, the plan sheet and
     ``stored_kind`` all call it). Monthly = the expiry a FUTURE of the underlying also expires on (index futures are
-    monthly only); weekly = an expiry inside the listed futures that none of them sits on. "" = NOT KNOWN, never a
-    default: no future listed, or the expiry lies after the last listed future (a far month whose own future is not
-    listed yet). Scenario mode: the scenario's own stated kind. ``listed`` is kept for the callers' signature."""
+    monthly only); weekly = an expiry before the listed future of its OWN calendar month. "" = NOT KNOWN, never a
+    default: no future of that month is listed (a far month, or a month's own future missing while a later one is
+    listed, #912), or the expiry is after it. Scenario mode: the scenario's own stated kind. ``listed`` is kept for the
+    callers' signature."""
     if scn is not None and scn.data.get("expiry_kind") in ("weekly", "monthly"):
         return str(scn.data["expiry_kind"])
-    if not futures:
-        return ""
     if expiry in futures:
         return "monthly"
-    return "" if expiry > max(futures) else "weekly"
+    own_month = any((f.year, f.month) == (expiry.year, expiry.month) and expiry < f for f in futures)
+    return "weekly" if own_month else ""
 
 
 class CatalogueUnreadable(Exception):

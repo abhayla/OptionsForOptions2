@@ -506,6 +506,7 @@ APP_MODELS = (
     "ofo_app.routes.outcome.TargetLimitsOut",
     "ofo_app.routes.outcome.TargetOut",
     "ofo_app.routes.outcome.TargetPnlOut",
+    "ofo_app.routes.paper.AdjustmentBlockOut",
     "ofo_app.routes.paper.AlertOut",
     "ofo_app.routes.paper.AlertsOut",
     "ofo_app.routes.paper.ArmedExitsOut",

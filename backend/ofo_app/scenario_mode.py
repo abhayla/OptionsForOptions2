@@ -68,6 +68,7 @@ from ofo.engine import adjust_money
 from ofo.instruments.models import BSE_FO, BSE_INDEX, INDEX_ROWS, NSE_FO, NSE_INDEX
 from ofo.instruments.parser import parse_instruments_rows
 from ofo.marketdata.kite_provider import KiteProvider
+from ofo.timeutil import IST
 
 ENV_NAME = "OFO_SCENARIO"
 OPEN_ENVIRONMENTS = frozenset({"development", "test"})
@@ -737,7 +738,7 @@ def overrides(scn: Scenario) -> dict[Any, Any]:
     from ofo_app.kite_margin import KiteMargin  # noqa: PLC0415
     from ofo_app.live_push import LiveFeed, no_listener  # noqa: PLC0415
     from ofo_app.outcome_margin import OutcomeMargin  # noqa: PLC0415
-    from ofo_app.routes import catalogue, chain, leg_picker, live, outcome, planned_entry  # noqa: PLC0415
+    from ofo_app.routes import catalogue, chain, leg_edit, leg_picker, live, outcome, planned_entry  # noqa: PLC0415
 
     ctx = outcome.MarketContext(scn.provider, scn.clock, scn.rate)
 
@@ -787,6 +788,9 @@ def overrides(scn: Scenario) -> dict[Any, Any]:
     async def shown_now(_db: Any, _today: datetime.date) -> datetime.datetime:
         return scn.clock()
 
+    async def shown_date() -> datetime.date:
+        return scn.clock().astimezone(IST).date()
+
     margin = OutcomeMargin(lambda: ("scenario", scn.scenario_id), open_client, clock=scn.clock)
     live.set_replay_feed(lambda: feed)
     return {
@@ -794,6 +798,7 @@ def overrides(scn: Scenario) -> dict[Any, Any]:
         outcome.get_answer_clock: lambda: scn.clock,
         outcome.get_streaming: lambda: None,
         catalogue.get_shown_now: lambda: shown_now,  # #681: days-left from the scenario clock; list currency stays real
+        leg_edit.get_edit_shown_date: shown_date,  # #685 item 1: the leg rows' days-left, same clock as the picker
         outcome.get_margin_source: lambda: margin,
         chain.get_chain_reader: lambda: chain_reader,
         leg_picker.get_picker_reader: lambda: chain_reader,

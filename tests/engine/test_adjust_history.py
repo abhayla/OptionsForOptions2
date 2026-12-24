@@ -247,3 +247,19 @@ def test_a_closed_trade_counts_its_adjustments_without_the_closing_exit():
     assert h.totals.adjustments_used == h.totals.adjustments_before_exit == two  # was 3: "3 of 2"
     assert [r.is_exit for r in h.rows] == [False, False, False, True]  # the screen labels the last row "Exit"
 
+
+
+@pytest.mark.parametrize("fills", [("unconfirmed",), ("failed",), ("confirmed", "unconfirmed"), ("paper",)])
+def test_exit_all_basket_never_moves_the_adjustment_count_issue_716(fills):  # ADR-255 count = ADR-258 marker
+    """Issue 716: the count is N before the Exit all, while any of its orders is not filled, and once filled."""
+    before = seeded_orders()
+    held = adjustment_history(before, live_prices(), adjustments_max=2).totals.adjustments_used
+    net: dict[str, int] = {}
+    for o in before:
+        net[o.instrument_id] = net.get(o.instrument_id, 0) + (o.quantity if o.side == "BUY" else -o.quantity)
+    open_legs = [(k, v) for k, v in net.items() if v]
+    exit_all = [HistoryOrder(k, "SELL" if v > 0 else "BUY", abs(v), Decimal("10.00"), "exit", ADJ_1_AT + HOUR,
+                             fill=fills[i % len(fills)]) for i, (k, v) in enumerate(open_legs)]
+    after = adjustment_history(before + exit_all, live_prices(), adjustments_max=2).totals
+    assert held == POS["adjustments_used"] == 1
+    assert (after.adjustments_used, after.adjustments_before_exit) == (held, held)

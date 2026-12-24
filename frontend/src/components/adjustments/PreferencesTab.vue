@@ -166,10 +166,19 @@ function planLabel(f) {
 function planValue(f) {
   const src = planSrc.value
   const v = src?.[FORM_KEY[f.id]]
-  if (!v) return 'not set'
-  const words = src[WORDS_KEY[f.id]]
-  return [f.unit ? `${v} ${f.unit}` : v, words].filter(Boolean).join(' ')
+  const words = src?.[WORDS_KEY[f.id]] // the server's words begin with the figure ("50 % of max loss"): shown alone, never after it
+  const figure = v ? (f.unit ? `${v} ${f.unit}` : v) : ''
+  // an accepted plan's stop words have their own row ("Stops in this strategy's plan"), so this row holds the figure only
+  if (f.id === 'stop' && plan.state === 'plan') return figure || (words ? 'see the stops in this plan, below' : 'not set')
+  return words || figure || 'not set'
 }
+// The % of margin stop as the server's stop words state it for the picked strategy (ADR-247, ADR-250, ADR-252): the row never says
+// Off against words that hold one, and claims neither On nor Off while the picked plan is not read.
+const marginStop = computed(() => {
+  if (scope.value !== 'all' && (plan.state === 'loading' || plan.state === 'unavailable')) return { kind: 'unread' }
+  const found = /\d+(?:\.\d+)? % of margin/.exec(planSrc.value?.stopWords ?? '')
+  return found ? { kind: 'on', words: found[0] } : { kind: 'off' }
+})
 const planTag = computed(() => (plan.state === 'plan' ? 'This strategy' : 'Default'))
 // The plan sheet's own form (formOf): it knows which level is the source (rupees or percent) and what each box showed, so an untouched
 // box changes nothing and a cleared one is sent empty (#886). The server's prefill holds the stored plan's values.
@@ -367,25 +376,34 @@ type="button" class="flex min-h-11 w-full items-center justify-between px-3 py-2
                     <td class="break-words py-1 pr-2"><span data-testid="plan-value">{{ planValue(f) }}</span> <span class="chip border-line bg-surface-muted text-xs text-ink-muted" data-testid="pref-source">{{ planTag }}</span></td>
                     <td class="break-words py-1 text-ink-muted">an alert when it is reached; nothing is placed</td>
                   </tr>
+                  <!-- #657 (ADR-247, ADR-250): the picked plan's stops are the server's words; the two rows below are only the default -->
+                  <tr v-if="plan.state === 'plan' && planSrc.stopWords" class="border-t border-line align-top" data-testid="exit-in-force">
+                    <th scope="row" class="break-words py-1 pr-2 text-left font-normal">Stops in this strategy's plan</th>
+                    <td colspan="2" class="break-words py-1">{{ planSrc.stopWords }}</td>
+                  </tr>
                   <tr class="border-t border-line align-top" data-testid="exit-stop_loss">
                     <th scope="row" class="break-words py-1 pr-2 text-left font-normal">Stop at % of max loss</th>
                     <td class="break-words py-1 pr-2">50 % of max loss <span class="chip border-line bg-surface-muted text-xs text-ink-muted">source unavailable</span></td>
-                    <td class="break-words py-1 text-ink-muted">always active; one stop alert, at whichever active stop comes first</td>
+                    <td class="break-words py-1 text-ink-muted">The iron condor playbook's default, for plans accepted from 5 Nov 2026; older plans keep their own stops. One stop alert, at whichever active stop comes first</td>
                   </tr>
                   <tr class="border-t border-line align-top" data-testid="exit-credit2">
                     <th scope="row" class="break-words py-1 pr-2 text-left font-normal">Stop at 2× credit</th>
                     <td class="break-words py-1 pr-2">2× the credit received <span class="chip border-line bg-surface-muted text-xs text-ink-muted">source unavailable</span></td>
-                    <td class="break-words py-1 text-ink-muted">Stop at 2x the credit received: for plans accepted from 5 Nov 2026; older plans keep their own stops. Whichever stop comes first raises the one alert</td>
+                    <td class="break-words py-1 text-ink-muted">Iron condor plans only, accepted from 5 Nov 2026; older plans keep their own stops. Whichever stop comes first raises the one alert</td>
                   </tr>
-                  <tr class="border-t border-line align-top text-ink-muted" data-testid="exit-stop_margin">
+                  <tr class="border-t border-line align-top" :class="{ 'text-ink-muted': marginStop.kind !== 'on' }" data-testid="exit-stop_margin">
                     <th scope="row" class="break-words py-1 pr-2 text-left font-normal">Stop at % of margin</th>
                     <td class="break-words py-1 pr-2">
-                      <label class="inline-flex items-center gap-1">
-                        <input type="checkbox" role="switch" disabled :checked="false" aria-label="Stop at % of margin: off" data-testid="margin-stop-switch" />
-                        <span>Off</span>
+                      <span v-if="marginStop.kind === 'unread'">not read</span>
+                      <label v-else class="inline-flex items-center gap-1">
+                        <input type="checkbox" role="switch" disabled :checked="marginStop.kind === 'on'" aria-label="Stop at % of margin" data-testid="margin-stop-switch" />
+                        <span>{{ marginStop.kind === 'on' ? `On: ${marginStop.words}` : 'Off' }}</span>
                       </label>
                     </td>
-                    <td class="break-words py-1">off by default; checked only while the app is open, not in the background yet</td>
+                    <td class="break-words py-1">
+                      <template v-if="marginStop.kind === 'on'">{{ plan.state === 'plan' ? "one of this strategy's plan stops" : "in the playbook's starting values; no plan is accepted yet" }}</template>
+                      <template v-else>off by default</template>; checked only while the app is open, not in the background yet
+                    </td>
                   </tr>
                 </tbody>
               </table></div>

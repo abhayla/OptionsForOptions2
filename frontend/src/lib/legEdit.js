@@ -56,7 +56,7 @@ export const multiplierChoices = (max) => Object.freeze(Number.isInteger(max) &&
 
 const CONTROL_FIELDS = {
   step: ['index', 'direction'],
-  include: ['index', 'included'],
+  include: ['included'], // index optional: absent = every leg (the tick-all box)
   multiplier: ['multiplier'],
   price: ['index', 'price'], // REQ-077 AC-1/AC-2: the typed TEXT as entered, judged by the server only
   reset_prices: [], // REQ-077 AC-5: every leg is re-captured from its current price
@@ -102,6 +102,7 @@ export function buildEditRequest(underlying, legs, edit, shiftTotal = null) {
   if (edit.control === 'price' && typeof edit.price !== 'string') return null // text, never a number (ADR-008)
   const body = { control: edit.control }
   for (const f of fields) body[f] = edit[f]
+  if (edit.control === 'include' && Number.isInteger(edit.index)) body.index = edit.index
   if (edit.control === 'expiry') {
     if (typeof edit.expiry !== 'string') return null // the listed date text, never a Date or a number
     if (Number.isInteger(edit.index)) body.index = edit.index // one leg; absent = every leg

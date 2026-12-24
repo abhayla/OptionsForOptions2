@@ -18,7 +18,11 @@ the user logs in on Zerodha's own page. REQ-015 AC-9: the token is stored only a
   the redirect URL is https) set on the login route, required and matched on the callback (login CSRF).
 - Kite's user_id must equal KITE_EXPECTED_USER_ID, else refused with nothing stored and the active session untouched
   (no account swap).
-- At most MAX_LIVE_STATES unexpired states are held; over the cap the login is refused, never silently evicted.
+- At most MAX_LIVE_STATES unexpired states are held; over the cap the login is refused, never silently evicted
+  (REQ-164 AC-2).
+- The login route is anonymous, so another site's page must not be able to fill that cap (#129): a cross-site or
+  same-site request that is not a top-level document navigation (``Sec-Fetch-Dest``) issues no state and touches no
+  cookie (403). A caller that sends no ``Sec-Fetch-Site`` (a local script) can still fill it until platform login.
 - The query string of ANY access-log line whose query carries request_token, state or access_token is dropped
   (``CallbackQueryFilter``, key-based, any path).
 - Stated limitation: the login must start on the same host as KITE_REDIRECT_URL (localhost vs 127.0.0.1 drops
@@ -48,13 +52,13 @@ from ofo.errors import UserFacing, UserFacingError, render
 from ofo.safe_compare import equal_secret
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ofo_app import live_market
+from ofo_app import cross_site, live_market
 from ofo_app.api_models import ApiModel, CatalogueText, Identifier
 from ofo_app.broker_config import BrokerConfig
 from ofo_app.broker_crypto import TokenCipher
 from ofo_app.broker_token_store import store_session
 from ofo_app.db import get_db
-from ofo_app.errors import ClosedRoute, Failure, RedirectCookie, typed_redirect
+from ofo_app.errors import ClosedRoute, Failure, RedirectCookie, refuse_cross_site, typed_redirect
 from ofo_app.kite_client import HttpKiteAuth, KiteExchangeError
 from ofo_app.kite_http import kite_async_client
 
@@ -221,6 +225,8 @@ async def refusal_message(code: RefusalCode) -> RefusalOut:
 
 @router.get(LOGIN_PATH, response_model=BrokerRedirectOut, status_code=302)
 async def zerodha_login(request: Request, user_ref: str = Depends(current_user_ref)) -> object:  # noqa: FAST002
+    if cross_site.refuses_login(request.headers):
+        refuse_cross_site()  # #129: no state issued, no cookie set or cleared
     rt = runtime(request)
     try:
         state, nonce = rt.states.issue(user_ref)

@@ -22,6 +22,7 @@ import pytest
 from _scenario_catalogue import load_library
 from ofo.adjustment import alert_gate
 from ofo.adjustment.preferences import from_values
+from ofo.outcome.price_text import price_text
 from ofo.settings import defaults as registry_defaults
 from ofo.timeutil import IST
 from ofo_app import actionable_alerts, background, playbook_store, scenario_mode, strategy_alert_style_store
@@ -893,6 +894,31 @@ async def test_a_plan_less_strategy_closes_its_open_alert_as_not_monitored(app_d
         return Resolved("none", None, None, None, False, saved_before_adr247=False)
     states, still_open = await _after_resolve(app_db_url, monkeypatch, none)
     assert states == [("lapsed", "closed_by_system", "not_monitored")] and still_open == 0
+
+
+async def test_a_plan_less_list_read_never_closes_a_reached_stop_alert(app_db_url, monkeypatch):
+    """ADR-330 (70): the Stops panel needs no plan, so the alert of a reached stop stays until the user answers it."""
+    from ofo.errors.explanations import render_explanation  # noqa: PLC0415
+    from ofo_app.adjustment_check import Resolved  # noqa: PLC0415
+    w, _rec = await _watched_and_fresh_t03(app_db_url, monkeypatch)
+    async with app_db_url.connect() as conn:
+        from ofo_app import paper_monitor, strategy_store, tracked_contracts  # noqa: PLC0415
+        cid = (await strategy_store.load(conn, "owner", w.strategy_id)).saved.contract_ids[0]
+        (found,) = await tracked_contracts.resolve(conn, [cid])
+        body = render_explanation("paper_alert_leg", contract=paper_monitor._contract_text(found),
+                                  price=price_text(D("141.00")))
+        asked = await actionable_alerts.raise_stop_reached(
+            conn, "owner", w.strategy_id, 1, "stop_fired_note_real", {"body": body},
+            at=datetime.datetime.now(datetime.UTC), restore={"body": ("paper_alert_leg",)})
+        await conn.commit()
+
+    async def none(*_a, **_k):
+        return Resolved("none", None, None, None, False, saved_before_adr247=False)
+    monkeypatch.setattr(background.check, "resolve", none)
+    await background.owner_lister(scenario_mode.current().provider)
+    async with app_db_url.connect() as conn:
+        still = [a.id for a in await actionable_alerts.unanswered(conn, "owner") if a.strategy_id == w.strategy_id]
+    assert still == [asked.id]
 
 
 async def test_a_failed_plan_read_keeps_the_open_alert(app_db_url, monkeypatch):

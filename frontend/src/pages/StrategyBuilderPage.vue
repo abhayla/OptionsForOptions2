@@ -35,7 +35,7 @@ import PaperConfirmDialog from '@/components/strategy/PaperConfirmDialog.vue'
 import ExitButton from '@/components/strategy/ExitButton.vue'
 import LoadFailed from '@/components/common/LoadFailed.vue'
 import { REAL_STORED_NOT_REFRESHED_TEXT, REAL_TAG_TEXT, basisTextFor, recordLineOf } from '@/lib/positionKind'
-import { ADD_UNKNOWN_TEXT, PAPER_REREAD_FAILED_TEXT, RETRY_LABEL, UNKNOWN_EXIT_READ_AFTER_MS, closedBannerFor } from '@/lib/sharedStateText'
+import { ADD_UNKNOWN_TEXT, PAPER_REREAD_FAILED_TEXT, RETRY_LABEL, closedBannerFor } from '@/lib/sharedStateText'
 import {
   DISCARD_LABEL, PAPER_BOOK_UNMATCHED, PAPER_BOOK_UNREADABLE, PAPER_MODE_LABEL, PAPER_PENDING_UNREADABLE, PAPER_REREAD_DELAYS_MS, REVIEW_AND_ADD_LABEL, confirmRowsFor, paperOrdersFor, pendingText, readPaperBook,
   legsAfterExit, exitOnlyOrders, paperFillKey, paperLeftOf, paperChargesOf, stagedChangeIds, stagedExitIds,
@@ -46,7 +46,7 @@ import { paperLegsOf, paperPnlBlock, usePaperBookRead } from '@/lib/usePaperBook
 import { notLiveEntryLine, usePriceFreshness } from '@/lib/priceState'
 import { exitEndText, exitLegsNotLive, legsNoPrice, refusalText, usePaperExit } from '@/lib/usePaperExit'
 import { createExitRecords } from '@/lib/exitRecord'
-import { keySigOf, addBeforeOf, addLockFor, addsOf, adoptedAddLock, sameLock, adoptedExitLock, bookOfNet, decideLock, dropAddLock, dropExitLock, dropOrderKey, exitLockFor, exitUnitsOf, expectedKeyOf, canPersistLocks, lockPersisted, LOCK_STORAGE_REFUSED_TEXT, lockDecidedElsewhere, onAddLocksChanged, onExitLocksChanged, orderKeyFor, saveAddLock, saveExitLock, sentNow } from '@/lib/unknownLocks'
+import { keySigOf, addBeforeOf, addLockFor, addsOf, adoptedAddLock, sameLock, adoptedExitLock, bookOfNet, decideLock, dropAddLock, dropExitLock, dropOrderKey, exitLockFor, exitUnitsOf, expectedKeyOf, canPersistLocks, lockPersisted, LOCK_STORAGE_REFUSED_TEXT, lockDecidedElsewhere, onAddLocksChanged, onExitLocksChanged, orderKeyFor, saveAddLock, saveExitLock } from '@/lib/unknownLocks'
 import PaperStrategies from '@/components/strategy/PaperStrategies.vue'
 import PaperStops from '@/components/strategy/PaperStops.vue'
 import { STOP_OFFER_LABEL, legStopsGone, triggerListOf, triggersPath } from '@/lib/paperTriggers'
@@ -1115,30 +1115,25 @@ async function recheckUnknownExit() {
   recheckingExit = u
   try { await recheckUnknownExitLoop() } finally { if (recheckingExit === u) recheckingExit = null }
 }
-async function recheckUnknownExitLoop() { // the automatic re-read; a failed or too-early one leaves the lock (the Orderbook link and a reload read again)
+async function recheckUnknownExitLoop() { // the automatic re-read; a failed or too-early one leaves the lock and the loop goes on (#870, ADR-017): only a good read decides it
   const u = exitUnknown.value
   if (!u || !paper.value) return
   const { id } = paper.value
-  for (let first = true; ; first = false) { // reads every REREAD_EVERY_MS until one taken after the commit window has decided (or the lock ended)
+  const urlMovedOn = () => !!route.query.strategy && String(route.query.strategy) !== String(id) // another strategy is being opened: its read may still be out
+  for (let first = true; ; first = false) { // reads every REREAD_EVERY_MS until a read has decided (or the lock ended, or the page is left); nothing is ever resent
     if (!first) await sleep(REREAD_EVERY_MS)
     if (leaving || exitUnknown.value !== u) return
+    if (urlMovedOn() || String(paper.value?.id) !== String(id)) continue // another strategy (or none) is on screen or in the URL: nothing is read over it; the reads go on when this book is back
     const seq = ++readSeq
-    const sentAt = sentNow()
     let read = null
     try { read = await readPaperBook(api, id) } catch { read = null }
     if (leaving || exitUnknown.value !== u) return
-    if (sentAt - u.at > UNKNOWN_EXIT_READ_AFTER_MS && !(seq < appliedSeq)) { // the last read of this loop: SENT past the window (Lane FJ: the time it left, not the time its answer came)
-      if (read?.kind === 'paper') { const kept = keepStaged; enterDrafts(id, read); keepStaged = kept; appliedSeq = seq; decideUnknownExit(read.net, id, read.sentAt) }
-      return
-    }
-    if (seq < appliedSeq) continue // a newer read (the Orderbook link's) was applied: this answer is dropped, the loop goes on (Opus review F4)
-    if (read?.kind === 'paper') {
-      const kept = keepStaged
-      enterDrafts(id, read) // cancelReread ends keepStaged unless it is put back
-      keepStaged = kept
-      appliedSeq = seq
-      if (decideUnknownExit(read.net, id, read.sentAt)) return
-    }
+    if (urlMovedOn() || seq < appliedSeq || read?.kind !== 'paper' || String(paper.value?.id) !== String(id)) continue // a newer read (the Orderbook link's) was applied: this answer is dropped (Opus review F4)
+    const kept = keepStaged
+    enterDrafts(id, read) // cancelReread ends keepStaged unless it is put back
+    keepStaged = kept
+    appliedSeq = seq
+    if (decideUnknownExit(read.net, id, read.sentAt)) return
   }
 }
 // the unknown-outcome link: re-read the book (the server's truth) and show its Orderbook; a failed read is said plainly
@@ -1794,14 +1789,8 @@ const openInPicker = (i) => {
 const focusPicker = () => {
   pickerOpen.value = true
 }
-// GC-UI 3a D-A07: the tick-all box runs the existing per-leg include edit once per leg that differs, one after another
-// (each edit's reply is drawn before the next is sent, so no edit cancels another); no include rule of its own
-async function includeAll(included) {
-  for (let i = 0; i < legs.value.length; i++) {
-    if ((legs.value[i]?.included !== false) !== included) await editLeg({ control: 'include', index: i, included })
-    if (editError.value) return // a refused edit stops the run with its reason shown; nothing further is sent
-  }
-}
+// GC-UI 3a D-A07 / #582: the tick-all box is ONE include edit for every leg (no index), so the numbers recompute once
+const includeAll = (included) => editLeg({ control: 'include', included })
 // W-195 review 7: "Pick from Option Chain" is not a second Add leg: it opens the drawer on the Strikes tab
 const pickFromChain = () => {
   picker.value?.showStrikes()
@@ -2054,7 +2043,7 @@ const leaveGuard = useLeaveBuilder({
             <button v-for="l in stopOffer.legs" :key="l.index" type="button" class="h-9 rounded-lg border border-line px-3 font-medium" :aria-expanded="stopOfferLeg === l.index" data-testid="stop-offer-open" @click="stopOfferLeg = stopOfferLeg === l.index ? null : l.index">{{ STOP_OFFER_LABEL(l.label) }}</button>
             <button type="button" class="h-9 rounded-lg px-3 text-ink-muted underline" data-testid="stop-offer-dismiss" @click="clearStopOffer">Not now</button>
           </div>
-          <PaperStops v-for="l in (stopOffer?.legs ?? []).filter((x) => x.index === stopOfferLeg)" :key="l.index" leg-stop-only :strategy-id="stopOffer.strategyId" :legs="[l]" :leg-names="{ [l.index]: l.label }" />
+          <PaperStops v-for="l in (stopOffer?.legs ?? []).filter((x) => x.index === stopOfferLeg)" :key="l.index" leg-stop-only :kind="dialogKind" :strategy-id="stopOffer.strategyId" :legs="[l]" :leg-names="{ [l.index]: l.label }" />
         </div>
         <p v-if="listNotice" class="mb-2 text-sm text-ink-muted" data-testid="contract-list-notice">{{ listNotice }}</p>
         <LegList
@@ -2079,7 +2068,7 @@ const leaveGuard = useLeaveBuilder({
         </div>
         <PaperBookPanel v-if="paper" :book="paper.book" :net="paper.net" :changed-ids="stagedChangeIds(paper.net, legs)" :read-failed="paperBookFailed" :contracts-changed="paperContractsChanged" :exit-unresolved="!!exitUnknown" :show-orders="showOrdersTick" @exit="exitPaper" @exit-all="exitAllPaper" />
         </div>
-        <PaperConfirmDialog :open="paperDialog" :held-position="!!paper?.book?.held" :kind="dialogKind" :orders="paperRows" :strategy-id="route.query.strategy" :busy="paperBusy" :blocked="exitBlocked || editsPending" :note="exitAllWaiting ? DISCARD_WARNING(exitAllWaiting.names) : ''" :locked="!!exitUnknown" :locked-at-ms="exitUnknown ? exitUnknown.at : 0" :cancelled-stops="cancelledStops" :stops-reply-unreadable="stopsReplyUnreadable" :error="paperError || paperNotLiveLine" :state="paperState" :not-live-line="paperEntryNotLiveLine" @confirm="confirmPending" @cancel="userCancelPaperDialog" @orderbook="openPaperOrderbook" />
+        <PaperConfirmDialog :open="paperDialog" :held-position="!!paper?.book?.held" :adjustment-block="paper?.book?.adjustment_block ?? null" :kind="dialogKind" :orders="paperRows" :strategy-id="route.query.strategy" :busy="paperBusy" :blocked="exitBlocked || editsPending" :note="exitAllWaiting ? DISCARD_WARNING(exitAllWaiting.names) : ''" :locked="!!exitUnknown" :locked-at-ms="exitUnknown ? exitUnknown.at : 0" :cancelled-stops="cancelledStops" :stops-reply-unreadable="stopsReplyUnreadable" :error="paperError || paperNotLiveLine" :state="paperState" :not-live-line="paperEntryNotLiveLine" @confirm="confirmPending" @cancel="userCancelPaperDialog" @orderbook="openPaperOrderbook" />
         <SaveDraftBar v-show="!(opening && !legs.length)" ref="barRef" :legs="legs" :rules-ref="String(route.query.rules_ref || '')" :current="openStrategy" :shown-name="shapeName ?? ''" :paper-mode="paper !== null" :live-price-by-id="livePriceById" :prices-live="pricesLive" :market-closed="pricesNow.kind === 'last_close'" :price-as-of="pricesNow.at ?? ''" :edits-pending="editsPending" :typing="typing" class="max-[1099px]:contents" @open="openFromBar" @saved="onSaved" @stored="onStored" @paper-added="onPaperAdded" @renamed="onRenamed" @deleted="onDeleted">
           <template #add-edit>
             <button v-if="!paperCompleted" type="button" class="h-10 flex-1 basis-0 rounded-lg border border-line font-medium" aria-haspopup="dialog" :aria-expanded="pickerOpen ? 'true' : 'false'" data-testid="add-edit" :disabled="exitBlocked" :title="exitBlocked ? exitGate.reason.value : undefined" @click="pickerOpen = !pickerOpen">Add/Edit</button>
@@ -2195,6 +2184,7 @@ const leaveGuard = useLeaveBuilder({
             :summary="data.summary"
             :max-profit="wholeTrade ? paper.book.max_profit_text ?? '-' : summaryFigure(data.summary, 'profit')"
             :max-loss="wholeTrade ? paper.book.max_loss_text ?? '-' : summaryFigure(data.summary, 'loss')"
+            :max-profit-at-zero="(wholeTrade ? paper.book.max_profit_at_zero : data.summary.max_profit_at_zero) === true"
             :max-profit-exact="wholeTrade ? paper.book.max_profit ?? null : data.summary.max_profit ?? null"
             :max-loss-exact="wholeTrade ? paper.book.max_loss ?? null : data.summary.max_loss ?? null"
             :breakevens="wholeTrade ? paper.book.breakevens_display ?? [] : data.summary.breakevens_display ?? []"

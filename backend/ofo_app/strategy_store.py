@@ -34,7 +34,7 @@ from ofo.engine.legs import Instrument
 from ofo.instruments.models import FUTURE_TYPE
 from ofo.limits import INTEGER_MAX
 from ofo.strategy import stored_form as sf
-from ofo_app.catalogue_store import load_contract
+from ofo_app.catalogue_store import CatalogueStoreError, load_contracts
 
 NOT_FOUND = "not_found"
 HISTORY_NOT_FOUND = "history_entry_not_found"
@@ -316,13 +316,17 @@ def _check_revision(row: Any, expected_revision: Any) -> None:
 
 
 async def catalogue_resolver(conn: Any, contract_ids: Iterable[int]) -> sf.Resolver:
-    """Reads every named contract id from the catalogue once; the resolver answers None for an id it does not hold."""
+    """Reads every named contract id from the catalogue in TWO queries whatever the count (never one per leg); the
+    resolver answers None for an id it does not hold, and a held row that does not read is refused."""
     wanted = sorted({c for c in contract_ids
                      if isinstance(c, int) and not isinstance(c, bool) and 0 < c <= sf.MAX_CONTRACT_ID})
     existing = {int(r[0]) for r in (await conn.execute(_EXISTING_IDS, {"ids": wanted})).all()} if wanted else set()
     terms: dict[int, sf.CatalogueTerms] = {}
+    found = await load_contracts(conn, existing)
     for contract_id in sorted(existing):
-        stored = await load_contract(conn, contract_id)
+        stored = found[contract_id]
+        if isinstance(stored, CatalogueStoreError):
+            raise stored
         contract = stored.listed.contract
         if contract.instrument_type not in {i.value for i in Instrument}:
             continue  # an INDEX row is not a leg: the resolver does not hold it, so the save refuses it (REQ-001 AC-2)

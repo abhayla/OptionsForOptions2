@@ -17,13 +17,14 @@ Changes (owner-run, one transaction; ADDITIVE: ONE new table, no existing table,
 - The allow-list function is NOT changed (as 0059 and 0061: the table holds no record of an order or of money).
 - downgrade: drops the table (an unsaved strategy and a display choice; no saved strategy or order is touched).
 
-Numbers 0066 to 0069 are taken by other branches; whoever merges second re-points down_revision.
+Numbers 0066, 0068 and 0069 are taken by other branches; whoever merges second re-points down_revision. It chains onto
+0067 (main, ADR-330 (70)).
 
 Old-code compatibility: additive. Old code never reads the table. Deploy order: migrate first; new code on an
 un-migrated database fails only the builder-state reads and writes (the builder says the strategy was not restored).
 
 Revision ID: 0070_user_builder_state
-Revises: 0065_position_tags
+Revises: 0067_real_stop_alert_kind
 """
 from __future__ import annotations
 
@@ -33,7 +34,7 @@ from pathlib import Path
 from alembic import op
 
 revision = "0070_user_builder_state"
-down_revision = "0065_position_tags"
+down_revision = "0067_real_stop_alert_kind"
 branch_labels = None
 depends_on = None
 

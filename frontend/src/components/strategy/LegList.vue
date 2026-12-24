@@ -66,7 +66,7 @@ const props = defineProps({
   editsSettled: { type: Object, default: null }, // issue 953: a new mark from the page each time its queue of leg edits empties
   stagedExitIds: { type: Array, default: () => [] }, // D-48: contract ids of the legs that have an Exit waiting (Drafts Mode): their Change expiry is off
 })
-// GC-UI 3a D-A07: 'include-all' asks the page to run the existing per-leg include edit for every leg that differs
+// GC-UI 3a D-A07: 'include-all' asks the page to send the one include edit for every leg
 const emit = defineEmits(['typing', 'edit', 'add-leg', 'pick-chain', 'remove', 'edit-leg', 'clear-all', 'undo-clear', 'include-all'])
 
 // Issue 953: what the legs HOLD (lots over base lots, the same for every leg), never what was last chosen; null = no one multiplier
