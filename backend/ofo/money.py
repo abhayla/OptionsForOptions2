@@ -26,6 +26,23 @@ def shown_price(value: Decimal) -> Decimal:
     return value.quantize(PAISE, rounding=ROUND_HALF_UP)
 
 
+#: A decimal tail longer than this many places comes only from a division, never from a stored or typed figure.
+TAIL_PLACES: Final = 15
+_NOISE = Decimal(1).scaleb(-TAIL_PLACES)
+_PAISE_PLACES: Final = 2
+
+
+def without_division_noise(value: Decimal) -> Decimal:
+    """A rupee figure worked out from a non-terminating average (three fills: 39.1466...67 x 195) carries a
+    tail far below
+    any real amount. Within 1e-15 of whole paise it IS that amount and comes back as it; every other value is returned
+    as it is, so a real part of a paisa is never rounded away."""
+    if not value.is_finite() or value.as_tuple().exponent >= -_PAISE_PLACES:  # type: ignore[operator] - finite: an int
+        return value
+    paise = value.quantize(PAISE, rounding=ROUND_HALF_UP)
+    return paise + 0 if abs(value - paise) < _NOISE else value
+
+
 def zerodha_paise(value: Decimal | int) -> Decimal:
     """One Kite money figure rounded HALF-UP to the paisa (ADR-099, ADR-101), where the figure is parsed.
 

@@ -1967,6 +1967,26 @@
     "sha256": "fe202aee8570667847f1b1199b109c546a8c1865b328482b0da68d64ff74a00e",
     "reviewed": "owner read 2026-11-02 (accepted after independent screen, not read line by line)"
   },
+  "paper_exit_leaves_sold_bare": {
+    "sha256": "4be1cfc01c47e83ff7cf08b96b06780f77d573492263ea64bd2c06df7113158f",
+    "reviewed": "pending owner read"
+  },
+  "explanation:suggestion_lapsed_leg_closed": {
+    "sha256": "070461f4771a386eb9f33f5f007b059d883c010aa4c491314b7fd9b2bc700d8a",
+    "reviewed": "pending owner read"
+  },
+  "explanation:alert_closed_leg_closed": {
+    "sha256": "67c68e2b9e0abccd48d35293e903c74a291a058912e3d25e18cbdef84698c9f2",
+    "reviewed": "pending owner read"
+  },
+  "explanation:exit_record_leaves_sold_bare": {
+    "sha256": "b04f49de35f5504adc40dde17c468826cb9971714d4ff0ab14879a65745691ad",
+    "reviewed": "pending owner read"
+  },
+  "explanation:exit_risk_then_record": {
+    "sha256": "aee66174532e7db81368dc7081ff95fb8cb3c826c5019eaf4a1740d222599d6e",
+    "reviewed": "pending owner read"
+  },
   "paper_exit_exceeds_open": {
     "sha256": "48481cc6051e506219f075f2f237cfa09016f756b94d09575b7783418f5881b6",
     "reviewed": "owner read 2026-11-02 (accepted after independent screen, not read line by line)"
@@ -2564,8 +2584,8 @@
     "reviewed": "owner read 2026-10-31 (accepted after independent screen, not read line by line)"
   },
   "explanation:adjust_cmp_row_delta": {
-    "sha256": "c20b3af1b7bbb5a8ceae925e2c2824086f413d8cdef42dee851db77b9bd2df9e",
-    "reviewed": "owner read 2026-10-31 (accepted after independent screen, not read line by line)"
+    "sha256": "a23eb7c61ad4f95546d9cbd9d6788603cc7730c5c25d08247d1a3aa7e43afe55",
+    "reviewed": "pending owner read"
   },
   "explanation:adjust_cmp_row_gamma": {
     "sha256": "bd120192acaf14c9b8d09f8121cd4d1595efe8fd9d1cc4c267ccf7490cb8d9df",
@@ -2668,8 +2688,8 @@
     "reviewed": "owner read 2026-10-31 (accepted after independent screen, not read line by line)"
   },
   "labels:adjustment_criterion": {
-    "sha256": "18d40a3500d29de6275cb42f1893c4d6f64eb6c7573d7ca96fa70de3d7e6f7ef",
-    "reviewed": "owner read 2026-11-01 (GC-MU texts approved as recommended, in chat; not read line by line)"
+    "sha256": "b2809921eadbb9e66c0223d6990e01ea7e05b40bde4c92c8edf278abcdc662b3",
+    "reviewed": "pending owner read"
   },
   "labels:adjustment_leader": {
     "sha256": "5dc4b89d6cef405eb73bfef8fc28479c4c89cb733a92a717a4d7e7a248d33b0e",
@@ -4828,7 +4848,7 @@
     "reviewed": "pending owner read"
   },
   "explanation:adjust_wc_row_net_delta": {
-    "sha256": "c20b3af1b7bbb5a8ceae925e2c2824086f413d8cdef42dee851db77b9bd2df9e",
+    "sha256": "a23eb7c61ad4f95546d9cbd9d6788603cc7730c5c25d08247d1a3aa7e43afe55",
     "reviewed": "pending owner read"
   },
   "explanation:adjust_wc_dir_up": {
@@ -6177,6 +6197,70 @@
   },
   "adjust_roll_cleared_delta_alert": {
     "sha256": "f77ba7d0781551093543c8ad046dc5c97ef9000d920a8f1425e33dcbef2c435a",
+    "reviewed": "pending owner read"
+  },
+  "explanation:adjust_quiet_t_01_le_beyond_ce": {
+    "sha256": "da9e87a33362b15309db583cb75d5de63fe2d08e8462b97b0954b4a49b778b55",
+    "reviewed": "pending owner read"
+  },
+  "explanation:adjust_quiet_t_01_le_beyond_pe": {
+    "sha256": "22d085590d7647284b81cb55aee3cef67332007368fcdd1481e0f1e9ed17ee9a",
+    "reviewed": "pending owner read"
+  },
+  "explanation:adjust_quiet_t_01_ge_beyond_ce": {
+    "sha256": "49bb94c81d88657c5df78a0d65d7df38994d3306f195c0145ede749ff32569e9",
+    "reviewed": "pending owner read"
+  },
+  "explanation:adjust_quiet_t_01_ge_beyond_pe": {
+    "sha256": "0bb738b2af40f315c28122a32a44cae5662118e90d2a66725d0d075bc64092ec",
+    "reviewed": "pending owner read"
+  },
+  "explanation:adjust_quiet_t_01_lt_beyond_ce": {
+    "sha256": "4508ae1d0077057b2f055c577aaea2cb9f21a7ac80b7d790e3bcc160bf1f821b",
+    "reviewed": "pending owner read"
+  },
+  "explanation:adjust_quiet_t_01_lt_beyond_pe": {
+    "sha256": "0db8217840134d33a0957bdaffc3a0da78f758d94e324ca68e0be7bdd6c0418d",
+    "reviewed": "pending owner read"
+  },
+  "explanation:adjust_quiet_side_put": {
+    "sha256": "8189b356a00e85336a752e7a3d1e4843dff9e0836558da56891765dc23b14971",
+    "reviewed": "pending owner read"
+  },
+  "explanation:adjust_quiet_side_call": {
+    "sha256": "2540af575f8c83a6cee8c4c7b6d0f5de5e44c7c5b3c1ab5b802e3f9365946996",
+    "reviewed": "pending owner read"
+  },
+  "explanation:summary_lose_at_most_exit_now": {
+    "sha256": "c30ec5604d1b2b849047ffef590aeadecb67a7a329ae68920b277bdcaabbc7ef",
+    "reviewed": "pending owner read"
+  },
+  "explanation:placed_worst_result_exit_now": {
+    "sha256": "c2de73983f270b9e8c1a5cfd53608955a24545602c09bbba65783a4a0cf0cbdd",
+    "reviewed": "pending owner read"
+  },
+  "explanation:summary_make_under_half": {
+    "sha256": "e4237bd69c02309708295dd610c784e873b01ac1d22927a94a6cd1d06ff0e9a2",
+    "reviewed": "pending owner read"
+  },
+  "explanation:summary_make_under_half_before_charges": {
+    "sha256": "3af9222f84e9a45b02bb7603c1e69b2d2d38754b2f005a95dcd16d753c2bfc53",
+    "reviewed": "pending owner read"
+  },
+  "explanation:whole_start_regions_exit_now": {
+    "sha256": "23e88cfbc4dfb22a1b49caff48f1ca8abc17789b9b5f51ad520dd9c14297a0e3",
+    "reviewed": "pending owner read"
+  },
+  "explanation:whole_start_touch_exit_now": {
+    "sha256": "b833017d0bb05c84d517912468c8e200bb38a43ea65179f1b07e6e195ae39e87",
+    "reviewed": "pending owner read"
+  },
+  "explanation:whole_start_everywhere_exit_now": {
+    "sha256": "7eea7301c29109ab2fa412c36b506856c1288ddaf09bdd211799cdeaa86bb42d",
+    "reviewed": "pending owner read"
+  },
+  "explanation:whole_start_never_exit_now": {
+    "sha256": "0a33a59df688cae48c0ef6b69f1feacce3f7c11138f8d40791e49afbcfef8414",
     "reviewed": "pending owner read"
   }
 }

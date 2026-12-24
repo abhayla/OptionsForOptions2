@@ -224,6 +224,83 @@ async def refuse_real_position(db: Any, strategy_id: int, orders: Sequence[Any])
 refuse_real_exit = refuse_real_position  # the I-158 name (tracking exit, tests)
 
 
+def bare_grown(stored: Sequence[Any], new: Sequence[Any], terms: Any) -> dict[Any, int]:
+    """ADR-330 (71), the one rule, used by paper's refusal and a record's warning: {option type: bare sold units after}
+    for each type where an order that sells out bought lots leaves more sold units bare than BOTH before it AND the
+    same order without those sales. Empty when nothing grows, or a future leg makes it uncountable."""
+    from ofo.engine.extremes import naked_sold  # noqa: PLC0415
+
+    kept = [*stored, *(o for o in new if not (o.kind == "exit" and o.side == "SELL"))]
+    after, was, without = (naked_sold(rows, terms) for rows in ([*stored, *new], stored, kept))
+    if after is None or was is None or without is None:
+        return {}
+    return {k: after[k] for k in after if after[k] > max(was[k], without[k])}
+
+
+def cannot_be_traded(state: str, contract: tuple, at: Any) -> bool:
+    """A contract no exit order can close any more: not live in the catalogue, or past its expiry at ``at``."""
+    from ofo.reconciliation.settlement import is_expired  # noqa: PLC0415
+
+    from ofo_app import tracked_contracts  # noqa: PLC0415
+    return state != tracked_contracts.LIVE or is_expired(contract, at)
+
+
+async def open_units_for_user(db: Any, user_ref: str, strategy_id: int) -> dict[int, tuple[str, int]]:
+    """What a real position still has open by the user's own records: {contract: (closing side, units)}."""
+    from ofo_app import real_action_store, strategy_store  # noqa: PLC0415 - they import the route layer
+    saved = (await strategy_store.load(db, user_ref, strategy_id)).saved
+    return await real_action_store.still_open(db, strategy_id, saved, by_user=True)
+
+
+def open_position_orders(open_units: Mapping[int, tuple[str, int]], price: Decimal, at: Any) -> list[Any]:
+    """``open_units_for_user`` as the orders that opened what is still open, for counting only (never stored)."""
+    from ofo.tracking.orderbook import PaperOrder  # noqa: PLC0415
+
+    from ofo_app import real_action_store  # noqa: PLC0415 - it imports the route layer
+    return [PaperOrder(str(c), real_action_store.closing_side(closing), units, price, "open", at)
+            for c, (closing, units) in open_units.items()]
+
+
+async def legs_open_for_user(db: Any, user_ref: str, strategy_id: int) -> frozenset[int]:
+    """The contracts the USER has not closed (``still_open`` with ``by_user``): which legs, never a quantity or a P&L.
+    The one door the alert closers ask (ADR-359), so no other module reads the records."""
+    return frozenset(await open_units_for_user(db, user_ref, strategy_id))
+
+
+async def refuse_sold_left_bare(db: Any, user_ref: str, strategy_id: int, book: Sequence[Any],  # noqa: PLR0913
+                                added: int, at: Any) -> None:
+    """ADR-330 (71): on paper, such an order is refused (``bare_grown`` is the rule: the first baseline lets an exit
+    pass beside a sale already bare, the second stops a new sale in the same order hiding a dropped bought leg).
+    A SOLD leg that can no longer be traded (expired, waiting for settlement; delisted) is left out of the count: the
+    user cannot close it, so it must not block the exit of another leg.
+    ``book`` is the stored book, its last ``added`` orders this request's.
+    A typed-in position is exempt: its exit records what was already done at the broker."""
+    from ofo_app import strategy_store, tracked_contracts  # noqa: PLC0415 - they import the route layer
+    from ofo_app.routes.paper import names_and_terms  # noqa: PLC0415 - the one reader of names and terms
+
+    new = [r.order for r in book[-added:]]
+    sells = any(o.kind == "exit" and o.side == "SELL" for o in new)  # only these drop protection
+    if not sells or await strategy_store.is_held(db, strategy_id):
+        return
+    underlying = (await strategy_store.load(db, user_ref, strategy_id)).saved.definition.underlying
+    names, terms = await names_and_terms(db, underlying, book)
+    before = [r.order.as_paper() for r in book[:-added]]
+    states = {c.contract_id: c.state for c in await tracked_contracts.resolve(
+        db, sorted({r.order.contract_id for r in book}))}
+    dead = {p.instrument_id for p in net_positions(before, {}).positions
+            if p.net_quantity < 0 and p.instrument_id in terms and cannot_be_traded(
+                states[int(p.instrument_id)], (underlying, terms[p.instrument_id].instrument,
+                                               terms[p.instrument_id].strike, terms[p.instrument_id].expiry), at)}
+    grew = bare_grown([o for o in before if o.instrument_id not in dead],
+                      [o.as_paper() for o in new if o.as_paper().instrument_id not in dead], terms)
+    if not grew:
+        return
+    net = [p for p in net_positions([r.order.as_paper() for r in book], {}).positions if p.instrument_id not in dead]
+    bare = [p.instrument_id for p in net if p.net_quantity < 0 and terms[p.instrument_id].instrument in grew]
+    raise StrategyRefused("paper_exit_leaves_sold_bare", Failure.CONFLICT,
+                          message=render("paper_exit_leaves_sold_bare", legs=tuple(str(names[c]) for c in bare)))
+
+
 async def place_checked(db: Any, user_ref: str, strategy_id: int, orders: Sequence[Any], *,  # noqa: PLR0913
                         entry: Any, ctx: Any, at: Any, reader: Any, rates: Any,
                         settings: Mapping[str, Decimal], swept: list[int] | None = None) -> tuple[Any, ...]:
@@ -236,6 +313,7 @@ async def place_checked(db: Any, user_ref: str, strategy_id: int, orders: Sequen
     await refuse_real_position(db, strategy_id, orders)
     reader = await _read_before(reader, strategy_id, rates)
     book = await paper_store.place(db, user_ref, strategy_id, orders, entry=entry, swept=swept)
+    await refuse_sold_left_bare(db, user_ref, strategy_id, book, len(orders), at)
     # ADR-330 (50)-(52): the size of every order and the total of every leg, on the stored book
     await check_order_size(db, book[:-len(orders)], [o.order for o in book[-len(orders):]], settings)
     await check_adjustment_limit(db, user_ref, strategy_id, book[:-len(orders)], [o.order for o in book[-len(orders):]],

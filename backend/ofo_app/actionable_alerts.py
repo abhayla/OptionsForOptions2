@@ -41,7 +41,7 @@ ALERT_ANSWER_REFUSED = "alert_answer_refused"
 StoreError = strategy_store.StrategyStoreError
 #: the reasons that still end an alert because the position the question is about is gone (ADR-330 (3))
 SYSTEM_REASONS = (pb.LAPSE_STRATEGY_CLOSED, pb.LAPSE_CONTRACT_EXPIRED,
-                  pb.LAPSE_NOT_MONITORED)
+                  pb.LAPSE_NOT_MONITORED, pb.LAPSE_LEG_CLOSED)
 #: the final outcome each user answer is stored with (Dismiss = continue keeps its old outcome 'dismissed')
 _OUTCOME_OF: dict[str, str] = {kinds.EXIT: "acted_on", kinds.ADD_LEGS: "acted_on",
                                kinds.CONTINUE: "dismissed", kinds.CONFIRM_NEW_SHAPE: "dismissed"}
@@ -387,9 +387,9 @@ async def close_by_system(conn: Any, user_ref: str, strategy_id: int, reason: st
         for row in rows:
             if chosen is not None and row[0] not in chosen:
                 continue
-            # ADR-330 (70): a reached stop asks until answered; "no plan / not watched" says nothing about it (the
-            # Stops panel needs no plan). It still closes with the trade or the contract
-            if reason == pb.LAPSE_NOT_MONITORED and row[4] == "real_stop_fired":
+            # ADR-330 (70), (46): a reached stop and the side-closed question ask until answered; "no plan / not
+            # watched" says nothing about them (neither is a plan rule). Both still close with the trade or the contract
+            if reason == pb.LAPSE_NOT_MONITORED and row[4] in ("real_stop_fired", kinds.SIDE_CLOSED):
                 continue
             await pb.lapse(conn, user_ref, row[0], reason, answer=kinds.CLOSED_BY_SYSTEM, answered_at=at)
             closed.append(await _get(conn, user_ref, row[0]))
@@ -435,13 +435,37 @@ async def record_held(conn: Any, user_ref: str, strategy_id: int, rule_id: str, 
     return await pb.record_held(conn, user_ref, strategy_id, rule_id, **facts)
 
 
+def expired_by(expiry: Any, today: Any) -> bool:
+    """D-30: the last expiry is before ``today`` (not ON it); an unknown expiry or day is not expired."""
+    return expiry is not None and today is not None and expiry < today
+
+
 async def close_expired(conn: Any, user_ref: str, strategy_id: int, expiry: Any, today: Any, *,  # noqa: PLR0913
                         at: datetime | None = None) -> list[Alert]:
     """D-30: a strategy whose last expiry is before ``today`` closes its open alerts as contract_expired; an unknown
     expiry or day closes nothing (never a guess)."""
-    if expiry is None or today is None or not expiry < today:
+    if not expired_by(expiry, today):
         return []
     return await close_by_system(conn, user_ref, strategy_id, pb.LAPSE_CONTRACT_EXPIRED, at=at)
+
+
+async def close_closed_leg_alerts(conn: Any, user_ref: str, strategy_id: int, at: datetime) -> list[Alert]:
+    """ADR-359: THE one place that decides which reached-stop alerts close by themselves: those of a LEG stop whose
+    leg is now fully closed (a part exit leaves it open; an index exit's alert is about the whole position and stays).
+    Call it after the exit's own answer is stored, in the same transaction."""
+    from ofo_app import paper_limit, paper_trigger_store  # noqa: PLC0415 - late, as ``answer_by_exit``
+
+    rows = (await conn.execute(_OPEN_OF_STRATEGY, {"user_ref": user_ref, "strategy_id": strategy_id})).all()
+    asked = [(a.id, a.rule_id) for a in [await _get(conn, user_ref, r[0]) for r in rows if r[4] == "real_stop_fired"]]
+    if not asked:
+        return []
+    legs = {f"stop.{r.trigger.id}": r.trigger.contract_id for r in await paper_trigger_store.list_for(conn, strategy_id)
+            if r.trigger.kind == "leg_stop"}
+    still = await paper_limit.legs_open_for_user(conn, user_ref, strategy_id)
+    ids = [i for i, rule in asked if rule in legs and legs[rule] not in still]
+    if not ids:
+        return []
+    return await close_by_system(conn, user_ref, strategy_id, pb.LAPSE_LEG_CLOSED, at=at, ids=ids)
 
 
 async def unanswered(conn: Any, user_ref: str) -> list[Alert]:

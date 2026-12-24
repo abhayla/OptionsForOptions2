@@ -64,7 +64,7 @@ export function planBasisText(summary) {
   if (!summary || (!shown('profit') && !shown('loss'))) return null
   return summary.charges != null ? PLAN_BASIS_AFTER_CHARGES_TEXT : PLAN_BASIS_BEFORE_CHARGES_TEXT
 }
-const OPEN_LEGS_PREFIX = 'Open legs only: the booked P&L is not included. '
+export const OPEN_LEGS_PREFIX = 'Open legs only: the booked P&L is not included. '
 /** D-11 (ADR-209): the line under the tiles of a paper trade with the Add Booked switch OFF: they are the open legs alone. */
 export const OPEN_LEGS_ONLY_TEXT = OPEN_LEGS_PREFIX + PLAN_BASIS_AFTER_CHARGES_TEXT
 /** The same line when the served summary has no charges figure (no rates, a futures leg): the tiles are before charges. */

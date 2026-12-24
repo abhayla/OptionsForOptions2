@@ -29,15 +29,15 @@ RATES = ChargeRates(
     stamp_buy_rate=D("0.00003"), gst_rate=D("0.18"), read_on=date(2026, 10, 15), source_url="https://zerodha.com/charges")
 
 
-def _strategy(legs, lot):
-    return Strategy(tuple(Leg(Action(x.side), Instrument(x.type), x.strike, x.expiry, x.lots * lot, x.entry)
+def _strategy(legs):
+    return Strategy(tuple(Leg(Action(x.side), Instrument(x.type), x.strike, x.expiry, x.lots * x.lot, x.entry)
                           for x in legs)) if legs else None
 
 
-def _exit_charges(legs, lot, segment):
+def _exit_charges(legs, segment):
     if not legs:
         return D(0)
-    orders = [ChargeOrder(segment, "SELL" if x.side == "BUY" else "BUY", x.lots * lot, x.entry) for x in legs]
+    orders = [ChargeOrder(segment, "SELL" if x.side == "BUY" else "BUY", x.lots * x.lot, x.entry) for x in legs]
     return to_paise_up(charges_for_orders(orders, RATES).total)
 
 
@@ -55,17 +55,17 @@ def build(sid: str):
         adj = to_paise_up(charges_for_orders(orders, RATES).total) if orders else D(0)
         booked = D(sc["expected"]["approach_after"][a]["booked_pnl"])
         try:
-            whole = whole_trade_after(_strategy(built.after, position.lot), booked_pnl=booked,
+            whole = whole_trade_after(_strategy(built.after), booked_pnl=booked,
                                       paid_charges=PAID, adjustment_charges=adj,
-                                      open_exit_charges=_exit_charges(built.after, position.lot, segment))
+                                      open_exit_charges=_exit_charges(built.after, segment))
         except MultiExpiryError:  # A-04 spans two expiries: no After, the engine's own reason (as price_after)
             cols.append(Column(built, None, render_explanation("adjust_needs_one_expiry"), True,
                                MarginRead(D("100000")), adj))
             continue
         cols.append(Column(built, whole, None, True, MarginRead(D("100000"))))
-    before = whole_trade_after(_strategy(position.legs, position.lot), booked_pnl=D(sc["position"]["booked_pnl"]),
+    before = whole_trade_after(_strategy(position.legs), booked_pnl=D(sc["position"]["booked_pnl"]),
                                paid_charges=PAID, adjustment_charges=D(0),
-                               open_exit_charges=_exit_charges(position.legs, position.lot, segment))
+                               open_exit_charges=_exit_charges(position.legs, segment))
     ctx = Context(position, spot, chain, RATES, False, MarginRead(D("100000")), greeks_of(sc),
                   sc["position"]["adjustments_used"], PREFS.compare)
     return sc, cols, ctx, before

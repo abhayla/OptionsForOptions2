@@ -39,6 +39,20 @@
             "title": "Exit Leg Closed",
             "type": "boolean"
           },
+          "exit_open_legs": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exit Open Legs"
+          },
           "fired_at": {
             "format": "date-time",
             "title": "Fired At",
@@ -13641,6 +13655,24 @@
         "title": "PositionsOut",
         "type": "object"
       },
+      "PreferenceChoiceOut": {
+        "additionalProperties": false,
+        "properties": {
+          "value": {
+            "title": "Value",
+            "type": "string"
+          },
+          "words": {
+            "title": "Words"
+          }
+        },
+        "required": [
+          "value",
+          "words"
+        ],
+        "title": "PreferenceChoiceOut",
+        "type": "object"
+      },
       "PreferenceHistoryOut": {
         "additionalProperties": false,
         "properties": {
@@ -13674,6 +13706,13 @@
           "admin_default": {
             "title": "Admin Default",
             "type": "string"
+          },
+          "choices": {
+            "items": {
+              "$ref": "#/components/schemas/PreferenceChoiceOut"
+            },
+            "title": "Choices",
+            "type": "array"
           },
           "history": {
             "items": {
@@ -13748,7 +13787,8 @@
           "min",
           "max",
           "since",
-          "history"
+          "history",
+          "choices"
         ],
         "title": "PreferenceOut",
         "type": "object"
@@ -23930,7 +23970,7 @@
     },
     "/paper/strategies/{strategy_id}/exit-risk": {
       "get": {
-        "description": "Read only, nothing stored. The WHOLE prepared basket (exits and entries) is judged on the legs after all of it.\nBad input is refused (422), an engine error is cannot_tell, never \"no\". When an exit price cannot be read the\nanswer is judged without any Max Loss figure (never a stand-in price) and shows none.",
+        "description": "The basket's risk (``_basket_risk``), and for a typed-in or sent position the sentence naming the sold lots it\nleaves with no bought option (ADR-330 (71)): added to what the risk answer already says, never in place of it.",
         "operationId": "paper_exit_risk_paper_strategies__strategy_id__exit_risk_get",
         "parameters": [
           {

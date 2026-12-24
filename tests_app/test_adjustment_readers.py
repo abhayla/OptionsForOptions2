@@ -645,7 +645,7 @@ def _grid(expiries, unlisted=()):
         for k in range(21000, 26001, 50):
             for t in ("CE", "PE"):
                 sym = f"N{e:%m%d}{k}{t}"
-                rows.append(ChainRow(D(k), t, e, sym, listed=(t, k) not in unlisted))
+                rows.append(ChainRow(D(k), t, e, sym, listed=(t, k) not in unlisted, lot=65))
                 ids[sym] = f"NFO:{sym}"
     return rows, ids
 
@@ -656,9 +656,9 @@ def _strikes(out, ids, kind, expiry):
 
 
 def _ic(expiry=NEAR):
-    legs = tuple(PositionLeg(s, t, D(k), expiry, 1, D(10), f"L{k}{t}") for s, t, k in
+    legs = tuple(PositionLeg(s, t, D(k), expiry, 1, D(10), f"L{k}{t}", lot=65) for s, t, k in
                  (("BUY", "PE", 22500), ("SELL", "PE", 22700), ("SELL", "CE", 23500), ("BUY", "CE", 23700)))
-    return Position("NIFTY", 65, "weekly", expiry, legs)
+    return Position("NIFTY", "weekly", expiry, legs)
 
 
 def test_gcic1_r5_delta_reach_walks_to_one_past_the_fit_plus_the_wing_shift():

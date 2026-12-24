@@ -627,7 +627,7 @@ describe('W-148 (REQ-076 AC-3, AC-6): the live push still matches after a leg ed
     FakeSocket.index = []
     const readLegs = replyLegs.map((l) => ({ ...l, included: true })) // the read on load changes no tick
     apiAnswer = (body) => Promise.resolve({ data: body?.edit?.control === 'read' ? { legs: readLegs, shape_name: null, outcome: null }
-      : body?.edit ? { legs: replyLegs, shape_name: null, outcome: THREE } : COMPUTED })
+      : body?.edit ? { legs: replyLegs, shape_name: null, outcome: THREE } : body.legs.length === 3 ? THREE : COMPUTED })
     const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/strategy/builder', component: StrategyBuilderPage }] })
     await router.push({ path: '/strategy/builder', query: { draft: JSON.stringify(DRAFT) } })
     await router.isReady()
@@ -638,7 +638,7 @@ describe('W-148 (REQ-076 AC-3, AC-6): the live push still matches after a leg ed
     await w.findComponent({ name: 'LegList' }).vm.$emit('edit', { control: 'include', index: 0, included: false })
     await flushPromises()
     expect(apiCalls.filter((c) => c.body?.edit && c.body.edit.control !== 'read')).toHaveLength(1) // the read on load is not an edit
-    expect(w.text()).toContain('THREE LEGS') // the reply's outcome is on screen without a second outcome request
+    expect(w.text()).toContain('THREE LEGS') // the outcome route's answer for the three legs is on screen
     const told = JSON.parse(FakeSocket.all.at(-1).sent.at(-1))
     expect(told.legs.map((l) => l.instrument_id)).toEqual(real.legs.slice(1).map((l) => l.instrument_id))
     FakeSocket.all.at(-1).serverOpen()
@@ -661,13 +661,20 @@ describe('REQ-119 23b core: the newest edit wins on the mounted page, out of ord
   outcome: { ...real, legs: real.legs.map((l, i) => (i === 0 ? { ...l, instrument_id: id } : l)), summary: { ...real.summary, what_can_i_lose: label } } })
   const parked = [] // the edit requests (and, when parkOutcome is set, the outcome requests) in flight, each with its resolver, rejecter and abort signal
   let parkOutcome = false
+  // the outcome route's answer for the legs asked: its sentence names the leg set, so a dropped edit reply's legs would show
+  const LABELS = { 'NSE_FO:44625': 'REPLY TWO', 'NSE_FO:44626': 'REPLY ONE' }
+  const outcomeFor = (body) => {
+    const id = body.legs[0].instrument_id
+    return { ...real, legs: real.legs.map((l, i) => (i === 0 ? { ...l, instrument_id: id } : l)),
+      summary: { ...real.summary, what_can_i_lose: LABELS[id] ?? real.summary.what_can_i_lose } }
+  }
   async function openRig() {
     vi.stubGlobal('WebSocket', FakeSocket)
     apiCalls.length = 0
     parked.length = 0
     parkOutcome = false
     apiAnswer = (body, url, opts) => {
-      if (url === '/strategies/outcome' && !parkOutcome) return Promise.resolve({ data: { ...real, seq: body.seq } })
+      if (url === '/strategies/outcome' && !parkOutcome) return Promise.resolve({ data: { ...outcomeFor(body), seq: body.seq } })
       if (url !== '/strategies/outcome' && body.edit.control === 'read') return Promise.resolve({ data: { ...REPLY('read', real.legs[0].instrument_id), outcome: null, seq: body.seq } })
       return new Promise((resolve, reject) => {
         const signal = opts?.signal
@@ -709,7 +716,7 @@ describe('REQ-119 23b core: the newest edit wins on the mounted page, out of ord
     await flushPromises()
     parked[1].answer(REPLY('REPLY TWO', 'NSE_FO:44625'))
     await flushPromises()
-    parked[0].answer(REPLY('REPLY ONE', 'NSE_FO:44625'))
+    parked[0].answer(REPLY('REPLY ONE', 'NSE_FO:44626'))
     await flushPromises()
     expect(await loseLine(w)).toBe('REPLY TWO')
     expect(await seen(w)).not.toContain('REPLY ONE')
@@ -725,7 +732,7 @@ describe('REQ-119 23b core: the newest edit wins on the mounted page, out of ord
     parked[1].answer(REPLY('REPLY TWO', 'NSE_FO:44625'))
     await flushPromises()
     expect(await loseLine(w)).toBe('REPLY TWO')
-    parked[0].answer(REPLY('REPLY ONE', 'NSE_FO:44625'))
+    parked[0].answer(REPLY('REPLY ONE', 'NSE_FO:44626'))
     await flushPromises()
     expect(await loseLine(w)).toBe('REPLY TWO')
     expect(parked[0].signal?.aborted).toBe(true)
@@ -764,7 +771,7 @@ describe('REQ-119 23b core: the newest edit wins on the mounted page, out of ord
   const edits = () => parked.filter((p) => p.url !== '/strategies/outcome')
   const outcomes = () => parked.filter((p) => p.url === '/strategies/outcome')
 
-  it('P1 core: leg-edit reply first, then the newer Estimated Now request: no at-expiry numbers, newer request kept, Execute waits', async () => {
+  it('P1 core: leg-edit reply first while an Estimated Now request is out: no at-expiry numbers, the new legs are asked in that view, Execute waits', async () => {
     const w = await openRig()
     await w.findAll('[data-testid="strike-plus"]')[0].trigger('click')
     await flushPromises()
@@ -772,48 +779,30 @@ describe('REQ-119 23b core: the newest edit wins on the mounted page, out of ord
     choose(w, ESTIMATED)
     await flushPromises()
     const [edit] = edits()
-    const [newer] = outcomes()
+    const [older] = outcomes() // sent with the legs before the edit
     edit.answer(REPLY('LEG-EDIT REPLY (at_expiry)', 'NSE_FO:44625'))
     await flushPromises()
     expect(await seen(w)).not.toContain('LEG-EDIT REPLY (at_expiry)')
-    expect(newer.signal.aborted).toBe(false)
-    // AC-4 (combined check F): while the matching numbers are awaited the previous block stays mounted, marked updating,
-    // never as current; the leg-edit reply's numbers are not drawn (asserted above)
+    expect(older.signal.aborted).toBe(true)
+    expect(outcomes()).toHaveLength(2)
+    const newer = outcomes()[1]
+    expect(newer.body.legs[0].instrument_id).toBe('NSE_FO:44625')
+    expect(newer.body.view).toBe('estimated_now')
+    // AC-4 (combined check F): while the matching numbers are awaited the previous block stays mounted, marked updating
     expect(w.get('[data-testid="numbers"]').attributes('data-updating')).toBe('true')
     expect(executeWaits(w)).toBe(true)
-    newer.answer(estimatedBody('OUTCOME estimated_now (old legs)', 'NSE_FO:44625'))
-    await flushPromises()
-    expect(w.get('[data-testid="numbers"]').attributes('data-updating')).toBe('false')
-    expect(await loseLine(w)).toBe('OUTCOME estimated_now (old legs)')
-    expect(actions(w).props('executeRefusal')).toBeNull()
-    w.unmount()
-  })
-
-  it('an outcome reply made for the legs before the edit is dropped and asked again for the new legs', async () => {
-    const w = await openRig()
-    await w.findAll('[data-testid="strike-plus"]')[0].trigger('click')
-    await flushPromises()
-    parkOutcome = true
-    choose(w, ESTIMATED)
-    await flushPromises()
-    const [edit] = edits()
-    edit.answer(REPLY('LEG-EDIT REPLY', 'NSE_FO:44625'))
-    await flushPromises()
-    outcomes()[0].answer(estimatedBody('OLD LEGS', real.legs[0].instrument_id)) // sent with the legs before the edit
+    older.answer(estimatedBody('OLD LEGS', real.legs[0].instrument_id)) // dropped by its seq
     await flushPromises()
     expect(await seen(w)).not.toContain('OLD LEGS')
-    expect(outcomes()).toHaveLength(2)
-    expect(outcomes()[1].body.legs[0].instrument_id).toBe('NSE_FO:44625')
-    expect(outcomes()[1].body.view).toBe('estimated_now')
-    expect(executeWaits(w)).toBe(true)
-    outcomes()[1].answer(estimatedBody('NEW LEGS', 'NSE_FO:44625'))
+    newer.answer(estimatedBody('NEW LEGS', 'NSE_FO:44625'))
     await flushPromises()
+    expect(w.get('[data-testid="numbers"]').attributes('data-updating')).toBe('false')
     expect(await loseLine(w)).toBe('NEW LEGS')
     expect(actions(w).props('executeRefusal')).toBeNull()
     w.unmount()
   })
 
-  it('edit while on Estimated Now, no race: the request carries the view and no at-expiry numbers are ever drawn', async () => {
+  it('edit while on Estimated Now, no race: both requests carry the view and the leg-edit reply\'s numbers are never drawn', async () => {
     const w = await openRig()
     choose(w, ESTIMATED)
     await flushPromises()
@@ -822,7 +811,13 @@ describe('REQ-119 23b core: the newest edit wins on the mounted page, out of ord
     const [edit] = edits()
     expect(edit.body.view).toBe('estimated_now')
     expect(edit.body.range_start).toBeUndefined() // the server's leg-edit has no range field
-    edit.answer({ ...REPLY('ESTIMATED NOW', 'NSE_FO:44625'), outcome: estimatedBody('ESTIMATED NOW', 'NSE_FO:44625') })
+    parkOutcome = true
+    edit.answer(REPLY('LEG-EDIT REPLY', 'NSE_FO:44625'))
+    await flushPromises()
+    expect(await seen(w)).not.toContain('LEG-EDIT REPLY')
+    expect(outcomes()).toHaveLength(1)
+    expect(outcomes()[0].body.view).toBe('estimated_now')
+    outcomes()[0].answer(estimatedBody('ESTIMATED NOW', 'NSE_FO:44625'))
     await flushPromises()
     expect(await loseLine(w)).toBe('ESTIMATED NOW')
     expect(actions(w).props('executeRefusal')).toBeNull()

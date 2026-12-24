@@ -23,7 +23,7 @@ from __future__ import annotations
 import dataclasses
 import datetime
 import re
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from decimal import Context, Decimal, DivisionByZero, Inexact, InvalidOperation, Overflow, localcontext
 from fractions import Fraction
@@ -125,17 +125,18 @@ class GammaFigures:
 @dataclass(frozen=True)
 class HeldLeg:
     """One open option leg as S-02 reads it (GC-IC1 6a): its per-unit engine Greeks (``None`` = not available),
-    BUY / SELL, and its lots."""
+    BUY / SELL, its lots and its own contract's lot size (``None`` = not available)."""
 
     greeks: Greeks | None
     side: str
     lots: int
+    lot: int | None = field(kw_only=True)
 
 
 @dataclass(frozen=True)
 class OpenLeg:
     """One open option leg as T-05 / T-06b / T-08 read it (ADR-280): CE / PE, BUY / SELL, strike, lots, the entry
-    price and the last price per unit (``None`` = not available)."""
+    price, the last price per unit and its own contract's lot size (``None`` = not available)."""
 
     kind: str  # "CE" / "PE"
     side: str  # "BUY" / "SELL"
@@ -143,6 +144,7 @@ class OpenLeg:
     lots: int
     entry: Decimal | None
     ltp: Decimal | None
+    lot: int | None = field(kw_only=True)
 
 
 @dataclass(frozen=True)
@@ -203,7 +205,6 @@ class StrategyState:
     s12_percent: Decimal | None = None
     #: ADR-280: the 12 new iron condor triggers' inputs (the app fills them; None = not read, so "not checked")
     open_legs: tuple[OpenLeg, ...] | None = None
-    lot_size: int | None = None
     underlying: str | None = None  # "NIFTY" / "SENSEX"
     entry_spot: Decimal | None = None
     expiry: datetime.date | None = None
@@ -744,34 +745,39 @@ def _t14(c: _Ctx) -> Hit:
 
 # ---- ADR-280: the 12 new iron condor triggers -------------------------------------------------------------------
 def _t04(c: _Ctx) -> Hit:
-    """ADR-280 (1): |net delta in lots| / lots of the largest leg (S-02's engine measure), >= the limit."""
+    """ADR-280 (1), ADR-348: |net delta| / units of the largest leg (S-02's engine measure), >= the limit."""
     held = c.state.held
     if not held or any(x.greeks is None for x in held):
         raise _Missing(MISSING_LEG_DELTA)  # never a missing delta read as 0
+    _need_lot_sizes(held)
     try:
-        pair = ratios.net_delta_per_lot(tuple((x.greeks, Action(x.side), x.lots) for x in held if x.greeks))
+        pair = ratios.net_delta_per_lot(tuple((x.greeks, Action(x.side), x.lots, x.lot) for x in held if x.greeks))
     except ValueError:
         raise _Missing(MISSING_LEG_DELTA) from None
     return _compare(c, "T-04", *pair)
 
 
-def _open_legs(c: _Ctx) -> tuple[tuple[OpenLeg, ...], int]:
+def _need_lot_sizes(legs: Sequence[HeldLeg | OpenLeg]) -> None:
+    """Every leg's own lot size is known; one that is not -> not checked, never another leg's lot size."""
+    if any(type(x.lot) is not int or x.lot <= 0 for x in legs):
+        raise _Missing(f"{P}missing_lot_size")
+
+
+def _open_legs(c: _Ctx) -> tuple[OpenLeg, ...]:
     legs = c.state.open_legs
     if not legs:
         raise _Missing(f"{P}missing_open_legs")
-    lot_size = _need(c.state.lot_size, "lot_size")
-    if type(lot_size) is not int or lot_size <= 0:
-        raise _Missing(f"{P}missing_lot_size")
-    return legs, lot_size
+    _need_lot_sizes(legs)
+    return legs
 
 
 def _t05(c: _Ctx) -> Hit:
     """ADR-280 (2): the larger side's value / the smaller's (SELL LTP - BUY LTP, x units, per CE / PE side)."""
-    legs, lot_size = _open_legs(c)
+    legs = _open_legs(c)
     if any(x.ltp is None for x in legs):
         raise _Missing(f"{P}missing_leg_price")
     try:
-        pair = ratios.side_value_ratio(tuple((x.kind, Action(x.side), x.lots, x.ltp) for x in legs), lot_size)
+        pair = ratios.side_value_ratio(tuple((x.kind, Action(x.side), x.lots, x.lot, x.ltp) for x in legs))
     except ValueError:
         raise _Missing(f"{P}side_value_not_positive") from None
     return _compare(c, "T-05", *pair)
@@ -779,12 +785,12 @@ def _t05(c: _Ctx) -> Hit:
 
 def _t06b(c: _Ctx) -> Hit:
     """ADR-280 (3): loss (max(-pnl, 0)) / the credit received (net entry premium x units); no credit -> not checked."""
-    legs, lot_size = _open_legs(c)
+    legs = _open_legs(c)
     if any(x.entry is None for x in legs):
         raise _Missing(f"{P}missing_leg_entry")
     pnl = _need(c.state.pnl, "pnl")
     try:
-        credit = ratios.credit_received(tuple((Action(x.side), x.lots, x.entry) for x in legs), lot_size)
+        credit = ratios.credit_received(tuple((Action(x.side), x.lots, x.lot, x.entry) for x in legs))
         pair = ratios.loss_per_credit(pnl, credit)
     except ValueError:
         raise _Missing(f"{P}no_credit") from None
@@ -855,35 +861,32 @@ def _t12(c: _Ctx) -> Hit:
     return _compare(c, "T-12", abs(spot - entry_spot), sd)
 
 
-def _held_total(c: _Ctx) -> tuple[Greeks, int]:
-    """The position's Greeks summed in lots (per unit x lots x sign) and the lot size; their product is rupees."""
+def _held_total(c: _Ctx) -> Greeks:
+    """The position's Greeks in rupees: per unit x lots x each leg's own lot size x sign, summed (the engine)."""
     held = c.state.held
     if not held or any(x.greeks is None for x in held):
         raise _Missing(f"{P}missing_leg_greeks")
-    lot_size = _need(c.state.lot_size, "lot_size")
-    if type(lot_size) is not int or lot_size <= 0:
-        raise _Missing(f"{P}missing_lot_size")
+    _need_lot_sizes(held)
     try:
-        total = ratios.position_total(tuple((x.greeks, Action(x.side), x.lots) for x in held if x.greeks))
+        return ratios.position_total(tuple((x.greeks, Action(x.side), x.lots, x.lot) for x in held if x.greeks))
     except ValueError:
         raise _Missing(f"{P}missing_leg_greeks") from None
-    return total, lot_size
 
 
 def _t14t(c: _Ctx) -> Hit:
     """ADR-280 (8): theta per calendar day in rupees x 100 / premium left, <= the limit (decay too slow)."""
-    total, lot_size = _held_total(c)
+    total = _held_total(c)
     left = _need(c.state.premium_left, "premium_left")
     if left <= 0:
         raise _Missing(f"{P}no_premium_left")
-    return _compare(c, "T-14t", total.theta * lot_size * _HUNDRED, left)
+    return _compare(c, "T-14t", total.theta * _HUNDRED, left)
 
 
 def _t14v(c: _Ctx) -> Hit:
     """ADR-280 (9): the loss a +1 volatility point would cause (max(-vega in rupees, 0)) x 100 / max profit."""
-    total, lot_size = _held_total(c)
+    total = _held_total(c)
     max_profit = _finite(c.state.max_profit, "max_profit")
-    return _compare(c, "T-14v", max(-total.vega * lot_size, Decimal(0)) * _HUNDRED, max_profit)
+    return _compare(c, "T-14v", max(-total.vega, Decimal(0)) * _HUNDRED, max_profit)
 
 
 def _t15(c: _Ctx) -> Hit:
@@ -1748,7 +1751,7 @@ def _trending_day(body: Mapping, state: StrategyState, why: str | None) -> DayAn
     if not state.held or any(x.greeks is None or x.greeks.delta is None for x in state.held):
         return DayAnswer(rid, SITUATION_ACTION, reason=MISSING_LEG_DELTA)  # never a missing delta read as 0
     try:
-        num, den = ratios.net_delta_per_lot(tuple((x.greeks, Action(x.side), x.lots) for x in state.held))
+        num, den = ratios.net_delta_per_lot(tuple((x.greeks, Action(x.side), x.lots, x.lot) for x in state.held))
     except ValueError:
         return DayAnswer(rid, SITUATION_ACTION, reason=MISSING_LEG_DELTA)
     hit = _exact(rid, num, den, state.s02_delta_per_lot, "ge")

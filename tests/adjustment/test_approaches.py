@@ -62,11 +62,11 @@ def inputs(sc: dict) -> tuple[Position, list[ChainRow], D]:
             rows.append(ChainRow(D(r["strike"]), r["type"], datetime.date.fromisoformat(c["expiry"]),
                                  r["tradingsymbol"], None if gone else _d(r["ltp"]), None if gone else _d(r["bid"]),
                                  None if gone else _d(r["ask"]), _d(r["delta"]), r["listed"], r["tradable"],
-                                 r["low_oi"]["state"], r["low_oi"]["blocked"], health=health(sc)))
+                                 r["low_oi"]["state"], r["low_oi"]["blocked"], health=health(sc), lot=sc["lot"]))
     legs = tuple(PositionLeg(x["side"], x["type"], D(x["strike"]), datetime.date.fromisoformat(x["expiry"]), x["lots"],
-                             D(x["entry"]), x["tradingsymbol"]) for x in sc["position"]["legs"])
+                             D(x["entry"]), x["tradingsymbol"], lot=sc["lot"]) for x in sc["position"]["legs"])
     today = datetime.date.fromisoformat(sc["clock"]["ist"][:10])
-    return (Position(sc["underlying"], sc["lot"], sc["expiry_kind"], today, legs, D(sc["position"]["booked_pnl"])),
+    return (Position(sc["underlying"], sc["expiry_kind"], today, legs, D(sc["position"]["booked_pnl"])),
             rows, D(sc["market"]["spot"]))
 
 
@@ -269,18 +269,18 @@ def test_adr241_stale_ltps_never_price_a_trade_on_a_live_book(sid):
 
 
 def _synthetic(strikes, expiry, kind_rows=("CE", "PE")):
-    return [ChainRow(D(k), t, expiry, f"NIFTY26N03{k}{t}", D("10.00"), D("9.95"), D("10.05"))
+    return [ChainRow(D(k), t, expiry, f"NIFTY26N03{k}{t}", D("10.00"), D("9.95"), D("10.05"), lot=65)
             for k in strikes for t in kind_rows]
 
 
 def test_a01_that_would_cross_the_other_short_is_refused():
     """Attack 2: a narrow condor (-23000 PE / -23100 CE): A-01 to 200 below a market above the call short would put the put short above the call."""
     expiry = datetime.date(2026, 11, 3)
-    legs = (PositionLeg("BUY", "PE", D("22800"), expiry, 2, D("5"), "p1"),
-            PositionLeg("SELL", "PE", D("23000"), expiry, 2, D("20"), "p2"),
-            PositionLeg("SELL", "CE", D("23100"), expiry, 2, D("20"), "c1"),
-            PositionLeg("BUY", "CE", D("23300"), expiry, 2, D("5"), "c2"))
-    position = Position("NIFTY", 65, "weekly", datetime.date(2026, 11, 2), legs)
+    legs = (PositionLeg("BUY", "PE", D("22800"), expiry, 2, D("5"), "p1", lot=65),
+            PositionLeg("SELL", "PE", D("23000"), expiry, 2, D("20"), "p2", lot=65),
+            PositionLeg("SELL", "CE", D("23100"), expiry, 2, D("20"), "c1", lot=65),
+            PositionLeg("BUY", "CE", D("23300"), expiry, 2, D("5"), "c2", lot=65))
+    position = Position("NIFTY", "weekly", datetime.date(2026, 11, 2), legs)
     chain = _synthetic(range(22500, 23700, 50), expiry)
     a01 = build_approach(position, chain, D("23500"), "A-01", CFG)  # spot past the call short: 200 below is 23,300
     assert a01.refusal == ("Moving Leg 2 (SELL NIFTY 23,000 PE, expiry 03 Nov 2026) to 23,300 would cross the other short "

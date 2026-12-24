@@ -5,6 +5,8 @@ from __future__ import annotations
 
 import asyncio
 import datetime
+import logging
+import threading
 
 import pytest
 from ofo_app import db, history_store, last_close_store
@@ -60,10 +62,11 @@ async def test_a_link_that_goes_silent_during_a_statement_raises_and_the_store_r
 
 
 @pytest.mark.parametrize("name", STORES)
-async def test_closing_a_store_leaves_no_cancel_request_pending_on_its_loop(proxied, monkeypatch, name):  # noqa: F811
-    """The store's own loop is stopped and closed: a task left on it is "destroyed but it is pending"."""
+async def test_a_store_closes_at_once_while_its_cancel_request_is_unanswered(proxied, monkeypatch, caplog, name):  # noqa: F811
+    """The request is not on the store's own loop: stopping that loop neither waits for it nor destroys it."""
     module, cls, read = STORES[name]
     monkeypatch.setattr(module, "_COMMAND_TIMEOUT_S", 1)
+    monkeypatch.setattr(db, "CANCEL_SEND_TIMEOUT_S", 3)
     store = getattr(module, cls)(get_settings().DATABASE_URL, down_backoff_s=0)
     silence_next = []
 
@@ -77,6 +80,9 @@ async def test_closing_a_store_leaves_no_cancel_request_pending_on_its_loop(prox
     event.listen(store._engine.sync_engine, "before_cursor_execute", before)
     silence_next.append(True)
     assert isinstance(await _answered(lambda: read(store)), TimeoutError)
-    assert [t for t in db._CANCELS if t.get_loop() is store._loop]
+    (thread,) = [t for t in threading.enumerate() if t.name == db.CANCEL_THREAD_NAME]
     assert await _answered(store.close) is None
-    assert not [t for t in db._CANCELS if t.get_loop() is store._loop]
+    assert thread.is_alive()
+    await asyncio.to_thread(thread.join, HELD_SECONDS)
+    assert not thread.is_alive()
+    assert not [r for r in caplog.records if r.name == "asyncio" and r.levelno >= logging.ERROR]

@@ -26,6 +26,7 @@ from types import MappingProxyType
 from ofo import wording as _wording
 from ofo.errors.gate_slots import (
     ClockTime,
+    ContractNames,
     Date,
     PlaybookField,
     PlaybookName,
@@ -507,7 +508,7 @@ ADJUSTMENT_CRITERION_LABEL_TEXT: Mapping[str, str] = MappingProxyType({
     "max_profit": "Max profit",
     "premium_left": "Premium still left to earn",
     "pop": "POP",
-    "delta": "Net delta",
+    "delta": "Net delta (Rs per index point, whole position)",
     "gamma": "Gamma",
     "theta": "Theta",
     "vega": "Vega",
@@ -1308,14 +1309,15 @@ class TemplateText(SlotType):
 def _registry_texts() -> frozenset[str]:
     from ofo import settings as registry_mod
 
-    return frozenset(text for s in registry_mod.registry().values() for text in (s.label, s.what_it_changes, s.group))
+    return frozenset(text for s in registry_mod.registry().values()
+                     for text in (s.label, s.what_it_changes, s.group, *(words for _, words in s.choices)))
 
 
 _RISK_FREE_RATE_TERM = re.compile(r"risk-free (?:interest )?rate", re.IGNORECASE)
 
 
 class RegistryText(SlotType):
-    """A group name, label or "what it changes" line of the settings registry (REQ-167 AC-1; ``registry.json`` is
+    """A group name, label, choice words or "what it changes" line of the settings registry (REQ-167 AC-1; ``registry.json`` is
     code-reviewed data). Any string the registry does not hold is refused, and a held one is re-checked against the
     wording rules, so a route cannot pass its own sentence."""
 
@@ -1444,6 +1446,13 @@ def _quiet_templates() -> tuple[ExplanationTemplate, ...]:
             text = f"{name}: now {{value}}{unit}; your rule: {side} {{limit}}{unit}"
             slots = {"value": value, "limit": limit}
             out.append(ExplanationTemplate(quiet_template_id(key, cmp), "values_seen", text, slots))
+            if key == "T-01":  # ADR-268 (2): at or beyond a sold strike, never a 0 % distance
+                for kind_ in ("CE", "PE"):
+                    past = (f"{name}: spot is at or beyond the sold {{strike}} {kind_} by {{points}} points; "
+                            f"your rule: {side} {{limit}}{unit}")
+                    out.append(ExplanationTemplate(
+                        quiet_template_id(key, f"{cmp}_beyond_{kind_.lower()}"), "values_seen", past,
+                        {"strike": WholePoints, "points": Points, "limit": limit}))
             if key == "T-19":
                 priced = text + "; that cost: {cost}"
                 out.append(ExplanationTemplate(quiet_template_id(key, f"{cmp}_cost"), "values_seen", priced,
@@ -1817,6 +1826,14 @@ _EXPLANATIONS: tuple[ExplanationTemplate, ...] = (
     ExplanationTemplate("suggestion_lapsed_not_monitored", "values_seen", "The strategy is no longer monitored"),
     ExplanationTemplate("suggestion_lapsed_contract_expired", "values_seen", "The contracts have expired"),
     ExplanationTemplate("suggestion_lapsed_position_changed", "values_seen", "The position changed"),
+    # ADR-330 (71), the warning before an exit made at the broker is recorded; new wording, pending owner read
+    ExplanationTemplate("exit_record_leaves_sold_bare", "values_seen",
+                        "After this exit, sold lots with no bought option protecting them: {lots}, on {legs}.",
+                        {"lots": Count, "legs": ContractNames}),
+    ExplanationTemplate("exit_risk_then_record", "values_seen", "{first}\n{second}",
+                        {"first": Explained, "second": Explained}),
+    # ADR-359, new wording, pending owner read
+    ExplanationTemplate("suggestion_lapsed_leg_closed", "values_seen", "The leg was closed"),
     ExplanationTemplate("suggestion_lapsed_superseded_by_worse", "values_seen", "A worse reading of the same rule replaced it"),
     ExplanationTemplate("suggestion_dismiss_expected_within_plan", "values_seen", "Expected and within my plan"),
     ExplanationTemplate("suggestion_dismiss_will_act_later", "values_seen", "I will act later"),
@@ -1879,6 +1896,11 @@ _EXPLANATIONS: tuple[ExplanationTemplate, ...] = (
                         "Time exit reached: the plan's time exit is {threshold}", {"threshold": ClockTime}),
     # D-58 (pending owner read): after an adjustment the T-01 line says which side is tested (its short is nearer spot)
     *_quiet_templates(),  # item 88: the watched lines' own neutral words
+    # D-58 in the watched lines' own words (pending owner read)
+    ExplanationTemplate("adjust_quiet_side_put", "values_seen", "{line} (nearest sold strike: put side)",
+                        {"line": Explained}),
+    ExplanationTemplate("adjust_quiet_side_call", "values_seen", "{line} (nearest sold strike: call side)",
+                        {"line": Explained}),
     ExplanationTemplate("adjust_condition_side_put", "values_seen", "{line} (put side tested)", {"line": Explained}),
     ExplanationTemplate("adjust_condition_side_call", "values_seen", "{line} (call side tested)", {"line": Explained}),
     # Lane O 27 Nov, item 2 (pending owner read): an alert row whose record has no worded condition shows the rule's kind
@@ -1989,6 +2011,8 @@ _EXPLANATIONS: tuple[ExplanationTemplate, ...] = (
                         {"value": PlaybookField, "fired": PlaybookField}),
     # ADR-330 (3), owner Q2b: an unanswered alert whose trade closed first stays in History with this line
     ExplanationTemplate("alert_closed_trade_closed", "values_seen", "Closed by system: the trade closed at {time}",
+                        {"time": HourMinute}),
+    ExplanationTemplate("alert_closed_leg_closed", "values_seen", "Closed by system: the leg was closed at {time}",
                         {"time": HourMinute}),
     # ADR-330 (2) (b), (33), P7 page flow (pending owner read): the side_closed row's words and its confirmation
     # one sentence per closed side; the shape is a strategy template's own name through the reviewed TemplateText slot
@@ -2103,7 +2127,15 @@ _EXPLANATIONS: tuple[ExplanationTemplate, ...] = (
     ExplanationTemplate("summary_lose_at_most_with_charges", "values_seen",
                         "At most {amount} at expiry, including about {charges} of charges and taxes.",
                         {"amount": Rupees, "charges": Rupees}),
-    # ADR-341, wording ADR-354 proposed (#959): a placed trade whose worst result is above zero; the figure and its sign are the Max Loss tile's
+    # ADR-366 (proposed): on the trade's expiry day the loss is still the one at expiry; the charges counted in it are
+    # those already paid plus the estimated cost to close now
+    ExplanationTemplate("summary_lose_at_most_exit_now", "values_seen",
+                        "At most {amount} at expiry, counting about {charges} of charges and taxes as if exited now.",
+                        {"amount": Rupees, "charges": Rupees}),
+    ExplanationTemplate("placed_worst_result_exit_now", "values_seen",
+                        "Worst result at expiry: {amount}, counting about {charges} of charges and taxes as if exited "
+                        "now.", {"amount": SignedRupeesPaisa, "charges": Rupees}),
+    # ADR-341, wording ADR-354 (#959): a placed trade whose worst result is above zero; the figure and its sign are the Max Loss tile's
     ExplanationTemplate("placed_worst_result_with_charges", "values_seen",
                         "Worst result at expiry: {amount}, after about {charges} of charges and taxes.",
                         {"amount": SignedRupeesPaisa, "charges": Rupees}),
@@ -2119,6 +2151,12 @@ _EXPLANATIONS: tuple[ExplanationTemplate, ...] = (
     ExplanationTemplate("summary_make_none_after_charges", "values_seen",
                         "If you exit before expiry, charges and taxes of about {charges} use up all of the {before} "
                         "this strategy can make.", {"charges": Rupees, "before": Rupees}),
+    # ADR-366 (proposed): a Max Profit above zero that the tile shows as 0 says why beside it
+    ExplanationTemplate("summary_make_under_half", "values_seen",
+                        "If you exit before expiry, charges and taxes of about {charges} leave at most {amount} of the "
+                        "{before} this strategy can make.", {"charges": Rupees, "amount": Rupees, "before": Rupees}),
+    ExplanationTemplate("summary_make_under_half_before_charges", "values_seen",
+                        "This strategy can make at most {amount}, before charges and taxes.", {"amount": Rupees}),
     # ... and beside the expiry-day pair (ADR-320 (2)) both sentences describe the "If exited now" figure
     ExplanationTemplate("summary_make_none_exit_now", "values_seen",
                         "If exited now, charges and taxes of about {charges} use up all of the {before} this strategy "
@@ -2229,6 +2267,19 @@ _EXPLANATIONS: tuple[ExplanationTemplate, ...] = (
                         "At every level at expiry, before charges and taxes."),
     ExplanationTemplate("whole_start_never_with_charges", "values_seen",
                         "At no level at expiry, after about {charges} of charges and taxes.", {"charges": Rupees}),
+    # ADR-366 (proposed): the same levels on the trade's expiry day, their charges those of an exit now
+    ExplanationTemplate("whole_start_regions_exit_now", "values_seen",
+                        "If {index} ends {regions} at expiry, counting about {charges} of charges and taxes as if exited "
+                        "now.", {"index": UnderlyingName, "regions": LevelRegions, "charges": Rupees}),
+    ExplanationTemplate("whole_start_touch_exit_now", "values_seen",
+                        "At every level except exactly {levels} at expiry, counting about {charges} of charges and taxes "
+                        "as if exited now.", {"levels": ExceptLevels, "charges": Rupees}),
+    ExplanationTemplate("whole_start_everywhere_exit_now", "values_seen",
+                        "At every level at expiry, counting about {charges} of charges and taxes as if exited now.",
+                        {"charges": Rupees}),
+    ExplanationTemplate("whole_start_never_exit_now", "values_seen",
+                        "At no level at expiry, counting about {charges} of charges and taxes as if exited now.",
+                        {"charges": Rupees}),
     ExplanationTemplate("whole_trade_booked", "values_seen",
                         "Whole trade: the booked P&L of {amount} is included.", {"amount": SignedRupeesPaisa}),
     ExplanationTemplate("scenario_view_label", "values_seen", "{view}", {"view": ScenarioViewLabel}),
@@ -2715,7 +2766,7 @@ _EXPLANATIONS: tuple[ExplanationTemplate, ...] = (
     ExplanationTemplate("adjust_wc_row_max_loss", "values_seen", "Max loss"),
     ExplanationTemplate("adjust_wc_row_credit", "values_seen", "Credit or debit of this adjustment"),
     ExplanationTemplate("adjust_wc_row_margin", "values_seen", "Margin"),
-    ExplanationTemplate("adjust_wc_row_net_delta", "values_seen", "Net delta"),
+    ExplanationTemplate("adjust_wc_row_net_delta", "values_seen", "Net delta (Rs per index point, whole position)"),
     ExplanationTemplate("adjust_wc_dir_up", "values_seen", "up"),
     ExplanationTemplate("adjust_wc_dir_down", "values_seen", "down"),
     ExplanationTemplate("adjust_wc_dir_same", "values_seen", "unchanged"),

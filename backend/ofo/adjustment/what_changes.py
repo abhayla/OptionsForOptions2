@@ -165,7 +165,7 @@ def _loss_tail(col: Column, ctx: Context) -> str | None:
     if col.whole is None or not col.charges_known or not col.built.after:
         return None
     top = (max(x.strike for x in col.built.after) * 2).quantize(PAISE, rounding=ROUND_HALF_EVEN)
-    low, high = (pnl_at(col.built.after, ctx.position.lot, col.whole, level) for level in (Decimal(0), top))
+    low, high = (pnl_at(col.built.after, col.whole, level) for level in (Decimal(0), top))
     if low == high:
         return None
     return "PE" if low < high else "CE"

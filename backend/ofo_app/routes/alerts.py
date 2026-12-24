@@ -71,6 +71,7 @@ class ActiveAlert(ApiModel):
     record: RecordOut | None = None  # Lane R1: the newest record of the position (a reached stop reads stop_fired)
     exit_leg: int | None = None  # a reached LEG stop of a real position: the one contract its exit is for
     exit_leg_closed: bool = False  # that leg is closed: no exit is offered, the alert can still be answered
+    exit_open_legs: list[int] | None = None  # an index exit of a real position: the legs the user has not closed
 
 
 class ActiveOut(ApiModel):
@@ -205,28 +206,35 @@ def _reason(a: aa.Alert) -> Any:
         return None
     if a.closed_reason == store.LAPSE_STRATEGY_CLOSED and a.answered_at is not None:
         return render_explanation("alert_closed_trade_closed", time=a.answered_at)
+    if a.closed_reason == store.LAPSE_LEG_CLOSED and a.answered_at is not None:
+        return render_explanation("alert_closed_leg_closed", time=a.answered_at)
     return render_explanation("suggestion_lapsed_" + a.closed_reason)
 
 
-async def _leg_scope(db: Any, user_ref: str, rows: list[aa.Alert]) -> dict[int, tuple[int | None, bool]]:
-    """Alert id -> (the leg a reached LEG stop's exit is for, whether that leg is already closed), for the stop alerts
-    of real positions; an index exit is (None, False): the whole position. An alert missing from the answer could not
+_NO_SCOPE = (None, False, None)
+
+
+async def _leg_scope(db: Any, user_ref: str, rows: list[aa.Alert]) -> dict[int, tuple]:
+    """Alert id -> (the leg a reached LEG stop's exit is for, whether that leg is already closed, an index exit's open
+    legs), for the stop alerts of real positions; an index exit is for the whole position still open.
+    An alert missing from the answer could not
     be read, and is offered no exit (fail closed)."""
     from ofo_app import paper_trigger_store, strategy_store  # noqa: PLC0415 - late: it reaches the order modules
-    found: dict[int, tuple[int | None, bool]] = {}
+    found: dict[int, tuple] = {}
     for sid in sorted({a.strategy_id for a in rows}):
         try:
             stops = {r.trigger.id: r.trigger for r in await paper_trigger_store.list_for(db, sid)}
             saved = (await strategy_store.load(db, user_ref, sid)).saved
             open_legs = await real_action_store.still_open(db, sid, saved, by_user=True)
-        except (SQLAlchemyError, strategy_store.StrategyStoreError):
+        except Exception:  # noqa: BLE001 - one strategy's alerts lose their exit; the list itself always answers
             log.warning("the stops or open legs of a stop alert could not be read", exc_info=True)
             continue
         for a in rows:
             t = stops.get(_stop_of(a)) if a.strategy_id == sid else None
             if t is not None:
                 leg = t.contract_id if t.kind == "leg_stop" else None
-                found[a.id] = (leg, leg is not None and leg not in open_legs)
+                closed = leg is not None and leg not in open_legs
+                found[a.id] = (leg, closed, None if leg else sorted(open_legs))
     return found
 
 
@@ -268,7 +276,8 @@ async def active_alerts(db: Annotated[Any, Depends(get_db)],
                "no_longer_true_since": a.no_longer_true_since, "no_longer_true_line": _stopped(a),
                "escalated_at": a.escalated_at, "worse_line": _worse(a),
                "answers": [{"code": c, "label": _label(c)} for c in codes(a)],
-               "exit_leg": scope.get(a.id, (None, False))[0], "exit_leg_closed": scope.get(a.id, (None, False))[1],
+               "exit_leg": scope.get(a.id, _NO_SCOPE)[0], "exit_leg_closed": scope.get(a.id, _NO_SCOPE)[1],
+               "exit_open_legs": scope.get(a.id, _NO_SCOPE)[2],
                "position_kind": kinds.get(a.strategy_id, "unknown"),
                "position_kind_text": position_kind.line_of(kinds.get(a.strategy_id, "unknown")),
                "stored_not_sent": True if kinds.get(a.strategy_id) == "real" else None,
