@@ -73,10 +73,10 @@ async def test_a_buy_and_a_sell_of_one_contract_is_one_netted_row(db):  # noqa: 
     app, stored, *_ = await _setup(db)
     async with _client(app) as c:
         await _open_book(c, stored, SKEWED)
-        await _exit(c, stored, 1)  # leg 1 is a BUY: the SELL closes it, the book holds one flat position
+        await _exit(c, stored, 0)  # leg 0 is a SELL: the BUY closes it, the book holds one flat position
         body = (await c.get(f"/strategies/{stored.id}/tracking")).json()
         _assert_rows_add_up(body, LEGS)
-        same = [x for x in body["legs"] if x["contract_id"] == stored.saved.contract_ids[1]]
+        same = [x for x in body["legs"] if x["contract_id"] == stored.saved.contract_ids[0]]
         assert len(same) == 1
         assert same[0]["exit_price"] is not None
         assert D(same[0]["pnl"]) == D(body["booked"])  # the only closed contract: its row is the book's booked
@@ -94,7 +94,7 @@ async def test_untouched_contracts_show_the_legs_table_figure_in_the_tracking_ro
     app, stored, *_ = await _setup(db)
     async with _client(app) as c:
         await _open_book(c, stored, SKEWED)
-        await _exit(c, stored, 1)
+        await _exit(c, stored, 0)
         track, by_contract = await _compare_with_legs_table(c, stored)
         compared = 0
         for row in track["legs"]:

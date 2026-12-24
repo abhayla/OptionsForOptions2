@@ -1967,6 +1967,26 @@
     "sha256": "fe202aee8570667847f1b1199b109c546a8c1865b328482b0da68d64ff74a00e",
     "reviewed": "owner read 2026-11-02 (accepted after independent screen, not read line by line)"
   },
+  "paper_exit_leaves_sold_bare": {
+    "sha256": "4be1cfc01c47e83ff7cf08b96b06780f77d573492263ea64bd2c06df7113158f",
+    "reviewed": "pending owner read"
+  },
+  "explanation:suggestion_lapsed_leg_closed": {
+    "sha256": "070461f4771a386eb9f33f5f007b059d883c010aa4c491314b7fd9b2bc700d8a",
+    "reviewed": "pending owner read"
+  },
+  "explanation:alert_closed_leg_closed": {
+    "sha256": "67c68e2b9e0abccd48d35293e903c74a291a058912e3d25e18cbdef84698c9f2",
+    "reviewed": "pending owner read"
+  },
+  "explanation:exit_record_leaves_sold_bare": {
+    "sha256": "b04f49de35f5504adc40dde17c468826cb9971714d4ff0ab14879a65745691ad",
+    "reviewed": "pending owner read"
+  },
+  "explanation:exit_risk_then_record": {
+    "sha256": "aee66174532e7db81368dc7081ff95fb8cb3c826c5019eaf4a1740d222599d6e",
+    "reviewed": "pending owner read"
+  },
   "paper_exit_exceeds_open": {
     "sha256": "48481cc6051e506219f075f2f237cfa09016f756b94d09575b7783418f5881b6",
     "reviewed": "owner read 2026-11-02 (accepted after independent screen, not read line by line)"

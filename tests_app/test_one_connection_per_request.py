@@ -133,7 +133,7 @@ async def _walk(app_engine, monkeypatch, caplog, seeded: dict[str, int]) -> None
             "FROM public.paper_orders WHERE strategy_id = :s GROUP BY contract_id"), {"s": sid})).all()}
         seeded.update(s=sid, after=(await conn.execute(text("SELECT max(id) FROM public.paper_orders WHERE "
                                                             "strategy_id = :s"), {"s": sid})).scalar_one())
-    cid, held = next((c, n) for c, n in net.items() if n != 0)
+    cid, held = next((c, n) for c, n in net.items() if n < 0)  # a sold leg: a bought one alone is refused
     leg_exit = {"contract_id": cid, "side": "SELL" if held > 0 else "BUY", "quantity": abs(held), "price": "1.00",
                 "kind": "exit"}
 
