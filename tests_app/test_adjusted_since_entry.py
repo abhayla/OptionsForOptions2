@@ -191,7 +191,7 @@ CALLS_CLOSED = [_fill(2, "EXIT", i, BACK[SIDES[i]], T1) for i in (1, 2)]
     pytest.param(CONDOR, [], False, id="the entry alone"),
     pytest.param([*CONDOR[:2], *(_fill(2, "ENTRY", i, SIDES[i], T1) for i in (3, 4))], [], False,
                  id="a second entry plan that may only finish a partly filled entry"),
-    pytest.param([], [_held(i, s, T0 if i < 3 else T1) for i, s in SIDES.items()], False,
+    pytest.param([], [_held(i, s, T0 if s == "SELL" else T1) for i, s in SIDES.items()], False,
                  id="holdings adopted at different times"),
     pytest.param([*CONDOR, *CALLS_CLOSED], [], True, id="an exit of some legs"),
     pytest.param([*CONDOR, *(_fill(2, "EXIT", i, BACK[s], T1) for i, s in SIDES.items()),
