@@ -12808,6 +12808,15 @@
             "title": "Accepted At",
             "type": "string"
           },
+          "adjusted_line": {
+            "anyOf": [
+              {},
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Adjusted Line"
+          },
           "changed": {
             "items": {
               "pattern": "^[A-Za-z0-9_\\-.]{1,64}$",
