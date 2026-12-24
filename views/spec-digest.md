@@ -46,7 +46,7 @@ One line per decision, requirement and spec section. Read it before asking the o
 - ADR-363 2026-12-24: PENDING OWNER READ. [extends ADR-356 (4) and (5)]
 - ADR-364 2026-12-24: PENDING OWNER READ. [Extends REQ-028 AC-4 and REQ-076 AC-8 to a positi…]
 - ADR-366 2026-12-24: PENDING OWNER READ. [changes ADR-354 (2) (accepted) and ADR-338 (2) an…]
-- ADR-370 2026-12-24: PENDING OWNER READ. [REQ-136 AC-1 wording of two builder texts and ADR…]
+- ADR-374 2026-12-24: PENDING OWNER READ. [REQ-136 AC-1 wording of two builder texts and ADR…]
 
 ## Requirements (161)
 
