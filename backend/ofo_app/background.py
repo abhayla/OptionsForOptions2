@@ -704,13 +704,16 @@ def screen_margin_reader(margin_of: Any) -> MarginOf:
 def worker_margin_of(login: StoredLogin, ctx: Any, source: Any) -> MarginOf:
     """The worker's T-16 margin seam. D-36 round 2: every read gets its OWN ``ApproachMargin`` (``get_approach_margin``
     makes the unit of work's one ``RequestFunds``), so no failed or stale funds read of that holder is reused by the
-    next read. The OutcomeMargin plan cache (ADR-099) still returns a successful read's figures for an unchanged
-    basket; a fresh read per refresh is not forced here (follow-up in the Part D report)."""
+    next read. #723: that holder is marked ``fresh``, so the plan cache of the planning screen (ADR-099, kept until the
+    plan changes) never answers the worker: each refresh reads Zerodha, and a failed read gives the non-stated block,
+    never an earlier figure."""
     from ofo_app.routes.adjustment import get_approach_margin  # noqa: PLC0415
     from ofo_app.routes.adjustment_check import current_margin  # noqa: PLC0415 - the route module, at run time
 
     async def read(w: Watched, market: MarketInputs) -> Mapping | None:
-        return await current_margin(get_approach_margin(ctx, source), w.tracked, market)
+        margin_of = get_approach_margin(ctx, source)
+        margin_of.funds.fresh = True  # #723: never the screen's kept figure
+        return await current_margin(margin_of, w.tracked, market)
     return login.reading(read)
 
 

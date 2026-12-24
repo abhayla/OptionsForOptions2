@@ -3,6 +3,7 @@
 reached at 121.00."""
 from __future__ import annotations
 
+import pytest
 import datetime
 from decimal import Decimal
 from http import HTTPStatus
@@ -291,3 +292,20 @@ async def test_a_held_position_is_warned_in_its_own_words_after_hours(db, notifi
     assert reply.status_code == HTTPStatus.CREATED, reply.text
     assert reply.json()["last_close_warning_text"] == (
         "The last close is already past this level, so this stop may be reached at the open.")
+
+
+@pytest.mark.parametrize(("leg", "direction", "level", "said"), [
+    (0, "below", "1.00", "This stop is on the profit side of a sold leg: it is reached when the price falls to 1.00. "
+                         "It does not limit a loss."),
+    (1, "above", "900.00", "This stop is on the profit side of a bought leg: it is reached when the price rises to "
+                           "900.00. It does not limit a loss."),
+], ids=["sold", "bought"])
+async def test_840_a_held_position_is_warned_of_a_profit_side_stop(db, notified, broker, leg, direction, level,  # noqa: F811, PLR0913
+                                                                   said):
+    app, stored, ids = await _position(db, "held")
+    async with _client(app) as c:
+        reply = await c.post(f"/paper/strategies/{stored.id}/triggers",
+                             json={"kind": "leg_stop", "contract_id": ids[leg], "direction": direction,
+                                   "level": level})
+    assert reply.status_code == HTTPStatus.CREATED, reply.text
+    assert reply.json()["profit_side_warning_text"] == said

@@ -132,32 +132,34 @@ class ExitRisk:
     state: ExitState
     max_loss_before: Figure | None
     max_loss_after: Figure | None
-    exposed: tuple[str, ...]  # the sold legs left open with less cover (instrument ids)
-    #: #825: (units with no bought unit covering them, units sold) of the ONE exposed leg. None with none or several:
-    #: the cover is counted per option type, so between two sold strikes nothing says whose cover was kept
+    exposed: tuple[str, ...]  # the sold legs left open with less cover (instrument ids), judged per type AND expiry;
+    # it can be non-empty when state is not yes (cover moved between expiries, the type total unchanged)
+    #: #825: (units with no bought unit covering them, units sold) of the ONE exposed leg, counted in its own (type,
+    #: expiry) group, never another expiry's units. None with none or several: between two sold strikes of one expiry
+    #: nothing says whose cover was kept
     bare: tuple[int, int] | None = None
 
 
-def _naked(view: BookView, terms: Mapping[str, ContractTerms]) -> dict[Instrument, int] | None:
-    """Sold units with no bought unit of the same option type covering them, per type; a bought leg covers a sold leg
-    with the same or a later expiry. None when it cannot be counted (a future leg)."""
+def _naked(view: BookView, terms: Mapping[str, ContractTerms]) -> (
+        dict[tuple[Instrument, datetime.date], int] | None):
+    """Sold units with no bought unit of the same option type covering them, per (type, sold expiry); a bought leg
+    covers a sold leg expiring no later than itself, the latest sold expiry first. None when it cannot be
+    counted (a future leg)."""
     open_ = [p for p in view.positions if p.net_quantity != 0]
     if any(terms[p.instrument_id].instrument not in (Instrument.CE, Instrument.PE) for p in open_):
         return None
-    out = {}
+    out: dict[tuple[Instrument, datetime.date], int] = {}
     for kind in (Instrument.CE, Instrument.PE):
         legs = [(terms[p.instrument_id].expiry, p.net_quantity) for p in open_
                 if terms[p.instrument_id].instrument is kind]
         cover = [[e, q] for e, q in legs if q > 0]
-        naked = 0
         for expiry, sold in sorted(((e, -q) for e, q in legs if q < 0), reverse=True):  # latest sold expiry first
             left = sold
             for bought in cover:
                 take = min(left, bought[1]) if bought[0] >= expiry else 0
                 bought[1] -= take
                 left -= take
-            naked += left
-        out[kind] = naked
+            out[kind, expiry] = out.get((kind, expiry), 0) + left
     return out
 
 
@@ -188,7 +190,11 @@ def exit_risk(book: Sequence[PaperOrder], basket: Sequence[PaperOrder], terms: M
         loss0, loss1 = book_extremes(before, terms, {}).max_loss, book_extremes(after, terms, {}).max_loss
     except (ValueError, KeyError):
         return ExitRisk("cannot_tell", None, None, ())
-    grew = {k for k in (n1 or {}) if n0 is not None and n1[k] > n0[k]}
+    # the sold (type, expiry) groups with less cover than before name the legs; the type totals decide the state
+    bared = {g for g, units in (n1 or {}).items() if n0 is not None and units > n0.get(g, 0)}
+    grew = n0 is not None and n1 is not None and any(
+        sum(u for (k, _), u in n1.items() if k is kind) > sum(u for (k, _), u in n0.items() if k is kind)
+        for kind in (Instrument.CE, Instrument.PE))
     left_open = any(p.net_quantity != 0 for p in after.positions)
     if grew:
         state: ExitState = "yes"
@@ -200,11 +206,15 @@ def exit_risk(book: Sequence[PaperOrder], basket: Sequence[PaperOrder], terms: M
         state = "cannot_tell"
     else:
         state = "no"
-    less_covered = [p for p in after.positions if p.net_quantity < 0 and terms[p.instrument_id].instrument in grew]
+    less_covered = [p for p in after.positions if p.net_quantity < 0
+                    and (terms[p.instrument_id].instrument, terms[p.instrument_id].expiry) in bared]
     exposed = tuple(p.instrument_id for p in less_covered)
     bare = None
-    if n1 is not None and len(less_covered) == 1:  # the type's only sold leg: the type's count is its own
-        bare = (n1[terms[exposed[0]].instrument], -less_covered[0].net_quantity)
+    if n1 is not None and len(less_covered) == 1:
+        # every sold leg of a bared group is in less_covered, so this one is its group's only sold leg: the group's
+        # count is its own
+        only = terms[exposed[0]]
+        bare = (n1[only.instrument, only.expiry], -less_covered[0].net_quantity)
     shown = priced and state == "yes" and loss0 is not None and loss1 is not None and loss0 is not UNLIMITED and (
         loss1 is UNLIMITED or loss1 < loss0)
     return ExitRisk(state, loss0 if shown else None, loss1 if shown else None, exposed, bare)
