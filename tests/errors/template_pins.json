@@ -1963,6 +1963,10 @@
     "sha256": "67c68e2b9e0abccd48d35293e903c74a291a058912e3d25e18cbdef84698c9f2",
     "reviewed": "pending owner read"
   },
+  "explanation:exit_record_leaves_sold_bare": {
+    "sha256": "1dc4aab08fb81bfadac95ad98cab0b8d9209b2243bfec5510e3b91a8286d522f",
+    "reviewed": "pending owner read"
+  },
   "paper_exit_exceeds_open": {
     "sha256": "48481cc6051e506219f075f2f237cfa09016f756b94d09575b7783418f5881b6",
     "reviewed": "owner read 2026-11-02 (accepted after independent screen, not read line by line)"

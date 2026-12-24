@@ -2015,6 +2015,43 @@ def _exit_risk_answer(state: Literal["yes", "no", "cannot_tell"]) -> ExitRiskOut
     return ExitRiskOut(state=state, max_loss_before=None, max_loss_after=None, warning_text=None)
 
 
+async def _record_exit_warning(db: Any, user_ref: str, strategy_id: int, stored: Any,
+                               basket: Sequence[Any]) -> ExitRiskOut | None:
+    """ADR-330 (71), proposed reading: an exit already made at the broker (a typed-in or sent position) is stored, and
+    first warned: which sold options are left with no bought option, and how many lots. None = nothing to warn of."""
+    if not any(o.kind == "exit" and o.side == "SELL" for o in basket):
+        return None
+    if not position_kind.takes_records((await store.kinds_of(db, [strategy_id])).get(strategy_id)):
+        return None
+    held = await paper_limit.open_units_for_user(db, user_ref, strategy_id)
+    state = {c.contract_id: c for c in await tracked_contracts.resolve(
+        db, sorted(set(held) | {o.contract_id for o in basket}))}
+    if any(c.stored is None for c in state.values()):
+        return None
+    underlying = stored.saved.definition.underlying
+    terms, names, lots = {}, {}, {}
+    for cid, found in state.items():
+        _, instrument, strike, expiry = _identity(found)
+        terms[str(cid)] = ContractTerms(instrument, strike, expiry)
+        names[str(cid)] = display_contract((underlying, instrument, strike, expiry))
+        lots[str(cid)] = found.stored.listed.contract.lot_size
+    at = datetime.datetime.now(datetime.UTC)
+    try:
+        was = [PaperOrder(str(c), "BUY" if closing == "SELL" else "SELL", units, _UNPRICED, "open", at)
+               for c, (closing, units) in held.items()]
+        new = [PaperOrder(str(o.contract_id), o.side, o.quantity, _UNPRICED, o.kind, at) for o in basket]
+        grew = paper_limit.bare_grown(was, new, terms)
+        after = net_positions([*was, *new], {}).positions
+    except (ValueError, KeyError):
+        return None
+    bare = [p.instrument_id for p in after if p.net_quantity < 0 and terms[p.instrument_id].instrument in grew]
+    if not bare:
+        return None
+    count = sum(grew.values()) // lots[bare[0]]
+    return ExitRiskOut(state="yes", max_loss_before=None, max_loss_after=None, warning_text=render_explanation(
+        "exit_record_leaves_sold_bare", lots=count, legs=tuple(str(names[c]) for c in bare)))
+
+
 def _stop_line(before: Decimal, after: Decimal | str) -> str:
     """ADR-330 (6): "If this stop fires, max loss becomes Rs X (now Rs Y)." A figure is negative for a loss; a figure
     that is >= 0 is a profit and has its own sentence (never abs). Unlimited after: no fixed maximum."""
@@ -2118,6 +2155,9 @@ async def paper_exit_risk(strategy_id: int, orders: Annotated[str, Query(max_len
     except ValueError:
         refuse_request(("query", "orders"), "invalid_orders")
     booked = await paper_store.load(db, strategy_id)
+    warned = await _record_exit_warning(db, user_ref, strategy_id, stored, basket)
+    if warned is not None:
+        return _stamped(warned, served)
     if not booked:  # nothing is open: an exit is larger than what is open; a first basket leaves nothing unprotected
         return _stamped(_exit_risk_answer("cannot_tell" if any(o.kind == "exit" for o in basket) else "no"), served)
     state = {c.contract_id: c for c in await tracked_contracts.resolve(

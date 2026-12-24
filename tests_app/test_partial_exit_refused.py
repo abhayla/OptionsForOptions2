@@ -1,8 +1,10 @@
 """ADR-330 (71): on paper, an exit that would leave a sold lot without its bought lot is refused, naming it."""
 from __future__ import annotations
 
+import json
 from http import HTTPStatus
 
+import pytest
 from ofo.errors.templates import render
 from sqlalchemy import text
 from test_held_entry import _held_body, _setup
@@ -110,3 +112,19 @@ async def test_closing_one_spread_beside_a_sale_that_was_already_bare_is_stored(
         "AND c.id <> ALL(:ids) ORDER BY c.strike LIMIT 1"), {"sold": ids[sold], "ids": list(ids)})).scalar_one()
     await _post_orders(app, stored.id, [{**_order(stored, ids, sold, "add"), "contract_id": int(other)}])
     await _post_orders(app, stored.id, [_order(stored, ids, sold, "exit"), _order(stored, ids, bought, "exit")])
+
+
+@pytest.mark.parametrize("kind", ["held", "sent"])
+async def test_an_exit_already_made_is_warned_with_the_leg_and_lots_then_stored(db, broker, kind):  # noqa: F811
+    app, stored, ids = await _position(db, kind)
+    sold, bought = _legs(stored)
+    wing = [_order(stored, ids, bought, "exit")]
+    async with _client(app) as c:
+        url = f"/paper/strategies/{stored.id}/exit-risk"
+        warned = (await c.get(url, params={"orders": json.dumps(wing)})).json()
+        safe = (await c.get(url, params={"orders": json.dumps([_order(stored, ids, sold, "exit"), *wing])})).json()
+    assert warned["state"] == "yes", warned
+    assert "no bought option protecting them: 1, on NIFTY" in warned["warning_text"]
+    assert "still recorded" in warned["warning_text"]
+    assert "still recorded" not in (safe.get("warning_text") or "")
+    await _post_orders(app, stored.id, wing)  # warned, never refused
