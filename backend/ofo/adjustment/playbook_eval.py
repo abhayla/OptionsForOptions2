@@ -232,7 +232,7 @@ class Hit:
     beyond: tuple[str, Decimal, Decimal] | None = None
     #: D-58: T-01 only, "CE" / "PE": the side whose short is nearest spot (the tested side); None = not known
     side: str | None = None
-    #: ADR-351 (proposed): T-10b only, the plan time exit's own date when it has passed; the alert's words say so
+    #: ADR-351: T-10b only, the plan time exit's own date when it has passed; the alert's words say so
     passed_on: datetime.date | None = None
 
 

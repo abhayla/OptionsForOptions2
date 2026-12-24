@@ -61,7 +61,7 @@ def test_after_the_time_same_day_stays_met(hhmm):
 
 
 def test_next_trading_day_after_the_date_passed_is_met():
-    """ADR-351 (proposed): the date has passed, so the next trading day's check is met, before the clock time too."""
+    """ADR-351: the date has passed, so the next trading day's check is met, before the clock time too."""
     ev = _run(today=datetime.date(2026, 11, 26), hhmm="09:20", time_exit=_on("2026-11-25"))
     assert isinstance(_t10b(ev), Flag)
 

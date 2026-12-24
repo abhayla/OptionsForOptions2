@@ -48,15 +48,14 @@ def _exchange_closed(day: datetime.date) -> bool:
 
 
 def passed_day(today: datetime.date | None, on: datetime.date | None) -> datetime.date | None:
-    """``on`` when it has passed and ``today`` is a trading day (ADR-351, proposed); else None."""
+    """``on`` when it has passed and ``today`` is a trading day (ADR-351); else None."""
     if today is None or on is None or not on < today or _exchange_closed(today):
         return None
     return on
 
 
 def time_exit_due(today: datetime.date | None, now_hhmm: str | None, on: datetime.date | None, at: str) -> bool:
-    """Met on the chosen day at or after ``at``; and on every later trading day (the day passed with no check, ADR-351,
-    proposed: the gate raises it once), never on a later day the market is closed, never before the day. ``on`` is the
+    """Met on the chosen day at or after ``at``; and on every later trading day (the day passed with no check, ADR-351: the gate raises it once), never on a later day the market is closed, never before the day. ``on`` is the
     resolved day (the legs' expiry for "expiry"); an unknown day or clock is never met."""
     if today is None or now_hhmm is None or on is None:
         return False

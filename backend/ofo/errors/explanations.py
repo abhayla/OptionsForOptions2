@@ -1793,11 +1793,12 @@ _EXPLANATIONS: tuple[ExplanationTemplate, ...] = (
     # ADR-330 (7), 27 Nov 10:28 (pending owner read): the alert of the PLAN's own time exit names it as such
     ExplanationTemplate("adjust_condition_line_plan_time_exit", "values_seen",
                         "Time exit reached: the plan's time exit is {threshold}", {"threshold": ClockTime}),
-    # ADR-351 (proposed, pending owner read): the plan's dated time exit whose day passed before any check saw it
+    # ADR-351 (wording pending owner read): the plan's dated time exit whose day passed before any check saw it
     ExplanationTemplate("adjust_condition_line_time_exit_passed", "values_seen",
-                        "Time exit date has passed: your plan's time exit was {threshold} on {day}",
+                        "Time exit date has passed: your plan's time exit was {threshold} on {day}. "
+                        "The trade is still open.",
                         {"threshold": ClockTime, "day": Date}),
-    # ADR-351 (proposed, pending owner read): the plan watch names the planned time before it is reached
+    # ADR-351 (wording pending owner read): the plan watch names the planned time before it is reached
     ExplanationTemplate("adjust_condition_line_time_exit_on", "values_seen", "Time exit at {threshold} on {day}",
                         {"threshold": ClockTime, "day": Date}),
     ExplanationTemplate("adjust_condition_line_time_exit_expiry", "values_seen",

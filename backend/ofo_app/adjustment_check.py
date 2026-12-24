@@ -845,7 +845,7 @@ def _plan_time_exit(body: Mapping | None) -> tuple[str, str] | None:
 
 
 def passed_time_exit_line(body: Mapping | None, result: Any) -> Any:
-    """ADR-351 (proposed): the words of a plan time exit whose date has passed, from the flag's own hit; None for any
+    """ADR-351: the words of a plan time exit whose date has passed, from the flag's own hit; None for any
     other result."""
     parts = _plan_time_exit(body)
     day = next((h.passed_on for h in getattr(result, "members", ()) if h.passed_on is not None), None)

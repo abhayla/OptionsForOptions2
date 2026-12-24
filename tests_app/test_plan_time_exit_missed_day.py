@@ -1,18 +1,22 @@
 """A dated time exit whose day passed before any check saw it (the app or worker was off then, the day was a holiday,
 or the time was after the close): the worker process raises exactly ONE alert at the first check on the next trading
-day, saying the date has passed; a restart, a later frame or an answer never adds a second; a record of an earlier
+day, saying the date has passed and the trade is still open (never for an exited trade); a restart, a later frame or an answer never adds a second; a record of an earlier
 time exit does not silence a newer saved date. The screen check and the plan watch say the same. Chain as
 ``test_plan_stop_worker_chain.py`` (g): PATH-93, one-minute frames from 11:40 on Fri 6 Nov 2026.
 
-Spec basis: ADR-351 (proposed, built as proposed); ADR-330 (3), (7).
+Spec basis: ADR-351; ADR-330 (3), (7).
 """
 from __future__ import annotations
 
 import datetime
+from decimal import Decimal
 
+import _worker_chain as wc
 import pytest
 from ofo.timeutil import IST
 from ofo_app import actionable_alerts as aa
+from ofo_app import paper_store
+from ofo_app.db import get_sessionmaker
 from sqlalchemy import text
 from test_adjustment_opportunities import _call
 from test_plan_stop_worker_chain import chain_for  # noqa: F401 - the fixture is used by name
@@ -23,7 +27,8 @@ LAST_FRAME = 9
 TWO_RECORDS = 2  # the earlier time exit's and the new one
 TODAY, EXPIRY = datetime.date(2026, 11, 25), datetime.date(2026, 12, 1)
 AT = "14:30"
-PASSED = "Time exit date has passed: your plan's time exit was 11:43 on 05 Nov 2026"
+PASSED = ("Time exit date has passed: your plan's time exit was 11:43 on 05 Nov 2026. "
+          "The trade is still open.")
 
 
 async def _start(make, monkeypatch, *, at="11:43", on="2026-11-05", before=None):
@@ -57,6 +62,13 @@ async def _screen(c) -> list[dict]:
     status, check = await _call("GET", f"/api/strategies/{c.sid}/adjustment-check")
     assert status == OK
     return [r for r in check["results"] if r["rule_id"] == "T-10b"]
+
+
+async def _typed_in(c) -> None:
+    async with c.engine.begin() as conn:
+        await conn.execute(text("INSERT INTO public.strategy_held_entries (strategy_id, entry_at, broker_text) "
+                                "VALUES (:s, :at, 'Zerodha')"),
+                           {"s": c.sid, "at": datetime.datetime(2026, 11, 4, 10, 0, tzinfo=IST)})
 
 
 def _earlier_record(day: datetime.date):
@@ -128,18 +140,44 @@ async def test_a_newer_saved_date_re_arms_after_an_older_record(chain_for, monke
 
 
 async def test_a_typed_in_held_position_is_alerted_the_same(chain_for, monkeypatch):  # noqa: F811
-    async def held(c):
-        async with c.engine.begin() as conn:
-            await conn.execute(text("INSERT INTO public.strategy_held_entries (strategy_id, entry_at, broker_text) "
-                                    "VALUES (:s, :at, 'Zerodha')"),
-                               {"s": c.sid, "at": datetime.datetime(2026, 11, 4, 10, 0, tzinfo=IST)})
-
-    c = await _start(chain_for, monkeypatch, before=held)
+    c = await _start(chain_for, monkeypatch, before=_typed_in)
     await c.go_to(0)
     await c.alert_at_once("plan_time_exit", next_frame=2)
     _, active = await _call("GET", "/api/alerts/active")
     [row] = [a for a in active["alerts"] if a["strategy_id"] == c.sid and a["kind"] == "plan_time_exit"]
     assert (row["position_kind"], row["text"]) == ("real", PASSED), row
+
+
+async def _exit_all(c) -> None:
+    """What the Exit button's last leg stores (paper orders only, no real order)."""
+    legs = await c.legs()
+    exits = [paper_store.NewOrder(cid, "SELL" if side == "BUY" else "BUY", qty, Decimal(str(price)), "exit",
+                                  wc.scenario_time(c.path_id, 0)) for cid, side, qty, price in legs]
+    async with get_sessionmaker()() as db:
+        await paper_store.place(db, "owner", c.sid, exits)
+        await db.commit()
+    async with c.engine.connect() as conn:
+        assert await aa.trade_closed(conn, "owner", c.sid)
+
+
+@pytest.mark.parametrize("typed_in", [False, True], ids=["paper", "typed-in"])
+async def test_an_exited_trade_never_gets_this_alert(chain_for, monkeypatch, typed_in):  # noqa: F811
+    """The date passed unseen, but every leg was exited before the check: no record, nothing shown."""
+    async def exited(c):
+        if typed_in:
+            await _typed_in(c)
+        await _exit_all(c)
+
+    c = await _start(chain_for, monkeypatch, before=exited)
+    for frame in (0, 2):
+        await c.go_to(frame)
+    await _restart(c, 3)
+    await c.go_to(5)
+    assert await _time_alerts(c) == [], c.log()[-1500:]
+    for path in ("/api/alerts/active", "/api/alerts/answered", f"/api/strategies/{c.sid}/plan-watch",
+                 f"/api/strategies/{c.sid}/adjustment-check"):
+        _, said = await _call("GET", path)
+        assert "still open" not in str(said), (path, said)
 
 
 async def test_the_plan_watch_names_the_planned_time_and_never_reached_before_it(chain_for, monkeypatch):  # noqa: F811

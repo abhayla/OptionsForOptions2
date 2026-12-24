@@ -525,7 +525,7 @@ _CLOCK_SKEW: Final = timedelta(seconds=30)
 
 
 def rearm_older(state: GateState, rule_id: str, since: datetime) -> GateState:
-    """ADR-330 (7) / ADR-351 (proposed): ``rule_id``'s time was set anew, to ``since``. A record opened before it is of
+    """ADR-330 (7) / ADR-351: ``rule_id``'s time was set anew, to ``since``. A record opened before it is of
     an earlier time exit, so it is forgotten and the rule is new; one opened at or after it keeps the rule quiet
     ("raised once"), across restarts and answers. An unanswered row of the rule stays the one open row (the store)."""
     rule = state.rule(rule_id)

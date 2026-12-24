@@ -3,7 +3,7 @@
 route) refuses both; this trade's rules editor and a user's own playbook STORE both, and accepting such a playbook
 without typing a time exit copies it into the plan. ADJ-02 is read on Fri 6 Nov 2026. Save validation is unchanged.
 
-Spec basis: ADR-330 (7); ADR-351 (proposed).
+Spec basis: ADR-330 (7); ADR-351.
 """
 # ruff: noqa: F811
 from __future__ import annotations

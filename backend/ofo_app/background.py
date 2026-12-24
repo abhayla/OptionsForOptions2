@@ -932,7 +932,7 @@ def record_fields(e: alert_gate.Opened | alert_gate.Escalated | alert_gate.Held)
     if rv is not None and rv.carry is not None:  # the carry check's content (GC-IC1 1b)
         t19 = {**t19, "carry": check.carry_record(rv.carry)}
     if flag is not None and (passed := check.passed_time_exit_line(w.body, flag)) is not None:
-        label = str(passed)  # ADR-351 (proposed): a time-rule record's line is its label, so it says the date has passed
+        label = str(passed)  # ADR-351: a time-rule record's line is its label, so it says the date has passed
     return RecordFields(trigger, ev.stage_name, flag.stage_name if flag is not None else ev.stage_name, cmp, label,
                         unit, None if rv is None else rv.beyond, _count_of(w.tracked),
                         {**t19, **target_record(trigger or "", ctx.state)})
