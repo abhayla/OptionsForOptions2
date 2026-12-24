@@ -16,7 +16,10 @@
     <template v-else>
       <p v-if="view.planState === 'no_plan'" class="text-ink-muted" data-testid="plan-watch-no-plan">{{ view.noPlanText }}</p>
       <p v-if="view.pausedText" class="text-ink-muted" data-testid="plan-watch-paused">{{ view.pausedText }}</p>
-      <p v-if="view.empty && view.planState === 'planned'" class="text-ink-muted" data-testid="plan-watch-empty">{{ EMPTY_TEXT }}</p>
+      <!-- REQ-165 AC-6: the plan lines are the background worker's check. Not watching / no check of the strategy as it is now: the server's sentences -->
+      <p v-if="notWatchedText" class="text-xs text-ink-muted" data-testid="plan-watch-not-watched">{{ notWatchedText }}</p>
+      <p v-if="view.notCheckedText" class="text-xs text-ink-muted" data-testid="plan-watch-not-checked">{{ view.notCheckedText }}</p>
+      <p v-if="view.empty && view.planState === 'planned' && !view.monitoring && !view.notCheckedText" class="text-ink-muted" data-testid="plan-watch-empty">{{ EMPTY_TEXT }}</p>
       <table v-if="view.planLines.length" class="mt-1 w-full" data-testid="plan-watch-plan">
         <thead><tr class="text-left text-xs text-ink-muted"><th scope="col">Trigger</th><th scope="col">Fires at</th><th scope="col">Now</th><th scope="col">Distance</th><th scope="col">State</th></tr></thead>
         <tbody>
@@ -44,7 +47,7 @@
         </table>
       </template>
       <!-- ONE slot under the rows: the as-of line, or in its place the "updating / not current" mark (no layout shift per read) -->
-      <p v-if="marked || (!compact && view.asOfText)" class="mt-1 text-xs text-ink-muted" data-testid="plan-watch-as-of">
+      <p v-if="marked || ((!compact || view.monitoring) && view.asOfText)" class="mt-1 text-xs text-ink-muted" data-testid="plan-watch-as-of">
         <span v-if="marked" data-testid="plan-watch-marked" :data-mark="notCurrent ? 'not_current' : 'updating'">{{ markedLine }}</span>
         <template v-else>{{ view.asOfText }}</template>
       </p>
@@ -84,6 +87,14 @@ const UPDATING_TEXT = 'Updating the numbers...' // the one existing "updating" w
 const STATE_TEXT = { watching: 'Watching', fired: 'Fired', not_applicable: 'Not applicable', not_computable: 'Not checked', paused: 'Paused' }
 // issue 627: a plan line is the worker's; it never reads "Watching" while the worker is not watching the trade
 const planStateText = (l) => STATE_TEXT[props.unwatched && l.state === 'watching' ? 'paused' : l.state]
+// The host that says `unwatched` already prints this trade's monitoring badge and reason: the box then adds only the badge words, and only
+// when it has no plan line to show; without such a host it prints both.
+const notWatchedText = computed(() => {
+  const m = view.value?.monitoring
+  if (!m) return null
+  if (!props.unwatched) return [m.badgeText, m.reasonText].filter(Boolean).join('. ')
+  return view.value.planLines.length ? null : m.badgeText
+})
 
 // view: the last answer worth showing (null before the first). A slow read (`updating`) or a failed one after a good answer
 // (`notCurrent`) keeps the last good rows, marked, with the server's own as-of time; the first-load / not-available states stay

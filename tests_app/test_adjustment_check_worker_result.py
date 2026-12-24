@@ -112,3 +112,44 @@ async def test_the_route_shows_the_real_workers_result_and_none_of_it_once_the_w
     assert gone["stage"] == {"name": None, "index": None} and gone["withheld"] is None
     assert all(x["value"] is not None and x.get("live_value") is None and x["suggestion_id"] for x in gone["results"])
     assert await chain.bus.get(check_results.key(chain.sid)) is not None  # the old result is there and is not shown
+
+
+async def plan_watch(case) -> tuple[dict, dict]:
+    """(the single route's reply, the batch route's reply for the same trade)."""
+    from ofo_app.main import create_app  # noqa: PLC0415 - the env is set by the fixture
+    wc.reset_engine()
+    async with AsyncClient(transport=ASGITransport(app=create_app()), base_url="http://t") as ac:
+        one = await ac.get(f"/api/strategies/{case.sid}/plan-watch")
+        many = await ac.get(f"/api/plan-watch?strategy_ids={case.sid}")
+    await wc.app_db.close_db()
+    assert (one.status_code, many.status_code) == (OK, OK), (one.text, many.text)
+    item, = many.json()["items"]
+    return one.json(), item["watch"]
+
+
+def _rules(body: dict) -> dict[str, dict]:
+    return {x["key"]: x for x in body["lines"] if x["section"] == "plan"}
+
+
+async def test_plan_watch_shows_the_real_workers_result_and_no_rule_value_once_the_worker_is_gone(chain):
+    before, batch = await plan_watch(chain)  # no worker has ever run
+    assert before == batch and before["monitoring"]["reason"] == "workers_down"
+    assert (before["as_of"], before["as_of_text"], _rules(before), before["not_checked_text"]) == (None, None, {}, None)
+
+    chain.start_worker()
+    await chain.go_to(1)
+    await until_shown(chain)
+    stored = check_results.decode(await chain.bus.get(check_results.key(chain.sid)))
+    body, batch = await plan_watch(chain)
+    assert body == batch and body["as_of"].startswith(stored.at.isoformat()[:19]) and body["as_of_text"]
+    lines = _rules(body)
+    assert {"T-07", "T-06", "stop.credit_x"} <= set(lines), sorted(lines)
+    assert lines["T-07"]["now"] == f"{stored.figures.pnl:.2f}"  # the worker's own profit figure
+    assert {v.rule_id for v in stored.evaluation.values} - set(lines) <= {x.rule_id for x in stored.evaluation.limits}
+
+    chain.stop_worker()
+    await chain.bus.delete(feed_bus.heartbeat_key())
+    gone, batch = await plan_watch(chain)
+    assert gone == batch and gone["monitoring"]["reason"] == "workers_down"
+    assert (gone["as_of"], gone["as_of_text"], gone["not_checked_text"]) == (None, None, None)
+    assert all(x["state"] == "fired" and x["now"] is None and x["fires_at"] is None for x in _rules(gone).values())

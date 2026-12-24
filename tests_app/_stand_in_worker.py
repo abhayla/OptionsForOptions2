@@ -1,6 +1,7 @@
-"""The one stand-in for the background worker in tests of the adjustment check's screen (REQ-165 AC-6).
+"""The one stand-in for the background worker in tests of the screens that show its check (the adjustment check and
+Plan watch, REQ-165 AC-6).
 
-The GET shows the worker's stored result and never computes one. ``stand_in_worker(app)`` gives a test app a worker
+Those GETs show the worker's stored result and never computes one. ``stand_in_worker(app)`` gives a test app a worker
 that is alive and has just checked: the check is computed by the product's own ``run_check`` (the same builder and
 evaluator the worker uses) from the app's own dependencies and overrides, stored through ``check_results.write`` and
 read back through ``check_results.read`` under the ROUTE's fingerprint. Its clock is the check's own clock. The real
@@ -30,6 +31,7 @@ from ofo_app.routes.adjustment_preferences import UserPreferences, UserValuesIn
 from ofo_app.routes.broker import current_user_ref
 from ofo_app.routes.monitoring_status import get_reader
 from ofo_app.routes.outcome import MarketContext, get_market_context, load_charge_rates
+from ofo_app.routes.plan_watch import get_exit_reader
 
 EVERY = Decimal(30)
 
@@ -48,22 +50,18 @@ class _Store:
 
 
 class _Worker:
-    """One request's stand-in worker: its check is computed once, when first asked."""
+    """One request's stand-in worker: each strategy's check is computed once, when first asked."""
 
-    def __init__(self, strategy_id: int, inputs: dict[str, Any], kept: dict[int, Any] | None) -> None:
-        self.strategy_id, self._inputs, self._run, self._kept = strategy_id, inputs, None, kept
+    def __init__(self, inputs: dict[str, Any], kept: dict[int, Any] | None) -> None:
+        self._inputs, self._runs, self._kept = inputs, {} if kept is None else kept, kept
 
-    async def run(self) -> Any:
-        if self._run is None and self._kept is not None:
-            self._run = self._kept.get(self.strategy_id)
-        if self._run is None:
+    async def run(self, strategy_id: int) -> Any:
+        if strategy_id not in self._runs:
             market, rest = price_budget.budgeted(self._inputs["market_reader"], self._inputs["rest_reader"],
                                                  not_live_market=_read_market())
-            self._run = await route.run_check(self.strategy_id, **(self._inputs | {
+            self._runs[strategy_id] = await route.run_check(strategy_id, **(self._inputs | {
                 "market_reader": market, "rest_reader": rest}))
-            if self._kept is not None:
-                self._kept[self.strategy_id] = self._run
-        return self._run
+        return self._runs[strategy_id]
 
 
 def _read_market() -> Any:
@@ -71,7 +69,7 @@ def _read_market() -> Any:
     return read_market
 
 
-async def _worker(request: Request, strategy_id: int,  # noqa: PLR0913 - the check's own inputs
+async def _worker(request: Request,  # noqa: PLR0913 - the check's own inputs
                   db: Annotated[Any, Depends(get_db)], user_ref: Annotated[str, Depends(current_user_ref)],
                   tracked_reader: Annotated[TrackedReader, Depends(get_tracked_reader)],
                   market_reader: Annotated[MarketReader, Depends(get_market_reader)],
@@ -80,21 +78,27 @@ async def _worker(request: Request, strategy_id: int,  # noqa: PLR0913 - the che
                   ctx: Annotated[MarketContext | None, Depends(get_market_context)],
                   rates: Annotated[ChargeRates | None, Depends(load_charge_rates)],
                   prefs: UserPreferences, user_values: UserValuesIn) -> _Worker:
-    return _Worker(strategy_id, {
+    return _Worker({
         "db": db, "user_ref": user_ref, "tracked_reader": tracked_reader, "market_reader": market_reader,
         "rest_reader": rest_reader, "margin_of": margin_of, "ctx": ctx, "rates": rates, "prefs": prefs,
         "user_values": user_values}, request.app.state.stand_in_kept)
 
 
+def _asked(request: Request) -> int:
+    """The strategy of the request: the path's, or the first of the batch route's ids."""
+    given = request.path_params.get("strategy_id") or request.query_params["strategy_ids"].split(",")[0]
+    return int(given)
+
+
 async def _clock(request: Request, worker: Annotated[_Worker, Depends(_worker)]) -> route.CheckClock:
     async def now(_db: Any) -> Any:
-        return (await worker.run()).out.as_of + request.app.state.stand_in_age
+        return (await worker.run(_asked(request))).out.as_of + request.app.state.stand_in_age
     return now
 
 
 async def _results(worker: Annotated[_Worker, Depends(_worker)]) -> route.ResultReader:
     async def read(strategy_id: int, now: Any, fingerprint: str | None) -> check_results.CheckResult | None:
-        run = await worker.run()
+        run = await worker.run(strategy_id)
         if run.ev is None or fingerprint is None:
             return None
         store = _Store()
@@ -110,6 +114,15 @@ async def _monitoring() -> Any:
     return watching
 
 
+async def _exits(request: Request) -> Any:
+    """The paper monitor beside it says it judges the asked strategies' exits."""
+    given = request.path_params.get("strategy_id") or request.query_params["strategy_ids"]
+
+    async def judged(_now: Any) -> frozenset[int]:
+        return frozenset(int(x) for x in str(given).split(",") if x.strip())
+    return judged
+
+
 async def _bus_mode() -> str:
     return feed_mode.BUS
 
@@ -117,7 +130,8 @@ async def _bus_mode() -> str:
 def stand_in_worker(app: Any, *, remember: bool = False,
                     age: datetime.timedelta = datetime.timedelta()) -> Any:
     """``app`` with a worker that is alive and has checked every strategy it is asked about. Only the adjustment-check
-    route and the monitoring state read these seams. ``remember``: each strategy is checked once and later requests read
+    and plan-watch routes and the monitoring state read
+    these seams. ``remember``: each strategy is checked once and later requests read
     that check, as they read the real worker's (for tests that measure the GET itself). ``age``: how long before the
     route's clock that check was made. Returns ``app``."""
     app.state.stand_in_kept = {} if remember else None
@@ -125,5 +139,6 @@ def stand_in_worker(app: Any, *, remember: bool = False,
     app.dependency_overrides[route.get_check_clock] = _clock
     app.dependency_overrides[route.get_result_reader] = _results
     app.dependency_overrides[get_reader] = _monitoring
+    app.dependency_overrides[get_exit_reader] = _exits
     app.dependency_overrides[route.get_feed_mode] = _bus_mode  # a worker is a bus deployment's
     return app

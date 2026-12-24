@@ -85,8 +85,6 @@ async def test_profile(app_db_url, monkeypatch):  # noqa: F811, PLR0915, C901
                 return fn(*a, **k)
         return w
     monkeypatch.setattr(route_check, "run_check", counted("run_check", route_check.run_check, True))
-    from ofo_app.routes import plan_watch  # noqa: PLC0415
-    monkeypatch.setattr(plan_watch, "run_check", route_check.run_check)
     monkeypatch.setattr(check, "state_of", counted("state_of", check.state_of))
     monkeypatch.setattr(check, "evaluate_stored", counted("evaluate_stored", check.evaluate_stored, True))
 
