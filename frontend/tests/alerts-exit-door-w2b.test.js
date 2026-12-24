@@ -216,6 +216,6 @@ describe('the stops an exit removed are named after it (ADR-355 (5))', () => {
     await clickExit(w)
     dialog(w).vm.$emit('confirm', dialog(w).props('orders'))
     await flushPromises()
-    expect(w.get('[data-testid="alerts-exit-done"]').text()).toContain('The stop on NIFTY 3 Nov 22500 CE (level 120.00) was removed: the leg is closed.')
+    expect(w.get('[data-testid="alerts-exit-done"]').text()).toContain('The stop on NIFTY 3 Nov 22500 CE (level 120.00) was removed.')
   })
 })

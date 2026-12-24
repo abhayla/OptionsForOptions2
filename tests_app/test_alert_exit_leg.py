@@ -3,6 +3,8 @@ from __future__ import annotations
 
 from http import HTTPStatus
 
+import pytest
+from ofo.errors.explanations import restore_explanation
 from ofo_app import actionable_alerts as aa
 from test_held_stop_set_again_330_70 import MINUTE, _position, _tick
 from test_paper_triggers_routes import notified  # noqa: F401 - fixture
@@ -73,7 +75,8 @@ async def test_a_stop_set_again_keeps_its_stored_line_and_the_old_row_leaves_pla
     assert row["waiting_continued"] is False  # not answered yet
     async with _client(app) as c:
         (alert,) = [a for a in await aa.unanswered(db, stored.user_ref) if a.rule_id == f"stop.{first}"]
-        assert (await c.post(f"/api/alerts/{alert.id}/answer", json={"answer": "continue"})).status_code == HTTPStatus.OK
+        answered = await c.post(f"/api/alerts/{alert.id}/answer", json={"answer": "continue"})
+        assert answered.status_code == HTTPStatus.OK
     (row,) = [r for r in await _rows(app, stored.id) if r["waiting"]]
     assert row["waiting_continued"] is True  # only the price is waited for now
     await _tick(market, monitor, keys[0], "100.00", market.at + MINUTE)
@@ -92,3 +95,51 @@ async def test_plan_watch_drops_the_reached_stop_of_a_closed_leg(db, notified, b
     assert await _armed_watch_keys(app, stored.id) == [f"trigger-{first}"]  # reached, leg still open
     await _post_orders(app, stored.id, [_order(stored, ids, 0, "exit")])
     assert await _armed_watch_keys(app, stored.id) == []
+
+
+async def test_a_sent_baskets_reached_stop_still_offers_the_exit_of_its_leg(db, notified, broker):  # noqa: F811
+    app, stored, ids = await _position(db, "sent")
+    first = await _leg_stop(app, stored.id, ids[0])
+    market, keys, monitor = await _watch(db, ids)
+    market.tick(keys[0], "121.00")
+    assert await monitor.step() == 1
+    assert await _offers(app, db, stored) == {f"stop.{first}": (["exit", "continue"], ids[0], False)}
+
+
+async def test_an_exit_of_another_leg_does_not_answer_the_legs_alert(db, notified, broker):  # noqa: F811
+    app, stored, ids = await _position(db, "held")
+    first = await _leg_stop(app, stored.id, ids[0])
+    market, keys, monitor = await _watch(db, ids)
+    market.tick(keys[0], "121.00")
+    assert await monitor.step() == 1
+    (alert,) = [a for a in await aa.unanswered(db, stored.user_ref) if a.rule_id == f"stop.{first}"]
+    async with _client(app) as c:
+        reply = await c.post(f"/paper/strategies/{stored.id}/orders", json={
+            "orders": [_order(stored, ids, 1, "exit")], "exit_alert_id": alert.id})
+    assert reply.status_code == HTTPStatus.CREATED, reply.text[:400]
+    assert await _offers(app, db, stored) == {f"stop.{first}": (["exit", "continue"], ids[0], False)}
+
+
+@pytest.mark.parametrize("set_again", [False, True])
+async def test_plan_watch_keeps_no_line_of_a_cancelled_reached_stop(db, notified, broker, set_again):  # noqa: F811
+    app, stored, ids = await _position(db, "held")
+    first = await _leg_stop(app, stored.id, ids[0])
+    market, keys, monitor = await _watch(db, ids)
+    market.tick(keys[0], "121.00")
+    assert await monitor.step() == 1
+    if set_again:
+        (alert,) = [a for a in await aa.unanswered(db, stored.user_ref) if a.rule_id == f"stop.{first}"]
+        async with _client(app) as c:
+            await c.post(f"/api/alerts/{alert.id}/answer", json={"answer": "continue"})
+        await _tick(market, monitor, keys[0], "100.00", market.at + MINUTE)
+    (live,) = [r for r in await _rows(app, stored.id) if r["waiting"] or r["state"] == "armed"]
+    async with _client(app) as c:
+        assert (await c.delete(f"/paper/strategies/{stored.id}/triggers/{live['id']}")).status_code == HTTPStatus.OK
+    assert await _armed_watch_keys(app, stored.id) == []
+    assert [r["state"] for r in await _rows(app, stored.id) if r["state"] == "cancelled"] == (
+        ["cancelled"] if set_again else [])
+
+
+def test_a_reached_stop_alert_stored_in_the_earlier_words_is_still_read():
+    old = "Price above 120; exit stored at 130.00. Not sent to Zerodha. Place it in Kite."
+    assert restore_explanation("real_alert_body_one", old) == old

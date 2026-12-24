@@ -1905,7 +1905,9 @@ async def _place_orders(  # noqa: C901, PLR0912, PLR0913, PLR0915
             await playbook_store.link_orders(db, user_ref, strategy_id, suggestion_id, new_ids,
                                            body.basket_legs)
         if any(o.kind == "exit" for o in body.orders) and body.exit_alert_id is not None:  # ADR-330 (78)(b)
-            await actionable_alerts.answer_by_exit(db, user_ref, strategy_id, body.exit_alert_id, placed_at)
+            await actionable_alerts.answer_by_exit(
+                db, user_ref, strategy_id, body.exit_alert_id, placed_at,
+                exited={o.contract_id for o in body.orders if o.kind == "exit"})
         # TR-006: the screens' exit button comes through here. AFTER the links, so the alert a basket answers reads
         # "acted on"; whatever is still open on a trade with no leg left is closed by the system, in this transaction
         await paper_exit.close_alerts_if_flat(db, user_ref, strategy_id, book, placed_at)
@@ -2425,7 +2427,7 @@ def _records_of_copies(records: Any, rows: Any, have: dict[int, Any]) -> dict[in
     saved = {r.trigger_id: r for r in records if r.action == "stop"}
     found: dict[int, Any] = {}
     for r in rows:
-        if r.trigger.id in have:
+        if r.trigger.id in have or r.cancelled_at is not None:
             continue
         same = [o.trigger.id for o in rows if o.trigger.id < r.trigger.id and o.trigger.id in saved
                 and dataclasses.replace(o.trigger, id=r.trigger.id) == r.trigger]
@@ -2483,7 +2485,7 @@ async def _triggers_out(db: Any, strategy_id: int, already_set: bool = False,  #
         "not_applicable_text": position_kind.line_of(kind) if off and _state(r) == "armed" else None,
         "stored_not_sent": position_kind.takes_records(kind) or None,
         "record": real_action_store.record_out(recs.get(r.trigger.id))}
-        for r in rows]})
+        for r in rows if r.cancelled_at != r.created_at]})  # a row saved cancelled only ends a wait (ADR-333)
 
 
 async def _answer_after_commit(db: Any, strategy_id: int, **kwargs: Any) -> TriggersOut:

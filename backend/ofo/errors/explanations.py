@@ -2998,6 +2998,10 @@ del _make_render_explanation
 # rendered text a store keeps changes wording, the old text goes here (tests/errors/test_restored_former_texts.py pins).
 RESTORED_FORMER_TEXTS: dict[str, tuple[str, ...]] = {
     "paper_alert_title": ("Paper strategy - {name}",),  # before the #629 wording (GC-IC1 step 7)
+    # before ADR-355 (7): a stored reached-stop alert keeps its words
+    "real_alert_body_one": ("{what}; exit stored at {price}. Not sent to Zerodha. Place it in Kite.",),
+    "real_alert_body_one_named": ("{what}; exit stored: {leg}. Not sent to Zerodha. Place it in Kite.",),
+    "real_alert_body": ("{what}; exit stored for {count} legs at {prices}. Not sent to Zerodha. Place it in Kite.",),
 }
 
 

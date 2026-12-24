@@ -84,7 +84,7 @@ export function cancelledStopLines(list) {
 /** The stops an EXIT removed, from the same reply list (no move happened, so nothing is said about a new leg). Pending owner read. */
 export function exitStopLines(list) {
   if (!Array.isArray(list)) return []
-  return list.map((e) => `The stop on ${String(e?.contract_text ?? e?.leg ?? '').trim() || 'a leg'}${e?.level ? ` (level ${String(e.level).trim()})` : ''} was removed: the leg is closed.`)
+  return list.map((e) => `The stop on ${String(e?.contract_text ?? e?.leg ?? '').trim() || 'a leg'}${e?.level ? ` (level ${String(e.level).trim()})` : ''} was removed.`)
 }
 export const PAPER_UNKNOWN_HOLD_MS = 5000
 /** The dialog states after Confirm: '' (ready), 'refused', 'unknown', 'placed'. */

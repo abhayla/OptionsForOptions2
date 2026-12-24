@@ -218,7 +218,7 @@ async def _leg_scope(db: Any, user_ref: str, rows: list[aa.Alert]) -> dict[int, 
         try:
             stops = {r.trigger.id: r.trigger for r in await paper_trigger_store.list_for(db, sid)}
             saved = (await strategy_store.load(db, user_ref, sid)).saved
-            open_legs = await real_action_store.still_open(db, sid, saved)
+            open_legs = await real_action_store.still_open(db, sid, saved, by_user=True)
         except (SQLAlchemyError, strategy_store.StrategyStoreError):
             log.warning("the stops or open legs of a stop alert could not be read", exc_info=True)
             continue

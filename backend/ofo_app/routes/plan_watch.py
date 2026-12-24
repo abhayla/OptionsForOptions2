@@ -376,13 +376,14 @@ async def _armed_reads(db: Any, strategy_id: int, reads: BatchReads | None) -> t
 
 async def _standing(db: Any, strategy_id: int, rows: list) -> list:
     """The rows still worth a line: a reached stop leaves once it was set again (a later row of the same definition), or
-    its leg is closed. A position with no order book keeps every row (nothing here says the leg is closed)."""
+    its leg is closed. A later row counts even when cancelled. A position with no order book keeps every row (nothing here says the leg is closed)."""
     if all(r.fired_at is None for r in rows):
         return rows
     from ofo.tracking.orderbook import net_positions  # noqa: PLC0415
 
     from ofo_app import paper_store  # noqa: PLC0415 - late: it reaches the order modules
     book = await paper_store.load(db, strategy_id)
+    every = await paper_trigger_store.list_for(db, strategy_id)  # cancelled rows too: they end a reached stop
     open_ids = {int(p.instrument_id) for p in net_positions([o.order.as_paper() for o in book], {}).positions
                 if p.net_quantity} if book else None
 
@@ -392,7 +393,8 @@ async def _standing(db: Any, strategy_id: int, rows: list) -> list:
             return True
         if t.kind == "leg_stop" and open_ids is not None and t.contract_id not in open_ids:
             return False
-        return not any(o.trigger.id > t.id and dataclasses.replace(o.trigger, id=t.id) == t for o in rows)
+        later = (o.trigger for o in every if o.trigger.id > t.id)
+        return not any(dataclasses.replace(x, id=t.id) == t for x in later)
 
     return [r for r in rows if stands(r)]
 

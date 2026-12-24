@@ -53,6 +53,8 @@ _CLAIM = text("UPDATE public.paper_triggers SET fired_at = clock_timestamp() "
 _CANCEL = text("UPDATE public.paper_triggers SET cancelled_at = clock_timestamp() "
                "WHERE strategy_id = :sid AND (CAST(:id AS BIGINT) IS NULL OR id = :id) "
                "AND fired_at IS NULL AND cancelled_at IS NULL RETURNING id")
+#: cancelled at the moment it was made: the mark of a row that only ends a wait (the Stops panel does not list it)
+_END_WAIT = text("UPDATE public.paper_triggers SET cancelled_at = created_at WHERE id = :id AND fired_at IS NULL")
 _ALERT = text("INSERT INTO public.paper_alerts (strategy_id, trigger_id, title, body) "
               "VALUES (:sid, :tid, :title, :body) RETURNING id")
 #: D-29: the alert readers and the mark-read write see this process's own strategies only (``{scope}`` =
@@ -126,7 +128,7 @@ async def end_wait(conn: Any, t: Any) -> None:
     """ADR-333 (proposed): the same stop saved already cancelled ends a reached stop's wait to be set again."""
     new = await add(conn, t.strategy_id, NewTrigger(t.kind, t.direction, t.level, contract_id=t.contract_id,
                                                     underlying=t.underlying))
-    await cancel(conn, t.strategy_id, new)
+    await conn.execute(_END_WAIT, {"id": new})
 
 
 async def cancel(conn: Any, strategy_id: int, trigger_id: int | None = None) -> list[int]:
