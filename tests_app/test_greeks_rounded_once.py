@@ -12,6 +12,7 @@ import asyncio
 import dataclasses
 import datetime
 import math
+import statistics
 from decimal import Decimal as D
 
 import pytest
@@ -66,9 +67,9 @@ def _hand_total(market, legs, lot: int) -> dict[str, float]:
     return {n: sum(g[n] * qty for g, qty in unit) for n in NAMES}
 
 
-@pytest.fixture
-def adj16(monkeypatch):
-    sc, tracked, market = _read(monkeypatch, "ADJ-16")
+def _answer(monkeypatch, sid: str):
+    """(tracked, market, the Compare's reply) of one scenario, on the screen's real market read."""
+    sc, tracked, market = _read(monkeypatch, sid)
     client = client_for(sc)
 
     async def real_read(_tracked, _ctx):
@@ -77,6 +78,11 @@ def adj16(monkeypatch):
     reply = post(client)
     assert reply.status_code == 200, reply.text  # noqa: PLR2004
     return tracked, market, reply.json()
+
+
+@pytest.fixture
+def adj16(monkeypatch):
+    return _answer(monkeypatch, "ADJ-16")
 
 
 def _values(body, row: str) -> dict[str, str | None]:
@@ -90,6 +96,35 @@ def test_the_compare_greeks_are_rounded_once_after_the_sum(adj16):
     assert same == {"delta": "-0.2222", "gamma": "-0.0685", "theta": "907.1483", "vega": "-676.8995"}
     for n in NAMES:
         assert abs(float(same[n]) - hand[n]) <= 0.00006, (n, same[n], hand[n])  # noqa: PLR2004 - half a shown step
+
+
+def _far_market(sc, market, expiry: datetime.date):
+    """The market with the later expiry's own time and yield, by put-call parity on that chain's mids (ADR-061)."""
+    f = market.forward_model
+    years = f.years + D((expiry - f.expiry).days) / 365
+    t, r = float(years), float(f.rate)
+    chain = next(c for c in sc["market"]["chains"] if c["expiry"] == expiry.isoformat())
+    mid = {(x["strike"], x["type"]): (float(x["bid"]) + float(x["ask"])) / 2 for x in chain["rows"]}
+    forward = statistics.median(float(k) + math.exp(r * t) * (mid[k, "CE"] - mid[k, "PE"]) for k in {k for k, _ in mid})
+    own = dataclasses.replace(f, expiry=expiry, years=years, implied_yield=D(r - math.log(forward / float(f.spot)) / t))
+    return dataclasses.replace(market, forward_model=own)
+
+
+def test_a_far_expiry_leg_is_summed_unrounded_too(monkeypatch):
+    """ADJ-37, a calendar (SELL 23000 CE 3 Nov, BUY 23000 CE 9 Nov, 65 x 1): the far leg's Greeks come from the later
+    expiry's own chain model. Rounded per unit first, its gamma 0.000905 is 0.0009 and the net reads -0.0796."""
+    tracked, market, body = _answer(monkeypatch, "ADJ-37")
+    near, far = sorted(tracked.position.legs, key=lambda x: x.expiry)
+    assert near.expiry < far.expiry
+    lot = tracked.position.lot
+    near_hand = _hand_total(market, [near], lot)
+    far_hand = _hand_total(_far_market(load("ADJ-37"), market, far.expiry), [far], lot)
+    same = {n: _values(body, n)["A-36"] for n in NAMES}
+    assert same == {"delta": "-3.9079", "gamma": "-0.0793", "theta": "1022.2664", "vega": "501.6098"}
+    assert body["delta_neutral"]["net_delta"] == same["delta"]
+    for n in NAMES:
+        want = near_hand[n] + far_hand[n]
+        assert abs(float(same[n]) - want) <= 0.00015, (n, same[n], want)  # noqa: PLR2004 - 0.0001 step, 6 dp IVs
 
 
 def test_only_the_approach_with_the_smallest_real_gamma_leads(adj16):
