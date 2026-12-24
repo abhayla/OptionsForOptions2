@@ -644,7 +644,7 @@ class PaperMonitor:
             judged = list(self._exits)
             client = _bus_client()
             readings = None
-            if client is not None and (judged or self._waiting):  # the worker's prices: one read of its snapshot per pass
+            if client is not None and (judged or self._waiting):  # one snapshot read per pass
                 await self._read_index_age()
                 readings = await monitoring_state.read_readings(client, now)
             groups: dict[tuple[str, str], list[_Watch]] = {}

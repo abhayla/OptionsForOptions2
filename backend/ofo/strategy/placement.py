@@ -82,7 +82,7 @@ def listed_atm(spot: Decimal, listed: Collection[Decimal]) -> Decimal:
     return min(listed, key=lambda strike: (abs(strike - spot), strike))
 
 
-def _usable_spot(market: Market) -> Decimal:
+def usable_spot(market: Market) -> Decimal:
     if market.spot is None or market.spot <= 0:
         raise PlacementRefused(Refusal.SPOT_MISSING)
     if not market.spot_fresh:
@@ -104,7 +104,7 @@ def place_template(template: Template, expiries: Mapping[str, datetime.date | No
     ``expiries`` maps each slot to a date or None; ``listed_strikes`` maps an expiry to the strikes the instrument file
     lists for it. Raises ``PlacementRefused`` (spot, expiry, strike) and places nothing.
     """
-    live_spot = _usable_spot(market)
+    live_spot = usable_spot(market)
     used = {leg.expiry_slot for leg in template.legs}
     near = expiries.get("near")
     if near is None or any(expiries.get(slot) is None for slot in used):
@@ -129,7 +129,7 @@ def place_quick_pick(pick: QuickPick, market: Market, listed_strikes: Collection
     """
     if pick.kind not in ("straddle", "strangle"):
         raise ValueError(f"quick pick kind must be 'straddle' or 'strangle', got {pick.kind!r}")
-    live_spot = _usable_spot(market)
+    live_spot = usable_spot(market)
     if pick.kind == "strangle" and (pick.distance not in distances.get(pick.underlying, ())
                                     or Decimal(pick.distance) % market.strike_gap != 0):
         raise PlacementRefused(Refusal.DISTANCE_NOT_OFFERED)

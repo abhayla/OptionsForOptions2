@@ -23,7 +23,7 @@ from enum import StrEnum
 
 from ofo.engine.legs import Instrument
 from ofo.strategy.model import Template
-from ofo.strategy.placement import Market, PlacedLeg, PlacementRefused, Refusal, _usable_spot
+from ofo.strategy.placement import Market, PlacedLeg, PlacementRefused, Refusal, usable_spot
 
 
 class CondorMethod(StrEnum):
@@ -82,7 +82,7 @@ def place_condor(template: Template, expiry: datetime.date, market: Market,  # n
     method = CondorMethod(method)
     if value <= 0 or (method is CondorMethod.DELTA and value >= 1) or wing_width <= 0 or fallback_points <= 0:
         raise ValueError(f"condor placement: bad value {value}, width {wing_width} or fallback {fallback_points}")
-    spot = _usable_spot(market)
+    spot = usable_spot(market)
     put = call = None
     used = method
     if method is CondorMethod.DELTA:
