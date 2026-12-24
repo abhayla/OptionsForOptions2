@@ -24,7 +24,7 @@
         <p v-if="derived.target || derived.stop" class="mt-1 text-xs text-ink-muted" data-testid="plan-derived-reason">{{ LEVEL_DERIVED_TEXT }}</p>
         <p v-if="clash" class="mt-1 text-sm" role="alert" data-testid="plan-levels-clash">{{ LEVEL_CLASH_TEXT }}</p>
         <!-- issue 953: while a save or reset is out no box can change, so what the sheet shows when it closes is what was sent -->
-        <!-- ADR-364 (5): the server's count of sold units with no cover, where the plan is saved -->
+        <!-- ADR-364 (5): the server's count of units with no cover, where the plan is saved -->
         <p v-if="sheet.noCover" class="mt-1 text-sm text-ink-muted" data-testid="plan-no-cover">{{ sheet.noCover }}</p>
         <fieldset :disabled="busy" class="mt-3 grid grid-cols-2 gap-3" data-testid="plan-fields">
           <label class="block text-sm font-medium">{{ labels.target }}

@@ -116,7 +116,7 @@ function readSummary(s) {
     // D-14 (ADR-320 (2)): on the trade's expiry day only, the server's "If held to expiry" Max profit; null other days
     maxProfitHold: text(s.max_profit_hold_text),
     maxLoss: loss.text, maxLossReason: loss.reason, worstText: worstResultText(s), // ADR-341: only beside a Max Loss above zero
-    noCover: text(s.no_cover_text), // ADR-364 (5): the server's count of sold units with no cover
+    noCover: text(s.no_cover_text), // ADR-364 (5): the server's count of units with no cover
     greeks: greeksOk ? { legs, net, basis: text(g.basis_text) } : null, // D-63: "summed across 2 expiries" as sent
     greeksReason: greeksOk ? null : (s.state === 'PAUSED' && s.greeks_reason === 'prices_not_live' ? withAsOf(absent(s.greeks_reason_text), s.as_of) : absent(s.greeks_reason_text)),
   }

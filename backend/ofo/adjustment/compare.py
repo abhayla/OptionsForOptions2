@@ -168,6 +168,7 @@ class Cell:
     warning: ExplanationText | None = None  # REQ-159 AC-6: cost % above the playbook's warning level (numbers only)
     warning_off: ExplanationText | None = None  # why no warning could be judged (level missing / unreadable)
     at_index_zero: bool = False  # #685 item 5c: the max profit cell's figure is the payoff if the index falls to 0
+    no_cover: ExplanationText | None = None  # ADR-364 (5): beside a max loss figure, the units with no cover
 
 
 @dataclass(frozen=True)
@@ -412,13 +413,13 @@ class _Rows:
 
     def max_loss(self) -> Cell:
         reason = self._no_single("mixed_expiry_worst_case") or self._after_reason()
-        if reason is not None:  # ADR-364 (5): no figure counts the sold units two lot sizes leave with no cover
-            bare = position_no_cover_text(self.ctx.position.underlying, self.b.after, self.ctx.position.today)
+        bare = position_no_cover_text(self.ctx.position.underlying, self.b.after, self.ctx.position.today)
+        if reason is not None:  # ADR-364 (5)
             return _dash(reason if bare is None else join_explanations([reason, bare], " "))
         loss = self.col.whole.after_charges.max_loss  # type: ignore[union-attr]
         if loss is UNLIMITED:
             return Cell(render_explanation("adjust_cmp_unlimited"))  # shown, cannot lead (AC-3, attack 4)
-        return _rupees(loss)  # type: ignore[arg-type]
+        return replace(_rupees(loss), no_cover=bare)  # type: ignore[arg-type]
 
     def move(self, p: Decimal) -> Cell:
         near = self.col.near

@@ -948,7 +948,7 @@ class SummaryOut(ApiModel):
     max_loss_unlimited: bool
     max_profit_at_zero: bool = False  # #692 item 1: max_profit is the value with the index at 0 only
     worst_result_text: CatalogueText | None = None  # ADR-341: "+702.29", only on a placed trade's worst result above zero
-    no_cover_text: CatalogueText | None = None  # ADR-364 (5): sold units two lot sizes leave with no cover
+    no_cover_text: CatalogueText | None = None  # ADR-364 (5): units with no cover
     breakevens: list[Money]
     lower_be: Money | None
     upper_be: Money | None

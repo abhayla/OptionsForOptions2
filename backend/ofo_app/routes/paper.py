@@ -381,7 +381,7 @@ class PaperExtremes(ApiModel):
     risk_reward: Money | None = None
     reward_risk_reason: CatalogueText | None = None
     max_profit_note_text: CatalogueText | None = None  # #713 (ADR-346 proposed): why Max Profit is not above zero
-    no_cover_text: CatalogueText | None = None  # ADR-364 (5): sold units two lot sizes leave with no cover
+    no_cover_text: CatalogueText | None = None  # ADR-364 (5): units with no cover
     # D-10 (ADR-306 (5)): a fully closed book: "Closed: result Rs X." beside (in place of) the two equal maxima
     closed_text: CatalogueText | None = None
     # ADR-330 (57): a fully closed book also says what its plan was and how it ended (None while any leg is open)
@@ -832,12 +832,13 @@ def _book_day(snapshot: Any, answered_at: datetime.datetime) -> datetime.date:
 
 
 def _no_cover(figures: dict, found: dict[int, tracked_contracts.TrackedContract], underlying: str,
-              at: datetime.datetime) -> Any:
-    """ADR-364 (5): the open legs' sold units with no cover, in one line; an expired leg not settled yet is not
-    counted, on either side (it can neither lose more nor cover)."""
+              at: datetime.datetime, *, says_unlimited: bool = False) -> Any:
+    """ADR-364 (5): the open legs' units with no cover, in one line; none when Max Loss beside it reads unlimited. An
+    expired leg not settled yet is not counted, on either side (it can neither lose more nor cover)."""
     return no_cover_text(underlying, [
-        (Instrument(p["instrument"]), p["expiry"], p["net_quantity"], p["lot_size"]) for p in figures["positions"]
-        if p["net_quantity"] != 0 and not expired_legs.is_past_expiry(found[p["contract_id"]], at)])
+        (Instrument(p["instrument"]), p["expiry"], p["net_quantity"]) for p in figures["positions"]
+        if p["net_quantity"] != 0 and not expired_legs.is_past_expiry(found[p["contract_id"]], at)],
+        says_unlimited=says_unlimited)
 
 
 def _figures(orders: Sequence[paper_store.StoredOrder], found: dict[int, tracked_contracts.TrackedContract],  # noqa: PLR0913
@@ -1040,7 +1041,8 @@ def _summary(orders: Sequence[paper_store.StoredOrder],  # noqa: PLR0913
     spot = _spot(snapshot) if figures["state"] == "LIVE" else None  # no percent from a spot that is not live
     extremes = _extremes(orders, found, prices, underlying, rates, _today(snapshot))
     # D-16: the charges Max Profit carries
-    return (extremes | {"no_cover_text": _no_cover(figures, found, underlying, at)}
+    return (extremes | {"no_cover_text": _no_cover(figures, found, underlying, at,
+                                                   says_unlimited=extremes["max_loss"] == "unlimited")}
             | _breakevens(orders, found, spot, extremes["extremes_charges"])
             | _greeks(figures, found, snapshot, underlying))
 
