@@ -106,6 +106,7 @@ class KiteProvider(MarketDataProvider):
             else:
                 self.feed.on_activity(received_at)
         self.counters["frames"] += 1
+        self.book.expire_kept(received_at)  # the market opened: yesterday's released closes leave the book
         self.counters["heartbeats"] += result.heartbeat
         self.counters["unknown_packets"] += result.unknown_packets
         self.counters["unsupported_segment"] += result.unsupported_segment
@@ -277,6 +278,7 @@ class KiteProvider(MarketDataProvider):
         removed = sorted(self._sent - self._wanted)
         for token in self._sent - self._wanted:
             self._released.add(token)
+        self.book.expire_kept(self._now())
         for i in self.book.parked_ids():  # released for good now: never restored, its time stays kept
             if self._token_of.get(i) not in self._wanted:
                 self.book.forget_parked(i)

@@ -416,8 +416,10 @@ class QuoteBook:
 
         Released while the market is closed (``now``), the entry is NOT parked: the last close is not a stale price
         (ADR-200 (2), ADR-212), so it stays readable until the open; never read once the market is open or in a later
-        closed spell (``_hidden``), and the first live tick makes it an ordinary entry again. A price released while
-        the market is open is parked as before: it never becomes a close."""
+        closed spell (``_hidden``), then dropped (``expire_kept``); the first live tick makes it an ordinary entry
+        again. A price released while the market is open is parked as before: it never becomes a close."""
+        if now is not None:
+            self.expire_kept(now)
         spell = last_close(now) if now is not None and self.feed.market_closed(now) else None
         if spell is not None and instrument_id in self._entries:
             self._kept[instrument_id] = spell
@@ -428,6 +430,17 @@ class QuoteBook:
         if entry is not None:
             self._parked[instrument_id] = entry
         self._end(instrument_id, entry)
+
+    def expire_kept(self, now: datetime.datetime) -> None:
+        """Drop every kept close whose closed spell is over (the market opened; its time stays kept), so the book never
+        collects released contracts. Called with the provider's own clock only, never by a read."""
+        if not self._kept:
+            return
+        spell = last_close(now) if self.feed.market_closed(now) else None
+        for instrument_id in [i for i, kept in self._kept.items() if kept != spell]:
+            del self._kept[instrument_id]
+            self._seeded.discard(instrument_id)
+            self._end(instrument_id, self._entries.pop(instrument_id, None))
 
     def _hidden(self, instrument_id: str, now: datetime.datetime) -> bool:
         """True when the entry must not be read at ``now``: a stored or kept close outside its closed market."""
@@ -466,11 +479,14 @@ class QuoteBook:
 
     def update_parked(self, quote: NormalizedQuote, depth: Depth | None = None,
                       day_stats: DayStats | None = None) -> bool:
-        """A tick for a released instrument whose unsubscribe is not out yet: kept for ``restore``, never readable.
-        False when the instrument is not parked."""
-        if quote.instrument_id not in self._parked:
+        """A tick for a released instrument whose unsubscribe is not out yet: a parked one is kept for ``restore``,
+        never readable; a kept close (released while closed) takes it, as Kite will not send it again. False when the
+        instrument is neither."""
+        iid = quote.instrument_id
+        held = self._entries if iid in self._kept else self._parked
+        if iid not in held:
             return False
-        self._parked[quote.instrument_id] = _next_entry(self._parked[quote.instrument_id], quote, depth, day_stats)
+        held[iid] = _next_entry(held[iid], quote, depth, day_stats)
         return True
 
     def update(self, quote: NormalizedQuote, depth: Depth | None = None, day_stats: DayStats | None = None) -> None:
