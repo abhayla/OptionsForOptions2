@@ -10235,8 +10235,8 @@
           "open_units": {
             "anyOf": [
               {
-                "exclusiveMinimum": 0.0,
                 "maximum": 2147483647.0,
+                "minimum": -2147483647.0,
                 "type": "integer"
               },
               {
