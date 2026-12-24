@@ -784,7 +784,8 @@ async def read_market(tracked: Tracked, ctx: Any, *, extra_ids: Iterable[str] = 
         return MarketInputs((), {}, None, None, None, SourceReading(SourceState.ABSENT),
                             SourceReading(SourceState.ABSENT), now, prices_stale=True,  # only the nearest kind is known
                             expiry_kinds={x.expiry: tracked.position.expiry_kind for x in
-                                          sorted(tracked.position.legs, key=lambda x: x.expiry)[:1]})
+                                          sorted(() if tracked is None else tracked.position.legs,
+                                                 key=lambda x: x.expiry)[:1]})
     now = ctx.clock()
     position = tracked.position
     underlying, expiry = position.underlying, min(x.expiry for x in position.legs)  # the worker's primary_expiry (#863)

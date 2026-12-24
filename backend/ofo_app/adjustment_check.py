@@ -314,7 +314,7 @@ def _abs_delta(market: MarketInputs, leg: Any, ltp: Decimal | None, spot: Decima
 
 
 def _short_leg(market: MarketInputs, leg: Any, ltp: Decimal | None, spot: Decimal | None,
-               expiry_kind: str) -> pe.ShortLeg:
+               expiry_kind: str | None = None) -> pe.ShortLeg:
     """The check's view of one sold leg; ``delta_taken`` marks a delta that came from the intrinsic price."""
     delta = _abs_delta(market, leg, ltp, spot)
     g = market.leg_greeks.get(leg.tradingsymbol)
