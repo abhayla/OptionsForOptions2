@@ -100,6 +100,13 @@ describe('TrackingPanel', () => {
     expect(w.findAll('[data-testid="tracking-leg-pnl"]').map((c) => c.text())).toEqual(['—', '—'])
   })
 
+  it("#951 (ADR-337): the breakeven watch line on screen names the open legs' breakeven before charges", async () => {
+    const near = { ...detection, condition: 'near_breakeven', level: '22500.00', distance_points: '33.25', distance_percent: '0.15' }
+    answers['GET /strategies/7/tracking'] = () => Promise.resolve({ data: body({ detections: [near] }) })
+    const w = await panel()
+    expect(w.get('[data-testid="detection-line"]').text()).toBe("Adjustment opportunity detected: Index is near the open legs' breakeven before charges: 22500, 33.25 points (0.15%) away")
+  })
+
   it('REQ-045 AC-1 / REQ-046 AC-1 (ADR-204, D-B50): one visible line per detection; the Layer 1 facts sit behind its "?"', async () => {
     answers['GET /strategies/7/tracking'] = () => Promise.resolve({ data: body() })
     const w = await panel()

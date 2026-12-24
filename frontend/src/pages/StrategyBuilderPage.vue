@@ -855,6 +855,18 @@ watch([exitBlocked, paperContractsChanged, paperBusy], ([blocked]) => { // also 
 // the drawn curve's own basis, before charges, so they sit where the line crosses zero) with the switch ON, the open legs only (the
 // outcome's own summary) with it OFF; the server computes both, this only picks which served figure to show
 const wholeTrade = computed(() => !!paperLeft.value && includeBooked.value)
+// #957 (ADR-338 proposed): the "?" sentences and Reward/Risk come from the SAME served object as the tiles beside them. An older paper
+// reply without them gives no sentence, never the open legs' own
+const tileWords = computed(() => (wholeTrade.value ? paper.value.book : data.value?.summary) ?? {})
+// ADR-341 (#959): the exact value under a Max Loss that is above zero carries the sign the server's own tile text has: a bare "4952.29"
+// under "Max loss" reads as a loss
+const signedWorst = (book) => (book.max_loss_text?.startsWith?.('+') && typeof book.max_loss === 'string' ? `+${book.max_loss}` : book.max_loss ?? null)
+// #957: the chart's 0-P&L marks sit on the drawn curve's own basis: the book's when the curve is the whole trade; the open legs' when it is
+// not (switch off, or the reply could not read the booked P&L); none when the curve has booked P&L in and the book's marks are not usable
+const chartBreakevens = computed(() => {
+  if (!data.value?.curve_includes_booked_text) return data.value?.summary?.breakevens ?? [] // the drawn curve decides, not the switch: a reply may be pending
+  return wholeTrade.value ? paper.value.book.breakevens_curve ?? [] : []
+})
 // UX-B25: while an exit's outcome is unknown for THIS book the tiles' book figures are the book before it: not shown (the screen legs' own outcome speaks)
 const bookOutcomeUnknown = computed(() => !!exitUnknown.value && String(exitUnknown.value.id) === String(paper.value?.id))
 const paperCharges = computed(() => (paper.value && includeBooked.value && !bookOutcomeUnknown.value ? paperChargesOf(paper.value.book) : null)) // D-13/D-14: the charges of the tiles beside it: switch ON = the paper tiles (paid + close); OFF = the open-legs tiles, the plan's round trip at entry prices (data.charges_breakdown)
@@ -2175,35 +2187,35 @@ const leaveGuard = useLeaveBuilder({
           </div>
 
           <!-- D-11/D-16 (ADR-209): the tiles follow the Add Booked switch; this line says which basis they are on -->
-          <p v-if="paperLeft" class="mt-4 text-xs text-ink-muted" data-testid="tiles-basis">{{ wholeTrade ? (paper.book.breakevens_basis_text ?? '') : (data.summary?.charges != null ? OPEN_LEGS_ONLY_TEXT : OPEN_LEGS_ONLY_BEFORE_CHARGES_TEXT) }}</p>
+          <p v-if="paper" class="mt-4 text-xs text-ink-muted" data-testid="tiles-basis">{{ wholeTrade ? (paper.book.breakevens_basis_text ?? '') : (data.summary?.charges != null ? OPEN_LEGS_ONLY_TEXT : OPEN_LEGS_ONLY_BEFORE_CHARGES_TEXT) }}</p>
           <SummaryCards
             v-model:flipped="ratioFlipped"
             class="mt-4"
             :left="paperLeft"
             :holding="tilesHeld"
-            :summary="data.summary"
+            :summary="paper ? null : data.summary"
             :max-profit="wholeTrade ? paper.book.max_profit_text ?? '-' : summaryFigure(data.summary, 'profit')"
             :max-loss="wholeTrade ? paper.book.max_loss_text ?? '-' : summaryFigure(data.summary, 'loss')"
             :max-profit-at-zero="(wholeTrade ? paper.book.max_profit_at_zero : data.summary.max_profit_at_zero) === true"
             :max-profit-exact="wholeTrade ? paper.book.max_profit ?? null : data.summary.max_profit ?? null"
-            :max-loss-exact="wholeTrade ? paper.book.max_loss ?? null : data.summary.max_loss ?? null"
+            :max-loss-exact="wholeTrade ? signedWorst(paper.book) : data.summary.worst_result_text ?? data.summary.max_loss ?? null"
             :breakevens="wholeTrade ? paper.book.breakevens_display ?? [] : data.summary.breakevens_display ?? []"
             :breakevens-exact="wholeTrade ? paper.book.breakevens ?? [] : data.summary.breakevens ?? []"
-            :what-can-i-make="data.summary.what_can_i_make"
-            :what-can-i-lose="data.summary.what_can_i_lose"
-            :where-i-start-losing="data.summary.where_do_i_start_losing"
-            :reward-risk="data.summary.reward_risk ?? null"
-            :reward-risk-reason="data.summary.reward_risk_reason ?? null"
+            :what-can-i-make="tileWords.what_can_i_make ?? ''"
+            :what-can-i-lose="tileWords.what_can_i_lose ?? ''"
+            :where-i-start-losing="tileWords.where_do_i_start_losing ?? ''"
+            :reward-risk="tileWords.reward_risk ?? null"
+            :reward-risk-reason="tileWords.reward_risk_reason ?? null"
             :time-value="data.summary.time_value_display ?? null"
             :time-value-exact="data.summary.time_value ?? null"
             :intrinsic-value="data.summary.intrinsic_value_display ?? null"
             :intrinsic-value-exact="data.summary.intrinsic_value ?? null"
             :estimate-label="data.output_label || null"
-            :risk-reward="data.summary.risk_reward ?? null"
+            :risk-reward="tileWords.risk_reward ?? null"
             :value-label="data.summary.value_label ?? null"
             :time-value-basis="data.summary.time_value_basis_text ?? null"
             :value-reason="data.summary.value_reason ?? null"
-            :funds-share="paperLeft ? null : data.summary.funds_share ?? null"
+            :funds-share="paper ? null : data.summary.funds_share ?? null"
           >
             <template #pop><PopFigure :pop="data.probability_of_profit ?? null" /></template>
             <template #margin><MarginLine :margin="data.margin" :capabilities="capabilities" /></template>
@@ -2230,8 +2242,8 @@ const leaveGuard = useLeaveBuilder({
             :include-booked="includeBooked"
             :target-booked-text="targetShown?.includes_booked_text ?? ''"
             :target-badge="targetShown?.badge ?? null" :target-stale="targetStale" :target-stale-text="targetShown?.stale_text ?? ''" :show-badge="!!targetShown"
-            :breakevens="wholeTrade ? paper.book.breakevens_curve ?? [] : data.summary.breakevens ?? []"
-            :curve-booked-text="data.curve_includes_booked_text ?? ''"
+            :breakevens="chartBreakevens"
+            :curve-booked-text="data.curve_includes_booked_text ?? data.curve_booked_unreadable_text ?? ''"
             :sd="data.standard_deviation ?? null"
             :oi="data.open_interest ?? null"
             :zoom="zoomGrid"

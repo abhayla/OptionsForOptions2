@@ -181,6 +181,12 @@ def _worse(a: aa.Alert) -> Any:
         return render_explanation("alert_worse_than_fired_plain", value=now, fired=fired)
 
 
+def _stop_of(a: aa.Alert) -> int | None:
+    """The stop a "stop reached" alert of a real position is about (its rule id names it), else None."""
+    head, _, tail = a.rule_id.partition(".")
+    return int(tail) if a.kind == "real_stop_fired" and head == "stop" and tail.isdigit() else None
+
+
 def offered(codes: tuple[str, ...], position_kind: str) -> tuple[str, ...]:
     """ADR-330 (73), withdraws (64): "Exit the position" is offered for a PAPER and a REAL position alike (a real exit
     is stored in the app, nothing is sent); none and unknown never get it (fail closed)."""
@@ -217,12 +223,12 @@ async def active_alerts(db: Annotated[Any, Depends(get_db)],
         kinds = await strategy_store.kinds_of(db, [a.strategy_id for a in rows])
     except SQLAlchemyError:  # FD5 D (F4): a failed kind read is the not-available refusal, never a bare 500
         raise StrategyRefused("user_input_request_not_available", Failure.UPSTREAM_BUSY) from None
-    try:  # Lane R1: the newest record of each real position (a failed read leaves the rows without it)
-        newest = await real_action_store.latest_many(
+    try:  # Lane R1: the record of each reached stop of a real position (a failed read leaves the rows without it)
+        reached = await real_action_store.reached_many(
             db, [a.strategy_id for a in rows if kinds.get(a.strategy_id) == "real"])
     except SQLAlchemyError:
         log.warning("records of the alerts' strategies could not be read", exc_info=True)
-        newest = {}
+        reached = {}
     alerts = [{"id": a.id, "strategy_id": a.strategy_id, "strategy_name": titles[a.strategy_id], "kind": _kind(a),
                "text": _words(a, by_id), "fired_at": a.fired_at, "fired_line": _fired(a),
                "no_longer_true_since": a.no_longer_true_since, "no_longer_true_line": _stopped(a),
@@ -233,7 +239,7 @@ async def active_alerts(db: Annotated[Any, Depends(get_db)],
                "position_kind": kinds.get(a.strategy_id, "unknown"),
                "position_kind_text": position_kind.line_of(kinds.get(a.strategy_id, "unknown")),
                "stored_not_sent": True if kinds.get(a.strategy_id) == "real" else None,
-               "record": real_action_store.record_out(newest.get(a.strategy_id))} for a in rows]
+               "record": real_action_store.record_out(reached.get(_stop_of(a)))} for a in rows]
     return ActiveOut.model_validate({"count": len(rows), "alerts": alerts})
 
 
