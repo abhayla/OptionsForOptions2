@@ -7,15 +7,12 @@ production process can never serve recorded data as if it were live.
 """
 from __future__ import annotations
 
-import copy
-import dataclasses
 import datetime
 import gzip
 import os
 import pathlib
 import time
 import types
-from collections import deque
 from decimal import Decimal
 from typing import Callable, Optional
 
@@ -188,30 +185,6 @@ class _ReplayClock:
 LOOP_GAP = datetime.timedelta(milliseconds=500)
 
 
-def _frozen_values(root: object) -> dict[int, object]:
-    """A ``copy.deepcopy`` memo naming every frozen dataclass reachable from ``root`` as its own copy (contracts,
-    quotes, depth: never mutated), so copying a fed provider copies only its own mutable books."""
-    memo: dict[int, object] = {}
-    seen: set[int] = set()
-    todo = [root]
-    while todo:
-        obj = todo.pop()
-        if id(obj) in seen:
-            continue
-        seen.add(id(obj))
-        if dataclasses.is_dataclass(obj) and not isinstance(obj, type) and type(obj).__dataclass_params__.frozen:
-            memo[id(obj)] = obj
-        elif isinstance(obj, dict):
-            todo.extend(obj)
-            todo.extend(obj.values())
-        elif isinstance(obj, (list, tuple, set, frozenset, deque)):
-            todo.extend(obj)
-        else:
-            todo.extend(getattr(obj, "__dict__", {}).values())
-            todo.extend(getattr(obj, slot, None) for slot in getattr(type(obj), "__slots__", ()))
-    return memo
-
-
 class ReplayFeeds:
     """Builds one replay feed per socket connection (``live.set_replay_feed`` takes this as a factory).
 
@@ -227,12 +200,10 @@ class ReplayFeeds:
                               if i)
         self.streaming = ReplayStreaming(ctx, index_ids)
         self._monotonic = monotonic
-        self._template_clock = _ReplayClock(self._frames[-1][0])
-        self._template = _fed_provider(self._items, self._frames, self._template_clock)  # never subscribed to again
-        self._shared = _frozen_values(self._template)
+        self._template = _fed_provider(self._items, self._frames)  # only ever forked, never handed to a connection
 
     def __call__(self) -> LiveFeed:
         clock = _ReplayClock(self._frames[-1][0])  # health is read at the connection's replay clock
-        provider = copy.deepcopy(self._template, {**self._shared, id(self._template_clock): clock})
+        provider = self._template.fork(clock=clock)
         ctx = MarketContext(provider, clock, REPLAY_RATE)
         return LiveFeed(ctx, _ReplayFanOut(provider, self._frames, clock, self.streaming, self._monotonic))
