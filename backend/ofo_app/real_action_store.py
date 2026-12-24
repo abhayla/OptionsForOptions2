@@ -248,13 +248,12 @@ async def still_open(conn: Any, strategy_id: int, saved: Any) -> dict[int, tuple
 
 #: ADR-330 (70), ADR-333, ADR-355 (proposed): the reached stops to be set again, read from what is already stored (no
 #: column of its own). ``f`` = a fired stop; ``t`` = that stop, and any the same fire disarmed (``_USED``: cancelled
-#: within seconds of it: an index exit does, and so did a leg stop, on its own leg, before ADR-336, so those still come back; the window
-#: is longer than a fire may take, ``paper_monitor.FIRE_TIMEOUT_SECONDS``). The answer
-#: "exit" ends the wait of the stop it was given on and of no other. A wait also ends when the leg (for an index exit,
-#: any leg) is closed, or a stop at the same kind, leg, direction and LEVEL is stored after the fire: saved again by the
-#: user, set again, or cancelled. A save at another level ends nothing. ``since`` is the record's time, the
-#: monitor's own
-#: clock.
+#: within seconds of it: an index exit does, and so did a leg stop, on its own leg, before ADR-336, so those still come
+#: back; the window is longer than a fire may take, ``paper_monitor.FIRE_TIMEOUT_SECONDS``). NO answer ends a wait:
+#: "exit" of part of a leg leaves lots that stay protected (ADR-317 (4): a stop goes only when no quantity is open). A
+#: wait ends when the leg (for an index exit, every leg) is closed, or a stop at the same kind, leg, direction and LEVEL
+#: is stored after the fire: saved again by the user, set again, or cancelled. A save at another level ends nothing.
+#: ``since`` is the record's time, the monitor's own clock.
 _USED = ("(t.id = f.id OR ((f.kind = 'conditional_exit' OR t.contract_id = f.contract_id) "
          "AND t.cancelled_at BETWEEN f.fired_at AND f.fired_at + INTERVAL '15 seconds'))")
 _SAME = ("{n}.strategy_id = t.strategy_id AND {n}.kind = t.kind AND {n}.direction = t.direction "
@@ -263,7 +262,7 @@ _WAITING_SQL = (
     "SELECT DISTINCT t.id, t.strategy_id, t.kind, t.direction, "  # noqa: S608 - constants only; values are bound
     "t.level, t.contract_id, t.underlying, "
     "s.user_ref, s.name, s.underlying AS strategy_underlying, "
-    "r.stored_at AS since, COALESCE(g.answer = 'continue', FALSE) AS continued "
+    "r.stored_at AS since, COALESCE(g.answer IN ('continue', 'exit'), FALSE) AS continued "
     "FROM public.paper_triggers AS f "
     "JOIN public.real_action_records AS r ON r.trigger_id = f.id AND r.action = 'stop_fired' "
     "JOIN public.adjustment_suggestions AS g ON g.strategy_id = f.strategy_id "
@@ -271,7 +270,7 @@ _WAITING_SQL = (
     f"JOIN public.paper_triggers AS t ON t.strategy_id = f.strategy_id AND {_USED} "
     "JOIN public.strategies AS s ON s.id = f.strategy_id "
     "WHERE f.fired_at IS NOT NULL AND s.deleted_at IS NULL "
-    "AND (g.answer IS NULL OR g.answer = 'continue' OR (g.answer = 'exit' AND t.id <> f.id)) "
+    "AND (g.answer IS NULL OR g.answer IN ('continue', 'exit')) "
     "{open}"
     "AND NOT EXISTS (SELECT 1 FROM public.paper_triggers AS n WHERE " + _SAME.format(n="n") + " "
     "AND n.created_at > f.fired_at AND n.level = t.level) "
@@ -288,7 +287,7 @@ _OPEN_LEG = (
 class WaitingTrigger:
     armed: Any  # paper_trigger_store.ArmedTrigger
     since: datetime.datetime  # when it was reached
-    continued: bool  # the user answered "continue": only the price is waited for
+    continued: bool  # the user answered the alert: only the price is waited for
 
 
 async def waiting(conn: Any, strategy_id: int | None = None, *, closed_too: bool = False) -> list[WaitingTrigger]:
@@ -326,14 +325,16 @@ async def disarm_closed(conn: Any, strategy_id: int, still: Mapping[int, tuple[s
     return gone
 
 
-async def end_closed_waits(conn: Any, strategy_id: int, still: Mapping[int, tuple[str, int]]) -> None:
+async def end_closed_waits(conn: Any, strategy_id: int, still: Mapping[int, tuple[str, int]]) -> list[Any]:
     """ADR-333 (proposed), after a USER's order: a leg closed (or everything closed) ends its wait for good. Not part of
-    ``disarm_closed``: a fire calls that with the fired leg left out, and that leg is still open."""
+    ``disarm_closed``: a fire calls that with the fired leg left out, and that leg is still open. Returns the triggers
+    whose wait ended, so the order's reply names them with the stops it cancelled."""
     from ofo_app import paper_trigger_store  # noqa: PLC0415
-    for w in await waiting(conn, strategy_id, closed_too=True):
-        t = w.armed.trigger
-        if not still or (t.kind == "leg_stop" and t.contract_id not in still):
-            await paper_trigger_store.end_wait(conn, t)
+    ended = [w.armed.trigger for w in await waiting(conn, strategy_id, closed_too=True)
+             if not still or (w.armed.trigger.kind == "leg_stop" and w.armed.trigger.contract_id not in still)]
+    for t in ended:
+        await paper_trigger_store.end_wait(conn, t)
+    return ended
 
 
 async def set_again_copies(conn: Any, strategy_id: int, old: Any, rows: Any) -> list[int]:

@@ -3,6 +3,7 @@ and a save ends only the wait of the stop at that same level. Numbers: stops abo
 from __future__ import annotations
 
 import asyncio
+import datetime
 from decimal import Decimal
 from http import HTTPStatus
 
@@ -11,6 +12,7 @@ from ofo_app import actionable_alerts as aa
 from ofo_app import paper_monitor
 from ofo_app import paper_trigger_store as triggers
 from ofo_app import real_action_store
+from ofo_app.routes import paper as paper_routes
 from test_held_stop_set_again_330_70 import MINUTE, _position, _stops, _tick
 from test_paper_triggers_routes import notified  # noqa: F401 - fixture
 from test_real_held_condor_1222 import (  # noqa: F401 - fixture
@@ -18,6 +20,7 @@ from test_real_held_condor_1222 import (  # noqa: F401 - fixture
     _index_stop,
     _leg_stop,
     _order,
+    _post_orders,
     _watch,
     broker,
 )
@@ -69,14 +72,31 @@ async def test_exit_on_one_leg_keeps_the_other_legs_reached_stop_waiting(db, not
     market.tick(keys[0], "121.00")
     market.tick(keys[1], "121.00")
     assert await monitor.step() > 1
-    (asked,) = [a for a in await aa.unanswered(db, stored.user_ref)
-                if a.strategy_id == stored.id and a.rule_id == f"stop.{first}"]
-    await aa.answer(db, stored.user_ref, asked.id, "exit", market.at + MINUTE)  # the monitor's own clock
+    await _exit_on_alert(app, db, (stored, ids), 0, first)
     assert await _waiting(db, stored.id) == [(ids[1], "120.00", "leg_stop")]
-    market.tick(keys[1], "100.00")
     await _tick(market, monitor, keys[1], "100.00", market.at + 6 * MINUTE)
     assert [(r.trigger.contract_id, r.trigger.level) for r in await _stops(db, stored.id)] == [
         (ids[1], Decimal("120.00"))]
+
+
+async def test_exit_of_part_of_a_leg_keeps_the_stop_on_the_lots_left(db, notified, broker):  # noqa: F811
+    app, stored, ids = await _position(db, "held")
+    await _post_orders(app, stored.id, [_order(stored, ids, 0, "add")])  # two lots on the leg
+    first = await _leg_stop(app, stored.id, ids[0])
+    market, keys, monitor = await _watch(db, ids)
+    market.tick(keys[0], "121.00")
+    assert await monitor.step() == 1
+    await _exit_on_alert(app, db, (stored, ids), 0, first)  # one of the two lots
+    assert await _waiting(db, stored.id) == [(ids[0], "120.00", "leg_stop")]
+    await _tick(market, monitor, keys[0], "100.00", market.at + MINUTE)  # answered: no 5 minute wait
+    assert [r.trigger.level for r in await _stops(db, stored.id)] == [Decimal("120.00")]
+
+
+async def test_the_reply_to_a_closing_order_names_the_waiting_stop_it_ended(db, notified, broker):  # noqa: F811
+    app, stored, ids, _first, _market, _keys, _monitor = await _reached(db)
+    reply = await _post_orders(app, stored.id, [_order(stored, ids, 0, "exit")])
+    assert [s["level"] for s in reply["cancelled_stops"]] == ["120.00"]
+    assert await _waiting(db, stored.id) == []
 
 
 async def test_saving_one_level_again_keeps_the_other_levels_wait(db, notified, broker):  # noqa: F811
@@ -101,7 +121,8 @@ async def test_exit_on_an_index_alert_keeps_the_stops_of_legs_still_open(db, not
     market.tick(INDEX, "19900.00")
     assert await monitor.step() == 1
     await _exit_on_alert(app, db, (stored, ids), 0, index)  # one leg only: the others are still open
-    assert await _waiting(db, stored.id) == [(ids[1], "120.00", "leg_stop")]
+    # the leg stop it switched off, and the index exit itself (ADR-317 (4): it stands while any leg is open)
+    assert [x[2] for x in await _waiting(db, stored.id)] == ["conditional_exit", "leg_stop"]
 
 
 async def test_a_stop_an_earlier_version_disarmed_still_comes_back(db, notified, broker):  # noqa: F811
@@ -239,3 +260,14 @@ async def test_a_leg_fire_and_an_index_exit_leave_one_waiting_row_per_stop(db, n
     found = [w.armed.trigger.id for w in await real_action_store.waiting(db, stored.id)]
     assert len(found) == len(set(found))
     assert (ids[1], "120.00", "leg_stop") in await _waiting(db, stored.id)
+
+
+def test_only_the_closing_days_figure_is_called_the_last_close(monkeypatch):
+    seen = {}
+    monkeypatch.setattr(paper_routes.paper, "display_price", lambda snapshot, key: paper_routes.paper.Price(
+        key, paper_routes.paper.LIVE, Decimal("125.00"), seen["at"]))
+    n = triggers.NewTrigger("leg_stop", "above", Decimal("120.00"), contract_id=1)
+    day = datetime.date(2026, 10, 29)
+    for offset, past in ((-1, False), (0, True), (1, False)):  # the day before, the close, the next pre-open
+        seen["at"] = datetime.datetime(2026, 10, 29, 6, 0, tzinfo=datetime.UTC) + datetime.timedelta(days=offset)
+        assert paper_routes._past_close(None, "NIFTY", n, {1: "key"}, day) is past

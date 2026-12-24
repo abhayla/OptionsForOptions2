@@ -1894,8 +1894,9 @@ async def _place_orders(  # noqa: C901, PLR0912, PLR0913, PLR0915
         # exactly as the confirm list said; nothing is re-pointed (its premium level means another thing on A')
         cancelled = await _cancel_leaving_stops(db, strategy_id, book, armed_before, swept)
         if held_position:  # ADR-333 (proposed): a leg this basket closes waits for no stop any more
-            await real_action_store.end_closed_waits(db, strategy_id, await real_action_store.still_open(
+            ended = await real_action_store.end_closed_waits(db, strategy_id, await real_action_store.still_open(
                 db, strategy_id, stored.saved))
+            cancelled = [*cancelled, *(t for t in ended if t.kind == "leg_stop")]  # a waiting stop is named too
         new_ids = [o.id for o in book][-len(body.orders):]  # place inserts in order under the strategy's row lock
         for suggestion_id in dict.fromkeys(body.suggestion_ids):  # REQ-163 AC-1: same transaction, or nothing
             await playbook_store.link_orders(db, user_ref, strategy_id, suggestion_id, new_ids,
@@ -2613,7 +2614,8 @@ def _past_close(snapshot: Any, underlying: str, n: paper_trigger_store.NewTrigge
         price = paper.closing_price(snapshot.spot, underlying) or paper.price_of(snapshot.spot, underlying)
     else:
         price = paper.display_price(snapshot, keys[n.contract_id] or "")
-    if price.price is None or price.at is None or price.at.astimezone(IST).date() < day:
+    # another day's figure is not the last close: an older one is stale, a later one is the next pre-open's
+    if price.price is None or price.at is None or price.at.astimezone(IST).date() != day:
         return False
     return stops.crossed(stops.Trigger(0, 0, n.kind, n.direction, n.level, n.contract_id, n.underlying),  # type: ignore[arg-type]
                          paper.Price(price.instrument_id, paper.LIVE, price.price, price.at))
