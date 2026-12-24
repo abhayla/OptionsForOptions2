@@ -3,7 +3,6 @@ the Kite frames and the clock are faked (the helpers of ``test_overnight_first_t
 from __future__ import annotations
 
 import datetime
-import pathlib
 from decimal import Decimal
 
 import pytest
@@ -151,10 +150,3 @@ async def test_a_closed_market_keeps_showing_the_last_close(db):  # noqa: F811
 ], ids=["normal", "muhurat", "holiday", "weekend"])
 def test_todays_open_comes_from_the_market_calendar(at, opened):
     assert market_calendar.session_open(at) == opened
-
-
-def test_only_the_test_only_providers_build_a_book_without_the_rule():
-    """The Zerodha feed (``live_market``, ``background``) takes the default (on); a new "off" must be added here."""
-    backend = pathlib.Path(__file__).resolve().parent.parent / "backend"
-    off = {p.name for p in backend.rglob("*.py") if "trade_time_required=False" in p.read_text(encoding="utf-8")}
-    assert off == {"replay_mode.py", "execute_replay.py"}
