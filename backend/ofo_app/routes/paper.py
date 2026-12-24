@@ -1159,8 +1159,8 @@ async def _book(db: Any, stored: Any, orders: Sequence[paper_store.StoredOrder],
     figures = (base | _summary(orders, found, prices, base, snapshot, underlying, exited_absent=False, rates=rates)
                | charges | _after(orders, found, prices, charges, underlying, rates))
     figures |= await settle_line_after_close(db, answered_at, figures, connected)
-    figures["plan_final_text"] = await _plan_final(db, stored, orders, figures,
-                                                       _book_day(_day_snapshot(snapshot, connected), answered_at))
+    figures["plan_final_text"] = await _plan_final(db, (stored.user_ref, stored.id), orders, figures.get("closed_text") is not None,
+                                                   _book_day(_day_snapshot(snapshot, connected), answered_at))
     held = _held_out((await held_entry_store.read_many(db, [stored.id])).get(stored.id))
     if held is not None:
         figures = _held_words(figures)
@@ -1175,17 +1175,17 @@ async def _book(db: Any, stored: Any, orders: Sequence[paper_store.StoredOrder],
         "held": held})
 
 
-async def _plan_final(db: Any, stored: Any, orders: Sequence[paper_store.StoredOrder], figures: Mapping[str, Any],
+async def _plan_final(db: Any, owner: tuple[str, int], orders: Sequence[paper_store.StoredOrder], closed: bool,
                       today: datetime.date) -> Any:
     """ADR-330 (57): the plan's final line of a fully closed book, else None. A failed read leaves the line out (the
     page then shows the closed sentence and the result alone, never a half line); the book reply never waits on it."""
-    if figures.get("closed_text") is None:
+    if not closed:
         return None
     try:
         async with db.begin_nested():
-            return await plan_ending.plan_final_text(db, stored.user_ref, stored.id, orders, today)
+            return await plan_ending.plan_final_text(db, *owner, orders, today)
     except (SQLAlchemyError, ValueError):
-        _LOG.error("plan final line of strategy %s left out", stored.id, exc_info=True)
+        _LOG.error("plan final line of strategy %s left out", owner[1], exc_info=True)
         return None
 
 
@@ -1250,6 +1250,9 @@ async def list_paper_strategies(db: Annotated[Any, Depends(get_db)],  # noqa: PL
         figures |= charges | summary | _after(b.orders, found, prices, charges, b.underlying, rates)
         figures |= await settle_line_after_close(db, answered, figures, connected)
         figures = _held_words(figures) if b.strategy_id in held_rows else figures  # ADR-330 (81)
+        figures["plan_final_text"] = await _plan_final(  # issue 824: an ended row says how its plan ended
+            db, (user_ref, b.strategy_id), b.orders, open_legs == 0,  # a list row has no closed_text
+            _book_day(_day_snapshot(snapshot, connected), answered))
         out.append(figures | {"strategy_id": b.strategy_id, "name": sf.shown_name(b.name), "underlying": b.underlying,
                               "held": _held_out(held_rows.get(b.strategy_id)),
                               "status_word": _paper_word(b.status, figures["positions"]),

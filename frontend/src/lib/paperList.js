@@ -170,6 +170,7 @@ export function readPaperStrategy(s, index = 0) {
     positions,
     closed,
     closedText: text(s.closed_text), // D-10 (ADR-306 (5)): a fully closed book says so, with its result
+    planFinalText: text(s.plan_final_text), // ADR-330 (57), issue 824: what the plan was and how the trade ended
   }
 }
 

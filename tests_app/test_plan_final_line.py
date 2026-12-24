@@ -99,3 +99,17 @@ async def test_a_percent_plan_whose_rupees_cannot_be_worked_out_prints_no_number
     await _close_all(db, stored, ids)
     got = (await _get(app, stored.id))["plan_final_text"]
     assert got == "Plan: stop not available, target not available. Closed by your exit at 11:23."
+
+
+async def test_the_positions_row_of_an_ended_trade_carries_the_same_line(db):
+    """Issue 824: GET /paper/strategies, not only the builder's book."""
+    app, stored, ids = await _book(db)
+    await _plan(db, stored, stop="300", target="800")
+    app.dependency_overrides[get_answer_clock] = lambda: lambda: READ_AT
+    async with _client(app) as c:
+        running = (await c.get("/paper/strategies")).json()["strategies"]
+        await _close_all(db, stored, ids)
+        ended = (await c.get("/paper/strategies")).json()["strategies"]
+    assert [s["plan_final_text"] for s in running if s["strategy_id"] == stored.id] == [None]
+    assert [s["plan_final_text"] for s in ended if s["strategy_id"] == stored.id] == [
+        "Plan: stop Rs 300, target Rs 800. Closed by your exit at 11:23."]
