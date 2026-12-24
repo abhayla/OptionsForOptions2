@@ -515,6 +515,7 @@ decisions:
   ADR-349: S6.7       # proposed: delta-neutral lots count in the lot size of the contract they name
   ADR-364: S6.7         # proposed: two expiries with two lot sizes keep the strategy name, matched on lots, no Hedge mark
   ADR-366: 4b           # held figures, Net delta unit, profit shown as 0, expiry-day charge words (proposed, pending owner read)
+  ADR-374: 4b           # words: SD bands mark and Breakeven Target tooltip (#561, proposed, pending owner read)
 
 questions:
   Q210: 4a              # external: Zerodha's written answer; ADR-051 covers the owner's own account
@@ -934,6 +935,7 @@ issues:
   "#985": S6.1  # parked: kept unsaved strategy can be lost or duplicated across two tabs (PR 983, fifth build)
   "#989": S6.4  # shutting down mid-statement can leave a database lock held about 30 s (PR 970)
   "#990": S6.7  # parked: legs on screen faults left after PR 986 (fifth build)
+  "#1013": S6.7  # deferred: a watch or limit alert can act on the old value at a candle close
 
 # Work items whose status is not done.
 work_items:

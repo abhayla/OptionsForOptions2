@@ -160,7 +160,6 @@ describe("REQ-136 AC-4: models and exactness", () => {
   it.each([
     "estimated_now",
     "breakeven_target",
-    "expected_move_bands",
     "probability_of_profit",
   ])("%s names the model", (id) => {
     expect(FIGURES[id].text).toContain(MODEL_PHRASE);

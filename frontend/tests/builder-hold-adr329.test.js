@@ -22,9 +22,9 @@ describe('H1 unsavedCount: shown legs with no saved copy; in Drafts Mode the pen
     expect(page({ legCount: 4, inDrafts: true, pendingCount: 0 })).toBe(0)
     expect(page({ legCount: 4, inDrafts: true, pendingCount: 2 })).toBe(2)
   })
-  it('a count that is not a whole number counts as nothing (fail closed: never a made-up N)', () => {
+  it('a count that is not a whole number is never a made-up N', () => {
     expect(page({ legCount: undefined })).toBe(0)
-    expect(page({ inDrafts: true, pendingCount: null })).toBe(0)
+    expect(page({ inDrafts: true, pendingCount: null })).toBeNull() // unreadable orders are unknown, never nothing
   })
 })
 

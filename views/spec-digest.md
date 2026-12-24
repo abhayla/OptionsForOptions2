@@ -4,10 +4,9 @@
 
 One line per decision, requirement and spec section. Read it before asking the owner anything; cite the ids you rely on in a `Spec basis:` line, or write `Spec basis: none (searched: <terms>)`.
 
-## Decisions (342)
+## Decisions (343)
 
-- Older decisions: 302 rows, ADR-1..ADR-315 (oldest first). Read spec/decisions/*.md, or find one by meaning: python tools/spec_similar.py . "<text>"
-- ADR-316 2026-11-15: Decided by the run on 2026-11-15 under the owner rule of 14 Nov ("whenever you have question, go wi… [Refines ADR-310 (the clock rule, named "Time exit…]
+- Older decisions: 303 rows, ADR-1..ADR-316 (oldest first). Read spec/decisions/*.md, or find one by meaning: python tools/spec_similar.py . "<text>"
 - ADR-317 2026-11-23: Decided under the owner rule of 14 Nov ("whenever you have question, go with your recommendation"),… [Refines REQ-109 AC-8 (which covered firing at the…]
 - ADR-318 2026-11-23: Owner decided 23 Nov 2026 17:20 IST (question D-04 of the 23 Nov live test). [Refines ADR-255 and REQ-163 AC-2, which define th…]
 - ADR-319 2026-11-23: Decided by the lead on 23 Nov 2026 23:45 IST as conformant with REQ-030 AC-5, AC-11, AC-12 and the… [Applies REQ-030 AC-12 to the builder paths that s…]
@@ -47,6 +46,7 @@ One line per decision, requirement and spec section. Read it before asking the o
 - ADR-363 2026-12-24: PENDING OWNER READ. [extends ADR-356 (4) and (5)]
 - ADR-364 2026-12-24: PENDING OWNER READ. [Extends REQ-028 AC-4 and REQ-076 AC-8 to a positi…]
 - ADR-366 2026-12-24: PENDING OWNER READ. [changes ADR-354 (2) (accepted) and ADR-338 (2) an…]
+- ADR-374 2026-12-24: PENDING OWNER READ. [REQ-136 AC-1 wording of two builder texts and ADR…]
 
 ## Requirements (161)
 

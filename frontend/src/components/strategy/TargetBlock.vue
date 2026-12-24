@@ -8,6 +8,7 @@
      The sliders show from the first reply (the plain reply carries the limits, Sensibull 020); Reset on both sends no target. -->
 <script setup>
 import { computed, ref, watch } from 'vue'
+import FigureHint from '@/components/common/FigureHint.vue'
 import { istTime } from '@/lib/displayFormat'
 import { isWholePoints } from '@/lib/targetBlock'
 
@@ -97,7 +98,7 @@ const onBox = (e) => {
           <div v-if="t.output_label" class="text-xs text-ink-muted" data-testid="target-label">{{ t.output_label }}</div>
         </div>
         <div>
-          <div class="text-ink-muted">Breakeven at target</div>
+          <div class="text-ink-muted">Breakeven at target<FigureHint id="breakeven_target" /></div>
           <div v-if="t.breakevens_display" class="tabular-nums">
             <span v-for="b in t.breakevens_display" :key="b" class="mr-3" data-testid="target-breakeven">{{ b }}</span>
           </div>

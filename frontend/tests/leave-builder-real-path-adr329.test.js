@@ -23,6 +23,7 @@ vi.mock('@/services/api', async (importActual) => {
 })
 import { routes } from '@/router/routes'
 import StrategyBuilderPage from '@/pages/StrategyBuilderPage.vue'
+import { useBuilderHold } from '@/stores/builderHold'
 import BOOK from '../../tests/fixtures/paper/strategy-63-roll.json'
 
 class FakeSocket {
@@ -94,6 +95,126 @@ describe('D-N11 the leave question on the real path', () => {
     expect(t(w, 'leave-question').text()).toBe('Leave the builder? The 3 unsaved legs will be lost.')
     await t(w, 'leave-stay').trigger('click')
     await nav
+  })
+})
+
+describe('issue 918: every leg of a running trade staged for removal', () => {
+  async function binAll() {
+    await openBuilder({ strategy: '63' })
+    while (w.findAll('[data-testid="remove-leg"]').length) {
+      await w.findAll('[data-testid="remove-leg"]')[0].trigger('click')
+      await flushPromises()
+    }
+    expect(builder().legs).toHaveLength(0)
+    return builder().pendingOrders.length
+  }
+  const question = (n) => `Leave the builder? The ${n} pending change${n === 1 ? '' : 's'} will be lost.`
+
+  it('the builder asks about the pending changes, never an unsaved leg', async () => {
+    const n = await binAll()
+    expect(n).toBeGreaterThan(0)
+    const nav = router.push({ name: 'settings-profile' })
+    await flushPromises()
+    expect(t(w, 'leave-question').text()).toBe(question(n))
+    await t(w, 'leave-stay').trigger('click')
+    await nav
+  })
+
+  it('after the Option Chain trip and Back the removal is still staged, and the chain page counts the changes', async () => {
+    const n = await binAll()
+    await router.push({ name: 'market-option-chain' })
+    await flushPromises()
+    const nav = router.push({ name: 'settings-profile' })
+    await flushPromises()
+    expect(t(w, 'leave-question').text()).toBe(question(n))
+    await t(w, 'leave-stay').trigger('click')
+    await nav
+    router.back()
+    await flushPromises()
+    await flushPromises()
+    expect(builder().legs).toHaveLength(0)
+    expect(builder().pendingOrders).toHaveLength(n)
+  })
+
+  it('a running trade with nothing staged is not asked about on the chain page', async () => {
+    await openBuilder({ strategy: '63' })
+    await router.push({ name: 'market-option-chain' })
+    await flushPromises()
+    await router.push({ name: 'settings-profile' })
+    expect(router.currentRoute.value.name).toBe('settings-profile')
+  })
+})
+
+describe('unknown never means nothing: a running trade with a change that cannot be counted still asks', () => {
+  const UNKNOWN = 'Leave the builder? The unsaved changes will be lost.'
+  const changes = {
+    'a new leg not yet resolved to a contract': (legs) => [...legs, { ...legs[0], id: 'new-1', contract_id: undefined }],
+    'a leg whose lot size cannot be read': (legs) => legs.map((l, i) => (i ? l : { ...l, lot_size: null })),
+    'a held leg whose price was changed, with no order staged': (legs) => legs.map((l, i) => (i ? l : { ...l, planned_entry: '1.05' })),
+  }
+  async function change(name) {
+    await openBuilder({ strategy: '63' })
+    builder().legs = changes[name](builder().legs)
+    await flushPromises()
+  }
+  async function asks() {
+    const nav = router.push({ name: 'settings-profile' })
+    await flushPromises()
+    expect(t(w, 'leave-question').text()).toBe(UNKNOWN)
+    await t(w, 'leave-stay').trigger('click')
+    await nav
+  }
+  it.each(Object.keys(changes))('%s: the builder asks', async (name) => {
+    await change(name)
+    await asks()
+    expect(router.currentRoute.value.name).toBe('strategies-strategy-builder')
+  })
+  it.each(Object.keys(changes))('%s: the Option Chain page asks too and keeps the hold on Stay', async (name) => {
+    await change(name)
+    await router.push({ name: 'market-option-chain' })
+    await flushPromises()
+    await asks()
+    expect(router.currentRoute.value.name).toBe('market-option-chain')
+    expect(useBuilderHold().held).not.toBeNull()
+  })
+  it('every leg removed while the orders cannot be read is still held and asked about', () => {
+    const hold = useBuilderHold()
+    hold.hold({ legs: [], paperId: 63, pendingCount: null })
+    expect(hold.held).not.toBeNull()
+    expect(hold.count).toBeNull()
+  })
+})
+
+describe('a running trade keeps its own index when every leg is staged for removal', () => {
+  const SENSEX_BOOK = { ...BOOK, underlying: 'SENSEX' }
+  async function binAllSensex() {
+    Object.assign(answers, { 'GET /paper/strategies/63': SENSEX_BOOK, 'GET /catalogue/SENSEX/contracts?expiry=2026-11-03': { ...catalogue, underlying: 'SENSEX' } })
+    await openBuilder({ strategy: '63' })
+    expect(builder().paper).not.toBeNull()
+    while (w.findAll('[data-testid="remove-leg"]').length) {
+      await w.findAll('[data-testid="remove-leg"]')[0].trigger('click')
+      await flushPromises()
+    }
+  }
+  it('the builder names SENSEX, offers no index choice, and the leg picker stays on SENSEX, locked', async () => {
+    await binAllSensex()
+    expect(t(w, 'underlying-name').text()).toBe('SENSEX')
+    expect(t(w, 'underlying-select').exists()).toBe(false)
+    const picker = w.findComponent({ name: 'LegPicker' })
+    expect(picker.props('tradeUnderlying')).toBe('SENSEX')
+    expect(picker.find('[data-testid="pick-underlying"]').attributes('disabled')).toBeDefined()
+    expect(picker.find('[data-testid="pick-underlying"]').element.value).toBe('SENSEX')
+  })
+  it('ticked NIFTY contracts are refused: nothing is added and the sentence says why', async () => {
+    await binAllSensex()
+    const p = BOOK.positions.find((x) => x.average)
+    await router.push({ name: 'market-option-chain' })
+    await flushPromises()
+    await router.push({ name: 'strategies-strategy-builder', query: { draft: JSON.stringify({ underlying: 'NIFTY', legs: [{ instrument_id: 'NSE_FO:1', action: 'BUY', lots: 1, planned_entry: p.average, captured_at: p.price_at }] }) } })
+    await flushPromises()
+    await flushPromises()
+    expect(builder().legs).toHaveLength(0)
+    expect(w.text()).toContain('These contracts are on NIFTY; the legs in the builder are on SENSEX. Nothing was added.')
   })
 })
 

@@ -73,7 +73,7 @@
         <div class="mt-2 flex flex-wrap items-center gap-2" data-testid="breakeven-row">
           <span class="text-xs text-ink-muted">Breakeven</span>
           <div class="inline-flex rounded-md border border-line text-xs" role="group" aria-label="Breakeven at">
-            <Tooltip text="Needs a target date: breakevens on a target date are not worked out yet." label="Target (not available: needs a target date)">
+            <Tooltip text="Needs a target date. When target-date figures can be worked out, they are under Target, below the payoff graph: pick a level or date there." label="Target (not available: needs a target date)">
               <template #trigger>
                 <span class="px-2 py-0.5 text-ink-subtle" aria-disabled="true" data-testid="breakeven-target">Target</span>
               </template>

@@ -93,8 +93,9 @@ export const FIGURES = {
   },
   expected_move_bands: {
     label: "Expected move bands",
-    text: `The range the index is expected to stay within by the target date, measured from implied volatility. Estimated: ${MODEL_PHRASE}.`,
-    source: `REQ-136 AC-1 (expected-move bands) and AC-4; scenario requirement; ${NOT_IN_STUDY}`,
+    text: "How far the index may move either way, as one and two standard deviations, over 7 days (or the number set in Settings), or over the days to the nearest expiry when fewer. Estimated as index level x implied volatility x the square root of (days / 365), with the at-the-money implied volatility of the nearest expiry; it is not a Black-Scholes price.",
+    source: `REQ-136 AC-1 (expected-move bands) and AC-4; scenario requirement; D-B20 (fixed number of days); ${NOT_IN_STUDY}`,
+    reviewed: "pending owner read",
   },
   // REQ-145 AC-5 (GC-UI b2): the Decay head's info mark. Worded from REQ-145's statement; not yet read by the owner.
   decay: {
