@@ -45,7 +45,7 @@ One line per decision, requirement and spec section. Read it before asking the o
 - ADR-330 2026-11-25: Owner decided 25 Nov 2026 (night, chat in the orchestrating cloud session; the question tool is clo… [Refines ADR-247 and ADR-230: the base of the "% o…]
 - ADR-337 2026-12-23: PENDING OWNER READ. [amends ADR-072; extends ADR-071, ADR-321, ADR-330]
 - ADR-338 2026-12-23: PENDING OWNER READ. [extends ADR-072, ADR-209, ADR-263]
-- ADR-346 2026-12-23: PENDING OWNER READ. [extends ADR-082, ADR-263, ADR-338]
+- ADR-346 2026-12-23: PENDING OWNER READ. [extends ADR-082, ADR-263, ADR-320, ADR-338]
 - ADR-347 2026-12-23: PENDING OWNER READ. [extends ADR-330 (55)]
 
 ## Requirements (161)
