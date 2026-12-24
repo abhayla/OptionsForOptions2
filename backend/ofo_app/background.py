@@ -131,7 +131,7 @@ from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import Any, Final
 
-from ofo.adjustment import alert_gate, alert_presets, gate_readings, level_watch, monitor_pause
+from ofo.adjustment import alert_gate, alert_presets, gate_readings, level_watch, monitor_pause, popup_quiet
 from ofo.adjustment import playbook_eval as pe
 from ofo.adjustment import stop_lines as sl
 from ofo.adjustment.preferences import Preferences
@@ -1938,7 +1938,7 @@ class Worker:
         sid = w.strategy_id
         load = self._gate_load.get(sid)
         stored = {} if load is None else load.rule_memory
-        marker = check.rule_marker(state.adjustments_used, stored)
+        marker = check.rule_marker(check.starting_point(state), stored)
         last = self._memory.get(sid)
         memory = last[1] if last is not None and last[0] == marker else None
         known = memory if memory is not None else {
@@ -1992,7 +1992,7 @@ class Worker:
             return  # the memory stays unknown until the newer one is written (a dropped one: re-checked anew)
         load = self._gate_load.get(sid)
         # a state with no count (None) keeps the newest stored starting point, as the check (rule_marker), never a crash
-        self._memory[sid] = (check.rule_marker(getattr(state, "adjustments_used", None),
+        self._memory[sid] = (check.rule_marker(check.starting_point(state),
                                                {} if load is None else load.rule_memory),
                              dict(ev.memory))
         self._written[sid] = _write_key(ev)
@@ -2091,7 +2091,10 @@ class Worker:
                 tells = not check.missed_exit_quiet(own, w.strategy_layer)
                 mark = f"{since.isoformat()} {tells and now.astimezone(IST).date() > since.date()}"
                 state = alert_gate.rearm_for(state, rule_id, mark)
-        hold = alert_gate.entry_period_end(getattr(w.tracked, "entered_at", None))  # ADR-330 (47)
+        # ADR-330 (47), ADR-358: the gate holds only plan exits, so never longer than 5 minutes after entry
+        own = getattr(self, "_user_values", {}).get(getattr(w, "user_ref", None))
+        hold = alert_gate.entry_period_end(getattr(w.tracked, "entered_at", None), popup_quiet.hold_period(
+            popup_quiet.quiet_period(own), plan_exit=True))
         new, events = alert_gate.step(state, now=now, preset=preset, readings=readings, entry_hold_until=hold)
         self._gate[sid] = new
         if events:  # #636 r6: queued in step order for the ONE writer; the check never waits for the database
@@ -2526,7 +2529,11 @@ def _count_of(tracked: Any) -> int | None:
 def _position_changed(old: Watched | None, new: Watched) -> bool:
     """A basket was booked since ``old`` was read, seen in this process: it resets the strategy's gate memory even
     when no record was open (open alerts stay: ADR-330 (3))."""
-    a, b = _count_of(old and old.tracked), _count_of(new.tracked)
+    def baskets(w: Watched | None) -> int | None:  # ADR-358: a part exit that does not count still changed the legs
+        found = getattr(w and w.tracked, "basket_count", None)
+        return _count_of(w and w.tracked) if found is None else found
+
+    a, b = baskets(old), baskets(new)
     return a is not None and b is not None and a != b
 
 

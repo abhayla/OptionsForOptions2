@@ -783,7 +783,6 @@
     },
     {
       "key": "adjustments.reached_stop_watch",
-      "offered": false,
       "group": "Adjustment defaults",
       "label": "How long a reached stop keeps watching",
       "unit": "choice",
@@ -795,7 +794,7 @@
         ["1", "Until I act on it"],
         ["2", "Until the end of that day"]
       ],
-      "what_it_changes": "Whether a stop that has been reached on a typed-in position goes on watching on later days, or stops at the end of the day it was reached.",
+      "what_it_changes": "Whether a stop that has been reached on a typed-in position goes on waiting to be set again on later days, or only until the end of the day it was reached; after that the leg has no stop until you set one.",
       "source": "ADR-358, ADR-355, ADR-333 (5); was never typed in code (new in ADR-358)"
     },
     {
@@ -813,7 +812,6 @@
     },
     {
       "key": "adjustments.entry_quiet_minutes",
-      "offered": false,
       "group": "Adjustment defaults",
       "label": "Quiet minutes after entry",
       "unit": "minutes",
@@ -821,7 +819,7 @@
       "min": "0",
       "max": "375",
       "default": "5",
-      "what_it_changes": "How long after entry a rule that is already true waits before it alerts you.",
+      "what_it_changes": "How long after entry a rule that is already true waits before it alerts you. Stops, profit targets and the time exit never wait more than 5 minutes.",
       "source": "ADR-358, ADR-326 (5), ADR-330 (47); was never a setting (the 5 minutes are still typed in code as QUIET_PERIOD in ofo/adjustment/popup_quiet.py)"
     },
     {
@@ -871,7 +869,7 @@
         ["1", "Stay quiet until they cross again"],
         ["2", "Warn again"]
       ],
-      "what_it_changes": "What happens to a rule or loss stop that is already true right after you adjust.",
+      "what_it_changes": "What happens to an adjustment rule that is already true right after you adjust. A loss stop, the profit target and the time exit warn either way.",
       "source": "ADR-358, ADR-258, ADR-296; was never typed in code (new in ADR-358)"
     },
     {
@@ -888,12 +886,11 @@
         ["1", "Keep as entered"],
         ["2", "Recalculate for what is left"]
       ],
-      "what_it_changes": "Whether your stop amounts stay as entered or are worked out again for what is left open.",
+      "what_it_changes": "Whether the % of max loss and credit stops stay as worked out at entry, or are worked out again for what is left open after an adjustment or part close. A rupee amount you typed is never changed, and a stop is never removed: where no new amount can be worked out, the one from entry stays.",
       "source": "ADR-358, ADR-330 (1); was never typed in code (new in ADR-358)"
     },
     {
       "key": "adjustments.part_exit_counts",
-      "offered": false,
       "group": "Adjustment defaults",
       "label": "Part exits count as an adjustment",
       "unit": "choice",
@@ -910,7 +907,6 @@
     },
     {
       "key": "adjustments.side_closed",
-      "offered": false,
       "group": "Adjustment defaults",
       "label": "When one side closes",
       "unit": "choice",
@@ -939,7 +935,7 @@
         ["1", "Off"],
         ["2", "On"]
       ],
-      "what_it_changes": "Whether a new trade gets your active playbook without you picking it.",
+      "what_it_changes": "Whether a new trade gets your active playbook without you picking it. Only when you place all its legs together.",
       "source": "ADR-358, ADR-295 (1), ADR-330 (11); was never typed in code (new in ADR-358)"
     },
     {

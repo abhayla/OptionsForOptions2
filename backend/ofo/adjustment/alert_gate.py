@@ -71,13 +71,13 @@ def _is_plan_exit(rule_id: str, spec: RuleSpec) -> bool:
     return spec.plan_exit or is_plan_exit_rule(rule_id)
 
 
-def entry_period_end(entered_at: datetime | None) -> datetime | None:
+def entry_period_end(entered_at: datetime | None, quiet: timedelta = QUIET_PERIOD) -> datetime | None:
     """ADR-330 (47): the end of the 5-minute period after entry (``popup_quiet.QUIET_PERIOD``): a plan exit
     already past its level at entry waits until then and is raised if still past it. None when the entry time is not
     known or has no time zone: no period, so an exit is never held on a guess. Pure."""
     if not isinstance(entered_at, datetime) or entered_at.tzinfo is None:
         return None
-    return entered_at + QUIET_PERIOD
+    return entered_at + quiet
 
 
 def _more_severe(cmp: Cmp, a: Decimal, b: Decimal) -> bool:

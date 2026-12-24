@@ -332,7 +332,7 @@ const kindLocked = computed(() => props.kind !== 'paper' && props.kind !== 'real
 // D-04 (TR-039): a list holding an order of a kind the server no longer takes is not offered; the words are the server's
 const adjustmentLine = computed(() => {
   const b = props.adjustmentBlock
-  return b && rows.value.some((r) => !b.allowed_kinds.includes(r.kind)) ? `${b.message.what_happened} ${b.message.next_action}` : ''
+  return b && rows.value.some((r) => !b.allowed_kinds.includes(r.kind) && r.side !== 'BUY') ? `${b.message.what_happened} ${b.message.next_action}` : ''
 })
 const canConfirm = computed(() => {
   if (kindLocked.value || adjustmentLine.value) return false
