@@ -232,7 +232,7 @@ const compactReasons = (g) => {
   return out.filter((o) => !quiet(o.text)).filter((o, i) => keep.includes(o.text) && out.findIndex((x) => x.text === o.text) === i)
 }
 const props = defineProps({ compact: { type: Boolean, default: false }, headlineAbove: { type: Boolean, default: false }, exitOnlyFor: { type: String, default: null }, exitAlertId: { type: Number, default: null }, exitLeg: { type: Number, default: null }, noticeUp: { type: Boolean, default: false }, only: { type: String, default: null } })
-const emit = defineEmits(['summary', 'exit-closed', 'exit-done', 'exit-placed', 'exit-not-opened'])
+const emit = defineEmits(['summary', 'exit-closed', 'exit-done', 'exit-placed', 'exit-read-stored', 'exit-not-opened'])
 let exitForPending = props.exitOnlyFor
 // GC-TRACK1 k27: the OPEN leg count; an unreadable open_count shows nothing (never the total). "open" only when closed ones exist.
 const legsText = (g) => {
@@ -630,7 +630,8 @@ function decideUnresolved(now, seq, sentAt = NaN) {
     if (d.verdict === 'stored') {
       dropExitLock(id, r.lock); dropOrderKey(id, 'exit') // the server's book decided it: the action is over, its key with it
       exitRec.settle(id, r.id, 'placed', exitEndText('done', r.names, { kind: kindOfId(id), held: heldOfId(id) }, NEUTRAL_ERROR))
-      if (props.exitOnlyFor === id) emit('exit-placed') // the Alerts door answers its alert now (ADR-330 (78)(b))
+      // an EARLIER exit read back as stored: the server answered its alert in that exit's own transaction. It may not be the open door's
+      if (props.exitOnlyFor === id) emit('exit-read-stored')
       if (open) { ticks.value = { ...ticks.value, [id]: [] }; cancelExit() }
     } else if (r.state === 'unknown' && d.verdict === 'not_stored') {
       // Lane FJ item 1: unchanged proves "not stored" only for a read SENT more than UNKNOWN_EXIT_READ_AFTER_MS after the client gave up (the first request can still commit);
