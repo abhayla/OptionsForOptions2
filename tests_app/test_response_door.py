@@ -588,6 +588,7 @@ APP_MODELS = (
     "ofo_app.routes.tracking.AfterCharges",
     "ofo_app.routes.tracking.DetectionOut",
     "ofo_app.routes.tracking.TrackedStrategyOut",
+    "ofo_app.routes.tracking.TrackingEarlierLegOut",
     "ofo_app.routes.tracking.TrackingIndexOut",
     "ofo_app.routes.tracking.TrackingLegOut",
     "ofo_app.routes.tracking.TrackingListOut",

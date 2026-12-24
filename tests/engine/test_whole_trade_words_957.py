@@ -95,7 +95,7 @@ def test_a_booked_loss_larger_than_the_open_legs_can_make_is_a_loss_at_every_lev
     assert str(got.where_do_i_start_losing).startswith(
         "At every level at expiry, including about ₹47.71 of charges and taxes. ")
     assert str(got.what_can_i_make).startswith("This strategy cannot make money at expiry. Whole trade: ")
-    assert str(got.reward_risk_reason) == "This strategy cannot make money at expiry."
+    assert str(got.reward_risk_reason) == str(got.max_profit_note_text) == str(got.what_can_i_make)
     assert str(_words([*SPREAD, *_closed("250", "50")], None).where_do_i_start_losing).startswith(
         "At every level at expiry, before charges and taxes. ")
 
