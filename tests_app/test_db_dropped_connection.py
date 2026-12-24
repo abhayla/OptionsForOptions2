@@ -6,7 +6,12 @@ import asyncio
 import contextlib
 import gc
 import inspect
+import logging
+import os
 import re
+import subprocess
+import sys
+import threading
 from pathlib import Path
 from urllib.parse import urlsplit, urlunsplit
 
@@ -184,10 +189,10 @@ _LOCK_KEY = 927_631
 _FREED_WITHIN = 10  # well under the role's 30 s statement limit, which would free the lock by itself
 
 
-async def _lock_is_freed(direct) -> bool:
-    """Polls from a connection of its own until the advisory lock can be taken, or _FREED_WITHIN has passed."""
+async def _lock_is_freed(direct, within: int = _FREED_WITHIN) -> bool:
+    """Polls from a connection of its own until the advisory lock can be taken, or ``within`` seconds have passed."""
     async with direct.connect() as other:
-        for _ in range(_FREED_WITHIN * 10):
+        for _ in range(within * 10):
             if (await other.execute(text("SELECT pg_try_advisory_xact_lock(:k)"), {"k": _LOCK_KEY})).scalar_one():
                 return True
             await other.rollback()
@@ -288,21 +293,130 @@ async def test_the_private_asyncpg_connection_fields_the_cancel_needs_are_there(
         assert raw._protocol.backend_pid == raw.get_server_pid() and isinstance(raw._protocol.backend_secret, int)
 
 
-async def test_a_cancel_request_nobody_answers_is_dropped_when_the_engine_is_closed(proxied, caplog):
+_ABANDONING_PROGRAM = """
+import asyncio, os, signal, sys
+from ofo.broker import egress
+egress.install()
+from ofo_app import db
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import create_async_engine
+
+
+async def main():
+    engine = create_async_engine(os.environ["DATABASE_URL"])
+    db.guard_engine(engine)
+    locked = asyncio.Event()
+
+    async def worker():
+        async with engine.connect() as conn:
+            await conn.execute(text("SELECT pg_advisory_xact_lock(:k)"), {"k": int(sys.argv[2])})
+            locked.set()
+            await conn.execute(text("SELECT pg_sleep(25)"))
+
+    task = asyncio.create_task(worker())
+    await locked.wait()
+    await asyncio.sleep(1.5)  # the sleep is running on the server
+    print("abandoning", flush=True)
+    if sys.argv[1] == "interrupt":  # Ctrl-C: asyncio.run cancels the main task, then every other one
+        signal.raise_signal(signal.SIGINT)
+        await asyncio.sleep(30)
+
+
+try:
+    asyncio.run(main())
+except KeyboardInterrupt:
+    print("interrupted", flush=True)
+"""
+
+
+_AFTER_EXIT = 3
+
+
+@pytest.mark.parametrize("link", ["direct", "host name", "slow"])
+@pytest.mark.parametrize("how", ["main returns", "interrupt"])
+async def test_a_process_that_ends_with_a_statement_running_still_cancels_it(proxied, app_engine, how, link):
+    """A process of its own, so that the exit is real: a worker task is cancelled by ``asyncio.run``'s own shutdown,
+    and no ``close_db`` is called. ``host name``: the name is looked up after ``main`` has ended."""
+    url = app_engine.url
+    if link == "slow":
+        url = get_settings().DATABASE_URL  # through the proxy
+        proxied.delay = SLOW_ONE_WAY_S
+    else:
+        url = url.set(host="localhost") if link == "host name" else url
+        url = url.render_as_string(hide_password=False)
+    backend = Path(db.__file__).parent.parent
+    env = {**os.environ, "DATABASE_URL": url, "PYTHONPATH": str(backend)}
+    out = await asyncio.to_thread(
+        subprocess.run, [sys.executable, "-c", _ABANDONING_PROGRAM, how, str(_LOCK_KEY)], env=env, cwd=backend,
+        capture_output=True, text=True, timeout=60)
+    assert out.returncode == 0 and "abandoning" in out.stdout, out.stderr
+    assert ("interrupted" in out.stdout) == (how == "interrupt"), out.stdout
+    # the process has ended, so the request is already with the server: the lock goes at once
+    assert await _lock_is_freed(app_engine, within=_AFTER_EXIT), "the lock outlived the process"
+    assert "Task was destroyed" not in out.stderr and "not confirmed" not in out.stderr, out.stderr
+
+
+def _cancel_threads() -> list[threading.Thread]:
+    return [t for t in threading.enumerate() if t.name == db.CANCEL_THREAD_NAME]
+
+
+async def _abandon_on_a_silent_link(proxy: Proxy) -> BaseException:
     async def work():
         async with db.get_sessionmaker()() as session:
             await session.execute(text("SELECT 1"))
-            proxied.blackhole()
-            proxied.mute_new = True
+            proxy.blackhole()
+            proxy.mute_new = True
             async with asyncio.timeout(1):
                 await session.execute(text("SELECT 2"))
 
-    assert isinstance(await _bounded(work()), TimeoutError)
-    assert db.get_engine().pool.checkedout() == 0 and len(db._CANCELS) == 1
-    await asyncio.wait_for(db.close_db(), HELD_SECONDS)
-    assert not db._CANCELS
-    gc.collect()
-    assert not [r.getMessage() for r in caplog.records if r.name == "asyncio" and r.levelname == "ERROR"]
+    raised = await _bounded(work())
+    assert db.get_engine().pool.checkedout() == 0
+    return raised
+
+
+async def _cancel_threads_ended() -> None:
+    for thread in _cancel_threads():
+        await asyncio.to_thread(thread.join, HELD_SECONDS)
+    assert not _cancel_threads()
+
+
+async def test_a_cancel_request_nobody_answers_is_dropped_after_its_limit(proxied, monkeypatch, caplog):
+    monkeypatch.setattr(db, "CANCEL_SEND_TIMEOUT_S", 2)
+    assert isinstance(await _abandon_on_a_silent_link(proxied), TimeoutError)
+    (thread,) = _cancel_threads()  # still waiting for its answer, so the caller did not wait for it
+    assert not thread.daemon  # the process waits for it, at most for the limit
+    await _cancel_threads_ended()
+    assert "cancel request for an abandoned statement not confirmed (TimeoutError)" in caplog.messages
+    assert not [r for r in caplog.records if r.name == "asyncio" and r.levelno >= logging.ERROR]
+
+
+async def test_a_cancel_thread_that_cannot_start_is_logged_and_the_caller_answered(proxied, monkeypatch, caplog):
+    """As during interpreter shutdown, where ``Thread.start`` raises."""
+    start = threading.Thread.start
+
+    def refuse(thread):
+        if thread.name == db.CANCEL_THREAD_NAME:
+            raise RuntimeError("can't create new thread at interpreter shutdown")
+        start(thread)
+
+    monkeypatch.setattr(threading.Thread, "start", refuse)
+    monkeypatch.setattr(db, "_CANCEL_SLOTS", threading.BoundedSemaphore(1))
+    assert isinstance(await _abandon_on_a_silent_link(proxied), TimeoutError)
+    assert "cancel request for an abandoned statement not sent (RuntimeError)" in caplog.messages
+    assert db._CANCEL_SLOTS.acquire(blocking=False), "the slot was not given back"
+
+
+async def test_no_more_cancel_threads_than_the_cap_and_no_caller_waits_for_one(proxied, monkeypatch, caplog):
+    monkeypatch.setattr(db, "_CANCEL_SLOTS", threading.BoundedSemaphore(1))
+    monkeypatch.setattr(db, "CANCEL_SEND_TIMEOUT_S", 8)
+    assert isinstance(await _abandon_on_a_silent_link(proxied), TimeoutError)
+    await asyncio.sleep(0.5)  # the proxy takes the cancel request's link while it is still a silent one
+    proxied.mute_new = False
+    assert isinstance(await _abandon_on_a_silent_link(proxied), TimeoutError)
+    assert len(_cancel_threads()) == 1
+    assert any("too many cancel requests" in m for m in caplog.messages)
+    await _cancel_threads_ended()
+    assert db._CANCEL_SLOTS.acquire(blocking=False), "the slot was not given back"
 
 
 async def test_a_second_cancel_while_the_connection_is_being_given_up_still_frees_the_slot(proxied):

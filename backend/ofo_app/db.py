@@ -7,8 +7,9 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from collections.abc import AsyncIterator, Awaitable, Callable
-from functools import lru_cache, partial
+import threading
+from collections.abc import AsyncIterator, Callable
+from functools import lru_cache
 from typing import Any
 
 from asyncpg import connect_utils
@@ -18,6 +19,7 @@ from sqlalchemy.orm import DeclarativeBase
 
 from ofo_app import step_timing
 from ofo_app.config import get_settings
+from ofo_app.event_loop import selector_loop
 
 log = logging.getLogger(__name__)
 
@@ -41,14 +43,13 @@ CONNECT_TIMEOUT_S, PING_TIMEOUT_S = 10, 5
 #: one operation here but each row has its own server limit, so a batch can reach this on a healthy link: it is then
 #: cancelled on the server (``_abort_unanswered``).
 COMMAND_TIMEOUT_S = 35
-#: seconds the cancel request for a given-up connection may take to reach the server; nobody waits for it
-CANCEL_SEND_TIMEOUT_S = 30
-#: seconds the close of an engine waits for cancel requests still on their way, before it drops them
-CANCEL_DRAIN_TIMEOUT_S = 2
-#: seconds of the one more try a cancel request gets when its task is cancelled (the loop is ending); it is awaited
-CANCEL_LAST_TRY_S = 2
-#: cancel requests on their way (a task nothing refers to may be collected before it ends)
-_CANCELS: set[asyncio.Task] = set()
+#: seconds the cancel request for a given-up connection may take to reach the server. No caller waits for it; a process
+#: that is exiting does, so this is also the most a silent link adds to an exit
+CANCEL_SEND_TIMEOUT_S = 10
+#: cancel requests on their way at once, each on a thread of its own; far above the connections one process holds
+CANCEL_THREADS_MAX = 32
+CANCEL_THREAD_NAME = "ofo-pg-cancel"
+_CANCEL_SLOTS = threading.BoundedSemaphore(CANCEL_THREADS_MAX)
 
 
 class CommandTimeout(exc.OperationalError, TimeoutError):
@@ -80,53 +81,50 @@ def _test_on_checkout(dbapi_connection: Any, _record: Any, _proxy: Any) -> None:
         raise exc.InvalidatePoolError(f"pooled database connection is dead ({type(e).__name__})") from e
 
 
-def _cancel_done(task: asyncio.Task) -> None:
-    _CANCELS.discard(task)
-    if not task.cancelled() and task.exception() is not None:
-        log.warning("cancel request for an abandoned statement not confirmed (%s)", type(task.exception()).__name__)
+def _deliver_cancel(addr: Any, params: Any, backend_pid: int, backend_secret: int) -> None:
+    """The body of a cancel thread: one request, on a loop of its own (a selector loop: the egress gate sees it)."""
 
+    async def send() -> None:
+        loop = asyncio.get_running_loop()
 
-async def _deliver_cancel(request: Callable[[], Awaitable[None]]) -> None:
-    """Sends one cancel request. A loop that ends cancels this task (``asyncio.run`` does, then waits for it) and
-    most callers never call ``close_db``: one more short try is made before the task ends."""
-    try:
+        def in_this_thread(_executor: Any, call: Callable[..., Any], *args: Any) -> asyncio.Future:
+            done = loop.create_future()
+            done.set_result(call(*args))
+            return done
+
+        # the loop looks a host name up on an executor thread, which an exiting interpreter refuses
+        loop.run_in_executor = in_this_thread  # type: ignore[method-assign]
         async with asyncio.timeout(CANCEL_SEND_TIMEOUT_S):
-            await request()
-    except asyncio.CancelledError:
-        try:
-            async with asyncio.timeout(CANCEL_LAST_TRY_S):
-                await request()
-        except Exception as e:  # noqa: BLE001 - the cancel of this task is what must be raised
-            log.warning("cancel request for an abandoned statement not confirmed (%s)", type(e).__name__)
-        raise
+            await connect_utils._cancel(loop=loop, addr=addr, params=params, backend_pid=backend_pid,
+                                        backend_secret=backend_secret)
+
+    try:
+        with asyncio.Runner(loop_factory=selector_loop) as runner:
+            runner.run(send())
+    except Exception as e:  # noqa: BLE001 - nobody waits for this thread: the failure can only be logged
+        log.warning("cancel request for an abandoned statement not confirmed (%s)", type(e).__name__)
+    finally:
+        _CANCEL_SLOTS.release()
 
 
 def _send_cancel(raw: Any) -> None:
     """Starts, and does not wait for, the request that makes the server stop what ``raw`` still runs. It travels on a
-    link of its own, so ``raw`` can be aborted straight away. asyncpg's own is no use: it reads the protocol when it
+    link of its own, so ``raw`` can be aborted straight away, and on a thread of its own, so it does not depend on the
+    caller's event loop: that loop may be ending (``asyncio.run``'s shutdown, Ctrl-C) or be stopped right after. Not a
+    daemon thread: an exiting process waits for it. asyncpg's own cancel is no use: it reads the protocol when it
     starts, which ``terminate`` removes. Private asyncpg names (0.31.0 is pinned; a test fails if they change)."""
     protocol = raw._protocol
     if protocol is None:  # already aborted
         return
-    loop = asyncio.get_running_loop()
-    request = partial(connect_utils._cancel, loop=loop, addr=raw._addr, params=raw._params,
-                      backend_pid=protocol.backend_pid, backend_secret=protocol.backend_secret)
-    # eager: the task is inside its ``try`` before this returns. A task cancelled before its first step runs no code.
-    task = asyncio.Task(_deliver_cancel(request), loop=loop, eager_start=True)
-    _CANCELS.add(task)
-    task.add_done_callback(_cancel_done)
-
-
-async def end_pending_cancels() -> None:
-    """Before an event loop is stopped: give its cancel requests a moment, then one last short try each."""
-    loop = asyncio.get_running_loop()
-    mine = [task for task in list(_CANCELS) if task.get_loop() is loop]
-    if not mine:
+    if not _CANCEL_SLOTS.acquire(blocking=False):
+        log.warning("cancel request for an abandoned statement not sent (too many cancel requests on their way)")
         return
-    _, late = await asyncio.wait(mine, timeout=CANCEL_DRAIN_TIMEOUT_S)
-    for task in late:
-        task.cancel()
-    await asyncio.gather(*late, return_exceptions=True)
+    try:
+        threading.Thread(target=_deliver_cancel, name=CANCEL_THREAD_NAME, daemon=False,
+                         args=(raw._addr, raw._params, protocol.backend_pid, protocol.backend_secret)).start()
+    except BaseException:
+        _CANCEL_SLOTS.release()
+        raise
 
 
 def _abort_unanswered(context: Any) -> BaseException | None:
@@ -250,7 +248,6 @@ async def get_db() -> AsyncIterator[AsyncSession]:
 
 
 async def close_db() -> None:
-    await end_pending_cancels()
     if get_engine.cache_info().currsize:
         await get_engine().dispose()
 

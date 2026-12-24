@@ -80,7 +80,7 @@ from ofo.marketdata.quote import Instrument, NormalizedQuote, SourceMetadata
 from ofo.money import PAISE
 from ofo.rules.inputs import DataHealth
 from ofo.timeutil import IST, SESSION_CLOSE, SESSION_OPEN
-from ofo_app.db import end_pending_cancels, guard_engine
+from ofo_app.db import guard_engine
 from sqlalchemy import text
 from sqlalchemy.engine import make_url
 from sqlalchemy.exc import InterfaceError, OperationalError, SQLAlchemyError
@@ -279,7 +279,6 @@ class PostgresLastCloseStore:
             if self._engine is not None:
                 await self._engine.dispose()
                 self._engine = None
-            await end_pending_cancels()
 
         try:
             with self._call:
