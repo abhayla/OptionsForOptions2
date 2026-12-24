@@ -16,11 +16,11 @@ Companion: `screen-inventory.json` (machine-readable, same IDs). Extractor: `fro
 | of which unbuilt placeholder pages | 15 |
 | Distinct page components | 24 (plus the app shell and shared components, listed as their own sections) |
 | Pages whose first path carries controls | 21 |
-| **Controls (rows)** | **476** |
-| **Covered** (a test clicks, types in or asserts the control) | **375** |
+| **Controls (rows)** | **477** |
+| **Covered** (a test clicks, types in or asserts the control) | **376** |
 | **Not covered** | **101** |
 | **Spec-silent** | **0** |
-| Rows against screen-inventory.json | match (476 controls, one row each) |
+| Rows against screen-inventory.json | match (477 controls, one row each) |
 
 | Section (ID prefix) | Controls | Covered | Not covered | Spec-silent |
 |---|---|---|---|---|
@@ -34,7 +34,7 @@ Companion: `screen-inventory.json` (machine-readable, same IDs). Extractor: `fro
 | CREATE | 13 | 11 | 2 | 0 |
 | BUILD | 193 | 149 | 44 | 0 |
 | LIVE | 6 | 6 | 0 | 0 |
-| ADJ | 72 | 51 | 21 | 0 |
+| ADJ | 73 | 52 | 21 | 0 |
 | POS | 4 | 4 | 0 | 0 |
 | ADJOPP | 5 | 5 | 0 | 0 |
 | CHAIN | 24 | 24 | 0 | 0 |
@@ -665,7 +665,7 @@ Same page component also serves: `/strategy/builder`.
 | ADJ-44 | Save _(button)_ | src/components/adjustments/PreferencesTab.vue:406 | button "Save": Adjustment preference control (scope, search, chips, group toggles, value edit, reset). | REQ-168 AC-1, AC-2, AC-4 | NONE |  | none |
 | ADJ-45 | Cancel _(button)_ | src/components/adjustments/PreferencesTab.vue:407 | button "Cancel": Adjustment preference control (scope, search, chips, group toggles, value edit, reset). | REQ-168 AC-1, AC-2, AC-4 | NONE |  | none |
 | ADJ-46 | {{shown(p, p.value)}} [aria-label: `Change ${p.label}, now ${shown(p, p.value)}`] `pref-edit` _(button)_ | src/components/adjustments/PreferencesTab.vue:438 | button "shown(p, p.value)": Adjustment preference control (scope, search, chips, group toggles, value edit, reset). | REQ-168 AC-1, AC-2, AC-4 | tests/adjustment-preferences-tab.test.js › a change posts the decimal string (with no browser time) and reads aga (acts)<br>tests/adjustment-preferences-tab.test.js › a time is typed as HH:MM and posted as the whole number HHMM (acts)<br>tests/adjustment-preferences-tab.test.js › a refusal shows the server reason and keeps the shown value (acts)<br>+3 more |  | none |
-| ADJ-47 | New time (IST, HH:MM, from {{shown(p, p.min)}} to {{shown(p, p.max)}}) New value (from {{p.min}} to {{p.max}}) Note (optional) Save Reset to default _(form)_ | src/components/adjustments/PreferencesTab.vue:451 | form "New time (IST, HH:MM, from shown(p, p.min) to shown(p, p.max)) New value (from p.min to p.max) Note (optional) Save Reset to default": Adjustment preference control (scope, search, chips, group toggles, value edit, reset). | REQ-168 AC-1, AC-2, AC-4 | NONE |  | none |
+| ADJ-47 | New time (IST, HH:MM, from {{shown(p, p.min)}} to {{shown(p, p.max)}}) New choice {{c.words}} New value (from {{p.min}} to {{p.max}}) Note (optional) Save Reset to default _(form)_ | src/components/adjustments/PreferencesTab.vue:451 | form "New time (IST, HH:MM, from shown(p, p.min) to shown(p, p.max)) New choice c.words New value (from p.min to p.max) Note (optional) Save Reset to default": Adjustment preference control (scope, search, chips, group toggles, value edit, reset). | REQ-168 AC-1, AC-2, AC-4 | NONE |  | none |
 | ADJ-48 | New time (IST, HH:MM, from {{shown(p, p.min)}} to {{shown(p, p.max)}}) `pref-input` _(field)_ | src/components/adjustments/PreferencesTab.vue:453 | field "New time (IST, HH:MM, from shown(p, p.min) to shown(p, p.max))": Adjustment preference control (scope, search, chips, group toggles, value edit, reset). | REQ-168 AC-1, AC-2, AC-4 | tests/adjustment-preferences-tab.test.js › a change posts the decimal string (with no browser time) and reads aga (acts)<br>tests/adjustment-preferences-tab.test.js › a time is typed as HH:MM and posted as the whole number HHMM (acts)<br>tests/adjustment-preferences-tab.test.js › a refusal shows the server reason and keeps the shown value (acts)<br>+2 more |  | none |
 | ADJ-49 | New value (from {{p.min}} to {{p.max}}) `pref-input` _(field)_ | src/components/adjustments/PreferencesTab.vue:456 | field "New value (from p.min to p.max)": Adjustment preference control (scope, search, chips, group toggles, value edit, reset). | REQ-168 AC-1, AC-2, AC-4 | tests/adjustment-preferences-tab.test.js › a change posts the decimal string (with no browser time) and reads aga (acts)<br>tests/adjustment-preferences-tab.test.js › a time is typed as HH:MM and posted as the whole number HHMM (acts)<br>tests/adjustment-preferences-tab.test.js › a refusal shows the server reason and keeps the shown value (acts)<br>+2 more |  | none |
 | ADJ-50 | Note (optional) `pref-note` _(field)_ | src/components/adjustments/PreferencesTab.vue:459 | field "Note (optional)": Adjustment preference control (scope, search, chips, group toggles, value edit, reset). | REQ-168 AC-1, AC-2, AC-4 | e2e/screen-live-strategies.spec.ts › PREF-8 |  | none |
@@ -691,6 +691,7 @@ Same page component also serves: `/strategy/builder`.
 | ADJ-70 | {{WHEN[i]}} {{way.unit}} _(field)_ | src/components/adjustments/RollLanding.vue:66 | The value itself (delta or percent). | ADR-331; REQ-168 AC-1, AC-2 | tests/roll-landing-adr331.test.js › a refused value shows the server\'s sentence, keeps what was typed and asks for n (acts) |  | none |
 | ADJ-71 | Save `roll-save` _(button)_ | src/components/adjustments/RollLanding.vue:73 | Saves the typed value. | ADR-331; REQ-168 AC-1, AC-2 | NONE |  | none |
 | ADJ-72 | Reset to {{byKey[key].admin_default}} `roll-reset` _(button)_ | src/components/adjustments/RollLanding.vue:74 | Back to the admin default. | ADR-331; REQ-168 AC-1, AC-2 | NONE |  | none |
+| ADJ-73 | New choice {{c.words}} `pref-input` _(field)_ | src/components/adjustments/PreferencesTab.vue:496 | field "New choice": pick-list for a setting whose values are named choices. | ADR-358; REQ-168 AC-1, AC-2 | tests/settings-choice-picklist.test.js |  | none |
 
 ### `/positions/current-positions` - PositionsPage.vue
 
