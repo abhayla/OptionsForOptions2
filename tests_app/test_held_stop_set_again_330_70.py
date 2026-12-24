@@ -7,10 +7,11 @@ import datetime
 from decimal import Decimal
 from http import HTTPStatus
 
+import pytest
 from ofo_app import actionable_alerts as aa
 from ofo_app import paper_trigger_store as triggers
 from ofo_app import real_action_store
-from test_paper_triggers_routes import notified  # noqa: F401 - fixture
+from test_paper_triggers_routes import _after_the_close, notified  # noqa: F401 - fixture
 from test_real_held_condor_1222 import (  # noqa: F401 - fixture
     INDEX,
     _index_stop,
@@ -87,12 +88,13 @@ async def test_the_exit_answer_sets_nothing_again(db, notified, broker):  # noqa
     assert await _stops(db, stored.id) == []
 
 
-async def test_a_stop_the_user_sets_replaces_the_waiting_one(db, notified, broker):  # noqa: F811
+async def test_a_stop_the_user_sets_at_another_level_drops_no_waiting_one(db, notified, broker):  # noqa: F811
     app, stored, ids, _first, market, keys, monitor = await _fired(db)
     start = market.at
-    mine = await _leg_stop(app, stored.id, ids[0], "150.00")
+    mine = await _leg_stop(app, stored.id, ids[0], "150.00")  # ADR-355: 120 was neither changed nor removed
     await _tick(market, monitor, keys[0], "119.00", start + 10 * MINUTE)
-    assert [r.trigger.id for r in await _stops(db, stored.id)] == [mine]
+    stands = {(r.trigger.id == mine, r.trigger.level) for r in await _stops(db, stored.id)}
+    assert stands == {(True, Decimal("150.00")), (False, Decimal("120.00"))}
 
 
 async def test_a_leg_closed_while_waiting_gets_no_stop(db, notified, broker):  # noqa: F811
@@ -163,7 +165,7 @@ async def test_a_closed_leg_waits_for_nothing(db, notified, broker):  # noqa: F8
     assert await real_action_store.waiting(db) == []
 
 
-async def test_exit_on_a_later_alert_ends_the_earlier_wait_too(db, notified, broker):  # noqa: F811
+async def test_exit_on_a_later_alert_leaves_the_earlier_wait(db, notified, broker):  # noqa: F811
     app, stored, ids, _first, market, keys, monitor = await _fired(db)
     start = market.at
     second = await _leg_stop(app, stored.id, ids[2])
@@ -173,7 +175,8 @@ async def test_exit_on_a_later_alert_ends_the_earlier_wait_too(db, notified, bro
     assert await monitor.step() == 1
     newest = max(await aa.unanswered(db, stored.user_ref), key=lambda a: a.id)
     await aa.answer(db, stored.user_ref, newest.id, "exit", market.at)
-    assert await real_action_store.waiting(db) == [], second
+    left = [w.armed.trigger.contract_id for w in await real_action_store.waiting(db)]
+    assert left == [ids[0]], second  # ADR-355: the answer was on the later stop only
 
 
 async def test_a_waiting_stop_can_be_cancelled_like_an_armed_one(db, notified, broker):  # noqa: F811
@@ -234,15 +237,18 @@ async def test_cancelling_the_first_of_two_fires_keeps_the_second_waiting(db, no
     assert [w.armed.trigger.level for w in await real_action_store.waiting(db)] == [Decimal("150.00")]
 
 
-async def test_a_stop_saved_at_a_disarmed_level_replaces_the_waiting_one(db, notified, broker):  # noqa: F811
+async def test_saving_the_other_armed_stop_again_keeps_the_reached_one_waiting(db, notified, broker):  # noqa: F811
     app, stored, ids = await _position(db, "held")
     await _leg_stop(app, stored.id, ids[0])
     await _leg_stop(app, stored.id, ids[0], "150.00")
     market, keys, monitor = await _watch(db, ids)
     market.tick(keys[0], "121.00")
     assert await monitor.step() == 1
-    await _leg_stop(app, stored.id, ids[0], "150.00")
-    assert await real_action_store.waiting(db) == []
+    async with _client(app) as c:  # ADR-336: 150 never stopped watching, so this is "already set", not a new stop
+        again = await c.post(f"/paper/strategies/{stored.id}/triggers", json={
+            "kind": "leg_stop", "contract_id": ids[0], "direction": "above", "level": "150.00"})
+    assert again.json()["already_set"] is True
+    assert [w.armed.trigger.level for w in await real_action_store.waiting(db)] == [Decimal("120.00")]
 
 
 async def test_a_stop_cancelled_just_after_another_fires_stays_cancelled(db, notified, broker):  # noqa: F811
@@ -277,3 +283,31 @@ async def test_cancel_from_an_out_of_date_panel_cancels_the_live_copy(db, notifi
     async with _client(app) as c:
         assert (await c.delete(f"/paper/strategies/{stored.id}/triggers/{first}")).status_code == HTTPStatus.OK
     assert await _stops(db, stored.id) == []
+
+
+async def test_a_held_position_is_warned_in_its_own_words_after_hours(db, notified, broker):  # noqa: F811
+    app, stored, ids = await _position(db, "held")
+    _after_the_close(app)
+    async with _client(app) as c:
+        reply = await c.post(f"/paper/strategies/{stored.id}/triggers",
+                             json={"kind": "leg_stop", "contract_id": ids[0], "direction": "above", "level": "1.00"})
+    assert reply.status_code == HTTPStatus.CREATED, reply.text
+    assert reply.json()["last_close_warning_text"] == (
+        "The last close is already past this level, so this stop may be reached at the open.")
+
+
+@pytest.mark.parametrize(("leg", "direction", "level", "said"), [
+    (0, "below", "1.00", "This stop is on the profit side of a sold leg: it is reached when the price falls to 1.00. "
+                         "It does not limit a loss."),
+    (1, "above", "900.00", "This stop is on the profit side of a bought leg: it is reached when the price rises to "
+                           "900.00. It does not limit a loss."),
+], ids=["sold", "bought"])
+async def test_840_a_held_position_is_warned_of_a_profit_side_stop(db, notified, broker, leg, direction, level,  # noqa: F811, PLR0913
+                                                                   said):
+    app, stored, ids = await _position(db, "held")
+    async with _client(app) as c:
+        reply = await c.post(f"/paper/strategies/{stored.id}/triggers",
+                             json={"kind": "leg_stop", "contract_id": ids[leg], "direction": direction,
+                                   "level": level})
+    assert reply.status_code == HTTPStatus.CREATED, reply.text
+    assert reply.json()["profit_side_warning_text"] == said

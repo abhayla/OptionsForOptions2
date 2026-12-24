@@ -44,6 +44,8 @@ const error = ref('')
 const busy = ref(false)
 const listError = ref('') // S-23: a failed quiet reread; the last list stays on screen
 const saved = ref('') // the one-line confirmation of the last save
+const pastClose = ref('') // ADR-335: the server's warning for a stop saved past the last close (market closed)
+const profitSide = ref('') // ADR-343: the server's warning for a leg stop saved on the profit side of its leg
 const above = ref('')
 const below = ref('')
 const stop = ref({}) // leg index -> { level, direction }
@@ -75,8 +77,9 @@ const againText = (list, what) => (list.length === 1
 const legGoneText = (l) => {
   if (props.kind !== 'real') return null
   const onLeg = (t) => t.kind === 'leg_stop' && String(t.contract_id) === String(l.contractId)
-  if (armed(onLeg)) return null
   const soon = waitingOf(onLeg)
+  // ADR-355 (pending owner read): another stop on the leg is armed, yet the reached one is not watching: say which
+  if (armed(onLeg)) return soon.length ? `Not watching now: ${soon.map((t) => `${t.direction} ${t.level_text}`).join(', ')}. ${againText(soon, 'the price')}` : null
   if (soon.length) return `No stop on this leg now. ${againText(soon, 'the price')}`
   const own = firedAt(onLeg)
   if (own) return `No stop on this leg now. Its stop was reached at ${istStamp(own)}.`
@@ -84,8 +87,9 @@ const legGoneText = (l) => {
   return exit ? `No stop on this leg now. The conditional exit was reached at ${istStamp(exit)}.` : null
 }
 const exitGoneText = computed(() => {
-  if (props.kind !== 'real' || armed(isExit)) return null
+  if (props.kind !== 'real') return null
   const soon = waitingOf(isExit)
+  if (armed(isExit)) return soon.length ? `Not watching now: ${soon.map((t) => `${t.direction} ${t.level_text}`).join(', ')}. ${againText(soon, props.underlying || 'the index')}` : null
   if (soon.length) return `No conditional exit now. ${againText(soon, props.underlying || 'the index')}`
   const at = firedAt(isExit)
   return at ? `No conditional exit now. One was reached at ${istStamp(at)}.` : null
@@ -141,6 +145,17 @@ watch(stop, () => {
 }, { deep: true })
 onBeforeUnmount(() => Object.values(riskTimers).forEach((t) => clearTimeout(t.id)))
 
+// ADR-335, ADR-343: the warnings of the last save; they go together
+// two level texts are the same level when they differ only in trailing decimal zeros (text only, no number is formed: ADR-008)
+const levelKey = (v) => { const t = typed(v); return t.includes('.') ? t.replace(/0+$/, '').replace(/\.$/, '') : t }
+const sameLevel = (a, b) => levelKey(a) === levelKey(b)
+let warnedFor = null // a row of the list is a stop the last save's warnings are about
+function clearWarnings() {
+  pastClose.value = ''
+  profitSide.value = ''
+  warnedFor = null
+}
+
 // D-05: a Save ends in exactly one line: "Saved: ...", "Already set: ..." or "Not saved: ..." (ADR-317 (5))
 const NO_ANSWER = 'Not saved: could not get an answer from the server. Your levels are still in the boxes, press Save again.'
 const refusal = (e) => e?.parts?.what_happened || NEUTRAL_ERROR
@@ -153,11 +168,14 @@ async function run(call, saving = false, notify = false) {
   gen += 1
   error.value = ''
   saved.value = ''
+  clearWarnings()
   try {
     const data = (await call()).data
     const list = triggerListOf(data)
     if (list) {
       triggers.value = list
+      pastClose.value = typeof data.last_close_warning_text === 'string' ? data.last_close_warning_text : ''
+      profitSide.value = typeof data.profit_side_warning_text === 'string' ? data.profit_side_warning_text : ''
       if (notify) emit('changed')
       return data
     }
@@ -202,8 +220,11 @@ async function reread() {
     if (mine !== gen) return // an action ran meanwhile: its answer is newer
     if (list) {
       const hadFired = (triggers.value ?? []).some((x) => x.state === 'fired')
+      const firedBefore = new Set((triggers.value ?? []).filter((x) => x.state === 'fired').map((x) => x.id))
       triggers.value = list
       listError.value = ''
+      if (list.some((x) => x.state === 'fired' && !firedBefore.has(x.id))) clearWarnings() // reached now: nothing left to warn of
+      if (warnedFor && !list.some((x) => x.state === 'armed' && warnedFor(x))) clearWarnings() // its stop is gone
       if (!hadFired && list.some((x) => x.state === 'fired')) emit('changed')
     } else listError.value = LIST_STALE
   } catch {
@@ -222,6 +243,7 @@ async function saveExit() {
   if (typed(below.value)) body.below = typed(below.value)
   const data = await run(() => api.post(path, body), true, true)
   if (data) {
+    warnedFor = (x) => x.kind === 'conditional_exit' && ['above', 'below'].some((d) => body[d] && x.direction === d && sameLevel(x.level, body[d]))
     // D-05 r3: the line is built only from the server's answer: already_armed names the submitted levels it did NOT store
     const dupDirs = data.already_set ? ['above', 'below'] : (data.already_armed ?? [])
     const lv = [['above', body.above], ['below', body.below]].filter(([, v]) => v).map(([d, v]) => ({ d, v, dup: dupDirs.includes(d) }))
@@ -229,8 +251,9 @@ async function saveExit() {
     const fresh = lv.filter((x) => !x.dup)
     const dups = lv.filter((x) => x.dup)
     saved.value = !dups.length ? `Saved: ${line(fresh)}` : !fresh.length ? `Already set: ${line(dups)}` : `Saved: ${line(fresh)}. Already set: ${line(dups)}`
-    above.value = ''
-    below.value = ''
+    // issue 953: a box typed in while this save was out keeps what it shows; only the text that was sent is cleared
+    if (typed(above.value) === (body.above ?? '')) above.value = ''
+    if (typed(below.value) === (body.below ?? '')) below.value = ''
     showSaved((x) => x.kind === 'conditional_exit' && (body.above ? x.direction === 'above' : x.direction === 'below'))
   }
 }
@@ -240,7 +263,8 @@ async function saveStop(leg) {
   const data = await run(() => api.post(path, { kind: 'leg_stop', contract_id: leg.contractId, direction: s.direction, level: typed(s.level) }), true, true)
   if (data) {
     saved.value = `${data.already_set || data.already_armed?.length ? 'Already set' : 'Saved'}: stop ${s.direction} ${levelShown(typed(s.level))}`
-    setStop(leg.index, { level: '' })
+    warnedFor = (x) => x.kind === 'leg_stop' && String(x.contract_id) === String(leg.contractId) && x.direction === s.direction && sameLevel(x.level, typed(s.level))
+    if (stopOf(leg.index).level === s.level) setStop(leg.index, { level: '' }) // a newer level typed meanwhile stays
     showSaved((x) => x.kind === 'leg_stop' && String(x.contract_id) === String(leg.contractId) && x.direction === s.direction)
   }
 }
@@ -249,7 +273,8 @@ const rootEl = ref(null)
 function showSaved(match) {
   nextTick(() => {
     const row = (triggers.value ?? []).find(match)
-    const el = (row && rootEl.value?.querySelector(`[data-trigger-id="${row.id}"]`)) ?? rootEl.value?.querySelector('[data-testid="triggers"]')
+    const warned = rootEl.value?.querySelector('[data-testid="stops-past-close"], [data-testid="stops-profit-side"]') // ADR-335, ADR-343: a warning wins over the row
+    const el = warned ?? (row && rootEl.value?.querySelector(`[data-trigger-id="${row.id}"]`)) ?? rootEl.value?.querySelector('[data-testid="triggers"]')
     el?.scrollIntoView?.({ block: 'nearest' })
   })
 }
@@ -259,9 +284,11 @@ const cancel = (t) => run(() => api.delete(`${path}/${t.id}`), false, true)
 async function keep(t) {
   const data = await run(() => api.post(`${path}/${t.id}/keep`), true)
   if (!data) return
+  warnedFor = (x) => x.id === t.id
   const level = String(t.level_text ?? '').match(/[\d,]+(?:\.\d+)?$/)?.[0] ?? t.level
   const again = data.triggers.some((x) => x.id === t.id && x.state === 'armed')
   saved.value = `${again ? 'Already kept' : 'Kept'}: exit ${t.direction} ${level}`
+  if (pastClose.value) showSaved(() => false) // Keep is pressed in the right-hand list; the warning is in the left column
 }
 </script>
 
@@ -279,8 +306,8 @@ async function keep(t) {
       <p class="text-xs text-ink-muted">Exit all legs when the index crosses a level. Fill one or both.</p>
       <p v-if="exitGoneText" class="text-xs font-semibold" role="status" data-testid="ce-gone">{{ exitGoneText }}</p>
       <div class="mt-1 flex flex-wrap items-end gap-3">
-        <label class="text-xs">Above<input v-model="above" type="text" inputmode="decimal" class="ml-1 w-28 rounded border border-line px-1 py-0.5 text-sm" data-testid="ce-above" /></label>
-        <label class="text-xs">Below<input v-model="below" type="text" inputmode="decimal" class="ml-1 w-28 rounded border border-line px-1 py-0.5 text-sm" data-testid="ce-below" /></label>
+        <label class="text-xs">Above<input v-model="above" @input="clearWarnings" type="text" inputmode="decimal" class="ml-1 w-28 rounded border border-line px-1 py-0.5 text-sm" data-testid="ce-above" /></label>
+        <label class="text-xs">Below<input v-model="below" @input="clearWarnings" type="text" inputmode="decimal" class="ml-1 w-28 rounded border border-line px-1 py-0.5 text-sm" data-testid="ce-below" /></label>
         <button type="button" class="rounded border border-line px-3 py-1" :disabled="busy || !!ceReason" data-testid="ce-save" @click="saveExit">{{ busy ? 'Saving...' : 'Save' }}</button>
       </div>
       <div class="min-h-4" data-testid="ce-reason-slot"><p v-if="ceReason && !(saved && ceReason === AT_LEAST_ONE)" class="text-xs text-ink-muted" data-testid="ce-reason">{{ ceReason }}</p></div>
@@ -291,11 +318,11 @@ async function keep(t) {
       <div v-for="l in legs" :key="l.index" class="mt-1 flex flex-wrap items-center gap-2" :data-testid="`stop-row-${l.index}`">
         <span class="min-w-40">{{ l.label }}</span>
         <span v-if="legGoneText(l)" class="basis-full text-xs font-semibold" role="status" :data-testid="`stop-gone-${l.index}`">{{ legGoneText(l) }}</span>
-        <label class="flex items-center gap-1 text-xs" :data-testid="`stop-dirword-${l.index}`"><span>Stop when the price goes</span><select :value="stopOf(l.index).direction" class="rounded border border-line px-1 py-0.5" :data-testid="`stop-direction-${l.index}`" :aria-label="`Stop direction for ${l.label}`" @change="setStop(l.index, { direction: $event.target.value })">
+        <label class="flex items-center gap-1 text-xs" :data-testid="`stop-dirword-${l.index}`"><span>Stop when the price goes</span><select :value="stopOf(l.index).direction" class="rounded border border-line px-1 py-0.5" :data-testid="`stop-direction-${l.index}`" :aria-label="`Stop direction for ${l.label}`" @change="setStop(l.index, { direction: $event.target.value }); clearWarnings()">
           <option value="above">Above</option>
           <option value="below">Below</option>
         </select></label>
-        <label class="flex items-center gap-1 text-xs" :data-testid="`stop-box-${l.index}`"><span>Stop price</span><input :value="stopOf(l.index).level" type="text" inputmode="decimal" placeholder="Stop price" class="w-24 rounded border border-line px-1 py-0.5" :data-testid="`stop-level-${l.index}`" :aria-label="`Stop price for ${l.label}`" @input="setStop(l.index, { level: $event.target.value })" /></label>
+        <label class="flex items-center gap-1 text-xs" :data-testid="`stop-box-${l.index}`"><span>Stop price</span><input :value="stopOf(l.index).level" type="text" inputmode="decimal" placeholder="Stop price" class="w-24 rounded border border-line px-1 py-0.5" :data-testid="`stop-level-${l.index}`" :aria-label="`Stop price for ${l.label}`" @input="setStop(l.index, { level: $event.target.value }); clearWarnings()" /></label>
         <!-- FA2 item 4 (UX-A02, pending owner read): what the leg costs now, from the leg's own price; never a guess -->
         <span v-if="'ltpText' in l" class="text-xs text-ink-muted" :data-testid="`stop-cost-${l.index}`">{{ typeof l.ltpText === 'string' && l.ltpText ? `Costs now ${l.ltpText}` : 'Costs now: not priced' }}</span>
         <button type="button" class="rounded border border-line px-3 py-1" :disabled="busy || !!stopReason(l.index)" :data-testid="`stop-save-${l.index}`" @click="saveStop(l)">{{ busy ? 'Saving...' : 'Save' }}</button>
@@ -308,6 +335,8 @@ async function keep(t) {
     <div class="mt-2 min-h-5" data-testid="stops-status-slot">
       <p v-if="error" class="text-red-700" role="alert" data-testid="stops-error">{{ error }}</p>
       <p v-else-if="saved" class="text-xs text-ink-muted" role="status" data-testid="stops-saved">{{ kind === 'real' ? `${saved}. ${NOT_SENT_LINE}` : saved }}</p>
+      <p v-if="pastClose" class="text-xs font-semibold" role="status" data-testid="stops-past-close">{{ pastClose }}</p>
+      <p v-if="profitSide" class="text-xs font-semibold" role="status" data-testid="stops-profit-side">{{ profitSide }}</p>
     </div>
 
     </div>

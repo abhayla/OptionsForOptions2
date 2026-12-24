@@ -214,12 +214,24 @@ async def test_adj42_f71_already_true_at_entry_then_flags_after_a_clear_check(ap
     assert _by_kind(body, "already_true") == []
 
 
+async def test_item88_the_reply_names_the_quiet_rules_and_never_a_flagged_one(app_db_url, monkeypatch):
+    sid = await _seeded(app_db_url, monkeypatch, "ADJ-01")
+    status, body = await _check("ADJ-01", sid)
+    assert status == OK, body
+    assert body["watched"] and all(w["conditions"] for w in body["watched"])
+    listed = {w["rule_id"] for w in body["watched"]}
+    assert not listed & {x["rule_id"] for x in body["results"]}
+    assert not any(x["rule_id"] in c for x in body["watched"] for c in x["conditions"])
+    assert any("(rule " in c for x in body["watched"] for c in x["conditions"])
+
+
 async def test_adj24b_no_spot_every_rule_not_checked_with_its_reason_never_a_flag(app_db_url, monkeypatch):
     sid = await _seeded(app_db_url, monkeypatch, "ADJ-24b")
     status, body = await _check("ADJ-24b", sid)
     assert status == OK and body["strategy_type"] == "ic"
     assert body["results"] and {x["kind"] for x in body["results"]} == {"not_checked"}
     assert all(x["reason"] for x in body["results"]) and body["withheld"]
+    assert body["watched"] == []  # item 88: a value not available stays in not-checked, never "watched"
 
 
 async def test_another_users_strategy_is_not_found(app_db_url, monkeypatch):

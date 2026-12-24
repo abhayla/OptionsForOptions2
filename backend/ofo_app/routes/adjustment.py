@@ -38,6 +38,9 @@ from ofo.adjustment import liquidity, what_changes
 from ofo.adjustment.approaches import (
     APPROACH_IDS,
     NO_CHANGE,
+    ROLL_ENTRY_DISTANCE,
+    ROLL_MARKET_PERCENT,
+    AlertLines,
     ApproachLegs,
     ChainRow,
     Config,
@@ -516,6 +519,7 @@ def with_basis(config: Config, roll_basis: RollBasis) -> Config:
 
 def priced_approach(a: str, tracked: Tracked, market: MarketInputs, spot: Decimal,  # noqa: PLR0913 - the preferences value is a required parameter (GC-SET)
                     rates: ChargeRates | None, config: Config, *, roll_basis: RollBasis,
+                    alerts: Mapping[datetime.date, AlertLines],
                     limits: liquidity.Limits | None = None, max_profit: Decimal | None = None,
                     exits: ExitInputs | None = None) -> tuple[ApproachLegs | None, Priced | None]:
     """One approach as the approaches route and the Compare build and price it (the ONE build path; the playbook
@@ -528,7 +532,7 @@ def priced_approach(a: str, tracked: Tracked, market: MarketInputs, spot: Decima
     if a not in APPROACH_IDS:
         return None, None
     position = tracked.position
-    config = with_basis(config, roll_basis)
+    config = dataclasses.replace(with_basis(config, roll_basis), alerts=alerts)
     built = build_approach(position, market.chain, spot, a, config, None, limits, max_profit, exits)
     if built.refusal is not None:
         return built, None
@@ -655,12 +659,16 @@ async def adjustment_approaches(  # noqa: PLR0913, PLR0915 - FastAPI dependencie
         reply["limit"] = limit_notice(guards, tracked.adjustments_used)  # ADR-297: the sentence
         exits = check.exit_inputs_of(guards, position, market.now)  # ADR-238: the same playbook read
 
+        # ADR-331 (5): what a roll must clear, on the market it is built on
+        alerts_of = functools.partial(check.alert_lines_of, getattr(guards, "body", None), position, config=cfg)
+
         def price_all(m: MarketInputs) -> tuple[Priced, liquidity.Limits | None, Decimal | None, list]:
             b = price_after(position.legs, position, tracked.booked, tracked.paid_charges, (), rates, m,
                             tracked.paid_exact)
             lim, mp = liquidity_inputs(guards, b)  # no playbook, no limits
             return b, lim, mp, [(a, priced_approach(a, tracked, m, spot.value, rates,  # type: ignore[arg-type]
                                                     cfg, roll_basis=basis, limits=lim, max_profit=mp,
+                                                    alerts=alerts_of(market=m),
                                                     exits=exits))
                                 for a in asked]
         before, limits, max_profit, answers = price_all(market)
@@ -686,6 +694,7 @@ async def adjustment_approaches(  # noqa: PLR0913, PLR0915 - FastAPI dependencie
         margins = await _margins_of(built_list, margin_of, market)  # D-36 (d): the independent reads together
         for a, built in built_list:
             item = _approach_item(a, built, priced, pop_on, margins.get(a))
+            _say_setting(item, built, user_values, tracked.position)
             item["liquidity_flags"] = strike_flags(built, position, market.chain, limits)
             if built is not None and built.refusal_message is None:
                 columns.append(Column(built, priced[a].after, priced[a].reason, priced[a].charges_known,
@@ -698,6 +707,7 @@ async def adjustment_approaches(  # noqa: PLR0913, PLR0915 - FastAPI dependencie
         reply["current"] = adjust_current.block(position, market, before, out)
         reply |= await _compare_reply(columns, tracked, spot.value, market, rates, pop_on, before,  # type: ignore[arg-type]
                                       margin_of, prefs, limits, guards)
+        cfg = dataclasses.replace(cfg, alerts=alerts_of(market=market))  # the list below builds what the Compare builds
     _state_prices(reply, market)
     reply["available"] = _available(position, market.chain, spot.value if spot.available else None, dict(built_list),
                                     cfg, limits, max_profit, exits)
@@ -830,7 +840,8 @@ async def refuse_take_profit_at_loss(approach_id: str | None, strategy_id: int, 
     spot = await index_spot_of(market, get_rest_spot_reader(), tracked.position.underlying, ctx)
     if not spot.available:
         raise StrategyRefused("adjust_take_profit_charges_unknown")
-    built, _ = priced_approach(approach_id, tracked, market, spot.value, rates, prefs.approach, roll_basis=roll_basis)
+    built, _ = priced_approach(approach_id, tracked, market, spot.value, rates, prefs.approach, roll_basis=roll_basis,
+                               alerts={})  # A-24 / A-25 close legs; no strike is picked
     if built is not None and built.refusal_message is not None:
         raise StrategyRefused("adjust_take_profit_charges_unknown", Failure.CONFLICT, message=built.refusal_message)
 
@@ -865,6 +876,45 @@ async def _margins_of(built_list: Sequence[tuple[str, ApproachLegs | None]], mar
     return {a: block for (a, _b), block in zip(todo, blocks, strict=True)}
 
 
+_ROLL_WORDS = {"delta": "adjust_roll_by_delta", "points": "adjust_roll_by_points",
+               ROLL_MARKET_PERCENT: "adjust_roll_by_percent", ROLL_ENTRY_DISTANCE: "adjust_roll_by_entry"}
+
+
+def _number_owners(user_values: Mapping[str, Decimal] | None, kind: str, underlying: str) -> dict[str, str]:
+    """For each way a strike is picked: whose number it used, "user" or "default" (only the basis can be a trade's
+    own). The entry distance is the trade's measured one, so it has no owner. No user read -> nothing is claimed."""
+    own = getattr(user_values, "own", None)
+    if not isinstance(own, Mapping):
+        return {}
+    keys = {"delta": f"adjustments.short_delta_{kind}", ROLL_MARKET_PERCENT: f"adjustments.roll_percent_{kind}",
+            "points": f"adjustments.roll_points_{underlying.lower()}"}
+    return {how: "user" if key in own else "default" for how, key in keys.items()}
+
+
+def _setting_words(built: ApproachLegs, owners: Mapping[str, str]) -> str | None:
+    """Which setting picked a roll's strike and whose it is; None for a refused roll or an approach with no roll."""
+    words = _ROLL_WORDS.get(built.step_basis)
+    if words is None or built.step_value is None or built.refusal_message is not None \
+            or built.basis_source not in ("strategy", "user", "default"):
+        return None
+    slots = {"value": format(built.step_value, "f"),
+             "source": render_explanation(f"adjust_roll_source_{built.basis_source}")}
+    if built.step_basis != ROLL_ENTRY_DISTANCE:
+        whose = owners.get(built.step_basis)
+        if whose is None:
+            return None
+        slots["whose"] = render_explanation(f"adjust_roll_value_{whose}")
+    return render_explanation(words, **slots)
+
+
+def _say_setting(item: dict[str, Any], built: ApproachLegs | None,
+                 user_values: Mapping[str, Decimal] | None, position: Position) -> None:
+    """ADR-331 (7): which way picked the strike and whose number it used, on an approach that was answered."""
+    if built is not None and "setting_words" in item:
+        item["setting_words"] = _setting_words(
+            built, _number_owners(user_values, position.expiry_kind, position.underlying))
+
+
 def _approach_item(a: str, built: ApproachLegs | None, priced: Mapping[str, Priced], pop_on: bool,
                    margin: dict | None) -> dict[str, Any]:
     """One approach of the reply: unknown id -> refused by name (attack 2); refused -> its reason; else the full
@@ -875,6 +925,7 @@ def _approach_item(a: str, built: ApproachLegs | None, priced: Mapping[str, Pric
                             "kind": built.kind, "side": built.side, "step_basis": built.step_basis,
                             "step_value": None if built.step_value is None else _money(built.step_value),
                             "basis_source": built.basis_source,  # ADR-243: the basis's source per roll
+                            "setting_words": None,
                             "refusal": built.refusal_message, "warnings": list(built.warning_messages)}
     if built.refusal_message is None:
         item |= {"trades": [_leg_out(t) for t in built.trades], "after_legs": [_leg_out(x) for x in built.after],

@@ -368,21 +368,23 @@ _CLOSE_SUGGESTION = text(
     "'at', clock_timestamp(), 'outcome', CAST(:outcome AS TEXT), 'suggestion_id', g.id, "
     "'reason', CAST(:note AS TEXT))) "
     "FROM public.strategies s WHERE g.id = :id AND s.id = g.strategy_id "
-    "AND s.user_ref = :user_ref AND g.outcome = 'open' "
+    "AND s.user_ref = :user_ref AND s.deleted_at IS NULL AND g.outcome = 'open' "
     f"RETURNING {', '.join('g.' + c for c in _SG_COLUMNS.split(', '))}")
 _SUGGESTION_OUTCOME = text("SELECT g.outcome FROM public.adjustment_suggestions g JOIN public.strategies s "
-                           "ON s.id = g.strategy_id WHERE g.id = :id AND s.user_ref = :user_ref")
+                           "ON s.id = g.strategy_id WHERE g.id = :id AND s.user_ref = :user_ref "
+                            "AND s.deleted_at IS NULL")
 _OPEN_OF_STRATEGY = text(f"SELECT {', '.join('g.' + c for c in _SG_COLUMNS.split(', '))} "  # noqa: S608 constant
                          "FROM public.adjustment_suggestions g JOIN public.strategies s ON s.id = g.strategy_id "
-                         "WHERE g.strategy_id = :strategy_id AND s.user_ref = :user_ref AND g.outcome = 'open' "
-                         "ORDER BY g.id")
+                         "WHERE g.strategy_id = :strategy_id AND s.user_ref = :user_ref AND s.deleted_at IS NULL "
+                         "AND g.outcome = 'open' ORDER BY g.id")
 #: ADR-217 "cleared since dismissal" lives in the dismissed record's own timeline (migration 0031 allows an append
 #: without an outcome change): one entry {'at', 'event': 'condition_cleared'}, written by the first check that finds
 #: the rule false after the dismissal. The latest record of a rule that is dismissed and has no such entry is "held".
 _LATEST_DISMISSED = text(
     f"SELECT {', '.join('g.' + c for c in _SG_COLUMNS.split(', '))} "  # noqa: S608 constant columns
     "FROM public.adjustment_suggestions g JOIN public.strategies s ON s.id = g.strategy_id "
-    "WHERE g.strategy_id = :strategy_id AND s.user_ref = :user_ref AND g.outcome = 'dismissed' "
+    "WHERE g.strategy_id = :strategy_id AND s.user_ref = :user_ref AND s.deleted_at IS NULL "
+    "AND g.outcome = 'dismissed' "
     "AND g.id = (SELECT max(m.id) FROM public.adjustment_suggestions m "
     "WHERE m.strategy_id = g.strategy_id AND m.rule_id = g.rule_id) "
     "AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements(g.timeline) e WHERE e ->> 'event' = 'condition_cleared')")
@@ -390,7 +392,7 @@ _MARK_CLEARED = text(
     "UPDATE public.adjustment_suggestions AS g SET timeline = g.timeline || jsonb_build_array(jsonb_build_object("
     "'at', clock_timestamp(), 'event', 'condition_cleared')) "
     "FROM public.strategies s WHERE g.id = :id AND s.id = g.strategy_id AND s.user_ref = :user_ref "
-    "AND g.outcome = 'dismissed'")
+    "AND s.deleted_at IS NULL AND g.outcome = 'dismissed'")
 #: REQ-163 AC-1 (GC-IC1 step 10): an acted-on record names the paper orders its basket placed, so the history can say
 #: why the adjustment was made. One timeline entry {'at', 'event': 'orders_placed', 'order_ids': [...]} (migration 0031
 #: allows an append without an outcome change), written once, in the placement's own transaction, and only on a record
@@ -401,12 +403,13 @@ _LINK_ORDERS = text(
     "'at', clock_timestamp(), 'event', 'orders_placed', 'order_ids', CAST(:order_ids AS JSONB), "
     "'basket_legs', CAST(:basket_legs AS JSONB))) "
     "FROM public.strategies s WHERE g.id = :id AND s.id = g.strategy_id AND s.user_ref = :user_ref "
-    "AND g.strategy_id = :strategy_id AND g.outcome = 'acted_on' "
+    "AND s.deleted_at IS NULL AND g.strategy_id = :strategy_id AND g.outcome = 'acted_on' "
     "AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements(g.timeline) e WHERE e ->> 'event' = 'orders_placed') "
     "RETURNING g.id")
 _SUGGESTION_OF_STRATEGY = text(
     "SELECT g.outcome FROM public.adjustment_suggestions g JOIN public.strategies s ON s.id = g.strategy_id "
-    "WHERE g.id = :id AND g.strategy_id = :strategy_id AND s.user_ref = :user_ref FOR UPDATE OF g")
+    "WHERE g.id = :id AND g.strategy_id = :strategy_id AND s.user_ref = :user_ref AND s.deleted_at IS NULL "
+    "FOR UPDATE OF g")
 # ^ locked: a Dismiss or the worker's lapse cannot land between this read and the placement's stamp (one transaction)
 #: D-29: ``{scope}`` = ``scenario_mode.scope_clause("s")``: the inbox readers see this process's own strategies only.
 _INBOX_SQL = (f"SELECT {', '.join('g.' + c for c in _SG_COLUMNS.split(', '))}, s.name, "  # noqa: S608 constant
@@ -423,7 +426,7 @@ def scoped(sql: str) -> tuple[Any, dict]:
     return text(sql.format(scope=clause)), params
 _LIST_SUGGESTIONS = text(f"SELECT {', '.join('g.' + c for c in _SG_COLUMNS.split(', '))} "  # noqa: S608 constant
                          "FROM public.adjustment_suggestions g JOIN public.strategies s ON s.id = g.strategy_id "
-                         "WHERE g.strategy_id = :strategy_id AND s.user_ref = :user_ref "
+                         "WHERE g.strategy_id = :strategy_id AND s.user_ref = :user_ref AND s.deleted_at IS NULL "
                          "AND g.answer IS DISTINCT FROM 'noted' "
                          "AND g.kind IS DISTINCT FROM 'real_stop_fired' ORDER BY g.id")
 
@@ -507,10 +510,19 @@ def _check_day_rule_times(day_rules: object) -> None:
             raise _bad(f"day_rules.{i}.at")
 
 
+#: rules whose evaluator reads no comparison word: the count rules and the clock exit (T-10b). The two loss stops read
+#: none either, but stay listed as needing one: naming them here would break the one-reader-of-stops check, and every
+#: shipped playbook gives them a word
+_NO_WORD_TRIGGERS = frozenset({"T-02", "T-18", "T-20", "T-21", "T-10b"})
+
+
 def _check_switch_and_word(tid: str, trig: dict) -> None:
     if type(trig.get("on")) is not bool:
         raise _bad(f"triggers.{tid}.on")
-    if trig.get("cmp", "") not in ("", *CMP_WORDS):  # #764; "" = a count rule, no comparison word
+    word = trig.get("cmp", "")
+    if word not in ("", *CMP_WORDS):  # #764
+        raise _bad(f"triggers.{tid}.cmp")
+    if word == "" and trig["on"] and tid not in _NO_WORD_TRIGGERS:  # #925: it would read "not checked" for ever
         raise _bad(f"triggers.{tid}.cmp")
 
 
@@ -780,7 +792,7 @@ async def reset_plan(conn: Any, user_ref: str, strategy_id: int, stop_base: dict
 
 _BACKFILL_STOP_BASE = text("UPDATE public.strategy_adjustment_plans SET stop_base = CAST(:value AS JSONB) "
                            "WHERE strategy_id = :strategy_id AND stop_base IS NULL")
-_ON_THIS_SIDE = "SELECT 1 FROM public.strategies s WHERE s.id = :strategy_id AND "
+_ON_THIS_SIDE = "SELECT 1 FROM public.strategies s WHERE s.id = :strategy_id AND s.deleted_at IS NULL AND "
 
 
 async def backfill_stop_base(conn: Any, strategy_id: int, value: dict) -> bool:
@@ -1036,11 +1048,13 @@ _GATE_LAST = text(
     "SELECT DISTINCT ON (g.rule_id) g.rule_id, g.shown_at, g.threshold, g.outcome, g.id, "
     "g.no_longer_true_since IS NOT NULL "
     "FROM public.adjustment_suggestions g JOIN public.strategies s ON s.id = g.strategy_id "
-    "WHERE g.strategy_id = :strategy_id AND s.user_ref = :user_ref AND g.answer IS DISTINCT FROM 'noted' "
+    "WHERE g.strategy_id = :strategy_id AND s.user_ref = :user_ref AND s.deleted_at IS NULL "
+    "AND g.answer IS DISTINCT FROM 'noted' "
     "AND g.kind IS DISTINCT FROM 'real_stop_fired' ORDER BY g.rule_id, g.id DESC")
 _GATE_TODAY = text(
     "SELECT g.rule_id FROM public.adjustment_suggestions g JOIN public.strategies s ON s.id = g.strategy_id "  # noqa: S608 constant zone fragment
-    "WHERE g.strategy_id = :strategy_id AND s.user_ref = :user_ref AND g.answer IS DISTINCT FROM 'noted' "
+    "WHERE g.strategy_id = :strategy_id AND s.user_ref = :user_ref AND s.deleted_at IS NULL "
+    "AND g.answer IS DISTINCT FROM 'noted' "
     f"AND (g.shown_at {IST_SQL_ZONE})::date = :today AND g.kind IS DISTINCT FROM 'real_stop_fired'")
 
 
@@ -1093,6 +1107,7 @@ async def gate_rows(conn: Any, user_ref: str, strategy_id: int, today: date,
 _HELD_TODAY = text(
     "SELECT h.rule_id, h.reason, h.threshold, h.held_at FROM public.adjustment_held_crossings h "  # noqa: S608 constant zone fragment
     "JOIN public.strategies s ON s.id = h.strategy_id WHERE h.strategy_id = :strategy_id AND s.user_ref = :user_ref "
+    "AND s.deleted_at IS NULL "
     f"AND (h.held_at {IST_SQL_ZONE})::date = :today ORDER BY h.id")
 
 
@@ -1123,10 +1138,11 @@ class HeldInboxRow:
 
 _POPUP_ENTRY = text("SELECT o.strategy_id, MIN(o.placed_at) FROM public.paper_orders o "
                     "JOIN public.strategies s ON s.id = o.strategy_id "
-                    "WHERE o.strategy_id = ANY(:ids) AND s.user_ref = :user_ref GROUP BY o.strategy_id")
+                    "WHERE o.strategy_id = ANY(:ids) AND s.user_ref = :user_ref AND s.deleted_at IS NULL "
+                    "GROUP BY o.strategy_id")
 _POPUP_CLEAR = text("SELECT DISTINCT ON (r.strategy_id, r.rule_id) r.strategy_id, r.rule_id, r.seen_clear "
                     "FROM public.adjustment_rule_state r JOIN public.strategies s ON s.id = r.strategy_id "
-                    "WHERE r.strategy_id = ANY(:ids) AND s.user_ref = :user_ref "
+                    "WHERE r.strategy_id = ANY(:ids) AND s.user_ref = :user_ref AND s.deleted_at IS NULL "
                     "ORDER BY r.strategy_id, r.rule_id, r.adjustment_no DESC")
 PopupClear = dict[tuple[int, str], bool]  # (strategy id, rule id) -> seen_clear
 

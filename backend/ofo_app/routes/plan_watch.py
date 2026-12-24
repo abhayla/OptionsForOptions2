@@ -265,11 +265,14 @@ def _plan_lines_all(run: CheckRun, live: bool) -> list[dict]:
     lines: list[dict] = []
     seen: set[str] = set()
     pnl = state.pnl if live else None
+    # ADR-268 (1): the rules whose value rests on a delta taken as 1 (a true-since-tracking-started one has no value)
+    taken = {r.rule_id for r in (*getattr(ev, "results", ()), *ev.values)
+             if (getattr(r, "beyond", None) or ("",))[0] == pe.DELTA_TAKEN}
     for lim, shown in zip(ev.limits, out.limits, strict=True):
         seen.add(lim.rule_id)
         kind = ("target" if lim.trigger_id == "T-07" or lim.rule_id == sl.RUPEE_PROFIT_RULE
                 else "credit_stop" if lim.rule_id == sl.CREDIT_RULE else "stop")
-        label = shown.text or render_explanation("adjust_condition_line_id", label=lim.trigger_id)
+        label = shown.text or render_explanation("adjust_condition_line_id", label=check.rule_id_words(lim.trigger_id))
         if lim.state == "already_true":
             lines.append(_line(lim.trigger_id, kind, "plan", label, "pnl_rupees", "not_applicable"))
             continue
@@ -292,20 +295,22 @@ def _plan_lines_all(run: CheckRun, live: bool) -> list[dict]:
         if v.rule_id in seen or v.trigger_id in sl.STOP_TRIGGERS:
             continue
         seen.add(v.rule_id)
-        lines.append(_rule_line(v, run, live, v.rule_id in fired))
+        lines.append(_rule_line(v, run, live, v.rule_id in fired, v.rule_id in taken))
     for rid, r in results.items():  # a rule with no value: not checked, or true since tracking started
         if rid in seen or r.trigger_id in sl.STOP_TRIGGERS or r.kind == "flag":
             continue
         seen.add(rid)
-        label = render_explanation("adjust_condition_line_id", label=_label_of(run, r.trigger_id))
+        label = _rule_label(run, r.trigger_id, rid in taken)
         lines.append(_line(rid, "rule", "plan", label, "rule_unit",
                            "not_applicable" if r.kind == "already_true" else "not_computable", reason=r.reason))
     return lines
 
 
 def _label_of(run: CheckRun, trigger_id: str) -> str:
+    if pe.is_day_rule_id(trigger_id):  # ADR-267 amendment: a day rule names itself (item 90)
+        return check.day_rule_words(trigger_id)
     label, _unit = check.trigger_words(run.body, trigger_id)
-    return label if label else trigger_id
+    return label if label else check.rule_id_words(trigger_id)
 
 
 def _fires_at(kind: str, lim: pe.LimitNow, state: pe.StrategyState) -> Decimal | None:
@@ -320,8 +325,14 @@ def _fires_at(kind: str, lim: pe.LimitNow, state: pe.StrategyState) -> Decimal |
     return -lim.amount if isinstance(lim.amount, Decimal) else None
 
 
-def _rule_line(v: pe.RuleValue, run: CheckRun, live: bool, fired: bool) -> dict:
-    label = render_explanation("adjust_condition_line_id", label=_label_of(run, v.trigger_id))
+def _rule_label(run: CheckRun, trigger_id: str, delta_taken: bool) -> Any:
+    """A rule row's name; with the decided words when its value rests on a delta taken as 1 (the check's own line)."""
+    label = render_explanation("adjust_condition_line_id", label=_label_of(run, trigger_id))
+    return render_explanation("adjust_condition_line_delta_taken", line=label) if delta_taken else label
+
+
+def _rule_line(v: pe.RuleValue, run: CheckRun, live: bool, fired: bool, delta_taken: bool = False) -> dict:
+    label = _rule_label(run, v.trigger_id, delta_taken)
     if not (isinstance(v.value, Decimal) and isinstance(v.threshold, Decimal)):  # a clock rule: no number to subtract
         said = "fired" if fired else "watching" if live else "paused"
         return _line(v.rule_id, "rule", "plan", label, "rule_unit", said)

@@ -91,7 +91,11 @@ Restart (REQ-115 AC-3, REQ-165 AC-5): the monitors are rebuilt from the database
 lives in ``playbook_store.rule_state``; the gate restores from the stored records and today's held crossings
 (ADR-237 (5)), so an open record is never re-opened and a held episode is not held twice.
 
-Not built here (named, not hidden): the Notifier alert of REQ-115 AC-6 (no heartbeat alert is sent); the screen's
+Heartbeat: each cycle writes its time to the bus (``_beat``). The API process reads it and sends the REQ-115 AC-6
+alert (``worker_watch``, ADR-286); which trades are not watched, and why, is published for the screens
+(``monitoring_state``).
+
+Not built here (named, not hidden): the screen's
 GET reading the worker's latest result (REQ-165 AC-6); per-user feeds beyond the single owner (ADR-051 V1); ``_serve``
 does not yet write the monitored legs into the bus's wanted set itself (it prices only what the api role holds on
 the feed), so a leg no screen ever opened reads as "no price for one leg" (paused, never a guess).
@@ -698,13 +702,16 @@ def screen_margin_reader(margin_of: Any) -> MarginOf:
 def worker_margin_of(login: StoredLogin, ctx: Any, source: Any) -> MarginOf:
     """The worker's T-16 margin seam. D-36 round 2: every read gets its OWN ``ApproachMargin`` (``get_approach_margin``
     makes the unit of work's one ``RequestFunds``), so no failed or stale funds read of that holder is reused by the
-    next read. The OutcomeMargin plan cache (ADR-099) still returns a successful read's figures for an unchanged
-    basket; a fresh read per refresh is not forced here (follow-up in the Part D report)."""
+    next read. #723: that holder is marked ``fresh``, so the plan cache of the planning screen (ADR-099, kept until the
+    plan changes) never answers the worker: each refresh reads Zerodha, and a failed read gives the non-stated block,
+    never an earlier figure."""
     from ofo_app.routes.adjustment import get_approach_margin  # noqa: PLC0415
     from ofo_app.routes.adjustment_check import current_margin  # noqa: PLC0415 - the route module, at run time
 
     async def read(w: Watched, market: MarketInputs) -> Mapping | None:
-        return await current_margin(get_approach_margin(ctx, source), w.tracked, market)
+        margin_of = get_approach_margin(ctx, source)
+        margin_of.funds.fresh = True  # #723: never the screen's kept figure
+        return await current_margin(margin_of, w.tracked, market)
     return login.reading(read)
 
 

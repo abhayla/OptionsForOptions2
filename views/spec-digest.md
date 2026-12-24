@@ -4,17 +4,9 @@
 
 One line per decision, requirement and spec section. Read it before asking the owner anything; cite the ids you rely on in a `Spec basis:` line, or write `Spec basis: none (searched: <terms>)`.
 
-## Decisions (326)
+## Decisions (334)
 
-- Older decisions: 286 rows, ADR-1..ADR-299 (oldest first). Read spec/decisions/*.md, or find one by meaning: python tools/spec_similar.py . "<text>"
-- ADR-300 2026-11-13: Decided by the assistant on 2026-11-13 under the owner's standing rule that strategy calls are not… [applies ADR-216 (entry guide numbers) to the disp…]
-- ADR-301 2026-11-13: Owner decision 2026-11-13 ~18:50-19:00 IST (question tool, picked "After all charges (Recommended)"… [Settles the clash between REQ-109 AC-9 (no charge…]
-- ADR-302 2026-11-13: Owner decision 2026-11-13 ~18:50-19:00 IST (question tool, picked "Drop the cap (Recommended)"). [Replaces the goal contract task u124 line "Profit…]
-- ADR-303 2026-11-13: Owner decision 2026-11-13 ~18:50-19:00 IST (question tool, picked "Paid in booked, close cost in un… [Fills the gap in ADR-263, which lists "total / bo…]
-- ADR-304 2026-11-13: Decided by the assistant on 2026-11-13 under the owner's standing rule that strategy calls are the… [Extends ADR-252 (the plan Stop switches the stop…]
-- ADR-305 2026-11-13: Owner decision 2026-11-13 ~20:00 IST (chat, after the question was explained: "go with your recomme… [narrows ADR-304 (1): "any usable saved Target act…]
-- ADR-306 2026-11-13: Owner decision 2026-11-13 ~21:15 IST (question tool, picked "Make it add up (Recommended)"). [SPEC CHANGE: replaces the profit left / loss left…]
-- ADR-307 2026-11-14: Decided by the run on 2026-11-14 under the owner rule of that day ("whenever you have question, go… [No requirement is reversed. Adds to REQ-148 AC-5…]
+- Older decisions: 294 rows, ADR-1..ADR-307 (oldest first). Read spec/decisions/*.md, or find one by meaning: python tools/spec_similar.py . "<text>"
 - ADR-308 2026-11-14: Decided by the run on 2026-11-14 under the owner rule of that day ("whenever you have question, go… [Clarifies ADR-214 ("Showing N of M"); no reversal…]
 - ADR-309 2026-11-15: Decided by the run on 2026-11-15 under the owner rule of 14 Nov ("whenever you have question, go wi… [No reversal. Extends decision row 304 (limits on…]
 - ADR-310 2026-11-15: Decided by the run on 2026-11-15 under the owner rule of 14 Nov ("whenever you have question, go wi… [SPEC CHANGE, narrow: ADR-283 (2) said a clock rul…]
@@ -38,15 +30,23 @@ One line per decision, requirement and spec section. Read it before asking the o
 - ADR-328 2026-11-25: Owner decided 25 Nov 2026 (evening), answering five questions one at a time in the orchestrating cl… [Amends ADR-319 (4) and the REQ-109 AC-9 sentence…]
 - ADR-329 2026-11-25: Owner decided 25 Nov 2026 (about 22:35 IST) in the orchestrating cloud session; he first answered "… [Settles finding S-08 of the 25 Nov live screen te…]
 - ADR-330 2026-11-25: Owner decided 25 Nov 2026 (night, chat in the orchestrating cloud session; the question tool is clo… [Refines ADR-247 and ADR-230: the base of the "% o…]
+- ADR-331 2026-12-23: Owner 2026-12-23 12:07 IST (question card, "Yes, redesign it"), for every user. [Supersedes ADR-239 (3) and the placement and poin…]
 - ADR-332 2026-12-23: The plan of a paper trade is the definition saved at its first paper order: the legs and their plan… [refines ADR-075 and ADR-321 (8)]
-- ADR-333 2026-12-23: PENDING OWNER READ. [Refines ADR-330 (70).]
-- ADR-334 2026-12-23: PENDING OWNER READ. [Refines REQ-109 AC-1 for held positions (ADR-292).]
+- ADR-333 2026-12-23: OWNER ACCEPTED on two decision cards, 24 Dec 2026: about 03:58 IST "Arm again once price is back be… [Refines ADR-330 (70).]
+- ADR-334 2026-12-23: OWNER ACCEPTED, 24 Dec 2026 03:59 IST (decision card "Merge the second build (PR 949)", "Yes, merge… [Refines REQ-109 AC-1 for held positions (ADR-292).]
+- ADR-335 2026-12-23: OWNER DECIDED 23 Dec 2026 ~21:53 IST (decision card "Market closed: should the app warn when a stop… [Refines ADR-317 (2) and ADR-327 (3).]
+- ADR-336 2026-12-23: PENDING OWNER READ. [Refines ADR-330 (70), ADR-333 (2) and ADR-317 (4).]
 - ADR-337 2026-12-23: PENDING OWNER READ. [amends ADR-072; extends ADR-071, ADR-321, ADR-330]
 - ADR-338 2026-12-23: PENDING OWNER READ. [extends ADR-072, ADR-209, ADR-263]
 - ADR-341 2026-12-23: If a trade ends in profit even in its worst case, Max Loss shows 0 while the trade is being built a… [refines ADR-082 (2) and ADR-263]
+- ADR-342 2026-12-23: PENDING OWNER READ. [Amends ADR-330 (44).]
+- ADR-343 2026-12-23: PENDING OWNER READ. [Adds to ADR-335.]
+- ADR-344 2026-12-23: PENDING OWNER READ. [Refines ADR-256 and ADR-330 (55).]
 - ADR-346 2026-12-23: PENDING OWNER READ. [extends ADR-082, ADR-263, ADR-320, ADR-338]
 - ADR-347 2026-12-23: PENDING OWNER READ. [extends ADR-330 (55)]
+- ADR-350 2026-12-23: PENDING OWNER READ. [Adds four not-checked reasons to the adjustment r…]
 - ADR-354 2026-12-23: PENDING OWNER READ. [extends ADR-341, ADR-338, ADR-209]
+- ADR-355 2026-12-24: PENDING OWNER READ. [Replaces ADR-333 (3). Refines ADR-330 (70).]
 
 ## Requirements (161)
 

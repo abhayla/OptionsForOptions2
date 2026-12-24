@@ -87,6 +87,7 @@ PINNED_SLOT_TYPES = frozenset({
         "ContractName", "SideWord",
         # W-081 (margin gate): exact Decimal only, shown by the engine's rupee formatter (ADR-008)
         "DisplayRupees",
+        "PlainNumber",
         # W-158 (row 30, REQ-078 AC-2): only family_plural labels the loaded catalogue holds; the row 30 Opus check's
         # mutant "slot accepts unknown labels" was killed (2026-10-25)
         "ShapeFamilies",

@@ -16,28 +16,28 @@ Companion: `screen-inventory.json` (machine-readable, same IDs). Extractor: `fro
 | of which unbuilt placeholder pages | 15 |
 | Distinct page components | 24 (plus the app shell and shared components, listed as their own sections) |
 | Pages whose first path carries controls | 21 |
-| **Controls (rows)** | **466** |
-| **Covered** (a test clicks, types in or asserts the control) | **368** |
-| **Not covered** | **98** |
+| **Controls (rows)** | **476** |
+| **Covered** (a test clicks, types in or asserts the control) | **375** |
+| **Not covered** | **101** |
 | **Spec-silent** | **0** |
-| Rows against screen-inventory.json | match (466 controls, one row each) |
+| Rows against screen-inventory.json | match (476 controls, one row each) |
 
 | Section (ID prefix) | Controls | Covered | Not covered | Spec-silent |
 |---|---|---|---|---|
 | SHELL | 13 | 12 | 1 | 0 |
-| SHARED | 63 | 47 | 16 | 0 |
+| SHARED | 64 | 47 | 17 | 0 |
 | UNROUTED | 8 | 6 | 2 | 0 |
 | LAND | 5 | 2 | 3 | 0 |
 | HOME | 7 | 7 | 0 | 0 |
 | PLACE | 1 | 1 | 0 | 0 |
 | MYSTR | 18 | 17 | 1 | 0 |
 | CREATE | 13 | 11 | 2 | 0 |
-| BUILD | 191 | 147 | 44 | 0 |
+| BUILD | 193 | 149 | 44 | 0 |
 | LIVE | 6 | 6 | 0 | 0 |
-| ADJ | 66 | 47 | 19 | 0 |
+| ADJ | 72 | 51 | 21 | 0 |
 | POS | 4 | 4 | 0 | 0 |
 | ADJOPP | 5 | 5 | 0 | 0 |
-| CHAIN | 23 | 23 | 0 | 0 |
+| CHAIN | 24 | 24 | 0 | 0 |
 | INDEX | 2 | 2 | 0 | 0 |
 | ALERT | 3 | 3 | 0 | 0 |
 | LEARN | 6 | 5 | 1 | 0 |
@@ -435,6 +435,7 @@ Same page component also serves: `/strategy/builder`.
 | BUILD-41 | Execute Strategy `execute-strategy-disabled` _(button)_ | src/components/strategy/StrategyActions.vue:20 | Execute Strategy shown disabled with the sentence "Log in with Zerodha to trade". | REQ-015 AC-10; REQ-076 AC-7 | tests/leg-edit.test.js › AC-7: all ticked -> the Execute link; one unticked -> a disabled butto (acts)<br>tests/trade-needs-broker.test.js › connected -> the link is there and no disabled stand-in (asserts)<br>tests/trade-needs-broker.test.js › order path off -> neither the link nor the disabled stand-in (absent,  (asserts)<br>+1 more |  | none |
 | BUILD-42 | {{REVIEW_BUTTON_TEXT}} `review-adjustment` _(button)_ | src/components/strategy/TrackingPanel.vue:76 | Review adjustment: opens the adjustment drawer. | REQ-045 AC-1; REQ-046; REQ-156 | tests/drawer-trigger-value-d31.test.js › the drawer says when the value fired and what it is now (acts)<br>tests/drawer-trigger-value-d31.test.js › two rules firing in the same minute give two distinct, labelled lines  (acts) |  | paper trade |
 | BUILD-191 | {{notCheckedGroupText(g.rules.length, g.said)}} `rules-not-checked-summary` _(disclosure)_ | src/components/strategy/TrackingPanel.vue:72 | N rules not checked: one line for rules sharing a reason; the rules behind it. | REQ-045 AC-1; ADR-272 (3) | tests/plan-screens-r2-fc3.test.js › 17 rules with one reason: one line with the count and the reason; the 17 behind an expand (asserts) |  | paper trade |
+| BUILD-193 | {{watchedTitle(watched.length)}} `rules-watched-summary` _(disclosure)_ | src/components/strategy/TrackingPanel.vue:84 | Rules being watched: the checked rules that did not trigger, in the server's words; closed until asked. | ADR-350 (2) (proposed) | tests/rules-watched-item88.test.js › is collapsed by default and shows each quiet rule in words, never its id (asserts) |  | paper trade |
 | BUILD-192 | Retry `open-error-retry` _(button)_ | src/pages/StrategyBuilderPage.vue:1728 | After a strategy that cannot be read (not 'not found'): reads the strategy of the URL again. Lane F1b, board item I-86. | ADR-295 (3) | tests/builder-open-retry-f1b-1128.test.js |  | none |
 | BUILD-43 | (no label) `adjust-drawer-scrim` _(click)_ | src/components/strategy/AdjustDrawer.vue:8 | Adjustment drawer frame (scrim, Esc, close). | REQ-046; REQ-156 | tests/adjust-drawer.test.js › Escape and the scrim close it and focus returns to the Review adjustme (acts) |  | paper trade |
 | BUILD-44 | Review adjustment Close 1 · Why detected {{l}} {{LAPSED_TEXT}} 2 · Current state {{r.label}} {{r.value}} 3 · Possible approaches {{PICK_NOTE}} {{reply.limit.text}} {{LOADING_TEXT}} {{RETRY_LABEL}} {{a.name}} {{a.explanation}} {{f}} {{withheld.get(a.id)}} {{refusalText({ refusal: a.reason })}} Compare Reason - {{r.text}} Dismiss `adjust-drawer` _(dialog)_ | src/components/strategy/AdjustDrawer.vue:9 | Adjustment drawer frame (scrim, Esc, close). | REQ-046; REQ-156 | NONE |  | paper trade |
@@ -685,6 +686,11 @@ Same page component also serves: `/strategy/builder`.
 | ADJ-65 | Approve `sys-approve` _(button)_ | src/components/adjustments/SystemPlaybookAdmin.vue:17 | button "Approve": Admin edit of a system playbook (reason required, saved as a new version, approve, restore). | REQ-169 | tests/system-playbook-admin.test.js › AC-3: a Draft shows Approve, which posts with a reason (acts)<br>tests/system-playbook-admin.test.js › with the admin flag off none of the three controls render and no admin (asserts) |  | none |
 | ADJ-66 | Restore this version `sys-restore-${v.version}` _(button)_ | src/components/adjustments/SystemPlaybookAdmin.vue:30 | button "Restore this version": Admin edit of a system playbook (reason required, saved as a new version, approve, restore). | REQ-169 | tests/system-playbook-admin.test.js › AC-2: Restore this version on version 1 posts to the restore route (acts)<br>tests/system-playbook-admin.test.js › with the admin flag off none of the three controls render and no admin (asserts) |  | none |
 | ADJ-67 | Retry `pb-load-retry` _(button)_ | src/pages/AdjustmentsPage.vue:39 | Retry the failed load of the playbook types, list and labels (beside the server's own line). With no server text the shared LoadFailed line and Retry (SHARED-02) show instead. | Board I-86 (D-TD-2) | tests/adjustment-preferences-tab.test.js (D-TD-2) | I-86 | none |
+| ADJ-68 | Target delta / Distance from the market / Same distance as at entry _(field)_ | src/components/adjustments/RollLanding.vue:55 | field "roll-basis": the choice of how a new sold strike is counted from the market (saved at once). | ADR-331; REQ-168 AC-1, AC-2 | tests/roll-landing-adr331.test.js › picking a way saves the choice and asks for a re-read (acts) |  | none |
+| ADJ-69 | {{WHEN[i]}} {{way.unit}} {{sourceWord(byKey[key].source)}} Save Reset to {{byKey[key].admin_default}} `roll-value-${key}` _(form)_ | src/components/adjustments/RollLanding.vue:64 | One roll value: typed and saved; a refused save shows the reason. | ADR-331; REQ-168 AC-1, AC-2 | tests/roll-landing-adr331.test.js › a refused value shows the server\'s sentence, keeps what was typed and asks for n (acts) |  | none |
+| ADJ-70 | {{WHEN[i]}} {{way.unit}} _(field)_ | src/components/adjustments/RollLanding.vue:66 | The value itself (delta or percent). | ADR-331; REQ-168 AC-1, AC-2 | tests/roll-landing-adr331.test.js › a refused value shows the server\'s sentence, keeps what was typed and asks for n (acts) |  | none |
+| ADJ-71 | Save `roll-save` _(button)_ | src/components/adjustments/RollLanding.vue:73 | Saves the typed value. | ADR-331; REQ-168 AC-1, AC-2 | NONE |  | none |
+| ADJ-72 | Reset to {{byKey[key].admin_default}} `roll-reset` _(button)_ | src/components/adjustments/RollLanding.vue:74 | Back to the admin default. | ADR-331; REQ-168 AC-1, AC-2 | NONE |  | none |
 
 ### `/positions/current-positions` - PositionsPage.vue
 

@@ -127,6 +127,19 @@ def display_price(snapshot: MarketSnapshot, instrument_id: str) -> Price:
         return found
     market = snapshot.legs.get(instrument_id)
     quote = None if market is None or market.problem is not None else market.quote
+    return _closing(quote, instrument_id, found)
+
+
+def closing_price(quote: NormalizedQuote | None, instrument_id: str) -> Price | None:
+    """The figure a held quote carries whatever its health (ADR-335: a session that ended marks it unavailable, and the
+    screen still shows it). Display only; the caller checks the session it is from."""
+    if quote is None or not is_live_price(quote.ltp):
+        return None
+    return Price(instrument_id, LIVE, quote.ltp, quote.timestamp)
+
+
+def _closing(quote: NormalizedQuote | None, instrument_id: str, found: Price) -> Price:
+    """The held last close as a price, else ``found`` unchanged (ADR-200 (4): no held close stays unpriced)."""
     if (quote is None or not is_live_price(quote.ltp) or quote.ltp != quote.ltp.quantize(PAISE)
             or not planning_price_usable(quote, market_closed=True)):
         return found

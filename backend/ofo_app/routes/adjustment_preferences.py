@@ -30,11 +30,13 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Depends
 from ofo import settings as registry_mod
 from ofo.adjustment import preferences as prefs_mod
-from ofo.errors.explanations import ExplanationText, render_explanation
+from ofo.adjustment.approaches import ROLL_MARKET_PERCENT
+from ofo.errors.explanations import ExplanationText, join_explanations, render_explanation
 from ofo.settings import SettingRefused
 from pydantic import BaseModel, ConfigDict, StrictStr
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ofo_app import roll_setting_check
 from ofo_app import user_preferences_store as store
 from ofo_app.api_models import ApiModel, CatalogueText, Identifier, Money
 from ofo_app.db import get_db
@@ -159,6 +161,19 @@ async def _write(db: AsyncSession, user: str, key: str, raw: str | None, note: s
             await store.reset_preference(db, user, key, note)
         else:
             await store.set_preference(db, user, key, raw, note)
+        found = await roll_setting_check.preference_conflict(db, user, key)  # ADR-331 (3)
+        if found is not None:
+            await db.rollback()
+            conflict, on_trade = found
+            template = ("adjust_preference_refused_roll_delta" if conflict.basis != ROLL_MARKET_PERCENT
+                        else "adjust_preference_refused_roll_alert" if conflict.points is None
+                        else "adjust_preference_refused_roll_points") + ("_trade" if on_trade else "")
+            slots = {} if conflict.points is None else {"points": format(conflict.points.normalize(), "f")}
+            reason = render_explanation(template, alert=format(conflict.alert, "f"),
+                                        value=format(conflict.value, "f"), **slots)
+            if conflict.expiry_day:
+                reason = join_explanations([reason, render_explanation("adjust_roll_tighten_note")], " ")
+            return respond(RefusedOut(reason=reason), 422)
         await db.commit()
     except SettingRefused as exc:
         await db.rollback()

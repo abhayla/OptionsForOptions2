@@ -33,6 +33,7 @@ from ofo_app.routes import outcome
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tests"))
 import adjust_scenarios_gen as gen
+import t19_support
 
 FIX = Path(__file__).resolve().parents[1] / "tests" / "fixtures" / "adjust_scenarios"
 IC_IDS = sorted(s["id"] for s in gen.scenarios() if s["family"] == "ic")
@@ -141,7 +142,9 @@ def post(c, sid=72, body=None):
 def test_ac2_every_scenario_approach_gross_equals_the_hand_values(sid):
     sc = load(sid)
     hand = sc["expected"].get("approach_after") or {}
-    r = post(client_for(sc))
+    # ADR-331 (5): a roll clears the strategy's own alerts, so the route reads them from the family's playbook, the one
+    # the hand values use; no limit is set here
+    r = post(client_for(sc, guards=adjustment_check.PlaybookGuards({}, t19_support.body_of(sc))))
     assert r.status_code == 200, r.text
     body = r.json()
     if sc["data_state"].get("spot_source") == "none":
@@ -501,19 +504,20 @@ def _liquidity_text(reply: dict, approach: str) -> str:
 
 
 def test_a1_route_refuses_an_over_limit_roll_with_the_catalogue_reason():
-    reply = post(client_for(load("ADJ-50"), guards=LIMITS)).json()
+    reply = post(client_for(load("ADJ-02"), guards=LIMITS)).json()
     refusal = next(a for a in reply["approaches"] if a["id"] == "A-05")["refusal"]
     assert refusal["code"] == "USER_INPUT_176" and "more than the" in refusal["what_happened"]
 
 
 def test_a1_route_flags_the_strike_below_the_playbook_oi_limit_in_the_compare():
-    """ADJ-50 thin strike (23,100 CE) is opened by no approach: the strike A-05 opens is thinned in a copy."""
-    sc = load("ADJ-50")
+    """The strike A-05 opens is thinned in a copy. (ADJ-02: under ADR-331 ADJ-50's tested short is already farther
+    out than its 0.30 delta setting, so nothing is rolled there.)"""
+    sc = load("ADJ-02")
     guards = {"hide_oi_below": 10000}  # no debit limit: the rolls build, so their new strikes reach the Compare
     first = post(client_for(sc, guards=guards)).json()
     assert all("liquidity limit" not in _liquidity_text(first, a["id"]) for a in first["approaches"])  # all deep
     opened = {t["tradingsymbol"] for t in next(a for a in first["approaches"] if a["id"] == "A-05")["trades"]
-              if t["action"] == "SELL" and t["strike"] == "23500"}
+              if t["action"] == "SELL" and t["strike"] == "23600"}
     assert len(opened) == 1
     for c in sc["market"]["chains"]:
         for r in c["rows"]:
@@ -525,7 +529,7 @@ def test_a1_route_flags_the_strike_below_the_playbook_oi_limit_in_the_compare():
 
 
 def test_a1_route_with_no_playbook_applies_no_limits():
-    reply = post(client_for(load("ADJ-50"), guards=None)).json()
+    reply = post(client_for(load("ADJ-02"), guards=None)).json()
     assert all("liquidity limit" not in _liquidity_text(reply, a["id"]) for a in reply["approaches"])
     assert next(a for a in reply["approaches"] if a["id"] == "A-05")["refusal"] is None
 
@@ -543,7 +547,7 @@ def _break_playbook_read(monkeypatch):
 
 def test_624_1_unreadable_playbook_reply_says_limits_not_applied_and_a_limit_roll_is_not_refused(monkeypatch):
     _break_playbook_read(monkeypatch)
-    reply = post(client_for(load("ADJ-50"), real_guards=True)).json()
+    reply = post(client_for(load("ADJ-02"), real_guards=True)).json()
     assert reply["limits_reason"] == UNREADABLE_WORDS
     assert next(a for a in reply["approaches"] if a["id"] == "A-05")["refusal"] is None  # no limit applied, said so
 
@@ -584,12 +588,12 @@ def test_624_1_read_guards_answer_states(monkeypatch):
 
 
 def test_624_2_each_approach_and_available_row_carries_the_new_strike_flag_the_compare_shows():
-    """ADJ-50, A-05's new strike thinned: the approach and its `available` row carry the Compare's flag."""
-    sc = load("ADJ-50")
+    """ADJ-02, A-05's new strike thinned: the approach and its `available` row carry the Compare's flag."""
+    sc = load("ADJ-02")
     guards = {"hide_oi_below": 10000}
     first = post(client_for(sc, guards=guards)).json()
     opened = {t["tradingsymbol"] for t in next(a for a in first["approaches"] if a["id"] == "A-05")["trades"]
-              if t["action"] == "SELL" and t["strike"] == "23500"}
+              if t["action"] == "SELL" and t["strike"] == "23600"}
     for c in sc["market"]["chains"]:
         for r in c["rows"]:
             if r["tradingsymbol"] in opened:
@@ -653,7 +657,7 @@ def test_adr238_the_five_exit_and_reduce_approaches_come_back_as_columns():
     guards.pop("roll_debit_limit", None)  # the liquidity limits are another test's; this one reads T-09 and the time
     reply = post(client_for(sc, guards=guards)).json()
     by_id = {a["id"]: a for a in reply["approaches"]}
-    assert list(by_id) == list(APPROACH_IDS) and list(APPROACH_IDS)[-8:-3] == ["A-24", "A-25", "A-26", "A-27", "A-35"]
+    assert list(by_id) == list(APPROACH_IDS) and list(APPROACH_IDS)[-7:-2] == ["A-24", "A-25", "A-26", "A-27", "A-35"]
     hand = {**sc["expected"]["approach_legs"], **sc["expected"]["playbook_exits"]["approach_legs"]}
 
     def norm(rows, keys):
@@ -672,18 +676,18 @@ def test_adr238_the_five_exit_and_reduce_approaches_come_back_as_columns():
 
 
 def test_adr239_the_three_roll_approaches_come_back_as_columns():
-    """GC-IC1 step 3 (ADR-239, REQ-155 AC-1): ADJ-02 through the route returns A-02, A-04 and A-06 built; each one's
+    """GC-IC1 step 3 (ADR-239, REQ-155 AC-1): ADJ-02 through the route returns A-02 and A-04 built; each one's
     trades and After equal the generator's engine-free copy (A-04 on the 17 Nov chain the route read in its one hold),
     each is a compare column with a cost, and A-04's After (two expiries) is a dash with the engine's reason."""
     sc = load("ADJ-02")
     reply = post(client_for(sc, rates=RATES)).json()
     by_id = {a["id"]: a for a in reply["approaches"]}
-    assert list(by_id) == list(APPROACH_IDS) and list(APPROACH_IDS)[-3:] == ["A-02", "A-04", "A-06"]
+    assert list(by_id) == list(APPROACH_IDS) and list(APPROACH_IDS)[-2:] == ["A-02", "A-04"]
     hand = sc["expected"]["approach_legs"]
 
     def norm(rows, keys):
         return [{k: str(r[k]) for k in keys} for r in rows]
-    for a in ("A-02", "A-04", "A-06"):
+    for a in ("A-02", "A-04"):
         got, want = by_id[a], hand[a]
         assert got["refusal"] is None, (a, got["refusal"])
         keys = ("action", "type", "strike", "expiry", "lots", "quantity", "price", "tradingsymbol")
@@ -691,8 +695,8 @@ def test_adr239_the_three_roll_approaches_come_back_as_columns():
         assert norm(got["after_legs"], ("side", "strike", "expiry", "lots")) == norm(
             want["after"], ("side", "strike", "expiry", "lots")), a
     rows = {c["id"]: c["values"] for c in reply["criteria"]}
-    assert {"A-02", "A-04", "A-06"} <= set(rows["cost"])
-    assert all(rows["cost"][a]["value"] is not None for a in ("A-02", "A-04", "A-06"))
+    assert {"A-02", "A-04"} <= set(rows["cost"])
+    assert all(rows["cost"][a]["value"] is not None for a in ("A-02", "A-04"))
     assert rows["max_profit"]["A-04"]["value"] is None
 
 
@@ -712,7 +716,7 @@ def test_s11_at_the_limit_the_route_offers_only_exit_and_reduce_approaches():
     reply = post(client_for(_at_used("ADJ-02", 2), guards=guards, rates=RATES)).json()
     ids = [a["id"] for a in reply["approaches"]]
     assert ids == [a for a in APPROACH_IDS if a in EXIT_REDUCE], ids
-    assert not {"A-01", "A-02", "A-04", "A-05", "A-06", "A-11"} & set(ids)
+    assert not {"A-01", "A-02", "A-04", "A-05", "A-11"} & set(ids)
     cost = next(c for c in reply["criteria"] if c["id"] == "cost")["values"]
     assert set(cost) <= EXIT_REDUCE, sorted(cost)
     explicit = post(client_for(_at_used("ADJ-02", 2), guards=guards, rates=RATES),
@@ -785,3 +789,20 @@ def test_gcicguide_g20_margin_utilisation_is_t15s_measure_and_stale_prices_are_s
     assert out["margin_utilisation"]["text"] == "25.0%"  # 100000 x 100 / (100000 + 300000)
     assert out["legs"][0]["iv"] == "11.34% (older price)"
     assert out["max_loss"]["text"] is None and out["max_loss"]["reason"]
+
+
+def test_adr331_the_drawer_builds_rolls_with_the_users_own_alerts_like_the_compare():
+    """The drawer (No change only) says whether each approach can be built. A roll must clear the strategy's alerts
+    there too: with an alert 20% wide no listed strike clears it, and both replies say so."""
+    sc = load("ADJ-02")
+    body = t19_support.body_of(sc)
+    body["triggers"]["T-01"] = {**body["triggers"]["T-01"], "on": True, "weekly": ["20", "20", "20"],
+                                "monthly": ["20", "20", "20"]}
+    guards = adjustment_check.PlaybookGuards({}, body)
+    full = post(client_for(sc, guards=guards)).json()
+    drawer = post(client_for(sc, guards=guards), body={"approaches": ["A-36"]}).json()
+    refused = {a["id"] for a in full["approaches"] if a["refusal"] is not None}
+    assert "A-05" in refused
+    assert {a["id"] for a in drawer["available"] if not a["applicable"]} == {
+        a["id"] for a in full["available"] if not a["applicable"]}
+    assert not next(a for a in drawer["available"] if a["id"] == "A-05")["applicable"]

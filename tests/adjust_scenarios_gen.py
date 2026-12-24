@@ -167,7 +167,7 @@ APPROACHES = [
     ("A-38", "Pause monitoring until a time", True, "e.g. after a gap, until 09:30", None),
 ]
 #: GC-IC1 6a: the roll approaches (ADR-239: A-01, A-02, A-04, A-05, A-06 move a short or a side)
-SIT_ROLLS = {"A-01", "A-02", "A-04", "A-05", "A-06"}
+SIT_ROLLS = {"A-01", "A-02", "A-04", "A-05"}
 EXIT_REDUCE = ["A-23", "A-24", "A-25", "A-26", "A-27", "A-28", "A-29", "A-31", "A-35", "A-36", "A-37", "A-38"]
 DAY_RULE_KINDS = [
     ("weekday", "Every week on"), ("beforeWeekend", "The last session before a weekend"),
@@ -493,10 +493,9 @@ APPROACH_CONFIG = {
     "reduce_divisor": int(_DEF["adjustments.reduce_divisor"]),
     "partial_close_percent": int(_DEF["adjustments.partial_close_percent"]),  # ADR-238 (2)
     "untested_decay_percent": int(_DEF["adjustments.untested_decay_percent"]),  # ADR-238 (3)
-    "shift_strikes": int(_DEF["adjustments.shift_strikes"]),  # ADR-239 (3)
 }
 IC_APPROACHES = ["A-36", "A-01", "A-05", "A-29", "A-28", "A-11", "A-31", "A-24", "A-25", "A-26", "A-27", "A-35",
-                 "A-02", "A-04", "A-06"]
+                 "A-02", "A-04"]
 #: ADR-238: the cases whose A-27 / A-35 are also derived with the iron condor playbook's own inputs (T-09 of the stage,
 #: time_exit, the clock); every other build uses no playbook, as the approaches route does with none
 PLAYBOOK_EXIT_CASES = ("ADJ-02", "ADJ-08", "ADJ-09", "ADJ-13")
@@ -528,7 +527,8 @@ class HandRefused(Exception):
 
 def hand_approaches(u: str, lot: int, kind: str, today: datetime.date, spot: Decimal, legs: list[dict],  # noqa: C901, PLR0912, PLR0915
                     rows: list[dict], booked: Fraction, exits: dict | None = None,
-                    only: list[str] | None = None, next_rows: list[dict] | None = None) -> tuple[dict, dict]:
+                    only: list[str] | None = None, next_rows: list[dict] | None = None,
+                    lines: dict | None = None) -> tuple[dict, dict]:
     """Per approach: trades / After legs / closed legs (or the refusal), and the whole-trade at-expiry After.
     ``exits`` = A-27's / A-35's playbook inputs {t09: (limit, cmp) or None, time_exit, hhmm}; None = no playbook.
     ``next_rows`` = the chain rows of the next listed expiry (A-04, ADR-239 (2)); None = no later expiry read."""
@@ -590,24 +590,60 @@ def hand_approaches(u: str, lot: int, kind: str, today: datetime.date, spot: Dec
                 after.append(x)
         return trades, after, closed
 
-    def distance(short, out, basis, pool=None):
+    def set_off(r, expiry_of):
+        """ADR-331 (5): the user's own alerts a short at ``r`` would set off (an alert fires at its own value), in the
+        words the warning names them with."""
+        a = (lines or {}).get(expiry_of, {})
+        out = []
+        if a.get("percent") is not None and abs(r["strike"] - spot) * 100 <= a["percent"] * spot:
+            out.append(f"your alert for spot within {a['percent']}% of a sold strike")
+        if a.get("delta") is not None and r["delta"] is not None and abs(r["delta"]) >= a["delta"]:
+            out.append(f"your delta alert at {a['delta']}")
+        return out
+
+    def cleared_warnings(short, new, named):
+        return [f"{name(short)} goes to {new:,}: a nearer strike would set off {what}, so the first strike outside "
+                "your alerts is used." for what in named]
+
+    def moved_past(walk, best, expiry_of):
+        """The alerts of the last strike refused before ``best`` on the walk away from the market."""
+        at = walk.index(best)
+        return set_off(walk[at - 1], expiry_of) if at else []
+
+    def distance(short, out, basis, pool=None, same_expiry=True, expiry_of=None):
+        expiry_of = expiry_of or short["expiry"]
+        """ADR-331 (1): counted from the market. The first out-of-the-money strike going away from spot that fits (the
+        target delta, or at least the points from spot); a roll that does not move the short the right way is refused."""
         up = (short["type"] == "CE") == out
         def otm(r):  # live test 2026-11-06: a delta pick is never in the money; rolling in stops short of spot
             return r["strike"] > spot if r["type"] == "CE" else r["strike"] < spot
-        cands = [r for r in (rows if pool is None else pool) if r["type"] == short["type"] and (r["strike"] > short["strike"] if up else r["strike"] < short["strike"]) and (out or otm(r))]
-        with_delta = [r for r in cands if r["delta"] is not None]
-        if not with_delta:
+        chain = rows if pool is None else pool
+        cands = [r for r in chain if r["type"] == short["type"] and otm(r)
+                 and (out or (r["strike"] < short["strike"] if short["type"] == "CE" else r["strike"] > short["strike"]))]
+        cands.sort(key=lambda r: abs(r["strike"] - spot))
+        if not any(r["delta"] is not None for r in cands):
             pts = D(APPROACH_CONFIG["roll_points_without_delta"][u])
             basis.update(step_basis="points", step_value=pts)
-            return pts if up else -pts
-        basis.update(step_basis="delta", step_value=target)
-        fit = [r for r in with_delta if abs(r["delta"]) <= target and otm(r)]
-        if not fit:
-            raise HandRefused(f"No strike in the chain brings {name(short)} to the target delta.")
-        if out:  # the first strike beyond the short
-            best = sorted(fit, key=lambda r: abs(r["strike"] - short["strike"]))[0]
-        else:  # the strike nearest spot
-            best = sorted(fit, key=lambda r: abs(r["strike"] - spot))[0]
+            far = [r for r in chain if r["type"] == short["type"] and r["listed"] and otm(r) and abs(r["strike"] - spot) >= pts]
+            wanted, far = far, [r for r in far if not set_off(r, expiry_of)]
+            if not far:
+                raise HandRefused(f"No listed strike is far enough from the market to roll {name(short)} to your setting.")
+            best = min(far, key=lambda r: abs(r["strike"] - spot))
+            basis["moved"] = moved_past(sorted(wanted, key=lambda r: abs(r["strike"] - spot)), best, expiry_of)
+        else:
+            basis.update(step_basis="delta", step_value=target)
+            fit = [r for r in cands if r["delta"] is not None and abs(r["delta"]) <= target]
+            walk, fit = fit, [r for r in fit if not set_off(r, expiry_of)]
+            if not fit:
+                raise HandRefused(f"No strike in the chain brings {name(short)} to the target delta.")
+            best = fit[0]
+            basis["moved"] = moved_past(walk, best, expiry_of)
+        if same_expiry and not (best["strike"] > short["strike"] if up else best["strike"] < short["strike"]):
+            if out:
+                raise HandRefused(f"{name(short)} is not rolled: your roll setting puts it at {best['strike']:,}, which is "
+                                  "not farther from the market than where it is now.")
+            raise HandRefused(f"{name(short)} is not rolled in: your roll setting puts it at {best['strike']:,}, which "
+                              "is not nearer the market than where it is now.")
         return best["strike"] - short["strike"]
 
     def hand_take_profit():  # ADR-238 (6): the whole trade at the planned exit prices must be above zero
@@ -687,6 +723,8 @@ def hand_approaches(u: str, lot: int, kind: str, today: datetime.date, spot: Dec
                 s = tested if aid == "A-05" else untested
                 si, wi = pos[(s, "short")], pos[(s, "wing")]
                 dist = distance(legs[si], aid == "A-05", basis)
+                if named := basis.pop("moved", None):
+                    warnings.extend(cleared_warnings(legs[si], legs[si]["strike"] + dist, named))
                 targets = {si: legs[si]["strike"] + dist, wi: legs[wi]["strike"] + dist}
                 check_listed(targets)
                 if aid == "A-01":
@@ -697,6 +735,8 @@ def hand_approaches(u: str, lot: int, kind: str, today: datetime.date, spot: Dec
             elif aid == "A-02":  # ADR-239 (1): the tested short alone, out by the A-05 distance; its wing stays
                 si, wi = pos[(tested, "short")], pos[(tested, "wing")]
                 new = legs[si]["strike"] + distance(legs[si], True, basis)
+                if named := basis.pop("moved", None):
+                    warnings.extend(cleared_warnings(legs[si], new, named))
                 wing = legs[wi]["strike"]
                 if (legs[si]["type"] == "CE" and new >= wing) or (legs[si]["type"] == "PE" and new <= wing):
                     raise HandRefused(f"Moving {name(legs[si])} to {new:,} would put it at or beyond its wing at "
@@ -712,7 +752,10 @@ def hand_approaches(u: str, lot: int, kind: str, today: datetime.date, spot: Dec
                 if all(hand_price(r) is None for r in next_rows):
                     raise HandRefused(f"The {nxt.strftime('%d %b %Y')} expiry has no prices in the chain read, so "
                                       "this approach is not built.")
-                d = distance({**legs[si], "expiry": nxt}, True, basis, next_rows)
+                d = distance({**legs[si], "expiry": nxt}, True, basis, next_rows, same_expiry=False,
+                             expiry_of=nxt)
+                if named := basis.pop("moved", None):
+                    warnings.extend(cleared_warnings(legs[si], legs[si]["strike"] + d, named))
                 nby = {(r["type"], r["strike"]): r for r in next_rows}
                 for i in (si, wi):  # the landing rule on the next expiry's listing
                     k = legs[i]["strike"] + d
@@ -734,18 +777,6 @@ def hand_approaches(u: str, lot: int, kind: str, today: datetime.date, spot: Dec
                     closed.append(c)
                     after[i] = {**x, "strike": x["strike"] + d, "expiry": nxt, "entry": p,
                                 "tradingsymbol": r["tradingsymbol"]}
-            elif aid == "A-06":  # ADR-239 (3): short and wing N listed strikes away from spot, by the listing
-                si, wi = pos[(tested, "short")], pos[(tested, "wing")]
-                n = APPROACH_CONFIG["shift_strikes"]
-                step = 1 if tested == "call" else -1
-                targets = {}
-                for i in (si, wi):
-                    grid = sorted(k for t, k in listed if t == legs[i]["type"])
-                    at = grid.index(legs[i]["strike"]) + step * n
-                    if not 0 <= at < len(grid):
-                        raise HandRefused(f"{name(legs[i])} has no further listed strike in that direction.")
-                    targets[i] = grid[at]
-                trades, after, closed = reopen(targets, warnings)
             elif aid == "A-28":
                 gone = [pos[(tested, "short")], pos[(tested, "wing")]]
                 for i in sorted(gone):
@@ -787,6 +818,7 @@ def hand_approaches(u: str, lot: int, kind: str, today: datetime.date, spot: Dec
                 check_listed(targets)
                 trades, after, closed = reopen(targets, warnings)
         except HandRefused as e:
+            basis.pop("moved", None)
             legs_out[aid] = {"side": side, "refused": str(e), **basis}
             continue
         trades = [t for t in trades if t["action"] == "BUY"] + [t for t in trades if t["action"] == "SELL"]
@@ -1232,9 +1264,25 @@ def build(spec: dict, pb: dict) -> dict:  # noqa: C901, PLR0912, PLR0915 - one r
     later = sorted(c["expiry"] for c in chains if c["expiry"] > expiry)
     next_rows = [{**r, "expiry": later[0], "live": book_live} for c in chains if later and c["expiry"] == later[0]
                  for r in c["rows"]]
+    def alert_lines_of(e):
+        """ADR-331 (5): T-01's % and T-03's delta at the stage of expiry ``e``, tightened as the checks are."""
+        left = (e - today).days
+        ix = next((i for i, st in enumerate(STAGES[kind]) if left >= st["from"] and (st["to"] is None or left <= st["to"])), None)
+        out = {"percent": None, "delta": None}
+        on = set(fpb["triggers_on"]) | set(overrides.get("triggers_on", []))
+        for key, tid in (("percent", "T-01"), ("delta", "T-03")):
+            raw = limit_for(pb, tid, kind, ix, overrides, family) if ix is not None and tid in on else ""
+            if raw == "":
+                continue
+            out[key] = D(raw)
+            if tighten_pct is not None and tid in TIGHTENED:
+                out[key] = tighten(out[key], pb["triggers"][tid]["cmp"], tighten_pct)
+        return out
+
+    alert_lines = {e: alert_lines_of(e) for e in (expiry, *later[:1])} if family == "ic" else {}
     if family == "ic" or is_condor(legs):  # the approach builder builds every approach for a condor shape
         hand_legs, hand_after = hand_approaches(u, lot, kind, today, spot, legs, near_rows, booked,
-                                                next_rows=next_rows or None)
+                                                next_rows=next_rows or None, lines=alert_lines)
     playbook_exits = None
     if family == "ic" and spec["id"] in PLAYBOOK_EXIT_CASES:  # ADR-238 (4), (5): the playbook's own inputs
         t09_raw = limit_for(pb, "T-09", kind, stage_ix, overrides, family) if "T-09" in fpb["triggers_on"] else ""
@@ -1244,7 +1292,7 @@ def build(spec: dict, pb: dict) -> dict:  # noqa: C901, PLR0912, PLR0915 - one r
         exits = {"t09": None if t09_lim is None else (t09_lim, "le"),
                  "time_exit": fpb.get("guards", {}).get("time_exit"), "hhmm": clock.strftime("%H:%M")}
         pl_legs, pl_after = hand_approaches(u, lot, kind, today, spot, legs, near_rows, booked, exits,
-                                            ["A-27", "A-35"])
+                                            ["A-27", "A-35"], lines=alert_lines)
         playbook_exits = {"inputs": {"t09": None if t09_lim is None else format(t09_lim, "f"), "t09_cmp": "le",
                                      "time_exit": exits["time_exit"], "hhmm": exits["hhmm"]},
                           "approach_legs": pl_legs, "approach_after": pl_after}
@@ -1485,6 +1533,9 @@ def build(spec: dict, pb: dict) -> dict:  # noqa: C901, PLR0912, PLR0915 - one r
     }
     if family == "ic":
         out["expected"]["approach_legs"], out["expected"]["approach_after"] = hand_legs, hand_after
+        if alert_lines:
+            out["expected"]["alert_lines"] = {e.isoformat(): {k: None if v is None else format(v, "f") for k, v in a.items()}
+                                              for e, a in alert_lines.items()}
     if playbook_exits is not None:  # ADR-238: A-27 / A-35 with the playbook's T-09, time exit and the clock
         out["expected"]["playbook_exits"] = playbook_exits
     if family == "ic" and spec["id"] in ("ADJ-02", "ADJ-13"):  # GC-MU A2 (ADR-230 (3)): the compare's cost rows

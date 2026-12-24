@@ -41,21 +41,24 @@ from __future__ import annotations
 import dataclasses
 import datetime
 import logging
+import re
 from collections.abc import Mapping
 from decimal import Decimal
 from types import SimpleNamespace
 from typing import Any, Final
 
-from ofo.adjustment import level_watch
+from ofo.adjustment import alert_lines, level_watch
 from ofo.adjustment import playbook_eval as pe
 from ofo.adjustment.approaches import (
     BASIS_CODES,
+    AlertLines,
     Config,
     EntryFacts,
     ExitInputs,
     Position,
     RollBasis,
     is_expiry_day,
+    strictest,
 )
 from ofo.adjustment.compare import Cheapest, Column, MarginRead, cheapest_approach
 from ofo.adjustment.offered import offered_now
@@ -320,6 +323,30 @@ def exit_inputs_of(guards: Mapping | None, position: Position, now: datetime.dat
     return pe.exit_inputs(body, guards, state)
 
 
+def alert_lines_of(body: Mapping | None, position: Position, market: MarketInputs,
+                   config: Config) -> dict[datetime.date, AlertLines]:
+    """ADR-331 (5): the alert lines a roll must clear, for the position's expiry and each later one the chain carries
+    (A-04 opens the next): the playbook's at that expiry's own stage, tightened as the check's; with no playbook the
+    user's "alert distance with no playbook"."""
+    ist = market.now.astimezone(IST)
+    hhmm = ist.strftime("%H:%M")
+    expiries = {x.expiry for x in position.legs} | {r.expiry for r in market.chain}
+    kind = market.expiry_kind or position.expiry_kind
+    out: dict[datetime.date, AlertLines] = {}
+    for expiry in expiries:
+        if not isinstance(body, Mapping):
+            out[expiry] = AlertLines(percent=config.near_level_percent)
+            continue
+        state = pe.StrategyState(stops=None, expiry_kind=kind or "weekly",  # type: ignore[arg-type]
+                                 days_left=(expiry - ist.date()).days if kind else None, hhmm=hhmm,
+                                 tighten_percent=_tighten(body, ist.date(), expiry, hhmm))
+        out[expiry] = alert_lines.from_playbook(body, state)
+    near = min((x.expiry for x in position.legs), default=None)
+    if near in out:  # A-04: after the roll the check still reads the nearest expiry's stage until it is gone
+        out = {expiry: strictest(lines, out[near]) for expiry, lines in out.items()}
+    return out
+
+
 def cheapest_offered(body: Mapping | None, tracked: Tracked, market: MarketInputs, spot: Decimal | None,  # noqa: PLR0913 - the preferences value is a required parameter (GC-SET)
                      rates: Any, config: Config, *, roll_basis: RollBasis, before: Any = None) -> Cheapest:
     """ADR-221: the cheapest approach ``body`` offers, every one built and priced by the Compare's own path.
@@ -341,9 +368,10 @@ def cheapest_offered(body: Mapping | None, tracked: Tracked, market: MarketInput
     guards = guards_of_body(body)
     limits, max_profit = liquidity_inputs(guards, before)
     exits = exit_inputs_of(guards, position, market.now)  # ADR-238: A-27 / A-35 read the same playbook
+    alerts = alert_lines_of(body, position, market, config)
     for a in offered:
         built, priced = priced_approach(a, tracked, market, spot, rates, config, roll_basis=roll_basis, limits=limits,
-                                        max_profit=max_profit, exits=exits)
+                                        max_profit=max_profit, exits=exits, alerts=alerts)
         if built is not None and priced is not None:
             columns[a] = Column(built, priced.after, priced.reason, priced.charges_known, MarginRead(None),
                                 priced.adjustment_charges)
@@ -432,6 +460,7 @@ def state_of(tracked: Tracked, market: MarketInputs, spot: SpotAnswer, margin: M
         max_loss=None if gross is None else _limit_value(gross.max_loss),
         stop_max_loss=None if stop_base is None else _limit_value(stop_base.max_loss),
         max_profit=None if gross is None else _limit_value(gross.max_profit),
+        max_profit_at_zero=gross is not None and gross.max_profit_at_zero,
         margin=stated_margin, margin_unreadable=margin_unreadable, premium_left=left, adjustment_cost=cheap.cost,
         adjustment_approach=cheap.approach,
         adjustment_cost_reason=cheap.reason, adjustment_unpriced=cheap.unpriced, atm_iv=market.vol,
@@ -859,6 +888,37 @@ def day_rule_words(rule_id: str) -> str:
     return f"{kind}, {parts[2][:2]}:{parts[2][2:]}: {action}"
 
 
+#: an id that is its own shown name, as before (T-04, S-02); every other id the app makes never reaches a screen
+_CATALOGUE_ID: Final = re.compile(r"[TS]-\d{2}[a-z]?")
+#: the words of a plan line's and a rule's id with no label of its own
+_PLAN_ID_WORDS: Final = {pe.sl.RUPEE_LOSS_RULE: "Plan loss stop", pe.sl.RUPEE_PROFIT_RULE: "Plan rupee target"}
+UNNAMED_RULE_WORDS: Final = "Adjustment rule"
+
+
+def rule_id_words(rule_id: str) -> str:
+    """Item 90 (ADR-267 amendment): what stands in for a rule or trigger with no label. A day rule, level watch, plan
+    line or the credit stop is named in words and an id the code does not know is "Adjustment rule"; never the raw
+    id. A catalogue number (T-04, S-02) stays, as before."""
+    if pe.is_day_rule_id(rule_id):
+        return day_rule_words(rule_id)
+    watched = level_watch.direction_of(rule_id)
+    if watched is not None:
+        return LEVEL_WATCH_LABEL_TEXT[watched]
+    if rule_id == pe.sl.CREDIT_RULE:
+        return STOP_LABEL_TEXT["credit_x"]
+    if rule_id in _PLAN_ID_WORDS:
+        return _PLAN_ID_WORDS[rule_id]
+    return rule_id if _CATALOGUE_ID.fullmatch(rule_id) else UNNAMED_RULE_WORDS
+
+
+def rule_words(body: Mapping | None, rule_id: str, trigger_id: str) -> str:
+    """A rule's name where no condition line can be built (a not-checked rule, item 90): a day rule's own sentence,
+    else the trigger's label in ``body``, else ``rule_id_words``."""
+    if pe.is_day_rule_id(rule_id):
+        return day_rule_words(rule_id)
+    return trigger_words(body, trigger_id)[0] or rule_id_words(trigger_id)
+
+
 #: #650: triggers whose playbook row has no unit but whose value is not a plain number: rupees / a count
 RUPEE_TRIGGERS = frozenset({"T-02"})
 COUNT_TRIGGERS = frozenset({"T-18"})
@@ -870,7 +930,7 @@ def _own_unit_line(trigger_id: str, unit: str | None, label: str, value: str, th
     if trigger_id == "T-02":  # GC-ICFIX H: says what the figure is (expiry profit or loss against zero)
         return render_explanation("adjust_condition_line_t02", label=label, value=Decimal(value),
                                   threshold=Decimal(threshold))
-    if trigger_id in RUPEE_TRIGGERS or unit == "Rs":
+    if trigger_id in RUPEE_TRIGGERS or trigger_id in pe.sl.RUPEE_RULES or unit == "Rs":
         return render_explanation("adjust_condition_line_rupees", label=label, value=Decimal(value),
                                   threshold=Decimal(threshold))
     if trigger_id in COUNT_TRIGGERS:
@@ -967,8 +1027,10 @@ def condition_line(trigger_id: str, label: str | None, unit: str | None, value: 
 def _percent_line(trigger_id: str, label: str | None, unit: str | None, value: str, threshold: str,  # noqa: PLR0913
                   beyond: tuple[str, Decimal, Decimal] | None) -> Any:
     """GC-ADJ2 item 1: "Spot within this % of a short strike: 0.3416 % (rule 0.5000 %)" from the trigger's own label
-    and unit. A label the slot refuses or a body without one -> the trigger id (fail visible); a unit that is empty
+    and unit. A label the slot refuses or a body without one -> ``rule_id_words`` (fail visible); a unit that is empty
     or not a plain unit -> the line without it."""
+    name = rule_id_words(trigger_id)  # item 90: never a raw rule id as the words
+
     def line(lab: str, un: str | None) -> Any:
         if trigger_id == TIME_EXIT_TRIGGER and lab == PLAN_TIME_EXIT_LABEL:  # the plan's time exit says so
             return render_explanation("adjust_condition_line_plan_time_exit", threshold=threshold)
@@ -985,19 +1047,19 @@ def _percent_line(trigger_id: str, label: str | None, unit: str | None, value: s
     if beyond is not None and beyond[0] in ("CE", "PE"):  # ADR-268 (2): never "0 %" for a breached short
         try:
             return render_explanation(f"adjust_condition_line_t01_beyond_{beyond[0].lower()}",
-                                      label=label if label is not None else trigger_id, strike=beyond[1],
+                                      label=label if label is not None else name, strike=beyond[1],
                                       points=beyond[2])
         except (TypeError, ValueError):  # a refused slot: the plain line below (fail visible)
             pass
     try:
-        own = _own_unit_line(trigger_id, unit, label if label is not None else trigger_id, value, threshold)
-        return own if own is not None else line(label if label is not None else trigger_id, unit)
-    except (TypeError, ValueError, ArithmeticError):  # a slot refused label, unit or value: id, no unit
+        own = _own_unit_line(trigger_id, unit, label if label is not None else name, value, threshold)
+        return own if own is not None else line(label if label is not None else name, unit)
+    except (TypeError, ValueError, ArithmeticError):  # a slot refused label, unit or value: the name, no unit
         pass
     try:
-        return line(trigger_id, None)
-    except (TypeError, ValueError):  # the value itself is refused: the trigger id alone, never a 500
-        return render_explanation("adjust_condition_line_id", label=trigger_id)
+        return line(name, None)
+    except (TypeError, ValueError):  # the value itself is refused: the name alone, never a 500
+        return render_explanation("adjust_condition_line_id", label=name)
 
 
 def condition_line_t19(label: str | None, value: str, threshold: str, approach: str, cost: Decimal,  # noqa: PLR0913

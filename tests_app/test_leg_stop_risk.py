@@ -347,6 +347,17 @@ def test_825_no_cover_left_keeps_the_owners_sentence():
         "If this stop fires, the sold NIFTY 1 Dec 25000 PE is left without protection.")
 
 
+@pytest.mark.parametrize("far_bought", [0, 75])
+def test_825_two_expiries_count_only_the_named_legs_own_lots(far_bought):
+    """ADR-344 with ADR-347: the 29 Dec sold put (bare already, or covered) is not named, and its lots are not counted
+    in the 1 Dec put's sentence."""
+    legs = [*_two_puts_bought(150, 75, 75), ("4", Instrument.PE, "25000", _E2, "SELL", 75, "150")]
+    if far_bought:
+        legs.append(("5", Instrument.PE, "24800", _E2, "BUY", far_bought, "110"))
+    assert _answer(legs, "2", "5.00").warning_lines[0] == (
+        "If this stop fires, the sold NIFTY 1 Dec 25000 PE has 1 of 2 lots without protection.")
+
+
 @pytest.mark.parametrize("lot", [None, 60])
 def test_825_units_that_are_not_whole_lots_name_no_count_and_do_not_say_without_protection(lot):
     first = _answer(_two_puts_bought(150, 75, 75), "2", "5.00", lot).warning_lines[0]

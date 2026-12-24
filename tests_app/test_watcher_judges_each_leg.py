@@ -45,7 +45,7 @@ async def test_642_the_worker_prices_the_next_expiry_as_the_screen_does(scn, sce
     costs = []
     for market in (screen, bg):
         built, priced = priced_approach("A-04", w.tracked, market, prov.spot.ltp, RATES, PREFS.approach,
-                                        roll_basis=BASIS)
+                                        roll_basis=BASIS, alerts={})
         assert priced is not None, built.refusal
         costs.append((built.trades, priced.adjustment_charges))
     assert costs[0] == costs[1]
@@ -105,3 +105,24 @@ def test_764_every_shipped_playbook_still_saves():
     rows = json.loads(pathlib.Path(pe.__file__).with_name("system_playbooks.json").read_text("utf-8"))["playbooks"]
     for row in rows:
         playbook_store.check_body(row["body"], row["strategy_type"])
+
+
+@pytest.mark.parametrize("word", ["", None])
+def test_925_a_switched_on_rule_that_compares_a_value_is_not_saved_without_a_word(word):
+    """Saved like that it reads "not checked" for ever, so it never alerts. ``None`` stands for no ``cmp`` at all."""
+    body = _system_body("ic")
+    body["triggers"]["T-01"].pop("cmp")
+    if word is not None:
+        body["triggers"]["T-01"]["cmp"] = word
+    with pytest.raises(playbook_store.PlaybookStoreError) as refused:
+        playbook_store.check_body(body, "ic")
+    assert refused.value.slots["field"] == "triggers.T-01.cmp"
+    body["triggers"]["T-01"]["on"] = False  # switched off, it judges nothing
+    assert playbook_store.check_body(body, "ic") is body
+
+
+@pytest.mark.parametrize("tid", ["T-02", "T-10b", "T-18", "T-20", "T-21"])
+def test_925_a_rule_that_reads_no_word_is_saved_switched_on_with_no_word(tid):
+    body = _system_body("ic")
+    body["triggers"][tid] |= {"on": True, "cmp": ""}
+    assert playbook_store.check_body(body, "ic") is body

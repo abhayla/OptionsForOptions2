@@ -18,6 +18,8 @@ export const LEFT_OUT_LABEL = 'Left out of the numbers'
 /** REQ-076 AC-7: why Execute is refused while any leg is unticked (the requirement's own sentence). */
 // REQ-119 AC-4: shown beside the disabled Execute while the newest outcome or edit request has no applied reply
 export const EXECUTE_WAITS_FOR_LATEST = 'Waiting for the latest numbers: Execute opens once they have arrived.'
+// Issue 953: the one line shown while a leg edit has not landed yet and the controls that record the legs are off
+export const EDITS_PENDING_TEXT = 'Waiting for your last leg change to be applied.'
 export const EXECUTE_NEEDS_ALL_TICKED = 'Tick every leg to execute: the whole strategy is sent as one plan.'
 /** REQ-076 AC-10: the empty list's sentence. */
 export const NO_LEGS_YET = 'No legs yet'
@@ -133,8 +135,12 @@ export function applyEditReply(prev, reply) {
   return reply.legs.map((r, i) => {
     const old = prev[i] ?? {}
     const same = old.instrument_id === r.instrument_id
+    // a capture is out for ONE contract: on another one (or once a price is in) nobody will answer it, so the leg is released
+    // eslint-disable-next-line no-unused-vars
+    const { capturing, ...released } = old
+    const kept = same && r.planned_entry == null ? old : released
     return {
-      ...old,
+      ...kept,
       id: old.id ?? `edit-${i}`,
       underlying: old.underlying,
       instrument_id: r.instrument_id,

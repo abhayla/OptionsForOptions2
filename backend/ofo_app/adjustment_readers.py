@@ -649,10 +649,13 @@ def roll_ids(listed: Iterable[Any], position: Position, spot: Decimal | None,
                      for lc in listed if lc.contract.name == position.underlying and lc.contract.expiry == short.expiry
                      and lc.contract.instrument_type == short.type and lc.contract.strike is not None}
         up = short.type == "CE"  # outward: a call rolls up, a put down
-        wings = [x.strike for x in legs if x.side == "BUY" and x.type == short.type and x.expiry == short.expiry
-                 and (x.strike > short.strike if up else x.strike < short.strike)]
+        edges = [short.strike] + [x.strike for x in legs if x.side == "BUY" and x.type == short.type
+                                  and x.expiry == short.expiry
+                                  and (x.strike > short.strike if up else x.strike < short.strike)]
         reach = points.get(position.underlying, Decimal(0))
-        far = (max(wings, default=short.strike) + reach) if up else (min(wings, default=short.strike) - reach)
+        if spot is not None:  # ADR-331: a roll is measured from the market, so the range starts there when it is past
+            edges.append(spot)
+        far = (max(edges) + reach) if up else (min(edges) - reach)
         grid = sorted(by_strike)
         keep = {k for k in grid if (short.strike < k <= far if up else far <= k < short.strike)}
         if spot is not None:

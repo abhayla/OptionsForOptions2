@@ -31,7 +31,7 @@ PRE = pathlib.Path(__file__).with_name("pre1a_ic_body.json")  # the 37824fb9 sys
 GAP = "09:30"
 S02 = "sit.S-02"
 S12 = "sit.S-12"
-ROLLS = ("A-01", "A-02", "A-05", "A-04", "A-06")  # the iron condor playbook's roll approaches, playbook order
+ROLLS = ("A-01", "A-02", "A-05", "A-04")  # the iron condor playbook's roll approaches, playbook order
 DAY1 = datetime.date(2026, 10, 28)
 Z = D(0)
 DEFAULTS_S02 = calc.situation_net_delta_per_lot(settings_defaults())
@@ -184,6 +184,8 @@ def test_s12_against_max_profit_not_max_loss():
     ({"today": None}, f"{pe.P}missing_clock"),
     ({"max_profit": None}, f"{pe.P}missing_max_profit"),
     ({"max_profit": pe.UNLIMITED}, f"{pe.P}max_profit_not_finite"),
+    ({"max_profit": D(0)}, f"{pe.P}max_profit_zero"),
+    ({"max_profit": D(-1)}, f"{pe.P}max_profit_negative"),
     ({"pnl": None}, f"{pe.P}missing_pnl"),
 ])
 def test_s12_answer_states_read_none_with_a_reason(change, code):
