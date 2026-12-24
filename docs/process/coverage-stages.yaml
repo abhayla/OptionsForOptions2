@@ -506,7 +506,6 @@ decisions:
   ADR-342: S6.7         # proposed: an exit on a contract no longer listed says it cannot run (#777)
   ADR-343: S6.7         # proposed: a leg stop on the profit side is saved with a warning (#840)
   ADR-344: S6.7         # proposed: exit risk names only the sold legs that lose cover
-  ADR-355: S6.7         # proposed: an answer or a save on one held stop ends only its own wait
   ADR-355: S6.7         # proposed: a reached held stop waits while its quantity is open
 
 questions:
