@@ -14,7 +14,7 @@ from typing import Annotated, Any
 
 from fastapi import Depends, Request
 from ofo.charges import ChargeRates
-from ofo_app import check_results, monitoring_state, price_budget
+from ofo_app import check_results, feed_mode, monitoring_state, price_budget
 from ofo_app.db import get_db
 from ofo_app.routes import adjustment_check as route
 from ofo_app.routes.adjustment import (
@@ -31,7 +31,7 @@ from ofo_app.routes.adjustment_preferences import UserPreferences, UserValuesIn
 from ofo_app.routes.broker import current_user_ref
 from ofo_app.routes.monitoring_status import get_reader
 from ofo_app.routes.outcome import MarketContext, get_market_context, load_charge_rates
-from ofo_app.routes.plan_watch import get_exit_reader
+from ofo_app.routes.plan_watch import get_exit_reader, get_feed_mode
 
 EVERY = Decimal(30)
 
@@ -123,10 +123,15 @@ async def _exits(request: Request) -> Any:
     return judged
 
 
+async def _bus_mode() -> str:
+    return feed_mode.BUS
+
+
 def stand_in_worker(app: Any, *, remember: bool = False,
                     age: datetime.timedelta = datetime.timedelta()) -> Any:
     """``app`` with a worker that is alive and has checked every strategy it is asked about. Only the adjustment-check
-    and plan-watch routes and the monitoring state read these seams. ``remember``: each strategy is checked once and later requests read
+    and plan-watch routes and the monitoring state read
+    these seams. ``remember``: each strategy is checked once and later requests read
     that check, as they read the real worker's (for tests that measure the GET itself). ``age``: how long before the
     route's clock that check was made. Returns ``app``."""
     app.state.stand_in_kept = {} if remember else None
@@ -135,4 +140,5 @@ def stand_in_worker(app: Any, *, remember: bool = False,
     app.dependency_overrides[route.get_result_reader] = _results
     app.dependency_overrides[get_reader] = _monitoring
     app.dependency_overrides[get_exit_reader] = _exits
+    app.dependency_overrides[get_feed_mode] = _bus_mode  # a worker is a bus deployment's
     return app

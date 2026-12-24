@@ -54,6 +54,7 @@ async def test_each_row_of_a_slow_batch_is_judged_on_its_own_time(app_db_url, mo
     from ofo_app.routes import plan_watch_batch as batch  # noqa: PLC0415
     from ofo_app.routes.adjustment_check import get_check_clock  # noqa: PLC0415
     from ofo_app.routes.monitoring_status import get_reader  # noqa: PLC0415
+    from ofo_app.routes.plan_watch import get_feed_mode  # noqa: PLC0415
     from test_plan_watch_batch_b3_1128 import seed_rows  # noqa: PLC0415
 
     ids = await seed_rows(app_db_url, monkeypatch, 2)
@@ -77,6 +78,10 @@ async def test_each_row_of_a_slow_batch_is_judged_on_its_own_time(app_db_url, mo
     app = create_app()
     app.dependency_overrides[get_check_clock] = clock
     app.dependency_overrides[get_reader] = monitoring
+
+    async def bus_mode():
+        return "bus"  # the worker's heartbeat is a bus deployment's
+    app.dependency_overrides[get_feed_mode] = bus_mode
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://t") as ac:
         r = await ac.get(f"/api/plan-watch?strategy_ids={ids[0]},{ids[1]}")
     await app_db.close_db()

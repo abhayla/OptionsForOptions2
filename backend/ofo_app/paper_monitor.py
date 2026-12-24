@@ -162,6 +162,8 @@ _NOT_APPLICABLE_WHY: dict[str, str] = {}
 
 class PaperMonitor:
     _held_count: int | None = None  # last logged count (class default: tests skip __init__)
+    #: (monotonic time, strategies judged) of the last pass's report (class default: tests skip __init__)
+    _claim: tuple[float, frozenset[int]] | None = None
     _real_strategies: frozenset[int] | set[int] = frozenset()  # class default: tests skip __init__
     def __init__(self, sessions: Sessions, feed: Callable[[], LiveFeed | None], *,  # noqa: PLR0913 - seams
                  read_settings: SettingsReader,
@@ -208,6 +210,14 @@ class PaperMonitor:
     def notify(self) -> None:
         """A route added or cancelled a trigger: reload before the next quote is handled."""
         self._dirty = True
+
+    def judged(self) -> frozenset[int]:
+        """The strategies whose armed exits the last pass judged, for a reader in this process (in-process feed:
+        there is no bus to report on). The bus report's freshness rule: a claim older than
+        ``monitoring_state.WATCH_FRESH_S`` is no claim."""
+        if self._claim is None or self._monotonic() - self._claim[0] > monitoring_state.WATCH_FRESH_S:
+            return frozenset()
+        return self._claim[1]
 
     def watched(self) -> dict[str, int]:
         return {k: len(v) for k, v in self._watch.items()}
@@ -665,12 +675,13 @@ class PaperMonitor:
     async def _report_exits(self, judged: Sequence[_Watch], not_run: Mapping[int, str],
                             now: datetime.datetime) -> None:
         """The monitor's one write of which trades' exits it is (or is not) judging; never raises."""
+        watching = {w.armed.trigger.strategy_id for w in judged}
+        self._claim = (self._monotonic(), frozenset(watching - set(not_run)))
         client = _bus_client()
         if client is None:
             return
         if self._exits_publisher is None or self._exits_publisher[0] is not client:
             self._exits_publisher = (client, monitoring_state.ExitsPublisher(client))
-        watching = {w.armed.trigger.strategy_id for w in judged}
         await self._exits_publisher[1].publish(watching, not_run, now)
 
     async def _fire_guarded(self, w: _Watch, price: paper.Price, now: datetime.datetime) -> bool:
@@ -1032,6 +1043,11 @@ def notify() -> None:
     """Called by the trigger routes after a commit: the running monitor reloads (nothing when none runs)."""
     if _current is not None:
         _current.notify()
+
+
+def judged() -> frozenset[int]:
+    """``PaperMonitor.judged`` of this process's running monitor; nothing when none runs (no live market)."""
+    return frozenset() if _current is None else _current.judged()
 
 
 def start() -> asyncio.Task[None]:

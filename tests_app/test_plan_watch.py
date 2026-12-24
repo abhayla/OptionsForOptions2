@@ -634,10 +634,12 @@ async def test_an_old_check_is_dropped_while_the_worker_is_active_and_only_the_e
         assert out["as_of"] is None, out
 
 
-async def test_the_route_computes_no_check_and_reads_no_price_without_an_armed_trigger(app_db_url, monkeypatch):  # noqa: F811
+async def test_in_bus_mode_the_route_computes_no_check_and_reads_no_price_without_an_armed_trigger(
+        app_db_url, monkeypatch, redis_url):  # noqa: F811
     from ofo_app import adjustment_check as check  # noqa: PLC0415
     from ofo_app.main import create_app  # noqa: PLC0415
     from ofo_app.routes import adjustment as approaches  # noqa: PLC0415
+    from ofo_app.routes import plan_watch as route  # noqa: PLC0415
 
     sid = await _seeded(app_db_url, monkeypatch, "ADJ-02")  # no trigger is armed on it
 
@@ -646,6 +648,9 @@ async def test_the_route_computes_no_check_and_reads_no_price_without_an_armed_t
     for name in ("state_of", "evaluate_stored", "evaluate_and_remember"):
         monkeypatch.setattr(check, name, never)
     monkeypatch.setattr(check_route, "run_check", never)
+    monkeypatch.setattr(route, "run_check", never)
+    monkeypatch.setenv("FEED_MODE", "bus")
+    monkeypatch.setenv("REDIS_URL", redis_url)
     _reset_engine()
     app = create_app()
 
@@ -662,7 +667,8 @@ async def test_the_route_computes_no_check_and_reads_no_price_without_an_armed_t
 @pytest.mark.parametrize(("mode", "reason"), [(None, "no_bus"), ("bus", "workers_down")])
 async def test_each_feed_mode_with_no_worker_says_so_and_never_not_checked_yet(app_db_url, monkeypatch, redis_url,  # noqa: F811
                                                                               mode, reason):
-    """The real app, real monitoring and result readers."""
+    """The real app, real monitoring and result readers. In-process (no worker runs there) the route makes its own check
+    and shows its levels, nothing watching; in bus mode a down worker leaves no computed value."""
     import redis.asyncio as aioredis  # noqa: PLC0415
     from ofo_app.main import create_app  # noqa: PLC0415
 
@@ -682,4 +688,10 @@ async def test_each_feed_mode_with_no_worker_says_so_and_never_not_checked_yet(a
     out = r.json()
     assert r.status_code == OK, out
     assert out["monitoring"]["reason"] == reason and out["not_checked_text"] is None and NOT_CHECKED not in r.text
-    _no_rule_values(out)
+    if mode is None:
+        target = next(x for x in _plan(out) if x["key"] == "T-07")
+        # "fired" when an earlier test of this file left its legs past the target; the level is the plan's either way
+        assert target["fires_at"] == "2609.75" and target["state"] in ("paused", "fired"), target
+        assert "watching" not in {x["state"] for x in out["lines"]}
+    else:
+        _no_rule_values(out)

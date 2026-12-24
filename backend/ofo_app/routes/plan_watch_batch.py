@@ -2,7 +2,7 @@
 REQ-049 AC-4; ADR-330 (13)). The page asked once per row; each ask was its own HTTP request, auth, market context and
 connection, and the checks piled up on the API's event loop (10 at once: median 525 ms, 20: 1006 ms).
 
-Per row the answer is the single route's: ``watch_of`` (the worker's stored check, never an evaluation), or
+Per row the answer is the single route's: ``watch_of`` (bus: the worker's check; in-process: ``run_check``), or
 that route's refusal for that row (its message and status, from ``row_answer``). One bad row never fails the others
 (fail closed per row). The caller's own strategies only: a row not theirs is the same 404 the single route gives.
 Rows run one after another with a yield between them, so the loop stays free for stops, alerts and other requests.
@@ -24,9 +24,11 @@ from ofo_app.api_models import ApiModel, CatalogueText
 from ofo_app.db import get_db, release_connection
 from ofo_app.errors import ClosedRoute, refuse_request, row_answer
 from ofo_app.routes.adjustment import (
+    ApproachMargin,
     MarketReader,
     RestSpotReader,
     TrackedReader,
+    get_approach_margin,
     get_market_reader,
     get_rest_spot_reader,
     get_tracked_reader,
@@ -41,6 +43,7 @@ from ofo_app.routes.plan_watch import (
     ExitReader,
     PlanWatchOut,
     get_exit_reader,
+    get_feed_mode,
     prefetch,
     watch_of,
 )
@@ -119,7 +122,9 @@ async def plan_watch_batch(  # noqa: PLR0913 - FastAPI dependencies, one per inp
         monitoring: Annotated[Any, Depends(get_reader)],
         results: Annotated[Any, Depends(get_result_reader)],
         clock: Annotated[CheckClock, Depends(get_check_clock)],
-        exits: Annotated[ExitReader, Depends(get_exit_reader)]) -> PlanWatchBatchOut:
+        exits: Annotated[ExitReader, Depends(get_exit_reader)],
+        margin_of: Annotated[ApproachMargin, Depends(get_approach_margin)],
+        mode: Annotated[str, Depends(get_feed_mode)]) -> PlanWatchBatchOut:
     items: list[dict] = []
     deadline = time.monotonic() + BATCH_BUDGET_S
     ids = _ids_of(strategy_ids)
@@ -141,7 +146,8 @@ async def plan_watch_batch(  # noqa: PLR0913 - FastAPI dependencies, one per inp
                 watch = await asyncio.wait_for(
                     watch_of(sid, db=db, user_ref=user_ref, tracked_reader=tracked_reader, market_reader=market_reader,
                              rest_reader=rest_reader, ctx=ctx, rates=rates, prefs=prefs, user_values=user_values,
-                             monitoring=monitoring, results=results, clock=clock, exits=exits, reads=reads), left)
+                             monitoring=monitoring, results=results, clock=clock, exits=exits, margin_of=margin_of,
+                             mode=mode, reads=reads), left)
                 items.append({"strategy_id": sid, "state": "ok", "watch": watch})
             except asyncio.CancelledError:
                 raise
