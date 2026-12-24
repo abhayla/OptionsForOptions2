@@ -178,14 +178,17 @@ async def test_at_the_maximum_only_a_bought_leg_that_covers_goes_through(db):  #
         assert await _send(c, stored, buy_back) == HTTPStatus.CREATED
 
 
-def _option(kind: str, strike: int, day: int = 29):
-    contract = SimpleNamespace(instrument_type=kind, strike=strike, expiry=datetime.date(2026, 10, day))
+def _option(kind: str, strike: int, day: int = 29, name: str = "NIFTY"):
+    contract = SimpleNamespace(instrument_type=kind, strike=strike, expiry=datetime.date(2026, 10, day), name=name,
+                               exchange_segment="NSE_FO" if name == "NIFTY" else "BSE_FO")
     return SimpleNamespace(stored=SimpleNamespace(listed=SimpleNamespace(contract=contract)))
 
 
-#: contract id -> option: 1 sold 24000 CE, 2 24200 CE, 3 23800 CE, 4 next expiry CE, 5 PE, 6 sold 23000 PE, 7 22800 PE
+#: contract id -> option: 1 sold 24000 CE, 2 24200 CE, 3 23800 CE, 4 next expiry CE, 5 PE, 6 sold 23000 PE, 7 22800 PE,
+#: 8 earlier expiry CE, 9 a SENSEX CE
 _FOUND = {1: _option("CE", 24000), 2: _option("CE", 24200), 3: _option("CE", 23800), 4: _option("CE", 24200, 30),
-          5: _option("PE", 24200), 6: _option("PE", 23000), 7: _option("PE", 22800)}
+          5: _option("PE", 24200), 6: _option("PE", 23000), 7: _option("PE", 22800), 8: _option("CE", 24200, 22),
+          9: _option("CE", 24200, 29, "SENSEX")}
 
 
 @pytest.mark.parametrize(("held", "orders", "reduces"), [
@@ -193,12 +196,19 @@ _FOUND = {1: _option("CE", 24000), 2: _option("CE", 24200), 3: _option("CE", 238
     ({1: -65}, [(2, "BUY", 130)], False),  # one lot more than is uncovered
     ({1: -65, 2: 65}, [(2, "BUY", 65)], False),  # already covered
     ({1: -130, 2: 65}, [(2, "BUY", 65)], True),
-    ({1: -65}, [(3, "BUY", 65)], False),  # nearer the money than the sold call: not its wing
-    ({1: -65}, [(4, "BUY", 65)], False),  # another expiry
+    ({1: -65}, [(3, "BUY", 65)], True),  # nearer the money than the sold call: the loss is bounded all the same
+    ({1: -65}, [(3, "BUY", 130)], False),  # never beyond the uncovered quantity
+    ({1: -65}, [(4, "BUY", 65)], True),  # a later expiry
+    ({1: -65}, [(8, "BUY", 65)], False),  # an earlier expiry
+    ({1: -65}, [(9, "BUY", 65)], False),  # another underlying
+    ({1: -65, 4: -65, 2: 65}, [(8, "BUY", 65)], False),
+    ({1: -65, 8: -65, 4: 65}, [(3, "BUY", 65)], True),  # the later long moves to the later sale it can cover
     ({1: -65}, [(5, "BUY", 65)], False),  # the other type
     ({6: -65}, [(7, "BUY", 65)], True),
-    ({6: -65}, [(5, "BUY", 65)], False),  # a put above the sold put
+    ({6: -65}, [(5, "BUY", 65)], True),  # a put above the sold put
     ({1: -65}, [(1, "BUY", 65)], True),  # buy back
+    ({1: -65, 2: 65}, [(1, "BUY", 65)], True),  # buy back of a covered sale
+    ({1: -65, 2: 65}, [(1, "BUY", 130)], False),  # buy back, then 65 that cover nothing
     ({1: -65}, [(2, "SELL", 65)], False),
     ({1: -65}, [(2, "BUY", 65), (1, "SELL", 65)], False),  # a sale in the basket
     ({1: -65}, [(2, "BUY", 65), (2, "BUY", 65)], False),  # the second unit covers nothing
