@@ -22,7 +22,8 @@ ambiguous -> None, so the evaluator answers NotChecked with its catalogue reason
   figure (``margin_block`` state ``stated``) counts; every other state -> None (``missing_margin``).
 - days_left / hhmm: the answer clock (``MarketInputs.now``) in IST against the nearest SOLD leg's expiry
   (``approaches.stage_expiry``, ADR-360: a bought leg never gives the stage).
-- expiry_kind: that expiry's (``kind_of_expiry``); prev_close: the last-close reading when STATED; day_open (T-13, GC-IC1
+- expiry_kind: that expiry's (``kind_of_expiry``); prev_close: the last-close reading when STATED; day_open (T-13,
+  GC-IC1
   5b): ``MarketInputs.day_open`` (``ofo.marketdata.day_open.index_day_open`` over the feed's own day values of the
   index, read with the index quote on both paths) when STATED (dated today IST); previous session / undated / no
   open / not held / feed not healthy / packet without day fields / not read -> None (``missing_day_open``).
@@ -341,7 +342,8 @@ def exit_inputs_of(guards: Mapping | None, position: Position, now: datetime.dat
                    kinds: Mapping[datetime.date, str] | None = None) -> ExitInputs:
     """A-27's and A-35's playbook inputs at this check (ADR-238 (4), (5)): the clock in IST against each
     sold leg's own expiry (ADR-360), the due tighten rule as the playbook check applies it, then
-    ``playbook_eval.exit_inputs`` (the expiry-day rule's own T-09 reader). Guards with no body (no playbook, a test seam) -> no T-09."""
+    ``playbook_eval.exit_inputs`` (the expiry-day rule's own T-09 reader). Guards with no body (no playbook,
+    a test seam) -> no T-09."""
     body = getattr(guards, "body", None)
     ist = now.astimezone(IST)
     hhmm = ist.strftime("%H:%M")
@@ -1096,7 +1098,8 @@ def condition_line(trigger_id: str, label: str | None, unit: str | None, value: 
     line = sentence if sentence is not None else _percent_line(trigger_id, label, unit, value, threshold, beyond)
     if beyond is not None and beyond[0] == pe.DELTA_TAKEN:  # ADR-268 (1): the line says the delta was taken as 1
         return render_explanation("adjust_condition_line_delta_taken", line=line)
-    if trigger_id != "T-01" or beyond is not None or side not in ("CE", "PE", pe.BOTH_SIDES):  # D-58: a plain T-01 line, known side
+    # D-58: the suffix goes on a plain T-01 line with a known side (or a tie of the two)
+    if trigger_id != "T-01" or beyond is not None or side not in ("CE", "PE", pe.BOTH_SIDES):
         return line
     try:
         words = {"PE": "adjust_condition_side_put", "CE": "adjust_condition_side_call"}

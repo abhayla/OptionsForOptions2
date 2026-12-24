@@ -781,10 +781,10 @@ async def read_market(tracked: Tracked, ctx: Any, *, extra_ids: Iterable[str] = 
     asks the provider for a quote after the release (GC-IC1 round 3)."""
     if ctx is None:  # not connected: no chain, no feed spot (the REST reader and the reasons still answer)
         now = server_now()
-        nearest = min((x.expiry for x in tracked.position.legs), default=None)
         return MarketInputs((), {}, None, None, None, SourceReading(SourceState.ABSENT),
                             SourceReading(SourceState.ABSENT), now, prices_stale=True,  # only the nearest kind is known
-                            expiry_kinds={} if nearest is None else {nearest: tracked.position.expiry_kind})
+                            expiry_kinds={x.expiry: tracked.position.expiry_kind for x in
+                                          sorted(tracked.position.legs, key=lambda x: x.expiry)[:1]})
     now = ctx.clock()
     position = tracked.position
     underlying, expiry = position.underlying, min(x.expiry for x in position.legs)  # the worker's primary_expiry (#863)
@@ -850,7 +850,7 @@ async def read_market(tracked: Tracked, ctx: Any, *, extra_ids: Iterable[str] = 
                         ctx.s12_percent, spot_q, feed_is_live(provider, now),
                         *leg_prices_state(ctx, quotes, ids, position),
                         regime=await regime_inputs.read_regime(position.underlying),  # ADR-280: margin, VIX, ADX
-                        expiry_kinds=_expiry_kinds(provider, underlying, position, later, listed, scn),
+                        expiry_kinds=_expiry_kinds(provider, position, later, listed, scn),
                         leg_decay_left=None if _today_close(expiry, now) is None else _decay_left(
                             ids, model.greeks, later_symbols if later is not None else {},
                             later_model.greeks if later is not None else {}))
@@ -911,10 +911,10 @@ def _expiry_kind(provider: Any, underlying: str, expiry: datetime.date, listed: 
     return expiry_kind_of(expiry, listed, future_expiries(provider, underlying), scn)
 
 
-def _expiry_kinds(provider: Any, underlying: str, position: Position, later: datetime.date | None, listed: list,
+def _expiry_kinds(provider: Any, position: Position, later: datetime.date | None, listed: list,
                   scn: Any) -> dict[datetime.date, str]:
     """ADR-360: each expiry's own kind: every leg's and the next listed one's."""
-    return {e: _expiry_kind(provider, underlying, e, listed, scn)
+    return {e: _expiry_kind(provider, position.underlying, e, listed, scn)
             for e in {x.expiry for x in position.legs} | ({later} - {None})}
 
 
