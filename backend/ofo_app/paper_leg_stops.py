@@ -13,16 +13,19 @@ import datetime
 from collections.abc import Collection, Iterable, Mapping
 from decimal import Decimal
 
+from ofo.adjustment.preferences import STOP_CLOSES_WING
 from ofo.engine.legs import Instrument
+from ofo.settings import value_of
 from ofo.tracking.stops import Trigger
 
 #: contract id -> (instrument type, strike, expiry)
 Legs = Mapping[int, tuple[str, "Decimal | None", "datetime.date"]]
 
 
-def close_wing_default() -> bool:
-    """ADR-257: the tick box starts ticked. THE one place a user Preference will replace."""
-    return True
+def close_wing_default(values: Mapping[str, Decimal]) -> bool:
+    """ADR-257, ADR-358: whether the tick box starts ticked, from the signed-in user's values (1 Ticked, 2 Not
+    ticked). THE one reader of the preference; it sets only the box's start and the POST's omitted field."""
+    return value_of(values, STOP_CLOSES_WING) == 1
 
 
 def wing_of(sold: int, net: Mapping[int, int], legs: Legs) -> int | None:

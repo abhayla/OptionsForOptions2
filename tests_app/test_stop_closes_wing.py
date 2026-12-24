@@ -16,6 +16,7 @@ from test_paper_monitor import Market, _alerts, _monitor, _not_run, _stops, _tri
 from test_paper_routes import _new
 from test_paper_triggers_routes import _open, _url
 from test_strategy_store import _client
+from test_user_preferences import PREFS
 
 D = Decimal
 E = datetime.date(2026, 11, 17)
@@ -175,3 +176,17 @@ async def test_a_real_position_shows_no_box(db, notified, monkeypatch):
     monkeypatch.setattr(strategy_store, "kinds_of", real)
     async with _client(app) as c:
         assert (await c.get(_url(stored))).json()["wings"] == []
+
+
+async def test_a_user_who_set_not_ticked_gets_an_unticked_box_and_a_stop_that_leaves_the_wing(db, notified):
+    """ADR-358: the preference sets the box's starting state and the POST's omitted-field default, nothing else."""
+    app, stored, ids = await _open(db)
+    async with _client(app) as c:
+        saved = await c.post(f"{PREFS}/adjustments.stop_closes_wing", json={"value": "2"})
+        assert saved.status_code == HTTPStatus.OK, saved.text
+        assert [w["default"] for w in (await c.get(_url(stored))).json()["wings"]] == [False]
+        reply = await c.post(_url(stored), json=_post(ids[0]))
+        assert reply.status_code == HTTPStatus.CREATED, reply.text
+        assert _row(reply, ids[0])["closes_text"] == "Closes NIFTY 13 Oct 22800 CE only."
+        ticked = await c.post(_url(stored), json=_post(ids[0], close_wing=True))  # the box still wins
+        assert _row(ticked, ids[0])["closes_text"] == "Closes NIFTY 13 Oct 22800 CE and its wing NIFTY 13 Oct 23000 CE."
