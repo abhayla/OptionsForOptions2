@@ -1099,6 +1099,8 @@ def condition_line(trigger_id: str, label: str | None, unit: str | None, value: 
     if beyond is not None and beyond[0] == pe.DELTA_TAKEN:  # ADR-268 (1): the line says the delta was taken as 1
         return render_explanation("adjust_condition_line_delta_taken", line=line)
     # D-58: the suffix goes on a plain T-01 line with a known side (or a tie of the two)
+    if beyond is not None and beyond[0] == pe.BOTH_SIDES:  # ADR-361 (6): a breached tie; a record holds no side
+        side, beyond = pe.BOTH_SIDES, None
     if trigger_id != "T-01" or beyond is not None or side not in ("CE", "PE", pe.BOTH_SIDES):
         return line
     try:

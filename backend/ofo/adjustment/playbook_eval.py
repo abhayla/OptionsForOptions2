@@ -636,7 +636,11 @@ def _t01(c: _Ctx) -> Hit:
     _need(c.state.spot, "spot")
     hit = _by_own_expiry(c, _shorts(c.state), _t01_of)
     both = nearest_short_side(c.state.spot, c.state.shorts) == BOTH_SIDES  # type: ignore[arg-type]
-    return dataclasses.replace(hit, side=BOTH_SIDES) if both else hit  # never one side of a tie, whichever week fired
+    if not both:
+        return hit
+    # never one side of a tie, whichever week fired: neither the side nor a breached short's own kind (the leg order)
+    beyond = hit.beyond if hit.beyond is None else (BOTH_SIDES, *hit.beyond[1:])
+    return dataclasses.replace(hit, side=BOTH_SIDES, beyond=beyond)
 
 
 def _t01_of(c: _Ctx, shorts: tuple[ShortLeg, ...]) -> Hit:

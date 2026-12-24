@@ -192,6 +192,7 @@
       <div class="flex flex-wrap items-center gap-2 rounded-lg border border-line bg-surface p-3" data-testid="adjust-prepare">
         <label class="flex min-w-0 max-w-full flex-wrap items-center gap-2 text-sm">Approach to prepare
           <select v-model="pick" class="h-9 max-w-full rounded border border-line px-2" :disabled="!pickable.length" data-testid="adjust-pick">
+            <option v-if="!pick && pickable.length" value="" disabled>{{ PICK_ONE }}</option>
             <option v-for="x in pickable" :key="x.a.id" :value="x.a.id">{{ x.a.name ?? x.a.id }}</option>
           </select>
         </label>
@@ -232,6 +233,7 @@ const emit = defineEmits(['prepare']) // { legs, underlying }: the chosen approa
 const INTRO = 'Each approach is shown as the whole trade, including P&L already booked. The green cells mark which approach leads on each line. The app picks no overall approach for you; you decide.'
 const FILTER_NOTE = 'The choices and ranges come from this strategy\'s approaches right now, so they change as the market moves. "No change" stays in the table as the baseline.'
 const NOT_A_BASKET = 'This approach could not be turned into a basket.' // nothing was asked of the server
+const PICK_ONE = 'Choose an approach'
 const NONE_TO_PREPARE = 'No approach is left to prepare: the filters keep only "No change". Clear the filters to choose one.'
 const PALETTE = ['#2563eb', '#16a34a', '#d97706', '#9333ea', '#0891b2', '#db2777', '#65a30d', '#ea580c']
 
@@ -308,7 +310,9 @@ const notOffered = computed(() => reply.value?.not_offered ?? [])
 const pickable = computed(() => kept.value.filter((x) => !isNoChange(x.a)))
 const picks = computed(() => kept.value.map(({ a }) => ({ id: a.id, name: a.name ?? a.id, words: a.setting_words ?? '', notes: (a.warnings ?? []).map((w) => w?.what_happened).filter(Boolean) }))
   .filter((p) => p.words || p.notes.length))
-watch(pickable, (list) => { if (!list.some((x) => x.a.id === pick.value)) pick.value = list[0]?.a.id ?? '' }, { immediate: true })
+// ADR-361 (6): a side entry of a tie ("A-28.call") is never preselected; the user picks the side
+const preselect = (id) => (!id || /\.(call|put)$/.test(id) ? '' : id)
+watch(pickable, (list) => { if (!list.some((x) => x.a.id === pick.value)) pick.value = preselect(list[0]?.a.id) }, { immediate: true })
 
 const chartLines = computed(() => {
   const curves = reply.value?.curves ?? {}

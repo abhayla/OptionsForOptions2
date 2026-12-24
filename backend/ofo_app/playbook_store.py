@@ -31,6 +31,7 @@ from typing import Any
 
 from ofo.adjustment import level_watch, plan_diff
 from ofo.adjustment import stop_lines as sl
+from ofo.adjustment.approaches import BOTH_SIDES
 from ofo.adjustment.cap_scope import count_capped
 from ofo.adjustment.gate_rows import GateRow, GateRows
 from ofo.adjustment.playbook_eval import (
@@ -195,7 +196,7 @@ class Suggestion:
     def beyond(self) -> tuple[str, Decimal, Decimal] | None:
         """ADR-268 (2): (kind, strike, points) when the flag's short was at or beyond its strike (None otherwise)."""
         raw = self.timeline[0].get("beyond") if self.timeline else None
-        if not isinstance(raw, dict) or raw.get("kind") not in ("CE", "PE", DELTA_TAKEN):
+        if not isinstance(raw, dict) or raw.get("kind") not in ("CE", "PE", BOTH_SIDES, DELTA_TAKEN):
             return None
         try:
             return raw["kind"], Decimal(raw["strike"]), Decimal(raw["points"])

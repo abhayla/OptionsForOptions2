@@ -45,3 +45,31 @@ describe('ADR-361 (6): both sides equally near', () => {
     for (const s of ['call', 'put']) expect(w.find(`[data-testid="adjust-pick-how-${base.id}.${s}"]`).exists()).toBe(true)
   })
 })
+
+describe('ADR-361 (6): a tie preselects no side', () => {
+  const tied = () => {
+    const reply = copy()
+    const base = reply.approaches.find((a) => !a.refusal && a.trades?.length)
+    const rest = reply.approaches.filter((a) => a !== base)
+    const none = rest.filter((a) => a.id === 'A-36')
+    reply.approaches = [...none, ...['call', 'put'].map((s) => ({ ...base, id: `A-28.${s}` })), ...rest.filter((a) => a.id !== 'A-36')]
+    return reply
+  }
+  const select = (w) => w.find('[data-testid="adjust-pick"]')
+  const button = (w) => w.find('[data-testid="adjust-open"]')
+
+  it('leaves nothing selected and the button disabled until the user picks a side', async () => {
+    const w = await compare(tied())
+    expect(select(w).element.value).toBe('')
+    expect(button(w).element.disabled).toBe(true)
+    await select(w).setValue('A-28.put')
+    expect(select(w).element.value).toBe('A-28.put')
+    expect(button(w).element.disabled).toBe(false)
+  })
+
+  it('still preselects the first approach when it is not one side of a tie', async () => {
+    const w = await compare(copy())
+    expect(select(w).element.value).not.toBe('')
+    expect(button(w).element.disabled).toBe(false)
+  })
+})
