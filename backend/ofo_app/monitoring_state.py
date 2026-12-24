@@ -89,7 +89,7 @@ SENTENCE_WHYS: Final = frozenset({INDEX_NOT_LIVE, LEG_NOT_LIVE, EXIT_NOT_PRICED,
 #: every ``reason`` a pause can carry (the worker's ``PriceState`` pauses and the reader's own)
 SENTENCE_REASONS: Final = frozenset({WORKERS_DOWN, NO_BUS, STATE_UNREADABLE, NOT_LISTED, "stale", "disconnected",
                                      "leg_missing", "check_failed", "market_closed", "expiry_kind_unknown",
-                                     "user_paused"})
+                                     "user_paused", "waiting_settlement"})
 
 
 def sentence_code(entry: Entry) -> str:

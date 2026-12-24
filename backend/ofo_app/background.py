@@ -136,6 +136,7 @@ from ofo.adjustment import playbook_eval as pe
 from ofo.adjustment import stop_lines as sl
 from ofo.adjustment.preferences import Preferences
 from ofo.adjustment.preferences import from_values as prefs_from_values
+from ofo.checks.time_of_day import time_exit_parts
 from ofo.engine.black_scholes import Greeks, year_fraction
 from ofo.engine.legs import Instrument
 from ofo.engine.model import expiry_model, iv_price
@@ -201,6 +202,7 @@ class PriceState(enum.Enum):
     MARKET_CLOSED = "market_closed"
     CHECK_FAILED = "check_failed"
     EXPIRY_KIND_UNKNOWN = "expiry_kind_unknown"  # FE2: kind not known and no exit rule can be checked (REQ-115)
+    WAITING_SETTLEMENT = "waiting_settlement"  # ADR-362: no exit rule can be checked until an expired leg settles
     USER_PAUSED = "user_paused"  # A-38: the user paused adjustment checks until a time (module docstring, step 6)
 
 
@@ -931,6 +933,8 @@ def record_fields(e: alert_gate.Opened | alert_gate.Escalated | alert_gate.Held)
     rv = next((v for v in ev.values if v.rule_id == e.rule_id), None)
     flag = next((r for r in ev.results if isinstance(r, pe.Flag) and r.rule_id == e.rule_id), None)
     trigger, cmp, label, unit = check.record_words(w.body, e.rule_id, rv)
+    if label == check.PLAN_TIME_EXIT_LABEL and getattr(w.tracked, "expired_waiting", ()):  # ADR-362
+        label = check.PLAN_TIME_EXIT_LIVE_LABEL
     t19 = t19_record(trigger or "", cheapest(ctx.state))
     if not t19 and rv is not None and rv.approaches:  # a day rule names its approaches (GC-IC1 1a)
         t19 = {"approach": DAY_APPROACH_SEPARATOR.join(rv.approaches)}
@@ -1960,15 +1964,25 @@ class Worker:
         self._rule_values[sid] = {rid: v for rid, (_spec, v) in sampled.items()
                                   if isinstance(v, Decimal) and v.is_finite()}
         checked = {rid for rid, (_spec, v) in sampled.items() if v is not None}
-        if state.days_left is None and not checked & sl.plan_exit_rule_ids(w.body):
+        why = (PriceState.EXPIRY_KIND_UNKNOWN if state.days_left is None else
+               PriceState.WAITING_SETTLEMENT if state.waiting_settlement and not self._time_exit_ahead(w) else None)
+        if why is not None and not checked & sl.plan_exit_rule_ids(w.body):
             self.status[sid] = MonitoringStatus.PAUSED
-            self.paused_reason[sid] = PriceState.EXPIRY_KIND_UNKNOWN
-            self._owed[sid] = PriceState.EXPIRY_KIND_UNKNOWN  # FE3 F1: kept until a check finds an exit that can run
+            self.paused_reason[sid] = why
+            self._owed[sid] = why  # FE3 F1: kept until a check finds an exit that can run
             self.paused_why.pop(sid, None)
-        elif self._owed.get(sid) is PriceState.EXPIRY_KIND_UNKNOWN:  # this check found an exit that can run
+        elif self._owed.get(sid) in (PriceState.EXPIRY_KIND_UNKNOWN, PriceState.WAITING_SETTLEMENT):
+            # this check found an exit that can run
             del self._owed[sid]
             self.status[sid] = MonitoringStatus.ACTIVE
             self.paused_reason.pop(sid, None)
+
+    @staticmethod
+    def _time_exit_ahead(w: Watched) -> bool:
+        """ADR-362: the plan has its own time exit, which runs on its day whatever the expired leg does (a time exit
+        that waits for its day is not checked today, yet nothing about it is paused)."""
+        guards = w.body.get("guards")
+        return time_exit_parts(guards.get("time_exit") if isinstance(guards, Mapping) else None) is not None
 
     async def _publish_rule_values(self) -> None:
         """Once per cycle (FD2 item 4): every monitored strategy's rule values, when they changed or 10 s have passed

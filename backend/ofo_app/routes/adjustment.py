@@ -130,6 +130,10 @@ class Tracked:
     #: #126 (ADR-058): an open leg's contract is no longer live (delisted, retired, its token reassigned), so a quote
     #: matched to it by type, strike and expiry is not its price: the worker and the check treat prices as absent
     contract_gone: bool = False
+    #: ADR-362 (proposed): open legs that expired and wait for their settlement price. They are NOT in ``position`` (the
+    #: legs still trading) and ``booked`` is then None: the whole trade's money is not known until they settle. Empty
+    #: when none waits, and when every open leg has expired (``position`` then holds them, ``contract_gone`` is True)
+    expired_waiting: tuple[PositionLeg, ...] = ()
 
 
 @dataclasses.dataclass(frozen=True)
@@ -730,8 +734,9 @@ async def adjustment_approaches(  # noqa: PLR0913, PLR0915 - FastAPI dependencie
 
 def _refuse_gone_contract(tracked: Tracked) -> None:
     """#126 (ADR-058): the market read prices a leg from the instrument list read at start-up, so a contract no longer
-    live is still quoted there; nothing is built or priced from it."""
-    if tracked.contract_gone:
+    live is still quoted there; nothing is built or priced from it. ADR-362: nor while an expired leg waits for its
+    settlement price (the trade's result is not known, so no adjustment can be priced against it)."""
+    if tracked.contract_gone or tracked.expired_waiting:
         raise StrategyRefused("gate_contract_not_live", Failure.CONFLICT)
 
 

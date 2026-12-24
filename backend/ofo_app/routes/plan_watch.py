@@ -233,7 +233,8 @@ def _closed(run: CheckRun) -> frozenset[str]:
     """The sides ("call" / "put") the entry strategy had and no longer has open; empty when it cannot be said."""
     entry = getattr(run.tracked, "entry_position", None)
     now = getattr(run.tracked, "position", None)
-    return side_scope.closed_sides(getattr(entry, "legs", None), getattr(now, "legs", None))
+    legs, waiting = getattr(now, "legs", None), getattr(run.tracked, "expired_waiting", ())
+    return side_scope.closed_sides(getattr(entry, "legs", None), legs if not waiting else (*(legs or ()), *waiting))
 
 
 _NOT_APPLICABLE = {"call": "plan_watch_side_not_applicable_call", "put": "plan_watch_side_not_applicable_put"}

@@ -93,6 +93,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from ofo_app import (
     actionable_alerts,
     alert_title,
+    expired_legs,
     held_entry_store,
     market_read,
     may_act,
@@ -100,6 +101,7 @@ from ofo_app import (
     paper_leg_stops,
     paper_limit,
     paper_monitor,
+    paper_settlement,
     paper_store,
     paper_trigger_store,
     plan_ending,
@@ -1839,6 +1841,26 @@ async def _stops_out(db: Any, stored: Any, state: Mapping[int, Any], cancelled: 
             for t in cancelled]
 
 
+def _worthless_order(o: PaperOrderIn, contract: tracked_contracts.TrackedContract) -> paper_store.NewOrder:
+    """ADR-362 (4): the book's own ``settle`` order at 0 (the kind that may carry it, migration 0030; no brokerage), at
+    the close of the expiry day, as the settlement job writes it; its reason says the user recorded it."""
+    return paper_store.NewOrder(o.contract_id, o.side, o.quantity, Decimal(0), paper_settlement.SETTLE,
+                                paper_settlement.settle_time(contract.stored.listed.contract.expiry),  # type: ignore[union-attr]
+                                str(render_explanation("paper_settle_reason_typed")))
+
+
+async def _check_whole_quantity(db: Any, strategy_id: int, orders: Sequence[PaperOrderIn],
+                                state: Mapping[int, tracked_contracts.TrackedContract]) -> None:
+    """A contract settles once (migration 0030), so a leg recorded at 0.00 is recorded whole. More than is open is the
+    store's own refusal. Read under the strategy's row lock."""
+    book = _paper(await paper_store.load(db, strategy_id))
+    net = {int(p.instrument_id): abs(p.net_quantity) for p in net_positions(book, {}).positions} if book else {}
+    for o in orders:
+        if o.quantity < net.get(o.contract_id, 0):
+            raise StrategyRefused("expired_leg_zero_whole_quantity", message=render(
+                "expired_leg_zero_whole_quantity", contract=display_contract(_identity(state[o.contract_id]))))
+
+
 async def _place_orders(  # noqa: C901, PLR0912, PLR0913, PLR0915
         db: Any, strategy_id: int, stored: Any, body: PaperOrdersIn, deps: tuple, stage: dict
         ) -> tuple[datetime.datetime, list[dict]]:
@@ -1850,13 +1872,19 @@ async def _place_orders(  # noqa: C901, PLR0912, PLR0913, PLR0915
     # the exit half of a roll). Every other exit's price is the server's (C10).
     held_position = bool(stage.get("noted"))
     held = held_position or body.held is not None  # ADR-334: typed prices of a held position are averages
-    for order in body.orders:
+    contracts = await tracked_contracts.resolve(db, sorted({o.contract_id for o in body.orders}))
+    state = {c.contract_id: c for c in contracts}
+    judged_at = now()
+    # ADR-362 (4): a held leg that expired worthless is recorded at 0.00; never a live leg, never a paper one
+    worthless = {i for i, o in enumerate(body.orders) if held_position and o.kind == "exit" and o.price == 0
+                 and expired_legs.is_past_expiry(state[o.contract_id], judged_at)}
+    for i, order in enumerate(body.orders):
+        if i in worthless:
+            continue
         if held_position and order.kind == "exit":
             _check_price(order.price, held=True)  # required, above 0: never a silent server price
         elif order.kind != "exit" and order.price > 0:  # 0 or less: below
             _check_price(order.price, held=held)
-    contracts = await tracked_contracts.resolve(db, sorted({o.contract_id for o in body.orders}))
-    state = {c.contract_id: c for c in contracts}
     for order in body.orders:  # Lane K item 4 (T3-13): a price of 0 or below is refused naming the leg
         if order.kind != "exit" and order.price <= 0 and state[order.contract_id].stored is not None:
             raise StrategyRefused("paper_entry_price_not_above_zero", message=render(
@@ -1893,11 +1921,14 @@ async def _place_orders(  # noqa: C901, PLR0912, PLR0913, PLR0915
     if records:  # before the orphan sweep below: a real position has no paper book, so every stop of it looks orphaned
         return await _store_records(db, user_ref, strategy_id, body, (ctx, settings, placed_at, exit_prices, stored),
                                     stage)
+    if worthless:
+        await _check_whole_quantity(db, strategy_id, [body.orders[i] for i in sorted(worthless)], state)
     armed_before = await _armed_leg_stops(db, strategy_id)  # F3: the stops this request may cancel
     swept: list[int] = []  # FD5 2a: the ids the stale-stop sweep inside the fill cancels
     try:
         book = await paper_limit.place_checked(
             db, user_ref, strategy_id, [
+                _worthless_order(o, state[o.contract_id]) if i in worthless else
                 paper_store.NewOrder(o.contract_id, o.side, o.quantity, exit_prices.get(i, o.price), o.kind, placed_at)
                 for i, o in enumerate(body.orders)],
             entry=entry, ctx=ctx, at=placed_at, reader=tracked_reader, rates=rates,
@@ -1906,8 +1937,11 @@ async def _place_orders(  # noqa: C901, PLR0912, PLR0913, PLR0915
         # exactly as the confirm list said; nothing is re-pointed (its premium level means another thing on A')
         cancelled = await _cancel_leaving_stops(db, strategy_id, book, armed_before, swept)
         if held_position:  # ADR-333 (proposed): a leg this basket closes waits for no stop any more
-            await real_action_store.end_closed_waits(db, strategy_id, await real_action_store.still_open(
-                db, strategy_id, stored.saved))
+            still = await real_action_store.still_open(db, strategy_id, stored.saved)
+            known = {c.contract_id: c for c in await tracked_contracts.resolve(db, sorted(still))} if still else {}
+            # ADR-362: only expired legs are left: no exit can act on them, so no reached stop waits for them either
+            trading, _expired = expired_legs.split(still, known, placed_at)
+            await real_action_store.end_closed_waits(db, strategy_id, still if trading else {})
         new_ids = [o.id for o in book][-len(body.orders):]  # place inserts in order under the strategy's row lock
         for suggestion_id in dict.fromkeys(body.suggestion_ids):  # REQ-163 AC-1: same transaction, or nothing
             await playbook_store.link_orders(db, user_ref, strategy_id, suggestion_id, new_ids,
@@ -1926,8 +1960,9 @@ async def _place_orders(  # noqa: C901, PLR0912, PLR0913, PLR0915
         if body.held is not None and len(book) != len(body.orders):  # the store's own first-fill view, under its lock
             raise StrategyRefused("held_entry_not_a_first_open_basket")  # rolled back below: nothing stored
         await _record_held(db, strategy_id, body.held)  # ADR-292: the held row and its first basket: one transaction
-        if stage.get("noted"):
-            await _note_records(db, user_ref, strategy_id, body.orders, (exit_prices, placed_at, stage.get("key")))
+        if stage.get("noted"):  # a leg recorded at 0.00 needs nothing done in Kite: its settle row is the record
+            await _note_records(db, user_ref, strategy_id, [o for i, o in enumerate(body.orders) if i not in worthless],
+                                (exit_prices, placed_at, stage.get("key")))
         cancelled_out = await _stops_out(db, stored, state, cancelled)
         if stage.get("key") is not None:
             await request_key.finish_in_transaction(db, user_ref, stage["key"], {"cancelled_stops": cancelled_out})

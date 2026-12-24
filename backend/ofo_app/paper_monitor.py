@@ -16,7 +16,9 @@ catalogue_refresh pattern). It never reaches Zerodha: it records PAPER orders on
 - On a quote: per-tick work is the armed triggers watching that instrument. Nothing fires outside market hours (a
   trigger set after hours arms at 09:15) or on a price that is not live (stops.crossed).
 - A fire is ONE transaction: the open quantity is re-read; none open -> the strategy's (or the leg's) triggers are
-  cancelled; any open contract without a live price -> nothing is written and the trigger stays armed; otherwise
+  cancelled; an open leg past its expiry waits for its settlement price and is left open (ADR-362, proposed: an index
+  exit runs on the legs still trading and says which leg waits); any other open contract without a live price -> nothing
+  is written and the trigger stays armed; otherwise
   ``claim_fire`` (no row -> another tick, monitor or a run before a restart already fired it: nothing), then one stop
   order per open contract for its whole open quantity on the opposite side at that contract's live price from ONE
   provider read (a leg stop: the tick's own price), and the alert row. A write that fails or times out rolls back and
@@ -45,7 +47,7 @@ from ofo.tracking.orderbook import net_positions
 from ofo.tracking.paper_alert import ALERT_BODY_TEMPLATES, STOP_LINE_TEMPLATES, alert_body, stop_reason_at
 
 # may_act.market_open is the ONE market-open rule (#740); the settings-reader guard names this file by line number
-from ofo_app import actionable_alerts, may_act, monitoring_state, paper_exit, paper_store, tracked_contracts
+from ofo_app import actionable_alerts, expired_legs, may_act, monitoring_state, paper_exit, paper_store, tracked_contracts
 from ofo_app import paper_trigger_store as triggers
 from ofo_app.live_push import LiveFeed
 from ofo_app.routes.outcome import SettingsReader, feed_scope, with_rate_in_force
@@ -115,6 +117,13 @@ class _NoPrice:
     """An exit that cannot run: the first contract without a live price (its price is stale, missing or unreadable)."""
 
     contract_id: int
+
+
+@dataclass(frozen=True)
+class _AllExpired:
+    """An exit that cannot run: every leg it covers has expired and waits for its settlement price (ADR-362)."""
+
+    contract_ids: tuple[int, ...]
 
 
 _bus: Any = None  # the one Redis client of this process (created at first use)
@@ -746,19 +755,21 @@ class PaperMonitor:
                 return {"cancelled": set(await triggers.cancel(session, t.strategy_id)), "fired": set()}
             if t.kind == "leg_stop" and t.contract_id not in open_net:
                 return {"cancelled": set(await triggers.cancel(session, t.strategy_id, t.id)), "fired": set()}
-            targets = [t.contract_id] if t.kind == "leg_stop" else sorted(open_net)
-            found = {c.contract_id: c for c in await tracked_contracts.resolve(session, targets)}
-            prices = self._exit_prices(feed, a, w, price, targets, found)
-            if isinstance(prices, _NoPrice):  # a contract without a live price: not yet, the trigger stays armed
+            asked = [t.contract_id] if t.kind == "leg_stop" else sorted(open_net)
+            found = {c.contract_id: c for c in await tracked_contracts.resolve(session, asked)}
+            targets, gone = expired_legs.split(asked, found, now)  # ADR-362: an expired leg waits for its settlement
+            prices = self._exit_prices(feed, a, w, price, targets, found) if targets else _AllExpired(tuple(gone))
+            if not isinstance(prices, dict):  # a contract without a live price: not yet, the trigger stays armed
                 await self._tell_exit_not_run(session, a, prices, found, now)  # #732: once a day, never blocks
                 return None
-            texts = {c: _contract_text(found[c]) for c in targets}
+            texts = {c: _contract_text(found[c]) for c in asked}
             reason = stop_reason_at(self._reason(t, texts), a.underlying, await self._index_at_fire(feed, a, price))
             # the door: the strategy lock FIRST, the net read under it (a lot added since the look above is closed
             # too), then the claim, then the write (a stop: never a first fill)
             done = await paper_exit.exit_strategy(
                 session, user_ref=a.user_ref, strategy_id=t.strategy_id, kind="stop", prices=prices, placed_at=now,
-                only=[t.contract_id] if t.kind == "leg_stop" else sorted, reason=str(reason), trigger_id=t.id,
+                only=[t.contract_id] if t.kind == "leg_stop" else (
+                    lambda net: sorted(c for c in net if c not in gone)), reason=str(reason), trigger_id=t.id,
                 before_write=lambda: triggers.claim_fire(session, t.id),
                 write=lambda orders: paper_store.place(session, a.user_ref, t.strategy_id, orders, entry=None))
             if not isinstance(done, paper_exit.Exited):
@@ -771,7 +782,9 @@ class PaperMonitor:
             held_then = [o for o in done.book if o.order.trigger_id != t.id]
             net_then = {int(p.instrument_id): p.net_quantity
                         for p in net_positions([o.order.as_paper() for o in held_then], {}).positions if p.net_quantity}
-            line = await self._max_loss_line(session, a, t, held_then, net_then, prices, now, texts)
+            line = expired_legs.exit_line(open_net, found, (targets, gone), texts, exited=True)
+            if line is None:
+                line = await self._max_loss_line(session, a, t, held_then, net_then, prices, now, texts)
             # ADR-330 (3b), owner Q2: the fired exit is an informational message (History + pop-up, never the bell),
             # raised through the one alert module in this same transaction
             values: dict[str, Any] = {"body": body} if line is None else {"body": body, "line": line}
@@ -779,8 +792,11 @@ class PaperMonitor:
                 session, a.user_ref, t.strategy_id, "stop_fired",
                 "stop_fired_note" if line is None else "stop_fired_note_with_line", values, at=now,
                 restore={"body": ALERT_BODY_TEMPLATES, "line": STOP_LINE_TEMPLATES})
+            # ADR-362: only expired legs are left, and no exit can act on them: the other triggers go, as they do when
+            # an exit leaves the strategy flat (ADR-317 (4))
+            rest = set(await triggers.cancel(session, t.strategy_id)) if gone else set()
         self.fires += 1
-        return {"fired": {t.id}, "cancelled": set()}
+        return {"fired": {t.id}, "cancelled": rest}
 
     def _skipped_not_paper(self, a: triggers.ArmedTrigger) -> None:
         """RA (Z2 review T1): the fire's own kind read said "not paper" (or could not answer) for a crossed stop. It
@@ -805,18 +821,20 @@ class PaperMonitor:
         # under it, so an exit or a roll in flight is seen whole, and no trigger row is claimed before the lock
         await strategy_store.lock_strategy(session, a.user_ref, t.strategy_id)
         legs = await self._closing_legs(session, a)  # the legs STILL OPEN, by the one rule
-        targets = [t.contract_id] if t.kind == "leg_stop" else sorted(legs)
+        asked = [t.contract_id] if t.kind == "leg_stop" else sorted(legs)
         if not legs or (t.kind == "leg_stop" and t.contract_id not in legs):
             # nothing this stop covers is open any more (the user exited it, or another stop closed it): no record, no
             # alert; every stop that no longer applies is disarmed, never left to alert for a closed position
             gone = await real_action_store.disarm_closed(session, t.strategy_id, legs)
             return {"cancelled": {x.id for x in gone} | {t.id}, "fired": set()}
-        found = {c.contract_id: c for c in await tracked_contracts.resolve(session, targets)}
-        prices = self._exit_prices(feed, w.armed, w, price, targets, found)
-        if isinstance(prices, _NoPrice):  # a contract without a live price: not yet, the trigger stays armed
+        found = {c.contract_id: c for c in await tracked_contracts.resolve(session, asked)}
+        targets, waiting = expired_legs.split(asked, found, now)  # ADR-362, as the paper path
+        prices = (self._exit_prices(feed, w.armed, w, price, targets, found) if targets
+                  else _AllExpired(tuple(waiting)))
+        if not isinstance(prices, dict):  # a contract without a live price: not yet, the trigger stays armed
             await self._tell_exit_not_run(session, a, prices, found, now)
             return None
-        texts = {c: _contract_text(found[c]) for c in targets}
+        texts = {c: _contract_text(found[c]) for c in asked}
         reason = stop_reason_at(self._reason(t, texts), a.underlying, await self._index_at_fire(feed, a, price))
         if not await triggers.claim_fire(session, t.id):
             return {"fired": {t.id}, "cancelled": set()}  # already fired elsewhere: nothing stored, never watched again
@@ -827,9 +845,13 @@ class PaperMonitor:
         body = real_action_store.alert_body(reason, [(texts[c], prices[c]) for c in targets],
                                             names_contract=t.kind == "leg_stop")
         # ADR-330 (65), (70): nothing was exited, so the alert asks and stays on the bell until the user answers
+        line = expired_legs.exit_line({c: -units if side == "BUY" else units for c, (side, units) in legs.items()},
+                                      found, (targets, waiting), texts, exited=False)
         await actionable_alerts.raise_stop_reached(
-            session, a.user_ref, t.strategy_id, t.id, "stop_fired_note_real", {"body": body}, at=now,
-            restore={"body": real_action_store.REAL_ALERT_BODY_TEMPLATES})
+            session, a.user_ref, t.strategy_id, t.id,
+            "stop_fired_note_real" if line is None else "stop_fired_note_real_with_line",
+            {"body": body} if line is None else {"body": body, "line": line}, at=now,
+            restore={"body": real_action_store.REAL_ALERT_BODY_TEMPLATES, "line": STOP_LINE_TEMPLATES})
         self.fires += 1
         # ADR-336 (proposed): after a LEG stop the legs are read again with the record stored. A held book still lists
         # every leg (nothing was sent), so the other stops keep watching; a sent basket has no book, and what the record
@@ -867,14 +889,15 @@ class PaperMonitor:
         except Exception:  # noqa: BLE001 - fail closed
             return False
 
-    async def _tell_exit_not_run(self, session: Any, a: triggers.ArmedTrigger, blocked: _NoPrice,
+    async def _tell_exit_not_run(self, session: Any, a: triggers.ArmedTrigger, blocked: _NoPrice | _AllExpired,
                                 found: Mapping[int, tracked_contracts.TrackedContract],
                                 now: datetime.datetime) -> None:
         """#732 (ADR-330 (44), (39)): the exit is set, a tick crossed it, and a contract has no live price (the price
         reader's verdict: missing, stale, not live, or the leg's own price absent). ONE informational message per exit
         per India day ("Your exit at 26,100.00 could not run: <contract> has no live price. It is still set."): History
         row + pop-up, never the bell, through the one alert module. A contract that is no longer listed (retired,
-        delisted, token reassigned; ADR-342, proposed) is said as such: its price never comes back. The exit stays armed
+        delisted, token reassigned; ADR-342, proposed) is said as such: its price never comes back. ``_AllExpired``
+        (ADR-362): nothing the exit covers still trades, and the legs wait for their settlement. The exit stays armed
         either way; no order is placed. The answer is the stored rows (``exit_not_run_rule``); ``_told`` only saves a
         query per tick and is set only after the fire's transaction commits (``_fire_guarded``). A write that fails is
         logged by type and tried again no sooner than ``TELL_RETRY_SECONDS`` (REQ-100 AC-18); the exit path is
@@ -885,13 +908,19 @@ class PaperMonitor:
             return
         self._told = {k: v for k, v in self._told.items() if v == day}
         self._tell_after[t.id] = self._monotonic() + TELL_RETRY_SECONDS  # set before: covers every way it can fail
-        contract = found[blocked.contract_id]
-        template = "exit_not_run_not_listed" if contract.state in _UNLISTED else "exit_not_run_no_price"
+        values: dict[str, Any] = {"level": t.level}
+        if isinstance(blocked, _AllExpired):
+            template = "exit_not_run_expired"
+            values["waiting"] = expired_legs.waiting_line([_contract_text(found[c]) for c in blocked.contract_ids])
+        else:
+            contract = found[blocked.contract_id]
+            template = "exit_not_run_not_listed" if contract.state in _UNLISTED else "exit_not_run_no_price"
+            values["contract"] = _contract_text(contract)
         try:
             await actionable_alerts.inform_once_per_day(
                 session, a.user_ref, t.strategy_id, EXIT_NOT_RUN_KIND, exit_not_run_rule(t.id), template,
-                {"level": t.level, "contract": _contract_text(contract)}, at=now,
-                restore={"contract": ("contract_display", "paper_contract_of_this_trade")})
+                values, at=now, restore={"contract": ("contract_display", "paper_contract_of_this_trade"),
+                                         "waiting": expired_legs.WAITING_TEMPLATES})
         except Exception as exc:  # noqa: BLE001 - the message is a courtesy: the exit stays armed whatever happens here
             log.error("exit-not-run message of trigger %s not written: %s", t.id, type(exc).__name__)
             return
