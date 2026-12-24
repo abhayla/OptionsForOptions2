@@ -38,6 +38,8 @@ Rules (each one decided here and stated, catalogue Part 2 followed where the con
 - Landing: through the REQ-078 landing rule ``leg_edit.land`` (a strike not listed is refused naming the leg).
 - A-01 that would put the put short above the call short (or the call short below the put short) is refused: the
   condor would be inverted. Equal shorts are allowed.
+- A-28 on two expiries (ADR-361): only on the expiry day of the nearer one, only the side expiring then, and only when
+  the index is nearer that side's short and each side's short and wing share an expiry; else refused with the reason.
 - A-29: closes ``lots // reduce_divisor`` lots of the tested short and its wing; under 2 lots it is refused (half of
   one lot is not a whole lot).
 - A-11: both shorts to the ATM strike (the listed strike nearest spot, a tie goes to the higher strike), each wing
@@ -403,6 +405,11 @@ def listing_from_chain(underlying: str, lot: int, chain: Sequence[ChainRow], tod
 def _condor(legs: Sequence[PositionLeg]) -> _Condor | None:
     if len(legs) != 4 or len({x.expiry for x in legs}) != 1:  # noqa: PLR2004 - an iron condor has 4 legs
         return None
+    return _shaped(legs)
+
+
+def _shaped(legs: Sequence[PositionLeg]) -> _Condor | None:
+    """The four legs as a condor's shorts and wings by strike, whatever their expiries; None when they are not one."""
     found = _Condor({(CALL if x.type == "CE" else PUT, "short" if x.side == "SELL" else "wing"): i
                      for i, x in enumerate(legs)})
     if len(found.index) != 4:  # noqa: PLR2004
@@ -414,6 +421,31 @@ def _condor(legs: Sequence[PositionLeg]) -> _Condor | None:
     return found
 
 
+def _expiring_side(position: Position, spot: Decimal) -> tuple[str, _Condor] | None:
+    """ADR-361: on expiry day, a condor whose other side expires later -> the side expiring today and its legs. None =
+    not that trade. Refused when a sold leg and its cover do not share an expiry (the pair would be a guess), or when
+    the index is nearer the side that expires later (not the case the owner answered)."""
+    legs = position.legs
+    expiries = {x.expiry for x in legs}
+    if len(legs) != 4 or len(expiries) != 2 or not is_expiry_day(position.today, min(expiries)):  # noqa: PLR2004
+        return None
+    found = _shaped(legs)
+    if found is None:
+        return None
+    pair = {s: (legs[found.index[(s, "short")]], legs[found.index[(s, "wing")]]) for s in (CALL, PUT)}
+    if any(short.expiry != wing.expiry for short, wing in pair.values()):
+        raise _refusal("adjust_close_side_pair_unknown")
+    side = next(s for s in (CALL, PUT) if is_expiry_day(position.today, pair[s][0].expiry))
+    if _nearer_side(pair[CALL][0].strike, pair[PUT][0].strike, spot) != side:
+        raise _refusal("adjust_close_side_far_is_nearer")
+    return side, found
+
+
+def _nearer_side(call: Decimal, put: Decimal, spot: Decimal) -> str:
+    """The side whose short is nearer spot in percent; a tie is the call side."""
+    return CALL if abs(call - spot) / spot <= abs(spot - put) / spot else PUT
+
+
 def tested_side(position: Position, spot: Decimal) -> str | None:
     """The side whose short is nearer spot in percent; a tie is the call side. None when not an iron condor."""
     found = _condor(position.legs)
@@ -421,7 +453,7 @@ def tested_side(position: Position, spot: Decimal) -> str | None:
         return None
     call = position.legs[found.index[(CALL, "short")]].strike
     put = position.legs[found.index[(PUT, "short")]].strike
-    return CALL if abs(call - spot) / spot <= abs(spot - put) / spot else PUT
+    return _nearer_side(call, put, spot)
 
 
 class _Builder:
@@ -712,6 +744,14 @@ class _Builder:
         return trades, after, closed
 
 
+def _close_side(b: _Builder, legs: Sequence[PositionLeg], found: _Condor, side: str) -> tuple[
+        list[Trade], list[ClosedLeg], list[PositionLeg]]:
+    """A-28: one side's sold leg and its wing closed (buy trades are placed first, :func:`_ordered`)."""
+    gone = {found.index[(side, "short")], found.index[(side, "wing")]}
+    pairs = [b.close(legs[i], legs[i].lots) for i in sorted(gone)]
+    return [t for t, _ in pairs], [c for _, c in pairs], [x for i, x in enumerate(legs) if i not in gone]
+
+
 def _close_all(b: _Builder, legs: Sequence[PositionLeg]) -> tuple[list[Trade], list[ClosedLeg], list[PositionLeg]]:
     """A-31, A-24 and A-35 (ADR-238 (1), (5)): every open leg closed at its planned price; nothing stays open."""
     pairs = [b.close(x, x.lots) for x in legs]
@@ -855,6 +895,9 @@ def build_approach(position: Position, chain: Sequence[ChainRow], spot: Decimal,
             trades, closed, after = _partial(b, legs, config.partial_close_percent)
         elif approach_id == "A-27":
             trades, closed, after = _cheap_shorts(b, legs, exits)
+        elif approach_id == "A-28" and found is None and (two := _expiring_side(position, spot)) is not None:
+            side = two[0]  # ADR-361: only the side expiring today, its sold leg and cover together
+            trades, closed, after = _close_side(b, legs, two[1], side)
         elif found is None or tested is None or untested is None:
             raise _refusal("adjust_needs_two_spreads")
         elif approach_id == "A-26":
@@ -869,10 +912,7 @@ def build_approach(position: Position, chain: Sequence[ChainRow], spot: Decimal,
         elif approach_id == "A-01":
             trades, after, closed = b.roll(found, PUT if tested == CALL else CALL, outward=False)
         elif approach_id == "A-28":
-            gone = {found.index[(tested, "short")], found.index[(tested, "wing")]}
-            pairs = [b.close(legs[i], legs[i].lots) for i in sorted(gone)]
-            trades, closed = [t for t, _ in pairs], [c for _, c in pairs]
-            after = [x for i, x in enumerate(legs) if i not in gone]
+            trades, closed, after = _close_side(b, legs, found, tested)
         elif approach_id == "A-29":
             cut = {found.index[(tested, "short")], found.index[(tested, "wing")]}
             short = legs[found.index[(tested, "short")]]

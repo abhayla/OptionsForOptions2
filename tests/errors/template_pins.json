@@ -2323,6 +2323,14 @@
     "sha256": "83d7afb8073da3c82fba6a643deee6d94be11d32a1e161947bcb2b0f9320fa0c",
     "reviewed": "owner read 2026-10-31 (accepted after independent screen, not read line by line)"
   },
+  "adjust_close_side_pair_unknown": {
+    "sha256": "e011813a7675e9569da006164f076a52db58f778043e712c79b06e1ad8287083",
+    "reviewed": "pending owner read"
+  },
+  "adjust_close_side_far_is_nearer": {
+    "sha256": "ca0bf7c53bbbe2166186e200dd5988825f5cbcac0d8be179045683b982e67641",
+    "reviewed": "pending owner read"
+  },
   "adjust_no_strike_both_types": {
     "sha256": "f78312644996de3491e6eae33d3c1aab436d1391f455b183c4efc9bd1ff57c28",
     "reviewed": "owner read 2026-10-31 (accepted after independent screen, not read line by line)"
