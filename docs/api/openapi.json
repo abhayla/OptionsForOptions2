@@ -23,6 +23,22 @@
             ],
             "title": "Escalated At"
           },
+          "exit_leg": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exit Leg"
+          },
+          "exit_leg_closed": {
+            "default": false,
+            "title": "Exit Leg Closed",
+            "type": "boolean"
+          },
           "fired_at": {
             "format": "date-time",
             "title": "Fired At",
@@ -18035,6 +18051,17 @@
             ],
             "title": "Below"
           },
+          "close_wing": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Close Wing"
+          },
           "contract_id": {
             "anyOf": [
               {
@@ -18238,6 +18265,15 @@
             ],
             "title": "Cancelled At"
           },
+          "closes_text": {
+            "anyOf": [
+              {},
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Closes Text"
+          },
           "contract_id": {
             "anyOf": [
               {
@@ -18371,6 +18407,11 @@
             "default": false,
             "title": "Waiting",
             "type": "boolean"
+          },
+          "waiting_continued": {
+            "default": false,
+            "title": "Waiting Continued",
+            "type": "boolean"
           }
         },
         "required": [
@@ -18472,6 +18513,13 @@
               "$ref": "#/components/schemas/TriggerOut"
             },
             "title": "Triggers",
+            "type": "array"
+          },
+          "wings": {
+            "items": {
+              "$ref": "#/components/schemas/WingOut"
+            },
+            "title": "Wings",
             "type": "array"
           }
         },
@@ -18850,6 +18898,30 @@
           "below"
         ],
         "title": "WatchOut",
+        "type": "object"
+      },
+      "WingOut": {
+        "additionalProperties": false,
+        "description": "ADR-257: an open sold leg whose stop may also close a wing (paper positions only).",
+        "properties": {
+          "contract_id": {
+            "title": "Contract Id",
+            "type": "integer"
+          },
+          "default": {
+            "title": "Default",
+            "type": "boolean"
+          },
+          "label": {
+            "title": "Label"
+          }
+        },
+        "required": [
+          "contract_id",
+          "label",
+          "default"
+        ],
+        "title": "WingOut",
         "type": "object"
       },
       "ofo_app__routes__adjustment_opportunities__GroupOut": {

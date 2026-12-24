@@ -106,7 +106,7 @@ def known_feed_default_reads(text: str, where: str) -> list[str]:
     the monitor have no request to read settings in). Exactly this one call is allowed, nothing else in the app."""
     if where != "paper_monitor.py":
         return []
-    return [p for p in quality_violations(text, where) if p.startswith("paper_monitor.py:68 read_snapshot()")]
+    return [p for p in quality_violations(text, where) if p.startswith("paper_monitor.py:71 read_snapshot()")]
 
 
 def quality_violations(source: str, where: str = "") -> list[str]:

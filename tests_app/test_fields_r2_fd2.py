@@ -191,6 +191,7 @@ async def test_the_real_read_of_exits_has_the_papers_shape_and_an_empty_list_whe
         assert real.status_code == HTTPStatus.OK, real.text
         empty = {"triggers": [], "already_set": False, "already_armed": [], "position_kind": "real",
                  "position_kind_text": real.json()["position_kind_text"], "stored_not_sent": True, "record": None,
+                 "wings": [],  # ADR-257: no close-its-wing box on a real position
                  "last_close_warning_text": None}  # ADR-335: said only when a stop saved now is past the last close
         assert real.json() == paper.json() == empty
         assert (await c.get("/real/strategies/999999999/triggers")).status_code == HTTPStatus.NOT_FOUND

@@ -48,6 +48,12 @@ const pastClose = ref('') // ADR-335: the server's warning for a stop saved past
 const above = ref('')
 const below = ref('')
 const stop = ref({}) // leg index -> { level, direction }
+// ADR-257: which sold legs may also close a wing is the server's answer only; here just the user's tick
+const wings = ref([])
+const ticks = ref({}) // contract id -> the user's own choice
+const wingsOf = (data) => (Array.isArray(data?.wings) ? data.wings : [])
+const wingOf = (l) => wings.value.find((w) => String(w.contract_id) === String(l.contractId)) ?? null
+const wingTicked = (w) => ticks.value[w.contract_id] ?? w.default === true
 
 const typed = (v) => String(v ?? '').trim()
 const stopOf = (i) => stop.value[i] ?? { level: '', direction: 'above' }
@@ -70,14 +76,19 @@ const armed = (match) => (triggers.value ?? []).some((t) => t.state === 'armed' 
 const isExit = (t) => t.kind === 'conditional_exit'
 // ADR-330 (70): a reached stop that waits to be set again, and what it waits for
 const waitingOf = (match) => (triggers.value ?? []).filter((t) => t.waiting === true && match(t))
-const againText = (list, what) => (list.length === 1
-  ? `It is set again once you continue (or after 5 minutes) and ${what} is ${list[0].direction === 'above' ? 'below' : 'above'} ${list[0].level_text}.`
-  : `Each is set again once you continue (or after 5 minutes) and ${what} is back across its level: ${list.map((t) => `${t.direction} ${t.level_text}`).join(', ')}.`)
+// once every one of them is answered, only the price is waited for (pending owner read)
+const againText = (list, what) => {
+  const when = list.every((t) => t.waiting_continued === true) ? 'once' : 'once you continue (or after 5 minutes) and'
+  return list.length === 1
+    ? `It is set again ${when} ${what} is ${list[0].direction === 'above' ? 'below' : 'above'} ${list[0].level_text}.`
+    : `Each is set again ${when} ${what} is back across its level: ${list.map((t) => `${t.direction} ${t.level_text}`).join(', ')}.`
+}
 const legGoneText = (l) => {
   if (props.kind !== 'real') return null
   const onLeg = (t) => t.kind === 'leg_stop' && String(t.contract_id) === String(l.contractId)
-  if (armed(onLeg)) return null
   const soon = waitingOf(onLeg)
+  // ADR-355 (pending owner read): another stop on the leg is armed, yet the reached one is not watching: say which
+  if (armed(onLeg)) return soon.length ? `Not watching now: ${soon.map((t) => `${t.direction} ${t.level_text}`).join(', ')}. ${againText(soon, 'the price')}` : null
   if (soon.length) return `No stop on this leg now. ${againText(soon, 'the price')}`
   const own = firedAt(onLeg)
   if (own) return `No stop on this leg now. Its stop was reached at ${istStamp(own)}.`
@@ -85,8 +96,9 @@ const legGoneText = (l) => {
   return exit ? `No stop on this leg now. The conditional exit was reached at ${istStamp(exit)}.` : null
 }
 const exitGoneText = computed(() => {
-  if (props.kind !== 'real' || armed(isExit)) return null
+  if (props.kind !== 'real') return null
   const soon = waitingOf(isExit)
+  if (armed(isExit)) return soon.length ? `Not watching now: ${soon.map((t) => `${t.direction} ${t.level_text}`).join(', ')}. ${againText(soon, props.underlying || 'the index')}` : null
   if (soon.length) return `No conditional exit now. ${againText(soon, props.underlying || 'the index')}`
   const at = firedAt(isExit)
   return at ? `No conditional exit now. One was reached at ${istStamp(at)}.` : null
@@ -100,8 +112,10 @@ const RISK_DEBOUNCE_MS = 400
 const risk = ref({}) // leg index -> { key, text }: the server's sentence for exactly that contract and level
 const riskKey = (leg) => `${leg.contractId}|${typed(stopOf(leg.index).level)}`
 const riskNow = (leg) => (risk.value[leg.index]?.key === riskKey(leg) && !stopReason(leg.index) ? risk.value[leg.index] : null)
-const riskText = (leg) => riskNow(leg)?.text ?? ''
-const riskLoading = (leg) => riskPending.value[leg.index] === riskKey(leg) && !riskText(leg) && !stopReason(leg.index)
+// ADR-257: the preview is the one-leg exit, so it is not shown while the wing is ticked
+const takesWing = (leg) => { const w = wingOf(leg); return !!w && wingTicked(w) }
+const riskText = (leg) => (takesWing(leg) ? '' : riskNow(leg)?.text ?? '')
+const riskLoading = (leg) => !takesWing(leg) && riskPending.value[leg.index] === riskKey(leg) && !riskText(leg) && !stopReason(leg.index)
 const riskLines = (leg) => riskNow(leg)?.lines ?? null
 // ADR-330 (55): the server's three lines, each printed on its own line as sent; anything but three non-empty texts is not used
 const threeLines = (v) => (Array.isArray(v) && v.length === 3 && v.every((x) => typeof x === 'string' && x !== '') ? v : null)
@@ -160,6 +174,7 @@ async function run(call, saving = false, notify = false) {
     const list = triggerListOf(data)
     if (list) {
       triggers.value = list
+      wings.value = wingsOf(data)
       pastClose.value = typeof data.last_close_warning_text === 'string' ? data.last_close_warning_text : ''
       if (notify) emit('changed')
       return data
@@ -201,12 +216,14 @@ async function reread() {
   if (busy.value) return
   const mine = gen
   try {
-    const list = triggerListOf((await api.get(path)).data)
+    const data = (await api.get(path)).data
+    const list = triggerListOf(data)
     if (mine !== gen) return // an action ran meanwhile: its answer is newer
     if (list) {
       const hadFired = (triggers.value ?? []).some((x) => x.state === 'fired')
       const firedBefore = new Set((triggers.value ?? []).filter((x) => x.state === 'fired').map((x) => x.id))
       triggers.value = list
+      wings.value = wingsOf(data)
       listError.value = ''
       if (list.some((x) => x.state === 'fired' && !firedBefore.has(x.id))) pastClose.value = '' // reached now: nothing left to warn of
       if (!hadFired && list.some((x) => x.state === 'fired')) emit('changed')
@@ -243,7 +260,8 @@ async function saveExit() {
 async function saveStop(leg) {
   if (stopReason(leg.index)) return
   const s = stopOf(leg.index)
-  const data = await run(() => api.post(path, { kind: 'leg_stop', contract_id: leg.contractId, direction: s.direction, level: typed(s.level) }), true, true)
+  const wing = wingOf(leg)
+  const data = await run(() => api.post(path, { kind: 'leg_stop', contract_id: leg.contractId, direction: s.direction, level: typed(s.level), ...(wing ? { close_wing: wingTicked(wing) } : {}) }), true, true)
   if (data) {
     saved.value = `${data.already_set || data.already_armed?.length ? 'Already set' : 'Saved'}: stop ${s.direction} ${levelShown(typed(s.level))}`
     if (stopOf(leg.index).level === s.level) setStop(leg.index, { level: '' }) // a newer level typed meanwhile stays
@@ -299,13 +317,14 @@ async function keep(t) {
       <div v-for="l in legs" :key="l.index" class="mt-1 flex flex-wrap items-center gap-2" :data-testid="`stop-row-${l.index}`">
         <span class="min-w-40">{{ l.label }}</span>
         <span v-if="legGoneText(l)" class="basis-full text-xs font-semibold" role="status" :data-testid="`stop-gone-${l.index}`">{{ legGoneText(l) }}</span>
-        <label class="flex items-center gap-1 text-xs" :data-testid="`stop-dirword-${l.index}`"><span>Stop when the price goes</span><select :value="stopOf(l.index).direction" class="rounded border border-line px-1 py-0.5" :data-testid="`stop-direction-${l.index}`" :aria-label="`Stop direction for ${l.label}`" @change="setStop(l.index, { direction: $event.target.value })">
+        <label class="flex items-center gap-1 text-xs" :data-testid="`stop-dirword-${l.index}`"><span>Stop when the price goes</span><select :value="stopOf(l.index).direction" class="rounded border border-line px-1 py-0.5" :data-testid="`stop-direction-${l.index}`" :aria-label="`Stop direction for ${l.label}`" @change="setStop(l.index, { direction: $event.target.value }); pastClose = ''">
           <option value="above">Above</option>
           <option value="below">Below</option>
         </select></label>
         <label class="flex items-center gap-1 text-xs" :data-testid="`stop-box-${l.index}`"><span>Stop price</span><input :value="stopOf(l.index).level" type="text" inputmode="decimal" placeholder="Stop price" class="w-24 rounded border border-line px-1 py-0.5" :data-testid="`stop-level-${l.index}`" :aria-label="`Stop price for ${l.label}`" @input="setStop(l.index, { level: $event.target.value }); pastClose = ''" /></label>
         <!-- FA2 item 4 (UX-A02, pending owner read): what the leg costs now, from the leg's own price; never a guess -->
         <span v-if="'ltpText' in l" class="text-xs text-ink-muted" :data-testid="`stop-cost-${l.index}`">{{ typeof l.ltpText === 'string' && l.ltpText ? `Costs now ${l.ltpText}` : 'Costs now: not priced' }}</span>
+        <label v-if="wingOf(l)" class="flex items-center gap-1 text-xs" :data-testid="`stop-wing-${l.index}`"><input type="checkbox" :checked="wingTicked(wingOf(l))" :data-testid="`stop-wing-box-${l.index}`" @change="ticks = { ...ticks, [l.contractId]: $event.target.checked }" /><span>{{ wingOf(l).label }}</span></label>
         <button type="button" class="rounded border border-line px-3 py-1" :disabled="busy || !!stopReason(l.index)" :data-testid="`stop-save-${l.index}`" @click="saveStop(l)">{{ busy ? 'Saving...' : 'Save' }}</button>
         <span class="block min-h-4 basis-full whitespace-pre-line text-xs text-ink-muted" :data-testid="`stop-risk-slot-${l.index}`"><span v-if="riskLoading(l)" :data-testid="`stop-risk-loading-${l.index}`">{{ PAPER_STOP_RISK_LOADING_TEXT }}</span><span v-else-if="riskText(l)" :data-testid="`stop-risk-${l.index}`"><template v-if="riskLines(l)"><span v-for="(t, n) in riskLines(l)" :key="n" class="block" :data-testid="`stop-risk-line-${l.index}-${n}`">{{ t }}</span></template><template v-else>{{ riskText(l) }}</template></span></span>
         <span class="block min-h-4 basis-full text-xs text-ink-muted" :data-testid="`stop-reason-slot-${l.index}`"><span v-if="stopReason(l.index) && typed(stopOf(l.index).level)" :data-testid="`stop-reason-${l.index}`">{{ stopReason(l.index) }}</span></span>
@@ -335,6 +354,7 @@ async function keep(t) {
           <span class="font-medium" data-testid="trigger-direction">{{ t.direction === 'above' ? 'Above' : t.direction === 'below' ? 'Below' : '' }}</span>
           <span data-testid="trigger-level">{{ t.level_text }}</span>
           <span class="rounded bg-surface-muted px-1" data-testid="trigger-state">{{ t.waiting ? 'waiting' : t.state }}</span>
+          <span v-if="t.state === 'armed' && t.closes_text" class="w-full text-xs text-ink-muted" data-testid="trigger-closes">{{ serverLegText(t.closes_text) }}</span>
           <span v-if="t.stored_not_sent === true" class="w-full text-xs font-semibold" data-testid="trigger-not-sent">{{ recordLineOf(t) }}</span>
           <button v-if="t.state === 'armed' || t.waiting === true" type="button" class="rounded border border-line px-2 py-0.5" :disabled="busy" :data-testid="`trigger-cancel-${t.id}`" @click="cancel(t)">Cancel</button>
           <template v-if="t.state === 'armed' && t.set_before_adjustment">

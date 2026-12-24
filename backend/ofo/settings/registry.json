@@ -966,7 +966,6 @@
     },
     {
       "key": "adjustments.stop_closes_wing",
-      "offered": false,
       "group": "Adjustment defaults",
       "label": "A stop on a sold leg also closes its wing",
       "unit": "choice",

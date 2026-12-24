@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import dataclasses
 import datetime
 import logging
 from collections.abc import Awaitable, Callable, Mapping, Sequence
@@ -41,11 +42,13 @@ from ofo.marketdata.quote import NormalizedQuote
 from ofo.outcome import read_snapshot
 from ofo.strategy.definition import display_contract
 from ofo.tracking import paper, stops
+from ofo.tracking.closing import Close, open_legs_to_close
 from ofo.tracking.orderbook import net_positions
 from ofo.tracking.paper_alert import ALERT_BODY_TEMPLATES, STOP_LINE_TEMPLATES, alert_body, stop_reason_at
 
 # may_act.market_open is the ONE market-open rule (#740); the settings-reader guard names this file by line number
 from ofo_app import actionable_alerts, may_act, monitoring_state, paper_exit, paper_store, tracked_contracts
+from ofo_app import paper_leg_stops as leg_stops
 from ofo_app import paper_trigger_store as triggers
 from ofo_app.live_push import LiveFeed
 from ofo_app.routes.outcome import SettingsReader, feed_scope, with_rate_in_force
@@ -185,6 +188,7 @@ class PaperMonitor:
         self._standing: list[int] = []  # the standing hold's fan-out handles (open paper legs + their indexes)
         self._watch: dict[str, list[_Watch]] = {}
         self._waiting: list[tuple[_Watch, datetime.datetime]] = []  # reached stops to set again
+        self._reached_at: dict[int, datetime.datetime] = {}  # when each was reached: no older price sets it again
         self._exits: list[_Watch] = []  # every armed index exit, whether or not a feed holds its index
         self._index_age: datetime.timedelta | None = None  # the index age rule in force
         self._index_age_at: float | None = None  # monotonic time it was last read
@@ -279,6 +283,7 @@ class PaperMonitor:
             self._waiting = [] if feed is None else [
                 (_Watch(x.armed, self._key_of(feed, x.armed, found)),
                  x.since if x.continued else x.since + REARM_AFTER) for x in waiting]
+            self._reached_at = {x.armed.trigger.id: x.since for x in waiting}
             extra.update(w.key for w, _ in self._waiting if w.key)
             self._exits = [_Watch(a, self._key_of(feed, a, found)) for a in armed]  # index exits AND leg stops
             live_ids = {w.armed.trigger.id for w in self._exits}
@@ -485,34 +490,40 @@ class PaperMonitor:
             if all(x.armed.trigger.id != t.id for x in await self._waiting_stops(session)):
                 return  # answered "exit", closed, replaced or set elsewhere meanwhile
             await triggers.add(session, t.strategy_id, triggers.NewTrigger(
-                t.kind, t.direction, t.level, contract_id=t.contract_id, underlying=t.underlying))
+                t.kind, t.direction, t.level, contract_id=t.contract_id, underlying=t.underlying,
+                close_wing=t.close_wing))
 
-    async def _rearm_pass(self, feed: LiveFeed, now: datetime.datetime) -> None:
+    async def _rearm_pass(self, feed: LiveFeed, now: datetime.datetime,
+                          readings: monitoring_state.Readings | None) -> None:
         """The polled reading of each reached stop whose waiting time is over (a tick is judged in ``on_quote``)."""
         for w, after in tuple(self._waiting):
             if now < after:
                 continue
             t = w.armed.trigger
-            reading = await (self._index_reading(feed, w.armed.underlying, now, None)
-                             if t.kind == "conditional_exit" else self._leg_reading(feed, w.key, now, None))
-            if reading is not None:
+            reading = await (self._index_reading(feed, w.armed.underlying, now, readings)
+                             if t.kind == "conditional_exit" else self._leg_reading(feed, w.key, now, readings))
+            # the worker's price is used only if it is not older than the fire (this feed's own quote is its latest)
+            if reading is not None and (reading.source == OWN_FEED
+                                        or reading.at >= self._reached_at.get(t.id, reading.at)):
                 await self._rearm_if_back(w, reading.value, now)
 
-    async def _rearm_if_back(self, w: _Watch, value: Decimal, now: datetime.datetime) -> None:
+    async def _rearm_if_back(self, w: _Watch, value: Decimal, now: datetime.datetime) -> bool:
         """ADR-330 (70), ADR-333 (proposed): set the reached stop again, at the same level, once the waiting time is
-        over and the price is back on the safe side (a price still past it would fire at once, over and over)."""
+        over and the price is back on the safe side (a price still past it would fire at once, over and over).
+        True: set."""
         a, t = w.armed, w.armed.trigger
         if stops.crossed(t, paper.Price(w.key, paper.LIVE, value, now)):
-            return
+            return False
         try:  # bounded like a fire: a held row lock never stalls the judging of every other stop
             await asyncio.wait_for(self._set_again(a), FIRE_TIMEOUT_SECONDS)
         except asyncio.CancelledError:
             raise
         except Exception as exc:  # noqa: BLE001 - rolled back: still waiting, tried again on the next reading
             log.error("paper trigger %s not set again: %s", t.id, type(exc).__name__)
-            return
+            return False
         self._waiting = [(x, after) for x, after in self._waiting if x.armed.trigger.id != t.id]
         self._dirty = True
+        return True
 
     async def on_quote(self, quote: NormalizedQuote) -> int:
         watching = self._watch.get(quote.instrument_id) or []
@@ -528,9 +539,19 @@ class PaperMonitor:
             return 0
         if price.price is None:  # a stale or missing price is not a reading
             return 0
+        again = False
         for w, after in waiting:
             if now >= after:
-                await self._rearm_if_back(w, price.price, now)
+                again = await self._rearm_if_back(w, price.price, now) or again
+        if again:  # the stop just set watches from the NEXT quote, which may be in this same batch
+            try:
+                await self.reload()
+            except asyncio.CancelledError:
+                raise
+            except Exception as exc:  # noqa: BLE001 - the next pass reads again
+                log.error("paper exits not read after a stop was set again: %s", type(exc).__name__)
+                self._dirty = True
+            watching = self._watch.get(quote.instrument_id) or []
         # a tick is one reading: the same judge as the polled reading (index exits and leg stops alike)
         return await self._exits_with_reading(watching, _Reading(price.price, quote.timestamp, "feed"), now,
                                               polled=False)
@@ -623,7 +644,7 @@ class PaperMonitor:
             judged = list(self._exits)
             client = _bus_client()
             readings = None
-            if client is not None and judged:  # the worker's prices: one read of its snapshot per pass
+            if client is not None and (judged or self._waiting):  # the worker's prices: one read of its snapshot per pass
                 await self._read_index_age()
                 readings = await monitoring_state.read_readings(client, now)
             groups: dict[tuple[str, str], list[_Watch]] = {}
@@ -638,7 +659,7 @@ class PaperMonitor:
                 elif reading.source != OWN_FEED:  # this feed's own quote is judged tick by tick (``on_quote``), once
                     fired += await self._exits_with_reading(group, reading, now, polled=True)
             self._report_blocked(judged, not_run)
-            await self._rearm_pass(feed, now)
+            await self._rearm_pass(feed, now, readings)
         self._report_not_applicable(not_run)  # FE4 (N3): the one place, whatever the branch (open, closed, no feed)
         await self._report_exits(judged, not_run, now)
         return fired
@@ -710,7 +731,7 @@ class PaperMonitor:
             if not position_kind.is_paper(kind):
                 self._skipped_not_paper(a)  # RA (Z2 T1): left armed, and said: never a silent skip
                 return None  # review F5: the kind is read again in the fire; unreadable = left armed
-            book = await paper_store.load(session, t.strategy_id)
+            book = await self._book_in_fire(session, a)
             open_net = {int(p.instrument_id): p.net_quantity
                         for p in net_positions([o.order.as_paper() for o in book], {}).positions if p.net_quantity}
             if not open_net:
@@ -718,8 +739,15 @@ class PaperMonitor:
             if t.kind == "leg_stop" and t.contract_id not in open_net:
                 return {"cancelled": set(await triggers.cancel(session, t.strategy_id, t.id)), "fired": set()}
             targets = [t.contract_id] if t.kind == "leg_stop" else sorted(open_net)
-            found = {c.contract_id: c for c in await tracked_contracts.resolve(session, targets)}
-            prices = self._exit_prices(feed, a, w, price, targets, found)
+            found = {c.contract_id: c for c in await tracked_contracts.resolve(
+                session, sorted(open_net) if t.close_wing else targets)}
+            # ADR-257: resolved at FIRE time from the open book; ``kept``: a wing another sold leg needs (ADR-345 (2))
+            wing, wing_quantity, kept = self._wing_now(t, open_net, found)
+            worker: dict[int, _Reading] = {}
+            if wing is not None:
+                targets.append(wing)
+                worker = await self._worker_leg_reading(wing, found, now)
+            prices = self._exit_prices(feed, a, w, price, targets, found, worker)
             if isinstance(prices, _NoPrice):  # a contract without a live price: not yet, the trigger stays armed
                 await self._tell_exit_not_run(session, a, prices, found, now)  # #732: once a day, never blocks
                 return None
@@ -730,6 +758,7 @@ class PaperMonitor:
             done = await paper_exit.exit_strategy(
                 session, user_ref=a.user_ref, strategy_id=t.strategy_id, kind="stop", prices=prices, placed_at=now,
                 only=[t.contract_id] if t.kind == "leg_stop" else sorted, reason=str(reason), trigger_id=t.id,
+                closes="locked" if wing is None else self._wing_closes(t.contract_id, wing, open_net, wing_quantity),
                 before_write=lambda: triggers.claim_fire(session, t.id),
                 write=lambda orders: paper_store.place(session, a.user_ref, t.strategy_id, orders, entry=None))
             if not isinstance(done, paper_exit.Exited):
@@ -742,7 +771,13 @@ class PaperMonitor:
             held_then = [o for o in done.book if o.order.trigger_id != t.id]
             net_then = {int(p.instrument_id): p.net_quantity
                         for p in net_positions([o.order.as_paper() for o in held_then], {}).positions if p.net_quantity}
-            line = await self._max_loss_line(session, a, t, held_then, net_then, prices, now, texts)
+            # ADR-257: the one-leg max-loss figure is not true once the wing went too, so no line then
+            line = None if wing is not None else await self._max_loss_line(
+                session, a, t, held_then, net_then, prices, now, texts)
+            if t.close_wing and wing is None:  # ADR-257: the message says why only the sold leg closed
+                why = "paper_stop_wing_kept" if kept else "paper_stop_wing_gone"
+                line = (render_explanation(why) if line is None
+                        else render_explanation(f"{why}_with_line", line=line))
             # ADR-330 (3b), owner Q2: the fired exit is an informational message (History + pop-up, never the bell),
             # raised through the one alert module in this same transaction
             values: dict[str, Any] = {"body": body} if line is None else {"body": body, "line": line}
@@ -752,6 +787,13 @@ class PaperMonitor:
                 restore={"body": ALERT_BODY_TEMPLATES, "line": STOP_LINE_TEMPLATES})
         self.fires += 1
         return {"fired": {t.id}, "cancelled": set()}
+
+    @staticmethod
+    async def _book_in_fire(session: Any, a: triggers.ArmedTrigger) -> Any:
+        if a.trigger.close_wing:  # ADR-257: the wing and both quantities are read and closed under the strategy lock
+            from ofo_app import strategy_store  # noqa: PLC0415 - late, like the kind reader
+            await strategy_store.lock_strategy(session, a.user_ref, a.trigger.strategy_id)
+        return await paper_store.load(session, a.trigger.strategy_id)
 
     def _skipped_not_paper(self, a: triggers.ArmedTrigger) -> None:
         """RA (Z2 review T1): the fire's own kind read said "not paper" (or could not answer) for a crossed stop. It
@@ -933,11 +975,50 @@ class PaperMonitor:
             return None
         return {"fired": set(), "cancelled": {t.id}}
 
+    @staticmethod
+    def _wing_now(t: stops.Trigger, open_net: Mapping[int, int],
+                  found: Mapping[int, tracked_contracts.TrackedContract]) -> tuple[int | None, int, bool]:
+        """(the wing to close, its units, a wing is open but another sold leg needs it)."""
+        if not t.close_wing:
+            return None, 0, False
+        legs = {cid: (Instrument(c.stored.listed.contract.instrument_type), c.stored.listed.contract.strike,
+                      c.stored.listed.contract.expiry) for cid, c in found.items() if c.stored is not None}
+        sold = t.contract_id
+        wing = leg_stops.wing_of(sold, open_net, legs)  # type: ignore[arg-type]
+        if wing is None:
+            return None, 0, leg_stops.nearest_wing(sold, open_net, legs) is not None  # type: ignore[arg-type]
+        return wing, leg_stops.wing_close_quantity(sold, wing, open_net, legs), False  # type: ignore[arg-type]
+
+    @staticmethod
+    def _wing_closes(sold: int, wing: int, open_net: Mapping[int, int], units: int) -> list[Close]:
+        """The sold leg whole, the wing by its spare units only (ADR-345 (2))."""
+        whole = open_legs_to_close(open_net, [sold, wing])
+        return [whole[0], dataclasses.replace(whole[1], quantity=units)]
+
+    async def _worker_leg_reading(self, contract: int, found: Mapping[int, tracked_contracts.TrackedContract],
+                                  now: datetime.datetime) -> dict[int, _Reading]:
+        """The worker's reading of one leg, as the sold leg may be judged on (``_leg_reading``); none: empty."""
+        client = _bus_client()
+        key = found[contract].feed_key
+        if client is None or key is None:
+            return {}
+        readings = await monitoring_state.read_readings(client, now)
+        held = None if readings is None else readings.leg(key, now)
+        if held is None or not _is_paise(held.value):
+            return {}
+        return {contract: _Reading(held.value, held.at, held.source)}
+
     def _exit_prices(self, feed: LiveFeed, a: triggers.ArmedTrigger, w: _Watch,  # noqa: PLR0913
                      price: paper.Price, targets: list[int],
-                     found: dict[int, tracked_contracts.TrackedContract]) -> dict[int, Decimal] | _NoPrice:
-        if a.trigger.kind == "leg_stop":
-            return {targets[0]: price.price} if price.price is not None else _NoPrice(targets[0])
+                     found: dict[int, tracked_contracts.TrackedContract],
+                     worker: Mapping[int, _Reading] | None = None) -> dict[int, Decimal] | _NoPrice:
+        given: dict[int, Decimal] = {}
+        if a.trigger.kind == "leg_stop":  # the stop's own leg at the tick; its wing (ADR-257) read below
+            if price.price is None:
+                return _NoPrice(targets[0])
+            given, targets = {targets[0]: price.price}, targets[1:]
+            if not targets:
+                return given
         keys = {c: found[c].feed_key for c in targets}
         for c, k in keys.items():
             if found[c].state != tracked_contracts.LIVE or k is None:
@@ -946,10 +1027,16 @@ class PaperMonitor:
         out: dict[int, Decimal] = {}
         for c, k in keys.items():
             p = answers.get(k)  # type: ignore[arg-type]
-            if p is None or not paper.is_live(p) or p.price is None:
+            own = p is not None and paper.is_live(p) and p.price is not None
+            other = (worker or {}).get(c)
+            # the newer of the two, as for the sold leg
+            if other is not None and (not own or p.at is None or other.at > p.at):  # type: ignore[union-attr]
+                out[c] = other.value
+            elif own:
+                out[c] = p.price  # type: ignore[union-attr, assignment]
+            else:
                 return _NoPrice(c)
-            out[c] = p.price
-        return out
+        return {**given, **out}
 
     @staticmethod
     def _index_now(feed: LiveFeed, underlying: str) -> paper.Price | None:

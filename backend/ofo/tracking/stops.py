@@ -42,6 +42,7 @@ class Trigger:
     level: Decimal
     contract_id: int | None = None  # leg_stop only
     underlying: str | None = None  # conditional_exit only
+    close_wing: bool = False  # ADR-257: leg_stop on a sold option only
 
     def __post_init__(self) -> None:
         if self.direction not in DIRECTIONS or self.kind not in KINDS:

@@ -24,9 +24,10 @@ from sqlalchemy import text
 
 from ofo_app import paper_store
 
-_TRIGGER_COLUMNS = "t.id, t.strategy_id, t.kind, t.direction, t.level, t.contract_id, t.underlying"
-_ADD = text("INSERT INTO public.paper_triggers (strategy_id, kind, contract_id, underlying, direction, level) "
-            "VALUES (:strategy_id, :kind, :contract_id, :underlying, :direction, :level) RETURNING id")
+_TRIGGER_COLUMNS = "t.id, t.strategy_id, t.kind, t.direction, t.level, t.contract_id, t.underlying, t.close_wing"
+_ADD = text("INSERT INTO public.paper_triggers (strategy_id, kind, contract_id, underlying, direction, level, "
+            "close_wing) VALUES (:strategy_id, :kind, :contract_id, :underlying, :direction, :level, :close_wing) "
+            "RETURNING id")
 _FOR = text(f"SELECT {_TRIGGER_COLUMNS}, t.created_at, t.fired_at, t.cancelled_at "  # noqa: S608 constant columns
             "FROM public.paper_triggers AS t WHERE t.strategy_id = :sid ORDER BY t.id")
 #: ``{scope}`` = ``scenario_mode.scope_clause("s")`` (IC e2e decision 4): the live monitor never arms a scenario
@@ -53,6 +54,8 @@ _CLAIM = text("UPDATE public.paper_triggers SET fired_at = clock_timestamp() "
 _CANCEL = text("UPDATE public.paper_triggers SET cancelled_at = clock_timestamp() "
                "WHERE strategy_id = :sid AND (CAST(:id AS BIGINT) IS NULL OR id = :id) "
                "AND fired_at IS NULL AND cancelled_at IS NULL RETURNING id")
+#: cancelled at the moment it was made: the mark of a row that only ends a wait (the Stops panel does not list it)
+_END_WAIT = text("UPDATE public.paper_triggers SET cancelled_at = created_at WHERE id = :id AND fired_at IS NULL")
 _ALERT = text("INSERT INTO public.paper_alerts (strategy_id, trigger_id, title, body) "
               "VALUES (:sid, :tid, :title, :body) RETURNING id")
 #: D-29: the alert readers and the mark-read write see this process's own strategies only (``{scope}`` =
@@ -103,7 +106,7 @@ class AlertRow:
 
 def _trigger(r: Any) -> Trigger:
     return Trigger(int(r.id), int(r.strategy_id), r.kind, r.direction, Decimal(r.level),
-                   None if r.contract_id is None else int(r.contract_id), r.underlying)
+                   None if r.contract_id is None else int(r.contract_id), r.underlying, bool(r.close_wing))
 
 
 @dataclass(frozen=True)
@@ -113,20 +116,21 @@ class NewTrigger:
     level: Decimal
     contract_id: int | None = None  # leg_stop
     underlying: str | None = None  # conditional_exit
+    close_wing: bool = False  # ADR-257
 
 
 async def add(conn: Any, strategy_id: int, new: NewTrigger) -> int:
     row = (await conn.execute(_ADD, {"strategy_id": strategy_id, "kind": new.kind, "contract_id": new.contract_id,
                                      "underlying": new.underlying, "direction": new.direction,
-                                     "level": new.level})).one()
+                                     "level": new.level, "close_wing": new.close_wing})).one()
     return int(row.id)
 
 
 async def end_wait(conn: Any, t: Any) -> None:
     """ADR-333 (proposed): the same stop saved already cancelled ends a reached stop's wait to be set again."""
     new = await add(conn, t.strategy_id, NewTrigger(t.kind, t.direction, t.level, contract_id=t.contract_id,
-                                                    underlying=t.underlying))
-    await cancel(conn, t.strategy_id, new)
+                                                    underlying=t.underlying, close_wing=t.close_wing))
+    await conn.execute(_END_WAIT, {"id": new})
 
 
 async def cancel(conn: Any, strategy_id: int, trigger_id: int | None = None) -> list[int]:
