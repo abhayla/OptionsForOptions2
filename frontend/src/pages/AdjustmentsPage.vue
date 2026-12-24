@@ -14,6 +14,7 @@
     <div v-show="screenTab === 'playbooks'" id="adj-panel-playbooks" role="tabpanel" aria-labelledby="adj-tab-playbooks">
     <header v-if="tradeId" class="rounded-lg border border-line bg-surface p-3">
       <p v-if="current" class="text-sm font-medium" data-testid="pb-trade-note">{{ current.name }}</p>
+      <MonitoringBadge :entry="monitoring.entryOf(+tradeId)" class="mt-1" />
     </header>
     <header v-else class="flex flex-wrap items-end gap-3 rounded-lg border border-line bg-surface p-3">
       <label class="flex flex-col gap-1 text-xs font-medium text-ink-muted">Strategy type
@@ -37,6 +38,7 @@
 
     <LoadFailed v-if="loadFailed && !refusal" class="mt-3" :text="LIST_FAILED_TEXT" prefix="pb-load" @retry="start" />
     <p v-if="refusal" class="mt-3 rounded-lg border border-error bg-error-soft px-3 py-2 text-sm text-error" role="alert" data-testid="pb-refusal">{{ refusal }}<button v-if="loadFailed" type="button" class="ml-2 rounded border border-line bg-surface px-2 py-1 text-xs font-medium text-ink" data-testid="pb-load-retry" @click="start">Retry</button></p>
+    <p v-if="nextStep" class="mt-1 px-3 text-sm text-error" data-testid="pb-refusal-next">{{ nextStep }}</p>
     <p v-if="notice" class="mt-3 rounded-lg border border-line bg-surface-muted px-3 py-2 text-sm" data-testid="pb-notice">{{ notice }}</p>
 
     <div v-if="current && work && tradeId" class="mt-3 flex flex-wrap items-end gap-2">
@@ -170,6 +172,8 @@
 </template>
 
 <script setup>
+import MonitoringBadge from '@/components/common/MonitoringBadge.vue'
+import { useMonitoringState } from '@/lib/monitoringState'
 import { computed, onMounted, ref } from 'vue'
 import LoadFailed from '@/components/common/LoadFailed.vue'
 import { LIST_FAILED_TEXT } from '@/lib/listFailed'
@@ -182,6 +186,7 @@ import SystemPlaybookAdmin from '@/components/adjustments/SystemPlaybookAdmin.vu
 import { PLAYBOOK_DELETE_CONFIRM_TEXT, PLAYBOOK_TEST_OUT_OF_V1_TEXT } from '@/lib/sharedStateText'
 import { PLAN_SAVE_TIMEOUT_MS } from '@/lib/adjustPlan'
 import { planSaveResult } from '@/lib/planSaveResult'
+import { serverNextAction } from '@/lib/serverText'
 import { STEPS, EXPIRY_KINDS, addStage, clone, dayRuleNotChecked, isDirty, labelMaps, refusalText, removeStage, ruleMembers, ruleWords, said, stagesOf, summaryLines,
   valuesOf, notRetired } from '@/lib/playbookEditor'
 
@@ -189,6 +194,7 @@ const route = useRoute()
 const tradeQuery = route?.query?.trade
 const tradeId = typeof tradeQuery === 'string' && /^[0-9]+$/.test(tradeQuery) ? tradeQuery : null
 const tradeRules = () => `/strategies/${tradeId}/adjustment-plan/rules`
+const monitoring = useMonitoringState(() => (tradeId ? [+tradeId] : [])) // REQ-115 AC-6 (issue 627)
 const SCREEN_TABS =[{ key: 'playbooks', label: 'Playbooks' }, { key: 'preferences', label: 'Adjustment settings' }]
 const screenTab = ref('playbooks')
 const types = ref([])
@@ -221,7 +227,10 @@ const approaches = computed(() => {
   return { applicable: a.applicable ?? [], off_in_playbook: a.off_in_playbook ?? [], greyed: a.greyed ?? [] }
 })
 const allApproaches = computed(() => [...approaches.value.applicable, ...approaches.value.off_in_playbook].filter(notRetired).sort())
-const fail = (err) => { refusal.value = refusalText(err) ?? err?.message ?? null }
+// ADR-331 (3): a refusal also says what to do next, in the server's own words; shown only beside its own sentence
+const refusedParts = ref(null)
+const nextStep = computed(() => (refusal.value && refusedParts.value?.what_happened === refusal.value ? serverNextAction(refusedParts.value) : null))
+const fail = (err) => { refusedParts.value = err?.parts ?? null; refusal.value = refusalText(err) ?? err?.message ?? null }
 // D-TD-2 (R2 FC2, board I-86): a failed LOAD (types, list, labels) says the one shared sentence with a Retry when the server sent no text of
 // its own; with the server's text its line stays and Retry sits beside it. A refused SAVE or DELETE is not a load and keeps its line.
 const loadFailed = ref(false)
@@ -319,7 +328,10 @@ const saveTrade = async () => {
   // plan-save-1127: the shared mapping: the server's rules, the server's reason, or "Not confirmed" (never re-sent)
   const out = await planSaveResult(async () => (await api.put(tradeRules(), { body: work.value }, { timeout: PLAN_SAVE_TIMEOUT_MS })).data, { markId: tradeId, readable: (pb) => !!pb && typeof pb === 'object' && !!pb.body && typeof pb.body === 'object' })
   if (out.kind === 'saved') show(out.value)
-  else refusal.value = out.text
+  else {
+    refusedParts.value = out.parts
+    refusal.value = out.text
+  }
 }
 const remove = () => { confirmingDelete.value = false; return act(() => api.delete(`/playbooks/${current.value.id}`), async (out) => { await loadList(); notice.value = out.message ? said(out.message) : null }) }
 

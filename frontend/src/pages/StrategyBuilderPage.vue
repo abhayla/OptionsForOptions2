@@ -35,6 +35,7 @@ import PaperConfirmDialog from '@/components/strategy/PaperConfirmDialog.vue'
 import ExitButton from '@/components/strategy/ExitButton.vue'
 import LoadFailed from '@/components/common/LoadFailed.vue'
 import { REAL_STORED_NOT_REFRESHED_TEXT, REAL_TAG_TEXT, basisTextFor, recordLineOf } from '@/lib/positionKind'
+import { isRunning, isUnknownStatus } from '@/lib/strategyStatus'
 import { ADD_UNKNOWN_TEXT, PAPER_REREAD_FAILED_TEXT, RETRY_LABEL, closedBannerFor } from '@/lib/sharedStateText'
 import {
   DISCARD_LABEL, PAPER_BOOK_UNMATCHED, PAPER_BOOK_UNREADABLE, PAPER_MODE_LABEL, PAPER_PENDING_UNREADABLE, PAPER_REREAD_DELAYS_MS, REVIEW_AND_ADD_LABEL, confirmRowsFor, paperOrdersFor, pendingText, readPaperBook,
@@ -87,7 +88,7 @@ import TargetBlock from '@/components/strategy/TargetBlock.vue'
 import { OPEN_LEGS_ONLY_BEFORE_CHARGES_TEXT, OPEN_LEGS_ONLY_TEXT, bookedFields, dateStops, debounced, firstExpiry, targetFields } from '@/lib/targetBlock'
 import { CHART_FLAGS, DEFAULT_CHOICE, choiceFields, matchesChoice } from '@/lib/scenarioChoice'
 import { contractName, istClock, istTime, nameFromPool, TIME_UNAVAILABLE } from '@/lib/displayFormat'
-import { summaryFigure } from '@/lib/summaryFigures'
+import { signedExact, summaryFigure } from '@/lib/summaryFigures'
 import { ORDER_PATH_OFF_SENTENCE } from '@/lib/orderPath'
 import { useCapabilities } from '@/lib/brokerCapabilities'
 import { useSettingsValues } from '@/stores/settingsValues'
@@ -156,6 +157,7 @@ else heldBack = builderHold.take()
 const legs = ref(heldBack ? heldBack.legs.map(({ capturing: _gone, ...l }) => l) : legsFromQuery())
 // GC-ADJ1 step 3 (REQ-156): `?adjust=<strategy id>` opens the approach compare instead of the builder's two columns.
 const adjustId = computed(() => (/^\d+$/.test(String(route.query.adjust ?? '')) ? String(route.query.adjust) : null))
+const adjustStrategyId = computed(() => { const id = adjustId.value; return id ? Number(id) : null })
 const pickedIds = computed(() => picksFromQuery(route.query.pick)) // the approaches ticked in the Review adjustment drawer
 const opportunityIds = computed(() => opportunitiesFromQuery(route.query.opp)) // GC-ADJ2 5: records the prepare acts on
 // REQ-163 AC-1: the suggestion records the prepared basket acted on travel in the URL (`acted=41,42`), so a reload between
@@ -244,10 +246,16 @@ const dateStopList = computed(() => dateStops(data.value?.valuation, firstExpiry
 // carries the target block, refreshed as prices move) and one REST request (the answer while the socket is not live).
 // Before, only REST carried the pick: a push (about once a second) cancelled the target request in flight and, carrying
 // no figures, marked the last ones "Stale", so in market hours a pick froze or was never answered.
-const loadSoon = debounced(() => {
+const pickWaiting = ref(false) // #607 R-27: a pick was made and its request has not left yet: the figures on screen are the pick before it
+const loadLater = debounced(() => {
+  pickWaiting.value = false // load() marks its own request pending in the same tick
   syncLive()
   load()
 })
+const loadSoon = () => {
+  pickWaiting.value = true
+  loadLater()
+}
 const pickTarget = (patch) => {
   targetPick.value = { ...targetPick.value, ...patch } // both back at spot / now: no target field is sent
   loadSoon()
@@ -712,7 +720,10 @@ async function recheckUnknownAdd() { // the builder's own reads of its unknown a
 const exitOrigin = ref(false) // the pending edits came from Exit all or a per-leg Exit; stays true until they are posted or discarded (ADR-328 (4))
 // P10: the strategy the Plan watch reads: the saved id, or in Drafts Mode (savedId stays null there) the paper book's own integer id
 const planWatchId = computed(() => (Number.isInteger(savedId.value) ? savedId.value : Number.isInteger(paper.value?.book?.strategy_id) ? paper.value.book.strategy_id : null))
-const monitoring = useMonitoringState(() => (planWatchId.value ? [planWatchId.value] : [])) // Lane Y item 1: one read
+// issue 627: the Compare view (?adjust=N) is a running trade too; only a trade the server calls Draft or Completed is left out (an unread one is kept)
+const compareWatchId = computed(() => { const row = bookRows.value[adjustId.value]; return adjustId.value && (isRunning(row) || isUnknownStatus(row)) ? adjustStrategyId.value : null })
+const monitoring = useMonitoringState(() => [adjustId.value ? compareWatchId.value : planWatchId.value].filter(Boolean)) // Lane Y item 1: one read
+const planUnwatched = computed(() => monitoring.entryOf(planWatchId.value)?.watch_state !== 'active') // no answer yet = not watched
 const paperTotal = computed(() => (paper.value ? paperPnlBlock(paper.value.book, paperBookFailed.value) : null))
 function reviewPending(fromExit = false, only = null, info = null) { // the "Review and add" button passes its click event: only `true` marks an Exit; `only`: ADR-330 (49), a leg's own exit rows
   if (editsPending.value) return // the orders are built from the legs: not while an edit is still on its way
@@ -836,20 +847,20 @@ const wholeTrade = computed(() => !!paperLeft.value && includeBooked.value)
 // #957 (ADR-338 proposed): the "?" sentences and Reward/Risk come from the SAME served object as the tiles beside them. An older paper
 // reply without them gives no sentence, never the open legs' own
 const tileWords = computed(() => (wholeTrade.value ? paper.value.book : data.value?.summary) ?? {})
-// ADR-341 (#959): the exact value under a Max Loss that is above zero carries the sign the server's own tile text has: a bare "4952.29"
-// under "Max loss" reads as a loss
-const signedWorst = (book) => (book.max_loss_text?.startsWith?.('+') && typeof book.max_loss === 'string' ? `+${book.max_loss}` : book.max_loss ?? null)
 // #957: the chart's 0-P&L marks sit on the drawn curve's own basis: the book's when the curve is the whole trade; the open legs' when it is
 // not (switch off, or the reply could not read the booked P&L); none when the curve has booked P&L in and the book's marks are not usable
 const chartBreakevens = computed(() => {
+  if (tilesHeld.value) return [] // #964: no mark while the tiles hold
   if (!data.value?.curve_includes_booked_text) return data.value?.summary?.breakevens ?? [] // the drawn curve decides, not the switch: a reply may be pending
   return wholeTrade.value ? paper.value.book.breakevens_curve ?? [] : []
 })
 // UX-B25: while an exit's outcome is unknown for THIS book the tiles' book figures are the book before it: not shown (the screen legs' own outcome speaks)
 const bookOutcomeUnknown = computed(() => !!exitUnknown.value && String(exitUnknown.value.id) === String(paper.value?.id))
-const paperCharges = computed(() => (paper.value && includeBooked.value && !bookOutcomeUnknown.value ? paperChargesOf(paper.value.book) : null)) // D-13/D-14: the charges of the tiles beside it: switch ON = the paper tiles (paid + close); OFF = the open-legs tiles, the plan's round trip at entry prices (data.charges_breakdown)
 // UX-B25: the book's figures are not known to belong to the legs on screen (the trade changed elsewhere, an add or exit was stored but not re-read, or an exit's outcome is unknown)
 const tilesHeld = computed(() => !!paper.value && (bookOutcomeUnknown.value || paperStale.value || paperContractsChanged.value))
+const paperCharges = computed(() => (paper.value && includeBooked.value && !tilesHeld.value ? paperChargesOf(paper.value.book) : null)) // D-13/D-14: the charges of the tiles beside it: switch ON = the paper tiles (paid + close); OFF = the open-legs tiles, the plan's round trip at entry prices (data.charges_breakdown)
+// #964: the plan's round trip is never a paper trade's charges while its own are the ones due: held, or Add Booked on (also when its reply has none)
+const planCharges = computed(() => (paper.value && (includeBooked.value || tilesHeld.value) ? null : data.value?.charges_breakdown ?? null))
 const paperLeft = computed(() => { // GC-ICFIX u124: after-charges forms, labelled (lib/paperDrafts paperLeftOf)
   const b = bookOutcomeUnknown.value ? null : paper.value?.book
   return b ? paperLeftOf(b, withAsOf(typeof b.pause_reason_text === 'string' && b.pause_reason_text.trim() !== '' ? b.pause_reason_text.trim() : null, b.as_of)) : null
@@ -1833,6 +1844,7 @@ const leaveGuard = useLeaveBuilder({
     <MarketClosedBanner v-if="closedBanner" class="mt-2" :prices-at="closedBanner.at" :server-text="closedBanner.text ?? null" />
     <p v-if="orderPathNotice" class="mt-2 text-sm text-ink-muted" data-testid="order-path-off-notice">{{ ORDER_PATH_OFF_SENTENCE }}</p>
 
+    <MonitoringBadge v-if="compareWatchId" :entry="monitoring.entryOf(compareWatchId)" class="mt-3" />
     <AdjustCompare v-if="adjustId" :key="adjustId" :strategy-id="adjustId" :picked="pickedIds" :opportunities="opportunityIds" :kind="adjustKind" @prepare="prepareApproach" />
     <div v-else class="mt-3 grid grid-cols-1 gap-4 min-[1100px]:grid-cols-[minmax(480px,572px)_minmax(0,1fr)]" data-testid="builder-columns">
       <div
@@ -1899,7 +1911,7 @@ const leaveGuard = useLeaveBuilder({
           :edits-settled="settledMark" @typing="typing = $event" @edit="editLeg" @edit-leg="openInPicker" @include-all="includeAll" @remove="removeLeg" @add-leg="focusPicker" @pick-chain="pickFromChain" @clear-all="clearAll" @undo-clear="undoClear"
         >
           <template #money>
-            <div v-if="showNumbers" :class="updating ? 'opacity-60' : ''"><MoneySummary class="!mt-0 !px-0" :net-premium="data.summary.net_premium ?? null" :charges="data.charges_breakdown ?? null" :paper-charges="paperCharges" :basis-text="basisTextFor(shownKind, data.summary.price_basis_text)" :plan-line="data.summary.plan_line ?? null" /></div>
+            <div v-if="showNumbers" :class="updating ? 'opacity-60' : ''"><MoneySummary class="!mt-0 !px-0" :net-premium="data.summary.net_premium ?? null" :charges="planCharges" :paper-charges="paperCharges" :basis-text="basisTextFor(shownKind, data.summary.price_basis_text)" :plan-line="data.summary.plan_line ?? null" /></div>
           </template>
         </LegList>
         <p v-if="editsPending" class="mt-2 text-sm text-ink-muted" role="status" data-testid="edits-pending-note">{{ EDITS_PENDING_TEXT }}</p>
@@ -2005,7 +2017,10 @@ const leaveGuard = useLeaveBuilder({
         <!-- GC-ICFIX 21 (X-7, ADR-259): a strategy with orders and no open leg (Completed) has no tracking panel; its history stays readable. Not strategyStatus.js: a practice strategy opens from GET /paper/strategies/{id}, which carries no status. -->
         <AdjustSteps v-if="paper && savedId && !showNumbers && state === 'no-draft' && !opening" :strategy-id="savedId" />
 
-        <div v-if="showNumbers" :class="updating || keptWhileLoading ? 'opacity-60' : ''" :data-updating="updating || keptWhileLoading ? 'true' : 'false'" data-testid="numbers">
+        <!-- issue 627: with no numbers on screen (loading, error, refused) the badge still shows; with numbers it sits above the tracking panel -->
+        <MonitoringBadge v-if="planWatchId && !paperCompleted && !showNumbers" :entry="monitoring.entryOf(planWatchId)" class="mt-4" />
+
+        <div v-if="showNumbers" :class="updating || pickWaiting || keptWhileLoading ? 'opacity-60' : ''" :data-updating="updating || pickWaiting || keptWhileLoading ? 'true' : 'false'" data-testid="numbers">
           <!-- UI study Region E: the data-health strip at the top of the summary, now only for stale legs and the
                from-entries labels. GC-UI step 3b (D-A42, ADR-202 (3)): the price data label ("estimated from spot",
                ADR-061: never silent) is one small label inside the summary beside the figures it qualifies
@@ -2032,9 +2047,10 @@ const leaveGuard = useLeaveBuilder({
             :max-loss="wholeTrade ? paper.book.max_loss_text ?? '-' : summaryFigure(data.summary, 'loss')"
             :max-profit-at-zero="(wholeTrade ? paper.book.max_profit_at_zero : data.summary.max_profit_at_zero) === true"
             :max-profit-exact="wholeTrade ? paper.book.max_profit ?? null : data.summary.max_profit ?? null"
-            :max-loss-exact="wholeTrade ? signedWorst(paper.book) : data.summary.worst_result_text ?? data.summary.max_loss ?? null"
+            :max-loss-exact="wholeTrade ? signedExact(paper.book.max_loss, paper.book.max_loss_text) : data.summary.worst_result_text ?? signedExact(data.summary.max_loss, data.summary.max_loss_display)"
             :breakevens="wholeTrade ? paper.book.breakevens_display ?? [] : data.summary.breakevens_display ?? []"
             :breakevens-exact="wholeTrade ? paper.book.breakevens ?? [] : data.summary.breakevens ?? []"
+            :max-profit-note="tileWords.max_profit_note_text ?? null"
             :what-can-i-make="tileWords.what_can_i_make ?? ''"
             :what-can-i-lose="tileWords.what_can_i_lose ?? ''"
             :where-i-start-losing="tileWords.where_do_i_start_losing ?? ''"
@@ -2111,12 +2127,12 @@ const leaveGuard = useLeaveBuilder({
           </ChartCard>
           <LowerCard :table="data.table" :legs="data.legs ?? null" :sd="data.standard_deviation ?? null" />
           <StrategyActions :saved-id="savedId" :execute-refusal="refusal" />
+          <MonitoringBadge v-if="planWatchId && !paperCompleted" :entry="monitoring.entryOf(planWatchId)" class="mt-4" />
           <TrackingPanel :kind="shownKind" :saved-id="savedId" :legs="data.legs ?? null" :shared="paper?.book ?? null" :shared-failed="paperBookFailed" :trade-mode="tradeMode" />
         </div>
         <!-- ADR-330 (57): a fully closed trade has no monitoring badge (its plan line is in the book panel). P10 (ADR-330 (13)): the Plan watch under the live P&L column, whatever the numbers state is (it is its own server read); it re-reads on the page's own book read (paper.book is replaced by each good read) -->
-        <MonitoringBadge v-if="planWatchId && !paperCompleted" :entry="monitoring.entryOf(planWatchId)" class="mt-4" />
         <!-- UX-A06: a settled trade keeps the box with the closed fact (nothing is read). UX-C3: while the page's own "Working out the outcome..." is the one loading line, the box keeps its rows but says nothing of loading (outcomeLoading) -->
-        <PlanWatch v-if="planWatchId" :strategy-id="planWatchId" :read-tick="paper?.book ?? null" :stale="paperBookFailed" :closed="paperCompleted" :outcome-loading="state === 'loading' && !showNumbers" class="mt-4" />
+        <PlanWatch v-if="planWatchId" :unwatched="planUnwatched" :strategy-id="planWatchId" :read-tick="paper?.book ?? null" :stale="paperBookFailed" :closed="paperCompleted" :outcome-loading="state === 'loading' && !showNumbers" class="mt-4" />
       </div>
     </div>
   </section>

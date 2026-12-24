@@ -3,8 +3,8 @@
 Technical call (builder, recorded in the report): A-23 is NOT added to ``approaches.APPROACH_IDS``: a column there is
 built, priced and compared as a trade, and A-23 has no trade and no After. It rides the same reply as its own block.
 
-The per-unit deltas are the engine's (``MarketInputs.leg_greeks``: ``chain_values.chain_model``, the figures the
-Compare's Greeks read); a chain row's own delta is used only for an ATM contract absent there. Nothing is priced here.
+The per-unit deltas are the engine's (``MarketInputs.leg_greeks``: ``chain_values.chain_model``, the unrounded
+figures the Compare's Greeks read), never a chain row's 4-decimal shown delta. Nothing is priced here.
 Answer states: every leg has a delta -> the figures; a leg with no delta (no IV) -> known False naming it (never 0);
 no ATM option with a delta -> the option figures None, the future figures still given.
 """
@@ -26,7 +26,7 @@ def _atm_delta(chain: Sequence[Any], greeks: Mapping[str, Any], kind: str,
         return None, None
     row = min(rows, key=lambda r: (abs(r.strike - spot), r.strike))
     g = greeks.get(row.tradingsymbol)
-    return row.strike, g.delta if g is not None else row.delta
+    return row.strike, None if g is None else g.delta
 
 
 def block(position: Any, chain: Sequence[Any], leg_greeks: Mapping[str, Any], spot: Decimal) -> dict[str, Any]:

@@ -139,6 +139,9 @@ class RequestFunds:
     the same failure for all of them and is NOT tried again (ADR-016 to ADR-019: no automatic retry)."""
 
     def __init__(self, limit: float = READ_TIMEOUT_SECONDS, *, first: bool = False) -> None:
+        #: #723: True = this unit of work never takes a basket's kept answer (ADR-099 is the planning screen's rule):
+        #: it reads Zerodha again. The background worker sets it; no screen does.
+        self.fresh = False
         self.first = first  # await the funds before any basket (set by a request that reads several baskets)
         self._flight: asyncio.Future | None = None
         self._opening: asyncio.Future | None = None
@@ -208,9 +211,10 @@ class OutcomeMargin:
                          funds: RequestFunds | None = None) -> Margin:
         """The cached margin of ``orders`` for ``session`` (its user and session id), read from Zerodha on a miss.
         No lock is held across the network read: a hit answers at once whatever another key is waiting for.
-        ``funds`` (D-36): the request's one available-funds read, shared by its basket reads."""
+        ``funds`` (D-36): the request's one available-funds read, shared by its basket reads; ``funds.fresh``: the
+        kept answer is not used, Zerodha is read (#723; a failed read answers as failed, never the older figure)."""
         key = (session, orders)
-        hit = self._cached(key)
+        hit = None if funds is not None and funds.fresh else self._cached(key)
         if hit is not None:
             return hit
         flight = self._inflight.get(key)

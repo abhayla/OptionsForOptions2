@@ -35,11 +35,11 @@ from ofo.charges.paper_charges import PaperFill, paper_charges
 from ofo.engine.extremes import ContractTerms
 from ofo.engine.extremes_charges import after_split
 from ofo.engine.legs import Action, Instrument, Leg
-from ofo.engine.orderbook import BookView
+from ofo.engine.orderbook import BookView, ClosedLeg
 from ofo.errors.explanations import render_explanation
 from ofo.instruments.models import FUTURE_TYPE
 from ofo.limits import INTEGER_MAX
-from ofo.money import PAISE, to_paise
+from ofo.money import PAISE, shown_price, to_paise
 from ofo.outcome import read_snapshot
 from ofo.outcome.price_text import price_text
 from ofo.strategy import stored_form as sf
@@ -72,6 +72,8 @@ from ofo_app.routes.paper import (
     UnpricedFields,
     after_charges,
     after_charges_fields,
+    closed_figures_row,
+    exit_text,
     paid_charges,
     split_fields,
 )
@@ -120,12 +122,26 @@ class TrackingLegOut(ApiModel):
     exited_at: datetime.datetime | None
     # GC-UI D-B48 (REQ-109 AC-2/AC-4, ADR-008): this leg's paper P&L from the one engine, exact to the paisa. Booked for
     # an exited leg (at its exit price, frozen), unbooked for an open live leg. All three are None - never 0 - when the
-    # leg has no figure (price not live, view paused, contract not live, not connected). Legs with a figure add up to
-    # booked + unbooked = the strategy's total.
+    # leg has no figure (price not live, view paused, contract not live, not connected). Legs with a figure and the
+    # ``earlier_legs`` beside them add up to booked + unbooked = the strategy's total.
     pnl: Money | None
     pnl_text: CatalogueText | None  # REQ-152 text of pnl: to the paisa, signed ("+5,053.75")
     pnl_kind: Literal["booked", "unbooked"] | None
     no_price_text: CatalogueText | None = None  # ADR-311: "no price" on an open leg with no figure
+
+
+class TrackingEarlierLegOut(ApiModel):
+    """#780 (ADR-321 (6)): a lifecycle of a contract that closed before the contract was opened again. Its own entry,
+    exit and booked, the legs table's own closed row; ``legs`` carries the contract since its last opening only."""
+    contract_id: int
+    contract_text: CatalogueText
+    side: Literal["BUY", "SELL"]  # the side that opened it
+    average_entry_text: CatalogueText
+    average_exit_text: CatalogueText
+    booked: Money
+    booked_text: CatalogueText
+    opened_at: datetime.datetime
+    closed_at: datetime.datetime
 
 
 class TrackingIndexOut(ApiModel):
@@ -187,6 +203,7 @@ class TrackingOut(AfterCharges, UnpricedFields):
     as_of: datetime.datetime | None
     answered_at: datetime.datetime
     legs: list[TrackingLegOut]
+    earlier_legs: list[TrackingEarlierLegOut] = Field(default_factory=list)  # #780: closes before a reopening, in order
     index: TrackingIndexOut | None
     breakevens: list[Money] | None
     detections: list[DetectionOut]
@@ -211,6 +228,7 @@ class TrackedStrategyOut(AfterCharges, UnpricedFields):
     booked_text: CatalogueText | None
     unbooked_text: CatalogueText | None
     legs: list[TrackingLegOut]
+    earlier_legs: list[TrackingEarlierLegOut] = Field(default_factory=list)  # #780: closes before a reopening, in order
 
 
 class TrackingListOut(ApiModel):
@@ -250,7 +268,7 @@ async def _load(db: Any, user_ref: str, strategy_id: int):
 class _Book:
     """One strategy's paper order book as the tracking reply reads it (GC-TP 1a part 4): its orders, one leg per
     contract (ofo.tracking.book) and that leg's stored contract id. started_at = the first order's time; prices_at =
-    the oldest leg's first order time (the old entry's oldest quote time)."""
+    the oldest ``entry_at`` of the legs shown (the old entry's oldest quote time)."""
 
     strategy_id: int
     orders: tuple[PaperOrder, ...]
@@ -270,7 +288,8 @@ class _Book:
 
     @property
     def exit_prices(self) -> dict[int, Decimal]:
-        return {i: leg.exit_price for i, leg in enumerate(self.legs) if leg.exit_price is not None}
+        """As shown (to the paisa): an average over several exits can be finer than the engine's ``Leg`` accepts."""
+        return {i: shown_price(leg.exit_price) for i, leg in enumerate(self.legs) if leg.exit_price is not None}
 
 
 def _book(strategy_id: int, stored: Sequence[paper_store.StoredOrder]) -> _Book | None:
@@ -306,27 +325,38 @@ def _after(bk: _Book, legs: list[paper.TrackedLeg], figures: BookView,  # noqa: 
 
 
 def _book_figures(bk: _Book, view: paper.TrackingView | None
-                  ) -> tuple[BookView, list[Decimal | None], dict[str, Decimal]]:
-    """REQ-109 AC-4: every figure from the one engine on the orders (ofo.engine.orderbook.net_positions), exact. The
-    open legs are priced only when the view is live (not paused, connected): a paused or unconnected view gives no
-    open leg a figure and no unbooked / total (AC-5); an exited leg keeps its booked figure."""
+                  ) -> tuple[BookView, list[Decimal | None], list[ClosedLeg], dict[str, Decimal]]:
+    """REQ-109 AC-4: every figure from the one engine on the orders (ofo.engine.orderbook), exact. The open legs are
+    priced only when the view is live (not paused, connected): a paused or unconnected view gives no open leg a figure
+    and no unbooked / total (AC-5); an exited leg keeps its booked figure."""
     prices = {} if view is None else {
         leg.instrument_id: view.legs[i] for i, leg in enumerate(bk.legs) if not leg.exited}
     money = strategy_money_view(bk.orders, prices, totals_priced=view is not None and not view.paused)
-    by_id = money.by_contract  # ADR-311: per leg, at the legs that have a price
-    # #725 (ADR-328 (3)): a leg's figure is the engine's own total for its contract (booked + unbooked, the same figure
-    # as the legs table), so an open leg keeps the booked part of an earlier closed lifecycle or partial exit; None
-    # while the open contract is unpriced (the engine gives no total then); an exited leg's total is its booked.
+    # #725, #780 (ADR-328 (3), ADR-321 (6)): a leg's figure is the legs table's: the engine's total of the contract
+    # since it was last opened (a partial exit's booked part is in it), at the legs that have a price (ADR-311); None
+    # while the open contract is unpriced; an exited leg's total is its booked. What closed before a reopening is a row.
+    split = money.lifecycle()
+    by_id = {p.instrument_id: p for p in split.positions}
+    last_close = {c.instrument_id: c for c in split.closed if by_id[c.instrument_id].net_quantity == 0}
+    earlier = [c for c in split.closed if last_close.get(c.instrument_id) is not c]
     pnls: list[Decimal | None] = [by_id[leg.instrument_id].total for leg in bk.legs]
-    return money.book, pnls, money.live  # every TOTAL (and the after-charges figures) stays paused, never a mix
+    return money.book, pnls, earlier, money.live  # every TOTAL (and the after-charges ones) stays paused, never a mix
+
+
+def _earlier_rows(earlier: list[ClosedLeg], bk: _Book, legs: list[paper.TrackedLeg], underlying: str) -> list[dict]:
+    by_id = {held.instrument_id: leg for held, leg in zip(bk.legs, legs, strict=True)}
+    return [{key: row[key] for key in TrackingEarlierLegOut.model_fields} for row in (
+        closed_figures_row(c, (underlying, leg.instrument, leg.strike, leg.expiry))
+        for c in earlier for leg in [by_id[c.instrument_id]])]
 
 
 def _figures(bk: _Book, legs: list[paper.TrackedLeg], view: paper.TrackingView | None,  # noqa: PLR0913
              reasons: list[paper.ContractReason | None], underlying: str, rates: ChargeRates | None) -> dict:
     """The per-leg rows and the paper figures shared by GET /strategies/{id}/tracking and GET /tracking. ``view`` None
     = not connected: booked is still known (the closing orders are stored), unbooked and total are not."""
-    figures, pnls, live = _book_figures(bk, view)
+    figures, pnls, earlier, live = _book_figures(bk, view)
     after = _after(bk, legs, figures, live, underlying, rates)
+    exits = bk.exit_prices
     rows = []
     for i, (leg, held) in enumerate(zip(legs, bk.legs, strict=True)):
         price = None if view is None else view.legs[i]
@@ -340,17 +370,18 @@ def _figures(bk: _Book, legs: list[paper.TrackedLeg], view: paper.TrackingView |
                      "current_price": None if price is None else price.price,
                      "current_price_display": None if price is None else price_text(price.price), "price_state": state,
                      "price_at": None if price is None else price.at,
-                     "exit_price": held.exit_price,
-                     "exit_price_display": None if held.exit_price is None else price_text(held.exit_price),
+                     "exit_price": exits.get(i),
+                     "exit_price_display": exit_text(exits[i], held.exit_fills) if done else None,
                      "exited_at": held.exited_at,
                      "pnl": _money(pnls[i]),
                      "pnl_text": None if pnls[i] is None else
                      render_explanation("summary_paisa_signed", amount=pnls[i]),
                      "pnl_kind": None if pnls[i] is None else "booked" if done else "unbooked",
                      "no_price_text": paper_reasons.no_price_text() if pnls[i] is None and not done else None})
+    held_rows = {"legs": rows, "earlier_legs": _earlier_rows(earlier, bk, legs, underlying)}
     if view is None:
         open_reasons = [r for i, r in enumerate(reasons) if not bk.legs[i].exited]
-        return {"legs": rows, "state": "NOT_CONNECTED", "pause_reason": next((r for r in open_reasons if r), None),
+        return held_rows | {"state": "NOT_CONNECTED", "pause_reason": next((r for r in open_reasons if r), None),
                 "as_of": None, "total": None, "unbooked": None, "booked": _money(figures.booked)} | after
     state = "EXITED" if view.exited else "PAUSED" if view.paused else "LIVE"
     named = [(display_contract((underlying, legs[u.index].instrument, legs[u.index].strike, legs[u.index].expiry)),
@@ -358,7 +389,7 @@ def _figures(bk: _Book, legs: list[paper.TrackedLeg], view: paper.TrackingView |
     unpriced = {"unpriced_legs": [{"leg_index": u.index, "contract_text": n, "expired": u.expired}
                                   for u, (n, _) in zip(view.unpriced, named, strict=True)],
                 "unpriced_text": paper_reasons.unpriced_text(named)}
-    return {"legs": rows, "state": state, "pause_reason": view.pause_reason, "as_of": view.as_of,
+    return held_rows | {"state": state, "pause_reason": view.pause_reason, "as_of": view.as_of,
             "total": _money(figures.total), "booked": _money(figures.booked),
             "unbooked": _money(figures.unbooked)} | after | unpriced
 
@@ -425,7 +456,8 @@ def _legs_of(bk: _Book, contracts: Sequence[tracked_contracts.TrackedContract]) 
         future = contract.instrument_type == FUTURE_TYPE
         legs.append(paper.TrackedLeg(found.identity, Action(held.side), Instrument(contract.instrument_type),
                                      None if future else contract.strike, contract.expiry, held.quantity,
-                                     held.average.quantize(PAISE), held.entry_at))
+                                     shown_price(held.average) if held.exited else held.average.quantize(PAISE),
+                                     held.entry_at))
     return legs, tracked_contracts.reasons(contracts)
 
 

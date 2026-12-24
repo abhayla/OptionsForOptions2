@@ -53,6 +53,8 @@ _CLAIM = text("UPDATE public.paper_triggers SET fired_at = clock_timestamp() "
 _CANCEL = text("UPDATE public.paper_triggers SET cancelled_at = clock_timestamp() "
                "WHERE strategy_id = :sid AND (CAST(:id AS BIGINT) IS NULL OR id = :id) "
                "AND fired_at IS NULL AND cancelled_at IS NULL RETURNING id")
+#: cancelled at the moment it was made: the mark of a row that only ends a wait (the Stops panel does not list it)
+_END_WAIT = text("UPDATE public.paper_triggers SET cancelled_at = created_at WHERE id = :id AND fired_at IS NULL")
 _ALERT = text("INSERT INTO public.paper_alerts (strategy_id, trigger_id, title, body) "
               "VALUES (:sid, :tid, :title, :body) RETURNING id")
 #: D-29: the alert readers and the mark-read write see this process's own strategies only (``{scope}`` =
@@ -64,7 +66,8 @@ _ALERTS_SQL = ("SELECT a.id, a.strategy_id, a.trigger_id, a.created_at, a.title,
 _UNREAD_SQL = ("SELECT count(*) FROM public.paper_alerts AS a JOIN public.strategies AS s ON s.id = a.strategy_id "
                "WHERE s.user_ref = :user_ref AND s.deleted_at IS NULL AND a.read_at IS NULL AND {scope}")
 _READ_ALL_SQL = ("UPDATE public.paper_alerts AS a SET read_at = clock_timestamp() FROM public.strategies AS s "
-                 "WHERE s.id = a.strategy_id AND s.user_ref = :user_ref AND a.read_at IS NULL AND {scope}")
+                 "WHERE s.id = a.strategy_id AND s.user_ref = :user_ref AND s.deleted_at IS NULL "
+                 "AND a.read_at IS NULL AND {scope}")
 
 
 def _scoped(sql: str) -> tuple[Any, dict]:
@@ -126,7 +129,7 @@ async def end_wait(conn: Any, t: Any) -> None:
     """ADR-333 (proposed): the same stop saved already cancelled ends a reached stop's wait to be set again."""
     new = await add(conn, t.strategy_id, NewTrigger(t.kind, t.direction, t.level, contract_id=t.contract_id,
                                                     underlying=t.underlying))
-    await cancel(conn, t.strategy_id, new)
+    await conn.execute(_END_WAIT, {"id": new})
 
 
 async def cancel(conn: Any, strategy_id: int, trigger_id: int | None = None) -> list[int]:
