@@ -24,11 +24,13 @@ Known bypasses (out of the threat model today): until sign-in exists ``require_u
 from __future__ import annotations
 
 import datetime
+from collections.abc import Mapping
 from decimal import Decimal
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Query
 from ofo.errors.explanations import render_explanation
+from ofo.errors.slots import INT_ABS_MAX
 from pydantic import (
     AwareDatetime,
     BaseModel,
@@ -46,6 +48,7 @@ from ofo_app.api_models import ApiModel, CatalogueText, Identifier, InstrumentId
 from ofo_app.db import get_db
 from ofo_app.errors import ClosedRoute
 from ofo_app.routes.broker import current_user_ref
+from ofo_app.routes.outcome import check_lots, get_calc_settings
 from ofo_app.underlying import Underlying
 
 router = APIRouter(route_class=ClosedRoute)
@@ -53,7 +56,7 @@ Db = Annotated[AsyncSession, Depends(get_db)]
 
 #: the builder's own cap is 20 legs (ofo.strategy.definition.MAX_LEGS); Drafts Mode may hold staged legs beside the net
 MAX_DRAFT_LEGS = 40
-_MAX_LOTS = 100_000  # a size bound only; the real lots limit is enforced by the routes that price and place
+_MAX_LOT_SIZE = 100_000  # a size bound on a contract's lot size (units per lot), which is not a lots count
 _MAX_ID = 2**62
 
 
@@ -74,8 +77,12 @@ Token = Annotated[str, StringConstraints(strict=True, pattern=r"^[A-Za-z0-9_\-.]
 Instrument = Annotated[str, StringConstraints(strict=True, pattern=r"^[A-Z][A-Z_]{0,15}:[0-9]{1,12}$")]
 LinkMark = Annotated[str, StringConstraints(strict=True, pattern=r"^[0-9a-f]{8}$")]
 RowId = Annotated[StrictInt, Field(gt=0, lt=_MAX_ID)]
-Lots = Annotated[StrictInt, Field(gt=0, le=_MAX_LOTS)]
+LotSize = Annotated[StrictInt, Field(gt=0, le=_MAX_LOT_SIZE)]
 Side = Literal["BUY", "SELL"]
+
+
+def _stamp(writer: Writer, seq: Seq) -> store.Stamp:
+    return store.Stamp(writer, seq)
 
 
 class _Strict(BaseModel):
@@ -90,10 +97,10 @@ class DraftLegIn(_Strict):
     expiry: datetime.date | None
     instrument_type: Literal["CE", "PE", "FUT"] | None
     strike: Price | None
-    lot_size: Lots | None
+    lot_size: LotSize | None
     action: Side
-    lots: Lots | None
-    base_lots: Lots | None
+    lots: StrictInt | None = Field(gt=0, le=INT_ABS_MAX)  # cap: limits.max_lots (check_lots)
+    base_lots: StrictInt | None = Field(gt=0, le=INT_ABS_MAX)
     included: StrictBool
     planned_entry: Price | None
     captured_at: AwareDatetime | None
@@ -108,7 +115,7 @@ class DraftLegIn(_Strict):
 class NetRowIn(_Strict):
     contract_id: RowId
     action: Side
-    lots: Lots
+    lots: StrictInt = Field(gt=0, le=INT_ABS_MAX)  # the paper book's own lots: may be over a lowered limit
 
 
 class DraftIn(_Strict):
@@ -219,8 +226,10 @@ async def read_draft(db: Db, user: User, subject: Subject | None = None) -> Draf
 
 
 @router.put("/api/builder/draft", response_model=DraftAnswerOut)
-async def write_draft(body: DraftIn, db: Db, user: User, writer: Writer, seq: Seq) -> DraftAnswerOut:
-    await store.write_draft(db, user, _subject(body), body.model_dump(mode="json"), stamp=store.Stamp(writer, seq))
+async def write_draft(body: DraftIn, db: Db, user: User, stamp: Annotated[store.Stamp, Depends(_stamp)],
+                      calc_settings: Annotated[Mapping[str, Decimal], Depends(get_calc_settings)]) -> DraftAnswerOut:
+    check_lots([n for x in body.legs for n in (x.lots, x.base_lots) if n is not None], calc_settings)  # REQ-167 AC-5
+    await store.write_draft(db, user, _subject(body), body.model_dump(mode="json"), stamp=stamp)
     await db.commit()
     return DraftAnswerOut(state="stored", reason=None, draft=None)
 

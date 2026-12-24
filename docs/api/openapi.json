@@ -4931,7 +4931,7 @@
             "anyOf": [
               {
                 "exclusiveMinimum": 0.0,
-                "maximum": 100000.0,
+                "maximum": 1000000000.0,
                 "type": "integer"
               },
               {
@@ -5042,7 +5042,7 @@
             "anyOf": [
               {
                 "exclusiveMinimum": 0.0,
-                "maximum": 100000.0,
+                "maximum": 1000000000.0,
                 "type": "integer"
               },
               {
@@ -8725,7 +8725,7 @@
           },
           "lots": {
             "exclusiveMinimum": 0.0,
-            "maximum": 100000.0,
+            "maximum": 1000000000.0,
             "title": "Lots",
             "type": "integer"
           }

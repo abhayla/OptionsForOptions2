@@ -188,6 +188,19 @@ async def test_the_body_is_a_strict_whitelist(conn, body):
         assert await _stored(conn) == []
 
 
+@pytest.mark.parametrize("over", ["lots", "base_lots"])
+async def test_a_draft_above_the_lots_limit_setting_is_refused_and_the_book_key_is_not(conn, over):
+    """REQ-167 AC-5: the one shared check against ``limits.max_lots``; ``net_key`` is the paper book's own data."""
+    async with _client(conn) as c:
+        r = await c.put(DRAFT, **_put(_draft(legs=[_leg(**{over: 100_000})])))
+        assert r.status_code == HTTPStatus.UNPROCESSABLE_ENTITY, r.text
+        assert r.json()["what_happened"].startswith("A leg can hold at most 100 lots"), r.text
+        assert await _stored(conn) == []
+        held = [{"contract_id": 1, "action": "BUY", "lots": 100_000}]  # held before the limit was lowered
+        r = await c.put(DRAFT, **_put(_draft(paper_id=9, net_key=held)))
+        assert r.status_code == HTTPStatus.OK, r.text
+
+
 @pytest.mark.parametrize("stored", [{"legs": "gone"}, {"version": 2}, _draft(legs=[_leg(ltp="1")])])
 async def test_an_unreadable_stored_draft_says_so_and_is_not_wiped(conn, stored):
     await conn.execute(text("INSERT INTO public.user_builder_state (user_ref, kind, subject, body) "
