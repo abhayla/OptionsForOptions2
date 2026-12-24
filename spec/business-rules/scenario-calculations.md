@@ -58,11 +58,13 @@ calculation engine.
   Reward/Risk all move by the same flat amount (issue #957, ADR-338 proposed): that spread @ 50/50 with −₹5,000 booked
   and ₹47.71 of charges loses at most ₹5,047.71, below 23,067.30, not "at no level". When the worst result
   is above zero, Max Loss is 0 while building and the signed worst result after the trade is placed (ADR-341): the
-  ₹50 / ₹60 spread above shows 0, then **+702.29**. As built, "placed" is a paper trade; a real position has no paper
-  book and keeps 0. Proposed, pending owner read (ADR-354): the adjustment review shows 0; the sentence and the
+  ₹50 / ₹60 spread above shows 0, then **+702.29**. As built this covers a paper trade and a real position typed in as
+  "Held at my broker" (ADR-292: it keeps its own book); a real trade sent from the app keeps 0 until its open legs at
+  the Zerodha fill prices, booked P&L and reconciliation state can be read together (ADR-016 to ADR-019). Proposed,
+  pending owner read (ADR-354): the adjustment review shows 0; the sentence and the
   Reward/Risk reason beside a placed trade's Max Loss say the same signed result; when the charges are not priced (one
   open leg without a live price is enough) the figure stays signed and the sentence says "before charges and taxes";
-  with "Add Booked P&L" off the open legs follow the same rule only while they are exactly the open paper fills and
+  with "Add Booked P&L" off the open legs follow the same rule only while they are exactly the book's open fills and
   their charges are priced, else 0; with it on, an edited leg set still shows the saved trade's figure; booked P&L that
   could not be read never makes Max Loss a profit. Breakevens are
   reported only above 0. Every derived level (breakevens, after-charges breakevens, loss-region edges) is rounded half-even to 0.01 points at its one producer, so no level finer than

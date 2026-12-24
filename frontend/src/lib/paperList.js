@@ -7,7 +7,7 @@ import { plainName } from '@/lib/saveDraft'
 import { contractName, nameFromPool, CONTRACT_UNAVAILABLE } from '@/lib/displayFormat'
 import { UNREADABLE_TEXT, EXITED_TEXT, afterFigure } from '@/lib/tracking'
 import { isoMillis, istTime, noteShownDate } from '@/lib/displayFormat'
-import { LAST_CLOSE_LABEL } from '@/lib/paperDrafts'
+import { LAST_CLOSE_LABEL, worstResultText } from '@/lib/paperDrafts'
 import { HELD_NOT_CONNECTED_TEXT, HELD_PAUSED_TEXT, PAUSED_TEXT as PAPER_PAUSED, NOT_CONNECTED_TEXT as PAPER_NOT_CONNECTED, listIsStale } from '@/lib/priceState'
 
 const WORDS = ['Draft', 'Running', 'Completed']
@@ -114,7 +114,7 @@ function readSummary(s) {
     extremesBasis: text(s.extremes_charges_text),
     // D-14 (ADR-320 (2)): on the trade's expiry day only, the server's "If held to expiry" Max profit; null other days
     maxProfitHold: text(s.max_profit_hold_text),
-    maxLoss: loss.text, maxLossReason: loss.reason,
+    maxLoss: loss.text, maxLossReason: loss.reason, worstText: worstResultText(s), // ADR-341: only beside a Max Loss above zero
     greeks: greeksOk ? { legs, net, basis: text(g.basis_text) } : null, // D-63: "summed across 2 expiries" as sent
     greeksReason: greeksOk ? null : (s.state === 'PAUSED' && s.greeks_reason === 'prices_not_live' ? withAsOf(absent(s.greeks_reason_text), s.as_of) : absent(s.greeks_reason_text)),
   }

@@ -23,7 +23,9 @@ The same answer approves the rest of ADR-354, unless you change a line:
    open legs and their charges are priced; otherwise 0.
 4. With "Add Booked P&L" on, Max Loss stays the saved trade's while you edit legs, for example +4,952.29, not 0.
 5. Booked P&L that could not be read never makes Max Loss a profit; it shows 0.
-6. All of this is for paper trades. Max Loss of a real position stays as it was.
+6. All of this is for paper trades and for real positions you type in as "Held at my broker". On Positions and Live
+   Strategies, which have no "?", the sentence is printed under the figure. A real trade sent from the app still shows
+   0: the app cannot yet read its fill prices, booked P&L and match with Zerodha together.
 
 Spec basis: ADR-341 (your answer); ADR-263 (a paper trade's figures are after charges, or say "before charges");
 ADR-209 (the switch); ADR-082 (2); ADR-071 (a zero must not read as no risk); ADR-003. The spec says nothing about the
