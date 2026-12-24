@@ -374,9 +374,9 @@ async def close_by_system(conn: Any, user_ref: str, strategy_id: int, reason: st
         for row in rows:
             if chosen is not None and row[0] not in chosen:
                 continue
-            # ADR-330 (70): a reached stop asks until answered; "no plan / not watched" says nothing about it (the
-            # Stops panel needs no plan). It still closes with the trade or the contract
-            if reason == pb.LAPSE_NOT_MONITORED and row[4] == "real_stop_fired":
+            # ADR-330 (70), (46): a reached stop and the side-closed question ask until answered; "no plan / not
+            # watched" says nothing about them (neither is a plan rule). Both still close with the trade or the contract
+            if reason == pb.LAPSE_NOT_MONITORED and row[4] in ("real_stop_fired", kinds.SIDE_CLOSED):
                 continue
             await pb.lapse(conn, user_ref, row[0], reason, answer=kinds.CLOSED_BY_SYSTEM, answered_at=at)
             closed.append(await _get(conn, user_ref, row[0]))

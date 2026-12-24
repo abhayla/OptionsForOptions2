@@ -860,13 +860,26 @@ class GateBatch:
     queued_at: datetime.datetime | None = None  # the worker clock at the step (the oldest one's age is logged)
 
 
+@dataclass(frozen=True)
+class Unplanned:
+    """A tracked strategy with NO plan: nothing of it is watched (ADR-330 (11)), but the side-closed question is still
+    asked (ADR-330 (46)). It holds only what that question and the expiry lapse read."""
+
+    user_ref: str
+    strategy_id: int
+    tracked: Any  # routes.adjustment.Tracked
+
+
 class Listed(list):
     """The lister's answer (#636 r6 review): the strategies listed, and ``unread`` = the ids whose read RAISED (the
-    database down, a bad row). An unread strategy did not leave the list: its queued gate events are kept."""
+    database down, a bad row). An unread strategy did not leave the list: its queued gate events are kept.
+    ``unplanned`` = the tracked strategies with no plan: not monitored, only asked about a closed side."""
 
-    def __init__(self, items: Iterable[Watched] = (), unread: Iterable[int] = ()) -> None:
+    def __init__(self, items: Iterable[Watched] = (), unread: Iterable[int] = (),
+                 unplanned: Iterable[Unplanned] = ()) -> None:
         super().__init__(items)
         self.unread = frozenset(unread)
+        self.unplanned = tuple(unplanned)
 
 
 #: ADR-237 (3) promises an intraday record within 10 s of its close: a queued event older than this is logged once
@@ -1219,8 +1232,9 @@ class Worker:
         today = self._clock().astimezone(IST).date()
         for past in [k for k in self.kinds if k[1] < today]:  # FE2 item 7: no record of an expiry that has gone by
             del self.kinds[past]
-        await self._lapse_expired_all(monitors, today)
-        await self._raise_side_closed_all(monitors)
+        asked = [*monitors, *getattr(monitors, "unplanned", ())]  # ADR-330 (46): with or without a plan
+        await self._lapse_expired_all(asked, today)
+        await self._raise_side_closed_all(asked)
         for w in monitors:
             if _position_changed(old.get(w.strategy_id), w):
                 # ADR-330 (3): an adjustment basket closes no open alert (only the user's answer, the trade closing or
@@ -1249,7 +1263,7 @@ class Worker:
         self._monitoring.forget_unlisted({w.strategy_id for w in monitors} | set(getattr(monitors, "unread", ())))
         log.info("background: %s strategies monitored", len(self.monitors))
 
-    async def _lapse_expired_all(self, monitors: list[Watched], today: datetime.date) -> None:
+    async def _lapse_expired_all(self, monitors: list[Watched | Unplanned], today: datetime.date) -> None:
         """D-30: records of expired contracts lapse (the one writer, ADR-237 (6)); a failure is contained per strategy,
         logged and retried at the next re-list (as ``_lapse_exited``), so the others and the rebuild go on."""
         for w in monitors:
@@ -1261,8 +1275,9 @@ class Worker:
                               w.strategy_id)
                 _keep_recent(self.errors, (w.strategy_id, type(exc).__name__))
 
-    async def _raise_side_closed_all(self, monitors: list[Watched]) -> None:
-        """ADR-330 (2): each listed strategy that lost one side of its entry condor gets its one side_closed alert; a
+    async def _raise_side_closed_all(self, monitors: list[Watched | Unplanned]) -> None:
+        """ADR-330 (2), (46): each tracked strategy, with or without a plan, that lost one side of its entry condor gets
+        its one side_closed alert; a
         failure is contained per strategy and retried at the next re-list. A gate store without the method (a test
         double) raises nothing."""
         raiser = getattr(self._gate_store, "raise_side_closed", None)
@@ -2504,7 +2519,7 @@ async def owner_lister(provider: Any, gate: Any = None,
     )
     from ofo_app.db import get_sessionmaker  # noqa: PLC0415
     from ofo_app.live_market import OWNER_REF  # noqa: PLC0415
-    out, unread = Listed(), set()
+    out, unread, unplanned = Listed(), set(), []
     # one session at a time (#636 r4 connection budget): ``read_tracked`` opens its own session, so the list's session
     # is closed before it and the playbook lookup gets a fresh one after it (never two connections held at once)
     async with held(gate, GATE_REBUILD), get_sessionmaker()() as db:
@@ -2547,12 +2562,13 @@ async def owner_lister(provider: Any, gate: Any = None,
             continue
         if resolved.body is None:  # ADR-330 (11): no plan = nothing watched; a DEFINITE answer (a failed read raised)
             async with held(gate, GATE_REBUILD), get_sessionmaker()() as db:  # its open alerts close: not_monitored
-                await _lapse_exited(db, OWNER_REF, s.id, "not_monitored")
+                await _lapse_exited(db, OWNER_REF, s.id, "not_monitored")  # the side-closed question stays (46)
+            unplanned.append(Unplanned(OWNER_REF, s.id, tracked))
             continue
         out.append(Watched(OWNER_REF, s.id, tracked, resolved.body, resolved.is_system, OWNER_REF,
                            resolved.strategy_layer, facts, resolved=resolved, charge_rates=rates,
                            regime=await regimes.read(tracked.position.underlying), basket_facts=baskets))
-    return Listed(out, unread)
+    return Listed(out, unread, unplanned)
 
 
 async def _baskets_in(db: Any, sid: int) -> dict:
