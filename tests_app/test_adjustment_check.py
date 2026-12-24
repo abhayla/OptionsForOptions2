@@ -222,7 +222,7 @@ async def test_item88_the_reply_names_the_quiet_rules_and_never_a_flagged_one(ap
     listed = {w["rule_id"] for w in body["watched"]}
     assert not listed & {x["rule_id"] for x in body["results"]}
     assert not any(x["rule_id"] in c for x in body["watched"] for c in x["conditions"])
-    assert any("(rule " in c for x in body["watched"] for c in x["conditions"])
+    assert any("; your rule: " in c for x in body["watched"] for c in x["conditions"])
 
 
 async def test_adj24b_no_spot_every_rule_not_checked_with_its_reason_never_a_flag(app_db_url, monkeypatch):

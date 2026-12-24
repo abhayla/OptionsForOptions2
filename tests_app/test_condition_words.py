@@ -18,6 +18,9 @@ PLAYBOOKS = json.loads((FIXTURES / "_playbooks.json").read_text(encoding="utf-8"
 T01 = "Spot within this % of a short strike: 0.3416 % (rule 0.5000 %)"
 
 
+T01_NAME = "Distance from spot to the nearest sold strike"
+
+
 def _flag(tid: str, value: str, threshold: str, cmp: str) -> Flag:
     return Flag(rule_id=tid, trigger_id=tid, cmp=cmp, value=D(value), threshold=D(threshold), stage_name="Middle")
 
@@ -44,11 +47,11 @@ def test_an_edited_label_is_shown_as_edited():
 
 
 @pytest.mark.parametrize("label", [None, "", '"quoted"', "x" * 121, " padded "])
-def test_a_trigger_without_a_usable_label_shows_its_id(label):
+def test_a_trigger_without_a_usable_label_is_named_in_words(label):
     body = copy.deepcopy(body_from_fixture(PLAYBOOKS, "ic"))
     body["triggers"]["T-01"]["label"] = label
     assert _condition(body, _flag("T-01", "0.3416", "0.5", "le")) in (
-        "T-01: 0.3416 % (rule 0.5000 %)", "T-01: 0.3416 (rule 0.5000)")
+        f"{T01_NAME}: 0.3416 % (rule 0.5000 %)", f"{T01_NAME}: 0.3416 (rule 0.5000)")
 
 
 def test_plan_target_and_stop_say_what_the_numbers_are():
@@ -61,5 +64,5 @@ def test_plan_target_and_stop_say_what_the_numbers_are():
     assert _values({"guards": {}}, False)["target_words"] is None and _values({}, False)["stop_words"] is None
 
 
-def test_no_body_shows_the_id():
-    assert _condition(None, _flag("T-01", "0.3416", "0.5", "le")) == "T-01: 0.3416 (rule 0.5000)"
+def test_no_body_still_names_it_in_words_never_the_id():
+    assert _condition(None, _flag("T-01", "0.3416", "0.5", "le")) == f"{T01_NAME}: 0.3416 (rule 0.5000)"
