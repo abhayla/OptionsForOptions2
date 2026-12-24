@@ -34,3 +34,14 @@ describe('how each strike was picked', () => {
     expect((await compare(reply)).find('[data-testid="adjust-picks"]').exists()).toBe(false)
   })
 })
+
+describe('ADR-361 (6): both sides equally near', () => {
+  it('a pick of an approach keeps both of its side entries', async () => {
+    const reply = copy()
+    const base = reply.approaches.find((a) => !a.refusal && a.trades?.length)
+    reply.approaches = reply.approaches.flatMap((a) => (a.id !== base.id ? [a] : ['call', 'put'].map((s) => ({ ...a, id: `${a.id}.${s}`, setting_words: WORDS }))))
+    const w = mount(AdjustCompare, { attachTo: document.body, props: { strategyId: 72, client: client(reply), picked: [base.id] } })
+    await flushPromises()
+    for (const s of ['call', 'put']) expect(w.find(`[data-testid="adjust-pick-how-${base.id}.${s}"]`).exists()).toBe(true)
+  })
+})

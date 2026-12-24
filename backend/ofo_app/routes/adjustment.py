@@ -49,6 +49,8 @@ from ofo.adjustment.approaches import (
     PositionLeg,
     RollBasis,
     build_approach,
+    side_variants,
+    split_variant,
     is_no_change,
 )
 from ofo.adjustment.compare import POP_TEXT, Column, Context, MarginRead, compare
@@ -532,7 +534,7 @@ def priced_approach(a: str, tracked: Tracked, market: MarketInputs, spot: Decima
     A-35's playbook inputs (``adjustment_check.exit_inputs_of``, ADR-238); None: both refused with the reason.
     ``roll_basis`` (ADR-243, REQUIRED, no default): the strategy's basis in force (``adjustment_check.roll_basis_of``),
     so the Compare and the adjustment check build every roll on the same basis; it replaces ``config.roll_basis``."""
-    if a not in APPROACH_IDS:
+    if split_variant(a)[0] not in APPROACH_IDS:
         return None, None
     position = tracked.position
     config = dataclasses.replace(with_basis(config, roll_basis), alerts=alerts)
@@ -668,6 +670,9 @@ async def adjustment_approaches(  # noqa: PLR0913, PLR0915 - FastAPI dependencie
         alerts_of = functools.partial(check.alert_lines_of, getattr(guards, "body", None), position, config=cfg,
                                       mode=mode)
 
+        # ADR-361 (6): both sides equally near -> a one-side approach is built for each side, never for one by default
+        asked = list(dict.fromkeys(v for a in asked for v in side_variants(position, spot.value, a, exits)))
+
         def price_all(m: MarketInputs) -> tuple[Priced, liquidity.Limits | None, Decimal | None, list]:
             b = price_after(position.legs, position, tracked.booked, tracked.paid_charges, (), rates, m,
                             tracked.paid_exact)
@@ -791,7 +796,9 @@ def _available(position: Position, chain: Sequence[ChainRow], spot: Decimal | No
         if spot is None:
             out.append(item | {"applicable": False, "reason": render_explanation("adjust_available_spot_missing")})
             continue
-        b = built.get(a) or build_approach(position, chain, spot, a, config, None, limits, max_profit, exits)
+        each = [built.get(v) or build_approach(position, chain, spot, v, config, None, limits, max_profit, exits)
+                for v in side_variants(position, spot, a, exits)]
+        b = next((x for x in each if x.refusal_message is None), each[0])  # applicable when either side can be built
         out.append(item | {"applicable": b.refusal_message is None, "reason": b.refusal_message,
                            "liquidity_flags": strike_flags(b, position, chain, limits)})
     return out
@@ -921,13 +928,20 @@ def _say_setting(item: dict[str, Any], built: ApproachLegs | None,
             built, _number_owners(user_values, position.expiry_kind, position.underlying))
 
 
+def shown_name(approach_id: str) -> Any:
+    """The approach's catalogue name; a side variant (ADR-361 (6)) says its side and why there are two."""
+    base, side = split_variant(approach_id)
+    name = render_explanation(approach_name_id(base))
+    return name if side is None else render_explanation(f"adjust_approach_tied_{side}", name=name)
+
+
 def _approach_item(a: str, built: ApproachLegs | None, priced: Mapping[str, Priced], pop_on: bool,
                    margin: dict | None) -> dict[str, Any]:
     """One approach of the reply: unknown id -> refused by name (attack 2); refused -> its reason; else the full
     answer with its margin (read beforehand by ``_margins_of``)."""
     if built is None:
         return {"id": a, "refusal": render_explanation("adjust_unknown_approach", approach=a)}
-    item: dict[str, Any] = {"id": built.id, "name": render_explanation(approach_name_id(built.id)),
+    item: dict[str, Any] = {"id": built.id, "name": shown_name(built.id),
                             "kind": built.kind, "side": built.side, "step_basis": built.step_basis,
                             "step_value": None if built.step_value is None else _money(built.step_value),
                             "basis_source": built.basis_source,  # ADR-243: the basis's source per roll

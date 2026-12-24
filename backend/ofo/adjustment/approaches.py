@@ -115,6 +115,11 @@ KINDS = {"A-36": "none", "A-01": "roll", "A-05": "roll", "A-29": "reduce", "A-28
 _CLOSE_ALL = frozenset({"A-31", "A-24", "A-35"})  # ADR-238 (1), (5): one builder for every close-all
 _HUNDRED = Decimal(100)
 CALL, PUT = "call", "put"
+#: ADR-361 (6): the two sold sides are exactly equally near the index, so neither is picked
+BOTH_SIDES: Final = "both"
+#: the one-side approaches: these act on the tested side, these on the untested one
+_ON_TESTED: Final = frozenset({"A-05", "A-02", "A-04", "A-28", "A-29"})
+_ON_UNTESTED: Final = frozenset({"A-01", "A-26"})
 _OPPOSITE = {"BUY": "SELL", "SELL": "BUY"}
 
 
@@ -464,11 +469,12 @@ def _shaped(legs: Sequence[PositionLeg]) -> _Condor | None:
 
 
 def _expiring_side(position: Position, spot: Decimal,
-                   close_within_pct: Decimal | None) -> tuple[str, _Condor] | None:
-    """ADR-361: on expiry day, a condor whose other side expires later -> the side expiring today and its legs. None =
-    not that trade. The side expiring today is in danger when its sold leg is within ``close_within_pct`` of the index
-    (the user's own close-within limit, the one the expiry-day alert reads) or is the nearer side. Refused when a sold
-    leg and its cover do not share an expiry (the pair would be a guess), or when that side is not in danger."""
+                   close_within_pct: Decimal | None) -> tuple[tuple[str, ...], _Condor] | None:
+    """ADR-361: on expiry day, a condor whose other side expires later -> the sides that may be closed and its legs.
+    None = not that trade. The side expiring today is offered when it is in danger: its sold leg within
+    ``close_within_pct`` of the index (the user's own close-within limit, the one the expiry-day alert reads) or the
+    nearer side. Both sides equally near -> BOTH are returned, never one of them. Refused when a sold leg and its cover
+    do not share an expiry (the pair would be a guess), or when the expiring side is not in danger."""
     legs = position.legs
     expiries = {x.expiry for x in legs}
     if len(legs) != 4 or len(expiries) != 2 or not is_expiry_day(position.today, min(expiries)):  # noqa: PLR2004
@@ -479,40 +485,61 @@ def _expiring_side(position: Position, spot: Decimal,
     pair = {s: (legs[found.index[(s, "short")]], legs[found.index[(s, "wing")]]) for s in (CALL, PUT)}
     if any(short.expiry != wing.expiry for short, wing in pair.values()):
         raise _refusal("adjust_close_side_pair_unknown")
+    nearer = nearer_side(pair[CALL][0].strike, pair[PUT][0].strike, spot)
+    if nearer == BOTH_SIDES:
+        return (CALL, PUT), found
     side = next(s for s in (CALL, PUT) if is_expiry_day(position.today, pair[s][0].expiry))
     near = close_within_pct is not None and isinstance(
         pnl_percent(abs(pair[side][0].strike - spot) * 100, spot, close_within_pct, "le"), Met)
-    if not near:
-        call, put = pair[CALL][0].strike, pair[PUT][0].strike
-        if call == put == spot:
-            raise _refusal("adjust_close_side_both_at_strike")
-        if not _as_near(side, call, put, spot):
-            raise _refusal("adjust_close_side_far_is_nearer")
-    return side, found
+    if not near and nearer != side:
+        raise _refusal("adjust_close_side_far_is_nearer")
+    return (side,), found
 
 
-def _as_near(side: str, call: Decimal, put: Decimal, spot: Decimal) -> bool:
-    """True when ``side``'s short is at least as near the index as the other's. One shared strike (iron fly): the
-    distances are equal, so the side whose short is in the money (index below the strike: the put)."""
-    if call == put:
-        return side == (PUT if spot < put else CALL)
-    mine, other = (call, put) if side == CALL else (put, call)
-    return abs(mine - spot) <= abs(other - spot)
-
-
-def _nearer_side(call: Decimal, put: Decimal, spot: Decimal) -> str:
-    """The side whose short is nearer spot in percent; a tie is the call side."""
-    return CALL if abs(call - spot) / spot <= abs(spot - put) / spot else PUT
+def nearer_side(call: Decimal, put: Decimal, spot: Decimal) -> str:
+    """The side whose sold strike is nearer spot: CALL, PUT, or BOTH_SIDES when they are exactly equally near (ADR-361
+    (6): no side is picked). One shared strike (iron fly): the side whose short is in the money (ADR-361 (5)); with the
+    index exactly at it, BOTH_SIDES."""
+    if call == put and spot != call:
+        return PUT if spot < put else CALL
+    to_call, to_put = abs(call - spot), abs(spot - put)
+    if to_call == to_put:
+        return BOTH_SIDES
+    return CALL if to_call < to_put else PUT
 
 
 def tested_side(position: Position, spot: Decimal) -> str | None:
-    """The side whose short is nearer spot in percent; a tie is the call side. None when not an iron condor."""
+    """``nearer_side`` of an iron condor's two shorts; None when not an iron condor."""
     found = _condor(position.legs)
     if found is None:
         return None
-    call = position.legs[found.index[(CALL, "short")]].strike
-    put = position.legs[found.index[(PUT, "short")]].strike
-    return _nearer_side(call, put, spot)
+    return nearer_side(position.legs[found.index[(CALL, "short")]].strike,
+                       position.legs[found.index[(PUT, "short")]].strike, spot)
+
+
+def split_variant(approach_id: str) -> tuple[str, str | None]:
+    """"A-28.put" -> ("A-28", "put"): the side variant of a one-side approach offered for both sides (ADR-361 (6)); any
+    other id -> (itself, None)."""
+    base, _, side = approach_id.partition(".")
+    return (base, side) if side in (CALL, PUT) and base in _ON_TESTED | _ON_UNTESTED else (approach_id, None)
+
+
+def side_variants(position: Position, spot: Decimal, approach_id: str,
+                  exits: ExitInputs | None = None) -> tuple[str, ...]:
+    """The ids to build for ``approach_id``: both side variants when the approach acts on one side and the two sides are
+    equally near the index (for A-28 on two expiries: only where ADR-361's close applies), else the approach itself."""
+    base = split_variant(approach_id)[0]
+    if base not in _ON_TESTED | _ON_UNTESTED:
+        return (approach_id,)
+    exits = exits or ExitInputs()
+    tied = tested_side(position, spot) == BOTH_SIDES
+    if not tied and base == "A-28" and _condor(position.legs) is None and exits.expiry_mode is ExpiryMode.EACH_LEG:
+        try:
+            two = _expiring_side(position, spot, exits.close_within_pct)
+        except _Refused:
+            two = None
+        tied = two is not None and len(two[0]) > 1
+    return (f"{base}.{CALL}", f"{base}.{PUT}") if tied else (base,)
 
 
 class _Builder:
@@ -928,23 +955,45 @@ def build_approach(position: Position, chain: Sequence[ChainRow], spot: Decimal,
     """The exact trades, After legs and closed legs of one approach, or its refusal naming the leg (AC-1, AC-8).
     ``limits`` = the playbook's saved liquidity limits (None: not applied); ``max_profit`` = the engine's, for the
     "% of max profit" part of the roll debit limit; ``exits`` = A-27's and A-35's playbook inputs (None: none known,
-    so both are refused with the reason)."""
+    so both are refused with the reason). ``approach_id`` may be a side variant ("A-28.put", ``side_variants``): only
+    when the sides are equally near; without one such a trade's one-side approach is refused, never built on a side."""
+    built_id = approach_id
+    approach_id, picked = split_variant(approach_id)
     if approach_id not in APPROACH_IDS:
         raise ValueError(f"unknown approach {approach_id!r}")
     b = _Builder(position, chain, spot, config, listing, limits, max_profit)
     legs = list(position.legs)
     found = _condor(legs)
-    tested = tested_side(position, spot)
     exits = exits or ExitInputs()
+    tested = tested_side(position, spot)
+    two: tuple[tuple[str, ...], _Condor] | None = None
+    two_refused: _Refused | None = None
+    if approach_id == "A-28" and found is None and exits.expiry_mode is ExpiryMode.EACH_LEG:
+        try:
+            two = _expiring_side(position, spot, exits.close_within_pct)
+        except _Refused as refused:
+            two_refused = refused
+    tied = tested == BOTH_SIDES or (two is not None and len(two[0]) > 1)
+    if picked is not None and not tied:
+        raise ValueError(f"{built_id}: the sides are not equally near, so there is no side to pick")
+    unpicked = tied and picked is None and approach_id in _ON_TESTED | _ON_UNTESTED
+    if tied and picked is not None:  # the side ACTED on was chosen; an "untested" approach leaves the other as tested
+        tested = picked if approach_id in _ON_TESTED else (PUT if picked == CALL else CALL)
     untested = None if tested is None else (PUT if tested == CALL else CALL)
     side = {"A-36": "none", "A-31": "both", "A-11": "both", "A-24": "both", "A-25": "both", "A-27": "both",
             "A-35": "both"}.get(approach_id) or \
         ((untested or "none") if approach_id in ("A-01", "A-26") else (tested or "none"))
+    if unpicked:
+        side = BOTH_SIDES
     trades: list[Trade] = []
     closed: list[ClosedLeg] = []
     after = legs
     whole: Decimal | None = None
     try:
+        if unpicked:
+            raise _refusal("adjust_sides_equally_near")
+        if two_refused is not None:
+            raise two_refused
         if approach_id == "A-36":
             pass
         elif approach_id in _CLOSE_ALL:
@@ -958,9 +1007,8 @@ def build_approach(position: Position, chain: Sequence[ChainRow], spot: Decimal,
             trades, closed, after = _partial(b, legs, config.partial_close_percent)
         elif approach_id == "A-27":
             trades, closed, after = _cheap_shorts(b, legs, exits)
-        elif (approach_id == "A-28" and found is None and exits.expiry_mode is ExpiryMode.EACH_LEG
-              and (two := _expiring_side(position, spot, exits.close_within_pct)) is not None):
-            side = two[0]  # ADR-361: only the side expiring today, its sold leg and cover together
+        elif two is not None:
+            side = picked or two[0][0]  # ADR-361: one side, its sold leg and cover together
             trades, closed, after = _close_side(b, legs, two[1], side)
         elif found is None or tested is None or untested is None:
             raise _refusal("adjust_needs_two_spreads")
@@ -1017,7 +1065,7 @@ def build_approach(position: Position, chain: Sequence[ChainRow], spot: Decimal,
         refusal = refusal_message = None
     basis, value = b.basis if b.basis is not None else (None, None)
     source = config.roll_basis.source if config.roll_basis is not None and basis is not None else None
-    base = ApproachLegs(approach_id, NAMES[approach_id], KINDS[approach_id], side, step_basis=basis, step_value=value,
+    base = ApproachLegs(built_id, NAMES[approach_id], KINDS[approach_id], side, step_basis=basis, step_value=value,
                         basis_source=source)
     base = replace(base, unpriced=tuple(dict.fromkeys(b.unpriced)))
     if refusal is not None:

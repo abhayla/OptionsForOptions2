@@ -62,6 +62,8 @@ from ofo.adjustment.approaches import (
     is_expiry_day,
     judged_expiry,
     kind_of_expiry,
+    side_variants,
+    split_variant,
     stage_expiry,
     strictest,
 )
@@ -409,13 +411,15 @@ def cheapest_offered(body: Mapping | None, tracked: Tracked, market: MarketInput
     exits = exit_inputs_of(guards, position, market.now, mode,  # ADR-238: A-27 / A-35 read the same playbook
                            kinds=market.expiry_kinds)
     alerts = alert_lines_of(body, position, market, config, mode)
-    for a in offered:
+    exact = [v for a in offered for v in ((a,) if spot is None else side_variants(position, spot, a, exits))]
+    for a in exact:
         built, priced = priced_approach(a, tracked, market, spot, rates, config, roll_basis=roll_basis, limits=limits,
                                         max_profit=max_profit, exits=exits, alerts=alerts)
         if built is not None and priced is not None:
             columns[a] = Column(built, priced.after, priced.reason, priced.charges_known, MarginRead(None),
                                 priced.adjustment_charges)
-    return cheapest_approach(offered, columns, market.chain)
+    found = cheapest_approach(exact, columns, market.chain)  # a tie: the cheaper side's cost; the id names no side
+    return found if found.approach is None else dataclasses.replace(found, approach=split_variant(found.approach)[0])
 
 
 def mark_of(row: Any) -> Decimal | None:
@@ -1091,10 +1095,11 @@ def condition_line(trigger_id: str, label: str | None, unit: str | None, value: 
     line = sentence if sentence is not None else _percent_line(trigger_id, label, unit, value, threshold, beyond)
     if beyond is not None and beyond[0] == pe.DELTA_TAKEN:  # ADR-268 (1): the line says the delta was taken as 1
         return render_explanation("adjust_condition_line_delta_taken", line=line)
-    if trigger_id != "T-01" or beyond is not None or side not in ("CE", "PE"):  # D-58: a plain T-01 line, known side
+    if trigger_id != "T-01" or beyond is not None or side not in ("CE", "PE", pe.BOTH_SIDES):  # D-58: a plain T-01 line, known side
         return line
     try:
-        said = "adjust_condition_side_put" if side == "PE" else "adjust_condition_side_call"
+        said = {"PE": "adjust_condition_side_put", "CE": "adjust_condition_side_call"}.get(side,
+                                                                                          "adjust_condition_side_both")
         return render_explanation(said, line=line)
     except (TypeError, ValueError):  # a line the slot refuses: the plain line (fail visible)
         return line

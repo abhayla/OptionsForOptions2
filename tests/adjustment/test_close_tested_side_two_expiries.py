@@ -79,14 +79,14 @@ def test_one_expiry_is_unchanged():
     assert got.after == tuple(x for x in position.legs if x.type == "PE")
 
 
-def _fly(later_side: str, spot: str, within: str | None = None):
+def _fly(later_side: str, spot: str, within: str | None = None, approach: str = "A-28"):
     """ADJ-09 with both sold legs at 23050 (an iron fly), the ``later_side`` legs on the next week, the index at
     ``spot``, the user's close-within limit ``within``."""
     position, rows, _ = _two_weeks(later_side)
     legs = tuple(replace(x, strike=D(23050), tradingsymbol=f"{x.tradingsymbol}-FLY") if x.side == "SELL" else x
                  for x in position.legs)
     exits = ExitInputs(hhmm="14:45", close_within_pct=None if within is None else D(within))
-    return build_approach(replace(position, legs=legs), rows, D(spot), "A-28", CFG, exits=exits)
+    return build_approach(replace(position, legs=legs), rows, D(spot), approach, CFG, exits=exits)
 
 
 @pytest.mark.parametrize(("spot", "itm_side"), [("22850", "PE"), ("23250", "CE")])
@@ -102,14 +102,15 @@ def test_a_shared_strike_tie_reads_which_short_is_in_the_money(spot, itm_side):
 
 
 @pytest.mark.parametrize("later", ["CE", "PE"])
-def test_the_index_exactly_at_a_shared_strike_is_refused_with_a_true_reason(later):
-    got = _fly(later, "23050")
-    assert got.refusal == render("adjust_close_side_both_at_strike").what_happened and got.trades == ()
-
-
-@pytest.mark.parametrize("later", ["CE", "PE"])
-def test_the_index_at_a_shared_strike_is_inside_the_users_own_limit(later):
-    assert _fly(later, "23050", "0.3").refusal is None
+@pytest.mark.parametrize("within", [None, "0.3"])
+def test_the_index_exactly_at_a_shared_strike_picks_neither_side(later, within):
+    """ADR-361 (6) (changes (5)'s "neither side is offered", and the within-limit offer of one side only): the sides are
+    equally near, so the plain approach picks none; each side's variant is offered."""
+    got = _fly(later, "23050", within)
+    assert got.refusal == render("adjust_sides_equally_near").what_happened and got.trades == ()
+    for side in ("call", "put"):
+        one = _fly(later, "23050", within, f"A-28.{side}")
+        assert one.refusal is None and one.side == side and [t.action for t in one.trades] == ["BUY", "SELL"]
 
 
 def _far_is_nearer(within: str | None):

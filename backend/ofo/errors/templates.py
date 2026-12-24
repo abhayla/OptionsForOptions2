@@ -1529,8 +1529,8 @@ _ADJUSTMENT_TEMPLATES: tuple[MessageTemplate, ...] = (
           "The side expiring today is not the side in danger: the sold leg that expires later is nearer the index, or "
           "the index has already passed it.",
           _ADJ_REFUSED, _ADJ_BLOCKED, _ADJ_PICK_OTHER, {}),
-    _gate("adjust_close_side_both_at_strike", _UI, 217,
-          "The index is exactly at the strike both sold legs share, so which side is in danger cannot be told.",
+    _gate("adjust_sides_equally_near", _UI, 217,
+          "Both sides are equally near the index, so no side is picked for you.",
           _ADJ_REFUSED, _ADJ_BLOCKED, _ADJ_PICK_OTHER, {}),
     _gate("adjust_no_strike_both_types", _UI, 113, "No strike is listed for both a call and a put on {expiry}.",
           _ADJ_REFUSED, _ADJ_BLOCKED, _ADJ_PICK_OTHER, {"expiry": Date}),

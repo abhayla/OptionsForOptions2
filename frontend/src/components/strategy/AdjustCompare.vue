@@ -286,7 +286,8 @@ onMounted(load)
 const view = computed(() => {
   const r = reply.value
   if (!r || scope.value !== 'picked' || !props.picked.length) return r
-  return { ...r, approaches: (r.approaches ?? []).filter((a) => isNoChange(a) || props.picked.includes(a.id)) }
+  // ADR-361 (6): a pick covers both side entries of an approach ("A-28.call", "A-28.put") when the sides are equally near
+  return { ...r, approaches: (r.approaches ?? []).filter((a) => isNoChange(a) || props.picked.includes(a.id.split('.')[0])) }
 })
 const facets = computed(() => (view.value ? buildFacets(view.value) : { kinds: [], sides: [], risk: [], ranges: {} }))
 // REQ-157 AC-2: when the approaches are recomputed, a choice or limit that is no longer offered is dropped.

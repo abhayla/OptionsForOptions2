@@ -33,6 +33,10 @@ from ofo import market_calendar as mc
 from ofo.adjustment import level_watch
 from ofo.adjustment import stop_lines as sl
 from ofo.adjustment.approaches import (
+    BOTH_SIDES,
+    CALL,
+    PUT,
+    nearer_side,
     KINDS,
     ExitInputs,
     ExpiryMode,
@@ -609,12 +613,16 @@ def short_gap_pct(spot: Decimal, shorts: tuple[ShortLeg, ...]) -> tuple[Decimal,
 
 
 def nearest_short_side(spot: Decimal, shorts: tuple[ShortLeg, ...]) -> str | None:
-    """D-58: the tested side, "CE" or "PE": the kind of the short nearest spot (a tie is the call side, as
-    ``approaches.tested_side``). None when no short states its kind, or the nearest one does not."""
+    """D-58: the tested side, "CE" or "PE": the kind of the short nearest spot; ``BOTH_SIDES`` when a call and a put
+    short are exactly equally near (``approaches.nearer_side``, as ``tested_side``). None when no short states its
+    kind, or the nearest one does not."""
     if not shorts:
         return None
-    near = min(shorts, key=lambda x: (abs(x.strike - spot), x.kind != "CE"))
-    return near.kind if near.kind in ("CE", "PE") else None
+    gap = min(abs(x.strike - spot) for x in shorts)
+    near = {x.kind: x.strike for x in shorts if abs(x.strike - spot) == gap and x.kind in ("CE", "PE")}
+    if len(near) == 2:  # noqa: PLR2004 - a call and a put short
+        return {CALL: "CE", PUT: "PE"}.get(nearer_side(near["CE"], near["PE"], spot), BOTH_SIDES)
+    return next(iter(near), None)
 
 
 def short_breached(spot: Decimal, shorts: tuple[ShortLeg, ...]) -> ShortLeg | None:
@@ -626,7 +634,9 @@ def short_breached(spot: Decimal, shorts: tuple[ShortLeg, ...]) -> ShortLeg | No
 
 def _t01(c: _Ctx) -> Hit:
     _need(c.state.spot, "spot")
-    return _by_own_expiry(c, _shorts(c.state), _t01_of)
+    hit = _by_own_expiry(c, _shorts(c.state), _t01_of)
+    both = nearest_short_side(c.state.spot, c.state.shorts) == BOTH_SIDES  # type: ignore[arg-type]
+    return dataclasses.replace(hit, side=BOTH_SIDES) if both else hit  # never one side of a tie, whichever week fired
 
 
 def _t01_of(c: _Ctx, shorts: tuple[ShortLeg, ...]) -> Hit:

@@ -146,3 +146,11 @@ async def test_the_plan_sheet_reads_and_writes_the_row_of_the_sold_leg():
     market = _market(expiry_kinds={TODAY: "weekly", MONTH: "monthly"})
     got = await plan_route._known_kind(None, Tracked(position, None, None), market)
     assert got.kind == "monthly"
+
+
+# ---- both sides equally near: the line says so and picks neither ------------------------------------------------------
+
+
+def test_the_condition_line_says_both_sides_are_equally_near():
+    line = check.condition_line("T-01", "Spot near a short", "%", "0.3", "0.5", side="both")
+    assert "both sides equally near" in str(line) and "side tested" not in str(line)
