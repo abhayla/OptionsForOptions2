@@ -431,6 +431,7 @@ def state_of(tracked: Tracked, market: MarketInputs, spot: SpotAnswer, margin: M
         max_loss=None if gross is None else _limit_value(gross.max_loss),
         stop_max_loss=None if stop_base is None else _limit_value(stop_base.max_loss),
         max_profit=None if gross is None else _limit_value(gross.max_profit),
+        max_profit_at_zero=gross is not None and gross.max_profit_at_zero,
         margin=stated_margin, margin_unreadable=margin_unreadable, premium_left=left, adjustment_cost=cheap.cost,
         adjustment_approach=cheap.approach,
         adjustment_cost_reason=cheap.reason, adjustment_unpriced=cheap.unpriced, atm_iv=market.vol,
