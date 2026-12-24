@@ -503,6 +503,7 @@ decisions:
   ADR-355: S6.7         # proposed: a reached held stop waits while its quantity is open
   ADR-345: S6.7         # proposed: defaults of the close-its-wing stop (ADR-257)
   ADR-358: S6.7       # a choice two users could make differently is a Preference; twelve condor settings (proposed)
+  ADR-359: S6.7         # accepted: a closed leg closes its other stop alerts
 
 questions:
   Q210: 4a              # external: Zerodha's written answer; ADR-051 covers the owner's own account

@@ -1734,6 +1734,8 @@ _EXPLANATIONS: tuple[ExplanationTemplate, ...] = (
     ExplanationTemplate("suggestion_lapsed_not_monitored", "values_seen", "The strategy is no longer monitored"),
     ExplanationTemplate("suggestion_lapsed_contract_expired", "values_seen", "The contracts have expired"),
     ExplanationTemplate("suggestion_lapsed_position_changed", "values_seen", "The position changed"),
+    # ADR-359, new wording, pending owner read
+    ExplanationTemplate("suggestion_lapsed_leg_closed", "values_seen", "The leg was closed"),
     ExplanationTemplate("suggestion_lapsed_superseded_by_worse", "values_seen", "A worse reading of the same rule replaced it"),
     ExplanationTemplate("suggestion_dismiss_expected_within_plan", "values_seen", "Expected and within my plan"),
     ExplanationTemplate("suggestion_dismiss_will_act_later", "values_seen", "I will act later"),
@@ -1905,6 +1907,8 @@ _EXPLANATIONS: tuple[ExplanationTemplate, ...] = (
                         {"value": PlaybookField, "fired": PlaybookField}),
     # ADR-330 (3), owner Q2b: an unanswered alert whose trade closed first stays in History with this line
     ExplanationTemplate("alert_closed_trade_closed", "values_seen", "Closed by system: the trade closed at {time}",
+                        {"time": HourMinute}),
+    ExplanationTemplate("alert_closed_leg_closed", "values_seen", "Closed by system: the leg was closed at {time}",
                         {"time": HourMinute}),
     # ADR-330 (2) (b), (33), P7 page flow (pending owner read): the side_closed row's words and its confirmation
     # one sentence per closed side; the shape is a strategy template's own name through the reviewed TemplateText slot
