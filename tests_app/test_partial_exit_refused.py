@@ -164,3 +164,20 @@ def test_a_contract_past_its_expiry_cannot_be_traded_even_while_the_catalogue_st
     assert cannot_be_traded("live", key, datetime.datetime(2026, 10, 14, 10, 0, tzinfo=IST))
     assert not cannot_be_traded("live", key, datetime.datetime(2026, 10, 13, 10, 0, tzinfo=IST))
     assert cannot_be_traded("contract_delisted", key, datetime.datetime(2026, 10, 12, 10, 0, tzinfo=IST))
+
+
+async def test_two_weeks_in_one_order_cannot_leave_one_more_lot_bare(db, broker):  # noqa: F811
+    """Issue 1029: the per-week counts each stay at one lot while the total goes from one to two."""
+    app, stored, ids = await _paper(db)
+    sold, bought = _legs(stored)
+    later = (await db.execute(text(
+        "SELECT c.id FROM public.catalogue_contracts c JOIN public.catalogue_contracts s ON s.id = :sold "
+        "AND c.name = s.name AND c.instrument_type = s.instrument_type AND c.expiry > s.expiry "
+        "AND c.currently_listed ORDER BY c.expiry, abs(c.strike - s.strike) LIMIT 1"),
+        {"sold": ids[sold]})).scalar_one()
+    await _post_orders(app, stored.id, [_order(stored, ids, sold, "add")])
+    before = await _post_count(app, stored.id)
+    sale = {**_order(stored, ids, sold, "add"), "contract_id": int(later)}
+    reply = await _send(app, stored.id, [_order(stored, ids, sold, "exit"), _order(stored, ids, bought, "exit"), sale])
+    assert reply.status_code == HTTPStatus.CONFLICT, reply.text[:400]
+    assert await _post_count(app, stored.id) == before
