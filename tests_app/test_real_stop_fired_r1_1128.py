@@ -11,8 +11,9 @@ import datetime
 from decimal import Decimal
 
 from ofo.alerts import allowed_answers
+from ofo.tracking import paper
 from ofo_app import actionable_alerts as aa
-from ofo_app import paper_store, playbook_store, strategy_store, tracked_contracts
+from ofo_app import market_read, paper_store, playbook_store, strategy_store, tracked_contracts
 from ofo_app import paper_trigger_store as triggers
 from sqlalchemy import text
 from test_exit_door_real_fd3 import _sent_basket
@@ -80,6 +81,26 @@ async def test_core_a_reached_real_stop_alerts_once_stores_one_record_and_sends_
     await aa.answer(db, stored.user_ref, asked.id, "continue", datetime.datetime.now(datetime.UTC))
     assert [a for a in await aa.unanswered(db, stored.user_ref) if a.strategy_id == stored.id] == []
     assert await _alerts(db, stored.id) == alerts
+
+
+async def test_778_a_real_stop_reads_the_index_with_no_transaction_open(db, monkeypatch):
+    _Broker(monkeypatch)
+    stored, _ids, keys, _tid = await _real_stop(db)
+    open_at_read: list[bool] = []
+
+    async def reader(*_a, **_k):
+        open_at_read.append(db.in_nested_transaction())
+        return market_read.MarketRead(False, market_read.MarketPrice(INDEX, paper.LIVE, D("22849.95")))
+
+    monkeypatch.setattr(market_read, "read_market", reader)
+    market = Market()
+    monitor = _monitor(db, market)
+    await monitor.step()
+    market.tick(keys[0], "141.00")  # no index tick yet
+    assert await monitor.step() == 1
+    assert open_at_read == [False]
+    [(_, body)] = await _alerts(db, stored.id)
+    assert "22,849.95" in body
 
 
 async def test_a_stop_reached_again_is_claimed_once_and_stores_no_second_record(db, monkeypatch):

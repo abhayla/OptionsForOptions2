@@ -401,6 +401,28 @@ async def test_734_a_leg_stop_in_the_first_second_reads_the_index_through_the_ma
     assert asked == [("NIFTY", [], True, "stop_fire", paper_monitor.INDEX_WAIT_SECONDS)]
 
 
+async def test_778_the_index_is_read_with_no_transaction_open(db, monkeypatch):
+    """#778: the fire's up-to-1 s index read never holds a database transaction open (the test's sessions are savepoints
+    of one connection, so an open fire session shows as a nested transaction)."""
+    market = Market()
+    stored, ids, keys = await _strategy(db)
+    await triggers.add(db, stored.id, triggers.NewTrigger("leg_stop", "above", D("120.00"), contract_id=ids[0]))
+    open_at_read: list[bool] = []
+
+    async def reader(*_a, **_k):
+        open_at_read.append(db.in_nested_transaction())
+        return market_read.MarketRead(False, market_read.MarketPrice(INDEX, paper.LIVE, D("22849.95")))
+
+    monkeypatch.setattr(market_read, "read_market", reader)
+    monitor = _monitor(db, market)
+    await monitor.step()
+    market.tick(keys[0], "120.40")  # no index tick yet
+    assert await monitor.step() == 1
+    assert open_at_read == [False]
+    [(*_, reason, _)] = await _stops(db, stored.id)
+    assert reason.endswith("crossed above 120.00; NIFTY was at 22,849.95 at that moment")
+
+
 async def test_734_a_reader_with_no_live_index_leaves_the_not_available_text(db, monkeypatch):
     market = Market()
     stored, ids, keys = await _strategy(db)
