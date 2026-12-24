@@ -12,7 +12,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tests"))  # the generator lives in tests/
 import adjust_scenarios_gen as gen
-from ofo.adjustment.approaches import APPROACH_IDS, ChainRow, Position, PositionLeg
+from ofo.adjustment.approaches import APPROACH_IDS, ChainRow, Position, PositionLeg, side_variants
 from ofo.adjustment.compare import Cheapest, Column, Context, MarginRead, compare
 from ofo.adjustment.playbook_eval import body_from_fixture
 from ofo.adjustment.preferences import from_values
@@ -81,7 +81,7 @@ def compare_costs(tracked: Tracked, market: MarketInputs, spot: D, body: dict) -
     """The Compare's "This adjustment" cell of every built approach: the route's build path, then ``compare``."""
     cols = []
     alerts = check.alert_lines_of(body, tracked.position, market, PREFS.approach)  # ADR-331 (5)
-    for a in APPROACH_IDS:
+    for a in (v for x in APPROACH_IDS for v in side_variants(tracked.position, spot, x)):  # as the route (ADR-361 (6))
         built, priced = priced_approach(a, tracked, market, spot, RATES, PREFS.approach, roll_basis=BASIS,
                                         alerts=alerts)
         if built is not None and priced is not None:

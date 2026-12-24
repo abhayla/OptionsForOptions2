@@ -21,9 +21,11 @@ from ofo.adjustment.approaches import (
     PositionLeg,
     applicable_approaches,
     build_approach,
+    side_variants,
 )
 from ofo.adjustment.approaches import tested_side as side_under_test  # a bare test_* name would be collected
 from ofo.adjustment.preferences import from_values as _prefs_from
+from ofo.errors import render
 from ofo.rules.inputs import DataHealth
 from ofo.settings import defaults as _registry_defaults
 
@@ -105,9 +107,15 @@ def test_every_scenario_and_approach_equals_the_hand_derived_legs(sid):
     position, chain, spot = inputs(sc)
     lines = {datetime.date.fromisoformat(e): AlertLines(percent=_d(a["percent"]), delta=_d(a["delta"]))
              for e, a in sc["expected"].get("alert_lines", {}).items()}  # ADR-331 (5): the playbook's own alerts
-    built = {a.id: a for a in applicable_approaches(position, chain, spot, replace(CFG, alerts=lines))}
+    cfg = replace(CFG, alerts=lines)
+    built = {a.id: a for a in applicable_approaches(position, chain, spot, cfg)}
     assert list(built) == list(APPROACH_IDS)
     for aid, expected in sc["expected"]["approach_legs"].items():
+        if len(side_variants(position, spot, aid)) > 1:  # ADR-361 (6): both sides equally near (spot midway)
+            assert built[aid].refusal == render("adjust_sides_equally_near").what_happened and built[aid].trades == ()
+            # the fixtures derive "the call side is tested": that variant still equals them, leg for leg
+            acted = "put" if aid in ("A-01", "A-26") else "call"  # these two act on the untested side
+            built[aid] = build_approach(position, chain, spot, f"{aid}.{acted}", cfg)
         assert plain(built[aid]) == fixture_form(expected), (sid, aid)
         # the After quantities: lots x the scenario's lot size
         for x, e in zip(built[aid].after, expected.get("after", []), strict=True):
@@ -165,10 +173,10 @@ def test_tested_side_flips_between_a01_and_a05_with_spot():
     assert D("22450") in {x.strike for x in near_puts["A-05"].after}
 
 
-def test_equidistant_spot_tests_the_call_side():
-    """Attack 1: spot exactly halfway (23025 between 22600 and 23450): the call side is tested (leg_edit's tie rule)."""
+def test_equidistant_spot_picks_neither_side():
+    """Attack 1: spot exactly halfway (23025 between 22600 and 23450): no side is picked (ADR-361 (6))."""
     position, _, _ = inputs(load("ADJ-20a"))
-    assert side_under_test(position, D("23025")) == "call"
+    assert side_under_test(position, D("23025")) == "both"
     assert side_under_test(position, D("23024.95")) == "put"
 
 

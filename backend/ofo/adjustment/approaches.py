@@ -38,6 +38,9 @@ Rules (each one decided here and stated, catalogue Part 2 followed where the con
 - Landing: through the REQ-078 landing rule ``leg_edit.land`` (a strike not listed is refused naming the leg).
 - A-01 that would put the put short above the call short (or the call short below the put short) is refused: the
   condor would be inverted. Equal shorts are allowed.
+- A-28 on two expiries (ADR-361): only on the expiry day of the nearer one, only the side expiring then, and only when
+  the index is nearer that side's short and each side's short and wing share an expiry; else refused with the reason.
+  Not offered when the trade is judged from its first expiry (ADR-358 C5 value 2, ``ExpiryMode.FIRST_EXPIRY``).
 - A-29: closes ``lots // reduce_divisor`` lots of the tested short and its wing; under 2 lots it is refused (half of
   one lot is not a whole lot).
 - A-11: both shorts to the ATM strike (the listed strike nearest spot, a tie goes to the higher strike), each wing
@@ -76,12 +79,15 @@ Rules (each one decided here and stated, catalogue Part 2 followed where the con
 from __future__ import annotations
 
 import datetime
+import enum
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from decimal import ROUND_CEILING, ROUND_FLOOR, ROUND_HALF_UP, Decimal
 from typing import Final, cast
 
 from ofo.adjustment import liquidity
+from ofo.checks.outcome import Met
+from ofo.checks.pnl_percent import pnl_percent
 from ofo.checks.time_of_day import time_exit_due
 from ofo.engine import adjust_money
 from ofo.engine.legs import Action, Instrument, Leg
@@ -109,6 +115,11 @@ KINDS = {"A-36": "none", "A-01": "roll", "A-05": "roll", "A-29": "reduce", "A-28
 _CLOSE_ALL = frozenset({"A-31", "A-24", "A-35"})  # ADR-238 (1), (5): one builder for every close-all
 _HUNDRED = Decimal(100)
 CALL, PUT = "call", "put"
+#: ADR-361 (6): the two sold sides are exactly equally near the index, so neither is picked
+BOTH_SIDES: Final = "both"
+#: the one-side approaches: these act on the tested side, these on the untested one
+_ON_TESTED: Final = frozenset({"A-05", "A-02", "A-04", "A-28", "A-29"})
+_ON_UNTESTED: Final = frozenset({"A-01", "A-26"})
 _OPPOSITE = {"BUY": "SELL", "SELL": "BUY"}
 
 
@@ -245,6 +256,39 @@ def entry_facts_of(spot: Decimal, shorts: Sequence[tuple[str, Decimal]]) -> Entr
     return EntryFacts(spot, min(calls) - spot if calls else None, spot - max(puts) if puts else None)
 
 
+class ExpiryMode(enum.Enum):
+    """ADR-360: by which expiry a sold leg is judged."""
+
+    EACH_LEG = "each_leg"  # its own (the default)
+    FIRST_EXPIRY = "first_expiry"  # the whole trade from its first expiry (the reading before ADR-360)
+
+
+def judged_expiry(leg_expiry: datetime.date | None, first: datetime.date | None,
+                  mode: ExpiryMode = ExpiryMode.EACH_LEG) -> datetime.date | None:
+    """ADR-360: the ONE answer to "by which expiry is this sold leg judged?". ``first`` = the trade's first (nearest)
+    expiry, which also stands for a leg that states none."""
+    return first if mode is ExpiryMode.FIRST_EXPIRY or leg_expiry is None else leg_expiry
+
+
+def stage_expiry(legs: Sequence[PositionLeg], mode: ExpiryMode = ExpiryMode.EACH_LEG) -> datetime.date:
+    """ADR-360: the expiry whose days left give the WHOLE trade its stage (every whole-trade limit): the nearest SOLD
+    leg's, never a bought leg's. No sold leg, or the whole trade judged from its first expiry: the nearest leg's."""
+    first = min(x.expiry for x in legs)
+    sold = [x.expiry for x in legs if x.side == "SELL"]
+    return first if mode is ExpiryMode.FIRST_EXPIRY or not sold else min(sold)
+
+
+def kind_of_expiry(kinds: Mapping[datetime.date, str] | None, position: Position, expiry: datetime.date,
+                   nearest_kind: str) -> str:
+    """ADR-360: "weekly" / "monthly" of ``expiry``, "" = not known. ``kinds``: what the market read states per expiry;
+    once it states any, a later expiry it does not state is not known, so a monthly leg never reads the weekly numbers.
+    The nearest leg's expiry is ``nearest_kind`` (the read's ``expiry_kind`` or the position's own), as before. None
+    stated at all: the one stated kind is every expiry's."""
+    if expiry == min((x.expiry for x in position.legs), default=None):
+        return nearest_kind or (kinds or {}).get(expiry, "")
+    return kinds.get(expiry, "") if kinds else nearest_kind
+
+
 @dataclass(frozen=True)
 class ExitInputs:
     """The playbook inputs of A-27 and A-35 (ADR-238 (4), (5)), passed in by the caller (``playbook_eval.exit_inputs``).
@@ -258,6 +302,12 @@ class ExitInputs:
     hhmm: str | None = None
     #: ADR-330 (7): the plan time exit's own day (ISO date); None = expiry day (a blank date, or an old plain "HH:MM")
     time_exit_on: datetime.date | None = None
+    #: ADR-360: T-09's threshold of each sold leg's OWN expiry, when the trade's sold legs are not all on the
+    #: nearest one; an expiry not listed here reads ``t09``
+    t09_by_expiry: tuple[tuple[datetime.date, tuple[Decimal, str] | None], ...] = ()
+    #: ADR-361: the user's close-within % of the expiry-day close rule; None = no such rule
+    close_within_pct: Decimal | None = None
+    expiry_mode: ExpiryMode = ExpiryMode.EACH_LEG
 
 
 @dataclass(frozen=True)
@@ -297,6 +347,8 @@ class Position:
     today: datetime.date
     legs: tuple[PositionLeg, ...]
     booked: Decimal | None = None  # the P&L already booked (ADR-238 (6)); None = not known
+    #: ADR-360 (6): expiry -> weekly / monthly ("" = not known), read through ``kind_of_expiry``
+    expiry_kinds: Mapping[datetime.date, str] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -400,6 +452,11 @@ def listing_from_chain(underlying: str, lot: int, chain: Sequence[ChainRow], tod
 def _condor(legs: Sequence[PositionLeg]) -> _Condor | None:
     if len(legs) != 4 or len({x.expiry for x in legs}) != 1:  # noqa: PLR2004 - an iron condor has 4 legs
         return None
+    return _shaped(legs)
+
+
+def _shaped(legs: Sequence[PositionLeg]) -> _Condor | None:
+    """The four legs as a condor's shorts and wings by strike, whatever their expiries; None when they are not one."""
     found = _Condor({(CALL if x.type == "CE" else PUT, "short" if x.side == "SELL" else "wing"): i
                      for i, x in enumerate(legs)})
     if len(found.index) != 4:  # noqa: PLR2004
@@ -411,14 +468,78 @@ def _condor(legs: Sequence[PositionLeg]) -> _Condor | None:
     return found
 
 
+def _expiring_side(position: Position, spot: Decimal,
+                   close_within_pct: Decimal | None) -> tuple[tuple[str, ...], _Condor] | None:
+    """ADR-361: on expiry day, a condor whose other side expires later -> the sides that may be closed and its legs.
+    None = not that trade. The side expiring today is offered when it is in danger: its sold leg within
+    ``close_within_pct`` of the index (the user's own close-within limit, the one the expiry-day alert reads) or the
+    nearer side. Both sides equally near -> BOTH are returned, never one of them. Refused when a sold leg and its cover
+    do not share an expiry (the pair would be a guess), or when the expiring side is not in danger."""
+    legs = position.legs
+    expiries = {x.expiry for x in legs}
+    if len(legs) != 4 or len(expiries) != 2 or not is_expiry_day(position.today, min(expiries)):  # noqa: PLR2004
+        return None
+    found = _shaped(legs)
+    if found is None:
+        return None
+    pair = {s: (legs[found.index[(s, "short")]], legs[found.index[(s, "wing")]]) for s in (CALL, PUT)}
+    if any(short.expiry != wing.expiry for short, wing in pair.values()):
+        raise _refusal("adjust_close_side_pair_unknown")
+    nearer = nearer_side(pair[CALL][0].strike, pair[PUT][0].strike, spot)
+    if nearer == BOTH_SIDES:
+        return (CALL, PUT), found
+    side = next(s for s in (CALL, PUT) if is_expiry_day(position.today, pair[s][0].expiry))
+    near = close_within_pct is not None and isinstance(
+        pnl_percent(abs(pair[side][0].strike - spot) * 100, spot, close_within_pct, "le"), Met)
+    if not near and nearer != side:
+        raise _refusal("adjust_close_side_far_is_nearer")
+    return (side,), found
+
+
+def nearer_side(call: Decimal, put: Decimal, spot: Decimal) -> str:
+    """The side whose sold strike is nearer spot: CALL, PUT, or BOTH_SIDES when they are exactly equally near (ADR-361
+    (6): no side is picked). One shared strike (iron fly): the side whose short is in the money (ADR-361 (5)); with the
+    index exactly at it, BOTH_SIDES."""
+    if call == put and spot != call:
+        return PUT if spot < put else CALL
+    to_call, to_put = abs(call - spot), abs(spot - put)
+    if to_call == to_put:
+        return BOTH_SIDES
+    return CALL if to_call < to_put else PUT
+
+
 def tested_side(position: Position, spot: Decimal) -> str | None:
-    """The side whose short is nearer spot in percent; a tie is the call side. None when not an iron condor."""
+    """``nearer_side`` of an iron condor's two shorts; None when not an iron condor."""
     found = _condor(position.legs)
     if found is None:
         return None
-    call = position.legs[found.index[(CALL, "short")]].strike
-    put = position.legs[found.index[(PUT, "short")]].strike
-    return CALL if abs(call - spot) / spot <= abs(spot - put) / spot else PUT
+    return nearer_side(position.legs[found.index[(CALL, "short")]].strike,
+                       position.legs[found.index[(PUT, "short")]].strike, spot)
+
+
+def split_variant(approach_id: str) -> tuple[str, str | None]:
+    """"A-28.put" -> ("A-28", "put"): the side variant of a one-side approach offered for both sides (ADR-361 (6)); any
+    other id -> (itself, None)."""
+    base, _, side = approach_id.partition(".")
+    return (base, side) if side in (CALL, PUT) and base in _ON_TESTED | _ON_UNTESTED else (approach_id, None)
+
+
+def side_variants(position: Position, spot: Decimal, approach_id: str,
+                  exits: ExitInputs | None = None) -> tuple[str, ...]:
+    """The ids to build for ``approach_id``: both side variants when the approach acts on one side and the two sides are
+    equally near the index (for A-28 on two expiries: only where ADR-361's close applies), else the approach itself."""
+    base = split_variant(approach_id)[0]
+    if base not in _ON_TESTED | _ON_UNTESTED:
+        return (approach_id,)
+    exits = exits or ExitInputs()
+    tied = tested_side(position, spot) == BOTH_SIDES
+    if not tied and base == "A-28" and _condor(position.legs) is None and exits.expiry_mode is ExpiryMode.EACH_LEG:
+        try:
+            two = _expiring_side(position, spot, exits.close_within_pct)
+        except _Refused:
+            two = None
+        tied = two is not None and len(two[0]) > 1
+    return (f"{base}.{CALL}", f"{base}.{PUT}") if tied else (base,)
 
 
 class _Builder:
@@ -458,6 +579,10 @@ class _Builder:
         engine = Leg(Action(leg.side), Instrument(leg.type), leg.strike, leg.expiry, leg.lots * self.p.lot,
                      self.p.legs[number - 1].entry, exact_entry=True)
         return LegValue(number, engine, self.p.underlying)
+
+    def kind_of(self, leg: PositionLeg) -> str:
+        """ADR-360 (6): weekly / monthly of the expiry ``leg`` is placed on (A-04: the next one); "" = not known."""
+        return kind_of_expiry(self.p.expiry_kinds, self.p, leg.expiry, self.p.expiry_kind)
 
     def price_of(self, leg: PositionLeg) -> Decimal:
         price = planned_price(self.rows.get((leg.expiry, leg.type, leg.strike)))
@@ -526,7 +651,7 @@ class _Builder:
         if found.code == ROLL_ENTRY_DISTANCE:
             return self.entry_distance(leg, found)
         if found.code == ROLL_MARKET_PERCENT:
-            percent = self.cfg.roll_percent_from_market.get(self.p.expiry_kind)
+            percent = self.cfg.roll_percent_from_market.get(self.kind_of(leg))
             if percent is None:
                 raise _refusal("adjust_roll_basis_unreadable", leg=self.ref(leg))
             self.basis = (ROLL_MARKET_PERCENT, percent)
@@ -548,7 +673,7 @@ class _Builder:
             points = self.cfg.roll_points_without_delta[self.p.underlying]
             self.basis = ("points", points)
             return self.from_market(leg, points)
-        target = self.cfg.target_short_delta.get(self.p.expiry_kind)  # #857: unknown kind: a refusal, no KeyError
+        target = self.cfg.target_short_delta.get(self.kind_of(leg))  # #857: unknown kind: a refusal, no KeyError
         if target is None:
             raise _refusal("adjust_roll_basis_unreadable", leg=self.ref(leg))
         self.basis = ("delta", target)
@@ -709,6 +834,14 @@ class _Builder:
         return trades, after, closed
 
 
+def _close_side(b: _Builder, legs: Sequence[PositionLeg], found: _Condor, side: str) -> tuple[
+        list[Trade], list[ClosedLeg], list[PositionLeg]]:
+    """A-28: one side's sold leg and its wing closed (buy trades are placed first, :func:`_ordered`)."""
+    gone = {found.index[(side, "short")], found.index[(side, "wing")]}
+    pairs = [b.close(legs[i], legs[i].lots) for i in sorted(gone)]
+    return [t for t, _ in pairs], [c for _, c in pairs], [x for i, x in enumerate(legs) if i not in gone]
+
+
 def _close_all(b: _Builder, legs: Sequence[PositionLeg]) -> tuple[list[Trade], list[ClosedLeg], list[PositionLeg]]:
     """A-31, A-24 and A-35 (ADR-238 (1), (5)): every open leg closed at its planned price; nothing stays open."""
     pairs = [b.close(x, x.lots) for x in legs]
@@ -757,29 +890,47 @@ def _untested_decayed(b: _Builder, legs: Sequence[PositionLeg], short_at: int, p
     return [t], [c], [x for i, x in enumerate(legs) if i != short_at]
 
 
-def _cheap_shorts(b: _Builder, legs: Sequence[PositionLeg], t09: tuple[Decimal, str] | None) -> tuple[
+def _cheap_shorts(b: _Builder, legs: Sequence[PositionLeg], exits: ExitInputs) -> tuple[
         list[Trade], list[ClosedLeg], list[PositionLeg]]:
-    """A-27 (ADR-238 (4)): buy back every short whose planned price passes T-09's comparison against its threshold."""
-    if t09 is None:
+    """A-27 (ADR-238 (4)): buy back every short whose planned price passes T-09's comparison against the threshold of
+    that leg's own expiry (ADR-360)."""
+    by_expiry = dict(exits.t09_by_expiry)
+    limit_of = {i: by_expiry.get(x.expiry, exits.t09) for i, x in enumerate(legs) if x.side == "SELL"}
+    stated = [t for t in limit_of.values() if t is not None] if limit_of else [t for t in (exits.t09,) if t is not None]
+    if not stated:
         raise _refusal("adjust_buyback_no_limit")
-    limit, cmp = t09
     picked = []
     for i, x in enumerate(legs):
-        if x.side != "SELL":
+        t09 = limit_of.get(i)
+        if t09 is None:
             continue
+        limit, cmp = t09
         price = b.price_of(x)
         if (price <= limit) if cmp == "le" else (price >= limit):
             picked.append(i)
     if not picked:
-        raise _refusal("adjust_buyback_none_at_limit", limit=limit.quantize(PAISE, rounding=ROUND_HALF_UP))
+        raise _refusal("adjust_buyback_none_at_limit", limit=stated[0][0].quantize(PAISE, rounding=ROUND_HALF_UP))
     pairs = [b.close(legs[i], legs[i].lots) for i in picked]
     return [t for t, _ in pairs], [c for _, c in pairs], [x for i, x in enumerate(legs) if i not in picked]
 
 
 def is_expiry_day(today: datetime.date | None, expiry: datetime.date | None) -> bool:
-    """ADR-310 (4): the ONE definition of "expiry day" (today is the trade's nearest expiry); unknown -> False.
-    The time-exit approach and the clock rule T-10b both read it."""
+    """ADR-310 (4), ADR-360: the ONE definition of "expiry day": ``today`` is ``expiry``; either unknown -> False.
+    ``expiry`` is the one the question is judged by (:func:`judged_expiry` for a sold leg, :func:`expiry_day_of` for
+    the trade), no longer always the trade's nearest."""
     return today is not None and expiry is not None and today == expiry
+
+
+def expiry_day_of(today: datetime.date | None, nearest: datetime.date | None,
+                  sold: Sequence[datetime.date],
+                  mode: ExpiryMode = ExpiryMode.EACH_LEG) -> datetime.date | None:
+    """ADR-360 (changes ADR-310's nearest-leg reading): the expiry a trade-level expiry-day question reads, to be
+    asked of :func:`is_expiry_day`. A sold leg's own expiry when one expires ``today``, else the earliest sold leg's
+    (the next expiry day to wait for). No sold leg -> ``nearest``, the nearest leg of the trade, as before."""
+    judged = [d for d in (judged_expiry(x, nearest, mode) for x in sold) if d is not None]
+    if not judged:
+        return nearest
+    return today if today in judged else min(judged)
 
 
 def _time_exit_due(position: Position, exits: ExitInputs) -> None:
@@ -789,7 +940,10 @@ def _time_exit_due(position: Position, exits: ExitInputs) -> None:
     if exits.time_exit_on is not None:  # ADR-330 (7): the plan's own day
         due = time_exit_due(position.today, exits.hhmm, exits.time_exit_on, exits.time_exit)
     else:
-        due = bool(position.legs) and is_expiry_day(position.today, min(x.expiry for x in position.legs)) \
+        day = None if not position.legs else expiry_day_of(
+            position.today, min(x.expiry for x in position.legs), [x.expiry for x in position.legs if x.side == "SELL"],
+            exits.expiry_mode)
+        due = is_expiry_day(position.today, day) \
             and time_exit_due(position.today, exits.hhmm, position.today, exits.time_exit)
     if not due:
         raise _refusal("adjust_time_exit_not_yet", time=exits.time_exit)
@@ -805,23 +959,45 @@ def build_approach(position: Position, chain: Sequence[ChainRow], spot: Decimal,
     """The exact trades, After legs and closed legs of one approach, or its refusal naming the leg (AC-1, AC-8).
     ``limits`` = the playbook's saved liquidity limits (None: not applied); ``max_profit`` = the engine's, for the
     "% of max profit" part of the roll debit limit; ``exits`` = A-27's and A-35's playbook inputs (None: none known,
-    so both are refused with the reason)."""
+    so both are refused with the reason). ``approach_id`` may be a side variant ("A-28.put", ``side_variants``): only
+    when the sides are equally near; without one such a trade's one-side approach is refused, never built on a side."""
+    built_id = approach_id
+    approach_id, picked = split_variant(approach_id)
     if approach_id not in APPROACH_IDS:
         raise ValueError(f"unknown approach {approach_id!r}")
     b = _Builder(position, chain, spot, config, listing, limits, max_profit)
     legs = list(position.legs)
     found = _condor(legs)
-    tested = tested_side(position, spot)
     exits = exits or ExitInputs()
+    tested = tested_side(position, spot)
+    two: tuple[tuple[str, ...], _Condor] | None = None
+    two_refused: _Refused | None = None
+    if approach_id == "A-28" and found is None and exits.expiry_mode is ExpiryMode.EACH_LEG:
+        try:
+            two = _expiring_side(position, spot, exits.close_within_pct)
+        except _Refused as refused:
+            two_refused = refused
+    tied = tested == BOTH_SIDES or (two is not None and len(two[0]) > 1)
+    if picked is not None and not tied:
+        raise ValueError(f"{built_id}: the sides are not equally near, so there is no side to pick")
+    unpicked = tied and picked is None and approach_id in _ON_TESTED | _ON_UNTESTED
+    if tied and picked is not None:  # the side ACTED on was chosen; an "untested" approach leaves the other as tested
+        tested = picked if approach_id in _ON_TESTED else (PUT if picked == CALL else CALL)
     untested = None if tested is None else (PUT if tested == CALL else CALL)
     side = {"A-36": "none", "A-31": "both", "A-11": "both", "A-24": "both", "A-25": "both", "A-27": "both",
             "A-35": "both"}.get(approach_id) or \
         ((untested or "none") if approach_id in ("A-01", "A-26") else (tested or "none"))
+    if unpicked:
+        side = BOTH_SIDES
     trades: list[Trade] = []
     closed: list[ClosedLeg] = []
     after = legs
     whole: Decimal | None = None
     try:
+        if unpicked:
+            raise _refusal("adjust_sides_equally_near")
+        if two_refused is not None:
+            raise two_refused
         if approach_id == "A-36":
             pass
         elif approach_id in _CLOSE_ALL:
@@ -834,7 +1010,10 @@ def build_approach(position: Position, chain: Sequence[ChainRow], spot: Decimal,
             whole = _take_profit_guard(b, legs)
             trades, closed, after = _partial(b, legs, config.partial_close_percent)
         elif approach_id == "A-27":
-            trades, closed, after = _cheap_shorts(b, legs, exits.t09)
+            trades, closed, after = _cheap_shorts(b, legs, exits)
+        elif two is not None:
+            side = picked or two[0][0]  # ADR-361: one side, its sold leg and cover together
+            trades, closed, after = _close_side(b, legs, two[1], side)
         elif found is None or tested is None or untested is None:
             raise _refusal("adjust_needs_two_spreads")
         elif approach_id == "A-26":
@@ -849,10 +1028,7 @@ def build_approach(position: Position, chain: Sequence[ChainRow], spot: Decimal,
         elif approach_id == "A-01":
             trades, after, closed = b.roll(found, PUT if tested == CALL else CALL, outward=False)
         elif approach_id == "A-28":
-            gone = {found.index[(tested, "short")], found.index[(tested, "wing")]}
-            pairs = [b.close(legs[i], legs[i].lots) for i in sorted(gone)]
-            trades, closed = [t for t, _ in pairs], [c for _, c in pairs]
-            after = [x for i, x in enumerate(legs) if i not in gone]
+            trades, closed, after = _close_side(b, legs, found, tested)
         elif approach_id == "A-29":
             cut = {found.index[(tested, "short")], found.index[(tested, "wing")]}
             short = legs[found.index[(tested, "short")]]
@@ -893,7 +1069,7 @@ def build_approach(position: Position, chain: Sequence[ChainRow], spot: Decimal,
         refusal = refusal_message = None
     basis, value = b.basis if b.basis is not None else (None, None)
     source = config.roll_basis.source if config.roll_basis is not None and basis is not None else None
-    base = ApproachLegs(approach_id, NAMES[approach_id], KINDS[approach_id], side, step_basis=basis, step_value=value,
+    base = ApproachLegs(built_id, NAMES[approach_id], KINDS[approach_id], side, step_basis=basis, step_value=value,
                         basis_source=source)
     base = replace(base, unpriced=tuple(dict.fromkeys(b.unpriced)))
     if refusal is not None:

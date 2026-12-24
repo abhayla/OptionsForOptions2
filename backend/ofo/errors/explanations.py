@@ -1308,14 +1308,15 @@ class TemplateText(SlotType):
 def _registry_texts() -> frozenset[str]:
     from ofo import settings as registry_mod
 
-    return frozenset(text for s in registry_mod.registry().values() for text in (s.label, s.what_it_changes, s.group))
+    return frozenset(text for s in registry_mod.registry().values()
+                     for text in (s.label, s.what_it_changes, s.group, *(words for _, words in s.choices)))
 
 
 _RISK_FREE_RATE_TERM = re.compile(r"risk-free (?:interest )?rate", re.IGNORECASE)
 
 
 class RegistryText(SlotType):
-    """A group name, label or "what it changes" line of the settings registry (REQ-167 AC-1; ``registry.json`` is
+    """A group name, label, choice words or "what it changes" line of the settings registry (REQ-167 AC-1; ``registry.json`` is
     code-reviewed data). Any string the registry does not hold is refused, and a held one is re-checked against the
     wording rules, so a route cannot pass its own sentence."""
 
@@ -1881,6 +1882,16 @@ _EXPLANATIONS: tuple[ExplanationTemplate, ...] = (
     *_quiet_templates(),  # item 88: the watched lines' own neutral words
     ExplanationTemplate("adjust_condition_side_put", "values_seen", "{line} (put side tested)", {"line": Explained}),
     ExplanationTemplate("adjust_condition_side_call", "values_seen", "{line} (call side tested)", {"line": Explained}),
+    ExplanationTemplate("adjust_condition_side_both", "values_seen", "{line} (both sides equally near)",
+                        {"line": Explained}),
+    # ADR-360 (8): on a trade whose sold legs have two expiries each line says which sold leg it is about
+    ExplanationTemplate("adjust_condition_leg_expiry", "values_seen", "{line} (sold leg expiring {day})",
+                        {"line": Explained, "day": Date}),
+    # ADR-361 (6): a one-side approach offered for both sides
+    ExplanationTemplate("adjust_approach_tied_call", "values_seen",
+                        "{name}: call side (both sides are equally near the index)", {"name": Explained}),
+    ExplanationTemplate("adjust_approach_tied_put", "values_seen",
+                        "{name}: put side (both sides are equally near the index)", {"name": Explained}),
     # Lane O 27 Nov, item 2 (pending owner read): an alert row whose record has no worded condition shows the rule's kind
     # and its figures, never the trade's name alone
     ExplanationTemplate("alert_rule_fallback_valued", "values_seen", "{label}: {value} (rule {threshold})",

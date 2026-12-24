@@ -35,8 +35,8 @@ from decimal import ROUND_HALF_UP, Decimal
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends
+from ofo.adjustment import leg_rules, side_scope
 from ofo.adjustment import playbook_eval as pe
-from ofo.adjustment import side_scope
 from ofo.adjustment import stop_lines as sl
 from ofo.charges import ChargeRates
 from ofo.engine import adjust_money
@@ -248,7 +248,8 @@ def _plan_lines(run: CheckRun, live: bool) -> list[dict]:
     out = []
     for x in lines:
         rid = rule_of.get(x["key"], x["key"])  # a rule line's key is its rule id; a limit's, its trigger
-        side = sorted(gone[rid])[0] if rid in gone else None
+        named = leg_rules.named_in(rid, gone)  # a line of one sold leg (ADR-360 (8)) follows its rule
+        side = None if named is None else sorted(gone[named])[0]
         # one sentence per side; a side the catalogue does not name keeps the line as it was (fail closed)
         out.append(x if side not in _NOT_APPLICABLE else _line(
             x["key"], x["kind"], "plan", x["label"], x["unit"], "not_applicable",
@@ -300,7 +301,7 @@ def _plan_lines_all(run: CheckRun, live: bool) -> list[dict]:
         if rid in seen or r.trigger_id in sl.STOP_TRIGGERS or r.kind == "flag":
             continue
         seen.add(rid)
-        label = _rule_label(run, r.trigger_id, rid in taken)
+        label = _rule_label(run, r.trigger_id, rid in taken, rid)
         lines.append(_line(rid, "rule", "plan", label, "rule_unit",
                            "not_applicable" if r.kind == "already_true" else "not_computable", reason=r.reason))
     return lines
@@ -325,14 +326,15 @@ def _fires_at(kind: str, lim: pe.LimitNow, state: pe.StrategyState) -> Decimal |
     return -lim.amount if isinstance(lim.amount, Decimal) else None
 
 
-def _rule_label(run: CheckRun, trigger_id: str, delta_taken: bool) -> Any:
+def _rule_label(run: CheckRun, trigger_id: str, delta_taken: bool, rule_id: str) -> Any:
     """A rule row's name; with the decided words when its value rests on a delta taken as 1 (the check's own line)."""
     label = render_explanation("adjust_condition_line_id", label=_label_of(run, trigger_id))
-    return render_explanation("adjust_condition_line_delta_taken", line=label) if delta_taken else label
+    line = render_explanation("adjust_condition_line_delta_taken", line=label) if delta_taken else label
+    return check.with_leg(line, rule_id)
 
 
 def _rule_line(v: pe.RuleValue, run: CheckRun, live: bool, fired: bool, delta_taken: bool = False) -> dict:
-    label = _rule_label(run, v.trigger_id, delta_taken)
+    label = _rule_label(run, v.trigger_id, delta_taken, v.rule_id)
     if not (isinstance(v.value, Decimal) and isinstance(v.threshold, Decimal)):  # a clock rule: no number to subtract
         said = "fired" if fired else "watching" if live else "paused"
         return _line(v.rule_id, "rule", "plan", label, "rule_unit", said)

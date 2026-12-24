@@ -2323,6 +2323,18 @@
     "sha256": "83d7afb8073da3c82fba6a643deee6d94be11d32a1e161947bcb2b0f9320fa0c",
     "reviewed": "owner read 2026-10-31 (accepted after independent screen, not read line by line)"
   },
+  "adjust_close_side_pair_unknown": {
+    "sha256": "e011813a7675e9569da006164f076a52db58f778043e712c79b06e1ad8287083",
+    "reviewed": "pending owner read"
+  },
+  "adjust_close_side_far_is_nearer": {
+    "sha256": "b9f1e6c1c8da4bc01ecf5331f9b7c8b071391023bd0ae5b5b83a7ee9430bce24",
+    "reviewed": "pending owner read"
+  },
+  "adjust_sides_equally_near": {
+    "sha256": "cc3272ed200bdde7332cbabc24333686d228f27b3e3e13f4507437954882b9a6",
+    "reviewed": "pending owner read"
+  },
   "adjust_no_strike_both_types": {
     "sha256": "f78312644996de3491e6eae33d3c1aab436d1391f455b183c4efc9bd1ff57c28",
     "reviewed": "owner read 2026-10-31 (accepted after independent screen, not read line by line)"
@@ -4305,6 +4317,22 @@
   },
   "explanation:adjust_condition_side_call": {
     "sha256": "ee8f5c3f58a09c8c9daad8f6bbf0bc36ea3969de19d35b754dbc282554239a41",
+    "reviewed": "pending owner read"
+  },
+  "explanation:adjust_condition_side_both": {
+    "sha256": "7672301308e44c7e30a3d3683e0e27064f49aeddfc1f89fe9ca3cfff7d4c5506",
+    "reviewed": "pending owner read"
+  },
+  "explanation:adjust_condition_leg_expiry": {
+    "sha256": "04c4288bb3b11da58d02101c77645f0ca065521f6bc2b1f9020096f9ee52af0a",
+    "reviewed": "pending owner read"
+  },
+  "explanation:adjust_approach_tied_call": {
+    "sha256": "0555e67295f2b65630fe81e90ce218b0b0c3f08bfcb362b87babaf1256b10f2b",
+    "reviewed": "pending owner read"
+  },
+  "explanation:adjust_approach_tied_put": {
+    "sha256": "c4793636ba554dab1e3b487e8dd6d30fc2f0c80b8c2c216ccb84a598e9f328bf",
     "reviewed": "pending owner read"
   },
   "explanation:adjust_condition_line_t01_beyond_pe": {

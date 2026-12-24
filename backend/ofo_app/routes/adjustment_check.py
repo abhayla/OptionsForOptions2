@@ -21,6 +21,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends
+from ofo.adjustment import leg_rules
 from ofo.adjustment import playbook_eval as pe
 from ofo.adjustment import stop_lines as sl
 from ofo.adjustment.playbook_types import SHOWN_NAMES
@@ -192,9 +193,10 @@ def _condition(r: pe.Flag | pe.AlreadyTrue, body: Mapping | None,
     shown = str(r.value) if value is None else str(value)
     limit = str(r.threshold) if threshold is None else str(threshold)
     if r.trigger_id == "T-19" and cheapest is not None:
-        return check.condition_line_t19(label, shown, limit, *cheapest)
+        return check.with_leg(check.condition_line_t19(label, shown, limit, *cheapest), r.rule_id)
     side = next((h.side for h in getattr(r, "members", ()) if h.trigger_id == r.trigger_id), None)  # D-58: tested side
-    return check.condition_line(r.trigger_id, label, unit, shown, limit, r.beyond, target, side)
+    line = check.condition_line(r.trigger_id, label, unit, shown, limit, r.beyond, target, side)
+    return check.with_leg(line, r.rule_id)
 
 
 def _named(r: pe.NotChecked, body: Mapping | None) -> Any:
@@ -202,9 +204,10 @@ def _named(r: pe.NotChecked, body: Mapping | None) -> Any:
     lines' neutral words (ADR-350 (2)), never a fired or instruction sentence."""
     try:
         label = check.neutral_rule_words(body, r.rule_id, r.trigger_id)
-        return render_explanation("adjust_condition_line_id", label=label)
+        line = render_explanation("adjust_condition_line_id", label=label)
     except (TypeError, ValueError):  # a label the slot refuses: the id's own words
-        return render_explanation("adjust_condition_line_id", label=check.rule_id_words(r.trigger_id))
+        line = render_explanation("adjust_condition_line_id", label=check.rule_id_words(r.trigger_id))
+    return check.with_leg(line, r.rule_id)
 
 
 def result_out(r: pe.Result, flag_wording: Any, opened: dict[str, int] | None = None, *,  # noqa: PLR0913
@@ -324,8 +327,9 @@ def watched_out(ev: pe.Evaluation, results: Any, body: Mapping | None,
     for v, hits in rules:
         lines = [_quiet_line(v.rule_id, h, body, cheapest, expiry, figures) for h in hits]
         if all(x is not None for x in lines):
-            out.append({"rule_id": v.rule_id, "trigger_id": v.trigger_id, "needs_all": v.rule_id in all_of,
-                        "conditions": lines})
+            out.append({"rule_id": v.rule_id, "trigger_id": v.trigger_id,
+                        "needs_all": leg_rules.named_in(v.rule_id, all_of) is not None,
+                        "conditions": [check.with_leg(x, v.rule_id) for x in lines]})
     return out
 
 
@@ -539,6 +543,12 @@ def shown_results(ev: pe.Evaluation, open_recs: Any) -> list[pe.Result]:
     # D-31 (ADR-309 (1)): a rule that is firing now AND has an open record is shown from that record too (its value, its
     # sentence), the figures the opportunity list shows; the value of this poll is the separate "Now" value
     by_rule = {rec.rule_id: rec for rec in open_recs}
+    # ADR-360 (8): a record kept under another id of a rule still asked (from before the trade had two expiries, or of a
+    # sold leg that is gone) is unanswered too: it stays shown until the user answers it
+    asked = {*unread, *ev.clear, *(r.rule_id for r in ev.results)}
+    rules = {leg_rules.family_of(rid) for rid in asked}
+    unread |= {rec.rule_id for rec in open_recs
+               if rec.rule_id not in asked and leg_rules.family_of(rec.rule_id) in rules}
     return [*(_from_record(x, by_rule.get(x.rule_id)) if isinstance(x, pe.Flag) else x for x in ev.results),
             *(HeldFlag(rec.rule_id, rec.trigger_id, rec.stage, rec.value,
                        rec.threshold if rec.limit is None else rec.limit,
@@ -674,6 +684,6 @@ async def run_check(  # noqa: PLR0913 - the route's inputs, passed on
                               | live_fields(r.rule_id, live, fired_at, reply["as_of_text"])
                           for r in shown],
               "limits": limits_out(ev.limits, target_unset, state.max_profit_at_zero),
-              "watched": watched_out(ev, shown, resolved.body, cheapest(state), state.expiry)}
+              "watched": watched_out(ev, shown, resolved.body, cheapest(state), pe.trade_expiry_day(state))}
     return CheckRun(AdjustmentCheckOut.model_validate(reply), state, ev, resolved.body, tracked, market,
                     spot.value if spot.available else None, fresh)

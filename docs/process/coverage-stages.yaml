@@ -503,10 +503,13 @@ decisions:
   ADR-346: S6.7       # a Max Profit not above zero shows its reason (#713, proposed, pending owner read)
   ADR-347: S6.7       # the stop warning says how many lots are left without protection (#825, proposed, pending owner read)
   ADR-354: 4b           # the rest of the placed Max Loss: review, switch off, charges not priced, sentences (#959, owner 24 Dec)
+  ADR-360: S6.7       # each sold leg is judged by its own expiry day (owner 24 Dec card)
+  ADR-361: S6.7       # close just the side in danger; a tie names no side (owner 24 Dec card)
   ADR-342: S6.7         # proposed: an exit on a contract no longer listed says it cannot run (#777)
   ADR-343: S6.7         # proposed: a leg stop on the profit side is saved with a warning (#840)
   ADR-344: S6.7         # proposed: exit risk names only the sold legs that lose cover
   ADR-355: S6.7         # proposed: a reached held stop waits while its quantity is open
+  ADR-358: S6.7       # a choice two users could make differently is a Preference; twelve condor settings (proposed)
 
 questions:
   Q210: 4a              # external: Zerodha's written answer; ADR-051 covers the owner's own account

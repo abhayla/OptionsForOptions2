@@ -38,6 +38,7 @@ from typing import Any, Final
 
 from ofo.adjustment import playbook_eval as pe
 from ofo.adjustment import stop_lines as sl
+from ofo.adjustment.approaches import ExpiryMode, kind_of_expiry, stage_expiry
 from ofo.adjustment.stop_lines import (
     CREDIT_UNKNOWN,
     GUARDS_UNREADABLE,
@@ -273,7 +274,7 @@ def compute_stop_base(legs: Sequence[Any], lot: int, booked: Decimal, taken_at: 
     return StopBase(gross.max_loss, credit, taken_at, source)
 
 
-def money_inputs(tracked: Any, market: Any, rates: Any) -> MoneyInputs:
+def money_inputs(tracked: Any, market: Any, rates: Any, mode: ExpiryMode = ExpiryMode.EACH_LEG) -> MoneyInputs:
     """The stop inputs for a tracked strategy. ADR-330 (1): max loss and credit are read from the stored stop base
     (``tracked.stop_base``), never from the live legs; None (entry orders unreadable or none, base unreadable) -> not
     worked out -> both lines say "not checked". ``market`` only gives the stage (None -> no stage)."""
@@ -283,8 +284,9 @@ def money_inputs(tracked: Any, market: Any, rates: Any) -> MoneyInputs:
     if market is None:
         return MoneyInputs(max_loss, credit)
     position = tracked.position
-    expiry = min(x.expiry for x in position.legs)  # the live check's stage read (``adjustment_check.state_of``)
-    at = StageAt(market.expiry_kind or position.expiry_kind,  # "" = not known: no stage (R3)
+    expiry = stage_expiry(position.legs, mode)  # the live check's stage read (``adjustment_check.state_of``)
+    at = StageAt(kind_of_expiry(getattr(market, "expiry_kinds", None), position, expiry,  # "" = no stage (R3)
+                                market.expiry_kind or position.expiry_kind),
                  (expiry - market.now.astimezone(IST).date()).days)
     return MoneyInputs(max_loss, credit, at=at)
 

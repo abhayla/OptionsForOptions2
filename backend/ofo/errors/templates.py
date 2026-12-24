@@ -1521,6 +1521,17 @@ _ADJUSTMENT_TEMPLATES: tuple[MessageTemplate, ...] = (
     _gate("adjust_needs_two_spreads", _UI, 112,
           "This approach needs one call spread and one put spread with a short leg each, on one expiry.",
           _ADJ_REFUSED, _ADJ_BLOCKED, _ADJ_PICK_OTHER, {}),
+    # ADR-361: closing just the expiring side of a condor with two expiries
+    _gate("adjust_close_side_pair_unknown", _UI, 215,
+          "A sold leg and the bought leg covering it do not share one expiry, so the pair to close cannot be told "
+          "without guessing.", _ADJ_REFUSED, _ADJ_BLOCKED, _ADJ_PICK_OTHER, {}),
+    _gate("adjust_close_side_far_is_nearer", _UI, 216,
+          "The side expiring today is not the side in danger: the sold leg that expires later is nearer the index, or "
+          "the index has already passed it.",
+          _ADJ_REFUSED, _ADJ_BLOCKED, _ADJ_PICK_OTHER, {}),
+    _gate("adjust_sides_equally_near", _UI, 217,
+          "Both sides are equally near the index, so no side is picked for you.",
+          _ADJ_REFUSED, _ADJ_BLOCKED, _ADJ_PICK_OTHER, {}),
     _gate("adjust_no_strike_both_types", _UI, 113, "No strike is listed for both a call and a put on {expiry}.",
           _ADJ_REFUSED, _ADJ_BLOCKED, _ADJ_PICK_OTHER, {"expiry": Date}),
 )

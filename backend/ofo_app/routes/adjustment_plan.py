@@ -35,6 +35,7 @@ from ofo import market_calendar
 from ofo.adjustment import plan_diff
 from ofo.adjustment import playbook_stages as stages
 from ofo.adjustment import stop_lines as sl
+from ofo.adjustment.approaches import ExpiryMode, kind_of_expiry, stage_expiry
 from ofo.adjustment.playbook_text import name_shown
 from ofo.adjustment.playbook_types import SHOWN_NAMES
 from ofo.charges import ChargeRates
@@ -626,7 +627,7 @@ async def _type_of(db: Any, user_ref: str, strategy_id: int, tracked: Any,
     if plan is not None:
         return plan.strategy_type, plan
     return check.entry_type(tracked, check.listed_of(ctx)), None  # D-04
-async def _stored_kind(db: Any, tracked: Any) -> str | None:
+async def _stored_kind(db: Any, tracked: Any, mode: ExpiryMode = ExpiryMode.EACH_LEG) -> str | None:
     """The strategy's expiry kind from the STORED catalogue by the one rule ``adjustment_readers.expiry_kind_of``
     (via ``adjustment_readers.stored_kind``, the same call the live check's position read makes). None when the rule
     cannot judge (no future of the underlying listed, or a far month whose own future is not listed). A database
@@ -635,7 +636,7 @@ async def _stored_kind(db: Any, tracked: Any) -> str | None:
     legs = getattr(tracked.position, "legs", ())
     if not legs:
         return None
-    kind = await readers.stored_kind(db, tracked.position.underlying, min(x.expiry for x in legs),
+    kind = await readers.stored_kind(db, tracked.position.underlying, stage_expiry(legs, mode),
                                      scn=scenario_mode.current())
     return kind or None
 
@@ -646,15 +647,19 @@ class KindRead(NamedTuple):
     reason: str | None
 
 
-async def _known_kind(db: Any, tracked: Any, market: Any) -> KindRead:
+async def _known_kind(db: Any, tracked: Any, market: Any, mode: ExpiryMode = ExpiryMode.EACH_LEG) -> KindRead:
     """THE one rule for which T-06 row a plan READ or WRITE uses (Hotfix plan-read-1127): the market's kind, else the
     stored catalogue's, else NOT KNOWN with a reason. The position's own kind is always "" (adjustment_readers builds
     it so), so it is never a source. No read and no write decides the row any other way."""
     kind = getattr(market, "expiry_kind", None)
+    legs = getattr(getattr(tracked, "position", None), "legs", ())
+    if legs:  # ADR-360: the row of the expiry that gives the trade its stage, the one the live check reads
+        kind = kind_of_expiry(getattr(market, "expiry_kinds", None), tracked.position, stage_expiry(legs, mode),
+                              kind or "")
     if kind in ("weekly", "monthly"):
         return KindRead(str(kind), None)
     try:
-        stored = await _stored_kind(db, tracked)
+        stored = await _stored_kind(db, tracked, mode)
     except CatalogueUnreadable:
         return KindRead(None, _KIND_CATALOGUE_UNREADABLE)
     return KindRead(stored, None) if stored is not None else KindRead(None, _KIND_NOT_KNOWN)
@@ -857,7 +862,8 @@ async def read_levels(  # noqa: PLR0913 - FastAPI dependencies, one per input
         stop: Annotated[str | None, Query(max_length=12)] = None,
         stop_rupees: Annotated[str | None, Query(max_length=16)] = None,
         playbook_id: Annotated[int | None, Query(ge=1, le=ID_MAX)] = None,
-        accept: bool = False) -> LevelsOut:
+        accept: bool = False,
+        user_values: UserValuesIn = None) -> LevelsOut:
     """ADR-330 (5) / S-12: both figures of the typed level(s), worked out on the server, the per-lot figure beside the
     rupees. The last edited box is sent alone; both boxes of one level -> refused (ADR-330 (77))."""
     rates = rates if isinstance(rates, ChargeRates) else None
@@ -879,7 +885,8 @@ async def read_levels(  # noqa: PLR0913 - FastAPI dependencies, one per input
                 body = plan.body
             elif stype is not None:
                 body = (await store.active_for(db, user_ref, stype)).body
-            kind = (await _known_kind(db, tracked, market)).kind  # the ONE row rule; None: no stop words
+            mode = check.expiry_mode_of(user_values)  # the ONE row rule; None: no stop words
+            kind = (await _known_kind(db, tracked, market, mode)).kind
             # an accepting save (the pick) stamps the plan, so the plan it saves is "saved after ADR-247" (ADR-330 (45))
             saved_before = plan is not None and not accept and await check.plan_saved_before_adr247(db, plan)
             shown = preview_stop_figures(body, saved_before, kind, bases,
@@ -909,9 +916,10 @@ async def read_plan(  # noqa: PLR0913 - FastAPI dependencies, one per input
     await release_connection(db)  # D-38: the market read waits on the broker; a held connection starves other pages
     market = await _market(tracked, market_reader, ctx)
     stype, plan = await _type_of(db, user_ref, strategy_id, tracked, ctx)
-    money = in_force_mod.money_inputs(tracked, market, rates)
+    mode = check.expiry_mode_of(user_values)
+    money = in_force_mod.money_inputs(tracked, market, rates, mode)
     bases = bases_of(tracked, market, rates)
-    row = await _known_kind(db, tracked, market)
+    row = await _known_kind(db, tracked, market, mode)
 
     async def work() -> AdjustmentPlanOut:
         return await _sheet(db, user_ref, strategy_id, stype, plan, playbook_id, user_values, money,
@@ -947,7 +955,8 @@ async def _write(strategy_id: int, data: PlanIn, edit: bool, db: Any, user_ref: 
     market = await _bounded_market(tracked, market_reader, ctx)
     stype, plan = await _type_of(db, user_ref, strategy_id, tracked, ctx)
     bases = bases_of(tracked, market, rates)
-    row = await _known_kind(db, tracked, market)  # kind None: not known, a percent stop is then refused
+    mode = check.expiry_mode_of(user_values)
+    row = await _known_kind(db, tracked, market, mode)  # kind None: not known, a percent stop is then refused
     known_kind = row.kind
     if stype is None:
         raise StrategyRefused(_GENERIC, Failure.CONFLICT)
@@ -980,7 +989,7 @@ async def _write(strategy_id: int, data: PlanIn, edit: bool, db: Any, user_ref: 
         # ADR-330 (1): the reply shows the base now STORED (the one the checks read), not the one read before the save
         stored = dataclasses.replace(tracked, stop_base=in_force_mod.stop_base_from_json(saved.stop_base))
         return await _sheet(db, user_ref, strategy_id, stype, saved, None, user_values,
-                            in_force_mod.money_inputs(stored, market, rates), known_kind,
+                            in_force_mod.money_inputs(stored, market, rates, mode), known_kind,
                             dataclasses.replace(bases, max_loss=_stored_loss(stored, bases)), row.reason)
     return await _run(db, work)
 
@@ -1142,7 +1151,8 @@ async def reset_plan(  # noqa: PLR0913 - FastAPI dependencies, one per input
     market = await _bounded_market(tracked, market_reader, ctx)
     stype, plan_before = await _type_of(db, user_ref, strategy_id, tracked, ctx)
     bases = bases_of(tracked, market, rates)
-    row = await _known_kind(db, tracked, market)
+    mode = check.expiry_mode_of(user_values)
+    row = await _known_kind(db, tracked, market, mode)
     if stype is None:
         raise StrategyRefused(_GENERIC, Failure.CONFLICT)
     if plan_before is None:  # no plan: the plan route's own "not available" (as editing with no plan answers)
@@ -1158,7 +1168,7 @@ async def reset_plan(  # noqa: PLR0913 - FastAPI dependencies, one per input
         await pb_routes.refuse_alert_over_roll(db, user_ref, saved.body, before=plan_before.body)  # rolled back
         stored = dataclasses.replace(tracked, stop_base=in_force_mod.stop_base_from_json(saved.stop_base))
         return await _sheet(db, user_ref, strategy_id, stype, saved, None, user_values,
-                            in_force_mod.money_inputs(stored, market, rates), row.kind,
+                            in_force_mod.money_inputs(stored, market, rates, mode), row.kind,
                             dataclasses.replace(bases, max_loss=_stored_loss(stored, bases)), row.reason,
                             put_back=differed)
     return await _run(db, work)

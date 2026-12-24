@@ -16,6 +16,7 @@ from collections.abc import Mapping
 from decimal import Decimal
 from typing import Final
 
+from ofo.adjustment import leg_rules
 from ofo.checks import pnl_amount as rupee
 
 STOP_MAX_LOSS: Final = "max_loss_pct"
@@ -141,7 +142,7 @@ PLAN_EXIT_RULES: Final = frozenset({*LOSS_STOP_RULES, TRIGGER_PROFIT_PCT, RUPEE_
 
 def is_plan_exit_rule(rule_id_: object) -> bool:
     """A plan exit by its fixed rule id (``PLAN_EXIT_RULES``). Pure."""
-    return isinstance(rule_id_, str) and rule_id_ in PLAN_EXIT_RULES
+    return leg_rules.named_in(rule_id_, PLAN_EXIT_RULES) is not None  # ADR-360 (8): or a leg's own id of one
 
 
 def _ids_naming(body: object, triggers: frozenset[str], fixed: frozenset[str]) -> frozenset[str]:
@@ -174,12 +175,12 @@ def plan_exit_rule_ids(body: object) -> frozenset[str]:
 
 def is_plan_exit(rule_id_: object, exits: frozenset[str] = frozenset()) -> bool:
     """A plan exit: in the fixed set, or in ``exits`` (``plan_exit_rule_ids`` of the plan). Pure."""
-    return is_plan_exit_rule(rule_id_) or (isinstance(rule_id_, str) and rule_id_ in exits)
+    return is_plan_exit_rule(rule_id_) or leg_rules.named_in(rule_id_, exits) is not None
 
 
 def is_loss_stop(rule_id_: object, stops: frozenset[str] = frozenset()) -> bool:
     """A loss stop: in the fixed set, or in ``stops`` (``loss_stop_rule_ids`` of the plan). Pure."""
-    return is_stop_rule(rule_id_) or (isinstance(rule_id_, str) and rule_id_ in stops)
+    return is_stop_rule(rule_id_) or leg_rules.named_in(rule_id_, stops) is not None
 
 
 __all__ = [

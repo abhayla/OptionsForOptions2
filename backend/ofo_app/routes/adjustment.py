@@ -50,6 +50,9 @@ from ofo.adjustment.approaches import (
     RollBasis,
     build_approach,
     is_no_change,
+    kind_of_expiry,
+    side_variants,
+    split_variant,
 )
 from ofo.adjustment.compare import POP_TEXT, Column, Context, MarginRead, compare
 from ofo.adjustment.compare_cost_rows import breakdown_lines, warn_threshold
@@ -180,6 +183,9 @@ class MarketInputs:
     #: D-12 (ADR-320 (1)): on the position's expiry day, trading symbol -> the engine's per-unit Decay left today
     #: (``unit_decay_left_today``, the chain model's own figure); None on any other day
     leg_decay_left: Mapping[str, Decimal] | None = None
+    #: ADR-360: expiry -> weekly / monthly ("" = not known) of every expiry this read covers (each leg's and the next
+    #: listed one), so a sold leg reads its OWN numbers; empty = only ``expiry_kind`` is stated, for every expiry
+    expiry_kinds: Mapping[datetime.date, str] = dataclasses.field(default_factory=dict)
 
     def feed_at(self, judged: datetime.datetime) -> SourceReading | None:
         """The feed reading as of ``judged``: a LIVE quote is stamped at the judging instant (``feed_reading``'s one
@@ -299,11 +305,14 @@ def second_pass_ids(built: Sequence[ApproachLegs | None], market: MarketInputs, 
     wing's) lies past the first hold is caught in that one pass, not one strike per pass. Nothing unpriced -> []
     (no second pass, as before); no model or no target for the expiry kind -> the unpriced ids only."""
     extra = unpriced_ids(built, market)
-    target = cfg.target_short_delta.get(position.expiry_kind)
-    if not extra or not market.reach or target is None:
+    if not extra:
         return extra
     from ofo_app.adjustment_readers import delta_reach_ids  # noqa: PLC0415 - as above
-    reach = delta_reach_ids(market.chain, market.instrument_ids, position, market.reach, target)
+    reach: list[str] = []
+    for expiry, model in market.reach.items():  # ADR-360 (6): each expiry by its own weekly / monthly delta
+        kind = kind_of_expiry(position.expiry_kinds, position, expiry, position.expiry_kind)
+        if (target := cfg.target_short_delta.get(kind)) is not None:
+            reach += delta_reach_ids(market.chain, market.instrument_ids, position, {expiry: model}, target)
     return list(dict.fromkeys(extra + reach))
 
 
@@ -506,7 +515,8 @@ def as_of_market(tracked: Tracked, market: MarketInputs) -> Tracked:
     route and the playbook check's T-19 both build from this)."""
     return dataclasses.replace(tracked, position=dataclasses.replace(
         tracked.position, today=market.now.astimezone(IST).date(),
-        expiry_kind=market.expiry_kind or tracked.position.expiry_kind, booked=tracked.booked))  # ADR-238 (6)
+        expiry_kind=market.expiry_kind or tracked.position.expiry_kind, booked=tracked.booked,  # ADR-238 (6)
+        expiry_kinds=market.expiry_kinds))  # ADR-360 (6): a leg placed on another expiry reads that expiry's kind
 
 
 def with_basis(config: Config, roll_basis: RollBasis) -> Config:
@@ -529,7 +539,7 @@ def priced_approach(a: str, tracked: Tracked, market: MarketInputs, spot: Decima
     A-35's playbook inputs (``adjustment_check.exit_inputs_of``, ADR-238); None: both refused with the reason.
     ``roll_basis`` (ADR-243, REQUIRED, no default): the strategy's basis in force (``adjustment_check.roll_basis_of``),
     so the Compare and the adjustment check build every roll on the same basis; it replaces ``config.roll_basis``."""
-    if a not in APPROACH_IDS:
+    if split_variant(a)[0] not in APPROACH_IDS:
         return None, None
     position = tracked.position
     config = dataclasses.replace(with_basis(config, roll_basis), alerts=alerts)
@@ -657,10 +667,16 @@ async def adjustment_approaches(  # noqa: PLR0913, PLR0915 - FastAPI dependencie
         # through THE filter the check's T-19 pick uses (offered.limit_filter), never a second copy
         asked = list(limit_filter(asked, guards, tracked.adjustments_used))
         reply["limit"] = limit_notice(guards, tracked.adjustments_used)  # ADR-297: the sentence
-        exits = check.exit_inputs_of(guards, position, market.now)  # ADR-238: the same playbook read
+        mode = check.expiry_mode_of(user_values)  # ADR-358 C5
+        exits = check.exit_inputs_of(guards, position, market.now, mode,  # ADR-238: the same playbook read
+                                     kinds=market.expiry_kinds)
 
         # ADR-331 (5): what a roll must clear, on the market it is built on
-        alerts_of = functools.partial(check.alert_lines_of, getattr(guards, "body", None), position, config=cfg)
+        alerts_of = functools.partial(check.alert_lines_of, getattr(guards, "body", None), position, config=cfg,
+                                      mode=mode)
+
+        # ADR-361 (6): both sides equally near -> a one-side approach is built for each side, never for one by default
+        asked = list(dict.fromkeys(v for a in asked for v in side_variants(position, spot.value, a, exits)))
 
         def price_all(m: MarketInputs) -> tuple[Priced, liquidity.Limits | None, Decimal | None, list]:
             b = price_after(position.legs, position, tracked.booked, tracked.paid_charges, (), rates, m,
@@ -785,7 +801,9 @@ def _available(position: Position, chain: Sequence[ChainRow], spot: Decimal | No
         if spot is None:
             out.append(item | {"applicable": False, "reason": render_explanation("adjust_available_spot_missing")})
             continue
-        b = built.get(a) or build_approach(position, chain, spot, a, config, None, limits, max_profit, exits)
+        each = [built.get(v) or build_approach(position, chain, spot, v, config, None, limits, max_profit, exits)
+                for v in side_variants(position, spot, a, exits)]
+        b = next((x for x in each if x.refusal_message is None), each[0])  # applicable when either side can be built
         out.append(item | {"applicable": b.refusal_message is None, "reason": b.refusal_message,
                            "liquidity_flags": strike_flags(b, position, chain, limits)})
     return out
@@ -911,8 +929,17 @@ def _say_setting(item: dict[str, Any], built: ApproachLegs | None,
                  user_values: Mapping[str, Decimal] | None, position: Position) -> None:
     """ADR-331 (7): which way picked the strike and whose number it used, on an approach that was answered."""
     if built is not None and "setting_words" in item:
-        item["setting_words"] = _setting_words(
-            built, _number_owners(user_values, position.expiry_kind, position.underlying))
+        # ADR-360 (6): whose number is asked of the expiry the roll landed on (the furthest one it trades)
+        landed = max((t.expiry for t in built.trades), default=min((x.expiry for x in position.legs), default=None))
+        kind = "" if landed is None else kind_of_expiry(position.expiry_kinds, position, landed, position.expiry_kind)
+        item["setting_words"] = _setting_words(built, _number_owners(user_values, kind, position.underlying))
+
+
+def shown_name(approach_id: str) -> Any:
+    """The approach's catalogue name; a side variant (ADR-361 (6)) says its side and why there are two."""
+    base, side = split_variant(approach_id)
+    name = render_explanation(approach_name_id(base))
+    return name if side is None else render_explanation(f"adjust_approach_tied_{side}", name=name)
 
 
 def _approach_item(a: str, built: ApproachLegs | None, priced: Mapping[str, Priced], pop_on: bool,
@@ -921,7 +948,7 @@ def _approach_item(a: str, built: ApproachLegs | None, priced: Mapping[str, Pric
     answer with its margin (read beforehand by ``_margins_of``)."""
     if built is None:
         return {"id": a, "refusal": render_explanation("adjust_unknown_approach", approach=a)}
-    item: dict[str, Any] = {"id": built.id, "name": render_explanation(approach_name_id(built.id)),
+    item: dict[str, Any] = {"id": built.id, "name": shown_name(built.id),
                             "kind": built.kind, "side": built.side, "step_basis": built.step_basis,
                             "step_value": None if built.step_value is None else _money(built.step_value),
                             "basis_source": built.basis_source,  # ADR-243: the basis's source per roll

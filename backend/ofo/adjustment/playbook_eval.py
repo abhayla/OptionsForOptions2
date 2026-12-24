@@ -23,16 +23,27 @@ from __future__ import annotations
 import dataclasses
 import datetime
 import re
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from decimal import Context, Decimal, DivisionByZero, Inexact, InvalidOperation, Overflow, localcontext
 from fractions import Fraction
 from typing import Final, Literal
 
 from ofo import market_calendar as mc
-from ofo.adjustment import level_watch
+from ofo.adjustment import leg_rules, level_watch
 from ofo.adjustment import stop_lines as sl
-from ofo.adjustment.approaches import KINDS, ExitInputs, is_expiry_day
+from ofo.adjustment.approaches import (
+    BOTH_SIDES,
+    CALL,
+    KINDS,
+    PUT,
+    ExitInputs,
+    ExpiryMode,
+    expiry_day_of,
+    is_expiry_day,
+    judged_expiry,
+    nearer_side,
+)
 from ofo.adjustment.offered import offered_now
 from ofo.checks import pnl_amount as rupee
 from ofo.checks.outcome import Met
@@ -85,6 +96,8 @@ class ShortLeg:
     kind: str | None = None  # "CE" / "PE" (ADR-268: T-01 breached side); None = unknown, no breach check
     expiry: datetime.date | None = None  # this leg's own expiry (#640: day rules judge it); None = not stated
     delta_taken: bool = False  # ADR-268 (1): abs_delta is 1 / 0 from the intrinsic price, not an engine delta
+    #: ADR-360: "weekly" / "monthly" of this leg's own expiry; "" = not known; None = not stated (the state's)
+    expiry_kind: str | None = None
 
 
 @dataclass(frozen=True)
@@ -143,6 +156,7 @@ class OpenLeg:
     lots: int
     entry: Decimal | None
     ltp: Decimal | None
+    expiry: datetime.date | None = None  # this leg's own expiry (ADR-360: T-08 judges it); None = the trade's
 
 
 @dataclass(frozen=True)
@@ -207,6 +221,9 @@ class StrategyState:
     underlying: str | None = None  # "NIFTY" / "SENSEX"
     entry_spot: Decimal | None = None
     expiry: datetime.date | None = None
+    expiry_mode: ExpiryMode = ExpiryMode.EACH_LEG  # ADR-360: by which expiry each sold leg is judged
+    #: the nearest leg's expiry, bought or sold (``expiry`` is the nearest SOLD leg's, ADR-360); None = not stated
+    first_expiry: datetime.date | None = None
     available_margin: Decimal | None = None  # Zerodha equity net available
     vix: Decimal | None = None
     vix_prev_close: Decimal | None = None
@@ -232,6 +249,7 @@ class Hit:
     beyond: tuple[str, Decimal, Decimal] | None = None
     #: D-58: T-01 only, "CE" / "PE": the side whose short is nearest spot (the tested side); None = not known
     side: str | None = None
+    at: datetime.date | None = None  # ADR-360: the sold leg's own expiry, when judged by another than state.expiry
 
 
 @dataclass(frozen=True)
@@ -467,6 +485,8 @@ class _Ctx:
     stage: int | None
     stage_name: str | None
     gap_until: str = ""  # set by _outcomes from evaluate's required gap_until (never read before)
+    #: ADR-360 (8): the one expiry whose sold legs this question is about; None = the trade has one
+    leg: datetime.date | None = None
 
 
 _STAGE_NAME_MAX = 80  # the PlaybookName slot's bound
@@ -526,6 +546,40 @@ def _exact(tid: str, num: Decimal, den: Decimal, lim: Decimal, cmp: Cmp) -> Hit:
     return Hit(tid, value, lim, cmp, fired)
 
 
+def _ctx_for(c: _Ctx, expiry: datetime.date | None) -> _Ctx:
+    """ADR-360: ``c`` as a sold leg of ``expiry`` is judged: its own weekly / monthly numbers, its own days left, so its
+    own stage, and the expiry-day tightening only when THAT expiry is today. A kind not known -> no days left, never the
+    other leg's table. The state's own expiry (or none stated) is ``c`` itself."""
+    s = c.state
+    if expiry is None or expiry == s.expiry:
+        return c
+    today = _need(s.today, "today")
+    own = next((x.expiry_kind for x in s.shorts or () if x.expiry == expiry and x.expiry_kind is not None), None)
+    known = s.days_left is not None if own is None else bool(own)
+    state = dataclasses.replace(s, expiry=expiry, expiry_kind=own or s.expiry_kind,
+                                days_left=(expiry - today).days if known else None,
+                                tighten_percent=s.tighten_percent if is_expiry_day(today, expiry) else None)
+    return dataclasses.replace(_context(c.body, state), gap_until=c.gap_until, leg=c.leg)
+
+
+def _legs_of(c: _Ctx, legs: tuple) -> tuple:
+    """The sold legs this question is about: those judged by ``c.leg``; all of them when the trade has one expiry."""
+    if c.leg is None:
+        return legs
+    return tuple(x for x in legs if judged_expiry(x.expiry, c.state.expiry, c.state.expiry_mode) == c.leg)
+
+
+def _by_own_expiry(c: _Ctx, legs: tuple, judge: Callable[[_Ctx, tuple], Hit]) -> Hit:
+    """ADR-360: ``judge`` on the sold legs of the ONE expiry this question is about, under that expiry's own limits
+    (``_ctx_for``). Two expiries never meet in one answer: ``_leg_questions`` asks once for each, so a leg that is
+    true, or cannot be read, says nothing about the other (ADR-360 (8))."""
+    own = _legs_of(c, legs)
+    if not own:
+        raise _Missing(f"{P}no_short_leg")
+    hit = judge(_ctx_for(c, c.leg), own)
+    return hit if c.leg in (None, c.state.expiry) else dataclasses.replace(hit, at=c.leg)
+
+
 def _compare(c: _Ctx, tid: str, num: Decimal, den: Decimal = Decimal(1), *, breached: bool = False) -> Hit:
     """value = num / den (den > 0) against this stage's limit, exact and inclusive."""
     cmp = c.body["triggers"][tid].get("cmp")
@@ -550,12 +604,16 @@ def short_gap_pct(spot: Decimal, shorts: tuple[ShortLeg, ...]) -> tuple[Decimal,
 
 
 def nearest_short_side(spot: Decimal, shorts: tuple[ShortLeg, ...]) -> str | None:
-    """D-58: the tested side, "CE" or "PE": the kind of the short nearest spot (a tie is the call side, as
-    ``approaches.tested_side``). None when no short states its kind, or the nearest one does not."""
+    """D-58: the tested side, "CE" or "PE": the kind of the short nearest spot; ``BOTH_SIDES`` when a call and a put
+    short are exactly equally near (``approaches.nearer_side``, as ``tested_side``). None when no short states its
+    kind, or the nearest one does not."""
     if not shorts:
         return None
-    near = min(shorts, key=lambda x: (abs(x.strike - spot), x.kind != "CE"))
-    return near.kind if near.kind in ("CE", "PE") else None
+    gap = min(abs(x.strike - spot) for x in shorts)
+    near = {x.kind: x.strike for x in shorts if abs(x.strike - spot) == gap and x.kind in ("CE", "PE")}
+    if len(near) == 2:  # noqa: PLR2004 - a call and a put short
+        return {CALL: "CE", PUT: "PE"}.get(nearer_side(near["CE"], near["PE"], spot), BOTH_SIDES)
+    return next(iter(near), None)
 
 
 def short_breached(spot: Decimal, shorts: tuple[ShortLeg, ...]) -> ShortLeg | None:
@@ -566,8 +624,18 @@ def short_breached(spot: Decimal, shorts: tuple[ShortLeg, ...]) -> ShortLeg | No
 
 
 def _t01(c: _Ctx) -> Hit:
+    _need(c.state.spot, "spot")
+    hit = _by_own_expiry(c, _shorts(c.state), _t01_of)
+    both = nearest_short_side(c.state.spot, c.state.shorts) == BOTH_SIDES  # type: ignore[arg-type]
+    if not both:
+        return hit
+    # never one side of a tie, whichever week fired: neither the side nor a breached short's own kind (the leg order)
+    beyond = hit.beyond if hit.beyond is None else (BOTH_SIDES, *hit.beyond[1:])
+    return dataclasses.replace(hit, side=BOTH_SIDES, beyond=beyond)
+
+
+def _t01_of(c: _Ctx, shorts: tuple[ShortLeg, ...]) -> Hit:
     spot = _need(c.state.spot, "spot")
-    shorts = _shorts(c.state)
     b = short_breached(spot, shorts)
     hit = dataclasses.replace(_compare(c, "T-01", *short_gap_pct(spot, shorts), breached=b is not None),
                               side=nearest_short_side(spot, shorts))
@@ -581,7 +649,8 @@ def _t01(c: _Ctx) -> Hit:
 
 def _t01b(c: _Ctx) -> Hit:
     spot = _need(c.state.spot, "spot")
-    return _compare(c, "T-01b", min(abs(x.strike - spot) for x in _shorts(c.state)))
+    return _by_own_expiry(c, _shorts(c.state),
+                          lambda own, shorts: _compare(own, "T-01b", min(abs(x.strike - spot) for x in shorts)))
 
 
 def _t02(c: _Ctx) -> Hit:
@@ -599,11 +668,15 @@ def sold_leg_delta(shorts: tuple[ShortLeg, ...]) -> Decimal | None:
 
 
 def _t03(c: _Ctx) -> Hit:
-    delta = sold_leg_delta(_shorts(c.state))
+    return _by_own_expiry(c, _shorts(c.state), _t03_of)
+
+
+def _t03_of(c: _Ctx, shorts: tuple[ShortLeg, ...]) -> Hit:
+    delta = sold_leg_delta(shorts)
     if delta is None:
         raise _Missing(f"{P}missing_short_delta")
     hit = _compare(c, "T-03", delta)
-    if delta == 1 and any(x.delta_taken and x.abs_delta == delta for x in c.state.shorts or ()):
+    if delta == 1 and any(x.delta_taken and x.abs_delta == delta for x in shorts):
         return dataclasses.replace(hit, beyond=(DELTA_TAKEN, Decimal(1), Decimal(0)))
     return hit
 
@@ -634,7 +707,13 @@ def short_premium(shorts: tuple[ShortLeg, ...]) -> Decimal:
 
 
 def _t09(c: _Ctx) -> Hit:
-    return _compare(c, "T-09", short_premium(_shorts(c.state)))
+    return _by_own_expiry(c, _shorts(c.state), lambda own, shorts: _compare(own, "T-09", short_premium(shorts)))
+
+
+def trade_expiry_day(state: StrategyState) -> datetime.date | None:
+    """ADR-360: the expiry this trade's expiry-day rules act on (``approaches.expiry_day_of`` on the state's legs)."""
+    sold = [x.expiry or state.expiry for x in state.shorts or ()]
+    return expiry_day_of(state.today, state.expiry, [d for d in sold if d is not None], state.expiry_mode)
 
 
 def _any_stage_value(trigger: Mapping) -> bool:
@@ -644,7 +723,10 @@ def _any_stage_value(trigger: Mapping) -> bool:
 
 def _t10b(c: _Ctx) -> Hit:
     hhmm = _need(c.state.hhmm, "clock")
-    today, expiry = _need(c.state.today, "today"), _need(c.state.expiry, "expiry")
+    today = _need(c.state.today, "today")
+    _need(c.state.expiry, "expiry")
+    expiry = _need(trade_expiry_day(c.state), "expiry")
+    c = _ctx_for(c, expiry)  # ADR-360: the stage of the sold leg whose expiry day this is (or is waited for)
     parts = time_exit_parts(c.body.get("guards", {}).get("time_exit"))
     if parts is not None:  # ADR-330 (7): the plan's own time always; its date only picks the day (blank = expiry)
         if parts[1] == ON_EXPIRY:
@@ -796,17 +878,20 @@ def _t08(c: _Ctx) -> Hit:
     legs = c.state.open_legs
     if legs is None:
         raise _Missing(f"{P}missing_open_legs")
-    sold = [x for x in legs if x.side == Action.SELL.value]
+    sold = _legs_of(c, tuple(x for x in legs if x.side == Action.SELL.value))
     if not sold:
         raise _Missing(f"{P}no_short_leg")
     if any(x.ltp is None for x in sold):
         raise _Missing(f"{P}missing_short_price")
     if any(x.entry is None for x in sold):
         raise _Missing(f"{P}missing_leg_entry")
-    pairs = [(x.ltp, x.entry) for x in sold if x.ltp is not None and x.entry is not None]
-    if any(entry <= 0 for _, entry in pairs):
+    if any(x.entry <= 0 for x in sold if x.entry is not None):
         raise _Missing(f"{P}entry_not_positive")
-    ltp, entry = max(pairs, key=lambda p: Fraction(p[0]) / Fraction(p[1]))
+    return _by_own_expiry(c, sold, _t08_of)
+
+
+def _t08_of(c: _Ctx, sold: tuple[OpenLeg, ...]) -> Hit:
+    ltp, entry = max(((x.ltp, x.entry) for x in sold), key=lambda p: Fraction(p[0]) / Fraction(p[1]))
     return _compare(c, "T-08", ltp, entry)
 
 
@@ -965,6 +1050,73 @@ class _Outcome:
     reason: str | None = None  # NotChecked code
     slots: tuple[tuple[str, object], ...] = ()
     fired: bool = False
+    rule: Mapping | None = None  # the part of the body's rule this answers, under the body's own id (``_Question``)
+
+
+@dataclass(frozen=True)
+class _Question:
+    """One thing asked of a body rule: ``rule`` = its members asked here (the body's own id), ``rule_id`` = the id all
+    its memory and alerts are kept under, ``leg`` = the expiry whose sold legs it is about (None: the whole trade)."""
+
+    rule: Mapping
+    rule_id: str
+    leg: datetime.date | None = None
+
+
+#: the triggers that read a sold leg (ADR-360 (1)); every other one reads the whole trade
+LEG_TRIGGERS: Final = frozenset({"T-01", "T-01b", "T-03", "T-08", "T-09"})
+
+
+def sold_expiries(state: StrategyState) -> tuple[datetime.date, ...]:
+    """The expiries the trade's sold legs are judged by, in date order (one under the whole-trade setting)."""
+    sold = [*(x.expiry for x in state.shorts or ()),
+            *(x.expiry for x in state.open_legs or () if x.side == Action.SELL.value)]
+    judged = {judged_expiry(x, state.expiry, state.expiry_mode) for x in sold}
+    return tuple(sorted(d for d in judged if d is not None))
+
+
+def judged_apart(state: StrategyState, known: Iterable[str] = ()) -> bool:
+    """ADR-360 (8): each sold leg's questions are kept apart: the sold legs have two expiries now, or ``known`` (the
+    rule ids this trade ever remembered) says they had, so the leg left after the first expiry keeps its own memory
+    and never takes up an alert of the leg that is gone. Never under the whole-trade setting."""
+    return state.expiry_mode is ExpiryMode.EACH_LEG and (
+        len(sold_expiries(state)) > 1 or any(leg_rules.expiry_of(k) is not None for k in known))
+
+
+def _questions(body: Mapping, rule: Mapping, state: StrategyState, apart: bool) -> list[_Question]:
+    """ADR-360 (8), the ONE place a rule becomes the questions asked. One expiry: the rule itself, as before. Legs
+    judged apart: one question for each expiry of the sold legs, each with an id of its own. An any_of rule's
+    whole-trade triggers are one more question under the plain id (asked with each leg they would warn once a leg); an
+    all_of rule's go with each leg. The time exit is kept for the expiry day it acts on (``_exit_day``)."""
+    members = tuple(rule.get("any_of") or rule["all_of"])
+    expiries = sold_expiries(state) if apart else ()
+    if not expiries:
+        return [_Question(rule, rule["id"])]
+
+    def ask(kind: str, some: tuple[str, ...], leg: datetime.date | None, day: datetime.date | None) -> _Question:
+        return _Question({"id": rule["id"], kind: list(some)}, leg_rules.leg_rule_id(rule["id"], day), leg)
+
+    of_legs = tuple(m for m in members if m in LEG_TRIGGERS)
+    if "all_of" in rule:
+        if of_legs:
+            return [ask("all_of", members, d, d) for d in expiries]
+        return [ask("all_of", members, None, _exit_day(body, members, state))]
+    out = [ask("any_of", of_legs, d, d) for d in expiries] if of_legs else []
+    timed = tuple(m for m in members if m == sl.TRIGGER_TIME_EXIT)
+    rest = tuple(m for m in members if m not in LEG_TRIGGERS and m not in timed)
+    if timed:
+        out.append(ask("any_of", timed, None, _exit_day(body, timed, state)))
+    if rest:
+        out.append(ask("any_of", rest, None, None))
+    return out
+
+
+def _exit_day(body: Mapping, members: tuple[str, ...], state: StrategyState) -> datetime.date | None:
+    """The expiry day a rule naming the time exit acts on; None for a rule without one, and for a plan's time exit with
+    a date of its own (one day whatever expires)."""
+    parts = time_exit_parts((body.get("guards") or {}).get("time_exit"))
+    dated = parts is not None and parts[1] != ON_EXPIRY
+    return trade_expiry_day(state) if sl.TRIGGER_TIME_EXIT in members and not dated else None
 
 
 def _rule(c: _Ctx, rule: Mapping) -> _Outcome:
@@ -1035,10 +1187,11 @@ def _value_of(c: _Ctx, rule: Mapping | None, o: _Outcome) -> RuleValue | None:
         return None
     members = len((rule or {}).get("any_of") or (rule or {}).get("all_of") or [o.lead])
     return RuleValue(o.rule_id, lead.trigger_id, lead.value, lead.threshold, lead.cmp, o.fired, members,
-                     _later(c, lead.trigger_id), beyond=lead.beyond, hits=o.hits)
+                     _later(_ctx_for(c, lead.at), lead.trigger_id), beyond=lead.beyond, hits=o.hits)
 
 
-def _outcomes(body: Mapping, state: StrategyState, gap_until: str) -> tuple[_Ctx, str | None, list[_Outcome]]:
+def _outcomes(body: Mapping, state: StrategyState, gap_until: str,
+              apart: bool = False) -> tuple[_Ctx, str | None, list[_Outcome]]:
     replaced = sl.rupee_loss_is_the_stop(body)
     if replaced:  # ADR-330 (5)(a): the plan's one loss stop is the rupee level; T-06 is not a second stop
         body = _without_t06(body)
@@ -1050,12 +1203,15 @@ def _outcomes(body: Mapping, state: StrategyState, gap_until: str) -> tuple[_Ctx
         if set(members) <= sl.STOP_TRIGGERS:  # a stop: answered from the stop lines in force, never the body
             out.append(_stop_rule(c, rule, why))
             continue
-        if why is not None:
-            out.append(_Outcome(rule["id"], members[0], reason=why))
-        elif members == [_T21]:  # the T-21 guard: prices are fresh, so its condition is false
-            out.append(_Outcome(rule["id"], _T21))
-        else:
-            out.append(_rule(c, rule))
+        for q in _questions(body, rule, state, apart):
+            asked = q.rule.get("any_of") or q.rule["all_of"]
+            if why is not None:
+                answer = _Outcome(q.rule_id, asked[0], reason=why)
+            elif asked == [_T21]:  # the T-21 guard: prices are fresh, so its condition is false
+                answer = _Outcome(q.rule_id, _T21)
+            else:
+                answer = _rule(dataclasses.replace(c, leg=q.leg), q.rule)
+            out.append(dataclasses.replace(answer, rule_id=q.rule_id, rule=q.rule))
     named = {m for rule in body.get("rules", []) for m in (rule.get("any_of") or rule["all_of"])}
     skipped = {sl.TRIGGER_MAX_LOSS} if replaced else set()  # the rupee stop is the plan's one stop
     for tid in sorted(sl.STOP_TRIGGERS - named - skipped):  # an active line no rule names is still checked (ADR-252)
@@ -1211,16 +1367,19 @@ def _credit_outcome(state: StrategyState, why: str | None) -> list[_Outcome]:
     return [_Outcome(rid, rid, (Hit(rid, loss, line.amount, "ge", fired),), fired=fired)]
 
 
-def evaluate(body: Mapping, state: StrategyState, memory: Mapping[str, Mapping[str, bool]] | None = None,
-             entry_state: StrategyState | None = None, *, gap_until: str) -> Evaluation:
+def evaluate(body: Mapping, state: StrategyState,  # noqa: PLR0913 - one check's inputs
+             memory: Mapping[str, Mapping[str, bool]] | None = None,
+             entry_state: StrategyState | None = None, *, gap_until: str, legs_apart: bool = False) -> Evaluation:
     """Evaluate every rule of ``body`` on ``state``; pure (takes the F-71 memory, returns the new one). ``gap_until``
     is the user's gap-at-open window end "HH:MM" (REQ-168 AC-1; required, never defaulted). A rule not computable
     on ``entry_state`` is not held at entry: never its value at the first check (round 3, finding
-    rule-entry-baseline-taken-at-first-check: a first-check fallback held every Greek / premium rule true now)."""
+    rule-entry-baseline-taken-at-first-check: a first-check fallback held every Greek / premium rule true now).
+    ``legs_apart`` = this trade's sold legs were judged apart at an earlier starting point (``judged_apart``)."""
     validate_body(body)
     if not isinstance(gap_until, str) or not re.fullmatch(r"[0-2][0-9]:[0-5][0-9]", gap_until):
         raise ValueError(f"gap_until must be HH:MM, got {gap_until!r}")
-    c, why, outcomes = _outcomes(body, state, gap_until)
+    apart = judged_apart(state, memory or ()) or (legs_apart and state.expiry_mode is ExpiryMode.EACH_LEG)
+    c, why, outcomes = _outcomes(body, state, gap_until, apart)
     entry = None
     new = {k: dict(v) for k, v in (memory or {}).items()}
     results: list[Result] = []
@@ -1229,11 +1388,12 @@ def evaluate(body: Mapping, state: StrategyState, memory: Mapping[str, Mapping[s
     rules = {r["id"]: r for r in body.get("rules", [])}
     never = never_held(body)
     for o in outcomes:
+        body_id = o.rule_id if o.rule is None else o.rule["id"]
         if o.rule_id not in new:
             if entry is None:
-                entry = _entry_held(body, entry_state, gap_until)
+                entry = _entry_held(body, entry_state, gap_until, apart)
             # #662: a counter rule's crossing is the event, whatever the baseline held (never held at entry)
-            new[o.rule_id] = {"held_at_entry": bool(entry.get(o.rule_id, False)) and o.rule_id not in never,
+            new[o.rule_id] = {"held_at_entry": bool(entry.get(o.rule_id, False)) and body_id not in never,
                               "seen_clear": False}
         mem = new[o.rule_id]
         if o.reason is not None:
@@ -1241,22 +1401,27 @@ def evaluate(body: Mapping, state: StrategyState, memory: Mapping[str, Mapping[s
         elif not o.fired:
             mem["seen_clear"] = True
             clear.append(o.rule_id)
-            rv = _value_of(c, rules.get(o.rule_id), o)
+            rv = _value_of(c, o.rule or rules.get(o.rule_id), o)
             if rv is not None:
                 values.append(rv)
         else:
             lead = next((h for h in o.hits if h.trigger_id == o.lead), o.hits[0])
-            if mem["held_at_entry"] and not mem["seen_clear"] and o.rule_id not in never:
+            if mem["held_at_entry"] and not mem["seen_clear"] and body_id not in never:
                 results.append(AlreadyTrue(o.rule_id, lead.trigger_id, lead.value, lead.threshold, cmp=lead.cmp,
                                                beyond=lead.beyond, after=_after(state)))
             else:
-                results.append(Flag(o.rule_id, lead.trigger_id, c.stage_name, lead.value, lead.threshold, lead.cmp,
+                stage_name = _ctx_for(c, lead.at).stage_name  # ADR-360: the stage the fired leg was judged by
+                results.append(Flag(o.rule_id, lead.trigger_id, stage_name, lead.value, lead.threshold, lead.cmp,
                                     o.hits, lead.beyond))
-                rv = _value_of(c, rules.get(o.rule_id), o)
+                rv = _value_of(c, o.rule or rules.get(o.rule_id), o)
                 if rv is not None:
                     values.append(rv)
     _add_day_rules(body, state, why, c.stage_name, (results, clear, values),
-                   _t09_now(c))
+                   _t09_now(c), apart)
+    # a leg's day rule is remembered too (F-71 does not read it: never held, "seen clear" so its pop-up never waits),
+    # so the trade is still known to have had two expiries when only the later leg is left (``judged_apart``)
+    new |= {v.rule_id: {"held_at_entry": False, "seen_clear": True} for v in values
+            if is_day_rule_id(v.rule_id) and leg_rules.expiry_of(v.rule_id) is not None}
     _add_situation_rules(body, state, why, c.stage_name, (results, clear, values), (new, entry_state))
     _add_watch_rules(state, why, c.stage_name, (results, clear, values))
     return Evaluation(c.stage_name, c.stage, tuple(results), new, tuple(clear), why, values=tuple(values),
@@ -1368,11 +1533,11 @@ def _after(state: StrategyState) -> int:
     return n if isinstance(n, int) and not isinstance(n, bool) and n > 0 else 0
 
 
-def _entry_held(body: Mapping, entry_state: StrategyState | None, gap_until: str) -> dict[str, bool]:
+def _entry_held(body: Mapping, entry_state: StrategyState | None, gap_until: str, apart: bool) -> dict[str, bool]:
     """rule id -> held at entry, on ``entry_state`` only (a rule not computable there is absent: not held)."""
     if entry_state is None:
         return {}
-    return {x.rule_id: x.fired for x in _outcomes(body, entry_state, gap_until)[2] if x.reason is None}
+    return {x.rule_id: x.fired for x in _outcomes(body, entry_state, gap_until, apart)[2] if x.reason is None}
 
 
 # ---- day rules (GC-IC1 step 1a; REQ-159 AC-4, REQ-170) -----------------------------------------------------------
@@ -1403,6 +1568,7 @@ class DayAnswer:
     reason: str | None = None
     slots: tuple[tuple[str, object], ...] = ()
     approaches: tuple[str, ...] = ()
+    leg: datetime.date | None = None  # ADR-360: the sold legs' expiry it was answered for; None = no sold leg's
 
 
 #: the id of a day rule that cannot be named (a malformed ``at``, ``when`` or ``action``): inside the Identifier
@@ -1430,6 +1596,7 @@ def day_rule_action(body: Mapping | None, rule_id: object) -> int | None:
     """The action index of the day rule ``rule_id`` names in ``body``; None when it names none."""
     if not is_day_rule_id(rule_id) or rule_id == DAY_RULE_UNNAMEABLE or not isinstance(body, Mapping):
         return None
+    rule_id = leg_rules.base_of(rule_id)  # type: ignore[arg-type]
     rules = body.get("day_rules")
     for rule in rules if isinstance(rules, list) else []:
         if isinstance(rule, Mapping) and day_rule_id(rule) == rule_id:
@@ -1449,16 +1616,35 @@ def _decimal_text(value: object) -> Decimal | None:
     return d if d.is_finite() and d >= 0 else None
 
 
+def close_within_of(rule: Mapping) -> Decimal | None:
+    """The close-within % of a complete expiry-day close rule; None when its time or % is absent or unreadable."""
+    at = rule.get("at")
+    return _decimal_text(rule.get(CLOSE_WITHIN_KEY)) if isinstance(at, str) and _HHMM.fullmatch(at) else None
+
+
+def user_close_within(body: Mapping) -> Decimal | None:
+    """ADR-361: the user's close-within % (the widest of the switched-on expiry-day close rules, each read as the alert
+    reads it, ``close_within_of``); None when there is none."""
+    rules = body.get("day_rules")
+    stated = [pct for rule in (rules if isinstance(rules, list) else [])
+              if isinstance(rule, Mapping) and rule.get("on") is True and rule.get("when") == "expiry"
+              and rule.get("action") == DAY_ACTION_PREPARE_EXIT and (pct := close_within_of(rule)) is not None]
+    return max(stated, default=None)
+
+
 def _expiry_close(t09: tuple[Decimal, Cmp] | None, rule: Mapping, rid: str,  # noqa: PLR0911 - one answer per reason
                   state: StrategyState, why: str | None) -> DayAnswer | None:
     """``when: expiry`` + ``close_if_short_within_pct`` P: on expiry day from ``at``, True when a short's strike is
     within P% of spot (|strike - spot| * 100 <= P * spot, exact). None = not due (no reading at all)."""
-    at, pct = rule.get("at"), _decimal_text(rule.get(CLOSE_WITHIN_KEY))
-    if not isinstance(at, str) or not _HHMM.fullmatch(at) or pct is None:
+    at, pct = rule.get("at"), close_within_of(rule)
+    if pct is None:
         return DayAnswer(rid, DAY_ACTION_PREPARE_EXIT, reason=DAY_RULE_INCOMPLETE)
     if state.days_left is None:
         return DayAnswer(rid, DAY_ACTION_PREPARE_EXIT, reason=f"{P}missing_days_left")
-    if state.days_left != 0:  # = is_expiry_day (ADR-310 (4)); on days_left: the exit-input state has no dates
+    # ADR-360: a sold leg is judged on its OWN expiry day; no expiry stated: the trade's (days_left 0)
+    own_today = tuple(x for x in state.shorts or () if x.expiry is not None and is_expiry_day(state.today, x.expiry)
+                      and judged_expiry(x.expiry, state.expiry, state.expiry_mode) == x.expiry)
+    if state.days_left != 0 and not own_today and not is_expiry_day(state.today, state.first_expiry):
         return None
     if state.hhmm is None:
         return DayAnswer(rid, DAY_ACTION_PREPARE_EXIT, reason=f"{P}missing_clock")
@@ -1470,14 +1656,17 @@ def _expiry_close(t09: tuple[Decimal, Cmp] | None, rule: Mapping, rid: str,  # n
         return DayAnswer(rid, DAY_ACTION_PREPARE_EXIT, reason=f"{P}missing_spot")
     if not state.shorts:
         return DayAnswer(rid, DAY_ACTION_PREPARE_EXIT, reason=f"{P}no_short_leg")
-    # #640: days_left is the NEAREST leg's, so only the shorts expiring with it can fire. None of them (rolled to a
-    # later week): the rule reads "not met", a real reading, so an alert it opened before the roll clears
-    due = tuple(x for x in state.shorts if x.expiry is None or state.expiry is None or x.expiry == state.expiry)
+    # #640: only the shorts expiring today can fire. None of them (rolled to a later week, only a bought leg expires
+    # today): the rule reads "not met", a real reading, so an alert it opened before the roll clears
+    due = tuple(x for x in state.shorts if x in own_today or (state.days_left == 0 and (
+        x.expiry is None or state.expiry is None or (state.today is None and x.expiry == state.expiry))))
     hit = _exact(rid, *short_gap_pct(state.spot, due or state.shorts), pct, "le")  # T-01's measure: nearest short
+    leg = (state.today or state.expiry) if due else None
     if not (due and hit.fired):
-        return DayAnswer(rid, DAY_ACTION_PREPARE_EXIT, dataclasses.replace(hit, fired=False))
+        return DayAnswer(rid, DAY_ACTION_PREPARE_EXIT, dataclasses.replace(hit, fired=False), leg=leg)
     far = _far_short_named(t09, dataclasses.replace(state, shorts=due), pct)
-    return DayAnswer(rid, DAY_ACTION_PREPARE_EXIT, hit, approaches=(TESTED_SPREAD, *((FAR_SHORT,) if far else ())))
+    return DayAnswer(rid, DAY_ACTION_PREPARE_EXIT, hit, approaches=(TESTED_SPREAD, *((FAR_SHORT,) if far else ())),
+                     leg=leg)
 
 
 def _far_short_named(t09: tuple[Decimal, Cmp] | None, state: StrategyState, pct: Decimal) -> bool:
@@ -1541,34 +1730,44 @@ def exit_inputs(body: Mapping | None, guards: Mapping | None, state: StrategySta
     ``time_exit`` when it is a valid "HH:MM", and the check's clock ``state.hhmm``. No body (or a body this reader
     cannot read) -> no T-09; never a default."""
     t09 = None
+    by_expiry: list[tuple[datetime.date, tuple[Decimal, Cmp] | None]] = []
     if isinstance(body, Mapping):
         try:
-            t09 = _t09_now(_context(body, state))
-        except (KeyError, TypeError, IndexError):  # a body without this expiry kind's stages: no limit, never a guess
-            t09 = None
+            c = _context(body, state)
+            t09 = _t09_now(c)
+            judged = {judged_expiry(x.expiry, state.expiry, state.expiry_mode) for x in state.shorts or ()}
+            later = sorted(d for d in judged if d not in (None, state.expiry))
+            by_expiry.extend((d, _t09_now(_ctx_for(c, d))) for d in later)  # ADR-360: each sold leg's own stage
+        except (KeyError, TypeError, IndexError, _Missing):  # a body without these stages: no limit, never a guess
+            t09, by_expiry = None, []
     parts = time_exit_parts(guards.get("time_exit") if isinstance(guards, Mapping) else None)
+    out = ExitInputs(t09, None, state.hhmm, t09_by_expiry=tuple(by_expiry),
+                     close_within_pct=user_close_within(body) if isinstance(body, Mapping) else None,
+                     expiry_mode=state.expiry_mode)
     if parts is None:
-        return ExitInputs(t09, None, state.hhmm)
+        return out
     on = None if parts[1] == ON_EXPIRY else resolve_on(parts[1], None)
-    return ExitInputs(t09, parts[0], state.hhmm, on)
+    return dataclasses.replace(out, time_exit=parts[0], time_exit_on=on)
 
 
 def _add_day_rules(body: Mapping, state: StrategyState, why: str | None, stage_name: str | None,  # noqa: PLR0913
                    out: tuple[list[Result], list[str], list[RuleValue]],
-                   t09: tuple[Decimal, Cmp] | None = None) -> None:
-    """The due day rules into ``evaluate``'s results / clear / values (a yes/no value each)."""
+                   t09: tuple[Decimal, Cmp] | None = None, apart: bool = False) -> None:
+    """The due day rules into ``evaluate``'s results / clear / values (a yes/no value each); ``apart`` = kept per sold
+    leg's expiry day (ADR-360 (8)), so the first leg's day leaves nothing that quietens the later leg's."""
     results, clear, values = out
     for d in day_answers(body, state, why, t09):
+        rid = leg_rules.leg_rule_id(d.rule_id, d.leg if apart else None)
         if d.hit is None:
-            results.append(NotChecked(d.rule_id, d.rule_id, d.reason or DAY_RULE_INCOMPLETE, d.slots))
+            results.append(NotChecked(rid, d.rule_id, d.reason or DAY_RULE_INCOMPLETE, d.slots))
             continue
         hit = d.hit
         if hit.fired:
-            results.append(Flag(d.rule_id, d.rule_id, stage_name, hit.value, hit.threshold, hit.cmp, (hit,)))
+            results.append(Flag(rid, d.rule_id, stage_name, hit.value, hit.threshold, hit.cmp, (hit,)))
         else:
-            clear.append(d.rule_id)
+            clear.append(rid)
         carry = state.carry if d.action == DAY_ACTION_CARRY_CHECK else None
-        values.append(RuleValue(d.rule_id, d.rule_id, hit.value, hit.threshold, hit.cmp, hit.fired,
+        values.append(RuleValue(rid, d.rule_id, hit.value, hit.threshold, hit.cmp, hit.fired,
                                 yes_no=True, approaches=d.approaches, carry=carry))
 
 
