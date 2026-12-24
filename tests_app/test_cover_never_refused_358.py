@@ -8,8 +8,7 @@ from http import HTTPStatus
 import pytest
 from ofo.engine.legs import Action
 from ofo.strategy import stored_form as sf
-from ofo_app import paper_limit, playbook_store
-from ofo_app import strategy_store
+from ofo_app import paper_limit, playbook_store, strategy_store
 from ofo_app import user_preferences_store as store
 from sqlalchemy import text
 from test_setting_attach_playbook_358 import KEY, _send, _ticking
@@ -31,7 +30,7 @@ SHAPES = {
 _PRICE = {22600: "150.00", 22800: "82.75", 23000: "35.80", 23200: "12.95"}
 
 
-async def _trade(db, user_ref, legs):
+async def _trade(db, user_ref, legs):  # noqa: F811
     ids = {}
     for strike in _PRICE:
         ids[strike] = (await db.execute(text(
