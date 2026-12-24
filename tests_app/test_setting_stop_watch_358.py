@@ -13,9 +13,9 @@ import pytest
 from ofo_app import may_act, real_action_store
 from ofo_app import user_preferences_store as store
 from test_held_stop_set_again_330_70 import _stops, _tick
-from test_paper_monitor import OPEN_AT, Market
+from test_paper_monitor import INDEX, OPEN_AT, Market
 from test_paper_triggers_routes import notified  # noqa: F401 - fixture
-from test_real_held_condor_1222 import _leg_stop, _position, _watch, broker  # noqa: F401 - fixture
+from test_real_held_condor_1222 import _index_stop, _leg_stop, _position, _watch, broker  # noqa: F401 - fixture
 from test_stop_fired_message import db  # noqa: F401 - fixture
 from test_strategy_store import _client
 
@@ -76,3 +76,29 @@ async def test_a_choice_made_after_that_day_ended_does_not_end_the_wait(db, monk
     """The value in force when the day ended decides, so changing it later neither ends nor brings back a wait."""
     armed, _shown, first = await _run(db, monkeypatch, "2", OPEN_AT)
     assert len(armed) == 1 and armed[0].trigger.id != first
+
+
+@pytest.mark.parametrize("value", ["1", "2"])
+async def test_leg_stops_an_index_exit_switched_off_come_back_the_next_day(db, monkeypatch, notified, broker,  # noqa: F811
+                                                                           value):
+    """Never reached, so "until the end of that day" may not drop them: only the reached index stop ends with its day."""
+    app, stored, ids = await _position(db, "held")
+    await _leg_stop(app, stored.id, ids[0])
+    await _leg_stop(app, stored.id, ids[2])
+    await _index_stop(app, stored.id)
+    market, keys, monitor = await _watch(db, ids)
+    await store.set_preference(db, stored.user_ref, KEY, value)
+    start = market.at = _coming_day()
+    market.tick(INDEX, "19900.00")
+    assert await monitor.step() == 1
+    assert await _stops(db, stored.id) == []
+    later = start + DAY
+    while not may_act.market_open(market.feed.ctx, later):
+        later += DAY
+    monkeypatch.setattr(real_action_store, "_now", lambda: later)
+    for key in keys:
+        market.tick(key, "40.00")
+    await _tick(market, monitor, INDEX, "22900.00", later)
+    back = {(r.trigger.kind, r.trigger.contract_id) for r in await _stops(db, stored.id)}
+    legs = {("leg_stop", ids[0]), ("leg_stop", ids[2])}
+    assert back == (legs if value == "2" else legs | {("conditional_exit", None)})
