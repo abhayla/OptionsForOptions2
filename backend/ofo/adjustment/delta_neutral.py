@@ -12,8 +12,8 @@ that leg's own lot size x its per-unit delta, in index points per point (the Gre
 Answer states: every leg has a delta -> the figures; a leg with no delta (no IV) -> ``NotKnown`` naming that leg (never
 0); the ATM option's delta not known or 0 (0.0000 at 4 dp) -> the option figure is None and the future figure still
 given; a lot size below 1 -> ValueError; the index future's lot size not known (none listed) -> the future figure
-is None (ADR-349). The lots of an option or future are counted in THAT contract's lot size. Lots are SIGNED: positive = held long, negative = held short (a figure, never
-an instruction).
+is None (ADR-349). The lots of an option or future are counted in THAT contract's lot size. Lots are
+SIGNED: positive = held long, negative = held short (a figure, never an instruction).
 Rounding: lots to the nearest whole lot, halves away from zero (``ROUND_HALF_UP`` on the magnitude); each delta once,
 to 4 dp, on the answer.
 """

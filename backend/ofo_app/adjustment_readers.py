@@ -908,8 +908,8 @@ def future_expiries(provider: Any, underlying: str) -> frozenset[datetime.date]:
 
 
 def future_lot(provider: Any, underlying: str, expiry: datetime.date) -> int | None:
-    """ADR-349: the lot size of the first listed future of ``underlying`` expiring on or after ``expiry`` (the position's
-    nearest); None = none listed, or a lot size that is not a positive number (never a stand-in)."""
+    """ADR-349: the lot size of the first listed future of ``underlying`` expiring on or after ``expiry`` (the
+    position's nearest); None = none listed, or a lot size that is not a positive number (never a stand-in)."""
     first = min((c for lc in provider.instrument_master() if (c := lc.contract).name == underlying
                  and c.instrument_type == "FUT" and c.expiry is not None and c.expiry >= expiry),
                 key=lambda c: c.expiry, default=None)

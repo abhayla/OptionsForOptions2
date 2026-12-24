@@ -351,8 +351,8 @@ def cheapest_offered(body: Mapping | None, tracked: Tracked, market: MarketInput
                      rates: Any, config: Config, *, roll_basis: RollBasis, before: Any = None) -> Cheapest:
     """ADR-221: the cheapest approach ``body`` offers, every one built and priced by the Compare's own path.
     ``before``: the Before already priced by the caller (``price_after`` of the current legs: it reads only the
-    legs, their own lot sizes and the underlying, which ``as_of_market`` leaves unchanged), so the own legs are priced once per check;
-    None prices it here. ``roll_basis`` (ADR-243, REQUIRED): the strategy's basis in force (``basis_in_force``), the
+    legs, their own lot sizes and the underlying, which ``as_of_market`` leaves unchanged), so the own legs are priced
+    once per check; None prices it here. ``roll_basis`` (ADR-243, REQUIRED): the strategy's basis in force (``basis_in_force``), the
     same the Compare builds on."""
     offered = offered_now(body, tracked.adjustments_used)  # S-11: only exit and reduce at the limit
     if spot is None or not (market.expiry_kind or tracked.position.expiry_kind):
