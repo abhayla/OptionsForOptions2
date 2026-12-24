@@ -657,10 +657,12 @@ async def adjustment_approaches(  # noqa: PLR0913, PLR0915 - FastAPI dependencie
         # through THE filter the check's T-19 pick uses (offered.limit_filter), never a second copy
         asked = list(limit_filter(asked, guards, tracked.adjustments_used))
         reply["limit"] = limit_notice(guards, tracked.adjustments_used)  # ADR-297: the sentence
-        exits = check.exit_inputs_of(guards, position, market.now)  # ADR-238: the same playbook read
+        mode = check.expiry_mode_of(user_values)  # ADR-358 C5
+        exits = check.exit_inputs_of(guards, position, market.now, mode)  # ADR-238: the same playbook read
 
         # ADR-331 (5): what a roll must clear, on the market it is built on
-        alerts_of = functools.partial(check.alert_lines_of, getattr(guards, "body", None), position, config=cfg)
+        alerts_of = functools.partial(check.alert_lines_of, getattr(guards, "body", None), position, config=cfg,
+                                      mode=mode)
 
         def price_all(m: MarketInputs) -> tuple[Priced, liquidity.Limits | None, Decimal | None, list]:
             b = price_after(position.legs, position, tracked.booked, tracked.paid_charges, (), rates, m,

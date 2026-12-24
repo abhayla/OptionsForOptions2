@@ -64,6 +64,7 @@ from ofo.adjustment.approaches import (
 )
 from ofo.adjustment.compare import Cheapest, Column, MarginRead, cheapest_approach
 from ofo.adjustment.offered import offered_now
+from ofo.adjustment.preferences import TWO_EXPIRY_DAY_BASIS
 from ofo.adjustment.strategy_type import strike_gap_of, type_of
 from ofo.checks.time_of_day import time_exit_parts
 from ofo.engine import adjust_money
@@ -107,6 +108,8 @@ CLOCK_UNIT: Final = "time"
 DAY_RULE_UNIT: Final = "%"
 _HEALTH_FRESH: Final = "available"
 _HEALTH_STALE: Final = "stale"
+#: the value of ``adjustments.two_expiry_day_basis`` that judges the whole trade from its first expiry
+_FROM_FIRST_EXPIRY: Final = 2
 
 
 @dataclasses.dataclass(frozen=True)
@@ -274,6 +277,14 @@ def _trade_tighten(body: Mapping | None, position: Position, today: datetime.dat
     return _tighten(body, today, day, hhmm)
 
 
+def expiry_mode_of(user_values: Mapping[str, Decimal] | None) -> ExpiryMode:
+    """ADR-358 C5 (ADR-360): the user's "Expiry-day limits on a trade with two expiries", the ONE reading of it for the
+    watcher, the screens and the suggestions: 2 = the whole trade from the first expiry; 1, or no user read path, =
+    each sold leg by its own expiry day."""
+    chosen = None if user_values is None else user_values.get(TWO_EXPIRY_DAY_BASIS)
+    return ExpiryMode.FIRST_EXPIRY if chosen == _FROM_FIRST_EXPIRY else ExpiryMode.EACH_LEG
+
+
 def prices_fresh(ctx: Any) -> bool | None:
     if ctx is None:
         return None
@@ -367,7 +378,8 @@ def alert_lines_of(body: Mapping | None, position: Position, market: MarketInput
 
 
 def cheapest_offered(body: Mapping | None, tracked: Tracked, market: MarketInputs, spot: Decimal | None,  # noqa: PLR0913 - the preferences value is a required parameter (GC-SET)
-                     rates: Any, config: Config, *, roll_basis: RollBasis, before: Any = None) -> Cheapest:
+                     rates: Any, config: Config, *, roll_basis: RollBasis, before: Any = None,
+                     mode: ExpiryMode = ExpiryMode.EACH_LEG) -> Cheapest:
     """ADR-221: the cheapest approach ``body`` offers, every one built and priced by the Compare's own path.
     ``before``: the Before already priced by the caller (``price_after`` of the current legs: it reads only the legs,
     the underlying and the lot, which ``as_of_market`` leaves unchanged), so the own legs are priced once per check;
@@ -386,8 +398,8 @@ def cheapest_offered(body: Mapping | None, tracked: Tracked, market: MarketInput
                              tracked.paid_exact)
     guards = guards_of_body(body)
     limits, max_profit = liquidity_inputs(guards, before)
-    exits = exit_inputs_of(guards, position, market.now)  # ADR-238: A-27 / A-35 read the same playbook
-    alerts = alert_lines_of(body, position, market, config)
+    exits = exit_inputs_of(guards, position, market.now, mode)  # ADR-238: A-27 / A-35 read the same playbook
+    alerts = alert_lines_of(body, position, market, config, mode)
     for a in offered:
         built, priced = priced_approach(a, tracked, market, spot, rates, config, roll_basis=roll_basis, limits=limits,
                                         max_profit=max_profit, exits=exits, alerts=alerts)
@@ -430,6 +442,7 @@ def state_of(tracked: Tracked, market: MarketInputs, spot: SpotAnswer, margin: M
         fresh = False
     gap = carry_gap_of(market.carry_gap_pct, user_values, strategy_layer)
     basis = basis_in_force(user_values, strategy_layer, entry_facts)
+    mode = expiry_mode_of(user_values)  # ADR-358 C5
     position = tracked.position
     rows = {r.tradingsymbol: r for r in market.chain}
     ltp = {x.tradingsymbol: mark_of(rows.get(x.tradingsymbol)) for x in position.legs}
@@ -452,7 +465,7 @@ def state_of(tracked: Tracked, market: MarketInputs, spot: SpotAnswer, margin: M
                                      for x in position.legs) if priced else None
     before = price_after(position.legs, position, booked, tracked.paid_charges, (), rates, market,
                          tracked.paid_exact)  # once per check
-    cheap = cheapest_offered(body, tracked, market, value, rates, config, roll_basis=basis, before=before)
+    cheap = cheapest_offered(body, tracked, market, value, rates, config, roll_basis=basis, before=before, mode=mode)
     gross = None if before.after is None else before.after.gross
     expiry_pnl = None
     if value is not None and booked is not None:
@@ -487,7 +500,7 @@ def state_of(tracked: Tracked, market: MarketInputs, spot: SpotAnswer, margin: M
                     else None),
         day_open=day.value if day is not None and day.reason == STATED else None,
         adjustments_used=tracked.adjustments_used, expiry_pnl_at_spot=expiry_pnl,
-        tighten_percent=_trade_tighten(body, position, now.date(), hhmm), prices_fresh=fresh,
+        tighten_percent=_trade_tighten(body, position, now.date(), hhmm, mode), prices_fresh=fresh, expiry_mode=mode,
         held=held_legs(position, market), today=now.date(), entry_day=entry_day(tracked),
         s02_delta_per_lot=market.s02_delta_per_lot, s12_percent=market.s12_percent,
         open_legs=tuple(pe.OpenLeg(x.type, x.side, x.strike, x.lots, x.entry, ltp[x.tradingsymbol], x.expiry)

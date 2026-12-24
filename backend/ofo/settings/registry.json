@@ -843,7 +843,6 @@
     },
     {
       "key": "adjustments.two_expiry_day_basis",
-      "offered": false,
       "group": "Adjustment defaults",
       "label": "Expiry-day limits on a trade with two expiries",
       "unit": "choice",

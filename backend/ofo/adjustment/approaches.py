@@ -40,6 +40,7 @@ Rules (each one decided here and stated, catalogue Part 2 followed where the con
   condor would be inverted. Equal shorts are allowed.
 - A-28 on two expiries (ADR-361): only on the expiry day of the nearer one, only the side expiring then, and only when
   the index is nearer that side's short and each side's short and wing share an expiry; else refused with the reason.
+  Not offered when the trade is judged from its first expiry (ADR-358 C5 value 2, ``ExpiryMode.FIRST_EXPIRY``).
 - A-29: closes ``lots // reduce_divisor`` lots of the tested short and its wing; under 2 lots it is refused (half of
   one lot is not a whole lot).
 - A-11: both shorts to the ATM strike (the listed strike nearest spot, a tie goes to the higher strike), each wing
@@ -936,7 +937,7 @@ def build_approach(position: Position, chain: Sequence[ChainRow], spot: Decimal,
             trades, closed, after = _partial(b, legs, config.partial_close_percent)
         elif approach_id == "A-27":
             trades, closed, after = _cheap_shorts(b, legs, exits)
-        elif (approach_id == "A-28" and found is None
+        elif (approach_id == "A-28" and found is None and exits.expiry_mode is ExpiryMode.EACH_LEG
               and (two := _expiring_side(position, spot, exits.close_within_pct)) is not None):
             side = two[0]  # ADR-361: only the side expiring today, its sold leg and cover together
             trades, closed, after = _close_side(b, legs, two[1], side)

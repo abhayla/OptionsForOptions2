@@ -9,7 +9,7 @@ from decimal import Decimal as D
 
 import pytest
 from ofo.adjustment import playbook_eval as pe
-from ofo.adjustment.approaches import APPROACH_IDS, ExitInputs, build_approach
+from ofo.adjustment.approaches import APPROACH_IDS, ExitInputs, ExpiryMode, build_approach
 from ofo.errors import render
 from test_adjust_scenarios import load
 from test_approaches import CFG, inputs
@@ -34,6 +34,14 @@ def test_it_closes_the_expiring_sold_leg_and_its_cover_together_buy_back_first()
     assert [(t.action, str(t.strike), t.expiry) for t in got.trades] == [
         ("BUY", "23450", position.today), ("SELL", "23650", position.today)]  # the cover goes last
     assert got.side == "call" and got.after == tuple(x for x in position.legs if x.type == "PE")
+
+
+def test_judged_from_the_first_expiry_the_two_expiry_trade_is_refused_as_before():
+    """ADR-358 C5 value 2: no side of the trade is judged on its own, so there is no one-side close."""
+    position, rows, spot = _two_weeks()
+    got = build_approach(position, rows, spot, "A-28", CFG,
+                         exits=ExitInputs(hhmm="14:45", expiry_mode=ExpiryMode.FIRST_EXPIRY))
+    assert got.refusal == render("adjust_needs_two_spreads").what_happened and got.trades == ()
 
 
 def test_no_other_two_spread_approach_is_offered():
