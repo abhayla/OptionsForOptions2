@@ -24,7 +24,7 @@ from decimal import Decimal
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends
-from ofo.adjustment import level_watch
+from ofo.adjustment import leg_rules, level_watch
 from ofo.adjustment.held_reasons import HELD_TEXT_IDS
 from ofo.adjustment.playbook_eval import TIME_TRIGGERS, is_day_rule_id, is_situation_rule_id
 from ofo.adjustment.popup_quiet import popup_due
@@ -44,6 +44,7 @@ from ofo_app.adjustment_check import (
     condition_line_t19,
     day_rule_words,
     stage_name_text,
+    with_leg,
 )
 from ofo_app.api_models import ApiModel, CatalogueText, Identifier, Money
 from ofo_app.db import get_db
@@ -201,13 +202,18 @@ def _own_label(s: store.Suggestion) -> Any:
 
 def _valued_line(s: store.Suggestion, shown: Any, figures: Any) -> Any:
     label = _own_label(s)
-    if label is None and s.trigger_id == s.rule_id:  # the id would stand in as the label: no wording, no line
+    if label is None and s.trigger_id == leg_rules.base_of(s.rule_id):  # an id is no label: no wording, no line
         return None
     return condition_line(s.trigger_id, label, s.unit, format(s.value, "f"), format(shown, "f"), s.beyond, figures)
 
 
 def condition_text(s: store.Suggestion) -> Any:
-    """A record's condition in the catalogue's words (the inbox line; the adjustment history's Why, REQ-163 AC-1)."""
+    """A record's condition in the catalogue's words (the inbox line; the adjustment history's Why, REQ-163 AC-1), with
+    the sold leg it is about when it is about one of two expiries (ADR-360 (8))."""
+    return with_leg(_condition_words(s), s.rule_id)
+
+
+def _condition_words(s: store.Suggestion) -> Any:
     if s.cmp not in ("le", "ge", "lt") or s.trigger_id is None or s.value is None or s.threshold is None:
         if is_day_rule_id(s.rule_id):  # ADR-267 amendment: a day rule names itself, never an empty "What happened"
             # the rule's action words; the id as a label is no wording: the id's own sentence, never the raw id

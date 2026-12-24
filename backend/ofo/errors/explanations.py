@@ -1884,6 +1884,9 @@ _EXPLANATIONS: tuple[ExplanationTemplate, ...] = (
     ExplanationTemplate("adjust_condition_side_call", "values_seen", "{line} (call side tested)", {"line": Explained}),
     ExplanationTemplate("adjust_condition_side_both", "values_seen", "{line} (both sides equally near)",
                         {"line": Explained}),
+    # ADR-360 (8): on a trade whose sold legs have two expiries each line says which sold leg it is about
+    ExplanationTemplate("adjust_condition_leg_expiry", "values_seen", "{line} (sold leg expiring {day})",
+                        {"line": Explained, "day": Date}),
     # ADR-361 (6): a one-side approach offered for both sides
     ExplanationTemplate("adjust_approach_tied_call", "values_seen",
                         "{name}: call side (both sides are equally near the index)", {"name": Explained}),

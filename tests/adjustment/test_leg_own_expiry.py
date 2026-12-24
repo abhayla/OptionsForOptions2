@@ -36,9 +36,23 @@ def _run(body: dict, *shorts: pe.ShortLeg, today=TODAY, spot="23500", tighten=No
     return pe.evaluate(body, state, gap_until=GAP)
 
 
-def _flag(ev: pe.Evaluation):
-    got = [r for r in ev.results if r.rule_id == "r1"]
+def _flag(ev: pe.Evaluation, leg: datetime.date | None = None):
+    """The rule's answer about ``leg``'s sold leg(s); None = the trade has one expiry, the rule's plain id."""
+    got = [r for r in ev.results if r.rule_id == ("r1" if leg is None else f"r1.x{leg:%y%m%d}")]
+    assert len(got) <= 1
     return got[0] if got else None
+
+
+BOTH = {"r1.x261103", "r1.x261110"}  # ADR-360 (8): one answer for each sold leg's expiry
+
+
+def _asked(ev: pe.Evaluation) -> set[str]:
+    return {i for i in ev.memory if i.startswith("r1")}
+
+
+def _all_quiet(ev: pe.Evaluation) -> bool:
+    """Each leg was read and is inside its own limit: no answer of the rule, under any id, says anything else."""
+    return not [r for r in ev.results if r.rule_id.startswith("r1")] and _asked(ev) == BOTH <= set(ev.clear)
 
 
 def _short(strike: int, expiry, *, delta="0.10", ltp="20", kind="CE") -> pe.ShortLeg:
@@ -56,7 +70,7 @@ def test_next_weeks_short_is_not_judged_by_this_weeks_expiry_day(tid, last, othe
     far = _short(23650, NEXT, **kw)
     today_far = _short(24500, TODAY, delta="0.01", ltp="50")  # this week's own short is far from every limit
     ev = _run(body, far, today_far)
-    assert _flag(ev) is None and "r1" in ev.clear, ev.results
+    assert _all_quiet(ev), ev.results
     own_day = _run(body, far, today=NEXT)  # on ITS expiry day it fires
     assert isinstance(_flag(own_day), pe.Flag) and _flag(own_day).trigger_id == tid
 
@@ -66,24 +80,26 @@ def test_the_tightening_applies_only_to_the_leg_expiring_today():
     body["tightened"] = ["T-01"]
     far = _short(23575, NEXT)  # 0.32 % away: inside 0.36 (tightened), outside 0.3
     ev = _run(body, far, _short(24500, TODAY), tighten="20")
-    assert _flag(ev) is None and "r1" in ev.clear
+    assert _all_quiet(ev)
     own = _run(body, _short(23575, TODAY), _short(24500, NEXT), tighten="20")
-    assert isinstance(_flag(own), pe.Flag) and _flag(own).threshold == D("0.36")
+    assert isinstance(_flag(own, TODAY), pe.Flag) and _flag(own, TODAY).threshold == D("0.36")
 
 
 def test_a_later_leg_still_fires_by_its_own_limit_and_names_its_own_stage():
     body = _body("T-03", "0.40", "0.30", cmp="ge")
     ev = _run(body, _short(23650, NEXT, delta="0.31"), _short(24500, TODAY, delta="0.05"))
-    hit = _flag(ev)
+    hit = _flag(ev, NEXT)
     assert isinstance(hit, pe.Flag) and hit.threshold == D("0.30") and hit.stage_name == "Early"
+    assert _flag(ev, TODAY) is None and "r1.x261103" in ev.clear
 
 
 def test_a_leg_whose_own_reading_is_missing_is_not_checked():
     body = _body("T-03", "0.25", "0.40", cmp="ge")
     far = pe.ShortLeg(D(23650), None, D("20"), "CE", NEXT)
     ev = _run(body, far, _short(24500, TODAY, delta="0.05"))
-    got = _flag(ev)
-    assert isinstance(got, pe.NotChecked) and got.code == f"{pe.P}missing_short_delta" and "r1" not in ev.clear
+    got = _flag(ev, NEXT)
+    assert isinstance(got, pe.NotChecked) and got.code == f"{pe.P}missing_short_delta"
+    assert "r1.x261110" not in ev.clear and "r1.x261103" in ev.clear  # this week's own leg was read, and says so
 
 
 def test_one_expiry_reads_as_before():
@@ -116,7 +132,7 @@ def test_the_time_exit_waits_for_a_sold_legs_own_expiry_day():
     assert isinstance(got, pe.NotChecked) and got.code == "adjust_trigger_waits_expiry_day"
     assert dict(got.slots) == {"day": NEXT}
     assert isinstance(_flag(_timed(NEXT, _short(23650, NEXT))), pe.Flag)
-    assert isinstance(_flag(_timed(TODAY, _short(23650, TODAY), _short(23300, NEXT, kind="PE"))), pe.Flag)
+    assert isinstance(_flag(_timed(TODAY, _short(23650, TODAY), _short(23300, NEXT, kind="PE")), TODAY), pe.Flag)
 
 
 def test_the_time_exit_approach_waits_for_a_sold_legs_own_expiry_day():
@@ -154,28 +170,30 @@ def test_the_exit_inputs_carry_each_expirys_own_t09():
     assert [(d, t[0]) for d, t in got.t09_by_expiry] == [(NEXT, D("3"))]
 
 
-def test_with_nothing_fired_the_reading_nearest_its_limit_is_shown():
+def test_with_nothing_fired_each_legs_own_reading_is_shown():
     body = _body("T-03", "0.40", "0.30", cmp="ge")
     ev = _run(body, _short(23650, NEXT, delta="0.29"), _short(24500, TODAY, delta="0.05"))
-    value = next(v for v in ev.values if v.rule_id == "r1")
-    assert (value.value, value.threshold) == (D("0.29"), D("0.30"))  # the later leg, 0.01 from its own limit
+    shown = {v.rule_id: (v.value, v.threshold) for v in ev.values if v.rule_id.startswith("r1")}
+    assert shown == {"r1.x261103": (D("0.05"), D("0.40")), "r1.x261110": (D("0.29"), D("0.30"))}
 
 
-@pytest.mark.parametrize(("body", "near", "far", "value", "limit"), [
+@pytest.mark.parametrize(("body", "near", "far", "today", "later"), [
     # this week's short is just past its own limit; next week's is far past its own
     (_body("T-03", "0.40", "0.30", cmp="ge"), _short(23650, TODAY, delta="0.42"),
-     _short(23650, NEXT, delta="0.95"), "0.95", "0.30"),
-    (_body("T-01b", "200", "70", cmp="le"), _short(23600, TODAY), _short(23505, NEXT), "5", "70"),
+     _short(23650, NEXT, delta="0.95"), ("0.42", "0.40"), ("0.95", "0.30")),
+    (_body("T-01b", "200", "70", cmp="le"), _short(23600, TODAY), _short(23505, NEXT), ("100", "200"), ("5", "70")),
 ])
-def test_the_worst_fired_reading_is_reported(body, near, far, value, limit):
-    hit = _flag(_run(body, near, far))
-    assert isinstance(hit, pe.Flag) and (hit.value, hit.threshold) == (D(value), D(limit))
+def test_every_fired_reading_is_reported_each_against_its_own_limit(body, near, far, today, later):
+    ev = _run(body, near, far)
+    for leg, (value, limit) in ((TODAY, today), (NEXT, later)):
+        hit = _flag(ev, leg)
+        assert isinstance(hit, pe.Flag) and (hit.value, hit.threshold) == (D(value), D(limit))
 
 
-def test_the_deepest_breached_short_is_reported():
+def test_every_breached_short_is_reported():
     body = _body("T-01", "1.0", "0.3", cmp="le")
-    hit = _flag(_run(body, _short(23490, TODAY), _short(23300, NEXT)))
-    assert isinstance(hit, pe.Flag) and hit.beyond == ("CE", D(23300), D(200))
+    ev = _run(body, _short(23490, TODAY), _short(23300, NEXT))
+    assert _flag(ev, TODAY).beyond == ("CE", D(23490), D(10)) and _flag(ev, NEXT).beyond == ("CE", D(23300), D(200))
 
 
 # ---- the one expiry policy, both modes -------------------------------------------------------------------------------
@@ -201,7 +219,7 @@ def test_the_trades_expiry_day_in_both_modes():
 def test_the_evaluator_judges_the_whole_trade_from_the_first_expiry_when_told(tid, last, other, cmp, kw):
     body = _body(tid, last, other, cmp=cmp)
     legs = (_short(23650, NEXT, **kw), _short(24500, TODAY, delta="0.01", ltp="50"))
-    assert _flag(_run(body, *legs, expiry_mode=EACH)) is None
+    assert _all_quiet(_run(body, *legs, expiry_mode=EACH))
     hit = _flag(_run(body, *legs, expiry_mode=FIRST))
     assert isinstance(hit, pe.Flag) and hit.threshold == D(last)
 
@@ -250,14 +268,14 @@ def test_a_later_monthly_sold_leg_reads_the_monthly_numbers(tid, last, other, cm
     body = _body(tid, other, other, cmp=cmp)  # weekly: never fires
     body["triggers"][tid]["monthly"] = [last] * len(body["stages"]["monthly"])
     monthly = replace(_short(23650, NEXT, **kw), expiry_kind="monthly")
-    hit = _flag(_run(body, monthly, _short(24500, TODAY, delta="0.01", ltp="50")))
+    hit = _flag(_run(body, monthly, _short(24500, TODAY, delta="0.01", ltp="50")), NEXT)
     assert isinstance(hit, pe.Flag) and hit.trigger_id == tid and hit.threshold == D(last)
     weekly = replace(monthly, expiry_kind="weekly")
-    assert _flag(_run(body, weekly, _short(24500, TODAY, delta="0.01", ltp="50"))) is None
+    assert _all_quiet(_run(body, weekly, _short(24500, TODAY, delta="0.01", ltp="50")))
 
 
 def test_a_later_leg_whose_kind_is_not_known_is_not_checked():
     body = _body("T-03", "0.25", "0.40", cmp="ge")
     far = replace(_short(23650, NEXT, delta="0.95"), expiry_kind="")
-    got = _flag(_run(body, far, _short(24500, TODAY, delta="0.05")))
+    got = _flag(_run(body, far, _short(24500, TODAY, delta="0.05")), NEXT)
     assert isinstance(got, pe.NotChecked) and got.code == f"{pe.P}missing_days_left"

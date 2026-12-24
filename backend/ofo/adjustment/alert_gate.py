@@ -22,7 +22,7 @@ from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 from typing import Literal, Union
 
-from ofo.adjustment import level_watch
+from ofo.adjustment import leg_rules, level_watch
 from ofo.adjustment.cap_scope import cap_exempt
 from ofo.adjustment.gate_rows import GateRow, GateRows, Preset  # noqa: F401 - re-exported for callers
 from ofo.adjustment.held_reasons import HELD_DAILY_LIMIT, HELD_QUIET_TIME, HELD_TEXT_IDS  # noqa: F401 - re-exported
@@ -211,11 +211,27 @@ class _Rule:
 class GateState:
     rules: tuple[tuple[str, _Rule], ...] = ()
     day: date | None = None
-    opened_today: int = 0
+    opened_today: int = 0  # the day's records of whole-trade rules
+    #: ADR-360 (8): the day's records about one sold leg's expiry, (expiry, count): one leg never uses up another's
+    opened_legs: tuple[tuple[date, int], ...] = ()
     paused_at: datetime | None = None  # the latest pause seen: no candle containing it has a close (pause())
 
     def rule(self, rule_id: str) -> _Rule:
         return dict(self.rules).get(rule_id, _Rule())
+
+    def counted(self, rule_id: str) -> int:
+        """The records of the day the cap holds ``rule_id`` against (REQ-170 AC-4): the count a trade with ONE expiry
+        would have. A leg's rule: the whole-trade records and its own expiry's; a whole-trade rule: the whole-trade
+        records and those of the expiry with the most."""
+        leg = leg_rules.expiry_of(rule_id)
+        of_legs = [n for day, n in self.opened_legs if leg in (None, day)]
+        return self.opened_today + max(of_legs, default=0)
+
+    def count_one(self, rule_id: str) -> GateState:
+        leg, legs = leg_rules.expiry_of(rule_id), dict(self.opened_legs)
+        if leg is None:
+            return replace(self, opened_today=self.opened_today + 1)
+        return replace(self, opened_legs=tuple(sorted({**legs, leg: legs.get(leg, 0) + 1}.items())))
 
     def with_rule(self, rule_id: str, rule: _Rule) -> GateState:
         rules = dict(self.rules)
@@ -329,7 +345,7 @@ def _close(state: GateState, rule_id: str, pend: _Pending, preset: Preset,
            hold_until: datetime | None = None) -> tuple[GateState, list[Event]]:
     t, value, spec = pend.end, pend.value, pend.spec
     if state.day != t.date():
-        state = replace(state, day=t.date(), opened_today=0)
+        state = replace(state, day=t.date(), opened_today=0, opened_legs=())
     level = _level(spec, value)
     rule, lapsed = _refresh(rule_id, _leveled(replace(state.rule(rule_id), pending=None), spec), pend, level, preset)
     state = state.with_rule(rule_id, rule)
@@ -365,7 +381,7 @@ def _decide(  # noqa: PLR0913 - one close's inputs
     stop = _is_plan_exit(rule_id, spec)
     if t.time() <= preset.quiet_until and not stop:  # ADR-330 (47): a plan exit opens at once, quiet time or not
         reason = HELD_QUIET_TIME
-    elif state.opened_today >= preset.daily_cap and not cap_exempt(rule_id, plan_exit=stop):
+    elif state.counted(rule_id) >= preset.daily_cap and not cap_exempt(rule_id, plan_exit=stop):
         reason = HELD_DAILY_LIMIT
     if reason is not None:
         if hold is not None and hold.reason == reason and level <= hold.level:
@@ -376,7 +392,7 @@ def _decide(  # noqa: PLR0913 - one close's inputs
     rule = replace(rule, record=_Record(level, threshold, t, ladder=_ladder_key(spec)), cleared=False, hold=None)
     state = state.with_rule(rule_id, rule)
     if not cap_exempt(rule_id, plan_exit=stop):  # ADR-267: a watch / day rule is not counted against the cap
-        state = replace(state, opened_today=state.opened_today + 1)
+        state = state.count_one(rule_id)
     limit = spec.ladder[0] if spec.ladder else spec.shown_threshold
     return state, [Opened(rule_id, t, level, threshold, value, worse, spec.shown_value,
                                 spec.shown_threshold, limit, spec.sample)]
@@ -455,6 +471,29 @@ def step(
             state, evs = _close(state, rule_id, _Pending(now, value, spec), preset, entry_hold_until)
             events.extend(evs)
             state = state.with_rule(rule_id, replace(state.rule(rule_id), pending=pending))
+    state, gone = _asked_no_more(state, now, readings)
+    return state, events + gone
+
+
+def _asked_no_more(state: GateState, now: datetime,
+                   readings: Mapping[str, tuple[RuleSpec, Value | None]]) -> tuple[GateState, list[Event]]:
+    """ADR-360 (8), ADR-330 (3): an open record of a question this check no longer asks, because the trade's sold legs
+    changed (that leg is gone, or the record is from before the trade had two expiries), says "no longer true" once
+    every question the same rule IS asked now was read and is inside its line. Until one of them is, the record stays
+    as it is. It only marks that record: no other id is touched, so nothing is quietened."""
+    asked: dict[str, list[tuple[RuleSpec, Value | None]]] = {}
+    for rule_id, reading in readings.items():
+        asked.setdefault(leg_rules.base_of(rule_id), []).append(reading)
+    events: list[Event] = []
+    for rule_id, rule in state.rules:
+        rec = rule.record
+        if rule_id in readings or rec is None or rec.dismissed or rec.final or rec.stopped:
+            continue
+        now_asked = asked.get(leg_rules.base_of(rule_id), [])
+        if not now_asked or any(v is None or _level(spec, v) >= 0 for spec, v in now_asked):
+            continue
+        state = state.with_rule(rule_id, replace(rule, record=replace(rec, stopped=True), cleared=True, pending=None))
+        events.append(Lapsed(rule_id, now, False))
     return state, events
 
 
@@ -538,7 +577,7 @@ def restore(rows: GateRows, today: date, specs: Mapping[str, RuleSpec]) -> GateS
     `specs` = each rule's current RuleSpec (from the first readings); a rule without one restores at level 0."""
     if rows.opened_today < 0:
         raise ValueError("opened_today cannot be negative")
-    state = replace(GateState(), day=today, opened_today=rows.opened_today)
+    state = replace(GateState(), day=today, opened_today=rows.opened_today, opened_legs=rows.legs)
     for row in rows.last:
         spec = specs.get(row.rule_id)
         rec = _Record(_restored_level(spec, row.threshold), row.threshold, _ist(row.at),

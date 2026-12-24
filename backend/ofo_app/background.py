@@ -131,7 +131,7 @@ from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import Any, Final
 
-from ofo.adjustment import alert_gate, alert_presets, gate_readings, level_watch, monitor_pause
+from ofo.adjustment import alert_gate, alert_presets, gate_readings, leg_rules, level_watch, monitor_pause
 from ofo.adjustment import playbook_eval as pe
 from ofo.adjustment import stop_lines as sl
 from ofo.adjustment.preferences import Preferences
@@ -1873,7 +1873,7 @@ class Worker:
         state = check.with_entry_iv(scn, state, w.tracked.position, w.entry_facts)  # T-11, same choice as the baseline
         base = check.entry_baseline(scn, state, w.tracked.position, w.entry_facts, marker,
                                     w.basket_facts.get(marker))
-        ev = pe.evaluate(w.body, state, known, base, gap_until=prefs.gap_until)
+        ev = pe.evaluate(w.body, state, known, base, gap_until=prefs.gap_until, legs_apart=check.legs_apart(stored))
         self._count_outcomes(ev, sid)
         if memory is not None and _write_key(ev) == self._written.get(sid):
             return ev  # nothing a write would change (rule memory, flagged ids, clear ids): no DB call
@@ -1961,8 +1961,9 @@ class Worker:
         sid = w.strategy_id
         self._rule_values[sid] = {rid: v for rid, (_spec, v) in sampled.items()
                                   if isinstance(v, Decimal) and v.is_finite()}
-        checked = {rid for rid, (_spec, v) in sampled.items() if v is not None}
-        if state.days_left is None and not checked & sl.plan_exit_rule_ids(w.body):
+        exits = sl.plan_exit_rule_ids(w.body)
+        exit_checked = any(v is not None and sl.is_plan_exit(rid, exits) for rid, (_spec, v) in sampled.items())
+        if state.days_left is None and not exit_checked:
             self.status[sid] = MonitoringStatus.PAUSED
             self.paused_reason[sid] = PriceState.EXPIRY_KIND_UNKNOWN
             self._owed[sid] = PriceState.EXPIRY_KIND_UNKNOWN  # FE3 F1: kept until a check finds an exit that can run
@@ -2045,7 +2046,7 @@ class Worker:
         told = self._silence_told.setdefault(sid, {})  # rule -> the reason already logged
         loss = sl.loss_stop_rule_ids(w.body) | self._SILENCE_EXTRA_RULES
         spoken = {e.rule_id for e in events if hasattr(e, "rule_id")}
-        for rule_id in sorted(loss & readings.keys()):
+        for rule_id in sorted(r for r in readings if leg_rules.named_in(r, loss) is not None):
             spec, value = readings[rule_id]
             why = None if rule_id in spoken else alert_gate.silent_reason(
                 state, rule_id, spec, value, now=now, cooldown=cooldown, entry_hold_until=hold)

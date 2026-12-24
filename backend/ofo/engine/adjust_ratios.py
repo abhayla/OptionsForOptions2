@@ -18,7 +18,6 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from decimal import Decimal
-from fractions import Fraction
 from typing import Final
 
 from ofo.engine.black_scholes import Greeks
@@ -46,21 +45,6 @@ def _denominator(value: Decimal | None, name: str) -> Decimal:
 
 def loss_pct_of_max_loss(pnl: Decimal | None, max_loss: Decimal | None) -> Ratio:
     return max(-_amount(pnl, "pnl"), _ZERO) * _HUNDRED, _denominator(max_loss, "max_loss")
-
-
-def room_to_limit(value: Decimal | None, limit: Decimal | None, cmp: str) -> Decimal:
-    """How far a reading that did not fire is from its limit (``le`` fires at or under it, ``ge`` at or over it); used
-    only to choose which of several readings to show (ADR-360: the nearest one)."""
-    value, limit = _amount(value, "value"), _amount(limit, "limit")
-    return value - limit if cmp == "le" else limit - value
-
-
-def share_past_limit(value: Decimal | None, limit: Decimal | None, cmp: str) -> Fraction:
-    """How far a reading that fired is past its limit, as a share of that limit (a zero limit: the plain distance);
-    used only to choose which of several fired readings to show (ADR-360: the worst one)."""
-    past = -Fraction(room_to_limit(value, limit, cmp))
-    size = abs(Fraction(_amount(limit, "limit")))
-    return past / size if size else past
 
 
 def profit_pct_of_max_profit(pnl: Decimal | None, max_profit: Decimal | None) -> Ratio:

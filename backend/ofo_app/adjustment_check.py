@@ -48,7 +48,7 @@ from decimal import ROUND_CEILING, ROUND_FLOOR, ROUND_HALF_UP, Decimal
 from types import SimpleNamespace
 from typing import Any, Final
 
-from ofo.adjustment import alert_lines, level_watch
+from ofo.adjustment import alert_lines, leg_rules, level_watch
 from ofo.adjustment import playbook_eval as pe
 from ofo.adjustment.approaches import (
     BASIS_CODES,
@@ -789,6 +789,12 @@ def rule_marker(adjustments_used: int | None, stored: Mapping[int, Any]) -> int:
     return max(stored, default=0)
 
 
+def legs_apart(stored: Mapping[int, Mapping[str, Any]]) -> bool:
+    """ADR-360 (8): this trade's rule memory, at ANY starting point, was once kept per sold leg (``pe.judged_apart``):
+    the leg left after the other is gone never takes up a record of the time before, under the rule's plain id."""
+    return any(leg_rules.expiry_of(rid) is not None for memory in stored.values() for rid in memory)
+
+
 def _own_facts(facts: Any, position: Position) -> bool:
     """The strategy has its OWN readable entry facts with a time (stated); anything else is not a baseline."""
     return isinstance(facts, EntryFacts) and isinstance(facts.at, datetime.datetime) and bool(position.legs)
@@ -838,7 +844,7 @@ async def _evaluate_stored(conn: Any, user_ref: str, strategy_id: int, body: Map
     basket = await entry_facts_store.read_basket(conn, strategy_id, marker)
     state = with_entry_iv(scn, state, position, facts)
     base = entry_baseline(scn, state, position, facts, marker, basket)
-    ev = pe.evaluate(body, state, memory, base, gap_until=gap_until)
+    ev = pe.evaluate(body, state, memory, base, gap_until=gap_until, legs_apart=legs_apart(stored))
     return ev, memory, marker
 
 
@@ -936,7 +942,7 @@ def day_rule_words(rule_id: str) -> str:
     """ADR-267 amendment: a day rule id (``day.<when>.<HHMM>.<action>``; the old ``day:`` form too) as one plain
     sentence, "The last session before a weekend, 15:00: Run the carry check (...)". Never the raw id: an id the code
     cannot read, or an action without catalogue words, is the one generic sentence."""
-    parts = rule_id.replace(":", ".").split(".")
+    parts = leg_rules.base_of(rule_id).replace(":", ".").split(".")
     if len(parts) != 4 or parts[0] != "day" or len(parts[2]) != 4 or not parts[2].isdigit():  # noqa: PLR2004 - HHMM
         return DAY_RULE_GENERIC_TEXT
     action = PLAYBOOK_DAY_RULE_ACTION_TEXT.get(parts[3])
@@ -959,6 +965,7 @@ def rule_id_words(rule_id: str) -> str:
     watched = level_watch.direction_of(rule_id)
     if watched is not None:
         return LEVEL_WATCH_LABEL_TEXT[watched]
+    rule_id = leg_rules.base_of(rule_id)
     if rule_id == pe.sl.CREDIT_RULE:
         return STOP_LABEL_TEXT["credit_x"]
     if rule_id in _PLAN_ID_WORDS:
@@ -977,6 +984,7 @@ def _neutral_name(key: str) -> str | None:
 def quiet_key(trigger_id: str) -> str:
     """The trigger type of a hit: a day rule by its action (``day.5``), anything else its own id."""
     if pe.is_day_rule_id(trigger_id):
+        trigger_id = leg_rules.base_of(trigger_id)
         return f"day.{trigger_id.replace(':', '.').rsplit('.', 1)[-1]}"
     return trigger_id
 
@@ -987,11 +995,20 @@ def neutral_rule_words(body: Mapping | None, rule_id: str, trigger_id: str) -> s
     name = _neutral_name(quiet_key(trigger_id))
     if not pe.is_day_rule_id(rule_id):
         return name or rule_words(body, rule_id, trigger_id)
-    parts = rule_id.replace(":", ".").split(".")
+    parts = leg_rules.base_of(rule_id).replace(":", ".").split(".")
     day_name = _neutral_name(quiet_key(rule_id)) or DAY_RULE_GENERIC_TEXT
     if len(parts) != 4 or len(parts[2]) != 4 or parts[1] not in _DAY_KINDS_NAMED_BY_ID:  # noqa: PLR2004 - HHMM
         return day_name
     return f"{PLAYBOOK_DAY_RULE_KIND_TEXT[parts[1]]}, {parts[2][:2]}:{parts[2][2:]}: {day_name}"
+
+
+def with_leg(line: Any, rule_id: str) -> Any:
+    """ADR-360 (8): ``line`` saying which sold leg it is about, when ``rule_id`` is one leg's own; else ``line`` itself.
+    The ONE place every screen's line gets it (the check, the plan's rows, the alerts and the history)."""
+    day = leg_rules.expiry_of(rule_id)
+    if line is None or day is None:
+        return line
+    return render_explanation("adjust_condition_leg_expiry", line=line, day=day)
 
 
 def rule_words(body: Mapping | None, rule_id: str, trigger_id: str) -> str:

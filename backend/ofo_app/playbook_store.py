@@ -29,10 +29,10 @@ from datetime import date, datetime
 from decimal import Decimal
 from typing import Any
 
-from ofo.adjustment import level_watch, plan_diff
+from ofo.adjustment import leg_rules, level_watch, plan_diff
 from ofo.adjustment import stop_lines as sl
 from ofo.adjustment.approaches import BOTH_SIDES
-from ofo.adjustment.cap_scope import count_capped
+from ofo.adjustment.cap_scope import count_capped, count_capped_legs
 from ofo.adjustment.gate_rows import GateRow, GateRows
 from ofo.adjustment.playbook_eval import (
     CMP_WORDS,
@@ -558,7 +558,8 @@ def _check_rules(rules: object, triggers: dict) -> None:
                 or ("any_of" in rule) == ("all_of" in rule) or not isinstance(members, list) or not members
                 or any(m not in triggers for m in members)):
             raise _bad(f"rules.{i}")
-        if is_day_rule_id(rule["id"]) or rule["id"].startswith(_RESERVED_RULE_PREFIXES):
+        if (is_day_rule_id(rule["id"]) or rule["id"].startswith(_RESERVED_RULE_PREFIXES)
+                or leg_rules.expiry_of(rule["id"]) is not None):
             raise _bad(f"rules.{i}.id")  # a user rule never takes an id the engine's own rules use
 
 
@@ -1101,7 +1102,7 @@ async def gate_rows(conn: Any, user_ref: str, strategy_id: int, today: date,
                  for r in last)
     # ADR-267: watch / day records and plan loss stops are not counted; ``stops`` = ``stop_lines.plan_exit_rule_ids``
     # of the plan, the same function the gate's readings read (Lane J gap 3)
-    return GateRows(rows, count_capped(today_ids, stops=stops))
+    return GateRows(rows, count_capped(today_ids, stops=stops), count_capped_legs(today_ids, stops=stops))
 
 
 _HELD_TODAY = text(
