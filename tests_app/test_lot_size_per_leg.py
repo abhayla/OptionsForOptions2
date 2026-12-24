@@ -198,8 +198,8 @@ def test_the_compare_decay_left_today_counts_each_leg_at_its_own_units(mixed):
 CALENDAR = (("SELL", "CE", 23000, "near"), ("BUY", "CE", 23000, "far"))
 CONDOR = (("BUY", "PE", 22800, "near"), ("SELL", "PE", 22900, "near"), ("SELL", "CE", 23200, "near"),
           ("BUY", "CE", 23300, "near"))
-SHAPES = [pytest.param(CALENDAR, "calendar", "calendar_spread", "Long Calendar with Calls", [], id="calendar"),
-          pytest.param(CONDOR, "ic", "iron_condor", "Short Iron Condor", [0, 3], id="condor")]
+SHAPES = [pytest.param(CALENDAR, "calendar", ("calendar_spread", "Long Calendar with Calls", []), id="calendar"),
+          pytest.param(CONDOR, "ic", ("iron_condor", "Short Iron Condor", [0, 3]), id="condor")]
 
 
 def _shape_reads(mixed, monkeypatch, shape, sold: int, bought: int) -> dict:
@@ -235,11 +235,10 @@ def _shape_reads(mixed, monkeypatch, shape, sold: int, bought: int) -> dict:
             "import": grouping._make_labeller(cat, cached_templates(), {"NIFTY": spot})(held), "entry guide": guide[0]}
 
 
-@pytest.mark.parametrize(("shape", "key", "template_id", "name", "marks"), SHAPES)
-def test_unequal_quantities_get_no_shape_name_and_no_hedge_mark(mixed, monkeypatch, shape, key, template_id,  # noqa: PLR0913 - one case per row
-                                                                name, marks):
+@pytest.mark.parametrize(("shape", "key", "named"), SHAPES)
+def test_unequal_quantities_get_no_shape_name_and_no_hedge_mark(mixed, monkeypatch, shape, key, named):
     got = _shape_reads(mixed, monkeypatch, shape, sold=75, bought=65)
     assert got == dict.fromkeys(got) | {"hedged": []}
     same = _shape_reads(mixed, monkeypatch, shape, sold=65, bought=65)
-    assert (same["builder"], same["import"], same["hedged"]) == (template_id, name, marks)
+    assert (same["builder"], same["import"], same["hedged"]) == named
     assert {same[k] for k in ("rules", "rules, no spot", "tracking", "entry guide")} == {key}
