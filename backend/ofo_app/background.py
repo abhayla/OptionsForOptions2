@@ -1872,7 +1872,7 @@ class Worker:
         scn = scenario_mode.current()
         state = check.with_entry_iv(scn, state, w.tracked.position, w.entry_facts)  # T-11, same choice as the baseline
         base = check.entry_baseline(scn, state, w.tracked.position, w.entry_facts, marker,
-                                    w.basket_facts.get(marker))
+                                    w.basket_facts.get(marker), check.known_rules(known, stored))
         ev = pe.evaluate(w.body, state, known, base, gap_until=prefs.gap_until, legs_apart=check.legs_apart(stored))
         self._count_outcomes(ev, sid)
         if memory is not None and _write_key(ev) == self._written.get(sid):

@@ -60,6 +60,12 @@ def base_of(rule_id: str) -> str:
     return rule_id if parts is None else parts[0]
 
 
+def family_of(rule_id: str) -> str:
+    """What every id of one rule shares: the plain id (however long) and each leg's id of it give the same text. Two
+    ids are of the same rule when this is equal; ``base_of`` alone differs for a user's id too long for a leg part."""
+    return _short(base_of(rule_id))
+
+
 def named_in(rule_id: object, ids: Collection[str]) -> str | None:
     """The one of ``ids`` (rule ids of a plan) that ``rule_id`` is, or is a leg of; None = none of them."""
     if not isinstance(rule_id, str):

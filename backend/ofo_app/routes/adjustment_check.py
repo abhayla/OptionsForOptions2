@@ -546,9 +546,9 @@ def shown_results(ev: pe.Evaluation, open_recs: Any) -> list[pe.Result]:
     # ADR-360 (8): a record kept under another id of a rule still asked (from before the trade had two expiries, or of a
     # sold leg that is gone) is unanswered too: it stays shown until the user answers it
     asked = {*unread, *ev.clear, *(r.rule_id for r in ev.results)}
-    rules = {leg_rules.base_of(rid) for rid in asked}
+    rules = {leg_rules.family_of(rid) for rid in asked}
     unread |= {rec.rule_id for rec in open_recs
-               if rec.rule_id not in asked and leg_rules.base_of(rec.rule_id) in rules}
+               if rec.rule_id not in asked and leg_rules.family_of(rec.rule_id) in rules}
     return [*(_from_record(x, by_rule.get(x.rule_id)) if isinstance(x, pe.Flag) else x for x in ev.results),
             *(HeldFlag(rec.rule_id, rec.trigger_id, rec.stage, rec.value,
                        rec.threshold if rec.limit is None else rec.limit,

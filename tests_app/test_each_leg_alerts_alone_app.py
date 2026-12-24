@@ -16,6 +16,7 @@ from ofo.marketdata.spot_source import SpotAnswer
 from ofo_app import adjustment_check as check
 from ofo_app import background
 from ofo_app import playbook_store as pb
+from ofo_app.entry_facts_store import BasketFacts
 from ofo_app.routes import plan_watch
 from ofo_app.routes.adjustment import Tracked
 from ofo_app.routes.adjustment_check import result_out, shown_results, watched_out
@@ -101,6 +102,57 @@ async def test_the_leg_left_later_never_takes_up_the_plain_record_of_the_time_be
     bench = Bench(CALL, rows=GateRows((plain,), 0), memory=memory)
     bench.w = dataclasses.replace(bench.w, tracked=dataclasses.replace(bench.w.tracked, adjustments_used=2))
     assert await bench.walk(*[23480] * 5) == [("Opened", CALLS)]
+
+
+#: trigger -> (comparison, a limit the call is inside at 23600: 0.42 %, 100 points, delta about 0.4, price 10)
+LEG_LIMITS = {"T-01": ("le", "1.5"), "T-01b": ("le", "350"), "T-03": ("ge", "0.25"), "T-09": ("le", "20")}
+BEFORE = {0: {}, 1: {"%s.x261103": (False, True), "%s.x261124": (False, False)}}
+
+
+def _one_leg_left(tid: str, basket_spot: int, memory: dict) -> Bench:
+    """Two adjustments made, the later call alone is left; the second one was filled at ``basket_spot``."""
+    bench = Bench(CALL, memory={n: {k % tid: v for k, v in m.items()} for n, m in memory.items()})
+    cmp, limit = LEG_LIMITS[tid]
+    body = _body()
+    body["triggers"][tid] |= {"on": True, "cmp": cmp, "data": "ok", "monthly": [limit] * len(body["stages"]["monthly"])}
+    body["triggers"][tid].pop("greyed", None)
+    body["rules"] = [{"id": tid, "any_of": [tid]}]
+    prices = {(x.type, x.strike, x.expiry, x.side): D(10) for x in bench.position.legs}
+    bench.w = dataclasses.replace(bench.w, body=body, tracked=dataclasses.replace(bench.w.tracked, adjustments_used=2),
+                                  basket_facts={2: BasketFacts(START, D(basket_spot), D("0.12"), prices)})
+    return bench
+
+
+@pytest.mark.parametrize("tid", list(LEG_LIMITS))
+async def test_a_leg_left_alone_that_was_true_at_the_last_adjustment_is_already_true(tid):
+    """ADR-360 (8), F-71: as on a trade that always had one expiry, only under the leg's own id."""
+    for memory, rule_id in ((BEFORE, f"{tid}.x261124"), ({}, tid)):
+        bench = _one_leg_left(tid, 23600, memory)
+        assert await bench.walk(*[23600] * 4) == []
+        assert bench.worker._gate_ctx[SID].evaluation.memory[rule_id]["held_at_entry"] is True
+
+
+async def test_a_leg_left_alone_that_was_not_true_at_the_last_adjustment_warns():
+    assert await _one_leg_left("T-01", 23000, BEFORE).walk(*[23600] * 4) == [("Opened", CALLS)]
+
+
+async def test_the_trade_page_reads_the_same_starting_point_as_the_worker(monkeypatch):
+    bench = _one_leg_left("T-01", 23600, BEFORE)
+
+    async def answer(value):
+        return value
+
+    stored = bench.worker._gate_load[SID].rule_memory
+    monkeypatch.setattr(pb, "rule_states", lambda *a: answer(stored))
+    monkeypatch.setattr("ofo_app.adjustment_readers.entry_facts_in", lambda *a: answer(None))
+    monkeypatch.setattr("ofo_app.entry_facts_store.read_basket", lambda *a: answer(bench.w.basket_facts[2]))
+    market = dataclasses.replace(_market(expiry_kinds={MONTH: "monthly"}), expiry_kind="monthly")
+    state = check.state_of(bench.w.tracked, market, SpotAnswer(D(23600), None, None),
+                           None, None, True, bench.w.body, config=CONFIG, user_values=None, strategy_layer=None,
+                           entry_facts=None, resolved=None)
+    ev, _ = await check.evaluate_stored(None, "owner", SID, bench.w.body, state, None, bench.position,
+                                        gap_until="09:30")
+    assert [(type(r), r.rule_id) for r in ev.results] == [(pe.AlreadyTrue, CALLS)]
 
 
 async def test_the_record_says_which_sold_leg_it_is_about():
@@ -215,6 +267,18 @@ def test_an_unanswered_alert_kept_under_another_id_of_the_rule_stays_on_the_trad
     assert [r.rule_id for r in shown_results(ev, [rec]) if isinstance(r, pe.Flag)] == [rule_id]
     other = dataclasses.replace(rec, rule_id="T-99")  # a rule the plan no longer asks at all: as before, not shown
     assert not [r for r in shown_results(ev, [other]) if isinstance(r, pe.Flag)]
+
+
+def test_an_old_alert_of_a_rule_with_a_long_name_stays_on_the_trade_page():
+    body, long_id = _body(), "my-own-rule-with-a-name-of-forty-letters"
+    body["rules"] = [{"id": long_id, "any_of": ["T-01"]}]
+    rec = pb.Suggestion(1, 2, long_id, "T-01", "Early", D("0.2"), D("0.3"), START, "open", None,
+                        [{"cmp": "le", "label": "Spot near a short", "unit": "%"}])
+    state = check.state_of(Tracked(_position(PUT, CALL), D(0), None), _market(), SpotAnswer(D(23500), None, None), None,
+                           None, True, body, config=CONFIG, user_values=None, strategy_layer=None, entry_facts=None,
+                           resolved=None)
+    ev = pe.evaluate(body, state, gap_until="09:30")
+    assert long_id in [r.rule_id for r in shown_results(ev, [rec])]
 
 
 def test_a_legs_day_rule_reads_as_the_day_rule():

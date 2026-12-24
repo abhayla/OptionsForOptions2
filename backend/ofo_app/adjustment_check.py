@@ -43,7 +43,7 @@ from __future__ import annotations
 import dataclasses
 import datetime
 import logging
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from decimal import ROUND_CEILING, ROUND_FLOOR, ROUND_HALF_UP, Decimal
 from types import SimpleNamespace
 from typing import Any, Final
@@ -742,20 +742,22 @@ def _entry_greeks(leg: Any, clock: datetime.datetime, spot: Decimal, atm_iv: Dec
 
 
 def _entry_state(clock: datetime.datetime, spot: Decimal, atm_iv: Decimal | None, state: pe.StrategyState,  # noqa: PLR0913
-                 position: Position, prices: Mapping | None = None) -> pe.StrategyState:
+                 position: Position, prices: Mapping | None = None, *, known: Collection[str] = ()) -> pe.StrategyState:
     """An F-71 starting-point state (round 3, finding rule-entry-baseline-taken-at-first-check): the clock and spot
     then, each short with its engine delta then and its price then, every open leg with its engine Greeks (S-02), the
     ATM IV then as both IVs. ``prices`` (ADR-283: a basket's stored leg prices, keyed (type, strike, expiry, side))
     -> each leg's price at that fill (a kept leg's entry price is NOT its price at basket N; a leg not stored -> None,
     its rules not held); None -> each leg's own entry (fill) price. A rule still not computable here (no P&L, no
-    margin at the fill) counts as not held, never as the first check."""
+    margin at the fill) counts as not held, never as the first check. ``known`` = the rule ids this trade ever
+    remembered: once its sold legs were judged apart they are here too, with one expiry left as well (ADR-360 (8))."""
     clock = clock.astimezone(IST)
     expiry = stage_expiry(position.legs, state.expiry_mode)
     price = {id(x): x.entry if prices is None else prices.get((x.type, x.strike, x.expiry, x.side))
              for x in position.legs}
     greeks = {id(x): _entry_greeks(x, clock, spot, atm_iv, price[id(x)]) for x in position.legs}
     # ADR-360: each sold leg by the same expiry policy then too
-    several = len({judged_expiry(x.expiry, expiry, state.expiry_mode) for x in position.legs}) > 1
+    several = len({judged_expiry(x.expiry, expiry, state.expiry_mode) for x in position.legs}) > 1 or (
+        bool(known) and pe.judged_apart(state, known))
     kinds = {x.expiry: x.expiry_kind for x in getattr(state, "shorts", ())}
     shorts = tuple(pe.ShortLeg(x.strike, None if greeks[id(x)] is None else round_greek(abs(greeks[id(x)].delta)),
                                price[id(x)], x.type, x.expiry if several else None,
@@ -771,13 +773,15 @@ def _entry_state(clock: datetime.datetime, spot: Decimal, atm_iv: Decimal | None
                             expiry_mode=state.expiry_mode)
 
 
-def scenario_entry(scn: Any, state: pe.StrategyState, position: Position) -> pe.StrategyState | None:
+def scenario_entry(scn: Any, state: pe.StrategyState, position: Position,
+                   known: Collection[str] = ()) -> pe.StrategyState | None:
     """The scenario's ``position.entry`` as the F-71 entry state (None: the scenario states none)."""
     entry = (scn.data.get("position") or {}).get("entry") if scn is not None and position.legs else None
     if not entry:
         return None
     return _entry_state(datetime.datetime.fromisoformat(entry["clock"]), Decimal(str(entry["spot"])),
-                        None if entry.get("atm_iv") is None else Decimal(str(entry["atm_iv"])), state, position)
+                        None if entry.get("atm_iv") is None else Decimal(str(entry["atm_iv"])), state, position,
+                        known=known)
 
 
 def rule_marker(adjustments_used: int | None, stored: Mapping[int, Any]) -> int:
@@ -795,13 +799,19 @@ def legs_apart(stored: Mapping[int, Mapping[str, Any]]) -> bool:
     return any(leg_rules.expiry_of(rid) is not None for memory in stored.values() for rid in memory)
 
 
+def known_rules(memory: Mapping[str, Any], stored: Mapping[int, Mapping[str, Any]]) -> frozenset[str]:
+    """Every rule id this trade remembers, at any starting point: what ``entry_baseline`` reads "judged apart" from, so
+    the starting point and ``pe.evaluate`` (``memory`` + ``legs_apart``) never disagree on it."""
+    return frozenset(memory).union(*stored.values())
+
+
 def _own_facts(facts: Any, position: Position) -> bool:
     """The strategy has its OWN readable entry facts with a time (stated); anything else is not a baseline."""
     return isinstance(facts, EntryFacts) and isinstance(facts.at, datetime.datetime) and bool(position.legs)
 
 
 def entry_baseline(scn: Any, state: pe.StrategyState, position: Position, facts: Any,  # noqa: PLR0913
-                   marker: int, basket: Any = None) -> pe.StrategyState | None:
+                   marker: int, basket: Any = None, known: Collection[str] = ()) -> pe.StrategyState | None:
     """The ONE starting point of a rule with no stored memory (ADR-283 (1); finding rule-entry-baseline-taken-at-
     first-check; the worker, the screen and the playbook test all call it). Never the state of the first check.
     The source follows what the strategy HAS, never the process mode (GC-ICGUIDE g04b). Order:
@@ -811,16 +821,17 @@ def entry_baseline(scn: Any, state: pe.StrategyState, position: Position, facts:
     - stored entry facts with their time (``EntryFacts.at``) -> the spot and clock of the first fill, in any mode;
     - scenario mode with a stated file entry -> the file's entry (a seeded strategy has no facts of its own);
     - else (absent, unreadable, no time, no legs, no stated entry) -> None: nothing held.
+    ``known`` = ``known_rules`` of the trade (empty: no rule memory is read, the playbook test).
     The caller passes the answer to ``pe.evaluate`` as it is (None holds nothing), never ``base or state``."""
     from ofo_app.entry_facts_store import BasketFacts  # noqa: PLC0415 - the store imports the DB layer
 
     if isinstance(basket, BasketFacts) and position.legs:
-        return _entry_state(basket.clock, basket.spot, basket.atm_iv, state, position, basket.prices)
+        return _entry_state(basket.clock, basket.spot, basket.atm_iv, state, position, basket.prices, known=known)
     if marker > 0:
         return None
     if _own_facts(facts, position):
-        return _entry_state(facts.at, facts.entry_spot, None, state, position)
-    return scenario_entry(scn, state, position)
+        return _entry_state(facts.at, facts.entry_spot, None, state, position, known=known)
+    return scenario_entry(scn, state, position, known)
 
 
 def with_entry_iv(scn: Any, state: pe.StrategyState, position: Position, facts: Any) -> pe.StrategyState:
@@ -843,7 +854,7 @@ async def _evaluate_stored(conn: Any, user_ref: str, strategy_id: int, body: Map
     facts = await entry_facts_in(conn, strategy_id)
     basket = await entry_facts_store.read_basket(conn, strategy_id, marker)
     state = with_entry_iv(scn, state, position, facts)
-    base = entry_baseline(scn, state, position, facts, marker, basket)
+    base = entry_baseline(scn, state, position, facts, marker, basket, known_rules(memory, stored))
     ev = pe.evaluate(body, state, memory, base, gap_until=gap_until, legs_apart=legs_apart(stored))
     return ev, memory, marker
 

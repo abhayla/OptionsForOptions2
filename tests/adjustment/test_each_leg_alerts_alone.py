@@ -289,6 +289,65 @@ def test_an_open_alert_of_a_leg_that_is_gone_says_no_longer_true():
     assert [(type(e).__name__, e.rule_id) for e in seen.log] == [("Lapsed", "T-01.x261103")]
 
 
+LONG_ID = "my-own-rule-with-a-name-of-forty-letters"
+
+
+@pytest.mark.parametrize("rule_id", ["MINE", LONG_ID])
+def test_an_old_open_alert_of_any_rule_name_says_no_longer_true(rule_id):
+    """The record is from before the trade had two expiries; a long name stands shortened in the legs' ids."""
+    body = body_of("T-01")
+    body["rules"] = [{"id": rule_id, "any_of": ["T-01"]}]
+    far = Leg("CE", 24500, LATER)
+    seen = Watcher(body, (PUT, far), 23480)
+    seen.gate = alert_gate.restore(GateRows((GateRow(rule_id, OPEN, D("0.3"), False, True, 7),), 0), TODAY, {})
+    seen.walk([23480] * 3)
+    assert [(type(e).__name__, e.rule_id) for e in seen.log] == [("Lapsed", rule_id)]
+
+
+def _at(minute: int, day: int = 3) -> datetime.datetime:
+    return datetime.datetime(2026, 11, day, 9, minute, tzinfo=IST)
+
+
+@pytest.mark.parametrize("left", [(CALL,), (Leg("CE", 24500, LATER),), ()], ids=["true_at_start", "clear", "none"])
+@pytest.mark.parametrize("checks", [(43, 46), (46,)], ids=["closed_in_the_candle", "first_check_after_it"])
+@pytest.mark.parametrize("rule_id", ["T-01", LONG_ID])
+def test_a_crossing_of_a_leg_closed_before_the_candle_ends_raises_nothing(rule_id, checks, left):
+    body = body_of("T-01")
+    body["rules"] = [{"id": rule_id, "any_of": ["T-01"]}]
+    seen = Watcher(body, (PUT, *(left or (CALL,))), 23480, _at(36))
+    seen.check(23480)
+    seen.check(23320)  # 09:41: the put is inside its limit
+    seen.legs = left
+    for minute in checks:
+        seen.now = _at(minute)
+        if left:
+            seen.check(23320)
+        else:  # only bought legs are left
+            state = dataclasses.replace(state_of((CALL,), 23320, seen.now), shorts=(), open_legs=())
+            ev = pe.evaluate(body, state, seen.memory, seen.entry, gap_until=GAP)
+            seen.gate, events = alert_gate.step(seen.gate, now=seen.now, preset=alert_gate.WEEKLY,
+                                                readings=gate_readings.readings(ev, stops=frozenset()))
+            seen.log.extend(events)
+    assert not seen.log
+
+
+@pytest.mark.parametrize("unread", ["spot", "all"])
+def test_a_crossing_of_a_leg_still_held_is_kept_when_a_later_check_cannot_read_it(unread):
+    """Not read is not "no longer asked": the candle's close still warns (T-01 and the expiry-day close rule)."""
+    body = body_of("T-01", close_at="09:40")
+    seen = Watcher(body, (PUT, CALL), 23480, _at(36))
+    seen.check(23480)
+    seen.check(23320)
+    now = _at(46)
+    state = dataclasses.replace(state_of((PUT, CALL), 23320, now),
+                                **({"spot": None} if unread == "spot" else {"prices_fresh": False}))
+    ev = pe.evaluate(body, state, seen.memory, seen.entry, gap_until=GAP)
+    _, seen.log = alert_gate.step(seen.gate, now=now, preset=alert_gate.WEEKLY,
+                                  readings=gate_readings.readings(ev, stops=plan_exit_rule_ids(body)))
+    assert {e.rule_id for e in seen.log} == {"T-01.x261103", "day.expiry.0940.5.x261103"}
+    assert all(isinstance(e, alert_gate.Opened) for e in seen.log)
+
+
 def test_an_alert_from_before_the_trade_had_two_expiries_never_quietens_a_leg():
     body, path = body_of("T-01"), [23480] * 2 + [23320] * 3
     seen = Watcher(body, (PUT, CALL), 23480)

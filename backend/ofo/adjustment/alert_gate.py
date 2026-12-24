@@ -26,6 +26,7 @@ from ofo.adjustment import leg_rules, level_watch
 from ofo.adjustment.cap_scope import cap_exempt
 from ofo.adjustment.gate_rows import GateRow, GateRows, Preset  # noqa: F401 - re-exported for callers
 from ofo.adjustment.held_reasons import HELD_DAILY_LIMIT, HELD_QUIET_TIME, HELD_TEXT_IDS  # noqa: F401 - re-exported
+from ofo.adjustment.playbook_eval import is_day_rule_id
 from ofo.adjustment.popup_quiet import QUIET_PERIOD
 from ofo.adjustment.stop_lines import is_plan_exit_rule
 from ofo.timeutil import IST
@@ -436,6 +437,7 @@ def step(
     """
     now = _ist(now)
     events: list[Event] = []
+    state = _drop_samples_of_gone_legs(state, readings)
     due = sorted(
         (rule.pending.end, rule_id)
         for rule_id, rule in state.rules
@@ -475,6 +477,21 @@ def step(
     return state, events + gone
 
 
+def _drop_samples_of_gone_legs(state: GateState, readings: Mapping[str, tuple[RuleSpec, Value | None]]) -> GateState:
+    """ADR-360 (8): a waiting sample of one sold leg's question, when this check asks the same rule but no longer of
+    that leg (the leg was closed before the candle did), is dropped: its close would open an alert about a leg that is
+    gone. A question asked but not readable is in ``readings`` with None and keeps its sample; a check that does not ask
+    the rule at all (empty ``readings``) keeps it too. A day rule that cannot be read is asked under its plain id, so
+    for a day rule only an answer that was read says the leg is gone."""
+    asked = {leg_rules.family_of(rid) for rid, (_spec, v) in readings.items()
+             if v is not None or not is_day_rule_id(rid)}
+    for rule_id, rule in state.rules:
+        if (rule.pending is not None and rule_id not in readings and leg_rules.expiry_of(rule_id) is not None
+                and leg_rules.family_of(rule_id) in asked):
+            state = state.with_rule(rule_id, replace(rule, pending=None))
+    return state
+
+
 def _asked_no_more(state: GateState, now: datetime,
                    readings: Mapping[str, tuple[RuleSpec, Value | None]]) -> tuple[GateState, list[Event]]:
     """ADR-360 (8), ADR-330 (3): an open record of a question this check no longer asks, because the trade's sold legs
@@ -483,13 +500,13 @@ def _asked_no_more(state: GateState, now: datetime,
     as it is. It only marks that record: no other id is touched, so nothing is quietened."""
     asked: dict[str, list[tuple[RuleSpec, Value | None]]] = {}
     for rule_id, reading in readings.items():
-        asked.setdefault(leg_rules.base_of(rule_id), []).append(reading)
+        asked.setdefault(leg_rules.family_of(rule_id), []).append(reading)
     events: list[Event] = []
     for rule_id, rule in state.rules:
         rec = rule.record
         if rule_id in readings or rec is None or rec.dismissed or rec.final or rec.stopped:
             continue
-        now_asked = asked.get(leg_rules.base_of(rule_id), [])
+        now_asked = asked.get(leg_rules.family_of(rule_id), [])
         if not now_asked or any(v is None or _level(spec, v) >= 0 for spec, v in now_asked):
             continue
         state = state.with_rule(rule_id, replace(rule, record=replace(rec, stopped=True), cleared=True, pending=None))
