@@ -530,6 +530,7 @@ APP_MODELS = (
     "ofo_app.routes.paper.TriggersOut",
     "ofo_app.routes.paper.UnpricedFields",
     "ofo_app.routes.paper.UnpricedLegOut",
+    "ofo_app.routes.paper.WingOut",
     "ofo_app.routes.plan_watch.PlanWatchOut",
     "ofo_app.routes.plan_watch.WatchLineOut",
     "ofo_app.routes.plan_watch_batch.PlanWatchBatchOut",
