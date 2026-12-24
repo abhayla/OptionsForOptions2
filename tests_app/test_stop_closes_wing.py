@@ -194,16 +194,16 @@ async def test_a_real_position_shows_no_box(db, notified, monkeypatch):
         assert (await c.get(_url(stored))).json()["wings"] == []
 
 
-async def test_the_shipped_default_is_not_ticked_and_a_stop_leaves_the_wing(db, notified):
-    """ADR-358: the preference sets the box's starting state and the POST's omitted-field default, nothing else."""
+async def test_the_shipped_default_is_ticked_and_an_unticked_save_still_wins(db):
+    """ADR-257, ADR-358: the preference sets the box's starting state and the POST's omitted-field default only."""
     app, stored, ids = await _open(db)
     async with _client(app) as c:
-        assert [w["default"] for w in (await c.get(_url(stored))).json()["wings"]] == [False]
+        assert [w["default"] for w in (await c.get(_url(stored))).json()["wings"]] == [True]
         reply = await c.post(_url(stored), json=_post(ids[0]))
         assert reply.status_code == HTTPStatus.CREATED, reply.text
-        assert _row(reply, ids[0])["closes_text"] == "Closes NIFTY 13 Oct 22800 CE only."
-        ticked = await c.post(_url(stored), json=_post(ids[0], close_wing=True))  # the box still wins
-        assert _row(ticked, ids[0])["closes_text"] == "Closes NIFTY 13 Oct 22800 CE and its wing NIFTY 13 Oct 23000 CE."
+        assert _row(reply, ids[0])["closes_text"] == "Closes NIFTY 13 Oct 22800 CE and its wing NIFTY 13 Oct 23000 CE."
+        unticked = await c.post(_url(stored), json=_post(ids[0], close_wing=False))  # the box still wins
+        assert _row(unticked, ids[0])["closes_text"] == "Closes NIFTY 13 Oct 22800 CE only."
 
 
 # --- the wing another sold leg needs stays (ADR-345 (2)) ------------------------------------------------------------
