@@ -1571,6 +1571,14 @@
     "sha256": "8672bdf3655a2264bd54dd3b4555edc3696b9b149e3546ad32a27cbd0173377b",
     "reviewed": "owner read 2026-11-02 (decided in session under owner delegation, independent screen)"
   },
+  "ready_made_sd_unavailable": {
+    "sha256": "defe4827582e9f908619c94a601703dfc19370d9bc9774ecd8b522ce8da16dd0",
+    "reviewed": "pending owner read"
+  },
+  "ready_made_sold_not_otm": {
+    "sha256": "2b380b7c26546d7236b7145ec2ec91b58975747f039c26560a82e85d9367c386",
+    "reviewed": "pending owner read"
+  },
   "leg_edit_strike_not_listed": {
     "sha256": "5eb419c80322045f69b2a411988c5e73d48cd0f2cb52215efc24bc978856da64",
     "reviewed": "owner read 2026-11-02 (decided in session under owner delegation, independent screen)"
@@ -1638,6 +1646,10 @@
   "explanation:ready_made_fixed_rule_label": {
     "sha256": "bedca39ac86cfdc3a3b966771d835a9e6988b3943f7b2dfd4b229a69e36f5412",
     "reviewed": "owner read 2026-11-02 (decided in session under owner delegation, independent screen)"
+  },
+  "explanation:ready_made_condor_points_fallback": {
+    "sha256": "3048909db542ad3d465e4a0a594e26017c9f6b47a8aa40a819bdfc1371ae9da3",
+    "reviewed": "pending owner read"
   },
   "strategy_restore_after_execution": {
     "sha256": "ee128d855aa2ab80b1b26cbfed20dc6f0ebcbf1172ac9dcc57e2d74c0997cdca",

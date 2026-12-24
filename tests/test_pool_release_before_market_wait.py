@@ -24,7 +24,7 @@ WAIT_NAMES = frozenset({
     "_server_exit_prices", "owner_kite_reads", "index_spot", "market_reader", "rest_reader", "read_market",
     "to_thread", "wait_for", "read_rest_spot", "get_rest_spot_reader",
     "entry_facts", "entry_facts_now", "index_spot_of", "read_quotes", "hold_until_priced",
-    "_hold_and_read", "atm_iv_now", "record_basket_facts", "refuse_take_profit_at_loss", "_refuse_take_profit_at_loss"})
+    "_hold_and_read", "atm_iv_now", "_condor", "condor_greeks_now", "record_basket_facts", "refuse_take_profit_at_loss", "_refuse_take_profit_at_loss"})
 #: (file, function, awaited name) -> why the connection is held on purpose: NAME THE LOCK AND ITS PROOF
 ALLOW: dict[tuple[str, str, str], str] = {
     ('paper.py', '_place_orders', 'record_basket_facts'):
@@ -35,7 +35,7 @@ ALLOW: dict[tuple[str, str, str], str] = {
         'record_basket_facts (Lane FR\'s file); it must be split into a read before the lock and a store under it '
         '(listed under "For the owner lane" in RESULTS-lane-fd3.md). Bounded: one feed hold, about 3 s'}
 #: guarded = functions that wait AND release before every wait; pinned so a lost release or a new waiter shows
-GUARDED_COUNT = 14  # FD3 item 5: every wait checked (was 11, first release only); 14: ADR-335 last-close read
+GUARDED_COUNT = 15  # FD3 item 5: every wait checked (was 11, first release only); 14: ADR-335 last-close read; 15: ADR-262
 
 
 def _name(call: ast.expr) -> str | None:

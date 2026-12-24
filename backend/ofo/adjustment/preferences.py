@@ -48,6 +48,12 @@ SIDE_CLOSED: Final = "adjustments.side_closed"  # ADR-358
 ATTACH_ACTIVE_PLAYBOOK: Final = "adjustments.attach_active_playbook"  # ADR-358
 SUGGESTION_ORDER: Final = "adjustments.suggestion_order"  # ADR-358
 STOP_CLOSES_WING: Final = "adjustments.stop_closes_wing"  # ADR-358
+CONDOR_METHOD: Final = "adjustments.condor_method"  # ADR-262
+CONDOR_DELTA_TARGET: Final = "adjustments.condor_delta_target"  # ADR-262
+CONDOR_SD_MULTIPLE: Final = "adjustments.condor_sd_multiple"  # ADR-262
+CONDOR_POINTS: Final = "adjustments.condor_points"  # ADR-262
+CONDOR_WING_NIFTY: Final = "adjustments.condor_wing_nifty"  # ADR-262
+CONDOR_WING_SENSEX: Final = "adjustments.condor_wing_sensex"  # ADR-262
 KEYS: Final = (SHORT_DELTA_WEEKLY, SHORT_DELTA_MONTHLY, ROLL_POINTS_NIFTY, ROLL_POINTS_SENSEX, IRON_FLY_MIN_DAYS,
                REDUCE_DIVISOR, NEAR_LEVEL_PERCENT, GAP_AT_OPEN_UNTIL, COMPARE_RANGE_PERCENT, COMPARE_STEPS,
                COMPARE_MOVE_SMALL, COMPARE_MOVE_LARGE, PARTIAL_CLOSE_PERCENT, UNTESTED_DECAY_PERCENT,
@@ -64,6 +70,12 @@ KEYS: Final = (SHORT_DELTA_WEEKLY, SHORT_DELTA_MONTHLY, ROLL_POINTS_NIFTY, ROLL_
                ATTACH_ACTIVE_PLAYBOOK,
                SUGGESTION_ORDER,
                STOP_CLOSES_WING,
+               CONDOR_METHOD,
+               CONDOR_DELTA_TARGET,
+               CONDOR_SD_MULTIPLE,
+               CONDOR_POINTS,
+               CONDOR_WING_NIFTY,
+               CONDOR_WING_SENSEX,
                )
 
 

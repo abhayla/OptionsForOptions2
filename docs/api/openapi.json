@@ -14076,6 +14076,15 @@
             "title": "Legs",
             "type": "array"
           },
+          "note": {
+            "anyOf": [
+              {},
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
           "underlying": {
             "enum": [
               "NIFTY",

@@ -1988,6 +1988,10 @@ _EXPLANATIONS: tuple[ExplanationTemplate, ...] = (
     ExplanationTemplate("leg_label_no_iv", "values_seen", "no implied volatility for this price"),
     # W-125 (REQ-079 AC-4, ADR-150 (2) verbatim): on every leg placed by the fixed rule, until its strike is edited.
     ExplanationTemplate("ready_made_fixed_rule_label", "rule", "Strikes placed by a fixed rule — change them"),
+    # ADR-262: the delta method had no greeks, so the user's points setting placed the condor. Pending owner read.
+    ExplanationTemplate("ready_made_condor_points_fallback", "values_seen",
+                        "No live option prices to choose strikes by delta, so the sold strikes were placed "
+                        "{points} points from the index.", {"points": WholePoints}),
     ExplanationTemplate("outcome_problem_leg", "values_seen", "Instrument {leg} cannot be used: {why}", {"leg": InstrumentRef, "why": Explained}),
     ExplanationTemplate("outcome_why_not_in_snapshot", "values_seen", "not in today's instrument list"),
     ExplanationTemplate("outcome_why_unknown_instrument", "values_seen", "unknown instrument"),

@@ -318,3 +318,23 @@ describe('W-192 UI-111: the Ready-made tab layout (chips, expiry on the right, 4
     expect(w.get('[data-testid="rm-template-iron_condor"]').text()).toBe('Iron Condor')
   })
 })
+
+describe('ADR-262: the server says when the condor was placed by points instead of delta', () => {
+  const NOTE = 'No live option prices to choose strikes by delta, so the sold strikes were placed 100 points from the index.'
+
+  it("shows the server's note after the load and drops it on the next load without one", async () => {
+    loadAnswer = (url) => (url === '/strategies/planned-entry'
+      ? Promise.resolve({ data: { entries: [] } })
+      : Promise.resolve({ data: { ...ANSWER, note: NOTE } }))
+    const w = await panel()
+    await w.get('[data-testid="rm-template-bull_call_spread"]').trigger('click')
+    await flushPromises()
+    await w.setProps({ legs: w.emitted('update:legs').at(-1)[0] }) // the page hands the loaded legs back
+    expect(w.get('[data-testid="rm-note"]').text()).toBe(NOTE)
+    loadAnswer = (url) => Promise.resolve({ data: url === '/strategies/planned-entry' ? { entries: [] } : { ...ANSWER, note: null } })
+    await w.get('[data-testid="rm-template-bull_call_spread"]').trigger('click')
+    await w.get('[data-testid="rm-replace-yes"]').trigger('click')
+    await flushPromises()
+    expect(w.find('[data-testid="rm-note"]').exists()).toBe(false)
+  })
+})

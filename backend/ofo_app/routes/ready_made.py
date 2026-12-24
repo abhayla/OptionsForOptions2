@@ -17,13 +17,18 @@ from decimal import Decimal
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends
+from ofo.adjustment import preferences as prefs
 from ofo.engine.legs import Action
 from ofo.errors import render
 from ofo.errors.explanations import render_explanation
 from ofo.money import PAISE
 from ofo.rules.inputs import DataHealth
+from ofo.scenario.levels import ExpectedMove
+from ofo.settings import value_of
 from ofo.settings.calc import quick_pick_distances
+from ofo.strategy.condor_placement import CondorMethod, CondorPlacement, place_condor
 from ofo.strategy.loader import load_templates
+from ofo.strategy.model import Template
 from ofo.strategy.placement import (
     Market,
     PlacedLeg,
@@ -34,11 +39,15 @@ from ofo.strategy.placement import (
     place_quick_pick,
     place_template,
 )
+from ofo.timeutil import IST
 from pydantic import ConfigDict
+from sqlalchemy.ext.asyncio import AsyncSession
 
-from ofo_app import held_switches
+from ofo_app import held_switches, user_preferences_store
+from ofo_app.adjustment_readers import CondorGreeks, condor_greeks_now
 from ofo_app.api_models import ApiModel, CatalogueText, Identifier, InstrumentId, Money
 from ofo_app.chain_push import ChainCatalogue, ChainReader, index_id_of, live_spot
+from ofo_app.db import get_db, release_connection
 from ofo_app.errors import ClosedRoute, Failure
 from ofo_app.live_push import LiveFeed
 from ofo_app.routes.broker import current_user_ref
@@ -58,7 +67,10 @@ _MESSAGE = {
     Refusal.EXPIRY_MISSING: "ready_made_expiry_missing", Refusal.STRIKE_NOT_LISTED: "ready_made_strike_not_listed",
     Refusal.DISTANCE_NOT_OFFERED: "ready_made_distance_invalid",
     Refusal.FUTURE_NOT_LISTED: "ready_made_future_not_listed",
+    Refusal.SOLD_NOT_OTM: "ready_made_sold_not_otm", Refusal.SD_UNAVAILABLE: "ready_made_sd_unavailable",
 }
+#: ``adjustments.condor_method`` (a choice stored as a number, registry.json) -> the placement method
+_CONDOR_METHOD = {1: CondorMethod.DELTA, 2: CondorMethod.SD, 3: CondorMethod.POINTS}
 _UNUSABLE_SPOT = (DataHealth.UNHEALTHY, DataHealth.UNAVAILABLE)
 #: The routes' own hold on the index (finding live-read-without-own-subscription): a WindowLease like the picker's,
 #: one per viewer and underlying, ended LEASE_SECONDS (30 s) after the last read. The same ONE shared fan-out: no second
@@ -94,6 +106,7 @@ class PlacedLegOut(ApiModel):
 class ReadyMadeOut(ApiModel):
     underlying: Underlying
     legs: list[PlacedLegOut]
+    note: CatalogueText | None = None  # ADR-262: set when the placement used another method than the user's
 
 
 class LoadTemplateIn(ApiModel):
@@ -163,7 +176,7 @@ def _future_for(futures: tuple[PickableContract, ...], on_or_after: datetime.dat
 
 
 def _out(underlying: str, placed: tuple[PlacedLeg, ...], catalogues: dict[datetime.date, ChainCatalogue],
-         futures: tuple[PickableContract, ...] = ()) -> ReadyMadeOut:
+         futures: tuple[PickableContract, ...] = (), note: CatalogueText | None = None) -> ReadyMadeOut:
     label = render_explanation("ready_made_fixed_rule_label")
     legs = []
     for leg in placed:
@@ -181,13 +194,37 @@ def _out(underlying: str, placed: tuple[PlacedLeg, ...], catalogues: dict[dateti
                                  strike=leg.strike.quantize(PAISE), expiry=leg.expiry,
                                  instrument_id=match[0].instrument_id,
                                  symbol=match[0].symbol, label=label))
-    return ReadyMadeOut(underlying=underlying, legs=legs)  # type: ignore[arg-type]
+    return ReadyMadeOut(underlying=underlying, legs=legs, note=note)  # type: ignore[arg-type]
 
 
 def _refused(underlying: str, refusal: PlacementRefused) -> StrategyRefused:
     template = _MESSAGE[refusal.reason]
     slots = {} if template == HELD_TEMPLATE else {"underlying": underlying}
     return StrategyRefused(template, message=render(template, **slots))
+
+
+async def _condor(template: Template, expiry: datetime.date, market: Market, strikes: set[Decimal], underlying: str,  # noqa: PLR0913
+                  mine: Mapping[str, Decimal], ctx: MarketContext | None,
+                  feed: LiveFeed | None) -> CondorPlacement:
+    """ADR-262: the condor at the user's method, value and wing width. The chain is read only for delta and SD."""
+    method = _CONDOR_METHOD[int(value_of(mine, prefs.CONDOR_METHOD))]
+    points = value_of(mine, prefs.CONDOR_POINTS)
+    value = {CondorMethod.DELTA: prefs.CONDOR_DELTA_TARGET, CondorMethod.SD: prefs.CONDOR_SD_MULTIPLE,
+             CondorMethod.POINTS: prefs.CONDOR_POINTS}[method]
+    greeks = CondorGreeks()
+    if method is not CondorMethod.POINTS:
+        greeks = await condor_greeks_now(ctx, underlying, expiry, market.spot, feed)
+    sd_points = None
+    if method is CondorMethod.SD and ctx is not None and market.spot is not None and greeks.atm_iv is not None:
+        days = max((expiry - ctx.clock().astimezone(IST).date()).days, 1)  # as outcome's _expected_move counts
+        try:
+            sd_points = ExpectedMove(greeks.atm_iv, days).exact_points(market.spot)
+        except ValueError:
+            sd_points = None  # the engine refuses the IV: SD_UNAVAILABLE, never a guessed width
+    wing = prefs.CONDOR_WING_NIFTY if underlying == "NIFTY" else prefs.CONDOR_WING_SENSEX
+    return place_condor(template, expiry, market, strikes, method=method, value=value_of(mine, value),
+                        wing_width=value_of(mine, wing), fallback_points=points, call_deltas=greeks.call_deltas,
+                        put_deltas=greeks.put_deltas, sd_points=sd_points)
 
 
 @router.post(LOAD_PATH, response_model=ReadyMadeOut)
@@ -198,15 +235,28 @@ async def load_template(
         feed: Annotated[LiveFeed | None, Depends(get_feed)],
         viewer: Annotated[str, Depends(current_user_ref)],
         futures_reader: Annotated[FuturesReader, Depends(get_futures_reader)],
+        db: Annotated[AsyncSession, Depends(get_db)],
 ) -> ReadyMadeOut:
     template = next((t for t in load_templates() if t.id == body.template_id), None)
     if template is None:
         raise StrategyRefused("user_input_request_invalid")
+    mine: Mapping[str, Decimal] = {}
+    if template.strikes_by_preference:  # ADR-262; read before any market wait, and the connection given back (D-36)
+        mine = await user_preferences_store.values_for(db, viewer)
+        await release_connection(db)
     try:
         spot, fresh = await _hold_and_read(feed, ctx, body.underlying, viewer)
         near = await reader(body.underlying, body.expiry)
         if near.unreadable or body.expiry not in near.expiries:
             raise PlacementRefused(Refusal.EXPIRY_MISSING)
+        if template.strikes_by_preference:
+            condor = await _condor(template, body.expiry, Market(spot, fresh, _gap(_strikes(near))), _strikes(near),
+                                   body.underlying, mine, ctx, feed)
+            note = None
+            if condor.fell_back:
+                note = render_explanation("ready_made_condor_points_fallback",
+                                          points=value_of(mine, prefs.CONDOR_POINTS))
+            return _out(body.underlying, condor.legs, {body.expiry: near}, note=note)
         slots = expiry_slots(body.expiry, near.expiries)
         catalogues = {body.expiry: near}
         for day in {d for d in slots.values() if d is not None and d != body.expiry}:

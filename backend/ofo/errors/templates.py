@@ -1322,6 +1322,14 @@ _READY_MADE_TEMPLATES: tuple[MessageTemplate, ...] = (
           "That distance is not one of the distances offered for {underlying}.",
           "No strikes were placed and nothing was saved.", "Loading this quick pick.",
           "Pick one of the distances shown.", {"underlying": Underlying}),
+    _gate("ready_made_sold_not_otm", _UI, 210,  # ADR-262; pending owner read
+          "Your condor settings would sell a {underlying} strike at or in the money.",
+          "No strikes were placed and nothing was saved.", "Loading this shape.",
+          "Set the sold strikes further from the index in Preferences.", {"underlying": Underlying}),
+    _gate("ready_made_sd_unavailable", _UI, 211,  # ADR-262; pending owner read
+          "One standard deviation for {underlying} cannot be worked out from the option prices now.",
+          "No strikes were placed and nothing was saved.", "Loading this shape by standard deviations.",
+          "Wait for live option prices, or change the method in Preferences.", {"underlying": Underlying}),
     _gate("ready_made_spot_unavailable", _MD, 301,
           "The {underlying} index value is missing or out of date.",
           "Strikes are never placed from an old value, so none were placed.",

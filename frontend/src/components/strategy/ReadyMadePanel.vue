@@ -35,6 +35,7 @@ const shownToday = ref(null) // u510: the server's shown date; a far expiry prin
 const group = ref(VIEW_GROUPS[0].key)
 const pending = ref(null) // the request waiting for the Replace / Cancel answer
 const errorParts = ref(null)
+const note = ref('') // ADR-262: the server's sentence when it placed by another method than the user's
 const busy = ref(false)
 
 const shown = computed(() => templatesInGroup(templates.value, VIEW_GROUPS.find((g) => g.key === group.value)))
@@ -91,6 +92,7 @@ async function run(request) {
     const { legs, failure } = await priced(loaded, data.underlying)
     if (mine !== loadSeq) return
     errorParts.value = failure
+    note.value = data.note ?? ''
     emit('update:legs', legs)
   } catch (e) {
     if (mine !== loadSeq) return
@@ -157,6 +159,7 @@ onMounted(async () => {
       <button type="button" class="rounded border border-line px-2" data-testid="rm-replace-no" @click="cancel">Cancel</button>
     </div>
 
+    <p v-if="note && legs.some((x) => x.fixed_rule_label)" class="mt-1 text-xs text-ink-muted" role="status" data-testid="rm-note">{{ note }}</p>
     <ErrorMessage v-if="errorParts" class="mt-3" :parts="errorParts" prefix="rm-error" data-testid="rm-error" />
     <p v-for="l in legs.filter((x) => x.fixed_rule_label)" :key="l.id" class="mt-1 text-xs text-ink-muted" data-testid="rm-label">{{ l.fixed_rule_label }}</p>
   </section>

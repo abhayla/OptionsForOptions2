@@ -50,6 +50,12 @@ const BY_KEY = {
   'adjustments.attach_active_playbook': 'g-plan',
   'adjustments.suggestion_order': 'g-size',
   'adjustments.stop_closes_wing': 'g-exit',
+  'adjustments.condor_method': 'g-plan',
+  'adjustments.condor_delta_target': 'g-plan',
+  'adjustments.condor_sd_multiple': 'g-plan',
+  'adjustments.condor_points': 'g-plan',
+  'adjustments.condor_wing_nifty': 'g-plan',
+  'adjustments.condor_wing_sensex': 'g-plan',
 }
 
 /** ADR-331: the settings the "Where a moved leg lands" block draws itself. */
