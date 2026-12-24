@@ -1061,3 +1061,58 @@ def test_m5_the_trades_close_time_is_its_last_exit_settle_or_stop_order():
     assert closed_at_of([NS(order=NS(kind="stop", placed_at=at[1]))]) == at[1]
     assert closed_at_of(rows[:2]) is None and closed_at_of([]) is None  # no exit order: never a guess
     assert closed_at_of([NS(order=NS(kind="exit", placed_at=None))]) is None
+
+
+@pytest.mark.parametrize("read_at", [18, 59])
+async def test_653_a_limit_tightened_mid_candle_opens_nothing_until_a_close_confirms_the_new_line(app_db_url,
+                                                                                               monkeypatch, read_at):
+    """Issue 653 (record 142): T-01 is true under the old 0.5 % line (0.34 %) in the running candle and the line is
+    tightened to 0.2 % before that candle closes. The sample taken against the old line confirms nothing: no record at
+    that close. A crossing of the NEW line in the first seconds of a later candle opens only at that candle's close
+    (REQ-170 AC-1). ``read_at`` 59: the worker reads the new plan one second before the close, with no check between."""
+    new_body: list = []
+    changed = [False]
+
+    def lister_for(scn):
+        async def lister():
+            watched = await background.owner_lister(scn.provider)
+            if not changed[0]:
+                return watched
+            if not new_body:
+                body = copy.deepcopy(dict(watched[0].body))
+                for kind, values in body["triggers"]["T-01"].items():
+                    if isinstance(values, list):
+                        body["triggers"]["T-01"][kind] = [v if v == "" else NEW_RUNG for v in values]
+                new_body.append(body)
+            return [dataclasses.replace(w, body=new_body[0]) for w in watched]
+        return lister
+
+    sid, scn, now, worker = await _ready(app_db_url, monkeypatch, lister_for=lister_for)
+    base = await _last_id(app_db_url, sid)
+    start = now[0].replace(second=0, microsecond=0) + datetime.timedelta(minutes=1)
+    now[0] = start + datetime.timedelta(seconds=2)
+    _push_spot(scn, CROSS_SPOT, now[0])  # true under 0.5 %, not under 0.2 %
+    await worker.cycle()
+    assert worker._gate[sid].rule("T-01").pending is not None
+    changed[0] = True
+    now[0] = start + datetime.timedelta(seconds=read_at)
+    await worker.rebuild()
+    close = start + datetime.timedelta(minutes=1)
+    if read_at < 59:  # noqa: PLR2004 - the checks with the new plan run until the close
+        await _advance(worker, now, 59 - read_at)
+    now[0] = close
+    await worker.cycle()
+    await _advance(worker, now, 65)
+    assert await _t01_rows(app_db_url, sid, base) == []
+    crossed = now[0].replace(second=0, microsecond=0) + datetime.timedelta(minutes=1, milliseconds=115)
+    now[0] = crossed
+    _push_spot(scn, LEVEL_ONE_NEW_PLAN_SPOT, now[0])  # 0.17 %: past the new line
+    confirm = crossed.replace(second=0, microsecond=0) + datetime.timedelta(minutes=1)
+    while now[0] < confirm - ONE_SECOND:
+        await worker.cycle()
+        assert await _t01_rows(app_db_url, sid, base) == [], now[0]
+        now[0] += ONE_SECOND
+    await _advance(worker, now, 15)
+    rows = await _t01_rows(app_db_url, sid, base)
+    assert [r[1:] for r in rows] == [("open", None)], rows
+    assert await _threshold_of(app_db_url, rows[0][0]) == D(NEW_RUNG) and worker.errors == []
