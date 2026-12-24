@@ -50,7 +50,7 @@ function onKey(e, i) {
     :aria-label="label || undefined"
     :class="
       variant === 'segmented'
-        ? 'inline-flex h-9 rounded-full border border-line bg-surface p-0.5'
+        ? 'inline-flex h-9 rounded-full border border-line bg-surface p-0.5 max-sm:h-auto max-sm:min-h-9 max-sm:max-w-full max-sm:flex-wrap max-sm:rounded-2xl'
         : 'flex gap-6 border-b border-line'
     "
     :data-variant="variant"
@@ -69,7 +69,7 @@ function onKey(e, i) {
       :class="
         variant === 'segmented'
           ? [
-              'rounded-full px-4 text-sm font-medium',
+              'whitespace-nowrap rounded-full px-4 text-sm font-medium max-sm:min-h-8 max-sm:px-2 max-sm:text-xs',
               t.key === modelValue
                 ? 'bg-accent text-surface'
                 : 'text-ink-muted hover:text-ink',

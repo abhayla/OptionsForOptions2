@@ -260,9 +260,10 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <header ref="header" class="sticky top-0 z-30 h-14 border-b border-line bg-surface" data-testid="app-header" @focusout="onHeaderFocusout">
-    <div class="flex h-full items-stretch gap-4 px-4">
-      <div class="flex min-w-0 shrink-0 items-center gap-2">
+  <header ref="header" class="sticky top-0 z-30 h-14 border-b border-line bg-surface max-sm:h-auto" data-testid="app-header" @focusout="onHeaderFocusout">
+    <!-- Phone (REQ-149 AC-3, AC-4): the sections take their own rows under the logo and account row, so none is off screen. -->
+    <div class="flex h-full items-stretch gap-4 px-4 max-sm:flex-wrap max-sm:justify-between max-sm:gap-y-0">
+      <div class="flex min-w-0 shrink-0 items-center gap-2 max-sm:h-12">
         <router-link to="/home" class="flex items-center gap-2 text-[15px] font-semibold text-ink" data-testid="brand">
           <span class="flex h-7 w-7 items-center justify-center rounded-md bg-accent text-xs font-bold text-surface" aria-hidden="true">OF</span>
           <span class="hidden sm:inline">OptionsForOptions</span>
@@ -273,13 +274,13 @@ onBeforeUnmount(() => {
         </span>
       </div>
 
-      <nav class="min-w-0 flex-1 overflow-x-auto" aria-label="Primary" data-testid="primary-nav">
-        <ul class="mx-auto flex h-full w-max items-stretch whitespace-nowrap">
+      <nav class="min-w-0 flex-1 overflow-x-auto max-sm:order-last max-sm:basis-full" aria-label="Primary" data-testid="primary-nav">
+        <ul class="mx-auto flex h-full w-max items-stretch whitespace-nowrap max-sm:w-full max-sm:flex-wrap max-sm:justify-center">
           <li
             v-for="s in MENU_SECTIONS"
             :key="s.key"
             :ref="(el) => (sectionItems[s.key] = el)"
-            class="relative flex items-stretch"
+            class="relative flex items-stretch max-sm:h-8"
             @pointerenter="onSectionEnter($event, s.key)"
             @pointerleave="onSectionLeave"
           >

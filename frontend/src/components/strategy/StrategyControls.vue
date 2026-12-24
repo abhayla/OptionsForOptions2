@@ -50,7 +50,7 @@ const STEPPERS = [
 <template>
   <div data-testid="strategy-controls" role="group" aria-label="Strike Controls">
     <span class="sr-only">Strike Controls</span>
-    <div class="flex flex-wrap items-center gap-2 whitespace-nowrap sm:flex-nowrap">
+    <div class="grid grid-cols-2 items-center gap-2 whitespace-nowrap sm:flex sm:flex-nowrap">
       <div
         v-for="c in STEPPERS"
         :key="c.id"
