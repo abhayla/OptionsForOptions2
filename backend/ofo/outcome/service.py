@@ -566,10 +566,11 @@ def _summary(metrics: StrategyMetrics | None, level_set: LevelSet, inputs: Model
 
 
 def with_placed_worst(out: Outcome) -> Outcome:
-    """ADR-341, ADR-354 (proposed): ``out`` as the page of a PLACED paper trade says it for its open legs. When their
+    """ADR-341, ADR-354 (proposed): ``out`` as the page of a PLACED trade with its own paper book (a paper
+    trade, or a position typed in as held at the broker) says it for its open legs. When their
     worst result after charges is above zero, Max Loss, its sentence and the ratio's reason give that signed result;
-    every other answer is unchanged. The caller decides that the legs are the placed paper book; a plan, an edited leg
-    set and a real position keep 0."""
+    every other answer is unchanged. The caller decides that the legs are that placed book; a plan and an edited leg set
+    keep 0. A real trade sent from the app has no such book: it is answered from its saved plan prices."""
     s = out.summary
     if s is None or s.worst_result is None or s.worst_result <= 0:
         return out

@@ -64,6 +64,11 @@ describe('#959: Max Loss of a placed trade whose worst result is above zero', ()
     expect(got.hint).not.toContain('At most')
     expect([got.ratio, got.reason, got.percent]).toEqual(['-', `(${REASON})`, false])
   })
+  it('a position typed in as held at the broker (a real one) says the same', async () => {
+    const got = await shown(await open({ ...WHOLE, held: { source: 'held_elsewhere', entry_at: '2026-10-29T09:20:00+05:30', broker: null, rules_start_at: null } }, PLAN))
+    expect([got.tile, got.reason]).toEqual(['+4,952.29', `(${REASON})`])
+    expect(got.hint).toContain(WHOLE.what_can_i_lose)
+  })
   it('with Add Booked P&L off the open legs say their own signed worst result', async () => {
     const w = await open(WHOLE, OPEN)
     await t(w, 'add-booked-switch').setValue(false)
