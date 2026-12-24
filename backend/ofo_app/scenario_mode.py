@@ -136,6 +136,9 @@ NON_ORDER_ROUTES: frozenset[tuple[str, str]] = frozenset({
     ("POST", "/strategies/{strategy_id}/versions/{number}/confirm"),
     ("POST", "/api/settings/charges"),  # GC-SET 2: the admin sets the charge rates (app data in the dev DB, no order)
     ("POST", "/api/settings/{key}"),  # GC-SET 2: the admin sets one setting (app data, no order, no market data)
+    ("PUT", "/api/builder/draft"),  # REQ-154: keeps the user's unsaved legs (app data, no order)
+    ("DELETE", "/api/builder/draft"),  # REQ-154: ends the unsaved strategy (app data, no order)
+    ("PUT", "/api/builder/settings"),  # REQ-138 AC-2: Lots or Quantity (app data, no order)
     ("POST", "/api/adjustments/preferences/{key}"),  # REQ-168: the user sets a preference (app data, no order)
     ("POST", "/api/adjustments/preferences/{key}/reset"),  # REQ-168: the user resets one (app data, no order)
     ("POST", "/api/settings/{key}/reset"),  # GC-SET 2: the admin resets one setting (app data, no order)

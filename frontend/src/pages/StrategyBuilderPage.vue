@@ -4,7 +4,7 @@
      catalogue API offers); a `draft` query (a JSON body of legs with planned entry and capture time) still opens a
      draft. The outcome API's leg model needs a planned entry, so only priced legs are sent; a leg without one stays in
      the picker's list with the not-connected wording. One level for everyone (ADR-168): an old `ux` query is ignored.
-     W-148 (REQ-076): leg rows with -/+, multiplier, tick; each edit is one POST /strategies/leg-edit and its reply is drawn.
+     W-148 (REQ-076): leg rows with -/+, multiplier, tick; each edit is one POST /strategies/leg-edit (its legs, name and marks); the numbers are the outcome route's.
      States: loading, computed, stale (computed with a labelled leg), not-connected, unpriced (legs, none priced), left-out,
      refused, error, no-draft.
      W-192 (ADR-193 UI study b.1 + Revision 1, ADR-195): two columns at 1100 px and up. Left (572 px, min 480, sticky, own
@@ -38,7 +38,7 @@ import { REAL_STORED_NOT_REFRESHED_TEXT, REAL_TAG_TEXT, basisTextFor, recordLine
 import { ADD_UNKNOWN_TEXT, PAPER_REREAD_FAILED_TEXT, RETRY_LABEL, closedBannerFor } from '@/lib/sharedStateText'
 import {
   DISCARD_LABEL, PAPER_BOOK_UNMATCHED, PAPER_BOOK_UNREADABLE, PAPER_MODE_LABEL, PAPER_PENDING_UNREADABLE, PAPER_REREAD_DELAYS_MS, REVIEW_AND_ADD_LABEL, confirmRowsFor, paperOrdersFor, pendingText, readPaperBook,
-  legsAfterExit, exitOnlyOrders, paperFillKey, paperLeftOf, paperChargesOf, stagedChangeIds, stagedExitIds,
+  legsAfterExit, exitOnlyOrders, paperFillKey, paperLeftOf, paperChargesOf, stagedChangeIds, stagedExitIds, legsDifferFromBook,
 } from '@/lib/paperDrafts'
 import { withAsOf } from '@/lib/paperList'
 import PaperBookPanel from '@/components/strategy/PaperBookPanel.vue'
@@ -73,6 +73,8 @@ import { useChainSelection } from '@/stores/chainSelection'
 import { unsavedCount, useLeaveBuilder } from '@/composables/useLeaveBuilder'
 import LeaveBuilderDialog from '@/components/strategy/LeaveBuilderDialog.vue'
 import { replacePrompt } from '@/lib/readyMade'
+import { DRAFT_CHANGED_TEXT, NOT_REMOVED_TEXT, SETTING_NOT_SAVED_TEXT, discardDraft, draftFailed, legSignature, linkMark, notRestored, readLegUnit, saveLegUnit, subjectOfHeld, toDraftBody } from '@/lib/builderDraft'
+import { useKeptDraft } from '@/composables/useKeptDraft'
 import SaveDraftBar from '@/components/strategy/SaveDraftBar.vue'
 import LegList from '@/components/strategy/LegList.vue'
 import { paperLegListPrices } from '@/lib/chartCard'
@@ -84,10 +86,10 @@ import { matchesLegs } from '@/lib/liveMatch'
 import { INVALID_LINK_PARTS, canonicalLegs } from '@/lib/draftLink'
 import ScenarioControls from '@/components/strategy/ScenarioControls.vue'
 import TargetBlock from '@/components/strategy/TargetBlock.vue'
-import { OPEN_LEGS_ONLY_BEFORE_CHARGES_TEXT, OPEN_LEGS_ONLY_TEXT, bookedFields, dateStops, debounced, firstExpiry, targetFields } from '@/lib/targetBlock'
+import { OPEN_LEGS_ONLY_BEFORE_CHARGES_TEXT, OPEN_LEGS_ONLY_TEXT, OPEN_LEGS_PREFIX, bookedFields, dateStops, debounced, firstExpiry, targetFields } from '@/lib/targetBlock'
 import { CHART_FLAGS, DEFAULT_CHOICE, choiceFields, matchesChoice } from '@/lib/scenarioChoice'
 import { contractName, istClock, istTime, nameFromPool, TIME_UNAVAILABLE } from '@/lib/displayFormat'
-import { summaryFigure } from '@/lib/summaryFigures'
+import { signedExact, summaryFigure } from '@/lib/summaryFigures'
 import { ORDER_PATH_OFF_SENTENCE } from '@/lib/orderPath'
 import { useCapabilities } from '@/lib/brokerCapabilities'
 import { useSettingsValues } from '@/stores/settingsValues'
@@ -244,11 +246,19 @@ const dateStopList = computed(() => dateStops(data.value?.valuation, firstExpiry
 // carries the target block, refreshed as prices move) and one REST request (the answer while the socket is not live).
 // Before, only REST carried the pick: a push (about once a second) cancelled the target request in flight and, carrying
 // no figures, marked the last ones "Stale", so in market hours a pick froze or was never answered.
-const loadSoon = debounced(() => {
+const pickWaiting = ref(false) // #607 R-27: a pick was made and its request has not left yet: the figures on screen are the pick before it
+const loadLater = debounced(() => {
+  pickWaiting.value = false // load() marks its own request pending in the same tick
   syncLive()
   load()
 })
+const loadSoon = () => {
+  pickWaiting.value = true
+  loadLater()
+}
+const keptTargetAt = ref(null) // REQ-154: a restored target time waiting for the slider's stops (they need a reply)
 const pickTarget = (patch) => {
+  if (patch.dateIndex !== undefined) keptTargetAt.value = null
   targetPick.value = { ...targetPick.value, ...patch } // both back at spot / now: no target field is sent
   loadSoon()
 }
@@ -276,9 +286,10 @@ async function load() {
     data.value = null
     return
   }
+  bookedAsked = bookedIn.value
   const mine = guard.next('outcome') // aborts the outcome request still in flight
   const target = targetFields(targetPick.value, dateStopList.value)
-  const booked = bookedFields(paper.value?.book?.strategy_id, includeBooked.value) // R-18: the Add Booked P&L switch; the id is the server book's own (a paper strategy only)
+  const booked = bookedFields(paper.value?.book?.strategy_id, bookedIn.value) // R-18: the Add Booked P&L switch; the id is the server book's own (a paper strategy only)
   const prevState = state.value
   const fallback = socketDropped
   const sentKey = inputsKey()
@@ -297,11 +308,18 @@ async function load() {
     applyOutcome(res.data)
   } catch (e) {
     if (isSuperseded(e) || !guard.isNewest('outcome', mine)) return // a cancelled or older request shows nothing (AC-3)
-    if ((target.target_level || target.target_at) && targetShown.value && data.value && prevState !== 'loading') {
+    const own = drawnLegs.value === legsKey() // after a failure nothing shown may belong to a leg set other than the one on screen
+    if (own && (target.target_level || target.target_at) && targetShown.value && data.value && prevState !== 'loading') {
       targetStale.value = true // a failed target request keeps the last good figures, marked stale
       targetNotLiveText.value = '' // a failure says nothing about the prices: no not-live sentence
       state.value = prevState
       return
+    }
+    if (!own) { // the older legs' answer is dropped whole, so no later step can draw it again
+      data.value = null
+      targetShown.value = null
+      targetStale.value = false
+      targetNotLiveText.value = ''
     }
     errorParts.value = e?.parts ?? NEUTRAL_PARTS
     errorAnsweredAt.value = e?.answered_at ?? null
@@ -342,6 +360,7 @@ function reask(kind, ticket) {
 // One outcome answer (REST or a live push) onto the page, as the server sent it: no number is computed here (ADR-008).
 function applyOutcome(body) {
   data.value = body
+  drawnLegs.value = legsKey()
   targetNotLiveText.value = typeof body.target_not_live_text === 'string' ? body.target_not_live_text : '' // D-37: only what this reply says
   const moved = !!targetPick.value.level || targetPick.value.dateIndex > 0
   if (body.target && (body.target.kind || !moved)) { // figures for the pick, or nothing picked: the reply's block as sent
@@ -383,7 +402,7 @@ function syncLive() {
   // GC-LIVE R-26: the follow message carries the same target and Add Booked P&L fields as the REST request, so the
   // server computes the target block in every push (ADR-008: the browser computes none)
   const target = targetFields(targetPick.value, dateStopList.value)
-  const booked = bookedFields(paper.value?.book?.strategy_id, includeBooked.value)
+  const booked = bookedFields(paper.value?.book?.strategy_id, bookedIn.value)
   if (draft) live.follow({ ...draft, ...choiceFields(choice.value), ...CHART_FLAGS, ...target, ...booked })
   else live.stop()
 }
@@ -456,6 +475,7 @@ const onDeleted = (id) => {
   openStrategy.value = null
   savedId.value = null
   savedRevision.value = null
+  keeper.adopt() // the legs left behind are not the user's new strategy: they are not written over the one that is
   const { strategy: _gone, ...rest } = route.query
   router.replace({ path: route.path, query: rest })
 }
@@ -463,9 +483,28 @@ const onDeleted = (id) => {
 const onSaved = (id, revision, name, sent = null) => {
   const server = Array.isArray(sent) ? sent : deletedServer?.id === id ? deletedServer.serverLegs : null
   const same = !Array.isArray(server) || savedSignature(server) === savedSignature(legs.value)
+  const from = screenSubject() // taken before the screen takes the saved strategy
   savedId.value = same ? id : null
   savedRevision.value = same ? revision ?? null : null
   takeStrategy(id, revision, name, Array.isArray(sent) ? sent : null)
+  if (same && Array.isArray(sent)) void discardDraft(from) // REQ-154: saved, the screen equals the saved copy
+}
+// REQ-154: a successful Save As opens the copy (no `saved` event); `from` is what was on screen when it was sent
+const onStored = (from) => void discardDraft(from)
+/** The subject of what the screen holds (lib/builderDraft.js): the paper or saved strategy, else 'new'. */
+const screenSubject = () => subjectOfHeld({ paperId: paper.value ? (paper.value.book?.strategy_id ?? paper.value.id) : null, openStrategy: openStrategy.value })
+// REQ-154: the user emptied the builder: that subject's kept copy ends, and a ?draft= link leaves the URL so a reload stays empty
+function endUnsaved(subject) {
+  void discardDraft(subject)
+  if (route.query.draft === undefined) return
+  const { draft: _link, ...rest } = route.query
+  router.replace({ path: route.path, query: rest })
+}
+// the leg picker's change; removing its last leg ends the unsaved strategy
+function onPickedLegs(next) {
+  const subject = screenSubject()
+  setLegs(next, true)
+  if (!paper.value && !next.length) endUnsaved(subject)
 }
 // AC-5: a reload of /strategy/builder?strategy=<id> reads the saved copy (legs and planned entries as saved, never today's prices).
 const STRATEGY_ID = /^[1-9]\d{0,17}$/
@@ -531,6 +570,11 @@ function restoreStaged(newNet, allowNotStored = false) { // allowNotStored: the 
 const paperCompleted = computed(() => { const b = paper.value?.book; return !!b && Array.isArray(b.closed) && b.closed.length > 0 && Array.isArray(b.positions) && b.positions.every((p) => p.net_quantity === 0) })
 // item 8: the ONE shared answer (legEdit.emptyListKind) also decides the right-hand empty text: a closed trade says so
 const rightKind = computed(() => emptyListKind({ legs: legs.value, held: [], loading: opening.value, done: paperCompleted.value, failed: !!openError.value }))
+const legsEdited = computed(() => !!paper.value && legsDifferFromBook(paper.value.net, legs.value))
+const bookedIn = computed(() => includeBooked.value && !legsEdited.value) // the booked P&L belongs to the book's own legs
+const drawnLegs = ref(null) // the legs the numbers on screen were made for
+const legsKey = () => JSON.stringify(buildDraft(legs.value))
+let bookedAsked = true // what the last outcome request said about the booked P&L
 const pendingOrders = computed(() => (paper.value ? paperOrdersFor(paper.value.net, legs.value) : []))
 const paperRows = ref([])
 const paperDialog = ref(false)
@@ -830,24 +874,33 @@ watch([exitBlocked, paperContractsChanged, paperBusy], ([blocked]) => { // also 
 // D-11: the tiles and the chart's marks are the WHOLE trade (booked in, the paper reply: the tiles after charges, the marks on
 // the drawn curve's own basis, before charges, so they sit where the line crosses zero) with the switch ON, the open legs only (the
 // outcome's own summary) with it OFF; the server computes both, this only picks which served figure to show
-const wholeTrade = computed(() => !!paperLeft.value && includeBooked.value)
+// ADR-356 (3): the book's figures are shown only while the legs on screen ARE the book's; edited legs show their own (open legs, booked out)
+const wholeTrade = computed(() => !!paperLeft.value && bookedIn.value)
+const editedWaiting = computed(() => legsEdited.value && drawnLegs.value !== legsKey()) // the reply on screen is an older leg set's: the tiles hold until theirs lands
+// "Open legs only" is said of the numbers drawn, never of ones still on their way: not while the curve on screen has booked P&L in
+const tilesBasisText = computed(() => {
+  if (wholeTrade.value) return paper.value.book.breakevens_basis_text ?? ''
+  if (editedWaiting.value || data.value?.curve_includes_booked_text) return '' // the line never contradicts the curve's caption
+  return data.value?.summary?.charges != null ? OPEN_LEGS_ONLY_TEXT : OPEN_LEGS_ONLY_BEFORE_CHARGES_TEXT
+})
+watch(bookedIn, (now) => { if (paper.value && legs.value.length && now !== bookedAsked) loadSoon() }) // the curve, its marks and the pushes follow the switch's effective value
 // #957 (ADR-338 proposed): the "?" sentences and Reward/Risk come from the SAME served object as the tiles beside them. An older paper
 // reply without them gives no sentence, never the open legs' own
 const tileWords = computed(() => (wholeTrade.value ? paper.value.book : data.value?.summary) ?? {})
-// ADR-341 (#959): the exact value under a Max Loss that is above zero carries the sign the server's own tile text has: a bare "4952.29"
-// under "Max loss" reads as a loss
-const signedWorst = (book) => (book.max_loss_text?.startsWith?.('+') && typeof book.max_loss === 'string' ? `+${book.max_loss}` : book.max_loss ?? null)
 // #957: the chart's 0-P&L marks sit on the drawn curve's own basis: the book's when the curve is the whole trade; the open legs' when it is
 // not (switch off, or the reply could not read the booked P&L); none when the curve has booked P&L in and the book's marks are not usable
 const chartBreakevens = computed(() => {
+  if (tilesHeld.value) return [] // #964: no mark while the tiles hold
   if (!data.value?.curve_includes_booked_text) return data.value?.summary?.breakevens ?? [] // the drawn curve decides, not the switch: a reply may be pending
   return wholeTrade.value ? paper.value.book.breakevens_curve ?? [] : []
 })
 // UX-B25: while an exit's outcome is unknown for THIS book the tiles' book figures are the book before it: not shown (the screen legs' own outcome speaks)
 const bookOutcomeUnknown = computed(() => !!exitUnknown.value && String(exitUnknown.value.id) === String(paper.value?.id))
-const paperCharges = computed(() => (paper.value && includeBooked.value && !bookOutcomeUnknown.value ? paperChargesOf(paper.value.book) : null)) // D-13/D-14: the charges of the tiles beside it: switch ON = the paper tiles (paid + close); OFF = the open-legs tiles, the plan's round trip at entry prices (data.charges_breakdown)
 // UX-B25: the book's figures are not known to belong to the legs on screen (the trade changed elsewhere, an add or exit was stored but not re-read, or an exit's outcome is unknown)
 const tilesHeld = computed(() => !!paper.value && (bookOutcomeUnknown.value || paperStale.value || paperContractsChanged.value))
+const paperCharges = computed(() => (paper.value && bookedIn.value && !tilesHeld.value ? paperChargesOf(paper.value.book) : null)) // D-13/D-14: the charges of the tiles beside it: switch ON = the paper tiles (paid + close); OFF = the open-legs tiles, the plan's round trip at entry prices (data.charges_breakdown)
+// #964: the plan's round trip is never a paper trade's charges while its own are the ones due: held, or Add Booked on (also when its reply has none)
+const planCharges = computed(() => (paper.value && (bookedIn.value || tilesHeld.value) ? null : data.value?.charges_breakdown ?? null))
 const paperLeft = computed(() => { // GC-ICFIX u124: after-charges forms, labelled (lib/paperDrafts paperLeftOf)
   const b = bookOutcomeUnknown.value ? null : paper.value?.book
   return b ? paperLeftOf(b, withAsOf(typeof b.pause_reason_text === 'string' && b.pause_reason_text.trim() !== '' ? b.pause_reason_text.trim() : null, b.as_of)) : null
@@ -1315,8 +1368,10 @@ function dropUndo() {
 async function clearAll() {
   if (!legs.value.length) return
   const held = { legs: legs.value, savedId: savedId.value, savedRevision: savedRevision.value, openStrategy: openStrategy.value } // taken BEFORE setLegs([]) nulls them
+  const subject = screenSubject()
   setLegs([])
   openStrategy.value = null // a cleared screen is a new strategy: the next Save asks a name
+  if (!paper.value) endUnsaved(subject) // REQ-154 AC-2: Clear ends the unsaved strategy (Undo writes it back)
   const ms = await useSettingsValues().waitMs(CLEAR_UNDO_SECONDS_KEY) // the served wait (REQ-167 AC-7)
   if (ms === null) return // not readable: no Undo is offered, never a typed time
   if (legs.value.length) return // legs came back while the wait was read: an Undo would restore over them
@@ -1330,6 +1385,7 @@ async function removeLeg(i) {
   const held = { legs: legs.value, savedId: savedId.value, savedRevision: savedRevision.value, openStrategy: openStrategy.value, text: LEG_REMOVED }
   setLegs(legs.value.filter((_, k) => k !== i), true)
   if (paper.value) return
+  if (!legs.value.length) endUnsaved(screenSubject()) // the last leg removed
   const ms = await useSettingsValues().waitMs(CLEAR_UNDO_SECONDS_KEY)
   if (ms === null || legs.value.length !== held.legs.length - 1) return // unreadable, or the legs changed while the wait was read
   undoHeld.value = held
@@ -1348,7 +1404,6 @@ function undoClear() {
 
 // W-121 (REQ-073 AC-6): the notice a redirect from an order page carries.
 const orderPathNotice = computed(() => route.query.notice === 'order_path_off')
-const DRAFTS_CHANGED_TEXT = 'The strategy changed while you were away. Your unsaved edits were not restored.'
 const restoreNote = ref(null) // ADR-329: said when the book changed while the user was away and the held edits were not restored
 // ADR-329 (1), Drafts Mode: the held legs belong to a paper strategy. Its book is read again (the net is the book's, never the held
 // copy); the held edits reappear only when the net is the one they were made on, else the book stands and the page says so.
@@ -1373,7 +1428,96 @@ async function restoreDrafts(h) {
       return fill ? { ...l, planned_entry: fill.planned_entry, captured_at: fill.captured_at } : { ...l }
     }))
   }
-  else restoreNote.value = DRAFTS_CHANGED_TEXT
+  else restoreNote.value = DRAFT_CHANGED_TEXT
+}
+// REQ-154: the unsaved strategy kept on the server. Its legs are the user's choices; every figure comes from today's replies.
+function showKeptTarget(draft) {
+  targetPick.value = { level: draft.target_level ?? '', dateIndex: 0 }
+  keptTargetAt.value = draft.target_at
+  if (draft.target_level || draft.target_at) loadSoon()
+}
+// the slider's stops come from a reply: the kept time is the same stop, else the same day; a day gone by is "no target date"
+watch(dateStopList, (stops) => {
+  const at = keptTargetAt.value
+  if (!at || !stops.length) return
+  let index = stops.indexOf(at)
+  if (index < 0) index = stops.findIndex((s, i) => i > 0 && s.slice(0, 10) === at.slice(0, 10))
+  keptTargetAt.value = null
+  if (index > 0) pickTarget({ dateIndex: index })
+})
+const keptChoice = (draft) => ({
+  ...DEFAULT_CHOICE,
+  view: draft.view,
+  rangeStart: draft.range_start ?? '',
+  rangeEnd: draft.range_end ?? '',
+  ...(draft.payoff_step === null ? {} : { payoffStep: draft.payoff_step }),
+})
+// Never places, changes or cancels an order or a saved strategy (AC-4): it only puts legs on screen. A saved strategy is read
+// again first; the edits come back only on the revision they were made on, and never over legs the user changed meanwhile.
+async function openKeptDraft(draft, kept) {
+  const before = legSignature(legs.value)
+  const moved = () => legSignature(legs.value) !== before
+  const done = (note = null) => ({ handled: true, note, stale: note === DRAFT_CHANGED_TEXT })
+  const failed = (e) => ({ handled: false, failed: true, note: notRestored(e?.parts?.what_happened) })
+  const whatIf = () => {
+    choice.value = keptChoice(draft)
+    includeBooked.value = draft.include_booked
+  }
+  if (draft.paper_id !== null) {
+    whatIf()
+    const fillLegs = kept.filter((_, i) => draft.legs[i].fill)
+    await restoreDrafts({ paperId: draft.paper_id, netKey: draft.net_key ? netKeyOf(draft.net_key) : null, legs: kept, fills: fillLegs.map(paperFillKey) })
+    if (openError.value) return { handled: true, failed: true, note: restoreNote.value }
+    if (restoreNote.value === DRAFT_CHANGED_TEXT) return done(DRAFT_CHANGED_TEXT)
+    showKeptTarget(draft)
+    return done(restoreNote.value)
+  }
+  if (draft.strategy_id === null) {
+    whatIf()
+    leaveDrafts()
+    setLegs(kept)
+    showKeptTarget(draft)
+    return done()
+  }
+  const id = draft.strategy_id
+  let read
+  let saved
+  try {
+    read = await readPaperBook(api, String(id))
+    if (read.kind !== 'paper') saved = await fetchSavedDraft(api, String(id))
+  } catch (e) {
+    if (e?.error_code === STRATEGY_NOT_FOUND_CODE) return { handled: false, stale: true, note: DRAFT_CHANGED_TEXT } // deleted meanwhile
+    return failed(e)
+  }
+  if (moved()) return done()
+  if (read.kind === 'paper') { // it became a paper trade meanwhile
+    enterDrafts(read.book.strategy_id, read)
+    return done(DRAFT_CHANGED_TEXT)
+  }
+  realTradeId.value = null
+  leaveDrafts()
+  if (saved.revision !== draft.strategy_revision) {
+    openSaved(saved.legs, saved.id, saved.revision, saved.name)
+    if (saved.statusWord === 'Running') realTradeId.value = saved.id
+    return done(DRAFT_CHANGED_TEXT)
+  }
+  whatIf()
+  setLegs(kept)
+  openStrategy.value = { id: saved.id, revision: saved.revision, name: saved.name, serverLegs: saved.legs.map((l) => ({ ...l })) }
+  nameInUrl(saved.id)
+  showKeptTarget(draft)
+  return done()
+}
+// REQ-138 AC-2: Lots or Quantity is kept per user and applied on the next load; it never touches a strategy
+let unitPicked = false
+const unitNotSaved = ref(false)
+async function applyKeptLegUnit() {
+  const kept = await readLegUnit()
+  if (kept && !unitPicked) legUnit.value = kept
+}
+async function onUnitPicked() {
+  unitPicked = true
+  unitNotSaved.value = !(await saveLegUnit(legUnit.value))
 }
 // ADR-329 (3): Add Selected arrives as a ?draft= link on the builder's held legs: the ticked contracts go through the one door
 // (a same-action clash asks, an opposite side is a deliberate add), never through the draft-replace question. Returns true when
@@ -1383,8 +1527,7 @@ let chainError = null
 // place: called only after the legs were really set from the chain's own draft (the store's draft, byte for byte), so Cancel on
 // a clash, the other-index refusal and an error leave the ticks, and a ?draft= from elsewhere never clears them.
 const chainTicks = useChainSelection()
-function clearAddedTicks() {
-  const q = route.query.draft
+function clearAddedTicks(q = route.query.draft) {
   const u = draftQuery?.underlying
   if (typeof q !== 'string' || !u || !chainTicks.entries.length) return
   if (JSON.stringify(chainTicks.draftOf(u)) === q) chainTicks.clear()
@@ -1394,6 +1537,7 @@ let addedDraft = heldBack?.addedDraft ?? null
 // while a NEW Add Selected with the very same ticks (a new entry) still asks.
 const entryMark = () => JSON.stringify([route.query.draft ?? null, router?.options?.history?.state?.addEntry ?? null])
 async function addFromChain() {
+  const link = route.query.draft // read now: opening a kept saved strategy drops it from the URL
   const fresh = legsFromQuery()
   // F1: a strategy has one underlying; ticked contracts of another underlying than the held legs are refused, nothing is added
   const heldUnderlying = legs.value[0]?.underlying
@@ -1414,7 +1558,7 @@ async function addFromChain() {
   }
   setLegs([...r.legs, ...r.kept])
   addedDraft = entryMark() // F3: Back into this same ?draft= entry must not add the same ticks again
-  clearAddedTicks()
+  clearAddedTicks(link)
   return true
 }
 onMounted(async () => {
@@ -1422,13 +1566,43 @@ onMounted(async () => {
   if (heldBack?.paperId != null) await whileOpening(() => restoreDrafts(heldBack))
   const sameAdd = heldBack?.addedDraft != null && heldBack.addedDraft === entryMark() // F3: already added to this hold
   const added = heldBack && draftQuery && canonicalQueryLegs && !sameAdd ? await addFromChain() : false
+  // Add Selected with nothing held in memory: the kept legs may take these ticks (below), so they are cleared only after that
+  const chainLink = route.query.draft
+  const addPending = !heldBack && typeof chainLink === 'string' && route.query.adjust === undefined && !linkRefused.value && !!router.options.history.state?.addEntry
   if (!added) {
     load()
     syncLive()
     readShape()
-    if (!heldBack && legs.value.length && !linkRefused.value) clearAddedTicks() // the plain open from the chain's draft (nothing held)
+    if (!heldBack && !addPending && legs.value.length && !linkRefused.value) clearAddedTicks() // the plain open from the chain's draft (nothing held)
   }
   if (chainError) editError.value = chainError
+  void applyKeptLegUnit()
+  // REQ-154: with nothing held in memory and no ?adjust=, the unsaved strategy kept on the server comes back
+  if (!heldBack && route.query.adjust === undefined && !linkRefused.value) {
+    let addTried = false // a refused or cancelled add leaves the ticks
+    const { handled, note } = await whileOpening(() => keeper.restore({
+      open: openKeptDraft,
+      // ADR-329 (3) after a reload or in a new tab, where nothing is held in memory: Add Selected adds to the kept legs
+      isAdd: () => !!router.options.history.state?.addEntry,
+      add: async () => {
+        addTried = true
+        const added = await addFromChain()
+        if (chainError) editError.value = chainError
+        return added
+      },
+      // ADR-328 (2): any other link over a kept new strategy asks first
+      ask: (count) => new Promise((resolve) => { replaceAsk.value = { count, resolve } }),
+      dropLink: () => {
+        ignoreDraftWrites += 1
+        const { draft: _link, ...rest } = route.query
+        return router.replace({ path: route.path, query: rest })
+      },
+    }))
+    if (addPending && !addTried && legs.value.length) clearAddedTicks(chainLink) // the ticked contracts are the legs
+    if (!handled) await openFromUrl()
+    if (note) restoreNote.value = note
+    return
+  }
   if (!heldForUrl) openFromUrl() // the held strategy is already the page's: reading its book again would overwrite the restored edit
 })
 // REQ-076 AC-1/AC-4/AC-6/AC-8: ONE edit goes to the server; legs, name, marks and every number come from its reply.
@@ -1564,7 +1738,9 @@ async function sendEdit(edit, baseLegs, shiftTotal) {
   if (!body) return
   const mine = guard.next('leg-edit') // aborts the request still in flight: a read, or the same clicks with a smaller total
   try {
-    const reply = (await api.post('/strategies/leg-edit', { ...body, ...editView(), seq: mine.seq }, { signal: mine.signal })).data
+    // a paper trade names its book, so the embedded outcome prices the fills as the outcome route does; edited legs have no booked P&L
+    const booked = edit.control === 'read' ? {} : bookedFields(paper.value?.book?.strategy_id, false)
+    const reply = (await api.post('/strategies/leg-edit', { ...body, ...booked, ...editView(), seq: mine.seq }, { signal: mine.signal })).data
     if (!guard.claim('leg-edit', reply, mine)) return
     if (edit.control === 'read') {
       // changes no leg and no number: only the contract ids, the name and the Hedge marks are taken (load() owns the outcome)
@@ -1579,7 +1755,6 @@ async function sendEdit(edit, baseLegs, shiftTotal) {
     const keep = edit.control === 'include'
     const shown = legs.value // the legs the reply is computed against; the answer must still find them on screen
     let landed = applyEditReply(shown, reply)
-    let increased = false
     if (MOVE_CONTROLS.includes(edit.control)) { // D-48: the absolute expiry control lands on other contracts too (ADR-319 (1), ADR-328 (1))
       // D-60 (ADR-319, review finding 2): a move that lands a leg on a contract another leg holds with the same action asks
       // through the one shared door; Cancel keeps the legs as before the step, a refused Increase says why.
@@ -1591,7 +1766,6 @@ async function sendEdit(edit, baseLegs, shiftTotal) {
         editError.value = { ...NEUTRAL_PARTS, what_happened: moved.error }
         return
       }
-      increased = moved.increased
       landed = moved.legs
     }
     legs.value = landed
@@ -1602,25 +1776,9 @@ async function sendEdit(edit, baseLegs, shiftTotal) {
     shapeName.value = reply.shape_name ?? null
     controls.value = controlsFrom(reply) // the server's controls and Shift total (null after a step, Width or Hedge)
     hasReply.value = true
-    // The embedded outcome is the server's At Expiry on its default range, so it is drawn only when it matches the legs and
-    // choice on screen and no outcome request is pending (that one is never cancelled here: its reply is checked the same way).
-    if (increased) {
-      load() // Increase quantity changed the legs the reply priced: the numbers for the legs now on screen
-    } else if (reply.outcome && drawable(reply.outcome) && !guard.pending.outcome) {
-      guard.cancel('outcome')
-      clearTimeout(slowTimer)
-      slow.value = false
-      applyOutcome(reply.outcome)
-    } else if (!reply.outcome) {
-      guard.cancel('outcome')
-      clearTimeout(slowTimer)
-      slow.value = false
-      data.value = null
-      state.value = allLeftOut() ? 'left-out' : 'unpriced'
-    } else if (!guard.pending.outcome) {
-      console.debug('leg-edit outcome dropped: it does not match the legs and choice on screen')
-      load() // the numbers for the current legs and choice
-    }
+    // The reply's embedded outcome is never drawn: it is worked out without the chart options, the range and the target pick. The
+    // numbers come from the outcome route, the one place those are honoured (ADR-356); load() also answers unpriced or all left out.
+    load()
     syncLive()
   } catch (e) {
     if (isSuperseded(e) || !guard.isNewest('leg-edit', mine) || edit.control === 'read') return // a failed read leaves the page as load() drew it, no error text
@@ -1702,6 +1860,33 @@ onBeforeUnmount(() => {
 
 // ADR-329 (2): the ONE count of unsaved legs (Drafts Mode: pending changes); the leave question and the line under the bar both read it.
 const unsavedNow = computed(() => unsavedCount({ legCount: legs.value.length, savedId: savedId.value, inDrafts: paper.value !== null, pendingCount: pendingOrders.value?.length ?? 0 }))
+
+// REQ-154: what is written to the server (lib/builderDraft.js is the whitelist)
+const keeper = useKeptDraft({
+  route,
+  legs,
+  unsaved: () => unsavedNow.value,
+  paper: () => ({ id: paper.value ? (paper.value.book?.strategy_id ?? paper.value.id) : null, stale: paperStale.value }),
+  snapshot: () => {
+    const p = paper.value
+    // ADR-330 (78)(e): while a dialog holds its own staged exits nothing is written and nothing deleted: Cancel gives the legs back
+    if (exitAllWaiting.value || (paperDialog.value && exitOrigin.value)) return null
+    return toDraftBody({
+      legs: legs.value,
+      strategyId: openStrategy.value?.id,
+      strategyRevision: openStrategy.value?.revision,
+      paperId: p ? (p.book?.strategy_id ?? p.id) : null,
+      net: p?.net,
+      fills: paperFills.value,
+      fillKey: paperFillKey,
+      choice: choice.value,
+      targetLevel: targetPick.value.level,
+      targetAt: keptTargetAt.value ?? (targetPick.value.dateIndex > 0 ? dateStopList.value[targetPick.value.dateIndex] : null),
+      includeBooked: includeBooked.value,
+      link: linkMark(route.query.draft),
+    })
+  },
+})
 
 const indexLevel = computed(() => headerLevel(data.value?.spot_level, index.shownValue(index.rowFor(headerUnderlying.value || pickUnderlying.value))))
 // ADR-200 (2): the page's one market-closed banner. With an outcome reply it follows that reply; with none (no legs yet,
@@ -1798,6 +1983,7 @@ const pricesStamp = computed(() => {
 const leaveGuard = useLeaveBuilder({
   role: 'builder',
   unsaved: () => unsavedNow.value,
+  subject: screenSubject,
   snapshot: () => (legs.value.length
     ? { legs: legs.value, openStrategy: openStrategy.value, savedId: savedId.value, savedRevision: savedRevision.value, shapeName: shapeName.value,
       paperId: paper.value ? (paper.value.book?.strategy_id ?? paper.value.id) : null, netKey: paper.value ? netKeyOf(paper.value.net) : null, fills: paperFills.value, addedDraft }
@@ -1851,7 +2037,7 @@ const leaveGuard = useLeaveBuilder({
             ><Icon name="gear" :size="14" />View</button>
             <span v-show="settingsOpen" role="dialog" aria-label="Builder settings" class="absolute right-0 top-full z-20 mt-1 w-[320px] rounded-lg border border-line bg-surface p-3 shadow" data-testid="settings-popover">
               <label class="flex items-center justify-between gap-2">Show legs as
-                <select v-model="legUnit" class="rounded border border-line px-1" data-testid="lots-quantity-switch">
+                <select v-model="legUnit" class="rounded border border-line px-1" data-testid="lots-quantity-switch" @change="onUnitPicked">
                   <option value="lots">Lots</option>
                   <option value="quantity">Quantity</option>
                 </select>
@@ -1859,6 +2045,8 @@ const leaveGuard = useLeaveBuilder({
             </span>
           </span>
         </div>
+
+        <p v-if="unitNotSaved" class="text-xs text-warn" role="status" data-testid="unit-not-saved">{{ SETTING_NOT_SAVED_TEXT }}</p>
 
         <LoadFailed v-if="rereadFailed" :text="dialogKind === 'real' ? REAL_STORED_NOT_REFRESHED_TEXT : PAPER_REREAD_FAILED_TEXT" prefix="paper-reread" @retry="retryReread" />
         <ErrorMessage v-if="openError" :parts="openError" compact prefix="open-error" data-testid="open-error" />
@@ -1890,7 +2078,7 @@ const leaveGuard = useLeaveBuilder({
           :edits-settled="settledMark" @typing="typing = $event" @edit="editLeg" @edit-leg="openInPicker" @include-all="includeAll" @remove="removeLeg" @add-leg="focusPicker" @pick-chain="pickFromChain" @clear-all="clearAll" @undo-clear="undoClear"
         >
           <template #money>
-            <div v-if="showNumbers" :class="updating ? 'opacity-60' : ''"><MoneySummary class="!mt-0 !px-0" :net-premium="data.summary.net_premium ?? null" :charges="data.charges_breakdown ?? null" :paper-charges="paperCharges" :basis-text="basisTextFor(shownKind, data.summary.price_basis_text)" :plan-line="data.summary.plan_line ?? null" /></div>
+            <div v-if="showNumbers" :class="updating ? 'opacity-60' : ''"><MoneySummary class="!mt-0 !px-0" :net-premium="data.summary.net_premium ?? null" :charges="planCharges" :paper-charges="paperCharges" :basis-text="basisTextFor(shownKind, data.summary.price_basis_text)" :plan-line="data.summary.plan_line ?? null" /></div>
           </template>
         </LegList>
         <p v-if="editsPending" class="mt-2 text-sm text-ink-muted" role="status" data-testid="edits-pending-note">{{ EDITS_PENDING_TEXT }}</p>
@@ -1906,7 +2094,7 @@ const leaveGuard = useLeaveBuilder({
         <PaperBookPanel v-if="paper" :book="paper.book" :net="paper.net" :changed-ids="stagedChangeIds(paper.net, legs)" :read-failed="paperBookFailed" :contracts-changed="paperContractsChanged" :exit-unresolved="!!exitUnknown" :show-orders="showOrdersTick" @exit="exitPaper" @exit-all="exitAllPaper" />
         </div>
         <PaperConfirmDialog :open="paperDialog" :held-position="!!paper?.book?.held" :adjustment-block="paper?.book?.adjustment_block ?? null" :kind="dialogKind" :orders="paperRows" :strategy-id="route.query.strategy" :busy="paperBusy" :blocked="exitBlocked || editsPending" :note="exitAllWaiting ? DISCARD_WARNING(exitAllWaiting.names) : ''" :locked="!!exitUnknown" :locked-at-ms="exitUnknown ? exitUnknown.at : 0" :cancelled-stops="cancelledStops" :stops-reply-unreadable="stopsReplyUnreadable" :error="paperError || paperNotLiveLine" :state="paperState" :not-live-line="paperEntryNotLiveLine" @confirm="confirmPending" @cancel="userCancelPaperDialog" @orderbook="openPaperOrderbook" />
-        <SaveDraftBar v-show="!(opening && !legs.length)" ref="barRef" :legs="legs" :rules-ref="String(route.query.rules_ref || '')" :current="openStrategy" :shown-name="shapeName ?? ''" :paper-mode="paper !== null" :live-price-by-id="livePriceById" :prices-live="pricesLive" :market-closed="pricesNow.kind === 'last_close'" :price-as-of="pricesNow.at ?? ''" :edits-pending="editsPending" :typing="typing" class="max-[1099px]:contents" @open="openFromBar" @saved="onSaved" @paper-added="onPaperAdded" @renamed="onRenamed" @deleted="onDeleted">
+        <SaveDraftBar v-show="!(opening && !legs.length)" ref="barRef" :legs="legs" :rules-ref="String(route.query.rules_ref || '')" :current="openStrategy" :shown-name="shapeName ?? ''" :paper-mode="paper !== null" :live-price-by-id="livePriceById" :prices-live="pricesLive" :market-closed="pricesNow.kind === 'last_close'" :price-as-of="pricesNow.at ?? ''" :edits-pending="editsPending" :typing="typing" class="max-[1099px]:contents" @open="openFromBar" @saved="onSaved" @stored="onStored" @paper-added="onPaperAdded" @renamed="onRenamed" @deleted="onDeleted">
           <template #add-edit>
             <button v-if="!paperCompleted" type="button" class="h-10 flex-1 basis-0 rounded-lg border border-line font-medium" aria-haspopup="dialog" :aria-expanded="pickerOpen ? 'true' : 'false'" data-testid="add-edit" :disabled="exitBlocked" :title="exitBlocked ? exitGate.reason.value : undefined" @click="pickerOpen = !pickerOpen">Add/Edit</button>
           </template>
@@ -1918,16 +2106,16 @@ const leaveGuard = useLeaveBuilder({
           <!-- GC-BP step 6: the Tracked tab is the shared paper list; it reads (and polls) only while that tab is shown -->
           <template #tracked="{ active }"><PaperStrategies v-if="active" compact /></template>
         </SaveDraftBar>
-        <!-- ADR-330 (34): remove this line when REQ-154 (unsaved strategy kept across a reload) ships. Shown while unsavedNow > 0 (in Drafts Mode too:
-             pending changes are lost on a reload as well); gone once saved or cleared. -->
-        <p v-if="unsavedNow > 0" class="mt-1 text-xs text-ink-muted" data-testid="unsaved-reload-note">{{ UNSAVED_RELOAD_NOTE }}</p>
+        <!-- ADR-330 (34), ADR-339: REQ-154 keeps the unsaved strategy, so the line is said only while the last write of it failed -->
+        <p v-if="unsavedNow > 0 && draftFailed.write" class="mt-1 text-xs text-ink-muted" data-testid="unsaved-reload-note">{{ UNSAVED_RELOAD_NOTE }}</p>
+        <p v-if="draftFailed.remove" class="mt-1 text-xs text-ink-muted" role="status" data-testid="draft-not-removed">{{ NOT_REMOVED_TEXT }}</p>
         <!-- W-195 (ADR-193 UI-200): the leg picker is a left slide-in drawer; it stays mounted while shut so Edit can open
              it on a leg and a half-made selection survives a close -->
         <!-- GC-UI 6c D-C20: no title bar (S-032: the picker's own header row is the top line); the width stays 520 px so the
              strike grid keeps the 470 px D-C27 fits in. D-C35: the "Show Editor" edge tab folds the drawer away to see the
              builder; the "Show Strikes" tab at the page edge brings it back with the picks kept (the picker stays mounted). -->
         <Drawer :open="pickerOpen" title="Add or edit legs" side="left" width="520px" persist bare @close="pickerOpen = false; pickerFolded = false">
-          <div class="h-full" data-testid="leg-picker-panel"><LegPicker ref="picker" :max-lots="served.integer(MAX_LOTS_KEY)" :lot-choice-count="served.integer(LOT_CHOICES_KEY)" :legs="legs" :show-leg-list="false" :active="pickerOpen" :page-underlying="headerUnderlying || pickUnderlying" :last-close="closedBanner ? indexLevel : null" :closed-at="closedBanner?.at ?? null" @update:legs="(next) => setLegs(next, true)" @done="pickerOpen = false; pickerFolded = false" /></div>
+          <div class="h-full" data-testid="leg-picker-panel"><LegPicker ref="picker" :max-lots="served.integer(MAX_LOTS_KEY)" :lot-choice-count="served.integer(LOT_CHOICES_KEY)" :legs="legs" :show-leg-list="false" :active="pickerOpen" :page-underlying="headerUnderlying || pickUnderlying" :last-close="closedBanner ? indexLevel : null" :closed-at="closedBanner?.at ?? null" @update:legs="onPickedLegs" @done="pickerOpen = false; pickerFolded = false" /></div>
           <template #edge>
             <button type="button" class="rounded-r-md bg-warn-soft px-1 py-3 text-xs font-semibold text-ink shadow-menu [writing-mode:vertical-rl]" data-testid="show-editor" @click="pickerOpen = false; pickerFolded = true">Show Editor &gt;&gt;</button>
           </template>
@@ -1996,7 +2184,7 @@ const leaveGuard = useLeaveBuilder({
         <!-- GC-ICFIX 21 (X-7, ADR-259): a strategy with orders and no open leg (Completed) has no tracking panel; its history stays readable. Not strategyStatus.js: a practice strategy opens from GET /paper/strategies/{id}, which carries no status. -->
         <AdjustSteps v-if="paper && savedId && !showNumbers && state === 'no-draft' && !opening" :strategy-id="savedId" />
 
-        <div v-if="showNumbers" :class="updating || keptWhileLoading ? 'opacity-60' : ''" :data-updating="updating || keptWhileLoading ? 'true' : 'false'" data-testid="numbers">
+        <div v-if="showNumbers" :class="updating || pickWaiting || keptWhileLoading ? 'opacity-60' : ''" :data-updating="updating || pickWaiting || keptWhileLoading ? 'true' : 'false'" data-testid="numbers">
           <!-- UI study Region E: the data-health strip at the top of the summary, now only for stale legs and the
                from-entries labels. GC-UI step 3b (D-A42, ADR-202 (3)): the price data label ("estimated from spot",
                ADR-061: never silent) is one small label inside the summary beside the figures it qualifies
@@ -2012,20 +2200,21 @@ const leaveGuard = useLeaveBuilder({
           </div>
 
           <!-- D-11/D-16 (ADR-209): the tiles follow the Add Booked switch; this line says which basis they are on -->
-          <p v-if="paper" class="mt-4 text-xs text-ink-muted" data-testid="tiles-basis">{{ wholeTrade ? (paper.book.breakevens_basis_text ?? '') : (data.summary?.charges != null ? OPEN_LEGS_ONLY_TEXT : OPEN_LEGS_ONLY_BEFORE_CHARGES_TEXT) }}</p>
+          <p v-if="paper" class="mt-4 text-xs text-ink-muted" data-testid="tiles-basis">{{ tilesBasisText }}</p>
           <SummaryCards
             v-model:flipped="ratioFlipped"
             class="mt-4"
-            :left="paperLeft"
-            :holding="tilesHeld"
+            :left="legsEdited && !tilesHeld ? null : paperLeft"
+            :holding="tilesHeld || editedWaiting"
             :summary="paper ? null : data.summary"
             :max-profit="wholeTrade ? paper.book.max_profit_text ?? '-' : summaryFigure(data.summary, 'profit')"
             :max-loss="wholeTrade ? paper.book.max_loss_text ?? '-' : summaryFigure(data.summary, 'loss')"
             :max-profit-at-zero="(wholeTrade ? paper.book.max_profit_at_zero : data.summary.max_profit_at_zero) === true"
             :max-profit-exact="wholeTrade ? paper.book.max_profit ?? null : data.summary.max_profit ?? null"
-            :max-loss-exact="wholeTrade ? signedWorst(paper.book) : data.summary.worst_result_text ?? data.summary.max_loss ?? null"
+            :max-loss-exact="wholeTrade ? signedExact(paper.book.max_loss, paper.book.max_loss_text) : data.summary.worst_result_text ?? signedExact(data.summary.max_loss, data.summary.max_loss_display)"
             :breakevens="wholeTrade ? paper.book.breakevens_display ?? [] : data.summary.breakevens_display ?? []"
             :breakevens-exact="wholeTrade ? paper.book.breakevens ?? [] : data.summary.breakevens ?? []"
+            :max-profit-note="tileWords.max_profit_note_text ?? null"
             :what-can-i-make="tileWords.what_can_i_make ?? ''"
             :what-can-i-lose="tileWords.what_can_i_lose ?? ''"
             :where-i-start-losing="tileWords.where_do_i_start_losing ?? ''"
@@ -2068,15 +2257,16 @@ const leaveGuard = useLeaveBuilder({
             :target-booked-text="targetShown?.includes_booked_text ?? ''"
             :target-badge="targetShown?.badge ?? null" :target-stale="targetStale" :target-stale-text="targetShown?.stale_text ?? ''" :show-badge="!!targetShown"
             :breakevens="chartBreakevens"
-            :curve-booked-text="data.curve_includes_booked_text ?? data.curve_booked_unreadable_text ?? ''"
+            :curve-booked-text="data.curve_includes_booked_text ?? data.curve_booked_unreadable_text ?? (legsEdited && includeBooked && !editedWaiting ? OPEN_LEGS_PREFIX.trim() : '')"
             :sd="data.standard_deviation ?? null"
             :oi="data.open_interest ?? null"
             :zoom="zoomGrid"
             :payoff-table="data.payoff_table ?? null"
             :saved-id="savedId"
-            :paper-total="paperTotal"
+            :paper-total="legsEdited ? null : paperTotal"
+            :legs-edited="legsEdited"
             :paper-legs="paper ? paperLegsOf(paper.net, paper.book, paperBookFailed) : null"
-            :closed="paper?.book?.closed ?? null"
+            :closed="legsEdited ? null : paper?.book?.closed ?? null"
             :charges="paper ? { paid: paper.book.charges_paid_text ?? paper.book.charges_text ?? null, close: paper.book.charges_to_close_text ?? null } : null"
             :saved-revision="savedRevision"
             @zoom="zoomTo"

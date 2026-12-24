@@ -7,6 +7,7 @@
 import { getCurrentInstance, inject, onBeforeUnmount, ref } from 'vue'
 import { matchedRouteKey, onBeforeRouteLeave } from 'vue-router'
 import { useBuilderHold } from '@/stores/builderHold'
+import { discardDraft, subjectOfHeld } from '@/lib/builderDraft'
 
 export const CHAIN_ROUTE = 'market-option-chain'
 export const BUILDER_ROUTES = Object.freeze(['strategies-strategy-builder', 'strategy-builder-screen'])
@@ -25,8 +26,8 @@ export function unsavedCount({ legCount, savedId, inDrafts, pendingCount }) {
 /** A running trade is the builder in Drafts Mode: its snapshot / hold carries the paper strategy id (ADR-330 (22)). */
 const isRunningTrade = (snap) => snap?.paperId !== null && snap?.paperId !== undefined
 
-/** `role` 'builder' (needs `unsaved()` and `snapshot()`) or 'chain'. Returns the open question and its two answers for LeaveBuilderDialog. */
-export function useLeaveBuilder({ role, unsaved = () => 0, snapshot = () => null }) {
+/** `role` 'builder' (needs `unsaved()`, `snapshot()` and `subject()`) or 'chain'. Returns the open question and its two answers for LeaveBuilderDialog. */
+export function useLeaveBuilder({ role, unsaved = () => 0, snapshot = () => null, subject = () => 'new' }) {
   const hold = useBuilderHold()
   const question = ref(null) // null, or { count, pending }
   let resolveOpen = null
@@ -57,12 +58,16 @@ export function useLeaveBuilder({ role, unsaved = () => 0, snapshot = () => null
         return true
       }
       const n = unsaved()
-      if (n > 0 && !(await ask(n, isRunningTrade(snapshot())))) return false
+      if (n > 0) {
+        if (!(await ask(n, isRunningTrade(snapshot())))) return false
+        void discardDraft(subject()) // REQ-154, ADR-339 (3): "Leave" says the legs will be lost, so that subject's copy goes too
+      }
       hold.clear()
       return true
     }
     if (BUILDER_ROUTES.includes(name) || name === CHAIN_ROUTE || hold.held === null) return true
     if (!(await ask(hold.count, isRunningTrade(hold.held)))) return false
+    void discardDraft(subjectOfHeld(hold.held))
     hold.clear()
     return true
   }

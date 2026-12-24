@@ -43,10 +43,10 @@ from ofo.errors.slots import INT_ABS_MAX
 from ofo.instruments.catalogue import Catalogue, ContractKind
 from ofo.instruments.freeze_limits import StoredFreeze
 from ofo.instruments.models import InstrumentId as ContractKey
+from ofo.limits import INTEGER_MAX
 from ofo.marketdata.quote import priced
 from ofo.money import PAISE
 from ofo.outcome.price_text import price_text
-from ofo.outcome.service import Margin
 from ofo.strategy import leg_edit as edit
 from ofo.strategy import shape_families, stored_form
 from ofo.strategy.leg_edit import EditLeg, LegEditRefused, render_reason
@@ -74,16 +74,23 @@ from ofo_app.routes.broker import current_user_ref
 from ofo_app.routes.leg_picker import WindowLease, hold_for_spot
 from ofo_app.routes.outcome import (
     AnswerClock,
+    BookedReader,
+    FillsReader,
     LegIn,
     MarketContext,
     OutcomeRequest,
     OutcomeResponse,
+    PlanReader,
     RequestSeq,
     check_lots,
     get_answer_clock,
+    get_booked,
+    get_booked_reader,
     get_calc_settings,
+    get_fills_reader,
     get_margin_source,
     get_market_context,
+    get_plan_reader,
     get_streaming,
     load_charge_rates,
     margin_for_request,
@@ -354,6 +361,9 @@ class LegEditIn(BaseModel):
     shift_total: StrictInt | None = Field(default=None, ge=-SHIFT_TOTAL_BOUND, le=SHIFT_TOTAL_BOUND)  # AC-3/AC-9
     view: Literal["at_expiry", "estimated_now"] = "at_expiry"
     seq: RequestSeq | None = None  # REQ-119 AC-1: echoed unchanged as the reply's seq
+    # ADR-209, as on the outcome request: the embedded outcome of a paper trade's legs reads the same book
+    paper_strategy_id: StrictInt | None = Field(default=None, ge=1, le=INTEGER_MAX)
+    include_booked: StrictBool = True
 
     @model_validator(mode="after")
     def _index_is_inside_the_legs(self) -> LegEditIn:
@@ -680,7 +690,10 @@ async def leg_edit(req: LegEditIn,  # noqa: PLR0913 - FastAPI dependencies, one 
                    viewer: Annotated[str, Depends(current_user_ref)],
                    rates: Annotated[ChargeRates | None, Depends(load_charge_rates)],
                    margin_source: Annotated[OutcomeMargin | None, Depends(get_margin_source)],
-                   calc_settings: Annotated[Mapping[str, Decimal], Depends(get_calc_settings)]) -> LegEditOut:
+                   calc_settings: Annotated[Mapping[str, Decimal], Depends(get_calc_settings)],
+                   booked_reader: Annotated[BookedReader, Depends(get_booked_reader)],
+                   fills_reader: Annotated[FillsReader, Depends(get_fills_reader)],
+                   plan_reader: Annotated[PlanReader, Depends(get_plan_reader)]) -> LegEditOut:
     check_lots([n for x in req.legs for n in (x.lots, x.base_lots)], calc_settings)  # limits.max_lots, before any work
     phases = _Phases()
     legs = _legs_of(cat, req, today)
@@ -746,12 +759,15 @@ async def leg_edit(req: LegEditIn,  # noqa: PLR0913 - FastAPI dependencies, one 
             underlying=req.underlying, view=req.view,
             legs=[{"instrument_id": ids[i], "action": new_legs[i].leg.action.value, "lots": new_legs[i].lots,
                    "planned_entry": f"{new_legs[i].leg.entry_price:f}", "captured_at": stamps[i] or now()}
-                  for i in shown])
+                  for i in shown],
+            paper_strategy_id=req.paper_strategy_id, include_booked=req.include_booked)
         hold_future_legs(feed, viewer, req.underlying,
                          [ids[i] for i in shown if new_legs[i].leg.instrument is Instrument.FUT])
-        margin: Margin = await phases.wait("margin", margin_for_request(outcome_req, ctx, margin_source))
+        margin, booked = (await phases.wait("margin", margin_for_request(outcome_req, ctx, margin_source)),
+                          await phases.wait("booked_db", get_booked(outcome_req, booked_reader, fills_reader, plan_reader)))
         outcome = phases.run("outcome_engine", lambda: outcome_response(
-            outcome_req, ctx, streaming, now=now, rates=rates, margin=margin, settings=calc_settings))
+            outcome_req, ctx, streaming, now=now, rates=rates, margin=margin, booked=booked,
+            settings=calc_settings))
     log.info(phases.line(req.edit.control, req.edit.steps or 1))
     name = None if template is None else render_explanation("catalogue_template_name", text=template.name)
     reply = {"legs": out_legs, "controls": {name: why is None for name, why in off_now.items()},

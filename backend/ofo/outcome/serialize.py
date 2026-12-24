@@ -11,6 +11,7 @@ from typing import Any
 from ofo.engine.black_scholes import GREEK_STEP
 from ofo.engine.display import breakeven_percent_exact
 from ofo.errors.explanations import render_explanation
+from ofo.money import TAIL_PLACES, without_division_noise
 from ofo.outcome import money
 from ofo.outcome.price_text import price_text
 from ofo.outcome.service import Outcome, OutcomeLeg
@@ -26,7 +27,10 @@ def _s(value: Decimal | int | None) -> str | None:
         return None
     if isinstance(value, bool) or not isinstance(value, (Decimal, int)):
         raise TypeError(f"a number field must be a Decimal or an int, got {type(value).__name__}")
-    return f"{value:f}" if isinstance(value, Decimal) else str(value)
+    if not isinstance(value, Decimal):
+        return str(value)
+    tail = value.is_finite() and value.as_tuple().exponent < -TAIL_PLACES  # type: ignore[operator] - finite: an int
+    return f"{without_division_noise(value) if tail else value:f}"
 
 
 def _level(value: Decimal | None) -> str | None:
@@ -320,6 +324,8 @@ def outcome_to_dict(out: Outcome, today: datetime.date | None = None) -> dict[st
             "risk_reward": _s(s.risk_reward), "value_label": s.value_label, "value_reason": s.value_reason,
             "net_premium": _net_premium(s.net_premium), "funds_share": _funds_share(s.funds_share),
             **_basis_fields(s),
+            # #713: only when Max Profit is not above zero; every other reply keeps its exact keys
+            **({} if s.max_profit_note_text is None else {"max_profit_note_text": s.max_profit_note_text}),
             **({} if s.placed_worst is None else  # ADR-341: said only for a placed trade's worst result above zero
                {"worst_result_text": render_explanation("summary_paisa_signed", amount=s.placed_worst)}),
             **({"max_profit_at_zero": True} if s.max_profit_at_zero else {}),  # #692 item 1: said only when true

@@ -1,6 +1,9 @@
 // GC-6 BUILDER-WIRE (F-49): Strategies > Strategy Builder opens the real Builder page, not the placeholder.
 import { test, expect } from '@playwright/test'
 import { NavPage } from './pages/nav.page'
+import { noKeptDraft } from './support/quiet-live'
+
+test.beforeEach(async ({ page }) => noKeptDraft(page)) // REQ-154: no kept builder draft leaks between tests
 
 const TITLE = 'Strategy Builder'
 

@@ -2,6 +2,7 @@
 // outcome reply's one strategy table. Text only: every value is a cell's own `display` string, picked by column id;
 // nothing is summed, scaled, interpolated or derived here (ADR-008). A view whose columns the reply does not carry
 // returns null, and the screen shows an empty state instead of a placeholder number.
+import { canonicalMoney } from '@/lib/liveMatch'
 import { isCurrentColumn } from '@/lib/strategyTable'
 import { instrumentText, strikeLabel } from '@/lib/displayFormat'
 
@@ -99,13 +100,14 @@ export function greekModeHeading(rows, mode) {
 }
 
 /** #744: THE join of a reply leg to its book leg, for every reader on the builder page (the P&L Table, the Full table, the leg list's
- *  "Price has moved" text): the book's figures (a paperLegsOf entry) only when contract (the entry's key), side AND lots equal the net leg's and
+ *  "Price has moved" text): the book's figures (a paperLegsOf entry) only when contract (the entry's key), side, lots AND entry equal the net leg's and
  *  no other reply leg names that contract; otherwise null (the reader shows the dash or nothing, never the reply's price). */
 export function paperBookLeg(leg, legs, paperLegs) {
   const own = paperLegs?.get(leg?.instrument_id)
   if (own === undefined) return null
   const named = (legs ?? []).filter((l) => l?.instrument_id === leg.instrument_id).length
-  return named === 1 && leg.action === own.action && String(leg.lots) === String(own.lots) ? own : null
+  return named === 1 && leg.action === own.action && String(leg.lots) === String(own.lots)
+    && !(own.planned_entry && leg.planned_entry && canonicalMoney(own.planned_entry) !== canonicalMoney(leg.planned_entry)) ? own : null // an entry typed over the fill (ADR-356 (3)) is not the book's leg
 }
 
 /** #744: the leg list's "now" price of a PAPER trade, by instrument id, through the same join (paperBookLeg): the book's LTP text for a leg
