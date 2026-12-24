@@ -300,7 +300,8 @@ class EditLegIn(LegIn):
     planned_entry: str | None = Field(default=None, pattern=r"^\d+(\.\d{1,2})?$")  # type: ignore[assignment]
     captured_at: AwareDatetime | None = None  # type: ignore[assignment]
     close_at: AwareDatetime | None = None  # ADR-197: the close time a capture after hours answered (sent back as is)
-    base_lots: StrictInt = Field(gt=0, le=INT_ABS_MAX)  # cap: limits.max_lots (check_lots); strict: true, 1.0, "2" refused
+    # cap: limits.max_lots (check_lots); strict: true, 1.0, "2" refused
+    base_lots: StrictInt = Field(gt=0, le=INT_ABS_MAX)
     included: StrictBool = True
     typed: StrictBool = False
 
