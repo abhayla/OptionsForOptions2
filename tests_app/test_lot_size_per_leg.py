@@ -192,9 +192,9 @@ def test_the_compare_decay_left_today_counts_each_leg_at_its_own_units(mixed):
     assert D(_row(reply.json(), "theta")["A-36"]["value"]) == D("-408.50")
 
 
-# ---- the strategy shape: 75 sold against 65 bought leaves 10 units with no bought unit against them. On ONE expiry that
-# position has no template name; across two expiries (where the exchange changes the lot size) equal LOTS keep the name,
-# so a plan can be saved. Neither gets a Hedge mark. The same legs at equal quantities are the control.
+# ---- the strategy shape: 75 sold against 65 bought leaves 10 units with no bought unit against them. On ONE expiry
+# that position has no template name; across two expiries (where the exchange changes the lot size) equal LOTS
+# keep the name, so a plan can be saved. Neither gets a Hedge mark. The same legs at equal quantities are the control.
 
 CALENDAR = (("SELL", "CE", 23000, "near"), ("BUY", "CE", 23000, "far"))
 CONDOR = (("BUY", "PE", 22800, "near"), ("SELL", "PE", 22900, "near"), ("SELL", "CE", 23200, "near"),
