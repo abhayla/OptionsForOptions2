@@ -2462,6 +2462,9 @@ async def _triggers_out(db: Any, strategy_id: int, already_set: bool = False,  #
                          if x.armed.trigger.strategy_id == strategy_id}
         except SQLAlchemyError:
             _LOG.warning("records of strategy %s could not be read for the stops answer", strategy_id, exc_info=True)
+    for r in rows:  # "Stop stored ... you get an alert" is not said of a cancelled stop
+        if r.cancelled_at is not None and r.trigger.id in recs and recs[r.trigger.id].action == "stop":
+            del recs[r.trigger.id]
     return TriggersOut.model_validate({
         "already_set": already_set, "already_armed": list(already_armed),
         # ADR-335: a position whose stops send nothing gets the sentence that says so

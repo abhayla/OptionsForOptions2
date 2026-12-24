@@ -143,3 +143,12 @@ async def test_plan_watch_keeps_no_line_of_a_cancelled_reached_stop(db, notified
 def test_a_reached_stop_alert_stored_in_the_earlier_words_is_still_read():
     old = "Price above 120; exit stored at 130.00. Not sent to Zerodha. Place it in Kite."
     assert restore_explanation("real_alert_body_one", old) == old
+
+
+async def test_a_cancelled_stop_no_longer_promises_an_alert(db, notified, broker):  # noqa: F811
+    app, stored, ids = await _position(db, "held")
+    first = await _leg_stop(app, stored.id, ids[0])
+    async with _client(app) as c:
+        reply = (await c.delete(f"/paper/strategies/{stored.id}/triggers/{first}")).json()
+    assert [(r["state"], r["record"]) for r in reply["triggers"]] == [("cancelled", None)]
+    assert reply["record"] is None
