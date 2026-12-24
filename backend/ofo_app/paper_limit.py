@@ -224,6 +224,14 @@ async def refuse_real_position(db: Any, strategy_id: int, orders: Sequence[Any])
 refuse_real_exit = refuse_real_position  # the I-158 name (tracking exit, tests)
 
 
+async def legs_open_for_user(db: Any, user_ref: str, strategy_id: int) -> frozenset[int]:
+    """The contracts the USER has not closed (``still_open`` with ``by_user``): which legs, never a quantity or a P&L.
+    The one door the alert closers ask (ADR-359), so no other module reads the records."""
+    from ofo_app import real_action_store, strategy_store  # noqa: PLC0415 - they import the route layer
+    saved = (await strategy_store.load(db, user_ref, strategy_id)).saved
+    return frozenset(await real_action_store.still_open(db, strategy_id, saved, by_user=True))
+
+
 async def refuse_sold_left_bare(db: Any, user_ref: str, strategy_id: int, book: Sequence[Any], added: int) -> None:
     """ADR-330 (71): on paper, an order that sells out bought lots is refused when it leaves more sold lots bare
     (``ofo.engine.extremes.naked_sold``, the one count) than BOTH the book held before it AND the same order without

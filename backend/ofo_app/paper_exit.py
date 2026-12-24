@@ -144,12 +144,11 @@ async def exit_strategy(conn: Any, *, user_ref: str, strategy_id: int, kind: str
 
 async def close_alerts_after_records(conn: Any, user_ref: str, strategy_id: int, at: datetime.datetime) -> None:
     """``close_alerts_if_flat`` for a sent basket, which has no book: its records say what is still open (ADR-359)."""
-    from ofo_app import actionable_alerts, playbook_store, real_action_store, strategy_store  # noqa: PLC0415
+    from ofo_app import actionable_alerts, paper_limit, playbook_store  # noqa: PLC0415
     try:
         async with conn.begin_nested():
             await actionable_alerts.close_closed_leg_alerts(conn, user_ref, strategy_id, at)
-            saved = (await strategy_store.load(conn, user_ref, strategy_id)).saved
-            if not await real_action_store.still_open(conn, strategy_id, saved, by_user=True):
+            if not await paper_limit.legs_open_for_user(conn, user_ref, strategy_id):
                 await actionable_alerts.close_by_system(conn, user_ref, strategy_id,
                                                         playbook_store.LAPSE_STRATEGY_CLOSED, at=at)
     except Exception:  # the exit stands

@@ -448,7 +448,7 @@ async def close_closed_leg_alerts(conn: Any, user_ref: str, strategy_id: int, at
     """ADR-359: THE one place that decides which reached-stop alerts close by themselves: those of a LEG stop whose
     leg is now fully closed (a part exit leaves it open; an index exit's alert is about the whole position and stays).
     Call it after the exit's own answer is stored, in the same transaction."""
-    from ofo_app import paper_trigger_store, real_action_store  # noqa: PLC0415 - late, as ``answer_by_exit``
+    from ofo_app import paper_limit, paper_trigger_store  # noqa: PLC0415 - late, as ``answer_by_exit``
 
     rows = (await conn.execute(_OPEN_OF_STRATEGY, {"user_ref": user_ref, "strategy_id": strategy_id})).all()
     asked = [(a.id, a.rule_id) for a in [await _get(conn, user_ref, r[0]) for r in rows if r[4] == "real_stop_fired"]]
@@ -456,8 +456,7 @@ async def close_closed_leg_alerts(conn: Any, user_ref: str, strategy_id: int, at
         return []
     legs = {f"stop.{r.trigger.id}": r.trigger.contract_id for r in await paper_trigger_store.list_for(conn, strategy_id)
             if r.trigger.kind == "leg_stop"}
-    saved = (await strategy_store.load(conn, user_ref, strategy_id)).saved
-    still = await real_action_store.still_open(conn, strategy_id, saved, by_user=True)
+    still = await paper_limit.legs_open_for_user(conn, user_ref, strategy_id)
     ids = [i for i, rule in asked if rule in legs and legs[rule] not in still]
     if not ids:
         return []
