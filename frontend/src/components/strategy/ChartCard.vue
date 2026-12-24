@@ -60,7 +60,7 @@ const props = defineProps({
   closed: { type: Array, default: null }, // D-63 (a): the paper reply's closed rows; its TOTAL includes their booked P&L, so they are listed under the table
   paperLegs: { type: Object, default: null }, // N-07: paperLegsOf() of the page's one paper read (a Map); the P&L Table's per-leg entry, LTP and P&L come from it
   paperTotal: { type: Object, default: null }, // GC-ICFIX round 2 (F4): paperPnlBlock() of the page's one paper read; the TOTAL row's P&L shows it, not the socket's figure
-  legsEdited: { type: Boolean, default: false }, // ADR-354 (5): a paper trade's legs are being edited: the page sends none of the book's rows or totals, the reply's own (before charges) show
+  legsEdited: { type: Boolean, default: false }, // ADR-354 (5): a paper trade's legs are being edited: the page sends no book total or closed rows, the TOTAL is the reply's own (before charges); a leg row still equal to the book's shows it
   savedRevision: { type: [Number, String], default: null }, // changes on every re-save: the Strategy Chart re-asks
 })
 // D-B10: the graph's Zoom asks the page for a new range; D-B24: the interval menu asks for a new payoff_step (the server

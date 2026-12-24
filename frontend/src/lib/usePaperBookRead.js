@@ -39,7 +39,7 @@ export function paperLegsOf(net, book, failed = false) {
   for (const l of net) {
     const p = l?.contract_id == null || typeof l.instrument_id !== 'string' ? undefined : prices.get(String(l.contract_id))
     if (p === undefined) continue
-    out.set(l.instrument_id, { action: l.action, lots: l.lots, priced: !failed && p.ltp !== null, ...(failed ? { entry: PAPER_NO_FIGURE, ltp: PAPER_NO_FIGURE, pnl: PAPER_NO_FIGURE } : { entry: p.entry ?? '-', ltp: p.ltp ?? '-', pnl: p.total ?? '-' }) })
+    out.set(l.instrument_id, { action: l.action, lots: l.lots, planned_entry: l.planned_entry ?? null, priced: !failed && p.ltp !== null, ...(failed ? { entry: PAPER_NO_FIGURE, ltp: PAPER_NO_FIGURE, pnl: PAPER_NO_FIGURE } : { entry: p.entry ?? '-', ltp: p.ltp ?? '-', pnl: p.total ?? '-' }) })
   }
   return out
 }

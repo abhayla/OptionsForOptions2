@@ -24,6 +24,7 @@ import SummaryCards from '@/components/strategy/SummaryCards.vue'
 import ChartCard from '@/components/strategy/ChartCard.vue'
 import { OPEN_LEGS_ONLY_TEXT } from '@/lib/targetBlock'
 import { UPDATING_NUMBERS_TEXT } from '@/lib/sharedStateText'
+import { paperBookLeg } from '@/lib/chartCard'
 import { legsDifferFromBook } from '@/lib/paperDrafts'
 import { legacy } from './_paperList'
 import plain from './fixtures/outcome-target-plain.json'
@@ -124,7 +125,7 @@ async function expectOnScreenLegs(w) {
   const chart = w.findComponent(ChartCard)
   expect(chart.props('breakevens')).toEqual(['22500.00'])
   expect(t(w, 'summary-cards').text()).not.toContain('5,047.71')
-  for (const p of ['paperTotal', 'paperLegs', 'closed']) expect(chart.props(p)).toBe(null)
+  for (const p of ['paperTotal', 'closed']) expect(chart.props(p)).toBe(null)
   expect(chart.findAll('[data-testid="compact-head"]').map((h) => h.text()).join(' ')).toContain('(before charges)')
 }
 
@@ -182,6 +183,13 @@ describe('build 977 M1: a figure describes the legs on screen', () => {
     await toggleOff(w)
     await edit(w, EDITS['a removed leg'])
     await expectOnScreenLegs(w)
+  })
+  it('a P&L table row is the book\'s only while contract, side, lots and entry are the fill\'s', () => {
+    const own = { action: 'BUY', lots: 1, planned_entry: '72.60', pnl: '+10.00' }
+    const leg = { instrument_id: 'a', action: 'BUY', lots: 1, planned_entry: '72.60' }
+    const row = (l) => paperBookLeg(l, [l], new Map([['a', own]]))
+    expect(row(leg)).toBe(own)
+    for (const p of [{ planned_entry: '70.00' }, { lots: 2 }, { action: 'SELL' }]) expect(row({ ...leg, ...p })).toBe(null)
   })
   it('the order of the legs and the form of a number are not an edit', () => {
     const net = [{ contract_id: 1, instrument_id: 'a', action: 'BUY', lots: 2, planned_entry: '5.00' }, { contract_id: 2, instrument_id: 'b', action: 'SELL', lots: 1, planned_entry: '7.10' }]
