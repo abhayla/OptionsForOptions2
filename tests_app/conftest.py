@@ -388,6 +388,17 @@ def redis_url() -> Iterator[str]:
 
 
 @pytest.fixture(autouse=True)
+def _live_market_ends_with_each_test():
+    """The registered live market is process-wide, and the live probe script (a one-shot CLI) registers one and never
+    removes it: a later test with no database then tried to read the stored session from it (InvalidPasswordError in
+    the no-database run). A test never inherits another test's market."""
+    from ofo_app import live_market  # noqa: PLC0415 - import order: env placeholders are set at this module's top
+    live_market.set_current(None)
+    yield
+    live_market.set_current(None)
+
+
+@pytest.fixture(autouse=True)
 def _read_door_lease_ends_with_each_test():
     """Hotfix 27 Nov: the read door's standing lease is process-wide; a test never inherits another test's holds."""
     from ofo_app import read_door  # noqa: PLC0415

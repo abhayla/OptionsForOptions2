@@ -73,6 +73,9 @@ PINNED_SLOT_TYPES = frozenset({
         "ApproachLabel", "RegistryText", "SourceUrl",
         # ADR-330 (36), LR-Q18 (owner, 26 Nov 2026): exactly int, 2 or more; a count of legs, no user text
         "LegCount",
+        # ADR-362 (6) (reviewed): a non-empty exact tuple of keys of the closed table EXIT_NAME_TEXT, joined with
+        # commas; only our own exit names, no user text
+        "ExitNames",
         # #817 (23 Dec 2026): the after-close banner's "as of" clauses, one per day. An exact tuple of 2 or more
         # (exact int count >= 1, aware time) pairs, each time validated by ClockHmsOrDated; no free text
         "LegGroups")),
