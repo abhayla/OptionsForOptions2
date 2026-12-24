@@ -258,7 +258,7 @@ class KiteProvider(MarketDataProvider):
 
     def unsubscribe(self, instrument_ids: Sequence[str]) -> None:
         for i in instrument_ids:
-            self.book.park(i)  # unreadable at once (no stale price outlives the subscription); restored if retaken
+            self.book.park(i, self._now())  # no stale price outlives it; a closed market's last close does
             token = self._token_of.get(i)
             if token in self._wanted:
                 self._wanted.discard(token)
