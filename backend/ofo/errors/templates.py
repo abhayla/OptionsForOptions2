@@ -1166,7 +1166,7 @@ _STRATEGY_DRAFT_TEMPLATES: tuple[MessageTemplate, ...] = (
           {"limit": Count}),
     _gate("paper_adjustment_limit_unread", _SV, 506,
           "The plan's most adjustments could not be read, so these orders cannot be checked against it.",
-          "No order was stored; an adjustment is never saved without checking the plan's limit.",
+          "No order was stored; an order that opens or adds to a leg is never saved unchecked against that limit.",
           "Placing these paper orders.", "Place the orders again in a moment."),
     _gate("paper_strategy_closed", _SV, 507,
           "This strategy is closed: every leg was exited, so it takes no new position.",
