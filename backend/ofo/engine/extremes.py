@@ -163,8 +163,10 @@ def _naked(view: BookView, terms: Mapping[str, ContractTerms]) -> (
     return out
 
 
-def naked_sold(book: Sequence[PaperOrder], terms: Mapping[str, ContractTerms]) -> dict[Instrument, int] | None:
-    """Sold units with no bought unit protecting them, per option type, on the net of ``book`` (``_naked``'s rule).
+def naked_sold(book: Sequence[PaperOrder], terms: Mapping[str, ContractTerms]) -> (
+        dict[tuple[Instrument, datetime.date], int] | None):
+    """Sold units with no bought unit protecting them, per (option type, sold expiry), on the net of ``book``
+    (``_naked``'s rule).
     None when a future leg makes the count unknowable."""
     return _naked(net_positions(list(book), {}), terms)
 

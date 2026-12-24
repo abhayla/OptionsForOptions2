@@ -2058,7 +2058,8 @@ async def _record_exit_warning(db: Any, user_ref: str, strategy_id: int, stored:
         after = net_positions([*was, *new], {}).positions
     except (ValueError, KeyError):
         return None
-    bare = [p.instrument_id for p in after if p.net_quantity < 0 and terms[p.instrument_id].instrument in grew]
+    bare = [p.instrument_id for p in after if p.net_quantity < 0
+            and (terms[p.instrument_id].instrument, terms[p.instrument_id].expiry) in grew]
     if not bare:
         return None
     count = sum(grew[kind] for kind in grew) // lots[bare[0]]
