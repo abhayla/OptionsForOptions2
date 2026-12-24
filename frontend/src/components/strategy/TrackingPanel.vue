@@ -99,7 +99,7 @@
     <!-- GC-ADJ2 step 6 (REQ-163): the entry, every adjustment and the whole-trade totals; read when opened -->
     <AdjustSteps :strategy-id="savedId" />
  <p v-if="tradeMode === 'real' && status === 'tracked'" class="mb-1 text-xs text-ink-muted" data-testid="tracking-real-line">{{ REAL_ROW_TEXT }}</p>
-    <PlanEntry v-if="status === 'tracked'" :strategy-id="savedId" :check="check" :check-status="checkStatus" :check-stale="checkStale" :check-refusal="checkRefusal" :exits="exits" :exits-failed="exitsFailed" @retry-check="retryCheck" />
+    <PlanEntry v-if="status === 'tracked'" :strategy-id="savedId" :check="check" :check-status="checkStatus" :check-stale="checkStale" :check-refusal="checkRefusal" :exits="exits" :exits-failed="exitsFailed" :book-key="bookKey" @retry-check="retryCheck" />
     <AdjustDrawer
       :open="drawerOpen" :strategy-id="savedId" :lines="drawerLines" :detected="!!view?.detections?.length || flags.length > 0" :card-rows="cardRows(raw, kind)"
       :suggestion-ids="flagIds"
@@ -179,6 +179,9 @@ const rows = computed(() => {
   const all = [...open, ...closedLegRowsOf(props.shared, props.sharedFailed)]
   return all.length ? all : tracked // a book that holds no open contract and no closed lifecycle (empty, or all flat): nothing to build rows from
 })
+// what an order changes in the page's book read (never a price): the Plan card reads the plan again when it does
+const bookKey = computed(() => (bookIsHere.value
+  ? JSON.stringify([props.shared.booked, (props.shared.positions ?? []).map((p) => p.net_quantity), (props.shared.closed ?? []).length]) : ''))
 const drawerOpen = ref(false)
 const drawerLines = ref([]) // layer 1: the detection's own text; kept when the detection lapses while the drawer is open
 // GC-ADJ2 step 5: the playbook check answer. A typed strategy (strategy_type set) shows its flags; an untyped one keeps

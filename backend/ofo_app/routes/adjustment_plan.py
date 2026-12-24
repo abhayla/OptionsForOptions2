@@ -192,6 +192,8 @@ class PlanOut(ApiModel):
     target_source: Identifier | None = None  # the saved level's own box: "rupees" or "percent" (the other is derived)
     stop_source: Identifier | None = None
     accepted_at: datetime.datetime
+    #: ADR-330 (1): said beside the unchanged stop once the trade has been adjusted since entry (ADR-255); None = not
+    adjusted_line: CatalogueText | None = None
     #: ADR-330 (9): the conditions of the plan's playbook this plan changed / switched off (paths such as
     #: ``triggers.T-01``); both empty when the plan is as its playbook, or its playbook is gone (nothing to compare)
     changed: list[Identifier]
@@ -360,6 +362,7 @@ class Bases:
     max_loss: Decimal | None = None
     lots: int | None = None
     max_profit_at_zero: bool = False  # #692: max_profit is only the value with the index at 0
+    adjusted: bool = False  # ADR-330 (1): the trade has been adjusted since entry (``Tracked.adjusted_since_entry``)
 
 
 def bases_of(tracked: Any, market: Any, rates: Any) -> Bases:
@@ -374,7 +377,8 @@ def bases_of(tracked: Any, market: Any, rates: Any) -> Bases:
     legs = getattr(getattr(tracked, "position", None), "legs", None) or ()
     counts = {x.lots for x in legs}  # LP-3: the per-lot figure only when every leg has the same lot count
     return Bases(profit, loss if isinstance(loss, Decimal) and loss.is_finite() else None,
-                 counts.pop() if len(counts) == 1 else None, at_zero)
+                 counts.pop() if len(counts) == 1 else None, at_zero,
+                 bool(getattr(tracked, "adjusted_since_entry", False)))
 
 
 def _target_words_id(at_zero: bool) -> str:
@@ -703,7 +707,9 @@ async def _plan_out(db: Any, user_ref: str, plan: store.Plan, kind: str | None =
     saved_before = await check.plan_saved_before_adr247(db, plan)
     figures = with_rupee_figures(_values(plan.body, saved_before, kind), plan.body, bases or Bases(),
                                  kind=kind, saved_before=saved_before)
+    adjusted = render_explanation("plan_adjusted_since_entry") if bases is not None and bases.adjusted else None
     return {"playbook_id": plan.playbook_id, "playbook_name": name, "accepted_at": plan.accepted_at, **shown,
+            "adjusted_line": adjusted,
             **_kind_free(figures, plan.body, kind, saved_before)}
 
 

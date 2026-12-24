@@ -1940,6 +1940,8 @@ _EXPLANATIONS: tuple[ExplanationTemplate, ...] = (
     ExplanationTemplate("plan_stop_above_max_loss_paise", "values_seen",
                         "This stop ({stop}) is above the trade's max loss ({loss}), so it cannot be reached.",
                         {"stop": Rupees, "loss": Rupees}),
+    # ADR-330 (1) (pending owner read): on a plan whose trade has had a later basket ADR-255 counts as an adjustment.
+    ExplanationTemplate("plan_adjusted_since_entry", "values_seen", "This trade has been adjusted since entry.", {}),
     # GC-ICFIX u113 round 3 (ADR-304 (3), ADR-294, ADR-296): the one sentence each limit row of the rule check carries.
     # The percent and the rupee amount are the evaluator's own numbers; a rule that is not checked prints its reason and no number.
     ExplanationTemplate("limit_target", "values_seen", "Target: profit of {pct} % of max profit, before charges",

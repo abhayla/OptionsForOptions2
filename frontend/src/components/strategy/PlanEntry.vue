@@ -33,6 +33,7 @@
         <template v-if="read.plan && checkStatus !== 'loading'">
           <p v-for="lv in planLevels" :key="lv.id" :data-testid="`plan-entry-${lv.id}`">{{ lv.text }}</p>
         </template>
+        <p v-if="read.plan?.adjustedLine" data-testid="plan-entry-adjusted">{{ read.plan.adjustedLine }}</p>
         <p v-if="limits && check.as_of_text" class="text-xs text-ink-muted" data-testid="plan-entry-limits-as-of">{{ check.as_of_text }}</p>
         <p v-if="limits && checkStale" class="text-xs text-red-700" data-testid="plan-entry-limits-stale">{{ checkStaleLine(checkRefusal) }}</p>
         <p v-if="read.plan" data-testid="plan-entry-guards">
@@ -72,6 +73,7 @@ const props = defineProps({
   checkStale: { type: Boolean, default: false }, // a background re-read failed: the lines are the last good ones
   exits: { type: Array, default: () => [] }, // GC-ICLIVE D-24: the armed / fired index conditional exits (GET /paper/strategies/{id}/triggers)
   exitsFailed: { type: Boolean, default: false }, // the exits read failed: said so, never "none set"
+  bookKey: { type: String, default: '' }, // changes when the trade's paper book does: the plan is read again (ADR-330 (1)'s line)
 })
 defineEmits(['retry-check'])
 const exitsView = computed(() => exitsViewOf(props.exits, props.exitsFailed))
@@ -162,4 +164,14 @@ async function reload() {
   }
 }
 watch(() => props.strategyId, reload, { immediate: true })
+// an order stored while this card is up: read the plan again in place (no loading state; a failed read keeps what is shown)
+watch(() => props.bookKey, async (key, old) => {
+  const id = props.strategyId
+  if (!old || !key || !read.value?.plan) return
+  const mine = readSeq
+  try {
+    const next = await fetchPlan(api, id)
+    if (id === props.strategyId && mine === readSeq && next.kind === 'sheet') read.value = next
+  } catch { /* the plan on screen stays */ }
+})
 </script>

@@ -130,6 +130,9 @@ class Tracked:
     #: #126 (ADR-058): an open leg's contract is no longer live (delisted, retired, its token reassigned), so a quote
     #: matched to it by type, strike and expiry is not its price: the worker and the check treat prices as absent
     contract_gone: bool = False
+    #: ADR-330 (1): a later basket that ADR-255 counts as an adjustment is in the book; False also when not known (the
+    #: plan then says nothing about it). Read for a real book too, where ``adjustments_used`` stays None (ADR-276 (4)).
+    adjusted_since_entry: bool = False
 
 
 @dataclasses.dataclass(frozen=True)
