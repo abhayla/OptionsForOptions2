@@ -106,3 +106,18 @@ describe('the screen shows the worker\'s check, or says why there is none', () =
     expect(t(w, 'monitoring-badge').exists()).toBe(false)
   })
 })
+
+// In-process feed (the default): no worker runs, the server sends the check it made itself AND the paused badge
+describe('a check the server made itself while nothing is watching', () => {
+  it('shows the rupee levels and the flag together with the badge', async () => {
+    reply = check({ monitoring: { ...PAUSED, reason: 'no_bus', reason_text: 'Not being watched here.' }, as_of: '2026-11-06T06:10:00Z',
+      as_of_text: 'As of 11:40:00 IST', results: [FIRED],
+      limits: [{ rule_id: 'T-06', trigger_id: 'T-06', state: 'checked', text: 'Stop: loss of 50 % of max loss (₹10,136.75)', reason: null }] })
+    const w = await panel()
+    expect(t(w, 'plan-entry-limit-T-06').text()).toContain('₹10,136.75')
+    expect(t(w, 'plan-entry-limits-paused').exists()).toBe(false)
+    expect(t(w, 'playbook-flag-condition').text()).toBe(FIRED.condition)
+    expect(t(w, 'check-as-of').text()).toBe('As of 11:40:00 IST')
+    expect(t(w, 'monitoring-badge').text()).toContain('Monitoring paused')
+  })
+})

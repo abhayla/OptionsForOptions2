@@ -57,7 +57,6 @@ from ofo.engine import adjust_money
 from ofo.errors.explanations import render_explanation
 from ofo.money import HUNDREDTH, PAISE
 from ofo.strategy.definition import display_contract
-from ofo.timeutil import IST
 from sqlalchemy.exc import SQLAlchemyError
 
 from ofo_app import adjustment_check as check
@@ -91,16 +90,17 @@ from ofo_app.routes.adjustment_check import (
     CheckRun,
     ResultReader,
     WorkerCheck,
+    as_in_process,
+    checks_itself,
     get_check_clock,
+    get_feed_mode,
     get_result_reader,
-    record_rows,
-    reply_of,
     run_check,
     worker_check,
 )
 from ofo_app.routes.adjustment_preferences import UserPreferences, UserValuesIn
 from ofo_app.routes.broker import current_user_ref
-from ofo_app.routes.monitoring_status import MonitoringOut, compose, get_reader
+from ofo_app.routes.monitoring_status import MonitoringOut, get_reader
 from ofo_app.routes.outcome import MarketContext, get_market_context, index_spot_of, load_charge_rates
 from ofo_app.routes.paper import identity_of
 from ofo_app.strategy_refused import StrategyRefused
@@ -270,10 +270,6 @@ async def read_judged(now: datetime.datetime) -> frozenset[int]:
 
 async def get_exit_reader() -> ExitReader:
     return read_judged
-
-
-async def get_feed_mode() -> str:
-    return feed_mode.feed_mode()
 
 
 def _q(v: Decimal | None) -> Decimal | None:
@@ -525,21 +521,6 @@ def _remember_kind(reads: BatchReads, run: CheckRun) -> None:
         reads.expiry_kinds.setdefault((position.underlying, min(x.expiry for x in legs)), kind)
 
 
-async def _as_in_process(db: Any, user_ref: str, strategy_id: int, run: CheckRun) -> CheckRun:
-    """The route's own check as this deployment may show it: ``monitoring`` says nothing watches the plan (no bus, no
-    worker), and a check that evaluated nothing (no plan, the user's pause) still carries the open records (ADR-309)."""
-    out = run.out
-    update: dict[str, Any] = {}
-    if run.ev is None:
-        rows = await record_rows(db, user_ref, strategy_id, render_explanation("adjust_check_flag_user"),
-                                 out.as_of.astimezone(IST).date())
-        update["results"] = rows
-    if run.body is not None and out.paused is None:  # something would be watched: say that nothing is
-        entry = monitoring_state.Entry(strategy_id, monitoring_state.PAUSED, monitoring_state.NO_BUS, "", None)
-        update["monitoring"] = compose({strategy_id: entry}, [strategy_id], out.as_of)[0]
-    return dataclasses.replace(run, out=reply_of(dict(out) | update))
-
-
 async def _worker_run(shown: WorkerCheck, strategy_id: int, *, db: Any, armed: bool,  # noqa: PLR0913
                       ctx: MarketContext | None, market_reader: MarketReader, rest_reader: RestSpotReader,
                       exits: ExitReader) -> tuple[CheckRun, bool, bool]:
@@ -572,7 +553,7 @@ async def watch_of(  # noqa: PLR0913 - the route's inputs, passed on
     ``run_check`` (I-48: it used to run here as well, a second identical statement per row). ``mode``: the feed mode;
     anything but in-process shows the worker's stored check only."""
     from ofo_app.adjustment_readers import read_market  # noqa: PLC0415 - imports routes.adjustment
-    own = mode == feed_mode.INPROCESS
+    own = checks_itself(mode)
     # Lane J2: the one price budget (ofo_app/price_budget.py); ``run_check`` times its own price reads
     market_reader, rest_reader = price_budget.budgeted(
         market_reader if own else step_timing.timed("price", market_reader),
@@ -597,7 +578,7 @@ async def watch_of(  # noqa: PLR0913 - the route's inputs, passed on
             "plan_state": "no_plan", "no_plan_text": render_explanation("plan_sheet_no_plan"),
             "armed_heading": None, "paused": None, "lines": []})
     if run is not None:
-        run = await _as_in_process(db, user_ref, strategy_id, run)
+        run = await as_in_process(db, user_ref, strategy_id, run)
     out = run.out if shown is None else shown.out
     plan = out.playbook.source != "none"
     pause = out.paused

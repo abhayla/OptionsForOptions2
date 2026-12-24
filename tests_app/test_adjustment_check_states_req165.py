@@ -92,18 +92,9 @@ NO_BUS_SENTENCE = ("Not being watched here: this server is not set up to share p
 NO_WORKER_SENTENCE = "Not being watched: no worker has reported in the last 2 minutes."
 
 
-@pytest.mark.parametrize(("mode", "reason", "sentence"), [
-    (None, "no_bus", NO_BUS_SENTENCE),  # FEED_MODE unset: the default
-    ("inprocess", "no_bus", NO_BUS_SENTENCE),
-    ("bus", "workers_down", NO_WORKER_SENTENCE),  # the bus is there, no worker process is
-])
-async def test_each_feed_mode_with_no_worker_says_so_and_never_not_checked_yet(  # noqa: PLR0913 - fixtures and the case
-        app_db_url, monkeypatch, redis_url, mode, reason, sentence):  # noqa: F811
-    """The real app: the real route, monitoring reader and result reader (no stand-in). In the in-process mode the API
-    runs no playbook check of its own, so nothing there would ever clear a "Not checked yet."."""
+async def _real_get(sid: int, monkeypatch, redis_url, mode: str | None) -> tuple[dict, str]:
+    """The real app in one feed mode with an empty bus: the real route, monitoring reader and result reader."""
     import redis.asyncio as aioredis  # noqa: PLC0415
-    sid = await _seeded(app_db_url, monkeypatch, SCENARIO)
-    await _record(app_db_url, sid)
     if mode is None:
         monkeypatch.delenv("FEED_MODE", raising=False)
     else:
@@ -118,11 +109,82 @@ async def test_each_feed_mode_with_no_worker_says_so_and_never_not_checked_yet( 
         r = await ac.get(f"/api/strategies/{sid}/adjustment-check")
     await app_db.close_db()
     assert r.status_code == OK, r.text
-    body = r.json()
-    _no_values(body)
+    return r.json(), r.text
+
+
+def _paused_badge(body: dict, reason: str, sentence: str, text: str) -> None:
     said = body["monitoring"]
-    assert (said["reason"], said["badge_text"], said["reason_text"]) == (reason, "Monitoring paused", sentence)
-    assert body["not_checked_text"] is None and NOT_CHECKED not in r.text
+    assert (said["watch_state"], said["reason"], said["badge_text"], said["reason_text"]) == (
+        "paused", reason, "Monitoring paused", sentence)
+    assert body["not_checked_text"] is None and NOT_CHECKED not in text
+
+
+#: what origin/main's route answers for this scenario in the default feed mode (read from origin/main on 24 Dec 2026):
+#: rule -> (limit shown, stop loss in rupees, the card's sentence)
+MAIN_LIMITS = {
+    "T-07": ("50.0000", None, "Target: profit of 50 % of max profit, before charges"),
+    "T-06": ("50.0000", "10136.7500", "Stop: loss of 50 % of max loss (\u20b910,136.75); 40 % nearer expiry"),
+    "stop.credit_x": ("2.0000", "11453.0000",
+                      "Stop: loss of 2 x credit (\u20b911,453.00), whichever comes first"),
+}
+MAIN_FLAGS = {"T-01": ("0.3416", "0.5000"), "T-03": ("0.4103", "0.3500"), "T-09": ("2.7000", "3.0000"),
+              "sit.S-02": ("0.2120", "0.1500")}
+
+
+@pytest.mark.parametrize("mode", [None, "inprocess"])  # None: FEED_MODE unset, the default
+async def test_in_process_computes_its_own_check_under_the_paused_badge(app_db_url, monkeypatch, redis_url, mode):  # noqa: F811
+    """No worker runs in this mode: the screen shows the check it makes itself, never "Not checked yet.", and says
+    nothing is watching. The open record stays."""
+    sid = await _seeded(app_db_url, monkeypatch, SCENARIO)
+    await _record(app_db_url, sid)
+    body, text = await _real_get(sid, monkeypatch, redis_url, mode)
+    _paused_badge(body, "no_bus", NO_BUS_SENTENCE, text)
+    assert (body["as_of"], body["as_of_text"]) == ("2026-11-06T11:40:00+05:30", "As of 11:40:00 IST")
+    assert body["stage"] == {"name": "Middle", "index": 1}
+    limits = {x["rule_id"]: (x["threshold"], x["amount"], x["text"]) for x in body["limits"] if x["state"] == "checked"}
+    assert limits == MAIN_LIMITS
+    flags = {x["rule_id"]: (x["value"], x["threshold"]) for x in body["results"]
+             if x["kind"] == "flag" and x["rule_id"] != "T-06"}
+    assert flags == MAIN_FLAGS
+    _record_row(body)
+
+
+async def test_in_process_an_open_record_of_a_rule_the_check_does_not_read_is_still_shown(
+        app_db_url, monkeypatch, redis_url):  # noqa: F811
+    sid = await _seeded(app_db_url, monkeypatch, "ADJ-03")
+    await _record(app_db_url, sid, "watch.level.above", trigger_id="watch.level.above")
+    body, _text = await _real_get(sid, monkeypatch, redis_url, None)
+    assert body["limits"]
+    _record_row(body, "watch.level.above")
+
+
+async def test_bus_mode_with_no_worker_computes_and_shows_nothing(app_db_url, monkeypatch, redis_url):  # noqa: F811
+    sid = await _seeded(app_db_url, monkeypatch, SCENARIO)
+    await _record(app_db_url, sid)
+
+    def never(*_a, **_k):
+        raise AssertionError("bus mode computed a check")
+    monkeypatch.setattr(route, "run_check", never)
+    body, text = await _real_get(sid, monkeypatch, redis_url, "bus")
+    _no_values(body)
+    _paused_badge(body, "workers_down", NO_WORKER_SENTENCE, text)
+    _record_row(body)
+
+
+async def test_in_process_a_paused_check_and_a_trade_with_no_plan_keep_the_open_alert(
+        app_db_url, monkeypatch, redis_url):  # noqa: F811
+    sid = await _seeded(app_db_url, monkeypatch, SCENARIO)
+    await _record(app_db_url, sid)
+    async with app_db_url.begin() as conn:
+        now = await route.settings_store.database_now(conn)
+    monkeypatch.setattr(strategy_pause_store, "pause_of", _until(now + datetime.timedelta(days=3650)))
+    paused, _text = await _real_get(sid, monkeypatch, redis_url, None)
+    assert paused["paused"]["text"] and paused["limits"] == [] and [x["rule_id"] for x in paused["results"]] == ["T-06"]
+    monkeypatch.setattr(strategy_pause_store, "pause_of", _until(None))
+    none = await _seeded(app_db_url, monkeypatch, "ADJ-01", plan=False)
+    await _record(app_db_url, none)
+    body, _text = await _real_get(none, monkeypatch, redis_url, None)
+    assert body["playbook"]["source"] == "none" and body["limits"] == [] and body["monitoring"] is None
     _record_row(body)
 
 
@@ -211,7 +273,8 @@ async def test_a_result_worked_out_from_other_inputs_is_not_shown(app_db_url, mo
     assert body["not_checked_text"] == NOT_CHECKED
 
 
-async def test_the_get_computes_nothing_and_reads_no_market_spot_or_margin(app_db_url, monkeypatch):  # noqa: F811
+async def test_in_bus_mode_the_get_computes_nothing_and_reads_no_market_spot_or_margin(app_db_url, monkeypatch):  # noqa: F811
+    monkeypatch.setenv("FEED_MODE", "bus")
     sid = await _seeded(app_db_url, monkeypatch, SCENARIO)
     await _record(app_db_url, sid)
 

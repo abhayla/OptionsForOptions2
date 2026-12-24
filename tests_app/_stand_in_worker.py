@@ -31,7 +31,7 @@ from ofo_app.routes.adjustment_preferences import UserPreferences, UserValuesIn
 from ofo_app.routes.broker import current_user_ref
 from ofo_app.routes.monitoring_status import get_reader
 from ofo_app.routes.outcome import MarketContext, get_market_context, load_charge_rates
-from ofo_app.routes.plan_watch import get_exit_reader, get_feed_mode
+from ofo_app.routes.plan_watch import get_exit_reader
 
 EVERY = Decimal(30)
 
@@ -140,5 +140,5 @@ def stand_in_worker(app: Any, *, remember: bool = False,
     app.dependency_overrides[route.get_result_reader] = _results
     app.dependency_overrides[get_reader] = _monitoring
     app.dependency_overrides[get_exit_reader] = _exits
-    app.dependency_overrides[get_feed_mode] = _bus_mode  # a worker is a bus deployment's
+    app.dependency_overrides[route.get_feed_mode] = _bus_mode  # a worker is a bus deployment's
     return app
