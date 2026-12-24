@@ -190,3 +190,22 @@ describe('Plan watch armed stop words', () => {
     expect(cells(w)).toEqual([MAY_ACT, MAY_ACT, MAY_ACT, 'Fired'])
   })
 })
+
+// ADR-340 (3) (PROPOSED): an armed line's price is the one the watcher judged by, with its time, both the server's
+describe('Plan watch armed stop price', () => {
+  const leg = () => line({ key: 'trigger-9', kind: 'leg_stop', section: 'armed', unit: 'option_price', label: 'Leg stop: above 90.00; price now 88.00', label_no_price: 'Leg stop: above 90.00', state: 'watching', fires_at: '90.00', now: '88.00', distance_rs: '2.00', distance_pct: '2.27', now_at_text: 'at 14:00:00 IST' })
+  const cell = (w, id) => w.find(`[data-testid="plan-watch-armed"] [data-testid="${id}"]`).text()
+
+  it('shows the price with its time; after a failed read neither, and the label loses its price', async () => {
+    script = [{ after: 10, data: LIVE({ armed_heading: 'Armed in the Stops panel', lines: [leg()] }) }, { after: 10, status: 500 }]
+    const w = mountIt()
+    await later(20)
+    expect(cell(w, 'pw-label')).toContain('price now 88.00')
+    expect(cell(w, 'pw-now-at')).toBe('at 14:00:00 IST')
+    await nextRead(w, { compact: false }, 16000)
+    await later(20)
+    expect(cell(w, 'pw-label')).toBe('Leg stop: above 90.00')
+    expect(cell(w, 'pw-now')).not.toContain('88')
+    expect(w.find('[data-testid="pw-now-at"]').exists()).toBe(false)
+  })
+})

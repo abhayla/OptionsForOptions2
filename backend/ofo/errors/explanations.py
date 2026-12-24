@@ -2305,6 +2305,8 @@ _EXPLANATIONS: tuple[ExplanationTemplate, ...] = (
                         "Leg stop on {leg}: fires when the price falls below {level}; price now {now}",
                         {"leg": Explained, "level": IndexLevel, "now": IndexLevel}),
     ExplanationTemplate("plan_watch_armed_heading", "values_seen", "Armed in the Stops panel", {}),
+    # ADR-340 (3) (PROPOSED, pending owner read): when the price the watcher judged an armed stop by was traded
+    ExplanationTemplate("plan_watch_judged_at", "values_seen", "at {time} IST", {"time": ClockHmsOrDated}),
     # ADR-340 (PROPOSED, pending owner read): an armed stop the monitor claims, or whose claim cannot be read, with no
     # live price on this screen: it must not read "Paused" for something the screen cannot know
     ExplanationTemplate("plan_watch_stop_may_act", "values_seen", "Cannot show live price. Your stop may still act.",

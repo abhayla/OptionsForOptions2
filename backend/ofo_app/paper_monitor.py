@@ -164,6 +164,8 @@ class PaperMonitor:
     _held_count: int | None = None  # last logged count (class default: tests skip __init__)
     #: (monotonic time, stops judged: trigger ids) of the last pass's report (class default: tests skip __init__)
     _claim: tuple[float, frozenset[int]] | None = None
+    #: trigger id -> the price it was last compared with (class default: tests skip __init__)
+    _compared: dict[int, monitoring_state.JudgedPrice] | None = None
     #: index-exit trigger id -> (underlying, the contracts it would close), from the last reload (class default too)
     _exit_legs: Mapping[int, tuple[str, tuple[Any, ...]]] | None = None
     _real_strategies: frozenset[int] | set[int] = frozenset()  # class default: tests skip __init__
@@ -213,13 +215,21 @@ class PaperMonitor:
         """A route added or cancelled a trigger: reload before the next quote is handled."""
         self._dirty = True
 
-    def judged_stops(self) -> frozenset[int]:
-        """The stops (trigger ids) the last pass judged, for a reader in this process (in-process feed:
-        there is no bus to report on). The bus report's freshness rule: a claim older than
-        ``monitoring_state.WATCH_FRESH_S`` is no claim. An index exit whose legs are not priced now is left out."""
+    def judged_stops(self) -> monitoring_state.Claims:
+        """The stops (trigger ids) the last pass judged, each with the price it was compared with, for a reader in
+        this process (in-process feed: there is no bus to report on). The bus report's freshness rule: a claim
+        older than ``monitoring_state.WATCH_FRESH_S`` is no claim. An index exit whose legs are not priced now is left out."""
         if self._claim is None or self._monotonic() - self._claim[0] > monitoring_state.WATCH_FRESH_S:
-            return frozenset()
-        return self._claim[1] - self._unpriced_exits(self._claim[1])
+            return monitoring_state.Claims()
+        return monitoring_state.Claims(self._claim[1] - self._unpriced_exits(self._claim[1]), self._compared)
+
+    def _note_compared(self, tid: int, price: paper.Price) -> None:
+        """Keep the price a stop's level was just compared with, for the words on screen (never read to fire)."""
+        if price.price is None or price.at is None or self._feed is None:
+            return
+        if self._compared is None:
+            self._compared = {}
+        self._compared[tid] = monitoring_state.JudgedPrice(price.price, price.at, self._feed.ctx.clock())
 
     def watched(self) -> dict[str, int]:
         return {k: len(v) for k, v in self._watch.items()}
@@ -569,6 +579,7 @@ class PaperMonitor:
             if polled and self._judged.get(tid) == stamp and self._retry_at.get(tid, 0.0) > self._monotonic():
                 continue  # this very reading was judged (a tick, or an earlier pass) and could not run: not yet again
             price = paper.Price(w.key or w.armed.underlying, paper.LIVE, reading.value, reading.at)
+            self._note_compared(tid, price)
             if not stops.crossed(w.armed.trigger, price):
                 self._blocked.discard(tid)  # not crossed on this reading: nothing is waiting to run
                 continue
@@ -657,11 +668,24 @@ class PaperMonitor:
                     unread.update(w.armed.trigger.id for w in group)
                 elif reading.source != OWN_FEED:  # this feed's own quote is judged tick by tick (``on_quote``), once
                     fired += await self._exits_with_reading(group, reading, now, polled=True)
+                else:
+                    self._compare_held(group, reading)
             self._report_blocked(judged, not_run)
             await self._rearm_pass(feed, now)
         self._report_not_applicable(not_run)  # FE4 (N3): the one place, whatever the branch (open, closed, no feed)
         await self._report_exits(judged, not_run, unread, now)
         return fired
+
+    def _compare_held(self, group: Sequence[_Watch], reading: _Reading) -> None:
+        """This feed's own held quote: a level it has not reached is shown as judged by it. A reached one that no tick
+        fired (held from before the stop was loaded or the market opened) is not shown: nothing was judged on it."""
+        for w in group:
+            tid = w.armed.trigger.id
+            price = paper.Price(w.key or w.armed.underlying, paper.LIVE, reading.value, reading.at)
+            if stops.crossed(w.armed.trigger, price):
+                (self._compared or {}).pop(tid, None)
+            else:
+                self._note_compared(tid, price)
 
     def _unpriced_exits(self, claimed: frozenset[int]) -> set[int]:
         """Of the ``claimed`` stops, the index exits that could not run if crossed now (``_exit_prices``' own rule:
@@ -721,8 +745,8 @@ class PaperMonitor:
             return
         if self._exits_publisher is None or self._exits_publisher[0] is not client:
             self._exits_publisher = (client, monitoring_state.ExitsPublisher(client))
-        await self._exits_publisher[1].publish(watching, not_run, now,
-                                               stops=stops_judged - self._unpriced_exits(stops_judged))
+        await self._exits_publisher[1].publish(watching, not_run, now, stops=monitoring_state.Claims(
+            stops_judged - self._unpriced_exits(stops_judged), self._compared))
 
     async def _fire_guarded(self, w: _Watch, price: paper.Price, now: datetime.datetime) -> bool:
         try:
@@ -1086,9 +1110,9 @@ def notify() -> None:
         _current.notify()
 
 
-def judged_stops() -> frozenset[int]:
+def judged_stops() -> monitoring_state.Claims:
     """``PaperMonitor.judged_stops`` of this process's running monitor; nothing when none runs (no live market)."""
-    return frozenset() if _current is None else _current.judged_stops()
+    return monitoring_state.Claims() if _current is None else _current.judged_stops()
 
 
 def start() -> asyncio.Task[None]:

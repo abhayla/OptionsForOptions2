@@ -31,12 +31,14 @@ alert record reads "fired" (ADR-309).
 Answer states of an armed line (``_armed_state``), one stop at a time: fired -> "fired", whatever else is true. Whether
 the stop can act is the monitor's claim ALONE (bus: its exit report; in-process: the running monitor), whatever the
 worker says, with or without a plan, during the user's own pause of the adjustment checks. Claimed: "watching" when this
-screen has a live price of that stop (a leg stop: its own contract, expiry included; an index exit: the index), else
+report carries the price the monitor judged that stop by AND this screen has a price of it (a leg stop: its own
+contract, expiry included; an index exit: the index). ``now`` and the label's price are the MONITOR's price with its
+time (``now_at_text``), never this screen's mark (ADR-340 (3) PROPOSED). Else
 "price_unseen" ("Cannot show live price. Your stop may still act.", ADR-340 PROPOSED): the feed not fresh, the market
 read cut or not connected, no quote. Claim unreadable (the report cannot be read) -> "price_unseen" too, with no price:
 neither off nor watched can be said. Not claimed (not loaded, no reading, crossed and not run, monitor gone or silent)
--> "paused". A leg no longer open, or whose contract is unreadable -> "not_computable". No price to show: no ``now``
-(never 0, never an old number).
+-> "paused", with no price. A leg no longer open, or whose contract is unreadable -> "not_computable". No price to
+show: no ``now`` (never 0, never an old number).
 The price reads (market, REST index quote) not
 answered within ``price_budget.PRICE_BUDGET_S`` (``watch_of`` wraps the readers) are cancelled and read as "not
 connected"; the cut REST read is shielded (only the waiting request is cancelled, the shared read finishes).
@@ -62,9 +64,10 @@ from ofo.adjustment import side_scope
 from ofo.adjustment import stop_lines as sl
 from ofo.charges import ChargeRates
 from ofo.engine import adjust_money
-from ofo.errors.explanations import render_explanation
+from ofo.errors.explanations import EarlierDay, render_explanation
 from ofo.money import HUNDREDTH, PAISE
 from ofo.strategy.definition import display_contract
+from ofo.timeutil import IST
 from sqlalchemy.exc import SQLAlchemyError
 
 from ofo_app import adjustment_check as check
@@ -244,6 +247,10 @@ class WatchLineOut(ApiModel):
     distance_pct: Money | None
     state: LineState
     reason: CatalogueText | None = None
+    #: an armed line's ``now`` is the price the monitor judged by: its time (server text)
+    now_at_text: CatalogueText | None = None
+    #: the label without its price, for a screen that can no longer say the price (its own read failed)
+    label_no_price: CatalogueText | None = None
 
 
 class PlanWatchOut(ApiModel):
@@ -263,9 +270,9 @@ class PlanWatchOut(ApiModel):
 ExitReader = Callable[[datetime.datetime], Any]
 
 
-async def read_judged(now: datetime.datetime) -> frozenset[int] | None:
-    """The seam a test replaces: the stops (trigger ids) the monitor claims (None: not known). Bus: the Redis read of its
-    exit report; in-process: asked of the
+async def read_judged(now: datetime.datetime) -> monitoring_state.Claims | None:
+    """The seam a test replaces: the stops the monitor claims, each with the price it judged by (None: not known).
+    Bus: the Redis read of its exit report; in-process: asked of the
     monitor running in this process."""
     if feed_mode.feed_mode() != feed_mode.BUS:
         from ofo_app import paper_monitor  # noqa: PLC0415 - late: paper_monitor reaches the order modules
@@ -293,9 +300,16 @@ def _pct(distance: Decimal | None, reference: Decimal | None) -> Decimal | None:
 
 def _line(key: str, kind: str, section: str, label: Any, unit: str, state: str, *,  # noqa: PLR0913
           fires: Decimal | None = None, now: Decimal | None = None, distance: Decimal | None = None,
-          pct: Decimal | None = None, reason: Any = None) -> dict:
+          pct: Decimal | None = None, reason: Any = None, now_at: Any = None, label_no_price: Any = None) -> dict:
     return {"key": key, "kind": kind, "section": section, "label": label, "unit": unit, "fires_at": _q(fires),
-            "now": _q(now), "distance_rs": _q(distance), "distance_pct": pct, "state": state, "reason": reason}
+            "now": _q(now), "distance_rs": _q(distance), "distance_pct": pct, "state": state, "reason": reason,
+            "now_at_text": now_at, "label_no_price": label_no_price}
+
+
+def _judged_at(price: monitoring_state.JudgedPrice) -> Any:
+    """"at HH:MM:SS IST", with the date when the price is from an earlier day than the monitor's comparison."""
+    earlier = price.at.astimezone(IST).date() < price.judged_at.astimezone(IST).date()
+    return render_explanation("plan_watch_judged_at", time=EarlierDay(price.at) if earlier else price.at)
 
 
 def _closed(run: CheckRun) -> frozenset[str]:
@@ -512,7 +526,8 @@ async def _armed_lines(db: Any, strategy_id: int, run: CheckRun, reads: BatchRea
         key = f"trigger-{t.id}"
         kind_out = "index_exit" if t.kind == "conditional_exit" else "leg_stop"
         if t.kind == "conditional_exit":
-            label = render_explanation("plan_watch_index_above" if up else "plan_watch_index_below", level=t.level)
+            label = plain = render_explanation("plan_watch_index_above" if up else "plan_watch_index_below",
+                                               level=t.level)
             unit, price = "index_points", run.spot
         else:
             try:
@@ -527,24 +542,30 @@ async def _armed_lines(db: Any, strategy_id: int, run: CheckRun, reads: BatchRea
             gone = open_legs is not None and mine not in open_legs
             unit, price = "option_price", marks.get(mine)
             side = "above" if up else "below"
-            if price is not None and not blind:  # the sentence carries the live price beside the level (item 6)
-                label = render_explanation(f"plan_watch_leg_{side}_now", leg=leg, level=t.level, now=price)
-            else:
-                label = render_explanation(f"plan_watch_leg_{side}", leg=leg, level=t.level)
-        seen = price is not None and not blind  # this stop's own price, nothing else's
-        state = _armed_state(fired=fired, claimed=None if judged is None else t.id in judged, seen=seen, gone=gone)
+            label = plain = render_explanation(f"plan_watch_leg_{side}", leg=leg, level=t.level)
+        claimed = None if judged is None else t.id in judged
+        # the price shown is ONLY the one the monitor judged this stop by; no claim, or a claim with no price: none
+        price_of = getattr(judged, "price_of", None)
+        used = price_of(t.id) if claimed and price_of is not None else None
+        # ... and only while this screen itself has a price for this stop's own contract (ADR-340 (2))
+        seen = used is not None and price is not None and not blind
+        state = _armed_state(fired=fired, claimed=claimed, seen=seen, gone=gone)
         said = render_explanation("plan_watch_stop_may_act") if state == "price_unseen" else None
-        if not seen or judged is None:  # no price to show: no `now` (never an old number)
+        if not (seen and claimed) or gone or fired:  # no price to show: no `now` (never an old number)
             lines.append(_line(key, kind_out, "armed", label, unit, state, fires=t.level, reason=said))
             continue
-        distance = adjust_money.distance_to_level(t.level, price, up)
-        lines.append(_line(key, kind_out, "armed", label, unit, state, fires=t.level, now=price, distance=distance,
-                           pct=_pct(distance, price)))
+        shown = _q(used.value)
+        if kind_out == "leg_stop":  # the sentence carries the price beside the level (item 6)
+            label = render_explanation(f"plan_watch_leg_{side}_now", leg=leg, level=t.level, now=shown)
+        distance = adjust_money.distance_to_level(t.level, shown, up)
+        lines.append(_line(key, kind_out, "armed", label, unit, state, fires=t.level, now=shown, distance=distance,
+                           pct=_pct(distance, shown), now_at=_judged_at(used), label_no_price=plain))
     if kind == position_kind.UNKNOWN:
         # Lane R1 (ADR-330 (73)): a REAL position's stops are live lines now; only an unreadable kind (fail closed)
         # shows its armed rows as "not applicable", with the position-kind sentence, no price and no distance
         lines = [ln if ln["state"] == "fired" else
-                 {**ln, "state": "not_applicable", "now": None, "distance_rs": None, "distance_pct": None,
+                 {**ln, "label": ln["label_no_price"] or ln["label"], "state": "not_applicable", "now": None,
+                  "now_at_text": None, "distance_rs": None, "distance_pct": None,
                   "reason": position_kind.line_of(kind)} for ln in lines]
     return lines
 

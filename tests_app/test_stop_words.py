@@ -200,6 +200,9 @@ async def test_a_two_expiry_trade_shows_each_stop_its_own_contracts_price_and_wo
             "leg_stop", "above", level, contract_id=sides[side]))
             for side, level in (("SELL", Decimal("150")), ("BUY", Decimal("900")))]
     monitor, _clock = await _running_monitor(app_db_url, monkeypatch)
+    for trigger_id, price in ((near, "106.90"), (far, "219.90")):  # the monitor's feed quotes what the screen reads
+        _tick(monitor, _keys(monitor)[trigger_id], price)
+    assert await monitor.step() == 0
     out = await _read(sid)
     lines = {x["key"]: x for x in out["lines"]}
     assert [(lines[f"trigger-{i}"]["now"], lines[f"trigger-{i}"]["state"]) for i in (near, far)] == [
@@ -365,3 +368,103 @@ async def test_a_claim_that_cannot_be_read_says_neither_off_nor_watching(app_db_
     for i in (index, first, second):
         line = _by_id(out, i)
         assert (line["state"], line["reason"], line["now"]) == ("price_unseen", MAY_ACT, None), out
+
+
+async def _read_at(sid: int, now: datetime.datetime) -> dict:
+    """The real route with its clock at the monitor's (the report's freshness is judged by that clock)."""
+    from httpx import ASGITransport, AsyncClient  # noqa: PLC0415
+    from ofo_app import db as app_db  # noqa: PLC0415
+    from ofo_app.main import create_app  # noqa: PLC0415 - the env must be set first
+
+    async def clock():
+        async def at(_db):
+            return now
+        return at
+    _reset_engine()
+    app = create_app()
+    app.dependency_overrides[check_route.get_check_clock] = clock
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://t") as ac:
+        r = await ac.get(f"/api/strategies/{sid}/plan-watch")
+    await app_db.close_db()
+    assert r.status_code == 200, r.text  # noqa: PLR2004
+    return r.json()
+
+
+async def test_the_line_shows_the_price_the_watcher_judged_by_with_its_time_not_the_screens_mid(
+        app_db_url, monkeypatch, redis_url):  # noqa: F811
+    """O1 (independent check of 24 Dec): last trade 88, bid 93, ask 95. The screen's mark is the mid 94 (ADR-266), the
+    stop above 90 is judged on the last trade: the line said "price now 94.00", "Watching", and nothing fired. It says
+    88.00, the price the watcher judged by, with its time; in this process and through the report on the bus."""
+    import redis.asyncio as aioredis  # noqa: PLC0415
+
+    _in_process(monkeypatch)
+    sid = await _seeded(app_db_url, monkeypatch, "ADJ-09", plan=False)
+    _index, (first, _second) = await _arm(app_db_url, sid)
+    bus = aioredis.from_url(redis_url)
+    await bus.flushdb()
+    monkeypatch.setattr(paper_monitor, "_bus_client", lambda: bus)
+    monitor, _clock = await _running_monitor(app_db_url, monkeypatch, ticks=False)
+    mine = _keys(monitor)[first]
+    real = adjustment_readers.held_read
+
+    async def outside_the_book(*a, **k):
+        frozen = await real(*a, **k)
+        held = dict(frozen.quotes)
+        held[mine] = dataclasses.replace(held[mine], ltp=Decimal("88.00"), bid=Decimal("93.00"),
+                                         ask=Decimal("95.00"))
+        return dataclasses.replace(frozen, quotes=held)
+    monkeypatch.setattr(adjustment_readers, "held_read", outside_the_book)
+    _tick(monitor, mine, "88.00")
+    traded = monitor._feed_source().ctx.clock()
+    assert await monitor.step() == 0
+    out = await _read(sid)
+    line = _by_id(out, first)
+    assert (line["state"], line["now"], line["distance_rs"]) == ("watching", "88.00", "2.00"), out
+    assert line["label"].endswith("fires when the price rises above 90.00; price now 88.00"), out
+    assert line["label_no_price"].endswith("fires when the price rises above 90.00"), out
+    ist = traded.astimezone(datetime.timezone(datetime.timedelta(hours=5, minutes=30)))
+    assert line["now_at_text"] == f"at {ist:%H:%M:%S} IST", out
+
+    now = monitor._feed_source().ctx.clock()
+    claims = await monitoring_state.read_judged_stops(bus, now)
+    judged = claims.price_of(first)
+    assert (str(judged.value), judged.at) == ("88.00", traded)
+    monkeypatch.setenv("FEED_MODE", "bus")
+    monkeypatch.setenv("REDIS_URL", redis_url)
+    from ofo_app.routes.plan_watch import read_judged  # noqa: PLC0415
+    assert (await read_judged(now)).price_of(first) == judged
+    line = _by_id(await _read_at(sid, now), first)  # the route itself in bus mode, on the monitor's own report
+    assert (line["state"], line["now"], line["distance_rs"], line["now_at_text"]) == (
+        "watching", "88.00", "2.00", f"at {ist:%H:%M:%S} IST"), line
+    monkeypatch.delenv("FEED_MODE")
+
+    # a report with no price for a claimed stop (an older monitor, or an unreadable entry): no price is shown
+    monkeypatch.setattr(paper_monitor, "judged_stops", lambda: frozenset({first}))
+    out = await _read(sid)
+    line = _by_id(out, first)
+    assert (line["state"], line["reason"], line["now"], line["distance_rs"], line["now_at_text"]) == (
+        "price_unseen", MAY_ACT, None, None, None), out
+    assert line["label"].endswith("fires when the price rises above 90.00"), out
+    # no claim: "Paused", and no price of the screen's own beside it
+    monkeypatch.setattr(paper_monitor, "judged_stops", frozenset)
+    line = _by_id(await _read(sid), first)
+    assert (line["state"], line["now"], line["now_at_text"]) == ("paused", None, None), line
+    assert "price now" not in line["label"], line
+    monitor.close()
+    await bus.aclose()
+
+
+async def test_a_report_price_that_cannot_be_read_gives_no_price_and_keeps_the_claim(redis_url):
+    import redis.asyncio as aioredis  # noqa: PLC0415
+
+    bus = aioredis.from_url(redis_url)
+    now = datetime.datetime(2026, 10, 28, 8, 0, tzinfo=datetime.UTC)
+    good = {"value": "88.00", "at": now.isoformat(), "judged": now.isoformat()}
+    for bad in (None, "88", [], {}, good | {"value": 88.0}, good | {"value": "NaN"}, good | {"value": "-1"},
+                good | {"at": "2026-10-28T08:00:00"}, good | {"judged": None}):
+        await bus.flushdb()
+        await bus.hset(monitoring_state.exit_slots_key(), "m", json.dumps(
+            {"at": now.isoformat(), "not_run": {}, "watching": [1], "stops": [7], "prices": {"7": bad}}))
+        claims = await monitoring_state.read_judged_stops(bus, now)
+        assert claims == frozenset({7}) and claims.price_of(7) is None, bad
+    await bus.aclose()
