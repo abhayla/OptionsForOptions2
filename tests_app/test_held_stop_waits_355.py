@@ -6,11 +6,9 @@ import asyncio
 from decimal import Decimal
 from http import HTTPStatus
 
-from ofo_app import actionable_alerts
+from ofo_app import actionable_alerts, paper_monitor, real_action_store
 from ofo_app import actionable_alerts as aa
-from ofo_app import paper_monitor
 from ofo_app import paper_trigger_store as triggers
-from ofo_app import real_action_store
 from test_held_stop_set_again_330_70 import MINUTE, _position, _stops, _tick
 from test_paper_triggers_routes import notified  # noqa: F401 - fixture
 from test_real_held_condor_1222 import (  # noqa: F401 - fixture
@@ -23,7 +21,6 @@ from test_real_held_condor_1222 import (  # noqa: F401 - fixture
 )
 from test_stop_fired_message import db  # noqa: F401 - fixture
 from test_strategy_store import _client
-
 
 SLOW_SECONDS = 6  # longer than the old 5 second window, shorter than a fire's own time limit
 
