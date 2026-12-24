@@ -193,3 +193,37 @@ def test_one_figure_reads_the_same_in_every_watched_line_and_never_as_met():
     lines = [str(route._quiet_line(h.trigger_id, h, None, None, None, figures)) for h in hits]
     assert len({re.search(r": now (\S+)", x).group(1) for x in lines}) == 1, lines
     assert "58.33333 %" in lines[2] and "58.33334 %" in lines[2], lines
+
+
+# ---- a member's beyond / side is said in its quiet line too ------------------------------------------------------
+def _short(kind: str, strike: str, **over) -> pe.ShortLeg:
+    return pe.ShortLeg(D(strike), over.pop("delta", D("0.20")), D(50), kind, **over)
+
+
+def _all_of(*ids: str) -> dict:
+    body = _body()
+    body["triggers"]["T-01"] |= {"on": True, "weekly": ["0.5"] * len(body["stages"]["weekly"])}
+    body["triggers"]["T-03"] |= {"on": True, "weekly": ["0.5"] * len(body["stages"]["weekly"])}
+    body["rules"] = [{"id": "R-mine", "all_of": [*ids, "T-11"]}]
+    return body
+
+
+@pytest.mark.parametrize(("kind", "strike"), [("CE", "24600"), ("PE", "25400")])
+def test_a_sold_strike_already_passed_is_said_never_a_zero_distance(kind, strike):
+    (line, _) = _words(_watched(_all_of("T-01"), _state("0.129", shorts=(_short(kind, strike),))))
+    assert line.startswith("Distance from spot to the nearest sold strike: ")
+    assert f"spot is at or beyond the sold {strike} {kind} by 400 points; your rule: at or below 0.5" in line.replace(",", ""), line
+    assert "now 0" not in line and not EVENT_WORDS.search(line), line
+
+
+@pytest.mark.parametrize(("kind", "strike", "side"), [("CE", "25100", "call"), ("PE", "24900", "put")])
+def test_a_met_distance_line_names_the_side_of_the_nearest_sold_strike(kind, strike, side):
+    (line, _) = _words(_watched(_all_of("T-01"), _state("0.129", shorts=(_short(kind, strike),))))
+    assert "now 0.4000 %" in line and line.endswith(f"(nearest sold strike: {side} side)"), line
+    assert not EVENT_WORDS.search(line), line
+
+
+def test_a_delta_taken_as_1_is_said_in_the_watched_line():
+    shorts = (_short("CE", "24600", delta=D(1), delta_taken=True),)
+    (line, _) = _words(_watched(_all_of("T-03"), _state("0.129", shorts=shorts)))
+    assert line.endswith("delta taken as 1: the option trades at intrinsic value"), line

@@ -6122,5 +6122,37 @@
   "explanation:adjust_roll_value_default": {
     "sha256": "188db8202348bf90c654ef4ec3eecf2afc4210bc2c8fde79a2d752b473a99079",
     "reviewed": "pending owner read"
+  },
+  "explanation:adjust_quiet_t_01_le_beyond_ce": {
+    "sha256": "da9e87a33362b15309db583cb75d5de63fe2d08e8462b97b0954b4a49b778b55",
+    "reviewed": "pending owner read"
+  },
+  "explanation:adjust_quiet_t_01_le_beyond_pe": {
+    "sha256": "22d085590d7647284b81cb55aee3cef67332007368fcdd1481e0f1e9ed17ee9a",
+    "reviewed": "pending owner read"
+  },
+  "explanation:adjust_quiet_t_01_ge_beyond_ce": {
+    "sha256": "49bb94c81d88657c5df78a0d65d7df38994d3306f195c0145ede749ff32569e9",
+    "reviewed": "pending owner read"
+  },
+  "explanation:adjust_quiet_t_01_ge_beyond_pe": {
+    "sha256": "0bb738b2af40f315c28122a32a44cae5662118e90d2a66725d0d075bc64092ec",
+    "reviewed": "pending owner read"
+  },
+  "explanation:adjust_quiet_t_01_lt_beyond_ce": {
+    "sha256": "4508ae1d0077057b2f055c577aaea2cb9f21a7ac80b7d790e3bcc160bf1f821b",
+    "reviewed": "pending owner read"
+  },
+  "explanation:adjust_quiet_t_01_lt_beyond_pe": {
+    "sha256": "0db8217840134d33a0957bdaffc3a0da78f758d94e324ca68e0be7bdd6c0418d",
+    "reviewed": "pending owner read"
+  },
+  "explanation:adjust_quiet_side_put": {
+    "sha256": "8189b356a00e85336a752e7a3d1e4843dff9e0836558da56891765dc23b14971",
+    "reviewed": "pending owner read"
+  },
+  "explanation:adjust_quiet_side_call": {
+    "sha256": "2540af575f8c83a6cee8c4c7b6d0f5de5e44c7c5b3c1ab5b802e3f9365946996",
+    "reviewed": "pending owner read"
   }
 }
