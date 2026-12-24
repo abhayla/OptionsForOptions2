@@ -121,7 +121,8 @@ class KiteProvider(MarketDataProvider):
             depth = self._depth_of(tick)  # never raises: a bad depth is counted and the quote still lands
             day = day_stats_of(tick)
             if tick.token not in self._wanted:  # fail closed: a token nobody holds never reaches the book or a listener
-                if not self.book.update_parked(quote, depth, day, tick.last_trade_ts):  # parked: kept only for a re-take before the send
+                # parked: kept only for a re-take before the send
+                if not self.book.update_parked(quote, depth, day, tick.last_trade_ts):
                     self.counters["unwanted_tick"] += 1
                 continue
             self.counters["ticks"] += 1

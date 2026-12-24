@@ -507,6 +507,7 @@ decisions:
   ADR-343: S6.7         # proposed: a leg stop on the profit side is saved with a warning (#840)
   ADR-344: S6.7         # proposed: exit risk names only the sold legs that lose cover
   ADR-355: S6.7         # proposed: a reached held stop waits while its quantity is open
+  ADR-353: S6.7         # proposed: an option has no live price until its first trade today (#1023)
 
 questions:
   Q210: 4a              # external: Zerodha's written answer; ADR-051 covers the owner's own account
@@ -925,6 +926,7 @@ issues:
   "#985": S6.1  # parked: kept unsaved strategy can be lost or duplicated across two tabs (PR 983, fifth build)
   "#989": S6.4  # shutting down mid-statement can leave a database lock held about 30 s (PR 970)
   "#990": S6.7  # parked: legs on screen faults left after PR 986 (fifth build)
+  "#1023": S6.7  # an option has no live price until its first trade today (fifth build)
 
 # Work items whose status is not done.
 work_items:

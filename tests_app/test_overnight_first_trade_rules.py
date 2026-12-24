@@ -31,7 +31,7 @@ NEVER = datetime.datetime.fromtimestamp(0, IST)  # Kite sends 0 for "no last tra
 
 
 async def _market(db):  # noqa: F811
-    market, stored, ids, keys = await _set_up(db)
+    market, _stored, _ids, keys = await _set_up(db)
     market.provider.subscribe([keys[0], keys[1], market.provider.index_id("NIFTY")])
     market.at = TODAY
     market.index("22900.00")
