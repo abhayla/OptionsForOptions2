@@ -54,12 +54,17 @@ def passed_day(today: datetime.date | None, on: datetime.date | None) -> datetim
     return on
 
 
-def time_exit_due(today: datetime.date | None, now_hhmm: str | None, on: datetime.date | None, at: str) -> bool:
-    """Met on the chosen day at or after ``at``; and on every later trading day (the day passed with no check, ADR-351: the gate raises it once), never on a later day the market is closed, never before the day. ``on`` is the
+def time_exit_due(today: datetime.date | None, now_hhmm: str | None, on: datetime.date | None, at: str, *,
+                  tell_missed: bool) -> bool:
+    """Met on the chosen day at or after ``at``; and, when ``tell_missed``, on every later trading day (the day passed
+    with no check, ADR-351: the gate raises it once), never on a later day the market is closed, never before the day.
+    ``tell_missed`` is the user's ``adjustments.missed_time_exit`` (ADR-358; "Stay quiet" = False). ``on`` is the
     resolved day (the legs' expiry for "expiry"); an unknown day or clock is never met."""
     if today is None or now_hhmm is None or on is None:
         return False
-    return now_hhmm >= at if today == on else passed_day(today, on) is not None
+    if today == on:
+        return now_hhmm >= at
+    return tell_missed and passed_day(today, on) is not None
 
 
 def resolve_on(on: str, expiry: datetime.date | None) -> datetime.date | None:

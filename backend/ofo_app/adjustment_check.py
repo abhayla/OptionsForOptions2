@@ -61,6 +61,7 @@ from ofo.adjustment.approaches import (
 )
 from ofo.adjustment.compare import Cheapest, Column, MarginRead, cheapest_approach
 from ofo.adjustment.offered import offered_now
+from ofo.adjustment.preferences import MISSED_TIME_EXIT
 from ofo.adjustment.strategy_type import strike_gap_of, type_of
 from ofo.checks.time_of_day import ON_EXPIRY, day_of, time_exit_parts
 from ofo.engine import adjust_money
@@ -303,7 +304,8 @@ def guards_of_body(body: Mapping | None) -> dict[str, Any] | None:
     return None if body is None else PlaybookGuards(body.get("guards", {}), body)
 
 
-def exit_inputs_of(guards: Mapping | None, position: Position, now: datetime.datetime) -> ExitInputs:
+def exit_inputs_of(guards: Mapping | None, position: Position, now: datetime.datetime, *,
+                   missed_quiet: bool = False) -> ExitInputs:
     """A-27's and A-35's playbook inputs at this check (ADR-238 (4), (5)): the clock in IST against the nearest leg
     expiry, the due tighten rule as the playbook check applies it, then ``playbook_eval.exit_inputs`` (the expiry-day
     rule's own T-09 reader). Guards with no body (no playbook, a test seam) -> no T-09."""
@@ -317,7 +319,8 @@ def exit_inputs_of(guards: Mapping | None, position: Position, now: datetime.dat
     # R3: no kind known = no day count, so no stage and no T-09 (not checked); never the weekly row by default
     state = pe.StrategyState(stops=None, expiry_kind=position.expiry_kind or "weekly",  # type: ignore[arg-type]
                              days_left=(expiry - ist.date()).days if position.expiry_kind else None, hhmm=hhmm,
-                             tighten_percent=tighten)
+                             tighten_percent=tighten,
+                             missed_exit_quiet=missed_quiet)
     return pe.exit_inputs(body, guards, state)
 
 
@@ -346,7 +349,8 @@ def alert_lines_of(body: Mapping | None, position: Position, market: MarketInput
 
 
 def cheapest_offered(body: Mapping | None, tracked: Tracked, market: MarketInputs, spot: Decimal | None,  # noqa: PLR0913 - the preferences value is a required parameter (GC-SET)
-                     rates: Any, config: Config, *, roll_basis: RollBasis, before: Any = None) -> Cheapest:
+                     rates: Any, config: Config, *, roll_basis: RollBasis, before: Any = None,
+                     missed_quiet: bool = False) -> Cheapest:
     """ADR-221: the cheapest approach ``body`` offers, every one built and priced by the Compare's own path.
     ``before``: the Before already priced by the caller (``price_after`` of the current legs: it reads only the legs,
     the underlying and the lot, which ``as_of_market`` leaves unchanged), so the own legs are priced once per check;
@@ -365,7 +369,7 @@ def cheapest_offered(body: Mapping | None, tracked: Tracked, market: MarketInput
                              tracked.paid_exact)
     guards = guards_of_body(body)
     limits, max_profit = liquidity_inputs(guards, before)
-    exits = exit_inputs_of(guards, position, market.now)  # ADR-238: A-27 / A-35 read the same playbook
+    exits = exit_inputs_of(guards, position, market.now, missed_quiet=missed_quiet)  # ADR-238: A-27 / A-35 read the same playbook
     alerts = alert_lines_of(body, position, market, config)
     for a in offered:
         built, priced = priced_approach(a, tracked, market, spot, rates, config, roll_basis=roll_basis, limits=limits,
@@ -431,7 +435,9 @@ def state_of(tracked: Tracked, market: MarketInputs, spot: SpotAnswer, margin: M
                                      for x in position.legs) if priced else None
     before = price_after(position.legs, position, booked, tracked.paid_charges, (), rates, market,
                          tracked.paid_exact)  # once per check
-    cheap = cheapest_offered(body, tracked, market, value, rates, config, roll_basis=basis, before=before)
+    quiet = missed_exit_quiet(user_values, strategy_layer)
+    cheap = cheapest_offered(body, tracked, market, value, rates, config, roll_basis=basis, before=before,
+                             missed_quiet=quiet)
     gross = None if before.after is None else before.after.gross
     expiry_pnl = None
     if value is not None and booked is not None:
@@ -451,7 +457,7 @@ def state_of(tracked: Tracked, market: MarketInputs, spot: SpotAnswer, margin: M
         stops = sif.stops_of(resolved, sif.MoneyInputs(None if stop_base is None else stop_base.max_loss,
                                                        None if stop_base is None else stop_base.credit, stated_margin),
                              sif.StageAt(kind, (expiry - now.date()).days))  # kind "": no stage row
-    return with_gamma(with_carry(pe.StrategyState(stops=stops,
+    return with_gamma(with_carry(pe.StrategyState(stops=stops, missed_exit_quiet=quiet,
         expiry_kind=kind or "weekly",  # type: ignore[arg-type]  # a placeholder: with no kind days_left is None
         days_left=(expiry - now.date()).days if kind else None, hhmm=hhmm, spot=value, shorts=shorts, pnl=pnl,
         pnl_after=pnl_after, pnl_after_reason=pnl_after_reason,
@@ -634,6 +640,24 @@ def admin_of(user_values: Mapping[str, Decimal] | None, key: str) -> Decimal | N
         return settings.defaults().get(key)
     found = admin[key]
     return found if isinstance(found, Decimal) else None
+
+
+#: the stored choice "Stay quiet" (registry.json ``adjustments.missed_time_exit``; 1 = "Alert me once")
+MISSED_EXIT_STAY_QUIET: Final = 2
+
+
+def missed_exit_quiet(user_values: Mapping[str, Decimal] | None, strategy: layers.Layer) -> bool:
+    """ADR-358 ``adjustments.missed_time_exit`` in force for one strategy through the ONE resolver (ADR-245): True =
+    "Stay quiet". A layer that cannot be read -> False, the alert: telling once is the safe side, a silent miss leaves
+    the user in a trade without knowing."""
+    admin = admin_of(user_values, MISSED_TIME_EXIT)
+    admin_layer: layers.Layer = layers.Unreadable("not read") if admin is None else {MISSED_TIME_EXIT: admin}
+    try:
+        got = layers.resolve(MISSED_TIME_EXIT, admin_layer, user_layer(user_values), strategy)
+    except layers.LayerUnreadable as exc:
+        log.warning("adjustment check: the missed time exit choice could not be read (%s): alerting", exc.code)
+        return False
+    return got.value == MISSED_EXIT_STAY_QUIET
 
 
 def basis_in_force(user_values: Mapping[str, Decimal] | None, strategy: layers.Layer,

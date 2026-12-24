@@ -826,9 +826,8 @@
     },
     {
       "key": "adjustments.missed_time_exit",
-      "offered": false,
       "group": "Adjustment defaults",
-      "label": "If the time exit was missed",
+      "label": "Tell me about a missed time exit",
       "unit": "choice",
       "type": "integer",
       "min": "1",
@@ -838,8 +837,8 @@
         ["1", "Alert me once"],
         ["2", "Stay quiet"]
       ],
-      "what_it_changes": "What to do when the app was off on the time exit day.",
-      "source": "ADR-358, ADR-351; was never typed in code (new in ADR-358)"
+      "what_it_changes": "Whether you get one alert when the app was off on your time exit day. A time exit still alerts on its own day.",
+      "source": "ADR-358, ADR-351; new in ADR-358, read by the time exit check"
     },
     {
       "key": "adjustments.two_expiry_day_basis",

@@ -2011,7 +2011,10 @@ class Worker:
         if since is not None and now >= since:  # ADR-351: the date-time is the alert's identity, never the rule
             for rule in w.body.get("rules", []):
                 if list(rule.get("any_of") or rule.get("all_of") or ()) == [check.TIME_EXIT_TRIGGER]:
-                    mark = f"{since.isoformat()} {now.astimezone(IST).date() > since.date()}"
+                    # ADR-358 "Stay quiet": the passed day is never a new mark, so an open row is left as it was
+                    own = None if self._user_values_read is None else self._user_values.get(w.user_ref)
+                    tells = not check.missed_exit_quiet(own, w.strategy_layer)
+                    mark = f"{since.isoformat()} {tells and now.astimezone(IST).date() > since.date()}"
                     state = alert_gate.rearm_for(state, rule["id"], mark)
         hold = alert_gate.entry_period_end(getattr(w.tracked, "entered_at", None))  # ADR-330 (47)
         new, events = alert_gate.step(state, now=now, preset=preset, readings=readings, entry_hold_until=hold)

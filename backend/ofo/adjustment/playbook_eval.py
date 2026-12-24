@@ -187,6 +187,9 @@ class StrategyState:
     #: holiday list is not known for the days it needs (never assumed a session)
     carry_days: frozenset[str] | None = None
     carry: CarryFigures | None = None  # the carry check's figures; None = not computed (no carry rule due)
+    #: ADR-358 ``adjustments.missed_time_exit`` = "Stay quiet": a dated time exit whose day passed is not met. False is
+    #: the registry default ("Alert me once", ADR-351)
+    missed_exit_quiet: bool = False
     #: T-14's 1% repricing; None = not computed (live mode: ``with_gamma`` fills it in scenario mode only), so T-14
     #: answers ``T14_PENDING`` as before the formula existed
     gamma: GammaFigures | None = None
@@ -650,8 +653,9 @@ def _t10b(c: _Ctx) -> Hit:
                 raise _Missing(f"{P}no_expiry_values")  # "not checked" when the trigger holds no value in ANY stage
             if not is_expiry_day(today, expiry):  # ADR-310 (2)
                 raise _Missing(f"{P}waits_expiry_day", day=expiry)
-        due = time_exit_due(today, hhmm, resolve_on(parts[1], expiry), parts[0])
-        passed = None if parts[1] == ON_EXPIRY else passed_day(today, resolve_on(parts[1], expiry))
+        tell = not c.state.missed_exit_quiet
+        due = time_exit_due(today, hhmm, resolve_on(parts[1], expiry), parts[0], tell_missed=tell)
+        passed = passed_day(today, resolve_on(parts[1], expiry)) if tell and parts[1] != ON_EXPIRY else None
         return Hit("T-10b", hhmm, parts[0], "ge", due, passed_on=passed)
     lim = _limit(c, "T-10b")  # no time exit in the plan: the playbook's stage value
     if not is_expiry_day(today, expiry):  # ADR-310 (2): a time exit with no date of its own acts on expiry day only
@@ -1549,7 +1553,7 @@ def exit_inputs(body: Mapping | None, guards: Mapping | None, state: StrategySta
     if parts is None:
         return ExitInputs(t09, None, state.hhmm)
     on = None if parts[1] == ON_EXPIRY else resolve_on(parts[1], None)
-    return ExitInputs(t09, parts[0], state.hhmm, on)
+    return ExitInputs(t09, parts[0], state.hhmm, on, state.missed_exit_quiet)
 
 
 def _add_day_rules(body: Mapping, state: StrategyState, why: str | None, stage_name: str | None,  # noqa: PLR0913

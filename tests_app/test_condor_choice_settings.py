@@ -27,6 +27,7 @@ from test_user_preferences import PREFS, db  # noqa: E402, F401
 pytestmark = pytest.mark.real_preferences
 
 D = Decimal
+OFFERED = {"adjustments.missed_time_exit"}  # built since (ADR-351)
 KEY = "adjustments.reached_stop_watch"
 NEW = {  # key -> the default (ADR-358)
     KEY: "1", "adjustments.stop_reset_wait_minutes": "5", "adjustments.entry_quiet_minutes": "5",
@@ -44,11 +45,11 @@ def _offer(monkeypatch, key: str) -> None:
     monkeypatch.setattr(registry_mod, "registry", lambda: reg)
 
 
-def test_the_twelve_are_registered_with_their_defaults_and_not_offered():
+def test_the_twelve_are_registered_with_their_defaults_and_only_the_built_ones_are_offered():
     reg = registry_mod.registry()
     assert {k: registry_mod.plain(reg[k].default) for k in NEW} == NEW
-    assert {k for k, s in reg.items() if not s.offered} == set(NEW)
-    assert not set(NEW) & set(store.preference_keys())
+    assert {k for k, s in reg.items() if not s.offered} == set(NEW) - OFFERED
+    assert set(NEW) & set(store.preference_keys()) == OFFERED
 
 
 def test_the_defaults_and_words_say_what_happens_today():
@@ -69,7 +70,7 @@ async def test_an_unoffered_key_is_not_listed_and_a_save_is_refused(db):  # noqa
         reset = await c.post(f"{PREFS}/{KEY}/reset", json={})
         admin_listed = {s["key"] for g in (await c.get("/api/settings")).json()["groups"] for s in g["settings"]}
         admin_saved = await c.post(f"/api/settings/{KEY}", json={"value": "2"})
-    assert not set(NEW) & listed and not set(NEW) & admin_listed
+    assert set(NEW) & listed == OFFERED == set(NEW) & admin_listed
     assert [saved.status_code, reset.status_code, admin_saved.status_code] == [HTTPStatus.NOT_FOUND] * 3
 
 

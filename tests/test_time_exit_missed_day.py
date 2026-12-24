@@ -27,13 +27,14 @@ EXPIRY = D(2026, 12, 29)
 AT = "14:30"
 
 
-def _answers(today, hhmm, on, at=AT):
+def _answers(today, hhmm, on, at=AT, *, quiet=False):
     """(the clock rule T-10b flags, the A-35 time-exit approach is offered) at this clock."""
     sc = load("ADJ-14")
     guard = {"at": at, "on": on}
     body = body_of(sc)
     body = {**body, "guards": {**body.get("guards", {}), "time_exit": guard}}
-    state = replace(state_of(sc), today=today, expiry=EXPIRY, hhmm=hhmm, days_left=(EXPIRY - today).days)
+    state = replace(state_of(sc), today=today, expiry=EXPIRY, hhmm=hhmm, days_left=(EXPIRY - today).days,
+                    missed_exit_quiet=quiet)
     entry = replace(entry_of(sc), today=D(2026, 11, 23), expiry=EXPIRY, hhmm="10:00")
     ev = evaluate(body, state, {}, entry)
     flagged = any(isinstance(r, Flag) and r.rule_id == "T-10b" for r in ev.results)
@@ -87,3 +88,13 @@ def test_the_check_names_the_passed_day(today, hhmm, on, passed):
     ev = evaluate(body, state, {}, entry)
     hits = [h for r in ev.results if isinstance(r, Flag) and r.rule_id == "T-10b" for h in r.members]
     assert [h.passed_on for h in hits if h.passed_on is not None] == ([] if passed is None else [passed])
+
+
+@pytest.mark.parametrize(("today", "hhmm", "on", "due"), [
+    pytest.param(TODAY, "09:20", YESTERDAY, False, id="missed-day"),
+    pytest.param(TODAY, AT, TODAY, True, id="own-day-still-met"),
+    pytest.param(EXPIRY, AT, "expiry", True, id="undated-expiry-day"),
+])
+def test_stay_quiet_silences_a_missed_day_only(today, hhmm, on, due):
+    """ADR-358 ``adjustments.missed_time_exit`` = 2: neither the clock rule nor the A-35 approach."""
+    assert _answers(today, hhmm, on if isinstance(on, str) else on.isoformat(), quiet=True) == (due, due)
