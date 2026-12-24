@@ -180,12 +180,12 @@ def chain_model(chain: Iterable[NormalizedQuote], spot_quote: NormalizedQuote | 
         try:
             vol = implied_vol(em, q.instrument_type, price, q.strike).iv
             exact = greeks_unrounded(em, q.instrument_type, q.strike, vol)
-            shown = [round_greek(v) for v in (exact.delta, exact.gamma, exact.theta, exact.vega)]
+            delta, gamma, theta, vega = (round_greek(v) for v in (exact.delta, exact.gamma, exact.theta, exact.vega))
             left = unit_decay_left_today(em, q.instrument_type, q.strike, vol, decay_until)
         except (ValueError, ArithmeticError):
             continue
-        hidden = exact.gamma if shown[1] == 0 and exact.gamma > 0 else None
-        out[q.instrument_id] = ChainGreeks(vol, *shown, hidden, left, exact)
+        hidden = exact.gamma if gamma == 0 and exact.gamma > 0 else None
+        out[q.instrument_id] = ChainGreeks(vol, delta, gamma, theta, vega, hidden, left, exact)
     return ChainModel(out, "PARITY" if fwd.source == PARITY else "SPOT_FALLBACK", None,
                       None if market_closed else data_label(reading))
 
