@@ -96,7 +96,8 @@ ROUTE_DOOR: dict[str, frozenset[str]] = {
     "ofo_app.background": frozenset({"ofo_app.regime_inputs"}),
 }
 
-# #603 item 2 (R2-2): what a door module got from its chain modules stays inside it. A top-level name that imports one, or
+# #603 item 2 (R2-2): what a door module got from its chain modules stays inside it. A top-level name that
+# imports one, or
 # uses a name that does, is HELD: no other module may import it or reach it as an attribute of the door. These held
 # names, and only these, are shared by design: they hand out ADR-280's numbers, never candles or a history reader.
 DOOR_SHARED: dict[str, frozenset[str]] = {
@@ -767,7 +768,8 @@ _DOOR_SOURCE = (
     "from ofo_app.routes.strategies import get_history_opener\n",
     "from ofo_app.routes.strategies import StrategyRefused, get_history_opener as g\n",
     "from .strategies import get_history_opener\n",
-    "from ofo_app.routes.strategies import wrapper\n",                       # reaches history through the door's own code
+    # reaches history through the door's own code
+    "from ofo_app.routes.strategies import wrapper\n",
     "from ofo_app.routes.strategies import ph\n",                            # the door's module-level chain import
     "from ofo_app.routes.strategies import *\n",
     "from ofo_app.routes import strategies\nstrategies.get_history_opener()\n",

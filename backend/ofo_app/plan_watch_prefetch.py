@@ -160,7 +160,8 @@ _TABLES: dict[str, Table] = {
                   _SUGGESTION_COLS, f"{SID}, id"),
     "dismissed": Table(_SUGGESTION_SELECT,
                        _SUGGESTION_FROM + f"WHERE g.strategy_id {_ANY} AND s.user_ref = :user_ref "  # noqa: S608 constant SQL
-                       "AND s.deleted_at IS NULL AND g.outcome = 'dismissed' AND g.id = (SELECT max(m.id) FROM public.adjustment_suggestions m "
+                       "AND s.deleted_at IS NULL AND g.outcome = 'dismissed' AND g.id = "
+                        "(SELECT max(m.id) FROM public.adjustment_suggestions m "
                        "WHERE m.strategy_id = g.strategy_id AND m.rule_id = g.rule_id) AND NOT EXISTS (SELECT 1 FROM "
                        "jsonb_array_elements(g.timeline) e WHERE e ->> 'event' = 'condition_cleared')",
                        _SUGGESTION_COLS, f"{SID}, id"),

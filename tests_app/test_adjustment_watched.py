@@ -13,7 +13,6 @@ import pytest
 from ofo.adjustment import playbook_eval as pe
 from ofo_app.routes import adjustment_check as route
 
-
 SEED = pathlib.Path(__file__).resolve().parent.parent / "backend" / "ofo" / "adjustment" / "system_playbooks.json"
 
 

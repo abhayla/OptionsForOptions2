@@ -3,11 +3,11 @@
 reached at 121.00."""
 from __future__ import annotations
 
-import pytest
 import datetime
 from decimal import Decimal
 from http import HTTPStatus
 
+import pytest
 from ofo_app import actionable_alerts as aa
 from ofo_app import paper_trigger_store as triggers
 from ofo_app import real_action_store

@@ -87,11 +87,13 @@ async def test_every_zerodha_read_of_the_real_execute_door_follows_a_release(app
     from test_execute_route import (  # noqa: PLC0415
         AT,
         RATES,
-        _post as press,
         _Quotes,
         _Replay,
         _session_for,
         _strategy_one,
+    )
+    from test_execute_route import (
+        _post as press,
     )
     from test_strategy_followups import _ConnMaker  # noqa: PLC0415
     from test_strategy_store import _app, _user  # noqa: PLC0415

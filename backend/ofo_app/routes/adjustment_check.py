@@ -247,7 +247,8 @@ def _quiet_line(rule_id: str, hit: pe.Hit, body: Mapping | None, cheapest: tuple
 
 
 def _as_shown(hit: pe.Hit, body: Mapping | None) -> pe.Hit:
-    """ADR-330 (5)(a): inside a mixed rule T-06 is answered from the plan's rupee loss stop, so it reads as that line."""
+    """ADR-330 (5)(a): inside a mixed rule T-06 is answered from the plan's rupee loss stop, so it reads as that
+    line."""
     if hit.trigger_id == sl.TRIGGER_MAX_LOSS and body is not None and sl.rupee_loss_is_the_stop(body):
         return replace(hit, trigger_id=sl.RUPEE_LOSS_RULE)
     return hit

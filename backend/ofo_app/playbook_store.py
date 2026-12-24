@@ -371,7 +371,8 @@ _CLOSE_SUGGESTION = text(
     "AND s.user_ref = :user_ref AND s.deleted_at IS NULL AND g.outcome = 'open' "
     f"RETURNING {', '.join('g.' + c for c in _SG_COLUMNS.split(', '))}")
 _SUGGESTION_OUTCOME = text("SELECT g.outcome FROM public.adjustment_suggestions g JOIN public.strategies s "
-                           "ON s.id = g.strategy_id WHERE g.id = :id AND s.user_ref = :user_ref AND s.deleted_at IS NULL")
+                           "ON s.id = g.strategy_id WHERE g.id = :id AND s.user_ref = :user_ref "
+                            "AND s.deleted_at IS NULL")
 _OPEN_OF_STRATEGY = text(f"SELECT {', '.join('g.' + c for c in _SG_COLUMNS.split(', '))} "  # noqa: S608 constant
                          "FROM public.adjustment_suggestions g JOIN public.strategies s ON s.id = g.strategy_id "
                          "WHERE g.strategy_id = :strategy_id AND s.user_ref = :user_ref AND s.deleted_at IS NULL "

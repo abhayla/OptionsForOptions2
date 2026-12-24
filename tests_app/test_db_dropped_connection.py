@@ -125,7 +125,8 @@ async def _assert_slot_free_and_next_use_works() -> None:
 
 
 @pytest.mark.parametrize("step", ["statement", "commit"])
-async def test_a_link_that_goes_silent_during_a_statement_or_commit_raises_and_frees_the_slot(proxied, monkeypatch, step):
+async def test_a_link_that_goes_silent_during_a_statement_or_commit_raises_and_frees_the_slot(
+        proxied, monkeypatch, step):
     """#927 item 2: nothing else bounds this wait; the server's statement limit cannot reach a silent link."""
     monkeypatch.setattr(db, "COMMAND_TIMEOUT_S", 1)
 
