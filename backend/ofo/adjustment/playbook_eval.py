@@ -180,6 +180,7 @@ class StrategyState:
     day_open: Decimal | None = None
     prev_close: Decimal | None = None
     adjustments_used: int | None = None
+    basket_count: int | None = None  # ADR-258 / ADR-358: the starting point's number; None = ``adjustments_used``
     expiry_pnl_at_spot: Decimal | None = None  # T-02: whole-trade P&L at expiry if spot stays here
     tighten_percent: Decimal | None = None  # the due day rule's X ("Tighten every trigger by X%")
     prices_fresh: bool | None = None  # T-21: True only when the prices are fresh; None = unknown
@@ -1359,7 +1360,8 @@ def _credit_line_of(state: StrategyState) -> sl.StopInForce | None:
 
 def _after(state: StrategyState) -> int:
     """The adjustment basket a held rule's starting point belongs to (ADR-258 wording); 0 = the entry or unread."""
-    n = state.adjustments_used
+    # ADR-358: the basket number (as the rule memory's starting point): a part exit that does not count is a basket too
+    n = state.adjustments_used if state.basket_count is None else state.basket_count
     return n if isinstance(n, int) and not isinstance(n, bool) and n > 0 else 0
 
 

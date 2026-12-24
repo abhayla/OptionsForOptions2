@@ -416,6 +416,7 @@ APP_MODELS = (
     "ofo_app.routes.adjustment_plan.StopLineOut",
     "ofo_app.routes.adjustment_plan.StopsOut",
     "ofo_app.routes.adjustment_plan.TriggerInForceOut",
+    "ofo_app.routes.adjustment_preferences.PreferenceChoiceOut",
     "ofo_app.routes.adjustment_preferences.PreferenceHistoryOut",
     "ofo_app.routes.adjustment_preferences.PreferenceOut",
     "ofo_app.routes.adjustment_preferences.PreferencesOut",
