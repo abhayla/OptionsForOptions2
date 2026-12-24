@@ -22,7 +22,8 @@ def lose_words(max_loss: Decimal | None, index: str, charges: Decimal | None,
 
 def placed_lose_words(worst: Decimal | None, index: str, charges: Decimal | None,
                       stt_line: ExplanationText | None) -> ExplanationText:
-    """ADR-341, ADR-354 (proposed): the same answer for a PLACED paper trade, from its signed worst result (``None`` =
+    """ADR-341, ADR-354 (proposed): the same answer for a PLACED trade with a paper book (paper, or
+    held at the broker), from its signed worst result (``None`` =
     no fixed limit). Above zero it says that result, as the Max Loss tile does: after the charges with the exercise STT
     that is not in it, or "before charges and taxes" when they are not priced. Else :func:`lose_words` on the loss."""
     if worst is None or worst <= 0:

@@ -914,6 +914,7 @@ issues:
   "#934": S6.7  # deferred: Live data sockets do not check which website is connecting
   "#935": 4b  # deferred: A delisted contract in a running strategy does not raise a reconciliation block (ADR-058, ADR-018)
   "#955": S6.7  # deferred: a changed admin default or a deleted playbook is not checked against the roll settings (ADR-331)
+  "#973": S6.7  # deferred: Live Strategies shows Max Loss from plan prices for app-placed real trades
 
 # Work items whose status is not done.
 work_items:
