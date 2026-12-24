@@ -2,15 +2,17 @@
 the plan of a NEW paper trade. Off (the default) saves no plan, as before. Real paper order route, real stores."""
 from __future__ import annotations
 
+import datetime
 import itertools
 from http import HTTPStatus
 from types import SimpleNamespace
 
 import pytest
-from ofo_app import auto_plan, playbook_store
+from ofo_app import auto_plan, paper_limit, playbook_store
 from ofo_app import user_preferences_store as store
+from ofo_app.routes.outcome import get_answer_clock
 from test_strategy_store import _client
-from test_strategy_tracking import _paper_body, _setup
+from test_strategy_tracking import ANSWERED, _paper_body, _setup
 from test_user_preferences import db  # noqa: F401
 
 pytestmark = pytest.mark.real_preferences
@@ -104,3 +106,84 @@ def test_what_counts_as_the_complete_entry(saved, placed, whole):
     book = [SimpleNamespace(order=SimpleNamespace(contract_id=i, side=a, quantity=q))
             for i, (a, q) in enumerate(placed)]
     assert auto_plan.is_complete_entry(stored, book) is whole
+
+
+def _ticking(app) -> None:
+    """Every order request gets a later time than the one before, as in life: one batch per basket (ADR-255)."""
+    ticks = itertools.count()
+
+    def at():
+        return ANSWERED + datetime.timedelta(seconds=next(ticks))
+    app.dependency_overrides[get_answer_clock] = lambda: at
+
+
+async def _send(c, stored, *orders) -> int:
+    reply = await c.post(f"/paper/strategies/{stored.id}/orders", json={"orders": list(orders)})
+    return reply.status_code
+
+
+def _legs(stored) -> dict[str, list[dict]]:
+    """The condor's orders as "add" orders, by side."""
+    out: dict[str, list[dict]] = {"SELL": [], "BUY": []}
+    for order in _paper_body(stored)["orders"]:
+        out[order["side"]].append({**order, "kind": "add"})
+    return out
+
+
+async def test_a_second_lot_added_leg_by_leg_never_has_its_wings_refused(db):  # noqa: F811
+    app, stored, *_ = await _setup(db)
+    _ticking(app)
+    await store.set_preference(db, stored.user_ref, KEY, "2")
+    legs = _legs(stored)
+    async with _client(app) as c:
+        assert await _send(c, stored, *_paper_body(stored)["orders"]) == HTTPStatus.CREATED  # lot 1: plan, max 2
+        assert await playbook_store.plan_for(db, stored.user_ref, stored.id) is not None
+        for n, order in enumerate([*legs["SELL"], *legs["BUY"]]):
+            assert await _send(c, stored, order) == HTTPStatus.CREATED, n
+
+
+async def test_at_the_maximum_only_a_bought_leg_that_covers_goes_through(db):  # noqa: F811
+    app, stored, *_ = await _setup(db)
+    _ticking(app)
+    await store.set_preference(db, stored.user_ref, KEY, "2")
+    legs = _legs(stored)
+    wing, sold = legs["BUY"][0], legs["SELL"][0]
+    async with _client(app) as c:
+        assert await _send(c, stored, *_paper_body(stored)["orders"]) == HTTPStatus.CREATED
+        assert await _send(c, stored, wing) == HTTPStatus.CREATED  # adjustment 1: nothing uncovered
+        assert await _send(c, stored, legs["BUY"][1]) == HTTPStatus.CREATED  # adjustment 2: the maximum
+        assert await _send(c, stored, wing) == HTTPStatus.UNPROCESSABLE_ENTITY  # nothing uncovered
+        assert await _send(c, stored, sold) == HTTPStatus.UNPROCESSABLE_ENTITY  # a sale adds risk
+        buy_back = {**sold, "side": "BUY", "price": "10.00", "kind": "exit"}  # the store's only way to buy back
+        assert await _send(c, stored, buy_back) == HTTPStatus.CREATED
+
+
+def _option(kind: str, strike: int, day: int = 29):
+    contract = SimpleNamespace(instrument_type=kind, strike=strike, expiry=datetime.date(2026, 10, day))
+    return SimpleNamespace(stored=SimpleNamespace(listed=SimpleNamespace(contract=contract)))
+
+
+#: contract id -> option: 1 sold 24000 CE, 2 24200 CE, 3 23800 CE, 4 next expiry CE, 5 PE, 6 sold 23000 PE, 7 22800 PE
+_FOUND = {1: _option("CE", 24000), 2: _option("CE", 24200), 3: _option("CE", 23800), 4: _option("CE", 24200, 30),
+          5: _option("PE", 24200), 6: _option("PE", 23000), 7: _option("PE", 22800)}
+
+
+@pytest.mark.parametrize(("held", "orders", "reduces"), [
+    ({1: -65}, [(2, "BUY", 65)], True),
+    ({1: -65}, [(2, "BUY", 130)], False),  # one lot more than is uncovered
+    ({1: -65, 2: 65}, [(2, "BUY", 65)], False),  # already covered
+    ({1: -130, 2: 65}, [(2, "BUY", 65)], True),
+    ({1: -65}, [(3, "BUY", 65)], False),  # nearer the money than the sold call: not its wing
+    ({1: -65}, [(4, "BUY", 65)], False),  # another expiry
+    ({1: -65}, [(5, "BUY", 65)], False),  # the other type
+    ({6: -65}, [(7, "BUY", 65)], True),
+    ({6: -65}, [(5, "BUY", 65)], False),  # a put above the sold put
+    ({1: -65}, [(1, "BUY", 65)], True),  # buy back
+    ({1: -65}, [(2, "SELL", 65)], False),
+    ({1: -65}, [(2, "BUY", 65), (1, "SELL", 65)], False),  # a sale in the basket
+    ({1: -65}, [(2, "BUY", 65), (2, "BUY", 65)], False),  # the second unit covers nothing
+])
+def test_which_baskets_only_reduce_risk(held, orders, reduces):
+    had = [SimpleNamespace(contract_id=c, side="BUY" if q > 0 else "SELL", quantity=abs(q)) for c, q in held.items()]
+    new = [SimpleNamespace(contract_id=c, side=s, quantity=q) for c, s, q in orders]
+    assert paper_limit.only_reduces_risk(had, new, _FOUND) is reduces

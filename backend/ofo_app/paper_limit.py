@@ -78,6 +78,9 @@ async def check_adjustment_limit(db: Any, user_ref: str, strategy_id: int,  # no
         return  # a full exit of the whole strategy is always allowed, even when the history cannot be read
     found = {c.contract_id: c for c in await tracked_contracts.resolve(
         db, sorted({o.order.contract_id for o in existing} | {o.contract_id for o in new}))}
+    if any(o.kind not in paper_store.REDUCING_KINDS for o in new) and only_reduces_risk(
+            [o.order for o in existing], new, found):
+        return  # ADR-358: a wing or a buy-back is never refused, for any user
     is_option = _is_option(found)
     before = await counted_adjustments(db, user_ref, existing, is_option)
     after = await counted_adjustments(db, user_ref, after_orders, is_option)
@@ -90,6 +93,47 @@ async def check_adjustment_limit(db: Any, user_ref: str, strategy_id: int,  # no
         # ADR-318 (5): at the maximum a basket of reducing orders is accepted (paper_store.place already refused any
         # that exceeds the open quantity); one that opens or adds to a leg is refused with the approaches list's reason
         raise StrategyRefused("paper_adjustment_limit", message=render("paper_adjustment_limit", limit=limit))
+
+
+def only_reduces_risk(held: Sequence[Any], new: Sequence[Any], found: Mapping[int, Any]) -> bool:
+    """ADR-358: every order of the basket is a BUY that only lowers risk: it buys back a sold leg, or it is a wing for
+    a sold leg nothing covers yet (same type and expiry; a call at or above the sold call, a put at or below the sold
+    put), up to that quantity. Judged in order, each over what the ones before it left. A sale, a unit that covers
+    nothing or a contract that cannot be read -> False (the adjustment limit judges the basket as before). Pure."""
+    net: dict[int, int] = {}
+    for o in held:
+        net[o.contract_id] = net.get(o.contract_id, 0) + _signed(o)
+    for o in new:
+        if o.side != "BUY":
+            return False
+        rest = o.quantity - min(o.quantity, max(0, -net.get(o.contract_id, 0)))  # the part that is not a buy-back
+        covered = _covered(net, found)
+        net[o.contract_id] = net.get(o.contract_id, 0) + o.quantity
+        if rest and (covered is None or _covered(net, found) != covered + rest):
+            return False
+    return bool(new)
+
+
+def _covered(net: Mapping[int, int], found: Mapping[int, Any]) -> int | None:
+    """The most sold units that bought options cover, one for one; None = a contract cannot be read."""
+    legs = []
+    for cid, units in net.items():
+        stored = None if cid not in found else found[cid].stored
+        if stored is None:
+            return None
+        c = stored.listed.contract
+        if units and c.instrument_type in _OPTION_TYPES:
+            # walked from the money outwards, a sale before a buy at the same strike
+            away = c.strike if c.instrument_type == Instrument.CE.value else -c.strike
+            legs.append(((c.instrument_type, c.expiry), away, units > 0, abs(units)))
+    covered, open_sold = 0, {}
+    for group, _away, bought, units in sorted(legs):
+        if not bought:
+            open_sold[group] = open_sold.get(group, 0) + units
+            continue
+        used = min(units, open_sold.get(group, 0))
+        covered, open_sold[group] = covered + used, open_sold.get(group, 0) - used
+    return covered
 
 
 def _is_option(found: Mapping[int, Any]) -> Any:
