@@ -3,6 +3,7 @@ sentence saying it is not a limit, and its Max loss / Max profit cells are the A
 estimate. A one-expiry reply carries neither."""
 from __future__ import annotations
 
+import datetime
 from decimal import Decimal as D
 from types import SimpleNamespace
 
@@ -33,6 +34,8 @@ def test_two_expiry_column_shows_the_cannot_be_estimated_text_not_a_number(cell)
     col = SimpleNamespace(whole=None, near=object(), charges_known=True, no_whole_reason="x")
     rows = _Rows.__new__(_Rows)
     rows.col = col
+    rows.b = SimpleNamespace(after=())  # ADR-364 (5) reads the legs for the no-cover line; none here
+    rows.ctx = SimpleNamespace(position=SimpleNamespace(underlying="NIFTY", today=datetime.date(2026, 11, 2)))
     out = getattr(rows, cell)()
     key = "mixed_expiry_worst_case" if cell == "max_loss" else "summary_make_mixed_expiry"
     assert out.value is None
