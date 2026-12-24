@@ -1,9 +1,15 @@
 """ADR-330 (71): on paper, an exit that would leave a sold lot without its bought lot is refused, naming it."""
 from __future__ import annotations
 
+import datetime
+import json
 from http import HTTPStatus
 
+import pytest
+from ofo.engine.legs import Instrument
 from ofo.errors.templates import render
+from ofo.timeutil import IST
+from ofo_app.paper_limit import cannot_be_traded
 from sqlalchemy import text
 from test_held_entry import _held_body, _setup
 from test_real_held_condor_1222 import _order, _position, _post_orders, broker  # noqa: F401 - fixture
@@ -110,3 +116,51 @@ async def test_closing_one_spread_beside_a_sale_that_was_already_bare_is_stored(
         "AND c.id <> ALL(:ids) ORDER BY c.strike LIMIT 1"), {"sold": ids[sold], "ids": list(ids)})).scalar_one()
     await _post_orders(app, stored.id, [{**_order(stored, ids, sold, "add"), "contract_id": int(other)}])
     await _post_orders(app, stored.id, [_order(stored, ids, sold, "exit"), _order(stored, ids, bought, "exit")])
+
+
+@pytest.mark.parametrize("kind", ["held", "sent"])
+async def test_an_exit_already_made_is_warned_with_the_leg_and_lots_then_stored(db, broker, kind):  # noqa: F811
+    app, stored, ids = await _position(db, kind)
+    sold, bought = _legs(stored)
+    wing = [_order(stored, ids, bought, "exit")]
+    async with _client(app) as c:
+        url = f"/paper/strategies/{stored.id}/exit-risk"
+        warned = (await c.get(url, params={"orders": json.dumps(wing)})).json()
+        safe = (await c.get(url, params={"orders": json.dumps([_order(stored, ids, sold, "exit"), *wing])})).json()
+    assert warned["state"] == "yes", warned
+    assert "no bought option protecting them: 1, on NIFTY" in warned["warning_text"]
+    assert "recorded" not in warned["warning_text"]  # a sent exit can still be refused on price: no promise
+    assert ("No fixed maximum" in warned["warning_text"]) is (kind == "held"), warned["warning_text"]
+    assert "no bought option protecting" not in (safe.get("warning_text") or "")
+    await _post_orders(app, stored.id, wing)  # warned, never refused
+
+
+@pytest.mark.parametrize("gone", [f"{flag} = TRUE, currently_listed = FALSE" for flag in ("delisted", "retired")])
+async def test_a_sold_leg_that_can_no_longer_be_traded_never_blocks_its_wing(db, broker, gone):  # noqa: F811
+    """A calendar's near leg past its expiry, waiting for settlement: the user cannot exit it, only the far one."""
+    app, stored, ids = await _paper(db)
+    sold, bought = _legs(stored)
+    await db.execute(text(f"UPDATE public.catalogue_contracts SET {gone} WHERE id = :id"),  # noqa: S608 - two literals
+                     {"id": ids[sold]})
+    await _post_orders(app, stored.id, [_order(stored, ids, bought, "exit")])
+
+
+async def test_a_new_bare_sale_of_one_type_does_not_refuse_an_exit_of_the_other(db, broker):  # noqa: F811
+    app, stored, ids = await _paper(db)
+    sold, bought = _legs(stored)
+    other_sold = next(i for i, x in enumerate(stored.saved.definition.legs)
+                      if x.action.value == "SELL" and i != sold)
+    strike = (await db.execute(text(
+        "SELECT id FROM public.catalogue_contracts c WHERE EXISTS (SELECT 1 FROM public.catalogue_contracts s "
+        "WHERE s.id = :sold AND c.name = s.name AND c.expiry = s.expiry AND c.instrument_type = s.instrument_type) "
+        "AND c.id <> ALL(:ids) ORDER BY c.strike LIMIT 1"),
+        {"sold": ids[other_sold], "ids": list(ids)})).scalar_one()
+    sale = {**_order(stored, ids, other_sold, "add"), "contract_id": int(strike)}
+    await _post_orders(app, stored.id, [sale, _order(stored, ids, sold, "exit"), _order(stored, ids, bought, "exit")])
+
+
+def test_a_contract_past_its_expiry_cannot_be_traded_even_while_the_catalogue_still_holds_it():
+    key = ("NIFTY", Instrument.CE, None, datetime.date(2026, 10, 13))
+    assert cannot_be_traded("live", key, datetime.datetime(2026, 10, 14, 10, 0, tzinfo=IST))
+    assert not cannot_be_traded("live", key, datetime.datetime(2026, 10, 13, 10, 0, tzinfo=IST))
+    assert cannot_be_traded("contract_delisted", key, datetime.datetime(2026, 10, 12, 10, 0, tzinfo=IST))

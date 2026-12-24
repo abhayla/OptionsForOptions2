@@ -231,7 +231,7 @@ const compactReasons = (g) => {
   const keep = pausedOnce(out.map((o) => o.text))
   return out.filter((o) => !quiet(o.text)).filter((o, i) => keep.includes(o.text) && out.findIndex((x) => x.text === o.text) === i)
 }
-const props = defineProps({ compact: { type: Boolean, default: false }, headlineAbove: { type: Boolean, default: false }, exitOnlyFor: { type: String, default: null }, exitAlertId: { type: Number, default: null }, exitLeg: { type: Number, default: null }, noticeUp: { type: Boolean, default: false }, only: { type: String, default: null } })
+const props = defineProps({ compact: { type: Boolean, default: false }, headlineAbove: { type: Boolean, default: false }, exitOnlyFor: { type: String, default: null }, exitAlertId: { type: Number, default: null }, exitLeg: { type: [Number, Array], default: null }, noticeUp: { type: Boolean, default: false }, only: { type: String, default: null } })
 const emit = defineEmits(['summary', 'exit-closed', 'exit-done', 'exit-placed', 'exit-read-stored', 'exit-not-opened'])
 let exitForPending = props.exitOnlyFor
 // GC-TRACK1 k27: the OPEN leg count; an unreadable open_count shows nothing (never the total). "open" only when closed ones exist.
@@ -536,7 +536,7 @@ function openStopsFromLink() {
 const cards = {} // the drawn card element of each group, by strategy id (a function ref)
 const scrollTo = ref(null) // the strategy id whose card is scrolled to once it is drawn
 watch(scrollTo, (id) => { if (id !== null) { cards[id]?.scrollIntoView?.({ block: 'start' }); scrollTo.value = null } }, { flush: 'post' })
-const isExitLeg = (contractId) => props.exitLeg === null || String(contractId) === String(props.exitLeg)
+const isExitLeg = (contractId) => props.exitLeg === null || [props.exitLeg].flat().map(String).includes(String(contractId))
 function openExitFromLink(id) {
   if (id === null) return // no new request: an earlier note stays until the user leaves
   linkedId.value = id
