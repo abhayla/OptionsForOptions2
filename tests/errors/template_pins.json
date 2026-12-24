@@ -5307,6 +5307,10 @@
     "sha256": "aeb0df8b64dedc412dcce208384a1d05c8278f8dd6192a3e9fcbc23e1839f7c5",
     "reviewed": "pending owner read"
   },
+  "explanation:monitoring_watcher_running": {
+    "sha256": "eccf81507928a239a86608c43dba5d1ab474e37709949a219884646892237a9e",
+    "reviewed": "pending owner read"
+  },
   "explanation:monitoring_why_workers_down": {
     "sha256": "1aa2ee668fb23640e3a241022d651f2cbb260071791d9d3f4754769a8d6abcd8",
     "reviewed": "pending owner read"

@@ -232,7 +232,7 @@ const compactReasons = (g) => {
   return out.filter((o) => !quiet(o.text)).filter((o, i) => keep.includes(o.text) && out.findIndex((x) => x.text === o.text) === i)
 }
 const props = defineProps({ compact: { type: Boolean, default: false }, headlineAbove: { type: Boolean, default: false }, exitOnlyFor: { type: String, default: null }, exitAlertId: { type: Number, default: null }, noticeUp: { type: Boolean, default: false }, only: { type: String, default: null } })
-const emit = defineEmits(['summary', 'exit-closed', 'exit-done', 'exit-placed', 'exit-not-opened'])
+const emit = defineEmits(['summary', 'exit-closed', 'exit-done', 'exit-placed', 'exit-not-opened', 'watcher'])
 let exitForPending = props.exitOnlyFor
 // GC-TRACK1 k27: the OPEN leg count; an unreadable open_count shows nothing (never the total). "open" only when closed ones exist.
 const legsText = (g) => {
@@ -320,6 +320,7 @@ const shown = computed(() => visibleGroups(items.value ?? [], showClosed.value))
 const listed = computed(() => shown.value.filter(inFilter)) // ADR-330 (80): the cards the Positions filter draws
 const unwatched = (id) => monitoring.entryOf(id)?.watch_state !== 'active' // no answer yet = not watched (issue 627)
 const monitoring = useMonitoringState(() => shown.value.filter((g) => g.openCount).map((g) => g.id)) // Lane Y item 1: one read for every open row
+watch(() => [monitoring.asking.value, monitoring.watcherLine.value], ([asking, line]) => emit('watcher', { asking, line }), { immediate: true }) // ADR-340: the page says the line once
 const errorParts = ref(null)
 // D-05 r3: a failed or unreadable refresh with a list on screen: figures paused, no exit from old prices
 const { readOk } = usePriceFreshness({ readFailed: errorParts, held: items })

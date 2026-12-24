@@ -7747,10 +7747,20 @@
             },
             "title": "Strategies",
             "type": "array"
+          },
+          "watcher_line": {
+            "anyOf": [
+              {},
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Watcher Line"
           }
         },
         "required": [
-          "strategies"
+          "strategies",
+          "watcher_line"
         ],
         "title": "MonitoringListOut",
         "type": "object"

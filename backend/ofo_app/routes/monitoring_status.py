@@ -8,6 +8,8 @@ catalogue; the page prints them. The page asks for the ids it shows (``?ids=1,2`
 Answer states: active -> no badge, ``since_text`` only; paused -> badge, health dot word, reason sentence, since;
 a running trade the worker does not name, a heartbeat older than 2 minutes, an unreadable snapshot -> paused, "Not being
 watched"; an unknown status or reason code -> paused (fail closed, never healthy); no running trades -> empty list.
+``watcher_line`` (ADR-340, PROPOSED): one plain line, with the worker's own heartbeat time, ONLY while that beat is fresh
+and no asked trade says the worker or its exit checks cannot be trusted; None in every other case.
 Writes nothing. Suggest-only (ADR-003)."""
 from __future__ import annotations
 
@@ -47,6 +49,36 @@ class MonitoringOut(ApiModel):
 
 class MonitoringListOut(ApiModel):
     strategies: list[MonitoringOut]
+    watcher_line: CatalogueText | None
+
+
+#: a trade paused for one of these puts the watcher itself in doubt, so no "running" line is said beside it
+_DOUBT_REASONS = frozenset({ms.WORKERS_DOWN, ms.NO_BUS, ms.STATE_UNREADABLE})
+_DOUBT_WHYS = frozenset({ms.INDEX_EXITS_NOT_RUN, ms.EXITS_NOT_CHECKED_YET, ms.BOOK_NOT_READ})
+
+
+async def read_beat(now: datetime.datetime) -> datetime.datetime | None:
+    """The worker's own heartbeat time, only while it is fresh (REQ-115 AC-6); None for no bus (no worker), an absent,
+    late, unreadable or future stamp, or a store that cannot answer. The seam a test replaces."""
+    if feed_mode.feed_mode() != feed_mode.BUS:
+        return None
+    client = feed_bus.new_client(feed_mode.redis_url())
+    try:
+        raw = await client.get(feed_bus.heartbeat_key())
+    except Exception as exc:  # noqa: BLE001 - cannot read is never "running"
+        log.warning("worker heartbeat could not be read: %s", type(exc).__name__)
+        return None
+    finally:
+        await client.aclose()  # type: ignore[attr-defined]
+    if feed_bus.judge_heartbeat(raw, now) != feed_bus.FRESH:
+        return None
+    return datetime.datetime.fromisoformat(raw.decode() if isinstance(raw, bytes) else raw)
+
+
+def watcher_line(beat: datetime.datetime | None, found: Mapping[int, ms.Entry]) -> str | None:
+    if beat is None or any(e.reason in _DOUBT_REASONS or e.why in _DOUBT_WHYS for e in found.values()):
+        return None
+    return render_explanation("monitoring_watcher_running", time=beat)
 
 
 def compose(found: Mapping[int, ms.Entry], ids: list[int], now: datetime.datetime,
@@ -93,6 +125,10 @@ Reader = Any
 
 async def get_reader() -> Reader:
     return read_found
+
+
+async def get_beat() -> Reader:
+    return read_beat
 
 
 async def reader_now(db: Any) -> datetime.datetime:
@@ -145,11 +181,13 @@ async def unplanned_of(db: Any, user_ref: str, found: Mapping[int, ms.Entry], id
 
 @router.get("/api/monitoring-state", response_model=MonitoringListOut)
 async def monitoring_state(db: Annotated[Any, Depends(get_db)], reader: Annotated[Reader, Depends(get_reader)],
+                           beat_of: Annotated[Reader, Depends(get_beat)],
                            user_ref: Annotated[str, Depends(current_user_ref)],
                            ids: str = "") -> MonitoringListOut:
     ask = parse_ids(ids)
     if not ask:
-        return MonitoringListOut(strategies=[])
+        return MonitoringListOut(strategies=[], watcher_line=None)
     now = await reader_now(db)
     found = await reader(ask, now)
-    return MonitoringListOut(strategies=compose(found, ask, now, await unplanned_of(db, user_ref, found, ask)))
+    return MonitoringListOut(strategies=compose(found, ask, now, await unplanned_of(db, user_ref, found, ask)),
+                             watcher_line=watcher_line(await beat_of(now), found))
