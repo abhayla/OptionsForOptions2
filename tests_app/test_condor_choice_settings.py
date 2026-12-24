@@ -19,7 +19,7 @@ from ofo import settings as registry_mod  # noqa: E402
 from ofo.settings import layers  # noqa: E402
 from ofo_app import settings_store  # noqa: E402
 from ofo_app import user_preferences_store as store  # noqa: E402
-from ofo_app.paper_monitor import REARM_AFTER  # noqa: E402
+from ofo_app.real_action_store import DEFAULT_RESET_WAIT  # noqa: E402
 from test_strategy_store import _client  # noqa: E402
 from test_strategy_tracking import _setup  # noqa: E402
 from test_user_preferences import PREFS, db  # noqa: E402, F401
@@ -44,11 +44,15 @@ def _offer(monkeypatch, key: str) -> None:
     monkeypatch.setattr(registry_mod, "registry", lambda: reg)
 
 
-def test_the_twelve_are_registered_with_their_defaults_and_not_offered():
+#: built, so offered: each building change adds its key here
+BUILT = {"adjustments.stop_reset_wait_minutes"}
+
+
+def test_the_twelve_are_registered_with_their_defaults_and_only_the_built_ones_are_offered():
     reg = registry_mod.registry()
     assert {k: registry_mod.plain(reg[k].default) for k in NEW} == NEW
-    assert {k for k, s in reg.items() if not s.offered} == set(NEW)
-    assert not set(NEW) & set(store.preference_keys())
+    assert {k for k, s in reg.items() if not s.offered} == set(NEW) - BUILT
+    assert set(NEW) & set(store.preference_keys()) == BUILT
 
 
 def test_the_defaults_follow_the_accepted_decisions_and_the_words_say_what_happens():
@@ -58,7 +62,7 @@ def test_the_defaults_follow_the_accepted_decisions_and_the_words_say_what_happe
     assert words["adjustments.stop_closes_wing"] == "Ticked"  # ADR-257 (accepted)
     assert "A stop already saved is not changed" in reg["adjustments.stop_closes_wing"].what_it_changes
     wait = reg["adjustments.stop_reset_wait_minutes"]
-    assert wait.default == D(REARM_AFTER.seconds // 60)
+    assert wait.default == D(DEFAULT_RESET_WAIT.seconds // 60)
     assert "After you answer continue there is no wait" in wait.what_it_changes
 
 
@@ -70,7 +74,7 @@ async def test_an_unoffered_key_is_not_listed_and_a_save_is_refused(db):  # noqa
         reset = await c.post(f"{PREFS}/{KEY}/reset", json={})
         admin_listed = {s["key"] for g in (await c.get("/api/settings")).json()["groups"] for s in g["settings"]}
         admin_saved = await c.post(f"/api/settings/{KEY}", json={"value": "2"})
-    assert not set(NEW) & listed and not set(NEW) & admin_listed
+    assert set(NEW) & listed == BUILT and set(NEW) & admin_listed == BUILT
     assert [saved.status_code, reset.status_code, admin_saved.status_code] == [HTTPStatus.NOT_FOUND] * 3
 
 

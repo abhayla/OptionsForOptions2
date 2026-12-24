@@ -3701,6 +3701,8 @@ INVENTORY = (
     'FIELD TriggersOut.triggers[].underlying: None',
     'FIELD TriggersOut.triggers[].waiting: bool',
     'FIELD TriggersOut.triggers[].waiting_continued: bool',
+    'FIELD TriggersOut.triggers[].waiting_minutes: None',
+    'FIELD TriggersOut.triggers[].waiting_minutes: int',
     'FIELD TypesOut.types[].active_id: int',
     'FIELD TypesOut.types[].has_system: bool',
     'FIELD TypesOut.types[].key: Identifier',

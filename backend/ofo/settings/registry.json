@@ -800,7 +800,6 @@
     },
     {
       "key": "adjustments.stop_reset_wait_minutes",
-      "offered": false,
       "group": "Adjustment defaults",
       "label": "Minutes an unanswered reached stop waits",
       "unit": "minutes",
@@ -808,8 +807,8 @@
       "min": "0",
       "max": "375",
       "default": "5",
-      "what_it_changes": "On a typed-in position, the minutes a reached stop waits for your answer before it can be set again. After you answer continue there is no wait. In both cases it is set again only once the price is back across its level.",
-      "source": "ADR-358, ADR-330 (70), ADR-333 (1); was never a setting (the 5 minutes are still typed in code as REARM_AFTER in ofo_app/paper_monitor.py)"
+      "what_it_changes": "On a typed-in position, the minutes a reached stop waits for your answer before it can be set again. After you answer continue there is no wait. In both cases it is set again only once the price is back across its level. While it waits, that stop is not watching.",
+      "source": "ADR-358, ADR-330 (70), ADR-333 (1); was 5 minutes typed in code; read per user by ofo_app/real_action_store.reset_wait (a value that cannot be read is 5)"
     },
     {
       "key": "adjustments.entry_quiet_minutes",

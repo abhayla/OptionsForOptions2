@@ -15,6 +15,7 @@ from __future__ import annotations
 import dataclasses
 import datetime
 import json
+import logging
 from collections.abc import Mapping, Sequence
 from decimal import Decimal
 from typing import Any, Final, Literal
@@ -28,6 +29,9 @@ from ofo_app.api_models import ApiModel, CatalogueText, Money
 ACTIONS: Final = ("open", "add", "exit", "stop", "stop_fired")
 #: the order kinds a user door can store as a record (the others are the server's own kinds)
 USER_ACTIONS: Final = frozenset({"open", "add", "exit"})
+#: ADR-330 (70): the wait of an unanswered reached stop when the user's own value (``reset_wait``) cannot be read
+DEFAULT_RESET_WAIT: Final = datetime.timedelta(minutes=5)
+_LOG = logging.getLogger(__name__)
 
 _INSERT = text(
     "INSERT INTO public.real_action_records (user_ref, strategy_id, action, legs, reason, trigger_id, request_key, "
@@ -315,6 +319,23 @@ async def waiting(conn: Any, strategy_id: int | None = None, *, closed_too: bool
             r.since if seen is None else max(seen.since, r.since),
             bool(r.continued) and (seen is None or seen.continued))
     return list(found.values())
+
+
+async def reset_wait(conn: Any, user_ref: str) -> datetime.timedelta:
+    """ADR-358: this user's ``adjustments.stop_reset_wait_minutes`` (own value, else the admin default): how long an
+    UNANSWERED reached stop waits before it can be set again. A value that is missing, refused or unreadable is
+    ``DEFAULT_RESET_WAIT`` (today's 5 minutes). The savepoint keeps a failed read from spoiling the caller's
+    transaction: it never stops the reload that watches every other stop."""
+    from ofo.adjustment.preferences import STOP_RESET_WAIT_MINUTES  # noqa: PLC0415
+
+    from ofo_app import user_preferences_store  # noqa: PLC0415
+    try:
+        async with conn.begin_nested():
+            values = await user_preferences_store.values_for(conn, user_ref)
+        return datetime.timedelta(minutes=int(values[STOP_RESET_WAIT_MINUTES]))
+    except Exception:  # noqa: BLE001 - any unreadable value is the default, and is said in the log
+        _LOG.warning("the stop reset wait could not be read; the default is used", exc_info=True)
+        return DEFAULT_RESET_WAIT
 
 
 async def disarm_closed(conn: Any, strategy_id: int, still: Mapping[int, tuple[str, int]]) -> list[Any]:

@@ -18513,6 +18513,17 @@
             "default": false,
             "title": "Waiting Continued",
             "type": "boolean"
+          },
+          "waiting_minutes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Waiting Minutes"
           }
         },
         "required": [

@@ -73,7 +73,10 @@ const isExit = (t) => t.kind === 'conditional_exit'
 const waitingOf = (match) => (triggers.value ?? []).filter((t) => t.waiting === true && match(t))
 // once every one of them is answered, only the price is waited for (pending owner read)
 const againText = (list, what) => {
-  const when = list.every((t) => t.waiting_continued === true) ? 'once' : 'once you continue (or after 5 minutes) and'
+  // ADR-358: the user's own wait, as the server sends it; 0 = only the price is waited for
+  const minutes = list[0].waiting_minutes ?? 5
+  const when = minutes === 0 || list.every((t) => t.waiting_continued === true)
+    ? 'once' : `once you continue (or after ${minutes} ${minutes === 1 ? 'minute' : 'minutes'}) and`
   return list.length === 1
     ? `It is set again ${when} ${what} is ${list[0].direction === 'above' ? 'below' : 'above'} ${list[0].level_text}.`
     : `Each is set again ${when} ${what} is back across its level: ${list.map((t) => `${t.direction} ${t.level_text}`).join(', ')}.`
