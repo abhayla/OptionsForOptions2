@@ -351,12 +351,19 @@ def entry_batch(orders: Any) -> list[Any]:
     return [o for o in orders if o.order.placed_at == first]
 
 
-def book_before(orders: Any, found: Mapping[int, Any],
-                at: datetime.datetime) -> tuple[str, list[PositionLeg], Decimal] | None:
-    """(underlying, open option legs, booked P&L) of the book as it stood just before ``at``: the orders placed
-    earlier, netted as ``_tracked_on`` nets them (a roll's booked legs included). No earlier order, nothing open or a
-    book that cannot be read -> None."""
-    earlier = [o for o in orders if o.order.placed_at < at]
+def book_before(orders: Any, found: Mapping[int, Any], at: datetime.datetime,
+                closing: set[int]) -> tuple[str, list[PositionLeg], Decimal] | None:
+    """(underlying, open option legs, booked P&L) of the book as it stood just before the closing request: its time
+    ``at`` and ``closing``, the order ids it stored (``paper_store.same_request_ids``). Before it: the orders placed
+    earlier, and those of the same time written by an earlier request (a lower id), netted as ``_tracked_on`` nets
+    them (a roll's booked legs included). The closing request holds an order that does not reduce (requests cannot be
+    told apart), no earlier order, nothing open or a book that cannot be read -> None."""
+    ours = [o for o in orders if o.id in closing and o.order.placed_at == at]
+    if not ours or any(o.order.kind not in _CLOSING_KINDS for o in ours):
+        return None
+    last = max(o.id for o in ours)
+    earlier = [o for o in orders
+               if o.order.placed_at < at or (o.order.placed_at == at and o.id not in closing and o.id < last)]
     if not earlier:
         return None
     try:

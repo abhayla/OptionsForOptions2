@@ -36,7 +36,7 @@ def closing_order(orders: Sequence[Any]) -> tuple[Ending | None, datetime.dateti
     reducing = [o.order for o in orders if o.order.kind in paper_store.REDUCING_KINDS]
     if not reducing:
         return None, None
-    last = max(reducing, key=lambda o: o.placed_at)
+    last = max(reversed(reducing), key=lambda o: o.placed_at)  # equal times: the last one stored
     return _ENDING.get(last.kind), last.placed_at
 
 
@@ -90,7 +90,10 @@ async def _percent_target_at_close(db: Any, body: Any, orders: Sequence[Any],
     is not known."""
     found = {c.contract_id: c for c in await tracked_contracts.resolve(
         db, sorted({o.order.contract_id for o in orders}))}
-    before = readers.book_before(orders, found, closed_at)
+    closer = max((o for o in orders if o.order.kind in paper_store.REDUCING_KINDS and o.order.placed_at == closed_at),
+                 key=lambda o: o.id)
+    closing = await paper_store.same_request_ids(db, closer.strategy_id, closer.id)
+    before = readers.book_before(orders, found, closed_at, closing)
     if before is None:
         return None
     underlying, legs, booked = before
