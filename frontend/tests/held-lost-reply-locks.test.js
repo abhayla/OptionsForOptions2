@@ -103,7 +103,7 @@ describe.each([
     await wait(30000)
     expect(exitLockFor(1)).toBeNull()
     expect(dialog(w).props('open')).toBe(false)
-    if (props.exitOnlyFor) return expect(w.emitted('exit-placed')).toHaveLength(1)
+    if (props.exitOnlyFor) return expect([w.emitted('exit-read-stored')?.length, w.emitted('exit-placed')]).toEqual([1, undefined]) // the server answered that alert with the order
     answers[`POST ${URL}`] = stored
     await ask(w)
     await fill(w, 1)
