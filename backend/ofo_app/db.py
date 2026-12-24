@@ -8,6 +8,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import threading
+import time
 from collections.abc import AsyncIterator, Callable
 from functools import lru_cache
 from typing import Any
@@ -43,9 +44,13 @@ CONNECT_TIMEOUT_S, PING_TIMEOUT_S = 10, 5
 #: one operation here but each row has its own server limit, so a batch can reach this on a healthy link: it is then
 #: cancelled on the server (``_abort_unanswered``).
 COMMAND_TIMEOUT_S = 35
-#: seconds the cancel request for a given-up connection may take to reach the server. No caller waits for it; a process
-#: that is exiting does, so this is also the most a silent link adds to an exit
+#: seconds the cancel request for a given-up connection may take to reach the server, not counting the look-up of the
+#: host name: that runs inline on the thread's loop, so this limit cannot end it. No caller waits for the request; an
+#: interpreter that exits normally joins its thread
 CANCEL_SEND_TIMEOUT_S = 10
+#: seconds ``close_db`` waits, in all, for the cancel requests still on their way. A process ended by a signal joins no
+#: thread (uvicorn raises SIGTERM again after its shutdown), so what is not sent by then is lost
+CLOSE_CANCEL_WAIT_S = 5
 #: cancel requests on their way at once, each on a thread of its own; far above the connections one process holds
 CANCEL_THREADS_MAX = 32
 CANCEL_THREAD_NAME = "ofo-pg-cancel"
@@ -200,7 +205,6 @@ def _install_query_counter(engine: object) -> None:
     each one (a test-only stand-in for a slow link: the PC measured about 134 ms per query). Never active outside a
     test."""
     import os  # noqa: PLC0415
-    import time  # noqa: PLC0415
 
     from sqlalchemy import event  # noqa: PLC0415
 
@@ -247,9 +251,22 @@ async def get_db() -> AsyncIterator[AsyncSession]:
             await session.close()
 
 
+def _join_cancel_threads(limit: float) -> int:
+    """Blocks until no cancel thread is left, at most ``limit`` seconds in all; returns how many still are."""
+    deadline = time.monotonic() + limit
+    while live := [t for t in threading.enumerate() if t.name == CANCEL_THREAD_NAME]:
+        if (left := deadline - time.monotonic()) <= 0:
+            break
+        live[0].join(left)
+    return len(live)
+
+
 async def close_db() -> None:
+    """Disposes the pool, then waits (``CLOSE_CANCEL_WAIT_S`` in all) for the cancel requests still on their way."""
     if get_engine.cache_info().currsize:
         await get_engine().dispose()
+    if left := await asyncio.to_thread(_join_cancel_threads, CLOSE_CANCEL_WAIT_S):
+        log.warning("%d cancel requests for abandoned statements still on their way at close", left)
 
 
 def pool_maximum() -> int:

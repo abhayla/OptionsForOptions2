@@ -9,6 +9,7 @@ import inspect
 import logging
 import os
 import re
+import signal
 import subprocess
 import sys
 import threading
@@ -356,6 +357,68 @@ async def test_a_process_that_ends_with_a_statement_running_still_cancels_it(pro
     assert "Task was destroyed" not in out.stderr and "not confirmed" not in out.stderr, out.stderr
 
 
+_UVICORN_PROGRAM = """
+import asyncio, contextlib, os, sys
+from ofo.broker import egress
+egress.install()
+import uvicorn
+from fastapi import FastAPI
+from ofo_app import db
+from sqlalchemy import text
+
+
+@contextlib.asynccontextmanager
+async def lifespan(_app):  # the order of main._lifespan: background work is stopped, then close_db
+    locked = asyncio.Event()
+
+    async def worker():
+        async with db.get_engine().connect() as conn:
+            await conn.execute(text("SELECT pg_advisory_xact_lock(:k)"), {"k": int(sys.argv[1])})
+            locked.set()
+            await conn.execute(text("SELECT pg_sleep(25)"))
+
+    task = asyncio.create_task(worker())
+    await locked.wait()
+    await asyncio.sleep(1.5)  # the sleep is running on the server
+    print("serving", flush=True)
+    yield
+    task.cancel()
+    with contextlib.suppress(asyncio.CancelledError):
+        await task
+    await db.close_db()
+
+
+uvicorn.run(FastAPI(lifespan=lifespan), host="127.0.0.1", port=0, loop="ofo_app.event_loop:selector_loop")
+"""
+
+
+@pytest.mark.parametrize("link", ["direct", "slow"])
+async def test_a_uvicorn_server_stopped_by_sigterm_still_cancels_its_statement(proxied, app_engine, link):
+    """uvicorn raises SIGTERM again after its shutdown, so the process dies without joining any thread: what
+    ``close_db`` does not wait for is never sent."""
+    url = app_engine.url.render_as_string(hide_password=False)
+    if link == "slow":
+        url = get_settings().DATABASE_URL  # through the proxy
+        proxied.delay = SLOW_ONE_WAY_S
+    backend = Path(db.__file__).parent.parent
+    env = {**os.environ, "DATABASE_URL": url, "PYTHONPATH": str(backend)}
+    process = await asyncio.create_subprocess_exec(
+        sys.executable, "-c", _UVICORN_PROGRAM, str(_LOCK_KEY), env=env, cwd=backend,
+        stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)
+    try:
+        ready = await asyncio.wait_for(process.stdout.readline(), 60)
+        assert ready.strip() == b"serving", ready
+        await asyncio.sleep(0.5)  # uvicorn takes its signal handlers before start-up; the socket opens after it
+        process.send_signal(signal.SIGTERM)
+        _out, err = await asyncio.wait_for(process.communicate(), HELD_SECONDS)
+    finally:
+        if process.returncode is None:
+            process.kill()
+            await process.wait()
+    assert process.returncode == -signal.SIGTERM, err.decode()  # the exit that skips the interpreter's own join
+    assert await _lock_is_freed(app_engine, within=_AFTER_EXIT), f"the lock outlived the process\n{err.decode()}"
+
+
 def _cancel_threads() -> list[threading.Thread]:
     return [t for t in threading.enumerate() if t.name == db.CANCEL_THREAD_NAME]
 
@@ -388,6 +451,34 @@ async def test_a_cancel_request_nobody_answers_is_dropped_after_its_limit(proxie
     await _cancel_threads_ended()
     assert "cancel request for an abandoned statement not confirmed (TimeoutError)" in caplog.messages
     assert not [r for r in caplog.records if r.name == "asyncio" and r.levelno >= logging.ERROR]
+
+
+async def test_close_db_waits_for_the_cancel_requests_under_one_limit_and_leaves_the_loop_free(proxied, monkeypatch,
+                                                                                               caplog):
+    monkeypatch.setattr(db, "CANCEL_SEND_TIMEOUT_S", 8)
+    monkeypatch.setattr(db, "CLOSE_CANCEL_WAIT_S", wait := 2)
+    for _ in range(requests := 2):  # nobody answers them
+        proxied.mute_new = False
+        assert isinstance(await _abandon_on_a_silent_link(proxied), TimeoutError)
+        await asyncio.sleep(0.5)  # the proxy takes the request's link while it is still a silent one
+    assert len(_cancel_threads()) == requests
+    loop = asyncio.get_running_loop()
+    ticks = []
+
+    async def tick() -> None:
+        while True:
+            ticks.append(loop.time())
+            await asyncio.sleep(0.1)
+
+    ticker = asyncio.create_task(tick())
+    began = loop.time()
+    await db.close_db()
+    took = loop.time() - began
+    ticker.cancel()
+    assert wait - 0.1 < took < wait * requests - 0.5, took  # one limit for all of them, not one each
+    assert len(ticks) > wait * 5, "the event loop was blocked"  # a tick each 0.1 s: at least half of them
+    assert "2 cancel requests for abandoned statements still on their way at close" in caplog.messages
+    await _cancel_threads_ended()
 
 
 async def test_a_cancel_thread_that_cannot_start_is_logged_and_the_caller_answered(proxied, monkeypatch, caplog):
