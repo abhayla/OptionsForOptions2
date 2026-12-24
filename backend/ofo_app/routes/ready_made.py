@@ -26,7 +26,7 @@ from ofo.rules.inputs import DataHealth
 from ofo.scenario.levels import ExpectedMove
 from ofo.settings import value_of
 from ofo.settings.calc import quick_pick_distances
-from ofo.strategy.condor_placement import CondorMethod, CondorPlacement, place_condor
+from ofo.strategy.condor_placement import CondorMethod, CondorPlacement, delta_reached, place_condor
 from ofo.strategy.loader import load_templates
 from ofo.strategy.model import Template
 from ofo.strategy.placement import (
@@ -78,6 +78,9 @@ _UNUSABLE_SPOT = (DataHealth.UNHEALTHY, DataHealth.UNAVAILABLE)
 INDEX_LEASE = WindowLease()
 SPOT_WAIT_SECONDS = 3.0  # the most a request waits for the first index frame before refusing SPOT_MISSING
 SPOT_POLL_SECONDS = 0.1
+#: ADR-262: the most strikes either side of the index read to reach the chosen delta, when the near-the-money window
+#: does not (a bound on what one request holds)
+DELTA_STRIKES_EACH_SIDE = 60
 
 
 def _now() -> float:
@@ -205,8 +208,9 @@ def _refused(underlying: str, refusal: PlacementRefused) -> StrategyRefused:
 
 async def _condor(template: Template, expiry: datetime.date, market: Market, strikes: set[Decimal], underlying: str,  # noqa: PLR0913
                   mine: Mapping[str, Decimal], ctx: MarketContext | None,
-                  feed: LiveFeed | None) -> CondorPlacement:
-    """ADR-262: the condor at the user's method, value and wing width. The chain is read only for delta and SD."""
+                  feed: LiveFeed | None) -> tuple[CondorPlacement, bool]:
+    """ADR-262: the condor at the user's method, value and wing width, and whether any greeks were read. The chain is
+    read only for delta and SD."""
     method = _CONDOR_METHOD[int(value_of(mine, prefs.CONDOR_METHOD))]
     points = value_of(mine, prefs.CONDOR_POINTS)
     value = {CondorMethod.DELTA: prefs.CONDOR_DELTA_TARGET, CondorMethod.SD: prefs.CONDOR_SD_MULTIPLE,
@@ -214,6 +218,10 @@ async def _condor(template: Template, expiry: datetime.date, market: Market, str
     greeks = CondorGreeks()
     if method is not CondorMethod.POINTS:
         greeks = await condor_greeks_now(ctx, underlying, expiry, market.spot, feed)
+    if (method is CondorMethod.DELTA and ctx is not None and market.spot is not None
+            and not delta_reached(value_of(mine, value), market.spot, strikes, greeks.call_deltas, greeks.put_deltas)):
+        each = max(DELTA_STRIKES_EACH_SIDE, ctx.chain_strikes_each_side)
+        greeks = await condor_greeks_now(ctx, underlying, expiry, market.spot, feed, each)
     sd_points = None
     if method is CondorMethod.SD and ctx is not None and market.spot is not None and greeks.atm_iv is not None:
         days = max((expiry - ctx.clock().astimezone(IST).date()).days, 1)  # as outcome's _expected_move counts
@@ -222,9 +230,10 @@ async def _condor(template: Template, expiry: datetime.date, market: Market, str
         except ValueError:
             sd_points = None  # the engine refuses the IV: SD_UNAVAILABLE, never a guessed width
     wing = prefs.CONDOR_WING_NIFTY if underlying == "NIFTY" else prefs.CONDOR_WING_SENSEX
-    return place_condor(template, expiry, market, strikes, method=method, value=value_of(mine, value),
-                        wing_width=value_of(mine, wing), fallback_points=points, call_deltas=greeks.call_deltas,
-                        put_deltas=greeks.put_deltas, sd_points=sd_points)
+    placed = place_condor(template, expiry, market, strikes, method=method, value=value_of(mine, value),
+                          wing_width=value_of(mine, wing), fallback_points=points, call_deltas=greeks.call_deltas,
+                          put_deltas=greeks.put_deltas, sd_points=sd_points)
+    return placed, bool(greeks.call_deltas or greeks.put_deltas)
 
 
 @router.post(LOAD_PATH, response_model=ReadyMadeOut)
@@ -250,11 +259,12 @@ async def load_template(
         if near.unreadable or body.expiry not in near.expiries:
             raise PlacementRefused(Refusal.EXPIRY_MISSING)
         if template.strikes_by_preference:
-            condor = await _condor(template, body.expiry, Market(spot, fresh, _gap(_strikes(near))), _strikes(near),
-                                   body.underlying, mine, ctx, feed)
+            condor, priced = await _condor(template, body.expiry, Market(spot, fresh, _gap(_strikes(near))),
+                                           _strikes(near), body.underlying, mine, ctx, feed)
             note = None
             if condor.fell_back:
-                note = render_explanation("ready_made_condor_points_fallback",
+                why = "ready_made_condor_delta_unreached" if priced else "ready_made_condor_points_fallback"
+                note = render_explanation(why,
                                           points=value_of(mine, prefs.CONDOR_POINTS))
             return _out(body.underlying, condor.legs, {body.expiry: near}, note=note)
         slots = expiry_slots(body.expiry, near.expiries)

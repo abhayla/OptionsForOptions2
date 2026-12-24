@@ -59,6 +59,15 @@ def _by_delta(target: Decimal, spot: Decimal, otm: list[Decimal],
     return chosen
 
 
+def delta_reached(target: Decimal, spot: Decimal, listed_strikes: Collection[Decimal],
+                  call_deltas: Mapping[Decimal, Decimal | None] | None,
+                  put_deltas: Mapping[Decimal, Decimal | None] | None) -> bool:
+    """True when the greeks can say the nearest strike to ``target`` on BOTH sides."""
+    return (_by_delta(target, spot, sorted((k for k in listed_strikes if k < spot), reverse=True), put_deltas)
+            is not None
+            and _by_delta(target, spot, sorted(k for k in listed_strikes if k > spot), call_deltas) is not None)
+
+
 def place_condor(template: Template, expiry: datetime.date, market: Market,  # noqa: PLR0913
                  listed_strikes: Collection[Decimal], *, method: CondorMethod | str, value: Decimal,
                  wing_width: Decimal, fallback_points: Decimal,

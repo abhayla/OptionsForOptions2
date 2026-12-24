@@ -40,9 +40,9 @@ CONTRACTS = tuple(
     for i, strike in enumerate(GRID) for j, side in enumerate(("CE", "PE")) for t in (40000 + 2 * i + j,))
 
 
-def _price(strike: Decimal, side: str) -> Decimal:
-    years = (datetime.datetime.combine(EXPIRY, datetime.time(15, 30), IST) - T0).total_seconds() / (365 * 86400)
-    s, k, r, sd = float(SPOT), float(strike), float(RATE), IV * math.sqrt(years)
+def _price(strike: Decimal, side: str, expiry: datetime.date = EXPIRY, iv: float = IV) -> Decimal:
+    years = (datetime.datetime.combine(expiry, datetime.time(15, 30), IST) - T0).total_seconds() / (365 * 86400)
+    s, k, r, sd = float(SPOT), float(strike), float(RATE), iv * math.sqrt(years)
     d1 = (math.log(s / k) + r * years) / sd + sd / 2
     n = NormalDist().cdf
     call = s * n(d1) - k * math.exp(-r * years) * n(d1 - sd)
@@ -51,7 +51,8 @@ def _price(strike: Decimal, side: str) -> Decimal:
 
 
 def _quote(iid, side, strike, ltp):
-    return NormalizedQuote(iid, "NIFTY", "NSE", "NFO-OPT" if side else "INDICES", None if side is None else Instrument(side),
+    return NormalizedQuote(iid, "NIFTY", "NSE", "NFO-OPT" if side else "INDICES",
+                           None if side is None else Instrument(side),
                            None if side is None else EXPIRY, strike, ltp,
                            None if side is None else ltp, None if side is None else ltp, 1000, 1000, None, None, None,
                            None, None, None, T0, SourceMetadata("fake", "fake-feed"), DataHealth.AVAILABLE)
@@ -195,3 +196,77 @@ async def test_a_saved_preference_in_the_database_places_the_condor(app_engine, 
             assert _strikes(reply) == _condor(24550, 24850)
         finally:
             await outer.rollback()
+
+
+# --- delta beyond the near-the-money window: only HELD contracts are quoted -----------------------------------------
+
+FAR_EXPIRY = datetime.date(2026, 11, 11)  # 20 days
+FAR_IV = 0.15
+FAR_GRID = [D(21500 + 50 * i) for i in range(129)]  # 21500..27900
+FAR_CONTRACTS = tuple(
+    PickableContract(t, f"NSE_FO:{t}", "NSE_FO", t, side, FAR_EXPIRY, strike, 65, f"NIFTY{strike}{side}")
+    for i, strike in enumerate(FAR_GRID) for j, side in enumerate(("CE", "PE")) for t in (50000 + 2 * i + j,))
+
+
+class HeldProvider(Provider):
+    """A live book: an option is quoted only while somebody holds it, and only within ``reach`` points of the index."""
+
+    def __init__(self, reach: int = 10_000) -> None:
+        super().__init__()
+        self.reach, self.held, self.most = reach, set(), 0
+
+    def live_quote_stream(self, listener) -> None:
+        pass
+
+    def subscribe(self, ids) -> None:
+        self.held.update(ids)
+        self.most = max(self.most, len(self.held))
+
+    def unsubscribe(self, ids) -> None:
+        self.held.difference_update(ids)
+
+    def instrument_master(self):
+        return [SimpleNamespace(contract=SimpleNamespace(name="NIFTY", expiry=c.expiry, strike=c.strike,
+                                                         instrument_type=c.instrument_type, exchange_segment="NSE_FO",
+                                                         exchange_token=c.exchange_token),
+                                broker_refs=[SimpleNamespace(broker_symbol=c.symbol)]) for c in FAR_CONTRACTS]
+
+    def option_chain_snapshot(self, underlying, expiry):
+        return [_quote(c.instrument_id, c.instrument_type, c.strike,
+                       _price(c.strike, c.instrument_type, FAR_EXPIRY, FAR_IV))
+                for c in FAR_CONTRACTS if c.instrument_id in self.held and abs(c.strike - SPOT) <= self.reach]
+
+
+def _load_held(monkeypatch, tmp_path, provider):
+    from ofo.marketdata.fanout import FanOut  # noqa: PLC0415
+    from ofo_app.live_push import LiveFeed  # noqa: PLC0415
+    from ofo_app.main import create_app  # noqa: PLC0415
+    from ofo_app.routes import leg_picker  # noqa: PLC0415
+
+    async def reader(underlying, expiry):
+        return ChainCatalogue(expiries=(FAR_EXPIRY,), contracts=FAR_CONTRACTS)
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("APP_ENV", "development")
+    app = create_app()
+    ctx = MarketContext(provider, lambda: T0, RATE)
+    feed = LiveFeed(ctx, FanOut(provider))
+    app.dependency_overrides[outcome.get_market_context] = lambda: ctx
+    app.dependency_overrides[chain.get_chain_reader] = lambda: reader
+    app.dependency_overrides[leg_picker.get_feed] = lambda: feed
+    return TestClient(app).post(LOAD, json=BODY | {"expiry": FAR_EXPIRY.isoformat()})
+
+
+def test_delta_strikes_beyond_the_near_window_are_read_further_out(monkeypatch, tmp_path):
+    provider = HeldProvider()
+    reply = _load_held(monkeypatch, tmp_path, provider)
+    assert _strikes(reply) == _condor(24050, 25550)
+    assert reply.json()["note"] is None
+    assert provider.most <= 2 * (2 * 60 + 1) + 1  # bounded: 60 strikes each side, calls and puts, and the index
+
+
+def test_live_prices_that_stop_short_of_the_delta_fall_back_and_say_that(monkeypatch, tmp_path):
+    reply = _load_held(monkeypatch, tmp_path, HeldProvider(reach=400))
+    assert _strikes(reply) == _condor(24600, 24800)
+    assert reply.json()["note"] == ("Live prices do not reach the chosen delta, so the sold strikes were placed "
+                                    "100 points from the index.")

@@ -953,8 +953,9 @@ async def stored_kind(db: Any, underlying: str, expiry: datetime.date, *, scn: A
     return expiry_kind_of(expiry, [], futures, scn)  # the rule reads the futures alone
 
 
-async def _chain_now(ctx: Any, underlying: str, expiry: datetime.date, spot: Decimal | None,
-                     feed: Any) -> tuple[Any, list, FrozenRead, bool, datetime.datetime] | None:
+async def _chain_now(ctx: Any, underlying: str, expiry: datetime.date, spot: Decimal | None,  # noqa: PLR0913
+                     feed: Any, each_side: int | None = None
+                     ) -> tuple[Any, list, FrozenRead, bool, datetime.datetime] | None:
     """One held read of the near-the-money window of ``expiry`` around ``spot`` and its chain model:
     (model, the listed options, the frozen read, market closed, now). None: no context or not connected."""
     if ctx is None or not ctx.provider.status().connected:
@@ -962,7 +963,7 @@ async def _chain_now(ctx: Any, underlying: str, expiry: datetime.date, spot: Dec
     from ofo_app.chain_push import index_id_of  # noqa: PLC0415 - chain_push imports the app layer
     now, provider = ctx.clock(), ctx.provider
     listed = listed_options(provider, underlying)
-    wanted = window_ids(listed, underlying, expiry, spot, ctx.chain_strikes_each_side)
+    wanted = window_ids(listed, underlying, expiry, spot, each_side or ctx.chain_strikes_each_side)
     frozen = await held_read(provider, underlying, expiry, wanted, feed, index_id_of(ctx, underlying), now)
     closed = market_state(ctx, now).closed
     model = chain_model(list(frozen.quotes.values()), frozen.index, expiry, now, ctx.rate, ctx.forward_quality,
@@ -1000,10 +1001,11 @@ class CondorGreeks:
     atm_iv: Decimal | None = None  # a fraction (0.12 = 12 %)
 
 
-async def condor_greeks_now(ctx: Any, underlying: str, expiry: datetime.date, spot: Decimal | None,
-                            feed: Any) -> CondorGreeks:
-    """The delta of every priced strike of the window, and the ATM IV, from ONE held read (never a second hold)."""
-    read = await _chain_now(ctx, underlying, expiry, spot, feed)
+async def condor_greeks_now(ctx: Any, underlying: str, expiry: datetime.date, spot: Decimal | None,  # noqa: PLR0913
+                            feed: Any, each_side: int | None = None) -> CondorGreeks:
+    """The delta of every priced strike of the window, and the ATM IV, from ONE held read. ``each_side``: the window
+    read (None: the near-the-money setting)."""
+    read = await _chain_now(ctx, underlying, expiry, spot, feed, each_side)
     if read is None:
         return CondorGreeks()
     model, listed, *_ = read

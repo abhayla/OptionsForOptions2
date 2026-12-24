@@ -1989,6 +1989,9 @@ _EXPLANATIONS: tuple[ExplanationTemplate, ...] = (
     # W-125 (REQ-079 AC-4, ADR-150 (2) verbatim): on every leg placed by the fixed rule, until its strike is edited.
     ExplanationTemplate("ready_made_fixed_rule_label", "rule", "Strikes placed by a fixed rule — change them"),
     # ADR-262: the delta method had no greeks, so the user's points setting placed the condor. Pending owner read.
+    ExplanationTemplate("ready_made_condor_delta_unreached", "values_seen",
+                        "Live prices do not reach the chosen delta, so the sold strikes were placed {points} points "
+                        "from the index.", {"points": WholePoints}),
     ExplanationTemplate("ready_made_condor_points_fallback", "values_seen",
                         "No live option prices to choose strikes by delta, so the sold strikes were placed "
                         "{points} points from the index.", {"points": WholePoints}),

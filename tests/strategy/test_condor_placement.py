@@ -36,8 +36,8 @@ PUTS = {k: _call_delta(k) - 1 for k in LISTED}
 SD = ExpectedMove(D("0.12"), 7).exact_points(SPOT)
 
 
-def _place(method, value, *, width=D(200), spot=SPOT, fresh=True, listed=LISTED, calls=CALLS, puts=PUTS,
-           sd_points=SD, fallback=D(100)):
+def _place(method, value, *, width=D(200), spot=SPOT, fresh=True, listed=LISTED, calls=CALLS, puts=PUTS,  # noqa: B008, PLR0913
+           sd_points=SD, fallback=D(100)):  # noqa: B008
     return place_condor(TEMPLATE, EXPIRY, Market(spot, fresh, D(50)), listed, method=method, value=D(value),
                         wing_width=width, fallback_points=fallback, call_deltas=calls, put_deltas=puts,
                         sd_points=sd_points)
@@ -56,7 +56,7 @@ def _refused(reason, *args, **kwargs):
 
 def test_points_method_and_the_template_shape():
     result = _place(CondorMethod.POINTS, 100)
-    assert len(LISTED) == 50
+    assert len(LISTED) == 50  # noqa: PLR2004
     assert result.legs == (
         PlacedLeg(Action.BUY, Instrument.PE, D(24400), EXPIRY),
         PlacedLeg(Action.SELL, Instrument.PE, D(24600), EXPIRY),
@@ -89,9 +89,9 @@ def test_delta_without_greeks_falls_back_to_points_and_says_so(calls, puts):
 
 
 def test_greeks_that_stop_short_of_the_target_fall_back():
-    narrow = {k: v for k, v in CALLS.items() if k <= 24900}  # 24900 CE is above 0.20; further strikes are unknown
+    narrow = {k: v for k, v in CALLS.items() if k <= 24900}  # noqa: PLR2004 - 24900 CE is above 0.20; further strikes are unknown
     assert _place("delta", "0.20", calls=narrow).fell_back
-    far = {k: v for k, v in CALLS.items() if k >= 25200}  # only strikes below 0.20: the nearer ones are unknown
+    far = {k: v for k, v in CALLS.items() if k >= 25200}  # noqa: PLR2004 - only strikes below 0.20: the nearer ones are unknown
     assert _place("delta", "0.20", calls=far).fell_back
 
 
