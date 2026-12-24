@@ -71,6 +71,7 @@ import { netKeyOf, useBuilderHold } from '@/stores/builderHold'
 import { STOP_MAY_BE_GONE_TEXT } from '@/lib/stopMoveText'
 import { useChainSelection } from '@/stores/chainSelection'
 import { unsavedCount, useLeaveBuilder } from '@/composables/useLeaveBuilder'
+import { takeEntry } from '@/lib/entryMark'
 import LeaveBuilderDialog from '@/components/strategy/LeaveBuilderDialog.vue'
 import { replacePrompt } from '@/lib/readyMade'
 import SaveDraftBar from '@/components/strategy/SaveDraftBar.vue'
@@ -153,8 +154,11 @@ const heldStrategyId = builderHold.held ? String(builderHold.held.paperId ?? bui
 const heldForUrl = urlStrategy !== undefined && route.query.adjust === undefined && heldStrategyId !== '' && heldStrategyId === String(urlStrategy)
 if (urlStrategy !== undefined && !heldForUrl || route.query.adjust !== undefined) builderHold.clear()
 else heldBack = builderHold.take()
+const takeDraftEntry = () => (route.query.draft === undefined ? 'new' : takeEntry(router?.options?.history))
+let entryVisit = takeDraftEntry() // issue 1003: a revisited entry's ?draft= adds and changes no leg
+watch(() => route.query.draft, () => { entryVisit = takeDraftEntry() }) // registered before the watch that applies the link
 // a leg held while its entry was still being captured gets no answer any more: it comes back as a leg without an entry
-const legs = ref(heldBack ? heldBack.legs.map(({ capturing: _gone, ...l }) => l) : legsFromQuery())
+const legs = ref(heldBack ? heldBack.legs.map(({ capturing: _gone, ...l }) => l) : entryVisit === 'seen' ? [] : legsFromQuery())
 // GC-ADJ1 step 3 (REQ-156): `?adjust=<strategy id>` opens the approach compare instead of the builder's two columns.
 const adjustId = computed(() => (/^\d+$/.test(String(route.query.adjust ?? '')) ? String(route.query.adjust) : null))
 const pickedIds = computed(() => picksFromQuery(route.query.pick)) // the approaches ticked in the Review adjustment drawer
@@ -1248,6 +1252,7 @@ watch(() => route.query.draft, async (v, old) => {
   }
   const mine = ++replaceSeq
   settleReplace(false) // a second question settles the first as Cancel
+  if (entryVisit === 'seen' || (entryVisit === 'earlier' && legs.value.length)) return // issue 1003: Back / Forward adds nothing
   const nextDraft = readDraft()
   const nextCanon = nextDraft ? canonicalLegs(nextDraft.legs) : []
   const refused = nextDraft !== null && nextCanon === null
@@ -1421,7 +1426,7 @@ async function addFromChain() {
 onMounted(async () => {
   index.start() // the page holds the index itself (its own socket), so an empty builder still has a spot
   if (heldBack?.paperId != null) await whileOpening(() => restoreDrafts(heldBack))
-  const sameAdd = heldBack?.addedDraft != null && heldBack.addedDraft === entryMark() // F3: already added to this hold
+  const sameAdd = entryVisit !== 'new' || (heldBack?.addedDraft != null && heldBack.addedDraft === entryMark()) // F3, issue 1003: already added
   const added = heldBack && draftQuery && canonicalQueryLegs && !sameAdd ? await addFromChain() : false
   if (!added) {
     load()
@@ -1461,7 +1466,7 @@ function afterEdits(fn) {
   const id = paper.value?.id
   void whenIdle().then(() => { if (paper.value && paper.value.id === id) fn() })
 }
-router.holdForEdits({ waiting: () => jobs.length > 0, settled: whenIdle, refused: () => editError.value !== null }) // issue 960
+router.holdForEdits({ waiting: () => jobs.length > 0, settled: whenIdle, refused: () => editError.value }) // issue 960
 function syncJobs() {
   jobCount.value = jobs.length
   pendingSteps.value = Object.fromEntries(jobs.filter((j) => j.key && j.net !== 0).map((j) => [j.key, j.net]))

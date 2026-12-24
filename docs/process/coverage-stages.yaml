@@ -899,6 +899,7 @@ issues:
   "#917": S6.7  # deferred: TR-039: third adjustment shows Confirm although the plan maximum is reached
   "#953": S6.7  # deferred: a leg price still being applied can be lost or bypassed by Add to Paper and Save
   "#960": S6.7  # deferred: smaller slow-connection gaps left after the leg-edit fix (stops, plan sheet, dropped edits)
+  "#1003": S6.7  # deferred: browser Back then Forward adds an extra leg in the builder (one short becomes two)
   "#918": S6.7  # deferred: TR-075: leave-builder question says unsaved leg for a staged removal
   "#919": S6.7  # deferred: Minor review findings on the order, stop and exit messages (PR 913)
   "#925": S6.7  # Watcher: leftovers from the two-expiry review
