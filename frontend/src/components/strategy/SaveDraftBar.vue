@@ -579,9 +579,10 @@ async function confirmPaper(orders, held = null, notLiveTicked = false, dialogKe
   }
   inflightAdds.add(String(target))
   addTick.value++
+  let reply
   try {
     // ADR-330 (28): the flag is the dialog's own tick state (line shown AND ticked), not the page's price state
-    await addToPaper(api, target, orders, [], null, held, null, notLiveTicked === true, key)
+    reply = await addToPaper(api, target, orders, [], null, held, null, notLiveTicked === true, key)
   } catch (e) {
     inflightAdds.delete(String(target))
     const outcome = paperPostOutcome(e)
@@ -615,7 +616,7 @@ async function confirmPaper(orders, held = null, notLiveTicked = false, dialogKe
     clearTimeout(paperToastTimer)
     paperToastTimer = setTimeout(() => { paperToast.value = null }, PAPER_TOAST_MS)
     await refresh(true) // D-65: the Saved tab's word is read again (an order now exists), so it says what My Strategies says
-    emit('paper-added', paperTarget.value)
+    emit('paper-added', paperTarget.value, typeof reply?.margin_note === 'string' ? reply.margin_note : '') // ADR-330 (67): the page prints it
   } catch {
     paperOpen.value = true
     paperState.value = PAPER_STATE.PLACED

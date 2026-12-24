@@ -2131,6 +2131,10 @@
     "sha256": "7f4758a9c2fe343713d538c0cf4b1d42ff10f91d833e42fd68d280b9ab2db966",
     "reviewed": "owner read 2026-11-02 (accepted after independent screen, not read line by line)"
   },
+  "explanation:paper_margin_not_checked": {
+    "sha256": "6b3b13bb41a33a1696d5ef84a179ace5dcb4655d2e3b31100f23e2b4de7f8d00",
+    "reviewed": "pending owner read"
+  },
   "explanation:target_badge_profit": {
     "sha256": "4f0458e08afe40084e318b1b1f424e956ec98874750239fe844b9a6a5b707fae",
     "reviewed": "owner read 2026-11-02 (decided in session under owner delegation, independent screen)"

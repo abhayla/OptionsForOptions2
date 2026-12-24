@@ -608,7 +608,7 @@ let offLocks = null
 let offAddLocks = null
 onMounted(() => { offLocks = onExitLocksChanged(adoptForeignLock); offAddLocks = onAddLocksChanged(adoptForeignAdd) })
 onBeforeUnmount(() => { offLocks?.(); offAddLocks?.(); addRun = null })
-const leaveDrafts = () => { stagedNote.value = ''; addUnknown.value = null; addRun = null; paper.value = null; paperStale.value = false; cancelReread(); clearStopOffer() }
+const leaveDrafts = () => { stagedNote.value = ''; addUnknown.value = null; addRun = null; paper.value = null; paperStale.value = false; cancelReread(); clearStopOffer(); marginNote.value = '' }
 // GC-ICFIX round 2 (F4): the page's ONE read of the paper book per refresh; its reply feeds the paper panel, the tracking box's total and
 // the P&L table TOTAL row (one moment, one text). An orders re-read (paperStale) is not overwritten by it.
 const { readFailed: paperReadFailed, contractsChanged: paperContractsChanged } = usePaperBookRead({
@@ -729,6 +729,7 @@ function reviewPending(fromExit = false, only = null, info = null) { // the "Rev
   paperState.value = PAPER_STATE.READY
   paperRows.value = confirmRowsFor(shown, paper.value.book, contractName, livePriceById.value)
   cancelledStops.value = null // item 2: a new dialog starts with no word about stops
+  marginNote.value = ''
   stopsReplyUnreadable.value = false
   paperDialog.value = true
 }
@@ -866,6 +867,8 @@ let moveCheck = null // { id, stops, net }: what the page held before a Confirm 
 // Lane FJ item 2 (review F3, page half; ADR-330 (48)): the stops a move cancelled, from the order reply alone. `cancelledStops` = the reply's list ([] = none, null = absent);
 // `stopsReplyUnreadable` = the exit's 2xx reply was not an object. Both go to the dialog and, because a good exit closes it, are printed again in the stop-offer block.
 const cancelledStops = ref(null)
+// ADR-330 (67): the order reply's `margin_note` (the server's line when margin was not checked), printed as sent
+const marginNote = ref('')
 const stopsReplyUnreadable = ref(false)
 const cancelledStopTexts = computed(() => cancelledStopLines(cancelledStops.value))
 const clearStopOffer = () => { stopOffer.value = null; stopOfferLeg.value = null; stopMayBeGone.value = false; moveCheck = null; cancelledStops.value = null; stopsReplyUnreadable.value = false }
@@ -981,6 +984,7 @@ async function confirmPending(orders, _held = null, notLiveTicked = false, dialo
   }
   // STORED (201). From here nothing may offer these orders again: a failure below is only a failed refresh.
   dropOrderKey(id, sendsExit ? 'exit' : 'add') // stored: the action is over
+  marginNote.value = typeof reply?.margin_note === 'string' ? reply.margin_note : ''
   if (sendsExit) { // item 2: what the reply says about the stops of a move; a 2xx that is not an object says the stops are not known
     stopsReplyUnreadable.value = !(reply && typeof reply === 'object' && !Array.isArray(reply))
     cancelledStops.value = Array.isArray(reply?.cancelled_stops) ? reply.cancelled_stops : null
@@ -1175,7 +1179,8 @@ async function openFromBarRead(next, id, revision, name) {
 }
 // GC-TP step 3c: after Add to Paper confirms, the strategy is a paper strategy: re-read the book and enter Drafts Mode through the same
 // enterDrafts as opening ?strategy=N. A failed read is said plainly (the bar keeps Add to Paper locked); the plan is not left live.
-async function onPaperAdded(id) {
+async function onPaperAdded(id, note = '') {
+  marginNote.value = note
   // R2 F1: the order is stored, so a failed read of the book never says nothing was changed (NEUTRAL_PARTS / PAPER_BOOK_UNMATCHED both do):
   // nothing is put in openError; the end of the retries shows PAPER_REREAD_FAILED_TEXT (placed, not loaded) with Retry
   await rereadAfterPlace(id, null)
@@ -1871,6 +1876,7 @@ const leaveGuard = useLeaveBuilder({
         <p v-if="paper && dialogKind === 'paper'" class="mb-2 text-xs font-semibold text-warn" data-testid="paper-mode-label">{{ PAPER_MODE_LABEL }}</p>
         <p v-else-if="paper && dialogKind === 'real'" class="mb-2 text-xs font-semibold" data-testid="builder-real-tag"><span class="rounded bg-surface-muted px-1">{{ REAL_TAG_TEXT }}</span></p>
         <p v-if="bookRecordLine" class="mb-2 text-sm font-semibold" role="status" data-testid="builder-record-line">{{ bookRecordLine }}</p>
+        <p v-if="marginNote" class="mb-2 text-sm font-medium text-warn" role="status" data-testid="paper-margin-note">{{ marginNote }}</p>
         <!-- #774 (ADR-330 (48), owner 27 Nov): the stop went with the moved leg; offer a new one on each new leg (pending owner read) -->
         <div v-if="paper && (stopOffer || cancelledStopTexts.length || stopsReplyUnreadable || stopMayBeGone)" class="mb-2 text-sm" data-testid="stop-offer">
           <p v-if="stopMayBeGone" class="mb-1 font-medium text-warn" role="status" data-testid="stop-may-be-gone">{{ STOP_MAY_BE_GONE_TEXT }}</p>

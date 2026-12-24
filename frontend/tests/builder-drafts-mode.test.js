@@ -126,6 +126,16 @@ describe('Drafts Mode edits are pending paper orders until Confirm', () => {
     expect(legCount(w)).toBe(4)
     expect(t(w, 'paper-pending-count').text()).toBe('0 pending changes')
   })
+  it("the order reply's margin line is printed as sent (ADR-330 (67))", async () => {
+    const w = await openBuilder()
+    await removeLeg(w, '22700.00')
+    await t(w, 'paper-review').trigger('click')
+    await flushPromises()
+    answers['POST /paper/strategies/63/orders'] = { margin_note: 'Margin not checked: Zerodha is not connected.' }
+    await t(w, 'paper-confirm-button').trigger('click')
+    await flushPromises()
+    expect(t(w, 'paper-margin-note').text()).toBe('Margin not checked: Zerodha is not connected.')
+  })
   it('Confirm posts the orders ONCE, then re-reads the book and shows the new net position', async () => {
     const w = await openBuilder()
     await removeLeg(w, '22700.00')

@@ -2148,6 +2148,8 @@ _EXPLANATIONS: tuple[ExplanationTemplate, ...] = (
     ExplanationTemplate("summary_paisa_signed", "values_seen", "{amount}", {"amount": SignedPaisa}),
     # GC-TP step 8a (REQ-109 AC-10): a paper strategy's Charges, to the paisa, beside its P&L
     ExplanationTemplate("paper_charges", "values_seen", "{amount}", {"amount": Rupees}),
+    # ADR-330 (67), the row's own sentence; pending owner read
+    ExplanationTemplate("paper_margin_not_checked", "values_seen", "Margin not checked: Zerodha is not connected."),
     # GC-TP step 7a (ADR-207 (5), REQ-109 AC-8): the paper stop-loss texts - the stop order's reason and the alert
     ExplanationTemplate("paper_stop_reason_index", "what_triggered",
                         "Stop-loss on the index: {underlying} crossed {direction} {level}",

@@ -109,6 +109,9 @@ BROKER_ADAPTER_PATHS = {
                                          "- REQ-063 AC-1",
     "ofo_app/outcome_margin.py": "composition point of the outcome screen's Zerodha margin read (ADR-099): calls the "
                                  "Kite margin client for the planned basket, like live_market.py - REQ-063 AC-1",
+    "ofo_app/paper_session_checks.py": "composition point of the paper door's circuit-band and margin checks "
+                                       "(ADR-330 (67)): calls the Kite quote and margin clients, like "
+                                       "outcome_margin.py - REQ-063 AC-1",
     "ofo_app/checked_basket.py": "the one production path to a Kite basket (W-081): wires build_basket to the Kite "
                                  "margin client's verdict (REQ-055 AC-1) - REQ-063 AC-1",
     "ofo_app/kite_replies.py": "the Kite orders/trades/positions reply adapter (W-091): turns Kite's reply rows into "

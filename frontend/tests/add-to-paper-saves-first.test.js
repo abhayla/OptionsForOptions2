@@ -128,3 +128,21 @@ describe('Add to Paper saves an edited saved strategy before it adds', () => {
     w.unmount()
   })
 })
+
+// ADR-330 (67): the server's line when the margin was not checked is printed after the orders are placed
+describe('the margin line of the order reply', () => {
+  const LINE = 'Margin not checked: Zerodha is not connected.'
+  it('is shown as sent after Add to Paper', async () => {
+    const w = await savedStrategy()
+    answers['POST /paper/strategies/70/orders'] = { ...BOOK_70, margin_note: LINE }
+    await addAgain(w)
+    expect(t(w, 'paper-margin-note').text()).toBe(LINE)
+    w.unmount()
+  })
+  it('is not shown when the reply carries none', async () => {
+    const w = await savedStrategy()
+    await addAgain(w)
+    expect(t(w, 'paper-margin-note').exists()).toBe(false)
+    w.unmount()
+  })
+})

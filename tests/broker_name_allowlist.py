@@ -86,7 +86,6 @@ LINES: dict[str, tuple[str, ...]] = {
         'reads: KiteReads',
         'margin: KiteMargin',
         'async def get_kite_session() -> Optional[KiteSession]:  # noqa: UP045',
-        'reads = await live_market.owner_kite_reads()',
         'session: KiteSession',
         'session: Annotated[Optional[KiteSession], Depends(get_kite_session)],  # noqa: UP045',
         'except (KiteReadError, ValueError) as exc:',
