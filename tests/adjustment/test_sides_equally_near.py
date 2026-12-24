@@ -50,7 +50,7 @@ def test_each_variant_closes_that_sides_sold_leg_and_cover_buy_back_first(side, 
 
 @pytest.mark.parametrize("approach", ["A-36", "A-31", "A-11", "A-28"])
 def test_off_the_midpoint_nothing_changes(approach):
-    position, chain = _condor()
+    position, _ = _condor()
     assert side_variants(position, MIDPOINT + 1, approach) == (approach,)
     assert side_under_test(position, MIDPOINT + 1) == "call" and side_under_test(position, MIDPOINT - 1) == "put"
 

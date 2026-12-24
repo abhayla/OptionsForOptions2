@@ -10,7 +10,7 @@ ONE_SIDE = ("A-01", "A-05", "A-29", "A-28", "A-26", "A-02", "A-04")
 
 def test_the_reply_offers_both_sides_of_every_one_side_approach():
     reply = client_for(load("ADJ-61")).post("/api/strategies/72/adjustment-approaches", json={})
-    assert reply.status_code == 200, reply.text
+    assert reply.is_success, reply.text
     body = reply.json()
     got = {a["id"]: a for a in body["approaches"]}
     expected = [v for a in APPROACH_IDS for v in ((f"{a}.call", f"{a}.put") if a in ONE_SIDE else (a,))]

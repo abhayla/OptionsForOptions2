@@ -35,14 +35,14 @@ from ofo.adjustment import stop_lines as sl
 from ofo.adjustment.approaches import (
     BOTH_SIDES,
     CALL,
-    PUT,
-    nearer_side,
     KINDS,
+    PUT,
     ExitInputs,
     ExpiryMode,
     expiry_day_of,
     is_expiry_day,
     judged_expiry,
+    nearer_side,
 )
 from ofo.adjustment.offered import offered_now
 from ofo.checks import pnl_amount as rupee

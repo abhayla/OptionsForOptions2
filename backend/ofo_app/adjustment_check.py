@@ -354,9 +354,10 @@ def exit_inputs_of(guards: Mapping | None, position: Position, now: datetime.dat
     state = pe.StrategyState(stops=None, expiry_kind=kind or "weekly",  # type: ignore[arg-type]
                              days_left=(expiry - ist.date()).days if kind else None, hhmm=hhmm,
                              tighten_percent=tighten, today=ist.date(), expiry=expiry, expiry_mode=mode,
-                             shorts=tuple(pe.ShortLeg(x.strike, None, None, x.type, x.expiry, expiry_kind=kind_of_expiry(
-                                 kinds, position, x.expiry, position.expiry_kind))
-                                          for x in position.legs if x.side == Action.SELL.value))
+                             shorts=tuple(pe.ShortLeg(
+                                 x.strike, None, None, x.type, x.expiry,
+                                 expiry_kind=kind_of_expiry(kinds, position, x.expiry, position.expiry_kind))
+                                 for x in position.legs if x.side == Action.SELL.value))
     return pe.exit_inputs(body, guards, state)
 
 
@@ -1098,8 +1099,8 @@ def condition_line(trigger_id: str, label: str | None, unit: str | None, value: 
     if trigger_id != "T-01" or beyond is not None or side not in ("CE", "PE", pe.BOTH_SIDES):  # D-58: a plain T-01 line, known side
         return line
     try:
-        said = {"PE": "adjust_condition_side_put", "CE": "adjust_condition_side_call"}.get(side,
-                                                                                          "adjust_condition_side_both")
+        words = {"PE": "adjust_condition_side_put", "CE": "adjust_condition_side_call"}
+        said = words.get(side, "adjust_condition_side_both")
         return render_explanation(said, line=line)
     except (TypeError, ValueError):  # a line the slot refuses: the plain line (fail visible)
         return line

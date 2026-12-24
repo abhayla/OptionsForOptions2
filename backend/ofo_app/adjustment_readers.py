@@ -844,14 +844,13 @@ async def read_market(tracked: Tracked, ctx: Any, *, extra_ids: Iterable[str] = 
         years = None
     vol = _atm_vol(rows, ids, model.greeks, forward)
     feed = screen_feed_reading(provider, spot_q, now)
-    expiry_kinds = {e: _expiry_kind(provider, underlying, e, listed, scn)  # ADR-360: each expiry's own kind
-                    for e in {x.expiry for x in position.legs} | ({later} - {None})}
     return MarketInputs(tuple(rows) + later_rows, ids, forward, years, vol, feed,
                         read_last_close(spot_q, closed, scn, now), now, expiry_kind, leg_greeks, fwd_model, leg_ivs,
                         index_day_open(frozen.day, now), reach, ctx.carry_gap_pct, ctx.s02_delta_per_lot,
                         ctx.s12_percent, spot_q, feed_is_live(provider, now),
                         *leg_prices_state(ctx, quotes, ids, position),
                         regime=await regime_inputs.read_regime(position.underlying),  # ADR-280: margin, VIX, ADX
+                        expiry_kinds=_expiry_kinds(provider, underlying, position, later, listed, scn),
                         leg_decay_left=None if _today_close(expiry, now) is None else _decay_left(
                             ids, model.greeks, later_symbols if later is not None else {},
                             later_model.greeks if later is not None else {}))
@@ -910,6 +909,13 @@ def future_expiries(provider: Any, underlying: str) -> frozenset[datetime.date]:
 
 def _expiry_kind(provider: Any, underlying: str, expiry: datetime.date, listed: list, scn: Any) -> str:
     return expiry_kind_of(expiry, listed, future_expiries(provider, underlying), scn)
+
+
+def _expiry_kinds(provider: Any, underlying: str, position: Position, later: datetime.date | None, listed: list,
+                  scn: Any) -> dict[datetime.date, str]:
+    """ADR-360: each expiry's own kind: every leg's and the next listed one's."""
+    return {e: _expiry_kind(provider, underlying, e, listed, scn)
+            for e in {x.expiry for x in position.legs} | ({later} - {None})}
 
 
 def expiry_kind_of(expiry: datetime.date, listed: Iterable[Any], futures: frozenset[datetime.date], scn: Any) -> str:

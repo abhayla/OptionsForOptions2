@@ -35,8 +35,8 @@ from ofo import market_calendar
 from ofo.adjustment import plan_diff
 from ofo.adjustment import playbook_stages as stages
 from ofo.adjustment import stop_lines as sl
-from ofo.adjustment.playbook_text import name_shown
 from ofo.adjustment.approaches import ExpiryMode, kind_of_expiry, stage_expiry
+from ofo.adjustment.playbook_text import name_shown
 from ofo.adjustment.playbook_types import SHOWN_NAMES
 from ofo.charges import ChargeRates
 from ofo.checks import pnl_amount as rupee

@@ -49,9 +49,9 @@ from ofo.adjustment.approaches import (
     PositionLeg,
     RollBasis,
     build_approach,
+    is_no_change,
     side_variants,
     split_variant,
-    is_no_change,
 )
 from ofo.adjustment.compare import POP_TEXT, Column, Context, MarginRead, compare
 from ofo.adjustment.compare_cost_rows import breakdown_lines, warn_threshold
@@ -147,9 +147,6 @@ class MarketInputs:
     last_close: SourceReading | None
     now: datetime.datetime
     expiry_kind: str | None = None  # weekly / monthly from the listed expiries (None: keep the tracked value)
-    #: ADR-360: expiry -> weekly / monthly ("" = not known) of every expiry this read covers (each leg's and the next
-    #: listed one), so a sold leg reads its OWN numbers; empty = only ``expiry_kind`` is stated, for every expiry
-    expiry_kinds: Mapping[datetime.date, str] = dataclasses.field(default_factory=dict)
     #: trading symbol -> per-unit UNROUNDED engine Greeks (``chain_values.chain_model``); a symbol absent -> "-" in
     #: the compare
     leg_greeks: Mapping[str, Greeks] = dataclasses.field(default_factory=dict)
@@ -185,6 +182,9 @@ class MarketInputs:
     #: D-12 (ADR-320 (1)): on the position's expiry day, trading symbol -> the engine's per-unit Decay left today
     #: (``unit_decay_left_today``, the chain model's own figure); None on any other day
     leg_decay_left: Mapping[str, Decimal] | None = None
+    #: ADR-360: expiry -> weekly / monthly ("" = not known) of every expiry this read covers (each leg's and the next
+    #: listed one), so a sold leg reads its OWN numbers; empty = only ``expiry_kind`` is stated, for every expiry
+    expiry_kinds: Mapping[datetime.date, str] = dataclasses.field(default_factory=dict)
 
     def feed_at(self, judged: datetime.datetime) -> SourceReading | None:
         """The feed reading as of ``judged``: a LIVE quote is stamped at the judging instant (``feed_reading``'s one

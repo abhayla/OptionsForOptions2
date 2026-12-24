@@ -240,7 +240,7 @@ def test_a_single_expiry_trade_reads_the_same_in_both_modes():
     assert _run(body, *legs, expiry_mode=EACH) == _run(body, *legs, expiry_mode=FIRST)
 
 
-# ---- a monthly sold leg reads the monthly numbers (weekly and monthly are separate settings) --------------------------
+# ---- a monthly sold leg reads the monthly numbers (weekly and monthly are separate settings) ------------------------
 
 
 @pytest.mark.parametrize(("tid", "last", "other", "cmp", "kw"), [

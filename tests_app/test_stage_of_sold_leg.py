@@ -148,7 +148,7 @@ async def test_the_plan_sheet_reads_and_writes_the_row_of_the_sold_leg():
     assert got.kind == "monthly"
 
 
-# ---- both sides equally near: the line says so and picks neither ------------------------------------------------------
+# ---- both sides equally near: the line says so and picks neither -------------------------------------------------
 
 
 def test_the_condition_line_says_both_sides_are_equally_near():

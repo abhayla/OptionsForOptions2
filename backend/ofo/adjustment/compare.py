@@ -57,8 +57,8 @@ from ofo.adjustment.approaches import (
     ChainRow,
     Position,
     PositionLeg,
-    split_variant,
     planned_price,
+    split_variant,
 )
 from ofo.adjustment.preferences import CompareView
 from ofo.charges import ChargeRates
