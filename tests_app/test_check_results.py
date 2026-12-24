@@ -241,7 +241,7 @@ def test_a_float_input_is_refused_not_hashed():
 # ---- core proof: the scenario condor's own check, through a real Redis -------------------------------------------
 
 def _composed(got: store.CheckResult, run, open_recs=()) -> tuple[list[dict], list[dict], list[dict]]:
-    """The reply's results, limits and watched rules from the STORED result, by the route's functions (``run_check``'s)."""
+    """The reply's results, limits and watched rules from the STORED result, by the route's own functions."""
     ev, figures, body = got.evaluation, got.figures, run.body
     shown = route.shown_results(ev, open_recs)
     live = route.live_values(ev)
