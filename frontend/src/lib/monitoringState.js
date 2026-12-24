@@ -7,6 +7,8 @@ import api from '@/services/api'
 // TR-051: this is time ADDED to the 2 minutes the server waits for the worker's beat (REQ-115 AC-6), so it is short
 export const MONITORING_REFRESH_MS = 10000
 export const MONITORING_MAX_AGE_MS = 90000 // an answer older than this is not used
+// ADR-340 (PROPOSED): the "watcher is running" line is dropped this long after the last answer that carried it
+export const MONITORING_LINE_MAX_AGE_MS = 3 * MONITORING_REFRESH_MS
 // pending owner read: the words used only when the server could not answer at all
 export const MONITORING_UNREAD_BADGE = 'Monitoring paused'
 export const MONITORING_UNREAD_HEALTH = 'Health unknown'
@@ -37,25 +39,49 @@ export function useMonitoringState(idsOf) {
   const failed = ref(false)
   const loaded = ref(false)
   const okAt = ref(0)
+  // the server's "watcher is running" sentence from the NEWEST read only; anything else is null (nothing is said)
+  const watcherLine = ref(null)
+  let seq = 0
+  let expiry = null
+  let saidSeq = 0 // the read the printed line came from
+  let saidAt = 0
+  const sayLine = (text) => {
+    clearTimeout(expiry)
+    watcherLine.value = typeof text === 'string' && text.trim() !== '' ? text : null
+    if (watcherLine.value !== null) expiry = setTimeout(() => { watcherLine.value = null }, MONITORING_LINE_MAX_AGE_MS)
+  }
+  // one read's answer for the line: only the newest read may put it up; a failed or silent read newer than the one it came
+  // from takes it down, even while a still newer read is out
+  const heard = (mine, text) => {
+    const says = typeof text === 'string' && text.trim() !== ''
+    if (says && mine === seq) { saidSeq = mine; saidAt = Date.now(); sayLine(text) } else if (!says && mine > saidSeq) sayLine(null)
+  }
+  // a sleeping tab runs no timer: when it is seen again the clock decides
+  const onSeen = () => { if (watcherLine.value !== null && Date.now() - saidAt >= MONITORING_LINE_MAX_AGE_MS) sayLine(null) }
   let timer = null
   let gone = false
   const refresh = async () => {
-    if (ids.value.length === 0) { map.value = new Map(); failed.value = false; okAt.value = Date.now(); loaded.value = true; return }
+    const mine = ++seq
+    if (ids.value.length === 0) { sayLine(null); map.value = new Map(); failed.value = false; okAt.value = Date.now(); loaded.value = true; return }
     inflight.value++
     try {
-      const m = readMonitoring((await api.get('/monitoring-state', { params: { ids: ids.value.join(',') } })).data)
+      const body = (await api.get('/monitoring-state', { params: { ids: ids.value.join(',') } })).data
+      const m = readMonitoring(body)
       if (gone) return
+      heard(mine, m === null ? null : body.watcher_line)
       if (m === null) failed.value = true
       else { map.value = m; failed.value = false; okAt.value = Date.now() }
     } catch {
       if (!gone) failed.value = true
+      if (!gone) heard(mine, null)
     }
     inflight.value--
     loaded.value = true
   }
-  watch(() => ids.value.join(','), () => { if (loaded.value) refresh() })
-  onMounted(() => { refresh(); timer = setInterval(refresh, MONITORING_REFRESH_MS) })
-  onBeforeUnmount(() => { gone = true; clearInterval(timer) })
+  watch(() => ids.value.join(','), () => { sayLine(null); if (loaded.value) refresh() }) // the line was about the old set
+  onMounted(() => { refresh(); timer = setInterval(refresh, MONITORING_REFRESH_MS); document.addEventListener('visibilitychange', onSeen) })
+  onBeforeUnmount(() => { gone = true; clearInterval(timer); clearTimeout(expiry); document.removeEventListener('visibilitychange', onSeen) })
   const entryOf = (id) => (loaded.value && !(inflight.value > 0 && !map.value?.has(id) && !failed.value) ? entryFor(map.value, id, failed.value || map.value === null || Date.now() - okAt.value > MONITORING_MAX_AGE_MS) : null)
-  return { loaded, failed, entryOf, refresh, entries: computed(() => map.value) }
+  const asking = computed(() => ids.value.length > 0)
+  return { loaded, failed, entryOf, refresh, entries: computed(() => map.value), watcherLine, asking }
 }

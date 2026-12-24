@@ -4,10 +4,9 @@
 
 One line per decision, requirement and spec section. Read it before asking the owner anything; cite the ids you rely on in a `Spec basis:` line, or write `Spec basis: none (searched: <terms>)`.
 
-## Decisions (334)
+## Decisions (335)
 
-- Older decisions: 294 rows, ADR-1..ADR-307 (oldest first). Read spec/decisions/*.md, or find one by meaning: python tools/spec_similar.py . "<text>"
-- ADR-308 2026-11-14: Decided by the run on 2026-11-14 under the owner rule of that day ("whenever you have question, go… [Clarifies ADR-214 ("Showing N of M"); no reversal…]
+- Older decisions: 295 rows, ADR-1..ADR-308 (oldest first). Read spec/decisions/*.md, or find one by meaning: python tools/spec_similar.py . "<text>"
 - ADR-309 2026-11-15: Decided by the run on 2026-11-15 under the owner rule of 14 Nov ("whenever you have question, go wi… [No reversal. Extends decision row 304 (limits on…]
 - ADR-310 2026-11-15: Decided by the run on 2026-11-15 under the owner rule of 14 Nov ("whenever you have question, go wi… [SPEC CHANGE, narrow: ADR-283 (2) said a clock rul…]
 - ADR-311 2026-11-15: Decided by the run on 2026-11-15 under the owner rule of 14 Nov ("whenever you have question, go wi… [SPEC CHANGE, narrow: REQ-109 AC-5 said a paused v…]
@@ -38,6 +37,7 @@ One line per decision, requirement and spec section. Read it before asking the o
 - ADR-336 2026-12-23: Built as proposed while the owner was away. [Refines ADR-330 (70), ADR-333 (2) and ADR-317 (4).]
 - ADR-337 2026-12-23: (1) "Where do I start losing?" stays the payoff before charges (ADR-072) and no level moves. [amends ADR-072; extends ADR-071, ADR-321, ADR-330]
 - ADR-338 2026-12-23: On a paper trade with the "Add Booked P&L" switch on, the three plain answers ("What can I make?",… [extends ADR-072, ADR-209, ADR-263]
+- ADR-340 2026-12-24: PENDING OWNER READ. [Adds a positive sign beside REQ-115 AC-6 and REQ-…]
 - ADR-341 2026-12-23: If a trade ends in profit even in its worst case, Max Loss shows 0 while the trade is being built a… [refines ADR-082 (2) and ADR-263]
 - ADR-342 2026-12-23: PENDING OWNER READ. [Amends ADR-330 (44).]
 - ADR-343 2026-12-23: PENDING OWNER READ. [Adds to ADR-335.]

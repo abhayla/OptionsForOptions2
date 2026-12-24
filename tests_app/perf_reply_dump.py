@@ -7,6 +7,7 @@ import json
 import os
 
 import pytest
+from _stand_in_worker import stand_in_worker
 from httpx import ASGITransport, AsyncClient
 from ofo_app import db as app_db
 from test_adjustment_check import _reset_engine, _seeded, app_db_url  # noqa: F401
@@ -20,7 +21,7 @@ async def test_dump(app_db_url, monkeypatch):  # noqa: F811
     await _arm(app_db_url, sid)
     from ofo_app.main import create_app  # noqa: PLC0415
     _reset_engine()
-    app = create_app()
+    app = stand_in_worker(create_app())
     out = {}
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://t") as ac:
         for name, url in (("plan-watch", f"/api/strategies/{sid}/plan-watch"),

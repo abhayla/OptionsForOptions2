@@ -36,7 +36,7 @@ import json
 import logging
 import uuid
 from collections.abc import Callable, Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from decimal import Decimal, InvalidOperation
 from typing import Any, Final
 
@@ -80,6 +80,8 @@ class Entry:
     reason: str
     why: str
     since: datetime.datetime | None
+    #: paused ONLY by the monitor's exit report: the worker itself says it is watching (its checks keep the age rule)
+    worker_active: bool = field(default=False, compare=False)
 
 
 #: the ``why`` codes that name their own sentence (``monitoring_why_<code>``); any other ``why`` (the worker's own free
@@ -345,7 +347,8 @@ async def _with_index_exits(client: Any, answers: dict[int, Entry], now: datetim
         log.warning("monitoring state: the index-exit report could not be read: %s", type(exc).__name__)
         return {i: _paused_unreadable(e) for i, e in answers.items()}
     if raw is None:  # no monitor has written a report: the exits have not been checked yet, never assumed good
-        return {i: e if e.status != ACTIVE else Entry(i, PAUSED, INDEX_STALE_REASON, EXITS_NOT_CHECKED_YET, e.since)
+        return {i: e if e.status != ACTIVE else Entry(i, PAUSED, INDEX_STALE_REASON, EXITS_NOT_CHECKED_YET, e.since,
+                                                      worker_active=True)
                 for i, e in answers.items()}
     exits = decode_exits(raw, now)
     if exits is None:  # a report we cannot read clears nothing (fail closed, as the snapshot's own rule)
@@ -356,8 +359,35 @@ async def _with_index_exits(client: Any, answers: dict[int, Entry], now: datetim
         if entry.status != ACTIVE or listed is None:
             out[i] = entry
         else:
-            out[i] = Entry(i, PAUSED, INDEX_STALE_REASON, listed, entry.since)
+            out[i] = Entry(i, PAUSED, INDEX_STALE_REASON, listed, entry.since, worker_active=True)
     return out
+
+
+async def read_judged_stops(client: Any, now: datetime.datetime) -> frozenset[int] | None:
+    """The stops (trigger ids) a monitor's own report says are being judged now: a POSITIVE claim per stop, whatever
+    the worker says (one stop of a trade can be judged while another has no price). Never raises. No report, one nobody
+    renewed within ``WATCH_FRESH_S`` or one naming no stops claims nothing (the empty set); one that cannot be read is
+    None: what the monitor claims is then NOT known (the screen says neither "watched" nor "off")."""
+    try:
+        raw = await read_exits_raw(client)
+        if raw is None:
+            return frozenset()
+        slots = _slots(json.loads(raw))
+        if slots is None:
+            return None
+        return frozenset(int(i) for sl in slots.values() if _fresh_claim(sl, now) for i in sl["stops"])
+    except Exception as exc:  # noqa: BLE001 - a report that cannot be read claims nothing (fail closed)
+        log.warning("monitoring state: the index-exit report could not be read: %s", type(exc).__name__)
+        return None
+
+
+def _fresh_claim(slot: Mapping[str, Any], now: datetime.datetime) -> bool:
+    return _current(slot["at"], now) and (now - slot["at"]).total_seconds() <= WATCH_FRESH_S
+
+
+def _claimed(slots: Mapping[str, Mapping[str, Any]], now: datetime.datetime) -> frozenset[int]:
+    """The strategies a monitor said "I judge these" about within ``WATCH_FRESH_S``."""
+    return frozenset(int(i) for sl in slots.values() if _fresh_claim(sl, now) for i in sl["watching"])
 
 
 def _text(value: Any) -> Any:
@@ -537,7 +567,9 @@ def _slots(body: Any) -> dict[str, dict[str, Any]] | None:
             return None  # Lane RA2 (FE3's deferred issue): a slot that cannot be read may be a monitor that WAS
             # evaluating index exits: skipping it let its trades read "judged". The whole report is unreadable then
             # (the caller fails closed: ``state_unreadable``); the next write of a live monitor removes it
-        out[str(owner)] = {"at": at, "not_run": slot["not_run"], "watching": slot["watching"]}
+        stops = slot.get("stops")  # a slot with no list of stops claims no stop (fail closed)
+        out[str(owner)] = {"at": at, "not_run": slot["not_run"], "watching": slot["watching"],
+                           "stops": stops if isinstance(stops, list) else []}
     return out
 
 
@@ -557,8 +589,7 @@ def decode_exits(raw: Any, now: datetime.datetime) -> dict[int, str] | None:
         if not fresh:
             return dict.fromkeys({int(k) for sl in slots.values() for k in (*sl["not_run"], *sl["watching"])},
                                  INDEX_EXITS_NOT_RUN)
-        now_claims = {o: sl for o, sl in fresh.items() if (now - sl["at"]).total_seconds() <= WATCH_FRESH_S}
-        covered = {int(i) for sl in now_claims.values() for i in sl["watching"]}
+        covered = _claimed(fresh, now)
         out: dict[int, str] = {}
         for owner in sorted(fresh):  # review F1: a claim nobody renewed lately is not a claim (a restart, a crash)
             for k, why in fresh[owner]["not_run"].items():
@@ -594,12 +625,15 @@ class ExitsPublisher:
         self._written: str | None = None
         self._written_at: datetime.datetime | None = None
 
-    async def publish(self, watching: Iterable[int], not_run: Mapping[int, str], now: datetime.datetime) -> bool:
+    async def publish(self, watching: Iterable[int], not_run: Mapping[int, str], now: datetime.datetime, *,
+                      stops: Iterable[int] = ()) -> bool:
+        """``watching`` / ``not_run``: strategies; ``stops``: the trigger ids judged, one by one."""
         if self._client is None:
             return False
         slot = json.loads(encode_exits(not_run, now))
         slot["watching"] = sorted(set(watching) - set(not_run))
-        fingerprint = json.dumps([slot["not_run"], slot["watching"]])
+        slot["stops"] = sorted(set(stops))
+        fingerprint = json.dumps([slot["not_run"], slot["watching"], slot["stops"]])
         due = self._written_at is None or (now - self._written_at).total_seconds() >= REFRESH_S
         if fingerprint == self._written and not due:
             return False
@@ -685,6 +719,6 @@ class ExitsPublisher:
             slots = _slots(json.loads(text) if isinstance(text, str) else None)
         except ValueError:
             slots = None
-        return {o: {"at": sl["at"].isoformat(), "not_run": sl["not_run"], "watching": sl["watching"]}
+        return {o: {**sl, "at": sl["at"].isoformat()}
                 for o, sl in (slots or {}).items()
                 if o != self.owner and abs((now - sl["at"]).total_seconds()) <= OWNER_KEEP_S}

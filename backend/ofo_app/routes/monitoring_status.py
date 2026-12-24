@@ -8,6 +8,9 @@ catalogue; the page prints them. The page asks for the ids it shows (``?ids=1,2`
 Answer states: active -> no badge, ``since_text`` only; paused -> badge, health dot word, reason sentence, since;
 a running trade the worker does not name, a heartbeat older than 2 minutes, an unreadable snapshot -> paused, "Not being
 watched"; an unknown status or reason code -> paused (fail closed, never healthy); no running trades -> empty list.
+``watcher_line`` (ADR-340, PROPOSED): one plain line, with the worker's own heartbeat time, ONLY while that beat is
+fresh, at least one asked trade is positively watched, none is one the worker does not list, cannot reach or failed to
+check, none says the worker or its exit checks cannot be trusted, and no asked id was left out by the cap.
 Writes nothing. Suggest-only (ADR-003)."""
 from __future__ import annotations
 
@@ -22,7 +25,7 @@ from ofo.errors.explanations import EXPLANATIONS, render_explanation
 from ofo.timeutil import IST
 from sqlalchemy import text
 
-from ofo_app import feed_bus, feed_mode, settings_store
+from ofo_app import feed_bus, feed_mode, scenario_mode, settings_store
 from ofo_app import monitoring_state as ms
 from ofo_app.api_models import ApiModel, CatalogueText, Identifier
 from ofo_app.db import get_db
@@ -47,6 +50,39 @@ class MonitoringOut(ApiModel):
 
 class MonitoringListOut(ApiModel):
     strategies: list[MonitoringOut]
+    watcher_line: CatalogueText | None
+
+
+#: a trade paused for one of these puts the watcher itself in doubt, so no "running" line is said beside it
+_DOUBT_REASONS = frozenset({ms.WORKERS_DOWN, ms.NO_BUS, ms.STATE_UNREADABLE, ms.NOT_LISTED, "disconnected",
+                            "check_failed"})
+_DOUBT_WHYS = frozenset({ms.INDEX_EXITS_NOT_RUN, ms.EXITS_NOT_CHECKED_YET, ms.BOOK_NOT_READ})
+
+
+async def read_beat(now: datetime.datetime) -> datetime.datetime | None:
+    """The worker's own heartbeat time, only while it is fresh (REQ-115 AC-6); None for no bus (no worker), an absent,
+    late, unreadable or future stamp, or a store that cannot answer. The seam a test replaces."""
+    if feed_mode.feed_mode() != feed_mode.BUS:
+        return None
+    client = feed_bus.new_client(feed_mode.redis_url())
+    try:
+        raw = await client.get(feed_bus.heartbeat_key())
+    except Exception as exc:  # noqa: BLE001 - cannot read is never "running"
+        log.warning("worker heartbeat could not be read: %s", type(exc).__name__)
+        return None
+    finally:
+        await client.aclose()  # type: ignore[attr-defined]
+    if feed_bus.judge_heartbeat(raw, now) != feed_bus.FRESH:
+        return None
+    return datetime.datetime.fromisoformat(raw.decode() if isinstance(raw, bytes) else raw)
+
+
+def watcher_line(beat: datetime.datetime | None, found: Mapping[int, ms.Entry]) -> str | None:
+    # a fresh beat alone says nothing about any trade: one must be positively watched (an empty answer has none)
+    if beat is None or not any(e.status == ms.ACTIVE for e in found.values()) \
+            or any(e.reason in _DOUBT_REASONS or e.why in _DOUBT_WHYS for e in found.values()):
+        return None
+    return render_explanation("monitoring_watcher_running", time=beat)
 
 
 def compose(found: Mapping[int, ms.Entry], ids: list[int], now: datetime.datetime,
@@ -95,18 +131,36 @@ async def get_reader() -> Reader:
     return read_found
 
 
+async def get_beat() -> Reader:
+    return read_beat
+
+
+async def reader_now(db: Any) -> datetime.datetime:
+    """The clock the worker's stamps are judged on: the database's, or in scenario mode the scenario's own (the scenario
+    worker stamps its heartbeat, state and results with it)."""
+    scn = scenario_mode.current()
+    if scn is None:
+        return await settings_store.database_now(db)
+    await scenario_mode.sync_frame(db, scn)
+    return scn.clock()
+
+
 MAX_IDS = 50
 
 
-def parse_ids(raw: str) -> list[int]:
-    """The asked ids: positive integers only, no repeats, at most MAX_IDS; anything else is dropped (the page treats an
-    id the answer does not name as paused)."""
+def asked_ids(raw: str) -> list[int]:
+    """Every asked id: positive integers only, no repeats, in order; anything else is dropped."""
     out: list[int] = []
     for piece in raw.split(","):
         part = piece.strip()
         if part.isascii() and part.isdigit() and int(part) > 0 and int(part) not in out:
             out.append(int(part))
-    return sorted(out)[:MAX_IDS]
+    return sorted(out)
+
+
+def parse_ids(raw: str) -> list[int]:
+    """The ids that are answered: at most MAX_IDS (the page treats an id the answer does not name as paused)."""
+    return asked_ids(raw)[:MAX_IDS]
 
 
 # Read here, not through playbook_store: it reaches the order code, which this route must not.
@@ -135,11 +189,15 @@ async def unplanned_of(db: Any, user_ref: str, found: Mapping[int, ms.Entry], id
 
 @router.get("/api/monitoring-state", response_model=MonitoringListOut)
 async def monitoring_state(db: Annotated[Any, Depends(get_db)], reader: Annotated[Reader, Depends(get_reader)],
+                           beat_of: Annotated[Reader, Depends(get_beat)],
                            user_ref: Annotated[str, Depends(current_user_ref)],
                            ids: str = "") -> MonitoringListOut:
     ask = parse_ids(ids)
     if not ask:
-        return MonitoringListOut(strategies=[])
-    now = await settings_store.database_now(db)
+        return MonitoringListOut(strategies=[], watcher_line=None)
+    now = await reader_now(db)
     found = await reader(ask, now)
-    return MonitoringListOut(strategies=compose(found, ask, now, await unplanned_of(db, user_ref, found, ask)))
+    # a trade past the cap was not looked at, so nothing is said about the watcher (ADR-340)
+    line = None if len(asked_ids(ids)) > len(ask) else watcher_line(await beat_of(now), found)
+    return MonitoringListOut(strategies=compose(found, ask, now, await unplanned_of(db, user_ref, found, ask)),
+                             watcher_line=line)

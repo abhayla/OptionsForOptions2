@@ -636,6 +636,10 @@ REFLECTION_ALLOWED: dict[str, tuple[frozenset[str], str]] = {
         "reads its own declared field names (`getattr(self, name)` over a fixed tuple) to validate a frozen value"),
     "ofo/execution/partial.py": (frozenset({'__setattr__'}),
         "Preparation sets its own fields once, `object.__setattr__(self, name, value)`"),
+    "ofo_app/check_results.py": (frozenset({'getattr'}),
+        "the worker's stored check result (REQ-165 AC-6): reads a dataclass's declared fields "
+        "(`getattr(x, f.name)` over `dataclasses.fields`) and fixed tuples of field names to fingerprint and store "
+        "them; it only reads"),
     "ofo/execution/planned.py": (frozenset({'getattr'}),
         "compares one fixed attribute across the legs of a plan"),
     "ofo/history/bars.py": (frozenset({'getattr'}),

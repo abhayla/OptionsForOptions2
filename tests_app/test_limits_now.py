@@ -276,8 +276,12 @@ def test_u141_the_reply_carries_the_checks_own_time_in_both_forms_and_refuses_a_
     assert AS_OF_TEXT == "As of 13:05:00 IST"
     body = {"strategy_id": 1, "strategy_type": None, "type_name": None, "playbook": {"source": "none", "id": None, "status": None, "draft": False},
             "stage": {"name": None, "index": None}, "withheld": None, "results": []}
+    limit = {"rule_id": "T-07", "trigger_id": "T-07", "threshold": "50", "amount": None, "later": [], "tightened_by": None,
+             "state": "checked", "reason": None, "text": None}
+    with pytest.raises(ValueError):  # REQ-165 AC-6: only a reply with no check's figures may carry no time
+        route.reply_of({**body, "limits": [limit]})
     with pytest.raises(ValueError):
-        route.AdjustmentCheckOut.model_validate(body)
+        route.reply_of({**body, "as_of": NOW})
     out = route.AdjustmentCheckOut.model_validate({**body, "as_of": NOW, "as_of_text": AS_OF_TEXT})
     assert out.as_of == NOW and out.as_of_text == "As of 13:05:00 IST"
 

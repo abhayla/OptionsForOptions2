@@ -1907,11 +1907,24 @@
         "additionalProperties": false,
         "properties": {
           "as_of": {
-            "format": "date-time",
-            "title": "As Of",
-            "type": "string"
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "As Of"
           },
           "as_of_text": {
+            "anyOf": [
+              {},
+              {
+                "type": "null"
+              }
+            ],
             "title": "As Of Text"
           },
           "limits": {
@@ -1921,6 +1934,25 @@
             },
             "title": "Limits",
             "type": "array"
+          },
+          "monitoring": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MonitoringOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "not_checked_text": {
+            "anyOf": [
+              {},
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Not Checked Text"
           },
           "paused": {
             "anyOf": [
@@ -1990,8 +2022,6 @@
         },
         "required": [
           "strategy_id",
-          "as_of",
-          "as_of_text",
           "strategy_type",
           "type_name",
           "playbook",
@@ -7783,10 +7813,20 @@
             },
             "title": "Strategies",
             "type": "array"
+          },
+          "watcher_line": {
+            "anyOf": [
+              {},
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Watcher Line"
           }
         },
         "required": [
-          "strategies"
+          "strategies",
+          "watcher_line"
         ],
         "title": "MonitoringListOut",
         "type": "object"
@@ -13168,11 +13208,24 @@
             "title": "Armed Heading"
           },
           "as_of": {
-            "format": "date-time",
-            "title": "As Of",
-            "type": "string"
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "As Of"
           },
           "as_of_text": {
+            "anyOf": [
+              {},
+              {
+                "type": "null"
+              }
+            ],
             "title": "As Of Text"
           },
           "lines": {
@@ -13182,6 +13235,16 @@
             "title": "Lines",
             "type": "array"
           },
+          "monitoring": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MonitoringOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "no_plan_text": {
             "anyOf": [
               {},
@@ -13190,6 +13253,15 @@
               }
             ],
             "title": "No Plan Text"
+          },
+          "not_checked_text": {
+            "anyOf": [
+              {},
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Not Checked Text"
           },
           "paused": {
             "anyOf": [
@@ -18905,7 +18977,8 @@
               "fired",
               "not_applicable",
               "not_computable",
-              "paused"
+              "paused",
+              "price_unseen"
             ],
             "title": "State",
             "type": "string"

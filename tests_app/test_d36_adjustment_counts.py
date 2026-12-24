@@ -33,6 +33,7 @@ import time
 from dataclasses import dataclass, field
 
 import test_adjustment_check as base
+from _stand_in_worker import stand_in_worker
 from httpx import ASGITransport, AsyncClient
 from ofo_app import db as app_db
 from ofo_app import scenario_mode
@@ -104,7 +105,7 @@ async def _run(method: str, strategy_id: int, counts: Counts, body: dict | None 
     def count_sql(*_a):
         counts.sql += 1
     event.listen(engine.sync_engine, "before_cursor_execute", count_sql)
-    app = create_app()
+    app = stand_in_worker(create_app())
     url = f"/api/strategies/{strategy_id}/" + ("adjustment-approaches" if method == "POST" else "adjustment-check")
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://t") as ac:
         r = await (ac.post(url, json=body or {}) if method == "POST" else ac.get(url))
