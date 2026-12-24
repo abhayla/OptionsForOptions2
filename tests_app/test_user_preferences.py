@@ -310,7 +310,8 @@ async def test_a_points_alert_is_checked_at_niftys_last_close_on_save(db):
     app, _stored, _body = await _untyped(db)
     user = next(iter(_users(app)))
     await db.execute(text("INSERT INTO public.last_close (instrument_id, trade_date, price, price_at, source) "
-                          "VALUES ('NSE_INDEX:1001', DATE '2026-11-02', 23400, TIMESTAMPTZ '2026-11-02 15:30+05:30', 'seed') ON CONFLICT DO NOTHING"))
+                          "VALUES ('NSE_INDEX:1001', DATE '2026-11-02', 23400, TIMESTAMPTZ '2026-11-02 15:30+05:30', 'seed') "
+                          "ON CONFLICT DO NOTHING"))
     own = json.loads(json.dumps(dict((await playbook_store.active_for(db, user, "ic")).body), default=str))
     own["triggers"]["T-01b"] = {**own["triggers"]["T-01b"], "on": True, "weekly": ["300"] * 3}
     made = await playbook_store.create(db, user, "ic", "Points", own)

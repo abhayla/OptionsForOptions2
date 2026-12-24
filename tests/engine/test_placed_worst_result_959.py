@@ -1,7 +1,8 @@
 """Issue #959 (ADR-341): a trade whose worst result at expiry is above zero.
 
 Building shows 0; a placed trade shows the signed worst result, and the tile, the sentence and the ratio's reason say
-the same one. Every expected figure is worked out by hand from the issue and the owner's card, never by the code under test.
+the same one. Every expected figure is worked out by hand from the issue and the owner's card,
+never by the code under test.
 """
 from __future__ import annotations
 

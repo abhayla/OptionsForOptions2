@@ -37,7 +37,8 @@ def _paper_reply(last: str, rates, *, paused: bool = False):
     for side, price, kind in (("BUY", D(100), "open"), ("SELL", D(last), "exit")):
         as_paper = PaperOrder("5", side, 65, price, kind, T0)
         orders.append(SimpleNamespace(order=SimpleNamespace(
-            contract_id=5, kind=kind, side=side, quantity=65, price=price, placed_at=T0, as_paper=lambda p=as_paper: p)))
+            contract_id=5, kind=kind, side=side, quantity=65, price=price, placed_at=T0,
+            as_paper=lambda p=as_paper: p)))
     if paused:  # one open leg has no live price
         prices = {c: p for c, p in prices.items() if c != 1}
     return route._extremes(orders, found, prices, "NIFTY", rates)
@@ -87,10 +88,11 @@ async def _cases(provider):
     fills = {k: (q, p + 500 if q < 0 else p) for k, (q, p) in (await _fills_of(provider)).items()}
     plain = await _summary(provider, _body(provider), None)
     units = abs(next(iter(fills.values()))[0])
-    return fills, 500 * 2 * units - D(plain["max_loss"])  # the worst result, 1,000 a unit better than the plain condor's
+    return fills, 500 * 2 * units - D(plain["max_loss"])  # worst result: 1,000 a unit better than the plain condor's
 
 
-async def test_the_outcome_says_0_while_building_and_the_signed_worst_once_every_leg_is_the_book(replayed, monkeypatch):  # noqa: F811
+async def test_the_outcome_says_0_while_building_and_the_signed_worst_once_every_leg_is_the_book(
+        replayed, monkeypatch):  # noqa: F811
     seed(monkeypatch, None)
     fills, before_charges = await _cases(replayed)
     seed(monkeypatch, RATES)
@@ -107,7 +109,8 @@ async def test_the_outcome_says_0_while_building_and_the_signed_worst_once_every
 
 
 @pytest.mark.parametrize("case", ["edited_leg", "leg_not_shown", "book_not_read", "charges_not_read"])
-async def test_the_outcome_stays_at_0_unless_the_legs_are_the_placed_book_and_priced(replayed, monkeypatch, case):  # noqa: F811
+async def test_the_outcome_stays_at_0_unless_the_legs_are_the_placed_book_and_priced(
+        replayed, monkeypatch, case):  # noqa: F811
     seed(monkeypatch, None)
     fills, _ = await _cases(replayed)
     seed(monkeypatch, None if case == "charges_not_read" else RATES)
