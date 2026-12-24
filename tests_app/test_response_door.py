@@ -393,6 +393,7 @@ APP_MODELS = (
     "ofo_app.routes.adjustment_check.CheckPlaybookOut",
     "ofo_app.routes.adjustment_check.CheckResultOut",
     "ofo_app.routes.adjustment_check.CheckStageOut",
+    "ofo_app.routes.adjustment_check.CheckWatchedOut",
     "ofo_app.routes.adjustment_history.AdjustmentHistoryOut",
     "ofo_app.routes.adjustment_history.HistoryOrderOut",
     "ofo_app.routes.adjustment_history.HistoryRowOut",
