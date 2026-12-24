@@ -96,7 +96,7 @@ def test_a_kept_close_is_not_served_as_the_close_of_a_later_day():
 # ---- adversarial review of the kept close: never live, never a fill, gone at the open, bounded ------------------------
 
 def test_a_kept_close_is_never_live_and_never_an_order_or_fill_input():
-    provider, clock, _fanout, legs, _held, _plan = _released_after_close()
+    provider, _clock, _fanout, legs, _held, _plan = _released_after_close()
     provider.feed.on_connected(CLOSED)
     provider.feed.on_data(CLOSED)  # even a feed that just spoke never makes it live
     for i in legs:
@@ -112,7 +112,7 @@ def test_a_kept_close_is_never_live_and_never_an_order_or_fill_input():
 
 @pytest.mark.parametrize("sweep", ["frame", "drain"])
 def test_the_kept_close_is_dropped_at_the_next_open(sweep):
-    provider, clock, fanout, legs, _held, _plan = _released_after_close()
+    provider, clock, _fanout, legs, _held, _plan = _released_after_close()
     assert len(provider.book) > 0
     clock.now = NEXT_OPEN
     if sweep == "frame":
@@ -134,7 +134,7 @@ def test_the_kept_close_stays_through_the_night_until_the_open():
 
 
 def test_repeated_releases_never_grow_the_book_past_the_instruments():
-    provider, clock, fanout, legs, _held, _plan = _released_after_close()
+    provider, _clock, fanout, legs, _held, _plan = _released_after_close()
     size = len(provider.book)
     for _ in range(5):
         handle = fanout.subscribe(lambda _q: None, legs)
