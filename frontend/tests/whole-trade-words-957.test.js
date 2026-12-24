@@ -147,7 +147,7 @@ describe('#957: the switch turned back on while the reply is pending', () => {
 })
 
 describe('#957: figures that are being updated', () => {
-  it('while an exit\'s outcome is unknown the tiles hold, no sentence or ratio of another leg set shows, and the basis line says open legs only', async () => {
+  it('while an exit\'s outcome is unknown the tiles hold, no sentence or ratio of another leg set shows, and no basis line contradicts the curve\'s caption', async () => {
     outcome = () => new Promise(() => {}) // the exit is confirmed before the outcome answers (this reply's prices are not live)
     const w = await open()
     w.vm.$.setupState.exitPaper(book.positions.find((p) => p.net_quantity !== 0).contract_id, 1)
@@ -161,6 +161,7 @@ describe('#957: figures that are being updated', () => {
     await flushPromises()
     expect(t(w, 'max-loss').text()).toBe(UPDATING_NUMBERS_TEXT)
     expect(t(w, 'reward-risk').text()).toBe(UPDATING_NUMBERS_TEXT)
+    expect(t(w, 'breakevens').text()).toBe(UPDATING_NUMBERS_TEXT)
     for (const figure of ['max_profit', 'max_loss', 'breakeven_expiry']) {
       const text = await hint(w, figure)
       for (const k of WORDS) {
@@ -169,7 +170,8 @@ describe('#957: figures that are being updated', () => {
       }
       expect(text).not.toContain('Exact value')
     }
-    expect(t(w, 'tiles-basis').text()).toBe(OPEN_LEGS_ONLY_TEXT)
+    expect(t(w, 'curve-booked-text').text()).toContain('booked') // the curve drawn has booked P&L in
+    expect(t(w, 'tiles-basis').text()).toBe('') // so no "Open legs only: the booked P&L is not included" over it
     expect(t(w, 'summary-basis').exists()).toBe(false)
     expect(w.findComponent(ChartCard).props('breakevens')).toEqual([]) // the curve has booked P&L in; the open legs' marks do not fit it
   })

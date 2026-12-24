@@ -67,10 +67,10 @@ from ofo.market_calendar import after_close_before_settlement
 from ofo.marketdata.forward import ForwardUnavailable, spot_fallback_forward
 from ofo.marketdata.quote import NormalizedQuote, is_live_price, planning_price_usable
 from ofo.marketdata.shared_compute import FeedScope, call_shared
-from ofo.money import HUNDREDTH
+from ofo.money import HUNDREDTH, without_division_noise
 from ofo.outcome import money
 from ofo.outcome.snapshot import MarketSnapshot
-from ofo.outcome.summary_words import lose_words, make_words, placed_lose_words
+from ofo.outcome.summary_words import lose_words, make_words, no_profit_words, placed_lose_words
 from ofo.outcome.target import Target, TargetAsk, TargetOffer, entries_target, live_target, target_offer, yields_of
 from ofo.rules.inputs import DataHealth
 from ofo.scenario.config import ScenarioConfig, ScenarioSettings
@@ -129,6 +129,9 @@ class PlannedLeg:
     lots: int
     planned_entry: Decimal | None  # None = saved without a price (ADR-085): the leg needs a reprice
     captured_at: datetime.datetime
+    #: the paper book's exact average entry behind ``planned_entry`` (which is that average as SHOWN, to the paisa): the
+    #: leg is priced at it. 20 lots x a rounded half paisa a leg turned a real -3.39 into "+9.61". None: no such fill
+    exact_entry: Decimal | None = None
 
     def __post_init__(self) -> None:
         if not isinstance(self.action, Action):
@@ -198,6 +201,7 @@ class Summary:
     # the time and intrinsic values, or why they are absent; ``funds_share`` is set after the margin read
     # (CHECKED only).
     risk_reward: Decimal | None = None
+    max_profit_note_text: ExplanationText | None = None  # #713: why Max Profit is not above zero; None when it is
     net_premium: money.NetPremium | None = None
     value_label: ExplanationText | None = None
     value_reason: ExplanationText | None = None
@@ -518,7 +522,12 @@ def _charges_breakdown(model: ModelInputs, underlying: str, rates: ChargeRates |
 def _metrics_of(strategy) -> StrategyMetrics | None:
     """The engine's exact at-expiry metrics; None for legs on more than one expiry (futures legs included), which have
     no exact at-expiry payoff (G-065, ADR-143 (1)): no maximum, breakeven or loss region is made up for them."""
-    return strategy_metrics(strategy) if strategy.is_single_expiry else None
+    if not strategy.is_single_expiry:
+        return None
+    m = strategy_metrics(strategy)
+    figures = (("max_profit", m.max_profit), ("max_loss", m.max_loss), ("min_pnl", m.min_pnl))
+    clean = {k: without_division_noise(v) for k, v in figures if isinstance(v, Decimal)}
+    return replace(m, **clean)
 
 
 def _mixed_expiry_summary(level_set: LevelSet, inputs: ModelInputs, charges: Decimal | None,
@@ -548,8 +557,9 @@ def _summary(metrics: StrategyMetrics | None, level_set: LevelSet, inputs: Model
     start = _start_losing(metrics.loss_regions, idx, charges)
     legs = inputs.strategy.legs
     shown_profit, shown_loss = None if profit_unl else max_profit, None if loss_unl else max_loss
+    note = no_profit_words(shown_profit, charges)
     ratio = money.reward_risk(shown_profit, shown_loss, single_expiry=inputs.strategy.is_single_expiry,
-                              charges_priced=charges is not None)
+                              charges_priced=charges is not None, no_profit=note)
     future_only = len(legs) == 1 and legs[0].instrument is Instrument.FUT
     if future_only:  # REQ-135 AC-4 (row 27): a futures leg holds no time and no intrinsic value
         nothing = Decimal(0).quantize(HUNDREDTH)
@@ -561,15 +571,17 @@ def _summary(metrics: StrategyMetrics | None, level_set: LevelSet, inputs: Model
                    reward_risk=ratio.reward_risk, reward_risk_reason=ratio.reason, time_value=split.time,
                    intrinsic_value=split.intrinsic, risk_reward=ratio.risk_reward,
                    net_premium=money.net_premium(legs), value_label=split.label, value_reason=split.reason,
+                   max_profit_note_text=note,
                    max_profit_at_zero=metrics.max_profit_at_zero,
                    worst_result=None if loss_unl else worst_after_charges(metrics, charges))
 
 
 def with_placed_worst(out: Outcome) -> Outcome:
-    """ADR-341, ADR-354 (proposed): ``out`` as the page of a PLACED paper trade says it for its open legs. When their
+    """ADR-341, ADR-354, ADR-356 (1) (proposed): ``out`` as the page of a PLACED trade with its own paper book (a paper
+    trade, or a position typed in as held at the broker) says it for its open legs. When their
     worst result after charges is above zero, Max Loss, its sentence and the ratio's reason give that signed result;
-    every other answer is unchanged. The caller decides that the legs are the placed paper book; a plan, an edited leg
-    set and a real position keep 0."""
+    every other answer is unchanged. The caller decides that the legs are that placed book; a plan and an edited leg set
+    keep 0. A real trade sent from the app has no such book: it is answered from its saved plan prices."""
     s = out.summary
     if s is None or s.worst_result is None or s.worst_result <= 0:
         return out
@@ -782,6 +794,11 @@ def _no_current(level_set: LevelSet) -> LevelSet:
     return dataclasses.replace(level_set, columns=tuple(cols))
 
 
+def _priced_at(p: PlannedLeg) -> Decimal | None:
+    """The entry the engine prices ``p`` at: the book's exact average for a paper fill, else the price as typed."""
+    return p.planned_entry if p.exact_entry is None else p.exact_entry
+
+
 def from_entries(definition: StrategyDefinition, snapshot: MarketSnapshot | None, stored,  # noqa: PLR0913
                  valuation: datetime.datetime, *, view: View = DEFAULT_VIEW, config: ScenarioConfig | None = None,
                  rates: ChargeRates | None = None, override: RangeOverride | None = None,
@@ -810,7 +827,7 @@ def from_entries(definition: StrategyDefinition, snapshot: MarketSnapshot | None
         legs.append(OutcomeLeg(p.instrument_id, symbol, p.action, kind, strike, c.expiry, p.lots, c.lot_size, quantity,
                                p.planned_entry, p.captured_at, None, None, None, None))
         inputs.append(LegInput(definition.underlying, symbol or p.instrument_id, p.action, kind, strike, c.expiry,
-                               quantity, p.planned_entry))
+                               quantity, _priced_at(p), exact_entry=p.exact_entry is not None))
     config = config or ScenarioSettings.from_values(settings).for_index(definition.underlying)
     strikes = [leg.strike for leg in inputs if leg.strike is not None]
     if not strikes:
@@ -955,7 +972,8 @@ def build_outcome(definition: StrategyDefinition, snapshot: MarketSnapshot | Non
                                label))
         try:
             inputs.append(LegInput(definition.underlying, symbol or p.instrument_id, p.action, kind, strike,
-                                   c.expiry, quantity, p.planned_entry, ltp, iv))
+                                   c.expiry, quantity, _priced_at(p), ltp, iv,
+                                   exact_entry=p.exact_entry is not None))
         except ValueError:  # the cause goes to no user (W-066): a closed reason
             problems.append(_problem_leg(snapshot, p.instrument_id, render_explanation("outcome_why_leg_input"),
                                                settings))

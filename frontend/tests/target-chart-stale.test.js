@@ -54,10 +54,11 @@ const deferred = () => {
   const promise = new Promise((r) => (resolve = r))
   return { promise, resolve }
 }
-// a leg-edit reply: the legs sent with the tick changed; its outcome has no target figures (the route gets no pick)
+// a leg-edit reply: the legs sent with the tick changed, each with the server's contract id and lot size. Its outcome is never
+// drawn (ADR-356): the page asks the outcome route again
 const editReply = (req, outcomeOf) => {
   const { index, included } = req.edit
-  const legs = req.legs.map((l, i) => ({ ...l, planned_entry: twoPlaces(l.planned_entry), included: index === undefined || index === i ? included : l.included }))
+  const legs = req.legs.map((l, i) => ({ ...l, planned_entry: twoPlaces(l.planned_entry), contract_id: Number(l.instrument_id.split(':')[1]), lot_size: 65, included: index === undefined || index === i ? included : l.included }))
   const inUse = legs.filter((l) => l.included)
   return Promise.resolve({ data: { legs, shape_name: null, outcome: inUse.length ? outcomeOf({ legs: inUse }) : null } })
 }
@@ -178,6 +179,7 @@ describe('item 4: untick all legs, tick one: the earlier legs\' target curve is 
     const w = await openPlan()
     await pick(w)
     expect(w.findComponent(ChartCard).props('targetCurve')).toBeTruthy()
+    outcome = (body) => Promise.resolve({ data: noFigures(body) })
     await edit(w, { control: 'include', included: false })
     await edit(w, { control: 'include', index: 0, included: true })
     noOldTarget(w)
@@ -196,7 +198,7 @@ describe('item 11: a second leg edit does not keep the earlier legs\' target fig
   it.each([['plan', openPlan], ['paper trade', openPaper]])('%s: a reply without target figures', async (_name, openIt) => {
     const w = await openIt()
     await afterFirstEdit(w)
-    legEdit = (req) => editReply(req, (body) => ({ ...noFigures(body), scenario: undefined }))
+    outcome = (body) => Promise.resolve({ data: { ...noFigures(body), scenario: undefined } })
     await edit(w, { control: 'include', index: 1, included: false })
     noOldTarget(w)
     expect(t(w, 'target-level-box').element.value).toBe('23150')
@@ -311,5 +313,57 @@ describe('a chart belongs to the request that asked for it', () => {
     outcome = (body) => Promise.resolve({ data: noFigures(body) })
     await choose(w, { view: 'estimated_now' })
     expect(w.findComponent(ChartCard).props('targetStale')).toBe(false)
+  })
+})
+
+// Merged with ADR-356: an edited paper trade sends Add Booked P&L as off while the switch itself stays on
+describe('an edited paper trade with a target picked and Add Booked P&L on', () => {
+  async function openEdited() {
+    const w = await openPaper()
+    await pick(w, '22300')
+    await edit(w, { control: 'include', index: 0, included: false })
+    expect(lastAsked().include_booked).toBe(false)
+    expect(t(w, 'add-booked-switch').element.checked).toBe(true)
+    expect(t(w, 'target-pnl').exists()).toBe(true)
+    return w
+  }
+
+  it('a failed range change drops the chart; going back asks for it again, booked out, the switch still on', async () => {
+    const w = await openEdited()
+    const answer = outcome
+    outcome = refuse
+    await choose(w, { rangeStart: '22000', rangeEnd: '23000' })
+    noChart(w)
+    outcome = answer
+    await back(w)
+    expect(lastAsked()).not.toHaveProperty('range_start')
+    expect(lastAsked().include_booked).toBe(false)
+    expect(lastAsked().target_level).toBe('22300')
+    expect(t(w, 'add-booked-switch').element.checked).toBe(true)
+    expect(t(w, 'target-pnl').exists()).toBe(true)
+  })
+
+  it('a failed target request keeps the figures of these legs, marked stale', async () => {
+    const w = await openEdited()
+    outcome = fail
+    await pick(w, '22350')
+    expect(t(w, 'target-block').attributes('data-stale')).toBe('true')
+  })
+
+  it('the switch sends nothing different, so a failed request after toggling it keeps the chart', async () => {
+    const w = await openEdited()
+    outcome = fail
+    await t(w, 'add-booked-switch').setValue(false)
+    await settle()
+    expect(t(w, 'numbers').exists()).toBe(true)
+    expect(t(w, 'target-block').attributes('data-stale')).toBe('true')
+  })
+
+  it('a failed request after another leg change shows nothing of the earlier legs and offers no way back', async () => {
+    const w = await openEdited()
+    outcome = fail
+    await edit(w, { control: 'include', index: 1, included: false })
+    noChart(w)
+    expect(t(w, 'back-to-last-chart').exists()).toBe(false)
   })
 })
