@@ -789,7 +789,8 @@ async def record_rows(db: Any, user_ref: str, strategy_id: int, wording: Any, to
 
 
 async def result_reply(db: Any, user_ref: str, strategy_id: int, resolved: check.Resolved,  # noqa: PLR0913
-                       found: check_results.CheckResult, now: datetime.datetime) -> dict[str, Any]:
+                       found: check_results.CheckResult, now: datetime.datetime,
+                       expiry: datetime.date | None) -> dict[str, Any]:
     """The reply's evaluated fields from the worker's stored check; records and ids from the database."""
     ev, figures = found.evaluation, found.figures
     opened, dismissed, fired_at, shown = await stored_records(db, user_ref, strategy_id, ev)
@@ -807,7 +808,8 @@ async def result_reply(db: Any, user_ref: str, strategy_id: int, resolved: check
     return {"as_of": found.at, "as_of_text": as_of_text, "stage": check.stage_out(ev.stage_name, ev.stage_index),
             "withheld": None if ev.withheld is None else render(ev.withheld),
             "results": [*results, *await record_rows(db, user_ref, strategy_id, wording, today, flagged)],
-            "limits": limits_out(ev.limits, target_unset, figures.max_profit_at_zero)}
+            "limits": limits_out(ev.limits, target_unset, figures.max_profit_at_zero),
+            "watched": watched_out(ev, shown, resolved.body, cheapest(figures), expiry)}
 
 
 @router.get("/api/strategies/{strategy_id}/adjustment-check", response_model=AdjustmentCheckOut)
@@ -891,7 +893,8 @@ async def worker_check(  # noqa: PLR0913 - the route's inputs, passed on
     if found is None:
         reply["results"] = await record_rows(db, user_ref, strategy_id, wording, today)
     else:
-        reply |= await result_reply(db, user_ref, strategy_id, resolved, found, now)
+        expiry = min((x.expiry for x in tracked.position.legs), default=None)  # state_of's own expiry
+        reply |= await result_reply(db, user_ref, strategy_id, resolved, found, now, expiry)
     return WorkerCheck(reply_of(reply), resolved, tracked, found, entry, now)
 
 

@@ -62,6 +62,11 @@ def _states(out: dict, *ids: int) -> list[str]:
     return [by_key[f"trigger-{i}"] for i in ids]
 
 
+def _gone(out: dict, trigger_id: int) -> None:
+    """ADR-355 (8): a reached leg stop whose leg its own fire closed has no line left."""
+    assert f"trigger-{trigger_id}" not in {x["key"] for x in out["lines"]}, out
+
+
 def _keys(monitor) -> dict[int, str]:
     """Trigger id -> the feed key the monitor judges it on."""
     return {w.armed.trigger.id: w.key for w in monitor._exits}
@@ -80,7 +85,7 @@ def _no_index_quote_for_the_screen(monkeypatch) -> None:
 
 async def test_one_stop_without_a_price_never_pauses_the_words_of_a_stop_that_will_fire(app_db_url, monkeypatch):  # noqa: F811
     """F1a and F2. One index exit and two leg stops, no index quote; one leg ticks. Its line says "watching" (and it
-    then fires at 91), the two without a price say "paused", and the fired one then says "fired"."""
+    then fires at 91), the two without a price say "paused", and the fired one's line then leaves with its closed leg (ADR-355 (8))."""
     _in_process(monkeypatch)
     sid = await _seeded(app_db_url, monkeypatch, "ADJ-01")
     index, (first, second) = await _arm(app_db_url, sid)
@@ -91,7 +96,7 @@ async def test_one_stop_without_a_price_never_pauses_the_words_of_a_stop_that_wi
     assert _states(await _read(sid), first, second, index) == ["watching", "paused", "paused"]
     _tick(monitor, _keys(monitor)[first], "91.00")
     assert await monitor.step() == 1  # it fired, as its line had said it would
-    assert _states(await _read(sid), first) == ["fired"]
+    _gone(await _read(sid), first)
     monitor.close()
 
 
@@ -133,7 +138,7 @@ async def test_during_the_users_own_pause_an_armed_stop_says_watching_and_fires(
     assert _states(out, second) == ["watching"], out
     _tick(monitor, _keys(monitor)[second], "91.00")
     assert await monitor.step() == 1
-    assert _states(await _read(sid), second) == ["fired"]
+    _gone(await _read(sid), second)
     monitor.close()
 
 
@@ -183,7 +188,9 @@ async def test_a_wing_with_no_quote_does_not_pause_the_words_of_the_other_stops(
     assert _states(out, first, second) == ["watching", "watching"], out
     _tick(monitor, _keys(monitor)[first], "91.00")
     assert await monitor.step() == 1
-    assert _states(await _read(sid), first, second) == ["fired", "watching"]
+    out = await _read(sid)
+    _gone(out, first)
+    assert _states(out, second) == ["watching"]
     monitor.close()
 
 
@@ -206,7 +213,7 @@ async def test_a_two_expiry_trade_shows_each_stop_its_own_contracts_price_and_wo
         ("106.90", "watching"), ("219.90", "watching")], out
     _tick(monitor, _keys(monitor)[near], "151.00")
     assert await monitor.step() == 1  # it fired, as its line had said it would
-    assert _states(await _read(sid), near) == ["fired"]
+    _gone(await _read(sid), near)
     monitor.close()
 
 
@@ -335,7 +342,7 @@ async def test_a_claimed_stop_with_no_price_on_screen_says_it_may_still_act(app_
     assert _states(out, second, index) == ["paused", "paused"], out
     _tick(monitor, mine, "91.00")
     assert await monitor.step() == 1
-    assert _states(await _read(sid), first) == ["fired"]
+    _gone(await _read(sid), first)
     monitor.close()
 
 

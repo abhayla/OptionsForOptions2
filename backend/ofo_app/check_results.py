@@ -46,7 +46,7 @@ TTL_S: Final = 4 * 86_400  # a Friday close stays readable after a Monday holida
 #: a result older than this many intervals, and never less than the floor, is not the current check (``too_old``)
 STALE_INTERVALS: Final = 3
 STALE_FLOOR_S: Final = 300
-_VERSION: Final = 2  # of the stored shape AND the fingerprint: a change to either bumps it (old results are refused)
+_VERSION: Final = 3  # of the stored shape AND the fingerprint: a change to either bumps it (old results are refused)
 
 #: the admin settings the check reads from its settings mapping (``background.market_inputs``, ``state_from_market``;
 #: the screen's ``MarketContext``). The adjustment preferences travel in the user's values, not here
@@ -142,8 +142,8 @@ def fingerprint(*, resolved: Any, tracked: Any, entry_facts: Any,  # noqa: PLR09
     body = {
         "v": _VERSION,
         "resolved": None if resolved is None else _canon(resolved),
-        "underlying": position.underlying, "lot": _canon(position.lot),
-        "legs": sorted((_canon([x.tradingsymbol, x.side, x.type, x.strike, x.expiry, x.lots, x.entry])
+        "underlying": position.underlying,
+        "legs": sorted((_canon([x.tradingsymbol, x.side, x.type, x.strike, x.expiry, x.lots, x.lot, x.entry])
                         for x in position.legs), key=lambda leg: json.dumps(leg, sort_keys=True)),
         "booked": _canon(tracked.booked), "paid": _canon([tracked.paid_charges, tracked.paid_exact]),
         "adjustments_used": _canon(tracked.adjustments_used), "entered_at": _canon(tracked.entered_at),
@@ -250,7 +250,7 @@ def encode(at: datetime.datetime, every: Decimal, fingerprint: str, evaluation: 
         "stage_name": evaluation.stage_name, "stage_index": evaluation.stage_index, "withheld": evaluation.withheld,
         "clear": list(evaluation.clear),
         "results": [_result_body(r) for r in evaluation.results],
-        "values": [_fields(v, _VALUE) for v in evaluation.values],
+        "values": [_fields(v, _VALUE) | {"hits": [_fields(h, _HIT) for h in v.hits]} for v in evaluation.values],
         "limits": [_fields(x, _LIMIT) for x in evaluation.limits],
         "figures": figures})
 
@@ -268,6 +268,11 @@ def _result(row: Any) -> pe.Result:
     cls, names = _RESULTS[row["kind"]]
     given = {"members": tuple(_build(pe.Hit, h, _HIT) for h in row["members"])} if cls is pe.Flag else {}
     return _build(cls, row, names, **given)
+
+
+def _rule_value(row: Any) -> pe.RuleValue:
+    """One checked rule with every compared member (item 88: the watched lines are worded from the members)."""
+    return _build(pe.RuleValue, row, (*_VALUE, "hits"), hits=tuple(_build(pe.Hit, h, _HIT) for h in row["hits"]))
 
 
 def decode(raw: Any) -> CheckResult | None:
@@ -290,7 +295,7 @@ def decode(raw: Any) -> CheckResult | None:
             return None
         evaluation = pe.Evaluation(
             stage_name, stage_index, tuple(_result(r) for r in body["results"]), {}, tuple(clear), withheld,
-            values=tuple(_build(pe.RuleValue, v, _VALUE) for v in body["values"]),
+            values=tuple(_rule_value(v) for v in body["values"]),
             limits=tuple(_build(pe.LimitNow, x, _LIMIT) for x in body["limits"]))
         figures = Figures(**{n: _unpack(body["figures"][n]) for n in _FIGURES})
     except (ValueError, KeyError, TypeError, AttributeError, ArithmeticError, RecursionError):

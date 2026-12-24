@@ -64,7 +64,8 @@ def _evaluation() -> pe.Evaluation:
         pe.AlreadyTrue("R5", "T-02", Decimal("-10.05"), Decimal("0"), cmp="lt", after=2))
     return pe.Evaluation(
         "Last day", 2, results, {"R1": {"held_at_entry": False, "seen_clear": True}}, ("R6",), "adjust_x",
-        values=(pe.RuleValue("R6", "T-03", Decimal("0.20"), Decimal("0.35"), "ge", False, later=(Decimal("0.30"),)),),
+        values=(pe.RuleValue("R6", "T-03", Decimal("0.20"), Decimal("0.35"), "ge", False, later=(Decimal("0.30"),),
+                             hits=(pe.Hit("T-03", Decimal("0.20"), Decimal("0.35"), "ge", False),)),),
         limits=(pe.LimitNow("R7", "T-06", Decimal("80"), Decimal("1234.55"), (Decimal("40"),), None, "checked", None),
                 pe.LimitNow("R8", "T-07", None, None, (), Decimal("5"), "not_checked", "adjust_trigger_missing_pnl")))
 
@@ -172,10 +173,10 @@ async def test_a_naive_time_or_a_float_is_never_written(bus):
 
 def _inputs() -> dict:
     leg = SimpleNamespace(tradingsymbol="NIFTY24000PE", side="SELL", type="PE", strike=Decimal("24000"),
-                          expiry=datetime.date(2026, 11, 5), lots=1, entry=Decimal("80.00"))
+                          expiry=datetime.date(2026, 11, 5), lots=1, lot=75, entry=Decimal("80.00"))
     wing = SimpleNamespace(**{**vars(leg), "tradingsymbol": "NIFTY23800PE", "side": "BUY"})
     tracked = SimpleNamespace(
-        position=SimpleNamespace(underlying="NIFTY", lot=75, legs=(leg, wing)), booked=Decimal("0"),
+        position=SimpleNamespace(underlying="NIFTY", legs=(leg, wing)), booked=Decimal("0"),
         paid_charges=None, paid_exact=None, adjustments_used=0, entered_at=AT, real_book=False, contract_gone=False,
         stop_base=SimpleNamespace(max_loss=Decimal("9000"), credit=Decimal("6000"), taken_at=AT))
     resolved = check.Resolved("plan", {"guards": {"a": "1"}, "triggers": {}}, 3, None, False, saved_before_adr247=False)
@@ -208,7 +209,7 @@ _CHANGES = {
                                                                       saved_before_adr247=True)),
     "symbol": _leg("tradingsymbol", "OTHER"), "side": _leg("side", "BUY"), "lots": _leg("lots", 2),
     "entry": _leg("entry", Decimal("81")), "expiry": _leg("expiry", datetime.date(2026, 11, 12)),
-    "lot_size": lambda x: setattr(x["tracked"].position, "lot", 65),
+    "lot_size": _leg("lot", 65),
     "adjustments_used": lambda x: setattr(x["tracked"], "adjustments_used", 1),
     "booked": lambda x: setattr(x["tracked"], "booked", Decimal("5")),
     "stop_base": lambda x: setattr(x["tracked"].stop_base, "max_loss", UNLIMITED),
