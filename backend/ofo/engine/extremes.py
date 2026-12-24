@@ -52,10 +52,12 @@ __all__ = ["MULTI_EXPIRY", "PRICES_NOT_LIVE", "UNLIMITED", "BookBreakevens", "Bo
 
 @dataclass(frozen=True)
 class ContractTerms:
-    """What the payoff needs of one contract: its type, strike (None for a future) and expiry."""
+    """What the payoff needs of one contract: its type, strike (None for a future) and expiry. ``lot_size`` only names a
+    count of lots in a sentence (#825); no figure reads it, and None = the caller does not know it."""
     instrument: Instrument
     strike: Decimal | None
     expiry: datetime.date
+    lot_size: int | None = None
 
 
 @dataclass(frozen=True)
@@ -132,6 +134,10 @@ class ExitRisk:
     max_loss_after: Figure | None
     exposed: tuple[str, ...]  # the sold legs left open with less cover (instrument ids), judged per type AND expiry;
     # it can be non-empty when state is not yes (cover moved between expiries, the type total unchanged)
+    #: #825: (units with no bought unit covering them, units sold) of the ONE exposed leg, counted in its own (type,
+    #: expiry) group, never another expiry's units. None with none or several: between two sold strikes of one expiry
+    #: nothing says whose cover was kept
+    bare: tuple[int, int] | None = None
 
 
 def _naked(view: BookView, terms: Mapping[str, ContractTerms]) -> (
@@ -200,12 +206,18 @@ def exit_risk(book: Sequence[PaperOrder], basket: Sequence[PaperOrder], terms: M
         state = "cannot_tell"
     else:
         state = "no"
-    exposed = tuple(p.instrument_id for p in after.positions
-                    if p.net_quantity < 0
-                    and (terms[p.instrument_id].instrument, terms[p.instrument_id].expiry) in bared)
+    less_covered = [p for p in after.positions if p.net_quantity < 0
+                    and (terms[p.instrument_id].instrument, terms[p.instrument_id].expiry) in bared]
+    exposed = tuple(p.instrument_id for p in less_covered)
+    bare = None
+    if n1 is not None and len(less_covered) == 1:
+        # every sold leg of a bared group is in less_covered, so this one is its group's only sold leg: the group's
+        # count is its own
+        only = terms[exposed[0]]
+        bare = (n1[only.instrument, only.expiry], -less_covered[0].net_quantity)
     shown = priced and state == "yes" and loss0 is not None and loss1 is not None and loss0 is not UNLIMITED and (
         loss1 is UNLIMITED or loss1 < loss0)
-    return ExitRisk(state, loss0 if shown else None, loss1 if shown else None, exposed)
+    return ExitRisk(state, loss0 if shown else None, loss1 if shown else None, exposed, bare)
 
 
 @dataclass(frozen=True)

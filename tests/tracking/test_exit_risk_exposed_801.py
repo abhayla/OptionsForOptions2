@@ -87,3 +87,36 @@ def test_cover_moved_between_expiries_names_the_leg_that_lost_it_and_leaves_stat
     book = _book("near_short_pe", "far_long_pe", "far_short_pe")
     got = exit_risk(book, [_open("near_long_pe"), _exit("far_long_pe")], TERMS)
     assert (got.state, got.exposed) == ("cannot_tell", ("far_short_pe",))
+
+
+# --- with #825 (ADR-347): ``bare`` counts the ONE exposed leg's own (type, expiry) group ---------------------------
+
+@pytest.mark.parametrize("kind", ["pe", "ce"])
+def test_bare_of_a_partly_covered_leg_never_counts_another_expirys_bare_units(kind: str) -> None:
+    # the far short is bare before and after; the near short keeps 1 of its 2 lots covered. The type total (2 lots
+    # bare) would read "without protection" of a leg that is half covered
+    book = [_open(f"near_short_{kind}", 2), _open(f"near_long_{kind}", 2), _open(f"far_short_{kind}")]
+    got = exit_risk(book, [_exit(f"near_long_{kind}")], TERMS)
+    assert (got.state, got.exposed, got.bare) == ("yes", (f"near_short_{kind}",), (LOT, 2 * LOT))
+
+
+def test_bare_beside_a_fully_covered_other_expiry_is_the_exposed_legs_own() -> None:
+    book = [_open("near_short_pe", 2), *_book("near_long_pe", "near_long_pe2", "far_short_pe", "far_long_pe")]
+    got = exit_risk(book, [_exit("near_long_pe")], TERMS)
+    assert (got.exposed, got.bare) == (("near_short_pe",), (LOT, 2 * LOT))
+
+
+def test_bare_is_every_unit_when_the_exposed_leg_keeps_no_cover_beside_a_covered_other_expiry() -> None:
+    book = _book("near_long_pe", "near_short_pe", "far_long_pe", "far_short_pe")
+    got = exit_risk(book, [_exit("far_long_pe")], TERMS)
+    assert (got.exposed, got.bare) == (("far_short_pe",), (LOT, LOT))
+
+
+@pytest.mark.parametrize(("book", "gone"), [
+    (("near_long_pe", "near_long_pe2", "near_short_pe", "near_short_pe2"), ("near_long_pe",)),  # one expiry
+    (("near_long_pe", "near_short_pe", "far_long_pe", "far_short_pe"), ("near_long_pe", "far_long_pe")),  # two
+    (("near_long_pe", "near_short_pe"), ()),  # none exposed
+])
+def test_bare_is_absent_with_several_or_no_exposed_legs(book: tuple[str, ...], gone: tuple[str, ...]) -> None:
+    got = exit_risk(_book(*book), [_exit(c) for c in gone], TERMS)
+    assert len(got.exposed) != 1 and got.bare is None
