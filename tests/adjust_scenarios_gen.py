@@ -590,16 +590,25 @@ def hand_approaches(u: str, lot: int, kind: str, today: datetime.date, spot: Dec
                 after.append(x)
         return trades, after, closed
 
-    def clear(r, expiry_of):
-        """ADR-331 (5): outside the user's own alerts (the alert fires at its own value)."""
+    def set_off(r, expiry_of):
+        """ADR-331 (5): the user's own alerts a short at ``r`` would set off (an alert fires at its own value), in the
+        words the warning names them with."""
         a = (lines or {}).get(expiry_of, {})
+        out = []
         if a.get("percent") is not None and abs(r["strike"] - spot) * 100 <= a["percent"] * spot:
-            return False
-        return not (a.get("delta") is not None and r["delta"] is not None and abs(r["delta"]) >= a["delta"])
+            out.append(f"your alert for spot within {a['percent']}% of a sold strike")
+        if a.get("delta") is not None and r["delta"] is not None and abs(r["delta"]) >= a["delta"]:
+            out.append(f"your delta alert at {a['delta']}")
+        return out
 
-    def cleared_warning(short, new):
-        return (f"{name(short)} goes to {new:,}: the strike your roll setting names is inside your own alert, so the "
-                "first strike outside it is used.")
+    def cleared_warnings(short, new, named):
+        return [f"{name(short)} goes to {new:,}: a nearer strike would set off {what}, so the first strike outside "
+                "your alerts is used." for what in named]
+
+    def moved_past(walk, best, expiry_of):
+        """The alerts of the last strike refused before ``best`` on the walk away from the market."""
+        at = walk.index(best)
+        return set_off(walk[at - 1], expiry_of) if at else []
 
     def distance(short, out, basis, pool=None, same_expiry=True, expiry_of=None):
         expiry_of = expiry_of or short["expiry"]
@@ -616,19 +625,19 @@ def hand_approaches(u: str, lot: int, kind: str, today: datetime.date, spot: Dec
             pts = D(APPROACH_CONFIG["roll_points_without_delta"][u])
             basis.update(step_basis="points", step_value=pts)
             far = [r for r in chain if r["type"] == short["type"] and r["listed"] and otm(r) and abs(r["strike"] - spot) >= pts]
-            wanted, far = far, [r for r in far if clear(r, expiry_of)]
+            wanted, far = far, [r for r in far if not set_off(r, expiry_of)]
             if not far:
                 raise HandRefused(f"No listed strike is far enough from the market to roll {name(short)} to your setting.")
             best = min(far, key=lambda r: abs(r["strike"] - spot))
-            basis["moved"] = best is not min(wanted, key=lambda r: abs(r["strike"] - spot))
+            basis["moved"] = moved_past(sorted(wanted, key=lambda r: abs(r["strike"] - spot)), best, expiry_of)
         else:
             basis.update(step_basis="delta", step_value=target)
             fit = [r for r in cands if r["delta"] is not None and abs(r["delta"]) <= target]
-            first, fit = (fit[0] if fit else None), [r for r in fit if clear(r, expiry_of)]
+            walk, fit = fit, [r for r in fit if not set_off(r, expiry_of)]
             if not fit:
                 raise HandRefused(f"No strike in the chain brings {name(short)} to the target delta.")
             best = fit[0]
-            basis["moved"] = best is not first
+            basis["moved"] = moved_past(walk, best, expiry_of)
         if same_expiry and not (best["strike"] > short["strike"] if up else best["strike"] < short["strike"]):
             if out:
                 raise HandRefused(f"{name(short)} is not rolled: your roll setting puts it at {best['strike']:,}, which is "
@@ -714,8 +723,8 @@ def hand_approaches(u: str, lot: int, kind: str, today: datetime.date, spot: Dec
                 s = tested if aid == "A-05" else untested
                 si, wi = pos[(s, "short")], pos[(s, "wing")]
                 dist = distance(legs[si], aid == "A-05", basis)
-                if basis.pop("moved", False):
-                    warnings.append(cleared_warning(legs[si], legs[si]["strike"] + dist))
+                if named := basis.pop("moved", None):
+                    warnings.extend(cleared_warnings(legs[si], legs[si]["strike"] + dist, named))
                 targets = {si: legs[si]["strike"] + dist, wi: legs[wi]["strike"] + dist}
                 check_listed(targets)
                 if aid == "A-01":
@@ -726,8 +735,8 @@ def hand_approaches(u: str, lot: int, kind: str, today: datetime.date, spot: Dec
             elif aid == "A-02":  # ADR-239 (1): the tested short alone, out by the A-05 distance; its wing stays
                 si, wi = pos[(tested, "short")], pos[(tested, "wing")]
                 new = legs[si]["strike"] + distance(legs[si], True, basis)
-                if basis.pop("moved", False):
-                    warnings.append(cleared_warning(legs[si], new))
+                if named := basis.pop("moved", None):
+                    warnings.extend(cleared_warnings(legs[si], new, named))
                 wing = legs[wi]["strike"]
                 if (legs[si]["type"] == "CE" and new >= wing) or (legs[si]["type"] == "PE" and new <= wing):
                     raise HandRefused(f"Moving {name(legs[si])} to {new:,} would put it at or beyond its wing at "
@@ -745,8 +754,8 @@ def hand_approaches(u: str, lot: int, kind: str, today: datetime.date, spot: Dec
                                       "this approach is not built.")
                 d = distance({**legs[si], "expiry": nxt}, True, basis, next_rows, same_expiry=False,
                              expiry_of=nxt)
-                if basis.pop("moved", False):
-                    warnings.append(cleared_warning(legs[si], legs[si]["strike"] + d))
+                if named := basis.pop("moved", None):
+                    warnings.extend(cleared_warnings(legs[si], legs[si]["strike"] + d, named))
                 nby = {(r["type"], r["strike"]): r for r in next_rows}
                 for i in (si, wi):  # the landing rule on the next expiry's listing
                     k = legs[i]["strike"] + d

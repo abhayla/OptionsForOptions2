@@ -5600,7 +5600,7 @@
     "reviewed": "pending owner read"
   },
   "adjust_roll_cleared_alert": {
-    "sha256": "327de84c5c8e51a02a2eae5cd10ed62d6a7c88dedb63a831833655f9360b72d3",
+    "sha256": "f5f8316b26710de37bb22708ca6c4022247aec3d4edd6c097b3163ccfb4cd1d5",
     "reviewed": "pending owner read"
   },
   "playbook_alert_over_roll_distance": {
@@ -5677,6 +5677,14 @@
   },
   "explanation:adjust_roll_value_default": {
     "sha256": "188db8202348bf90c654ef4ec3eecf2afc4210bc2c8fde79a2d752b473a99079",
+    "reviewed": "pending owner read"
+  },
+  "adjust_roll_cleared_points_alert": {
+    "sha256": "6b640462f0fbb37cf8626c1c5fea3faa1d04516913c8c62171b31c04975ddafd",
+    "reviewed": "pending owner read"
+  },
+  "adjust_roll_cleared_delta_alert": {
+    "sha256": "f77ba7d0781551093543c8ad046dc5c97ef9000d920a8f1425e33dcbef2c435a",
     "reviewed": "pending owner read"
   }
 }
