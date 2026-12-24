@@ -2347,6 +2347,7 @@ class TriggerOut(ApiModel):
     cancelled_at: datetime.datetime | None
     waiting: bool = False  # ADR-330 (70): reached (or disarmed by that fire) and waiting to be set again
     waiting_continued: bool = False  # its alert is answered: only the price is waited for
+    waiting_minutes: int | None = None  # ADR-358: this user's wait while unanswered (waiting stops only)
     set_before_adjustment: bool = False  # D-03 (ADR-317 (7)): armed index exit older than the latest paper adjustment
     adjustment_note: CatalogueText | None = None  # the server's sentence naming the new short strike on that side
     #: R6 (ADR-330 (64)): an old armed paper stop on a REAL (or unreadable) position stays stored but is never live: its
@@ -2472,14 +2473,18 @@ async def _triggers_out(db: Any, strategy_id: int, already_set: bool = False,  #
     off = kind in _NO_PAPER_ACTION_KINDS  # R6: an unreadable position has no live stop (a real one has: Lane R1)
     recs: dict[int, Any] = {}
     again: dict[int, bool] = {}  # ADR-330 (70): reached stops waiting to be set again -> the alert is answered
+    wait_minutes: dict[int, int] = {}
     if position_kind.takes_records(kind):  # Lane R1: the stop's record, by trigger (a failed read: none)
         try:
             async with db.begin_nested():
                 stored_records = await real_action_store.load(db, strategy_id)
                 recs = {r.trigger_id: r for r in stored_records if r.trigger_id is not None}
                 recs |= _records_of_copies(stored_records, rows, recs)
-                again = {x.armed.trigger.id: x.continued for x in await real_action_store.waiting(db)
-                         if x.armed.trigger.strategy_id == strategy_id}
+                mine = [x for x in await real_action_store.waiting(db) if x.armed.trigger.strategy_id == strategy_id]
+                again = {x.armed.trigger.id: x.continued for x in mine}
+                if mine:
+                    wait = await real_action_store.reset_wait(db, mine[0].armed.user_ref)
+                    wait_minutes = dict.fromkeys(again, int(wait.total_seconds()) // 60)
         except SQLAlchemyError:
             _LOG.warning("records of strategy %s could not be read for the stops answer", strategy_id, exc_info=True)
     for r in rows:  # "Stop stored ... you get an alert" is not said of a cancelled stop
@@ -2504,7 +2509,7 @@ async def _triggers_out(db: Any, strategy_id: int, already_set: bool = False,  #
         "underlying": r.trigger.underlying,
         "state": "not_applicable" if off and _state(r) == "armed" else _state(r), "created_at": r.created_at,
         "fired_at": r.fired_at, "cancelled_at": r.cancelled_at, "waiting": r.trigger.id in again,
-        "waiting_continued": again.get(r.trigger.id, False),
+        "waiting_continued": again.get(r.trigger.id, False), "waiting_minutes": wait_minutes.get(r.trigger.id),
         "set_before_adjustment": r.trigger.id in marks, "adjustment_note": marks.get(r.trigger.id),
         "not_applicable_text": position_kind.line_of(kind) if off and _state(r) == "armed" else None,
         "stored_not_sent": position_kind.takes_records(kind) or None,
