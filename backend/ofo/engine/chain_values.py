@@ -15,7 +15,7 @@ Money is ``Decimal`` end to end (ADR-008); the browser only draws the strings.
 - Greeks come from the engine's own model at the live spot with the expiry's forward (ADR-056/063), never from the
   vendor's numbers: the contract's implied volatility from the engine's one IV price (``iv_price``, ADR-172: the mid
   when both sides are live and not crossed, else the LTP - the same number the outcome leg shows), then
-  ``bs_greeks``. Any refusal gives no Greeks.
+  ``bs_greeks_unrounded``, rounded to 4 dp for the shown fields only. Any refusal gives no Greeks.
 - Row 33 (REQ-029 AC-2/AC-3): :func:`chain_model` is the same calculation with its answer state said: the forward's
   basis (``PARITY``, or ``SPOT_FALLBACK`` - ADR-061's "estimated from spot", never silent) or why there are no Greeks
   at all (``SPOT_REFUSED``: no live, healthy spot; ``FORWARD_UNAVAILABLE``: the forward is refused, e.g. at or after
@@ -29,16 +29,17 @@ from dataclasses import dataclass
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Literal
 
+from ofo.engine.black_scholes import Greeks
 from ofo.engine.legs import Instrument
 from ofo.engine.model import (
     data_label,
     expiry_model,
-    greeks,
     greeks_unrounded,
     implied_vol,
     iv_price,
     unit_decay_left_today,
 )
+from ofo.engine.position import round_greek
 from ofo.errors.explanations import ExplanationText
 from ofo.marketdata.forward import PARITY, ForwardQuality, ForwardUnavailable, parity_forward
 from ofo.marketdata.quote import NormalizedQuote, is_live_price
@@ -73,6 +74,9 @@ class ChainGreeks:
     gamma_exact: Decimal | None = None
     #: D-12 (ADR-320 (1)): on the expiry's own day, the per-unit Decay left today (Rs, unrounded); None other days
     decay_left_today: Decimal | None = None
+    #: the same per-unit Greeks before the 4 dp rounding: the ONLY ones a caller may multiply by a quantity or sum
+    #: (ADR-008: round once, on the answer). The four fields above are one option's shown figures.
+    unrounded: Greeks | None = None
 
 
 def cell_values(kind: str, strike: Decimal, ltp: Decimal | None, spot: Decimal | None, lot_size: int) -> CellValues:
@@ -175,13 +179,13 @@ def chain_model(chain: Iterable[NormalizedQuote], spot_quote: NormalizedQuote | 
             continue
         try:
             vol = implied_vol(em, q.instrument_type, price, q.strike).iv
-            g = greeks(em, q.instrument_type, q.strike, vol).greeks
-            exact = greeks_unrounded(em, q.instrument_type, q.strike, vol).gamma if g.gamma == 0 else None
+            exact = greeks_unrounded(em, q.instrument_type, q.strike, vol)
+            shown = [round_greek(v) for v in (exact.delta, exact.gamma, exact.theta, exact.vega)]
             left = unit_decay_left_today(em, q.instrument_type, q.strike, vol, decay_until)
         except (ValueError, ArithmeticError):
             continue
-        out[q.instrument_id] = ChainGreeks(vol, g.delta, g.gamma, g.theta, g.vega,
-                                           exact if exact is not None and exact > 0 else None, left)
+        hidden = exact.gamma if shown[1] == 0 and exact.gamma > 0 else None
+        out[q.instrument_id] = ChainGreeks(vol, *shown, hidden, left, exact)
     return ChainModel(out, "PARITY" if fwd.source == PARITY else "SPOT_FALLBACK", None,
                       None if market_closed else data_label(reading))
 

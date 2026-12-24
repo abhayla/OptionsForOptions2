@@ -31,7 +31,7 @@ One cycle (``Worker.cycle``), each step with its answer state:
    (``background_state``; never a copy of it), so a rule on max profit, max loss, ATM IV or the previous close answers
    the same here as on the screen. Its ``MarketInputs`` (``market_inputs``) is the screen reader's shape built from the
    price read: each option's IV and Greeks are the SHARED per-option figures (``FeedScope.call`` over the outcome
-   service's public ``solved_iv`` and the chain values' rounded engine Greeks, REQ-050 AC-3), once per option per
+   service's public ``solved_iv`` and the chain values' unrounded engine Greeks, REQ-050 AC-3), once per option per
    price update for every holder, never a whole-chain model. They are valued at the snapshot instant (the price's own
    time); the screen values at its clock, so the two are equal when the clock reads the price's time and otherwise
    differ only by the time decay of that gap. ``state_of`` -> ``price_after`` prices the strategy's own legs (payoff
@@ -134,7 +134,7 @@ from ofo.adjustment.preferences import Preferences
 from ofo.adjustment.preferences import from_values as prefs_from_values
 from ofo.engine.black_scholes import Greeks, year_fraction
 from ofo.engine.legs import Instrument
-from ofo.engine.model import expiry_model, greeks, iv_price
+from ofo.engine.model import expiry_model, iv_price
 from ofo.instruments.models import ZERODHA
 from ofo.marketdata.availability import MonitoringStatus, strategy_monitoring_status
 from ofo.marketdata.day_open import index_day_open
@@ -395,14 +395,12 @@ def _snapshot_instant(read: PriceRead, expiry: datetime.date) -> datetime.dateti
 
 
 def _option_greeks(em: Any, kind: Instrument, strike: Decimal, iv: Decimal) -> Greeks | None:
-    """One option's per-unit Greeks exactly as the screen's chain values make them (``chain_values.chain_model``: the
-    engine's rounded ``greeks``; a zero gamma replaced by the exact one); None when the engine refuses the inputs."""
+    """One option's per-unit UNROUNDED Greeks, as the screen's ``chain_values.chain_model`` carries them for the
+    position's sums (ADR-008: rounded once, on the answer); None when the engine refuses the inputs."""
     try:
-        g = greeks(em, kind, strike, iv).greeks
-        exact = unit_greeks(em, kind, strike, iv).gamma if g.gamma == 0 else None
+        return unit_greeks(em, kind, strike, iv)
     except (ValueError, ArithmeticError):
         return None
-    return Greeks(g.delta, g.gamma if exact is None or exact <= 0 else exact, g.theta, g.vega)
 
 
 def _figures(shared: FeedScope, at: tuple, quote: Any, em: Any) -> tuple[Decimal | None, Greeks | None]:
