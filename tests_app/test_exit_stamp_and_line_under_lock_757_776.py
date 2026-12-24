@@ -50,7 +50,7 @@ async def test_776_the_tracking_exit_is_stamped_after_the_strategy_lock(db, monk
         await _open_book(client, stored)
         app.dependency_overrides[tracking_routes.get_answer_clock] = lambda: lambda: next(ticks)
         monkeypatch.setattr(tracking_routes.store, "lock_strategy", locked)
-        reply = await client.post(f"/strategies/{stored.id}/tracking/exit", json={"legs": [0]})  # a sold leg (ADR-330 (71))
+        reply = await client.post(f"/strategies/{stored.id}/tracking/exit", json={"legs": [0]})  # a sold leg
     assert reply.status_code == HTTPStatus.OK, reply.text
     (row,) = await _closing(db, stored.id, list(stored.saved.contract_ids))
     assert at_lock and row[-1] > at_lock[0], (row[-1], at_lock)

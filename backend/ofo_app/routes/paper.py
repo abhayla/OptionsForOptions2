@@ -1963,7 +1963,7 @@ async def _store_records(db: Any, user_ref: str, strategy_id: int, body: PaperOr
             if body.exit_alert_id is not None:  # first: the asked alert takes the user's "exit" (ADR-330 (78)(b))
                 await actionable_alerts.answer_by_exit(db, user_ref, strategy_id, body.exit_alert_id, placed_at,
                                                        exited=closing)
-            await actionable_alerts.close_closed_leg_alerts(db, user_ref, strategy_id, placed_at)  # ADR-359
+            await paper_exit.close_alerts_after_records(db, user_ref, strategy_id, placed_at)  # ADR-359
         cancelled_out = await _stops_out(db, stored, {}, cancelled)
         if stage.get("key") is not None:
             await request_key.finish_in_transaction(db, user_ref, stage["key"], {"cancelled_stops": cancelled_out})

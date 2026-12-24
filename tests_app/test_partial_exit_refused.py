@@ -3,6 +3,8 @@ from __future__ import annotations
 
 from http import HTTPStatus
 
+from ofo.errors.templates import render
+from sqlalchemy import text
 from test_held_entry import _held_body, _setup
 from test_real_held_condor_1222 import _order, _position, _post_orders, broker  # noqa: F401 - fixture
 from test_stop_fired_message import db  # noqa: F401 - fixture
@@ -67,3 +69,23 @@ async def test_the_tracking_exit_of_a_bought_leg_alone_is_refused(db, broker):  
     async with _client(app) as c:
         reply = await c.post(f"/strategies/{stored.id}/tracking/exit", json={"legs": [bought]})
     assert "without a bought option protecting them" in reply.text, reply.text[:400]
+
+
+async def test_a_new_sale_in_the_same_order_does_not_hide_a_dropped_wing(db, broker):  # noqa: F811
+    """One request: buy back the sold leg, sell another strike, drop the bought leg. The new sale ends up bare."""
+    app, stored, ids = await _paper(db)
+    sold, bought = _legs(stored)
+    wing = (await db.execute(text(
+        "SELECT id FROM public.catalogue_contracts c WHERE EXISTS (SELECT 1 FROM public.catalogue_contracts s "
+        "WHERE s.id = :sold AND c.name = s.name AND c.expiry = s.expiry AND c.instrument_type = s.instrument_type) "
+        "AND c.id <> ALL(:ids) ORDER BY c.strike LIMIT 1"), {"sold": ids[sold], "ids": list(ids)})).scalar_one()
+    sale = {**_order(stored, ids, sold, "add"), "contract_id": int(wing)}
+    before = await _post_count(app, stored.id)
+    reply = await _send(app, stored.id, [_order(stored, ids, sold, "exit"), sale, _order(stored, ids, bought, "exit")])
+    assert reply.status_code == HTTPStatus.CONFLICT, reply.text[:400]
+    assert await _post_count(app, stored.id) == before
+
+
+def test_the_refusal_names_as_many_sold_contracts_as_one_order_can_leave():
+    names = tuple(f"NIFTY 13 Oct {22000 + 50 * i} CE" for i in range(64))
+    assert names[-1] in render("paper_exit_leaves_sold_bare", legs=names).what_happened

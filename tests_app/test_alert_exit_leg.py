@@ -194,3 +194,17 @@ async def test_a_part_exit_closes_no_alert(db, notified, broker):  # noqa: F811
     assert await monitor.step() == 1
     await _post_orders(app, stored.id, [_order(stored, ids, 0, "exit")])
     assert await _offers(app, db, stored) == {f"stop.{first}": (["exit", "continue"], ids[0], False)}
+
+
+@pytest.mark.parametrize("kind", ["held", "sent"])
+async def test_the_index_alert_closes_once_the_last_leg_is_closed(db, notified, broker, kind):  # noqa: F811
+    app, stored, ids = await _position(db, kind)
+    index = await _index_stop(app, stored.id)
+    market, _keys, monitor = await _watch(db, ids)
+    market.tick(INDEX, "19900.00")
+    assert await monitor.step() == 1
+    exits = [_order(stored, ids, i, "exit") for i in range(len(ids))]
+    await _post_orders(app, stored.id, exits[:2])
+    assert list(await _offers(app, db, stored)) == [f"stop.{index}"]  # two legs still open
+    await _post_orders(app, stored.id, exits[2:])
+    assert await _offers(app, db, stored) == {}

@@ -345,7 +345,7 @@ class ContractName(SlotType):
         return str.__str__(value)
 
 
-_MAX_NAMES = 8
+_MAX_NAMES = 64  # one paper order request carries at most 64 orders
 
 
 class ContractNames(SlotType):

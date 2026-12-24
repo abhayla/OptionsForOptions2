@@ -225,8 +225,9 @@ refuse_real_exit = refuse_real_position  # the I-158 name (tracking exit, tests)
 
 
 async def refuse_sold_left_bare(db: Any, user_ref: str, strategy_id: int, book: Sequence[Any], added: int) -> None:
-    """ADR-330 (71): on paper, an order with an exit is refused when what remains would leave more sold lots without a
-    protecting bought lot than the same order without its exits (``ofo.engine.extremes.exit_risk``, the one count).
+    """ADR-330 (71): on paper, an order with an exit is refused when selling out its bought lots would leave more sold
+    lots without a protecting bought lot (``ofo.engine.extremes.exit_risk``, the one count). Judged after the order's
+    new legs and its buy-backs, so a new sale in the same order cannot hide a dropped bought leg.
     ``book`` is the stored book, its last ``added`` orders this request's. A typed-in position is exempt: its exit
     records what was already done at the broker."""
     from ofo.engine.extremes import exit_risk  # noqa: PLC0415
@@ -235,12 +236,13 @@ async def refuse_sold_left_bare(db: Any, user_ref: str, strategy_id: int, book: 
     from ofo_app.routes.paper import names_and_terms  # noqa: PLC0415 - the one reader of names and terms
 
     new = [r.order for r in book[-added:]]
-    exits = [o.as_paper() for o in new if o.kind == "exit"]
+    exits = [o.as_paper() for o in new if o.kind == "exit" and o.side == "SELL"]  # only these drop protection
     if not exits or await strategy_store.is_held(db, strategy_id):
         return
     underlying = (await strategy_store.load(db, user_ref, strategy_id)).saved.definition.underlying
     names, terms = await names_and_terms(db, underlying, book)
-    before = [r.order.as_paper() for r in book[:-added]] + [o.as_paper() for o in new if o.kind != "exit"]
+    stored = [r.order.as_paper() for r in book[:-added]]
+    before = stored + [o.as_paper() for o in new if not (o.kind == "exit" and o.side == "SELL")]
     bare = exit_risk(before, exits, terms, priced=False).exposed
     if bare:
         raise StrategyRefused("paper_exit_leaves_sold_bare", Failure.CONFLICT,
