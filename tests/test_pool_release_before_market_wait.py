@@ -35,7 +35,7 @@ ALLOW: dict[tuple[str, str, str], str] = {
         'record_basket_facts (Lane FR\'s file); it must be split into a read before the lock and a store under it '
         '(listed under "For the owner lane" in RESULTS-lane-fd3.md). Bounded: one feed hold, about 3 s'}
 #: guarded = functions that wait AND release before every wait; pinned so a lost release or a new waiter shows
-GUARDED_COUNT = 13  # FD3 item 5: counted with every wait checked (was 11, first release only)
+GUARDED_COUNT = 14  # FD3 item 5: every wait checked (was 11, first release only); 14: ADR-335 last-close read
 
 
 def _name(call: ast.expr) -> str | None:

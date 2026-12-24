@@ -32,7 +32,7 @@ from __future__ import annotations
 import dataclasses
 import datetime
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from decimal import ROUND_CEILING, ROUND_FLOOR, ROUND_HALF_UP, Decimal
 from enum import Enum
 from typing import Final
@@ -41,7 +41,14 @@ from ofo.charges import ChargeRates
 from ofo.charges.round_trip import ChargesBreakdown, ChargesNotComputable, holds_bought_option, round_trip_breakdown
 from ofo.engine.inputs import LegInput, SpotReading, StrategyInput
 from ofo.engine.legs import Action, Instrument
-from ofo.engine.metrics import UNLIMITED, MultiExpiryError, StrategyMetrics, strategy_metrics
+from ofo.engine.metrics import (
+    UNLIMITED,
+    MultiExpiryError,
+    StrategyMetrics,
+    maximums_after_charges,
+    strategy_metrics,
+    worst_after_charges,
+)
 from ofo.engine.model import (
     ModelInputs,
     SpotRefused,
@@ -63,6 +70,7 @@ from ofo.marketdata.shared_compute import FeedScope, call_shared
 from ofo.money import HUNDREDTH
 from ofo.outcome import money
 from ofo.outcome.snapshot import MarketSnapshot
+from ofo.outcome.summary_words import lose_words, make_words, placed_lose_words
 from ofo.outcome.target import Target, TargetAsk, TargetOffer, entries_target, live_target, target_offer, yields_of
 from ofo.rules.inputs import DataHealth
 from ofo.scenario.config import ScenarioConfig, ScenarioSettings
@@ -199,6 +207,10 @@ class Summary:
     price_basis_text: ExplanationText | None = None
     plan_line: ExplanationText | None = None
     max_profit_at_zero: bool = False  # ``max_profit`` is the value with the index at 0 only (#692 item 1)
+    # ADR-341: the signed worst result after charges (None: no fixed limit, or the charges not priced).
+    # ``placed_worst`` is set only by :func:`with_placed_worst`: what a placed trade's Max Loss shows instead of 0.
+    worst_result: Decimal | None = None
+    placed_worst: Decimal | None = None
 
 
 @dataclass(frozen=True)
@@ -471,9 +483,11 @@ def _feed_message(snapshot: MarketSnapshot, *, shown_live: bool = True) -> Expla
 def _start_losing(regions, idx, charges: Decimal | None = None) -> ExplanationText:
     """ADR-072: the sentence names every region where the engine's expiry P&L is below zero, nothing else. The levels
     are the pre-charges payoff's (spec sections 1 and 3); with the charges known, a sentence that names levels says
-    they are before those charges (GC-UI D-A46)."""
+    they are before those charges (GC-UI D-A46). "At no level" always names the charges, also when they were not priced:
+    they alone can make a loss, and Max Loss beside it includes them (issue #951, ADR-337 proposed)."""
     if not regions:
-        return render_explanation("summary_start_never")
+        return (render_explanation("summary_start_never") if charges is None else
+                render_explanation("summary_start_never_with_charges", charges=charges))
     if regions == ((None, None),):
         return render_explanation("summary_start_everywhere")
     if len(regions) == 1 and regions[0][:2] == (None, None):  # a loss everywhere but its single zero points (#172)
@@ -527,27 +541,9 @@ def _summary(metrics: StrategyMetrics | None, level_set: LevelSet, inputs: Model
         return _mixed_expiry_summary(level_set, inputs, charges, charges_unavailable, spot)
     idx = inputs.underlying
     profit_unl, loss_unl = metrics.max_profit is UNLIMITED, metrics.max_loss is UNLIMITED
-    max_loss = metrics.max_loss if loss_unl or charges is None else metrics.max_loss + charges  # ADR-082 (2)
-    max_profit = metrics.max_profit if profit_unl or charges is None else metrics.max_profit - charges
-    if loss_unl:
-        lose = render_explanation("summary_lose_unlimited", index=idx)
-    else:  # a zero maximum loss reads "At most ₹0.00 at expiry." - "cannot lose" is a banned phrase (ADR-003)
-        lose = (render_explanation("summary_lose_at_most", amount=max_loss) if charges is None else
-                join_explanations([
-                    render_explanation("summary_lose_at_most_with_charges", amount=max_loss, charges=charges),
-                    *filter(None, [exercise_stt_line(inputs.strategy.legs)])], " "))
-    if profit_unl:
-        make = render_explanation("summary_make_unlimited", index=idx)
-    elif max_profit <= 0:
-        make = render_explanation("summary_make_none")
-    elif charges is None:
-        make = (render_explanation("summary_make_at_most_at_zero", amount=max_profit, index=idx)
-                if metrics.max_profit_at_zero else render_explanation("summary_make_at_most", amount=max_profit))
-    elif metrics.max_profit_at_zero:
-        make = render_explanation("summary_make_at_most_at_zero_with_charges", amount=max_profit, index=idx,
-                                  charges=charges)
-    else:
-        make = render_explanation("summary_make_at_most_with_charges", amount=max_profit, charges=charges)
+    max_profit, max_loss = maximums_after_charges(metrics, charges)  # ADR-082 (2), ADR-008
+    lose = lose_words(None if loss_unl else max_loss, idx, charges, exercise_stt_line(inputs.strategy.legs))
+    make = make_words(None if profit_unl else max_profit, idx, charges, metrics.max_profit_at_zero)
     lo, up = level_set.lower_be, level_set.upper_be
     start = _start_losing(metrics.loss_regions, idx, charges)
     legs = inputs.strategy.legs
@@ -565,7 +561,25 @@ def _summary(metrics: StrategyMetrics | None, level_set: LevelSet, inputs: Model
                    reward_risk=ratio.reward_risk, reward_risk_reason=ratio.reason, time_value=split.time,
                    intrinsic_value=split.intrinsic, risk_reward=ratio.risk_reward,
                    net_premium=money.net_premium(legs), value_label=split.label, value_reason=split.reason,
-                   max_profit_at_zero=metrics.max_profit_at_zero)
+                   max_profit_at_zero=metrics.max_profit_at_zero,
+                   worst_result=None if loss_unl else worst_after_charges(metrics, charges))
+
+
+def with_placed_worst(out: Outcome) -> Outcome:
+    """ADR-341, ADR-354 (proposed): ``out`` as the page of a PLACED paper trade says it for its open legs. When their
+    worst result after charges is above zero, Max Loss, its sentence and the ratio's reason give that signed result;
+    every other answer is unchanged. The caller decides that the legs are the placed paper book; a plan, an edited leg
+    set and a real position keep 0."""
+    s = out.summary
+    if s is None or s.worst_result is None or s.worst_result <= 0:
+        return out
+    stt = render_explanation("summary_lose_exercise_stt_note") if any(
+        x.action is Action.BUY and x.instrument is not Instrument.FUT for x in out.legs) else None
+    ratio = money.reward_risk(s.max_profit, s.max_loss, charges_priced=s.charges is not None,
+                              placed_worst=s.worst_result)
+    return replace(out, summary=replace(
+        s, placed_worst=s.worst_result, reward_risk_reason=ratio.reason,
+        what_can_i_lose=placed_lose_words(s.worst_result, out.underlying, s.charges, stt)))
 
 
 def _refused(definition, reason: ExplanationText, legs, message=None) -> Outcome:

@@ -96,6 +96,8 @@ describe('D-38 Create Strategy step 4: requests counted', () => {
     await toResults(w)
     const csp = w.find('[data-testid="strategy-card"][data-template-id="cash_secured_put"]')
     expect(csp.find('[data-testid="card-max-loss"]').text()).toBe('−6,825')
+    // #951: the breakevens beside it say their basis; this reply has no charges figure, so everything is before charges
+    expect(csp.find('[data-testid="card-basis"]').text()).toBe('Max Profit, Max Loss and breakevens are before charges.')
     const outcome = posts.filter((p) => p.url === '/strategies/outcome').map((p) => p.body.legs.map((l) => [l.instrument_id, l.action, l.lots, l.planned_entry, l.captured_at]))
     expect(outcome.every((legs) => legs.every((l) => l[3] === '120.50' && l[4] === '2026-10-13T09:20:00+05:30'))).toBe(true)
   })

@@ -15,7 +15,8 @@ from enum import Enum
 from types import MappingProxyType
 from typing import Mapping
 
-from ofo.engine import UNLIMITED, Action, MultiExpiryError, PriceBasis, Strategy, net_premium, strategy_metrics
+from ofo.engine import Action, MultiExpiryError, PriceBasis, Strategy, net_premium, strategy_metrics
+from ofo.engine.metrics import pnl_percent_of_maximums
 from ofo.timeutil import IST
 
 # India has no daylight saving; market hours and time windows are in IST.
@@ -168,11 +169,11 @@ def snapshot_from_strategy(
         if metrics.breakevens:
             values[InputName.DISTANCE_TO_BREAKEVEN] = min(abs(level - be) for be in metrics.breakevens)
         if has_all_ltps:
-            pnl = values[InputName.LIVE_PNL]
-            if metrics.max_profit is not UNLIMITED and metrics.max_profit > 0:
-                values[InputName.PNL_PCT_OF_MAX_PROFIT] = pnl * 100 / metrics.max_profit
-            if metrics.max_loss is not UNLIMITED and metrics.max_loss > 0:
-                values[InputName.PNL_PCT_OF_MAX_LOSS] = -pnl * 100 / metrics.max_loss
+            of_profit, of_loss = pnl_percent_of_maximums(values[InputName.LIVE_PNL], metrics)
+            if of_profit is not None:
+                values[InputName.PNL_PCT_OF_MAX_PROFIT] = of_profit
+            if of_loss is not None:
+                values[InputName.PNL_PCT_OF_MAX_LOSS] = of_loss
 
     for name, value in dict(extra or {}).items():
         if name in values:

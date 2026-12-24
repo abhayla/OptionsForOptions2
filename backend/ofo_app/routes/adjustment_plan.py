@@ -966,6 +966,8 @@ async def _write(strategy_id: int, data: PlanIn, edit: bool, db: Any, user_ref: 
             raise _bad("playbook_id")  # #753: switching to another playbook is a choice and must say so (accept)
         body = with_overrides(_body_to_save(source, current, edit, data.accept), data, known_kind, bases,
                               strict_kind=True)
+        await pb_routes.refuse_alert_over_roll(  # ADR-331 (3): the trade's own alerts and settings, as saved
+            db, user_ref, body, before=current.body if edit and current is not None and not data.accept else None)
         if data.time_exit is not None:  # ADR-330 (7): the day is judged against today and the legs, never trusted
             legs = tracked.position.legs
             check_time_exit_day(body["guards"].get(TIME_KEY),
@@ -1072,16 +1074,20 @@ async def save_rules(  # noqa: PLR0913 - FastAPI dependencies, one per input
                                               ctx, rates)
 
     async def work() -> Any:
+        # a trade's own settings belong to the plan sheet: this editor neither changes them nor drops them
+        sent = {k: v for k, v in data.body.items() if k != layers.PLAN_SETTINGS}
         try:
-            pb_routes.precheck(stype, data.body)  # the editor's own check: body shape, keys, stage coverage
+            pb_routes.precheck(stype, sent)  # the editor's own check: body shape, keys, stage coverage
         except stages.StageProblem as exc:
             raise pb_routes.refused(exc) from None
         keep = plan is not None and plan.playbook_id is not None
         source_id = plan.playbook_id if keep and plan is not None else (await store.active_for(db, user_ref, stype)).id
         base = plan.body if plan is not None else (await store.active_for(db, user_ref, stype)).body
-        saved = await store.accept_plan(
-            db, user_ref, strategy_id, source_id, _rules_to_save(base, data.body, plan is not None),
-            _base_json(tracked))
+        rules = _rules_to_save(base, sent, plan is not None)
+        if plan is not None and layers.PLAN_SETTINGS in base:
+            rules[layers.PLAN_SETTINGS] = copy.deepcopy(base[layers.PLAN_SETTINGS])
+        await pb_routes.refuse_alert_over_roll(db, user_ref, rules, before=base)  # ADR-331 (3), the trade's own
+        saved = await store.accept_plan(db, user_ref, strategy_id, source_id, rules, _base_json(tracked))
         return await _rules_out(db, user_ref, stype, dict(check.with_plan_target(saved.body)), saved.accepted_at)
     return await _run(db, work)
 
@@ -1149,6 +1155,7 @@ async def reset_plan(  # noqa: PLR0913 - FastAPI dependencies, one per input
                 book = (await store.get(db, user_ref, plan_before.playbook_id)).body
                 differed = plan_diff.diff(plan_before.body, book)
         saved = await store.reset_plan(db, user_ref, strategy_id, _base_json(tracked))
+        await pb_routes.refuse_alert_over_roll(db, user_ref, saved.body, before=plan_before.body)  # rolled back
         stored = dataclasses.replace(tracked, stop_base=in_force_mod.stop_base_from_json(saved.stop_base))
         return await _sheet(db, user_ref, strategy_id, stype, saved, None, user_values,
                             in_force_mod.money_inputs(stored, market, rates), row.kind,

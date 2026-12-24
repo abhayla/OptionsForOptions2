@@ -23,7 +23,8 @@
         <p v-if="refilledFrom" class="mt-1 text-xs text-ink-muted" data-testid="plan-refilled">{{ PLAN_REFILLED_TEXT(refilledFrom) }}</p>
         <p v-if="derived.target || derived.stop" class="mt-1 text-xs text-ink-muted" data-testid="plan-derived-reason">{{ LEVEL_DERIVED_TEXT }}</p>
         <p v-if="clash" class="mt-1 text-sm" role="alert" data-testid="plan-levels-clash">{{ LEVEL_CLASH_TEXT }}</p>
-        <div class="mt-3 grid grid-cols-2 gap-3">
+        <!-- issue 953: while a save or reset is out no box can change, so what the sheet shows when it closes is what was sent -->
+        <fieldset :disabled="busy" class="mt-3 grid grid-cols-2 gap-3" data-testid="plan-fields">
           <label class="block text-sm font-medium">{{ labels.target }}
             <input v-model="form.target" class="mt-1 h-10 w-full rounded border border-line px-2 disabled:cursor-not-allowed disabled:opacity-50" inputmode="decimal" data-testid="plan-target" :disabled="derived.target === 'percent'" @input="typed('target')" />
             <span v-if="form.targetWords" class="mt-1 block text-xs font-normal text-ink-muted" data-testid="plan-target-words">{{ form.targetWords }}</span>
@@ -52,7 +53,7 @@
           <label class="block text-sm font-medium">{{ labels.time_exit_on }}
             <input v-model="form.timeExitOn" type="date" class="mt-1 h-10 w-full rounded border border-line px-2" data-testid="plan-time-on" />
           </label>
-        </div>
+        </fieldset>
         <button type="button" class="mt-3 text-sm font-semibold text-accent underline" data-testid="plan-customise" :disabled="busy" @click="customise">{{ labels.customise }}</button>
         <button v-if="canReset" type="button" class="ml-4 mt-3 text-sm font-semibold text-accent underline" data-testid="plan-reset" :disabled="busy" @click="resetAsking = true">{{ labels.reset }}</button>
         <div v-if="resetAsking" class="mt-2 rounded border border-line p-2" data-testid="plan-reset-confirm">
@@ -77,8 +78,8 @@
     <template #actions>
       <button type="button" class="h-10 rounded-lg border border-line px-3 font-medium" data-testid="plan-close" @click="emit('close')">{{ labels.close }}</button>
       <template v-if="sheet && sheet.kind === 'sheet'">
-        <button type="button" class="h-10 rounded-lg border border-line px-3 font-medium disabled:opacity-50" data-testid="plan-save" :disabled="busy || clash" @click="save">{{ labels.save }}</button>
-        <button type="button" class="h-10 rounded-lg bg-accent px-3 font-medium text-white disabled:opacity-50" data-testid="plan-use-as-is" :disabled="busy" @click="useAsIs">{{ labels.use_as_is }}</button>
+        <button type="button" class="h-10 rounded-lg border border-line px-3 font-medium disabled:opacity-50" data-testid="plan-save" :disabled="busy || loading || clash" @click="save">{{ labels.save }}</button>
+        <button type="button" class="h-10 rounded-lg bg-accent px-3 font-medium text-white disabled:opacity-50" data-testid="plan-use-as-is" :disabled="busy || loading" @click="useAsIs">{{ labels.use_as_is }}</button>
       </template>
     </template>
   </Modal>
@@ -243,6 +244,9 @@ async function typed(field) {
     if (!otherTyped) { f[other] = ''; mine[otherSide] = false; words.forEach((k) => { f[k] = '' }) }
     return
   }
+  // issue 953: until the server answers for this figure, a box it filled itself (and every hint of the old figure) shows nothing: Save records
+  // the typed box only, so an old number beside it would not be what is saved
+  if (!otherTyped) { f[other] = ''; words.forEach((k) => { f[k] = '' }) }
   try {
     const got = (await fetchLevels(api, props.strategyId, { [field]: own }, f.playbookId, picked.value))[level]
     if (run !== levelsRun[level] || form.value !== f || savedSince(props.strategyId, stamp)) return

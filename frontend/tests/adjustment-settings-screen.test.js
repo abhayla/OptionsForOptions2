@@ -24,7 +24,7 @@ const pref = (key, label, value, source, extra = {}) => ({
 })
 const PREFS = () => ({
   preferences: [
-    pref('adjustments.short_delta_weekly', 'Target short delta, weekly', '0.20', 'default'),
+    pref('adjustments.iron_fly_min_days', 'Target short delta, weekly', '0.20', 'default'),
     pref('adjustments.near_level_percent', 'Near-level distance', '0.75', 'yours', { unit: 'percent', admin_default: '0.5' }),
     pref('adjustments.compare_steps', 'Compare chart steps', '20', 'default', { unit: 'count' }),
     pref('alerts.weekly.cooldown_minutes', 'Weekly expiry: cool-down, same rule', '45', 'yours', { unit: 'minutes' }),
@@ -61,7 +61,7 @@ describe('Adjustment settings screen (contract step 4, ADR-245, ADR-247)', () =>
     ])
     const open_ = w.findAll('[data-testid=set-group-toggle]').filter((b) => b.attributes('aria-expanded') === 'true')
     expect(open_.map((b) => b.attributes('aria-controls'))).toEqual(['body-g-land', 'body-g-exit'])
-    expect(w.get('#g-land').find('[data-testid="pref-adjustments.short_delta_weekly"]').exists()).toBe(true)
+    expect(w.get('#g-land').find('[data-testid="pref-adjustments.iron_fly_min_days"]').exists()).toBe(true)
     expect(w.get('#g-tell').find('[data-testid="pref-adjustments.near_level_percent"]').exists()).toBe(true)
     expect(w.get('#g-disp').find('[data-testid="pref-adjustments.compare_steps"]').exists()).toBe(true)
     expect(w.get('#g-loud').find('[data-testid="pref-alerts.weekly.cooldown_minutes"]').exists()).toBe(true)
@@ -71,7 +71,7 @@ describe('Adjustment settings screen (contract step 4, ADR-245, ADR-247)', () =>
   it('a value the user changed shows "Yours"; one left alone shows "Default"', async () => {
     const w = await open()
     expect(row(w, 'adjustments.near_level_percent').get('[data-testid=pref-source]').text()).toBe('Yours')
-    expect(row(w, 'adjustments.short_delta_weekly').get('[data-testid=pref-source]').text()).toBe('Default')
+    expect(row(w, 'adjustments.iron_fly_min_days').get('[data-testid=pref-source]').text()).toBe('Default')
     expect(row(w, 'alerts.weekly.cooldown_minutes').get('[data-testid=pref-source]').text()).toBe('Yours')
     w.unmount()
   })
@@ -188,7 +188,7 @@ describe('Adjustment settings screen (contract step 4, ADR-245, ADR-247)', () =>
   })
 
   it('editing a value calls POST /api/adjustments/preferences/{key} with the typed text', async () => {
-    const key = 'adjustments.short_delta_weekly'
+    const key = 'adjustments.iron_fly_min_days'
     answers[`POST /adjustments/preferences/${key}`] = () => {
       const p = PREFS()
       p.preferences[0] = { ...p.preferences[0], value: '0.25', source: 'yours' }
@@ -210,12 +210,12 @@ describe('Adjustment settings screen (contract step 4, ADR-245, ADR-247)', () =>
     const w = await open()
     await w.get('[data-testid=settings-chip-changed]').trigger('click')
     expect(w.find('[data-testid="pref-adjustments.near_level_percent"]').exists()).toBe(true)
-    expect(w.find('[data-testid="pref-adjustments.short_delta_weekly"]').exists()).toBe(false)
+    expect(w.find('[data-testid="pref-adjustments.iron_fly_min_days"]').exists()).toBe(false)
     await w.get('[data-testid=settings-chip-changed]').trigger('click')
     await w.get('input[data-testid=settings-search]').setValue('zzz-no-such')
     expect(w.get('[data-testid=settings-no-match]').text()).toContain('No setting matches')
     await w.get('[data-testid=settings-clear]').trigger('click')
-    expect(w.find('[data-testid="pref-adjustments.short_delta_weekly"]').exists()).toBe(true)
+    expect(w.find('[data-testid="pref-adjustments.iron_fly_min_days"]').exists()).toBe(true)
     w.unmount()
   })
 
@@ -236,22 +236,22 @@ describe('Adjustment settings screen (contract step 4, ADR-245, ADR-247)', () =>
   })
 
   it('a missing source shows "source unavailable", never a guessed tag', async () => {
-    answers[GET] = { preferences: [pref('adjustments.short_delta_weekly', 'Target short delta, weekly', '0.20', undefined)] }
+    answers[GET] = { preferences: [pref('adjustments.iron_fly_min_days', 'Target short delta, weekly', '0.20', undefined)] }
     const w = await open()
-    expect(row(w, 'adjustments.short_delta_weekly').get('[data-testid=pref-source]').text()).toBe('source unavailable')
+    expect(row(w, 'adjustments.iron_fly_min_days').get('[data-testid=pref-source]').text()).toBe('source unavailable')
     w.unmount()
   })
 
   it('every source code the server sends maps to its words; an unknown code keeps the fallback (ADR-245)', async () => {
     answers[GET] = { preferences: [
-      pref('adjustments.short_delta_weekly', 'A', '0.20', 'user'),
+      pref('adjustments.iron_fly_min_days', 'A', '0.20', 'user'),
       pref('adjustments.near_level_percent', 'B', '0.75', 'strategy', { unit: 'percent' }),
       pref('adjustments.compare_steps', 'C', '20', 'default', { unit: 'count' }),
       pref('adjustments.reduce_divisor', 'D', '2', 'something_new', { unit: 'count' }),
     ] }
     const w = await open()
     const word = (k) => row(w, k).get('[data-testid=pref-source]').text()
-    expect(word('adjustments.short_delta_weekly')).toBe('Yours')
+    expect(word('adjustments.iron_fly_min_days')).toBe('Yours')
     expect(word('adjustments.near_level_percent')).toBe('This strategy')
     expect(word('adjustments.compare_steps')).toBe('Default')
     expect(word('adjustments.reduce_divisor')).toBe('source unavailable')
@@ -260,12 +260,12 @@ describe('Adjustment settings screen (contract step 4, ADR-245, ADR-247)', () =>
 
   it('a value with source "user" counts as changed by me (chip)', async () => {
     answers[GET] = { preferences: [
-      pref('adjustments.short_delta_weekly', 'A', '0.20', 'user'),
+      pref('adjustments.iron_fly_min_days', 'A', '0.20', 'user'),
       pref('adjustments.compare_steps', 'C', '20', 'default', { unit: 'count' }),
     ] }
     const w = await open()
     await w.get('[data-testid=settings-chip-changed]').trigger('click')
-    expect(w.find('[data-testid="pref-adjustments.short_delta_weekly"]').exists()).toBe(true)
+    expect(w.find('[data-testid="pref-adjustments.iron_fly_min_days"]').exists()).toBe(true)
     expect(w.find('[data-testid="pref-adjustments.compare_steps"]').exists()).toBe(false)
     w.unmount()
   })

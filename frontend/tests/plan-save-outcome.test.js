@@ -161,7 +161,7 @@ describe('a read that started before the save', () => {
     await flushPromises()
     early.resolve({ data: { stop: { percent: '9.99', rupees: '100', words: 'old words', rupee_words: null, warning: null }, target: null } })
     await flushPromises()
-    expect(t(w, 'plan-stop').element.value).toBe('40') // not the older answer's 9.99
+    expect(t(w, 'plan-stop').element.value).toBe('') // not the older answer's 9.99, and (issue 953) not the old 40 beside the typed rupees
     expect(w.text()).not.toContain('old words')
   })
 

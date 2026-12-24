@@ -57,6 +57,13 @@ export const BOOKED_SWITCH_LABEL = 'Add Booked P&L' // Sensibull screen 020, cat
 /** S-06 (ADR-321 (3)): the plan summary's basis sentences, the one home of the wording (the card and the open-legs lines use them). */
 export const PLAN_BASIS_AFTER_CHARGES_TEXT = 'Max Profit and Max Loss are after charges estimated at entry prices; breakevens are before charges.'
 export const PLAN_BASIS_BEFORE_CHARGES_TEXT = 'Max Profit, Max Loss and breakevens are before charges.'
+/** #951 (ADR-321 (3), ADR-330 (17)): the basis sentence of an outcome reply's `summary` on a card that shows its breakevens
+ *  beside its maximums; null when there is no summary or neither maximum is a figure (legs on more than one expiry). */
+export function planBasisText(summary) {
+  const shown = (side) => summary[`max_${side}_unlimited`] === true || (summary[`max_${side}_display`] ?? summary[`max_${side}`] ?? null) !== null
+  if (!summary || (!shown('profit') && !shown('loss'))) return null
+  return summary.charges != null ? PLAN_BASIS_AFTER_CHARGES_TEXT : PLAN_BASIS_BEFORE_CHARGES_TEXT
+}
 const OPEN_LEGS_PREFIX = 'Open legs only: the booked P&L is not included. '
 /** D-11 (ADR-209): the line under the tiles of a paper trade with the Add Booked switch OFF: they are the open legs alone. */
 export const OPEN_LEGS_ONLY_TEXT = OPEN_LEGS_PREFIX + PLAN_BASIS_AFTER_CHARGES_TEXT

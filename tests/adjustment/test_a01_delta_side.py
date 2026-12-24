@@ -125,13 +125,14 @@ def test_mirror_a01_call_pick_is_above_spot_at_the_nearest_delta():
 # ---- answer states ------------------------------------------------------------------------------------------------
 
 def test_missing_delta_inside_the_otm_range_is_named_never_read_as_zero():
-    """An OTM strike between the short and the pick with no delta is a gap: named, never treated as delta 0."""
+    """The strike just before the pick, walking from the market, with no delta is a gap (it might fit): named, never
+    treated as delta 0."""
     position = _position(("BUY", "PE", 24100), ("SELL", "PE", 24300), ("SELL", "CE", 24850), ("BUY", "CE", 25050))
-    chain = [replace(r, delta=None) if (r.type, r.strike) == ("PE", D(24400)) else r for r in _chain()]
+    chain = [replace(r, delta=None) if (r.type, r.strike) == ("PE", D(24500)) else r for r in _chain()]
     built = build_approach(position, chain, SPOT, "A-01", CFG)
-    assert built.refusal is not None and "24,400" in built.refusal and built.refusal.endswith(
+    assert built.refusal is not None and "24,500" in built.refusal and built.refusal.endswith(
         "has no price, and this approach trades it.")
-    assert (EXPIRY, "PE", D(24400)) in built.unpriced
+    assert (EXPIRY, "PE", D(24500)) in built.unpriced
 
 
 def test_itm_strike_with_a_small_delta_is_never_picked():

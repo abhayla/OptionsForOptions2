@@ -32,6 +32,7 @@ from ofo.errors.gate_slots import (
     LegContract,
     LegRef,
     OrderRef,
+    PlainNumber,
     PlaybookField,
     PlaybookName,
     PlaybookTypeName,
@@ -1463,6 +1464,37 @@ _ADJUSTMENT_TEMPLATES: tuple[MessageTemplate, ...] = (
           "{leg} cannot be rolled: the roll basis setting for this strategy could not be read.",
           _ADJ_REFUSED, _ADJ_BLOCKED, "Open your adjustment settings and save the roll basis again, or compare the "
           "other approaches.", {"leg": LegRef}),
+    # ADR-331 (1), (2): every roll is measured from the market, never from the old strike
+    _gate("adjust_roll_setting_not_beyond", _UI, 201,
+          "{leg} is not rolled: your roll setting puts it at {strikes}, which is not farther from the market than "
+          "where it is now.", _ADJ_REFUSED, _ADJ_BLOCKED,
+          "Change your roll setting, or compare the other approaches.",
+          {"leg": LegRef, "strikes": Strikes}),
+    _gate("adjust_roll_setting_not_inside", _UI, 202,
+          "{leg} is not rolled in: your roll setting puts it at {strikes}, which is not nearer the market than where "
+          "it is now.", _ADJ_REFUSED, _ADJ_BLOCKED, _ADJ_PICK_OTHER, {"leg": LegRef, "strikes": Strikes}),
+    _gate("adjust_no_strike_that_far", _UI, 203,
+          "No listed strike is far enough from the market to roll {leg} to your setting.",
+          _ADJ_REFUSED, _ADJ_BLOCKED, _ADJ_PICK_OTHER, {"leg": LegRef}),
+    _gate("adjust_roll_cleared_alert", _UI, 204,
+          "{leg} goes to {strikes}: the strike your roll setting names is inside your own alert, so the first strike "
+          "outside it is used.", "The roll is built at this strike.", "Nothing is blocked.",
+          "Change your alert or your roll setting if you want another strike.", {"leg": LegRef, "strikes": Strikes}),
+    # ADR-331 (3): the same check when alerts are saved (a playbook or one trade's rules)
+    _gate("playbook_alert_over_roll_distance", _UI, 205,
+          "Counting any expiry-day tightening, this alert fires within {alert}% of a sold strike, so your roll "
+          "distance of {value}% would set it off again at once.", "Nothing was saved.", "This save.",
+          "Change the alert or the expiry-day tightening, or first widen your roll distance.",
+          {"alert": PlainNumber, "value": PlainNumber}),
+    _gate("playbook_alert_under_roll_delta", _UI, 206,
+          "Counting any expiry-day tightening, this delta alert fires at {alert}, so your roll target delta of {value} would set it off again at once.",
+          "Nothing was saved.", "This save.", "Change the alert or the expiry-day tightening, or first lower your target delta.",
+          {"alert": PlainNumber, "value": PlainNumber}),
+    _gate("playbook_points_alert_over_roll", _UI, 207,
+          "Counting any expiry-day tightening, this alert fires within {points} points of a sold strike, {alert}% of NIFTY's last close, so your roll "
+          "distance of {value}% would set it off again at once.", "Nothing was saved.", "This save.",
+          "Change the alert or the expiry-day tightening, or first widen your roll distance.",
+          {"points": PlainNumber, "alert": PlainNumber, "value": PlainNumber}),
     _gate("adjust_roll_would_cross", _UI, 109,
           "Moving {leg} to {strikes} would cross the other short leg at {other}.",
           _ADJ_REFUSED, _ADJ_BLOCKED, _ADJ_PICK_OTHER, {"leg": LegRef, "strikes": Strikes, "other": Strikes}),
