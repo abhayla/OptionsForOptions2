@@ -5131,6 +5131,18 @@
     "sha256": "41d93db276e6470ff8c7c4e19336b33417adb1df3398c95b99159298827d0a88",
     "reviewed": "pending owner read"
   },
+  "explanation:adjust_condition_line_time_exit_passed": {
+   "sha256": "1a14bbb477c953819598155cebc1b38f317a6a668b130de0527966782b9c71fb",
+   "reviewed": "pending owner read"
+  },
+  "explanation:adjust_condition_line_time_exit_on": {
+   "sha256": "7750eee50a70bc6d702c4f12acb904405f7163bb62d933179e7cb756146d6562",
+   "reviewed": "pending owner read"
+  },
+  "explanation:adjust_condition_line_time_exit_expiry": {
+   "sha256": "523d66c90d68b76dbc581acacbf7ec418717e8b2d9c8b682c58d4602f32685e0",
+   "reviewed": "pending owner read"
+  },
   "explanation:adjust_condition_line_delta_taken": {
     "sha256": "139eda1b81e292e262075439b94a9ff1dcaede72c09966ea1a764cdd44ec94ef",
     "reviewed": "pending owner read"
