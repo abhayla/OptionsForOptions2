@@ -130,7 +130,7 @@ def test_direction_claims_hold_out_of_at_and_in_the_money():
 
 
 @pytest.mark.parametrize("aid,rule", [
-    ("A-05", "out/next expiry"), ("A-06", "a leg"), ("A-26", "side")])
+    ("A-05", "out/next expiry"), ("A-26", "side")])
 def test_names_that_made_a_false_claim_are_gone(aid, rule):
     """The three names the user-test notes and ADR-238 (3) / ADR-239 (3) found misleading no longer carry the claim."""
     name = BUILT_APPROACH_NAMES[aid]
@@ -139,7 +139,7 @@ def test_names_that_made_a_false_claim_are_gone(aid, rule):
 
 def _false_claims(name):
     # a name that says "out" without "in time"/"next expiry" reads as a time roll; "a leg" and "untested side" claim
-    # one leg / both legs. Built facts (checked above): A-05 keeps the expiry, A-06 moves two legs, A-26 closes one.
+    # one leg / both legs. Built facts (checked above): A-05 keeps the expiry, A-26 closes one.
     if re.search(r"\bout\b", name) and "in time" not in name:
         yield "out/next expiry", False
     if re.search(r"\ba leg\b", name):

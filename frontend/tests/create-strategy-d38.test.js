@@ -23,7 +23,7 @@ const TEMPLATES = { templates: [
 const ct = (token, type, strike) => ({ contract_id: token, exchange_segment: 'NSE_FO', exchange_token: token, instrument_type: type, expiry: '2026-10-13', strike, lot_size: 65, symbol: `NIFTY${strike}${type}` })
 const CONTRACTS = [ct(1, 'PE', '22600.00'), ct(2, 'PE', '22700.00'), ct(3, 'CE', '22800.00'), ct(4, 'PE', '22800.00'),
   ct(5, 'CE', '22900.00'), ct(6, 'CE', '23000.00'), ct(7, 'CE', '23100.00'), ct(8, 'PE', '22500.00')]
-const SUMMARY = { what_can_i_lose: 'L', what_can_i_make: 'M', where_do_i_start_losing: 'S', max_profit: '6175.00', max_loss: '-6825.00', max_profit_display: '+6,175', max_loss_display: '−6,825', breakevens_display: ['22,905 (+0.2%)'],
+const SUMMARY = { what_can_i_lose: 'L', what_can_i_make: 'M', where_do_i_start_losing: 'S', max_profit: '6175.00', max_loss: '-6825.00', max_profit_display: '+6,175', max_profit_note_text: 'NOTE-713', max_loss_display: '−6,825', breakevens_display: ['22,905 (+0.2%)'],
   max_profit_unlimited: false, max_loss_unlimited: false, breakevens: ['22905.00'], lower_be: null, upper_be: '22905.00', risk_boundaries: [] }
 const SERVED = { 'limits.range_step': '100', 'limits.range_cap_nifty': '3000', 'limits.range_cap_sensex': '9000' }
 
@@ -96,6 +96,9 @@ describe('D-38 Create Strategy step 4: requests counted', () => {
     await toResults(w)
     const csp = w.find('[data-testid="strategy-card"][data-template-id="cash_secured_put"]')
     expect(csp.find('[data-testid="card-max-loss"]').text()).toBe('−6,825')
+    expect(csp.find('[data-testid="card-max-profit-note"]').text()).toBe('NOTE-713') // #713: the server's sentence, as sent
+    // #951: the breakevens beside it say their basis; this reply has no charges figure, so everything is before charges
+    expect(csp.find('[data-testid="card-basis"]').text()).toBe('Max Profit, Max Loss and breakevens are before charges.')
     const outcome = posts.filter((p) => p.url === '/strategies/outcome').map((p) => p.body.legs.map((l) => [l.instrument_id, l.action, l.lots, l.planned_entry, l.captured_at]))
     expect(outcome.every((legs) => legs.every((l) => l[3] === '120.50' && l[4] === '2026-10-13T09:20:00+05:30'))).toBe(true)
   })

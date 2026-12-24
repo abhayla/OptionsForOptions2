@@ -483,6 +483,7 @@ class AdjustApproachOut(ApiModel):
     step_value: Money | None = None  # the target delta, the points moved, or the stored entry distance
     #: ADR-243: where the roll basis came from (``ofo.settings.layers`` codes strategy / user / default); None: no roll
     basis_source: Identifier | None = None
+    setting_words: CatalogueText | None = None  # ADR-331 (7): which setting picked the strike, and whose
     refusal: CatalogueText | None = None
     warnings: list[CatalogueText] = []
     trades: list[AdjustTradeOut] | None = None

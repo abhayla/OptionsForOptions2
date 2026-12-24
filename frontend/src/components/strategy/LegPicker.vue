@@ -11,6 +11,7 @@ import api, { NEUTRAL_PARTS } from '@/services/api'
 import ErrorMessage from '@/components/common/ErrorMessage.vue'
 import DuplicateLegDialog from '@/components/strategy/DuplicateLegDialog.vue'
 import { useLegDoor } from '@/composables/useLegDoor'
+import { newLegId } from '@/lib/legIds'
 import { DRAFT_HOLDS_TEXT, lotsRangeText, sameLegs } from '@/lib/legDoor'
 import DepthPopup from '@/components/strategy/DepthPopup.vue'
 import MarketClosedBanner from '@/components/states/MarketClosedBanner.vue'
@@ -76,7 +77,6 @@ const lots = ref(1) // v-model.number: a whole number once valid, else the typed
 const editingId = ref(null)
 const busy = ref(false)
 const errorParts = ref(null)
-let nextId = 1
 let seq = 0 // the newest catalogue request wins; an older answer arriving late is dropped
 
 const editing = computed(() => props.legs.find((l) => l.id === editingId.value) ?? null)
@@ -570,7 +570,7 @@ async function save() {
     ? { planned_entry: old.planned_entry, captured_at: old.captured_at, source: old.source, reason_code: null, close_at: old.close_at ?? null }
     : { planned_entry: null, captured_at: null, source: null, reason_code: null, capturing: true }
   const leg = {
-    id: old ? old.id : nextId++,
+    id: old ? old.id : newLegId(),
     underlying: und,
     instrument_id: id,
     contract_id: c ? c.contract_id : old.contract_id, // W-071: what Save Draft sends (ADR-057)
@@ -651,7 +651,7 @@ async function addChosen(chosen, und) {
     if (!chosen.length) return
     // Lane FB2 (I-49): the legs show at once (marked `capturing`); the planned-entry replies fill them in
     const added = chosen.map((x) => ({
-      id: nextId++,
+      id: newLegId(),
       underlying: und,
       instrument_id: x.id,
       contract_id: x.c.contract_id,

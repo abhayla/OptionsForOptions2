@@ -57,7 +57,7 @@ from ofo.outcome import money as money_module
 from ofo.outcome.money import with_funds
 from ofo.outcome.price_text import price_text
 from ofo.outcome.serialize import outcome_to_dict
-from ofo.outcome.service import Margin, Outcome, waiting_first_price
+from ofo.outcome.service import Margin, Outcome, waiting_first_price, with_placed_worst
 from ofo.outcome.target import TargetAsk, with_booked_curves
 from ofo.scenario.config import ScenarioConfig, ScenarioSettings
 from ofo.scenario.levels import RangeOverride, resolve_range
@@ -942,10 +942,12 @@ class SummaryOut(ApiModel):
     # absent/unlimited (the reason or the unlimited flag is beside it); the exact value stays in the field above
     max_profit_display: CatalogueText | None = None
     max_loss_display: CatalogueText | None = None
+    max_profit_note_text: CatalogueText | None = None  # #713 (ADR-346 proposed): why Max Profit is not above zero
     breakevens_display: list[CatalogueText] = []  # REQ-153 AC-1: "22,688 (−0.1%)", same order as ``breakevens``
     max_profit_unlimited: bool
     max_loss_unlimited: bool
     max_profit_at_zero: bool = False  # #692 item 1: max_profit is the value with the index at 0 only
+    worst_result_text: CatalogueText | None = None  # ADR-341: "+702.29", only on a placed trade's worst result above zero
     breakevens: list[Money]
     lower_be: Money | None
     upper_be: Money | None
@@ -1169,6 +1171,8 @@ class OutcomeResponse(ApiModel):
     #: D-11 (ADR-209): present only when the Add Booked P&L switch is ON for a paper strategy with booked P&L: the curves
     #: (payoff line, At Expiry, Estimated Now) include it, and this is the sentence saying so ("includes +Rs 962.00 booked")
     curve_includes_booked_text: CatalogueText | None = None
+    #: #957 (ADR-209): the switch is ON but the paper book could not be read: the curves are the open legs only
+    curve_booked_unreadable_text: CatalogueText | None = None
     open_interest: OpenInterestOut | None = None  # REQ-083 AC-5 / AC-6: absent unless open_interest
     target: TargetOut | None = None  # REQ-084 AC-1/AC-4: limits alone unless target_level or target_at
     #: D-37: present only when this reply's prices are not live: the sentence beside a "-" Target / Date readout
@@ -1335,6 +1339,16 @@ def _is_fill(leg: Any, fills: Mapping[str, tuple[int, Decimal]]) -> bool:
     return side_ok and abs(net) == leg.quantity and shown_price(average) == leg.planned_entry
 
 
+def _is_whole_book(legs: Any, booked: Booked) -> bool:
+    """ADR-341, ADR-354 (proposed): the legs shown are exactly the paper book's open positions: the same contracts, each
+    once, with the same signed quantity (a repeated leg never stands in for one not shown). False when the switch asked
+    for the booked P&L and it could not be read: the open legs' profit is then not known to be the trade's."""
+    if booked.fills is None or booked.unreadable:
+        return False
+    shown = sorted((x.instrument_id, x.quantity if x.action is Action.BUY else -x.quantity) for x in legs)
+    return shown == sorted((i, net) for i, (net, _) in booked.fills.items())
+
+
 def _is_running(booked: Booked | None) -> bool:
     """I-202: the strategy has open paper orders (a paper id and a readable book with an open position): not a draft."""
     return booked is not None and booked.paper and bool(booked.fills)
@@ -1357,8 +1371,17 @@ def _with_price_basis(out: Outcome, booked: Booked | None) -> Outcome:
             text = money_module.basis_text(money_module.PAPER_FILLS, fills=fills, total=len(held))
             if fills == len(held):
                 line = _plan_line_of(held, booked)
+                if _is_whole_book(held, booked):
+                    out = with_placed_worst(out)
     summary = dataclasses.replace(out.summary, price_basis_text=text, plan_line=line)
     return dataclasses.replace(out, summary=summary)
+
+
+def _unread_booked(booked: Booked | None, out: Outcome) -> dict[str, Any]:
+    """#957: the switch is ON and the paper book could not be read: the drawn curves are the open legs only, said so."""
+    if booked is None or not booked.unreadable or out.summary is None:
+        return {}
+    return {"curve_booked_unreadable_text": render_explanation("target_booked_unreadable")}
 
 
 def _plan_line_of(held: Any, booked: Booked) -> Any:
@@ -1427,6 +1450,7 @@ def outcome_response(req: OutcomeRequest, ctx: MarketContext | None,  # noqa: PL
     body["answered_at"] = answered_at
     if curve_booked is not None:
         body["curve_includes_booked_text"] = render_explanation("target_includes_booked", amount=curve_booked)
+    body.update(_unread_booked(booked, out))
     body.update(entry_guide_fields(out, ctx))  # ADR-300
     state = market_state(ctx, answered_at)
     body["market_closed"] = state.closed

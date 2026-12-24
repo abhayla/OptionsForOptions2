@@ -320,6 +320,15 @@
             ],
             "title": "Refusal"
           },
+          "setting_words": {
+            "anyOf": [
+              {},
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Setting Words"
+          },
           "side": {
             "anyOf": [
               {
@@ -8388,6 +8397,15 @@
             ],
             "title": "Closed Prices Text"
           },
+          "curve_booked_unreadable_text": {
+            "anyOf": [
+              {},
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Curve Booked Unreadable Text"
+          },
           "curve_includes_booked_text": {
             "anyOf": [
               {},
@@ -9235,6 +9253,15 @@
             ],
             "title": "Max Profit Hold Text"
           },
+          "max_profit_note_text": {
+            "anyOf": [
+              {},
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Profit Note Text"
+          },
           "max_profit_text": {
             "anyOf": [
               {},
@@ -9428,6 +9455,37 @@
             ],
             "title": "Recover Text"
           },
+          "reward_risk": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reward Risk"
+          },
+          "reward_risk_reason": {
+            "anyOf": [
+              {},
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reward Risk Reason"
+          },
+          "risk_reward": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Risk Reward"
+          },
           "state": {
             "enum": [
               "LIVE",
@@ -9567,6 +9625,33 @@
               }
             ],
             "title": "Unpriced Text"
+          },
+          "what_can_i_lose": {
+            "anyOf": [
+              {},
+              {
+                "type": "null"
+              }
+            ],
+            "title": "What Can I Lose"
+          },
+          "what_can_i_make": {
+            "anyOf": [
+              {},
+              {
+                "type": "null"
+              }
+            ],
+            "title": "What Can I Make"
+          },
+          "where_do_i_start_losing": {
+            "anyOf": [
+              {},
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Where Do I Start Losing"
           }
         },
         "required": [
@@ -10855,6 +10940,15 @@
             ],
             "title": "Max Profit Hold Text"
           },
+          "max_profit_note_text": {
+            "anyOf": [
+              {},
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Profit Note Text"
+          },
           "max_profit_text": {
             "anyOf": [
               {},
@@ -11042,6 +11136,37 @@
             ],
             "title": "Recover Text"
           },
+          "reward_risk": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reward Risk"
+          },
+          "reward_risk_reason": {
+            "anyOf": [
+              {},
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reward Risk Reason"
+          },
+          "risk_reward": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Risk Reward"
+          },
           "state": {
             "enum": [
               "LIVE",
@@ -11181,6 +11306,33 @@
               }
             ],
             "title": "Unpriced Text"
+          },
+          "what_can_i_lose": {
+            "anyOf": [
+              {},
+              {
+                "type": "null"
+              }
+            ],
+            "title": "What Can I Lose"
+          },
+          "what_can_i_make": {
+            "anyOf": [
+              {},
+              {
+                "type": "null"
+              }
+            ],
+            "title": "What Can I Make"
+          },
+          "where_do_i_start_losing": {
+            "anyOf": [
+              {},
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Where Do I Start Losing"
           }
         },
         "required": [
@@ -16985,6 +17137,13 @@
             ],
             "title": "Charges To Close Text"
           },
+          "earlier_legs": {
+            "items": {
+              "$ref": "#/components/schemas/TrackingEarlierLegOut"
+            },
+            "title": "Earlier Legs",
+            "type": "array"
+          },
           "legs": {
             "items": {
               "$ref": "#/components/schemas/TrackingLegOut"
@@ -17157,6 +17316,63 @@
           "legs"
         ],
         "title": "TrackedStrategyOut",
+        "type": "object"
+      },
+      "TrackingEarlierLegOut": {
+        "additionalProperties": false,
+        "description": "#780 (ADR-321 (6)): a lifecycle of a contract that closed before the contract was opened again. Its own entry,\nexit and booked, the legs table's own closed row; ``legs`` carries the contract since its last opening only.",
+        "properties": {
+          "average_entry_text": {
+            "title": "Average Entry Text"
+          },
+          "average_exit_text": {
+            "title": "Average Exit Text"
+          },
+          "booked": {
+            "title": "Booked",
+            "type": "string"
+          },
+          "booked_text": {
+            "title": "Booked Text"
+          },
+          "closed_at": {
+            "format": "date-time",
+            "title": "Closed At",
+            "type": "string"
+          },
+          "contract_id": {
+            "title": "Contract Id",
+            "type": "integer"
+          },
+          "contract_text": {
+            "title": "Contract Text"
+          },
+          "opened_at": {
+            "format": "date-time",
+            "title": "Opened At",
+            "type": "string"
+          },
+          "side": {
+            "enum": [
+              "BUY",
+              "SELL"
+            ],
+            "title": "Side",
+            "type": "string"
+          }
+        },
+        "required": [
+          "contract_id",
+          "contract_text",
+          "side",
+          "average_entry_text",
+          "average_exit_text",
+          "booked",
+          "booked_text",
+          "opened_at",
+          "closed_at"
+        ],
+        "title": "TrackingEarlierLegOut",
         "type": "object"
       },
       "TrackingExitIn": {
@@ -17652,6 +17868,13 @@
               "$ref": "#/components/schemas/DetectionOut"
             },
             "title": "Detections",
+            "type": "array"
+          },
+          "earlier_legs": {
+            "items": {
+              "$ref": "#/components/schemas/TrackingEarlierLegOut"
+            },
+            "title": "Earlier Legs",
             "type": "array"
           },
           "index": {
@@ -18275,6 +18498,15 @@
               }
             ],
             "title": "Position Kind Text"
+          },
+          "profit_side_warning_text": {
+            "anyOf": [
+              {},
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Profit Side Warning Text"
           },
           "record": {
             "anyOf": [
@@ -19395,6 +19627,15 @@
             ],
             "title": "Max Profit Display"
           },
+          "max_profit_note_text": {
+            "anyOf": [
+              {},
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Profit Note Text"
+          },
           "max_profit_unlimited": {
             "title": "Max Profit Unlimited",
             "type": "boolean"
@@ -19531,6 +19772,15 @@
           },
           "where_do_i_start_losing": {
             "title": "Where Do I Start Losing"
+          },
+          "worst_result_text": {
+            "anyOf": [
+              {},
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Worst Result Text"
           }
         },
         "required": [

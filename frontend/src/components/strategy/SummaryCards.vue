@@ -54,20 +54,21 @@
              second line INSIDE its pill, so each pill is only as wide as its figure -->
         <div class="flex flex-nowrap items-start gap-x-3" data-testid="summary-pills-row">
           <div class="min-w-0">
-            <span class="flex flex-wrap items-center text-xs text-ink-muted"><span data-testid="max-profit-label">{{ maxProfitLabel('Max Profit', maxProfitAtZero) }}</span><span v-if="left?.extremes?.after" class="ml-1" data-testid="max-profit-basis">{{ AFTER_CHARGES }}</span><FigureHint id="max_profit" :lines="[whatCanIMake, fundsLine, exactLine(maxProfitExact)]" /></span>
+            <span class="flex flex-wrap items-center text-xs text-ink-muted"><span data-testid="max-profit-label">{{ maxProfitLabel('Max Profit', maxProfitAtZero) }}</span><span v-if="left?.extremes?.after" class="ml-1" data-testid="max-profit-basis">{{ AFTER_CHARGES }}</span><FigureHint id="max_profit" :lines="held ? [] : [whatCanIMake, fundsLine, exactLine(maxProfitExact)]" /></span>
             <div class="mt-0.5 inline-flex max-w-full flex-col items-start break-words rounded bg-profit-soft px-1.5 py-0.5 leading-tight text-profit" data-testid="max-profit-pill">
               <span class="num text-sm font-semibold" data-testid="max-profit">{{ held ? UPDATING_NUMBERS_TEXT : maxProfit }}</span>
               <span v-if="fundsShare?.max_profit_text" class="text-[11px]">(<span data-testid="max-profit-percent">{{ fundsShare.max_profit_text }}</span>)</span>
             </div>
           </div>
           <div class="min-w-0">
-            <span class="flex items-center text-xs text-ink-muted">Max Loss<span v-if="left?.extremes?.after" class="ml-1" data-testid="max-loss-basis">{{ AFTER_CHARGES }}</span><FigureHint id="max_loss" :lines="[whatCanILose, fundsLine, exactLine(maxLossExact)]" /></span>
+            <span class="flex items-center text-xs text-ink-muted">Max Loss<span v-if="left?.extremes?.after" class="ml-1" data-testid="max-loss-basis">{{ AFTER_CHARGES }}</span><FigureHint id="max_loss" :lines="held ? [] : [whatCanILose, fundsLine, exactLine(maxLossExact)]" /></span>
             <div class="mt-0.5 inline-flex max-w-full flex-col items-start break-words rounded bg-loss-soft px-1.5 py-0.5 leading-tight text-loss" data-testid="max-loss-pill">
               <span class="num text-sm font-semibold" data-testid="max-loss">{{ held ? UPDATING_NUMBERS_TEXT : maxLoss }}</span>
               <span v-if="fundsShare?.max_loss_text" class="text-[11px]">(<span data-testid="max-loss-percent">{{ fundsShare.max_loss_text }}</span>)</span>
             </div>
           </div>
         </div>
+        <p v-if="maxProfitNote && !held" class="mt-1 max-w-xs text-xs text-ink-muted" data-testid="max-profit-note">{{ maxProfitNote }}</p>
         <p v-if="left?.extremes?.text" class="mt-1 max-w-xs text-xs text-ink-muted" data-testid="extremes-charges-text">{{ left.extremes.text }}</p>
         <div class="mt-2 flex flex-wrap items-center gap-2" data-testid="breakeven-row">
           <span class="text-xs text-ink-muted">Breakeven</span>
@@ -79,7 +80,7 @@
             </Tooltip>
             <button type="button" class="rounded-r-md bg-accent-soft px-2 py-0.5 font-medium text-accent" aria-pressed="true" data-testid="breakeven-expiry">Expiry</button>
           </div>
-          <FigureHint id="breakeven_expiry" :lines="[whereIStartLosing, exactLine(breakevensExact.join(', '))]" />
+          <FigureHint id="breakeven_expiry" :lines="held ? [] : [whereIStartLosing, exactLine(breakevensExact.join(', '))]" />
         </div>
         <div class="num mt-0.5 text-[13px] text-ink" data-testid="breakevens">{{ breakevens.length ? breakevens.join(', ') : '-' }}</div>
         <!-- S-06 (ADR-321 (3)): a plan (no paper book) says which figures are after / before charges; with a book the page's tiles-basis line speaks -->
@@ -104,9 +105,9 @@
                   @click="flipped = !flipped"
                 >1/x</button>
               </dt>
-              <dd class="num font-medium text-ink" data-testid="reward-risk">{{ (flipped ? riskReward : rewardRisk) ?? '-' }}</dd>
+              <dd class="num font-medium text-ink" data-testid="reward-risk">{{ held ? UPDATING_NUMBERS_TEXT : (flipped ? riskReward : rewardRisk) ?? '-' }}</dd>
             </div>
-            <p v-if="rewardRiskReason" class="text-right text-xs text-ink-muted" data-testid="reward-risk-reason">({{ rewardRiskReason }})</p>
+            <p v-if="rewardRiskReason && !held" class="text-right text-xs text-ink-muted" data-testid="reward-risk-reason">({{ rewardRiskReason }})</p>
           </div>
           <slot name="pop" />
           <div v-if="showValues" data-testid="value-split">
@@ -148,6 +149,7 @@ import { PLAN_BASIS_AFTER_CHARGES_TEXT, PLAN_BASIS_BEFORE_CHARGES_TEXT } from '@
 const props = defineProps({
   maxProfit: { type: String, default: '-' }, // summaryFigure(summary, 'profit'): the server's display string
   maxLoss: { type: String, default: '-' },
+  maxProfitNote: { type: String, default: null }, // #713: the server's sentence when Max Profit is not above zero
   maxProfitExact: { type: String, default: null }, // summary.max_profit as sent, for the "?" (REQ-152 AC-3)
   maxLossExact: { type: String, default: null },
   maxProfitAtZero: { type: Boolean, default: false }, // the server's max_profit_at_zero (#692 item 1)
@@ -174,7 +176,7 @@ const props = defineProps({
   // S-06: the served summary (only its `charges` is read: null = the figures are before charges); null = no summary, no basis line
   summary: { type: Object, default: null },
   // UX-B25 (27 Nov PC test): while the page cannot say which legs these figures belong to (the book was changed elsewhere, or an exit's outcome is
-  // not known yet), Profit left, Loss left, Max Profit and Max Loss hold the existing "Updating the numbers..." words instead of an older leg set's numbers
+  // not known yet), Profit left, Loss left, Max Profit, Max Loss and (#957) their ratio and "?" sentences hold the existing "Updating the numbers..." words instead of an older leg set's numbers
   holding: { type: Boolean, default: false },
 })
 const held = computed(() => props.holding === true)

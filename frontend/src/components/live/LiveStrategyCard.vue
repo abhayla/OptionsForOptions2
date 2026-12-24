@@ -11,11 +11,12 @@ import api, { NEUTRAL_PARTS } from '@/services/api'
 import ErrorMessage from '@/components/common/ErrorMessage.vue'
 import { LEG_NOT_LIVE_LABEL, NOT_CONNECTED_LABEL, buildDraft } from '@/lib/legPicker'
 import { fetchSavedLegs, strategyListLabel } from '@/lib/saveDraft'
-import { PAPER_BOOK_UNREADABLE, readPaperBook } from '@/lib/paperDrafts'
+import { PAPER_BOOK_UNREADABLE, readPaperBook, worstResultText } from '@/lib/paperDrafts'
 import PnlLine from '@/components/live/PnlLine.vue'
 import { CARD_LEGS_AS_SAVED_TEXT, CARD_QUEUED_TEXT } from '@/lib/sharedStateText'
 import { isRunning, strategyStatusWord } from '@/lib/strategyStatus'
 import { builderLinkOf, paperExitLinkOf, paperStopsLinkOf } from '@/lib/strategyLinks'
+import { planBasisText } from '@/lib/targetBlock'
 import { istTime, maxLine, nameFromPool, TIME_UNAVAILABLE } from '@/lib/displayFormat'
 import { RouterLink } from 'vue-router'
 import Chip from '@/components/common/Chip.vue'
@@ -191,10 +192,15 @@ const maxProfit = computed(() => (paperBook.value ? (bookFailed.value ? dash : p
 // #692 item 1: from the same reply the figure is from
 const maxProfitAtZero = computed(() => (paperBook.value ? !bookFailed.value && paperBook.value.max_profit_at_zero : data.value?.summary?.max_profit_at_zero) === true)
 const maxLoss = computed(() => (paperBook.value ? (bookFailed.value ? dash : paperBook.value.max_loss_text ?? dash) : moneyLine('loss')))
+// ADR-341: a worst result above zero says so in the server's sentence; never from a book whose newest read failed
+const worstText = computed(() => (paperBook.value && !bookFailed.value ? worstResultText(paperBook.value) : null))
 // the paper reply's own basis sentences and the reason beside a dash (builder tile = this card: one source)
 const figuresReason = computed(() => (!paperBook.value ? null : bookFailed.value ? PAPER_BOOK_UNREADABLE
   : paperBook.value.max_profit_text == null ? serverText(paperBook.value.extremes_reason_text) : null))
-const figuresBasis = computed(() => (!paperBook.value || bookFailed.value ? [] : [serverText(paperBook.value.extremes_charges_text), serverText(paperBook.value.breakevens_basis_text)].filter(Boolean)))
+// #951: without a paper book the figures are the outcome reply's: maximums after charges, breakevens before (S-06 sentence)
+const figuresBasis = computed(() => (!paperBook.value ? [planBasisText(data.value?.summary)].filter(Boolean) : bookFailed.value ? [] : [serverText(paperBook.value.extremes_charges_text), serverText(paperBook.value.breakevens_basis_text)].filter(Boolean)))
+// #713: the server's sentence when the Max Profit above is not above zero, from the same reply as the figure
+const maxProfitNote = computed(() => (paperBook.value ? (bookFailed.value ? null : serverText(paperBook.value.max_profit_note_text)) : serverText(data.value?.summary?.max_profit_note_text)))
 // ADR-177 / ADR-200 (2): a closed market is one banner with the price's own time; the fetch time and the stale noise are not shown
 const closed = computed(() => data.value?.market_closed === true)
 // User test 2026-10-30: the page shows ONE market-closed banner (ADR-177); the card reports the closed state and price time
@@ -277,7 +283,9 @@ class="rounded border border-line bg-surface p-4" :class="greyed ? PRICE_GREYED_
         <p class="mt-1 text-xs text-ink-muted">
           <template v-if="breakevens"><span data-testid="live-breakevens">Breakeven: {{ breakevens }}</span> · </template>{{ maxProfitLabel('Max Profit', maxProfitAtZero) }}: <span class="text-profit" data-testid="live-max-profit">{{ maxProfit }}</span> · Max Loss: <span class="text-loss" data-testid="live-max-loss">{{ maxLoss }}</span>
         </p>
+        <p v-if="worstText" class="text-xs text-ink-muted" data-testid="live-worst-result">{{ worstText }}</p>
         <p v-if="figuresReason" class="text-xs text-ink-muted" data-testid="live-figures-reason">{{ figuresReason }}</p>
+        <p v-if="maxProfitNote" class="text-xs text-ink-muted" data-testid="live-max-profit-note">{{ maxProfitNote }}</p>
         <p v-for="line in figuresBasis" :key="line" class="text-xs text-ink-muted" data-testid="live-figures-basis">{{ line }}</p>
         <table class="num-table mt-2 w-full text-sm" data-testid="live-legs">
           <thead class="text-xs text-ink-muted">

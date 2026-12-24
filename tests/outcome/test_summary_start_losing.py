@@ -57,7 +57,7 @@ def test_a_long_wide_strangle_loses_between(provider):
 
 def test_a_zero_premium_long_strangle_never_loses(provider):
     legs = [("NSE_FO:44624", Action.BUY, Decimal("0")), ("NSE_FO:44604", Action.BUY, Decimal("0"))]
-    assert _start(provider, legs) == "At no level at expiry."
+    assert _start(provider, legs) == "At no level at expiry, before charges and taxes."
 
 
 # --- W-066 round 5 (ADR-072): the sentence names every loss region, from the engine's payoff, never from breakevens ---
@@ -83,7 +83,7 @@ def test_two_call_butterflies_name_every_loss_region(provider):
 
 def test_a_zero_cost_bull_call_spread_never_loses(provider):
     legs = [("NSE_FO:44624", BUY, D("100")), ("NSE_FO:44632", SELL, D("100"))]
-    assert _start(provider, legs) == "At no level at expiry."
+    assert _start(provider, legs) == "At no level at expiry, before charges and taxes."
 
 
 def test_a_butterfly_costing_its_width_loses_everywhere_except_one_point(provider):
