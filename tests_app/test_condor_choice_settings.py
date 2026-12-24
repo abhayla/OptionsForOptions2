@@ -33,8 +33,8 @@ NEW = {  # key -> the default (ADR-358)
     "adjustments.missed_time_exit": "1", "adjustments.two_expiry_day_basis": "1",
     "adjustments.true_after_adjustment": "1", "adjustments.stop_after_adjustment": "1",
     "adjustments.part_exit_counts": "1", "adjustments.side_closed": "1",
-    "adjustments.attach_active_playbook": "1", "adjustments.suggestion_order": "1",
-    "adjustments.stop_closes_wing": "2",
+    "adjustments.attach_active_playbook": "1", "adjustments.suggestion_order": "2",
+    "adjustments.stop_closes_wing": "1",
 }
 
 
@@ -51,11 +51,12 @@ def test_the_twelve_are_registered_with_their_defaults_and_not_offered():
     assert not set(NEW) & set(store.preference_keys())
 
 
-def test_the_defaults_and_words_say_what_happens_today():
+def test_the_defaults_follow_the_accepted_decisions_and_the_words_say_what_happens():
     reg = registry_mod.registry()
     words = {k: dict(reg[k].choices).get(reg[k].default) for k in NEW}
-    assert words["adjustments.suggestion_order"] == "As listed today"  # compare._order: the fixed list, no figure
-    assert words["adjustments.stop_closes_wing"] == "Not ticked"  # ADR-257 is not built: only the sold leg closes
+    assert words["adjustments.suggestion_order"] == "Cost or credit"  # ADR-248 (accepted)
+    assert words["adjustments.stop_closes_wing"] == "Ticked"  # ADR-257 (accepted)
+    assert "A stop already saved is not changed" in reg["adjustments.stop_closes_wing"].what_it_changes
     wait = reg["adjustments.stop_reset_wait_minutes"]
     assert wait.default == D(REARM_AFTER.seconds // 60)
     assert "After you answer continue there is no wait" in wait.what_it_changes
