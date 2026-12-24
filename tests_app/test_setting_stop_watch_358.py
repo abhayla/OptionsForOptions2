@@ -72,16 +72,16 @@ async def test_on_the_day_itself_it_still_waits_and_is_set_again(db, monkeypatch
     assert len(armed) == 1 and armed[0].trigger.id != first
 
 
-async def test_a_choice_made_after_that_day_ended_does_not_end_the_wait(db, monkeypatch, notified, broker):  # noqa: F811
+async def test_a_choice_made_after_that_day_ended_does_not_end_the_wait(db, monkeypatch, notified, broker):# noqa: F811
     """The value in force when the day ended decides, so changing it later neither ends nor brings back a wait."""
     armed, _shown, first = await _run(db, monkeypatch, "2", OPEN_AT)
     assert len(armed) == 1 and armed[0].trigger.id != first
 
 
 @pytest.mark.parametrize("value", ["1", "2"])
-async def test_leg_stops_an_index_exit_switched_off_come_back_the_next_day(db, monkeypatch, notified, broker,  # noqa: F811
-                                                                           value):
-    """Never reached, so "until the end of that day" may not drop them: only the reached index stop ends with its day."""
+async def test_leg_stops_an_index_exit_switched_off_come_back(db, monkeypatch, notified, broker,  # noqa: F811
+                                                             value):
+    """Never reached, so "until the end of that day" may not drop them: only the reached index stop ends that day."""
     app, stored, ids = await _position(db, "held")
     await _leg_stop(app, stored.id, ids[0])
     await _leg_stop(app, stored.id, ids[2])

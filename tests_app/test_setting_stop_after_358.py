@@ -8,19 +8,31 @@ credit so far Rs 1,950 and max loss Rs 11,050."""
 from __future__ import annotations
 
 import copy
+import dataclasses
 import datetime
 from decimal import Decimal as D
 
 import pytest
+from ofo import settings as registry_mod
 from ofo.adjustment import stop_lines as sl
 from ofo_app import adjustment_readers, paper_store, playbook_store
 from ofo_app import settings_in_force as sif
 from ofo_app import user_preferences_store as store
+from ofo_app.user_preferences_store import SettingRefused
 from test_paper_adjustment_limit import T0, _book, _new, db  # noqa: F401
 from test_stop_base_fixed import lines_of, plan_body
 
 pytestmark = pytest.mark.real_preferences
 KEY = "adjustments.stop_after_adjustment"
+_REGISTRY = registry_mod.registry
+
+
+@pytest.fixture(autouse=True)
+def offered(monkeypatch):
+    """Hidden in registry.json (ADR-358, open): the built behaviour is tested as if offered."""
+    reg = dict(_REGISTRY())
+    reg[KEY] = dataclasses.replace(reg[KEY], offered=True)
+    monkeypatch.setattr(registry_mod, "registry", lambda: reg)
 PCT = D("15.4")
 AS_ENTERED = (D("10400") * PCT / 100, D("5200"))
 RECALCULATED = (D("11050") * PCT / 100, D("3900"))
@@ -81,4 +93,14 @@ async def test_an_unreadable_value_keeps_them_as_entered(db, monkeypatch):  # no
     async def broken(*_a, **_k):
         raise RuntimeError("database")
     monkeypatch.setattr(store, "values_for", broken)
+    assert _pair(await _amounts(db, monkeypatch, stored)) == AS_ENTERED
+
+
+async def test_hidden_recalculate_cannot_be_chosen_and_a_stored_pick_changes_nothing(db, monkeypatch):  # noqa: F811
+    """"Recalculate" could loosen the loss stop with nobody told, so it is not offered: the entry's amounts stay."""
+    stored = await _trade(db, "2", ("80", "70"))  # picked while it was offered
+    monkeypatch.setattr(registry_mod, "registry", _REGISTRY)  # as shipped
+    assert KEY not in store.preference_keys()
+    with pytest.raises(SettingRefused):
+        await store.set_preference(db, stored.user_ref, KEY, "2")
     assert _pair(await _amounts(db, monkeypatch, stored)) == AS_ENTERED

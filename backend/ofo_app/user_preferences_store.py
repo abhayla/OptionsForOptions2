@@ -178,7 +178,10 @@ async def value_or_default(session: Session, user_ref: str, key: str,
                            at: datetime.datetime | None = None) -> Decimal:
     """ADR-358: one behaviour setting for one user (admin default, then the user's own), in force at ``at``
     (default: now). A value that cannot be read
-    behaves as the registry default (logged): it never stops the check, the page or the order that asked."""
+    behaves as the registry default (logged): it never stops the check, the page or the order that asked. A setting
+    that is not offered is always the default, whatever was stored while it was."""
+    if not registry_mod.registry()[key].offered:
+        return registry_mod.registry()[key].default
     try:
         async with session.begin_nested():  # a failed read leaves the caller's transaction usable
             return (await values_for(session, user_ref, at))[key]
