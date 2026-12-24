@@ -39,16 +39,14 @@ const netText = computed(() => {
       class="flex flex-nowrap items-center gap-x-3 whitespace-nowrap max-[639px]:flex-wrap"
       data-testid="money-line"
     >
-      <div v-if="holding" data-testid="net-premium">
-        <span class="text-gray-500">Net premium: </span><span class="font-medium" data-testid="net-premium-text">{{ UPDATING_NUMBERS_TEXT }}</span>
-      </div>
       <div
-        v-else-if="netPremium"
+        v-if="netPremium"
         class="flex items-center gap-1 max-[639px]:flex-wrap max-[639px]:whitespace-normal"
         data-testid="net-premium"
       >
         <span class="text-gray-500">Net premium: </span>
-        <template v-if="netPremium.text">
+        <span v-if="holding" class="font-medium" data-testid="net-premium-text">{{ UPDATING_NUMBERS_TEXT }}</span>
+        <template v-else-if="netPremium.text">
           <span
             v-if="netPremium.per_unit"
             class="text-gray-500"
