@@ -3899,6 +3899,10 @@
     "sha256": "88b1df733c2ae13c8da96ab7179b22c4e4b1e776d19bf1ff9b64869c3694c95b",
     "reviewed": "owner read 2026-11-02 (accepted after independent screen, not read line by line)"
   },
+  "explanation:adjust_preference_refused_locked": {
+    "sha256": "62cb2a8a43a1474f8ff796d0fd967d0349eb899460dadffa47c42566c42bb45c",
+    "reviewed": "pending owner read"
+  },
   "explanation:adjust_preference_refused_above_cap": {
     "sha256": "6db54d8fd6f6b028eb752b982792f37ac221a179b03f5ceb4585cec39029b208",
     "reviewed": "pending owner read"
