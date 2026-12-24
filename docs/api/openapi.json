@@ -2039,6 +2039,15 @@
             "title": "Labels",
             "type": "object"
           },
+          "no_cover_text": {
+            "anyOf": [
+              {},
+              {
+                "type": "null"
+              }
+            ],
+            "title": "No Cover Text"
+          },
           "plan": {
             "anyOf": [
               {
@@ -9315,6 +9324,15 @@
           "name": {
             "title": "Name"
           },
+          "no_cover_text": {
+            "anyOf": [
+              {},
+              {
+                "type": "null"
+              }
+            ],
+            "title": "No Cover Text"
+          },
           "orders": {
             "items": {
               "$ref": "#/components/schemas/PaperOrderOut"
@@ -11001,6 +11019,15 @@
           },
           "name": {
             "title": "Name"
+          },
+          "no_cover_text": {
+            "anyOf": [
+              {},
+              {
+                "type": "null"
+              }
+            ],
+            "title": "No Cover Text"
           },
           "open_count": {
             "title": "Open Count",
@@ -19690,6 +19717,15 @@
                 "type": "null"
               }
             ]
+          },
+          "no_cover_text": {
+            "anyOf": [
+              {},
+              {
+                "type": "null"
+              }
+            ],
+            "title": "No Cover Text"
           },
           "plan_line": {
             "anyOf": [
