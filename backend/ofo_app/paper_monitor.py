@@ -32,7 +32,6 @@ import logging
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass
 from decimal import Decimal
-from types import MappingProxyType
 from typing import Any, Final
 
 from ofo.engine.legs import Instrument
@@ -166,7 +165,7 @@ class PaperMonitor:
     #: (monotonic time, stops judged: trigger ids) of the last pass's report (class default: tests skip __init__)
     _claim: tuple[float, frozenset[int]] | None = None
     #: index-exit trigger id -> (underlying, the contracts it would close), from the last reload (class default too)
-    _exit_legs: Mapping[int, tuple[str, tuple[Any, ...]]] = MappingProxyType({})
+    _exit_legs: Mapping[int, tuple[str, tuple[Any, ...]]] | None = None
     _real_strategies: frozenset[int] | set[int] = frozenset()  # class default: tests skip __init__
     def __init__(self, sessions: Sessions, feed: Callable[[], LiveFeed | None], *,  # noqa: PLR0913 - seams
                  read_settings: SettingsReader,
@@ -665,15 +664,15 @@ class PaperMonitor:
         return fired
 
     def _unpriced_exits(self, claimed: frozenset[int]) -> set[int]:
-        """Of the ``claimed`` stops, the index exits that could not run if crossed now: ``_exit_prices``' own rule, every
-        leg it would close is a live contract with a live price here. Read only where a claim is told (the words;
-        nothing else reads this, and the trigger is still compared with every reading). A read that fails: no claim."""
+        """Of the ``claimed`` stops, the index exits that could not run if crossed now (``_exit_prices``' own rule:
+        every leg it would close is a live contract with a live price here). Read only where a claim is told (the
+        words; nothing else reads this, the trigger is still compared with every reading). A failed read: no claim."""
         feed = self._feed
         ids = [w.armed.trigger.id for w in self._exits
                if w.armed.trigger.kind == "conditional_exit" and w.armed.trigger.id in claimed]
         wanted: dict[str, set[str]] = {}
         for tid in ids:
-            underlying, legs = self._exit_legs.get(tid, ("", ()))
+            underlying, legs = (self._exit_legs or {}).get(tid, ("", ()))
             wanted.setdefault(underlying, set()).update(c.feed_key for c in legs if c.feed_key is not None)
         priced: set[str] = set()
         for underlying, keys in wanted.items():
@@ -685,7 +684,7 @@ class PaperMonitor:
             except Exception as exc:  # noqa: BLE001 - a reader that cannot answer: no claim
                 log.warning("paper monitor: the exit legs' prices could not be read: %s", type(exc).__name__)
         return {tid for tid in ids if not all(c.state == tracked_contracts.LIVE and c.feed_key in priced
-                                              for c in self._exit_legs.get(tid, ("", ()))[1])}
+                                              for c in (self._exit_legs or {}).get(tid, ("", ()))[1])}
 
     def _not_judged(self) -> dict[int, str]:
         """Every exit of the list is reported not run: no feed, or the book unread for longer than allowed (the real
