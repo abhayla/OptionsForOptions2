@@ -100,9 +100,11 @@ async def test_prices_not_live_every_line_is_paused_with_no_now(app_db_url, monk
     monkeypatch.setattr(check, "prices_fresh", lambda _ctx: False)
     status, out = await _watch_as(sid, ("paused", "stale"))
     assert status == OK, out
-    assert out["lines"] and all(x["state"] in ("paused", "not_computable", "not_applicable") for x in out["lines"])
+    assert out["lines"] and all(x["state"] in ("paused", "price_unseen", "not_computable", "not_applicable")
+                                for x in out["lines"])
     assert all(x["now"] is None and x["distance_rs"] is None for x in out["lines"])  # absent, never 0
-    assert {x["state"] for x in out["lines"] if x["kind"] in ("index_exit", "leg_stop")} == {"paused"}
+    # was "paused": the stand-in monitor CLAIMS these stops, so they can fire; only this screen has no price (ADR-340)
+    assert {x["state"] for x in out["lines"] if x["kind"] in ("index_exit", "leg_stop")} == {"price_unseen"}
     for leg in (x for x in out["lines"] if x["kind"] == "leg_stop"):  # no price: the level and side, no "price now"
         assert leg["label"].endswith(": fires when the price rises above 90.00"), leg["label"]
     target = next(x for x in out["lines"] if x["kind"] == "target")
@@ -268,9 +270,12 @@ async def test_a_hanging_market_read_is_cut_at_the_budget_and_answers_not_live(a
     status, out = await _watch_dep(sid, get_market_reader, hangs)
     assert status == OK, out
     assert seen == {"held": 0, "cancelled": True}, seen
-    assert out["lines"] and all(x["state"] in ("paused", "not_computable", "not_applicable") for x in out["lines"])
+    assert out["lines"] and all(x["state"] in ("paused", "price_unseen", "not_computable", "not_applicable")
+                                for x in out["lines"])
     assert all(x["now"] is None and x["distance_rs"] is None for x in out["lines"])
-    assert {x["state"] for x in out["lines"] if x["kind"] in ("index_exit", "leg_stop")} == {"paused"}
+    # was "paused": the stand-in monitor CLAIMS these stops; only this screen has no price (ADR-340)
+    armed = {x["state"] for x in out["lines"] if x["kind"] in ("index_exit", "leg_stop")}  # a leg an earlier test
+    assert "price_unseen" in armed and armed <= {"price_unseen", "not_computable"}, armed  # exited: "not_computable"
     assert set(out) == {"strategy_id", "as_of", "as_of_text", "plan_state", "no_plan_text", "armed_heading", "paused",
                         "monitoring", "not_checked_text", "lines"}
 
@@ -311,7 +316,10 @@ async def test_a_hanging_index_quote_is_cut_at_the_budget_and_cancelled(app_db_u
     out = r.json()
     assert r.status_code == OK, out
     assert seen["cancelled"] is True, seen
-    assert out["lines"] and all(x["now"] is None and x["distance_rs"] is None for x in out["lines"]), out["lines"]
+    # was: no line at all with a price. A leg stop's words and price depend on its OWN leg, which the market read did
+    # answer (ADR-340): only the index is missing, so only the plan lines and the index exit show none
+    assert out["lines"] and all(x["now"] is None and x["distance_rs"] is None for x in out["lines"]
+                                if x["kind"] != "leg_stop"), out["lines"]
 
 async def test_a_quote_answering_after_the_market_was_cut_is_not_asked(app_db_url, monkeypatch):  # noqa: F811
     """The market read is cut (not connected, ctx still live); a REST reader that would answer a STATED spot at once
@@ -342,7 +350,8 @@ async def test_a_quote_answering_after_the_market_was_cut_is_not_asked(app_db_ur
     out = r.json()
     assert r.status_code == OK, out
     assert called == [], called
-    assert out["lines"] and all(x["state"] in ("paused", "not_computable", "not_applicable") for x in out["lines"])
+    assert out["lines"] and all(x["state"] in ("paused", "price_unseen", "not_computable", "not_applicable")
+                                for x in out["lines"])
     assert all(x["now"] is None and x["distance_rs"] is None for x in out["lines"])
 
 
@@ -604,7 +613,8 @@ async def test_an_armed_line_reads_watching_only_on_the_monitors_own_report(
     for out in (single, row):
         armed = _armed_only(out)
         states = {x["state"] for x in armed}  # a leg an earlier test exited has no price: "not_computable"
-        said = "watching" if report == "judged" else "paused"
+        # a report that cannot be read was "paused": what the monitor claims is then not known (ADR-340)
+        said = {"judged": "watching", "unreadable": "price_unseen"}.get(report, "paused")
         assert said in states and states <= {said, "not_computable"}, armed
 
 

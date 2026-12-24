@@ -4995,6 +4995,10 @@
     "sha256": "dae2acba0b09bf0f52df351e42beb45808fd8552b995ddfe2a634268550df01f",
     "reviewed": "pending owner read"
   },
+  "explanation:plan_watch_stop_may_act": {
+    "sha256": "4f0c6e344ca5352bca9d5ed0125fee7f4752f5555f2d6f2c4116ffe1f8758a0f",
+    "reviewed": "pending owner read"
+  },
   "explanation:plan_watch_armed_heading": {
     "sha256": "a304b4801200d43f8ee5d98c06f0cf44036a3a9167781b8d562886116fa850d7",
     "reviewed": "pending owner read"

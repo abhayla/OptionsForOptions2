@@ -277,14 +277,91 @@ async def test_a_fired_index_exit_says_fired_whatever_the_monitor_and_the_prices
 
 
 @pytest.mark.parametrize(("case", "state"), [
-    ({"fired": True, "claimed": False, "stale": True, "live": False, "price": None, "gone": True}, "fired"),
-    ({"fired": False, "claimed": True, "stale": False, "live": False, "price": None, "gone": False}, "watching"),
-    ({"fired": False, "claimed": True, "stale": True, "live": False, "price": Decimal("40"), "gone": False}, "paused"),
-    ({"fired": False, "claimed": True, "stale": False, "live": True, "price": None, "gone": True}, "not_computable"),
-    ({"fired": False, "claimed": False, "stale": False, "live": True, "price": Decimal("40"), "gone": False}, "paused"),
-    ({"fired": False, "claimed": False, "stale": False, "live": False, "price": None, "gone": False}, "paused"),
-    ({"fired": False, "claimed": False, "stale": False, "live": True, "price": None, "gone": False},
-     "not_computable"),
-], ids=["fired", "claimed, no price here", "stale", "leg closed", "not claimed", "not live", "no price"])
+    ({"fired": True, "claimed": False, "seen": False, "gone": True}, "fired"),
+    ({"fired": False, "claimed": True, "seen": True, "gone": False}, "watching"),
+    ({"fired": False, "claimed": True, "seen": False, "gone": False}, "price_unseen"),
+    ({"fired": False, "claimed": None, "seen": True, "gone": False}, "price_unseen"),
+    ({"fired": False, "claimed": True, "seen": True, "gone": True}, "not_computable"),
+    ({"fired": False, "claimed": False, "seen": True, "gone": False}, "paused"),
+    ({"fired": False, "claimed": False, "seen": False, "gone": False}, "paused"),
+], ids=["fired", "claimed, price here", "claimed, no price here", "claim unreadable", "leg closed",
+        "not claimed", "not claimed, no price"])
 def test_every_answer_state_of_an_armed_line(case, state):
     assert plan_watch._armed_state(**case) == state
+
+
+MAY_ACT = "Cannot show live price. Your stop may still act."
+
+
+def _by_id(out: dict, i: int) -> dict:
+    return next(x for x in out["lines"] if x["key"] == f"trigger-{i}")
+
+
+@pytest.mark.parametrize(("lost", "scn"), [("feed stale", "ADJ-05"), ("screen read cut", "ADJ-07"),
+                                           ("its own quote missing", "ADJ-08")])
+async def test_a_claimed_stop_with_no_price_on_screen_says_it_may_still_act(app_db_url, monkeypatch, lost,  # noqa: F811
+                                                                           scn):
+    """The walk of 24 Dec (ic-walk/build1001): a condor with one sold leg that has no quote, after a restart. Its stop
+    cannot fire (no price for the monitor either): "paused". The index exit would close that leg: "paused". The other
+    sold leg's stop is claimed: "watching", and when THIS screen loses the price (not the monitor) it says it may still
+    act, never "paused"; then it fires, as the words allowed."""
+    _in_process(monkeypatch)
+    sid = await _seeded(app_db_url, monkeypatch, scn, plan=False)  # its own: its legs must still be open
+    index, (first, second) = await _arm(app_db_url, sid)
+    monitor, _clock = await _running_monitor(app_db_url, monkeypatch, ticks=False)  # just restarted
+    mine, dead = _keys(monitor)[first], _keys(monitor)[second]
+    real = adjustment_readers.held_read
+    hidden = {dead}
+
+    async def without(*a, **k):
+        frozen = await real(*a, **k)
+        return dataclasses.replace(frozen, quotes={x: q for x, q in frozen.quotes.items() if x not in hidden})
+    monkeypatch.setattr(adjustment_readers, "held_read", without)
+    for key in set(monitor._feed_source().ctx.provider.vendor_subscribed) - {dead}:
+        _tick(monitor, key, "23050.00" if key == INDEX else "30.00")
+    await monitor.step()
+    assert _states(await _read(sid), first, second, index) == ["watching", "paused", "paused"]
+    if lost == "feed stale":
+        monkeypatch.setattr(check, "prices_fresh", lambda _ctx: False)
+    elif lost == "screen read cut":
+        async def nothing(*a, **k):
+            return dataclasses.replace(await real(*a, **k), quotes={})
+        monkeypatch.setattr(adjustment_readers, "held_read", nothing)
+    else:
+        hidden.add(mine)
+    out = await _read(sid)
+    line = _by_id(out, first)
+    assert (line["state"], line["reason"], line["now"]) == ("price_unseen", MAY_ACT, None), out
+    assert _states(out, second, index) == ["paused", "paused"], out
+    _tick(monitor, mine, "91.00")
+    assert await monitor.step() == 1
+    assert _states(await _read(sid), first) == ["fired"]
+    monitor.close()
+
+
+@pytest.mark.parametrize("broken", ["store down", "not our shape"])
+async def test_a_claim_that_cannot_be_read_says_neither_off_nor_watching(app_db_url, monkeypatch, redis_url,  # noqa: F811
+                                                                         broken):
+    """Bus mode: the monitor's report cannot be read, so what it claims is not known."""
+    import redis.asyncio as aioredis  # noqa: PLC0415
+
+    bus = aioredis.from_url(redis_url)
+    await bus.flushdb()
+    now = datetime.datetime(2026, 10, 28, 8, 0, tzinfo=datetime.UTC)
+    assert await monitoring_state.read_judged_stops(bus, now) == frozenset()  # no monitor wrote: nothing claimed
+    if broken == "store down":
+        async def down(_client):
+            raise OSError("store down")
+        monkeypatch.setattr(monitoring_state, "read_exits_raw", down)
+    else:
+        await bus.hset(monitoring_state.exit_slots_key(), "older", "not json {")
+    assert await monitoring_state.read_judged_stops(bus, now) is None
+    await bus.aclose()
+    _in_process(monkeypatch)
+    sid = await _seeded(app_db_url, monkeypatch, "ADJ-06", plan=False)
+    index, (first, second) = await _arm(app_db_url, sid)
+    monkeypatch.setattr(paper_monitor, "judged_stops", lambda: None)
+    out = await _read(sid)
+    for i in (index, first, second):
+        line = _by_id(out, i)
+        assert (line["state"], line["reason"], line["now"]) == ("price_unseen", MAY_ACT, None), out

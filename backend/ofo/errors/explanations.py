@@ -2305,6 +2305,10 @@ _EXPLANATIONS: tuple[ExplanationTemplate, ...] = (
                         "Leg stop on {leg}: fires when the price falls below {level}; price now {now}",
                         {"leg": Explained, "level": IndexLevel, "now": IndexLevel}),
     ExplanationTemplate("plan_watch_armed_heading", "values_seen", "Armed in the Stops panel", {}),
+    # ADR-340 (PROPOSED, pending owner read): an armed stop the monitor claims, or whose claim cannot be read, with no
+    # live price on this screen: it must not read "Paused" for something the screen cannot know
+    ExplanationTemplate("plan_watch_stop_may_act", "values_seen", "Cannot show live price. Your stop may still act.",
+                        {}),
     # D-03 (ADR-317 (7)): an index exit set before an adjustment stays armed; the row names the new short strike
     ExplanationTemplate("paper_exit_set_before_call", "values_seen",
                         "Exit above {level} was set before this change; your new short call is {strike}. Check this level.",

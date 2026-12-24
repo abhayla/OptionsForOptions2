@@ -125,12 +125,14 @@ describe('UX-A06 / UX-A09: Plan watch on a closed trade and with the feed paused
     expect(w.find('[data-testid="plan-watch"]').exists()).toBe(false) // F2 (W-29 step 57, ADR-330 (57)): no box, no sentence
     expect(calls).not.toContain('/strategies/7/plan-watch')
   })
-  it('the read failed while prices are paused: prices are not live and the check resumes with them, not an error', async () => {
+  // was: "The plan watch is paused while the feed has no live prices." The read FAILED, so the screen cannot know whether
+  // anything is watched: saying "paused" was the screen's own guess, and a stop could still fire (ADR-340, PROPOSED)
+  it('the read failed while prices are stale: it is not said to be paused, nor watched', async () => {
     const w = mount(PlanWatch, { props: { strategyId: 7, stale: true } })
     mounted.push(w)
     await flushPromises()
-    expect(t(w, 'plan-watch-message').text()).toBe('The plan watch is paused while the feed has no live prices. It resumes with them.')
-    expect(w.text()).not.toContain('not available')
+    expect(t(w, 'plan-watch-message').text()).toContain('not available')
+    expect(w.text()).not.toMatch(/paused|watching/i)
   })
   it('the read failed with prices live: the old sentence stays', async () => {
     const w = mount(PlanWatch, { props: { strategyId: 7 } })

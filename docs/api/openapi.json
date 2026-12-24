@@ -18817,7 +18817,8 @@
               "fired",
               "not_applicable",
               "not_computable",
-              "paused"
+              "paused",
+              "price_unseen"
             ],
             "title": "State",
             "type": "string"

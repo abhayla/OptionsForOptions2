@@ -363,19 +363,22 @@ async def _with_index_exits(client: Any, answers: dict[int, Entry], now: datetim
     return out
 
 
-async def read_judged_stops(client: Any, now: datetime.datetime) -> frozenset[int]:
+async def read_judged_stops(client: Any, now: datetime.datetime) -> frozenset[int] | None:
     """The stops (trigger ids) a monitor's own report says are being judged now: a POSITIVE claim per stop, whatever
-    the worker says (one stop of a trade can be judged while another has no price). Never raises; no report, one that
-    cannot be read, one nobody renewed within ``WATCH_FRESH_S`` or one naming no stops claims nothing."""
+    the worker says (one stop of a trade can be judged while another has no price). Never raises. No report, one nobody
+    renewed within ``WATCH_FRESH_S`` or one naming no stops claims nothing (the empty set); one that cannot be read is
+    None: what the monitor claims is then NOT known (the screen says neither "watched" nor "off")."""
     try:
         raw = await read_exits_raw(client)
-        slots = None if raw is None else _slots(json.loads(raw))
-        if not slots:
+        if raw is None:
             return frozenset()
+        slots = _slots(json.loads(raw))
+        if slots is None:
+            return None
         return frozenset(int(i) for sl in slots.values() if _fresh_claim(sl, now) for i in sl["stops"])
     except Exception as exc:  # noqa: BLE001 - a report that cannot be read claims nothing (fail closed)
         log.warning("monitoring state: the index-exit report could not be read: %s", type(exc).__name__)
-        return frozenset()
+        return None
 
 
 def _fresh_claim(slot: Mapping[str, Any], now: datetime.datetime) -> bool:

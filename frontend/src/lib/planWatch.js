@@ -24,7 +24,7 @@ export const PLAN_WATCH_NOT_FOUND = 'This strategy was not found, so there is no
 
 const PLAN_STATES = ['planned', 'no_plan', 'paused']
 const SECTIONS = ['plan', 'armed']
-const LINE_STATES = ['watching', 'fired', 'not_applicable', 'not_computable', 'paused']
+const LINE_STATES = ['watching', 'fired', 'not_applicable', 'not_computable', 'paused', 'price_unseen']
 const KINDS = ['target', 'stop', 'credit_stop', 'rule', 'index_exit', 'leg_stop']
 const UNITS = ['pnl_rupees', 'index_points', 'option_price', 'percent', 'rule_unit']
 

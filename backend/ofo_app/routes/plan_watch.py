@@ -28,13 +28,15 @@ had and no longer has open -> "not_applicable" with "Not applicable: the call / 
 entry or open legs unreadable -> no side judged closed, the rule keeps its state). In EVERY state a fired rule or open
 alert record reads "fired" (ADR-309).
 
-Answer states of an armed line (``_armed_state``), one stop at a time: fired -> "fired", whatever else is true; the
-feed not fresh, or this screen's own market read gave nothing -> "paused" (a leg with no quote does not: it changes
-only what the monitor claims); a price is that of the stop's own contract, expiry included, or absent (never 0);
-"watching" only while the monitor claims that stop (bus: its exit report; in-process: the running monitor), whatever the
-worker says, with or without a plan, during the user's own pause of the adjustment checks, and also when this screen has
-no index value to show (``now`` absent). Not claimed (not loaded yet, no reading, crossed and not run, no report) ->
-"paused", or "not_computable" for a price this screen cannot read while the rest is live.
+Answer states of an armed line (``_armed_state``), one stop at a time: fired -> "fired", whatever else is true. Whether
+the stop can act is the monitor's claim ALONE (bus: its exit report; in-process: the running monitor), whatever the
+worker says, with or without a plan, during the user's own pause of the adjustment checks. Claimed: "watching" when this
+screen has a live price of that stop (a leg stop: its own contract, expiry included; an index exit: the index), else
+"price_unseen" ("Cannot show live price. Your stop may still act.", ADR-340 PROPOSED): the feed not fresh, the market
+read cut or not connected, no quote. Claim unreadable (the report cannot be read) -> "price_unseen" too, with no price:
+neither off nor watched can be said. Not claimed (not loaded, no reading, crossed and not run, monitor gone or silent)
+-> "paused". A leg no longer open, or whose contract is unreadable -> "not_computable". No price to show: no ``now``
+(never 0, never an old number).
 The price reads (market, REST index quote) not
 answered within ``price_budget.PRICE_BUDGET_S`` (``watch_of`` wraps the readers) are cancelled and read as "not
 connected"; the cut REST read is shielded (only the waiting request is cancelled, the shared read finishes).
@@ -119,7 +121,7 @@ SHOWN_PCT = HUNDREDTH
 _PCT_UNIT = "%"
 
 LineKind = Literal["target", "stop", "credit_stop", "rule", "index_exit", "leg_stop"]
-LineState = Literal["watching", "fired", "not_applicable", "not_computable", "paused"]
+LineState = Literal["watching", "fired", "not_applicable", "not_computable", "paused", "price_unseen"]
 LineUnit = Literal["pnl_rupees", "index_points", "option_price", "percent", "rule_unit"]
 
 
@@ -261,8 +263,8 @@ class PlanWatchOut(ApiModel):
 ExitReader = Callable[[datetime.datetime], Any]
 
 
-async def read_judged(now: datetime.datetime) -> frozenset[int]:
-    """The seam a test replaces: the stops (trigger ids) the monitor claims. Bus: the Redis read of its
+async def read_judged(now: datetime.datetime) -> frozenset[int] | None:
+    """The seam a test replaces: the stops (trigger ids) the monitor claims (None: not known). Bus: the Redis read of its
     exit report; in-process: asked of the
     monitor running in this process."""
     if feed_mode.feed_mode() != feed_mode.BUS:
@@ -476,30 +478,31 @@ async def _armed_of(db: Any, strategy_id: int, reads: BatchReads | None) -> tupl
         raise StrategyRefused(_NOT_AVAILABLE, Failure.UPSTREAM_BUSY) from None
 
 
-def _armed_state(*, fired: bool, claimed: bool, stale: bool, live: bool,  # noqa: PLR0913 - one per input
-                 price: Decimal | None, gone: bool) -> str:
-    """The one state of an armed line, so the words match what the monitor will do. Fired stays fired (ADR-309).
-    "watching" only for a stop the monitor claims (``claimed``), whatever this screen could read of its price; never
-    while the prices are stale, nor for a leg that is no longer open (``gone``)."""
+def _armed_state(*, fired: bool, claimed: bool | None, seen: bool, gone: bool) -> str:
+    """The one state of an armed line. Whether the stop can act is the MONITOR's word (``claimed``; None = its claim
+    could not be read), never this screen's: what the screen can read of the price (``seen``) only chooses between
+    "watching" and "price_unseen" (ADR-340, PROPOSED) for a claimed stop. Fired stays fired (ADR-309); a leg that is
+    no longer open (``gone``) has nothing to watch."""
     if fired:
         return "fired"
-    if stale:
+    if gone:
+        return "not_computable"
+    if claimed is None:
+        return "price_unseen"  # neither "watching" nor "paused" can be said
+    if not claimed:
         return "paused"
-    if claimed and not gone:
-        return "watching"
-    return "not_computable" if live and price is None else "paused"
+    return "watching" if seen else "price_unseen"
 
 
-async def _armed_lines(db: Any, strategy_id: int, run: CheckRun, live: bool, reads: BatchReads | None = None,  # noqa: PLR0913
+async def _armed_lines(db: Any, strategy_id: int, run: CheckRun, reads: BatchReads | None = None,  # noqa: PLR0913
                        *, armed: tuple[list, dict, str] | None = None,
-                       judged: frozenset[int] = frozenset(), feed_ok: bool = True) -> list[dict]:
+                       judged: frozenset[int] | None = frozenset(), feed_ok: bool = True) -> list[dict]:
     from ofo_app import position_kind  # noqa: PLC0415 - late: position_kind reaches the order modules
     rows, found, kind = armed if armed is not None else await _armed_of(db, strategy_id, reads)
     marks = _leg_marks(run)
-    # stale: the whole feed is not fresh, or this screen's own market read gave nothing (cut at the budget, not
-    # connected: no chain). ONE leg without a quote is not that (``market.prices_stale``): what the monitor can judge
-    # is its own claim, stop by stop
-    stale = not feed_ok or (run.market is not None and not run.market.chain)
+    # this SCREEN has no live price: the feed is not fresh, or its own market read gave nothing (cut at the budget, not
+    # connected: no chain). It never says a stop is not watched: that is the monitor's claim, stop by stop
+    blind = not feed_ok or (run.market is not None and not run.market.chain)
     open_legs = None if run.tracked is None else {x.tradingsymbol for x in run.tracked.position.legs}
     lines = []
     for r in rows:
@@ -510,7 +513,7 @@ async def _armed_lines(db: Any, strategy_id: int, run: CheckRun, live: bool, rea
         kind_out = "index_exit" if t.kind == "conditional_exit" else "leg_stop"
         if t.kind == "conditional_exit":
             label = render_explanation("plan_watch_index_above" if up else "plan_watch_index_below", level=t.level)
-            unit, price, shown = "index_points", run.spot, live
+            unit, price = "index_points", run.spot
         else:
             try:
                 identity = identity_of(found[t.contract_id])
@@ -523,15 +526,16 @@ async def _armed_lines(db: Any, strategy_id: int, run: CheckRun, live: bool, rea
             mine = found[t.contract_id].stored.listed.broker_refs[0].broker_symbol  # the contract, expiry and all
             gone = open_legs is not None and mine not in open_legs
             unit, price = "option_price", marks.get(mine)
-            shown = live and price is not None
             side = "above" if up else "below"
-            if shown:  # the sentence carries the live price beside the level (item 6)
+            if price is not None and not blind:  # the sentence carries the live price beside the level (item 6)
                 label = render_explanation(f"plan_watch_leg_{side}_now", leg=leg, level=t.level, now=price)
             else:
                 label = render_explanation(f"plan_watch_leg_{side}", leg=leg, level=t.level)
-        state = _armed_state(fired=fired, claimed=t.id in judged, stale=stale, live=live, price=price, gone=gone)
-        if price is None or not shown:  # no price to show: no `now` (never an old number)
-            lines.append(_line(key, kind_out, "armed", label, unit, state, fires=t.level))
+        seen = price is not None and not blind  # this stop's own price, nothing else's
+        state = _armed_state(fired=fired, claimed=None if judged is None else t.id in judged, seen=seen, gone=gone)
+        said = render_explanation("plan_watch_stop_may_act") if state == "price_unseen" else None
+        if not seen or judged is None:  # no price to show: no `now` (never an old number)
+            lines.append(_line(key, kind_out, "armed", label, unit, state, fires=t.level, reason=said))
             continue
         distance = adjust_money.distance_to_level(t.level, price, up)
         lines.append(_line(key, kind_out, "armed", label, unit, state, fires=t.level, now=price, distance=distance,
@@ -566,11 +570,11 @@ def _remember_kind(reads: BatchReads, run: CheckRun) -> None:
 
 async def _worker_run(shown: WorkerCheck, strategy_id: int, *, db: Any, armed: bool,  # noqa: PLR0913
                       ctx: MarketContext | None, market_reader: MarketReader, rest_reader: RestSpotReader,
-                      exits: ExitReader) -> tuple[CheckRun, bool, frozenset[int]]:
-    """Bus mode: (the worker's stored check as a ``CheckRun``, whether the armed lines' display prices are live, the
-    stops the monitor says it judges). Prices are read only when a trigger is armed."""
+                      exits: ExitReader) -> tuple[CheckRun, frozenset[int] | None]:
+    """Bus mode: (the worker's stored check as a ``CheckRun``, the stops the monitor says it judges; None = its report
+    could not be read). Display prices are read only when a trigger is armed."""
     tracked, found = shown.tracked, shown.found
-    market, spot, live, fresh, judged = None, None, False, None, frozenset()
+    market, spot, fresh, judged = None, None, None, frozenset()
     if armed:
         await release_connection(db)  # D-36 (c): market and REST reads wait on the broker
         judged = await exits(shown.now)  # the monitor's word, whatever the worker's
@@ -578,10 +582,9 @@ async def _worker_run(shown: WorkerCheck, strategy_id: int, *, db: Any, armed: b
         answer = await index_spot_of(market, rest_reader, tracked.position.underlying, ctx)
         spot = answer.value if answer.available else None
         fresh = False if tracked.contract_gone else check.prices_fresh(ctx)  # #126: a gone contract has no live price
-        live = fresh is not False and spot is not None  # unknown health with a spot is read as the check reads it
     run = CheckRun(shown.out, None if found is None else found.figures, None if found is None else found.evaluation,
                    shown.resolved.body, tracked, market, spot, fresh)
-    return run, live, judged
+    return run, judged
 
 
 async def watch_of(  # noqa: PLR0913 - the route's inputs, passed on
@@ -625,14 +628,14 @@ async def watch_of(  # noqa: PLR0913 - the route's inputs, passed on
     plan = out.playbook.source != "none"
     pause = out.paused
     armed = await _armed_of(db, strategy_id, reads)
-    judged: frozenset[int] = frozenset()
+    judged: frozenset[int] | None = frozenset()
     if shown is None:
-        live = run.fresh is not False and run.spot is not None  # unknown health with a spot is read as the check does
         if armed[0]:
             judged = await exits(out.as_of)
-        plan_live, unwatched = live, True  # nothing watches a plan line without a worker
+        # unknown health with a spot is read as the check does; nothing watches a plan line without a worker
+        plan_live, unwatched = run.fresh is not False and run.spot is not None, True
     else:
-        run, live, judged = await _worker_run(shown, strategy_id, db=db, armed=bool(armed[0]), ctx=ctx,
+        run, judged = await _worker_run(shown, strategy_id, db=db, armed=bool(armed[0]), ctx=ctx,
                                               market_reader=market_reader, rest_reader=rest_reader, exits=exits)
         # the worker checks fresh prices only, so a shown check's figures are live ones at ITS time
         plan_live, entry = True, shown.entry
@@ -643,7 +646,7 @@ async def watch_of(  # noqa: PLR0913 - the route's inputs, passed on
     if unwatched:  # REQ-115 AC-6: nothing reads "watching"
         plan_lines = [x | {"state": "paused"} if x["state"] == "watching" else x for x in plan_lines]
     # the user's pause is of the adjustment checks only (REQ-170 AC-5): it never changes what an armed line says
-    armed_lines = await _armed_lines(db, strategy_id, run, live, reads, armed=armed, judged=judged,
+    armed_lines = await _armed_lines(db, strategy_id, run, reads, armed=armed, judged=judged,
                                      feed_ok=check.prices_fresh(ctx) is True)
     return PlanWatchOut.model_validate({
         "strategy_id": strategy_id, "as_of": out.as_of, "as_of_text": out.as_of_text,
