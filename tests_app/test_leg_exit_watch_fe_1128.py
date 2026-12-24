@@ -14,8 +14,9 @@ from decimal import Decimal
 from ofo_app import monitoring_state, paper_monitor
 from ofo_app import paper_trigger_store as triggers
 from test_background_cycle import Calls, Prov, _watched, _worker, scn  # noqa: F401 - the fixture is used by name
+from test_index_exit_watch_fe_1128 import _strategy
 from test_monitoring_state import _Client, _fresh
-from test_paper_monitor import INDEX, Market, _monitor, _stops, _strategy, _trigger_state, db  # noqa: F401 - fixture
+from test_paper_monitor import INDEX, Market, _monitor, _stops, _trigger_state, db  # noqa: F401 - fixture
 
 D = Decimal
 STOP = D("120.00")

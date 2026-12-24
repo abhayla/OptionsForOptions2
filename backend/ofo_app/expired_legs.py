@@ -9,8 +9,8 @@ nothing and writes nothing.
   is today and the close has passed. A leg that merely has no quote, was delisted, or whose contract has no stored row
   is NOT expired: it is a live leg without a price and blocks an exit as before.
 - ``split``: (the legs still trading, the expired ones), both in the order given.
-- ``waiting_line``: which legs wait and why; ``exit_line``: the same beside a fired exit, naming every live sold leg whose
-  cover was an expired bought leg (never left without its cover in silence).
+- ``waiting_line``: which legs wait and why; ``exit_line``: the same beside a fired exit, naming every live sold leg
+  whose cover was an expired bought leg (never left without its cover in silence).
 """
 from __future__ import annotations
 

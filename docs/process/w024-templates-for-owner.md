@@ -140,6 +140,8 @@ Every platform message template, as written. `{name}` is a typed slot filled at 
 | `leg_lots_above_limit` (pending owner read) | USER_INPUT_175 | A leg can hold at most {max_lots} lots; this leg has {lots}. | The strategy was not checked and nothing changed. | This strategy, until the leg is within the limit. | Reduce the lots on this leg to {max_lots} or fewer. |
 | `kite_busy` (owner read 2026-10-08) | BROKER_AUTHENTICATION_310 | Zerodha is handling too many requests to finish this login right now. | Your Zerodha account was not connected, and nothing was saved. | Connecting your Zerodha account. | Wait a minute, then start the Zerodha login again. |
 | `broker_store_failed` | INTERNAL_SYSTEM_303 | The Zerodha session could not be saved. | Your Zerodha account was not connected; no part of the session was kept. | Connecting your Zerodha account. | Start the Zerodha login again from the account page. |
+| `adjust_trigger_waiting_settlement` (pending owner read) | USER_INPUT_717 | Paused: a leg has expired and its settlement price is not available, so this trade's P&L is not known. | This rule is not checked now; it never counts as passed. | This rule. | Nothing to do; it is checked again at the next check. |
+| `expired_leg_zero_whole_quantity` (pending owner read) | USER_INPUT_718 | An expired leg is recorded at 0.00 for its whole open quantity. | Nothing was stored. | Recording {contract} at 0.00. | Enter the whole open quantity of {contract}, then record it again. |
 
 ## Explanation templates (`backend/ofo/errors/explanations.py`, not errors: no four parts)
 
@@ -320,6 +322,18 @@ Every platform message template, as written. `{name}` is a typed slot filled at 
 | `table_reason_no_lower_be` | values_seen | no lower breakeven |
 | `table_reason_no_upper_be` | values_seen | no upper breakeven |
 | `table_reason_no_health` | values_seen | no strategy health was given |
+| `adjust_condition_line_plan_time_exit_live` (pending owner read) | values_seen | Time exit reached for the legs still trading: the plan's time exit is {threshold}. A leg of this trade has expired and stays open here: settlement price not available |
+| `expired_leg_waiting` (pending owner read) | values_seen | {legs} has expired: settlement price not available. It stays open here until the official index close is read. |
+| `expired_legs_waiting` (pending owner read) | values_seen | {legs} have expired: settlement price not available. They stay open here until the official index close is read. |
+| `expired_leg_was_cover` (pending owner read) | values_seen | {waiting} The expired leg was the cover of {sold}, which you sold; this exit closed that sold leg too. |
+| `expired_leg_was_cover_real` (pending owner read) | values_seen | {waiting} The expired leg was the cover of {sold}, which you sold; that sold leg now has no cover and is among the legs of this exit. |
+| `exit_ran_on_live_legs` (pending owner read) | values_seen | Only the legs still trading were exited. {waiting} |
+| `exit_reached_on_live_legs` (pending owner read) | values_seen | This exit covers only the legs still trading. {waiting} |
+| `exit_not_run_expired` (pending owner read) | what_triggered | Your exit at {level} did not run: nothing it covers is still trading. {waiting} You can cancel the exit. |
+| `paper_settle_reason_typed` (pending owner read) | values_seen | Expired worthless: recorded at 0.00 by you |
+| `stop_fired_note_real_with_line` (pending owner read) | what_triggered | {body} {line} For a typed-in position you keep, the stop is set again once the price comes back across its level. |
+| `monitoring_why_waiting_settlement` (pending owner read) | rule | The plan's exits are paused: a leg has expired and its settlement price is not available, so this trade's P&L is not known. |
+| screen text `EXPIRED_LEG_PRICE_NOTE` (pending owner read) | price box of a typed-in position's expired leg | This leg has expired. Enter 0.00 if it expired worthless. |
 
 ## Explanation labels
 

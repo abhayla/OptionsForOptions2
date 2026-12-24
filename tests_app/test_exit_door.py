@@ -89,21 +89,21 @@ GOLDEN_MANUAL_PARTIAL: list[tuple] = [
 GOLDEN_CONDITIONAL: list[tuple] = [
     (0, 'BUY', 65, D('41.00'), 'stop',
      'Stop-loss on the index: NIFTY crossed below 22,850.00; NIFTY was at 22,849.95 at that moment',
-     'TID', dt(2026, 10, 29, 4, 30)),
+     'TID', dt(2026, 10, 8, 4, 30)),
     (2, 'BUY', 65, D('30.25'), 'stop',
      'Stop-loss on the index: NIFTY crossed below 22,850.00; NIFTY was at 22,849.95 at that moment',
-     'TID', dt(2026, 10, 29, 4, 30)),
+     'TID', dt(2026, 10, 8, 4, 30)),
     (1, 'SELL', 65, D('12.50'), 'stop',
      'Stop-loss on the index: NIFTY crossed below 22,850.00; NIFTY was at 22,849.95 at that moment',
-     'TID', dt(2026, 10, 29, 4, 30)),
+     'TID', dt(2026, 10, 8, 4, 30)),
     (3, 'SELL', 65, D('8.75'), 'stop',
      'Stop-loss on the index: NIFTY crossed below 22,850.00; NIFTY was at 22,849.95 at that moment',
-     'TID', dt(2026, 10, 29, 4, 30)),
+     'TID', dt(2026, 10, 8, 4, 30)),
 ]
 GOLDEN_LEG_STOP: list[tuple] = [
     (0, 'BUY', 130, D('120.40'), 'stop',
      'Stop-loss: NIFTY 13 Oct 22800 CE crossed above 120.00; NIFTY was at 22,849.95 at that moment',
-     'TID', dt(2026, 10, 29, 4, 30)),
+     'TID', dt(2026, 10, 8, 4, 30)),
 ]
 GOLDEN_SETTLE: list[tuple] = [
     (0, 'BUY', 65, D('0.00'), 'settle',

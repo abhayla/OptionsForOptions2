@@ -78,7 +78,8 @@ def settle_history_body(what: ExplanationText | str, legs: Sequence[tuple[Explan
 
 # The wordings an order's stored reason can have, most specific first (the store keeps text only).
 ORDER_REASON_TEMPLATES = ("paper_stop_reason_index_at", "paper_stop_reason_index_unknown", "paper_settle_reason",
-                          "paper_settle_reason_plain", "paper_settle_reason_typed", "paper_stop_reason_index", "paper_stop_reason_leg")
+                          "paper_settle_reason_plain", "paper_settle_reason_typed",
+                           "paper_stop_reason_index", "paper_stop_reason_leg")
 
 
 def restore_order_reason(stored: str | None) -> ExplanationText | None:

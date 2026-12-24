@@ -149,7 +149,7 @@ async def _all_expired(db, sid: int) -> list[str]:
 async def test_core_strategy_51_exits_its_live_leg_and_says_which_leg_waits(db):
     t = await _trade(db, _strategy_51())
     tid = await t.exit_below()
-    _monitor_, fired = await t.cross(MORNING_AFTER, ["far_ce"])
+    _m, fired = await t.cross(MORNING_AFTER, ["far_ce"])
     assert fired == 1 and await _trigger_state(db, tid) == (True, False)
     assert await t.stops() == [("far_ce", "SELL", QTY, D("452.35"))]
     assert await t.open_units() == {"near_ce": -QTY}

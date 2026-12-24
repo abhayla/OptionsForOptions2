@@ -5750,5 +5750,57 @@
   "adjust_roll_cleared_delta_alert": {
     "sha256": "f77ba7d0781551093543c8ad046dc5c97ef9000d920a8f1425e33dcbef2c435a",
     "reviewed": "pending owner read"
+  },
+  "adjust_trigger_waiting_settlement": {
+    "sha256": "e867a3eefd839ad26220103b54cd16b9f0264d172342294e99480fb0071ccc60",
+    "reviewed": "pending owner read"
+  },
+  "expired_leg_zero_whole_quantity": {
+    "sha256": "1fbfc562358102ff009960c8f20f948801209e2216f939216a85132e3d99503a",
+    "reviewed": "pending owner read"
+  },
+  "explanation:adjust_condition_line_plan_time_exit_live": {
+    "sha256": "9dbbfdec40cbcb9e9664d142adc60c630c4747e9f7121169edfedd840389a1cf",
+    "reviewed": "pending owner read"
+  },
+  "explanation:expired_leg_waiting": {
+    "sha256": "7d4f827fafcfd6118cd77be6b3d5b74e6c713bed78831fb689145a9bc96628b8",
+    "reviewed": "pending owner read"
+  },
+  "explanation:expired_legs_waiting": {
+    "sha256": "a3602171d40cf4d73cc1030f71194708899497f30ff70f02969fde745491f09d",
+    "reviewed": "pending owner read"
+  },
+  "explanation:expired_leg_was_cover": {
+    "sha256": "3805c197d52665087ab28560a8bf403b619c9be9a8f432d358194011906b32ca",
+    "reviewed": "pending owner read"
+  },
+  "explanation:expired_leg_was_cover_real": {
+    "sha256": "f7a4ce9122f55a8bbe0d35892795a40fcac345a6c4330d98b3407aa2986ee474",
+    "reviewed": "pending owner read"
+  },
+  "explanation:exit_ran_on_live_legs": {
+    "sha256": "9612d2c70e4a0dfc8b53d67a07c934f0347f77fac89d987ff1c031ddfcc1bbe9",
+    "reviewed": "pending owner read"
+  },
+  "explanation:exit_reached_on_live_legs": {
+    "sha256": "0ae0534b1d6b62d806686a18c41d9b0a1def3c507c81b2c807283b7b0fd8c006",
+    "reviewed": "pending owner read"
+  },
+  "explanation:exit_not_run_expired": {
+    "sha256": "f79cdcb41cc2d4d01bb48c51aa668ee52e774b1aa3509176da04c7e43b86ab2f",
+    "reviewed": "pending owner read"
+  },
+  "explanation:paper_settle_reason_typed": {
+    "sha256": "b1a1a040f7c89c786c9492422076de3df1cc7915dfad62bca9f2a1a5aa33edd2",
+    "reviewed": "pending owner read"
+  },
+  "explanation:stop_fired_note_real_with_line": {
+    "sha256": "29475e3ef22f3b4388c8a09fce3b974d0090f6035e8bd982028f90003c79e40b",
+    "reviewed": "pending owner read"
+  },
+  "explanation:monitoring_why_waiting_settlement": {
+    "sha256": "7c96e98dab3c510491fb33c35e458fd6d2906fb997a7f61ff99c5cd62cc1a96a",
+    "reviewed": "pending owner read"
   }
 }

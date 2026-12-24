@@ -129,6 +129,8 @@ export function readPaperStrategy(s, index = 0) {
   if (id === null || !STATES.has(s.state) || !Array.isArray(s.positions) || !isCount(s.open_count) || !isCount(s.position_count)) return bad(id)
   const positions = s.positions.map((p) => readPosition(p, s.underlying))
   if (positions.some((p) => p === null)) return bad(id)
+  // ADR-362: the server's own word on which open legs have expired (`leg_index` = the place among ALL the book's legs); never judged from a date here
+  for (const u of Array.isArray(s.unpriced_legs) ? s.unpriced_legs : []) if (u?.expired === true && positions[u.leg_index]?.open) positions[u.leg_index].expired = true
   const closed = (Array.isArray(s.closed) ? s.closed : []).map((c) => readClosed(c, s.underlying))
   if (closed.some((c) => c === null)) return bad(id)
   let stateText = ''
@@ -251,6 +253,7 @@ export function exitRowsFor(positions) {
   const rows = positions.map((p, i) => ({
     key: `exit-${p.contractId}-${i}`, contract_id: p.contractId, side: p.units > 0 ? 'SELL' : 'BUY', text: p.name,
     lots: p.lots, lot_size: p.lotSize, price: p.ltpText ?? '', price_at: p.ltpText ? p.priceAt ?? null : null, kind: 'exit', price_note: p.ltpText ? '' : LAST_CLOSE_LABEL,
+    ...(p.expired === true ? { expired: true } : {}), // ADR-362: a held leg that expired may be recorded at 0.00
   }))
   // D-02 (REQ-159 AC-6): buy-backs of shorts before sales of longs, the order the server records; stable (ES2019)
   return rows.sort((a, b) => (a.side === 'BUY' ? 0 : 1) - (b.side === 'BUY' ? 0 : 1))

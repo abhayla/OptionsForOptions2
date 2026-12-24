@@ -38,7 +38,7 @@ from test_strategy_store import _user, _with_draft
 
 D = Decimal
 INDEX = "NSE_INDEX:1001"
-OPEN_AT = datetime.datetime(2026, 10, 8, 4, 30, tzinfo=datetime.UTC)  # Thursday 10:00 IST: the legs (13 Oct) still trade
+OPEN_AT = datetime.datetime(2026, 10, 8, 4, 30, tzinfo=datetime.UTC)  # Thu 10:00 IST: the legs (13 Oct) still trade
 AFTER_CLOSE = datetime.datetime(2026, 10, 8, 10, 31, tzinfo=datetime.UTC)  # 16:01 IST
 LEVEL = D("22850.00")
 OPEN_LEGS = 2  # the test strategy's open contracts

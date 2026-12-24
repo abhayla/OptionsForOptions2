@@ -104,7 +104,7 @@ import Modal from '@/components/common/Modal.vue'
 import { monoAgeOfAt } from '@/lib/unknownLocks'
 import {
   PAPER_EXIT_CHECKING_TEXT, PAPER_EXIT_PRICED_BY_SERVER_TEXT, PAPER_EXIT_UNCHECKED_TEXT, PAPER_EXIT_UNCHECKED_SHORT_TEXT, PAPER_NOT_REAL_TEXT, PAPER_OPEN_ORDERBOOK_LABEL, PAPER_PLACED_NOT_REFRESHED_TEXT, PAPER_LOTS_REASON, PAPER_UNKNOWN_HOLD_MS,
-  PAPER_UNKNOWN_TEXT, HELD_LABEL, STOP_REPLY_UNREADABLE_TEXT, cancelledStopLines, EXIT_UNKNOWN_WINDOW_MS, EXIT_UNKNOWN_AFTER_WINDOW_TEXT, heldBlock, paperLotsOk, paperPriceOk, paperPriceReason,
+  PAPER_UNKNOWN_TEXT, HELD_LABEL, STOP_REPLY_UNREADABLE_TEXT, cancelledStopLines, EXIT_UNKNOWN_WINDOW_MS, EXIT_UNKNOWN_AFTER_WINDOW_TEXT, heldBlock, paperLotsOk, paperPriceOk, paperPriceReason, EXPIRED_LEG_PRICE_NOTE,
 } from '@/lib/tracking'
 import { HELD_ADD_LABEL, paperDialogTitle, paperKindLabel } from '@/lib/paperDrafts'
 import { KIND_UNREAD_LINE, REAL_UNKNOWN_AFTER_WINDOW_TEXT, REAL_UNKNOWN_TEXT, REAL_ADD_DIALOG_TEXT, REAL_EXIT_DIALOG_TEXT, REAL_STORED_NOT_REFRESHED_TEXT, REAL_STORING_TEXT } from '@/lib/positionKind'
@@ -142,7 +142,7 @@ const stopLines = computed(() => cancelledStopLines(props.cancelledStops))
 // ADR-330 (79): a held exit's box starts empty (never a price the user did not type), with no note about the app's own price
 const typedExit = (o) => o.kind === 'exit' && props.heldPosition
 watch(() => [props.open, props.orders, props.heldPosition], () => {
-  if (props.open) rows.value = props.orders.map((o) => ({ ...o, lots: String(o.lots), price: typedExit(o) ? '' : String(o.price ?? ''), price_note: typedExit(o) ? '' : o.price_note }))
+  if (props.open) rows.value = props.orders.map((o) => ({ ...o, lots: String(o.lots), price: typedExit(o) ? '' : String(o.price ?? ''), price_note: typedExit(o) ? (o.expired === true ? EXPIRED_LEG_PRICE_NOTE : '') : o.price_note }))
 }, { immediate: true })
 
 // D-09: the time of the quote an exit row shows (its own quote time from the book, India time); '' when the server gave none
@@ -170,7 +170,7 @@ const isReal = computed(() => props.kind === 'real')
 const realDialogText = computed(() => (rows.value.some((r) => r.kind === 'exit') ? REAL_EXIT_DIALOG_TEXT : REAL_ADD_DIALOG_TEXT))
 // ADR-334 (proposed): a held position's typed prices are the broker's averages
 const heldPrices = computed(() => props.heldPosition || heldActive.value)
-const reasons = computed(() => rows.value.map((r) => (!paperLotsOk(r.lots) ? PAPER_LOTS_REASON : ((r.kind !== 'exit' || props.heldPosition) && !paperPriceOk(r.price, heldPrices.value)) ? paperPriceReason(r.price, heldPrices.value) : '')))
+const reasons = computed(() => rows.value.map((r) => (!paperLotsOk(r.lots) ? PAPER_LOTS_REASON : ((r.kind !== 'exit' || props.heldPosition) && !paperPriceOk(r.price, heldPrices.value, r.expired)) ? paperPriceReason(r.price, heldPrices.value, r.expired) : '')))
 const notLiveAck = ref(false)
 // FA2 item 2: reset on the OPENING only; the line's text carries "as of HH:MM" and changes every minute, which must not un-tick the box
 watch(() => props.open, () => { notLiveAck.value = false }) // each opening asks again
