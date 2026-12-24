@@ -248,14 +248,15 @@ async def still_open(conn: Any, strategy_id: int, saved: Any) -> dict[int, tuple
 
 #: ADR-330 (70), ADR-333, ADR-355 (proposed): the reached stops to be set again, read from what is already stored (no
 #: column of its own). ``f`` = a fired stop; ``t`` = that stop, and any the same fire disarmed (``_USED``: cancelled
-#: within seconds of it: an index exit does, and so did a leg stop before ADR-336, so those still come back; the window
+#: within seconds of it: an index exit does, and so did a leg stop, on its own leg, before ADR-336, so those still come back; the window
 #: is longer than a fire may take, ``paper_monitor.FIRE_TIMEOUT_SECONDS``). The answer
 #: "exit" ends the wait of the stop it was given on and of no other. A wait also ends when the leg (for an index exit,
 #: any leg) is closed, or a stop at the same kind, leg, direction and LEVEL is stored after the fire: saved again by the
 #: user, set again, or cancelled. A save at another level ends nothing. ``since`` is the record's time, the
 #: monitor's own
 #: clock.
-_USED = "(t.id = f.id OR t.cancelled_at BETWEEN f.fired_at AND f.fired_at + INTERVAL '15 seconds')"
+_USED = ("(t.id = f.id OR ((f.kind = 'conditional_exit' OR t.contract_id = f.contract_id) "
+         "AND t.cancelled_at BETWEEN f.fired_at AND f.fired_at + INTERVAL '15 seconds'))")
 _SAME = ("{n}.strategy_id = t.strategy_id AND {n}.kind = t.kind AND {n}.direction = t.direction "
          "AND {n}.contract_id IS NOT DISTINCT FROM t.contract_id")
 _WAITING_SQL = (
@@ -298,11 +299,18 @@ async def waiting(conn: Any, strategy_id: int | None = None, *, closed_too: bool
     from ofo_app.scenario_mode import scope_clause  # noqa: PLC0415 - the one isolation helper
     clause, params = scope_clause("s")
     sql = _WAITING_SQL.format(scope=clause, open="" if closed_too else _OPEN_LEG)
-    rows = (await conn.execute(text(sql), {**params, "sid": strategy_id})).all()
-    return [WaitingTrigger(paper_trigger_store.ArmedTrigger(
-        Trigger(int(r.id), int(r.strategy_id), r.kind, r.direction, Decimal(r.level),
-                None if r.contract_id is None else int(r.contract_id), r.underlying),
-        r.user_ref, r.name, r.strategy_underlying), r.since, bool(r.continued)) for r in rows]
+    found: dict[int, WaitingTrigger] = {}
+    for r in (await conn.execute(text(sql), {**params, "sid": strategy_id})).all():
+        # one stop may be reached by two fires (its own leg's and the index exit's): one row, "continue" only when both
+        # alerts say so, and the waiting time from the later one
+        seen = found.get(int(r.id))
+        found[int(r.id)] = WaitingTrigger(paper_trigger_store.ArmedTrigger(
+            Trigger(int(r.id), int(r.strategy_id), r.kind, r.direction, Decimal(r.level),
+                    None if r.contract_id is None else int(r.contract_id), r.underlying),
+            r.user_ref, r.name, r.strategy_underlying),
+            r.since if seen is None else max(seen.since, r.since),
+            bool(r.continued) and (seen is None or seen.continued))
+    return list(found.values())
 
 
 async def disarm_closed(conn: Any, strategy_id: int, still: Mapping[int, tuple[str, int]]) -> list[Any]:

@@ -185,6 +185,7 @@ class PaperMonitor:
         self._standing: list[int] = []  # the standing hold's fan-out handles (open paper legs + their indexes)
         self._watch: dict[str, list[_Watch]] = {}
         self._waiting: list[tuple[_Watch, datetime.datetime]] = []  # reached stops to set again
+        self._reached_at: dict[int, datetime.datetime] = {}  # when each was reached: no older price sets it again
         self._exits: list[_Watch] = []  # every armed index exit, whether or not a feed holds its index
         self._index_age: datetime.timedelta | None = None  # the index age rule in force
         self._index_age_at: float | None = None  # monotonic time it was last read
@@ -279,6 +280,7 @@ class PaperMonitor:
             self._waiting = [] if feed is None else [
                 (_Watch(x.armed, self._key_of(feed, x.armed, found)),
                  x.since if x.continued else x.since + REARM_AFTER) for x in waiting]
+            self._reached_at = {x.armed.trigger.id: x.since for x in waiting}
             extra.update(w.key for w, _ in self._waiting if w.key)
             self._exits = [_Watch(a, self._key_of(feed, a, found)) for a in armed]  # index exits AND leg stops
             live_ids = {w.armed.trigger.id for w in self._exits}
@@ -496,7 +498,7 @@ class PaperMonitor:
             t = w.armed.trigger
             reading = await (self._index_reading(feed, w.armed.underlying, now, readings)
                              if t.kind == "conditional_exit" else self._leg_reading(feed, w.key, now, readings))
-            if reading is not None:
+            if reading is not None and reading.at >= self._reached_at.get(t.id, reading.at):
                 await self._rearm_if_back(w, reading.value, now)
 
     async def _rearm_if_back(self, w: _Watch, value: Decimal, now: datetime.datetime) -> bool:
@@ -540,7 +542,7 @@ class PaperMonitor:
                 await self.reload()
             except asyncio.CancelledError:
                 raise
-            except Exception as exc:  # noqa: BLE001 - ``_dirty`` stays unset by reload: the next pass reads again
+            except Exception as exc:  # noqa: BLE001 - the next pass reads again
                 log.error("paper exits not read after a stop was set again: %s", type(exc).__name__)
                 self._dirty = True
             watching = self._watch.get(quote.instrument_id) or []

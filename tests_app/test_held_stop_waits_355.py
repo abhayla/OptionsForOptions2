@@ -193,9 +193,11 @@ async def test_the_workers_price_sets_a_waiting_stop_again(db, notified, broker,
     _app, stored, _ids, _first, market, _keys, monitor = await _reached(db)
     seen = []
 
+    at = [market.at - MINUTE]  # first a price from before the stop was reached
+
     async def reading(feed, key, now, readings):
         seen.append(readings)
-        return paper_monitor._Reading(Decimal("100.00"), now, "rest") if readings is not None else None
+        return paper_monitor._Reading(Decimal("100.00"), at[-1], "rest") if readings is not None else None
 
     async def read(client, now):
         return "worker"
@@ -205,7 +207,10 @@ async def test_the_workers_price_sets_a_waiting_stop_again(db, notified, broker,
     monkeypatch.setattr(monitor, "_leg_reading", reading)
     market.at += 6 * MINUTE
     await monitor.step()
-    assert seen and [r.trigger.level for r in await _stops(db, stored.id)] == [Decimal("120.00")]
+    assert seen and await _stops(db, stored.id) == []  # an older price sets nothing
+    at.append(market.at)
+    await monitor.step()
+    assert [r.trigger.level for r in await _stops(db, stored.id)] == [Decimal("120.00")]
 
 
 async def test_a_quote_right_after_the_stop_is_set_again_is_judged(db, notified, broker):  # noqa: F811
@@ -218,3 +223,19 @@ async def test_a_quote_right_after_the_stop_is_set_again_is_judged(db, notified,
         for quote in monitor._feed.fanout.drain(monitor._handle):
             fired += await monitor.on_quote(quote)
     assert fired == 1
+
+
+async def test_a_leg_fire_and_an_index_exit_leave_one_waiting_row_per_stop(db, notified, broker):  # noqa: F811
+    app, stored, ids = await _position(db, "held")
+    await _leg_stop(app, stored.id, ids[0])
+    await _leg_stop(app, stored.id, ids[0], "150.00")
+    await _leg_stop(app, stored.id, ids[1])
+    await _index_stop(app, stored.id)
+    market, keys, monitor = await _watch(db, ids)
+    market.tick(keys[0], "125.00")
+    assert await monitor.step() == 1
+    market.tick(INDEX, "19900.00")
+    assert await monitor.step() == 1
+    found = [w.armed.trigger.id for w in await real_action_store.waiting(db, stored.id)]
+    assert len(found) == len(set(found))
+    assert (ids[1], "120.00", "leg_stop") in await _waiting(db, stored.id)
