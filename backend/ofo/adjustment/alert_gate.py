@@ -500,6 +500,23 @@ def pause(state: GateState, at: datetime) -> GateState:
     return replace(state, rules=rules, paused_at=latest)
 
 
+def limit_changed(state: GateState, rule_id: str | None = None) -> GateState:
+    """Issue 1013: the level or limit of ``rule_id`` (None = every rule) is no longer the one its samples were taken
+    against (a watched level moved or removed, a changed setting). Its candle sample and held episode are dropped, so
+    no close is ever confirmed against the old limit; the next check samples against the new one. A record stays,
+    except a watched level's record with no stored id: it was confirmed on the old level and never written."""
+    rules = []
+    for rid, rule in state.rules:
+        kept = rule
+        if rule_id is None or rid == rule_id:
+            rec = rule.record
+            if rec is not None and rec.record_id is None and rid.startswith(level_watch.RULE_PREFIX):
+                rec = None
+            kept = replace(rule, pending=None, hold=None, record=rec)
+        rules.append((rid, kept))
+    return replace(state, rules=tuple(rules))
+
+
 def dismiss(state: GateState, rule_id: str, record_id: int | None = None) -> GateState:
     """ADR-236: mark the rule's last record dismissed; same-level re-opening still needs cleared + cool-down.
     ``record_id`` (#639 item 2): only when the gate's record IS that stored record; a record opened after the dismissed

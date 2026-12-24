@@ -8,10 +8,13 @@ example (watch 23,800; 23,790 / 23,805 / 23,780 / 23,810) is the same set of off
 """
 from __future__ import annotations
 
+import dataclasses
 import datetime
+from decimal import Decimal
 
 import pytest
-from ofo_app import background, strategy_level_watch_store
+from ofo.timeutil import IST
+from ofo_app import background, strategy_alert_style_store, strategy_level_watch_store
 from sqlalchemy import text
 from test_background_worker import (  # noqa: F401 - the shared fixture
     _advance,
@@ -25,6 +28,7 @@ LEVEL = "23200"
 ABOVE_ID = "watch.level.above"
 EPISODES = 2
 WAIT_S = 130  # past the next 1-minute candle close, with room
+NEW_LEVEL = "23300"
 
 
 @pytest.fixture
@@ -89,4 +93,113 @@ async def test_a_cleared_watch_opens_nothing(
     assert worker._gate_load[sid].watches == ()
     base = await _last_id(app_db_url, sid)
     await _move(worker, scn, now, "23250")
+    assert await _watch_rows(app_db_url, sid, base) == []
+
+
+# ---- issue 1013: a watch moved or removed while the worker runs never alerts on the old level ---------------------
+CANDLE_MIN = {"intraday": 1, "monthly": 15}
+
+
+async def _mid_candle(app_db_url, monkeypatch, style: str):  # noqa: F811 - the shared fixture's value
+    """A worker of ``style`` with the watch at LEVEL, spot past it and sampled, the candle still running."""
+    sid, scn, now, worker = await _ready(app_db_url, monkeypatch)
+    async with app_db_url.connect() as conn:
+        await strategy_alert_style_store.set_pin(conn, "owner", sid, style)
+        await strategy_level_watch_store.set_watch(conn, "owner", sid, "above", LEVEL)
+        await conn.commit()
+    try:
+        await worker.rebuild()
+        base = await _last_id(app_db_url, sid)
+        minutes = CANDLE_MIN[style]
+        anchor = now[0].astimezone(IST).replace(hour=9, minute=15, second=0, microsecond=0)
+        start = anchor + datetime.timedelta(minutes=minutes) * ((now[0] - anchor) // datetime.timedelta(
+            minutes=minutes) + 1)
+        _push_spot(scn, "23000", now[0])
+        await _advance(worker, now, int((start - now[0]).total_seconds()) + 2)
+        _push_spot(scn, "23210", now[0])
+        for _ in range(minutes * 60 - 10):
+            await _advance(worker, now, 1)
+            pending = worker._gate[sid].rule(ABOVE_ID).pending
+            if pending is not None and pending.value is True:
+                break
+        assert pending is not None and pending.value is True, pending
+        assert await _watch_rows(app_db_url, sid, base) == []
+    except BaseException:
+        await _unpin(app_db_url, sid)
+        raise
+    return sid, scn, now, worker, base, pending.end
+
+
+async def _unpin(engine, sid: int) -> None:
+    async with engine.connect() as conn:  # the seeded strategy is reused: the other tests expect intraday
+        await strategy_alert_style_store.set_pin(conn, "owner", sid, "intraday")
+        await conn.commit()
+
+
+async def _change(engine, sid: int, level: str | None) -> None:
+    async with engine.connect() as conn:
+        if level is None:
+            await strategy_level_watch_store.clear_watch(conn, "owner", sid, "above")
+        else:
+            await strategy_level_watch_store.set_watch(conn, "owner", sid, "above", level)
+        await conn.commit()
+
+
+async def _thresholds(engine, sid: int, since: int) -> list:
+    async with engine.connect() as conn:
+        rows = (await conn.execute(text("SELECT threshold FROM public.adjustment_suggestions WHERE strategy_id = :s "
+                                        "AND rule_id = :r AND id > :i ORDER BY id"),
+                                   {"s": sid, "r": ABOVE_ID, "i": since})).all()
+    return [r[0] for r in rows]
+
+
+@pytest.mark.parametrize("style", ["intraday", "monthly"])
+@pytest.mark.parametrize("new_level", [NEW_LEVEL, None], ids=["moved", "removed"])
+@pytest.mark.parametrize("reread", [True, False], ids=["re-read", "not-yet-re-read"])
+async def test_a_moved_or_removed_watch_never_alerts_on_the_old_level(  # noqa: PLR0913
+        app_db_url, monkeypatch, cleared, style, new_level, reread):  # noqa: F811 - the fixtures
+    sid, scn, now, worker, base, end = await _mid_candle(app_db_url, monkeypatch, style)
+    try:
+        await _change(app_db_url, sid, new_level)
+        if reread:
+            await worker.rebuild()
+        await _advance(worker, now, int((end - now[0]).total_seconds()) + 15)
+        assert await _watch_rows(app_db_url, sid, base) == []
+        await worker.rebuild()
+        _push_spot(scn, "23250", now[0] + datetime.timedelta(seconds=1))  # past the old level, short of the new
+        await _advance(worker, now, CANDLE_MIN[style] * 60 * 2)
+        assert await _watch_rows(app_db_url, sid, base) == []
+        if new_level is not None:  # the new level still alerts, at a candle close, with its own figure
+            _push_spot(scn, "23310", now[0] + datetime.timedelta(seconds=1))
+            await _advance(worker, now, CANDLE_MIN[style] * 60 * 2)
+            assert await _thresholds(app_db_url, sid, base) == [Decimal(new_level)]
+        assert worker.errors == [], worker.errors
+    finally:
+        await _unpin(app_db_url, sid)
+
+
+async def test_a_watch_moved_below_an_unmoving_price_alerts_with_no_new_tick(
+        app_db_url, monkeypatch, cleared):  # noqa: F811
+    """The move itself is a reason to check: the new level is judged although no price changed after it."""
+    sid, _scn, now, worker, base, _end = await _mid_candle(app_db_url, monkeypatch, "intraday")
+    await _change(app_db_url, sid, "23205")
+    await worker.rebuild()
+    await _advance(worker, now, WAIT_S)
+    assert await _thresholds(app_db_url, sid, base) == [Decimal("23205")]
+
+
+@pytest.mark.parametrize("changed", ["plan", "gap_time"])
+async def test_a_close_is_never_confirmed_after_the_plan_or_a_limit_outside_it_changed(
+        app_db_url, monkeypatch, cleared, changed):  # noqa: F811
+    """The plan re-read window (a check restored the gate on the old body) and a limit held outside the body: the
+    sample taken before the change is dropped, so its candle close raises nothing."""
+    sid, _scn, _now, worker, base, end = await _mid_candle(app_db_url, monkeypatch, "intraday")
+    watched = next(w for w in worker.monitors if w.strategy_id == sid)
+    if changed == "plan":
+        watched = dataclasses.replace(watched, body={**watched.body, "edited": True})
+    else:
+        worker._prefs_of[watched.user_ref] = dataclasses.replace(worker._prefs_of[watched.user_ref],
+                                                                 gap_until="23:59")
+    await worker._gate_step(watched, end + datetime.timedelta(seconds=1), worker._preset[sid], {})
+    await worker.drain_writes()
     assert await _watch_rows(app_db_url, sid, base) == []
