@@ -19,7 +19,7 @@ from decimal import Decimal
 from ofo.marketdata.spot_source import SourceReading, SourceState
 from ofo_app import background, feed_bus, monitoring_state
 from ofo_app.monitoring_state import ACTIVE, PAUSED, Entry
-from test_background_cycle import Calls, Prov, _watched, _with_an_exit, _worker, scn  # noqa: F401 - the fixture is used by name
+from test_background_cycle import Calls, Prov, _watched, _worker, scn  # noqa: F401 - the fixture is used by name
 from test_spot_either_source import _Reader
 
 SID = 100
@@ -158,7 +158,7 @@ async def _cycle(scn_, rest, feed_spot):
     if not feed_spot:
         prov.spot = None
     client = _Client()
-    w = _worker(prov, _with_an_exit(_watched(scn_)), now, calls, want_client=client, rest_spot=_Reader(rest))
+    w = _worker(prov, _watched(scn_), now, calls, want_client=client, rest_spot=_Reader(rest))
     await w.cycle()
     return client, now[0], w
 

@@ -151,6 +151,9 @@ async def test_approaches_counts_and_reply(app_db_url, monkeypatch, capsys):
         print(f"\nD36 APPROACHES funds={counts.funds} basket={counts.basket} kite={counts.kite} sql={counts.sql} "
               f"held={counts.held_in_wait} max_in_flight={counts.max_in_flight} "
               f"approaches={len(body['approaches'])}")
+    for c in body["criteria"]:  # later than the golden (ADR-364 (5)): every approach here is covered, so no cell has it
+        for cell in c["values"].values():
+            assert cell.pop("no_cover_text") is None
     _golden("approaches", body)
 
 
