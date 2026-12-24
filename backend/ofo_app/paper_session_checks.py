@@ -94,18 +94,21 @@ def get_paper_broker() -> Connect:
 @dataclass(frozen=True)
 class BrokerAnswers:
     """What Zerodha said for one basket. ``bands``: the band of each contract that stated one; ``margin`` = the refusal
-    (code, message), None when it allowed or was not asked; ``margin_not_checked`` / ``circuit_why`` = the reply's
-    lines.
+    (code, message), None when it allowed or was not asked; ``margin_checked`` (ADR-372: Zerodha worked it out and
+    it was covered) / ``margin_not_checked`` / ``circuit_why`` = the reply's lines.
     ``connected``: a session was read, so an unknown band refuses an order that opens or adds."""
 
     bands: Mapping[int, tuple[Decimal, Decimal] | None] | None = None
     margin: tuple[str, UserFacingError] | None = None
     margin_not_checked: bool = False
+    margin_checked: bool = False
     circuit_why: str | None = None  # the explanation id of the circuit line
     connected: bool = False
 
     @property
     def note(self) -> str | None:
+        if self.margin_checked:
+            return render_explanation("paper_margin_checked")
         return render_explanation("paper_margin_not_checked") if self.margin_not_checked else None
 
     @property
@@ -115,6 +118,8 @@ class BrokerAnswers:
     def stored(self) -> dict[str, Any]:
         """The lines as a repeat of the request key must say them again (the request key's stored result)."""
         out: dict[str, Any] = {"margin_not_checked": True} if self.margin_not_checked else {}
+        if self.margin_checked:
+            out["margin_checked"] = True
         return out if self.circuit_why is None else out | {"circuit_why": self.circuit_why}
 
 
@@ -248,18 +253,23 @@ async def read(connect: Connect | None, found: Mapping[int, Any], orders: Sequen
 
     book, known = await position() if opens and position is not None else ((), found)
 
+    checked = False
+
     async def margin() -> tuple[str, UserFacingError] | None:
+        nonlocal checked
         if not opens:
             return None
         try:
             legs = resulting_position(book, orders, known, today)  # type: ignore[arg-type] - a basket that opens
         except ValueError:  # an order the book cannot take: the store refuses it first, with its own reason
             return _unreadable()
-        return await _margin(broker, known, legs, until)
+        refused = await _margin(broker, known, legs, until)
+        checked = bool(legs) and refused is None  # no open leg: Zerodha was not asked
+        return refused
 
     (bands, circuit_why), refused = await asyncio.gather(
         _bands(broker, found, sorted({o.contract_id for o in orders}), until), margin())
-    return BrokerAnswers(bands, refused, circuit_why=circuit_why, connected=True)
+    return BrokerAnswers(bands, refused, margin_checked=checked, circuit_why=circuit_why, connected=True)
 
 
 def refuse(answers: BrokerAnswers, orders: Sequence[Any], found: Mapping[int, Any],

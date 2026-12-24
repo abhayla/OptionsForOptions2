@@ -24,6 +24,7 @@ from test_strategy_tracking import _open_book, _paper_body, _setup
 LOT = 65
 UNPROCESSABLE = HTTPStatus.UNPROCESSABLE_ENTITY
 NOT_CHECKED = "Margin not checked: Zerodha is not connected."
+CHECKED = "Margin worked out by Zerodha with your real holdings, not your paper ones."
 NO_CIRCUIT = "Circuit limit not checked: "
 NOT_CONNECTED = NO_CIRCUIT + "Zerodha is not connected."
 NO_BAND = NO_CIRCUIT + "Zerodha gave no price band for every contract in this order."
@@ -201,17 +202,24 @@ async def test_margin_short_of_funds_is_refused_with_the_real_sentence(db, monke
     reply = await _post(app, stored, _paper_body(stored)["orders"])
     assert reply.status_code == UNPROCESSABLE, reply.text
     assert "of margin, counting the premium at your limit prices" in reply.text
+    assert CHECKED in reply.text  # ADR-372: the refusal is Zerodha's figure too
     assert await _stored_rows(db, stored) == 0
     assert [(o["exchange"], o["product"], o["order_type"], o["quantity"]) for o in zerodha.baskets[0]] == [
         ("NFO", "NRML", "LIMIT", LOT)] * LEGS
 
 
-async def test_margin_enough_funds_places_and_says_nothing(db, monkeypatch):
+async def test_margin_enough_funds_places_and_says_whose_holdings_were_counted_again_on_a_repeat(db, monkeypatch):
     app, stored, *_ = await _setup(db)
-    _connect(monkeypatch, Zerodha())
-    reply = await _post(app, stored, _paper_body(stored)["orders"])
-    assert reply.status_code == HTTPStatus.CREATED, reply.text
-    assert reply.json()["margin_note"] is None
+    zerodha = Zerodha()
+    _connect(monkeypatch, zerodha)
+    body = _paper_body(stored)["orders"]
+    first = await _post(app, stored, body, client_request_id=KEY)
+    assert first.status_code == HTTPStatus.CREATED, first.text
+    assert first.json()["margin_note"] == CHECKED
+    calls = list(zerodha.calls)
+    again = await _post(app, stored, body, client_request_id=KEY)
+    assert again.json()["margin_note"] == CHECKED
+    assert zerodha.calls == calls  # the first request's line, not a second check
 
 
 @pytest.mark.parametrize("fail", ["funds", "basket"])
@@ -221,6 +229,7 @@ async def test_margin_unreadable_on_a_connected_session_refuses_like_real(db, mo
     reply = await _post(app, stored, _paper_body(stored)["orders"])
     assert reply.status_code == UNPROCESSABLE, reply.text
     assert "We could not confirm your available margin with Zerodha." in reply.text
+    assert CHECKED not in reply.text  # nothing was worked out
     assert await _stored_rows(db, stored) == 0
 
 
@@ -252,6 +261,7 @@ async def test_margin_an_exit_needs_none_as_a_real_exit_needs_none(db, monkeypat
     reply = await _post(app, stored, [_order(stored.saved.contract_ids[1], kind="exit", price="0",
                                              side="SELL" if other.action.value == "BUY" else "BUY")])
     assert reply.status_code == HTTPStatus.CREATED, reply.text
+    assert reply.json()["margin_note"] is None  # connected, but no margin was asked
     assert zerodha.calls == ["quote"]
 
 
@@ -370,7 +380,7 @@ async def test_the_three_reads_run_together_inside_one_wait(db, monkeypatch):
     _connect(monkeypatch, Zerodha(sleep={"quote": 0.5, "funds": 0.5, "basket": 0.5}))
     reply = await _post(app, stored, _paper_body(stored)["orders"])
     assert reply.status_code == HTTPStatus.CREATED, reply.text
-    assert (reply.json()["margin_note"], reply.json()["circuit_note"]) == (None, None)
+    assert (reply.json()["margin_note"], reply.json()["circuit_note"]) == (CHECKED, None)
 
 
 @pytest.mark.parametrize("slow", ["funds", "basket"])

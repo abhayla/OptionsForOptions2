@@ -4157,7 +4157,7 @@ NOTES = {
     'PaperBookOut.greeks_reason_text': 'catalogue text: only a render()/render_explanation() result (a catalogue sentence; its parameters are server-computed figures, never a stored credential)',
     'PaperBookOut.loss_left_after_text': 'catalogue text: only a render()/render_explanation() result (a catalogue sentence; its parameters are server-computed figures, never a stored credential)',
     'PaperBookOut.loss_left_text': 'catalogue text: only a render()/render_explanation() result (a catalogue sentence; its parameters are server-computed figures, never a stored credential)',
-    'PaperBookOut.margin_note': "catalogue text: render_explanation('paper_margin_not_checked') with no parameters; no credential",
+    'PaperBookOut.margin_note': "catalogue text: render_explanation() of paper_margin_checked or paper_margin_not_checked, no parameters; no credential",
     'PaperBookOut.max_loss_text': 'catalogue text: only a render()/render_explanation() result (a catalogue sentence; its parameters are server-computed figures, never a stored credential)',
     'PaperBookOut.max_profit_hold_text': 'catalogue text: only a render()/render_explanation() result (a catalogue sentence; its parameters are server-computed figures, never a stored credential)',
     'PaperBookOut.max_profit_note_text': 'catalogue text: only a render()/render_explanation() result (a catalogue sentence; its parameters are server-computed figures, never a stored credential)',

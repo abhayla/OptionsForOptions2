@@ -493,7 +493,8 @@ class AdjustmentBlockOut(ApiModel):
 class PaperBookOut(PaperFigures, PaperExtremes, PaperBreakevens, PaperGreeksBlock):
     """GET /paper/strategies/{id} and the answer of POST .../orders. ``cancelled_stops`` is filled only by the order
     answer (the stops that request cancelled); every other read answers an empty list. ``margin_note`` (ADR-330 (67))
-    is filled only by the order answer of a basket that needed a margin check with Zerodha not connected;
+    is filled only by the order answer of a basket that needed a margin check: not made (Zerodha not connected), or
+    made by Zerodha, which counts the real holdings (ADR-372);
     ``circuit_note`` only by the order answer of a basket whose circuit limit was not checked, saying why."""
     margin_note: CatalogueText | None = None
     circuit_note: CatalogueText | None = None
@@ -1829,6 +1830,7 @@ async def _stored_answer(db: Any, stored: Any, user_ref: str, kind: str, key: An
                          result: Mapping[str, Any]) -> PaperBookOut:
     """A repeat of a stored request: the first request's cancelled stops and check lines, then the same answer."""
     answers = paper_session_checks.BrokerAnswers(margin_not_checked=bool(result.get("margin_not_checked")),
+                                                 margin_checked=bool(result.get("margin_checked")),
                                                  circuit_why=result.get("circuit_why"))
     return await _answer(db, stored, user_ref, kind, key, deps,
                          await _replayed_stops(db, stored, result.get("cancelled_stops", [])), answers)

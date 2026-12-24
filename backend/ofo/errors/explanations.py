@@ -2251,6 +2251,9 @@ _EXPLANATIONS: tuple[ExplanationTemplate, ...] = (
     ExplanationTemplate("paper_charges", "values_seen", "{amount}", {"amount": Rupees}),
     # ADR-330 (67), the row's own sentence; pending owner read
     ExplanationTemplate("paper_margin_not_checked", "values_seen", "Margin not checked: Zerodha is not connected."),
+    # ADR-372: said wherever Zerodha worked the paper margin out; pending owner read
+    ExplanationTemplate("paper_margin_checked", "values_seen",
+                        "Margin worked out by Zerodha with your real holdings, not your paper ones."),
     # ADR-330 (67): why the circuit limit of a paper order was not checked; pending owner read
     *(ExplanationTemplate(f"paper_circuit_{state}", "values_seen", f"Circuit limit not checked: {why}.")
       for state, why in (

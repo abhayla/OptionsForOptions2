@@ -6179,12 +6179,16 @@
     "sha256": "f77ba7d0781551093543c8ad046dc5c97ef9000d920a8f1425e33dcbef2c435a",
     "reviewed": "pending owner read"
   },
+  "explanation:paper_margin_checked": {
+    "sha256": "17f8a26e36df82f0b22df0e59b596b94f363d2c6185d7124d8d5f46e0477c900",
+    "reviewed": "pending owner read"
+  },
   "explanation:paper_margin_not_checked": {
     "sha256": "6b3b13bb41a33a1696d5ef84a179ace5dcb4655d2e3b31100f23e2b4de7f8d00",
     "reviewed": "pending owner read"
   },
   "paper_margin_short": {
-    "sha256": "c24b5890201d4f49ddae21bb6ccf9ee86ecdfb03cb38b2a6441c8135db3af302",
+    "sha256": "91bddba461023476c0113aa4cf7c6230a9be7f36e04a4cab8a631fa69aea6d29",
     "reviewed": "pending owner read"
   },
   "paper_margin_unreadable": {

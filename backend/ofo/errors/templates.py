@@ -1273,7 +1273,8 @@ _MARGIN_GATE_TEMPLATES: tuple[MessageTemplate, ...] = (
     # ADR-330 (67): the paper door's own words for the same checks. New: awaiting the owner's read.
     _gate("paper_margin_short", _MG, 202,
           "This paper position would need about {required} of margin, counting the premium at your limit prices; "
-          "{available} is available in your Zerodha account.",
+          "{available} is available in your Zerodha account. "
+          "Margin worked out by Zerodha with your real holdings, not your paper ones.",
           "No paper order was added.", "Adding these paper orders.",
           "Add funds in Zerodha or reduce the quantity, then try again.",
           {"available": DisplayRupees, "required": DisplayRupees}),

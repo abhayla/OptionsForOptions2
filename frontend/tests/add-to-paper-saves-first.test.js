@@ -141,6 +141,14 @@ describe('the margin line of the order reply', () => {
     expect(t(w, 'paper-circuit-note').text()).toBe(CIRCUIT)
     w.unmount()
   })
+  it('a checked margin says whose holdings Zerodha counted (ADR-372)', async () => {
+    const w = await savedStrategy()
+    const checked = 'Margin worked out by Zerodha with your real holdings, not your paper ones.'
+    answers['POST /paper/strategies/70/orders'] = { ...BOOK_70, margin_note: checked, circuit_note: null }
+    await addAgain(w)
+    expect(t(w, 'paper-margin-note').text()).toBe(checked)
+    w.unmount()
+  })
   it('is not shown when the reply carries none', async () => {
     const w = await savedStrategy()
     await addAgain(w)
