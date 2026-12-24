@@ -1252,7 +1252,7 @@ watch(() => route.query.draft, async (v, old) => {
   }
   const mine = ++replaceSeq
   settleReplace(false) // a second question settles the first as Cancel
-  if (entryVisit !== 'new' && legs.value.length) return // issue 1003: Back / Forward between two builder entries
+  if (entryVisit === 'seen' || (entryVisit === 'earlier' && legs.value.length)) return // issue 1003: Back / Forward adds nothing
   const nextDraft = readDraft()
   const nextCanon = nextDraft ? canonicalLegs(nextDraft.legs) : []
   const refused = nextDraft !== null && nextCanon === null

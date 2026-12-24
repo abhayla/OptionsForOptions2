@@ -189,3 +189,39 @@ describe('issue 1003: a revisit of a draft entry whose legs are gone brings none
     expect(shown()).toEqual([])
   })
 })
+
+describe('issue 1003 F2: a revisit adds nothing to an EMPTY builder; a first-time link still does', () => {
+  it('Add Selected, the builder again with no link, the leg removed, then Back: no leg returns', async () => {
+    await firstAdd()
+    await router.push({ name: BUILDER })
+    await flushPromises()
+    await builder().removeLeg(0)
+    await flushPromises()
+    expect(shown()).toEqual([])
+    await go(-1)
+    expect(router.currentRoute.value.query.draft).toBeDefined()
+    expect(shown()).toEqual([])
+    noDialogs()
+    await router.push({ name: BUILDER, query: { draft: HELD_LINK } })
+    await flushPromises()
+    expect(shown()).toEqual(HELD_SHOWN)
+  })
+})
+
+describe('issue 960 F1: a page whose code fails to download does not take a later address write there', () => {
+  const failing = () => Promise.reject(new Error('Failed to fetch dynamically imported module'))
+  it.each([1, 2])('%i failed click(s), then Save: the builder stays', async (clicks) => {
+    await start(BUILDER, { draft: HELD_LINK })
+    router.addRoute({ path: '/elsewhere', name: 'elsewhere', component: failing })
+    const off = router.onError(() => {})
+    for (let i = 0; i < clicks; i += 1) await expect(router.push({ name: 'elsewhere' })).rejects.toThrow('dynamically imported')
+    const push = vi.spyOn(router, 'push')
+    builder().onSaved(SAVED.id, SAVED.revision, SAVED.name) // Save: the page names the strategy in the URL
+    await flushPromises()
+    off()
+    expect(push).not.toHaveBeenCalled()
+    expect(router.currentRoute.value.name).toBe(BUILDER)
+    expect(router.currentRoute.value.query).toEqual({ strategy: '7' })
+    noDialogs()
+  })
+})

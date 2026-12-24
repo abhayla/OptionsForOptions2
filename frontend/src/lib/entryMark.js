@@ -1,5 +1,6 @@
-// Issue 1003: a history revisit (browser Back / Forward, a reload) must not apply an entry's ?draft= again: that adds or changes
-// legs the user did not ask for. The entry itself is marked the first time the builder shows it, so the mark lives exactly as
+// Issue 1003: a history revisit (browser Back / Forward) must not apply an entry's ?draft= again: that adds or changes legs
+// the user did not ask for. A reload is not such a revisit: it empties the app's memory, so the entry's ?draft= seeds the empty
+// builder again ('earlier' below). The entry itself is marked the first time the builder shows it, so the mark lives exactly as
 // long as the entry does. Each Add Selected and each draft link is a new entry, so a new one is never mistaken for a revisit.
 
 const LOAD = `${Date.now()}-${Math.random()}` // this page load: a mark from another one is a reload
