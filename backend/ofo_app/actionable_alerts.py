@@ -86,8 +86,9 @@ _MARK_REOPENED = text(
     "UPDATE public.adjustment_suggestions AS g SET timeline = g.timeline || jsonb_build_array(jsonb_build_object("
     "'at', CAST(:at AS TIMESTAMPTZ), 'event', 'side_reopened')) WHERE g.id = :id AND g.outcome <> 'open' "
     "AND NOT g.timeline @> jsonb_build_array(jsonb_build_object('event', 'side_reopened'))")
-#: ADR-351: every row of the rule, any outcome: what was already said
-_ALL_OF_RULE = text(f"SELECT {_COLUMNS} {_FROM} AND g.strategy_id = :strategy_id AND g.rule_id = :rule_id ORDER BY g.id")
+#: ADR-351: every time exit row of the strategy, any rule id and outcome: what was already said
+_ALL_TIME_EXITS = text(f"SELECT {_COLUMNS} {_FROM} AND g.strategy_id = :strategy_id AND g.kind = 'plan_time_exit' "
+                       "ORDER BY g.id")
 #: one writer at a time per strategy, so two ticks cannot both find a date-time unsaid
 _TIME_EXIT_LOCK = text("SELECT pg_advisory_xact_lock(hashtext('plan_time_exit'), CAST(:strategy_id AS INTEGER))")
 #: ADR-351: which date-time the row speaks of and its words; ``tell`` sets escalated_at, which pops it once more
@@ -326,8 +327,8 @@ def _said(row: Alert, since: datetime, words: str) -> bool:
 
 async def raise_time_exit(conn: Any, user_ref: str, strategy_id: int, rule_id: str, *,  # noqa: PLR0913
                           since: datetime, words: str, at: datetime, **facts: Any) -> Alert | None:
-    """ADR-351: the plan's dated time exit. Its identity is the date AND time (``since``): each is told once. A new one
-    over an unanswered row updates that row (one open row per rule, ADR-330) and tells once more; one already told only
+    """ADR-351: the plan's dated time exit. Its identity is the date AND time (``since``), never the rule id: each is
+    told once. A new one over an unanswered row updates that row (one open row, ADR-330) and tells once more; one already told only
     brings an open row's words up to date; answered and already told gives None."""
     _aware(since)
     _aware(at)
@@ -335,8 +336,8 @@ async def raise_time_exit(conn: Any, user_ref: str, strategy_id: int, rule_id: s
         if await trade_closed(conn, user_ref, strategy_id):
             return None
         await conn.execute(_TIME_EXIT_LOCK, {"strategy_id": strategy_id})
-        rows = [_alert(r) for r in await conn.execute(_ALL_OF_RULE, {
-            "user_ref": user_ref, "strategy_id": strategy_id, "rule_id": rule_id})]
+        rows = [_alert(r) for r in await conn.execute(_ALL_TIME_EXITS, {
+            "user_ref": user_ref, "strategy_id": strategy_id})]
         current = next((r for r in rows if r.outcome == "open"), None)
         told = any(_said(r, since, words) for r in rows)
         born = current is None

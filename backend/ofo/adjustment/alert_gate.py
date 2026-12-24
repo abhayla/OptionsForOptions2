@@ -528,7 +528,8 @@ def rearm_for(state: GateState, rule_id: str, mark: str) -> GateState:
     rule = state.rule(rule_id)
     if rule.armed_for == mark:
         return state
-    return state.with_rule(rule_id, replace(rule, record=None, cleared=False, armed_for=mark))
+    # a sample still waiting for its candle close was taken under the old mark (yesterday's words): dropped too
+    return state.with_rule(rule_id, replace(rule, pending=None, record=None, cleared=False, armed_for=mark))
 
 
 def _restored_level(spec: RuleSpec | None, threshold: Decimal | None) -> int:

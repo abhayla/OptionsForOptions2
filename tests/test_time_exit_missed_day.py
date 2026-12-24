@@ -7,16 +7,21 @@ Spec basis: ADR-351; ADR-330 (7) (one date and one time, raised once); ADR-310 (
 from __future__ import annotations
 
 import datetime
+import itertools
 import sys
 from dataclasses import replace
+from decimal import Decimal
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
 sys.path.insert(0, str(Path(__file__).parent / "adjustment"))  # the evaluator tests' own builders
+from ofo.adjustment import alert_gate as gate
+from ofo.adjustment import stop_lines as sl
 from ofo.adjustment.approaches import _Refused, _time_exit_due
 from ofo.adjustment.playbook_eval import Flag, exit_inputs
+from ofo.timeutil import IST
 from test_adjust_scenarios import load
 from test_playbook_eval import body_of, entry_of, evaluate, state_of
 
@@ -98,3 +103,53 @@ def test_the_check_names_the_passed_day(today, hhmm, on, passed):
 def test_stay_quiet_silences_a_missed_day_only(today, hhmm, on, due):
     """ADR-358 ``adjustments.missed_time_exit`` = 2: neither the clock rule nor the A-35 approach."""
     assert _answers(today, hhmm, on if isinstance(on, str) else on.isoformat(), quiet=True) == (due, due)
+
+
+OTHERS = sorted(t for t in body_of(load("ADJ-14"))["triggers"] if t != "T-10b")
+GROUPS = [(t,) for t in OTHERS] + list(itertools.combinations(("T-01", "T-06", "T-07", "T-09", "T-16"), 2))
+
+
+def _evaluated(rules, on, *, hhmm, spot_shift, quiet=False):
+    sc = load("ADJ-14")
+    body = body_of(sc)
+    body = {**body, "rules": rules, "guards": {**body.get("guards", {}), "time_exit": {"at": AT, "on": on}}}
+    state = replace(state_of(sc), today=TODAY, expiry=EXPIRY, hhmm=hhmm, days_left=(EXPIRY - TODAY).days,
+                    missed_exit_quiet=quiet)
+    if spot_shift is not None and state.pnl is not None:
+        state = replace(state, pnl=state.pnl + spot_shift)
+    entry = replace(entry_of(sc), today=D(2026, 11, 23), expiry=EXPIRY, hhmm="10:00")
+    return evaluate(body, state, {}, entry)
+
+
+@pytest.mark.parametrize("kind", ["any_of", "all_of"])
+@pytest.mark.parametrize("others", GROUPS, ids="+".join)
+@pytest.mark.parametrize("shift", [None, Decimal(-100000), Decimal(100000)], ids=["as-is", "big-loss", "big-profit"])
+def test_a_passed_date_changes_no_other_rule_or_member(kind, others, shift):
+    """A passed date reads, for every rule that is more than the time exit, exactly as a date not yet due (what the
+    app did before ADR-351): the only extra result is the "date has passed" one of its own."""
+    rules = [{"id": "MIX", kind: [*others, "T-10b"]}, *({"id": t, "any_of": [t]} for t in others)]
+    ahead = _evaluated(rules, TOMORROW.isoformat(), hhmm="15:00", spot_shift=shift)
+    past = _evaluated(rules, YESTERDAY.isoformat(), hhmm="15:00", spot_shift=shift)
+    own = sl.MISSED_EXIT_RULE
+    assert [r for r in past.results if r.rule_id != own] == list(ahead.results)
+    assert past.clear == ahead.clear
+    assert [v for v in past.values if v.rule_id != own] == list(ahead.values)
+    [told] = [r for r in past.results if r.rule_id == own]
+    assert isinstance(told, Flag) and [h.passed_on for h in told.members] == [YESTERDAY]
+    assert own in sl.plan_exit_rule_ids({"rules": rules})
+
+
+def test_stay_quiet_adds_no_result_for_a_combined_rule():
+    ev = _evaluated([{"id": "MIX", "any_of": ["T-06", "T-10b"]}], YESTERDAY.isoformat(), hhmm="15:00", spot_shift=None,
+                    quiet=True)
+    assert sl.MISSED_EXIT_RULE not in [r.rule_id for r in ev.results] + list(ev.clear)
+
+
+def test_a_new_day_drops_the_sample_taken_before_it():
+    """A worker left on overnight: yesterday's sample still waiting for its candle close must not open the alert with
+    yesterday's words."""
+    spec = gate.RuleSpec("T-10b", "bool", (), plan_exit=True)
+    state = gate.rearm_for(gate.initial_state(), "T-10b", "d False")
+    state = state.with_rule("T-10b", replace(state.rule("T-10b"), pending=gate._Pending(  # noqa: SLF001
+        datetime.datetime(2026, 11, 24, 15, 30, tzinfo=IST), True, spec)))
+    assert gate.rearm_for(state, "T-10b", "d True").rule("T-10b").pending is None

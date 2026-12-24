@@ -974,6 +974,10 @@ class _Outcome:
 def _rule(c: _Ctx, rule: Mapping) -> _Outcome:
     rid = rule["id"]
     members = rule.get("any_of") or rule["all_of"]
+    # ADR-351: a passed date is met only by a rule that is the time exit alone. Inside a combined rule it would stay
+    # true for ever and hide the other members (a loss stop); ``_missed_exit_outcome`` tells it instead
+    if set(members) != {sl.TRIGGER_TIME_EXIT}:
+        c = dataclasses.replace(c, state=dataclasses.replace(c.state, missed_exit_quiet=True))
     answers = [(m, _trigger(c, m)) for m in members]
     missing = [(m, a) for m, a in answers if isinstance(a, _Missing)]
     hits = tuple(a for _, a in answers if isinstance(a, Hit))
@@ -1066,9 +1070,20 @@ def _outcomes(body: Mapping, state: StrategyState, gap_until: str) -> tuple[_Ctx
         line = _line(state, tid)
         if line is not None and line.active:
             out.append(_stop_rule(c, {"id": tid, "any_of": [tid]}, why))
+    out.extend(_missed_exit_outcome(c, why))
     out.extend(_credit_outcome(state, why))
     out.extend(_rupee_outcomes(body, state, why))
     return c, why, out
+
+
+def _missed_exit_outcome(c: _Ctx, why: str | None) -> list[_Outcome]:
+    """ADR-351: the plan's passed time exit when T-10b is only inside combined rules: one outcome of its own, added only
+    when it has something to say, so every other rule's result is untouched."""
+    rid = sl.MISSED_EXIT_RULE
+    if why is not None or rid not in sl.time_exit_rule_ids(c.body):
+        return []
+    o = _rule(c, {"id": rid, "any_of": [sl.TRIGGER_TIME_EXIT]})
+    return [o] if o.fired and any(h.passed_on is not None for h in o.hits) else []
 
 
 def _without_t06(body: Mapping) -> dict:

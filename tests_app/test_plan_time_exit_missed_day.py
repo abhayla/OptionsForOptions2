@@ -14,6 +14,7 @@ from decimal import Decimal
 
 import _worker_chain as wc
 import pytest
+from ofo.adjustment import plan_diff
 from ofo.timeutil import IST
 from ofo_app import actionable_alerts as aa
 from ofo_app import paper_store
@@ -28,6 +29,7 @@ LAST_FRAME = 9
 TWO_RECORDS = 2  # the earlier time exit's and the new one
 TODAY, EXPIRY = datetime.date(2026, 11, 25), datetime.date(2026, 12, 1)
 AT = "14:30"
+MIX_PERCENT = "5"  # PATH-90: crossed at 11:42, not before
 PASSED = ("Time exit date has passed: your plan's time exit was 11:43 on 05 Nov 2026. "
           "The trade is still open.")
 
@@ -312,3 +314,46 @@ def test_save_refuses_a_past_date_and_a_non_trading_day():
         with pytest.raises(PlaybookStoreError):
             route.check_time_exit_day({"at": AT, "on": day}, TODAY, EXPIRY)
     route.check_time_exit_day({"at": AT, "on": "2026-11-25"}, TODAY, EXPIRY)  # today is accepted
+
+
+async def _mixed_rows(c) -> list[tuple[str, str]]:
+    return sorted((r["rule_id"], r["kind"]) for r in await c.alerts() if r["kind"].startswith("plan_"))
+
+
+async def test_a_passed_time_exit_never_hides_the_loss_stop_of_the_same_rule(chain_for, monkeypatch):  # noqa: F811
+    """PATH-90, one rule "loss OR time", the date passed yesterday: the loss stop still alerts when crossed (11:42),
+    and the missed exit is told once under its own row."""
+    c = await chain_for("PATH-90")
+    await c.seed(monkeypatch, plan=False)
+    # a combined rule comes from an own playbook; the plan sheet cannot ADD one, so that guard is lifted to store it
+    monkeypatch.setattr(plan_diff, "added", lambda *_: [])
+    await c.type_plan(guards={}, t06_percent=MIX_PERCENT, time_exit="11:43", time_exit_on="2026-11-05", keep=("T-06",),
+                      rules=[{"id": "MIX", "any_of": ["T-06", "T-10b"]}])
+    c.start_worker()
+    await c.go_to(0)
+    await c.go_to(1)
+    assert await c.wait_for_alert("plan_time_exit", 20), c.log()[-1500:]
+    assert await _mixed_rows(c) == [("plan.time_exit", "plan_time_exit")], c.log()[-1500:]
+    await c.go_to(2)
+    assert await c.wait_for_alert("plan_loss_stop", 20), (await _mixed_rows(c), c.log()[-1500:])
+    await c.go_to(3)
+    await _restart(c, 4)
+    await c.go_to(5)
+    assert await _mixed_rows(c) == [("MIX", "plan_loss_stop"), ("plan.time_exit", "plan_time_exit")]
+    assert await _words(c) == [PASSED]
+
+
+@pytest.mark.parametrize("first", ["T-10b", "OLD-ID"])
+async def test_the_same_date_under_another_rule_id_is_not_told_again(chain_for, monkeypatch, first):  # noqa: F811
+    """The identity is the exit's date and time: a rules edit that renames the rule tells nothing new."""
+    c = await chain_for("PATH-93")
+    await c.seed(monkeypatch, plan=False)
+    since = datetime.datetime(2026, 11, 5, 11, 43, tzinfo=IST)
+    at = datetime.datetime(2026, 11, 6, 11, 40, tzinfo=IST)
+    for rule_id, answer in ((first, True), ("NEW-ID", False)):
+        async with c.engine.begin() as conn:
+            alert = await aa.raise_time_exit(conn, "owner", c.sid, rule_id, since=since, words=PASSED, at=at,
+                                             value=None, threshold=None, trigger_id="T-10b", label=PASSED)
+            if answer:
+                await aa.answer(conn, "owner", alert.id, "continue", at)
+    assert len(await _rows(c)) == 1

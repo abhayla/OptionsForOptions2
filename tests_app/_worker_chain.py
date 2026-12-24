@@ -92,7 +92,7 @@ class Chain:
     async def type_plan(self, *, guards: dict | None = None, t06_percent: str | None = None,  # noqa: PLR0913
                         time_exit: str | None = None, keep: tuple[str, ...] | None = (),
                         t06_stages: list[str] | None = None,
-                        time_exit_on: str = "2026-11-06") -> None:
+                        time_exit_on: str = "2026-11-06", rules: list[dict] | None = None) -> None:
         """What the plan sheet saves: a copy of the system iron condor playbook with the typed guards (ADR-330 (5)).
         ``keep``: the body rules left ON (default none, so only the typed stop can raise an alert and every row read
         back is the case's own); None = the whole system rule list."""
@@ -112,6 +112,8 @@ class Chain:
                 body["guards"]["time_exit"] = {"at": time_exit, "on": time_exit_on}
                 if not any(r["id"] == "T-10b" for r in body["rules"]):
                     body["rules"].append({"id": "T-10b", "any_of": ["T-10b"]})
+            if rules is not None:  # the whole rule list, as the rules editor saves a combined one
+                body["rules"] = rules
             await playbook_store.accept_plan(conn, "owner", self.sid, system.id, body)
 
     # ---- the worker process ---------------------------------------------------------------------------------------

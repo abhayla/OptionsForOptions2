@@ -30,6 +30,8 @@ TRIGGER_MARGIN: Final = "T-16"
 STOP_TRIGGERS: Final = frozenset({TRIGGER_MAX_LOSS, TRIGGER_MARGIN})
 #: the plan's time exit ("Clock time reached", ADR-330 (7)): its alert kind is plan_time_exit, not a stop line
 TRIGGER_TIME_EXIT: Final = "T-10b"
+#: ADR-351: the rule id of the "date has passed" alert when no rule of the plan is the time exit alone
+MISSED_EXIT_RULE: Final = "plan.time_exit"
 
 #: ADR-330 (5): the plan's rupee levels (whole trade, before charges). Rule ids like the 2x-credit line; the guards
 #: hold the typed level as decimal text. A hit raises an alert and nothing more.
@@ -169,7 +171,19 @@ def plan_exit_rule_ids(body: object) -> frozenset[str]:
     ``gate_readings``: fast path, quiet-time, paused-candle), the daily cap (``cap_scope.cap_exempt``), the
     store's restart count (``cap_scope.count_capped``) and the F-71 entry hold (``playbook_eval.never_held``) read.
     An unreadable body -> the fixed set (never fewer). Pure."""
-    return _ids_naming(body, PLAN_EXIT_TRIGGERS, PLAN_EXIT_RULES)
+    missed = frozenset({MISSED_EXIT_RULE}) if MISSED_EXIT_RULE in time_exit_rule_ids(body) else frozenset()
+    return _ids_naming(body, PLAN_EXIT_TRIGGERS, PLAN_EXIT_RULES) | missed
+
+
+def time_exit_rule_ids(body: object) -> frozenset[str]:
+    """ADR-351: the rule id(s) a missed time exit is told under: the plan's rules that are T-10b alone; when T-10b is
+    only inside combined rules, ``MISSED_EXIT_RULE``; none when no rule names it. Pure."""
+    rules = body.get("rules") if isinstance(body, Mapping) else None
+    named = [(r.get("id"), r.get("any_of") or r.get("all_of")) for r in (rules if isinstance(rules, list) else ())
+             if isinstance(r, Mapping)]
+    named = [(i, m) for i, m in named if isinstance(i, str) and isinstance(m, list) and TRIGGER_TIME_EXIT in m]
+    alone = frozenset(i for i, m in named if all(x == TRIGGER_TIME_EXIT for x in m))
+    return alone or (frozenset({MISSED_EXIT_RULE}) if named else frozenset())
 
 
 def is_plan_exit(rule_id_: object, exits: frozenset[str] = frozenset()) -> bool:
