@@ -27,7 +27,8 @@ STOP_LINE_TEMPLATES = (
     "paper_exit_widens_loss", "paper_exit_less_protected", "paper_exit_warning_join",
     # Lane RA2 item 9: the lines a FIRED leg stop stores (Lane FE3 ids; the monitor passed them itself until now)
     "paper_leg_stop_fired", "paper_leg_stop_fired_unlimited", "paper_leg_stop_fired_unknown",
-    "paper_exit_fired_loss", "paper_exit_fired_less_protected")
+    "paper_exit_fired_loss", "paper_exit_fired_less_protected",
+    "exit_ran_on_live_legs", "exit_reached_on_live_legs")  # ADR-362: an exit past an expired leg
 
 
 def restore_alert_body(stored: str) -> ExplanationText:
@@ -77,7 +78,8 @@ def settle_history_body(what: ExplanationText | str, legs: Sequence[tuple[Explan
 
 # The wordings an order's stored reason can have, most specific first (the store keeps text only).
 ORDER_REASON_TEMPLATES = ("paper_stop_reason_index_at", "paper_stop_reason_index_unknown", "paper_settle_reason",
-                          "paper_settle_reason_plain", "paper_stop_reason_index", "paper_stop_reason_leg")
+                          "paper_settle_reason_plain", "paper_settle_reason_typed",
+                           "paper_stop_reason_index", "paper_stop_reason_leg")
 
 
 def restore_order_reason(stored: str | None) -> ExplanationText | None:

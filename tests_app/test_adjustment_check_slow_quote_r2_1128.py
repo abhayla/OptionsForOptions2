@@ -12,6 +12,7 @@ from __future__ import annotations
 import asyncio
 import dataclasses
 
+from _stand_in_worker import stand_in_worker
 from httpx import ASGITransport, AsyncClient
 from ofo.marketdata.spot_source import SourceReading, SourceState
 from ofo_app import db as app_db
@@ -34,7 +35,7 @@ async def _no_tick(tracked, ctx):
 async def _check_with(sid: int, quote) -> tuple[int, dict]:
     from ofo_app.main import create_app  # noqa: PLC0415 - the env must be set first
     _reset_engine()
-    app = create_app()
+    app = stand_in_worker(create_app())
     app.dependency_overrides[get_market_reader] = lambda: _no_tick
     app.dependency_overrides[get_rest_spot_reader] = lambda: quote
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://t") as ac:

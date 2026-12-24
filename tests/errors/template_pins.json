@@ -4579,6 +4579,14 @@
     "sha256": "4dceb390e7c6eaf5d25f22fbe2cd041bc58e8a49d97378edcadaaeeef240fc1e",
     "reviewed": "pending owner read"
   },
+  "explanation:check_as_of_day": {
+    "sha256": "924e52ef7d31689cb8d0393c9189d5494e13eee71204e2d60edcac5b643fc533",
+    "reviewed": "pending owner read"
+  },
+  "explanation:adjust_check_not_checked_yet": {
+    "sha256": "9cecbf1f557e19b264f2dee3fc59b05e7c21ca2a01e2fc67f70aa90a7901f2bc",
+    "reviewed": "pending owner read"
+  },
   "explanation:stop_fired_loss": {
     "sha256": "b55a63f3891dc32a1a79663570812e01144f1d237ad7977911d3b6179f4c5717",
     "reviewed": "pending owner read"
@@ -5035,6 +5043,10 @@
     "sha256": "dae2acba0b09bf0f52df351e42beb45808fd8552b995ddfe2a634268550df01f",
     "reviewed": "pending owner read"
   },
+  "explanation:plan_watch_stop_may_act": {
+    "sha256": "4f0c6e344ca5352bca9d5ed0125fee7f4752f5555f2d6f2c4116ffe1f8758a0f",
+    "reviewed": "pending owner read"
+  },
   "explanation:plan_watch_armed_heading": {
     "sha256": "a304b4801200d43f8ee5d98c06f0cf44036a3a9167781b8d562886116fa850d7",
     "reviewed": "pending owner read"
@@ -5423,6 +5435,10 @@
     "sha256": "aeb0df8b64dedc412dcce208384a1d05c8278f8dd6192a3e9fcbc23e1839f7c5",
     "reviewed": "pending owner read"
   },
+  "explanation:monitoring_watcher_running": {
+    "sha256": "eccf81507928a239a86608c43dba5d1ab474e37709949a219884646892237a9e",
+    "reviewed": "pending owner read"
+  },
   "explanation:monitoring_why_workers_down": {
     "sha256": "1aa2ee668fb23640e3a241022d651f2cbb260071791d9d3f4754769a8d6abcd8",
     "reviewed": "pending owner read"
@@ -5749,6 +5765,142 @@
   },
   "adjust_roll_cleared_delta_alert": {
     "sha256": "f77ba7d0781551093543c8ad046dc5c97ef9000d920a8f1425e33dcbef2c435a",
+    "reviewed": "pending owner read"
+  },
+  "adjust_trigger_waiting_settlement": {
+    "sha256": "e867a3eefd839ad26220103b54cd16b9f0264d172342294e99480fb0071ccc60",
+    "reviewed": "pending owner read"
+  },
+  "expired_leg_zero_whole_quantity": {
+    "sha256": "1fbfc562358102ff009960c8f20f948801209e2216f939216a85132e3d99503a",
+    "reviewed": "pending owner read"
+  },
+  "explanation:adjust_condition_line_plan_time_exit_live": {
+    "sha256": "9dbbfdec40cbcb9e9664d142adc60c630c4747e9f7121169edfedd840389a1cf",
+    "reviewed": "pending owner read"
+  },
+  "explanation:expired_leg_waiting": {
+    "sha256": "7d4f827fafcfd6118cd77be6b3d5b74e6c713bed78831fb689145a9bc96628b8",
+    "reviewed": "pending owner read"
+  },
+  "explanation:expired_legs_waiting": {
+    "sha256": "a3602171d40cf4d73cc1030f71194708899497f30ff70f02969fde745491f09d",
+    "reviewed": "pending owner read"
+  },
+  "explanation:expired_leg_was_cover": {
+    "sha256": "eea38feb0770468f271ab087c007f5260c47336f937c4d8d33530fe3bcc50c8c",
+    "reviewed": "pending owner read"
+  },
+  "explanation:expired_leg_was_cover_real": {
+    "sha256": "75dae8b23a1497a3b453eb38a1dd6132c9030ea3d8f352b2780aeecfaf7e1c2d",
+    "reviewed": "pending owner read"
+  },
+  "explanation:exit_ran_on_live_legs": {
+    "sha256": "9612d2c70e4a0dfc8b53d67a07c934f0347f77fac89d987ff1c031ddfcc1bbe9",
+    "reviewed": "pending owner read"
+  },
+  "explanation:exit_reached_on_live_legs": {
+    "sha256": "0ae0534b1d6b62d806686a18c41d9b0a1def3c507c81b2c807283b7b0fd8c006",
+    "reviewed": "pending owner read"
+  },
+  "explanation:exit_not_run_expired": {
+    "sha256": "f79cdcb41cc2d4d01bb48c51aa668ee52e774b1aa3509176da04c7e43b86ab2f",
+    "reviewed": "pending owner read"
+  },
+  "explanation:paper_settle_reason_typed": {
+    "sha256": "b1a1a040f7c89c786c9492422076de3df1cc7915dfad62bca9f2a1a5aa33edd2",
+    "reviewed": "pending owner read"
+  },
+  "explanation:stop_fired_note_real_with_line": {
+    "sha256": "29475e3ef22f3b4388c8a09fce3b974d0090f6035e8bd982028f90003c79e40b",
+    "reviewed": "pending owner read"
+  },
+  "explanation:monitoring_why_waiting_settlement": {
+    "sha256": "7c96e98dab3c510491fb33c35e458fd6d2906fb997a7f61ff99c5cd62cc1a96a",
+    "reviewed": "pending owner read"
+  },
+  "explanation:expired_leg_was_cover_many": {
+    "sha256": "db8541a391ba32d064d5320f1550b45c0e2bdd555b157d79cf292e8189c9ad9c",
+    "reviewed": "pending owner read"
+  },
+  "explanation:expired_leg_was_cover_many_real": {
+    "sha256": "a9d0176a52a6ad725f71b4438884d75d7a3f3468c46acfcd6f20625d6fdefdf1",
+    "reviewed": "pending owner read"
+  },
+  "explanation:real_record_expired_zero": {
+    "sha256": "4a66d3ae5c70cc66a64d38a65c53e94800cb357d0c7b9beb230d2e0f55e00e68",
+    "reviewed": "pending owner read"
+  },
+  "explanation:no_cover_call": {
+    "sha256": "f1bb5a98e44ec7b13dfb297f5580a5f57bcd7cfaebc2ad8673713956eef95178",
+    "reviewed": "pending owner read"
+  },
+  "explanation:no_cover_put": {
+    "sha256": "7a9a879bbe685f5f3ab6594f904fa1240ae6dc214b47ef0e25065ae53a19641c",
+    "reviewed": "pending owner read"
+  },
+  "adjust_trigger_time_exit_day_passed": {
+    "sha256": "005e8078eae1d70013b6803ae56999c84e7bb3e99516b6059ab953ae38bee66e",
+    "reviewed": "pending owner read"
+  },
+  "adjust_trigger_time_exit_waits_day": {
+    "sha256": "272dfff1c70fc859bb79b325e8bd8b012cdb0a4c6f5a08e7771049ee1ee81615",
+    "reviewed": "pending owner read"
+  },
+  "adjust_trigger_time_exit_no_rule": {
+    "sha256": "26bc30ac6f6aff97855bbc75112d36800db9f3419f89664d0b97f2ef5f3784b0",
+    "reviewed": "pending owner read"
+  },
+  "explanation:no_cover_call_side_future": {
+    "sha256": "be2b719a2c0f073cc08a468e87b91fa54605e27939c33821432516e188417e44",
+    "reviewed": "pending owner read"
+  },
+  "explanation:no_cover_call_and_future": {
+    "sha256": "5c5a4f976ecbb5401e0a293f9f059563b41fb9260b464188634ec7ab93b91c7a",
+    "reviewed": "pending owner read"
+  },
+  "explanation:no_cover_put_side_future": {
+    "sha256": "1ada01b93feac9b7c6f3cad314b4f8b2fdc8c421cf4796f9aec9c8621531a0b3",
+    "reviewed": "pending owner read"
+  },
+  "explanation:no_cover_put_and_future": {
+    "sha256": "f4723cd4228ec3d876ea671db44c8cccb5ab672b8529edb1d0aa8272e81b646f",
+    "reviewed": "pending owner read"
+  },
+  "explanation:monitoring_why_no_exit_can_run": {
+    "sha256": "d5bacbc80d26fb8cbc3b953aa1567dd8e7c8566601055bdfea13766c6e912f1b",
+    "reviewed": "pending owner read"
+  },
+  "explanation:monitoring_exits_off": {
+    "sha256": "eedcc34c259f14da9f833f8e37cf1f549be02d8c5ee542fc6fa35c5f75f1da6b",
+    "reviewed": "pending owner read"
+  },
+  "explanation:monitoring_exit_off": {
+    "sha256": "40c789f9eb879ddec01ed85d39e5320dff0bf2f0a2017c8ffdd88c2a6611b311",
+    "reviewed": "pending owner read"
+  },
+  "explanation:monitoring_exit_off_index_not_live": {
+    "sha256": "ee91cecf5578f9ed91118cc4fa8fb7215c2fefce2a678a32925ada094b29e93a",
+    "reviewed": "pending owner read"
+  },
+  "explanation:monitoring_exit_off_leg_not_live": {
+    "sha256": "ccdde983f545977a9449588db4f04f3058e5850509abeea63fa09392c068b64d",
+    "reviewed": "pending owner read"
+  },
+  "explanation:monitoring_exit_off_exit_not_priced": {
+    "sha256": "6bf97dda8f8c4c8093fdf706b1e544d3985463e2f37640d2bc93f50d2e59a631",
+    "reviewed": "pending owner read"
+  },
+  "explanation:monitoring_exit_off_leg_expired": {
+    "sha256": "961684bbbc09504a90e165a8dbc399a0f20216f6808eb106e2aec81ba1beda04",
+    "reviewed": "pending owner read"
+  },
+  "explanation:monitoring_exit_off_unknown": {
+    "sha256": "4c2a13215bb38d91158c44ae6deb939c655aeca481f38168775462944b52940b",
+    "reviewed": "pending owner read"
+  },
+  "labels:exit_name": {
+    "sha256": "b19edca70604c3b42057f2f9ea4fbd17d4f7ab926cb2554e45471f02de4634f6",
     "reviewed": "pending owner read"
   }
 }

@@ -75,7 +75,7 @@
       <div ref="statusSlot" class="min-h-10" data-testid="paper-status-slot">
       <!-- I-18 (ADR-017): while the post runs; the line is about sending, never about done ("Exit placed on paper" stays the only done sentence) -->
       <p v-if="busy && state !== 'placed' && rows.some((r) => r.kind === 'exit')" class="text-sm text-ink-muted" role="status" data-testid="paper-placing">{{ isReal ? REAL_STORING_TEXT : EXIT_PLACING_TEXT }}</p>
-      <p v-else-if="state === 'placed'" class="text-sm font-medium" role="status" data-testid="paper-placed">{{ isReal ? REAL_STORED_NOT_REFRESHED_TEXT : PAPER_PLACED_NOT_REFRESHED_TEXT }}</p>
+      <p v-else-if="state === 'placed'" class="text-sm font-medium" role="status" data-testid="paper-placed">{{ isReal ? realNotRefreshedText(zeroRows) : PAPER_PLACED_NOT_REFRESHED_TEXT }}</p>
       <p v-else-if="state === 'unknown' || lockWindowOver" class="text-sm text-red-700" role="alert" data-testid="paper-unknown" :data-window-over="lockWindowOver ? 'yes' : 'no'">
         {{ isReal ? (lockWindowOver ? REAL_UNKNOWN_AFTER_WINDOW_TEXT : REAL_UNKNOWN_TEXT) : (lockWindowOver ? EXIT_UNKNOWN_AFTER_WINDOW_TEXT : PAPER_UNKNOWN_TEXT) }}
         <button v-if="!isReal" type="button" class="ml-1 font-semibold text-accent underline" data-testid="paper-open-orderbook" @click="emit('orderbook')">{{ PAPER_OPEN_ORDERBOOK_LABEL }}</button>
@@ -104,10 +104,10 @@ import Modal from '@/components/common/Modal.vue'
 import { monoAgeOfAt } from '@/lib/unknownLocks'
 import {
   PAPER_EXIT_CHECKING_TEXT, PAPER_EXIT_PRICED_BY_SERVER_TEXT, PAPER_EXIT_UNCHECKED_TEXT, PAPER_EXIT_UNCHECKED_SHORT_TEXT, PAPER_NOT_REAL_TEXT, PAPER_OPEN_ORDERBOOK_LABEL, PAPER_PLACED_NOT_REFRESHED_TEXT, PAPER_LOTS_REASON, PAPER_UNKNOWN_HOLD_MS,
-  PAPER_UNKNOWN_TEXT, HELD_LABEL, STOP_REPLY_UNREADABLE_TEXT, cancelledStopLines, EXIT_UNKNOWN_WINDOW_MS, EXIT_UNKNOWN_AFTER_WINDOW_TEXT, heldBlock, paperLotsOk, paperPriceOk, paperPriceReason,
+  PAPER_UNKNOWN_TEXT, HELD_LABEL, STOP_REPLY_UNREADABLE_TEXT, cancelledStopLines, EXIT_UNKNOWN_WINDOW_MS, EXIT_UNKNOWN_AFTER_WINDOW_TEXT, heldBlock, paperLotsOk, paperPriceOk, paperPriceReason, EXPIRED_LEG_PRICE_NOTE,
 } from '@/lib/tracking'
 import { HELD_ADD_LABEL, paperDialogTitle, paperKindLabel } from '@/lib/paperDrafts'
-import { KIND_UNREAD_LINE, REAL_UNKNOWN_AFTER_WINDOW_TEXT, REAL_UNKNOWN_TEXT, REAL_ADD_DIALOG_TEXT, REAL_EXIT_DIALOG_TEXT, REAL_STORED_NOT_REFRESHED_TEXT, REAL_STORING_TEXT } from '@/lib/positionKind'
+import { KIND_UNREAD_LINE, REAL_UNKNOWN_AFTER_WINDOW_TEXT, REAL_UNKNOWN_TEXT, REAL_ADD_DIALOG_TEXT, REAL_EXIT_DIALOG_TEXT, REAL_EXPIRED_ZERO_DIALOG_TEXT, REAL_MIXED_ZERO_DIALOG_TEXT, REAL_STORING_TEXT, expiredZeroOf, realNotRefreshedText } from '@/lib/positionKind'
 import api from '@/services/api'
 import { EXIT_PLACING_TEXT } from '@/lib/usePaperExit'
 import { isoMillis, istClock } from '@/lib/displayFormat'
@@ -142,7 +142,7 @@ const stopLines = computed(() => cancelledStopLines(props.cancelledStops))
 // ADR-330 (79): a held exit's box starts empty (never a price the user did not type), with no note about the app's own price
 const typedExit = (o) => o.kind === 'exit' && props.heldPosition
 watch(() => [props.open, props.orders, props.heldPosition], () => {
-  if (props.open) rows.value = props.orders.map((o) => ({ ...o, lots: String(o.lots), price: typedExit(o) ? '' : String(o.price ?? ''), price_note: typedExit(o) ? '' : o.price_note }))
+  if (props.open) rows.value = props.orders.map((o) => ({ ...o, lots: String(o.lots), price: typedExit(o) ? '' : String(o.price ?? ''), price_note: typedExit(o) ? (o.expired === true ? EXPIRED_LEG_PRICE_NOTE : '') : o.price_note }))
 }, { immediate: true })
 
 // D-09: the time of the quote an exit row shows (its own quote time from the book, India time); '' when the server gave none
@@ -167,10 +167,11 @@ const ageLine = computed(() => (marketState.value === 'closed' || props.blocked 
 // GC-TP step 3b2: the title says what the list holds (adds, exits or both)
 const title = computed(() => (kindLocked.value ? 'Exit positions' : heldActive.value ? HELD_ADD_LABEL : paperDialogTitle(props.orders, props.kind))) // an unreadable kind has no kind word (positionKindWord throws on purpose); the title stays neutral
 const isReal = computed(() => props.kind === 'real')
-const realDialogText = computed(() => (rows.value.some((r) => r.kind === 'exit') ? REAL_EXIT_DIALOG_TEXT : REAL_ADD_DIALOG_TEXT))
+const zeroRows = computed(() => (props.heldPosition ? expiredZeroOf(rows.value.map((r) => ({ kind: r.expired === true ? r.kind : null, price: r.price }))) : null)) // ADR-362
+const realDialogText = computed(() => (zeroRows.value ? (zeroRows.value === 'all' ? REAL_EXPIRED_ZERO_DIALOG_TEXT : REAL_MIXED_ZERO_DIALOG_TEXT) : rows.value.some((r) => r.kind === 'exit') ? REAL_EXIT_DIALOG_TEXT : REAL_ADD_DIALOG_TEXT))
 // ADR-334 (proposed): a held position's typed prices are the broker's averages
 const heldPrices = computed(() => props.heldPosition || heldActive.value)
-const reasons = computed(() => rows.value.map((r) => (!paperLotsOk(r.lots) ? PAPER_LOTS_REASON : ((r.kind !== 'exit' || props.heldPosition) && !paperPriceOk(r.price, heldPrices.value)) ? paperPriceReason(r.price, heldPrices.value) : '')))
+const reasons = computed(() => rows.value.map((r) => (!paperLotsOk(r.lots) ? PAPER_LOTS_REASON : ((r.kind !== 'exit' || props.heldPosition) && !paperPriceOk(r.price, heldPrices.value, r.expired)) ? paperPriceReason(r.price, heldPrices.value, r.expired) : '')))
 const notLiveAck = ref(false)
 // FA2 item 2: reset on the OPENING only; the line's text carries "as of HH:MM" and changes every minute, which must not un-tick the box
 watch(() => props.open, () => { notLiveAck.value = false }) // each opening asks again

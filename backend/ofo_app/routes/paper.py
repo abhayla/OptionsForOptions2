@@ -81,6 +81,7 @@ from ofo.outcome.whole_trade_words import WholeTradeWords, closed_words, whole_t
 from ofo.settings import calc
 from ofo.strategy import stored_form as sf
 from ofo.strategy.definition import describe_contract, display_contract
+from ofo.strategy.no_cover import no_cover_text
 from ofo.table.model import display_number
 from ofo.timeutil import IST
 from ofo.tracking import paper, paper_decay, paper_greeks, stops
@@ -93,6 +94,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from ofo_app import (
     actionable_alerts,
     alert_title,
+    expired_legs,
     held_entry_store,
     market_read,
     may_act,
@@ -379,6 +381,7 @@ class PaperExtremes(ApiModel):
     risk_reward: Money | None = None
     reward_risk_reason: CatalogueText | None = None
     max_profit_note_text: CatalogueText | None = None  # #713 (ADR-346 proposed): why Max Profit is not above zero
+    no_cover_text: CatalogueText | None = None  # ADR-364 (5): units with no cover
     # D-10 (ADR-306 (5)): a fully closed book: "Closed: result Rs X." beside (in place of) the two equal maxima
     closed_text: CatalogueText | None = None
     # ADR-330 (57): a fully closed book also says what its plan was and how it ended (None while any leg is open)
@@ -819,9 +822,30 @@ def _day_snapshot(snapshot: Any, connected: bool) -> Any:
     return snapshot if connected else None
 
 
+def _book_time(snapshot: Any, answered_at: datetime.datetime) -> datetime.datetime:
+    """D-40: the time an expiry is judged against: the snapshot's, else the answer's own (no snapshot)."""
+    return (answered_at if snapshot is None else snapshot.valuation).astimezone(paper.IST)
+
+
 def _book_day(snapshot: Any, answered_at: datetime.datetime) -> datetime.date:
-    """D-40: the India date an expiry is judged against: the snapshot's, else the answer's own (no snapshot)."""
-    return _today(snapshot) or answered_at.astimezone(paper.IST).date()
+    return _book_time(snapshot, answered_at).date()
+
+
+def _expiry_clock(snapshot: Any, answered_at: datetime.datetime) -> datetime.datetime:
+    """D-64: the clock reading a leg is judged expired by, as the order door judges it: never the newest frame's
+    instant, which stays before the close all evening."""
+    clock = None if snapshot is None else snapshot.clock
+    return clock.astimezone(paper.IST) if clock is not None else _book_time(snapshot, answered_at)
+
+
+def _no_cover(figures: dict, found: dict[int, tracked_contracts.TrackedContract], underlying: str,
+              at: datetime.datetime, *, says_unlimited: bool = False) -> Any:
+    """ADR-364 (5): the open legs' units with no cover, in one line; none when Max Loss beside it reads unlimited. An
+    expired leg not settled yet is not counted, on either side (it can neither lose more nor cover)."""
+    return no_cover_text(underlying, [
+        (Instrument(p["instrument"]), p["expiry"], p["net_quantity"]) for p in figures["positions"]
+        if p["net_quantity"] != 0 and not expired_legs.is_past_expiry(found[p["contract_id"]], at)],
+        says_unlimited=says_unlimited)
 
 
 def _figures(orders: Sequence[paper_store.StoredOrder], found: dict[int, tracked_contracts.TrackedContract],  # noqa: PLR0913
@@ -1007,23 +1031,26 @@ _ABSENT = {"profit_left": None, "loss_left": None, "max_profit": None, "max_loss
            "breakevens": None, "breakevens_display": None, "breakevens_reason": EXITED,
            "breakevens_reason_text": breakevens_reason_text(EXITED), "breakevens_basis_text": None,
            "breakevens_curve": None, "greeks": None,
-           "greeks_reason": EXITED, "greeks_reason_text": greeks_reason_text(EXITED),
+           "greeks_reason": EXITED, "greeks_reason_text": greeks_reason_text(EXITED), "no_cover_text": None,
            **{f.name: None for f in dataclasses.fields(WholeTradeWords)}}
 
 
 def _summary(orders: Sequence[paper_store.StoredOrder],  # noqa: PLR0913
              found: dict[int, tracked_contracts.TrackedContract],
              prices: dict[int, paper.Price], figures: dict, snapshot: Any, underlying: str, *,
-             exited_absent: bool, rates: ChargeRates | None = None) -> dict:
+             exited_absent: bool, at: datetime.datetime, rates: ChargeRates | None = None) -> dict:
     """Max Profit / Max Loss (and Profit / Loss left), Breakeven and net Greeks of one book: ONE function behind both
     the list and the single-strategy reply, so the two can never differ. ``exited_absent`` (the list): a fully exited
-    strategy has every one of them absent with the reason ``exited`` (never 0)."""
+    strategy has every one of them absent with the reason ``exited`` (never 0). ``at``: the time an expiry is
+    judged against (``_expiry_clock``)."""
     if exited_absent and figures["state"] == "EXITED":
         return dict(_ABSENT)
     spot = _spot(snapshot) if figures["state"] == "LIVE" else None  # no percent from a spot that is not live
     extremes = _extremes(orders, found, prices, underlying, rates, _today(snapshot))
     # D-16: the charges Max Profit carries
-    return (extremes | _breakevens(orders, found, spot, extremes["extremes_charges"])
+    return (extremes | {"no_cover_text": _no_cover(figures, found, underlying, at,
+                                                   says_unlimited=extremes["max_loss"] == "unlimited")}
+            | _breakevens(orders, found, spot, extremes["extremes_charges"])
             | _greeks(figures, found, snapshot, underlying))
 
 
@@ -1162,10 +1189,12 @@ async def _book(db: Any, stored: Any, orders: Sequence[paper_store.StoredOrder],
         snapshot = await _stored_close_snapshot(ctx, underlying, keys)  # RA2 item 1: no session, the stored close
     prices = _prices(open_ids, found, snapshot)
     served = _served(connected, snapshot, prices)
-    base = _figures(orders, found, prices, served, _book_day(_day_snapshot(snapshot, connected), answered_at),
+    at = _book_time(_day_snapshot(snapshot, connected), answered_at)
+    base = _figures(orders, found, prices, served, at.date(),
                     stored_close=served and not connected)
     charges = _charges(orders, found, underlying, rates)
-    figures = (base | _summary(orders, found, prices, base, snapshot, underlying, exited_absent=False, rates=rates)
+    figures = (base | _summary(orders, found, prices, base, snapshot, underlying, exited_absent=False,
+                              at=_expiry_clock(_day_snapshot(snapshot, connected), answered_at), rates=rates)
                | charges | _after(orders, found, prices, charges, underlying, rates))
     figures |= await settle_line_after_close(db, answered_at, figures, connected)
     figures["plan_final_text"] = await _plan_final(db, stored, orders, figures,
@@ -1250,9 +1279,11 @@ async def list_paper_strategies(db: Annotated[Any, Depends(get_db)],  # noqa: PL
         snapshot = snapshots.get(b.underlying)
         prices = _prices(_open_ids(b.orders), found, snapshot)
         served = _served(connected, snapshot, prices)
-        figures = _figures(b.orders, found, prices, served, _book_day(_day_snapshot(snapshot, connected), answered),
+        at = _book_time(_day_snapshot(snapshot, connected), answered)
+        figures = _figures(b.orders, found, prices, served, at.date(),
                            stored_close=served and not connected)
-        summary = _summary(b.orders, found, prices, figures, snapshot, b.underlying, exited_absent=True, rates=rates)
+        summary = _summary(b.orders, found, prices, figures, snapshot, b.underlying, exited_absent=True,
+                           at=_expiry_clock(_day_snapshot(snapshot, connected), answered), rates=rates)
         decays.append(_decay(figures, found, snapshot, b.underlying))
         open_legs = sum(1 for p in figures["positions"] if p["net_quantity"] != 0)
         charges = _charges(b.orders, found, b.underlying, rates)
@@ -1839,6 +1870,25 @@ async def _stops_out(db: Any, stored: Any, state: Mapping[int, Any], cancelled: 
             for t in cancelled]
 
 
+def _settled_worthless(contract: tracked_contracts.TrackedContract) -> tuple[str, datetime.datetime, str]:
+    """ADR-362 (4): (kind, placed at, reason) of an expired leg recorded at 0: the book's own ``settle`` order (the kind
+    that may carry 0, migration 0030; no brokerage), at the close of the expiry day, as the settlement job writes it."""
+    expiry = contract.stored.listed.contract.expiry  # type: ignore[union-attr]
+    return "settle", expired_legs.settle_time(expiry), str(render_explanation("paper_settle_reason_typed"))
+
+
+async def _check_whole_quantity(db: Any, strategy_id: int, orders: Sequence[PaperOrderIn],
+                                state: Mapping[int, tracked_contracts.TrackedContract]) -> None:
+    """A contract settles once (migration 0030), so a leg recorded at 0.00 is recorded whole. More than is open is the
+    store's own refusal. Read under the strategy's row lock."""
+    book = _paper(await paper_store.load(db, strategy_id))
+    net = {int(p.instrument_id): abs(p.net_quantity) for p in net_positions(book, {}).positions} if book else {}
+    for o in orders:
+        if o.quantity < net.get(o.contract_id, 0):
+            raise StrategyRefused("expired_leg_zero_whole_quantity", message=render(
+                "expired_leg_zero_whole_quantity", contract=display_contract(_identity(state[o.contract_id]))))
+
+
 async def _place_orders(  # noqa: C901, PLR0912, PLR0913, PLR0915
         db: Any, strategy_id: int, stored: Any, body: PaperOrdersIn, deps: tuple, stage: dict
         ) -> tuple[datetime.datetime, list[dict]]:
@@ -1850,13 +1900,19 @@ async def _place_orders(  # noqa: C901, PLR0912, PLR0913, PLR0915
     # the exit half of a roll). Every other exit's price is the server's (C10).
     held_position = bool(stage.get("noted"))
     held = held_position or body.held is not None  # ADR-334: typed prices of a held position are averages
-    for order in body.orders:
+    contracts = await tracked_contracts.resolve(db, sorted({o.contract_id for o in body.orders}))
+    state = {c.contract_id: c for c in contracts}
+    judged_at = now()
+    # ADR-362 (4): a held leg that expired worthless is recorded at 0.00; never a live leg, never a paper one
+    worthless = {i for i, o in enumerate(body.orders) if held_position and o.kind == "exit" and o.price == 0
+                 and expired_legs.is_past_expiry(state[o.contract_id], judged_at)}
+    for i, order in enumerate(body.orders):
+        if i in worthless:
+            continue
         if held_position and order.kind == "exit":
             _check_price(order.price, held=True)  # required, above 0: never a silent server price
         elif order.kind != "exit" and order.price > 0:  # 0 or less: below
             _check_price(order.price, held=held)
-    contracts = await tracked_contracts.resolve(db, sorted({o.contract_id for o in body.orders}))
-    state = {c.contract_id: c for c in contracts}
     for order in body.orders:  # Lane K item 4 (T3-13): a price of 0 or below is refused naming the leg
         if order.kind != "exit" and order.price <= 0 and state[order.contract_id].stored is not None:
             raise StrategyRefused("paper_entry_price_not_above_zero", message=render(
@@ -1893,12 +1949,15 @@ async def _place_orders(  # noqa: C901, PLR0912, PLR0913, PLR0915
     if records:  # before the orphan sweep below: a real position has no paper book, so every stop of it looks orphaned
         return await _store_records(db, user_ref, strategy_id, body, (ctx, settings, placed_at, exit_prices, stored),
                                     stage)
+    if worthless:
+        await _check_whole_quantity(db, strategy_id, [body.orders[i] for i in sorted(worthless)], state)
     armed_before = await _armed_leg_stops(db, strategy_id)  # F3: the stops this request may cancel
     swept: list[int] = []  # FD5 2a: the ids the stale-stop sweep inside the fill cancels
     try:
         book = await paper_limit.place_checked(
             db, user_ref, strategy_id, [
-                paper_store.NewOrder(o.contract_id, o.side, o.quantity, exit_prices.get(i, o.price), o.kind, placed_at)
+                paper_store.NewOrder(o.contract_id, o.side, o.quantity, exit_prices.get(i, o.price), *(
+                    _settled_worthless(state[o.contract_id]) if i in worthless else (o.kind, placed_at)))
                 for i, o in enumerate(body.orders)],
             entry=entry, ctx=ctx, at=placed_at, reader=tracked_reader, rates=rates,
             settings=settings, swept=swept)  # ADR-243: entry only if first fill; the size check is the door's (Lane K)
@@ -1906,8 +1965,11 @@ async def _place_orders(  # noqa: C901, PLR0912, PLR0913, PLR0915
         # exactly as the confirm list said; nothing is re-pointed (its premium level means another thing on A')
         cancelled = await _cancel_leaving_stops(db, strategy_id, book, armed_before, swept)
         if held_position:  # ADR-333 (proposed): a leg this basket closes waits for no stop any more
-            await real_action_store.end_closed_waits(db, strategy_id, await real_action_store.still_open(
-                db, strategy_id, stored.saved))
+            still = await real_action_store.still_open(db, strategy_id, stored.saved)
+            known = {c.contract_id: c for c in await tracked_contracts.resolve(db, sorted(still))} if still else {}
+            # ADR-362: only expired legs are left: no exit can act on them, so no reached stop waits for them either
+            trading, _expired = expired_legs.split(still, known, placed_at)
+            await real_action_store.end_closed_waits(db, strategy_id, still if trading else {})
         new_ids = [o.id for o in book][-len(body.orders):]  # place inserts in order under the strategy's row lock
         for suggestion_id in dict.fromkeys(body.suggestion_ids):  # REQ-163 AC-1: same transaction, or nothing
             await playbook_store.link_orders(db, user_ref, strategy_id, suggestion_id, new_ids,
@@ -1926,8 +1988,9 @@ async def _place_orders(  # noqa: C901, PLR0912, PLR0913, PLR0915
         if body.held is not None and len(book) != len(body.orders):  # the store's own first-fill view, under its lock
             raise StrategyRefused("held_entry_not_a_first_open_basket")  # rolled back below: nothing stored
         await _record_held(db, strategy_id, body.held)  # ADR-292: the held row and its first basket: one transaction
-        if stage.get("noted"):
-            await _note_records(db, user_ref, strategy_id, body.orders, (exit_prices, placed_at, stage.get("key")))
+        if stage.get("noted"):  # a leg recorded at 0.00 needs nothing done in Kite: its settle row is the record
+            await _note_records(db, user_ref, strategy_id, [o for i, o in enumerate(body.orders) if i not in worthless],
+                                (exit_prices, placed_at, stage.get("key")))
         cancelled_out = await _stops_out(db, stored, state, cancelled)
         if stage.get("key") is not None:
             await request_key.finish_in_transaction(db, user_ref, stage["key"], {"cancelled_stops": cancelled_out})

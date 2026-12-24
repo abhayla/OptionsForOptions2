@@ -85,7 +85,8 @@ async def raise_if_closed(conn: Any, user_ref: str, strategy_id: int, tracked: A
         for r in mine:
             if r.rule_id == rule_id(side) and r.outcome != "open" and not r.side_reopened:
                 await aa.mark_side_reopened(conn, r.id, at)
-    closed = side_scope.closed_sides(entry.legs, now.legs)
+    # ADR-362: an expired leg that waits for its settlement price is still open, so its side is not closed yet
+    closed = side_scope.closed_sides(entry.legs, (*now.legs, *getattr(tracked, "expired_waiting", ())))
     label = remaining_label(entry.legs, closed)
     if label is None:
         return None

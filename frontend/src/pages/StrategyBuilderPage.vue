@@ -28,13 +28,13 @@ import StrategyActions from '@/components/strategy/StrategyActions.vue'
 import TrackingPanel from '@/components/strategy/TrackingPanel.vue'
 import PlanWatch from '@/components/strategy/PlanWatch.vue'
 import MonitoringBadge from '@/components/common/MonitoringBadge.vue'
-import { useMonitoringState } from '@/lib/monitoringState'
+import { rulesUnwatched, useMonitoringState } from '@/lib/monitoringState'
 import AdjustSteps from '@/components/strategy/AdjustSteps.vue'
 import { ADD_TO_PAPER_LABEL, PAPER_PLACED_NOT_REFRESHED_TEXT, PAPER_STATE, addToPaper as postPaperOrders, STOP_REPLY_UNREADABLE_TEXT, cancelledStopLines, paperPostOutcome } from '@/lib/tracking'
 import PaperConfirmDialog from '@/components/strategy/PaperConfirmDialog.vue'
 import ExitButton from '@/components/strategy/ExitButton.vue'
 import LoadFailed from '@/components/common/LoadFailed.vue'
-import { REAL_STORED_NOT_REFRESHED_TEXT, REAL_TAG_TEXT, basisTextFor, recordLineOf } from '@/lib/positionKind'
+import { REAL_TAG_TEXT, basisTextFor, expiredZeroOf, expiredZeroOfSig, realNotRefreshedText, recordLineOf } from '@/lib/positionKind'
 import { isRunning, isUnknownStatus } from '@/lib/strategyStatus'
 import { ADD_UNKNOWN_TEXT, PAPER_REREAD_FAILED_TEXT, RETRY_LABEL, closedBannerFor } from '@/lib/sharedStateText'
 import {
@@ -424,6 +424,7 @@ const dialogKind = computed(() => {
 })
 // ADR-330 (73): a held position keeps a paper book but is real: paper wording only for 'paper'. With no book: a real-mode trade is real,
 // a book that could not be read is unknown, else paper as before.
+const storedZero = ref(null) // ADR-362: the last stored basket recorded an expired leg at 0.00 ('all' / 'some')
 const shownKind = computed(() => (paper.value ? dialogKind.value : tradeMode.value === 'real' ? 'real' : openError.value ? 'unknown' : 'paper'))
 const bookRecordLine = computed(() => (paper.value && dialogKind.value === 'real' ? recordLineOf(bookRows.value[paper.value.id]) : null))
 // Compare (?adjust=N) has no book here: the same one read gives its kind; unread = 'unknown'
@@ -723,7 +724,7 @@ const planWatchId = computed(() => (Number.isInteger(savedId.value) ? savedId.va
 // issue 627: the Compare view (?adjust=N) is a running trade too; only a trade the server calls Draft or Completed is left out (an unread one is kept)
 const compareWatchId = computed(() => { const row = bookRows.value[adjustId.value]; return adjustId.value && (isRunning(row) || isUnknownStatus(row)) ? adjustStrategyId.value : null })
 const monitoring = useMonitoringState(() => [adjustId.value ? compareWatchId.value : planWatchId.value].filter(Boolean)) // Lane Y item 1: one read
-const planUnwatched = computed(() => monitoring.entryOf(planWatchId.value)?.watch_state !== 'active') // no answer yet = not watched
+const planUnwatched = computed(() => rulesUnwatched(monitoring.entryOf(planWatchId.value)))
 const paperTotal = computed(() => (paper.value ? paperPnlBlock(paper.value.book, paperBookFailed.value) : null))
 function reviewPending(fromExit = false, only = null, info = null) { // the "Review and add" button passes its click event: only `true` marks an Exit; `only`: ADR-330 (49), a leg's own exit rows
   if (editsPending.value) return // the orders are built from the legs: not while an edit is still on its way
@@ -998,7 +999,8 @@ async function confirmPending(orders, _held = null, notLiveTicked = false, dialo
   }
   if (sendsExit) dropExitLock(id, { key, at: outAt }) // the server answered: the lock of this request key ends (another tab's lock of another key stays)
   else dropAddLock(id, { key, at: outAt })
-  exitRec.settle(EXIT_KEY, attempt, 'placed', wasExit ? exitEndText('done', names, { orders: reply?.orders, sent: orders.length, kind: dialogKind.value, held: !!paper.value?.book?.held }) : '') // the server answered: placed replaces a page-side guess
+  storedZero.value = paper.value?.book?.held ? expiredZeroOf(orders) : null
+  exitRec.settle(EXIT_KEY, attempt, 'placed', wasExit ? exitEndText('done', names, { orders: reply?.orders, sent: orders.length, kind: dialogKind.value, held: !!paper.value?.book?.held, expiredZero: expiredZeroOf(orders) }) : '') // the server answered: placed replaces a page-side guess
   paperStale.value = true
   exitAllWaiting.value = null // cleared at once (Opus review): a later throw or a new Exit all during the re-read must not meet a stale value
   if (own) { exitOrigin.value = false; legsBeforeExit = null } // ADR-330 (49): what is left is no Exit edit; the other legs' edits are put back by restoreStaged
@@ -1092,7 +1094,7 @@ function decideUnknownExit(newNet, readId, sentAt = NaN) { // Opus round 2 (R2-6
   } else { // stored (or the trade changed): the book decides
     restoreStaged(newNet)
     if (d.verdict === 'stored') {
-      exitRec.settle(EXIT_KEY, u.attempt, 'placed', exitEndText('done', u.names, { orders: null, sent: 0, kind: dialogKind.value, held: !!paper.value?.book?.held }))
+      exitRec.settle(EXIT_KEY, u.attempt, 'placed', exitEndText('done', u.names, { orders: null, sent: 0, kind: dialogKind.value, held: !!paper.value?.book?.held, expiredZero: expiredZeroOfSig(u.lock?.sig) }))
       if (u.lock?.move) stopsReplyUnreadable.value = true // Group A R4: a move stored behind an unknown answer: its reply was never read, so what happened to the stop is not known (the stop-offer block says so)
     }
     else exitRec.put(EXIT_KEY, 'changed', exitEndText('changed', u.names))
@@ -1872,7 +1874,7 @@ const leaveGuard = useLeaveBuilder({
           </span>
         </div>
 
-        <LoadFailed v-if="rereadFailed" :text="dialogKind === 'real' ? REAL_STORED_NOT_REFRESHED_TEXT : PAPER_REREAD_FAILED_TEXT" prefix="paper-reread" @retry="retryReread" />
+        <LoadFailed v-if="rereadFailed" :text="dialogKind === 'real' ? realNotRefreshedText(storedZero) : PAPER_REREAD_FAILED_TEXT" prefix="paper-reread" @retry="retryReread" />
         <ErrorMessage v-if="openError" :parts="openError" compact prefix="open-error" data-testid="open-error" />
         <!-- F1b I-86 (cloud walker): a strategy that could not be read has a Retry like the other pages; a not-found strategy has its own door below and no Retry -->
         <button v-if="openError && openError !== openNotFound" type="button" class="mt-2 mr-2 inline-block rounded border border-line bg-surface px-2 py-1 text-sm font-medium text-ink" data-testid="open-error-retry" @click="retryOpen">{{ RETRY_LABEL }}</button>
@@ -1910,7 +1912,7 @@ const leaveGuard = useLeaveBuilder({
         <p v-if="paper && stagedNote" class="mt-2 text-sm font-medium text-warn" role="status" data-testid="staged-not-kept">{{ stagedNote }}</p>
         <p v-if="paper && paperExitNote && !paperDialog" class="mt-2 text-sm font-medium text-warn" role="status" data-testid="paper-exit-note">{{ paperExitNote }}</p>
         <div v-if="paper && !paperDialog" class="mt-2 flex flex-wrap items-center gap-2 text-sm" data-testid="paper-pending">
-          <span v-if="paperStale && rereadBusy" class="flex-1" data-testid="paper-pending-stale">{{ dialogKind === 'real' ? REAL_STORED_NOT_REFRESHED_TEXT : PAPER_PLACED_NOT_REFRESHED_TEXT }}</span>
+          <span v-if="paperStale && rereadBusy" class="flex-1" data-testid="paper-pending-stale">{{ dialogKind === 'real' ? realNotRefreshedText(storedZero) : PAPER_PLACED_NOT_REFRESHED_TEXT }}</span>
           <span v-else class="flex-1" data-testid="paper-pending-count">{{ pendingOrders === null ? PAPER_PENDING_UNREADABLE : pendingText(pendingOrders.length) }}</span>
           <ExitButton v-if="!paperStale && pendingOrders?.length" :blocked="exitBlocked || editsPending" :show-reason="false" class="h-9 rounded-lg bg-accent px-3 font-medium text-white disabled:opacity-50" data-testid="paper-review" @click="reviewPending">{{ REVIEW_AND_ADD_LABEL }}</ExitButton>
           <button v-if="pendingOrders === null || pendingOrders.length" type="button" class="h-9 rounded-lg border border-line px-3 font-medium" data-testid="paper-discard" @click="discardPending">{{ DISCARD_LABEL }}</button>
@@ -2042,6 +2044,7 @@ const leaveGuard = useLeaveBuilder({
             :breakevens="wholeTrade ? paper.book.breakevens_display ?? [] : data.summary.breakevens_display ?? []"
             :breakevens-exact="wholeTrade ? paper.book.breakevens ?? [] : data.summary.breakevens ?? []"
             :max-profit-note="tileWords.max_profit_note_text ?? null"
+            :no-cover="tileWords.no_cover_text ?? null"
             :what-can-i-make="tileWords.what_can_i_make ?? ''"
             :what-can-i-lose="tileWords.what_can_i_lose ?? ''"
             :where-i-start-losing="tileWords.where_do_i_start_losing ?? ''"
@@ -2119,7 +2122,7 @@ const leaveGuard = useLeaveBuilder({
           <LowerCard :table="data.table" :legs="data.legs ?? null" :sd="data.standard_deviation ?? null" />
           <StrategyActions :saved-id="savedId" :execute-refusal="refusal" />
           <MonitoringBadge v-if="planWatchId && !paperCompleted" :entry="monitoring.entryOf(planWatchId)" class="mt-4" />
-          <TrackingPanel :kind="shownKind" :saved-id="savedId" :legs="data.legs ?? null" :shared="paper?.book ?? null" :shared-failed="paperBookFailed" :trade-mode="tradeMode" />
+          <TrackingPanel :kind="shownKind" :saved-id="savedId" :legs="data.legs ?? null" :shared="paper?.book ?? null" :shared-failed="paperBookFailed" :trade-mode="tradeMode" :page-badge="!!planWatchId && !paperCompleted" />
         </div>
         <!-- ADR-330 (57): a fully closed trade has no monitoring badge (its plan line is in the book panel). P10 (ADR-330 (13)): the Plan watch under the live P&L column, whatever the numbers state is (it is its own server read); it re-reads on the page's own book read (paper.book is replaced by each good read) -->
         <!-- UX-A06: a settled trade keeps the box with the closed fact (nothing is read). UX-C3: while the page's own "Working out the outcome..." is the one loading line, the box keeps its rows but says nothing of loading (outcomeLoading) -->

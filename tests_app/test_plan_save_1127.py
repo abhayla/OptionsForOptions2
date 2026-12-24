@@ -122,6 +122,9 @@ class _Scn:
     def __init__(self, kind):
         self.data = {"expiry_kind": kind}
 
+    def clock(self) -> datetime.datetime:  # a real scenario's own: the legs (13 Oct 2026) still trade
+        return datetime.datetime(2026, 10, 8, 4, 30, tzinfo=datetime.UTC)
+
 
 def _no_session(monkeypatch, scenario_kind):
     """The market read of a save with no Kite session: the real reader with no context. ``scenario_kind`` None: no

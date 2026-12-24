@@ -161,6 +161,9 @@ class StrategyState:
     #: a reason code = not available. No rule reads it: it is words for the target alert.
     pnl_after: Decimal | None = None
     pnl_after_reason: str | None = None
+    #: ADR-362 (proposed): an expired leg waits for its settlement price, so ``pnl`` and every figure of the whole trade
+    #: are None for THAT reason: the rules that need them say so (``WAITING_SETTLEMENT``)
+    waiting_settlement: bool = False
     max_loss: Decimal | str | None = None  # Decimal, UNLIMITED or None: the LIVE legs' (ADR-266 "loss above max loss")
     #: ADR-330 (1): the max loss of the trade AS ENTERED (the stored stop base), the one the "% of max loss" stop (T-06)
     #: is compared against and its due-day tighten amount is worked out from. None = no base = T-06 not checked; it
@@ -1041,6 +1044,25 @@ def _value_of(c: _Ctx, rule: Mapping | None, o: _Outcome) -> RuleValue | None:
                      _later(c, lead.trigger_id), beyond=lead.beyond, hits=o.hits)
 
 
+#: ADR-362 (proposed): the reason of a rule that needs the whole trade's money while an expired leg is not settled
+WAITING_SETTLEMENT: Final = f"{P}waiting_settlement"
+_WHOLE_TRADE_MONEY: Final = frozenset(
+    f"{P}{x}" for x in ("missing_pnl", "missing_expiry_pnl", "missing_max_loss", "missing_max_profit"))
+
+
+def _say_waiting(state: StrategyState, ev: Evaluation) -> Evaluation:
+    """While an expired leg waits for its price, every rule and limit row that lacks the whole trade's money gives that
+    one reason in place of "not available" (every rule family passes here; no other reason is touched)."""
+    if not state.waiting_settlement:
+        return ev
+    return dataclasses.replace(
+        ev,
+        results=tuple(dataclasses.replace(r, code=WAITING_SETTLEMENT, slots=())
+                      if isinstance(r, NotChecked) and r.code in _WHOLE_TRADE_MONEY else r for r in ev.results),
+        limits=tuple(dataclasses.replace(x, reason=WAITING_SETTLEMENT, slots=())
+                     if x.reason in _WHOLE_TRADE_MONEY else x for x in ev.limits))
+
+
 def _outcomes(body: Mapping, state: StrategyState, gap_until: str) -> tuple[_Ctx, str | None, list[_Outcome]]:
     replaced = sl.rupee_loss_is_the_stop(body)
     if replaced:  # ADR-330 (5)(a): the plan's one loss stop is the rupee level; T-06 is not a second stop
@@ -1262,8 +1284,8 @@ def evaluate(body: Mapping, state: StrategyState, memory: Mapping[str, Mapping[s
                    _t09_now(c))
     _add_situation_rules(body, state, why, c.stage_name, (results, clear, values), (new, entry_state))
     _add_watch_rules(state, why, c.stage_name, (results, clear, values))
-    return Evaluation(c.stage_name, c.stage, tuple(results), new, tuple(clear), why, values=tuple(values),
-                      limits=limits_now(body, state, results))
+    return _say_waiting(state, Evaluation(c.stage_name, c.stage, tuple(results), new, tuple(clear), why,
+                                          values=tuple(values), limits=limits_now(body, state, results)))
 
 
 def _rule_of(body: Mapping, tid: str) -> str:

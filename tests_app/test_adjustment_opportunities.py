@@ -13,6 +13,7 @@ from typing import Any
 
 import pytest
 import test_adjustment_check as check_test
+from _stand_in_worker import stand_in_worker
 from httpx import ASGITransport, AsyncClient
 from ofo.adjustment.playbook_eval import RuleValue
 from ofo.errors.explanations import BUILT_APPROACH_NAMES
@@ -42,7 +43,7 @@ async def _call(method: str, url: str, body: Any = None, *, user: str | None = N
     from ofo_app.main import create_app  # noqa: PLC0415 - the env must be set first
     from ofo_app.routes.broker import current_user_ref  # noqa: PLC0415
     _reset_engine()
-    app = create_app()
+    app = stand_in_worker(create_app())
     if user is not None:
         app.dependency_overrides[current_user_ref] = lambda: user
     app.dependency_overrides.update(overrides or {})

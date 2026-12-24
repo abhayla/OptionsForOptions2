@@ -25,7 +25,7 @@ export const PLAN_WATCH_NOT_FOUND = 'This strategy was not found, so there is no
 
 const PLAN_STATES = ['planned', 'no_plan', 'paused']
 const SECTIONS = ['plan', 'armed']
-const LINE_STATES = ['watching', 'fired', 'not_applicable', 'not_computable', 'paused']
+const LINE_STATES = ['watching', 'fired', 'not_applicable', 'not_computable', 'paused', 'price_unseen']
 const KINDS = ['target', 'stop', 'credit_stop', 'rule', 'index_exit', 'leg_stop']
 const UNITS = ['pnl_rupees', 'index_points', 'option_price', 'percent', 'rule_unit']
 
@@ -39,7 +39,7 @@ const textOrNull = (v) => { const t = serverSentence(v); return t === undefined 
 const figure = (v) => (v === null || v === undefined ? null : typeof v === 'string' && /^[+-]?\d+(\.\d+)?$/.test(v.trim()) ? v.trim().replace(/^\+/, '') : false)
 
 const empty = (state, text = '') => ({
-  state, text, planState: null, noPlanText: null, armedHeading: null, pausedText: null, asOfText: null,
+  state, text, planState: null, noPlanText: null, armedHeading: null, pausedText: null, asOfText: null, monitoring: null, notCheckedText: null,
   planLines: [], armedLines: [], empty: false,
 })
 
@@ -85,10 +85,14 @@ export function parsePlanWatch(data, id) {
   if (planState !== data.plan_state) console.warn('plan watch: plan_state unreadable')
   if (planState === 'no_plan' && noPlanText === null) return null // ADR-330 (13): the no-plan sentence is the server's; without it the answer is refused (fail closed), not shown empty
   const pausedText = planState === 'paused' ? sentence(data.paused?.text) : null
+  const notCheckedText = text('not_checked_text') // REQ-165 AC-6: the worker has no check of the strategy as it is now
+  // REQ-115 AC-6: the server's own paused badge and reason while the worker is not watching; an object we cannot read says nothing
+  const m = data.monitoring && typeof data.monitoring === 'object' ? { badgeText: sentence(data.monitoring.badge_text), reasonText: sentence(data.monitoring.reason_text) } : null
+  const monitoring = m && m.badgeText !== null ? m : null
   const planLines = lines.filter((l) => l.section === 'plan')
   const armedLines = lines.filter((l) => l.section === 'armed')
   return {
-    state: 'ok', text: '', planState, noPlanText, armedHeading, pausedText, asOfText,
+    state: 'ok', text: '', planState, noPlanText, armedHeading, pausedText, asOfText, monitoring, notCheckedText,
     planLines, armedLines, empty: lines.length === 0,
   }
 }

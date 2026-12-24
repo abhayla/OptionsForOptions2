@@ -131,7 +131,7 @@ from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import Any, Final
 
-from ofo.adjustment import alert_gate, alert_presets, gate_readings, level_watch, monitor_pause
+from ofo.adjustment import alert_gate, alert_presets, exits_now, gate_readings, level_watch, monitor_pause
 from ofo.adjustment import playbook_eval as pe
 from ofo.adjustment import stop_lines as sl
 from ofo.adjustment.preferences import Preferences
@@ -162,7 +162,7 @@ from ofo.settings import calc as settings_calc
 from ofo.timeutil import IST
 
 from ofo_app import adjustment_check as check
-from ofo_app import calc_speeds, feed_bus, monitoring_state, roles, settings_cache
+from ofo_app import calc_speeds, check_results, feed_bus, monitoring_state, roles, settings_cache
 from ofo_app.db_gate import GATE_POLL, GATE_REBUILD, GATE_WRITER, DbGate, held
 from ofo_app.regime_inputs import RegimePerList
 from ofo_app.routes.adjustment import MarketInputs
@@ -201,7 +201,14 @@ class PriceState(enum.Enum):
     MARKET_CLOSED = "market_closed"
     CHECK_FAILED = "check_failed"
     EXPIRY_KIND_UNKNOWN = "expiry_kind_unknown"  # FE2: kind not known and no exit rule can be checked (REQ-115)
+    WAITING_SETTLEMENT = "waiting_settlement"  # ADR-362: no exit rule can be checked until an expired leg settles
+    NO_EXIT_CAN_RUN = "no_exit_can_run"  # ADR-362 (6): the check ran, and none of the trade's exits can run now
     USER_PAUSED = "user_paused"  # A-38: the user paused adjustment checks until a time (module docstring, step 6)
+
+
+#: the pauses of a trade whose check RAN and found no exit that can run now: its other rules are still being checked
+_NO_EXIT: Final = frozenset({PriceState.EXPIRY_KIND_UNKNOWN, PriceState.WAITING_SETTLEMENT,
+                             PriceState.NO_EXIT_CAN_RUN})
 
 
 @dataclass(frozen=True)
@@ -931,6 +938,8 @@ def record_fields(e: alert_gate.Opened | alert_gate.Escalated | alert_gate.Held)
     rv = next((v for v in ev.values if v.rule_id == e.rule_id), None)
     flag = next((r for r in ev.results if isinstance(r, pe.Flag) and r.rule_id == e.rule_id), None)
     trigger, cmp, label, unit = check.record_words(w.body, e.rule_id, rv)
+    if label == check.PLAN_TIME_EXIT_LABEL and getattr(w.tracked, "expired_waiting", ()):  # ADR-362
+        label = check.PLAN_TIME_EXIT_LIVE_LABEL
     t19 = t19_record(trigger or "", cheapest(ctx.state))
     if not t19 and rv is not None and rv.approaches:  # a day rule names its approaches (GC-IC1 1a)
         t19 = {"approach": DAY_APPROACH_SEPARATOR.join(rv.approaches)}
@@ -1098,7 +1107,7 @@ class Worker:
                  margin_of: MarginOf | None = None,
                  before_cycle: Callable[[], Awaitable[None]] | None = None,
                  daily_iv: DailyIvRecorder | None = None,
-                 rest_spot: Callable[[str], Awaitable[SourceReading]] | None = None,
+                 rest_spot: Callable[[str], Awaitable[SourceReading]] | None = None, bus: Any = None,
                  kinds: dict[tuple[str, datetime.date], Any] | None = None) -> None:
         if max_per_cycle < 1:
             raise ValueError("max_per_cycle must be at least 1")
@@ -1133,6 +1142,8 @@ class Worker:
         self._checked_body: dict[int, Any] = {}  # J3: the plan body each strategy's last check ran with
         #: FE2 (FD2 hand-over): strategy -> rule id -> value of each rule its last check evaluated (``rule_readings``)
         self._rule_values: dict[int, dict[str, Decimal]] = {}
+        #: ADR-362 (6): the plan's exits the last check found cannot run now, each with its reason
+        self._exits_off: dict[int, tuple[monitoring_state.ExitOff, ...]] = {}
         self._rule_values_sent: tuple[Any, datetime.datetime | None] = ((), None)
         #: FE2 item 7 (#864): the expiry kind of each (underlying, nearest expiry) the checks use; the lister gives it
         #: the reader (``reader_kinds_kwargs``) so the catalogue is not read per strategy on every re-read
@@ -1144,7 +1155,13 @@ class Worker:
         self._steps: tuple[Decimal, ...] | None = None  # the last good safety-valve steps
         self._want_client = want_client  # a Redis client (the feed bus); None = no wanted-set write
         self._first_report_pending = True  # W-34: until the first cycle ends, the snapshot is written after EACH check
-        self._monitoring = monitoring_state.Publisher(want_client)  # which trades are not watched, why, since when
+        #: where the heartbeat, the monitoring state, the rule readings and each check's result are published; by
+        #: default the want client. The scenario worker gives a bus with NO want client (its feed is its own file)
+        self._bus = want_client if bus is None else bus
+        self._monitoring = monitoring_state.Publisher(self._bus)  # which trades are not watched, why, since when
+        #: REQ-165 AC-6: strategy -> the fingerprint of the inputs its last check was worked out from
+        self._checked_fp: dict[int, str] = {}
+        self._fp_kept: dict[int, tuple[tuple, str | None]] = {}  # strategy -> (the inputs hashed, their fingerprint)
         self._listed: dict[tuple[int, str], tuple] = {}  # (id(provider), underlying) -> (provider, known listings)
         self._token_maps: dict[int, tuple] = {}  # id(provider) -> (provider, option tokens, id -> token)
         self._wants_written: dict[str, tuple[list[int], datetime.datetime]] = {}  # owner -> (tokens, when)
@@ -1298,9 +1315,13 @@ class Worker:
             del self._checked_body[sid]
         for sid in [k for k in self._rule_values if k not in body and k not in unread]:
             del self._rule_values[sid]
+        for sid in [k for k in (*self._checked_fp, *self._fp_kept) if k not in body and k not in unread]:
+            self._checked_fp.pop(sid, None)
+            self._fp_kept.pop(sid, None)
         for sid in [k for k in self.status if k not in body and k not in unread]:
             # FE2 #878: a strategy that left the list is not watched: no ACTIVE entry stays published for it
-            for kept in (self.status, self.paused_reason, self.paused_why, self.user_paused_until, self._owed):
+            for kept in (self.status, self.paused_reason, self.paused_why, self.user_paused_until, self._owed,
+                         self._exits_off):
                 kept.pop(sid, None)
         for sid in [k for k in self._gate_events if k not in body and k not in unread]:  # a plan change keeps them
             gone = self._gate_events.pop(sid)
@@ -1522,10 +1543,10 @@ class Worker:
 
     async def _beat(self, now: datetime.datetime) -> None:
         """ADR-286 / REQ-115 AC-6: the cycle time, for the API's once-a-minute watcher; never raises."""
-        if self._want_client is None:
+        if self._bus is None:
             return
         try:
-            await feed_bus.write_heartbeat(self._want_client, now)
+            await feed_bus.write_heartbeat(self._bus, now)
         except Exception as exc:  # noqa: BLE001 - the watcher then reads stale, which is the point; the cycle goes on
             log.warning("background: writing the heartbeat failed: %s", type(exc).__name__)
             _keep_recent(self.errors, (0, type(exc).__name__))
@@ -1681,15 +1702,51 @@ class Worker:
         kept = self._checked_body.get(w.strategy_id, _GONE)
         return kept is not _GONE and kept != w.body
 
+    def _fingerprint_of(self, w: Watched) -> str | None:
+        """REQ-165 AC-6: the fingerprint of the inputs a check of ``w`` would use now (``check_results.fingerprint``),
+        from the last good reads; None while one of them is not read yet or cannot be hashed. Hashed again only when an
+        input is another object (the list, the reads) or an admin value changed."""
+        prefs, load = self._prefs_of.get(w.user_ref), self._gate_load.get(w.strategy_id)
+        if prefs is None or load is None or self._values is None:
+            return None
+        values = None if self._user_values_read is None else self._user_values.get(w.user_ref)
+        if values is None and self._user_values_read is not None:
+            return None
+        admin = tuple(self._values.get(k) for k in check_results.ADMIN_KEYS)
+        inputs = (w, prefs, load.watches, values)
+        kept = self._fp_kept.get(w.strategy_id)
+        if kept is not None and kept[0][1] == admin and all(a is b for a, b in zip(kept[0][0], inputs, strict=True)):
+            return kept[1]
+        found = check_results.safe_fingerprint(
+            resolved=w.resolved, tracked=w.tracked, entry_facts=w.entry_facts, user_values=values, prefs=prefs,
+            admin=self._values, watches=load.watches, rates=w.charge_rates)
+        self._fp_kept[w.strategy_id] = ((inputs, admin), found)
+        return found
+
+    async def _publish_result(self, sid: int, now: datetime.datetime, speeds: Mapping[str, Decimal],
+                              fingerprint: str | None) -> None:
+        """REQ-165 AC-6: the check just evaluated, stored for the screen to read (never raises)."""
+        if fingerprint is None:
+            return
+        self._checked_fp[sid] = fingerprint
+        ctx = self._gate_ctx[sid]
+        await check_results.write(self._bus, sid, at=now, every=speeds.get(self._style.get(sid, ""), Decimal(0)),
+                                  fingerprint=fingerprint, evaluation=ctx.evaluation, state=ctx.state)
+
     async def _check_unpaused(self, w: Watched, speeds: Mapping[str, Decimal],  # noqa: PLR0911, PLR0915, C901
                               now: datetime.datetime) -> bool:
         """One check at ``now`` of a strategy the user has not paused."""
         sid = w.strategy_id
         provider = self._provider_for(w.feed_owner)
         early = feed_state(provider, now) or (PriceState.LEG_MISSING if w.tracked.contract_gone else None)  # #126
+        fingerprint = self._fingerprint_of(w)
+        # J3 / REQ-165 AC-6: a saved plan, or any other input of the verdict that changed since the last check, is
+        # checked at once, with unchanged prices and inside the style's interval
+        changed = self._plan_changed(w) or (fingerprint is not None and sid in self._checked_fp
+                                            and fingerprint != self._checked_fp[sid])
         if early is None:
             tick = self._tick_key(provider, w, now)
-            if tick is not None and tick == self._tick.get(sid) and not self._plan_changed(w):
+            if tick is not None and tick == self._tick.get(sid) and not changed:
                 self._read_states["NOT_TICKED"] = self._read_states.get("NOT_TICKED", 0) + 1
                 return self._skipped(sid, "not_ticked")  # nothing it depends on ticked: no read, no check (item c)
             read = await self._read_with_either_spot(provider, w, now)  # feed index first, Zerodha's quote second
@@ -1712,7 +1769,6 @@ class Worker:
         tick = None if stand_in else self._tick_key(provider, w, now)
         sig = read.signature(now)
         self._note_index(w, read, now)  # Lane FE: the reading that made it watched is the exits' reading
-        changed = self._plan_changed(w)
         if sig == self._signature.get(sid) and not changed:
             self._tick[sid] = tick
             return self._skipped(sid, "unchanged")
@@ -1755,6 +1811,7 @@ class Worker:
         self._checked_body[sid] = w.body
         _keep_recent(self.checks, (sid, now))
         self._check_passed(sid)
+        await self._publish_result(sid, now, speeds, fingerprint)
         return True
 
     def _check_passed(self, sid: int) -> None:
@@ -1774,7 +1831,7 @@ class Worker:
         as "watched" (``monitoring_state.Publisher``); the paper monitor judges its exits on them, so a trade is called
         watched only on readings the exits can use. No await here: nothing can tick between the read and its note."""
         spot = read.spot
-        if self._want_client is None or spot is None:
+        if self._bus is None or spot is None:
             return
         source = "rest" if getattr(spot.source, "feed_id", "") == REST_INDEX_FEED_ID else "feed"
         underlying = w.tracked.position.underlying
@@ -1947,25 +2004,31 @@ class Worker:
         # the check travels with each rule's sample: the event it confirms takes its words from it (#709 item 7)
         sampled = {rid: (dataclasses.replace(spec, sample=ctx), v)
                    for rid, (spec, v) in gate_readings.readings(ev, stops=sl.plan_exit_rule_ids(w.body)).items()}
-        self._note_rules(w, state, sampled)
+        self._note_rules(w, state, sampled, exits_now.exits_now(w.body, ev, now.astimezone(IST).date()))
         await self._gate_step(w, now, preset, sampled)
         return True
 
-    def _note_rules(self, w: Watched, state: pe.StrategyState,
-                    sampled: Mapping[str, Any]) -> None:
-        """FE2 (FD2 hand-over): keep this check's rule values for ``rule_readings``; and when the expiry kind is not
-        known and NO exit rule of the plan could be checked (every one answers "not checked"), the trade is published
-        paused with ``expiry_kind_unknown``: never shown as watched with no exit that can run (REQ-115 AC-4)."""
+    def _note_rules(self, w: Watched, state: pe.StrategyState, sampled: Mapping[str, Any],
+                    exits: Sequence[exits_now.ExitNow]) -> None:
+        """FE2 (FD2 hand-over): keep this check's rule values for ``rule_readings``. ADR-362 (6): the trade is published
+        watched only when at least one of the plan's exits can really run now (REQ-115 AC-4); each other one is
+        published with its reason, whatever the answer. Paused here says why: the expiry kind is not known, an expired
+        leg waits for its settlement, or neither (``no_exit_can_run``). The paper monitor's own exits (an index exit, a
+        leg stop) are not known here: ``monitoring_state.read_states`` adds them."""
         sid = w.strategy_id
         self._rule_values[sid] = {rid: v for rid, (_spec, v) in sampled.items()
                                   if isinstance(v, Decimal) and v.is_finite()}
-        checked = {rid for rid, (_spec, v) in sampled.items() if v is not None}
-        if state.days_left is None and not checked & sl.plan_exit_rule_ids(w.body):
+        self._exits_off[sid] = tuple(monitoring_state.ExitOff(x.rule_id if x.rule_id in sl.PLAN_EXIT_RULES
+                                                              else x.trigger_id, x.code, x.slots)
+                                     for x in exits if x.code is not None)
+        if not any(x.code is None for x in exits):
+            why = (PriceState.EXPIRY_KIND_UNKNOWN if state.days_left is None else
+                   PriceState.WAITING_SETTLEMENT if state.waiting_settlement else PriceState.NO_EXIT_CAN_RUN)
             self.status[sid] = MonitoringStatus.PAUSED
-            self.paused_reason[sid] = PriceState.EXPIRY_KIND_UNKNOWN
-            self._owed[sid] = PriceState.EXPIRY_KIND_UNKNOWN  # FE3 F1: kept until a check finds an exit that can run
+            self.paused_reason[sid] = why
+            self._owed[sid] = why  # FE3 F1: kept until a check finds an exit that can run
             self.paused_why.pop(sid, None)
-        elif self._owed.get(sid) is PriceState.EXPIRY_KIND_UNKNOWN:  # this check found an exit that can run
+        elif self._owed.get(sid) in _NO_EXIT:  # this check found an exit that can run
             del self._owed[sid]
             self.status[sid] = MonitoringStatus.ACTIVE
             self.paused_reason.pop(sid, None)
@@ -1973,19 +2036,20 @@ class Worker:
     async def _publish_rule_values(self) -> None:
         """Once per cycle (FD2 item 4): every monitored strategy's rule values, when they changed or 10 s have passed
         (the store expires them after an hour); never raises."""
-        if self._want_client is None:
+        if self._bus is None:
             return
         from ofo_app import rule_readings  # noqa: PLC0415 - the bus is optional
         now = self._clock()
         monitored = {w.strategy_id for w in self.monitors}
         values = {(sid, rid): v for sid, d in self._rule_values.items()  # a trade not watched has no current value
-                  if sid in monitored and self.status.get(sid) is MonitoringStatus.ACTIVE for rid, v in d.items()}
+                  if sid in monitored and (self.status.get(sid) is MonitoringStatus.ACTIVE
+                                           or self.paused_reason.get(sid) in _NO_EXIT) for rid, v in d.items()}
         shown = tuple(sorted((k, str(v)) for k, v in values.items()))
         last, sent_at = self._rule_values_sent
         if shown == last and sent_at is not None and (now - sent_at).total_seconds() < monitoring_state.REFRESH_S:
             return
         try:
-            await rule_readings.publish(self._want_client, values, now)
+            await rule_readings.publish(self._bus, values, now)
         except Exception as exc:  # noqa: BLE001 - never stops a cycle; the screens then show no reading
             log.warning("background: publishing the rule values failed: %s", type(exc).__name__)
             return
@@ -2336,7 +2400,7 @@ class Worker:
         monitored = {w.strategy_id for w in self.monitors}  # FE2 review F2: what is not monitored is never published
         await self._monitoring.publish({k: v for k, v in self.status.items() if k in monitored},
                                        self.paused_reason, self.paused_why, self._clock(),
-                                       self._readings, self._market_open_now())
+                                       self._readings, self._market_open_now(), self._exits_off)
 
     def _market_open_now(self) -> bool | None:
         """Lane B1b item 6 (FE4 F7): the worker's ONE market answer of this cycle, carried by the snapshot (its ``at``
@@ -2630,11 +2694,22 @@ async def _serve_scenario() -> int:  # pragma: no cover - the process wiring; ea
     log.info("background: scenario %s (test data, no Kite) for %s", scn.scenario_id, OWNER_REF)
     kinds: dict[tuple[str, datetime.date], Any] = {}  # the worker's record of expiry kinds, shared with its lister
     lister = functools.partial(owner_lister, provider, gate=gate, rates_of=load_charge_rates, kinds=kinds)
-    worker = Worker(kinds=kinds, provider_for=lambda _owner: provider, lister=lister,
+    bus = scenario_bus()  # the screen reads the worker's heartbeat, state and results from the bus (REQ-165 AC-6)
+    worker = Worker(kinds=kinds, provider_for=lambda _owner: provider, lister=lister, bus=bus,
                     clock=scn.clock, settings=cache.at, preferences=preferences, db_gate=gate,
                     side_tasks=(cache.poll_loop,), user_values=user_values, before_cycle=before_cycle)
-    await worker.run()
+    try:
+        await worker.run()
+    finally:
+        if bus is not None:
+            await bus.aclose()
     return 0
+
+
+def scenario_bus() -> Any:
+    """The scenario worker's bus client when the feed mode is ``bus``; None otherwise (no screen can then read it)."""
+    from ofo_app import feed_mode  # noqa: PLC0415
+    return feed_bus.new_client(feed_mode.redis_url()) if feed_mode.feed_mode() == feed_mode.BUS else None
 
 
 async def _serve_live() -> int:  # pragma: no cover - the process wiring; each part is tested on its own

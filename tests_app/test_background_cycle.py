@@ -131,10 +131,14 @@ def _tracked(scn) -> Tracked:
                    Decimal(scn.data["position"]["booked_pnl"]), None, adjustments_used=0)
 
 
+#: the same plan with one exit that can run (a rupee stop far away): a trade reads watched only with one (ADR-362 (6))
+ONE_EXIT = {**NO_RULES, "guards": {"loss_stop_rupees": "9000000"}}
+
+
 def _watched(scn, n: int = 1) -> list[background.Watched]:
     t = _tracked(scn)
     regime = regime_inputs.in_scenario(scn, "NIFTY")  # what the lister reads once per underlying (ADR-280)
-    return [background.Watched("owner", FIRST_ID + i, t, NO_RULES, True, "owner", None, None,
+    return [background.Watched("owner", FIRST_ID + i, t, ONE_EXIT, True, "owner", None, None,
                                resolved=None, regime=regime) for i in range(n)]
 
 
@@ -1199,7 +1203,8 @@ async def test_a_recorded_write_is_logged_and_its_stored_memory_is_the_next_chec
     async def recorder(_w, _state, _prefs=None):
         seen.append(1)
         return background.Recorded({"T-01": 7}, stored)
-    w = _worker(prov, _watched(scn), now, recorder)
+    # no exit in the plan: a rupee stop has a memory of its own, and this stand-in stores none for it
+    w = _worker(prov, [dataclasses.replace(x, body=NO_RULES) for x in _watched(scn)], now, recorder)
     await w.cycle()
     assert w._memory[FIRST_ID] == (0, stored.memory)  # (starting point, memory), ADR-258
     assert any("record=7" in r.getMessage() for r in caplog.records)
