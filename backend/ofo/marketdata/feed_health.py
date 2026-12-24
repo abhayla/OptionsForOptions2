@@ -393,6 +393,9 @@ class QuoteBook:
         self._parked: dict[str, BookEntry] = {}
         # ids whose entry was made ONLY by ``seed_close`` (no live tick yet): never read while the market is open
         self._seeded: set[str] = set()
+        # released while the market was closed, with that closed spell's close: the figure stays readable for THAT spell
+        # only (#701 item 17): nothing re-sends a last close before the open
+        self._kept: dict[str, datetime.datetime] = {}
         # Lane N review M1: a book made while a store is configured does not freeze a post-close frame (step 3/4 of
         # ``_figure``) until its first seed attempt ended, whatever its result
         self._awaiting_seed = _SEED_EXPECTED
@@ -403,19 +406,53 @@ class QuoteBook:
         "The platform keeps each contract's last price TIME (never the price) after its subscription ends")."""
         self._parked.pop(instrument_id, None)
         self._seeded.discard(instrument_id)
+        self._kept.pop(instrument_id, None)
         self._end(instrument_id, self._entries.pop(instrument_id, None))
 
-    def park(self, instrument_id: str) -> None:
+    def park(self, instrument_id: str, now: datetime.datetime | None = None) -> None:
         """Like ``remove`` (unreadable at once, time kept), but the quote can come back with ``restore`` while the
         vendor subscription was never actually dropped: a quiet contract would otherwise read 'no price' until it
-        next changes."""
+        next changes.
+
+        Released while the market is closed (``now``), the entry is NOT parked: the last close is not a stale price
+        (ADR-200 (2), ADR-212), so it stays readable until the open; never read once the market is open or in a later
+        closed spell (``_hidden``), then dropped (``expire_kept``); the first live tick makes it an ordinary entry
+        again. A price released while the market is open is parked as before: it never becomes a close."""
+        if now is not None:
+            self.expire_kept(now)
+        spell = last_close(now) if now is not None and self.feed.market_closed(now) else None
+        if spell is not None and instrument_id in self._entries:
+            self._kept[instrument_id] = spell
+            self._end(instrument_id, self._entries[instrument_id])
+            return
         entry = self._entries.pop(instrument_id, None)
         self._seeded.discard(instrument_id)
         if entry is not None:
             self._parked[instrument_id] = entry
         self._end(instrument_id, entry)
 
+    def expire_kept(self, now: datetime.datetime) -> None:
+        """Drop every kept close whose closed spell is over (the market opened; its time stays kept), so the book never
+        collects released contracts. Called with the provider's own clock only, never by a read."""
+        if not self._kept:
+            return
+        spell = last_close(now) if self.feed.market_closed(now) else None
+        for instrument_id in [i for i, kept in self._kept.items() if kept != spell]:
+            del self._kept[instrument_id]
+            self._seeded.discard(instrument_id)
+            self._end(instrument_id, self._entries.pop(instrument_id, None))
+
+    def _hidden(self, instrument_id: str, now: datetime.datetime) -> bool:
+        """True when the entry must not be read at ``now``: a stored or kept close outside its closed market."""
+        closed = self.feed.market_closed(now)
+        if instrument_id in self._seeded and not closed:
+            return True
+        spell = self._kept.get(instrument_id)
+        return spell is not None and (not closed or last_close(now) != spell)
+
     def restore(self, instrument_id: str) -> None:
+        if instrument_id in self._kept:  # held again: the entry never left, its time is its own quote's
+            self._ended_times.pop(instrument_id, None)
         entry = self._parked.pop(instrument_id, None)
         if entry is not None and instrument_id not in self._entries:
             self._entries[instrument_id] = entry
@@ -442,16 +479,20 @@ class QuoteBook:
 
     def update_parked(self, quote: NormalizedQuote, depth: Depth | None = None,
                       day_stats: DayStats | None = None) -> bool:
-        """A tick for a released instrument whose unsubscribe is not out yet: kept for ``restore``, never readable.
-        False when the instrument is not parked."""
-        if quote.instrument_id not in self._parked:
+        """A tick for a released instrument whose unsubscribe is not out yet: a parked one is kept for ``restore``,
+        never readable; a kept close (released while closed) takes it, as Kite will not send it again. False when the
+        instrument is neither."""
+        iid = quote.instrument_id
+        held = self._entries if iid in self._kept else self._parked
+        if iid not in held:
             return False
-        self._parked[quote.instrument_id] = _next_entry(self._parked[quote.instrument_id], quote, depth, day_stats)
+        held[iid] = _next_entry(held[iid], quote, depth, day_stats)
         return True
 
     def update(self, quote: NormalizedQuote, depth: Depth | None = None, day_stats: DayStats | None = None) -> None:
         parked = self._parked.pop(quote.instrument_id, None)
         self._seeded.discard(quote.instrument_id)  # the first live tick wins: the entry is live from here
+        self._kept.pop(quote.instrument_id, None)
         self._ended_times.pop(instrument_id := quote.instrument_id, None)  # held again: the quote itself speaks
         self._entries[instrument_id] = _next_entry(self._entries.get(instrument_id) or parked, quote, depth, day_stats)
 
@@ -468,7 +509,10 @@ class QuoteBook:
         if not self.feed.market_closed(now) or iid in self._parked:
             return False
         e = self._entries.get(iid)
-        return self._seed_held(e, quote) if made_by_the_close(quote) else self._seed_after(e, quote)
+        taken = self._seed_held(e, quote) if made_by_the_close(quote) else self._seed_after(e, quote)
+        if taken and self._kept.pop(iid, None) is not None:
+            self._seeded.add(iid)  # a later spell's stored close: readable while closed, like any seeded entry
+        return taken
 
     def _seed_held(self, e: BookEntry | None, quote: NormalizedQuote) -> bool:
         """``seed_close`` for a frame made by the close: the contract's close frame (``_figure`` steps 2 and 4)."""
@@ -521,7 +565,7 @@ class QuoteBook:
 
     def get(self, instrument_id: str, now: datetime.datetime) -> NormalizedQuote | None:
         e = self._entries.get(instrument_id)
-        if not e or (instrument_id in self._seeded and not self.feed.market_closed(now)):
+        if not e or self._hidden(instrument_id, now):
             return None
         frame = self._frame(instrument_id, e, now)
         if frame is None:  # the last close is still being read (``awaiting_seed``)
@@ -556,7 +600,7 @@ class QuoteBook:
         not AVAILABLE (ADR-330 (39)). Lane N A2: an ORDER input, so it reads the latest frame and only while the
         market is open; closed, the health is STALE and it is None (never a price from a frame the screen hides)."""
         e = self._entries.get(instrument_id)
-        if e is None or e.depth is None:
+        if e is None or e.depth is None or self._hidden(instrument_id, now):
             return None
         quote = with_feed_health(e.quote, self.feed.quote_health(e.quote, now))
         return e.depth if quote.health is DataHealth.AVAILABLE else None
@@ -569,7 +613,7 @@ class QuoteBook:
         not sound). NEVER an order input: the Execute price reads ``latest_depth``, which stays AVAILABLE-only."""
         from ofo.marketdata.quote import planning_price_usable  # noqa: PLC0415 - one rule, read where it is used
         e = self._entries.get(instrument_id)
-        if e is None or not self.feed.market_closed(now):
+        if e is None or not self.feed.market_closed(now) or self._hidden(instrument_id, now):
             return None
         # the SAME frame ``get`` serves (``_frame``): a depth price never comes from a later frame than the quote's
         frame = self._frame(instrument_id, e, now)
@@ -585,7 +629,7 @@ class QuoteBook:
         ltp packet (or a zero index packet) that carries no day fields. Lane N A2: closed market -> FEED_NOT_HEALTHY
         (STALE), so no day value of a later frame shows; the closed-market display reads ``depth_after_close``."""
         e = self._entries.get(instrument_id)
-        if e is None:
+        if e is None or self._hidden(instrument_id, now):
             return DayStatsAnswer.unavailable(NOT_HELD)
         if with_feed_health(e.quote, self.feed.quote_health(e.quote, now)).health is not DataHealth.AVAILABLE:
             return DayStatsAnswer.unavailable(FEED_NOT_HEALTHY)
@@ -594,7 +638,6 @@ class QuoteBook:
         return DayStatsAnswer(e.day_stats)
 
     def quotes(self, now: datetime.datetime) -> list[NormalizedQuote]:
-        closed = self.feed.market_closed(now)
         frames = [self._frame(iid, e, now) for iid, e in list(self._entries.items())
-                  if closed or iid not in self._seeded]
+                  if not self._hidden(iid, now)]
         return [with_feed_health(f.quote, self.feed.quote_health(f.quote, now)) for f in frames if f is not None]
