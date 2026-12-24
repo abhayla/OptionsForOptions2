@@ -1857,9 +1857,10 @@ const pricesStamp = computed(() => {
 const leaveGuard = useLeaveBuilder({
   role: 'builder',
   unsaved: () => unsavedNow.value,
-  snapshot: () => (legs.value.length
+  // issue 918: a running trade is held with no legs too (every leg staged for removal is still a pending change)
+  snapshot: () => (legs.value.length || paper.value
     ? { legs: legs.value, openStrategy: openStrategy.value, savedId: savedId.value, savedRevision: savedRevision.value, shapeName: shapeName.value,
-      paperId: paper.value ? (paper.value.book?.strategy_id ?? paper.value.id) : null, netKey: paper.value ? netKeyOf(paper.value.net) : null, fills: paperFills.value, addedDraft }
+      paperId: paper.value ? (paper.value.book?.strategy_id ?? paper.value.id) : null, netKey: paper.value ? netKeyOf(paper.value.net) : null, pendingCount: paper.value ? unsavedNow.value : null, fills: paperFills.value, addedDraft }
     : null),
 })
 </script>

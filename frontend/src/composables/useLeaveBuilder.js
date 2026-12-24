@@ -62,6 +62,7 @@ export function useLeaveBuilder({ role, unsaved = () => 0, snapshot = () => null
       return true
     }
     if (BUILDER_ROUTES.includes(name) || name === CHAIN_ROUTE || hold.held === null) return true
+    if (hold.count === 0) { hold.clear(); return true } // a running trade with nothing staged: nothing to lose
     if (!(await ask(hold.count, isRunningTrade(hold.held)))) return false
     hold.clear()
     return true

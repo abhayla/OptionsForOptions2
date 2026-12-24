@@ -10,14 +10,15 @@ import { defineStore } from 'pinia'
 export const netKeyOf = (net) => (Array.isArray(net) ? net.map((l) => `${l.contract_id}|${l.action}|${l.lots}`) : null)
 
 export const useBuilderHold = defineStore('builderHold', () => {
-  /** null, or { legs, openStrategy, savedId, savedRevision, shapeName, paperId, netKey, fills, addedDraft } (copies); addedDraft = the ?draft= text already added to these legs (F3). */
+  /** null, or { legs, openStrategy, savedId, savedRevision, shapeName, paperId, netKey, pendingCount, fills, addedDraft } (copies); addedDraft = the ?draft= text already added to these legs (F3). */
   const held = ref(null)
-  const count = computed(() => held.value?.legs.length ?? 0)
+  /** What leaving would lose: a running trade's pending changes (issue 918), else the held legs. */
+  const count = computed(() => held.value?.pendingCount ?? held.value?.legs.length ?? 0)
 
-  /** Hold what the builder shows. No legs holds nothing (and drops an older hold). */
+  /** Hold what the builder shows. No legs and no pending change holds nothing (and drops an older hold). */
   function hold(snapshot) {
     const legs = Array.isArray(snapshot?.legs) ? snapshot.legs.map((l) => ({ ...l })) : []
-    if (!legs.length) {
+    if (!legs.length && !(snapshot?.pendingCount > 0)) {
       held.value = null
       return
     }
@@ -29,6 +30,7 @@ export const useBuilderHold = defineStore('builderHold', () => {
       shapeName: snapshot.shapeName ?? null,
       paperId: snapshot.paperId ?? null,
       netKey: snapshot.netKey ?? null,
+      ...(Number.isInteger(snapshot.pendingCount) ? { pendingCount: snapshot.pendingCount } : {}), // a running trade only
       fills: Array.isArray(snapshot.fills) ? [...snapshot.fills] : [], // Drafts Mode: the keys of the legs that were the book's own fills (N-37)
       addedDraft: snapshot.addedDraft ?? null,
     }

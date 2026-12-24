@@ -96,6 +96,53 @@ describe('D-N11 the leave question on the real path', () => {
   })
 })
 
+describe('issue 918: every leg of a running trade staged for removal', () => {
+  async function binAll() {
+    await openBuilder({ strategy: '63' })
+    while (w.findAll('[data-testid="remove-leg"]').length) {
+      await w.findAll('[data-testid="remove-leg"]')[0].trigger('click')
+      await flushPromises()
+    }
+    expect(builder().legs).toHaveLength(0)
+    return builder().pendingOrders.length
+  }
+  const question = (n) => `Leave the builder? The ${n} pending change${n === 1 ? '' : 's'} will be lost.`
+
+  it('the builder asks about the pending changes, never an unsaved leg', async () => {
+    const n = await binAll()
+    expect(n).toBeGreaterThan(0)
+    const nav = router.push({ name: 'settings-profile' })
+    await flushPromises()
+    expect(t(w, 'leave-question').text()).toBe(question(n))
+    await t(w, 'leave-stay').trigger('click')
+    await nav
+  })
+
+  it('after the Option Chain trip and Back the removal is still staged, and the chain page counts the changes', async () => {
+    const n = await binAll()
+    await router.push({ name: 'market-option-chain' })
+    await flushPromises()
+    const nav = router.push({ name: 'settings-profile' })
+    await flushPromises()
+    expect(t(w, 'leave-question').text()).toBe(question(n))
+    await t(w, 'leave-stay').trigger('click')
+    await nav
+    router.back()
+    await flushPromises()
+    await flushPromises()
+    expect(builder().legs).toHaveLength(0)
+    expect(builder().pendingOrders).toHaveLength(n)
+  })
+
+  it('a running trade with nothing staged is not asked about on the chain page', async () => {
+    await openBuilder({ strategy: '63' })
+    await router.push({ name: 'market-option-chain' })
+    await flushPromises()
+    await router.push({ name: 'settings-profile' })
+    expect(router.currentRoute.value.name).toBe('settings-profile')
+  })
+})
+
 describe('N-37 a restored edit keeps the paper fills as they were: nothing reads "Your price, typed"', () => {
   const lines = () => w.findAll('[data-testid="leg-row"]').map((r) => r.text())
   it('N37 remove one leg, Option Chain, Back; the book is read again with newer price times: no typed line, the price lines equal the ones before the trip', async () => {
