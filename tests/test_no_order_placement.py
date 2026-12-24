@@ -88,6 +88,9 @@ PRIVATE_ALLOWED: dict[str, tuple[frozenset[str], str]] = {
                                 "the tracking screen's own market read, reused so both screens price alike"),
     "ofo_app/entitlement_store.py": (frozenset({"ofo.entitlements.ledger._restore"}),
                                      "rebuilds a ledger from stored rows (the ledger's own restore)"),
+    "ofo_app/db.py": (frozenset({"asyncpg.connect_utils._cancel"}),
+                      "sends the database's cancel request for an abandoned statement on a task of its own; "
+                      "asyncpg has no public call that survives aborting the connection (pinned 0.31.0)"),
 }
 
 PLACEMENT_PATH = re.compile(r"^/(orders|gtt)(/|$)")

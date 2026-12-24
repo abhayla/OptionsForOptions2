@@ -47,7 +47,7 @@ async def active_body(db: Any, user_ref: str, strategy_type: str) -> Mapping:
 # A trade's own rules are its plan copy (ADR-245, ADR-330 (11)): the alerts watched on it, over the user's settings.
 _PLANS = text("SELECT p.body::text FROM public.strategy_adjustment_plans p "
               "JOIN public.strategies s ON s.id = p.strategy_id "
-              "WHERE s.user_ref = :user_ref AND s.status <> 'closed' ORDER BY p.strategy_id")
+              "WHERE s.user_ref = :user_ref AND s.deleted_at IS NULL AND s.status <> 'closed' ORDER BY p.strategy_id")
 
 
 def _own(body: Mapping) -> Mapping:
@@ -81,8 +81,8 @@ def _found(basis: str, percent: Mapping, delta: Mapping,
     """The conflicts with these alerts, each marked when only the expiry-day tightening makes it."""
     def at(tighten: bool) -> list[roll_check.Conflict]:
         return roll_check.conflicts(basis, percent, delta, alerts_for(tighten=tighten))
-    plain = {(c.kind, c.alert) for c in at(False)}
-    return [dataclasses.replace(c, expiry_day=(c.kind, c.alert) not in plain) for c in at(True)]
+    plain = {(c.kind, c.alert, c.points) for c in at(False)}
+    return [dataclasses.replace(c, expiry_day=(c.kind, c.alert, c.points) not in plain) for c in at(True)]
 
 
 def _trade_conflict(values: Mapping, body: Mapping, key: str, level: Decimal | None) -> roll_check.Conflict | None:
@@ -146,7 +146,23 @@ async def preference_conflict(db: Any, user_ref: str, key: str) -> tuple[roll_ch
     return None
 
 
-async def playbook_conflicts(db: Any, user_ref: str, body: Mapping) -> list[roll_check.Conflict]:
-    """Every conflict between the alerts of a playbook (or a trade's own rules) being saved and the roll setting in
-    force over them (a trade's own settings before the user's)."""
-    return _in_force(await user_preferences_store.values_for(db, user_ref), body, await index_level(db))
+async def playbook_conflicts(db: Any, user_ref: str, body: Mapping,
+                             before: Mapping | None = None) -> list[roll_check.Conflict]:
+    """What refuses a save of these alerts (a playbook or a trade's own rules) under the roll setting in force over
+    them (a trade's own settings before the user's). With no ``before`` (made active): every conflict. Over rules being
+    edited: only a clash that is new or deeper, slot by slot (``roll_check.worsened``)."""
+    values = await user_preferences_store.values_for(db, user_ref)
+    level = await index_level(db)
+    if before is None:
+        return _in_force(values, body, level)
+    days = roll_check.days_of((before, body))
+    return roll_check.worsened(_clashes(values, before, days, level), _clashes(values, body, days, level))
+
+
+def _clashes(values: Mapping, body: Mapping, days: Mapping, level: Decimal | None) -> dict:
+    values = _effective(values, body)
+    basis = BASIS_CODES.get(values[prefs.ROLL_BASIS])
+    if basis is None:
+        return {}
+    rolls = _percent(values) if basis == ROLL_MARKET_PERCENT else _delta(values)
+    return roll_check.clashes(basis, rolls, body, days, level)

@@ -225,8 +225,8 @@ refuse_real_exit = refuse_real_position  # the I-158 name (tracking exit, tests)
 
 
 def bare_grown(stored: Sequence[Any], new: Sequence[Any], terms: Any) -> dict[Any, int]:
-    """ADR-330 (71), the one rule, used by paper's refusal and a record's warning: {option type: bare sold units after}
-    for each type where an order that sells out bought lots leaves more sold units bare than BOTH before it AND the
+    """ADR-330 (71), the one rule, used by paper's refusal and a record's warning:
+    {(option type, sold expiry): bare sold units after} for each such group (the engine's one count) where an order that sells out bought lots leaves more sold units bare than BOTH before it AND the
     same order without those sales. Empty when nothing grows, or a future leg makes it uncountable."""
     from ofo.engine.extremes import naked_sold  # noqa: PLC0415
 
@@ -234,7 +234,7 @@ def bare_grown(stored: Sequence[Any], new: Sequence[Any], terms: Any) -> dict[An
     after, was, without = (naked_sold(rows, terms) for rows in ([*stored, *new], stored, kept))
     if after is None or was is None or without is None:
         return {}
-    return {k: after[k] for k in after if after[k] > max(was[k], without[k])}
+    return {k: after[k] for k in after if after[k] > max(was.get(k, 0), without.get(k, 0))}
 
 
 def cannot_be_traded(state: str, contract: tuple, at: Any) -> bool:
@@ -296,7 +296,8 @@ async def refuse_sold_left_bare(db: Any, user_ref: str, strategy_id: int, book: 
     if not grew:
         return
     net = [p for p in net_positions([r.order.as_paper() for r in book], {}).positions if p.instrument_id not in dead]
-    bare = [p.instrument_id for p in net if p.net_quantity < 0 and terms[p.instrument_id].instrument in grew]
+    bare = [p.instrument_id for p in net if p.net_quantity < 0
+            and (terms[p.instrument_id].instrument, terms[p.instrument_id].expiry) in grew]
     raise StrategyRefused("paper_exit_leaves_sold_bare", Failure.CONFLICT,
                           message=render("paper_exit_leaves_sold_bare", legs=tuple(str(names[c]) for c in bare)))
 
