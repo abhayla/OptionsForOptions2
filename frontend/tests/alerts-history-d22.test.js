@@ -95,6 +95,6 @@ describe('issue 758: History is one list, newest first', () => {
     answers['GET /paper/alerts/records'] = () => Promise.resolve({ data: { records: [SETTLED, STOP] } }) // 24 Nov 15:30, 23 Nov 11:21
     answers['GET /alerts/answered'] = () => Promise.resolve({ data: { items: [{ id: 9, strategy_id: 160, strategy_name: '"Condor C3"', kind: 'loss_stop', text: 'Loss reaches the plan stop', fired_at: '2026-11-24T04:00:00Z', fired_line: 'Fired at 09:30', closed_reason: null, answer_label: 'Continue', answered_at: '2026-11-24T04:01:00Z' }] } })
     const w = await mountAt('/alerts/history')
-    expect(w.findAll('[data-testid="alerts-history-list"] > li').map((n) => n.attributes('data-testid'))).toEqual(['record-row', 'answered-row', 'record-row'])
+    expect(w.findAll('[data-testid="alerts-one-list"] > li').map((n) => n.attributes('data-testid'))).toEqual(['record-row', 'answered-row', 'record-row'])
   })
 })

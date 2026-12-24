@@ -171,7 +171,7 @@ onMounted(loadTab)
       </template>
       <h2 v-if="alertHistory.parts && !paperRecords.parts" class="mb-2 text-sm font-semibold text-ink-muted" data-testid="alerts-records-heading">Stops and expiry settlements</h2>
       <h2 v-if="!alertHistory.parts && paperRecords.parts" class="mb-2 text-sm font-semibold text-ink-muted" data-testid="alerts-answered-heading">Answered alerts</h2>
-      <ul v-if="historyRows.length" class="divide-y divide-line overflow-hidden rounded-lg border border-line bg-surface" data-testid="alerts-history-list">
+      <ul v-if="historyRows.length" class="divide-y divide-line overflow-hidden rounded-lg border border-line bg-surface" data-testid="alerts-one-list">
         <template v-for="row in historyRows" :key="row.key">
           <li v-if="row.h" class="px-4 py-3 hover:bg-surface-muted" data-testid="answered-row">
             <p class="font-medium" data-testid="answered-strategy">{{ plainName(row.h.strategy_name) ?? `Strategy ${row.h.strategy_id}` }}</p>
