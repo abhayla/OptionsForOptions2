@@ -5,20 +5,24 @@ and, to bring it to 0, the lots of the nearest-ATM option of the needed type or 
 Decimal, rounded to whole lots, the remaining delta after rounding stated)". Sensibull study catalogue-raw line 55
 (per-leg delta and a Total).
 
-The per-unit deltas come from the caller, read from the ONE engine (``ofo.engine.model`` Greeks, the same per-option
-figures the chain rows carry); nothing here prices an option. Net delta = sum over legs of (+1 BUY / -1 SELL) x lots x
+The per-unit deltas come from the caller, UNROUNDED, read from the ONE engine (``ofo.engine.model`` Greeks); nothing
+here prices an option. Net delta = sum over legs of (+1 BUY / -1 SELL) x lots x
 lot size x the leg's per-unit delta, in index points per point (the Greeks total's unit).
 
 Answer states: every leg has a delta -> the figures; a leg with no delta (no IV) -> ``NotKnown`` naming that leg (never
-0); the ATM option's delta not known or 0 -> the option figure is None and the future figure still given; a lot size
-below 1 -> ValueError. Lots are SIGNED: positive = held long, negative = held short (a figure, never an instruction).
-Rounding: to the nearest whole lot, halves away from zero (``ROUND_HALF_UP`` on the magnitude).
+0); the ATM option's delta not known or 0 (0.0000 at 4 dp) -> the option figure is None and the future figure still
+given; a lot size below 1 -> ValueError. Lots are SIGNED: positive = held long, negative = held short (a figure, never
+an instruction).
+Rounding: lots to the nearest whole lot, halves away from zero (``ROUND_HALF_UP`` on the magnitude); each delta once,
+to 4 dp, on the answer.
 """
 from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
 from decimal import ROUND_HALF_UP, Decimal
+
+from ofo.engine.position import round_greek, round_greek_total
 
 _SIGN = {"BUY": Decimal(1), "SELL": Decimal(-1)}
 FUTURE_DELTA = Decimal(1)  # an index future moves one point per index point
@@ -68,11 +72,12 @@ def figures(legs: Sequence[LegDelta], lot: int, atm_ce_delta: Decimal | None,
             return NotKnown(leg.ref)
         net += _SIGN[leg.side] * leg.lots * lot * leg.delta
     need = -net
-    option_type = "CE" if need >= 0 else "PE"
+    option_type = "CE" if round_greek_total(need) >= 0 else "PE"  # a net shown as 0 is 0, whatever its float remainder
     unit = atm_ce_delta if option_type == "CE" else atm_pe_delta
     option = None
-    if unit is not None and unit != 0:
+    if unit is not None and round_greek(unit) != 0:  # a delta shown as 0.0000 is 0; the figures use it unrounded
         n = _lots(need, unit * lot)
-        option = Hedge(n, net + n * lot * unit)
+        option = Hedge(n, round_greek_total(net + n * lot * unit))
     f = _lots(need, FUTURE_DELTA * lot)
-    return Figures(net, option_type, option, Hedge(f, net + f * lot * FUTURE_DELTA))
+    return Figures(round_greek_total(net), option_type, option,
+                   Hedge(f, round_greek_total(net + f * lot * FUTURE_DELTA)))

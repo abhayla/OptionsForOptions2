@@ -101,6 +101,9 @@
                 <dd class="font-semibold" :data-testid="`paper-${f.id}`">{{ pnlText(f.value(g)) }}</dd>
                 <p v-if="f.value(g) === null && f.reason(g) && !quiet(f.reason(g))" class="text-xs text-ink-muted" :data-testid="`paper-${f.id}-reason`">{{ f.reason(g) }}</p>
                 <p v-if="f.id === 'max-profit' && g.extremesBasis && g.maxProfit !== null && g.state === 'PAUSED'" class="max-w-xs text-xs text-ink-muted" data-testid="paper-max-profit-basis">{{ g.extremesBasis }}</p>
+                <p v-if="f.id === 'max-profit' && g.maxProfit !== null && g.maxProfitNote" class="max-w-xs text-xs text-ink-muted" data-testid="paper-max-profit-note">{{ g.maxProfitNote }}</p>
+                <!-- ADR-341: a Max Loss above zero says what it is, in the server's sentence; not while the list is stale -->
+                <p v-if="f.id === 'max-loss' && g.worstText && !stale" class="max-w-xs text-xs text-ink-muted" data-testid="paper-worst-result">{{ g.worstText }}</p>
               </div>
               <button type="button" class="rounded border border-line px-2 py-1" :aria-pressed="!!greeksOpen[g.id]" :data-testid="`greeks-toggle-${g.id}`" @click="greeksOpen = { ...greeksOpen, [g.id]: !greeksOpen[g.id] }">Greeks</button>
             </dl>
@@ -171,7 +174,7 @@
             </div>
             <!-- P10 (ADR-330 (13)): the Plan watch of an open strategy; it re-reads on this list's own good-read token -->
             <MonitoringBadge v-if="g.openCount" :entry="monitoring.entryOf(g.id)" class="mt-2" />
-            <PlanWatch :strategy-id="g.id" :read-tick="goodReadToken" :stale="stale" :view="g.openCount ? planViews.get(String(g.id)) ?? null : undefined" :closed="!g.openCount" compact class="mt-2" />
+            <PlanWatch :strategy-id="g.id" :unwatched="unwatched(g.id)" :read-tick="goodReadToken" :stale="stale" :view="g.openCount ? planViews.get(String(g.id)) ?? null : undefined" :closed="!g.openCount" compact class="mt-2" />
             <PaperStops v-if="stopsOpen[g.id] && isActionableKind({ position_kind: gk(g) })" :kind="gk(g)" :strategy-id="g.id" :underlying="g.underlying" :legs="stopLegs(g)" :leg-names="legNamesOf(g)" :good-read-token="goodReadToken" @changed="onStopsChanged" />
           </template>
         </div>
@@ -212,7 +215,7 @@ import ExitButton from '@/components/strategy/ExitButton.vue'
 import { usePaperRefresh } from '@/lib/usePaperRefresh'
 import { EXITED_NOW_LABEL, HELD_TO_EXPIRY_LABEL } from '@/lib/paperDrafts'
 import { KIND_UNREAD_LINE, REAL_ROW_TEXT, REAL_STORED_NOT_REFRESHED_TEXT, isActionableKind, recordLineOf } from '@/lib/positionKind'
-import { PAPER_CHANGED_ELSEWHERE_TEXT, PAPER_PLACED_NOT_REFRESHED_TEXT, PAPER_STATE, PAPER_UNKNOWN_TEXT, addToPaper, paperPostOutcome } from '@/lib/tracking'
+import { PAPER_CHANGED_ELSEWHERE_TEXT, PAPER_PLACED_NOT_REFRESHED_TEXT, PAPER_STATE, PAPER_UNKNOWN_TEXT, addToPaper, exitStopLines, paperPostOutcome } from '@/lib/tracking'
 import { addLockIds, onAddLocksChanged, sameLock, adoptedExitLock, bookOfPositions, decideLock, dropExitLock, dropOrderKey, exitLockFor, exitLockIds, exitUnitsOf, expectedKeyOf, canPersistLocks, lockPersisted, LOCK_STORAGE_REFUSED_TEXT, lockDecidedElsewhere, onExitLocksChanged, orderKeyFor, saveExitLock, sentNow } from '@/lib/unknownLocks'
 import { useRouter } from 'vue-router'
 import { signOf } from '@/lib/chartCard'
@@ -231,8 +234,8 @@ const compactReasons = (g) => {
   const keep = pausedOnce(out.map((o) => o.text))
   return out.filter((o) => !quiet(o.text)).filter((o, i) => keep.includes(o.text) && out.findIndex((x) => x.text === o.text) === i)
 }
-const props = defineProps({ compact: { type: Boolean, default: false }, headlineAbove: { type: Boolean, default: false }, exitOnlyFor: { type: String, default: null }, exitAlertId: { type: Number, default: null }, noticeUp: { type: Boolean, default: false }, only: { type: String, default: null } })
-const emit = defineEmits(['summary', 'exit-closed', 'exit-done', 'exit-placed', 'exit-not-opened'])
+const props = defineProps({ compact: { type: Boolean, default: false }, headlineAbove: { type: Boolean, default: false }, exitOnlyFor: { type: String, default: null }, exitAlertId: { type: Number, default: null }, exitLeg: { type: Number, default: null }, noticeUp: { type: Boolean, default: false }, only: { type: String, default: null } })
+const emit = defineEmits(['summary', 'exit-closed', 'exit-done', 'exit-placed', 'exit-read-stored', 'exit-not-opened'])
 let exitForPending = props.exitOnlyFor
 // GC-TRACK1 k27: the OPEN leg count; an unreadable open_count shows nothing (never the total). "open" only when closed ones exist.
 const legsText = (g) => {
@@ -318,6 +321,7 @@ const heldTotals = ref(null) // ADR-330 (80): the server's "Held at my broker P&
 const showClosed = ref(false)
 const shown = computed(() => visibleGroups(items.value ?? [], showClosed.value))
 const listed = computed(() => shown.value.filter(inFilter)) // ADR-330 (80): the cards the Positions filter draws
+const unwatched = (id) => monitoring.entryOf(id)?.watch_state !== 'active' // no answer yet = not watched (issue 627)
 const monitoring = useMonitoringState(() => shown.value.filter((g) => g.openCount).map((g) => g.id)) // Lane Y item 1: one read for every open row
 const errorParts = ref(null)
 // D-05 r3: a failed or unreadable refresh with a list on screen: figures paused, no exit from old prices
@@ -536,6 +540,7 @@ function openStopsFromLink() {
 const cards = {} // the drawn card element of each group, by strategy id (a function ref)
 const scrollTo = ref(null) // the strategy id whose card is scrolled to once it is drawn
 watch(scrollTo, (id) => { if (id !== null) { cards[id]?.scrollIntoView?.({ block: 'start' }); scrollTo.value = null } }, { flush: 'post' })
+const isExitLeg = (contractId) => props.exitLeg === null || String(contractId) === String(props.exitLeg)
 function openExitFromLink(id) {
   if (id === null) return // no new request: an earlier note stays until the user leaves
   linkedId.value = id
@@ -545,7 +550,7 @@ function openExitFromLink(id) {
     const g = (items.value ?? []).find((x) => isOpenGroup(x) && String(x.id) === id)
     if (!g) { return openRealExit(id) } // no open paper group: a REAL position has no paper book, its legs are its saved plan's (R1: the exit is stored as a record)
     if (g && !isActionableKind({ position_kind: gk(g) })) { exitRec.note(id, g.positionKindText ?? KIND_UNREAD_LINE); return } // fail closed: the link and the alert door obey the same gate as the buttons
-    const rows = g ? g.positions.filter(canExit) : []
+    const rows = g ? g.positions.filter((p) => canExit(p) && isExitLeg(p.contractId)) : [] // a leg stop's alert offers its own leg only, never another
     if (!rows.length) exitRec.note(id, EXIT_NOTE)
     else if (exitGate.blocked.value && !exitGate.notLive.value) exitRec.note(id, exitGate.reason.value ?? EXIT_NOTE)
     else ask(g, rows)
@@ -569,8 +574,8 @@ async function openRealExit(id) {
     if (!row || row.position_kind !== 'real') { exitRec.note(id, EXIT_NOTE); return } // paper with no open legs, unknown, none, missing: nothing to offer (fail closed)
     if (exitGate.blocked.value && !exitGate.notLive.value) { exitRec.note(id, exitGate.reason.value ?? EXIT_NOTE); return }
     const saved = await fetchSavedDraft(api, row.id)
-    const orders = realExitRowsFor(saved.legs, row.underlying)
-    if (orders === null) { exitRec.note(id, EXIT_NOTE); return }
+    const orders = realExitRowsFor(saved.legs, row.underlying)?.filter((o) => isExitLeg(o.contract_id)) ?? null
+    if (orders === null || !orders.length) { exitRec.note(id, EXIT_NOTE); return }
     if (confirm.value || busy.value) return
     exitRec.clear(id)
     dialogState.value = isUnknown(row.id) ? PAPER_STATE.UNKNOWN : PAPER_STATE.READY
@@ -629,7 +634,8 @@ function decideUnresolved(now, seq, sentAt = NaN) {
     if (d.verdict === 'stored') {
       dropExitLock(id, r.lock); dropOrderKey(id, 'exit') // the server's book decided it: the action is over, its key with it
       exitRec.settle(id, r.id, 'placed', exitEndText('done', r.names, { kind: kindOfId(id), held: heldOfId(id) }, NEUTRAL_ERROR))
-      if (props.exitOnlyFor === id) emit('exit-placed') // the Alerts door answers its alert now (ADR-330 (78)(b))
+      // an EARLIER exit read back as stored: the server answered its alert in that exit's own transaction. It may not be the open door's
+      if (props.exitOnlyFor === id) emit('exit-read-stored')
       if (open) { ticks.value = { ...ticks.value, [id]: [] }; cancelExit() }
     } else if (r.state === 'unknown' && d.verdict === 'not_stored') {
       // Lane FJ item 1: unchanged proves "not stored" only for a read SENT more than UNKNOWN_EXIT_READ_AFTER_MS after the client gave up (the first request can still commit);
@@ -797,7 +803,8 @@ async function doExit(orders, _held = null, ticked = false, dialogKey = null) {
   if (confirm.value && String(confirm.value.id) === String(c.id)) confirm.value = null
   ticks.value = { ...ticks.value, [c.id]: [] }
   busy.value = false
-  const doneText = exitEndText('done', c.names, { orders: reply?.orders, sent: orders.length, kind: c.kind ?? 'unknown', held: !!c.held }, NEUTRAL_ERROR)
+  // ADR-355 (5): the reply names the stops this exit removed, a waiting one included (pending owner read)
+  const doneText = [exitEndText('done', c.names, { orders: reply?.orders, sent: orders.length, kind: c.kind ?? 'unknown', held: !!c.held }, NEUTRAL_ERROR), ...exitStopLines(reply?.cancelled_stops)].join(' ')
   exitRec.settle(c.id, attempt, 'placed', doneText)
   if (props.exitOnlyFor) emit('exit-done', doneText) // the Alerts page keeps the done line after this door closes (a real exit says "Not sent to Zerodha")
   if (!listStale.value) staleOwn.value = true // F1c (owner 29 Nov, review finding 2): this tab's own 201: the rows on screen are older than the book until a read that starts now has landed

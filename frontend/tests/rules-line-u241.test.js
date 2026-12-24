@@ -135,3 +135,14 @@ describe('the trade page rules line (issue 12)', () => {
     expect(t(w, 'rules-line').exists()).toBe(false)
   })
 })
+
+describe('item 90: no raw rule id in the not-checked list', () => {
+  const dayRow = (condition) => notChecked({ rule_id: 'day.beforeWeekend.1500.0', trigger_id: 'day.beforeWeekend.1500.0', condition })
+
+  it('shows the server words of each rule, and a row with none is never its id', async () => {
+    const w = await panel([dayRow('The last session before a weekend, 15:00: Run the carry check'), dayRow(null)])
+    const items = w.findAll('[data-testid="rules-not-checked-item"]').map((i) => i.text())
+    expect(items).toEqual(['The last session before a weekend, 15:00: Run the carry check', 'Adjustment rule'])
+    expect(t(w, 'rules-line').text()).not.toContain('day.')
+  })
+})

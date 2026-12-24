@@ -71,7 +71,7 @@
             <details data-testid="rules-not-checked-list">
               <summary data-testid="rules-not-checked-summary">{{ notCheckedGroupText(g.rules.length, g.said) }}</summary>
               <ul class="mt-0.5 space-y-0.5 pl-4">
-                <li v-for="(r, i) in g.rules" :key="`${r.rule_id}-${i}`" data-testid="rules-not-checked-item">{{ r.condition || r.rule_id }}</li>
+                <li v-for="(r, i) in g.rules" :key="`${r.rule_id}-${i}`" data-testid="rules-not-checked-item">{{ r.condition || UNNAMED_RULE_TEXT }}</li>
               </ul>
             </details>
           </li>
@@ -79,6 +79,16 @@
         <li v-for="e in earlier" :key="e.id" data-testid="rules-earlier">{{ ruleEarlierText(e.text, e.outcome_text, istStamp(e.shown_at), istStamp(e.closed_at)) }}</li>
         <li v-if="earlierMore" data-testid="rules-earlier-more">{{ earlierMoreText(earlierMore) }}</li>
       </ul>
+      <!-- Item 88 (ADR-350 (2), proposed; Q203): the checked rules that did not trigger, the server's words; closed until asked -->
+      <details v-if="watched.length" class="mt-1 text-xs text-ink-muted" data-testid="rules-watched">
+        <summary data-testid="rules-watched-summary">{{ watchedTitle(watched.length) }}</summary>
+        <ul class="mt-0.5 space-y-0.5 pl-4">
+          <li v-for="(r, i) in watched" :key="`${r.rule_id}-${i}`" data-testid="rules-watched-item">
+            <span v-if="r.needs_all" class="block">{{ NEEDS_ALL_TEXT }}</span>
+            <span v-for="c in r.conditions" :key="c" class="block">{{ c }}</span>
+          </li>
+        </ul>
+      </details>
       <p v-if="typed && withheldText" class="mt-1 text-xs text-ink-muted" data-testid="check-withheld">{{ withheldText }}</p>
       <!-- GC-ICFIX u141: the check's own read time; a background re-read that failed keeps the last lines and says so -->
       <p v-if="typed && check.as_of_text" class="mt-1 text-xs text-ink-muted" data-testid="check-as-of">{{ check.as_of_text }}</p>
@@ -158,8 +168,11 @@ const headline = computed(() => {
 // its open positions (net != 0), then its closed lifecycles, each its own row, so the rows add up to the book total whatever the tracking
 // reply says (it may be one poll behind). The tracking reply only supplies the open row's label (with its lots), joined by contract id.
 // No usable book read: the tracking reply's rows. A failed read prints the one dash in every row.
+// #780 (ADR-321 (6)): without a book read, a contract closed and opened again still shows its earlier close as its own row, from the
+// reply's earlier_legs (an older reply has none)
+const readReply = (data) => ({ ...readTracking(data, props.legs), earlier: closedLegRowsOf({ closed: data?.earlier_legs }) })
 const rows = computed(() => {
-  const tracked = view.value?.legs ?? []
+  const tracked = view.value?.legs?.length ? [...view.value.legs, ...view.value.earlier] : []
   if (!block.value) return tracked // no usable book read: the tracking reply's rows
   const label = new Map((view.value?.legs ?? []).filter((l) => l.contractId != null && !l.exited).map((l) => [String(l.contractId), l.text]))
   const open = openLegRowsOf(props.shared, props.sharedFailed).map((r) => ({ ...r, text: label.get(String(r.contractId)) ?? r.text }))
@@ -177,6 +190,12 @@ const typed = computed(() => !!check.value?.strategy_type)
 const flags = computed(() => (typed.value ? (check.value.results ?? []) : [])
   .filter((r) => r.kind === 'flag' && !dismissed.value.includes(r.suggestion_id)))
 const alreadyTrue = computed(() => (typed.value ? (check.value.results ?? []) : []).filter((r) => r.kind === 'already_true'))
+// item 90: a row the server sent no words for, never its raw rule id
+const UNNAMED_RULE_TEXT = 'Adjustment rule'
+// Item 88 (new wording, pending owner read)
+const watchedTitle = (n) => `Rules being watched (${n})`
+const NEEDS_ALL_TEXT = 'All of these must be true:'
+const watched = computed(() => (typed.value ? (check.value.watched ?? []) : []))
 // UX-SW6 (new wording, pending owner read): rules that share one reason are one line with the count
 const notCheckedGroupText = (n, reason) => `${n} rules not checked: ${reason}`
 const notCheckedGroups = computed(() => {
@@ -253,7 +272,7 @@ function openDrawer() {
   drawerLines.value = [
     ...(view.value?.detections ?? []).flatMap((d) => [d.line, ...d.details]),
     ...flags.value.flatMap((f) => {
-      const name = String(f.condition ?? '').split(':')[0] || f.rule_id // the rule's own label, as its condition line names it
+      const name = String(f.condition ?? '').split(':')[0] || UNNAMED_RULE_TEXT // the rule's own label, as its condition line names it
       return [f.wording, f.condition, firedClock(f) ? `${name}: ${firedAtText(firedClock(f))}` : null,
         f.live_value != null && f.live_value !== f.value ? `${name}: ${liveNowText(f.live_value, f.live_as_of_text)}` : null].filter(Boolean)
     }),
@@ -294,7 +313,7 @@ async function load(id) {
     const { data } = await api.get(`/strategies/${id}/tracking`)
     if (id !== props.savedId) return // R1-2: the user opened another strategy while this read was out
     status.value = 'tracked'
-    view.value = readTracking(data, props.legs)
+    view.value = readReply(data)
     raw.value = data
     await Promise.all([readCheck(id), readExits(id)])
   } catch (e) {
@@ -311,7 +330,7 @@ usePaperRefresh({
   read: async (id) => (await api.get(`/strategies/${id}/tracking`)).data,
   onData: (data) => {
     error.value = ''
-    view.value = readTracking(data, props.legs)
+    view.value = readReply(data)
     raw.value = data
     // GC-ICFIX u141: the rule check rides the same rhythm (no second timer); a closed trade's check is not re-read (as before)
     // the exits are read on every tick not exited AND on the tick the kind turns exited (a fired exit is what exited it); the check keeps its skip

@@ -3,12 +3,19 @@ leaves it) must not fail the next request. A local TCP proxy stands for the netw
 from __future__ import annotations
 
 import asyncio
+import contextlib
+import gc
+import inspect
+import re
+from pathlib import Path
 from urllib.parse import urlsplit, urlunsplit
 
 import pytest
-from ofo_app import db
+from asyncpg import connect_utils
+from ofo_app import catalogue_store, db, errors, order_book_store
 from ofo_app.config import get_settings
 from sqlalchemy import event, text
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import create_async_engine
 
 HELD_SECONDS = 20  # a request must be answered well inside this on a black-holed connection
@@ -22,6 +29,8 @@ class Proxy:
         self.host, self.port = host, port
         self.links: list[tuple[asyncio.StreamWriter, asyncio.StreamWriter, list]] = []
         self.sent: list[bytes] = []  # what the app sent, one entry per wait for an answer (a wire round trip)
+        self.delay = 0.0  # seconds added in each direction (a slow but working link)
+        self.mute_new = False  # links opened from now on are silent too (a link that is wholly gone)
 
     async def start(self) -> int:
         self.server = await asyncio.start_server(self._serve, "127.0.0.1", 0)
@@ -29,17 +38,34 @@ class Proxy:
 
     async def _serve(self, reader, writer) -> None:
         up_reader, up_writer = await asyncio.open_connection(self.host, self.port)
-        dead: list = []
+        dead: list = [True] if self.mute_new else []
         self.links.append((writer, up_writer, dead))
 
         async def pump(src, dst, log=None):
-            while data := await src.read(65536):
-                if log is not None:
-                    log.append(data)
-                if not dead:
-                    dst.write(data)
-                    await dst.drain()
-            dst.close()
+            loop = asyncio.get_running_loop()
+            late: asyncio.Queue = asyncio.Queue()  # (when due, data); None data is the end of the stream
+
+            async def deliver():
+                while True:
+                    due, data = await late.get()
+                    await asyncio.sleep(max(0.0, due - loop.time()))
+                    if data is None:
+                        return
+                    if not dead:
+                        dst.write(data)
+                        await dst.drain()
+
+            delivering = asyncio.ensure_future(deliver())
+            try:
+                while data := await src.read(65536):
+                    if log is not None:
+                        log.append(data)
+                    late.put_nowait((loop.time() + self.delay, data))
+            finally:
+                late.put_nowait((loop.time() + self.delay, None))
+                with contextlib.suppress(Exception):
+                    await delivering
+                dst.close()
         await asyncio.gather(pump(reader, up_writer, self.sent), pump(up_reader, writer), return_exceptions=True)
 
     async def cut(self) -> None:
@@ -109,6 +135,215 @@ async def test_a_request_given_up_during_the_test_of_a_dead_connection_frees_its
     assert db.get_engine().pool.checkedout() == 0 and await _read() == 1
 
 
+async def _bounded(work) -> BaseException:
+    """``work`` must END by itself inside HELD_SECONDS (never cancelled by the test, which would mask a hang)."""
+    task = asyncio.ensure_future(work)
+    done, _ = await asyncio.wait({task}, timeout=HELD_SECONDS)
+    assert done, "the call on the silent link never returned"
+    return task.exception()
+
+
+async def _assert_slot_free_and_next_use_works() -> None:
+    assert db.get_engine().pool.checkedout() == 0
+    assert await asyncio.wait_for(_read(), HELD_SECONDS) == 1
+
+
+@pytest.mark.parametrize("step", ["statement", "commit"])
+async def test_a_link_that_goes_silent_during_a_statement_or_commit_raises_and_frees_the_slot(
+        proxied, monkeypatch, step):
+    """#927 item 2: nothing else bounds this wait; the server's statement limit cannot reach a silent link."""
+    monkeypatch.setattr(db, "COMMAND_TIMEOUT_S", 1)
+
+    async def work():
+        async with db.get_sessionmaker()() as session:
+            await session.execute(text("SELECT 1"))
+            proxied.blackhole()
+            await (session.execute(text("SELECT 2")) if step == "statement" else session.commit())
+
+    raised = await _bounded(work())
+    # a caller catches SQLAlchemyError (a catalogue sentence, never a bare 500) or TimeoutError: both must hold
+    assert isinstance(raised, TimeoutError) and isinstance(raised, SQLAlchemyError), repr(raised)
+    assert raised.connection_invalidated and not errors.busy_database_error(raised)
+    await _assert_slot_free_and_next_use_works()
+
+
+async def test_a_caller_that_gives_up_during_a_statement_on_a_silent_link_gets_its_answer(proxied):
+    """A shorter limit of the caller (a cancel) must not then wait on a graceful close that never returns."""
+    async def work():
+        async with db.get_sessionmaker()() as session:
+            await session.execute(text("SELECT 1"))
+            proxied.blackhole()
+            async with asyncio.timeout(1):
+                await session.execute(text("SELECT 2"))
+
+    raised = await _bounded(work())
+    assert isinstance(raised, TimeoutError) and not isinstance(raised, SQLAlchemyError)  # a cancel is not converted
+    await _assert_slot_free_and_next_use_works()
+
+
+_LOCK_KEY = 927_631
+_FREED_WITHIN = 10  # well under the role's 30 s statement limit, which would free the lock by itself
+
+
+async def _lock_is_freed(direct) -> bool:
+    """Polls from a connection of its own until the advisory lock can be taken, or _FREED_WITHIN has passed."""
+    async with direct.connect() as other:
+        for _ in range(_FREED_WITHIN * 10):
+            if (await other.execute(text("SELECT pg_try_advisory_xact_lock(:k)"), {"k": _LOCK_KEY})).scalar_one():
+                return True
+            await other.rollback()
+            await asyncio.sleep(0.1)
+    return False
+
+
+@pytest.mark.parametrize("how", ["cancel", "client timeout"])
+async def test_an_abandoned_statement_on_a_healthy_link_is_cancelled_on_the_server(proxied, app_engine, monkeypatch,
+                                                                                   how):
+    """Aborting at once drops asyncpg's cancel request: the server would run on, keeping its locks and role slot."""
+    if how == "client timeout":
+        monkeypatch.setattr(db, "COMMAND_TIMEOUT_S", 1)
+
+    async def work():
+        async with db.get_sessionmaker()() as session:
+            await session.execute(text("SELECT pg_advisory_xact_lock(:k)"), {"k": _LOCK_KEY})
+            slow = session.execute(text("SELECT pg_sleep(25)"))
+            if how == "cancel":
+                async with asyncio.timeout(1):
+                    await slow
+            else:
+                await slow
+
+    assert isinstance(await _bounded(work()), TimeoutError)
+    assert await _lock_is_freed(app_engine), "the abandoned statement still holds its lock"
+    await _assert_slot_free_and_next_use_works()
+
+
+@pytest.mark.parametrize("turns", [0, 1, 3], ids=["not yet run", "one turn", "three turns"])
+async def test_a_loop_that_ends_at_once_still_gets_the_cancel_out(app_engine, turns):
+    """The background role and the scripts are ``asyncio.run`` with no ``close_db``: the shutdown cancels the request's
+    task, whether it has had no, one or a few turns of the loop."""
+    url = app_engine.url.render_as_string(hide_password=False)
+
+    async def abandon() -> None:
+        engine = create_async_engine(url)
+        db.guard_engine(engine)
+        with contextlib.suppress(TimeoutError):
+            async with engine.connect() as conn:
+                await conn.execute(text("SELECT pg_advisory_xact_lock(:k)"), {"k": _LOCK_KEY})
+                async with asyncio.timeout(0.5):
+                    await conn.execute(text("SELECT pg_sleep(25)"))
+        for _ in range(turns):
+            await asyncio.sleep(0)
+
+    await asyncio.wait_for(asyncio.to_thread(lambda: asyncio.run(abandon())), HELD_SECONDS)
+    assert await _lock_is_freed(app_engine), "the abandoned statement still holds its lock"
+
+
+SLOW_ONE_WAY_S = 0.5  # about 1 s round trip
+
+
+@pytest.mark.parametrize("how", ["cancel", "client timeout"])
+async def test_an_abandoned_statement_on_a_slow_working_link_is_cancelled_and_holds_nobody(proxied, app_engine,
+                                                                                          monkeypatch, caplog, how):
+    """The cancel request needs longer than any close limit worth making a caller wait for: it is sent on its own."""
+    if how == "client timeout":
+        monkeypatch.setattr(db, "COMMAND_TIMEOUT_S", 3)
+    loop = asyncio.get_running_loop()
+    began = []
+
+    async def work():
+        async with db.get_sessionmaker()() as session:
+            await session.execute(text("SELECT pg_advisory_xact_lock(:k)"), {"k": _LOCK_KEY})
+            began.append(loop.time())
+            slow = session.execute(text("SELECT pg_sleep(25)"))
+            if how == "cancel":
+                async with asyncio.timeout(3):
+                    await slow
+            else:
+                await slow
+
+    assert await _read() == 1  # the pooled connection is opened before the link turns slow
+    proxied.delay = SLOW_ONE_WAY_S
+    raised = await _bounded(work())
+    given_up = loop.time()
+    assert isinstance(raised, TimeoutError), repr(raised)
+    # the client limit counts per operation (prepare, then execute), so a timeout may follow the start by two of them
+    assert given_up - began[0] < (3.5 if how == "cancel" else 6.5), "the caller was held after it gave up"
+    assert db.get_engine().pool.checkedout() == 0
+    assert await _lock_is_freed(app_engine), "the abandoned statement still holds its lock"
+    gc.collect()
+    assert not [r.getMessage() for r in caplog.records if r.name == "asyncio" and r.levelname == "ERROR"]
+    print(f"\n{how}: lock free {loop.time() - given_up:.1f} s after the caller was answered")
+
+
+def test_the_private_asyncpg_cancel_api_is_the_one_the_app_calls():
+    """asyncpg is pinned (0.31.0); ``db._send_cancel`` uses these private names.
+    Fails on an upgrade that changes them."""
+    names = list(inspect.signature(connect_utils._cancel).parameters)
+    assert names == ["loop", "addr", "params", "backend_pid", "backend_secret"]
+
+
+async def test_the_private_asyncpg_connection_fields_the_cancel_needs_are_there(app_engine):
+    async with app_engine.connect() as conn:
+        raw = (await conn.get_raw_connection()).driver_connection
+        assert raw._addr and raw._params is not None
+        assert raw._protocol.backend_pid == raw.get_server_pid() and isinstance(raw._protocol.backend_secret, int)
+
+
+async def test_a_cancel_request_nobody_answers_is_dropped_when_the_engine_is_closed(proxied, caplog):
+    async def work():
+        async with db.get_sessionmaker()() as session:
+            await session.execute(text("SELECT 1"))
+            proxied.blackhole()
+            proxied.mute_new = True
+            async with asyncio.timeout(1):
+                await session.execute(text("SELECT 2"))
+
+    assert isinstance(await _bounded(work()), TimeoutError)
+    assert db.get_engine().pool.checkedout() == 0 and len(db._CANCELS) == 1
+    await asyncio.wait_for(db.close_db(), HELD_SECONDS)
+    assert not db._CANCELS
+    gc.collect()
+    assert not [r.getMessage() for r in caplog.records if r.name == "asyncio" and r.levelname == "ERROR"]
+
+
+async def test_a_second_cancel_while_the_connection_is_being_given_up_still_frees_the_slot(proxied):
+    async def work():
+        async with db.get_sessionmaker()() as session:
+            await session.execute(text("SELECT 1"))
+            proxied.blackhole()
+            await session.execute(text("SELECT 2"))
+
+    task = asyncio.ensure_future(work())
+    for _ in range(2):  # the second one arrives while the close waits on the silent link
+        await asyncio.sleep(0.3)
+        task.cancel()
+    done, _ = await asyncio.wait({task}, timeout=HELD_SECONDS)
+    assert done and task.cancelled()
+    await _assert_slot_free_and_next_use_works()
+
+
+async def test_a_large_catalogue_write_is_sent_in_bounded_batches(monkeypatch):
+    """asyncpg times a whole batch as one operation, the server each row: an unsplit first load of the catalogue could
+    pass the client limit on a slow link while the server is content."""
+    monkeypatch.setattr(catalogue_store, "WRITE_BATCH_ROWS", 2)
+    sizes = []
+
+    class Conn:
+        async def execute(self, _statement, rows):
+            sizes.append(len(rows))
+
+    await catalogue_store._execute_many(Conn(), text("SELECT 1"), [{}] * 5)
+    assert sizes == [2, 2, 1]
+
+
+def test_the_client_limit_is_above_the_server_statement_limit():
+    """It must never fire before the app role's own ``statement_timeout`` (alembic 0001) would."""
+    baseline = Path(db.__file__).parent / "alembic" / "versions" / "0001_baseline_ledger_clock.py"
+    server = re.search(r'^APP_ROLE_STATEMENT_TIMEOUT = "(\d+)s"$', baseline.read_text(encoding="utf-8"), re.M)
+    assert int(server.group(1)) < db.COMMAND_TIMEOUT_S
+
+
 async def _trips(proxy: Proxy, work) -> list[bytes]:
     await work()  # first use: the connection is opened and the statement prepared
     proxy.sent.clear()
@@ -170,3 +405,10 @@ async def test_an_autocommit_connection_is_still_checked(proxied):
         assert len(sent) == 1 and b"SELECT 1" in sent[0], sent
     finally:
         await engine.dispose()
+
+
+def test_a_timed_out_insert_of_a_holding_is_not_reported_as_a_bad_holding():
+    """``CommandTimeout`` is a ``DBAPIError`` too: the store that refuses those as bad input must let it through."""
+    timed_out = db.CommandTimeout("INSERT", None, TimeoutError())
+    with pytest.raises(db.CommandTimeout):
+        order_book_store._refuse_insert(timed_out)

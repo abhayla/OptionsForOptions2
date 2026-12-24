@@ -83,17 +83,20 @@ def test_t18_value_is_a_whole_count():
     assert line == f"{t['label']}: 2 (rule 2)", line
 
 
+WORDS = {"T-02": "Profit or loss at expiry if the index stays at its current level", "T-18": "Adjustments used"}
+
+
 @pytest.mark.parametrize("tid", ["T-02", "T-18"])
 def test_an_unreadable_own_unit_value_still_returns_a_line_never_raises(tid):
     t = PLAYBOOKS["triggers"][tid]
-    assert str(condition_line(tid, t["label"], t["unit"], "@@", "0.0000")) == tid
+    assert str(condition_line(tid, t["label"], t["unit"], "@@", "0.0000")) == WORDS[tid]  # in words, never the id
 
 
 @pytest.mark.parametrize("value", ["@@ not a value", "15:00:00", "", "x" * 200])
-def test_an_unrenderable_value_still_returns_the_trigger_id_line(value):
-    """Last resort (fail visible): the trigger id alone, never an exception (a 500)."""
+def test_an_unrenderable_value_still_returns_the_trigger_name_line(value):
+    """Last resort (fail visible): the trigger's name in words alone, never an exception (a 500)."""
     line = condition_line("T-10b", "Clock time reached", "time", value, "14:30")
-    assert str(line) == "T-10b"
+    assert str(line) == "Time exit"
 
 
 @pytest.mark.parametrize(("kind", "strike", "points", "text"), [

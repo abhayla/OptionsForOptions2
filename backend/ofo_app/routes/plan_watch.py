@@ -272,7 +272,7 @@ def _plan_lines_all(run: CheckRun, live: bool) -> list[dict]:
         seen.add(lim.rule_id)
         kind = ("target" if lim.trigger_id == "T-07" or lim.rule_id == sl.RUPEE_PROFIT_RULE
                 else "credit_stop" if lim.rule_id == sl.CREDIT_RULE else "stop")
-        label = shown.text or render_explanation("adjust_condition_line_id", label=lim.trigger_id)
+        label = shown.text or render_explanation("adjust_condition_line_id", label=check.rule_id_words(lim.trigger_id))
         if lim.state == "already_true":
             lines.append(_line(lim.trigger_id, kind, "plan", label, "pnl_rupees", "not_applicable"))
             continue
@@ -307,8 +307,10 @@ def _plan_lines_all(run: CheckRun, live: bool) -> list[dict]:
 
 
 def _label_of(run: CheckRun, trigger_id: str) -> str:
+    if pe.is_day_rule_id(trigger_id):  # ADR-267 amendment: a day rule names itself (item 90)
+        return check.day_rule_words(trigger_id)
     label, _unit = check.trigger_words(run.body, trigger_id)
-    return label if label else trigger_id
+    return label if label else check.rule_id_words(trigger_id)
 
 
 def _fires_at(kind: str, lim: pe.LimitNow, state: pe.StrategyState) -> Decimal | None:
@@ -374,6 +376,31 @@ async def _armed_reads(db: Any, strategy_id: int, reads: BatchReads | None) -> t
     return rows, found, (await strategy_store.kinds_of(db, [strategy_id])).get(strategy_id, position_kind.UNKNOWN)
 
 
+async def _standing(db: Any, strategy_id: int, rows: list) -> list:
+    """The rows still worth a line: a reached stop leaves once it was set again (a later row of the same definition), or
+    its leg is closed. A later row counts even when cancelled. A position with no order book keeps every row (nothing here says the leg is closed)."""
+    if all(r.fired_at is None for r in rows):
+        return rows
+    from ofo.tracking.orderbook import net_positions  # noqa: PLC0415
+
+    from ofo_app import paper_store  # noqa: PLC0415 - late: it reaches the order modules
+    book = await paper_store.load(db, strategy_id)
+    every = await paper_trigger_store.list_for(db, strategy_id)  # cancelled rows too: they end a reached stop
+    open_ids = {int(p.instrument_id) for p in net_positions([o.order.as_paper() for o in book], {}).positions
+                if p.net_quantity} if book else None
+
+    def stands(r: Any) -> bool:
+        t = r.trigger
+        if r.fired_at is None:
+            return True
+        if t.kind == "leg_stop" and open_ids is not None and t.contract_id not in open_ids:
+            return False
+        later = (o.trigger for o in every if o.trigger.id > t.id)
+        return not any(dataclasses.replace(x, id=t.id) == t for x in later)
+
+    return [r for r in rows if stands(r)]
+
+
 async def _armed_lines(db: Any, strategy_id: int, run: CheckRun, live: bool,
                        reads: BatchReads | None = None) -> list[dict]:
     from ofo_app import position_kind  # noqa: PLC0415 - late: position_kind reaches the order modules
@@ -383,6 +410,11 @@ async def _armed_lines(db: Any, strategy_id: int, run: CheckRun, live: bool,
         log.warning("plan watch: triggers of strategy %s unreadable: %s", strategy_id, type(exc).__name__)
         raise StrategyRefused(_NOT_AVAILABLE, Failure.UPSTREAM_BUSY) from None
     marks = _leg_marks(run)
+    try:
+        rows = await _standing(db, strategy_id, rows)
+    except SQLAlchemyError as exc:
+        log.warning("plan watch: orders of strategy %s unreadable: %s", strategy_id, type(exc).__name__)
+        raise StrategyRefused(_NOT_AVAILABLE, Failure.UPSTREAM_BUSY) from None
     lines = []
     for r in rows:
         t = r.trigger

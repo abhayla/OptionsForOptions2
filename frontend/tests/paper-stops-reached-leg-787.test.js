@@ -53,6 +53,12 @@ describe('a reached stop on a real position', () => {
     expect(w.get('[data-testid="stop-gone-0"]').text()).toBe('No stop on this leg now. It is set again once you continue (or after 5 minutes) and the price is below 100.00.')
     w.unmount()
   })
+  it('once its alert is answered only the price is waited for', async () => {
+    list = [trig({ waiting: true, waiting_continued: true })]
+    const w = await open('real')
+    expect(w.get('[data-testid="stop-gone-0"]').text()).toBe('No stop on this leg now. It is set again once the price is below 100.00.')
+    w.unmount()
+  })
   it('a waiting stop has a Cancel button, a stop that only fired does not', async () => {
     list = [trig({ waiting: true }), trig({ id: 8, contract_id: 47 })]
     const w = await open('real')
@@ -65,6 +71,19 @@ describe('a reached stop on a real position', () => {
     const w = await open('real')
     expect(w.get('[data-testid="stop-gone-0"]').text()).toBe('No stop on this leg now. Each is set again once you continue (or after 5 minutes) and the price is back across its level: above 100.00, above 150.00.')
     expect(w.findAll('[data-testid="trigger-state"]').map((x) => x.text())).toEqual(['waiting', 'waiting'])
+    w.unmount()
+  })
+  it('one stop waiting while another on the leg is armed: the line names the one not watching', async () => {
+    list = [trig({ waiting: true }), trig({ id: 8, level: '150.00', level_text: '150.00', state: 'armed', fired_at: null })]
+    const w = await open('real')
+    expect(w.get('[data-testid="stop-gone-0"]').text()).toBe('Not watching now: above 100.00. It is set again once you continue (or after 5 minutes) and the price is below 100.00.')
+    w.unmount()
+  })
+  it('the same for one side of a waiting above and below conditional exit', async () => {
+    const ce = { kind: 'conditional_exit', contract_id: null }
+    list = [trig({ ...ce, waiting: true }), trig({ ...ce, id: 8, direction: 'below', level_text: '90.00', state: 'armed', fired_at: null })]
+    const w = await open('real')
+    expect(w.get('[data-testid="ce-gone"]').text()).toMatch(/^Not watching now: above 100\.00\. /)
     w.unmount()
   })
   it('a paper position shows neither line', async () => {

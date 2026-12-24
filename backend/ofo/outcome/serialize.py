@@ -320,6 +320,8 @@ def outcome_to_dict(out: Outcome, today: datetime.date | None = None) -> dict[st
             "risk_reward": _s(s.risk_reward), "value_label": s.value_label, "value_reason": s.value_reason,
             "net_premium": _net_premium(s.net_premium), "funds_share": _funds_share(s.funds_share),
             **_basis_fields(s),
+            # #713: only when Max Profit is not above zero; every other reply keeps its exact keys
+            **({} if s.max_profit_note_text is None else {"max_profit_note_text": s.max_profit_note_text}),
             **({} if s.placed_worst is None else  # ADR-341: said only for a placed trade's worst result above zero
                {"worst_result_text": render_explanation("summary_paisa_signed", amount=s.placed_worst)}),
             **({"max_profit_at_zero": True} if s.max_profit_at_zero else {}),  # #692 item 1: said only when true

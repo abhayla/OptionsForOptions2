@@ -18,7 +18,8 @@ KEY = "adjustments.part_exit_counts"
 
 
 @pytest.mark.parametrize(("value", "used", "roll"), [
-    (None, 1, HTTPStatus.UNPROCESSABLE_ENTITY), ("1", 1, HTTPStatus.UNPROCESSABLE_ENTITY), ("2", 0, HTTPStatus.CREATED)])
+    (None, 1, HTTPStatus.UNPROCESSABLE_ENTITY), ("1", 1, HTTPStatus.UNPROCESSABLE_ENTITY),
+    ("2", 0, HTTPStatus.CREATED)])
 async def test_a_part_exit_uses_up_an_adjustment_only_for_a_user_who_says_so(db, monkeypatch, value, used,  # noqa: F811
                                                                              roll):
     app, stored, ids = await _book(db, max_adjustments=1, adjustments=1)  # one part exit, then the roll below

@@ -9,14 +9,25 @@ from decimal import Decimal
 
 import pytest
 import test_stop_base_fixed as s21
+from ofo import settings as registry_mod
 from ofo.adjustment import playbook_eval as pe
 from ofo_app import adjustment_readers
 from ofo_app import user_preferences_store as store
+from ofo_app.user_preferences_store import SettingRefused
 from test_paper_adjustment_limit import _book, db  # noqa: F401
 from test_stop_base_fixed import _state_after, plan_body
 
 pytestmark = pytest.mark.real_preferences
 KEY = "adjustments.true_after_adjustment"
+_REGISTRY = registry_mod.registry
+
+
+@pytest.fixture(autouse=True)
+def offered(monkeypatch):
+    """Hidden in registry.json (ADR-358, open): the built behaviour is tested as if offered."""
+    reg = dict(_REGISTRY())
+    reg[KEY] = dataclasses.replace(reg[KEY], offered=True)
+    monkeypatch.setattr(registry_mod, "registry", lambda: reg)
 
 
 async def _rows(db, monkeypatch, stored, rule: str = "T-01", pnl: str = "-500") -> list[str]:  # noqa: F811
@@ -56,4 +67,15 @@ async def test_an_unreadable_value_stays_quiet(db, monkeypatch):  # noqa: F811
     async def broken(*_a, **_k):
         raise RuntimeError("database")
     monkeypatch.setattr(store, "values_for", broken)
+    assert await _rows(db, monkeypatch, stored) == ["AlreadyTrue"]
+
+
+async def test_hidden_warn_again_cannot_be_chosen_and_a_stored_pick_changes_nothing(db, monkeypatch):  # noqa: F811
+    """"Warn again" sent nothing for a rule that had already alerted on the trade, so it is not offered."""
+    _app, stored, _ids = await _book(db, max_adjustments=None, adjustments=1)
+    await store.set_preference(db, stored.user_ref, KEY, "2")  # picked while it was offered
+    monkeypatch.setattr(registry_mod, "registry", _REGISTRY)  # as shipped
+    assert KEY not in store.preference_keys()
+    with pytest.raises(SettingRefused):
+        await store.set_preference(db, stored.user_ref, KEY, "2")
     assert await _rows(db, monkeypatch, stored) == ["AlreadyTrue"]

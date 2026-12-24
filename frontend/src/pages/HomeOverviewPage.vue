@@ -3,6 +3,8 @@
      Create Strategy, the three most recently updated). A failed read -> `error` with the server's message. The live index
      strip shows in every state. Zerodha is a quiet line only: no connect control anywhere on this page (AC-5). No money. -->
 <script setup>
+import MonitoringBadge from '@/components/common/MonitoringBadge.vue'
+import { useMonitoringState } from '@/lib/monitoringState'
 import { builderLinkOf } from '@/lib/strategyLinks'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import ListLoadFailed from '@/components/common/ListLoadFailed.vue'
@@ -67,6 +69,8 @@ const figures = computed(() => [
   { id: 'pnl', label: HOME_PNL_LABEL, ...moneyCell(pnl.totalCell.value) },
   ...(pnl.heldCell.value ? [{ id: 'held-pnl', label: HOME_HELD_PNL_LABEL, ...moneyCell(pnl.heldCell.value) }] : []), // ADR-330 (80): held money has its own figure
 ])
+// REQ-115 AC-6 (issue 627): every running trade shown here says when the worker is not watching it (one read)
+const monitoring = useMonitoringState(() => (recent.value ?? []).filter(isRunning).map((s) => s.id))
 async function loadHome() {
   errorParts.value = null
   try {
@@ -151,6 +155,7 @@ onBeforeUnmount(() => { clearInterval(rereadTimer); window.removeEventListener('
             <router-link v-if="builderLinkOf(s.id)" :to="builderLinkOf(s.id)" class="text-accent hover:underline" :data-testid="`recent-open-${s.id}`">Open in Strategy Builder</router-link>
             <span v-else aria-hidden="true"></span><!-- S-18: no usable id, no link; the grid cell stays -->
             <p v-if="s.position_kind === 'real' && recordLineOf(s)" class="col-span-full text-xs font-semibold" data-testid="recent-record-line">{{ recordLineOf(s) }}</p>
+            <MonitoringBadge v-if="isRunning(s)" :entry="monitoring.entryOf(s.id)" class="col-span-full" />
           </li>
         </ul>
       </Card>

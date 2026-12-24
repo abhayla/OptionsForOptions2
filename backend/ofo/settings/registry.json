@@ -858,6 +858,7 @@
     },
     {
       "key": "adjustments.true_after_adjustment",
+      "offered": false,
       "group": "Adjustment defaults",
       "label": "Conditions already true after an adjustment",
       "unit": "choice",
@@ -874,6 +875,7 @@
     },
     {
       "key": "adjustments.stop_after_adjustment",
+      "offered": false,
       "group": "Adjustment defaults",
       "label": "Stop amounts after an adjustment or part close",
       "unit": "choice",

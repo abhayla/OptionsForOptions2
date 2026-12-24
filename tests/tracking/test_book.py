@@ -10,7 +10,7 @@ from decimal import Decimal
 
 import pytest
 from ofo.tracking.book import contract_legs
-from ofo.tracking.orderbook import PaperOrder
+from ofo.tracking.orderbook import PaperOrder, lifecycles
 
 D = Decimal
 T0 = datetime.datetime(2026, 10, 28, 5, 2, 45, tzinfo=datetime.UTC)
@@ -53,3 +53,43 @@ def test_an_exited_contract_shows_the_quantity_and_average_it_closed():
 def test_no_orders_is_refused():
     with pytest.raises(ValueError, match="at least one order"):
         contract_legs([])
+
+
+#: SELL 195 at 12.15, bought back in two exits: (110.20 x 65 + 46.00 x 130) / 195 = 13,143 / 195 = 67.40 an exit
+TWO_EXITS = [PaperOrder("1", "SELL", 195, D("12.15"), "open", _at(0)),
+             PaperOrder("1", "BUY", 65, D("110.20"), "exit", _at(1)),
+             PaperOrder("1", "BUY", 130, D("46.00"), "exit", _at(2))]
+
+
+def test_a_contract_closed_in_two_exits_reads_as_the_closed_row_of_the_legs_table():
+    """ADR-321 (6), ADR-328 (3): the whole lifecycle, never the part its last order closed (130 at 46.00)."""
+    (leg,) = contract_legs(TWO_EXITS)
+    assert (leg.side, leg.quantity, leg.average, leg.exit_price, leg.exit_fills) == ("SELL", 195, D("12.15"),
+                                                                                    D("67.4"), 2)
+    assert leg.booked == D("-10773.75")  # (12.15 - 67.40) x 195
+    assert (leg.entry_at, leg.exited_at) == (_at(0), _at(2))
+
+
+@pytest.mark.parametrize("again", [[], [("SELL", 65, "20.00", 5)], [("SELL", 65, "20.00", 5), ("BUY", 65, "30.00", 6)],
+                                   [("SELL", 130, "20.00", 5), ("BUY", 65, "30.00", 6), ("BUY", 65, "31.00", 7)]])
+def test_every_leg_is_the_last_lifecycle_of_its_contract(again):
+    """The class: whatever came before, side, quantity, entry, exit, booked and both times are the last lifecycle's."""
+    orders = [*TWO_EXITS, *(PaperOrder("1", s, q, D(p), "open", _at(m)) for s, q, p, m in again)]
+    view = lifecycles(orders, {})
+    (leg,), (row,) = contract_legs(orders), view.positions
+    assert leg.booked == row.booked
+    if row.net_quantity:
+        assert (leg.quantity, leg.average, leg.entry_at, leg.exited) == (abs(row.net_quantity), row.average, _at(5),
+                                                                         False)
+        return
+    last = view.closed[-1]
+    assert (leg.side, leg.quantity, leg.average, leg.exit_price, leg.exit_fills) == (
+        last.side, last.quantity, last.average_entry, last.average_exit, last.exit_fills)
+    assert (leg.entry_at, leg.exited_at) == (last.opened_at, last.closed_at)
+
+
+def test_a_flipped_contract_was_entered_when_it_flipped():
+    """One BUY of 130 closes a short of 65 and opens a long of 65: the long's entry time is that order's."""
+    (leg,) = contract_legs([PaperOrder("1", "SELL", 65, D("10.00"), "open", _at(0)),
+                            PaperOrder("1", "BUY", 130, D("12.00"), "add", _at(9))])
+    assert (leg.side, leg.quantity, leg.average, leg.entry_at) == ("BUY", 65, D("12.00"), _at(9))

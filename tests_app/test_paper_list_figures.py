@@ -25,7 +25,7 @@ D = Decimal
 FIELDS = ("breakevens", "breakevens_display", "breakevens_reason", "max_profit", "max_loss", "profit_left", "loss_left",
           "max_profit_text", "max_loss_text", "profit_left_text", "loss_left_text", "extremes_reason", "greeks",
           "greeks_reason", "what_can_i_make", "what_can_i_lose", "where_do_i_start_losing", "reward_risk",
-          "risk_reward", "reward_risk_reason")
+          "risk_reward", "reward_risk_reason", "max_profit_note_text")
 OTHER_EXPIRY = ("SELECT id FROM public.catalogue_contracts WHERE name = 'NIFTY' AND instrument_type = 'CE' "
                 "AND expiry > DATE '2026-10-13' AND NOT retired AND NOT delisted ORDER BY expiry, strike LIMIT 1")
 

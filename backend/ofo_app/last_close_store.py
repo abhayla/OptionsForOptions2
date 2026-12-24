@@ -85,6 +85,8 @@ from sqlalchemy.engine import make_url
 from sqlalchemy.exc import InterfaceError, OperationalError, SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
 
+from ofo_app.db import end_pending_cancels, guard_engine
+
 log = logging.getLogger(__name__)
 
 SOURCE_FEED_BOOK = "feed_book"
@@ -179,9 +181,10 @@ class PostgresLastCloseStore:
     def _engine_(self) -> AsyncEngine:
         if self._engine is None:  # created on the store's own loop, the one every connection runs on
             self._engine = create_async_engine(
-                self._url, pool_size=1, max_overflow=1, pool_pre_ping=True,
+                self._url, pool_size=1, max_overflow=1,
                 connect_args={"timeout": _CONNECT_TIMEOUT_S, "command_timeout": _COMMAND_TIMEOUT_S,
                               "server_settings": {"jit": "off"}})
+            guard_engine(self._engine)  # #927: no call waits for ever on a silent link
         return self._engine
 
     def _run(self, coro):
@@ -277,6 +280,7 @@ class PostgresLastCloseStore:
             if self._engine is not None:
                 await self._engine.dispose()
                 self._engine = None
+            await end_pending_cancels()
 
         try:
             with self._call:
