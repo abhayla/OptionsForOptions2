@@ -215,7 +215,7 @@ import ExitButton from '@/components/strategy/ExitButton.vue'
 import { usePaperRefresh } from '@/lib/usePaperRefresh'
 import { EXITED_NOW_LABEL, HELD_TO_EXPIRY_LABEL } from '@/lib/paperDrafts'
 import { KIND_UNREAD_LINE, REAL_ROW_TEXT, REAL_STORED_NOT_REFRESHED_TEXT, isActionableKind, recordLineOf } from '@/lib/positionKind'
-import { PAPER_CHANGED_ELSEWHERE_TEXT, PAPER_PLACED_NOT_REFRESHED_TEXT, PAPER_STATE, PAPER_UNKNOWN_TEXT, addToPaper, paperPostOutcome } from '@/lib/tracking'
+import { PAPER_CHANGED_ELSEWHERE_TEXT, PAPER_PLACED_NOT_REFRESHED_TEXT, PAPER_STATE, PAPER_UNKNOWN_TEXT, addToPaper, exitStopLines, paperPostOutcome } from '@/lib/tracking'
 import { addLockIds, onAddLocksChanged, sameLock, adoptedExitLock, bookOfPositions, decideLock, dropExitLock, dropOrderKey, exitLockFor, exitLockIds, exitUnitsOf, expectedKeyOf, canPersistLocks, lockPersisted, LOCK_STORAGE_REFUSED_TEXT, lockDecidedElsewhere, onExitLocksChanged, orderKeyFor, saveExitLock, sentNow } from '@/lib/unknownLocks'
 import { useRouter } from 'vue-router'
 import { signOf } from '@/lib/chartCard'
@@ -234,7 +234,7 @@ const compactReasons = (g) => {
   const keep = pausedOnce(out.map((o) => o.text))
   return out.filter((o) => !quiet(o.text)).filter((o, i) => keep.includes(o.text) && out.findIndex((x) => x.text === o.text) === i)
 }
-const props = defineProps({ compact: { type: Boolean, default: false }, headlineAbove: { type: Boolean, default: false }, exitOnlyFor: { type: String, default: null }, exitAlertId: { type: Number, default: null }, noticeUp: { type: Boolean, default: false }, only: { type: String, default: null } })
+const props = defineProps({ compact: { type: Boolean, default: false }, headlineAbove: { type: Boolean, default: false }, exitOnlyFor: { type: String, default: null }, exitAlertId: { type: Number, default: null }, exitLeg: { type: Number, default: null }, noticeUp: { type: Boolean, default: false }, only: { type: String, default: null } })
 const emit = defineEmits(['summary', 'exit-closed', 'exit-done', 'exit-placed', 'exit-not-opened'])
 let exitForPending = props.exitOnlyFor
 // GC-TRACK1 k27: the OPEN leg count; an unreadable open_count shows nothing (never the total). "open" only when closed ones exist.
@@ -540,6 +540,7 @@ function openStopsFromLink() {
 const cards = {} // the drawn card element of each group, by strategy id (a function ref)
 const scrollTo = ref(null) // the strategy id whose card is scrolled to once it is drawn
 watch(scrollTo, (id) => { if (id !== null) { cards[id]?.scrollIntoView?.({ block: 'start' }); scrollTo.value = null } }, { flush: 'post' })
+const isExitLeg = (contractId) => props.exitLeg === null || String(contractId) === String(props.exitLeg)
 function openExitFromLink(id) {
   if (id === null) return // no new request: an earlier note stays until the user leaves
   linkedId.value = id
@@ -549,7 +550,7 @@ function openExitFromLink(id) {
     const g = (items.value ?? []).find((x) => isOpenGroup(x) && String(x.id) === id)
     if (!g) { return openRealExit(id) } // no open paper group: a REAL position has no paper book, its legs are its saved plan's (R1: the exit is stored as a record)
     if (g && !isActionableKind({ position_kind: gk(g) })) { exitRec.note(id, g.positionKindText ?? KIND_UNREAD_LINE); return } // fail closed: the link and the alert door obey the same gate as the buttons
-    const rows = g ? g.positions.filter(canExit) : []
+    const rows = g ? g.positions.filter((p) => canExit(p) && isExitLeg(p.contractId)) : [] // a leg stop's alert offers its own leg only, never another
     if (!rows.length) exitRec.note(id, EXIT_NOTE)
     else if (exitGate.blocked.value && !exitGate.notLive.value) exitRec.note(id, exitGate.reason.value ?? EXIT_NOTE)
     else ask(g, rows)
@@ -573,8 +574,8 @@ async function openRealExit(id) {
     if (!row || row.position_kind !== 'real') { exitRec.note(id, EXIT_NOTE); return } // paper with no open legs, unknown, none, missing: nothing to offer (fail closed)
     if (exitGate.blocked.value && !exitGate.notLive.value) { exitRec.note(id, exitGate.reason.value ?? EXIT_NOTE); return }
     const saved = await fetchSavedDraft(api, row.id)
-    const orders = realExitRowsFor(saved.legs, row.underlying)
-    if (orders === null) { exitRec.note(id, EXIT_NOTE); return }
+    const orders = realExitRowsFor(saved.legs, row.underlying)?.filter((o) => isExitLeg(o.contract_id)) ?? null
+    if (orders === null || !orders.length) { exitRec.note(id, EXIT_NOTE); return }
     if (confirm.value || busy.value) return
     exitRec.clear(id)
     dialogState.value = isUnknown(row.id) ? PAPER_STATE.UNKNOWN : PAPER_STATE.READY
@@ -801,7 +802,8 @@ async function doExit(orders, _held = null, ticked = false, dialogKey = null) {
   if (confirm.value && String(confirm.value.id) === String(c.id)) confirm.value = null
   ticks.value = { ...ticks.value, [c.id]: [] }
   busy.value = false
-  const doneText = exitEndText('done', c.names, { orders: reply?.orders, sent: orders.length, kind: c.kind ?? 'unknown', held: !!c.held }, NEUTRAL_ERROR)
+  // ADR-355 (5): the reply names the stops this exit removed, a waiting one included (pending owner read)
+  const doneText = [exitEndText('done', c.names, { orders: reply?.orders, sent: orders.length, kind: c.kind ?? 'unknown', held: !!c.held }, NEUTRAL_ERROR), ...exitStopLines(reply?.cancelled_stops)].join(' ')
   exitRec.settle(c.id, attempt, 'placed', doneText)
   if (props.exitOnlyFor) emit('exit-done', doneText) // the Alerts page keeps the done line after this door closes (a real exit says "Not sent to Zerodha")
   if (!listStale.value) staleOwn.value = true // F1c (owner 29 Nov, review finding 2): this tab's own 201: the rows on screen are older than the book until a read that starts now has landed

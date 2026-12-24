@@ -2470,19 +2470,19 @@ _EXPLANATIONS: tuple[ExplanationTemplate, ...] = (
     ExplanationTemplate("paper_alert_body_one_named", "what_triggered",
                         "{what}; exited {leg}. A paper exit only: no order was sent to Zerodha.",
                         {"what": Explained, "leg": Explained}),
-    # Lane R1 (28 Nov 2026; ADR-330 (73)), pending owner read: a REAL position's reached stop. Stored as an exit record;
-    # nothing is sent to Zerodha. Same three shapes as the paper bodies above.
+    # Lane R1 (28 Nov 2026; ADR-330 (73)), pending owner read: a REAL position's reached stop. A record is stored;
+    # nothing is exited or sent to Zerodha. Same three shapes as the paper bodies above.
     ExplanationTemplate("real_alert_body_one", "what_triggered",
-                        "{what}; exit stored at {price}. Not sent to Zerodha. Place it in Kite.",
+                        "{what}; price then {price}, nothing exited. Not sent to Zerodha. Place it in Kite.",
                         {"what": Explained, "price": Explained}),
     ExplanationTemplate("real_alert_body_one_named", "what_triggered",
-                        "{what}; exit stored: {leg}. Not sent to Zerodha. Place it in Kite.",
+                        "{what}; {leg}, nothing exited. Not sent to Zerodha. Place it in Kite.",
                         {"what": Explained, "leg": Explained}),
     ExplanationTemplate("real_alert_body", "what_triggered",
-                        "{what}; exit stored for {count} legs at {prices}. Not sent to Zerodha. Place it in Kite.",
+                        "{what}; {count} legs, {prices}, nothing exited. Not sent to Zerodha. Place it in Kite.",
                         {"what": Explained, "count": Recorded, "prices": Explained}),
     ExplanationTemplate("stop_fired_note_real", "what_triggered",
-                        "{body} For a typed-in position you keep, the stop is set again once the price comes back across its level.",
+                        "{body}",
                         {"body": Explained}),
     # the one line a stored record carries (the field contract's record.text), by action
     ExplanationTemplate("real_record_exit", "values_seen",
@@ -2498,8 +2498,8 @@ _EXPLANATIONS: tuple[ExplanationTemplate, ...] = (
                         "Stop stored {time} at {price}. When it is reached you get an alert. Nothing is sent to "
                         "Zerodha. Place the exit in Kite.", {"time": HourMinute, "price": Explained}),
     ExplanationTemplate("real_record_stop_fired", "values_seen",
-                        "Stop reached {time} at {price}. Stored as an exit record. Not sent to Zerodha. Place it in "
-                        "Kite. For a typed-in position you keep, the stop is set again once the price comes back across its level.", {"time": HourMinute, "price": Explained}),
+                        "Stop reached {time} at {price}. Nothing was exited. Not sent to Zerodha. Place it in Kite.",
+                        {"time": HourMinute, "price": Explained}),
     # the Exit dialog's sentence for a real position, and what follows the press
     ExplanationTemplate("real_exit_dialog", "rule",
                         "This stores your exit in the app as a record and a reminder. It does not place an order and "
@@ -3126,6 +3126,10 @@ del _make_render_explanation
 # rendered text a store keeps changes wording, the old text goes here (tests/errors/test_restored_former_texts.py pins).
 RESTORED_FORMER_TEXTS: dict[str, tuple[str, ...]] = {
     "paper_alert_title": ("Paper strategy - {name}",),  # before the #629 wording (GC-IC1 step 7)
+    # before ADR-355 (7): a stored reached-stop alert keeps its words
+    "real_alert_body_one": ("{what}; exit stored at {price}. Not sent to Zerodha. Place it in Kite.",),
+    "real_alert_body_one_named": ("{what}; exit stored: {leg}. Not sent to Zerodha. Place it in Kite.",),
+    "real_alert_body": ("{what}; exit stored for {count} legs at {prices}. Not sent to Zerodha. Place it in Kite.",),
 }
 
 
