@@ -76,8 +76,9 @@ const againText = (list, what) => (list.length === 1
 const legGoneText = (l) => {
   if (props.kind !== 'real') return null
   const onLeg = (t) => t.kind === 'leg_stop' && String(t.contract_id) === String(l.contractId)
-  if (armed(onLeg)) return null
   const soon = waitingOf(onLeg)
+  // ADR-355 (pending owner read): another stop on the leg is armed, yet the reached one is not watching: say which
+  if (armed(onLeg)) return soon.length ? `Not watching now: ${soon.map((t) => `${t.direction} ${t.level_text}`).join(', ')}. ${againText(soon, 'the price')}` : null
   if (soon.length) return `No stop on this leg now. ${againText(soon, 'the price')}`
   const own = firedAt(onLeg)
   if (own) return `No stop on this leg now. Its stop was reached at ${istStamp(own)}.`
@@ -85,8 +86,9 @@ const legGoneText = (l) => {
   return exit ? `No stop on this leg now. The conditional exit was reached at ${istStamp(exit)}.` : null
 }
 const exitGoneText = computed(() => {
-  if (props.kind !== 'real' || armed(isExit)) return null
+  if (props.kind !== 'real') return null
   const soon = waitingOf(isExit)
+  if (armed(isExit)) return soon.length ? `Not watching now: ${soon.map((t) => `${t.direction} ${t.level_text}`).join(', ')}. ${againText(soon, props.underlying || 'the index')}` : null
   if (soon.length) return `No conditional exit now. ${againText(soon, props.underlying || 'the index')}`
   const at = firedAt(isExit)
   return at ? `No conditional exit now. One was reached at ${istStamp(at)}.` : null
@@ -299,7 +301,7 @@ async function keep(t) {
       <div v-for="l in legs" :key="l.index" class="mt-1 flex flex-wrap items-center gap-2" :data-testid="`stop-row-${l.index}`">
         <span class="min-w-40">{{ l.label }}</span>
         <span v-if="legGoneText(l)" class="basis-full text-xs font-semibold" role="status" :data-testid="`stop-gone-${l.index}`">{{ legGoneText(l) }}</span>
-        <label class="flex items-center gap-1 text-xs" :data-testid="`stop-dirword-${l.index}`"><span>Stop when the price goes</span><select :value="stopOf(l.index).direction" class="rounded border border-line px-1 py-0.5" :data-testid="`stop-direction-${l.index}`" :aria-label="`Stop direction for ${l.label}`" @change="setStop(l.index, { direction: $event.target.value })">
+        <label class="flex items-center gap-1 text-xs" :data-testid="`stop-dirword-${l.index}`"><span>Stop when the price goes</span><select :value="stopOf(l.index).direction" class="rounded border border-line px-1 py-0.5" :data-testid="`stop-direction-${l.index}`" :aria-label="`Stop direction for ${l.label}`" @change="setStop(l.index, { direction: $event.target.value }); pastClose = ''">
           <option value="above">Above</option>
           <option value="below">Below</option>
         </select></label>

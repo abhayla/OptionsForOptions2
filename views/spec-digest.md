@@ -4,10 +4,9 @@
 
 One line per decision, requirement and spec section. Read it before asking the owner anything; cite the ids you rely on in a `Spec basis:` line, or write `Spec basis: none (searched: <terms>)`.
 
-## Decisions (327)
+## Decisions (328)
 
-- Older decisions: 287 rows, ADR-1..ADR-300 (oldest first). Read spec/decisions/*.md, or find one by meaning: python tools/spec_similar.py . "<text>"
-- ADR-301 2026-11-13: Owner decision 2026-11-13 ~18:50-19:00 IST (question tool, picked "After all charges (Recommended)"… [Settles the clash between REQ-109 AC-9 (no charge…]
+- Older decisions: 288 rows, ADR-1..ADR-301 (oldest first). Read spec/decisions/*.md, or find one by meaning: python tools/spec_similar.py . "<text>"
 - ADR-302 2026-11-13: Owner decision 2026-11-13 ~18:50-19:00 IST (question tool, picked "Drop the cap (Recommended)"). [Replaces the goal contract task u124 line "Profit…]
 - ADR-303 2026-11-13: Owner decision 2026-11-13 ~18:50-19:00 IST (question tool, picked "Paid in booked, close cost in un… [Fills the gap in ADR-263, which lists "total / bo…]
 - ADR-304 2026-11-13: Decided by the assistant on 2026-11-13 under the owner's standing rule that strategy calls are the… [Extends ADR-252 (the plan Stop switches the stop…]
@@ -47,6 +46,7 @@ One line per decision, requirement and spec section. Read it before asking the o
 - ADR-338 2026-12-23: PENDING OWNER READ. [extends ADR-072, ADR-209, ADR-263]
 - ADR-341 2026-12-23: If a trade ends in profit even in its worst case, Max Loss shows 0 while the trade is being built a… [refines ADR-082 (2) and ADR-263]
 - ADR-354 2026-12-23: PENDING OWNER READ. [extends ADR-341, ADR-338, ADR-209]
+- ADR-355 2026-12-24: OWNER ACCEPTED point (1) on a decision card, 24 Dec 2026 10:33 IST ("after a stop fires, should you… [Replaces ADR-333 (3). Refines ADR-330 (70).]
 
 ## Requirements (161)
 
