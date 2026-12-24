@@ -6,7 +6,7 @@ from http import HTTPStatus
 from types import SimpleNamespace
 
 import pytest
-from ofo.adjustment import compare
+from ofo.adjustment import compare, playbook_eval
 from ofo_app import adjustment_readers
 from ofo_app import user_preferences_store as store
 from ofo_app.routes.adjustment_history import closed_figures_many
@@ -55,3 +55,9 @@ def test_compare_counts_a_part_exit_approach_by_the_setting(counts, shown):
                           part_exits_count=counts)
     column = SimpleNamespace(ctx=ctx, b=SimpleNamespace(trades=("t",), after=(less,)))
     assert compare._Rows.adjustments(column).value == shown
+
+
+def test_already_true_names_the_part_exit_basket_when_it_does_not_count():
+    """The rule's starting point is that basket (ADR-258): "when tracking started" would be wrong."""
+    assert playbook_eval._after(SimpleNamespace(adjustments_used=0, basket_count=1)) == 1
+    assert playbook_eval._after(SimpleNamespace(adjustments_used=2, basket_count=None)) == 2

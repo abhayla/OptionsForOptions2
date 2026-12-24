@@ -1,5 +1,6 @@
 """ADR-358, "Give a new trade my active playbook": with the user's setting on, the first paper basket of a trade saves
-the user's active playbook of the trade's type, unchanged, as the trade's plan.
+the user's active playbook of the trade's type, unchanged, as the trade's plan, when that basket by itself is the
+complete entry (``is_complete_entry``); a trade built leg by leg gets no plan, as with the setting off.
 
 Spec basis: ADR-295 (1) and ADR-330 (9), (11): nothing is saved on the user's behalf unless he asked for it, and only a
 strategy's own plan applies. The narrowest reading of "a new trade": the first paper basket placed while the setting is
@@ -12,6 +13,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Sequence
+from fractions import Fraction
 from typing import Any, Final
 
 from ofo.adjustment.preferences import ATTACH_ACTIVE_PLAYBOOK
@@ -22,10 +24,29 @@ log = logging.getLogger(__name__)
 _ON: Final = 2  # registry.json choice "On"
 
 
-async def attach_to_new_trade(db: Any, user_ref: str, strategy_id: int, book: Sequence[Any], ctx: Any) -> None:
+def is_complete_entry(saved: Any, book: Sequence[Any]) -> bool:
+    """True when this first basket by itself is the whole trade as built: every saved leg on its side, in the saved
+    ratio, and nothing else. A single leg never counts: it is also the first leg of anything built leg by leg. A plan
+    given to a part would refuse the later legs at its adjustment maximum and leave a sold leg without its wing."""
+    wanted: dict[tuple[int, str], int] = {}
+    for cid, leg in zip(saved.contract_ids, saved.definition.legs, strict=True):
+        wanted[cid, leg.action.value] = wanted.get((cid, leg.action.value), 0) + leg.quantity
+    placed: dict[tuple[int, str], int] = {}
+    for row in book:
+        key = (row.order.contract_id, row.order.side)
+        placed[key] = placed.get(key, 0) + row.order.quantity
+    if len(wanted) < 2 or placed.keys() != wanted.keys():
+        return False
+    return len({Fraction(placed[k], wanted[k]) for k in wanted}) == 1
+
+
+async def attach_to_new_trade(db: Any, user_ref: str, saved: Any, book: Sequence[Any], ctx: Any) -> None:
     """Called inside the first fill's transaction with the book it stored (the caller commits); its own writes are in a
     savepoint."""
+    strategy_id = saved.id
     if await user_preferences_store.value_or_default(db, user_ref, ATTACH_ACTIVE_PLAYBOOK) != _ON:
+        return
+    if not is_complete_entry(saved.saved, book):
         return
     from ofo_app import adjustment_check as check  # noqa: PLC0415 - it imports the route layer
     from ofo_app.adjustment_readers import entry_position_of  # noqa: PLC0415 - as above

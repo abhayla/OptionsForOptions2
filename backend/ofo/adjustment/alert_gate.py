@@ -27,7 +27,7 @@ from ofo.adjustment.cap_scope import cap_exempt
 from ofo.adjustment.gate_rows import GateRow, GateRows, Preset  # noqa: F401 - re-exported for callers
 from ofo.adjustment.held_reasons import HELD_DAILY_LIMIT, HELD_QUIET_TIME, HELD_TEXT_IDS  # noqa: F401 - re-exported
 from ofo.adjustment.popup_quiet import QUIET_PERIOD
-from ofo.adjustment.stop_lines import is_loss_stop, is_plan_exit_rule
+from ofo.adjustment.stop_lines import is_plan_exit_rule
 from ofo.timeutil import IST
 from ofo.timeutil import SESSION_OPEN as MARKET_OPEN
 
@@ -69,28 +69,6 @@ def _is_plan_exit(rule_id: str, spec: RuleSpec) -> bool:
     """ADR-330 (47): one of the plan's own exits, by its id (``PLAN_EXIT_RULES``) or by its triggers
     (``RuleSpec.plan_exit``): judged on the first check past its level or time; no quiet time or cap."""
     return spec.plan_exit or is_plan_exit_rule(rule_id)
-
-
-@dataclass(frozen=True)
-class EntryHold:
-    """ADR-358: a quiet period longer than the 5 minutes of ADR-330 (47). ``stops`` (the loss stops) never wait for
-    the user's setting: theirs still ends after those 5 minutes (``stop_until``)."""
-
-    until: datetime
-    stop_until: datetime
-    stops: frozenset[str]
-
-    def end_for(self, rule_id: str) -> datetime:
-        return self.stop_until if is_loss_stop(rule_id, self.stops) else self.until
-
-
-def entry_hold(entered_at: datetime | None, quiet: timedelta, stops: frozenset[str]) -> datetime | EntryHold | None:
-    """The hold ``step`` takes: the end of the owner's quiet period; an ``EntryHold`` only when it is longer than the
-    default, so that a loss stop never waits longer than it did."""
-    end = entry_period_end(entered_at, quiet)
-    if end is None or quiet <= QUIET_PERIOD:
-        return end
-    return EntryHold(end, entry_period_end(entered_at), stops)
 
 
 def entry_period_end(entered_at: datetime | None, quiet: timedelta = QUIET_PERIOD) -> datetime | None:
@@ -362,8 +340,6 @@ def _close(state: GateState, rule_id: str, pend: _Pending, preset: Preset,
 def _in_entry_hold(rule_id: str, rule: _Rule, spec: RuleSpec, t: datetime, hold_until: datetime | None) -> bool:
     """ADR-330 (47): a plan exit past its level at entry (never read on the safe side since) raises nothing inside the
     5 minutes after entry. Nothing is recorded or dropped, so the first check after them judges it as any other."""
-    if isinstance(hold_until, EntryHold):
-        hold_until = hold_until.end_for(rule_id)
     return hold_until is not None and t < hold_until and not rule.clear_seen and _is_plan_exit(rule_id, spec)
 
 

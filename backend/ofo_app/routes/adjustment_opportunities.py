@@ -28,7 +28,7 @@ from ofo.adjustment import level_watch, popup_quiet
 from ofo.adjustment import stop_lines as sl
 from ofo.adjustment.held_reasons import HELD_TEXT_IDS
 from ofo.adjustment.playbook_eval import TIME_TRIGGERS, is_day_rule_id, is_situation_rule_id
-from ofo.adjustment.popup_quiet import QUIET_PERIOD, popup_due, quiet_period
+from ofo.adjustment.popup_quiet import QUIET_PERIOD, hold_period, popup_due, quiet_period
 from ofo.errors import render
 from ofo.errors.explanations import DAY_RULE_GENERIC_TEXT, LEVEL_WATCH_LABEL_TEXT, render_explanation
 from ofo.strategy.stored_form import shown_name
@@ -245,13 +245,16 @@ class PopupFacts:
     seen_clear: dict[tuple[int, str], bool]
     now: datetime.datetime
     quiet: datetime.timedelta = QUIET_PERIOD  # ADR-358: the user's own quiet period after entry
+    #: strategy id -> its plan's own exit rule ids (``sl.plan_exit_rule_ids``), so a mixed rule is capped too
+    exits: Mapping[int, frozenset[str]] = dataclasses.field(default_factory=dict)
 
 
 def _popup_due(s: store.Suggestion, facts: PopupFacts | None) -> bool:
     if facts is None or s.outcome != "open":
         return True
-    stop = sl.is_stop_rule(s.rule_id) or s.trigger_id in sl.STOP_TRIGGERS  # never held longer than before
-    return popup_due(quiet=min(facts.quiet, QUIET_PERIOD) if stop else facts.quiet,
+    exit_ = sl.is_plan_exit(s.rule_id, facts.exits.get(s.strategy_id, frozenset())) \
+        or s.trigger_id in sl.PLAN_EXIT_TRIGGERS
+    return popup_due(quiet=hold_period(facts.quiet, plan_exit=exit_),
                      entry_at=facts.entry.get(s.strategy_id), shown_at=s.shown_at,
                      seen_clear=facts.seen_clear.get((s.strategy_id, s.rule_id)), now=facts.now)
 
@@ -362,6 +365,17 @@ async def get_rule_reader() -> Any:
     return read_rule_values
 
 
+async def _plan_exits(db: Any, user_ref: str, strategy_ids: Collection[int]) -> dict[int, frozenset[str]] | None:
+    """Each strategy's plan exit rule ids; None when a plan cannot be read (then nothing waits longer than before)."""
+    try:
+        async with db.begin_nested():
+            plans = {i: await store.plan_for(db, user_ref, i) for i in strategy_ids}
+    except Exception:  # noqa: BLE001 - the list is still answered
+        log.warning("adjustment opportunities: a plan could not be read", exc_info=True)
+        return None
+    return {i: sl.plan_exit_rule_ids(p.body) for i, p in plans.items() if p is not None}
+
+
 @router.get("/api/adjustment-opportunities", response_model=InboxOut)
 async def adjustment_opportunities(db: Annotated[Any, Depends(get_db)],
                                    user_ref: Annotated[str, Depends(current_user_ref)],
@@ -373,7 +387,12 @@ async def adjustment_opportunities(db: Annotated[Any, Depends(get_db)],
     if rows:
         found = await preferences_store.value_or_default(db, user_ref, popup_quiet.SETTING)
         own = {popup_quiet.SETTING: found}
-    popup = PopupFacts(entry, clear, now(), quiet_period(own))
+    quiet, exits = quiet_period(own), {}
+    if quiet > QUIET_PERIOD:  # only then can a plan exit's cap matter
+        exits = await _plan_exits(db, user_ref, {r.suggestion.strategy_id for r in rows})
+        if exits is None:
+            quiet, exits = QUIET_PERIOD, {}
+    popup = PopupFacts(entry, clear, now(), quiet, exits)
     held_ids = set(await held_entry_store.read_many(db, sorted({r.suggestion.strategy_id for r in rows})))  # (81)
     return InboxOut.model_validate(inbox_body(rows, await store.held_inbox(db, user_ref), popup,
                                               await reader(now()), held_ids=held_ids))

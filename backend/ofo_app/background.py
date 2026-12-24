@@ -2023,10 +2023,10 @@ class Worker:
         if paused is not None:  # a pause since the last step: the candle it fell in has no close (finding 2)
             state = alert_gate.pause(state, paused)
             self._gate[sid] = state  # kept even when the step below fails to write
-        # ADR-330 (47), ADR-358: the trade owner's quiet period after entry; loss stops never wait longer than 5 minutes
+        # ADR-330 (47), ADR-358: the gate holds only plan exits, so never longer than 5 minutes after entry
         own = getattr(self, "_user_values", {}).get(getattr(w, "user_ref", None))
-        hold = alert_gate.entry_hold(getattr(w.tracked, "entered_at", None), popup_quiet.quiet_period(own),
-                                     sl.loss_stop_rule_ids(w.body))
+        hold = alert_gate.entry_period_end(getattr(w.tracked, "entered_at", None), popup_quiet.hold_period(
+            popup_quiet.quiet_period(own), plan_exit=True))
         new, events = alert_gate.step(state, now=now, preset=preset, readings=readings, entry_hold_until=hold)
         self._gate[sid] = new
         if events:  # #636 r6: queued in step order for the ONE writer; the check never waits for the database
