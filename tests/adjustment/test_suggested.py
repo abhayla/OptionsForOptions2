@@ -22,12 +22,12 @@ from ofo.engine.strategy import Strategy
 from ofo.engine.whole_trade import side_max_losses, whole_trade_after
 from ofo.errors.explanations import render_explanation
 from ofo.settings import registry
-from test_approach_compare import CFG, build_columns, inputs, load
+from test_approach_compare import CFG, build_columns, inputs, load, total
 
 FULL_EXITS = {"A-31", "A-24", "A-35"}
 
 
-def suggest(sid="ADJ-02", code=2, *, change=None, flags=None, alert=False, pop_on=False):
+def suggest(sid="ADJ-02", code=2, *, change=None, flags=None, alert=False, pop_on=False):  # noqa: PLR0913
     sc, cols, ctx = build_columns(sid, pop_on=pop_on)
     position, chain, spot = inputs(sc)
     if change:
@@ -68,7 +68,6 @@ def test_order_1_is_the_fixed_list_without_no_change_and_full_exits():
 
 
 def test_order_3_takes_the_smallest_max_loss_and_5_the_highest_max_profit_by_the_hand_values():
-    from test_approach_compare import total
     sc, cols, low = suggest(code=3)
     after = sc["expected"]["approach_after"]
     ids = candidates(cols)
@@ -78,7 +77,6 @@ def test_order_3_takes_the_smallest_max_loss_and_5_the_highest_max_profit_by_the
 
 
 def test_order_4_is_the_pnl_at_the_small_move_toward_the_tested_side():
-    from test_approach_compare import total
     sc, cols, got = suggest(code=4)
     position, _, spot = inputs(sc)
     move = 1 if approaches.tested_side(position, spot) == "call" else -1
@@ -142,13 +140,10 @@ def test_a_figure_that_cannot_be_worked_out_is_not_offered_with_its_reason_never
 
 def test_an_unlimited_max_loss_is_never_first_under_order_3():
     def bare(cols):
-        out = []
-        for c in cols:
-            if c.built.id == "A-28":
-                figures = replace(c.whole.after_charges, max_loss=UNLIMITED)
-                c = replace(c, whole=replace(c.whole, after_charges=figures))
-            out.append(c)
-        return [c for c in out if c.built.id in ("A-36", "A-28")]
+        kept = {c.built.id: c for c in cols if c.built.id in ("A-36", "A-28")}
+        whole = kept["A-28"].whole
+        open_loss = replace(whole, after_charges=replace(whole.after_charges, max_loss=UNLIMITED))
+        return [kept["A-36"], replace(kept["A-28"], whole=open_loss)]
     _, _, got = suggest(code=3, change=bare)
     assert got.cards == () and "no limit" in next(n for n in got.not_offered if n.id == "A-28").reason
 
@@ -181,7 +176,7 @@ def test_a_bought_leg_moving_out_is_held_back_only_while_the_alert_is_open():
 
 
 def test_refused_approaches_are_listed_with_the_refusal_and_everything_is_listed_once():
-    sc, cols, got = suggest("ADJ-02")
+    sc, _, got = suggest("ADJ-02")
     refused = {a for a, v in sc["expected"]["approach_legs"].items() if "refused" in v} - FULL_EXITS
     ids = [n.id for n in got.not_offered]
     assert refused & set(APPROACH_IDS) <= set(ids) and len(ids) == len(set(ids))
@@ -189,7 +184,6 @@ def test_refused_approaches_are_listed_with_the_refusal_and_everything_is_listed
 
 
 def test_the_card_shows_each_sides_max_loss_change_and_both_larger_moves():
-    from test_approach_compare import total
     sc, _, got = suggest()
     spot = Fraction(sc["market"]["spot"])
     after, legs = sc["expected"]["approach_after"], sc["expected"]["approach_legs"]

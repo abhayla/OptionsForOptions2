@@ -150,6 +150,9 @@ async def test_approaches_counts_and_reply(app_db_url, monkeypatch, capsys):
         print(f"\nD36 APPROACHES funds={counts.funds} basket={counts.basket} kite={counts.kite} sql={counts.sql} "
               f"held={counts.held_in_wait} max_in_flight={counts.max_in_flight} "
               f"approaches={len(body['approaches'])}")
+    # ADR-248 / ADR-365 added one key: pinned here (a saved plan, real store), taken out, the golden guards the rest
+    cards = body.pop("suggested")
+    assert cards["message"] is None and [c["id"] for c in cards["cards"]] == ["A-11", "A-01"]
     _golden("approaches", body)
 
 

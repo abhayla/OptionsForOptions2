@@ -1,5 +1,5 @@
 """ADR-248 / ADR-249 / ADR-365 at route level: the "Suggested for you" block of the approaches reply, on the scenario
-library through the route's own seams, and its two stored inputs (the order setting, the open alerts) on the real store."""
+library through the route's own seams; its two stored inputs on the real store."""
 from __future__ import annotations
 
 import dataclasses
@@ -10,9 +10,10 @@ from decimal import Decimal as D
 import pytest
 from ofo.adjustment.approaches import APPROACH_IDS
 from ofo.settings import layers
-from ofo_app import adjustment_readers, playbook_store
+from ofo_app import adjustment_readers, playbook_store, suggested_reply
 from ofo_app import user_preferences_store as prefs_store
 from ofo_app.routes import adjustment as route
+from ofo_app.routes.broker import current_user_ref
 from test_adjustment_approaches_route import RATES, client_for, load, market_of, post
 from test_strategy_tracking import _setup
 from test_user_preferences import db  # noqa: F401
@@ -22,7 +23,11 @@ KEY = "adjustments.suggestion_order"
 RANKING = re.compile(r"\b(best|winner|rank\w*|score\w*|better|recommend\w*|top)\b", re.IGNORECASE)
 
 
-def ask(sid="ADJ-02", *, plan: object = {}, alert=False, body=None, environ=None, guards=None, market=None):  # noqa: B006 - read only
+NO_CHANGES: dict = {}  # a saved plan with no setting of its own
+
+
+def ask(sid="ADJ-02", *, plan: object = NO_CHANGES, alert=False, body=None, environ=None,  # noqa: PLR0913
+        guards=None, market=None):
     c = client_for(load(sid), rates=RATES, guards=guards if guards is not None else {}, environ=environ)
     reads: list[int] = []
 
@@ -135,16 +140,14 @@ def test_at_the_adjustment_maximum_only_reduce_approaches_can_be_cards_and_the_r
 
 @pytest.mark.real_preferences
 async def test_the_users_own_order_is_read_from_the_store(db):  # noqa: F811
-    from ofo_app import suggested_reply
-    from ofo_app.routes.broker import current_user_ref
     await _setup(db)
 
     async def none_open(_sid):
         return False
     await prefs_store.set_preference(db, current_user_ref(), KEY, "5")
     values = await prefs_store.values_for(db, current_user_ref())
-    mine = await suggested_reply.ask(1, {}, values, none_open)
-    trade = await suggested_reply.ask(1, {KEY: "3"}, values, none_open)
+    mine = await suggested_reply.ask(1, None, {}, values, none_open)
+    trade = await suggested_reply.ask(1, None, {KEY: "3"}, values, none_open)
     assert (mine.code, mine.source) == (5, "user") and (trade.code, trade.source) == (3, "strategy")
 
 

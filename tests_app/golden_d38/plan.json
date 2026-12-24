@@ -27,6 +27,7 @@
   "title": "When tracking starts: this strategy's plan",
   "use_as_is": "Use playbook as is"
  },
+ "no_cover_text": null,
  "plan": {
   "accepted_at": "<the clock of the run>",
   "changed": [],
@@ -130,6 +131,12 @@
    "reason": null,
    "source": "default",
    "value": "2.0"
+  },
+  {
+   "key": "adjustments.suggestion_order",
+   "reason": null,
+   "source": "default",
+   "value": "2"
   },
   {
    "key": "adjustments.iron_fly_min_days",

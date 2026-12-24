@@ -47,7 +47,6 @@ from ofo.engine.metrics import (
     LossRegion,
     MultiExpiryError,
     _Unlimited,
-    _upper_tail_slope,
     breakevens_with_shift,
     loss_magnitude,
     loss_regions_after_charges,
@@ -175,7 +174,7 @@ def side_max_losses(strategy: Strategy, after: WholeTradeAfter,
     def loss(levels: set[Decimal]) -> Decimal | _Unlimited:
         return loss_magnitude(min(whole_pnl_at(strategy, after, x) for x in levels))
     falls = loss({Decimal(0), index} | {k for k in strikes if k < index})
-    if sum(_upper_tail_slope(leg) for leg in strategy.legs) < 0:
+    if after.after_charges.max_loss is UNLIMITED:  # only the upper tail can lose without a limit: 0 is the floor
         return falls, UNLIMITED
     return falls, loss({index} | {k for k in strikes if k > index})
 

@@ -655,8 +655,7 @@ async def adjustment_approaches(  # noqa: PLR0913, PLR0915 - FastAPI dependencie
     basis = check.basis_in_force(user_values, plan_layer, facts)  # the same resolution as the adjustment check
     cfg = with_basis(prefs.approach, basis)
     # ADR-248: "Suggested for you" answers the whole Compare only, never a request that names some approaches itself
-    ask = None if body.approaches is not None else await suggested_reply.ask(strategy_id, plan_layer, user_values,
-                                                                             tested_alert)
+    asked_cards = await suggested_reply.ask(strategy_id, body.approaches, plan_layer, user_values, tested_alert)
     await release_connection(db)  # D-36 (c): market and REST reads wait on the broker
     market = await market_reader(tracked, ctx)
     tracked = as_of_market(tracked, market)
@@ -743,9 +742,7 @@ async def adjustment_approaches(  # noqa: PLR0913, PLR0915 - FastAPI dependencie
                                     cfg, limits, max_profit, exits)
     reply["days_to_expiry"] = _days_to_expiry(position)
     reply["not_offered"] = _not_offered_by_limit(reply.get("limit"), reply["available"])
-    if ask is not None:
-        reply["suggested"] = suggested_reply.block(ask, reply, columns, [b for _, b in built_list if b is not None],
-                                                   priced_view, cfg, user_values)
+    reply["suggested"] = suggested_reply.block(asked_cards, reply, columns, built_list, priced_view, cfg, user_values)
     total = time.perf_counter() - started
     log.info("adjustment approaches strategy=%s approaches=%s engine_s=%.4f total_s=%.4f",
              strategy_id, len(built_list), engine, total)

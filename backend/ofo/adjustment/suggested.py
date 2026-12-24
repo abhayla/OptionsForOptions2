@@ -8,7 +8,7 @@ Every figure is a Compare cell (``compare.Rows``) or an engine answer (``side_ma
 second formula (ADR-008). The Compare table is not read back, changed or re-ordered (REQ-156 AC-4).
 
 Not a card, and not listed: "No change" (A-36) and the full exits (kind "exit"). Not offered, with the reason, in this
-order of checks: refused by the builder (the roll-debit limit among them); a new strike the plan's liquidity limits flag;
+order of checks: refused by the builder (the roll-debit limit among them); a new strike the plan flags as illiquid;
 a bought leg moved farther out while a tested-side alert is open (``alert_open`` None = the records could not be read:
 held back, fail closed); an ordering figure that cannot be worked out (never 0), or no limit on the loss under order 3.
 Equal figures keep the catalogue order. Probability of profit is never an order (REQ-082 AC-6) and is a row only while
@@ -21,7 +21,15 @@ from dataclasses import dataclass
 from decimal import ROUND_HALF_EVEN, Decimal
 from typing import Final
 
-from ofo.adjustment.approaches import APPROACH_IDS, CALL, KINDS, NO_CHANGE, ApproachLegs, PositionLeg, tested_side
+from ofo.adjustment.approaches import (
+    APPROACH_IDS,
+    CALL,
+    KINDS,
+    NO_CHANGE,
+    ApproachLegs,
+    PositionLeg,
+    tested_side,
+)
 from ofo.adjustment.compare import Cell, Column, Context, Rows
 from ofo.engine import adjust_money
 from ofo.engine.legs import Action, Instrument, Leg
@@ -219,7 +227,7 @@ def _card(col: Column, ctx: Context, before_col: Column, code: int, cell: Cell |
     elif cell is not None and code == SMALL_MOVE:
         out.append(_row_of("small_move", _move_label(_toward(ctx)[1], index), cell, True))  # type: ignore[index]
     out.append(_credit_row(rows.credit(), code == CREDIT))
-    out += _loss_rows(col, ctx, before_col)
+    out.extend(_loss_rows(col, ctx, before_col))
     for row_id, move in (("large_down", -ctx.view.move_large), ("large_up", ctx.view.move_large)):
         out.append(_row_of(row_id, _move_label(move, index), rows.move(move)))
     if ctx.pop_on:

@@ -1,4 +1,4 @@
-"""The "Suggested for you" block of the approaches reply (ADR-248, ADR-249, ADR-365; the rule: ``ofo.adjustment.suggested``).
+"""The "Suggested for you" block of the approaches reply (ADR-248, ADR-249, ADR-365).
 
 ``ask`` reads what the block needs beside the Compare's own inputs, before the request gives its database connection
 back: the order in force (plan, else user, else admin default) and whether a tested-side alert of the trade is open.
@@ -22,11 +22,15 @@ from ofo.settings import layers
 
 from ofo_app import settings_in_force
 
-#: approach id -> the user's number that shapes it beside the roll setting: (registry key, its field in ``Config``)
-_NUMBERS = {"A-11": (prefs.IRON_FLY_MIN_DAYS, "iron_fly_min_days_left"),
-            "A-25": (prefs.PARTIAL_CLOSE_PERCENT, "partial_close_percent"),
-            "A-26": (prefs.UNTESTED_DECAY_PERCENT, "untested_decay_percent"),
-            "A-29": (prefs.REDUCE_DIVISOR, "reduce_divisor")}
+BUY_BACK = "A-27"  # "Buy back cheap shorts": its price is the plan's own trigger, not a Preference
+
+
+def _number(approach_id: str, config: Config) -> tuple[str, int] | None:
+    """The user's number that shapes an approach beside the roll setting: its registry key and value; None: none."""
+    return {"A-11": (prefs.IRON_FLY_MIN_DAYS, config.iron_fly_min_days_left),
+            "A-25": (prefs.PARTIAL_CLOSE_PERCENT, config.partial_close_percent),
+            "A-26": (prefs.UNTESTED_DECAY_PERCENT, config.untested_decay_percent),
+            "A-29": (prefs.REDUCE_DIVISOR, config.reduce_divisor)}.get(approach_id)
 
 
 @dataclasses.dataclass(frozen=True)
@@ -39,8 +43,12 @@ class Ask:
     alert_open: bool | None = None
 
 
-async def ask(strategy_id: int, plan: layers.Layer, user_values: Mapping[str, Decimal] | None,
-              tested_alert: Callable[[int], Awaitable[bool | None]]) -> Ask:
+async def ask(strategy_id: int, only: Sequence[str] | None, plan: layers.Layer,
+              user_values: Mapping[str, Decimal] | None,
+              tested_alert: Callable[[int], Awaitable[bool | None]]) -> Ask | None:
+    """``only``: the approaches the request named itself; then there is no block (None) and nothing is read."""
+    if only is not None:
+        return None
     if plan is None:
         return Ask("adjust_sug_no_plan")
     if isinstance(plan, layers.Unreadable):
@@ -64,20 +72,18 @@ def _setting(key: str, value: ExplanationText, whose: ExplanationText) -> Explan
                               whose=whose)
 
 
-def _shaped_by(built: ApproachLegs, item: Mapping[str, Any], asked: Ask, config: Config,
+def _shaped_by(built: ApproachLegs, item: Mapping[str, Any], asked: Ask, config: Config,  # noqa: PLR0913 - one per source
                limits: liquidity.Limits | None, user_values: Mapping[str, Decimal] | None) -> list[ExplanationText]:
     """The settings and plan limits behind one card (ADR-249): the order always; the rest only where it took part."""
     words = dict(registry_mod.setting(prefs.SUGGESTION_ORDER).choices)[Decimal(asked.code or 0)]
     out = [_setting(prefs.SUGGESTION_ORDER, _registry(words), _source(asked.source))]
     if item.get("setting_words") is not None:
         out.append(item["setting_words"])
-    if built.id in _NUMBERS:
-        key, field = _NUMBERS[built.id]
-        own = getattr(user_values, "own", None)
-        if isinstance(own, Mapping):  # whose number it is must be known to be said
-            whose = render_explanation(f"adjust_roll_value_{'user' if key in own else 'default'}")
-            out.append(_setting(key, render_explanation("adjust_cmp_value", value=getattr(config, field)), whose))
-    if built.id == "A-27":
+    number, own = _number(built.id, config), settings_in_force.check.user_layer(user_values)
+    if number is not None and isinstance(own, Mapping):  # whose number it is must be known to be said
+        whose = render_explanation(f"adjust_roll_value_{'user' if number[0] in own else 'default'}")
+        out.append(_setting(number[0], render_explanation("adjust_cmp_value", value=number[1]), whose))
+    if built.id == BUY_BACK:
         out.append(render_explanation("adjust_sug_shape_buyback"))
     if limits is not None and built.kind == "roll" and limits.debit_state == liquidity.SET:
         out.append(render_explanation("adjust_sug_shape_debit"))
@@ -96,10 +102,13 @@ def _row(r: suggested.Row) -> dict[str, Any]:
             "at_index_zero": r.at_index_zero}
 
 
-def block(asked: Ask, reply: Mapping[str, Any], columns: Sequence[Column], built: Sequence[ApproachLegs],  # noqa: PLR0913 - the reply's own parts
-          view: tuple[Context, Column] | None, config: Config,
-          user_values: Mapping[str, Decimal] | None) -> dict[str, Any]:
+def block(asked: Ask | None, reply: Mapping[str, Any], columns: Sequence[Column],  # noqa: PLR0913 - the reply's parts
+          built_list: Sequence[tuple[str, ApproachLegs | None]], view: tuple[Context, Column] | None, config: Config,
+          user_values: Mapping[str, Decimal] | None) -> dict[str, Any] | None:
     """``reply``: the approaches reply so far (the approaches with their flags, prices, the limit's withheld list)."""
+    if asked is None:
+        return None
+    built = [b for _, b in built_list if b is not None]
     out: dict[str, Any] = {"title": render_explanation("adjust_sug_title"),
                            "intro": render_explanation("adjust_sug_intro"),
                            "shaped_title": render_explanation("adjust_sug_shaped_title"),
