@@ -819,7 +819,7 @@
       "min": "0",
       "max": "375",
       "default": "5",
-      "what_it_changes": "How long after entry a rule that is already true waits before it alerts you.",
+      "what_it_changes": "How long after entry a rule that is already true waits before it alerts you. Stops, profit targets and the time exit never wait more than 5 minutes.",
       "source": "ADR-358, ADR-326 (5), ADR-330 (47); was never a setting (the 5 minutes are still typed in code as QUIET_PERIOD in ofo/adjustment/popup_quiet.py)"
     },
     {
@@ -933,7 +933,7 @@
         ["1", "Off"],
         ["2", "On"]
       ],
-      "what_it_changes": "Whether a new trade gets your active playbook without you picking it.",
+      "what_it_changes": "Whether a new trade gets your active playbook without you picking it. Only when you place all its legs together.",
       "source": "ADR-358, ADR-295 (1), ADR-330 (11); was never typed in code (new in ADR-358)"
     },
     {

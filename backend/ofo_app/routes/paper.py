@@ -1916,7 +1916,7 @@ async def _place_orders(  # noqa: C901, PLR0912, PLR0913, PLR0915
             raise StrategyRefused("held_entry_not_a_first_open_basket")  # rolled back below: nothing stored
         await _record_held(db, strategy_id, body.held)  # ADR-292: the held row and its first basket: one transaction
         if first and body.held is None:  # ADR-358: a NEW trade only, for a user who turned it on
-            await auto_plan.attach_to_new_trade(db, user_ref, strategy_id, book, ctx)
+            await auto_plan.attach_to_new_trade(db, user_ref, stored, book, ctx)
         if stage.get("noted"):
             await _note_records(db, user_ref, strategy_id, body.orders, (exit_prices, placed_at, stage.get("key")))
         cancelled_out = await _stops_out(db, stored, state, cancelled)

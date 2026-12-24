@@ -6,7 +6,7 @@ from http import HTTPStatus
 from types import SimpleNamespace
 
 import pytest
-from ofo.adjustment import compare
+from ofo.adjustment import compare, playbook_eval
 from ofo_app import adjustment_readers
 from ofo_app import user_preferences_store as store
 from ofo_app.routes.adjustment_history import closed_figures_many
@@ -68,3 +68,10 @@ async def test_the_limit_refusal_is_true_whatever_the_user_chose(db, value):  # 
     assert "No order was stored; the entry is not an adjustment, and a partial exit is one unless your Preferences " \
            "say it is not." in reply.text
     assert "a partial exit counts as an adjustment" not in reply.text
+
+
+def test_already_true_names_the_part_exit_basket_when_it_does_not_count():
+    """The rule's starting point is that basket (ADR-258): "when tracking started" would be wrong."""
+    assert playbook_eval._after(SimpleNamespace(adjustments_used=0, basket_count=1)) == 1
+    unknown = SimpleNamespace(adjustments_used=1, basket_count=None)  # no basket number: the adjustments used
+    assert playbook_eval._after(unknown) == 1

@@ -1369,7 +1369,8 @@ def _speaks_again(state: StrategyState) -> bool:
 
 def _after(state: StrategyState) -> int:
     """The adjustment basket a held rule's starting point belongs to (ADR-258 wording); 0 = the entry or unread."""
-    n = state.adjustments_used
+    # ADR-358: the basket number (as the rule memory's starting point): a part exit that does not count is a basket too
+    n = state.adjustments_used if state.basket_count is None else state.basket_count
     return n if isinstance(n, int) and not isinstance(n, bool) and n > 0 else 0
 
 

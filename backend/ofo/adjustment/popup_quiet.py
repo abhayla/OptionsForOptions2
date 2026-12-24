@@ -37,6 +37,13 @@ def quiet_period(values: Mapping[str, Decimal] | None) -> datetime.timedelta:
     return QUIET_PERIOD
 
 
+def hold_period(quiet: datetime.timedelta, *, plan_exit: bool) -> datetime.timedelta:
+    """ADR-358, ADR-330 (47): how long after entry a rule is held. THE one function every hold goes through (the alert
+    gate and the pop-up): the user's ``quiet`` period, and for a plan exit (every loss stop is one) never longer than
+    ``QUIET_PERIOD``, whatever the setting. A mixed rule that carries an exit is a plan exit."""
+    return min(quiet, QUIET_PERIOD) if plan_exit else quiet
+
+
 def _aware(*times: datetime.datetime | None) -> bool:
     return all(isinstance(t, datetime.datetime) and t.tzinfo is not None for t in times)
 
