@@ -5704,7 +5704,7 @@
     "reviewed": "pending owner read"
   },
   "explanation:summary_lose_at_most_exit_now": {
-    "sha256": "146af099b644955d22b4cbf3999c10745aa10ef68104408e5ede90fdeae0c8e3",
+    "sha256": "c30ec5604d1b2b849047ffef590aeadecb67a7a329ae68920b277bdcaabbc7ef",
     "reviewed": "pending owner read"
   },
   "explanation:placed_worst_result_exit_now": {
@@ -5713,10 +5713,6 @@
   },
   "explanation:summary_make_under_half": {
     "sha256": "e4237bd69c02309708295dd610c784e873b01ac1d22927a94a6cd1d06ff0e9a2",
-    "reviewed": "pending owner read"
-  },
-  "explanation:summary_make_under_half_exit_now": {
-    "sha256": "0b36fbc8cfeb47e8a1e982aaa6d1add11cd3f4bb8fd6d35dd91a8c50991bfd42",
     "reviewed": "pending owner read"
   },
   "explanation:summary_make_under_half_before_charges": {

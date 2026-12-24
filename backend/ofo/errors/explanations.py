@@ -2018,10 +2018,10 @@ _EXPLANATIONS: tuple[ExplanationTemplate, ...] = (
     ExplanationTemplate("summary_lose_at_most_with_charges", "values_seen",
                         "At most {amount} at expiry, including about {charges} of charges and taxes.",
                         {"amount": Rupees, "charges": Rupees}),
-    # ADR-364 (proposed): on the trade's expiry day the charges inside the figure are those of an exit now, which
-    # settlement never charges (ADR-320 (2))
+    # ADR-364 (proposed): on the trade's expiry day the loss is still the one at expiry; the charges counted in it are
+    # those already paid plus the estimated cost to close now
     ExplanationTemplate("summary_lose_at_most_exit_now", "values_seen",
-                        "At most {amount} if exited now, including about {charges} of charges and taxes.",
+                        "At most {amount} at expiry, counting about {charges} of charges and taxes as if exited now.",
                         {"amount": Rupees, "charges": Rupees}),
     ExplanationTemplate("placed_worst_result_exit_now", "values_seen",
                         "Worst result at expiry: {amount}, counting about {charges} of charges and taxes as if exited "
@@ -2046,9 +2046,6 @@ _EXPLANATIONS: tuple[ExplanationTemplate, ...] = (
     ExplanationTemplate("summary_make_under_half", "values_seen",
                         "If you exit before expiry, charges and taxes of about {charges} leave at most {amount} of the "
                         "{before} this strategy can make.", {"charges": Rupees, "amount": Rupees, "before": Rupees}),
-    ExplanationTemplate("summary_make_under_half_exit_now", "values_seen",
-                        "If exited now, charges and taxes of about {charges} leave at most {amount} of the {before} this "
-                        "strategy can make.", {"charges": Rupees, "amount": Rupees, "before": Rupees}),
     ExplanationTemplate("summary_make_under_half_before_charges", "values_seen",
                         "This strategy can make at most {amount}, before charges and taxes.", {"amount": Rupees}),
     # ... and beside the expiry-day pair (ADR-320 (2)) both sentences describe the "If exited now" figure

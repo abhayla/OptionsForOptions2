@@ -46,7 +46,7 @@ One line per decision, requirement and spec section. Read it before asking the o
 - ADR-354 2026-12-23: Beside ADR-341, for a trade whose worst result at expiry is above zero: (1) the adjustment review s… [extends ADR-341, ADR-338, ADR-209]
 - ADR-356 2026-12-24: PENDING OWNER READ. [replaces ADR-354 (5); extends ADR-354 (2) and (4)…]
 - ADR-363 2026-12-24: PENDING OWNER READ. [extends ADR-356 (4) and (5)]
-- ADR-364 2026-12-24: PENDING OWNER READ. [extends ADR-320 (2), ADR-338 (6), ADR-346 (4) and…]
+- ADR-364 2026-12-24: PENDING OWNER READ. [changes ADR-354 (2) (accepted) on the expiry day;…]
 
 ## Requirements (161)
 

@@ -1,5 +1,5 @@
-"""ADR-364 (proposed): a Max Profit under half a rupee says why the tile reads 0, and on the trade's expiry day the loss
-and start-losing sentences say their charges are those of an exit, which settlement never charges (ADR-320 (2))."""
+"""ADR-364 (proposed): a Max Profit under half a rupee says why a whole-rupee tile reads 0, and on the trade's expiry day
+the loss and start-losing sentences, still about expiry, say their charges are counted as if exited now."""
 from __future__ import annotations
 
 import datetime
@@ -17,15 +17,15 @@ AT = datetime.datetime(2026, 11, 16, 10, 0, tzinfo=datetime.UTC)
 TERMS = {"1": ContractTerms(Instrument.CE, D(23000), EXPIRY), "2": ContractTerms(Instrument.CE, D(23200), EXPIRY)}
 
 
-@pytest.mark.parametrize(("net", "charges", "exit_now", "said"), [
-    ("0.38", "191.01", False, "If you exit before expiry, charges and taxes of about ₹191.01 leave at most ₹0.38 of "
+@pytest.mark.parametrize(("net", "charges", "said"), [
+    ("0.38", "191.01", "If you exit before expiry, charges and taxes of about ₹191.01 leave at most ₹0.38 of "
                               "the ₹191.39 this strategy can make."),
-    ("0.49", "191.01", True, "If exited now, charges and taxes of about ₹191.01 leave at most ₹0.49 of the ₹191.50 "
-                             "this strategy can make."),
-    ("0.38", None, False, "This strategy can make at most ₹0.38, before charges and taxes."),
+    ("0.49", "191.01", "If you exit before expiry, charges and taxes of about ₹191.01 leave at most ₹0.49 of "
+                       "the ₹191.50 this strategy can make."),
+    ("0.38", None, "This strategy can make at most ₹0.38, before charges and taxes."),
 ])
-def test_a_profit_that_shows_as_zero_says_why(net, charges, exit_now, said):
-    got = under_half_words(D(net), None if charges is None else D(charges), exit_now=exit_now)
+def test_a_profit_that_shows_as_zero_says_why(net, charges, said):
+    got = under_half_words(D(net), None if charges is None else D(charges))
     assert str(got) == said
 
 
@@ -36,7 +36,7 @@ def test_other_profits_get_no_under_half_sentence(net):
 
 def test_expiry_day_loss_sentence_says_the_charges_are_of_an_exit():
     assert str(lose_words(D("5047.71"), "NIFTY", D("47.71"), None, exit_now=True)) == (
-        "At most ₹5,047.71 if exited now, including about ₹47.71 of charges and taxes.")
+        "At most ₹5,047.71 at expiry, counting about ₹47.71 of charges and taxes as if exited now.")
     assert str(placed_lose_words(D("702.29"), "NIFTY", D("47.71"), None, exit_now=True)) == (
         "Worst result at expiry: +Rs 702.29, counting about ₹47.71 of charges and taxes as if exited now.")
 
@@ -54,16 +54,14 @@ def test_expiry_day_whole_trade_sentences():
         words.where_do_i_start_losing)
     assert "including about" not in str(words.where_do_i_start_losing)
     assert str(words.what_can_i_lose).startswith(
-        "At most ₹4,547.71 if exited now, including about ₹47.71 of charges and taxes.")
+        "At most ₹4,547.71 at expiry, counting about ₹47.71 of charges and taxes as if exited now.")
     other = _spread_words(False)
     assert "at expiry, including about" in str(other.where_do_i_start_losing)
     assert str(other.what_can_i_lose).startswith("At most ₹4,547.71 at expiry")
 
 
-def test_whole_trade_note_for_a_profit_under_half_a_rupee():
-    words = _spread_words(False, max_profit="0.38")
-    assert str(words.max_profit_note_text) == (
-        "If you exit before expiry, charges and taxes of about ₹47.71 leave at most ₹0.38 of the ₹48.09 this "
-        "strategy can make. Whole trade: the booked P&L of Rs 0.00 is included.")
-    # the sentence under "What can I make?" and the ratio's reason are not replaced by the note
-    assert str(words.what_can_i_make).startswith("At most ₹0.38 at expiry")
+@pytest.mark.parametrize("exit_now", [False, True])
+def test_whole_trade_figures_are_in_paise_so_get_no_under_half_note(exit_now):
+    words = _spread_words(exit_now, max_profit="0.38")  # the tile reads +0.38, not 0
+    assert words.max_profit_note_text is None
+    assert str(words.what_can_i_make).startswith("At most ₹0.38 ")

@@ -24,7 +24,7 @@ from ofo.engine.metrics import loss_magnitude
 from ofo.engine.orderbook import BookView
 from ofo.errors.explanations import ExplanationText, join_explanations, render_explanation
 from ofo.outcome.money import reward_risk
-from ofo.outcome.summary_words import make_words, no_profit_words, placed_lose_words, under_half_words
+from ofo.outcome.summary_words import make_words, no_profit_words, placed_lose_words
 
 
 @dataclass(frozen=True)
@@ -89,8 +89,6 @@ def whole_trade_words(index: str,  # noqa: PLR0913 - the book, its terms, its fi
     none = no_profit_words(top, charges, exit_now=exit_now)
     note = None if none is None else said(none)  # it stands alone on the cards (ADR-338 (1))
     ratio = reward_risk(top, loss, charges_priced=charges is not None, no_profit=note, placed_worst=worst)
-    under = under_half_words(top, charges, exit_now=exit_now)  # ADR-364: a note only, never the ratio's reason
-    note = note if under is None else said(under)
     return WholeTradeWords(said(make_words(top, index, charges, got.max_profit_at_zero, exit_now=exit_now)),
                            said(placed_lose_words(worst, index, charges, stt, exit_now=exit_now)),
                            said(*start), ratio.reward_risk, ratio.risk_reward, ratio.reason, note)

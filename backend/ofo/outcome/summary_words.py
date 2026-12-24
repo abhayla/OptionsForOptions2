@@ -12,7 +12,8 @@ from ofo.errors.explanations import ExplanationText, join_explanations, render_e
 def lose_words(max_loss: Decimal | None, index: str, charges: Decimal | None,
                stt_line: ExplanationText | None, *, exit_now: bool = False) -> ExplanationText:
     """A zero maximum loss reads "At most ₹0.00 at expiry, ..." ("cannot lose" is a banned phrase, ADR-003).
-    ``exit_now``: it is the trade's expiry day, so the charges are those of an exit now (ADR-364 proposed)."""
+    ``exit_now``: it is the trade's expiry day, so the sentence says the charges are counted as if exited now; the
+    loss stays the one at expiry (ADR-364 proposed)."""
     if max_loss is None:
         return render_explanation("summary_lose_unlimited", index=index)
     if charges is None:
@@ -38,10 +39,10 @@ def no_profit_words(max_profit: Decimal | None, charges: Decimal | None, *,
                               charges=charges, before=before)
 
 
-def under_half_words(max_profit: Decimal | None, charges: Decimal | None, *,
-                     exit_now: bool = False) -> ExplanationText | None:
+def under_half_words(max_profit: Decimal | None, charges: Decimal | None) -> ExplanationText | None:
     """ADR-364 (proposed): why a Max Profit above zero shows as 0, or ``None`` when it does not. It is only the note
-    beside the figure: the "What can I make?" sentence and the ratio are unchanged."""
+    beside a figure shown in whole rupees: the "What can I make?" sentence and the ratio are unchanged. A placed
+    trade's whole-trade figures are in paise, so they never get it."""
     if max_profit is None:
         return None
     shown_as_zero, before = profit_before_charges_shown_as_zero(max_profit, charges)
@@ -49,8 +50,7 @@ def under_half_words(max_profit: Decimal | None, charges: Decimal | None, *,
         return None
     if before is None:
         return render_explanation("summary_make_under_half_before_charges", amount=max_profit)
-    return render_explanation("summary_make_under_half_exit_now" if exit_now else "summary_make_under_half",
-                              charges=charges, amount=max_profit, before=before)
+    return render_explanation("summary_make_under_half", charges=charges, amount=max_profit, before=before)
 
 
 def placed_lose_words(worst: Decimal | None, index: str, charges: Decimal | None,
