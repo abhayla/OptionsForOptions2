@@ -24,7 +24,7 @@ from ofo.engine.metrics import loss_magnitude
 from ofo.engine.orderbook import BookView
 from ofo.errors.explanations import ExplanationText, join_explanations, render_explanation
 from ofo.outcome.money import reward_risk
-from ofo.outcome.summary_words import make_words, placed_lose_words
+from ofo.outcome.summary_words import make_words, no_profit_words, placed_lose_words
 
 
 @dataclass(frozen=True)
@@ -35,11 +35,13 @@ class WholeTradeWords:
     reward_risk: Any
     risk_reward: Any
     reward_risk_reason: ExplanationText | None
+    max_profit_note_text: ExplanationText | None = None  # #713: why Max Profit is not above zero; None when it is
 
     def reply_fields(self) -> dict[str, Any]:
         return {"what_can_i_make": self.what_can_i_make, "what_can_i_lose": self.what_can_i_lose,
                 "where_do_i_start_losing": self.where_do_i_start_losing, "reward_risk": self.reward_risk,
-                "risk_reward": self.risk_reward, "reward_risk_reason": self.reward_risk_reason}
+                "risk_reward": self.risk_reward, "reward_risk_reason": self.reward_risk_reason,
+                "max_profit_note_text": self.max_profit_note_text}
 
 
 def closed_words(text: ExplanationText) -> WholeTradeWords:
@@ -59,10 +61,12 @@ def _start(regions: Any, index: str, charges: Decimal | None) -> ExplanationText
     return render_explanation(f"whole_start_regions{suffix}", index=index, regions=regions, **tail)
 
 
-def whole_trade_words(index: str, view: BookView, terms: Mapping[str, ContractTerms], got: BookExtremes,
-                      charges: Decimal | None) -> WholeTradeWords:
+def whole_trade_words(index: str,  # noqa: PLR0913 - the book, its terms, its figures, the charges and which pair
+                      view: BookView, terms: Mapping[str, ContractTerms], got: BookExtremes,
+                      charges: Decimal | None, *, exit_now: bool = False) -> WholeTradeWords:
     """``got`` = the book's maximums as shown, with ``charges`` inside them (None: before charges). ``view`` has at
-    least one open contract; a closed book uses :func:`closed_words`."""
+    least one open contract; a closed book uses :func:`closed_words`. ``exit_now``: the reply also serves the "If held
+    to expiry" pair (ADR-320 (2)), so ``got`` is the "If exited now" one and the Max Profit words say so."""
     if got.max_profit is None or got.max_loss is None or got.reason == MULTI_EXPIRY:
         ratio = reward_risk(None, None, single_expiry=False, charges_priced=charges is not None)
         return WholeTradeWords(render_explanation("summary_make_mixed_expiry"),
@@ -76,11 +80,13 @@ def whole_trade_words(index: str, view: BookView, terms: Mapping[str, ContractTe
     regions = book_breakevens(view, terms, charges or Decimal(0)).loss_regions
     start = [_start(regions, index, charges), *([stt] if stt is not None and not regions else [])]
     basis = render_explanation("whole_trade_booked", amount=view.booked)
-    ratio = reward_risk(top, loss, charges_priced=charges is not None, placed_worst=worst)
 
     def said(*parts: ExplanationText) -> ExplanationText:
         return join_explanations([*parts, basis], " ")
 
-    return WholeTradeWords(said(make_words(top, index, charges, got.max_profit_at_zero)),
-                           said(placed_lose_words(worst, index, charges, stt)), said(*start), ratio.reward_risk,
-                           ratio.risk_reward, ratio.reason)
+    none = no_profit_words(top, charges, exit_now=exit_now)
+    note = None if none is None else said(none)  # it stands alone on the cards (ADR-338 (1))
+    ratio = reward_risk(top, loss, charges_priced=charges is not None, no_profit=note, placed_worst=worst)
+    return WholeTradeWords(said(make_words(top, index, charges, got.max_profit_at_zero, exit_now=exit_now)),
+                           said(placed_lose_words(worst, index, charges, stt)),
+                           said(*start), ratio.reward_risk, ratio.risk_reward, ratio.reason, note)

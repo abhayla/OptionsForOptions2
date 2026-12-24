@@ -285,11 +285,11 @@ _T0 = datetime.datetime(2026, 11, 27, 10, 0, tzinfo=_IST)
 _E1, _E2 = datetime.date(2026, 12, 1), datetime.date(2026, 12, 29)
 
 
-def _answer(legs, stop_id, level):
+def _answer(legs, stop_id, level, lot=75):
     """legs: (id, instrument, strike, expiry, side, quantity, price); the stop closes ``stop_id`` at ``level``."""
     from ofo.strategy.definition import display_contract  # noqa: PLC0415
     from ofo.tracking.orderbook import net_positions  # noqa: PLC0415
-    terms = {i: ContractTerms(ins, D(k), e) for i, ins, k, e, *_ in legs}
+    terms = {i: ContractTerms(ins, D(k), e, lot) for i, ins, k, e, *_ in legs}
     names = {i: display_contract(("NIFTY", ins, D(k), e)) for i, ins, k, e, *_ in legs}
     booked = []
     for i, _ins, _k, _e, side, qty, price in legs:
@@ -318,3 +318,50 @@ def test_55_review_f2_a_book_whose_worst_case_is_a_call_spread_above_does_not_sa
             ("3", Instrument.CE, "25000", _E1, "SELL", 750, "150"), ("4", Instrument.CE, "27500", _E1, "BUY", 750, "5")]
     got = _answer(legs, "2", "5.00")
     assert got.warning_lines[2] == "Max loss then: Rs 17,65,125.00."
+
+
+# --- issue #825 (ADR-347 proposed): a sold leg that keeps part of its cover is not "without protection" ------------
+
+def _two_puts_bought(sold: int, stopped: int, kept: int):
+    """Sold 25,000 PE; bought 24,800 PE (its stop is asked about) and bought 24,600 PE (stays)."""
+    return [("1", Instrument.PE, "25000", _E1, "SELL", sold, "100"),
+            ("2", Instrument.PE, "24800", _E1, "BUY", stopped, "60"),
+            ("3", Instrument.PE, "24600", _E1, "BUY", kept, "30")]
+
+
+@pytest.mark.parametrize(("sold", "stopped", "kept", "said"), [
+    (150, 75, 75, "the sold NIFTY 1 Dec 25000 PE has 1 of 2 lots without protection."),
+    (225, 150, 75, "the sold NIFTY 1 Dec 25000 PE has 2 of 3 lots without protection."),
+    (225, 75, 75, "the sold NIFTY 1 Dec 25000 PE has 2 of 3 lots without protection."),  # 1 lot was bare already
+])
+def test_825_a_partly_covered_sold_leg_says_how_many_lots_are_bare(sold, stopped, kept, said):
+    """The issue's case: 2 lots short, 1 lot still covered. The figures keep their own two lines."""
+    got = _answer(_two_puts_bought(sold, stopped, kept), "2", "5.00")
+    assert got.warning_lines[0] == f"If this stop fires, {said}"
+    assert [line.split(":")[0] for line in got.warning_lines[1:]] == ["Max loss now", "Max loss then"]
+
+
+def test_825_no_cover_left_keeps_the_owners_sentence():
+    legs = _two_puts_bought(150, 150, 0)[:2]
+    assert _answer(legs, "2", "5.00").warning_lines[0] == (
+        "If this stop fires, the sold NIFTY 1 Dec 25000 PE is left without protection.")
+
+
+@pytest.mark.parametrize("lot", [None, 60])
+def test_825_units_that_are_not_whole_lots_name_no_count_and_do_not_say_without_protection(lot):
+    first = _answer(_two_puts_bought(150, 75, 75), "2", "5.00", lot).warning_lines[0]
+    assert first == "If this stop fires, the sold NIFTY 1 Dec 25000 PE is left with less protection."
+
+
+async def test_825_through_the_route_with_the_catalogues_own_lot_size(db):
+    """Two lots of 65 sold, their only bought leg stopped whole: no cover is left, so the owner's sentence stays; the
+    terms the sentence counts lots with carry the catalogue's lot size."""
+    app, stored, ids = await _book(db)
+    await paper_store.place(db, stored.user_ref, stored.id, [
+        paper_store.NewOrder(ids[SHORT_CALL], "SELL", 65, D("80"), "add", AT)])
+    body = (await _ask(app, stored.id, ids[LONG_CALL], "5.00")).json()
+    assert body["warning_lines"][0] == "If this stop fires, the sold NIFTY 13 Oct 22800 CE is left without protection."
+    await paper_store.place(db, stored.user_ref, stored.id, [
+        paper_store.NewOrder(ids[LONG_CALL], "BUY", 65, D("20"), "add", AT)])
+    _names, terms = await paper_routes.names_and_terms(db, "NIFTY", await paper_store.load(db, stored.id))
+    assert {t.lot_size for t in terms.values()} == {65}
