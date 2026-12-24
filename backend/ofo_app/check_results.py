@@ -147,6 +147,16 @@ def fingerprint(*, resolved: Any, tracked: Any, entry_facts: Any,  # noqa: PLR09
     return hashlib.sha256(json.dumps(body, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
 
 
+def safe_fingerprint(**inputs: Any) -> str | None:
+    """``fingerprint``, or None when an input cannot be hashed exactly (logged by type only). None never matches a
+    stored result and is never written: the screen then says the strategy is not checked."""
+    try:
+        return fingerprint(**inputs)
+    except Exception as exc:  # noqa: BLE001 - never stops a check cycle or a screen read
+        log.warning("check inputs could not be fingerprinted: %s", type(exc).__name__)
+        return None
+
+
 # ---- the stored form ---------------------------------------------------------------------------------------------
 # A value keeps its type: a Decimal is {"D": text}, a date {"date": ...}; text, whole numbers, true / false and null are
 # themselves. Anything else (a float above all) is refused.
