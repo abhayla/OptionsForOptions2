@@ -1,4 +1,4 @@
-// Build 977 check, M1 (ADR-354 (5)): on a placed paper trade with "Add Booked P&L" on, a leg was removed without a Confirm and Max Loss, the
+// Build 977 check, M1 (ADR-356 (3)): on a placed paper trade with "Add Booked P&L" on, a leg was removed without a Confirm and Max Loss, the
 // ratio and the "?" still showed the saved trade (−5,047.71) while the legs on screen could lose without limit.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
@@ -280,6 +280,29 @@ describe('a failed request after Discard', () => {
     await t(w, 'paper-discard').trigger('click')
     await settle()
     expectNoFigures(w)
+  })
+})
+// The leg-edit reply's own outcome is computed without the chart options, the range and the target pick: it is never drawn. The page asks the
+// outcome route, the one place those are honoured.
+describe.each([['a paper trade with edited legs, Add Booked P&L off', (w) => toggleOff(w)], ['a plan with no paper book', (w) => state(w).leaveDrafts()]])('after a leg edit on %s', (_, prepare) => {
+  it('the figures and chart are the outcome route\'s, asked with the options on screen', async () => {
+    const w = await open()
+    await prepare(w)
+    await settle()
+    await pickLevel(w, '23000')
+    const stale = { ...reply, summary: { ...reply.summary, ...EDITED, max_profit_display: '+999999' } }
+    answers['POST /strategies/leg-edit'] = (body) => Promise.resolve({ data: {
+      legs: body.legs.map((l, i) => ({ ...l, lots: i ? l.lots : 2, price_source: 'captured' })),
+      outcome: { ...stale, legs: body.legs.map((l, i) => ({ ...reply.legs[0], ...l, lots: i ? l.lots : 2 })) },
+      seq: body.seq,
+    } })
+    const before = asked.length
+    state(w).editLeg({ control: 'step', index: 0, direction: 1 })
+    await settle()
+    expect(asked.length).toBeGreaterThan(before)
+    expect(asked.at(-1)).toMatchObject({ both_views: true, sd_bands: true, open_interest: true, target_level: '23000' })
+    expect(asked.at(-1).legs[0].lots).toBe(2)
+    expect(t(w, 'max-profit').text()).not.toBe('+999999')
   })
 })
 describe('the leg-edit request of a paper trade', () => {

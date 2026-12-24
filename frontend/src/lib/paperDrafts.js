@@ -88,7 +88,7 @@ function signedByContract(legs) {
   return out
 }
 
-/** ADR-354 (5): true while the legs the page prices are not exactly the open legs of the book (`net`): added, removed or left out, other
+/** ADR-356 (3): true while the legs the page prices are not exactly the open legs of the book (`net`): added, removed or left out, other
  *  lots, strike, side or entry price, or an exit not confirmed yet. The book's figures are then another leg set's. Order does not count. */
 export function legsDifferFromBook(net, legs) {
   const keys = (list) => JSON.stringify((list ?? []).filter((l) => l.included !== false)

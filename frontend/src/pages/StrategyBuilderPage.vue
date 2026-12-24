@@ -4,7 +4,7 @@
      catalogue API offers); a `draft` query (a JSON body of legs with planned entry and capture time) still opens a
      draft. The outcome API's leg model needs a planned entry, so only priced legs are sent; a leg without one stays in
      the picker's list with the not-connected wording. One level for everyone (ADR-168): an old `ux` query is ignored.
-     W-148 (REQ-076): leg rows with -/+, multiplier, tick; each edit is one POST /strategies/leg-edit and its reply is drawn.
+     W-148 (REQ-076): leg rows with -/+, multiplier, tick; each edit is one POST /strategies/leg-edit (its legs, name and marks); the numbers are the outcome route's.
      States: loading, computed, stale (computed with a labelled leg), not-connected, unpriced (legs, none priced), left-out,
      refused, error, no-draft.
      W-192 (ADR-193 UI study b.1 + Revision 1, ADR-195): two columns at 1100 px and up. Left (572 px, min 480, sticky, own
@@ -874,16 +874,16 @@ watch([exitBlocked, paperContractsChanged, paperBusy], ([blocked]) => { // also 
 // D-11: the tiles and the chart's marks are the WHOLE trade (booked in, the paper reply: the tiles after charges, the marks on
 // the drawn curve's own basis, before charges, so they sit where the line crosses zero) with the switch ON, the open legs only (the
 // outcome's own summary) with it OFF; the server computes both, this only picks which served figure to show
-// ADR-354 (5): the book's figures are shown only while the legs on screen ARE the book's; edited legs show their own (open legs, booked out)
+// ADR-356 (3): the book's figures are shown only while the legs on screen ARE the book's; edited legs show their own (open legs, booked out)
 const wholeTrade = computed(() => !!paperLeft.value && bookedIn.value)
 const editedWaiting = computed(() => legsEdited.value && drawnLegs.value !== legsKey()) // the reply on screen is an older leg set's: the tiles hold until theirs lands
 // "Open legs only" is said of the numbers drawn, never of ones still on their way: not while the curve on screen has booked P&L in
 const tilesBasisText = computed(() => {
   if (wholeTrade.value) return paper.value.book.breakevens_basis_text ?? ''
-  if (editedWaiting.value || (!bookedIn.value && data.value?.curve_includes_booked_text)) return ''
+  if (editedWaiting.value || data.value?.curve_includes_booked_text) return '' // the line never contradicts the curve's caption
   return data.value?.summary?.charges != null ? OPEN_LEGS_ONLY_TEXT : OPEN_LEGS_ONLY_BEFORE_CHARGES_TEXT
 })
-watch(bookedIn, (now) => { if (paper.value && legs.value.length && now !== bookedAsked) loadSoon() }) // a leg-edit reply lands without a load(): the curve, its marks and the pushes follow
+watch(bookedIn, (now) => { if (paper.value && legs.value.length && now !== bookedAsked) loadSoon() }) // the curve, its marks and the pushes follow the switch's effective value
 // #957 (ADR-338 proposed): the "?" sentences and Reward/Risk come from the SAME served object as the tiles beside them. An older paper
 // reply without them gives no sentence, never the open legs' own
 const tileWords = computed(() => (wholeTrade.value ? paper.value.book : data.value?.summary) ?? {})
@@ -1755,7 +1755,6 @@ async function sendEdit(edit, baseLegs, shiftTotal) {
     const keep = edit.control === 'include'
     const shown = legs.value // the legs the reply is computed against; the answer must still find them on screen
     let landed = applyEditReply(shown, reply)
-    let increased = false
     if (MOVE_CONTROLS.includes(edit.control)) { // D-48: the absolute expiry control lands on other contracts too (ADR-319 (1), ADR-328 (1))
       // D-60 (ADR-319, review finding 2): a move that lands a leg on a contract another leg holds with the same action asks
       // through the one shared door; Cancel keeps the legs as before the step, a refused Increase says why.
@@ -1767,7 +1766,6 @@ async function sendEdit(edit, baseLegs, shiftTotal) {
         editError.value = { ...NEUTRAL_PARTS, what_happened: moved.error }
         return
       }
-      increased = moved.increased
       landed = moved.legs
     }
     legs.value = landed
@@ -1778,25 +1776,9 @@ async function sendEdit(edit, baseLegs, shiftTotal) {
     shapeName.value = reply.shape_name ?? null
     controls.value = controlsFrom(reply) // the server's controls and Shift total (null after a step, Width or Hedge)
     hasReply.value = true
-    // The embedded outcome is the server's At Expiry on its default range, so it is drawn only when it matches the legs and
-    // choice on screen and no outcome request is pending (that one is never cancelled here: its reply is checked the same way).
-    if (increased) {
-      load() // Increase quantity changed the legs the reply priced: the numbers for the legs now on screen
-    } else if (reply.outcome && drawable(reply.outcome) && !guard.pending.outcome && !(paper.value && !legsEdited.value)) {
-      guard.cancel('outcome')
-      clearTimeout(slowTimer)
-      slow.value = false
-      applyOutcome(reply.outcome)
-    } else if (!reply.outcome) {
-      guard.cancel('outcome')
-      clearTimeout(slowTimer)
-      slow.value = false
-      data.value = null
-      state.value = allLeftOut() ? 'left-out' : 'unpriced'
-    } else if (!guard.pending.outcome) {
-      console.debug('leg-edit outcome dropped: it is not the answer for the legs and choice on screen')
-      load() // the numbers for the current legs and choice
-    }
+    // The reply's embedded outcome is never drawn: it is worked out without the chart options, the range and the target pick. The
+    // numbers come from the outcome route, the one place those are honoured (ADR-356); load() also answers unpriced or all left out.
+    load()
     syncLive()
   } catch (e) {
     if (isSuperseded(e) || !guard.isNewest('leg-edit', mine) || edit.control === 'read') return // a failed read leaves the page as load() drew it, no error text
