@@ -116,6 +116,7 @@ templates:
       call spread.
     level: Intermediate
     width_adjustable: true
+    strikes_by_preference: true
     views: [range-bound]
     objectives: [income]
     params:

@@ -1571,6 +1571,14 @@
     "sha256": "8672bdf3655a2264bd54dd3b4555edc3696b9b149e3546ad32a27cbd0173377b",
     "reviewed": "owner read 2026-11-02 (decided in session under owner delegation, independent screen)"
   },
+  "ready_made_sd_unavailable": {
+    "sha256": "defe4827582e9f908619c94a601703dfc19370d9bc9774ecd8b522ce8da16dd0",
+    "reviewed": "pending owner read"
+  },
+  "ready_made_sold_not_otm": {
+    "sha256": "2b380b7c26546d7236b7145ec2ec91b58975747f039c26560a82e85d9367c386",
+    "reviewed": "pending owner read"
+  },
   "leg_edit_strike_not_listed": {
     "sha256": "5eb419c80322045f69b2a411988c5e73d48cd0f2cb52215efc24bc978856da64",
     "reviewed": "owner read 2026-11-02 (decided in session under owner delegation, independent screen)"
@@ -1638,6 +1646,14 @@
   "explanation:ready_made_fixed_rule_label": {
     "sha256": "bedca39ac86cfdc3a3b966771d835a9e6988b3943f7b2dfd4b229a69e36f5412",
     "reviewed": "owner read 2026-11-02 (decided in session under owner delegation, independent screen)"
+  },
+  "explanation:ready_made_condor_delta_unreached": {
+    "sha256": "312e7a634c2e0b1d0ee3bad1aec05f956ab29f46fea9315049e5eb949a808b5a",
+    "reviewed": "pending owner read"
+  },
+  "explanation:ready_made_condor_points_fallback": {
+    "sha256": "3048909db542ad3d465e4a0a594e26017c9f6b47a8aa40a819bdfc1371ae9da3",
+    "reviewed": "pending owner read"
   },
   "strategy_restore_after_execution": {
     "sha256": "ee128d855aa2ab80b1b26cbfed20dc6f0ebcbf1172ac9dcc57e2d74c0997cdca",
@@ -2093,6 +2109,42 @@
   },
   "explanation:paper_exit_confirm_put": {
     "sha256": "78ac497c0e9fad8d5ce270f958d956eb2c74cf4b4778caa66cac3c688d778c52",
+    "reviewed": "pending owner read"
+  },
+  "explanation:paper_stop_wing_box": {
+    "sha256": "a02dd8e5bf940cb7af1f1001e135024d2a936157b5d28c59df561b27f10a29b8",
+    "reviewed": "pending owner read"
+  },
+  "explanation:paper_stop_closes_wing": {
+    "sha256": "47a3528179c4f8adbbdc37da3eb8b28af1e2949df7e939d96567d179554cd1e2",
+    "reviewed": "pending owner read"
+  },
+  "explanation:paper_stop_closes_leg_only": {
+    "sha256": "c0e202943c28e96cdaf41c884494651e28045edb4c173ea31c90fe0471411edd",
+    "reviewed": "pending owner read"
+  },
+  "explanation:paper_stop_closes_wing_gone": {
+    "sha256": "3077abbf3a24952fd13aa63c8cb140cc8359dec9c98e9aa88e8ef21deedb95b8",
+    "reviewed": "pending owner read"
+  },
+  "explanation:paper_stop_closes_wing_kept": {
+    "sha256": "f81f3299a364a994ffae4d017be524a91ceddc3e9cd4cb060e87f0ce5d12a73f",
+    "reviewed": "pending owner read"
+  },
+  "explanation:paper_stop_wing_kept": {
+    "sha256": "cceff30dc9c5cd338e2a18aaf2350346c9f1136c3e286972d159490e112b0bca",
+    "reviewed": "pending owner read"
+  },
+  "explanation:paper_stop_wing_kept_with_line": {
+    "sha256": "4d498e1d72afdd8ad0fd4b235d57a3cc1251de5cefc80305fe667a812afd4d7b",
+    "reviewed": "pending owner read"
+  },
+  "explanation:paper_stop_wing_gone": {
+    "sha256": "352773d78a61584cc2df7238adba3d9f832af9441332a9449b5a20f300f640db",
+    "reviewed": "pending owner read"
+  },
+  "explanation:paper_stop_wing_gone_with_line": {
+    "sha256": "a984c5179a376bafbf37c0752cbaf3ff60e3091b953bfe0a2e13c6437b0208b1",
     "reviewed": "pending owner read"
   },
   "explanation:paper_leg_stop_removed_on_move": {

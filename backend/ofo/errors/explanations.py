@@ -1255,14 +1255,15 @@ class TemplateText(SlotType):
 def _registry_texts() -> frozenset[str]:
     from ofo import settings as registry_mod
 
-    return frozenset(text for s in registry_mod.registry().values() for text in (s.label, s.what_it_changes, s.group))
+    return frozenset(text for s in registry_mod.registry().values()
+                     for text in (s.label, s.what_it_changes, s.group, *(words for _, words in s.choices)))
 
 
 _RISK_FREE_RATE_TERM = re.compile(r"risk-free (?:interest )?rate", re.IGNORECASE)
 
 
 class RegistryText(SlotType):
-    """A group name, label or "what it changes" line of the settings registry (REQ-167 AC-1; ``registry.json`` is
+    """A group name, label, choice words or "what it changes" line of the settings registry (REQ-167 AC-1; ``registry.json`` is
     code-reviewed data). Any string the registry does not hold is refused, and a held one is re-checked against the
     wording rules, so a route cannot pass its own sentence."""
 
@@ -1998,6 +1999,13 @@ _EXPLANATIONS: tuple[ExplanationTemplate, ...] = (
     ExplanationTemplate("leg_label_no_iv", "values_seen", "no implied volatility for this price"),
     # W-125 (REQ-079 AC-4, ADR-150 (2) verbatim): on every leg placed by the fixed rule, until its strike is edited.
     ExplanationTemplate("ready_made_fixed_rule_label", "rule", "Strikes placed by a fixed rule — change them"),
+    # ADR-262: the delta method had no greeks, so the user's points setting placed the condor. Pending owner read.
+    ExplanationTemplate("ready_made_condor_delta_unreached", "values_seen",
+                        "Live prices do not reach the chosen delta, so the sold strikes were placed {points} points "
+                        "from the index.", {"points": WholePoints}),
+    ExplanationTemplate("ready_made_condor_points_fallback", "values_seen",
+                        "No live option prices to choose strikes by delta, so the sold strikes were placed "
+                        "{points} points from the index.", {"points": WholePoints}),
     ExplanationTemplate("outcome_problem_leg", "values_seen", "Instrument {leg} cannot be used: {why}", {"leg": InstrumentRef, "why": Explained}),
     ExplanationTemplate("outcome_why_not_in_snapshot", "values_seen", "not in today's instrument list"),
     ExplanationTemplate("outcome_why_unknown_instrument", "values_seen", "unknown instrument"),
@@ -2338,6 +2346,23 @@ _EXPLANATIONS: tuple[ExplanationTemplate, ...] = (
                         {"level": Points}),
     ExplanationTemplate("paper_leg_stop_removed_on_move", "values_seen",
                         "The stop on {contract} will be removed; set a new one after the move.", {"contract": Explained}),
+    # ADR-257: a leg stop on a sold option and its wing (pending owner read)
+    ExplanationTemplate("paper_stop_wing_box", "values_seen", "also close its wing ({wing})", {"wing": Explained}),
+    ExplanationTemplate("paper_stop_closes_wing", "values_seen", "Closes {leg} and its wing {wing}.",
+                        {"leg": Explained, "wing": Explained}),
+    ExplanationTemplate("paper_stop_closes_leg_only", "values_seen", "Closes {leg} only.", {"leg": Explained}),
+    ExplanationTemplate("paper_stop_closes_wing_gone", "values_seen",
+                        "Closes {leg} only: it has no open wing now.", {"leg": Explained}),
+    ExplanationTemplate("paper_stop_closes_wing_kept", "values_seen",
+                        "Closes {leg} only: its hedge is kept for another sold leg.", {"leg": Explained}),
+    ExplanationTemplate("paper_stop_wing_kept", "what_triggered",
+                        "Its hedge was kept because another sold leg needs it.", {}),
+    ExplanationTemplate("paper_stop_wing_kept_with_line", "what_triggered",
+                        "{line} Its hedge was kept because another sold leg needs it.", {"line": Explained}),
+    ExplanationTemplate("paper_stop_wing_gone", "what_triggered",
+                        "Its wing was no longer open, so only the sold leg was closed.", {}),
+    ExplanationTemplate("paper_stop_wing_gone_with_line", "what_triggered",
+                        "{line} Its wing was no longer open, so only the sold leg was closed.", {"line": Explained}),
     ExplanationTemplate("paper_exit_set_before_unchecked", "values_seen",
                         "This exit could not be checked against your current legs. Check this level.", {}),
     # ADR-330 (19)(b): the one label every alert title carries: the name with the trade's number and, when the trade has

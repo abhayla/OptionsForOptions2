@@ -176,6 +176,8 @@ class Template:
     #: REQ-078 AC-2: plural display label of this template's family ("iron condors"), read by the Width / Hedge
     #: not-applicable texts; data, so no backend code types a template or shape name
     family_plural: str | None = None
+    #: ADR-262: the sold strikes and wing width come from the user's settings, not from the params' fixed steps
+    strikes_by_preference: bool = False
     _params_by_name: dict = field(init=False, repr=False, compare=False)
     _legs_by_name: dict = field(init=False, repr=False, compare=False)
 

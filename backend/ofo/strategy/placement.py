@@ -35,6 +35,8 @@ class Refusal(Enum):
     STRIKE_NOT_LISTED = "strike_not_listed"
     FUTURE_NOT_LISTED = "future_not_listed"  # a futures leg and no listed future on or after its expiry (#583 I-1)
     DISTANCE_NOT_OFFERED = "distance_not_offered"
+    SOLD_NOT_OTM = "sold_not_otm"  # ADR-262: a sold condor strike would be at or in the money
+    SD_UNAVAILABLE = "sd_unavailable"  # ADR-262: the SD method and no SD to expiry
 
 
 class PlacementRefused(Exception):
@@ -80,7 +82,7 @@ def listed_atm(spot: Decimal, listed: Collection[Decimal]) -> Decimal:
     return min(listed, key=lambda strike: (abs(strike - spot), strike))
 
 
-def _usable_spot(market: Market) -> Decimal:
+def usable_spot(market: Market) -> Decimal:
     if market.spot is None or market.spot <= 0:
         raise PlacementRefused(Refusal.SPOT_MISSING)
     if not market.spot_fresh:
@@ -102,7 +104,7 @@ def place_template(template: Template, expiries: Mapping[str, datetime.date | No
     ``expiries`` maps each slot to a date or None; ``listed_strikes`` maps an expiry to the strikes the instrument file
     lists for it. Raises ``PlacementRefused`` (spot, expiry, strike) and places nothing.
     """
-    live_spot = _usable_spot(market)
+    live_spot = usable_spot(market)
     used = {leg.expiry_slot for leg in template.legs}
     near = expiries.get("near")
     if near is None or any(expiries.get(slot) is None for slot in used):
@@ -127,7 +129,7 @@ def place_quick_pick(pick: QuickPick, market: Market, listed_strikes: Collection
     """
     if pick.kind not in ("straddle", "strangle"):
         raise ValueError(f"quick pick kind must be 'straddle' or 'strangle', got {pick.kind!r}")
-    live_spot = _usable_spot(market)
+    live_spot = usable_spot(market)
     if pick.kind == "strangle" and (pick.distance not in distances.get(pick.underlying, ())
                                     or Decimal(pick.distance) % market.strike_gap != 0):
         raise PlacementRefused(Refusal.DISTANCE_NOT_OFFERED)

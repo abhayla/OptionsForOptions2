@@ -376,7 +376,8 @@ async def _armed_reads(db: Any, strategy_id: int, reads: BatchReads | None) -> t
 
 async def _standing(db: Any, strategy_id: int, rows: list) -> list:
     """The rows still worth a line: a reached stop leaves once it was set again (a later row of the same definition), or
-    its leg is closed. A later row counts even when cancelled. A position with no order book keeps every row (nothing here says the leg is closed)."""
+    its leg is closed. A later row counts even when cancelled.
+    A position with no order book keeps every row (nothing here says the leg is closed)."""
     if all(r.fired_at is None for r in rows):
         return rows
     from ofo.tracking.orderbook import net_positions  # noqa: PLC0415

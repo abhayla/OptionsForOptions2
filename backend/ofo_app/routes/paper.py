@@ -107,6 +107,7 @@ from ofo_app import (
     real_action_store,
     request_key,
     tracked_contracts,
+    user_preferences_store,
 )
 from ofo_app import strategy_store as store
 from ofo_app.api_models import ApiModel, CatalogueText, Money
@@ -2374,6 +2375,15 @@ class TriggerIn(BaseModel):
     contract_id: int | None = Field(default=None, gt=0, le=INTEGER_MAX)
     direction: Direction | None = None
     level: Decimal | None = Field(default=None, allow_inf_nan=False)
+    #: ADR-257: leg_stop only: also close the wing; absent = the server's default. Stored only when there is a wing
+    close_wing: bool | None = None
+
+
+class WingOut(ApiModel):
+    """ADR-257: an open sold leg whose stop may also close a wing (paper positions only)."""
+    contract_id: int
+    label: CatalogueText  # the tick box's words, naming the wing
+    default: bool
 
 
 class TriggerOut(ApiModel):
@@ -2399,10 +2409,12 @@ class TriggerOut(ApiModel):
     not_applicable_text: CatalogueText | None = None
     stored_not_sent: Literal[True] | None = None  # Lane R1: a REAL position's stop is stored here and nothing is sent
     record: RecordOut | None = None  # Lane R1: the stop's record (action stop, or stop_fired once it was reached)
+    closes_text: CatalogueText | None = None  # ADR-257: what an armed stop on a sold leg will close
 
 
 class TriggersOut(ApiModel):
     triggers: list[TriggerOut]  # newest first
+    wings: list[WingOut] = Field(default_factory=list)  # ADR-257
     position_kind: Literal["paper", "real", "unknown", "none"] | None = None  # Lane R1: the frozen field contract
     position_kind_text: CatalogueText | None = None
     stored_not_sent: Literal[True] | None = None
@@ -2499,13 +2511,51 @@ def _records_of_copies(records: Any, rows: Any, have: dict[int, Any]) -> dict[in
     return found
 
 
-async def _triggers_out(db: Any, strategy_id: int, already_set: bool = False,  # noqa: PLR0913
+async def _wings(db: Any, book: Sequence[paper_store.StoredOrder]
+                 ) -> tuple[dict[int, int], dict[int, Any], set[int]]:
+    """ADR-257: (open sold leg -> its wing, contract -> shown name, sold legs whose wing another sold leg needs) of
+    the open book."""
+    net = {int(p.instrument_id): p.net_quantity
+           for p in net_positions(_paper(book), {}).positions if p.net_quantity} if book else {}
+    legs: dict[int, tuple[str, Any, Any]] = {}
+    names: dict[int, Any] = {}
+    for c in await tracked_contracts.resolve(db, sorted({o.order.contract_id for o in book})):
+        if c.stored is not None:
+            name, instrument, strike, expiry = _identity(c)
+            legs[c.contract_id] = (instrument, strike, expiry)
+            names[c.contract_id] = display_contract((name, instrument, strike, expiry))
+    pairs = {cid: paper_leg_stops.wing_of(cid, net, legs) for cid in net}
+    kept = {cid for cid, wing in pairs.items()
+            if wing is None and paper_leg_stops.nearest_wing(cid, net, legs) is not None}
+    return {sold: wing for sold, wing in pairs.items() if wing is not None}, names, kept
+
+
+def _closes_text(trigger: Any, wings: Mapping[int, int], names: Mapping[int, Any], kept: Collection[int]) -> Any:
+    leg = names.get(trigger.contract_id)
+    if trigger.kind != "leg_stop" or leg is None:
+        return None
+    wing = wings.get(trigger.contract_id)
+    if trigger.close_wing:
+        if trigger.contract_id in kept:
+            return render_explanation("paper_stop_closes_wing_kept", leg=leg)
+        return (render_explanation("paper_stop_closes_wing_gone", leg=leg) if wing is None
+                else render_explanation("paper_stop_closes_wing", leg=leg, wing=names[wing]))
+    return None if wing is None else render_explanation("paper_stop_closes_leg_only", leg=leg)
+
+
+async def _close_wing_default(db: Any, user_ref: str) -> bool:
+    """ADR-358: the user's own values, read the way the adjustment routes read them (``values_for``)."""
+    return paper_leg_stops.close_wing_default(await user_preferences_store.values_for(db, user_ref))
+
+
+async def _triggers_out(db: Any, strategy_id: int, user_ref: str, already_set: bool = False,  # noqa: PLR0913
                         already_armed: Sequence[Direction] = (), *, kind: str | None = None,
                         past_close: bool = False) -> TriggersOut:
     rows = list(reversed(await paper_trigger_store.list_for(db, strategy_id)))
     ids = sorted({r.trigger.contract_id for r in rows if r.trigger.contract_id is not None})
     found = {c.contract_id: c for c in await tracked_contracts.resolve(db, ids)}
-    marks = await _adjustment_marks(db, await paper_store.load(db, strategy_id), rows)
+    book = await paper_store.load(db, strategy_id)
+    marks = await _adjustment_marks(db, book, rows)
     try:
         if kind is None:  # the list routes (no commit before them); the trigger routes pass the kind read before it
             kind = (await store.kinds_of(db, [strategy_id])).get(strategy_id, "unknown")  # Lane R1: always (the fields)
@@ -2513,6 +2563,20 @@ async def _triggers_out(db: Any, strategy_id: int, already_set: bool = False,  #
         _LOG.warning("triggers answer: the position kind could not be read; its lines read unknown", exc_info=True)
         kind = "unknown"  # answered as success, the lines fail closed (no live paper stop)
     off = kind in _NO_PAPER_ACTION_KINDS  # R6: an unreadable position has no live stop (a real one has: Lane R1)
+    # ADR-257: a paper position only (a real one sends nothing, an unreadable one has no live stop)
+    wings: dict[int, int] = {}
+    names: dict[int, Any] = {}
+    kept: set[int] = set()
+    ticked = False  # read only where a box is shown
+    if position_kind.is_paper(kind):
+        try:
+            async with db.begin_nested():
+                wings, names, kept = await _wings(db, book)
+                if wings:
+                    ticked = await _close_wing_default(db, user_ref)
+        except SQLAlchemyError:  # fail closed: no box, no closes line; a committed stop is still answered
+            wings = {}
+            _LOG.warning("wings of strategy %s could not be read", strategy_id, exc_info=True)
     recs: dict[int, Any] = {}
     again: dict[int, bool] = {}  # ADR-330 (70): reached stops waiting to be set again -> the alert is answered
     if position_kind.takes_records(kind):  # Lane R1: the stop's record, by trigger (a failed read: none)
@@ -2530,6 +2594,8 @@ async def _triggers_out(db: Any, strategy_id: int, already_set: bool = False,  #
             del recs[r.trigger.id]
     return TriggersOut.model_validate({
         "already_set": already_set, "already_armed": list(already_armed),
+        "wings": [{"contract_id": sold, "label": render_explanation("paper_stop_wing_box", wing=names[wing]),
+                   "default": ticked} for sold, wing in sorted(wings.items())],
         # ADR-335: a position whose stops send nothing gets the sentence that says so
         "last_close_warning_text": None if not past_close else render_explanation(
             "stop_past_last_close_real" if position_kind.takes_records(kind) else "stop_past_last_close"),
@@ -2550,11 +2616,12 @@ async def _triggers_out(db: Any, strategy_id: int, already_set: bool = False,  #
         "set_before_adjustment": r.trigger.id in marks, "adjustment_note": marks.get(r.trigger.id),
         "not_applicable_text": position_kind.line_of(kind) if off and _state(r) == "armed" else None,
         "stored_not_sent": position_kind.takes_records(kind) or None,
-        "record": real_action_store.record_out(recs.get(r.trigger.id))}
+        "record": real_action_store.record_out(recs.get(r.trigger.id)),
+        "closes_text": _closes_text(r.trigger, wings, names, kept) if _state(r) == "armed" else None}
         for r in rows if r.cancelled_at != r.created_at]})  # a row saved cancelled only ends a wait (ADR-333)
 
 
-async def _answer_after_commit(db: Any, strategy_id: int, **kwargs: Any) -> TriggersOut:
+async def _answer_after_commit(db: Any, strategy_id: int, user_ref: str, **kwargs: Any) -> TriggersOut:
     """Lane RA2 (Opus F-3 of Lane RA): the answer of a trigger route is built AFTER its commit. A read that fails then
     (the list, the contracts, the book) must never report a stop that WAS stored as failed: the answer is built once
     more on a clean transaction. If that fails too the route says so truthfully: "Your stop was saved, but the list
@@ -2563,7 +2630,7 @@ async def _answer_after_commit(db: Any, strategy_id: int, **kwargs: Any) -> Trig
     reads "no stops" (Opus review). Nothing is stored twice either way: a repeat press is answered ``already_set``."""
     for attempt in (1, 2):
         try:
-            return await _triggers_out(db, strategy_id, **kwargs)
+            return await _triggers_out(db, strategy_id, user_ref, **kwargs)
         except Exception:  # noqa: BLE001 - committed; only the reading failed (CancelledError is not caught)
             _LOG.error("triggers answer of strategy %s after the commit failed (try %s)", strategy_id, attempt,
                        exc_info=True)
@@ -2578,7 +2645,7 @@ async def _answer_after_commit(db: Any, strategy_id: int, **kwargs: Any) -> Trig
 async def list_paper_triggers(strategy_id: int, db: Annotated[Any, Depends(get_db)],
                               user_ref: Annotated[str, Depends(current_user_ref)]) -> TriggersOut:
     await _load_strategy(db, user_ref, strategy_id)
-    return await _triggers_out(db, strategy_id)
+    return await _triggers_out(db, strategy_id, user_ref)
 
 
 @router.get("/real/strategies/{strategy_id}/triggers", response_model=TriggersOut)
@@ -2589,13 +2656,14 @@ async def list_real_triggers(strategy_id: int, db: Annotated[Any, Depends(get_db
     way a paper trade's does. Read only. Rows exist only where the trigger store holds them (the paper route refuses
     to set any for a real position, #877); a real strategy with none answers an empty list, never a made-up row."""
     await _load_strategy(db, user_ref, strategy_id)
-    return await _triggers_out(db, strategy_id)
+    return await _triggers_out(db, strategy_id, user_ref)
 
 
 def _new_triggers(body: TriggerIn, underlying: str, open_ids: Sequence[int]) -> list[paper_trigger_store.NewTrigger]:
     new: list[paper_trigger_store.NewTrigger] = []
     if body.kind == "conditional_exit":
-        if body.contract_id is not None or body.direction is not None or body.level is not None:
+        if (body.contract_id is not None or body.direction is not None or body.level is not None
+                or body.close_wing is not None):
             raise StrategyRefused("user_input_request_invalid")
         new = [paper_trigger_store.NewTrigger("conditional_exit", d, lvl, underlying=underlying)
                for d, lvl in (("above", body.above), ("below", body.below)) if lvl is not None]
@@ -2744,11 +2812,28 @@ async def add_paper_triggers(strategy_id: int, body: TriggerIn, db: Annotated[An
     still = await real_action_store.still_open(db, strategy_id, stored.saved) if records else {}
     new = await _validated_triggers(db, strategy_id, body, underlying, list(still))
     # ADR-317 (3): the same armed trigger is not stored twice (read under the strategy's row lock taken above)
-    armed = {(r.trigger.kind, r.trigger.direction, r.trigger.level, r.trigger.contract_id)
+    armed = {(r.trigger.kind, r.trigger.direction, r.trigger.level, r.trigger.contract_id): r.trigger
              for r in await paper_trigger_store.list_for(db, strategy_id) if _state(r) == "armed"}
-    fresh = [n for n in new if (n.kind, n.direction, n.level, n.contract_id) not in armed]
+    if body.kind == "leg_stop" and position_kind.is_paper(kind):  # ADR-257: the tick is kept only where a wing is
+        wings, *_ = await _wings(db, await paper_store.load(db, strategy_id))
+        wanted = await _close_wing_default(db, user_ref) if body.close_wing is None else body.close_wing
+        for i, n in enumerate(new):
+            old = armed.get((n.kind, n.direction, n.level, n.contract_id))
+            # the identical armed stop keeps its stored choice (its wing may be gone only for a moment)
+            keep = old is not None and body.close_wing in (None, old.close_wing)
+            new[i] = dataclasses.replace(
+                n, close_wing=old.close_wing if keep else wanted and n.contract_id in wings)
+    fresh = []
+    replaced: list[int] = []  # the same stop saved with the other tick takes the old one's place
+    for n in new:
+        old = armed.get((n.kind, n.direction, n.level, n.contract_id))
+        if old is None or old.close_wing != n.close_wing:
+            fresh.append(n)
+            replaced.extend(() if old is None else (old.id,))
     duplicate = [n.direction for n in new if n not in fresh]
     try:
+        for old_id in replaced:
+            await paper_trigger_store.cancel(db, strategy_id, old_id)
         for n in fresh:
             trigger_id = await paper_trigger_store.add(db, strategy_id, n)
             if position_kind.takes_records(kind):  # Lane R1: the stop is also a record (nothing is sent)
@@ -2758,8 +2843,8 @@ async def add_paper_triggers(strategy_id: int, body: TriggerIn, db: Annotated[An
         await db.rollback()
         raise
     paper_monitor.notify()
-    return await _answer_after_commit(db, strategy_id, already_set=not fresh, already_armed=duplicate, kind=kind,
-                                      past_close=past_close)
+    return await _answer_after_commit(db, strategy_id, user_ref, already_set=not fresh, already_armed=duplicate,
+                                      kind=kind, past_close=past_close)
 
 
 async def _record_stop(db: Any, user_ref: str, stored: Any, new: paper_trigger_store.NewTrigger,
@@ -2809,7 +2894,7 @@ async def cancel_paper_trigger(strategy_id: int, trigger_id: int, db: Annotated[
         await db.rollback()
         raise
     paper_monitor.notify()
-    return await _answer_after_commit(db, strategy_id, kind=kind)
+    return await _answer_after_commit(db, strategy_id, user_ref, kind=kind)
 
 
 @router.post("/paper/strategies/{strategy_id}/triggers/{trigger_id}/keep", response_model=TriggersOut,
@@ -2854,7 +2939,7 @@ async def keep_paper_trigger(strategy_id: int, trigger_id: int, db: Annotated[An
         await db.rollback()
         raise
     paper_monitor.notify()
-    return await _answer_after_commit(db, strategy_id, kind=kind, past_close=past_close)
+    return await _answer_after_commit(db, strategy_id, user_ref, kind=kind, past_close=past_close)
 
 
 async def _alerts_out(db: Any, user_ref: str) -> AlertsOut:
