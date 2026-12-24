@@ -51,7 +51,7 @@ export const RUNNING_TAB_EMPTY_TITLE = 'No running strategies here'
 export const RUNNING_TAB_EMPTY_MESSAGE = 'A strategy with an order placed shows as Running in My Strategies.'
 // pending owner read (13 Nov 2026): the two sentences below are not yet owner-approved
 // ADR-295 (3), GC-ICFIX u112: a panel whose read failed or timed out says so and offers Retry; never an empty space.
-// issue 919 (ADR-365, pending owner read): these read-failure lines can follow a saved change, so they claim nothing about what was changed
+// issue 919 (ADR-368, pending owner read): these read-failure lines can follow a saved change, so they claim nothing about what was changed
 export const PLAN_LOAD_FAILED_TEXT = 'Could not load the plan.'
 // ADR-330 (54), pending owner read (27 Nov 2026): the Plan button on Positions and its failed-read line
 export const PLAN_BUTTON_LABEL = 'Plan'
