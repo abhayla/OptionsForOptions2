@@ -35,7 +35,8 @@ def _packet(ltp: str, exchange_ts: datetime.datetime | None) -> bytes:
     """A 184-byte full packet of the option; ``exchange_ts`` None writes time 0 (no exchange time)."""
     paise = int(Decimal(ltp) * 100)
     head = struct.pack(">11i", OPTION_TOKEN, paise, 65, paise, 0, 0, 0, 0, 0, 0, 0)
-    rest = struct.pack(">5i", 0, 1000, 0, 0, 0 if exchange_ts is None else int(exchange_ts.timestamp()))
+    stamp = 0 if exchange_ts is None else int(exchange_ts.timestamp())
+    rest = struct.pack(">5i", stamp, 1000, 0, 0, stamp)  # traded as stamped (ADR-353)
     level = struct.pack(">iihh", 65, paise - 5, 1, 0)
     ask = struct.pack(">iihh", 65, paise + 5, 1, 0)
     empty = b"\x00" * 12

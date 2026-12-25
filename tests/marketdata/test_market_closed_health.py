@@ -41,7 +41,8 @@ class Clock:
 
 def _provider_after_five_minutes_of_heartbeats(start: datetime.datetime) -> tuple[KiteProvider, Clock]:
     clock = Clock(start)
-    provider = KiteProvider(list(parse_instruments_csv(FIX / "instruments-2026-10-08-subscribed.csv")), clock=clock)
+    provider = KiteProvider(list(parse_instruments_csv(FIX / "instruments-2026-10-08-subscribed.csv")), clock=clock,
+                            trade_time_required=False)  # ADR-353: an older recorded frame, not the live feed
     provider.subscribe([IID])
     provider.on_connected(start)
     provider.on_frame(FRAME, start + datetime.timedelta(seconds=1))
@@ -63,7 +64,8 @@ def test_saturday_with_heartbeats_reads_market_closed_never_available():
 def test_saturday_right_after_the_snapshot_frame_is_still_market_closed():
     """AC-7: even inside FEED_STALE of a price frame (Kite's connect-time snapshot) a closed market is not live."""
     clock = Clock(SATURDAY)
-    provider = KiteProvider(list(parse_instruments_csv(FIX / "instruments-2026-10-08-subscribed.csv")), clock=clock)
+    provider = KiteProvider(list(parse_instruments_csv(FIX / "instruments-2026-10-08-subscribed.csv")), clock=clock,
+                            trade_time_required=False)  # ADR-353: an older recorded frame, not the live feed
     provider.subscribe([IID])
     provider.on_connected(SATURDAY)
     provider.on_frame(FRAME, SATURDAY)
