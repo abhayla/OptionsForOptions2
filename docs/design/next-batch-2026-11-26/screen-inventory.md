@@ -16,11 +16,11 @@ Companion: `screen-inventory.json` (machine-readable, same IDs). Extractor: `fro
 | of which unbuilt placeholder pages | 15 |
 | Distinct page components | 24 (plus the app shell and shared components, listed as their own sections) |
 | Pages whose first path carries controls | 21 |
-| **Controls (rows)** | **480** |
-| **Covered** (a test clicks, types in or asserts the control) | **379** |
+| **Controls (rows)** | **481** |
+| **Covered** (a test clicks, types in or asserts the control) | **380** |
 | **Not covered** | **101** |
 | **Spec-silent** | **0** |
-| Rows against screen-inventory.json | MISMATCH missing 2, extra 0, duplicate 1 |
+| Rows against screen-inventory.json | MISMATCH missing 1, extra 0, duplicate 1 |
 
 | Section (ID prefix) | Controls | Covered | Not covered | Spec-silent |
 |---|---|---|---|---|
@@ -34,7 +34,7 @@ Companion: `screen-inventory.json` (machine-readable, same IDs). Extractor: `fro
 | CREATE | 13 | 11 | 2 | 0 |
 | BUILD | 194 | 150 | 44 | 0 |
 | LIVE | 6 | 6 | 0 | 0 |
-| ADJ | 72 | 51 | 21 | 0 |
+| ADJ | 73 | 52 | 21 | 0 |
 | POS | 4 | 4 | 0 | 0 |
 | ADJOPP | 5 | 5 | 0 | 0 |
 | CHAIN | 24 | 24 | 0 | 0 |
@@ -693,6 +693,7 @@ Same page component also serves: `/strategy/builder`.
 | ADJ-70 | {{WHEN[i]}} {{way.unit}} _(field)_ | src/components/adjustments/RollLanding.vue:66 | The value itself (delta or percent). | ADR-331; REQ-168 AC-1, AC-2 | tests/roll-landing-adr331.test.js › a refused value shows the server\'s sentence, keeps what was typed and asks for n (acts) |  | none |
 | ADJ-71 | Save `roll-save` _(button)_ | src/components/adjustments/RollLanding.vue:73 | Saves the typed value. | ADR-331; REQ-168 AC-1, AC-2 | NONE |  | none |
 | ADJ-72 | Reset to {{byKey[key].admin_default}} `roll-reset` _(button)_ | src/components/adjustments/RollLanding.vue:74 | Back to the admin default. | ADR-331; REQ-168 AC-1, AC-2 | NONE |  | none |
+| ADJ-73 | New choice {{c.words}} `pref-input` _(field)_ | src/components/adjustments/PreferencesTab.vue:496 | field "New choice": pick-list for a setting whose values are named choices. | ADR-358; REQ-168 AC-1, AC-2 | tests/settings-choice-picklist.test.js |  | none |
 
 ### `/positions/current-positions` - PositionsPage.vue
 

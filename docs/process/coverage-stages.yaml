@@ -530,6 +530,8 @@ decisions:
   ADR-344: S6.7         # proposed: exit risk names only the sold legs that lose cover
   ADR-355: S6.7         # proposed: an answer or a save on one held stop ends only its own wait
   ADR-362: S6.7         # proposed: an index exit runs past an expired leg that is not settled yet
+  ADR-360: S6.7       # each sold leg is judged by its own expiry day (owner 24 Dec card)
+  ADR-361: S6.7       # close just the side in danger; a tie names no side (owner 24 Dec card)
 
 questions:
   Q210: 4a              # external: Zerodha's written answer; ADR-051 covers the owner's own account

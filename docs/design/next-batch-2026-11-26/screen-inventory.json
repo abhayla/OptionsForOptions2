@@ -2803,7 +2803,7 @@
      "id": "BUILD-72",
      "kind": "field",
      "tag": "select",
-     "label": "{{x.a.name ?? x.a.id}}",
+     "label": "{{PICK_ONE}} {{x.a.name ?? x.a.id}}",
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "adjust-pick",
@@ -2818,7 +2818,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "adjust-open",
-     "source": "frontend/src/components/strategy/AdjustCompare.vue:200",
+     "source": "frontend/src/components/strategy/AdjustCompare.vue:201",
      "handlers": [
       "click"
      ],

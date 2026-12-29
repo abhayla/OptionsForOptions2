@@ -28,7 +28,7 @@ pytestmark = pytest.mark.real_preferences
 
 D = Decimal
 KEY = "adjustments.reached_stop_watch"
-HIDDEN = "adjustments.two_expiry_day_basis"  # not built yet
+HIDDEN = "adjustments.suggestion_order"  # not built yet
 NEW = {  # key -> the default (ADR-358)
     KEY: "1", "adjustments.stop_reset_wait_minutes": "5", "adjustments.entry_quiet_minutes": "5",
     "adjustments.missed_time_exit": "1", "adjustments.two_expiry_day_basis": "1",
@@ -43,7 +43,8 @@ BUILT = {"adjustments.entry_quiet_minutes", "adjustments.part_exit_counts",
          "adjustments.reached_stop_watch", "adjustments.missed_time_exit",  # the last built by ADR-351
          "adjustments.attach_active_playbook",
          "adjustments.stop_closes_wing",  # test_stop_closes_wing.py
-         "adjustments.stop_reset_wait_minutes"}
+         "adjustments.stop_reset_wait_minutes",
+         "adjustments.two_expiry_day_basis"}  # ADR-360
 
 
 def _offer(monkeypatch, key: str) -> None:

@@ -132,6 +132,12 @@
    "value": "2.0"
   },
   {
+   "key": "adjustments.two_expiry_day_basis",
+   "reason": null,
+   "source": "default",
+   "value": "1"
+  },
+  {
    "key": "adjustments.reached_stop_watch",
    "reason": null,
    "source": "default",

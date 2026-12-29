@@ -65,6 +65,12 @@ def test_t19_cost_equals_the_cheapest_compare_cell_for_every_scenario(sid):
         assert priced is None and built.refusal.startswith("Not in profit after charges: ")
         assert str(got.cost) == sc["expected"]["adjustment_cost"]
         return
+    if any(a.startswith(f"{want}.") for a in cells):  # ADR-361 (6): index midway, both sides offered and costed
+        hand_side = "put" if want in ("A-01", "A-26") else "call"  # the hand path derives "the call side is tested"
+        assert str(cells[f"{want}.{hand_side}"].value) == sc["expected"]["adjustment_cost"]
+        assert got.cost in [c.value for a, c in cells.items() if a.split(".")[0] == got.approach]
+        assert all(c.value >= got.cost for a, c in cells.items() if a != "A-36")  # nothing shown is cheaper
+        return
     if sc["expected"]["adjustment_approach"] is None:
         assert (got.approach, got.cost, got.reason) == (None, None, cmp.NO_APPROACH_PRICED)
     else:

@@ -131,7 +131,7 @@ from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import Any, Final
 
-from ofo.adjustment import alert_gate, alert_presets, exits_now, gate_readings, level_watch, monitor_pause, popup_quiet
+from ofo.adjustment import alert_gate, alert_presets, exits_now, gate_readings, leg_rules, level_watch, monitor_pause, popup_quiet
 from ofo.adjustment import playbook_eval as pe
 from ofo.adjustment import stop_lines as sl
 from ofo.adjustment.preferences import Preferences
@@ -567,7 +567,9 @@ def market_inputs(watched: Watched, read: PriceRead, shared: FeedScope, now: dat
                         fwd, leg_ivs, index_day_open(read.day, now),
                         carry_gap_pct=values.get(settings_calc.CARRY_GAP_PERCENT),  # absent -> no figures, named reason
                         s02_delta_per_lot=values.get(settings_calc.SITUATION_NET_DELTA_PER_LOT),  # absent: not checked
-                        s12_percent=values.get(settings_calc.SITUATION_BIG_WIN_PERCENT), regime=watched.regime)
+                        s12_percent=values.get(settings_calc.SITUATION_BIG_WIN_PERCENT), regime=watched.regime,
+                        expiry_kinds={e: expiry_kind_of(e, read.listed, read.futures, scenario_mode.current())
+                                      for e in {x.expiry for x in position.legs} | ({later} - {None})})
 
 
 def background_state(watched: Watched, read: PriceRead, shared: FeedScope, now: datetime.datetime,  # noqa: PLR0913
@@ -1966,8 +1968,8 @@ class Worker:
         scn = scenario_mode.current()
         state = check.with_entry_iv(scn, state, w.tracked.position, w.entry_facts)  # T-11, same choice as the baseline
         base = check.entry_baseline(scn, state, w.tracked.position, w.entry_facts, marker,
-                                    w.basket_facts.get(marker))
-        ev = pe.evaluate(w.body, state, known, base, gap_until=prefs.gap_until)
+                                    w.basket_facts.get(marker), check.known_rules(known, stored))
+        ev = pe.evaluate(w.body, state, known, base, gap_until=prefs.gap_until, legs_apart=check.legs_apart(stored))
         self._count_outcomes(ev, sid)
         if memory is not None and _write_key(ev) == self._written.get(sid):
             return ev  # nothing a write would change (rule memory, flagged ids, clear ids): no DB call
@@ -2157,7 +2159,7 @@ class Worker:
         told = self._silence_told.setdefault(sid, {})  # rule -> the reason already logged
         loss = sl.loss_stop_rule_ids(w.body) | self._SILENCE_EXTRA_RULES
         spoken = {e.rule_id for e in events if hasattr(e, "rule_id")}
-        for rule_id in sorted(loss & readings.keys()):
+        for rule_id in sorted(r for r in readings if leg_rules.named_in(r, loss) is not None):
             spec, value = readings[rule_id]
             why = None if rule_id in spoken else alert_gate.silent_reason(
                 state, rule_id, spec, value, now=now, cooldown=cooldown, entry_hold_until=hold)

@@ -12,6 +12,7 @@ from tests.adjustment.test_day_rules import GAP, RID, _day, _ic, _state, _value
 
 TODAY = datetime.date(2026, 11, 3)
 NEXT = datetime.date(2026, 11, 10)
+TODAYS = f"{RID}.x261103"  # ADR-360 (8): on a trade with two expiries the rule is kept for today's own legs
 
 
 def _two_expiries(put: tuple[str, datetime.date], call: tuple[str, datetime.date], *,
@@ -23,7 +24,8 @@ def _two_expiries(put: tuple[str, datetime.date], call: tuple[str, datetime.date
 
 def test_640_a_short_of_a_later_week_never_fires_the_expiry_day_close():
     ev = pe.evaluate(_ic(), _two_expiries(("22600", TODAY), ("23450", NEXT)), gap_until=GAP)  # spot 23400: next week's
-    assert _value(ev).fired is False and RID in ev.clear  # today's put short is far: clear, not fired
+    assert [(v.rule_id, v.fired) for v in ev.values if v.rule_id.startswith(RID)] == [(TODAYS, False)]
+    assert TODAYS in ev.clear and not [r for r in ev.results if r.rule_id.startswith(RID)]  # today's put short is far
     later = _two_expiries(("23350", NEXT), ("23450", NEXT))  # only a long leg expires today
     ev = pe.evaluate(_ic(), later, gap_until=GAP)
     assert _value(ev).fired is False and RID in ev.clear  # a reading, so an open alert clears after a roll
@@ -31,7 +33,8 @@ def test_640_a_short_of_a_later_week_never_fires_the_expiry_day_close():
 
 def test_640_todays_short_within_the_limit_fires_and_a_later_far_short_is_not_named():
     ev = pe.evaluate(_ic(), _two_expiries(("23350", TODAY), ("24500", NEXT), call_ltp="1.00"), gap_until=GAP)
-    v = _value(ev)
+    (v,) = [x for x in ev.values if x.rule_id.startswith(RID)]
+    assert v.rule_id == TODAYS
     assert v.fired is True and v.approaches == ("A-28",)  # A-27 is for a cheap far short that expires today
 
 

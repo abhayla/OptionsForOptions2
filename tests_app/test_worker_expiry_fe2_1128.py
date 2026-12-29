@@ -61,7 +61,8 @@ def test_chain_forward_and_rows_use_the_nearest_leg_not_the_first_one_listed(scn
     background.market_inputs(w, read, FeedScope(background.SharedCompute(), "owner"), at, DEFAULTS)
     print("ASKED", asked)
     assert {x.expiry for x in w.tracked.position.legs} == {NEAR, FAR}
-    assert set(asked["kind"]) == {NEAR}
+    assert asked["kind"][0] == NEAR  # the trade's stated kind is still the nearest leg's
+    assert set(asked["kind"]) == {NEAR, FAR, *asked["rows"]}  # ADR-360 (6): each expiry's own kind is read too
     # #642: after the nearest, A-04's next listed expiry is read for its own rows and forward; the far leg's never is
     assert asked["forward"][0] == NEAR, "the forward must come from the chain of the expiry the kind is read for"
     assert asked["rows"][0] == NEAR and FAR not in asked["forward"] + asked["rows"]

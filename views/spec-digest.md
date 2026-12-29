@@ -4,11 +4,9 @@
 
 One line per decision, requirement and spec section. Read it before asking the owner anything; cite the ids you rely on in a `Spec basis:` line, or write `Spec basis: none (searched: <terms>)`.
 
-## Decisions (352)
+## Decisions (354)
 
-- Older decisions: 312 rows, ADR-1..ADR-325 (oldest first). Read spec/decisions/*.md, or find one by meaning: python tools/spec_similar.py . "<text>"
-- ADR-326 2026-11-25: Owner answers, 25 Nov 2026: Q2 to Q6 answered one at a time with the question tool in the GC-ICLIVE… [Amends ADR-015 Q182 and REQ-049 AC-5 (24-hour tim…]
-- ADR-327 2026-11-25: OWNER DECIDED 25 Nov 2026 ~16:10 IST (question tool, after the live screen test of 25 Nov). [Supersedes ADR-317 (2) in market hours; ADR-317 (…]
+- Older decisions: 314 rows, ADR-1..ADR-327 (oldest first). Read spec/decisions/*.md, or find one by meaning: python tools/spec_similar.py . "<text>"
 - ADR-328 2026-11-25: Owner decided 25 Nov 2026 (evening), answering five questions one at a time in the orchestrating cl… [Amends ADR-319 (4) and the REQ-109 AC-9 sentence…]
 - ADR-329 2026-11-25: Owner decided 25 Nov 2026 (about 22:35 IST) in the orchestrating cloud session; he first answered "… [Settles finding S-08 of the 25 Nov live screen te…]
 - ADR-330 2026-11-25: Owner decided 25 Nov 2026 (night, chat in the orchestrating cloud session; the question tool is clo… [Refines ADR-247 and ADR-230: the base of the "% o…]
@@ -38,6 +36,8 @@ One line per decision, requirement and spec section. Read it before asking the o
 - ADR-356 2026-12-24: PENDING OWNER READ. [replaces ADR-354 (5); extends ADR-354 (2) and (4)…]
 - ADR-358 2026-12-24: Status: proposed overall; the parts marked ACCEPTED are accepted. [extends ADR-245, ADR-264]
 - ADR-359 2026-12-24: OWNER, decision card, 24 Dec 2026 about 13:31 IST, asked "When you close a leg, should the leg's ot… [ADR-330 (3): these alerts no longer wait for an a…]
+- ADR-360 2026-12-24: Owner decided 24 Dec 2026 on a decision card. [SPEC CHANGE to ADR-310 (4) and to ADR-331 (5): "e…]
+- ADR-361 2026-12-24: Owner decided 24 Dec 2026 on a decision card. [SPEC CHANGE to REQ-155 AC-1 / AC-8 as built (the…]
 - ADR-362 2026-12-24: PENDING OWNER READ. [Amends ADR-330 (44) (a contract with no live pric…]
 - ADR-363 2026-12-24: PENDING OWNER READ. [extends ADR-356 (4) and (5)]
 - ADR-364 2026-12-24: PENDING OWNER READ. [Extends REQ-028 AC-4 and REQ-076 AC-8 to a positi…]

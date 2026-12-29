@@ -12,9 +12,11 @@ A leaf module on purpose: it is not a gate module, so the store may import it wi
 """
 from __future__ import annotations
 
+from collections import Counter
 from collections.abc import Iterable
+from datetime import date
 
-from ofo.adjustment import level_watch
+from ofo.adjustment import leg_rules, level_watch
 from ofo.adjustment import stop_lines as sl
 from ofo.adjustment.playbook_eval import DAY_RULE_PREFIX, LEGACY_DAY_RULE_PREFIX
 
@@ -27,7 +29,17 @@ def cap_exempt(rule_id: object, *, plan_exit: bool = False) -> bool:
     return isinstance(rule_id, str) and (sl.is_plan_exit_rule(rule_id) or rule_id.startswith(_EXEMPT_PREFIXES))
 
 
+def _counted_legs(rule_ids: Iterable[object], stops: frozenset[str]) -> Counter[date | None]:
+    return Counter(leg_rules.expiry_of(r) for r in rule_ids if not cap_exempt(r, plan_exit=sl.is_plan_exit(r, stops)))
+
+
 def count_capped(rule_ids: Iterable[object], *, stops: frozenset[str]) -> int:
-    """How many of these stored rule ids count toward the daily cap. ``stops`` = ``stop_lines.plan_exit_rule_ids`` of
-    the plan, the same function the gate's readings read."""
-    return sum(1 for r in rule_ids if not cap_exempt(r, plan_exit=sl.is_plan_exit(r, stops)))
+    """How many of these stored rule ids count toward the daily cap as whole-trade records (every counted record, on a
+    trade with one expiry). ``stops`` = ``stop_lines.plan_exit_rule_ids`` of the plan, the same function the gate's
+    readings read."""
+    return _counted_legs(rule_ids, stops)[None]
+
+
+def count_capped_legs(rule_ids: Iterable[object], *, stops: frozenset[str]) -> tuple[tuple[date, int], ...]:
+    """ADR-360 (8): the same count for each sold leg's expiry that has records of its own: (expiry, count)."""
+    return tuple(sorted((d, n) for d, n in _counted_legs(rule_ids, stops).items() if d is not None))

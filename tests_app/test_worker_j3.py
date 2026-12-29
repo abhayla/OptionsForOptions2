@@ -92,7 +92,9 @@ def test_the_kind_is_read_for_the_nearest_leg_not_the_first_one_listed(scn, monk
     w2 = dataclasses.replace(w, tracked=dataclasses.replace(
         w.tracked, position=dataclasses.replace(w.tracked.position, legs=legs)))
     background.market_inputs(w2, read, FeedScope(background.SharedCompute(), "owner"), at, DEFAULTS)
-    assert seen == [near]
+    assert seen[0] == near  # the trade's stated kind is still the nearest leg's
+    later = adjustment_readers.next_expiry(read.listed, "NIFTY", near)
+    assert set(seen) == {x.expiry for x in legs} | {later}  # ADR-360 (6): each expiry's own kind is read too
 
 
 async def test_the_worker_rereads_a_saved_plan_within_ten_seconds(scn):  # noqa: F811

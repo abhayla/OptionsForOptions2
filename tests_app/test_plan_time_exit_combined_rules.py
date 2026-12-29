@@ -163,22 +163,23 @@ async def test_a_combined_rule_alerts_as_before(chain_for, monkeypatch, mix, day
     assert [r["kind"] for r in await _mix_rows(c)] == kinds, (await c.alerts(), c.log()[-1500:])
 
 
-async def test_the_time_exits_telling_never_writes_a_combined_rules_row(chain_for, monkeypatch):
-    """An open alert of a rule "time AND loss" is not the time exit's row: the time exit raises its own."""
+@pytest.mark.parametrize("row_id", ["MIX", "MIX.x261106"], ids=["whole_trade", "one_legs_expiry"])
+async def test_the_time_exits_telling_never_writes_a_combined_rules_row(chain_for, monkeypatch, row_id):
+    """An open alert of a rule "time AND loss" is not the time exit's row: the time exit raises its own. ADR-360 (8):
+    also when that alert is kept under one sold leg's expiry."""
     c = await chain_for("PATH-97")
     await c.seed(monkeypatch, plan=False)
     at = datetime.datetime(2026, 11, 6, 11, 40, tzinfo=IST)
     since = datetime.datetime(2026, 11, 5, 11, 39, tzinfo=IST)
     async with c.engine.begin() as conn:
-        mixed = await aa.raise_actionable(conn, "owner", c.sid, "MIX", TIME, at=at, value=None, threshold=None,
+        mixed = await aa.raise_actionable(conn, "owner", c.sid, row_id, TIME, at=at, value=None, threshold=None,
                                           trigger_id="T-10b", label="Time exit reached")
         own = await aa.raise_time_exit(conn, "owner", c.sid, "T-10b", since=since, words="the date passed", at=at,
                                        combined=frozenset({"MIX"}), value=None, threshold=None, trigger_id="T-10b")
     assert own.id != mixed.id, own
-    rows = await _mix_rows(c)
     async with c.engine.connect() as conn:
         kept = await aa._get(conn, "owner", mixed.id)
-    assert len(rows) == 1 and kept.timeline == mixed.timeline and kept.escalated_at is None, kept
+    assert kept.rule_id == row_id and kept.timeline == mixed.timeline and kept.escalated_at is None, kept
 
 
 def test_the_cheapest_figure_never_takes_the_time_exit_of_a_passed_day(monkeypatch):
