@@ -186,6 +186,35 @@ async def test_a_failing_sql_read_never_refuses_a_partial_exit(db, monkeypatch, 
     assert await _count(db, stored.id) == before + 1
 
 
+# the two legs that add risk here: the bought put is sold (the sold put is left uncovered), and a new call is sold
+@pytest.mark.parametrize("order", [lambda ids: _post(ids[3], "SELL"), lambda ids: _open(ids[0], "SELL")])
+async def test_a_plan_that_cannot_be_read_refuses_the_adjustment_by_name(db, monkeypatch, order):
+    app, stored, ids = await _book(db, max_adjustments=2)
+    _break_the_plan_read(monkeypatch)
+    before = await _count(db, stored.id)
+    async with _client(app) as c:
+        reply = await c.post(f"/paper/strategies/{stored.id}/orders", json={"orders": [order(ids)]})
+    assert reply.status_code == HTTPStatus.UNPROCESSABLE_ENTITY, reply.text
+    assert "could not be read" in reply.text
+    assert await _count(db, stored.id) == before
+
+
+@pytest.mark.parametrize("uncovered", [False, True])
+async def test_a_plan_that_cannot_be_read_never_refuses_a_buy_back_or_a_cover(db, monkeypatch, uncovered):
+    """ADR-358: the sold put is bought back, or (its bought put already sold) a bought put covers it again."""
+    app, stored, ids = await _book(db, max_adjustments=2)
+    if uncovered:
+        await paper_store.place(db, stored.user_ref, stored.id,
+                                [_new(ids[3], "SELL", "50.00", "exit", T0 + datetime.timedelta(hours=3))])
+    _break_the_plan_read(monkeypatch)
+    before = await _count(db, stored.id)
+    order = _open(ids[3], "BUY") if uncovered else _post(ids[2], "BUY")
+    async with _client(app) as c:
+        reply = await c.post(f"/paper/strategies/{stored.id}/orders", json={"orders": [order]})
+    assert reply.status_code == HTTPStatus.CREATED, reply.text
+    assert await _count(db, stored.id) == before + 1
+
+
 async def test_no_plan_uses_the_playbook_default_the_plan_sheet_prefills(db, monkeypatch):
     """No plan of its own: the type's active playbook gives the maximum (lowered to 2 here); the third is refused."""
     app, stored, ids = await _book(db, max_adjustments=None)

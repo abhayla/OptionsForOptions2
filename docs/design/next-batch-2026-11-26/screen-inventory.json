@@ -360,7 +360,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "modal-root",
-     "source": "frontend/src/components/common/Modal.vue:54",
+     "source": "frontend/src/components/common/Modal.vue:55",
      "handlers": [
       "keydown"
      ],
@@ -374,7 +374,7 @@
      "labelFrom": "none",
      "ariaLabel": "",
      "testid": "modal-overlay",
-     "source": "frontend/src/components/common/Modal.vue:61",
+     "source": "frontend/src/components/common/Modal.vue:62",
      "handlers": [
       "click"
      ],
@@ -388,7 +388,7 @@
      "labelFrom": "text",
      "ariaLabel": "title",
      "testid": "modal",
-     "source": "frontend/src/components/common/Modal.vue:66",
+     "source": "frontend/src/components/common/Modal.vue:67",
      "component": "components/common/Modal.vue"
     },
     {
@@ -399,7 +399,7 @@
      "labelFrom": "aria-label",
      "ariaLabel": "Close",
      "testid": "modal-close",
-     "source": "frontend/src/components/common/Modal.vue:75",
+     "source": "frontend/src/components/common/Modal.vue:76",
      "handlers": [
       "click"
      ],
