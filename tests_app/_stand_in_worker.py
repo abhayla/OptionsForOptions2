@@ -14,7 +14,7 @@ from typing import Annotated, Any
 
 from fastapi import Depends, Request
 from ofo.charges import ChargeRates
-from ofo_app import check_results, feed_mode, monitoring_state, price_budget
+from ofo_app import check_results, feed_mode, monitoring_state, paper_trigger_store, price_budget
 from ofo_app.db import get_db
 from ofo_app.routes import adjustment_check as route
 from ofo_app.routes.adjustment import (
@@ -114,17 +114,33 @@ async def _monitoring() -> Any:
     return watching
 
 
-class _EveryStop(frozenset):
-    """Every stop is claimed: the test's monitor judges all of the asked strategies' exits."""
+class _EveryStop(monitoring_state.Claims):
+    """Every stop is claimed: the test's monitor judges all of the asked strategies' exits, an index exit by 23050.00
+    (the scenarios' index) and a leg stop by 40.00."""
+
+    index: frozenset[int] = frozenset()
+    now: datetime.datetime
 
     def __contains__(self, _trigger_id: object) -> bool:
         return True
 
+    def price_of(self, trigger_id: int) -> monitoring_state.JudgedPrice:
+        value = Decimal("23050.00" if trigger_id in self.index else "40.00")
+        return monitoring_state.JudgedPrice(value, self.now, self.now)
 
-async def _exits() -> Any:
+
+async def _exits(request: Request, db: Annotated[Any, Depends(get_db)]) -> Any:
     """The paper monitor beside it says it judges the asked strategies' stops."""
-    async def judged(_now: Any) -> frozenset[int]:
-        return _EveryStop()
+    given = request.path_params.get("strategy_id") or request.query_params["strategy_ids"]
+    index: set[int] = set()
+    for sid in str(given).split(","):
+        index |= {r.trigger.id for r in await paper_trigger_store.list_for(db, int(sid))
+                  if r.trigger.kind == "conditional_exit"}
+
+    async def judged(now: datetime.datetime) -> monitoring_state.Claims:
+        claims = _EveryStop()
+        claims.index, claims.now = frozenset(index), now
+        return claims
     return judged
 
 

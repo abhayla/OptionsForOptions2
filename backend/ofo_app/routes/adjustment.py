@@ -543,7 +543,7 @@ def priced_approach(a: str, tracked: Tracked, market: MarketInputs, spot: Decima
     built = build_approach(position, market.chain, spot, a, config, None, limits, max_profit, exits)
     if built.refusal is not None:
         return built, None
-    booked = None if tracked.booked is None else tracked.booked + _closed_booked(built)
+    booked = None if tracked.booked is None else adjust_money.with_booked(tracked.booked, _closed_booked(built))
     priced = price_after(built.after, position, booked, tracked.paid_charges,
                          _trade_orders(built, position.underlying), rates, market, tracked.paid_exact)
     refused = take_profit_after_charges_refusal(built, priced)

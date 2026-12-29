@@ -4,19 +4,9 @@
 
 One line per decision, requirement and spec section. Read it before asking the owner anything; cite the ids you rely on in a `Spec basis:` line, or write `Spec basis: none (searched: <terms>)`.
 
-## Decisions (344)
+## Decisions (354)
 
-- Older decisions: 304 rows, ADR-1..ADR-317 (oldest first). Read spec/decisions/*.md, or find one by meaning: python tools/spec_similar.py . "<text>"
-- ADR-318 2026-11-23: Owner decided 23 Nov 2026 17:20 IST (question D-04 of the 23 Nov live test). [Refines ADR-255 and REQ-163 AC-2, which define th…]
-- ADR-319 2026-11-23: Decided by the lead on 23 Nov 2026 23:45 IST as conformant with REQ-030 AC-5, AC-11, AC-12 and the… [Applies REQ-030 AC-12 to the builder paths that s…]
-- ADR-320 2026-11-24: Owner decided 24 Nov 2026 (question batch before the cloud run; one point per tracker item). [Refines REQ-145 (the Decay column) and the theta…]
-- ADR-321 2026-11-25: Taken by the unattended Part B run on 24-25 Nov 2026 (owner away), each point as the least change t… [Refines ADR-209 (switch scope), ADR-263 and ADR-3…]
-- ADR-322 2026-11-25: Owner decided 25 Nov 2026, answering five questions in the orchestrating cloud session. [Answers docs/process/owner-questions-2026-11-24.m…]
-- ADR-323 2026-11-25: PENDING OWNER READ. [Refines ADR-309 (1) (D-31), ADR-299 (D-28), ADR-3…]
-- ADR-324 2026-11-25: PENDING OWNER READ. [Refines REQ-109 AC-5 (header totals), ADR-311 (th…]
-- ADR-325 2026-11-25: PENDING OWNER READ. [Refines REQ-109 AC-5 (Today figure), REQ-029 AC-2…]
-- ADR-326 2026-11-25: Owner answers, 25 Nov 2026: Q2 to Q6 answered one at a time with the question tool in the GC-ICLIVE… [Amends ADR-015 Q182 and REQ-049 AC-5 (24-hour tim…]
-- ADR-327 2026-11-25: OWNER DECIDED 25 Nov 2026 ~16:10 IST (question tool, after the live screen test of 25 Nov). [Supersedes ADR-317 (2) in market hours; ADR-317 (…]
+- Older decisions: 314 rows, ADR-1..ADR-327 (oldest first). Read spec/decisions/*.md, or find one by meaning: python tools/spec_similar.py . "<text>"
 - ADR-328 2026-11-25: Owner decided 25 Nov 2026 (evening), answering five questions one at a time in the orchestrating cl… [Amends ADR-319 (4) and the REQ-109 AC-9 sentence…]
 - ADR-329 2026-11-25: Owner decided 25 Nov 2026 (about 22:35 IST) in the orchestrating cloud session; he first answered "… [Settles finding S-08 of the 25 Nov live screen te…]
 - ADR-330 2026-11-25: Owner decided 25 Nov 2026 (night, chat in the orchestrating cloud session; the question tool is clo… [Refines ADR-247 and ADR-230: the base of the "% o…]
@@ -28,11 +18,13 @@ One line per decision, requirement and spec section. Read it before asking the o
 - ADR-336 2026-12-23: Built as proposed while the owner was away. [Refines ADR-330 (70), ADR-333 (2) and ADR-317 (4).]
 - ADR-337 2026-12-23: (1) "Where do I start losing?" stays the payoff before charges (ADR-072) and no level moves. [amends ADR-072; extends ADR-071, ADR-321, ADR-330]
 - ADR-338 2026-12-23: On a paper trade with the "Add Booked P&L" switch on, the three plain answers ("What can I make?",… [extends ADR-072, ADR-209, ADR-263]
+- ADR-339 2026-12-23: PROPOSED, not approved by the owner. [refines ADR-330 (34) and ADR-329; departs from RE…]
 - ADR-340 2026-12-24: PENDING OWNER READ. [Adds a positive sign beside REQ-115 AC-6 and REQ-…]
 - ADR-341 2026-12-23: If a trade ends in profit even in its worst case, Max Loss shows 0 while the trade is being built a… [refines ADR-082 (2) and ADR-263]
 - ADR-342 2026-12-23: Built as proposed (issue #777). [Amends ADR-330 (44).]
 - ADR-343 2026-12-23: Built as proposed (issue #840). [Adds to ADR-335.]
 - ADR-344 2026-12-23: Built as proposed (issue #801). [Refines ADR-256 and ADR-330 (55).]
+- ADR-345 2026-12-24: PROPOSED. [Fills the details ADR-257 leaves open.]
 - ADR-346 2026-12-23: (1) Max Profit stays signed and after charges (ADR-082 (2), ADR-263); no figure changes. [extends ADR-082, ADR-263, ADR-320, ADR-338]
 - ADR-347 2026-12-23: The first line of the leg-stop warning (ADR-330 (55)) reads "the sold <leg> is left without protect… [extends ADR-330 (55)]
 - ADR-348 2026-12-24: PENDING OWNER READ. [Extends ADR-240 (3) and ADR-280 (1) to a position…]
@@ -47,6 +39,14 @@ One line per decision, requirement and spec section. Read it before asking the o
 - ADR-363 2026-12-24: PENDING OWNER READ. [extends ADR-356 (4) and (5)]
 - ADR-364 2026-12-24: PENDING OWNER READ. [Extends REQ-028 AC-4 and REQ-076 AC-8 to a positi…]
 - ADR-366 2026-12-24: PENDING OWNER READ. [changes ADR-354 (2) (accepted) and ADR-338 (2) an…]
+- ADR-367 2026-12-24: Built as proposed, PENDING OWNER (issue 938). [Extends ADR-318 (5), which accepts reducing baske…]
+- ADR-368 2026-12-24: Built as proposed, PENDING OWNER READ (issue 919, items 1 and 4). [Extends ADR-330 (85) to the panel reads; replaces…]
+- ADR-369 2026-12-24: PROPOSED, not approved by the owner. [ADR-330 (57): the final line is also on the Posit…]
+- ADR-370 2026-12-24: PROPOSED, not approved by the owner; for the owner to read. [ADR-272 (3): the quoted sentence is shortened on…]
+- ADR-371 2026-12-24: PROPOSED (built, not yet answered by the owner): each condition of a rule joined by "or" has its ow… [extends ADR-330 (3); REQ-112 AC-7 reads "the same…]
+- ADR-374 2026-12-24: PENDING OWNER READ. [REQ-136 AC-1 wording of two builder texts and ADR…]
+- ADR-375 2026-12-29: PROPOSED, the owner has not answered. [Adds to ADR-331 (3).]
+- ADR-376 2026-12-29: PROPOSED, the owner has not answered. [ADR-325 (11): "a true zero stays 0.00" becomes "a…]
 
 ## Requirements (161)
 

@@ -65,7 +65,7 @@ const show = (v) => (String(v ?? '').trim() || '—')
       </section>
 
       <section data-column="sd" data-testid="lower-column">
-        <h3 class="mb-2 text-sm font-semibold">Standard Deviation</h3>
+        <h3 class="mb-2 text-sm font-semibold">Standard Deviation<FigureHint v-if="sdRows.length" id="expected_move_bands" /></h3>
         <table v-if="sdRows.length" class="num-table w-full text-sm" data-testid="lower-sd-table">
           <thead>
             <tr class="border-b border-line text-left text-ink-muted">

@@ -138,6 +138,12 @@
    "value": "1"
   },
   {
+   "key": "adjustments.stop_reset_wait_minutes",
+   "reason": null,
+   "source": "default",
+   "value": "5"
+  },
+  {
    "key": "adjustments.entry_quiet_minutes",
    "reason": null,
    "source": "default",
@@ -160,6 +166,54 @@
    "reason": null,
    "source": "default",
    "value": "1"
+  },
+  {
+   "key": "adjustments.attach_active_playbook",
+   "reason": null,
+   "source": "default",
+   "value": "1"
+  },
+  {
+   "key": "adjustments.stop_closes_wing",
+   "reason": null,
+   "source": "default",
+   "value": "1"
+  },
+  {
+   "key": "adjustments.condor_method",
+   "reason": null,
+   "source": "default",
+   "value": "1"
+  },
+  {
+   "key": "adjustments.condor_delta_target",
+   "reason": null,
+   "source": "default",
+   "value": "0.20"
+  },
+  {
+   "key": "adjustments.condor_sd_multiple",
+   "reason": null,
+   "source": "default",
+   "value": "1.0"
+  },
+  {
+   "key": "adjustments.condor_points",
+   "reason": null,
+   "source": "default",
+   "value": "100"
+  },
+  {
+   "key": "adjustments.condor_wing_nifty",
+   "reason": null,
+   "source": "default",
+   "value": "200"
+  },
+  {
+   "key": "adjustments.condor_wing_sensex",
+   "reason": null,
+   "source": "default",
+   "value": "500"
   },
   {
    "key": "adjustments.iron_fly_min_days",

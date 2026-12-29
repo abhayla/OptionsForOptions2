@@ -6,13 +6,14 @@ then checks the order size (``check_order_size``) and the adjustment limit, so n
  The offered approaches were already filtered by the limit
 (``ofo.adjustment.offered``); this refuses a batch a user builds by hand beyond it. Counting is the history page's
 (``adjustment_readers.history_count``: every batch after the entry is one adjustment, a partial exit included, the
-entry batch never). A batch that closes the whole strategy is always allowed, before any history or plan is read;
-over the maximum a batch made only of reducing orders (ADR-318 (5)) is allowed too, and still counts.
+entry batch never). A batch made only of reducing orders (ADR-318 (5), #938) and a batch that closes
+the whole strategy are always allowed, before any history or plan is read; over the maximum they still count (the
+history counts stored rows).
 
 Answer states of the plan read: its own plan -> its ``guards.max_adjustments``; no plan -> the active playbook of the
 position's type (the plan sheet's pre-fill); a readable plan or playbook that sets no maximum, or no plan and no
 playbook for the shape (nothing sets a maximum) -> no limit; a read error or a maximum that is not a whole number
->= 0 -> refused by name (``paper_adjustment_limit_unread``), never allowed.
+>= 0 -> a batch that opens or adds is refused by name (``paper_adjustment_limit_unread``), never allowed.
 """
 from __future__ import annotations
 
@@ -41,24 +42,6 @@ async def _plan_body(db: Any, user_ref: str, strategy_id: int) -> Any:
     return None if plan is None else plan.body
 
 
-async def _read_before(reader: Any, strategy_id: int, rates: Any) -> Any:
-    """The position as it stands BEFORE this request's orders are stored, as a reader the check calls later. The
-    request's session sees its own inserts (#682), so a read after them would type the position after the batch and
-    pick another playbook's limit. A failed read is kept and raised when the check asks, so it still refuses by name."""
-    failure: Exception | None = None
-    tracked = None
-    try:
-        tracked = await reader(strategy_id, rates)
-    except Exception as exc:  # noqa: BLE001 - raised again where the check reads it
-        failure = exc
-
-    async def read(_strategy_id: int, _rates: Any) -> Any:
-        if failure is not None:
-            raise failure
-        return tracked
-    return read
-
-
 def _unread() -> StrategyRefused:
     return StrategyRefused("paper_adjustment_limit_unread")
 
@@ -67,20 +50,20 @@ async def check_adjustment_limit(db: Any, user_ref: str, strategy_id: int,  # no
                                  existing: Sequence[Any], new: Sequence[Any], reader: Any, rates: Any,
                                  listed: Any) -> None:
     """Raises ``StrategyRefused`` when ``new`` (the batch just stored, ``.order`` rows' orders) would be adjustment
-    number > the plan's maximum and opens or adds to a leg (ADR-318 (5): a batch of reducing orders passes), over the
-    ``existing`` stored rows. No stored order before (the entry) or a batch that adds no adjustment -> returns without
-    reading the plan."""
+    number > the plan's maximum and opens or adds to a leg, over the ``existing`` stored rows. A batch of reducing
+    orders (ADR-318 (5); over-quantity is ``paper_store.place``'s own refusal) reads nothing, so an unreadable plan or
+    history never refuses it (#938). No stored order before (the entry) or a batch that adds no adjustment -> returns
+    without reading the plan."""
     from ofo_app.adjustment_readers import counted_adjustments  # noqa: PLC0415 - it imports the route layer
-    if not existing:
+    if not existing or all(o.kind in paper_store.REDUCING_KINDS for o in new):
         return
     after_orders = [*existing, *(SimpleNamespace(order=o) for o in new)]
     if all(p.net_quantity == 0 for p in net_positions([o.order.as_paper() for o in after_orders], {}).positions):
         return  # a full exit of the whole strategy is always allowed, even when the history cannot be read
     found = {c.contract_id: c for c in await tracked_contracts.resolve(
         db, sorted({o.order.contract_id for o in existing} | {o.contract_id for o in new}))}
-    if any(o.kind not in paper_store.REDUCING_KINDS for o in new) and only_reduces_risk(
-            [o.order for o in existing], new, found):
-        return  # ADR-358: a wing or a buy-back is never refused, for any user
+    if only_reduces_risk([o.order for o in existing], new, found):
+        return  # ADR-358: a cover or a buy-back is never refused, for any user, plan readable or not
     is_option = _is_option(found)
     before = await counted_adjustments(db, user_ref, existing, is_option)
     after = await counted_adjustments(db, user_ref, after_orders, is_option)
@@ -89,26 +72,27 @@ async def check_adjustment_limit(db: Any, user_ref: str, strategy_id: int,  # no
     if before is not None and after <= before:
         return
     limit = await _plan_limit(db, user_ref, strategy_id)
-    if limit is not None and after > limit and not all(o.kind in paper_store.REDUCING_KINDS for o in new):
-        # ADR-318 (5): at the maximum a basket of reducing orders is accepted (paper_store.place already refused any
-        # that exceeds the open quantity); one that opens or adds to a leg is refused with the approaches list's reason
+    if limit is not None and after > limit:  # it opens or adds to a leg: the approaches list's reason
         raise StrategyRefused("paper_adjustment_limit", message=render("paper_adjustment_limit", limit=limit))
 
 
 def only_reduces_risk(held: Sequence[Any], new: Sequence[Any], found: Mapping[int, Any]) -> bool:
-    """ADR-358: every order of the basket is a BUY that only lowers risk: it buys back a sold leg, or it is a wing for
-    a sold leg nothing covers yet (same type and expiry; a call at or above the sold call, a put at or below the sold
-    put), up to that quantity. Judged in order, each over what the ones before it left. A sale, a unit that covers
-    nothing or a contract that cannot be read -> False (the adjustment limit judges the basket as before). Pure."""
+    """ADR-358 (3b): every order of the basket is a BUY that only lowers risk: it buys back a sold leg, or it covers a
+    sold option nothing covers yet (same underlying and type, the bought expiry the same or later, ANY strike: the loss
+    becomes bounded), up to that quantity. Judged in order, each over what the ones before it left. A sale, a unit that
+    covers nothing or (for a unit that is not a buy-back) a contract that cannot be read -> False (the adjustment limit
+    judges the basket as before). Pure."""
     net: dict[int, int] = {}
     for o in held:
         net[o.contract_id] = net.get(o.contract_id, 0) + _signed(o)
     for o in new:
         if o.side != "BUY":
             return False
-        rest = o.quantity - min(o.quantity, max(0, -net.get(o.contract_id, 0)))  # the part that is not a buy-back
-        covered = _covered(net, found)
-        net[o.contract_id] = net.get(o.contract_id, 0) + o.quantity
+        back = min(o.quantity, max(0, -net.get(o.contract_id, 0)))  # the part that is a buy-back
+        rest = o.quantity - back
+        net[o.contract_id] = net.get(o.contract_id, 0) + back
+        covered = _covered(net, found) if rest else None
+        net[o.contract_id] += rest
         if rest and (covered is None or _covered(net, found) != covered + rest):
             return False
     return bool(new)
@@ -116,23 +100,22 @@ def only_reduces_risk(held: Sequence[Any], new: Sequence[Any], found: Mapping[in
 
 def _covered(net: Mapping[int, int], found: Mapping[int, Any]) -> int | None:
     """The most sold units that bought options cover, one for one; None = a contract cannot be read."""
-    legs = []
+    sold: dict[tuple, dict[Any, list[int]]] = {}  # (underlying, type) -> expiry -> [bought, sold] units
     for cid, units in net.items():
         stored = None if cid not in found else found[cid].stored
         if stored is None:
             return None
         c = stored.listed.contract
         if units and c.instrument_type in _OPTION_TYPES:
-            # walked from the money outwards, a sale before a buy at the same strike
-            away = c.strike if c.instrument_type == Instrument.CE.value else -c.strike
-            legs.append(((c.instrument_type, c.expiry), away, units > 0, abs(units)))
-    covered, open_sold = 0, {}
-    for group, _away, bought, units in sorted(legs):
-        if not bought:
-            open_sold[group] = open_sold.get(group, 0) + units
-            continue
-        used = min(units, open_sold.get(group, 0))
-        covered, open_sold[group] = covered + used, open_sold.get(group, 0) - used
+            group = sold.setdefault((c.exchange_segment, c.name, c.instrument_type), {})
+            group.setdefault(c.expiry, [0, 0])[units < 0] += abs(units)
+    covered = 0
+    for expiries in sold.values():
+        spare = 0  # bought units of this expiry or a later one that cover nothing yet
+        for expiry in sorted(expiries, reverse=True):
+            bought, short = expiries[expiry]
+            used = min(spare + bought, short)
+            covered, spare = covered + used, spare + bought - used
     return covered
 
 
@@ -271,16 +254,21 @@ refuse_real_exit = refuse_real_position  # the I-158 name (tracking exit, tests)
 
 def bare_grown(stored: Sequence[Any], new: Sequence[Any], terms: Any) -> dict[Any, int]:
     """ADR-330 (71), the one rule, used by paper's refusal and a record's warning:
-    {(option type, sold expiry): bare sold units after} for each such group (the engine's one count) where an order
-    that sells out bought lots leaves more sold units bare than BOTH before it AND the same order without those sales.
-    Empty when nothing grows, or a future leg makes it uncountable."""
+    {(option type, sold expiry): bare sold units after} (the engine's one count) where an order that sells out bought
+    lots leaves more sold units bare than BOTH before it AND the same order without those sales, counted per expiry
+    and for the option type as a whole (issue 1029). Empty when nothing grows, or a future leg makes it uncountable."""
     from ofo.engine.extremes import naked_sold  # noqa: PLC0415
 
     kept = [*stored, *(o for o in new if not (o.kind == "exit" and o.side == "SELL"))]
     after, was, without = (naked_sold(rows, terms) for rows in ([*stored, *new], stored, kept))
     if after is None or was is None or without is None:
         return {}
-    return {k: after[k] for k in after if after[k] > max(was.get(k, 0), without.get(k, 0))}
+    def total(counts: dict, kind: Any) -> int:
+        return sum(n for k, n in counts.items() if k[0] == kind)
+
+    grown = {kind for kind, _ in after if total(after, kind) > max(total(was, kind), total(without, kind))}
+    return {k: n for k, n in after.items()
+            if n > max(was.get(k, 0), without.get(k, 0)) or (n and k[0] in grown)}
 
 
 def cannot_be_traded(state: str, contract: tuple, at: Any) -> bool:
@@ -348,6 +336,27 @@ async def refuse_sold_left_bare(db: Any, user_ref: str, strategy_id: int, book: 
                           message=render("paper_exit_leaves_sold_bare", legs=tuple(str(names[c]) for c in bare)))
 
 
+async def signed_open_for_user(db: Any, user_ref: str, strategy_id: int) -> dict[int, int]:
+    """``open_units_for_user`` signed as a book nets it (a sold leg, closed by a BUY, is negative)."""
+    return {cid: -units if closing == "BUY" else units
+            for cid, (closing, units) in (await open_units_for_user(db, user_ref, strategy_id)).items()}
+
+
+async def changed_since_shown(db: Any, strategy_id: int, seen: Mapping[int, int],
+                              record_of: str | None = None) -> tuple[int, int] | None:
+    """#731: (contract, signed units open now) for the first contract of ``seen`` whose open units are not the number
+    the screen showed; None when all agree. Open = the stored paper book, or, for a position with none (``record_of``:
+    its user), the user's own records. The caller holds the strategy's row lock."""
+    if not seen:
+        return None
+    if record_of is None:
+        book = [r.order.as_paper() for r in await paper_store.load(db, strategy_id)]
+        open_now = {int(p.instrument_id): p.net_quantity for p in net_positions(book, {}).positions}
+    else:
+        open_now = await signed_open_for_user(db, record_of, strategy_id)
+    return next(((c, open_now.get(c, 0)) for c, units in seen.items() if open_now.get(c, 0) != units), None)
+
+
 async def place_checked(db: Any, user_ref: str, strategy_id: int, orders: Sequence[Any], *,  # noqa: PLR0913
                         entry: Any, ctx: Any, at: Any, reader: Any, rates: Any,
                         settings: Mapping[str, Decimal], swept: list[int] | None = None) -> tuple[Any, ...]:
@@ -358,7 +367,6 @@ async def place_checked(db: Any, user_ref: str, strategy_id: int, orders: Sequen
     from ofo_app import may_act  # noqa: PLC0415 - it imports the route layer
     may_act.refuse_unless_allowed(ctx, "place", at)  # ADR-212
     await refuse_real_position(db, strategy_id, orders)
-    reader = await _read_before(reader, strategy_id, rates)
     book = await paper_store.place(db, user_ref, strategy_id, orders, entry=entry, swept=swept)
     await refuse_sold_left_bare(db, user_ref, strategy_id, book, len(orders), at)
     # ADR-330 (50)-(52): the size of every order and the total of every leg, on the stored book

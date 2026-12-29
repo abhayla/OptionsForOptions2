@@ -39,19 +39,23 @@ from ofo.engine.model import (
     leg_greeks_at_unrounded,
     legs_without_estimate,
 )
-from ofo.engine.target import add_booked, add_booked_all, breakevens_at, greeks_total, target_level_limits
+from ofo.engine.position import (
+    FUTURES_PER_UNIT_GREEKS,
+    position_greeks,
+    round_greek,
+    settled_total,
+    signed_position,
+)
+from ofo.engine.target import add_booked, add_booked_all, breakevens_at, settled_greeks_total, target_level_limits
 from ofo.errors.explanations import ExplanationText, render_explanation
 from ofo.money import PAISE
 from ofo.scenario.levels import LevelSet
 from ofo.scenario.views import ScenarioValues, View, scenario_values
 from ofo.table.model import (
-    FUTURES_PER_UNIT_GREEKS,
     TOTAL_ROW_ID,
     Cell,
     CellKind,
     display_number,
-    position_greeks,
-    round_greek,
 )
 from ofo.timeutil import IST
 
@@ -226,7 +230,7 @@ def _greeks(model: ModelInputs, level: Decimal, at: datetime.datetime) -> Target
     yields = yields_of(model)
     if len(raw) != len(rows):
         return TargetGreeks(tuple(rows), None, "no_time_left", yields)
-    total = greeks_total(raw)
+    total = settled_greeks_total(raw)
     quantities = {leg.quantity for leg in model.legs}
     shown = {"delta": display_number(total.delta, 2), "gamma": display_number(total.gamma, 4),
              "theta": display_number(total.theta, 2), "vega": display_number(total.vega, 2)}
@@ -243,9 +247,8 @@ def _decay_left_text(model: ModelInputs, level: Decimal, at: datetime.datetime) 
         units = [leg_decay_left_today(model, leg, level, at) for leg in model.legs]
     except ValueError:  # a leg with no IV and time value left: no figure, never a partial sum
         return None
-    zero = Decimal(0)
-    total = sum((position_greeks(Greeks(zero, zero, u, zero), leg.action, leg.quantity).theta
-                 for u, leg in zip(units, model.legs, strict=True) if u is not None), zero)
+    total = settled_total([signed_position(u, leg.action, leg.quantity)
+                           for u, leg in zip(units, model.legs, strict=True) if u is not None])
     return render_explanation("decay_left_today_text", amount=total.quantize(PAISE, rounding=ROUND_HALF_EVEN))
 
 

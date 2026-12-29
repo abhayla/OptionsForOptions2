@@ -6,8 +6,8 @@
 // cancels the waiting leave for one, so `replace` starts it again once the address is written. A leave that failed is over.
 // Every page's code is downloaded on first use, and the router downloads it AFTER the leave guards. So this guard downloads it
 // first: what the user changes meanwhile is on screen (or waiting) when the edits are waited for and the leave guard reads it.
-import { inject } from 'vue'
-import { loadRouteLocation, matchedRouteKey, onBeforeRouteLeave, onBeforeRouteUpdate, useRouter } from 'vue-router'
+import { inject, onBeforeUnmount } from 'vue'
+import { isNavigationFailure, loadRouteLocation, matchedRouteKey, NavigationFailureType, onBeforeRouteLeave, onBeforeRouteUpdate, useRouter } from 'vue-router'
 import { BUILDER_ROUTES } from '@/composables/useLeaveBuilder'
 
 /** The page's router. `holdForEdits` MUST be called before useLeaveBuilder: guards run in the order registered. */
@@ -20,11 +20,16 @@ export function useTripRouter() {
   /** `refused()` is the sentence of the last refused edit, or null. */
   function holdForEdits({ waiting, settled, refused }) {
     if (!inject(matchedRouteKey, null)) return // a page mounted directly (unit tests) has no route to leave
-    onBeforeRouteUpdate((to) => { // the user went elsewhere on this page
+    const wentElsewhere = (to) => {
       if (to.fullPath === writing) return
       latest += 1
       trip = null
-    })
+    }
+    onBeforeRouteUpdate(wentElsewhere) // the user went elsewhere on this page
+    // a link to the address already on screen runs no guard, yet the router drops the waiting leave for it
+    onBeforeUnmount(router.afterEach((to, _from, failure) => {
+      if (isNavigationFailure(failure, NavigationFailureType.duplicated)) wentElsewhere(to)
+    }))
     onBeforeRouteLeave(async (to) => {
       const mine = ++latest
       trip = null
@@ -39,10 +44,13 @@ export function useTripRouter() {
           waited = true
           await settled()
         }
-        return mine === latest && !stopped()
+      } catch (failed) {
+        if (mine === latest) throw failed
       } finally {
         if (mine === latest) trip = null // however it ended: a later address write must not take the user there
       }
+      // overtaken by a newer navigation: never answered, so this one can no longer move the history
+      return mine === latest ? !stopped() : new Promise(() => {})
     })
   }
 

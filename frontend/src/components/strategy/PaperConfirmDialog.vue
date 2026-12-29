@@ -5,7 +5,7 @@
      it only checks the step (above 0, multiple of 0.05) by whole paise from the text. The server refuses the same and its
      refusal text arrives in `error`. Confirm emits ONE `confirm` with the whole list; `busy` blocks a second press. -->
 <template>
-  <Modal :open="open" :title="title" fallback-focus="[data-testid='add-to-paper']" data-testid="paper-confirm" @close="emit('cancel')">
+  <Modal :open="open" :title="title" fallback-focus="[data-testid='add-to-paper']" data-testid="paper-confirm" :close-disabled="cancelOff" @close="emit('cancel')">
     <!-- F1b W-25 (1366 x 768): the page's one line about a staged change the Exit all discards comes FIRST: the body scrolls, and below the rows it was out of sight while Confirm stayed in view -->
     <p v-if="note" class="mb-3 text-sm font-medium text-warn" role="status" data-testid="paper-discard-note">{{ note }}</p>
     <!-- issue 953: while the post is out no box of the list can change, so what it shows is what was sent -->
@@ -91,7 +91,7 @@
       </div>
     </template>
     <template #actions>
-      <button type="button" class="h-10 rounded-lg border border-line px-3 font-medium" data-testid="paper-cancel" @click="emit('cancel')">{{ state === 'placed' ? 'Close' : 'Cancel' }}</button>
+      <button type="button" class="h-10 rounded-lg border border-line px-3 font-medium disabled:opacity-50" :disabled="cancelOff" data-testid="paper-cancel" @click="emit('cancel')">{{ state === 'placed' ? 'Close' : 'Cancel' }}</button>
       <button v-if="state !== 'placed'" type="button" class="h-10 rounded-lg bg-accent px-3 font-medium text-white disabled:opacity-50" :disabled="!canConfirm" data-testid="paper-confirm-button" @click="confirm">Confirm</button>
     </template>
   </Modal>
@@ -117,6 +117,7 @@ const props = defineProps({
   open: { type: Boolean, default: false },
   orders: { type: Array, default: () => [] },
   busy: { type: Boolean, default: false },
+  cancelOff: { type: Boolean, default: false }, // issue 919: the page ignores Cancel while its exit is out (the Alerts door)
   blocked: { type: Boolean, default: false }, // ADR-328 (4): the page's blocked rule (read failed / trade changed elsewhere): no Confirm
   error: { type: String, default: '' },
   // fix/paper-dialog-safe: '' ready | 'refused' (4xx, shown in `error`) | 'unknown' (no answer / 5xx) | 'placed' (stored, refresh failed)
@@ -183,7 +184,7 @@ const ready = computed(() => rows.value.length > 0 && reasons.value.every((r) =>
 
 // the quantity is a count of units (whole lots x the lot size the order carries), not money
 const unitsOf = (r) => r.lots * r.lot_size
-const orderOf = (r) => ({ contract_id: r.contract_id, side: r.side, quantity: unitsOf(r), price: r.kind === 'exit' && !props.heldPosition ? '0' : String(r.price).trim(), kind: r.kind }) // price: as typed; a paper exit's is the server's (ignored)
+const orderOf = (r) => ({ contract_id: r.contract_id, side: r.side, quantity: unitsOf(r), price: r.kind === 'exit' && !props.heldPosition ? '0' : String(r.price).trim(), kind: r.kind, ...(r.kind === 'exit' && Number.isInteger(r.open_units) ? { open_units: r.open_units } : {}) }) // price: as typed; a paper exit's is the server's (ignored)
 const askOrderOf = (r) => (r.kind === 'exit' ? { ...orderOf(r), price: '0' } : orderOf(r)) // the read-only risk questions judge an exit's contract and units, never its price
 
 // GC-ICFIX Issue 10 (ADR-256): the screen compares nothing; it shows the server's line when `widens` is true. Fail closed: a read that fails or answers

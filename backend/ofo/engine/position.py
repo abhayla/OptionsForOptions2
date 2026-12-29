@@ -7,9 +7,13 @@ Exact Decimals; the table (``ofo.table.model``) and the margin gate read these a
 - ``percent_of_entry_value``: a leg's P&L %; ``percent_of_max_loss``: the TOTAL row's P&L % (Q233).
 - ``signed_position`` / ``position_greeks`` / ``round_greek``: per-unit figure x quantity x sign (BUY +1, SELL -1),
   unrounded, and the one 4-decimal boundary of a position Greek.
+- ``settled`` / ``settled_total``: one unrounded position figure, or the legs' TOTAL, as a screen prints it.
+- ``position_total``: that total from the legs' per-unit figures, with the lot-weighted per-unit total beside it.
 """
 from __future__ import annotations
 
+from collections.abc import Sequence
+from dataclasses import dataclass
 from decimal import ROUND_HALF_EVEN, ROUND_HALF_UP, Decimal, localcontext
 from typing import Final
 
@@ -78,3 +82,28 @@ def round_greek_total(value: Decimal) -> Decimal:
     """:func:`round_greek` for a SUM of unrounded position Greeks: a sum that rounds to zero is 0.0000, never -0.0000
     (the sign would only be a float remainder)."""
     return round_greek(value) + Decimal(0)
+
+
+def settled(position_figure: Decimal) -> Decimal:
+    """An UNROUNDED position Greek or Decay as a text is made from it (D-46 keeps two digits of a small one): a figure
+    that is zero at the engine's 4 decimals IS 0. What is below that is the pricing model's remainder, not a figure: a
+    box's Delta 0.0000000000000023, or a far leg's Gamma with a hundred zeros in the last hours of its expiry day."""
+    return Decimal(0) if round_greek(position_figure) == 0 else position_figure
+
+
+def settled_total(rows: Sequence[Decimal]) -> Decimal:
+    """The sum of the legs' UNROUNDED position figures, :func:`settled`."""
+    return settled(sum(rows, Decimal(0)))
+
+
+@dataclass(frozen=True)
+class PositionTotal:
+    position: Decimal  # unrounded, see settled_total
+    per_unit: Decimal  # each leg's signed per-unit figure x its lot weight, summed (GC-UI T-1)
+
+
+def position_total(legs: Sequence[tuple[Decimal, Action, int, int]]) -> PositionTotal:
+    """(per-unit figure, action, quantity, lot weight) per leg -> the TOTAL row's two sums of one Greek or of Decay."""
+    position = settled_total([signed_position(unit, action, quantity) for unit, action, quantity, _ in legs])
+    per_unit = sum((signed_position(unit, action, weight) for unit, action, _, weight in legs), Decimal(0))
+    return PositionTotal(position, per_unit)

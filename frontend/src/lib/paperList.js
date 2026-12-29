@@ -171,6 +171,7 @@ export function readPaperStrategy(s, index = 0) {
     positions,
     closed,
     closedText: text(s.closed_text), // D-10 (ADR-306 (5)): a fully closed book says so, with its result
+    planFinalText: text(s.plan_final_text), // ADR-330 (57), issue 824: what the plan was and how the trade ended
   }
 }
 
@@ -251,20 +252,29 @@ export function exitRowsFor(positions) {
   const rows = positions.map((p, i) => ({
     key: `exit-${p.contractId}-${i}`, contract_id: p.contractId, side: p.units > 0 ? 'SELL' : 'BUY', text: p.name,
     lots: p.lots, lot_size: p.lotSize, price: p.ltpText ?? '', price_at: p.ltpText ? p.priceAt ?? null : null, kind: 'exit', price_note: p.ltpText ? '' : LAST_CLOSE_LABEL,
+    open_units: p.units, // #731 (signed, as the server nets it): the server refuses the exit when this is no longer what is open
   }))
   // D-02 (REQ-159 AC-6): buy-backs of shorts before sales of longs, the order the server records; stable (ES2019)
   return rows.sort((a, b) => (a.side === 'BUY' ? 0 : 1) - (b.side === 'BUY' ? 0 : 1))
 }
 
 /** A REAL position has no paper book, so its Exit rows come from its saved legs (GET /strategies/{id}, the plan "as last read"): the
- *  opposite side, all lots, the server sets the price (R1: the exit is a stored record). Legs that are not live or not in whole lots
+ *  opposite side, all lots (with ``open``, GET open-units: the lots still open), the server sets the price (R1: the exit is a stored record). Legs that are not live or not in whole lots
  *  make the whole list null (fail closed: no exit is offered from a plan that cannot be read). Buy-backs first, like paperList. */
-export function realExitRowsFor(legs, underlying) {
+export function realExitRowsFor(legs, underlying, open = null) {
   if (!Array.isArray(legs) || !legs.length) return null
   if (legs.some((l) => !l || l.not_live || !Number.isInteger(l.contract_id) || !Number.isInteger(l.lots) || l.lots <= 0 || !Number.isInteger(l.lot_size) || (l.action !== 'BUY' && l.action !== 'SELL'))) return null
-  const rows = legs.map((l, i) => ({
+  let rows = legs.map((l, i) => ({
     key: `exit-${l.contract_id}-${i}`, contract_id: l.contract_id, side: l.action === 'BUY' ? 'SELL' : 'BUY', text: nameFromPool(l, [], underlying),
     lots: l.lots, lot_size: l.lot_size, price: '', price_at: null, kind: 'exit', price_note: '',
   }))
+  if (open !== null) { // #731: offer what is still open, and send it back so a second tab's exit is refused
+    rows = rows.filter((r) => open[r.contract_id]).map((r) => {
+      const units = open[r.contract_id]
+      const size = units > 0 ? units : -units
+      return { ...r, lots: size % r.lot_size === 0 ? size / r.lot_size : null, open_units: units }
+    })
+    if (rows.some((r) => r.lots === null)) return null
+  }
   return rows.sort((a, b) => (a.side === 'BUY' ? 0 : 1) - (b.side === 'BUY' ? 0 : 1))
 }

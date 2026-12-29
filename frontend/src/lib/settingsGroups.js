@@ -50,6 +50,12 @@ const BY_KEY = {
   'adjustments.attach_active_playbook': 'g-plan',
   'adjustments.suggestion_order': 'g-size',
   'adjustments.stop_closes_wing': 'g-exit',
+  'adjustments.condor_method': 'g-plan',
+  'adjustments.condor_delta_target': 'g-plan',
+  'adjustments.condor_sd_multiple': 'g-plan',
+  'adjustments.condor_points': 'g-plan',
+  'adjustments.condor_wing_nifty': 'g-plan',
+  'adjustments.condor_wing_sensex': 'g-plan',
 }
 
 /** ADR-331: the settings the "Where a moved leg lands" block draws itself. */
@@ -86,6 +92,9 @@ export function matches(p, search, pressed) {
   const on = CHIPS.filter((c) => pressed[c.id])
   return !on.length || on.some((c) => c.test(p))
 }
+
+/** ADR-264 (2): the tag of a preference; one the admin locked says so (wording pending owner read). */
+export const tagWord = (p) => (p.locked ? 'Set by admin' : sourceWord(p.source))
 
 /** The source tag's words (ADR-245): the server's source, or "source unavailable" when it sent none it names. */
 export function sourceWord(source) {

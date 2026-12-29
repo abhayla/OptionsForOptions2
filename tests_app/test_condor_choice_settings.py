@@ -19,7 +19,7 @@ from ofo import settings as registry_mod  # noqa: E402
 from ofo.settings import layers  # noqa: E402
 from ofo_app import settings_store  # noqa: E402
 from ofo_app import user_preferences_store as store  # noqa: E402
-from ofo_app.paper_monitor import REARM_AFTER  # noqa: E402
+from ofo_app.real_action_store import DEFAULT_RESET_WAIT  # noqa: E402
 from test_strategy_store import _client  # noqa: E402
 from test_strategy_tracking import _setup  # noqa: E402
 from test_user_preferences import PREFS, db  # noqa: E402, F401
@@ -40,7 +40,10 @@ NEW = {  # key -> the default (ADR-358)
 #: the ones whose behaviour is built (their "offered": false line is gone)
 BUILT = {"adjustments.entry_quiet_minutes", "adjustments.part_exit_counts",
          "adjustments.side_closed",
-         "adjustments.reached_stop_watch", "adjustments.missed_time_exit"}  # the last built by ADR-351
+         "adjustments.reached_stop_watch", "adjustments.missed_time_exit",  # the last built by ADR-351
+         "adjustments.attach_active_playbook",
+         "adjustments.stop_closes_wing",  # test_stop_closes_wing.py
+         "adjustments.stop_reset_wait_minutes"}
 
 
 def _offer(monkeypatch, key: str) -> None:
@@ -63,7 +66,7 @@ def test_the_defaults_follow_the_accepted_decisions_and_the_words_say_what_happe
     assert words["adjustments.stop_closes_wing"] == "Ticked"  # ADR-257 (accepted)
     assert "A stop already saved is not changed" in reg["adjustments.stop_closes_wing"].what_it_changes
     wait = reg["adjustments.stop_reset_wait_minutes"]
-    assert wait.default == D(REARM_AFTER.seconds // 60)
+    assert wait.default == D(DEFAULT_RESET_WAIT.seconds // 60)
     assert "After you answer continue there is no wait" in wait.what_it_changes
 
 
@@ -99,18 +102,15 @@ async def test_an_offered_choice_is_listed_with_its_words_saved_and_reset(db, mo
     assert (mine(back)["value"], mine(back)["source"]) == ("1", "default")
 
 
-async def test_no_admin_lock_exists_a_user_still_changes_a_value_the_admin_set(db, monkeypatch):  # noqa: F811
-    """ADR-264 (2) "Users may change this" is NOT built (no switch, no field): this pins today's behaviour, and the
-    change that builds the lock replaces it."""
+async def test_with_the_admin_switch_at_its_default_a_user_still_changes_a_value_the_admin_set(db, monkeypatch):  # noqa: F811
+    """ADR-264 (2): "Users may change this" is on by default (the switch off: tests_app/test_setting_lock_264.py)."""
     _offer(monkeypatch, KEY)
     app, *_ = await _setup(db)
     await settings_store.add_setting(db, KEY, "2", set_by="admin-test", correlation_id="adr358-test")
     async with _client(app) as c:
         listed = next(p for p in (await c.get(PREFS)).json()["preferences"] if p["key"] == KEY)
         saved = await c.post(f"{PREFS}/{KEY}", json={"value": "1"})
-    assert (listed["value"], listed["admin_default"]) == ("2", "2")
-    assert set(listed) == {"key", "label", "unit", "type", "what_it_changes", "value", "source", "admin_default",
-                           "min", "max", "since", "history", "choices"}
+    assert (listed["value"], listed["admin_default"], listed["locked"]) == ("2", "2", False)
     assert saved.status_code == HTTPStatus.OK
 
 

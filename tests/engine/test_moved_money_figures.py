@@ -341,16 +341,17 @@ def test_table_money_cells_equal_the_old_formulas_on_every_position():
 
 
 def test_table_greek_cells_equal_the_old_signed_position_on_every_position():
+    """A zero is 0.0000: the old cell could carry -0.0000, the sign of the pricing model's remainder."""
     for strategy in all_strategies():
         model = _table_inputs(strategy)
         rows = build_table(model).rows
         positions = [_old_position_greeks(model, leg) for leg in model.legs]
         for row, position in zip(rows, positions, strict=False):
             assert [exact(row.cell(c).value) for c in GREEK_CELLS] == [
-                exact(v.quantize(GREEK_STEP, rounding=ROUND_HALF_EVEN)) for v in position]
+                exact(v.quantize(GREEK_STEP, rounding=ROUND_HALF_EVEN) + 0) for v in position]
         totals = [sum(column, D(0)) for column in zip(*positions, strict=True)]
         assert [exact(rows[-1].cell(c).value) for c in GREEK_CELLS] == [
-            exact(v.quantize(GREEK_STEP, rounding=ROUND_HALF_EVEN)) for v in totals]
+            exact(v.quantize(GREEK_STEP, rounding=ROUND_HALF_EVEN) + 0) for v in totals]
 
 
 @pytest.mark.parametrize("name, entry, side, current, current_side, pnl, percent", [

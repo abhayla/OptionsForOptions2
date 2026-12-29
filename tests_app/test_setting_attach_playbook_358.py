@@ -1,16 +1,13 @@
 """ADR-358, ADR-295 (1), ADR-330 (9), (11): a user who turned it on gets his active playbook of the type, unchanged, as
-the plan of a NEW paper trade. Off (the default) saves no plan, as before. Real paper order route, real stores.
-The setting is hidden today ("offered": false, ADR-358 OPEN): the ``offered`` fixture shows it for these tests."""
+the plan of a NEW paper trade. Off (the default) saves no plan, as before. Real paper order route, real stores."""
 from __future__ import annotations
 
-import dataclasses
 import datetime
 import itertools
 from http import HTTPStatus
 from types import SimpleNamespace
 
 import pytest
-from ofo import settings as registry_mod
 from ofo_app import auto_plan, paper_limit, playbook_store
 from ofo_app import user_preferences_store as store
 from ofo_app.routes.outcome import get_answer_clock
@@ -20,15 +17,6 @@ from test_user_preferences import db  # noqa: F401
 
 pytestmark = pytest.mark.real_preferences
 KEY = "adjustments.attach_active_playbook"
-AS_SHIPPED = registry_mod.registry
-
-
-@pytest.fixture(autouse=True)
-def offered(monkeypatch):
-    """The hidden entry, shown as the change that offers it will show it."""
-    reg = dict(AS_SHIPPED())
-    reg[KEY] = dataclasses.replace(reg[KEY], offered=True)
-    monkeypatch.setattr(registry_mod, "registry", lambda: reg)
 
 
 async def _place(app, stored) -> None:
@@ -43,14 +31,6 @@ async def test_off_saves_no_plan(db, mine):  # noqa: F811
     if mine:
         await store.set_preference(db, stored.user_ref, KEY, mine)
     await store.set_preference(db, "someone-else", KEY, "2")  # another user's choice changes nothing here
-    await _place(app, stored)
-    assert await playbook_store.plan_for(db, stored.user_ref, stored.id) is None
-
-
-async def test_a_stored_on_does_nothing_while_the_setting_is_hidden(db, monkeypatch):  # noqa: F811
-    app, stored, *_ = await _setup(db)
-    await store.set_preference(db, stored.user_ref, KEY, "2")
-    monkeypatch.setattr(registry_mod, "registry", AS_SHIPPED)
     await _place(app, stored)
     assert await playbook_store.plan_for(db, stored.user_ref, stored.id) is None
 
@@ -178,14 +158,17 @@ async def test_at_the_maximum_only_a_bought_leg_that_covers_goes_through(db):  #
         assert await _send(c, stored, buy_back) == HTTPStatus.CREATED
 
 
-def _option(kind: str, strike: int, day: int = 29):
-    contract = SimpleNamespace(instrument_type=kind, strike=strike, expiry=datetime.date(2026, 10, day))
+def _option(kind: str, strike: int, day: int = 29, name: str = "NIFTY"):
+    contract = SimpleNamespace(instrument_type=kind, strike=strike, expiry=datetime.date(2026, 10, day), name=name,
+                               exchange_segment="NSE_FO" if name == "NIFTY" else "BSE_FO")
     return SimpleNamespace(stored=SimpleNamespace(listed=SimpleNamespace(contract=contract)))
 
 
-#: contract id -> option: 1 sold 24000 CE, 2 24200 CE, 3 23800 CE, 4 next expiry CE, 5 PE, 6 sold 23000 PE, 7 22800 PE
+#: contract id -> option: 1 sold 24000 CE, 2 24200 CE, 3 23800 CE, 4 next expiry CE, 5 PE, 6 sold 23000 PE, 7 22800 PE,
+#: 8 earlier expiry CE, 9 a SENSEX CE
 _FOUND = {1: _option("CE", 24000), 2: _option("CE", 24200), 3: _option("CE", 23800), 4: _option("CE", 24200, 30),
-          5: _option("PE", 24200), 6: _option("PE", 23000), 7: _option("PE", 22800)}
+          5: _option("PE", 24200), 6: _option("PE", 23000), 7: _option("PE", 22800), 8: _option("CE", 24200, 22),
+          9: _option("CE", 24200, 29, "SENSEX")}
 
 
 @pytest.mark.parametrize(("held", "orders", "reduces"), [
@@ -193,12 +176,19 @@ _FOUND = {1: _option("CE", 24000), 2: _option("CE", 24200), 3: _option("CE", 238
     ({1: -65}, [(2, "BUY", 130)], False),  # one lot more than is uncovered
     ({1: -65, 2: 65}, [(2, "BUY", 65)], False),  # already covered
     ({1: -130, 2: 65}, [(2, "BUY", 65)], True),
-    ({1: -65}, [(3, "BUY", 65)], False),  # nearer the money than the sold call: not its wing
-    ({1: -65}, [(4, "BUY", 65)], False),  # another expiry
+    ({1: -65}, [(3, "BUY", 65)], True),  # nearer the money than the sold call: the loss is bounded all the same
+    ({1: -65}, [(3, "BUY", 130)], False),  # never beyond the uncovered quantity
+    ({1: -65}, [(4, "BUY", 65)], True),  # a later expiry
+    ({1: -65}, [(8, "BUY", 65)], False),  # an earlier expiry
+    ({1: -65}, [(9, "BUY", 65)], False),  # another underlying
+    ({1: -65, 4: -65, 2: 65}, [(8, "BUY", 65)], False),
+    ({1: -65, 8: -65, 4: 65}, [(3, "BUY", 65)], True),  # the later long moves to the later sale it can cover
     ({1: -65}, [(5, "BUY", 65)], False),  # the other type
     ({6: -65}, [(7, "BUY", 65)], True),
-    ({6: -65}, [(5, "BUY", 65)], False),  # a put above the sold put
+    ({6: -65}, [(5, "BUY", 65)], True),  # a put above the sold put
     ({1: -65}, [(1, "BUY", 65)], True),  # buy back
+    ({1: -65, 2: 65}, [(1, "BUY", 65)], True),  # buy back of a covered sale
+    ({1: -65, 2: 65}, [(1, "BUY", 130)], False),  # buy back, then 65 that cover nothing
     ({1: -65}, [(2, "SELL", 65)], False),
     ({1: -65}, [(2, "BUY", 65), (1, "SELL", 65)], False),  # a sale in the basket
     ({1: -65}, [(2, "BUY", 65), (2, "BUY", 65)], False),  # the second unit covers nothing

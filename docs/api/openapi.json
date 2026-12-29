@@ -4850,6 +4850,761 @@
         "title": "DismissIn",
         "type": "object"
       },
+      "DraftAnswerOut": {
+        "additionalProperties": false,
+        "properties": {
+          "copy_id": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z0-9_\\-.]{1,64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Copy Id"
+          },
+          "draft": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DraftOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reason": {
+            "anyOf": [
+              {},
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "state": {
+            "enum": [
+              "none",
+              "stored",
+              "unreadable",
+              "refused"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version"
+          }
+        },
+        "required": [
+          "state",
+          "reason",
+          "draft",
+          "copy_id",
+          "version"
+        ],
+        "title": "DraftAnswerOut",
+        "type": "object"
+      },
+      "DraftIn": {
+        "additionalProperties": false,
+        "properties": {
+          "include_booked": {
+            "title": "Include Booked",
+            "type": "boolean"
+          },
+          "legs": {
+            "items": {
+              "$ref": "#/components/schemas/DraftLegIn"
+            },
+            "maxItems": 40,
+            "title": "Legs",
+            "type": "array"
+          },
+          "link": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-f]{8}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Link"
+          },
+          "payoff_step": {
+            "anyOf": [
+              {
+                "enum": [
+                  10,
+                  25,
+                  50,
+                  100
+                ],
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payoff Step"
+          },
+          "range_end": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9]{1,7}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Range End"
+          },
+          "range_start": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9]{1,7}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Range Start"
+          },
+          "target_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target At"
+          },
+          "target_level": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9]{1,7}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Level"
+          },
+          "view": {
+            "enum": [
+              "at_expiry",
+              "estimated_now"
+            ],
+            "title": "View",
+            "type": "string"
+          }
+        },
+        "required": [
+          "legs",
+          "view",
+          "range_start",
+          "range_end",
+          "payoff_step",
+          "target_level",
+          "target_at",
+          "include_booked",
+          "link"
+        ],
+        "title": "DraftIn",
+        "type": "object"
+      },
+      "DraftLegIn": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "enum": [
+              "BUY",
+              "SELL"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "base_lots": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "maximum": 1000000000.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base Lots"
+          },
+          "captured_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Captured At"
+          },
+          "close_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Close At"
+          },
+          "contract_id": {
+            "anyOf": [
+              {
+                "exclusiveMaximum": 4.611686018427388e+18,
+                "exclusiveMinimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Contract Id"
+          },
+          "expiry": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expiry"
+          },
+          "included": {
+            "title": "Included",
+            "type": "boolean"
+          },
+          "instrument_id": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Z][A-Z_]{0,15}:[0-9]{1,12}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Instrument Id"
+          },
+          "instrument_type": {
+            "anyOf": [
+              {
+                "enum": [
+                  "CE",
+                  "PE",
+                  "FUT"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Instrument Type"
+          },
+          "lot_size": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "maximum": 100000.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lot Size"
+          },
+          "lots": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "maximum": 1000000000.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lots"
+          },
+          "not_live": {
+            "title": "Not Live",
+            "type": "boolean"
+          },
+          "planned_entry": {
+            "anyOf": [
+              {
+                "pattern": "^\\d{1,12}(\\.\\d{1,4})?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Planned Entry"
+          },
+          "reason_code": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z0-9_\\-.]{1,64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason Code"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "enum": [
+                  "ltp",
+                  "mid"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source"
+          },
+          "strike": {
+            "anyOf": [
+              {
+                "pattern": "^\\d{1,12}(\\.\\d{1,4})?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Strike"
+          },
+          "symbol": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z0-9_\\-.]{1,64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Symbol"
+          },
+          "typed": {
+            "title": "Typed",
+            "type": "boolean"
+          },
+          "underlying": {
+            "enum": [
+              "NIFTY",
+              "SENSEX"
+            ],
+            "title": "Underlying",
+            "type": "string"
+          }
+        },
+        "required": [
+          "underlying",
+          "instrument_id",
+          "contract_id",
+          "symbol",
+          "expiry",
+          "instrument_type",
+          "strike",
+          "lot_size",
+          "action",
+          "lots",
+          "base_lots",
+          "included",
+          "planned_entry",
+          "captured_at",
+          "close_at",
+          "typed",
+          "source",
+          "reason_code",
+          "not_live"
+        ],
+        "title": "DraftLegIn",
+        "type": "object"
+      },
+      "DraftLegOut": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "enum": [
+              "BUY",
+              "SELL"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "base_lots": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base Lots"
+          },
+          "captured_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Captured At"
+          },
+          "close_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Close At"
+          },
+          "contract_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Contract Id"
+          },
+          "expiry": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expiry"
+          },
+          "included": {
+            "title": "Included",
+            "type": "boolean"
+          },
+          "instrument_id": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Z][A-Z_]{0,15}:[0-9]{1,12}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Instrument Id"
+          },
+          "instrument_type": {
+            "anyOf": [
+              {
+                "enum": [
+                  "CE",
+                  "PE",
+                  "FUT"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Instrument Type"
+          },
+          "lot_size": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lot Size"
+          },
+          "lots": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lots"
+          },
+          "not_live": {
+            "title": "Not Live",
+            "type": "boolean"
+          },
+          "planned_entry": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Planned Entry"
+          },
+          "reason_code": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z0-9_\\-.]{1,64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason Code"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "enum": [
+                  "ltp",
+                  "mid"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source"
+          },
+          "strike": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Strike"
+          },
+          "symbol": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z0-9_\\-.]{1,64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Symbol"
+          },
+          "typed": {
+            "title": "Typed",
+            "type": "boolean"
+          },
+          "underlying": {
+            "enum": [
+              "NIFTY",
+              "SENSEX"
+            ],
+            "title": "Underlying",
+            "type": "string"
+          }
+        },
+        "required": [
+          "underlying",
+          "instrument_id",
+          "contract_id",
+          "symbol",
+          "expiry",
+          "instrument_type",
+          "strike",
+          "lot_size",
+          "action",
+          "lots",
+          "base_lots",
+          "included",
+          "planned_entry",
+          "captured_at",
+          "close_at",
+          "typed",
+          "source",
+          "reason_code",
+          "not_live"
+        ],
+        "title": "DraftLegOut",
+        "type": "object"
+      },
+      "DraftOut": {
+        "additionalProperties": false,
+        "properties": {
+          "include_booked": {
+            "title": "Include Booked",
+            "type": "boolean"
+          },
+          "legs": {
+            "items": {
+              "$ref": "#/components/schemas/DraftLegOut"
+            },
+            "title": "Legs",
+            "type": "array"
+          },
+          "link": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z0-9_\\-.]{1,64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Link"
+          },
+          "payoff_step": {
+            "anyOf": [
+              {
+                "enum": [
+                  10,
+                  25,
+                  50,
+                  100
+                ],
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payoff Step"
+          },
+          "range_end": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z0-9_\\-.]{1,64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Range End"
+          },
+          "range_start": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z0-9_\\-.]{1,64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Range Start"
+          },
+          "target_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target At"
+          },
+          "target_level": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z0-9_\\-.]{1,64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Level"
+          },
+          "view": {
+            "enum": [
+              "at_expiry",
+              "estimated_now"
+            ],
+            "title": "View",
+            "type": "string"
+          }
+        },
+        "required": [
+          "legs",
+          "view",
+          "range_start",
+          "range_end",
+          "payoff_step",
+          "target_level",
+          "target_at",
+          "include_booked",
+          "link"
+        ],
+        "title": "DraftOut",
+        "type": "object"
+      },
       "DuplicateIn": {
         "additionalProperties": false,
         "properties": {
@@ -7376,6 +8131,42 @@
         "title": "IndicesOut",
         "type": "object"
       },
+      "KeptCopyIn": {
+        "additionalProperties": false,
+        "description": "REQ-154 (ADR-339): the kept unsaved copy this save comes from: its identity, the version the page holds, the\npage load and its counter.",
+        "properties": {
+          "id": {
+            "pattern": "^[0-9a-f]{32}$",
+            "title": "Id",
+            "type": "string"
+          },
+          "seq": {
+            "exclusiveMaximum": 9007199254740992.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Seq",
+            "type": "integer"
+          },
+          "version": {
+            "exclusiveMaximum": 9007199254740992.0,
+            "minimum": 0.0,
+            "title": "Version",
+            "type": "integer"
+          },
+          "writer": {
+            "pattern": "^[A-Za-z0-9\\-]{8,64}$",
+            "title": "Writer",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "version",
+          "writer",
+          "seq"
+        ],
+        "title": "KeptCopyIn",
+        "type": "object"
+      },
       "LabelOut": {
         "additionalProperties": false,
         "properties": {
@@ -8144,6 +8935,43 @@
           "rows"
         ],
         "title": "OpenInterestOut",
+        "type": "object"
+      },
+      "OpenLegOut": {
+        "additionalProperties": false,
+        "properties": {
+          "contract_id": {
+            "title": "Contract Id",
+            "type": "integer"
+          },
+          "units": {
+            "title": "Units",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "contract_id",
+          "units"
+        ],
+        "title": "OpenLegOut",
+        "type": "object"
+      },
+      "OpenUnitsOut": {
+        "additionalProperties": false,
+        "description": "#731: what a position with no paper book (a sent basket) still has open by the user's records, per contract,\nsigned (sold negative). The exit box offers these lots and sends them back with the exit.",
+        "properties": {
+          "legs": {
+            "items": {
+              "$ref": "#/components/schemas/OpenLegOut"
+            },
+            "title": "Legs",
+            "type": "array"
+          }
+        },
+        "required": [
+          "legs"
+        ],
+        "title": "OpenUnitsOut",
         "type": "object"
       },
       "OpportunityOut": {
@@ -10321,6 +11149,19 @@
             ],
             "title": "Kind",
             "type": "string"
+          },
+          "open_units": {
+            "anyOf": [
+              {
+                "maximum": 2147483647.0,
+                "minimum": -2147483647.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Open Units"
           },
           "price": {
             "anyOf": [
@@ -13801,6 +14642,10 @@
           "label": {
             "title": "Label"
           },
+          "locked": {
+            "title": "Locked",
+            "type": "boolean"
+          },
           "max": {
             "title": "Max",
             "type": "string"
@@ -13860,7 +14705,8 @@
           "max",
           "since",
           "history",
-          "choices"
+          "choices",
+          "locked"
         ],
         "title": "PreferenceOut",
         "type": "object"
@@ -14236,6 +15082,15 @@
             },
             "title": "Legs",
             "type": "array"
+          },
+          "note": {
+            "anyOf": [
+              {},
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
           },
           "underlying": {
             "enum": [
@@ -15061,6 +15916,24 @@
         "title": "SdRowOut",
         "type": "object"
       },
+      "SettingChoiceOut": {
+        "additionalProperties": false,
+        "properties": {
+          "value": {
+            "title": "Value",
+            "type": "string"
+          },
+          "words": {
+            "title": "Words"
+          }
+        },
+        "required": [
+          "value",
+          "words"
+        ],
+        "title": "SettingChoiceOut",
+        "type": "object"
+      },
       "SettingInForceOut": {
         "additionalProperties": false,
         "description": "One covered setting in force for this strategy (ADR-245): its value and where it came from (``strategy`` /\n``user`` / ``default``); a layer that exists but cannot be read -> value and source None, ``reason`` its code.",
@@ -15118,6 +15991,13 @@
       "SettingOut": {
         "additionalProperties": false,
         "properties": {
+          "choices": {
+            "items": {
+              "$ref": "#/components/schemas/SettingChoiceOut"
+            },
+            "title": "Choices",
+            "type": "array"
+          },
           "default": {
             "title": "Default",
             "type": "string"
@@ -15186,6 +16066,17 @@
             "title": "Unit",
             "type": "string"
           },
+          "users_may_change": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Users May Change"
+          },
           "value": {
             "title": "Value",
             "type": "string"
@@ -15208,9 +16099,74 @@
           "is_default",
           "effective_from",
           "set_by",
-          "earlier_values"
+          "earlier_values",
+          "choices",
+          "users_may_change"
         ],
         "title": "SettingOut",
+        "type": "object"
+      },
+      "SettingsAnswerOut": {
+        "additionalProperties": false,
+        "properties": {
+          "reason": {
+            "anyOf": [
+              {},
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "show_legs_as": {
+            "anyOf": [
+              {
+                "enum": [
+                  "lots",
+                  "quantity"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Show Legs As"
+          },
+          "state": {
+            "enum": [
+              "none",
+              "stored",
+              "unreadable"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "state",
+          "reason",
+          "show_legs_as"
+        ],
+        "title": "SettingsAnswerOut",
+        "type": "object"
+      },
+      "SettingsIn": {
+        "additionalProperties": false,
+        "properties": {
+          "show_legs_as": {
+            "enum": [
+              "lots",
+              "quantity"
+            ],
+            "title": "Show Legs As",
+            "type": "string"
+          }
+        },
+        "required": [
+          "show_legs_as"
+        ],
+        "title": "SettingsIn",
         "type": "object"
       },
       "SettingsOut": {
@@ -15614,6 +16570,16 @@
         "additionalProperties": false,
         "description": "Save Draft and Save As (REQ-134 AC-1, AC-2): a new strategy with the name the user typed. The name is optional\nonly so an older client keeps working; it then holds the default (``sf.DEFAULT_STRATEGY_NAME``).",
         "properties": {
+          "kept_copy": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/KeptCopyIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "legs": {
             "items": {
               "$ref": "#/components/schemas/ofo_app__routes__strategies__LegIn"
@@ -15718,6 +16684,17 @@
       "StrategyOut": {
         "additionalProperties": false,
         "properties": {
+          "already_saved": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Already Saved"
+          },
           "created_at": {
             "format": "date-time",
             "title": "Created At",
@@ -18258,6 +19235,17 @@
             ],
             "title": "Below"
           },
+          "close_wing": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Close Wing"
+          },
           "contract_id": {
             "anyOf": [
               {
@@ -18461,6 +19449,15 @@
             ],
             "title": "Cancelled At"
           },
+          "closes_text": {
+            "anyOf": [
+              {},
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Closes Text"
+          },
           "contract_id": {
             "anyOf": [
               {
@@ -18599,6 +19596,17 @@
             "default": false,
             "title": "Waiting Continued",
             "type": "boolean"
+          },
+          "waiting_minutes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Waiting Minutes"
           }
         },
         "required": [
@@ -18710,6 +19718,13 @@
             },
             "title": "Triggers",
             "type": "array"
+          },
+          "wings": {
+            "items": {
+              "$ref": "#/components/schemas/WingOut"
+            },
+            "title": "Wings",
+            "type": "array"
           }
         },
         "required": [
@@ -18786,6 +19801,25 @@
           "expired"
         ],
         "title": "UnpricedLegOut",
+        "type": "object"
+      },
+      "UsersMayChangeIn": {
+        "additionalProperties": false,
+        "properties": {
+          "allowed": {
+            "title": "Allowed",
+            "type": "boolean"
+          },
+          "note": {
+            "default": "",
+            "title": "Note",
+            "type": "string"
+          }
+        },
+        "required": [
+          "allowed"
+        ],
+        "title": "UsersMayChangeIn",
         "type": "object"
       },
       "ValidationError": {
@@ -18983,6 +20017,15 @@
           "label": {
             "title": "Label"
           },
+          "label_no_price": {
+            "anyOf": [
+              {},
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label No Price"
+          },
           "now": {
             "anyOf": [
               {
@@ -18993,6 +20036,15 @@
               }
             ],
             "title": "Now"
+          },
+          "now_at_text": {
+            "anyOf": [
+              {},
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Now At Text"
           },
           "reason": {
             "anyOf": [
@@ -19088,6 +20140,30 @@
           "below"
         ],
         "title": "WatchOut",
+        "type": "object"
+      },
+      "WingOut": {
+        "additionalProperties": false,
+        "description": "ADR-257: an open sold leg whose stop may also close a wing (paper positions only).",
+        "properties": {
+          "contract_id": {
+            "title": "Contract Id",
+            "type": "integer"
+          },
+          "default": {
+            "title": "Default",
+            "type": "boolean"
+          },
+          "label": {
+            "title": "Label"
+          }
+        },
+        "required": [
+          "contract_id",
+          "label",
+          "default"
+        ],
+        "title": "WingOut",
         "type": "object"
       },
       "ofo_app__routes__adjustment_opportunities__GroupOut": {
@@ -21262,6 +22338,208 @@
         "summary": "Broker Status"
       }
     },
+    "/api/builder/draft": {
+      "delete": {
+        "operationId": "delete_draft_api_builder_draft_delete",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "writer",
+            "required": true,
+            "schema": {
+              "pattern": "^[A-Za-z0-9\\-]{8,64}$",
+              "title": "Writer",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "seq",
+            "required": true,
+            "schema": {
+              "exclusiveMaximum": 9007199254740992,
+              "exclusiveMinimum": 0,
+              "title": "Seq",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "holds",
+            "required": true,
+            "schema": {
+              "exclusiveMaximum": 9007199254740992,
+              "minimum": 0,
+              "title": "Holds",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftAnswerOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Draft"
+      },
+      "get": {
+        "operationId": "read_draft_api_builder_draft_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftAnswerOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Read Draft"
+      },
+      "put": {
+        "operationId": "write_draft_api_builder_draft_put",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "writer",
+            "required": true,
+            "schema": {
+              "pattern": "^[A-Za-z0-9\\-]{8,64}$",
+              "title": "Writer",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "seq",
+            "required": true,
+            "schema": {
+              "exclusiveMaximum": 9007199254740992,
+              "exclusiveMinimum": 0,
+              "title": "Seq",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "holds",
+            "required": true,
+            "schema": {
+              "exclusiveMaximum": 9007199254740992,
+              "minimum": 0,
+              "title": "Holds",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DraftIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftAnswerOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Write Draft"
+      }
+    },
+    "/api/builder/settings": {
+      "get": {
+        "operationId": "read_builder_settings_api_builder_settings_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SettingsAnswerOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Read Builder Settings"
+      },
+      "put": {
+        "operationId": "write_builder_settings_api_builder_settings_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SettingsIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SettingsAnswerOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Write Builder Settings"
+      }
+    },
     "/api/catalogue/{underlying}/contracts": {
       "get": {
         "operationId": "contracts_api_catalogue__underlying__contracts_get",
@@ -22397,6 +23675,56 @@
           }
         },
         "summary": "Reset Setting"
+      }
+    },
+    "/api/settings/{key}/users-may-change": {
+      "post": {
+        "description": "ADR-264 (2): the admin turns \"Users may change this\" on or off for a setting a user can override (any other\nkey: 404). Off: every read answers the admin value and a user's save or reset is refused; nothing is deleted.",
+        "operationId": "change_users_may_change_api_settings__key__users_may_change_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "title": "Key",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UsersMayChangeIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SettingOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Change Users May Change"
       }
     },
     "/api/strategies/leg-edit": {
@@ -24157,6 +25485,45 @@
           }
         },
         "summary": "Paper Leg Stop Risk"
+      }
+    },
+    "/paper/strategies/{strategy_id}/open-units": {
+      "get": {
+        "operationId": "paper_open_units_paper_strategies__strategy_id__open_units_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "strategy_id",
+            "required": true,
+            "schema": {
+              "title": "Strategy Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OpenUnitsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Paper Open Units"
       }
     },
     "/paper/strategies/{strategy_id}/orders": {

@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import dataclasses
 import json
+import logging
 import re
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
@@ -29,9 +30,9 @@ from datetime import date, datetime
 from decimal import Decimal
 from typing import Any
 
-from ofo.adjustment import level_watch, plan_diff
+from ofo.adjustment import conditions, level_watch, plan_diff
 from ofo.adjustment import stop_lines as sl
-from ofo.adjustment.cap_scope import count_capped
+from ofo.adjustment.cap_scope import count_capped, grouped
 from ofo.adjustment.gate_rows import GateRow, GateRows
 from ofo.adjustment.playbook_eval import (
     CMP_WORDS,
@@ -86,6 +87,8 @@ SOURCE_OWN = "own"  # "Your rule was triggered" (the user's own playbook or the 
 _DECIMAL = re.compile(r"-?[0-9]+(\.[0-9]+)?")
 _ID = re.compile(r"[A-Za-z0-9_.\-]{1,40}")
 _CLOCK = re.compile(r"([01][0-9]|2[0-3]):[0-5][0-9]")
+
+_LOG = logging.getLogger(__name__)
 
 
 class PlaybookStoreError(ValueError):
@@ -333,6 +336,8 @@ _UPSERT_PLAN = text("INSERT INTO public.strategy_adjustment_plans "  # noqa: S60
 _SELECT_PLAN = text(f"SELECT {', '.join('p.' + c for c in _PLAN_COLUMNS.split(', '))} "  # noqa: S608 constant columns
                     "FROM public.strategy_adjustment_plans p JOIN public.strategies s ON s.id = p.strategy_id "
                     "WHERE p.strategy_id = :strategy_id AND s.user_ref = :user_ref AND s.deleted_at IS NULL")
+_SELECT_PLANS = text(_SELECT_PLAN.text.replace("p.strategy_id = :strategy_id",
+                                               "p.strategy_id = ANY(CAST(:ids AS bigint[]))"))
 _OWNS_STRATEGY = text("SELECT 1 FROM public.strategies WHERE id = :strategy_id AND user_ref = :user_ref "
                       "AND deleted_at IS NULL")
 _SELECT_STATE = text("SELECT adjustment_no, rule_id, held_at_entry, seen_clear FROM public.adjustment_rule_state "
@@ -550,7 +555,8 @@ def _check_triggers(triggers: object, counts: dict[str, int]) -> dict:
     return triggers
 
 
-_RESERVED_RULE_PREFIXES = (level_watch.RULE_PREFIX, SITUATION_RULE_PREFIX, LEGACY_SITUATION_RULE_PREFIX)
+_RESERVED_RULE_PREFIXES = (level_watch.RULE_PREFIX, SITUATION_RULE_PREFIX, LEGACY_SITUATION_RULE_PREFIX,
+                           conditions.PREFIX, conditions.MISSED_EXIT_RULE)  # ADR-371: the ids of a condition
 
 
 def _check_rules(rules: object, triggers: dict) -> None:
@@ -838,6 +844,19 @@ async def plan_for(conn: Any, user_ref: str, strategy_id: int) -> Plan | None:
     return None if row is None else _plan(row)
 
 
+async def plans_for(conn: Any, user_ref: str, strategy_ids: list[int]) -> dict[int, Plan | None]:
+    """``plan_for`` for many strategies in one read; a strategy without a plan is absent, and one whose stored plan
+    cannot be read is None (one bad row never fails the others)."""
+    out: dict[int, Plan | None] = {}
+    for row in (await conn.execute(_SELECT_PLANS, {"ids": strategy_ids, "user_ref": user_ref})).all():
+        try:
+            out[row[0]] = _plan(row)
+        except ValueError:
+            _LOG.error("stored plan of strategy %s cannot be read", row[0], exc_info=True)
+            out[row[0]] = None
+    return out
+
+
 async def require_owned(conn: Any, user_ref: str, strategy_id: int) -> None:
     if (await conn.execute(_OWNS_STRATEGY, {"strategy_id": strategy_id, "user_ref": user_ref})).first() is None:
         raise strategy_store.StrategyStoreError(strategy_store.NOT_FOUND, f"strategy {strategy_id}")
@@ -1091,8 +1110,8 @@ async def record_held(conn: Any, user_ref: str, strategy_id: int, rule_id: str, 
     return HeldCrossing(*row)
 
 
-async def gate_rows(conn: Any, user_ref: str, strategy_id: int, today: date,
-                    *, stops: frozenset[str]) -> GateRows:
+async def gate_rows(conn: Any, user_ref: str, strategy_id: int, today: date,  # noqa: PLR0913
+                    *, stops: frozenset[str], groups: Mapping[str, str] | None = None) -> GateRows:
     """ADR-237 (5): what ``alert_gate.restore`` needs - the last record per rule (time, threshold, dismissed, still
     open) and today's (IST) record count. No record -> empty, 0. Another user's or a missing strategy -> not found;
     a store error raises (never an empty default)."""
@@ -1105,7 +1124,8 @@ async def gate_rows(conn: Any, user_ref: str, strategy_id: int, today: date,
                  for r in last)
     # ADR-267: watch / day records and plan loss stops are not counted; ``stops`` = ``stop_lines.plan_exit_rule_ids``
     # of the plan, the same function the gate's readings read (Lane J gap 3)
-    return GateRows(rows, count_capped(today_ids, stops=stops))
+    return GateRows(rows, count_capped(today_ids, stops=stops, groups=groups),
+                    grouped(today_ids, groups or {}, stops=stops))
 
 
 _HELD_TODAY = text(

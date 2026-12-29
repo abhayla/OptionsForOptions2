@@ -275,19 +275,29 @@ async def nearest_expiry(db: Any, strategy_id: int) -> datetime.date | None:
 
 
 async def nearest_expiries(db: Any, strategy_ids: Iterable[int]) -> dict[int, datetime.date | None]:
-    """``nearest_expiry`` for many strategies in TWO statements whatever the count (W-13: the alert lists labelled each
-    trade with 3 to 4 statements of its own): one paper-orders read (owner check in the query), one contract read.
-    Same answer per strategy as ``nearest_expiry`` for a PAPER book (the nearest expiry among the open legs; a flat book
-    or a contract that does not read -> None). A strategy that is not in the result has no paper order (a real book, not
-    this user's, nothing traded): the caller asks ``nearest_expiry`` for it, one at a time."""
+    """``nearest_expiry`` for many strategies in a FIXED number of statements whatever the count (W-13, #813: the alert
+    lists labelled each trade with statements of its own): the paper orders (owner check in the query), then for the
+    trades with none the real books (``tracked_book.real_books``), then one contract read for both. Every asked id is in
+    the result, with the answer ``nearest_expiry`` gives (the nearest expiry among the open legs; a flat book, not this
+    user's, nothing traded or a contract that does not read -> None). A trade whose own book cannot be read or netted
+    is None and logged, never its neighbours'. A failed read PROPAGATES."""
     ids = sorted(set(strategy_ids))
+    books: dict[int, Any] = {}
     papers = await paper_book.load_owned_many(db, current_user_ref(), ids)
-    stored = await load_contracts(db, {o.order.contract_id for rows in papers.values() for o in rows})
-    out: dict[int, datetime.date | None] = {}
-    for sid, orders in papers.items():
-        if not orders:
+    books.update({sid: [o.order for o in rows] for sid, rows in papers.items() if rows})
+    books.update(await tracked_book.real_books(db, current_user_ref(), [i for i in ids if i not in books]))
+    stored = await load_contracts(db, {o.contract_id for rows in books.values()
+                                       if not isinstance(rows, ValueError) for o in rows})
+    out: dict[int, datetime.date | None] = dict.fromkeys(ids)
+    for sid, orders in books.items():
+        try:
+            if isinstance(orders, ValueError):
+                raise orders
+            book = net_positions([o.as_paper() for o in orders], {})
+        except Exception:  # noqa: BLE001 - one trade's book never takes the others' expiry
+            log.warning("alert label: the expiry of strategy %s could not be read; its number is shown alone", sid,
+                        exc_info=True)
             continue
-        book = net_positions([o.order.as_paper() for o in orders], {})
         expiries = []
         for p in book.positions:
             found = stored.get(int(p.instrument_id))
@@ -1016,29 +1026,70 @@ async def stored_kind(db: Any, underlying: str, expiry: datetime.date, *, scn: A
     return expiry_kind_of(expiry, [], futures, scn)  # the rule reads the futures alone
 
 
-async def atm_iv_now(ctx: Any, underlying: str, expiry: datetime.date, spot: Decimal) -> Decimal | None:
-    """ADR-270 (1): the check's ATM IV of ``expiry`` at this moment (the entry IV a first fill stores): the SAME steps
-    ``read_market`` takes for its ``vol`` (one held read of the near-the-money window around ``spot``, the chain model,
-    the parity forward, ``_atm_vol``), with no position. None: not connected, no forward, or no call the model prices
-    (never a guess)."""
+async def _chain_now(ctx: Any, underlying: str, expiry: datetime.date, spot: Decimal | None,  # noqa: PLR0913
+                     feed: Any, each_side: int | None = None
+                     ) -> tuple[Any, list, FrozenRead, bool, datetime.datetime] | None:
+    """One held read of the near-the-money window of ``expiry`` around ``spot`` and its chain model:
+    (model, the listed options, the frozen read, market closed, now). None: no context or not connected."""
     if ctx is None or not ctx.provider.status().connected:
         return None
     from ofo_app.chain_push import index_id_of  # noqa: PLC0415 - chain_push imports the app layer
     now, provider = ctx.clock(), ctx.provider
     listed = listed_options(provider, underlying)
-    wanted = window_ids(listed, underlying, expiry, spot, ctx.chain_strikes_each_side)
-    frozen = await held_read(provider, underlying, expiry, wanted, live_market.current_feed(),
-                             index_id_of(ctx, underlying), now)
+    wanted = window_ids(listed, underlying, expiry, spot, each_side or ctx.chain_strikes_each_side)
+    frozen = await held_read(provider, underlying, expiry, wanted, feed, index_id_of(ctx, underlying), now)
     closed = market_state(ctx, now).closed
     model = chain_model(list(frozen.quotes.values()), frozen.index, expiry, now, ctx.rate, ctx.forward_quality,
                         market_closed=closed)
-    rows, ids, _ = chain_rows(listed, expiry, frozen.quotes, lambda _i, _q: None, _scenario(), closed)
+    return model, listed, frozen, closed, now
+
+
+def _atm_iv_of(ctx: Any, expiry: datetime.date, read: tuple, scn: Any) -> Decimal | None:
+    """The ATM IV of one ``_chain_now`` read: the parity forward, then ``_atm_vol``. None: no forward or no call."""
+    model, listed, frozen, closed, now = read
+    rows, ids, _ = chain_rows(listed, expiry, frozen.quotes, lambda _i, _q: None, scn, closed)
     try:
         forward = parity_forward(list(frozen.quotes.values()), frozen.index, expiry, now, ctx.rate,
                                  ctx.forward_quality).forward
     except (ForwardUnavailable, ValueError, ArithmeticError):
         return None
     return _atm_vol(list(rows), ids, model.greeks, forward)
+
+
+async def atm_iv_now(ctx: Any, underlying: str, expiry: datetime.date, spot: Decimal) -> Decimal | None:
+    """ADR-270 (1): the check's ATM IV of ``expiry`` at this moment (the entry IV a first fill stores): the SAME steps
+    ``read_market`` takes for its ``vol`` (one held read of the near-the-money window around ``spot``, the chain model,
+    the parity forward, ``_atm_vol``), with no position. None: not connected, no forward, or no call the model prices
+    (never a guess)."""
+    read = await _chain_now(ctx, underlying, expiry, spot, live_market.current_feed())
+    return None if read is None else _atm_iv_of(ctx, expiry, read, _scenario())
+
+
+@dataclasses.dataclass(frozen=True)
+class CondorGreeks:
+    """ADR-262: what one read of the chain tells the ready-made condor. Empty / None: not knowable now."""
+
+    call_deltas: Mapping[Decimal, Decimal] = dataclasses.field(default_factory=dict)
+    put_deltas: Mapping[Decimal, Decimal] = dataclasses.field(default_factory=dict)
+    atm_iv: Decimal | None = None  # a fraction (0.12 = 12 %)
+
+
+async def condor_greeks_now(ctx: Any, underlying: str, expiry: datetime.date, spot: Decimal | None,  # noqa: PLR0913
+                            feed: Any, scn: Any, each_side: int | None = None) -> CondorGreeks:
+    """The delta of every priced strike of the window, and the ATM IV, from ONE held read. ``each_side``: the window
+    read (None: the near-the-money setting). ``scn``: the caller's current scenario mode (handed in so this name
+    reaches no history chain module, ``tests/test_history_not_shown.py``)."""
+    read = await _chain_now(ctx, underlying, expiry, spot, feed, each_side)
+    if read is None:
+        return CondorGreeks()
+    model, listed, *_ = read
+    sides: dict[str, dict[Decimal, Decimal]] = {Instrument.CE.value: {}, Instrument.PE.value: {}}
+    for lc in listed:
+        c = lc.contract
+        g = model.greeks.get(f"{c.exchange_segment}:{c.exchange_token}")
+        if c.expiry == expiry and g is not None:
+            sides[c.instrument_type][c.strike] = g.delta
+    return CondorGreeks(sides[Instrument.CE.value], sides[Instrument.PE.value], _atm_iv_of(ctx, expiry, read, scn))
 
 
 async def entry_facts_now(ctx: Any, underlying: str, sold: Iterable[Any], confirmed: bool = False,

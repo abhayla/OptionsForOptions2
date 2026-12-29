@@ -107,6 +107,7 @@ def _build(raw: dict[str, Any]) -> Template:
             params=params, constraints=tuple(constraints), legs=tuple(legs),
             width_adjustable=raw.get("width_adjustable", False),
             family_plural=raw.get("family_plural"),
+            strikes_by_preference=raw.get("strikes_by_preference", False),
         )
     except TemplateError as exc:
         raise TemplateError(f"template {tid!r}: {exc}") from exc

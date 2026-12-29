@@ -2039,6 +2039,9 @@ _EXPLANATIONS: tuple[ExplanationTemplate, ...] = (
     ExplanationTemplate("alert_side_closed_text_put", "values_seen",
                         "The put side of this trade is closed. Add the legs again, or confirm the new shape: "
                         "this strategy will change from its entry shape to {shape}.", {"shape": TemplateText}),
+    # issue 767 (ADR-330 (2) (b), pending owner read): the inbox heading of a side_closed row
+    ExplanationTemplate("inbox_side_closed_call", "what_triggered", "Call side closed"),
+    ExplanationTemplate("inbox_side_closed_put", "what_triggered", "Put side closed"),
     # ADR-330 (2) (a), P10 (pending owner read): a plan rule that needs a closed side, in the Plan watch's reason field;
     # one sentence per side, no slot (as the side-closed alert sentence)
     ExplanationTemplate("plan_watch_side_not_applicable_call", "values_seen", "Not applicable: the call side is closed"),
@@ -2111,6 +2114,13 @@ _EXPLANATIONS: tuple[ExplanationTemplate, ...] = (
     ExplanationTemplate("leg_label_no_iv", "values_seen", "no implied volatility for this price"),
     # W-125 (REQ-079 AC-4, ADR-150 (2) verbatim): on every leg placed by the fixed rule, until its strike is edited.
     ExplanationTemplate("ready_made_fixed_rule_label", "rule", "Strikes placed by a fixed rule — change them"),
+    # ADR-262: the delta method had no greeks, so the user's points setting placed the condor. Pending owner read.
+    ExplanationTemplate("ready_made_condor_delta_unreached", "values_seen",
+                        "Live prices do not reach the chosen delta, so the sold strikes were placed {points} points "
+                        "from the index.", {"points": WholePoints}),
+    ExplanationTemplate("ready_made_condor_points_fallback", "values_seen",
+                        "No live option prices to choose strikes by delta, so the sold strikes were placed "
+                        "{points} points from the index.", {"points": WholePoints}),
     ExplanationTemplate("outcome_problem_leg", "values_seen", "Instrument {leg} cannot be used: {why}", {"leg": InstrumentRef, "why": Explained}),
     ExplanationTemplate("outcome_why_not_in_snapshot", "values_seen", "not in today's instrument list"),
     ExplanationTemplate("outcome_why_unknown_instrument", "values_seen", "unknown instrument"),
@@ -2473,6 +2483,8 @@ _EXPLANATIONS: tuple[ExplanationTemplate, ...] = (
                         "Leg stop on {leg}: fires when the price falls below {level}; price now {now}",
                         {"leg": Explained, "level": IndexLevel, "now": IndexLevel}),
     ExplanationTemplate("plan_watch_armed_heading", "values_seen", "Armed in the Stops panel", {}),
+    # ADR-340 (3) (PROPOSED, pending owner read): when the price the watcher judged an armed stop by was traded
+    ExplanationTemplate("plan_watch_judged_at", "values_seen", "at {time} IST", {"time": ClockHmsOrDated}),
     # ADR-340 (PROPOSED, pending owner read): an armed stop the monitor claims, or whose claim cannot be read, with no
     # live price on this screen: it must not read "Paused" for something the screen cannot know
     ExplanationTemplate("plan_watch_stop_may_act", "values_seen", "Cannot show live price. Your stop may still act.",
@@ -2504,6 +2516,23 @@ _EXPLANATIONS: tuple[ExplanationTemplate, ...] = (
                         {"level": Points}),
     ExplanationTemplate("paper_leg_stop_removed_on_move", "values_seen",
                         "The stop on {contract} will be removed; set a new one after the move.", {"contract": Explained}),
+    # ADR-257: a leg stop on a sold option and its wing (pending owner read)
+    ExplanationTemplate("paper_stop_wing_box", "values_seen", "also close its wing ({wing})", {"wing": Explained}),
+    ExplanationTemplate("paper_stop_closes_wing", "values_seen", "Closes {leg} and its wing {wing}.",
+                        {"leg": Explained, "wing": Explained}),
+    ExplanationTemplate("paper_stop_closes_leg_only", "values_seen", "Closes {leg} only.", {"leg": Explained}),
+    ExplanationTemplate("paper_stop_closes_wing_gone", "values_seen",
+                        "Closes {leg} only: it has no open wing now.", {"leg": Explained}),
+    ExplanationTemplate("paper_stop_closes_wing_kept", "values_seen",
+                        "Closes {leg} only: its hedge is kept for another sold leg.", {"leg": Explained}),
+    ExplanationTemplate("paper_stop_wing_kept", "what_triggered",
+                        "Its hedge was kept because another sold leg needs it.", {}),
+    ExplanationTemplate("paper_stop_wing_kept_with_line", "what_triggered",
+                        "{line} Its hedge was kept because another sold leg needs it.", {"line": Explained}),
+    ExplanationTemplate("paper_stop_wing_gone", "what_triggered",
+                        "Its wing was no longer open, so only the sold leg was closed.", {}),
+    ExplanationTemplate("paper_stop_wing_gone_with_line", "what_triggered",
+                        "{line} Its wing was no longer open, so only the sold leg was closed.", {"line": Explained}),
     ExplanationTemplate("paper_exit_set_before_unchecked", "values_seen",
                         "This exit could not be checked against your current legs. Check this level.", {}),
     # ADR-330 (19)(b): the one label every alert title carries: the name with the trade's number and, when the trade has
@@ -2955,6 +2984,13 @@ _EXPLANATIONS: tuple[ExplanationTemplate, ...] = (
                         "Index {index} is within {threshold}% of the open legs' breakeven before charges {level} ({distance}% away).",
                         {"index": Recorded, "threshold": Recorded, "level": Recorded, "distance": Recorded}),
     ExplanationTemplate("adjust_preference_refused_unknown", "rule", "There is no adjustment preference with that name."),
+    # REQ-154 AC-4 (issue 751, ADR-339): why a stored builder draft or setting could not be read (pending owner read)
+    ExplanationTemplate("builder_state_unreadable", "rule",
+                        "The stored copy is not in a form this version of the app can read."),
+    # ADR-264 (2): the admin turned "Users may change this" off (pending owner read)
+    ExplanationTemplate("adjust_preference_refused_locked", "rule",
+                        "{label} is set by your administrator, so your own value cannot be changed.",
+                        {"label": RegistryText}),
     # GC-ALERT1 (REQ-170 AC-6): a user may lower an alert daily limit, never raise it above the admin's
     ExplanationTemplate("adjust_preference_refused_above_cap", "rule",
                         "{label} can be at most {limit}, the limit your administrator set. Enter {limit} or less.",
@@ -3084,6 +3120,21 @@ _EXPLANATIONS: tuple[ExplanationTemplate, ...] = (
     ExplanationTemplate("settings_refused_out_of_range", "rule",
                         "{label} must be between {low} and {high} ({unit}).",
                         {"label": RegistryText, "low": Recorded, "high": Recorded, "unit": Recorded}),
+    # ADR-375 (proposed): an admin default the standard alerts would be set off by (pending owner read)
+    ExplanationTemplate("settings_refused_roll_alert", "rule",
+                        "Not saved. A standard alert fires within {alert}% of a sold strike, so a default roll "
+                        "distance of {value}% would set it off again at once. The roll distance must be more than "
+                        "{alert}%.", {"alert": Recorded, "value": Recorded}),
+    ExplanationTemplate("settings_refused_roll_delta", "rule",
+                        "Not saved. A standard delta alert fires at {alert}, so a default roll to delta {value} would "
+                        "set it off again at once. The target delta must be {alert} or less.",
+                        {"alert": Recorded, "value": Recorded}),
+    ExplanationTemplate("settings_refused_roll_points", "rule",
+                        "Not saved. A standard points alert fires within {points} points of a sold strike, which is "
+                        "{alert}% of NIFTY's last close, so a default roll distance of {value}% would set it off again "
+                        "at once.", {"points": Recorded, "alert": Recorded, "value": Recorded}),
+    ExplanationTemplate("settings_roll_tighten_note", "rule",
+                        "That alert figure includes the standard expiry-day tightening.", {}),
     ExplanationTemplate("settings_refused_note_too_long", "rule", "The note must be at most {max} characters.",
                         {"max": Count}),
     ExplanationTemplate("settings_refused_back_dated", "rule",

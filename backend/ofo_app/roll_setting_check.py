@@ -6,6 +6,7 @@ and the user's active playbook of every type. The arithmetic is ``ofo.adjustment
 from __future__ import annotations
 
 import dataclasses
+import datetime
 import json
 from collections.abc import Callable, Mapping
 from decimal import Decimal, InvalidOperation
@@ -19,7 +20,7 @@ from ofo.adjustment.playbook_types import SHOWN_NAMES
 from ofo.settings import layers
 from sqlalchemy import text
 
-from ofo_app import user_preferences_store
+from ofo_app import settings_store, user_preferences_store
 
 # The active playbook of a type, read here on its own: this module is on the preference route, which must not reach the
 # order code that ``playbook_store`` leads to (the order-closure wall). A test holds it equal to ``active_for``.
@@ -38,8 +39,18 @@ async def active_body(db: Any, user_ref: str, strategy_type: str) -> Mapping:
     missing row is a broken database and raises (never "no alert")."""
     keys = {"user_ref": user_ref, "type": strategy_type}
     row = (await db.execute(_ACTIVE, keys)).one_or_none() or (await db.execute(_STANDARD, keys)).one()
+    return await _body_of(db, row, keys)
+
+
+async def standard_body(db: Any, strategy_type: str) -> Mapping:
+    """The standard playbook's alerts of the type (its current version): what a user with none of their own has."""
+    keys = {"type": strategy_type}
+    return await _body_of(db, (await db.execute(_STANDARD, keys)).one(), keys)
+
+
+async def _body_of(db: Any, row: Any, keys: Mapping) -> Mapping:
     body, is_system, slug = row
-    if is_system and slug == f"{strategy_type}-default":
+    if is_system and slug == f"{keys['type']}-default":
         body = (await db.execute(_CURRENT, keys)).scalar_one()
     return json.loads(body, parse_float=str)
 
@@ -58,8 +69,9 @@ def _own(body: Mapping) -> Mapping:
 def _effective(values: Mapping, body: Mapping) -> dict:
     """The roll settings in force on one trade: its own where they read as a number, else the user's."""
     out = dict(values)
+    locked = getattr(getattr(values, "own", None), "locked", ())  # ADR-264 (2): the admin value, not the plan's
     for key, raw in _own(body).items():
-        if key in CHECKED:
+        if key in CHECKED and key not in locked:
             try:
                 out[key] = Decimal(str(raw))
             except (InvalidOperation, ValueError):
@@ -128,14 +140,7 @@ async def preference_conflict(db: Any, user_ref: str, key: str) -> tuple[roll_ch
     values = await user_preferences_store.values_for(db, user_ref)
     bodies = [await active_body(db, user_ref, t) for t in SHOWN_NAMES]
     level = await index_level(db)
-    percent, delta = _percent(values), _delta(values)
-    basis = BASIS_CODES.get(values[prefs.ROLL_BASIS])
-    if key in _PERCENT:
-        basis, percent = ROLL_MARKET_PERCENT, {_PERCENT[key]: values[key]}
-    elif key in _DELTA:
-        basis, delta = ROLL_TARGET_DELTA, {_DELTA[key]: values[key]}
-    alerts_for = partial(roll_check.alerts_of, bodies, values[prefs.NEAR_LEVEL_PERCENT], level)
-    found = None if basis is None else next(iter(_found(basis, percent, delta, alerts_for)), None)
+    found = _against_playbooks(values, bodies, key, level)
     if found is not None:
         return found, False
     values = await user_preferences_store.values_for(db, user_ref)
@@ -144,6 +149,30 @@ async def preference_conflict(db: Any, user_ref: str, key: str) -> tuple[roll_ch
         if found is not None:
             return found, True
     return None
+
+
+def _against_playbooks(values: Mapping, bodies: list, key: str,
+                       level: Decimal | None) -> roll_check.Conflict | None:
+    """The first conflict a new ``key`` makes between the roll setting in ``values`` and these playbooks: a roll number
+    is judged whatever the basis, a change of basis or of the alert distance for the basis in force."""
+    percent, delta = _percent(values), _delta(values)
+    basis = BASIS_CODES.get(values[prefs.ROLL_BASIS])
+    if key in _PERCENT:
+        basis, percent = ROLL_MARKET_PERCENT, {_PERCENT[key]: values[key]}
+    elif key in _DELTA:
+        basis, delta = ROLL_TARGET_DELTA, {_DELTA[key]: values[key]}
+    alerts_for = partial(roll_check.alerts_of, bodies, values[prefs.NEAR_LEVEL_PERCENT], level)
+    return None if basis is None else next(iter(_found(basis, percent, delta, alerts_for)), None)
+
+
+async def admin_default_conflict(db: Any, key: str, at: datetime.datetime) -> roll_check.Conflict | None:
+    """ADR-375 (proposed): the first conflict the just-written admin default ``key`` makes with the STANDARD playbooks,
+    under the defaults in force at ``at``; else None. Users' own values and playbooks are not judged here."""
+    if key not in CHECKED:
+        return None
+    values = await settings_store.settings_in_force(db, at)
+    bodies = [await standard_body(db, t) for t in SHOWN_NAMES]
+    return _against_playbooks(values, bodies, key, await index_level(db))
 
 
 async def playbook_conflicts(db: Any, user_ref: str, body: Mapping,

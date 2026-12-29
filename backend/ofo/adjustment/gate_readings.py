@@ -47,10 +47,11 @@ def reading(v: RuleValue) -> Reading:
     return spec, v.value
 
 
-def readings(evaluation: Evaluation, *, stops: frozenset[str]) -> Mapping[str, Reading]:
+def readings(evaluation: Evaluation, *, stops: frozenset[str],
+             groups: Mapping[str, str] | None = None) -> Mapping[str, Reading]:
     """Every rule of the evaluation -> (RuleSpec, value | None). ``stops`` = ``stop_lines.plan_exit_rule_ids`` of the
     plan (Lane J gap 3): each rule it names carries ``RuleSpec.plan_exit``, so the gate gives it the stop fast path and
-    the quiet-time and cap exemptions whatever its id."""
+    the quiet-time and cap exemptions whatever its id. ``groups`` = ``conditions.cap_groups`` (ADR-371)."""
     out: dict[str, Reading] = {}
     for r in evaluation.results:
         if isinstance(r, (NotChecked, AlreadyTrue)):
@@ -59,5 +60,5 @@ def readings(evaluation: Evaluation, *, stops: frozenset[str]) -> Mapping[str, R
         out.setdefault(rule_id, (gate.RuleSpec(rule_id, "bool", ()), None))
     for v in evaluation.values:
         out[v.rule_id] = reading(v)
-    return {rid: (dataclasses.replace(spec, plan_exit=True), value) if sl.is_plan_exit(rid, stops) else (spec, value)
-            for rid, (spec, value) in out.items()}
+    return {rid: (dataclasses.replace(spec, plan_exit=sl.is_plan_exit(rid, stops), group=(groups or {}).get(rid)),
+                  value) for rid, (spec, value) in out.items()}

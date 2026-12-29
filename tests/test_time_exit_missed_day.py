@@ -132,8 +132,11 @@ def test_a_passed_date_changes_no_other_rule_or_member(kind, others, shift):
     past = _evaluated(rules, YESTERDAY.isoformat(), hhmm="15:00", spot_shift=shift)
     own = sl.MISSED_EXIT_RULE
     assert [r for r in past.results if r.rule_id != own] == list(ahead.results)
-    assert past.clear == ahead.clear
-    assert [v for v in past.values if v.rule_id != own] == list(ahead.values)
+    # ADR-371: in an "or" rule the time exit is a condition of its own (``own``): not yet due, it is in ``clear``
+    assert [x for x in past.clear if x != own] == [x for x in ahead.clear if x != own]
+    assert [v for v in past.values if v.rule_id != own] == [v for v in ahead.values if v.rule_id != own]
+    if kind == "all_of":
+        assert own not in ahead.clear
     [told] = [r for r in past.results if r.rule_id == own]
     assert isinstance(told, Flag) and [h.passed_on for h in told.members] == [YESTERDAY]
     assert own in sl.plan_exit_rule_ids({"rules": rules})
@@ -142,7 +145,8 @@ def test_a_passed_date_changes_no_other_rule_or_member(kind, others, shift):
 def test_stay_quiet_adds_no_result_for_a_combined_rule():
     ev = _evaluated([{"id": "MIX", "any_of": ["T-06", "T-10b"]}], YESTERDAY.isoformat(), hhmm="15:00", spot_shift=None,
                     quiet=True)
-    assert sl.MISSED_EXIT_RULE not in [r.rule_id for r in ev.results] + list(ev.clear)
+    assert sl.MISSED_EXIT_RULE not in [r.rule_id for r in ev.results]  # quiet: nothing is told
+    assert sl.MISSED_EXIT_RULE in ev.clear  # ADR-371: its own condition of the "or" rule, not met
 
 
 def test_a_new_day_drops_the_sample_taken_before_it():

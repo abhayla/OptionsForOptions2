@@ -1075,7 +1075,7 @@ test.describe('Current positions: Exit (n) and the confirm dialog (REQ-109 AC-4,
     await openExit(page)
     await page.getByTestId('paper-confirm-button').click()
     await expect(dialog(page)).toHaveCount(0)
-    expect(S.bodies('POST', '/api/paper/strategies/171/orders')).toEqual([{ client_request_id: expect.any(String), orders: [{ contract_id: 1001, side: 'BUY', quantity: 65, price: '0', kind: 'exit' }] }]) // the order's idempotency key (ADR-017) is part of the body
+    expect(S.bodies('POST', '/api/paper/strategies/171/orders')).toEqual([{ client_request_id: expect.any(String), orders: [{ contract_id: 1001, side: 'BUY', quantity: 65, price: '0', kind: 'exit', open_units: -65 }] }]) // the order's idempotency key (ADR-017) is part of the body
     await expect(groups(page).first().getByTestId('paper-leg')).toHaveCount(1) // the list was read again at once
     await expect(exitBtn(page, 171)).toHaveText('Exit (0)')
   })
@@ -1090,7 +1090,7 @@ test.describe('Current positions: Exit (n) and the confirm dialog (REQ-109 AC-4,
     await page.getByTestId('paper-lots').fill('1')
     await page.getByTestId('paper-confirm-button').click()
     await expect(dialog(page)).toHaveCount(0)
-    expect(S.bodies('POST', /\/orders$/)).toEqual([{ client_request_id: expect.any(String), orders: [{ contract_id: 1001, side: 'BUY', quantity: 65, price: '0', kind: 'exit' }] }]) // the order's idempotency key (ADR-017) is part of the body
+    expect(S.bodies('POST', /\/orders$/)).toEqual([{ client_request_id: expect.any(String), orders: [{ contract_id: 1001, side: 'BUY', quantity: 65, price: '0', kind: 'exit', open_units: -130 }] }]) // the order's idempotency key (ADR-017) is part of the body; open_units stays the 130 the screen showed (ADR-369)
   })
 
   for (const [bad, why] of [['0', 'zero'], ['', 'blank'], ['1.5', 'a fraction'], ['abc', 'letters'], ['-1', 'negative']]) {

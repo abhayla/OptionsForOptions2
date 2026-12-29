@@ -188,7 +188,9 @@ def test_max_loss_stop_in_a_mixed_rule_is_evaluated_from_the_line():
     b = body()
     b["rules"] = [({"id": r["id"], "any_of": [sl.TRIGGER_MAX_LOSS, "T-07"]} if r["id"] == sl.TRIGGER_MAX_LOSS else r)
                   for r in b["rules"]]
-    assert isinstance(results(b, stops(b), D(-14400))[sl.TRIGGER_MAX_LOSS], pe.Flag)
+    got = results(b, stops(b), D(-14400))["cond.T-06"]  # ADR-371: a condition of an "or" rule has its own id
+    assert isinstance(got, pe.Flag) and got.trigger_id == sl.TRIGGER_MAX_LOSS
+    assert got.rule_id in sl.loss_stop_rule_ids(b)  # still judged as the loss stop, not at the candle close
 
 
 # ---- MINOR: range checks; invalid -> "not checked" in the check, refused on save -----------------------------------

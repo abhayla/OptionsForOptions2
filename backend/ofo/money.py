@@ -26,6 +26,11 @@ def shown_price(value: Decimal) -> Decimal:
     return value.quantize(PAISE, rounding=ROUND_HALF_UP)
 
 
+def paise_half_up(value: Decimal) -> Decimal:
+    """A rupee amount rounded HALF-UP to the paisa, never -0.00 (the order preview's figures)."""
+    return value.quantize(PAISE, rounding=ROUND_HALF_UP) + 0
+
+
 #: A decimal tail longer than this many places comes only from a division, never from a stored or typed figure.
 TAIL_PLACES: Final = 15
 _NOISE = Decimal(1).scaleb(-TAIL_PLACES)

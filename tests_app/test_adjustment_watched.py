@@ -97,7 +97,9 @@ def test_a_rule_with_a_member_that_reads_met_but_did_not_fire_is_not_listed(kind
     body["guards"]["time_exit"] = {"at": "10:00", "on": "2026-12-23"}  # dated later than the check
     body["rules"] = [{"id": "R-time", kind: ["T-10b", "T-11"]}]
     state = _state("0.14" if kind == "all_of" else "0.129", today=date(2026, 12, 21), expiry=date(2026, 12, 29))
-    assert _watched(body, state) == []
+    # ADR-371: each condition of an "or" rule is its own rule, so the quiet IV condition is watched by itself
+    # (2.9 points under 3.0) and the time exit that reads met is still left out.
+    assert [r["rule_id"] for r in _watched(body, state)] == ([] if kind == "all_of" else ["cond.T-11"])
 
 
 def test_an_all_of_rule_stays_listed_when_its_met_member_fired_and_the_other_reads_unmet():

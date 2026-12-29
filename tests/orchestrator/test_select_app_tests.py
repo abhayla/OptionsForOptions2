@@ -88,6 +88,7 @@ PR241_SELECTION = {
     "tests_app/test_stored_chain_real.py",  # PR #580 (I-4): real catalogue_picker readers and routes
     "tests_app/test_strategy_tracking_imports.py",  # issue #500: its scan names ofo_app.catalogue_picker as a source
     "tests_app/test_ready_made_route.py",  # W-125: raises StrategyRefused and posts to /api/strategies/... routes
+    "tests_app/test_ready_made_condor.py",  # ADR-262: posts to /api/strategies/load-template, imports ofo_app.routes
     "tests_app/test_playbook_labels_route.py",  # GC-ADJ2 step 3: imports ofo.errors.explanations (changed here)
     "tests_app/test_day_rules_worker.py",  # GC-IC1 step 1: imports ofo.errors.explanations (changed here)
     "tests_app/test_order_closure_all_routes.py",  # W-121: names ofo_app.routes.strategies in its edge table
@@ -160,6 +161,7 @@ PR241_SELECTION = {
     "tests_app/test_roll_check_save_scope.py",  # roll save check: imports the preference and playbook routes
     "tests_app/test_adjustment_watched.py",  # ADR-350 (2): names ofo.errors.explanations (the watched lines' words)
     "tests_app/test_alert_exit_leg.py",  # ADR-355 (6): calls the strategy trigger routes and imports ofo.errors
+    "tests_app/test_builder_state.py",  # #985: imports a strategy route now (intended registration)
 }
 
 

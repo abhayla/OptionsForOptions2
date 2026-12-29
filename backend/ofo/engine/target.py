@@ -9,6 +9,7 @@ from decimal import ROUND_CEILING, ROUND_FLOOR, ROUND_HALF_EVEN, Decimal
 
 from ofo.engine.black_scholes import Greeks
 from ofo.engine.model import ModelInputs, estimate
+from ofo.engine.position import settled_total
 from ofo.money import PAISE
 
 
@@ -74,3 +75,9 @@ def greeks_total(rows: Sequence[Greeks]) -> Greeks:
         theta=sum((g.theta for g in rows), Decimal(0)),
         vega=sum((g.vega for g in rows), Decimal(0)),
     )
+
+
+def settled_greeks_total(rows: Sequence[Greeks]) -> Greeks:
+    """:func:`greeks_total` as a screen prints it: zero at 4 decimals is 0 (``position.settled_total``)."""
+    return Greeks(delta=settled_total([g.delta for g in rows]), gamma=settled_total([g.gamma for g in rows]),
+                  theta=settled_total([g.theta for g in rows]), vega=settled_total([g.vega for g in rows]))

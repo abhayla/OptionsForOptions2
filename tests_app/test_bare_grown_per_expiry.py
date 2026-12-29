@@ -41,3 +41,10 @@ def test_a_new_uncovered_sale_in_the_next_week_is_not_the_exits_doing():
     """The wing sold could never have covered week 2: the same answer as entering the sale alone (not refused)."""
     roll = [_o("sold1", "BUY", "exit"), _o("wing1", "SELL", "exit"), _o("sold2", "SELL", "add")]
     assert bare_grown(SPREAD, roll, TERMS) == {}
+
+
+def test_a_bare_lot_moved_between_weeks_cannot_hide_a_rise_in_the_total():
+    """Issue 1029: 2 lots sold, 1 bought; buy back one, drop the wing, sell next week: two lots bare, was one."""
+    book = [_o("wing1", "BUY"), _o("sold1", "SELL"), _o("sold1", "SELL", "add")]
+    order = [_o("sold1", "BUY", "exit"), _o("wing1", "SELL", "exit"), _o("sold2", "SELL", "add")]
+    assert bare_grown(book, order, TERMS) == {(Instrument.CE, W1): 65, (Instrument.CE, W2): 65}

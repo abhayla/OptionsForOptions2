@@ -63,6 +63,11 @@ def margin_change(after: Decimal, before: Decimal) -> Decimal:
     return after - before
 
 
+def pnl_change(at_level: Decimal, at_base: Decimal) -> Decimal:
+    """T-14: the P&L at a moved index level minus the P&L at the spot (booked P&L is in both and cancels)."""
+    return at_level - at_base
+
+
 def closed_booked(legs: Iterable[tuple[str, Decimal, Decimal, int]]) -> Decimal:
     """(side, entry, planned exit, quantity) per leg the approach closes -> the P&L it books: (exit - entry) x
     quantity, + for a BUY leg, - for a SELL leg (nothing closed: 0)."""
@@ -148,6 +153,11 @@ def stop_at_multiple(credit: Decimal, multiple: Decimal) -> Decimal:
     """ADR-247: the loss at which a "``multiple`` x the credit received" stop fires, to the paisa (half up). Example
     (strategy 82): credit 8,918 at 2 -> 17,836."""
     return (credit * multiple).quantize(PAISE, rounding=ROUND_HALF_UP)
+
+
+def per_lot(rupees: Decimal, lots: int) -> Decimal:
+    """ADR-330 (5): a rupee level for one lot, to the paisa, half up. ``lots`` must be positive (the caller checks)."""
+    return (rupees / lots).quantize(PAISE, rounding=ROUND_HALF_UP)
 
 
 def distance_to_level(level: Decimal, now: Decimal, rising: bool) -> Decimal:

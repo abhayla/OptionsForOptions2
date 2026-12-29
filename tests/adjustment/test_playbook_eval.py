@@ -279,8 +279,7 @@ def test_no_calendar_year_names_the_calendar_in_the_withheld_reason(day, code):
     ev = evaluate(body_of(sc), replace(state_of(sc), today=day), {}, None)
     assert not flags(ev) and ev.withheld == code
     if day.year == 2028:
-        assert reason_text(ev.withheld) == "No adjustment opportunity checked: the market calendar has no dates for " \
-                                           "the day being checked."
+        assert reason_text(ev.withheld) == "The market calendar has no dates for the day being checked."
 
 
 @pytest.mark.parametrize("sid", ["ADJ-24b", "ADJ-19"])
@@ -288,8 +287,8 @@ def test_no_spot_or_stale_prices_never_flag(sid):
     sc = load(sid)
     ev = evaluate(body_of(sc), state_of(sc), {}, None)
     assert not flags(ev) and not ev.clear
-    want = {"ADJ-24b": ("adjust_trigger_withheld_no_spot", "No adjustment opportunity checked: spot not available."),
-            "ADJ-19": ("adjust_trigger_withheld_stale", "No adjustment opportunity checked: prices stale or missing.")}[sid]
+    want = {"ADJ-24b": ("adjust_trigger_withheld_no_spot", "The spot price is not available."),
+            "ADJ-19": ("adjust_trigger_withheld_stale", "Prices are stale or missing.")}[sid]
     assert (ev.withheld, reason_text(ev.withheld)) == want
     # GC-IC1 6a: the situation rules (S-02 / S-12) answer beside the body's rules, each withheld or not checked
     assert {r.rule_id for r in ev.results if not pe.is_situation_rule_id(r.rule_id)} == \
@@ -393,7 +392,7 @@ def test_any_of_rule_fires_when_one_member_fires():
     body["rules"] = [{"id": "R-2", "any_of": ["T-11", "T-01"]}]
     ev = evaluate(body, StrategyState(**{**s.__dict__, "spot": D("23400")}), {}, None)
     assert [(r.rule_id, r.trigger_id) for r in ev.results if not pe.is_situation_rule_id(r.rule_id) and not sl.is_stop_rule(r.rule_id)] == \
-        [("R-2", "T-01")]
+        [("cond.T-01", "T-01")]  # ADR-371: each condition of an "or" rule answers under its own id
 
 
 @pytest.mark.parametrize("limit", ["0.5", "0.50"])

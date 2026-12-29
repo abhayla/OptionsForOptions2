@@ -191,6 +191,7 @@ async def test_the_real_read_of_exits_has_the_papers_shape_and_an_empty_list_whe
         assert real.status_code == HTTPStatus.OK, real.text
         empty = {"triggers": [], "already_set": False, "already_armed": [], "position_kind": "real",
                  "position_kind_text": real.json()["position_kind_text"], "stored_not_sent": True, "record": None,
+                 "wings": [],  # ADR-257: no close-its-wing box on a real position
                  "last_close_warning_text": None,  # ADR-335: said only when a stop saved now is past the last close
                  "profit_side_warning_text": None}  # ADR-343: said only when a stop saved now is on the profit side
         assert real.json() == paper.json() == empty
@@ -254,6 +255,14 @@ async def test_877_an_unknown_position_kind_is_refused_too_fail_closed(db, notif
     assert out.status_code == HTTPStatus.SERVICE_UNAVAILABLE, out.text[:120]  # Lane R1: 503, nothing stored
     assert stop.status_code == HTTPStatus.SERVICE_UNAVAILABLE, stop.text[:120]
     assert await _orders(db, stored) == before
+
+
+def test_a_side_closed_row_is_headed_by_the_side_not_as_an_opportunity():
+    """Issue 767: the inbox heading names the side that closed; any other rule keeps the source label."""
+    from ofo_app.routes.adjustment_opportunities import inbox_body  # noqa: PLC0415
+    for rule, heading in (("side.closed.call", "Call side closed"), ("side.closed.put", "Put side closed")):
+        assert inbox_body([_row(rule)])["groups"][0]["label"] == heading
+    assert inbox_body([_row()])["groups"][0]["label"] == "Your rule was triggered"
 
 
 @pytest.mark.parametrize("rule_id", ["T-04", "T-14t", "T-14v", "S-02", "T-13"])
