@@ -86,6 +86,7 @@ def _raised_at(values: dict, user: str, rule: str, minutes: range, *,  # noqa: P
     """The first minute after entry at which the real worker gate step raises ``rule`` (past its level since entry)."""
     w = background.Worker.__new__(background.Worker)
     w._gate, w._gate_body, w._paused_at, w._gate_events = {}, {}, {}, {}
+    w._gate_load, w._gate_limits, w._prefs_of, w._values = {}, {}, {}, None  # no watch, setting or preference read
     w._write_wake = SimpleNamespace(set=lambda: None)
     w._restored = lambda sid, now, readings: alert_gate.initial_state()
     w._user_values = values
