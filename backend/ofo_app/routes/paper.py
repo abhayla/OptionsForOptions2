@@ -1920,7 +1920,7 @@ async def _place_orders(  # noqa: C901, PLR0912, PLR0913, PLR0915
     armed_before = await _armed_leg_stops(db, strategy_id)  # F3: the stops this request may cancel
     swept: list[int] = []  # FD5 2a: the ids the stale-stop sweep inside the fill cancels
     try:
-        await _refuse_stale_exit(db, strategy_id, stored, body.orders, state)
+        await _refuse_stale_exit(db, strategy_id, body.orders, state)
         book = await paper_limit.place_checked(
             db, user_ref, strategy_id, [
                 paper_store.NewOrder(o.contract_id, o.side, o.quantity, exit_prices.get(i, o.price), o.kind, placed_at)
@@ -1979,7 +1979,7 @@ async def _place_orders(  # noqa: C901, PLR0912, PLR0913, PLR0915
     return placed_at, cancelled_out
 
 
-async def _refuse_stale_exit(db: Any, strategy_id: int, stored: Any, orders: Sequence[PaperOrderIn],
+async def _refuse_stale_exit(db: Any, strategy_id: int, orders: Sequence[PaperOrderIn],
                              state: Mapping[int, Any], record_of: str | None = None) -> None:
     """#731: an exit prepared from an out-of-date screen is refused, naming what is open now. Called under the
     strategy's row lock, so two exits of the same lots cannot both pass."""
@@ -2006,7 +2006,7 @@ async def _store_records(db: Any, user_ref: str, strategy_id: int, body: PaperOr
     time and the leg stops it cancelled."""
     ctx, settings, placed_at, exit_prices, stored, state = deps
     try:
-        await _refuse_stale_exit(db, strategy_id, stored, body.orders, state, record_of=user_ref)
+        await _refuse_stale_exit(db, strategy_id, body.orders, state, record_of=user_ref)
         await paper_limit.record_checked(
             db, user_ref, strategy_id,
             [real_action_store.Draft(o.contract_id, o.side, o.quantity, exit_prices.get(i, o.price), o.kind, placed_at)
