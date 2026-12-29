@@ -8,7 +8,7 @@ from decimal import Decimal as D
 from types import SimpleNamespace
 
 import pytest
-from ofo.adjustment import alert_gate
+from ofo.adjustment import alert_gate, exits_now
 from ofo.adjustment import playbook_eval as pe
 from ofo.adjustment.approaches import EntryFacts
 from ofo.adjustment.gate_rows import GateRow, GateRows
@@ -295,5 +295,9 @@ def test_an_exit_of_one_leg_counts_as_an_exit_that_can_run():
     w = SimpleNamespace(strategy_id=SID, body=_body())
     spec = alert_gate.RuleSpec("T-10b.x261103", "bool", ())
     worker.status[SID] = background.MonitoringStatus.ACTIVE
-    worker._note_rules(w, SimpleNamespace(days_left=None), {"T-10b.x261103": (spec, False)})
+    hit = pe.Hit("T-10b", "14:00", "14:30", "ge", False)
+    value = pe.RuleValue("T-10b.x261103", "T-10b", hit.value, hit.threshold, "ge", False, 1, hits=(hit,))
+    ev = pe.Evaluation(None, None, (), {}, (), None, values=(value,))
+    worker._note_rules(w, SimpleNamespace(days_left=None, waiting_settlement=False), {"T-10b.x261103": (spec, False)},
+                       exits_now.exits_now(w.body, ev, TODAY))
     assert worker.status[SID] is background.MonitoringStatus.ACTIVE

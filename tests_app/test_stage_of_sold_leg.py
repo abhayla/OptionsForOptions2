@@ -27,8 +27,8 @@ CONFIG = preferences.from_values(settings.defaults()).approach
 
 
 def _position(*legs: tuple[str, str, int, datetime.date]) -> Position:
-    return Position("NIFTY", 65, "weekly", TODAY, tuple(
-        PositionLeg(side, kind, D(strike), expiry, 1, D(10), f"L{n}") for n, (side, kind, strike, expiry) in
+    return Position("NIFTY", "weekly", TODAY, tuple(
+        PositionLeg(side, kind, D(strike), expiry, 1, D(10), f"L{n}", lot=65) for n, (side, kind, strike, expiry) in
         enumerate(legs)))
 
 

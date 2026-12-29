@@ -20,8 +20,8 @@ BODY = {"day_rules": [{"on": True, "action": 4, "when": "expiry", "percent": "20
 
 
 def _position(*legs: tuple[str, datetime.date]) -> Position:
-    return Position("NIFTY", 65, "weekly", TODAY, tuple(
-        PositionLeg(side, "CE", D(23600 + n * 100), expiry, 1, D(10), f"L{n}")
+    return Position("NIFTY", "weekly", TODAY, tuple(
+        PositionLeg(side, "CE", D(23600 + n * 100), expiry, 1, D(10), f"L{n}", lot=65)
         for n, (side, expiry) in enumerate(legs)))
 
 
