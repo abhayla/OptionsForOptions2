@@ -4,10 +4,9 @@
 
 One line per decision, requirement and spec section. Read it before asking the owner anything; cite the ids you rely on in a `Spec basis:` line, or write `Spec basis: none (searched: <terms>)`.
 
-## Decisions (344)
+## Decisions (345)
 
-- Older decisions: 304 rows, ADR-1..ADR-317 (oldest first). Read spec/decisions/*.md, or find one by meaning: python tools/spec_similar.py . "<text>"
-- ADR-318 2026-11-23: Owner decided 23 Nov 2026 17:20 IST (question D-04 of the 23 Nov live test). [Refines ADR-255 and REQ-163 AC-2, which define th…]
+- Older decisions: 305 rows, ADR-1..ADR-318 (oldest first). Read spec/decisions/*.md, or find one by meaning: python tools/spec_similar.py . "<text>"
 - ADR-319 2026-11-23: Decided by the lead on 23 Nov 2026 23:45 IST as conformant with REQ-030 AC-5, AC-11, AC-12 and the… [Applies REQ-030 AC-12 to the builder paths that s…]
 - ADR-320 2026-11-24: Owner decided 24 Nov 2026 (question batch before the cloud run; one point per tracker item). [Refines REQ-145 (the Decay column) and the theta…]
 - ADR-321 2026-11-25: Taken by the unattended Part B run on 24-25 Nov 2026 (owner away), each point as the least change t… [Refines ADR-209 (switch scope), ADR-263 and ADR-3…]
@@ -47,6 +46,7 @@ One line per decision, requirement and spec section. Read it before asking the o
 - ADR-363 2026-12-24: PENDING OWNER READ. [extends ADR-356 (4) and (5)]
 - ADR-364 2026-12-24: PENDING OWNER READ. [Extends REQ-028 AC-4 and REQ-076 AC-8 to a positi…]
 - ADR-366 2026-12-24: PENDING OWNER READ. [changes ADR-354 (2) (accepted) and ADR-338 (2) an…]
+- ADR-377 2026-12-29: PENDING OWNER READ. [adds to ADR-252 and ADR-330 (5); changes no earli…]
 
 ## Requirements (161)
 

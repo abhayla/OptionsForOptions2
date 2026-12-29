@@ -60,6 +60,7 @@ export function readPlan(body) {
     // T2-19: only a reset reply fills these (what the plan had changed / switched off just before it), as the server sent them
     // F7 (Lane FC): why no stop is shown (the expiry kind is not known): the server's catalogue sentence, '' when it sent none
     stopKindReason: parts(body.stop_kind_reason)?.what_happened || text(body.stop_kind_reason),
+    noStopWords: parts(body.no_stop_words)?.what_happened || text(body.no_stop_words), // ADR-374: no loss stop works, and why
     putBack: Array.isArray(body.put_back) ? body.put_back.filter((x) => typeof x === 'string') : [],
     putBackOff: Array.isArray(body.put_back_off) ? body.put_back_off.filter((x) => typeof x === 'string') : [],
   }
