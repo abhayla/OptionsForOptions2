@@ -124,6 +124,7 @@ async def test_a_lock_row_that_is_not_one_or_zero_counts_as_locked(env):  # noqa
     await env.session.execute(text("INSERT INTO public.app_settings (key, value, effective_from, set_by) "
                                    "VALUES (:k, 7, clock_timestamp(), 'x')"), {"k": f"userlock.{KEY}"})
     assert (await store.values_for(env.session, "owner"))[KEY] == D("0.5")
+    assert _admin_row((await env.client.get("/api/settings")).json(), KEY)["users_may_change"] is False
 
 
 async def test_an_unreadable_lock_never_answers_the_users_own_value(env, monkeypatch):  # noqa: F811

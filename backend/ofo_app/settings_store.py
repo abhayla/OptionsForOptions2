@@ -123,14 +123,24 @@ async def settings_in_force(session: AsyncSession | AsyncConnection,
     return values
 
 
-async def history(session: AsyncSession | AsyncConnection) -> dict[str, list[StoredSetting]]:
-    """Every stored row per registry key, newest effective_from first (future-dated rows included)."""
+async def history_and_locks(session: AsyncSession | AsyncConnection,
+                            at: datetime.datetime | None) -> tuple[dict[str, list[StoredSetting]], frozenset[str]]:
+    """``history`` and ``locked_keys(session, at)`` from ONE read of the table: the settings page asks no extra
+    statement for the switches (D-38). ``at`` None: no switch is read (``history`` alone)."""
     known = registry_mod.registry()
     out: dict[str, list[StoredSetting]] = {k: [] for k in known}
-    for r in (await session.execute(_HISTORY)).all():
+    switches: dict[str, Decimal] = {}
+    for r in (await session.execute(_HISTORY)).all():  # newest effective_from first per key
         if r.key in known:
             out[r.key].append(StoredSetting(r.key, r.value, r.effective_from, r.set_by, r.note, r.created_at))
-    return out
+        elif at is not None and r.key.startswith(LOCK_PREFIX) and r.effective_from <= at:
+            switches.setdefault(r.key.removeprefix(LOCK_PREFIX), r.value)
+    return out, frozenset(k for k, v in switches.items() if v != MAY_CHANGE)
+
+
+async def history(session: AsyncSession | AsyncConnection) -> dict[str, list[StoredSetting]]:
+    """Every stored row per registry key, newest effective_from first (future-dated rows included)."""
+    return (await history_and_locks(session, None))[0]
 
 
 async def _refuse_cross_field_break(session: AsyncSession | AsyncConnection, key: str, parsed: Decimal,

@@ -237,7 +237,8 @@ async def test_ac3_the_one_guard_decides_every_write_and_fails_closed_for_a_new_
     env.app.dependency_overrides[route.require_admin] = deny
     before = await env.count(AUDIT_COUNT)
     for path, body in ((URL, {"value": "0.07", "note": ""}), (f"{URL}/reset", {"note": ""}),
-                       ("/api/settings/charges", {**RATES, "source_url": "https://x.example/a", "note": ""})):
+                       ("/api/settings/charges", {**RATES, "source_url": "https://x.example/a", "note": ""}),
+                       ("/api/settings/adjustments.near_level_percent/users-may-change", {"allowed": False, "note": ""})):
         assert (await env.client.post(path, json=body)).status_code == HTTPStatus.FORBIDDEN, path
     assert await env.count(SETTING_COUNT) == 0 and await env.count(AUDIT_COUNT) == before
     assert (await env.client.get("/api/settings")).status_code == HTTPStatus.OK  # reading is not guarded

@@ -225,17 +225,19 @@ def _ist_day(now: datetime.datetime) -> datetime.date:
 
 
 async def _read_all(db: AsyncSession) -> tuple[dict[str, settings_store.StoredSetting],
-                                               dict[str, list[settings_store.StoredSetting]], datetime.datetime]:
+                                               dict[str, list[settings_store.StoredSetting]], datetime.datetime,
+                                               frozenset[str]]:
     now = await settings_store.database_now(db)
-    return (await settings_store.rows_in_force(db, now)), (await settings_store.history(db)), now
+    forced = await settings_store.rows_in_force(db, now)
+    hist, locked = await settings_store.history_and_locks(db, now)
+    return forced, hist, now, locked
 
 
 @router.get("/api/settings", response_model=SettingsOut)
 async def read_settings(db: Db) -> SettingsOut:
     """Every setting by group (registry order), then the Charges rate set in force. A store that cannot answer
     (SettingsError, a database error) is raised to the error boundary: a 500, never a default."""
-    forced, hist, now = await _read_all(db)
-    locked = await settings_store.locked_keys(db, now)
+    forced, hist, now, locked = await _read_all(db)
     groups: dict[str, list[SettingOut]] = {}
     for key, s in registry_mod.registry().items():
         if not s.offered:  # ADR-358: not offered until its behaviour exists
@@ -298,8 +300,8 @@ async def _write(db: AsyncSession, key: str, raw: str, *, effective_from: dateti
 
 
 async def _one(db: AsyncSession, key: str) -> SettingOut:
-    forced, hist, now = await _read_all(db)
-    return _setting_out(key, forced.get(key), hist[key], now, await settings_store.locked_keys(db, now))
+    forced, hist, now, locked = await _read_all(db)
+    return _setting_out(key, forced.get(key), hist[key], now, locked)
 
 
 # ---- writes (every one depends on require_admin) -------------------------------------------------------------------

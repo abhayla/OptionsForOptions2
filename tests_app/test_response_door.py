@@ -562,6 +562,7 @@ APP_MODELS = (
     "ofo_app.routes.settings.EarlierValueOut",
     "ofo_app.routes.settings.GroupOut",
     "ofo_app.routes.settings.RefusedOut",
+    "ofo_app.routes.settings.SettingChoiceOut",
     "ofo_app.routes.settings.SettingOut",
     "ofo_app.routes.settings.SettingsOut",
     "ofo_app.routes.strategies.BulkDeleteOut",
