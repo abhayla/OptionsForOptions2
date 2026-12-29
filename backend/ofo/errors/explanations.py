@@ -3009,7 +3009,8 @@ _EXPLANATIONS: tuple[ExplanationTemplate, ...] = (
     ExplanationTemplate("adjust_sug_long_leg", "rule",
                         "It moves a bought leg farther out while a distance or delta alert on this trade is open."),
     ExplanationTemplate("adjust_sug_alerts_unread", "rule",
-                        "It moves a bought leg farther out, and this trade's open alerts could not be read."),
+                        "It moves a bought leg farther out, and it could not be read from this trade's open alerts whether "
+                        "one is a distance or delta alert."),
     ExplanationTemplate("adjust_sug_unlimited", "rule",
                         "Its maximum loss has no limit, so it cannot be ordered by the smallest maximum loss."),
     ExplanationTemplate("adjust_sug_no_side", "rule",

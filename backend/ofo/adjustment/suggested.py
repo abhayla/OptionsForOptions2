@@ -47,6 +47,31 @@ SHOWN: Final = 2  # ADR-249: "one or two suggestions"
 TESTED_SIDE_TRIGGERS: Final = frozenset({"T-01", "T-01b", "T-03"})
 
 
+def tested_side_open(records: Sequence[tuple[str, str | None]], rules: Sequence[Mapping] | None) -> bool | None:
+    """ADR-248 / ADR-365 (7): does an open record (rule id, the ONE trigger stored) include a tested-side trigger?
+    ``rules``: the plan's rules (None: no plan). A combined rule stores one member only: "all of" fired with every
+    member true; "any of" does not say which others were true. True: yes; False: no; None: cannot be told (the rule is
+    gone or changed, or an "any of" rule has a tested-side member that was not the stored one)."""
+    by_id = {r["id"]: r for r in rules or ()}
+    unknown = False
+    for rule_id, trigger_id in records:
+        if trigger_id in TESTED_SIDE_TRIGGERS:
+            return True
+        rule = by_id.get(rule_id)
+        if rule is None:  # the app's own checks are one condition each: rule id = trigger id, or no trigger at all
+            unknown = unknown or trigger_id not in (None, rule_id)
+            continue
+        members = rule.get("any_of") or rule["all_of"]
+        tested = not TESTED_SIDE_TRIGGERS.isdisjoint(members)
+        if trigger_id is not None and trigger_id not in members:  # the rule changed since the alert
+            unknown = True
+        elif tested and "all_of" in rule:
+            return True
+        elif tested:
+            unknown = True
+    return None if unknown else False
+
+
 @dataclass(frozen=True)
 class Row:
     """One figure of a card: ``text``, or "-" with ``reason``. ``orders``: the figure the order uses."""
@@ -276,4 +301,5 @@ def suggest(columns: Sequence[Column], refused: Sequence[ApproachLegs], ctx: Con
 
 
 __all__ = ["ORDERS", "SHOWN", "TESTED_SIDE_TRIGGERS", "Card", "NotOffered", "Row", "Suggestions", "is_candidate",
-           "moves_long_outward", "order_words", "suggest"]
+           "moves_long_outward", "order_words", "suggest",
+           "tested_side_open"]

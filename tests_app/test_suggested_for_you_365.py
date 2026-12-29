@@ -6,6 +6,7 @@ import dataclasses
 import json
 import re
 from decimal import Decimal as D
+from types import SimpleNamespace
 
 import pytest
 from ofo.adjustment.approaches import APPROACH_IDS
@@ -173,3 +174,30 @@ async def test_only_an_open_record_of_a_distance_or_delta_alert_counts(db, monke
         async def execute(self, *_a):
             raise RuntimeError("db down")
     assert await read(sid, Broken()) is None
+
+
+# ---- a combined rule stores one trigger only (the alert of "any of" / "all of") -------------------------------------
+
+@pytest.mark.real_preferences
+@pytest.mark.parametrize(("rules", "trigger", "want"), [
+    ([{"id": "MINE", "any_of": ["T-06", "T-03"]}], "T-06", None),  # the delta may be true too: not told
+    ([{"id": "MINE", "any_of": ["T-12", "T-01"]}], "T-12", None),
+    ([{"id": "MINE", "all_of": ["T-12", "T-01"]}], "T-12", True),  # fired: every member was true
+    ([{"id": "MINE", "all_of": ["T-06", "T-03"]}], "T-06", True),
+    ([{"id": "MINE", "any_of": ["T-06", "T-12"]}], "T-06", False),  # no tested-side member
+    ([{"id": "MINE", "all_of": ["T-06", "T-12"]}], "T-06", False),
+    ([{"id": "MINE", "any_of": ["T-12"]}], "T-06", None),  # the rule changed since the alert
+    ([], "T-06", None),  # the rule is gone from the plan
+    (None, "T-06", None),  # no plan to read the rule from
+])
+async def test_a_combined_alert_counts_its_member_triggers(db, monkeypatch, rules, trigger, want):  # noqa: F811
+    _, stored, *_ = await _setup(db)
+    sid, user = stored.id, stored.user_ref
+    monkeypatch.setattr(adjustment_readers, "current_user_ref", lambda: user)
+
+    async def plan_for(*_a):
+        return None if rules is None else SimpleNamespace(body={"rules": rules})
+    monkeypatch.setattr(playbook_store, "plan_for", plan_for)
+    await playbook_store.open_suggestion(db, user, sid, "MINE", trigger_id=trigger, stage=None, value=D("1"),
+                                         threshold=D("2"))
+    assert await adjustment_readers.read_tested_alert_open(sid, db) is want

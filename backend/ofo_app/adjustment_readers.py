@@ -101,21 +101,29 @@ async def _roll_inputs_on(db: Any, strategy_id: int) -> tuple[Any, Any]:
 
 async def read_tested_alert_open(strategy_id: int, db: Any = None) -> bool | None:
     """ADR-248 / ADR-365: does this trade have an OPEN record of a tested-side alert (spot near a short strike, or its
-    delta)? Answer states: one open -> True; none (or only dismissed, acted on, lapsed) -> False; the records could not
-    be read -> None (the caller holds the approaches back, never a guess). ``db``: the request's own session (#682)."""
-    from ofo.adjustment.suggested import TESTED_SIDE_TRIGGERS  # noqa: PLC0415 - read path only
-
-    from ofo_app import playbook_store  # noqa: PLC0415 - read path only
+    delta), alone or inside a combined rule of the plan (``suggested.tested_side_open``)? Answer states: yes -> True;
+    no (or only dismissed, acted on, lapsed) -> False; the records or the plan could not be read, or it cannot be told
+    -> None (the caller holds the approaches back, never a guess). ``db``: the request's own session (#682)."""
     try:
-        if db is None:
-            async with get_sessionmaker()() as own:
-                found = await playbook_store.open_suggestions(own, current_user_ref(), strategy_id)
-        else:
-            found = await playbook_store.open_suggestions(db, current_user_ref(), strategy_id)
+        if db is not None:
+            return await _tested_open_on(db, strategy_id)
+        async with get_sessionmaker()() as own:
+            return await _tested_open_on(own, strategy_id)
     except Exception:
         log.exception("suggested for you: the open alerts of strategy %s could not be read", strategy_id)
         return None
-    return any(x.trigger_id in TESTED_SIDE_TRIGGERS for x in found)
+
+
+async def _tested_open_on(db: Any, strategy_id: int) -> bool | None:
+    from ofo.adjustment.suggested import tested_side_open  # noqa: PLC0415 - read path only
+
+    from ofo_app import playbook_store  # noqa: PLC0415 - read path only
+    found = await playbook_store.open_suggestions(db, current_user_ref(), strategy_id)
+    if not found:
+        return False
+    plan = await playbook_store.plan_for(db, current_user_ref(), strategy_id)
+    return tested_side_open([(x.rule_id, x.trigger_id) for x in found],
+                            None if plan is None else plan.body.get("rules", []))
 
 
 async def entry_facts_in(db: Any, strategy_id: int) -> Any:

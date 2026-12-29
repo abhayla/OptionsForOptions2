@@ -393,7 +393,7 @@ Every platform message template, as written. `{name}` is a typed slot filled at 
 | `adjust_sug_flagged` (pending owner read) | rule | A strike it opens is outside your limits: {flags}. |
 | `adjust_sug_flags_join` (pending owner read) | values_seen | {first}, {second} |
 | `adjust_sug_long_leg` (pending owner read) | rule | It moves a bought leg farther out while a distance or delta alert on this trade is open. |
-| `adjust_sug_alerts_unread` (pending owner read) | rule | It moves a bought leg farther out, and this trade's open alerts could not be read. |
+| `adjust_sug_alerts_unread` (pending owner read) | rule | It moves a bought leg farther out, and it could not be read from this trade's open alerts whether one is a distance or delta alert. |
 | `adjust_sug_unlimited` (pending owner read) | rule | Its maximum loss has no limit, so it cannot be ordered by the smallest maximum loss. |
 | `adjust_sug_no_side` (pending owner read) | rule | The side nearer the market is not known for this position, so the order cannot be worked out. |
 | `adjust_sug_shape_setting` (pending owner read) | rule | {label}: {value} ({whose}) |
