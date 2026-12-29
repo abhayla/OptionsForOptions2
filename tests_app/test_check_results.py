@@ -313,3 +313,12 @@ async def test_the_workers_listing_and_the_screens_reads_give_one_fingerprint(ap
                                rates=watched.charge_rates, **common)
     screen = store.fingerprint(resolved=resolved, tracked=tracked, entry_facts=facts, rates=rates, **common)
     assert resolved.body is not None and worker == screen
+
+
+def test_every_field_of_the_evaluators_answer_is_stored():
+    """A field added to the evaluator and not here is silently lost in bus mode (``passed_on``, ADR-351: the alert
+    read "Time exit reached" instead of "date has passed"). ``carry``: only the worker's record writing reads it."""
+    for cls, names, left_out in ((pe.Hit, store._HIT, set()), (pe.RuleValue, store._VALUE, {"carry"}),
+                                 (pe.LimitNow, store._LIMIT, set()),
+                                 *[(c, n, set()) for c, n in store._RESULTS.values()]):
+        assert {f.name for f in dataclasses.fields(cls)} - left_out == set(names), cls.__name__

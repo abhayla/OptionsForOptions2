@@ -144,6 +144,12 @@
    "value": "5"
   },
   {
+   "key": "adjustments.missed_time_exit",
+   "reason": null,
+   "source": "default",
+   "value": "1"
+  },
+  {
    "key": "adjustments.part_exit_counts",
    "reason": null,
    "source": "default",
