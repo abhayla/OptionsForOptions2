@@ -561,7 +561,8 @@ async def _publish_report(client, app_engine, sid: int, report: str,
     async with app_engine.connect() as conn:
         stops = [r.trigger.id for r in await paper_trigger_store.list_for(conn, sid) if r.cancelled_at is None]
     if report == "judged":
-        await publisher.publish([sid], {}, now, stops=stops)
+        price = monitoring_state.JudgedPrice(Decimal("40.00"), now, now)
+        await publisher.publish([sid], {}, now, stops=monitoring_state.Claims(stops, dict.fromkeys(stops, price)))
     elif report == "not_run":
         await publisher.publish([sid], {sid: monitoring_state.INDEX_NOT_LIVE}, now)
     elif report == "stale":

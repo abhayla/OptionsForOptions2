@@ -37,10 +37,10 @@
         <table class="mt-1 w-full" data-testid="plan-watch-armed">
           <tbody>
             <tr v-for="l in view.armedLines" :key="l.key" class="align-top" :class="{ 'opacity-60': marked }" data-testid="plan-watch-line" :data-key="l.key" :data-state="l.state">
-              <td data-testid="pw-label">{{ l.label }}</td>
+              <td data-testid="pw-label">{{ unread && l.labelNoPrice ? l.labelNoPrice : l.label }}</td>
               <td class="tabular-nums" data-testid="pw-fires">{{ shown(l, l.firesAt) }}</td>
-              <td class="tabular-nums" data-testid="pw-now">{{ stale ? NO_FIGURE : shown(l, l.now) }}</td>
-              <td class="tabular-nums" data-testid="pw-distance">{{ stale ? NO_FIGURE : distanceText(l) }}</td>
+              <td class="tabular-nums" data-testid="pw-now">{{ unread ? NO_FIGURE : shown(l, l.now) }}<span v-if="!unread && l.now !== null && l.nowAt" class="block text-xs text-ink-muted" data-testid="pw-now-at">{{ l.nowAt }}</span></td>
+              <td class="tabular-nums" data-testid="pw-distance">{{ unread ? NO_FIGURE : distanceText(l) }}</td>
               <td data-testid="pw-state">{{ armedStateText(l) }}<span v-if="l.state !== 'price_unseen' && reasonOf(l)" class="block text-xs text-ink-muted" data-testid="pw-reason">{{ reasonOf(l) }}</span><span v-if="nextOf(l)" class="block text-xs text-ink-muted" data-testid="pw-next">{{ nextOf(l) }}</span></td>
             </tr>
           </tbody>
@@ -87,11 +87,13 @@ const STATE_TEXT = { watching: 'Watching', fired: 'Fired', not_applicable: 'Not 
 // ADR-340 (PROPOSED, pending owner read): the monitor claims the stop, or its claim cannot be read, and no live price is shown.
 // The server sends the sentence with the line; this copy serves only when this screen's own read has failed
 const MAY_ACT_TEXT = 'Cannot show live price. Your stop may still act.'
+// the host's read or this box's own later read failed: an armed line's claim and price are no longer known
+const unread = computed(() => props.stale || notCurrent.value)
 // an armed stop's words are the server's (the monitor's claim). After a failed read the claim is not readable here: neither
 // "Watching" nor "Paused" is said
 const armedStateText = (l) => {
   if (l.state === 'fired' || l.state === 'not_applicable') return STATE_TEXT[l.state]
-  if (props.stale || notCurrent.value) return MAY_ACT_TEXT
+  if (unread.value) return MAY_ACT_TEXT
   return l.state === 'price_unseen' ? l.reason || MAY_ACT_TEXT : STATE_TEXT[l.state]
 }
 // issue 627: a plan line is the worker's; it never reads "Watching" while the worker is not watching the trade
