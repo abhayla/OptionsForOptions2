@@ -308,6 +308,8 @@ class ExitInputs:
     #: ADR-361: the user's close-within % of the expiry-day close rule; None = no such rule
     close_within_pct: Decimal | None = None
     expiry_mode: ExpiryMode = ExpiryMode.EACH_LEG
+    #: ADR-358 "Stay quiet": A-35 is not offered for a dated time exit whose day passed (ADR-351 otherwise offers it)
+    missed_exit_quiet: bool = False
 
 
 @dataclass(frozen=True)
@@ -938,13 +940,14 @@ def _time_exit_due(position: Position, exits: ExitInputs) -> None:
     if exits.time_exit is None:
         raise _refusal("adjust_time_exit_not_set")
     if exits.time_exit_on is not None:  # ADR-330 (7): the plan's own day
-        due = time_exit_due(position.today, exits.hhmm, exits.time_exit_on, exits.time_exit)
+        due = time_exit_due(position.today, exits.hhmm, exits.time_exit_on, exits.time_exit,
+                            tell_missed=not exits.missed_exit_quiet)
     else:
         day = None if not position.legs else expiry_day_of(
             position.today, min(x.expiry for x in position.legs), [x.expiry for x in position.legs if x.side == "SELL"],
             exits.expiry_mode)
         due = is_expiry_day(position.today, day) \
-            and time_exit_due(position.today, exits.hhmm, position.today, exits.time_exit)
+            and time_exit_due(position.today, exits.hhmm, position.today, exits.time_exit, tell_missed=False)
     if not due:
         raise _refusal("adjust_time_exit_not_yet", time=exits.time_exit)
 

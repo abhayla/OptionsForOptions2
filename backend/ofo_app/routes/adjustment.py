@@ -669,7 +669,8 @@ async def adjustment_approaches(  # noqa: PLR0913, PLR0915 - FastAPI dependencie
         reply["limit"] = limit_notice(guards, tracked.adjustments_used)  # ADR-297: the sentence
         mode = check.expiry_mode_of(user_values)  # ADR-358 C5
         exits = check.exit_inputs_of(guards, position, market.now, mode,  # ADR-238: the same playbook read
-                                     kinds=market.expiry_kinds)
+                                     kinds=market.expiry_kinds,
+                                     missed_quiet=check.missed_exit_quiet(user_values, plan_layer))
 
         # ADR-331 (5): what a roll must clear, on the market it is built on
         alerts_of = functools.partial(check.alert_lines_of, getattr(guards, "body", None), position, config=cfg,

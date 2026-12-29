@@ -6206,5 +6206,17 @@
   "adjust_roll_cleared_delta_alert": {
     "sha256": "f77ba7d0781551093543c8ad046dc5c97ef9000d920a8f1425e33dcbef2c435a",
     "reviewed": "pending owner read"
+  },
+  "explanation:adjust_condition_line_time_exit_passed": {
+    "sha256": "c10ae0691818d84237713d23648c2a60b68305410a6bb70cbfcd10801751d4e0",
+    "reviewed": "pending owner read"
+  },
+  "explanation:adjust_condition_line_time_exit_on": {
+    "sha256": "7750eee50a70bc6d702c4f12acb904405f7163bb62d933179e7cb756146d6562",
+    "reviewed": "pending owner read"
+  },
+  "explanation:adjust_condition_line_time_exit_expiry": {
+    "sha256": "523d66c90d68b76dbc581acacbf7ec418717e8b2d9c8b682c58d4602f32685e0",
+    "reviewed": "pending owner read"
   }
 }

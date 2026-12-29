@@ -826,9 +826,8 @@
     },
     {
       "key": "adjustments.missed_time_exit",
-      "offered": false,
       "group": "Adjustment defaults",
-      "label": "If the time exit was missed",
+      "label": "Tell me about a missed time exit",
       "unit": "choice",
       "type": "integer",
       "min": "1",
@@ -838,7 +837,7 @@
         ["1", "Alert me once"],
         ["2", "Stay quiet"]
       ],
-      "what_it_changes": "What to do when the app was off on the time exit day.",
+      "what_it_changes": "Whether you get one alert when the app was off on your time exit day. A time exit still alerts on its own day.",
       "source": "ADR-358, ADR-351; was never typed in code (new in ADR-358)"
     },
     {
@@ -951,7 +950,7 @@
       "type": "integer",
       "min": "1",
       "max": "6",
-      "default": "1",
+      "default": "2",
       "choices": [
         ["1", "As listed today"],
         ["2", "Cost or credit"],
@@ -972,12 +971,12 @@
       "type": "integer",
       "min": "1",
       "max": "2",
-      "default": "2",
+      "default": "1",
       "choices": [
         ["1", "Ticked"],
         ["2", "Not ticked"]
       ],
-      "what_it_changes": "Whether the box to close the hedge with the sold leg starts ticked when you set a stop. Not ticked: the stop closes only the sold leg.",
+      "what_it_changes": "Whether the box to close the hedge with the sold leg starts ticked when you set a stop. Not ticked: the stop closes only the sold leg. A stop already saved is not changed.",
       "source": "ADR-358, ADR-257; was never typed in code (new in ADR-358)"
     },
     {
