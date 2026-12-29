@@ -160,7 +160,7 @@ async def test_w34_review_f3_a_worker_running_through_the_close_checks_on_the_fi
     assert w.status[FIRST_ID] is background.MonitoringStatus.ACTIVE
 
 
-async def test_w34_review_f3_a_trade_owing_the_kind_check_keeps_that_reason_at_the_close(scn, monkeypatch):  # noqa: F811
+async def test_w34_review_f3_a_trade_owing_the_kind_check_still_owes_it_after_the_close(scn, monkeypatch):  # noqa: F811
     client = _Client()
     prov, now = Prov(scn), [scn.clock_at]
     w = _worker_with(scn, client, prov, now)
@@ -171,4 +171,9 @@ async def test_w34_review_f3_a_trade_owing_the_kind_check_keeps_that_reason_at_t
     prov.closed = True
     now[0] += SEC
     await w.cycle()
+    # issue 1033: the closed market is said, since nothing is checked then; the debt itself is not forgotten
+    assert w.paused_reason[FIRST_ID] is background.PriceState.MARKET_CLOSED
+    assert w._owed[FIRST_ID] is background.PriceState.EXPIRY_KIND_UNKNOWN
+    w._fresh_read(FIRST_ID)  # the open, before a check has run
+    assert w.status[FIRST_ID] is background.MonitoringStatus.PAUSED
     assert w.paused_reason[FIRST_ID] is background.PriceState.EXPIRY_KIND_UNKNOWN

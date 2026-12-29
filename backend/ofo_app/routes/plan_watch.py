@@ -312,8 +312,9 @@ def _closed(run: CheckRun) -> frozenset[str]:
 _NOT_APPLICABLE = {"call": "plan_watch_side_not_applicable_call", "put": "plan_watch_side_not_applicable_put"}
 
 
-def _plan_lines(run: CheckRun, live: bool) -> list[dict]:
-    lines = _exits_that_cannot_run(run, _plan_lines_all(run, live))
+def _plan_lines(run: CheckRun, live: bool, today: datetime.date | None) -> list[dict]:
+    """``today``: the IST day the screen is read, never the shown check's (None only where there is no check)."""
+    lines = _exits_that_cannot_run(run, _plan_lines_all(run, live), today)
     gone = side_scope.rule_notes(run.body, _closed(run))  # rule id -> its closed side(s); {} when nothing is closed
     if not gone:
         return lines
@@ -329,11 +330,11 @@ def _plan_lines(run: CheckRun, live: bool) -> list[dict]:
     return out
 
 
-def _exits_that_cannot_run(run: CheckRun, lines: list[dict]) -> list[dict]:
+def _exits_that_cannot_run(run: CheckRun, lines: list[dict], today: datetime.date | None) -> list[dict]:
     """ADR-362 (6): no exit reads "watching" that cannot run now: a time exit whose own day is not today says which."""
-    if run.ev is None or run.out.as_of is None:
+    if run.ev is None or today is None:
         return lines
-    off = {x.rule_id: x for x in exits_now(run.body, run.ev, run.out.as_of.astimezone(IST).date()) if x.code}
+    off = {x.rule_id: x for x in exits_now(run.body, run.ev, today) if x.code}
     return [x if x["state"] != "watching" or x["key"] not in off else
             {**x, "state": "not_computable", "now": None, "distance_rs": None, "distance_pct": None,
              "reason": render(off[x["key"]].code, **dict(off[x["key"]].slots))} for x in lines]
@@ -660,7 +661,9 @@ async def watch_of(  # noqa: PLR0913 - the route's inputs, passed on
             and entry.reason not in monitoring_state.NO_EXIT_REASONS
     if reads is not None:  # hand the expiry kind this row read to the next rows of the batch (same rule, same request)
         _remember_kind(reads, run)
-    plan_lines = _fired(run, _plan_lines(run, plan_live) if plan and pause is None else [])
+    read_at = out.as_of if shown is None else shown.now  # in-process the check is made at the reading
+    today = None if read_at is None else read_at.astimezone(IST).date()
+    plan_lines = _fired(run, _plan_lines(run, plan_live, today) if plan and pause is None else [])
     if unwatched:  # REQ-115 AC-6: nothing reads "watching"
         plan_lines = [x | {"state": "paused"} if x["state"] == "watching" else x for x in plan_lines]
     # the user's pause is of the adjustment checks only (REQ-170 AC-5): it never changes what an armed line says

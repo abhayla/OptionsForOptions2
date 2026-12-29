@@ -128,6 +128,6 @@ def test_the_plan_rows_never_call_a_time_exit_of_another_day_watching(on, state,
     body = {"rules": [{"id": "T-10b", "how": ["any_of", ["T-10b"]]}],
             "guards": {"time_exit": {"at": "15:15", "on": on}}}
     rows = [{"key": "T-10b", "state": "watching", "reason": None}, {"key": "T-02", "state": "watching", "reason": None}]
-    got = plan_watch._exits_that_cannot_run(NS(ev=ev, body=body, out=NS(as_of=MORNING_AFTER)), rows)
+    got = plan_watch._exits_that_cannot_run(NS(ev=ev, body=body), rows, MORNING_AFTER.date())
     assert (got[0]["state"], got[0]["reason"] and got[0]["reason"].what_happened) == (state, reason)
     assert got[1] == rows[1]

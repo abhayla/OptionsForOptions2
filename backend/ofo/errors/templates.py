@@ -1690,6 +1690,8 @@ _TRIGGER_TEMPLATES: tuple[MessageTemplate, ...] = (
     _trig("time_exit_day_passed", 719, "Its day, {day}, has passed, so it will not run.", {"day": Date}),
     _trig("time_exit_waits_day", 720, "It runs on {day}, not today.", {"day": Date}),
     _trig("time_exit_no_rule", 721, "No rule of this trade's plan reads it, so it will not run."),
+    _trig("time_exit_after_close", 722, "Its time, {time}, is not before the market closes at {close}, so it will not "
+          "run.", {"time": ClockTime, "close": ClockTime}),
     _trig("missing_today", 567, "Today's date not available."),
     _trig("missing_adx", 564, "Trend strength (ADX) not available."),
     _trig("adx_unusable", 565, "Trend strength (ADX) is not between 0 and 100."),
