@@ -160,6 +160,7 @@ PR241_SELECTION = {
     "tests_app/test_roll_check_save_scope.py",  # roll save check: imports the preference and playbook routes
     "tests_app/test_adjustment_watched.py",  # ADR-350 (2): names ofo.errors.explanations (the watched lines' words)
     "tests_app/test_alert_exit_leg.py",  # ADR-355 (6): calls the strategy trigger routes and imports ofo.errors
+    "tests_app/test_builder_state.py",  # #985: imports a strategy route now (intended registration)
 }
 
 

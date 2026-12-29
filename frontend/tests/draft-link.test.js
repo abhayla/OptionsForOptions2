@@ -98,7 +98,9 @@ async function openBuilder(query) {
   await flushPromises()
   return { w, router }
 }
-const writes = () => calls.filter((c) => c.method === 'PUT' || (c.method === 'POST' && c.url === '/strategies')).map((c) => `${c.method} ${c.url}`)
+// writes of STRATEGIES; the kept unsaved copy (REQ-154, /builder/draft) is not one
+const strategyPuts = () => calls.filter((c) => c.method === 'PUT' && !c.url.startsWith('/builder/'))
+const writes = () => calls.filter((c) => (c.method === 'PUT' && !c.url.startsWith('/builder/')) || (c.method === 'POST' && c.url === '/strategies')).map((c) => `${c.method} ${c.url}`)
 
 describe('REQ-134 AC-5 (attack 4): a reload on ?strategy=<id> reopens the saved legs with their SAVED planned entries', () => {
   it('four legs open with the saved entries; every outcome request carries them; nothing is captured; the name is the saved one', async () => {
@@ -168,8 +170,8 @@ describe('REQ-134 AC-2 core on the page: Save, edit a leg, Save again is ONE str
     await flushPromises()
     expect(t(w, 'name-form').exists()).toBe(false) // no second name prompt
     expect(writes()).toEqual(['POST /strategies', 'PUT /strategies/7']) // ONE create, then an update
-    expect(calls.find((c) => c.method === 'PUT').body.expected_revision).toBe(1)
-    expect(calls.find((c) => c.method === 'PUT').body.legs).toHaveLength(3)
+    expect(strategyPuts()[0].body.expected_revision).toBe(1)
+    expect(strategyPuts()[0].body.legs).toHaveLength(3)
     w.unmount()
   })
   it('after Save (revision 3 -> 4) the next Save sends the page\'s newest loaded revision 4', async () => {
@@ -183,7 +185,7 @@ describe('REQ-134 AC-2 core on the page: Save, edit a leg, Save again is ONE str
     await flushPromises()
     await t(w, 'save-draft').trigger('click')
     await flushPromises()
-    expect(calls.filter((c) => c.method === 'PUT').map((c) => c.body.expected_revision)).toEqual([3, 4])
+    expect(strategyPuts().map((c) => c.body.expected_revision)).toEqual([3, 4])
     expect(writes()).toEqual(['PUT /strategies/7', 'PUT /strategies/7'])
     w.unmount()
   })
@@ -294,7 +296,7 @@ describe('u502 round 2: Save is off only when the screen equals the server copy 
     expect(saveOff(w)).toBe(false)
     await t(w, 'save-draft').trigger('click')
     await flushPromises()
-    expect(calls.find((c) => c.method === 'PUT').body.legs).toHaveLength(3)
+    expect(strategyPuts()[0].body.legs).toHaveLength(3)
     w.unmount()
   })
   it('open A, edit, open B: the second strategy Save state follows its server legs (off), and an edit of B turns it on', async () => {

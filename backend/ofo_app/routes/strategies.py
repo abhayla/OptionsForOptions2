@@ -47,7 +47,15 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from sqlalchemy.exc import SQLAlchemyError
 
 from ofo_app import eligibility_from_zerodha as elig
-from ofo_app import open_legs, paper_store, playbook_store, position_kind, real_action_store, tracked_contracts
+from ofo_app import (
+    builder_state_store,
+    open_legs,
+    paper_store,
+    playbook_store,
+    position_kind,
+    real_action_store,
+    tracked_contracts,
+)
 from ofo_app import strategy_store as store
 from ofo_app.api_models import ApiModel, CatalogueText, Identifier, Money
 from ofo_app.db import get_db
@@ -104,12 +112,25 @@ class StrategyIn(BaseModel):
     _no_live = model_validator(mode="before")(_refuse_live_state)
 
 
+class KeptCopyIn(BaseModel):
+    """REQ-154 (ADR-339): the kept unsaved copy this save comes from: its identity, the version the page holds, the
+    page load and its counter."""
+
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    id: str = Field(pattern=r"^[0-9a-f]{32}$")
+    version: int = Field(ge=0, lt=2**53)
+    writer: str = Field(pattern=r"^[A-Za-z0-9\-]{8,64}$")
+    seq: int = Field(gt=0, lt=2**53)
+
+
 class StrategyCreateIn(StrategyIn):
     """Save Draft and Save As (REQ-134 AC-1, AC-2): a new strategy with the name the user typed. The name is optional
     only so an older client keeps working; it then holds the default (``sf.DEFAULT_STRATEGY_NAME``)."""
 
     name: str = Field(default=sf.DEFAULT_STRATEGY_NAME,
                       description="1 to 20 characters after trimming, one line; duplicates allowed (REQ-134 AC-1)")
+    kept_copy: Optional[KeptCopyIn] = None  # noqa: UP045 - removed in the same transaction; one copy, one strategy
 
 
 class StrategyNameIn(BaseModel):
@@ -196,6 +217,7 @@ class StrategyOut(ApiModel):
     versions: list[VersionOut] = Field(default_factory=list)  # W-144: empty before the first execution
     position_kind: Optional[Identifier] = None  # noqa: UP045 - ADR-330 (64): the list row's own field (RA2 item 4)
     position_kind_text: Optional[CatalogueText] = None  # noqa: UP045 - the real / unknown line; None for paper, none
+    already_saved: Optional[bool] = None  # noqa: UP045 - REQ-154: this kept copy already made this strategy
 
 
 class FirstLegOut(ApiModel):
@@ -418,7 +440,7 @@ async def _kind_of(db: Any, strategy_id: int) -> str:
         return position_kind.UNKNOWN
 
 
-async def _strategy_out(db: Any, stored: store.StoredStrategy) -> StrategyOut:
+async def _strategy_out(db: Any, stored: store.StoredStrategy, **marks: Any) -> StrategyOut:
     doc = _definition_out(stored.saved)
     version_docs = [_definition_out(await store.version_saved(db, v)) for v in stored.versions]
     await _with_tokens(db, doc, *version_docs)
@@ -431,7 +453,7 @@ async def _strategy_out(db: Any, stored: store.StoredStrategy) -> StrategyOut:
         "versions": [{"number": v.number, "state": v.state, "based_on": v.based_on, "created_at": v.created_at,
                       "confirmed_at": v.confirmed_at, "reconciled_at": v.reconciled_at, "outcome": v.outcome,
                       "reconciliation_required": v.reconciliation_required, "definition": d}
-                     for v, d in zip(stored.versions, version_docs, strict=True)]})
+                     for v, d in zip(stored.versions, version_docs, strict=True)], **marks})
 
 
 async def _definition(db: Any, body: StrategyIn, now: datetime.datetime) -> sf.SavedDefinition:
@@ -511,14 +533,49 @@ async def _run(db: Any, work: Callable, *, form_status: int, open_by_id: bool = 
     return result
 
 
+def _same_legs(body: StrategyCreateIn, kept: Any) -> bool:
+    """The kept copy's legs are the ones being saved (contract, side, units)."""
+    try:
+        held = sorted((x["contract_id"], x["action"], x["lots"] * x["lot_size"]) for x in kept["legs"])
+        return held == sorted((x.contract_id, str(x.action), x.quantity) for x in body.legs)
+    except (KeyError, TypeError):
+        return False
+
+
+async def _made_by_copy(db: Any, user_ref: str, held: builder_state_store.Held | None,
+                        copy_id: str) -> StrategyOut | None:
+    """The strategy this kept copy already made, marked so; None when it made none, or that one is deleted."""
+    strategy_id = builder_state_store.used_by(held, copy_id)
+    if strategy_id is None:
+        return None
+    try:
+        stored = await store.load(db, user_ref, strategy_id)
+    except store.StrategyStoreError as exc:
+        if exc.code != store.NOT_FOUND:
+            raise
+        return None
+    return await _strategy_out(db, stored, already_saved=True)
+
+
 @router.post("/strategies", status_code=201, response_model=StrategyOut, response_model_exclude_unset=True)
 async def save_draft(body: StrategyCreateIn, today_of: Annotated[elig.TodayReader, Depends(elig.get_eligibility_today)],
                      now: Annotated[AnswerClock, Depends(get_answer_clock)],
                      db: Any = Depends(get_db), user_ref: str = Depends(current_user_ref)) -> StrategyOut:
     async def work():
+        copy, held = body.kept_copy, None
+        if copy is not None:  # the row stays locked to the commit: two saves of one copy cannot both create
+            held = await builder_state_store.lock_draft(db, user_ref)
+            made = await _made_by_copy(db, user_ref, held, copy.id)
+            if made is not None:
+                return made  # nothing is created: the answer is the strategy that copy made, marked ``already_saved``
         saved = await _definition(db, body, now())
         await _check_eligible(db, saved, today_of, None)
-        return await _strategy_out(db, await store.save_draft(db, user_ref, saved, body.name))
+        stored = await store.save_draft(db, user_ref, saved, body.name)
+        if held is not None:
+            sender = builder_state_store.Stamp(copy.writer, copy.seq, copy.version)
+            await builder_state_store.consume(db, user_ref, held, builder_state_store.Saved(
+                copy.id, stored.id, sender, _same_legs(body, held.body)))
+        return await _strategy_out(db, stored)
     return await _run(db, work, form_status=422)
 
 

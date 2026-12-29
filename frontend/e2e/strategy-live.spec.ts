@@ -9,6 +9,9 @@ import { test, expect, type Page, type APIRequestContext, type WebSocketRoute } 
 import { findClippedElements, describeClipped } from './clipping-check'
 import { AC5 } from './support/ac5'
 import { openFullTable } from './pages/builder.page'
+import { noKeptDraft } from './support/quiet-live'
+
+test.beforeEach(async ({ page }) => noKeptDraft(page)) // REQ-154: no kept builder draft leaks between tests
 
 const REPLAY_URL = process.env.REPLAY_URL || 'http://127.0.0.1:4175'
 const CAPTURED_AT = '2026-10-08T09:20:09+05:30'

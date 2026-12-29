@@ -4,10 +4,9 @@
 
 One line per decision, requirement and spec section. Read it before asking the owner anything; cite the ids you rely on in a `Spec basis:` line, or write `Spec basis: none (searched: <terms>)`.
 
-## Decisions (348)
+## Decisions (349)
 
-- Older decisions: 308 rows, ADR-1..ADR-321 (oldest first). Read spec/decisions/*.md, or find one by meaning: python tools/spec_similar.py . "<text>"
-- ADR-322 2026-11-25: Owner decided 25 Nov 2026, answering five questions in the orchestrating cloud session. [Answers docs/process/owner-questions-2026-11-24.m…]
+- Older decisions: 309 rows, ADR-1..ADR-322 (oldest first). Read spec/decisions/*.md, or find one by meaning: python tools/spec_similar.py . "<text>"
 - ADR-323 2026-11-25: PENDING OWNER READ. [Refines ADR-309 (1) (D-31), ADR-299 (D-28), ADR-3…]
 - ADR-324 2026-11-25: PENDING OWNER READ. [Refines REQ-109 AC-5 (header totals), ADR-311 (th…]
 - ADR-325 2026-11-25: PENDING OWNER READ. [Refines REQ-109 AC-5 (Today figure), REQ-029 AC-2…]
@@ -24,6 +23,7 @@ One line per decision, requirement and spec section. Read it before asking the o
 - ADR-336 2026-12-23: Built as proposed while the owner was away. [Refines ADR-330 (70), ADR-333 (2) and ADR-317 (4).]
 - ADR-337 2026-12-23: (1) "Where do I start losing?" stays the payoff before charges (ADR-072) and no level moves. [amends ADR-072; extends ADR-071, ADR-321, ADR-330]
 - ADR-338 2026-12-23: On a paper trade with the "Add Booked P&L" switch on, the three plain answers ("What can I make?",… [extends ADR-072, ADR-209, ADR-263]
+- ADR-339 2026-12-23: PROPOSED, not approved by the owner. [refines ADR-330 (34) and ADR-329; departs from RE…]
 - ADR-340 2026-12-24: PENDING OWNER READ. [Adds a positive sign beside REQ-115 AC-6 and REQ-…]
 - ADR-341 2026-12-23: If a trade ends in profit even in its worst case, Max Loss shows 0 while the trade is being built a… [refines ADR-082 (2) and ADR-263]
 - ADR-342 2026-12-23: Built as proposed (issue #777). [Amends ADR-330 (44).]

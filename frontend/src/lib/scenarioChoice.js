@@ -11,7 +11,7 @@ export const VIEWS = [
 export const CHART_FLAGS = Object.freeze({ both_views: true, sd_bands: true, open_interest: true })
 
 // the four intervals the server accepts (REQ-137 AC-1), menu text -> the request's integer; a lookup, no parsing
-const PAYOFF_STEP_VALUES = Object.freeze({ 10: 10, 25: 25, 50: 50, 100: 100 })
+export const PAYOFF_STEPS = Object.freeze({ 10: 10, 25: 25, 50: 50, 100: 100 })
 
 /** The default pick: At Expiry, the server's own range (and, with no payoffStep, the server's payoff-table step). */
 export const DEFAULT_CHOICE = Object.freeze({ view: 'at_expiry', rangeStart: '', rangeEnd: '' })
@@ -30,7 +30,7 @@ export function choiceFields(choice) {
   }
   // GC-UI b2 D-B24 (REQ-137 AC-1): the payoff table's interval, sent only once the user picked one (absent: the server's
   // strike step); the openapi field is an integer
-  const step = PAYOFF_STEP_VALUES[String(choice.payoffStep ?? '')]
+  const step = PAYOFF_STEPS[String(choice.payoffStep ?? '')]
   if (step) out.payoff_step = step
   return out
 }
