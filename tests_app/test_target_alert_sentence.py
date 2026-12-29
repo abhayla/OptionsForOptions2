@@ -188,7 +188,7 @@ async def test_the_worker_stores_both_figures_with_the_record(monkeypatch):
     monkeypatch.setattr(app_db, "get_sessionmaker", lambda: _Session)
     monkeypatch.setattr(check_route, "cheapest", lambda state: None)
     rv = SimpleNamespace(rule_id="T-07", trigger_id="T-07", value=D("1.7700"), threshold=D("1.0000"), cmp="ge",
-                         beyond=None, approaches=(), carry=None)
+                         beyond=None, approaches=(), carry=None, hits=())
     watched = SimpleNamespace(user_ref="owner", strategy_id=143, body=BODY, is_system=True,
                               tracked=SimpleNamespace(adjustments_used=0))
     ctx = background.GateContext(SimpleNamespace(values=[rv], results=[], stage_name="Early"), _state(), watched)
@@ -331,7 +331,7 @@ def _ctx(tag: str, stage: str, adjustments: int, figures: tuple[str, str, str, s
     body = {"triggers": {t: {"label": label, "unit": "%"} for t in RULES}}
     rvs = [SimpleNamespace(rule_id=t, trigger_id=t, value=D("1.7700"), threshold=D("1.0000"), cmp="ge",
                            beyond=(beyond_kind, D("23000"), D("5")), approaches=(),
-                           carry=check.pe.CarryFigures(D(up), D("-" + up))) for t in RULES]
+                           carry=check.pe.CarryFigures(D(up), D("-" + up)), hits=()) for t in RULES]
     state = pe.StrategyState(expiry_kind="weekly", pnl=D(before), pnl_after=D("-1"), stops=None,
                              adjustment_approach=approach, adjustment_cost=D("12.50"), adjustment_unpriced=0)
     watched = SimpleNamespace(user_ref="owner", strategy_id=143, body=body, is_system=True,
