@@ -303,13 +303,24 @@ async def refuse_sold_left_bare(db: Any, user_ref: str, strategy_id: int, book: 
                           message=render("paper_exit_leaves_sold_bare", legs=tuple(str(names[c]) for c in bare)))
 
 
-async def changed_since_shown(db: Any, strategy_id: int, seen: Mapping[int, int]) -> tuple[int, int] | None:
-    """#731: (contract, signed units open now) for the first contract of ``seen`` whose open units in the stored book
-    are not the number the screen showed; None when all agree. The caller holds the strategy's row lock."""
+async def signed_open_for_user(db: Any, user_ref: str, strategy_id: int) -> dict[int, int]:
+    """``open_units_for_user`` signed as a book nets it (a sold leg, closed by a BUY, is negative)."""
+    return {cid: -units if closing == "BUY" else units
+            for cid, (closing, units) in (await open_units_for_user(db, user_ref, strategy_id)).items()}
+
+
+async def changed_since_shown(db: Any, strategy_id: int, seen: Mapping[int, int],
+                              record_of: str | None = None) -> tuple[int, int] | None:
+    """#731: (contract, signed units open now) for the first contract of ``seen`` whose open units are not the number
+    the screen showed; None when all agree. Open = the stored paper book, or, for a position with none (``record_of``:
+    its user), the user's own records. The caller holds the strategy's row lock."""
     if not seen:
         return None
-    book = [r.order.as_paper() for r in await paper_store.load(db, strategy_id)]
-    open_now = {int(p.instrument_id): p.net_quantity for p in net_positions(book, {}).positions}
+    if record_of is None:
+        book = [r.order.as_paper() for r in await paper_store.load(db, strategy_id)]
+        open_now = {int(p.instrument_id): p.net_quantity for p in net_positions(book, {}).positions}
+    else:
+        open_now = await signed_open_for_user(db, record_of, strategy_id)
     return next(((c, open_now.get(c, 0)) for c, units in seen.items() if open_now.get(c, 0) != units), None)
 
 

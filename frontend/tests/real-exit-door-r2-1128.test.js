@@ -10,6 +10,8 @@ let rows = []
 let savedLegs = []
 const posts = []
 let failNext = false
+let openUnits = null // GET open-units: null = everything the saved plan holds; 'fail' = the read fails
+const allOpen = () => (savedLegs ?? []).map((l) => ({ contract_id: l.contract_id, units: (l.action === 'SELL' ? -1 : 1) * l.lots * l.lot_size }))
 vi.mock('@/lib/saveDraft', async (importActual) => {
   const actual = await importActual()
   return { ...actual, fetchSavedDraft: () => (savedLegs === null ? Promise.reject(new Error('unreadable')) : Promise.resolve({ legs: savedLegs, id: 48, revision: 1, name: null })) }
@@ -18,6 +20,7 @@ vi.mock('@/services/api', async (importActual) => {
   const actual = await importActual()
   return { ...actual, default: {
     get: (url) => {
+      if (url === '/paper/strategies/48/open-units') return openUnits === 'fail' ? Promise.reject({ status: 500 }) : Promise.resolve({ data: { legs: openUnits ?? allOpen() } })
       if (url === '/strategies') return Promise.resolve({ data: { strategies: rows } })
       if (url === '/paper/strategies') return Promise.resolve({ data: { strategies: [], totals: null, answered_at: '2026-11-28T10:00:00Z' } })
       if (url === '/market/exit-state') return Promise.resolve({ data: { closed: false, sentence: null, next_open_at: null } })
@@ -40,9 +43,22 @@ async function open(path, props = {}) {
   return w
 }
 const LINK = '/positions/current-positions?tab=paper&strategy=48&exit=48'
-beforeEach(() => { setActivePinia(createPinia()); posts.length = 0; rows = [row('real')]; savedLegs = [leg(), leg({ contract_id: 1002, instrument_id: 'NSE_FO:1002', action: 'BUY', strike: '25400', instrument_type: 'PE' })] })
+beforeEach(() => { setActivePinia(createPinia()); openUnits = null; posts.length = 0; rows = [row('real')]; savedLegs = [leg(), leg({ contract_id: 1002, instrument_id: 'NSE_FO:1002', action: 'BUY', strike: '25400', instrument_type: 'PE' })] })
 
 describe('Exit door of a real position (no paper book)', () => {
+  it('offers only what is still open and sends it back, so a second tab cannot record the same lot again', async () => {
+    openUnits = [{ contract_id: 1001, units: -65 }] // one of two lots left; the other leg fully closed
+    const w = await open(LINK)
+    const orders = w.findComponent(PaperConfirmDialog).props('orders')
+    expect(orders.map((o) => [o.contract_id, o.lots, o.open_units])).toEqual([[1001, 1, -65]])
+    w.unmount()
+  })
+  it('opens no dialog when what is open cannot be read', async () => {
+    openUnits = 'fail'
+    const w = await open(LINK)
+    expect(w.findComponent(PaperConfirmDialog).props('open')).not.toBe(true)
+    w.unmount()
+  })
   it('the link opens the dialog of kind real with one exit row per saved leg, opposite side, buy-backs first; nothing is posted before Confirm', async () => {
     const w = await open(LINK)
     const d = w.findComponent(PaperConfirmDialog)
