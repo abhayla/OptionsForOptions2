@@ -964,6 +964,13 @@ _STRATEGY_DRAFT_TEMPLATES: tuple[MessageTemplate, ...] = (
           "to another contract).",
           "No order was prepared or sent; a leg is never priced or ordered as another contract.",
           "Executing this strategy.", "Rebuild the strategy on live contracts and save it again."),
+    # Issue 1052: the Compare of adjustment approaches on a position holding a future (its price is not read there).
+    _gate("adjust_future_not_compared", _SV, 592,
+          "This strategy holds a future. Adjustment approaches are not worked out for a position with a future: this "
+          "page reads no futures price.",
+          "No approach or figure was worked out here; nothing was changed.",
+          "Comparing adjustment approaches for this strategy.",
+          "Read this position's figures on its strategy screen."),
     # W-144 (REQ-038 AC-2, AC-3; ADR-019): versions after the first execution.
     _gate("strategy_restore_after_execution", _SV, 416,
           "This strategy has executed, so an earlier draft cannot be restored over it.",

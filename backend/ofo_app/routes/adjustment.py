@@ -627,7 +627,8 @@ async def adjustment_approaches(  # noqa: PLR0913, PLR0915 - FastAPI dependencie
     from ofo_app import adjustment_check as check  # noqa: PLC0415 - it imports this module's dataclasses
     from ofo_app.adjustment_readers import TrackedUnreadable  # noqa: PLC0415 - as above
     try:
-        tracked = await tracked_reader(strategy_id, rates if isinstance(rates, ChargeRates) else None)
+        tracked = await _read_options_only(tracked_reader, strategy_id,
+                                           rates if isinstance(rates, ChargeRates) else None)
     except TrackedUnreadable as exc:  # the strategy is this user's but its legs cannot be read: named, not guessed
         log.warning("adjustment approaches: strategy %s unreadable: %s", strategy_id, exc)
         raise StrategyRefused("user_input_request_not_available", Failure.CONFLICT) from None
@@ -730,6 +731,22 @@ async def adjustment_approaches(  # noqa: PLR0913, PLR0915 - FastAPI dependencie
         reply["timing"] = {"engine_seconds": Decimal(f"{engine:.4f}"), "total_seconds": Decimal(f"{total:.4f}"),
                            "approaches": len(built_list)}
     return AdjustApproachesOut.model_validate(reply)
+
+
+async def _read_options_only(tracked_reader: TrackedReader, strategy_id: int,
+                             rates: ChargeRates | None) -> Tracked | None:
+    """Issue 1052: the approaches, their reply and their figures are built for option legs only (no futures price is
+    read), so a position holding a future is refused with that reason before anything is priced. Both ways one arrives:
+    the reader names it (``TrackedHasFuture``), or a reader hands the leg over."""
+    from ofo_app.adjustment_readers import TrackedHasFuture  # noqa: PLC0415 - as above
+    try:
+        tracked = await tracked_reader(strategy_id, rates)
+    except TrackedHasFuture:
+        raise StrategyRefused("adjust_future_not_compared", Failure.CONFLICT) from None
+    if tracked is not None and any(x.type == Instrument.FUT.value
+                                   for x in (*tracked.position.legs, *tracked.expired_waiting)):
+        raise StrategyRefused("adjust_future_not_compared", Failure.CONFLICT)
+    return tracked
 
 
 def _refuse_gone_contract(tracked: Tracked) -> None:
@@ -842,7 +859,7 @@ async def refuse_take_profit_at_loss(approach_id: str | None, strategy_id: int, 
     Strategy not read / spot not available: refused (fail closed, nothing placed)."""
     if approach_id not in ("A-24", "A-25"):
         return
-    tracked = await tracked_reader(strategy_id, rates)
+    tracked = await _read_options_only(tracked_reader, strategy_id, rates)
     if tracked is None:
         raise StrategyRefused("user_input_request_not_available", Failure.NOT_FOUND)
     _refuse_gone_contract(tracked)

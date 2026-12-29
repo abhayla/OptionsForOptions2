@@ -928,6 +928,7 @@ issues:
   "#955": S6.7  # deferred: a changed admin default or a deleted playbook is not checked against the roll settings (ADR-331)
   "#973": S6.7  # deferred: Live Strategies shows Max Loss from plan prices for app-placed real trades
   "#1033": S6.7  # deferred: what the screen says about exit watching after the close, and a time exit at or after the close
+  "#1052": S6.7  # deferred: Compare for a single future answers a server error
 
 # Work items whose status is not done.
 work_items:

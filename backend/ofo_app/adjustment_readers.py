@@ -116,6 +116,10 @@ class TrackedUnreadable(Exception):
     """The strategy exists for this user but its open legs cannot be read as option legs (named, never guessed)."""
 
 
+class TrackedHasFuture(TrackedUnreadable):
+    """Issue 1052: an open futures leg. The adjustment figures are option figures, so the position is not read."""
+
+
 class TrackedExited(TrackedUnreadable):
     """Every leg of the strategy is exited (no open leg): the strategy closed (GC-ADJ2 step 5, REQ-112 AC-2 lapse).
     ``closed_at``: the trade's own close time (its last exit, settle or stop order), None when no order states one."""
@@ -354,6 +358,8 @@ def _legs_of(book: Any, found: Mapping[int, Any]) -> tuple[str | None, list[Posi
             raise TrackedUnreadable(f"contract {p.instrument_id} has no stored row")
         lc = tc.stored.listed
         c = lc.contract
+        if c.instrument_type == Instrument.FUT.value:
+            raise TrackedHasFuture(f"contract {p.instrument_id} is a futures leg")
         if c.instrument_type not in _OPTION_TYPES or p.average is None or c.lot_size <= 0 \
                 or not is_lot_aligned(abs(p.net_quantity), c.lot_size):
             raise TrackedUnreadable(f"contract {p.instrument_id} is not a whole-lot option leg")
