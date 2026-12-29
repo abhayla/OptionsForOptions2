@@ -1093,30 +1093,31 @@ def judged_apart(state: StrategyState, known: Iterable[str] = ()) -> bool:
 
 def _questions(body: Mapping, rule: Mapping, state: StrategyState, apart: bool) -> list[_Question]:
     """ADR-360 (8), the ONE place a rule becomes the questions asked. One expiry: the rule itself, as before. Legs
-    judged apart: one question for each expiry of the sold legs, each with an id of its own. An any_of rule's
-    whole-trade triggers are one more question under the plain id (asked with each leg they would warn once a leg); an
-    all_of rule's go with each leg. The time exit is kept for the expiry day it acts on (``_exit_day``)."""
+    judged apart: a question's id is the rule and a day, so the members are gathered BY that day and two questions can
+    never share an id (the gate keeps one reading per id: of two, a "true" would be lost). An any_of rule's members: one
+    that reads a sold leg goes to each leg's expiry, the time exit to the expiry day it acts on (``_exit_day``; that
+    day's sold legs' own question when they have one, as on a trade with only them), every other one to no day, the
+    plain id (asked with each leg it would warn once a leg). An all_of rule is never split: all of it goes to each leg's
+    expiry, or without a member that reads one to its time exit's day."""
     members = tuple(rule.get("any_of") or rule["all_of"])
     expiries = sold_expiries(state) if apart else ()
     if not expiries:
         return [_Question(rule, rule["id"])]
-
-    def ask(kind: str, some: tuple[str, ...], leg: datetime.date | None, day: datetime.date | None) -> _Question:
-        return _Question({"id": rule["id"], kind: list(some)}, leg_rules.leg_rule_id(rule["id"], day), leg)
-
-    of_legs = tuple(m for m in members if m in LEG_TRIGGERS)
-    if "all_of" in rule:
-        if of_legs:
-            return [ask("all_of", members, d, d) for d in expiries]
-        return [ask("all_of", members, None, _exit_day(body, members, state))]
-    out = [ask("any_of", of_legs, d, d) for d in expiries] if of_legs else []
-    timed = tuple(m for m in members if m == sl.TRIGGER_TIME_EXIT)
-    rest = tuple(m for m in members if m not in LEG_TRIGGERS and m not in timed)
-    if timed:
-        out.append(ask("any_of", timed, None, _exit_day(body, timed, state)))
-    if rest:
-        out.append(ask("any_of", rest, None, None))
-    return out
+    kind = "all_of" if "all_of" in rule else "any_of"
+    whole = kind == "all_of"
+    leg_days = expiries if any(m in LEG_TRIGGERS for m in members) else ()
+    exit_day = _exit_day(body, members, state)
+    asked: dict[datetime.date | None, list[str]] = {}
+    for m in members:
+        if m in LEG_TRIGGERS or (whole and leg_days):
+            days: tuple[datetime.date | None, ...] = leg_days
+        else:
+            days = (exit_day if whole or m == sl.TRIGGER_TIME_EXIT else None,)
+        for day in days:
+            asked.setdefault(day, []).append(m)
+    order = sorted(asked, key=lambda d: (d is None, d or datetime.date.min))
+    return [_Question({"id": rule["id"], kind: asked[d]}, leg_rules.leg_rule_id(rule["id"], d),
+                      d if d in leg_days else None) for d in order]
 
 
 def _exit_day(body: Mapping, members: tuple[str, ...], state: StrategyState) -> datetime.date | None:
@@ -1127,12 +1128,14 @@ def _exit_day(body: Mapping, members: tuple[str, ...], state: StrategyState) -> 
     return trade_expiry_day(state) if sl.TRIGGER_TIME_EXIT in members and not dated else None
 
 
-def _rule(c: _Ctx, rule: Mapping) -> _Outcome:
+def _rule(c: _Ctx, rule: Mapping, whole: Mapping | None = None) -> _Outcome:
+    """``whole`` = the body's rule when ``rule`` is only the part of it one question asks (``_questions``)."""
     rid = rule["id"]
     members = rule.get("any_of") or rule["all_of"]
     # ADR-351: a passed date is met only by a rule that is the time exit alone. Inside a combined rule it would stay
     # true for ever and hide the other members (a loss stop); ``_missed_exit_outcome`` tells it instead
-    if set(members) != {sl.TRIGGER_TIME_EXIT}:
+    named = (whole or rule).get("any_of") or (whole or rule)["all_of"]
+    if set(named) != {sl.TRIGGER_TIME_EXIT}:
         c = dataclasses.replace(c, state=dataclasses.replace(c.state, missed_exit_quiet=True))
     answers = [(m, _trigger(c, m)) for m in members]
     missing = [(m, a) for m, a in answers if isinstance(a, _Missing)]
@@ -1222,7 +1225,7 @@ def _outcomes(body: Mapping, state: StrategyState, gap_until: str,
             elif asked == [_T21]:  # the T-21 guard: prices are fresh, so its condition is false
                 answer = _Outcome(q.rule_id, _T21)
             else:
-                answer = _rule(dataclasses.replace(c, leg=q.leg), q.rule)
+                answer = _rule(dataclasses.replace(c, leg=q.leg), q.rule, rule)
             out.append(dataclasses.replace(answer, rule_id=q.rule_id, rule=q.rule))
     named = {m for rule in body.get("rules", []) for m in (rule.get("any_of") or rule["all_of"])}
     skipped = {sl.TRIGGER_MAX_LOSS} if replaced else set()  # the rupee stop is the plan's one stop
@@ -1424,7 +1427,7 @@ def evaluate(body: Mapping, state: StrategyState,  # noqa: PLR0913 - one check's
         elif not o.fired:
             mem["seen_clear"] = True
             clear.append(o.rule_id)
-            rv = _value_of(c, o.rule or rules.get(o.rule_id), o)
+            rv = _value_of(c, rules.get(body_id), o)  # the whole rule: a part of an OR reads yes/no too
             if rv is not None:
                 values.append(rv)
         else:
@@ -1436,7 +1439,7 @@ def evaluate(body: Mapping, state: StrategyState,  # noqa: PLR0913 - one check's
                 stage_name = _ctx_for(c, lead.at).stage_name  # ADR-360: the stage the fired leg was judged by
                 results.append(Flag(o.rule_id, lead.trigger_id, stage_name, lead.value, lead.threshold, lead.cmp,
                                     o.hits, lead.beyond))
-                rv = _value_of(c, o.rule or rules.get(o.rule_id), o)
+                rv = _value_of(c, rules.get(body_id), o)  # the whole rule: a part of an OR reads yes/no too
                 if rv is not None:
                     values.append(rv)
     _add_day_rules(body, state, why, c.stage_name, (results, clear, values),

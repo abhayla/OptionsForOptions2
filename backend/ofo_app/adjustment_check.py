@@ -70,8 +70,7 @@ from ofo.adjustment.approaches import (
 )
 from ofo.adjustment.compare import Cheapest, Column, MarginRead, cheapest_approach
 from ofo.adjustment.offered import offered_now
-from ofo.adjustment.preferences import TWO_EXPIRY_DAY_BASIS
-from ofo.adjustment.preferences import MISSED_TIME_EXIT
+from ofo.adjustment.preferences import MISSED_TIME_EXIT, TWO_EXPIRY_DAY_BASIS
 from ofo.adjustment.strategy_type import strike_gap_of, type_of
 from ofo.checks.time_of_day import ON_EXPIRY, day_of, time_exit_parts
 from ofo.engine import adjust_money

@@ -29,6 +29,7 @@ from decimal import Decimal
 from typing import Any
 
 from ofo import alerts as kinds
+from ofo.adjustment import leg_rules
 from ofo.adjustment.stop_lines import MISSED_EXIT_RULE
 from ofo.errors.explanations import ExplanationText, render_explanation, restore_explanation
 from ofo.timeutil import IST
@@ -343,9 +344,9 @@ async def raise_time_exit(conn: Any, user_ref: str, strategy_id: int, rule_id: s
         await conn.execute(_TIME_EXIT_LOCK, {"strategy_id": strategy_id})
         rows = [_alert(r) for r in await conn.execute(_ALL_TIME_EXITS, {
             "user_ref": user_ref, "strategy_id": strategy_id})]
-        current = next((r for r in rows if r.outcome == "open" and r.rule_id not in combined), None)
+        current = next((r for r in rows if r.outcome == "open" and not leg_rules.named_in(r.rule_id, combined)), None)
         told = any(_said(r, since, words) for r in rows
-                   if rule_id == MISSED_EXIT_RULE or r.rule_id not in combined)
+                   if rule_id == MISSED_EXIT_RULE or not leg_rules.named_in(r.rule_id, combined))
         born = current is None
         if current is None:
             if told:

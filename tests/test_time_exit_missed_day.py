@@ -43,7 +43,7 @@ def _answers(today, hhmm, on, at=AT, *, quiet=False):
     entry = replace(entry_of(sc), today=D(2026, 11, 23), expiry=EXPIRY, hhmm="10:00")
     ev = evaluate(body, state, {}, entry)
     flagged = any(isinstance(r, Flag) and r.rule_id == "T-10b" for r in ev.results)
-    position = SimpleNamespace(today=today, legs=[SimpleNamespace(expiry=EXPIRY)])
+    position = SimpleNamespace(today=today, legs=[SimpleNamespace(expiry=EXPIRY, side="SELL")])
     try:
         _time_exit_due(position, exit_inputs(body, {"time_exit": guard}, state))
         offered = True
