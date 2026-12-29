@@ -28,6 +28,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from ofo_app import actionable_alerts as aa
 from ofo_app import alert_title, real_action_store, side_closed
 from ofo_app import playbook_store as store
+from ofo_app.adjustment_check import with_leg
 from ofo_app.api_models import ApiModel, CatalogueText, Identifier
 from ofo_app.db import get_db
 from ofo_app.errors import ClosedRoute, Failure
@@ -127,7 +128,7 @@ def _words(a: aa.Alert, by_id: dict[int, store.Suggestion]) -> Any:
         return render_explanation(template_id, **values)
     found = by_id.get(a.id)
     shown = None if found is None else condition_text(found)
-    return shown if shown is not None else _rule_in_words(a)
+    return shown if shown is not None else with_leg(_rule_in_words(a), a.rule_id)
 
 
 #: the rule's kind in words, for a record the inbox cannot word (item 2: never the trade's name as the reason)

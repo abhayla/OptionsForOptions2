@@ -132,6 +132,12 @@
    "value": "2.0"
   },
   {
+   "key": "adjustments.two_expiry_day_basis",
+   "reason": null,
+   "source": "default",
+   "value": "1"
+  },
+  {
    "key": "adjustments.iron_fly_min_days",
    "reason": null,
    "source": "default",

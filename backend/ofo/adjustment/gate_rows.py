@@ -4,7 +4,7 @@ risk-exit modules must not reach the gate: REQ-170 AC-5)."""
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime, time, timedelta
+from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 
 
@@ -29,7 +29,9 @@ class GateRows:
     """What `restore` needs: the last record per rule and the count of records opened on `today` (IST)."""
 
     last: tuple[GateRow, ...]
-    opened_today: int
+    opened_today: int  # the records of whole-trade rules (every record, on a trade with one expiry)
+    #: ADR-360 (8): the records about one sold leg's expiry, counted for that expiry alone: (expiry, count)
+    legs: tuple[tuple[date, int], ...] = ()
 
 
 @dataclass(frozen=True)

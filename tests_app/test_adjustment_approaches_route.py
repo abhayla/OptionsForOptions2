@@ -151,6 +151,14 @@ def test_ac2_every_scenario_approach_gross_equals_the_hand_values(sid):
         assert body["approaches"] == [] and body["spot"]["value"] is None
         return
     by_id = {a["id"]: a for a in body["approaches"]}
+    tied = [i for i in by_id if i.endswith((".call", ".put"))]
+    if tied:  # ADR-361 (6): the index midway, both sides answered; the hand values derive "the call side is tested"
+        assert [i.split(".")[0] for i in tied[::2]] == [i.split(".")[0] for i in tied[1::2]]
+        for i in tied:
+            base, side = i.split(".")
+            if side == ("put" if base in ("A-01", "A-26") else "call"):
+                by_id[base] = by_id[i]
+        by_id = {a: by_id[a] for a in APPROACH_IDS}
     assert list(by_id) == list(APPROACH_IDS)
     for a, h in hand.items():
         got = by_id[a]
@@ -806,3 +814,21 @@ def test_adr331_the_drawer_builds_rolls_with_the_users_own_alerts_like_the_compa
     assert {a["id"] for a in drawer["available"] if not a["applicable"]} == {
         a["id"] for a in full["available"] if not a["applicable"]}
     assert not next(a for a in drawer["available"] if a["id"] == "A-05")["applicable"]
+
+
+def test_adr361_on_expiry_day_a_two_week_condor_offers_closing_just_the_expiring_side():
+    """ADJ-09 (expiry day, the call short nearer the index) with the put spread on the next week: the route returns
+    "Close the tested spread" built, buying the sold call back before its cover is sold."""
+    sc = load("ADJ-09")
+    later = (datetime.date.fromisoformat(sc["expiry"]) + datetime.timedelta(days=7)).isoformat()
+    puts = [x for x in sc["position"]["legs"] if x["type"] == "PE"]
+    for x in puts:
+        x["expiry"], x["tradingsymbol"] = later, "N" + x["tradingsymbol"]
+    rows = [{**r, "tradingsymbol": "N" + r["tradingsymbol"]} for r in sc["market"]["chains"][0]["rows"]]
+    sc["market"]["chains"].append({**sc["market"]["chains"][0], "expiry": later, "rows": rows})
+    body = post(client_for(sc), body={"approaches": ["A-28"]}).json()
+    got = body["approaches"][0]
+    assert got["refusal"] is None, got["refusal"]
+    assert [(t["action"], D(t["strike"]), t["expiry"]) for t in got["trades"]] == [
+        ("BUY", D(23450), sc["expiry"]), ("SELL", D(23650), sc["expiry"])]
+    assert {(x["type"], x["expiry"]) for x in got["after_legs"]} == {("PE", later)}

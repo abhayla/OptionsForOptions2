@@ -16,6 +16,7 @@ from collections.abc import Mapping
 from decimal import Decimal
 from typing import Final
 
+from ofo.adjustment import leg_rules
 from ofo.checks import pnl_amount as rupee
 
 STOP_MAX_LOSS: Final = "max_loss_pct"
@@ -30,6 +31,8 @@ TRIGGER_MARGIN: Final = "T-16"
 STOP_TRIGGERS: Final = frozenset({TRIGGER_MAX_LOSS, TRIGGER_MARGIN})
 #: the plan's time exit ("Clock time reached", ADR-330 (7)): its alert kind is plan_time_exit, not a stop line
 TRIGGER_TIME_EXIT: Final = "T-10b"
+#: ADR-351: the rule id of the "date has passed" alert when no rule of the plan is the time exit alone
+MISSED_EXIT_RULE: Final = "plan.time_exit"
 
 #: ADR-330 (5): the plan's rupee levels (whole trade, before charges). Rule ids like the 2x-credit line; the guards
 #: hold the typed level as decimal text. A hit raises an alert and nothing more.
@@ -141,7 +144,7 @@ PLAN_EXIT_RULES: Final = frozenset({*LOSS_STOP_RULES, TRIGGER_PROFIT_PCT, RUPEE_
 
 def is_plan_exit_rule(rule_id_: object) -> bool:
     """A plan exit by its fixed rule id (``PLAN_EXIT_RULES``). Pure."""
-    return isinstance(rule_id_, str) and rule_id_ in PLAN_EXIT_RULES
+    return leg_rules.named_in(rule_id_, PLAN_EXIT_RULES) is not None  # ADR-360 (8): or a leg's own id of one
 
 
 def _ids_naming(body: object, triggers: frozenset[str], fixed: frozenset[str]) -> frozenset[str]:
@@ -169,17 +172,39 @@ def plan_exit_rule_ids(body: object) -> frozenset[str]:
     ``gate_readings``: fast path, quiet-time, paused-candle), the daily cap (``cap_scope.cap_exempt``), the
     store's restart count (``cap_scope.count_capped``) and the F-71 entry hold (``playbook_eval.never_held``) read.
     An unreadable body -> the fixed set (never fewer). Pure."""
-    return _ids_naming(body, PLAN_EXIT_TRIGGERS, PLAN_EXIT_RULES)
+    missed = frozenset({MISSED_EXIT_RULE}) if MISSED_EXIT_RULE in time_exit_rule_ids(body) else frozenset()
+    return _ids_naming(body, PLAN_EXIT_TRIGGERS, PLAN_EXIT_RULES) | missed
+
+
+def combined_time_exit_rule_ids(body: object) -> frozenset[str]:
+    """ADR-351: the rules that name T-10b together with another trigger. Their alerts are their own conditions: raised,
+    told and closed as any other rule's, never under the time exit's date-time identity. Pure."""
+    return frozenset(i for i, m in _time_exit_rules(body) if any(x != TRIGGER_TIME_EXIT for x in m))
+
+
+def _time_exit_rules(body: object) -> list[tuple[str, list]]:
+    rules = body.get("rules") if isinstance(body, Mapping) else None
+    named = [(r.get("id"), r.get("any_of") or r.get("all_of")) for r in (rules if isinstance(rules, list) else ())
+             if isinstance(r, Mapping)]
+    return [(i, m) for i, m in named if isinstance(i, str) and isinstance(m, list) and TRIGGER_TIME_EXIT in m]
+
+
+def time_exit_rule_ids(body: object) -> frozenset[str]:
+    """ADR-351: the rule id(s) a missed time exit is told under: the plan's rules that are T-10b alone; when T-10b is
+    only inside combined rules, ``MISSED_EXIT_RULE``; none when no rule names it. Pure."""
+    named = _time_exit_rules(body)
+    alone = frozenset(i for i, m in named if all(x == TRIGGER_TIME_EXIT for x in m))
+    return alone or (frozenset({MISSED_EXIT_RULE}) if named else frozenset())
 
 
 def is_plan_exit(rule_id_: object, exits: frozenset[str] = frozenset()) -> bool:
     """A plan exit: in the fixed set, or in ``exits`` (``plan_exit_rule_ids`` of the plan). Pure."""
-    return is_plan_exit_rule(rule_id_) or (isinstance(rule_id_, str) and rule_id_ in exits)
+    return is_plan_exit_rule(rule_id_) or leg_rules.named_in(rule_id_, exits) is not None
 
 
 def is_loss_stop(rule_id_: object, stops: frozenset[str] = frozenset()) -> bool:
     """A loss stop: in the fixed set, or in ``stops`` (``loss_stop_rule_ids`` of the plan). Pure."""
-    return is_stop_rule(rule_id_) or (isinstance(rule_id_, str) and rule_id_ in stops)
+    return is_stop_rule(rule_id_) or leg_rules.named_in(rule_id_, stops) is not None
 
 
 __all__ = [

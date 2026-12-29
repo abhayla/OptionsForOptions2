@@ -58,6 +58,7 @@ from ofo.adjustment.approaches import (
     Position,
     PositionLeg,
     planned_price,
+    split_variant,
 )
 from ofo.adjustment.preferences import CompareView
 from ofo.charges import ChargeRates
@@ -627,7 +628,10 @@ def _single(legs: Sequence[PositionLeg]) -> bool:
 def column_order(ids: Sequence[str]) -> list[str]:
     """AC-4: "No change" first, then the catalogue order; never sorted by how many rows a column leads."""
     last = len(APPROACH_IDS)
-    return sorted(ids, key=lambda a: (a != NO_CHANGE, APPROACH_IDS.index(a) if a in APPROACH_IDS else last))
+    def place(a: str) -> int:  # a side variant (ADR-361 (6)) sits where its approach does
+        base = split_variant(a)[0]
+        return APPROACH_IDS.index(base) if base in APPROACH_IDS else last
+    return sorted(ids, key=lambda a: (a != NO_CHANGE, place(a)))
 
 
 def _curve_levels(ctx: Context, cols: Sequence[Column]) -> list[Decimal]:

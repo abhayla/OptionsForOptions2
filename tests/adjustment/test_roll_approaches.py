@@ -160,3 +160,40 @@ def test_the_alert_fires_at_its_own_value_so_a_strike_exactly_on_it_is_not_clear
     lines = AlertLines(percent=D("0.5"), delta=D("0.30"))
     assert not lines.clear_distance(D("20100"), D("20000")) and lines.clear_distance(D("20101"), D("20000"))
     assert not lines.clear_delta(D("0.30")) and lines.clear_delta(D("-0.29")) and lines.clear_delta(None)
+
+
+# ---- ADR-360 (6): the new leg's own expiry picks the weekly or monthly setting (A-04 into a monthly expiry) --------
+
+def _split_cfg(code: str, weekly: str, monthly: str):
+    field = "roll_percent_from_market" if code == "market_percent" else "target_short_delta"
+    return replace(CFG, roll_basis=replace(CFG.roll_basis, code=code),
+                   **{field: {"weekly": D(weekly), "monthly": D(monthly)}})
+
+
+def _opened(built):
+    return {(t.action, t.strike) for t in built.trades if t.expiry == N17}
+
+
+@pytest.mark.parametrize(("code", "weekly", "monthly"), [("market_percent", "0.5", "2"),
+                                                         ("target_delta", "0.40", "0.25")])
+def test_a04_into_a_monthly_expiry_reads_the_monthly_setting(code, weekly, monthly):
+    """A weekly condor rolled into a monthly expiry: the strike is the monthly number's, never the weekly one's."""
+    position, chain, spot = adj02()
+    position = replace(position, expiry_kind="weekly", expiry_kinds={N9: "weekly", N17: "monthly"})
+    built = build_approach(position, chain, spot, "A-04", _split_cfg(code, weekly, monthly))
+    assert built.refusal is None, built.refusal
+    assert built.step_value == D(monthly)
+    assert _opened(built) == _opened(build_approach(position, chain, spot, "A-04", _split_cfg(code, monthly, monthly)))
+    assert _opened(built) != _opened(build_approach(position, chain, spot, "A-04", _split_cfg(code, weekly, weekly)))
+    # a roll inside the weekly expiry still reads the weekly number
+    assert build_approach(position, chain, spot, "A-05", _split_cfg(code, weekly, monthly)).step_value in (D(weekly), None)
+
+
+@pytest.mark.parametrize("code", ["market_percent", "target_delta"])
+@pytest.mark.parametrize("stated", [{N9: "weekly"}, {N9: "weekly", N17: ""}])
+def test_a04_into_an_expiry_of_unknown_kind_is_refused_never_the_weekly_number(code, stated):
+    position, chain, spot = adj02()
+    position = replace(position, expiry_kind="weekly", expiry_kinds=stated)
+    built = build_approach(position, chain, spot, "A-04", _split_cfg(code, "0.30", "0.30"))
+    assert built.refusal is not None and "cannot be rolled" in built.refusal
+    assert built.trades == ()

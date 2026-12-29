@@ -22,6 +22,9 @@ async def test_core_paper_condor_a04_spot_moves_are_estimated_numbers(scn, scena
     ctx = ctx_in_force(MarketContext(prov, lambda: at, RATE), DEFAULTS)
     market = await adjustment_readers.read_market(tracked, ctx)
     spot = resolve_spot(market.feed, None, market.last_close, now=market.now, windows=ctx.feed_windows)
+    later_listed = {x.expiry for x in market.chain}  # ADR-360: the screen's read states each expiry's own kind
+    assert set(market.expiry_kinds) == later_listed | {x.expiry for x in tracked.position.legs}
+    assert all(k in ("weekly", "monthly") for k in market.expiry_kinds.values()), market.expiry_kinds
     basis = adjustment_check.basis_in_force(None, None, None)
     built, priced = priced_approach("A-04", tracked, market, spot.value, RATES, PREFS.approach, roll_basis=basis,
         alerts={})

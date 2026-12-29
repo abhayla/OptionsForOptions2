@@ -1308,14 +1308,15 @@ class TemplateText(SlotType):
 def _registry_texts() -> frozenset[str]:
     from ofo import settings as registry_mod
 
-    return frozenset(text for s in registry_mod.registry().values() for text in (s.label, s.what_it_changes, s.group))
+    return frozenset(text for s in registry_mod.registry().values()
+                     for text in (s.label, s.what_it_changes, s.group, *(words for _, words in s.choices)))
 
 
 _RISK_FREE_RATE_TERM = re.compile(r"risk-free (?:interest )?rate", re.IGNORECASE)
 
 
 class RegistryText(SlotType):
-    """A group name, label or "what it changes" line of the settings registry (REQ-167 AC-1; ``registry.json`` is
+    """A group name, label, choice words or "what it changes" line of the settings registry (REQ-167 AC-1; ``registry.json`` is
     code-reviewed data). Any string the registry does not hold is refused, and a held one is re-checked against the
     wording rules, so a route cannot pass its own sentence."""
 
@@ -1877,10 +1878,30 @@ _EXPLANATIONS: tuple[ExplanationTemplate, ...] = (
     # ADR-330 (7), 27 Nov 10:28 (pending owner read): the alert of the PLAN's own time exit names it as such
     ExplanationTemplate("adjust_condition_line_plan_time_exit", "values_seen",
                         "Time exit reached: the plan's time exit is {threshold}", {"threshold": ClockTime}),
+    # ADR-351 (wording pending owner read): the plan's dated time exit whose day passed before any check saw it
+    ExplanationTemplate("adjust_condition_line_time_exit_passed", "values_seen",
+                        "Time exit date has passed: your plan's time exit was {threshold} on {day}. "
+                        "The trade is still open.",
+                        {"threshold": ClockTime, "day": Date}),
+    # ADR-351 (wording pending owner read): the plan watch names the planned time before it is reached
+    ExplanationTemplate("adjust_condition_line_time_exit_on", "values_seen", "Time exit at {threshold} on {day}",
+                        {"threshold": ClockTime, "day": Date}),
+    ExplanationTemplate("adjust_condition_line_time_exit_expiry", "values_seen",
+                        "Time exit at {threshold} on expiry day", {"threshold": ClockTime}),
     # D-58 (pending owner read): after an adjustment the T-01 line says which side is tested (its short is nearer spot)
     *_quiet_templates(),  # item 88: the watched lines' own neutral words
     ExplanationTemplate("adjust_condition_side_put", "values_seen", "{line} (put side tested)", {"line": Explained}),
     ExplanationTemplate("adjust_condition_side_call", "values_seen", "{line} (call side tested)", {"line": Explained}),
+    ExplanationTemplate("adjust_condition_side_both", "values_seen", "{line} (both sides equally near)",
+                        {"line": Explained}),
+    # ADR-360 (8): on a trade whose sold legs have two expiries each line says which sold leg it is about
+    ExplanationTemplate("adjust_condition_leg_expiry", "values_seen", "{line} (sold leg expiring {day})",
+                        {"line": Explained, "day": Date}),
+    # ADR-361 (6): a one-side approach offered for both sides
+    ExplanationTemplate("adjust_approach_tied_call", "values_seen",
+                        "{name}: call side (both sides are equally near the index)", {"name": Explained}),
+    ExplanationTemplate("adjust_approach_tied_put", "values_seen",
+                        "{name}: put side (both sides are equally near the index)", {"name": Explained}),
     # Lane O 27 Nov, item 2 (pending owner read): an alert row whose record has no worded condition shows the rule's kind
     # and its figures, never the trade's name alone
     ExplanationTemplate("alert_rule_fallback_valued", "values_seen", "{label}: {value} (rule {threshold})",

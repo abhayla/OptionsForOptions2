@@ -220,7 +220,7 @@ async def test_the_stored_kind_is_the_one_rule_over_the_stored_catalogue(monkeyp
     monkeypatch.setattr(route, "scenario_mode", type("S", (), {"current": staticmethod(lambda: None)}))
     leg_day, other = datetime.date(2026, 12, 29), datetime.date(2026, 12, 3)
     tracked = type("T", (), {"position": type("P", (), {
-        "underlying": "NIFTY", "legs": (type("L", (), {"expiry": leg_day})(),)})()})()
+        "underlying": "NIFTY", "legs": (type("L", (), {"expiry": leg_day, "side": "SELL"})(),)})()})()
 
     def stored(entries):
         async def load(db, _name):

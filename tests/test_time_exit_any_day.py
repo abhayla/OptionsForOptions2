@@ -60,9 +60,10 @@ def test_after_the_time_same_day_stays_met(hhmm):
     assert isinstance(r, Flag) and r.threshold == "15:15"
 
 
-def test_next_day_after_the_date_passed_is_not_met():
-    ev = _run(today=datetime.date(2026, 11, 26), hhmm="15:20", time_exit=_on("2026-11-25"))
-    assert not isinstance(_t10b(ev), Flag)
+def test_next_trading_day_after_the_date_passed_is_met():
+    """ADR-351: the date has passed, so the next trading day's check is met, before the clock time too."""
+    ev = _run(today=datetime.date(2026, 11, 26), hhmm="09:20", time_exit=_on("2026-11-25"))
+    assert isinstance(_t10b(ev), Flag)
 
 
 def test_a_date_before_its_day_is_not_met_even_after_the_time():
@@ -97,7 +98,7 @@ def test_plan_time_beats_the_playbook_stage_time_on_expiry(te):
 @pytest.mark.parametrize("te", _SHAPES)
 def test_a35_agrees_with_the_evaluator(te):
     sc = load("ADJ-14")
-    pos = SimpleNamespace(today=EXPIRY, legs=[SimpleNamespace(expiry=EXPIRY)])
+    pos = SimpleNamespace(today=EXPIRY, legs=[SimpleNamespace(expiry=EXPIRY, side="SELL")])  # ADR-360: reads the side
     at = {h: replace(state_of(sc), today=EXPIRY, expiry=EXPIRY, hhmm=h) for h in ("14:40", "15:15")}
     early, on_time = (exit_inputs(body_of(sc), {"time_exit": te}, at[h]) for h in ("14:40", "15:15"))
     assert early.time_exit == on_time.time_exit == "15:15"

@@ -19,7 +19,7 @@ LABEL, UNIT = "Spot within this % of a short strike", "%"
 def test_the_nearest_short_names_the_side():
     assert pe.nearest_short_side(D("25640"), SHORTS) == "PE"
     assert pe.nearest_short_side(D("25760"), SHORTS) == "CE"
-    assert pe.nearest_short_side(D("25700"), SHORTS) == "CE"  # a tie is the call side, as in approaches.tested_side
+    assert pe.nearest_short_side(D("25700"), SHORTS) == "both"  # ADR-361 (6): a tie names neither side
 
 
 @pytest.mark.parametrize("shorts", [(), (pe.ShortLeg(D("25600"), None, None, None),),

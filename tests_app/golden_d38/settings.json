@@ -1232,6 +1232,22 @@
      "what_it_changes": "How far from the market, in percent of the index level, a roll places the new short strike on a monthly expiry when the roll basis is 'Distance from the market'; each user can set their own."
     },
     {
+     "default": "1",
+     "earlier_values": [],
+     "effective_from": null,
+     "group": "Adjustment defaults",
+     "is_default": true,
+     "key": "adjustments.two_expiry_day_basis",
+     "label": "Expiry-day limits on a trade with two expiries",
+     "max": "2",
+     "min": "1",
+     "set_by": null,
+     "type": "integer",
+     "unit": "choice",
+     "value": "1",
+     "what_it_changes": "Which expiry day applies to a trade whose sold legs expire on different days."
+    },
+    {
      "default": "3",
      "earlier_values": [],
      "effective_from": null,

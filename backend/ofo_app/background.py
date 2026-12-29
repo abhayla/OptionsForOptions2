@@ -131,7 +131,7 @@ from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import Any, Final
 
-from ofo.adjustment import alert_gate, alert_presets, gate_readings, level_watch, monitor_pause
+from ofo.adjustment import alert_gate, alert_presets, gate_readings, leg_rules, level_watch, monitor_pause
 from ofo.adjustment import playbook_eval as pe
 from ofo.adjustment import stop_lines as sl
 from ofo.adjustment.preferences import Preferences
@@ -559,7 +559,9 @@ def market_inputs(watched: Watched, read: PriceRead, shared: FeedScope, now: dat
                         fwd, leg_ivs, index_day_open(read.day, now),
                         carry_gap_pct=values.get(settings_calc.CARRY_GAP_PERCENT),  # absent -> no figures, named reason
                         s02_delta_per_lot=values.get(settings_calc.SITUATION_NET_DELTA_PER_LOT),  # absent: not checked
-                        s12_percent=values.get(settings_calc.SITUATION_BIG_WIN_PERCENT), regime=watched.regime)
+                        s12_percent=values.get(settings_calc.SITUATION_BIG_WIN_PERCENT), regime=watched.regime,
+                        expiry_kinds={e: expiry_kind_of(e, read.listed, read.futures, scenario_mode.current())
+                                      for e in {x.expiry for x in position.legs} | ({later} - {None})})
 
 
 def background_state(watched: Watched, read: PriceRead, shared: FeedScope, now: datetime.datetime,  # noqa: PLR0913
@@ -936,6 +938,8 @@ def record_fields(e: alert_gate.Opened | alert_gate.Escalated | alert_gate.Held)
         t19 = {"approach": DAY_APPROACH_SEPARATOR.join(rv.approaches)}
     if rv is not None and rv.carry is not None:  # the carry check's content (GC-IC1 1b)
         t19 = {**t19, "carry": check.carry_record(rv.carry)}
+    if flag is not None and (passed := check.passed_time_exit_line(w.body, flag)) is not None:
+        label = str(passed)  # ADR-351: a time-rule record's line is its label, so it says the date has passed
     return RecordFields(trigger, ev.stage_name, flag.stage_name if flag is not None else ev.stage_name, cmp, label,
                         unit, None if rv is None else rv.beyond, _count_of(w.tracked),
                         {**t19, **target_record(trigger or "", ctx.state)})
@@ -1006,9 +1010,17 @@ class DbGateStore:
                                                         trigger_id=f.trigger, stage=f.stage_name, value=value,
                                                         threshold=threshold, reason=e.reason)
                     continue
-                rec = await actionable_alerts.raise_actionable(
-                    db, w.user_ref, w.strategy_id, e.rule_id, kind_of(_trigger_of_kind(e.rule_id, f.trigger)),
-                    at=e.at, value=value,
+                kind = kind_of(_trigger_of_kind(e.rule_id, f.trigger))
+                # ADR-351: only the time exit's OWN rule is told by date-time. A combined rule led by the time exit
+                # takes the same path as every other rule, so what was told before never silences its loss stop
+                own_exit = kind == "plan_time_exit" and e.rule_id in sl.time_exit_rule_ids(w.body)
+                since = check.time_exit_since(w.body) if own_exit else None
+                raise_it = (functools.partial(actionable_alerts.raise_actionable, kind=kind) if since is None
+                            else functools.partial(actionable_alerts.raise_time_exit, since=since,
+                                                   words=f.label,
+                                                   combined=sl.combined_time_exit_rule_ids(w.body)))  # ADR-351
+                rec = await raise_it(
+                    db, w.user_ref, w.strategy_id, e.rule_id, at=e.at, value=value,
                     threshold=threshold, trigger_id=f.trigger, stage=f.stage, group=gate_group(w.strategy_id, e.at),
                     source=source, cmp=f.cmp, label=f.label, unit=f.unit, worse=e.worse, beyond=f.beyond,
                     limit=_quantized(e.limit),
@@ -1870,8 +1882,8 @@ class Worker:
         scn = scenario_mode.current()
         state = check.with_entry_iv(scn, state, w.tracked.position, w.entry_facts)  # T-11, same choice as the baseline
         base = check.entry_baseline(scn, state, w.tracked.position, w.entry_facts, marker,
-                                    w.basket_facts.get(marker))
-        ev = pe.evaluate(w.body, state, known, base, gap_until=prefs.gap_until)
+                                    w.basket_facts.get(marker), check.known_rules(known, stored))
+        ev = pe.evaluate(w.body, state, known, base, gap_until=prefs.gap_until, legs_apart=check.legs_apart(stored))
         self._count_outcomes(ev, sid)
         if memory is not None and _write_key(ev) == self._written.get(sid):
             return ev  # nothing a write would change (rule memory, flagged ids, clear ids): no DB call
@@ -1959,8 +1971,9 @@ class Worker:
         sid = w.strategy_id
         self._rule_values[sid] = {rid: v for rid, (_spec, v) in sampled.items()
                                   if isinstance(v, Decimal) and v.is_finite()}
-        checked = {rid for rid, (_spec, v) in sampled.items() if v is not None}
-        if state.days_left is None and not checked & sl.plan_exit_rule_ids(w.body):
+        exits = sl.plan_exit_rule_ids(w.body)
+        exit_checked = any(v is not None and sl.is_plan_exit(rid, exits) for rid, (_spec, v) in sampled.items())
+        if state.days_left is None and not exit_checked:
             self.status[sid] = MonitoringStatus.PAUSED
             self.paused_reason[sid] = PriceState.EXPIRY_KIND_UNKNOWN
             self._owed[sid] = PriceState.EXPIRY_KIND_UNKNOWN  # FE3 F1: kept until a check finds an exit that can run
@@ -2006,6 +2019,14 @@ class Worker:
         if paused is not None:  # a pause since the last step: the candle it fell in has no close (finding 2)
             state = alert_gate.pause(state, paused)
             self._gate[sid] = state  # kept even when the step below fails to write
+        since = check.time_exit_since(w.body)
+        if since is not None and now >= since:  # ADR-351: the date-time is the alert's identity, never the rule
+            for rule_id in sl.time_exit_rule_ids(w.body):
+                # ADR-358 "Stay quiet": the passed day is never a new mark, so an open row is left as it was
+                own = None if self._user_values_read is None else self._user_values.get(w.user_ref)
+                tells = not check.missed_exit_quiet(own, w.strategy_layer)
+                mark = f"{since.isoformat()} {tells and now.astimezone(IST).date() > since.date()}"
+                state = alert_gate.rearm_for(state, rule_id, mark)
         hold = alert_gate.entry_period_end(getattr(w.tracked, "entered_at", None))  # ADR-330 (47)
         new, events = alert_gate.step(state, now=now, preset=preset, readings=readings, entry_hold_until=hold)
         self._gate[sid] = new
@@ -2043,7 +2064,7 @@ class Worker:
         told = self._silence_told.setdefault(sid, {})  # rule -> the reason already logged
         loss = sl.loss_stop_rule_ids(w.body) | self._SILENCE_EXTRA_RULES
         spoken = {e.rule_id for e in events if hasattr(e, "rule_id")}
-        for rule_id in sorted(loss & readings.keys()):
+        for rule_id in sorted(r for r in readings if leg_rules.named_in(r, loss) is not None):
             spec, value = readings[rule_id]
             why = None if rule_id in spoken else alert_gate.silent_reason(
                 state, rule_id, spec, value, now=now, cooldown=cooldown, entry_hold_until=hold)
