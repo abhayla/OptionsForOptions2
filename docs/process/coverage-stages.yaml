@@ -507,6 +507,8 @@ decisions:
   ADR-343: S6.7         # proposed: a leg stop on the profit side is saved with a warning (#840)
   ADR-344: S6.7         # proposed: exit risk names only the sold legs that lose cover
   ADR-355: S6.7         # proposed: a reached held stop waits while its quantity is open
+  ADR-345: S6.7         # proposed: defaults of the close-its-wing stop (ADR-257)
+  ADR-358: S6.7       # a choice two users could make differently is a Preference; twelve condor settings (proposed)
   ADR-359: S6.7         # accepted: a closed leg closes its other stop alerts
 
 questions:
@@ -922,6 +924,7 @@ issues:
   "#934": S6.7  # deferred: Live data sockets do not check which website is connecting
   "#935": 4b  # deferred: A delisted contract in a running strategy does not raise a reconciliation block (ADR-058, ADR-018)
   "#955": S6.7  # deferred: a changed admin default or a deleted playbook is not checked against the roll settings (ADR-331)
+  "#1002": S6.7  # deferred: stop-closes-hedge and condor-by-delta cases left after two checks
   "#973": S6.7  # deferred: Live Strategies shows Max Loss from plan prices for app-placed real trades
   "#985": S6.1  # parked: kept unsaved strategy can be lost or duplicated across two tabs (PR 983, fifth build)
   "#989": S6.4  # shutting down mid-statement can leave a database lock held about 30 s (PR 970)

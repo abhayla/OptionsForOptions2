@@ -69,6 +69,7 @@ NOT_MONEY_ON_MAIN_WHY: dict[str, str] = {
     "backend/ofo/history/store.py": 'counts bars (sum of 1s over self._bars.values()), not money',
     "backend/ofo/range/pick_lists.py": 'snaps a strike or index level to a step; points, not rupees',
     "backend/ofo/reconciliation/compare.py": 'adds a contract quantity (units), not money',
+    "backend/ofo/strategy/condor_placement.py": 'SD multiple x one SD in index points (ADR-262); points, not rupees',
     "backend/ofo/strategy/guard.py": 'sign of a number (-1/0/1)',
     "backend/ofo/strategy/leg_edit.py": 'strike width and index-to-strike distance (REQ-078 AC-4); points, not rupees',
     "backend/ofo/strategy/linear.py": 'exact linear algebra over generic coefficients/values',
@@ -92,6 +93,9 @@ NOT_MONEY_ON_MAIN: dict[str, tuple[str, ...]] = {
     ),
     "backend/ofo/reconciliation/compare.py": (
         'expected[contract] = expected.get(contract, 0) + value',
+    ),
+    "backend/ofo/strategy/condor_placement.py": (
+        'away = value * sd_points',
     ),
     "backend/ofo/strategy/guard.py": (
         'return (value > 0) - (value < 0)',

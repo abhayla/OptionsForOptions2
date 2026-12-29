@@ -222,6 +222,8 @@ async def read_settings(db: Db) -> SettingsOut:
     forced, hist, now = await _read_all(db)
     groups: dict[str, list[SettingOut]] = {}
     for key, s in registry_mod.registry().items():
+        if not s.offered:  # ADR-358: not offered until its behaviour exists
+            continue
         groups.setdefault(s.group, []).append(_setting_out(key, forced.get(key), hist[key], now))
     return SettingsOut(groups=[GroupOut(name=_words(g), settings=items) for g, items in groups.items()],
                        charges=await _charges(db, _ist_day(now)))
@@ -362,11 +364,16 @@ async def add_charge_rate_set(body: ChargesIn, db: Db, admin: Admin) -> object:
     return out
 
 
+def _offered(key: str) -> bool:
+    found = registry_mod.registry().get(key)
+    return found is not None and found.offered
+
+
 @router.post("/api/settings/{key}/reset", response_model=SettingOut)
 async def reset_setting(key: str, body: ResetIn, db: Db,
                         admin: Admin) -> object:
     """Reset to default is a NEW row holding the registry default, effective now; nothing is deleted."""
-    if key not in registry_mod.registry():
+    if not _offered(key):
         return respond(RefusedOut(reason=render_explanation("settings_refused_unknown")), 404)
     default = registry_mod.plain(registry_mod.registry()[key].default)
     return await _write(db, key, default, effective_from=None, note=body.note, admin=admin)
@@ -376,7 +383,7 @@ async def reset_setting(key: str, body: ResetIn, db: Db,
 async def change_setting(key: str, body: SetIn, db: Db,
                          admin: Admin) -> object:
     """Change one setting from ``effective_from`` (default now); the registry refuses a wrong value with its reason."""
-    if key not in registry_mod.registry():
+    if not _offered(key):
         return respond(RefusedOut(reason=render_explanation("settings_refused_unknown")), 404)
     return await _write(db, key, body.value, effective_from=body.effective_from, note=body.note, admin=admin)
 

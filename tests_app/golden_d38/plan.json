@@ -132,6 +132,48 @@
    "value": "2.0"
   },
   {
+   "key": "adjustments.stop_closes_wing",
+   "reason": null,
+   "source": "default",
+   "value": "1"
+  },
+  {
+   "key": "adjustments.condor_method",
+   "reason": null,
+   "source": "default",
+   "value": "1"
+  },
+  {
+   "key": "adjustments.condor_delta_target",
+   "reason": null,
+   "source": "default",
+   "value": "0.20"
+  },
+  {
+   "key": "adjustments.condor_sd_multiple",
+   "reason": null,
+   "source": "default",
+   "value": "1.0"
+  },
+  {
+   "key": "adjustments.condor_points",
+   "reason": null,
+   "source": "default",
+   "value": "100"
+  },
+  {
+   "key": "adjustments.condor_wing_nifty",
+   "reason": null,
+   "source": "default",
+   "value": "200"
+  },
+  {
+   "key": "adjustments.condor_wing_sensex",
+   "reason": null,
+   "source": "default",
+   "value": "500"
+  },
+  {
    "key": "adjustments.iron_fly_min_days",
    "reason": null,
    "source": "default",
