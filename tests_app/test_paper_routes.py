@@ -20,7 +20,7 @@ import pytest
 from ofo.charges import ChargeRates
 from ofo.charges.round_trip import round_trip_charges
 from ofo.engine.legs import Action, Instrument, Leg
-from ofo_app import actionable_alerts, paper_store
+from ofo_app import actionable_alerts, paper_store, playbook_store
 from ofo_app.routes.outcome import load_charge_rates
 from sqlalchemy import text
 from test_strategy_store import _client
@@ -774,6 +774,33 @@ async def test_a_full_exit_from_an_alert_reads_as_the_users_exit_in_history(db):
     assert rows[pressed]["answered_at"] == before["answered_at"] == answered.json()["answered_at"] is not None
     assert rows[other]["answer"] == "closed_by_system"
     assert rows[other]["closed_reason"].startswith("Closed by system: the trade closed at")
+
+
+async def test_an_alert_keeps_the_title_it_fired_with_after_the_book_is_flat(db, monkeypatch):
+    from ofo_app import adjustment_readers  # noqa: PLC0415 - the label's expiry read is the v1 owner's
+    app, stored, *_ = await _setup(db)
+    monkeypatch.setattr(adjustment_readers, "current_user_ref", lambda: stored.user_ref)
+    c0 = stored.saved.contract_ids[0]
+    await paper_store.place(db, stored.user_ref, stored.id, [_new(c0, "SELL", 65, "100.00")])
+    pressed = (await actionable_alerts.raise_actionable(db, stored.user_ref, stored.id, "T-06", "plan_loss_stop",
+                                                        at=AT, value=D("2"), threshold=D("1"), trigger_id="T-06",
+                                                        stage=None)).id
+    async with db.begin_nested():  # a row written before issue 759: no stored title
+        old = (await playbook_store.open_suggestion(db, stored.user_ref, stored.id, "T-09", trigger_id="T-09",
+                                                    stage=None, value=D("2"), threshold=D("1"),
+                                                    kind="plan_time_exit")).id
+
+    async def names(client) -> dict:
+        rows = [*(await client.get("/api/alerts/active")).json()["alerts"], *(await _history(client)).values()]
+        return {a["id"]: a["strategy_name"] for a in rows}
+
+    async with _client(app) as c:
+        before = await names(c)
+        assert ", " in before[pressed]  # "(#<id>, <day month>)"
+        await paper_store.place(db, stored.user_ref, stored.id, [_new(c0, "BUY", 65, "80.00", "exit")])
+        after = await names(c)
+    assert after[pressed] == before[pressed]
+    assert after[old] != before[old] and after[old].endswith(f"(#{stored.id})")  # no stored title: worded when read
 
 
 async def test_a_refused_exit_from_an_alert_leaves_the_alert_open(db):

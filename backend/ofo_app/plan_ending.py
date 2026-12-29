@@ -24,7 +24,7 @@ from ofo.tracking.plan_final import NOT_SHOWN, Ending, PlanLevels, plan_final_li
 
 from ofo_app import adjustment_check as check
 from ofo_app import adjustment_readers as readers
-from ofo_app import paper_store, playbook_store, tracked_contracts
+from ofo_app import exit_alert_link, paper_store, playbook_store, tracked_contracts
 from ofo_app import settings_in_force as sif
 
 _ENDING: dict[str, Ending] = {"exit": "exit", "stop": "stop", "settle": "settle"}
@@ -127,6 +127,10 @@ async def plan_final_text(db: Any, user_ref: str, strategy_id: int, orders: Sequ
     """The line for a fully closed book (the caller decides it is closed)."""
     plan = await playbook_store.plan_for(db, user_ref, strategy_id)
     ending, at = closing_order(orders)
+    if ending == "exit":
+        closer = [o for o in orders if o.order.kind in paper_store.REDUCING_KINDS and o.order.placed_at == at][-1]
+        if await exit_alert_link.followed_plan_alert(db, strategy_id, closer.id):
+            ending = "exit_after_alert"
     if plan is None:
         return plan_final_line(None, ending, at, today)
     base = sif.stop_base_from_json(plan.stop_base)

@@ -4,6 +4,9 @@ Spec basis (quoted): "Alert titles and lists carry the trade's number and expiry
 Condor (#172, 1 Dec)'." The expiry is the NEAREST among the strategy's open legs (Lane P's rule,
 ``adjustment_readers.nearest_expiry``, paper or real book); no open leg, or a book that cannot be read, prints only the
 number ('(#172)'); a strategy with no name shows 'Strategy <id>'. The year is not printed. Text only.
+
+Issue 759: a new alert row keeps the label it fired with (``stored``, first timeline entry ``title``, which the guard
+never lets change); ``of_alerts`` shows that one, and works it out when read only for a row that has none.
 """
 from __future__ import annotations
 
@@ -11,10 +14,13 @@ import logging
 from collections.abc import Sequence
 from typing import Any
 
-from ofo.errors.explanations import ExplanationText, render_explanation
+from ofo.errors.explanations import ExplanationText, render_explanation, restore_explanation
 from ofo.strategy import stored_form as sf
+from sqlalchemy import text
 
 log = logging.getLogger(__name__)
+_NAME = text("SELECT name FROM public.strategies WHERE id = :id AND user_ref = :user_ref AND deleted_at IS NULL")
+_TEMPLATES = ("alert_strategy_label", "alert_strategy_label_no_expiry")
 _MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
 
 
@@ -49,3 +55,32 @@ async def labels(conn: Any, rows: Sequence[tuple[int, str | None]]) -> dict[int,
                     else render_explanation("alert_strategy_label", name=shown, number=sid, day=expiry.day,
                                             month=_MONTHS[expiry.month - 1]))
     return out
+
+
+async def stored(conn: Any, user_ref: str, strategy_id: int) -> str | None:
+    """The label to keep on an alert row that is firing now. None (the read failed, or not this user's trade): the row
+    keeps no title and is worded when read, as before; an alert is never lost for its title."""
+    try:
+        async with conn.begin_nested():
+            row = (await conn.execute(_NAME, {"id": strategy_id, "user_ref": user_ref})).one_or_none()
+            return None if row is None else str((await labels(conn, [(strategy_id, row.name)]))[strategy_id])
+    except Exception:  # noqa: BLE001 - the same rule as ``labels``: a label never stops an alert
+        log.warning("alert label of strategy %s not stored", strategy_id, exc_info=True)
+        return None
+
+
+def _kept(title: str | None) -> ExplanationText | None:
+    for template_id in _TEMPLATES if title is not None else ():
+        try:
+            return restore_explanation(template_id, title)
+        except ValueError:
+            continue
+    return None
+
+
+async def of_alerts(conn: Any, rows: Sequence[Any]) -> dict[int, ExplanationText]:
+    """alert id -> its title: the stored one, else (a row from before issue 759) ``labels`` of its trade now."""
+    out = {a.id: kept for a in rows if (kept := _kept(a.title)) is not None}
+    rest = [a for a in rows if a.id not in out]
+    now = await labels(conn, [(a.strategy_id, a.strategy_name) for a in rest])
+    return out | {a.id: now[a.strategy_id] for a in rest}

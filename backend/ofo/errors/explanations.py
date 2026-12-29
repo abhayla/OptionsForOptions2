@@ -2419,6 +2419,8 @@ _EXPLANATIONS: tuple[ExplanationTemplate, ...] = (
                         {"stop": Explained, "target": Explained}),
     ExplanationTemplate("plan_final_no_plan", "values_seen", "No plan was set for this trade.", {}),
     ExplanationTemplate("plan_final_how_exit", "values_seen", "your exit", {}),
+    # issue 822 / ADR-330 (57), (78)(b) (pending owner read): the exit was started from a plan alert (stored link)
+    ExplanationTemplate("plan_final_how_exit_after_alert", "values_seen", "your exit from a plan alert", {}),
     ExplanationTemplate("plan_final_how_stop", "values_seen", "your stop", {}),
     ExplanationTemplate("plan_final_how_settle", "values_seen", "expiry settlement", {}),
     ExplanationTemplate("plan_final_end_at", "values_seen", "Closed by {how} at {time}.",
