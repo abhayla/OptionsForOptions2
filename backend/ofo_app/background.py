@@ -2211,7 +2211,24 @@ class Worker:
             _keep_recent(self.errors, (sid, type(exc).__name__))
             self.gate_writes_failed += 1
             return False
-        retry = getattr(opened, "retry", ())
+        progressed = self._after_write(sid, queue, batch, getattr(opened, "retry", ()))
+        self._forget_unwritten(sid, getattr(opened, "dropped", ()))
+        self._log_opportunities(batch.watched, opened)
+        later = {e.rule_id for b in self._gate_events.get(sid, ()) for e in b.events
+                 if isinstance(e, alert_gate.Opened)}
+        state = self._gate.get(sid)
+        # the gate's record carries its stored id, so a later dismiss matches by record (#639 item 2); a rule whose
+        # newer record is still queued gets that one's id when it is written
+        for rid, rec_id in (opened.items() if isinstance(opened, Mapping) else ()):
+            if state is not None and rid not in later:
+                state = alert_gate.with_record_id(state, rid, rec_id)
+        if state is not None:
+            self._gate[sid] = state
+        return progressed
+
+    def _after_write(self, sid: int, queue: collections.deque[GateBatch], batch: GateBatch, retry: tuple) -> bool:
+        """The written batch leaves its queue; ``retry`` events (the watches could not be read) stay queued. False =
+        only they are left, so this pass stops here for the strategy."""
         progressed = True
         if retry:  # the watches were not read: the rest was written; only these wait, ahead of the later events
             self._gate_fails[sid] = self._gate_fails.get(sid, 0) + 1
@@ -2231,18 +2248,6 @@ class Worker:
                 progressed = False
             elif not queue:
                 del self._gate_events[sid]
-        self._forget_unwritten(sid, getattr(opened, "dropped", ()))
-        self._log_opportunities(batch.watched, opened)
-        later = {e.rule_id for b in self._gate_events.get(sid, ()) for e in b.events
-                 if isinstance(e, alert_gate.Opened)}
-        state = self._gate.get(sid)
-        # the gate's record carries its stored id, so a later dismiss matches by record (#639 item 2); a rule whose
-        # newer record is still queued gets that one's id when it is written
-        for rid, rec_id in (opened.items() if isinstance(opened, Mapping) else ()):
-            if state is not None and rid not in later:
-                state = alert_gate.with_record_id(state, rid, rec_id)
-        if state is not None:
-            self._gate[sid] = state
         return progressed
 
     def _forget_unwritten(self, sid: int, dropped: Sequence[Any]) -> None:

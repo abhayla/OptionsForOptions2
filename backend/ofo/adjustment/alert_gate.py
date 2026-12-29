@@ -524,9 +524,8 @@ def unwritten(state: GateState, event: Event) -> GateState:
     rule = state.rule(event.rule_id)
     rec, hold = rule.record, rule.hold
     if isinstance(event, Held):
-        if hold is None or (hold.reason, hold.level) != (event.reason, event.level):
-            return state
-        return state.with_rule(event.rule_id, replace(rule, hold=None))
+        same = hold is not None and (hold.reason, hold.level) == (event.reason, event.level)
+        return state.with_rule(event.rule_id, replace(rule, hold=None)) if same else state
     if rec is None:
         return state
     if isinstance(event, Escalated):

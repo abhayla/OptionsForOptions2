@@ -119,7 +119,7 @@ def _with_t20_rule(scn):
     return lister
 
 
-async def _mid_candle(app_db_url, monkeypatch, style: str, rule: str = ABOVE_ID,  # noqa: F811, PLR0913
+async def _mid_candle(app_db_url, monkeypatch, style: str, rule: str = ABOVE_ID,  # noqa: F811
                       lister_for=None):
     """A worker of ``style`` with the watch at LEVEL, spot past it and sampled, the candle still running."""
     sid, scn, now, worker = await _ready(app_db_url, monkeypatch, lister_for=lister_for)
@@ -223,7 +223,7 @@ async def test_a_close_is_never_confirmed_after_the_plan_changed(app_db_url, mon
 async def test_a_watch_set_back_within_one_re_read_still_alerts(app_db_url, monkeypatch, cleared, away):  # noqa: F811
     """The writer drops the crossing (the watch was not there at its close); the gate forgets the record it opened, so
     the watch that is back before the re-read alerts at a later close."""
-    sid, scn, now, worker, base, end = await _mid_candle(app_db_url, monkeypatch, "intraday")
+    sid, _scn, now, worker, base, end = await _mid_candle(app_db_url, monkeypatch, "intraday")
     await _change(app_db_url, sid, away)
     await _advance(worker, now, int((end - now[0]).total_seconds()) + 5)
     assert await _watch_rows(app_db_url, sid, base) == []
@@ -236,7 +236,7 @@ async def test_a_watch_set_back_within_one_re_read_still_alerts(app_db_url, monk
 
 @pytest.mark.parametrize("new_level", [NEW_LEVEL, None], ids=["moved", "removed"])
 @pytest.mark.parametrize("reread", [True, False], ids=["re-read", "not-yet-re-read"])
-async def test_the_t20_rule_never_alerts_on_a_moved_or_removed_level(  # noqa: PLR0913
+async def test_the_t20_rule_never_alerts_on_a_moved_or_removed_level(
         app_db_url, monkeypatch, cleared, new_level, reread):  # noqa: F811 - the fixtures
     sid, scn, now, worker, base, end = await _mid_candle(app_db_url, monkeypatch, "intraday", "T-20", _with_t20_rule)
     await _change(app_db_url, sid, new_level)
@@ -260,7 +260,7 @@ async def _t01_count(engine, sid: int, since: int) -> int:
 
 
 @pytest.mark.parametrize("later_batch", [False, True], ids=["same-step", "later-step"])
-async def test_a_failing_watch_read_holds_back_no_other_alert(  # noqa: PLR0913
+async def test_a_failing_watch_read_holds_back_no_other_alert(
         app_db_url, monkeypatch, cleared, later_batch):  # noqa: F811 - the fixtures
     """The writer cannot read the watches (a real failed statement in its transaction): the other alerts are written,
     the watch crossing alone is kept and written once the read works."""
