@@ -4,10 +4,9 @@
 
 One line per decision, requirement and spec section. Read it before asking the owner anything; cite the ids you rely on in a `Spec basis:` line, or write `Spec basis: none (searched: <terms>)`.
 
-## Decisions (329)
+## Decisions (330)
 
-- Older decisions: 289 rows, ADR-1..ADR-302 (oldest first). Read spec/decisions/*.md, or find one by meaning: python tools/spec_similar.py . "<text>"
-- ADR-303 2026-11-13: Owner decision 2026-11-13 ~18:50-19:00 IST (question tool, picked "Paid in booked, close cost in un… [Fills the gap in ADR-263, which lists "total / bo…]
+- Older decisions: 290 rows, ADR-1..ADR-303 (oldest first). Read spec/decisions/*.md, or find one by meaning: python tools/spec_similar.py . "<text>"
 - ADR-304 2026-11-13: Decided by the assistant on 2026-11-13 under the owner's standing rule that strategy calls are the… [Extends ADR-252 (the plan Stop switches the stop…]
 - ADR-305 2026-11-13: Owner decision 2026-11-13 ~20:00 IST (chat, after the question was explained: "go with your recomme… [narrows ADR-304 (1): "any usable saved Target act…]
 - ADR-306 2026-11-13: Owner decision 2026-11-13 ~21:15 IST (question tool, picked "Make it add up (Recommended)"). [SPEC CHANGE: replaces the profit left / loss left…]
@@ -47,6 +46,7 @@ One line per decision, requirement and spec section. Read it before asking the o
 - ADR-351 2026-12-24: ACCEPTED (owner, 24 Dec 2026 13:30 IST, decision card), for this only: when a plan's time exit is m… [extends ADR-330 (7)]
 - ADR-354 2026-12-23: PENDING OWNER READ. [extends ADR-341, ADR-338, ADR-209]
 - ADR-358 2026-12-24: Status: proposed overall; the parts marked ACCEPTED are accepted. [extends ADR-245, ADR-264]
+- ADR-371 2026-12-24: PROPOSED (built, not yet answered by the owner): each condition of a rule joined by "or" has its ow… [extends ADR-330 (3); REQ-112 AC-7 reads "the same…]
 
 ## Requirements (161)
 

@@ -389,7 +389,7 @@ def test_any_of_rule_fires_when_one_member_fires():
     body["rules"] = [{"id": "R-2", "any_of": ["T-11", "T-01"]}]
     ev = evaluate(body, StrategyState(**{**s.__dict__, "spot": D("23400")}), {}, None)
     assert [(r.rule_id, r.trigger_id) for r in ev.results if not pe.is_situation_rule_id(r.rule_id) and not sl.is_stop_rule(r.rule_id)] == \
-        [("R-2", "T-01")]
+        [("cond.T-01", "T-01")]  # ADR-371: each condition of an "or" rule answers under its own id
 
 
 @pytest.mark.parametrize("limit", ["0.5", "0.50"])

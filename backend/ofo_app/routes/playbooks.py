@@ -24,6 +24,7 @@ from collections.abc import Callable, Mapping
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, Query
+from ofo.adjustment import conditions
 from ofo.adjustment import playbook_eval as pe
 from ofo.adjustment import playbook_stages as stages
 from ofo.adjustment.approaches import ROLL_MARKET_PERCENT
@@ -505,7 +506,7 @@ async def _read_one(row: Any, seams: _Seams, listed: Any, read: _Read) -> None:
 def _not_checked(row: Any, body: dict[str, Any]) -> dict[str, Any]:
     """A strategy of the type whose reads did not finish: every rule listed not checked, with the reason."""
     results = [pe.NotChecked(rule["id"], (rule.get("any_of") or rule["all_of"])[0], TEST_TIMED_OUT_CODE)
-               for rule in body.get("rules", [])]
+               for rule in conditions.split(body).get("rules", [])]  # ADR-371: the ids a read one answers with
     return {"strategy_id": row.id, "name": shown_name(row.name), "stage": {"name": None, "index": None},
             "withheld": None, "results": [result_out(r, None) for r in results]}
 

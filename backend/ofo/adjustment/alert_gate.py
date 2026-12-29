@@ -16,7 +16,7 @@ for the 5 minutes after entry (``entry_period_end``) and is then raised if still
 """
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field, replace
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal
@@ -63,6 +63,8 @@ class RuleSpec:
     #: ADR-330 (47): the rule is one of the plan's own exits under its own id (``stop_lines.is_plan_exit`` through
     #: ``gate_readings.readings``): it gets the stop fast path and the quiet-time and cap exemptions as a stop line does
     plan_exit: bool = field(default=False, compare=False)
+    #: ADR-371: the "or" rule this condition counts under for the daily limit (``conditions.cap_groups``); None = itself
+    group: str | None = field(default=None, compare=False)
 
 
 def _is_plan_exit(rule_id: str, spec: RuleSpec) -> bool:
@@ -214,6 +216,8 @@ class GateState:
     day: date | None = None
     opened_today: int = 0
     paused_at: datetime | None = None  # the latest pause seen: no candle containing it has a close (pause())
+    #: ADR-371: (group, rule id, records today): an "or" rule's conditions count as one rule towards the daily limit
+    counted: tuple[tuple[str, str, int], ...] = ()
 
     def rule(self, rule_id: str) -> _Rule:
         return dict(self.rules).get(rule_id, _Rule())
@@ -330,7 +334,7 @@ def _close(state: GateState, rule_id: str, pend: _Pending, preset: Preset,
            hold_until: datetime | None = None) -> tuple[GateState, list[Event]]:
     t, value, spec = pend.end, pend.value, pend.spec
     if state.day != t.date():
-        state = replace(state, day=t.date(), opened_today=0)
+        state = replace(state, day=t.date(), opened_today=0, counted=())
     level = _level(spec, value)
     rule, lapsed = _refresh(rule_id, _leveled(replace(state.rule(rule_id), pending=None), spec), pend, level, preset)
     state = state.with_rule(rule_id, rule)
@@ -364,9 +368,11 @@ def _decide(  # noqa: PLR0913 - one close's inputs
     threshold = spec.ladder[level] if spec.ladder else None
     reason = None
     stop = _is_plan_exit(rule_id, spec)
+    exempt = cap_exempt(rule_id, plan_exit=stop)
+    charged = not exempt and _takes_a_place(state, rule_id, spec.group)
     if t.time() <= preset.quiet_until and not stop:  # ADR-330 (47): a plan exit opens at once, quiet time or not
         reason = HELD_QUIET_TIME
-    elif state.opened_today >= preset.daily_cap and not cap_exempt(rule_id, plan_exit=stop):
+    elif charged and state.opened_today >= preset.daily_cap:
         reason = HELD_DAILY_LIMIT
     if reason is not None:
         if hold is not None and hold.reason == reason and level <= hold.level:
@@ -376,11 +382,45 @@ def _decide(  # noqa: PLR0913 - one close's inputs
                                                     spec.shown_threshold, threshold, spec.sample)]
     rule = replace(rule, record=_Record(level, threshold, t, ladder=_ladder_key(spec)), cleared=False, hold=None)
     state = state.with_rule(rule_id, rule)
-    if not cap_exempt(rule_id, plan_exit=stop):  # ADR-267: a watch / day rule is not counted against the cap
-        state = replace(state, opened_today=state.opened_today + 1)
+    if not exempt:  # ADR-267: a watch / day rule is not counted against the cap
+        state = replace(state, opened_today=state.opened_today + int(charged),
+                        counted=_counted(state, rule_id, spec.group))
     limit = spec.ladder[0] if spec.ladder else spec.shown_threshold
     return state, [Opened(rule_id, t, level, threshold, value, worse, spec.shown_value,
                                 spec.shown_threshold, limit, spec.sample)]
+
+
+def _takes_a_place(state: GateState, rule_id: str, group: str | None) -> bool:
+    """ADR-371: a record under an "or" rule takes a place of the daily limit only when its condition now has more
+    records today than every condition of that rule had."""
+    if group is None:
+        return True
+    of_group = {r: n for g, r, n in state.counted if g == group}
+    return of_group.get(rule_id, 0) >= max(of_group.values(), default=0)
+
+
+def _counted(state: GateState, rule_id: str, group: str | None) -> tuple[tuple[str, str, int], ...]:
+    if group is None:
+        return state.counted
+    counted = {(g, r): n for g, r, n in state.counted}
+    counted[group, rule_id] = counted.get((group, rule_id), 0) + 1
+    return tuple(sorted((g, r, n) for (g, r), n in counted.items()))
+
+
+def inherit(state: GateState, older: Mapping[str, tuple[str, ...]], new: Iterable[str]) -> GateState:
+    """ADR-371: a condition this gate has not seen (``new``) takes the last record of the "or" rules that judged it
+    before (``older``, ``conditions.inherits``) as an answered one that no worse reading passes: it re-arms only after
+    it is cleared. Only when EVERY such rule has a record: one that never told would still warn. Pure."""
+    for rule_id in new:
+        kept = [state.rule(x) for x in older.get(rule_id, ())]
+        if not kept or any(r.record is None for r in kept):
+            continue
+        last = max(kept, key=lambda r: r.record.at)
+        record = replace(last.record, level=_NO_WORSE, final=True, stopped=False, unleveled=False, ladder=None,
+                         record_id=None)
+        cleared = any(r.cleared for r in kept)
+        state = state.with_rule(rule_id, replace(state.rule(rule_id), record=record, cleared=cleared))
+    return state
 
 
 def _on_open_record(  # noqa: PLR0913 - one close's inputs
@@ -544,13 +584,17 @@ def _restored_level(spec: RuleSpec | None, threshold: Decimal | None) -> int:
     return level
 
 
+#: a level no ladder reaches: an inherited record never opens a "worse" one (``inherit``)
+_NO_WORSE = 10**6
+
+
 def restore(rows: GateRows, today: date, specs: Mapping[str, RuleSpec]) -> GateState:
     """ADR-237 (5): the gate state on worker start. Cleared is not stored, so every rule counts as not cleared (quiet
     at the same level; an escalation still opens, worded by the dismissed flag); the day's count keeps the cap.
     `specs` = each rule's current RuleSpec (from the first readings); a rule without one restores at level 0."""
     if rows.opened_today < 0:
         raise ValueError("opened_today cannot be negative")
-    state = replace(GateState(), day=today, opened_today=rows.opened_today)
+    state = replace(GateState(), day=today, opened_today=rows.opened_today, counted=rows.counted)
     for row in rows.last:
         spec = specs.get(row.rule_id)
         rec = _Record(_restored_level(spec, row.threshold), row.threshold, _ist(row.at),
