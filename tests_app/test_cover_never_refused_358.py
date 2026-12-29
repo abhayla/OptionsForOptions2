@@ -76,5 +76,6 @@ async def test_a_buy_back_goes_through_when_the_plan_cannot_be_read(db, monkeypa
         monkeypatch.setattr(paper_limit, "_plan_body", broken)
         buy_back = _order(ids, (22800, "BUY", 1), "exit")
         assert await _send(c, stored, buy_back) == HTTPStatus.CREATED
-        # selling a bought wing leaves a call bare: still refused by name while the plan is unread
-        assert await _send(c, stored, _order(ids, (22600, "SELL", 1), "exit")) == HTTPStatus.UNPROCESSABLE_ENTITY
+        # ADR-367: selling a bought wing is an exit, so the unread plan does not refuse it either; the other wing still
+        # bounds the sold call, so ADR-330 (71) has nothing bare to refuse
+        assert await _send(c, stored, _order(ids, (22600, "SELL", 1), "exit")) == HTTPStatus.CREATED
