@@ -1576,7 +1576,8 @@ _TRIGGER_TEMPLATES: tuple[MessageTemplate, ...] = (
     _trig("missing_expiry_pnl", 122, "Expiry P&L at spot not available (multi-expiry: no exact breakeven)."),
     _trig("missing_max_loss", 123, "Max loss not available."),
     _trig("missing_max_profit", 124, "Max profit not available."),
-    _trig("max_loss_not_finite", 125, "Max loss not finite (unlimited or multi-expiry)."),
+    # ADR-377 (pending owner read): a later check cannot read it either, so it does not say "next check"
+    _trig("max_loss_not_finite", 125, "Max loss not finite (unlimited or multi-expiry).", None, _TRIG_NEXT_NOT_FOR_THIS),
     _trig("max_profit_not_finite", 126, "Max profit not finite (unlimited or multi-expiry)."),
     # ADR-350 (proposed): zero is not "unlimited", and it has its own reason
     _trig("max_loss_zero", 713, "Max loss is zero, so % of max loss cannot be computed."),

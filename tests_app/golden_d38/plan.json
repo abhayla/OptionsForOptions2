@@ -27,6 +27,7 @@
   "title": "When tracking starts: this strategy's plan",
   "use_as_is": "Use playbook as is"
  },
+ "no_stop_words": null,
  "plan": {
   "accepted_at": "<the clock of the run>",
   "changed": [],

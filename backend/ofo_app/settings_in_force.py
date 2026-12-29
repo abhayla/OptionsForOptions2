@@ -458,6 +458,36 @@ def stops_of(resolved: check.Resolved, money: MoneyInputs | None,
     return _first(lines)
 
 
+@dataclasses.dataclass(frozen=True)
+class LossStopGap:
+    """ADR-377: the plan shows a loss stop and none works. ``words``: the catalogue sentence's id; ``margin_line``:
+    an active % of margin line is waiting only for Zerodha's figure."""
+
+    words: str
+    margin_line: bool
+
+
+#: the reasons ADR-377 speaks about; a line unread for any other reason (stage, stop base) gives no notice
+_GAP_REASONS: Final = (MAX_LOSS_UNLIMITED, MARGIN_NOT_READ, NO_CREDIT)
+
+
+def loss_stop_gap(resolved: check.Resolved, money: MoneyInputs | None,
+                  at: StageAt | str | None) -> LossStopGap | None:
+    """ADR-377, THE one answer to "is a loss stop of this plan working": None = one is (a typed rupee stop, or an
+    active line with an amount), none is shown (all off), or it cannot be said. Read from ``stops_of`` only."""
+    body = resolved.body
+    if money is None or not isinstance(body, Mapping) or sl.rupee_loss_is_the_stop(body):
+        return None
+    active = [x for x in stops_of(resolved, money, at).lines if x.active]
+    if not active or any(x.amount is not None or x.reason not in _GAP_REASONS for x in active):
+        return None
+    unlimited = any(x.reason == MAX_LOSS_UNLIMITED for x in active)
+    margin = any(x.reason == MARGIN_NOT_READ for x in active)
+    if unlimited:
+        return LossStopGap("plan_no_loss_stop_unlimited_margin" if margin else "plan_no_loss_stop_unlimited", margin)
+    return LossStopGap("plan_no_loss_stop_margin", margin) if margin else None
+
+
 def set_max_loss_stop(body: dict, raw: str, kind: str | None = None) -> None:
     """The plan sheet's stop edit (ADR-252 addendum). ``raw`` equal to the value the sheet shows (the strategy's own
     stage row, early stage) -> nothing is written. Different V -> early and middle stages = V, last stage =
@@ -551,6 +581,7 @@ __all__ = [
     "STOP_VALUE_UNREADABLE",
     "UNIT_CODES",
     "InForce",
+    "LossStopGap",
     "MoneyInputs",
     "SettingInForce",
     "StageAt",
@@ -565,6 +596,7 @@ __all__ = [
     "credit_line_applies",
     "first_stage_of",
     "in_force",
+    "loss_stop_gap",
     "margin_line_on",
     "money_inputs",
     "set_max_loss_stop",

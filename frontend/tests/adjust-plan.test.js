@@ -425,3 +425,13 @@ describe('Customise triggers works on this trade only', () => {
     expect(w.emitted('close')).toHaveLength(1)
   })
 })
+
+describe('ADR-377: the sheet says when no loss stop of the plan works', () => {
+  it("shows the server's sentence, and nothing when it sent none", async () => {
+    answers[`GET ${PATH}`] = sheetAnswer({ no_stop_words: "None of this plan's loss stops is working." })
+    const w = await sheet()
+    expect(t(w, 'plan-no-loss-stop').text()).toBe("None of this plan's loss stops is working.")
+    answers[`GET ${PATH}`] = sheetAnswer({ no_stop_words: null })
+    expect(t(await sheet(), 'plan-no-loss-stop').exists()).toBe(false)
+  })
+})

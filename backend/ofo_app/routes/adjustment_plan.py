@@ -59,14 +59,17 @@ from ofo_app.errors import ClosedRoute, Failure
 from ofo_app.playbook_body_out import PlaybookBody
 from ofo_app.routes import playbooks as pb_routes
 from ofo_app.routes.adjustment import (
+    ApproachMargin,
     MarketReader,
     RestSpotReader,
     TrackedReader,
+    get_approach_margin,
     get_market_reader,
     get_rest_spot_reader,
     get_tracked_reader,
     release_connection,
 )
+from ofo_app.routes.adjustment_check import current_margin
 from ofo_app.routes.adjustment_preferences import UserValuesIn
 from ofo_app.routes.broker import current_user_ref
 from ofo_app.routes.outcome import (
@@ -255,6 +258,8 @@ class AdjustmentPlanOut(ApiModel):
     stops: StopsOut
     #: Hotfix plan-read-1127: why the stop is not shown (the expiry kind is not known); None when it is shown
     stop_kind_reason: CatalogueText | None = None
+    #: ADR-377: the shown plan's loss stops are all unable to work, and why; None otherwise
+    no_stop_words: CatalogueText | None = None
     #: ADR-330 (9), (32), T2-19: only the reset reply fills these: the playbook conditions the plan had changed
     #: (``put_back``) or switched off (``put_back_off``) just before the reset, as paths such as ``triggers.T-02``
     put_back: list[Identifier] = Field(default_factory=list)
@@ -733,7 +738,8 @@ async def _sheet(db: Any, user_ref: str, strategy_id: int, stype: str | None, pl
                  pick: int | None, user_values: Any = None,
                  money: in_force_mod.MoneyInputs | None = None, kind: str | None = None,
                  bases: Bases | None = None, kind_reason: str | None = None,
-                 put_back: dict[str, list[str]] | None = None) -> AdjustmentPlanOut:
+                 put_back: dict[str, list[str]] | None = None,
+                 margin_waits: list[bool] | None = None) -> AdjustmentPlanOut:
     """``kind`` None = the expiry kind is NOT KNOWN (``kind_reason`` says why): the stop is then not shown."""
     reply: dict[str, Any] = {"strategy_id": strategy_id, "type": stype, "type_name": None, "generic": stype is None,
                              "generic_text": render(_GENERIC) if stype is None else None, "playbooks": [],
@@ -758,8 +764,9 @@ async def _sheet(db: Any, user_ref: str, strategy_id: int, stype: str | None, pl
         if found is None:  # not of this type, not visible to the user, or missing
             raise _bad("playbook_id")
         chosen = found
+    shown_before = False  # ADR-250: only a saved plan can predate ADR-247
     if plan is not None and pick is None:
-        saved_before = await check.plan_saved_before_adr247(db, plan)
+        saved_before = shown_before = await check.plan_saved_before_adr247(db, plan)
         values = _kind_free(with_rupee_figures(_values(plan.body, saved_before, kind), plan.body, bases or Bases(),
                                                kind=kind, saved_before=saved_before),
                             plan.body, kind, saved_before)
@@ -779,8 +786,26 @@ async def _sheet(db: Any, user_ref: str, strategy_id: int, stype: str | None, pl
               "stop_kind_reason": None if kind is not None or kind_reason is None or not await _any_blanked(
                   db, plan, shown_body) else render_explanation(kind_reason)}
     put_back = put_back or {}
-    return AdjustmentPlanOut.model_validate(
-        reply | {"put_back": put_back.get("changed", []), "put_back_off": put_back.get("switched_off", [])})
+    gap = in_force_mod.loss_stop_gap(
+        check.Resolved("plan", shown_body, None, None, False, saved_before_adr247=shown_before), money,
+        in_force_mod.first_stage_of(kind))
+    if margin_waits is not None and gap is not None and gap.margin_line:
+        margin_waits.append(True)  # a stated Zerodha margin would make the shown % of margin stop work
+    return AdjustmentPlanOut.model_validate(reply | {
+        "put_back": put_back.get("changed", []), "put_back_off": put_back.get("switched_off", []),
+        "no_stop_words": None if gap is None else render_explanation(gap.words)})
+
+
+async def _with_margin(out: AdjustmentPlanOut, margin_waits: list[bool], margin_of: ApproachMargin, tracked: Any,
+                       market: Any) -> AdjustmentPlanOut:
+    """ADR-377: the sheet does not read margin (#627), so it is read only when a shown % of margin stop is all that
+    could work, after the database work; a stated figure above zero -> no notice."""
+    if margin_waits and market is not None:
+        value, _unreadable = check.margin_in(await current_margin(margin_of, tracked, market))
+        if value is not None and value > 0:
+            kept = {name: value for name, value in out if name in out.model_fields_set}  # model_copy is refused
+            return AdjustmentPlanOut.model_validate(kept | {"no_stop_words": None})
+    return out
 
 
 async def _run(db: Any, work: Any) -> Any:
@@ -903,6 +928,7 @@ async def read_plan(  # noqa: PLR0913 - FastAPI dependencies, one per input
         ctx: Annotated[MarketContext | None, Depends(get_market_context)],
         rates: Annotated[ChargeRates | None, Depends(load_charge_rates)],
         user_values: UserValuesIn,
+        margin_of: Annotated[ApproachMargin, Depends(get_approach_margin)],
         playbook_id: Annotated[int | None, Query(ge=1, le=ID_MAX)] = None) -> AdjustmentPlanOut:
     rates = rates if isinstance(rates, ChargeRates) else None
     tracked = await _own_strategy(strategy_id, tracked_reader, rates)
@@ -913,10 +939,12 @@ async def read_plan(  # noqa: PLR0913 - FastAPI dependencies, one per input
     bases = bases_of(tracked, market, rates)
     row = await _known_kind(db, tracked, market)
 
+    margin_waits: list[bool] = []
+
     async def work() -> AdjustmentPlanOut:
         return await _sheet(db, user_ref, strategy_id, stype, plan, playbook_id, user_values, money,
-                            row.kind, bases, row.reason)
-    return await _run(db, work)
+                            row.kind, bases, row.reason, margin_waits=margin_waits)
+    return await _with_margin(await _run(db, work), margin_waits, margin_of, tracked, market)
 
 
 async def _picked(db: Any, user_ref: str, playbook_id: int, stype: str) -> Any:
@@ -940,7 +968,8 @@ def _body_to_save(source: Any, plan: Any, edit: bool, accept: bool = False) -> d
 
 async def _write(strategy_id: int, data: PlanIn, edit: bool, db: Any, user_ref: str,  # noqa: PLR0913
                  tracked_reader: TrackedReader, market_reader: MarketReader, rest_reader: RestSpotReader,
-                 ctx: MarketContext | None, rates: ChargeRates | None, user_values: Any = None) -> AdjustmentPlanOut:
+                 ctx: MarketContext | None, rates: ChargeRates | None, margin_of: ApproachMargin,
+                 user_values: Any = None) -> AdjustmentPlanOut:
     rates = rates if isinstance(rates, ChargeRates) else None
     tracked = await _own_strategy(strategy_id, tracked_reader, rates)
     await release_connection(db)  # D-38: the market read waits on the broker; a held connection starves other pages
@@ -953,6 +982,8 @@ async def _write(strategy_id: int, data: PlanIn, edit: bool, db: Any, user_ref: 
         raise StrategyRefused(_GENERIC, Failure.CONFLICT)
     if edit and plan is None:
         raise StrategyRefused(_NOT_AVAILABLE, Failure.NOT_FOUND)
+
+    margin_waits: list[bool] = []
 
     async def work() -> AdjustmentPlanOut:
         # FD3 item 8 (FD review F7): the plan the body is built from is read UNDER the strategy lock, never before it: a
@@ -981,8 +1012,9 @@ async def _write(strategy_id: int, data: PlanIn, edit: bool, db: Any, user_ref: 
         stored = dataclasses.replace(tracked, stop_base=in_force_mod.stop_base_from_json(saved.stop_base))
         return await _sheet(db, user_ref, strategy_id, stype, saved, None, user_values,
                             in_force_mod.money_inputs(stored, market, rates), known_kind,
-                            dataclasses.replace(bases, max_loss=_stored_loss(stored, bases)), row.reason)
-    return await _run(db, work)
+                            dataclasses.replace(bases, max_loss=_stored_loss(stored, bases)), row.reason,
+                            margin_waits=margin_waits)
+    return await _with_margin(await _run(db, work), margin_waits, margin_of, tracked, market)
 
 
 class RulesIn(_In):
@@ -1101,10 +1133,11 @@ async def accept_plan(  # noqa: PLR0913 - FastAPI dependencies, one per input
         rest_reader: Annotated[RestSpotReader, Depends(get_rest_spot_reader)],
         ctx: Annotated[MarketContext | None, Depends(get_market_context)],
         rates: Annotated[ChargeRates | None, Depends(load_charge_rates)],
-        user_values: UserValuesIn) -> AdjustmentPlanOut:
+        user_values: UserValuesIn,
+        margin_of: Annotated[ApproachMargin, Depends(get_approach_margin)]) -> AdjustmentPlanOut:
     """REQ-161 AC-2: accept the sheet (one click when only ``playbook_id`` is sent)."""
     return await _write(strategy_id, data, False, db, user_ref, tracked_reader, market_reader, rest_reader, ctx, rates,
-                        user_values)
+                        margin_of, user_values)
 
 
 @router.put("/api/strategies/{strategy_id}/adjustment-plan", response_model=AdjustmentPlanOut)
@@ -1116,10 +1149,11 @@ async def edit_plan(  # noqa: PLR0913 - FastAPI dependencies, one per input
         rest_reader: Annotated[RestSpotReader, Depends(get_rest_spot_reader)],
         ctx: Annotated[MarketContext | None, Depends(get_market_context)],
         rates: Annotated[ChargeRates | None, Depends(load_charge_rates)],
-        user_values: UserValuesIn) -> AdjustmentPlanOut:
+        user_values: UserValuesIn,
+        margin_of: Annotated[ApproachMargin, Depends(get_approach_margin)]) -> AdjustmentPlanOut:
     """REQ-161 AC-3: edit the strategy's plan later (REQ-158 AC-5); 404 when it has none."""
     return await _write(strategy_id, data, True, db, user_ref, tracked_reader, market_reader, rest_reader, ctx, rates,
-                        user_values)
+                        margin_of, user_values)
 
 
 @router.post("/api/strategies/{strategy_id}/adjustment-plan/reset", response_model=AdjustmentPlanOut)
@@ -1130,7 +1164,8 @@ async def reset_plan(  # noqa: PLR0913 - FastAPI dependencies, one per input
         rest_reader: Annotated[RestSpotReader, Depends(get_rest_spot_reader)],
         ctx: Annotated[MarketContext | None, Depends(get_market_context)],
         rates: Annotated[ChargeRates | None, Depends(load_charge_rates)],
-        user_values: UserValuesIn) -> AdjustmentPlanOut:
+        user_values: UserValuesIn,
+        margin_of: Annotated[ApproachMargin, Depends(get_approach_margin)]) -> AdjustmentPlanOut:
     """ADR-330 (9) "Reset to playbook" (the browser asks once, the server does the copy): every condition of the plan
     goes back to its playbook's and the stop base is worked out again (a plan edit recomputes it, ADR-330 (1)). A plan
     with no playbook (saved before playbooks were pointed at, or its playbook deleted) or no plan: refused
@@ -1148,6 +1183,8 @@ async def reset_plan(  # noqa: PLR0913 - FastAPI dependencies, one per input
     if plan_before is None:  # no plan: the plan route's own "not available" (as editing with no plan answers)
         raise StrategyRefused(_NOT_AVAILABLE, Failure.NOT_FOUND)
 
+    margin_waits: list[bool] = []
+
     async def work() -> AdjustmentPlanOut:
         differed = {"changed": [], "switched_off": []}  # what the plan differed in, read before the copy goes back
         if plan_before.playbook_id is not None:
@@ -1160,5 +1197,5 @@ async def reset_plan(  # noqa: PLR0913 - FastAPI dependencies, one per input
         return await _sheet(db, user_ref, strategy_id, stype, saved, None, user_values,
                             in_force_mod.money_inputs(stored, market, rates), row.kind,
                             dataclasses.replace(bases, max_loss=_stored_loss(stored, bases)), row.reason,
-                            put_back=differed)
-    return await _run(db, work)
+                            put_back=differed, margin_waits=margin_waits)
+    return await _with_margin(await _run(db, work), margin_waits, margin_of, tracked, market)

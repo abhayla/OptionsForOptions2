@@ -2868,8 +2868,8 @@
     "reviewed": "owner read 2026-10-31 (accepted after independent screen, not read line by line)"
   },
   "adjust_trigger_max_loss_not_finite": {
-    "sha256": "74581c541bbbdcf50bcf02fc249d80f144f938a94d0b690a98a2d1a7f5f6f02c",
-    "reviewed": "owner read 2026-10-31 (accepted after independent screen, not read line by line)"
+    "sha256": "95527f65279cb830a5ff547e0e6f42c23544bed718b8fddde8153fd83394344e",
+    "reviewed": "pending owner read"
   },
   "adjust_trigger_max_profit_not_finite": {
     "sha256": "7a010050ddb4d026b48d101c42898ce619dcf92d1399c9021893ca034285f183",
@@ -4269,6 +4269,18 @@
   },
   "explanation:plan_stop_words_first": {
     "sha256": "d4a1f2f4128afc9683ca095870118463d9841b7c9b9f630fc81672a2988020b6",
+    "reviewed": "pending owner read"
+  },
+  "explanation:plan_no_loss_stop_unlimited_margin": {
+    "sha256": "89366102884a31f047dad04256878bbe26270035f903dc79b16f2204397c90a4",
+    "reviewed": "pending owner read"
+  },
+  "explanation:plan_no_loss_stop_unlimited": {
+    "sha256": "2bdb4a10c4170109fa33002facd74511d44c42539af7844674b90d854aa128a0",
+    "reviewed": "pending owner read"
+  },
+  "explanation:plan_no_loss_stop_margin": {
+    "sha256": "96749f4d637eed3c46a78d584b4091adc4494107f41cb846dc09bb819ab4b709",
     "reviewed": "pending owner read"
   },
   "explanation:plan_stop_kind_not_known": {

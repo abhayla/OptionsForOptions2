@@ -44,6 +44,8 @@
             <span v-if="form.stopRupeeWords" class="mt-1 block text-xs font-normal text-ink-muted" data-testid="plan-stop-rupee-words">{{ form.stopRupeeWords }}</span>
             <span v-if="form.stopWarning" class="mt-1 block text-xs font-normal text-ink-muted" data-testid="plan-stop-warning">{{ form.stopWarning }}</span>
           </label>
+          <!-- ADR-377: the server's sentence when no loss stop of the plan can work; nothing when it sent none -->
+          <p v-if="sheet.noStopWords" class="col-span-full rounded border border-line p-2 text-sm font-medium" role="status" data-testid="plan-no-loss-stop">{{ sheet.noStopWords }}</p>
           <label class="block text-sm font-medium">{{ labels.max_adjustments }}
             <input v-model="form.maxAdjustments" class="mt-1 h-10 w-full rounded border border-line px-2" inputmode="numeric" data-testid="plan-max" />
           </label>
