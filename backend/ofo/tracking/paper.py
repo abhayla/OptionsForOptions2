@@ -38,6 +38,7 @@ from decimal import Decimal
 from typing import Literal
 
 from ofo.adjustment.detection import Detection, detect_near_levels, short_strikes
+from ofo.engine.adjust_money import with_booked
 from ofo.engine.legs import Action, Instrument, Leg
 from ofo.engine.metrics import MultiExpiryError, strategy_metrics
 from ofo.engine.strategy import Strategy
@@ -222,7 +223,7 @@ def pnl_split(legs: Sequence[TrackedLeg], open_prices: Mapping[int, Decimal],
     unbooked = _subset(legs, open_prices)  # also refuses an unknown index
     if any(i not in open_prices for i in range(len(legs)) if i not in exit_prices):
         return PnlSplit(booked, None, None)
-    return PnlSplit(booked, unbooked, booked + unbooked)
+    return PnlSplit(booked, unbooked, with_booked(booked, unbooked))
 
 
 def exit_prices_now(snapshot: MarketSnapshot, legs: Sequence[TrackedLeg]) -> tuple[Price, ...]:

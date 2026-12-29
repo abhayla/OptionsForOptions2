@@ -86,6 +86,13 @@ def sum_booked_after(rows: Sequence[tuple[Decimal | None, str | None]]) -> tuple
     return sum((value for value, _ in rows if value is not None), Decimal(0)), None
 
 
+def sum_or_none(figures: Sequence[Decimal | None]) -> Decimal | None:
+    """The exact sum of every book's figure, or None when any book has none (never a partial sum)."""
+    if any(f is None for f in figures):
+        return None
+    return sum((f for f in figures if f is not None), Decimal(0))
+
+
 def sum_after_charges(rows: Sequence[BookAfterCharges]) -> BookAfterCharges:
     """The sum of several books' figures. Never a partial sum: when any row has no after figure the answer has none
     either, carrying that first row's reason."""

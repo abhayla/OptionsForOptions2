@@ -5,7 +5,8 @@ Python module under backend/ and every .vue/.js/.ts file under frontend/src. It 
 below may do money arithmetic; every other file is scanned and any arithmetic touching a money-named value fails.
 
 Threat model: in scope - arithmetic (+ - * / // % ** and augmented forms) and sum() on a value whose name has a money
-part (premium, price, pnl, charge, margin, ltp, mtm, funds, brokerage, value, loss, profit, unrealized, realized;
+part (premium, price, pnl, charge, margin, ltp, mtm, funds, brokerage, value, loss, profit, unrealized, realized,
+booked, unbooked, decay, gamma, theta, vega, rupees, credit, debit;
 camelCase and PnL split), through a literal getattr/dict key/bracket key, an aliased import, an alias made by plain,
 annotated or tuple-unpack assignment, or a list/set/generator comprehension over money. In the browser also
 Number()/parseFloat()/parseInt()/toFixed()/Math rounding, unary +, bracket keys, a parenthesised operand and an operator
@@ -41,31 +42,20 @@ JS_ALLOWED_FILES = (
 )
 
 MONEY_TOKENS = {"premium", "premiums", "price", "prices", "pnl", "charge", "charges", "margin", "margins", "ltp",
-                "mtm", "funds", "brokerage", "value", "values", "loss", "profit", "unrealized", "realized"}
-# Money arithmetic that already sits outside the engine on main (GC-1 audit gap). A BASELINE, not an allowance: the
-# test fails on any line not listed here, and fails when a listed line is fixed or gone (delete the entry then). Each
-# entry is a deferred finding (see the W-110 report); do not add to this table.
-KNOWN_ON_MAIN: dict[str, tuple[str, ...]] = {
-    "backend/ofo/execution/sequence.py": (
-        'impact[ref] = base - plan_margin(Strategy(others), planner).total',
-    ),
-    "backend/ofo/marketdata/regime.py": (
-        'value = (value * (n - 1) + dx) / n',  # ADR-280 (12): Wilder's ADX average, an index, not money
-    ),
-    "backend/ofo/marketdata/forward.py": (
-        'atm = min(strikes, key=lambda k: abs(k - spot.ltp))',
-    ),
-    "backend/ofo/outcome/service.py": (
-        'times += list(snapshot.ended_times.values())  # ADR-077: times kept after the subscription ended',
-    ),
-    "backend/ofo_app/routes/execute.py": (
-        'return None if value is None else value.quantize(PAISE, rounding=ROUND_HALF_UP) + 0',
-    ),
-}
+                "mtm", "funds", "brokerage", "value", "values", "loss", "profit", "unrealized", "realized",
+                "booked", "unbooked", "decay", "gamma", "theta", "vega", "rupees", "credit", "debit"}
+# Money arithmetic that sits outside the engine: none since issue #400. The test fails on any line not listed here, and
+# fails when a listed line is fixed or gone. Do not add to this table: move the sum into the engine.
+KNOWN_ON_MAIN: dict[str, tuple[str, ...]] = {}
 # Lines that match a money token but are not money (generic `value` parameters, counters). Pinned like the
 # baseline, one reason per file; a file listed here is still scanned and a NEW line in it fails.
 NOT_MONEY_ON_MAIN_WHY: dict[str, str] = {
     "backend/ofo/errors/explanations.py": 'len(value) - 1: an index into a string, not money',
+    "backend/ofo/marketdata/forward.py": 'the strike nearest the index: a distance in points, not rupees',
+    "backend/ofo/marketdata/regime.py": "ADR-280 (12): Wilder's ADX average, an index, not money",
+    "backend/ofo/outcome/service.py": 'ADR-077: joins two lists of times (`ended_times.values()`), not money',
+    "backend/ofo_app/chain_push.py": 'the number of decimals a small Gamma is shown at (its exponent), not a figure',
+    "backend/ofo_app/routes/outcome.py": 'counts filled legs (sum of 1s), not money',
     "backend/ofo/history/store.py": 'counts bars (sum of 1s over self._bars.values()), not money',
     "backend/ofo/range/pick_lists.py": 'snaps a strike or index level to a step; points, not rupees',
     "backend/ofo/reconciliation/compare.py": 'adds a contract quantity (units), not money',
@@ -81,6 +71,21 @@ NOT_MONEY_ON_MAIN_WHY: dict[str, str] = {
 NOT_MONEY_ON_MAIN: dict[str, tuple[str, ...]] = {
     "backend/ofo/errors/explanations.py": (
         'last = len(value) - 1',
+    ),
+    "backend/ofo/marketdata/forward.py": (
+        'atm = min(strikes, key=lambda k: abs(k - spot.ltp))',
+    ),
+    "backend/ofo/marketdata/regime.py": (
+        'value = (value * (n - 1) + dx) / n',
+    ),
+    "backend/ofo/outcome/service.py": (
+        'times += list(snapshot.ended_times.values())  # ADR-077: times kept after the subscription ended',
+    ),
+    "backend/ofo_app/chain_push.py": (
+        'return g.gamma_exact.quantize(Decimal(1).scaleb(g.gamma_exact.adjusted() - 1))',
+    ),
+    "backend/ofo_app/routes/outcome.py": (
+        'fills = sum(1 for x in held if _is_fill(x, booked.fills))',
     ),
     "backend/ofo/history/store.py": (
         'kept = sum(1 for b in self._bars.values() if b.minute.date() == day and b.source is BarSource.LIVE)',
@@ -370,6 +375,12 @@ def test_guard_flags_planted_money_arithmetic_python():
     assert money_arithmetic("x = quantity * lot_size") == []
     assert money_arithmetic("x = 'premium: %s' % value") == []
     assert money_arithmetic("x = f'{premium}'") == []
+    # Issue #400: sums the scan could not see before (Greeks, Decay, booked P&L) - each stood outside the engine.
+    assert money_arithmetic("total['theta'] += g.theta * qty") == [1]
+    assert money_arithmetic("net = sum((g.vega for g in positions), zero)") == [1]
+    assert money_arithmetic("total = tracked.booked + closed(built)") == [1]
+    assert money_arithmetic("x = booked + unbooked") == [1]
+    assert money_arithmetic("per = rupees / lots") == [1]
     # Fix round 1: new tokens, camelCase, and the alias shapes.
     assert money_arithmetic("x = entry_value * 2") == [1]
     assert money_arithmetic("x = loss + 1") == [1]

@@ -17,6 +17,8 @@ lot size per leg, never one for the position.
 - T-05 one side's value / the other's (ADR-280 (2)): ``larger side value / smaller side value``
 - T-06b loss / credit received (ADR-280 (3)): ``max(-pnl, 0) / credit``
 - T-15 margin used (ADR-280 (10)): ``margin x 100 / (margin + available margin)``
+- ``pct_pair`` / ``loss_pct_pair`` / ``loss_amount``: T-14 (worst 1% move / margin), T-14t (theta / premium left),
+  T-14v (vega loss / max profit) and the credit stop's rupee loss.
 """
 from __future__ import annotations
 
@@ -45,6 +47,22 @@ def _denominator(value: Decimal | None, name: str) -> Decimal:
     if value <= _ZERO:
         raise ValueError(f"{name} must be positive, got {value}")
     return value
+
+
+def loss_amount(pnl: Decimal) -> Decimal:
+    """The loss in a P&L (or in the change a Greek states), as a positive amount: 0 when it is a gain."""
+    return max(-pnl, _ZERO)
+
+
+def pct_pair(amount: Decimal, base: Decimal) -> Ratio:
+    """``amount`` as a % of ``base``. The caller's one comparison refuses a base that is not positive with its own
+    reason, so it is not checked here."""
+    return amount * _HUNDRED, base
+
+
+def loss_pct_pair(pnl: Decimal, base: Decimal) -> Ratio:
+    """T-14: a P&L change as a signed loss % of ``base``: a gain is a negative loss, so it never reaches a limit."""
+    return pct_pair(-pnl, base)
 
 
 def loss_pct_of_max_loss(pnl: Decimal | None, max_loss: Decimal | None) -> Ratio:

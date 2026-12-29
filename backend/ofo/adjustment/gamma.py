@@ -15,6 +15,7 @@ from decimal import ROUND_HALF_EVEN, Decimal
 
 from ofo.adjustment import carry
 from ofo.adjustment import playbook_eval as pe
+from ofo.engine.adjust_money import pnl_change
 from ofo.engine.model import ModelInputs, estimate
 from ofo.money import PAISE
 
@@ -36,7 +37,7 @@ def gamma_figures(model: ModelInputs | None) -> pe.GammaFigures:
         return pe.GammaFigures(None, None, pe.GAMMA_UNKNOWN)
 
     def change(e) -> Decimal:
-        return (e.total - base.total).quantize(PAISE, rounding=ROUND_HALF_EVEN)
+        return pnl_change(e.total, base.total).quantize(PAISE, rounding=ROUND_HALF_EVEN)
 
     return pe.GammaFigures(change(up), change(down), None, at, (up_level, down_level))
 
