@@ -47,7 +47,7 @@ async def test_the_saved_choice_decides_a_missed_day(chain_for, monkeypatch, val
         assert (line["state"], line["label"]) == ("fired", PASSED), line
         return
     assert await _time_alerts(c) == [], c.log()[-1500:]
-    assert (line["state"], line["label"]) == ("watching", "Time exit at 11:43 on 05 Nov 2026"), line
+    assert (line["state"], line["label"]) == ("not_computable", "Time exit at 11:43 on 05 Nov 2026"), line
     assert [r for r in await _screen(c) if r["kind"] == "flag"] == []
     for path in ("/api/alerts/active", f"/api/strategies/{c.sid}/plan-watch",
                  f"/api/strategies/{c.sid}/adjustment-check"):

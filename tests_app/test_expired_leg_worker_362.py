@@ -128,7 +128,7 @@ async def test_core_a_time_exit_whose_day_has_passed_never_keeps_the_trade_watch
     """The independent check's case: the rupee stop is paused and the time exit's day is over. No exit can run."""
     w, gate, _calls = await _run(scn, _body(time_exit={"at": "15:15", "on": "2026-11-05"}, **{sl.RUPEE_LOSS_KEY: "1"}))
     assert (w.status[FIRST_ID], w.paused_reason[FIRST_ID]) == (background.MonitoringStatus.PAUSED, WAITING)
-    assert _fired(gate, "T-10b") == [] and _fired(gate, sl.RUPEE_LOSS_RULE) == []
+    assert len(_fired(gate, "T-10b")) == 1 and _fired(gate, sl.RUPEE_LOSS_RULE) == []  # ADR-351: said once
     said = _said(w)
     print("SAID", said)
     assert said.startswith("Cannot run now. ")
