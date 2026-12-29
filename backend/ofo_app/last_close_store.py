@@ -467,6 +467,28 @@ def start(market) -> asyncio.Task[None] | None:
     return task
 
 
+async def _on_own_thread(call: Callable[[], None]) -> None:
+    """``asyncio.to_thread`` for a shutdown step, on a new thread: the default executor's threads can all be held by
+    slow reads, and every later stop step (and ``close_db``) would wait behind them."""
+    loop = asyncio.get_running_loop()
+    done: asyncio.Future[None] = loop.create_future()
+
+    def settle(error: Exception | None) -> None:
+        if not done.done():
+            done.set_result(None) if error is None else done.set_exception(error)
+
+    def run() -> None:
+        try:
+            call()
+        except Exception as error:  # noqa: BLE001 - raised to the awaiting caller
+            loop.call_soon_threadsafe(settle, error)
+        else:
+            loop.call_soon_threadsafe(settle, None)
+
+    threading.Thread(target=run, name="ofo-last-close-stop", daemon=True).start()
+    await done
+
+
 async def stop(task: asyncio.Task[None] | None) -> None:
     if task is None:
         return
@@ -477,7 +499,7 @@ async def stop(task: asyncio.Task[None] | None) -> None:
     finally:  # the store's own connections are closed even when its task had failed
         store = getattr(task, "_ofo_store", None)
         if store is not None:
-            await asyncio.to_thread(store.close)
+            await _on_own_thread(store.close)
 
 
 # ---- the one-time seed command ------------------------------------------------------------------------------------

@@ -807,3 +807,124 @@ def test_a_timed_out_insert_of_a_holding_is_not_reported_as_a_bad_holding():
     timed_out = db.CommandTimeout("INSERT", None, TimeoutError())
     with pytest.raises(db.CommandTimeout):
         order_book_store._refuse_insert(timed_out)
+
+
+# ---- shutdown: SIGTERM on the background roles, and a close that needs no pool thread ------------------------------
+
+_ROLE_PROGRAM = """
+import asyncio, sys
+from ofo.broker import egress
+egress.install()
+from ofo_app import db
+from sqlalchemy import text
+
+role, how, key = sys.argv[1], sys.argv[2], int(sys.argv[3])
+
+
+async def statement(locked):
+    async with db.get_engine().connect() as conn:
+        await conn.execute(text("SELECT pg_advisory_xact_lock(:k)"), {"k": key})
+        locked.set()
+        await conn.execute(text("SELECT pg_sleep(25)"))
+
+
+async def role_body(*_args):  # stands for the role's own loop: its statement runs in a task it cancels, never awaits
+    locked = asyncio.Event()
+    child = asyncio.create_task(statement(locked))
+    await locked.wait()
+    await asyncio.sleep(1.5)  # the sleep is running on the server
+    print("running", flush=True)
+    try:
+        await asyncio.sleep(60)
+    except asyncio.CancelledError:
+        if how != "swallows the stop":
+            raise
+        print("swallowed", flush=True)
+        await asyncio.sleep(60)
+    finally:
+        child.cancel()
+
+
+if role == "background":
+    from ofo_app import background
+    background._serve_live = role_body
+    raise SystemExit(background.main([]))
+from ofo_app import feed_main
+
+
+async def feed_body():
+    try:
+        await role_body()
+    finally:
+        await db.close_db()
+
+
+feed_main._main = feed_body
+raise SystemExit(feed_main.main())
+"""
+
+
+async def _start_role(app_engine, role: str, how: str):
+    backend = Path(db.__file__).parent.parent
+    env = {**os.environ, "DATABASE_URL": app_engine.url.render_as_string(hide_password=False),
+           "PYTHONPATH": str(backend)}
+    process = await asyncio.create_subprocess_exec(
+        sys.executable, "-c", _ROLE_PROGRAM, role, how, str(_LOCK_KEY), env=env, cwd=backend,
+        stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)
+    ready = await asyncio.wait_for(process.stdout.readline(), 60)
+    if ready.strip() != b"running":
+        process.kill()
+        raise AssertionError((await process.communicate())[1].decode())
+    return process
+
+
+async def _end(process) -> None:
+    if process.returncode is None:
+        process.kill()
+        await process.wait()
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows sends no SIGTERM: Ctrl-C or a hard kill only")
+@pytest.mark.parametrize("role", ["background", "liveprices"])
+async def test_a_role_stopped_by_sigterm_cancels_its_statement(app_engine, role):
+    process = await _start_role(app_engine, role, "stops")
+    try:
+        process.send_signal(signal.SIGTERM)
+        _out, err = await asyncio.wait_for(process.communicate(), HELD_SECONDS)
+    finally:
+        await _end(process)
+    assert process.returncode == -signal.SIGTERM, err.decode()  # ends as before, as far as its supervisor can tell
+    assert await _lock_is_freed(app_engine, within=_AFTER_EXIT), f"the lock outlived the process\n{err.decode()}"
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows sends no SIGTERM: Ctrl-C or a hard kill only")
+async def test_a_second_sigterm_ends_a_role_that_did_not_stop_on_the_first(app_engine):
+    process = await _start_role(app_engine, "background", "swallows the stop")
+    try:
+        process.send_signal(signal.SIGTERM)
+        assert (await asyncio.wait_for(process.stdout.readline(), 60)).strip() == b"swallowed"
+        process.send_signal(signal.SIGTERM)
+        _out, err = await asyncio.wait_for(process.communicate(), HELD_SECONDS)
+    finally:
+        await _end(process)
+    assert process.returncode == -signal.SIGTERM, err.decode()
+
+
+async def test_stopping_the_last_close_task_needs_no_thread_of_the_default_executor(monkeypatch):
+    """Slow reads can hold every pool thread; the app's later stop steps and close_db must not wait behind them."""
+    release = threading.Event()
+    loop = asyncio.get_running_loop()
+    executor = ThreadPoolExecutor(max_workers=1)
+    monkeypatch.setattr(loop, "_default_executor", executor)  # monkeypatch puts the session's own back
+    busy = loop.run_in_executor(None, release.wait, HELD_SECONDS)
+    store = last_close_store.PostgresLastCloseStore("postgresql+asyncpg://nobody@127.0.0.1:1/none")  # never connects
+    task = loop.create_task(asyncio.sleep(HELD_SECONDS))
+    task._ofo_store = store  # as ``start`` does
+    try:
+        await last_close_store.stop(task)
+        assert not busy.done(), "stop waited for the busy pool"
+        assert store._loop.is_closed(), "the store was not closed"
+    finally:
+        release.set()
+        await busy
+        executor.shutdown()
