@@ -107,9 +107,6 @@ TELL_RETRY_SECONDS: Final = 60.0
 #: #777 (ADR-342, proposed): the contract states in which a price never comes back
 _UNLISTED: Final = frozenset({"contract_retired", "contract_delisted", "token_reassigned"})
 
-#: ADR-330 (70): how long an unanswered reached stop waits before it is set again
-REARM_AFTER = datetime.timedelta(minutes=5)
-
 @dataclass(frozen=True)
 class _NoPrice:
     """An exit that cannot run: the first contract without a live price (its price is stale, missing or unreadable)."""
@@ -286,10 +283,12 @@ class PaperMonitor:
                     watch.setdefault(key, []).append(_Watch(a, key))
             self._watch = watch
             # a waiting stop is priced but never judged as a stop: it makes no trade read "watched"
-            # due at once after "continue", else REARM_AFTER past the fire
+            # due at once after "continue", else the user's own wait past the fire (ADR-358, ``reset_wait``)
+            waits = {u: await self._reset_wait(session, u)
+                     for u in {x.armed.user_ref for x in waiting if not x.continued}}
             self._waiting = [] if feed is None else [
                 (_Watch(x.armed, self._key_of(feed, x.armed, found)),
-                 x.since if x.continued else x.since + REARM_AFTER) for x in waiting]
+                 x.since if x.continued else x.since + waits[x.armed.user_ref]) for x in waiting]
             self._reached_at = {x.armed.trigger.id: x.since for x in waiting}
             extra.update(w.key for w, _ in self._waiting if w.key)
             self._exits = [_Watch(a, self._key_of(feed, a, found)) for a in armed]  # index exits AND leg stops
@@ -487,6 +486,11 @@ class PaperMonitor:
     async def _waiting_stops(session: Any) -> list[Any]:
         from ofo_app import real_action_store  # noqa: PLC0415 - late, like the fire
         return await real_action_store.waiting(session)
+
+    @staticmethod
+    async def _reset_wait(session: Any, user_ref: str) -> datetime.timedelta:
+        from ofo_app import real_action_store  # noqa: PLC0415 - late, like the fire
+        return await real_action_store.reset_wait(session, user_ref)
 
     async def _set_again(self, a: triggers.ArmedTrigger) -> None:
         """One transaction under the strategy lock; what still waits is read again there."""
