@@ -71,13 +71,13 @@ def _is_plan_exit(rule_id: str, spec: RuleSpec) -> bool:
     return spec.plan_exit or is_plan_exit_rule(rule_id)
 
 
-def entry_period_end(entered_at: datetime | None) -> datetime | None:
+def entry_period_end(entered_at: datetime | None, quiet: timedelta = QUIET_PERIOD) -> datetime | None:
     """ADR-330 (47): the end of the 5-minute period after entry (``popup_quiet.QUIET_PERIOD``): a plan exit
     already past its level at entry waits until then and is raised if still past it. None when the entry time is not
     known or has no time zone: no period, so an exit is never held on a guess. Pure."""
     if not isinstance(entered_at, datetime) or entered_at.tzinfo is None:
         return None
-    return entered_at + QUIET_PERIOD
+    return entered_at + quiet
 
 
 def _more_severe(cmp: Cmp, a: Decimal, b: Decimal) -> bool:
@@ -205,6 +205,7 @@ class _Rule:
     hold: _Hold | None = None
     #: a plan exit was read on the safe side since this gate began: its crossing is not "at entry" (ADR-330 (47))
     clear_seen: bool = False
+    armed_for: str | None = None  # a dated time exit's last mark (rearm_for, ADR-351)
 
 
 @dataclass(frozen=True)
@@ -518,6 +519,17 @@ def answered(state: GateState, rule_id: str, record_id: int | None = None) -> Ga
     if rule.record is None or (record_id is not None and rule.record.record_id != record_id):
         return state
     return state.with_rule(rule_id, replace(rule, record=replace(rule.record, final=True)))
+
+
+def rearm_for(state: GateState, rule_id: str, mark: str) -> GateState:
+    """ADR-351: what ``rule_id`` (a dated time exit) has to say is now ``mark`` (its date-time, and whether that day has
+    passed). When the mark is new to this gate the record is forgotten, so a true condition opens once more; the STORE
+    decides whether that is a new alert, new words on the open one, or nothing (``raise_time_exit``)."""
+    rule = state.rule(rule_id)
+    if rule.armed_for == mark:
+        return state
+    # a sample still waiting for its candle close was taken under the old mark (yesterday's words): dropped too
+    return state.with_rule(rule_id, replace(rule, pending=None, record=None, cleared=False, armed_for=mark))
 
 
 def _restored_level(spec: RuleSpec | None, threshold: Decimal | None) -> int:

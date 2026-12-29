@@ -37,13 +37,17 @@ COMPARE_STEPS: Final = "adjustments.compare_steps"
 COMPARE_MOVE_SMALL: Final = "adjustments.compare_move_small"
 COMPARE_MOVE_LARGE: Final = "adjustments.compare_move_large"
 REACHED_STOP_WATCH: Final = "adjustments.reached_stop_watch"  # ADR-358
+WATCH_END_OF_DAY: Final = 2  # its registry.json choice "Until the end of that day"
 STOP_RESET_WAIT_MINUTES: Final = "adjustments.stop_reset_wait_minutes"  # ADR-358
 ENTRY_QUIET_MINUTES: Final = "adjustments.entry_quiet_minutes"  # ADR-358
 MISSED_TIME_EXIT: Final = "adjustments.missed_time_exit"  # ADR-358
 TWO_EXPIRY_DAY_BASIS: Final = "adjustments.two_expiry_day_basis"  # ADR-358
 TRUE_AFTER_ADJUSTMENT: Final = "adjustments.true_after_adjustment"  # ADR-358
+WARN_AGAIN: Final = 2  # its registry.json choice "Warn again"
 STOP_AFTER_ADJUSTMENT: Final = "adjustments.stop_after_adjustment"  # ADR-358
+STOP_RECALCULATE: Final = 2  # its registry.json choice "Recalculate for what is left"
 PART_EXIT_COUNTS: Final = "adjustments.part_exit_counts"  # ADR-358
+PART_EXIT_NOT_COUNTED: Final = 2  # its registry.json choice "No"
 SIDE_CLOSED: Final = "adjustments.side_closed"  # ADR-358
 ATTACH_ACTIVE_PLAYBOOK: Final = "adjustments.attach_active_playbook"  # ADR-358
 SUGGESTION_ORDER: Final = "adjustments.suggestion_order"  # ADR-358
@@ -88,6 +92,7 @@ class Preferences:
     near_level_percent: Decimal
     gap_until: str  # "HH:MM"
     compare: CompareView
+    part_exits_count: bool = True  # ADR-358, ADR-255
 
 
 def from_values(values: Mapping[str, Decimal]) -> Preferences:
@@ -103,4 +108,5 @@ def from_values(values: Mapping[str, Decimal]) -> Preferences:
                       near_level_percent=v(NEAR_LEVEL_PERCENT))
     compare = CompareView(v(COMPARE_RANGE_PERCENT), int(v(COMPARE_STEPS)), v(COMPARE_MOVE_SMALL),
                           v(COMPARE_MOVE_LARGE))
-    return Preferences(approach, v(NEAR_LEVEL_PERCENT), hhmm_text(v(GAP_AT_OPEN_UNTIL)), compare)
+    return Preferences(approach, v(NEAR_LEVEL_PERCENT), hhmm_text(v(GAP_AT_OPEN_UNTIL)), compare,
+                       values.get(PART_EXIT_COUNTS) != PART_EXIT_NOT_COUNTED)
