@@ -83,9 +83,9 @@ def _no_live_market_left_behind() -> Iterator[None]:
     job, 24 Dec 2026: 11 setup errors in test_lot_size_per_leg.py). Each test starts and ends with none."""
     from ofo_app import live_market  # noqa: PLC0415 - import order: env placeholders are set after this module's top
 
-    live_market.set_current(None)
+    live_market._current = None  # the global itself: a test may have patched ``set_current`` to fail
     yield
-    live_market.set_current(None)
+    live_market._current = None
 
 
 @pytest.fixture(autouse=True)
