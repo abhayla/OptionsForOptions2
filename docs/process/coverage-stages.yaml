@@ -526,6 +526,7 @@ decisions:
   ADR-375: S6.7         # proposed: an admin default the standard alerts would be set off by is refused (issue 955)
   ADR-370: S6.7         # proposed: withheld-reason words and the closed-side inbox heading
   ADR-371: S6.7       # one open alert for each condition of an "or" rule (proposed)
+  ADR-376: S6.7         # proposed: a Greek or Decay that is zero at four decimals is shown as zero (#400)
 
 questions:
   Q210: 4a              # external: Zerodha's written answer; ADR-051 covers the owner's own account

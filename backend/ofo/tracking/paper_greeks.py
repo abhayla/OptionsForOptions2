@@ -22,14 +22,16 @@ from dataclasses import dataclass
 from decimal import Decimal
 from typing import Literal
 
+from ofo.engine.adjust_money import sum_amounts
 from ofo.engine.black_scholes import Greeks
 from ofo.engine.inputs import LegInput, StrategyInput
 from ofo.engine.legs import Action, Instrument
 from ofo.engine.model import SpotRefused, expiry_day_close, leg_decay_left_today, leg_greeks_unrounded, model_inputs
+from ofo.engine.position import FUTURES_PER_UNIT_GREEKS, position_greeks, signed_position
+from ofo.engine.target import greeks_total
 from ofo.marketdata.forward import ForwardUnavailable
 from ofo.outcome.snapshot import MarketSnapshot
 from ofo.scenario.spot import spot_reading
-from ofo.table.model import FUTURES_PER_UNIT_GREEKS, position_greeks
 from ofo.tracking.paper_decay import OpenContract, solved_iv
 
 GreeksReason = Literal["no_iv", "model_refused"]
@@ -69,14 +71,10 @@ def book_greeks(snapshot: MarketSnapshot, underlying: str, contracts: Sequence[O
     try:
         positions = [position_greeks(FUTURES_PER_UNIT_GREEKS if leg.instrument is Instrument.FUT
                                      else leg_greeks_unrounded(model, leg), leg.action, leg.quantity) for leg in legs]
-        zero = Decimal(0)
         left = None
         if expiry_day_close(model) is not None:  # D-12: per unit x quantity x sign, the table's own signing
-            left = tuple(position_greeks(Greeks(zero, zero, leg_decay_left_today(model, leg), zero), leg.action,
-                                         leg.quantity).theta for leg in legs)
+            left = tuple(signed_position(leg_decay_left_today(model, leg), leg.action, leg.quantity) for leg in legs)
     except (ValueError, ArithmeticError):  # the model refusing a leg's inputs: no figure, never a partial net
         return BookGreeks(None, None, MODEL_REFUSED)
-    net = Greeks(sum((g.delta for g in positions), zero), sum((g.gamma for g in positions), zero),
-                 sum((g.theta for g in positions), zero), sum((g.vega for g in positions), zero))
-    return BookGreeks(tuple(positions), net, None, left,
-                      None if left is None else sum(left, zero))
+    return BookGreeks(tuple(positions), greeks_total(positions), None, left,
+                      None if left is None else sum_amounts(left))  # ADR-008: the engine's sums

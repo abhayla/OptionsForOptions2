@@ -30,7 +30,7 @@ def _base_ok(base: object) -> bool:
 def _per_lot(rupees: Decimal, lots: int | None) -> Decimal | None:
     if type(lots) is not int or lots <= 0:
         return None
-    return (rupees / lots).quantize(PAISE, rounding=ROUND_HALF_UP)
+    return adjust_money.per_lot(rupees, lots)
 
 
 def from_percent(percent: Decimal, base: Decimal | None, lots: int | None) -> Figures:

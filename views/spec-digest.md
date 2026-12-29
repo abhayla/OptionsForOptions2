@@ -4,10 +4,9 @@
 
 One line per decision, requirement and spec section. Read it before asking the owner anything; cite the ids you rely on in a `Spec basis:` line, or write `Spec basis: none (searched: <terms>)`.
 
-## Decisions (353)
+## Decisions (354)
 
-- Older decisions: 313 rows, ADR-1..ADR-326 (oldest first). Read spec/decisions/*.md, or find one by meaning: python tools/spec_similar.py . "<text>"
-- ADR-327 2026-11-25: OWNER DECIDED 25 Nov 2026 ~16:10 IST (question tool, after the live screen test of 25 Nov). [Supersedes ADR-317 (2) in market hours; ADR-317 (…]
+- Older decisions: 314 rows, ADR-1..ADR-327 (oldest first). Read spec/decisions/*.md, or find one by meaning: python tools/spec_similar.py . "<text>"
 - ADR-328 2026-11-25: Owner decided 25 Nov 2026 (evening), answering five questions one at a time in the orchestrating cl… [Amends ADR-319 (4) and the REQ-109 AC-9 sentence…]
 - ADR-329 2026-11-25: Owner decided 25 Nov 2026 (about 22:35 IST) in the orchestrating cloud session; he first answered "… [Settles finding S-08 of the 25 Nov live screen te…]
 - ADR-330 2026-11-25: Owner decided 25 Nov 2026 (night, chat in the orchestrating cloud session; the question tool is clo… [Refines ADR-247 and ADR-230: the base of the "% o…]
@@ -47,6 +46,7 @@ One line per decision, requirement and spec section. Read it before asking the o
 - ADR-371 2026-12-24: PROPOSED (built, not yet answered by the owner): each condition of a rule joined by "or" has its ow… [extends ADR-330 (3); REQ-112 AC-7 reads "the same…]
 - ADR-374 2026-12-24: PENDING OWNER READ. [REQ-136 AC-1 wording of two builder texts and ADR…]
 - ADR-375 2026-12-29: PROPOSED, the owner has not answered. [Adds to ADR-331 (3).]
+- ADR-376 2026-12-29: PROPOSED, the owner has not answered. [ADR-325 (11): "a true zero stays 0.00" becomes "a…]
 
 ## Requirements (161)
 

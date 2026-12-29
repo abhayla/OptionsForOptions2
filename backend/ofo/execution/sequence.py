@@ -68,6 +68,7 @@ from enum import Enum
 from typing import Final, Protocol
 
 from ofo.engine import Action, Instrument, Leg, Strategy
+from ofo.engine.adjust_money import margin_change
 from ofo.engine.interfaces import MarginPlanner, plan_margin
 from ofo.errors import UserFacingError, display_text, render
 from ofo.errors.explanations import STEP_LABEL_TEXT, render_explanation
@@ -277,7 +278,7 @@ def _margin_order(plan: ExecutionPlan, steps: dict[StepKind, list[str]],
                 continue
             for ref in refs:
                 others = tuple(p.leg for p in plan.legs if p.leg_ref != ref)
-                impact[ref] = base - plan_margin(Strategy(others), planner).total
+                impact[ref] = margin_change(base, plan_margin(Strategy(others), planner).total)
     except Exception as exc:  # any planner failure: protection-only order, said out loud
         return False, render_explanation("margin_note_planner_failed")  # the planner's own error is not shown
     for kind, refs in steps.items():

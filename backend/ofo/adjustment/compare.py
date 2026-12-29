@@ -65,12 +65,14 @@ from ofo.charges.calculator import ChargeOrder, charges_for_orders
 from ofo.charges.round_trip import charge_segment, to_paise_up
 from ofo.engine import adjust_money
 from ofo.engine.black_scholes import Greeks
+from ofo.engine.book_totals import signed_decay
 from ofo.engine.legs import Action, Instrument, Leg
 from ofo.engine.metrics import UNLIMITED
 from ofo.engine.model import live_book
 from ofo.engine.pop import Why
-from ofo.engine.position import round_greek_total
+from ofo.engine.position import position_greeks, round_greek_total
 from ofo.engine.strategy import Strategy
+from ofo.engine.target import greeks_total
 from ofo.engine.whole_trade import NearExpiryAfter, WholeTradeAfter, near_pnl_at, whole_pnl_at, whole_trade_after
 from ofo.errors.explanations import (
     _TOKEN_MAX,
@@ -491,19 +493,16 @@ class _Rows:
     def greeks(self) -> Mapping[str, Cell] | Cell:
         if not self.b.after:  # ADR-215: nothing stays open (exit) -> no Greeks after, never a 0 that could lead
             return _dash(render_explanation("adjust_cmp_no_position_left"))
-        total = {"delta": Decimal(0), "gamma": Decimal(0), "theta": Decimal(0), "vega": Decimal(0)}
+        rows = []
         for x in self.b.after:
             g = self.ctx.leg_greeks.get(x.tradingsymbol)
             if g is None:
                 return _dash(render_explanation("adjust_cmp_no_greeks", leg=x.tradingsymbol))
-            qty = x.units * (1 if x.side == "BUY" else -1)
-            total["delta"] += g.delta * qty
-            total["gamma"] += g.gamma * qty
-            total["theta"] += g.theta * qty
-            total["vega"] += g.vega * qty
+            rows.append(position_greeks(g, Action(x.side), x.units))
+        total = greeks_total(rows)  # ADR-008: the engine's sum
         out = {}
-        for name, v in total.items():
-            shown = round_greek_total(v)  # ADR-008: rounded once, after the sum
+        for name, v in (("delta", total.delta), ("gamma", total.gamma), ("theta", total.theta), ("vega", total.vega)):
+            shown = round_greek_total(v)  # rounded once, after the sum
             out[name] = _number(shown, shown if name == "theta" else abs(shown))
         if self.ctx.leg_decay_left is not None:  # D-12: expiry day: the theta place is the rupees left until the close
             out["theta"] = self._decay_left()
@@ -512,13 +511,13 @@ class _Rows:
     def _decay_left(self) -> Cell:
         """D-12 (ADR-320 (1)): the engine's per-unit Decay left today x lots x lot size x sign, summed over the legs
         after; a leg without the figure: a dash, never a partial sum."""
-        left = Decimal(0)
+        units = []
         for x in self.b.after:
             unit = self.ctx.leg_decay_left.get(x.tradingsymbol)  # type: ignore[union-attr]
             if unit is None:
                 return _dash(render_explanation("adjust_cmp_no_greeks", leg=x.tradingsymbol))
-            left += unit * x.units * (1 if x.side == "BUY" else -1)
-        shown = left.quantize(PAISE, rounding=ROUND_HALF_EVEN)
+            units.append((unit, x.units if x.side == "BUY" else -x.units))
+        shown = signed_decay(units).quantize(PAISE, rounding=ROUND_HALF_EVEN)
         return Cell(render_explanation("decay_left_today_text", amount=shown), shown, None, shown)
 
     def adjustments(self) -> Cell:

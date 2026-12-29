@@ -27,6 +27,7 @@ from ofo.broker.kite_endpoints import KITE_API_HOST
 from ofo.broker.kite_http import KiteCallRefused
 from ofo.broker.kite_http import open_url as kite_open_url
 from ofo.broker.rate_limit import KiteBusy
+from ofo.engine.adjust_money import sum_amounts
 from ofo.execution.margin_gate import (
     MARGIN_BUSY_CODE,
     MarginReplyError,
@@ -227,7 +228,7 @@ class KiteMargin:
             final_total, top_up = basket_requirement(data, orders)  # ADR-094, computed once (GC-UI D-A47)
         except MarginReplyError:
             raise _no_figure(empty=_basket_empty(data, orders)) from None
-        required_total = final_total + top_up  # exactly required_from_basket_reply's sum
+        required_total = sum_amounts((final_total, top_up))  # exactly required_from_basket_reply's sum
         final = data.get("final")  # a dict with a numeric total: basket_requirement just read it
         zerodha_total = _money(final.get("total") if isinstance(final, dict) else None)
         initial = data.get("initial")

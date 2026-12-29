@@ -37,6 +37,7 @@ from ofo.adjustment.playbook_types import SHOWN_NAMES
 from ofo.charges import ChargeRates
 from ofo.checks import pnl_amount as rupee
 from ofo.checks.time_of_day import resolve_on, time_exit_parts
+from ofo.engine.adjust_ratios import loss_amount
 from ofo.errors import render
 from ofo.errors.explanations import QUIET_RULE_TEXT, quiet_template_id, render_explanation
 from ofo.money import PAISE
@@ -497,7 +498,7 @@ def stop_text(
     lim = next((x for x in limits if x.rule_id == r.rule_id and (credit or x.trigger_id == sl.TRIGGER_MAX_LOSS)), None)
     if lim is None or not all(isinstance(v, Decimal) for v in (lim.amount, lim.threshold, pnl, r.value, r.threshold)):
         return None
-    loss = max(-pnl, Decimal(0)).quantize(PAISE, rounding=ROUND_HALF_UP)
+    loss = loss_amount(pnl).quantize(PAISE, rounding=ROUND_HALF_UP)
     try:
         if credit:
             line = render_explanation(
