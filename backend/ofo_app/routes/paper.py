@@ -2632,6 +2632,21 @@ async def _close_wing_default(db: Any, user_ref: str) -> bool:
     return paper_leg_stops.close_wing_default(await user_preferences_store.values_for(db, user_ref))
 
 
+async def _wing_boxes(db: Any, strategy_id: int, user_ref: str, book: Any,
+                      kind: str) -> tuple[dict[int, int], dict[int, Any], set[int], bool]:
+    """ADR-257: the hedge boxes of a paper position (a real one sends nothing, an unreadable one has no live stop):
+    (wings, names, kept, ticked). A failed read gives no box and no closes line."""
+    if position_kind.is_paper(kind):
+        try:
+            async with db.begin_nested():
+                wings, names, kept = await _wings(db, book)
+                ticked = bool(wings) and await _close_wing_default(db, user_ref)  # read only where a box is shown
+                return wings, names, kept, ticked
+        except SQLAlchemyError:  # fail closed: no box, no closes line; a committed stop is still answered
+            _LOG.warning("wings of strategy %s could not be read", strategy_id, exc_info=True)
+    return {}, {}, set(), False
+
+
 async def _triggers_out(db: Any, strategy_id: int, user_ref: str, already_set: bool = False,  # noqa: PLR0913
                         already_armed: Sequence[Direction] = (), *, kind: str | None = None,
                         past_close: bool = False, profit_side: Any = None) -> TriggersOut:
@@ -2647,20 +2662,7 @@ async def _triggers_out(db: Any, strategy_id: int, user_ref: str, already_set: b
         _LOG.warning("triggers answer: the position kind could not be read; its lines read unknown", exc_info=True)
         kind = "unknown"  # answered as success, the lines fail closed (no live paper stop)
     off = kind in _NO_PAPER_ACTION_KINDS  # R6: an unreadable position has no live stop (a real one has: Lane R1)
-    # ADR-257: a paper position only (a real one sends nothing, an unreadable one has no live stop)
-    wings: dict[int, int] = {}
-    names: dict[int, Any] = {}
-    kept: set[int] = set()
-    ticked = False  # read only where a box is shown
-    if position_kind.is_paper(kind):
-        try:
-            async with db.begin_nested():
-                wings, names, kept = await _wings(db, book)
-                if wings:
-                    ticked = await _close_wing_default(db, user_ref)
-        except SQLAlchemyError:  # fail closed: no box, no closes line; a committed stop is still answered
-            wings = {}
-            _LOG.warning("wings of strategy %s could not be read", strategy_id, exc_info=True)
+    wings, names, kept, ticked = await _wing_boxes(db, strategy_id, user_ref, book, kind)
     recs: dict[int, Any] = {}
     again: dict[int, bool] = {}  # ADR-330 (70): reached stops waiting to be set again -> the alert is answered
     wait_minutes: dict[int, int] = {}

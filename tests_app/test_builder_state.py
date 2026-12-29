@@ -159,7 +159,8 @@ async def test_a_delete_leaves_a_tombstone_a_late_put_cannot_undo(conn):
 
 
 @pytest.mark.parametrize("params", [
-    {}, {"writer": "page-load-1"}, {"writer": "x", "seq": 1, "holds": 0}, {"writer": "page-load-1", "seq": 0, "holds": 0},
+    {}, {"writer": "page-load-1"}, {"writer": "x", "seq": 1, "holds": 0},
+    {"writer": "page-load-1", "seq": 0, "holds": 0},
     {"writer": "page-load-1", "seq": 1}])
 async def test_a_write_without_its_writer_counter_and_held_version_is_refused(conn, params):
     async with _client(conn) as c:
@@ -329,7 +330,8 @@ async def test_updated_at_is_the_database_clock_and_moves_on_each_write(conn):
     async with _client(conn) as c:
         stamps = []
         for lots in (1, 2):
-            assert (await c.put(DRAFT, **_put(_draft(legs=[_leg(lots=lots)]), holds=lots - 1))).status_code == HTTPStatus.OK
+            reply = await c.put(DRAFT, **_put(_draft(legs=[_leg(lots=lots)]), holds=lots - 1))
+            assert reply.status_code == HTTPStatus.OK
             stamps.append((await conn.execute(text("SELECT updated_at FROM public.user_builder_state "
                                                    "WHERE user_ref = 'user-a'"))).scalar_one())
         assert stamps[1] > stamps[0]

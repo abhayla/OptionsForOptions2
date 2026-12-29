@@ -93,7 +93,7 @@ def test_a_kept_close_is_not_served_as_the_close_of_a_later_day():
     assert all(provider.book.get(i, friday_evening) is None for i in legs)
 
 
-# ---- adversarial review of the kept close: never live, never a fill, gone at the open, bounded ------------------------
+# ---- adversarial review of the kept close: never live, never a fill, gone at the open, bounded ------------
 
 def test_a_kept_close_is_never_live_and_never_an_order_or_fill_input():
     provider, _clock, _fanout, legs, _held, _plan = _released_after_close()
