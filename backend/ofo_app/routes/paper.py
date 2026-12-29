@@ -2081,14 +2081,18 @@ async def _over_exit_line(db: Any, user_ref: str, strategy_id: int, stored: Any,
     if await store.is_held(db, strategy_id):
         return None
     held = await paper_limit.open_units_for_user(db, user_ref, strategy_id)
-    over = next((o for o in basket if o.kind == "exit" and o.quantity > held.get(o.contract_id, ("", 0))[1] > 0), None)
+    asked: dict[int, int] = {}
+    for order in basket:
+        if order.kind == "exit":
+            asked[order.contract_id] = asked.get(order.contract_id, 0) + order.quantity
+    over = next((cid for cid, units in asked.items() if units > held.get(cid, ("", 0))[1] > 0), None)
     if over is None:
         return None
-    found = (await tracked_contracts.resolve(db, [over.contract_id]))[0]
+    found = (await tracked_contracts.resolve(db, [over]))[0]
     if found.stored is None:
         return None
     _, instrument, strike, expiry = _identity(found)
-    return render_explanation("exit_record_more_than_open", units=held[over.contract_id][1], contract=(display_contract(
+    return render_explanation("exit_record_more_than_open", units=held[over][1], contract=(display_contract(
         (stored.saved.definition.underlying, instrument, strike, expiry)),))
 
 

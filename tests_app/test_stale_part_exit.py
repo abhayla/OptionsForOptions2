@@ -1,10 +1,13 @@
 """#731: an exit prepared from a screen that showed another open quantity is refused; nothing is stored."""
 from __future__ import annotations
 
+import datetime
 import json
 import uuid
+from decimal import Decimal
 from http import HTTPStatus
 
+from ofo_app import real_action_store
 from test_partial_exit_refused import _legs, _paper, _post_count, _send_body
 from test_real_held_condor_1222 import (  # noqa: F401 - broker is a fixture
     _armed,
@@ -111,4 +114,24 @@ async def test_a_sent_exit_of_more_than_is_open_is_kept_but_the_leg_and_its_stop
     assert stop in await _armed(db, stored.id)
     # an exit of what is open then closes the leg and its stop
     assert (await _send_body(app, stored.id, _part_exit(stored, ids, sold, lot))).status_code == HTTPStatus.CREATED
+    assert stop not in await _armed(db, stored.id)
+
+
+async def test_a_reached_stop_does_not_make_a_full_exit_look_too_big(db, broker):  # noqa: F811
+    """The user kept the trade after a reached stop, added a lot and exits both: the new stop must go with them."""
+    app, stored, ids = await _position(db, "sent")
+    sold, _ = _legs(stored)
+    order = _order(stored, ids, sold, "exit")
+    lot, cid = order["quantity"], order["contract_id"]
+    reached = await _leg_stop(app, stored.id, cid, "120.00")
+    await real_action_store.record(
+        db, user_ref=stored.user_ref, strategy_id=stored.id, action="stop_fired", trigger_id=reached,
+        stored_at=datetime.datetime.now(datetime.UTC),
+        legs=[real_action_store.Leg(cid, order["side"], lot, Decimal("120"))])
+    await _post_orders(app, stored.id, [{**order, "kind": "add"}])
+    stop = await _leg_stop(app, stored.id, cid, "200.00")
+    both = _part_exit(stored, ids, sold, 2 * lot)
+    both["orders"][0]["quantity"] = 2 * lot
+    reply = await _send_body(app, stored.id, both)
+    assert reply.status_code == HTTPStatus.CREATED, reply.text[:400]
     assert stop not in await _armed(db, stored.id)
