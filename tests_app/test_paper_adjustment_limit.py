@@ -116,7 +116,7 @@ def _break_the_plan_read(monkeypatch) -> None:
 
 def _break_the_history_read(monkeypatch) -> None:
     from ofo_app import adjustment_readers  # noqa: PLC0415 - it imports the route layer
-    monkeypatch.setattr(adjustment_readers, "history_count", lambda *_a: None)
+    monkeypatch.setattr(adjustment_readers, "history_count", lambda *_a, **_k: None)
 
 
 UNREAD = [_break_the_plan_read, _break_the_history_read]
@@ -186,14 +186,14 @@ async def test_a_failing_sql_read_never_refuses_a_partial_exit(db, monkeypatch, 
     assert await _count(db, stored.id) == before + 1
 
 
-# the two legs that add risk here: the bought put is sold (the sold put is left uncovered), and a new call is sold
-@pytest.mark.parametrize("order", [lambda ids: _post(ids[3], "SELL"), lambda ids: _open(ids[0], "SELL")])
-async def test_a_plan_that_cannot_be_read_refuses_the_adjustment_by_name(db, monkeypatch, order):
+# a new call sale adds risk. Selling the bought put is an exit: ADR-367 does not read the plan for it, and ADR-330 (71)
+# refuses it because the sold put would be left bare (tested with that rule).
+async def test_a_plan_that_cannot_be_read_refuses_the_adjustment_by_name(db, monkeypatch):
     app, stored, ids = await _book(db, max_adjustments=2)
     _break_the_plan_read(monkeypatch)
     before = await _count(db, stored.id)
     async with _client(app) as c:
-        reply = await c.post(f"/paper/strategies/{stored.id}/orders", json={"orders": [order(ids)]})
+        reply = await c.post(f"/paper/strategies/{stored.id}/orders", json={"orders": [_open(ids[0], "SELL")]})
     assert reply.status_code == HTTPStatus.UNPROCESSABLE_ENTITY, reply.text
     assert "could not be read" in reply.text
     assert await _count(db, stored.id) == before
