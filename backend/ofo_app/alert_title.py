@@ -24,14 +24,16 @@ _TEMPLATES = ("alert_strategy_label", "alert_strategy_label_no_expiry")
 _MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
 
 
-async def labels(conn: Any, rows: Sequence[tuple[int, str | None]]) -> dict[int, ExplanationText]:
+async def labels(conn: Any, rows: Sequence[tuple[int, str | None]],
+                 unread: set[int] | None = None) -> dict[int, ExplanationText]:
     """strategy id -> "<name> (#<id>, <nearest open-leg expiry as D Mon>)" for (id, stored name) pairs, one batched
     read for the paper trades (W-13), one read each only for a real book: the ONE label of every alert list and title
     (Active, History, the paper alert records).
     Lane J merge 26 Nov: Lane P's second push built the same label in routes/alerts.py; the two are one here, with
     Lane P's rule (the NEAREST expiry among the open legs, paper or real book: adjustment_readers.nearest_expiry) and
     its failure rule. Answer states: stated -> with the expiry; no open leg / book unreadable / not found -> "(#<id>)"
-    only, never a guessed date; any failure reading ONE trade -> that row "(#<id>)", logged, the list still answers."""
+    only, never a guessed date; any failure reading ONE trade -> that row "(#<id>)", logged, the list still answers, and
+    its id is added to ``unread`` when the caller gives one."""
     from ofo_app import adjustment_readers as readers  # noqa: PLC0415 - it imports the route modules
     out: dict[int, ExplanationText] = {}
     pairs = dict(rows)
@@ -49,6 +51,8 @@ async def labels(conn: Any, rows: Sequence[tuple[int, str | None]]) -> dict[int,
                 async with conn.begin_nested():  # a failed statement rolls back to here
                     expiry = await readers.nearest_expiry(conn, sid)
             except Exception:  # noqa: BLE001 - a label never stops Active, History or the bell (ADR-330 (3)(4))
+                if unread is not None:
+                    unread.add(sid)
                 log.warning("alert label: the expiry of strategy %s could not be read; its number is shown alone", sid,
                             exc_info=True)
         out[sid] = (render_explanation("alert_strategy_label_no_expiry", name=shown, number=sid) if expiry is None
@@ -58,12 +62,16 @@ async def labels(conn: Any, rows: Sequence[tuple[int, str | None]]) -> dict[int,
 
 
 async def stored(conn: Any, user_ref: str, strategy_id: int) -> str | None:
-    """The label to keep on an alert row that is firing now. None (the read failed, or not this user's trade): the row
-    keeps no title and is worded when read, as before; an alert is never lost for its title."""
+    """The label to keep on an alert row that is firing now. None (a read failed, the expiry's included, or not this
+    user's trade): the row keeps no title and is worded when read, as before; an alert is never lost for its title."""
     try:
         async with conn.begin_nested():
             row = (await conn.execute(_NAME, {"id": strategy_id, "user_ref": user_ref})).one_or_none()
-            return None if row is None else str((await labels(conn, [(strategy_id, row.name)]))[strategy_id])
+            if row is None:
+                return None
+            unread: set[int] = set()
+            label = (await labels(conn, [(strategy_id, row.name)], unread))[strategy_id]
+            return None if unread else str(label)
     except Exception:  # noqa: BLE001 - the same rule as ``labels``: a label never stops an alert
         log.warning("alert label of strategy %s not stored", strategy_id, exc_info=True)
         return None

@@ -6,6 +6,7 @@ frontend/tests/alerts-actionable.test.js) reads exactly these names.
 from __future__ import annotations
 
 import datetime
+import re
 from decimal import Decimal as D
 from http import HTTPStatus
 
@@ -182,6 +183,21 @@ async def test_a_trade_with_no_readable_open_leg_shows_its_number_only(app_db_ur
     status, active = await _call("GET", "/api/alerts/active")
     named = {a["id"]: a["strategy_name"] for a in active["alerts"]}
     assert status == OK and named[alert_id] == f'"Scenario ADJ-02" (#{sid})'
+
+
+async def test_an_expiry_unreadable_when_the_alert_fires_stores_no_title(app_db_url, monkeypatch):
+    """Issue 759: a title without its date is never kept; the next good read words the row with the date."""
+    sid = await _clean(app_db_url, await _seeded(app_db_url, monkeypatch, "ADJ-02"))
+
+    async def boom(*args, **kwargs):
+        raise RuntimeError("boom")
+    with monkeypatch.context() as broken:
+        broken.setattr(readers, "nearest_expiry", boom)
+        broken.setattr(readers, "nearest_expiries", boom)
+        alert_id = await _raise(app_db_url, sid)
+    status, active = await _call("GET", "/api/alerts/active")
+    named = {a["id"]: a["strategy_name"] for a in active["alerts"]}
+    assert status == OK and re.fullmatch(rf'"Scenario ADJ-02" \(#{sid}, \d{{1,2}} [A-Z][a-z]{{2}}\)', named[alert_id])
 
 
 async def test_a_failed_expiry_read_for_one_trade_never_stops_the_lists_or_the_bell(app_db_url, monkeypatch, caplog):
