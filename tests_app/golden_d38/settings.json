@@ -19,6 +19,7 @@
    "name": "Pricing",
    "settings": [
     {
+     "choices": [],
      "default": "0.065",
      "earlier_values": [],
      "effective_from": null,
@@ -31,10 +32,12 @@
      "set_by": null,
      "type": "decimal",
      "unit": "fraction",
+     "users_may_change": null,
      "value": "0.065",
      "what_it_changes": "The yearly interest rate the pricing reads each expiry's forward with (0.065 means 6.5%). Where the forward comes from live call and put prices, a change mostly shifts the implied dividend yield, so option prices and Greeks move very little; it matters more for long expiries and where the forward is estimated from the index level."
     },
     {
+     "choices": [],
      "default": "0.05",
      "earlier_values": [],
      "effective_from": null,
@@ -47,10 +50,12 @@
      "set_by": null,
      "type": "decimal",
      "unit": "fraction",
+     "users_may_change": null,
      "value": "0.05",
      "what_it_changes": "How wide a strike's bid-ask gap may be, as a fraction of its own mid price, for that strike to count in the forward quality figure (0.05 means 5%). It never changes the forward itself."
     },
     {
+     "choices": [],
      "default": "21",
      "earlier_values": [],
      "effective_from": null,
@@ -63,10 +68,12 @@
      "set_by": null,
      "type": "integer",
      "unit": "count",
+     "users_may_change": null,
      "value": "21",
      "what_it_changes": "How many strikes nearest the current index level are read to work out each expiry's forward (the at-the-money strike and an equal number either side)."
     },
     {
+     "choices": [],
      "default": "3",
      "earlier_values": [],
      "effective_from": null,
@@ -79,6 +86,7 @@
      "set_by": null,
      "type": "integer",
      "unit": "count",
+     "users_may_change": null,
      "value": "3",
      "what_it_changes": "The fewest strikes with a live buy and sell price on both the call and the put that an expiry's forward needs; with fewer, the forward is estimated from the index level and labelled so."
     }
@@ -88,6 +96,7 @@
    "name": "Scenarios and payoff",
    "settings": [
     {
+     "choices": [],
      "default": "100",
      "earlier_values": [],
      "effective_from": null,
@@ -100,10 +109,12 @@
      "set_by": null,
      "type": "integer",
      "unit": "points",
+     "users_may_change": null,
      "value": "100",
      "what_it_changes": "The distance in NIFTY points between neighbouring scenario columns. Must be a multiple of the anchor and of the listed strike gap."
     },
     {
+     "choices": [],
      "default": "100",
      "earlier_values": [],
      "effective_from": null,
@@ -116,10 +127,12 @@
      "set_by": null,
      "type": "integer",
      "unit": "points",
+     "users_may_change": null,
      "value": "100",
      "what_it_changes": "Scenario columns for NIFTY sit on multiples of this many points. The column step must be a multiple of it."
     },
     {
+     "choices": [],
      "default": "1000",
      "earlier_values": [],
      "effective_from": null,
@@ -132,10 +145,12 @@
      "set_by": null,
      "type": "integer",
      "unit": "points",
+     "users_may_change": null,
      "value": "1000",
      "what_it_changes": "The default NIFTY scenario range reaches at least this many points each side of spot."
     },
     {
+     "choices": [],
      "default": "2",
      "earlier_values": [],
      "effective_from": null,
@@ -148,10 +163,12 @@
      "set_by": null,
      "type": "integer",
      "unit": "count",
+     "users_may_change": null,
      "value": "2",
      "what_it_changes": "How many column steps are added beyond the outermost strike, breakeven, risk boundary or expected move on NIFTY."
     },
     {
+     "choices": [],
      "default": "200",
      "earlier_values": [],
      "effective_from": null,
@@ -164,10 +181,12 @@
      "set_by": null,
      "type": "integer",
      "unit": "count",
+     "users_may_change": null,
      "value": "200",
      "what_it_changes": "A NIFTY scenario range with more columns than this is refused."
     },
     {
+     "choices": [],
      "default": "300",
      "earlier_values": [],
      "effective_from": null,
@@ -180,10 +199,12 @@
      "set_by": null,
      "type": "integer",
      "unit": "points",
+     "users_may_change": null,
      "value": "300",
      "what_it_changes": "The distance in SENSEX points between neighbouring scenario columns. Must be a multiple of the anchor and of the listed strike gap."
     },
     {
+     "choices": [],
      "default": "300",
      "earlier_values": [],
      "effective_from": null,
@@ -196,10 +217,12 @@
      "set_by": null,
      "type": "integer",
      "unit": "points",
+     "users_may_change": null,
      "value": "300",
      "what_it_changes": "Scenario columns for SENSEX sit on multiples of this many points. The column step must be a multiple of it."
     },
     {
+     "choices": [],
      "default": "3000",
      "earlier_values": [],
      "effective_from": null,
@@ -212,10 +235,12 @@
      "set_by": null,
      "type": "integer",
      "unit": "points",
+     "users_may_change": null,
      "value": "3000",
      "what_it_changes": "The default SENSEX scenario range reaches at least this many points each side of spot."
     },
     {
+     "choices": [],
      "default": "2",
      "earlier_values": [],
      "effective_from": null,
@@ -228,10 +253,12 @@
      "set_by": null,
      "type": "integer",
      "unit": "count",
+     "users_may_change": null,
      "value": "2",
      "what_it_changes": "How many column steps are added beyond the outermost strike, breakeven, risk boundary or expected move on SENSEX."
     },
     {
+     "choices": [],
      "default": "200",
      "earlier_values": [],
      "effective_from": null,
@@ -244,10 +271,12 @@
      "set_by": null,
      "type": "integer",
      "unit": "count",
+     "users_may_change": null,
      "value": "200",
      "what_it_changes": "A SENSEX scenario range with more columns than this is refused."
     },
     {
+     "choices": [],
      "default": "50",
      "earlier_values": [],
      "effective_from": null,
@@ -260,10 +289,12 @@
      "set_by": null,
      "type": "integer",
      "unit": "points",
+     "users_may_change": null,
      "value": "50",
      "what_it_changes": "Quick-pick strangle distance number 1 for NIFTY, in points from the at-the-money strike. Must be a multiple of the strike step."
     },
     {
+     "choices": [],
      "default": "100",
      "earlier_values": [],
      "effective_from": null,
@@ -276,10 +307,12 @@
      "set_by": null,
      "type": "integer",
      "unit": "points",
+     "users_may_change": null,
      "value": "100",
      "what_it_changes": "Quick-pick strangle distance number 2 for NIFTY, in points from the at-the-money strike. Must be a multiple of the strike step."
     },
     {
+     "choices": [],
      "default": "150",
      "earlier_values": [],
      "effective_from": null,
@@ -292,10 +325,12 @@
      "set_by": null,
      "type": "integer",
      "unit": "points",
+     "users_may_change": null,
      "value": "150",
      "what_it_changes": "Quick-pick strangle distance number 3 for NIFTY, in points from the at-the-money strike. Must be a multiple of the strike step."
     },
     {
+     "choices": [],
      "default": "200",
      "earlier_values": [],
      "effective_from": null,
@@ -308,10 +343,12 @@
      "set_by": null,
      "type": "integer",
      "unit": "points",
+     "users_may_change": null,
      "value": "200",
      "what_it_changes": "Quick-pick strangle distance number 4 for NIFTY, in points from the at-the-money strike. Must be a multiple of the strike step."
     },
     {
+     "choices": [],
      "default": "100",
      "earlier_values": [],
      "effective_from": null,
@@ -324,10 +361,12 @@
      "set_by": null,
      "type": "integer",
      "unit": "points",
+     "users_may_change": null,
      "value": "100",
      "what_it_changes": "Quick-pick strangle distance number 1 for SENSEX, in points from the at-the-money strike. Must be a multiple of the strike step."
     },
     {
+     "choices": [],
      "default": "200",
      "earlier_values": [],
      "effective_from": null,
@@ -340,10 +379,12 @@
      "set_by": null,
      "type": "integer",
      "unit": "points",
+     "users_may_change": null,
      "value": "200",
      "what_it_changes": "Quick-pick strangle distance number 2 for SENSEX, in points from the at-the-money strike. Must be a multiple of the strike step."
     },
     {
+     "choices": [],
      "default": "300",
      "earlier_values": [],
      "effective_from": null,
@@ -356,10 +397,12 @@
      "set_by": null,
      "type": "integer",
      "unit": "points",
+     "users_may_change": null,
      "value": "300",
      "what_it_changes": "Quick-pick strangle distance number 3 for SENSEX, in points from the at-the-money strike. Must be a multiple of the strike step."
     },
     {
+     "choices": [],
      "default": "400",
      "earlier_values": [],
      "effective_from": null,
@@ -372,10 +415,12 @@
      "set_by": null,
      "type": "integer",
      "unit": "points",
+     "users_may_change": null,
      "value": "400",
      "what_it_changes": "Quick-pick strangle distance number 4 for SENSEX, in points from the at-the-money strike. Must be a multiple of the strike step."
     },
     {
+     "choices": [],
      "default": "0.1",
      "earlier_values": [],
      "effective_from": null,
@@ -388,10 +433,12 @@
      "set_by": null,
      "type": "decimal",
      "unit": "fraction",
+     "users_may_change": null,
      "value": "0.1",
      "what_it_changes": "How far either side of spot the what-if target level may be set (0.10 means 10%)."
     },
     {
+     "choices": [],
      "default": "10",
      "earlier_values": [],
      "effective_from": null,
@@ -404,10 +451,12 @@
      "set_by": null,
      "type": "integer",
      "unit": "points",
+     "users_may_change": null,
      "value": "10",
      "what_it_changes": "Payoff table interval number 1 a user may pick, in index points."
     },
     {
+     "choices": [],
      "default": "25",
      "earlier_values": [],
      "effective_from": null,
@@ -420,10 +469,12 @@
      "set_by": null,
      "type": "integer",
      "unit": "points",
+     "users_may_change": null,
      "value": "25",
      "what_it_changes": "Payoff table interval number 2 a user may pick, in index points."
     },
     {
+     "choices": [],
      "default": "50",
      "earlier_values": [],
      "effective_from": null,
@@ -436,10 +487,12 @@
      "set_by": null,
      "type": "integer",
      "unit": "points",
+     "users_may_change": null,
      "value": "50",
      "what_it_changes": "Payoff table interval number 3 a user may pick, in index points."
     },
     {
+     "choices": [],
      "default": "100",
      "earlier_values": [],
      "effective_from": null,
@@ -452,10 +505,12 @@
      "set_by": null,
      "type": "integer",
      "unit": "points",
+     "users_may_change": null,
      "value": "100",
      "what_it_changes": "Payoff table interval number 4 a user may pick, in index points."
     },
     {
+     "choices": [],
      "default": "50",
      "earlier_values": [],
      "effective_from": null,
@@ -468,10 +523,12 @@
      "set_by": null,
      "type": "integer",
      "unit": "points",
+     "users_may_change": null,
      "value": "50",
      "what_it_changes": "The payoff table interval for NIFTY when none is picked."
     },
     {
+     "choices": [],
      "default": "100",
      "earlier_values": [],
      "effective_from": null,
@@ -484,10 +541,12 @@
      "set_by": null,
      "type": "integer",
      "unit": "points",
+     "users_may_change": null,
      "value": "100",
      "what_it_changes": "The payoff table interval for SENSEX when none is picked."
     },
     {
+     "choices": [],
      "default": "7",
      "earlier_values": [],
      "effective_from": null,
@@ -500,6 +559,7 @@
      "set_by": null,
      "type": "integer",
      "unit": "days",
+     "users_may_change": null,
      "value": "7",
      "what_it_changes": "The number of calendar days the one and two standard deviation bands cover (the days to the nearest expiry when fewer)."
     }
@@ -509,6 +569,7 @@
    "name": "Detection",
    "settings": [
     {
+     "choices": [],
      "default": "3",
      "earlier_values": [],
      "effective_from": null,
@@ -521,10 +582,12 @@
      "set_by": null,
      "type": "decimal",
      "unit": "seconds",
+     "users_may_change": null,
      "value": "3",
      "what_it_changes": "How long the live price feed may send no price before every quote on it reads stale (and a spot from the feed is no longer used). A smaller number flags a quiet feed sooner and may warn more often."
     },
     {
+     "choices": [],
      "default": "30",
      "earlier_values": [],
      "effective_from": null,
@@ -537,10 +600,12 @@
      "set_by": null,
      "type": "decimal",
      "unit": "seconds",
+     "users_may_change": null,
      "value": "30",
      "what_it_changes": "How long a dropped price-feed connection may keep trying to reconnect before its quotes read unavailable instead of stale."
     },
     {
+     "choices": [],
      "default": "60",
      "earlier_values": [],
      "effective_from": null,
@@ -553,6 +618,7 @@
      "set_by": null,
      "type": "decimal",
      "unit": "seconds",
+     "users_may_change": null,
      "value": "60",
      "what_it_changes": "In market hours, how old an index value (NIFTY, SENSEX) may be before it is shown as not live with its own time, and every check that needs the live index treats it as unavailable, even while option prices keep arriving."
     }
@@ -562,6 +628,7 @@
    "name": "Speeds",
    "settings": [
     {
+     "choices": [],
      "default": "1",
      "earlier_values": [],
      "effective_from": null,
@@ -574,10 +641,12 @@
      "set_by": null,
      "type": "decimal",
      "unit": "seconds",
+     "users_may_change": null,
      "value": "1",
      "what_it_changes": "The shortest time between two live updates of one strategy open on a screen (also the chain and indices screens). A larger number means fewer updates and less server work."
     },
     {
+     "choices": [],
      "default": "1",
      "earlier_values": [],
      "effective_from": null,
@@ -590,10 +659,12 @@
      "set_by": null,
      "type": "decimal",
      "unit": "seconds",
+     "users_may_change": null,
      "value": "1",
      "what_it_changes": "The shortest time between two recalculations of one option's shared figures (implied volatility and Greeks). A larger number means fewer recalculations and less server work."
     },
     {
+     "choices": [],
      "default": "1",
      "earlier_values": [],
      "effective_from": null,
@@ -606,10 +677,12 @@
      "set_by": null,
      "type": "decimal",
      "unit": "seconds",
+     "users_may_change": null,
      "value": "1",
      "what_it_changes": "The open-screen and background interval while the maths work keeps up (the safety valve's first step)."
     },
     {
+     "choices": [],
      "default": "2",
      "earlier_values": [],
      "effective_from": null,
@@ -622,10 +695,12 @@
      "set_by": null,
      "type": "decimal",
      "unit": "seconds",
+     "users_may_change": null,
      "value": "2",
      "what_it_changes": "The open-screen and background interval after the maths work first falls behind (the safety valve's second step)."
     },
     {
+     "choices": [],
      "default": "5",
      "earlier_values": [],
      "effective_from": null,
@@ -638,10 +713,12 @@
      "set_by": null,
      "type": "decimal",
      "unit": "seconds",
+     "users_may_change": null,
      "value": "5",
      "what_it_changes": "The open-screen and background interval while the maths work stays behind (the safety valve's last step)."
     },
     {
+     "choices": [],
      "default": "10",
      "earlier_values": [],
      "effective_from": null,
@@ -654,10 +731,12 @@
      "set_by": null,
      "type": "decimal",
      "unit": "seconds",
+     "users_may_change": null,
      "value": "10",
      "what_it_changes": "The shortest time between two background playbook checks of one strategy of this trading style. A larger number means fewer checks and less server work."
     },
     {
+     "choices": [],
      "default": "30",
      "earlier_values": [],
      "effective_from": null,
@@ -670,10 +749,12 @@
      "set_by": null,
      "type": "decimal",
      "unit": "seconds",
+     "users_may_change": null,
      "value": "30",
      "what_it_changes": "The shortest time between two background playbook checks of one strategy of this trading style. A larger number means fewer checks and less server work."
     },
     {
+     "choices": [],
      "default": "120",
      "earlier_values": [],
      "effective_from": null,
@@ -686,6 +767,7 @@
      "set_by": null,
      "type": "decimal",
      "unit": "seconds",
+     "users_may_change": null,
      "value": "120",
      "what_it_changes": "The shortest time between two background playbook checks of one strategy of this trading style. A larger number means fewer checks and less server work."
     }
@@ -695,6 +777,7 @@
    "name": "Billing",
    "settings": [
     {
+     "choices": [],
      "default": "7",
      "earlier_values": [],
      "effective_from": null,
@@ -707,10 +790,12 @@
      "set_by": null,
      "type": "integer",
      "unit": "days",
+     "users_may_change": null,
      "value": "7",
      "what_it_changes": "Days of Pro given to a new registration."
     },
     {
+     "choices": [],
      "default": "30",
      "earlier_values": [],
      "effective_from": null,
@@ -723,6 +808,7 @@
      "set_by": null,
      "type": "integer",
      "unit": "days",
+     "users_may_change": null,
      "value": "30",
      "what_it_changes": "Days of Pro a referral grants."
     }
@@ -732,6 +818,7 @@
    "name": "Data",
    "settings": [
     {
+     "choices": [],
      "default": "8",
      "earlier_values": [],
      "effective_from": null,
@@ -744,10 +831,12 @@
      "set_by": null,
      "type": "integer",
      "unit": "days",
+     "users_may_change": null,
      "value": "8",
      "what_it_changes": "The review warns when the stored freeze-limit file is older than this many days."
     },
     {
+     "choices": [],
      "default": "10",
      "earlier_values": [],
      "effective_from": null,
@@ -760,6 +849,7 @@
      "set_by": null,
      "type": "decimal",
      "unit": "percent",
+     "users_may_change": null,
      "value": "10",
      "what_it_changes": "A contract-list update is refused if more than this percent of one index's live contracts would disappear at once."
     }
@@ -769,6 +859,7 @@
    "name": "Limits",
    "settings": [
     {
+     "choices": [],
      "default": "15",
      "earlier_values": [],
      "effective_from": null,
@@ -781,10 +872,12 @@
      "set_by": null,
      "type": "integer",
      "unit": "count",
+     "users_may_change": null,
      "value": "15",
      "what_it_changes": "The most strikes either side of the at-the-money strike the option chain shows and the server accepts."
     },
     {
+     "choices": [],
      "default": "15",
      "earlier_values": [],
      "effective_from": null,
@@ -797,10 +890,12 @@
      "set_by": null,
      "type": "integer",
      "unit": "days",
+     "users_may_change": null,
      "value": "15",
      "what_it_changes": "The most days of strategy price history one read returns."
     },
     {
+     "choices": [],
      "default": "10",
      "earlier_values": [],
      "effective_from": null,
@@ -813,10 +908,12 @@
      "set_by": null,
      "type": "integer",
      "unit": "count",
+     "users_may_change": null,
      "value": "10",
      "what_it_changes": "Strikes either side of the at-the-money strike the leg picker offers as choice number 1; the server offers it and accepts it. Choice 1 is the width shown first."
     },
     {
+     "choices": [],
      "default": "20",
      "earlier_values": [],
      "effective_from": null,
@@ -829,10 +926,12 @@
      "set_by": null,
      "type": "integer",
      "unit": "count",
+     "users_may_change": null,
      "value": "20",
      "what_it_changes": "Strikes either side of the at-the-money strike the leg picker offers as choice number 2; the server offers it and accepts it. Choice 1 is the width shown first."
     },
     {
+     "choices": [],
      "default": "30",
      "earlier_values": [],
      "effective_from": null,
@@ -845,10 +944,12 @@
      "set_by": null,
      "type": "integer",
      "unit": "count",
+     "users_may_change": null,
      "value": "30",
      "what_it_changes": "Strikes either side of the at-the-money strike the leg picker offers as choice number 3; the server offers it and accepts it. Choice 1 is the width shown first."
     },
     {
+     "choices": [],
      "default": "40",
      "earlier_values": [],
      "effective_from": null,
@@ -861,10 +962,12 @@
      "set_by": null,
      "type": "integer",
      "unit": "count",
+     "users_may_change": null,
      "value": "40",
      "what_it_changes": "Strikes either side of the at-the-money strike the leg picker offers as choice number 4; the server offers it and accepts it. Choice 1 is the width shown first."
     },
     {
+     "choices": [],
      "default": "100",
      "earlier_values": [],
      "effective_from": null,
@@ -877,10 +980,12 @@
      "set_by": null,
      "type": "integer",
      "unit": "points",
+     "users_may_change": null,
      "value": "100",
      "what_it_changes": "The gap in points between two values of the expected-range pick lists (the Guided Strategy Builder)."
     },
     {
+     "choices": [],
      "default": "3000",
      "earlier_values": [],
      "effective_from": null,
@@ -893,10 +998,12 @@
      "set_by": null,
      "type": "integer",
      "unit": "points",
+     "users_may_change": null,
      "value": "3000",
      "what_it_changes": "The furthest a NIFTY expected-range pick list runs from the current level, in points."
     },
     {
+     "choices": [],
      "default": "9000",
      "earlier_values": [],
      "effective_from": null,
@@ -909,10 +1016,12 @@
      "set_by": null,
      "type": "integer",
      "unit": "points",
+     "users_may_change": null,
      "value": "9000",
      "what_it_changes": "The furthest a SENSEX expected-range pick list runs from the current level, in points."
     },
     {
+     "choices": [],
      "default": "100",
      "earlier_values": [],
      "effective_from": null,
@@ -925,10 +1034,12 @@
      "set_by": null,
      "type": "integer",
      "unit": "count",
+     "users_may_change": null,
      "value": "100",
      "what_it_changes": "The most lots one leg of a strategy may hold; a larger leg is refused and the screen's lot box stops there."
     },
     {
+     "choices": [],
      "default": "50",
      "earlier_values": [],
      "effective_from": null,
@@ -941,10 +1052,12 @@
      "set_by": null,
      "type": "integer",
      "unit": "count",
+     "users_may_change": null,
      "value": "50",
      "what_it_changes": "The highest multiplier the leg editor accepts for a leg's base lots."
     },
     {
+     "choices": [],
      "default": "10",
      "earlier_values": [],
      "effective_from": null,
@@ -957,6 +1070,7 @@
      "set_by": null,
      "type": "integer",
      "unit": "count",
+     "users_may_change": null,
      "value": "10",
      "what_it_changes": "How many quick lot choices (1, 2, 3 and so on) the leg picker offers."
     }
@@ -966,6 +1080,7 @@
    "name": "Other",
    "settings": [
     {
+     "choices": [],
      "default": "8",
      "earlier_values": [],
      "effective_from": null,
@@ -978,10 +1093,12 @@
      "set_by": null,
      "type": "integer",
      "unit": "seconds",
+     "users_may_change": null,
      "value": "8",
      "what_it_changes": "How long Undo stays after one leg is removed."
     },
     {
+     "choices": [],
      "default": "10",
      "earlier_values": [],
      "effective_from": null,
@@ -994,10 +1111,12 @@
      "set_by": null,
      "type": "integer",
      "unit": "seconds",
+     "users_may_change": null,
      "value": "10",
      "what_it_changes": "How long Undo stays after Clear all."
     },
     {
+     "choices": [],
      "default": "2",
      "earlier_values": [],
      "effective_from": null,
@@ -1010,10 +1129,12 @@
      "set_by": null,
      "type": "decimal",
      "unit": "percent",
+     "users_may_change": true,
      "value": "2",
      "what_it_changes": "How big a gap, in percent of the index level, the carry check assumes at the next session's open when it shows what a strategy would make or lose before a weekend or holiday (2 means a 2% gap up and a 2% gap down)."
     },
     {
+     "choices": [],
      "default": "0.15",
      "earlier_values": [],
      "effective_from": null,
@@ -1026,10 +1147,12 @@
      "set_by": null,
      "type": "decimal",
      "unit": "fraction",
+     "users_may_change": null,
      "value": "0.15",
      "what_it_changes": "How large the net delta per lot of the open legs must be, up or down, before the trending-day situation (S-02) opens and offers a roll (0.15 means plus or minus 0.15 per lot)."
     },
     {
+     "choices": [],
      "default": "40",
      "earlier_values": [],
      "effective_from": null,
@@ -1042,6 +1165,7 @@
      "set_by": null,
      "type": "decimal",
      "unit": "percent",
+     "users_may_change": null,
      "value": "40",
      "what_it_changes": "How much of the maximum profit, in percent, a strategy must have made on its entry session before the big-early-win situation (S-12) opens and offers to take the profit (40 means 40%)."
     }
@@ -1051,6 +1175,7 @@
    "name": "Exchange and broker facts",
    "settings": [
     {
+     "choices": [],
      "default": "1545",
      "earlier_values": [],
      "effective_from": null,
@@ -1063,10 +1188,12 @@
      "set_by": null,
      "type": "integer",
      "unit": "time",
+     "users_may_change": null,
      "value": "1545",
      "what_it_changes": "From what time on expiry day open paper legs are settled at the index close, and when the settlement job runs each trading day."
     },
     {
+     "choices": [],
      "default": "1800",
      "earlier_values": [],
      "effective_from": null,
@@ -1079,10 +1206,12 @@
      "set_by": null,
      "type": "integer",
      "unit": "time",
+     "users_may_change": null,
      "value": "1800",
      "what_it_changes": "Until what time the settlement job keeps retrying when the index close is not yet available."
     },
     {
+     "choices": [],
      "default": "830",
      "earlier_values": [],
      "effective_from": null,
@@ -1095,10 +1224,12 @@
      "set_by": null,
      "type": "integer",
      "unit": "time",
+     "users_may_change": null,
      "value": "830",
      "what_it_changes": "From what time each trading day the broker's contract list counts as published; a list loaded before it is treated as not yet current, and orders on it are refused as unconfirmed."
     },
     {
+     "choices": [],
      "default": "600",
      "earlier_values": [],
      "effective_from": null,
@@ -1111,6 +1242,7 @@
      "set_by": null,
      "type": "integer",
      "unit": "time",
+     "users_may_change": null,
      "value": "600",
      "what_it_changes": "The time of day a Zerodha login is expected to lapse; a session is treated as expired from the next such time after its login (Kite's own refusal always wins)."
     }
@@ -1120,6 +1252,7 @@
    "name": "Adjustment defaults",
    "settings": [
     {
+     "choices": [],
      "default": "0.3",
      "earlier_values": [],
      "effective_from": null,
@@ -1132,10 +1265,12 @@
      "set_by": null,
      "type": "decimal",
      "unit": "fraction",
+     "users_may_change": true,
      "value": "0.3",
      "what_it_changes": "The starting delta an adjustment approach picks a new short strike at on a weekly expiry; each user can set their own on the Adjustments screen."
     },
     {
+     "choices": [],
      "default": "0.25",
      "earlier_values": [],
      "effective_from": null,
@@ -1148,10 +1283,12 @@
      "set_by": null,
      "type": "decimal",
      "unit": "fraction",
+     "users_may_change": true,
      "value": "0.25",
      "what_it_changes": "The starting delta an adjustment approach picks a new short strike at on a monthly expiry; each user can set their own."
     },
     {
+     "choices": [],
      "default": "200",
      "earlier_values": [],
      "effective_from": null,
@@ -1164,10 +1301,12 @@
      "set_by": null,
      "type": "integer",
      "unit": "points",
+     "users_may_change": true,
      "value": "200",
      "what_it_changes": "The starting distance, in index points, a NIFTY roll moves a short strike when the chain carries no delta; each user can set their own."
     },
     {
+     "choices": [],
      "default": "500",
      "earlier_values": [],
      "effective_from": null,
@@ -1180,10 +1319,12 @@
      "set_by": null,
      "type": "integer",
      "unit": "points",
+     "users_may_change": true,
      "value": "500",
      "what_it_changes": "The starting distance, in index points, a SENSEX roll moves a short strike when the chain carries no delta; each user can set their own."
     },
     {
+     "choices": [],
      "default": "1",
      "earlier_values": [],
      "effective_from": null,
@@ -1196,10 +1337,12 @@
      "set_by": null,
      "type": "integer",
      "unit": "choice",
+     "users_may_change": true,
      "value": "1",
      "what_it_changes": "Where a roll places the new short strike: 1 = Target delta (the first listed strike at or under the playbook's target delta; the default), 2 = Entry distance from spot (the short keeps the distance from spot it had at entry, snapped to a listed strike), 3 = Distance from the market as a percent. Every one is measured from the market, never from the old strike; spread widths are kept. Each strategy's plan can override it."
     },
     {
+     "choices": [],
      "default": "1",
      "earlier_values": [],
      "effective_from": null,
@@ -1212,10 +1355,12 @@
      "set_by": null,
      "type": "decimal",
      "unit": "percent",
+     "users_may_change": true,
      "value": "1",
      "what_it_changes": "How far from the market, in percent of the index level, a roll places the new short strike on a weekly expiry when the roll basis is 'Distance from the market'; each user can set their own."
     },
     {
+     "choices": [],
      "default": "2",
      "earlier_values": [],
      "effective_from": null,
@@ -1228,10 +1373,21 @@
      "set_by": null,
      "type": "decimal",
      "unit": "percent",
+     "users_may_change": true,
      "value": "2",
      "what_it_changes": "How far from the market, in percent of the index level, a roll places the new short strike on a monthly expiry when the roll basis is 'Distance from the market'; each user can set their own."
     },
     {
+     "choices": [
+      {
+       "value": "1",
+       "words": "Until I act on it"
+      },
+      {
+       "value": "2",
+       "words": "Until the end of that day"
+      }
+     ],
      "default": "1",
      "earlier_values": [],
      "effective_from": null,
@@ -1244,10 +1400,12 @@
      "set_by": null,
      "type": "integer",
      "unit": "choice",
+     "users_may_change": true,
      "value": "1",
      "what_it_changes": "Whether a stop that has been reached on a typed-in position goes on waiting to be set again on later days, or only until the end of the day it was reached; after that the leg has no stop until you set one."
     },
     {
+     "choices": [],
      "default": "5",
      "earlier_values": [],
      "effective_from": null,
@@ -1276,10 +1434,21 @@
      "set_by": null,
      "type": "integer",
      "unit": "minutes",
+     "users_may_change": true,
      "value": "5",
      "what_it_changes": "How long after entry a rule that is already true waits before it alerts you. Stops, profit targets and the time exit never wait more than 5 minutes."
     },
     {
+     "choices": [
+      {
+       "value": "1",
+       "words": "Yes"
+      },
+      {
+       "value": "2",
+       "words": "No"
+      }
+     ],
      "default": "1",
      "earlier_values": [],
      "effective_from": null,
@@ -1308,10 +1477,21 @@
      "set_by": null,
      "type": "integer",
      "unit": "choice",
+     "users_may_change": true,
      "value": "1",
      "what_it_changes": "Whether closing part of a position uses up one of the most adjustments allowed."
     },
     {
+     "choices": [
+      {
+       "value": "1",
+       "words": "Ask me"
+      },
+      {
+       "value": "2",
+       "words": "Carry on with what is left"
+      }
+     ],
      "default": "1",
      "earlier_values": [],
      "effective_from": null,
@@ -1324,10 +1504,21 @@
      "set_by": null,
      "type": "integer",
      "unit": "choice",
+     "users_may_change": true,
      "value": "1",
      "what_it_changes": "For a two-sided trade: what happens when one side is closed."
     },
     {
+     "choices": [
+      {
+       "value": "1",
+       "words": "Off"
+      },
+      {
+       "value": "2",
+       "words": "On"
+      }
+     ],
      "default": "1",
      "earlier_values": [],
      "effective_from": null,
@@ -1340,6 +1531,7 @@
      "set_by": null,
      "type": "integer",
      "unit": "choice",
+     "users_may_change": true,
      "value": "1",
      "what_it_changes": "Whether a new trade gets your active playbook without you picking it. Only when you place all its legs together."
     },
@@ -1468,10 +1660,12 @@
      "set_by": null,
      "type": "integer",
      "unit": "days",
+     "users_may_change": true,
      "value": "3",
      "what_it_changes": "The starting number of days to expiry below which the convert-to-iron-fly approach is not offered; each user can set their own."
     },
     {
+     "choices": [],
      "default": "2",
      "earlier_values": [],
      "effective_from": null,
@@ -1484,10 +1678,12 @@
      "set_by": null,
      "type": "integer",
      "unit": "count",
+     "users_may_change": true,
      "value": "2",
      "what_it_changes": "The starting divisor of the reduce approach: it closes the tested spread's lots divided by this number (2 closes half); each user can set their own."
     },
     {
+     "choices": [],
      "default": "50",
      "earlier_values": [],
      "effective_from": null,
@@ -1500,10 +1696,12 @@
      "set_by": null,
      "type": "integer",
      "unit": "percent",
+     "users_may_change": true,
      "value": "50",
      "what_it_changes": "The starting share of every leg's lots the partial close approach closes (50 closes half); a share that is not a whole number of lots is not built; each user can set their own."
     },
     {
+     "choices": [],
      "default": "80",
      "earlier_values": [],
      "effective_from": null,
@@ -1516,10 +1714,12 @@
      "set_by": null,
      "type": "integer",
      "unit": "percent",
+     "users_may_change": true,
      "value": "80",
      "what_it_changes": "How far, in percent of its entry price, the short leg of the side spot is moving away from must have fallen before the close-the-untested-side approach is built (80 means it now costs 20% of its entry or less); each user can set their own."
     },
     {
+     "choices": [],
      "default": "0.5",
      "earlier_values": [],
      "effective_from": null,
@@ -1532,10 +1732,12 @@
      "set_by": null,
      "type": "decimal",
      "unit": "percent",
+     "users_may_change": true,
      "value": "0.5",
      "what_it_changes": "The starting distance, in percent of the index level, at which a tracked strategy with no playbook is flagged near a short strike or a breakeven (0.5 means 0.5%); each user can set their own."
     },
     {
+     "choices": [],
      "default": "930",
      "earlier_values": [],
      "effective_from": null,
@@ -1548,10 +1750,12 @@
      "set_by": null,
      "type": "integer",
      "unit": "time",
+     "users_may_change": true,
      "value": "930",
      "what_it_changes": "The starting clock time (930 means 09:30) until which the gap-at-open trigger is checked each day; each user can set their own."
     },
     {
+     "choices": [],
      "default": "6",
      "earlier_values": [],
      "effective_from": null,
@@ -1564,10 +1768,12 @@
      "set_by": null,
      "type": "decimal",
      "unit": "percent",
+     "users_may_change": true,
      "value": "6",
      "what_it_changes": "The starting range, in percent either side of the index level, the Compare payoff chart spans (6 means -6% to +6%); each user can set their own."
     },
     {
+     "choices": [],
      "default": "48",
      "earlier_values": [],
      "effective_from": null,
@@ -1580,10 +1786,12 @@
      "set_by": null,
      "type": "integer",
      "unit": "count",
+     "users_may_change": true,
      "value": "48",
      "what_it_changes": "The starting number of equal steps across the Compare chart's range (every strike inside it is added too); each user can set their own."
     },
     {
+     "choices": [],
      "default": "1",
      "earlier_values": [],
      "effective_from": null,
@@ -1596,10 +1804,12 @@
      "set_by": null,
      "type": "decimal",
      "unit": "percent",
+     "users_may_change": true,
      "value": "1",
      "what_it_changes": "The starting size, in percent, of the smaller index move the Compare table shows P&L at, up and down; each user can set their own."
     },
     {
+     "choices": [],
      "default": "2",
      "earlier_values": [],
      "effective_from": null,
@@ -1612,6 +1822,7 @@
      "set_by": null,
      "type": "decimal",
      "unit": "percent",
+     "users_may_change": true,
      "value": "2",
      "what_it_changes": "The starting size, in percent, of the larger index move the Compare table shows P&L at, up and down; each user can set their own."
     }
@@ -1621,6 +1832,7 @@
    "name": "Alert discipline",
    "settings": [
     {
+     "choices": [],
      "default": "1",
      "earlier_values": [],
      "effective_from": null,
@@ -1633,10 +1845,12 @@
      "set_by": null,
      "type": "integer",
      "unit": "minutes",
+     "users_may_change": true,
      "value": "1",
      "what_it_changes": "The candle length (aligned to 09:15) whose close must still be beyond a playbook line before an adjustment suggestion is raised; each user can set their own."
     },
     {
+     "choices": [],
      "default": "5",
      "earlier_values": [],
      "effective_from": null,
@@ -1649,10 +1863,12 @@
      "set_by": null,
      "type": "integer",
      "unit": "minutes",
+     "users_may_change": true,
      "value": "5",
      "what_it_changes": "The shortest time after a suggestion before the same rule may raise another one (one stage worse still raises at once); each user can set their own."
     },
     {
+     "choices": [],
      "default": "920",
      "earlier_values": [],
      "effective_from": null,
@@ -1665,10 +1881,12 @@
      "set_by": null,
      "type": "integer",
      "unit": "time",
+     "users_may_change": true,
      "value": "920",
      "what_it_changes": "The clock time (930 means 09:30) before which a crossing is held as quiet time and raised at the first close after it; each user can set their own."
     },
     {
+     "choices": [],
      "default": "10",
      "earlier_values": [],
      "effective_from": null,
@@ -1681,10 +1899,12 @@
      "set_by": null,
      "type": "decimal",
      "unit": "percent",
+     "users_may_change": null,
      "value": "10",
      "what_it_changes": "How far, as a percent of the threshold, the value must clear the line before the same rule may raise a new suggestion; admin only."
     },
     {
+     "choices": [],
      "default": "6",
      "earlier_values": [],
      "effective_from": null,
@@ -1697,10 +1917,12 @@
      "set_by": null,
      "type": "integer",
      "unit": "count",
+     "users_may_change": true,
      "value": "6",
      "what_it_changes": "The most adjustment suggestions one strategy raises in a day; further crossings are shown as held by the daily limit. A user may set a lower limit, never a higher one."
     },
     {
+     "choices": [],
      "default": "5",
      "earlier_values": [],
      "effective_from": null,
@@ -1713,10 +1935,12 @@
      "set_by": null,
      "type": "integer",
      "unit": "minutes",
+     "users_may_change": true,
      "value": "5",
      "what_it_changes": "The candle length (aligned to 09:15) whose close must still be beyond a playbook line before an adjustment suggestion is raised; each user can set their own."
     },
     {
+     "choices": [],
      "default": "30",
      "earlier_values": [],
      "effective_from": null,
@@ -1729,10 +1953,12 @@
      "set_by": null,
      "type": "integer",
      "unit": "minutes",
+     "users_may_change": true,
      "value": "30",
      "what_it_changes": "The shortest time after a suggestion before the same rule may raise another one (one stage worse still raises at once); each user can set their own."
     },
     {
+     "choices": [],
      "default": "930",
      "earlier_values": [],
      "effective_from": null,
@@ -1745,10 +1971,12 @@
      "set_by": null,
      "type": "integer",
      "unit": "time",
+     "users_may_change": true,
      "value": "930",
      "what_it_changes": "The clock time (930 means 09:30) before which a crossing is held as quiet time and raised at the first close after it; each user can set their own."
     },
     {
+     "choices": [],
      "default": "20",
      "earlier_values": [],
      "effective_from": null,
@@ -1761,10 +1989,12 @@
      "set_by": null,
      "type": "decimal",
      "unit": "percent",
+     "users_may_change": null,
      "value": "20",
      "what_it_changes": "How far, as a percent of the threshold, the value must clear the line before the same rule may raise a new suggestion; admin only."
     },
     {
+     "choices": [],
      "default": "4",
      "earlier_values": [],
      "effective_from": null,
@@ -1777,10 +2007,12 @@
      "set_by": null,
      "type": "integer",
      "unit": "count",
+     "users_may_change": true,
      "value": "4",
      "what_it_changes": "The most adjustment suggestions one strategy raises in a day; further crossings are shown as held by the daily limit. A user may set a lower limit, never a higher one."
     },
     {
+     "choices": [],
      "default": "15",
      "earlier_values": [],
      "effective_from": null,
@@ -1793,10 +2025,12 @@
      "set_by": null,
      "type": "integer",
      "unit": "minutes",
+     "users_may_change": true,
      "value": "15",
      "what_it_changes": "The candle length (aligned to 09:15) whose close must still be beyond a playbook line before an adjustment suggestion is raised; each user can set their own."
     },
     {
+     "choices": [],
      "default": "120",
      "earlier_values": [],
      "effective_from": null,
@@ -1809,10 +2043,12 @@
      "set_by": null,
      "type": "integer",
      "unit": "minutes",
+     "users_may_change": true,
      "value": "120",
      "what_it_changes": "The shortest time after a suggestion before the same rule may raise another one (one stage worse still raises at once); each user can set their own."
     },
     {
+     "choices": [],
      "default": "945",
      "earlier_values": [],
      "effective_from": null,
@@ -1825,10 +2061,12 @@
      "set_by": null,
      "type": "integer",
      "unit": "time",
+     "users_may_change": true,
      "value": "945",
      "what_it_changes": "The clock time (930 means 09:30) before which a crossing is held as quiet time and raised at the first close after it; each user can set their own."
     },
     {
+     "choices": [],
      "default": "25",
      "earlier_values": [],
      "effective_from": null,
@@ -1841,10 +2079,12 @@
      "set_by": null,
      "type": "decimal",
      "unit": "percent",
+     "users_may_change": null,
      "value": "25",
      "what_it_changes": "How far, as a percent of the threshold, the value must clear the line before the same rule may raise a new suggestion; admin only."
     },
     {
+     "choices": [],
      "default": "2",
      "earlier_values": [],
      "effective_from": null,
@@ -1857,6 +2097,7 @@
      "set_by": null,
      "type": "integer",
      "unit": "count",
+     "users_may_change": true,
      "value": "2",
      "what_it_changes": "The most adjustment suggestions one strategy raises in a day; further crossings are shown as held by the daily limit. A user may set a lower limit, never a higher one."
     }
@@ -1866,6 +2107,7 @@
    "name": "Order defaults",
    "settings": [
     {
+     "choices": [],
      "default": "1",
      "earlier_values": [],
      "effective_from": null,
@@ -1878,10 +2120,12 @@
      "set_by": null,
      "type": "integer",
      "unit": "count",
+     "users_may_change": true,
      "value": "1",
      "what_it_changes": "How many lots a new order starts with on the order screen; you can change it on each order before you send it."
     },
     {
+     "choices": [],
      "default": "1",
      "earlier_values": [],
      "effective_from": null,
@@ -1894,10 +2138,12 @@
      "set_by": null,
      "type": "integer",
      "unit": "choice",
+     "users_may_change": true,
      "value": "1",
      "what_it_changes": "The limit price a new order starts at: 1 = mid of bid and ask (the default), 2 = last traded price, 3 = the price that fills now (ask to buy, bid to sell). You can change it on each order before you send it."
     },
     {
+     "choices": [],
      "default": "1",
      "earlier_values": [],
      "effective_from": null,
@@ -1910,6 +2156,7 @@
      "set_by": null,
      "type": "integer",
      "unit": "choice",
+     "users_may_change": true,
      "value": "1",
      "what_it_changes": "How long a new order stays open at the exchange: 1 = for the day (DAY, the default), 2 = fill now or cancel (IOC). You can change it on each order before you send it."
     }

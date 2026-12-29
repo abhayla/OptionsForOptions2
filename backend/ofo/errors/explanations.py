@@ -2982,6 +2982,10 @@ _EXPLANATIONS: tuple[ExplanationTemplate, ...] = (
     # REQ-154 AC-4 (issue 751, ADR-339): why a stored builder draft or setting could not be read (pending owner read)
     ExplanationTemplate("builder_state_unreadable", "rule",
                         "The stored copy is not in a form this version of the app can read."),
+    # ADR-264 (2): the admin turned "Users may change this" off (pending owner read)
+    ExplanationTemplate("adjust_preference_refused_locked", "rule",
+                        "{label} is set by your administrator, so your own value cannot be changed.",
+                        {"label": RegistryText}),
     # GC-ALERT1 (REQ-170 AC-6): a user may lower an alert daily limit, never raise it above the admin's
     ExplanationTemplate("adjust_preference_refused_above_cap", "rule",
                         "{label} can be at most {limit}, the limit your administrator set. Enter {limit} or less.",

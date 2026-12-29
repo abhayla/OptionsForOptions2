@@ -44,11 +44,11 @@ from ofo.errors.explanations import ExplanationText, render_explanation
 from ofo.instruments.models import BSE_FO, NSE_FO
 from ofo.settings import SettingRefused
 from ofo.timeutil import IST
-from pydantic import BaseModel, ConfigDict, StrictStr
+from pydantic import BaseModel, ConfigDict, StrictBool, StrictStr
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ofo_app import audit_store, charge_rates_store, settings_store
+from ofo_app import audit_store, charge_rates_store, settings_store, user_preferences_store
 from ofo_app.api_models import ApiModel, CatalogueText, Identifier, Money
 from ofo_app.db import get_db
 from ofo_app.errors import ClosedRoute, respond
@@ -82,6 +82,12 @@ class SetIn(BaseModel):
     note: StrictStr = ""
 
 
+class UsersMayChangeIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    allowed: StrictBool
+    note: StrictStr = ""
+
+
 class ResetIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     note: StrictStr = ""
@@ -111,6 +117,11 @@ class EarlierValueOut(ApiModel):
     state: Literal["in_force", "scheduled", "earlier"]
 
 
+class SettingChoiceOut(ApiModel):
+    value: Money
+    words: CatalogueText
+
+
 class SettingOut(ApiModel):
     key: Identifier
     group: CatalogueText
@@ -126,6 +137,8 @@ class SettingOut(ApiModel):
     effective_from: datetime.datetime | None
     set_by: Identifier | None
     earlier_values: list[EarlierValueOut]
+    choices: list[SettingChoiceOut]  # empty: a typed number; else the pick-list
+    users_may_change: bool | None  # ADR-264 (2); None: not a setting a user can override
 
 
 class GroupOut(ApiModel):
@@ -161,7 +174,7 @@ def _words(value: str) -> ExplanationText:
 
 
 def _setting_out(key: str, in_force: settings_store.StoredSetting | None, rows: list[settings_store.StoredSetting],
-                 now: datetime.datetime) -> SettingOut:
+                 now: datetime.datetime, locked: frozenset[str]) -> SettingOut:
     s = registry_mod.registry()[key]
     earlier_values = [EarlierValueOut(
         value=_num(r.value), effective_from=r.effective_from, set_by=r.set_by,
@@ -173,7 +186,9 @@ def _setting_out(key: str, in_force: settings_store.StoredSetting | None, rows: 
         what_it_changes=_words(s.what_it_changes), min=_num(s.min), max=_num(s.max), default=_num(s.default),
         value=_num(in_force.value if in_force else s.default), is_default=in_force is None,
         effective_from=in_force.effective_from if in_force else None,
-        set_by=in_force.set_by if in_force else None, earlier_values=earlier_values)
+        set_by=in_force.set_by if in_force else None, earlier_values=earlier_values,
+        choices=[SettingChoiceOut(value=_num(v), words=_words(w)) for v, w in s.choices],
+        users_may_change=key not in locked if key in user_preferences_store.preference_keys() else None)
 
 
 def _shown_url(source: str) -> ExplanationText | None:
@@ -210,21 +225,24 @@ def _ist_day(now: datetime.datetime) -> datetime.date:
 
 
 async def _read_all(db: AsyncSession) -> tuple[dict[str, settings_store.StoredSetting],
-                                               dict[str, list[settings_store.StoredSetting]], datetime.datetime]:
+                                               dict[str, list[settings_store.StoredSetting]], datetime.datetime,
+                                               frozenset[str]]:
     now = await settings_store.database_now(db)
-    return (await settings_store.rows_in_force(db, now)), (await settings_store.history(db)), now
+    forced = await settings_store.rows_in_force(db, now)
+    hist, locked = await settings_store.history_and_locks(db, now)
+    return forced, hist, now, locked
 
 
 @router.get("/api/settings", response_model=SettingsOut)
 async def read_settings(db: Db) -> SettingsOut:
     """Every setting by group (registry order), then the Charges rate set in force. A store that cannot answer
     (SettingsError, a database error) is raised to the error boundary: a 500, never a default."""
-    forced, hist, now = await _read_all(db)
+    forced, hist, now, locked = await _read_all(db)
     groups: dict[str, list[SettingOut]] = {}
     for key, s in registry_mod.registry().items():
         if not s.offered:  # ADR-358: not offered until its behaviour exists
             continue
-        groups.setdefault(s.group, []).append(_setting_out(key, forced.get(key), hist[key], now))
+        groups.setdefault(s.group, []).append(_setting_out(key, forced.get(key), hist[key], now, locked))
     return SettingsOut(groups=[GroupOut(name=_words(g), settings=items) for g, items in groups.items()],
                        charges=await _charges(db, _ist_day(now)))
 
@@ -278,8 +296,12 @@ async def _write(db: AsyncSession, key: str, raw: str, *, effective_from: dateti
     except Exception:
         await db.rollback()
         raise
-    forced, hist, now = await _read_all(db)
-    return _setting_out(key, forced.get(key), hist[key], now)
+    return await _one(db, key)
+
+
+async def _one(db: AsyncSession, key: str) -> SettingOut:
+    forced, hist, now, locked = await _read_all(db)
+    return _setting_out(key, forced.get(key), hist[key], now, locked)
 
 
 # ---- writes (every one depends on require_admin) -------------------------------------------------------------------
@@ -388,3 +410,23 @@ async def change_setting(key: str, body: SetIn, db: Db,
     return await _write(db, key, body.value, effective_from=body.effective_from, note=body.note, admin=admin)
 
 
+
+
+@router.post("/api/settings/{key}/users-may-change", response_model=SettingOut)
+async def change_users_may_change(key: str, body: UsersMayChangeIn, db: Db, admin: Admin) -> object:
+    """ADR-264 (2): the admin turns "Users may change this" on or off for a setting a user can override (any other
+    key: 404). Off: every read answers the admin value and a user's save or reset is refused; nothing is deleted."""
+    if key not in user_preferences_store.preference_keys():
+        return respond(RefusedOut(reason=render_explanation("settings_refused_unknown")), 404)
+    try:
+        await settings_store.set_user_change(db, key, body.allowed, set_by=admin, note=body.note,
+                                             correlation_id=f"settings-{uuid.uuid4().hex}")
+        await db.commit()
+    except SettingRefused as exc:
+        await db.rollback()
+        reason, status = refusal(key, exc, None)
+        return respond(RefusedOut(reason=reason), status)
+    except Exception:
+        await db.rollback()
+        raise
+    return await _one(db, key)

@@ -102,18 +102,15 @@ async def test_an_offered_choice_is_listed_with_its_words_saved_and_reset(db, mo
     assert (mine(back)["value"], mine(back)["source"]) == ("1", "default")
 
 
-async def test_no_admin_lock_exists_a_user_still_changes_a_value_the_admin_set(db, monkeypatch):  # noqa: F811
-    """ADR-264 (2) "Users may change this" is NOT built (no switch, no field): this pins today's behaviour, and the
-    change that builds the lock replaces it."""
+async def test_with_the_admin_switch_at_its_default_a_user_still_changes_a_value_the_admin_set(db, monkeypatch):  # noqa: F811
+    """ADR-264 (2): "Users may change this" is on by default (the switch off: tests_app/test_setting_lock_264.py)."""
     _offer(monkeypatch, KEY)
     app, *_ = await _setup(db)
     await settings_store.add_setting(db, KEY, "2", set_by="admin-test", correlation_id="adr358-test")
     async with _client(app) as c:
         listed = next(p for p in (await c.get(PREFS)).json()["preferences"] if p["key"] == KEY)
         saved = await c.post(f"{PREFS}/{KEY}", json={"value": "1"})
-    assert (listed["value"], listed["admin_default"]) == ("2", "2")
-    assert set(listed) == {"key", "label", "unit", "type", "what_it_changes", "value", "source", "admin_default",
-                           "min", "max", "since", "history", "choices"}
+    assert (listed["value"], listed["admin_default"], listed["locked"]) == ("2", "2", False)
     assert saved.status_code == HTTPStatus.OK
 
 

@@ -68,6 +68,15 @@ def is_layered(key: object) -> bool:
     return key in THREE_LAYER_KEYS or key in LAYERED_OTHER or key.startswith(LAYERED_PREFIXES)
 
 
+class OwnValues(dict):
+    """The user layer: the user's own values, with the keys the admin has locked (ADR-264 (2)). For a locked key the
+    resolver reads neither the user's value nor the strategy plan's: the admin value is in force."""
+
+    def __init__(self, values: Mapping[str, object] = (), *, locked: frozenset[str] = frozenset()) -> None:
+        super().__init__(values)
+        self.locked = locked
+
+
 @dataclass(frozen=True)
 class Unreadable:
     """A layer that exists but could not be read; ``detail`` says why (logs only, never shown as a value)."""
@@ -130,6 +139,8 @@ def resolve(key: str, admin: Layer, user: Layer, strategy: Layer) -> InForce:
     admin value is a defect (the admin layer always holds every registry key): LayerUnreadable, never a typed one."""
     if not is_layered(key):
         raise KeyError(f"{key} is not a three-layer setting")
+    if key in getattr(user, "locked", ()):  # ADR-264 (2): locked by the admin, the admin value only
+        user = strategy = None
     # two-layer keys (orders.*): the strategy layer is never read, whatever a plan body holds
     found = None if key.startswith(TWO_LAYER_PREFIXES) else _read(key, strategy, STRATEGY_UNREADABLE)
     if found is not None:
@@ -189,6 +200,7 @@ __all__ = [
     "InForce",
     "Layer",
     "LayerUnreadable",
+    "OwnValues",
     "Unreadable",
     "check_plan_settings",
     "is_layered",

@@ -37,7 +37,10 @@ function clock(hhmm) {
   const n = String(hhmm).padStart(4, '0')
   return `${n.slice(0, 2)}:${n.slice(2)}`
 }
+// a choice is stored as a number; its words are the server's (registry.json ``choices``)
+const choicesOf = (s) => (Array.isArray(s.choices) ? s.choices : [])
 function shown(s, v) {
+  if (choicesOf(s).length) return choicesOf(s).find((c) => String(c.value) === String(v))?.words ?? 'value unavailable'
   return isTime(s) && /^\d{1,4}$/.test(String(v)) ? clock(v) : v
 }
 const TIME_HINT = 'Enter a time as HH:MM, for example 09:30.'
@@ -125,6 +128,23 @@ async function reset(key) {
   }
 }
 
+// ADR-264 (2): the box follows the server's answer; a refused or failed switch leaves it as it was and says so
+async function setMayChange(s, event) {
+  const f = formFor(s.key)
+  const allowed = event.target.checked
+  f.busy = true
+  f.reason = ''
+  try {
+    replace((await api.post(`/settings/${s.key}/users-may-change`, { allowed, note: '' })).data)
+  } catch (e) {
+    event.target.checked = !allowed
+    f.reason = e.reason || 'The change was not saved. Try again.'
+    f.open = true
+  } finally {
+    f.busy = false
+  }
+}
+
 async function addRateSet() {
   charges.busy = true
   charges.reason = ''
@@ -180,6 +200,11 @@ onMounted(load)
                 <td>{{ s.what_it_changes }}</td>
                 <td>
                   <button type="button" class="underline" :data-testid="`edit-${s.key}`" @click="formFor(s.key).open = !formFor(s.key).open">Change</button>
+                  <label v-if="typeof s.users_may_change === 'boolean'" class="mt-1 flex items-center gap-1 whitespace-nowrap">
+                    <input
+type="checkbox" :checked="s.users_may_change" :disabled="formFor(s.key).busy" :data-testid="`may-change-${s.key}`"
+                           @change="setMayChange(s, $event)" /> Users may change this
+                  </label>
                 </td>
               </tr>
               <tr v-if="formFor(s.key).open" :data-testid="`form-${s.key}`">
@@ -187,6 +212,11 @@ onMounted(load)
                   <form class="flex flex-wrap items-end gap-2" @submit.prevent="save(s.key)">
                     <label v-if="isTime(s)">New time (IST, HH:MM, from {{ shown(s, s.min) }} to {{ shown(s, s.max) }})
                       <input v-model="formFor(s.key).value" data-testid="input-value" class="block border px-1" type="time" required />
+                    </label>
+                    <label v-else-if="choicesOf(s).length">New choice
+                      <select v-model="formFor(s.key).value" data-testid="input-value" class="block border bg-surface px-1" required>
+                        <option v-for="c in choicesOf(s)" :key="c.value" :value="String(c.value)">{{ c.words }}</option>
+                      </select>
                     </label>
                     <label v-else>New value ({{ s.unit }}, from {{ s.min }} to {{ s.max }})
                       <input v-model="formFor(s.key).value" data-testid="input-value" class="block border px-1" inputmode="decimal" required />
