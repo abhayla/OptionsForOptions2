@@ -500,7 +500,9 @@ _FINISHED = 6
 # 6 -> 8 (Lane U 7397330f, ADR-330 (19), REQ-134 AC-4): the list reply carries `shown_date`, read by the one shown-date
 # source of the expiries reply (catalogue.get_shown_date: database date + database clock, scenario clock in scenario
 # mode), which costs SAVEPOINT + SELECT clock_timestamp() = 2 statements. Still fixed whatever the count of strategies.
-_STATEMENTS = 12  # fixed: 8 reads + the release (a savepoint pair here) + position tags and kinds (ADR-330 (73))
+# fixed: 8 reads + the release (a savepoint pair here) + position tags and kinds (ADR-330 (73)); issue 824 adds one
+# read of every ended trade's plan inside its own savepoint pair
+_STATEMENTS = 15
 _WORK = ("_prices", "_figures", "_summary", "_decay", "_charges", "_after")
 
 
