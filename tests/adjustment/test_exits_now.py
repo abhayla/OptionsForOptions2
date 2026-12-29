@@ -7,7 +7,12 @@ from decimal import Decimal as D
 
 import pytest
 from ofo.adjustment import exits_now as xn
+from ofo.adjustment import playbook_eval as pe
 from ofo.adjustment.playbook_eval import AlreadyTrue, Evaluation, Hit, NotChecked, RuleValue
+from ofo.timeutil import IST
+
+from tests.adjustment.test_day_rules import GAP
+from tests.adjustment.test_each_leg_alerts_alone import LATER, Leg, body_of, state_of
 
 TODAY = datetime.date(2026, 11, 4)
 WAITS = "adjust_trigger_waiting_settlement"
@@ -101,3 +106,18 @@ def test_an_exit_already_true_at_the_start_does_not_run_and_other_rules_have_no_
     rows = xn.exits_now(_body(*_one("T-01", "T-03", "T-06", "T-07")), ev, TODAY)
     assert [(x.rule_id, x.code, x.slots) for x in rows] == [
         ("T-07", "adjust_trigger_already_true", ()), ("T-06", "adjust_trigger_already_true_after", (("n", 2),))]
+
+
+@pytest.mark.parametrize(("day", "hour"), [(3, 14), (3, 10), (24, 14)])
+def test_a_two_expiry_trades_time_exit_is_an_exit_that_can_run_under_its_legs_own_id(day, hour):
+    """ADR-360: the time exit is asked per sold leg (``T-10b.x261103``); it is still the plan's time exit, never "no
+    exit can run"."""
+    legs = (Leg("PE", 24000, datetime.date(2026, 11, 3)), Leg("CE", 26000, LATER))
+    body = body_of()
+    body["rules"] = [{"id": "T-10b", "any_of": ["T-10b"]}]
+    body["guards"]["time_exit"] = "14:30"
+    body["triggers"]["T-10b"]["on"] = True
+    now = datetime.datetime(2026, 11, day, hour, 31, tzinfo=IST)
+    ev = pe.evaluate(body, state_of(legs, 25000, now), {}, None, gap_until=GAP)
+    rows = xn.exits_now(body, ev, now.date())
+    assert [(x.rule_id, x.code) for x in rows] == [(f"T-10b.x2611{day:02d}", None)]

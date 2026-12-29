@@ -15,6 +15,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any, Final
 
+from ofo.adjustment import leg_rules
 from ofo.adjustment import stop_lines as sl
 from ofo.adjustment.playbook_eval import AlreadyTrue, Evaluation, NotChecked, RuleValue
 from ofo.checks.time_of_day import ON_EXPIRY, day_of, time_exit_parts
@@ -40,8 +41,10 @@ class ExitNow:
 
 
 def _rule_of(body: Any, rule_id: str) -> Mapping:
+    """The plan's rule this id is, or is a leg of (ADR-360 (8)); {} when it has none."""
     rules = body.get("rules") if isinstance(body, Mapping) else None
-    return next((r for r in rules or () if isinstance(r, Mapping) and r.get("id") == rule_id), {})
+    by_id = {r["id"]: r for r in rules or () if isinstance(r, Mapping) and isinstance(r.get("id"), str)}
+    return by_id.get(leg_rules.named_in(rule_id, by_id) or "", {})
 
 
 def _after_close(at: object, day: datetime.date | None) -> tuple[tuple[str, Any], ...] | None:
@@ -83,7 +86,7 @@ def exits_now(body: Any, ev: Evaluation, today: datetime.date) -> tuple[ExitNow,
     rows: dict[str, ExitNow] = {}
     timed = False  # a rule of the plan reads the time exit
     for r in ev.results:
-        if r.rule_id not in ids or not isinstance(r, (NotChecked, AlreadyTrue)):
+        if not sl.is_plan_exit(r.rule_id, ids) or not isinstance(r, (NotChecked, AlreadyTrue)):
             continue
         clock = r.trigger_id == sl.TRIGGER_TIME_EXIT
         timed |= clock
@@ -99,7 +102,7 @@ def exits_now(body: Any, ev: Evaluation, today: datetime.date) -> tuple[ExitNow,
             code, slots = (code, slots) if late is None else (AFTER_CLOSE, late)
         rows[r.rule_id] = ExitNow(r.rule_id, r.trigger_id, code, slots)
     for v in ev.values:
-        if v.rule_id in ids and v.rule_id not in rows:
+        if sl.is_plan_exit(v.rule_id, ids) and v.rule_id not in rows:
             timed |= sl.TRIGGER_TIME_EXIT in {v.trigger_id, *(h.trigger_id for h in v.hits)}
             why = _not_today(v, body, guard, today)
             rows[v.rule_id] = ExitNow(v.rule_id, v.trigger_id, *(why or ()))
