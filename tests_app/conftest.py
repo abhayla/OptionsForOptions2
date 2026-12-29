@@ -78,6 +78,18 @@ def _server_clock_restored() -> Iterator[None]:
 
 
 @pytest.fixture(autouse=True)
+def _no_live_market_left_over() -> Iterator[None]:
+    """``live_market`` keeps the process's one market in a module global. A test that registers one (or runs code that
+    does: ``scripts/live/probe.py``) and leaves it there made a later file's paper order read a stored session that
+    is not there (CI runs one process: ``paper_session_unreadable``). Every test starts and ends with none."""
+    from ofo_app import live_market  # noqa: PLC0415 - import order: env placeholders are set after this module's top
+
+    live_market.set_current(None)
+    yield
+    live_market.set_current(None)
+
+
+@pytest.fixture(autouse=True)
 def _no_charge_rates_by_default(monkeypatch):
     """W-075: the outcome route and the live push load the charge rates in force from the database, cached in
     ``ofo_app.routes.outcome._rates_cache``. Tests that do not care get a cached "no rate set" (never a connection
