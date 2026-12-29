@@ -845,6 +845,10 @@ async def role_body(*_args):  # stands for the role's own loop: its statement ru
         child.cancel()
 
 
+if how == "swallows the stop":
+    from ofo_app import process_stop
+    process_stop.STOP_LIMIT_S = 3
+
 if role == "background":
     from ofo_app import background
     background._serve_live = role_body
@@ -898,7 +902,8 @@ async def test_a_role_stopped_by_sigterm_cancels_its_statement(app_engine, role)
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="Windows sends no SIGTERM: Ctrl-C or a hard kill only")
-async def test_a_second_sigterm_ends_a_role_that_did_not_stop_on_the_first(app_engine):
+async def test_a_role_that_does_not_stop_ends_at_the_limit_and_not_at_a_repeated_sigterm(app_engine):
+    """A repeat is the same stop from a second sender (the group and the supervisor): only the limit forces the end."""
     process = await _start_role(app_engine, "background", "swallows the stop")
     try:
         process.send_signal(signal.SIGTERM)
@@ -907,7 +912,7 @@ async def test_a_second_sigterm_ends_a_role_that_did_not_stop_on_the_first(app_e
         _out, err = await asyncio.wait_for(process.communicate(), HELD_SECONDS)
     finally:
         await _end(process)
-    assert process.returncode == -signal.SIGTERM, err.decode()
+    assert process.returncode == -signal.SIGALRM, err.decode()
 
 
 async def test_stopping_the_last_close_task_needs_no_thread_of_the_default_executor(monkeypatch):

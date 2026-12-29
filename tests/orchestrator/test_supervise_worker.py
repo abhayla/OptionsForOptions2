@@ -1,8 +1,11 @@
 """k17 (issue #627 item 3): supervise_worker restarts the background worker when it dies. Injected spawn/clock/sleep."""
 # ruff: noqa: PLR2004, S603
 import pathlib
+import signal
 import subprocess
 import sys
+
+import pytest
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts" / "orchestrator"))
@@ -106,3 +109,26 @@ def test_real_tiny_child_exit_zero():
     r = subprocess.run([sys.executable, str(ROOT / "scripts" / "orchestrator" / "supervise_worker.py"), "--",
                         sys.executable, "-c", "pass"], capture_output=True, text=True, timeout=30, check=False)
     assert r.returncode == 0 and "exit 0" in (r.stdout + r.stderr)
+
+
+def test_a_stop_that_arrives_while_the_child_is_being_started_still_stops_that_child():
+    clock, children = Clock(), []
+    stop = sw.StopFlag()
+
+    def spawn(cmd):
+        stop.set()  # the signal lands before the new child is known to the handler
+        children.append(Child(clock, 0))
+        return children[-1]
+    rc = sw.supervise(["x"], spawn=spawn, now=clock.now, sleep=clock.sleep, log=lambda m: None, stop=stop)
+    assert rc == 0 and len(children) == 1 and children[0].terminated
+
+
+@pytest.mark.parametrize(("signum", "platform", "terminated"), [
+    (signal.SIGTERM, "linux", True), (signal.SIGINT, "linux", True),
+    (signal.SIGINT, "win32", False),  # the console gave the child its own Ctrl+C; terminate() there is a hard kill
+    (signal.SIGTERM, "win32", True)])
+def test_a_stop_request_reaches_the_child(signum, platform, terminated):
+    stop = sw.StopFlag()
+    stop.child = Child(Clock(), 0)
+    sw.request_stop(stop, signum, platform)
+    assert stop.is_set() and stop.child.terminated is terminated

@@ -1,17 +1,23 @@
-"""How a server role's process (``python -m <module>``) ends on SIGTERM.
+"""How a server role's process (``python -m <module>``) ends on SIGTERM or Ctrl-C (SIGINT).
 
-Python's default is to die at once, running no cleanup: a statement still running on the server keeps its row locks
-until the server's own 30 s limit ends it, and the restarted role waits behind them. Here SIGTERM cancels the role as
-Ctrl-C does (every transaction rolls back, the server is asked to cancel what still runs, ``close_db`` waits for those
-requests), and the process then ends by SIGTERM, as before. A second SIGTERM, or ``STOP_LIMIT_S``, ends it at once.
-The API needs none of this: uvicorn handles SIGTERM. Windows delivers no SIGTERM: there Ctrl-C does the cleanup and a
-hard kill does none.
+Python's default on SIGTERM is to die at once, running no cleanup: a statement still running on the server keeps its row
+locks until the server's own 30 s limit ends it, and the restarted role waits behind them. Here the first stop signal
+cancels the role (every transaction rolls back, the server is asked to cancel what still runs, ``close_db`` waits for
+those requests), and the process then ends by that signal. LATER STOP SIGNALS ARE IGNORED: one stop arrives more than
+once (a service stop signals the whole process group and the supervisor forwards it as well; Ctrl-C reaches both), so
+a repeat is not a request to skip the cleanup. ``STOP_LIMIT_S`` after the first signal the process ends without it
+(SIGALRM: the kernel ends it even when the event loop is blocked); SIGKILL ends it at once. A SIGINT the process was
+started to ignore stays ignored.
+
+The API needs none of this: uvicorn handles SIGTERM. Windows delivers no SIGTERM and has no SIGALRM: there Ctrl-C does
+the cleanup and a hard kill (``taskkill /F``, ``TerminateProcess``) does none.
 """
 from __future__ import annotations
 
 import asyncio
 import logging
 import signal
+import threading
 from collections.abc import Callable, Coroutine
 from typing import Any
 
@@ -19,52 +25,75 @@ from ofo_app.db import close_db
 
 log = logging.getLogger(__name__)
 
-#: seconds the cleanup after a SIGTERM may take before the process ends without it (above ``close_db``'s own limits)
+#: seconds the cleanup after a stop signal may take before the process ends without it (above ``close_db``'s own limits)
 STOP_LIMIT_S = 30
 
 
-def _die() -> None:
-    signal.signal(signal.SIGTERM, signal.SIG_DFL)
-    signal.raise_signal(signal.SIGTERM)
+def _die(signum: int) -> None:
+    signal.signal(signum, signal.SIG_DFL)
+    signal.raise_signal(signum)
+
+
+def _limit_the_stop() -> None:
+    """End the process ``STOP_LIMIT_S`` from now whatever it is doing."""
+    if hasattr(signal, "SIGALRM"):
+        signal.signal(signal.SIGALRM, signal.SIG_DFL)
+        signal.alarm(STOP_LIMIT_S)
+    else:  # Windows
+        timer = threading.Timer(STOP_LIMIT_S, signal.raise_signal, (signal.SIGABRT,))  # ends the process
+        timer.daemon = True
+        timer.start()
+
+
+class _Stop:
+    """The first stop signal of a role's process; every later one is the same stop again."""
+
+    def __init__(self, loop: asyncio.AbstractEventLoop, task: asyncio.Task) -> None:
+        self.signum: int | None = None
+        self.role_ended = False
+        self._loop, self._task = loop, task
+
+    def on_signal(self, signum: int, _frame: object) -> None:  # not the loop's handler: it must run for a blocked loop
+        if self.signum is None:
+            self.signum = signum
+            _limit_the_stop()
+            self._loop.call_soon_threadsafe(self._cancel)
+
+    def _cancel(self) -> None:
+        if not self.role_ended:  # a stop that lands as the role returns must not cancel the close that follows
+            self._task.cancel()
 
 
 def run_role(role: Callable[[], Coroutine[Any, Any, int]]) -> int:
-    """``asyncio.run(role())`` with SIGTERM stopping the role cleanly."""
+    """``asyncio.run(role())`` with SIGTERM and SIGINT stopping the role cleanly, once."""
     return asyncio.run(_run(role))
 
 
 async def _run(role: Callable[[], Coroutine[Any, Any, int]]) -> int:
-    loop = asyncio.get_running_loop()
     task = asyncio.current_task()
-    asked = False
-
-    def cancel() -> None:
-        loop.call_later(STOP_LIMIT_S, _die)
-        task.cancel()
-
-    def on_sigterm(_signum: int, _frame: object) -> None:  # not the loop's handler: a blocked loop still hears a 2nd
-        nonlocal asked
-        if asked:
-            _die()
-        asked = True
-        loop.call_soon_threadsafe(cancel)
-
-    previous = signal.signal(signal.SIGTERM, on_sigterm)
+    stop = _Stop(asyncio.get_running_loop(), task)
+    handled = [signal.SIGTERM]
+    if signal.getsignal(signal.SIGINT) is not signal.SIG_IGN:
+        handled.append(signal.SIGINT)
+    previous = {signum: signal.signal(signum, stop.on_signal) for signum in handled}
     try:
         try:
             result = await role()
         except BaseException as exc:
-            if not asked:
+            if stop.signum is None:
                 raise
             if not isinstance(exc, asyncio.CancelledError):
                 log.error("the role failed while stopping: %s", type(exc).__name__)
-        if not asked:
+        finally:
+            stop.role_ended = True
+        if stop.signum is None:
             return result
         await _finish(task)
-        _die()  # here, not after ``asyncio.run``: that would first wait for every pool thread's blocking call
-        return 0  # not reached where SIGTERM ends a process
+        _die(stop.signum)  # here, not after ``asyncio.run``: that would first wait for every blocking call in the pool
+        return 0  # not reached where a signal ends a process
     finally:
-        signal.signal(signal.SIGTERM, previous)
+        for signum, handler in previous.items():
+            signal.signal(signum, handler)
 
 
 async def _finish(task: asyncio.Task) -> None:
