@@ -319,7 +319,8 @@ async def test_the_workers_listing_and_the_screens_reads_give_one_fingerprint(ap
 async def test_the_passed_day_of_a_time_exit_reads_back(bus):
     """ADR-351 / ADR-362 (6): the plan watch words a stored check from it, so a stored check keeps it."""
     hit = pe.Hit("T-10b", "11:40", "15:15", "ge", True, passed_on=datetime.date(2026, 11, 5))
-    ev = dataclasses.replace(_evaluation(), results=(pe.Flag("T-10b", "T-10b", "Middle", "11:40", "15:15", "ge", (hit,)),),
+    flag = pe.Flag("T-10b", "T-10b", "Middle", "11:40", "15:15", "ge", (hit,))
+    ev = dataclasses.replace(_evaluation(), results=(flag,),
                              values=(pe.RuleValue("T-10b", "T-10b", "11:40", "15:15", "ge", True, hits=(hit,)),))
     assert await store.write(bus, SID, at=AT, every=EVERY, fingerprint=STAMP, evaluation=ev, state=_state()) is True
     got = await store.read(bus, SID, AT, STAMP)
