@@ -109,6 +109,9 @@ async function stubApi(page: Page, over: Partial<Stub> = {}): Promise<Stub> {
     if (r.text !== undefined) return route.fulfill({ status: r.status ?? 200, contentType: 'text/plain', body: r.text })
     return route.fulfill({ status: r.status ?? 200, json: r.json ?? {} })
   }
+  // The Stops panel also opens the index socket, which page.route does not cover: left to the replay API it pushes a live
+  // value that replaces the stubbed REST answer. Held open and silent, `indices` above is the page's only index answer.
+  await page.routeWebSocket('**/api/market/indices/live', () => {})
   await page.route(/\/api\//, async (route) => {
     const req = route.request()
     const { pathname } = new URL(req.url())
