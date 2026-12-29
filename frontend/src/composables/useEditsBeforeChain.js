@@ -39,10 +39,13 @@ export function useTripRouter() {
           waited = true
           await settled()
         }
-        return mine === latest && !stopped()
+      } catch (failed) {
+        if (mine === latest) throw failed
       } finally {
         if (mine === latest) trip = null // however it ended: a later address write must not take the user there
       }
+      // overtaken by a newer navigation: never answered, so this one can no longer move the history
+      return mine === latest ? !stopped() : new Promise(() => {})
     })
   }
 
