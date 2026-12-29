@@ -734,7 +734,7 @@ class PaperMonitor:
         # the settings in force at THIS tick (one read; a store that cannot answer raises: the fire is not recorded
         # and the next crossing tick retries, never priced on a held or default rate)
         feed = LiveFeed(await with_rate_in_force(feed.ctx, self._read_settings), feed.fanout)
-        from ofo_app import position_kind  # noqa: PLC0415 - late: the one kind rule
+        from ofo_app import alert_title, position_kind  # noqa: PLC0415 - late: the one kind rule
         async with self._sessions() as session, session.begin():
             kind = await self._kind_in_fire(session, t.strategy_id)
             if position_kind.takes_records(kind):  # Lane R1: no paper order, no broker call: alert + record
@@ -757,6 +757,8 @@ class PaperMonitor:
                 return None
             texts = {c: _contract_text(found[c]) for c in targets}
             reason = stop_reason_at(self._reason(t, texts), a.underlying, await self._index_at_fire(feed, a, price))
+            # issue 759: the title the note keeps is read before the exit, while the legs it fired on are still open
+            title = await alert_title.stored(session, a.user_ref, t.strategy_id)
             # the door: the strategy lock FIRST, the net read under it (a lot added since the look above is closed
             # too), then the claim, then the write (a stop: never a first fill)
             done = await paper_exit.exit_strategy(
@@ -781,7 +783,7 @@ class PaperMonitor:
             await actionable_alerts.inform(
                 session, a.user_ref, t.strategy_id, "stop_fired",
                 "stop_fired_note" if line is None else "stop_fired_note_with_line", values, at=now,
-                restore={"body": ALERT_BODY_TEMPLATES, "line": STOP_LINE_TEMPLATES})
+                restore={"body": ALERT_BODY_TEMPLATES, "line": STOP_LINE_TEMPLATES}, title=title)
         self.fires += 1
         return {"fired": {t.id}, "cancelled": set()}
 

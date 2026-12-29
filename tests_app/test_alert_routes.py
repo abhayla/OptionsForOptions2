@@ -13,6 +13,7 @@ import test_adjustment_check as check_test
 from ofo.timeutil import IST
 from ofo_app import actionable_alerts as aa
 from ofo_app import adjustment_readers as readers
+from ofo_app import alert_title
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 from test_adjustment_check import _seeded
@@ -30,6 +31,10 @@ ACTIVE_KEYS = {"id", "strategy_id", "strategy_name", "kind", "text", "fired_at",
                "exit_open_legs"}  # ADR-355 (6)
 HISTORY_KEYS = {"id", "strategy_id", "strategy_name", "kind", "text", "fired_at", "fired_line", "escalated_at",
                 "worse_line", "answer", "answer_label", "answered_at", "closed_reason"}
+
+
+async def _no_title(*_args):
+    return None  # the row is as one written before issue 759: no stored title, worded when read
 
 
 async def _raise(engine, sid: int) -> int:
@@ -149,9 +154,23 @@ async def test_alert_lists_carry_the_trade_number_and_expiry_beside_the_name(app
     assert history[ids[sids[0]]] == f'"Short Iron Condor" (#{sids[0]}, 9 Nov)'
 
 
+async def test_a_title_that_cannot_be_read_at_fire_time_never_loses_the_alert(app_db_url, monkeypatch):
+    sid = await _clean(app_db_url, await _seeded(app_db_url, monkeypatch, "ADJ-02"))
+
+    async def broken(db, rows):
+        await db.execute(text("SELECT * FROM public.no_such_table"))  # really aborts the savepoint
+    monkeypatch.setattr(alert_title, "labels", broken)
+    alert_id = await _raise(app_db_url, sid)
+    async with app_db_url.connect() as conn:
+        first = (await conn.execute(text("SELECT timeline -> 0 FROM public.adjustment_suggestions WHERE id = :i"),
+                                    {"i": alert_id})).scalar_one()
+    assert "title" not in first and first["outcome"] == "open"
+
+
 async def test_a_trade_with_no_readable_open_leg_shows_its_number_only(app_db_url, monkeypatch):
     """No expiry readable (the book is flat, or cannot be read): "(#id)" only, never a guessed date."""
     sid = await _clean(app_db_url, await _seeded(app_db_url, monkeypatch, "ADJ-02"))
+    monkeypatch.setattr(alert_title, "stored", _no_title)
     alert_id = await _raise(app_db_url, sid)
 
     async def flat(*args, **kwargs):
@@ -176,6 +195,7 @@ async def test_a_failed_expiry_read_for_one_trade_never_stops_the_lists_or_the_b
                                {"id": sid})
         sids.append(sid)
     good, bad = sids
+    monkeypatch.setattr(alert_title, "stored", _no_title)
     ids = {sid: await _raise(app_db_url, sid) for sid in (good, bad)}
     real = readers.nearest_expiry
     baseline = (await _call("GET", "/api/alerts/active"))[1]["count"]

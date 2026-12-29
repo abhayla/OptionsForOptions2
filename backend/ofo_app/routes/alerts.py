@@ -247,7 +247,7 @@ async def active_alerts(db: Annotated[Any, Depends(get_db)],
                         user_ref: Annotated[str, Depends(current_user_ref)]) -> ActiveOut:
     rows = await aa.unanswered(db, user_ref)  # ONE query: the count below is len() of these rows
     by_id = await _texts(db, user_ref)
-    titles = await alert_title.labels(db, [(a.strategy_id, a.strategy_name) for a in rows])  # ADR-330 (19)(b)
+    titles = await alert_title.of_alerts(db, rows)  # ADR-330 (19)(b)
     from ofo.alerts import allowed_answers  # noqa: PLC0415 - stdlib table
 
     from ofo_app import position_kind, strategy_store  # noqa: PLC0415 - late: it reaches the order modules
@@ -271,7 +271,7 @@ async def active_alerts(db: Annotated[Any, Depends(get_db)],
             return tuple(c for c in given if c != "exit")
         return given
 
-    alerts = [{"id": a.id, "strategy_id": a.strategy_id, "strategy_name": titles[a.strategy_id], "kind": _kind(a),
+    alerts = [{"id": a.id, "strategy_id": a.strategy_id, "strategy_name": titles[a.id], "kind": _kind(a),
                "text": _words(a, by_id), "fired_at": a.fired_at, "fired_line": _fired(a),
                "no_longer_true_since": a.no_longer_true_since, "no_longer_true_line": _stopped(a),
                "escalated_at": a.escalated_at, "worse_line": _worse(a),
@@ -318,8 +318,8 @@ async def alert_answered(db: Annotated[Any, Depends(get_db)], user_ref: Annotate
     row it saw; the page History asks without it)."""
     by_id = await _texts(db, user_ref)
     rows = [a for a in await aa.history(db, user_ref) if after is None or a.id > after]
-    titles = await alert_title.labels(db, [(a.strategy_id, a.strategy_name) for a in rows])  # ADR-330 (19)(b)
-    items = [{"id": a.id, "strategy_id": a.strategy_id, "strategy_name": titles[a.strategy_id], "kind": _kind(a),
+    titles = await alert_title.of_alerts(db, rows)  # ADR-330 (19)(b)
+    items = [{"id": a.id, "strategy_id": a.strategy_id, "strategy_name": titles[a.id], "kind": _kind(a),
               "text": _words(a, by_id), "fired_at": a.fired_at, "fired_line": _fired(a),
               "escalated_at": a.escalated_at, "worse_line": _worse(a),
               "answer": a.answer, "answer_label": _label(a.answer),

@@ -148,3 +148,20 @@ async def test_the_history_title_keeps_its_expiry_after_the_book_is_flat(db):
     label = str((await alert_title.labels(db, [(stored.id, "Condor")]))[stored.id])
     assert label.startswith('"Condor" (#') and f"#{stored.id}" in label
     assert render_explanation("alert_title_unnamed", id=1) == "Strategy 1"
+
+
+async def test_a_stop_that_closes_the_whole_book_keeps_the_expiry_it_fired_with(db, monkeypatch):
+    from ofo_app import adjustment_readers  # noqa: PLC0415 - the label's expiry read is the v1 owner's
+    market = Market()
+    stored, _ids, keys = await _condor(db)
+    monkeypatch.setattr(adjustment_readers, "current_user_ref", lambda: stored.user_ref)
+    await triggers.add(db, stored.id, triggers.NewTrigger("conditional_exit", "below", D("22850.00"),
+                                                          underlying="NIFTY"))
+    monitor = _monitor(db, market)
+    await monitor.step()
+    for key, price in zip(keys, ("80", "20", "130", "34"), strict=True):
+        market.tick(key, price)
+    market.tick(INDEX, "22849.95")
+    assert await monitor.step() == 1
+    [row] = [a for a in await aa.history(db, stored.user_ref) if a.kind == "stop_fired"]
+    assert row.title is not None and f"(#{stored.id}, " in row.title, row.title

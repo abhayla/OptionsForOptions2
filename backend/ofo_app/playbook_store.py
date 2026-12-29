@@ -360,7 +360,9 @@ _INSERT_SUGGESTION = text(
     "'carry', CAST(:carry AS JSONB), 'beyond', CAST(:beyond AS JSONB), 'limit', CAST(:limit AS TEXT), "
     "'adjustments', CAST(:adjustments AS INTEGER), 'target', CAST(:target AS JSONB)) "
     "|| CASE WHEN CAST(:template AS TEXT) IS NULL THEN '{}'::jsonb ELSE jsonb_build_object("
-    "'template', CAST(:template AS TEXT), 'values', CAST(:values AS JSONB)) END)) "
+    "'template', CAST(:template AS TEXT), 'values', CAST(:values AS JSONB)) END "
+    "|| CASE WHEN CAST(:title AS TEXT) IS NULL THEN '{}'::jsonb "
+    "ELSE jsonb_build_object('title', CAST(:title AS TEXT)) END)) "
     f"RETURNING {_SG_COLUMNS}")
 _CLOSE_SUGGESTION = text(
     "UPDATE public.adjustment_suggestions AS g SET outcome = CAST(:outcome AS TEXT), "  # noqa: S608
@@ -888,13 +890,15 @@ async def open_suggestion(conn: Any, user_ref: str, strategy_id: int, rule_id: s
                           limit: Decimal | None = None, adjustments: int | None = None,
                           target: Mapping[str, str | None] | None = None,
                           note: tuple[str, Mapping[str, Any]] | None = None,
-                          kind: str = "adjustment_rule", shown_at: datetime | None = None) -> Suggestion:
+                          kind: str = "adjustment_rule", shown_at: datetime | None = None,
+                          title: str | None = None) -> Suggestion:
     """REQ-112 AC-1: one open record per (strategy, rule); a rule still open returns its existing record.
     ``limit``: the limit in force at the stage (``Suggestion.limit``), beside the gate's rung ``threshold``.
     ``adjustments``: the strategy's adjustment count now (``Suggestion.adjustments``).
     ``carry``: a carry check's content (GC-IC1 1b; money as strings, None = not known with its reason code).
     ``worse``: None / 'last' / 'dismissed' (REQ-170 AC-3, ADR-237 (5)), written once at insert.
     ``kind`` (ADR-330, ``ofo.alerts``) and ``shown_at`` (the event time, "Fired at"; None = now): written once.
+    ``title``: the trade's label now, kept with the row (issue 759).
     Only ``actionable_alerts.raise_actionable`` passes them (it is the one writer)."""
     if worse not in WORSE_MARKS:
         raise ValueError(f"unknown worse marker {worse!r}")
@@ -904,7 +908,7 @@ async def open_suggestion(conn: Any, user_ref: str, strategy_id: int, rule_id: s
     if existing is not None:
         return _suggestion(existing)
     row = (await conn.execute(_INSERT_SUGGESTION, {**params, "trigger_id": trigger_id, "stage": stage,
-                                                   "kind": kind, "shown_at": shown_at,
+                                                   "kind": kind, "shown_at": shown_at, "title": title,
                                                    "template": None if note is None else note[0],
                                                    "values": None if note is None else json.dumps(note[1]),
                                                    "value": value, "threshold": threshold, "group": group,

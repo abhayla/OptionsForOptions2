@@ -33,8 +33,8 @@ from ofo.errors.explanations import ExplanationText, render_explanation, restore
 from ofo.timeutil import IST
 from sqlalchemy import text
 
+from ofo_app import alert_title, strategy_store
 from ofo_app import playbook_store as pb
-from ofo_app import strategy_store
 
 ALERT_ANSWER_REFUSED = "alert_answer_refused"
 #: the store error this module raises for a not-found / not-open alert (routes catch it here, never via strategy_store)
@@ -92,7 +92,7 @@ _INSERT_NOTE = text(
     "LEAST(CAST(:at AS TIMESTAMPTZ), clock_timestamp()), "  # Lane J2: a record is never after the database clock
     "LEAST(CAST(:at AS TIMESTAMPTZ), clock_timestamp()), jsonb_build_array(jsonb_build_object('at', CAST(:at AS TIMESTAMPTZ), "
     "'outcome', 'dismissed', 'event', 'info', 'template', CAST(:template AS TEXT), "
-    "'values', CAST(:values AS JSONB)))) RETURNING id")
+    "'values', CAST(:values AS JSONB), 'title', CAST(:title AS TEXT)))) RETURNING id")
 
 
 class AlertAnswerRefused(ValueError):
@@ -128,6 +128,11 @@ class Alert:
     timeline: list = field(default_factory=list)
     #: the last time a WORSE value of the same rule updated this open alert (REQ-170 AC-3); None if never
     escalated_at: datetime | None = None
+
+    @property
+    def title(self) -> str | None:
+        """Issue 759: the trade's label when the alert fired (first timeline entry); None on an older row."""
+        return self.timeline[0].get("title") if self.timeline else None
 
     @property
     def fired_value(self) -> Decimal | None:
@@ -284,7 +289,8 @@ async def raise_actionable(conn: Any, user_ref: str, strategy_id: int, rule_id: 
         if existing is None:
             created = await pb.open_suggestion(conn, user_ref, strategy_id, rule_id, trigger_id=trigger_id,
                                                stage=stage, value=value, threshold=threshold, kind=kind,
-                                               shown_at=at, **facts)
+                                               shown_at=at,
+                                               title=await alert_title.stored(conn, user_ref, strategy_id), **facts)
             return await _get(conn, user_ref, created.id)
         current = _alert(existing)
         params = {"id": current.id, "at": at}
@@ -494,12 +500,13 @@ async def _rows(conn: Any, sql: str, user_ref: str) -> list[Any]:
 
 async def inform(conn: Any, user_ref: str, strategy_id: int, kind: str, template_id: str,  # noqa: PLR0913
                  values: dict[str, Any], *, at: datetime, restore: dict[str, tuple[str, ...]] | None = None,
-                 rule_id: str | None = None) -> int:
+                 rule_id: str | None = None, title: str | None = None) -> int:
     """An informational message (ADR-330 (3b)): a History row, answered at once ('noted'), never open, never counted.
     The words are a catalogue id plus its slot values (rendered when read, so History can never hold a plain string);
     ``values`` are checked by rendering once now. A slot holding a nested explanation line names, in ``restore``, the
     catalogue ids it is read back through. ``rule_id`` names what the message is about (default ``info:<kind>``); a
-    message that must not repeat gives it its own id (``inform_once_per_day``). Returns the row id."""
+    message that must not repeat gives it its own id (``inform_once_per_day``). ``title``: the trade's label when the
+    event began, for a caller that has since changed the trade; else it is read now (issue 759). Returns the row id."""
     if not kinds.is_informational(kind):
         raise ValueError(f"{kind!r} is not an informational alert kind")
     render_explanation(template_id, **values)  # unknown id, missing/extra slot or wrong type: refused, nothing written
@@ -509,7 +516,8 @@ async def inform(conn: Any, user_ref: str, strategy_id: int, kind: str, template
         return int((await conn.execute(_INSERT_NOTE, {
             "strategy_id": strategy_id, "rule_id": rule_id or f"info:{kind}", "kind": kind, "at": at, "template": template_id,
             "values": json.dumps({k: _encode_slot(v, (restore or {}).get(k))
-                                  for k, v in values.items()})})).scalar_one())
+                                  for k, v in values.items()}),
+            "title": title or await alert_title.stored(conn, user_ref, strategy_id)})).scalar_one())
 
 
 def india_day_bounds(at: datetime) -> tuple[datetime, datetime]:
