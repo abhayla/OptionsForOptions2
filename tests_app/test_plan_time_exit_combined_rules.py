@@ -1,11 +1,12 @@
-"""A rule that combines the plan's time exit with a loss stop alerts exactly as it did before ADR-351: the time exit
-being told (or passed) never silences it, in either member order and either rule order, before, on and after the exit
-day, again after "continue", a recovery and a second loss, with either choice of "a missed time exit". The expected
-rows are what ``main`` (91254be95) gives for the same runs; ADR-351's own row (``plan.time_exit``) and the rule that
-is the time exit alone are not part of the comparison. Real worker process, PATH-97 (loss from 11:42, none from 11:46,
+"""A rule that combines the plan's time exit with a loss stop never lets the time exit silence the loss stop: in either
+member order and either rule order, before, on and after the exit day, again after "continue", a recovery and a second
+loss, with either choice of "a missed time exit". An "and" rule alerts as it did before ADR-351 (``main`` 91254be95).
+An "or" rule alerts per condition (ADR-371): its loss part is ``cond.T-06`` and alerts on the exit's own day too (the
+known fault of ADR-351 is gone); its time part is the rule that is the time exit alone, not part of the comparison.
+Real worker process, PATH-97 (loss from 11:42, none from 11:46,
 loss again from 12:01, Fri 6 Nov 2026). The worker is stepped frame by frame (``_stepped_worker.py``), never slept for.
 
-Spec basis: ADR-351; ADR-330 (3).
+Spec basis: ADR-371; ADR-351; ADR-330 (3).
 """
 from __future__ import annotations
 
@@ -44,10 +45,8 @@ MIXES = {"any-loss-first": ("any_of", ["T-06", "T-10b"]), "any-time-first": ("an
 
 
 def expected(mix: str, day: str) -> list[str]:
-    """The kinds of the combined rule's rows, oldest first, as main raises them."""
+    """The kinds of the combined rule's rows (an "or" rule: its loss condition's), oldest first."""
     op, members = MIXES[mix]
-    if op == "any_of" and day == "on":  # the time exit holds it open all day (on main too: ADR-351, known fault)
-        return [TIME]
     if op == "any_of":
         return [LOSS, LOSS]
     if day != "on":  # all of: no time exit on this day
@@ -130,7 +129,7 @@ async def chain_for(library_db, monkeypatch, tmp_path):
 
 
 async def _mix_rows(c) -> list[dict]:
-    return [r for r in await c.alerts() if r["rule_id"] == "MIX"]
+    return [r for r in await c.alerts() if r["rule_id"] in ("MIX", "cond.T-06")]
 
 
 async def _continue_all(c) -> None:
@@ -143,7 +142,7 @@ async def _continue_all(c) -> None:
 
 
 @pytest.mark.parametrize(("mix", "day", "alone_first", "value"), CASES)
-async def test_a_combined_rule_alerts_as_before(chain_for, monkeypatch, mix, day, alone_first, value):  # noqa: PLR0913
+async def test_a_combined_rule_never_loses_its_loss_stop(chain_for, monkeypatch, mix, day, alone_first, value):  # noqa: PLR0913
     c = await chain_for("PATH-97")
     await c.seed(monkeypatch, plan=False)
     monkeypatch.setattr(plan_diff, "added", lambda *_: [])  # a combined rule comes from an own playbook

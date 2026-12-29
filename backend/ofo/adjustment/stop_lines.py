@@ -16,6 +16,8 @@ from collections.abc import Mapping
 from decimal import Decimal
 from typing import Final
 
+from ofo.adjustment import conditions
+from ofo.adjustment.conditions import MISSED_EXIT_RULE, TRIGGER_TIME_EXIT
 from ofo.checks import pnl_amount as rupee
 
 STOP_MAX_LOSS: Final = "max_loss_pct"
@@ -28,10 +30,8 @@ KINDS: Final = (STOP_MAX_LOSS, STOP_CREDIT, STOP_MARGIN)
 TRIGGER_MAX_LOSS: Final = "T-06"
 TRIGGER_MARGIN: Final = "T-16"
 STOP_TRIGGERS: Final = frozenset({TRIGGER_MAX_LOSS, TRIGGER_MARGIN})
-#: the plan's time exit ("Clock time reached", ADR-330 (7)): its alert kind is plan_time_exit, not a stop line
-TRIGGER_TIME_EXIT: Final = "T-10b"
-#: ADR-351: the rule id of the "date has passed" alert when no rule of the plan is the time exit alone
-MISSED_EXIT_RULE: Final = "plan.time_exit"
+#: the plan's time exit ("Clock time reached", ADR-330 (7)): its alert kind is plan_time_exit, not a stop line.
+#: ``TRIGGER_TIME_EXIT`` and ``MISSED_EXIT_RULE`` live in ``conditions`` (ADR-371), imported above
 
 #: ADR-330 (5): the plan's rupee levels (whole trade, before charges). Rule ids like the 2x-credit line; the guards
 #: hold the typed level as decimal text. A hit raises an alert and nothing more.
@@ -151,6 +151,8 @@ def _ids_naming(body: object, triggers: frozenset[str], fixed: frozenset[str]) -
     (``playbook_store._check_rules`` allows any id). An unreadable body -> ``fixed`` (never fewer). Pure."""
     rules = body.get("rules") if isinstance(body, Mapping) else None
     out = set(fixed)
+    if isinstance(rules, list):  # ADR-371: each condition's own rule too (the stored rules' ids stay, for old rows)
+        rules = [*rules, *conditions.split(body)["rules"]]
     for rule in rules if isinstance(rules, list) else ():
         members = (rule.get("any_of") or rule.get("all_of")) if isinstance(rule, Mapping) else None
         named = {m for m in members if isinstance(m, str)} if isinstance(members, list) else set()
@@ -178,7 +180,7 @@ def plan_exit_rule_ids(body: object) -> frozenset[str]:
 def combined_time_exit_rule_ids(body: object) -> frozenset[str]:
     """ADR-351: the rules that name T-10b together with another trigger. Their alerts are their own conditions: raised,
     told and closed as any other rule's, never under the time exit's date-time identity. Pure."""
-    return frozenset(i for i, m in _time_exit_rules(body) if any(x != TRIGGER_TIME_EXIT for x in m))
+    return frozenset(i for i, m in _time_exit_rules(body) if any(x != TRIGGER_TIME_EXIT for x in m))  # as stored
 
 
 def _time_exit_rules(body: object) -> list[tuple[str, list]]:
@@ -191,7 +193,7 @@ def _time_exit_rules(body: object) -> list[tuple[str, list]]:
 def time_exit_rule_ids(body: object) -> frozenset[str]:
     """ADR-351: the rule id(s) a missed time exit is told under: the plan's rules that are T-10b alone; when T-10b is
     only inside combined rules, ``MISSED_EXIT_RULE``; none when no rule names it. Pure."""
-    named = _time_exit_rules(body)
+    named = _time_exit_rules(conditions.split(body) if isinstance(body, Mapping) else body)  # ADR-371
     alone = frozenset(i for i, m in named if all(x == TRIGGER_TIME_EXIT for x in m))
     return alone or (frozenset({MISSED_EXIT_RULE}) if named else frozenset())
 

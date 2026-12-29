@@ -127,8 +127,9 @@ def test_mixed_stop_rule_reading_carries_the_stop_flag():
     body, base = _mixed_body(), state_of(load("ADJ-01"))
     ev = evaluate(body, replace(base, pnl=D("-20000")), {}, None)
     readings = gate_readings.readings(ev, stops=sl.loss_stop_rule_ids(body))
-    spec, value = readings["R-LOSS"]
-    assert spec.plan_exit and value is True
+    spec, value = readings["cond.T-06"]  # ADR-371: the loss part of the "or" rule
+    assert spec.plan_exit and value >= spec.ladder[0]
+    assert "R-LOSS" not in readings and not readings["cond.T-03"][0].plan_exit
     assert readings["T-07"][0].plan_exit  # ADR-330 (47): the % target is a plan exit too
 
 

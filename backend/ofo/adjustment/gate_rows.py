@@ -30,6 +30,8 @@ class GateRows:
 
     last: tuple[GateRow, ...]
     opened_today: int
+    #: ADR-371: (the "or" rule, condition rule id, records today) of the records counted under one "or" rule
+    counted: tuple[tuple[str, str, int], ...] = ()
 
 
 @dataclass(frozen=True)

@@ -131,7 +131,7 @@ from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import Any, Final
 
-from ofo.adjustment import alert_gate, alert_presets, gate_readings, level_watch, monitor_pause, popup_quiet
+from ofo.adjustment import alert_gate, alert_presets, conditions, gate_readings, level_watch, monitor_pause, popup_quiet
 from ofo.adjustment import playbook_eval as pe
 from ofo.adjustment import stop_lines as sl
 from ofo.adjustment.preferences import Preferences
@@ -844,6 +844,17 @@ class GateLoad:
     #: (held_at_entry, seen_clear)), so a restarted worker's first check reads the memory, never a fresh baseline
     rule_memory: Mapping = dataclasses.field(default_factory=dict)
 
+    @property
+    def covered(self) -> frozenset[str]:
+        """ADR-371: the rule ids with an open alert: an "or" rule's old alert covers the whole rule until answered."""
+        return frozenset(r.rule_id for r in self.rows.last if r.open)
+
+
+def _cap_groups_of(body: Mapping) -> dict[str, Mapping[str, str]]:
+    """ADR-371: the ``groups`` argument of the daily limit, passed only for a plan with an "or" rule."""
+    groups = conditions.cap_groups(body)
+    return {"groups": groups} if groups else {}
+
 
 @dataclass(frozen=True)
 class GateContext:
@@ -974,7 +985,7 @@ class DbGateStore:
         from ofo_app.db import get_sessionmaker  # noqa: PLC0415
         async with get_sessionmaker()() as db:
             rows = await playbook_store.gate_rows(db, w.user_ref, w.strategy_id, today,
-                                                  stops=sl.plan_exit_rule_ids(w.body))
+                                                  stops=sl.plan_exit_rule_ids(w.body), **_cap_groups_of(w.body))
             held = await playbook_store.held_today(db, w.user_ref, w.strategy_id, today)
             pin = await strategy_alert_style_store.pin_of(db, w.user_ref, w.strategy_id)
             until = await strategy_pause_store.pause_of(db, w.user_ref, w.strategy_id)
@@ -1948,7 +1959,8 @@ class Worker:
         state = check.with_entry_iv(scn, state, w.tracked.position, w.entry_facts)  # T-11, same choice as the baseline
         base = check.entry_baseline(scn, state, w.tracked.position, w.entry_facts, marker,
                                     w.basket_facts.get(marker))
-        ev = pe.evaluate(w.body, state, known, base, gap_until=prefs.gap_until)
+        ev = pe.evaluate(w.body, state, known, base, gap_until=prefs.gap_until,
+                         covered=frozenset() if load is None else load.covered)
         self._count_outcomes(ev, sid)
         if memory is not None and _write_key(ev) == self._written.get(sid):
             return ev  # nothing a write would change (rule memory, flagged ids, clear ids): no DB call
@@ -2023,7 +2035,8 @@ class Worker:
         ctx = self._gate_ctx[sid] = GateContext(ev, state, w)
         # the check travels with each rule's sample: the event it confirms takes its words from it (#709 item 7)
         sampled = {rid: (dataclasses.replace(spec, sample=ctx), v)
-                   for rid, (spec, v) in gate_readings.readings(ev, stops=sl.plan_exit_rule_ids(w.body)).items()}
+                   for rid, (spec, v) in gate_readings.readings(
+                       ev, stops=sl.plan_exit_rule_ids(w.body), **_cap_groups_of(w.body)).items()}
         self._note_rules(w, state, sampled)
         await self._gate_step(w, now, preset, sampled)
         return True
@@ -2083,6 +2096,11 @@ class Worker:
         if paused is not None:  # a pause since the last step: the candle it fell in has no close (finding 2)
             state = alert_gate.pause(state, paused)
             self._gate[sid] = state  # kept even when the step below fails to write
+        older = conditions.inherits(w.body)  # ADR-371: conditions this gate meets first take their old rule's record
+        if older:  # only an "or" rule has any: an open alert then takes its rule out
+            load = self._gate_load.get(sid)
+            older = conditions.inherits(w.body, frozenset() if load is None else load.covered)
+        unseen = older.keys() - {rule_id for rule_id, _ in state.rules}
         since = check.time_exit_since(w.body)
         if since is not None and now >= since:  # ADR-351: the date-time is the alert's identity, never the rule
             for rule_id in sl.time_exit_rule_ids(w.body):
@@ -2091,6 +2109,7 @@ class Worker:
                 tells = not check.missed_exit_quiet(own, w.strategy_layer)
                 mark = f"{since.isoformat()} {tells and now.astimezone(IST).date() > since.date()}"
                 state = alert_gate.rearm_for(state, rule_id, mark)
+        state = alert_gate.inherit(state, older, unseen)
         # ADR-330 (47), ADR-358: the gate holds only plan exits, so never longer than 5 minutes after entry
         own = getattr(self, "_user_values", {}).get(getattr(w, "user_ref", None))
         hold = alert_gate.entry_period_end(getattr(w.tracked, "entered_at", None), popup_quiet.hold_period(

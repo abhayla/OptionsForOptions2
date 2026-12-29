@@ -152,7 +152,11 @@ def _screen(monkeypatch, facts, stored=None):
     async def entry_facts_in(_conn, _sid):
         return None
 
+    async def no_open_records(_conn, _user, _sid):  # ADR-371: the screen check reads the open alerts too
+        return []
+
     monkeypatch.setattr(playbook_store, "rule_states", rule_states)
+    monkeypatch.setattr(playbook_store, "open_suggestions", no_open_records)
     monkeypatch.setattr(entry_facts_store, "read_basket", read_basket)
     monkeypatch.setattr(adjustment_readers, "entry_facts_in", entry_facts_in)
 
