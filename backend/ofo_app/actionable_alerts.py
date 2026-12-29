@@ -344,20 +344,24 @@ async def _other_leg_only(conn: Any, a: Alert, exited: set[int]) -> bool:
 
 
 async def answer_by_exit(conn: Any, user_ref: str, strategy_id: int, alert_id: int, at: datetime, *,  # noqa: PLR0913
-                         exited: set[int]) -> None:
+                         exited: set[int]) -> bool:
     """ADR-330 (78)(b): an exit order started from this alert is accepted: in the order's own transaction, before the
     system closes what is left on a flat trade, the alert takes the user's answer "exit". An alert that is not an open
-    one of this trade offering "exit" (answered elsewhere, gone, another trade's) is left as it is; the exit stands."""
+    one of this trade offering "exit" (answered elsewhere, gone, another trade's) is left as it is; the exit stands.
+    True only when THIS call answered the alert: then the order is known to follow it (issue 822)."""
     try:
         asked = await _get(conn, user_ref, alert_id)
         if asked.strategy_id != strategy_id or await _other_leg_only(conn, asked, exited):
-            return
+            return False
+        already = asked.answer == kinds.EXIT  # an earlier order took it: this one is not known to follow it
         await answer(conn, user_ref, alert_id, kinds.EXIT, at)
+        return not already
     except AlertAnswerRefused:
-        return
+        return False
     except strategy_store.StrategyStoreError as gone:
         if gone.code not in (pb.SUGGESTION_NOT_OPEN, pb.SUGGESTION_NOT_FOUND):
             raise
+        return False
 
 
 async def dismiss(conn: Any, user_ref: str, alert_id: int, reason: str | None = None) -> Any:

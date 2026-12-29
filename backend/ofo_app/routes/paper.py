@@ -93,6 +93,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from ofo_app import (
     actionable_alerts,
     alert_title,
+    exit_alert_link,
     held_entry_store,
     market_read,
     may_act,
@@ -1916,10 +1917,11 @@ async def _place_orders(  # noqa: C901, PLR0912, PLR0913, PLR0915
         for suggestion_id in dict.fromkeys(body.suggestion_ids):  # REQ-163 AC-1: same transaction, or nothing
             await playbook_store.link_orders(db, user_ref, strategy_id, suggestion_id, new_ids,
                                            body.basket_legs)
-        if any(o.kind == "exit" for o in body.orders) and body.exit_alert_id is not None:  # ADR-330 (78)(b)
-            await actionable_alerts.answer_by_exit(
-                db, user_ref, strategy_id, body.exit_alert_id, placed_at,
-                exited={o.contract_id for o in body.orders if o.kind == "exit"})
+        closing = {o.contract_id for o in body.orders if o.kind == "exit"}
+        if closing and body.exit_alert_id is not None and await actionable_alerts.answer_by_exit(  # ADR-330 (78)(b)
+                db, user_ref, strategy_id, body.exit_alert_id, placed_at, exited=closing):
+            await exit_alert_link.record(db, strategy_id, body.exit_alert_id, [
+                o.id for o in book[-len(body.orders):] if o.order.kind == "exit"])
         # TR-006: the screens' exit button comes through here. AFTER the links, so the alert a basket answers reads
         # "acted on"; whatever is still open on a trade with no leg left is closed by the system, in this transaction
         await paper_exit.close_alerts_if_flat(db, user_ref, strategy_id, book, placed_at)

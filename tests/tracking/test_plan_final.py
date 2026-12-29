@@ -77,3 +77,7 @@ def test_a_naive_time_is_refused_not_guessed():
 def test_an_unknown_ending_is_refused():
     with pytest.raises(ValueError):
         plan_final_line(BOTH, "plan_stop", AT, TODAY)
+
+
+def test_an_exit_started_from_a_plan_alert_says_so():
+    assert line(BOTH, "exit_after_alert").endswith("Closed by your exit from a plan alert at 11:23.")

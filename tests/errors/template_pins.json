@@ -5763,6 +5763,10 @@
     "sha256": "edee7f37f130875fabab6f495830f466f64c3cd29847abc3fa8aad2fb4bee525",
     "reviewed": "pending owner read"
   },
+  "explanation:plan_final_how_exit_after_alert": {
+    "sha256": "624c06256f32bbe8b00066253eee9e5cf014571ffcbd15949050bbee70f6a68b",
+    "reviewed": "pending owner read"
+  },
   "explanation:plan_final_how_stop": {
     "sha256": "ef94041125d4bd8e6b2f77b60749055069edac4a4c638ad6f37c84d6454e5239",
     "reviewed": "pending owner read"

@@ -4,8 +4,8 @@ and how the trade ended ("Plan: stop Rs 300, target Rs 800. Closed by your exit 
 Built here, in words from the catalogue, from figures the caller took from the stored plan (the rupee levels) and
 from the order that closed the trade; the page prints it as sent. Nothing is computed from a live price, and a level
 that cannot be worked out prints no number. The endings are the three orders the book records (``exit``, ``stop``,
-``settle``): the plan's own stop, target and time exit raise alerts only (ADR-003), so a close that followed one is
-recorded as the user's exit, never as a plan close.
+``settle``): the plan's own stop, target and time exit raise alerts only (ADR-003), so a close that followed one is the
+user's exit, never a plan close; it says it came from a plan alert only when that link was stored (issue 822).
 """
 from __future__ import annotations
 
@@ -19,10 +19,11 @@ from ofo.timeutil import IST
 
 __all__ = ["NOT_SHOWN", "Ending", "PlanLevels", "plan_final_line"]
 
-Ending = Literal["exit", "stop", "settle"]
+Ending = Literal["exit", "exit_after_alert", "stop", "settle"]
 #: a level the plan holds but that cannot be worked out in rupees (distinct from None = the plan sets none)
 NOT_SHOWN = "not_shown"
-_HOW = {"exit": "plan_final_how_exit", "stop": "plan_final_how_stop", "settle": "plan_final_how_settle"}
+_HOW = {"exit": "plan_final_how_exit", "exit_after_alert": "plan_final_how_exit_after_alert",
+        "stop": "plan_final_how_stop", "settle": "plan_final_how_settle"}
 
 
 @dataclass(frozen=True)
@@ -47,7 +48,7 @@ def plan_final_line(plan: PlanLevels | None, ending: Ending | None, closed_at: d
     """``plan`` None = the trade had no plan; ``ending`` None = no closing order is recorded; ``closed_at`` (timezone
     aware) is that order's time, and ``today`` the India date it is judged against (an earlier day is named)."""
     if ending is not None and ending not in _HOW:
-        raise ValueError(f"an ending is exit, stop or settle, got {ending!r}")
+        raise ValueError(f"an ending is exit, exit_after_alert, stop or settle, got {ending!r}")
     if closed_at is not None and closed_at.tzinfo is None:
         raise ValueError("the closing time carries its zone")
     first = (render_explanation("plan_final_no_plan") if plan is None else render_explanation(

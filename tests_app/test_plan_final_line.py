@@ -10,8 +10,9 @@ from decimal import Decimal
 from http import HTTPStatus
 
 import pytest
-from ofo_app import paper_store, playbook_store
+from ofo_app import actionable_alerts, exit_alert_link, paper_store, playbook_store
 from ofo_app.routes.outcome import get_answer_clock
+from sqlalchemy import text
 from test_leg_stop_risk import SIDES, _book
 from test_strategy_store import _client
 
@@ -99,3 +100,66 @@ async def test_a_percent_plan_whose_rupees_cannot_be_worked_out_prints_no_number
     await _close_all(db, stored, ids)
     got = (await _get(app, stored.id))["plan_final_text"]
     assert got == "Plan: stop not available, target not available. Closed by your exit at 11:23."
+
+
+# ---- issue 822: a closing exit started from a plan alert is linked to it ------------------------------------------
+
+
+async def _plan_alert(db, stored, kind="plan_loss_stop", rule="T-06"):
+    alert = await actionable_alerts.raise_actionable(db, stored.user_ref, stored.id, rule, kind, at=CLOSE_AT,
+                                                     value=D("2"), threshold=D("1"), trigger_id=rule, stage=None)
+    return alert.id
+
+
+async def _exit_from(app, stored, ids, alert_id):
+    orders = [{"contract_id": ids[i], "side": "BUY" if SIDES[i] == "SELL" else "SELL", "quantity": 65,
+               "price": "10.00", "kind": "exit"} for i in range(4)]
+    async with _client(app) as c:
+        reply = await c.post(f"/paper/strategies/{stored.id}/orders", json={"orders": orders,
+                                                                             "exit_alert_id": alert_id})
+    assert reply.status_code == HTTPStatus.CREATED, reply.text
+
+
+async def _links(db, strategy_id):
+    return (await db.execute(text("SELECT order_id, alert_id FROM public.paper_exit_alert_links "
+                                  "WHERE strategy_id = :s ORDER BY order_id"), {"s": strategy_id})).all()
+
+
+async def test_an_exit_started_from_a_plan_alert_is_recorded_as_following_it(db):
+    app, stored, ids = await _book(db)
+    await _plan(db, stored, stop="300", target="800")
+    alert = await _plan_alert(db, stored)
+    await _exit_from(app, stored, ids, alert)
+    links = await _links(db, stored.id)
+    assert [r.alert_id for r in links] == [alert] * 4
+    assert "Closed by your exit from a plan alert on " in (await _get(app, stored.id))["plan_final_text"]
+
+
+@pytest.mark.parametrize("case", ["no_such_alert", "another_trades_alert", "already_answered", "not_a_plan_alert"])
+async def test_an_exit_is_not_called_after_a_plan_alert_unless_known(db, case):
+    app, stored, ids = await _book(db)
+    await _plan(db, stored, stop="300", target="800")
+    if case == "no_such_alert":
+        alert = 2_000_000_000
+    elif case == "another_trades_alert":
+        _, other, _ = await _book(db)
+        alert = await _plan_alert(db, other)
+    elif case == "already_answered":
+        alert = await _plan_alert(db, stored)
+        await actionable_alerts.answer(db, stored.user_ref, alert, "continue", CLOSE_AT)
+    else:
+        alert = await _plan_alert(db, stored, kind="adjustment_rule", rule="T-01")
+    await _exit_from(app, stored, ids, alert)
+    got = (await _get(app, stored.id))["plan_final_text"]
+    assert "Closed by your exit on " in got and "plan alert" not in got, got
+    assert len(await _links(db, stored.id)) == (4 if case == "not_a_plan_alert" else 0)
+
+
+async def test_the_link_door_refuses_an_alert_of_another_trade(db):
+    _, stored, ids = await _book(db)
+    _, other, _ = await _book(db)
+    alert = await _plan_alert(db, other)
+    await _close_all(db, stored, ids)
+    order_id = (await paper_store.load(db, stored.id))[-1].id
+    await exit_alert_link.record(db, stored.id, alert, [order_id])  # the table's guard refuses; the exit stands
+    assert await _links(db, stored.id) == []
