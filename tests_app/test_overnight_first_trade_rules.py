@@ -83,6 +83,15 @@ async def test_a_provider_whose_frames_carry_no_trade_time_says_so_and_is_served
     assert plain.book.get(keys[0], market.at).ltp == D(CLOSE_BEYOND)
 
 
+async def test_an_untraded_packet_is_logged_once_per_contract_per_day_and_per_stamp(db, caplog):  # noqa: F811
+    market, keys = await _market(db)
+    for stamp in (YESTERDAY, YESTERDAY, TODAY, TODAY):
+        market.option(keys[0], CLOSE_BEYOND, YESTERDAY, stamp)
+    market.option(keys[1], CLOSE_BEYOND, TODAY, TODAY)  # traded today: no line
+    lines = [r.getMessage() for r in caplog.records if r.getMessage().startswith("untraded packet")]
+    assert [(keys[0] in line, line.rsplit("=", 1)[1]) for line in lines] == [(True, "False"), (True, "True")]
+
+
 async def test_control_traded_today_is_live_at_once_with_depth(db):  # noqa: F811
     market, keys = await _market(db)
     market.option(keys[0], "90.00", YESTERDAY, TODAY)

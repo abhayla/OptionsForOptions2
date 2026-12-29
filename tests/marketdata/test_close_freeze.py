@@ -35,8 +35,7 @@ def _packet(ltp: str, exchange_ts: datetime.datetime | None) -> bytes:
     """A 184-byte full packet of the option; ``exchange_ts`` None writes time 0 (no exchange time)."""
     paise = int(Decimal(ltp) * 100)
     head = struct.pack(">11i", OPTION_TOKEN, paise, 65, paise, 0, 0, 0, 0, 0, 0, 0)
-    stamp = 0 if exchange_ts is None else int(exchange_ts.timestamp())
-    rest = struct.pack(">5i", stamp, 1000, 0, 0, stamp)  # traded as stamped (ADR-353)
+    rest = struct.pack(">5i", 0, 1000, 0, 0, 0 if exchange_ts is None else int(exchange_ts.timestamp()))
     level = struct.pack(">iihh", 65, paise - 5, 1, 0)
     ask = struct.pack(">iihh", 65, paise + 5, 1, 0)
     empty = b"\x00" * 12
@@ -48,7 +47,8 @@ def _feed(*frames: tuple[str, datetime.datetime | None, datetime.datetime]) -> t
     """(ltp, exchange time, arrival time) per frame, in order; the clock ends at the last arrival."""
     start = frames[0][2]
     clock = Clock(start)
-    provider = KiteProvider(listed(), clock=clock)
+    # ADR-353: these cases are about the close freeze, not the first-trade rule (tests_app/test_overnight_*)
+    provider = KiteProvider(listed(), clock=clock, trade_time_required=False)
     provider.subscribe(all_instrument_ids(listed()))
     provider.on_connected(start)
     for ltp, exchange_ts, arrived in frames:

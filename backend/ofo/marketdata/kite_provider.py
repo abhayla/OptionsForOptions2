@@ -19,7 +19,7 @@ from typing import Callable, Iterable, Sequence
 from ofo.engine.executable_price import Depth, depth_from_levels
 from ofo.engine.legs import Instrument
 from ofo.instruments.models import BSE_FO, BSE_INDEX, INDEX_ROWS, NSE_FO, NSE_INDEX, ZERODHA, ListedContract
-from ofo.market_calendar import is_market_open, last_close
+from ofo.market_calendar import is_market_open, last_close, session_open
 from ofo.marketdata.health import CLOCK_SKEW_TOLERANCE
 from ofo.marketdata.feed_health import FeedState, QuoteBook
 from ofo.marketdata.kite_frames import RawTick, day_stats_of, parse_frame
@@ -89,6 +89,7 @@ class KiteProvider(MarketDataProvider):
         self._sent: set[int] = set()
         self._released: set[int] = set()  # Kite was told to drop these: a late tick never brings a quote back
         self.counters: Counter = Counter()
+        self._untraded_noted: tuple[datetime.date | None, set[tuple[str, bool]]] = (None, set())  # #1023 log
 
     @staticmethod
     def _contract_id(lc: ListedContract) -> str:
@@ -127,11 +128,28 @@ class KiteProvider(MarketDataProvider):
                 continue
             self.counters["ticks"] += 1
             self.book.update(quote, depth, day, tick.last_trade_ts)
+            self._note_untraded(tick, quote.instrument_id, received_at)
             out.append(quote)
             served = self._with_health(quote, received_at) if self._listener is not None else None
             if served is not None:  # ADR-330 (39): the push carries what the book serves, never the raw frame
                 self._listener(served)
         return out
+
+    def _note_untraded(self, tick: RawTick, instrument_id: str, received_at: datetime.datetime) -> None:
+        """#1023 measurement, log only: does Kite stamp a packet today while the option has not traded today? At most
+        two lines per contract per day (stamped before / since today's open). WARNING: the web app drops INFO."""
+        if not self.book.awaiting_first_trade(instrument_id, received_at):
+            return
+        today = received_at.astimezone(IST).date()
+        if self._untraded_noted[0] != today:
+            self._untraded_noted = (today, set())
+        opened = session_open(received_at)
+        stamped = bool(opened and tick.exchange_ts and tick.exchange_ts >= opened.timestamp())
+        if (instrument_id, stamped) in self._untraded_noted[1]:
+            return
+        self._untraded_noted[1].add((instrument_id, stamped))
+        log.warning("untraded packet %s exchange=%s last_trade=%s received=%s stamped_since_open=%s",
+                    instrument_id, tick.exchange_ts, tick.last_trade_ts, received_at.isoformat(), stamped)
 
     def _quote_of(self, tick: RawTick, received_at: datetime.datetime) -> NormalizedQuote | None:
         """The tick as a quote, or None with the reason counted."""
