@@ -137,7 +137,7 @@ async def test_each_ended_row_has_its_own_line_and_one_unreadable_plan_fails_onl
     got = await lines()
     assert got[first.id] == "Plan: stop Rs 300, target Rs 800. Closed by your exit at 11:23."
     assert got[second.id] == "Plan: stop Rs 400, target Rs 900. Closed by your exit at 11:23."
-    real = playbook_store._plan  # noqa: SLF001
+    real = playbook_store._plan
 
     def broken(row):
         if row[0] == first.id:
