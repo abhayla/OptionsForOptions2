@@ -1930,12 +1930,12 @@ async def _place_orders(  # noqa: C901, PLR0912, PLR0913, PLR0915
     if stage.get("key") is not None:  # FD3 item 2: the durable claim, in THIS transaction (commits with the orders)
         await request_key.claim_in_transaction(db, user_ref, stage["key"], strategy_id, stage["sent"], "paper")
     if records:  # before the orphan sweep below: a real position has no paper book, so every stop of it looks orphaned
-        return await _store_records(db, user_ref, strategy_id, body, (ctx, settings, placed_at, exit_prices, stored),
-                                    stage)
+        return await _store_records(db, user_ref, strategy_id, body,
+                                    (ctx, settings, placed_at, exit_prices, stored, state), stage)
     armed_before = await _armed_leg_stops(db, strategy_id)  # F3: the stops this request may cancel
     swept: list[int] = []  # FD5 2a: the ids the stale-stop sweep inside the fill cancels
     try:
-        await _refuse_stale_exit(db, strategy_id, stored, body.orders, state)
+        await _refuse_stale_exit(db, strategy_id, body.orders, state)
         book = await paper_limit.place_checked(
             db, user_ref, strategy_id, [
                 paper_store.NewOrder(o.contract_id, o.side, o.quantity, exit_prices.get(i, o.price), o.kind, placed_at)
@@ -1996,12 +1996,12 @@ async def _place_orders(  # noqa: C901, PLR0912, PLR0913, PLR0915
     return placed_at, cancelled_out
 
 
-async def _refuse_stale_exit(db: Any, strategy_id: int, stored: Any, orders: Sequence[PaperOrderIn],
-                             state: Mapping[int, Any]) -> None:
+async def _refuse_stale_exit(db: Any, strategy_id: int, orders: Sequence[PaperOrderIn],
+                             state: Mapping[int, Any], record_of: str | None = None) -> None:
     """#731: an exit prepared from an out-of-date screen is refused, naming what is open now. Called under the
     strategy's row lock, so two exits of the same lots cannot both pass."""
     seen = {o.contract_id: o.open_units for o in orders if o.kind == "exit" and o.open_units is not None}
-    changed = await paper_limit.changed_since_shown(db, strategy_id, seen)
+    changed = await paper_limit.changed_since_shown(db, strategy_id, seen, record_of)
     if changed is None:
         return
     contract_id, now_open = changed
@@ -2021,8 +2021,9 @@ async def _store_records(db: Any, user_ref: str, strategy_id: int, body: PaperOr
     covers (review F1: a stop left armed after the user closed the leg would alert "place it in Kite" for a position
     that is gone); it links no suggestion (those read the paper book, which a real position does not have). Returns the
     time and the leg stops it cancelled."""
-    ctx, settings, placed_at, exit_prices, stored = deps
+    ctx, settings, placed_at, exit_prices, stored, state = deps
     try:
+        await _refuse_stale_exit(db, strategy_id, body.orders, state, record_of=user_ref)
         await paper_limit.record_checked(
             db, user_ref, strategy_id,
             [real_action_store.Draft(o.contract_id, o.side, o.quantity, exit_prices.get(i, o.price), o.kind, placed_at)
@@ -2222,6 +2223,25 @@ def _exit_warning(risk: ExitRisk, names: Mapping[str, Any], leg_stop: bool = Fal
     warning = lines[0] if len(lines) == 1 else render_explanation("paper_exit_warning_join", first=lines[0],
                                                                   second=lines[1])
     return ExitRiskOut(state="yes", max_loss_before=before, max_loss_after=after, warning_text=warning)
+
+
+class OpenLegOut(ApiModel):
+    contract_id: int
+    units: int
+
+
+class OpenUnitsOut(ApiModel):
+    """#731: what a position with no paper book (a sent basket) still has open by the user's records, per contract,
+    signed (sold negative). The exit box offers these lots and sends them back with the exit."""
+    legs: list[OpenLegOut]
+
+
+@router.get("/paper/strategies/{strategy_id}/open-units", response_model=OpenUnitsOut)
+async def paper_open_units(strategy_id: int, db: Annotated[Any, Depends(get_db)],
+                           user_ref: Annotated[str, Depends(current_user_ref)]) -> OpenUnitsOut:
+    await _load_strategy(db, user_ref, strategy_id)
+    held = await paper_limit.signed_open_for_user(db, user_ref, strategy_id)
+    return OpenUnitsOut(legs=[OpenLegOut(contract_id=c, units=n) for c, n in sorted(held.items())])
 
 
 @router.get("/paper/strategies/{strategy_id}/exit-risk", response_model=ExitRiskOut)

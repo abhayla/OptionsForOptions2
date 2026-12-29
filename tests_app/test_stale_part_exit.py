@@ -5,8 +5,16 @@ import uuid
 from http import HTTPStatus
 
 from test_partial_exit_refused import _legs, _paper, _post_count, _send_body
-from test_real_held_condor_1222 import _order, _position, _post_orders, broker  # noqa: F401 - fixture
+from test_real_held_condor_1222 import (  # noqa: F401 - broker is a fixture
+    _armed,
+    _leg_stop,
+    _order,
+    _position,
+    _post_orders,
+    broker,
+)
 from test_stop_fired_message import db  # noqa: F401 - fixture
+from test_strategy_store import _client
 
 
 async def _two_lots(app, stored, ids):
@@ -62,3 +70,22 @@ async def test_a_contract_now_on_the_other_side_is_said_so(db, broker):  # noqa:
     reply = await _send_body(app, stored.id, body)
     assert reply.status_code == HTTPStatus.CONFLICT, reply.text[:400]
     assert "opposite side" in reply.text
+
+
+async def test_a_sent_position_cannot_record_the_same_part_exit_twice(db, broker):  # noqa: F811
+    """No paper book: what is open is the plan's legs less the user's records; the stop on the rest must stay."""
+    app, stored, ids = await _position(db, "sent")
+    sold, _ = _legs(stored)
+    order = _order(stored, ids, sold, "exit")
+    lot, cid = order["quantity"], order["contract_id"]
+    await _post_orders(app, stored.id, [{**order, "kind": "add"}])
+    async with _client(app) as c:
+        legs = (await c.get(f"/paper/strategies/{stored.id}/open-units")).json()["legs"]
+    shown = next(x["units"] for x in legs if int(x["contract_id"]) == cid)
+    assert shown == -2 * lot
+    stop = await _leg_stop(app, stored.id, cid, "200.00")
+    assert (await _send_body(app, stored.id, _part_exit(stored, ids, sold, 2 * lot))).status_code == HTTPStatus.CREATED
+    reply = await _send_body(app, stored.id, _part_exit(stored, ids, sold, 2 * lot))
+    assert reply.status_code == HTTPStatus.CONFLICT, reply.text[:400]
+    assert f"now has {lot} units open; the screen you exited from showed {2 * lot}" in reply.text
+    assert stop in await _armed(db, stored.id)

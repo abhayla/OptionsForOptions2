@@ -584,7 +584,9 @@ async function openRealExit(id) {
     if (!row || row.position_kind !== 'real') { exitRec.note(id, EXIT_NOTE); return } // paper with no open legs, unknown, none, missing: nothing to offer (fail closed)
     if (exitGate.blocked.value && !exitGate.notLive.value) { exitRec.note(id, exitGate.reason.value ?? EXIT_NOTE); return }
     const saved = await fetchSavedDraft(api, row.id)
-    const orders = realExitRowsFor(saved.legs, row.underlying)?.filter((o) => isExitLeg(o.contract_id)) ?? null
+    const read = (await api.get(`/paper/strategies/${row.id}/open-units`)).data.legs
+    const open = Object.fromEntries(read.map((l) => [l.contract_id, l.units]))
+    const orders = realExitRowsFor(saved.legs, row.underlying, open)?.filter((o) => isExitLeg(o.contract_id)) ?? null
     if (orders === null || !orders.length) { exitRec.note(id, EXIT_NOTE); return }
     if (confirm.value || busy.value) return
     exitRec.clear(id)
