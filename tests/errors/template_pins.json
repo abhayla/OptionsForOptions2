@@ -615,6 +615,10 @@
     "sha256": "67c02f1b39ba7deb14ed855259647af8e2a8790b51d3deedbd7d52fa652753b7",
     "reviewed": "owner read 2026-11-02 (accepted after independent screen, not read line by line)"
   },
+  "adjust_future_not_compared": {
+    "sha256": "bac855362aae246450d57a43ee3d25192fd35cfd1d395e2c8e991bd3f9469891",
+    "reviewed": "pending owner read"
+  },
   "gate_contract_not_live": {
     "sha256": "94729abf6c1067bcda21d1cf9b30f11a0e30abc216d0d41130b44a44b59bb907",
     "reviewed": "owner read 2026-11-02 (accepted after independent screen, not read line by line)"
