@@ -460,20 +460,20 @@ def stops_of(resolved: check.Resolved, money: MoneyInputs | None,
 
 @dataclasses.dataclass(frozen=True)
 class LossStopGap:
-    """ADR-374: the plan shows a loss stop and none works. ``words``: the catalogue sentence's id; ``margin_line``:
+    """ADR-377: the plan shows a loss stop and none works. ``words``: the catalogue sentence's id; ``margin_line``:
     an active % of margin line is waiting only for Zerodha's figure."""
 
     words: str
     margin_line: bool
 
 
-#: the reasons ADR-374 speaks about; a line unread for any other reason (stage, stop base) gives no notice
+#: the reasons ADR-377 speaks about; a line unread for any other reason (stage, stop base) gives no notice
 _GAP_REASONS: Final = (MAX_LOSS_UNLIMITED, MARGIN_NOT_READ, NO_CREDIT)
 
 
 def loss_stop_gap(resolved: check.Resolved, money: MoneyInputs | None,
                   at: StageAt | str | None) -> LossStopGap | None:
-    """ADR-374, THE one answer to "is a loss stop of this plan working": None = one is (a typed rupee stop, or an
+    """ADR-377, THE one answer to "is a loss stop of this plan working": None = one is (a typed rupee stop, or an
     active line with an amount), none is shown (all off), or it cannot be said. Read from ``stops_of`` only."""
     body = resolved.body
     if money is None or not isinstance(body, Mapping) or sl.rupee_loss_is_the_stop(body):

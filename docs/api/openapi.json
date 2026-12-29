@@ -2099,6 +2099,15 @@
             "title": "Labels",
             "type": "object"
           },
+          "no_stop_words": {
+            "anyOf": [
+              {},
+              {
+                "type": "null"
+              }
+            ],
+            "title": "No Stop Words"
+          },
           "plan": {
             "anyOf": [
               {

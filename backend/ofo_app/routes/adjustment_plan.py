@@ -258,7 +258,7 @@ class AdjustmentPlanOut(ApiModel):
     stops: StopsOut
     #: Hotfix plan-read-1127: why the stop is not shown (the expiry kind is not known); None when it is shown
     stop_kind_reason: CatalogueText | None = None
-    #: ADR-374: the shown plan's loss stops are all unable to work, and why; None otherwise
+    #: ADR-377: the shown plan's loss stops are all unable to work, and why; None otherwise
     no_stop_words: CatalogueText | None = None
     #: ADR-330 (9), (32), T2-19: only the reset reply fills these: the playbook conditions the plan had changed
     #: (``put_back``) or switched off (``put_back_off``) just before the reset, as paths such as ``triggers.T-02``
@@ -798,13 +798,12 @@ async def _sheet(db: Any, user_ref: str, strategy_id: int, stype: str | None, pl
 
 async def _with_margin(out: AdjustmentPlanOut, margin_waits: list[bool], margin_of: ApproachMargin, tracked: Any,
                        market: Any) -> AdjustmentPlanOut:
-    """ADR-374: the sheet does not read margin (#627), so it is read only when a shown % of margin stop is all that
+    """ADR-377: the sheet does not read margin (#627), so it is read only when a shown % of margin stop is all that
     could work, after the database work; a stated figure above zero -> no notice."""
     if margin_waits and market is not None:
         value, _unreadable = check.margin_in(await current_margin(margin_of, tracked, market))
         if value is not None and value > 0:
-            fields = {name: getattr(out, name) for name in AdjustmentPlanOut.model_fields}
-            return AdjustmentPlanOut(**fields | {"no_stop_words": None})
+            return out.model_copy(update={"no_stop_words": None})
     return out
 
 

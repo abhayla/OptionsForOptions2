@@ -1954,7 +1954,7 @@ _EXPLANATIONS: tuple[ExplanationTemplate, ...] = (
                         {"a": Explained, "b": Explained, "c": Explained}),
     ExplanationTemplate("plan_stop_words_first", "values_seen", "{words}, whichever comes first",
                         {"words": Explained}),
-    # ADR-374 (pending owner read): the plan shows a loss stop and none of its lines works; says why, never advice
+    # ADR-377 (pending owner read): the plan shows a loss stop and none of its lines works; says why, never advice
     ExplanationTemplate("plan_no_loss_stop_unlimited_margin", "values_seen",
                         "None of this plan's loss stops is working. This trade's loss has no limit, so the % of max loss "
                         "stop cannot be worked out, and the % of margin stop cannot be checked without Zerodha's "
