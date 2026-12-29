@@ -927,6 +927,7 @@ issues:
   "#990": S6.7  # parked: legs on screen faults left after PR 986 (fifth build)
 
 # Work items whose status is not done.
+  "#1035": S6.4  # plan screen says a loss stop exists when none works (unlimited loss, no margin)
 work_items:
   W-008: S8
   W-009: S8
