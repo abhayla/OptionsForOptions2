@@ -150,7 +150,7 @@ def _state_after(tracked, pnl: str) -> pe.StrategyState:
     """The check's real state build (``state_of``) on the live put spread, then the loss set to ``pnl`` (the marks of
     two puts cannot hit an exact rupee figure)."""
     rows = tuple(ChainRow(D(k), "PE", EXPIRY, f"NIFTYPE{k}", D(ltp), D(ltp) - D("0.05"), D(ltp) + D("0.05"),
-                          D("0.3"), True, True, "stated", False, None, DataHealth.AVAILABLE)
+                          D("0.3"), True, True, "stated", False, None, DataHealth.AVAILABLE, lot=LOT)
                  for k, ltp in (("23600", "75"), ("23500", "45")))
     market = MarketInputs(rows, {}, None, None, None, None, None, NOW, expiry_kind="weekly")  # R3: the kind is stated
     resolved = check.Resolved("plan", plan_body(), 9, None, False, saved_before_adr247=False)
@@ -174,7 +174,7 @@ def test_s21_call_side_closed_keeps_stop(seams):
     assert amounts(_read(seams, ENTRY)) == (LINE_PCT, LINE_CREDIT)
     after = _read(seams, ENTRY + REAL_CLOSE)
     assert len(after.position.legs) == PUT_SPREAD_LEGS and after.booked == D("-39")
-    live = sif.compute_stop_base(list(after.position.legs), after.position.lot, after.booked, NOW, "entry")
+    live = sif.compute_stop_base(list(after.position.legs), after.booked, NOW, "entry")
     assert (live.max_loss, live.credit) == (LIVE_MAX_LOSS, LIVE_CREDIT)  # the old (live) figures
     assert amounts(after) == (LINE_PCT, LINE_CREDIT)
     state = _state_after(after, "-401")

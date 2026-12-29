@@ -38,7 +38,7 @@
       <h3 class="text-sm font-semibold" data-testid="delta-label">{{ delta.label }}</h3>
       <p v-if="!delta.known" class="mt-1 text-sm" data-testid="delta-reason">{{ delta.reason }}<span v-if="delta.missing_leg" class="text-ink-muted"> ({{ delta.missing_leg }})</span></p>
       <dl v-else class="mt-2 grid grid-cols-[1fr_auto] gap-x-3 gap-y-1 text-sm">
-        <template v-for="r in deltaRows" :key="r.id"><dt class="text-ink-muted">{{ r.label }}</dt><dd class="tabular-nums" :data-testid="`delta-${r.id}`">{{ r.value }}</dd></template>
+        <template v-for="r in deltaRows" :key="r.id"><dt class="text-ink-muted">{{ r.label }}</dt><dd class="tabular-nums" :data-testid="`delta-${r.id}`">{{ r.value ?? '—' }}</dd></template>
       </dl>
     </div>
   </section>

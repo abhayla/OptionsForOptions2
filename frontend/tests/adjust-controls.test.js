@@ -137,6 +137,13 @@ describe('A-23 delta-neutral block', () => {
     expect(t(w, 'delta-future_remaining').text()).toBe('0.01')
   })
 
+  it('shows a dash for the future when no index future is listed (its lot size is not known)', async () => {
+    const w = await show(client(), { ...KNOWN, future_lots: null, future_remaining: null })
+    expect(t(w, 'delta-future_lots').text()).toBe('—')
+    expect(t(w, 'delta-future_remaining').text()).toBe('—')
+    expect(t(w, 'delta-option').text()).toBe('2')
+  })
+
   it('"not known" shows the server\'s reason and no figure', async () => {
     const w = await show(client(), UNKNOWN)
     expect(t(w, 'delta-reason').text()).toContain(UNKNOWN.reason)

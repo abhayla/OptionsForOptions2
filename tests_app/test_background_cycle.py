@@ -125,8 +125,9 @@ def scn():
 
 def _tracked(scn) -> Tracked:
     legs = tuple(PositionLeg(x["side"], x["type"], Decimal(x["strike"]), datetime.date.fromisoformat(x["expiry"]),
-                             x["lots"], Decimal(x["entry"]), x["tradingsymbol"]) for x in scn.data["position"]["legs"])
-    return Tracked(Position("NIFTY", scn.data["lot"], "weekly", datetime.date.min, legs),
+                             x["lots"], Decimal(x["entry"]), x["tradingsymbol"], lot=scn.data["lot"])
+                 for x in scn.data["position"]["legs"])
+    return Tracked(Position("NIFTY", "weekly", datetime.date.min, legs),
                    Decimal(scn.data["position"]["booked_pnl"]), None, adjustments_used=0)
 
 
@@ -916,9 +917,9 @@ def _real_provider():
 
 
 def _straddle(*, strikes=("22550",)) -> list[background.Watched]:
-    legs = tuple(PositionLeg("SELL", kind, Decimal(k), datetime.date(2026, 10, 13), 1, Decimal("100"), "x")
+    legs = tuple(PositionLeg("SELL", kind, Decimal(k), datetime.date(2026, 10, 13), 1, Decimal("100"), "x", lot=65)
                  for k in strikes for kind in ("CE", "PE"))
-    t = Tracked(Position("NIFTY", 65, "weekly", datetime.date.min, legs), Decimal(0), None, adjustments_used=0)
+    t = Tracked(Position("NIFTY", "weekly", datetime.date.min, legs), Decimal(0), None, adjustments_used=0)
     return [background.Watched("owner", FIRST_ID, t, NO_RULES, True, "owner", None, None, resolved=None)]
 
 

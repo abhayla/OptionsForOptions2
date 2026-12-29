@@ -14,7 +14,7 @@ CLOSED_CALL = frozenset({"call"})  # the sentence itself is a catalogue line, pe
 
 
 def leg(side, kind, strike):
-    return PositionLeg(side, kind, Decimal(strike), EXPIRY, 1, Decimal(50), f"N{strike}{kind}")
+    return PositionLeg(side, kind, Decimal(strike), EXPIRY, 1, Decimal(50), f"N{strike}{kind}", lot=65)
 
 
 ENTRY = tuple(leg(*x) for x in CONDOR)

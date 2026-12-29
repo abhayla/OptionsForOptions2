@@ -45,6 +45,9 @@ class LegInput:
     ltp: Decimal | None = None
     iv: Decimal | None = None
     greeks: Greeks | None = None
+    #: this contract's own lot size (``quantity`` is lots x it); None = the caller does not know it. No money figure
+    #: reads it: only the TOTAL row's per-unit weights do, which count LOTS
+    lot_size: int | None = None
 
     def __post_init__(self) -> None:
         _name(self.underlying, "underlying")

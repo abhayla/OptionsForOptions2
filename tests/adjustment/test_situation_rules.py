@@ -49,8 +49,8 @@ def _g(delta: str | None) -> Greeks | None:
 
 def _held(call_short: str | None = "0.45", lots: int = 2) -> tuple[pe.HeldLeg, ...]:
     """An iron condor, ``lots`` lots a leg: net per lot = -call_short + 0.20 + 0.10 - 0.05 (0.45 -> -0.20)."""
-    return (pe.HeldLeg(_g("-0.05"), "BUY", lots), pe.HeldLeg(_g("-0.10"), "SELL", lots),
-            pe.HeldLeg(_g(call_short), "SELL", lots), pe.HeldLeg(_g("0.20"), "BUY", lots))
+    return (pe.HeldLeg(_g("-0.05"), "BUY", lots, lot=65), pe.HeldLeg(_g("-0.10"), "SELL", lots, lot=65),
+            pe.HeldLeg(_g(call_short), "SELL", lots, lot=65), pe.HeldLeg(_g("0.20"), "BUY", lots, lot=65))
 
 
 def _state(**kw) -> pe.StrategyState:
@@ -104,21 +104,33 @@ def test_s02_exactly_015_fires_inclusive():
 
 
 def test_s02_beyond_minus_015_fires_too():
-    held = (pe.HeldLeg(_g("-0.45"), "SELL", 2), pe.HeldLeg(_g("-0.20"), "BUY", 2),
-            pe.HeldLeg(_g("0.10"), "SELL", 2), pe.HeldLeg(_g("0.05"), "BUY", 2))  # net +0.40 / 2 = 0.20
+    held = (pe.HeldLeg(_g("-0.45"), "SELL", 2, lot=65), pe.HeldLeg(_g("-0.20"), "BUY", 2, lot=65),
+            pe.HeldLeg(_g("0.10"), "SELL", 2, lot=65), pe.HeldLeg(_g("0.05"), "BUY", 2, lot=65))  # net +0.40 / 2 = 0.20
     assert _value(_ev(held=held), S02).fired is True
 
 
 def test_attack3_per_lot_divides_by_the_largest_legs_lots_not_the_leg_count():
     # 2 lots a leg, 4 legs: per lot 0.20 (dividing by 4 legs would read 0.10, under the threshold)
-    assert ratios.net_delta_per_lot([(_g("0.45"), Action.SELL, 2), (_g("0.20"), Action.BUY, 2),
-                                     (_g("-0.10"), Action.SELL, 2), (_g("-0.05"), Action.BUY, 2)]) == (D("0.40"), D(2))
+    assert ratios.net_delta_per_lot([(_g("0.45"), Action.SELL, 2, 65), (_g("0.20"), Action.BUY, 2, 65),
+                                     (_g("-0.10"), Action.SELL, 2, 65),
+                                     (_g("-0.05"), Action.BUY, 2, 65)]) == (D("26.00"), D(130))
     # 1 lot a leg: same per-lot figure
     assert _value(_ev(held=_held(lots=1)), S02).value == D("0.20")
     # unequal lots: the largest leg's lots (3) is the denominator
-    held = (pe.HeldLeg(_g("0.30"), "SELL", 3), pe.HeldLeg(_g("0.10"), "BUY", 1))
+    held = (pe.HeldLeg(_g("0.30"), "SELL", 3, lot=65), pe.HeldLeg(_g("0.10"), "BUY", 1, lot=65))
     v = _value(_ev(held=held), S02)
     assert (v.value.quantize(D("0.0001")), v.fired) == (D("0.2667"), True)
+
+
+def test_two_lot_sizes_the_units_decide_the_per_lot_figure():
+    """ADR-348: SELL 1 lot of 75 at 0.40 = -30, BUY 1 lot of 65 at 0.30 = +19.5: net 10.5 over 75 units = 0.14, under
+    0.15. Counting lots alone reads 0.40 - 0.30 = 0.10; the last leg's 65 for both reads the same 0.10."""
+    held = (pe.HeldLeg(_g("0.40"), "SELL", 1, lot=75), pe.HeldLeg(_g("0.30"), "BUY", 1, lot=65))
+    v = _value(_ev(held=held), S02)
+    assert (v.value, v.fired) == (D("0.14"), False)
+    more = (held[0], pe.HeldLeg(_g("0.28"), "BUY", 1, lot=65))  # -30 + 18.2 = -11.8; / 75 = 0.1573 (lots alone: 0.12)
+    v = _value(_ev(held=more), S02)
+    assert (v.value.quantize(D("0.0001")), v.fired) == (D("0.1573"), True)
 
 
 def test_attack4_a_missing_leg_delta_is_no_reading_never_zero():
@@ -223,7 +235,8 @@ def test_the_gate_opens_one_s12_record_per_episode():
 # ---- the generator cases (scenario numbers -> the evaluator) -------------------------------------------------------
 def _scenario_state(sc: dict) -> pe.StrategyState:
     from test_playbook_eval import _row, state_of  # noqa: PLC0415 - the scenario state the screen tests use
-    held = tuple(pe.HeldLeg(_g(str(_row(sc, x)["delta"])), x["side"], x["lots"]) for x in sc["position"]["legs"])
+    held = tuple(pe.HeldLeg(_g(str(_row(sc, x)["delta"])), x["side"], x["lots"], lot=sc["lot"])
+                 for x in sc["position"]["legs"])
     clock = datetime.datetime.fromisoformat(sc["clock"]["ist"]).date()
     entry = datetime.datetime.fromisoformat(sc["position"]["entry"]["clock"]).date()
     whole = sc["expected"]["at_expiry_whole_trade"]

@@ -137,7 +137,7 @@ class CheckAnswer:
 
 
 def _engine_legs(position: Position) -> tuple[Leg, ...]:
-    return tuple(Leg(Action(x.side), Instrument(x.type), x.strike, x.expiry, x.lots * position.lot, x.entry,
+    return tuple(Leg(Action(x.side), Instrument(x.type), x.strike, x.expiry, x.units, x.entry,
                      exact_entry=True) for x in position.legs)
 
 
@@ -161,11 +161,11 @@ def listed_of(ctx: Any) -> list | None:
 def strategy_type(position: Position, spot: Decimal | None, listed: list | None) -> str | None:
     gap = None if listed is None else strike_gap_of(listed, position.underlying, {x.expiry for x in position.legs})
     ref = reference_spot(position, spot, gap)
-    legs = _engine_legs(position)
-    found = type_of(legs, ref, gap)
+    legs, lots = _engine_legs(position), [x.lots for x in position.legs]  # lots: read across two expiries only
+    found = type_of(legs, ref, gap, counts=lots)
     if found is None and spot is None and ref is not None and gap is not None:
         for nearby in (ref - gap, ref + gap):  # no spot: the middle of the strikes is only a guess (as the leg editor)
-            if (found := type_of(legs, nearby, gap)) is not None:
+            if (found := type_of(legs, nearby, gap, counts=lots)) is not None:
                 break
     return found
 
@@ -350,10 +350,10 @@ def alert_lines_of(body: Mapping | None, position: Position, market: MarketInput
 def cheapest_offered(body: Mapping | None, tracked: Tracked, market: MarketInputs, spot: Decimal | None,  # noqa: PLR0913 - the preferences value is a required parameter (GC-SET)
                      rates: Any, config: Config, *, roll_basis: RollBasis, before: Any = None) -> Cheapest:
     """ADR-221: the cheapest approach ``body`` offers, every one built and priced by the Compare's own path.
-    ``before``: the Before already priced by the caller (``price_after`` of the current legs: it reads only the legs,
-    the underlying and the lot, which ``as_of_market`` leaves unchanged), so the own legs are priced once per check;
-    None prices it here. ``roll_basis`` (ADR-243, REQUIRED): the strategy's basis in force (``basis_in_force``), the
-    same the Compare builds on."""
+    ``before``: the Before already priced by the caller (``price_after`` of the current legs: it reads only the
+    legs, their own lot sizes and the underlying, which ``as_of_market`` leaves unchanged), so the own legs are
+    priced once per check; None prices it here. ``roll_basis`` (ADR-243, REQUIRED): the strategy's basis in force
+    (``basis_in_force``), the same the Compare builds on."""
     offered = offered_now(body, tracked.adjustments_used)  # S-11: only exit and reduce at the limit
     if spot is None or not (market.expiry_kind or tracked.position.expiry_kind):
         # nothing can be built without spot, or without the expiry kind (the target delta is read by kind): none
@@ -418,7 +418,7 @@ def state_of(tracked: Tracked, market: MarketInputs, spot: SpotAnswer, margin: M
     value = spot.value if spot.available else None
     shorts = tuple(_short_leg(market, x, ltp[x.tradingsymbol], value) for x in position.legs
                    if x.side == Action.SELL.value)
-    qty = {x.tradingsymbol: x.lots * position.lot for x in position.legs}
+    qty = {x.tradingsymbol: x.units for x in position.legs}
     booked = tracked.booked
     pnl = None if booked is None or not priced else adjust_money.pnl_now(
         booked, ((x.side, x.entry, ltp[x.tradingsymbol], qty[x.tradingsymbol]) for x in position.legs))
@@ -471,9 +471,9 @@ def state_of(tracked: Tracked, market: MarketInputs, spot: SpotAnswer, margin: M
         tighten_percent=None if body is None else _tighten(body, now.date(), expiry, hhmm), prices_fresh=fresh,
         held=held_legs(position, market), today=now.date(), entry_day=entry_day(tracked),
         s02_delta_per_lot=market.s02_delta_per_lot, s12_percent=market.s12_percent,
-        open_legs=tuple(pe.OpenLeg(x.type, x.side, x.strike, x.lots, x.entry, ltp[x.tradingsymbol])
+        open_legs=tuple(pe.OpenLeg(x.type, x.side, x.strike, x.lots, x.entry, ltp[x.tradingsymbol], lot=x.lot)
                         for x in position.legs),
-        lot_size=position.lot, underlying=position.underlying, expiry=expiry,
+        underlying=position.underlying, expiry=expiry,
         entry_spot=entry_facts.entry_spot if isinstance(entry_facts, EntryFacts) else None,
         # ADR-270 (1): T-11's entry IV from the stored entry facts in every mode; a scenario's own entry IV still
         # replaces it after this build (its seed stores no IV)
@@ -526,7 +526,7 @@ def with_gamma(state: pe.StrategyState, body: Mapping | None, tracked: Tracked,
 def held_legs(position: Position, market: MarketInputs) -> tuple[pe.HeldLeg, ...]:
     """S-02 (ADR-240 (3)): every open leg with its per-unit unrounded engine Greeks from ``MarketInputs.leg_greeks``
     (the chain model's; a symbol absent -> None, so S-02 is not checked, never a delta of 0)."""
-    return tuple(pe.HeldLeg(market.leg_greeks.get(x.tradingsymbol), x.side, x.lots) for x in position.legs)
+    return tuple(pe.HeldLeg(market.leg_greeks.get(x.tradingsymbol), x.side, x.lots, lot=x.lot) for x in position.legs)
 
 
 def entry_day(tracked: Tracked) -> datetime.date | None:
@@ -547,7 +547,7 @@ def carry_model(tracked: Tracked, market: MarketInputs) -> Any:
         return None
     rows = {r.tradingsymbol: r for r in market.chain}
     legs = tuple(LegInput(position.underlying, x.tradingsymbol, Action(x.side), Instrument(x.type), x.strike, x.expiry,
-                          x.lots * position.lot, x.entry, getattr(rows.get(x.tradingsymbol), "ltp", None),
+                          x.units, x.entry, getattr(rows.get(x.tradingsymbol), "ltp", None),
                           market.leg_ivs.get(x.tradingsymbol)) for x in position.legs)
     try:
         reading = SpotReading(fwd.spot, fwd.spot_timestamp, fwd.spot_health)  # the reading the forward was read on
@@ -705,7 +705,8 @@ def _entry_state(clock: datetime.datetime, spot: Decimal, atm_iv: Decimal | None
     shorts = tuple(pe.ShortLeg(x.strike, None if greeks[id(x)] is None else round_greek(abs(greeks[id(x)].delta)),
                                price[id(x)], x.type)
                    for x in position.legs if x.side == Action.SELL.value)
-    held = tuple(pe.HeldLeg(greeks[id(x)], x.side, x.lots) for x in position.legs)  # F-71: every leg, S-02 reads them
+    held = tuple(pe.HeldLeg(greeks[id(x)], x.side, x.lots, lot=x.lot)
+                 for x in position.legs)  # F-71: every leg, S-02 reads them
     return pe.StrategyState(stops=None, expiry_kind=state.expiry_kind,
                             days_left=None if state.days_left is None else (expiry - clock.date()).days,
                             hhmm=clock.strftime("%H:%M"), spot=spot, shorts=shorts, held=held,
@@ -979,7 +980,7 @@ def after_charges_of(pnl: Decimal | None, position: Position, ltp: Mapping[str, 
     if pnl is None:
         return None, None
     sign = {Action.BUY.value: 1, Action.SELL.value: -1}
-    legs = [SimpleNamespace(instrument_id=x.tradingsymbol, net_quantity=sign[x.side] * x.lots * position.lot)
+    legs = [SimpleNamespace(instrument_id=x.tradingsymbol, net_quantity=sign[x.side] * x.units)
             for x in position.legs]
     view = SimpleNamespace(positions=legs, total=pnl)  # the two attributes the engine reads; total = the rule's number
     terms = {x.tradingsymbol: ContractTerms(Instrument(x.type), x.strike, x.expiry) for x in position.legs}
