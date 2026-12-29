@@ -39,20 +39,23 @@ from ofo.engine.model import (
     leg_greeks_at_unrounded,
     legs_without_estimate,
 )
-from ofo.engine.position import settled_total, signed_position
+from ofo.engine.position import (
+    FUTURES_PER_UNIT_GREEKS,
+    position_greeks,
+    round_greek,
+    settled_total,
+    signed_position,
+)
 from ofo.engine.target import add_booked, add_booked_all, breakevens_at, settled_greeks_total, target_level_limits
 from ofo.errors.explanations import ExplanationText, render_explanation
 from ofo.money import PAISE
 from ofo.scenario.levels import LevelSet
 from ofo.scenario.views import ScenarioValues, View, scenario_values
 from ofo.table.model import (
-    FUTURES_PER_UNIT_GREEKS,
     TOTAL_ROW_ID,
     Cell,
     CellKind,
     display_number,
-    position_greeks,
-    round_greek,
 )
 from ofo.timeutil import IST
 
