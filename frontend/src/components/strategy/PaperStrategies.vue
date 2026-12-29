@@ -235,7 +235,7 @@ const compactReasons = (g) => {
   return out.filter((o) => !quiet(o.text)).filter((o, i) => keep.includes(o.text) && out.findIndex((x) => x.text === o.text) === i)
 }
 const props = defineProps({ compact: { type: Boolean, default: false }, headlineAbove: { type: Boolean, default: false }, exitOnlyFor: { type: String, default: null }, exitAlertId: { type: Number, default: null }, exitLeg: { type: Number, default: null }, noticeUp: { type: Boolean, default: false }, only: { type: String, default: null } })
-const emit = defineEmits(['summary', 'exit-closed', 'exit-done', 'exit-placed', 'exit-read-stored', 'exit-not-opened'])
+const emit = defineEmits(['summary', 'exit-closed', 'exit-done', 'exit-placed', 'exit-read-stored', 'exit-not-opened', 'watcher'])
 let exitForPending = props.exitOnlyFor
 // GC-TRACK1 k27: the OPEN leg count; an unreadable open_count shows nothing (never the total). "open" only when closed ones exist.
 const legsText = (g) => {
@@ -397,6 +397,10 @@ const exitGate = usePaperExit({ readFailed: errorParts, held: items, busy: () =>
 const loading = ref(true)
 const lastGoodAt = ref(null)
 const pausedNow = computed(() => pausedText(lastGoodAt.value))
+// ADR-340: the page says the line once, and only when this whole list is read (a failed or unreadable read, or a row that
+// cannot be read, may hide a trade nobody asked about)
+const listRead = computed(() => !loading.value && !errorParts.value && !stale.value && !!items.value && items.value.every((g) => g.readable))
+watch(() => [monitoring.asking.value, monitoring.watcherLine.value, listRead.value], ([asking, line, loaded]) => emit('watcher', { asking, line, loaded }), { immediate: true })
 const summary = computed(() => ({
   totalAfter: totals.value ? (quiet(totals.value.totalAfter.reason) ? { ...totals.value.totalAfter, reason: null } : totals.value.totalAfter) : null, // UX-A09: the page notice says it once
   held: heldTotals.value ? { totalAfter: quiet(heldTotals.value.totalAfter.reason) ? { ...heldTotals.value.totalAfter, reason: null } : heldTotals.value.totalAfter, closedNote: heldTotals.value.closedNote, leftOut: heldTotals.value.leftOut, storedAsOf: heldTotals.value.storedAsOf ?? null } : null,

@@ -20,6 +20,7 @@ import statistics
 import time
 
 import pytest
+from _stand_in_worker import stand_in_worker
 from httpx import ASGITransport, AsyncClient
 from ofo_app import adjustment_check as check
 from ofo_app import db as app_db
@@ -84,8 +85,6 @@ async def test_profile(app_db_url, monkeypatch):  # noqa: F811, PLR0915, C901
                 return fn(*a, **k)
         return w
     monkeypatch.setattr(route_check, "run_check", counted("run_check", route_check.run_check, True))
-    from ofo_app.routes import plan_watch  # noqa: PLC0415
-    monkeypatch.setattr(plan_watch, "run_check", route_check.run_check)
     monkeypatch.setattr(check, "state_of", counted("state_of", check.state_of))
     monkeypatch.setattr(check, "evaluate_stored", counted("evaluate_stored", check.evaluate_stored, True))
 
@@ -94,7 +93,7 @@ async def test_profile(app_db_url, monkeypatch):  # noqa: F811, PLR0915, C901
     from ofo_app.main import create_app  # noqa: PLC0415
     from ofo_app.routes import execute as exec_route  # noqa: PLC0415
     _reset_engine()
-    app = create_app()
+    app = stand_in_worker(create_app())
 
     def empty_book(method, url, headers, body):
         import json as _j  # noqa: PLC0415
@@ -194,7 +193,7 @@ async def test_concurrency(app_db_url, monkeypatch):  # noqa: F811, C901, PLR091
     from ofo_app.main import create_app  # noqa: PLC0415
     from ofo_app.routes import execute as exec_route  # noqa: PLC0415
     _reset_engine()
-    app = create_app()
+    app = stand_in_worker(create_app())
 
     def empty_book(method, url, headers, body):
         import json as _j  # noqa: PLC0415

@@ -1,21 +1,31 @@
 """GET /api/strategies/{id}/adjustment-check (GC-ADJ2 step 1C; REQ-158 AC-5, REQ-159 AC-2, REQ-160 AC-3, REQ-045 AC-1,
-F-71): the tracked strategy's playbook evaluated now, through the adjustment-approaches route's own seams (tracked
-strategy, market, REST spot, margin, charge rates); the logic is ``ofo_app.adjustment_check``.
+F-71; REQ-165 AC-6): the tracked strategy's playbook check, with its time. Which check is shown depends on the feed mode
+(``checks_itself``), never on whether a result happens to exist.
 
-Answer states: strategy not found / another user's -> the approaches route's not-found answer; legs unreadable
-(TrackedUnreadable) -> its refusal; type None -> playbook source ``none`` and no results; not connected or no spot ->
-every rule ``not_checked`` with its reason (never a 500, never a flag); the records' store unreadable -> a refusal
-(503), never an empty list. ADR-237 (6): this check writes NOTHING (no record, no lapse, no rule memory: only the
-background worker writes, through the alert gate); it shows the current condition and the stored records.
-Suggest-only (ADR-003): nothing here places an order. Wording: a system playbook's flag is "Adjustment opportunity
-detected", the user's own playbook or plan's "Your rule was triggered" (REQ-045 AC-1, Q252); a rule true at entry is
-"Already true when tracking started" (F-71).
+BUS: the background worker's latest stored check (``ofo_app.check_results``). The GET never evaluates and reads no
+price, spot or margin; ``worker_check`` is that answer, also what Plan watch (``routes.plan_watch``) builds its plan
+lines from. IN-PROCESS (FEED_MODE unset): no worker runs, so the GET makes the check itself (``run_check``,
+also the plan watch's) and ``monitoring`` says nothing is watching (``as_in_process``).
+
+Answer states, both modes: strategy not found / another user's -> the approaches route's not-found answer; legs
+unreadable (TrackedUnreadable) -> its refusal; no plan -> playbook source ``none``; the user's pause in force ->
+``paused``; in EVERY state an open alert record is shown with its time (ADR-309); the records' store unreadable -> a
+refusal (503), never an empty list. Bus only: the worker down or late, its state unreadable or no bus
+(``monitoring_state``) -> ``monitoring`` (the paused sentence) and NOTHING of any stored result; the worker alive with a
+result worked out from these same inputs -> that result, ``as_of`` its own time (with ``monitoring`` beside it when the
+worker says it is not watching now: the market closed, a price not live); the worker alive with no such result (just
+saved, just restarted) -> ``not_checked_text`` and no values. In-process only: never ``not_checked_text``; prices not
+live -> the check's own not-checked rows. ADR-237 (6): this route writes NOTHING. Suggest-only (ADR-003): nothing here
+places an order. Wording: a system playbook's flag is "Adjustment opportunity detected", the user's own playbook or
+plan's "Your rule was triggered" (REQ-045 AC-1, Q252); a rule true at entry is "Already true when tracking started"
+(F-71).
 """
 from __future__ import annotations
 
+import dataclasses
 import datetime
 import logging
-from collections.abc import Mapping
+from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, replace
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Annotated, Any, Literal
@@ -34,7 +44,19 @@ from ofo.timeutil import IST
 from sqlalchemy.exc import SQLAlchemyError
 
 from ofo_app import adjustment_check as check
-from ofo_app import playbook_store, price_budget, scenario_mode, step_timing
+from ofo_app import (
+    check_results,
+    feed_bus,
+    feed_mode,
+    monitoring_state,
+    playbook_store,
+    price_budget,
+    scenario_mode,
+    settings_store,
+    side_closed,
+    step_timing,
+    strategy_level_watch_store,
+)
 from ofo_app.api_models import ApiModel, CatalogueText, Identifier, Money
 from ofo_app.db import get_db
 from ofo_app.errors import ClosedRoute, Failure
@@ -54,6 +76,7 @@ from ofo_app.routes.adjustment import (
 from ofo_app.routes.adjustment_opportunities import condition_text
 from ofo_app.routes.adjustment_preferences import UserPreferences, UserValuesIn
 from ofo_app.routes.broker import current_user_ref
+from ofo_app.routes.monitoring_status import MonitoringOut, compose, get_reader, reader_now
 from ofo_app.routes.outcome import (
     MarketContext,
     get_market_context,
@@ -135,9 +158,10 @@ class CheckPauseOut(ApiModel):
 
 class AdjustmentCheckOut(ApiModel):
     strategy_id: int
-    #: GC-ICFIX u141: the time this check was evaluated, and its display text ("As of 10:42:17 AM IST")
-    as_of: datetime.datetime
-    as_of_text: CatalogueText
+    #: GC-ICFIX u141: the time the shown check was evaluated, and its display text ("As of 10:42:17 AM IST"); None =
+    #: no check is shown (REQ-165 AC-6: paused, not checked yet, no plan)
+    as_of: datetime.datetime | None = None
+    as_of_text: CatalogueText | None = None
     strategy_type: Identifier | None
     type_name: CatalogueText | None
     playbook: CheckPlaybookOut
@@ -151,6 +175,19 @@ class AdjustmentCheckOut(ApiModel):
     paused: CheckPauseOut | None = None
     #: item 88: the checked rules that did not trigger, from the same evaluation as ``results``
     watched: list[CheckWatchedOut] = []  # noqa: RUF012
+    #: REQ-165 AC-6 / REQ-115 AC-6: the worker is not watching this trade now -> its paused badge and reason
+    monitoring: MonitoringOut | None = None
+    not_checked_text: CatalogueText | None = None  # the worker is alive and has no check of the strategy as it is now
+
+
+def reply_of(reply: Mapping) -> AdjustmentCheckOut:
+    """The one way a reply is built: a figure of a check is never sent without the check's time (GC-ICFIX u141)."""
+    out = AdjustmentCheckOut.model_validate(reply)
+    evaluated = out.limits or out.withheld is not None or out.stage.index is not None \
+        or any(x.live_value is not None for x in out.results)
+    if (out.as_of is None) != (out.as_of_text is None) or (evaluated and out.as_of is None):
+        raise ValueError("an evaluated reply carries its time in both forms")
+    return out
 
 
 async def pause_in_force(db: Any, user_ref: str, strategy_id: int, now: datetime.datetime) -> dict | None:
@@ -566,9 +603,9 @@ async def current_margin(margin_of: ApproachMargin, tracked: Any, market: Any) -
 
 @dataclass(frozen=True)
 class CheckRun:
-    """One adjustment check as ``run_check`` leaves it: the reply, and the pieces it was built from (None when no
-    evaluation ran: no playbook, or the user's pause is in force). The plan-watch route reads these, never a second
-    evaluation (ADR-008)."""
+    """One adjustment check as ``run_check`` leaves it, or as Plan watch rebuilds it from the worker's stored check:
+    the reply, and the pieces it was built from (None when there is no evaluation: no playbook, the user's pause, or no
+    stored check to show). ``state``: the ``StrategyState`` evaluated, or the stored ``check_results.Figures``."""
 
     out: AdjustmentCheckOut
     state: pe.StrategyState | None = None
@@ -578,6 +615,177 @@ class CheckRun:
     market: Any = None
     spot: Decimal | None = None  # the judged spot; None = no usable spot
     fresh: bool | None = None  # the prices' health (check.prices_fresh): True fresh, False stale, None unknown
+
+
+# ---- the GET: by feed mode (REQ-165 AC-6) ----------------------------------------------------------------------
+
+ResultReader = Callable[[int, datetime.datetime, "str | None"], Awaitable["check_results.CheckResult | None"]]
+CheckClock = Callable[[Any], Awaitable[datetime.datetime]]
+#: the worker's monitoring reasons under which no stored result of it is shown: it is down or late, cannot be read, or
+#: does not list the trade (fail closed)
+NO_RESULT_REASONS = frozenset({monitoring_state.WORKERS_DOWN, monitoring_state.NO_BUS,
+                               monitoring_state.STATE_UNREADABLE, monitoring_state.NOT_LISTED})
+
+
+async def get_feed_mode() -> str:
+    return feed_mode.feed_mode()
+
+
+def checks_itself(mode: str) -> bool:
+    """The one mode decision of the screens that show a check: in-process (no worker runs there) they make their own;
+    anything else shows the worker's stored check only."""
+    return mode == feed_mode.INPROCESS
+
+
+def _flag_words(playbook: CheckPlaybookOut) -> Any:
+    """The flag sentence of a reply's playbook: only a system playbook carries a status (REQ-158 AC-2)."""
+    return render_explanation("adjust_check_flag_user" if playbook.status is None else "adjust_check_flag_system")
+
+
+async def as_in_process(db: Any, user_ref: str, strategy_id: int, run: CheckRun) -> CheckRun:
+    """The route's own check as this deployment may show it: ``monitoring`` says nothing watches the plan (no bus, no
+    worker), and the open records are carried whatever the check read (ADR-309): all of them when it evaluated nothing
+    (no plan, the user's pause), else those of a rule it did not read."""
+    out = run.out
+    update: dict[str, Any] = {}
+    today = out.as_of.astimezone(IST).date()
+    if run.ev is None:
+        update["results"] = await record_rows(db, user_ref, strategy_id, _flag_words(out.playbook), today)
+    else:
+        flagged = frozenset(r.rule_id for r in out.results if r.kind == "flag")
+        others = await record_rows(db, user_ref, strategy_id, _flag_words(out.playbook), today, flagged)
+        update["results"] = [*out.results, *others]
+    if run.body is not None and out.paused is None:  # something would be watched: say that nothing is
+        entry = monitoring_state.Entry(strategy_id, monitoring_state.PAUSED, monitoring_state.NO_BUS, "", None)
+        update["monitoring"] = compose({strategy_id: entry}, [strategy_id], out.as_of)[0]
+    return dataclasses.replace(run, out=reply_of(dict(out) | update))
+
+
+async def read_result(strategy_id: int, now: datetime.datetime,
+                      fingerprint: str | None) -> check_results.CheckResult | None:
+    """The seam a test replaces: the Redis read of the worker's last check. No bus or no fingerprint -> None."""
+    if fingerprint is None or feed_mode.feed_mode() != feed_mode.BUS:
+        return None
+    client = feed_bus.new_client(feed_mode.redis_url())
+    try:
+        return await check_results.read(client, strategy_id, now, fingerprint)
+    finally:
+        await client.aclose()  # type: ignore[attr-defined]
+
+
+async def get_result_reader() -> ResultReader:
+    return read_result
+
+
+async def get_check_clock() -> CheckClock:
+    return reader_now
+
+
+async def inputs_fingerprint(db: Any, user_ref: str, strategy_id: int, *, resolved: check.Resolved,  # noqa: PLR0913
+                             tracked: Any, prefs: Any, user_values: Any, rates: Any,
+                             now: datetime.datetime) -> str | None:
+    """The reader's fingerprint of the check's inputs, each read as the worker reads it (``background.Worker``): a
+    stored result worked out from other inputs is not this strategy's current check. None: an input cannot be read."""
+    from ofo_app.adjustment_readers import entry_facts_in  # noqa: PLC0415 - imports routes.adjustment
+    try:
+        admin = await settings_store.settings_in_force(db, now)
+    except settings_store.SettingsError as exc:
+        log.warning("adjustment check: the settings cannot be read: %s", type(exc).__name__)
+        return None
+    return check_results.safe_fingerprint(
+        resolved=resolved, tracked=tracked, entry_facts=await entry_facts_in(db, strategy_id),
+        user_values=user_values, prefs=prefs, admin=admin,
+        watches=await strategy_level_watch_store.watches_of(db, user_ref, strategy_id), rates=rates)
+
+
+async def tracked_of(strategy_id: int, db: Any, user_ref: str, tracked_reader: TrackedReader, rates: Any) -> Any:
+    """The tracked strategy, behind the isolation check and the approaches route's refusals (both checks' one door)."""
+    from ofo_app.adjustment_readers import (  # noqa: PLC0415 - imports routes.adjustment
+        TrackedExited,
+        TrackedUnreadable,
+    )
+    from ofo_app.scenario_guard import check_screen_isolation  # noqa: PLC0415 - imports routes.broker
+    await check_screen_isolation(db, user_ref, strategy_id)  # IC e2e decision 4: never across the live/scenario line
+    scn = scenario_mode.current()
+    if scn is not None:
+        await scenario_mode.sync_frame(db, scn)  # IC e2e decision 2: the shared frame index, read on every check
+    try:
+        tracked = await tracked_reader(strategy_id, rates)
+    except TrackedExited:  # every leg exited: the worker lapses its open records (REQ-112 AC-2; ADR-237 (6))
+        raise StrategyRefused(_NOT_AVAILABLE, Failure.CONFLICT) from None
+    except TrackedUnreadable as exc:
+        log.warning("adjustment check: strategy %s unreadable: %s", strategy_id, exc)
+        raise StrategyRefused(_NOT_AVAILABLE, Failure.CONFLICT) from None
+    if tracked is None:
+        raise StrategyRefused(_NOT_AVAILABLE, Failure.NOT_FOUND)
+    return tracked
+
+
+def reply_head(strategy_id: int, stype: str | None, resolved: check.Resolved) -> dict[str, Any]:
+    """The reply's fields that need no evaluation."""
+    return {
+        "strategy_id": strategy_id, "strategy_type": stype,
+        "type_name": None if stype is None else render_explanation("adjust_check_type_name", name=SHOWN_NAMES[stype]),
+        "playbook": {"source": resolved.source, "id": resolved.playbook_id, "status": resolved.status,
+                     "draft": resolved.draft},
+        "stage": {"name": None, "index": None}, "withheld": None, "results": []}
+
+
+def as_of_words(at: datetime.datetime, now: datetime.datetime) -> Any:
+    """"As of" the check's own time; with its day when that was not today (IST): an old check never reads as today's."""
+    day = at.astimezone(IST).date()
+    if day == now.astimezone(IST).date():
+        return render_explanation("check_as_of", time=at)
+    return render_explanation("check_as_of_day", date=day, time=at)
+
+
+def record_row(rec: Any, wording: Any, today: datetime.date) -> dict:
+    """ADR-309: one open alert record as a fired row, from the record alone (its figures, sentence and time)."""
+    threshold = rec.threshold if rec.limit is None else rec.limit
+    cmp = rec.cmp if rec.cmp in ("le", "ge", "lt") else None
+    stop = None
+    if cmp is not None and rec.trigger_id is not None and rec.value is not None and threshold is not None:
+        held = HeldFlag(rec.rule_id, rec.trigger_id, rec.stage, rec.value, threshold, cmp, record=rec)
+        stop = stop_text(held, (), None, {rec.rule_id: rec.shown_at}, today)
+    return {"kind": "flag", "rule_id": rec.rule_id, "trigger_id": rec.trigger_id or rec.rule_id, "cmp": cmp,
+            "value": _num(rec.value), "threshold": _num(threshold), "reason": None, "wording": wording,
+            "condition": condition_text(rec), "stop_text": stop, "fired_at": rec.shown_at, "suggestion_id": rec.id}
+
+
+async def record_rows(db: Any, user_ref: str, strategy_id: int, wording: Any, today: datetime.date,  # noqa: PLR0913
+                      shown: frozenset[str] = frozenset()) -> list[dict]:
+    """A row for every open alert record of the strategy whose rule has no fired row in ``shown``. The side-closed
+    notice is not a rule of the plan (the alerts page shows it). An unreadable store refuses, never an empty list."""
+    try:
+        open_recs = await playbook_store.open_suggestions(db, user_ref, strategy_id)
+    except SQLAlchemyError as exc:
+        log.warning("adjustment check: records of strategy %s unreadable: %s", strategy_id, type(exc).__name__)
+        raise StrategyRefused(_NOT_AVAILABLE, Failure.UPSTREAM_BUSY) from None
+    return [record_row(rec, wording, today) for rec in open_recs
+            if rec.rule_id not in shown and not rec.rule_id.startswith(side_closed.RULE_PREFIX)]
+
+
+async def result_reply(db: Any, user_ref: str, strategy_id: int, resolved: check.Resolved,  # noqa: PLR0913
+                       found: check_results.CheckResult, now: datetime.datetime) -> dict[str, Any]:
+    """The reply's evaluated fields from the worker's stored check; records and ids from the database."""
+    ev, figures = found.evaluation, found.figures
+    opened, dismissed, fired_at, shown = await stored_records(db, user_ref, strategy_id, ev)
+    live = live_values(ev)
+    as_of_text = as_of_words(found.at, now)
+    wording = render_explanation("adjust_check_flag_system" if resolved.is_system else "adjust_check_flag_user")
+    target_unset = target_is_unset(resolved.source, resolved.body.get("guards"))  # ADR-305: emptied for this trade
+    today = now.astimezone(IST).date()
+    results = [result_out(r, wording, opened, dismissed=dismissed, body=resolved.body, cheapest=cheapest(figures),
+                          target=check.target_of(figures))
+               | {"stop_text": stop_text(r, ev.limits, figures.pnl, fired_at, today)}
+               | live_fields(r.rule_id, live, fired_at, as_of_text)
+               for r in shown]
+    flagged = frozenset(r["rule_id"] for r in results if r["kind"] == "flag")
+    return {"as_of": found.at, "as_of_text": as_of_text, "stage": check.stage_out(ev.stage_name, ev.stage_index),
+            "withheld": None if ev.withheld is None else render(ev.withheld),
+            "results": [*results, *await record_rows(db, user_ref, strategy_id, wording, today, flagged)],
+            "limits": limits_out(ev.limits, target_unset, figures.max_profit_at_zero),
+            "watched": watched_out(ev, shown, resolved.body, cheapest(figures), figures.expiry)}
 
 
 @router.get("/api/strategies/{strategy_id}/adjustment-check", response_model=AdjustmentCheckOut)
@@ -590,13 +798,79 @@ async def adjustment_check(  # noqa: PLR0913 - FastAPI dependencies, one per inp
         margin_of: Annotated[ApproachMargin, Depends(get_approach_margin)],
         ctx: Annotated[MarketContext | None, Depends(get_market_context)],
         rates: Annotated[ChargeRates | None, Depends(load_charge_rates)],
-        prefs: UserPreferences, user_values: UserValuesIn) -> AdjustmentCheckOut:
-    from ofo_app.adjustment_readers import read_market  # noqa: PLC0415 - imports routes.adjustment
-    # a stalled price source never holds the page: one budget for both reads, then "not live" (Lane Q2 leftover 1)
-    market_reader, rest_reader = price_budget.budgeted(market_reader, rest_reader, not_live_market=read_market)
-    return (await run_check(strategy_id, db=db, user_ref=user_ref, tracked_reader=tracked_reader,
-                            market_reader=market_reader, rest_reader=rest_reader, margin_of=margin_of, ctx=ctx,
-                            rates=rates, prefs=prefs, user_values=user_values)).out
+        prefs: UserPreferences, user_values: UserValuesIn,
+        monitoring: Annotated[Any, Depends(get_reader)],
+        results: Annotated[ResultReader, Depends(get_result_reader)],
+        clock: Annotated[CheckClock, Depends(get_check_clock)],
+        mode: Annotated[str, Depends(get_feed_mode)]) -> AdjustmentCheckOut:
+    rates = rates if isinstance(rates, ChargeRates) else None
+    if checks_itself(mode):
+        from ofo_app.adjustment_readers import read_market  # noqa: PLC0415 - imports routes.adjustment
+        # a stalled price source never holds the page: one budget for both reads, then "not live" (Lane Q2 leftover 1)
+        market_reader, rest_reader = price_budget.budgeted(market_reader, rest_reader, not_live_market=read_market)
+        run = await as_in_process(db, user_ref, strategy_id, await run_check(
+            strategy_id, db=db, user_ref=user_ref, tracked_reader=tracked_reader, market_reader=market_reader,
+            rest_reader=rest_reader, margin_of=margin_of, ctx=ctx, rates=rates, prefs=prefs, user_values=user_values))
+        return run.out
+    return (await worker_check(strategy_id, db=db, user_ref=user_ref, tracked_reader=tracked_reader, ctx=ctx,
+                               rates=rates, prefs=prefs, user_values=user_values, monitoring=monitoring,
+                               results=results, clock=clock)).out
+
+
+@dataclass(frozen=True)
+class WorkerCheck:
+    """What the screens show of the worker's check of one strategy (``worker_check``)."""
+
+    out: AdjustmentCheckOut
+    resolved: check.Resolved
+    tracked: Any
+    found: check_results.CheckResult | None = None  # the shown check; None = no check is shown
+    #: the monitoring answer; None = nothing is checked (no plan, or the user's pause), so it was not asked
+    entry: monitoring_state.Entry | None = None
+    #: the time the check was read at (the route's clock)
+    now: datetime.datetime | None = None
+
+
+async def worker_check(  # noqa: PLR0913 - the route's inputs, passed on
+        strategy_id: int, *, db: Any, user_ref: str, tracked_reader: TrackedReader, ctx: MarketContext | None,
+        rates: ChargeRates | None, prefs: Any, user_values: Any, monitoring: Any, results: ResultReader,
+        clock: CheckClock) -> WorkerCheck:
+    """The ONE reading of the worker's check for a screen (REQ-165 AC-6): the adjustment check and Plan watch."""
+    rates = rates if isinstance(rates, ChargeRates) else None
+    tracked = await tracked_of(strategy_id, db, user_ref, tracked_reader, rates)
+    stype = check.entry_type(tracked, check.listed_of(ctx))  # D-04
+    resolved = await check.resolve(db, user_ref, strategy_id, stype)
+    now = await clock(db)
+    reply = reply_head(strategy_id, stype, resolved)
+    reply["paused"] = await pause_in_force(db, user_ref, strategy_id, now)
+    wording = render_explanation("adjust_check_flag_system" if resolved.is_system else "adjust_check_flag_user")
+    today = now.astimezone(IST).date()
+    if resolved.body is None or reply["paused"] is not None:  # nothing is checked: the open records only
+        reply["results"] = await record_rows(db, user_ref, strategy_id, wording, today)  # no "As of": no check
+        return WorkerCheck(reply_of(reply), resolved, tracked, now=now)
+    fingerprint = await inputs_fingerprint(db, user_ref, strategy_id, resolved=resolved, tracked=tracked,
+                                           prefs=prefs, user_values=user_values, rates=rates, now=now)
+    await release_connection(db)  # D-36 (c): the bus is waited on without the request's database connection
+    entry = (await monitoring([strategy_id], now)).get(strategy_id) or monitoring_state.Entry(
+        strategy_id, monitoring_state.PAUSED, monitoring_state.NOT_LISTED, "", None)
+    if entry.status != monitoring_state.ACTIVE:
+        reply["monitoring"] = compose({strategy_id: entry}, [strategy_id], now)[0]
+    found = None
+    if entry.status == monitoring_state.ACTIVE or entry.reason not in NO_RESULT_REASONS:
+        found = await results(strategy_id, now, fingerprint)
+        # the worker's own word, not the entry's: a pause added by the exit report leaves the worker watching
+        if found is not None and (entry.status == monitoring_state.ACTIVE or entry.worker_active) \
+                and check_results.too_old(found.at, found.every, now):
+            found = None  # watching, yet no check for this long: never shown as current
+        if found is None:
+            reply["not_checked_text"] = render_explanation("adjust_check_not_checked_yet")
+    elif entry.reason == monitoring_state.NOT_LISTED:  # alive, and no check of it yet
+        reply["not_checked_text"] = render_explanation("adjust_check_not_checked_yet")
+    if found is None:
+        reply["results"] = await record_rows(db, user_ref, strategy_id, wording, today)
+    else:
+        reply |= await result_reply(db, user_ref, strategy_id, resolved, found, now)
+    return WorkerCheck(reply_of(reply), resolved, tracked, found, entry, now)
 
 
 async def run_check(  # noqa: PLR0913 - the route's inputs, passed on
@@ -607,44 +881,21 @@ async def run_check(  # noqa: PLR0913 - the route's inputs, passed on
     market_reader = step_timing.timed("price", market_reader)
     rest_reader = step_timing.timed("price", rest_reader)
     margin_of = step_timing.timed("margin", margin_of)
-    from ofo_app.adjustment_readers import (  # noqa: PLC0415 - imports routes.adjustment
-        TrackedExited,
-        TrackedUnreadable,
-        entry_facts_in,
-    )
-    from ofo_app.scenario_guard import check_screen_isolation  # noqa: PLC0415 - imports routes.broker
-    await check_screen_isolation(db, user_ref, strategy_id)  # IC e2e decision 4: never across the live/scenario line
-    scn = scenario_mode.current()
-    if scn is not None:
-        await scenario_mode.sync_frame(db, scn)  # IC e2e decision 2: the shared frame index, read on every check
+    from ofo_app.adjustment_readers import entry_facts_in  # noqa: PLC0415 - imports routes.adjustment
     rates = rates if isinstance(rates, ChargeRates) else None
-    try:
-        tracked = await tracked_reader(strategy_id, rates)
-    except TrackedExited:  # every leg exited: the worker lapses its open records (REQ-112 AC-2; ADR-237 (6))
-        raise StrategyRefused(_NOT_AVAILABLE, Failure.CONFLICT) from None
-    except TrackedUnreadable as exc:
-        log.warning("adjustment check: strategy %s unreadable: %s", strategy_id, exc)
-        raise StrategyRefused(_NOT_AVAILABLE, Failure.CONFLICT) from None
-    if tracked is None:
-        raise StrategyRefused(_NOT_AVAILABLE, Failure.NOT_FOUND)
+    tracked = await tracked_of(strategy_id, db, user_ref, tracked_reader, rates)
     await release_connection(db)  # D-36 (c): market and REST reads wait on the broker
     market = await market_reader(tracked, ctx)
     spot = await index_spot_of(market, rest_reader, tracked.position.underlying, ctx)
     listed = check.listed_of(ctx)
     stype = check.entry_type(tracked, listed)  # D-04
     resolved = await check.resolve(db, user_ref, strategy_id, stype)
-    reply: dict[str, Any] = {
-        "strategy_id": strategy_id, "as_of": market.now,
-        "as_of_text": render_explanation("check_as_of", time=market.now),
-        "strategy_type": stype,
-        "type_name": None if stype is None else render_explanation("adjust_check_type_name", name=SHOWN_NAMES[stype]),
-        "playbook": {"source": resolved.source, "id": resolved.playbook_id, "status": resolved.status,
-                     "draft": resolved.draft},
-        "stage": {"name": None, "index": None}, "withheld": None, "results": []}
+    reply = reply_head(strategy_id, stype, resolved) | {
+        "as_of": market.now, "as_of_text": render_explanation("check_as_of", time=market.now)}
     fresh = False if tracked.contract_gone else check.prices_fresh(ctx)  # #126: a gone contract has no live price
     reply["paused"] = await pause_in_force(db, user_ref, strategy_id, market.now)
     if resolved.body is None or reply["paused"] is not None:  # A-38: paused -> shown with its end, not evaluated
-        return CheckRun(AdjustmentCheckOut.model_validate(reply), body=resolved.body, tracked=tracked, market=market,
+        return CheckRun(reply_of(reply), body=resolved.body, tracked=tracked, market=market,
                         spot=spot.value if spot.available else None, fresh=fresh)
     # D-36 (c): the reads above are done; give the request's connection back BEFORE the broker is waited on (the next
     # statement below starts a new transaction on a fresh checkout; rows read so far stay readable, no expiry on commit)
@@ -675,5 +926,5 @@ async def run_check(  # noqa: PLR0913 - the route's inputs, passed on
                           for r in shown],
               "limits": limits_out(ev.limits, target_unset, state.max_profit_at_zero),
               "watched": watched_out(ev, shown, resolved.body, cheapest(state), state.expiry)}
-    return CheckRun(AdjustmentCheckOut.model_validate(reply), state, ev, resolved.body, tracked, market,
+    return CheckRun(reply_of(reply), state, ev, resolved.body, tracked, market,
                     spot.value if spot.available else None, fresh)
