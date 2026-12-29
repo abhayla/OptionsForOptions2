@@ -1418,10 +1418,12 @@
      "set_by": null,
      "type": "integer",
      "unit": "minutes",
+     "users_may_change": true,
      "value": "5",
      "what_it_changes": "On a typed-in position, the minutes a reached stop waits for your answer before it can be set again. After you answer continue there is no wait. In both cases it is set again only once the price is back across its level. While it waits, that stop is not watching."
     },
     {
+     "choices": [],
      "default": "5",
      "earlier_values": [],
      "effective_from": null,
@@ -1442,11 +1444,11 @@
      "choices": [
       {
        "value": "1",
-       "words": "Yes"
+       "words": "Alert me once"
       },
       {
        "value": "2",
-       "words": "No"
+       "words": "Stay quiet"
       }
      ],
      "default": "1",
@@ -1461,10 +1463,21 @@
      "set_by": null,
      "type": "integer",
      "unit": "choice",
+     "users_may_change": true,
      "value": "1",
      "what_it_changes": "Whether you get one alert when the app was off on your time exit day. A time exit still alerts on its own day."
     },
     {
+     "choices": [
+      {
+       "value": "1",
+       "words": "Yes"
+      },
+      {
+       "value": "2",
+       "words": "No"
+      }
+     ],
      "default": "1",
      "earlier_values": [],
      "effective_from": null,
@@ -1536,6 +1549,16 @@
      "what_it_changes": "Whether a new trade gets your active playbook without you picking it. Only when you place all its legs together."
     },
     {
+     "choices": [
+      {
+       "value": "1",
+       "words": "Ticked"
+      },
+      {
+       "value": "2",
+       "words": "Not ticked"
+      }
+     ],
      "default": "1",
      "earlier_values": [],
      "effective_from": null,
@@ -1548,10 +1571,25 @@
      "set_by": null,
      "type": "integer",
      "unit": "choice",
+     "users_may_change": true,
      "value": "1",
      "what_it_changes": "Whether the box to close the hedge with the sold leg starts ticked when you set a stop. Not ticked: the stop closes only the sold leg. A stop already saved is not changed."
     },
     {
+     "choices": [
+      {
+       "value": "1",
+       "words": "Delta"
+      },
+      {
+       "value": "2",
+       "words": "Standard deviations"
+      },
+      {
+       "value": "3",
+       "words": "Points from the index"
+      }
+     ],
      "default": "1",
      "earlier_values": [],
      "effective_from": null,
@@ -1564,10 +1602,12 @@
      "set_by": null,
      "type": "integer",
      "unit": "choice",
+     "users_may_change": true,
      "value": "1",
      "what_it_changes": "How the Short Iron Condor button chooses the two sold strikes."
     },
     {
+     "choices": [],
      "default": "0.2",
      "earlier_values": [],
      "effective_from": null,
@@ -1580,10 +1620,12 @@
      "set_by": null,
      "type": "decimal",
      "unit": "fraction",
+     "users_may_change": true,
      "value": "0.2",
      "what_it_changes": "The delta each sold strike is nearest to when you place by delta."
     },
     {
+     "choices": [],
      "default": "1",
      "earlier_values": [],
      "effective_from": null,
@@ -1596,10 +1638,12 @@
      "set_by": null,
      "type": "decimal",
      "unit": "count",
+     "users_may_change": true,
      "value": "1",
      "what_it_changes": "How many standard deviations to expiry the sold strikes sit when you place by them."
     },
     {
+     "choices": [],
      "default": "100",
      "earlier_values": [],
      "effective_from": null,
@@ -1612,10 +1656,12 @@
      "set_by": null,
      "type": "integer",
      "unit": "points",
+     "users_may_change": true,
      "value": "100",
      "what_it_changes": "How far the sold strikes sit when you place by points, and when delta cannot be worked out."
     },
     {
+     "choices": [],
      "default": "200",
      "earlier_values": [],
      "effective_from": null,
@@ -1628,10 +1674,12 @@
      "set_by": null,
      "type": "integer",
      "unit": "points",
+     "users_may_change": true,
      "value": "200",
      "what_it_changes": "How far each bought NIFTY strike sits beyond its sold strike."
     },
     {
+     "choices": [],
      "default": "500",
      "earlier_values": [],
      "effective_from": null,
@@ -1644,10 +1692,12 @@
      "set_by": null,
      "type": "integer",
      "unit": "points",
+     "users_may_change": true,
      "value": "500",
      "what_it_changes": "How far each bought SENSEX strike sits beyond its sold strike."
     },
     {
+     "choices": [],
      "default": "3",
      "earlier_values": [],
      "effective_from": null,
