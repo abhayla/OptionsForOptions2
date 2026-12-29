@@ -1911,7 +1911,9 @@ async def _place_orders(  # noqa: C901, PLR0912, PLR0913, PLR0915
             await playbook_store.link_orders(db, user_ref, strategy_id, suggestion_id, new_ids,
                                            body.basket_legs)
         if any(o.kind == "exit" for o in body.orders) and body.exit_alert_id is not None:  # ADR-330 (78)(b)
-            await actionable_alerts.answer_by_exit(db, user_ref, strategy_id, body.exit_alert_id, placed_at)
+            await actionable_alerts.answer_by_exit(
+                db, user_ref, strategy_id, body.exit_alert_id, placed_at,
+                exited={o.contract_id for o in body.orders if o.kind == "exit"})
         # TR-006: the screens' exit button comes through here. AFTER the links, so the alert a basket answers reads
         # "acted on"; whatever is still open on a trade with no leg left is closed by the system, in this transaction
         await paper_exit.close_alerts_if_flat(db, user_ref, strategy_id, book, placed_at)
@@ -2344,6 +2346,7 @@ class TriggerOut(ApiModel):
     fired_at: datetime.datetime | None
     cancelled_at: datetime.datetime | None
     waiting: bool = False  # ADR-330 (70): reached (or disarmed by that fire) and waiting to be set again
+    waiting_continued: bool = False  # its alert is answered: only the price is waited for
     set_before_adjustment: bool = False  # D-03 (ADR-317 (7)): armed index exit older than the latest paper adjustment
     adjustment_note: CatalogueText | None = None  # the server's sentence naming the new short strike on that side
     #: R6 (ADR-330 (64)): an old armed paper stop on a REAL (or unreadable) position stays stored but is never live: its
@@ -2438,6 +2441,21 @@ async def _adjustment_marks(db: Any, orders: Sequence[paper_store.StoredOrder],
     return out
 
 
+def _records_of_copies(records: Any, rows: Any, have: dict[int, Any]) -> dict[int, Any]:
+    """A stop set again is a new row with no record of its own: it shows the "Stop stored" line of the newest earlier
+    stop of the same definition that the user saved."""
+    saved = {r.trigger_id: r for r in records if r.action == "stop"}
+    found: dict[int, Any] = {}
+    for r in rows:
+        if r.trigger.id in have or r.cancelled_at is not None:
+            continue
+        same = [o.trigger.id for o in rows if o.trigger.id < r.trigger.id and o.trigger.id in saved
+                and dataclasses.replace(o.trigger, id=r.trigger.id) == r.trigger]
+        if same:
+            found[r.trigger.id] = saved[max(same)]
+    return found
+
+
 async def _triggers_out(db: Any, strategy_id: int, already_set: bool = False,  # noqa: PLR0913
                         already_armed: Sequence[Direction] = (), *, kind: str | None = None,
                         past_close: bool = False, profit_side: Any = None) -> TriggersOut:
@@ -2453,17 +2471,20 @@ async def _triggers_out(db: Any, strategy_id: int, already_set: bool = False,  #
         kind = "unknown"  # answered as success, the lines fail closed (no live paper stop)
     off = kind in _NO_PAPER_ACTION_KINDS  # R6: an unreadable position has no live stop (a real one has: Lane R1)
     recs: dict[int, Any] = {}
-    again: set[int] = set()  # ADR-330 (70): reached stops waiting to be set again
+    again: dict[int, bool] = {}  # ADR-330 (70): reached stops waiting to be set again -> the alert is answered
     if position_kind.takes_records(kind):  # Lane R1: the stop's record, by trigger (a failed read: none)
         try:
             async with db.begin_nested():
-                for rec in await real_action_store.load(db, strategy_id):
-                    if rec.trigger_id is not None:
-                        recs[rec.trigger_id] = rec
-                again = {x.armed.trigger.id for x in await real_action_store.waiting(db)
+                stored_records = await real_action_store.load(db, strategy_id)
+                recs = {r.trigger_id: r for r in stored_records if r.trigger_id is not None}
+                recs |= _records_of_copies(stored_records, rows, recs)
+                again = {x.armed.trigger.id: x.continued for x in await real_action_store.waiting(db)
                          if x.armed.trigger.strategy_id == strategy_id}
         except SQLAlchemyError:
             _LOG.warning("records of strategy %s could not be read for the stops answer", strategy_id, exc_info=True)
+    for r in rows:  # "Stop stored ... you get an alert" is not said of a cancelled stop
+        if r.cancelled_at is not None and r.trigger.id in recs and recs[r.trigger.id].action == "stop":
+            del recs[r.trigger.id]
     return TriggersOut.model_validate({
         "already_set": already_set, "already_armed": list(already_armed),
         # ADR-335: a position whose stops send nothing gets the sentence that says so
@@ -2483,11 +2504,12 @@ async def _triggers_out(db: Any, strategy_id: int, already_set: bool = False,  #
         "underlying": r.trigger.underlying,
         "state": "not_applicable" if off and _state(r) == "armed" else _state(r), "created_at": r.created_at,
         "fired_at": r.fired_at, "cancelled_at": r.cancelled_at, "waiting": r.trigger.id in again,
+        "waiting_continued": again.get(r.trigger.id, False),
         "set_before_adjustment": r.trigger.id in marks, "adjustment_note": marks.get(r.trigger.id),
         "not_applicable_text": position_kind.line_of(kind) if off and _state(r) == "armed" else None,
         "stored_not_sent": position_kind.takes_records(kind) or None,
         "record": real_action_store.record_out(recs.get(r.trigger.id))}
-        for r in rows]})
+        for r in rows if r.cancelled_at != r.created_at]})  # a row saved cancelled only ends a wait (ADR-333)
 
 
 async def _answer_after_commit(db: Any, strategy_id: int, **kwargs: Any) -> TriggersOut:

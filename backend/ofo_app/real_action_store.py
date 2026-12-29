@@ -165,7 +165,7 @@ REAL_ALERT_BODY_TEMPLATES: Final = ("real_alert_body_one", "real_alert_body_one_
 
 def alert_body(what: ExplanationText | str, exits: Sequence[tuple[ExplanationText | str, Decimal]], *,
                names_contract: bool) -> ExplanationText:
-    """The reached-stop alert of a REAL position: the paper body's three shapes with "exit stored" and "Not sent to
+    """The reached-stop alert of a REAL position: the paper body's three shapes with "nothing exited" and "Not sent to
     Zerodha. Place it in Kite." instead of "A paper exit only"."""
     legs = [render_explanation("paper_alert_leg", contract=c, price=price_text(price)) for c, price in exits]
     if len(legs) == 1:
@@ -223,13 +223,16 @@ def open_quantities(base: Mapping[int, tuple[str, int]], records: Sequence[Store
     return {cid: (side, units) for cid, (side, units) in left.items() if units > 0}
 
 
-async def still_open(conn: Any, strategy_id: int, saved: Any) -> dict[int, tuple[str, int]]:
+async def still_open(conn: Any, strategy_id: int, saved: Any, *,
+                     by_user: bool = False) -> dict[int, tuple[str, int]]:
     """The legs of a real position that are still open, by the one rule (``open_quantities``). A held position has its
     own book (ADR-292 (4)/(5): the user records each broker change with the paper forms): what is open is the book's
     net. A fired stop sends nothing, so it takes nothing off that book and a new stop covers every leg still in it (a
     fired trigger is claimed once and never fires again). An empty net means nothing is open. A sent basket has no
     book: the stored plan's legs "as last read" (Q4 interim: the Zerodha snapshot is not read here) under every
-    record. A read that fails PROPAGATES: the caller never reads it as "nothing open"."""
+    record. ``by_user`` leaves the reached stops' records out: the legs the USER has not closed (a reached stop asks
+    about its leg, so it does not close it for that question). A read that fails PROPAGATES: the caller never reads it
+    as "nothing open"."""
     from ofo.tracking.orderbook import net_positions  # noqa: PLC0415 - late: keeps this module's import light
 
     from ofo_app import paper_store  # noqa: PLC0415
@@ -243,6 +246,8 @@ async def still_open(conn: Any, strategy_id: int, saved: Any) -> dict[int, tuple
     else:
         base = {cid: (closing_side(leg.action.value), leg.quantity)
                 for cid, leg in zip(saved.contract_ids, saved.definition.legs, strict=True)}
+        if by_user:
+            records = tuple(r for r in records if r.action != "stop_fired")
     return open_quantities(base, records)
 
 
