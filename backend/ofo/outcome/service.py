@@ -89,6 +89,7 @@ from ofo.scenario.spot import spot_reading
 from ofo.scenario.views import DEFAULT_VIEW, LABELS, ScenarioValues, View, on_levels, scenario_values
 from ofo.settings import calc
 from ofo.strategy.definition import display_contract
+from ofo.strategy.no_cover import no_cover_text
 from ofo.table import ColumnSpec, Table, build_table, visible_columns
 from ofo.timeutil import IST
 
@@ -212,6 +213,7 @@ class Summary:
     # ``placed_worst`` is set only by :func:`with_placed_worst`: what a placed trade's Max Loss shows instead of 0.
     worst_result: Decimal | None = None
     placed_worst: Decimal | None = None
+    no_cover_text: ExplanationText | None = None  # ADR-364 (5): units with no cover
 
 
 @dataclass(frozen=True)
@@ -522,6 +524,11 @@ def _metrics_of(strategy) -> StrategyMetrics | None:
     return strategy_metrics(strategy) if strategy.is_single_expiry else None
 
 
+def _signed(legs) -> list:
+    """The legs as the engine's cover count reads them (ADR-364 (5))."""
+    return [(x.instrument, x.expiry, x.quantity if x.action is Action.BUY else -x.quantity) for x in legs]
+
+
 def _mixed_expiry_summary(level_set: LevelSet, inputs: ModelInputs, charges: Decimal | None,
                           charges_unavailable: bool, spot: Decimal | None) -> Summary:
     """REQ-148 AC-4/AC-6: no single maximum, the ADR-143 worst-case line, the figures that do not need an exact
@@ -533,7 +540,8 @@ def _mixed_expiry_summary(level_set: LevelSet, inputs: ModelInputs, charges: Dec
                    render_explanation("summary_start_mixed_expiry"), None, None, False, False, (), None, None, (),
                    charges, charges_unavailable, reward_risk=ratio.reward_risk, reward_risk_reason=ratio.reason,
                    time_value=split.time, intrinsic_value=split.intrinsic, risk_reward=ratio.risk_reward,
-                   net_premium=money.net_premium(legs), value_label=split.label, value_reason=split.reason)
+                   net_premium=money.net_premium(legs), value_label=split.label, value_reason=split.reason,
+                   no_cover_text=no_cover_text(inputs.underlying, _signed(legs)))
 
 
 def _summary(metrics: StrategyMetrics | None, level_set: LevelSet, inputs: ModelInputs,  # noqa: PLR0913
@@ -565,6 +573,7 @@ def _summary(metrics: StrategyMetrics | None, level_set: LevelSet, inputs: Model
                    net_premium=money.net_premium(legs), value_label=split.label, value_reason=split.reason,
                    max_profit_note_text=note,
                    max_profit_at_zero=metrics.max_profit_at_zero,
+                   no_cover_text=no_cover_text(idx, _signed(legs), says_unlimited=loss_unl),
                    worst_result=None if loss_unl else worst_after_charges(metrics, charges))
 
 

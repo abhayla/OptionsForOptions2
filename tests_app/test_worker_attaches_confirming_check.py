@@ -45,7 +45,7 @@ async def test_the_worker_attaches_the_confirming_check_to_the_event_it_queues(m
     monkeypatch.setattr(background.check, "record_words", lambda body, rid, rv: ("T-02", "ge", body["label"], "u"))
     monkeypatch.setattr(check_route, "cheapest", lambda state: None)
     monkeypatch.setattr(check_route, "t19_record", lambda trigger, cheap: {})
-    state = SimpleNamespace(expiry_kind="weekly", days_left=3)
+    state = SimpleNamespace(expiry_kind="weekly", days_left=3, waiting_settlement=False)
     prefs = SimpleNamespace()
     await w._evaluate_and_gate(_watched("first", 1), _at("10:40:30"), state, prefs, (None, {}))
     await w._evaluate_and_gate(_watched("second", 2), _at("10:41:30"), state, prefs, (None, {}))

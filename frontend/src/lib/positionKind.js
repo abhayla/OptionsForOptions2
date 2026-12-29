@@ -28,6 +28,25 @@ export const REAL_STORED_NOT_REFRESHED_TEXT = 'Stored in the app. Not sent to Ze
 export const REAL_EXIT_STORED_TEXT = 'Exit stored. Not sent to Zerodha. Place it in Kite. This position stays open here until Zerodha shows it closed.'
 // A position held at the broker keeps its own book here (ADR-292 (4)), so a stored exit does close it in the app: no 'stays open' clause.
 export const REAL_HELD_EXIT_STORED_TEXT = 'Exit stored. Not sent to Zerodha. Place it in Kite.'
+// ADR-362 (4) (proposed; pending owner read): a typed-in position's expired leg recorded at 0.00. An expired contract cannot be traded, so these never say "Place it in Kite".
+export const NOTHING_TO_PLACE_LINE = 'The contract has expired: nothing to place in Kite.'
+export const REAL_EXPIRED_ZERO_DIALOG_TEXT = `This records the expired leg at 0.00 in the app only. ${NOTHING_TO_PLACE_LINE}`
+export const REAL_EXPIRED_ZERO_STORED_TEXT = `Recorded at 0.00 in the app only. ${NOTHING_TO_PLACE_LINE}`
+export const REAL_MIXED_ZERO_DIALOG_TEXT = 'This stores your exit in the app as a record and a reminder. It does not place an order and does not change your Zerodha position. The leg at 0.00 has expired: nothing to place for it. Place the other legs in Kite.'
+export const REAL_MIXED_ZERO_STORED_TEXT = 'Exit stored. Not sent to Zerodha. The leg at 0.00 has expired: nothing to place for it. Place the other legs in Kite.'
+/** Which rows of a held position's basket record an expired leg at 0.00: 'all', 'some' or null. 0 is a price for an expired leg only (`paperPriceOk`). */
+export function expiredZeroOf(orders) {
+  const list = Array.isArray(orders) ? orders : []
+  const zero = list.filter((o) => o?.kind === 'exit' && /^0+(?:\.0+)?$/.test(String(o.price ?? '').trim())).length
+  if (!zero) return null
+  return zero === list.length ? 'all' : 'some'
+}
+/** The same read from a lock's `sig` (the JSON of the orders it sent); unreadable reads as null. */
+export function expiredZeroOfSig(sig) {
+  try { return expiredZeroOf(JSON.parse(sig)) } catch { return null }
+}
+/** Stored, and the list is being read again: the line of what was stored. */
+export const realNotRefreshedText = (zero) => (zero ? `${zero === 'all' ? REAL_EXPIRED_ZERO_STORED_TEXT : REAL_MIXED_ZERO_STORED_TEXT} Loading the position again.` : REAL_STORED_NOT_REFRESHED_TEXT)
 export const REAL_STOPS_TEXT = 'Stop stored for this real position. When it is reached you get an alert. Nothing is sent to Zerodha. Place the exit in Kite.'
 export const REAL_ROW_TEXT = 'Real position. Zerodha shows its quantity and P&L. Exits and stops you store here are not sent. Place them in Kite.'
 
@@ -45,7 +64,7 @@ export function recordLineOf(row) {
   if (row?.stored_not_sent !== true) return null
   const r = row.record
   // R1's contract: the record carries its own one catalogue line; show it as the server sent it
-  if (typeof r?.text === 'string' && r.text.trim() && r.text.includes(NOT_SENT_LINE)) return r.text.trim()
+  if (typeof r?.text === 'string' && r.text.trim() && (r.text.includes(NOT_SENT_LINE) || r.text.includes(NOTHING_TO_PLACE_LINE))) return r.text.trim()
   const word = ACTION_WORD[r?.action]
   if (!word) return NOT_SENT_LINE
   const at = r.stored_at ? istClock(r.stored_at) : null

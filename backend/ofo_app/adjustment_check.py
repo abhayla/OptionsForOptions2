@@ -457,6 +457,7 @@ def state_of(tracked: Tracked, market: MarketInputs, spot: SpotAnswer, margin: M
         expiry_kind=kind or "weekly",  # type: ignore[arg-type]  # a placeholder: with no kind days_left is None
         days_left=(expiry - now.date()).days if kind else None, hhmm=hhmm, spot=value, shorts=shorts, pnl=pnl,
         pnl_after=pnl_after, pnl_after_reason=pnl_after_reason,
+        waiting_settlement=bool(getattr(tracked, "expired_waiting", ())),  # ADR-362: why ``booked`` is None
         max_loss=None if gross is None else _limit_value(gross.max_loss),
         stop_max_loss=None if stop_base is None else _limit_value(stop_base.max_loss),
         max_profit=None if gross is None else _limit_value(gross.max_profit),
@@ -840,7 +841,11 @@ def record_words(body: Mapping | None, rule_id: str, rv: Any) -> tuple[str | Non
 
 #: the label of a T-10b hit whose time is the PLAN's time exit (ADR-330 (7)); a playbook stage clock rule keeps its own
 PLAN_TIME_EXIT_LABEL: Final = "Time exit reached"
+#: ADR-362: the same, stored while an expired leg of the trade waits for its settlement price
+PLAN_TIME_EXIT_LIVE_LABEL: Final = "Time exit reached for the legs still trading"
 TIME_EXIT_TRIGGER: Final = pe.sl.TRIGGER_TIME_EXIT
+_TIME_EXIT_LINES: Final = {PLAN_TIME_EXIT_LABEL: "adjust_condition_line_plan_time_exit",
+                           PLAN_TIME_EXIT_LIVE_LABEL: "adjust_condition_line_plan_time_exit_live"}
 
 
 def trigger_words(body: Mapping | None, trigger_id: str | None) -> tuple[str | None, str | None]:
@@ -1033,8 +1038,8 @@ def _percent_line(trigger_id: str, label: str | None, unit: str | None, value: s
     name = rule_id_words(trigger_id)  # item 90: never a raw rule id as the words
 
     def line(lab: str, un: str | None) -> Any:
-        if trigger_id == TIME_EXIT_TRIGGER and lab == PLAN_TIME_EXIT_LABEL:  # the plan's time exit says so
-            return render_explanation("adjust_condition_line_plan_time_exit", threshold=threshold)
+        if trigger_id == TIME_EXIT_TRIGGER and lab in _TIME_EXIT_LINES:  # the plan's time exit says so
+            return render_explanation(_TIME_EXIT_LINES[lab], threshold=threshold)
         if un == CLOCK_UNIT:  # a clock trigger: HH:MM value and threshold, no unit word
             return render_explanation("adjust_condition_line_time", label=lab, value=value, threshold=threshold)
         if un:

@@ -35,14 +35,18 @@ const ZERO_TEXT = /^0+(?:\.0+)?$/
 const AVERAGE_TEXT = /^\d{1,7}(?:\.\d{1,2})?$/
 export const HELD_PRICE_REASON = 'Enter a price with at most two decimals'
 export const HELD_PRICE_ZERO_REASON = 'A price of 0 cannot be used. Enter 0.01 or more'
-export function paperPriceOk(text, held = false) {
+/** ADR-362 (proposed; pending owner read): beside the price box of a held leg whose contract has expired. */
+export const EXPIRED_LEG_PRICE_NOTE = 'This leg has expired. Enter 0.00 if it expired worthless.'
+/** `expired`: the server says this held leg's contract has expired: 0 is then a price (ADR-362). Never for a live leg or a paper one. */
+export function paperPriceOk(text, held = false, expired = false) {
   const typed = String(text ?? '').trim()
+  if (held && expired === true && ZERO_TEXT.test(typed)) return AVERAGE_TEXT.test(typed)
   return (held ? AVERAGE_TEXT : PRICE_TEXT).test(typed) && !ZERO_TEXT.test(typed)
 }
 /** The reason a typed price is refused, or '' when it is fine: zero has its own words (D-58), any other bad text the steps reason. */
-export function paperPriceReason(text, held = false) {
-  if (paperPriceOk(text, held)) return ''
-  if (ZERO_TEXT.test(String(text ?? '').trim())) return held ? HELD_PRICE_ZERO_REASON : PAPER_PRICE_ZERO_REASON
+export function paperPriceReason(text, held = false, expired = false) {
+  if (paperPriceOk(text, held, expired)) return ''
+  if (!(held && expired === true) && ZERO_TEXT.test(String(text ?? '').trim())) return held ? HELD_PRICE_ZERO_REASON : PAPER_PRICE_ZERO_REASON
   return held ? HELD_PRICE_REASON : PAPER_PRICE_REASON
 }
 export const paperLotsOk = (text) => /^[1-9]\d{0,5}$/.test(String(text ?? '').trim())

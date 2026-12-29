@@ -523,6 +523,7 @@ class AdjustCellOut(ApiModel):
     warning: CatalogueText | None = None  # REQ-159 AC-6: the cost % row only, above the playbook's warning level
     warning_off: CatalogueText | None = None  # REQ-159 AC-6: why no warning was judged
     at_index_zero: bool = False  # #685 item 5c: max profit row only: the figure is the payoff at index 0
+    no_cover_text: CatalogueText | None = None  # ADR-364 (5): max loss row only: the units with no cover
 
 
 class AdjustCriterionOut(ApiModel):

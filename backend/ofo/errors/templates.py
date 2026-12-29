@@ -1432,6 +1432,11 @@ _LEG_EDIT_TEMPLATES: tuple[MessageTemplate, ...] = (
           "The entry price for {contract} must be above 0.",
           "Nothing was added to paper.", "This basket, until the price is above 0.",
           "Type a price above 0 for {contract}, then add it to paper again.", {"contract": ContractName}),
+    # ADR-362 (proposed), pending owner read
+    _gate("expired_leg_zero_whole_quantity", _UI, 718,
+          "An expired leg is recorded at 0.00 for its whole open quantity.",
+          "Nothing was stored.", "Recording {contract} at 0.00.",
+          "Enter the whole open quantity of {contract}, then record it again.", {"contract": ContractName}),
     _gate("paper_leg_limit_below_one_lot", _UI, 574,
           "The exchange limit for {contract} is smaller than one lot ({limit} units, lot {lot}), "
           "so it cannot be ordered.",
@@ -1563,6 +1568,9 @@ _TRIGGER_TEMPLATES: tuple[MessageTemplate, ...] = (
     _trig("inconsistent_prices", 515, "The leg prices do not fit together: the loss they give is larger than the most "
           "this trade can lose, so this stop is not checked."),
     _trig("missing_pnl", 121, "P&L not available (a leg unpriced)."),
+    # ADR-362 (proposed), pending owner read
+    _trig("waiting_settlement", 717, "Paused: a leg has expired and its settlement price is not available, so this "
+          "trade's P&L is not known."),
     _trig("missing_expiry_pnl", 122, "Expiry P&L at spot not available (multi-expiry: no exact breakeven)."),
     _trig("missing_max_loss", 123, "Max loss not available."),
     _trig("missing_max_profit", 124, "Max profit not available."),
@@ -1678,6 +1686,10 @@ _TRIGGER_TEMPLATES: tuple[MessageTemplate, ...] = (
     _gate("adjust_trigger_waits_expiry_day", _UI, 566, "Waiting: this rule acts on expiry day only ({day}).",
           "It raises no alert before then.", _TRIG_BLOCKED, "Nothing to do; it is checked again at the next check.",
           {"day": Date}),
+    # ADR-362 (6) (proposed), pending owner read: why a time exit cannot run today
+    _trig("time_exit_day_passed", 719, "Its day, {day}, has passed, so it will not run.", {"day": Date}),
+    _trig("time_exit_waits_day", 720, "It runs on {day}, not today.", {"day": Date}),
+    _trig("time_exit_no_rule", 721, "No rule of this trade's plan reads it, so it will not run."),
     _trig("missing_today", 567, "Today's date not available."),
     _trig("missing_adx", 564, "Trend strength (ADX) not available."),
     _trig("adx_unusable", 565, "Trend strength (ADX) is not between 0 and 100."),

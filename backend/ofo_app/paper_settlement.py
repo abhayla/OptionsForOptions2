@@ -45,10 +45,11 @@ from ofo.engine.legs import Instrument, intrinsic_value
 from ofo.errors.explanations import ExplanationText, render_explanation
 from ofo.instruments.models import INDEX_ROWS, ZERODHA
 from ofo.settings import calc
-from ofo.timeutil import IST, SESSION_CLOSE
+from ofo.timeutil import IST
 from sqlalchemy import text
 
 from ofo_app import paper_exit, paper_store, settings_store
+from ofo_app.expired_legs import settle_time
 
 log = logging.getLogger(__name__)
 
@@ -123,11 +124,6 @@ def last_due_day(now: datetime.datetime, settle_from: datetime.time) -> datetime
 def settle_reason(underlying: str, close: Decimal) -> ExplanationText:
     """D-71: the settle order's reason: the AC-7 label and the official close it was priced from."""
     return render_explanation("paper_settle_reason", underlying=underlying, level=close)
-
-
-def settle_time(expiry: datetime.date) -> datetime.datetime:
-    """A settle order is placed at the exchange's 15:30 IST close of the expiry day."""
-    return datetime.datetime.combine(expiry, SESSION_CLOSE, IST)
 
 
 async def due_contracts(conn: Any, now: datetime.datetime) -> list[DueContract]:

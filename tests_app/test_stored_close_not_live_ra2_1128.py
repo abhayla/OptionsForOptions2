@@ -84,7 +84,7 @@ async def test_guard_3_the_exit_state_stays_closed_with_only_a_stored_close():
 
 
 # 10:00 IST on a trading day (the monitor harness)
-OPEN_THURSDAY = datetime.datetime(2026, 10, 29, 4, 30, tzinfo=datetime.UTC)
+OPEN_THURSDAY = datetime.datetime(2026, 10, 8, 4, 30, tzinfo=datetime.UTC)
 
 
 async def _crossed_exit_on_an_open_day(db, health: DataHealth):  # noqa: F811

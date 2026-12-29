@@ -350,6 +350,10 @@ LINES: dict[str, tuple[str, ...]] = {
         "const MIXED_BANNER = 'Paper trades are not real money. A real position here only stores your actions; nothing is sent to Zerodha.' // pending owner read",
     ),
     'frontend/src/lib/positionKind.js': (
+        # ADR-362 (4), pending owner read: a leg recorded at 0.00 is recorded only (user wording, no branch on the broker)
+        "export const NOTHING_TO_PLACE_LINE = 'The contract has expired: nothing to place in Kite.'",
+        "export const REAL_MIXED_ZERO_DIALOG_TEXT = 'This stores your exit in the app as a record and a reminder. It does not place an order and does not change your Zerodha position. The leg at 0.00 has expired: nothing to place for it. Place the other legs in Kite.'",
+        "export const REAL_MIXED_ZERO_STORED_TEXT = 'Exit stored. Not sent to Zerodha. The leg at 0.00 has expired: nothing to place for it. Place the other legs in Kite.'",
                 "export const REAL_UNKNOWN_AFTER_WINDOW_TEXT = 'The record is still not confirmed. Nothing was sent to Zerodha. Check the position before trying again.'",
         # owner 28 Nov: the one set of sentences saying a real action is only stored and "Not sent to Zerodha. Place it in Kite." (user wording, no branch on the broker)
         "export const NOT_SENT_LINE = 'Not sent to Zerodha. Place it in Kite.'",

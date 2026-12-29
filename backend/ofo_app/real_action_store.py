@@ -136,8 +136,7 @@ async def load(conn: Any, strategy_id: int) -> tuple[StoredRecord, ...]:
 
 
 async def latest(conn: Any, strategy_id: int) -> StoredRecord | None:
-    rows = await load(conn, strategy_id)
-    return rows[-1] if rows else None
+    return (await latest_many(conn, [strategy_id])).get(strategy_id)
 
 
 async def for_key(conn: Any, user_ref: str, request_key: str) -> tuple[StoredRecord, ...]:
@@ -155,6 +154,8 @@ def record_out(rec: StoredRecord | None) -> Mapping[str, Any] | None:
 
 def record_text(rec: StoredRecord) -> ExplanationText:
     """The one line a record carries (pending owner read): what was stored, when, at what price; never a fill."""
+    if rec.price == 0:  # ADR-362 (4): only an expired leg is recorded at 0.00
+        return render_explanation("real_record_expired_zero")
     price = price_text(rec.price)  # type: ignore[arg-type] - a record always has a leg
     return render_explanation(f"real_record_{rec.action}", time=rec.stored_at, price=price)
 
@@ -178,17 +179,33 @@ def alert_body(what: ExplanationText | str, exits: Sequence[tuple[ExplanationTex
     return render_explanation("real_alert_body", what=what, count=len(legs), prices=joined)
 
 
+#: the newest record of each strategy, and the newest expired leg a user recorded at 0.00 (ADR-362 (4): a ``settle``
+#: order of the position's own book, no row here). One stored in one transaction with a leg that still trades (the same
+#: ``xmin``), or before a later order, gives way to that order's own record.
 _LATEST_MANY = text(
-    "SELECT DISTINCT ON (strategy_id) id, strategy_id, action, legs, reason, trigger_id, stored_at "
-    "FROM public.real_action_records WHERE strategy_id = ANY(:ids) ORDER BY strategy_id, id DESC")
+    "(SELECT DISTINCT ON (strategy_id) id, strategy_id, action, legs, reason, trigger_id, stored_at "
+    "FROM public.real_action_records WHERE strategy_id = ANY(:ids) ORDER BY strategy_id, id DESC) "
+    "UNION ALL "
+    "(SELECT DISTINCT ON (o.strategy_id) 0, o.strategy_id, 'exit', jsonb_build_array(jsonb_build_object("
+    "'contract_id', o.contract_id, 'side', o.side, 'quantity', o.quantity, 'price', '0.00')), o.reason, NULL, "
+    "o.created_at FROM public.paper_orders o WHERE o.strategy_id = ANY(:ids) AND o.kind = 'settle' AND o.price = 0 "
+    "AND o.reason = :typed AND NOT EXISTS (SELECT 1 FROM public.paper_orders l WHERE l.strategy_id = o.strategy_id "
+    "AND l.kind <> 'settle' AND (l.id > o.id OR l.xmin = o.xmin)) ORDER BY o.strategy_id, o.id DESC)")
 
 
 async def latest_many(conn: Any, strategy_ids: Sequence[int]) -> dict[int, StoredRecord]:
-    """strategy id -> its newest record, one read; a strategy with none is absent. A failed read PROPAGATES."""
+    """strategy id -> its newest record, one read; a strategy with none is absent. A failed read PROPAGATES. An expired
+    leg recorded at 0.00 reads as an exit at 0.00 (``record_text`` words it: nothing to place)."""
     ids = sorted(set(strategy_ids))
     if not ids:
         return {}
-    return {int(r.strategy_id): _row(r) for r in (await conn.execute(_LATEST_MANY, {"ids": ids})).all()}
+    typed = str(render_explanation("paper_settle_reason_typed"))
+    out: dict[int, StoredRecord] = {}
+    for r in (await conn.execute(_LATEST_MANY, {"ids": ids, "typed": typed})).all():
+        rec = _row(r)
+        if rec.strategy_id not in out or rec.stored_at > out[rec.strategy_id].stored_at:
+            out[rec.strategy_id] = rec
+    return out
 
 
 async def reached_many(conn: Any, strategy_ids: Sequence[int]) -> dict[int, StoredRecord]:

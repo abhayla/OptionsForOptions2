@@ -58,7 +58,8 @@ export function replyRows(reply) {
     ...REPLY_ROWS.slice(0, 1).map(([id, label]) => ({
       id, label: atZero ? MAX_PROFIT_AT_ZERO_LABEL : label, value: cell(id),
     })),
-    { id: 'max_loss', label: 'Max loss', value: fig(cur?.max_loss) },
+    // ADR-364 (5): beside a figure the reason is the server's count of units with no cover
+    { id: 'max_loss', label: 'Max loss', value: [text(cur?.max_loss?.text), text(cur?.max_loss?.reason)].filter((x) => x && x !== NONE).join('. ') || fig(cur?.max_loss) },
     // D-12 (ADR-320 (1)): on expiry day the server renames the Theta row ("Decay left today (Rs)"); its label as sent
     ...REPLY_ROWS.slice(1).map(([id, label]) => ({ id, label: id === 'theta' ? (thetaLabel(reply) ?? label) : label, value: cell(id) })),
     { id: 'margin_utilisation', label: 'Margin utilisation', value: fig(cur?.margin_utilisation) },

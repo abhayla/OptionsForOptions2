@@ -93,12 +93,12 @@ async def test_the_publisher_writes_the_market_answer_and_a_flip_is_written_at_o
 async def test_review_f1_the_bell_a_worker_closed_of_09_14_58_never_delays_a_stop_at_09_15_01(db, monkeypatch):
     """Opus review F1 (the counter): the worker's snapshot is a few seconds old at the open; the monitor's fresh clock
     rules. A gap-open through a stop must fire at the first tick, not at a later tick's price."""
-    worker_at = datetime.datetime(2026, 10, 29, 3, 44, 58, tzinfo=datetime.UTC)  # 09:14:58 IST
-    monitor_at = datetime.datetime(2026, 10, 29, 3, 45, 1, tzinfo=datetime.UTC)  # 09:15:01 IST
+    worker_at = datetime.datetime(2026, 10, 8, 3, 44, 58, tzinfo=datetime.UTC)  # 09:14:58 IST
+    monitor_at = datetime.datetime(2026, 10, 8, 3, 45, 1, tzinfo=datetime.UTC)  # 09:15:01 IST
     assert await _crossing(db, monkeypatch, _snapshot(False, worker_at), monitor_at) == 2
 
 
 async def test_review_f1_the_close_a_worker_open_of_15_29_59_never_lets_the_monitor_fire_at_15_30_01(db, monkeypatch):
-    worker_at = datetime.datetime(2026, 10, 29, 9, 59, 59, tzinfo=datetime.UTC)  # 15:29:59 IST
-    monitor_at = datetime.datetime(2026, 10, 29, 10, 0, 1, tzinfo=datetime.UTC)  # 15:30:01 IST
+    worker_at = datetime.datetime(2026, 10, 8, 9, 59, 59, tzinfo=datetime.UTC)  # 15:29:59 IST
+    monitor_at = datetime.datetime(2026, 10, 8, 10, 0, 1, tzinfo=datetime.UTC)  # 15:30:01 IST
     assert await _crossing(db, monkeypatch, _snapshot(True, worker_at), monitor_at) == 0

@@ -106,10 +106,19 @@ describe('the guided card shows the server entry-guide line', () => {
     expect(card(w).find('[data-testid="card-details-toggle"]').attributes('disabled')).toBeUndefined()
   })
 
+  it('ADR-364 (5): the card prints the count of sold units with no cover under Max loss, as sent', async () => {
+    const line = '10 of the sold call units have no cover, so the loss on that side has no limit.'
+    entryGuideReply = { summary: { ...SUMMARY, max_loss: null, max_loss_display: null, no_cover_text: line } }
+    const { w } = await mountPage()
+    await toResults(w, 'earn-premium', 'neutral')
+    expect(card(w).find('[data-testid="card-no-cover"]').text()).toBe(line)
+  })
+
   it('an older reply without the fields shows no line and breaks nothing', async () => {
     const { w } = await mountPage()
     await toResults(w, 'earn-premium', 'neutral')
     expect(card(w).find('[data-testid="card-entry-guide"]').exists()).toBe(false)
+    expect(card(w).find('[data-testid="card-no-cover"]').exists()).toBe(false)
   })
 })
 

@@ -2394,6 +2394,15 @@
             ],
             "title": "Worst Result Text"
           },
+          "no_cover_text": {
+            "anyOf": [
+              {},
+              {
+                "type": "null"
+              }
+            ],
+            "title": "No Cover Text"
+          },
           "breakevens": {
             "items": {
               "type": "string"

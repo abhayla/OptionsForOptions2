@@ -50,6 +50,7 @@ from ofo.timeutil import IST, SESSION_CLOSE
 from ofo.tracking.orderbook import net_positions
 
 from ofo_app import (
+    expired_legs,
     live_market,
     paper_book,
     regime_inputs,
@@ -187,25 +188,49 @@ async def _tracked_on(db: Any, strategy_id: int, rates: ChargeRates | None,
     if not legs or underlying is None:
         raise TrackedExited("no open option leg", closed_at=closed_at_of(orders))
     fresh = entry_stop_base(orders, found, _ENTRY_SOURCE)  # ADR-330 (1): from the entry orders only
+    live, waiting = _past_expired(book, found)  # ADR-362: the legs still trading, apart from the expired unsettled ones
+    if waiting:
+        legs = live
     kind = await _stored_kind_or_empty(db, underlying, legs, kinds)  # R3: "" = not known; read BEFORE the backfill
     gone = any(found[int(p.instrument_id)].state != tracked_contracts.LIVE
-               for p in book.positions if p.net_quantity != 0)  # #126: _legs_of has proven each open leg is stored
+               for p in book.positions if p.net_quantity != 0  # #126: _legs_of has proven each open leg is stored
+               and not (waiting and expired_legs.is_past_expiry(found[int(p.instrument_id)], _app_now())))
+    known = None if waiting else book.booked  # ADR-362: not known until the expired leg settles, never without it
     base = await stop_base_in_force(db, strategy_id, fresh)  # (a failed catalogue read rolls the session back)
     if real:  # paid charges and adjustments used before the app saw it: not readable yet ("not checked", ADR-276 (4))
-        return Tracked(Position(underlying, kind, datetime.date.min, tuple(legs)), book.booked, None,
+        return Tracked(Position(underlying, kind, datetime.date.min, tuple(legs)), known, None,
                        adjustments_used=None, entered_at=entered_at(orders), real_book=True, stop_base=base,
-                       entry_stop_base=fresh, contract_gone=gone)
+                       entry_stop_base=fresh, contract_gone=gone, expired_waiting=waiting)
     paid, paid_exact = paid_of(orders, found, underlying, rates) if rates is not None else (None, None)
-    booked = book.booked  # the same paper orders ``read_booked`` would read again on a second session
     # expiry kind and today are set by the route from the market reader (the calendar and clock live there)
     # adjustments_used: the engine's adjustment history over the stored orders (the count the history page shows);
     # None when the history cannot be read (the compare's "-" with that reason, never 0)
     used = history_count(orders, lambda cid: found[cid].stored is not None
                          and found[cid].stored.listed.contract.instrument_type in _OPTION_TYPES)
-    return Tracked(Position(underlying, kind, datetime.date.min, tuple(legs)), booked, paid,
+    return Tracked(Position(underlying, kind, datetime.date.min, tuple(legs)), known, paid,
                    adjustments_used=used, entered_at=entered_at(orders), paid_exact=paid_exact,
                    entry_position=entry_position_of(orders, found), stop_base=base, entry_stop_base=fresh,
-                   contract_gone=gone)
+                   contract_gone=gone, expired_waiting=waiting)
+
+
+def _app_now() -> datetime.datetime:
+    """The app's clock: the scenario's in test-data mode, else the server's."""
+    scn = _scenario()
+    return server_now() if scn is None else scn.clock()
+
+
+def _past_expired(book: Any, found: Mapping[int, Any]) -> tuple[list[PositionLeg], tuple[PositionLeg, ...]]:
+    """(the open legs still trading, the open legs that expired and are not settled), ADR-362. ([], ()) when no leg has
+    expired or every one has: the position is then read whole, as before."""
+    open_ids = [int(p.instrument_id) for p in book.positions if p.net_quantity != 0]
+    live, gone = expired_legs.split(open_ids, found, _app_now())
+    if not live or not gone:
+        return [], ()
+
+    def legs(ids: list[int]) -> list[PositionLeg]:
+        return _legs_of(SimpleNamespace(positions=[p for p in book.positions if int(p.instrument_id) in ids]),
+                        found)[1]
+    return legs(live), tuple(legs(gone))
 
 
 async def _stored_kind_or_empty(db: Any, underlying: str, legs: Any,
