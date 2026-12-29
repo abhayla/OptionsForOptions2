@@ -19,7 +19,7 @@ from ofo.engine.legs import Action, Instrument
 from ofo.engine.model import leg_greeks_unrounded
 from ofo.engine.position import FUTURES_PER_UNIT_GREEKS, position_greeks, position_total, round_greek_total
 from ofo.engine.target import greeks_total
-from ofo.money import PAISE, zerodha_paise
+from ofo.money import PAISE, paise_half_up
 from test_moved_money_figures import _table_inputs
 
 NAMES = ("delta", "gamma", "theta", "vega")
@@ -87,7 +87,7 @@ def test_ratio_pairs_equal_the_old_expressions(figure):
     assert tuple(map(exact, adjust_ratios.loss_pct_pair(figure, base))) == (exact(-figure * 100), exact(base))
     assert exact(adjust_money.pnl_change(figure, base)) == exact(figure - base)
     assert exact(adjust_money.per_lot(abs(figure), 3)) == exact((abs(figure) / 3).quantize(PAISE, ROUND_HALF_UP))
-    assert exact(zerodha_paise(figure)) == exact(figure.quantize(PAISE, rounding=ROUND_HALF_UP) + 0)
+    assert exact(paise_half_up(figure)) == exact(figure.quantize(PAISE, rounding=ROUND_HALF_UP) + 0)
 
 
 def test_by_hand():

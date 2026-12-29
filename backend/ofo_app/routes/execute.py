@@ -67,7 +67,7 @@ from ofo.instruments.models import ZERODHA, InstrumentId
 from ofo.limits import INTEGER_MAX
 from ofo.market_calendar import is_order_session_open as market_open  # ADR-119: never a special session
 from ofo.marketdata.health import HealthThresholds
-from ofo.money import PAISE, zerodha_paise
+from ofo.money import PAISE, paise_half_up
 from ofo.settings import calc
 from ofo.strategy.definition import display_contract
 from ofo.timeutil import IST
@@ -585,7 +585,7 @@ class Figures:
 
 
 def _paise(value: Decimal | None) -> Decimal | None:
-    return None if value is None else zerodha_paise(value)
+    return None if value is None else paise_half_up(value)
 
 
 def cost_out(orders: Any, rates: ChargeRates | None, figures: Figures) -> CostOut:

@@ -500,8 +500,8 @@ class _Rows:
             rows.append(position_greeks(g, Action(x.side), x.units))
         total = greeks_total(rows)  # ADR-008: the engine's sum
         out = {}
-        for name in ("delta", "gamma", "theta", "vega"):
-            shown = round_greek_total(getattr(total, name))  # rounded once, after the sum
+        for name, v in (("delta", total.delta), ("gamma", total.gamma), ("theta", total.theta), ("vega", total.vega)):
+            shown = round_greek_total(v)  # rounded once, after the sum
             out[name] = _number(shown, shown if name == "theta" else abs(shown))
         if self.ctx.leg_decay_left is not None:  # D-12: expiry day: the theta place is the rupees left until the close
             out["theta"] = self._decay_left()
