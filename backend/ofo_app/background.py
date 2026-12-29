@@ -845,6 +845,12 @@ class GateLoad:
         return frozenset(r.rule_id for r in self.rows.last if r.open)
 
 
+def _cap_groups_of(body: Mapping) -> dict[str, Mapping[str, str]]:
+    """ADR-371: the ``groups`` argument of the daily limit, passed only for a plan with an "or" rule."""
+    groups = conditions.cap_groups(body)
+    return {"groups": groups} if groups else {}
+
+
 @dataclass(frozen=True)
 class GateContext:
     """One check's evaluation, state and strategy. It rides on each rule's sample (``RuleSpec.sample``) through the
@@ -961,8 +967,7 @@ class DbGateStore:
         from ofo_app.db import get_sessionmaker  # noqa: PLC0415
         async with get_sessionmaker()() as db:
             rows = await playbook_store.gate_rows(db, w.user_ref, w.strategy_id, today,
-                                                  stops=sl.plan_exit_rule_ids(w.body),
-                                                  groups=conditions.cap_groups(w.body))
+                                                  stops=sl.plan_exit_rule_ids(w.body), **_cap_groups_of(w.body))
             held = await playbook_store.held_today(db, w.user_ref, w.strategy_id, today)
             pin = await strategy_alert_style_store.pin_of(db, w.user_ref, w.strategy_id)
             until = await strategy_pause_store.pause_of(db, w.user_ref, w.strategy_id)
@@ -1959,7 +1964,7 @@ class Worker:
         # the check travels with each rule's sample: the event it confirms takes its words from it (#709 item 7)
         sampled = {rid: (dataclasses.replace(spec, sample=ctx), v)
                    for rid, (spec, v) in gate_readings.readings(
-                       ev, stops=sl.plan_exit_rule_ids(w.body), groups=conditions.cap_groups(w.body)).items()}
+                       ev, stops=sl.plan_exit_rule_ids(w.body), **_cap_groups_of(w.body)).items()}
         self._note_rules(w, state, sampled)
         await self._gate_step(w, now, preset, sampled)
         return True
@@ -2019,8 +2024,10 @@ class Worker:
         if paused is not None:  # a pause since the last step: the candle it fell in has no close (finding 2)
             state = alert_gate.pause(state, paused)
             self._gate[sid] = state  # kept even when the step below fails to write
-        load = self._gate_load.get(sid)  # ADR-371: conditions this gate meets first take their old rule's record
-        older = conditions.inherits(w.body, frozenset() if load is None else load.covered)
+        older = conditions.inherits(w.body)  # ADR-371: conditions this gate meets first take their old rule's record
+        if older:  # only an "or" rule has any: an open alert then takes its rule out
+            load = self._gate_load.get(sid)
+            older = conditions.inherits(w.body, frozenset() if load is None else load.covered)
         unseen = older.keys() - {rule_id for rule_id, _ in state.rules}
         since = check.time_exit_since(w.body)
         if since is not None and now >= since:  # ADR-351: the date-time is the alert's identity, never the rule

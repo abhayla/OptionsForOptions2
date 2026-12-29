@@ -209,14 +209,18 @@ def _t01_of(ev):
 
 
 async def _screen(monkeypatch, facts):
-    """The screen path (``evaluate_stored``) with the two reads replaced by the stored answers."""
+    """The screen path (``evaluate_stored``) with its reads replaced by the stored answers."""
     async def no_memory(*_a):
         return {}
 
     async def read_facts(*_a):
         return facts
 
+    async def no_open_records(*_a):  # ADR-371: the screen check reads the open alerts too
+        return []
+
     monkeypatch.setattr(playbook_store, "rule_states", no_memory)
+    monkeypatch.setattr(playbook_store, "open_suggestions", no_open_records)
     monkeypatch.setattr(adjustment_readers, "entry_facts_in", read_facts)
     scn, position, now, body = _path40_frame6()
     ev, _memory = await check.evaluate_stored(None, "owner", 1, body, now, scn, position, gap_until="09:30")

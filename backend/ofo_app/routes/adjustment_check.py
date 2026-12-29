@@ -351,6 +351,7 @@ def cheapest(state: pe.StrategyState) -> tuple[str, Decimal, int] | None:
 
 async def stored_records(db: Any, user_ref: str, strategy_id: int,
                          ev: pe.Evaluation,
+                         open_recs: list | None = None,
                          ) -> tuple[dict[str, int], frozenset[str], dict[str, datetime.datetime], list[pe.Result]]:
     """ADR-237 (6): the screen READS the records; only the background worker opens and lapses them, through the one
     gate (``ofo.adjustment.alert_gate``, stored by ``background.DbGateStore``). Returns (rule id -> id of its open
@@ -358,7 +359,8 @@ async def stored_records(db: Any, user_ref: str, strategy_id: int,
     for the ADR-217 "You dismissed this" note). Writes nothing. A store read that fails raises
     ``StrategyRefused`` (never an empty answer that would read as "nothing is open")."""
     try:
-        open_recs = await playbook_store.open_suggestions(db, user_ref, strategy_id)
+        if open_recs is None:
+            open_recs = await playbook_store.open_suggestions(db, user_ref, strategy_id)
         open_now = {rec.rule_id: rec.id for rec in open_recs}
         held = await playbook_store.dismissed_holding(db, user_ref, strategy_id)
     except SQLAlchemyError as exc:
@@ -534,12 +536,14 @@ async def run_check(  # noqa: PLR0913 - the route's inputs, passed on
     # read-only (review round 2, finding 3): evaluated against the stored rule memory, NOTHING written; the background
     # worker is the one writer of rule memory and records (ADR-237 (6)), so the two never disagree about a dip
     try:  # it reads the open records too (ADR-371): unreadable is the same refusal as in ``stored_records``
+        open_recs = await playbook_store.open_suggestions(db, user_ref, strategy_id)  # once, for both readers
         ev, _memory = await check.evaluate_stored(db, user_ref, strategy_id, resolved.body, state,
-                                                  scenario_mode.current(), tracked.position, gap_until=prefs.gap_until)
+                                                  scenario_mode.current(), tracked.position, gap_until=prefs.gap_until,
+                                                  open_recs=open_recs)
     except SQLAlchemyError as exc:
         log.warning("adjustment check: records of strategy %s unreadable: %s", strategy_id, type(exc).__name__)
         raise StrategyRefused(_NOT_AVAILABLE, Failure.UPSTREAM_BUSY) from None
-    opened, dismissed, fired_at, shown = await stored_records(db, user_ref, strategy_id, ev)
+    opened, dismissed, fired_at, shown = await stored_records(db, user_ref, strategy_id, ev, open_recs)
     live = live_values(ev)
     wording = render_explanation("adjust_check_flag_system" if resolved.is_system else "adjust_check_flag_user")
     guards = resolved.body.get("guards")

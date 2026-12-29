@@ -792,7 +792,7 @@ def with_entry_iv(scn: Any, state: pe.StrategyState, position: Position, facts: 
 
 async def _evaluate_stored(conn: Any, user_ref: str, strategy_id: int, body: Mapping,  # noqa: PLR0913
                            state: pe.StrategyState, scn: Any, position: Position, *,
-                           gap_until: str) -> tuple[pe.Evaluation, dict, int]:
+                           gap_until: str, open_recs: list | None = None) -> tuple[pe.Evaluation, dict, int]:
     stored = await playbook_store.rule_states(conn, user_ref, strategy_id)
     marker = rule_marker(state.adjustments_used, stored)
     memory = {k: {"held_at_entry": h, "seen_clear": s} for k, (h, s) in stored.get(marker, {}).items()}
@@ -802,19 +802,22 @@ async def _evaluate_stored(conn: Any, user_ref: str, strategy_id: int, body: Map
     basket = await entry_facts_store.read_basket(conn, strategy_id, marker)
     state = with_entry_iv(scn, state, position, facts)
     base = entry_baseline(scn, state, position, facts, marker, basket)
-    covered = frozenset(r.rule_id for r in await playbook_store.open_suggestions(conn, user_ref, strategy_id))
+    if open_recs is None:
+        open_recs = await playbook_store.open_suggestions(conn, user_ref, strategy_id)
+    covered = frozenset(r.rule_id for r in open_recs)
     ev = pe.evaluate(body, state, memory, base, gap_until=gap_until, covered=covered)  # ADR-371
     return ev, memory, marker
 
 
 async def evaluate_stored(conn: Any, user_ref: str, strategy_id: int, body: Mapping,  # noqa: PLR0913
                           state: pe.StrategyState, scn: Any, position: Position, *,
-                          gap_until: str) -> tuple[pe.Evaluation, dict]:
+                          gap_until: str, open_recs: list | None = None) -> tuple[pe.Evaluation, dict]:
     """The playbook evaluated against the STORED rule memory of the current starting point (ADR-258), writing nothing
     (the screen check's path; review round 2, finding 3: the background worker is the one writer of adjustment state,
-    ADR-237 (6)). A rule with no memory takes its entry from ``entry_baseline``. Returns (evaluation, memory read)."""
+    ADR-237 (6)). A rule with no memory takes its entry from ``entry_baseline``. Returns (evaluation, memory read).
+    ``open_recs`` = the open records when the caller has read them (one read per request); None = read here."""
     ev, memory, _marker = await _evaluate_stored(conn, user_ref, strategy_id, body, state, scn, position,
-                                                 gap_until=gap_until)
+                                                 gap_until=gap_until, open_recs=open_recs)
     return ev, memory
 
 
