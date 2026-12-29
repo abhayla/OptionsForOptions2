@@ -10,14 +10,16 @@ import { defineStore } from 'pinia'
 export const netKeyOf = (net) => (Array.isArray(net) ? net.map((l) => `${l.contract_id}|${l.action}|${l.lots}`) : null)
 
 export const useBuilderHold = defineStore('builderHold', () => {
-  /** null, or { legs, openStrategy, savedId, savedRevision, shapeName, paperId, netKey, fills, addedDraft } (copies); addedDraft = the ?draft= text already added to these legs (F3). */
+  /** null, or { legs, openStrategy, savedId, savedRevision, shapeName, paperId, netKey, pendingCount, fills, addedDraft } (copies); addedDraft = the ?draft= text already added to these legs (F3). */
   const held = ref(null)
-  const count = computed(() => held.value?.legs.length ?? 0)
+  /** What leaving would lose: a running trade's pending changes (issue 918), else the held legs. */
+  const count = computed(() => (held.value?.pendingCount !== undefined ? held.value.pendingCount : held.value?.legs.length ?? 0)) // null = cannot be counted
 
-  /** Hold what the builder shows. No legs holds nothing (and drops an older hold). */
+  /** Hold what the builder shows. No legs and no pending change holds nothing (and drops an older hold). */
   function hold(snapshot) {
     const legs = Array.isArray(snapshot?.legs) ? snapshot.legs.map((l) => ({ ...l })) : []
-    if (!legs.length) {
+    const pending = snapshot?.pendingCount
+    if (!legs.length && !(pending > 0) && !(snapshot?.paperId != null && pending === null)) {
       held.value = null
       return
     }
@@ -29,6 +31,8 @@ export const useBuilderHold = defineStore('builderHold', () => {
       shapeName: snapshot.shapeName ?? null,
       paperId: snapshot.paperId ?? null,
       netKey: snapshot.netKey ?? null,
+      // a running trade only; null = a change that cannot be counted (asked about, never read as nothing)
+      ...(Number.isInteger(pending) || (snapshot.paperId != null && pending === null) ? { pendingCount: pending } : {}),
       fills: Array.isArray(snapshot.fills) ? [...snapshot.fills] : [], // Drafts Mode: the keys of the legs that were the book's own fills (N-37)
       addedDraft: snapshot.addedDraft ?? null,
     }

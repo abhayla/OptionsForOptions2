@@ -1473,8 +1473,9 @@ let addedDraft = heldBack?.addedDraft ?? null
 const entryMark = () => JSON.stringify([route.query.draft ?? null, router?.options?.history?.state?.addEntry ?? null])
 async function addFromChain() {
   const fresh = legsFromQuery()
-  // F1: a strategy has one underlying; ticked contracts of another underlying than the held legs are refused, nothing is added
-  const heldUnderlying = legs.value[0]?.underlying
+  // F1: a strategy has one underlying; ticked contracts of another underlying than the held legs are refused, nothing is added.
+  // A running trade keeps its own index with every leg staged for removal too.
+  const heldUnderlying = tradeUnderlying.value || legs.value[0]?.underlying
   const tickedUnderlying = fresh[0]?.underlying
   if (heldUnderlying && tickedUnderlying && heldUnderlying !== tickedUnderlying) {
     chainError = { ...INVALID_LINK_PARTS, what_happened: `These contracts are on ${tickedUnderlying}; the legs in the builder are on ${heldUnderlying}. Nothing was added.` }
@@ -1766,7 +1767,7 @@ onBeforeUnmount(() => {
 })
 
 // ADR-329 (2): the ONE count of unsaved legs (Drafts Mode: pending changes); the leave question and the line under the bar both read it.
-const unsavedNow = computed(() => unsavedCount({ legCount: legs.value.length, savedId: savedId.value, inDrafts: paper.value !== null, pendingCount: pendingOrders.value?.length ?? 0 }))
+const unsavedNow = computed(() => unsavedCount({ legCount: legs.value.length, savedId: savedId.value, inDrafts: paper.value !== null, pendingCount: pendingOrders.value === null ? null : pendingOrders.value.length, edited: legsEdited.value }))
 
 const indexLevel = computed(() => headerLevel(data.value?.spot_level, index.shownValue(index.rowFor(headerUnderlying.value || pickUnderlying.value))))
 // ADR-200 (2): the page's one market-closed banner. With an outcome reply it follows that reply; with none (no legs yet,
@@ -1795,7 +1796,9 @@ const keptWhileLoading = computed(() => state.value === 'loading' && showNumbers
 const ratioFlipped = ref(false)
 const fromEntries = computed(() => state.value === 'from-entries')
 const pickUnderlying = ref('NIFTY')
-const headerUnderlying = computed(() => data.value?.underlying ?? legs.value[0]?.underlying ?? '')
+// a running trade's own index, whatever legs are on screen ('' = not a running trade)
+const tradeUnderlying = computed(() => paper.value?.book?.underlying ?? paper.value?.net?.[0]?.underlying ?? '')
+const headerUnderlying = computed(() => tradeUnderlying.value || (data.value?.underlying ?? legs.value[0]?.underlying ?? ''))
 // REQ-077 AC-6: each leg's live LTP string from the outcome the page already has (a FROM_ENTRIES answer carries none)
 // D-18: each leg's own quote time from the reply (leg_quotes[].quote_at), by instrument id
 const quoteAtById = computed(() => Object.fromEntries((data.value?.leg_quotes ?? []).filter((q) => typeof q.quote_at === 'string').map((q) => [q.instrument_id, q.quote_at])))
@@ -1863,9 +1866,10 @@ const pricesStamp = computed(() => {
 const leaveGuard = useLeaveBuilder({
   role: 'builder',
   unsaved: () => unsavedNow.value,
-  snapshot: () => (legs.value.length
+  // issue 918: a running trade is held with no legs too (every leg staged for removal is still a pending change)
+  snapshot: () => (legs.value.length || paper.value
     ? { legs: legs.value, openStrategy: openStrategy.value, savedId: savedId.value, savedRevision: savedRevision.value, shapeName: shapeName.value,
-      paperId: paper.value ? (paper.value.book?.strategy_id ?? paper.value.id) : null, netKey: paper.value ? netKeyOf(paper.value.net) : null, fills: paperFills.value, addedDraft }
+      paperId: paper.value ? (paper.value.book?.strategy_id ?? paper.value.id) : null, netKey: paper.value ? netKeyOf(paper.value.net) : null, pendingCount: paper.value ? unsavedNow.value : null, fills: paperFills.value, addedDraft }
     : null),
 })
 </script>
@@ -1984,16 +1988,16 @@ const leaveGuard = useLeaveBuilder({
           <!-- GC-BP step 6: the Tracked tab is the shared paper list; it reads (and polls) only while that tab is shown -->
           <template #tracked="{ active }"><PaperStrategies v-if="active" compact /></template>
         </SaveDraftBar>
-        <!-- ADR-330 (34): remove this line when REQ-154 (unsaved strategy kept across a reload) ships. Shown while unsavedNow > 0 (in Drafts Mode too:
+        <!-- ADR-330 (34): remove this line when REQ-154 (unsaved strategy kept across a reload) ships. Shown while unsavedNow is not 0 (in Drafts Mode too:
              pending changes are lost on a reload as well); gone once saved or cleared. -->
-        <p v-if="unsavedNow > 0" class="mt-1 text-xs text-ink-muted" data-testid="unsaved-reload-note">{{ UNSAVED_RELOAD_NOTE }}</p>
+        <p v-if="unsavedNow !== 0" class="mt-1 text-xs text-ink-muted" data-testid="unsaved-reload-note">{{ UNSAVED_RELOAD_NOTE }}</p>
         <!-- W-195 (ADR-193 UI-200): the leg picker is a left slide-in drawer; it stays mounted while shut so Edit can open
              it on a leg and a half-made selection survives a close -->
         <!-- GC-UI 6c D-C20: no title bar (S-032: the picker's own header row is the top line); the width stays 520 px so the
              strike grid keeps the 470 px D-C27 fits in. D-C35: the "Show Editor" edge tab folds the drawer away to see the
              builder; the "Show Strikes" tab at the page edge brings it back with the picks kept (the picker stays mounted). -->
         <Drawer :open="pickerOpen" title="Add or edit legs" side="left" width="520px" persist bare @close="pickerOpen = false; pickerFolded = false">
-          <div class="h-full" data-testid="leg-picker-panel"><LegPicker ref="picker" :max-lots="served.integer(MAX_LOTS_KEY)" :lot-choice-count="served.integer(LOT_CHOICES_KEY)" :legs="legs" :show-leg-list="false" :active="pickerOpen" :page-underlying="headerUnderlying || pickUnderlying" :last-close="closedBanner ? indexLevel : null" :closed-at="closedBanner?.at ?? null" @update:legs="(next) => setLegs(next, true)" @done="pickerOpen = false; pickerFolded = false" /></div>
+          <div class="h-full" data-testid="leg-picker-panel"><LegPicker ref="picker" :max-lots="served.integer(MAX_LOTS_KEY)" :lot-choice-count="served.integer(LOT_CHOICES_KEY)" :legs="legs" :show-leg-list="false" :active="pickerOpen" :page-underlying="headerUnderlying || pickUnderlying" :trade-underlying="tradeUnderlying" :last-close="closedBanner ? indexLevel : null" :closed-at="closedBanner?.at ?? null" @update:legs="(next) => setLegs(next, true)" @done="pickerOpen = false; pickerFolded = false" /></div>
           <template #edge>
             <button type="button" class="rounded-r-md bg-warn-soft px-1 py-3 text-xs font-semibold text-ink shadow-menu [writing-mode:vertical-rl]" data-testid="show-editor" @click="pickerOpen = false; pickerFolded = true">Show Editor &gt;&gt;</button>
           </template>
