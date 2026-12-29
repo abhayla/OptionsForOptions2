@@ -46,7 +46,7 @@ TTL_S: Final = 4 * 86_400  # a Friday close stays readable after a Monday holida
 #: a result older than this many intervals, and never less than the floor, is not the current check (``too_old``)
 STALE_INTERVALS: Final = 3
 STALE_FLOOR_S: Final = 300
-_VERSION: Final = 3  # of the stored shape AND the fingerprint: a change to either bumps it (old results are refused)
+_VERSION: Final = 4  # of the stored shape AND the fingerprint: a change to either bumps it (old results are refused)
 
 #: the admin settings the check reads from its settings mapping (``background.market_inputs``, ``state_from_market``;
 #: the screen's ``MarketContext``). The adjustment preferences travel in the user's values, not here
@@ -211,7 +211,7 @@ def _unpack(x: Any) -> Any:
     raise ValueError("not a stored value")
 
 
-_HIT: Final = ("trigger_id", "value", "threshold", "cmp", "fired", "beyond", "side")
+_HIT: Final = ("trigger_id", "value", "threshold", "cmp", "fired", "beyond", "side", "passed_on")
 _RESULTS: Final = {
     "flag": (pe.Flag, ("rule_id", "trigger_id", "stage_name", "value", "threshold", "cmp", "members", "beyond")),
     "not_checked": (pe.NotChecked, ("rule_id", "trigger_id", "code", "slots")),

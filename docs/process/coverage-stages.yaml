@@ -928,6 +928,15 @@ issues:
   "#953": S6.7  # deferred: a leg price still being applied can be lost or bypassed by Add to Paper and Save
   "#960": S6.7  # deferred: smaller slow-connection gaps left after the leg-edit fix (stops, plan sheet, dropped edits)
   "#1003": S6.7  # deferred: browser Back then Forward adds an extra leg in the builder (one short becomes two)
+  "#1002": S6.7  # stop-closes-hedge and condor-by-delta cases left after two checks
+  "#1013": S6.7  # a moved level watch or changed limit can still alert on the old value at the candle close
+  "#1018": S6.7  # Active alerts list reads the stop records once per real trade
+  "#1023": S6.7  # yesterday's closing price can read as live at the open and fire a paper stop
+  "#1026": S6.7  # deferred: a refused bare-leg exit can return HTTP 500 and block the next exit
+  "#1027": S6.7  # deferred: with a frozen test clock, separate order clicks count as one batch
+  "#1029": S6.7  # a two-expiry order could leave one more lot bare than before (found checking PR 1004)
+  "#1033": S6.7  # exit watching reads wrong after the close; a 15:30 time exit never fires
+  "#1035": S6.7  # plan screen says a loss stop exists when none works (unlimited loss, no margin)
   "#918": S6.7  # deferred: TR-075: leave-builder question says unsaved leg for a staged removal
   "#919": S6.7  # deferred: Minor review findings on the order, stop and exit messages (PR 913)
   "#925": S6.7  # Watcher: leftovers from the two-expiry review
