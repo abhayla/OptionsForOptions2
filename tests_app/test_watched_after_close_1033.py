@@ -14,11 +14,12 @@ import pytest
 from ofo.adjustment import stop_lines as sl
 from ofo.adjustment.exits_now import exits_now
 from ofo.adjustment.playbook_eval import Evaluation, Hit, NotChecked, RuleValue
-from ofo_app import background, monitoring_state
+from ofo_app import background, monitoring_state, rule_readings
 from ofo_app.routes.monitoring_status import compose
 from test_background_cycle import FIRST_ID, scn  # noqa: F401
 from test_expired_leg_worker_362 import TODAY, _body, _run, _said
 from test_monitoring_status_route import NOW
+from test_unknown_kind_publish_fe2_1128 import _published, _system_body
 
 PAUSED = background.MonitoringStatus.PAUSED
 CLOSED = background.PriceState.MARKET_CLOSED
@@ -60,6 +61,29 @@ async def test_a_no_exit_pause_does_not_outlive_the_market_close(scn, waiting, w
     w._clock = lambda: scn.clock_at + datetime.timedelta(minutes=1)
     await w.cycle()
     assert len(calls.states) == before + 1 and "It runs on 09 Nov 2026" in _said(w)
+
+
+async def test_the_unknown_kind_pause_does_not_outlive_the_market_close(scn, monkeypatch):
+    """The kind is a fact about the trade, but "its other rules are being checked" is not true of a closed market."""
+    w, client, now = await _published(scn, monkeypatch, _system_body("ic"), unknown=True)
+    unknown = background.PriceState.EXPIRY_KIND_UNKNOWN
+    assert (w.status[FIRST_ID], w.paused_reason[FIRST_ID]) == (PAUSED, unknown)
+    assert await rule_readings.read(client, now), "the control: values are published in market hours"
+
+    async def wanted_as_before(_now):  # the double has no tokens: a second write would call a leg unpriceable
+        return None
+
+    monkeypatch.setattr(w, "_write_wants", wanted_as_before)
+    w._no_token.clear()
+    _prov(w).closed = True
+    later = now + datetime.timedelta(seconds=66)
+    w._clock = lambda: later
+    await w.cycle()
+    out = _shown(w)
+    assert (w.paused_reason[FIRST_ID], out.reason_text, out.rules_checked) == (CLOSED, "The market is closed.", False)
+    assert [k for k in await rule_readings.read(client, later) if k[0] == FIRST_ID] == []  # nothing stamped now
+    w._fresh_read(FIRST_ID)  # the open again: the debt is still owed until a check finds an exit
+    assert (w.status[FIRST_ID], w.paused_reason[FIRST_ID]) == (PAUSED, unknown)
 
 
 @pytest.mark.parametrize("at", ["15:30", "15:45", "23:59"])

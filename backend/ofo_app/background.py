@@ -206,10 +206,8 @@ class PriceState(enum.Enum):
     USER_PAUSED = "user_paused"  # A-38: the user paused adjustment checks until a time (module docstring, step 6)
 
 
-#: the no-exit answers that are about the day of the check that gave them: a closed market is said instead (issue 1033).
-#: The unknown expiry kind is not one: it is a fact about the trade and outranks the hour (FE3 F1)
-_DAY_VERDICTS: Final = frozenset({PriceState.WAITING_SETTLEMENT, PriceState.NO_EXIT_CAN_RUN})
-#: the pauses of a trade whose check RAN and found no exit that can run now: its other rules are still being checked
+#: the pauses of a trade whose check RAN and found no exit that can run now: its other rules are still being checked.
+#: None of them is said of a closed market, where nothing is checked (issue 1033)
 _NO_EXIT: Final = frozenset({PriceState.EXPIRY_KIND_UNKNOWN, PriceState.WAITING_SETTLEMENT,
                              PriceState.NO_EXIT_CAN_RUN})
 
@@ -1682,10 +1680,11 @@ class Worker:
         token, keeps that reason. Not
         ``_pause``: nothing was lost, so no candle gap and no forgotten signature; the first check after the open reads
         the fresh price as usual (``_fresh_read`` makes the trade watched again).
-        Issue 1033: "no exit can run now" is not said past the close, nor which exits could not (that was the last
-        check's day). The debt stays in ``_owed``: after the open the trade reads paused until a check finds an exit."""
+        Issue 1033: no ``_NO_EXIT`` answer (each says the other rules are being checked) is said past the close, nor
+        which exits could not run. The debt stays in ``_owed``: after the open the trade reads paused with it until a
+        check finds an exit."""
         owed = self._owed.get(sid)
-        if owed in _DAY_VERDICTS:
+        if owed in _NO_EXIT:
             owed = None
         self._exits_off.pop(sid, None)
         no_token = sid in self._no_token and self.paused_reason.get(sid) is PriceState.LEG_MISSING
