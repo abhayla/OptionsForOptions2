@@ -132,6 +132,12 @@
    "value": "2.0"
   },
   {
+   "key": "adjustments.stop_reset_wait_minutes",
+   "reason": null,
+   "source": "default",
+   "value": "5"
+  },
+  {
    "key": "adjustments.iron_fly_min_days",
    "reason": null,
    "source": "default",
