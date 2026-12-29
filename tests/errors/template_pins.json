@@ -5147,6 +5147,10 @@
     "sha256": "9f4e2dd5f7ab2f0dd4adea6f1389b3300f4d7ce8c3673e7ef25aef7bcee10e19",
     "reviewed": "pending owner read"
   },
+  "explanation:exit_waiting_first_price": {
+    "sha256": "eda2f86061a54d214d6675eebcca575bea43de1aafae19974a267d07bd09b570",
+    "reviewed": "pending owner read"
+  },
   "explanation:exit_not_run_not_listed": {
     "sha256": "b09721065e4e310833f6e98acebc670fddf73d1749ffdb933a418e1359b94ed4",
     "reviewed": "pending owner read"

@@ -381,6 +381,8 @@ def _next_entry(previous: BookEntry | None, quote: NormalizedQuote, depth: Depth
         spell = last_close(quote.timestamp)
         if after is None or after.spell != spell:
             after = Frame(quote, depth, day_stats, spell)
+    if last_trade_ts is None and previous is not None:
+        last_trade_ts = previous.last_trade_ts  # ADR-353: a packet without a trade time never un-trades a leg
     return BookEntry(quote, quote.timestamp, depth, day_stats, close_q, close_d, close_s, after,
                      None if previous is None else previous.served, last_trade_ts)
 
