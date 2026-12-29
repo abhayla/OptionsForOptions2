@@ -430,7 +430,8 @@ def main() -> int:
     if sys.platform == "win32":
         asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
     logging.basicConfig(level=logging.INFO)
-    return asyncio.run(_main())
+    from ofo_app import process_stop  # noqa: PLC0415 - imports the database: not before the process is prepared
+    return process_stop.run_role(_main)
 
 
 if __name__ == "__main__":
