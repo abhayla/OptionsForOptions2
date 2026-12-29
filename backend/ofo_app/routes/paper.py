@@ -168,6 +168,9 @@ class PaperOrderIn(BaseModel):
     quantity: int = Field(gt=0, le=INTEGER_MAX, description="units (lots x lot size)")
     price: Decimal = Field(allow_inf_nan=False)
     kind: RequestKind
+    #: #731: on an exit, the signed units (below 0 = short) the screen showed as open on this contract. Another number
+    #: under the strategy's lock refuses the basket. Not part of what is ordered: left out of the request key.
+    open_units: int | None = Field(default=None, ge=-INTEGER_MAX, le=INTEGER_MAX, exclude=True)
 
 
 class HeldIn(BaseModel):
@@ -1162,8 +1165,9 @@ async def _book(db: Any, stored: Any, orders: Sequence[paper_store.StoredOrder],
     figures = (base | _summary(orders, found, prices, base, snapshot, underlying, exited_absent=False, rates=rates)
                | charges | _after(orders, found, prices, charges, underlying, rates))
     figures |= await settle_line_after_close(db, answered_at, figures, connected)
-    figures["plan_final_text"] = await _plan_final(db, stored, orders, figures,
-                                                       _book_day(_day_snapshot(snapshot, connected), answered_at))
+    figures["plan_final_text"] = await _plan_final(
+        db, (stored.user_ref, stored.id), orders, figures.get("closed_text") is not None,
+        _book_day(_day_snapshot(snapshot, connected), answered_at))
     held = _held_out((await held_entry_store.read_many(db, [stored.id])).get(stored.id))
     if held is not None:
         figures = _held_words(figures)
@@ -1178,17 +1182,17 @@ async def _book(db: Any, stored: Any, orders: Sequence[paper_store.StoredOrder],
         "held": held})
 
 
-async def _plan_final(db: Any, stored: Any, orders: Sequence[paper_store.StoredOrder], figures: Mapping[str, Any],
+async def _plan_final(db: Any, owner: tuple[str, int], orders: Sequence[paper_store.StoredOrder], closed: bool,
                       today: datetime.date) -> Any:
     """ADR-330 (57): the plan's final line of a fully closed book, else None. A failed read leaves the line out (the
     page then shows the closed sentence and the result alone, never a half line); the book reply never waits on it."""
-    if figures.get("closed_text") is None:
+    if not closed:
         return None
     try:
         async with db.begin_nested():
-            return await plan_ending.plan_final_text(db, stored.user_ref, stored.id, orders, today)
+            return await plan_ending.plan_final_text(db, *owner, orders, today)
     except (SQLAlchemyError, ValueError):
-        _LOG.error("plan final line of strategy %s left out", stored.id, exc_info=True)
+        _LOG.error("plan final line of strategy %s left out", owner[1], exc_info=True)
         return None
 
 
@@ -1239,8 +1243,9 @@ async def list_paper_strategies(db: Annotated[Any, Depends(get_db)],  # noqa: PL
     held_rows = await held_entry_store.read_many(db, [b.strategy_id for b in books])
     kinds = await _list_kinds(db, [b.strategy_id for b in books])
     newest = await _list_records(db, kinds)
-    out, decays = [], []
-    for b in sorted(books, key=_newest_first, reverse=True):
+    out, decays, days = [], [], []
+    newest_first = sorted(books, key=_newest_first, reverse=True)
+    for b in newest_first:
         snapshot = snapshots.get(b.underlying)
         prices = _prices(_open_ids(b.orders), found, snapshot)
         served = _served(connected, snapshot, prices)
@@ -1253,6 +1258,7 @@ async def list_paper_strategies(db: Annotated[Any, Depends(get_db)],  # noqa: PL
         figures |= charges | summary | _after(b.orders, found, prices, charges, b.underlying, rates)
         figures |= await settle_line_after_close(db, answered, figures, connected)
         figures = _held_words(figures) if b.strategy_id in held_rows else figures  # ADR-330 (81)
+        days.append(_book_day(_day_snapshot(snapshot, connected), answered))
         out.append(figures | {"strategy_id": b.strategy_id, "name": sf.shown_name(b.name), "underlying": b.underlying,
                               "held": _held_out(held_rows.get(b.strategy_id)),
                               "status_word": _paper_word(b.status, figures["positions"]),
@@ -1261,13 +1267,39 @@ async def list_paper_strategies(db: Annotated[Any, Depends(get_db)],  # noqa: PL
                               "position_kind_text": position_kind.line_of(kinds[b.strategy_id]),
                               "stored_not_sent": position_kind.takes_records(kinds[b.strategy_id]) or None,
                               "record": real_action_store.record_out(newest.get(b.strategy_id))})
+    await _list_plan_lines(db, user_ref, newest_first, out, days)
     live = [i for i, s in enumerate(out) if not _expired_open(s)]  # D-40: not expired
     totals, held_totals = _totals_by_kind(out, decays, held_rows.keys())
-    sorted_books = sorted(books, key=_newest_first, reverse=True)
-    day = today_day([_day_snapshot(snapshots.get(b.underlying), connected) for b in sorted_books], answered)
-    today = today_totals([_today_item(out[i], decays[i], sorted_books[i]) for i in live], day)
+    day = today_day([_day_snapshot(snapshots.get(b.underlying), connected) for b in newest_first], answered)
+    today = today_totals([_today_item(out[i], decays[i], newest_first[i]) for i in live], day)
     return PaperListOut.model_validate({"strategies": out, "totals": totals, "held_totals": held_totals,
                                        "today": today, "answered_at": now(), "shown_date": shown_date})
+
+
+async def _list_plan_lines(db: Any, user_ref: str, books: Sequence[Any], rows: list[dict],
+                           days: Sequence[datetime.date]) -> None:
+    """Issue 824: each ended row says how its plan ended, from ONE read of their plans (a list's cost stays fixed,
+    finding F-3). A failed read, or a plan that cannot be worked out, leaves that line out."""
+    ended = []
+    for b, row, day in zip(books, rows, days, strict=True):
+        row["plan_final_text"] = None
+        if row["open_count"] == 0:  # a list row has no closed_text
+            ended.append((b, row, day))
+    if not ended:
+        return
+    try:
+        async with db.begin_nested():
+            plans = await playbook_store.plans_for(db, user_ref, sorted(b.strategy_id for b, _, _ in ended))
+    except SQLAlchemyError:
+        _LOG.error("plan final lines of the paper list left out", exc_info=True)
+        return
+    for b, row, day in ended:
+        if b.strategy_id in plans and plans[b.strategy_id] is None:
+            continue  # unreadable, already logged: this row alone goes without its line
+        try:
+            row["plan_final_text"] = plan_ending.line_of(plans.get(b.strategy_id), b.orders, day)
+        except ValueError:
+            _LOG.error("plan final line of strategy %s left out", b.strategy_id, exc_info=True)
 
 
 async def _list_kinds(db: Any, strategy_ids: Sequence[int]) -> dict[int, str]:
@@ -1890,6 +1922,7 @@ async def _place_orders(  # noqa: C901, PLR0912, PLR0913, PLR0915
     armed_before = await _armed_leg_stops(db, strategy_id)  # F3: the stops this request may cancel
     swept: list[int] = []  # FD5 2a: the ids the stale-stop sweep inside the fill cancels
     try:
+        await _refuse_stale_exit(db, strategy_id, stored, body.orders, state)
         book = await paper_limit.place_checked(
             db, user_ref, strategy_id, [
                 paper_store.NewOrder(o.contract_id, o.side, o.quantity, exit_prices.get(i, o.price), o.kind, placed_at)
@@ -1946,6 +1979,23 @@ async def _place_orders(  # noqa: C901, PLR0912, PLR0913, PLR0915
         await db.rollback()
         raise
     return placed_at, cancelled_out
+
+
+async def _refuse_stale_exit(db: Any, strategy_id: int, stored: Any, orders: Sequence[PaperOrderIn],
+                             state: Mapping[int, Any]) -> None:
+    """#731: an exit prepared from an out-of-date screen is refused, naming what is open now. Called under the
+    strategy's row lock, so two exits of the same lots cannot both pass."""
+    seen = {o.contract_id: o.open_units for o in orders if o.kind == "exit" and o.open_units is not None}
+    changed = await paper_limit.changed_since_shown(db, strategy_id, seen)
+    if changed is None:
+        return
+    contract_id, now_open = changed
+    name = display_contract(_identity(state[contract_id]))
+    if now_open * seen[contract_id] < 0:  # the same number on the other side would read as "no change"
+        raise StrategyRefused("paper_exit_open_flipped", Failure.CONFLICT, message=render(
+            "paper_exit_open_flipped", contract=name))
+    raise StrategyRefused("paper_exit_open_changed", Failure.CONFLICT, message=render(
+        "paper_exit_open_changed", contract=name, now=abs(now_open), seen=abs(seen[contract_id])))
 
 
 async def _store_records(db: Any, user_ref: str, strategy_id: int, body: PaperOrdersIn, deps: tuple,  # noqa: PLR0913

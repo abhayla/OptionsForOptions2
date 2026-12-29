@@ -173,6 +173,7 @@ export function confirmRowsFor(orders, book, nameOf, livePriceById = {}) {
       price,
       price_at: o.kind === 'exit' && live && typeof p.price_at === 'string' ? p.price_at : null, // D-09: the shown quote's own time
       kind: o.kind,
+      ...(o.kind === 'exit' && Number.isInteger(p?.net_quantity) && p.net_quantity !== 0 ? { open_units: p.net_quantity } : {}), // #731
       price_note: o.kind === 'exit' ? (live ? '' : LAST_CLOSE_LABEL) : entry.price_note,
     }
   })
