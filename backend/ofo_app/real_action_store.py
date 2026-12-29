@@ -191,10 +191,19 @@ async def latest_many(conn: Any, strategy_ids: Sequence[int]) -> dict[int, Store
     return {int(r.strategy_id): _row(r) for r in (await conn.execute(_LATEST_MANY, {"ids": ids})).all()}
 
 
+_REACHED_MANY = text(
+    "SELECT id, strategy_id, action, legs, reason, trigger_id, stored_at FROM public.real_action_records "
+    "WHERE strategy_id = ANY(:ids) AND action = 'stop_fired' AND trigger_id IS NOT NULL ORDER BY strategy_id, id")
+
+
 async def reached_many(conn: Any, strategy_ids: Sequence[int]) -> dict[int, StoredRecord]:
-    """stop id -> the record of that stop being reached (an alert shows its own line, never the position's newest)."""
-    return {r.trigger_id: r for sid in sorted(set(strategy_ids)) for r in await load(conn, sid)
-            if r.action == "stop_fired" and r.trigger_id is not None}
+    """stop id -> the record of that stop being reached (an alert shows its own line, never the position's newest).
+    One read whatever the number of trades (#1018). A failed read PROPAGATES."""
+    ids = sorted(set(strategy_ids))
+    if not ids:
+        return {}
+    rows = (await conn.execute(_REACHED_MANY, {"ids": ids})).all()
+    return {int(r.trigger_id): _row(r) for r in rows}
 
 
 class RecordOut(ApiModel):
