@@ -1894,6 +1894,16 @@ _EXPLANATIONS: tuple[ExplanationTemplate, ...] = (
     # ADR-330 (7), 27 Nov 10:28 (pending owner read): the alert of the PLAN's own time exit names it as such
     ExplanationTemplate("adjust_condition_line_plan_time_exit", "values_seen",
                         "Time exit reached: the plan's time exit is {threshold}", {"threshold": ClockTime}),
+    # ADR-351 (wording pending owner read): the plan's dated time exit whose day passed before any check saw it
+    ExplanationTemplate("adjust_condition_line_time_exit_passed", "values_seen",
+                        "Time exit date has passed: your plan's time exit was {threshold} on {day}. "
+                        "The trade is still open.",
+                        {"threshold": ClockTime, "day": Date}),
+    # ADR-351 (wording pending owner read): the plan watch names the planned time before it is reached
+    ExplanationTemplate("adjust_condition_line_time_exit_on", "values_seen", "Time exit at {threshold} on {day}",
+                        {"threshold": ClockTime, "day": Date}),
+    ExplanationTemplate("adjust_condition_line_time_exit_expiry", "values_seen",
+                        "Time exit at {threshold} on expiry day", {"threshold": ClockTime}),
     # D-58 (pending owner read): after an adjustment the T-01 line says which side is tested (its short is nearer spot)
     *_quiet_templates(),  # item 88: the watched lines' own neutral words
     # D-58 in the watched lines' own words (pending owner read)
@@ -1996,6 +2006,11 @@ _EXPLANATIONS: tuple[ExplanationTemplate, ...] = (
                         "{line}. Already true after adjustment {n}: alerts after it clears and crosses again",
                         {"line": Explained, "n": Amount}),
     ExplanationTemplate("check_as_of", "values_seen", "As of {time} IST", {"time": ClockHms}),
+    # REQ-165 AC-6: the worker's check shown on the screen (pending owner read): one of an earlier day names its day,
+    # and a strategy the worker has not checked yet says so
+    ExplanationTemplate("check_as_of_day", "values_seen", "As of {date}, {time} IST",
+                        {"date": Date, "time": ClockHms}),
+    ExplanationTemplate("adjust_check_not_checked_yet", "values_seen", "Not checked yet."),
     ExplanationTemplate("contract_list_earlier", "values_seen",
                         "Contract list of {day}. Today's list loads at about {time}.",
                         {"day": DayMonth, "time": HourMinute}),
@@ -2458,6 +2473,10 @@ _EXPLANATIONS: tuple[ExplanationTemplate, ...] = (
                         "Leg stop on {leg}: fires when the price falls below {level}; price now {now}",
                         {"leg": Explained, "level": IndexLevel, "now": IndexLevel}),
     ExplanationTemplate("plan_watch_armed_heading", "values_seen", "Armed in the Stops panel", {}),
+    # ADR-340 (PROPOSED, pending owner read): an armed stop the monitor claims, or whose claim cannot be read, with no
+    # live price on this screen: it must not read "Paused" for something the screen cannot know
+    ExplanationTemplate("plan_watch_stop_may_act", "values_seen", "Cannot show live price. Your stop may still act.",
+                        {}),
     # D-03 (ADR-317 (7)): an index exit set before an adjustment stays armed; the row names the new short strike
     ExplanationTemplate("paper_exit_set_before_call", "values_seen",
                         "Exit above {level} was set before this change; your new short call is {strike}. Check this level.",
@@ -3003,6 +3022,9 @@ _EXPLANATIONS: tuple[ExplanationTemplate, ...] = (
     ExplanationTemplate("monitoring_badge", "rule", "Monitoring paused"),
     ExplanationTemplate("monitoring_health_unknown", "rule", "Health unknown"),
     ExplanationTemplate("monitoring_since", "rule", "Since {time}", {"time": ClockHm}),
+    # ADR-340 (PROPOSED), pending owner read: the plain line shown only while the worker's heartbeat is fresh
+    ExplanationTemplate("monitoring_watcher_running", "rule", "Background watcher running, last reported {time} IST",
+                        {"time": ClockHms}),
     ExplanationTemplate("monitoring_why_no_bus", "rule",
                         "Not being watched here: this server is not set up to share prices with its background worker, so it cannot tell."),
     ExplanationTemplate("monitoring_why_workers_down", "rule", "Not being watched: no worker has reported in the last 2 minutes."),

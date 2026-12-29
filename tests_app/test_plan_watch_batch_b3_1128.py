@@ -6,6 +6,7 @@ Real case (plan rows I-48, I-08): the Positions page asked for nine running trad
 """
 from __future__ import annotations
 
+import datetime
 import types
 from decimal import Decimal
 
@@ -251,6 +252,20 @@ async def test_the_query_count_does_not_grow_with_the_number_of_rows(app_db_url,
     assert three == nine, f"3 rows: {three} queries, 9 rows: {nine}"
 
 
+def test_a_setting_dated_after_the_asked_time_is_not_in_force_from_memory():
+    """``_in_force`` answers the settings statement from the combined read: a future-dated row never applies."""
+    from ofo_app import plan_watch_prefetch as pf  # noqa: PLC0415
+
+    at = datetime.datetime(2026, 11, 27, 5, 0, tzinfo=datetime.UTC)
+    day = datetime.timedelta(days=1)
+
+    def row(key, value, when):
+        return types.SimpleNamespace(key=key, value=value, effective_from=when)
+    rows = [row("a", "tomorrow", at + day), row("a", "now", at), row("a", "old", at - day),
+            row("b", "tomorrow", at + day)]  # (key, newest first), as the combined read orders them
+    assert [(r.key, r.value) for r in pf._in_force(rows, at)] == [("a", "now")]
+
+
 def test_every_statement_copy_equals_the_stores_own():
     """``plan_watch_prefetch.ORIGINAL`` matches a per-row statement by its text; a store that rewords one must fail
     here, so the saving is never silently lost (and never applied to a different statement)."""
@@ -260,6 +275,8 @@ def test_every_statement_copy_equals_the_stores_own():
         paper_trigger_store,
         playbook_store,
         scenario_guard,
+        settings_store,
+        strategy_level_watch_store,
         strategy_pause_store,
         strategy_store,
     )
@@ -272,7 +289,8 @@ def test_every_statement_copy_equals_the_stores_own():
         "plan": playbook_store._SELECT_PLAN, "open": playbook_store._OPEN_OF_STRATEGY,
         "dismissed": playbook_store._LATEST_DISMISSED, "triggers": paper_trigger_store._FOR,
         "adr247": playbook_store._ADR247_SAVED_AT, "orders": paper_book._SELECT_OWNED_MANY,
-        "kinds": strategy_store._KINDS,
+        "kinds": strategy_store._KINDS, "watches": strategy_level_watch_store._LATEST,
+        "settings": settings_store._IN_FORCE, "now": settings_store._NOW,
     }
     assert set(stores) == set(pf.ORIGINAL)
     for name, statement in stores.items():

@@ -16,6 +16,7 @@ from decimal import Decimal as D
 
 import pytest
 from _scenario_catalogue import load_library
+from _stand_in_worker import stand_in_worker
 from httpx import ASGITransport, AsyncClient
 from ofo.adjustment import playbook_eval as pe
 from ofo_app import background, playbook_store, scenario_mode
@@ -62,7 +63,7 @@ async def _seeded_with_plan(app_engine, monkeypatch, target: str, *, t07_on: boo
 async def _check(strategy_id: int) -> dict:
     from ofo_app.main import create_app  # noqa: PLC0415 - the env above must be set first
     _reset_engine()
-    async with AsyncClient(transport=ASGITransport(app=create_app()), base_url="http://t") as ac:
+    async with AsyncClient(transport=ASGITransport(app=stand_in_worker(create_app())), base_url="http://t") as ac:
         r = await ac.get(f"/api/strategies/{strategy_id}/adjustment-check")
     await app_db.close_db()
     assert r.status_code == 200, r.text  # noqa: PLR2004

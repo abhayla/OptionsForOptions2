@@ -69,6 +69,11 @@ ORIGINAL: dict[str, str] = {
              "FROM public.paper_orders o WHERE o.strategy_id = s.id) AS has_paper_order, EXISTS (SELECT 1 FROM "
              "public.strategy_held_entries hh WHERE hh.strategy_id = s.id) AS held FROM public.strategies AS s "
              "WHERE s.id = ANY(:ids)",
+    "watches": "SELECT DISTINCT ON (direction) direction, level FROM public.strategy_level_watch "
+               "WHERE user_ref = :u AND strategy_id = :s ORDER BY direction, effective_from DESC",
+    "now": "SELECT clock_timestamp()",
+    "settings": "SELECT DISTINCT ON (key) key, value, effective_from, set_by FROM public.app_settings "
+                "WHERE effective_from <= :at ORDER BY key, effective_from DESC",
     "adr247": "SELECT min(saved_at) FROM public.system_playbook_versions "
               "WHERE strategy_type = 'ic' AND reason = :reason",
 }
@@ -106,6 +111,9 @@ class Rows:
             raise NoResultFound("No row was found when one was required")
         return self.one_or_none()
 
+    def scalar_one(self) -> Any:
+        return self.one()[0]
+
     def scalar(self) -> Any:
         return self._rows[0][0] if self._rows else None
 
@@ -139,6 +147,9 @@ _TABLES: dict[str, Table] = {
     "pause": Table(f"paused_until, strategy_id AS {SID}, effective_from",
                    f"FROM public.strategy_monitor_pause WHERE user_ref = :user_ref AND strategy_id {_ANY}",
                    ("paused_until", SID, "effective_from"), f"{SID}, effective_from DESC"),
+    "watches": Table(f"direction, level, strategy_id AS {SID}, effective_from",
+                     f"FROM public.strategy_level_watch WHERE user_ref = :user_ref AND strategy_id {_ANY}",
+                     ("direction", "level", SID, "effective_from"), f"{SID}, direction, effective_from DESC"),
     "facts": Table(f"entry_spot, call_distance, put_distance, entry_atm_iv, created_at, strategy_id AS {SID}",
                    f"FROM public.strategy_entry_facts WHERE strategy_id {_ANY}",
                    ("entry_spot", "call_distance", "put_distance", "entry_atm_iv", "created_at", SID), SID),
@@ -190,6 +201,14 @@ def _first(rows: list[Any]) -> list[Any]:
     return rows[:1]  # a ``LIMIT 1`` the set-based query cannot carry per id
 
 
+def _newest_of_each(rows: list[Any]) -> list[Any]:
+    """``DISTINCT ON (direction)`` over rows already in (direction, newest first) order."""
+    seen: dict[str, Any] = {}
+    for row in rows:
+        seen.setdefault(row.direction, row)
+    return list(seen.values())
+
+
 def _marker(rows: list[Any]) -> list[Any]:
     return [(r[0],) for r in rows]  # the ``scenario_id`` (a row exists for the user's strategy, deleted or not)
 
@@ -222,6 +241,7 @@ _MATCH: dict[str, Match] = {
     norm(ORIGINAL["marker"]): Match("strategies", "id", "user_ref", _marker),
     norm(ORIGINAL["owns"]): Match("strategies", "strategy_id", "user_ref", _owned),
     norm(ORIGINAL["pause"]): Match("pause", "s", "u", _first),
+    norm(ORIGINAL["watches"]): Match("watches", "s", "u", _newest_of_each),
     norm(ORIGINAL["facts"]): Match("facts", "id", None),
     norm(ORIGINAL["baskets"]): Match("baskets", "id", None),
     norm(ORIGINAL["rule_state"]): Match("rule_state", "strategy_id", None),
@@ -234,12 +254,19 @@ _MATCH: dict[str, Match] = {
 }
 #: statements with no id that every row repeats: the first row's read answers the rest (the ADR-247 cut-off time)
 _ONCE = {norm(ORIGINAL["adr247"])}
+#: the database clock and the admin settings travel in the combined read too (no extra round trip): the check's "now"
+#: and the settings in force at it
+_NOW, _SETTINGS = norm(ORIGINAL["now"]), norm(ORIGINAL["settings"])
+_Setting = collections.namedtuple("_Setting", ["key", "value", "effective_from", "set_by"])
 
 
 def _combined_sql(tables: dict[str, Table]) -> str:
     """ONE statement: each table as an array of rows (``ROW(q.*)``, native types), in its own order."""
     parts = [f"(SELECT array_agg(ROW(q.*) ORDER BY q.{t.order.replace(', ', ', q.')}) FROM "  # noqa: S608 constants
              f"(SELECT {t.select} {t.tail}) q) AS {name}" for name, t in tables.items()]
+    parts.append("(SELECT array_agg(ROW(s.key, s.value, s.effective_from, s.set_by) ORDER BY s.key, "
+                 "s.effective_from DESC) FROM public.app_settings s) AS app_settings")
+    parts.append("clock_timestamp() AS db_now")
     return "SELECT " + ", ".join(parts)
 
 
@@ -253,6 +280,17 @@ class Prefetch:
     served: int = 0  # statements answered from memory (a measurement)
     #: statements learned at run time from the store's own public function (see ``_learn_owns``)
     learned: dict[str, Match] = field(default_factory=dict)
+    db_now: Any = None  # the database clock at the combined read; None = not held
+    settings: list[Any] | None = None  # every stored setting row, (key, newest first); None = not held
+
+
+def _in_force(rows: list[Any], at: Any) -> list[Any]:
+    """``DISTINCT ON (key) ... WHERE effective_from <= :at`` over rows already in (key, newest first) order."""
+    seen: dict[str, Any] = {}
+    for row in rows:
+        if row.effective_from <= at:
+            seen.setdefault(row.key, row)
+    return list(seen.values())
 
 
 class _Capture:
@@ -289,7 +327,8 @@ async def read_all(conn: Any, ids: list[int], user_ref: str) -> Prefetch:
     for sid in [sid for sid, rows in data["strategies"].items() if not rows]:  # not the user's (or gone): the row reads
         for per in data.values():
             per.pop(sid, None)
-    return Prefetch(user_ref, data, learned=await _learn_owns())
+    stored = [_Setting(*r) for r in row._mapping["app_settings"] or ()]
+    return Prefetch(user_ref, data, learned=await _learn_owns(), db_now=row._mapping["db_now"], settings=stored)
 
 
 def _serve_many(per: dict[int, list[Any]], asked: Any, match: Match) -> Rows | None:
@@ -308,11 +347,23 @@ def _once_key(key: str, params: Any) -> str:
     return f"{key}|{sorted(params.items()) if isinstance(params, dict) else params}"
 
 
+def _serve_request_wide(pre: Prefetch, key: str, params: Any) -> Rows | None:
+    """The database clock or the settings in force at ``params["at"]``, from the combined read; None = ask."""
+    if key == _NOW and pre.db_now is not None:
+        return Rows([(pre.db_now,)])
+    if key == _SETTINGS and pre.settings is not None and isinstance(params, dict) and params.get("at") is not None:
+        return Rows(_in_force(pre.settings, params["at"]))
+    return None
+
+
 def serve_statement(pre: Prefetch, statement: Any, params: Any) -> Rows | None:
     """The rows of ``statement`` from memory, or None when the statement, the user or an id is not one it holds."""
     key = norm(statement)
     if _once_key(key, params) in pre.once:
         return Rows(pre.once[_once_key(key, params)])
+    held = _serve_request_wide(pre, key, params)
+    if held is not None:
+        return held
     match = _MATCH.get(key) or pre.learned.get(key)
     if match is None or not isinstance(params, dict):
         return None
@@ -338,6 +389,7 @@ def install(db: Any, pre: Prefetch) -> Callable[[], None]:
         if not key.upper().startswith(("SELECT", "WITH")):  # a write: the memory may no longer be what the table holds
             pre.data.clear()
             pre.once.clear()
+            pre.db_now = pre.settings = None
         result = await real(statement, params, *args, **kwargs)
         if key in _ONCE and not args and not kwargs:
             rows = result.all()

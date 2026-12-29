@@ -37,7 +37,7 @@ from ofo.adjustment.offered import offered_now
 from ofo.checks import pnl_amount as rupee
 from ofo.checks.outcome import Met
 from ofo.checks.pnl_percent import pnl_percent
-from ofo.checks.time_of_day import ON_EXPIRY, resolve_on, time_exit_due, time_exit_parts
+from ofo.checks.time_of_day import ON_EXPIRY, passed_day, resolve_on, time_exit_due, time_exit_parts
 from ofo.engine import adjust_money
 from ofo.engine import adjust_ratios as ratios
 from ofo.engine.black_scholes import Greeks
@@ -182,6 +182,9 @@ class StrategyState:
     day_open: Decimal | None = None
     prev_close: Decimal | None = None
     adjustments_used: int | None = None
+    basket_count: int | None = None  # ADR-258 / ADR-358: the starting point's number; None = ``adjustments_used``
+    #: ADR-358: the user's "Warn again": after an adjustment nothing is held as already true (ADR-258, ADR-296)
+    warn_again: bool = False
     expiry_pnl_at_spot: Decimal | None = None  # T-02: whole-trade P&L at expiry if spot stays here
     tighten_percent: Decimal | None = None  # the due day rule's X ("Tighten every trigger by X%")
     prices_fresh: bool | None = None  # T-21: True only when the prices are fresh; None = unknown
@@ -189,6 +192,9 @@ class StrategyState:
     #: holiday list is not known for the days it needs (never assumed a session)
     carry_days: frozenset[str] | None = None
     carry: CarryFigures | None = None  # the carry check's figures; None = not computed (no carry rule due)
+    #: ADR-358 ``adjustments.missed_time_exit`` = "Stay quiet": a dated time exit whose day passed is not met. False is
+    #: the registry default ("Alert me once", ADR-351)
+    missed_exit_quiet: bool = False
     #: T-14's 1% repricing; None = not computed (live mode: ``with_gamma`` fills it in scenario mode only), so T-14
     #: answers ``T14_PENDING`` as before the formula existed
     gamma: GammaFigures | None = None
@@ -233,6 +239,8 @@ class Hit:
     beyond: tuple[str, Decimal, Decimal] | None = None
     #: D-58: T-01 only, "CE" / "PE": the side whose short is nearest spot (the tested side); None = not known
     side: str | None = None
+    #: ADR-351: T-10b only, the plan time exit's own date when it has passed; the alert's words say so
+    passed_on: datetime.date | None = None
 
 
 @dataclass(frozen=True)
@@ -655,7 +663,10 @@ def _t10b(c: _Ctx) -> Hit:
                 raise _Missing(f"{P}no_expiry_values")  # "not checked" when the trigger holds no value in ANY stage
             if not is_expiry_day(today, expiry):  # ADR-310 (2)
                 raise _Missing(f"{P}waits_expiry_day", day=expiry)
-        return Hit("T-10b", hhmm, parts[0], "ge", time_exit_due(today, hhmm, resolve_on(parts[1], expiry), parts[0]))
+        tell = not c.state.missed_exit_quiet
+        due = time_exit_due(today, hhmm, resolve_on(parts[1], expiry), parts[0], tell_missed=tell)
+        passed = passed_day(today, resolve_on(parts[1], expiry)) if tell and parts[1] != ON_EXPIRY else None
+        return Hit("T-10b", hhmm, parts[0], "ge", due, passed_on=passed)
     lim = _limit(c, "T-10b")  # no time exit in the plan: the playbook's stage value
     if not is_expiry_day(today, expiry):  # ADR-310 (2): a time exit with no date of its own acts on expiry day only
         raise _Missing(f"{P}waits_expiry_day", day=expiry)
@@ -973,6 +984,10 @@ class _Outcome:
 def _rule(c: _Ctx, rule: Mapping) -> _Outcome:
     rid = rule["id"]
     members = rule.get("any_of") or rule["all_of"]
+    # ADR-351: a passed date is met only by a rule that is the time exit alone. Inside a combined rule it would stay
+    # true for ever and hide the other members (a loss stop); ``_missed_exit_outcome`` tells it instead
+    if set(members) != {sl.TRIGGER_TIME_EXIT}:
+        c = dataclasses.replace(c, state=dataclasses.replace(c.state, missed_exit_quiet=True))
     answers = [(m, _trigger(c, m)) for m in members]
     missing = [(m, a) for m, a in answers if isinstance(a, _Missing)]
     hits = tuple(a for _, a in answers if isinstance(a, Hit))
@@ -1065,9 +1080,20 @@ def _outcomes(body: Mapping, state: StrategyState, gap_until: str) -> tuple[_Ctx
         line = _line(state, tid)
         if line is not None and line.active:
             out.append(_stop_rule(c, {"id": tid, "any_of": [tid]}, why))
+    out.extend(_missed_exit_outcome(c, why))
     out.extend(_credit_outcome(state, why))
     out.extend(_rupee_outcomes(body, state, why))
     return c, why, out
+
+
+def _missed_exit_outcome(c: _Ctx, why: str | None) -> list[_Outcome]:
+    """ADR-351: the plan's passed time exit when T-10b is only inside combined rules: one outcome of its own, added only
+    when it has something to say, so every other rule's result is untouched."""
+    rid = sl.MISSED_EXIT_RULE
+    if why is not None or rid not in sl.time_exit_rule_ids(c.body):
+        return []
+    o = _rule(c, {"id": rid, "any_of": [sl.TRIGGER_TIME_EXIT]})
+    return [o] if o.fired and any(h.passed_on is not None for h in o.hits) else []
 
 
 def _without_t06(body: Mapping) -> dict:
@@ -1249,7 +1275,7 @@ def evaluate(body: Mapping, state: StrategyState, memory: Mapping[str, Mapping[s
                 values.append(rv)
         else:
             lead = next((h for h in o.hits if h.trigger_id == o.lead), o.hits[0])
-            if mem["held_at_entry"] and not mem["seen_clear"] and o.rule_id not in never:
+            if mem["held_at_entry"] and not mem["seen_clear"] and o.rule_id not in never and not _speaks_again(state):
                 results.append(AlreadyTrue(o.rule_id, lead.trigger_id, lead.value, lead.threshold, cmp=lead.cmp,
                                                beyond=lead.beyond, after=_after(state)))
             else:
@@ -1365,9 +1391,17 @@ def _credit_line_of(state: StrategyState) -> sl.StopInForce | None:
     return next((x for x in (state.stops.lines if state.stops is not None else ()) if x.kind == sl.STOP_CREDIT), None)
 
 
+def _speaks_again(state: StrategyState) -> bool:
+    """ADR-358: the user chose "Warn again" and the trade has a basket after its entry (a part exit that is not counted
+    as an adjustment is one too); at the entry F-71 holds for everyone."""
+    baskets = state.basket_count if state.basket_count is not None else state.adjustments_used
+    return state.warn_again and bool(baskets)
+
+
 def _after(state: StrategyState) -> int:
     """The adjustment basket a held rule's starting point belongs to (ADR-258 wording); 0 = the entry or unread."""
-    n = state.adjustments_used
+    # ADR-358: the basket number (as the rule memory's starting point): a part exit that does not count is a basket too
+    n = state.adjustments_used if state.basket_count is None else state.basket_count
     return n if isinstance(n, int) and not isinstance(n, bool) and n > 0 else 0
 
 
@@ -1553,7 +1587,7 @@ def exit_inputs(body: Mapping | None, guards: Mapping | None, state: StrategySta
     if parts is None:
         return ExitInputs(t09, None, state.hhmm)
     on = None if parts[1] == ON_EXPIRY else resolve_on(parts[1], None)
-    return ExitInputs(t09, parts[0], state.hhmm, on)
+    return ExitInputs(t09, parts[0], state.hhmm, on, state.missed_exit_quiet)
 
 
 def _add_day_rules(body: Mapping, state: StrategyState, why: str | None, stage_name: str | None,  # noqa: PLR0913
@@ -1812,7 +1846,8 @@ def _add_situation_rules(body: Mapping, state: StrategyState, why: str | None, s
             mem = new[d.rule_id]
         if not hit.fired and mem is not None:
             mem["seen_clear"] = True
-        if hit.fired and mem is not None and mem["held_at_entry"] and not mem["seen_clear"]:
+        held = mem is not None and mem["held_at_entry"] and not mem["seen_clear"] and not _speaks_again(state)
+        if hit.fired and held:
             results.append(AlreadyTrue(d.rule_id, d.rule_id, hit.value, hit.threshold, cmp=hit.cmp))
             continue
         if hit.fired:
