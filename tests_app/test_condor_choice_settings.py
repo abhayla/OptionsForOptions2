@@ -41,7 +41,8 @@ NEW = {  # key -> the default (ADR-358)
 BUILT = {"adjustments.entry_quiet_minutes", "adjustments.part_exit_counts",
          "adjustments.side_closed",
          "adjustments.reached_stop_watch", "adjustments.missed_time_exit",  # the last built by ADR-351
-         "adjustments.attach_active_playbook"}
+         "adjustments.attach_active_playbook",
+         "adjustments.stop_closes_wing"}  # test_stop_closes_wing.py
 
 
 def _offer(monkeypatch, key: str) -> None:

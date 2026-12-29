@@ -875,7 +875,7 @@
      "labelFrom": "attr",
      "ariaLabel": "",
      "testid": "ce-above",
-     "source": "frontend/src/components/strategy/PaperStops.vue:313",
+     "source": "frontend/src/components/strategy/PaperStops.vue:325",
      "type": "text",
      "component": "components/strategy/PaperStops.vue"
     },
@@ -887,7 +887,7 @@
      "labelFrom": "attr",
      "ariaLabel": "",
      "testid": "ce-below",
-     "source": "frontend/src/components/strategy/PaperStops.vue:314",
+     "source": "frontend/src/components/strategy/PaperStops.vue:326",
      "type": "text",
      "component": "components/strategy/PaperStops.vue"
     },
@@ -899,7 +899,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "ce-save",
-     "source": "frontend/src/components/strategy/PaperStops.vue:315",
+     "source": "frontend/src/components/strategy/PaperStops.vue:327",
      "handlers": [
       "click"
      ],
@@ -914,7 +914,7 @@
      "labelFrom": "text",
      "ariaLabel": "`Stop direction for ${l.label}`",
      "testid": "``stop-direction-${l.index}``",
-     "source": "frontend/src/components/strategy/PaperStops.vue:325",
+     "source": "frontend/src/components/strategy/PaperStops.vue:337",
      "component": "components/strategy/PaperStops.vue"
     },
     {
@@ -925,34 +925,31 @@
      "labelFrom": "aria-label",
      "ariaLabel": "`Stop price for ${l.label}`",
      "testid": "``stop-level-${l.index}``",
-     "source": "frontend/src/components/strategy/PaperStops.vue:329",
+     "source": "frontend/src/components/strategy/PaperStops.vue:341",
      "type": "text",
      "component": "components/strategy/PaperStops.vue"
     },
     {
      "id": "SHARED-57",
-     "kind": "button",
-     "tag": "button",
-     "label": "{{busy ? 'Saving...' : 'Save'}}",
-     "labelFrom": "text",
+     "kind": "field",
+     "tag": "input",
+     "label": "{{wingOf(l).label}}",
+     "labelFrom": "attr",
      "ariaLabel": "",
-     "testid": "``stop-save-${l.index}``",
-     "source": "frontend/src/components/strategy/PaperStops.vue:332",
-     "handlers": [
-      "click"
-     ],
-     "type": "button",
+     "testid": "``stop-wing-box-${l.index}``",
+     "source": "frontend/src/components/strategy/PaperStops.vue:344",
+     "type": "checkbox",
      "component": "components/strategy/PaperStops.vue"
     },
     {
      "id": "SHARED-58",
      "kind": "button",
      "tag": "button",
-     "label": "Cancel",
+     "label": "{{busy ? 'Saving...' : 'Save'}}",
      "labelFrom": "text",
      "ariaLabel": "",
-     "testid": "``trigger-cancel-${t.id}``",
-     "source": "frontend/src/components/strategy/PaperStops.vue:363",
+     "testid": "``stop-save-${l.index}``",
+     "source": "frontend/src/components/strategy/PaperStops.vue:345",
      "handlers": [
       "click"
      ],
@@ -963,11 +960,11 @@
      "id": "SHARED-59",
      "kind": "button",
      "tag": "button",
-     "label": "Keep this level",
+     "label": "Cancel",
      "labelFrom": "text",
      "ariaLabel": "",
-     "testid": "``trigger-keep-${t.id}``",
-     "source": "frontend/src/components/strategy/PaperStops.vue:366",
+     "testid": "``trigger-cancel-${t.id}``",
+     "source": "frontend/src/components/strategy/PaperStops.vue:377",
      "handlers": [
       "click"
      ],
@@ -976,6 +973,21 @@
     },
     {
      "id": "SHARED-60",
+     "kind": "button",
+     "tag": "button",
+     "label": "Keep this level",
+     "labelFrom": "text",
+     "ariaLabel": "",
+     "testid": "``trigger-keep-${t.id}``",
+     "source": "frontend/src/components/strategy/PaperStops.vue:380",
+     "handlers": [
+      "click"
+     ],
+     "type": "button",
+     "component": "components/strategy/PaperStops.vue"
+    },
+    {
+     "id": "SHARED-61",
      "kind": "button",
      "tag": "button",
      "label": "{{PLAN_BUTTON_LABEL}}",
@@ -990,7 +1002,7 @@
      "component": "components/strategy/PlanDoor.vue"
     },
     {
-     "id": "SHARED-61",
+     "id": "SHARED-62",
      "kind": "dialog",
      "tag": "Modal",
      "label": "{{leave.question.value ? leaveQuestion(leave.question.value.count, leave.question.value.pending) : ''}} Stay Leave",
@@ -1001,7 +1013,7 @@
      "component": "components/strategy/LeaveBuilderDialog.vue"
     },
     {
-     "id": "SHARED-62",
+     "id": "SHARED-63",
      "kind": "button",
      "tag": "button",
      "label": "Stay",
@@ -1016,7 +1028,7 @@
      "component": "components/strategy/LeaveBuilderDialog.vue"
     },
     {
-     "id": "SHARED-63",
+     "id": "SHARED-64",
      "kind": "button",
      "tag": "button",
      "label": "Leave",
@@ -1031,7 +1043,7 @@
      "component": "components/strategy/LeaveBuilderDialog.vue"
     },
     {
-     "id": "SHARED-64",
+     "id": "SHARED-65",
      "kind": "button",
      "tag": "button",
      "label": "Check with Zerodha",
@@ -3520,7 +3532,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "``rm-group-${g.key}``",
-     "source": "frontend/src/components/strategy/ReadyMadePanel.vue:127",
+     "source": "frontend/src/components/strategy/ReadyMadePanel.vue:129",
      "handlers": [
       "click"
      ],
@@ -3535,7 +3547,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "rm-expiry",
-     "source": "frontend/src/components/strategy/ReadyMadePanel.vue:134",
+     "source": "frontend/src/components/strategy/ReadyMadePanel.vue:136",
      "component": "components/strategy/ReadyMadePanel.vue"
     },
     {
@@ -3546,7 +3558,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "rm-learn-link",
-     "source": "frontend/src/components/strategy/ReadyMadePanel.vue:140",
+     "source": "frontend/src/components/strategy/ReadyMadePanel.vue:142",
      "to": "LEARN_PATH",
      "component": "components/strategy/ReadyMadePanel.vue"
     },
@@ -3558,7 +3570,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "``rm-template-${t.id}``",
-     "source": "frontend/src/components/strategy/ReadyMadePanel.vue:143",
+     "source": "frontend/src/components/strategy/ReadyMadePanel.vue:145",
      "handlers": [
       "click"
      ],
@@ -3573,7 +3585,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "rm-replace",
-     "source": "frontend/src/components/strategy/ReadyMadePanel.vue:154",
+     "source": "frontend/src/components/strategy/ReadyMadePanel.vue:156",
      "component": "components/strategy/ReadyMadePanel.vue"
     },
     {
@@ -3584,7 +3596,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "rm-replace-yes",
-     "source": "frontend/src/components/strategy/ReadyMadePanel.vue:156",
+     "source": "frontend/src/components/strategy/ReadyMadePanel.vue:158",
      "handlers": [
       "click"
      ],
@@ -3599,7 +3611,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "rm-replace-no",
-     "source": "frontend/src/components/strategy/ReadyMadePanel.vue:157",
+     "source": "frontend/src/components/strategy/ReadyMadePanel.vue:159",
      "handlers": [
       "click"
      ],

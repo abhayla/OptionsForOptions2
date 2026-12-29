@@ -4,10 +4,9 @@
 
 One line per decision, requirement and spec section. Read it before asking the owner anything; cite the ids you rely on in a `Spec basis:` line, or write `Spec basis: none (searched: <terms>)`.
 
-## Decisions (349)
+## Decisions (350)
 
-- Older decisions: 309 rows, ADR-1..ADR-322 (oldest first). Read spec/decisions/*.md, or find one by meaning: python tools/spec_similar.py . "<text>"
-- ADR-323 2026-11-25: PENDING OWNER READ. [Refines ADR-309 (1) (D-31), ADR-299 (D-28), ADR-3…]
+- Older decisions: 310 rows, ADR-1..ADR-323 (oldest first). Read spec/decisions/*.md, or find one by meaning: python tools/spec_similar.py . "<text>"
 - ADR-324 2026-11-25: PENDING OWNER READ. [Refines REQ-109 AC-5 (header totals), ADR-311 (th…]
 - ADR-325 2026-11-25: PENDING OWNER READ. [Refines REQ-109 AC-5 (Today figure), REQ-029 AC-2…]
 - ADR-326 2026-11-25: Owner answers, 25 Nov 2026: Q2 to Q6 answered one at a time with the question tool in the GC-ICLIVE… [Amends ADR-015 Q182 and REQ-049 AC-5 (24-hour tim…]
@@ -29,6 +28,7 @@ One line per decision, requirement and spec section. Read it before asking the o
 - ADR-342 2026-12-23: Built as proposed (issue #777). [Amends ADR-330 (44).]
 - ADR-343 2026-12-23: Built as proposed (issue #840). [Adds to ADR-335.]
 - ADR-344 2026-12-23: Built as proposed (issue #801). [Refines ADR-256 and ADR-330 (55).]
+- ADR-345 2026-12-24: PROPOSED. [Fills the details ADR-257 leaves open.]
 - ADR-346 2026-12-23: (1) Max Profit stays signed and after charges (ADR-082 (2), ADR-263); no figure changes. [extends ADR-082, ADR-263, ADR-320, ADR-338]
 - ADR-347 2026-12-23: The first line of the leg-stop warning (ADR-330 (55)) reads "the sold <leg> is left without protect… [extends ADR-330 (55)]
 - ADR-348 2026-12-24: PENDING OWNER READ. [Extends ADR-240 (3) and ADR-280 (1) to a position…]
