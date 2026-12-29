@@ -62,8 +62,9 @@ def _not_today(v: RuleValue, body: Any, guard: tuple[str, str] | None,
     """Why a checked, unfired rule still cannot run today: its time exit has a date of its own that is not today, or a
     time (the plan's, else the playbook's) that is not before the close. In an any_of rule another member can still fire
     it; in an all_of rule nothing can."""
-    if v.fired:
-        return None
+    fired = [h for h in v.hits if h.fired]
+    if v.fired and not (fired and all(h.passed_on is not None for h in fired)):
+        return None  # a fire of a passed day (ADR-351's one missed alert) is judged below: that day never comes back
     members = {h.trigger_id for h in v.hits} or {v.trigger_id}
     if sl.TRIGGER_TIME_EXIT not in members or (len(members) > 1 and "all_of" not in _rule_of(body, v.rule_id)):
         return None

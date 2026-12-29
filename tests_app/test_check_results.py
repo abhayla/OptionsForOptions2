@@ -314,3 +314,14 @@ async def test_the_workers_listing_and_the_screens_reads_give_one_fingerprint(ap
                                rates=watched.charge_rates, **common)
     screen = store.fingerprint(resolved=resolved, tracked=tracked, entry_facts=facts, rates=rates, **common)
     assert resolved.body is not None and worker == screen
+
+
+async def test_the_passed_day_of_a_time_exit_reads_back(bus):
+    """ADR-351 / ADR-362 (6): the plan watch words a stored check from it, so a stored check keeps it."""
+    hit = pe.Hit("T-10b", "11:40", "15:15", "ge", True, passed_on=datetime.date(2026, 11, 5))
+    ev = dataclasses.replace(_evaluation(), results=(pe.Flag("T-10b", "T-10b", "Middle", "11:40", "15:15", "ge", (hit,)),),
+                             values=(pe.RuleValue("T-10b", "T-10b", "11:40", "15:15", "ge", True, hits=(hit,)),))
+    assert await store.write(bus, SID, at=AT, every=EVERY, fingerprint=STAMP, evaluation=ev, state=_state()) is True
+    got = await store.read(bus, SID, AT, STAMP)
+    assert got is not None
+    assert got.evaluation.results[0].members[0].passed_on == got.evaluation.values[0].hits[0].passed_on == hit.passed_on

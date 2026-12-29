@@ -121,3 +121,12 @@ def test_a_two_expiry_trades_time_exit_is_an_exit_that_can_run_under_its_legs_ow
     ev = pe.evaluate(body, state_of(legs, 25000, now), {}, None, gap_until=GAP)
     rows = xn.exits_now(body, ev, now.date())
     assert [(x.rule_id, x.code) for x in rows] == [(f"T-10b.x2611{day:02d}", None)]
+
+
+def test_a_passed_time_exit_that_gives_its_one_missed_alert_is_still_no_exit_that_can_run():
+    """ADR-351 fires the dated time exit once after its day passed unseen; ADR-362 (6): a passed day never comes back,
+    so the trade does not read watched on it."""
+    hit = Hit("T-10b", "11:40", "15:15", "ge", True, passed_on=datetime.date(2026, 11, 3))
+    body = _body(*_one("T-10b"), time_exit={"at": "15:15", "on": "2026-11-03"})
+    (row,) = xn.exits_now(body, _ev(values=[_val("T-10b", hit, fired=True)]), TODAY)
+    assert (row.code, row.slots) == (xn.DAY_PASSED, (("day", datetime.date(2026, 11, 3)),))
