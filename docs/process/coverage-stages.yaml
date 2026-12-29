@@ -502,6 +502,8 @@ decisions:
   ADR-336: S6.7         # owner 24 Dec: other held stops keep watching after a reached one; each alert its own line
   ADR-346: S6.7       # a Max Profit not above zero shows its reason (#713, owner 24 Dec)
   ADR-347: S6.7       # the stop warning says how many lots are left without protection (#825, owner 24 Dec)
+  ADR-367: S6.7         # proposed: an unreadable plan never refuses a paper order that only reduces (#938)
+  ADR-368: S6.7         # proposed: panel read failures and a fired stop line after a plan save (#919)
   ADR-354: 4b           # the rest of the placed Max Loss: review, switch off, charges not priced, sentences (#959, owner 24 Dec)
   ADR-342: S6.7         # owner 24 Dec: an exit on a contract no longer listed says it cannot run (#777)
   ADR-343: S6.7         # owner 24 Dec: a leg stop on the profit side is saved with a warning (#840)

@@ -14,6 +14,7 @@ from http import HTTPStatus
 
 import pytest
 from ofo_app import paper_limit, paper_store, playbook_store
+from ofo_app.routes.adjustment import get_tracked_reader
 from sqlalchemy import text
 from test_strategy_store import _client
 from test_strategy_tracking import _setup
@@ -107,18 +108,82 @@ async def test_the_entry_batch_is_not_an_adjustment(db):
     assert reply.status_code == HTTPStatus.CREATED, reply.text
 
 
-async def test_a_plan_that_cannot_be_read_refuses_the_adjustment_by_name(db, monkeypatch):
-    app, stored, ids = await _book(db, max_adjustments=2)
-
+def _break_the_plan_read(monkeypatch) -> None:
     async def broken(*_a, **_k):
         raise RuntimeError("store down")
     monkeypatch.setattr(paper_limit, "_plan_body", broken)
+
+
+def _break_the_history_read(monkeypatch) -> None:
+    from ofo_app import adjustment_readers  # noqa: PLC0415 - it imports the route layer
+    monkeypatch.setattr(adjustment_readers, "history_count", lambda *_a: None)
+
+
+UNREAD = [_break_the_plan_read, _break_the_history_read]
+
+
+@pytest.mark.parametrize("break_read", UNREAD)
+@pytest.mark.parametrize("batch", ["open", "exit and open"])
+async def test_an_unreadable_plan_or_history_refuses_an_opening_batch_by_name(db, monkeypatch, break_read, batch):
+    app, stored, ids = await _book(db, max_adjustments=2)
+    orders = [_open(ids[0], "SELL")] if batch == "open" else [_post(ids[2], "BUY"), _open(ids[0], "SELL")]
+    break_read(monkeypatch)
     before = await _count(db, stored.id)
     async with _client(app) as c:
-        reply = await c.post(f"/paper/strategies/{stored.id}/orders", json={"orders": [_post(ids[2], "BUY")]})
+        reply = await c.post(f"/paper/strategies/{stored.id}/orders", json={"orders": orders})
     assert reply.status_code == HTTPStatus.UNPROCESSABLE_ENTITY, reply.text
     assert "could not be read" in reply.text
     assert await _count(db, stored.id) == before
+
+
+@pytest.mark.parametrize("break_read", UNREAD)
+async def test_an_unreadable_plan_or_history_never_refuses_a_partial_exit(db, monkeypatch, break_read):
+    """#938: a batch of reducing orders only cuts risk; nothing the limit reads can refuse it."""
+    app, stored, ids = await _book(db, max_adjustments=2)
+    break_read(monkeypatch)
+    before = await _count(db, stored.id)
+    async with _client(app) as c:
+        reply = await c.post(f"/paper/strategies/{stored.id}/orders", json={"orders": [_post(ids[2], "BUY")]})
+    assert reply.status_code == HTTPStatus.CREATED, reply.text
+    assert await _count(db, stored.id) == before + 1
+
+
+@pytest.mark.parametrize("break_read", UNREAD)
+async def test_an_unreadable_plan_or_history_never_refuses_a_one_leg_tracking_exit(db, monkeypatch, break_read):
+    app, stored, _ids = await _book(db, max_adjustments=2)
+    break_read(monkeypatch)
+    before = await _count(db, stored.id)
+    async with _client(app) as c:
+        reply = await c.post(f"/strategies/{stored.id}/tracking/exit", json={"legs": [2]})
+    assert reply.status_code == HTTPStatus.OK, reply.text
+    assert await _count(db, stored.id) == before + 1
+
+
+def _fail_the_plan_sql(monkeypatch, app, db) -> None:
+    monkeypatch.setattr(playbook_store, "_SELECT_PLAN", text(
+        "SELECT * FROM public.no_such_table WHERE a = :strategy_id AND b = :user_ref"))
+
+
+def _fail_the_position_sql(monkeypatch, app, db) -> None:
+    async def reader(*_a):
+        await db.execute(text("SELECT * FROM public.no_such_table"))
+    app.dependency_overrides[get_tracked_reader] = lambda: reader
+
+
+@pytest.mark.parametrize("fail_sql", [_fail_the_plan_sql, _fail_the_position_sql])
+@pytest.mark.parametrize("door", ["orders", "tracking exit"])
+async def test_a_failing_sql_read_never_refuses_a_partial_exit(db, monkeypatch, door, fail_sql):
+    """A failed statement aborts the transaction: a read the exit does not need must never run before its write."""
+    app, stored, ids = await _book(db, max_adjustments=2)
+    fail_sql(monkeypatch, app, db)
+    before = await _count(db, stored.id)
+    async with _client(app) as c:
+        if door == "orders":
+            reply = await c.post(f"/paper/strategies/{stored.id}/orders", json={"orders": [_post(ids[2], "BUY")]})
+        else:
+            reply = await c.post(f"/strategies/{stored.id}/tracking/exit", json={"legs": [2]})
+    assert reply.status_code == (HTTPStatus.CREATED if door == "orders" else HTTPStatus.OK), reply.text
+    assert await _count(db, stored.id) == before + 1
 
 
 async def test_no_plan_uses_the_playbook_default_the_plan_sheet_prefills(db, monkeypatch):
