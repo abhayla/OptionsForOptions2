@@ -71,3 +71,5 @@ async def test_the_plan_reply_says_it_and_a_stated_margin_or_a_working_line_remo
     monkeypatch.setattr(route, "current_margin", stated)
     status, out = await _call("GET", _plan_path(sid))
     assert status == OK and out["no_stop_words"] is None
+    status, saved = await _call("POST", _plan_path(sid), json={"playbook_id": out["prefill"]["playbook_id"]})
+    assert status == OK and saved["no_stop_words"] is None, saved

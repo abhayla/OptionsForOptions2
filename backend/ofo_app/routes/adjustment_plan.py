@@ -803,7 +803,8 @@ async def _with_margin(out: AdjustmentPlanOut, margin_waits: list[bool], margin_
     if margin_waits and market is not None:
         value, _unreadable = check.margin_in(await current_margin(margin_of, tracked, market))
         if value is not None and value > 0:
-            return out.model_copy(update={"no_stop_words": None})
+            kept = {name: value for name, value in out if name in out.model_fields_set}  # model_copy is refused
+            return AdjustmentPlanOut.model_validate(kept | {"no_stop_words": None})
     return out
 
 
