@@ -15,6 +15,7 @@ vi.mock('@/services/api', async (importActual) => {
     get: (url) => {
       if (url === '/strategies') return Promise.resolve({ data: { strategies: [{ id: 48, underlying: 'NIFTY', position_kind: 'real' }] } })
       if (url === '/paper/strategies') return Promise.resolve({ data: { strategies: [], totals: null, answered_at: '2026-11-28T10:00:00Z' } })
+      if (url === '/paper/strategies/48/open-units') return Promise.resolve({ data: { legs: [{ contract_id: 1001, units: -65 }] } })
       if (url.endsWith('/triggers')) return Promise.resolve({ data: { triggers: [] } })
       if (url === '/market/exit-state') return Promise.resolve({ data: { closed: false, sentence: null, next_open_at: null } })
       return Promise.reject({ status: 404, parts: null })

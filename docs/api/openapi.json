@@ -8106,6 +8106,43 @@
         "title": "OpenInterestOut",
         "type": "object"
       },
+      "OpenLegOut": {
+        "additionalProperties": false,
+        "properties": {
+          "contract_id": {
+            "title": "Contract Id",
+            "type": "integer"
+          },
+          "units": {
+            "title": "Units",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "contract_id",
+          "units"
+        ],
+        "title": "OpenLegOut",
+        "type": "object"
+      },
+      "OpenUnitsOut": {
+        "additionalProperties": false,
+        "description": "#731: what a position with no paper book (a sent basket) still has open by the user's records, per contract,\nsigned (sold negative). The exit box offers these lots and sends them back with the exit.",
+        "properties": {
+          "legs": {
+            "items": {
+              "$ref": "#/components/schemas/OpenLegOut"
+            },
+            "title": "Legs",
+            "type": "array"
+          }
+        },
+        "required": [
+          "legs"
+        ],
+        "title": "OpenUnitsOut",
+        "type": "object"
+      },
       "OpportunityOut": {
         "additionalProperties": false,
         "properties": {
@@ -24071,6 +24108,45 @@
           }
         },
         "summary": "Paper Leg Stop Risk"
+      }
+    },
+    "/paper/strategies/{strategy_id}/open-units": {
+      "get": {
+        "operationId": "paper_open_units_paper_strategies__strategy_id__open_units_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "strategy_id",
+            "required": true,
+            "schema": {
+              "title": "Strategy Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OpenUnitsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Paper Open Units"
       }
     },
     "/paper/strategies/{strategy_id}/orders": {
