@@ -988,6 +988,11 @@ def _rule(c: _Ctx, rule: Mapping) -> _Outcome:
     return _Outcome(rid, members[0], hits)
 
 
+def rules_using(body: Mapping, trigger_id: str) -> frozenset[str]:
+    """The ids of the plan's rules with ``trigger_id`` among their members."""
+    return frozenset(r["id"] for r in body.get("rules", ()) if trigger_id in (r.get("any_of") or r.get("all_of") or ()))
+
+
 def _context(body: Mapping, state: StrategyState) -> _Ctx:
     stage = None if state.days_left is None else stage_of(body, state.expiry_kind, state.days_left)
     name = None if stage is None else body["stages"][state.expiry_kind][stage]["name"]

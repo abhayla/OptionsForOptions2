@@ -16,7 +16,7 @@ for the 5 minutes after entry (``entry_period_end``) and is then raised if still
 """
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from dataclasses import dataclass, field, replace
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal
@@ -500,21 +500,45 @@ def pause(state: GateState, at: datetime) -> GateState:
     return replace(state, rules=rules, paused_at=latest)
 
 
-def limit_changed(state: GateState, rule_id: str | None = None) -> GateState:
-    """Issue 1013: the level or limit of ``rule_id`` (None = every rule) is no longer the one its samples were taken
-    against (a watched level moved or removed, a changed setting). Its candle sample and held episode are dropped, so
-    no close is ever confirmed against the old limit; the next check samples against the new one. A record stays,
-    except a watched level's record with no stored id: it was confirmed on the old level and never written."""
+def limit_changed(state: GateState, rule_ids: Collection[str]) -> GateState:
+    """Issue 1013: the level or limit of each of ``rule_ids`` is no longer the one its samples were taken against (a
+    watched level moved or removed, a changed setting). Its candle sample and held episode are dropped, so no close is
+    ever confirmed against the old limit; the next check samples against the new one. A record stays, except a watched
+    level's record with no stored id: it was confirmed on the old level and never written."""
     rules = []
     for rid, rule in state.rules:
         kept = rule
-        if rule_id is None or rid == rule_id:
+        if rid in rule_ids:
             rec = rule.record
             if rec is not None and rec.record_id is None and rid.startswith(level_watch.RULE_PREFIX):
                 rec = None
             kept = replace(rule, pending=None, hold=None, record=rec)
         rules.append((rid, kept))
     return replace(state, rules=tuple(rules))
+
+
+def unwritten(state: GateState, event: Event) -> GateState:
+    """Issue 1013: the writer dropped ``event`` (its level was no longer watched), so the gate forgets what it kept
+    for it: the record it opened (and its count of the day), the step it escalated, or the held episode. The rule can
+    then alert again, e.g. when the watch is set back before the next re-read. A stored record is never touched."""
+    rule = state.rule(event.rule_id)
+    rec, hold = rule.record, rule.hold
+    if isinstance(event, Held):
+        if hold is None or (hold.reason, hold.level) != (event.reason, event.level):
+            return state
+        return state.with_rule(event.rule_id, replace(rule, hold=None))
+    if rec is None:
+        return state
+    if isinstance(event, Escalated):
+        if rec.level != event.level:
+            return state
+        return state.with_rule(event.rule_id, replace(rule, record=replace(rec, level=event.level - 1)))
+    if not isinstance(event, Opened) or rec.record_id is not None or rec.at != event.at:
+        return state
+    counted = state.day == event.at.date() and not cap_exempt(event.rule_id,
+                                                             plan_exit=is_plan_exit_rule(event.rule_id))
+    state = state.with_rule(event.rule_id, replace(rule, record=None, cleared=False))
+    return replace(state, opened_today=max(state.opened_today - 1, 0)) if counted else state
 
 
 def dismiss(state: GateState, rule_id: str, record_id: int | None = None) -> GateState:

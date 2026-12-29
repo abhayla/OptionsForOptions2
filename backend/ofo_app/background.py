@@ -85,9 +85,10 @@ One cycle (``Worker.cycle``), each step with its answer state:
    ``gate_readings`` like every other rule, so the gate is the one writer (one record per crossing episode, re-armed
    at a false close). No spot / withheld -> no reading. A watch set or cleared takes effect at the next rebuild.
    Issue 1013: a rule whose
-   limit changed loses its candle sample before any close (``_on_current_limits``), and the writer confirms a watch
-   crossing against the level stored at that moment (``_on_current_levels``), so a moved or removed level never
-   alerts before the re-read.
+   limit changed loses its candle sample before any close (``_on_current_limits``), and the writer confirms a watched
+   level's crossing (the watch rule or T-20) against the level stored at that moment (``_on_current_levels``), so a
+   moved or removed level never alerts before the re-read; the gate forgets a crossing the writer dropped. A failed
+   read of the watches holds back only those crossings.
    One strategy's error is logged with its id and does not stop the others
    (REQ-115 AC-9).
 
@@ -963,24 +964,73 @@ def _trigger_of_kind(rule_id: str, trigger: str | None) -> str:
     return rule_id if rule_id.startswith(level_watch.RULE_PREFIX) else trigger or rule_id
 
 
-async def _on_current_levels(db: Any, w: Watched, events: tuple) -> tuple:
-    """Issue 1013: a watched level moved or removed after the check that took the sample, and not yet re-read by the
-    worker, never alerts: each watch crossing is confirmed against the level stored NOW, in the writing transaction.
-    (A Lapsed / TrueAgain raises nothing and passes through.)"""
-    def crossing(e: Any) -> bool:
-        return isinstance(e, (alert_gate.Opened, alert_gate.Escalated, alert_gate.Held)) \
-            and e.rule_id.startswith(level_watch.RULE_PREFIX)
+class Applied(dict):
+    """``DbGateStore.apply``'s answer: rule id -> id of each alert raised; ``dropped``: events never written because
+    their level is no longer watched; ``retry``: events not written because the watches could not be read."""
 
-    if not any(crossing(e) for e in events):
-        return events
+    dropped: tuple = ()
+    retry: tuple = ()
+
+
+_CROSSINGS = (alert_gate.Opened, alert_gate.Escalated, alert_gate.Held)
+
+
+def _reads_watches(e: Any) -> bool:
+    """A crossing that a watched level made: a watch rule's own, or a rule whose trigger T-20 fired."""
+    if not isinstance(e, _CROSSINGS):
+        return False
+    if e.rule_id.startswith(level_watch.RULE_PREFIX):
+        return True
+    return any(h.fired and h.trigger_id == "T-20" for h in _sample_hits(e))
+
+
+def _sample_hits(e: Any) -> tuple:
+    ctx = e.sample
+    values = ctx.evaluation.values if isinstance(ctx, GateContext) else ()
+    return next((v.hits for v in values if v.rule_id == e.rule_id), ())
+
+
+def _still_watched(e: Any, now: Mapping[str, Decimal]) -> bool:
+    """Is the level ``e`` crossed still stored? A T-20 rule stands while one level its sample had reached is, and an
+    any-of rule also while another of its triggers fired."""
+    if e.rule_id.startswith(level_watch.RULE_PREFIX):
+        return now.get(e.rule_id) == e.shown_threshold
+    ctx = e.sample
+    if any(r["id"] == e.rule_id and "any_of" in r for r in ctx.watched.body.get("rules", ())) \
+            and any(h.fired and h.trigger_id != "T-20" for h in _sample_hits(e)):
+        return True
+    return any(level_watch.answer(x, ctx.state.spot) and now.get(level_watch.rule_id(x.direction)) == x.level
+               for x in ctx.state.watches)
+
+
+async def _on_current_levels(db: Any, w: Watched, events: tuple) -> tuple[tuple, tuple, tuple]:
+    """Issue 1013: a watched level moved or removed after the check that took the sample, and not yet re-read by the
+    worker, never alerts: each crossing of a watched level is confirmed against the level stored NOW, in the writing
+    transaction. -> (to write, dropped, to retry). A failed read (inside its own savepoint) holds back only those
+    crossings and the later events of their rules. (A Lapsed / TrueAgain raises nothing and passes through.)"""
+    watched = tuple(e for e in events if _reads_watches(e))
+    if not watched:
+        return events, (), ()
     from ofo_app import strategy_level_watch_store  # noqa: PLC0415 - database layer at run time
-    now = {level_watch.rule_id(x.direction): x.level
-           for x in await strategy_level_watch_store.watches_of(db, w.user_ref, w.strategy_id)}
-    kept = tuple(e for e in events if not crossing(e) or now.get(e.rule_id) == e.shown_threshold)
-    if len(kept) != len(events):
+    try:
+        async with db.begin_nested():
+            stored = await strategy_level_watch_store.watches_of(db, w.user_ref, w.strategy_id)
+    except Exception as exc:  # noqa: BLE001 - contained: the other alerts are written, these are retried
+        log.warning("background: strategy %s: the level watches could not be read (%s); its watch alerts are retried",
+                    w.strategy_id, type(exc).__name__)
+        held_rules: set[str] = set()
+        keep, retry = [], []
+        for e in events:
+            if _reads_watches(e):
+                held_rules.add(e.rule_id)
+            (retry if e.rule_id in held_rules else keep).append(e)
+        return tuple(keep), (), tuple(retry)
+    now = {level_watch.rule_id(x.direction): x.level for x in stored}
+    dropped = tuple(e for e in watched if not _still_watched(e, now))
+    if dropped:
         log.info("background: strategy %s: a watched level changed before its crossing was written; no alert",
                  w.strategy_id)
-    return kept
+    return tuple(e for e in events if not any(e is d for d in dropped)), dropped, ()
 
 
 class DbGateStore:
@@ -1004,7 +1054,7 @@ class DbGateStore:
             memory = await playbook_store.rule_states(db, w.user_ref, w.strategy_id)
         return GateLoad(rows, held, pin.style, until, watches, memory)
 
-    async def apply(self, w: Watched, events: Iterable[alert_gate.Event]) -> dict[str, int]:
+    async def apply(self, w: Watched, events: Iterable[alert_gate.Event]) -> Applied:
         """The gate's events in ONE transaction, every write through ``actionable_alerts`` (ADR-330: the one module);
         rule id -> id of each alert raised. A closed candle that clears the line (Lapsed) only notes "no longer true
         since" on the open alert: it stays in Active until the user answers (ADR-330 (3)). A worse close
@@ -1016,14 +1066,14 @@ class DbGateStore:
         from ofo_app import actionable_alerts, playbook_store  # noqa: PLC0415 - database layer at run time
         from ofo_app.db import get_sessionmaker  # noqa: PLC0415
         source = playbook_store.SOURCE_SYSTEM if w.is_system else playbook_store.SOURCE_OWN
-        opened: dict[str, int] = {}
+        opened = Applied()
         events = tuple(events)
         async with get_sessionmaker()() as db:
             # TR-006: the worker's list can still hold a trade that was just exited. Asked (and share-locked) FIRST, so
             # the whole step waits for a running exit and takes no lock in the other order
             if await actionable_alerts.trade_closed(db, w.user_ref, w.strategy_id):
                 return opened
-            events = await _on_current_levels(db, w, events)
+            events, opened.dropped, opened.retry = await _on_current_levels(db, w, events)
             for e in events:
                 if isinstance(e, alert_gate.Lapsed) and e.rule_id.startswith(level_watch.RULE_PREFIX):
                     # ADR-242 (3): the level cleared at a close: that episode's watch record closes (lapsed)
@@ -2093,11 +2143,16 @@ class Worker:
         self._gate_limits[sid] = current
         if before is None or before == current:
             return state
-        if before[1] != current[1]:
-            state = alert_gate.limit_changed(state)
-        for rule_id in before[0].keys() | current[0].keys():
-            if before[0].get(rule_id) != current[0].get(rule_id):
-                state = alert_gate.limit_changed(state, rule_id)
+        (levels, settings), (new_levels, new_settings) = before, current
+        changed: set[str] = {r for r in levels.keys() | new_levels.keys() if levels.get(r) != new_levels.get(r)}
+        if changed:
+            changed |= pe.rules_using(w.body, "T-20")  # reads the same watches
+        readers = ({pe.situation_rule_id(pe.TRENDING_DAY)}, {pe.situation_rule_id(pe.BIG_WIN_EARLY)},
+                   pe.rules_using(w.body, "T-13"))  # who reads each of ``_limits``' settings, in its order
+        for old, new, rules in zip(settings, new_settings, readers, strict=True):
+            if old != new:
+                changed |= rules
+        state = alert_gate.limit_changed(state, changed)
         for kept in (self._signature, self._tick, self._last_check):
             kept.pop(sid, None)
         return state
@@ -2156,14 +2211,27 @@ class Worker:
             _keep_recent(self.errors, (sid, type(exc).__name__))
             self.gate_writes_failed += 1
             return False
-        fails = self._gate_fails.pop(sid, 0)
-        if fails:
-            log.warning("background: the alert events of strategy %s were written again after %s failed writes", sid,
-                        fails)
+        retry = getattr(opened, "retry", ())
+        progressed = True
+        if retry:  # the watches were not read: the rest was written; only these wait, ahead of the later events
+            self._gate_fails[sid] = self._gate_fails.get(sid, 0) + 1
+            self.gate_writes_failed += 1
+            _keep_recent(self.errors, (sid, "watch_read_failed"))
+        else:
+            fails = self._gate_fails.pop(sid, 0)
+            if fails:
+                log.warning("background: the alert events of strategy %s were written again after %s failed writes",
+                            sid, fails)
         if self._gate_events.get(sid) is queue and queue and queue[0] is batch:
             queue.popleft()
-            if not queue:
+            if retry and queue:  # one step with the next, so nothing behind them is held back
+                queue[0] = GateBatch(queue[0].watched, retry + queue[0].events, batch.queued_at)
+            elif retry:
+                queue.append(GateBatch(batch.watched, retry, batch.queued_at))
+                progressed = False
+            elif not queue:
                 del self._gate_events[sid]
+        self._forget_unwritten(sid, getattr(opened, "dropped", ()))
         self._log_opportunities(batch.watched, opened)
         later = {e.rule_id for b in self._gate_events.get(sid, ()) for e in b.events
                  if isinstance(e, alert_gate.Opened)}
@@ -2175,7 +2243,19 @@ class Worker:
                 state = alert_gate.with_record_id(state, rid, rec_id)
         if state is not None:
             self._gate[sid] = state
-        return True
+        return progressed
+
+    def _forget_unwritten(self, sid: int, dropped: Sequence[Any]) -> None:
+        """Issue 1013: the gate forgets what the writer dropped, and the strategy is checked again with no new price
+        tick, so a watch that is back before the re-read can still alert."""
+        state = self._gate.get(sid)
+        if state is None or not dropped:
+            return
+        for e in dropped:
+            state = alert_gate.unwritten(state, e)
+        self._gate[sid] = state
+        for kept in (self._signature, self._tick, self._last_check):
+            kept.pop(sid, None)
 
     def _restored(self, sid: int, now: datetime.datetime,
                   readings: Mapping[str, gate_readings.Reading]) -> alert_gate.GateState:
