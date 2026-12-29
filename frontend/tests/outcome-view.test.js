@@ -102,7 +102,7 @@ describe('REQ-034 AC-1: the outcome is on the page with no click', () => {
     expect(t(w, 'max-loss').text()).toBe(real.summary.max_loss_display)
     expect(t(w, 'breakevens').text()).toBe(real.summary.breakevens_display.join(', '))
     expect(await hintLines(w, 'max_profit')).toEqual([real.summary.what_can_i_make, `Exact value: ${real.summary.max_profit}`])
-    expect(await hintLines(w, 'max_loss')).toEqual([real.summary.what_can_i_lose, `Exact value: ${real.summary.max_loss}`])
+    expect(await hintLines(w, 'max_loss')).toEqual([real.summary.what_can_i_lose, `Exact value: -${real.summary.max_loss}`])
     expect((await hintLines(w, 'breakeven_expiry'))[0]).toBe(real.summary.where_do_i_start_losing)
     for (const id of ['summary-cards', 'strategy-table', 'payoff-chart', 'margin']) {
       expect(t(w, 'advanced-details').find(`[data-testid="${id}"]`).exists()).toBe(false) // none of it hides in the block

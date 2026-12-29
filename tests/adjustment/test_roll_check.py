@@ -108,3 +108,51 @@ def test_a_rule_the_worker_never_reaches_does_not_widen_the_alert():
     assert rc.alerts_of([body]).percent["weekly"] == D("0.945")
     body["day_rules"].reverse()  # listed first, the later rule waits and the earlier one acts until then: both count
     assert rc.alerts_of([body]).percent["weekly"] == D("1.35")
+
+
+def _worse(before: dict, after: dict, basis=ROLL_MARKET_PERCENT, roll="1.0", roll_after=None) -> list:
+    days = rc.days_of((before, after))
+
+    def at(body: dict, value: str) -> dict:
+        pick = {"weekly": D(value)}
+        return rc.clashes(basis, pick, body, days)
+    return [(c.kind, c.value, c.alert) for c in rc.worsened(at(before, roll), at(after, roll_after or roll))]
+
+
+def _weekly(trigger: str, *values: str, **body: str) -> dict:
+    out = _body(**body)
+    out["triggers"][trigger]["weekly"] = list(values)
+    return out
+
+
+def test_a_clash_is_compared_stage_by_stage_in_the_direction_the_alert_fires():
+    old = _weekly("T-01", "1.2", "1.1", "0.3")
+    assert _worse(old, old) == _worse(old, _weekly("T-01", "0.3", "1.05", "0.3")) == []  # kept, lessened, removed
+    assert _worse(old, _weekly("T-01", "1.2", "1.15", "0.3")) == [("weekly", D("1.0"), D("1.15"))]  # under the widest
+    assert _worse(old, _weekly("T-01", "1.2", "1.1", "1.0")) == [("weekly", D("1.0"), D("1.0"))]  # a new slot
+    old = _weekly("T-03", "0.20", "0.25", "0.40")  # a delta alert is wider when LOWER
+    delta = {"basis": ROLL_TARGET_DELTA, "roll": "0.30"}
+    assert _worse(old, _weekly("T-03", "0.28", "0.30", "0.40"), **delta) == []
+    assert _worse(old, _weekly("T-03", "0.20", "0.21", "0.40"), **delta) == [("weekly", D("0.30"), D("0.21"))]
+
+
+def test_a_roll_setting_moved_further_into_a_stored_clash_is_new_and_one_moved_out_is_not():
+    body = _weekly("T-01", "1.2", "0.3", "0.3")
+    assert _worse(body, body, roll="0.8", roll_after="0.9") == []
+    assert _worse(body, body, roll="0.9", roll_after="0.8") == [("weekly", D("0.8"), D("1.2"))]
+
+
+def test_the_tightened_expiry_day_value_is_a_slot_of_its_own():
+    plain, tight = _weekly("T-01", "0.3", "0.3", "1.1"), _weekly("T-01", "0.3", "0.3", "1.1", tighten="20")
+    assert _worse(plain, tight) == [("weekly", D("1.0"), D("1.32"))]
+    assert _worse(tight, plain) == _worse(tight, tight) == []
+
+
+def test_stages_split_or_reordered_are_compared_by_the_days_they_cover():
+    old = _weekly("T-01", "0.3", "1.1", "0.3")  # 2 to 4 days left clashes
+    moved = _weekly("T-01", "1.1", "0.3", "0.3")
+    moved["stages"]["weekly"] = [{"from": 2, "to": 4}, {"from": 5, "to": 9}, {"from": 0, "to": 1}]
+    assert _worse(old, moved) == []
+    moved["stages"]["weekly"][0] = {"from": 2, "to": 5}  # one more day inside
+    moved["stages"]["weekly"][1] = {"from": 6, "to": 9}
+    assert _worse(old, moved) == [("weekly", D("1.0"), D("1.1"))]

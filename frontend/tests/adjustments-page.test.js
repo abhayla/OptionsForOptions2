@@ -100,6 +100,7 @@ describe('playbook editor (REQ-160)', () => {
     await flushPromises()
     expect(calls.find(([m]) => m === 'PUT')[2]).toMatchObject({ version: 3 })
     expect(w.get('[data-testid=pb-refusal]').text()).toBe('This playbook was changed elsewhere since you opened it.')
+    expect(w.get('[data-testid=pb-refusal-next]').text()).toBe('n') // ADR-331 (3): what to do, not only why
   })
 
   it('attack 4: Draft shows only on a draft system playbook', async () => {
@@ -281,6 +282,7 @@ describe('trade mode: the trade\'s own rules (issue 7)', () => {
     answers[`PUT ${RULES}`] = { ...refusal('Prices could not be read.'), status: 422 }
     await editAndSave(w)
     expect(w.get('[data-testid=pb-refusal]').text()).toBe('Prices could not be read.')
+    expect(w.get('[data-testid=pb-refusal-next]').text()).toBe('n') // ADR-331 (3): what to do, not only why
   })
 
   it('plan-save-1127: a 200 shows the server\'s value, from the save\'s own answer', async () => {

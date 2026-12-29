@@ -43,7 +43,7 @@ from ofo.timeutil import IST
 from pydantic import ConfigDict
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ofo_app import held_switches, user_preferences_store
+from ofo_app import held_switches, scenario_mode, user_preferences_store
 from ofo_app.adjustment_readers import CondorGreeks, condor_greeks_now
 from ofo_app.api_models import ApiModel, CatalogueText, Identifier, InstrumentId, Money
 from ofo_app.chain_push import ChainCatalogue, ChainReader, index_id_of, live_spot
@@ -217,11 +217,11 @@ async def _condor(template: Template, expiry: datetime.date, market: Market, str
              CondorMethod.POINTS: prefs.CONDOR_POINTS}[method]
     greeks = CondorGreeks()
     if method is not CondorMethod.POINTS:
-        greeks = await condor_greeks_now(ctx, underlying, expiry, market.spot, feed)
+        greeks = await condor_greeks_now(ctx, underlying, expiry, market.spot, feed, scenario_mode.current())
     if (method is CondorMethod.DELTA and ctx is not None and market.spot is not None
             and not delta_reached(value_of(mine, value), market.spot, strikes, greeks.call_deltas, greeks.put_deltas)):
         each = max(DELTA_STRIKES_EACH_SIDE, ctx.chain_strikes_each_side)
-        greeks = await condor_greeks_now(ctx, underlying, expiry, market.spot, feed, each)
+        greeks = await condor_greeks_now(ctx, underlying, expiry, market.spot, feed, scenario_mode.current(), each)
     sd_points = None
     if method is CondorMethod.SD and ctx is not None and market.spot is not None and greeks.atm_iv is not None:
         days = max((expiry - ctx.clock().astimezone(IST).date()).days, 1)  # as outcome's _expected_move counts

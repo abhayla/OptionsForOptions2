@@ -272,7 +272,7 @@ def _plan_lines_all(run: CheckRun, live: bool) -> list[dict]:
         seen.add(lim.rule_id)
         kind = ("target" if lim.trigger_id == "T-07" or lim.rule_id == sl.RUPEE_PROFIT_RULE
                 else "credit_stop" if lim.rule_id == sl.CREDIT_RULE else "stop")
-        label = shown.text or render_explanation("adjust_condition_line_id", label=lim.trigger_id)
+        label = shown.text or render_explanation("adjust_condition_line_id", label=check.rule_id_words(lim.trigger_id))
         if lim.state == "already_true":
             lines.append(_line(lim.trigger_id, kind, "plan", label, "pnl_rupees", "not_applicable"))
             continue
@@ -307,8 +307,10 @@ def _plan_lines_all(run: CheckRun, live: bool) -> list[dict]:
 
 
 def _label_of(run: CheckRun, trigger_id: str) -> str:
+    if pe.is_day_rule_id(trigger_id):  # ADR-267 amendment: a day rule names itself (item 90)
+        return check.day_rule_words(trigger_id)
     label, _unit = check.trigger_words(run.body, trigger_id)
-    return label if label else trigger_id
+    return label if label else check.rule_id_words(trigger_id)
 
 
 def _fires_at(kind: str, lim: pe.LimitNow, state: pe.StrategyState) -> Decimal | None:

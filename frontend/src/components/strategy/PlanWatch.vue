@@ -25,7 +25,7 @@
             <td class="tabular-nums" data-testid="pw-fires">{{ shown(l, l.firesAt) }}</td>
             <td class="tabular-nums" data-testid="pw-now">{{ stale ? NO_FIGURE : shown(l, l.now) }}</td>
             <td class="tabular-nums" data-testid="pw-distance">{{ stale ? NO_FIGURE : distanceText(l) }}</td>
-            <td data-testid="pw-state">{{ STATE_TEXT[l.state] }}<span v-if="reasonOf(l)" class="block text-xs text-ink-muted" data-testid="pw-reason">{{ reasonOf(l) }}</span><span v-if="nextOf(l)" class="block text-xs text-ink-muted" data-testid="pw-next">{{ nextOf(l) }}</span></td>
+            <td data-testid="pw-state">{{ planStateText(l) }}<span v-if="reasonOf(l)" class="block text-xs text-ink-muted" data-testid="pw-reason">{{ reasonOf(l) }}</span><span v-if="nextOf(l)" class="block text-xs text-ink-muted" data-testid="pw-next">{{ nextOf(l) }}</span></td>
           </tr>
         </tbody>
       </table>
@@ -71,6 +71,7 @@ const props = defineProps({
   // Lane Y item 2 (Lane H's batch route): when the host passes `view` (null while its one batch read is out) this box reads nothing itself
   view: { type: Object, default: undefined },
   outcomeLoading: { type: Boolean, default: false }, // the host's own outcome is still loading: no "Loading the rule check..." line yet
+  unwatched: { type: Boolean, default: false }, // REQ-115 AC-6: the host's monitoring answer says the worker is not watching this trade
   closed: { type: Boolean, default: false }, // UX-A06: a settled or closed trade: a calm fact, nothing is read
 })
 const NO_FIGURE = PAPER_NO_FIGURE
@@ -81,6 +82,8 @@ const PRICES_NOT_LIVE_TEXT = 'The plan watch is paused while the feed has no liv
 const EMPTY_TEXT = 'Nothing to watch yet.'
 const UPDATING_TEXT = 'Updating the numbers...' // the one existing "updating" wording (LegList); REQ-119 AC-4
 const STATE_TEXT = { watching: 'Watching', fired: 'Fired', not_applicable: 'Not applicable', not_computable: 'Not checked', paused: 'Paused' }
+// issue 627: a plan line is the worker's; it never reads "Watching" while the worker is not watching the trade
+const planStateText = (l) => STATE_TEXT[props.unwatched && l.state === 'watching' ? 'paused' : l.state]
 
 // view: the last answer worth showing (null before the first). A slow read (`updating`) or a failed one after a good answer
 // (`notCurrent`) keeps the last good rows, marked, with the server's own as-of time; the first-load / not-available states stay

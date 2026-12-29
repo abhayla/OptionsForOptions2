@@ -7,7 +7,7 @@ import { plainName } from '@/lib/saveDraft'
 import { contractName, nameFromPool, CONTRACT_UNAVAILABLE } from '@/lib/displayFormat'
 import { UNREADABLE_TEXT, EXITED_TEXT, afterFigure } from '@/lib/tracking'
 import { isoMillis, istTime, noteShownDate } from '@/lib/displayFormat'
-import { LAST_CLOSE_LABEL } from '@/lib/paperDrafts'
+import { LAST_CLOSE_LABEL, worstResultText } from '@/lib/paperDrafts'
 import { HELD_NOT_CONNECTED_TEXT, HELD_PAUSED_TEXT, PAUSED_TEXT as PAPER_PAUSED, NOT_CONNECTED_TEXT as PAPER_NOT_CONNECTED, listIsStale } from '@/lib/priceState'
 
 const WORDS = ['Draft', 'Running', 'Completed']
@@ -109,12 +109,13 @@ function readSummary(s) {
     breakevens: hasBe ? s.breakevens_display.map((t) => t.trim()) : null,
     breakevensReason: hasBe ? null : (Array.isArray(s.breakevens) && s.breakevens.length === 0 ? null : absent(s.breakevens_reason_text)),
     maxProfit: profit.text, maxProfitReason: profit.reason,
+    maxProfitNote: text(s.max_profit_note_text), // #713: the server's sentence when Max Profit is not above zero
     maxProfitAtZero: s.max_profit_at_zero === true, // #692 item 1
     // D-14 round 2: the server's sentence on whether charges are inside Max Profit / Max Loss (before charges when they could not be priced)
     extremesBasis: text(s.extremes_charges_text),
     // D-14 (ADR-320 (2)): on the trade's expiry day only, the server's "If held to expiry" Max profit; null other days
     maxProfitHold: text(s.max_profit_hold_text),
-    maxLoss: loss.text, maxLossReason: loss.reason,
+    maxLoss: loss.text, maxLossReason: loss.reason, worstText: worstResultText(s), // ADR-341: only beside a Max Loss above zero
     greeks: greeksOk ? { legs, net, basis: text(g.basis_text) } : null, // D-63: "summed across 2 expiries" as sent
     greeksReason: greeksOk ? null : (s.state === 'PAUSED' && s.greeks_reason === 'prices_not_live' ? withAsOf(absent(s.greeks_reason_text), s.as_of) : absent(s.greeks_reason_text)),
   }

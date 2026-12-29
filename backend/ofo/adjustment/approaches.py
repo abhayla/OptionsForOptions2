@@ -78,7 +78,7 @@ from __future__ import annotations
 import datetime
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
-from decimal import ROUND_HALF_UP, Decimal
+from decimal import ROUND_CEILING, ROUND_FLOOR, ROUND_HALF_UP, Decimal
 from typing import Final, cast
 
 from ofo.adjustment import liquidity
@@ -140,6 +140,27 @@ def strictest(a: AlertLines, b: AlertLines) -> AlertLines:
     def pick(fn: Callable, x: Decimal | None, y: Decimal | None) -> Decimal | None:
         return y if x is None else x if y is None else fn(x, y)
     return AlertLines(pick(max, a.percent, b.percent), pick(max, a.points, b.points), pick(min, a.delta, b.delta))
+
+
+def _level(value: Decimal, rounding: str) -> Decimal:
+    """An alert's level as a message states it: never below zero, at most four decimals."""
+    shown = max(value, Decimal(0))
+    exponent = shown.as_tuple().exponent
+    return shown if not isinstance(exponent, int) or exponent >= -4 else shown.quantize(  # noqa: PLR2004
+        Decimal("0.0001"), rounding).normalize()
+
+
+def _alerts_set_off(lines: AlertLines, row: ChainRow, spot: Decimal) -> list[tuple[str, Decimal]]:
+    """The warning and level of every alert a short at ``row`` would set off, by ``AlertLines``' own two tests."""
+    out: list[tuple[str, Decimal]] = []
+    percent = AlertLines(percent=lines.percent)
+    if lines.percent is not None and not percent.clear_distance(row.strike, spot):
+        out.append(("adjust_roll_cleared_alert", _level(lines.percent, ROUND_CEILING)))
+    if lines.points is not None and not AlertLines(points=lines.points).clear_distance(row.strike, spot):
+        out.append(("adjust_roll_cleared_points_alert", _level(lines.points, ROUND_CEILING)))
+    if lines.delta is not None and not lines.clear_delta(row.delta):
+        out.append(("adjust_roll_cleared_delta_alert", _level(lines.delta, ROUND_FLOOR)))
+    return out
 
 
 @dataclass(frozen=True)
@@ -411,7 +432,8 @@ class _Builder:
         self.warnings: list[str] = []
         self.warning_messages: list[UserFacingError] = []  # the same warnings as catalogue messages (API door)
         self.basis: tuple[str, Decimal] | None = None
-        self.cleared: PositionLeg | None = None  # the roll moved past its setting's strike to clear an alert
+        # the roll moved past its setting's strike to clear an alert: the leg, the last strike refused, its lines
+        self.cleared: tuple[PositionLeg, ChainRow, AlertLines] | None = None
         self.limits, self.max_profit = limits, max_profit  # the playbook's saved liquidity limits (ADR-230 (1))
         self.unpriced: list[tuple[datetime.date, str, Decimal]] = []
 
@@ -535,7 +557,7 @@ class _Builder:
         at = next((i for i in fits if lines.clear_distance(rows[i].strike, self.spot)
                    and lines.clear_delta(rows[i].delta)), None)
         if at is not None and at != fits[0]:  # the setting's own strike is inside the user's alert: said so
-            self.cleared = leg
+            self.cleared = (leg, rows[fits[fits.index(at) - 1]], lines)
         if at is None:
             gap = next((r for r in rows if r.delta is None), None)
             if gap is not None:  # an unquoted strike might have fitted: named, never "no strike"
@@ -568,7 +590,7 @@ class _Builder:
                 raise self._gap(leg, row)
             if lines.clear_delta(row.delta):
                 if at:
-                    self.cleared = leg
+                    self.cleared = (leg, rows[at - 1], lines)
                 return row.strike
         raise _refusal("adjust_no_strike_that_far", leg=self.ref(leg))
 
@@ -605,10 +627,12 @@ class _Builder:
         """Every suggestion names the setting that shaped it: say when the user's own alert moved the strike."""
         if self.cleared is None:
             return
-        warning = render("adjust_roll_cleared_alert", leg=self.ref(self.p.legs[self._index(self.cleared)]),
-                         strikes=(new,))
-        self.warnings.append(warning.what_happened)
-        self.warning_messages.append(warning)
+        leg, refused, lines = self.cleared
+        ref = self.ref(self.p.legs[self._index(leg)])
+        for name, alert in _alerts_set_off(lines, refused, self.spot):  # each one named, with its level
+            warning = render(name, leg=ref, strikes=(new,), alert=alert)
+            self.warnings.append(warning.what_happened)
+            self.warning_messages.append(warning)
 
     def _index(self, leg: PositionLeg) -> int:
         return next(i for i, x in enumerate(self.p.legs) if (x.side, x.type) == (leg.side, leg.type))

@@ -8,6 +8,8 @@
      to the strategy's Execute screen where Check is. Both Positions menu items show this same strategy-grouped page.
      New file, copy from: none. -->
 <script setup>
+import MonitoringBadge from '@/components/common/MonitoringBadge.vue'
+import { useMonitoringState } from '@/lib/monitoringState'
 import ListLoadFailed from '@/components/common/ListLoadFailed.vue'
 import LoadFailed from '@/components/common/LoadFailed.vue'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
@@ -48,6 +50,8 @@ const view = route.meta.view === 'linked' ? 'linked' : 'current'
 const loading = ref(true)
 const result = ref(null)
 const errorParts = ref(null)
+// REQ-115 AC-6, ADR-330 (58) (issue 627): a running real trade says when the worker is not watching it
+const monitoring = useMonitoringState(() => (result.value?.strategies ?? []).filter((g) => g.contracts?.length).map((g) => g.strategy_id))
 // The page's own words, one home each (ADR-110 quotes the first two verbatim).
 const WAITING = 'Order placed - waiting for Check with Zerodha'
 const UNCONFIRMED = 'not yet confirmed'
@@ -200,6 +204,7 @@ onBeforeUnmount(() => {
         </h2>
         <!-- owner 28 Nov: an Exit or Stop stored for this real strategy is one line here; the P&L below stays Zerodha's figure and the units never change for it -->
         <p v-if="recordLineOf(g)" class="border-b border-line px-4 py-2 text-sm font-semibold" role="status" data-testid="position-record-line">{{ recordLineOf(g) }}</p>
+        <MonitoringBadge v-if="g.contracts.length" :entry="monitoring.entryOf(g.strategy_id)" class="border-b border-line px-4 py-2" />
         <p v-if="!g.contracts.length" class="px-4 py-3 text-ink-muted" data-testid="position-group-empty">{{ NO_ROW }}</p>
         <div v-else class="overflow-x-auto">
         <table class="ui-table">

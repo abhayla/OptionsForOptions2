@@ -32,8 +32,8 @@ Definitions (technical calls of the GC-ADJ1 contract, "Found during the run" row
 - Premium still left to earn: over the After's open legs, short legs' current price x quantity minus long legs'
   (current price = the planned-price rule of ADR-068 (1)); a leg without a price -> "-".
 - POP: the whole-trade After's POP; held switch OFF or unavailable -> "-" with the reason (the route's POP words).
-- Greeks after: the After's open legs' per-unit engine Greeks (``leg_greeks``, by trading symbol) x signed quantity,
-  summed unrounded then rounded once to 4 dp; theta per calendar day, vega per 1 vol point. A leg without Greeks ->
+- Greeks after: the After's open legs' per-unit unrounded engine Greeks (``leg_greeks``, by trading symbol) x signed
+  quantity, summed then rounded once to 4 dp; theta per calendar day, vega per 1 vol point. A leg without Greeks ->
   "-". No open leg (exit) -> "-" with "No position left after exit", never 0, so it cannot lead (ADR-215).
   Leader: |delta| lowest, |gamma| lowest, theta highest, |vega| lowest.
 - Adjustments used: the position's count, +1 when this approach trades, shown "used of max" when the accepted plan
@@ -64,11 +64,12 @@ from ofo.charges import ChargeRates
 from ofo.charges.calculator import ChargeOrder, charges_for_orders
 from ofo.charges.round_trip import charge_segment, to_paise_up
 from ofo.engine import adjust_money
-from ofo.engine.black_scholes import GREEK_STEP, Greeks
+from ofo.engine.black_scholes import Greeks
 from ofo.engine.legs import Action, Instrument, Leg
 from ofo.engine.metrics import UNLIMITED
 from ofo.engine.model import live_book
 from ofo.engine.pop import Why
+from ofo.engine.position import round_greek_total
 from ofo.engine.strategy import Strategy
 from ofo.engine.whole_trade import NearExpiryAfter, WholeTradeAfter, near_pnl_at, whole_pnl_at, whole_trade_after
 from ofo.errors.explanations import (
@@ -141,7 +142,7 @@ class Context:
     rates: ChargeRates | None
     pop_on: bool
     before_margin: MarginRead
-    leg_greeks: Mapping[str, Greeks]  # trading symbol -> per-unit engine Greeks
+    leg_greeks: Mapping[str, Greeks]  # trading symbol -> per-unit UNROUNDED engine Greeks
     adjustments_used: int | None  # None: could not be read
     view: CompareView  # the user's Compare range, steps and move columns (REQ-168 AC-1; required)
     limits: liquidity.Limits | None = None  # the playbook's saved liquidity limits (ADR-230 (1)); None: not applied
@@ -502,7 +503,7 @@ class _Rows:
             total["vega"] += g.vega * qty
         out = {}
         for name, v in total.items():
-            shown = v.quantize(GREEK_STEP, rounding=ROUND_HALF_EVEN)
+            shown = round_greek_total(v)  # ADR-008: rounded once, after the sum
             out[name] = _number(shown, shown if name == "theta" else abs(shown))
         if self.ctx.leg_decay_left is not None:  # D-12: expiry day: the theta place is the rupees left until the close
             out["theta"] = self._decay_left()
