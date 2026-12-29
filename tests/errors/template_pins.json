@@ -6178,5 +6178,21 @@
   "adjust_roll_cleared_delta_alert": {
     "sha256": "f77ba7d0781551093543c8ad046dc5c97ef9000d920a8f1425e33dcbef2c435a",
     "reviewed": "pending owner read"
+  },
+  "explanation:settings_refused_roll_alert": {
+    "sha256": "631a863e7b3f838e9b5baeb89e3427ce90e1ad8a0d3083c005d5918dfd79dcbd",
+    "reviewed": "pending owner read"
+  },
+  "explanation:settings_refused_roll_delta": {
+    "sha256": "265f417f59cfd7403abfdbc9fdb05a027054ae76267470bf853bebdb454c69d0",
+    "reviewed": "pending owner read"
+  },
+  "explanation:settings_refused_roll_points": {
+    "sha256": "0bac348b6d576b292d6513242af752802edb9953fd093384322e50dfbad536c6",
+    "reviewed": "pending owner read"
+  },
+  "explanation:settings_roll_tighten_note": {
+    "sha256": "a5b2ef7998f79f090718d9ddd2c9eda691f50cc11b60a98ace0d512def1a79de",
+    "reviewed": "pending owner read"
   }
 }
