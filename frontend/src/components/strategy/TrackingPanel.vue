@@ -89,7 +89,7 @@
           </li>
         </ul>
       </details>
-      <p v-if="typed && withheldText" class="mt-1 text-xs text-ink-muted" data-testid="check-withheld">{{ withheldText }}</p>
+      <p v-if="typed && withheldText && !withheldSaid" class="mt-1 text-xs text-ink-muted" data-testid="check-withheld">{{ withheldText }}</p>
       <!-- GC-ICFIX u141: the check's own read time; a background re-read that failed keeps the last lines and says so -->
       <p v-if="typed && check.as_of_text" class="mt-1 text-xs text-ink-muted" data-testid="check-as-of">{{ check.as_of_text }}</p>
       <p v-if="typed && checkStale" class="mt-1 text-xs text-red-700" data-testid="check-stale">{{ checkStaleLine(checkRefusal) }}</p>
@@ -187,6 +187,8 @@ const check = ref(null)
 const dismissed = ref([]) // record ids dismissed from the drawer: their flags leave the card at once
 const withheldText = computed(() => said(check.value?.withheld)) // the server sends the withheld note as its error parts: only the sentence is shown
 const typed = computed(() => !!check.value?.strategy_type)
+// #712: a rule line that already gives the same reason is enough; the reason alone under it would say it twice
+const withheldSaid = computed(() => (check.value?.results ?? []).some((r) => r.kind === 'not_checked' && said(r.reason) === withheldText.value))
 const flags = computed(() => (typed.value ? (check.value.results ?? []) : [])
   .filter((r) => r.kind === 'flag' && !dismissed.value.includes(r.suggestion_id)))
 const alreadyTrue = computed(() => (typed.value ? (check.value.results ?? []) : []).filter((r) => r.kind === 'already_true'))

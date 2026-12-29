@@ -256,6 +256,14 @@ async def test_877_an_unknown_position_kind_is_refused_too_fail_closed(db, notif
     assert await _orders(db, stored) == before
 
 
+def test_a_side_closed_row_is_headed_by_the_side_not_as_an_opportunity():
+    """Issue 767: the inbox heading names the side that closed; any other rule keeps the source label."""
+    from ofo_app.routes.adjustment_opportunities import inbox_body  # noqa: PLC0415
+    for rule, heading in (("side.closed.call", "Call side closed"), ("side.closed.put", "Put side closed")):
+        assert inbox_body([_row(rule)])["groups"][0]["label"] == heading
+    assert inbox_body([_row()])["groups"][0]["label"] == "Your rule was triggered"
+
+
 @pytest.mark.parametrize("rule_id", ["T-04", "T-14t", "T-14v", "S-02", "T-13"])
 @pytest.mark.parametrize("read, shown", [
     ("0.185805331407306438", "0.1858"),
