@@ -331,6 +331,8 @@ _UPSERT_PLAN = text("INSERT INTO public.strategy_adjustment_plans "  # noqa: S60
 _SELECT_PLAN = text(f"SELECT {', '.join('p.' + c for c in _PLAN_COLUMNS.split(', '))} "  # noqa: S608 constant columns
                     "FROM public.strategy_adjustment_plans p JOIN public.strategies s ON s.id = p.strategy_id "
                     "WHERE p.strategy_id = :strategy_id AND s.user_ref = :user_ref AND s.deleted_at IS NULL")
+_SELECT_PLANS = text(_SELECT_PLAN.text.replace("p.strategy_id = :strategy_id",
+                                               "p.strategy_id = ANY(CAST(:ids AS bigint[]))"))
 _OWNS_STRATEGY = text("SELECT 1 FROM public.strategies WHERE id = :strategy_id AND user_ref = :user_ref "
                       "AND deleted_at IS NULL")
 _SELECT_STATE = text("SELECT adjustment_no, rule_id, held_at_entry, seen_clear FROM public.adjustment_rule_state "
@@ -834,6 +836,12 @@ async def adr247_saved_at(conn: Any) -> datetime | None:
 async def plan_for(conn: Any, user_ref: str, strategy_id: int) -> Plan | None:
     row = (await conn.execute(_SELECT_PLAN, {"strategy_id": strategy_id, "user_ref": user_ref})).one_or_none()
     return None if row is None else _plan(row)
+
+
+async def plans_for(conn: Any, user_ref: str, strategy_ids: list[int]) -> dict[int, Plan]:
+    """``plan_for`` for many strategies in one read; a strategy without a plan is absent."""
+    rows = (await conn.execute(_SELECT_PLANS, {"ids": strategy_ids, "user_ref": user_ref})).all()
+    return {plan.strategy_id: plan for plan in map(_plan, rows)}
 
 
 async def require_owned(conn: Any, user_ref: str, strategy_id: int) -> None:

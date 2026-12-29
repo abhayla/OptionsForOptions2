@@ -73,7 +73,11 @@ def _target_level(plan: Any) -> Decimal | str | None:
 async def plan_final_text(db: Any, user_ref: str, strategy_id: int, orders: Sequence[Any],
                           today: datetime.date | None) -> ExplanationText:
     """The line for a fully closed book (the caller decides it is closed)."""
-    plan = await playbook_store.plan_for(db, user_ref, strategy_id)
+    return line_of(await playbook_store.plan_for(db, user_ref, strategy_id), orders, today)
+
+
+def line_of(plan: Any, orders: Sequence[Any], today: datetime.date | None) -> ExplanationText:
+    """``plan_final_text`` on a plan already read (a list reads them all at once)."""
     ending, at = closing_order(orders)
     if plan is None:
         return plan_final_line(None, ending, at, today)
