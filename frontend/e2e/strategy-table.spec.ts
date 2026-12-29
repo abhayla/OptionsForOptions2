@@ -104,7 +104,7 @@ test('every number on the screen equals the API response text for the condor', a
   }
   const lose = await hintLines('max_loss')
   expect(lose[0]).toBe(api.summary.what_can_i_lose)
-  expect(lose).toContain(`Exact value: ${api.summary.max_loss}`)
+  expect(lose).toContain(`Exact value: -${api.summary.max_loss}`) // the sign follows the tile (93dacf31d, #959, #964)
   const make = await hintLines('max_profit')
   expect(make[0]).toBe(api.summary.what_can_i_make)
   expect(make).toContain(`Exact value: ${api.summary.max_profit}`)
