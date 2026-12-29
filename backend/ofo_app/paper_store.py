@@ -184,6 +184,24 @@ async def place(conn: Any, user_ref: str, strategy_id: int, orders: Sequence[New
     return await load(conn, strategy_id)
 
 
+_SAME_REQUEST = text(
+    "SELECT p.id AS asked, q.id FROM public.paper_orders AS p JOIN public.paper_orders AS q "
+    "ON q.strategy_id = p.strategy_id AND q.xmin = p.xmin WHERE p.id = ANY(CAST(:ids AS BIGINT[]))")
+
+
+async def same_request_ids(conn: Any, order_ids: Sequence[int]) -> dict[int, set[int]]:
+    """For each of ``order_ids``, the ids of the orders stored by the same request (that one included), all in ONE read.
+    ``placed_at`` alone cannot say this: a frozen clock gives separate requests one stamp. Each ``place`` call writes
+    its rows in one savepoint, so they share PostgreSQL's row transaction id (``xmin``) and no other call's rows do. A
+    restore from a dump gives all rows one ``xmin``: then only ``placed_at`` separates them, and the caller must not
+    assume more. The seed script writes its whole history in one call, so there too ``placed_at`` is what separates its
+    batches."""
+    found: dict[int, set[int]] = {}
+    for r in await conn.execute(_SAME_REQUEST, {"ids": list(order_ids)}):
+        found.setdefault(int(r.asked), set()).add(int(r.id))
+    return found
+
+
 async def tracked_ids(conn: Any, strategy_ids: Sequence[int]) -> set[int]:
     """REQ-134 AC-4: which of the given strategies (already filtered to the signed-in user's own) have a paper order.
     A read failure raises: the caller decides what 'unknown' shows."""

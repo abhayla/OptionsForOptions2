@@ -104,6 +104,7 @@ DOOR_SHARED: dict[str, frozenset[str]] = {
     "ofo_app.adjustment_readers": frozenset({
         "entry_facts_now", "nearest_expiries", "nearest_expiry", "read_market", "read_market_more", "read_rest_spot",
         "read_tracked", "record_basket_facts", "stored_kind",
+        "stored_kinds",  # stored_kind for many expiries: the same words (weekly / monthly), no candle
     }),
 }
 

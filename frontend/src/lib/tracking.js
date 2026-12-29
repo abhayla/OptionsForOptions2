@@ -117,6 +117,9 @@ export function entryPriceFor(leg, livePriceById = {}) {
   return { price: planned, price_note: planned ? PAPER_PLANNED_PRICE_NOTE : '' }
 }
 
+/** #731: the server's "what is open is no longer what your screen showed" refusal. It is about money already recorded, so the
+ *  dialog that carries it stays until the user closes it: the page's own "changed elsewhere" close waits. */
+export const isOpenChangedRefusal = (e) => e?.error_code === 'STRATEGY_VALIDATION_593' || e?.error_code === 'STRATEGY_VALIDATION_594'
 /** POST the confirmed orders in ONE request (the server stores them in one transaction or none). Throws the client error. */
 export async function addToPaper(client, strategyId, orders, suggestionIds = [], basketLegs = null, held = null, approachId = null, pricesNotLiveConfirmed = false, clientRequestId = null, exitAlertId = null) {
   // REQ-163 AC-1: the acted-on records this basket answers (Compare -> Open in builder); omitted when none

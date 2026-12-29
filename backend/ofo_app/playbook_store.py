@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import dataclasses
 import json
+import logging
 import re
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
@@ -86,6 +87,8 @@ SOURCE_OWN = "own"  # "Your rule was triggered" (the user's own playbook or the 
 _DECIMAL = re.compile(r"-?[0-9]+(\.[0-9]+)?")
 _ID = re.compile(r"[A-Za-z0-9_.\-]{1,40}")
 _CLOCK = re.compile(r"([01][0-9]|2[0-3]):[0-5][0-9]")
+
+_LOG = logging.getLogger(__name__)
 
 
 class PlaybookStoreError(ValueError):
@@ -333,6 +336,8 @@ _UPSERT_PLAN = text("INSERT INTO public.strategy_adjustment_plans "  # noqa: S60
 _SELECT_PLAN = text(f"SELECT {', '.join('p.' + c for c in _PLAN_COLUMNS.split(', '))} "  # noqa: S608 constant columns
                     "FROM public.strategy_adjustment_plans p JOIN public.strategies s ON s.id = p.strategy_id "
                     "WHERE p.strategy_id = :strategy_id AND s.user_ref = :user_ref AND s.deleted_at IS NULL")
+_SELECT_PLANS = text(_SELECT_PLAN.text.replace("p.strategy_id = :strategy_id",
+                                               "p.strategy_id = ANY(CAST(:ids AS bigint[]))"))
 _OWNS_STRATEGY = text("SELECT 1 FROM public.strategies WHERE id = :strategy_id AND user_ref = :user_ref "
                       "AND deleted_at IS NULL")
 _SELECT_STATE = text("SELECT adjustment_no, rule_id, held_at_entry, seen_clear FROM public.adjustment_rule_state "
@@ -836,6 +841,19 @@ async def adr247_saved_at(conn: Any) -> datetime | None:
 async def plan_for(conn: Any, user_ref: str, strategy_id: int) -> Plan | None:
     row = (await conn.execute(_SELECT_PLAN, {"strategy_id": strategy_id, "user_ref": user_ref})).one_or_none()
     return None if row is None else _plan(row)
+
+
+async def plans_for(conn: Any, user_ref: str, strategy_ids: list[int]) -> dict[int, Plan | None]:
+    """``plan_for`` for many strategies in one read; a strategy without a plan is absent, and one whose stored plan
+    cannot be read is None (one bad row never fails the others)."""
+    out: dict[int, Plan | None] = {}
+    for row in (await conn.execute(_SELECT_PLANS, {"ids": strategy_ids, "user_ref": user_ref})).all():
+        try:
+            out[row[0]] = _plan(row)
+        except ValueError:
+            _LOG.error("stored plan of strategy %s cannot be read", row[0], exc_info=True)
+            out[row[0]] = None
+    return out
 
 
 async def require_owned(conn: Any, user_ref: str, strategy_id: int) -> None:

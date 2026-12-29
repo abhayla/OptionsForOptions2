@@ -52,8 +52,8 @@ describe('R2 Alerts: a real position', () => {
     answers['GET /alerts/active'] = () => Promise.resolve({ data: { count: 0, alerts: [] } })
     answers['GET /alerts/answered'] = () => Promise.resolve({ data: { alerts: [] } })
     answers['GET /paper/alerts/records'] = () => Promise.resolve({ data: { records: [
-      { kind: 'stop', title: 'Stop reached', at: '2026-11-28T05:00:00Z', strategy_id: 7, strategy_name: '"A"', body: 'Your stop was reached', stored_not_sent: true, record: { action: 'stop_fired', price: '99.00', stored_at: '2026-11-28T10:32:00+05:30' } },
-      { kind: 'stop', title: 'Stop reached', at: '2026-11-28T05:01:00Z', strategy_id: 8, strategy_name: '"B"', body: 'Your stop was reached' }] } })
+      { kind: 'stop', title: 'Stop reached', at: '2026-11-28T05:01:00Z', strategy_id: 7, strategy_name: '"A"', body: 'Your stop was reached', stored_not_sent: true, record: { action: 'stop_fired', price: '99.00', stored_at: '2026-11-28T10:32:00+05:30' } },
+      { kind: 'stop', title: 'Stop reached', at: '2026-11-28T05:00:00Z', strategy_id: 8, strategy_name: '"B"', body: 'Your stop was reached' }] } })
     const r = createRouter({ history: createMemoryHistory(), routes: [{ path: '/:p(.*)*', component: { template: '<div/>' } }] })
     r.push('/alerts/history')
     await r.isReady()

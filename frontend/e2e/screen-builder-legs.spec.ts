@@ -964,7 +964,7 @@ test.describe('Builder running paper trade: edits, Review and add, Exit (REQ-109
     await page.getByTestId('paper-review').click()
     await page.getByTestId('paper-confirm-button').click()
     await expect.poll(() => S.orders.length).toBe(1)
-    expect(S.orders[0]).toEqual({ client_request_id: expect.any(String), orders: [{ contract_id: 5572, side: 'SELL', quantity: 65, price: '0', kind: 'exit' }] }) // the order's idempotency key (ADR-017) is part of the body
+    expect(S.orders[0]).toEqual({ client_request_id: expect.any(String), orders: [{ contract_id: 5572, side: 'SELL', quantity: 65, price: '0', kind: 'exit', open_units: 65 }] }) // the order's idempotency key (ADR-017) is part of the body; open_units is what the screen showed (ADR-369)
   })
 
   test('PP-8 after Confirm the position is read again; when that read fails the list says "Placed on paper..." and nothing is offered twice', async ({ page }) => {

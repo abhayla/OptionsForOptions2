@@ -387,6 +387,30 @@ def entry_batch(orders: Any) -> list[Any]:
     return [o for o in orders if o.order.placed_at == first]
 
 
+def book_before(orders: Any, found: Mapping[int, Any], at: datetime.datetime,
+                closing: set[int]) -> tuple[str, list[PositionLeg], Decimal] | None:
+    """(underlying, open option legs, booked P&L) of the book as it stood just before the closing request: its time
+    ``at`` and ``closing``, the order ids it stored (``paper_store.same_request_ids``). Before it: the orders placed
+    earlier, and those of the same time written by an earlier request (a lower id), netted as ``_tracked_on`` nets
+    them (a roll's booked legs included). The closing request holds an order that does not reduce (requests cannot be
+    told apart), no earlier order, nothing open or a book that cannot be read -> None."""
+    ours = [o for o in orders if o.id in closing and o.order.placed_at == at]
+    if not ours or any(o.order.kind not in _CLOSING_KINDS for o in ours):
+        return None
+    last = max(o.id for o in ours)
+    earlier = [o for o in orders
+               if o.order.placed_at < at or (o.order.placed_at == at and o.id not in closing and o.id < last)]
+    if not earlier:
+        return None
+    try:
+        book = net_positions([o.order.as_paper() for o in earlier], {})
+        underlying, legs = _legs_of(book, found)
+    except (TrackedUnreadable, ValueError, KeyError, AttributeError, TypeError):
+        log.warning("the book before the close cannot be read", exc_info=True)
+        return None
+    return None if not legs or underlying is None else (underlying, legs, book.booked)
+
+
 def entry_position_of(orders: Any, found: Mapping[int, Any]) -> Position | None:
     """D-04: the position the first batch of orders opened (every order with the first order's ``placed_at``), read as
     ``_tracked_on`` reads the book. None when no order states a time, the first batch is not whole-lot options, or it
@@ -997,6 +1021,12 @@ async def stored_kind(db: Any, underlying: str, expiry: datetime.date, *, scn: A
     savepoint (the transaction stays usable for the next read) and raises ``CatalogueUnreadable``. It never calls
     ``db.rollback()``: that would drop the CALLER's order-key claim and strategy row lock, and the orders would then
     commit with no key row."""
+    return (await stored_kinds(db, underlying, [expiry], scn=scn, load=load))[expiry]
+
+
+async def stored_kinds(db: Any, underlying: str, expiries: Iterable[datetime.date], *, scn: Any = None,
+                       load: Callable[..., Any] | None = None) -> dict[datetime.date, str]:
+    """``stored_kind`` for many expiries of one underlying in one catalogue read."""
     scn = _scenario() if scn is None else scn
 
     async def listed() -> list[Any]:
@@ -1013,7 +1043,7 @@ async def stored_kind(db: Any, underlying: str, expiry: datetime.date, *, scn: A
         log.warning("expiry kind: catalogue not read", exc_info=True)
         raise CatalogueUnreadable from exc
     futures = frozenset(e.contract.expiry for e in entries if e.contract.is_future())
-    return expiry_kind_of(expiry, [], futures, scn)  # the rule reads the futures alone
+    return {e: expiry_kind_of(e, [], futures, scn) for e in expiries}  # the rule reads the futures alone
 
 
 async def atm_iv_now(ctx: Any, underlying: str, expiry: datetime.date, spot: Decimal) -> Decimal | None:

@@ -183,7 +183,7 @@ const ready = computed(() => rows.value.length > 0 && reasons.value.every((r) =>
 
 // the quantity is a count of units (whole lots x the lot size the order carries), not money
 const unitsOf = (r) => r.lots * r.lot_size
-const orderOf = (r) => ({ contract_id: r.contract_id, side: r.side, quantity: unitsOf(r), price: r.kind === 'exit' && !props.heldPosition ? '0' : String(r.price).trim(), kind: r.kind }) // price: as typed; a paper exit's is the server's (ignored)
+const orderOf = (r) => ({ contract_id: r.contract_id, side: r.side, quantity: unitsOf(r), price: r.kind === 'exit' && !props.heldPosition ? '0' : String(r.price).trim(), kind: r.kind, ...(r.kind === 'exit' && Number.isInteger(r.open_units) ? { open_units: r.open_units } : {}) }) // price: as typed; a paper exit's is the server's (ignored)
 const askOrderOf = (r) => (r.kind === 'exit' ? { ...orderOf(r), price: '0' } : orderOf(r)) // the read-only risk questions judge an exit's contract and units, never its price
 
 // GC-ICFIX Issue 10 (ADR-256): the screen compares nothing; it shows the server's line when `widens` is true. Fail closed: a read that fails or answers

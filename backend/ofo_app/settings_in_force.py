@@ -257,6 +257,16 @@ def compute_stop_base(legs: Sequence[Any], booked: Decimal, taken_at: datetime.d
     """THE one place a stop base is worked out: ``legs`` (``PositionLeg``s) and ``booked`` are those of the ENTRY
     orders only (``adjustment_readers.entry_stop_base`` nets them), through the same engine path ``price_after`` uses
     (``whole_trade_after``, gross, no charges). Several expiries or an engine refusal -> None (not worked out)."""
+    gross = gross_figures(legs, booked)
+    if gross is None:
+        return None
+    credit = adjust_money.net_credit_so_far(booked, ((x.side, x.entry, x.units) for x in legs))
+    return StopBase(gross.max_loss, credit, taken_at, source)
+
+
+def gross_figures(legs: Sequence[Any], booked: Decimal) -> Any:
+    """The whole trade's at-expiry figures before charges for ``legs`` and ``booked`` (``whole_trade_after``, gross:
+    the path ``price_after`` uses; no price is read). No leg, several expiries or an engine refusal -> None."""
     from ofo.engine.whole_trade import MultiExpiryError, whole_trade_after  # noqa: PLC0415 - engine only here
 
     from ofo_app.routes.adjustment import strategy_of  # noqa: PLC0415 - it imports this package's routes
@@ -265,12 +275,10 @@ def compute_stop_base(legs: Sequence[Any], booked: Decimal, taken_at: datetime.d
         return None
     zero = Decimal(0)
     try:
-        gross = whole_trade_after(strategy_of(legs), booked_pnl=booked, paid_charges=zero, adjustment_charges=zero,
-                                  open_exit_charges=zero).gross
+        return whole_trade_after(strategy_of(legs), booked_pnl=booked, paid_charges=zero, adjustment_charges=zero,
+                                 open_exit_charges=zero).gross
     except (MultiExpiryError, ValueError, ArithmeticError):
         return None
-    credit = adjust_money.net_credit_so_far(booked, ((x.side, x.entry, x.units) for x in legs))
-    return StopBase(gross.max_loss, credit, taken_at, source)
 
 
 def money_inputs(tracked: Any, market: Any, rates: Any) -> MoneyInputs:

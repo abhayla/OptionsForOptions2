@@ -516,6 +516,7 @@ decisions:
   ADR-349: S6.7       # proposed: delta-neutral lots count in the lot size of the contract they name
   ADR-364: S6.7         # proposed: two expiries with two lot sizes keep the strategy name, matched on lots, no Hedge mark
   ADR-366: 4b           # held figures, Net delta unit, profit shown as 0, expiry-day charge words (proposed, pending owner read)
+  ADR-369: S6.7         # proposed: stale part exit refused, one History list, ended row final line
   ADR-340: S6.7         # proposed: a plain line says the background watcher is running (pending owner read)
 
 questions:
@@ -916,6 +917,8 @@ issues:
   "#917": S6.7  # deferred: TR-039: third adjustment shows Confirm although the plan maximum is reached
   "#953": S6.7  # deferred: a leg price still being applied can be lost or bypassed by Add to Paper and Save
   "#960": S6.7  # deferred: smaller slow-connection gaps left after the leg-edit fix (stops, plan sheet, dropped edits)
+  "#1026": S6.7  # deferred: refusing an exit that leaves a sold leg bare can crash
+  "#1027": S6.7  # deferred: with a frozen test clock, separate order clicks count as one batch
   "#1003": S6.7  # deferred: browser Back then Forward adds an extra leg in the builder (one short becomes two)
   "#1002": S6.7  # stop-closes-hedge and condor-by-delta cases left after two checks
   "#1013": S6.7  # a moved level watch or changed limit can still alert on the old value at the candle close
