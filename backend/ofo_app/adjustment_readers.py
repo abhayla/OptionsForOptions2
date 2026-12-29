@@ -970,6 +970,12 @@ async def stored_kind(db: Any, underlying: str, expiry: datetime.date, *, scn: A
     savepoint (the transaction stays usable for the next read) and raises ``CatalogueUnreadable``. It never calls
     ``db.rollback()``: that would drop the CALLER's order-key claim and strategy row lock, and the orders would then
     commit with no key row."""
+    return (await stored_kinds(db, underlying, [expiry], scn=scn, load=load))[expiry]
+
+
+async def stored_kinds(db: Any, underlying: str, expiries: Iterable[datetime.date], *, scn: Any = None,
+                       load: Callable[..., Any] | None = None) -> dict[datetime.date, str]:
+    """``stored_kind`` for many expiries of one underlying in one catalogue read."""
     scn = _scenario() if scn is None else scn
 
     async def listed() -> list[Any]:
@@ -986,7 +992,7 @@ async def stored_kind(db: Any, underlying: str, expiry: datetime.date, *, scn: A
         log.warning("expiry kind: catalogue not read", exc_info=True)
         raise CatalogueUnreadable from exc
     futures = frozenset(e.contract.expiry for e in entries if e.contract.is_future())
-    return expiry_kind_of(expiry, [], futures, scn)  # the rule reads the futures alone
+    return {e: expiry_kind_of(e, [], futures, scn) for e in expiries}  # the rule reads the futures alone
 
 
 async def atm_iv_now(ctx: Any, underlying: str, expiry: datetime.date, spot: Decimal) -> Decimal | None:

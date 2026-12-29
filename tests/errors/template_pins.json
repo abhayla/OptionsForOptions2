@@ -6262,5 +6262,13 @@
   "explanation:whole_start_never_exit_now": {
     "sha256": "0a33a59df688cae48c0ef6b69f1feacce3f7c11138f8d40791e49afbcfef8414",
     "reviewed": "pending owner read"
+  },
+  "paper_exit_open_changed": {
+    "sha256": "459f441389302694a7719cfda3ff0077a34ed0010d5a388bc7dfb3b0266a7198",
+    "reviewed": "pending owner read"
+  },
+  "paper_exit_open_flipped": {
+    "sha256": "c29084d5b5a3c15e526a3b2cc622cf08101bef36a28b064f33e6c8791e5ab174",
+    "reviewed": "pending owner read"
   }
 }

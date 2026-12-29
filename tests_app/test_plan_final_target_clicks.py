@@ -56,6 +56,18 @@ async def _roll(engine, sid, leg, price="60"):
                                              "price": price, "kind": "add"}])
 
 
+async def _pages(sid):
+    """What the Positions list row and the book page say for this trade: they must be one line."""
+    status, listed = await _call("GET", "/paper/strategies", overrides=ROUTE_OPEN)
+    assert status == HTTPStatus.OK, listed
+    status, book = await _call("GET", f"/paper/strategies/{sid}", overrides=ROUTE_OPEN)
+    assert status == HTTPStatus.OK, book
+    row = next(s for s in listed["strategies"] if s["strategy_id"] == sid)
+    assert row["plan_final_text"] == book["plan_final_text"] is not None, (row["plan_final_text"],
+                                                                          book["plan_final_text"])
+    return book["plan_final_text"]
+
+
 async def _one_frozen_stamp(engine, sid, since):
     orders, net = await _held(engine, sid)
     assert net == {} and len({o.order.placed_at for o in orders[since:]}) == 1, orders[since:]
@@ -71,6 +83,7 @@ async def test_a_roll_then_exit_all_reads_the_rolled_books_target(app_db_url, mo
     line = await _closed_line(app_db_url, sid)
     print("FIGURES", entry, shown, line)
     assert shown != entry and _said(shown) in line, (entry, shown, line)
+    assert _said(shown) in await _pages(sid)
 
 
 async def test_legs_exited_one_per_click_read_the_book_before_the_last_click(app_db_url, monkeypatch):  # noqa: F811
@@ -87,6 +100,7 @@ async def test_legs_exited_one_per_click_read_the_book_before_the_last_click(app
     print("FIGURES", entry, shown, line)
     expected = "target not available." if shown is None else _said(shown)
     assert expected in line and _said(entry) not in line, (entry, shown, line)
+    assert expected in await _pages(sid)
 
 
 async def test_two_rolls_then_exit_all_read_the_twice_rolled_books_target(app_db_url, monkeypatch):  # noqa: F811
@@ -101,6 +115,7 @@ async def test_two_rolls_then_exit_all_read_the_twice_rolled_books_target(app_db
     line = await _closed_line(app_db_url, sid)
     print("FIGURES", once, shown, line)
     assert shown != once and _said(shown) in line and _said(once) not in line, (once, shown, line)
+    assert _said(shown) in await _pages(sid)
 
 
 async def test_a_closing_group_that_cannot_be_told_apart_reads_not_available(app_db_url, monkeypatch):  # noqa: F811
@@ -116,3 +131,4 @@ async def test_a_closing_group_that_cannot_be_told_apart_reads_not_available(app
     async with app_db_url.begin() as conn:
         await paper_store.place(conn, "owner", sid, merged)
     assert "target not available." in await _closed_line(app_db_url, sid)
+    assert "target not available." in await _pages(sid)

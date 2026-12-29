@@ -5,12 +5,14 @@ this file is apart from test_plan_final_line.py (finding: a committed catalogue 
 from __future__ import annotations
 
 import datetime
+from dataclasses import replace
 from decimal import Decimal
 from http import HTTPStatus
 
 from ofo.engine.display import format_whole_rupees
 from ofo.engine.orderbook import net_positions
-from ofo_app import paper_store, plan_ending, tracked_contracts
+from ofo_app import paper_store, plan_ending, playbook_store, tracked_contracts
+from sqlalchemy import event
 from test_adjustment_check import _seeded, app_db_url  # noqa: F401 - the check tests' fixture
 from test_plan_watch import _watch
 
@@ -98,3 +100,27 @@ async def _call_contract(app_engine, ids):
     async with app_engine.connect() as conn:
         found = await tracked_contracts.resolve(conn, sorted(set(ids)))
     return {c.contract_id for c in found if c.stored.listed.contract.instrument_type == "CE"}
+
+
+async def test_the_percent_reads_do_not_grow_with_the_number_of_ended_trades(app_db_url, monkeypatch):  # noqa: F811
+    """The Positions list does fixed database work (finding F-3): one trade or five, the same statements."""
+    sid = await _seeded(app_db_url, monkeypatch, "ADJ-04")
+    await _exit_all(app_db_url, sid, await _after(app_db_url, sid, 5))
+    statements: list[str] = []
+
+    def record(_conn, _cursor, statement, *_rest):
+        statements.append(statement)
+
+    async with app_db_url.connect() as conn:
+        orders = await paper_store.load(conn, sid)
+        plan = await playbook_store.plan_for(conn, "owner", sid)
+        event.listen(conn.sync_connection, "before_cursor_execute", record)
+        counts, figures = [], []
+        for size in (1, 5):
+            statements.clear()
+            got = await plan_ending.percent_targets(
+                conn, [(replace(plan, strategy_id=sid + n), orders) for n in range(size)])
+            counts.append(len(statements))
+            figures.append(sorted(set(got.values())))
+    print("STATEMENTS", counts, figures)
+    assert counts[0] == counts[1] > 0 and figures[0] == figures[1], (counts, figures)

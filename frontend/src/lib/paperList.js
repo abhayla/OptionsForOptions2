@@ -171,6 +171,7 @@ export function readPaperStrategy(s, index = 0) {
     positions,
     closed,
     closedText: text(s.closed_text), // D-10 (ADR-306 (5)): a fully closed book says so, with its result
+    planFinalText: text(s.plan_final_text), // ADR-330 (57), issue 824: what the plan was and how the trade ended
   }
 }
 
@@ -251,6 +252,7 @@ export function exitRowsFor(positions) {
   const rows = positions.map((p, i) => ({
     key: `exit-${p.contractId}-${i}`, contract_id: p.contractId, side: p.units > 0 ? 'SELL' : 'BUY', text: p.name,
     lots: p.lots, lot_size: p.lotSize, price: p.ltpText ?? '', price_at: p.ltpText ? p.priceAt ?? null : null, kind: 'exit', price_note: p.ltpText ? '' : LAST_CLOSE_LABEL,
+    open_units: p.units, // #731 (signed, as the server nets it): the server refuses the exit when this is no longer what is open
   }))
   // D-02 (REQ-159 AC-6): buy-backs of shorts before sales of longs, the order the server records; stable (ES2019)
   return rows.sort((a, b) => (a.side === 'BUY' ? 0 : 1) - (b.side === 'BUY' ? 0 : 1))
