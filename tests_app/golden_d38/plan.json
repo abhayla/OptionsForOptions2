@@ -156,6 +156,12 @@
    "value": "1"
   },
   {
+   "key": "adjustments.attach_active_playbook",
+   "reason": null,
+   "source": "default",
+   "value": "1"
+  },
+  {
    "key": "adjustments.iron_fly_min_days",
    "reason": null,
    "source": "default",

@@ -1296,6 +1296,22 @@
      "what_it_changes": "For a two-sided trade: what happens when one side is closed."
     },
     {
+     "default": "1",
+     "earlier_values": [],
+     "effective_from": null,
+     "group": "Adjustment defaults",
+     "is_default": true,
+     "key": "adjustments.attach_active_playbook",
+     "label": "Give a new trade my active playbook",
+     "max": "2",
+     "min": "1",
+     "set_by": null,
+     "type": "integer",
+     "unit": "choice",
+     "value": "1",
+     "what_it_changes": "Whether a new trade gets your active playbook without you picking it. Only when you place all its legs together."
+    },
+    {
      "default": "3",
      "earlier_values": [],
      "effective_from": null,
