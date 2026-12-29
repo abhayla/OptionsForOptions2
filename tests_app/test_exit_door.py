@@ -609,7 +609,8 @@ async def _remove_paper_rows(admin_engine, user_ref: str, contract_ids: list[int
             mine = "(SELECT id FROM public.strategies WHERE user_ref = :u)"
             # order_attempts (migration 0064): the door writes one row per call and it keys to strategies, so the
             # strategies delete below fails with a foreign-key error unless it goes first
-            owned = ("paper_alerts", "adjustment_suggestions", "paper_triggers", "paper_orders", "order_attempts")
+            owned = ("paper_alerts", "adjustment_suggestions", "paper_trigger_fire_ticks", "paper_triggers",
+                     "paper_orders", "order_attempts")
             for table in owned:
                 await conn.execute(text(f'ALTER TABLE public."{table}" DISABLE TRIGGER USER'))
                 await conn.execute(text(f"DELETE FROM public.{table} WHERE strategy_id IN {mine}"),  # noqa: S608

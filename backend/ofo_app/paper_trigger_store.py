@@ -14,6 +14,7 @@ Insert and update only; nothing is deleted. The caller commits.
 from __future__ import annotations
 
 import datetime
+import logging
 from collections.abc import Sequence
 from dataclasses import dataclass
 from decimal import Decimal
@@ -21,8 +22,11 @@ from typing import Any
 
 from ofo.tracking.stops import Trigger
 from sqlalchemy import text
+from sqlalchemy.exc import SQLAlchemyError
 
 from ofo_app import paper_store
+
+log = logging.getLogger(__name__)
 
 _TRIGGER_COLUMNS = "t.id, t.strategy_id, t.kind, t.direction, t.level, t.contract_id, t.underlying"
 _ADD = text("INSERT INTO public.paper_triggers (strategy_id, kind, contract_id, underlying, direction, level) "
@@ -164,6 +168,22 @@ async def orders_of(conn: Any, strategy_ids: Sequence[int]) -> dict[int, list[pa
                                      r.reason, None if r.trigger_id is None else int(r.trigger_id))
         out[int(r.strategy_id)].append(paper_store.StoredOrder(int(r.id), int(r.strategy_id), order, r.created_at))
     return out
+
+
+_FIRE_TICK = text("INSERT INTO public.paper_trigger_fire_ticks (trigger_id, strategy_id, tick_at) "
+                  "VALUES (:trigger_id, :strategy_id, :tick_at)")
+
+
+async def record_fire_tick(conn: Any, strategy_id: int, trigger_id: int, tick_at: datetime.datetime | None) -> None:
+    """Issue 802 (migration 0073): the time of the reading that decided the fire, in the fire's own transaction and a
+    savepoint: a time that cannot be stored never undoes a stop. No time known: nothing is stored."""
+    if tick_at is None:
+        return
+    try:
+        async with conn.begin_nested():
+            await conn.execute(_FIRE_TICK, {"trigger_id": trigger_id, "strategy_id": strategy_id, "tick_at": tick_at})
+    except SQLAlchemyError:
+        log.error("fire time of trigger %s not stored", trigger_id, exc_info=True)
 
 
 async def claim_fire(conn: Any, trigger_id: int) -> bool:
