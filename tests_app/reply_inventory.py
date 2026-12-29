@@ -4581,8 +4581,7 @@ NOTES = {
     'WatchLineOut.key': 'Identifier: a server-minted id or key of a domain row (strategy, leg, rule, order tag); never read from the token store (value canary in test_reply_inventory)',
     'WatchLineOut.label': 'catalogue text: only a render()/render_explanation() result (a catalogue sentence; its parameters are server-computed figures, never a stored credential)',
     'WatchLineOut.label_no_price': 'catalogue sentence: a stop line label without its price; never a credential',
-    'WatchLineOut.now_at_text':
-        'catalogue sentence: the clock time of the price a stop was judged by; never a credential',
+    'WatchLineOut.now_at_text': 'catalogue sentence: clock time of the price a stop was judged by; never a credential',
     'WatchLineOut.reason': 'catalogue text: only a render()/render_explanation() result (a catalogue sentence; its parameters are server-computed figures, never a stored credential)',
     'WatchOut.above': 'Identifier: a closed token chosen by server code (a catalogue key, state, label or display token); never read from the token store (value canary in test_reply_inventory); HHMM or a plain number, never a credential',
     'WatchOut.below': 'Identifier: a closed token chosen by server code (a catalogue key, state, label or display token); never read from the token store (value canary in test_reply_inventory); HHMM or a plain number, never a credential',
