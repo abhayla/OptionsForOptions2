@@ -226,16 +226,21 @@ refuse_real_exit = refuse_real_position  # the I-158 name (tracking exit, tests)
 
 def bare_grown(stored: Sequence[Any], new: Sequence[Any], terms: Any) -> dict[Any, int]:
     """ADR-330 (71), the one rule, used by paper's refusal and a record's warning:
-    {(option type, sold expiry): bare sold units after} for each such group (the engine's one count) where an order
-    that sells out bought lots leaves more sold units bare than BOTH before it AND the same order without those sales.
-    Empty when nothing grows, or a future leg makes it uncountable."""
+    {(option type, sold expiry): bare sold units after} (the engine's one count) where an order that sells out bought
+    lots leaves more sold units bare than BOTH before it AND the same order without those sales, counted per expiry
+    and for the option type as a whole (issue 1029). Empty when nothing grows, or a future leg makes it uncountable."""
     from ofo.engine.extremes import naked_sold  # noqa: PLC0415
 
     kept = [*stored, *(o for o in new if not (o.kind == "exit" and o.side == "SELL"))]
     after, was, without = (naked_sold(rows, terms) for rows in ([*stored, *new], stored, kept))
     if after is None or was is None or without is None:
         return {}
-    return {k: after[k] for k in after if after[k] > max(was.get(k, 0), without.get(k, 0))}
+    def total(counts: dict, kind: Any) -> int:
+        return sum(n for k, n in counts.items() if k[0] == kind)
+
+    grown = {kind for kind, _ in after if total(after, kind) > max(total(was, kind), total(without, kind))}
+    return {k: n for k, n in after.items()
+            if n > max(was.get(k, 0), without.get(k, 0)) or (n and k[0] in grown)}
 
 
 def cannot_be_traded(state: str, contract: tuple, at: Any) -> bool:
