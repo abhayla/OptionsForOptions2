@@ -29,7 +29,7 @@
         <span v-if="targetLine" class="flex items-center gap-1" data-testid="payoff-legend-target">
           <span class="inline-block h-0.5 w-4 border-t-2 border-dashed border-ink"></span>{{ TARGET_LEGEND }}
         </span>
-        <span v-if="sdText" data-testid="payoff-sd-mode">{{ sdText }}</span>
+        <span v-if="sdText" class="flex items-center"><span data-testid="payoff-sd-mode">{{ sdText }}</span><FigureHint v-if="sd.available" id="expected_move_bands" /></span>
       </div>
       <div v-if="zoom && points0.length" role="group" aria-label="Zoom" class="inline-flex overflow-hidden rounded border border-line" data-testid="payoff-zoom">
         <button type="button" class="px-2 py-0.5 hover:text-ink" aria-label="Zoom out: a wider range" data-testid="payoff-zoom-out" @click="askZoom('out')">Zoom out</button>
@@ -97,6 +97,7 @@
 </template>
 
 <script setup>
+import FigureHint from '@/components/common/FigureHint.vue'
 import { computed, nextTick, ref, watch, onBeforeUnmount, onMounted, onUnmounted } from 'vue'
 import Chart from 'chart.js/auto'
 import { hatchPattern, pointSigns, segmentColour } from '@/lib/payoffRegions'

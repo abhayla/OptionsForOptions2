@@ -45,7 +45,8 @@ def _world(monkeypatch, *, first: bool):
     db = _Db()
     seen: dict[str, bool] = {}
     stored = SimpleNamespace(saved=SimpleNamespace(definition=SimpleNamespace(underlying="NIFTY")))
-    contract = SimpleNamespace(contract_id=1, state="live", stored=SimpleNamespace())
+    listed = SimpleNamespace(contract=SimpleNamespace(name="NIFTY"))  # the order door reads the contract's index
+    contract = SimpleNamespace(contract_id=1, state="live", stored=SimpleNamespace(listed=listed))
 
     async def load(d, *_a):
         d.open = True

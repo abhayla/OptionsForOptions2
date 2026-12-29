@@ -520,11 +520,8 @@ decisions:
   ADR-349: S6.7       # proposed: delta-neutral lots count in the lot size of the contract they name
   ADR-364: S6.7         # proposed: two expiries with two lot sizes keep the strategy name, matched on lots, no Hedge mark
   ADR-366: 4b           # held figures, Net delta unit, profit shown as 0, expiry-day charge words (proposed, pending owner read)
-  ADR-342: S6.7         # proposed: an exit on a contract no longer listed says it cannot run (#777)
-  ADR-343: S6.7         # proposed: a leg stop on the profit side is saved with a warning (#840)
-  ADR-344: S6.7         # proposed: exit risk names only the sold legs that lose cover
-  ADR-355: S6.7         # proposed: a reached held stop waits while its quantity is open
   ADR-340: S6.7         # proposed: a plain line says the background watcher is running (pending owner read)
+  ADR-374: 4b           # words: SD bands mark and Breakeven Target tooltip (#561, proposed, pending owner read)
 
 questions:
   Q210: 4a              # external: Zerodha's written answer; ADR-051 covers the owner's own account
@@ -945,6 +942,7 @@ issues:
   "#989": S6.4  # shutting down mid-statement can leave a database lock held about 30 s (PR 970)
   "#990": S6.7  # parked: legs on screen faults left after PR 986 (fifth build)
   "#1029": S6.7  # a two-expiry order could leave one more lot bare than before (found checking PR 1004)
+  "#1013": S6.7  # deferred: a watch or limit alert can act on the old value at a candle close
 
 # Work items whose status is not done.
 work_items:

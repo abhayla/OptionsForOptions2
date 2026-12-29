@@ -1827,7 +1827,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "",
-     "source": "frontend/src/pages/StrategyBuilderPage.vue:1881",
+     "source": "frontend/src/pages/StrategyBuilderPage.vue:1885",
      "component": "pages/StrategyBuilderPage.vue"
     },
     {
@@ -1838,7 +1838,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "draft-replace-yes",
-     "source": "frontend/src/pages/StrategyBuilderPage.vue:1884",
+     "source": "frontend/src/pages/StrategyBuilderPage.vue:1888",
      "handlers": [
       "click"
      ],
@@ -1853,7 +1853,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "draft-replace-cancel",
-     "source": "frontend/src/pages/StrategyBuilderPage.vue:1885",
+     "source": "frontend/src/pages/StrategyBuilderPage.vue:1889",
      "handlers": [
       "click"
      ],
@@ -1868,7 +1868,7 @@
      "labelFrom": "text",
      "ariaLabel": "Underlying",
      "testid": "underlying-select",
-     "source": "frontend/src/pages/StrategyBuilderPage.vue:1908",
+     "source": "frontend/src/pages/StrategyBuilderPage.vue:1912",
      "component": "pages/StrategyBuilderPage.vue"
     },
     {
@@ -1879,7 +1879,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "",
-     "source": "frontend/src/pages/StrategyBuilderPage.vue:1913",
+     "source": "frontend/src/pages/StrategyBuilderPage.vue:1917",
      "handlers": [
       "keydown.esc"
      ],
@@ -1893,7 +1893,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "builder-settings",
-     "source": "frontend/src/pages/StrategyBuilderPage.vue:1914",
+     "source": "frontend/src/pages/StrategyBuilderPage.vue:1918",
      "handlers": [
       "click"
      ],
@@ -1908,7 +1908,7 @@
      "labelFrom": "text",
      "ariaLabel": "Builder settings",
      "testid": "settings-popover",
-     "source": "frontend/src/pages/StrategyBuilderPage.vue:1918",
+     "source": "frontend/src/pages/StrategyBuilderPage.vue:1922",
      "component": "pages/StrategyBuilderPage.vue"
     },
     {
@@ -1919,7 +1919,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "lots-quantity-switch",
-     "source": "frontend/src/pages/StrategyBuilderPage.vue:1920",
+     "source": "frontend/src/pages/StrategyBuilderPage.vue:1924",
      "component": "pages/StrategyBuilderPage.vue"
     },
     {
@@ -1930,7 +1930,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "open-error-retry",
-     "source": "frontend/src/pages/StrategyBuilderPage.vue:1932",
+     "source": "frontend/src/pages/StrategyBuilderPage.vue:1936",
      "handlers": [
       "click"
      ],
@@ -1945,7 +1945,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "open-error-my-strategies",
-     "source": "frontend/src/pages/StrategyBuilderPage.vue:1933",
+     "source": "frontend/src/pages/StrategyBuilderPage.vue:1937",
      "to": "/strategies/my-strategies",
      "component": "pages/StrategyBuilderPage.vue"
     },
@@ -1957,7 +1957,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "stop-offer-open",
-     "source": "frontend/src/pages/StrategyBuilderPage.vue:1946",
+     "source": "frontend/src/pages/StrategyBuilderPage.vue:1950",
      "handlers": [
       "click"
      ],
@@ -1972,7 +1972,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "stop-offer-dismiss",
-     "source": "frontend/src/pages/StrategyBuilderPage.vue:1947",
+     "source": "frontend/src/pages/StrategyBuilderPage.vue:1951",
      "handlers": [
       "click"
      ],
@@ -1987,7 +1987,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "paper-review",
-     "source": "frontend/src/pages/StrategyBuilderPage.vue:1969",
+     "source": "frontend/src/pages/StrategyBuilderPage.vue:1973",
      "handlers": [
       "click"
      ],
@@ -2001,7 +2001,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "paper-discard",
-     "source": "frontend/src/pages/StrategyBuilderPage.vue:1970",
+     "source": "frontend/src/pages/StrategyBuilderPage.vue:1974",
      "handlers": [
       "click"
      ],
@@ -2016,7 +2016,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "add-edit",
-     "source": "frontend/src/pages/StrategyBuilderPage.vue:1977",
+     "source": "frontend/src/pages/StrategyBuilderPage.vue:1981",
      "handlers": [
       "click"
      ],
@@ -2031,7 +2031,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "menu-activity",
-     "source": "frontend/src/pages/StrategyBuilderPage.vue:1980",
+     "source": "frontend/src/pages/StrategyBuilderPage.vue:1984",
      "handlers": [
       "click"
      ],
@@ -2046,7 +2046,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "menu-add-to-paper",
-     "source": "frontend/src/pages/StrategyBuilderPage.vue:1981",
+     "source": "frontend/src/pages/StrategyBuilderPage.vue:1985",
      "handlers": [
       "click"
      ],
@@ -2061,7 +2061,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "",
-     "source": "frontend/src/pages/StrategyBuilderPage.vue:1995",
+     "source": "frontend/src/pages/StrategyBuilderPage.vue:1999",
      "component": "pages/StrategyBuilderPage.vue"
     },
     {
@@ -2072,7 +2072,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "show-editor",
-     "source": "frontend/src/pages/StrategyBuilderPage.vue:1998",
+     "source": "frontend/src/pages/StrategyBuilderPage.vue:2002",
      "handlers": [
       "click"
      ],
@@ -2087,7 +2087,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "show-strikes",
-     "source": "frontend/src/pages/StrategyBuilderPage.vue:2001",
+     "source": "frontend/src/pages/StrategyBuilderPage.vue:2005",
      "handlers": [
       "click"
      ],
@@ -2102,7 +2102,7 @@
      "labelFrom": "attr",
      "ariaLabel": "",
      "testid": "",
-     "source": "frontend/src/pages/StrategyBuilderPage.vue:2005",
+     "source": "frontend/src/pages/StrategyBuilderPage.vue:2009",
      "component": "pages/StrategyBuilderPage.vue"
     },
     {
@@ -2113,7 +2113,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "back-to-last-chart",
-     "source": "frontend/src/pages/StrategyBuilderPage.vue:2043",
+     "source": "frontend/src/pages/StrategyBuilderPage.vue:2047",
      "handlers": [
       "click"
      ],
@@ -2930,7 +2930,7 @@
      "labelFrom": "text",
      "ariaLabel": "Underlying",
      "testid": "pick-underlying",
-     "source": "frontend/src/components/strategy/LegPicker.vue:718",
+     "source": "frontend/src/components/strategy/LegPicker.vue:725",
      "component": "components/strategy/LegPicker.vue"
     },
     {
@@ -2941,7 +2941,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "``tab-${tb[0]}``",
-     "source": "frontend/src/components/strategy/LegPicker.vue:734",
+     "source": "frontend/src/components/strategy/LegPicker.vue:741",
      "handlers": [
       "click"
      ],
@@ -2956,7 +2956,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "",
-     "source": "frontend/src/components/strategy/LegPicker.vue:740",
+     "source": "frontend/src/components/strategy/LegPicker.vue:747",
      "handlers": [
       "keydown.esc.stop"
      ],
@@ -2970,7 +2970,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "picker-settings",
-     "source": "frontend/src/components/strategy/LegPicker.vue:741",
+     "source": "frontend/src/components/strategy/LegPicker.vue:748",
      "handlers": [
       "click"
      ],
@@ -2985,7 +2985,7 @@
      "labelFrom": "text",
      "ariaLabel": "Picker settings",
      "testid": "picker-settings-popover",
-     "source": "frontend/src/components/strategy/LegPicker.vue:742",
+     "source": "frontend/src/components/strategy/LegPicker.vue:749",
      "component": "components/strategy/LegPicker.vue"
     },
     {
@@ -2996,7 +2996,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "pick-width",
-     "source": "frontend/src/components/strategy/LegPicker.vue:744",
+     "source": "frontend/src/components/strategy/LegPicker.vue:751",
      "component": "components/strategy/LegPicker.vue"
     },
     {
@@ -3007,7 +3007,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "pick-lots-mode",
-     "source": "frontend/src/components/strategy/LegPicker.vue:749",
+     "source": "frontend/src/components/strategy/LegPicker.vue:756",
      "component": "components/strategy/LegPicker.vue"
     },
     {
@@ -3018,7 +3018,7 @@
      "labelFrom": "text",
      "ariaLabel": "Change strategy type",
      "testid": "type-confirm",
-     "source": "frontend/src/components/strategy/LegPicker.vue:759",
+     "source": "frontend/src/components/strategy/LegPicker.vue:766",
      "component": "components/strategy/LegPicker.vue"
     },
     {
@@ -3029,7 +3029,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "type-confirm-cancel",
-     "source": "frontend/src/components/strategy/LegPicker.vue:761",
+     "source": "frontend/src/components/strategy/LegPicker.vue:768",
      "handlers": [
       "click"
      ],
@@ -3044,7 +3044,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "type-confirm-proceed",
-     "source": "frontend/src/components/strategy/LegPicker.vue:762",
+     "source": "frontend/src/components/strategy/LegPicker.vue:769",
      "handlers": [
       "click"
      ],
@@ -3059,7 +3059,7 @@
      "labelFrom": "text",
      "ariaLabel": "Expiry",
      "testid": "pick-expiry",
-     "source": "frontend/src/components/strategy/LegPicker.vue:767",
+     "source": "frontend/src/components/strategy/LegPicker.vue:774",
      "component": "components/strategy/LegPicker.vue"
     },
     {
@@ -3070,7 +3070,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "``picker-view-${vw[0]}``",
-     "source": "frontend/src/components/strategy/LegPicker.vue:773",
+     "source": "frontend/src/components/strategy/LegPicker.vue:780",
      "handlers": [
       "click"
      ],
@@ -3085,7 +3085,7 @@
      "labelFrom": "text",
      "ariaLabel": "`${sd[2]} ${strikeLabel(row.strike)} ${side.toUpperCase()}`",
      "testid": "`sd[0] === 'BUY' ? 'cell-buy' : 'cell-sell'`",
-     "source": "frontend/src/components/strategy/LegPicker.vue:828",
+     "source": "frontend/src/components/strategy/LegPicker.vue:835",
      "handlers": [
       "click"
      ],
@@ -3100,7 +3100,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "cell-lots",
-     "source": "frontend/src/components/strategy/LegPicker.vue:846",
+     "source": "frontend/src/components/strategy/LegPicker.vue:853",
      "component": "components/strategy/LegPicker.vue"
     },
     {
@@ -3111,7 +3111,7 @@
      "labelFrom": "text",
      "ariaLabel": "`Remove ${item.name}`",
      "testid": "selection-remove",
-     "source": "frontend/src/components/strategy/LegPicker.vue:863",
+     "source": "frontend/src/components/strategy/LegPicker.vue:870",
      "handlers": [
       "click"
      ],
@@ -3126,7 +3126,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "``type-side-${sd[0].toLowerCase()}``",
-     "source": "frontend/src/components/strategy/LegPicker.vue:873",
+     "source": "frontend/src/components/strategy/LegPicker.vue:880",
      "handlers": [
       "click"
      ],
@@ -3141,7 +3141,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "``quick-select-${d}``",
-     "source": "frontend/src/components/strategy/LegPicker.vue:880",
+     "source": "frontend/src/components/strategy/LegPicker.vue:887",
      "handlers": [
       "click"
      ],
@@ -3156,7 +3156,7 @@
      "labelFrom": "aria-label",
      "ariaLabel": "`Call ${strikeLabel(row.strike)}`",
      "testid": "strangle-ce",
-     "source": "frontend/src/components/strategy/LegPicker.vue:903",
+     "source": "frontend/src/components/strategy/LegPicker.vue:910",
      "type": "radio",
      "component": "components/strategy/LegPicker.vue"
     },
@@ -3168,7 +3168,7 @@
      "labelFrom": "aria-label",
      "ariaLabel": "`Straddle ${strikeLabel(row.strike)}`",
      "testid": "straddle-radio",
-     "source": "frontend/src/components/strategy/LegPicker.vue:909",
+     "source": "frontend/src/components/strategy/LegPicker.vue:916",
      "type": "radio",
      "component": "components/strategy/LegPicker.vue"
     },
@@ -3180,7 +3180,7 @@
      "labelFrom": "aria-label",
      "ariaLabel": "`Put ${strikeLabel(row.strike)}`",
      "testid": "strangle-pe",
-     "source": "frontend/src/components/strategy/LegPicker.vue:915",
+     "source": "frontend/src/components/strategy/LegPicker.vue:922",
      "type": "radio",
      "component": "components/strategy/LegPicker.vue"
     },
@@ -3192,7 +3192,7 @@
      "labelFrom": "text",
      "ariaLabel": "Buy",
      "testid": "future-buy",
-     "source": "frontend/src/components/strategy/LegPicker.vue:936",
+     "source": "frontend/src/components/strategy/LegPicker.vue:943",
      "handlers": [
       "click"
      ],
@@ -3207,7 +3207,7 @@
      "labelFrom": "text",
      "ariaLabel": "Sell",
      "testid": "future-sell",
-     "source": "frontend/src/components/strategy/LegPicker.vue:937",
+     "source": "frontend/src/components/strategy/LegPicker.vue:944",
      "handlers": [
       "click"
      ],
@@ -3222,7 +3222,7 @@
      "labelFrom": "text",
      "ariaLabel": "About synthetic futures",
      "testid": "synthetic-info",
-     "source": "frontend/src/components/strategy/LegPicker.vue:946",
+     "source": "frontend/src/components/strategy/LegPicker.vue:953",
      "type": "button",
      "component": "components/strategy/LegPicker.vue"
     },
@@ -3234,7 +3234,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "",
-     "source": "frontend/src/components/strategy/LegPicker.vue:970",
+     "source": "frontend/src/components/strategy/LegPicker.vue:977",
      "component": "components/strategy/LegPicker.vue"
     },
     {
@@ -3245,7 +3245,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "pick-type",
-     "source": "frontend/src/components/strategy/LegPicker.vue:972",
+     "source": "frontend/src/components/strategy/LegPicker.vue:979",
      "component": "components/strategy/LegPicker.vue"
     },
     {
@@ -3256,7 +3256,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "pick-strike",
-     "source": "frontend/src/components/strategy/LegPicker.vue:978",
+     "source": "frontend/src/components/strategy/LegPicker.vue:985",
      "component": "components/strategy/LegPicker.vue"
     },
     {
@@ -3267,7 +3267,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "pick-action",
-     "source": "frontend/src/components/strategy/LegPicker.vue:984",
+     "source": "frontend/src/components/strategy/LegPicker.vue:991",
      "component": "components/strategy/LegPicker.vue"
     },
     {
@@ -3278,7 +3278,7 @@
      "labelFrom": "attr",
      "ariaLabel": "",
      "testid": "pick-lots",
-     "source": "frontend/src/components/strategy/LegPicker.vue:990",
+     "source": "frontend/src/components/strategy/LegPicker.vue:997",
      "component": "components/strategy/LegPicker.vue"
     },
     {
@@ -3289,7 +3289,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "add-leg",
-     "source": "frontend/src/components/strategy/LegPicker.vue:992",
+     "source": "frontend/src/components/strategy/LegPicker.vue:999",
      "handlers": [
       "click.prevent"
      ],
@@ -3304,7 +3304,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "cancel-edit",
-     "source": "frontend/src/components/strategy/LegPicker.vue:993",
+     "source": "frontend/src/components/strategy/LegPicker.vue:1000",
      "handlers": [
       "click"
      ],
@@ -3319,7 +3319,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "reprice-leg",
-     "source": "frontend/src/components/strategy/LegPicker.vue:1011",
+     "source": "frontend/src/components/strategy/LegPicker.vue:1018",
      "handlers": [
       "click"
      ],
@@ -3334,7 +3334,7 @@
      "labelFrom": "text",
      "ariaLabel": "`Market depth for ${legName(l)}`",
      "testid": "depth-icon",
-     "source": "frontend/src/components/strategy/LegPicker.vue:1013",
+     "source": "frontend/src/components/strategy/LegPicker.vue:1020",
      "handlers": [
       "click"
      ],
@@ -3349,7 +3349,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "edit-leg",
-     "source": "frontend/src/components/strategy/LegPicker.vue:1014",
+     "source": "frontend/src/components/strategy/LegPicker.vue:1021",
      "handlers": [
       "click"
      ],
@@ -3364,7 +3364,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "remove-leg",
-     "source": "frontend/src/components/strategy/LegPicker.vue:1015",
+     "source": "frontend/src/components/strategy/LegPicker.vue:1022",
      "handlers": [
       "click"
      ],
@@ -3379,7 +3379,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "picker-pick-chain",
-     "source": "frontend/src/components/strategy/LegPicker.vue:1028",
+     "source": "frontend/src/components/strategy/LegPicker.vue:1035",
      "handlers": [
       "click"
      ],
@@ -3394,7 +3394,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "picker-clear-all",
-     "source": "frontend/src/components/strategy/LegPicker.vue:1029",
+     "source": "frontend/src/components/strategy/LegPicker.vue:1036",
      "handlers": [
       "click"
      ],
@@ -3409,7 +3409,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "picker-done",
-     "source": "frontend/src/components/strategy/LegPicker.vue:1030",
+     "source": "frontend/src/components/strategy/LegPicker.vue:1037",
      "handlers": [
       "click"
      ],
@@ -4094,7 +4094,7 @@
      "labelFrom": "aria-label",
      "ariaLabel": "`${tickState === 'all' ? 'All' : tickState === 'some' ? 'Some' : 'None'} legs selected: ${selectedCount} of ${legs.length}. Tick or untick every leg`",
      "testid": "tick-all",
-     "source": "frontend/src/components/strategy/LegList.vue:309",
+     "source": "frontend/src/components/strategy/LegList.vue:311",
      "type": "checkbox",
      "component": "components/strategy/LegList.vue"
     },
@@ -4106,7 +4106,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "reset-prices",
-     "source": "frontend/src/components/strategy/LegList.vue:317",
+     "source": "frontend/src/components/strategy/LegList.vue:319",
      "handlers": [
       "click"
      ],
@@ -4121,7 +4121,7 @@
      "labelFrom": "aria-label",
      "ariaLabel": "`Include leg ${i + 1} in the numbers`",
      "testid": "leg-tick",
-     "source": "frontend/src/components/strategy/LegList.vue:335",
+     "source": "frontend/src/components/strategy/LegList.vue:337",
      "type": "checkbox",
      "component": "components/strategy/LegList.vue"
     },
@@ -4133,7 +4133,7 @@
      "labelFrom": "text",
      "ariaLabel": "`Change expiry of leg ${i + 1}`",
      "testid": "leg-expiry-select",
-     "source": "frontend/src/components/strategy/LegList.vue:340",
+     "source": "frontend/src/components/strategy/LegList.vue:342",
      "component": "components/strategy/LegList.vue"
     },
     {
@@ -4144,7 +4144,7 @@
      "labelFrom": "text",
      "ariaLabel": "Previous strike",
      "testid": "strike-minus",
-     "source": "frontend/src/components/strategy/LegList.vue:350",
+     "source": "frontend/src/components/strategy/LegList.vue:352",
      "handlers": [
       "click"
      ],
@@ -4159,7 +4159,7 @@
      "labelFrom": "text",
      "ariaLabel": "`Edit ${legName(leg)}`",
      "testid": "edit-leg",
-     "source": "frontend/src/components/strategy/LegList.vue:351",
+     "source": "frontend/src/components/strategy/LegList.vue:353",
      "handlers": [
       "click"
      ],
@@ -4174,7 +4174,7 @@
      "labelFrom": "text",
      "ariaLabel": "Next strike",
      "testid": "strike-plus",
-     "source": "frontend/src/components/strategy/LegList.vue:354",
+     "source": "frontend/src/components/strategy/LegList.vue:356",
      "handlers": [
       "click"
      ],
@@ -4189,7 +4189,7 @@
      "labelFrom": "text",
      "ariaLabel": "`No strike for a futures leg. Edit ${legName(leg)}`",
      "testid": "edit-leg",
-     "source": "frontend/src/components/strategy/LegList.vue:356",
+     "source": "frontend/src/components/strategy/LegList.vue:358",
      "handlers": [
       "click"
      ],
@@ -4204,7 +4204,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "price-box",
-     "source": "frontend/src/components/strategy/LegList.vue:361",
+     "source": "frontend/src/components/strategy/LegList.vue:363",
      "handlers": [
       "keydown.esc"
      ],
@@ -4218,7 +4218,7 @@
      "labelFrom": "aria-label",
      "ariaLabel": "`Your price for leg ${i + 1}`",
      "testid": "price-input",
-     "source": "frontend/src/components/strategy/LegList.vue:367",
+     "source": "frontend/src/components/strategy/LegList.vue:369",
      "handlers": [
       "keydown.enter"
      ],
@@ -4233,7 +4233,7 @@
      "labelFrom": "aria-label",
      "ariaLabel": "`Price options for leg ${i + 1}`",
      "testid": "price-menu",
-     "source": "frontend/src/components/strategy/LegList.vue:372",
+     "source": "frontend/src/components/strategy/LegList.vue:374",
      "handlers": [
       "click"
      ],
@@ -4248,7 +4248,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "price-set",
-     "source": "frontend/src/components/strategy/LegList.vue:382",
+     "source": "frontend/src/components/strategy/LegList.vue:384",
      "handlers": [
       "click"
      ],
@@ -4263,7 +4263,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "reset-leg",
-     "source": "frontend/src/components/strategy/LegList.vue:383",
+     "source": "frontend/src/components/strategy/LegList.vue:385",
      "handlers": [
       "click"
      ],
@@ -4278,7 +4278,7 @@
      "labelFrom": "aria-label",
      "ariaLabel": "`Market depth for ${legName(leg)}`",
      "testid": "depth-icon",
-     "source": "frontend/src/components/strategy/LegList.vue:387",
+     "source": "frontend/src/components/strategy/LegList.vue:389",
      "handlers": [
       "click"
      ],
@@ -4293,7 +4293,7 @@
      "labelFrom": "aria-label",
      "ariaLabel": "`Remove ${legName(leg)}`",
      "testid": "remove-leg",
-     "source": "frontend/src/components/strategy/LegList.vue:390",
+     "source": "frontend/src/components/strategy/LegList.vue:392",
      "handlers": [
       "click"
      ],
@@ -4308,7 +4308,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "reprice-leg",
-     "source": "frontend/src/components/strategy/LegList.vue:414",
+     "source": "frontend/src/components/strategy/LegList.vue:416",
      "handlers": [
       "click"
      ],
@@ -4323,7 +4323,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "multiplier",
-     "source": "frontend/src/components/strategy/LegList.vue:427",
+     "source": "frontend/src/components/strategy/LegList.vue:429",
      "component": "components/strategy/LegList.vue"
     },
     {
@@ -4390,7 +4390,7 @@
      "labelFrom": "none",
      "ariaLabel": "",
      "testid": "target-level-slider",
-     "source": "frontend/src/components/strategy/TargetBlock.vue:53",
+     "source": "frontend/src/components/strategy/TargetBlock.vue:54",
      "type": "range",
      "component": "components/strategy/TargetBlock.vue"
     },
@@ -4402,7 +4402,7 @@
      "labelFrom": "aria-label",
      "ariaLabel": "Target index level",
      "testid": "target-level-box",
-     "source": "frontend/src/components/strategy/TargetBlock.vue:58",
+     "source": "frontend/src/components/strategy/TargetBlock.vue:59",
      "type": "text",
      "component": "components/strategy/TargetBlock.vue"
     },
@@ -4414,7 +4414,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "target-level-reset",
-     "source": "frontend/src/components/strategy/TargetBlock.vue:62",
+     "source": "frontend/src/components/strategy/TargetBlock.vue:63",
      "handlers": [
       "click"
      ],
@@ -4429,7 +4429,7 @@
      "labelFrom": "text",
      "ariaLabel": "Earlier",
      "testid": "target-date-back",
-     "source": "frontend/src/components/strategy/TargetBlock.vue:77",
+     "source": "frontend/src/components/strategy/TargetBlock.vue:78",
      "handlers": [
       "click"
      ],
@@ -4444,7 +4444,7 @@
      "labelFrom": "none",
      "ariaLabel": "",
      "testid": "target-date-slider",
-     "source": "frontend/src/components/strategy/TargetBlock.vue:78",
+     "source": "frontend/src/components/strategy/TargetBlock.vue:79",
      "type": "range",
      "component": "components/strategy/TargetBlock.vue"
     },
@@ -4456,7 +4456,7 @@
      "labelFrom": "text",
      "ariaLabel": "Later",
      "testid": "target-date-forward",
-     "source": "frontend/src/components/strategy/TargetBlock.vue:83",
+     "source": "frontend/src/components/strategy/TargetBlock.vue:84",
      "handlers": [
       "click"
      ],
@@ -4471,7 +4471,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "target-date-reset",
-     "source": "frontend/src/components/strategy/TargetBlock.vue:84",
+     "source": "frontend/src/components/strategy/TargetBlock.vue:85",
      "handlers": [
       "click"
      ],
