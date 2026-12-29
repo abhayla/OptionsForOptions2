@@ -1243,7 +1243,7 @@ async def list_paper_strategies(db: Annotated[Any, Depends(get_db)],  # noqa: PL
     held_rows = await held_entry_store.read_many(db, [b.strategy_id for b in books])
     kinds = await _list_kinds(db, [b.strategy_id for b in books])
     newest = await _list_records(db, kinds)
-    out, decays, ended_days = [], [], {}
+    out, decays, days = [], [], []
     newest_first = sorted(books, key=_newest_first, reverse=True)
     for b in newest_first:
         snapshot = snapshots.get(b.underlying)
@@ -1258,8 +1258,7 @@ async def list_paper_strategies(db: Annotated[Any, Depends(get_db)],  # noqa: PL
         figures |= charges | summary | _after(b.orders, found, prices, charges, b.underlying, rates)
         figures |= await settle_line_after_close(db, answered, figures, connected)
         figures = _held_words(figures) if b.strategy_id in held_rows else figures  # ADR-330 (81)
-        if open_legs == 0:  # a list row has no closed_text
-            ended_days[b.strategy_id] = _book_day(_day_snapshot(snapshot, connected), answered)
+        days.append(_book_day(_day_snapshot(snapshot, connected), answered))
         out.append(figures | {"strategy_id": b.strategy_id, "name": sf.shown_name(b.name), "underlying": b.underlying,
                               "held": _held_out(held_rows.get(b.strategy_id)),
                               "status_word": _paper_word(b.status, figures["positions"]),
@@ -1268,7 +1267,7 @@ async def list_paper_strategies(db: Annotated[Any, Depends(get_db)],  # noqa: PL
                               "position_kind_text": position_kind.line_of(kinds[b.strategy_id]),
                               "stored_not_sent": position_kind.takes_records(kinds[b.strategy_id]) or None,
                               "record": real_action_store.record_out(newest.get(b.strategy_id))})
-    await _list_plan_lines(db, user_ref, newest_first, out, ended_days)
+    await _list_plan_lines(db, user_ref, newest_first, out, days)
     live = [i for i, s in enumerate(out) if not _expired_open(s)]  # D-40: not expired
     totals, held_totals = _totals_by_kind(out, decays, held_rows.keys())
     day = today_day([_day_snapshot(snapshots.get(b.underlying), connected) for b in newest_first], answered)
@@ -1278,24 +1277,25 @@ async def list_paper_strategies(db: Annotated[Any, Depends(get_db)],  # noqa: PL
 
 
 async def _list_plan_lines(db: Any, user_ref: str, books: Sequence[Any], rows: list[dict],
-                           ended_days: Mapping[int, datetime.date]) -> None:
+                           days: Sequence[datetime.date]) -> None:
     """Issue 824: each ended row says how its plan ended, from ONE read of their plans (a list's cost stays fixed,
     finding F-3). A failed read, or a plan that cannot be worked out, leaves that line out."""
-    for row in rows:
+    ended = []
+    for b, row, day in zip(books, rows, days, strict=True):
         row["plan_final_text"] = None
-    if not ended_days:
+        if row["open_count"] == 0:  # a list row has no closed_text
+            ended.append((b, row, day))
+    if not ended:
         return
     try:
         async with db.begin_nested():
-            plans = await playbook_store.plans_for(db, user_ref, sorted(ended_days))
+            plans = await playbook_store.plans_for(db, user_ref, sorted(b.strategy_id for b, _, _ in ended))
     except SQLAlchemyError:
         _LOG.error("plan final lines of the paper list left out", exc_info=True)
         return
-    for b, row in zip(books, rows, strict=True):
-        if b.strategy_id not in ended_days:
-            continue
+    for b, row, day in ended:
         try:
-            row["plan_final_text"] = plan_ending.line_of(plans.get(b.strategy_id), b.orders, ended_days[b.strategy_id])
+            row["plan_final_text"] = plan_ending.line_of(plans.get(b.strategy_id), b.orders, day)
         except ValueError:
             _LOG.error("plan final line of strategy %s left out", b.strategy_id, exc_info=True)
 
