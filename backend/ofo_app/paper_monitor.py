@@ -818,6 +818,7 @@ class PaperMonitor:
             if not isinstance(done, paper_exit.Exited):
                 return await self._not_written(session, t, done)
             stored = done.book
+            await triggers.record_fire_tick(session, t.strategy_id, t.id, price.at)  # #802: not the fire's clock
             # D-02: the stored (buys first) order
             recorded = [o.order.contract_id for o in stored if o.order.trigger_id == t.id]
             body = alert_body(reason, [(texts[c], prices[c]) for c in recorded], names_contract=t.kind == "leg_stop")
@@ -874,6 +875,7 @@ class PaperMonitor:
         reason = stop_reason_at(self._reason(t, texts), a.underlying, await self._index_at_fire(feed, a, price))
         if not await triggers.claim_fire(session, t.id):
             return {"fired": {t.id}, "cancelled": set()}  # already fired elsewhere: nothing stored, never watched again
+        await triggers.record_fire_tick(session, t.strategy_id, t.id, price.at)  # #802
         await real_action_store.record(
             session, user_ref=a.user_ref, strategy_id=t.strategy_id, action="stop_fired",
             legs=[real_action_store.Leg(c, legs[c][0], legs[c][1], prices[c]) for c in targets],

@@ -62,6 +62,13 @@ class BasketFacts:
     #: FR 3.4: the time of the quote ``spot`` came from (not the order clock): differs from ``clock`` when the user
     #: confirmed a not-live index value. Stored in ``spot_at`` since migration 0063 (NULL when none was carried)
     spot_at: datetime.datetime | None = None
+    #: issue 815 (migration 0073): "live", or "not_live" = a value that was not live, confirmed by the user
+    spot_kind: str | None = None
+
+
+_INSERT_SPOT_KIND = text(
+    "INSERT INTO public.strategy_basket_spot_kinds (strategy_id, basket_no, spot_kind) "
+    "VALUES (:strategy_id, :basket_no, :spot_kind)")
 
 
 class EntryFactsUnreadable(Exception):
@@ -106,7 +113,9 @@ async def record_basket(conn: Any, strategy_id: int, basket_no: int, facts: Bask
               "atm_iv": usable_iv(facts.atm_iv), "legs": json.dumps(legs)}
     try:
         async with conn.begin_nested():
-            await conn.execute(_INSERT_BASKET_SPOT_AT, params | {"spot_at": facts.spot_at})
+            stored = await conn.execute(_INSERT_BASKET_SPOT_AT, params | {"spot_at": facts.spot_at})
+        if stored.rowcount == 1:  # a basket already stored keeps what it has
+            await _record_spot_kind(conn, strategy_id, basket_no, facts.spot_kind)
         return
     except Exception as exc:  # noqa: BLE001 - a database before migration 0063 has no spot_at: store the rest
         log.warning("basket facts with the spot time not stored (strategy %s, basket %s): %s; storing without it",
@@ -116,6 +125,19 @@ async def record_basket(conn: Any, strategy_id: int, basket_no: int, facts: Bask
             await conn.execute(_INSERT_BASKET, params)
     except Exception as exc:  # noqa: BLE001 - no stored facts = nothing held (warns), never a refused fill
         log.warning("basket facts not stored (strategy %s, basket %s): %s", strategy_id, basket_no,
+                    type(exc).__name__)
+
+
+async def _record_spot_kind(conn: Any, strategy_id: int, basket_no: int, kind: str | None) -> None:
+    """In its own savepoint: a kind that cannot be stored never loses the basket's facts or the fill."""
+    if kind is None:
+        return
+    try:
+        async with conn.begin_nested():
+            await conn.execute(_INSERT_SPOT_KIND, {"strategy_id": strategy_id, "basket_no": basket_no,
+                                                   "spot_kind": kind})
+    except Exception as exc:  # noqa: BLE001 - the same rule as the facts themselves
+        log.warning("basket index value kind not stored (strategy %s, basket %s): %s", strategy_id, basket_no,
                     type(exc).__name__)
 
 
