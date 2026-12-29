@@ -47,8 +47,8 @@ from ofo.tracking.paper_alert import ALERT_BODY_TEMPLATES, STOP_LINE_TEMPLATES, 
 
 # may_act.market_open is the ONE market-open rule (#740); the settings-reader guard names this file by line number
 from ofo_app import actionable_alerts, may_act, monitoring_state, paper_exit, paper_store, tracked_contracts
-from ofo_app import paper_leg_stops as leg_stops
 from ofo_app import expired_legs as expired
+from ofo_app import paper_leg_stops as leg_stops
 from ofo_app import paper_trigger_store as triggers
 from ofo_app.live_push import LiveFeed
 from ofo_app.routes.outcome import SettingsReader, feed_scope, with_rate_in_force
@@ -819,7 +819,7 @@ class PaperMonitor:
         self._dirty = True
         return w.armed.trigger.id in fired
 
-    async def _fire(self, w: _Watch, price: paper.Price,  # noqa: PLR0911 - one answer per way a fire can end
+    async def _fire(self, w: _Watch, price: paper.Price,  # noqa: C901, PLR0911 - one answer per way a fire can end
                     now: datetime.datetime) -> dict[str, set[int]] | None:
         """One transaction (module docstring). None = keep armed; else the ids now fired or cancelled."""
         a, t = w.armed, w.armed.trigger

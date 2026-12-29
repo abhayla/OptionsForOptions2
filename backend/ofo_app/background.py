@@ -131,7 +131,16 @@ from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import Any, Final
 
-from ofo.adjustment import alert_gate, alert_presets, exits_now, gate_readings, leg_rules, level_watch, monitor_pause, popup_quiet
+from ofo.adjustment import (
+    alert_gate,
+    alert_presets,
+    exits_now,
+    gate_readings,
+    leg_rules,
+    level_watch,
+    monitor_pause,
+    popup_quiet,
+)
 from ofo.adjustment import playbook_eval as pe
 from ofo.adjustment import stop_lines as sl
 from ofo.adjustment.preferences import Preferences

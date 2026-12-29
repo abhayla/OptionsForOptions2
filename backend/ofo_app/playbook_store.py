@@ -36,13 +36,13 @@ from ofo.adjustment.cap_scope import count_capped, count_capped_legs
 from ofo.adjustment.gate_rows import GateRow, GateRows
 from ofo.adjustment.playbook_eval import (
     CMP_WORDS,
+    DELTA_TAKEN,
     LEGACY_SITUATION_RULE_PREFIX,
     SITUATION_RULE_PREFIX,
     is_day_rule_id,
     validate_body,
 )
 from ofo.adjustment.playbook_types import BODY_SCHEMA, NAME_MAX, SHOWN_NAMES
-from ofo.adjustment.playbook_eval import DELTA_TAKEN
 from ofo.alerts import CONTINUE as ANSWER_CONTINUE  # ADR-330 (3): Dismiss and Act on both leave the position as is
 from ofo.checks import pnl_amount as rupee
 from ofo.errors.explanations import render_explanation
