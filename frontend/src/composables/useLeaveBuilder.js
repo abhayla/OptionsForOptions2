@@ -5,7 +5,7 @@
 //   chain -> builder: never asks (the hold waits for the builder); chain -> any other page with a hold: asks the same question.
 // The tab close is not asked (the browser's own prompt is out: it cannot show this sentence or these labels). Escape, x and the overlay are Stay.
 import { getCurrentInstance, inject, onBeforeUnmount, ref } from 'vue'
-import { matchedRouteKey, onBeforeRouteLeave } from 'vue-router'
+import { matchedRouteKey, onBeforeRouteLeave, useRouter } from 'vue-router'
 import { useBuilderHold } from '@/stores/builderHold'
 
 export const CHAIN_ROUTE = 'market-option-chain'
@@ -30,26 +30,29 @@ export function useLeaveBuilder({ role, unsaved = () => 0, snapshot = () => null
   const hold = useBuilderHold()
   const question = ref(null) // null, or { count, pending }
   let resolveOpen = null
-  const settle = (stay) => {
+  const settle = (leaving) => {
     const resolve = resolveOpen
     resolveOpen = null
     question.value = null
-    resolve?.(stay)
+    resolve?.(leaving)
   }
-  /** Resolves true to leave, false to stay; a newer question settles the older one as Stay (settle(true) = stay). */
+  // Issue 960: a newer navigation wins. The older question closes as `null` and its guard lets its navigation run on: the router
+  // cancels it as overtaken. A "no" from it would instead move the history back under the newer page.
+  const overtake = () => settle(null)
+  /** Resolves true to leave, false to stay (the user's answer), null when a newer navigation overtook the question. */
   const ask = (count, pending) => {
-    settle(true)
+    overtake()
     return new Promise((resolve) => {
-      resolveOpen = (stay) => resolve(!stay)
+      resolveOpen = resolve
       question.value = { count, pending }
     })
   }
-  const stay = () => settle(true)
-  const leave = () => settle(false)
+  const stay = () => settle(false)
+  const leave = () => settle(true)
 
   async function allow(to) {
     const name = to?.name
-    settle(true) // a newer navigation settles an open question as Stay, whether or not it asks again
+    overtake() // a newer navigation ends an open question, whether or not it asks again
     if (role === 'builder') {
       if (BUILDER_ROUTES.includes(name)) return true
       if (name === CHAIN_ROUTE) {
@@ -57,19 +60,25 @@ export function useLeaveBuilder({ role, unsaved = () => 0, snapshot = () => null
         return true
       }
       const n = unsaved()
-      if (n > 0 && !(await ask(n, isRunningTrade(snapshot())))) return false
+      const answer = n > 0 ? await ask(n, isRunningTrade(snapshot())) : true
+      if (!answer) return answer === null // overtaken: nothing is cleared
       hold.clear()
       return true
     }
     if (BUILDER_ROUTES.includes(name) || name === CHAIN_ROUTE || hold.held === null) return true
-    if (!(await ask(hold.count, isRunningTrade(hold.held)))) return false
+    const answer = await ask(hold.count, isRunningTrade(hold.held))
+    if (!answer) return answer === null
     hold.clear()
     return true
   }
   // onBeforeRouteLeave needs a route component rendered by <router-view>; a page mounted directly (unit tests) has no guard
-  if (inject(matchedRouteKey, null)) onBeforeRouteLeave((to) => allow(to))
+  let off = null
+  if (inject(matchedRouteKey, null)) {
+    onBeforeRouteLeave((to) => allow(to))
+    off = useRouter().beforeEach(() => { overtake() }) // a newer navigation with no leave guard (Forward back onto this page)
+  }
 
-  if (getCurrentInstance()) onBeforeUnmount(() => settle(true)) // no promise dangles when the page goes away
+  if (getCurrentInstance()) onBeforeUnmount(() => { off?.(); settle(false) }) // no promise dangles when the page goes away
 
   return { question, stay, leave }
 }
