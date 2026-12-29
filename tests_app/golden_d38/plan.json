@@ -132,6 +132,30 @@
    "value": "2.0"
   },
   {
+   "key": "adjustments.reached_stop_watch",
+   "reason": null,
+   "source": "default",
+   "value": "1"
+  },
+  {
+   "key": "adjustments.entry_quiet_minutes",
+   "reason": null,
+   "source": "default",
+   "value": "5"
+  },
+  {
+   "key": "adjustments.part_exit_counts",
+   "reason": null,
+   "source": "default",
+   "value": "1"
+  },
+  {
+   "key": "adjustments.side_closed",
+   "reason": null,
+   "source": "default",
+   "value": "1"
+  },
+  {
    "key": "adjustments.iron_fly_min_days",
    "reason": null,
    "source": "default",

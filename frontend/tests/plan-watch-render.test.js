@@ -160,3 +160,33 @@ describe.each(SHAPES)('Plan watch render, %s', (_name, props) => {
     expect(t(w, 'plan-watch-marked').text()).toContain('Updating the numbers...')
   })
 })
+
+// ADR-340 (PROPOSED): an armed stop's words are the server's; a screen with no live price never says "Paused" for them
+describe('Plan watch armed stop words', () => {
+  const MAY_ACT = 'Cannot show live price. Your stop may still act.'
+  const armed = (state, over = {}) => line({ key: `trigger-${state}`, kind: 'leg_stop', section: 'armed', unit: 'option_price', label: state, state, fires_at: '90.00', now: null, distance_rs: null, distance_pct: null, ...over })
+  const cells = (w) => w.findAll('[data-testid="plan-watch-armed"] [data-testid="pw-state"]').map((c) => c.text())
+  const DATA = () => LIVE({ armed_heading: 'Armed in the Stops panel', lines: [armed('price_unseen', { reason: MAY_ACT }), armed('watching'), armed('paused'), armed('fired')] })
+
+  it('prints the server\'s state for each stop, the sentence once', async () => {
+    script = [{ after: 10, data: DATA() }]
+    const w = mountIt()
+    await later(20)
+    expect(cells(w)).toEqual([MAY_ACT, 'Watching', 'Paused', 'Fired'])
+  })
+  it('after the host\'s read failed the claim is not readable: neither Watching nor Paused', async () => {
+    script = [{ after: 10, data: DATA() }]
+    const w = mountIt()
+    await later(20)
+    await w.setProps({ stale: true })
+    expect(cells(w)).toEqual([MAY_ACT, MAY_ACT, MAY_ACT, 'Fired'])
+  })
+  it('after its own later read failed (rows kept, marked not current) likewise', async () => {
+    script = [{ after: 10, data: DATA() }, { after: 10, status: 500 }]
+    const w = mountIt()
+    await later(20)
+    await nextRead(w, { compact: false }, 16000)
+    await later(20)
+    expect(cells(w)).toEqual([MAY_ACT, MAY_ACT, MAY_ACT, 'Fired'])
+  })
+})

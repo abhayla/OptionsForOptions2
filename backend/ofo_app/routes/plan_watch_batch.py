@@ -2,7 +2,7 @@
 REQ-049 AC-4; ADR-330 (13)). The page asked once per row; each ask was its own HTTP request, auth, market context and
 connection, and the checks piled up on the API's event loop (10 at once: median 525 ms, 20: 1006 ms).
 
-Per row the answer is the single route's: ``watch_of`` (the same ``run_check``, never a second evaluation), or
+Per row the answer is the single route's: ``watch_of`` (bus: the worker's check; in-process: ``run_check``), or
 that route's refusal for that row (its message and status, from ``row_answer``). One bad row never fails the others
 (fail closed per row). The caller's own strategies only: a row not theirs is the same 404 the single route gives.
 Rows run one after another with a yield between them, so the loop stays free for stops, alerts and other requests.
@@ -33,10 +33,20 @@ from ofo_app.routes.adjustment import (
     get_rest_spot_reader,
     get_tracked_reader,
 )
+from ofo_app.routes.adjustment_check import CheckClock, get_check_clock, get_result_reader
 from ofo_app.routes.adjustment_preferences import UserPreferences, UserValuesIn
 from ofo_app.routes.broker import current_user_ref
+from ofo_app.routes.monitoring_status import get_reader
 from ofo_app.routes.outcome import MarketContext, get_market_context, load_charge_rates
-from ofo_app.routes.plan_watch import BatchReads, PlanWatchOut, prefetch, watch_of
+from ofo_app.routes.plan_watch import (
+    BatchReads,
+    ExitReader,
+    PlanWatchOut,
+    get_exit_reader,
+    get_feed_mode,
+    prefetch,
+    watch_of,
+)
 
 log = logging.getLogger(__name__)
 router = APIRouter(route_class=ClosedRoute)
@@ -86,6 +96,19 @@ def _with_shared_reads(tracked_reader: TrackedReader, reads: BatchReads) -> Trac
     return tracked_reader
 
 
+def _running(clock: CheckClock) -> CheckClock:
+    """The database clock is read once for all rows and then runs on by this process's monotonic clock, so each row is
+    judged on its own time (a heartbeat or result written during a slow batch is not "from the future")."""
+    started = time.monotonic()
+    seen: list[datetime.datetime] = []
+
+    async def now(db: Any) -> datetime.datetime:
+        if not seen:
+            seen.append(await clock(db))
+        return seen[0] + datetime.timedelta(seconds=time.monotonic() - started)
+    return now
+
+
 @router.get("/api/plan-watch", response_model=PlanWatchBatchOut)
 async def plan_watch_batch(  # noqa: PLR0913 - FastAPI dependencies, one per input
         strategy_ids: Annotated[str, Query(max_length=200)], *,
@@ -93,14 +116,20 @@ async def plan_watch_batch(  # noqa: PLR0913 - FastAPI dependencies, one per inp
         tracked_reader: Annotated[TrackedReader, Depends(get_tracked_reader)],
         market_reader: Annotated[MarketReader, Depends(get_market_reader)],
         rest_reader: Annotated[RestSpotReader, Depends(get_rest_spot_reader)],
-        margin_of: Annotated[ApproachMargin, Depends(get_approach_margin)],
         ctx: Annotated[MarketContext | None, Depends(get_market_context)],
         rates: Annotated[ChargeRates | None, Depends(load_charge_rates)],
-        prefs: UserPreferences, user_values: UserValuesIn) -> PlanWatchBatchOut:
+        prefs: UserPreferences, user_values: UserValuesIn,
+        monitoring: Annotated[Any, Depends(get_reader)],
+        results: Annotated[Any, Depends(get_result_reader)],
+        clock: Annotated[CheckClock, Depends(get_check_clock)],
+        exits: Annotated[ExitReader, Depends(get_exit_reader)],
+        margin_of: Annotated[ApproachMargin, Depends(get_approach_margin)],
+        mode: Annotated[str, Depends(get_feed_mode)]) -> PlanWatchBatchOut:
     items: list[dict] = []
     deadline = time.monotonic() + BATCH_BUDGET_S
     ids = _ids_of(strategy_ids)
     reads = BatchReads()
+    clock = _running(clock)
     try:
         reads = await prefetch(db, ids, user_ref)  # I-48: the shared reads, once (a failure: each row reads its own)
         try:
@@ -116,8 +145,9 @@ async def plan_watch_batch(  # noqa: PLR0913 - FastAPI dependencies, one per inp
             try:
                 watch = await asyncio.wait_for(
                     watch_of(sid, db=db, user_ref=user_ref, tracked_reader=tracked_reader, market_reader=market_reader,
-                             rest_reader=rest_reader, margin_of=margin_of, ctx=ctx, rates=rates, prefs=prefs,
-                             user_values=user_values, reads=reads), left)
+                             rest_reader=rest_reader, ctx=ctx, rates=rates, prefs=prefs, user_values=user_values,
+                             monitoring=monitoring, results=results, clock=clock, exits=exits, margin_of=margin_of,
+                             mode=mode, reads=reads), left)
                 items.append({"strategy_id": sid, "state": "ok", "watch": watch})
             except asyncio.CancelledError:
                 raise
@@ -131,7 +161,8 @@ async def plan_watch_batch(  # noqa: PLR0913 - FastAPI dependencies, one per inp
                 if rollback is not None:  # a failed statement leaves the shared session unusable for the next row
                     await rollback()
             await asyncio.sleep(0)  # let the loop serve a stop, an alert or another request between two checks
-        as_of = max((i["watch"].as_of for i in items if i["state"] == "ok"), default=None)
+        as_of = max((i["watch"].as_of for i in items if i["state"] == "ok" and i["watch"].as_of is not None),
+                    default=None)
     finally:
         reads.restore()  # the request's session answers from the database again (nothing else uses it after this)
     return PlanWatchBatchOut.model_validate({"as_of": as_of, "items": items})

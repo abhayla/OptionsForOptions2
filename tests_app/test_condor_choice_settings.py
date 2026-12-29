@@ -28,6 +28,7 @@ pytestmark = pytest.mark.real_preferences
 
 D = Decimal
 KEY = "adjustments.reached_stop_watch"
+HIDDEN = "adjustments.two_expiry_day_basis"  # not built yet
 NEW = {  # key -> the default (ADR-358)
     KEY: "1", "adjustments.stop_reset_wait_minutes": "5", "adjustments.entry_quiet_minutes": "5",
     "adjustments.missed_time_exit": "1", "adjustments.two_expiry_day_basis": "1",
@@ -36,6 +37,10 @@ NEW = {  # key -> the default (ADR-358)
     "adjustments.attach_active_playbook": "1", "adjustments.suggestion_order": "2",
     "adjustments.stop_closes_wing": "1",
 }
+#: the ones whose behaviour is built (their "offered": false line is gone)
+BUILT = {"adjustments.entry_quiet_minutes", "adjustments.part_exit_counts",
+         "adjustments.side_closed",
+         "adjustments.reached_stop_watch", "adjustments.missed_time_exit"}  # the last built by ADR-351
 
 
 def _offer(monkeypatch, key: str) -> None:
@@ -44,11 +49,11 @@ def _offer(monkeypatch, key: str) -> None:
     monkeypatch.setattr(registry_mod, "registry", lambda: reg)
 
 
-def test_the_twelve_are_registered_with_their_defaults_and_not_offered():
+def test_the_twelve_are_registered_with_their_defaults_and_only_the_built_ones_are_offered():
     reg = registry_mod.registry()
     assert {k: registry_mod.plain(reg[k].default) for k in NEW} == NEW
-    assert {k for k, s in reg.items() if not s.offered} == set(NEW)
-    assert not set(NEW) & set(store.preference_keys())
+    assert {k for k, s in reg.items() if not s.offered} == set(NEW) - BUILT
+    assert set(NEW) & set(store.preference_keys()) == BUILT
 
 
 def test_the_defaults_follow_the_accepted_decisions_and_the_words_say_what_happens():
@@ -66,11 +71,11 @@ async def test_an_unoffered_key_is_not_listed_and_a_save_is_refused(db):  # noqa
     app, *_ = await _setup(db)
     async with _client(app) as c:
         listed = {p["key"] for p in (await c.get(PREFS)).json()["preferences"]}
-        saved = await c.post(f"{PREFS}/{KEY}", json={"value": "2"})
-        reset = await c.post(f"{PREFS}/{KEY}/reset", json={})
+        saved = await c.post(f"{PREFS}/{HIDDEN}", json={"value": "2"})
+        reset = await c.post(f"{PREFS}/{HIDDEN}/reset", json={})
         admin_listed = {s["key"] for g in (await c.get("/api/settings")).json()["groups"] for s in g["settings"]}
-        admin_saved = await c.post(f"/api/settings/{KEY}", json={"value": "2"})
-    assert not set(NEW) & listed and not set(NEW) & admin_listed
+        admin_saved = await c.post(f"/api/settings/{HIDDEN}", json={"value": "2"})
+    assert set(NEW) & listed == BUILT and set(NEW) & admin_listed == BUILT
     assert [saved.status_code, reset.status_code, admin_saved.status_code] == [HTTPStatus.NOT_FOUND] * 3
 
 
@@ -111,8 +116,8 @@ async def test_no_admin_lock_exists_a_user_still_changes_a_value_the_admin_set(d
 
 def test_a_plan_cannot_write_a_hidden_setting(monkeypatch):
     """Even once a key is in THREE_LAYER_KEYS, "offered": false keeps a plan from storing it."""
-    monkeypatch.setattr(layers, "THREE_LAYER_KEYS", (*layers.THREE_LAYER_KEYS, KEY))
+    monkeypatch.setattr(layers, "THREE_LAYER_KEYS", (*layers.THREE_LAYER_KEYS, HIDDEN))
     with pytest.raises(ValueError, match="not a setting a strategy can change"):
-        layers.check_plan_settings({KEY: "2"})
-    _offer(monkeypatch, KEY)
-    assert layers.check_plan_settings({KEY: "2"}) == {KEY: "2"}
+        layers.check_plan_settings({HIDDEN: "2"})
+    _offer(monkeypatch, HIDDEN)
+    assert layers.check_plan_settings({HIDDEN: "2"}) == {HIDDEN: "2"}

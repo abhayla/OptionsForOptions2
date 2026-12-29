@@ -21,6 +21,7 @@ import json
 from types import SimpleNamespace
 
 import pytest
+from _stand_in_worker import stand_in_worker
 from httpx import ASGITransport, AsyncClient
 from ofo.marketdata.spot_source import SourceReading, SourceState
 from ofo_app import db as app_db
@@ -44,7 +45,7 @@ BAD_STATES = ("paused",)
 def _app():
     from ofo_app.main import create_app  # noqa: PLC0415 - the env must be set first
     _reset_engine()
-    return create_app()
+    return stand_in_worker(create_app())
 
 
 class Stalled:

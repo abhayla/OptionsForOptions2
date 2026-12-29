@@ -35,7 +35,7 @@ from ofo.settings import defaults
 from ofo.tracking import paper
 from ofo_app import adjustment_check as check
 from ofo_app import adjustment_readers as readers
-from ofo_app import delta_neutral_reply, paper_book, scenario_mode, tracked_contracts
+from ofo_app import delta_neutral_reply, live_market, paper_book, scenario_mode, tracked_contracts
 from ofo_app.routes import adjustment as route
 from ofo_app.routes import leg_edit, outcome, tracking
 from ofo_app.routes.leg_edit import cached_templates
@@ -51,6 +51,8 @@ PREMIUM_LEFT = D("1741.50")  # 106.90 x 150 = 16,035.00 less 219.90 x 65 = 14,29
 @pytest.fixture
 def mixed(monkeypatch):
     """(scenario, tracked, market, the Compare's client) of the 75 / 65 calendar."""
+    # never the live market an earlier test may have left set: the regime read would go to its stored broker token
+    monkeypatch.setattr(live_market, "_current", None)
     sc = copy.deepcopy(load("ADJ-37"))
     sc["market"]["chains"][0]["lot"] = 75
     monkeypatch.setattr(scenario_mode, "read", lambda _sid: sc)

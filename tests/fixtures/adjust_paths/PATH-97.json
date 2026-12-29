@@ -1,0 +1,81 @@
+{
+ "id": "PATH-97",
+ "base": "ADJ-02",
+ "title": "ADR-351: two losses: 23350 from 11:42, back to 23100 from 11:46, 23350 again from 12:01",
+ "notes": "Scripted spot track for the combined-rule alert tests (loss, recovery, second loss); legs and entry as PATH-10",
+ "entry_atm_iv": "0.10",
+ "legs": [
+  {
+   "side": "BUY",
+   "type": "PE",
+   "strike": "22600",
+   "lots": 2
+  },
+  {
+   "side": "SELL",
+   "type": "PE",
+   "strike": "22800",
+   "lots": 2
+  },
+  {
+   "side": "SELL",
+   "type": "CE",
+   "strike": "23400",
+   "lots": 2
+  },
+  {
+   "side": "BUY",
+   "type": "CE",
+   "strike": "23600",
+   "lots": 2
+  }
+ ],
+ "frames": [
+  {
+   "clock": "2026-11-06T11:40:00",
+   "spot": "23100",
+   "atm_iv": "0.10"
+  },
+  {
+   "clock": "2026-11-06T11:42:00",
+   "spot": "23350",
+   "atm_iv": "0.10"
+  },
+  {
+   "clock": "2026-11-06T11:43:00",
+   "spot": "23350",
+   "atm_iv": "0.10"
+  },
+  {
+   "clock": "2026-11-06T11:46:00",
+   "spot": "23100",
+   "atm_iv": "0.10"
+  },
+  {
+   "clock": "2026-11-06T11:51:00",
+   "spot": "23100",
+   "atm_iv": "0.10"
+  },
+  {
+   "clock": "2026-11-06T11:56:00",
+   "spot": "23100",
+   "atm_iv": "0.10"
+  },
+  {
+   "clock": "2026-11-06T12:01:00",
+   "spot": "23350",
+   "atm_iv": "0.10"
+  },
+  {
+   "clock": "2026-11-06T12:02:00",
+   "spot": "23350",
+   "atm_iv": "0.10"
+  },
+  {
+   "clock": "2026-11-06T12:06:00",
+   "spot": "23350",
+   "atm_iv": "0.10"
+  }
+ ],
+ "entry_clock": "2026-11-06T11:20:00+05:30"
+}
