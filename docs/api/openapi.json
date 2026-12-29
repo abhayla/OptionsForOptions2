@@ -13641,6 +13641,24 @@
         "title": "PositionsOut",
         "type": "object"
       },
+      "PreferenceChoiceOut": {
+        "additionalProperties": false,
+        "properties": {
+          "value": {
+            "title": "Value",
+            "type": "string"
+          },
+          "words": {
+            "title": "Words"
+          }
+        },
+        "required": [
+          "value",
+          "words"
+        ],
+        "title": "PreferenceChoiceOut",
+        "type": "object"
+      },
       "PreferenceHistoryOut": {
         "additionalProperties": false,
         "properties": {
@@ -13674,6 +13692,13 @@
           "admin_default": {
             "title": "Admin Default",
             "type": "string"
+          },
+          "choices": {
+            "items": {
+              "$ref": "#/components/schemas/PreferenceChoiceOut"
+            },
+            "title": "Choices",
+            "type": "array"
           },
           "history": {
             "items": {
@@ -13748,7 +13773,8 @@
           "min",
           "max",
           "since",
-          "history"
+          "history",
+          "choices"
         ],
         "title": "PreferenceOut",
         "type": "object"

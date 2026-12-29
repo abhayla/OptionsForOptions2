@@ -46,6 +46,11 @@ describe('confirm list at the plan maximum', () => {
     expect(q('paper-adjustment-limit')).toBeNull()
     w.unmount()
   })
+  it('a bought leg is left to the server (ADR-358: a wing is never refused): Confirm is on', async () => {
+    const w = await dialog([{ ...row('add'), side: 'BUY' }], BLOCK)
+    expect(q('paper-confirm-button').disabled).toBe(false)
+    w.unmount()
+  })
   it('no block in the reply: Confirm is on', async () => {
     const w = await dialog([row('add')], null)
     expect(q('paper-confirm-button').disabled).toBe(false)

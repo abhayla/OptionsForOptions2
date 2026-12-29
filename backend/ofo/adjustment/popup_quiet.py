@@ -19,9 +19,29 @@ written with (the scenario's clock in scenario mode), never the real one.
 from __future__ import annotations
 
 import datetime
+from collections.abc import Mapping
+from decimal import Decimal
+from typing import Final
 
-#: ADR-326 (5), REQ-170 cool-down: the same 5 minutes
+#: ADR-326 (5), REQ-170 cool-down: the same 5 minutes (the default of the user's setting, ADR-358)
 QUIET_PERIOD = datetime.timedelta(minutes=5)
+SETTING: Final = "adjustments.entry_quiet_minutes"
+MAX_MINUTES: Final = 375  # one trading day; the registry's own maximum
+
+
+def quiet_period(values: Mapping[str, Decimal] | None) -> datetime.timedelta:
+    """ADR-358: the trade owner's quiet period after entry. Absent or unreadable -> ``QUIET_PERIOD``, never a raise."""
+    raw = None if values is None else values.get(SETTING)
+    if isinstance(raw, Decimal) and raw.is_finite() and 0 <= raw <= MAX_MINUTES and raw == int(raw):
+        return datetime.timedelta(minutes=int(raw))
+    return QUIET_PERIOD
+
+
+def hold_period(quiet: datetime.timedelta, *, plan_exit: bool) -> datetime.timedelta:
+    """ADR-358, ADR-330 (47): how long after entry a rule is held. THE one function every hold goes through (the alert
+    gate and the pop-up): the user's ``quiet`` period, and for a plan exit (every loss stop is one) never longer than
+    ``QUIET_PERIOD``, whatever the setting. A mixed rule that carries an exit is a plan exit."""
+    return min(quiet, QUIET_PERIOD) if plan_exit else quiet
 
 
 def _aware(*times: datetime.datetime | None) -> bool:
@@ -29,13 +49,13 @@ def _aware(*times: datetime.datetime | None) -> bool:
 
 
 def popup_due(*, entry_at: datetime.datetime | None, shown_at: datetime.datetime, seen_clear: bool | None,
-              now: datetime.datetime) -> bool:
+              now: datetime.datetime, quiet: datetime.timedelta = QUIET_PERIOD) -> bool:
     """True when the pop-up for this open record is raised now."""
     if entry_at is None or seen_clear is None or seen_clear:
         return True  # unknown entry, unknown memory, or the rule was false at a check after entry: at once
     if not _aware(entry_at, shown_at, now):
         return True
     opened_after = shown_at - entry_at
-    if opened_after < datetime.timedelta(0) or opened_after >= QUIET_PERIOD:
+    if opened_after < datetime.timedelta(0) or opened_after >= quiet:
         return True  # not a rule that was true at entry (or another clock): as before
-    return now >= entry_at + QUIET_PERIOD
+    return now >= entry_at + quiet
