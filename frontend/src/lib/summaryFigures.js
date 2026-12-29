@@ -18,3 +18,15 @@ export const displayOrDash = (shown) => (typeof shown === 'string' && shown !== 
 
 /** REQ-152 AC-3: the engine's exact value, as the server sent it, for the figure's "?" (null when there is none). */
 export const exactLine = (raw) => (typeof raw === 'string' && raw !== '' ? `Exact value: ${raw}` : null)
+
+/** The exact Max Loss under its "?" carries the sign of the tile text above it (`shown`): the open legs' and the plan's loss is served as a
+ *  positive amount while its tile reads "−24,834"; a placed trade's book serves it signed while a worst-result profit's tile reads "+X".
+ *  Text only, no arithmetic. Zero has no sign; a word ("unlimited") or a tile with no sign leaves the value as sent. */
+export function signedExact(raw, shown) {
+  if (typeof raw !== 'string') return raw ?? null
+  const [, digits] = raw.match(/^[+\-\u2212]?(\d+(?:\.\d+)?)$/) ?? []
+  if (digits === undefined) return raw
+  if (!/[1-9]/.test(digits)) return digits
+  if (shown?.startsWith?.('+')) return `+${digits}`
+  return /^[-\u2212]\d/.test(shown ?? '') ? `-${digits}` : raw
+}

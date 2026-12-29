@@ -22,7 +22,7 @@ LIVE_OI = 34515
 
 def _listed():
     c = SimpleNamespace(strike=D("23850"), instrument_type="CE", expiry=EXPIRY, exchange_segment="NFO",
-                        exchange_token="111")  # noqa: S106 - an instrument token, not a password
+                        exchange_token="111", lot_size=65)  # noqa: S106 - an instrument token, not a password
     return [SimpleNamespace(contract=c, broker_refs=[SimpleNamespace(broker_symbol="NIFTY23850CE")])]
 
 

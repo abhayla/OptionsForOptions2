@@ -50,13 +50,13 @@ def _chain() -> list[ChainRow]:
             priced = delta is not None
             rows.append(ChainRow(D(k), typ, EXPIRY, _sym(typ, k), D("50.00") if priced else None, None, None,
                                  None if delta is None else min(delta, D("-0.01")) if typ == "PE" else
-                                 max(delta, D("0.01"))))
+                                 max(delta, D("0.01")), lot=75))
     return rows
 
 
 def _position(*legs: tuple[str, str, int]) -> Position:
-    return Position("NIFTY", 75, "weekly", TODAY, tuple(
-        PositionLeg(side, typ, D(k), EXPIRY, 1, D("40.00"), _sym(typ, k)) for side, typ, k in legs))
+    return Position("NIFTY", "weekly", TODAY, tuple(
+        PositionLeg(side, typ, D(k), EXPIRY, 1, D("40.00"), _sym(typ, k), lot=75) for side, typ, k in legs))
 
 
 def _short(built, typ):

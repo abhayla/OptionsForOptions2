@@ -31,7 +31,7 @@ One cycle (``Worker.cycle``), each step with its answer state:
    (``background_state``; never a copy of it), so a rule on max profit, max loss, ATM IV or the previous close answers
    the same here as on the screen. Its ``MarketInputs`` (``market_inputs``) is the screen reader's shape built from the
    price read: each option's IV and Greeks are the SHARED per-option figures (``FeedScope.call`` over the outcome
-   service's public ``solved_iv`` and the chain values' rounded engine Greeks, REQ-050 AC-3), once per option per
+   service's public ``solved_iv`` and the chain values' unrounded engine Greeks, REQ-050 AC-3), once per option per
    price update for every holder, never a whole-chain model. They are valued at the snapshot instant (the price's own
    time); the screen values at its clock, so the two are equal when the clock reads the price's time and otherwise
    differ only by the time decay of that gap. ``state_of`` -> ``price_after`` prices the strategy's own legs (payoff
@@ -91,7 +91,11 @@ Restart (REQ-115 AC-3, REQ-165 AC-5): the monitors are rebuilt from the database
 lives in ``playbook_store.rule_state``; the gate restores from the stored records and today's held crossings
 (ADR-237 (5)), so an open record is never re-opened and a held episode is not held twice.
 
-Not built here (named, not hidden): the Notifier alert of REQ-115 AC-6 (no heartbeat alert is sent); the screen's
+Heartbeat: each cycle writes its time to the bus (``_beat``). The API process reads it and sends the REQ-115 AC-6
+alert (``worker_watch``, ADR-286); which trades are not watched, and why, is published for the screens
+(``monitoring_state``).
+
+Not built here (named, not hidden): the screen's
 GET reading the worker's latest result (REQ-165 AC-6); per-user feeds beyond the single owner (ADR-051 V1); ``_serve``
 does not yet write the monitored legs into the bus's wanted set itself (it prices only what the api role holds on
 the feed), so a leg no screen ever opened reads as "no price for one leg" (paused, never a guess).
@@ -134,7 +138,7 @@ from ofo.adjustment.preferences import Preferences
 from ofo.adjustment.preferences import from_values as prefs_from_values
 from ofo.engine.black_scholes import Greeks, year_fraction
 from ofo.engine.legs import Instrument
-from ofo.engine.model import expiry_model, greeks, iv_price
+from ofo.engine.model import expiry_model, iv_price
 from ofo.instruments.models import ZERODHA
 from ofo.marketdata.availability import MonitoringStatus, strategy_monitoring_status
 from ofo.marketdata.day_open import index_day_open
@@ -395,14 +399,12 @@ def _snapshot_instant(read: PriceRead, expiry: datetime.date) -> datetime.dateti
 
 
 def _option_greeks(em: Any, kind: Instrument, strike: Decimal, iv: Decimal) -> Greeks | None:
-    """One option's per-unit Greeks exactly as the screen's chain values make them (``chain_values.chain_model``: the
-    engine's rounded ``greeks``; a zero gamma replaced by the exact one); None when the engine refuses the inputs."""
+    """One option's per-unit UNROUNDED Greeks, as the screen's ``chain_values.chain_model`` carries them for the
+    position's sums (ADR-008: rounded once, on the answer); None when the engine refuses the inputs."""
     try:
-        g = greeks(em, kind, strike, iv).greeks
-        exact = unit_greeks(em, kind, strike, iv).gamma if g.gamma == 0 else None
+        return unit_greeks(em, kind, strike, iv)
     except (ValueError, ArithmeticError):
         return None
-    return Greeks(g.delta, g.gamma if exact is None or exact <= 0 else exact, g.theta, g.vega)
 
 
 def _figures(shared: FeedScope, at: tuple, quote: Any, em: Any) -> tuple[Decimal | None, Greeks | None]:
@@ -700,13 +702,16 @@ def screen_margin_reader(margin_of: Any) -> MarginOf:
 def worker_margin_of(login: StoredLogin, ctx: Any, source: Any) -> MarginOf:
     """The worker's T-16 margin seam. D-36 round 2: every read gets its OWN ``ApproachMargin`` (``get_approach_margin``
     makes the unit of work's one ``RequestFunds``), so no failed or stale funds read of that holder is reused by the
-    next read. The OutcomeMargin plan cache (ADR-099) still returns a successful read's figures for an unchanged
-    basket; a fresh read per refresh is not forced here (follow-up in the Part D report)."""
+    next read. #723: that holder is marked ``fresh``, so the plan cache of the planning screen (ADR-099, kept until the
+    plan changes) never answers the worker: each refresh reads Zerodha, and a failed read gives the non-stated block,
+    never an earlier figure."""
     from ofo_app.routes.adjustment import get_approach_margin  # noqa: PLC0415
     from ofo_app.routes.adjustment_check import current_margin  # noqa: PLC0415 - the route module, at run time
 
     async def read(w: Watched, market: MarketInputs) -> Mapping | None:
-        return await current_margin(get_approach_margin(ctx, source), w.tracked, market)
+        margin_of = get_approach_margin(ctx, source)
+        margin_of.funds.fresh = True  # #723: never the screen's kept figure
+        return await current_margin(margin_of, w.tracked, market)
     return login.reading(read)
 
 
@@ -860,13 +865,26 @@ class GateBatch:
     queued_at: datetime.datetime | None = None  # the worker clock at the step (the oldest one's age is logged)
 
 
+@dataclass(frozen=True)
+class Unplanned:
+    """A tracked strategy with NO plan: nothing of it is watched (ADR-330 (11)), but the side-closed question is still
+    asked (ADR-330 (46)). It holds only what that question and the expiry lapse read."""
+
+    user_ref: str
+    strategy_id: int
+    tracked: Any  # routes.adjustment.Tracked
+
+
 class Listed(list):
     """The lister's answer (#636 r6 review): the strategies listed, and ``unread`` = the ids whose read RAISED (the
-    database down, a bad row). An unread strategy did not leave the list: its queued gate events are kept."""
+    database down, a bad row). An unread strategy did not leave the list: its queued gate events are kept.
+    ``unplanned`` = the tracked strategies with no plan: not monitored, only asked about a closed side."""
 
-    def __init__(self, items: Iterable[Watched] = (), unread: Iterable[int] = ()) -> None:
+    def __init__(self, items: Iterable[Watched] = (), unread: Iterable[int] = (),
+                 unplanned: Iterable[Unplanned] = ()) -> None:
         super().__init__(items)
         self.unread = frozenset(unread)
+        self.unplanned = tuple(unplanned)
 
 
 #: ADR-237 (3) promises an intraday record within 10 s of its close: a queued event older than this is logged once
@@ -1019,8 +1037,7 @@ class DbGateStore:
         strategy)."""
         from ofo_app import actionable_alerts  # noqa: PLC0415 - database layer at run time
         from ofo_app.db import get_sessionmaker  # noqa: PLC0415
-        legs = w.tracked.position.legs
-        expiry = max((x.expiry for x in legs), default=None)
+        expiry = _last_expiry(w)
         async with get_sessionmaker()() as db:
             lapsed = await actionable_alerts.close_expired(db, w.user_ref, w.strategy_id, expiry, today)
             await db.commit()
@@ -1035,6 +1052,10 @@ class DbGateStore:
             found = await side_closed.raise_if_closed(db, w.user_ref, w.strategy_id, w.tracked, at=at, source=None)
             await db.commit()
         return found
+
+
+def _last_expiry(w: Watched | Unplanned) -> datetime.date | None:
+    return max((x.expiry for x in w.tracked.position.legs), default=None)
 
 
 Lister = Callable[[], Awaitable[list[Watched]]]
@@ -1219,8 +1240,9 @@ class Worker:
         today = self._clock().astimezone(IST).date()
         for past in [k for k in self.kinds if k[1] < today]:  # FE2 item 7: no record of an expiry that has gone by
             del self.kinds[past]
-        await self._lapse_expired_all(monitors, today)
-        await self._raise_side_closed_all(monitors)
+        asked = [*monitors, *getattr(monitors, "unplanned", ())]  # ADR-330 (46): with or without a plan
+        await self._lapse_expired_all(asked, today)
+        await self._raise_side_closed_all(asked, today)
         for w in monitors:
             if _position_changed(old.get(w.strategy_id), w):
                 # ADR-330 (3): an adjustment basket closes no open alert (only the user's answer, the trade closing or
@@ -1249,7 +1271,7 @@ class Worker:
         self._monitoring.forget_unlisted({w.strategy_id for w in monitors} | set(getattr(monitors, "unread", ())))
         log.info("background: %s strategies monitored", len(self.monitors))
 
-    async def _lapse_expired_all(self, monitors: list[Watched], today: datetime.date) -> None:
+    async def _lapse_expired_all(self, monitors: list[Watched | Unplanned], today: datetime.date) -> None:
         """D-30: records of expired contracts lapse (the one writer, ADR-237 (6)); a failure is contained per strategy,
         logged and retried at the next re-list (as ``_lapse_exited``), so the others and the rebuild go on."""
         for w in monitors:
@@ -1261,15 +1283,20 @@ class Worker:
                               w.strategy_id)
                 _keep_recent(self.errors, (w.strategy_id, type(exc).__name__))
 
-    async def _raise_side_closed_all(self, monitors: list[Watched]) -> None:
-        """ADR-330 (2): each listed strategy that lost one side of its entry condor gets its one side_closed alert; a
+    async def _raise_side_closed_all(self, monitors: list[Watched | Unplanned], today: datetime.date) -> None:
+        """ADR-330 (2), (46): each tracked strategy, with or without a plan, that lost one side of its entry condor gets
+        its one side_closed alert. A trade the expiry lapse closes is not asked (it would be closed and raised again
+        at every re-list until settlement). A
         failure is contained per strategy and retried at the next re-list. A gate store without the method (a test
         double) raises nothing."""
         raiser = getattr(self._gate_store, "raise_side_closed", None)
         if raiser is None:
             return
+        from ofo_app.actionable_alerts import expired_by  # noqa: PLC0415 - database layer at run time
         for w in monitors:
             try:
+                if expired_by(_last_expiry(w), today):
+                    continue
                 async with held(self.db_gate, GATE_REBUILD):
                     await raiser(w, self._clock())
             except Exception as exc:
@@ -2504,7 +2531,7 @@ async def owner_lister(provider: Any, gate: Any = None,
     )
     from ofo_app.db import get_sessionmaker  # noqa: PLC0415
     from ofo_app.live_market import OWNER_REF  # noqa: PLC0415
-    out, unread = Listed(), set()
+    out, unread, unplanned = Listed(), set(), []
     # one session at a time (#636 r4 connection budget): ``read_tracked`` opens its own session, so the list's session
     # is closed before it and the playbook lookup gets a fresh one after it (never two connections held at once)
     async with held(gate, GATE_REBUILD), get_sessionmaker()() as db:
@@ -2547,12 +2574,13 @@ async def owner_lister(provider: Any, gate: Any = None,
             continue
         if resolved.body is None:  # ADR-330 (11): no plan = nothing watched; a DEFINITE answer (a failed read raised)
             async with held(gate, GATE_REBUILD), get_sessionmaker()() as db:  # its open alerts close: not_monitored
-                await _lapse_exited(db, OWNER_REF, s.id, "not_monitored")
+                await _lapse_exited(db, OWNER_REF, s.id, "not_monitored")  # the side-closed question stays (46)
+            unplanned.append(Unplanned(OWNER_REF, s.id, tracked))
             continue
         out.append(Watched(OWNER_REF, s.id, tracked, resolved.body, resolved.is_system, OWNER_REF,
                            resolved.strategy_layer, facts, resolved=resolved, charge_rates=rates,
                            regime=await regimes.read(tracked.position.underlying), basket_facts=baskets))
-    return Listed(out, unread)
+    return Listed(out, unread, unplanned)
 
 
 async def _baskets_in(db: Any, sid: int) -> dict:
@@ -2579,9 +2607,13 @@ async def _lapse_not_monitored(gate: Any, sid: int) -> None:
 
 async def _serve()-> int:  # pragma: no cover - the process wiring; each part is tested on its own
     from ofo_app import scenario_mode  # noqa: PLC0415
-    if scenario_mode.scenario_requested():  # provider by PROCESS mode only (IC e2e decision 7)
-        return await _serve_scenario()
-    return await _serve_live()
+    from ofo_app.db import close_db  # noqa: PLC0415
+    try:
+        if scenario_mode.scenario_requested():  # provider by PROCESS mode only (IC e2e decision 7)
+            return await _serve_scenario()
+        return await _serve_live()
+    finally:
+        await close_db()  # waits for the cancel requests of the statements given up on the way out
 
 
 async def _settings_reads():  # pragma: no cover - the process wiring

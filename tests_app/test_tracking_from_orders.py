@@ -206,10 +206,10 @@ async def test_a_fractional_average_shows_to_the_paisa_and_figures_stay_exact(ow
     assert (row["total"], row["unbooked"], row["booked"]) == ("30962.75", "30962.75", "0.00")
 
 
-async def test_an_open_leg_bought_again_after_a_closed_lifecycle_shows_the_contracts_engine_total(owner):
+async def test_an_open_leg_bought_again_after_a_closed_lifecycle_shows_its_total_since_it_was_reopened(owner):
     """#725 (ADR-328 (3)): bought 65 at 100.00, sold 65 at 120.00 (booked +1,300.00), bought 65 at 110.00 again, priced
-    at 258.80: the leg's figure is the engine's total for the contract (booked 1,300.00 + unbooked 9,672.00 =
-    10,972.00) on both tracking replies, the same as the strategy's total; an unpriced open leg stays None."""
+    at 258.80. ADR-321 (6), #780: on both tracking replies the leg is the reopening (9,672.00) and the closed lifecycle
+    is its own earlier row (1,300.00); together they are the strategy's total, 10,972.00."""
     user = _user()
     _, stored = await _with_draft(owner, user)
     contract = await _contract_of(owner, IDS[1])
@@ -223,6 +223,7 @@ async def test_an_open_leg_bought_again_after_a_closed_lifecycle_shows_the_contr
         one = (await c.get(f"/strategies/{stored.id}/tracking")).json()
     for row in (listed, one):
         leg = row["legs"][0]
-        assert (leg["quantity"], leg["pnl"], leg["pnl_kind"]) == (65, "10972.00", "unbooked")
+        assert (leg["quantity"], leg["pnl"], leg["pnl_kind"]) == (65, "9672.00", "unbooked")
+        assert [x["booked"] for x in row["earlier_legs"]] == ["1300.00"]
         assert (row["total"] if "total" in row else row["paper_pnl"], row["booked"], row["unbooked"]) == (
             "10972.00", "1300.00", "9672.00")

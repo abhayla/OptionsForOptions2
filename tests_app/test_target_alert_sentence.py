@@ -63,8 +63,8 @@ def _flag(value="1.7700", threshold="1.0000") -> pe.Flag:
 
 
 def _position() -> Position:
-    legs = tuple(PositionLeg(side, kind.value, strike, EXPIRY, 1, entry, cid) for cid, kind, strike, side, entry, _ in LEGS)
-    return Position("NIFTY", LOT, "weekly", EXPIRY, legs)
+    legs = tuple(PositionLeg(side, kind.value, strike, EXPIRY, 1, entry, cid, lot=LOT) for cid, kind, strike, side, entry, _ in LEGS)
+    return Position("NIFTY", "weekly", EXPIRY, legs)
 
 
 def _paid() -> D:

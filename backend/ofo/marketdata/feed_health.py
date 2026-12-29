@@ -19,6 +19,7 @@ market-state-decided-per-surface); a date the calendar cannot answer reads close
 """
 from __future__ import annotations
 
+import copy
 import dataclasses
 import datetime
 import logging
@@ -95,6 +96,16 @@ class FeedState:
         self._last_logged_health: DataHealth | None = None  # diagnostic: last health written to the log
         #: diagnostic (no route): how many times the feed-wide health changed, per reason category
         self.health_changes: dict[str, int] = {}
+
+    def fork(self) -> FeedState:
+        """An independent feed state equal to this one now."""
+        other = copy.copy(self)
+        other._detach()
+        return other
+
+    def _detach(self) -> None:
+        """Run on a fresh shallow copy only (``fork``)."""
+        self.health_changes = dict(self.health_changes)
 
     def apply_windows(self, windows: FeedWindows) -> None:
         """The windows in force NOW (REQ-167 AC-4): every judgement below reads ``self.windows`` when it runs, so a
@@ -397,6 +408,20 @@ class QuoteBook:
         # ``_figure``) until its first seed attempt ended, whatever its result
         self._awaiting_seed = _SEED_EXPECTED
         self._awaiting_from: datetime.datetime | None = None
+
+    def fork(self, feed: FeedState) -> QuoteBook:
+        """An independent book over ``feed`` holding what this one holds now (the entries are frozen values)."""
+        other = copy.copy(self)
+        other._detach(feed)
+        return other
+
+    def _detach(self, feed: FeedState) -> None:
+        """Run on a fresh shallow copy only (``fork``)."""
+        self.feed = feed
+        self._entries = dict(self._entries)
+        self._ended_times = dict(self._ended_times)
+        self._parked = dict(self._parked)
+        self._seeded = set(self._seeded)
 
     def remove(self, instrument_id: str) -> None:
         """Drop the quote (no stale price outlives its subscription, REQ-049 AC-4) but keep its TIME only (ADR-077:

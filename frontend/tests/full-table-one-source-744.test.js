@@ -119,7 +119,7 @@ describe('#744 (3): the Paper P&L panel rows after a failed read', () => {
   it('a failed read: every panel row is the dash (legPricesOf / paperPnlBlock honour `failed`), the same as the legs table', () => {
     const failed = paperPnlBlock(BOOK, true)
     expect(failed.legs.size).toBeGreaterThan(0)
-    for (const p of failed.legs.values()) expect(p).toEqual({ entry: PAPER_NO_FIGURE, ltp: PAPER_NO_FIGURE, at: null, total: PAPER_NO_FIGURE, noPrice: null })
+    for (const p of failed.legs.values()) expect(p).toEqual({ entry: PAPER_NO_FIGURE, ltp: PAPER_NO_FIGURE, at: null, total: PAPER_NO_FIGURE, open: PAPER_NO_FIGURE, noPrice: null })
     for (const p of paperPnlBlock(BOOK, false).legs.values()) expect(p.ltp).not.toBe(PAPER_NO_FIGURE)
     expect(legPricesOf(BOOK, true).size).toBe(legPricesOf(BOOK).size)
   })

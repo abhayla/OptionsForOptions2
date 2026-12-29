@@ -406,3 +406,24 @@ describe('Clear all on a ?draft= link stays cleared', () => {
   })
 })
 
+
+describe('issue 1003 over the kept strategy: a history revisit of a ?draft= entry neither adds nor asks', () => {
+  it('Back to an older link entry brings the kept legs back as they are', async () => {
+    keep(NEW_TWO())
+    const link = linkOf(real.legs.slice(2, 3))
+    const first = await openBuilder({ draft: link }, { web: true, state: { addEntry: 'a1' } })
+    first.w.unmount()
+    mounted.pop()
+    keep(NEW_TWO())
+    calls.length = 0
+    const router = createRouter({ history: createWebHistory(), routes: [{ path: '/strategy/builder', name: 'strategy-builder-screen', component: StrategyBuilderPage }] })
+    await router.push(window.location.pathname + window.location.search) // the same history entry, shown again
+    const w = mount({ template: '<router-view />' }, { global: { plugins: [router], stubs: { PayoffChart: true } }, attachTo: document.body })
+    mounted.push(w)
+    await settle()
+    expect(rows(w)).toHaveLength(2)
+    expect(lotsKept()).toEqual([5, 5])
+    expect(draftWrites()).toEqual([])
+    expect(document.body.textContent).not.toContain('Replace')
+  })
+})

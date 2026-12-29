@@ -44,10 +44,10 @@ export function useKeptDraft({ route, legs, isNew, unsaved, snapshot, resumed = 
    * for Add Selected (`isAdd`), the copy with the ticked legs added (`add`); else, over a different kept strategy, `ask` before
    * it is replaced. Returns { handled, note }: `note` = what to say.
    */
-  async function restore({ open, isAdd, add, ask, dropLink }) {
+  async function restore({ open, isAdd, add, ask, dropLink, revisit = false }) {
     mountSig = legSignature(legs.value)
     const mounted = legs.value.map((l) => ({ ...l }))
-    const link = linkMark(route.query.draft)
+    const link = revisit ? null : linkMark(route.query.draft) // issue 1003: a revisited entry's link neither adds nor asks
     const adding = link !== null && isAdd()
     let readable = true
     let asShown = false // the screen is exactly the kept copy: not written again

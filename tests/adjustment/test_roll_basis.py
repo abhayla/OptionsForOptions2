@@ -46,16 +46,16 @@ def _delta(strike: int, typ: str, spot: D = SPOT) -> D:
 
 def _chain(expiries=(EXPIRY,), step=50, low=22000, high=24600, with_delta=True):
     return [ChainRow(D(k), t, e, f"NIFTY{e:%y%m%d}{k}{t}", D("10.00"), D("9.95"), D("10.05"),
-                     _delta(k, t) if with_delta else None)
+                     _delta(k, t) if with_delta else None, lot=65)
             for e in expiries for k in range(low, high + 1, step) for t in ("CE", "PE")]
 
 
 def _condor() -> Position:
-    legs = (PositionLeg("BUY", "PE", D("22500"), EXPIRY, 1, D("5"), "p1"),
-            PositionLeg("SELL", "PE", D("22700"), EXPIRY, 1, D("20"), "p2"),
-            PositionLeg("SELL", "CE", D("23400"), EXPIRY, 1, D("20"), "c1"),
-            PositionLeg("BUY", "CE", D("23600"), EXPIRY, 1, D("5"), "c2"))
-    return Position("NIFTY", 65, "weekly", datetime.date(2026, 11, 5), legs)
+    legs = (PositionLeg("BUY", "PE", D("22500"), EXPIRY, 1, D("5"), "p1", lot=65),
+            PositionLeg("SELL", "PE", D("22700"), EXPIRY, 1, D("20"), "p2", lot=65),
+            PositionLeg("SELL", "CE", D("23400"), EXPIRY, 1, D("20"), "c1", lot=65),
+            PositionLeg("BUY", "CE", D("23600"), EXPIRY, 1, D("5"), "c2", lot=65))
+    return Position("NIFTY", "weekly", datetime.date(2026, 11, 5), legs)
 
 
 def _basis(user: str | None = None, plan: str | None = None, entry_spot=ENTRY_SPOT, admin: D = D(1)) -> RollBasis:
@@ -162,7 +162,7 @@ def test_snapping_only_to_listed_strikes_of_the_type_and_expiry():
     strike the listing does not hold; widths kept (wing 23,900)."""
     chain = [r if not (r.strike == D("23650") and r.type == "CE") else replace(r, listed=False) for r in _chain()]
     chain = [r for r in chain if not (r.type == "CE" and r.strike in (D("23600"),) and r.expiry == EXPIRY)] + \
-        [ChainRow(D("23600"), "CE", EXPIRY, "c2", D("10.00"), D("9.95"), D("10.05"), _delta(23600, "CE"))]
+        [ChainRow(D("23600"), "CE", EXPIRY, "c2", D("10.00"), D("9.95"), D("10.05"), _delta(23600, "CE"), lot=65)]
     built = build_approach(_condor(), chain, SPOT, "A-05", replace(CFG20, roll_basis=_basis(user="2")))
     assert built.refusal is None and _calls(built) == [D("23700"), D("23900")]
 
@@ -231,6 +231,13 @@ def test_a_strike_with_no_delta_is_clear_when_a_nearer_one_is_already_under_the_
     built = build_approach(_condor(), _without_delta(_chain(), 24000), SPOT, "A-05", _percent_cfg("3", "0.40"))
     assert built.refusal is None, built.refusal
     assert _calls(built)[0] == D("24000")
+
+
+def test_a_roll_moved_by_the_delta_alert_names_it_and_its_level():
+    built = build_approach(_condor(), _chain(), SPOT, "A-05", _percent_cfg("1.7", "0.20"))
+    assert built.refusal is None, built.refusal
+    assert [w.split(": ", 1)[1] for w in built.warnings] == [
+        "a nearer strike would set off your delta alert at 0.20, so the first strike outside your alerts is used."]
 
 
 def test_a_strike_with_no_delta_that_might_set_the_alert_off_is_named_never_taken():

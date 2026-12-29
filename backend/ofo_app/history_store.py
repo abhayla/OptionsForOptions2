@@ -30,6 +30,7 @@ from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine, create_async_en
 from ofo.history.bars import IST, BarSource, MinuteBar, session_gaps
 from ofo.history.store import DayStatus, FinalizeCounts, Gap, InMemoryHistoryStore
 from ofo.money import PAISE as _PAISA
+from ofo_app.db import guard_engine
 
 _LOCK_KEY = 6700067  # pg_advisory_xact_lock key: one history writer at a time (the recorder and the finalize job)
 _CONNECT_TIMEOUT_S = 5
@@ -119,13 +120,14 @@ class PostgresHistoryStore:
     def _engine_(self) -> AsyncEngine:
         if self._engine is None:  # created on the store's own loop, the one every connection runs on
             self._engine = create_async_engine(
-                self._url, pool_size=2, max_overflow=2, pool_pre_ping=True,
+                self._url, pool_size=2, max_overflow=2,
                 connect_args={"timeout": _CONNECT_TIMEOUT_S, "command_timeout": _COMMAND_TIMEOUT_S,
                               "server_settings": {
                                   "jit": "off",
                                   # a generic plan chosen on the 6th execution under zero-row statistics times out
                                   # (#344; investigation runs 38966699828 / 38967997606 / 38969194878)
                                   "plan_cache_mode": "force_custom_plan"}})
+            guard_engine(self._engine)  # #927: no call waits for ever on a silent link
         return self._engine
 
     @contextlib.asynccontextmanager

@@ -15,7 +15,7 @@ import test_strategy_tracking as tst
 from ofo.errors.explanations import render_explanation
 from ofo.rules.inputs import DataHealth
 from ofo.tracking.paper_alert import alert_body
-from ofo_app import paper_monitor, paper_store, paper_trigger_store
+from ofo_app import paper_monitor, paper_store, paper_trigger_store, real_action_store
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from test_paper_routes import _new
@@ -1153,3 +1153,58 @@ async def test_a_database_error_in_the_last_close_read_still_saves(db, notified,
         reply = await c.post(_url(stored), json={"kind": "conditional_exit", "above": "22500"})
     assert failed and reply.status_code == HTTPStatus.CREATED, reply.text
     assert await _stored(db, stored.id)
+
+
+# #840, ADR-343: a leg stop whose direction is on the profit side is saved, with one warning line.
+SOLD_PROFIT = ("This stop is on the profit side of a sold leg: it exits the leg when the price falls to {}. "
+               "It does not limit a loss.")
+BOUGHT_PROFIT = ("This stop is on the profit side of a bought leg: it exits the leg when the price rises to {}. "
+                 "It does not limit a loss.")
+
+
+@pytest.mark.parametrize(("leg", "direction", "level", "said"), [
+    (0, "below", "10.00", SOLD_PROFIT.format("10.00")),  # contract 0 is SOLD (65 NIFTY, premium 39.15)
+    (0, "above", "80.00", None),
+    (1, "above", "40.00", BOUGHT_PROFIT.format("40.00")),  # contract 1 is BOUGHT (premium 12.95)
+    (1, "below", "5.00", None),
+])
+async def test_840_a_stop_on_the_profit_side_is_saved_and_warned(db, notified, leg, direction, level, said):  # noqa: PLR0913
+    app, stored, ids = await _open(db)
+    body = {"kind": "leg_stop", "contract_id": ids[leg], "direction": direction, "level": level}
+    async with _client(app) as c:
+        reply = await c.post(_url(stored), json=body)
+        assert reply.status_code == HTTPStatus.CREATED, reply.text
+        again = await c.post(_url(stored), json=body)  # "already set" is warned too
+        listed = await c.get(_url(stored))
+    assert reply.json()["profit_side_warning_text"] == said
+    assert again.json()["already_set"] is True and again.json()["profit_side_warning_text"] == said
+    assert listed.json()["profit_side_warning_text"] is None  # said at the save only
+    assert len(await _stored(db, stored.id)) == 1
+
+
+async def test_840_an_index_exit_has_no_leg_side_and_both_warnings_show_together(db, notified):
+    app, stored, ids = await _open(db)
+    _after_the_close(app)
+    async with _client(app) as c:
+        index = await c.post(_url(stored), json={"kind": "conditional_exit", "below": "22000"})
+        both = await c.post(_url(stored), json={"kind": "leg_stop", "contract_id": ids[0], "direction": "below",
+                                                "level": "45.00"})  # the last close 39.15 is already below it
+    assert index.json()["profit_side_warning_text"] is None
+    assert both.json()["profit_side_warning_text"] == SOLD_PROFIT.format("45.00")
+    assert both.json()["last_close_warning_text"] == PAST_CLOSE
+
+
+@pytest.mark.parametrize("error", [RuntimeError, ValueError], ids=["runtime", "value"])
+async def test_840_a_warning_that_cannot_be_worked_out_never_blocks_the_save(db, notified, monkeypatch, error):
+    app, stored, ids = await _open(db)
+
+    async def broken(*_args, **_kwargs):
+        raise error("open side unreadable")
+
+    monkeypatch.setattr(real_action_store, "still_open", broken)
+    async with _client(app) as c:
+        reply = await c.post(_url(stored), json={"kind": "leg_stop", "contract_id": ids[0], "direction": "below",
+                                                 "level": "10.00"})
+    assert reply.status_code == HTTPStatus.CREATED, reply.text
+    assert reply.json()["profit_side_warning_text"] is None
+    assert len(await _stored(db, stored.id)) == 1

@@ -39,6 +39,7 @@ from ofo.engine.black_scholes import Greeks, year_fraction
 from ofo.engine.chain_values import chain_model
 from ofo.engine.legs import Instrument
 from ofo.engine.model import close_if_expiry_day
+from ofo.engine.position import round_greek
 from ofo.instruments.models import INDEX_ROWS, is_lot_aligned
 from ofo.marketdata.day_open import index_day_open
 from ofo.marketdata.forward import ForwardUnavailable, parity_forward
@@ -182,8 +183,8 @@ async def _tracked_on(db: Any, strategy_id: int, rates: ChargeRates | None,
         return None  # not this user's, no such strategy, or nothing traded
     found = await _contracts_of(db, orders, prefetched if paper else None)
     book = net_positions([o.order.as_paper() for o in orders], {})
-    underlying, lot, legs = _legs_of(book, found)
-    if not legs or underlying is None or lot is None:
+    underlying, legs = _legs_of(book, found)
+    if not legs or underlying is None:
         raise TrackedExited("no open option leg", closed_at=closed_at_of(orders))
     fresh = entry_stop_base(orders, found, _ENTRY_SOURCE)  # ADR-330 (1): from the entry orders only
     kind = await _stored_kind_or_empty(db, underlying, legs, kinds)  # R3: "" = not known; read BEFORE the backfill
@@ -191,7 +192,7 @@ async def _tracked_on(db: Any, strategy_id: int, rates: ChargeRates | None,
                for p in book.positions if p.net_quantity != 0)  # #126: _legs_of has proven each open leg is stored
     base = await stop_base_in_force(db, strategy_id, fresh)  # (a failed catalogue read rolls the session back)
     if real:  # paid charges and adjustments used before the app saw it: not readable yet ("not checked", ADR-276 (4))
-        return Tracked(Position(underlying, lot, kind, datetime.date.min, tuple(legs)), book.booked, None,
+        return Tracked(Position(underlying, kind, datetime.date.min, tuple(legs)), book.booked, None,
                        adjustments_used=None, entered_at=entered_at(orders), real_book=True, stop_base=base,
                        entry_stop_base=fresh, contract_gone=gone)
     paid, paid_exact = paid_of(orders, found, underlying, rates) if rates is not None else (None, None)
@@ -201,7 +202,7 @@ async def _tracked_on(db: Any, strategy_id: int, rates: ChargeRates | None,
     # None when the history cannot be read (the compare's "-" with that reason, never 0)
     used = history_count(orders, lambda cid: found[cid].stored is not None
                          and found[cid].stored.listed.contract.instrument_type in _OPTION_TYPES)
-    return Tracked(Position(underlying, lot, kind, datetime.date.min, tuple(legs)), booked, paid,
+    return Tracked(Position(underlying, kind, datetime.date.min, tuple(legs)), booked, paid,
                    adjustments_used=used, entered_at=entered_at(orders), paid_exact=paid_exact,
                    entry_position=entry_position_of(orders, found), stop_base=base, entry_stop_base=fresh,
                    contract_gone=gone)
@@ -276,13 +277,13 @@ def entry_stop_base(orders: Any, found: Mapping[int, Any], source: str) -> Any:
         return None
     try:
         book = net_positions([o.order.as_paper() for o in entry], {})
-        _, lot, legs = _legs_of(book, found)
+        _, legs = _legs_of(book, found)
     except (TrackedUnreadable, ValueError, KeyError, AttributeError, TypeError):
         log.warning("stop base: the entry orders cannot be read", exc_info=True)
         return None
-    if lot is None or not legs:
+    if not legs:
         return None
-    return sif.compute_stop_base(legs, lot, book.booked, datetime.datetime.now(datetime.UTC), source)
+    return sif.compute_stop_base(legs, book.booked, datetime.datetime.now(datetime.UTC), source)
 
 
 async def stop_base_in_force(db: Any, strategy_id: int, fresh: Any) -> Any:
@@ -315,10 +316,11 @@ async def stop_base_in_force(db: Any, strategy_id: int, fresh: Any) -> Any:
         return filled
 
 
-def _legs_of(book: Any, found: Mapping[int, Any]) -> tuple[str | None, int | None, list[PositionLeg]]:
-    """(underlying, lot, open option legs) of a netted book; a leg that is not a whole-lot option is refused by name."""
+def _legs_of(book: Any, found: Mapping[int, Any]) -> tuple[str | None, list[PositionLeg]]:
+    """(underlying, open option legs) of a netted book, each leg with its OWN contract's lot size; a leg that is not a
+    whole-lot option is refused by name."""
     legs: list[PositionLeg] = []
-    underlying = lot = None
+    underlying = None
     for p in book.positions:
         if p.net_quantity == 0:
             continue
@@ -330,10 +332,11 @@ def _legs_of(book: Any, found: Mapping[int, Any]) -> tuple[str | None, int | Non
         if c.instrument_type not in _OPTION_TYPES or p.average is None or c.lot_size <= 0 \
                 or not is_lot_aligned(abs(p.net_quantity), c.lot_size):
             raise TrackedUnreadable(f"contract {p.instrument_id} is not a whole-lot option leg")
-        underlying, lot = c.name, c.lot_size
+        underlying = c.name
         legs.append(PositionLeg("BUY" if p.net_quantity > 0 else "SELL", c.instrument_type, c.strike, c.expiry,
-                                abs(p.net_quantity) // c.lot_size, p.average, lc.broker_refs[0].broker_symbol))
-    return underlying, lot, legs
+                                abs(p.net_quantity) // c.lot_size, p.average, lc.broker_refs[0].broker_symbol,
+                                lot=c.lot_size))
+    return underlying, legs
 
 
 def entry_batch(orders: Any) -> list[Any]:
@@ -356,11 +359,10 @@ def entry_position_of(orders: Any, found: Mapping[int, Any]) -> Position | None:
     if not batch:
         return None
     try:
-        underlying, lot, legs = _legs_of(net_positions([o.order.as_paper() for o in batch], {}), found)
+        underlying, legs = _legs_of(net_positions([o.order.as_paper() for o in batch], {}), found)
     except TrackedUnreadable:
         return None
-    return None if not legs or underlying is None or lot is None else Position(underlying, lot, "", datetime.date.min,
-                                                                                 tuple(legs))
+    return None if not legs or underlying is None else Position(underlying, "", datetime.date.min, tuple(legs))
 
 
 def paid_of(orders: Any, found: Mapping[int, Any], underlying: str,
@@ -485,7 +487,8 @@ def chain_rows(listed: Iterable[Any], expiry: datetime.date, quotes: Mapping[str
     background's ``market_inputs`` both call it; only the Greeks source differs (``greeks_of(instrument id, quote or
     None)``: the chain model on the screen, the shared per-option figures in the background). Scenario mode adds each
     row's tradable / low-OI state. Returns (rows, trading symbol -> instrument id, trading symbol -> per-unit
-    Greeks). Each row's ``oi`` is the strike drawer's one OI rule (``outcome_oi.oi_of``; ``closed`` = the one
+    UNROUNDED Greeks, for sums); a row's ``delta`` is that one option's shown figure, 4 dp. Each row's ``oi`` is the
+    strike drawer's one OI rule (``outcome_oi.oi_of``; ``closed`` = the one
     market-state answer): None = no usable OI, so the Compare's OI flag reads "OI not known" (fail closed)."""
     rows: list[ChainRow] = []
     ids: dict[str, str] = {}
@@ -506,9 +509,10 @@ def chain_rows(listed: Iterable[Any], expiry: datetime.date, quotes: Mapping[str
             blocked = (row.get("low_oi") or {}).get("blocked")
         rows.append(ChainRow(c.strike, c.instrument_type, expiry, symbol, None if q is None else q.ltp,
                              None if q is None else q.bid, None if q is None else q.ask,
-                             None if g is None else g.delta, True, tradable, low_oi, blocked,
+                             None if g is None else round_greek(g.delta), True, tradable, low_oi, blocked,
                              oi=oi_of(q, closed),
-                             health=None if q is None else q.health))  # ADR-241: the mid only on a live book
+                             health=None if q is None else q.health,  # ADR-241: the mid only on a live book
+                             lot=c.lot_size))
         ids[symbol] = iid
         if g is not None:
             leg_greeks[symbol] = g
@@ -804,10 +808,9 @@ async def read_market(tracked: Tracked, ctx: Any, *, extra_ids: Iterable[str] = 
     closed = market_state(ctx, now).closed
     model = chain_model(list(quotes.values()), spot_q, expiry, now, ctx.rate, ctx.forward_quality, market_closed=closed)
 
-    def model_greeks(iid: str, _q: Any) -> Greeks | None:  # the chain's engine Greeks per unit (chain_model)
+    def model_greeks(iid: str, _q: Any) -> Greeks | None:  # per unit, unrounded (chain_model)
         g = model.greeks.get(iid)
-        return None if g is None else Greeks(g.delta, g.gamma if g.gamma_exact is None else g.gamma_exact, g.theta,
-                                             g.vega)
+        return None if g is None else g.unrounded
     rows, ids, leg_greeks = chain_rows(listed, expiry, quotes, model_greeks, scn, closed)
     later_rows: tuple[ChainRow, ...] = ()
     reach: dict[datetime.date, ReachModel] = {}  # GC-IC1 round 5: which strikes a second pass holds, never a price
@@ -821,8 +824,7 @@ async def read_market(tracked: Tracked, ctx: Any, *, extra_ids: Iterable[str] = 
 
         def later_greeks(iid: str, _q: Any) -> Greeks | None:
             g = later_model.greeks.get(iid)
-            return None if g is None else Greeks(g.delta, g.gamma if g.gamma_exact is None else g.gamma_exact,
-                                                 g.theta, g.vega)
+            return None if g is None else g.unrounded
         later_rows, later_symbols, later_leg_greeks = chain_rows(listed, later, frozen.later, later_greeks, scn, closed)
         # C12: a two-expiry After's later legs get their Greeks after and their engine IV (``leg_ivs``)
         ids, leg_greeks = {**ids, **later_symbols}, {**later_leg_greeks, **leg_greeks}
@@ -850,7 +852,8 @@ async def read_market(tracked: Tracked, ctx: Any, *, extra_ids: Iterable[str] = 
                         regime=await regime_inputs.read_regime(position.underlying),  # ADR-280: margin, VIX, ADX
                         leg_decay_left=None if _today_close(expiry, now) is None else _decay_left(
                             ids, model.greeks, later_symbols if later is not None else {},
-                            later_model.greeks if later is not None else {}))
+                            later_model.greeks if later is not None else {}),
+                        future_lot=future_lot(provider, underlying, expiry))
 
 
 def _today_close(expiry: datetime.date, now: datetime.datetime) -> datetime.datetime | None:
@@ -902,6 +905,15 @@ def future_expiries(provider: Any, underlying: str) -> frozenset[datetime.date]:
     return frozenset(lc.contract.expiry for lc in provider.instrument_master()
                      if lc.contract.name == underlying and lc.contract.instrument_type not in _OPTION_TYPES
                      and lc.contract.expiry is not None)
+
+
+def future_lot(provider: Any, underlying: str, expiry: datetime.date) -> int | None:
+    """ADR-349: the lot size of the first listed future of ``underlying`` expiring on or after ``expiry`` (the
+    position's nearest); None = none listed, or a lot size that is not a positive number (never a stand-in)."""
+    first = min((c for lc in provider.instrument_master() if (c := lc.contract).name == underlying
+                 and c.instrument_type == "FUT" and c.expiry is not None and c.expiry >= expiry),
+                key=lambda c: c.expiry, default=None)
+    return None if first is None or first.lot_size < 1 else first.lot_size
 
 
 def _expiry_kind(provider: Any, underlying: str, expiry: datetime.date, listed: list, scn: Any) -> str:

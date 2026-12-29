@@ -219,6 +219,15 @@ class StoredContract:
     delisted_on: date | None
 
 
+#: rows sent in one batch: the client's time limit (db.COMMAND_TIMEOUT_S, #927) covers a whole batch
+WRITE_BATCH_ROWS = 2000
+
+
+async def _execute_many(conn: Any, statement: Any, rows: list[dict]) -> None:
+    for start in range(0, len(rows), WRITE_BATCH_ROWS):
+        await conn.execute(statement, rows[start:start + WRITE_BATCH_ROWS])
+
+
 def _listed(row: ListedContract | Contract) -> ListedContract:
     return row if isinstance(row, ListedContract) else ListedContract(contract=row)
 
@@ -655,15 +664,14 @@ async def apply_update(
         if reinstate:  # ADR-059: the same contract (same internal id) returns
             await conn.execute(_REINSTATE, {"ids": sorted(reinstate.values())})
         if new:
-            await conn.execute(_INSERT, [_contract_params(r) for r in new])
-            await conn.execute(_INSERT_BROKER, [_broker_params(r, ref) for r in new for ref in r.broker_refs])
+            await _execute_many(conn, _INSERT, [_contract_params(r) for r in new])
+            await _execute_many(conn, _INSERT_BROKER, [_broker_params(r, ref) for r in new for ref in r.broker_refs])
         if terms_revised:
-            await conn.execute(_REVISE, [{"exchange_segment": r.contract.exchange_segment,
-                                          "exchange_token": r.contract.exchange_token,
-                                          "expiry": r.contract.expiry, "strike": r.contract.strike}
-                                         for r in terms_revised])
+            await _execute_many(conn, _REVISE, [
+                {"exchange_segment": r.contract.exchange_segment, "exchange_token": r.contract.exchange_token,
+                 "expiry": r.contract.expiry, "strike": r.contract.strike} for r in terms_revised])
         if seen:
-            await conn.execute(_SEE_BROKER, [_see_params(r, ref) for r in seen for ref in r.broker_refs])
+            await _execute_many(conn, _SEE_BROKER, [_see_params(r, ref) for r in seen for ref in r.broker_refs])
             await conn.execute(_SET_LISTED, {"listed": True, **_keys(r.id for r in seen)})
         missing = (await conn.execute(_MISSING_BROKER_ROW, {"broker": ZERODHA})).scalar_one()
         if missing:

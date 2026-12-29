@@ -104,7 +104,11 @@ test('every number on the screen equals the API response text for the condor', a
   }
   const lose = await hintLines('max_loss')
   expect(lose[0]).toBe(api.summary.what_can_i_lose)
-  expect(lose).toContain(`Exact value: ${api.summary.max_loss}`)
+  // the loss is served as a positive amount while its tile reads it with a minus; the exact line carries the tile's sign
+  // (src/lib/summaryFigures.js signedExact). No worst_result_text here, so that rule is the one in force
+  expect(api.summary.worst_result_text).toBeFalsy()
+  expect(api.summary.max_loss_display).toMatch(/^[-\u2212]\d/)
+  expect(lose).toContain(`Exact value: -${api.summary.max_loss}`)
   const make = await hintLines('max_profit')
   expect(make[0]).toBe(api.summary.what_can_i_make)
   expect(make).toContain(`Exact value: ${api.summary.max_profit}`)

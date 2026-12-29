@@ -101,11 +101,12 @@ describe('REQ-076 AC-8 / one leg list: the page draws the shape name on load and
   })
 })
 
-describe('Core: a + on an option leg sends one leg-edit request and the page is redrawn from the reply', () => {
-  it('AC-1/AC-3: + posts {control: step} once; the strike and the summary are the reply\'s', async () => {
+describe('Core: a + on an option leg sends one leg-edit request and the page is redrawn from the engine\'s replies', () => {
+  it('AC-1/AC-3: + posts {control: step} once; the strike is the leg-edit reply\'s, the summary the outcome route\'s', async () => {
     const w = await openPage()
     expect(all(w, 'leg-tick')).toHaveLength(4) // the rows exist once the outcome named the legs
     answers['POST /strategies/leg-edit'] = STEPPED
+    answers['POST /strategies/outcome'] = STEPPED.outcome // the numbers of the new legs come from the outcome route (ADR-356)
     await all(w, 'strike-plus')[0].trigger('click')
     await flushPromises()
     expect(edits()).toHaveLength(1)
@@ -281,6 +282,7 @@ describe('LegList rows (screens 011, 012)', () => {
     expect(t(w, 'numbers').attributes('data-updating')).toBe('true')
     expect(t(w, 'numbers-updating').exists()).toBe(true)
     expect((await hintLines(w, 'max_profit'))[0]).toBe(real.summary.what_can_i_make) // the old numbers stay until the reply
+    answers['POST /strategies/outcome'] = STEPPED.outcome
     release()
     await flushPromises()
     expect(t(w, 'numbers').attributes('data-updating')).toBe('false')

@@ -262,3 +262,44 @@ async def test_it_starts_only_with_a_live_market_and_the_bus(monkeypatch):
     assert Client.closed  # the bus client is closed with the task
     await worker_watch.stop(None)
     notifier.get_settings.cache_clear()  # the settings read for the start-up line must not outlive the test env
+
+
+async def test_a_dead_worker_whose_beat_expired_in_the_store_is_stopped_not_unreadable():
+    """Issue 627, seen with the worker killed for real: the beat key expires after the two minutes, so the watch found
+    NO key and told the owner "state cannot be read" instead of "stopped. Strategy monitoring is paused". ADR-286:
+    no heartbeat for 2 minutes is "stopped"; a store that cannot answer stays "cannot be read"."""
+    class Store:
+        def __init__(self, value=None, error=None):
+            self.value, self.error = value, error
+
+        async def get(self, _key):
+            if self.error:
+                raise self.error
+            return self.value
+
+    reader = feed_bus.HeartbeatReader()
+    assert await reader.read(Store(DAY.isoformat()), DAY) == feed_bus.FRESH
+    assert await reader.read(Store(None), DAY + datetime.timedelta(seconds=121)) == feed_bus.STALE
+    assert await reader.read(Store("not a time"), DAY) == feed_bus.UNREADABLE
+    assert await reader.read(Store(error=ConnectionError("down")), DAY) == feed_bus.UNREADABLE
+
+
+@pytest.mark.parametrize(("key", "said"), [("", True), ("k", False)])
+async def test_the_start_says_in_the_log_that_no_alert_can_reach_the_owner(monkeypatch, caplog, key, said):
+    """Issue 627: with the Notifier settings empty nothing was said until the worker had already stopped."""
+    class Client:
+        async def aclose(self):
+            pass
+
+    monkeypatch.setattr(feed_bus, "new_client", lambda _url: Client())
+    monkeypatch.setenv("DATABASE_URL", "postgresql+asyncpg://u@127.0.0.1:5432/x")
+    for name, value in (("NOTIFIER_URL", "http://127.0.0.1:9"), ("NOTIFIER_PROJECT", "p"), ("NOTIFIER_KEY", key),
+                        ("REDIS_URL", "redis://127.0.0.1:6379/0"), ("FEED_MODE", "bus")):
+        monkeypatch.setenv(name, value)
+    notifier.get_settings.cache_clear()
+    with caplog.at_level(logging.WARNING):
+        task = worker_watch.start_if(object())
+    await worker_watch.stop(task)
+    notifier.get_settings.cache_clear()
+    line = "the owner gets no alert if the background watcher stops: the Notifier is not configured (NOTIFIER_KEY)"
+    assert (line in caplog.text) is said

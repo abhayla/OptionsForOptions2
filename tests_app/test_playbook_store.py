@@ -32,6 +32,12 @@ def _body(strategy_type: str = "ic", value: str = "0.5") -> dict:
             "rules": [{"id": "T-01", "any_of": ["T-01"]}]}
 
 
+@pytest.mark.parametrize("tid", ["T-06", "T-16", "T-10b"])
+def test_a_switched_on_rule_that_reads_no_comparison_word_saves_without_one(tid):
+    triggers = {tid: {"on": True, "cmp": ""}}
+    assert pb._check_triggers(triggers, {}) == triggers
+
+
 def _carry_rule(at) -> dict:
     return {"on": True, "when": "beforeWeekend", "at": at, "action": 0}
 

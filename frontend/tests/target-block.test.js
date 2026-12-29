@@ -128,6 +128,23 @@ describe('CORE: a slider sends only target_level / target_at; every shown figure
     expect(t(w, 'target-level-text').text()).toBe(mid.target.level)
   })
 
+  it('#607 R-27: from the first drag to the new reply the old figures are marked updating, also before the request leaves; Reset too', async () => {
+    const w = await openPage()
+    const mark = () => t(w, 'numbers').attributes('data-updating')
+    expect(mark()).toBe('false')
+    await t(w, 'target-level-slider').setValue('22350')
+    expect(mark()).toBe('true') // inside the 250 ms: no request yet, the figures are the old pick's
+    await vi.advanceTimersByTimeAsync(DEBOUNCE - 1)
+    expect(mark()).toBe('true')
+    await vi.advanceTimersByTimeAsync(1)
+    await flushPromises()
+    expect(mark()).toBe('false') // the new pick's reply is on screen
+    await t(w, 'target-level-reset').trigger('click')
+    expect(mark()).toBe('true')
+    await vi.advanceTimersByTimeAsync(DEBOUNCE)
+    await flushPromises()
+    expect(mark()).toBe('false')
+  })
   it('the number box sends the typed whole-point level; a non-number is not sent', async () => {
     const w = await openPage()
     await startTarget(w)

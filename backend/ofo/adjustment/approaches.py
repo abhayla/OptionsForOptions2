@@ -78,7 +78,7 @@ from __future__ import annotations
 import datetime
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
-from decimal import ROUND_HALF_UP, Decimal
+from decimal import ROUND_CEILING, ROUND_FLOOR, ROUND_HALF_UP, Decimal
 from typing import Final, cast
 
 from ofo.adjustment import liquidity
@@ -140,6 +140,27 @@ def strictest(a: AlertLines, b: AlertLines) -> AlertLines:
     def pick(fn: Callable, x: Decimal | None, y: Decimal | None) -> Decimal | None:
         return y if x is None else x if y is None else fn(x, y)
     return AlertLines(pick(max, a.percent, b.percent), pick(max, a.points, b.points), pick(min, a.delta, b.delta))
+
+
+def _level(value: Decimal, rounding: str) -> Decimal:
+    """An alert's level as a message states it: never below zero, at most four decimals."""
+    shown = max(value, Decimal(0))
+    exponent = shown.as_tuple().exponent
+    return shown if not isinstance(exponent, int) or exponent >= -4 else shown.quantize(  # noqa: PLR2004
+        Decimal("0.0001"), rounding).normalize()
+
+
+def _alerts_set_off(lines: AlertLines, row: ChainRow, spot: Decimal) -> list[tuple[str, Decimal]]:
+    """The warning and level of every alert a short at ``row`` would set off, by ``AlertLines``' own two tests."""
+    out: list[tuple[str, Decimal]] = []
+    percent = AlertLines(percent=lines.percent)
+    if lines.percent is not None and not percent.clear_distance(row.strike, spot):
+        out.append(("adjust_roll_cleared_alert", _level(lines.percent, ROUND_CEILING)))
+    if lines.points is not None and not AlertLines(points=lines.points).clear_distance(row.strike, spot):
+        out.append(("adjust_roll_cleared_points_alert", _level(lines.points, ROUND_CEILING)))
+    if lines.delta is not None and not lines.clear_delta(row.delta):
+        out.append(("adjust_roll_cleared_delta_alert", _level(lines.delta, ROUND_FLOOR)))
+    return out
 
 
 @dataclass(frozen=True)
@@ -255,6 +276,7 @@ class ChainRow:
     low_oi_blocked: bool | None = False
     oi: int | None = None  # open interest; None = no source gave it (F-78), read by liquidity.evaluate_strike
     health: DataHealth | None = None  # the quote's health (ADR-241: mid only on an AVAILABLE book); None = not known
+    lot: int = field(kw_only=True)  # THIS contract's own lot size: two expiries can carry two (75 and 65)
 
 
 @dataclass(frozen=True)
@@ -266,12 +288,18 @@ class PositionLeg:
     lots: int
     entry: Decimal
     tradingsymbol: str
+    #: THIS contract's own lot size, required: a position has no lot size of its own (its expiries can carry two)
+    lot: int = field(kw_only=True)
+
+    @property
+    def units(self) -> int:
+        """The leg's quantity in units: its lots x its own lot size. The one place the product is formed."""
+        return self.lots * self.lot
 
 
 @dataclass(frozen=True)
 class Position:
     underlying: str
-    lot: int
     expiry_kind: str  # weekly / monthly
     today: datetime.date
     legs: tuple[PositionLeg, ...]
@@ -366,12 +394,12 @@ def planned_price(row: ChainRow | None) -> Decimal | None:
     return None
 
 
-def listing_from_chain(underlying: str, lot: int, chain: Sequence[ChainRow], today: datetime.date,
+def listing_from_chain(underlying: str, chain: Sequence[ChainRow], today: datetime.date,
                        tick: Decimal = Decimal("0.05")) -> Listing:
     """The leg_edit Listing of the strikes the chain marks listed (the route passes the instrument file's own)."""
     cat = Catalogue()
     seg = SUPPORTED_UNDERLYINGS[underlying]
-    cat.load([Contract(seg, n + 1, underlying, r.expiry, r.strike, tick, lot, r.type)
+    cat.load([Contract(seg, n + 1, underlying, r.expiry, r.strike, tick, r.lot, r.type)
               for n, r in enumerate(chain) if r.listed])
     return Listing(cat, today)
 
@@ -407,11 +435,12 @@ class _Builder:
         self.p, self.spot, self.cfg = position, spot, config
         self.rows = {(r.expiry, r.type, r.strike): r for r in chain}
         self.chain = chain
-        self.listing = listing or listing_from_chain(position.underlying, position.lot, chain, position.today)
+        self.listing = listing or listing_from_chain(position.underlying, chain, position.today)
         self.warnings: list[str] = []
         self.warning_messages: list[UserFacingError] = []  # the same warnings as catalogue messages (API door)
         self.basis: tuple[str, Decimal] | None = None
-        self.cleared: PositionLeg | None = None  # the roll moved past its setting's strike to clear an alert
+        # the roll moved past its setting's strike to clear an alert: the leg, the last strike refused, its lines
+        self.cleared: tuple[PositionLeg, ChainRow, AlertLines] | None = None
         self.limits, self.max_profit = limits, max_profit  # the playbook's saved liquidity limits (ADR-230 (1))
         self.unpriced: list[tuple[datetime.date, str, Decimal]] = []
 
@@ -433,7 +462,7 @@ class _Builder:
                       if (x.side, x.type) == (leg.side, leg.type)
                       and ((x.expiry == leg.expiry and x.strike == leg.strike) or x.tradingsymbol == leg.tradingsymbol)
                       ) + 1
-        engine = Leg(Action(leg.side), Instrument(leg.type), leg.strike, leg.expiry, leg.lots * self.p.lot,
+        engine = Leg(Action(leg.side), Instrument(leg.type), leg.strike, leg.expiry, leg.units,
                      self.p.legs[number - 1].entry, exact_entry=True)
         return LegValue(number, engine, self.p.underlying)
 
@@ -451,7 +480,7 @@ class _Builder:
 
     def close(self, leg: PositionLeg, lots: int) -> tuple[Trade, ClosedLeg]:
         price = self.price_of(leg)
-        qty = lots * self.p.lot
+        qty = lots * leg.lot
         return (Trade(_OPPOSITE[leg.side], leg.type, leg.strike, leg.expiry, lots, qty, price, leg.tradingsymbol),
                 ClosedLeg(leg.side, leg.type, leg.strike, leg.expiry, lots, qty, leg.entry, price, leg.tradingsymbol))
 
@@ -468,14 +497,14 @@ class _Builder:
             self.warnings.append(warning.what_happened)
             self.warning_messages.append(warning)
         price = self.price_of(leg)
-        new = replace(leg, entry=price, tradingsymbol=row.tradingsymbol)
-        return Trade(leg.side, leg.type, leg.strike, leg.expiry, leg.lots, leg.lots * self.p.lot, price,
-                     row.tradingsymbol), new
+        # the lots stay; the quantity follows the NEW contract's lot size (as leg_edit's move of expiry, REQ-076 AC-5)
+        new = replace(leg, entry=price, tradingsymbol=row.tradingsymbol, lot=row.lot)
+        return Trade(new.side, new.type, new.strike, new.expiry, new.lots, new.units, price, new.tradingsymbol), new
 
     def edit_legs(self, moved: Mapping[int, datetime.date] | None = None) -> list[EditLeg]:
         """The position as leg_edit reads it; ``moved`` puts a leg on another expiry (A-04) before it lands."""
         moved = moved or {}
-        return [EditLeg(Leg(Action(x.side), Instrument(x.type), x.strike, moved.get(i, x.expiry), x.lots * self.p.lot,
+        return [EditLeg(Leg(Action(x.side), Instrument(x.type), x.strike, moved.get(i, x.expiry), x.units,
                             x.entry, exact_entry=True), x.lots, x.lots) for i, x in enumerate(self.p.legs)]
 
     def land(self, targets: Mapping[int, Decimal], expiry: datetime.date | None = None) -> dict[int, Decimal]:
@@ -535,7 +564,7 @@ class _Builder:
         at = next((i for i in fits if lines.clear_distance(rows[i].strike, self.spot)
                    and lines.clear_delta(rows[i].delta)), None)
         if at is not None and at != fits[0]:  # the setting's own strike is inside the user's alert: said so
-            self.cleared = leg
+            self.cleared = (leg, rows[fits[fits.index(at) - 1]], lines)
         if at is None:
             gap = next((r for r in rows if r.delta is None), None)
             if gap is not None:  # an unquoted strike might have fitted: named, never "no strike"
@@ -568,7 +597,7 @@ class _Builder:
                 raise self._gap(leg, row)
             if lines.clear_delta(row.delta):
                 if at:
-                    self.cleared = leg
+                    self.cleared = (leg, rows[at - 1], lines)
                 return row.strike
         raise _refusal("adjust_no_strike_that_far", leg=self.ref(leg))
 
@@ -605,10 +634,12 @@ class _Builder:
         """Every suggestion names the setting that shaped it: say when the user's own alert moved the strike."""
         if self.cleared is None:
             return
-        warning = render("adjust_roll_cleared_alert", leg=self.ref(self.p.legs[self._index(self.cleared)]),
-                         strikes=(new,))
-        self.warnings.append(warning.what_happened)
-        self.warning_messages.append(warning)
+        leg, refused, lines = self.cleared
+        ref = self.ref(self.p.legs[self._index(leg)])
+        for name, alert in _alerts_set_off(lines, refused, self.spot):  # each one named, with its level
+            warning = render(name, leg=ref, strikes=(new,), alert=alert)
+            self.warnings.append(warning.what_happened)
+            self.warning_messages.append(warning)
 
     def _index(self, leg: PositionLeg) -> int:
         return next(i for i, x in enumerate(self.p.legs) if (x.side, x.type) == (leg.side, leg.type))
@@ -696,7 +727,7 @@ def _take_profit_guard(b: _Builder, legs: Sequence[PositionLeg]) -> Decimal:
     and compares, ADR-008); booked unknown -> refused. Returns the figure it compared (before charges, ADR-294 (4))."""
     if b.p.booked is None:
         raise _refusal("adjust_take_profit_booked_unknown")
-    pnl = adjust_money.pnl_now(b.p.booked, [(x.side, x.entry, b.price_of(x), x.lots * b.p.lot) for x in legs])
+    pnl = adjust_money.pnl_now(b.p.booked, [(x.side, x.entry, b.price_of(x), x.units) for x in legs])
     if not adjust_money.in_profit(pnl):
         raise _refusal("adjust_take_profit_not_in_profit")
     return pnl

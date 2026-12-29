@@ -114,4 +114,12 @@ describe('B6: the Paper P&L panel rows are the legs table rows', () => {
     expect(panelRows(w)).toEqual(['+1.00', '+1.00', '+1.00', '+1.00'])
     expect(w.get('[data-testid="paper-pnl"]').text()).not.toContain('98.00')
   })
+  it('#780: with no usable book read, a contract closed and opened again shows its open row and its earlier close, each once', async () => {
+    const C = IC[0]
+    TRACK = track([tLeg(C, 0, { pnl_text: '+60.00' })], { earlier_legs: [closed(C, '+65.00')] })
+    const w = await page(book({ strategy_id: 171 }))
+    expect(panelRows(w)).toEqual(['+60.00', '+65.00'])
+    TRACK = { state: 'LIVE', legs: 'unreadable', earlier_legs: [closed(C, '+65.00')] }
+    expect(panelRows(await page(book({ strategy_id: 171 })))).toEqual([]) // an answer the screen cannot read shows no figure
+  })
 })

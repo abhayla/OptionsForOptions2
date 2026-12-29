@@ -13,11 +13,13 @@ import datetime
 from decimal import Decimal as D
 from types import SimpleNamespace
 
+import pytest
 from ofo.engine.legs import Instrument
 from ofo.marketdata.forward import spot_fallback_forward
 from ofo.marketdata.quote import NormalizedQuote, SourceMetadata
 from ofo.rules.inputs import DataHealth
 from ofo.timeutil import IST
+from ofo.tracking import paper_greeks
 from ofo_app.routes import paper as route
 
 EXPIRY = datetime.date(2026, 11, 25)
@@ -54,6 +56,21 @@ def test_paper_reply_on_expiry_day_carries_decay_left_today_per_leg_and_net():
     assert "100.75" in got["net"]["decay_left_today_text"]
     assert [g["decay_left_today"] for g in got["legs"]] == [D("-201.50"), D("273.00"), D("68.25"), D("-39.00")]
     assert abs(D(got["net"]["theta"])) > D("1000")  # theta per day at the same instant: the figure it replaces
+
+
+@pytest.mark.parametrize(("hhmm", "name", "exact", "text"), [
+    ((14, 44), "delta", "0.554957", "0.55"),  # rounded to 0.5550 first it read 0.56
+    ((13, 43), "vega", "-12.214971", "-12.21"),  # rounded to -12.2150 first it read -12.22
+    ((14, 59), "theta", "7936.274993", "7936.27"),  # rounded to 7936.2750 first it read 7936.28
+])
+def test_the_net_greek_text_is_rounded_once_from_the_unrounded_sum(monkeypatch, hhmm, name, exact, text):
+    """ADR-008: the card's text used to be made from the figure already rounded to 4 decimals."""
+    unrounded, real = [], paper_greeks.book_greeks
+    monkeypatch.setattr(paper_greeks, "book_greeks", lambda *a: unrounded.append(real(*a)) or unrounded[-1])
+    net = _paper(datetime.datetime(2026, 11, 25, *hhmm, tzinfo=IST))["greeks"]["net"]
+    value = getattr(unrounded[0].net, name)
+    assert value.quantize(D("0.000001")) == D(exact)
+    assert (net[name], str(net[f"{name}_text"])) == (value.quantize(D("0.0001")), text)
 
 
 def test_paper_reply_on_another_day_has_no_decay_left_today():
