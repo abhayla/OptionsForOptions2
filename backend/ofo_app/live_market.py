@@ -474,6 +474,17 @@ async def owner_kite_reads() -> tuple[str, KiteReads] | None:
     return api_key, KiteReads(api_key=api_key, access_token=token, transport=transport)
 
 
+async def owner_session() -> tuple[str, KiteReads, KiteMargin] | None:
+    """(api key, read client, margin client) of the owner's stored session, or None when not connected: the one
+    meaning of "a Zerodha session is connected" for Execute and the paper door (ADR-330 (67)). A store that cannot be
+    read raises."""
+    margin = await owner_margin_client()
+    reads = await owner_kite_reads()
+    if margin is None or reads is None:
+        return None
+    return reads[0], reads[1], margin
+
+
 async def owner_client[T](build: Callable[[str, str], T]) -> T | None:
     """GC-ICTRACK 14b: ``build(api_key, access_token)`` -> a Kite client on the owner's stored session (the same read
     as ``owner_kite_reads``), or None when not connected. The token goes only into the client, never back out; this

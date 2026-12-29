@@ -58,6 +58,15 @@ async def test_open_and_add_on_a_real_position_are_records_too(db, notified):
     assert await _count(db, stored.id) == 0
 
 
+async def test_a_real_position_action_that_is_not_whole_lots_is_still_recorded(db, notified):
+    """The quantity is held at the broker already: the record takes it as it is (ADR-372)."""
+    app, stored, ids = await _sent_basket(db)
+    for kind in ("add", "open"):
+        reply = await _post(app, stored.id, [_new(ids[0], "SELL", 100, "39.15", kind)])
+        assert reply.status_code == HTTPStatus.CREATED, reply.text[:300]
+    assert [r[0] for r in await _records(db, stored.id)] == ["add", "open"]
+
+
 async def test_a_repeated_press_with_the_same_request_key_stores_one_record(db, notified, keys):
     app, stored, ids = await _sent_basket(db)
     _use(app, keys)

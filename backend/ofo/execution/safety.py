@@ -35,10 +35,10 @@ from ofo.execution.context import (
 from ofo.instruments import ZERODHA, Catalogue, CatalogueEntry, ContractKind, ZerodhaEligibility
 from ofo.instruments.catalogue import SUPPORTED_UNDERLYINGS
 from ofo.instruments.eligibility import NO_ELIGIBILITY
-from ofo.instruments.models import is_lot_aligned
 from ofo import wording as shared_wording
 from ofo.errors import LegValue, UserFacingError, display_text, render
 from ofo.errors.explanations import ExplanationText, render_explanation
+from ofo.order_checks import lot_block
 from ofo.timeutil import IST_UNNAMED as IST
 
 logger = logging.getLogger("ofo.execution.safety")
@@ -412,9 +412,9 @@ def _leg_failures(
         except ValueError:
             out.append(_fail(CheckCode.QUANTITY_INVALID, "gate_lot_size_unconfirmed", leg_number=number, leg=value))
         else:
-            if not is_lot_aligned(leg.quantity, lot):
-                out.append(_fail(CheckCode.QUANTITY_INVALID, "gate_quantity_not_lots", leg_number=number, leg=value,
-                                 quantity=leg.quantity, underlying=underlying, lot=lot, two_lots=2 * lot))
+            blocked = lot_block(leg.quantity, lot, value, underlying)
+            if blocked is not None:
+                out.append(CheckFailure(CheckCode.QUANTITY_INVALID, blocked, leg_number=number))
         if leg.expiry < today:
             out.append(_fail(CheckCode.EXPIRY_PASSED, "gate_expiry_passed", leg_number=number, leg=number,
                              contract=value, date=leg.expiry))

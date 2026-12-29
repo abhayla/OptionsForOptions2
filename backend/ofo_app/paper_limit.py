@@ -22,11 +22,13 @@ from decimal import Decimal
 from types import SimpleNamespace
 from typing import Any
 
-from ofo.engine.legs import Instrument
+from ofo.engine.legs import Action, Instrument, Leg
 from ofo.errors import UserFacingError, render
+from ofo.errors.gate_slots import LegValue
+from ofo.order_checks import lot_block
 from ofo.tracking.orderbook import net_positions
 
-from ofo_app import paper_store, playbook_store, tracked_contracts
+from ofo_app import paper_session_checks, paper_store, playbook_store, tracked_contracts
 from ofo_app.errors import Failure
 from ofo_app.order_lots import LegLots, check_lots
 from ofo_app.strategy_refused import StrategyRefused
@@ -147,10 +149,14 @@ def _signed(order: Any) -> int:
 
 
 async def check_order_size(db: Any, existing: Sequence[Any], new: Sequence[Any],
-                           settings: Mapping[str, Decimal]) -> None:
+                           settings: Mapping[str, Decimal], *, at_broker: bool = False) -> None:
     """ADR-330 (50), (51), (52), ADR-081, ADR-092 (Lane K): the size check every paper order passes, at the one door
     (``place_checked``); ``existing`` are the stored rows before this batch (``.order`` rows), ``new`` the batch's
     ``NewOrder`` rows. PAPER AND REAL ARE THE SAME (ADR-330 (58)): a real-order path calls this same function.
+    Per order that opens or adds (ADR-330 (67)): whole lots of the contract's lot size, else
+    ``paper_quantity_not_lots``; a reducing order is exempt, so a lot revision never traps a position. So are (ADR-372)
+    the opening half of a roll that moves the quantity it closes, and every order of ``at_broker`` (a position held at
+    the user's broker or a real one: it exists there, so it is recorded as it is).
     Per order, every kind (an exit too, (51)): units must be below the contract's stored exchange freeze limit; an
     exit over it says how many lots one exit may carry. No stored limit -> no freeze refusal (ADR-081, coordinator
     ruling 27 Nov; the lots limit below still applies). A limit below one lot ->
@@ -169,8 +175,32 @@ async def check_order_size(db: Any, existing: Sequence[Any], new: Sequence[Any],
 
     def name_of(contract_id: int) -> str:
         return display_contract(identity_of(found[contract_id]))
+    if not at_broker:
+        _check_whole_lots(found, new, identity_of)
     _check_freeze(await freeze_read.limits_in_force(db), found, new, name_of)
     _check_leg_totals(calc.max_lots(settings), found, existing, new, name_of)
+
+
+def _check_whole_lots(found: Mapping[int, Any], new: Sequence[Any], identity: Any) -> None:
+    """The real path's whole-lot rule (``order_checks.lot_block``), ADR-330 (67), on every order that opens or adds;
+    exits and reductions are exempt (the exchange may revise the lot under an open position). ADR-372: a roll after such
+    a revision opens the old quantity, so an order that moves exactly what an exit of the same basket closes (the same
+    instrument type, the same side of the position, the same units) passes; each exit carries one order."""
+    closed = [("SELL" if o.side == "BUY" else "BUY", identity(found[o.contract_id])[1], o.quantity)
+              for o in new if o.kind == "exit"]  # the side of the position that each exit closes
+    for number, o in enumerate(new, start=1):
+        if o.kind in paper_store.REDUCING_KINDS:
+            continue
+        underlying, instrument, strike, expiry = identity(found[o.contract_id])
+        leg = LegValue(number, Leg(Action(o.side), Instrument(instrument), strike, expiry, o.quantity, o.price),
+                       underlying)
+        blocked = lot_block(o.quantity, found[o.contract_id].stored.listed.contract.lot_size, leg, underlying,
+                            code="paper_quantity_not_lots")
+        if blocked is None:
+            continue
+        if (o.side, instrument, o.quantity) not in closed:
+            raise StrategyRefused("paper_quantity_not_lots", message=blocked)
+        closed.remove((o.side, instrument, o.quantity))
 
 
 def _check_freeze(stored: Any, found: Mapping[int, Any], new: Sequence[Any], name_of: Any) -> None:
@@ -226,10 +256,13 @@ refuse_real_exit = refuse_real_position  # the I-158 name (tracking exit, tests)
 
 async def place_checked(db: Any, user_ref: str, strategy_id: int, orders: Sequence[Any], *,  # noqa: PLR0913
                         entry: Any, ctx: Any, at: Any, reader: Any, rates: Any,
-                        settings: Mapping[str, Decimal], swept: list[int] | None = None) -> tuple[Any, ...]:
+                        settings: Mapping[str, Decimal], broker: paper_session_checks.BrokerAnswers,
+                        swept: list[int] | None = None, at_broker: bool = False) -> tuple[Any, ...]:
     """The ONE write both user save paths use (ADR-212, ADR-255): every fill outside market hours at ``at`` is refused
     (``gate_market_closed``; no market context fails closed by the calendar), then ``paper_store.place``, then the
-    adjustment limit on the stored book. The caller commits, or rolls back on any raise. Returns the whole book."""
+    adjustment limit on the stored book, then Zerodha's answers (``broker``, ADR-330 (67): circuit band and margin,
+    read by the caller through ``paper_session_checks.read``). The caller commits, or rolls back on any raise. Returns
+    the whole book."""
     from ofo_app import adjustment_check as check  # noqa: PLC0415 - it imports the route layer
     from ofo_app import may_act  # noqa: PLC0415 - it imports the route layer
     may_act.refuse_unless_allowed(ctx, "place", at)  # ADR-212
@@ -237,9 +270,13 @@ async def place_checked(db: Any, user_ref: str, strategy_id: int, orders: Sequen
     reader = await _read_before(reader, strategy_id, rates)
     book = await paper_store.place(db, user_ref, strategy_id, orders, entry=entry, swept=swept)
     # ADR-330 (50)-(52): the size of every order and the total of every leg, on the stored book
-    await check_order_size(db, book[:-len(orders)], [o.order for o in book[-len(orders):]], settings)
+    await check_order_size(db, book[:-len(orders)], [o.order for o in book[-len(orders):]], settings,
+                           at_broker=at_broker)
     await check_adjustment_limit(db, user_ref, strategy_id, book[:-len(orders)], [o.order for o in book[-len(orders):]],
                                  reader, rates, check.listed_of(ctx))
+    from ofo_app.routes.paper import identity_of  # noqa: PLC0415 - it imports the route layer
+    found = {c.contract_id: c for c in await tracked_contracts.resolve(db, sorted({o.contract_id for o in orders}))}
+    paper_session_checks.refuse(broker, orders, found, identity_of)
     return book
 
 
@@ -258,7 +295,7 @@ async def record_checked(db: Any, user_ref: str, strategy_id: int, orders: Seque
         raise StrategyRefused("user_input_request_not_available", Failure.UPSTREAM_BUSY)
     if any(o.kind not in real_action_store.USER_ACTIONS for o in orders):
         raise StrategyRefused("user_input_request_not_available", Failure.CONFLICT)
-    await check_order_size(db, [], orders, settings)
+    await check_order_size(db, [], orders, settings, at_broker=True)  # ADR-372: it exists at the broker
     stored = []
     for action in dict.fromkeys(o.kind for o in orders):  # one record per action, in the order the basket named them
         legs = [real_action_store.Leg(o.contract_id, o.side, o.quantity, o.price) for o in orders if o.kind == action]

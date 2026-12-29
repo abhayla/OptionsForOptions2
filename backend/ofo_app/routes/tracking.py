@@ -48,7 +48,7 @@ from ofo.tracking import book, paper
 from ofo.tracking.orderbook import PaperOrder
 from pydantic import BaseModel, ConfigDict, Field
 
-from ofo_app import may_act, paper_exit, paper_limit, paper_reasons, position_kind
+from ofo_app import may_act, paper_exit, paper_limit, paper_reasons, paper_session_checks, position_kind
 from ofo_app import paper_store, tracked_contracts
 from ofo_app import strategy_store as store
 from ofo_app.api_models import ApiModel, CatalogueText, InstrumentId, Money
@@ -207,6 +207,7 @@ class TrackingOut(AfterCharges, UnpricedFields):
     index: TrackingIndexOut | None
     breakevens: list[Money] | None
     detections: list[DetectionOut]
+    circuit_note: CatalogueText | None = None  # ADR-330 (67): only the exit's answer, when the band was not checked
 
 
 class TrackedStrategyOut(AfterCharges, UnpricedFields):
@@ -571,7 +572,9 @@ async def exit_tracking(strategy_id: int, body: TrackingExitIn,  # noqa: PLR0913
                         threshold: Annotated[Decimal, Depends(get_near_level_threshold)],
                         rates: Annotated[ChargeRates | None, Depends(load_charge_rates)],
                         tracked_reader: Annotated[TrackedReader, Depends(get_tracked_reader)],
-                        settings: Annotated[Mapping[str, Decimal], Depends(get_calc_settings)]) -> TrackingOut:
+                        settings: Annotated[Mapping[str, Decimal], Depends(get_calc_settings)],
+                        broker: Annotated[paper_session_checks.Connect | None,
+                                          Depends(paper_session_checks.get_paper_broker)] = None) -> TrackingOut:
     """REQ-109 AC-4 / AC-5 (GC-BP step 5): paper-exit the named legs at their live price now, read by the server from
     the same market context as the start: one `exit` order per named leg for its whole open quantity. Any named leg
     not live refuses the whole exit (nothing stored): a contract no longer live answers
@@ -608,6 +611,11 @@ async def exit_tracking(strategy_id: int, body: TrackingExitIn,  # noqa: PLR0913
         may_act.require(live)
     ids = [bk.contract_ids[i] for i in body.legs]
     by_leg = {bk.contract_ids[i]: live[legs[i].instrument_id] for i in body.legs}  # type: ignore[index] - live: dict
+    # ADR-330 (67): the circuit band, read before the lock; an exit needs no margin (as Execute)
+    contracts = {c.contract_id: c for c in await tracked_contracts.resolve(db, sorted(set(ids)))}
+    await release_connection(db)
+    answers = await paper_session_checks.read(broker, contracts, [SimpleNamespace(contract_id=c, kind="exit")
+                                                                 for c in ids])
 
     async def exit_orders() -> Sequence[paper_store.StoredOrder]:
         await store.lock_strategy(db, user_ref, strategy_id)
@@ -618,7 +626,7 @@ async def exit_tracking(strategy_id: int, body: TrackingExitIn,  # noqa: PLR0913
             placed_at=stamped, only=_locked_ids(ids),  # #726: the server's clock, never the quote time
             write=lambda orders: paper_limit.place_checked(db, user_ref, strategy_id, orders, entry=None, ctx=ctx,
                                                           at=answered, reader=tracked_reader, rates=rates,
-                                                          settings=settings))  # an exit
+                                                          settings=settings, broker=answers))  # an exit
         if isinstance(done, paper_exit.Exited):
             return done.book
         if isinstance(done, may_act.Refused):
@@ -626,7 +634,13 @@ async def exit_tracking(strategy_id: int, body: TrackingExitIn,  # noqa: PLR0913
         raise StrategyRefused("tracking_exit_prices_not_live" if isinstance(done, paper_exit.NotYet)
                               else "tracking_leg_already_exited", Failure.CONFLICT)
     after = await _write(db, strategy_id, exit_orders(), paper_store.EXIT_EXCEEDS_OPEN, "tracking_leg_already_exited")
-    return await _answer(db, stored, after, ctx, feed, threshold, answered, rates)
+    return _noted(await _answer(db, stored, after, ctx, feed, threshold, answered, rates), answers)
+
+
+def _noted(out: TrackingOut, answers: paper_session_checks.BrokerAnswers) -> TrackingOut:
+    """ADR-330 (67): the exit's answer with the circuit line, when there is one."""
+    kept = {name: value for name, value in out if name in out.model_fields_set}  # rebuilt by validation (frozen)
+    return TrackingOut.model_validate({**kept, "circuit_note": answers.circuit_note})
 
 
 @router.get("/tracking", response_model=TrackingListOut)

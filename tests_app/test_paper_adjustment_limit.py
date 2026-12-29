@@ -227,6 +227,12 @@ def _leg(cid: int, side: str, kind: str, qty: int = 65) -> dict:
     return {"contract_id": cid, "side": side, "quantity": qty, "price": "50.00", "kind": kind}
 
 
+async def _second_lot(db, stored, cid: int) -> None:
+    """A second lot on the first (sold) leg, part of the entry batch (same ``placed_at``), so a part exit of one whole
+    lot is possible: ADR-330 (67) refuses an order that is not whole lots."""
+    await paper_store.place(db, stored.user_ref, stored.id, [_new(cid, ENTRY[0][0], ENTRY[0][1], "open", T0)])
+
+
 async def _used(db, strategy_id: int) -> int:
     from ofo_app.adjustment_readers import history_count  # noqa: PLC0415 - it imports the route layer
     return history_count(await paper_store.load(db, strategy_id), lambda _cid: True)
@@ -248,7 +254,8 @@ async def test_at_the_maximum_closing_the_tested_spread_is_stored_and_counts(db,
 
 async def test_at_the_maximum_a_part_exit_and_a_buy_back_of_one_short_are_stored(db, only_the_condor_is_limited):
     app, stored, ids = await _condor(db, adjustments=2)
-    reduce = await _post_orders(app, stored.id, [_leg(ids[0], "BUY", "exit", 30)])
+    await _second_lot(db, stored, ids[0])
+    reduce = await _post_orders(app, stored.id, [_leg(ids[0], "BUY", "exit")])
     buy_back = await _post_orders(app, stored.id, [_leg(ids[2], "BUY", "exit")])
     assert (reduce.status_code, buy_back.status_code) == (HTTPStatus.CREATED, HTTPStatus.CREATED), (reduce.text,
                                                                                                     buy_back.text)
@@ -288,7 +295,8 @@ async def test_at_the_maximum_exit_all_is_stored_and_is_not_an_adjustment(db, on
 async def test_a_maximum_of_zero_accepts_a_reduce_and_refuses_an_add(db):
     app, stored, ids = await _book(db, max_adjustments=0, adjustments=0)
     added = await _post_orders(app, stored.id, [_leg(ids[0], "SELL", "open")])
-    reduced = await _post_orders(app, stored.id, [_leg(ids[0], "BUY", "exit", 30)])
+    await _second_lot(db, stored, ids[0])
+    reduced = await _post_orders(app, stored.id, [_leg(ids[0], "BUY", "exit")])
     assert added.status_code == HTTPStatus.UNPROCESSABLE_ENTITY, added.text
     assert "plan maximum of 0 reached" in added.text
     assert reduced.status_code == HTTPStatus.CREATED, reduced.text
