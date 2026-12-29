@@ -17,7 +17,7 @@ import api from '@/services/api'
 import { istTime } from '@/lib/displayFormat'
 import ErrorMessage from '@/components/common/ErrorMessage.vue'
 import RollLanding from '@/components/adjustments/RollLanding.vue'
-import { ALERT_KEY, CHIPS, GROUPS, OPEN_BY_DEFAULT, ROLL_KEYS, groupOf, isYours, matches, sourceWord } from '@/lib/settingsGroups'
+import { ALERT_KEY, CHIPS, GROUPS, OPEN_BY_DEFAULT, ROLL_KEYS, groupOf, isYours, matches, tagWord } from '@/lib/settingsGroups'
 import { fetchPlan, saveBody, sendPlan } from '@/lib/adjustPlan'
 import { saveStamp, savedSince } from '@/lib/planSaveClock'
 import { planSaveResult } from '@/lib/planSaveResult'
@@ -28,14 +28,17 @@ const error = ref(null)
 const forms = reactive({}) // key -> { value, note, busy, reason, open }
 
 // The answer's one list per preference (the user's own earlier rows) is the only array in it; read it as `earlier`.
-const withEarlier = (p) => ({ ...p, earlier: Object.values(p).find(Array.isArray) ?? [] })
+const withEarlier = (p) => ({ ...p, earlier: Object.entries(p).find(([k, v]) => k !== 'choices' && Array.isArray(v))?.[1] ?? [] })
 const isTime = (p) => p.unit === 'time'
 function clock(hhmm) {
   const n = String(hhmm).padStart(4, '0')
   return `${n.slice(0, 2)}:${n.slice(2)}`
 }
+// ADR-358: a choice is stored as a number; its words are the server's (registry.json ``choices``)
+const choicesOf = (p) => (Array.isArray(p.choices) ? p.choices : [])
 function shown(p, v) {
   if (v === null || v === undefined || v === '') return 'value unavailable'
+  if (choicesOf(p).length) return choicesOf(p).find((c) => String(c.value) === String(v))?.words ?? 'value unavailable'
   return isTime(p) && /^\d{1,4}$/.test(String(v)) ? clock(v) : v
 }
 const TIME_HINT = 'Enter a time as HH:MM, for example 09:30.'
@@ -471,21 +474,26 @@ type="button" class="flex min-h-11 w-full items-center justify-between px-3 py-2
                 <div class="min-w-0">
                   <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
                     <button
-v-if="hasValue(p)" type="button" class="underline" data-testid="pref-edit" :aria-label="`Change ${p.label}, now ${shown(p, p.value)}`"
+v-if="hasValue(p) && !p.locked" type="button" class="underline" data-testid="pref-edit" :aria-label="`Change ${p.label}, now ${shown(p, p.value)}`"
                             @click="formFor(p.key).open = !formFor(p.key).open"><span data-testid="pref-value">{{ shown(p, p.value) }}</span></button>
-                    <span v-else data-testid="pref-value">value unavailable</span>
-                    <span class="chip border-line bg-surface-muted text-xs text-ink-muted" data-testid="pref-source">{{ sourceWord(p.source) }}</span>
+                    <span v-else data-testid="pref-value" :class="{ 'text-ink-muted': p.locked }">{{ hasValue(p) ? shown(p, p.value) : 'value unavailable' }}</span>
+                    <span class="chip border-line bg-surface-muted text-xs text-ink-muted" data-testid="pref-source">{{ tagWord(p) }}</span>
                   </div>
                   <p class="text-xs text-ink-muted">
-                    <span data-testid="pref-admin-default">Admin default: {{ shown(p, p.admin_default) }}</span> ·
-                    <span data-testid="pref-range">Allowed: {{ shown(p, p.min) }} to {{ shown(p, p.max) }}</span>
-                    <template v-if="!isTime(p) && p.unit"> · Unit: {{ p.unit }}</template><template v-if="isTime(p)"> · time (IST)</template>
+                    <span data-testid="pref-admin-default">Admin default: {{ shown(p, p.admin_default) }}</span><template v-if="!choicesOf(p).length"> ·</template>
+                    <span v-if="!choicesOf(p).length" data-testid="pref-range">Allowed: {{ shown(p, p.min) }} to {{ shown(p, p.max) }}</span>
+                    <template v-if="!choicesOf(p).length && !isTime(p) && p.unit"> · Unit: {{ p.unit }}</template><template v-if="isTime(p)"> · time (IST)</template>
                   </p>
                 </div>
-                <div v-if="formFor(p.key).open" :data-testid="`pref-form-${p.key}`" class="min-w-0 sm:col-span-2">
+                <div v-if="formFor(p.key).open && !p.locked" :data-testid="`pref-form-${p.key}`" class="min-w-0 sm:col-span-2">
                   <form class="flex flex-wrap items-end gap-2" @submit.prevent="save(p)">
                     <label v-if="isTime(p)">New time (IST, HH:MM, from {{ shown(p, p.min) }} to {{ shown(p, p.max) }})
                       <input v-model="formFor(p.key).value" data-testid="pref-input" class="block border px-1" type="time" required />
+                    </label>
+                    <label v-else-if="choicesOf(p).length">New choice
+                      <select v-model="formFor(p.key).value" data-testid="pref-input" class="block border bg-surface px-1" required>
+                        <option v-for="c in choicesOf(p)" :key="c.value" :value="String(c.value)">{{ c.words }}</option>
+                      </select>
                     </label>
                     <label v-else>New value (from {{ p.min }} to {{ p.max }})
                       <input v-model="formFor(p.key).value" data-testid="pref-input" class="block border px-1" inputmode="decimal" required />
@@ -528,15 +536,15 @@ v-if="hasValue(p)" type="button" class="underline" data-testid="pref-edit" :aria
                       <tr class="border-t border-line align-top" :data-testid="`pref-${p.key}`">
                         <td class="break-words py-1 pr-2" data-testid="pref-name">{{ rowLabel(p) }}</td>
                         <td class="py-1 pr-2">
-                          <span data-testid="pref-value">{{ withUnit(p, p.value) }}</span>
-                          <span class="chip ml-1 border-line bg-surface-muted text-xs text-ink-muted" data-testid="pref-source">{{ sourceWord(p.source) }}</span>
+                          <span data-testid="pref-value" :class="{ 'text-ink-muted': p.locked }">{{ withUnit(p, p.value) }}</span>
+                          <span class="chip ml-1 border-line bg-surface-muted text-xs text-ink-muted" data-testid="pref-source">{{ tagWord(p) }}</span>
                         </td>
                         <td class="py-1 pr-2" data-testid="pref-admin-default">{{ withUnit(p, p.admin_default) }}</td>
-                        <td class="py-1"><button type="button" class="underline" data-testid="pref-edit" @click="formFor(p.key).open = !formFor(p.key).open">Change</button></td>
+                        <td class="py-1"><button v-if="!p.locked" type="button" class="underline" data-testid="pref-edit" @click="formFor(p.key).open = !formFor(p.key).open">Change</button></td>
                       </tr>
                       <tr v-if="formFor(p.key).open || formFor(p.key).reason">
                         <td colspan="4" class="pb-2">
-                          <form v-if="formFor(p.key).open" class="flex flex-wrap items-end gap-2" :data-testid="`pref-form-${p.key}`" @submit.prevent="save(p)">
+                          <form v-if="formFor(p.key).open && !p.locked" class="flex flex-wrap items-end gap-2" :data-testid="`pref-form-${p.key}`" @submit.prevent="save(p)">
                             <label>New value (from {{ shown(p, p.min) }} to {{ shown(p, p.max) }})
                               <input v-if="isTime(p)" v-model="formFor(p.key).value" data-testid="pref-input" class="block border px-1" type="time" required />
                               <input v-else v-model="formFor(p.key).value" data-testid="pref-input" class="block border px-1" inputmode="decimal" required />

@@ -38,6 +38,18 @@ const BY_KEY = {
   'adjustments.compare_steps': 'g-disp',
   'adjustments.compare_move_small': 'g-disp',
   'adjustments.compare_move_large': 'g-disp',
+  'adjustments.reached_stop_watch': 'g-exit',
+  'adjustments.stop_reset_wait_minutes': 'g-exit',
+  'adjustments.entry_quiet_minutes': 'g-loud',
+  'adjustments.missed_time_exit': 'g-exit',
+  'adjustments.two_expiry_day_basis': 'g-tell',
+  'adjustments.true_after_adjustment': 'g-tell',
+  'adjustments.stop_after_adjustment': 'g-exit',
+  'adjustments.part_exit_counts': 'g-plan',
+  'adjustments.side_closed': 'g-tell',
+  'adjustments.attach_active_playbook': 'g-plan',
+  'adjustments.suggestion_order': 'g-size',
+  'adjustments.stop_closes_wing': 'g-exit',
 }
 
 /** ADR-331: the settings the "Where a moved leg lands" block draws itself. */
@@ -74,6 +86,9 @@ export function matches(p, search, pressed) {
   const on = CHIPS.filter((c) => pressed[c.id])
   return !on.length || on.some((c) => c.test(p))
 }
+
+/** ADR-264 (2): the tag of a preference; one the admin locked says so (wording pending owner read). */
+export const tagWord = (p) => (p.locked ? 'Set by admin' : sourceWord(p.source))
 
 /** The source tag's words (ADR-245): the server's source, or "source unavailable" when it sent none it names. */
 export function sourceWord(source) {

@@ -13641,6 +13641,24 @@
         "title": "PositionsOut",
         "type": "object"
       },
+      "PreferenceChoiceOut": {
+        "additionalProperties": false,
+        "properties": {
+          "value": {
+            "title": "Value",
+            "type": "string"
+          },
+          "words": {
+            "title": "Words"
+          }
+        },
+        "required": [
+          "value",
+          "words"
+        ],
+        "title": "PreferenceChoiceOut",
+        "type": "object"
+      },
       "PreferenceHistoryOut": {
         "additionalProperties": false,
         "properties": {
@@ -13675,6 +13693,13 @@
             "title": "Admin Default",
             "type": "string"
           },
+          "choices": {
+            "items": {
+              "$ref": "#/components/schemas/PreferenceChoiceOut"
+            },
+            "title": "Choices",
+            "type": "array"
+          },
           "history": {
             "items": {
               "$ref": "#/components/schemas/PreferenceHistoryOut"
@@ -13689,6 +13714,10 @@
           },
           "label": {
             "title": "Label"
+          },
+          "locked": {
+            "title": "Locked",
+            "type": "boolean"
           },
           "max": {
             "title": "Max",
@@ -13748,7 +13777,9 @@
           "min",
           "max",
           "since",
-          "history"
+          "history",
+          "choices",
+          "locked"
         ],
         "title": "PreferenceOut",
         "type": "object"
@@ -14949,6 +14980,24 @@
         "title": "SdRowOut",
         "type": "object"
       },
+      "SettingChoiceOut": {
+        "additionalProperties": false,
+        "properties": {
+          "value": {
+            "title": "Value",
+            "type": "string"
+          },
+          "words": {
+            "title": "Words"
+          }
+        },
+        "required": [
+          "value",
+          "words"
+        ],
+        "title": "SettingChoiceOut",
+        "type": "object"
+      },
       "SettingInForceOut": {
         "additionalProperties": false,
         "description": "One covered setting in force for this strategy (ADR-245): its value and where it came from (``strategy`` /\n``user`` / ``default``); a layer that exists but cannot be read -> value and source None, ``reason`` its code.",
@@ -15006,6 +15055,13 @@
       "SettingOut": {
         "additionalProperties": false,
         "properties": {
+          "choices": {
+            "items": {
+              "$ref": "#/components/schemas/SettingChoiceOut"
+            },
+            "title": "Choices",
+            "type": "array"
+          },
           "default": {
             "title": "Default",
             "type": "string"
@@ -15074,6 +15130,17 @@
             "title": "Unit",
             "type": "string"
           },
+          "users_may_change": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Users May Change"
+          },
           "value": {
             "title": "Value",
             "type": "string"
@@ -15096,7 +15163,9 @@
           "is_default",
           "effective_from",
           "set_by",
-          "earlier_values"
+          "earlier_values",
+          "choices",
+          "users_may_change"
         ],
         "title": "SettingOut",
         "type": "object"
@@ -18674,6 +18743,25 @@
           "expired"
         ],
         "title": "UnpricedLegOut",
+        "type": "object"
+      },
+      "UsersMayChangeIn": {
+        "additionalProperties": false,
+        "properties": {
+          "allowed": {
+            "title": "Allowed",
+            "type": "boolean"
+          },
+          "note": {
+            "default": "",
+            "title": "Note",
+            "type": "string"
+          }
+        },
+        "required": [
+          "allowed"
+        ],
+        "title": "UsersMayChangeIn",
         "type": "object"
       },
       "ValidationError": {
@@ -22284,6 +22372,56 @@
           }
         },
         "summary": "Reset Setting"
+      }
+    },
+    "/api/settings/{key}/users-may-change": {
+      "post": {
+        "description": "ADR-264 (2): the admin turns \"Users may change this\" on or off for a setting a user can override (any other\nkey: 404). Off: every read answers the admin value and a user's save or reset is refused; nothing is deleted.",
+        "operationId": "change_users_may_change_api_settings__key__users_may_change_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "title": "Key",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UsersMayChangeIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SettingOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Change Users May Change"
       }
     },
     "/api/strategies/leg-edit": {

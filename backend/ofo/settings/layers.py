@@ -44,6 +44,9 @@ PLAN_SETTINGS: Final = "settings"
 CARRY_GAP_PERCENT: Final = "other.carry_gap_percent"
 #: the keys resolved through three layers so far (GC step 1: the carry gap; step 3 adds the rest of ADR-245's list)
 ROLL_BASIS: Final = "adjustments.roll_basis"  # ADR-243: 1 target delta / 2 entry distance from spot
+#: To enable a per-trade (per-strategy) setting that registry.json holds as "offered": false (ADR-358), do BOTH in the
+#: change that builds its behaviour: (1) remove its "offered": false line; (2) add its key to THREE_LAYER_KEYS below,
+#: else a plan cannot write it. ``check_plan_settings`` refuses a key that is not offered even if it is listed here.
 THREE_LAYER_KEYS: Final = (CARRY_GAP_PERCENT, ROLL_BASIS)
 #: Step 3 (ADR-245): the registry groups whose keys the resolver reads (admin default -> user -> strategy). A plan may
 #: WRITE only ``THREE_LAYER_KEYS`` (``check_plan_settings``); the rest resolve from the user's and the admin's layers.
@@ -63,6 +66,15 @@ def is_layered(key: object) -> bool:
     if key not in registry():
         return False
     return key in THREE_LAYER_KEYS or key in LAYERED_OTHER or key.startswith(LAYERED_PREFIXES)
+
+
+class OwnValues(dict):
+    """The user layer: the user's own values, with the keys the admin has locked (ADR-264 (2)). For a locked key the
+    resolver reads neither the user's value nor the strategy plan's: the admin value is in force."""
+
+    def __init__(self, values: Mapping[str, object] = (), *, locked: frozenset[str] = frozenset()) -> None:
+        super().__init__(values)
+        self.locked = locked
 
 
 @dataclass(frozen=True)
@@ -127,6 +139,8 @@ def resolve(key: str, admin: Layer, user: Layer, strategy: Layer) -> InForce:
     admin value is a defect (the admin layer always holds every registry key): LayerUnreadable, never a typed one."""
     if not is_layered(key):
         raise KeyError(f"{key} is not a three-layer setting")
+    if key in getattr(user, "locked", ()):  # ADR-264 (2): locked by the admin, the admin value only
+        user = strategy = None
     # two-layer keys (orders.*): the strategy layer is never read, whatever a plan body holds
     found = None if key.startswith(TWO_LAYER_PREFIXES) else _read(key, strategy, STRATEGY_UNREADABLE)
     if found is not None:
@@ -159,7 +173,7 @@ def check_plan_settings(found: object) -> dict[str, str]:
     if not isinstance(found, Mapping):
         raise ValueError(f"{PLAN_SETTINGS} must be an object")
     for key, raw in found.items():
-        if key not in THREE_LAYER_KEYS:
+        if key not in THREE_LAYER_KEYS or not setting(key).offered:
             raise ValueError(f"{PLAN_SETTINGS}.{key} is not a setting a strategy can change")
         if not isinstance(raw, str):
             raise ValueError(f"{PLAN_SETTINGS}.{key} must be a decimal string")
@@ -186,6 +200,7 @@ __all__ = [
     "InForce",
     "Layer",
     "LayerUnreadable",
+    "OwnValues",
     "Unreadable",
     "check_plan_settings",
     "is_layered",

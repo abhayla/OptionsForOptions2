@@ -91,6 +91,11 @@ class PreferenceHistoryOut(ApiModel):
     effective_from: datetime.datetime
 
 
+class PreferenceChoiceOut(ApiModel):
+    value: Money
+    words: CatalogueText
+
+
 class PreferenceOut(ApiModel):
     key: Identifier
     label: CatalogueText
@@ -104,6 +109,8 @@ class PreferenceOut(ApiModel):
     max: Money
     since: datetime.datetime | None
     history: list[PreferenceHistoryOut]
+    choices: list[PreferenceChoiceOut]  # empty: a typed number; else the pick-list (registry.json ``choices``)
+    locked: bool  # ADR-264 (2): set by the admin; the user cannot change or reset it
 
 
 class PreferencesOut(ApiModel):
@@ -127,9 +134,10 @@ def _out(a: store.Answer, rows: list[store.StoredPreference]) -> PreferenceOut:
     return PreferenceOut(
         key=a.key, label=_words(s.label), unit=s.unit, type=s.type, what_it_changes=_words(s.what_it_changes),
         value=_num(a.value), source=a.source, admin_default=_num(a.admin_default), min=_num(s.min), max=_num(s.max),
-        since=a.since,
+        since=a.since, locked=a.locked,
         history=[PreferenceHistoryOut(value=None if r.value is None else _num(r.value), effective_from=r.effective_from)
-                 for r in rows])
+                 for r in rows],
+        choices=[PreferenceChoiceOut(value=_num(v), words=_words(w)) for v, w in s.choices])
 
 
 async def _read(db: AsyncSession, user: str) -> PreferencesOut:
@@ -141,6 +149,9 @@ async def _read(db: AsyncSession, user: str) -> PreferencesOut:
 def _refused(key: str, exc: SettingRefused, raw: object, ceiling: Decimal | None = None) -> object:
     if exc.code == "setting_unknown":
         return respond(RefusedOut(reason=render_explanation("adjust_preference_refused_unknown")), 404)
+    if exc.code == store.LOCKED:
+        label = registry_mod.registry()[key].label
+        return respond(RefusedOut(reason=render_explanation("adjust_preference_refused_locked", label=label)), 422)
     if exc.code == store.CAP_ABOVE_ADMIN and ceiling is not None:  # the limit read back, never the exception's text
         label = registry_mod.registry()[key].label
         return respond(RefusedOut(reason=render_explanation("adjust_preference_refused_above_cap", label=label,

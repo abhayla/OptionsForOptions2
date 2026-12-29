@@ -6,7 +6,7 @@
 <script setup>
 import { computed, reactive } from 'vue'
 import api from '@/services/api'
-import { isYours, sourceWord } from '@/lib/settingsGroups'
+import { isYours, tagWord } from '@/lib/settingsGroups'
 
 const props = defineProps({ prefs: { type: Array, required: true } })
 const emit = defineEmits(['changed'])
@@ -53,10 +53,10 @@ const changed = (key) => key in typed && String(typed[key]).trim() !== String(by
       <div v-for="way in WAYS" :key="way.code" class="border-t border-line py-2" :data-testid="`roll-way-${way.code}`">
         <label class="flex min-h-11 flex-wrap items-center gap-2 font-semibold">
           <input
-type="radio" name="roll-basis" :value="way.code" :checked="picked === way.code" :disabled="!basis"
+type="radio" name="roll-basis" :value="way.code" :checked="picked === way.code" :disabled="!basis || basis.locked"
                  @click.prevent="choose(way.code)" />
           <span>{{ way.title }}</span>
-          <span v-if="picked === way.code" class="chip border-line bg-surface-muted text-xs font-normal text-ink-muted" data-testid="roll-basis-source">{{ sourceWord(basis.source) }}</span>
+          <span v-if="picked === way.code" class="chip border-line bg-surface-muted text-xs font-normal text-ink-muted" data-testid="roll-basis-source">{{ tagWord(basis) }}</span>
         </label>
         <p v-if="way.hint" class="text-sm text-ink-muted">{{ way.hint }}</p>
         <div class="flex flex-wrap items-start gap-x-4 gap-y-2">
@@ -64,12 +64,12 @@ type="radio" name="roll-basis" :value="way.code" :checked="picked === way.code" 
             <form v-if="byKey[key]" class="min-w-0" :data-testid="`roll-value-${key}`" @submit.prevent="save(key)">
               <label class="inline-flex items-center gap-1 text-sm">{{ WHEN[i] }}
                 <input
-class="w-20 rounded border px-2 py-1" :class="refused[key] ? 'border-error' : 'border-line'" inputmode="decimal" required
+class="w-20 rounded border px-2 py-1" :class="refused[key] ? 'border-error' : 'border-line'" inputmode="decimal" required :disabled="byKey[key].locked"
                        :value="key in typed ? typed[key] : byKey[key].value" @input="typed[key] = $event.target.value" />
                 <span v-if="way.unit">{{ way.unit }}</span>
               </label>
               <div class="flex flex-wrap items-center gap-2 text-xs text-ink-muted">
-                <span class="chip border-line bg-surface-muted" data-testid="roll-value-source">{{ sourceWord(byKey[key].source) }}</span>
+                <span class="chip border-line bg-surface-muted" data-testid="roll-value-source">{{ tagWord(byKey[key]) }}</span>
                 <button v-if="changed(key)" type="submit" class="btn btn-sm" data-testid="roll-save">Save</button>
                 <button v-if="isYours(byKey[key].source)" type="button" class="underline" data-testid="roll-reset" @click="reset(key)">Reset to {{ byKey[key].admin_default }}</button>
               </div>
