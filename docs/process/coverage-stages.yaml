@@ -522,6 +522,7 @@ decisions:
   ADR-366: 4b           # held figures, Net delta unit, profit shown as 0, expiry-day charge words (proposed, pending owner read)
   ADR-340: S6.7         # proposed: a plain line says the background watcher is running (pending owner read)
   ADR-374: 4b           # words: SD bands mark and Breakeven Target tooltip (#561, proposed, pending owner read)
+  ADR-369: S6.7         # proposed: stale part exit refused, one History list, ended row final line
 
 questions:
   Q210: 4a              # external: Zerodha's written answer; ADR-051 covers the owner's own account

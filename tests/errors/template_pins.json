@@ -6290,5 +6290,13 @@
   "explanation:adjust_condition_line_time_exit_expiry": {
     "sha256": "523d66c90d68b76dbc581acacbf7ec418717e8b2d9c8b682c58d4602f32685e0",
     "reviewed": "pending owner read"
+  },
+  "paper_exit_open_changed": {
+    "sha256": "459f441389302694a7719cfda3ff0077a34ed0010d5a388bc7dfb3b0266a7198",
+    "reviewed": "pending owner read"
+  },
+  "paper_exit_open_flipped": {
+    "sha256": "c29084d5b5a3c15e526a3b2cc622cf08101bef36a28b064f33e6c8791e5ab174",
+    "reviewed": "pending owner read"
   }
 }
