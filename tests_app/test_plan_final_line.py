@@ -12,8 +12,9 @@ from http import HTTPStatus
 import pytest
 from ofo_app import paper_store, playbook_store
 from ofo_app.routes.outcome import get_answer_clock
-from test_leg_stop_risk import SIDES, _book
+from test_leg_stop_risk import AT, PRICES, SIDES, _book
 from test_strategy_store import _client
+from test_strategy_tracking import _with_draft
 
 D = Decimal
 CLOSE_AT = datetime.datetime(2026, 11, 25, 5, 53, tzinfo=datetime.UTC)  # 11:23 IST on the day the book is read
@@ -113,3 +114,37 @@ async def test_the_positions_row_of_an_ended_trade_carries_the_same_line(db):
     assert [s["plan_final_text"] for s in running if s["strategy_id"] == stored.id] == [None]
     assert [s["plan_final_text"] for s in ended if s["strategy_id"] == stored.id] == [
         "Plan: stop Rs 300, target Rs 800. Closed by your exit at 11:23."]
+
+
+async def test_each_ended_row_has_its_own_line_and_one_unreadable_plan_fails_only_its_own(db, monkeypatch):
+    app, first, ids = await _book(db)
+    await _plan(db, first, stop="300", target="800")
+    await _close_all(db, first, ids)
+    _, second = await _with_draft(db, first.user_ref)
+    ids2 = second.saved.contract_ids
+    await paper_store.place(db, first.user_ref, second.id, [
+        paper_store.NewOrder(ids2[i], SIDES[i], 65, D(PRICES[i]), "open", AT) for i in range(4)])
+    await _plan(db, second, stop="400", target="900")
+    await _close_all(db, second, ids2)
+    app.dependency_overrides[get_answer_clock] = lambda: lambda: READ_AT
+
+    async def lines():
+        async with _client(app) as c:
+            reply = await c.get("/paper/strategies")
+        assert reply.status_code == HTTPStatus.OK, reply.text[:400]
+        return {s["strategy_id"]: s["plan_final_text"] for s in reply.json()["strategies"]}
+
+    got = await lines()
+    assert got[first.id] == "Plan: stop Rs 300, target Rs 800. Closed by your exit at 11:23."
+    assert got[second.id] == "Plan: stop Rs 400, target Rs 900. Closed by your exit at 11:23."
+    real = playbook_store._plan  # noqa: SLF001
+
+    def broken(row):
+        if row[0] == first.id:
+            raise ValueError("a stored playbook body holds a float")
+        return real(row)
+
+    monkeypatch.setattr(playbook_store, "_plan", broken)
+    got = await lines()
+    assert got[first.id] is None
+    assert got[second.id].startswith("Plan: stop Rs 400")
