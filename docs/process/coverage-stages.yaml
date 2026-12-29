@@ -950,6 +950,12 @@ issues:
   "#990": S6.7  # parked: legs on screen faults left after PR 986 (fifth build)
   "#1029": S6.7  # a two-expiry order could leave one more lot bare than before (found checking PR 1004)
   "#1013": S6.7  # deferred: a watch or limit alert can act on the old value at a candle close
+  "#1023": S6.7  # yesterday's closing price can read as live at the open and a paper stop can fire on it (not fixed here)
+  "#1026": S6.7  # deferred: refusing an exit that leaves a sold leg bare can fail with a server error
+  "#1027": S6.7  # deferred: with a frozen test clock separate order clicks count as one batch
+  "#1033": S6.7  # exit watching reads wrong after the close; a 15:30 time exit shows as watched and never fires
+  "#1035": S6.7  # the plan screen says a loss stop exists when none works
+  "#1047": S6.7  # parked: paper order checks can refuse a protective buy and block exit all (PR 1014)
 
 # Work items whose status is not done.
 work_items:
