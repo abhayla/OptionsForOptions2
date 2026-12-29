@@ -303,3 +303,32 @@ async def test_ac5_a_read_date_after_today_is_refused_and_does_not_block_later_s
     assert (await env.client.post("/api/settings/charges", json={**base, "read_on": tomorrow})).status_code == 422  # noqa: PLR2004
     ok = await env.client.post("/api/settings/charges", json={**base, "read_on": today.isoformat()})
     assert ok.status_code == HTTPStatus.OK, ok.text  # today is still accepted after the refusals
+
+
+ROLL_WEEKLY = "/api/settings/adjustments.roll_percent_weekly"
+
+
+@pytest.mark.parametrize(("key", "value", "words"), [
+    ("adjustments.roll_percent_weekly", "0.5", "must be more than 0.75"),
+    ("adjustments.roll_percent_monthly", "1.2", "must be more than 1.5"),
+    ("adjustments.short_delta_weekly", "0.45", "delta alert fires at")])
+async def test_adr375_a_default_roll_inside_a_standard_alert_is_refused_and_nothing_written(env, key, value, words):
+    """Issue 955 (ADR-375, proposed): the standard alerts are 0.75% weekly and 1.5% monthly."""
+    before = await env.count(AUDIT_COUNT)
+    resp = await env.client.post(f"/api/settings/{key}", json={"value": value, "note": ""})
+    assert resp.status_code == HTTPStatus.UNPROCESSABLE_ENTITY, resp.text
+    assert resp.json()["reason"].startswith("Not saved.") and words in resp.json()["reason"], resp.text
+    assert (await env.count(SETTING_COUNT), await env.count(AUDIT_COUNT)) == (0, before)
+
+
+async def test_adr375_a_default_clear_of_the_alerts_and_a_reset_are_saved(env):
+    assert (await env.client.post(ROLL_WEEKLY, json={"value": "0.9", "note": ""})).status_code == HTTPStatus.OK
+    reset = await env.client.post(f"{ROLL_WEEKLY}/reset", json={"note": ""})
+    assert reset.status_code == HTTPStatus.OK and reset.json()["value"] == "1", reset.text
+
+
+async def test_adr375_a_scheduled_default_is_checked_at_its_own_time(env):
+    at = (datetime.datetime.now(datetime.UTC) + datetime.timedelta(days=2)).isoformat()
+    resp = await env.client.post(ROLL_WEEKLY, json={"value": "0.5", "effective_from": at, "note": ""})
+    assert resp.status_code == HTTPStatus.UNPROCESSABLE_ENTITY, resp.text
+    assert await env.count(SETTING_COUNT) == 0

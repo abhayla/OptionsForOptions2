@@ -38,9 +38,11 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends
 from ofo import settings as registry_mod
+from ofo.adjustment import roll_check
+from ofo.adjustment.approaches import ROLL_MARKET_PERCENT
 from ofo.audit.catalogue import EventType
 from ofo.charges import ChargeRates
-from ofo.errors.explanations import ExplanationText, render_explanation
+from ofo.errors.explanations import ExplanationText, join_explanations, render_explanation
 from ofo.instruments.models import BSE_FO, NSE_FO
 from ofo.settings import SettingRefused
 from ofo.timeutil import IST
@@ -48,7 +50,7 @@ from pydantic import BaseModel, ConfigDict, StrictBool, StrictStr
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ofo_app import audit_store, charge_rates_store, settings_store, user_preferences_store
+from ofo_app import audit_store, charge_rates_store, roll_setting_check, settings_store, user_preferences_store
 from ofo_app.api_models import ApiModel, CatalogueText, Identifier, Money
 from ofo_app.db import get_db
 from ofo_app.errors import ClosedRoute, respond
@@ -282,12 +284,27 @@ def refusal(key: str, exc: SettingRefused, raw: object) -> tuple[ExplanationText
     return render_explanation(exc.code.replace("setting_", "settings_refused_", 1), **slots[exc.code]), 422
 
 
+def _roll_refusal(conflict: roll_check.Conflict) -> ExplanationText:
+    template = ("settings_refused_roll_delta" if conflict.basis != ROLL_MARKET_PERCENT
+                else "settings_refused_roll_alert" if conflict.points is None else "settings_refused_roll_points")
+    slots = {} if conflict.points is None else {"points": format(conflict.points.normalize(), "f")}
+    reason = render_explanation(template, alert=format(conflict.alert, "f"), value=format(conflict.value, "f"), **slots)
+    if not conflict.expiry_day:
+        return reason
+    return join_explanations([reason, render_explanation("settings_roll_tighten_note")], " ")
+
+
 async def _write(db: AsyncSession, key: str, raw: str, *, effective_from: datetime.datetime | None,  # noqa: PLR0913
                  note: str, admin: str) -> object:
     """One setting write: the store call, then commit; a refusal rolls back and is answered with its reason."""
     try:
         await settings_store.add_setting(db, key, raw, set_by=admin, effective_from=effective_from, note=note,
                                          correlation_id=f"settings-{uuid.uuid4().hex}")
+        at = effective_from or await settings_store.database_now(db)
+        conflict = await roll_setting_check.admin_default_conflict(db, key, at)  # ADR-375 (proposed)
+        if conflict is not None:
+            await db.rollback()
+            return respond(RefusedOut(reason=_roll_refusal(conflict)), 422)
         await db.commit()
     except SettingRefused as exc:
         await db.rollback()

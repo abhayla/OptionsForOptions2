@@ -3115,6 +3115,21 @@ _EXPLANATIONS: tuple[ExplanationTemplate, ...] = (
     ExplanationTemplate("settings_refused_out_of_range", "rule",
                         "{label} must be between {low} and {high} ({unit}).",
                         {"label": RegistryText, "low": Recorded, "high": Recorded, "unit": Recorded}),
+    # ADR-375 (proposed): an admin default the standard alerts would be set off by (pending owner read)
+    ExplanationTemplate("settings_refused_roll_alert", "rule",
+                        "Not saved. A standard alert fires within {alert}% of a sold strike, so a default roll "
+                        "distance of {value}% would set it off again at once. The roll distance must be more than "
+                        "{alert}%.", {"alert": Recorded, "value": Recorded}),
+    ExplanationTemplate("settings_refused_roll_delta", "rule",
+                        "Not saved. A standard delta alert fires at {alert}, so a default roll to delta {value} would "
+                        "set it off again at once. The target delta must be {alert} or less.",
+                        {"alert": Recorded, "value": Recorded}),
+    ExplanationTemplate("settings_refused_roll_points", "rule",
+                        "Not saved. A standard points alert fires within {points} points of a sold strike, which is "
+                        "{alert}% of NIFTY's last close, so a default roll distance of {value}% would set it off again "
+                        "at once.", {"points": Recorded, "alert": Recorded, "value": Recorded}),
+    ExplanationTemplate("settings_roll_tighten_note", "rule",
+                        "That alert figure includes the standard expiry-day tightening.", {}),
     ExplanationTemplate("settings_refused_note_too_long", "rule", "The note must be at most {max} characters.",
                         {"max": Count}),
     ExplanationTemplate("settings_refused_back_dated", "rule",

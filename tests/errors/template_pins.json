@@ -6358,5 +6358,21 @@
   "paper_exit_open_flipped": {
     "sha256": "c29084d5b5a3c15e526a3b2cc622cf08101bef36a28b064f33e6c8791e5ab174",
     "reviewed": "pending owner read"
+  },
+  "explanation:settings_refused_roll_alert": {
+    "sha256": "631a863e7b3f838e9b5baeb89e3427ce90e1ad8a0d3083c005d5918dfd79dcbd",
+    "reviewed": "pending owner read"
+  },
+  "explanation:settings_refused_roll_delta": {
+    "sha256": "265f417f59cfd7403abfdbc9fdb05a027054ae76267470bf853bebdb454c69d0",
+    "reviewed": "pending owner read"
+  },
+  "explanation:settings_refused_roll_points": {
+    "sha256": "0bac348b6d576b292d6513242af752802edb9953fd093384322e50dfbad536c6",
+    "reviewed": "pending owner read"
+  },
+  "explanation:settings_roll_tighten_note": {
+    "sha256": "a5b2ef7998f79f090718d9ddd2c9eda691f50cc11b60a98ace0d512def1a79de",
+    "reviewed": "pending owner read"
   }
 }
