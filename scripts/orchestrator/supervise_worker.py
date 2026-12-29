@@ -2,7 +2,7 @@
 item 3, REQ-115 AC-6, ADR-286). Default child: python -m ofo_app.background. Child gets this process's environment.
 Exit 0 of the child: stop. Any other exit, a kill by signal, or a failed start: log, back off 1, 2, 4 .. 60 s, restart.
 5 restarts inside 10 minutes: give up with exit 1 (the API's heartbeat watch then says "stopped"). Ctrl+C / SIGTERM:
-the child is stopped by its PID (never by command line) and not restarted. Standard library only."""
+the child is stopped by its PID (never by command line), waited for, and not restarted. Standard library only."""
 import signal
 import subprocess
 import sys
@@ -41,6 +41,8 @@ def supervise(cmd, spawn=subprocess.Popen, now=time.monotonic, sleep=None, log=p
         try:
             child = spawn(cmd)
             stop.child = child
+            if stop.is_set():  # the stop landed while the child was being started: the handler did not know it yet
+                child.terminate()
             try:
                 code = child.wait()
             except KeyboardInterrupt:
@@ -71,14 +73,21 @@ def supervise(cmd, spawn=subprocess.Popen, now=time.monotonic, sleep=None, log=p
     return 0
 
 
+def request_stop(stop, signum, platform=sys.platform):
+    """The handler's work. The child may get the same stop from the sender too (a service stop signals the group): it
+    ignores the repeat (``ofo_app.process_stop``). Windows: Ctrl+C reaches the child from the console itself, and
+    terminate() there is a hard kill, which would cut its cleanup."""
+    stop.set()
+    if stop.child is not None and not (platform == "win32" and signum == signal.SIGINT):
+        stop.child.terminate()  # by PID, through the Popen handle
+
+
 def main(argv):
     cmd = argv[argv.index("--") + 1:] if "--" in argv else []
     stop = StopFlag()
 
-    def on_signal(*_):
-        stop.set()
-        if stop.child is not None:
-            stop.child.terminate()  # by PID, through the Popen handle
+    def on_signal(signum, _frame):
+        request_stop(stop, signum)
     signal.signal(signal.SIGTERM, on_signal)
     signal.signal(signal.SIGINT, on_signal)
     return supervise(cmd or DEFAULT_CHILD, log=lambda m: print(m, flush=True), stop=stop)

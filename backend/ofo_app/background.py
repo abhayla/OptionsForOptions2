@@ -2841,7 +2841,8 @@ def main(argv: list[str] | None = None) -> int:
     refuse_scenario_outside_dev_or_test()
     from ofo_app import rate_limit_alert  # noqa: PLC0415 - this process calls Kite too (REQ-118 AC-6)
     rate_limit_alert.install()
-    return asyncio.run(_serve())
+    from ofo_app import process_stop  # noqa: PLC0415
+    return process_stop.run_role(_serve)
 
 
 def refuse_scenario_outside_dev_or_test() -> None:
