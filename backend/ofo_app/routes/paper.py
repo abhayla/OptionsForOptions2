@@ -1303,6 +1303,8 @@ async def _list_plan_lines(db: Any, user_ref: str, books: Sequence[Any], rows: l
         _LOG.error("plan final lines of the paper list left out", exc_info=True)
         return
     for b, row, day in ended:
+        if b.strategy_id in plans and plans[b.strategy_id] is None:
+            continue  # unreadable, already logged: this row alone goes without its line
         try:
             row["plan_final_text"] = plan_ending.line_of(
                 plans.get(b.strategy_id), b.orders, day, targets.get(b.strategy_id))
