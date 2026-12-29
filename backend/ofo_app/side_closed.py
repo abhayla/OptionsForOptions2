@@ -25,11 +25,15 @@ from typing import Any, Final
 
 from ofo import alerts as kinds
 from ofo.adjustment import side_scope
+from ofo.adjustment.preferences import SIDE_CLOSED
 from ofo.strategy.loader import load_templates
+
+from ofo_app import user_preferences_store as preferences_store
 
 RULE_PREFIX: Final = "side.closed."
 _REMAINING: Final = side_scope.REMAINING_SHAPE
 _CONDOR_LEGS: Final = 4
+_CARRY_ON: Final = 2  # registry.json choice "Carry on with what is left"
 
 
 def rule_id(side: str) -> str:
@@ -70,7 +74,8 @@ def remaining_shape_name(side: str) -> str | None:
 async def raise_if_closed(conn: Any, user_ref: str, strategy_id: int, tracked: Any, *,  # noqa: PLR0913
                           at: datetime, source: str | None = None) -> int | None:
     """Raise the one side_closed alert when a side of the entry condor is closed now. Returns the alert id, or None
-    (nothing closed, unreadable, unknown shape, or already raised once for this side)."""
+    (nothing closed, unreadable, unknown shape, already raised once for this side, or the owner's setting says carry
+    on: ADR-358; an unreadable setting asks)."""
     from ofo_app import actionable_alerts as aa  # noqa: PLC0415
 
     entry = getattr(tracked, "entry_position", None)
@@ -88,6 +93,9 @@ async def raise_if_closed(conn: Any, user_ref: str, strategy_id: int, tracked: A
     closed = side_scope.closed_sides(entry.legs, now.legs)
     label = remaining_label(entry.legs, closed)
     if label is None:
+        return None
+    # ADR-358: the owner who chose "carry on with what is left" is not asked; the trade keeps its entry shape name
+    if await preferences_store.value_or_default(conn, user_ref, SIDE_CLOSED) == _CARRY_ON:
         return None
     rule = rule_id(next(iter(closed)))
     # an open row, or the user's answer to THIS closure, stops a new raise; a row the system closed (plan removed, not

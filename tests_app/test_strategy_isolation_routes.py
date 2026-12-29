@@ -12,6 +12,7 @@ import re
 from types import SimpleNamespace
 
 import pytest
+from _stand_in_worker import stand_in_worker
 from httpx import ASGITransport, AsyncClient
 from ofo.errors import render
 from ofo_app import db as app_db
@@ -74,7 +75,7 @@ def _app(monkeypatch, scenario: str | None, url: str | None = DB):
     scenario_mode._loaded.clear()
     if url is None:  # a database test: the engine of this test's own loop
         _reset_engine()
-    return create_app()
+    return stand_in_worker(create_app())
 
 
 def _mutating(app) -> list[tuple[str, str]]:

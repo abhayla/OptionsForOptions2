@@ -20,6 +20,7 @@ from decimal import Decimal as D
 import pytest
 import test_ic_paper_loop_core as core
 from _scenario_catalogue import load_library
+from _stand_in_worker import stand_in_worker
 from httpx import ASGITransport, AsyncClient
 from ofo_app import playbook_store, scenario_mode
 
@@ -58,7 +59,7 @@ async def cleanup() -> None:
 def client() -> AsyncClient:
     from ofo_app.main import create_app  # noqa: PLC0415 - after the environment of setup
     scenario_mode._loaded.clear()
-    return AsyncClient(transport=ASGITransport(app=create_app()), base_url="http://t")
+    return AsyncClient(transport=ASGITransport(app=stand_in_worker(create_app())), base_url="http://t")
 
 
 async def prepare(ac: AsyncClient, sid: int, frame: int, approach: str) -> dict:
