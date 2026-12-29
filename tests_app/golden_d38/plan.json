@@ -138,6 +138,12 @@
    "value": "1"
   },
   {
+   "key": "adjustments.stop_reset_wait_minutes",
+   "reason": null,
+   "source": "default",
+   "value": "5"
+  },
+  {
    "key": "adjustments.entry_quiet_minutes",
    "reason": null,
    "source": "default",

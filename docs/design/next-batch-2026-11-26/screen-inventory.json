@@ -875,7 +875,7 @@
      "labelFrom": "attr",
      "ariaLabel": "",
      "testid": "ce-above",
-     "source": "frontend/src/components/strategy/PaperStops.vue:325",
+     "source": "frontend/src/components/strategy/PaperStops.vue:328",
      "type": "text",
      "component": "components/strategy/PaperStops.vue"
     },
@@ -887,7 +887,7 @@
      "labelFrom": "attr",
      "ariaLabel": "",
      "testid": "ce-below",
-     "source": "frontend/src/components/strategy/PaperStops.vue:326",
+     "source": "frontend/src/components/strategy/PaperStops.vue:329",
      "type": "text",
      "component": "components/strategy/PaperStops.vue"
     },
@@ -899,7 +899,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "ce-save",
-     "source": "frontend/src/components/strategy/PaperStops.vue:327",
+     "source": "frontend/src/components/strategy/PaperStops.vue:330",
      "handlers": [
       "click"
      ],
@@ -914,7 +914,7 @@
      "labelFrom": "text",
      "ariaLabel": "`Stop direction for ${l.label}`",
      "testid": "``stop-direction-${l.index}``",
-     "source": "frontend/src/components/strategy/PaperStops.vue:337",
+     "source": "frontend/src/components/strategy/PaperStops.vue:340",
      "component": "components/strategy/PaperStops.vue"
     },
     {
@@ -925,7 +925,7 @@
      "labelFrom": "aria-label",
      "ariaLabel": "`Stop price for ${l.label}`",
      "testid": "``stop-level-${l.index}``",
-     "source": "frontend/src/components/strategy/PaperStops.vue:341",
+     "source": "frontend/src/components/strategy/PaperStops.vue:344",
      "type": "text",
      "component": "components/strategy/PaperStops.vue"
     },
@@ -937,7 +937,7 @@
      "labelFrom": "attr",
      "ariaLabel": "",
      "testid": "``stop-wing-box-${l.index}``",
-     "source": "frontend/src/components/strategy/PaperStops.vue:344",
+     "source": "frontend/src/components/strategy/PaperStops.vue:347",
      "type": "checkbox",
      "component": "components/strategy/PaperStops.vue"
     },
@@ -949,7 +949,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "``stop-save-${l.index}``",
-     "source": "frontend/src/components/strategy/PaperStops.vue:345",
+     "source": "frontend/src/components/strategy/PaperStops.vue:348",
      "handlers": [
       "click"
      ],
@@ -964,7 +964,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "``trigger-cancel-${t.id}``",
-     "source": "frontend/src/components/strategy/PaperStops.vue:377",
+     "source": "frontend/src/components/strategy/PaperStops.vue:380",
      "handlers": [
       "click"
      ],
@@ -979,7 +979,7 @@
      "labelFrom": "text",
      "ariaLabel": "",
      "testid": "``trigger-keep-${t.id}``",
-     "source": "frontend/src/components/strategy/PaperStops.vue:380",
+     "source": "frontend/src/components/strategy/PaperStops.vue:383",
      "handlers": [
       "click"
      ],

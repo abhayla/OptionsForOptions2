@@ -53,6 +53,13 @@ describe('a reached stop on a real position', () => {
     expect(w.get('[data-testid="stop-gone-0"]').text()).toBe('No stop on this leg now. It is set again once you continue (or after 5 minutes) and the price is below 100.00.')
     w.unmount()
   })
+  it('says the wait the user chose, and no wait when it is 0 (ADR-358)', async () => {
+    list = [trig({ waiting: true, waiting_minutes: 30 })]
+    expect((await open('real')).get('[data-testid="stop-gone-0"]').text()).toBe('No stop on this leg now. It is set again once you continue (or after 30 minutes) and the price is below 100.00.')
+    list = [trig({ waiting: true, waiting_minutes: 0 })]
+    expect((await open('real')).get('[data-testid="stop-gone-0"]').text()).toBe('No stop on this leg now. It is set again once the price is below 100.00.')
+  })
+
   it('once its alert is answered only the price is waited for', async () => {
     list = [trig({ waiting: true, waiting_continued: true })]
     const w = await open('real')

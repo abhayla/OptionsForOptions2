@@ -3825,6 +3825,8 @@ INVENTORY = (
     'FIELD TriggersOut.triggers[].underlying: None',
     'FIELD TriggersOut.triggers[].waiting: bool',
     'FIELD TriggersOut.triggers[].waiting_continued: bool',
+    'FIELD TriggersOut.triggers[].waiting_minutes: None',
+    'FIELD TriggersOut.triggers[].waiting_minutes: int',
     'FIELD TriggersOut.wings[].contract_id: int',
     'FIELD TriggersOut.wings[].default: bool',
     'FIELD TriggersOut.wings[].label: CatalogueText',

@@ -75,7 +75,7 @@ class Provider:
         return None
 
     def instrument_master(self):
-        return [SimpleNamespace(contract=SimpleNamespace(name="NIFTY", expiry=c.expiry, strike=c.strike,
+        return [SimpleNamespace(contract=SimpleNamespace(name="NIFTY", lot_size=65, expiry=c.expiry, strike=c.strike,
                                                          instrument_type=c.instrument_type, exchange_segment="NSE_FO",
                                                          exchange_token=c.exchange_token),
                                 broker_refs=[SimpleNamespace(broker_symbol=c.symbol)]) for c in CONTRACTS]
@@ -226,7 +226,7 @@ class HeldProvider(Provider):
         self.held.difference_update(ids)
 
     def instrument_master(self):
-        return [SimpleNamespace(contract=SimpleNamespace(name="NIFTY", expiry=c.expiry, strike=c.strike,
+        return [SimpleNamespace(contract=SimpleNamespace(name="NIFTY", lot_size=65, expiry=c.expiry, strike=c.strike,
                                                          instrument_type=c.instrument_type, exchange_segment="NSE_FO",
                                                          exchange_token=c.exchange_token),
                                 broker_refs=[SimpleNamespace(broker_symbol=c.symbol)]) for c in FAR_CONTRACTS]
