@@ -132,6 +132,12 @@
    "value": "2.0"
   },
   {
+   "key": "adjustments.suggestion_order",
+   "reason": null,
+   "source": "default",
+   "value": "2"
+  },
+  {
    "key": "adjustments.iron_fly_min_days",
    "reason": null,
    "source": "default",

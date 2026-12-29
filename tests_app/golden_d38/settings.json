@@ -1232,6 +1232,22 @@
      "what_it_changes": "How far from the market, in percent of the index level, a roll places the new short strike on a monthly expiry when the roll basis is 'Distance from the market'; each user can set their own."
     },
     {
+     "default": "2",
+     "earlier_values": [],
+     "effective_from": null,
+     "group": "Adjustment defaults",
+     "is_default": true,
+     "key": "adjustments.suggestion_order",
+     "label": "Order suggestions by",
+     "max": "5",
+     "min": "1",
+     "set_by": null,
+     "type": "integer",
+     "unit": "choice",
+     "value": "2",
+     "what_it_changes": "Which figure orders the Suggested for you cards. As listed today: the app's fixed list. The table below the cards keeps its own order."
+    },
+    {
      "default": "3",
      "earlier_values": [],
      "effective_from": null,

@@ -358,6 +358,51 @@ Every platform message template, as written. `{name}` is a typed slot filled at 
 | screen text `REAL_EXPIRED_ZERO_STORED_TEXT` (pending owner read) | after Confirm, only expired legs at 0.00 | Recorded at 0.00 in the app only. The contract has expired: nothing to place in Kite. |
 | screen text `REAL_MIXED_ZERO_DIALOG_TEXT` (pending owner read) | Exit dialog, an expired leg at 0.00 beside legs still trading | This stores your exit in the app as a record and a reminder. It does not place an order and does not change your Zerodha position. The leg at 0.00 has expired: nothing to place for it. Place the other legs in Kite. |
 | screen text `REAL_MIXED_ZERO_STORED_TEXT` (pending owner read) | after Confirm, the same | Exit stored. Not sent to Zerodha. The leg at 0.00 has expired: nothing to place for it. Place the other legs in Kite. |
+| `adjust_sug_title` (pending owner read) | values_seen | Suggested for you |
+| `adjust_sug_intro` (pending owner read) | values_seen | Possible adjustments inside this trade's own limits, shown for you to compare. Any adjustment can increase your risk. You decide. |
+| `adjust_sug_order_1` (pending owner read) | rule | Ordered as listed in the app's fixed list ({source}). |
+| `adjust_sug_order_2` (pending owner read) | rule | Ordered by cost or credit, the most credit or the least debit first ({source}). |
+| `adjust_sug_order_3` (pending owner read) | rule | Ordered by the maximum loss on the worse side, the smallest first ({source}). |
+| `adjust_sug_order_4` (pending owner read) | rule | Ordered by the P&L if {index} moves {percent}% toward the {side} side, the side nearer the market, the highest first ({source}). |
+| `adjust_sug_order_4_no_side` (pending owner read) | rule | Ordered by the P&L at your smaller Compare move toward the side nearer the market, the highest first ({source}). |
+| `adjust_sug_order_5` (pending owner read) | rule | Ordered by maximum profit, the highest first ({source}). |
+| `adjust_sug_more` (pending owner read) | values_seen | {count} more inside your limits: see the table below. |
+| `adjust_sug_rest` (pending owner read) | values_seen | No change and the full exits are in the table below. |
+| `adjust_sug_not_offered_title` (pending owner read) | values_seen | Not offered now |
+| `adjust_sug_shaped_title` (pending owner read) | values_seen | Settings that shaped this |
+| `adjust_sug_orders` (pending owner read) | values_seen | the order uses this |
+| `adjust_sug_none_pass` (pending owner read) | values_seen | No adjustment is inside your limits now. The reasons are listed here. |
+| `adjust_sug_no_plan` (pending owner read) | values_seen | No suggestions: this trade has no saved plan, so it has no limits to check against. |
+| `adjust_sug_plan_unreadable` (pending owner read) | values_seen | No suggestions: this trade's plan could not be read, so its limits cannot be checked. |
+| `adjust_sug_order_unreadable` (pending owner read) | values_seen | No suggestions: the setting for their order could not be read. |
+| `adjust_sug_stale` (pending owner read) | values_seen | No suggestions while prices are not live. |
+| `adjust_sug_no_spot` (pending owner read) | values_seen | No suggestions: the index price is not available. |
+| `adjust_sug_row_credit` (pending owner read) | values_seen | Credit or debit, before charges |
+| `adjust_sug_row_max_loss` (pending owner read) | values_seen | Max loss on the worse side |
+| `adjust_sug_row_max_profit` (pending owner read) | values_seen | Max profit |
+| `adjust_sug_row_loss_falls` (pending owner read) | values_seen | Max loss if {index} falls |
+| `adjust_sug_row_loss_rises` (pending owner read) | values_seen | Max loss if {index} rises |
+| `adjust_sug_row_down` (pending owner read) | values_seen | P&L if {index} is {percent}% lower at expiry |
+| `adjust_sug_row_up` (pending owner read) | values_seen | P&L if {index} is {percent}% higher at expiry |
+| `adjust_sug_row_pop` (pending owner read) | values_seen | Probability of profit (model estimate from today's prices, not a forecast) |
+| `adjust_sug_now_after` (pending owner read) | values_seen | {before} now, {after} after |
+| `adjust_sug_loss_smaller` (pending owner read) | values_seen | {before} now, {after} after: {change} smaller |
+| `adjust_sug_loss_larger` (pending owner read) | values_seen | {before} now, {after} after: {change} larger |
+| `adjust_sug_loss_same` (pending owner read) | values_seen | {after}, unchanged |
+| `adjust_sug_refused` (pending owner read) | rule | {reason} |
+| `adjust_sug_flagged` (pending owner read) | rule | A strike it opens is outside your limits: {flags}. |
+| `adjust_sug_flags_join` (pending owner read) | values_seen | {first}, {second} |
+| `adjust_sug_long_leg` (pending owner read) | rule | It moves a bought leg farther out while a distance or delta alert on this trade is open. |
+| `adjust_sug_alerts_unread` (pending owner read) | rule | It moves a bought leg farther out, and it could not be read from this trade's open alerts whether one is a distance or delta alert. |
+| `adjust_sug_unlimited` (pending owner read) | rule | Its maximum loss has no limit, so it cannot be ordered by the smallest maximum loss. |
+| `adjust_sug_no_side` (pending owner read) | rule | The side nearer the market is not known for this position, so the order cannot be worked out. |
+| `adjust_sug_shape_setting` (pending owner read) | rule | {label}: {value} ({whose}) |
+| `adjust_sug_shape_debit` (pending owner read) | rule | Inside this trade's roll debit limit |
+| `adjust_sug_shape_oi` (pending owner read) | rule | New strikes have open interest of {value} or more (your plan's limit) |
+| `adjust_sug_shape_spread` (pending owner read) | rule | New strikes have a bid-ask gap of {value}% of the price or less (your plan's limit) |
+| `adjust_sug_shape_buyback` (pending owner read) | rule | Picked by the buy-back price in this trade's plan |
+| settings registry, choice words of `adjustments.suggestion_order` (pending owner read) | Preferences | As listed today; Cost or credit; Worse-side maximum loss; P&L at your smaller Compare move; Maximum profit |
+| settings registry, `adjustments.suggestion_order` (pending owner read) | Preferences | Which figure orders the Suggested for you cards. As listed today: the app's fixed list. The table below the cards keeps its own order. |
 
 ## Explanation labels
 

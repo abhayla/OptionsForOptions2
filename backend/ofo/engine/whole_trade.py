@@ -58,7 +58,7 @@ from ofo.money import PAISE
 from ofo.timeutil import EXPIRY_CLOSE
 
 __all__ = ["FarLegNoIV", "MultiExpiryError", "NearExpiryAfter", "WholeTradeAfter", "WholeTradeFigures",
-           "near_expiry_after", "near_pnl_at", "whole_pnl_at", "whole_trade_after"]
+           "near_expiry_after", "near_pnl_at", "side_max_losses", "whole_pnl_at", "whole_trade_after"]
 
 
 @dataclass(frozen=True)
@@ -159,6 +159,24 @@ def whole_pnl_at(strategy: Strategy | None, after: WholeTradeAfter, level: Decim
     require_price(level, "level")
     open_pnl = strategy.expiry_pnl_at(level) if strategy is not None else Decimal(0)
     return open_pnl + after.booked_pnl - after.total_charges
+
+
+def side_max_losses(strategy: Strategy, after: WholeTradeAfter,
+                    index: Decimal) -> tuple[Decimal | _Unlimited, Decimal | _Unlimited]:
+    """ADR-248: the whole trade's max loss after every charge line when the index ends at or below ``index``, and when
+    it ends at or above it: (falls, rises). The payoff is linear between 0, the strikes and the upper tail, so each
+    side's worst result lies at ``index``, at a strike of that side, at 0 or on the tail (UNLIMITED when that falls);
+    the larger of the two is :func:`whole_trade_after`'s max loss. Two expiries -> ``MultiExpiryError``."""
+    if not strategy.is_single_expiry:
+        raise MultiExpiryError("a side's max loss needs every open leg on one expiry")
+    strikes = {leg.strike for leg in strategy.legs if leg.strike is not None}
+
+    def loss(levels: set[Decimal]) -> Decimal | _Unlimited:
+        return loss_magnitude(min(whole_pnl_at(strategy, after, x) for x in levels))
+    falls = loss({Decimal(0), index} | {k for k in strikes if k < index})
+    if after.after_charges.max_loss is UNLIMITED:  # only the upper tail can lose without a limit: 0 is the floor
+        return falls, UNLIMITED
+    return falls, loss({index} | {k for k in strikes if k > index})
 
 
 # ---- legs on two or more expiries: valued at the NEARER expiry close (REQ-148, C12 / GC-ICGUIDE g13) ----------------
