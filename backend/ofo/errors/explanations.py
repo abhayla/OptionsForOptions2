@@ -2447,6 +2447,11 @@ _EXPLANATIONS: tuple[ExplanationTemplate, ...] = (
     ExplanationTemplate("exit_not_run_no_price", "what_triggered",
                         "Your exit at {level} could not run: {contract} has no live price. It is still set.",
                         {"level": IndexLevel, "contract": Explained}),
+    # ADR-353 (proposed): an index exit going on leg by leg while a contract has not traded today
+    ExplanationTemplate("exit_waiting_first_price", "what_triggered",
+                        "Your exit at {level} has not closed {contract} yet: it is waiting for its first live price. "
+                        "It is still set.",
+                        {"level": IndexLevel, "contract": Explained}),
     # ADR-342 (proposed; #777), pending owner read: the contract's price never comes back; and the name of a contract
     # that has no stored row
     ExplanationTemplate("exit_not_run_not_listed", "what_triggered",

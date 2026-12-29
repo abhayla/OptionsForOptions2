@@ -747,7 +747,8 @@ def _position(p: NetPosition, found: tracked_contracts.TrackedContract, price: p
             "booked": _exact(p.booked), "booked_text": _signed(p.booked),
             "unbooked": _exact(p.unbooked), "unbooked_text": _signed(p.unbooked),
             "total": _exact(p.total), "total_text": _signed(p.total),
-            "no_price_text": no_price_text() if p.net_quantity != 0 and not live else None}
+            "no_price_text": no_price_text(waiting=price is not None and price.waiting)
+            if p.net_quantity != 0 and not live else None}
 
 
 def _closing_reasons(orders: Sequence[paper_store.StoredOrder]) -> dict[tuple[int, datetime.datetime], str]:

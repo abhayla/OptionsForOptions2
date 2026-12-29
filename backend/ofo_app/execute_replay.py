@@ -207,7 +207,9 @@ class DepthQuotes:
 
 def frame_quote() -> ep.LegQuote:
     """The recorded full frame of 15:07:20 read through the live feed's own provider (depth + its last price)."""
-    provider = KiteProvider(list(parse_instruments_csv(_FRAME_INSTRUMENTS)), clock=lambda: FRAME_AT)
+    # ADR-353: one recorded frame, not the live feed: no first-trade-of-the-day rule
+    provider = KiteProvider(list(parse_instruments_csv(_FRAME_INSTRUMENTS)), clock=lambda: FRAME_AT,
+                            trade_time_required=False)
     key = f"{CORE_ID.exchange_segment}:{CORE_ID.exchange_token}"
     provider.subscribe([key])
     provider.on_connected(FRAME_AT)

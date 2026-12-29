@@ -224,6 +224,18 @@ def after_close_before_settlement(now: datetime.datetime, settle_from: datetime.
     return session_status(now, holidays) is MarketStatus.CLOSED_HOURS and SESSION_CLOSE <= local.time() < settle_from
 
 
+def session_open(now: datetime.datetime, holidays: Holidays | None = None) -> datetime.datetime | None:
+    """The first time prices started on ``now``'s India day (09:15 on a trading day, or a special session's own open);
+    None when that day has no session or the calendar cannot say."""
+    local = _local(now)
+    table = _table(holidays)
+    status = _day_status(local.date(), table)
+    if status is MarketStatus.NO_CALENDAR:
+        return None
+    opens = [o for o, _c in _windows(table, local.date())] + ([SESSION_OPEN] if status is None else [])
+    return datetime.datetime.combine(local.date(), min(opens), IST) if opens else None
+
+
 def next_open(now: datetime.datetime, holidays: Holidays | None = None) -> datetime.datetime | None:
     """The next order session: 09:15 IST after ``now`` on a trading day (special sessions ignored);
     None when the search reaches a year with no data (the answer

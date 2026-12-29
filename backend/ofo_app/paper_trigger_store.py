@@ -48,6 +48,8 @@ _OPEN_LEGS_SQL = ("SELECT o.contract_id, s.underlying AS strategy_underlying FRO
                   "HAVING SUM(CASE o.side WHEN 'BUY' THEN o.quantity ELSE -o.quantity END) <> 0")
 _ORDERS_OF = text("SELECT id, strategy_id, contract_id, side, quantity, price, kind, placed_at, created_at, reason, "
                   "trigger_id FROM public.paper_orders WHERE strategy_id = ANY(:ids) ORDER BY strategy_id, id")
+#: ADR-353: the armed triggers that already wrote orders (unique per trigger and contract, migration 0028)
+_PART_DONE = text("SELECT DISTINCT trigger_id FROM public.paper_orders WHERE trigger_id = ANY(:ids)")
 _CLAIM = text("UPDATE public.paper_triggers SET fired_at = clock_timestamp() "
               "WHERE id = :id AND fired_at IS NULL AND cancelled_at IS NULL RETURNING id")
 _CANCEL = text("UPDATE public.paper_triggers SET cancelled_at = clock_timestamp() "
@@ -164,6 +166,11 @@ async def orders_of(conn: Any, strategy_ids: Sequence[int]) -> dict[int, list[pa
                                      r.reason, None if r.trigger_id is None else int(r.trigger_id))
         out[int(r.strategy_id)].append(paper_store.StoredOrder(int(r.id), int(r.strategy_id), order, r.created_at))
     return out
+
+
+async def part_done(conn: Any, trigger_ids: Sequence[int]) -> set[int]:
+    """Which of these triggers already wrote orders."""
+    return set((await conn.execute(_PART_DONE, {"ids": list(trigger_ids)})).scalars())
 
 
 async def claim_fire(conn: Any, trigger_id: int) -> bool:

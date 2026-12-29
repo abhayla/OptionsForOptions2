@@ -47,7 +47,8 @@ def _feed(*frames: tuple[str, datetime.datetime | None, datetime.datetime]) -> t
     """(ltp, exchange time, arrival time) per frame, in order; the clock ends at the last arrival."""
     start = frames[0][2]
     clock = Clock(start)
-    provider = KiteProvider(listed(), clock=clock)
+    # ADR-353: these cases are about the close freeze, not the first-trade rule (tests_app/test_overnight_*)
+    provider = KiteProvider(listed(), clock=clock, trade_time_required=False)
     provider.subscribe(all_instrument_ids(listed()))
     provider.on_connected(start)
     for ltp, exchange_ts, arrived in frames:

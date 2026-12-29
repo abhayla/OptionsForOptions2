@@ -19,7 +19,7 @@ from typing import Callable, Iterable, Sequence
 from ofo.engine.executable_price import Depth, depth_from_levels
 from ofo.engine.legs import Instrument
 from ofo.instruments.models import BSE_FO, BSE_INDEX, INDEX_ROWS, NSE_FO, NSE_INDEX, ZERODHA, ListedContract
-from ofo.market_calendar import is_market_open, last_close
+from ofo.market_calendar import is_market_open, last_close, session_open
 from ofo.marketdata.health import CLOCK_SKEW_TOLERANCE
 from ofo.marketdata.feed_health import FeedState, QuoteBook
 from ofo.marketdata.kite_frames import RawTick, day_stats_of, parse_frame
@@ -59,7 +59,7 @@ def _after_close(at: datetime.datetime) -> bool:
 
 class KiteProvider(MarketDataProvider):
     def __init__(self, listed: Iterable[ListedContract], *, clock: Callable[[], datetime.datetime],
-                 feed: FeedState | None = None) -> None:
+                 feed: FeedState | None = None, trade_time_required: bool = True) -> None:
         self._clock = clock  # injected: the provider never reads the wall clock itself
         self._master = list(listed)
         self._by_token: dict[int, ListedContract] = {}
@@ -81,7 +81,7 @@ class KiteProvider(MarketDataProvider):
             for lc in self._master if lc.contract.instrument_type == "FUT"}
         # the registry's windows until the first request or tick applies the ones in force (``FeedState.apply_windows``)
         self.feed = feed or FeedState(windows=calc.feed_windows(settings_defaults()))
-        self.book = QuoteBook(self.feed)
+        self.book = QuoteBook(self.feed, trade_time_required=trade_time_required)
         self._listener: QuoteListener | None = None
         self._wanted: set[int] = set()
         # what Kite was last told (gate 4a D-1): the changes sent are wanted - sent and sent - wanted, computed at the
@@ -89,6 +89,7 @@ class KiteProvider(MarketDataProvider):
         self._sent: set[int] = set()
         self._released: set[int] = set()  # Kite was told to drop these: a late tick never brings a quote back
         self.counters: Counter = Counter()
+        self._untraded_noted: tuple[datetime.date | None, set[tuple[str, bool]]] = (None, set())  # #1023 log
 
     @staticmethod
     def _contract_id(lc: ListedContract) -> str:
@@ -121,16 +122,34 @@ class KiteProvider(MarketDataProvider):
             depth = self._depth_of(tick)  # never raises: a bad depth is counted and the quote still lands
             day = day_stats_of(tick)
             if tick.token not in self._wanted:  # fail closed: a token nobody holds never reaches the book or a listener
-                if not self.book.update_parked(quote, depth, day):  # parked: kept only for a re-take before the send
+                # parked: kept only for a re-take before the send
+                if not self.book.update_parked(quote, depth, day, tick.last_trade_ts):
                     self.counters["unwanted_tick"] += 1
                 continue
             self.counters["ticks"] += 1
-            self.book.update(quote, depth, day)
+            self.book.update(quote, depth, day, tick.last_trade_ts)
+            self._note_untraded(tick, quote.instrument_id, received_at)
             out.append(quote)
             served = self._with_health(quote, received_at) if self._listener is not None else None
             if served is not None:  # ADR-330 (39): the push carries what the book serves, never the raw frame
                 self._listener(served)
         return out
+
+    def _note_untraded(self, tick: RawTick, instrument_id: str, received_at: datetime.datetime) -> None:
+        """#1023 measurement, log only: does Kite stamp a packet today while the option has not traded today? At most
+        two lines per contract per day (stamped before / since today's open). WARNING: the web app drops INFO."""
+        if not self.book.awaiting_first_trade(instrument_id, received_at):
+            return
+        today = received_at.astimezone(IST).date()
+        if self._untraded_noted[0] != today:
+            self._untraded_noted = (today, set())
+        opened = session_open(received_at)
+        stamped = bool(opened and tick.exchange_ts and tick.exchange_ts >= opened.timestamp())
+        if (instrument_id, stamped) in self._untraded_noted[1]:
+            return
+        self._untraded_noted[1].add((instrument_id, stamped))
+        log.warning("untraded packet %s exchange=%s last_trade=%s received=%s stamped_since_open=%s",
+                    instrument_id, tick.exchange_ts, tick.last_trade_ts, received_at.isoformat(), stamped)
 
     def _quote_of(self, tick: RawTick, received_at: datetime.datetime) -> NormalizedQuote | None:
         """The tick as a quote, or None with the reason counted."""
@@ -174,6 +193,10 @@ class KiteProvider(MarketDataProvider):
     def latest_depth(self, instrument_id: str, now: datetime.datetime | None = None) -> Depth | None:
         """ADR-080 (3): the 5-level depth the Execute price walks, or None (see ``QuoteBook.latest_depth``)."""
         return self.book.latest_depth(instrument_id, self._now() if now is None else now)
+
+    def awaiting_first_trade(self, instrument_id: str, now: datetime.datetime | None = None) -> bool:
+        """ADR-353: held, but not traded today (see ``QuoteBook.awaiting_first_trade``)."""
+        return self.book.awaiting_first_trade(instrument_id, self._now() if now is None else now)
 
     def held_quote_time(self, instrument_id: str, now: datetime.datetime | None = None) -> datetime.datetime | None:
         """ADR-200 (4): the held quote's own time (exchange time), for the market-closed label only."""

@@ -376,7 +376,8 @@ def _figures(bk: _Book, legs: list[paper.TrackedLeg], view: paper.TrackingView |
                      "pnl_text": None if pnls[i] is None else
                      render_explanation("summary_paisa_signed", amount=pnls[i]),
                      "pnl_kind": None if pnls[i] is None else "booked" if done else "unbooked",
-                     "no_price_text": paper_reasons.no_price_text() if pnls[i] is None and not done else None})
+                     "no_price_text": paper_reasons.no_price_text(waiting=price is not None and price.waiting)
+                     if pnls[i] is None and not done else None})
     held_rows = {"legs": rows, "earlier_legs": _earlier_rows(earlier, bk, legs, underlying)}
     if view is None:
         open_reasons = [r for i, r in enumerate(reasons) if not bk.legs[i].exited]
