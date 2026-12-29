@@ -96,6 +96,16 @@ describe('D-06: the card of a paper trade reads the paper reply', () => {
     expect(c.get('[data-testid="live-max-profit"]').text()).toBe('-')
     expect(c.get('[data-testid="live-figures-reason"]').text()).toBe('Legs on more than one expiry.')
   })
+  it('ADR-364 (5): the count of sold units with no cover, from the reply Max Loss is from', async () => {
+    const line = '10 of the sold call units have no cover, so the loss on that side has no limit.'
+    bookAnswer = book({ max_loss_text: null, max_loss: null, extremes_reason_text: 'Legs on more than one expiry.', no_cover_text: line })
+    const c = await mountCard()
+    expect(c.get('[data-testid="live-no-cover"]').text()).toBe(line)
+  })
+  it('ADR-364 (5): no such line when the reply has none', async () => {
+    const c = await mountCard()
+    expect(c.find('[data-testid="live-no-cover"]').exists()).toBe(false)
+  })
   it('#692 item 1: the paper reply flags a max profit reached only at index 0, and the card says so', async () => {
     bookAnswer = book({ max_profit_at_zero: true })
     const c = await mountCard()

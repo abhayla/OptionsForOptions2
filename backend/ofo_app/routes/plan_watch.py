@@ -60,11 +60,14 @@ from fastapi import APIRouter, Depends
 from ofo.adjustment import playbook_eval as pe
 from ofo.adjustment import side_scope
 from ofo.adjustment import stop_lines as sl
+from ofo.adjustment.exits_now import exits_now
 from ofo.charges import ChargeRates
 from ofo.engine import adjust_money
+from ofo.errors import render
 from ofo.errors.explanations import render_explanation
 from ofo.money import HUNDREDTH, PAISE
 from ofo.strategy.definition import display_contract
+from ofo.timeutil import IST
 from sqlalchemy.exc import SQLAlchemyError
 
 from ofo_app import adjustment_check as check
@@ -301,14 +304,16 @@ def _closed(run: CheckRun) -> frozenset[str]:
     """The sides ("call" / "put") the entry strategy had and no longer has open; empty when it cannot be said."""
     entry = getattr(run.tracked, "entry_position", None)
     now = getattr(run.tracked, "position", None)
-    return side_scope.closed_sides(getattr(entry, "legs", None), getattr(now, "legs", None))
+    legs, waiting = getattr(now, "legs", None), getattr(run.tracked, "expired_waiting", ())
+    return side_scope.closed_sides(getattr(entry, "legs", None), legs if not waiting else (*(legs or ()), *waiting))
 
 
 _NOT_APPLICABLE = {"call": "plan_watch_side_not_applicable_call", "put": "plan_watch_side_not_applicable_put"}
 
 
-def _plan_lines(run: CheckRun, live: bool) -> list[dict]:
-    lines = _plan_lines_all(run, live)
+def _plan_lines(run: CheckRun, live: bool, today: datetime.date | None) -> list[dict]:
+    """``today``: the IST day the screen is read, never the shown check's (None only where there is no check)."""
+    lines = _exits_that_cannot_run(run, _plan_lines_all(run, live), today)
     gone = side_scope.rule_notes(run.body, _closed(run))  # rule id -> its closed side(s); {} when nothing is closed
     if not gone:
         return lines
@@ -322,6 +327,16 @@ def _plan_lines(run: CheckRun, live: bool) -> list[dict]:
             x["key"], x["kind"], "plan", x["label"], x["unit"], "not_applicable",
             reason=render_explanation(_NOT_APPLICABLE[side])))
     return out
+
+
+def _exits_that_cannot_run(run: CheckRun, lines: list[dict], today: datetime.date | None) -> list[dict]:
+    """ADR-362 (6): no exit reads "watching" that cannot run now: a time exit whose own day is not today says which."""
+    if run.ev is None or today is None:
+        return lines
+    off = {x.rule_id: x for x in exits_now(run.body, run.ev, today) if x.code}
+    return [x if x["state"] != "watching" or x["key"] not in off else
+            {**x, "state": "not_computable", "now": None, "distance_rs": None, "distance_pct": None,
+             "reason": render(off[x["key"]].code, **dict(off[x["key"]].slots))} for x in lines]
 
 
 def _plan_lines_all(run: CheckRun, live: bool) -> list[dict]:
@@ -680,10 +695,14 @@ async def watch_of(  # noqa: PLR0913 - the route's inputs, passed on
                                               market_reader=market_reader, rest_reader=rest_reader, exits=exits)
         # the worker checks fresh prices only, so a shown check's figures are live ones at ITS time
         plan_live, entry = True, shown.entry
-        unwatched = entry is not None and entry.status != monitoring_state.ACTIVE
+        # ADR-362 (6): paused only because no exit can run now, the worker still checks the other rules of the plan
+        unwatched = entry is not None and entry.status != monitoring_state.ACTIVE \
+            and entry.reason not in monitoring_state.NO_EXIT_REASONS
     if reads is not None:  # hand the expiry kind this row read to the next rows of the batch (same rule, same request)
         _remember_kind(reads, run)
-    plan_lines = _fired(run, _plan_lines(run, plan_live) if plan and pause is None else [])
+    read_at = out.as_of if shown is None else shown.now  # in-process the check is made at the reading
+    today = None if read_at is None else read_at.astimezone(IST).date()
+    plan_lines = _fired(run, _plan_lines(run, plan_live, today) if plan and pause is None else [])
     if unwatched:  # REQ-115 AC-6: nothing reads "watching"
         plan_lines = [x | {"state": "paused"} if x["state"] == "watching" else x for x in plan_lines]
     # the user's pause is of the adjustment checks only (REQ-170 AC-5): it never changes what an armed line says

@@ -18,15 +18,26 @@ from decimal import Decimal
 from ofo.marketdata.spot_source import SourceReading, SourceState
 from ofo_app import monitoring_state, paper_monitor
 from ofo_app import paper_trigger_store as triggers
+from sqlalchemy import text
 from test_background_cycle import Calls, Prov, _watched, _worker, scn  # noqa: F401 - the fixture is used by name
 from test_monitoring_state import _Client, _fresh
-from test_paper_monitor import INDEX, Market, _monitor, _stops, _strategy, _trigger_state, db  # noqa: F401 - fixture
+from test_paper_monitor import INDEX, Market, _monitor, _stops, _trigger_state, db  # noqa: F401 - fixture
+from test_paper_monitor import _strategy as _oct_strategy
 from test_spot_either_source import _Reader
 
 D = Decimal
 LEVEL = D("23400.00")  # the scenario's NIFTY is near 23,420
 REST_VALUE = D("23420.00")  # at or above LEVEL: an "above" exit is crossed
 SECOND = datetime.timedelta(seconds=1)
+
+
+async def _strategy(db):  # noqa: F811 - a parameter shadows the fixture import
+    """The scenario's clock is 6 Nov 2026 and the committed list's legs expire on 13 Oct 2026: they are given the 10 Nov
+    expiry, so they still trade at that clock (ADR-362: an expired leg is not exited, it waits for its settlement)."""
+    stored, ids, keys = await _oct_strategy(db)
+    await db.execute(text("UPDATE public.catalogue_contracts SET expiry = DATE '2026-11-10' WHERE id = ANY(:i)"),
+                     {"i": list(ids)})
+    return stored, ids, keys
 
 
 def _rest(scn_) -> SourceReading:

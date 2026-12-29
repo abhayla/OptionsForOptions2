@@ -201,6 +201,8 @@ const figuresReason = computed(() => (!paperBook.value ? null : bookFailed.value
 const figuresBasis = computed(() => (!paperBook.value ? [planBasisText(data.value?.summary)].filter(Boolean) : bookFailed.value ? [] : [serverText(paperBook.value.extremes_charges_text), serverText(paperBook.value.breakevens_basis_text)].filter(Boolean)))
 // #713: the server's sentence when the Max Profit above is not above zero, from the same reply as the figure
 const maxProfitNote = computed(() => (paperBook.value ? (bookFailed.value ? null : serverText(paperBook.value.max_profit_note_text)) : serverText(data.value?.summary?.max_profit_note_text)))
+// ADR-364 (5): the server's count of sold units with no cover, from the same reply as Max Loss
+const noCover = computed(() => (paperBook.value ? (bookFailed.value ? null : serverText(paperBook.value.no_cover_text)) : serverText(data.value?.summary?.no_cover_text)))
 // ADR-177 / ADR-200 (2): a closed market is one banner with the price's own time; the fetch time and the stale noise are not shown
 const closed = computed(() => data.value?.market_closed === true)
 // User test 2026-10-30: the page shows ONE market-closed banner (ADR-177); the card reports the closed state and price time
@@ -284,6 +286,7 @@ class="rounded border border-line bg-surface p-4" :class="greyed ? PRICE_GREYED_
           <template v-if="breakevens"><span data-testid="live-breakevens">Breakeven: {{ breakevens }}</span> · </template>{{ maxProfitLabel('Max Profit', maxProfitAtZero) }}: <span class="text-profit" data-testid="live-max-profit">{{ maxProfit }}</span> · Max Loss: <span class="text-loss" data-testid="live-max-loss">{{ maxLoss }}</span>
         </p>
         <p v-if="worstText" class="text-xs text-ink-muted" data-testid="live-worst-result">{{ worstText }}</p>
+        <p v-if="noCover" class="text-xs text-ink-muted" data-testid="live-no-cover">{{ noCover }}</p>
         <p v-if="figuresReason" class="text-xs text-ink-muted" data-testid="live-figures-reason">{{ figuresReason }}</p>
         <p v-if="maxProfitNote" class="text-xs text-ink-muted" data-testid="live-max-profit-note">{{ maxProfitNote }}</p>
         <p v-for="line in figuresBasis" :key="line" class="text-xs text-ink-muted" data-testid="live-figures-basis">{{ line }}</p>

@@ -132,6 +132,8 @@
                   <template v-if="cellOf(c, x.a.id)?.text != null && cellOf(c, x.a.id)?.unavailable_reason == null">
                     <div class="font-medium" data-testid="adjust-cell-value">{{ cellOf(c, x.a.id).text }}</div>
                     <div v-if="cellOf(c, x.a.id).at_index_zero" class="text-xs text-ink-muted" data-testid="adjust-cell-at-zero">{{ MAX_PROFIT_AT_ZERO_LABEL }}</div>
+                    <!-- ADR-364 (5): the max loss row only: the server's count of units with no cover -->
+                    <div v-if="cellOf(c, x.a.id).no_cover_text" class="text-xs text-ink-muted" data-testid="adjust-cell-no-cover">{{ cellOf(c, x.a.id).no_cover_text }}</div>
                     <div v-if="stale && c.group === 'money_now' && prices.as_of_note" class="text-xs text-ink-muted" data-testid="adjust-cell-asof">{{ prices.as_of_note }}</div>
                     <div v-if="isLeader(c, x.a.id)" class="mt-0.5 inline-block rounded border border-line px-1 text-xs text-ink-muted" data-testid="adjust-leader-label">{{ c.leader_label }}</div>
                     <!-- REQ-159 AC-6: the server's judgement of the cost % against the playbook's warning level (numbers only) -->

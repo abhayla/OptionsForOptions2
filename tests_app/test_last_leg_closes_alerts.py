@@ -46,7 +46,7 @@ async def _exit(engine, w, at, only):
 async def test_exiting_the_last_leg_closes_each_open_alert_at_once_with_the_exits_time(app_db_url, monkeypatch):  # noqa: F811
     w, _ = await _watched_and_fresh_t03(app_db_url, monkeypatch)
     assert [r[0] for r in await _rows(app_db_url, w.strategy_id, "T-03")] == ["open"]
-    at = await _db_now(app_db_url) - datetime.timedelta(seconds=5)
+    at = await _db_now(app_db_url)  # after the alert was shown: a close is never dated before it (ADR-362 review, F8)
     await _exit(app_db_url, w, at, only=None)  # every leg: the last one closes the trade
     rows = await _rows(app_db_url, w.strategy_id, "T-03")
     assert [(r[0], r[1], r[2]) for r in rows] == [("lapsed", "closed_by_system", at)], rows

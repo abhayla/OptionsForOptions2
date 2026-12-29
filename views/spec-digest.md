@@ -4,10 +4,9 @@
 
 One line per decision, requirement and spec section. Read it before asking the owner anything; cite the ids you rely on in a `Spec basis:` line, or write `Spec basis: none (searched: <terms>)`.
 
-## Decisions (351)
+## Decisions (352)
 
-- Older decisions: 311 rows, ADR-1..ADR-324 (oldest first). Read spec/decisions/*.md, or find one by meaning: python tools/spec_similar.py . "<text>"
-- ADR-325 2026-11-25: PENDING OWNER READ. [Refines REQ-109 AC-5 (Today figure), REQ-029 AC-2…]
+- Older decisions: 312 rows, ADR-1..ADR-325 (oldest first). Read spec/decisions/*.md, or find one by meaning: python tools/spec_similar.py . "<text>"
 - ADR-326 2026-11-25: Owner answers, 25 Nov 2026: Q2 to Q6 answered one at a time with the question tool in the GC-ICLIVE… [Amends ADR-015 Q182 and REQ-049 AC-5 (24-hour tim…]
 - ADR-327 2026-11-25: OWNER DECIDED 25 Nov 2026 ~16:10 IST (question tool, after the live screen test of 25 Nov). [Supersedes ADR-317 (2) in market hours; ADR-317 (…]
 - ADR-328 2026-11-25: Owner decided 25 Nov 2026 (evening), answering five questions one at a time in the orchestrating cl… [Amends ADR-319 (4) and the REQ-109 AC-9 sentence…]
@@ -39,6 +38,7 @@ One line per decision, requirement and spec section. Read it before asking the o
 - ADR-356 2026-12-24: PENDING OWNER READ. [replaces ADR-354 (5); extends ADR-354 (2) and (4)…]
 - ADR-358 2026-12-24: Status: proposed overall; the parts marked ACCEPTED are accepted. [extends ADR-245, ADR-264]
 - ADR-359 2026-12-24: OWNER, decision card, 24 Dec 2026 about 13:31 IST, asked "When you close a leg, should the leg's ot… [ADR-330 (3): these alerts no longer wait for an a…]
+- ADR-362 2026-12-24: PENDING OWNER READ. [Amends ADR-330 (44) (a contract with no live pric…]
 - ADR-363 2026-12-24: PENDING OWNER READ. [extends ADR-356 (4) and (5)]
 - ADR-364 2026-12-24: PENDING OWNER READ. [Extends REQ-028 AC-4 and REQ-076 AC-8 to a positi…]
 - ADR-366 2026-12-24: PENDING OWNER READ. [changes ADR-354 (2) (accepted) and ADR-338 (2) an…]

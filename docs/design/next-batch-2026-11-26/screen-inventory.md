@@ -16,23 +16,23 @@ Companion: `screen-inventory.json` (machine-readable, same IDs). Extractor: `fro
 | of which unbuilt placeholder pages | 15 |
 | Distinct page components | 24 (plus the app shell and shared components, listed as their own sections) |
 | Pages whose first path carries controls | 21 |
-| **Controls (rows)** | **476** |
-| **Covered** (a test clicks, types in or asserts the control) | **375** |
+| **Controls (rows)** | **480** |
+| **Covered** (a test clicks, types in or asserts the control) | **379** |
 | **Not covered** | **101** |
 | **Spec-silent** | **0** |
-| Rows against screen-inventory.json | match (476 controls, one row each) |
+| Rows against screen-inventory.json | MISMATCH missing 2, extra 0, duplicate 1 |
 
 | Section (ID prefix) | Controls | Covered | Not covered | Spec-silent |
 |---|---|---|---|---|
 | SHELL | 13 | 12 | 1 | 0 |
-| SHARED | 64 | 47 | 17 | 0 |
+| SHARED | 65 | 48 | 17 | 0 |
 | UNROUTED | 8 | 6 | 2 | 0 |
 | LAND | 5 | 2 | 3 | 0 |
 | HOME | 7 | 7 | 0 | 0 |
 | PLACE | 1 | 1 | 0 | 0 |
 | MYSTR | 18 | 17 | 1 | 0 |
 | CREATE | 13 | 11 | 2 | 0 |
-| BUILD | 193 | 149 | 44 | 0 |
+| BUILD | 194 | 150 | 44 | 0 |
 | LIVE | 6 | 6 | 0 | 0 |
 | ADJ | 72 | 51 | 21 | 0 |
 | POS | 4 | 4 | 0 | 0 |
@@ -42,7 +42,7 @@ Companion: `screen-inventory.json` (machine-readable, same IDs). Extractor: `fro
 | ALERT | 3 | 3 | 0 | 0 |
 | LEARN | 6 | 5 | 1 | 0 |
 | BROKER | 7 | 6 | 1 | 0 |
-| SET | 17 | 10 | 7 | 0 |
+| SET | 19 | 12 | 7 | 0 |
 | EXEC | 4 | 4 | 0 | 0 |
 | RET | 1 | 0 | 1 | 0 |
 | BCONN | 1 | 1 | 0 | 0 |
@@ -448,7 +448,7 @@ Same page component also serves: `/strategy/builder`.
 | BUILD-50 | Dismiss `drawer-dismiss` _(button)_ | src/components/strategy/AdjustDrawer.vue:67 | Dismiss the suggestion (the outcome is recorded). | REQ-112 | tests/adjustment-opportunities.test.js › Review adjustment opens the drawer with the flag lines; Dismiss with a (acts)<br>tests/adjustment-opportunities.test.js › a final record\'s Dismiss shows the server\'s refusal text and emits n (acts) |  | paper trade |
 | BUILD-51 | Adjustment history _(disclosure)_ | src/components/strategy/AdjustSteps.vue:8 | Adjustment history (entry, every adjustment, whole-trade totals). | REQ-163 AC-1, AC-2 | tests/adjust-history-closed-u411.test.js › ?strategy=63 with no open leg mounts the history section (asserts)<br>tests/adjust-steps.test.js › reads nothing until opened, then once from the history route (asserts) |  | paper trade |
 | BUILD-52 | {{read.plan ? read.labels.edit : read.labels.set_plan}} `plan-entry-edit` _(button)_ | src/components/strategy/PlanEntry.vue:35 | Set or edit the strategy plan. | REQ-161 AC-3 | NONE |  | paper trade |
-| SHARED-15 | {{PLAN_LOADING_TEXT}} {{sheet.text}} {{loadError}} {{sheet.typeName}} {{labels.playbook}} {{p.name}} {{PLAN_REFILLED_TEXT(refilledFrom)}} {{LEVEL_DERIVED_TEXT}} {{LEVEL_CLASH_TEXT}} {{labels.target}} {{form.targetWords}} {{labels.stop}} {{form.stopWords}} {{sheet.stopKindReason}} {{labels.max_adjustments}} {{labels.time_exit}} {{labels.customise}} {{labels.close}} {{labels.save}} {{labels.use_as_is}} _(dialog)_ | src/components/strategy/AdjustPlanSheet.vue:8 | dialog "PLAN_LOADING_TEXT sheet.text loadError sheet.typeName labels.playbook p.name PLAN_REFILLED_TEXT(refilledFrom) labels.target form.targetWords labels.stop form.stopWords labels.max_adjustments labels.time_exit labels.customise labels.close labels.save labels.use_as_is": Strategy plan sheet fields, pre-filled from the active playbook (target, stop, max adjustments, time exit). | REQ-161 AC-1, AC-2; REQ-158 AC-4 | NONE | A01 (plan dialog, Close) | paper trade |
+| SHARED-15 | {{PLAN_LOADING_TEXT}} {{sheet.text}} {{loadError}} {{sheet.typeName}} {{labels.playbook}} {{p.name}} {{PLAN_REFILLED_TEXT(refilledFrom)}} {{LEVEL_DERIVED_TEXT}} {{LEVEL_CLASH_TEXT}} {{sheet.noCover}} {{labels.target}} {{form.targetWords}} {{labels.stop}} {{form.stopWords}} {{sheet.stopKindReason}} {{labels.max_adjustments}} {{labels.time_exit}} {{labels.customise}} {{labels.close}} {{labels.save}} {{labels.use_as_is}} _(dialog)_ | src/components/strategy/AdjustPlanSheet.vue:8 | dialog "PLAN_LOADING_TEXT sheet.text loadError sheet.typeName labels.playbook p.name PLAN_REFILLED_TEXT(refilledFrom) labels.target form.targetWords labels.stop form.stopWords labels.max_adjustments labels.time_exit labels.customise labels.close labels.save labels.use_as_is": Strategy plan sheet fields, pre-filled from the active playbook (target, stop, max adjustments, time exit). | REQ-161 AC-1, AC-2; REQ-158 AC-4 | NONE | A01 (plan dialog, Close) | paper trade |
 | SHARED-16 | {{p.name}} `plan-playbook` _(field)_ | src/components/strategy/AdjustPlanSheet.vue:19 | field "p.name": Strategy plan sheet fields, pre-filled from the active playbook (target, stop, max adjustments, time exit). | REQ-161 AC-1, AC-2; REQ-158 AC-4 | NONE | A01 (plan dialog, Close) | paper trade |
 | SHARED-17 | {{labels.target}} {{form.targetWords}} `plan-target` _(field)_ | src/components/strategy/AdjustPlanSheet.vue:26 | field "labels.target form.targetWords": Strategy plan sheet fields, pre-filled from the active playbook (target, stop, max adjustments, time exit). | REQ-161 AC-1, AC-2; REQ-158 AC-4 | tests/adjust-plan.test.js › placed: the plan sheet opens for that strategy, pre-filled (asserts) | A01 (plan dialog, Close) | paper trade |
 | SHARED-18 | {{labels.target_rupees}} {{form.targetRupeeWords}} `plan-target-rupees` _(field)_ | src/components/strategy/AdjustPlanSheet.vue:30 | Profit target typed in rupees; the percent box fills from the server's reply and only the last edited box of the pair is saved. | REQ-161 AC-1, AC-2; REQ-158 AC-4; ADR-330 (5), (7), (25) | tests/plan-rupee-levels.test.js › a rupee box typed fills the percent box from the reply, and Save sends only the rupee box (acts) | A01 (plan dialog, Close) | paper trade |

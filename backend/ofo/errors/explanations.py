@@ -725,6 +725,28 @@ class Rupees(SlotType):
         return format_rupees(value)
 
 
+#: ADR-362 (6) (proposed), pending owner read: the exits of a trade as the "cannot run now" line names them
+EXIT_NAME_TEXT: Mapping[str, str] = MappingProxyType({
+    "T-06": "Stop loss (% of max loss)", "T-16": "Stop loss (% of margin)",
+    "stop.credit_x": "Stop loss (times the credit)", "plan.rupee_loss": "Stop loss in rupees",
+    "T-07": "Profit target (%)", "plan.rupee_profit": "Profit target in rupees", "T-10b": "Time exit",
+    "index_exit": "Index exit", "leg_stop": "Leg stop", "other": "An exit of the plan",
+})
+
+
+class ExitNames(SlotType):
+    """The names of exits that share one reason: a tuple of keys of ``EXIT_NAME_TEXT``, at least one."""
+
+    @staticmethod
+    def validate(value: object) -> None:
+        if type(value) is not tuple or not value or any(x not in EXIT_NAME_TEXT for x in value):
+            raise TypeError("ExitNames slot takes a tuple of keys of EXIT_NAME_TEXT")
+
+    @staticmethod
+    def format(value: tuple[str, ...]) -> str:
+        return ", ".join(EXIT_NAME_TEXT[x] for x in value)
+
+
 class ApproachLabel(SlotType):
     """ADR-221: an adjustment approach id the app builds (``BUILT_APPROACH_NAMES``), printed as its name."""
 
@@ -1904,6 +1926,10 @@ _EXPLANATIONS: tuple[ExplanationTemplate, ...] = (
                         {"threshold": ClockTime, "day": Date}),
     ExplanationTemplate("adjust_condition_line_time_exit_expiry", "values_seen",
                         "Time exit at {threshold} on expiry day", {"threshold": ClockTime}),
+    ExplanationTemplate("adjust_condition_line_plan_time_exit_live", "values_seen",  # ADR-362 (proposed), pending owner read
+                        "Time exit reached for the legs still trading: the plan's time exit is {threshold}. A leg of "
+                        "this trade has expired and stays open here: settlement price not available",
+                        {"threshold": ClockTime}),
     # D-58 (pending owner read): after an adjustment the T-01 line says which side is tested (its short is nearer spot)
     *_quiet_templates(),  # item 88: the watched lines' own neutral words
     # D-58 in the watched lines' own words (pending owner read)
@@ -2190,6 +2216,26 @@ _EXPLANATIONS: tuple[ExplanationTemplate, ...] = (
     # the worst-case line is ADR-143's own words, also the At Expiry chart's reason
     ExplanationTemplate("mixed_expiry_worst_case", "values_seen",
                         "Maximum loss: the loss for this strategy cannot be estimated."),
+    # ADR-364 (5) (proposed): units with no cover, whatever the cause; the lower side's loss ends with the index at
+    # zero, so it never says "no limit"
+    ExplanationTemplate("no_cover_call", "values_seen",
+                        "{units} of the sold call units have no cover, so the loss on that side has no limit.",
+                        {"units": Recorded}),
+    ExplanationTemplate("no_cover_call_side_future", "values_seen",
+                        "{units} of the sold futures units have no cover, so the loss on that side has no limit.",
+                        {"units": Recorded}),
+    ExplanationTemplate("no_cover_call_and_future", "values_seen",
+                        "{units} of the sold call and sold futures units have no cover, so the loss on that side has no limit.",
+                        {"units": Recorded}),
+    ExplanationTemplate("no_cover_put", "values_seen",
+                        "{units} of the sold put units have no cover, so the loss on that side keeps growing until "
+                        "{index} is at zero.", {"units": Recorded, "index": UnderlyingName}),
+    ExplanationTemplate("no_cover_put_side_future", "values_seen",
+                        "{units} of the bought futures units have no cover, so the loss on that side keeps growing until "
+                        "{index} is at zero.", {"units": Recorded, "index": UnderlyingName}),
+    ExplanationTemplate("no_cover_put_and_future", "values_seen",
+                        "{units} of the sold put and bought futures units have no cover, so the loss on that side keeps growing until "
+                        "{index} is at zero.", {"units": Recorded, "index": UnderlyingName}),
     ExplanationTemplate("summary_make_mixed_expiry", "values_seen",
                         "The most this strategy can make cannot be estimated: its legs are on more than one expiry."),
     ExplanationTemplate("summary_start_mixed_expiry", "values_seen",
@@ -2549,6 +2595,36 @@ _EXPLANATIONS: tuple[ExplanationTemplate, ...] = (
                         "it.",
                         {"level": IndexLevel, "contract": Explained}),
     ExplanationTemplate("paper_contract_of_this_trade", "values_seen", "a contract of this trade", {}),
+    # ADR-362 (proposed), pending owner read: an index exit past an expired leg that waits for its settlement price
+    ExplanationTemplate("expired_leg_waiting", "values_seen",
+                        "{legs} has expired: settlement price not available. It stays open here until the official "
+                        "index close is read.", {"legs": Explained}),
+    ExplanationTemplate("expired_legs_waiting", "values_seen",
+                        "{legs} have expired: settlement price not available. They stay open here until the official "
+                        "index close is read.", {"legs": Explained}),
+    ExplanationTemplate("expired_leg_was_cover", "values_seen",
+                        "{waiting} An expired leg was cover for {sold}, which you sold; this exit closed that sold leg "
+                        "too.", {"waiting": Explained, "sold": Explained}),
+    ExplanationTemplate("expired_leg_was_cover_many", "values_seen",
+                        "{waiting} An expired leg was cover for {sold}, which you sold; this exit closed those sold "
+                        "legs too.", {"waiting": Explained, "sold": Explained}),
+    ExplanationTemplate("expired_leg_was_cover_real", "values_seen",
+                        "{waiting} An expired leg was cover for {sold}, which you sold; that sold leg now has units "
+                        "with no cover and is among the legs of this exit.",
+                        {"waiting": Explained, "sold": Explained}),
+    ExplanationTemplate("expired_leg_was_cover_many_real", "values_seen",
+                        "{waiting} An expired leg was cover for {sold}, which you sold; those sold legs now have units "
+                        "with no cover and are among the legs of this exit.",
+                        {"waiting": Explained, "sold": Explained}),
+    ExplanationTemplate("exit_ran_on_live_legs", "values_seen",
+                        "Only the legs still trading were exited. {waiting}", {"waiting": Explained}),
+    ExplanationTemplate("exit_reached_on_live_legs", "values_seen",
+                        "This exit covers only the legs still trading. {waiting}", {"waiting": Explained}),
+    ExplanationTemplate("exit_not_run_expired", "what_triggered",
+                        "Your exit at {level} did not run: nothing it covers is still trading. {waiting} You can "
+                        "cancel the exit.", {"level": IndexLevel, "waiting": Explained}),
+    ExplanationTemplate("paper_settle_reason_typed", "values_seen",
+                        "Expired worthless: recorded at 0.00 by you"),
     ExplanationTemplate("paper_alert_title", "what_triggered", "Paper strategy — {name}", {"name": Explained}),
     ExplanationTemplate("paper_alert_leg", "values_seen", "{contract} at {price}",
                         {"contract": Explained, "price": Explained}),
@@ -2578,10 +2654,16 @@ _EXPLANATIONS: tuple[ExplanationTemplate, ...] = (
     ExplanationTemplate("stop_fired_note_real", "what_triggered",
                         "{body}",
                         {"body": Explained}),
+    ExplanationTemplate("stop_fired_note_real_with_line", "what_triggered",  # ADR-362 (proposed), pending owner read
+                        "{body} {line} For a typed-in position you keep, the stop is set again once the price comes back across its level.",
+                        {"body": Explained, "line": Explained}),
     # the one line a stored record carries (the field contract's record.text), by action
     ExplanationTemplate("real_record_exit", "values_seen",
                         "Exit stored {time} at {price}. Not sent to Zerodha. Place it in Kite.",
                         {"time": HourMinute, "price": Explained}),
+    # ADR-362 (proposed), pending owner read: a typed-in position's expired leg recorded at 0.00
+    ExplanationTemplate("real_record_expired_zero", "values_seen",
+                        "Recorded at 0.00 in the app only. The contract has expired: nothing to place in Kite."),
     ExplanationTemplate("real_record_add", "values_seen",
                         "Add stored {time} at {price}. Not sent to Zerodha. Place it in Kite.",
                         {"time": HourMinute, "price": Explained}),
@@ -3070,6 +3152,23 @@ _EXPLANATIONS: tuple[ExplanationTemplate, ...] = (
     # Lane FD2 hand-over (28 Nov 2026), pending owner read: the pause when no exit rule can be checked because the expiry kind is unknown
     ExplanationTemplate("monitoring_why_expiry_kind_unknown", "rule",
                         "Every exit rule is not checked because whether this trade expires weekly or monthly is not known."),
+    # ADR-362 (proposed), pending owner read
+    ExplanationTemplate("monitoring_why_waiting_settlement", "rule",
+                        "The plan's exits are paused: a leg has expired and its settlement price is not available, so this trade's P&L is not known."),
+    # ADR-362 (6) (proposed), pending owner read: which exits of a trade cannot run now, each with its reason
+    ExplanationTemplate("monitoring_why_no_exit_can_run", "rule", "None of this trade's exits can run now."),
+    ExplanationTemplate("monitoring_exits_off", "rule", "Cannot run now. {exits}", {"exits": Explained}),
+    ExplanationTemplate("monitoring_exit_off", "rule", "{exit}: {reason}", {"exit": ExitNames, "reason": Reason}),
+    ExplanationTemplate("monitoring_exit_off_index_not_live", "rule", "{exit}: The index price is not live.",
+                        {"exit": ExitNames}),
+    ExplanationTemplate("monitoring_exit_off_leg_not_live", "rule", "{exit}: Its leg has no live price.",
+                        {"exit": ExitNames}),
+    ExplanationTemplate("monitoring_exit_off_exit_not_priced", "rule",
+                        "{exit}: A leg it would close has no live price.", {"exit": ExitNames}),
+    ExplanationTemplate("monitoring_exit_off_leg_expired", "rule", "{exit}: What it would close has expired.",
+                        {"exit": ExitNames}),
+    ExplanationTemplate("monitoring_exit_off_unknown", "rule", "{exit}: The reason is not known.",
+                        {"exit": ExitNames}),
     # Lane FE3 (28 Nov 2026), pending owner read: the remaining reasons of the "not being watched" state
     ExplanationTemplate("monitoring_why_exits_not_checked_yet", "rule", "Not being watched: the exits have not been checked yet."),
     ExplanationTemplate("monitoring_why_book_not_read", "rule", "Not being watched: the book could not be read, so the exits cannot run."),
@@ -3209,7 +3308,7 @@ LABEL_TABLES: Mapping[str, Mapping[str, str]] = MappingProxyType({
     "playbook_day_kind": PLAYBOOK_DAY_RULE_KIND_TEXT, "playbook_day_action": PLAYBOOK_DAY_RULE_ACTION_TEXT,
     "playbook_summary": PLAYBOOK_SUMMARY_TEXT, "plan_sheet": PLAN_SHEET_LABEL_TEXT,
     "playbook_guard": PLAYBOOK_GUARD_LABEL_TEXT, "level_watch": LEVEL_WATCH_LABEL_TEXT,
-    "stop": STOP_LABEL_TEXT, "alert_answer": ALERT_ANSWER_LABEL_TEXT,
+    "stop": STOP_LABEL_TEXT, "exit_name": EXIT_NAME_TEXT, "alert_answer": ALERT_ANSWER_LABEL_TEXT,
 })
 
 

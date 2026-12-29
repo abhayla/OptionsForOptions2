@@ -13,6 +13,7 @@ import dataclasses
 from decimal import Decimal
 
 from ofo.adjustment import stop_lines as sl
+from ofo.adjustment.exits_now import ExitNow
 from ofo_app import background, monitoring_state, rule_readings
 from test_background_cycle import (  # noqa: F401
     DEFAULTS,
@@ -102,7 +103,8 @@ async def test_review_f1_a_check_that_finds_an_exit_that_can_run_clears_the_kind
     w, _client, _now = await _published(scn, monkeypatch, _system_body("ic"), unknown=True)
     assert w.status[FIRST_ID] is background.MonitoringStatus.PAUSED
     state = dataclasses.replace(w._gate_ctx[FIRST_ID].state, days_left=3)  # the kind became known
-    w._note_rules(w.monitors[0], state, {sl.RUPEE_LOSS_RULE: (None, Decimal(5))})
+    w._note_rules(w.monitors[0], state, {sl.RUPEE_LOSS_RULE: (None, Decimal(5))},
+                  (ExitNow(sl.RUPEE_LOSS_RULE, sl.RUPEE_LOSS_RULE),))
     assert w.status[FIRST_ID] is background.MonitoringStatus.ACTIVE and FIRST_ID not in w.paused_reason
 
 

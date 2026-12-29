@@ -121,6 +121,11 @@ def _canon(x: Any) -> Any:  # noqa: PLR0911 - one form per type
     raise TypeError(f"not a fingerprint input: {type(x).__name__}")
 
 
+def _legs(legs: Iterable[Any]) -> list[Any]:
+    return sorted((_canon([x.tradingsymbol, x.side, x.type, x.strike, x.expiry, x.lots, x.lot, x.entry])
+                   for x in legs), key=lambda leg: json.dumps(leg, sort_keys=True))
+
+
 def fingerprint(*, resolved: Any, tracked: Any, entry_facts: Any,  # noqa: PLR0913 - one per input
                 user_values: Mapping[str, Decimal] | None, prefs: Any, admin: Mapping[str, Decimal],
                 watches: Iterable[Any], rates: Any) -> str:
@@ -128,8 +133,9 @@ def fingerprint(*, resolved: Any, tracked: Any, entry_facts: Any,  # noqa: PLR09
 
     - ``resolved``: ``adjustment_check.Resolved`` (source, the body as resolved, ``saved_before_adr247``; the strategy
       settings layer is read from the body);
-    - ``tracked``: ``routes.adjustment.Tracked`` (underlying, lot, legs, booked, charges paid, adjustments used, entry
-      time, stop base, gone contract);
+    - ``tracked``: ``routes.adjustment.Tracked`` (underlying, legs with their own lot size, booked, charges paid,
+      adjustments used, entry
+      time, stop base, gone contract, the expired legs that wait for their settlement price);
     - ``entry_facts``: ``adjustment_readers.entry_facts_in``'s answer;
     - ``user_values``: the user's values as ``user_preferences_store.values_for`` gives them (None: no user read);
     - ``prefs``: the user's ``preferences.Preferences`` (only ``approach`` and ``gap_until`` reach the check);
@@ -144,8 +150,7 @@ def fingerprint(*, resolved: Any, tracked: Any, entry_facts: Any,  # noqa: PLR09
         "v": _VERSION,
         "resolved": None if resolved is None else _canon(resolved),
         "underlying": position.underlying,
-        "legs": sorted((_canon([x.tradingsymbol, x.side, x.type, x.strike, x.expiry, x.lots, x.lot, x.entry])
-                        for x in position.legs), key=lambda leg: json.dumps(leg, sort_keys=True)),
+        "legs": _legs(position.legs), "waiting": _legs(getattr(tracked, "expired_waiting", ())),  # ADR-362
         "booked": _canon(tracked.booked), "paid": _canon([tracked.paid_charges, tracked.paid_exact]),
         "adjustments_used": _canon(tracked.adjustments_used), "entered_at": _canon(tracked.entered_at),
         "real_book": tracked.real_book, "contract_gone": tracked.contract_gone,
@@ -192,6 +197,8 @@ def _pack(x: Any) -> Any:
     raise TypeError(f"not a storable value: {type(x).__name__}")
 
 
+pack = _pack  # the monitoring snapshot carries its reasons' values in the same form
+
 _TYPED: Final = {"D": Decimal, "datetime": datetime.datetime.fromisoformat, "date": datetime.date.fromisoformat,
                  "time": datetime.time.fromisoformat}
 
@@ -210,6 +217,8 @@ def _unpack(x: Any) -> Any:
                 return got
     raise ValueError("not a stored value")
 
+
+unpack = _unpack
 
 _HIT: Final = ("trigger_id", "value", "threshold", "cmp", "fired", "beyond", "side")
 _RESULTS: Final = {

@@ -45,6 +45,7 @@ from ofo.engine.display import format_whole_rupees
 from ofo.errors import render
 from ofo.errors.explanations import LABEL_TABLES, render_explanation
 from ofo.settings import layers
+from ofo.strategy.no_cover import position_no_cover_text
 from ofo.timeutil import IST
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -255,6 +256,8 @@ class AdjustmentPlanOut(ApiModel):
     stops: StopsOut
     #: Hotfix plan-read-1127: why the stop is not shown (the expiry kind is not known); None when it is shown
     stop_kind_reason: CatalogueText | None = None
+    #: ADR-364 (5): units with no cover (the position's own legs), in every reply of the sheet
+    no_cover_text: CatalogueText | None = None
     #: ADR-330 (9), (32), T2-19: only the reset reply fills these: the playbook conditions the plan had changed
     #: (``put_back``) or switched off (``put_back_off``) just before the reset, as paths such as ``triggers.T-02``
     put_back: list[Identifier] = Field(default_factory=list)
@@ -617,6 +620,13 @@ async def _bounded_market(tracked: Any, market_reader: MarketReader, ctx: Market
         raise StrategyRefused(_PRICES_NOT_READ) from None
 
 
+def _no_cover(tracked: Any, market: Any) -> Any:
+    """ADR-364 (5): the position's sold units with no cover, in one line; no market read: judged on its own date."""
+    position = tracked.position
+    today = position.today if market is None else market.now.astimezone(IST).date()
+    return position_no_cover_text(position.underlying, position.legs, today)
+
+
 async def _type_of(db: Any, user_ref: str, strategy_id: int, tracked: Any,
                    ctx: MarketContext | None) -> tuple[str | None, store.Plan | None]:
     """The plan's type when there is a plan (a plan keeps its type), else the shape's, read as the check route does.
@@ -733,11 +743,12 @@ async def _sheet(db: Any, user_ref: str, strategy_id: int, stype: str | None, pl
                  pick: int | None, user_values: Any = None,
                  money: in_force_mod.MoneyInputs | None = None, kind: str | None = None,
                  bases: Bases | None = None, kind_reason: str | None = None,
-                 put_back: dict[str, list[str]] | None = None) -> AdjustmentPlanOut:
+                 put_back: dict[str, list[str]] | None = None, no_cover: Any = None) -> AdjustmentPlanOut:
     """``kind`` None = the expiry kind is NOT KNOWN (``kind_reason`` says why): the stop is then not shown."""
     reply: dict[str, Any] = {"strategy_id": strategy_id, "type": stype, "type_name": None, "generic": stype is None,
                              "generic_text": render(_GENERIC) if stype is None else None, "playbooks": [],
-                             "plan": None, "prefill": None, "labels": _labels()}
+                             "plan": None, "prefill": None, "labels": _labels(),
+                             "no_cover_text": no_cover}
     if stype is None:
         none = check.Resolved("none", None, None, None, False, saved_before_adr247=False)
         found = in_force_mod.in_force(user_values, none, money)
@@ -915,7 +926,7 @@ async def read_plan(  # noqa: PLR0913 - FastAPI dependencies, one per input
 
     async def work() -> AdjustmentPlanOut:
         return await _sheet(db, user_ref, strategy_id, stype, plan, playbook_id, user_values, money,
-                            row.kind, bases, row.reason)
+                            row.kind, bases, row.reason, no_cover=_no_cover(tracked, market))
     return await _run(db, work)
 
 
@@ -981,7 +992,8 @@ async def _write(strategy_id: int, data: PlanIn, edit: bool, db: Any, user_ref: 
         stored = dataclasses.replace(tracked, stop_base=in_force_mod.stop_base_from_json(saved.stop_base))
         return await _sheet(db, user_ref, strategy_id, stype, saved, None, user_values,
                             in_force_mod.money_inputs(stored, market, rates), known_kind,
-                            dataclasses.replace(bases, max_loss=_stored_loss(stored, bases)), row.reason)
+                            dataclasses.replace(bases, max_loss=_stored_loss(stored, bases)), row.reason,
+                            no_cover=_no_cover(tracked, market))
     return await _run(db, work)
 
 
@@ -1160,5 +1172,5 @@ async def reset_plan(  # noqa: PLR0913 - FastAPI dependencies, one per input
         return await _sheet(db, user_ref, strategy_id, stype, saved, None, user_values,
                             in_force_mod.money_inputs(stored, market, rates), row.kind,
                             dataclasses.replace(bases, max_loss=_stored_loss(stored, bases)), row.reason,
-                            put_back=differed)
+                            put_back=differed, no_cover=_no_cover(tracked, market))
     return await _run(db, work)

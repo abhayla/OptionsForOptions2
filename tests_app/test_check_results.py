@@ -214,6 +214,7 @@ _CHANGES = {
     "adjustments_used": lambda x: setattr(x["tracked"], "adjustments_used", 1),
     "booked": lambda x: setattr(x["tracked"], "booked", Decimal("5")),
     "stop_base": lambda x: setattr(x["tracked"].stop_base, "max_loss", UNLIMITED),
+    "expired_leg_waits": lambda x: setattr(x["tracked"], "expired_waiting", (x["tracked"].position.legs[0],)),
     "contract_gone": lambda x: setattr(x["tracked"], "contract_gone", True),
     "entry_facts": lambda x: x.update(entry_facts={"entry_spot": Decimal("24100")}),
     "user_value": lambda x: x.update(user_values={"adjustments.x": Decimal("3")}),

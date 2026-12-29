@@ -104,6 +104,7 @@
                 <p v-if="f.id === 'max-profit' && g.maxProfit !== null && g.maxProfitNote" class="max-w-xs text-xs text-ink-muted" data-testid="paper-max-profit-note">{{ g.maxProfitNote }}</p>
                 <!-- ADR-341: a Max Loss above zero says what it is, in the server's sentence; not while the list is stale -->
                 <p v-if="f.id === 'max-loss' && g.worstText && !stale" class="max-w-xs text-xs text-ink-muted" data-testid="paper-worst-result">{{ g.worstText }}</p>
+                <p v-if="f.id === 'max-loss' && g.noCover && !stale" class="max-w-xs text-xs text-ink-muted" data-testid="paper-no-cover">{{ g.noCover }}</p>
               </div>
               <button type="button" class="rounded border border-line px-2 py-1" :aria-pressed="!!greeksOpen[g.id]" :data-testid="`greeks-toggle-${g.id}`" @click="greeksOpen = { ...greeksOpen, [g.id]: !greeksOpen[g.id] }">Greeks</button>
             </dl>
@@ -204,7 +205,7 @@ import LoadFailed from '@/components/common/LoadFailed.vue'
 import PaperStops from '@/components/strategy/PaperStops.vue'
 import PlanWatch from '@/components/strategy/PlanWatch.vue'
 import MonitoringBadge from '@/components/common/MonitoringBadge.vue'
-import { useMonitoringState } from '@/lib/monitoringState'
+import { rulesUnwatched, useMonitoringState } from '@/lib/monitoringState'
 import { PLAN_WATCH_BATCH_MAX_ROWS, readPlanWatchBatch } from '@/lib/planWatchBatch'
 import { cancelPlanWatchRead, submitPlanWatchRead } from '@/lib/planWatchQueue'
 import PlanDoor from '@/components/strategy/PlanDoor.vue'
@@ -220,7 +221,7 @@ import { EXIT_TICK_TEXT, exitEndText, exitLegsNotLive, legsNoPrice, usePaperExit
 import ExitButton from '@/components/strategy/ExitButton.vue'
 import { usePaperRefresh } from '@/lib/usePaperRefresh'
 import { EXITED_NOW_LABEL, HELD_TO_EXPIRY_LABEL } from '@/lib/paperDrafts'
-import { KIND_UNREAD_LINE, REAL_ROW_TEXT, REAL_STORED_NOT_REFRESHED_TEXT, isActionableKind, recordLineOf } from '@/lib/positionKind'
+import { KIND_UNREAD_LINE, REAL_ROW_TEXT, expiredZeroOf, expiredZeroOfSig, isActionableKind, realNotRefreshedText, recordLineOf } from '@/lib/positionKind'
 import { PAPER_CHANGED_ELSEWHERE_TEXT, PAPER_PLACED_NOT_REFRESHED_TEXT, PAPER_STATE, PAPER_UNKNOWN_TEXT, addToPaper, exitStopLines, isOpenChangedRefusal, paperPostOutcome } from '@/lib/tracking'
 import { addLockIds, onAddLocksChanged, sameLock, adoptedExitLock, bookOfPositions, decideLock, dropExitLock, dropOrderKey, exitLockFor, exitLockIds, exitUnitsOf, expectedKeyOf, canPersistLocks, lockPersisted, LOCK_STORAGE_REFUSED_TEXT, lockDecidedElsewhere, onExitLocksChanged, orderKeyFor, saveExitLock, sentNow } from '@/lib/unknownLocks'
 import { useRouter } from 'vue-router'
@@ -327,7 +328,7 @@ const heldTotals = ref(null) // ADR-330 (80): the server's "Held at my broker P&
 const showClosed = ref(false)
 const shown = computed(() => visibleGroups(items.value ?? [], showClosed.value))
 const listed = computed(() => shown.value.filter(inFilter)) // ADR-330 (80): the cards the Positions filter draws
-const unwatched = (id) => monitoring.entryOf(id)?.watch_state !== 'active' // no answer yet = not watched (issue 627)
+const unwatched = (id) => rulesUnwatched(monitoring.entryOf(id)) // issue 627
 const monitoring = useMonitoringState(() => shown.value.filter((g) => g.openCount).map((g) => g.id)) // Lane Y item 1: one read for every open row
 const errorParts = ref(null)
 // D-05 r3: a failed or unreadable refresh with a list on screen: figures paused, no exit from old prices
@@ -376,15 +377,16 @@ function dialogNotLiveText() {
 // It feeds the gate as `pending` (blocked, no sentence of its own: the page shows PAPER_PLACED_NOT_REFRESHED_TEXT, the builder's line for the same wait), and ask() / doExit() check it themselves: the one path every press passes.
 const listStale = ref(false)
 let staleFrom = 0
+const staleZero = ref(null) // ADR-362: that action recorded an expired leg at 0.00 ('all' / 'some')
 const staleReal = ref(false) // this tab's own stored action was a REAL position's: never "placed" wording
 const staleOwn = ref(false) // why: this tab's own 201 ("Placed on paper..." is true) or another tab's decision (owner 29 Nov: its own sentence; the placed words could be false there)
-const ownNotReadText = computed(() => (staleReal.value ? REAL_STORED_NOT_REFRESHED_TEXT : PAPER_PLACED_NOT_REFRESHED_TEXT))
+const ownNotReadText = computed(() => (staleReal.value ? realNotRefreshedText(staleZero.value) : PAPER_PLACED_NOT_REFRESHED_TEXT))
 const staleText = computed(() => (staleOwn.value ? ownNotReadText.value : PAPER_CHANGED_ELSEWHERE_TEXT))
 // #884: what a failed read says when the page may not claim "nothing was changed": this tab's stored exit, another tab's decision (ADR-330 (75)),
 // or an order of unknown result, held by this page or by this browser (ADR-330 (74)). '' = the usual failed-list message.
 const lockTick = ref(0) // the browser's locks are not reactive: bumped when another tab writes one and on every failed read
 const unreadOrderLine = computed(() => {
-  if (listStale.value) return staleOwn.value ? (staleReal.value ? REAL_STORED_NOT_REFRESHED_TEXT : PAPER_REREAD_FAILED_TEXT) : PAPER_CHANGED_ELSEWHERE_TEXT
+  if (listStale.value) return staleOwn.value ? (staleReal.value ? realNotRefreshedText(staleZero.value) : PAPER_REREAD_FAILED_TEXT) : PAPER_CHANGED_ELSEWHERE_TEXT
   if (Object.values(exitRec.recs).some((r) => r.state === 'unknown')) return PAPER_UNKNOWN_TEXT
   if (!errorParts.value || lockTick.value < 0) return ''
   // only an order of a strategy this list holds (all of them when nothing loaded): never a basket preparation (`execute:<id>`) or a strategy no longer listed
@@ -644,7 +646,7 @@ function decideUnresolved(now, seq, sentAt = NaN) {
     const open = !!confirm.value && String(confirm.value.id) === id
     if (d.verdict === 'stored') {
       dropExitLock(id, r.lock); dropOrderKey(id, 'exit') // the server's book decided it: the action is over, its key with it
-      exitRec.settle(id, r.id, 'placed', exitEndText('done', r.names, { kind: kindOfId(id), held: heldOfId(id) }, NEUTRAL_ERROR))
+      exitRec.settle(id, r.id, 'placed', exitEndText('done', r.names, { kind: kindOfId(id), held: heldOfId(id), expiredZero: expiredZeroOfSig(r.lock?.sig) }, NEUTRAL_ERROR))
       // an EARLIER exit read back as stored: the server answered its alert in that exit's own transaction. It may not be the open door's
       if (props.exitOnlyFor === id) emit('exit-read-stored')
       if (open) { ticks.value = { ...ticks.value, [id]: [] }; cancelExit() }
@@ -817,12 +819,13 @@ async function doExit(orders, _held = null, ticked = false, dialogKey = null) {
   ticks.value = { ...ticks.value, [c.id]: [] }
   busy.value = false
   // ADR-355 (5): the reply names the stops this exit removed, a waiting one included (pending owner read)
-  const doneText = [exitEndText('done', c.names, { orders: reply?.orders, sent: orders.length, kind: c.kind ?? 'unknown', held: !!c.held }, NEUTRAL_ERROR), ...exitStopLines(reply?.cancelled_stops)].join(' ')
+  const doneText = [exitEndText('done', c.names, { orders: reply?.orders, sent: orders.length, kind: c.kind ?? 'unknown', held: !!c.held, expiredZero: expiredZeroOf(orders) }, NEUTRAL_ERROR), ...exitStopLines(reply?.cancelled_stops)].join(' ')
   exitRec.settle(c.id, attempt, 'placed', doneText)
   if (props.exitOnlyFor) emit('exit-done', doneText) // the Alerts page keeps the done line after this door closes (a real exit says "Not sent to Zerodha")
   if (!listStale.value) staleOwn.value = true // F1c (owner 29 Nov, review finding 2): this tab's own 201: the rows on screen are older than the book until a read that starts now has landed
   listStale.value = true
   staleReal.value = c.kind === 'real'
+  staleZero.value = c.kind === 'real' && c.held ? expiredZeroOf(orders) : null
   staleFrom = readSeq + 1
   try { refreshNow() } catch { /* the list says its own read failed */ }
 }

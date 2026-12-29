@@ -14,6 +14,7 @@ import pytest
 from _stand_in_worker import stand_in_worker
 from httpx import ASGITransport, AsyncClient
 from ofo.errors.explanations import NO_PLAN_TEXT
+from ofo.timeutil import IST
 from ofo_app import db as app_db
 from ofo_app import monitoring_state, paper_store, paper_trigger_store, playbook_store, price_budget
 from ofo_app.routes import adjustment_check as check_route
@@ -560,14 +561,16 @@ async def _publish_report(client, app_engine, sid: int, report: str,
     publisher = monitoring_state.ExitsPublisher(client)
     async with app_engine.connect() as conn:
         stops = [r.trigger.id for r in await paper_trigger_store.list_for(conn, sid) if r.cancelled_at is None]
+    runs = {i: monitoring_state.Armed(sid, monitoring_state.INDEX_EXIT, "") for i in stops}  # judged, could run
     if report == "judged":
-        await publisher.publish([sid], {}, now, stops=stops)
+        await publisher.publish([sid], {}, now, armed=runs)
     elif report == "not_run":
         await publisher.publish([sid], {sid: monitoring_state.INDEX_NOT_LIVE}, now)
     elif report == "stale":
-        await publisher.publish([sid], {}, now - datetime.timedelta(seconds=300), stops=stops)
+        await publisher.publish([sid], {}, now - datetime.timedelta(seconds=300), armed=runs)
     elif report == "another_trade":
-        await publisher.publish([OTHER_SID], {}, now, stops=[max(stops) + 1000])
+        await publisher.publish([OTHER_SID], {}, now, armed={
+            max(stops) + 1000: monitoring_state.Armed(OTHER_SID, monitoring_state.INDEX_EXIT, "")})
     elif report == "unreadable":
         await client.hset(monitoring_state.exit_slots_key(), "m", "not json")
 
@@ -708,3 +711,28 @@ async def test_each_feed_mode_with_no_worker_says_so_and_never_not_checked_yet(a
         assert "watching" not in {x["state"] for x in out["lines"]}
     else:
         _no_rule_values(out)
+
+
+async def test_a_dated_time_exit_is_not_said_to_be_another_days_on_its_own_day(app_db_url, monkeypatch):  # noqa: F811
+    """Issue 1033: the stored check is Friday's, the screen is read on Monday, the exit's own day. "Not today" is judged
+    on the day of the reading, never on the day of the stored check."""
+    sid = await _seeded(app_db_url, monkeypatch, "ADJ-01")
+    _status, first = await _watch_as(sid)
+    checked = datetime.datetime.fromisoformat(first["as_of"]).astimezone(IST).date()
+    day = checked + datetime.timedelta(days=5)  # Wednesday 28 Oct -> Monday 2 Nov
+    async with app_db_url.begin() as conn:
+        system = await playbook_store.active_for(conn, "owner", "ic")
+        rules = [r for r in system.body["rules"] if r["id"] != "T-10b"] + [{"id": "T-10b", "any_of": ["T-10b"]}]
+        guards = {**system.body.get("guards", {}), "time_exit": {"at": "15:15", "on": day.isoformat()}}
+        await playbook_store.accept_plan(conn, "owner", sid, system.id, body={**system.body, "rules": rules,
+                                                                             "guards": guards})
+    said = f"It runs on {day:%d %b %Y}, not today."
+    _status, out = await _watch_as(sid)  # the control: read on the check's own day, it is another day's exit
+    assert any(said in str(x["reason"]) for x in _plan(out)), _plan(out)
+    closed = ("paused", "market_closed")
+    _status, out = await _watch_as(sid, closed, age=datetime.timedelta(days=4))  # still before its day
+    assert any(said in str(x["reason"]) for x in _plan(out)), _plan(out)
+    _status, out = await _watch_as(sid, closed, age=datetime.timedelta(days=5))  # its own day
+    assert out["as_of"] is not None and _plan(out), out
+    assert not any("not today" in str(x["reason"]) for x in _plan(out)), [x for x in _plan(out) if x["key"] == "T-10b"]
+    assert not any(x["state"] == "watching" for x in _plan(out)), out

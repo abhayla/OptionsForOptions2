@@ -457,7 +457,10 @@ async def close_by_system(conn: Any, user_ref: str, strategy_id: int, reason: st
             # watched" says nothing about them (neither is a plan rule). Both still close with the trade or the contract
             if reason == pb.LAPSE_NOT_MONITORED and row[4] in ("real_stop_fired", kinds.SIDE_CLOSED):
                 continue
-            await pb.lapse(conn, user_ref, row[0], reason, answer=kinds.CLOSED_BY_SYSTEM, answered_at=at)
+            # a settlement is dated at the expiry's 15:30 close, which can be before the alert was shown: an alert is
+            # never closed before it was shown
+            await pb.lapse(conn, user_ref, row[0], reason, answer=kinds.CLOSED_BY_SYSTEM,
+                           answered_at=max(at, row.shown_at))
             closed.append(await _get(conn, user_ref, row[0]))
     return closed
 

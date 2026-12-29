@@ -38,8 +38,8 @@ from test_strategy_store import _user, _with_draft
 
 D = Decimal
 INDEX = "NSE_INDEX:1001"
-OPEN_AT = datetime.datetime(2026, 10, 29, 4, 30, tzinfo=datetime.UTC)  # Thursday 10:00 IST, a trading day
-AFTER_CLOSE = datetime.datetime(2026, 10, 29, 10, 31, tzinfo=datetime.UTC)  # 16:01 IST
+OPEN_AT = datetime.datetime(2026, 10, 8, 4, 30, tzinfo=datetime.UTC)  # Thu 10:00 IST: the legs (13 Oct) still trade
+AFTER_CLOSE = datetime.datetime(2026, 10, 8, 10, 31, tzinfo=datetime.UTC)  # 16:01 IST
 LEVEL = D("22850.00")
 OPEN_LEGS = 2  # the test strategy's open contracts
 TWO_MESSAGES = 2  # #732: two exits on one day, or one exit on two days
@@ -253,7 +253,7 @@ async def test_732_a_blocked_exit_tells_the_trader_once_a_day_and_stays_set(db):
     await restarted.step()
     assert await _blocked_tick(market, restarted, keys, "22790.00") == 0
     assert len(await _not_run(db, stored.id)) == 1
-    market.at += datetime.timedelta(days=1)  # Friday 30 Oct, the next India day
+    market.at += datetime.timedelta(days=1)  # Friday 9 Oct, the next India day
     assert await _blocked_tick(market, monitor, keys, "22780.00") == 0
     assert len(await _not_run(db, stored.id)) == TWO_MESSAGES
     market.tick(keys[1], "12.50")  # prices are back: the exit runs at the next check
@@ -302,7 +302,7 @@ async def test_732_a_message_store_that_fails_does_not_break_the_exit(db, monkey
 
 @pytest.mark.parametrize(("at", "feed_closed"), [
     (AFTER_CLOSE, None), (OPEN_AT, True),  # #740: the feed says closed while the calendar says open (a holiday)
-    (datetime.datetime(2026, 10, 31, 4, 30, tzinfo=datetime.UTC), None)], ids=["after-hours", "feed-closed", "weekend"])
+    (datetime.datetime(2026, 10, 10, 4, 30, tzinfo=datetime.UTC), None)], ids=["after-hours", "feed-closed", "weekend"])
 async def test_nothing_fires_while_the_market_is_closed(db, at, feed_closed):
     market = Market(at)
     if feed_closed:  # a provider with a feed state: the ONE market rule (may_act.market_open) reads its answer
