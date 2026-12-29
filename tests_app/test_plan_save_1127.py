@@ -29,13 +29,29 @@ from test_adjustment_plan import (  # noqa: F401 - fixtures and helpers of the s
 SLOW_S = 9.0
 
 
-def _slow(monkeypatch, name: str, seconds: float):
+def _slow(monkeypatch, name: str, seconds: float) -> asyncio.Event:
+    """Makes ``route.<name>`` take ``seconds``; the returned event is set when that slow read starts."""
     original = getattr(route, name)
+    started = asyncio.Event()
 
     async def wrapped(*a, **k):
+        started.set()
         await asyncio.sleep(seconds)
         return await original(*a, **k)
     monkeypatch.setattr(route, name, wrapped)
+    return started
+
+
+async def _refused_within_budget(read_started: asyncio.Event, call) -> tuple[int, dict]:
+    """The answer to ``call``, due within the price budget OF THE READ, not of the whole request: building the app and
+    reading the rows before it take seconds on a slow CI runner and are not what the budget bounds."""
+    task = asyncio.ensure_future(call)
+    try:
+        await asyncio.wait_for(read_started.wait(), 60.0)  # only so a request that never reads prices cannot hang
+        # under the 9 s read, with room for a slow CI runner
+        return await asyncio.wait_for(asyncio.shield(task), route.PLAN_SAVE_PRICE_BUDGET_S + 4.0)
+    finally:
+        task.cancel()
 
 
 class _Monthly:
@@ -93,10 +109,9 @@ async def test_a_slow_price_read_on_a_save_is_refused_in_time_and_stores_nothing
     sid = await _seeded(app_db_url, monkeypatch, "ADJ-02")
     system = await _system_ic(app_db_url)
     before = await _plan_row(app_db_url, sid)  # ADJ-02 is shared by this file's tests: compare, not "none"
-    _slow(monkeypatch, "_market", SLOW_S)
-    status, out = await asyncio.wait_for(
-        _call("POST", _plan_path(sid), json={"playbook_id": system.id, "stop_rupees": "100"}),
-        route.PLAN_SAVE_PRICE_BUDGET_S + 4.0)  # under the 9 s read, with room for a slow CI runner
+    started = _slow(monkeypatch, "_market", SLOW_S)
+    status, out = await _refused_within_budget(
+        started, _call("POST", _plan_path(sid), json={"playbook_id": system.id, "stop_rupees": "100"}))
     assert status == UNPROCESSABLE, out
     assert "price" in out["what_happened"].lower()
     assert before == await _plan_row(app_db_url, sid)
@@ -104,9 +119,8 @@ async def test_a_slow_price_read_on_a_save_is_refused_in_time_and_stores_nothing
 
 async def test_a_slow_price_read_on_a_reset_is_refused_in_time(app_db_url, monkeypatch):
     sid = await _seeded(app_db_url, monkeypatch, "ADJ-02")
-    _slow(monkeypatch, "_market", SLOW_S)
-    status, out = await asyncio.wait_for(_call("POST", _plan_path(sid) + "/reset"),
-                                         route.PLAN_SAVE_PRICE_BUDGET_S + 4.0)
+    started = _slow(monkeypatch, "_market", SLOW_S)
+    status, out = await _refused_within_budget(started, _call("POST", _plan_path(sid) + "/reset"))
     assert status == UNPROCESSABLE, out
     assert "price" in out["what_happened"].lower()
 

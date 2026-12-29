@@ -113,6 +113,10 @@ class Tracked:
     booked: Decimal | None
     paid_charges: Decimal | None
     adjustments_used: int | None = None  # None: the count could not be read (the compare shows "-" with the reason)
+    #: ADR-258 / ADR-358: the baskets after the entry, part exits included whatever the owner counts: the rule
+    #: memory's starting point. None: as ``adjustments_used``
+    basket_count: int | None = None
+    warn_again: bool = False  # ADR-358 adjustments.true_after_adjustment = "Warn again"
     #: GC-IC1 6a (S-12, ADR-240 (3)): when the strategy was entered (its first stored order); None = not known
     entered_at: datetime.datetime | None = None
     #: ADR-276: the strategy is a real (broker) book: the app reads no charges paid on it, so ``paid_charges`` is None
@@ -183,6 +187,9 @@ class MarketInputs:
     #: D-12 (ADR-320 (1)): on the position's expiry day, trading symbol -> the engine's per-unit Decay left today
     #: (``unit_decay_left_today``, the chain model's own figure); None on any other day
     leg_decay_left: Mapping[str, Decimal] | None = None
+    #: ADR-349: the lot size of the index future the delta-neutral figure counts in (the first listed future expiring on
+    #: or after the position's nearest expiry); None = none listed
+    future_lot: int | None = None
 
     def feed_at(self, judged: datetime.datetime) -> SourceReading | None:
         """The feed reading as of ``judged``: a LIVE quote is stamped at the judging instant (``feed_reading``'s one
@@ -419,8 +426,8 @@ def _spot_block(answer: SpotAnswer) -> dict:
 
 # ---- pricing (engine time) ----------------------------------------------------------------------------------------
 
-def strategy_of(legs: Sequence[PositionLeg], lot: int) -> Strategy:
-    return Strategy(tuple(Leg(Action(x.side), Instrument(x.type), x.strike, x.expiry, x.lots * lot, x.entry,
+def strategy_of(legs: Sequence[PositionLeg]) -> Strategy:
+    return Strategy(tuple(Leg(Action(x.side), Instrument(x.type), x.strike, x.expiry, x.units, x.entry,
                               exact_entry=True) for x in legs))
 
 
@@ -460,13 +467,13 @@ def price_after(legs: Sequence[PositionLeg], position: Position, booked: Decimal
             # max_after_charges and Total after price it; a leg the chain does not quote (a new leg of the approach)
             # closes at its entry, which is the quote it is entered at now
             now = {r.tradingsymbol: r.ltp for r in market.chain if r.ltp is not None}
-            closing = [ChargeOrder(segment, "SELL" if x.side == "BUY" else "BUY", x.lots * position.lot,
+            closing = [ChargeOrder(segment, "SELL" if x.side == "BUY" else "BUY", x.units,
                                    now.get(x.tradingsymbol, x.entry)) for x in legs]
             adjustment, exits = review_charge_lines(paid, paid_exact, own_orders, closing, rates)  # type: ignore[arg-type]
         except ValueError:
             known = False
     try:
-        open_legs = strategy_of(legs, position.lot) if legs else None  # None: every leg exited (A-31)
+        open_legs = strategy_of(legs) if legs else None  # None: every leg exited (A-31)
         after = whole_trade_after(open_legs, booked_pnl=booked,
                                   paid_charges=paid if known else Decimal(0),  # type: ignore[arg-type]
                                   adjustment_charges=adjustment if known else Decimal(0),
@@ -494,7 +501,7 @@ def _near_after(legs: Sequence[PositionLeg], position: Position, booked: Decimal
         return None, render_explanation("adjust_cmp_near_no_rate")
     zero = Decimal(0)
     try:
-        after = near_expiry_after(strategy_of(legs, position.lot), booked_pnl=booked,
+        after = near_expiry_after(strategy_of(legs), booked_pnl=booked,
                                   paid_charges=paid if known else zero,  # type: ignore[arg-type]
                                   adjustment_charges=adjustment if known else zero,
                                   open_exit_charges=exits if known else zero, rate=rate,
@@ -586,7 +593,9 @@ def _trade_orders(built: ApproachLegs, underlying: str) -> list[ChargeOrder]:
 
 
 def _leg_out(x: Any) -> dict:
-    return dataclasses.asdict(x)
+    """A trade, a closed leg or a leg after, as the reply carries it (a leg's lot size stays on the server: the reply
+    names the contract and its lots)."""
+    return {k: v for k, v in dataclasses.asdict(x).items() if k != "lot"}
 
 
 def _funds_first(margin_of: ApproachMargin, built_list: Sequence[tuple[str, ApproachLegs | None]]) -> None:
@@ -660,7 +669,8 @@ async def adjustment_approaches(  # noqa: PLR0913, PLR0915 - FastAPI dependencie
         # through THE filter the check's T-19 pick uses (offered.limit_filter), never a second copy
         asked = list(limit_filter(asked, guards, tracked.adjustments_used))
         reply["limit"] = limit_notice(guards, tracked.adjustments_used)  # ADR-297: the sentence
-        exits = check.exit_inputs_of(guards, position, market.now)  # ADR-238: the same playbook read
+        exits = check.exit_inputs_of(guards, position, market.now,  # ADR-238: the same playbook read
+                                     missed_quiet=check.missed_exit_quiet(user_values, plan_layer))
 
         # ADR-331 (5): what a roll must clear, on the market it is built on
         alerts_of = functools.partial(check.alert_lines_of, getattr(guards, "body", None), position, config=cfg)
@@ -705,7 +715,8 @@ async def adjustment_approaches(  # noqa: PLR0913, PLR0915 - FastAPI dependencie
             out.append(item)
         reply["approaches"] = out
         from ofo_app import delta_neutral_reply  # noqa: PLC0415 - A-23 figures, no trade (GC-IC1 4a)
-        reply["delta_neutral"] = delta_neutral_reply.block(position, market.chain, market.leg_greeks, spot.value)
+        reply["delta_neutral"] = delta_neutral_reply.block(position, market.chain, market.leg_greeks, spot.value,
+                                                           market.future_lot)
         from ofo_app import adjust_current  # noqa: PLC0415 - as delta_neutral_reply
         reply["current"] = adjust_current.block(position, market, before, out)
         reply |= await _compare_reply(columns, tracked, spot.value, market, rates, pop_on, before,  # type: ignore[arg-type]
@@ -954,7 +965,8 @@ async def _compare_reply(columns: list[Column], tracked: Tracked, spot: Decimal,
     warn_pct, warn_off = warn_threshold(guards)  # REQ-159 AC-6: no playbook / no level -> no warning and a reason
     ctx = Context(position, spot, market.chain, rates, pop_on, before_margin, market.leg_greeks,
                   tracked.adjustments_used, prefs.compare, limits, plan_max(guards), warn_pct, warn_off,
-                  leg_decay_left=market.leg_decay_left)
+                  leg_decay_left=market.leg_decay_left,
+                  part_exits_count=prefs.part_exits_count)
     out = _compare_block(compare(columns, ctx, before.after, before.charges_known, before.near))
     # D-21 (ADR-320 (3)): the "What changes" block of each built approach, against the position as it stands (the Before
     # priced above: the same legs as "No change", so the block and the table read one engine answer)

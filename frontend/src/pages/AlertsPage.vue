@@ -45,7 +45,7 @@ const LEG_CLOSED_LINE = 'The leg of this stop is already closed.' // pending own
 const exitFor = ref(null)
 const exitDone = ref('') // the done line of the last exit stored from this page (a real one says it was not sent to Zerodha); cleared when a new Exit opens
 const exitAlert = ref(null) // the alert the open door belongs to
-const exitLeg = ref(null) // a reached leg stop: the one contract the door offers; null = the whole position
+const exitLeg = ref(null) // a reached leg stop: the one contract the door offers; an index exit: the open ones; null = all
 // #761 (ADR-330 (3), (12); ADR-019): one open exit at a time, from the click until the door's dialog ends or the door says it will not
 // open one. A second Exit would replace the door and lose the first exit's answer, or offer the same legs again.
 const exitOpen = ref(false)
@@ -93,7 +93,7 @@ async function answer(a, code) {
     exitFor.value = null
     await nextTick()
     exitAlert.value = a.id
-    exitLeg.value = a.exit_leg ?? null
+    exitLeg.value = a.exit_leg ?? a.exit_open_legs ?? null
     exitFor.value = String(a.strategy_id)
     return
   }

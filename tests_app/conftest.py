@@ -78,6 +78,17 @@ def _server_clock_restored() -> Iterator[None]:
 
 
 @pytest.fixture(autouse=True)
+def _no_live_market_left_behind() -> Iterator[None]:
+    """A live market one test leaves set sends a later test's regime read to the stored broker token (GitHub's api
+    job, 24 Dec 2026: 11 setup errors in test_lot_size_per_leg.py). Each test starts and ends with none."""
+    from ofo_app import live_market  # noqa: PLC0415 - import order: env placeholders are set after this module's top
+
+    live_market._current = None  # the global itself: a test may have patched ``set_current`` to fail
+    yield
+    live_market._current = None
+
+
+@pytest.fixture(autouse=True)
 def _no_charge_rates_by_default(monkeypatch):
     """W-075: the outcome route and the live push load the charge rates in force from the database, cached in
     ``ofo_app.routes.outcome._rates_cache``. Tests that do not care get a cached "no rate set" (never a connection

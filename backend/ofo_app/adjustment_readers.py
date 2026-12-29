@@ -25,12 +25,20 @@ import dataclasses
 import datetime
 import json
 import logging
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from decimal import Decimal
 from types import SimpleNamespace
 from typing import Any
 
 from ofo.adjustment.approaches import ChainRow, EntryFacts, Position, PositionLeg, entry_facts_of
+from ofo.adjustment.preferences import (
+    PART_EXIT_COUNTS,
+    PART_EXIT_NOT_COUNTED,
+    STOP_AFTER_ADJUSTMENT,
+    STOP_RECALCULATE,
+    TRUE_AFTER_ADJUSTMENT,
+    WARN_AGAIN,
+)
 from ofo.charges import ChargeRates
 from ofo.charges.paper_charges import PaperFill, paper_charges
 from ofo.charges.round_trip import ChargesNotComputable
@@ -57,6 +65,7 @@ from ofo_app import (
     tracked_book,
     tracked_contracts,
 )
+from ofo_app import user_preferences_store as preferences_store
 from ofo_app.catalogue_store import StoredContract, load_contracts, load_futures
 from ofo_app.db import get_sessionmaker
 from ofo_app.errors import Failure
@@ -183,33 +192,60 @@ async def _tracked_on(db: Any, strategy_id: int, rates: ChargeRates | None,
         return None  # not this user's, no such strategy, or nothing traded
     found = await _contracts_of(db, orders, prefetched if paper else None)
     book = net_positions([o.order.as_paper() for o in orders], {})
-    underlying, lot, legs = _legs_of(book, found)
-    if not legs or underlying is None or lot is None:
+    underlying, legs = _legs_of(book, found)
+    if not legs or underlying is None:
         raise TrackedExited("no open option leg", closed_at=closed_at_of(orders))
     fresh = entry_stop_base(orders, found, _ENTRY_SOURCE)  # ADR-330 (1): from the entry orders only
     kind = await _stored_kind_or_empty(db, underlying, legs, kinds)  # R3: "" = not known; read BEFORE the backfill
     gone = any(found[int(p.instrument_id)].state != tracked_contracts.LIVE
                for p in book.positions if p.net_quantity != 0)  # #126: _legs_of has proven each open leg is stored
     base = await stop_base_in_force(db, strategy_id, fresh)  # (a failed catalogue read rolls the session back)
+
     def is_option(contract_id: int) -> bool:
         stored = found[contract_id].stored
         return stored is not None and stored.listed.contract.instrument_type in _OPTION_TYPES
 
     adjusted = adjusted_since_entry(orders, is_option, real=real)  # ADR-330 (1), ADR-373
     if real:  # paid charges and adjustments used before the app saw it: not readable yet ("not checked", ADR-276 (4))
-        return Tracked(Position(underlying, lot, kind, datetime.date.min, tuple(legs)), book.booked, None,
+        return Tracked(Position(underlying, kind, datetime.date.min, tuple(legs)), book.booked, None,
                        adjustments_used=None, entered_at=entered_at(orders), real_book=True, stop_base=base,
                        entry_stop_base=fresh, contract_gone=gone, adjusted_since_entry=adjusted)
-    # the engine's adjustment history over the stored orders (the count the history page shows, ADR-255);
-    # None when the history cannot be read (the compare's "-" with that reason, never 0)
-    used = history_count(orders, is_option)
     paid, paid_exact = paid_of(orders, found, underlying, rates) if rates is not None else (None, None)
     booked = book.booked  # the same paper orders ``read_booked`` would read again on a second session
     # expiry kind and today are set by the route from the market reader (the calendar and clock live there)
-    return Tracked(Position(underlying, lot, kind, datetime.date.min, tuple(legs)), booked, paid,
-                   adjustments_used=used, entered_at=entered_at(orders), paid_exact=paid_exact,
+    # adjustments_used: the engine's adjustment history over the stored orders (the count the history page shows);
+    # None when the history cannot be read (the compare's "-" with that reason, never 0)
+    baskets = history_count(orders, is_option)
+    used = await counted_adjustments(db, current_user_ref(), orders, is_option)
+    # ADR-358: the owner's own choices for after an adjustment, read only once there has been one
+    warn_again = bool(baskets) and await preferences_store.value_or_default(
+        db, current_user_ref(), TRUE_AFTER_ADJUSTMENT) == WARN_AGAIN
+    if baskets and base is not None and await preferences_store.value_or_default(
+            db, current_user_ref(), STOP_AFTER_ADJUSTMENT) == STOP_RECALCULATE:
+        base = stop_base_for_what_is_left(base, legs, book.booked)  # never stored: the plan keeps the entry's
+    return Tracked(Position(underlying, kind, datetime.date.min, tuple(legs)), booked, paid,
+                   adjustments_used=used, basket_count=baskets, entered_at=entered_at(orders), paid_exact=paid_exact,
                    entry_position=entry_position_of(orders, found), stop_base=base, entry_stop_base=fresh,
-                   contract_gone=gone, adjusted_since_entry=adjusted)
+                   contract_gone=gone, warn_again=warn_again,
+                   adjusted_since_entry=adjusted)
+
+
+def stop_base_for_what_is_left(entry: Any, legs: Sequence[PositionLeg], booked: Decimal) -> Any:
+    """ADR-358 over ADR-330 (1), the user's "Recalculate for what is left": max loss and credit of the whole trade as it
+    stands (the legs still open and what is already booked, the same basis as the loss they are compared with), by the
+    one engine path (``compute_stop_base``). A recalculation never removes a stop: a figure that cannot be worked out,
+    is unlimited or is not above zero keeps the entry's."""
+    from ofo_app import settings_in_force as sif  # noqa: PLC0415 - it imports the check module
+
+    now = sif.compute_stop_base(legs, booked, datetime.datetime.now(datetime.UTC), sif.BASE_ENTRY)
+    if now is None:
+        return entry
+
+    def usable(value: Any) -> bool:
+        return isinstance(value, Decimal) and value > 0
+
+    return dataclasses.replace(entry, max_loss=now.max_loss if usable(now.max_loss) else entry.max_loss,
+                   credit=now.credit if usable(now.credit) else entry.credit)
 
 
 async def _stored_kind_or_empty(db: Any, underlying: str, legs: Any,
@@ -281,13 +317,13 @@ def entry_stop_base(orders: Any, found: Mapping[int, Any], source: str) -> Any:
         return None
     try:
         book = net_positions([o.order.as_paper() for o in entry], {})
-        _, lot, legs = _legs_of(book, found)
+        _, legs = _legs_of(book, found)
     except (TrackedUnreadable, ValueError, KeyError, AttributeError, TypeError):
         log.warning("stop base: the entry orders cannot be read", exc_info=True)
         return None
-    if lot is None or not legs:
+    if not legs:
         return None
-    return sif.compute_stop_base(legs, lot, book.booked, datetime.datetime.now(datetime.UTC), source)
+    return sif.compute_stop_base(legs, book.booked, datetime.datetime.now(datetime.UTC), source)
 
 
 async def stop_base_in_force(db: Any, strategy_id: int, fresh: Any) -> Any:
@@ -320,10 +356,11 @@ async def stop_base_in_force(db: Any, strategy_id: int, fresh: Any) -> Any:
         return filled
 
 
-def _legs_of(book: Any, found: Mapping[int, Any]) -> tuple[str | None, int | None, list[PositionLeg]]:
-    """(underlying, lot, open option legs) of a netted book; a leg that is not a whole-lot option is refused by name."""
+def _legs_of(book: Any, found: Mapping[int, Any]) -> tuple[str | None, list[PositionLeg]]:
+    """(underlying, open option legs) of a netted book, each leg with its OWN contract's lot size; a leg that is not a
+    whole-lot option is refused by name."""
     legs: list[PositionLeg] = []
-    underlying = lot = None
+    underlying = None
     for p in book.positions:
         if p.net_quantity == 0:
             continue
@@ -335,10 +372,11 @@ def _legs_of(book: Any, found: Mapping[int, Any]) -> tuple[str | None, int | Non
         if c.instrument_type not in _OPTION_TYPES or p.average is None or c.lot_size <= 0 \
                 or not is_lot_aligned(abs(p.net_quantity), c.lot_size):
             raise TrackedUnreadable(f"contract {p.instrument_id} is not a whole-lot option leg")
-        underlying, lot = c.name, c.lot_size
+        underlying = c.name
         legs.append(PositionLeg("BUY" if p.net_quantity > 0 else "SELL", c.instrument_type, c.strike, c.expiry,
-                                abs(p.net_quantity) // c.lot_size, p.average, lc.broker_refs[0].broker_symbol))
-    return underlying, lot, legs
+                                abs(p.net_quantity) // c.lot_size, p.average, lc.broker_refs[0].broker_symbol,
+                                lot=c.lot_size))
+    return underlying, legs
 
 
 def entry_batch(orders: Any) -> list[Any]:
@@ -361,11 +399,10 @@ def entry_position_of(orders: Any, found: Mapping[int, Any]) -> Position | None:
     if not batch:
         return None
     try:
-        underlying, lot, legs = _legs_of(net_positions([o.order.as_paper() for o in batch], {}), found)
+        underlying, legs = _legs_of(net_positions([o.order.as_paper() for o in batch], {}), found)
     except TrackedUnreadable:
         return None
-    return None if not legs or underlying is None or lot is None else Position(underlying, lot, "", datetime.date.min,
-                                                                                 tuple(legs))
+    return None if not legs or underlying is None else Position(underlying, "", datetime.date.min, tuple(legs))
 
 
 def paid_of(orders: Any, found: Mapping[int, Any], underlying: str,
@@ -419,24 +456,24 @@ def closed_at_of(orders: Any) -> datetime.datetime | None:
     return max(times) if times else None
 
 
-def _history(orders: Any, is_option: Any) -> ah.History | None:
+def _history(orders: Any, is_option: Any, part_exit_counts: bool = True) -> ah.History | None:
     """``adjustment_history`` over the stored orders, or None (logged) when it cannot be read: a contract with no
     stored row, an order the engine refuses."""
     try:
         return ah.adjustment_history(
             [ah.HistoryOrder(str(o.order.contract_id), o.order.side, o.order.quantity, o.order.price,
                              o.order.kind, o.order.placed_at, is_option=bool(is_option(o.order.contract_id)))
-             for o in orders], {}, adjustments_max=None)
+             for o in orders], {}, adjustments_max=None, part_exit_counts=part_exit_counts)
     except (ValueError, KeyError, AttributeError, TypeError):
         log.exception("adjustment history unreadable")
         return None
 
 
-def history_count(orders: Any, is_option: Any) -> int | None:
+def history_count(orders: Any, is_option: Any, part_exit_counts: bool = True) -> int | None:
     """``adjustment_history(...).totals.adjustments_used`` over the stored paper orders (REQ-156 AC-2; the one
     counter the history page uses). No adjustment yet -> 0; the history cannot be read -> None; closed-and-reopened
     legs are never counted by guess."""
-    history = _history(orders, is_option)
+    history = _history(orders, is_option, part_exit_counts)
     return None if history is None else history.totals.adjustments_used
 
 
@@ -462,6 +499,21 @@ def adjusted_since_entry(orders: Any, is_option: Any, *, real: bool) -> bool:
         elif any(order.kind == "exit" for order in batch):
             exited = True
     return exited
+
+
+async def part_exits_count(db: Any, user_ref: str) -> bool:
+    """ADR-358: does a part exit use up an adjustment for this user? Default (and unreadable): yes, as ADR-255."""
+    return await preferences_store.value_or_default(db, user_ref, PART_EXIT_COUNTS) != PART_EXIT_NOT_COUNTED
+
+
+async def counted_adjustments(db: Any, user_ref: str, orders: Any, is_option: Any) -> int | None:
+    """The adjustments used against the plan's maximum, by the owner's setting. It is read only when the history holds
+    a part exit that the answer depends on. ``history_count`` stays the basket number (rule memory, ADR-258)."""
+    baskets = history_count(orders, is_option)
+    without = history_count(orders, is_option, part_exit_counts=False)
+    if baskets is None or without == baskets or await part_exits_count(db, user_ref):
+        return baskets
+    return without
 
 
 class _GuardsUnreadable:
@@ -544,7 +596,8 @@ def chain_rows(listed: Iterable[Any], expiry: datetime.date, quotes: Mapping[str
                              None if q is None else q.bid, None if q is None else q.ask,
                              None if g is None else round_greek(g.delta), True, tradable, low_oi, blocked,
                              oi=oi_of(q, closed),
-                             health=None if q is None else q.health))  # ADR-241: the mid only on a live book
+                             health=None if q is None else q.health,  # ADR-241: the mid only on a live book
+                             lot=c.lot_size))
         ids[symbol] = iid
         if g is not None:
             leg_greeks[symbol] = g
@@ -884,7 +937,8 @@ async def read_market(tracked: Tracked, ctx: Any, *, extra_ids: Iterable[str] = 
                         regime=await regime_inputs.read_regime(position.underlying),  # ADR-280: margin, VIX, ADX
                         leg_decay_left=None if _today_close(expiry, now) is None else _decay_left(
                             ids, model.greeks, later_symbols if later is not None else {},
-                            later_model.greeks if later is not None else {}))
+                            later_model.greeks if later is not None else {}),
+                        future_lot=future_lot(provider, underlying, expiry))
 
 
 def _today_close(expiry: datetime.date, now: datetime.datetime) -> datetime.datetime | None:
@@ -936,6 +990,15 @@ def future_expiries(provider: Any, underlying: str) -> frozenset[datetime.date]:
     return frozenset(lc.contract.expiry for lc in provider.instrument_master()
                      if lc.contract.name == underlying and lc.contract.instrument_type not in _OPTION_TYPES
                      and lc.contract.expiry is not None)
+
+
+def future_lot(provider: Any, underlying: str, expiry: datetime.date) -> int | None:
+    """ADR-349: the lot size of the first listed future of ``underlying`` expiring on or after ``expiry`` (the
+    position's nearest); None = none listed, or a lot size that is not a positive number (never a stand-in)."""
+    first = min((c for lc in provider.instrument_master() if (c := lc.contract).name == underlying
+                 and c.instrument_type == "FUT" and c.expiry is not None and c.expiry >= expiry),
+                key=lambda c: c.expiry, default=None)
+    return None if first is None or first.lot_size < 1 else first.lot_size
 
 
 def _expiry_kind(provider: Any, underlying: str, expiry: datetime.date, listed: list, scn: Any) -> str:

@@ -109,7 +109,8 @@
             </dl>
             <div v-if="greeksOpen[g.id]" class="mt-2" :data-testid="`paper-greeks-${g.id}`">
               <p v-if="stale || !g.greeks" class="text-xs text-ink-muted" data-testid="paper-greeks-reason">{{ PAPER_NO_FIGURE }} {{ stale || quiet(g.greeksReason) ? '' : g.greeksReason }}</p>
-              <table v-else class="w-full text-left">
+              <div v-else class="overflow-x-auto" data-h-scroll>
+              <table class="w-full text-left">
                 <thead><tr><th>Instrument</th><th v-for="c in GREEK_COLUMNS" :key="c.key">{{ c.key === 'theta' && g.decayLeftToday ? DECAY_LEFT_TODAY_HEADING : c.label }}</th></tr></thead>
                 <tbody>
                   <tr v-for="l in g.greeks.legs" :key="l.contractId" data-testid="paper-greeks-leg">
@@ -122,6 +123,7 @@
                   </tr>
                 </tbody>
               </table>
+              </div>
               <p v-if="g.greeks && g.greeks.basis" class="mt-1 text-xs text-ink-muted" data-testid="paper-greeks-basis">{{ g.greeks.basis }}</p>
             </div>
             <p v-if="g.closedText" class="mt-1 font-semibold" data-testid="paper-closed-result">{{ g.closedText }}</p>
@@ -129,8 +131,10 @@
             <!-- ADR-311: the open legs with no price, named by the server; the totals above stay paused -->
             <p v-if="g.afterCloseText" class="mt-1 text-xs text-ink-muted" data-testid="paper-after-close">{{ g.afterCloseText }}</p>
             <p v-if="g.unpricedText" class="mt-1 text-xs text-ink-muted" data-testid="paper-unpriced">{{ g.unpricedText }}</p>
-            <div class="mt-2 flex gap-3">
-              <table v-if="g.positions.length || g.closed.length" class="w-full min-w-0 flex-1 text-left">
+            <!-- Phone (REQ-149 AC-3): the actions sit under the table, and only the table scrolls sideways, in its own box. -->
+            <div class="mt-2 flex flex-col gap-3 md:flex-row">
+              <div v-if="g.positions.length || g.closed.length" class="flex min-w-0 overflow-x-auto md:flex-1" data-h-scroll data-testid="paper-table-scroll">
+              <table class="w-full text-left">
                 <thead>
                   <tr><th class="w-6"><span class="sr-only">Select</span></th><th>Instrument</th><th>Lots</th><th>Avg / entry</th><th>LTP / exit</th><th>Booked</th><th>Unbooked</th><th>P&amp;L</th></tr>
                 </thead>
@@ -159,9 +163,10 @@
                   </tr>
                 </tbody>
               </table>
+              </div>
               <!-- D-C50 / Sensibull 090-092: the action column. No Convert To Real Trades (ADR-165). Add orders opens the builder on
                    the strategy, where its paper position is Drafts Mode (GC-TP step 3c). -->
-              <div class="flex w-36 shrink-0 flex-col gap-2" data-testid="paper-actions">
+              <div class="flex flex-wrap items-start gap-2 md:w-36 md:shrink-0 md:flex-col md:flex-nowrap md:items-stretch" data-testid="paper-actions">
                 <HeldNote :held="g.held" note-only />
                 <RouterLink :to="builderLink(g)" class="rounded border border-line px-2 py-1 text-center text-accent" data-testid="paper-open-builder">Open in Builder</RouterLink>
                 <RouterLink v-if="g.statusWord !== 'Completed'" :to="builderLink(g)" class="rounded border border-line px-2 py-1 text-center text-accent" data-testid="paper-add-orders">Add orders</RouterLink>
@@ -234,8 +239,8 @@ const compactReasons = (g) => {
   const keep = pausedOnce(out.map((o) => o.text))
   return out.filter((o) => !quiet(o.text)).filter((o, i) => keep.includes(o.text) && out.findIndex((x) => x.text === o.text) === i)
 }
-const props = defineProps({ compact: { type: Boolean, default: false }, headlineAbove: { type: Boolean, default: false }, exitOnlyFor: { type: String, default: null }, exitAlertId: { type: Number, default: null }, exitLeg: { type: Number, default: null }, noticeUp: { type: Boolean, default: false }, only: { type: String, default: null } })
-const emit = defineEmits(['summary', 'exit-closed', 'exit-done', 'exit-placed', 'exit-read-stored', 'exit-not-opened'])
+const props = defineProps({ compact: { type: Boolean, default: false }, headlineAbove: { type: Boolean, default: false }, exitOnlyFor: { type: String, default: null }, exitAlertId: { type: Number, default: null }, exitLeg: { type: [Number, Array], default: null }, noticeUp: { type: Boolean, default: false }, only: { type: String, default: null } })
+const emit = defineEmits(['summary', 'exit-closed', 'exit-done', 'exit-placed', 'exit-read-stored', 'exit-not-opened', 'watcher'])
 let exitForPending = props.exitOnlyFor
 // GC-TRACK1 k27: the OPEN leg count; an unreadable open_count shows nothing (never the total). "open" only when closed ones exist.
 const legsText = (g) => {
@@ -397,6 +402,10 @@ const exitGate = usePaperExit({ readFailed: errorParts, held: items, busy: () =>
 const loading = ref(true)
 const lastGoodAt = ref(null)
 const pausedNow = computed(() => pausedText(lastGoodAt.value))
+// ADR-340: the page says the line once, and only when this whole list is read (a failed or unreadable read, or a row that
+// cannot be read, may hide a trade nobody asked about)
+const listRead = computed(() => !loading.value && !errorParts.value && !stale.value && !!items.value && items.value.every((g) => g.readable))
+watch(() => [monitoring.asking.value, monitoring.watcherLine.value, listRead.value], ([asking, line, loaded]) => emit('watcher', { asking, line, loaded }), { immediate: true })
 const summary = computed(() => ({
   totalAfter: totals.value ? (quiet(totals.value.totalAfter.reason) ? { ...totals.value.totalAfter, reason: null } : totals.value.totalAfter) : null, // UX-A09: the page notice says it once
   held: heldTotals.value ? { totalAfter: quiet(heldTotals.value.totalAfter.reason) ? { ...heldTotals.value.totalAfter, reason: null } : heldTotals.value.totalAfter, closedNote: heldTotals.value.closedNote, leftOut: heldTotals.value.leftOut, storedAsOf: heldTotals.value.storedAsOf ?? null } : null,
@@ -540,7 +549,7 @@ function openStopsFromLink() {
 const cards = {} // the drawn card element of each group, by strategy id (a function ref)
 const scrollTo = ref(null) // the strategy id whose card is scrolled to once it is drawn
 watch(scrollTo, (id) => { if (id !== null) { cards[id]?.scrollIntoView?.({ block: 'start' }); scrollTo.value = null } }, { flush: 'post' })
-const isExitLeg = (contractId) => props.exitLeg === null || String(contractId) === String(props.exitLeg)
+const isExitLeg = (contractId) => props.exitLeg === null || [props.exitLeg].flat().map(String).includes(String(contractId))
 function openExitFromLink(id) {
   if (id === null) return // no new request: an earlier note stays until the user leaves
   linkedId.value = id

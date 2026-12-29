@@ -23,6 +23,7 @@ from ofo.errors.gate_slots import (
     Clock,
     ClockTime,
     ContractName,
+    ContractNames,
     ContractSymbol,
     DataHealthState,
     DataInputName,
@@ -1096,6 +1097,13 @@ _STRATEGY_DRAFT_TEMPLATES: tuple[MessageTemplate, ...] = (
           "No order was stored; a paper exit only closes what is open on the same contract.",
           "Placing these paper orders.",
           "Choose an exit on the opposite side that is no larger than the open quantity."),
+    # ADR-330 (71), new wording, pending owner read: a paper exit that would leave a sold option unprotected
+    _gate("paper_exit_leaves_sold_bare", _SV, 592,
+          "This exit would leave sold options without a bought option protecting them: {legs}.",
+          "No order was stored; your position is unchanged.",
+          "Placing these paper orders.",
+          "Exit those sold lots in the same order, or keep the bought lots until they are closed.",
+          {"legs": ContractNames}),
     _gate("paper_contract_not_tradable", _SV, 439,
           "A contract you chose is not a live contract (missing, expired, delisted, or its exchange token now "
           "belongs to another contract).",
@@ -1159,7 +1167,9 @@ _STRATEGY_DRAFT_TEMPLATES: tuple[MessageTemplate, ...] = (
     # GC-ICGUIDE g10 (audit C9; ADR-255): the plan's most adjustments, enforced when the orders are saved.
     _gate("paper_adjustment_limit", _SV, 505,
           "These orders open or add to a leg, and there is no room left: plan maximum of {limit} reached.",
-          "No order was stored; a partial exit counts as an adjustment, the entry does not.",
+          # ADR-358 (wording pending owner read): true for either answer to adjustments.part_exit_counts
+          "No order was stored; the entry is not an adjustment, and a partial exit is one unless your Preferences "
+          "say it is not.",
           "Placing these paper orders.",
           "Close or reduce legs instead, exit the whole strategy, or raise the plan's most adjustments, then place "
           "the orders again.",

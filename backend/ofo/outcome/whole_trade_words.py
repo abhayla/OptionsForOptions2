@@ -49,11 +49,13 @@ def closed_words(text: ExplanationText) -> WholeTradeWords:
     return WholeTradeWords(text, text, text, None, None, text)
 
 
-def _start(regions: Any, index: str, charges: Decimal | None) -> ExplanationText:
-    """Where the whole trade's P&L, booked in and the same ``charges`` off, is below zero (the breakevens beside it)."""
-    suffix, tail = ("", {}) if charges is None else ("_with_charges", {"charges": charges})
+def _start(regions: Any, index: str, charges: Decimal | None, exit_now: bool) -> ExplanationText:
+    """Where the whole trade's P&L, booked in and the same ``charges`` off, is below zero (the breakevens beside it).
+    ``exit_now``: it is the expiry day, so those charges are an exit's (ADR-366 proposed)."""
+    suffix, tail = (("", {}) if charges is None else
+                    ("_exit_now" if exit_now else "_with_charges", {"charges": charges}))
     if not regions:
-        return render_explanation("whole_start_never_with_charges" if tail else "summary_start_never", **tail)
+        return render_explanation(f"whole_start_never{suffix}" if tail else "summary_start_never", **tail)
     if regions == ((None, None),):
         return render_explanation(f"whole_start_everywhere{suffix}", **tail)
     if len(regions) == 1 and regions[0][:2] == (None, None):
@@ -65,8 +67,8 @@ def whole_trade_words(index: str,  # noqa: PLR0913 - the book, its terms, its fi
                       view: BookView, terms: Mapping[str, ContractTerms], got: BookExtremes,
                       charges: Decimal | None, *, exit_now: bool = False) -> WholeTradeWords:
     """``got`` = the book's maximums as shown, with ``charges`` inside them (None: before charges). ``view`` has at
-    least one open contract; a closed book uses :func:`closed_words`. ``exit_now``: the reply also serves the "If held
-    to expiry" pair (ADR-320 (2)), so ``got`` is the "If exited now" one and the Max Profit words say so."""
+    least one open contract; a closed book uses :func:`closed_words`. ``exit_now``: it is the trade's expiry day
+    (ADR-320 (2)), so ``got`` is the "If exited now" figures and the words say so."""
     if got.max_profit is None or got.max_loss is None or got.reason == MULTI_EXPIRY:
         ratio = reward_risk(None, None, single_expiry=False, charges_priced=charges is not None)
         return WholeTradeWords(render_explanation("summary_make_mixed_expiry"),
@@ -78,7 +80,7 @@ def whole_trade_words(index: str,  # noqa: PLR0913 - the book, its terms, its fi
     bought = any(p.net_quantity > 0 and terms[p.instrument_id].instrument is not Instrument.FUT for p in view.positions)
     stt = render_explanation("summary_lose_exercise_stt_note") if bought else None
     regions = book_breakevens(view, terms, charges or Decimal(0)).loss_regions
-    start = [_start(regions, index, charges), *([stt] if stt is not None and not regions else [])]
+    start = [_start(regions, index, charges, exit_now), *([stt] if stt is not None and not regions else [])]
     basis = render_explanation("whole_trade_booked", amount=view.booked)
 
     def said(*parts: ExplanationText) -> ExplanationText:
@@ -88,5 +90,5 @@ def whole_trade_words(index: str,  # noqa: PLR0913 - the book, its terms, its fi
     note = None if none is None else said(none)  # it stands alone on the cards (ADR-338 (1))
     ratio = reward_risk(top, loss, charges_priced=charges is not None, no_profit=note, placed_worst=worst)
     return WholeTradeWords(said(make_words(top, index, charges, got.max_profit_at_zero, exit_now=exit_now)),
-                           said(placed_lose_words(worst, index, charges, stt)),
+                           said(placed_lose_words(worst, index, charges, stt, exit_now=exit_now)),
                            said(*start), ratio.reward_risk, ratio.risk_reward, ratio.reason, note)

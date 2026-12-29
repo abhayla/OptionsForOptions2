@@ -39,6 +39,20 @@
             "title": "Exit Leg Closed",
             "type": "boolean"
           },
+          "exit_open_legs": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exit Open Legs"
+          },
           "fired_at": {
             "format": "date-time",
             "title": "Fired At",
@@ -1907,11 +1921,24 @@
         "additionalProperties": false,
         "properties": {
           "as_of": {
-            "format": "date-time",
-            "title": "As Of",
-            "type": "string"
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "As Of"
           },
           "as_of_text": {
+            "anyOf": [
+              {},
+              {
+                "type": "null"
+              }
+            ],
             "title": "As Of Text"
           },
           "limits": {
@@ -1921,6 +1948,25 @@
             },
             "title": "Limits",
             "type": "array"
+          },
+          "monitoring": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MonitoringOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "not_checked_text": {
+            "anyOf": [
+              {},
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Not Checked Text"
           },
           "paused": {
             "anyOf": [
@@ -1990,8 +2036,6 @@
         },
         "required": [
           "strategy_id",
-          "as_of",
-          "as_of_text",
           "strategy_type",
           "type_name",
           "playbook",
@@ -7783,10 +7827,20 @@
             },
             "title": "Strategies",
             "type": "array"
+          },
+          "watcher_line": {
+            "anyOf": [
+              {},
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Watcher Line"
           }
         },
         "required": [
-          "strategies"
+          "strategies",
+          "watcher_line"
         ],
         "title": "MonitoringListOut",
         "type": "object"
@@ -13177,11 +13231,24 @@
             "title": "Armed Heading"
           },
           "as_of": {
-            "format": "date-time",
-            "title": "As Of",
-            "type": "string"
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "As Of"
           },
           "as_of_text": {
+            "anyOf": [
+              {},
+              {
+                "type": "null"
+              }
+            ],
             "title": "As Of Text"
           },
           "lines": {
@@ -13191,6 +13258,16 @@
             "title": "Lines",
             "type": "array"
           },
+          "monitoring": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MonitoringOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "no_plan_text": {
             "anyOf": [
               {},
@@ -13199,6 +13276,15 @@
               }
             ],
             "title": "No Plan Text"
+          },
+          "not_checked_text": {
+            "anyOf": [
+              {},
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Not Checked Text"
           },
           "paused": {
             "anyOf": [
@@ -13650,6 +13736,24 @@
         "title": "PositionsOut",
         "type": "object"
       },
+      "PreferenceChoiceOut": {
+        "additionalProperties": false,
+        "properties": {
+          "value": {
+            "title": "Value",
+            "type": "string"
+          },
+          "words": {
+            "title": "Words"
+          }
+        },
+        "required": [
+          "value",
+          "words"
+        ],
+        "title": "PreferenceChoiceOut",
+        "type": "object"
+      },
       "PreferenceHistoryOut": {
         "additionalProperties": false,
         "properties": {
@@ -13683,6 +13787,13 @@
           "admin_default": {
             "title": "Admin Default",
             "type": "string"
+          },
+          "choices": {
+            "items": {
+              "$ref": "#/components/schemas/PreferenceChoiceOut"
+            },
+            "title": "Choices",
+            "type": "array"
           },
           "history": {
             "items": {
@@ -13757,7 +13868,8 @@
           "min",
           "max",
           "since",
-          "history"
+          "history",
+          "choices"
         ],
         "title": "PreferenceOut",
         "type": "object"
@@ -18914,7 +19026,8 @@
               "fired",
               "not_applicable",
               "not_computable",
-              "paused"
+              "paused",
+              "price_unseen"
             ],
             "title": "State",
             "type": "string"
@@ -23939,7 +24052,7 @@
     },
     "/paper/strategies/{strategy_id}/exit-risk": {
       "get": {
-        "description": "Read only, nothing stored. The WHOLE prepared basket (exits and entries) is judged on the legs after all of it.\nBad input is refused (422), an engine error is cannot_tell, never \"no\". When an exit price cannot be read the\nanswer is judged without any Max Loss figure (never a stand-in price) and shows none.",
+        "description": "The basket's risk (``_basket_risk``), and for a typed-in or sent position the sentence naming the sold lots it\nleaves with no bought option (ADR-330 (71)): added to what the risk answer already says, never in place of it.",
         "operationId": "paper_exit_risk_paper_strategies__strategy_id__exit_risk_get",
         "parameters": [
           {

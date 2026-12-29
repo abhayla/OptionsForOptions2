@@ -88,6 +88,16 @@ def test_a_ratio_with_a_common_factor_divides_by_the_gcd(provider):
     assert a is not None and abs(a - b) < Decimal("1e-6") * (1 + abs(a))
 
 
+def test_one_lot_each_of_a_75_and_a_65_lot_contract_weigh_the_same(provider):
+    """The weights count LOTS: by quantity (75 : 65) the total was 15 x the first leg plus 13 x the second."""
+    model = _model(provider, S54, lambda x: [dataclasses.replace(x[0], quantity=75, lot_size=75),
+                                             dataclasses.replace(x[1], quantity=65, lot_size=65)])
+    rows = _table_rows(model)
+    for col in GREEKS:
+        total = rows["TOTAL"].cell(col)
+        assert total.per_unit == rows["1"].cell(col).per_unit + rows["2"].cell(col).per_unit, col
+
+
 def test_one_leg_without_iv_makes_the_total_per_unit_absent_never_partial(provider):
     model = _model(provider, S54, lambda x: [x[0], dataclasses.replace(x[1], iv=None)])
     rows = _table_rows(model)
