@@ -5851,6 +5851,10 @@
     "sha256": "26bc30ac6f6aff97855bbc75112d36800db9f3419f89664d0b97f2ef5f3784b0",
     "reviewed": "pending owner read"
   },
+  "adjust_trigger_time_exit_after_close": {
+    "sha256": "45c867186aa9f520c620ba8eeef7ec7bbdeee4309764eeee2f0eeb5866b82a1c",
+    "reviewed": "pending owner read"
+  },
   "explanation:no_cover_call_side_future": {
     "sha256": "be2b719a2c0f073cc08a468e87b91fa54605e27939c33821432516e188417e44",
     "reviewed": "pending owner read"
