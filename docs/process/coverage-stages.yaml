@@ -957,6 +957,8 @@ issues:
   "#1033": S6.7  # exit watching reads wrong after the close; a 15:30 time exit shows as watched and never fires
   "#1035": S6.7  # the plan screen says a loss stop exists when none works
   "#1047": S6.7  # parked: paper order checks can refuse a protective buy and block exit all (PR 1014)
+  "#1049": S6.7  # filed tonight from the held position thread
+  "#1050": S6.7  # a stored plan of the wrong shape (direct database write only) can still fail the Positions list
 
 # Work items whose status is not done.
 work_items:
