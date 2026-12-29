@@ -408,3 +408,59 @@ async def test_no_refusal_sentence_on_paper_speaks_of_execution_or_a_zerodha_bas
     for reply in said:
         assert reply.status_code >= HTTPStatus.BAD_REQUEST, reply.text
         assert not re.search(r"Execution|Zerodha basket|cannot be sent to Zerodha", reply.text), reply.text
+
+
+# -- a roll after a lot revision keeps the old quantity (ADR-372: never worse off than without the check) -------------
+
+
+async def _revised_book(db, new_lot: int):
+    """A book opened at 65 units a leg, then the exchange's lot size changes to ``new_lot``."""
+    app, stored, *_ = await _setup(db)
+    async with _client(app) as c:
+        await _open_book(c, stored)
+    await db.execute(text("RESET ROLE"))
+    await db.execute(text("UPDATE public.broker_instruments SET lot_size=:l WHERE contract_id = ANY(:ids)"),
+                     {"l": new_lot, "ids": list(stored.saved.contract_ids)})
+    return app, stored
+
+
+def _roll(stored, leg: int) -> list[dict]:
+    """The whole held quantity of ``leg`` closed and opened again, in one basket."""
+    return [_reverse(stored, leg), _more(stored, leg)]
+
+
+@pytest.mark.parametrize("new_lot", [75, 50])
+@pytest.mark.parametrize("leg", [0, 1])
+async def test_lot_size_revised_a_roll_of_the_held_quantity_passes(db, new_lot, leg):
+    app, stored = await _revised_book(db, new_lot)
+    before = await _stored_rows(db, stored)
+    rolled = await _post(app, stored, _roll(stored, leg))
+    assert rolled.status_code == HTTPStatus.CREATED, rolled.text
+    assert await _stored_rows(db, stored) == before + 2
+
+
+async def test_lot_size_revised_one_exit_carries_only_one_opening_order_of_its_quantity(db):
+    app, stored = await _revised_book(db, 75)
+    before = await _stored_rows(db, stored)
+    for basket in ([_reverse(stored, 0), _more(stored, 0), _more(stored, 2)],  # a second odd order: nothing closed
+                   [_reverse(stored, 0), _more(stored, 0, 100)],  # not the quantity that was closed
+                   [_reverse(stored, 0), _more(stored, 1)]):  # the other side: not where the closed leg moved to
+        reply = await _post(app, stored, basket)
+        assert reply.status_code == UNPROCESSABLE, (basket, reply.text)
+        assert "not a whole number of lots" in reply.text
+    assert await _stored_rows(db, stored) == before
+
+
+# -- a position that already exists at the broker is recordable whatever its quantity ----------------------------------
+
+
+async def test_a_held_position_that_is_not_whole_lots_is_recorded_and_so_are_its_later_actions(db):
+    app, stored, *_ = await _setup(db)
+    await db.execute(text("RESET ROLE"))
+    await db.execute(text("UPDATE public.broker_instruments SET lot_size=75 WHERE contract_id = ANY(:ids)"),
+                     {"ids": list(stored.saved.contract_ids)})
+    entry = await _post(app, stored, _paper_body(stored)["orders"], held={"entry_at": "2026-10-07T10:00:00+05:30"})
+    assert entry.status_code == HTTPStatus.CREATED, entry.text
+    added = await _post(app, stored, [_more(stored, 0, 100) | {"price": "40.00"}])
+    assert added.status_code == HTTPStatus.CREATED, added.text
+    assert await _stored_rows(db, stored) == LEGS + 1

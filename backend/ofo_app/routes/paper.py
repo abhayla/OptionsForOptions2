@@ -1938,7 +1938,7 @@ async def _place_orders(  # noqa: C901, PLR0912, PLR0913, PLR0915
         book = await paper_limit.place_checked(
             db, user_ref, strategy_id, drafts, broker=answers,
             entry=entry, ctx=ctx, at=placed_at, reader=tracked_reader, rates=rates,
-            settings=settings, swept=swept)  # ADR-243: entry only if first fill; the size check is the door's (Lane K)
+            settings=settings, swept=swept, at_broker=held)  # ADR-243: entry only at a first fill; size is the door's
         # #774: a leg stop whose contract this basket closes (a move: exit A + add A') goes now, in this transaction,
         # exactly as the confirm list said; nothing is re-pointed (its premium level means another thing on A')
         cancelled = await _cancel_leaving_stops(db, strategy_id, book, armed_before, swept)
