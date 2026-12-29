@@ -20017,6 +20017,15 @@
           "label": {
             "title": "Label"
           },
+          "label_no_price": {
+            "anyOf": [
+              {},
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label No Price"
+          },
           "now": {
             "anyOf": [
               {
@@ -20027,6 +20036,15 @@
               }
             ],
             "title": "Now"
+          },
+          "now_at_text": {
+            "anyOf": [
+              {},
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Now At Text"
           },
           "reason": {
             "anyOf": [

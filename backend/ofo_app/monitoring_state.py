@@ -72,6 +72,50 @@ def key() -> str:
     return f"{feed_bus.KEY_PREFIX}:background:monitoring"
 
 
+#: a changed judged price alone rewrites a monitor's report no sooner than this
+PRICE_REFRESH_S: Final = 2
+
+
+@dataclass(frozen=True)
+class JudgedPrice:
+    """The price a monitor compared a stop's level with, the price's own time and when the monitor compared it."""
+    value: Decimal
+    at: datetime.datetime
+    judged_at: datetime.datetime
+
+
+class Claims(frozenset):
+    """The stops (trigger ids) a monitor claims, each with the price it judged by, when it has one (``price_of``)."""
+
+    _prices: dict[int, JudgedPrice]
+
+    def __new__(cls, stops: Iterable[int] = (), prices: Mapping[int, JudgedPrice] | None = None) -> Claims:
+        self = super().__new__(cls, stops)
+        self._prices = {i: p for i, p in (prices or {}).items() if i in self}
+        return self
+
+    def price_of(self, trigger_id: int) -> JudgedPrice | None:
+        return self._prices.get(trigger_id)
+
+
+def _price_body(p: JudgedPrice) -> dict[str, str]:
+    return {"value": str(p.value), "at": _aware(p.at).isoformat(), "judged": _aware(p.judged_at).isoformat()}
+
+
+def _price_from(body: Any) -> JudgedPrice | None:
+    """One stored judged price, or None when it is not exactly our shape (the stop then shows no price)."""
+    if not isinstance(body, dict) or not isinstance(body.get("value"), str):
+        return None
+    try:
+        value = Decimal(body["value"])
+    except (InvalidOperation, ValueError):
+        return None
+    at, judged = _time(body.get("at")), _time(body.get("judged"))
+    if at is None or judged is None or not value.is_finite() or not 0 < value < MAX_READING_VALUE:
+        return None
+    return JudgedPrice(value, at, judged)
+
+
 @dataclass(frozen=True)
 class Entry:
     """One strategy's monitoring answer. ``since`` None = not known (a worker that is down says nothing of when)."""
@@ -363,7 +407,7 @@ async def _with_index_exits(client: Any, answers: dict[int, Entry], now: datetim
     return out
 
 
-async def read_judged_stops(client: Any, now: datetime.datetime) -> frozenset[int] | None:
+async def read_judged_stops(client: Any, now: datetime.datetime) -> Claims | None:
     """The stops (trigger ids) a monitor's own report says are being judged now: a POSITIVE claim per stop, whatever
     the worker says (one stop of a trade can be judged while another has no price). Never raises. No report, one nobody
     renewed within ``WATCH_FRESH_S`` or one naming no stops claims nothing (the empty set); one that cannot be read is
@@ -371,11 +415,21 @@ async def read_judged_stops(client: Any, now: datetime.datetime) -> frozenset[in
     try:
         raw = await read_exits_raw(client)
         if raw is None:
-            return frozenset()
+            return Claims()
         slots = _slots(json.loads(raw))
         if slots is None:
             return None
-        return frozenset(int(i) for sl in slots.values() if _fresh_claim(sl, now) for i in sl["stops"])
+        stops: set[int] = set()
+        prices: dict[int, JudgedPrice] = {}
+        for sl in slots.values():
+            if not _fresh_claim(sl, now):
+                continue
+            for i in (int(x) for x in sl["stops"]):
+                stops.add(i)
+                found = _price_from(sl["prices"].get(str(i)))
+                if found is not None and (i not in prices or found.judged_at > prices[i].judged_at):
+                    prices[i] = found  # two monitors: the one that compared last
+        return Claims(stops, prices)
     except Exception as exc:  # noqa: BLE001 - a report that cannot be read claims nothing (fail closed)
         log.warning("monitoring state: the index-exit report could not be read: %s", type(exc).__name__)
         return None
@@ -569,7 +623,8 @@ def _slots(body: Any) -> dict[str, dict[str, Any]] | None:
             # (the caller fails closed: ``state_unreadable``); the next write of a live monitor removes it
         stops = slot.get("stops")  # a slot with no list of stops claims no stop (fail closed)
         out[str(owner)] = {"at": at, "not_run": slot["not_run"], "watching": slot["watching"],
-                           "stops": stops if isinstance(stops, list) else []}
+                           "stops": stops if isinstance(stops, list) else [],
+                           "prices": slot["prices"] if isinstance(slot.get("prices"), dict) else {}}
     return out
 
 
@@ -624,18 +679,27 @@ class ExitsPublisher:
         self.owner = owner or uuid.uuid4().hex
         self._written: str | None = None
         self._written_at: datetime.datetime | None = None
+        self._prices_written: dict[str, dict[str, str]] = {}
 
     async def publish(self, watching: Iterable[int], not_run: Mapping[int, str], now: datetime.datetime, *,
                       stops: Iterable[int] = ()) -> bool:
-        """``watching`` / ``not_run``: strategies; ``stops``: the trigger ids judged, one by one."""
+        """``watching`` / ``not_run``: strategies; ``stops``: the trigger ids judged, one by one (``Claims``: each with
+        the price it was judged by; a plain list: no price is reported)."""
         if self._client is None:
             return False
         slot = json.loads(encode_exits(not_run, now))
         slot["watching"] = sorted(set(watching) - set(not_run))
         slot["stops"] = sorted(set(stops))
+        price_of = getattr(stops, "price_of", None)
+        prices = {} if price_of is None else {str(i): _price_body(p) for i in slot["stops"]
+                                              if (p := price_of(i)) is not None}
+        if prices:
+            slot["prices"] = prices
         fingerprint = json.dumps([slot["not_run"], slot["watching"], slot["stops"]])
         due = self._written_at is None or (now - self._written_at).total_seconds() >= REFRESH_S
-        if fingerprint == self._written and not due:
+        moved = prices != self._prices_written and self._written_at is not None \
+            and (now - self._written_at).total_seconds() >= PRICE_REFRESH_S
+        if fingerprint == self._written and not due and not moved:
             return False
         try:
             kept = False
@@ -657,7 +721,7 @@ class ExitsPublisher:
         if not kept:  # a store that never kept the slot: not recorded as written, so the next pass writes again
             log.warning("paper monitor: the index-exit report lost this monitor's slot %d times", WRITE_TRIES)
             return False
-        self._written, self._written_at = fingerprint, now
+        self._written, self._written_at, self._prices_written = fingerprint, now, prices
         return True
 
     async def _write_field(self, slot: dict[str, Any], now: datetime.datetime) -> bool:
