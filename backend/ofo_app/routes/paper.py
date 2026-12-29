@@ -64,6 +64,7 @@ from ofo.engine.extremes_charges import (
     open_round_trip_charges,
     sum_after_charges,
     sum_booked_after,
+    sum_or_none,
 )
 from ofo.engine.legs import Action, Instrument, Leg
 from ofo.engine.position import round_greek_total
@@ -1529,8 +1530,7 @@ def _after_total(strategies: Sequence[dict]) -> dict:
     absent strategy's reason, never partial."""
     got = sum_after_charges([BookAfterCharges(s["total"], s["total_after"], s["charges_paid"], s["charges_to_close"],
                                               s["after_charges_reason"]) for s in strategies])
-    unbooked = None if any(s["unbooked_after"] is None for s in strategies) else sum(
-        (Decimal(s["unbooked_after"]) for s in strategies), Decimal(0))  # never a partial sum
+    unbooked = sum_or_none([None if s["unbooked_after"] is None else Decimal(s["unbooked_after"]) for s in strategies])
     booked, booked_why = sum_booked_after([
         (None if s["booked_after"] is None else Decimal(s["booked_after"]),
          s.get("booked_after_reason") or s["after_charges_reason"]) for s in strategies])

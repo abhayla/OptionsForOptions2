@@ -23,9 +23,10 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 from decimal import ROUND_HALF_UP, Decimal
 
-from ofo.engine.position import round_greek, round_greek_total
+from ofo.engine.adjust_money import sum_amounts
+from ofo.engine.legs import Action
+from ofo.engine.position import round_greek, round_greek_total, signed_position
 
-_SIGN = {"BUY": Decimal(1), "SELL": Decimal(-1)}
 FUTURE_DELTA = Decimal(1)  # an index future moves one point per index point
 
 
@@ -83,11 +84,12 @@ def figures(legs: Sequence[LegDelta], atm_ce: AtmOption | None, atm_pe: AtmOptio
                 *(() if future_lot is None else (future_lot,))):
         if lot < 1:
             raise ValueError(f"a lot size must be at least 1, not {lot}")
-    net = Decimal(0)
+    rows: list[Decimal] = []
     for leg in legs:
         if leg.delta is None:
             return NotKnown(leg.ref)
-        net += _SIGN[leg.side] * leg.lots * leg.lot * leg.delta
+        rows.append(signed_position(leg.delta, Action(leg.side), leg.lots * leg.lot))
+    net = sum_amounts(rows)  # ADR-008: the engine signs and sums
     need = -net
     option_type = "CE" if round_greek_total(need) >= 0 else "PE"  # a net shown as 0 is 0, whatever its float remainder
     atm = atm_ce if option_type == "CE" else atm_pe

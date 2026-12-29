@@ -749,9 +749,7 @@ def _t14(c: _Ctx) -> Hit:
         raise _Missing(g.reason or GAMMA_UNKNOWN)
     margin = t14_margin(c.state.margin, c.state.margin_unreadable)
     worst = min(g.up, g.down)
-    with localcontext(_EXACT):
-        num = -worst * _HUNDRED
-    return _compare(c, "T-14", num, margin)
+    return _compare(c, "T-14", *ratios.loss_pct_pair(worst, margin))
 
 
 # ---- ADR-280: the 12 new iron condor triggers -------------------------------------------------------------------
@@ -890,14 +888,14 @@ def _t14t(c: _Ctx) -> Hit:
     left = _need(c.state.premium_left, "premium_left")
     if left <= 0:
         raise _Missing(f"{P}no_premium_left")
-    return _compare(c, "T-14t", total.theta * _HUNDRED, left)
+    return _compare(c, "T-14t", *ratios.pct_pair(total.theta, left))
 
 
 def _t14v(c: _Ctx) -> Hit:
     """ADR-280 (9): the loss a +1 volatility point would cause (max(-vega in rupees, 0)) x 100 / max profit."""
     total = _held_total(c)
     max_profit = _finite(c.state.max_profit, "max_profit")
-    return _compare(c, "T-14v", max(-total.vega, Decimal(0)) * _HUNDRED, max_profit)
+    return _compare(c, "T-14v", *ratios.pct_pair(ratios.loss_amount(total.vega), max_profit))
 
 
 def _t15(c: _Ctx) -> Hit:
@@ -1235,7 +1233,7 @@ def _credit_outcome(state: StrategyState, why: str | None) -> list[_Outcome]:
         return [_Outcome(rid, rid, reason=sl.not_checked_code(line.reason))]
     if state.pnl is None:
         return [_Outcome(rid, rid, reason=f"{P}missing_pnl")]
-    loss = max(-state.pnl, Decimal(0))
+    loss = ratios.loss_amount(state.pnl)
     fired = loss >= line.amount
     return [_Outcome(rid, rid, (Hit(rid, loss, line.amount, "ge", fired),), fired=fired)]
 

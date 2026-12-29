@@ -76,11 +76,14 @@ from ofo.engine.model import (
 from ofo.engine.money_summary import net_price_per_unit
 from ofo.engine.position import (
     FUTURES_PER_UNIT_GREEKS,
+    PositionTotal,
     contract_value,
     percent_of_entry_value,
     percent_of_max_loss,
     position_greeks,
-    round_greek,
+    position_total,
+    round_greek_total,
+    settled,
     signed_position,
 )
 from ofo.engine.strategy import PriceBasis, net_premium
@@ -250,12 +253,15 @@ def _greek_cell(position_value: Decimal | None, vendor: Decimal | None, per_unit
                 reason: str | None, *, places: int = 2, unrounded: Decimal | None = None) -> Cell:
     """A Greek cell. ``display`` / ``per_unit_display`` are the texts the browser prints, at ``places`` decimals
     (delta, theta, vega 2; gamma 4; REQ-084 AC-8, Sensibull sb-05); the position text is made from the UNROUNDED
-    position value when given, so it is rounded once."""
+    position value when given, so it is rounded once. A position figure that is zero (the engine's ``settled``) reads
+    zero, and so does its per-unit text."""
+    shown = position_value if unrounded is None else unrounded
+    if shown is not None and settled(shown) == 0:
+        shown, per_unit_value = Decimal(0), None if per_unit_value is None else Decimal(0)
     per_unit_text = None if per_unit_value is None else _display_number(per_unit_value, places)
-    if position_value is None:
+    if position_value is None or shown is None:
         return Cell(None, _dash(), CellKind.GREEK, reason=reason or _r("not_available"), vendor=vendor,
                     per_unit=per_unit_value, per_unit_display=per_unit_text)
-    shown = position_value if unrounded is None else unrounded
     return Cell(position_value, _display_number(shown, places), CellKind.GREEK,
                 vendor=vendor, per_unit=per_unit_value, per_unit_display=per_unit_text)
 
@@ -315,7 +321,7 @@ def _decay_cell(unit: Decimal | None, reason: ExplanationText | None, action: Ac
     if unit is None or action is None:
         return _greek_cell(None, None, None, reason, places=2)
     raw = signed_position(unit, action, quantity)
-    return _greek_cell(round_greek(raw), None, signed_position(unit, action, 1), None, places=2, unrounded=raw)
+    return _greek_cell(round_greek_total(raw), None, signed_position(unit, action, 1), None, places=2, unrounded=raw)
 
 
 def _iv_cell(leg: LegInput) -> Cell:
@@ -347,7 +353,7 @@ def _leg_row(index: int, leg: LegInput, inputs: ModelInputs, level_columns: Sequ
 
     per_unit, greek_reason = _leg_per_unit_greeks(leg, inputs, supplied)
     raw_position = position_greeks(per_unit, core.action, core.quantity) if per_unit is not None else None
-    position = (Greeks(*(round_greek(v) for v in (raw_position.delta, raw_position.gamma, raw_position.theta,
+    position = (Greeks(*(round_greek_total(v) for v in (raw_position.delta, raw_position.gamma, raw_position.theta,
                                                      raw_position.vega))) if raw_position is not None else None)
     # GC-UI F-2: the per-unit figure a cell carries is the leg's SIGNED one (quantity 1), so per_unit x quantity
     # equals the per-position value, sign included; the unsigned ``per_unit`` stays for the position maths above.
@@ -452,27 +458,18 @@ def _total_row(inputs: ModelInputs, level_set: LevelSet | None, scenario: Scenar
         unrealized = None
 
     # Round-3 fix: sum the UNROUNDED position Greeks across legs, round ONCE at the end (no round-then-scale).
-    raw_totals: dict[str, Decimal] = {"delta": Decimal(0), "gamma": Decimal(0), "theta": Decimal(0),
-                                       "vega": Decimal(0)}
-    unit_totals: dict[str, Decimal] = {name: Decimal(0) for name in raw_totals}  # GC-UI T-1: per-unit, lot-weighted
-    weights = _lot_weights(legs)
-    every_leg_has_greeks = True
-    for leg, weight, given in zip(legs, weights, supplied, strict=True):
-        per_unit, _reason = _leg_per_unit_greeks(leg, inputs, given)
-        if per_unit is None:
-            every_leg_has_greeks = False
-            break
-        raw_position = position_greeks(per_unit, leg.action, leg.quantity)
-        signed_unit = position_greeks(per_unit, leg.action, 1)  # already carries the side's sign: not negated again
-        for name in raw_totals:
-            raw_totals[name] += getattr(raw_position, name)
-            unit_totals[name] += weight * getattr(signed_unit, name)
-    if not every_leg_has_greeks:
-        greek_values: dict[str, Decimal | None] = {name: None for name in raw_totals}
-        greek_reason = _r("not_all_iv")
-    else:
-        greek_values = {name: round_greek(value) for name, value in raw_totals.items()}
-        greek_reason = None
+    per_units = [_leg_per_unit_greeks(leg, inputs, given)[0] for leg, given in zip(legs, supplied, strict=True)]
+    every_leg_has_greeks = all(g is not None for g in per_units)
+    totals: dict[str, PositionTotal] = {}
+    if every_leg_has_greeks:
+        weights = _lot_weights(legs)
+        totals = {name: position_total([(getattr(g, name), leg.action, leg.quantity, weight)
+                                        for g, leg, weight in zip(per_units, legs, weights, strict=True)])
+                  for name in ("delta", "gamma", "theta", "vega")}
+
+    def greek_total(name: str, places: int) -> Cell:
+        return _total_cell(totals[name], places) if every_leg_has_greeks else _greek_cell(
+            None, None, None, _r("not_all_iv"), places=places)
 
     cells: dict[object, Cell] = {
         ColumnId.LEG: _text(None),
@@ -488,16 +485,11 @@ def _total_row(inputs: ModelInputs, level_set: LevelSet | None, scenario: Scenar
         ColumnId.UNREALIZED_PNL: _money(unrealized, ltp_reason),
         ColumnId.PNL_PERCENT: _total_pnl_percent_cell(inputs, unrealized),
         ColumnId.IV: _text(None),
-        ColumnId.DELTA: _greek_cell(greek_values["delta"], None, unit_totals["delta"] if every_leg_has_greeks else None, greek_reason, places=2,  # noqa: E501 - long line kept whole
-                                    unrounded=None if not every_leg_has_greeks else raw_totals["delta"]),
-        ColumnId.GAMMA: _greek_cell(greek_values["gamma"], None, unit_totals["gamma"] if every_leg_has_greeks else None, greek_reason, places=4,  # noqa: E501 - long line kept whole
-                                    unrounded=None if not every_leg_has_greeks else raw_totals["gamma"]),
+        ColumnId.DELTA: greek_total("delta", 2),
+        ColumnId.GAMMA: greek_total("gamma", 4),
         ColumnId.THETA: (_total_decay_cell(legs, inputs, None, _leg_unit_left_today)  # D-12: expiry day
-                         if expiry_day_close(inputs) is not None else
-                         _greek_cell(greek_values["theta"], None, unit_totals["theta"] if every_leg_has_greeks else None, greek_reason, places=2,  # noqa: E501 - long line kept whole
-                                     unrounded=None if not every_leg_has_greeks else raw_totals["theta"])),
-        ColumnId.VEGA: _greek_cell(greek_values["vega"], None, unit_totals["vega"] if every_leg_has_greeks else None, greek_reason, places=2,  # noqa: E501 - long line kept whole
-                                    unrounded=None if not every_leg_has_greeks else raw_totals["vega"]),
+                         if expiry_day_close(inputs) is not None else greek_total("theta", 2)),
+        ColumnId.VEGA: greek_total("vega", 2),
         ColumnId.DECAY: _total_decay_cell(legs, inputs, decay_until),
     }
     for i, level in enumerate(level_columns):
@@ -532,20 +524,24 @@ def _lot_weights(legs: Sequence[LegInput]) -> list[int]:
     return [n // divisor if divisor else 1 for n in counts]
 
 
+def _total_cell(total: PositionTotal, places: int) -> Cell:
+    """A TOTAL Greek or Decay cell from the engine's sums (ADR-008)."""
+    return _greek_cell(round_greek_total(total.position), None, total.per_unit, None, places=places,
+                       unrounded=total.position)
+
+
 def _total_decay_cell(legs: Sequence[LegInput], inputs: ModelInputs, until: datetime.datetime | None,
                       unit_of=None) -> Cell:
     """TOTAL Decay: the sum of the legs' UNROUNDED position Decay, rounded once; absent when any leg's is absent
     (never a partial sum): "not every leg has an implied volatility", or no next open."""
-    raw = Decimal(0)
-    per_unit_total = Decimal(0)
+    rows: list[tuple[Decimal, Action, int, int]] = []
     for leg, weight in zip(legs, _lot_weights(legs), strict=True):
         unit, reason = (unit_of or _leg_unit_decay)(leg, inputs, until)
         if unit is None:
             return _greek_cell(None, None, None, _r("not_all_iv") if until is not None or unit_of else reason,
                                places=2)
-        raw += signed_position(unit, leg.action, leg.quantity)
-        per_unit_total += weight * signed_position(unit, leg.action, 1)
-    return _greek_cell(round_greek(raw), None, per_unit_total, None, places=2, unrounded=raw)
+        rows.append((unit, leg.action, leg.quantity, weight))
+    return _total_cell(position_total(rows), 2)
 
 
 def _checked_leg_greeks(inputs: ModelInputs, leg_greeks: Sequence[Greeks | None] | None) -> list[Greeks | None]:
