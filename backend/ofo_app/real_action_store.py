@@ -206,20 +206,40 @@ class RecordOut(ApiModel):
     text: CatalogueText  # the record's one line, e.g. "Exit stored 10:05 at 39.15. Not sent to Zerodha. ..."
 
 
+def _over_exits(rec: StoredRecord, mine: Mapping[int, int]) -> set[int]:
+    """The contracts an ``exit`` record takes MORE of than the user's count shows open (something still open)."""
+    if rec.action != "exit":
+        return set()
+    asked: dict[int, int] = {}
+    for leg in rec.legs:
+        asked[leg.contract_id] = asked.get(leg.contract_id, 0) + leg.quantity
+    return {cid for cid, units in asked.items() if units > mine.get(cid, 0) > 0}
+
+
 def open_quantities(base: Mapping[int, tuple[str, int]], records: Sequence[StoredRecord]) -> dict[int, tuple[str, int]]:
     """THE "still open" rule of a REAL position (review blockers, 29 Nov; ADR-330 (73)), pure: contract id -> (the side
     that closes it, the units still open), for every contract with units left. ``base`` is the position as the app last
     read it (``still_open`` builds it). Every ``exit`` and every ``stop_fired`` record takes its units off (never below
-    zero); every ``add`` and ``open`` puts its units on; an armed ``stop`` record changes nothing. The door and the
-    worker both ask this, so a stop never disagrees with an exit."""
+    zero); an ``exit`` of MORE than is open takes nothing off (the broker holds something the records do not: the leg
+    and its stops stay until an exit of what is open is recorded). "More than is open" is judged on the USER's count
+    (exits, adds and opens, no ``stop_fired``), over all of one record's rows of a contract together. Every
+    ``add`` and ``open`` puts its units on; an armed ``stop`` record changes nothing. The door and the worker both ask
+    this, so a stop never disagrees with an exit."""
     left = {cid: [side, units] for cid, (side, units) in base.items()}
+    mine = {cid: units for cid, (_, units) in base.items()}
     for rec in records:
+        over = _over_exits(rec, mine)
         for leg in rec.legs:
+            if leg.contract_id in over:
+                continue  # issue 1049: more than is open does not match the records, so nothing is taken off
             if rec.action in ("exit", "stop_fired") and leg.contract_id in left:
                 left[leg.contract_id][1] = max(0, left[leg.contract_id][1] - leg.quantity)
+                if rec.action == "exit":
+                    mine[leg.contract_id] = max(0, mine[leg.contract_id] - leg.quantity)
             elif rec.action in ("add", "open"):
                 entry = left.setdefault(leg.contract_id, [closing_side(leg.side), 0])
                 entry[1] += leg.quantity
+                mine[leg.contract_id] = mine.get(leg.contract_id, 0) + leg.quantity
     return {cid: (side, units) for cid, (side, units) in left.items() if units > 0}
 
 

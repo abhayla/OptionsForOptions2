@@ -6206,5 +6206,9 @@
   "paper_exit_open_flipped": {
     "sha256": "c29084d5b5a3c15e526a3b2cc622cf08101bef36a28b064f33e6c8791e5ab174",
     "reviewed": "pending owner read"
+  },
+  "explanation:exit_record_more_than_open": {
+    "sha256": "164c3afb220c344a39354a83bb69181a827b5d23d82caab810921f3d52e45f76",
+    "reviewed": "pending owner read"
   }
 }
