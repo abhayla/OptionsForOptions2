@@ -45,8 +45,6 @@ from ofo.tracking.orderbook import net_positions
 from ofo.tracking.paper_alert import ALERT_BODY_TEMPLATES, STOP_LINE_TEMPLATES, alert_body, stop_reason_at
 
 # may_act.market_open is the ONE market-open rule (#740); the settings-reader guard names this file by line number
-from sqlalchemy import text as sa_text
-
 from ofo_app import actionable_alerts, may_act, monitoring_state, paper_exit, paper_store, tracked_contracts
 from ofo_app import paper_trigger_store as triggers
 from ofo_app.live_push import LiveFeed
@@ -103,8 +101,6 @@ def exit_not_run_rule(trigger_id: int) -> str:
     message only when no stored row of this id falls in the India day of the tick, so a restart cannot repeat it."""
     return f"info:exit_not_run:{trigger_id}"
 
-#: ADR-353: the armed triggers that already wrote orders (unique per trigger and contract, migration 0028)
-_PART_DONE: Final = sa_text("SELECT DISTINCT trigger_id FROM public.paper_orders WHERE trigger_id = ANY(:ids)")
 #: #777 (REQ-100 AC-18, no tight retry): an "exit could not run" message whose write did not succeed is tried again no
 #: sooner than this
 TELL_RETRY_SECONDS: Final = 60.0
@@ -304,7 +300,7 @@ class PaperMonitor:
             self._retry_at = {k: v for k, v in self._retry_at.items() if k in live_ids}
             self._blocked &= live_ids
             # ADR-353: an armed exit that already wrote orders is part-done (read from the book, so a restart knows)
-            self._started = set((await session.execute(_PART_DONE, {"ids": sorted(live_ids)})).scalars())
+            self._started = await triggers.part_done(session, sorted(live_ids))
             self._resubscribe(feed, sorted(set(watch) | extra))
             # hotfix 27 Nov (DB pool 2 on the PC): the hold's two reads use THIS session, not a second checkout
             await self._reload_hold(feed, found, session)  # AFTER the stop watch: a failed hold never unwatches a stop
