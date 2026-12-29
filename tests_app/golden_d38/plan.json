@@ -29,6 +29,7 @@
  },
  "plan": {
   "accepted_at": "<the clock of the run>",
+  "adjusted_line": null,
   "changed": [],
   "max_adjustments": 2,
   "playbook_id": 3,
