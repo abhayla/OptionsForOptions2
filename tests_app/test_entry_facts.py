@@ -65,16 +65,16 @@ def _delta(strike: int, typ: str) -> D:
 
 
 def _chain() -> list[ChainRow]:
-    return [ChainRow(D(k), t, EXPIRY, f"NIFTY{k}{t}", D("10.00"), D("9.95"), D("10.05"), _delta(k, t))
+    return [ChainRow(D(k), t, EXPIRY, f"NIFTY{k}{t}", D("10.00"), D("9.95"), D("10.05"), _delta(k, t), lot=65)
             for k in range(22000, 24601, 50) for t in ("CE", "PE")]
 
 
 def _condor() -> Position:
-    legs = (PositionLeg("BUY", "PE", D("22500"), EXPIRY, 1, D("5"), "p1"),
-            PositionLeg("SELL", "PE", D("22700"), EXPIRY, 1, D("20"), "p2"),
-            PositionLeg("SELL", "CE", D("23400"), EXPIRY, 1, D("20"), "c1"),
-            PositionLeg("BUY", "CE", D("23600"), EXPIRY, 1, D("5"), "c2"))
-    return Position("NIFTY", 65, "weekly", datetime.date(2026, 11, 5), legs)
+    legs = (PositionLeg("BUY", "PE", D("22500"), EXPIRY, 1, D("5"), "p1", lot=65),
+            PositionLeg("SELL", "PE", D("22700"), EXPIRY, 1, D("20"), "p2", lot=65),
+            PositionLeg("SELL", "CE", D("23400"), EXPIRY, 1, D("20"), "c1", lot=65),
+            PositionLeg("BUY", "CE", D("23600"), EXPIRY, 1, D("5"), "c2", lot=65))
+    return Position("NIFTY", "weekly", datetime.date(2026, 11, 5), legs)
 
 
 def _cfg(basis):

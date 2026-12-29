@@ -12,7 +12,7 @@ EXPIRY = datetime.date(2026, 11, 3)
 
 
 def _builder(limit: str) -> ap._Builder:
-    position = ap.Position("NIFTY", 65, "weekly", datetime.date(2026, 11, 2), ())
+    position = ap.Position("NIFTY", "weekly", datetime.date(2026, 11, 2), ())
     limits = liquidity.limits_from_guards({"roll_debit_limit": limit})
     return ap._Builder(position, (), D("23000"), None, object(), limits, None)  # type: ignore[arg-type]
 

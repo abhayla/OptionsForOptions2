@@ -42,9 +42,10 @@ def _market(ivs: bool = True) -> SimpleNamespace:
 
 def _tracked() -> SimpleNamespace:
     legs = tuple(SimpleNamespace(tradingsymbol=x["tradingsymbol"], side=x["side"], type=x["type"],
-                                 strike=D(x["strike"]), expiry=EXPIRY, lots=x["lots"], entry=D(x["entry"]))
+                                 strike=D(x["strike"]), expiry=EXPIRY, lots=x["lots"], entry=D(x["entry"]),
+                                 units=x["lots"] * SC["lot"])
                  for x in SC["position"]["legs"])
-    return SimpleNamespace(position=SimpleNamespace(underlying="NIFTY", lot=SC["lot"], legs=legs), booked=D("0"))
+    return SimpleNamespace(position=SimpleNamespace(underlying="NIFTY", legs=legs), booked=D("0"))
 
 
 @pytest.fixture

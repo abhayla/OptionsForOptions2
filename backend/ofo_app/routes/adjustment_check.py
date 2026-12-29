@@ -267,11 +267,10 @@ def _figures(rules: list[tuple[pe.RuleValue, tuple[pe.Hit, ...]]]) -> _Figures:
     return out
 
 
-def _quiet_line(  # noqa: PLR0911, PLR0913 - one answer per figure kind
+def _quiet_member(  # noqa: PLR0911, PLR0913 - one answer per figure kind
         rule_id: str, hit: pe.Hit, body: Mapping | None, cheapest: tuple[str, Decimal, int] | None,
                 expiry: datetime.date | None, figures: _Figures) -> Any:
-    """One compared member in its own neutral words (``QUIET_RULE_TEXT``), never the fired sentence. None = no quiet
-    wording for this trigger type, or a figure that cannot be stated: the rule is not listed (fail closed)."""
+    """One compared member's figures in its own neutral words (``QUIET_RULE_TEXT``), never the fired sentence."""
     key = check.quiet_key(hit.trigger_id)
     words = QUIET_RULE_TEXT.get(key)
     if words is None:
@@ -288,6 +287,10 @@ def _quiet_line(  # noqa: PLR0911, PLR0913 - one answer per figure kind
         if n is None or figure is None:
             return None
         value, limit = figure[0], figure[1][(hit.cmp, n[1], hit.fired)]
+        if hit.beyond is not None and hit.beyond[0] in ("CE", "PE"):  # no distance is left to state
+            return render_explanation(
+                quiet_template_id(key, f"{hit.cmp}_beyond_{hit.beyond[0].lower()}"), strike=hit.beyond[1],
+                points=hit.beyond[2], limit=str(limit))
         if words[1] == "count":
             return render_explanation(quiet_template_id(key, hit.cmp), value=int(value), limit=int(limit))
         if words[1] == "rupees":
@@ -301,6 +304,26 @@ def _quiet_line(  # noqa: PLR0911, PLR0913 - one answer per figure kind
         return render_explanation(quiet_template_id(key, f"{hit.cmp}_cost"), **slots, cost=cheapest[1])
     except (TypeError, ValueError, ArithmeticError):  # a figure a slot refuses: not listed, never a 500
         return None
+
+
+def _quiet_line(  # noqa: PLR0913 - passed on to _quiet_member
+        rule_id: str, hit: pe.Hit, body: Mapping | None, cheapest: tuple[str, Decimal, int] | None,
+        expiry: datetime.date | None, figures: _Figures) -> Any:
+    """The member's quiet line, with what its hit says beside the figures (ADR-268 (1) delta taken as 1, D-58 the side
+    of the nearest sold strike). None = no quiet wording for this trigger type, or a figure or note that cannot be
+    stated: the rule is not listed (fail closed)."""
+    line = _quiet_member(rule_id, hit, body, cheapest, expiry, figures)
+    if line is None:
+        return None
+    try:
+        if hit.beyond is not None and hit.beyond[0] == pe.DELTA_TAKEN:
+            return render_explanation("adjust_condition_line_delta_taken", line=line)
+        if hit.beyond is None and hit.side in ("CE", "PE"):
+            return render_explanation("adjust_quiet_side_put" if hit.side == "PE" else "adjust_quiet_side_call",
+                                      line=line)
+    except (TypeError, ValueError):  # a line the slot refuses: not listed, never a line that says less
+        return None
+    return line
 
 
 def watched_out(ev: pe.Evaluation, results: Any, body: Mapping | None,

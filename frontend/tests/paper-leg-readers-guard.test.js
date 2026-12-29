@@ -86,7 +86,8 @@ export function problems(map) {
   const lib = map['src/lib/chartCard.js'] ?? ''
   if (!/paperLegs\?\.get\(/.test(lib) || !/if \(!paperLegs\) return rows/.test(lib)) out.push('compactRows does not read paperLegs')
   const card = map['src/components/strategy/ChartCard.vue'] ?? ''
-  if (!/compactRows\(props\.table,\s*props\.legs,\s*props\.paperLegs\)/.test(card)) out.push('ChartCard.vue does not hand props.paperLegs to compactRows')
+  // 990: rowLegs is props.paperLegs (open-only P&L with the booked switch off; nothing while the legs are edited: the rows are then the reply's)
+  if (!/compactRows\(props\.table,\s*props\.legs,\s*rowLegs\.value\)/.test(card) || !/rowLegs = computed\([\s\S]*?return props\.paperLegs\b/.test(card)) out.push('ChartCard.vue does not hand props.paperLegs to compactRows')
   for (const w of WIRING) if (!w.re.test(map[w.file] ?? '')) out.push(w.out)
   for (const r of REMAINING) {
     if (!(map[r.file] ?? '').includes(r.text)) out.push(`remaining reader changed or gone (update the registry): ${r.file}`)
@@ -105,7 +106,7 @@ describe('N-07 guard: one reader of a paper leg price / P&L', () => {
   })
   it('MUTATION: the pre-fix ChartCard (paperLegs not handed to compactRows) turns the guard red', () => {
     const map = files()
-    const prefix = map['src/components/strategy/ChartCard.vue'].replace('compactRows(props.table, props.legs, props.paperLegs)', 'compactRows(props.table, props.legs)')
+    const prefix = map['src/components/strategy/ChartCard.vue'].replace('compactRows(props.table, props.legs, rowLegs.value)', 'compactRows(props.table, props.legs)')
     expect(prefix).not.toBe(map['src/components/strategy/ChartCard.vue'])
     expect(problems({ ...map, 'src/components/strategy/ChartCard.vue': prefix })).toEqual(['ChartCard.vue does not hand props.paperLegs to compactRows'])
   })

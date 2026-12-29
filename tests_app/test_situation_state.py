@@ -20,16 +20,16 @@ Z = D(0)
 
 
 def _position() -> Position:
-    return Position("NIFTY", 75, "weekly", EXP, (
-        PositionLeg("SELL", "CE", D(23450), EXP, 2, D(60), "NIFTY26N0323450CE"),
-        PositionLeg("BUY", "CE", D(23650), EXP, 2, D(20), "NIFTY26N0323650CE")))
+    return Position("NIFTY", "weekly", EXP, (
+        PositionLeg("SELL", "CE", D(23450), EXP, 2, D(60), "NIFTY26N0323450CE", lot=75),
+        PositionLeg("BUY", "CE", D(23650), EXP, 2, D(20), "NIFTY26N0323650CE", lot=75)))
 
 
 def test_held_legs_carry_the_engine_greeks_and_lots_and_none_when_absent():
     g = Greeks(D("0.45"), Z, Z, Z)
     market = SimpleNamespace(leg_greeks={"NIFTY26N0323450CE": g})
     held = check.held_legs(_position(), market)
-    assert held == (pe.HeldLeg(g, "SELL", 2), pe.HeldLeg(None, "BUY", 2))
+    assert held == (pe.HeldLeg(g, "SELL", 2, lot=75), pe.HeldLeg(None, "BUY", 2, lot=75))
 
 
 def _stored(placed_at: datetime.datetime, created_at: datetime.datetime) -> SimpleNamespace:

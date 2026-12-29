@@ -9,6 +9,7 @@ import { computed } from "vue";
 import FigureHint from "@/components/common/FigureHint.vue";
 import ChargesBreakdown from "@/components/strategy/ChargesBreakdown.vue";
 import { displayOrDash } from "@/lib/summaryFigures";
+import { UPDATING_NUMBERS_TEXT } from "@/lib/sharedStateText";
 
 const SIDE_WORD = { get: "Get", pay: "Pay" };
 const props = defineProps({
@@ -17,6 +18,7 @@ const props = defineProps({
   basisText: { type: String, default: null }, // summary.price_basis_text: which prices the Get uses ("At plan prices" / "At paper fill prices")
   planLine: { type: String, default: null }, // summary.plan_line: a paper trade's plan credit, the server's one line
   paperCharges: { type: Object, default: null }, // Drafts Mode: the paper reply's charges (paid, cost to close, inside Max Profit); wins over `charges`
+  holding: { type: Boolean, default: false }, // the tiles' own hold: the figures here are another leg set's until the reply lands
 });
 const netText = computed(() => {
   const shown = displayOrDash(props.netPremium?.amount_display);
@@ -43,7 +45,8 @@ const netText = computed(() => {
         data-testid="net-premium"
       >
         <span class="text-gray-500">Net premium: </span>
-        <template v-if="netPremium.text">
+        <span v-if="holding" class="font-medium" data-testid="net-premium-text">{{ UPDATING_NUMBERS_TEXT }}</span>
+        <template v-else-if="netPremium.text">
           <span
             v-if="netPremium.per_unit"
             class="text-gray-500"
@@ -65,9 +68,9 @@ const netText = computed(() => {
           >
         </template>
       </div>
-      <ChargesBreakdown v-if="paperCharges || charges" :breakdown="paperCharges ? null : charges" :paper="paperCharges" />
+      <ChargesBreakdown v-if="!holding && (paperCharges || charges)" :breakdown="paperCharges ? null : charges" :paper="paperCharges" />
     </div>
-    <p v-if="basisText" class="mt-0.5 text-xs text-gray-500" data-testid="money-basis">{{ basisText }}</p>
-    <p v-if="planLine" class="text-xs text-gray-500" data-testid="plan-line">{{ planLine }}</p>
+    <p v-if="basisText && !holding" class="mt-0.5 text-xs text-gray-500" data-testid="money-basis">{{ basisText }}</p>
+    <p v-if="planLine && !holding" class="text-xs text-gray-500" data-testid="plan-line">{{ planLine }}</p>
   </div>
 </template>

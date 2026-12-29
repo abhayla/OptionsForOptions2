@@ -192,13 +192,13 @@ async def _condor(db, adjustments: int, *, plan: bool = True):
 
 
 async def test_the_limit_judges_the_condor_as_it_was_before_the_batch(db, only_the_condor_is_limited):
-    """The batch takes one whole spread out; judged AFTER it the position is a two-leg spread (another type's limit).
+    """The batch takes the call spread out and buys its wing again; judged AFTER it the position is no condor.
     Judged before it, the position is the condor that has used its two adjustments, so the third is refused."""
     app, stored, ids = await _condor(db, adjustments=2)
     before = await _count(db, stored.id)
     async with _client(app) as c:
         reply = await c.post(f"/paper/strategies/{stored.id}/orders",
-                             json={"orders": [_post(ids[0], "BUY"), _post(ids[1], "SELL"), _open(ids[0], "SELL")]})
+                             json={"orders": [_post(ids[0], "BUY"), _post(ids[1], "SELL"), _open(ids[1], "BUY")]})
     assert reply.status_code == HTTPStatus.UNPROCESSABLE_ENTITY, reply.text
     assert "plan maximum of 2 reached" in reply.text
     assert await _count(db, stored.id) == before

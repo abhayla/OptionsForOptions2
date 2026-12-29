@@ -66,6 +66,7 @@ from ofo.engine.extremes_charges import (
     sum_booked_after,
 )
 from ofo.engine.legs import Action, Instrument, Leg
+from ofo.engine.position import round_greek_total
 from ofo.errors import render
 from ofo.errors.explanations import render_explanation, restore_explanation
 from ofo.instruments.models import FUTURE_TYPE, is_lot_aligned
@@ -915,7 +916,7 @@ def _extremes(orders: Sequence[paper_store.StoredOrder], found: dict[int, tracke
     for i, name in enumerate(("max_profit_hold", "profit_left_hold")):
         out[name], out[f"{name}_text"] = _extreme(None if held is None else held[i])
     words = closed_words(out["closed_text"]) if closed else whole_trade_words(
-        underlying, view, terms, got, charges, exit_now=held is not None)
+        underlying, view, terms, got, charges, exit_now=today is not None and nearest == today)
     return out | words.reply_fields()  # #957: the sentences and the ratio of exactly the figures above
 
 
@@ -954,13 +955,18 @@ def _open_contracts(figures: dict,
 
 
 def _greek_figures(g: Any, left: Decimal | None = None) -> dict:
+    """``g`` is UNROUNDED: the figure (4 dp) and its text (2 dp, gamma 4) are each rounded once from it (ADR-008), as
+    the builder's Greeks cell is; a text is never made from the 4-decimal figure. A figure that is zero at 4 dp reads
+    0.00: what is left of a sum that nets to zero is solver noise, not a small Greek (D-46's two digits)."""
     shown = None if left is None else left.quantize(PAISE, rounding=ROUND_HALF_EVEN)
-    return {"decay_left_today": shown,
-            "decay_left_today_text": None if shown is None else render_explanation("decay_left_today_text",
-                                                                                    amount=shown),
-            "delta": g.delta, "gamma": g.gamma, "theta": g.theta, "vega": g.vega,
-            "delta_text": display_number(g.delta, 2), "gamma_text": display_number(g.gamma, 4),
-            "theta_text": display_number(g.theta, 2), "vega_text": display_number(g.vega, 2)}
+    out = {"decay_left_today": shown,
+           "decay_left_today_text": None if shown is None else render_explanation("decay_left_today_text",
+                                                                                   amount=shown)}
+    for name, value, places in (("delta", g.delta, 2), ("gamma", g.gamma, 4), ("theta", g.theta, 2),
+                                ("vega", g.vega, 2)):
+        out[name] = figure = round_greek_total(value)
+        out[f"{name}_text"] = display_number(value if figure else figure, places)
+    return out
 
 
 def _greeks(figures: dict, found: dict[int, tracked_contracts.TrackedContract], snapshot: Any,
@@ -1964,6 +1970,12 @@ async def _store_records(db: Any, user_ref: str, strategy_id: int, body: PaperOr
              for i, o in enumerate(body.orders)],
             ctx=ctx, at=placed_at, settings=settings, request_key=stage.get("key"))
         cancelled = await _cancel_covered_stops(db, strategy_id, stored)
+        closing = {o.contract_id for o in body.orders if o.kind == "exit"}
+        if closing:
+            if body.exit_alert_id is not None:  # first: the asked alert takes the user's "exit" (ADR-330 (78)(b))
+                await actionable_alerts.answer_by_exit(db, user_ref, strategy_id, body.exit_alert_id, placed_at,
+                                                       exited=closing)
+            await paper_exit.close_alerts_after_records(db, user_ref, strategy_id, placed_at)  # ADR-359
         cancelled_out = await _stops_out(db, stored, {}, cancelled)
         if stage.get("key") is not None:
             await request_key.finish_in_transaction(db, user_ref, stage["key"], {"cancelled_stops": cancelled_out})
@@ -2013,6 +2025,44 @@ def _stamped[ReplyT: ApiModel](answer: ReplyT, at: datetime.datetime) -> ReplyT:
 
 def _exit_risk_answer(state: Literal["yes", "no", "cannot_tell"]) -> ExitRiskOut:
     return ExitRiskOut(state=state, max_loss_before=None, max_loss_after=None, warning_text=None)
+
+
+async def _record_exit_warning(db: Any, user_ref: str, strategy_id: int, stored: Any,  # noqa: PLR0913
+                               basket: Sequence[Any], at: datetime.datetime) -> str | None:
+    """ADR-330 (71), proposed reading: a typed-in or sent position's exit is warned, never refused: the sentence naming
+    the sold options left with no bought option, and how many lots. None = nothing to warn of."""
+    if not any(o.kind == "exit" and o.side == "SELL" for o in basket):
+        return None
+    if not position_kind.takes_records((await store.kinds_of(db, [strategy_id])).get(strategy_id)):
+        return None
+    held = await paper_limit.open_units_for_user(db, user_ref, strategy_id)
+    state = {c.contract_id: c for c in await tracked_contracts.resolve(
+        db, sorted(set(held) | {o.contract_id for o in basket}))}
+    if any(c.stored is None for c in state.values()):
+        return None
+    underlying = stored.saved.definition.underlying
+    terms, names, lots = {}, {}, {}
+    for cid, found in state.items():
+        _, instrument, strike, expiry = _identity(found)
+        terms[str(cid)] = ContractTerms(instrument, strike, expiry)
+        names[str(cid)] = display_contract((underlying, instrument, strike, expiry))
+        lots[str(cid)] = found.stored.listed.contract.lot_size
+    try:
+        was = paper_limit.open_position_orders(held, _UNPRICED, at)
+        new = [PaperOrder(str(o.contract_id), o.side, o.quantity, _UNPRICED, o.kind, at) for o in basket]
+        dead = {o.instrument_id for o in was if o.side == "SELL" and paper_limit.cannot_be_traded(
+            state[int(o.instrument_id)].state, (underlying, terms[o.instrument_id].instrument,
+                                                terms[o.instrument_id].strike, terms[o.instrument_id].expiry), at)}
+        was, new = ([o for o in rows if o.instrument_id not in dead] for rows in (was, new))
+        grew = paper_limit.bare_grown(was, new, terms)
+        after = net_positions([*was, *new], {}).positions
+    except (ValueError, KeyError):
+        return None
+    bare = [p.instrument_id for p in after if p.net_quantity < 0 and terms[p.instrument_id].instrument in grew]
+    if not bare:
+        return None
+    count = sum(grew[kind] for kind in grew) // lots[bare[0]]
+    return render_explanation("exit_record_leaves_sold_bare", lots=count, legs=tuple(str(names[c]) for c in bare))
 
 
 def _stop_line(before: Decimal, after: Decimal | str) -> str:
@@ -2116,6 +2166,25 @@ def _exit_warning(risk: ExitRisk, names: Mapping[str, Any], leg_stop: bool = Fal
 
 @router.get("/paper/strategies/{strategy_id}/exit-risk", response_model=ExitRiskOut)
 async def paper_exit_risk(strategy_id: int, orders: Annotated[str, Query(max_length=8000)],  # noqa: PLR0913
+                          db: Annotated[Any, Depends(get_db)], user_ref: Annotated[str, Depends(current_user_ref)],
+                          ctx: Annotated[MarketContext | None, Depends(get_market_context)],
+                          feed: Annotated[LiveFeed | None, Depends(get_live_feed)],
+                          now: Annotated[AnswerClock, Depends(get_answer_clock)]) -> ExitRiskOut:
+    """The basket's risk (``_basket_risk``), and for a typed-in or sent position the sentence naming the sold lots it
+    leaves with no bought option (ADR-330 (71)): added to what the risk answer already says, never in place of it."""
+    answer = await _basket_risk(strategy_id, orders, db, user_ref, ctx, feed, now)
+    stored = await _load_strategy(db, user_ref, strategy_id)
+    basket = PaperOrdersIn.model_validate_json('{"orders":' + orders + "}").orders  # read once already: valid
+    line = await _record_exit_warning(db, user_ref, strategy_id, stored, basket, answer.server_time)
+    if line is None:
+        return answer
+    text = line if answer.warning_text is None else render_explanation(
+        "exit_risk_then_record", first=answer.warning_text, second=line)
+    return _stamped(ExitRiskOut(state="yes", max_loss_before=answer.max_loss_before,
+                                max_loss_after=answer.max_loss_after, warning_text=text), answer.server_time)
+
+
+async def _basket_risk(strategy_id: int, orders: Annotated[str, Query(max_length=8000)],  # noqa: PLR0913
                           db: Annotated[Any, Depends(get_db)], user_ref: Annotated[str, Depends(current_user_ref)],
                           ctx: Annotated[MarketContext | None, Depends(get_market_context)],
                           feed: Annotated[LiveFeed | None, Depends(get_live_feed)],

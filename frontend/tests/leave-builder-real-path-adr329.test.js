@@ -5,7 +5,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { h } from 'vue'
-import { createMemoryHistory, createRouter, RouterView } from 'vue-router'
+import { createMemoryHistory, createRouter, loadRouteLocation, RouterView } from 'vue-router'
 import { createPinia, setActivePinia } from 'pinia'
 import { settingsData } from './helpers/servedLots'
 
@@ -51,6 +51,7 @@ afterEach(() => { w?.unmount(); vi.unstubAllGlobals() })
 async function openBuilder(query) {
   router = createRouter({ history: createMemoryHistory(), routes })
   await router.push({ name: 'strategies-strategy-builder', query })
+  await loadRouteLocation(router.resolve({ name: 'settings-profile' })) // already downloaded: the question opens at once (issue 960 downloads first)
   w = mount({ render: () => h(RouterView) }, { global: { plugins: [router], stubs: { PayoffChart: true } } })
   await flushPromises()
   await flushPromises()

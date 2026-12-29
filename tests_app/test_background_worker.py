@@ -1061,3 +1061,22 @@ def test_m5_the_trades_close_time_is_its_last_exit_settle_or_stop_order():
     assert closed_at_of([NS(order=NS(kind="stop", placed_at=at[1]))]) == at[1]
     assert closed_at_of(rows[:2]) is None and closed_at_of([]) is None  # no exit order: never a guess
     assert closed_at_of([NS(order=NS(kind="exit", placed_at=None))]) is None
+
+
+@pytest.mark.parametrize("scenario", [True, False], ids=["scenario", "live"])
+async def test_the_role_closes_the_database_however_its_serving_ends(monkeypatch, scenario):
+    """``close_db`` is where the cancel requests of given-up statements are waited for."""
+    closed = []
+
+    async def close_db() -> None:
+        closed.append(True)
+
+    async def serve() -> int:
+        raise asyncio.CancelledError
+
+    monkeypatch.setattr(app_db, "close_db", close_db)
+    monkeypatch.setattr(scenario_mode, "scenario_requested", lambda: scenario)
+    monkeypatch.setattr(background, "_serve_scenario" if scenario else "_serve_live", serve)
+    with pytest.raises(asyncio.CancelledError):
+        await background._serve()
+    assert closed == [True]

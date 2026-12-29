@@ -44,6 +44,7 @@ from ofo.outcome import read_snapshot
 from ofo.outcome.price_text import price_text
 from ofo.strategy import stored_form as sf
 from ofo.strategy.definition import display_contract
+from ofo.strategy.matching import lot_counts
 from ofo.tracking import book, paper
 from ofo.tracking.orderbook import PaperOrder
 from pydantic import BaseModel, ConfigDict, Field
@@ -456,7 +457,7 @@ def _legs_of(bk: _Book, contracts: Sequence[tracked_contracts.TrackedContract]) 
         legs.append(paper.TrackedLeg(found.identity, Action(held.side), Instrument(contract.instrument_type),
                                      None if future else contract.strike, contract.expiry, held.quantity,
                                      shown_price(held.average) if held.exited else held.average.quantize(PAISE),
-                                     held.entry_at))
+                                     held.entry_at, contract.lot_size))
     return legs, tracked_contracts.reasons(contracts)
 
 
@@ -499,12 +500,14 @@ def _playbook_type(ctx: MarketContext | None, underlying: str, legs: list[paper.
                    view: paper.TrackingView) -> str | None:
     """The open legs' playbook type at the live index (``strategy_type.type_of``); None (generic, the platform
     detection stays) for a Custom or unmapped shape, no index, or a strike gap that cannot be derived."""
+    still_open = [leg for leg, held in zip(legs, bk.legs, strict=True) if not held.exited]
     open_legs = tuple(Leg(leg.action, leg.instrument, leg.strike, leg.expiry, leg.quantity, leg.entry_price)
-                      for leg, held in zip(legs, bk.legs, strict=True) if not held.exited)
+                      for leg in still_open)
     if ctx is None or view.index is None or view.index.price is None or not open_legs:
         return None
     gap = strike_gap_of(ctx.provider.instrument_master(), underlying, {x.expiry for x in open_legs})
-    return type_of(open_legs, view.index.price, gap)
+    return type_of(open_legs, view.index.price, gap,
+                   counts=lot_counts((leg.quantity, leg.lot_size) for leg in still_open))
 
 
 def _open_keys(bk: _Book, legs: list[paper.TrackedLeg], reasons: list[paper.ContractReason | None]) -> list[str]:

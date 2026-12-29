@@ -14,12 +14,13 @@ import typing
 import pytest
 from ofo.errors.slots import INT_ABS_MAX
 from ofo_app.main import create_app
-from ofo_app.routes import leg_edit, outcome
+from ofo_app.routes import builder_state, leg_edit, outcome
 from pydantic import BaseModel
 
 LOT_FIELDS = frozenset({"lots", "base_lots"})
 #: route path -> why its endpoint reaches check_lots (asserted by source below)
-COVERED = {"/api/strategies/outcome": outcome.outcome_response, "/api/strategies/leg-edit": leg_edit.leg_edit}
+COVERED = {"/api/strategies/outcome": outcome.outcome_response, "/api/strategies/leg-edit": leg_edit.leg_edit,
+           "/api/builder/draft": builder_state.write_draft}
 
 
 def _models_in(annotation: object, seen: set[type]) -> typing.Iterator[type[BaseModel]]:

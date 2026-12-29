@@ -5,6 +5,7 @@ Each trigger: one case that fires and one that clears with the numbers worked by
 from __future__ import annotations
 
 import copy
+import dataclasses
 import datetime
 import json
 from decimal import Decimal as D
@@ -38,6 +39,14 @@ def _body(tid: str, **override: object) -> dict:
     return body
 
 
+LOT = 75
+
+
+def _no_lot(legs):
+    """The same legs, the last one's own lot size not known."""
+    return (*legs[:-1], dataclasses.replace(legs[-1], lot=None))
+
+
 def _state(**kw: object) -> pe.StrategyState:
     base = {"expiry_kind": "weekly", "days_left": MIDDLE, "hhmm": "11:00", "spot": D("24000"), "prices_fresh": True}
     base.update(kw)
@@ -61,7 +70,7 @@ def _g(delta: str = "0", theta: str = "0", vega: str = "0") -> Greeks:
 
 def _held(*legs: tuple[str, str, str, str]) -> tuple[pe.HeldLeg, ...]:
     """(side, delta, theta, vega) per unit, 1 lot each."""
-    return tuple(pe.HeldLeg(_g(d, t, v), side, 1) for side, d, t, v in legs)
+    return tuple(pe.HeldLeg(_g(d, t, v), side, 1, lot=LOT) for side, d, t, v in legs)
 
 
 # ---- T-04 net delta per lot (ADR-280 (1)); Middle limit 0.15 -----------------------------------------------------
@@ -80,7 +89,7 @@ def test_t04_fires_and_clears_on_net_delta_per_lot():
 
 def test_t04_without_leg_greeks_is_not_checked():
     body = _body("T-04")
-    for held in (None, (), (pe.HeldLeg(None, "SELL", 1),)):
+    for held in (None, (), (pe.HeldLeg(None, "SELL", 1, lot=LOT),)):
         kind, r = _answer(body, _state(held=held), "T-04")
         assert (kind, r.code) == ("not", pe.MISSING_LEG_DELTA)
 
@@ -101,7 +110,6 @@ def test_unknown_data_kind_and_greyed_still_refuse():
 
 
 # ---- open-leg triggers: lot size 75; IC SELL CE 24500 / BUY CE 24700 / SELL PE 23500 / BUY PE 23300, 1 lot each ----
-LOT = 75
 
 
 def _legs(ce_sell: str | None = "120", ce_buy: str | None = "40", pe_sell: str | None = "30",
@@ -109,7 +117,7 @@ def _legs(ce_sell: str | None = "120", ce_buy: str | None = "40", pe_sell: str |
           entries: tuple[str | None, str | None, str | None, str | None] = ("100", "40", "90", "30")):
     ltps = (ce_sell, ce_buy, pe_sell, pe_buy)
     shape = (("CE", "SELL", "24500"), ("CE", "BUY", "24700"), ("PE", "SELL", "23500"), ("PE", "BUY", "23300"))
-    return tuple(pe.OpenLeg(k, s, D(st), 1, None if e is None else D(e), None if p is None else D(p))
+    return tuple(pe.OpenLeg(k, s, D(st), 1, None if e is None else D(e), None if p is None else D(p), lot=LOT)
                  for (k, s, st), e, p in zip(shape, entries, ltps, strict=True))
 
 
@@ -122,33 +130,43 @@ def _code(body: dict, state: pe.StrategyState, tid: str) -> str:
 def test_t05_side_value_ratio():
     body = _body("T-05")  # Middle limit 3
     # CE (120 - 40) x 75 = 6000; PE (30 - 10) x 75 = 1500; 6000 / 1500 = 4 >= 3 fires
-    kind, r = _answer(body, _state(open_legs=_legs(), lot_size=LOT), "T-05")
+    kind, r = _answer(body, _state(open_legs=_legs()), "T-05")
     assert kind == "fired" and r.value == D(4) and r.threshold == D(3)
     # CE SELL at 80: (80 - 40) x 75 = 3000; 3000 / 1500 = 2 < 3 clears
-    kind, r = _answer(body, _state(open_legs=_legs(ce_sell="80"), lot_size=LOT), "T-05")
+    kind, r = _answer(body, _state(open_legs=_legs(ce_sell="80")), "T-05")
     assert kind == "clear" and r.value == D(2)
     # PE side (10 - 10) x 75 = 0: no ratio; a leg unpriced; no lot size; no legs
-    assert _code(body, _state(open_legs=_legs(pe_sell="10"), lot_size=LOT), "T-05") == "side_value_not_positive"
-    assert _code(body, _state(open_legs=_legs(ce_buy=None), lot_size=LOT), "T-05") == "missing_leg_price"
-    assert _code(body, _state(open_legs=_legs()), "T-05") == "missing_lot_size"
-    assert _code(body, _state(lot_size=LOT), "T-05") == "missing_open_legs"
+    assert _code(body, _state(open_legs=_legs(pe_sell="10")), "T-05") == "side_value_not_positive"
+    assert _code(body, _state(open_legs=_legs(ce_buy=None)), "T-05") == "missing_leg_price"
+    assert _code(body, _state(open_legs=_no_lot(_legs())), "T-05") == "missing_lot_size"
+    assert _code(body, _state(), "T-05") == "missing_open_legs"
+
+
+def test_t05_and_t06b_count_each_leg_at_its_own_lot_size():
+    """A 75-lot call side against a 65-lot put side (two expiries). CE (120 - 40) x 75 = 6,000; PE (30 - 10) x 65 =
+    1,300; ratio 60 / 13 (one lot size for both reads 4). Credit (100 - 40) x 75 + (90 - 30) x 65 = 8,400."""
+    legs = tuple(dataclasses.replace(x, lot=75 if x.kind == "CE" else 65) for x in _legs())
+    _kind, r = _answer(_body("T-05"), _state(open_legs=legs), "T-05")
+    assert r.value.quantize(D("0.0001")) == D("4.6154")
+    _kind, r = _answer(_body("T-06b"), _state(open_legs=legs, pnl=D(-4200)), "T-06b")
+    assert r.value == D("0.5")
 
 
 def test_t06b_loss_vs_credit():
     body = _body("T-06b")  # weekly Middle limit 1
     # credit = (100 - 40 + 90 - 30) x 75 = 9000; pnl -9000 -> loss 9000 / 9000 = 1 >= 1 fires (inclusive)
-    kind, r = _answer(body, _state(open_legs=_legs(), lot_size=LOT, pnl=D(-9000)), "T-06b")
+    kind, r = _answer(body, _state(open_legs=_legs(), pnl=D(-9000)), "T-06b")
     assert kind == "fired" and r.value == D(1)
     # pnl -8000 -> 8000 / 9000 = 0.888.. < 1 clears; a profit -> loss 0 -> clears
     for pnl in ("-8000", "500"):
-        kind, r = _answer(body, _state(open_legs=_legs(), lot_size=LOT, pnl=D(pnl)), "T-06b")
+        kind, r = _answer(body, _state(open_legs=_legs(), pnl=D(pnl)), "T-06b")
         assert kind == "clear" and not r.fired
     # a debit: (40 - 100 + 30 - 90) x 75 = -9000 -> no credit, not checked
     debit = _legs(entries=("40", "100", "30", "90"))
-    assert _code(body, _state(open_legs=debit, lot_size=LOT, pnl=D(-9000)), "T-06b") == "no_credit"
+    assert _code(body, _state(open_legs=debit, pnl=D(-9000)), "T-06b") == "no_credit"
     no_entry = _legs(entries=("100", None, "90", "30"))
-    assert _code(body, _state(open_legs=no_entry, lot_size=LOT, pnl=D(-1)), "T-06b") == "missing_leg_entry"
-    assert _code(body, _state(open_legs=_legs(), lot_size=LOT), "T-06b") == "missing_pnl"
+    assert _code(body, _state(open_legs=no_entry, pnl=D(-1)), "T-06b") == "missing_leg_entry"
+    assert _code(body, _state(open_legs=_legs()), "T-06b") == "missing_pnl"
 
 
 def test_t08_short_leg_stop():
@@ -227,32 +245,33 @@ IC_GREEKS = _held(("SELL", "0", "-4", "5"), ("BUY", "0", "-2", "3"), ("SELL", "0
 def test_t14t_theta_vs_premium_left():
     body = _body("T-14t")  # weekly limit 5 %, le
     # theta: +4 - 2 + 3 - 1 = 4 per unit-lot x 75 = Rs 300 a day; 300 x 100 / 9000 = 3.33 % <= 5 fires (decay too slow)
-    kind, r = _answer(body, _state(held=IC_GREEKS, lot_size=LOT, premium_left=D(9000)), "T-14t")
+    kind, r = _answer(body, _state(held=IC_GREEKS, premium_left=D(9000)), "T-14t")
     assert kind == "fired" and r.cmp == "le" and D("3.33") < r.value < D("3.34")
     # 300 x 100 / 5000 = 6 % > 5 clears
-    kind, r = _answer(body, _state(held=IC_GREEKS, lot_size=LOT, premium_left=D(5000)), "T-14t")
+    kind, r = _answer(body, _state(held=IC_GREEKS, premium_left=D(5000)), "T-14t")
     assert kind == "clear" and r.value == D(6)
-    assert _code(body, _state(held=IC_GREEKS, lot_size=LOT, premium_left=D(0)), "T-14t") == "no_premium_left"
-    no_greeks = (pe.HeldLeg(None, "SELL", 1),)
-    assert _code(body, _state(held=no_greeks, lot_size=LOT, premium_left=D(1)), "T-14t") == "missing_leg_greeks"
-    assert _code(body, _state(held=IC_GREEKS, premium_left=D(1)), "T-14t") == "missing_lot_size"
+    assert _code(body, _state(held=IC_GREEKS, premium_left=D(0)), "T-14t") == "no_premium_left"
+    no_greeks = (pe.HeldLeg(None, "SELL", 1, lot=LOT),)
+    assert _code(body, _state(held=no_greeks, premium_left=D(1)), "T-14t") == "missing_leg_greeks"
+    assert _code(body, _state(held=_no_lot(IC_GREEKS), premium_left=D(1)), "T-14t") == "missing_lot_size"
+    assert _code(_body("T-04"), _state(held=_no_lot(IC_GREEKS)), "T-04") == "missing_lot_size"
 
 
 def test_t14v_vega_risk_vs_max_profit():
     body = _body("T-14v")  # weekly limit 10 %
     # vega: -5 + 3 - 4 + 2 = -4 per unit-lot x 75 = Rs -300 per vol point -> loss 300; 300 x 100 / 2000 = 15 % >= 10
-    kind, r = _answer(body, _state(held=IC_GREEKS, lot_size=LOT, max_profit=D(2000)), "T-14v")
+    kind, r = _answer(body, _state(held=IC_GREEKS, max_profit=D(2000)), "T-14v")
     assert kind == "fired" and r.value == D(15)
     # 300 x 100 / 4000 = 7.5 % < 10 clears
-    kind, r = _answer(body, _state(held=IC_GREEKS, lot_size=LOT, max_profit=D(4000)), "T-14v")
+    kind, r = _answer(body, _state(held=IC_GREEKS, max_profit=D(4000)), "T-14v")
     assert kind == "clear" and r.value == D("7.5")
     # net long vega (a rise helps): loss 0 -> 0 % clears, never negative
-    kind, r = _answer(body, _state(held=_held(("BUY", "0", "-1", "5")), lot_size=LOT, max_profit=D(4000)), "T-14v")
+    kind, r = _answer(body, _state(held=_held(("BUY", "0", "-1", "5")), max_profit=D(4000)), "T-14v")
     assert kind == "clear" and r.value == D(0)
-    assert _code(body, _state(held=IC_GREEKS, lot_size=LOT, max_profit=pe.UNLIMITED), "T-14v") == \
+    assert _code(body, _state(held=IC_GREEKS, max_profit=pe.UNLIMITED), "T-14v") == \
         "max_profit_not_finite"
-    assert _code(body, _state(held=IC_GREEKS, lot_size=LOT, max_profit=D(0)), "T-14v") == "max_profit_zero"
-    assert _code(body, _state(held=IC_GREEKS, lot_size=LOT, max_profit=D(-1)), "T-14v") == "max_profit_negative"
+    assert _code(body, _state(held=IC_GREEKS, max_profit=D(0)), "T-14v") == "max_profit_zero"
+    assert _code(body, _state(held=IC_GREEKS, max_profit=D(-1)), "T-14v") == "max_profit_negative"
 
 
 def test_t15_margin_used():

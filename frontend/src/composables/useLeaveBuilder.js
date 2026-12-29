@@ -7,6 +7,7 @@
 import { getCurrentInstance, inject, onBeforeUnmount, ref } from 'vue'
 import { matchedRouteKey, onBeforeRouteLeave } from 'vue-router'
 import { useBuilderHold } from '@/stores/builderHold'
+import { discardDraft } from '@/lib/builderDraft'
 
 export const CHAIN_ROUTE = 'market-option-chain'
 export const BUILDER_ROUTES = Object.freeze(['strategies-strategy-builder', 'strategy-builder-screen'])
@@ -57,12 +58,16 @@ export function useLeaveBuilder({ role, unsaved = () => 0, snapshot = () => null
         return true
       }
       const n = unsaved()
-      if (n > 0 && !(await ask(n, isRunningTrade(snapshot())))) return false
+      if (n > 0) {
+        if (!(await ask(n, isRunningTrade(snapshot())))) return false
+        void discardDraft() // REQ-154, ADR-339 (3): "Leave" says the legs will be lost, so the kept new strategy on screen goes too
+      }
       hold.clear()
       return true
     }
     if (BUILDER_ROUTES.includes(name) || name === CHAIN_ROUTE || hold.held === null) return true
     if (!(await ask(hold.count, isRunningTrade(hold.held)))) return false
+    void discardDraft()
     hold.clear()
     return true
   }

@@ -57,6 +57,8 @@ NO_STORED_STRATEGY = {
     ("POST", "/api/system-playbooks/{strategy_type}/versions"),
     ("POST", "/api/system-playbooks/{strategy_type}/versions/{version}/restore"),
     ("POST", "/api/system-playbooks/{strategy_type}/approve"),
+    # REQ-154 / REQ-138 AC-2: written to user_builder_state only (unsaved legs, a display choice), never a strategy
+    ("PUT", "/api/builder/draft"), ("DELETE", "/api/builder/draft"), ("PUT", "/api/builder/settings"),
 }
 
 

@@ -61,6 +61,17 @@ def test_a04_prices_the_new_legs_from_the_next_expiry_rows():
     assert {x.expiry for x in built.after} == {N9, N17}
 
 
+def test_a04_into_an_expiry_with_another_lot_size_keeps_the_lots_and_takes_the_new_contracts_quantity():
+    """2 lots close at 2 x 65 = 130 units and open at 2 x 75 = 150: the new contract's own lot size (REQ-076 AC-5)."""
+    position, chain, spot = adj02()
+    lots = _ce(position.legs, "SELL").lots
+    mixed = [replace(r, lot=75) if r.expiry == N17 else r for r in chain]
+    built = build_approach(position, mixed, spot, "A-04", CFG)
+    assert built.refusal is None
+    assert {(t.expiry, t.lots, t.quantity) for t in built.trades} == {(N9, lots, lots * 65), (N17, lots, lots * 75)}
+    assert {(x.expiry, x.lot, x.units) for x in built.after} == {(N9, 65, lots * 65), (N17, 75, lots * 75)}
+
+
 def test_a04_next_expiry_listed_with_no_prices_is_refused_naming_it():
     position, chain, spot = adj02()
     dark = [replace(r, ltp=None, bid=None, ask=None) if r.expiry == N17 else r for r in chain]

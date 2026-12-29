@@ -24,15 +24,15 @@ RATES = ChargeRates(
     source_url="https://zerodha.com/charges")
 MARKET = route.MarketInputs((), {}, None, None, None, None, None,
                             datetime.datetime(2026, 11, 2, 5, 0, tzinfo=datetime.UTC))
-LEGS = (PositionLeg("BUY", "PE", D("22400"), EXPIRY, 1, D("20.10"), "X1"),
-        PositionLeg("SELL", "PE", D("22500"), EXPIRY, 1, D("35.25"), "X2"),
-        PositionLeg("SELL", "CE", D("23050"), EXPIRY, 1, D("40.40"), "X3"),
-        PositionLeg("BUY", "CE", D("23100"), EXPIRY, 1, D("22.30"), "X4"))
+LEGS = (PositionLeg("BUY", "PE", D("22400"), EXPIRY, 1, D("20.10"), "X1", lot=LOT),
+        PositionLeg("SELL", "PE", D("22500"), EXPIRY, 1, D("35.25"), "X2", lot=LOT),
+        PositionLeg("SELL", "CE", D("23050"), EXPIRY, 1, D("40.40"), "X3", lot=LOT),
+        PositionLeg("BUY", "CE", D("23100"), EXPIRY, 1, D("22.30"), "X4", lot=LOT))
 TWO_DECIMALS = re.compile(r"^-?\d+\.\d{2}$")
 
 
 def _reply(booked: D, paid: D | None) -> dict:
-    priced = route.price_after(LEGS, Position("NIFTY", LOT, "weekly", T0.date(), LEGS), booked, paid, (), RATES,
+    priced = route.price_after(LEGS, Position("NIFTY", "weekly", T0.date(), LEGS), booked, paid, (), RATES,
                                MARKET, paid)
     block = route._after_block(priced, False)
     after = AdjustAfterOut.model_validate(block["after"]).model_dump(mode="json")

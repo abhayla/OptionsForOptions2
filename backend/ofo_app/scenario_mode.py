@@ -136,6 +136,9 @@ NON_ORDER_ROUTES: frozenset[tuple[str, str]] = frozenset({
     ("POST", "/strategies/{strategy_id}/versions/{number}/confirm"),
     ("POST", "/api/settings/charges"),  # GC-SET 2: the admin sets the charge rates (app data in the dev DB, no order)
     ("POST", "/api/settings/{key}"),  # GC-SET 2: the admin sets one setting (app data, no order, no market data)
+    ("PUT", "/api/builder/draft"),  # REQ-154: keeps the user's unsaved legs (app data, no order)
+    ("DELETE", "/api/builder/draft"),  # REQ-154: ends the unsaved strategy (app data, no order)
+    ("PUT", "/api/builder/settings"),  # REQ-138 AC-2: Lots or Quantity (app data, no order)
     ("POST", "/api/adjustments/preferences/{key}"),  # REQ-168: the user sets a preference (app data, no order)
     ("POST", "/api/adjustments/preferences/{key}/reset"),  # REQ-168: the user resets one (app data, no order)
     ("POST", "/api/settings/{key}/reset"),  # GC-SET 2: the admin resets one setting (app data, no order)
@@ -649,8 +652,9 @@ def _instrument_rows(scn: dict, twins: Mapping[str, tuple[int, int]] | None = No
             rows.append({"instrument_token": str(token), "exchange_token": str(ex_token),
                          "tradingsymbol": row["tradingsymbol"], "name": underlying, "last_price": "0",
                          "expiry": chain["expiry"], "strike": str(row["strike"]), "tick_size": str(scn["tick"]),
-                         "lot_size": str(scn["lot"]), "instrument_type": row["type"], "segment": f"{exchange}-OPT",
-                         "exchange": exchange})
+                         # an expiry can state its own lot size (the exchange changes it from one expiry on)
+                         "lot_size": str(chain.get("lot", scn["lot"])), "instrument_type": row["type"],
+                         "segment": f"{exchange}-OPT", "exchange": exchange})
             if row.get("ltp") is not None:
                 priced.append((token, row))
     check_no_repeated_token(rows)
