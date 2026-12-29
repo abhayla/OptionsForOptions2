@@ -68,7 +68,7 @@ async def test_the_worker_stamps_the_limit_in_force_beside_the_gate_rung(monkeyp
     monkeypatch.setattr(check_route, "cheapest", lambda state: None)
     monkeypatch.setattr(check_route, "t19_record", lambda trigger, cheap: {})
     rv = SimpleNamespace(rule_id="T-03", trigger_id="T-03", value=D("0.3537"), threshold=D("0.32"), cmp="ge",
-                         beyond=None, approaches=(), carry=None)
+                         beyond=None, approaches=(), carry=None, hits=())
     watched = SimpleNamespace(user_ref="owner", strategy_id=123, body={}, is_system=True,
                               tracked=SimpleNamespace(adjustments_used=BOOKED))
     ctx = background.GateContext(SimpleNamespace(values=[rv], results=[], stage_name="Early"), None, watched)
