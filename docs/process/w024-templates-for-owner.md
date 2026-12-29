@@ -146,6 +146,7 @@ Every platform message template, as written. `{name}` is a typed slot filled at 
 | `adjust_trigger_time_exit_waits_day` (pending owner read) | USER_INPUT_720 | It runs on {day}, not today. | This rule is not checked now; it never counts as passed. | This rule. | Nothing to do; it is checked again at the next check. |
 | `adjust_trigger_time_exit_no_rule` (pending owner read) | USER_INPUT_721 | No rule of this trade's plan reads it, so it will not run. | This rule is not checked now; it never counts as passed. | This rule. | Nothing to do; it is checked again at the next check. |
 | `adjust_trigger_time_exit_after_close` (pending owner read) | USER_INPUT_722 | Its time, {time}, is not before the market closes at {close}, so it will not run. | This rule is not checked now; it never counts as passed. | This rule. | Nothing to do; it is checked again at the next check. |
+| `adjust_future_not_compared` (pending owner read) | SYSTEM_VALIDATION (number 592) | This strategy holds a future. Adjustment approaches are not worked out for a position with a future: this page reads no futures price. | No approach or figure was worked out here; nothing was changed. | Comparing adjustment approaches for this strategy. | Read this position's figures on its strategy screen. |
 
 ## Explanation templates (`backend/ofo/errors/explanations.py`, not errors: no four parts)
 
