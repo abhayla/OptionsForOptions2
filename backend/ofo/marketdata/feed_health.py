@@ -425,6 +425,7 @@ class QuoteBook:
         self._ended_times = dict(self._ended_times)
         self._parked = dict(self._parked)
         self._seeded = set(self._seeded)
+        self._kept = dict(self._kept)
 
     def remove(self, instrument_id: str) -> None:
         """Drop the quote (no stale price outlives its subscription, REQ-049 AC-4) but keep its TIME only (ADR-077:
