@@ -1298,7 +1298,7 @@ async def _list_plan_lines(db: Any, user_ref: str, books: Sequence[Any], rows: l
             continue  # unreadable, already logged: this row alone goes without its line
         try:
             row["plan_final_text"] = plan_ending.line_of(plans.get(b.strategy_id), b.orders, day)
-        except ValueError:
+        except Exception:  # noqa: BLE001 - issue 1050: one odd stored plan never fails the whole list
             _LOG.error("plan final line of strategy %s left out", b.strategy_id, exc_info=True)
 
 
@@ -2072,6 +2072,26 @@ def _exit_risk_answer(state: Literal["yes", "no", "cannot_tell"]) -> ExitRiskOut
     return ExitRiskOut(state=state, max_loss_before=None, max_loss_after=None, warning_text=None)
 
 
+async def _over_exit_line(db: Any, user_ref: str, strategy_id: int, stored: Any,
+                          basket: Sequence[Any]) -> str | None:
+    """Issue 1049 (ADR-369 (4)): a SENT position's exit of more than its records show open is kept, but takes
+    nothing off; say so before it is recorded. A typed-in book refuses such an exit instead. None = nothing to say."""
+    if not position_kind.takes_records((await store.kinds_of(db, [strategy_id])).get(strategy_id)):
+        return None
+    if await store.is_held(db, strategy_id):
+        return None
+    held = await paper_limit.open_units_for_user(db, user_ref, strategy_id)
+    over = next((o for o in basket if o.kind == "exit" and o.quantity > held.get(o.contract_id, ("", 0))[1] > 0), None)
+    if over is None:
+        return None
+    found = (await tracked_contracts.resolve(db, [over.contract_id]))[0]
+    if found.stored is None:
+        return None
+    _, instrument, strike, expiry = _identity(found)
+    return render_explanation("exit_record_more_than_open", units=held[over.contract_id][1], contract=(display_contract(
+        (stored.saved.definition.underlying, instrument, strike, expiry)),))
+
+
 async def _record_exit_warning(db: Any, user_ref: str, strategy_id: int, stored: Any,  # noqa: PLR0913
                                basket: Sequence[Any], at: datetime.datetime) -> str | None:
     """ADR-330 (71), proposed reading: a typed-in or sent position's exit is warned, never refused: the sentence naming
@@ -2240,7 +2260,10 @@ async def paper_exit_risk(strategy_id: int, orders: Annotated[str, Query(max_len
     answer = await _basket_risk(strategy_id, orders, db, user_ref, ctx, feed, now)
     stored = await _load_strategy(db, user_ref, strategy_id)
     basket = PaperOrdersIn.model_validate_json('{"orders":' + orders + "}").orders  # read once already: valid
+    over = await _over_exit_line(db, user_ref, strategy_id, stored, basket)
     line = await _record_exit_warning(db, user_ref, strategy_id, stored, basket, answer.server_time)
+    if over is not None:
+        line = over if line is None else render_explanation("paper_exit_warning_join", first=over, second=line)
     if line is None:
         return answer
     text = line if answer.warning_text is None else render_explanation(

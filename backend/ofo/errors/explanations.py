@@ -1822,6 +1822,11 @@ _EXPLANATIONS: tuple[ExplanationTemplate, ...] = (
     ExplanationTemplate("exit_record_leaves_sold_bare", "values_seen",
                         "After this exit, sold lots with no bought option protecting them: {lots}, on {legs}.",
                         {"lots": Count, "legs": ContractNames}),
+    # issue 1049 (ADR-369 (4), proposed); new wording, pending owner read
+    ExplanationTemplate("exit_record_more_than_open", "values_seen",
+                        "This exit of {contract} is more than your records show open ({units} units). It is recorded, "
+                        "but the leg and its stops stay until you record an exit of what is open.",
+                        {"contract": ContractNames, "units": Count}),
     ExplanationTemplate("exit_risk_then_record", "values_seen", "{first}\n{second}",
                         {"first": Explained, "second": Explained}),
     # ADR-359, new wording, pending owner read

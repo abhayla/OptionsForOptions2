@@ -1,6 +1,7 @@
 """#731: an exit prepared from a screen that showed another open quantity is refused; nothing is stored."""
 from __future__ import annotations
 
+import json
 import uuid
 from http import HTTPStatus
 
@@ -89,3 +90,25 @@ async def test_a_sent_position_cannot_record_the_same_part_exit_twice(db, broker
     assert reply.status_code == HTTPStatus.CONFLICT, reply.text[:400]
     assert f"now has {lot} units open; the screen you exited from showed {2 * lot}" in reply.text
     assert stop in await _armed(db, stored.id)
+
+
+async def test_a_sent_exit_of_more_than_is_open_is_kept_but_the_leg_and_its_stop_stay(db, broker):  # noqa: F811
+    """Issue 1049: nothing the user says happened is lost, and the stop of lots the records still hold stays armed."""
+    app, stored, ids = await _position(db, "sent")
+    sold, _ = _legs(stored)
+    order = _order(stored, ids, sold, "exit")
+    lot, cid = order["quantity"], order["contract_id"]
+    stop = await _leg_stop(app, stored.id, cid, "200.00")
+    three = {"orders": [{**order, "quantity": 3 * lot, "open_units": -lot}], "client_request_id": str(uuid.uuid4())}
+    async with _client(app) as c:
+        url = f"/paper/strategies/{stored.id}/exit-risk"
+        warned = (await c.get(url, params={"orders": json.dumps(three["orders"])})).json()
+    assert warned["state"] == "yes", warned
+    assert f"more than your records show open ({lot} units)" in warned["warning_text"]
+    reply = await _send_body(app, stored.id, three)
+    assert reply.status_code == HTTPStatus.CREATED, reply.text[:400]
+    assert reply.json()["cancelled_stops"] == []
+    assert stop in await _armed(db, stored.id)
+    # an exit of what is open then closes the leg and its stop
+    assert (await _send_body(app, stored.id, _part_exit(stored, ids, sold, lot))).status_code == HTTPStatus.CREATED
+    assert stop not in await _armed(db, stored.id)

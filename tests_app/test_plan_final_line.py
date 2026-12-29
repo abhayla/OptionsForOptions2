@@ -5,6 +5,7 @@ closed at 11:23 IST (05:53 UTC). Replay market, real PostgreSQL, every test roll
 from __future__ import annotations
 
 import copy
+import dataclasses
 import datetime
 from decimal import Decimal
 from http import HTTPStatus
@@ -148,3 +149,18 @@ async def test_each_ended_row_has_its_own_line_and_one_unreadable_plan_fails_onl
     got = await lines()
     assert got[first.id] is None
     assert got[second.id].startswith("Plan: stop Rs 400")
+
+
+async def test_a_plan_of_an_odd_shape_drops_only_its_own_line(db, monkeypatch):
+    """Issue 1050: not only a ValueError."""
+    app, stored, ids = await _book(db)
+    await _plan(db, stored, target="800")
+    await _close_all(db, stored, ids)
+    app.dependency_overrides[get_answer_clock] = lambda: lambda: READ_AT
+    real = playbook_store._plan
+    monkeypatch.setattr(playbook_store, "_plan",
+                        lambda row: dataclasses.replace(real(row), body={"triggers": ["x"]}))
+    async with _client(app) as c:
+        reply = await c.get("/paper/strategies")
+    assert reply.status_code == HTTPStatus.OK, reply.text[:400]
+    assert [s["plan_final_text"] for s in reply.json()["strategies"] if s["strategy_id"] == stored.id] == [None]

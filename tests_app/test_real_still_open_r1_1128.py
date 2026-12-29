@@ -108,8 +108,11 @@ def test_the_still_open_arithmetic_is_by_quantity_and_counts_adds_and_fired_stop
     assert got == {1: ("BUY", 80), 2: ("SELL", 50)}  # an armed stop record changes nothing
     got = real_action_store.open_quantities(base, [rec("stop_fired", 2, 50), rec("exit", 1, 100)])
     assert got == {}  # both legs closed
-    got = real_action_store.open_quantities(base, [rec("exit", 1, 500)])  # more than open: never negative
-    assert got == {2: ("SELL", 50)}
+    # issue 1049: more than is open does not match the records, so it takes nothing off: the leg and its stop stay
+    got = real_action_store.open_quantities(base, [rec("exit", 1, 500)])
+    assert got == base
+    got = real_action_store.open_quantities(base, [rec("exit", 1, 500), rec("exit", 1, 100)])
+    assert got == {2: ("SELL", 50)}  # recording what is open closes it
 
 
 # ---- (b) the worker: an index crossing after every leg has an exit record stores nothing ----------------------------

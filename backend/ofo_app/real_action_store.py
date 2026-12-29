@@ -210,11 +210,15 @@ def open_quantities(base: Mapping[int, tuple[str, int]], records: Sequence[Store
     """THE "still open" rule of a REAL position (review blockers, 29 Nov; ADR-330 (73)), pure: contract id -> (the side
     that closes it, the units still open), for every contract with units left. ``base`` is the position as the app last
     read it (``still_open`` builds it). Every ``exit`` and every ``stop_fired`` record takes its units off (never below
-    zero); every ``add`` and ``open`` puts its units on; an armed ``stop`` record changes nothing. The door and the
+    zero); an ``exit`` of MORE than is open takes nothing off (the broker holds something the records do not: the leg
+    and its stops stay until an exit of what is open is recorded); every ``add`` and ``open`` puts its units on; an
+    armed ``stop`` record changes nothing. The door and the
     worker both ask this, so a stop never disagrees with an exit."""
     left = {cid: [side, units] for cid, (side, units) in base.items()}
     for rec in records:
         for leg in rec.legs:
+            if rec.action == "exit" and leg.quantity > left.get(leg.contract_id, ("", 0))[1] > 0:
+                continue  # issue 1049: more than is open does not match the records, so nothing is taken off
             if rec.action in ("exit", "stop_fired") and leg.contract_id in left:
                 left[leg.contract_id][1] = max(0, left[leg.contract_id][1] - leg.quantity)
             elif rec.action in ("add", "open"):
