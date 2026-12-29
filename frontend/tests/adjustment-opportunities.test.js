@@ -166,6 +166,14 @@ describe('REQ-045 AC-1 / F-71: the panel shows the playbook flags of a typed str
     expect(t(w2, 'check-withheld').exists()).toBe(false)
   })
 
+  it('#712: when a rule line already gives the withheld reason, the reason is not printed a second time', async () => {
+    const reason = 'Prices are stale or missing.'
+    const results = [1, 2].map((n) => ({ rule_id: `T-0${n}`, kind: 'not_checked', reason, condition: `rule ${n}` }))
+    const w = await panel([], { ...CHECK_TYPED, withheld: reason, results })
+    expect(t(w, 'rules-not-checked-summary').text()).toBe(`2 rules not checked: ${reason}`)
+    expect(t(w, 'check-withheld').exists()).toBe(false)
+  })
+
   it('attack 5b: an untyped strategy keeps the platform detection and shows no playbook flag', async () => {
     const w = await panel([DETECTION], CHECK_UNTYPED)
     expect(w.findAll('[data-testid="detection"]').length).toBe(1)

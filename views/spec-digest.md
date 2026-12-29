@@ -4,10 +4,9 @@
 
 One line per decision, requirement and spec section. Read it before asking the owner anything; cite the ids you rely on in a `Spec basis:` line, or write `Spec basis: none (searched: <terms>)`.
 
-## Decisions (351)
+## Decisions (352)
 
-- Older decisions: 311 rows, ADR-1..ADR-324 (oldest first). Read spec/decisions/*.md, or find one by meaning: python tools/spec_similar.py . "<text>"
-- ADR-325 2026-11-25: PENDING OWNER READ. [Refines REQ-109 AC-5 (Today figure), REQ-029 AC-2…]
+- Older decisions: 312 rows, ADR-1..ADR-325 (oldest first). Read spec/decisions/*.md, or find one by meaning: python tools/spec_similar.py . "<text>"
 - ADR-326 2026-11-25: Owner answers, 25 Nov 2026: Q2 to Q6 answered one at a time with the question tool in the GC-ICLIVE… [Amends ADR-015 Q182 and REQ-049 AC-5 (24-hour tim…]
 - ADR-327 2026-11-25: OWNER DECIDED 25 Nov 2026 ~16:10 IST (question tool, after the live screen test of 25 Nov). [Supersedes ADR-317 (2) in market hours; ADR-317 (…]
 - ADR-328 2026-11-25: Owner decided 25 Nov 2026 (evening), answering five questions one at a time in the orchestrating cl… [Amends ADR-319 (4) and the REQ-109 AC-9 sentence…]
@@ -45,6 +44,7 @@ One line per decision, requirement and spec section. Read it before asking the o
 - ADR-367 2026-12-24: Built as proposed, PENDING OWNER (issue 938). [Extends ADR-318 (5), which accepts reducing baske…]
 - ADR-368 2026-12-24: Built as proposed, PENDING OWNER READ (issue 919, items 1 and 4). [Extends ADR-330 (85) to the panel reads; replaces…]
 - ADR-369 2026-12-24: PROPOSED, not approved by the owner. [ADR-330 (57): the final line is also on the Posit…]
+- ADR-370 2026-12-24: PROPOSED, not approved by the owner; for the owner to read. [ADR-272 (3): the quoted sentence is shortened on…]
 - ADR-374 2026-12-24: PENDING OWNER READ. [REQ-136 AC-1 wording of two builder texts and ADR…]
 - ADR-375 2026-12-29: PROPOSED, the owner has not answered. [Adds to ADR-331 (3).]
 

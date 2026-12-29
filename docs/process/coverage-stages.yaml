@@ -524,6 +524,7 @@ decisions:
   ADR-369: S6.7         # proposed: stale part exit refused, one History list, ended row final line
   ADR-345: S6.7         # proposed: defaults of the close-its-wing stop (ADR-257)
   ADR-375: S6.7         # proposed: an admin default the standard alerts would be set off by is refused (issue 955)
+  ADR-370: S6.7         # proposed: withheld-reason words and the closed-side inbox heading
 
 questions:
   Q210: 4a              # external: Zerodha's written answer; ADR-051 covers the owner's own account
