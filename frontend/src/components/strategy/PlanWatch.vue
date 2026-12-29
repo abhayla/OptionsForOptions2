@@ -12,39 +12,42 @@
     <template v-if="outcomeLoading && (view === null || (view.state !== 'ok' && updating))"></template><!-- Lane FB: nothing says "loading" while the builder's own outcome is still loading -->
     <p v-else-if="view !== null && view.state === 'not_read' && view.retrying" class="text-xs text-ink-muted" data-testid="plan-watch-updating">{{ UPDATING_TEXT }}</p><!-- FJ r3 (W-03): a not_read row is asked again by its host; until then it is "updating", never "not available" -->
     <p v-else-if="view === null || (view.state !== 'ok' && updating)" class="text-xs text-ink-muted" data-testid="plan-watch-loading">{{ LOADING_TEXT }}</p>
-    <p v-else-if="view.state !== 'ok'" class="text-xs text-ink-muted" data-testid="plan-watch-message">{{ stale && (view.state === 'failed' || view.state === 'unavailable') ? PRICES_NOT_LIVE_TEXT : view.text }}</p>
+    <p v-else-if="view.state !== 'ok'" class="text-xs text-ink-muted" data-testid="plan-watch-message">{{ view.text }}</p>
     <template v-else>
       <p v-if="view.planState === 'no_plan'" class="text-ink-muted" data-testid="plan-watch-no-plan">{{ view.noPlanText }}</p>
       <p v-if="view.pausedText" class="text-ink-muted" data-testid="plan-watch-paused">{{ view.pausedText }}</p>
-      <p v-if="view.empty && view.planState === 'planned'" class="text-ink-muted" data-testid="plan-watch-empty">{{ EMPTY_TEXT }}</p>
-      <table v-if="view.planLines.length" class="mt-1 w-full" data-testid="plan-watch-plan">
+      <!-- REQ-165 AC-6: the plan lines are the background worker's check. Not watching / no check of the strategy as it is now: the server's sentences -->
+      <p v-if="notWatchedText" class="text-xs text-ink-muted" data-testid="plan-watch-not-watched">{{ notWatchedText }}</p>
+      <p v-if="view.notCheckedText" class="text-xs text-ink-muted" data-testid="plan-watch-not-checked">{{ view.notCheckedText }}</p>
+      <p v-if="view.empty && view.planState === 'planned' && !view.monitoring && !view.notCheckedText" class="text-ink-muted" data-testid="plan-watch-empty">{{ EMPTY_TEXT }}</p>
+      <table v-if="view.planLines.length" class="pw-table mt-1 w-full" data-testid="plan-watch-plan">
         <thead><tr class="text-left text-xs text-ink-muted"><th scope="col">Trigger</th><th scope="col">Fires at</th><th scope="col">Now</th><th scope="col">Distance</th><th scope="col">State</th></tr></thead>
         <tbody>
           <tr v-for="l in view.planLines" :key="l.key" class="align-top" :class="{ 'opacity-60': marked }" data-testid="plan-watch-line" :data-key="l.key" :data-state="l.state">
             <td data-testid="pw-label">{{ l.label }}</td>
-            <td class="tabular-nums" data-testid="pw-fires">{{ shown(l, l.firesAt) }}</td>
-            <td class="tabular-nums" data-testid="pw-now">{{ stale ? NO_FIGURE : shown(l, l.now) }}</td>
-            <td class="tabular-nums" data-testid="pw-distance">{{ stale ? NO_FIGURE : distanceText(l) }}</td>
+            <td class="tabular-nums" data-col="Fires at" data-testid="pw-fires">{{ shown(l, l.firesAt) }}</td>
+            <td class="tabular-nums" data-col="Now" data-testid="pw-now">{{ stale ? NO_FIGURE : shown(l, l.now) }}</td>
+            <td class="tabular-nums" data-col="Distance" data-testid="pw-distance">{{ stale ? NO_FIGURE : distanceText(l) }}</td>
             <td data-testid="pw-state">{{ planStateText(l) }}<span v-if="reasonOf(l)" class="block text-xs text-ink-muted" data-testid="pw-reason">{{ reasonOf(l) }}</span><span v-if="nextOf(l)" class="block text-xs text-ink-muted" data-testid="pw-next">{{ nextOf(l) }}</span></td>
           </tr>
         </tbody>
       </table>
       <template v-if="view.armedLines.length">
         <p v-if="view.armedHeading" class="mt-2 text-xs font-medium text-ink-muted" data-testid="plan-watch-armed-heading">{{ view.armedHeading }}</p>
-        <table class="mt-1 w-full" data-testid="plan-watch-armed">
+        <table class="pw-table mt-1 w-full" data-testid="plan-watch-armed">
           <tbody>
             <tr v-for="l in view.armedLines" :key="l.key" class="align-top" :class="{ 'opacity-60': marked }" data-testid="plan-watch-line" :data-key="l.key" :data-state="l.state">
               <td data-testid="pw-label">{{ l.label }}</td>
-              <td class="tabular-nums" data-testid="pw-fires">{{ shown(l, l.firesAt) }}</td>
-              <td class="tabular-nums" data-testid="pw-now">{{ stale ? NO_FIGURE : shown(l, l.now) }}</td>
-              <td class="tabular-nums" data-testid="pw-distance">{{ stale ? NO_FIGURE : distanceText(l) }}</td>
-              <td data-testid="pw-state">{{ STATE_TEXT[l.state] }}<span v-if="reasonOf(l)" class="block text-xs text-ink-muted" data-testid="pw-reason">{{ reasonOf(l) }}</span><span v-if="nextOf(l)" class="block text-xs text-ink-muted" data-testid="pw-next">{{ nextOf(l) }}</span></td>
+              <td class="tabular-nums" data-col="Fires at" data-testid="pw-fires">{{ shown(l, l.firesAt) }}</td>
+              <td class="tabular-nums" data-col="Now" data-testid="pw-now">{{ stale ? NO_FIGURE : shown(l, l.now) }}</td>
+              <td class="tabular-nums" data-col="Distance" data-testid="pw-distance">{{ stale ? NO_FIGURE : distanceText(l) }}</td>
+              <td data-testid="pw-state">{{ armedStateText(l) }}<span v-if="l.state !== 'price_unseen' && reasonOf(l)" class="block text-xs text-ink-muted" data-testid="pw-reason">{{ reasonOf(l) }}</span><span v-if="nextOf(l)" class="block text-xs text-ink-muted" data-testid="pw-next">{{ nextOf(l) }}</span></td>
             </tr>
           </tbody>
         </table>
       </template>
       <!-- ONE slot under the rows: the as-of line, or in its place the "updating / not current" mark (no layout shift per read) -->
-      <p v-if="marked || (!compact && view.asOfText)" class="mt-1 text-xs text-ink-muted" data-testid="plan-watch-as-of">
+      <p v-if="marked || ((!compact || view.monitoring) && view.asOfText)" class="mt-1 text-xs text-ink-muted" data-testid="plan-watch-as-of">
         <span v-if="marked" data-testid="plan-watch-marked" :data-mark="notCurrent ? 'not_current' : 'updating'">{{ markedLine }}</span>
         <template v-else>{{ view.asOfText }}</template>
       </p>
@@ -77,13 +80,30 @@ const props = defineProps({
 const NO_FIGURE = PAPER_NO_FIGURE
 // new wording, pending owner read (27 Nov 2026): a FIRST read is queued or in flight (no catalogue or label had it)
 const LOADING_TEXT = 'Loading the rule check...'
-// new wording, pending owner read (28 Nov 2026): UX-A06 a closed trade; UX-A09 the feed is paused (not an error)
-const PRICES_NOT_LIVE_TEXT = 'The plan watch is paused while the feed has no live prices. It resumes with them.'
+// new wording, pending owner read (28 Nov 2026): UX-A06 a closed trade
 const EMPTY_TEXT = 'Nothing to watch yet.'
 const UPDATING_TEXT = 'Updating the numbers...' // the one existing "updating" wording (LegList); REQ-119 AC-4
 const STATE_TEXT = { watching: 'Watching', fired: 'Fired', not_applicable: 'Not applicable', not_computable: 'Not checked', paused: 'Paused' }
+// ADR-340 (PROPOSED, pending owner read): the monitor claims the stop, or its claim cannot be read, and no live price is shown.
+// The server sends the sentence with the line; this copy serves only when this screen's own read has failed
+const MAY_ACT_TEXT = 'Cannot show live price. Your stop may still act.'
+// an armed stop's words are the server's (the monitor's claim). After a failed read the claim is not readable here: neither
+// "Watching" nor "Paused" is said
+const armedStateText = (l) => {
+  if (l.state === 'fired' || l.state === 'not_applicable') return STATE_TEXT[l.state]
+  if (props.stale || notCurrent.value) return MAY_ACT_TEXT
+  return l.state === 'price_unseen' ? l.reason || MAY_ACT_TEXT : STATE_TEXT[l.state]
+}
 // issue 627: a plan line is the worker's; it never reads "Watching" while the worker is not watching the trade
 const planStateText = (l) => STATE_TEXT[props.unwatched && l.state === 'watching' ? 'paused' : l.state]
+// The host that says `unwatched` already prints this trade's monitoring badge and reason: the box then adds only the badge words, and only
+// when it has no plan line to show; without such a host it prints both.
+const notWatchedText = computed(() => {
+  const m = view.value?.monitoring
+  if (!m) return null
+  if (!props.unwatched) return [m.badgeText, m.reasonText].filter(Boolean).join('. ')
+  return view.value.planLines.length ? null : m.badgeText
+})
 
 // view: the last answer worth showing (null before the first). A slow read (`updating`) or a failed one after a good answer
 // (`notCurrent`) keeps the last good rows, marked, with the server's own as-of time; the first-load / not-available states stay
@@ -226,3 +246,18 @@ const distanceText = (l) => {
 const reasonOf = (l) => (props.stale || (l.reason && l.label.includes(l.reason)) ? null : l.reason)
 const nextOf = (l) => (props.stale ? null : l.reasonNext)
 </script>
+
+<style scoped>
+/* Phone: five columns of rupee figures are wider than the screen, so each trigger is a small block: name and State on top,
+   the three figures under it, each with its column's own words. 640 px and wider: the table as before. */
+@media (max-width: 639px) {
+  .pw-table, .pw-table tbody { display: block; }
+  .pw-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .pw-table tr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: 0.5rem; padding: 0.25rem 0; border-bottom: 1px solid var(--color-line); }
+  .pw-table td { min-width: 0; overflow-wrap: anywhere; }
+  .pw-table td[data-testid='pw-label'] { grid-area: 1 / 1 / 2 / 3; font-weight: 500; }
+  .pw-table td[data-testid='pw-state'] { grid-area: 1 / 3; }
+  .pw-table td[data-col] { grid-row: 2; }
+  .pw-table td[data-col]::before { content: attr(data-col); display: block; font-size: 0.75rem; opacity: 0.7; }
+}
+</style>

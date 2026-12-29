@@ -29,6 +29,7 @@ from decimal import Decimal
 from typing import Any
 
 from ofo import alerts as kinds
+from ofo.adjustment.stop_lines import MISSED_EXIT_RULE
 from ofo.errors.explanations import ExplanationText, render_explanation, restore_explanation
 from ofo.timeutil import IST
 from sqlalchemy import text
@@ -41,7 +42,7 @@ ALERT_ANSWER_REFUSED = "alert_answer_refused"
 StoreError = strategy_store.StrategyStoreError
 #: the reasons that still end an alert because the position the question is about is gone (ADR-330 (3))
 SYSTEM_REASONS = (pb.LAPSE_STRATEGY_CLOSED, pb.LAPSE_CONTRACT_EXPIRED,
-                  pb.LAPSE_NOT_MONITORED)
+                  pb.LAPSE_NOT_MONITORED, pb.LAPSE_LEG_CLOSED)
 #: the final outcome each user answer is stored with (Dismiss = continue keeps its old outcome 'dismissed')
 _OUTCOME_OF: dict[str, str] = {kinds.EXIT: "acted_on", kinds.ADD_LEGS: "acted_on",
                                kinds.CONTINUE: "dismissed", kinds.CONFIRM_NEW_SHAPE: "dismissed"}
@@ -86,6 +87,18 @@ _MARK_REOPENED = text(
     "UPDATE public.adjustment_suggestions AS g SET timeline = g.timeline || jsonb_build_array(jsonb_build_object("
     "'at', CAST(:at AS TIMESTAMPTZ), 'event', 'side_reopened')) WHERE g.id = :id AND g.outcome <> 'open' "
     "AND NOT g.timeline @> jsonb_build_array(jsonb_build_object('event', 'side_reopened'))")
+#: ADR-351: every time exit row of the strategy, any rule id and outcome: what was already said
+_ALL_TIME_EXITS = text(f"SELECT {_COLUMNS} {_FROM} AND g.strategy_id = :strategy_id AND g.kind = 'plan_time_exit' "
+                       "ORDER BY g.id")
+#: one writer at a time per strategy, so two ticks cannot both find a date-time unsaid
+_TIME_EXIT_LOCK = text("SELECT pg_advisory_xact_lock(hashtext('plan_time_exit'), CAST(:strategy_id AS INTEGER))")
+#: ADR-351: which date-time the row speaks of and its words; ``tell`` sets escalated_at, which pops it once more
+_SAY_TIME_EXIT = text(
+    "UPDATE public.adjustment_suggestions AS g SET "
+    "escalated_at = CASE WHEN CAST(:tell AS BOOLEAN) THEN CAST(:at AS TIMESTAMPTZ) ELSE g.escalated_at END, "
+    "no_longer_true_since = NULL, timeline = g.timeline || jsonb_build_array(jsonb_build_object("
+    "'at', CAST(:at AS TIMESTAMPTZ), 'event', 'time_exit', 'exit', CAST(:exit AS TEXT), "
+    "'label', CAST(:words AS TEXT), 'born', CAST(:born AS BOOLEAN))) WHERE g.id = :id AND g.outcome = 'open'")
 _INSERT_NOTE = text(
     "INSERT INTO public.adjustment_suggestions (strategy_id, rule_id, kind, outcome, answer, answered_at, shown_at, "
     "timeline) VALUES (:strategy_id, :rule_id, :kind, 'dismissed', 'noted', "
@@ -298,6 +311,59 @@ async def raise_actionable(conn: Any, user_ref: str, strategy_id: int, rule_id: 
         return await _get(conn, user_ref, current.id)
 
 
+def _said(row: Alert, since: datetime, words: str) -> bool:
+    """Whether ``row`` already told of the time exit at ``since``. A row first written before the date-time was stored
+    (not ``born`` here) also counts when it carried these very dated words, or was raised that day at or after that
+    time."""
+    entries = [t for t in row.timeline if t.get("event") == "time_exit"]
+    if any(t["exit"] == since.isoformat() for t in entries):
+        return True
+    if any(t.get("born") for t in entries):
+        return False
+    label = row.timeline[0].get("label") if row.timeline else None
+    dated = label == words and f"{since:%H:%M}" in words
+    fired = row.fired_at.astimezone(IST)
+    return dated or (fired.date() == since.date() and fired >= since - timedelta(seconds=30))  # database clock skew
+
+
+async def raise_time_exit(conn: Any, user_ref: str, strategy_id: int, rule_id: str, *,  # noqa: PLR0913
+                          since: datetime, words: str, at: datetime, combined: frozenset[str] = frozenset(),
+                          **facts: Any) -> Alert | None:
+    """ADR-351: the plan's dated time exit. Its identity is the date AND time (``since``), never the rule id: each is
+    told once. A new one over an unanswered row updates that row (one open row, ADR-330) and tells once more; one already told only
+    brings an open row's words up to date; answered and already told gives None.
+
+    ``rule_id`` is the time exit's own rule. The rows of ``combined`` rules (the time exit with another condition) are
+    never written here, and count as "already told" only for ``plan.time_exit``, their time exit's stand-in."""
+    _aware(since)
+    _aware(at)
+    async with conn.begin_nested():
+        if await trade_closed(conn, user_ref, strategy_id):
+            return None
+        await conn.execute(_TIME_EXIT_LOCK, {"strategy_id": strategy_id})
+        rows = [_alert(r) for r in await conn.execute(_ALL_TIME_EXITS, {
+            "user_ref": user_ref, "strategy_id": strategy_id})]
+        current = next((r for r in rows if r.outcome == "open" and r.rule_id not in combined), None)
+        told = any(_said(r, since, words) for r in rows
+                   if rule_id == MISSED_EXIT_RULE or r.rule_id not in combined)
+        born = current is None
+        if current is None:
+            if told:
+                return None
+            current = await raise_actionable(conn, user_ref, strategy_id, rule_id, "plan_time_exit", at=at, **facts)
+            if current is None:
+                return None
+            tell = False  # a new row pops by its id
+        else:
+            said = [t for t in current.timeline if t.get("event") == "time_exit"]
+            if told and (said[-1] if said else current.timeline[0]).get("label") == words:
+                return current
+            tell = not told
+        await conn.execute(_SAY_TIME_EXIT, {"id": current.id, "at": at, "exit": since.isoformat(), "words": words,
+                                            "tell": tell, "born": born})
+        return await _get(conn, user_ref, current.id)
+
+
 async def mark_side_reopened(conn: Any, alert_id: int, at: datetime) -> None:
     """ADR-330 (33): record once on an answered row that its side has open legs again. Opens, answers and closes nothing."""
     _aware(at)
@@ -387,9 +453,9 @@ async def close_by_system(conn: Any, user_ref: str, strategy_id: int, reason: st
         for row in rows:
             if chosen is not None and row[0] not in chosen:
                 continue
-            # ADR-330 (70): a reached stop asks until answered; "no plan / not watched" says nothing about it (the
-            # Stops panel needs no plan). It still closes with the trade or the contract
-            if reason == pb.LAPSE_NOT_MONITORED and row[4] == "real_stop_fired":
+            # ADR-330 (70), (46): a reached stop and the side-closed question ask until answered; "no plan / not
+            # watched" says nothing about them (neither is a plan rule). Both still close with the trade or the contract
+            if reason == pb.LAPSE_NOT_MONITORED and row[4] in ("real_stop_fired", kinds.SIDE_CLOSED):
                 continue
             await pb.lapse(conn, user_ref, row[0], reason, answer=kinds.CLOSED_BY_SYSTEM, answered_at=at)
             closed.append(await _get(conn, user_ref, row[0]))
@@ -435,13 +501,37 @@ async def record_held(conn: Any, user_ref: str, strategy_id: int, rule_id: str, 
     return await pb.record_held(conn, user_ref, strategy_id, rule_id, **facts)
 
 
+def expired_by(expiry: Any, today: Any) -> bool:
+    """D-30: the last expiry is before ``today`` (not ON it); an unknown expiry or day is not expired."""
+    return expiry is not None and today is not None and expiry < today
+
+
 async def close_expired(conn: Any, user_ref: str, strategy_id: int, expiry: Any, today: Any, *,  # noqa: PLR0913
                         at: datetime | None = None) -> list[Alert]:
     """D-30: a strategy whose last expiry is before ``today`` closes its open alerts as contract_expired; an unknown
     expiry or day closes nothing (never a guess)."""
-    if expiry is None or today is None or not expiry < today:
+    if not expired_by(expiry, today):
         return []
     return await close_by_system(conn, user_ref, strategy_id, pb.LAPSE_CONTRACT_EXPIRED, at=at)
+
+
+async def close_closed_leg_alerts(conn: Any, user_ref: str, strategy_id: int, at: datetime) -> list[Alert]:
+    """ADR-359: THE one place that decides which reached-stop alerts close by themselves: those of a LEG stop whose
+    leg is now fully closed (a part exit leaves it open; an index exit's alert is about the whole position and stays).
+    Call it after the exit's own answer is stored, in the same transaction."""
+    from ofo_app import paper_limit, paper_trigger_store  # noqa: PLC0415 - late, as ``answer_by_exit``
+
+    rows = (await conn.execute(_OPEN_OF_STRATEGY, {"user_ref": user_ref, "strategy_id": strategy_id})).all()
+    asked = [(a.id, a.rule_id) for a in [await _get(conn, user_ref, r[0]) for r in rows if r[4] == "real_stop_fired"]]
+    if not asked:
+        return []
+    legs = {f"stop.{r.trigger.id}": r.trigger.contract_id for r in await paper_trigger_store.list_for(conn, strategy_id)
+            if r.trigger.kind == "leg_stop"}
+    still = await paper_limit.legs_open_for_user(conn, user_ref, strategy_id)
+    ids = [i for i, rule in asked if rule in legs and legs[rule] not in still]
+    if not ids:
+        return []
+    return await close_by_system(conn, user_ref, strategy_id, pb.LAPSE_LEG_CLOSED, at=at, ids=ids)
 
 
 async def unanswered(conn: Any, user_ref: str) -> list[Alert]:

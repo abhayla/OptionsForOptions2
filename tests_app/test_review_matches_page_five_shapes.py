@@ -32,7 +32,7 @@ RATES = ChargeRates(
     stamp_buy_rate=D("0.00003"), gst_rate=D("0.18"), read_on=datetime.date(2026, 10, 15),
     source_url="https://zerodha.com/charges")
 # D-14: the review prices the cost to close at the chain's live LTP, the price the page uses (50 for every leg)
-CHAIN = tuple(ChainRow(D(0), "CE", EXPIRY, "X" + str(i), D("50")) for i in range(1, 5))
+CHAIN = tuple(ChainRow(D(0), "CE", EXPIRY, "X" + str(i), D("50"), lot=LOT) for i in range(1, 5))
 MARKET = route.MarketInputs(CHAIN, {}, None, None, None, None, None,
                             datetime.datetime(2026, 11, 2, 5, 0, tzinfo=datetime.UTC))
 TERMS = {"1": ContractTerms(Instrument.PE, D("22400"), EXPIRY), "2": ContractTerms(Instrument.PE, D("22500"), EXPIRY),
@@ -55,8 +55,8 @@ def _both(orders: list[PaperOrder]):
     page = max_after_charges(view, TERMS, LIVE, "NIFTY", RATES, paid.total)
     legs = tuple(PositionLeg("BUY" if p.net_quantity > 0 else "SELL", TERMS[p.instrument_id].instrument.value,
                              TERMS[p.instrument_id].strike, EXPIRY, abs(p.net_quantity) // LOT, p.average,
-                             "X" + p.instrument_id) for p in view.positions if p.net_quantity)
-    review = route.price_after(legs, Position("NIFTY", LOT, "weekly", T0.date(), legs), view.booked, paid.shown, (),
+                             "X" + p.instrument_id, lot=LOT) for p in view.positions if p.net_quantity)
+    review = route.price_after(legs, Position("NIFTY", "weekly", T0.date(), legs), view.booked, paid.shown, (),
                                RATES, MARKET, paid.total)
     assert review.after is not None
     assert review.charges_known
@@ -126,9 +126,10 @@ def test_review_with_charges_not_computable_is_the_pages_before_charges_figure()
     view = net_positions([_o("3", "SELL", "40.40"), _o("4", "BUY", "22.30")], LIVE)
     page = book_extremes(view, TERMS, LIVE)  # the page: paid None -> before charges
     legs = tuple(PositionLeg("BUY" if p.net_quantity > 0 else "SELL", TERMS[p.instrument_id].instrument.value,
-                             TERMS[p.instrument_id].strike, EXPIRY, 1, p.average, "X" + p.instrument_id)
+                             TERMS[p.instrument_id].strike, EXPIRY, 1, p.average, "X" + p.instrument_id,
+                             lot=LOT)
                  for p in view.positions)
-    review = route.price_after(legs, Position("NIFTY", LOT, "weekly", T0.date(), legs), view.booked, None, (), RATES,
+    review = route.price_after(legs, Position("NIFTY", "weekly", T0.date(), legs), view.booked, None, (), RATES,
                                MARKET, None)
     assert not review.charges_known
     assert (review.after.after_charges.max_profit, -review.after.after_charges.max_loss) == \

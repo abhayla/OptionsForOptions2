@@ -61,8 +61,9 @@ from ofo.adjustment.approaches import (
 )
 from ofo.adjustment.compare import Cheapest, Column, MarginRead, cheapest_approach
 from ofo.adjustment.offered import offered_now
+from ofo.adjustment.preferences import MISSED_TIME_EXIT
 from ofo.adjustment.strategy_type import strike_gap_of, type_of
-from ofo.checks.time_of_day import time_exit_parts
+from ofo.checks.time_of_day import ON_EXPIRY, day_of, time_exit_parts
 from ofo.engine import adjust_money
 from ofo.engine.extremes import ContractTerms
 from ofo.engine.extremes_charges import NOT_PRICED, RATES_UNAVAILABLE, book_after_charges, open_exit_charges
@@ -138,7 +139,7 @@ class CheckAnswer:
 
 
 def _engine_legs(position: Position) -> tuple[Leg, ...]:
-    return tuple(Leg(Action(x.side), Instrument(x.type), x.strike, x.expiry, x.lots * position.lot, x.entry,
+    return tuple(Leg(Action(x.side), Instrument(x.type), x.strike, x.expiry, x.units, x.entry,
                      exact_entry=True) for x in position.legs)
 
 
@@ -162,11 +163,11 @@ def listed_of(ctx: Any) -> list | None:
 def strategy_type(position: Position, spot: Decimal | None, listed: list | None) -> str | None:
     gap = None if listed is None else strike_gap_of(listed, position.underlying, {x.expiry for x in position.legs})
     ref = reference_spot(position, spot, gap)
-    legs = _engine_legs(position)
-    found = type_of(legs, ref, gap)
+    legs, lots = _engine_legs(position), [x.lots for x in position.legs]  # lots: read across two expiries only
+    found = type_of(legs, ref, gap, counts=lots)
     if found is None and spot is None and ref is not None and gap is not None:
         for nearby in (ref - gap, ref + gap):  # no spot: the middle of the strikes is only a guess (as the leg editor)
-            if (found := type_of(legs, nearby, gap)) is not None:
+            if (found := type_of(legs, nearby, gap, counts=lots)) is not None:
                 break
     return found
 
@@ -306,7 +307,8 @@ def guards_of_body(body: Mapping | None) -> dict[str, Any] | None:
     return None if body is None else PlaybookGuards(body.get("guards", {}), body)
 
 
-def exit_inputs_of(guards: Mapping | None, position: Position, now: datetime.datetime) -> ExitInputs:
+def exit_inputs_of(guards: Mapping | None, position: Position, now: datetime.datetime, *,
+                   missed_quiet: bool = False) -> ExitInputs:
     """A-27's and A-35's playbook inputs at this check (ADR-238 (4), (5)): the clock in IST against the nearest leg
     expiry, the due tighten rule as the playbook check applies it, then ``playbook_eval.exit_inputs`` (the expiry-day
     rule's own T-09 reader). Guards with no body (no playbook, a test seam) -> no T-09."""
@@ -320,7 +322,8 @@ def exit_inputs_of(guards: Mapping | None, position: Position, now: datetime.dat
     # R3: no kind known = no day count, so no stage and no T-09 (not checked); never the weekly row by default
     state = pe.StrategyState(stops=None, expiry_kind=position.expiry_kind or "weekly",  # type: ignore[arg-type]
                              days_left=(expiry - ist.date()).days if position.expiry_kind else None, hhmm=hhmm,
-                             tighten_percent=tighten)
+                             tighten_percent=tighten,
+                             missed_exit_quiet=missed_quiet)
     return pe.exit_inputs(body, guards, state)
 
 
@@ -351,10 +354,10 @@ def alert_lines_of(body: Mapping | None, position: Position, market: MarketInput
 def cheapest_offered(body: Mapping | None, tracked: Tracked, market: MarketInputs, spot: Decimal | None,  # noqa: PLR0913 - the preferences value is a required parameter (GC-SET)
                      rates: Any, config: Config, *, roll_basis: RollBasis, before: Any = None) -> Cheapest:
     """ADR-221: the cheapest approach ``body`` offers, every one built and priced by the Compare's own path.
-    ``before``: the Before already priced by the caller (``price_after`` of the current legs: it reads only the legs,
-    the underlying and the lot, which ``as_of_market`` leaves unchanged), so the own legs are priced once per check;
-    None prices it here. ``roll_basis`` (ADR-243, REQUIRED): the strategy's basis in force (``basis_in_force``), the
-    same the Compare builds on."""
+    ``before``: the Before already priced by the caller (``price_after`` of the current legs: it reads only the
+    legs, their own lot sizes and the underlying, which ``as_of_market`` leaves unchanged), so the own legs are
+    priced once per check; None prices it here. ``roll_basis`` (ADR-243, REQUIRED): the strategy's basis in force
+    (``basis_in_force``), the same the Compare builds on."""
     offered = offered_now(body, tracked.adjustments_used)  # S-11: only exit and reduce at the limit
     if spot is None or not (market.expiry_kind or tracked.position.expiry_kind):
         # nothing can be built without spot, or without the expiry kind (the target delta is read by kind): none
@@ -368,7 +371,9 @@ def cheapest_offered(body: Mapping | None, tracked: Tracked, market: MarketInput
                              tracked.paid_exact)
     guards = guards_of_body(body)
     limits, max_profit = liquidity_inputs(guards, before)
-    exits = exit_inputs_of(guards, position, market.now)  # ADR-238: A-27 / A-35 read the same playbook
+    # ADR-238: A-27 / A-35 read the same playbook. This figure feeds T-19, an alert that is not the time exit: A-35
+    # for a day that has passed (ADR-351) never enters it
+    exits = exit_inputs_of(guards, position, market.now, missed_quiet=True)
     alerts = alert_lines_of(body, position, market, config)
     for a in offered:
         built, priced = priced_approach(a, tracked, market, spot, rates, config, roll_basis=roll_basis, limits=limits,
@@ -419,7 +424,7 @@ def state_of(tracked: Tracked, market: MarketInputs, spot: SpotAnswer, margin: M
     value = spot.value if spot.available else None
     shorts = tuple(_short_leg(market, x, ltp[x.tradingsymbol], value) for x in position.legs
                    if x.side == Action.SELL.value)
-    qty = {x.tradingsymbol: x.lots * position.lot for x in position.legs}
+    qty = {x.tradingsymbol: x.units for x in position.legs}
     booked = tracked.booked
     pnl = None if booked is None or not priced else adjust_money.pnl_now(
         booked, ((x.side, x.entry, ltp[x.tradingsymbol], qty[x.tradingsymbol]) for x in position.legs))
@@ -434,6 +439,7 @@ def state_of(tracked: Tracked, market: MarketInputs, spot: SpotAnswer, margin: M
                                      for x in position.legs) if priced else None
     before = price_after(position.legs, position, booked, tracked.paid_charges, (), rates, market,
                          tracked.paid_exact)  # once per check
+    quiet = missed_exit_quiet(user_values, strategy_layer)
     cheap = cheapest_offered(body, tracked, market, value, rates, config, roll_basis=basis, before=before)
     gross = None if before.after is None else before.after.gross
     expiry_pnl = None
@@ -454,7 +460,7 @@ def state_of(tracked: Tracked, market: MarketInputs, spot: SpotAnswer, margin: M
         stops = sif.stops_of(resolved, sif.MoneyInputs(None if stop_base is None else stop_base.max_loss,
                                                        None if stop_base is None else stop_base.credit, stated_margin),
                              sif.StageAt(kind, (expiry - now.date()).days))  # kind "": no stage row
-    return with_gamma(with_carry(pe.StrategyState(stops=stops,
+    return with_gamma(with_carry(pe.StrategyState(stops=stops, missed_exit_quiet=quiet,
         expiry_kind=kind or "weekly",  # type: ignore[arg-type]  # a placeholder: with no kind days_left is None
         days_left=(expiry - now.date()).days if kind else None, hhmm=hhmm, spot=value, shorts=shorts, pnl=pnl,
         pnl_after=pnl_after, pnl_after_reason=pnl_after_reason,
@@ -469,12 +475,13 @@ def state_of(tracked: Tracked, market: MarketInputs, spot: SpotAnswer, margin: M
                     else None),
         day_open=day.value if day is not None and day.reason == STATED else None,
         adjustments_used=tracked.adjustments_used, expiry_pnl_at_spot=expiry_pnl,
+        basket_count=tracked.basket_count, warn_again=tracked.warn_again,
         tighten_percent=None if body is None else _tighten(body, now.date(), expiry, hhmm), prices_fresh=fresh,
         held=held_legs(position, market), today=now.date(), entry_day=entry_day(tracked),
         s02_delta_per_lot=market.s02_delta_per_lot, s12_percent=market.s12_percent,
-        open_legs=tuple(pe.OpenLeg(x.type, x.side, x.strike, x.lots, x.entry, ltp[x.tradingsymbol])
+        open_legs=tuple(pe.OpenLeg(x.type, x.side, x.strike, x.lots, x.entry, ltp[x.tradingsymbol], lot=x.lot)
                         for x in position.legs),
-        lot_size=position.lot, underlying=position.underlying, expiry=expiry,
+        underlying=position.underlying, expiry=expiry,
         entry_spot=entry_facts.entry_spot if isinstance(entry_facts, EntryFacts) else None,
         # ADR-270 (1): T-11's entry IV from the stored entry facts in every mode; a scenario's own entry IV still
         # replaces it after this build (its seed stores no IV)
@@ -527,7 +534,7 @@ def with_gamma(state: pe.StrategyState, body: Mapping | None, tracked: Tracked,
 def held_legs(position: Position, market: MarketInputs) -> tuple[pe.HeldLeg, ...]:
     """S-02 (ADR-240 (3)): every open leg with its per-unit unrounded engine Greeks from ``MarketInputs.leg_greeks``
     (the chain model's; a symbol absent -> None, so S-02 is not checked, never a delta of 0)."""
-    return tuple(pe.HeldLeg(market.leg_greeks.get(x.tradingsymbol), x.side, x.lots) for x in position.legs)
+    return tuple(pe.HeldLeg(market.leg_greeks.get(x.tradingsymbol), x.side, x.lots, lot=x.lot) for x in position.legs)
 
 
 def entry_day(tracked: Tracked) -> datetime.date | None:
@@ -548,7 +555,7 @@ def carry_model(tracked: Tracked, market: MarketInputs) -> Any:
         return None
     rows = {r.tradingsymbol: r for r in market.chain}
     legs = tuple(LegInput(position.underlying, x.tradingsymbol, Action(x.side), Instrument(x.type), x.strike, x.expiry,
-                          x.lots * position.lot, x.entry, getattr(rows.get(x.tradingsymbol), "ltp", None),
+                          x.units, x.entry, getattr(rows.get(x.tradingsymbol), "ltp", None),
                           market.leg_ivs.get(x.tradingsymbol)) for x in position.legs)
     try:
         reading = SpotReading(fwd.spot, fwd.spot_timestamp, fwd.spot_health)  # the reading the forward was read on
@@ -639,6 +646,24 @@ def admin_of(user_values: Mapping[str, Decimal] | None, key: str) -> Decimal | N
     return found if isinstance(found, Decimal) else None
 
 
+#: the stored choice "Stay quiet" (registry.json ``adjustments.missed_time_exit``; 1 = "Alert me once")
+MISSED_EXIT_STAY_QUIET: Final = 2
+
+
+def missed_exit_quiet(user_values: Mapping[str, Decimal] | None, strategy: layers.Layer) -> bool:
+    """ADR-358 ``adjustments.missed_time_exit`` in force for one strategy through the ONE resolver (ADR-245): True =
+    "Stay quiet". A layer that cannot be read -> False, the alert: telling once is the safe side, a silent miss leaves
+    the user in a trade without knowing."""
+    admin = admin_of(user_values, MISSED_TIME_EXIT)
+    admin_layer: layers.Layer = layers.Unreadable("not read") if admin is None else {MISSED_TIME_EXIT: admin}
+    try:
+        got = layers.resolve(MISSED_TIME_EXIT, admin_layer, user_layer(user_values), strategy)
+    except layers.LayerUnreadable as exc:
+        log.warning("adjustment check: the missed time exit choice could not be read (%s): alerting", exc.code)
+        return False
+    return got.value == MISSED_EXIT_STAY_QUIET
+
+
 def basis_in_force(user_values: Mapping[str, Decimal] | None, strategy: layers.Layer,
                    entry: EntryFacts | layers.Unreadable | None) -> RollBasis:
     """ADR-243: the ONE resolution of a strategy's roll basis, used by the Compare route and by ``state_of`` (the
@@ -706,7 +731,8 @@ def _entry_state(clock: datetime.datetime, spot: Decimal, atm_iv: Decimal | None
     shorts = tuple(pe.ShortLeg(x.strike, None if greeks[id(x)] is None else round_greek(abs(greeks[id(x)].delta)),
                                price[id(x)], x.type)
                    for x in position.legs if x.side == Action.SELL.value)
-    held = tuple(pe.HeldLeg(greeks[id(x)], x.side, x.lots) for x in position.legs)  # F-71: every leg, S-02 reads them
+    held = tuple(pe.HeldLeg(greeks[id(x)], x.side, x.lots, lot=x.lot)
+                 for x in position.legs)  # F-71: every leg, S-02 reads them
     return pe.StrategyState(stops=None, expiry_kind=state.expiry_kind,
                             days_left=None if state.days_left is None else (expiry - clock.date()).days,
                             hhmm=clock.strftime("%H:%M"), spot=spot, shorts=shorts, held=held,
@@ -721,6 +747,13 @@ def scenario_entry(scn: Any, state: pe.StrategyState, position: Position) -> pe.
         return None
     return _entry_state(datetime.datetime.fromisoformat(entry["clock"]), Decimal(str(entry["spot"])),
                         None if entry.get("atm_iv") is None else Decimal(str(entry["atm_iv"])), state, position)
+
+
+def starting_point(state: Any) -> int | None:
+    """The number ``rule_marker`` takes: the basket count (ADR-358: a part exit changes the position whether or not it
+    counts against the maximum), else the adjustments used."""
+    baskets = getattr(state, "basket_count", None)
+    return getattr(state, "adjustments_used", None) if baskets is None else baskets
 
 
 def rule_marker(adjustments_used: int | None, stored: Mapping[int, Any]) -> int:
@@ -773,7 +806,7 @@ async def _evaluate_stored(conn: Any, user_ref: str, strategy_id: int, body: Map
                            state: pe.StrategyState, scn: Any, position: Position, *,
                            gap_until: str) -> tuple[pe.Evaluation, dict, int]:
     stored = await playbook_store.rule_states(conn, user_ref, strategy_id)
-    marker = rule_marker(state.adjustments_used, stored)
+    marker = rule_marker(starting_point(state), stored)
     memory = {k: {"held_at_entry": h, "seen_clear": s} for k, (h, s) in stored.get(marker, {}).items()}
     from ofo_app import entry_facts_store  # noqa: PLC0415 - read path only
     from ofo_app.adjustment_readers import entry_facts_in  # noqa: PLC0415 - read path only
@@ -841,6 +874,38 @@ def record_words(body: Mapping | None, rule_id: str, rv: Any) -> tuple[str | Non
 #: the label of a T-10b hit whose time is the PLAN's time exit (ADR-330 (7)); a playbook stage clock rule keeps its own
 PLAN_TIME_EXIT_LABEL: Final = "Time exit reached"
 TIME_EXIT_TRIGGER: Final = pe.sl.TRIGGER_TIME_EXIT
+
+
+def _plan_time_exit(body: Mapping | None) -> tuple[str, str] | None:
+    return None if body is None else time_exit_parts((body.get("guards") or {}).get("time_exit"))
+
+
+def passed_time_exit_line(body: Mapping | None, result: Any) -> Any:
+    """ADR-351: the words of a plan time exit whose date has passed, from the flag's own hit; None for any
+    other result."""
+    parts = _plan_time_exit(body)
+    day = next((h.passed_on for h in getattr(result, "members", ()) if h.passed_on is not None), None)
+    if parts is None or day is None:
+        return None
+    return render_explanation("adjust_condition_line_time_exit_passed", threshold=parts[0], day=day)
+
+
+def planned_time_exit_line(body: Mapping | None) -> Any:
+    """The plan's time exit in words before it is reached (never "reached"); None when the plan has none."""
+    parts = _plan_time_exit(body)
+    if parts is None:
+        return None
+    if parts[1] == ON_EXPIRY:
+        return render_explanation("adjust_condition_line_time_exit_expiry", threshold=parts[0])
+    return render_explanation("adjust_condition_line_time_exit_on", threshold=parts[0], day=day_of(parts[1]))
+
+
+def time_exit_since(body: Mapping | None) -> datetime.datetime | None:
+    """The instant a DATED plan time exit is reached (IST); None for none or for "on expiry day"."""
+    parts = _plan_time_exit(body)
+    if parts is None or parts[1] == ON_EXPIRY:
+        return None
+    return datetime.datetime.combine(day_of(parts[1]), datetime.time.fromisoformat(parts[0]), IST)
 
 
 def trigger_words(body: Mapping | None, trigger_id: str | None) -> tuple[str | None, str | None]:
@@ -1005,7 +1070,7 @@ def after_charges_of(pnl: Decimal | None, position: Position, ltp: Mapping[str, 
     if pnl is None:
         return None, None
     sign = {Action.BUY.value: 1, Action.SELL.value: -1}
-    legs = [SimpleNamespace(instrument_id=x.tradingsymbol, net_quantity=sign[x.side] * x.lots * position.lot)
+    legs = [SimpleNamespace(instrument_id=x.tradingsymbol, net_quantity=sign[x.side] * x.units)
             for x in position.legs]
     view = SimpleNamespace(positions=legs, total=pnl)  # the two attributes the engine reads; total = the rule's number
     terms = {x.tradingsymbol: ContractTerms(Instrument(x.type), x.strike, x.expiry) for x in position.legs}

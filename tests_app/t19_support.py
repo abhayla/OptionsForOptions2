@@ -59,12 +59,14 @@ def inputs(sc: dict) -> tuple[Tracked, MarketInputs, D]:
                             (_d(r["ltp"]), _d(r["bid"]), _d(r["ask"]))),
                           _d(r["delta"]), r["listed"], r["tradable"], r["low_oi"]["state"], r["low_oi"]["blocked"],
                           None,
-                          None if r["tradingsymbol"] in unpriced else DataHealth.AVAILABLE)  # live book, ADR-172
+                          None if r["tradingsymbol"] in unpriced else DataHealth.AVAILABLE,  # live book, ADR-172
+                          lot=sc["lot"])
                  for c in sc["market"]["chains"] if c["expiry"] == expiry for r in c["rows"])
     legs = tuple(PositionLeg(x["side"], x["type"], D(x["strike"]), datetime.date.fromisoformat(x["expiry"]), x["lots"],
-                             D(x["entry"]), x["tradingsymbol"]) for x in sc["position"]["legs"] if x["type"] != "FUT")
+                             D(x["entry"]), x["tradingsymbol"], lot=sc["lot"])
+                 for x in sc["position"]["legs"] if x["type"] != "FUT")
     clock = datetime.datetime.fromisoformat(sc["clock"]["ist"])
-    position = Position(sc["underlying"], sc["lot"], sc["expiry_kind"], clock.date(), legs)
+    position = Position(sc["underlying"], sc["expiry_kind"], clock.date(), legs)
     tracked = Tracked(position, D(sc["position"]["booked_pnl"]), D(0), sc["position"]["adjustments_used"])
     market = MarketInputs(rows, {}, None, None, None, None, None, clock)
     return tracked, market, D(sc["market"]["spot"])

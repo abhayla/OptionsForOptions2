@@ -16,7 +16,7 @@ def cell_of(breakevens, regions):
     figures = SimpleNamespace(breakevens=breakevens, loss_regions=regions)
     col = SimpleNamespace(built=SimpleNamespace(after=()), whole=SimpleNamespace(after_charges=figures), near=None,
                           charges_known=True, no_whole_reason=None)
-    ctx = SimpleNamespace(position=SimpleNamespace(lot=1), chain=(), spot=D(120))
+    ctx = SimpleNamespace(position=SimpleNamespace(), chain=(), spot=D(120))
     return compare.Rows(col, ctx).breakevens()
 
 

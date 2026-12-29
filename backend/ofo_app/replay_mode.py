@@ -186,7 +186,11 @@ LOOP_GAP = datetime.timedelta(milliseconds=500)
 
 
 class ReplayFeeds:
-    """Builds one replay feed per socket connection (``live.set_replay_feed`` takes this as a factory)."""
+    """Builds one replay feed per socket connection (``live.set_replay_feed`` takes this as a factory).
+
+    The recording is decoded ONCE; each connection gets a copy of that fed provider. Decoding it per connection held
+    the event loop about 0.35 s a time, and every app page opens a socket, so a burst of page loads stopped every
+    other socket's pushes for seconds."""
 
     def __init__(self, ctx: MarketContext, monotonic: Callable[[], float] = time.monotonic) -> None:
         self._items, self._frames = _load_recording()
@@ -196,9 +200,10 @@ class ReplayFeeds:
                               if i)
         self.streaming = ReplayStreaming(ctx, index_ids)
         self._monotonic = monotonic
+        self._template = _fed_provider(self._items, self._frames)  # only ever forked, never handed to a connection
 
     def __call__(self) -> LiveFeed:
-        clock = _ReplayClock(self._frames[-1][0])
-        provider = _fed_provider(self._items, self._frames, clock)  # health is read at the connection's replay clock
+        clock = _ReplayClock(self._frames[-1][0])  # health is read at the connection's replay clock
+        provider = self._template.fork(clock=clock)
         ctx = MarketContext(provider, clock, REPLAY_RATE)
         return LiveFeed(ctx, _ReplayFanOut(provider, self._frames, clock, self.streaming, self._monotonic))

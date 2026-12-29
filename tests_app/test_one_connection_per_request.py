@@ -17,6 +17,7 @@ import pathlib
 import time
 
 from _scenario_catalogue import load_library
+from _stand_in_worker import stand_in_worker
 from httpx import ASGITransport, AsyncClient
 from ofo_app import db as app_db
 from ofo_app import scenario_mode
@@ -133,14 +134,14 @@ async def _walk(app_engine, monkeypatch, caplog, seeded: dict[str, int]) -> None
             "FROM public.paper_orders WHERE strategy_id = :s GROUP BY contract_id"), {"s": sid})).all()}
         seeded.update(s=sid, after=(await conn.execute(text("SELECT max(id) FROM public.paper_orders WHERE "
                                                             "strategy_id = :s"), {"s": sid})).scalar_one())
-    cid, held = next((c, n) for c, n in net.items() if n != 0)
+    cid, held = next((c, n) for c, n in net.items() if n < 0)  # a sold leg: a bought one alone is refused
     leg_exit = {"contract_id": cid, "side": "SELL" if held > 0 else "BUY", "quantity": abs(held), "price": "1.00",
                 "kind": "exit"}
 
     from ofo_app.main import create_app  # noqa: PLC0415 - after the environment above
     from ofo_app.routes import outcome  # noqa: PLC0415 - after the placeholders of the conftest
     scenario_mode._loaded.clear()
-    app = create_app()
+    app = stand_in_worker(create_app())
     answers: dict[str, str] = {}
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://t") as ac:
         with contextlib.suppress(Exception):  # untimed warm-up: the scenario's cold start is not the route's time

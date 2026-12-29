@@ -14,8 +14,8 @@
       </ul>
       <p v-if="reply.empty_text" class="mt-4 text-sm" data-testid="opp-empty">{{ reply.empty_text }}</p>
       <div v-else class="relative mt-3 max-w-full overflow-x-auto" data-testid="opp-scroll">
-        <table class="w-full min-w-[640px] text-sm">
-          <thead>
+        <table class="w-full text-sm max-sm:block sm:min-w-[640px]">
+          <thead class="max-sm:sr-only">
             <tr class="border-b border-line text-ink-muted">
               <th scope="col" class="py-1.5 text-left font-medium">Time</th>
               <th scope="col" class="py-1.5 text-left font-medium">Strategy</th>
@@ -25,11 +25,11 @@
               <th scope="col" class="py-1.5 text-left font-medium"><span class="sr-only">Link</span></th>
             </tr>
           </thead>
-          <tbody>
-            <tr v-for="g in current" :key="g.group" class="border-b border-line align-top" data-testid="opp-row" :data-strategy-id="g.strategy_id" :data-picked="picked === String(g.strategy_id) ? 'true' : 'false'">
-              <td class="py-1.5 tabular-nums" data-testid="opp-time">{{ istTime(g.shown_at) }}</td>
-              <td class="py-1.5"><span data-testid="opp-strategy">{{ plainName(g.strategy_name) }}</span><MonitoringBadge v-if="g.has_open" :entry="monitoring.entryOf(g.strategy_id)" class="mt-1" /></td>
-              <td class="py-1.5" data-testid="opp-what">
+          <tbody class="max-sm:block">
+            <tr v-for="g in current" :key="g.group" class="border-b border-line align-top max-sm:block max-sm:py-2" data-testid="opp-row" :data-strategy-id="g.strategy_id" :data-picked="picked === String(g.strategy_id) ? 'true' : 'false'">
+              <td class="py-1.5 tabular-nums max-sm:block max-sm:py-0.5" data-testid="opp-time">{{ istTime(g.shown_at) }}</td>
+              <td class="py-1.5 max-sm:block max-sm:py-0.5"><span data-testid="opp-strategy">{{ plainName(g.strategy_name) }}</span><MonitoringBadge v-if="g.has_open" :entry="monitoring.entryOf(g.strategy_id)" class="mt-1" /></td>
+              <td class="py-1.5 max-sm:block max-sm:py-0.5" data-testid="opp-what">
                 <p v-if="g.summary" class="font-medium" data-testid="opp-summary">{{ g.summary }}</p>
                 <template v-for="r in g.records" :key="r.id">
                   <p data-testid="opp-condition">{{ r.condition }}</p>
@@ -37,8 +37,8 @@
                   <p v-if="r.can_act" class="text-xs text-ink-muted tabular-nums" data-testid="opp-now">{{ nowText(r) }}</p>
                 </template>
               </td>
-              <td class="py-1.5" data-testid="opp-source">{{ g.label }}</td>
-              <td class="py-1.5">
+              <td class="py-1.5 max-sm:block max-sm:py-0.5" data-testid="opp-source">{{ g.label }}</td>
+              <td class="py-1.5 max-sm:block max-sm:py-0.5">
                 <p v-for="r in g.records" :key="r.id" :data-outcome="r.outcome" data-testid="opp-outcome">
                   <span class="rounded border border-line px-1.5 text-xs">{{ r.outcome_text }}</span>
                   <span v-if="r.closed_at" class="ml-1 text-xs text-ink-muted tabular-nums" data-testid="opp-closed-at">{{ ' ' }}at {{ istTime(r.closed_at) }}</span>
@@ -47,7 +47,7 @@
                   <span v-else-if="r.outcome === 'dismissed'" class="ml-1 text-xs text-ink-muted" data-testid="opp-no-reason">{{ ' ' }}No reason given</span>
                 </p>
               </td>
-              <td class="py-1.5">
+              <td class="py-1.5 max-sm:block max-sm:py-0.5">
                 <RouterLink v-if="g.has_open" :to="linkOf(g)" class="text-accent underline" data-testid="opp-compare">Compare approaches</RouterLink>
                 <!-- GC-MU A3 r2 (ADR-230 (2)): Dismiss the group's open records, optional reason from the server's closed list -->
                 <div v-if="openIds(g).length" class="mt-1 flex flex-wrap items-center gap-2" data-testid="opp-dismiss-box">

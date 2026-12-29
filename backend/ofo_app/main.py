@@ -7,10 +7,11 @@ its global handler (main.py:293-307), no handler here returns str(exc): every er
 
 from __future__ import annotations
 
+import asyncio
 import functools
 import logging
 import os
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 
 from fastapi import Depends, FastAPI
@@ -111,18 +112,41 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
     real_task = real_settlement.start_if(market)  # GC-ICGUIDE g22 (C6): live only
     watch = worker_watch.start_if(market)  # ADR-286: live + bus only; tells the owner when the worker stops
     close_task = last_close_store.start(market)  # Lane N A1: writes the close, seeds the book while closed; live only
-    yield
-    await last_close_store.stop(close_task)
-    last_close_store.expect_seed(False)
-    await worker_watch.stop(watch)
-    await real_settlement.stop(real_task)
-    await paper_settlement.stop(settlement)  # a strategy's settle in flight is cancelled and rolls back
-    await paper_monitor.stop(monitor)  # a fire in flight is cancelled and rolls back
-    await catalogue_refresh.stop(refresh)  # a run in flight is cancelled and rolls back
-    if market is not None:
-        live_market.set_current(None)  # a login arriving now finds no market (#296)
-        await market.close()
-    await close_db()
+    try:
+        yield
+    finally:
+        try:
+            await _stop_background([
+                ("last_close_store", functools.partial(last_close_store.stop, close_task)),
+                ("last_close_seed", _as_step(last_close_store.expect_seed, False)),
+                ("worker_watch", functools.partial(worker_watch.stop, watch)),
+                ("real_settlement", functools.partial(real_settlement.stop, real_task)),
+                # a strategy's settle, a fire or a run in flight is cancelled and rolls back
+                ("paper_settlement", functools.partial(paper_settlement.stop, settlement)),
+                ("paper_monitor", functools.partial(paper_monitor.stop, monitor)),
+                ("catalogue_refresh", functools.partial(catalogue_refresh.stop, refresh)),
+                # a login arriving now finds no market (#296)
+                *([] if market is None else [("live_market_unset", _as_step(live_market.set_current, None)),
+                                             ("live_market", market.close)]),
+            ])
+        finally:
+            await close_db()
+
+
+def _as_step(call: Callable[[object], None], value: object) -> Callable[[], Awaitable[None]]:
+    async def step() -> None:
+        call(value)
+
+    return step
+
+
+async def _stop_background(steps: list[tuple[str, Callable[[], Awaitable[None]]]]) -> None:
+    """Attempts every shutdown step whatever an earlier one raised; a failure is logged, never its message."""
+    for name, step in steps:
+        try:
+            await step()
+        except (Exception, asyncio.CancelledError) as exc:  # noqa: BLE001 - the next step runs whatever this raised
+            log.error("shutdown step %s failed: %s", name, type(exc).__name__)
 
 
 def _mount_routes(app: FastAPI, config: BrokerConfig) -> None:

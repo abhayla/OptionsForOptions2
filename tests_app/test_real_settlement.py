@@ -7,11 +7,22 @@ skip locally without it (CI's PostgreSQL); each runs inside a rolled-back transa
 """
 from __future__ import annotations
 
+import asyncio
 import datetime
 from decimal import Decimal as D
+from types import SimpleNamespace
 
 import pytest
 from ofo.timeutil import IST
+from ofo_app import (
+    catalogue_refresh,
+    last_close_store,
+    live_market,
+    main,
+    paper_monitor,
+    paper_settlement,
+    worker_watch,
+)
 from ofo_app import order_book_store as books
 from ofo_app import real_settlement as rs
 from test_execution_plan_store import REAL_INSTRUMENT, _Tx
@@ -83,10 +94,59 @@ async def test_a_second_run_answers_the_same_and_changes_nothing(app_engine):
         assert (await _mine(tx, AFTER))[1] == first
 
 
-@pytest.mark.asyncio
-async def test_main_starts_and_stops_the_real_step():
-    import inspect  # noqa: PLC0415
+@pytest.mark.parametrize("live", [True, False], ids=["live", "market-off"])
+async def test_main_starts_and_stops_the_real_step(monkeypatch, caplog, live):
+    """The real ``main._lifespan`` and the real ``start_if`` / ``stop``: live, the step is started once, runs while the
+    app serves and is cancelled by the real stop on shutdown; with the market off it is never started."""
+    market = _Market()
+    started: list[asyncio.Task[None]] = []
+    stopped: list[object] = []
+    real_stop = rs.stop
 
-    from ofo_app import main  # noqa: PLC0415
-    src = inspect.getsource(main)
-    assert "real_settlement.start_if(market)" in src and "real_settlement.stop(" in src
+    def start() -> asyncio.Task[None]:  # only the job's body is replaced: no database, no clock
+        started.append(asyncio.create_task(asyncio.sleep(60)))
+        return started[-1]
+
+    async def stop(task) -> None:
+        stopped.append(task)
+        await real_stop(task)
+
+    async def nothing(*_args) -> None:
+        pass
+
+    monkeypatch.setattr(rs, "start", start)
+    monkeypatch.setattr(rs, "stop", stop)
+    monkeypatch.setattr(main._egress, "installed", lambda: True)
+    monkeypatch.setattr(main, "verify_pool_budget", nothing)
+    monkeypatch.setattr(main, "close_db", nothing)
+    monkeypatch.setattr(live_market, "live_requested", lambda: live)
+    monkeypatch.setattr(live_market, "LiveMarket", lambda: market)
+    monkeypatch.setattr(live_market, "_current", None)
+    monkeypatch.setattr(catalogue_refresh, "refresh_requested", lambda: False)
+    for module, attr in ((last_close_store, "start"), (worker_watch, "start_if"), (paper_settlement, "start"),
+                         (paper_monitor, "start")):
+        monkeypatch.setattr(module, attr, lambda *_args: None)
+    app = SimpleNamespace(state=SimpleNamespace(broker=SimpleNamespace(config=None)))
+
+    try:
+        async with main._lifespan(app):
+            assert len(started) == (1 if live else 0) and stopped == []
+            assert not any(task.done() for task in started)
+        assert stopped == (started if live else [None])
+        assert all(task.cancelled() for task in started)
+        assert market.closed is live
+        assert not [m for m in caplog.messages if m.startswith("shutdown step")]
+    finally:
+        for task in started:
+            task.cancel()
+
+
+class _Market:
+    state = None
+    closed = False
+
+    async def start(self, _config) -> None:
+        pass
+
+    async def close(self) -> None:
+        self.closed = True

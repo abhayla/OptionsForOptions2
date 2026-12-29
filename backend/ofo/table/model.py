@@ -85,6 +85,7 @@ from ofo.engine.position import (
 )
 from ofo.engine.strategy import PriceBasis, net_premium
 from ofo.errors.explanations import HEALTH_LABEL_TEXT, ExplanationText, render_explanation
+from ofo.instruments.models import is_lot_aligned
 from ofo.market_calendar import next_open as _next_open
 from ofo.money import HUNDREDTH as _PERCENT_STEP
 from ofo.scenario.levels import LevelSet
@@ -519,14 +520,16 @@ def _total_row(inputs: ModelInputs, level_set: LevelSet | None, scenario: Scenar
 
 
 def _lot_weights(legs: Sequence[LegInput]) -> list[int]:
-    """GC-UI T-1: each leg's lots divided by the gcd of all lots (quantities share the lot size, so the ratio of
-    quantities is the ratio of lots): a 1:2 ratio strategy weights its second leg x2 in a per-unit total."""
+    """GC-UI T-1: each leg's lots divided by the gcd of all lots: a 1:2 ratio strategy weights its second leg x2 in a
+    per-unit total. A leg's lots are its quantity / its OWN lot size (1 lot of a 75-lot contract and 1 of a 65-lot one
+    weigh 1 and 1, never 15 and 13). A caller that states no lot size: the ratio of the quantities."""
     from math import gcd  # noqa: PLC0415
 
-    divisor = 0
-    for leg in legs:
-        divisor = gcd(divisor, leg.quantity)
-    return [leg.quantity // divisor if divisor else 1 for leg in legs]
+    counts = [leg.quantity for leg in legs]
+    if all(leg.lot_size and is_lot_aligned(leg.quantity, leg.lot_size) for leg in legs):
+        counts = [leg.quantity // leg.lot_size for leg in legs]  # type: ignore[operator]  # proven above 0 there
+    divisor = gcd(*counts)
+    return [n // divisor if divisor else 1 for n in counts]
 
 
 def _total_decay_cell(legs: Sequence[LegInput], inputs: ModelInputs, until: datetime.datetime | None,

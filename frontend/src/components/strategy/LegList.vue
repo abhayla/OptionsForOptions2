@@ -67,7 +67,7 @@ const props = defineProps({
   stagedExitIds: { type: Array, default: () => [] }, // D-48: contract ids of the legs that have an Exit waiting (Drafts Mode): their Change expiry is off
 })
 // GC-UI 3a D-A07: 'include-all' asks the page to send the one include edit for every leg
-const emit = defineEmits(['typing', 'edit', 'add-leg', 'pick-chain', 'remove', 'edit-leg', 'clear-all', 'undo-clear', 'include-all'])
+const emit = defineEmits(['typing', 'edit', 'add-leg', 'pick-chain', 'remove', 'edit-leg', 'clear-all', 'undo-clear', 'include-all', 'price-dropped'])
 
 // Issue 953: what the legs HOLD (lots over base lots, the same for every leg), never what was last chosen; null = no one multiplier
 const multiplier = computed(() => {
@@ -151,8 +151,18 @@ const sentOnLeave = new Set() // legs whose text leaving the box has just sent: 
 watch(() => unsent.size > 0, (on) => emit('typing', on))
 watch(() => props.legs.map(keyOf).join(), () => {
   const here = new Set(props.legs.map(keyOf))
+  for (const key of unsent) if (!here.has(key)) dropTyped(key)
   for (const set of [unsent, sentOnLeave]) for (const key of [...set]) if (!here.has(key)) set.delete(key)
 })
+// Issue 960: the leg moved to another contract under text not sent yet. That text is never sent as a price (a later edit could
+// bring the leg back to its contract and apply it): the page only says it was not applied, and the box never shows it again.
+function dropTyped(key) {
+  const id = key.slice(0, key.lastIndexOf('|'))
+  const here = props.legs.some((l, i) => String(l?.id ?? i) === id)
+  const typed = !!typedText.value[key]?.trim()
+  forget(key)
+  if (here && typed) emit('price-dropped')
+}
 const onPriceInput = (i, text) => {
   unsent.add(boxKey(i))
   sentOnLeave.delete(boxKey(i))
@@ -172,6 +182,8 @@ watch(() => props.editsSettled, async () => {
   typedText.value = Object.fromEntries(Object.entries(typedText.value).filter(([k]) => [...unsent].some((u) => String(u) === k)))
   await nextTick()
   root.value?.querySelectorAll('[data-testid="leg-tick"]').forEach((el, i) => { el.checked = props.legs[i]?.included !== false })
+  const tickAll = root.value?.querySelector('[data-testid="tick-all"]') // issue 960: tick-all is a tick too
+  if (tickAll) Object.assign(tickAll, { checked: tickState.value === 'all', indeterminate: tickState.value === 'some' })
 })
 // D-A12 kept (REQ-076 AC-8): a small visible "H" (named Hedge) sits inside the strike box, and Hedge is also in the strike's tooltip; D-A16: the strike opens that leg in the drawer
 const isHedge = (l) => l.hedge === true && !someLeftOut.value
@@ -336,8 +348,8 @@ watch([multiplier, multiplierList, multiplierBox], showMultiplier, { flush: 'pos
             <span class="flex h-8 items-stretch overflow-hidden rounded border border-line" data-testid="strike-stepper">
               <template v-if="canStep(leg)">
                 <button type="button" class="h-8 w-8 shrink-0 border-r border-line" aria-label="Previous strike" data-testid="strike-minus" :disabled="locked" :title="locked ? lockReason : undefined" @click="emit('edit', { control: 'step', index: i, direction: -1 })">-</button>
-                <button type="button" class="num relative min-w-0 flex-1 text-center" :title="strikeTitle(leg)" :aria-label="`Edit ${legName(leg)}`" data-testid="edit-leg" :disabled="locked" @click="emit('edit-leg', i)">
-                  <span data-testid="leg-strike">{{ strikeLabel(leg.strike) }}</span><span v-if="pendingSteps[`step:${i}`]" class="ml-0.5 text-[10px] text-accent" :title="`Moving ${Math.abs(pendingSteps[`step:${i}`])} listed strikes, waiting for the server`" data-testid="leg-pending-steps">{{ pendingSteps[`step:${i}`] > 0 ? '+' : '' }}{{ pendingSteps[`step:${i}`] }}</span><span v-if="isHedge(leg)" class="absolute left-0.5 top-0 rounded-sm bg-accent px-0.5 text-[9px] font-semibold leading-3 text-white" title="Hedge" aria-label="Hedge" data-testid="hedge-mark">H</span>
+                <button type="button" class="num relative min-w-0 flex-1 text-center max-sm:pt-2.5" :title="strikeTitle(leg)" :aria-label="`Edit ${legName(leg)}`" data-testid="edit-leg" :disabled="locked" @click="emit('edit-leg', i)">
+                  <span data-testid="leg-strike">{{ strikeLabel(leg.strike) }}</span><span v-if="pendingSteps[`step:${i}`]" class="ml-0.5 text-[10px] text-accent" :title="`Moving ${Math.abs(pendingSteps[`step:${i}`])} listed strikes, waiting for the server`" data-testid="leg-pending-steps">{{ pendingSteps[`step:${i}`] > 0 ? '+' : '' }}{{ pendingSteps[`step:${i}`] }}</span><span v-if="isHedge(leg)" class="absolute left-0.5 top-0 rounded-sm bg-accent px-0.5 text-[9px] font-semibold leading-3 text-white max-sm:text-[8px] max-sm:leading-[10px]" title="Hedge" aria-label="Hedge" data-testid="hedge-mark">H</span>
                 </button>
                 <button type="button" class="h-8 w-8 shrink-0 border-l border-line" aria-label="Next strike" data-testid="strike-plus" :disabled="locked" :title="locked ? lockReason : undefined" @click="emit('edit', { control: 'step', index: i, direction: 1 })">+</button>
               </template>

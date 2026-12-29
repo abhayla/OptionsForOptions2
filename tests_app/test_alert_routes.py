@@ -26,7 +26,8 @@ STOPPED = datetime.datetime(2026, 11, 25, 11, 5, 1, tzinfo=IST)
 ACTIVE_KEYS = {"id", "strategy_id", "strategy_name", "kind", "text", "fired_at", "fired_line", "no_longer_true_since",
                "no_longer_true_line", "escalated_at", "worse_line", "answers",
                "position_kind", "position_kind_text", "stored_not_sent", "record",  # ADR-330 (64), (73)
-               "exit_leg", "exit_leg_closed"}  # ADR-355 (6)
+               "exit_leg", "exit_leg_closed",
+               "exit_open_legs"}  # ADR-355 (6)
 HISTORY_KEYS = {"id", "strategy_id", "strategy_name", "kind", "text", "fired_at", "fired_line", "escalated_at",
                 "worse_line", "answer", "answer_label", "answered_at", "closed_reason"}
 

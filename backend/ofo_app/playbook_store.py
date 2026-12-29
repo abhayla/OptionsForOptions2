@@ -74,8 +74,11 @@ LAPSE_NOT_MONITORED = "not_monitored"
 LAPSE_POSITION_CHANGED = "position_changed"
 #: D-30: every contract of the strategy expired (its last expiry is before today, IST).
 LAPSE_CONTRACT_EXPIRED = "contract_expired"
+#: ADR-359: the leg of a reached leg stop's alert is fully closed.
+LAPSE_LEG_CLOSED = "leg_closed"
 LAPSE_REASONS = (LAPSE_CONDITION_STOPPED, LAPSE_STRATEGY_CLOSED, LAPSE_SUPERSEDED_BY_WORSE, LAPSE_NOT_MONITORED,
-                 LAPSE_POSITION_CHANGED, LAPSE_CONTRACT_EXPIRED)
+                 LAPSE_POSITION_CHANGED, LAPSE_CONTRACT_EXPIRED,
+                 LAPSE_LEG_CLOSED)
 WORSE_MARKS = (None, "last", "dismissed")  # = migration 0036 WORSE plus none (a test asserts it)
 HELD_REASONS = ("daily_limit", "quiet_time")  # = alert_gate.HELD_DAILY_LIMIT / HELD_QUIET_TIME
 SOURCE_SYSTEM = "system"  # "Adjustment opportunity detected" (a system playbook's flag)
@@ -157,8 +160,10 @@ class Suggestion:
 
     @property
     def label(self) -> str | None:
-        """The trigger's label as the evaluated body held it when the flag was shown (None on an older record)."""
-        return self.timeline[0].get("label") if self.timeline else None
+        """The trigger's label as the evaluated body held it when the flag was shown (None on an older record). A plan
+        time exit's row says its latest words (ADR-351: the timeline is append-only)."""
+        later = next((t["label"] for t in reversed(self.timeline) if t.get("event") == "time_exit"), None)
+        return later or (self.timeline[0].get("label") if self.timeline else None)
 
     @property
     def limit(self) -> Decimal | None:
