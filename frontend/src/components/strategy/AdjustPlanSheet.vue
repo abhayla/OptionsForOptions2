@@ -20,6 +20,7 @@
             <option v-for="p in sheet.playbooks" :key="p.id" :value="p.id">{{ p.name }}</option>
           </select>
         </label>
+        <p v-if="sheet.plan?.adjustedLine" class="mt-1 text-sm" data-testid="plan-sheet-adjusted">{{ sheet.plan.adjustedLine }}</p>
         <p v-if="refilledFrom" class="mt-1 text-xs text-ink-muted" data-testid="plan-refilled">{{ PLAN_REFILLED_TEXT(refilledFrom) }}</p>
         <p v-if="derived.target || derived.stop" class="mt-1 text-xs text-ink-muted" data-testid="plan-derived-reason">{{ LEVEL_DERIVED_TEXT }}</p>
         <p v-if="clash" class="mt-1 text-sm" role="alert" data-testid="plan-levels-clash">{{ LEVEL_CLASH_TEXT }}</p>

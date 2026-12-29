@@ -517,6 +517,7 @@ decisions:
   ADR-364: S6.7         # proposed: two expiries with two lot sizes keep the strategy name, matched on lots, no Hedge mark
   ADR-366: 4b           # held figures, Net delta unit, profit shown as 0, expiry-day charge words (proposed, pending owner read)
   ADR-340: S6.7         # proposed: a plain line says the background watcher is running (pending owner read)
+  ADR-373: S6.7         # proposed: the "adjusted since entry" line beside a plan's unchanged stop
 
 questions:
   Q210: 4a              # external: Zerodha's written answer; ADR-051 covers the owner's own account
