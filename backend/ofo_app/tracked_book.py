@@ -3,7 +3,7 @@
 REQ-073 AC-6: the background worker, the paper book and the tracking routes reach no order door (pinned by
 ``tests_app/test_order_closure_all_routes.py`` and ``tests_app/test_paper_order_door.py``). So this module does not
 import ``execution_plan_store``, ``order_book_store`` or ``execute_plan``: it reads the stored trades and adopted
-holdings with three plain SELECTs and checks every value itself (the stores' own checks are not on this path).
+holdings with plain SELECTs and checks every value itself (the stores' own checks are not on this path).
 
 - ``real_book``: the owner check, then one row per stored Zerodha trade and per adopted holding, as the paper book's
   ``NewOrder`` rows, so the ONE netter (``net_positions``) answers for paper and real alike. Not this user's strategy
@@ -37,6 +37,19 @@ _FILLS = text(
     "WHERE o.strategy_id = :s ORDER BY p.plan_number, f.tag, f.broker_order_id, f.trade_id")
 _HELD = text("SELECT instrument_id, transaction_type, quantity, average_price, reference, adopted_at "
              "FROM public.adopted_holdings WHERE strategy_id = :s ORDER BY id")
+#: ``real_books``: the same two reads for many strategies, the owner check (not deleted) inside each query
+_OWNED_JOIN = "JOIN public.strategies s ON s.id = {t}.strategy_id AND s.user_ref = :u AND s.deleted_at IS NULL "
+_FILLS_MANY = text(
+    "SELECT o.strategy_id, p.plan_number, p.action, p.created_at, o.instrument_id, o.transaction_type, f.quantity, "  # noqa: S608 constants only; values are bound
+    "f.price FROM public.execution_plan_fills f JOIN public.execution_plan_orders o ON o.tag = f.tag "
+    "JOIN public.execution_plans p ON p.strategy_id = o.strategy_id AND p.plan_number = o.plan_number "
+    + _OWNED_JOIN.format(t="o") +
+    "WHERE o.strategy_id = ANY(CAST(:ids AS BIGINT[])) "
+    "ORDER BY p.plan_number, f.tag, f.broker_order_id, f.trade_id")
+_HELD_MANY = text(
+    "SELECT h.strategy_id, h.instrument_id, h.transaction_type, h.quantity, h.average_price, h.reference, "  # noqa: S608 constants only; values are bound
+    "h.adopted_at FROM public.adopted_holdings h " + _OWNED_JOIN.format(t="h") +
+    "WHERE h.strategy_id = ANY(CAST(:ids AS BIGINT[])) ORDER BY h.id")
 
 
 class RealBookUnreadable(ValueError):
@@ -107,13 +120,51 @@ async def real_book(conn: Any, user_ref: str, strategy_id: int) -> tuple[NewOrde
     """``real_orders`` over the strategy's stored trades and adopted holdings; None when not this user's strategy."""
     if not await strategy_store.owns(conn, user_ref, strategy_id):
         return None
-    fills = [FillRow(int(r.plan_number), r.action, r.created_at, r.instrument_id, r.transaction_type, r.quantity,
-                     r.price) for r in (await conn.execute(_FILLS, {"s": strategy_id})).all()]
-    held = [HeldRow(r.instrument_id, r.transaction_type, r.quantity, r.average_price, r.reference, r.adopted_at)
-            for r in (await conn.execute(_HELD, {"s": strategy_id})).all()]
+    fills = [_fill_row(r) for r in (await conn.execute(_FILLS, {"s": strategy_id})).all()]
+    held = [_held_row(r) for r in (await conn.execute(_HELD, {"s": strategy_id})).all()]
     ids = {f.instrument_id for f in fills} | {h.instrument_id for h in held}
     live = await catalogue_store.live_contract_ids(conn, [instrument_key(i) for i in ids])
     return real_orders(fills, held, {i: live[instrument_key(i)] for i in ids if instrument_key(i) in live})
 
 
-__all__ = ["FillRow", "HeldRow", "RealBookUnreadable", "instrument_key", "real_book", "real_orders"]
+def _fill_row(r: Any) -> FillRow:
+    return FillRow(int(r.plan_number), r.action, r.created_at, r.instrument_id, r.transaction_type, r.quantity,
+                   r.price)
+
+
+def _held_row(r: Any) -> HeldRow:
+    return HeldRow(r.instrument_id, r.transaction_type, r.quantity, r.average_price, r.reference, r.adopted_at)
+
+
+async def real_books(conn: Any, user_ref: str,
+                     strategy_ids: Sequence[int]) -> dict[int, tuple[NewOrder, ...] | ValueError]:
+    """``real_book`` for many strategies in THREE statements whatever the count (fills, adopted holdings, live ids).
+    A strategy with no stored trade or holding that is ``user_ref``'s is absent. One whose own rows cannot become
+    orders answers the error ``real_book`` would raise for it (never its neighbours'). A failed read PROPAGATES."""
+    if not strategy_ids:
+        return {}
+    bound = {"ids": list(strategy_ids), "u": user_ref}
+    fills: dict[int, list[FillRow]] = {}
+    held: dict[int, list[HeldRow]] = {}
+    keys: dict[str, InstrumentId] = {}
+    out: dict[int, tuple[NewOrder, ...] | ValueError] = {}
+    for query, into, row in ((_FILLS_MANY, fills, _fill_row), (_HELD_MANY, held, _held_row)):
+        for r in (await conn.execute(query, bound)).all():
+            into.setdefault(int(r.strategy_id), []).append(row(r))
+    for sid in fills.keys() | held.keys():
+        try:
+            for x in (*fills.get(sid, ()), *held.get(sid, ())):
+                keys[x.instrument_id] = instrument_key(x.instrument_id)
+        except ValueError as exc:  # a stored instrument id that does not parse: this strategy only
+            out[sid] = exc
+    live = await catalogue_store.live_contract_ids(conn, keys.values())
+    contract_of = {i: live[k] for i, k in keys.items() if k in live}
+    for sid in (fills.keys() | held.keys()) - out.keys():
+        try:
+            out[sid] = real_orders(fills.get(sid, ()), held.get(sid, ()), contract_of)
+        except ValueError as exc:  # RealBookUnreadable and any other bad value of this strategy's rows
+            out[sid] = exc
+    return out
+
+
+__all__ = ["FillRow", "HeldRow", "RealBookUnreadable", "instrument_key", "real_book", "real_books", "real_orders"]
